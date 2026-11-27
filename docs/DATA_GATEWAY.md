@@ -868,9 +868,11 @@ observability:
     enabled: true                      # además por OTLP (en /metrics van siempre que metrics.enabled)
   logs:
     adapters: [{ type: opentelemetry }]   # la auditoría y los cambios del schema, a Loki
-  explore:                             # dónde se ven las trazas: el IDE enlaza cada entidad a ellas
+  explore:                             # dónde se ven: el IDE enlaza a ellas (cada entidad, sus trazas)
     grafana: https://grafana.example.com
     tempo: tempo                       # el uid del datasource de Tempo (tempo por defecto)
+    prometheus: prometheus             # el de Prometheus, las métricas (5.0.0; prometheus por defecto)
+    loki: loki                         # el de Loki, los logs (5.0.0; loki por defecto)
 ```
 
 - **Dónde se ven las trazas (`observability.explore`, 4.5.0):** es de la instalación, no de cada IDE. Con
@@ -878,6 +880,13 @@ observability:
   y `orgId`, opcionales), el `management` lo dice en `GET /observability` (sin credencial, como `/transports`: una URL,
   sin datos) y el IDE muestra en cada entidad el enlace a sus trazas en el Explore de Grafana. Sin `explore`,
   `GET /observability` responde `{}` y el IDE no muestra el enlace. No llega al SDK de λORM.
+- **Cambiarla desde la administración (5.0.0):** `GET /admin/observability` (permiso `observability`) dice la del
+  YAML, lo cambiado (`override`) y la que vale (`effective`); `PUT` con `{ config, reason }` reemplaza secciones enteras
+  (`exporter`, `traces`, `metrics`, `logs`, `explore`; `null` quita una), validadas como el YAML (sin `headers` en el
+  exportador) y guardadas en el estado (docs/GATEWAY_STATE.md); `DELETE` vuelve al YAML. Se aplica enseguida: el edge
+  se reinicia (las conexiones abiertas se reconectan; las sesiones siguen) y los workers cuyo SDK cambia se recargan
+  en blue-green. Las variables `OTEL_*` siguen mandando. En el IDE: **Administration › Observability** (Metrics, Logs,
+  Traces).
 - **Un SDK por hilo:** el proceso principal la resuelve una vez (con sus `OTEL_*`, que un worker aislado no recibe) y
   la pasa al edge y a cada worker de esquema, que inician el SDK de λORM **antes** de `Orm.init`: el `Orm` lo usa (un
   solo `service.name` y exportador). Un esquema sin `infrastructure.observability` toma la del gateway; con la suya,
@@ -1212,7 +1221,7 @@ comentarios; las conexiones como `${VARIABLES}`), `admin_schema_validate` (un ca
 (el esquema, `push`, `drop`, …) no se ofrece por MCP: un modelo lo haría sin la vista previa ni la confirmación de la
 UI. Un agente propone el cambio; una persona lo aplica.
 
-La administración es una API REST para la UI: los clientes de la gateway (`@lambdaorm/data-gateway-client` y los que
+La administración es una API REST para la UI: los clientes de la gateway (`@lambdaorm/data-gateway-client-node` y los que
 vienen) no la cubren, y por eso no entra en la suite de conformidad de los clientes; la prueban las pruebas de
 integración de la gateway.
 
@@ -1333,7 +1342,7 @@ transports:
   ignoran; los demás `admin.*` (`allowAnonymous`, `maxFileBytes`, `commandTimeoutMs`) siguen y aplican a `management`.
   Las tools `admin_*` de MCP (§11.6) están si `management` está expuesto.
 - **Sin CORS en ningún transporte:** ni `management` ni los de datos responden a un navegador de otro origen. Los
-  clientes de servidor (`@lambdaorm/client`, `@lambdaorm/data-gateway-client`, agentes MCP) no lo usan; una app web que
+  clientes de servidor (`@lambdaorm/client`, `@lambdaorm/data-gateway-client-node`, agentes MCP) no lo usan; una app web que
   llamaba a la gateway desde el navegador pasa por su propio backend, como el IDE.
 - **Red:** `management` escribe el esquema, sus variables (`.env`) y ejecuta DDL: se publica solo en la red del IDE (en
   un compose, sin `ports:`; en Kubernetes, un `Service` interno sin ingress).
