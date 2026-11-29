@@ -1,6 +1,6 @@
 import { ApprovalGate } from '../approval/approvals'
 import { Metadata, MetadataConstraint, MetadataModel, MetadataParameter, QueryPlan } from '@lambdaorm/base'
-import { authorize } from '../../domain/auth/authorizationPolicy'
+import { authorize, authorizeQuery } from '../../domain/auth/authorizationPolicy'
 import { badRequest } from '../../domain/errors/gatewayError'
 import { classifyQuery, QueryClassification } from '../../domain/query/queryClassification'
 import { ExecuteRequest, QueryRequest, RequestContext } from '../ports/input/dataGatewayPort'
@@ -53,8 +53,9 @@ export class QueryUseCases {
 	}
 
 	public async plan (ctx: RequestContext, request: QueryRequest): Promise<QueryPlan> {
-		authorize(ctx.principal, 'plan')
-		return this.orm.plan(requireQuery(request.query), requestOptions(request.options, ctx, this.viewOf(ctx)))
+		const query = requireQuery(request.query)
+		authorizeQuery(ctx.principal, 'plan', await this.classify(query, ctx))
+		return this.orm.plan(query, requestOptions(request.options, ctx, this.viewOf(ctx)))
 	}
 
 	public async metadata (ctx: RequestContext, request: QueryRequest): Promise<Metadata> {
@@ -89,7 +90,7 @@ export class QueryUseCases {
 	public async execute (ctx: RequestContext, request: ExecuteRequest, named?: string): Promise<any> {
 		const query = requireQuery(request.query)
 		const classification = await this.classify(query, ctx)
-		authorize(ctx.principal, 'execute', classification.writes)
+		authorizeQuery(ctx.principal, 'execute', classification)
 		const options = requestOptions(request.options, ctx, this.viewOf(ctx))
 		// a write that waits for a person: nothing runs now (docs/MUTATION_APPROVAL.md §3)
 		if (classification.writes && this.approvals?.needs(ctx)) return this.approvals.request(ctx, 'execute', query, request.data, request.options as Record<string, unknown> | undefined, named, options as Record<string, unknown>)

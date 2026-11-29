@@ -11,7 +11,7 @@ import { badRequest, forbidden, GatewayError, notFound } from '../../domain/erro
 import { LoggerPort } from '../../application/ports/output/supportPorts'
 import { resolveEnv } from '../output/config/envResolver'
 import { defaultTableOf, STATE_ENTITIES, systemSchema, VOLUME_MAPPING } from '../output/state/ormState'
-import { closeState, SqliteRoleStore } from '../output/state/stateStores'
+import { closeState, SqliteAccessStore } from '../output/state/stateStores'
 import { SqliteSessionStore } from '../output/session/sessionStores'
 import { SqliteSessionState } from '../output/admin/sqliteSessionState'
 import { SqliteApprovalStore } from '../output/approval/approvalStores'
@@ -73,7 +73,7 @@ const schemaOf = (source: StateSource, file: string | undefined, stateDir: strin
 
 /** Every table of the SQLite of a volume, as its stores create them (one not used yet, empty) */
 const ensureVolumeTables = async (file: string): Promise<void> => {
-	const roles = new SqliteRoleStore(file)
+	const roles = new SqliteAccessStore(file)
 	const sessions = new SqliteSessionStore(file)
 	const ui = new SqliteSessionState(file)
 	const approvals = new SqliteApprovalStore(file)

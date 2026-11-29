@@ -160,6 +160,21 @@ publicar, quitar las marcas *"not in the image 4.0.0"* de sus páginas de la gat
 > Node (`@lambdaorm/data-gateway-client-node`, su primera publicación) y de Go (`packages/client-go`, falta su espejo
 > público). Ramas `release/data-gateway-5.0.0` y `release/ide-1.5.0`, listas para `main`. La wiki en
 > `lambda-orm/wiki` → `feature/data-gateway-5.0.0` (mergearla **después** de publicar las imágenes).
+>
+> **2026-11-27:** publicadas las imágenes 5.0.0 y 1.5.0 y el release `ide-v1.5.0` (Linux, Windows, macOS); la wiki
+> mergeada (PR #47). Falta mergear el PR #3 de Changesets (`@lambdaorm/ui` y la primera publicación de
+> `@lambdaorm/data-gateway-client-node`) y `main` → `develop`.
+
+### R9. Los clientes de Rust, C# y Java
+
+> **Estado (2026-11-28):** `packages/client-rust` (crates.io `lambdaorm-data-gateway-client`, tokio),
+> `packages/client-csharp` (NuGet `LambdaOrm.DataGateway.Client`, .NET 8 sin dependencias) y `packages/client-java`
+> (Maven Central `io.github.lambda-orm:data-gateway-client`, Java 17 y Jackson), la misma API que Node y Go, cada uno
+> 196/196 en la suite de conformidad (`scripts/ci-local.sh clients`). La wiki: `ClientRust`, `ClientCSharp`,
+> `ClientJava` en `lambda-orm/wiki` → `feature/clients-csharp-java-rust`, cada paso a paso corrido contra la gateway.
+> Falta **publicarlos** (DEPLOY.md, *The clients of other languages*): un token de crates.io, una API key de NuGet, el
+> namespace `io.github.lambda-orm` verificado en el Central Portal con su token y una clave GPG; y el espejo de Go.
+> Después, un workflow que los publique cuando su versión llega a `main`, como las imágenes.
 
 ## 3. Las features (G1–G7)
 

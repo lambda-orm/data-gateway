@@ -1,4 +1,5 @@
-import { forbidden } from '../errors/gatewayError'
+import { forbidden, GatewayError } from '../errors/gatewayError'
+import { canUse, missingAccess, QueryNeeds, Usage } from './access'
 import { Permission } from './permission'
 import { Principal } from './principal'
 
@@ -41,5 +42,37 @@ export const authorize = (principal: Principal, operation: Operation, writes = f
 		if (!principal.permissions.has(permission)) {
 			throw forbidden(principal.name, permission)
 		}
+	}
+}
+
+/**
+ * A query, entity by entity (docs/DATA_GATEWAY_AUTHORIZATION.md §6): first the action of its operation (queue), then
+ * what it does with each entity against what the principal may in its stage; 403 with all that is missing. A principal
+ * without access by entity (a test, adapter none) has it for every entity by its permissions read and write.
+ */
+export const authorizeQuery = (principal: Principal, operation: 'execute' | 'executeQueued' | 'plan', query: { writes: boolean, needs: QueryNeeds }): void => {
+	if (operation === 'executeQueued' && !principal.permissions.has('queue')) throw forbidden(principal.name, 'queue')
+	if (!principal.access) {
+		for (const permission of query.writes ? ['write'] as const : ['read'] as const) {
+			if (!principal.permissions.has(permission)) throw forbidden(principal.name, permission)
+		}
+		return
+	}
+	const missing = missingAccess(principal.access, query.needs)
+	// a query whose sentences could not be read is a write of nothing known: it needs some write
+	if (!Object.keys(query.needs).length && query.writes && !principal.permissions.has('write')) missing.push('write')
+	if (missing.length) {
+		throw new GatewayError(403, 'ForbiddenError', `"${principal.name}" may not ${missing.join(', ')}${principal.stage ? ` (stage ${principal.stage})` : ''}`)
+	}
+}
+
+/** One entity: to read it (a subscription to its writes, a file of a row) or to write it (the file of a property) */
+export const authorizeEntity = (principal: Principal, entity: string, usage: Usage): void => {
+	if (!principal.access) {
+		if (!principal.permissions.has(usage)) throw forbidden(principal.name, usage)
+		return
+	}
+	if (!canUse(principal.access, entity, usage)) {
+		throw new GatewayError(403, 'ForbiddenError', `"${principal.name}" may not ${usage} ${entity}${principal.stage ? ` (stage ${principal.stage})` : ''}`)
 	}
 }

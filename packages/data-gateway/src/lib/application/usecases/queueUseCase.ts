@@ -1,5 +1,5 @@
 import { GatewayError } from '../../domain/errors/gatewayError'
-import { authorize } from '../../domain/auth/authorizationPolicy'
+import { authorizeQuery } from '../../domain/auth/authorizationPolicy'
 import { badRequest, unavailable } from '../../domain/errors/gatewayError'
 import { QueuedRequest, RequestContext } from '../ports/input/dataGatewayPort'
 import { QueueEventsPort, QueuePort } from '../ports/output/supportPorts'
@@ -20,7 +20,7 @@ export class QueueUseCase {
 	public async execute (ctx: RequestContext, request: QueuedRequest): Promise<{ queueId: string }> {
 		const query = requireQuery(request.query)
 		const classification = await this.queries.classify(query, ctx)
-		authorize(ctx.principal, 'executeQueued', classification.writes)
+		authorizeQuery(ctx.principal, 'executeQueued', classification)
 		if (classification.writes && this.queries.needsApproval(ctx)) {
 			throw new GatewayError(403, 'ApprovalRequiredError', 'this write waits for a person to approve it: a queued execution can\'t wait, use execute (docs/MUTATION_APPROVAL.md)')
 		}

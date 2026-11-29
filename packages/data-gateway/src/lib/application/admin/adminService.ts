@@ -1,4 +1,5 @@
 import { Permission } from '../../domain/auth/permission'
+import { SchemaActionsPort } from '../auth/authorizationCatalog'
 import { Principal } from '../../domain/auth/principal'
 import {
 	FOLDER_FILE, WORKBENCH, WorkbenchItem, workbenchContent, workbenchFolderOf, workbenchItemOf, workbenchKindOf, workbenchPlaces
@@ -138,7 +139,7 @@ export class AdminService {
 	 * live in it (their table by its mapping), evaluated as λORM routes a sentence (the stage diagram of the UI)
 	 */
 	public async stageRouting (principal: Principal, path: string, stage: string): Promise<StageRouting> {
-		this.require(principal, 'schemaRead')
+		this.require(principal, 'schemaRead', path)
 		if (!this.expressions) throw notFound('the expressions are not available')
 		const file = await this.store.read(this.workspaceOf(path), SCHEMA_FILE)
 		if (!file) throw notFound(`schema "${path}" has no ${SCHEMA_FILE}`)
@@ -150,15 +151,28 @@ export class AdminService {
 
 	// ─── permissions ─────────────────────────────────────────────────────────
 
-	private require (principal: Principal, permission: Permission): void {
-		if (principal.permissions.has(permission)) return
+	/** what a principal may do in each schema (its roles there): the actions of a workspace are of its schema */
+	public actions?: SchemaActionsPort
+
+	/** a schema created: who created it gets a role of it with everything (docs/DATA_GATEWAY_AUTHORIZATION.md §3.3) */
+	public onCreated?: (principal: Principal, path: string) => Promise<void>
+
+	/** in a schema: the actions of its roles there; without one, of its roles of any schema */
+	private in (principal: Principal, path?: string): Principal {
+		if (!this.actions) return principal
+		return path === undefined ? this.actions.everywhere(principal) : this.actions.inSchema(principal, path)
+	}
+
+	private require (principal: Principal, permission: Permission, path?: string): void {
+		if (this.in(principal, path).permissions.has(permission)) return
 		if (this.options.anonymousAdmin && principal.name === 'anonymous') return
 		throw forbidden(principal.name, permission)
 	}
 
 	/** What the credential may do here: the UI shows the actions with it */
-	public can (principal: Principal): Record<string, boolean> {
-		const has = (permission: Permission) => principal.permissions.has(permission) || (this.options.anonymousAdmin && principal.name === 'anonymous')
+	public can (principal: Principal, path?: string): Record<string, boolean> {
+		const who = this.in(principal, path)
+		const has = (permission: Permission) => who.permissions.has(permission) || (this.options.anonymousAdmin && principal.name === 'anonymous')
 		return {
 			schemaRead: has('schemaRead'),
 			schemaWrite: has('schemaWrite'),
@@ -201,7 +215,7 @@ export class AdminService {
 	 * changed in it, with who and the diff.
 	 */
 	public async changes (principal: Principal, path: string, query: { since?: unknown, target?: unknown, kind?: unknown, limit?: unknown, cursor?: unknown }): Promise<{ items: SchemaChange[], nextCursor?: string }> {
-		this.require(principal, 'schemaRead')
+		this.require(principal, 'schemaRead', path)
 		if (!this.history) return { items: [] }
 		const text = (value: unknown) => typeof value === 'string' && value.trim() ? value.trim() : undefined
 		const limit = query.limit === undefined ? 50 : Number(query.limit)
@@ -248,7 +262,8 @@ export class AdminService {
 	public async workspaces (principal: Principal): Promise<WorkspaceSummary[]> {
 		this.require(principal, 'schemaRead')
 		const states = new Map(this.states().map(s => [s.path, s]))
-		return Promise.all(this.schemas().map(async s => {
+		// the workspaces of the schemas where its roles read the schema
+		return Promise.all(this.schemas().filter(s => this.can(principal, s.path).schemaRead).map(async s => {
 			const file = await this.store.read(s.workspace, SCHEMA_FILE).catch(() => undefined)
 			const state = states.get(s.path) ?? { path: s.path, status: 'starting' as const, since: this.clock.now().toISOString(), restarts: 0 }
 			return { ...state, version: file?.version }
@@ -297,13 +312,16 @@ export class AdminService {
 			throw error
 		}
 		this.audit(principal, 'created', path)
+		if (this.onCreated) {
+			await this.onCreated(principal, path).catch(error => this.logger.warn(`[data-gateway] the role of the new schema "${path}" was not given to "${principal.name}": ${error?.message ?? error}`))
+		}
 		const file = await this.store.read(dir, SCHEMA_FILE)
 		return { path, version: file!.version }
 	}
 
 	/** Moves the workspace to .trash (nothing is deleted); confirm repeats its route */
 	public async remove (principal: Principal, path: string, confirm: unknown): Promise<{ path: string, trash: string }> {
-		this.require(principal, 'schemaAdmin')
+		this.require(principal, 'schemaAdmin', path)
 		const workspace = this.workspaceOf(path)
 		if (confirm !== path) throw badRequest('ValidationError', `to remove "${path}", confirm with its route (?confirm=${encodeURIComponent(path)})`)
 		if (this.options.root === undefined) throw new GatewayError(409, 'ConflictError', 'only the workspaces under orm.workspacePath can be removed from here')
@@ -316,22 +334,24 @@ export class AdminService {
 
 	/**
 	 * The views and the stages of every schema served, as its lambdaORM.yaml names them (what a role may be given in
-	 * it: docs/ROLE_SCOPES.md §2). Who asks is checked by the caller (the permission roles); a schema whose file can't
+	 * it: docs/DATA_GATEWAY_AUTHORIZATION.md). Who asks is checked by the caller (the permission roles); a schema whose file can't
 	 * be read, none.
 	 */
-	public async scopes (): Promise<{ path: string, views: string[], stages: string[] }[]> {
+	/** what each schema has, for its roles and permissions (docs/DATA_GATEWAY_AUTHORIZATION.md §8): views, stages, entities */
+	public async scopes (): Promise<{ path: string, views: string[], stages: string[], entities: string[] }[]> {
 		const names = (list: unknown): string[] => Array.isArray(list) ? list.map((x: any) => x?.name).filter((n: unknown): n is string => typeof n === 'string' && !!n) : []
 		return Promise.all(this.schemas().map(async s => {
 			const file = await this.store.read(s.workspace, SCHEMA_FILE).catch(() => undefined)
 			let doc: any
 			try { doc = file ? this.yaml.parse(file.text) : undefined } catch { doc = undefined }
 			const views = names(doc?.infrastructure?.views)
-			return { path: s.path, views: views.includes('default') ? views : ['default', ...views], stages: names(doc?.infrastructure?.stages) }
+			const entities = (Array.isArray(doc?.domain?.entities) ? doc.domain.entities : []).filter((e: any) => !e?.abstract).map((e: any) => e?.name).filter((n: unknown): n is string => typeof n === 'string' && !!n)
+			return { path: s.path, views: views.includes('default') ? views : ['default', ...views], stages: names(doc?.infrastructure?.stages), entities }
 		}))
 	}
 
 	public async readSchema (principal: Principal, path: string): Promise<{ text: string, version: string }> {
-		this.require(principal, 'schemaRead')
+		this.require(principal, 'schemaRead', path)
 		const file = await this.store.read(this.workspaceOf(path), SCHEMA_FILE)
 		if (!file) throw notFound(`schema "${path}" has no ${SCHEMA_FILE}`)
 		return { text: file.text, version: file.version }
@@ -349,7 +369,7 @@ export class AdminService {
 	 * reloaded by the monitor (blue-green). 412 with the current text when another changed it.
 	 */
 	public async writeSchema (principal: Principal, path: string, text: unknown, ifMatch: string | undefined): Promise<{ version: string, issues: SchemaIssue[] }> {
-		this.require(principal, 'schemaWrite')
+		this.require(principal, 'schemaWrite', path)
 		if (typeof text !== 'string') throw badRequest('ValidationError', 'text is required (the lambdaORM.yaml)')
 		if (!ifMatch) throw new GatewayError(428, 'PreconditionRequiredError', 'say which version it changes: If-Match with the version read')
 		if (Buffer.byteLength(text) > this.options.maxFileBytes) throw new GatewayError(413, 'PayloadTooLargeError', `the file is larger than admin.maxFileBytes (${this.options.maxFileBytes})`)
@@ -384,7 +404,7 @@ export class AdminService {
 	 * file, and only if the schema stays valid.
 	 */
 	public async patchSchema (principal: Principal, path: string, patch: SchemaPatch): Promise<{ version: string, references: string[], added: number, removed: number, issues: SchemaIssue[] }> {
-		this.require(principal, 'schemaWrite')
+		this.require(principal, 'schemaWrite', path)
 		const workspace = this.workspaceOf(path)
 		return this.store.withLock(workspace, async () => {
 			const file = await this.store.read(workspace, SCHEMA_FILE)
@@ -421,7 +441,7 @@ export class AdminService {
 
 	/** Who uses an element: what to warn about before removing it */
 	public async references (principal: Principal, path: string, at: unknown): Promise<{ references: string[] }> {
-		this.require(principal, 'schemaRead')
+		this.require(principal, 'schemaRead', path)
 		if (!Array.isArray(at) || at.some(s => typeof s !== 'string')) throw badRequest('ValidationError', 'at is the path of names of the element')
 		const file = await this.store.read(this.workspaceOf(path), SCHEMA_FILE)
 		if (!file) throw notFound(`schema "${path}" has no ${SCHEMA_FILE}`)
@@ -437,7 +457,7 @@ export class AdminService {
 	 * installed: that is for the project that uses the code.
 	 */
 	public async build (principal: Principal, path: string, request: { language?: unknown, write?: unknown, model?: unknown, repositories?: unknown }, domain: unknown): Promise<{ language: string, files: { path: string, content: string, written?: 'created' | 'updated' | 'kept' }[] }> {
-		this.require(principal, 'build')
+		this.require(principal, 'build', path)
 		const language = request.language ?? 'node'
 		if (language !== 'node' && language !== 'client-node') throw badRequest('ValidationError', 'language is node or client-node')
 		const workspace = this.workspaceOf(path)
@@ -490,7 +510,7 @@ export class AdminService {
 
 	/** The files under a folder of data/ or src/ (recursive), and where the data, code and model folders are */
 	public async files (principal: Principal, path: string, dir: unknown): Promise<{ roots: { data: string, src: string, model: string }, files: { path: string, dir: boolean, modified: string }[] }> {
-		this.require(principal, 'schemaRead')
+		this.require(principal, 'schemaRead', path)
 		const workspace = this.workspaceOf(path)
 		const roots = await this.fileRoots(workspace)
 		const folder = await this.readable(workspace, dir ?? roots.data)
@@ -503,7 +523,7 @@ export class AdminService {
 	 * as edited): its name and its files, relative to the folder, to be zipped
 	 */
 	public async folderFiles (principal: Principal, path: string, dir: unknown): Promise<{ name: string, files: { path: string, content: string }[] }> {
-		this.require(principal, 'schemaRead')
+		this.require(principal, 'schemaRead', path)
 		const workspace = this.workspaceOf(path)
 		const folder = await this.readable(workspace, dir)
 		const listed = (await this.store.list(workspace, folder)).filter(f => !f.dir)
@@ -520,7 +540,7 @@ export class AdminService {
 	 * nothing else can be removed so
 	 */
 	public async removeCode (principal: Principal, path: string, dir: unknown): Promise<{ removed: string }> {
-		this.require(principal, 'build')
+		this.require(principal, 'build', path)
 		const workspace = this.workspaceOf(path)
 		const roots = await this.fileRoots(workspace)
 		const folder = await this.readable(workspace, dir)
@@ -534,7 +554,7 @@ export class AdminService {
 	}
 
 	public async fileContent (principal: Principal, path: string, file: unknown): Promise<{ path: string, text: string, version: string, modified: string }> {
-		this.require(principal, 'schemaRead')
+		this.require(principal, 'schemaRead', path)
 		const workspace = this.workspaceOf(path)
 		const relative = await this.readable(workspace, file)
 		const read = await this.store.read(workspace, relative)
@@ -551,7 +571,7 @@ export class AdminService {
 	 * from orm.schemas[].env or the environment of the gateway (runtime.env.passthrough): `defined` is only the .env.
 	 */
 	public async variables (principal: Principal, path: string): Promise<{ variables: { name: string, defined: boolean, usedBy: string[], used: boolean }[] }> {
-		this.require(principal, 'schemaRead')
+		this.require(principal, 'schemaRead', path)
 		const workspace = this.workspaceOf(path)
 		const [schemaFile, envFile] = await Promise.all([this.store.read(workspace, SCHEMA_FILE), this.store.read(workspace, '.env')])
 		let schema: unknown
@@ -564,7 +584,7 @@ export class AdminService {
 
 	/** Sets and removes variables of the .env, keeping the rest of it; the monitor reloads the schema with them */
 	public async setVariables (principal: Principal, path: string, request: { set?: unknown, remove?: unknown }): Promise<{ variables: { name: string, defined: boolean, usedBy: string[], used: boolean }[] }> {
-		this.require(principal, 'schemaAdmin')
+		this.require(principal, 'schemaAdmin', path)
 		const set = request.set ?? {}
 		const remove = request.remove ?? []
 		if (typeof set !== 'object' || Array.isArray(set) || Object.values(set).some(v => typeof v !== 'string')) throw badRequest('ValidationError', 'set is { NAME: "value" }')
@@ -593,8 +613,8 @@ export class AdminService {
 
 	/** What is saved in every workspace (or in one), and a version of the whole to ask again only if it changed */
 	public async workbench (principal: Principal, path?: string): Promise<{ version: string, items: WorkbenchItem[], problems?: WorkbenchProblem[] }> {
-		if (!this.can(principal).workbenchRead) throw forbidden(principal.name, 'read')
-		const schemas = path === undefined ? this.schemas() : [{ path, workspace: this.workspaceOf(path) }]
+		if (!this.can(principal, path).workbenchRead) throw forbidden(principal.name, 'read')
+		const schemas = path === undefined ? this.schemas().filter(s => this.can(principal, s.path).workbenchRead) : [{ path, workspace: this.workspaceOf(path) }]
 		const read = await Promise.all(schemas.map(s => this.read(s.path, s.workspace)))
 		const items = read.flatMap(r => r.items)
 		const problems = read.flatMap(r => r.problems)
@@ -662,6 +682,7 @@ export class AdminService {
 			if (!item || typeof item.id !== 'string' || typeof item.schema !== 'string' || typeof item.name !== 'string' || !['folder', 'query', 'diagram', 'panel'].includes(item.kind)) {
 				throw badRequest('ValidationError', 'every item has an id, a kind (folder, query, diagram), a schema and a name')
 			}
+			this.require(principal, 'workbenchWrite', item.schema)
 			if (!bySchema.has(item.schema)) bySchema.set(item.schema, [])
 			bySchema.get(item.schema)!.push(item)
 		}
@@ -728,6 +749,8 @@ export class AdminService {
 		const ids = new Set(request.ids as string[])
 		const removed: string[] = []
 		for (const schema of this.schemas()) {
+			// only in the schemas where its roles save in the workbench
+			if (!this.can(principal, schema.path).workbenchWrite) continue
 			await this.store.withLock(schema.workspace, async () => {
 				const current = await this.itemsOf(schema.path, schema.workspace)
 				const { places } = workbenchPlaces(current)

@@ -1,4 +1,4 @@
-import { authorize } from '../../domain/auth/authorizationPolicy'
+import { authorize, authorizeEntity } from '../../domain/auth/authorizationPolicy'
 import { GatewayError } from '../../domain/errors/gatewayError'
 import { RequestContext } from '../ports/input/dataGatewayPort'
 import { UrlSignerPort } from '../ports/output/filePorts'
@@ -70,7 +70,7 @@ export class FilesUseCases {
 	}
 
 	public async upload (ctx: RequestContext, entity: string, property: string, request: UploadRequest) {
-		authorize(ctx.principal, 'execute', true)
+		authorizeEntity(ctx.principal, entity, 'write')
 		const storage = await this.storageOf(ctx, entity, property)
 		const type = typeof request?.type === 'string' && request.type.trim() ? request.type.trim().toLowerCase() : 'application/octet-stream'
 		const size = Number(request?.size)

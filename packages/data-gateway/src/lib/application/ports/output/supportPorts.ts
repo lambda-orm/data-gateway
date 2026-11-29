@@ -44,6 +44,20 @@ export interface CredentialScheme {
 	header?: string
 }
 
+/** The secrets of the users (docs/DATA_GATEWAY_AUTHORIZATION.md §8): compared in constant time, kept as hashes */
+export interface SecretsPort {
+	/** two secrets, in constant time */
+	equals (sent: string, expected: string): boolean
+	/** the hash an API key is kept with (sha256, base64url) */
+	hashKey (value: string): string
+	/** the hash a password is kept with (scrypt$<salt>$<hash>) */
+	hashPassword (password: string): string
+	/** a password against what is kept: its hash (scrypt$…) or, of the YAML, the password itself */
+	verifyPassword (sent: string, kept: string): boolean
+	/** a new API key: random, to be shown once */
+	newKey (): string
+}
+
 export interface AuthenticatorPort {
 	authenticate (headers: Headers): Promise<AuthenticationResult>
 	/** How the credential is sent; without it, it is not described */

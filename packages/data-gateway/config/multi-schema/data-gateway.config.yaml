@@ -5,23 +5,34 @@ orm:
   schemas:
     - path: northwind/v1
       env: { EVAL_DB_CONNECTION: $NORTHWIND_V1_DB }
+      authorization:
+        permissions:
+          lectura: { '*': { read: true } }
+          escritura: { '*': { read: true, write: true } }
+        roles:
+          reader: { stages: [ '*' ], permissions: [ lectura ] }
+          backend: { stages: [ '*' ], permissions: [ escritura ], actions: [ script, queue, stageImport ] }
     - path: northwind/v2
       workspace: ${MULTI_WORKSPACE}/northwind/v1
       env: { EVAL_DB_CONNECTION: $NORTHWIND_V2_DB }
       runtime: { mode: process }
       server: { maxConcurrent: 8 }
       mcp: { tools: { exclude: [ orm_execute_script ] } }
+      authorization:
+        permissions:
+          lectura: { '*': { read: true } }
+          escritura: { '*': { read: true, write: true } }
+        roles:
+          reader: { stages: [ '*' ], permissions: [ lectura ] }
+          backend: { stages: [ '*' ], permissions: [ escritura ], actions: [ script, queue, stageImport ] }
 scripts: { enabled: true }
 authorization:
-  roles:
-    reader: { permissions: [ read ] }
-    backend: { permissions: [ read, write, script, queue, stageImport ] }
+  users:
+    reader: { views: [ northwind/v1.default, northwind/v2.default ], roles: [ northwind/v1.reader, northwind/v2.reader ], keys: [ { name: reader, value: $READER_KEY } ] }
+    backend: { views: [ northwind/v1.default, northwind/v2.default ], roles: [ northwind/v1.backend, northwind/v2.backend ], keys: [ { name: backend, value: $BACKEND_KEY } ] }
 authentication:
   adapter: local
   type: apikey
-  keys:
-    - { name: reader, value: $READER_KEY, roles: [ reader ] }
-    - { name: backend, value: $BACKEND_KEY, roles: [ backend ] }
 transports:
   http:
     port: $HTTP_PORT

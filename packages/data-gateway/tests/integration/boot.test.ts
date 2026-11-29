@@ -36,18 +36,23 @@ describe('gateway from its configuration file', () => {
 		const file = writeConfig(`
 orm:
   workspacePath: $WORKSPACE
+  schemas:
+    - path: ''
+      authorization:
+        permissions:
+          lectura: { '*': { read: true } }
+          escritura: { '*': { read: true, write: true } }
+        roles:
+          agent: { stages: [ '*' ], permissions: [ lectura ] }
+          backend: { stages: [ '*' ], permissions: [ escritura ], actions: [ script, queue, stageImport ] }
 logger: { level: error }
 authorization:
-  roles:
-    agent: { permissions: [ read ] }
-    backend: { permissions: [ read, write, script, queue, stageImport ] }
+  users:
+    agent: { views: [ '/.default' ], roles: [ '/.agent' ], keys: [ { name: agent, value: $AGENT_KEY } ] }
+    backend: { views: [ '/.default' ], roles: [ '/.backend' ], keys: [ { name: backend, value: backend-key } ] }
 authentication:
   adapter: local
   type: apikey
-  keys:
-    - { name: agent, value: $AGENT_KEY, roles: [ agent ] }
-    - { name: backend, value: backend-key, roles: [ backend ] }
-rateLimit: { max: 0 }
 transports:
   http:
     port: $PORT
@@ -127,7 +132,7 @@ transports:
 
 	test('whoami: the credential and what the schema offers; typings need read', async () => {
 		// where it works and what it may choose (docs/ROLE_SCOPES.md): a key of before, its own view and the stage of the schema
-		expect((await call(base, '/whoami', { headers: { 'X-Api-Key': 'agent-key' } })).body).toEqual({ name: 'agent', permissions: ['read'], view: 'default', stage: 'default', views: ['default'], stages: ['default'], roles: ['agent'], schema: '', scripts: false })
+		expect((await call(base, '/whoami', { headers: { 'X-Api-Key': 'agent-key' } })).body).toEqual({ name: 'agent', permissions: ['read'], view: 'default', stage: 'default', views: ['default'], stages: ['default'], roles: ['/.agent'], access: { '*': { read: true, write: false } }, schema: '', scripts: false })
 		expect((await call(base, '/whoami')).status).toBe(401)
 	})
 
@@ -164,17 +169,18 @@ describe('configuration problems stop the start', () => {
 			.rejects.toMatchObject({ name: 'ConfigError', issues: ['configuration file not found: /nope/data-gateway.config.yaml (mount it, or set DATA_GATEWAY_CONFIG_PATH)'] })
 	})
 
-	test('every problem is listed: a local credential whose variable is not defined, no transport', async () => {
+	test('every problem is listed: a key whose variable is not defined, no transport', async () => {
 		const file = writeConfig(`
 orm: { workspacePath: ${WORKSPACE} }
-authentication: { adapter: local, type: bearer, token: $SERVICE_TOKEN, roles: [ service ] }
+authorization: { users: { service: { views: [], roles: [], keys: [ { name: service, value: $SERVICE_TOKEN } ] } } }
+authentication: { adapter: local, type: bearer }
 transports: { http: { port: $PORT } }
 `)
 		await expect(startGateway({ source: new YamlFileConfigSource(file, {}), bootLogger: new ConsoleLogger('error') }))
 			.rejects.toMatchObject({
 				name: 'ConfigError',
 				issues: [
-					'authentication: token is not defined (a local credential without its secret would leave the gateway open)',
+					'authorization.users.service.keys[0].value is not defined (a variable not given?): a key without its value would leave the gateway open',
 					'no transport exposed: configure transports.<name>.port'
 				]
 			})

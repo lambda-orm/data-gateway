@@ -6,8 +6,9 @@
 #   scripts/ci-local.sh lab               the ilusor-cloud lab (packages/lab-ilusor) on its Postgres and FerretDB in
 #                                         Docker (lab-ilusor.yml)
 #   scripts/ci-local.sh clients [<image>] the conformance suite (packages/conformance) on its five transports, with the
-#                                         reference runner and the Node client, against the gateway from source, or
-#                                         against <image> (e.g. flaviorita/data-gateway:3.2.0)
+#                                         reference runner and the clients (Node, Go, Rust, C#, Java), against the
+#                                         gateway from source, or against <image> (e.g. flaviorita/data-gateway:5.0.0).
+#                                         C# and Java run in Docker when dotnet or mvn is not installed
 #   scripts/ci-local.sh oidc              the tokens of a real Keycloak (packages/conformance/oidc) on the five
 #                                         transports of the gateway from source: roles, the view by a claim, a
 #                                         token refused, the rotation of the key of the realm (docs/OIDC_LOGIN.md)
@@ -92,6 +93,12 @@ clients () {
 	(cd "$ROOT/packages/client-node" && npx tsx conformance/run.ts)
 	step 'Conformance suite: the Go client (github.com/lambda-orm/data-gateway-client-go)'
 	(cd "$ROOT/packages/client-go" && go run ./conformance)
+	step 'Conformance suite: the Rust client (crate lambdaorm-data-gateway-client)'
+	(cd "$ROOT/packages/client-rust" && cargo run -q --example conformance)
+	step 'Conformance suite: the C# client (NuGet LambdaOrm.DataGateway.Client)'
+	(cd "$ROOT/packages/client-csharp" && scripts/dotnet.sh run --project conformance)
+	step 'Conformance suite: the Java client (Maven io.github.lambda-orm:data-gateway-client)'
+	(cd "$ROOT/packages/client-java" && scripts/mvn.sh test-compile exec:java@conformance)
 	ok 'conformance suite passed'
 }
 

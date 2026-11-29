@@ -1,1 +1,6 @@
-orm_state/
+# what the gateway writes in its workspace: its state, the state of λORM, what the IDE saves or builds
+workspace/.data-gateway/
+workspace/ilusor/orm_state/
+workspace/ilusor/workbench/
+workspace/ilusor/src/
+workspace/ilusor/data/

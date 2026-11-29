@@ -21,9 +21,12 @@ export interface QueryRequest { query: string, options?: QueryOptions }
 export interface ScopeInfo {
 	view: string
 	stage: string
+	/** its view (one by schema) */
 	views: string[]
 	stages: string[]
 	permissions: string[]
+	/** by entity, what it may do in that stage ('*': every entity) */
+	access: Record<string, { read: boolean, write: boolean }>
 	roles: string[]
 	maxRows?: number
 }
@@ -55,7 +58,7 @@ export interface DataGatewayPort {
 	query (ctx: RequestContext, name: string, request: NamedQueryRequest): Promise<unknown>
 	/** a write that waits for a person (docs/MUTATION_APPROVAL.md): its state, for who asked or who approves */
 	approval (ctx: RequestContext, id: string): Promise<Approval>
-	/** where who calls works here (docs/ROLE_SCOPES.md §3): its view and stage, and what it may choose */
+	/** where who calls works here (docs/DATA_GATEWAY_AUTHORIZATION.md): its view and stage, and what it may choose */
 	scope (ctx: RequestContext): Promise<ScopeInfo>
 	/** the properties that keep files (docs/FILES_AND_PANELS.md): which, in the view of who calls */
 	files (ctx: RequestContext): Promise<FileProperty[]>

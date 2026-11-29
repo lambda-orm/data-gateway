@@ -76,7 +76,7 @@ const main = async () => {
 	check('SSE: GET /subscribe is an event stream', sse.status === 200 && await until(() => sse.events.some(e => e.event === 'subscribed')), JSON.stringify(sse.events))
 
 	// a user of the view sales (the customers of Germany): a write of a customer of France is not told to it
-	const sales = await socket({ Authorization: `Bearer ${jwt('jwt-sales', ['sales'], 600, { country: 'Germany' })}` })
+	const sales = await socket({ Authorization: `Bearer ${jwt('jwt-sales', ['northwind.sales'], 600, { views: ['northwind.sales'], country: 'Germany' })}` })
 	await sales.request('subscribe.entity', { entity: 'Customers' })
 
 	const inserted = await rest('Categories.insert()', { name })

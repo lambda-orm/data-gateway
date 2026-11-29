@@ -30,6 +30,8 @@ export interface QueryApiPort {
 	/** The names of the stages and of the views of a schema (GET /{schema}/stages, /views): the choices of the options */
 	stages? (schema: string): Promise<string[]>
 	views? (schema: string): Promise<string[]>
+	/** a mapping as λORM completes it (GET /{schema}/mappings/{name}): by entity its table, by property its column */
+	mapping? (schema: string, name: string): Promise<MappingInfo>
 	plan (schema: string, query: string, options?: Options): Promise<unknown>
 	metadata (schema: string, query: string): Promise<unknown>
 	model (schema: string, query: string): Promise<unknown>
@@ -44,6 +46,19 @@ export interface QueryApiPort {
 	fileUpload? (schema: string, entity: string, property: string, file: { name: string, type: string, size: number }): Promise<SignedUpload>
 	/** a URL to read the file a row keeps */
 	fileUrl? (schema: string, entity: string, property: string, key: string): Promise<{ url: string, expiresAt: string }>
+}
+
+/** A mapping as λORM completes it: by entity its table (mapping) and by property its column (mapping) and its type there */
+export interface MappingInfo {
+	name: string
+	entities: {
+		name: string
+		mapping?: string
+		abstract?: boolean
+		primaryKey?: string[]
+		properties?: { name: string, mapping?: string, type?: string, dbType?: string, length?: number, required?: boolean, autoIncrement?: boolean }[]
+		relations?: { name: string, type?: string, from: string, entity: string, to: string }[]
+	}[]
 }
 
 /** A property whose value is the key of an object of a storage (S3, Azure Blob) */

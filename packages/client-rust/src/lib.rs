@@ -1,0 +1,55 @@
+//! The Rust client of the λORM Data Gateway: one API, five transports. The scheme of the connection string chooses
+//! REST (`http://`, `https://`), JSON-RPC over WebSocket (`ws://`, `wss://`), MCP Streamable HTTP (`mcp+http://`), MCP
+//! HTTP+SSE (`mcp+sse://`) or MCP over WebSocket (`mcp+ws://`); the same query gives the same result, and the same
+//! error the same code, whichever you use.
+//!
+//! ```no_run
+//! use lambdaorm_gateway::{Client, ErrorCode, Options};
+//! use serde::Deserialize;
+//! use serde_json::json;
+//!
+//! #[derive(Deserialize)]
+//! struct Product {
+//!     name: String,
+//!     price: f64,
+//! }
+//!
+//! # async fn run() -> lambdaorm_gateway::Result<()> {
+//! let gw = Client::connect("http://localhost:8080/northwind", Options::new().api_key("reader-demo-key")).await?;
+//! let products: Vec<Product> = gw
+//!     .execute_as(
+//!         "Products.filter(p => p.price > minPrice).map(p => ({ name: p.name, price: p.price })).sort(p => desc(p.price)).page(1, 3)",
+//!         json!({ "minPrice": 50 }),
+//!         None,
+//!     )
+//!     .await?;
+//! match gw.execute("Categories.insert()", json!({ "name": "Beverages" }), None).await {
+//!     Err(e) if e.is(ErrorCode::Unique) => println!("it is there already"),
+//!     other => println!("{other:?}"),
+//! }
+//! gw.close().await;
+//! # Ok(())
+//! # }
+//! ```
+//!
+//! Every operation that fails returns an [`Error`]; branch on its [`ErrorCode`].
+
+// the fields of Error are public, to match on them: it is not boxed
+#![allow(clippy::result_large_err)]
+
+mod client;
+mod connection;
+mod error;
+mod operations;
+mod transport;
+
+pub use client::{
+    events, is_approval_pending, Approval, ApprovalPending, Client, DescribedEntities, DomainSearch, Event, GeneralOperations, Health,
+    NamedQuery, Object, Off, QueryOptions, SchemaOperations, ScriptOptions, Source, StageOperations, SubscribeTarget, Subscription,
+    VersionInfo, Whoami,
+};
+pub use connection::{Options, TokenFn, TokenFuture, Transport, DEFAULT_TIMEOUT};
+pub use error::{Error, ErrorCode, Result, Suggestion};
+
+/// The version of this client.
+pub const VERSION: &str = env!("CARGO_PKG_VERSION");

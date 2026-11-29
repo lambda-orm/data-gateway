@@ -6,6 +6,32 @@ All notable changes to this project will be documented in this file.
 
 ### Unreleased
 
+**Breaking: users, roles of each schema and permissions by entity** (`docs/DATA_GATEWAY_AUTHORIZATION.md`). The model of
+4.4–5.x (roles with `permissions: [read, write…]`, `views`, `schemas`; keys in the methods) is gone: a configuration with
+it stops the gateway, saying where each thing goes.
+
+- **Users** (`authorization.users`): a view by schema (`views: [ilusor.default]`; without one, nothing in that schema),
+  their roles (`ilusor.auditor`, of a schema; `admin`, of the administration), their context, a `password` and their
+  API `keys`. A key (`x-api-key` or `Authorization: Bearer`) or a password (`basic`) is of a user; the methods `local`
+  only say their `type` (and `header`). A JWT brings its user, its views (`principal.views.claim`, default `views`) and
+  its roles (`principal.roles.claim`, default `roles`); the users of the YAML are not looked at.
+- **The roles and the permissions of a schema** (`orm.schemas[].authorization`): a permission says, by entity, `read`,
+  `write` and `relations` (its children too); `'*'` every entity, `customer*`, `*detail`, `*stage*` the ones that match.
+  A role says its `stages` (`'*'` every one), its `permissions` and the `actions` of the schema (`script`, `queue`,
+  `stageImport`, `ddl`, `destructive`, `approve`, `schemaRead`, `schemaWrite`, `workbenchWrite`, `build`), `maxRows`
+  and `approval`. **Every schema has the role `owner`** (everything); who creates a schema gets it.
+- **The roles of the administration** (`authorization.roles`): only the actions of the gateway (`roles`,
+  `observability`, `persist`, `schemaAdmin`, `sessionAdmin`).
+- **A query checked entity by entity** in the stage of the request: the entity of each sentence and of its includes,
+  read for a `select`, write for the rest; `403` with all that is missing. In a stage, the sum of the permissions of the
+  roles of that stage. What describes the schema (`/entities`, `/domain`, `/typings`, MCP) shows only what it may read
+  or write. The client never chooses the view (`options.view` is dropped).
+- **The administration:** `/admin/users` (a new key with `POST /admin/users/{name}/keys`, shown once; passwords and keys
+  kept as hashes), `/admin/roles`, `/admin/schemas/{path}/roles` and `/permissions`, `…/revert` back to the YAML,
+  `/admin/changes`; everything can be changed (also what the YAML says), nobody gives itself what it doesn't have. The
+  state keeps them in the table `access_items` (`AccessItems`), instead of `roles`. A session of `management` takes the
+  roles of its user at each request.
+
 ### 5.0.0 (2026-11-27)
 
 With `@lambdaorm/base` 3.11.1 and `@lambdaorm/lib` 3.15.0, the exact versions the image installs. Breaking: a gateway of

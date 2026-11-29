@@ -91,11 +91,12 @@ describe('executeScript', () => {
 })
 
 describe('executeQueued', () => {
-	test('needs queue, and write when the query writes; audited', async () => {
+	test('needs queue, and read (or write when the query writes); audited', async () => {
 		const { gateway, queue, audit } = fakeGateway()
 		await expect(gateway.executeQueued(ctx(['read']), { topic: 't', query: 'Products' })).rejects.toMatchObject({ status: 403 })
 		await expect(gateway.executeQueued(ctx(['queue']), { topic: 't', query: 'Products.insert()' })).rejects.toMatchObject({ status: 403 })
-		expect(await gateway.executeQueued(ctx(['queue']), { topic: 't', query: 'Products', chunk: 10 })).toEqual({ queueId: 'queue-1' })
+		await expect(gateway.executeQueued(ctx(['queue']), { topic: 't', query: 'Products' })).rejects.toMatchObject({ status: 403 })
+		expect(await gateway.executeQueued(ctx(['queue', 'read']), { topic: 't', query: 'Products', chunk: 10 })).toEqual({ queueId: 'queue-1' })
 		expect(queue.calls[0]).toMatchObject({ topic: 't', query: 'Products', chunk: 10 })
 		expect(audit.entries[0]).toMatchObject({ operation: 'executeQueued', actions: ['select'] })
 	})

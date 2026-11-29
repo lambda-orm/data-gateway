@@ -40,6 +40,14 @@ const configOf = (root: string, port: number, extra = '') => `
 orm:
   workspacePath: ${root}
   watch: { intervalMs: 500, debounceMs: 100 }
+  schemas:
+    - path: iot/v1
+      authorization:
+        permissions:
+          lectura: { '*': { read: true } }
+        roles:
+          analyst: { stages: [ '*' ], permissions: [ lectura ], actions: [ workbenchWrite ] }
+          reader: { stages: [ '*' ], permissions: [ lectura ] }
 ${extra}
 logger: { level: error }
 audit: { enabled: false }
@@ -47,16 +55,14 @@ rateLimit: { max: 0 }
 runtime: { checkConnections: false, heartbeat: { intervalMs: 200, timeoutMs: 3000 }, restart: { initialDelayMs: 200, maxDelayMs: 1000 } }
 authorization:
   roles:
-    admin: { permissions: [ read, schemaRead, schemaWrite, schemaAdmin, workbenchWrite, build, sessionAdmin ] }
-    analyst: { permissions: [ read, workbenchWrite ] }
-    reader: { permissions: [ read ] }
+    admin: { actions: [ schemaAdmin, sessionAdmin ] }
+  users:
+    admin: { views: [ iot/v1.default ], roles: [ admin, iot/v1.owner ], keys: [ { name: admin, value: admin-key } ] }
+    analyst: { views: [ iot/v1.default ], roles: [ iot/v1.analyst ], keys: [ { name: analyst, value: analyst-key } ] }
+    reader: { views: [ iot/v1.default ], roles: [ iot/v1.reader ], keys: [ { name: reader, value: reader-key } ] }
 authentication:
   adapter: local
   type: apikey
-  keys:
-    - { name: admin, value: admin-key, roles: [ admin ] }
-    - { name: analyst, value: analyst-key, roles: [ analyst ] }
-    - { name: reader, value: reader-key, roles: [ reader ] }
 transports:
   management: { port: ${port}, host: 127.0.0.1 }
 `
@@ -121,7 +127,7 @@ describe('admin over REST (inline)', () => {
 		// a login: its id, its token, who it is and when it ends
 		const created = await call(base, '/sessions', { method: 'POST', body: { client: { app: 'data-gateway-ide', version: '1.0.0', kind: 'web' } }, headers: { ...READER_KEY, 'User-Agent': 'jest' } })
 		expect(created.status).toBe(201)
-		expect(created.body).toMatchObject({ id: expect.stringMatching(/^s_/), token: expect.any(String), credential: 'reader', permissions: ['read'], idleTimeoutMs: 1800000 })
+		expect(created.body).toMatchObject({ id: expect.stringMatching(/^s_/), token: expect.any(String), credential: 'reader', permissions: [], idleTimeoutMs: 1800000 })
 		const mine = { 'X-Data-Gateway-Session': created.body.token }
 		expect((await call(base, '/sessions/current', { headers: mine })).body).toMatchObject({ id: created.body.id, current: true, connected: false, client: { app: 'data-gateway-ide', kind: 'web', userAgent: 'jest' } })
 		expect((await call(base, '/iot/v1/whoami', { headers: mine })).body).toMatchObject({ name: 'reader' })
@@ -467,12 +473,14 @@ describe('admin with the supervisor: what is written here is served', () => {
 		await until(async () => messages, m => m.some(x => x.method === 'schema.statusChanged' && x.params.path === 'sales/v1' && x.params.status === 'ready'))
 		expect(messages).toContainEqual({ jsonrpc: '2.0', method: 'workspace.changed', params: expect.objectContaining({ path: 'sales/v1', kind: 'added' }) })
 		events.close()
-		expect((await call(base, '/sales/v1/entities', { headers: READER })).body.map((e: any) => e.name)).toContain('Categories')
+		// who created it is its owner (docs/DATA_GATEWAY_AUTHORIZATION.md §3.3); another, nothing there
+		expect((await call(base, '/sales/v1/entities', { headers: ADMIN })).body.map((e: any) => e.name)).toContain('Categories')
+		expect((await call(base, '/sales/v1/entities', { headers: READER })).status).toBe(403)
 		const read = await call(base, '/admin/workspaces/sales%2Fv1/schema', { headers: ADMIN })
 		await call(base, '/admin/workspaces/sales%2Fv1/schema', { method: 'PUT', body: { text: read.body.text.replace(/name: Categories$/m, 'name: Kinds') }, headers: { ...ADMIN, 'If-Match': read.body.version } })
-		await until(() => call(base, '/sales/v1/entities', { headers: READER }).then(r => r.body.map((e: any) => e.name)), names => names.includes('Kinds'))
+		await until(() => call(base, '/sales/v1/entities', { headers: ADMIN }).then(r => r.body.map((e: any) => e.name)), names => names.includes('Kinds'))
 		await call(base, '/admin/workspaces/sales%2Fv1?confirm=sales%2Fv1', { method: 'DELETE', headers: ADMIN })
 		await until(() => state('sales/v1'), s => s === undefined)
-		expect((await call(base, '/sales/v1/entities', { headers: READER })).status).toBe(404)
+		expect((await call(base, '/sales/v1/entities', { headers: ADMIN })).status).toBe(404)
 	}, 60000)
 })

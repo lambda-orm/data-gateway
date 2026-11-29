@@ -6,7 +6,7 @@ import { QueryParameter } from '../domain/workspace'
 const namesOf = (list: unknown): string[] => Array.isArray(list)
 	? list.map(item => typeof item === 'string' ? item : (item as { name?: unknown })?.name).filter((name): name is string => typeof name === 'string')
 	: []
-import { Options, QueryApiPort, SchemaInfo, FileProperty, SignedUpload } from '../application/ports'
+import { Options, QueryApiPort, SchemaInfo, FileProperty, SignedUpload, MappingInfo } from '../application/ports'
 
 export type HeadersProvider = () => Record<string, string> | Promise<Record<string, string>>
 
@@ -52,6 +52,7 @@ export class RestQueryApi implements QueryApiPort {
 	public whoami (schema: string): Promise<WhoAmI> { return this.request(this.url(schema, '/whoami')) }
 	public typings (schema: string): Promise<string> { return this.request(this.url(schema, '/typings'), undefined, 'text') }
 	public domain (schema: string): Promise<DomainInfo> { return this.request(this.url(schema, '/domain')) }
+	public mapping (schema: string, name: string): Promise<MappingInfo> { return this.request(this.url(schema, `/mappings/${encodeURIComponent(name)}`)) }
 	public async stages (schema: string): Promise<string[]> { return namesOf(await this.request(this.url(schema, '/stages'))) }
 	public async views (schema: string): Promise<string[]> { return namesOf(await this.request(this.url(schema, '/views'))) }
 	public plan (schema: string, query: string, options?: Options) { return this.request(this.url(schema, '/plan'), { query, options }) }

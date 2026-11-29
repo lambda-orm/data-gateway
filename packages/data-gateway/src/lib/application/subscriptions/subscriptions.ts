@@ -1,4 +1,4 @@
-import { authorize } from '../../domain/auth/authorizationPolicy'
+import { authorizeEntity, authorizeQuery } from '../../domain/auth/authorizationPolicy'
 import { badRequest, GatewayError, notFound } from '../../domain/errors/gatewayError'
 import { classifyQuery } from '../../domain/query/queryClassification'
 import { readEntities } from '../../domain/query/readEntities'
@@ -56,6 +56,15 @@ export class ConnectionSubscriptions {
 		this.off = onDataChange(changes => { this.changed(changes).catch(() => undefined) })
 	}
 
+	/**
+	 * who subscribes as its schema scopes it (docs/DATA_GATEWAY_AUTHORIZATION.md §4): its stage and what it may do there
+	 * (the principal of the connection is the edge's, before its stage)
+	 */
+	private async scoped (): Promise<RequestContext['principal']> {
+		const scope = await this.gateway.scope(this.ctx)
+		return { ...this.ctx.principal, permissions: new Set(scope.permissions as any), access: scope.access, stage: scope.stage }
+	}
+
 	private nextId (): string {
 		if (this.subscriptions.size >= this.limits.max) {
 			throw new GatewayError(429, 'TooManySubscriptionsError', `at most ${this.limits.max} subscriptions on a connection`)
@@ -66,7 +75,7 @@ export class ConnectionSubscriptions {
 	/** to the writes of an entity of its view */
 	public async entity (entity: unknown): Promise<{ subscription: string }> {
 		if (typeof entity !== 'string' || !entity) throw badRequest('ValidationError', 'entity is required (the name of an entity)')
-		authorize(this.ctx.principal, 'execute', false)
+		authorizeEntity(await this.scoped(), entity, 'read')
 		// an entity its view excludes is not there for it
 		const found = await this.gateway.entity(this.ctx, entity)
 		const subscription = this.nextId()
@@ -85,6 +94,7 @@ export class ConnectionSubscriptions {
 		} else if (typeof params.query === 'string' && params.query.trim()) {
 			const classification = classifyQuery(await this.gateway.metadata(this.ctx, { query: params.query }))
 			if (classification.writes) throw badRequest('ValidationError', 'the query writes: only a read can be subscribed')
+			authorizeQuery(await this.scoped(), 'execute', classification)
 			reads = readEntities(params.query, classification.entities, await this.gateway.entities(this.ctx) as { name: string, relations?: { name: string, entity: string }[] }[])
 		} else {
 			throw badRequest('ValidationError', 'query (its text) or name (of a query of application.queries) is required')

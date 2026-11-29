@@ -1,5 +1,5 @@
 // JWT / OIDC (docs/JWT.md): the configuration, the tokens of an issuer checked with its JWKS (served here, with keys made
-// here: rotation, an issuer down, discovery), the principal of the claims (name, roles → permissions, context) and the
+// here: rotation, an issuer down, discovery), the principal of the claims (name, views, roles, context) and the
 // methods in order (a JWT for the users, an API key for the services).
 import http from 'http'
 import { AddressInfo } from 'net'
@@ -16,28 +16,27 @@ const minimal = { orm: { schemas: [{ path: 'shop', workspace: '/tmp/shop' }] }, 
 const read = (authentication: unknown) => new ConfigReader().read({ ...minimal, authentication })
 
 describe('configuration', () => {
-	test('jwt: the issuer, the claim of its roles (those of authorization.roles) and its claims to the context; defaults', () => {
+	test('jwt: the issuer, the claims of its views and its roles, and its claims to the context; defaults', () => {
 		const reading = read({
 			adapter: 'jwt',
 			issuer: 'https://auth.example.com/realms/shop',
 			audience: 'data-gateway',
-			principal: { name: 'preferred_username', permissions: { claim: 'realm_access.roles' } },
+			principal: { name: 'preferred_username', views: { claim: 'lambdaorm_views' }, roles: { claim: 'realm_access.roles' } },
 			context: { tenant: 'tenant_id' }
 		})
 		expect(reading.issues).toEqual([])
 		expect(reading.config?.authentication).toEqual({
 			adapter: 'jwt',
-			credentials: [],
 			jwt: {
 				issuer: 'https://auth.example.com/realms/shop',
 				audience: ['data-gateway'],
 				algorithms: ['RS256', 'ES256', 'PS256'],
 				clockToleranceSec: 30,
-				principal: { name: 'preferred_username', permissions: { claim: 'realm_access.roles' } },
+				principal: { name: 'preferred_username', views: 'lambdaorm_views', roles: 'realm_access.roles' },
 				context: { tenant: 'tenant_id' }
 			}
 		})
-		expect(read({ adapter: 'jwt', issuer: 'http://localhost:8180', secret: 's3cret' }).config?.authentication.jwt).toMatchObject({ algorithms: ['HS256'], principal: { name: 'sub' } })
+		expect(read({ adapter: 'jwt', issuer: 'http://localhost:8180', secret: 's3cret' }).config?.authentication.jwt).toMatchObject({ algorithms: ['HS256'], principal: { name: 'sub', views: 'views', roles: 'roles' } })
 	})
 
 	test('what would leave it open or is wrong stops it', () => {
@@ -48,15 +47,16 @@ describe('configuration', () => {
 		expect(issues({ adapter: 'jwt', issuer: 'https://x', algorithms: ['HS256'] })).toContain('HS256 needs a secret')
 		expect(issues({ adapter: 'jwt', issuer: 'https://x', secret: 's', algorithms: ['RS256'] })).toContain('is for the keys of the issuer')
 		expect(issues({ adapter: 'jwt', issuer: 'https://x', secret: '' })).toContain('secret is empty')
-		// the roles are those of authorization.roles: a method says only the claim that names them
-		expect(issues({ adapter: 'jwt', issuer: 'https://x', principal: { permissions: { claim: 'roles', roles: { admin: ['read'] } } } })).toContain('principal.permissions.roles: the roles go in authorization.roles')
-		expect(issues({ adapter: 'jwt', issuer: 'https://x', principal: { permissions: {} } })).toContain('principal.permissions needs claim')
+		// a method says only the claims of the views and the roles (docs/DATA_GATEWAY_AUTHORIZATION.md §3.5)
+		expect(issues({ adapter: 'jwt', issuer: 'https://x', principal: { permissions: { claim: 'roles' } } })).toContain('principal.permissions: the claim of the roles is principal.roles.claim')
+		expect(issues({ adapter: 'jwt', issuer: 'https://x', principal: { view: { claim: 'v' } } })).toContain('principal.view: the claim of the views (one by schema) is principal.views.claim')
+		expect(issues({ adapter: 'jwt', issuer: 'https://x', principal: { roles: {} } })).toContain('principal.roles needs claim')
 		expect(issues({ adapter: 'jwt', issuer: 'https://x', context: { 'a-b': 'x' } })).toContain('is not a name of a variable')
 		expect(issues({ adapter: 'jwt', issuer: 'https://x', clockTolerance: '1h' })).toContain('up to 5m')
 	})
 
 	test('methods: jwt and local keys in order; none is not a method, they don\'t nest', () => {
-		const reading = read({ methods: [{ adapter: 'jwt', issuer: 'https://x' }, { adapter: 'local', type: 'apikey', keys: [{ name: 'svc', value: 'k', roles: ['reader'] }] }] })
+		const reading = read({ methods: [{ adapter: 'jwt', issuer: 'https://x' }, { adapter: 'local', type: 'apikey' }] })
 		expect(reading.issues).toEqual([])
 		expect(reading.config?.authentication.adapter).toBe('methods')
 		expect(reading.config?.authentication.methods?.map(m => m.adapter)).toEqual(['jwt', 'local'])
@@ -122,7 +122,11 @@ describe('the tokens of an issuer', () => {
 	const issuer = new Issuer()
 	let rsa: Key
 	let config: JwtConfig
-	const roles = catalogOf({ reader: ['read'], backend: ['read', 'write', 'script'], billing: ['read', 'write'] })
+	const roles = catalogOf({
+		roles: { admin: { actions: ['roles'] } },
+		schemas: { shop: { permissions: { all: { '*': { read: true, write: true } } }, roles: { reader: { stages: ['default'], permissions: ['all'], actions: [] }, backend: { stages: ['default'], permissions: ['all'], actions: ['script'] } } } },
+		users: { billing: { views: ['shop.default'], roles: ['shop.reader'], keys: [{ name: 'billing', value: 'svc-key' }] } }
+	})
 	beforeAll(async () => {
 		await issuer.start()
 		rsa = await newKey('RS256', 'k1', issuer)
@@ -131,26 +135,31 @@ describe('the tokens of an issuer', () => {
 			audience: ['data-gateway'],
 			algorithms: ['RS256', 'ES256'],
 			clockToleranceSec: 0,
-			principal: { name: 'preferred_username', permissions: { claim: 'realm_access.roles' } },
+			principal: { name: 'preferred_username', views: 'lambdaorm_views', roles: 'realm_access.roles' },
 			context: { tenant: 'tenant_id', region: 'address.region' }
 		}
 	})
 	afterAll(() => issuer.stop())
 
-	test('valid: its name, the permissions of its roles, its context and when it ends; the jwksUri discovered', async () => {
+	test('valid: its name, its views, its roles the gateway has, its context and when it ends; the jwksUri discovered', async () => {
 		const authenticator = new JwtAuthenticator(config, roles)
-		const token = await sign(rsa, { preferred_username: 'ann', realm_access: { roles: ['reader', 'backend', 'other'] }, tenant_id: 't1', address: { region: 'eu' } }, { iss: issuer.url, aud: 'data-gateway' })
+		const token = await sign(rsa, { preferred_username: 'ann', lambdaorm_views: ['shop.sales'], realm_access: { roles: ['shop.reader', 'shop.backend', 'admin', 'other', 'shop.nope'] }, tenant_id: 't1', address: { region: 'eu' } }, { iss: issuer.url, aud: 'data-gateway' })
 		const result = await authenticator.authenticate(bearer(token))
 		expect(result.valid).toBe(true)
-		expect(result.principal?.name).toBe('ann')
-		expect([...result.principal!.permissions].sort()).toEqual(['read', 'script', 'write'])
+		expect(result.principal).toMatchObject({ name: 'ann', via: 'jwt', views: ['shop.sales'], roles: ['shop.reader', 'shop.backend', 'admin'] })
+		// before a schema, the actions of its roles of the administration (each schema adds those of its roles there)
+		expect([...result.principal!.permissions]).toEqual(['roles'])
 		expect(result.principal?.context).toEqual({ tenant: 't1', region: 'eu' })
 		expect(result.principal?.expiresAt).toBeGreaterThan(Date.now())
 		// no known role: valid, without permissions (403 later, not 401)
 		const none = await authenticator.authenticate(bearer(await sign(rsa, { preferred_username: 'bob' }, { iss: issuer.url, aud: 'data-gateway' })))
 		expect(none.valid).toBe(true)
+		expect(none.principal).toMatchObject({ views: [], roles: [] })
 		expect([...none.principal!.permissions]).toEqual([])
 		expect(none.principal?.context).toBeUndefined()
+		// a user of the YAML with the same name is not looked at: the token decides
+		const billing = await authenticator.authenticate(bearer(await sign(rsa, { preferred_username: 'billing' }, { iss: issuer.url, aud: 'data-gateway' })))
+		expect(billing.principal).toMatchObject({ name: 'billing', roles: [], views: [] })
 	})
 
 	test('refused, with why: expired, issuer, audience, not yet valid, signature, algorithm, unknown key, no name', async () => {
@@ -213,7 +222,7 @@ describe('the tokens of an issuer', () => {
 	})
 
 	test('methods: a JWT for the users, an API key for the services; the first that recognizes it decides', async () => {
-		const methods = new MethodsAuthenticator([new JwtAuthenticator(config, roles), new ApiKeyAuthenticator([{ name: 'billing', value: 'svc-key', roles: ['billing'] }], roles)])
+		const methods = new MethodsAuthenticator([new JwtAuthenticator(config, roles), new ApiKeyAuthenticator(roles)])
 		expect((await methods.authenticate(bearer(await sign(rsa, { preferred_username: 'ann' }, { iss: issuer.url, aud: 'data-gateway' })))).principal?.name).toBe('ann')
 		expect((await methods.authenticate({ 'x-api-key': 'svc-key' })).principal?.name).toBe('billing')
 		// a wrong key is refused as a key, an expired JWT as a JWT: not tried by the other

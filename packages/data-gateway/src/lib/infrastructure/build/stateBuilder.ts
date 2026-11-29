@@ -1,17 +1,17 @@
 import { randomUUID } from 'crypto'
 import { DataGatewayConfig } from '../../domain/config/dataGatewayConfig'
 import { describeState, StateSource, stateSourceOf } from '../../domain/config/stateSource'
-import { RoleCatalog } from '../../application/auth/roleCatalog'
+import { AuthorizationCatalog } from '../../application/auth/authorizationCatalog'
 import { describeAccess } from '../../application/auth/accessView'
-import { RoleAdmin, RoleRefresher } from '../../application/auth/roleAdmin'
+import { AccessAdmin, AccessRefresher, StateDescription } from '../../application/auth/accessAdmin'
+import { NodeSecrets } from '../output/auth/secrets'
 import { ClockPort, LoggerPort } from '../../application/ports/output/supportPorts'
-import { closeState, roleStoreOf } from '../output/state/stateStores'
+import { accessStoreOf, closeState } from '../output/state/stateStores'
 import { ObservabilityAdmin, ObservabilityRefresher } from '../../application/observability/observabilityAdmin'
 import { observabilityProblems } from './observability'
 import { PersistAdmin } from './persist'
 import { stringify } from 'yaml'
 import { systemSchema, VOLUME_MAPPING } from '../output/state/ormState'
-import { StateDescription } from '../../application/auth/roleAdmin'
 
 /** A connection without its secrets: the values of keys like password, the password of a URL */
 export const maskConnection = (connection: unknown): unknown => {
@@ -51,12 +51,12 @@ export const describeStateOf = (source: StateSource, config: DataGatewayConfig, 
 	}
 }
 
-/** The state of the gateway in this process (docs/GATEWAY_STATE.md): its source, the catalog of the roles and theirs */
+/** The state of the gateway in this process (docs/GATEWAY_STATE.md): its source, the catalog of the users and the roles */
 export interface GatewayState {
 	source: StateSource
-	catalog: RoleCatalog
-	roles: RoleAdmin
-	refresher: RoleRefresher
+	catalog: AuthorizationCatalog
+	roles: AccessAdmin
+	refresher: AccessRefresher
 	/** the observability of the gateway changed from the administration (docs/DATA_GATEWAY.md §8.2) */
 	observability: ObservabilityAdmin
 	/** where the state is kept, changed from the administration (docs/GATEWAY_STATE.md §2) */
@@ -67,7 +67,8 @@ export interface GatewayState {
 }
 
 /**
- * The roles of the YAML and of the state, loaded before the transports start (docs/ROLE_SCOPES.md). Without the source
+ * The users, the roles and the permissions of the YAML and of the state, loaded before the transports start
+ * (docs/DATA_GATEWAY_AUTHORIZATION.md). Without the source
  * of the state the YAML alone; with state.required, the gateway doesn't start.
  */
 export const buildGatewayState = async (
@@ -80,9 +81,10 @@ export const buildGatewayState = async (
 	onPersist?: () => void
 ): Promise<GatewayState> => {
 	const source = stateSourceOf(config.state, config.orm.workspacePath)
-	const catalog = new RoleCatalog(config)
-	const store = roleStoreOf(source)
-	const refresher = new RoleRefresher(store, catalog, config.state?.refreshMs ?? 30000, logger)
+	const secrets = new NodeSecrets()
+	const catalog = new AuthorizationCatalog(config, secrets)
+	const store = accessStoreOf(source)
+	const refresher = new AccessRefresher(store, catalog, config.state?.refreshMs ?? 30000, logger)
 	await refresher.refresh()
 	if (!refresher.available && config.state?.required) throw new Error(`the state of the gateway (${describeState(source)}) can't be read and state.required is true`)
 	refresher.start()
@@ -97,7 +99,7 @@ export const buildGatewayState = async (
 		...(override ? { observabilityOverride: override } : {}),
 		source,
 		catalog,
-		roles: new RoleAdmin(store, catalog, clock, randomUUID, logger, () => describeAccess(config), () => describeStateOf(source, config, refresher.available)),
+		roles: new AccessAdmin(store, catalog, secrets, clock, randomUUID, logger, () => describeAccess(config), () => describeStateOf(source, config, refresher.available)),
 		refresher,
 		persist: new PersistAdmin(config, logger, () => {
 			if (onPersist) onPersist()

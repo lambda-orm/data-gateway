@@ -2,6 +2,8 @@ import type { Locale } from '@lambdaorm/ui'
 
 /** The permissions of the gateway (docs/DATA_GATEWAY.md §6.2): those of the data and those of the administration */
 export const DATA_PERMISSIONS = ['read', 'write', 'script', 'queue', 'stageImport']
+/** the actions of a role of the administration (of the gateway, not of a schema) */
+export const GATEWAY_ACTIONS = ['roles', 'observability', 'persist', 'schemaAdmin', 'sessionAdmin']
 export const ADMIN_PERMISSIONS = ['schemaRead', 'schemaWrite', 'schemaAdmin', 'workbenchWrite', 'ddl', 'destructive', 'build', 'sessionAdmin', 'approve', 'roles', 'observability', 'persist']
 
 type Descriptions = Record<string, string> & { data: string, admin: string, granted: string, notGranted: string, other: string }
@@ -22,7 +24,7 @@ const EN: Descriptions = {
 	sessionAdmin: 'See every session of management (who is connected) and revoke those of other credentials.',
 	destructive: 'With ddl, a push or a migration that loses data.',
 	approve: 'Approve or reject the writes of agents that wait for a person (never its own).',
-	roles: 'See and change the roles kept in the state of the gateway: add one, or give one more views, stages or permissions.',
+	roles: 'See and change the users, the roles and the permissions of the gateway and of each schema (also those of its configuration).',
 	observability: 'See and change the observability of the gateway: where its metrics, logs and traces go and where they are seen (it restarts the edge).',
 	persist: 'See and change where the gateway keeps its administration (its database and the mapping of its tables): the state is copied there and the gateway restarts.'
 }
@@ -42,7 +44,7 @@ const ES: Descriptions = {
 	sessionAdmin: 'Ver todas las sesiones de management (quién está conectado) y revocar las de otras credenciales.',
 	destructive: 'Con ddl, un push o una migración que pierde datos.',
 	approve: 'Aprobar o rechazar las escrituras de agentes que esperan a una persona (nunca las propias).',
-	roles: 'Ver y cambiar los roles guardados en el estado de la gateway: agregar uno, o darle más vistas, stages o permisos.',
+	roles: 'Ver y cambiar los usuarios, los roles y los permisos de la gateway y de cada schema (también los de su configuración).',
 	observability: 'Ver y cambiar la observabilidad del gateway: a dónde van sus métricas, logs y trazas y dónde se ven (reinicia el edge).',
 	persist: 'Ver y cambiar dónde guarda el gateway su administración (su base y el mapping de sus tablas): el estado se copia ahí y el gateway se reinicia.'
 }
@@ -210,3 +212,6 @@ const EU: Descriptions = {
 const BY_LOCALE: Record<string, Descriptions> = { en: EN, es: ES, pt: PT, fr: FR, it: IT, de: DE, nl: NL, ca: CA, gl: GL, eu: EU }
 
 export const permissionTextsOf = (locale: Locale): Descriptions => BY_LOCALE[locale] ?? EN
+
+/** What one permission (or action) does, in a language */
+export const describePermission = (permission: string, locale: Locale): string => permissionTextsOf(locale)[permission] ?? ''

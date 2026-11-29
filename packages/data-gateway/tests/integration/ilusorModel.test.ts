@@ -39,16 +39,19 @@ orm:
     - path: ''
       env:
 ${CONNECTIONS.map(name => `        ${name}: '${unreachable(name)}'`).join('\n')}
+      authorization:
+        permissions:
+          lectura: { '*': { read: true } }
+        roles:
+          reader: { stages: [ '*' ], permissions: [ lectura ] }
 runtime: { checkConnections: false }
 logger: { level: error }
 authorization:
-  roles:
-    reader: { permissions: [ read ] }
+  users:
+    reader: { views: [ /.default ], roles: [ /.reader ], keys: [ { name: reader, value: reader-key } ] }
 authentication:
   adapter: local
   type: apikey
-  keys:
-    - { name: reader, value: reader-key, roles: [ reader ] }
 rateLimit: { max: 0 }
 transports:
   http: { port: $PORT, host: 127.0.0.1 }

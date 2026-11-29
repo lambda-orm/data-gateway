@@ -2,6 +2,7 @@ import { Actor } from '@lambdaorm/base'
 import { Permission } from '../auth/permission'
 import { Principal } from '../auth/principal'
 import { RoleGrant } from '../auth/roles'
+import { AccessMap } from '../auth/access'
 
 /** Who asks, as it crosses the channel (a Set doesn't) */
 export interface WirePrincipal {
@@ -10,11 +11,15 @@ export interface WirePrincipal {
 	actor?: Actor
 	/** the context of λORM of who calls (from its identity: the claims of its token) */
 	context?: Record<string, unknown>
-	/** the view of λORM of who calls (its key or its roles) */
+	/** the view of λORM of who calls (of its user or its token) */
 	view?: string
+	views?: string[]
+	via?: Principal['via']
+	key?: string
+	access?: AccessMap
 	/** its writes wait for a person (docs/MUTATION_APPROVAL.md) */
 	approval?: 'writes'
-	/** its roles, and how they apply in the schema it calls (docs/ROLE_SCOPES.md) */
+	/** its roles, and how they apply in the schema it calls */
 	roles?: string[]
 	grants?: RoleGrant[]
 }
@@ -26,6 +31,10 @@ export const toWire = (p: Principal): WirePrincipal => ({
 	...(p.actor ? { actor: p.actor } : {}),
 	...(p.context ? { context: p.context } : {}),
 	...(p.view ? { view: p.view } : {}),
+	...(p.views ? { views: [...p.views] } : {}),
+	...(p.via ? { via: p.via } : {}),
+	...(p.key ? { key: p.key } : {}),
+	...(p.access ? { access: p.access } : {}),
 	...(p.approval ? { approval: p.approval } : {}),
 	...(p.roles ? { roles: [...p.roles] } : {}),
 	...(p.grants ? { grants: p.grants.map(g => ({ ...g })) } : {})
@@ -38,6 +47,10 @@ export const fromWire = (w: WirePrincipal): Principal => ({
 	...(w.actor ? { actor: w.actor } : {}),
 	...(w.context ? { context: w.context } : {}),
 	...(w.view ? { view: w.view } : {}),
+	...(w.views ? { views: w.views } : {}),
+	...(w.via ? { via: w.via } : {}),
+	...(w.key ? { key: w.key } : {}),
+	...(w.access ? { access: w.access } : {}),
 	...(w.approval ? { approval: w.approval } : {}),
 	...(w.roles ? { roles: w.roles } : {}),
 	...(w.grants ? { grants: w.grants } : {})

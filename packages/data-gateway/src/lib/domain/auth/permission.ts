@@ -1,8 +1,10 @@
 /**
- * What a credential may do (docs/DATA_GATEWAY.md §6.2):
- * - read: schema, plan, metadata, model, parameters, constraints, stage exists / export, and execute when every
- *   sentence of the query is a select; with admin, read what is saved in the workspaces (workbench/)
- * - write: execute with inserts, updates, deletes, upserts, merges, bulk operations
+ * What a credential may do (docs/DATA_GATEWAY.md §6.2, docs/DATA_GATEWAY_AUTHORIZATION.md):
+ * - read, write: never given by a role; a principal has them when its permissions give it some entity to read (or to
+ *   write) in the stage of the request. read: schema, plan, metadata, model, parameters, constraints, stage exists /
+ *   export, what is saved in the workspaces (workbench/); a query is checked entity by entity (domain/auth/access.ts)
+ *
+ * The actions of a role (RoleConfig.actions), what is not reading or writing an entity:
  * - script: executeScript (a 3xpr script can do anything inside: it is not classified)
  * - queue: executeQueued (plus write when the query writes)
  * - stageImport: import data into a stage
@@ -18,8 +20,8 @@
  * - sessionAdmin: list every session of management and revoke those of other credentials
  *   (docs/DATA_GATEWAY_SESSIONS_PLAN.md); without it, a credential sees and closes only its own
  * - approve: approve or reject the writes that wait for a person (docs/MUTATION_APPROVAL.md), never its own
- * - destructive: with ddl, a push or a migration that loses data (allowDestructive; docs/ROLE_SCOPES.md §3)
- * - roles: see and change the roles kept in the state of the gateway (docs/ROLE_SCOPES.md §5)
+ * - destructive: with ddl, a push or a migration that loses data (allowDestructive; docs/DATA_GATEWAY_AUTHORIZATION.md)
+ * - roles: see and change the roles kept in the state of the gateway (docs/DATA_GATEWAY_AUTHORIZATION.md)
  * - observability: see and change the observability of the gateway (its metrics, logs and traces, where they go and
  *   where they are seen); a change restarts the edge and the workers whose SDK changes (docs/DATA_GATEWAY.md §8.2)
  * - persist: see and change where the gateway keeps its state and the mapping of its tables; a change copies the state
@@ -38,3 +40,9 @@ export const KNOWN_PERMISSIONS: readonly Permission[] = [...ALL_PERMISSIONS, ...
 
 export const isPermission = (value: unknown): value is Permission =>
 	typeof value === 'string' && (KNOWN_PERMISSIONS as readonly string[]).includes(value)
+
+/** The actions of a role of the administration: of the gateway, not of a schema */
+export const GATEWAY_ACTIONS: readonly Permission[] = ['roles', 'observability', 'persist', 'schemaAdmin', 'sessionAdmin']
+
+/** The actions of a role of a schema: every permission but read and write (they come from its permissions) and those of the gateway */
+export const SCHEMA_ACTIONS: readonly Permission[] = KNOWN_PERMISSIONS.filter(p => p !== 'read' && p !== 'write' && !GATEWAY_ACTIONS.includes(p))

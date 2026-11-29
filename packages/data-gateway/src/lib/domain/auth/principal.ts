@@ -1,6 +1,7 @@
 import { Actor } from '@lambdaorm/base'
 import { ALL_PERMISSIONS, Permission } from './permission'
 import { RoleGrant } from './roles'
+import { AccessMap } from './access'
 
 /** Who is calling: the name of the credential (never its secret) and what it may do. */
 export interface Principal {
@@ -16,20 +17,31 @@ export interface Principal {
 	 * read. From the identity (the claims of a token), never from the request.
 	 */
 	readonly context?: Record<string, unknown>
-	/** The view of λORM it sees (docs/VIEWS_BY_IDENTITY.md): of its key or its roles; none, the one of the schema */
+	/** The view of λORM it sees in the schema of its request (the facade of the schema puts it, from its views) */
 	readonly view?: string
+	/** its views, one by schema (<schema>.<view>): of its user or of its token; none (adapter none, a test), the one of each schema */
+	readonly views?: readonly string[]
+	/** how it came in: an API key, user and password, a JWT (docs/DATA_GATEWAY_AUTHORIZATION.md §2) */
+	readonly via?: 'apikey' | 'bearer' | 'basic' | 'jwt' | 'session'
+	/** the key it came in with (its name, never its value) */
+	readonly key?: string
+	/**
+	 * by entity, what it may do in the stage of its request (the facade of the schema puts it, once the stage is chosen):
+	 * none, its permissions read and write say it for every entity
+	 */
+	readonly access?: AccessMap
 	/** When its credential ends (the exp of a token, epoch ms): a session or a connection doesn't outlive it */
 	readonly expiresAt?: number
-	/** its writes wait for a person to approve them (docs/MUTATION_APPROVAL.md): of its key or its roles */
+	/** its writes wait for a person to approve them (docs/MUTATION_APPROVAL.md): of its roles */
 	readonly approval?: 'writes'
-	/** the names of its roles (docs/ROLE_SCOPES.md): of the claim of its token or of its key */
+	/** the names of its roles: of its user or of the claim of its token */
 	readonly roles?: readonly string[]
 	/**
 	 * its roles as they apply in the schema it calls (the edge fills them: it knows the schema); the facade of the schema
-	 * chooses with them the view and the stage, and its permissions become those of the roles that allow both
+	 * chooses with them the stage, and its access and its permissions become those of the roles of that stage
 	 */
 	readonly grants?: readonly RoleGrant[]
-	/** the stage of λORM of the request, once chosen (docs/ROLE_SCOPES.md) */
+	/** the stage of λORM of the request, once chosen */
 	readonly stage?: string
 	/** the most rows its request may ask for (options.maxRows), once chosen */
 	readonly maxRows?: number

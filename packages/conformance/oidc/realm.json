@@ -6,13 +6,13 @@
  "roles": {
   "realm": [
    {
-    "name": "reader"
+    "name": "northwind.reader"
    },
    {
-    "name": "backend"
+    "name": "northwind.backend"
    },
    {
-    "name": "sales"
+    "name": "northwind.sales"
    }
   ]
  },
@@ -74,6 +74,21 @@
       "userinfo.token.claim": "true",
       "introspection.token.claim": "true"
      }
+    },
+    {
+     "name": "views",
+     "protocol": "openid-connect",
+     "protocolMapper": "oidc-usermodel-attribute-mapper",
+     "config": {
+      "user.attribute": "views",
+      "claim.name": "views",
+      "multivalued": "true",
+      "jsonType.label": "String",
+      "access.token.claim": "true",
+      "id.token.claim": "true",
+      "userinfo.token.claim": "true",
+      "introspection.token.claim": "true"
+     }
     }
    ]
   },
@@ -121,6 +136,21 @@
       "userinfo.token.claim": "true",
       "introspection.token.claim": "true"
      }
+    },
+    {
+     "name": "views",
+     "protocol": "openid-connect",
+     "protocolMapper": "oidc-usermodel-attribute-mapper",
+     "config": {
+      "user.attribute": "views",
+      "claim.name": "views",
+      "multivalued": "true",
+      "jsonType.label": "String",
+      "access.token.claim": "true",
+      "id.token.claim": "true",
+      "userinfo.token.claim": "true",
+      "introspection.token.claim": "true"
+     }
     }
    ]
   },
@@ -136,6 +166,21 @@
      "protocolMapper": "oidc-usermodel-realm-role-mapper",
      "config": {
       "claim.name": "roles",
+      "multivalued": "true",
+      "jsonType.label": "String",
+      "access.token.claim": "true",
+      "id.token.claim": "true",
+      "userinfo.token.claim": "true",
+      "introspection.token.claim": "true"
+     }
+    },
+    {
+     "name": "views",
+     "protocol": "openid-connect",
+     "protocolMapper": "oidc-usermodel-attribute-mapper",
+     "config": {
+      "user.attribute": "views",
+      "claim.name": "views",
       "multivalued": "true",
       "jsonType.label": "String",
       "access.token.claim": "true",
@@ -163,8 +208,13 @@
     }
    ],
    "realmRoles": [
-    "backend"
-   ]
+    "northwind.backend"
+   ],
+   "attributes": {
+    "views": [
+     "northwind.default"
+    ]
+   }
   },
   {
    "username": "bob",
@@ -181,8 +231,13 @@
     }
    ],
    "realmRoles": [
-    "reader"
-   ]
+    "northwind.reader"
+   ],
+   "attributes": {
+    "views": [
+     "northwind.default"
+    ]
+   }
   },
   {
    "username": "carla",
@@ -199,11 +254,14 @@
     }
    ],
    "realmRoles": [
-    "sales"
+    "northwind.sales"
    ],
    "attributes": {
     "country": [
      "Germany"
+    ],
+    "views": [
+     "northwind.sales"
     ]
    }
   }

@@ -1,4 +1,5 @@
 import { Permission } from '../../domain/auth/permission'
+import { SchemaActionsPort } from '../auth/authorizationCatalog'
 import { Principal } from '../../domain/auth/principal'
 import { badRequest, forbidden, GatewayError, notFound, unavailable } from '../../domain/errors/gatewayError'
 import { CommandOperation } from '../../domain/runtime/channelProtocol'
@@ -120,6 +121,13 @@ export class CommandService {
 		private readonly logger: LoggerPort
 	) {}
 
+	/** what a principal may do in each schema (its roles there): the actions of a workspace are of its schema */
+	public actions?: SchemaActionsPort
+
+	private in (principal: Principal, path: string): Principal {
+		return this.actions ? this.actions.inSchema(principal, path) : principal
+	}
+
 	private requireCommand (principal: Principal, command: CommandName): void {
 		this.require(principal, PERMISSION[command])
 		for (const permission of ALSO[command] ?? []) this.require(principal, permission)
@@ -145,7 +153,8 @@ export class CommandService {
 	private context (principal: Principal, permission: Permission): RequestContext {
 		const permissions = new Set(principal.permissions)
 		if (this.has(principal, permission)) permissions.add(permission)
-		return { principal: { name: principal.name, permissions }, transport: 'admin' }
+		// its roles too: the worker scopes it again (the stage of a command among those of its roles)
+		return { principal: { ...principal, permissions }, transport: 'admin' }
 	}
 
 	private async call (path: string, principal: Principal, permission: Permission, op: CommandOperation, args: unknown[]): Promise<unknown> {
@@ -164,6 +173,7 @@ export class CommandService {
 
 	/** What the panel of commands needs: the stages, what this credential may run and the job running */
 	public async summary (principal: Principal, path: string): Promise<{ stages: string[], can: Record<CommandName, boolean>, running?: Job }> {
+		principal = this.in(principal, path)
 		this.require(principal, 'read')
 		const stages = await this.call(path, principal, 'read', 'stages', []) as string[]
 		const can = Object.fromEntries((Object.keys(PERMISSION) as CommandName[]).map(c => [c, [PERMISSION[c], ...(ALSO[c] ?? [])].every(p => this.has(principal, p))])) as Record<CommandName, boolean>
@@ -173,6 +183,7 @@ export class CommandService {
 
 	/** What a command that changes the databases would do, and the id to run exactly that */
 	public async preview (principal: Principal, path: string, command: string, request: { stage?: unknown, data?: unknown, name?: unknown, version?: unknown }): Promise<Record<string, unknown>> {
+		principal = this.in(principal, path)
 		if (!isCommand(command) || !PREVIEWED.includes(command)) throw badRequest('ValidationError', `${command} has no preview (${PREVIEWED.join(', ')})`)
 		this.requireCommand(principal, command)
 		const stages = await this.call(path, principal, 'read', 'stages', []) as string[]
@@ -241,6 +252,7 @@ export class CommandService {
 	 * the databases runs the preview it names, if the schema didn't change since.
 	 */
 	public async run (principal: Principal, path: string, command: string, request: { stage?: unknown, previewId?: unknown, force?: unknown, save?: unknown, allowDestructive?: unknown }): Promise<Job | Record<string, unknown>> {
+		principal = this.in(principal, path)
 		if (!isCommand(command)) throw notFound(`no command "${command}" (${COMMANDS.join(', ')})`)
 		this.requireCommand(principal, command)
 		const schema = this.served(path)
@@ -348,6 +360,7 @@ export class CommandService {
 
 	/** the events of the outbox of a schema by state (docs/OUTBOX_DISPATCHER.md §5): dead by default */
 	public outbox (principal: Principal, path: string, status: unknown, limit: unknown): Promise<unknown> {
+		principal = this.in(principal, path)
 		this.require(principal, 'schemaRead')
 		return this.call(path, principal, 'read', 'outboxList', [status ?? 'dead', limit])
 	}
@@ -362,12 +375,14 @@ export class CommandService {
 
 	/** the writes that wait for a person in a schema (docs/MUTATION_APPROVAL.md §4): pending by default */
 	public approvals (principal: Principal, path: string, status: unknown, limit: unknown): Promise<unknown> {
+		principal = this.in(principal, path)
 		this.require(principal, 'approve')
 		return this.call(path, principal, 'approve', 'approvalsList', [status ?? 'pending', limit])
 	}
 
 	/** one approved (run as who asked for it) or rejected, never by who asked for it */
 	public decide (principal: Principal, path: string, id: string, decision: 'approve' | 'reject', reason?: unknown): Promise<unknown> {
+		principal = this.in(principal, path)
 		this.require(principal, 'approve')
 		this.logger.info(`[data-gateway] admin: "${principal.name}" ${decision === 'approve' ? 'approves' : 'rejects'} the write ${id} of ${path || '/'}`)
 		return this.call(path, principal, 'approve', decision, decision === 'approve' ? [id] : [id, reason])
@@ -380,6 +395,7 @@ export class CommandService {
 	}
 
 	public job (principal: Principal, path: string, id: string): Job {
+		principal = this.in(principal, path)
 		this.require(principal, 'read')
 		const job = this.jobs.find(j => j.schema === path && j.id === id)
 		if (!job) throw notFound(`no job "${id}" of "${path || '/'}" (the gateway keeps the last ${this.options.keepJobs})`)

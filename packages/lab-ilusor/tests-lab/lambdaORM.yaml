@@ -129,6 +129,59 @@ domain:
         - { name: locationId, length: 36 }
         - { name: sets, type: json }                  # jsonb (L1)
 infrastructure:
+  # what each one sees (docs/DATA_GATEWAY_AUTHORIZATION.md §3.4: a user has one by schema); a filter uses the properties of
+  # its entity and the context of the user (tenantId, accountId)
+  views:
+    - name: default
+    # the catalog of devices alone
+    - name: catalog
+      entities:
+        - { name: Accounts, exclude: true }
+        - { name: Locations, exclude: true }
+        - { name: Quotes, exclude: true }
+        - { name: QuoteLines, exclude: true }
+        - { name: Installations, exclude: true }
+        - { name: InstallationFiles, exclude: true }
+        - { name: InstallationEvents, exclude: true }
+        - { name: Areas, exclude: true }
+        - { name: Parameters, exclude: true }
+    # the accounts and their locations alone
+    - name: crm
+      entities:
+        - { name: DeviceTypes, exclude: true }
+        - { name: DeviceModels, exclude: true }
+        - { name: DeviceModelPrices, exclude: true }
+        - { name: Quotes, exclude: true }
+        - { name: QuoteLines, exclude: true }
+        - { name: Installations, exclude: true }
+        - { name: InstallationFiles, exclude: true }
+        - { name: InstallationEvents, exclude: true }
+        - { name: Areas, exclude: true }
+        - { name: Parameters, exclude: true }
+    # the company that sells: the accounts it manages, its locations and quotes
+    - name: company
+      entities:
+        - { name: Accounts, filter: 'managedByTenantId == context.tenantId' }
+        - { name: Locations, filter: 'tenantId == context.tenantId' }
+        - { name: Quotes, filter: 'tenantId == context.tenantId' }
+        - { name: Areas, exclude: true }
+        - { name: Parameters, exclude: true }
+    # who installs: the locations and quotes of its company, without the prices
+    - name: installator
+      entities:
+        - { name: Locations, filter: 'tenantId == context.tenantId' }
+        - { name: Quotes, filter: 'tenantId == context.tenantId' }
+        - { name: DeviceModelPrices, exclude: true }
+        - { name: Areas, exclude: true }
+        - { name: Parameters, exclude: true }
+    # the customer: its locations and quotes (the installations have no account to filter them by)
+    - name: customer
+      entities:
+        - { name: Locations, filter: 'accountId == context.accountId' }
+        - { name: Quotes, filter: 'accountId == context.accountId' }
+        - { name: Accounts, exclude: true }
+        - { name: Areas, exclude: true }
+        - { name: Parameters, exclude: true }
   mappings:
     - name: catalog
       entities:

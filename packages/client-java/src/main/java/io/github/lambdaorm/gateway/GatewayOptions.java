@@ -1,0 +1,168 @@
+package io.github.lambdaorm.gateway;
+
+import java.net.http.HttpClient;
+import java.time.Duration;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.function.Function;
+import java.util.function.Supplier;
+
+/**
+ * The options of {@link GatewayClient#connect}: the credential, the headers, the timeout, the stage. What is not
+ * given comes from {@code DATA_GATEWAY_API_KEY}, {@code DATA_GATEWAY_TOKEN} and the query of the URL.
+ *
+ * <pre>{@code
+ * GatewayOptions options = GatewayOptions.builder().apiKey(System.getenv("GATEWAY_KEY")).timeout(Duration.ofSeconds(10)).build();
+ * }</pre>
+ */
+public final class GatewayOptions {
+	/** How long an operation can take when neither the options nor the URL say it. */
+	public static final Duration DEFAULT_TIMEOUT = Duration.ofSeconds(30);
+
+	final String apiKey;
+	final String apiKeyHeader;
+	final String token;
+	final Supplier<String> tokenSupplier;
+	final Map<String, String> headers;
+	final Duration timeout;
+	final String stage;
+	final boolean truncatedRows;
+	final HttpClient httpClient;
+	final Function<String, String> env;
+
+	private GatewayOptions(Builder b) {
+		apiKey = b.apiKey;
+		apiKeyHeader = b.apiKeyHeader;
+		token = b.token;
+		tokenSupplier = b.tokenSupplier;
+		headers = Map.copyOf(b.headers);
+		timeout = b.timeout;
+		stage = b.stage;
+		truncatedRows = b.truncatedRows;
+		httpClient = b.httpClient;
+		env = b.env;
+	}
+
+	/** @return the options of a connection, to fill */
+	public static Builder builder() {
+		return new Builder();
+	}
+
+	/** @return the default options: the credential of the environment */
+	public static GatewayOptions defaults() {
+		return builder().build();
+	}
+
+	/** The options of a connection, one by one. */
+	public static final class Builder {
+		private String apiKey;
+		private String apiKeyHeader;
+		private String token;
+		private Supplier<String> tokenSupplier;
+		private final Map<String, String> headers = new LinkedHashMap<>();
+		private Duration timeout;
+		private String stage;
+		private boolean truncatedRows;
+		private HttpClient httpClient;
+		private Function<String, String> env = System::getenv;
+
+		private Builder() {
+		}
+
+		/**
+		 * @param key sent as the {@code X-Api-Key} header (or the one of {@link #apiKeyHeader}). Default: {@code DATA_GATEWAY_API_KEY}.
+		 * @return this
+		 */
+		public Builder apiKey(String key) {
+			apiKey = key;
+			return this;
+		}
+
+		/**
+		 * @param header the header of the API key, when the gateway uses another one than {@code X-Api-Key}
+		 * @return this
+		 */
+		public Builder apiKeyHeader(String header) {
+			apiKeyHeader = header;
+			return this;
+		}
+
+		/**
+		 * @param token sent as {@code Authorization: Bearer <token>}. Default: {@code DATA_GATEWAY_TOKEN}.
+		 * @return this
+		 */
+		public Builder token(String token) {
+			this.token = token;
+			return this;
+		}
+
+		/**
+		 * @param supplier asked for the token on every request (and on opening a WebSocket), instead of a fixed one: the
+		 *     token of an identity provider, refreshed
+		 * @return this
+		 */
+		public Builder tokenSupplier(Supplier<String> supplier) {
+			tokenSupplier = supplier;
+			return this;
+		}
+
+		/**
+		 * @param name a header of every request (and of the handshake of a WebSocket)
+		 * @param value its value
+		 * @return this
+		 */
+		public Builder header(String name, String value) {
+			headers.put(name, value);
+			return this;
+		}
+
+		/**
+		 * @param timeout how long each operation can take before it fails with {@link ErrorCode#TIMEOUT}. Default 30 s, or {@code ?timeout=<ms>}.
+		 * @return this
+		 */
+		public Builder timeout(Duration timeout) {
+			this.timeout = timeout;
+			return this;
+		}
+
+		/**
+		 * @param stage the stage of every query, unless its options say another one. Default: {@code ?stage=} of the URL.
+		 * @return this
+		 */
+		public Builder stage(String stage) {
+			this.stage = stage;
+			return this;
+		}
+
+		/**
+		 * On MCP, a list cut at the {@code mcp.maxRows} of the gateway gives its cut result ({@code { rows, truncated, … }})
+		 * instead of an error with {@link ErrorCode#TRUNCATED} (the default: a program never gets incomplete data without
+		 * knowing it).
+		 *
+		 * @return this
+		 */
+		public Builder truncatedRows() {
+			truncatedRows = true;
+			return this;
+		}
+
+		/**
+		 * @param client the HttpClient of REST, MCP and the WebSockets (by default one of the connection, HTTP/1.1)
+		 * @return this
+		 */
+		public Builder httpClient(HttpClient client) {
+			httpClient = client;
+			return this;
+		}
+
+		Builder env(Function<String, String> env) {
+			this.env = env;
+			return this;
+		}
+
+		/** @return the options */
+		public GatewayOptions build() {
+			return new GatewayOptions(this);
+		}
+	}
+}

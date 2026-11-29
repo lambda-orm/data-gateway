@@ -1,0 +1,131 @@
+# io.github.lambda-orm:data-gateway-client
+
+The Java client of the [λORM Data Gateway](https://lambda-orm.github.io/wiki/data-gateway/). One API, five
+transports: the scheme of the connection string chooses REST, WebSocket or MCP, and the same query gives the same
+result, and the same error the same code, whichever you use. The same API as the Node and Go clients.
+
+```xml
+<dependency>
+  <groupId>io.github.lambda-orm</groupId>
+  <artifactId>data-gateway-client</artifactId>
+  <version>0.1.0</version>
+</dependency>
+```
+
+or with Gradle, `implementation("io.github.lambda-orm:data-gateway-client:0.1.0")`. Java 17 or later; HTTP and
+WebSocket by `java.net.http`, JSON by [Jackson](https://github.com/FasterXML/jackson-databind) (its only dependency).
+
+```java
+import com.fasterxml.jackson.core.type.TypeReference;
+import io.github.lambdaorm.gateway.GatewayClient;
+import io.github.lambdaorm.gateway.GatewayOptions;
+
+record Product(String name, double price) {}
+
+try (GatewayClient gw = GatewayClient.connect("http://localhost:8080/northwind",
+		GatewayOptions.builder().apiKey(System.getenv("GATEWAY_KEY")).build())) {
+	List<Product> products = gw.execute(
+		"Products.filter(p => p.price > minPrice).map(p => ({ name: p.name, price: p.price })).sort(p => desc(p.price)).page(1, 3)",
+		Map.of("minPrice", 50), null, new TypeReference<List<Product>>() {});
+}
+```
+
+## The connection string
+
+| Connection string | Transport of the gateway |
+| --- | --- |
+| `http://host:8080/northwind`, `https://…` | REST API (`transports.http`) |
+| `ws://host:8083/northwind`, `wss://…` | JSON-RPC 2.0 over WebSocket (`transports.webSocket`), with notifications |
+| `mcp+http://host:8081/northwind`, `mcp+https://…` | MCP Streamable HTTP (`transports.mcpHttp`) |
+| `mcp+sse://host:8081/northwind`, `mcp+sses://…` | MCP HTTP+SSE, the legacy one (`transports.mcpHttp` with `legacySse`) |
+| `mcp+ws://host:8082/northwind`, `mcp+wss://…` | MCP over WebSocket (`transports.mcpWebSocket`, not standard) |
+
+The path is the route of the schema (`iot/v1`, after a `basePath` if the gateway has one). The URL can carry
+`?timeout=<ms>` and `?stage=<stage>`; a credential in it (`user:pass@`, `?apiKey=`, `?token=`) is an error. The
+credential goes in the options, or in the environment:
+
+| `GatewayOptions.builder()` | Environment | |
+| --- | --- | --- |
+| — | `DATA_GATEWAY_URL` | the connection string when `connect` gets `null` |
+| `.apiKey(key)` | `DATA_GATEWAY_API_KEY` | sent as `X-Api-Key` (or the header of `.apiKeyHeader`) |
+| `.token(token)` | `DATA_GATEWAY_TOKEN` | sent as `Authorization: Bearer <token>` |
+| `.tokenSupplier(() -> …)` | | the token asked for on every request (and on opening a WebSocket): one of an identity provider, refreshed |
+| `.header(name, value)` | | any other header |
+| `.timeout(duration)` | | how long each operation can take (default 30 s) |
+| `.stage(stage)` | | the stage of every query, unless its options say another |
+| `.truncatedRows()` | | MCP: a list cut at the `mcp.maxRows` of the gateway gives its cut rows (`{ rows, truncated, … }`) instead of the error `truncated` |
+| `.httpClient(client)` | | the `java.net.http.HttpClient` (by default one of the connection, HTTP/1.1) |
+
+## The API
+
+The operations block until the gateway answers (or the timeout): with virtual threads, as many as you need. A
+`GatewayClient` is safe to use from several threads; close it (`try (…)`). `data` is a `Map`, a record, a POJO or a
+`JsonNode`; a result is a `JsonNode`, or a type of yours with a `Class` or a `TypeReference`.
+
+| | |
+| --- | --- |
+| `execute(query, data, options)` → `JsonNode`, `execute(…, Product.class)`, `execute(…, new TypeReference<List<Product>>() {})` | runs a query: its rows, or what an insert, update or delete answers |
+| `executeScript(script, data, options)`, `executeScript(…, type)` | a script of λORM in one transaction (the gateway needs `scripts.enabled`) |
+| `executeQueued(query, topic, data, chunk, options)` | queues a query to run in the background |
+| `plan(query, options)` | the sentences it would run, without running them |
+| `metadata`, `model`, `parameters`, `constraints` (`query`) | what the query reads, returns and needs |
+| `queries()`, `query(name, data, options)`, `query(…, type)` | the queries of `application.queries` and running one by its name |
+| `approval(id)`, `GatewayClient.isApprovalPending(result)` | a write that waits for a person to approve it |
+| `schema().get()`, `.version()`, `.domain()`, `.entities()`, `.entity(name)`, `.enums()`, `.enumOf(name)`, `.sources()`, `.source(name)`, `.mappings()`, `.mapping(name)`, `.entityMapping(m, e)`, `.stages()`, `.stage(name)`, `.views()` | the schema as the gateway loaded it |
+| `schema().search(text)`, `schema().describe(List.of(…))` | a large schema as compact text |
+| `stage().exists(s)`, `.export(s)`, `.importData(s, data)` | the data of a stage |
+| `general().version()`, `general().health()` | the gateway |
+| `whoami()` | the credential and its permissions (REST) |
+| `subscribe(SubscribeTarget.entity(…) \| .query(…, data) \| .named(…, data), listener)` | the writes of an entity, or the result of a query when it changes (WebSocket) |
+| `on(event, listener)` | `queue.completed`, `queue.failed`, `schema.statusChanged` (WebSocket); close what it answers to stop |
+| `close()` | closes the connection |
+
+The listeners of `on` and `subscribe` run on the thread that reads the socket: they must not block.
+
+## Errors
+
+Every operation that fails throws a `GatewayException` (unchecked). Its `code()` is the same on the five transports:
+
+```java
+try {
+	gw.execute("Categories.insert()", Map.of("name", "Beverages"), null);
+} catch (GatewayException e) {
+	if (e.is(ErrorCode.UNIQUE)) {
+		// already exists: e.name(), e.status(), e.dbCode(), e.suggestions()
+	}
+}
+```
+
+| `ErrorCode` | When |
+| --- | --- |
+| `INVALID` | the query, the model or a value is wrong (`SchemaError`, `SintaxisError`, `ValidationError`, …) |
+| `UNAUTHORIZED`, `FORBIDDEN` | no valid credential; the credential lacks the permission |
+| `NOT_FOUND` | a name the schema doesn't have, or a script's `throw { status: 404 }` |
+| `UNIQUE`, `FOREIGN_KEY`, `CONFLICT` | the database refused it: a unique key, a foreign key, another conflict |
+| `TIMEOUT`, `TOO_LARGE`, `RATE_LIMITED`, `UNAVAILABLE`, `INTERNAL` | the gateway couldn't do it (`TIMEOUT` also when the timeout of the connection ran out) |
+| `TRUNCATED` | MCP: the list was cut at `mcp.maxRows` |
+| `UNSUPPORTED` | the operation is not on that transport (`on` and `subscribe` outside WebSocket, `whoami` outside REST) |
+| `TRANSPORT` | the connection failed |
+
+`code().text()` is the code as the other clients write it (`not_found`, `foreign_key`, …).
+
+## Tests
+
+```sh
+scripts/mvn.sh test                                   # without a gateway
+scripts/mvn.sh test-compile exec:java@conformance     # the conformance suite (packages/conformance) on the five transports
+```
+
+`scripts/mvn.sh` is `mvn`, or Maven in Docker when it is not installed. Every case of the conformance suite of the
+gateway runs on the five transports with this client, against a real gateway (`scripts/ci-local.sh clients` in the
+repository).
+
+## Publishing
+
+On [Maven Central](https://central.sonatype.com/artifact/io.github.lambda-orm/data-gateway-client)
+(`mvn -P release deploy`, `DEPLOY.md` of the repository). Developed in the monorepo `lambda-orm/data-gateway`: issues
+and pull requests go there.
+
+## License
+
+[MIT](https://opensource.org/licenses/MIT)

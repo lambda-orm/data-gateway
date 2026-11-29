@@ -1,0 +1,90 @@
+# The data-gateway (lambda-orm/data-gateway) for the service tests: the same environment variables the former service
+# read (docs/DATA_GATEWAY.md §2.7 of lambda-orm/data-gateway). Mounted as /config/data-gateway.config.yaml, or DATA_GATEWAY_CONFIG_PATH=<this file>.
+# The published image of the compose file (flaviorita/lambdaorm-svc:2.4.0) doesn't use it: it reads
+# infrastructure.service of lambdaORM.yaml.
+orm:
+  workspacePath: $WORKSPACE
+  schemas:
+    # the schema of Ilusor, at the root of the workspace: its permissions by area and its roles
+    # (docs/DATA_GATEWAY_AUTHORIZATION.md); its users have them as /.<role> (the root is /)
+    - path: ''
+      authorization:
+        permissions:
+          # crm: the accounts and their locations
+          crm_admin:    { Accounts: { read: true, write: true }, Locations: { read: true, write: true } }
+          crm_operator: { Accounts: { read: true, write: true }, Locations: { read: true, write: true } }
+          crm_guest:    { Accounts: { read: true }, Locations: { read: true } }
+          # catalog: the devices, their models and prices
+          catalog_admin:    { DeviceTypes: { read: true, write: true }, DeviceModels: { read: true, write: true, relations: true } }
+          catalog_operator: { DeviceTypes: { read: true, write: true }, DeviceModels: { read: true, write: true, relations: true } }
+          catalog_guest:    { DeviceTypes: { read: true }, DeviceModels: { read: true, relations: true } }
+          # sales: the quotes (their lines) and the installations (their files and events)
+          sales_admin:    { Quotes: { read: true, write: true, relations: true }, Installations: { read: true, write: true, relations: true } }
+          sales_operator: { Quotes: { read: true, write: true, relations: true }, Installations: { read: true, write: true, relations: true } }
+          sales_guest:    { Quotes: { read: true, relations: true }, Installations: { read: true, relations: true } }
+          # the configuration of the site: only the admin
+          site: { Areas: { read: true, write: true }, Parameters: { read: true, write: true } }
+          # the company that sells: the catalog to read; its accounts, quotes and installations
+          company:
+            DeviceTypes: { read: true }
+            DeviceModels: { read: true, relations: true }
+            Accounts: { read: true, write: true }
+            Locations: { read: true, write: true }
+            Quotes: { read: true, write: true, relations: true }
+            Installations: { read: true, write: true, relations: true }
+          # who installs: the installations (their files and events); the rest to read
+          installator:
+            DeviceTypes: { read: true }
+            DeviceModels: { read: true }
+            Accounts: { read: true }
+            Locations: { read: true }
+            Quotes: { read: true, relations: true }
+            Installations: { read: true, write: true, relations: true }
+          # the customer: only to read (its rows, when a view filters them by its context)
+          customer:
+            DeviceTypes: { read: true }
+            DeviceModels: { read: true, relations: true }
+            Locations: { read: true }
+            Quotes: { read: true, relations: true }
+            Installations: { read: true, relations: true }
+        roles:
+          # owner: the role every schema has (everything), not defined here
+          admin:
+            stages: ['*']
+            permissions: [crm_admin, catalog_admin, sales_admin, site]
+            actions: [script, queue, stageImport, schemaRead, schemaWrite, workbenchWrite, approve, build]
+          guest: { stages: [default], permissions: [crm_guest, catalog_guest, sales_guest] }
+          company: { stages: [default], permissions: [company] }
+          installator: { stages: [default], permissions: [installator] }
+          customer: { stages: [default], permissions: [customer] }
+authorization:
+  roles:
+    # who administers the gateway: its users, roles and permissions, its observability, its state, its sessions
+    gateway_admin: { actions: [roles, observability, persist, schemaAdmin, sessionAdmin] }
+  users:
+    # one API key by user (only for development and tests: public); the owner also has SERVICE_TOKEN, the key of the tests
+    owner: { views: [ /.default ], roles: [ /.owner, gateway_admin ], keys: [ { name: owner, value: e66412ca6cbe47430c575ed0d577c04ba6c96e42d276dac8 }, { name: service, value: $SERVICE_TOKEN } ] }
+    admin: { views: [ /.default ], roles: [ /.admin, gateway_admin ], keys: [ { name: admin, value: 44d6c3b1256c87f43751271791b82fa1300563bc990ce502 } ] }
+    guest: { views: [ /.default ], roles: [ /.guest ], keys: [ { name: guest, value: f2f060fc6e88f684c18e1557f55b3365b40602ca043e9ab7 } ] }
+    company: { views: [ /.default ], roles: [ /.company ], keys: [ { name: company, value: 9f95cdcecd7a88fb2e153d73ddddb51146337200a7cd3899 } ] }
+    installator: { views: [ /.default ], roles: [ /.installator ], keys: [ { name: installator, value: 61916575cb870ffbc6c787d0b9e393314751f4770d9faed6 } ] }
+    customer: { views: [ /.default ], roles: [ /.customer ], keys: [ { name: customer, value: 2c141bec7a2154fd7dc3e195a1f9fe12ac8c2f30cfe30cf6 } ] }
+authentication:
+  adapter: local
+  type: bearer
+rateLimit:
+  windowMs: $RATE_LIMIT_WINDOWS_MS
+  max: $RATE_LIMIT_MAX
+scripts:
+  enabled: $SCRIPT_ENABLED
+server:
+  requestBodySize: $REQUEST_BODY_SIZE
+transports:
+  http:
+    port: $PORT
+  # MCP (Streamable HTTP at /mcp) only when MCP_PORT is set: claude mcp add --transport http ilusor http://localhost:$MCP_PORT/mcp --header "Authorization: Bearer $SERVICE_TOKEN"
+  mcpHttp:
+    port: $MCP_PORT
+  # the WebSocket API (JSON-RPC) only when WS_PORT is set: orm.init('ws://localhost:$WS_PORT')
+  webSocket:
+    port: $WS_PORT

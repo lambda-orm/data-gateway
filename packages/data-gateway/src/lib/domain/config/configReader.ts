@@ -1,9 +1,8 @@
 import { ObservabilityConfig } from '@lambdaorm/base'
 import { readExplore, readObservabilitySdk } from './observabilitySettings'
-import { readRoleSchemas } from '../auth/roles'
-import { ALL_PERMISSIONS, isPermission, KNOWN_PERMISSIONS, Permission } from '../auth/permission'
+import { crossCheck, readAuthorization, readSchemaAuthorization } from '../auth/authorizationConfig'
 import {
-	AuthenticationConfig, AuthenticationType, AuthorizationConfig, StateConfig, StateDialect, STATE_DIALECTS, ConfigReading, CredentialConfig, DataGatewayConfig, ExploreConfig, JwtConfig, RoleConfig, CacheConfig, ClusterConfig, FilesConfig, FileStorageConfig, OutboxConfig, OutboxDestinationConfig, LoggerConfig, McpConfig,
+	AuthenticationConfig, AuthenticationType, AuthorizationConfig, StateConfig, StateDialect, STATE_DIALECTS, ConfigReading, DataGatewayConfig, ExploreConfig, JwtConfig, CacheConfig, ClusterConfig, FilesConfig, FileStorageConfig, OutboxConfig, OutboxDestinationConfig, LoggerConfig, McpConfig,
 	OrmConfig, RuntimeConfig, RuntimeMode, SchemaConfig, SessionsConfig, TransportConfig, TransportName, TransportsConfig, WatchConfig
 } from './dataGatewayConfig'
 import { parseDuration } from './durations'
@@ -14,7 +13,7 @@ import { parseSize } from './sizes'
 const LATER_TRANSPORTS: string[] = []
 const TRANSPORTS = ['http', 'mcpHttp', 'mcpWebSocket', 'webSocket', 'management']
 const KNOWN_SECTIONS = ['orm', 'admin', 'server', 'logger', 'metrics', 'observability', 'audit', 'authentication', 'rateLimit', 'scripts', 'mcp', 'runtime', 'transports', 'cache', 'outbox', 'cluster', 'files', 'authorization', 'state']
-const SCHEMA_KEYS = ['path', 'workspace', 'transports', 'authentication', 'env', 'scripts', 'mcp', 'server', 'runtime', 'view', 'stage', 'roles', 'queries', 'cache', 'outbox', 'files']
+const SCHEMA_KEYS = ['path', 'workspace', 'transports', 'authentication', 'authorization', 'env', 'scripts', 'mcp', 'server', 'runtime', 'view', 'stage', 'roles', 'queries', 'cache', 'outbox', 'files']
 /** The tools of docs/DATA_GATEWAY.md §5.1: mcp.tools.include / exclude must name them */
 export const TOOL_NAMES = [
 	'orm_execute', 'orm_execute_script', 'orm_execute_queued', 'approval_status', 'orm_plan', 'orm_metadata', 'orm_model', 'orm_parameters',
@@ -47,7 +46,7 @@ export class ConfigReader {
 		for (const key of Object.keys(raw)) {
 			if (!KNOWN_SECTIONS.includes(key)) this.warnings.push(`unknown section "${key}" ignored`)
 		}
-		const authentication = this.authentication(raw.authentication, 'authentication') ?? { adapter: 'none', credentials: [] }
+		const authentication = this.authentication(raw.authentication, 'authentication') ?? { adapter: 'none' }
 		const config: DataGatewayConfig = {
 			orm: this.orm(raw.orm),
 			admin: {
@@ -178,8 +177,9 @@ export class ConfigReader {
 			if (typeof entry.stage !== 'string' || !entry.stage) this.issues.push(`${key}.stage must be the name of a stage of the schema`)
 			else schema.stage = entry.stage
 		}
-		// the roles are of the gateway (docs/ROLE_SCOPES.md §2): the schemas where a role applies are said by the role
-		if (entry.roles !== undefined) this.issues.push(`${key}.roles: the roles are of the gateway: in authorization.roles, with schemas: [${String(entry.path ?? '')}]`)
+		const authorization = readSchemaAuthorization(entry.authorization, `${key}.authorization`, this.issues)
+		if (authorization) schema.authorization = authorization
+		if (entry.roles !== undefined) this.issues.push(`${key}.roles: the roles of a schema go in ${key}.authorization.roles`)
 		if (entry.cache !== undefined) schema.cache = this.cache(entry.cache, `${key}.cache`)
 		if (entry.outbox !== undefined) schema.outbox = this.outbox(entry.outbox, `${key}.outbox`)
 		if (entry.files !== undefined) schema.files = this.files(entry.files, `${key}.files`)
@@ -471,9 +471,8 @@ export class ConfigReader {
 	}
 
 	/**
-	 * `none`, or `local` with one credential (token / value / username+password: every permission) or a list
-	 * (tokens / keys / users, each with name and permissions). A local credential without its secret stops the
-	 * process: a forgotten variable must never leave the gateway open.
+	 * `none`, `jwt`, or `local` with its type (apikey, bearer, basic): the keys and the passwords are of the users
+	 * (authorization.users, docs/DATA_GATEWAY_AUTHORIZATION.md §3).
 	 */
 	private authentication (raw: unknown, key: string): AuthenticationConfig | undefined {
 		if (raw === undefined) return undefined
@@ -483,50 +482,29 @@ export class ConfigReader {
 		}
 		if (raw.methods !== undefined) return this.methods(raw, key)
 		const adapter = this.str(raw.adapter, 'none')
-		if (adapter === 'none') return { adapter: 'none', credentials: [] }
+		if (adapter === 'none') return { adapter: 'none' }
 		if (adapter === 'jwt') {
 			const jwt = this.jwt(raw, key)
-			return jwt ? { adapter: 'jwt', credentials: [], jwt } : undefined
+			return jwt ? { adapter: 'jwt', jwt } : undefined
 		}
 		if (adapter !== 'local') {
 			this.issues.push(`${key}.adapter "${adapter}" is not none, local or jwt`)
 			return undefined
 		}
 		const type = this.str(raw.type, '') as AuthenticationType
-		const listKey = { bearer: 'tokens', apikey: 'keys', basic: 'users' }[type]
-		if (!listKey) {
-			this.issues.push(`${key}.type must be bearer, apikey or basic`)
+		if (!['bearer', 'apikey', 'basic'].includes(type)) {
+			this.issues.push(`${key}.type must be apikey, bearer or basic`)
 			return undefined
 		}
-		const credentials: CredentialConfig[] = []
-		if (raw[listKey] !== undefined) {
-			if (!Array.isArray(raw[listKey]) || raw[listKey].length === 0) {
-				this.issues.push(`${key}.${listKey} must be a non empty list`)
-				return undefined
-			}
-			raw[listKey].forEach((entry: unknown, i: number) => {
-				const at = `${key}.${listKey}[${i}]`
-				if (!isObject(entry)) {
-					this.issues.push(`${at} must be an object`)
-					return
-				}
-				const name = type === 'basic' ? this.str(entry.username, '') : this.str(entry.name, '')
-				if (!name) {
-					this.issues.push(`${at}: ${type === 'basic' ? 'username' : 'name'} is required`)
-					return
-				}
-				const credential = this.credential(type, entry, at, name, true)
-				if (credential) credentials.push(credential)
-			})
-		} else {
-			const credential = this.credential(type, raw, key, type === 'basic' ? this.str(raw.username, 'default') : 'default', false)
-			if (credential) credentials.push(credential)
+		// before 6.0 a method had its own keys, tokens and users
+		const own = ['tokens', 'keys', 'users', 'token', 'value', 'username', 'password', 'roles', 'context'].filter(k => raw[k] !== undefined)
+		if (own.length) {
+			this.issues.push(`${key}: ${own.join(', ')}: the keys and the passwords are of the users (authorization.users.<name>.keys and .password)`)
+			return undefined
 		}
-		const names = credentials.map(c => c.name)
-		const duplicated = names.filter((name, i) => names.indexOf(name) !== i)
-		if (duplicated.length) this.issues.push(`${key}: duplicated credential names ${[...new Set(duplicated)].join(', ')}`)
+		for (const k of Object.keys(raw)) if (!['adapter', 'type', 'header'].includes(k)) this.warnings.push(`unknown key "${key}.${k}" ignored`)
 		const header = type === 'apikey' ? this.str(raw.header, 'x-api-key').toLowerCase() : undefined
-		return { adapter: 'local', type, header, credentials }
+		return { adapter: 'local', type, ...(header ? { header } : {}) }
 	}
 
 	/** methods: several authentications in order (jwt for the users, local keys for the services); none is not one */
@@ -549,7 +527,7 @@ export class ConfigReader {
 			const method = this.authentication(entry, at)
 			if (method) methods.push(method)
 		})
-		return methods.length === raw.methods.length ? { adapter: 'methods', credentials: [], methods } : undefined
+		return methods.length === raw.methods.length ? { adapter: 'methods', methods } : undefined
 	}
 
 	/** adapter: jwt (docs/JWT.md): the tokens of an issuer, their roles mapped to permissions and their claims to the context */
@@ -588,18 +566,19 @@ export class ConfigReader {
 		if (!isObject(principalRaw)) this.issues.push(`${key}.principal must be an object`)
 		const p = isObject(principalRaw) ? principalRaw : {}
 		const name = this.str(p.name, 'sub')
-		let permissions: JwtConfig['principal']['permissions']
-		if (p.permissions !== undefined) {
-			const at = `${key}.principal.permissions`
-			// the roles are those of authorization.roles (docs/ROLE_SCOPES.md): here only the claim that names them
-			if (!isObject(p.permissions) || !this.str(p.permissions.claim, '')) {
-				this.issues.push(`${at} needs claim (where the roles are)`)
-			} else if (p.permissions.roles !== undefined) {
-				this.issues.push(`${at}.roles: the roles go in authorization.roles; here only the claim that names them`)
-			} else {
-				permissions = { claim: String(p.permissions.claim) }
-			}
+		// the views and the roles come in the token (docs/DATA_GATEWAY_AUTHORIZATION.md §3.5)
+		const claimOf = (what: 'views' | 'roles'): string => {
+			const at = `${key}.principal.${what}`
+			const value = p[what]
+			// by default, the claims views and roles
+			if (value === undefined) return what
+			if (!isObject(value) || !this.str(value.claim, '')) { this.issues.push(`${at} needs claim (where the ${what} are in the token)`); return '' }
+			return String(value.claim)
 		}
+		if (p.permissions !== undefined) this.issues.push(`${key}.principal.permissions: the claim of the roles is principal.roles.claim`)
+		if (p.view !== undefined) this.issues.push(`${key}.principal.view: the claim of the views (one by schema) is principal.views.claim`)
+		const views = claimOf('views')
+		const roles = claimOf('roles')
 		const context: Record<string, string> = {}
 		if (raw.context !== undefined) {
 			if (!isObject(raw.context)) this.issues.push(`${key}.context must be an object (variable: claim)`)
@@ -612,7 +591,7 @@ export class ConfigReader {
 			}
 		}
 		if (this.issues.length > before || !issuer) return undefined
-		return { issuer, audience, ...(jwksUri ? { jwksUri } : {}), ...(secret ? { secret } : {}), algorithms, clockToleranceSec, principal: { name, ...(permissions ? { permissions } : {}) }, context }
+		return { issuer, audience, ...(jwksUri ? { jwksUri } : {}), ...(secret ? { secret } : {}), algorithms, clockToleranceSec, principal: { name, views, roles }, context }
 	}
 
 	/** outbox (docs/OUTBOX_DISPATCHER.md §2): its destinations; without them, nothing is dispatched */
@@ -703,87 +682,14 @@ export class ConfigReader {
 		return undefined
 	}
 
-	/**
-	 * A role (docs/ROLE_SCOPES.md §2): a list of permissions, or { permissions, views, stages, maxRows, approval, scope,
-	 * locked } (view: one, as before 4.4). partial: of a schema, what it adds (no permissions needed).
-	 */
-	private role (value: unknown, at: string, partial: boolean): Partial<RoleConfig> | undefined {
-		const known = ['permissions', 'schemas', 'view', 'views', 'stages', 'maxRows', 'approval', 'scope', 'locked']
-		// a role says its permissions: one without them must not end up with all
-		const list = isObject(value) ? value.permissions : value
-		if (!Array.isArray(list) && !(partial && isObject(value) && list === undefined)) {
-			this.issues.push(`${at} must be a list of permissions, or { permissions, views, stages }`)
-			return undefined
-		}
-		const role: Partial<RoleConfig> = Array.isArray(list) ? { permissions: this.permissions(list, at) } : {}
-		if (!isObject(value)) return role
-		for (const key of Object.keys(value)) if (!known.includes(key)) this.warnings.push(`${at}: unknown key "${key}" ignored`)
-		const names = (raw: unknown, key: string): string[] | undefined => {
-			if (raw === undefined) return undefined
-			const items = Array.isArray(raw) ? raw : [raw]
-			if (!items.length || items.some(v => typeof v !== 'string' || !v)) { this.issues.push(`${at}.${key} must be a list of names`); return undefined }
-			return [...new Set(items.map(String))]
-		}
-		if (value.view !== undefined && value.views !== undefined) this.issues.push(`${at}: view or views, not both`)
-		const views = names(value.views ?? value.view, value.views !== undefined ? 'views' : 'view')
-		if (views) role.views = views
-		const stages = names(value.stages, 'stages')
-		if (stages) role.stages = stages
-		const schemas = readRoleSchemas(value.schemas, `${at}.schemas`, this.issues)
-		if (schemas) role.schemas = schemas
-		if (value.maxRows !== undefined) role.maxRows = this.int(value.maxRows, 0, `${at}.maxRows`, 1)
-		const approval = this.approvalMode(value.approval, `${at}.approval`)
-		if (approval === 'writes') role.approval = approval
-		if (value.scope !== undefined) {
-			if (value.scope !== 'any') this.issues.push(`${at}.scope must be any`)
-			else role.scope = 'any'
-		}
-		if (value.locked !== undefined) role.locked = this.bool(value.locked, false, `${at}.locked`)
-		if (views && role.permissions) this.stageWithView(role.permissions, at)
-		return role
-	}
-
-	/** authorization (docs/ROLE_SCOPES.md §2) */
+	/** authorization (docs/DATA_GATEWAY_AUTHORIZATION.md §3): the roles of the administration and the users */
 	private authorization (raw: unknown): AuthorizationConfig {
-		const authorization: AuthorizationConfig = { roles: {}, stages: 'restricted' }
-		if (raw === undefined || raw === null) return authorization
-		if (!isObject(raw)) { this.issues.push('authorization must be an object: { roles, stages }'); return authorization }
-		for (const key of Object.keys(raw)) if (key !== 'roles' && key !== 'stages') this.warnings.push(`unknown key "authorization.${key}" ignored`)
-		if (raw.stages !== undefined) {
-			if (raw.stages !== 'restricted' && raw.stages !== 'open') this.issues.push('authorization.stages must be restricted or open')
-			else authorization.stages = raw.stages
-		}
-		if (raw.roles !== undefined) {
-			if (!isObject(raw.roles)) this.issues.push('authorization.roles must be an object (a role: its permissions, views and stages)')
-			else {
-				for (const [name, value] of Object.entries(raw.roles)) {
-					const role = this.role(value, `authorization.roles.${name}`, false)
-					if (role) authorization.roles[name] = role as RoleConfig
-				}
-			}
-		}
-		return authorization
+		return readAuthorization(raw, this.issues)
 	}
 
-	/** a role a key names that the configuration doesn't have: said (it may come from the state of the gateway) */
+	/** what the users say of the roles and the views of the schemas */
 	private rolesTogether (config: DataGatewayConfig): void {
-		const methods = config.authentication.adapter === 'methods' ? config.authentication.methods ?? [] : [config.authentication]
-		const known = new Set(Object.keys(config.authorization.roles))
-		// a schema a role names that the configuration doesn't have, when it says them all (no workspacePath to discover)
-		if (!config.orm.workspacePath) {
-			const paths = new Set(config.orm.schemas.map(s => s.path))
-			for (const [name, role] of Object.entries(config.authorization.roles)) {
-				const missing = Object.keys(role.schemas ?? {}).filter(s => !paths.has(s))
-				if (missing.length) this.warnings.push(`the role "${name}" names the schemas ${missing.join(', ')}, which orm.schemas doesn't have`)
-			}
-		}
-		for (const method of methods) {
-			for (const credential of method.credentials ?? []) {
-				for (const role of credential.roles ?? []) {
-					if (!known.has(role)) this.warnings.push(`the key "${credential.name}" has the role "${role}", which authorization.roles doesn't have (it may come from the state of the gateway)`)
-				}
-			}
-		}
+		crossCheck(config.authorization, config.orm.workspacePath ? undefined : Object.fromEntries(config.orm.schemas.map(s => [s.path, s.authorization])), this.issues, this.warnings)
 	}
 
 	/** state (docs/GATEWAY_STATE.md §2): where the gateway keeps its own; none, a SQLite of the volume */
@@ -872,69 +778,6 @@ export class ConfigReader {
 			return undefined
 		}
 		return value
-	}
-
-	/** the commands of stage see the whole schema, whatever the view (docs/VIEWS_BY_IDENTITY.md §4): said, not stopped */
-	private stageWithView (permissions: Permission[], key: string): void {
-		const whole = permissions.filter(p => p === 'stageImport' || p === 'ddl')
-		if (whole.length) this.warnings.push(`${key} has a view and ${whole.join(', ')}: the commands of stage see the whole schema, not the view`)
-	}
-
-	private credential (type: AuthenticationType, entry: Raw, at: string, name: string, listed: boolean): CredentialConfig | undefined {
-		const secret = type === 'bearer' ? (entry.token ?? entry.value) : type === 'apikey' ? entry.value : entry.password
-		const secretKey = type === 'bearer' ? (listed ? 'value' : 'token') : type === 'apikey' ? 'value' : 'password'
-		if (secret === undefined || secret === null || String(secret) === '') {
-			this.issues.push(`${at}: ${secretKey} is not defined (a local credential without its secret would leave the gateway open)`)
-			return undefined
-		}
-		if (type === 'basic' && !this.str(entry.username, '')) {
-			this.issues.push(`${at}: username is required`)
-			return undefined
-		}
-		// what a credential may do is said by its roles only (docs/ROLE_SCOPES.md): never by itself
-		const own = ['permissions', 'view', 'approval'].filter(k => entry[k] !== undefined)
-		if (own.length) this.issues.push(`${at}: ${own.join(', ')} go in a role of authorization.roles, which the credential names in roles`)
-		if (!Array.isArray(entry.roles) || entry.roles.length === 0 || entry.roles.some((r: unknown) => typeof r !== 'string' || !r)) {
-			this.issues.push(`${at}.roles must be a non empty list of the names of roles of authorization.roles`)
-			return undefined
-		}
-		const credential: CredentialConfig = { name, roles: [...new Set(entry.roles.map(String))] }
-		const context = this.credentialContext(entry.context, `${at}.context`)
-		if (context) credential.context = context
-		if (type === 'basic') {
-			credential.username = String(entry.username)
-			credential.password = String(secret)
-		} else {
-			credential.value = String(secret)
-		}
-		return credential
-	}
-
-	/** the context of a local credential: variable → a text, a number or a boolean (who the key is, never a secret) */
-	private credentialContext (raw: unknown, key: string): Record<string, string | number | boolean> | undefined {
-		if (raw === undefined) return undefined
-		if (!isObject(raw)) {
-			this.issues.push(`${key} must be an object (variable: value)`)
-			return undefined
-		}
-		const context: Record<string, string | number | boolean> = {}
-		for (const [variable, value] of Object.entries(raw)) {
-			if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(variable)) this.issues.push(`${key}: "${variable}" is not a name of a variable`)
-			else if (!['string', 'number', 'boolean'].includes(typeof value) || value === '') this.issues.push(`${key}.${variable} must be a text, a number or a boolean`)
-			else context[variable] = value as string | number | boolean
-		}
-		return Object.keys(context).length ? context : undefined
-	}
-
-	private permissions (raw: unknown, key: string): Permission[] {
-		if (raw === undefined) return [...ALL_PERMISSIONS]
-		if (!Array.isArray(raw)) {
-			this.issues.push(`${key} must be a list`)
-			return []
-		}
-		const invalid = raw.filter(p => !isPermission(p))
-		if (invalid.length) this.issues.push(`${key}: unknown permissions ${invalid.join(', ')} (valid: ${KNOWN_PERMISSIONS.join(', ')})`)
-		return raw.filter(isPermission)
 	}
 
 	// ─── values ──────────────────────────────────────────────────────────────

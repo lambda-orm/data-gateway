@@ -6,7 +6,7 @@ import path from 'path'
 import { stringify } from 'yaml'
 import { mappingOfText, migrateState, PersistAdmin, persistFileOf, readPersist, withPersist } from '../../src/lib/infrastructure/build/persist'
 import { systemSchema } from '../../src/lib/infrastructure/output/state/ormState'
-import { SqliteRoleStore } from '../../src/lib/infrastructure/output/state/stateStores'
+import { SqliteAccessStore } from '../../src/lib/infrastructure/output/state/stateStores'
 import { SqliteSessionStore } from '../../src/lib/infrastructure/output/session/sessionStores'
 import { ConfigReader } from '../../src/lib/domain/config/configReader'
 import { ConsoleLogger } from '../../src/lib/infrastructure/output/logger/loggers'
@@ -23,18 +23,18 @@ describe('persist.yaml over the YAML', () => {
 		const dir = temporary()
 		expect(withPersist(configOf(dir)).state.persisted).toBeUndefined()
 		fs.mkdirSync(path.join(dir, '.data-gateway'), { recursive: true })
-		fs.writeFileSync(persistFileOf(dir), stringify({ source: { dialect: 'PostgreSQL', connection: '$STATE_DB' }, mapping: { Roles: { table: 'gw_roles' } } }))
+		fs.writeFileSync(persistFileOf(dir), stringify({ source: { dialect: 'PostgreSQL', connection: '$STATE_DB' }, mapping: { AccessItems: { table: 'gw_access' } } }))
 		const config = withPersist(configOf(dir), { STATE_DB: 'postgres://gw@db/state' })
-		expect(config.state).toMatchObject({ source: { dialect: 'PostgreSQL', connection: 'postgres://gw@db/state' }, mapping: { Roles: { table: 'gw_roles' } }, persisted: true, yaml: { refreshMs: 30000 } })
+		expect(config.state).toMatchObject({ source: { dialect: 'PostgreSQL', connection: 'postgres://gw@db/state' }, mapping: { AccessItems: { table: 'gw_access' } }, persisted: true, yaml: { refreshMs: 30000 } })
 		expect(readPersist(dir, {})?.source?.connection).toBeUndefined()
 		fs.rmSync(dir, { recursive: true, force: true })
 	})
 
 	test('the mapping of an edited lambdaORM.yaml: only its tables and columns; its domain is the gateway\'s', () => {
 		const doc = systemSchema('PostgreSQL', 'postgres://x', '/tmp')
-		doc.infrastructure.mappings[0].entities[4] = { name: 'Roles', mapping: 'gw.roles', properties: [{ name: 'schemaPath', mapping: 'schema_path' }] }
+		doc.infrastructure.mappings[0].entities[4] = { name: 'AccessItems', mapping: 'gw.access', properties: [{ name: 'updatedAt', mapping: 'updated_at' }] }
 		const mapping = mappingOfText(stringify(doc), 'PostgreSQL')
-		expect(mapping.Roles).toEqual({ table: 'gw.roles', columns: { schemaPath: 'schema_path' } })
+		expect(mapping.AccessItems).toEqual({ table: 'gw.access', columns: { updatedAt: 'updated_at' } })
 		// only what differs from dg_ and its names
 		expect(mapping.Sessions).toBeUndefined()
 		const domain = systemSchema('PostgreSQL', 'x', '/tmp')
@@ -50,21 +50,21 @@ describe('the state copied with λORM', () => {
 	test('from the SQLite of the volume to another database (its own mapping) and to another SQLite: every row', async () => {
 		const dir = temporary()
 		const volume = path.join(dir, 'state.sqlite')
-		const roles = new SqliteRoleStore(volume)
-		await roles.put({ name: 'support', config: { permissions: ['read'] }, updatedAt: 'x', updatedBy: 'boss' }, change(1))
+		const roles = new SqliteAccessStore(volume)
+		await roles.put({ kind: 'role', name: 'shop.support', config: { stages: ['default'], permissions: [], actions: ['script'] }, updatedAt: 'x', updatedBy: 'boss' }, change(1))
 		await roles.putSetting({ key: 'observability', value: { traces: { enabled: false } }, updatedAt: 'x', updatedBy: 'boss' }, { ...change(2), area: 'observability' })
 		const sessions = new SqliteSessionStore(volume)
 		await sessions.create(session as any, 'hash-1')
 		// another database through λORM, with its own tables (SQLjs stands for it here)
-		const other = { kind: 'orm' as const, dialect: 'SQLjs', connection: { file: path.join(dir, 'other.sqlite') }, mapping: { Roles: { table: 'gw_roles' } } }
+		const other = { kind: 'orm' as const, dialect: 'SQLjs', connection: { file: path.join(dir, 'other.sqlite') }, mapping: { AccessItems: { table: 'gw_access' } } }
 		expect((await migrateState({ kind: 'sqlite', file: volume }, other, silent)).rows).toBe(7)
-		// its own tables: gw_roles, not dg_roles
+		// its own tables: gw_access, not dg_access_items
 		expect(fs.existsSync(other.connection.file)).toBe(true)
 		// and back, to a new SQLite of a volume: the gateway reads it as its own
 		const back = path.join(dir, 'back', 'state.sqlite')
 		expect((await migrateState(other, { kind: 'sqlite', file: back }, silent)).rows).toBe(7)
-		const backRoles = new SqliteRoleStore(back)
-		expect((await backRoles.roles()).map(r => r.name)).toEqual(['support'])
+		const backRoles = new SqliteAccessStore(back)
+		expect((await backRoles.items()).map(r => r.name)).toEqual(['shop.support'])
 		expect((await backRoles.setting('observability'))?.value).toEqual({ traces: { enabled: false } })
 		expect(await backRoles.areaVersion('observability')).toBe(1)
 		expect((await backRoles.changes(10)).map(c => c.id).sort()).toEqual(['c1', 'c2'])

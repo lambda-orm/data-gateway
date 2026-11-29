@@ -1,0 +1,36 @@
+[package]
+name = "lambdaorm-data-gateway-client"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.80"
+description = "Rust client of the λORM Data Gateway: one API over REST, WebSocket and MCP"
+license = "MIT"
+repository = "https://github.com/lambda-orm/data-gateway"
+homepage = "https://lambda-orm.github.io/wiki/data-gateway/ClientRust/"
+documentation = "https://docs.rs/lambdaorm-data-gateway-client"
+readme = "README.md"
+keywords = ["lambdaorm", "data-gateway", "orm", "mcp", "client"]
+categories = ["database", "api-bindings", "web-programming::http-client"]
+include = ["src/**", "Cargo.toml", "README.md", "CHANGELOG.md"]
+
+[lib]
+name = "lambdaorm_gateway"
+
+[dependencies]
+futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
+reqwest = { version = "0.13", default-features = false, features = ["rustls", "stream"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["rt", "sync", "time", "macros"] }
+tokio-tungstenite = { version = "0.30", features = ["rustls-tls-webpki-roots"] }
+url = "2"
+
+[dev-dependencies]
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "io-util"] }
+hmac = "0.12"
+sha2 = "0.10"
+base64 = "0.22"
+
+[[example]]
+name = "conformance"
+path = "conformance/main.rs"

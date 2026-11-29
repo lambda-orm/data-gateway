@@ -5,22 +5,26 @@ orm:
     # the schema at the root of the workspace receives only the variables given here (docs/DATA_GATEWAY.md §2.3)
     - path: ''
       env: { EVAL_DB_CONNECTION: $EVAL_DB_CONNECTION }
+      authorization:
+        permissions:
+          lectura: { '*': { read: true } }
+          escritura: { '*': { read: true, write: true } }
+        roles:
+          reader: { stages: [ '*' ], permissions: [ lectura ] }
+          writer: { stages: [ '*' ], permissions: [ escritura ] }
+          runner: { stages: [ '*' ], permissions: [ escritura ], actions: [ script, queue, stageImport ] }
 logger: { level: warn }
 audit: { enabled: false }
 rateLimit: { max: 0 }
 scripts: { enabled: true }
 authorization:
-  roles:
-    reader: { permissions: [ read ] }
-    writer: { permissions: [ read, write ] }
-    runner: { permissions: [ read, write, script, queue, stageImport ] }
+  users:
+    reader: { views: [ /.default ], roles: [ /.reader ], keys: [ { name: reader, value: eval-reader } ] }
+    writer: { views: [ /.default ], roles: [ /.writer ], keys: [ { name: writer, value: eval-writer } ] }
+    runner: { views: [ /.default ], roles: [ /.runner ], keys: [ { name: runner, value: eval-runner } ] }
 authentication:
   adapter: local
   type: apikey
-  keys:
-    - { name: reader, value: eval-reader, roles: [ reader ] }
-    - { name: writer, value: eval-writer, roles: [ writer ] }
-    - { name: runner, value: eval-runner, roles: [ runner ] }
 transports:
   http:
     port: ${EVAL_HTTP_PORT}

@@ -3,7 +3,7 @@
 import { ObservabilityAdmin, ObservabilityRefresher } from '../../src/lib/application/observability/observabilityAdmin'
 import { mergeObservability } from '../../src/lib/domain/config/observabilitySettings'
 import { applicableObservability, effectiveExplore, observabilityProblems } from '../../src/lib/infrastructure/build/observability'
-import { MemoryRoleStore } from '../../src/lib/infrastructure/output/state/stateStores'
+import { MemoryAccessStore } from '../../src/lib/infrastructure/output/state/stateStores'
 import { ConsoleLogger } from '../../src/lib/infrastructure/output/logger/loggers'
 import { ConfigReader } from '../../src/lib/domain/config/configReader'
 import { principal } from '../../src/lib/domain/auth/principal'
@@ -43,7 +43,7 @@ describe('the observability over the YAML', () => {
 
 describe('the administration of the observability', () => {
 	const setup = () => {
-		const store = new MemoryRoleStore()
+		const store = new MemoryAccessStore()
 		let applied = 0
 		let n = 0
 		const admin = new ObservabilityAdmin(store, yaml, true, new FixedClock(), () => `c${++n}`, silent, observabilityProblems, async () => { applied++ })

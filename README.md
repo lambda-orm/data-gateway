@@ -10,6 +10,10 @@ workspaces of its schemas, and the tools to work with it.
 | [`packages/ide-desktop`](packages/ide-desktop/README.md) | GitHub releases `ide-v<version>` | The IDE as a desktop app (Electron) for Linux, Windows and macOS |
 | [`packages/ui`](packages/ui/README.md) | npm [`@lambdaorm/ui`](https://www.npmjs.com/package/@lambdaorm/ui) | React components: the workspace, the query editor with λORM's suggestions, the diagrams |
 | [`packages/client-node`](packages/client-node/README.md) | npm [`@lambdaorm/data-gateway-client-node`](https://www.npmjs.com/package/@lambdaorm/data-gateway-client-node) | The Node client: the same queries over REST, WebSocket or MCP, chosen by the connection string |
+| [`packages/client-go`](packages/client-go/README.md) | Go module `github.com/lambda-orm/data-gateway-client-go` (its public mirror) | The Go client: the same API |
+| [`packages/client-rust`](packages/client-rust/README.md) | crates.io [`lambdaorm-data-gateway-client`](https://crates.io/crates/lambdaorm-data-gateway-client) | The Rust client (tokio): the same API |
+| [`packages/client-csharp`](packages/client-csharp/README.md) | NuGet [`LambdaOrm.DataGateway.Client`](https://www.nuget.org/packages/LambdaOrm.DataGateway.Client) | The C# client (.NET 8, no dependencies): the same API |
+| [`packages/client-java`](packages/client-java/README.md) | Maven Central [`io.github.lambda-orm:data-gateway-client`](https://central.sonatype.com/artifact/io.github.lambda-orm/data-gateway-client) | The Java client (Java 17, Jackson): the same API |
 | [`packages/conformance`](packages/conformance/README.md) | — | The conformance suite every client passes, on the five transports |
 | [`packages/lab-ilusor`](packages/lab-ilusor/README.md) | — | The ilusor-cloud lab: λORM and the gateway as Ilusor's Cloud uses them, on Postgres and FerretDB |
 
@@ -23,9 +27,9 @@ the [wiki](https://lambda-orm.github.io/wiki/data-gateway/).
 pnpm install
 pnpm build          # ui, then data-gateway and client-node (tsc -b), then the IDE
 pnpm lint
-pnpm test
+pnpm test           # also Go, Rust, C# and Java: go, cargo, and dotnet / mvn (or Docker without them)
 scripts/ci-local.sh check     # what the CI does, in a clean checkout of HEAD
-scripts/ci-local.sh clients   # the conformance suite against the gateway from source (Docker)
+scripts/ci-local.sh clients   # the conformance suite against the gateway from source, with every client (Docker)
 scripts/ci-local.sh lab       # the ilusor-cloud lab (Docker)
 ```
 

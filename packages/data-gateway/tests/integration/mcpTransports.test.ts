@@ -17,7 +17,7 @@ import { InlineSchemaDirectory } from '../../src/lib/application/runtime/inlineS
 import { call } from '../helpers/net'
 import { ownRoles, withGrants } from '../helpers/roles'
 
-const { credentials, roles } = ownRoles([
+const { users, roles } = ownRoles([
 	{ name: 'agent', value: 'agent-token', permissions: ['read'] },
 	{ name: 'backend', value: 'backend-token', permissions: ['read', 'write', 'script', 'queue', 'stageImport'] }
 ])
@@ -34,7 +34,7 @@ const directory = (fixture: GatewayFixture) => withGrants(new InlineSchemaDirect
 	gateway: fixture.gateway,
 	mcp: mcpServer(fixture),
 	transports: ['mcpHttp', 'mcpWebSocket'],
-	authenticators: { mcpHttp: new BearerAuthenticator(credentials, roles), mcpWebSocket: new BearerAuthenticator(credentials, roles) }
+	authenticators: { mcpHttp: new BearerAuthenticator(users), mcpWebSocket: new BearerAuthenticator(users) }
 }], new FixedClock(), '9.9.9'), roles)
 
 const startHttp = async (fixture: GatewayFixture, options: { stateful?: boolean, maxConnections?: number, basePath?: string } = {}) => {

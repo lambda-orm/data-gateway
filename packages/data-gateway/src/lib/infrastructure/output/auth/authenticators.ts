@@ -1,46 +1,33 @@
-import { timingSafeEqual } from 'crypto'
 import { AuthenticatorPort, CredentialScheme, Headers } from '../../../application/ports/output/supportPorts'
-import { CredentialConfig } from '../../../domain/config/dataGatewayConfig'
-import { ANONYMOUS, AuthenticationResult, Principal, principal } from '../../../domain/auth/principal'
-import { RoleLookupPort } from '../../../application/auth/roleCatalog'
+import { UserConfig } from '../../../domain/config/dataGatewayConfig'
+import { ANONYMOUS, AuthenticationResult, Principal } from '../../../domain/auth/principal'
+import { UserLookupPort } from '../../../application/auth/authorizationCatalog'
 
-/** Compares two secrets in constant time (no timing leak of how much matched). */
-export const secretEquals = (sent: string, expected: string): boolean => {
-	const a = Buffer.from(sent)
-	const b = Buffer.from(expected)
-	return a.length === b.length && timingSafeEqual(a, b)
-}
+export { secretEquals } from './secrets'
 
 const header = (headers: Headers, name: string): string => {
 	const value = headers[name.toLowerCase()]
 	return Array.isArray(value) ? value[0] ?? '' : value ?? ''
 }
 
-/** Finds the credential whose secret matches. Every credential is compared, matched or not, to keep the time even. */
-const match = (credentials: CredentialConfig[], test: (credential: CredentialConfig) => boolean): CredentialConfig | undefined => {
-	let found: CredentialConfig | undefined
-	for (const credential of credentials) {
-		if (test(credential) && !found) found = credential
-	}
-	return found
-}
+/**
+ * Who a user is (docs/DATA_GATEWAY_AUTHORIZATION.md §4): its name, its views and roles, its context; before a schema,
+ * the actions of its roles of the administration (each schema adds those of its roles there)
+ */
+export const principalOfUser = (name: string, user: UserConfig, users: UserLookupPort, via: Principal['via'], key?: string): Principal => ({
+	name,
+	permissions: new Set(users.adminActionsOf(user.roles)),
+	roles: [...user.roles],
+	views: [...user.views],
+	via,
+	...(key ? { key } : {}),
+	...(user.context ? { context: { ...user.context } } : {})
+})
 
 /** recognized: the request brought a credential of its kind (another method of authentication.methods may take it if not) */
-const result = (credential: CredentialConfig | undefined, reason: string, recognized: boolean, roles: RoleLookupPort): AuthenticationResult =>
-	credential ? { valid: true, principal: principalOf(credential, roles) } : { valid: false, reason, recognized }
-
-/**
- * Who a key is: the names of its roles and, before a schema, the permissions of them all (the schema chooses among
- * them); its context (the user it is of), if it says one
- */
-export const principalOf = (credential: CredentialConfig, roles: RoleLookupPort): Principal => {
-	const approval = roles.approvalOf(credential.roles)
-	return {
-		...principal(credential.name, roles.permissionsOf(credential.roles)),
-		roles: credential.roles,
-		...(approval ? { approval } : {}),
-		...(credential.context ? { context: { ...credential.context } } : {})
-	}
+const ofKey = (users: UserLookupPort, value: string, via: 'apikey' | 'bearer', reason: string): AuthenticationResult => {
+	const found = users.byKey(value)
+	return found ? { valid: true, principal: principalOfUser(found.name, found.user, users, via, found.key) } : { valid: false, reason, recognized: value !== '' }
 }
 
 /** adapter: none — open access, every permission. */
@@ -52,37 +39,36 @@ export class NoneAuthenticator implements AuthenticatorPort {
 	public scheme (): CredentialScheme { return { type: 'none' } }
 }
 
-/** Authorization: Bearer <token> */
+/** Authorization: Bearer <the API key of a user> */
 export class BearerAuthenticator implements AuthenticatorPort {
 	// eslint-disable-next-line no-useless-constructor
-	constructor (private readonly credentials: CredentialConfig[], private readonly roles: RoleLookupPort) {}
+	constructor (private readonly users: UserLookupPort) {}
 
 	public async authenticate (headers: Headers): Promise<AuthenticationResult> {
 		const authorization = header(headers, 'authorization')
 		const token = authorization.startsWith('Bearer ') ? authorization.substring(7) : ''
-		return result(match(this.credentials, c => secretEquals(token, c.value ?? '')), 'a valid token is required (Authorization: Bearer <token>)', token !== '', this.roles)
+		return ofKey(this.users, token, 'bearer', 'a valid key is required (Authorization: Bearer <key>)')
 	}
 
 	public scheme (): CredentialScheme { return { type: 'bearer' } }
 }
 
-/** <header>: <key> (default X-Api-Key) */
+/** <header>: <the API key of a user> (default X-Api-Key) */
 export class ApiKeyAuthenticator implements AuthenticatorPort {
 	// eslint-disable-next-line no-useless-constructor
-	constructor (private readonly credentials: CredentialConfig[], private readonly roles: RoleLookupPort, private readonly headerName = 'x-api-key') {}
+	constructor (private readonly users: UserLookupPort, private readonly headerName = 'x-api-key') {}
 
 	public async authenticate (headers: Headers): Promise<AuthenticationResult> {
-		const key = header(headers, this.headerName)
-		return result(match(this.credentials, c => secretEquals(key, c.value ?? '')), `a valid API key is required (${this.headerName})`, key !== '', this.roles)
+		return ofKey(this.users, header(headers, this.headerName), 'apikey', `a valid API key is required (${this.headerName})`)
 	}
 
 	public scheme (): CredentialScheme { return { type: 'apikey', header: this.headerName } }
 }
 
-/** Authorization: Basic base64(username:password) */
+/** Authorization: Basic base64(username:password) of a user */
 export class BasicAuthenticator implements AuthenticatorPort {
 	// eslint-disable-next-line no-useless-constructor
-	constructor (private readonly credentials: CredentialConfig[], private readonly roles: RoleLookupPort) {}
+	constructor (private readonly users: UserLookupPort) {}
 
 	public async authenticate (headers: Headers): Promise<AuthenticationResult> {
 		const authorization = header(headers, 'authorization')
@@ -90,12 +76,9 @@ export class BasicAuthenticator implements AuthenticatorPort {
 		const separator = decoded.indexOf(':')
 		const username = separator >= 0 ? decoded.substring(0, separator) : ''
 		const password = separator >= 0 ? decoded.substring(separator + 1) : ''
-		return result(
-			match(this.credentials, c => secretEquals(username, c.username ?? '') && secretEquals(password, c.password ?? '')),
-			'a valid user and password are required (Authorization: Basic)',
-			authorization.startsWith('Basic '),
-			this.roles
-		)
+		const found = authorization.startsWith('Basic ') ? this.users.byPassword(username, password) : undefined
+		if (found) return { valid: true, principal: principalOfUser(found.name, found.user, this.users, 'basic') }
+		return { valid: false, reason: 'a valid user and password are required (Authorization: Basic)', recognized: authorization.startsWith('Basic ') }
 	}
 
 	public scheme (): CredentialScheme { return { type: 'basic' } }

@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>12</LangVersion>
+    <RootNamespace>LambdaOrm.DataGateway</RootNamespace>
+    <AssemblyName>LambdaOrm.DataGateway.Client</AssemblyName>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
+
+    <PackageId>LambdaOrm.DataGateway.Client</PackageId>
+    <Version>0.1.0</Version>
+    <Authors>lambda-orm</Authors>
+    <Description>C# client of the λORM Data Gateway: one API over REST, WebSocket and MCP, the transport chosen by the connection string.</Description>
+    <PackageTags>lambdaorm;data-gateway;orm;mcp;client</PackageTags>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageProjectUrl>https://lambda-orm.github.io/wiki/data-gateway/ClientCSharp/</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/lambda-orm/data-gateway</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <None Include="../../README.md" Pack="true" PackagePath="/" />
+    <InternalsVisibleTo Include="LambdaOrm.DataGateway.Client.Tests" />
+  </ItemGroup>
+
+</Project>

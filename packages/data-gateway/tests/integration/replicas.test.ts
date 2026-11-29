@@ -46,11 +46,12 @@ outbox:
   interval: 1s
   destinations:
     - { type: webhook, url: ${hookUrl}, timeout: 2s }
+authorization:
+  users:
+    backend: { views: [ shop.default ], roles: [ shop.owner ], keys: [ { name: backend, value: backend-key } ] }
 authentication:
   adapter: local
   type: apikey
-  keys:
-    - { name: backend, value: backend-key, permissions: [ read, write ] }
 transports:
   http: { port: ${port}, host: 127.0.0.1 }
 `)

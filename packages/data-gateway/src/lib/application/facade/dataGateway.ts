@@ -77,7 +77,8 @@ export class DataGateway implements DataGatewayPort {
 		const p = ctx.principal
 		const view = p.view ?? 'default'
 		const stage = p.stage ?? 'default'
-		return { view, stage, views: [view], stages: [stage], permissions: [...p.permissions], roles: [...(p.roles ?? [])], ...(p.maxRows !== undefined ? { maxRows: p.maxRows } : {}) }
+		const access = p.access ?? { '*': { read: p.permissions.has('read'), write: p.permissions.has('write') } }
+		return { view, stage, views: [view], stages: [stage], permissions: [...p.permissions], access, roles: [...(p.roles ?? [])], ...(p.maxRows !== undefined ? { maxRows: p.maxRows } : {}) }
 	}
 
 	public async files (ctx: RequestContext) { return this.useCases.files ? this.useCases.files.list(ctx) : [] }
