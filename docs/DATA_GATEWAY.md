@@ -231,11 +231,13 @@ orm:
       workspace: /mnt/accounts
       env: { DB_CONNECTION: $ACCOUNTS_DB }
       runtime: { mode: process }
-      authentication:
-        adapter: local
-        type: apikey
-        keys:
-          - { name: accounts-backend, value: $ACCOUNTS_KEY, roles: [ editor ] }
+      authentication: { adapter: local, type: apikey }
+      # sus permisos y sus roles (docs/DATA_GATEWAY_AUTHORIZATION.md): los usuarios los nombran accounts/v1.<rol>
+      authorization:
+        permissions:
+          todo: { '*': { read: true, write: true } }
+        roles:
+          editor: { stages: [ '*' ], permissions: [ todo ] }
 
 runtime:
   transports: shared
@@ -253,21 +255,19 @@ logger: { adapter: winston, level: info }
 metrics: { enabled: true }
 audit: { enabled: true, includeData: false }
 
-authorization:                     # los roles que nombran las keys y los tokens (docs/ROLE_SCOPES.md)
+authorization:                     # los usuarios y los roles de Administración (docs/DATA_GATEWAY_AUTHORIZATION.md)
   roles:
-    reader:  { permissions: [ read ] }
-    editor:  { permissions: [ read, write ] }
-    backend: { permissions: [ read, write, script, queue, stageImport ] }
+    admin: { actions: [ roles, observability, persist, schemaAdmin, sessionAdmin ] }
+  users:                           # por usuario: una vista por schema y sus roles (<schema>.<rol>; owner: todo)
+    agent:   { views: [ iot/v1.default ], roles: [ iot/v1.owner ], keys: [ { name: agent, value: $AGENT_KEY } ] }
+    backend: { views: [ accounts/v1.default ], roles: [ accounts/v1.editor ], keys: [ { name: backend, value: $BACKEND_KEY } ] }
+    # el contexto de λORM de una persona (variable: valor), como el de un token (docs/JWT.md §4)
+    ana: { views: [ accounts/v1.default ], roles: [ admin, accounts/v1.editor ], context: { username: ana@acme.com }, password: $ANA_PASSWORD }
 
-authentication:                    # política global
+authentication:                    # política global: la key de un usuario en su header
   adapter: local
   type: apikey
   header: X-Api-Key
-  keys:
-    - { name: agent,   value: $AGENT_KEY,   roles: [ reader ] }
-    - { name: backend, value: $BACKEND_KEY, roles: [ backend ] }
-    # la key de una persona: su contexto de λORM (variable: valor), como el de un token (docs/JWT.md §4)
-    - { name: ana, value: $ANA_KEY, roles: [ editor ], context: { username: ana@acme.com } }
 
 rateLimit: { windowMs: 30000, max: 0 }   # solo http; max: 0 = sin límite
 
@@ -417,15 +417,11 @@ data-gateway:
     runtime:
       env: { passthrough: [ DB_CONNECTION ] }
     authorization:
-      roles:
-        backend: { permissions: [ read, write, script ] }
-        agent:   { permissions: [ read ] }
+      users:
+        backend: { views: [ /.default ], roles: [ /.owner ], keys: [ { name: backend, value: $BACKEND_TOKEN } ] }
     authentication:
       adapter: local
       type: bearer
-      tokens:
-        - { name: backend, value: $BACKEND_TOKEN, roles: [ backend ] }
-        - { name: agent,   value: $AGENT_TOKEN,   roles: [ agent ] }
     transports:
       http:         { port: $DATA_GATEWAY_HTTP_PORT }
       mcpHttp:      { port: $DATA_GATEWAY_MCP_HTTP_PORT }
@@ -734,27 +730,32 @@ Bloque `authentication` en tres niveles: global, por transporte (`transports.<t>
 en el edge, antes de enviar nada al esquema. Cada tipo es un `AuthenticatorPort` registrado en el
 `AuthenticatorRegistry`:
 
-| `adapter` | Credencial única | Varias credenciales | Valida |
-| --- | --- | --- | --- |
-| `none` (por defecto) | — | — | todo (principal anónimo con todos los permisos) |
-| `local`, `type: bearer` | `token`, `roles` | `tokens: [{ name, value, roles, context }]` | `Authorization: Bearer <token>` |
-| `local`, `type: apikey` | `value`, `roles` (+ `header`, def. `X-Api-Key`) | `keys: [{ name, value, roles, context }]` | el header |
-| `local`, `type: basic` | `username`, `password`, `roles` | `users: [{ username, password, roles, context }]` | `Authorization: Basic …` |
-| `jwt` | — | los roles del claim `principal.permissions.claim` | JWT firmado (Keycloak, Entra ID; docs/JWT.md) |
+| `adapter` | Valida |
+| --- | --- |
+| `none` (por defecto) | todo (principal anónimo con todos los permisos) |
+| `local`, `type: apikey` (+ `header`, def. `X-Api-Key`) | la key de un usuario de `authorization.users` en el header |
+| `local`, `type: bearer` | la key de un usuario en `Authorization: Bearer <key>` (y en el subprotocolo del WebSocket) |
+| `local`, `type: basic` | el usuario y la password de un usuario, `Authorization: Basic …` |
+| `jwt` | JWT firmado (Keycloak, Entra ID; docs/JWT.md): el usuario, sus vistas y sus roles en sus claims |
 
-Lo que una credencial puede hacer lo dicen **solo sus roles** (5.0.0): `roles` es obligatorio y nombra roles de
-`authorization.roles` (o de `orm.schemas[].roles`, o de la administración), que dicen los permisos, las vistas, los
-stages y la aprobación (docs/ROLE_SCOPES.md). Una credencial con `permissions`, `view` o `approval` propios, o un método
-`jwt` con sus `roles`, detiene la gateway con el error que dice dónde van.
+Desde 6.0.0 lo dice [`DATA_GATEWAY_AUTHORIZATION.md`](DATA_GATEWAY_AUTHORIZATION.md): una key o una password son de un
+**usuario** (`authorization.users`), que tiene una vista por schema y sus roles; un JWT trae los suyos. Un rol es de un
+schema (`orm.schemas[].authorization.roles`: stages, permisos por entidad, acciones del schema) o de Administración
+(`authorization.roles`: las acciones de la gateway). Una configuración con la forma anterior (keys en el método,
+`permissions` en un rol, `views`, `schemas`) detiene la gateway con el error que dice dónde va cada cosa.
 
-- Una credencial `local` sin su secreto (o con su `$VAR` no definida) es error de configuración: el proceso no
-  arranca. Abierto es solo `adapter: none`, explícito.
+- Una key o una password sin su valor (o con su `$VAR` no definida) es error de configuración: el proceso no arranca.
+  Abierto es solo `adapter: none`, explícito.
 - Comparación de secretos en tiempo constante (`crypto.timingSafeEqual`).
 - `http`: `/ping`, `/health` y `/metrics` (en la raíz y bajo cada esquema) sin autenticación.
-- El resultado es un `Principal` (`name`, `permissions`) que viaja en cada mensaje al schema worker. Nunca viaja el
-  secreto.
+- El resultado es un `Principal` (`name`, `views`, `roles`, `context`; antes de un schema, las acciones de sus roles de
+  Administración) que viaja en cada mensaje al schema worker con sus roles de ese schema. Nunca viaja el secreto.
 
 ### 6.2 Autorización (permisos)
+
+Leer y escribir son **por entidad** y los dan los permisos de los roles de un schema; un query se chequea entidad por
+entidad (docs/DATA_GATEWAY_AUTHORIZATION.md §6). Lo demás son **acciones** de los roles. `read` y `write` de la tabla
+quedan como lo que tiene un pedido cuando puede leer (o escribir) alguna entidad en su stage.
 
 | Permiso | Habilita |
 | --- | --- |
@@ -782,7 +783,7 @@ datos, y para administrar hay que nombrarlos.
   sentencia (incluidas las de un `include`) no es `select`. Con `write`, no hace falta clasificar.
 - Sin permiso: `403` en REST, error con `status: 403` en WebSocket, `isError: true` en MCP, con un mensaje claro
   ("la credencial `agent` no tiene permiso `write`").
-- Permisos por entidad (`write:Orders`) no existen en 3.0.0; el mismo árbol de metadata permitiría agregarlos.
+- Permisos por entidad: desde 6.0.0 (docs/DATA_GATEWAY_AUTHORIZATION.md), con el mismo árbol de metadata.
 
 ## 7. API WebSocket (`webSocket`, 3.2.0)
 

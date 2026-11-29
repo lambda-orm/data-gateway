@@ -77,16 +77,25 @@ infrastructure:
 		const port = await freePort()
 		const file = path.join(root, 'data-gateway.config.yaml')
 		fs.writeFileSync(file, `
-orm: { workspacePath: ${root} }
+orm:
+  workspacePath: ${root}
+  schemas:
+    - path: shop
+      authorization:
+        permissions:
+          lectura: { '*': { read: true } }
+        roles:
+          reader: { stages: [ '*' ], permissions: [ lectura ] }
 logger: { level: error }
 audit: { enabled: false }
 rateLimit: { max: 0 }
+authorization:
+  users:
+    admin: { views: [ shop.default ], roles: [ shop.owner ], keys: [ { name: admin, value: admin-key } ] }
+    reader: { views: [ shop.default ], roles: [ shop.reader ], keys: [ { name: reader, value: reader-key } ] }
 authentication:
   adapter: local
   type: apikey
-  keys:
-    - { name: admin, value: admin-key, permissions: [ read, write, stageImport, ddl, schemaRead, schemaWrite, workbenchWrite ] }
-    - { name: reader, value: reader-key, permissions: [ read ] }
 transports:
   management: { port: ${port}, host: 127.0.0.1 }
 `)
@@ -215,16 +224,26 @@ infrastructure:
 		const port = await freePort()
 		const file = path.join(root, 'data-gateway.config.yaml')
 		fs.writeFileSync(file, `
-orm: { workspacePath: ${root}, watch: { intervalMs: 500, debounceMs: 100 } }
+orm:
+  workspacePath: ${root}
+  watch: { intervalMs: 500, debounceMs: 100 }
+  schemas:
+    - path: shop
+      authorization:
+        permissions:
+          lectura: { '*': { read: true } }
+        roles:
+          reader: { stages: [ '*' ], permissions: [ lectura ] }
 logger: { level: error }
 audit: { enabled: false }
 rateLimit: { max: 0 }
 runtime: { checkConnections: false, heartbeat: { intervalMs: 200, timeoutMs: 3000 }, restart: { initialDelayMs: 200, maxDelayMs: 1000 } }
+authorization:
+  users:
+    admin: { views: [ shop.default ], roles: [ shop.owner ], keys: [ { name: admin, value: admin-key } ] }
 authentication:
   adapter: local
   type: apikey
-  keys:
-    - { name: admin, value: admin-key, permissions: [ read, write, stageImport, ddl, schemaRead, schemaWrite ] }
 transports:
   management: { port: ${port}, host: 127.0.0.1 }
 `)
@@ -325,16 +344,26 @@ infrastructure:
 		const port = await freePort()
 		const file = path.join(root, 'data-gateway.config.yaml')
 		fs.writeFileSync(file, `
-orm: { workspacePath: ${root}, watch: { intervalMs: 300, debounceMs: 100 } }
+orm:
+  workspacePath: ${root}
+  watch: { intervalMs: 300, debounceMs: 100 }
+  schemas:
+    - path: shop
+      authorization:
+        permissions:
+          lectura: { '*': { read: true } }
+        roles:
+          reader: { stages: [ '*' ], permissions: [ lectura ] }
 logger: { level: error }
 audit: { enabled: false }
 rateLimit: { max: 0 }
 runtime: { checkConnections: false, heartbeat: { intervalMs: 200, timeoutMs: 3000 }, restart: { initialDelayMs: 200, maxDelayMs: 1000 } }
+authorization:
+  users:
+    admin: { views: [ shop.default ], roles: [ shop.owner ], keys: [ { name: admin, value: admin-key } ] }
 authentication:
   adapter: local
   type: apikey
-  keys:
-    - { name: admin, value: admin-key, permissions: [ read, write, stageImport, ddl, schemaRead, schemaWrite ] }
 transports:
   management: { port: ${port}, host: 127.0.0.1 }
 `)
@@ -427,7 +456,16 @@ infrastructure:
 		const port = await freePort()
 		const file = path.join(root, 'data-gateway.config.yaml')
 		fs.writeFileSync(file, `
-orm: { workspacePath: ${root}, watch: false }
+orm:
+  workspacePath: ${root}
+  watch: false
+  schemas:
+    - path: shop
+      authorization:
+        permissions:
+          lectura: { '*': { read: true } }
+        roles:
+          reader: { stages: [ '*' ], permissions: [ lectura ] }
 logger: { level: error }
 audit: { enabled: false }
 rateLimit: { max: 0 }
@@ -436,11 +474,12 @@ outbox:
   interval: 1s
   destinations:
     - { type: webhook, url: ${hookUrl}, secret: hook-secret, timeout: 2s }
+authorization:
+  users:
+    admin: { views: [ shop.default ], roles: [ shop.owner ], keys: [ { name: admin, value: admin-key } ] }
 authentication:
   adapter: local
   type: apikey
-  keys:
-    - { name: admin, value: admin-key, permissions: [ read, write, stageImport, ddl, schemaRead, schemaWrite ] }
 transports:
   management: { port: ${port}, host: 127.0.0.1 }
 `)

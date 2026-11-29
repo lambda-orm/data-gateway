@@ -1,57 +1,71 @@
-import { RoleSchemaConfig } from '../auth/roles'
 import { ObservabilityConfig } from '@lambdaorm/base'
 import { Permission } from '../auth/permission'
 
-/** A credential of a `local` authenticator. The secret is `value` (bearer token, API key) or `password` (basic). */
-export interface CredentialConfig {
-	name: string
-	value?: string
-	username?: string
-	password?: string
-	/**
-	 * the roles of authorization.roles it has (docs/ROLE_SCOPES.md): what it may do (its permissions, views, stages,
-	 * approval) is theirs, never its own
-	 */
-	roles: string[]
-	/**
-	 * the context of λORM of its requests (variable → value), as a token gives it from its claims (docs/JWT.md): the user
-	 * a key is of (context.username), what the views, the defaults and the writeValue read
-	 */
-	context?: Record<string, string | number | boolean>
+/**
+ * What a permission gives on one entity (docs/DATA_GATEWAY_AUTHORIZATION.md §3.2): to read it (select) and to write it
+ * (insert, update, delete, bulkInsert, upsert, merge…). relations: the same on its children (its oneToMany relations).
+ */
+export interface EntityAccessConfig {
+	read: boolean
+	write: boolean
+	relations?: boolean
 }
 
+/** A permission of a schema: by entity ('*' every one), what it gives */
+export type PermissionConfig = Record<string, EntityAccessConfig>
+
 /**
- * A role (docs/ROLE_SCOPES.md): where it may work (the views and the stages of λORM, the first of each the one of who
- * doesn't choose) and what it may do there (its permissions, its limits). Of authorization.roles, of a schema, of a
- * method jwt (as before 4.4) or of the state of the gateway (extended from the administration).
+ * A role of a schema (docs/DATA_GATEWAY_AUTHORIZATION.md §3.3): where it works (its stages, the first the one of who
+ * doesn't choose; '*' every stage of the schema) and what it may do there: its permissions on the entities and the
+ * actions of the schema (script, queue, ddl, approve, schemaRead…). A user has it as <schema>.<role>.
  */
 export interface RoleConfig {
-	permissions: Permission[]
-	/**
-	 * the schemas (their paths) where it applies, each with the views and stages it may use there and its defaults;
-	 * none, every schema (with the views and stages below)
-	 */
-	schemas?: Record<string, RoleSchemaConfig>
-	/** @deprecated a single view: views: [view] */
-	view?: string
-	/** the views it may use; none, the one of the schema */
-	views?: string[]
-	/** the stages it may use; none, the one of the schema */
-	stages?: string[]
+	stages: string[]
+	/** the names of the permissions of its schema */
+	permissions: string[]
+	actions: Permission[]
 	/** the most rows (options.maxRows) a request of it may ask for */
 	maxRows?: number
 	approval?: 'writes'
-	/** any: its permissions count whatever view and stage were chosen (as before 4.4) */
-	scope?: 'any'
-	/** not extended from the administration */
-	locked?: boolean
 }
 
-/** authorization (docs/ROLE_SCOPES.md): the roles the tokens and the keys name */
-export interface AuthorizationConfig {
+/** A role of the administration: the actions of the gateway (roles, observability, persist, schemaAdmin, sessionAdmin) */
+export interface AdminRoleConfig {
+	actions: Permission[]
+}
+
+/** The permissions and the roles of a schema (orm.schemas[].authorization) */
+export interface SchemaAuthorizationConfig {
+	permissions: Record<string, PermissionConfig>
 	roles: Record<string, RoleConfig>
-	/** open: a stage the roles don't name may be chosen (as before 4.4, for one version) */
-	stages: 'restricted' | 'open'
+}
+
+/** An API key of a user: its name (what the audit says) and its value (or, kept in the state, its hash) */
+export interface UserKeyConfig {
+	name: string
+	value?: string
+	/** sha256 of the value, base64url (the keys kept in the state) */
+	hash?: string
+}
+
+/**
+ * A user (docs/DATA_GATEWAY_AUTHORIZATION.md §3.4): its views (one by schema: <schema>.<view>), its roles (<schema>.<role>
+ * or of the administration), its context, and its secrets: a password and its API keys.
+ */
+export interface UserConfig {
+	views: string[]
+	roles: string[]
+	/** the context of λORM of its requests (variable → value): what the row filters of the views read */
+	context?: Record<string, string | number | boolean>
+	/** the password as it is (from a variable), or its hash (scrypt$…) */
+	password?: string
+	keys?: UserKeyConfig[]
+}
+
+/** authorization (docs/DATA_GATEWAY_AUTHORIZATION.md): the roles of the administration and the users */
+export interface AuthorizationConfig {
+	roles: Record<string, AdminRoleConfig>
+	users: Record<string, UserConfig>
 }
 
 /** The dialects the state of the gateway may live in (docs/GATEWAY_STATE.md §2) */
@@ -94,12 +108,12 @@ export interface JwtConfig {
 	algorithms: string[]
 	clockToleranceSec: number
 	principal: {
-		/** the claim of the name (a path with dots); default sub */
+		/** the claim of the user (a path with dots); default sub */
 		name: string
-		permissions?: {
-			/** the claim of the roles (those of authorization.roles): a list, or a text separated by spaces (as scope) */
-			claim: string
-		}
+		/** the claim of the views of λORM (<schema>.<view>, one by schema) */
+		views: string
+		/** the claim of the roles (those of authorization.roles): a list, or a text separated by spaces (as scope) */
+		roles: string
 	}
 	/** variable of the context of λORM → the claim it takes (a path with dots) */
 	context: Record<string, string>
@@ -111,7 +125,6 @@ export interface AuthenticationConfig {
 	type?: AuthenticationType
 	/** Header of an API key (lower case); default x-api-key */
 	header?: string
-	credentials: CredentialConfig[]
 	jwt?: JwtConfig
 	methods?: AuthenticationConfig[]
 }
@@ -125,8 +138,10 @@ export interface SchemaOverrides {
 	authentication?: AuthenticationConfig
 	/** the view of λORM of a caller without one (docs/VIEWS_BY_IDENTITY.md); none, default (the domain) */
 	view?: string
-	/** the stage of λORM of a caller without one (docs/ROLE_SCOPES.md); none, the first of the schema */
+	/** the stage of λORM of a caller without one; none, the first of the schema */
 	stage?: string
+	/** its permissions and its roles (docs/DATA_GATEWAY_AUTHORIZATION.md §3) */
+	authorization?: SchemaAuthorizationConfig
 	/** Variables its worker receives on top of its .env and the base variables */
 	env?: Record<string, string>
 	scripts?: Partial<ScriptsConfig>
@@ -432,7 +447,7 @@ export interface DataGatewayConfig {
 	files: FilesConfig
 	/** the replicas together, by a Valkey (docs/REPLICAS.md) */
 	cluster: ClusterConfig
-	/** the roles of the tokens and the keys (docs/ROLE_SCOPES.md) */
+	/** the permissions, the roles and the users (docs/DATA_GATEWAY_AUTHORIZATION.md) */
 	authorization: AuthorizationConfig
 	/** where the gateway keeps its own state (docs/GATEWAY_STATE.md) */
 	state: StateConfig

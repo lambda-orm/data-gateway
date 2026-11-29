@@ -9,6 +9,7 @@ Everything is published by GitHub Actions from `main`; `main` and `develop` take
 | `flaviorita/data-gateway` (`packages/data-gateway`) | Docker Hub | `data-gateway-image.yml` | a version of `packages/data-gateway/package.json` not on Docker Hub reaches `main` |
 | `flaviorita/data-gateway-ide` (`packages/ide`) | Docker Hub | `ide-image.yml` | a version of `packages/ide/package.json` not on Docker Hub reaches `main` |
 | The desktop IDE (`packages/ide-desktop`): Linux, Windows, macOS | GitHub release `ide-v<version>` of this repository | `ide-desktop.yml` | a version of `packages/ide/package.json` without its release reaches `main` |
+| The clients of Go, Rust, C# and Java (`packages/client-go`, `client-rust`, `client-csharp`, `client-java`) | the Go mirror, crates.io, NuGet, Maven Central | by hand for now ([below](#the-clients-of-other-languages)) | their version bumped with their CHANGELOG |
 
 `ci.yml` builds, lints and tests every push to `develop`/`main` and every pull request, runs the integration tests of
 the gateway and the conformance suite against the gateway from source, and checks the commit messages of a pull
@@ -67,4 +68,20 @@ page of the wiki read it. So Changesets creates no GitHub releases (`createGithu
 gateway's workflow only tags, and a release made by hand is never marked latest. A prerelease (`1.2.0-rc.1`) is published
 as such, not latest. The executables are not signed yet: Gatekeeper (macOS) and SmartScreen (Windows) warn the first
 time.
+
+## The clients of other languages
+
+The Go, Rust, C# and Java clients are not in Changesets (they have no npm package; their `package.json` only lets
+`pnpm -r` build, lint and test them). Each has its version in its own manifest (`client.go`'s `Version`, `Cargo.toml`,
+the `.csproj`, `pom.xml`, and the `package.json`) and its CHANGELOG; bump them together, merge to `main`, and publish
+from `main` until a workflow does it:
+
+| Client | Registry | Publish | What it needs |
+| --- | --- | --- | --- |
+| Go | the public read-only mirror `github.com/lambda-orm/data-gateway-client-go` (Go has no registry) | `git subtree split --prefix packages/client-go`, push it to the mirror's `main` and tag `v<version>` | the mirror repository (to create) |
+| Rust | crates.io `lambdaorm-data-gateway-client` | `cd packages/client-rust && cargo publish` | a crates.io API token (`cargo login`) |
+| C# | NuGet `LambdaOrm.DataGateway.Client` | `scripts/dotnet.sh pack src/LambdaOrm.DataGateway.Client -c Release -o out` and `scripts/dotnet.sh nuget push out/*.nupkg -k "$NUGET_API_KEY" -s https://api.nuget.org/v3/index.json` | a NuGet API key (`NUGET_API_KEY`) |
+| Java | Maven Central `io.github.lambda-orm:data-gateway-client` | `cd packages/client-java && mvn -P release deploy` (sources, javadoc, GPG signature, the Central Portal) | the namespace `io.github.lambda-orm` verified in the Central Portal, its token in `~/.m2/settings.xml` (server `central`), and a GPG key |
+
+Before publishing, `scripts/ci-local.sh clients` runs the conformance suite with every client.
 

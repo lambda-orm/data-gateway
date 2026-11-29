@@ -6,12 +6,20 @@ orm:
   schemas:
     - path: northwind
       env: { NORTHWIND_DB: $NORTHWIND_DB }
-# what each one may do: the roles that the tokens (their claim roles) and the keys name
+      # what each one may do in it (docs/DATA_GATEWAY_AUTHORIZATION.md): the roles the tokens and the users name
+      authorization:
+        permissions:
+          lectura: { '*': { read: true } }
+          escritura: { '*': { read: true, write: true } }
+        roles:
+          reader: { stages: [ '*' ], permissions: [ lectura ] }
+          backend: { stages: [ '*' ], permissions: [ escritura ], actions: [ script, queue, stageImport ] }
+          sales: { stages: [ '*' ], permissions: [ lectura ] }
+# the users of the keys: their view and their roles in northwind
 authorization:
-  roles:
-    reader: { permissions: [ read ] }
-    backend: { permissions: [ read, write, script, queue, stageImport ] }
-    sales: { permissions: [ read ], views: [ sales ] }
+  users:
+    reader: { views: [ northwind.default ], roles: [ northwind.reader ], keys: [ { name: reader, value: conformance-reader-key } ] }
+    backend: { views: [ northwind.default ], roles: [ northwind.backend ], keys: [ { name: backend, value: conformance-backend-key } ] }
 # the keys of the services, and the tokens of the users (docs/JWT.md): HS256 with a secret of the suite (the runner signs them)
 authentication:
   methods:
@@ -21,14 +29,12 @@ authentication:
       secret: conformance-jwt-secret-of-32-bytes!!
       principal:
         name: sub
-        permissions: { claim: roles }          # the names of authorization.roles
+        views: { claim: views }                # northwind.default, northwind.sales
+        roles: { claim: roles }                # northwind.reader, northwind.backend, northwind.sales
       context: { tenant: tenant, country: country }
     - adapter: local
       type: apikey
       header: X-Api-Key
-      keys:
-        - { name: reader,  value: conformance-reader-key,  roles: [ reader ] }
-        - { name: backend, value: conformance-backend-key, roles: [ backend ] }
 # the cache of the reads on (docs/RESULT_CACHE.md): every case that writes and then reads checks its invalidation
 cache: { enabled: true, ttl: 60s }
 rateLimit: { windowMs: 30000, max: 0 }

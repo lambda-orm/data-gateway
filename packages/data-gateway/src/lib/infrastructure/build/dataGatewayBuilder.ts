@@ -73,7 +73,7 @@ export const buildLogger = (config: Pick<DataGatewayConfig, 'logger'>, label = '
 
 /** The configuration as it can be logged: secrets and the variables given to the schemas masked */
 export const maskSecrets = (config: DataGatewayConfig): unknown => JSON.parse(JSON.stringify(config, (key, value) =>
-	['value', 'password', 'token', 'secret', 'secretAccessKey', 'accountKey'].includes(key) && typeof value === 'string' ? '***'
+	['value', 'password', 'hash', 'token', 'secret', 'secretAccessKey', 'accountKey'].includes(key) && typeof value === 'string' ? '***'
 		// a url with a password (cluster.valkey.url, state.source.connection): without it
 		: ['url', 'connection', 'connectionString', 'uri'].includes(key) && typeof value === 'string' && /^[a-z]+:\/\/[^/]*@/i.test(value) ? value.replace(/\/\/[^/]*@/, '//***@')
 		: key === 'env' && value && typeof value === 'object' && !Array.isArray(value) && !('isolate' in value)
@@ -155,7 +155,7 @@ export class DataGatewayBuilder {
 		const clock = options.clock ?? new SystemClock()
 		const audit = options.audit ?? new StdoutAuditAdapter()
 		const version = options.version ?? packageVersion()
-		// the roles of the YAML and of the state of the gateway (docs/ROLE_SCOPES.md)
+		// the roles of the YAML and of the state of the gateway (docs/DATA_GATEWAY_AUTHORIZATION.md)
 		const state = await buildGatewayState(yaml, logger, clock)
 		// where its traces, metrics and logs are seen: the YAML with what the administration changed (applied at the start)
 		const config = { ...yaml, explore: effectiveExplore(yaml, state.observabilityOverride) }
@@ -209,6 +209,13 @@ export class DataGatewayBuilder {
 		inlineDirectory.grants = state.catalog
 		const directory = metrics.enabled ? new MeasuredSchemaDirectory(inlineDirectory, metrics) : inlineDirectory
 		const admin = buildAdmin(config, directory, logger, clock)
+		// the actions of a workspace are those of the roles of who asks in its schema
+		if (admin) {
+		admin.service.actions = state.catalog
+		admin.commands.actions = state.catalog
+		// who creates a schema gets a role of it with everything
+		admin.service.onCreated = (who, path) => state.roles.grantCreator(who, path)
+	}
 		const transports = (options.transports ?? new TransportRegistry()).build({ config, directory, metrics, logger, admin, state })
 		measureConnections(metrics, transports)
 		logger.info(`[data-gateway] ${version} (inline): schemas ${inline.map(s => `/${s.path}`).join(', ')}; rate limit ${config.rateLimit.max > 0 ? `${config.rateLimit.max} per ${config.rateLimit.windowMs} ms` : 'off'}; ` +

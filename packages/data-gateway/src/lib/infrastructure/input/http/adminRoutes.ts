@@ -6,7 +6,8 @@ import { toHttpError } from './httpErrors'
 import { zipOf } from '../../shared/zip'
 import { notFound } from '../../../domain/errors/gatewayError'
 import { SchemaDirectoryPort } from '../../../application/ports/input/schemaDirectoryPort'
-import { RoleAdmin } from '../../../application/auth/roleAdmin'
+import { AccessAdmin } from '../../../application/auth/accessAdmin'
+import { qualify } from '../../../domain/auth/names'
 import { ObservabilityAdmin } from '../../../application/observability/observabilityAdmin'
 import { PersistAdmin } from '../../build/persist'
 
@@ -18,7 +19,7 @@ export const schemaParam = (raw: string | string[]): string => { const value = A
  * the authentication of the http transport. A workspace is named by its route, encoded in one segment (iot%2Fv1; ~ is
  * the root). Every read answers its version (ETag), every write says the one it changes (If-Match).
  */
-export const adminRouter = (admin: AdminService, authenticate: express.RequestHandler, commands?: CommandService, directory?: SchemaDirectoryPort, roles?: RoleAdmin, observability?: ObservabilityAdmin, persist?: PersistAdmin): express.Router => {
+export const adminRouter = (admin: AdminService, authenticate: express.RequestHandler, commands?: CommandService, directory?: SchemaDirectoryPort, roles?: AccessAdmin, observability?: ObservabilityAdmin, persist?: PersistAdmin): express.Router => {
 	const router = express.Router()
 	router.use(authenticate)
 	const principal = (res: express.Response) => res.locals.principal as Principal
@@ -34,24 +35,42 @@ export const adminRouter = (admin: AdminService, authenticate: express.RequestHa
 			}
 		}
 
-	// the roles kept in the state of the gateway (docs/ROLE_SCOPES.md §5), with those of the configuration
+	// the users, the roles and the permissions (docs/DATA_GATEWAY_AUTHORIZATION.md §8): those of the YAML and of the state
 	if (roles) {
-		const schemaOf = (req: express.Request): string | undefined => typeof req.query.schema === 'string' ? schemaParam(req.query.schema) : undefined
-		router.get('/roles', handle(async (_req, res) => roles.list(principal(res))))
+		const reasonOf = (req: express.Request) => (typeof req.body?.reason === 'string' ? req.body.reason : typeof req.query.reason === 'string' ? req.query.reason : undefined)
+		const bodyOf = (req: express.Request) => req.body?.config ?? req.body
 		// who asks and what its roles give it (any credential, about itself)
 		router.get('/me', handle(async (_req, res) => roles.me(principal(res))))
 		// where the gateway keeps its state, and its schema (without secrets)
 		router.get('/state', handle(async (_req, res) => roles.state(principal(res))))
-		// who may come in: the authentications with their keys and roles (never a secret), and the permissions there are
+		// who may come in: the methods of authentication (never a secret), and the actions there are
 		router.get('/access', handle(async (_req, res) => roles.access(principal(res))))
-		// what a role may be given in each schema: its views and its stages
-		router.get('/scopes', handle(async (_req, res) => { roles.access(principal(res)); return admin.scopes() }))
-		router.get('/roles/changes', handle(async (req, res) => roles.changes(principal(res), Number(req.query.limit ?? 100))))
-		router.put('/roles/:name', handle(async (req, res) => roles.put(principal(res), String(req.params.name), req.body?.schema ? schemaParam(String(req.body.schema)) : schemaOf(req), req.body?.config ?? req.body, req.body?.reason)))
-		router.delete('/roles/:name', handle(async (req, res) => {
-			await roles.remove(principal(res), String(req.params.name), schemaOf(req), typeof req.query.reason === 'string' ? req.query.reason : undefined)
-			return { removed: String(req.params.name) }
-		}))
+		// what each schema has, for its roles and permissions: its views, its stages, its entities
+		router.get('/scopes', handle(async (_req, res) => { roles.require(principal(res)); return admin.scopes() }))
+		router.get('/changes', handle(async (req, res) => roles.changes(principal(res), Number(req.query.limit ?? 100))))
+
+		router.get('/users', handle(async (_req, res) => roles.users(principal(res))))
+		router.put('/users/:name', handle(async (req, res) => roles.putUser(principal(res), String(req.params.name), bodyOf(req), reasonOf(req))))
+		router.post('/users/:name/keys', handle(async (req, res) => roles.createKey(principal(res), String(req.params.name), req.body?.name, reasonOf(req))))
+		router.delete('/users/:name', handle(async (req, res) => { await roles.remove(principal(res), 'user', String(req.params.name), reasonOf(req)); return { removed: String(req.params.name) } }))
+		router.post('/users/:name/revert', handle(async (req, res) => { await roles.revert(principal(res), 'user', String(req.params.name), reasonOf(req)); return { reverted: String(req.params.name) } }))
+
+		// the roles of the administration
+		router.get('/roles', handle(async (_req, res) => roles.roles(principal(res), undefined).filter(r => r.schema === undefined)))
+		router.put('/roles/:name', handle(async (req, res) => roles.putRole(principal(res), String(req.params.name), bodyOf(req), reasonOf(req))))
+		router.delete('/roles/:name', handle(async (req, res) => { await roles.remove(principal(res), 'role', String(req.params.name), reasonOf(req)); return { removed: String(req.params.name) } }))
+		router.post('/roles/:name/revert', handle(async (req, res) => { await roles.revert(principal(res), 'role', String(req.params.name), reasonOf(req)); return { reverted: String(req.params.name) } }))
+
+		// the roles and the permissions of a schema (its route in one segment: iot%2Fv1, ~ the root)
+		const named = (req: express.Request) => qualify(schemaParam(String(req.params.schema)), String(req.params.name))
+		router.get('/schemas/:schema/roles', handle(async (req, res) => roles.roles(principal(res), schemaParam(String(req.params.schema)))))
+		router.put('/schemas/:schema/roles/:name', handle(async (req, res) => roles.putRole(principal(res), named(req), bodyOf(req), reasonOf(req))))
+		router.delete('/schemas/:schema/roles/:name', handle(async (req, res) => { await roles.remove(principal(res), 'role', named(req), reasonOf(req)); return { removed: named(req) } }))
+		router.post('/schemas/:schema/roles/:name/revert', handle(async (req, res) => { await roles.revert(principal(res), 'role', named(req), reasonOf(req)); return { reverted: named(req) } }))
+		router.get('/schemas/:schema/permissions', handle(async (req, res) => roles.permissions(principal(res), schemaParam(String(req.params.schema)))))
+		router.put('/schemas/:schema/permissions/:name', handle(async (req, res) => roles.putPermission(principal(res), named(req), bodyOf(req), reasonOf(req))))
+		router.delete('/schemas/:schema/permissions/:name', handle(async (req, res) => { await roles.remove(principal(res), 'permission', named(req), reasonOf(req)); return { removed: named(req) } }))
+		router.post('/schemas/:schema/permissions/:name/revert', handle(async (req, res) => { await roles.revert(principal(res), 'permission', named(req), reasonOf(req)); return { reverted: named(req) } }))
 	}
 
 	// the observability of the gateway, over the YAML (docs/DATA_GATEWAY.md §8.2): saved, the gateway applies it

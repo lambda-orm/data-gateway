@@ -29,21 +29,27 @@ beforeAll(async () => {
 	fs.writeFileSync(file, `
 orm:
   workspacePath: ${root}
+  schemas:
+    - path: 'iot/v1'
+      authorization:
+        permissions:
+          lectura: { '*': { read: true } }
+          escritura: { '*': { read: true, write: true } }
+        roles:
+          modeler: { stages: [ '*' ], permissions: [ lectura ], actions: [ schemaRead, schemaWrite ] }
+          reader: { stages: [ '*' ], permissions: [ lectura ] }
 logger: { level: error }
 audit: { enabled: false }
 metrics: { enabled: false }
 rateLimit: { max: 0 }
 runtime: { checkConnections: false }
 authorization:
-  roles:
-    modeler: { permissions: [ read, schemaRead, schemaWrite ] }
-    reader: { permissions: [ read ] }
+  users:
+    modeler: { views: [ 'iot/v1.default' ], roles: [ 'iot/v1.modeler' ], keys: [ { name: modeler, value: modeler-key } ] }
+    reader: { views: [ 'iot/v1.default' ], roles: [ 'iot/v1.reader' ], keys: [ { name: reader, value: reader-key } ] }
 authentication:
   adapter: local
   type: apikey
-  keys:
-    - { name: modeler, value: modeler-key, roles: [ modeler ] }
-    - { name: reader, value: reader-key, roles: [ reader ] }
 transports:
   management: { port: ${port}, host: 127.0.0.1 }
 `)

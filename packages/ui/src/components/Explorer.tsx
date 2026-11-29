@@ -41,6 +41,8 @@ export interface ExplorerProps {
 	onNewPanel?: (schema: string, parentId?: string) => void
 	/** The administration of the workspaces (admin.enabled), with what this credential may do there */
 	admin?: ExplorerAdmin
+	/** what its host adds inside each schema (an IDE: its Security, with its roles and permissions); after its projects */
+	schemaNodes?: (schema: string) => AdministrationNode[]
 }
 
 export interface ExplorerAdmin {
@@ -56,6 +58,8 @@ export interface ExplorerAdmin {
 	onOpenFile?: (schema: string, path: string) => void
 	/** the diagram of a stage: its sources, the tables of each one, their conditions */
 	onOpenStageDiagram?: (schema: string, stage: string) => void
+	/** a mapping: its view (its entities with their tables and columns, its diagram); without it, its form */
+	onOpenMapping?: (schema: string, mapping: string) => void
 	/** the administration itself: the code of the domain built (build), a folder of the code downloaded as a zip */
 	api?: AdminApiPort
 	/** the lambdaORM.yaml as an object (the lists of infrastructure) */
@@ -178,7 +182,7 @@ export const AdministrationTree: React.FC<{ title: string, nodes: Administration
  * saved in it (folders, queries, diagrams) with a name and a description. Folders nest; items are dragged into them.
  * The whole workspace is exported to and imported from a JSON file.
  */
-export const Explorer: React.FC<ExplorerProps> = ({ refresh, onRefreshSchema, schemas, controller, api, locale, theme, activeId, onOpen, onOpenEntity, onOpenDomain, onNewQuery, onNewDiagram, onNewPanel, loadDomain: domainOf, admin, expanded: expandedProp, onExpandedChange }) => {
+export const Explorer: React.FC<ExplorerProps> = ({ refresh, onRefreshSchema, schemas, controller, api, locale, theme, activeId, onOpen, onOpenEntity, onOpenDomain, onNewQuery, onNewDiagram, onNewPanel, loadDomain: domainOf, admin, schemaNodes, expanded: expandedProp, onExpandedChange }) => {
 	const m = explorerMessagesOf(locale)
 	const a = adminMessagesOf(locale)
 	// the lambdaORM.yaml of a schema (to fix one that didn't start, too) and removing it
@@ -227,7 +231,7 @@ export const Explorer: React.FC<ExplorerProps> = ({ refresh, onRefreshSchema, sc
 		? [<Row key={`${section}-none`} level={level} label={a.empty} icon={null} muted />]
 		: names.map(name => (
 			<Row key={`${section}:${name}`} level={level} label={name} icon={section === 'enums' ? <Icons.enums /> : section === 'mappings' ? <Icons.mappings /> : section === 'sources' ? <Icons.sources /> : <Icons.stages />}
-				onOpen={admin?.onOpenElement ? () => admin.onOpenElement!(schema, { section, name }) : undefined}
+				onOpen={section === 'mappings' && admin?.onOpenMapping ? () => admin.onOpenMapping!(schema, name) : admin?.onOpenElement ? () => admin.onOpenElement!(schema, { section, name }) : undefined}
 				actions={section === 'stages' && admin?.onOpenStageDiagram
 					? <Action label={`${a.stageDiagram}: ${name}`} onClick={() => admin.onOpenStageDiagram!(schema, name)}><Icons.diagram /></Action>
 					: undefined} />
@@ -314,6 +318,21 @@ export const Explorer: React.FC<ExplorerProps> = ({ refresh, onRefreshSchema, sc
 	// the text that narrows the entities of each schema
 	const [filters, setFilters] = useState<Record<string, string>>({})
 	const [domains, setDomains] = useState<Record<string, DomainInfo | string>>({})
+	// the view of λORM of the credential in each schema (its whoami), read once when the schema unfolds: its domain says it
+	const [views, setViews] = useState<Record<string, string | undefined>>({})
+	const viewsAsked = useRef(new Set<string>())
+	useEffect(() => {
+		for (const s of schemas) {
+			if (s.status !== 'ready' || !expanded.has(`s:${s.path}`) || viewsAsked.current.has(s.path)) continue
+			viewsAsked.current.add(s.path)
+			Promise.resolve(api.whoami(s.path)).then(who => setViews(v => ({ ...v, [s.path]: who?.view })), () => viewsAsked.current.delete(s.path))
+		}
+	}, [expanded, schemas])
+	/** the name of the domain of a schema: with the view of the credential when it is not the domain itself */
+	const domainLabel = (schema: string) => {
+		const view = views[schema]
+		return view && view !== 'default' ? <span>{a.domain} <span className="lw-type">({view})</span></span> : a.domain
+	}
 	const [dialog, setDialog] = useState<Dialog>()
 	const [message, setMessage] = useState<string>()
 	const file = useRef<HTMLInputElement>(null)
@@ -371,6 +390,10 @@ export const Explorer: React.FC<ExplorerProps> = ({ refresh, onRefreshSchema, sc
 			read(path).then(domain => setDomains(d => ({ ...d, [path]: domain })), e => setDomains(d => ({ ...d, [path]: e?.message ?? String(e) })))
 		}
 		for (const path of Object.keys(docs)) if (of(path)) loadDoc(path)
+		// the view of the credential (an administrator may have changed it)
+		for (const path of Object.keys(views)) {
+			if (of(path)) Promise.resolve(api.whoami(path)).then(who => setViews(v => ({ ...v, [path]: who?.view })), () => undefined)
+		}
 		for (const id of Object.keys(files)) {
 			const [path, which] = id.split('\0')
 			if (of(path) && (which === 'data' || which === 'src')) loadFolder(path, which)
@@ -490,6 +513,18 @@ export const Explorer: React.FC<ExplorerProps> = ({ refresh, onRefreshSchema, sc
 
 	const folders = (schema: string) => folderPaths(state.items, schema)
 
+	// the nodes of its host in a schema: one with children unfolds (kept with the others: x:<schema>:<key>), one without opens
+	const hostRows = (schema: string, nodes: AdministrationNode[], level: number): React.ReactNode[] => nodes.flatMap(node => {
+		const key = `x:${schema}:${node.key}`
+		const parent = node.children !== undefined
+		return [
+			<Row key={key} level={level} label={node.label} icon={node.icon ?? <Icons.config />} title={node.title}
+				expanded={parent ? expanded.has(key) : undefined} onToggle={parent ? () => toggle(key) : undefined} onOpen={node.onOpen}
+				actions={node.actions?.length ? <>{node.actions.map(x => <Action key={x.label} label={x.label} onClick={x.onClick}>{x.icon ?? <Icons.plus />}</Action>)}</> : undefined} />,
+			...(parent && expanded.has(key) ? (node.children!.length ? hostRows(schema, node.children!, level + 1) : [<Row key={`${key}-none`} level={level + 1} label={a.empty} icon={null} muted />]) : [])
+		]
+	})
+
 	return (
 		<nav className={`lw-explorer lw-workbench lw-${theme ?? 'light'}`} aria-label={m.explorer}>
 			<input ref={file} type="file" accept="application/json,.json" hidden onChange={chooseFile} aria-label={m.importWorkspace} />
@@ -540,7 +575,7 @@ export const Explorer: React.FC<ExplorerProps> = ({ refresh, onRefreshSchema, sc
 									{expanded.has(k('md')) && (
 										<>
 											{schemaFileRow(s.path, 3)}
-											<Row level={3} label={a.domain} icon={<Icons.domain />} expanded={expanded.has(k('d'))} onToggle={unfold('d', () => loadDomain(s.path))}
+											<Row level={3} label={domainLabel(s.path)} icon={<Icons.domain />} expanded={expanded.has(k('d'))} onToggle={unfold('d', () => loadDomain(s.path))}
 												onOpen={() => onOpenDomain(s.path)} title={`${m.domainYaml} — ${m.readOnly}`} />
 											{expanded.has(k('d')) && (
 												<>
@@ -593,6 +628,7 @@ export const Explorer: React.FC<ExplorerProps> = ({ refresh, onRefreshSchema, sc
 										dropTarget={{ onDrop: id => move(id, undefined) }} actions={creators(s.path, undefined, true)} />
 									{projects}
 									{expanded.has(k('p')) && state.loaded && projects.length === 0 && <Row level={3} label={m.nothingSaved} icon={null} muted />}
+									{schemaNodes && hostRows(s.path, schemaNodes(s.path), 2)}
 								</>
 							)}
 						</React.Fragment>

@@ -2,6 +2,19 @@
 
 ### Unreleased
 
+Needs the data-gateway of `docs/DATA_GATEWAY_AUTHORIZATION.md` (users, roles of each schema, permissions by entity).
+
+- **The tree of the Administration:** **Users**, **Security** (**Authentication**: how one comes in; **Authorization**:
+  the **Roles** of the administration and its **Permissions**, the actions of the gateway and who has each), **Activity**
+  (**Sessions**, **Writes that wait**), then Observability, Persist and Tools.
+- **Users:** each with its view and its roles in each schema (grouped by schema), its roles of the administration, its
+  context, a new password and its API keys; a new key is shown once. A change applies at once; what the configuration
+  says can be changed, removed or put back.
+- **The Security of each schema**, inside it: its **Roles** (the `owner` first: everything; stages, permissions,
+  actions, most rows, approval) and its **Permissions** (the entities of the schema with the boxes Read, Write and
+  Relations; `*` every entity, and patterns such as `customer*`).
+- **Who I am** says the view and the roles of the connection by schema.
+
 ### 1.5.0 (2026-11-27)
 
 Needs data-gateway 5.0 for its administration (Roles by schema, Access, Persist, Observability) and who a connection

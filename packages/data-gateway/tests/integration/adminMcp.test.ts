@@ -20,20 +20,27 @@ const start = async (admin: boolean): Promise<{ gateway: RunningGateway, url: st
 	const port = await freePort()
 	const file = path.join(root, 'data-gateway.config.yaml')
 	fs.writeFileSync(file, `
-orm: { workspacePath: ${root} }
+orm:
+  workspacePath: ${root}
+  schemas:
+    - path: 'shop'
+      authorization:
+        permissions:
+          lectura: { '*': { read: true } }
+          escritura: { '*': { read: true, write: true } }
+        roles:
+          admin: { stages: [ '*' ], permissions: [ lectura ], actions: [ schemaRead ] }
+          reader: { stages: [ '*' ], permissions: [ lectura ] }
 logger: { level: error }
 audit: { enabled: false }
 rateLimit: { max: 0 }
 authorization:
-  roles:
-    admin: { permissions: [ read, schemaRead ] }
-    reader: { permissions: [ read ] }
+  users:
+    admin: { views: [ 'shop.default' ], roles: [ 'shop.admin' ], keys: [ { name: admin, value: admin-key } ] }
+    reader: { views: [ 'shop.default' ], roles: [ 'shop.reader' ], keys: [ { name: reader, value: reader-key } ] }
 authentication:
   adapter: local
   type: apikey
-  keys:
-    - { name: admin, value: admin-key, roles: [ admin ] }
-    - { name: reader, value: reader-key, roles: [ reader ] }
 transports:
   mcpHttp: { port: ${port}, host: 127.0.0.1, legacySse: false }
 ${admin ? `  management: { port: ${await freePort()}, host: 127.0.0.1 }` : ''}

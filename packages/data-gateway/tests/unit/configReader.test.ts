@@ -15,7 +15,7 @@ describe('config reader', () => {
 			logger: { adapter: 'console', level: 'info' },
 			metrics: { enabled: true },
 			audit: { enabled: true, includeData: false },
-			authentication: { adapter: 'none', credentials: [] },
+			authentication: { adapter: 'none' },
 			rateLimit: { windowMs: 30000, max: 30 },
 			scripts: { enabled: false, maxLength: 20000, timeoutMs: 30000, maxIterations: 100000 },
 			mcp: { name: 'data-gateway', tools: { include: [], exclude: [] }, pageSize: 50, maxRows: 500 },
@@ -71,85 +71,104 @@ describe('config reader', () => {
 	})
 
 	describe('authentication', () => {
-		const roles = { authorization: { roles: { reader: ['read'], backend: ['read', 'write', 'script', 'queue', 'stageImport'] } } }
-
-		test('one credential: its roles', () => {
-			const { config, issues } = read({ ...base, ...roles, authentication: { adapter: 'local', type: 'bearer', token: 's3cret', roles: ['backend'] } })
+		test('local: its type (and the header of a key); the keys and the passwords are of the users', () => {
+			const { config, issues } = read({ ...base, authentication: { adapter: 'local', type: 'apikey', header: 'X-Key' } })
 			expect(issues).toEqual([])
-			expect(config?.authentication).toEqual({
-				adapter: 'local', type: 'bearer', header: undefined,
-				credentials: [{ name: 'default', value: 's3cret', roles: ['backend'] }]
-			})
+			expect(config?.authentication).toEqual({ adapter: 'local', type: 'apikey', header: 'x-key' })
+			expect(read({ ...base, authentication: { adapter: 'local', type: 'bearer' } }).config?.authentication).toEqual({ adapter: 'local', type: 'bearer' })
+			// before 6.0 a method had its own keys
+			expect(read({ ...base, authentication: { adapter: 'local', type: 'bearer', token: 's3cret', roles: ['backend'] } }).issues)
+				.toEqual(['authentication: token, roles: the keys and the passwords are of the users (authorization.users.<name>.keys and .password)'])
+			expect(read({ ...base, authentication: { adapter: 'local', type: 'basic', users: [{ username: 'ana', password: 'p' }] } }).issues[0]).toMatch(/users: the keys and the passwords are of the users/)
 		})
 
-		test('a list of credentials: each one its roles, never its own permissions', () => {
-			const { config, issues } = read({
-				...base,
-				...roles,
-				authentication: {
-					adapter: 'local', type: 'apikey', header: 'X-Key',
-					keys: [{ name: 'agent', value: 'a', roles: ['reader'] }, { name: 'backend', value: 'b', roles: ['backend', 'reader', 'backend'] }]
-				}
-			})
-			expect(issues).toEqual([])
-			expect(config?.authentication.header).toBe('x-key')
-			expect(config?.authentication.credentials).toEqual([
-				{ name: 'agent', value: 'a', roles: ['reader'] },
-				{ name: 'backend', value: 'b', roles: ['backend', 'reader'] }
-			])
-			const own = read({ ...base, ...roles, authentication: { adapter: 'local', type: 'apikey', keys: [{ name: 'agent', value: 'a', permissions: ['read'], view: 'v' }] } }).issues
-			expect(own).toEqual([
-				'authentication.keys[0]: permissions, view go in a role of authorization.roles, which the credential names in roles',
-				'authentication.keys[0].roles must be a non empty list of the names of roles of authorization.roles'
-			])
-			expect(read({ ...base, ...roles, authentication: { adapter: 'local', type: 'apikey', keys: [{ name: 'agent', value: 'a', roles: [] }] } }).issues)
-				.toEqual(['authentication.keys[0].roles must be a non empty list of the names of roles of authorization.roles'])
-		})
-
-		test('a key of a user: its context, as a token gives it from its claims', () => {
-			const { config, issues } = read({
-				...base,
-				...roles,
-				authentication: {
-					adapter: 'local', type: 'apikey',
-					keys: [{ name: 'ana', value: 'a', roles: ['reader'], context: { username: 'ana@acme', tenant: 7, staff: true } }, { name: 'backend', value: 'b', roles: ['backend'] }]
-				}
-			})
-			expect(issues).toEqual([])
-			expect(config?.authentication.credentials[0].context).toEqual({ username: 'ana@acme', tenant: 7, staff: true })
-			expect(config?.authentication.credentials[1].context).toBeUndefined()
-			const bad = (context: unknown) => read({ ...base, authentication: { adapter: 'local', type: 'apikey', keys: [{ name: 'a', value: 'a', roles: ['reader'], context }] } }).issues
-			expect(bad('ana')).toContain('authentication.keys[0].context must be an object (variable: value)')
-			expect(bad({ 'user-name': 'ana' })).toContain('authentication.keys[0].context: "user-name" is not a name of a variable')
-			expect(bad({ username: { first: 'ana' } })).toContain('authentication.keys[0].context.username must be a text, a number or a boolean')
-			expect(bad({ username: '' })).toContain('authentication.keys[0].context.username must be a text, a number or a boolean')
-		})
-
-		test('basic users', () => {
-			const { config } = read({ ...base, ...roles, authentication: { adapter: 'local', type: 'basic', users: [{ username: 'ana', password: 'p', roles: ['reader'] }] } })
-			expect(config?.authentication.credentials).toEqual([{ name: 'ana', username: 'ana', password: 'p', roles: ['reader'] }])
-		})
-
-		test('a local credential without its secret stops the process (never open by mistake)', () => {
-			expect(read({ ...base, authentication: { adapter: 'local', type: 'bearer' } }).issues[0])
-				.toMatch(/authentication: token is not defined/)
-			expect(read({ ...base, authentication: { adapter: 'local', type: 'apikey', keys: [{ name: 'a' }] } }).issues[0])
-				.toMatch(/authentication.keys\[0\]: value is not defined/)
-		})
-
-		test('invalid type, adapter, permissions of a role and duplicated names', () => {
-			expect(read({ ...base, authentication: { adapter: 'local', type: 'jwt', token: 'x' } }).issues).toContain('authentication.type must be bearer, apikey or basic')
+		test('invalid type and adapter', () => {
+			expect(read({ ...base, authentication: { adapter: 'local', type: 'jwt' } }).issues).toContain('authentication.type must be apikey, bearer or basic')
 			expect(read({ ...base, authentication: { adapter: 'oauth' } }).issues).toContain('authentication.adapter "oauth" is not none, local or jwt')
-			expect(read({ ...base, authorization: { roles: { root: ['admin'] } } }).issues[0])
-				.toMatch(/unknown permissions admin/)
-			expect(read({ ...base, ...roles, authentication: { adapter: 'local', type: 'bearer', tokens: [{ name: 'a', value: 'x', roles: ['reader'] }, { name: 'a', value: 'y', roles: ['reader'] }] } }).issues[0])
-				.toMatch(/duplicated credential names a/)
 		})
 
 		test('a transport can have its own authentication', () => {
-			const { config } = read({ ...base, transports: { http: { port: 1, authentication: { adapter: 'none' } } }, authentication: { adapter: 'local', type: 'bearer', token: 'x', roles: ['backend'] } })
-			expect(config?.transports.http?.authentication).toEqual({ adapter: 'none', credentials: [] })
+			const { config } = read({ ...base, transports: { http: { port: 1, authentication: { adapter: 'none' } } }, authentication: { adapter: 'local', type: 'bearer' } })
+			expect(config?.transports.http?.authentication).toEqual({ adapter: 'none' })
 			expect(config?.authentication.adapter).toBe('local')
+		})
+	})
+
+	describe('authorization (docs/DATA_GATEWAY_AUTHORIZATION.md §3)', () => {
+		const shop = {
+			path: 'shop',
+			authorization: {
+				permissions: { ventas: { Orders: { read: true, write: true, relations: true }, Customers: { read: true } }, todo: { '*': { read: true, write: true } } },
+				roles: { auditor: { stages: ['default'], permissions: ['ventas'], maxRows: 50 }, gestor: { stages: ['*'], permissions: ['todo'], actions: ['script', 'approve'], approval: 'writes' } }
+			}
+		}
+
+		test('the permissions and the roles of a schema, the roles of the administration and the users', () => {
+			const { config, issues, warnings } = read({
+				...base,
+				orm: { workspacePath: '/w', schemas: [shop] },
+				authorization: {
+					roles: { admin: { actions: ['roles', 'observability'] } },
+					users: {
+						ana: { views: ['shop.default'], roles: ['shop.auditor', 'admin'], context: { tenant: 7 }, password: 'p', keys: [{ name: 'ci', value: 'k' }] }
+					}
+				}
+			})
+			expect(issues).toEqual([])
+			expect(warnings).toEqual([])
+			expect(config!.orm.schemas[0].authorization).toEqual({
+				permissions: { ventas: { Orders: { read: true, write: true, relations: true }, Customers: { read: true, write: false } }, todo: { '*': { read: true, write: true } } },
+				roles: { auditor: { stages: ['default'], permissions: ['ventas'], actions: [], maxRows: 50 }, gestor: { stages: ['*'], permissions: ['todo'], actions: ['script', 'approve'], approval: 'writes' } }
+			})
+			expect(config!.authorization).toEqual({
+				roles: { admin: { actions: ['roles', 'observability'] } },
+				users: { ana: { views: ['shop.default'], roles: ['shop.auditor', 'admin'], context: { tenant: 7 }, password: 'p', keys: [{ name: 'ci', value: 'k' }] } }
+			})
+		})
+
+		test('what goes where: the actions by kind of role, a permission of the schema it is in, a view by schema', () => {
+			const issuesOf = (raw: any) => read({ ...base, ...raw }).issues
+			expect(issuesOf({ authorization: { roles: { admin: { actions: ['script'] } } } }))
+				.toEqual(['authorization.roles.admin.actions: script is of a role of a schema (orm.schemas[].authorization.roles)'])
+			expect(issuesOf({ orm: { workspacePath: '/w', schemas: [{ path: 'shop', authorization: { roles: { r: { stages: ['default'], actions: ['roles'] } } } }] } }))
+				.toEqual(['orm.schemas "shop".authorization.roles.r.actions: roles is of a role of the administration (authorization.roles)', 'orm.schemas "shop".authorization.roles.r gives nothing: permissions, actions or both'])
+			expect(issuesOf({ orm: { workspacePath: '/w', schemas: [{ path: 'shop', authorization: { roles: { r: { stages: ['default'], actions: ['read'] } } } }] } })[0])
+				.toBe('orm.schemas "shop".authorization.roles.r.actions: read is given by the permissions (by entity, read and write)')
+			expect(issuesOf({ orm: { workspacePath: '/w', schemas: [{ path: 'shop', authorization: { roles: { r: { stages: ['default'], permissions: ['nope'] } } } }] } }))
+				.toEqual(['orm.schemas "shop".authorization.roles.r.permissions: nope is not in orm.schemas "shop".authorization.permissions'])
+			expect(issuesOf({ orm: { workspacePath: '/w', schemas: [{ path: 'shop', authorization: { permissions: { p: { Orders: {} } } } }] } }))
+				.toEqual(['orm.schemas "shop".authorization.permissions.p.Orders gives nothing: read, write or both'])
+			expect(issuesOf({ orm: { workspacePath: '/w', schemas: [{ path: 'shop', authorization: { roles: { 'a.b': { stages: ['default'], actions: ['script'] } } } }] } })[0])
+				.toMatch(/"a.b" is not a name \(letters, digits and _ -, no dots\)/)
+			expect(issuesOf({ authorization: { users: { ana: { views: ['shop.a', 'shop.b'], roles: [] } } } }))
+				.toEqual(['authorization.users.ana.views: two views of the schema "shop" (one by schema)'])
+			expect(issuesOf({ authorization: { users: { ana: { view: 'sales', roles: [] } } } }))
+				.toEqual(['authorization.users.ana.view: a user has a view by schema: views: [<schema>.<view>]'])
+			expect(issuesOf({ authorization: { users: { ana: { views: ['nodot'], roles: [] } } } }))
+				.toEqual(['authorization.users.ana.views: "nodot" is not <schema>.<view>'])
+			// a key without its value (a variable not given) would leave the gateway open
+			expect(issuesOf({ authorization: { users: { ana: { views: [], roles: [], keys: [{ name: 'k' }] } } } })[0]).toMatch(/keys\[0\].value is not defined/)
+			expect(issuesOf({ authorization: { users: { ana: { views: [], roles: [], password: '' } } } })[0]).toMatch(/password is not defined/)
+			expect(issuesOf({ authorization: { users: { a: { views: [], roles: [], keys: [{ name: 'k', value: 'same' }] }, b: { views: [], roles: [], keys: [{ name: 'k', value: 'same' }] } } } }))
+				.toEqual(['the users "a" and "b" have the same key: a key is of one user'])
+		})
+
+		test('the form before 6.0 stops the gateway, saying where each thing goes', () => {
+			const issuesOf = (raw: any) => read({ ...base, ...raw }).issues
+			expect(issuesOf({ authorization: { stages: 'open' } })).toContain('authorization.stages: the stages are of each role of a schema (orm.schemas[].authorization.roles.<name>.stages)')
+			expect(issuesOf({ authorization: { permissions: {} } })).toContain('authorization.permissions: the permissions are of each schema (orm.schemas[].authorization.permissions)')
+			expect(issuesOf({ authorization: { roles: { reader: ['read'] } } })).toEqual(['authorization.roles.reader must be { actions }'])
+			expect(issuesOf({ authorization: { roles: { r: { permissions: ['read'], views: ['v'] } } } })).toContain('authorization.roles.r.permissions: a role of the administration has only actions; the stages and the permissions are of the roles of a schema (orm.schemas[].authorization.roles)')
+			expect(issuesOf({ orm: { workspacePath: '/w', schemas: [{ path: 'shop', roles: {} }] } })).toContain('orm.schemas "shop".roles: the roles of a schema go in orm.schemas "shop".authorization.roles')
+		})
+
+		test('a user with roles or views the configuration does not have: said (the state may have them)', () => {
+			const { issues, warnings } = read({ ...base, orm: { schemas: [{ ...shop, workspace: '/w/shop' }] }, authorization: { users: { ana: { views: ['shop.default', 'other.default'], roles: ['shop.nope', 'admin'] } } } })
+			expect(issues).toEqual([])
+			expect(warnings).toEqual([
+				"the user \"ana\" has the roles shop.nope, admin, which the configuration doesn't have (they may come from the state of the gateway)",
+				"the user \"ana\" has the views other.default of schemas orm.schemas doesn't have"
+			])
 		})
 	})
 
@@ -165,7 +184,7 @@ describe('config reader', () => {
 					workspacePath: '/w',
 					schemas: [
 						{ path: '/iot/v1/', env: { DB: 'x', MISSING: undefined }, transports: ['http'], server: { maxConcurrent: '4', maxResponseBytes: '1MB' }, runtime: { mode: 'process' }, mcp: { maxRows: 10 }, scripts: { enabled: 'true' } },
-						{ path: 'accounts/v1', workspace: '/mnt/accounts', authentication: { adapter: 'local', type: 'bearer', token: 't', roles: ['backend'] } }
+						{ path: 'accounts/v1', workspace: '/mnt/accounts', authentication: { adapter: 'local', type: 'bearer' } }
 					]
 				}
 			})
@@ -227,14 +246,19 @@ describe('config reader', () => {
 		const { config, issues } = read({
 			...base,
 			mcp: { approval: 'writes', approvalExpires: '30m' },
-			orm: { workspacePath: '/workspace', schemas: [{ path: 'shop', mcp: { approval: 'none' } }] },
-			authorization: { roles: { agent: { permissions: ['read', 'write'], approval: 'writes' }, ops: ['read', 'approve'] } },
-			authentication: { adapter: 'local', type: 'apikey', keys: [{ name: 'agent', value: 'k', roles: ['agent'] }, { name: 'ops', value: 'o', roles: ['ops'] }] }
+			orm: {
+				workspacePath: '/workspace',
+				schemas: [{
+					path: 'shop',
+					mcp: { approval: 'none' },
+					authorization: { permissions: { all: { '*': { read: true, write: true } } }, roles: { agent: { stages: ['default'], permissions: ['all'], approval: 'writes' }, ops: { stages: ['default'], permissions: ['all'], actions: ['approve'] } } }
+				}]
+			}
 		})
 		expect(issues).toEqual([])
 		expect(config!.mcp).toMatchObject({ approval: 'writes', approvalExpiresMs: 1800000 })
 		expect(config!.orm.schemas[0].mcp).toEqual({ approval: 'none' })
-		expect(config!.authorization.roles.agent).toEqual({ permissions: ['read', 'write'], approval: 'writes' })
+		expect(config!.orm.schemas[0].authorization!.roles.agent).toEqual({ stages: ['default'], permissions: ['all'], actions: [], approval: 'writes' })
 		expect(read({ ...base, mcp: { approval: 'always' } }).issues).toContain('mcp.approval must be none or writes')
 	})
 })

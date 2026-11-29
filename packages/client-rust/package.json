@@ -1,0 +1,13 @@
+{
+	"name": "@lambdaorm/data-gateway-client-rust",
+	"version": "0.1.0",
+	"private": true,
+	"description": "Rust client of the λORM Data Gateway (crate lambdaorm-data-gateway-client on crates.io); not on npm: these scripts only let pnpm -r build, lint and test it",
+	"license": "MIT",
+	"scripts": {
+		"build": "cargo build --all-targets",
+		"lint": "cargo fmt --check && cargo clippy --all-targets -- -D warnings",
+		"test": "cargo test",
+		"conformance": "cargo run --example conformance"
+	}
+}

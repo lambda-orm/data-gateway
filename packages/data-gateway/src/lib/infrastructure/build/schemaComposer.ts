@@ -158,8 +158,13 @@ export const composeSchema = async (input: SchemaCompositionInput, deps: { logge
 		pageSize: input.pageSize,
 		maxRows: settings.mcp.maxRows
 	}, views, namedQueryTools(gateway))
-	// the view and the stage of each request among those of the roles of who calls (docs/ROLE_SCOPES.md)
-	const scopes = new ScopeResolver(() => ({ view: settings.view, stage: settings.stage, stages: orm.stageNames(), openStages: settings.openStages }))
+	// the view of who calls in this schema, the stage among those of its roles here, and what they give (docs/DATA_GATEWAY_AUTHORIZATION.md §4)
+	// the children of an entity (one order, its many details): what relations: true of a permission gives too. λORM names
+	// a relation by its side: the list of the children is manyToOne (details: Orders.details[]), the parent oneToMany
+	const childrenOf = (entity: string): string[] => ((orm.entities() as any[]).find(e => e.name === entity)?.relations ?? [])
+		.filter((r: any) => r.type === 'manyToOne').map((r: any) => String(r.entity))
+	const entityNames = () => (orm.entities() as any[]).map(e => String(e.name))
+	const scopes = new ScopeResolver(() => ({ path: input.path, view: settings.view, stage: settings.stage, stages: orm.stageNames(), childrenOf, entities: entityNames }))
 	if (settings.stage && !orm.stageNames().includes(settings.stage)) logger.warn(`schema "${input.path || '/'}": orm.schemas[].stage "${settings.stage}" is not a stage of its lambdaORM.yaml (${orm.stageNames().join(', ')})`)
 	return {
 		gateway: scopedGateway(gateway, scopes),

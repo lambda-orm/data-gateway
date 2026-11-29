@@ -1,16 +1,20 @@
-import { RoleConfig } from '../../../domain/config/dataGatewayConfig'
+/** What the state of the gateway keeps of the authorization (docs/DATA_GATEWAY_AUTHORIZATION.md §8) */
+export type AccessKind = 'user' | 'role' | 'permission'
 
-/** A role kept in the state of the gateway (docs/ROLE_SCOPES.md §5): new, or what it adds to one of the YAML */
-export interface StoredRole {
+/**
+ * A user, a role or a permission kept in the state of the gateway: new, or what replaces one of the YAML (config null:
+ * removed, though the YAML has it). The name of a role or a permission of a schema is <schema>.<name>; a role without a
+ * dot is of the administration.
+ */
+export interface StoredAccessItem {
+	kind: AccessKind
 	name: string
-	/** undefined: global; else the path of the schema it is for */
-	schema?: string
-	config: Partial<RoleConfig>
+	config: unknown | null
 	updatedAt: string
 	updatedBy: string
 }
 
-/** What the administration changes in the state: the roles, the settings of the gateway (its observability) */
+/** What the administration changes in the state: the authorization (users, roles, permissions), the settings of the gateway (its observability) */
 export type ConfigArea = 'roles' | 'observability'
 
 /** A setting of the gateway kept in the state (its observability): it replaces what the YAML says of it */
@@ -25,7 +29,7 @@ export interface StoredSetting {
 export interface ConfigChange {
 	id: string
 	area: ConfigArea
-	/** the role (and its schema: name@schema), or the setting */
+	/** user:<name>, role:<name>, permission:<name>, or the setting */
 	key: string
 	before?: unknown
 	after?: unknown
@@ -35,17 +39,18 @@ export interface ConfigChange {
 }
 
 /**
- * The roles of the state, their changes and the version of each area (docs/GATEWAY_STATE.md §3): a SQLite of the
- * volume or a database through λORM; every replica that uses the same one sees the same.
+ * The users, the roles and the permissions of the state, their changes and the version of each area
+ * (docs/GATEWAY_STATE.md §3): a SQLite of the volume or a database through λORM; every replica that uses the same one
+ * sees the same.
  */
-export interface RoleStorePort {
-	roles (): Promise<StoredRole[]>
-	/** saves (or replaces) a role, with its change, and moves the version of the roles */
-	put (role: StoredRole, change: ConfigChange): Promise<void>
-	/** removes a role, with its change; false when there was none */
-	remove (name: string, schema: string | undefined, change: ConfigChange): Promise<boolean>
+export interface AccessStorePort {
+	items (): Promise<StoredAccessItem[]>
+	/** saves (or replaces) an item, with its change, and moves the version of the roles */
+	put (item: StoredAccessItem, change: ConfigChange): Promise<void>
+	/** removes an item (back to the YAML), with its change; false when there was none */
+	remove (kind: AccessKind, name: string, change: ConfigChange): Promise<boolean>
 	changes (limit: number): Promise<ConfigChange[]>
-	/** the version of the roles: it moves with every change */
+	/** the version of the authorization: it moves with every change */
 	version (): Promise<number>
 }
 

@@ -18,7 +18,7 @@ const run = async (): Promise<void> => {
 	const data = ctl.data<EdgeWorkerData>()
 	const yaml = data.config
 	const logger = buildLogger(yaml, '[edge]')
-	// the roles of the YAML and of the state of the gateway (docs/ROLE_SCOPES.md), before the transports; an observability
+	// the roles of the YAML and of the state of the gateway (docs/DATA_GATEWAY_AUTHORIZATION.md), before the transports; an observability
 	// saved (here or in another replica) is told to the supervisor, which restarts the edge and the workers with it
 	const state = await buildGatewayState(yaml, logger, new SystemClock(), override => ctl.send({ type: 'observability', override }), () => ctl.send({ type: 'persist' }))
 	// where its traces, metrics and logs are seen: the YAML with what the administration changed
@@ -42,6 +42,13 @@ const run = async (): Promise<void> => {
 	metrics.addSource(() => Promise.all(router.states().map(s => router.workerMetrics(s.path).catch(() => []))))
 	const directory = metrics.enabled ? new MeasuredSchemaDirectory(router, metrics) : router
 	const admin = buildAdmin(config, directory, logger, new SystemClock(), config.orm.watch.enabled)
+	// the actions of a workspace are those of the roles of who asks in its schema
+	if (admin) {
+		admin.service.actions = state.catalog
+		admin.commands.actions = state.catalog
+		// who creates a schema gets a role of it with everything
+		admin.service.onCreated = (who, path) => state.roles.grantCreator(who, path)
+	}
 	const transports = new TransportRegistry().build({ config, directory, metrics, logger, admin, state })
 	measureConnections(metrics, transports)
 	ctl.on(async request => {

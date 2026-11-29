@@ -26,7 +26,7 @@ export const CREDENTIALS = { reader: 'conformance-reader-key', backend: 'conform
 // the JWT of the suite (docs/JWT.md): HS256 with this secret, as data-gateway.config.yaml takes it; public, only for tests
 export const JWT = { secret: 'conformance-jwt-secret-of-32-bytes!!', issuer: 'https://conformance.lambdaorm', audience: 'data-gateway' }
 const base64url = (value) => Buffer.from(typeof value === 'string' ? value : JSON.stringify(value)).toString('base64url')
-/** a token of the suite: its subject, its roles and when it ends (seconds from now; negative, already expired) */
+/** a token of the suite: its subject, its roles, when it ends (seconds from now; negative, already expired), its views */
 export const jwt = (sub, roles, expiresIn = 600, claims = {}) => {
 	const now = Math.floor(Date.now() / 1000)
 	const unsigned = `${base64url({ alg: 'HS256', typ: 'JWT' })}.${base64url({ iss: JWT.issuer, aud: JWT.audience, sub, roles, tenant: 'conformance', ...claims, iat: now, exp: now + expiresIn })}`
@@ -34,11 +34,12 @@ export const jwt = (sub, roles, expiresIn = 600, claims = {}) => {
 }
 /** the tokens of the cases: a credential of a case is a key of CREDENTIALS or of TOKENS */
 export const TOKENS = {
-	jwtReader: () => jwt('jwt-reader', ['reader']),
-	jwtBackend: () => jwt('jwt-backend', ['backend']),
-	jwtExpired: () => jwt('jwt-reader', ['reader'], -120),
+	// its roles and its views of the schema (docs/DATA_GATEWAY_AUTHORIZATION.md §3.5): <schema>.<name>
+	jwtReader: () => jwt('jwt-reader', ['northwind.reader'], 600, { views: ['northwind.default'] }),
+	jwtBackend: () => jwt('jwt-backend', ['northwind.backend'], 600, { views: ['northwind.default'] }),
+	jwtExpired: () => jwt('jwt-reader', ['northwind.reader'], -120, { views: ['northwind.default'] }),
 	// the view sales (docs/VIEWS_BY_IDENTITY.md): the customers of Germany
-	jwtSales: () => jwt('jwt-sales', ['sales'], 600, { country: 'Germany' })
+	jwtSales: () => jwt('jwt-sales', ['northwind.sales'], 600, { views: ['northwind.sales'], country: 'Germany' })
 }
 /** how a credential of a case is sent: an API key, or a token */
 export const credentialOf = (name) => TOKENS[name] ? { token: TOKENS[name]() } : { apiKey: CREDENTIALS[name] }

@@ -18,20 +18,29 @@ const ADMIN_KEY = { 'X-Api-Key': 'admin-key' }
 const READER_KEY = { 'X-Api-Key': 'reader-key' }
 
 const configOf = (root: string, port: number) => `
-orm: { workspacePath: ${root} }
+orm:
+  workspacePath: ${root}
+  schemas:
+    - path: 'shop'
+      authorization:
+        permissions:
+          lectura: { '*': { read: true } }
+          escritura: { '*': { read: true, write: true } }
+        roles:
+          admin: { stages: [ '*' ], permissions: [ lectura ], actions: [ schemaRead ] }
+          reader: { stages: [ '*' ], permissions: [ lectura ] }
 logger: { level: error }
 audit: { enabled: false }
 runtime: { checkConnections: false }
 authorization:
   roles:
-    admin: { permissions: [ read, schemaRead, sessionAdmin ] }
-    reader: { permissions: [ read ] }
+    gw_admin: { actions: [ sessionAdmin ] }
+  users:
+    admin: { views: [ 'shop.default' ], roles: [ gw_admin, 'shop.admin' ], keys: [ { name: admin, value: admin-key } ] }
+    reader: { views: [ 'shop.default' ], roles: [ 'shop.reader' ], keys: [ { name: reader, value: reader-key } ] }
 authentication:
   adapter: local
   type: apikey
-  keys:
-    - { name: admin, value: admin-key, roles: [ admin ] }
-    - { name: reader, value: reader-key, roles: [ reader ] }
 transports:
   management: { port: ${port}, host: 127.0.0.1 }
 `

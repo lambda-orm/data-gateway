@@ -1,5 +1,6 @@
 import { DomainSchema, Entity, EntityMapping, Enum, Mapping, Schema, SchemaData, Stage } from '@lambdaorm/base'
 import { authorize } from '../../domain/auth/authorizationPolicy'
+import { canUse } from '../../domain/auth/access'
 import { notFound } from '../../domain/errors/gatewayError'
 import { RequestContext } from '../ports/input/dataGatewayPort'
 import { OrmSchemaPort, OrmStagePort } from '../ports/output/ormPorts'
@@ -10,7 +11,7 @@ import { NO_VIEWS, ViewResolver } from './viewResolver'
 
 /**
  * The schema as λORM loaded it, in the view of who calls (docs/VIEWS_BY_IDENTITY.md): its domain, its typings, its
- * search and the entities of the mappings are those of the view. Everything needs `read`. A name that doesn't exist (an entity, an enum, a source, a
+ * search and the entities of the mappings are those of the view that it may read or write. Everything needs `read`. A name that doesn't exist (an entity, an enum, a source, a
  * mapping, a stage) is a NotFoundError: 404 on REST, the same status on WebSocket and MCP.
  */
 export class SchemaUseCases {
@@ -19,14 +20,27 @@ export class SchemaUseCases {
 
 	private viewOf (ctx: RequestContext): string | undefined { return this.viewResolver.of(ctx.principal) }
 
-	/** the domain of who calls */
-	private domainOf (ctx: RequestContext): DomainSchema { return this.orm.domain(this.viewOf(ctx)) }
+	/**
+	 * an entity of the view that who calls may read or write (docs/DATA_GATEWAY_AUTHORIZATION.md §5): the others are not
+	 * shown (an abstract one stays: the others extend it)
+	 */
+	private visible (ctx: RequestContext, entity: { name: string, abstract?: boolean }): boolean {
+		const access = ctx.principal.access
+		return !access || entity.abstract === true || canUse(access, entity.name, 'read') || canUse(access, entity.name, 'write')
+	}
+
+	/** the domain of who calls: of its view, with the entities it may read or write */
+	private domainOf (ctx: RequestContext): DomainSchema {
+		const domain = this.orm.domain(this.viewOf(ctx))
+		return ctx.principal.access ? { ...domain, entities: (domain.entities ?? []).filter(e => this.visible(ctx, e)) } : domain
+	}
+
+	private entitiesOf (ctx: RequestContext): Entity[] { return this.orm.entities(this.viewOf(ctx)).filter(e => this.visible(ctx, e)) }
 
 	/** a mapping with only the entities of the view of who calls (the tables of the others are not its business) */
 	private mappingIn (ctx: RequestContext, mapping: Mapping | undefined): Mapping | undefined {
-		const view = this.viewOf(ctx)
-		if (!mapping || !view) return mapping
-		const names = new Set(this.orm.entities(view).map(e => e.name))
+		if (!mapping || (!this.viewOf(ctx) && !ctx.principal.access)) return mapping
+		const names = new Set(this.entitiesOf(ctx).map(e => e.name))
 		return { ...mapping, entities: (mapping.entities ?? []).filter(e => names.has(e.name)) }
 	}
 
@@ -55,8 +69,8 @@ export class SchemaUseCases {
 	public domain (ctx: RequestContext): Promise<DomainSchema> { return this.read(ctx, () => this.domainOf(ctx)) }
 	public sources (ctx: RequestContext) { return this.read(ctx, () => this.orm.sources()) }
 	public source (ctx: RequestContext, name: string) { return this.find(ctx, 'source', name, () => this.orm.source(name)) }
-	public entities (ctx: RequestContext): Promise<Entity[]> { return this.read(ctx, () => this.orm.entities(this.viewOf(ctx))) }
-	public entity (ctx: RequestContext, name: string) { return this.find(ctx, 'entity', name, () => this.orm.entity(name, this.viewOf(ctx))) }
+	public entities (ctx: RequestContext): Promise<Entity[]> { return this.read(ctx, () => this.entitiesOf(ctx)) }
+	public entity (ctx: RequestContext, name: string) { return this.find(ctx, 'entity', name, () => { const e = this.orm.entity(name, this.viewOf(ctx)); return e && this.visible(ctx, e) ? e : undefined }) }
 	public enums (ctx: RequestContext): Promise<Enum[]> { return this.read(ctx, () => this.orm.enums()) }
 	public enum (ctx: RequestContext, name: string) { return this.find(ctx, 'enum', name, () => this.orm.enum(name)) }
 	public mappings (ctx: RequestContext): Promise<Mapping[]> { return this.read(ctx, () => this.orm.mappings().map(m => this.mappingIn(ctx, m)!)) }

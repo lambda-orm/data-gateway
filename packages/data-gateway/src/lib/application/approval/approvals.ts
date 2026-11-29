@@ -57,6 +57,8 @@ export class ApprovalGate {
 				...(p.actor ? { actor: p.actor } : {}),
 				...(p.context ? { context: p.context } : {}),
 				...(p.view ? { view: p.view } : {}),
+				...(p.access ? { access: p.access } : {}),
+				...(p.stage ? { stage: p.stage } : {}),
 				transport: ctx.transport
 			},
 			status: 'pending',
@@ -144,7 +146,9 @@ export class ApprovalUseCases {
 				permissions: new Set(r.permissions),
 				...(r.actor ? { actor: r.actor } : {}),
 				...(r.context ? { context: r.context } : {}),
-				...(r.view ? { view: r.view } : {})
+				...(r.view ? { view: r.view } : {}),
+				...(r.access ? { access: r.access } : {}),
+				...(r.stage ? { stage: r.stage } : {})
 			},
 			transport: r.transport,
 			approvedBy: ctx.principal.name

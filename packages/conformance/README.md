@@ -5,7 +5,9 @@ transports: the same query gives the same result, and the same error the same co
 WebSocket or by MCP. The plan of the clients: [`docs/DATA_GATEWAY_CLIENTS_PLAN.md`](../../docs/DATA_GATEWAY_CLIENTS_PLAN.md).
 
 Not published: the clients of this repository run it from here: Node (`packages/client-node`, `npx tsx
-conformance/run.ts`) and Go (`packages/client-go`, `go run ./conformance`); Rust and the CLI when they exist.
+conformance/run.ts`), Go (`packages/client-go`, `go run ./conformance`), Rust (`packages/client-rust`, `cargo run
+--example conformance`), C# (`packages/client-csharp`, `scripts/dotnet.sh run --project conformance`) and Java
+(`packages/client-java`, `scripts/mvn.sh test-compile exec:java@conformance`); the CLI when it exists.
 
 ## Run it
 

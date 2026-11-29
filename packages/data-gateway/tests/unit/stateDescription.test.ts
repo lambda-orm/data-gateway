@@ -14,7 +14,7 @@ describe('the state, described', () => {
 	test('the SQLite of the volume: used directly, its schema as λORM sees it', () => {
 		const d = describeStateOf({ kind: 'sqlite', file: '/w/.data-gateway/state.sqlite' }, config(), true)
 		expect(d).toMatchObject({ kind: 'sqlite', dialect: 'SQLite', file: '/w/.data-gateway/state.sqlite', managedBy: 'node:sqlite', configured: false, refreshMs: 30000, required: false, available: true })
-		expect(d.schema).toContain('name: Roles')
+		expect(d.schema).toContain('name: AccessItems')
 		expect(d.schema).toContain('name: Settings')
 	})
 

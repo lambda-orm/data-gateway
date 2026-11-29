@@ -2,7 +2,7 @@ import { createRemoteJWKSet, errors, jwtVerify, JWTPayload, JWTVerifyGetKey } fr
 import { AuthenticatorPort, CredentialScheme, Headers } from '../../../application/ports/output/supportPorts'
 import { JwtConfig } from '../../../domain/config/dataGatewayConfig'
 import { AuthenticationResult, principal } from '../../../domain/auth/principal'
-import { RoleLookupPort } from '../../../application/auth/roleCatalog'
+import { UserLookupPort } from '../../../application/auth/authorizationCatalog'
 
 /** header.payload.signature, base64url: what a JWT looks like (an opaque token is left to another method) */
 const JWT_SHAPE = /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]*$/
@@ -55,8 +55,8 @@ const why = (error: unknown): { reason: string, unavailable?: boolean } => {
 /**
  * adapter: jwt (docs/JWT.md) — Authorization: Bearer <a JWT of the issuer>. The signature is checked with the keys of
  * the issuer (its JWKS, cached; a token signed with a new kid refreshes them) or a shared secret (HS256, for
- * development); then the issuer, the audience and the times. From its claims: the name, the permissions (roles mapped
- * in the configuration) and the context of λORM. The token is never kept nor written anywhere.
+ * development); then the issuer, the audience and the times. From its claims: the name, the views, the roles and the
+ * context of λORM. The token is never kept nor written anywhere.
  */
 export class JwtAuthenticator implements AuthenticatorPort {
 	private keys?: Promise<JWTVerifyGetKey>
@@ -65,12 +65,12 @@ export class JwtAuthenticator implements AuthenticatorPort {
 	 * jwks: how long its keys are kept, and the least time between two readings (a token of an unknown kid reads them
 	 * again, but not more often: made up kids can't flood the issuer)
 	 */
-	private readonly roles: RoleLookupPort
+	private readonly roles: UserLookupPort
 
-	/** roles: the catalog of the roles (docs/ROLE_SCOPES.md), where the roles of the claim are */
+	/** roles: the catalog (docs/DATA_GATEWAY_AUTHORIZATION.md), where the roles of the claim are */
 	constructor (
 		private readonly config: JwtConfig,
-		roles: RoleLookupPort,
+		roles: UserLookupPort,
 		private readonly discover: (issuer: string) => Promise<string> = discoverJwksUri,
 		private readonly jwks: { cacheMaxAgeMs: number, cooldownMs: number } = { cacheMaxAgeMs: 600_000, cooldownMs: 30_000 }
 	) {
@@ -118,7 +118,7 @@ export class JwtAuthenticator implements AuthenticatorPort {
 		return this.principalOf(payload)
 	}
 
-	/** Who the claims say it is: its name, the permissions of its roles and its context */
+	/** Who the claims say it is: its name, its views, its roles and its context */
 	private principalOf (payload: JWTPayload): AuthenticationResult {
 		const claims = payload as Record<string, unknown>
 		const name = claimOf(claims, this.config.principal.name)
@@ -126,14 +126,16 @@ export class JwtAuthenticator implements AuthenticatorPort {
 			const reason = `no ${this.config.principal.name}`
 			return { valid: false, reason: `the token is not valid: ${reason}`, challenge: `Bearer error="invalid_token", error_description="${reason}"` }
 		}
-		const mapping = this.config.principal.permissions
-		const value = mapping ? claimOf(claims, mapping.claim) : undefined
-		// the roles of the token the gateway knows (docs/ROLE_SCOPES.md): before a schema, the permissions of them all;
-		// the schema chooses the view and the stage among theirs, and its permissions are those of the roles that allow both
-		const roles = (Array.isArray(value) ? value.map(String) : typeof value === 'string' ? value.split(/\s+/).filter(Boolean) : [])
-			.filter(role => this.roles.has(role))
-		const permissions = this.roles.permissionsOf(roles)
-		const approval = this.roles.approvalOf(roles) === 'writes'
+		const list = (path: string): string[] => {
+			const value = claimOf(claims, path)
+			return Array.isArray(value) ? value.map(String) : typeof value === 'string' ? value.split(/\s+/).filter(Boolean) : []
+		}
+		// its views and roles (docs/DATA_GATEWAY_AUTHORIZATION.md §3.5): <schema>.<view>, <schema>.<role> or of the
+		// administration; a role the gateway doesn't have gives nothing. Before a schema, the actions of its roles of the
+		// administration; each schema adds those of its roles there.
+		const roles = list(this.config.principal.roles).filter(role => this.roles.hasRole(role))
+		const views = list(this.config.principal.views)
+		const permissions = this.roles.adminActionsOf(roles)
 		const context: Record<string, unknown> = {}
 		for (const [variable, path] of Object.entries(this.config.context)) {
 			const value = claimOf(claims, path)
@@ -146,7 +148,8 @@ export class JwtAuthenticator implements AuthenticatorPort {
 				...who,
 				...(Object.keys(context).length ? { context } : {}),
 				roles,
-				...(approval ? { approval: 'writes' as const } : {}),
+				views,
+				via: 'jwt' as const,
 				...(typeof payload.exp === 'number' ? { expiresAt: payload.exp * 1000 } : {})
 			}
 		}

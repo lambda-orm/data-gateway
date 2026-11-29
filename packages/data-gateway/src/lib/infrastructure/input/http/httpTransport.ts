@@ -23,7 +23,7 @@ import { AdminService } from '../../../application/admin/adminService'
 import { CommandService } from '../../../application/admin/commandService'
 import { SessionDeps, sessionAuthentication, sessionRouter } from './sessionRoutes'
 import { ManagementEvents } from './managementEvents'
-import { RoleAdmin } from '../../../application/auth/roleAdmin'
+import { AccessAdmin } from '../../../application/auth/accessAdmin'
 import { ObservabilityAdmin } from '../../../application/observability/observabilityAdmin'
 import { PersistAdmin } from '../../build/persist'
 import { parseSize } from '../../../domain/config/sizes'
@@ -66,7 +66,7 @@ export interface HttpTransportDeps {
 	metrics: MetricsPort
 	logger: LoggerPort
 	/** management: the administration of the workspaces at {basePath}/admin, with this authentication */
-	admin?: { service: AdminService, commands?: CommandService, authenticator: AuthenticatorPort, roles?: RoleAdmin, observability?: ObservabilityAdmin, persist?: PersistAdmin }
+	admin?: { service: AdminService, commands?: CommandService, authenticator: AuthenticatorPort, roles?: AccessAdmin, observability?: ObservabilityAdmin, persist?: PersistAdmin }
 	/**
 	 * management: every request needs a session (docs/DATA_GATEWAY_SESSIONS_PLAN.md), given at {basePath}/sessions
 	 * with the credential; a credential sent directly is refused
@@ -239,12 +239,15 @@ export class HttpTransport implements Transport {
 			router.use(this.authenticate(schema.authenticator(this.name)))
 			// who the credential is and what this schema offers: the UI enables its actions with it
 			router.get('/whoami', this.handle(async (_req, ctx) => {
-				// where it works here (docs/ROLE_SCOPES.md): its view and stage without choosing, and what it may choose
-				const scope = await schema.gateway.scope(ctx).catch(() => undefined)
+				// where it works here (docs/DATA_GATEWAY_AUTHORIZATION.md): its view and stage without choosing, and what it may choose
+				// without a view or a stage here, what it is before the schema, and why
+				let refused: string | undefined
+				const scope = await schema.gateway.scope(ctx).catch((error: any) => { refused = error?.message; return undefined })
 				return {
 					name: ctx.principal.name,
 					permissions: scope?.permissions ?? [...ctx.principal.permissions],
-					...(scope ? { view: scope.view, stage: scope.stage, views: scope.views, stages: scope.stages, roles: scope.roles, ...(scope.maxRows !== undefined ? { maxRows: scope.maxRows } : {}) } : ctx.principal.view ? { view: ctx.principal.view } : {}),
+					...(scope ? { view: scope.view, stage: scope.stage, views: scope.views, stages: scope.stages, roles: scope.roles, access: scope.access, ...(scope.maxRows !== undefined ? { maxRows: scope.maxRows } : {}) } : {}),
+					...(refused ? { refused } : {}),
 					schema: schema.path,
 					scripts: schema.features.scripts
 				}

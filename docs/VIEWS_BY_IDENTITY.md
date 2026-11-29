@@ -1,5 +1,8 @@
 # La vista por identidad (G2)
 
+> **6.0.0, [`DATA_GATEWAY_AUTHORIZATION.md`](DATA_GATEWAY_AUTHORIZATION.md):** quién tiene qué vista (§2, §7) cambió: el
+> usuario (o su token) tiene una por schema y el cliente no la elige. Sigue valiendo lo que cambia con la vista (§3, §4).
+
 > **Estado (2026-11-25): decisiones de §7 cerradas (las recomendadas, el usuario); fases 1 a 5 hechas** (rama
 > `feature/views-by-identity`); falta la wiki (fase 6). La conformidad tiene la vista `sales` (filtro de fila por el
 > `country` del token, `city` enmascarada, `Categories` excluida) en los cinco transportes. G2 de [`PENDINGS.md`](PENDINGS.md) §3 (brechas 1.2 y

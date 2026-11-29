@@ -1,0 +1,132 @@
+//! The five transports: an operation of the common API in, its result as JSON (or an [`Error`]) out.
+
+mod mcp;
+mod rest;
+mod socket;
+
+use std::future::Future;
+use std::sync::Arc;
+
+use serde::Deserialize;
+use serde_json::Value;
+
+use crate::connection::{Target, Transport};
+use crate::error::{Error, Result, Suggestion};
+use crate::operations::Args;
+
+pub(crate) use socket::Listener;
+
+/// A message of JSON-RPC 2.0
+#[derive(Debug, Default, Deserialize)]
+pub(crate) struct RpcMessage {
+    #[serde(default)]
+    pub id: Option<Value>,
+    #[serde(default)]
+    pub method: Option<String>,
+    #[serde(default)]
+    pub params: Value,
+    #[serde(default)]
+    pub result: Option<Value>,
+    #[serde(default)]
+    pub error: Option<RpcError>,
+}
+
+#[derive(Debug, Default, Deserialize)]
+pub(crate) struct RpcError {
+    #[serde(default)]
+    pub code: i64,
+    #[serde(default)]
+    pub message: String,
+    #[serde(default)]
+    pub data: Option<Value>,
+}
+
+/// The code of the error a request gets when the connection closes before its answer
+pub(crate) const CLOSED_CODE: i64 = -32603;
+
+impl RpcMessage {
+    pub fn closed(message: &str) -> RpcMessage {
+        RpcMessage { error: Some(RpcError { code: CLOSED_CODE, message: message.to_string(), data: None }), ..Default::default() }
+    }
+}
+
+/// The error of an answer as the gateway gives it (its fields, on any transport)
+#[derive(Debug, Default, Deserialize)]
+pub(crate) struct ErrorBody {
+    #[serde(default)]
+    pub error: Option<String>,
+    #[serde(default)]
+    pub name: Option<String>,
+    #[serde(default)]
+    pub status: Option<u16>,
+    #[serde(default)]
+    pub code: Option<Value>,
+    #[serde(default)]
+    pub message: Option<String>,
+    #[serde(default)]
+    pub suggestions: Option<Vec<Suggestion>>,
+}
+
+/// The text of an error and the errors behind it, without the repetition of reqwest ("error sending request for
+/// url (…)"): the last cause says what happened
+pub(crate) fn cause_of(e: &(dyn std::error::Error + 'static)) -> String {
+    let mut last: &(dyn std::error::Error + 'static) = e;
+    while let Some(source) = last.source() {
+        last = source;
+    }
+    last.to_string()
+}
+
+/// Runs an operation within the timeout of the connection
+pub(crate) async fn within<T>(target: &Target, operation: &str, f: impl Future<Output = Result<T>>) -> Result<T> {
+    match tokio::time::timeout(target.timeout, f).await {
+        Ok(result) => result,
+        Err(_) => Err(Error::timeout(target.transport, operation, target.timeout)),
+    }
+}
+
+pub(crate) enum Channel {
+    Rest(rest::Rest),
+    WebSocket(socket::WebSocket),
+    Mcp(mcp::Mcp),
+}
+
+impl Channel {
+    pub async fn open(target: Arc<Target>, http: reqwest::Client) -> Result<Channel> {
+        Ok(match target.transport {
+            Transport::Http => Channel::Rest(rest::Rest::new(target, http)),
+            Transport::WebSocket => Channel::WebSocket(socket::WebSocket::open(target).await?),
+            Transport::McpHttp | Transport::McpSse | Transport::McpWebSocket => Channel::Mcp(mcp::Mcp::open(target, http).await?),
+        })
+    }
+
+    pub async fn call(&self, operation: &str, a: &Args) -> Result<Value> {
+        match self {
+            Channel::Rest(t) => t.call(operation, a).await,
+            Channel::WebSocket(t) => t.call(operation, a).await,
+            Channel::Mcp(t) => t.call(operation, a).await,
+        }
+    }
+
+    /// Listens to a notification: only the WebSocket (JSON-RPC) transport has them
+    pub fn on(&self, method: &str, listener: Listener) -> Option<usize> {
+        match self {
+            Channel::WebSocket(t) => Some(t.socket.on(method, listener)),
+            _ => None,
+        }
+    }
+
+    pub fn off(&self, method: &str, key: usize) {
+        if let Channel::WebSocket(t) = self {
+            t.socket.off(method, key)
+        }
+    }
+
+    pub async fn close(&self) {
+        match self {
+            Channel::Rest(_) => {}
+            Channel::WebSocket(t) => t.socket.close().await,
+            Channel::Mcp(t) => t.close().await,
+        }
+    }
+}

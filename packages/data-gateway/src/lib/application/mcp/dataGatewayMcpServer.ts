@@ -1,3 +1,4 @@
+import { canUse } from '../../domain/auth/access'
 import { McpRequestError } from '../../domain/errors/gatewayError'
 import {
 	Page, ResourceContent, ResourceDefinition, ResourceTemplateDefinition, ToolDefinition, ToolResult
@@ -82,13 +83,25 @@ export class DataGatewayMcpServer implements McpServerPort {
 	 */
 	private domainOf (ctx: RequestContext): string {
 		const view = this.views.of(ctx.principal)
-		const key = view ?? ''
+		const access = ctx.principal.access
+		const key = `${view ?? ''}|${access ? JSON.stringify(access) : ''}`
 		let text = this.domainTexts.get(key)
 		if (text === undefined) {
-			text = describeDomain(this.schema.domain(view))
+			text = describeDomain(this.domainFor(ctx))
 			this.domainTexts.set(key, text)
 		}
 		return text
+	}
+
+	/** an entity of its view it may read or write (docs/DATA_GATEWAY_AUTHORIZATION.md §5): an agent is told only of those */
+	private visible (ctx: RequestContext, entity: { name: string, abstract?: boolean }): boolean {
+		const access = ctx.principal.access
+		return !access || entity.abstract === true || canUse(access, entity.name, 'read') || canUse(access, entity.name, 'write')
+	}
+
+	private domainFor (ctx: RequestContext): any {
+		const domain = this.schema.domain(this.views.of(ctx.principal))
+		return ctx.principal.access ? { ...domain, entities: (domain.entities ?? []).filter((e: any) => this.visible(ctx, e)) } : domain
 	}
 
 	public async listTools (ctx: RequestContext, cursor?: string): Promise<Page<ToolDefinition>> {
@@ -123,11 +136,11 @@ export class DataGatewayMcpServer implements McpServerPort {
 		authorize(ctx.principal, 'schema')
 		if (uri === 'lambdaorm://guide/expressions') return { uri, mimeType: 'text/markdown', text: EXPRESSIONS_GUIDE }
 		const view = this.views.of(ctx.principal)
-		if (uri === 'lambdaorm://schema/domain') return { uri, mimeType: 'application/json', text: JSON.stringify(this.schema.domain(view)) }
+		if (uri === 'lambdaorm://schema/domain') return { uri, mimeType: 'application/json', text: JSON.stringify(this.domainFor(ctx)) }
 		const match = ENTITY_URI.exec(uri)
 		if (match) {
 			const entity = this.schema.entity(decodeURIComponent(match[1]), view)
-			if (entity) return { uri, mimeType: 'application/json', text: JSON.stringify(entity) }
+			if (entity && this.visible(ctx, entity)) return { uri, mimeType: 'application/json', text: JSON.stringify(entity) }
 		}
 		throw new McpRequestError(`unknown resource "${uri}"`)
 	}

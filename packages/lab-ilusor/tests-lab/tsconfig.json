@@ -10,7 +10,7 @@
     "target": "ES2020",
     "module": "commonjs",
     "noEmit": true,
-    "typeRoots": ["../../node_modules/@types"]
+    "typeRoots": ["../../../node_modules/@types"]
   },
   "include": ["*.ts", "tests/**/*.ts"]
 }

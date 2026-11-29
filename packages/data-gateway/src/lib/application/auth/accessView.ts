@@ -1,23 +1,13 @@
 import { KNOWN_PERMISSIONS, Permission } from '../../domain/auth/permission'
 import { AuthenticationConfig, DataGatewayConfig } from '../../domain/config/dataGatewayConfig'
 
-/** A local credential as the administration shows it: who it is and its roles, never its secret */
-export interface DescribedCredential {
-	name: string
-	/** of a user of basic */
-	username?: string
-	roles: string[]
-	context?: Record<string, string | number | boolean>
-}
-
-/** An authentication as the administration shows it (docs/ROLE_SCOPES.md §5): what it takes, never a secret */
+/** An authentication as the administration shows it (docs/DATA_GATEWAY_AUTHORIZATION.md §8.1): what it takes, never a secret */
 export interface DescribedAuthentication {
 	adapter: AuthenticationConfig['adapter']
 	type?: AuthenticationConfig['type']
 	header?: string
-	credentials?: DescribedCredential[]
-	/** a method jwt: its issuer, the claims of the name and of the roles, and those of the context */
-	jwt?: { issuer: string, audience: string[], name: string, roles?: string, context: Record<string, string> }
+	/** a method jwt: its issuer, the claims of the name, the views and the roles, and those of the context */
+	jwt?: { issuer: string, audience: string[], name: string, views: string, roles: string, context: Record<string, string> }
 	methods?: DescribedAuthentication[]
 }
 
@@ -36,23 +26,14 @@ const described = (a: AuthenticationConfig): DescribedAuthentication => ({
 	adapter: a.adapter,
 	...(a.type ? { type: a.type } : {}),
 	...(a.header ? { header: a.header } : {}),
-	...(a.adapter === 'local'
-		? {
-				credentials: a.credentials.map(c => ({
-					name: c.name,
-					...(c.username ? { username: c.username } : {}),
-					roles: [...c.roles],
-					...(c.context ? { context: { ...c.context } } : {})
-				}))
-			}
-		: {}),
 	...(a.jwt
 		? {
 				jwt: {
 					issuer: a.jwt.issuer,
 					audience: [...a.jwt.audience],
 					name: a.jwt.principal.name,
-					...(a.jwt.principal.permissions ? { roles: a.jwt.principal.permissions.claim } : {}),
+					views: a.jwt.principal.views,
+					roles: a.jwt.principal.roles,
 					context: { ...a.jwt.context }
 				}
 			}
@@ -61,8 +42,8 @@ const described = (a: AuthenticationConfig): DescribedAuthentication => ({
 })
 
 /**
- * Who may come in, as the configuration says it (docs/ROLE_SCOPES.md §5): the authentications of every level with
- * their keys, their roles and their context. It never says a secret (a key, a token, a password, the secret of a jwt).
+ * Who may come in, as the configuration says it (docs/DATA_GATEWAY_AUTHORIZATION.md §8.1): the authentications of every
+ * level. It never says a secret (the secret of a jwt); the keys and the passwords are of the users.
  */
 export const describeAccess = (config: Pick<DataGatewayConfig, 'authentication' | 'transports' | 'orm'>): AccessDescription => ({
 	permissions: KNOWN_PERMISSIONS,

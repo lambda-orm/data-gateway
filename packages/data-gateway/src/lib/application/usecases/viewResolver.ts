@@ -2,7 +2,8 @@ import { GatewayError } from '../../domain/errors/gatewayError'
 import { Principal } from '../../domain/auth/principal'
 
 /**
- * The view of λORM of a request (docs/VIEWS_BY_IDENTITY.md): the one of its principal (its key, its roles), else the
+ * The view of λORM of a request (docs/VIEWS_BY_IDENTITY.md): the one of its principal in this schema (of its user or its
+ * token, docs/DATA_GATEWAY_AUTHORIZATION.md §3.4), else the
  * one of the schema (orm.schemas[].view), else none (default, the domain). Never the client's (R2). A view the schema
  * doesn't have is refused (403): a mistake in the configuration never shows the whole domain.
  */

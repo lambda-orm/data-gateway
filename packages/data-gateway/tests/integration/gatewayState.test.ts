@@ -1,13 +1,13 @@
 // The state of the gateway (docs/GATEWAY_STATE.md): the same stores on node:sqlite (one instance), on λORM over SQLjs
 // in memory (the queries of the system schema, without a server) and on PostgreSQL (DATA_GATEWAY_TEST_POSTGRES:
-// postgres://user:pass@host:port/db, several replicas). Sessions, the state of the UI, the writes that wait, the roles,
-// their changes and their version.
+// postgres://user:pass@host:port/db, several replicas). Sessions, the state of the UI, the writes that wait, the users,
+// the roles and the permissions, their changes and their version.
 import fs from 'fs'
 import os from 'os'
 import path from 'path'
 import { Approval } from '../../src/lib/domain/approval/approval'
 import { Session } from '../../src/lib/domain/session/session'
-import { approvalStoreOf, closeState, roleStoreOf, sessionStoreOf, StateSource, uiStateStoreOf } from '../../src/lib/infrastructure/output/state/stateStores'
+import { accessStoreOf, approvalStoreOf, closeState, sessionStoreOf, StateSource, uiStateStoreOf } from '../../src/lib/infrastructure/output/state/stateStores'
 
 const POSTGRES = process.env.DATA_GATEWAY_TEST_POSTGRES
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dg-state-'))
@@ -25,7 +25,7 @@ afterAll(async () => {
 const run = `${Date.now()}`
 const session = (id: string, credential: string, at: string): Session => ({
 	id, credential, permissions: ['read', 'schemaRead'], createdAt: at, lastSeenAt: at, expiresAt: '2999-01-01T00:00:00.000Z',
-	context: { country: 'Germany' }, view: 'sales', roles: ['sales', 'support']
+	context: { country: 'Germany' }, views: ['shop.sales'], via: 'basic', roles: ['shop.sales', 'shop.support']
 })
 
 describe.each(SOURCES)('the state of the gateway on %s', (_name, source) => {
@@ -34,7 +34,7 @@ describe.each(SOURCES)('the state of the gateway on %s', (_name, source) => {
 		const id = `s_${run}`
 		await store.create(session(id, `ana${run}`, '2026-11-26T10:00:00.000Z'), `hash${run}`)
 		const found = await store.byTokenHash(`hash${run}`)
-		expect(found).toMatchObject({ id, credential: `ana${run}`, permissions: ['read', 'schemaRead'], context: { country: 'Germany' }, view: 'sales', roles: ['sales', 'support'] })
+		expect(found).toMatchObject({ id, credential: `ana${run}`, permissions: ['read', 'schemaRead'], context: { country: 'Germany' }, views: ['shop.sales'], via: 'basic', roles: ['shop.sales', 'shop.support'] })
 		expect(found?.revokedAt).toBeUndefined()
 		await store.touch(id, '2026-11-26T10:05:00.000Z', '10.0.0.1')
 		await store.setActivity(id, { schema: 'shop', tab: 'data' })
@@ -75,24 +75,27 @@ describe.each(SOURCES)('the state of the gateway on %s', (_name, source) => {
 		expect(await store.list(`shop${run}`, 'pending', 10)).toHaveLength(1)
 	})
 
-	test('roles: saved global and of a schema, changed, removed; each change recorded and the version moved', async () => {
-		const store = roleStoreOf(source)
+	test('users, roles and permissions: saved, replaced, removed from the YAML (null), back to it; each change recorded and the version moved', async () => {
+		const store = accessStoreOf(source)
 		const before = await store.version()
 		const change = (key: string, after?: unknown) => ({ id: `${key}-${Math.random()}`, area: 'roles' as const, key, after, by: 'admin', at: new Date().toISOString() })
-		await store.put({ name: `support${run}`, config: { permissions: ['read'], views: ['support'] }, updatedAt: '2026-11-26T10:00:00.000Z', updatedBy: 'admin' }, change(`support${run}`))
-		await store.put({ name: `support${run}`, schema: 'shop', config: { views: ['public'] }, updatedAt: '2026-11-26T10:00:00.000Z', updatedBy: 'admin' }, change(`support${run}@shop`))
-		await store.put({ name: `support${run}`, config: { permissions: ['read'], views: ['support', 'public'] }, updatedAt: '2026-11-26T10:01:00.000Z', updatedBy: 'bob' }, change(`support${run}`, { views: ['support', 'public'] }))
-		const mine = (await store.roles()).filter(r => r.name === `support${run}`)
+		const role = `shop.support${run}`
+		await store.put({ kind: 'role', name: role, config: { stages: ['default'], permissions: ['p'], actions: [] }, updatedAt: '2026-11-26T10:00:00.000Z', updatedBy: 'admin' }, change(`role:${role}`))
+		await store.put({ kind: 'permission', name: role, config: { '*': { read: true, write: false } }, updatedAt: '2026-11-26T10:00:00.000Z', updatedBy: 'admin' }, change(`permission:${role}`))
+		await store.put({ kind: 'role', name: role, config: { stages: ['*'], permissions: ['p'], actions: ['script'] }, updatedAt: '2026-11-26T10:01:00.000Z', updatedBy: 'bob' }, change(`role:${role}`, { stages: ['*'] }))
+		await store.put({ kind: 'user', name: `ana${run}`, config: null, updatedAt: '2026-11-26T10:02:00.000Z', updatedBy: 'bob' }, change(`user:ana${run}`))
+		const mine = (await store.items()).filter(r => r.name === role || r.name === `ana${run}`)
 		expect(mine).toEqual(expect.arrayContaining([
-			{ name: `support${run}`, config: { permissions: ['read'], views: ['support', 'public'] }, updatedAt: '2026-11-26T10:01:00.000Z', updatedBy: 'bob' },
-			{ name: `support${run}`, schema: 'shop', config: { views: ['public'] }, updatedAt: '2026-11-26T10:00:00.000Z', updatedBy: 'admin' }
+			{ kind: 'role', name: role, config: { stages: ['*'], permissions: ['p'], actions: ['script'] }, updatedAt: '2026-11-26T10:01:00.000Z', updatedBy: 'bob' },
+			{ kind: 'permission', name: role, config: { '*': { read: true, write: false } }, updatedAt: '2026-11-26T10:00:00.000Z', updatedBy: 'admin' },
+			{ kind: 'user', name: `ana${run}`, config: null, updatedAt: '2026-11-26T10:02:00.000Z', updatedBy: 'bob' }
 		]))
-		expect(mine).toHaveLength(2)
-		expect(await store.remove(`support${run}`, 'shop', change(`support${run}@shop`))).toBe(true)
-		expect(await store.remove(`support${run}`, 'shop', change(`support${run}@shop`))).toBe(false)
-		expect(await store.version()).toBe(before + 4)
+		expect(mine).toHaveLength(3)
+		expect(await store.remove('permission', role, change(`permission:${role}`))).toBe(true)
+		expect(await store.remove('permission', role, change(`permission:${role}`))).toBe(false)
+		expect(await store.version()).toBe(before + 5)
 		const changes = await store.changes(100)
-		expect(changes.filter(c => c.key.startsWith(`support${run}`))).toHaveLength(4)
-		expect(changes.find(c => c.after !== undefined && c.key === `support${run}`)?.after).toEqual({ views: ['support', 'public'] })
+		expect(changes.filter(c => c.key.endsWith(role) || c.key.endsWith(`ana${run}`))).toHaveLength(5)
+		expect(changes.find(c => c.after !== undefined && c.key === `role:${role}`)?.after).toEqual({ stages: ['*'] })
 	})
 })

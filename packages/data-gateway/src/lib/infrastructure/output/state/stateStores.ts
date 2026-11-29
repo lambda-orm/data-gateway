@@ -5,11 +5,11 @@ import { StateSource } from '../../../domain/config/stateSource'
 import { ApprovalStorePort } from '../../../application/ports/output/approvalPorts'
 import { SessionStorePort } from '../../../application/ports/output/sessionPorts'
 import { SessionStatePort } from '../../../application/ports/output/adminPorts'
-import { ConfigArea, ConfigChange, RoleStorePort, SettingStorePort, StoredRole, StoredSetting } from '../../../application/ports/output/statePorts'
+import { AccessKind, AccessStorePort, ConfigArea, ConfigChange, SettingStorePort, StoredAccessItem, StoredSetting } from '../../../application/ports/output/statePorts'
 import { MemoryApprovalStore, SqliteApprovalStore } from '../approval/approvalStores'
 import { MemorySessionStore, SqliteSessionStore } from '../session/sessionStores'
 import { SqliteSessionState } from '../admin/sqliteSessionState'
-import { OrmApprovalStore, OrmRoleStore, OrmSessionStore, OrmState, OrmUiStateStore } from './ormState'
+import { OrmAccessStore, OrmApprovalStore, OrmSessionStore, OrmState, OrmUiStateStore } from './ormState'
 
 export { StateSource, stateSourceOf, describeState } from '../../../domain/config/stateSource'
 
@@ -25,19 +25,17 @@ export const uiStateStoreOf = (source: StateSource): SessionStatePort | undefine
 export const approvalStoreOf = (source: StateSource): ApprovalStorePort =>
 	source.kind === 'sqlite' ? new SqliteApprovalStore(path.resolve(source.file)) : source.kind === 'orm' ? new OrmApprovalStore(OrmState.of(source.dialect, source.connection, source.mapping)) : new MemoryApprovalStore()
 
-/** The roles and the settings of the state (one store: the same database, the same changes and versions) */
-export const roleStoreOf = (source: StateSource): RoleStorePort & SettingStorePort =>
-	source.kind === 'sqlite' ? new SqliteRoleStore(path.resolve(source.file)) : source.kind === 'orm' ? new OrmRoleStore(OrmState.of(source.dialect, source.connection, source.mapping)) : new MemoryRoleStore()
+/** The users, roles and permissions and the settings of the state (one store: the same database, the same changes and versions) */
+export const accessStoreOf = (source: StateSource): AccessStorePort & SettingStorePort =>
+	source.kind === 'sqlite' ? new SqliteAccessStore(path.resolve(source.file)) : source.kind === 'orm' ? new OrmAccessStore(OrmState.of(source.dialect, source.connection, source.mapping)) : new MemoryAccessStore()
 
 /** Ends what a source holds open (the λORM of a database) */
 export const closeState = async (source: StateSource): Promise<void> => {
 	if (source.kind === 'orm') await OrmState.of(source.dialect, source.connection, source.mapping).end()
 }
 
-const GLOBAL = '*'
-
-/** The roles in the SQLite of the volume, next to the sessions and the approvals */
-export class SqliteRoleStore implements RoleStorePort, SettingStorePort {
+/** The users, roles and permissions in the SQLite of the volume, next to the sessions and the approvals */
+export class SqliteAccessStore implements AccessStorePort, SettingStorePort {
 	private db?: DatabaseSync
 
 	constructor (private readonly file: string) {}
@@ -48,7 +46,7 @@ export class SqliteRoleStore implements RoleStorePort, SettingStorePort {
 			this.db = new DatabaseSync(this.file)
 			this.db.exec('PRAGMA journal_mode = WAL')
 			this.db.exec('PRAGMA busy_timeout = 5000')
-			this.db.exec('CREATE TABLE IF NOT EXISTS roles (name TEXT NOT NULL, schema_path TEXT NOT NULL, config TEXT NOT NULL, updated_at TEXT NOT NULL, updated_by TEXT NOT NULL, PRIMARY KEY (name, schema_path))')
+			this.db.exec('CREATE TABLE IF NOT EXISTS access_items (kind TEXT NOT NULL, name TEXT NOT NULL, config TEXT NOT NULL, updated_at TEXT NOT NULL, updated_by TEXT NOT NULL, PRIMARY KEY (kind, name))')
 			this.db.exec('CREATE TABLE IF NOT EXISTS config_changes (id TEXT PRIMARY KEY, area TEXT NOT NULL, change_key TEXT NOT NULL, before TEXT, after TEXT, changed_by TEXT NOT NULL, changed_at TEXT NOT NULL, reason TEXT)')
 			this.db.exec('CREATE INDEX IF NOT EXISTS config_changes_time ON config_changes (changed_at)')
 			this.db.exec('CREATE TABLE IF NOT EXISTS state_versions (area TEXT PRIMARY KEY, version INTEGER NOT NULL)')
@@ -57,9 +55,9 @@ export class SqliteRoleStore implements RoleStorePort, SettingStorePort {
 		return this.db
 	}
 
-	public async roles (): Promise<StoredRole[]> {
-		const rows = this.open().prepare('SELECT name, schema_path, config, updated_at, updated_by FROM roles ORDER BY name, schema_path').all() as Record<string, string>[]
-		return rows.map(r => ({ name: r.name, ...(r.schema_path !== GLOBAL ? { schema: r.schema_path } : {}), config: JSON.parse(r.config), updatedAt: r.updated_at, updatedBy: r.updated_by }))
+	public async items (): Promise<StoredAccessItem[]> {
+		const rows = this.open().prepare('SELECT kind, name, config, updated_at, updated_by FROM access_items ORDER BY kind, name').all() as Record<string, string>[]
+		return rows.map(r => ({ kind: r.kind as AccessKind, name: r.name, config: JSON.parse(r.config), updatedAt: r.updated_at, updatedBy: r.updated_by }))
 	}
 
 	private inTransaction<T> (work: (db: DatabaseSync) => T): T {
@@ -81,17 +79,17 @@ export class SqliteRoleStore implements RoleStorePort, SettingStorePort {
 		db.prepare('INSERT INTO state_versions (area, version) VALUES (?, 1) ON CONFLICT(area) DO UPDATE SET version = version + 1').run(change.area)
 	}
 
-	public async put (role: StoredRole, change: ConfigChange): Promise<void> {
+	public async put (item: StoredAccessItem, change: ConfigChange): Promise<void> {
 		this.inTransaction(db => {
-			db.prepare('INSERT INTO roles (name, schema_path, config, updated_at, updated_by) VALUES (?, ?, ?, ?, ?) ON CONFLICT(name, schema_path) DO UPDATE SET config = excluded.config, updated_at = excluded.updated_at, updated_by = excluded.updated_by')
-				.run(role.name, role.schema ?? GLOBAL, JSON.stringify(role.config), role.updatedAt, role.updatedBy)
+			db.prepare('INSERT INTO access_items (kind, name, config, updated_at, updated_by) VALUES (?, ?, ?, ?, ?) ON CONFLICT(kind, name) DO UPDATE SET config = excluded.config, updated_at = excluded.updated_at, updated_by = excluded.updated_by')
+				.run(item.kind, item.name, JSON.stringify(item.config), item.updatedAt, item.updatedBy)
 			this.record(db, change)
 		})
 	}
 
-	public async remove (name: string, schema: string | undefined, change: ConfigChange): Promise<boolean> {
+	public async remove (kind: AccessKind, name: string, change: ConfigChange): Promise<boolean> {
 		return this.inTransaction(db => {
-			const removed = db.prepare('DELETE FROM roles WHERE name = ? AND schema_path = ?').run(name, schema ?? GLOBAL)
+			const removed = db.prepare('DELETE FROM access_items WHERE kind = ? AND name = ?').run(kind, name)
 			if (!Number(removed.changes)) return false
 			this.record(db, change)
 			return true
@@ -143,9 +141,9 @@ export class SqliteRoleStore implements RoleStorePort, SettingStorePort {
 	}
 }
 
-/** The roles in memory: one process (no volume); a restart forgets them */
-export class MemoryRoleStore implements RoleStorePort, SettingStorePort {
-	private rows: StoredRole[] = []
+/** The users, roles and permissions in memory: one process (no volume); a restart forgets them */
+export class MemoryAccessStore implements AccessStorePort, SettingStorePort {
+	private rows: StoredAccessItem[] = []
 	private log: ConfigChange[] = []
 	private current = 0
 	private settings = new Map<ConfigArea, StoredSetting>()
@@ -173,17 +171,17 @@ export class MemoryRoleStore implements RoleStorePort, SettingStorePort {
 		return area === 'roles' ? this.current : this.versions.get(area) ?? 0
 	}
 
-	public async roles (): Promise<StoredRole[]> { return this.rows.map(r => structuredClone(r)) }
+	public async items (): Promise<StoredAccessItem[]> { return this.rows.map(r => structuredClone(r)) }
 
-	public async put (role: StoredRole, change: ConfigChange): Promise<void> {
-		this.rows = [...this.rows.filter(r => !(r.name === role.name && r.schema === role.schema)), structuredClone(role)]
+	public async put (item: StoredAccessItem, change: ConfigChange): Promise<void> {
+		this.rows = [...this.rows.filter(r => !(r.kind === item.kind && r.name === item.name)), structuredClone(item)]
 		this.log.unshift(structuredClone(change))
 		this.current++
 	}
 
-	public async remove (name: string, schema: string | undefined, change: ConfigChange): Promise<boolean> {
+	public async remove (kind: AccessKind, name: string, change: ConfigChange): Promise<boolean> {
 		const before = this.rows.length
-		this.rows = this.rows.filter(r => !(r.name === name && r.schema === schema))
+		this.rows = this.rows.filter(r => !(r.kind === kind && r.name === name))
 		if (this.rows.length === before) return false
 		this.log.unshift(structuredClone(change))
 		this.current++

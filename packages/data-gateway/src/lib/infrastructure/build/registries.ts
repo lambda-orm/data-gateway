@@ -22,7 +22,8 @@ import { GatewayState } from './stateBuilder'
 import { ClientAddress } from '../input/http/clientAddress'
 import { SystemClock } from '../output/clock/systemClock'
 import { StdoutAuditAdapter } from '../output/audit/stdoutAuditAdapter'
-import { RoleCatalog, RoleLookupPort } from '../../application/auth/roleCatalog'
+import { AuthorizationCatalog, UserLookupPort } from '../../application/auth/authorizationCatalog'
+import { NodeSecrets } from '../output/auth/secrets'
 
 /** The transports of the configuration as GET /transports tells them */
 export const transportsOf = (t: TransportsConfig): TransportInfo[] => [
@@ -38,13 +39,13 @@ type AuthenticatorFactory = (config: AuthenticationConfig) => AuthenticatorPort
 export class AuthenticatorRegistry {
 	private readonly factories = new Map<string, AuthenticatorFactory>()
 
-	/** roles: the catalog of the roles (docs/ROLE_SCOPES.md): the only place where what a credential may do is said */
-	constructor (roles: RoleLookupPort) {
+	/** users: the catalog (docs/DATA_GATEWAY_AUTHORIZATION.md): the users of the keys and the passwords, the roles */
+	constructor (users: UserLookupPort) {
 		this.register('none', () => new NoneAuthenticator())
-		this.register('local:bearer', c => new BearerAuthenticator(c.credentials, roles))
-		this.register('local:apikey', c => new ApiKeyAuthenticator(c.credentials, roles, c.header))
-		this.register('local:basic', c => new BasicAuthenticator(c.credentials, roles))
-		this.register('jwt', c => new JwtAuthenticator(c.jwt!, roles))
+		this.register('local:bearer', () => new BearerAuthenticator(users))
+		this.register('local:apikey', c => new ApiKeyAuthenticator(users, c.header))
+		this.register('local:basic', () => new BasicAuthenticator(users))
+		this.register('jwt', c => new JwtAuthenticator(c.jwt!, users))
 		this.register('methods', c => new MethodsAuthenticator((c.methods ?? []).map(m => this.build(m))))
 	}
 
@@ -76,7 +77,7 @@ export interface TransportDeps {
 }
 
 /** The sessions of management: in the SQLite of the volume (shared by the replicas) or, without one, in memory */
-export const buildSessions = ({ config, logger, metrics, clock, audit }: TransportDeps): SessionService => {
+export const buildSessions = ({ config, logger, metrics, clock, audit, state }: TransportDeps): SessionService => {
 	const management = config.transports.management!
 	const { sessions } = management
 	const source: StateSource = sessions.store === 'auto' ? stateSourceOf(config.state, config.orm.workspacePath) : { kind: 'memory' }
@@ -88,6 +89,8 @@ export const buildSessions = ({ config, logger, metrics, clock, audit }: Transpo
 		clock ?? new SystemClock(),
 		logger,
 		audit ?? (config.audit.enabled ? new StdoutAuditAdapter() : undefined))
+	// its user as the catalog has it now (its roles change from the administration; a user removed ends its sessions)
+	if (state) service.currentOf = principal => state.catalog.currentOf(principal)
 	metrics.gauge('data_gateway_management_sessions', 'Sessions of management that can be used now, and those with the IDE connected', ['state'], async () => {
 		const { active, connected } = await service.count()
 		return [{ labels: { state: 'active' }, value: active }, { labels: { state: 'connected' }, value: connected }]
@@ -120,7 +123,7 @@ export class TransportRegistry {
 		this.register('management', (deps) => {
 			const { config, directory, metrics, logger, admin } = deps
 			const management = config.transports.management!
-			const authenticator = new AuthenticatorRegistry(deps.state?.catalog ?? new RoleCatalog(config)).build(management.authentication ?? config.authentication)
+			const authenticator = new AuthenticatorRegistry(deps.state?.catalog ?? new AuthorizationCatalog(config, new NodeSecrets())).build(management.authentication ?? config.authentication)
 			return new HttpTransport({
 				name: 'management',
 				port: management.port,
@@ -161,7 +164,7 @@ export class TransportRegistry {
 				maxConnections: t.maxConnections,
 				maxPayload: parseSize(config.server.requestBodySize) ?? 14 * 1024 * 1024,
 				asyncapiEnabled: t.asyncapi.enabled
-			}, { directory, logger, rootAuthenticator: new AuthenticatorRegistry(state?.catalog ?? new RoleCatalog(config)).build(t.authentication ?? config.authentication) })
+			}, { directory, logger, rootAuthenticator: new AuthenticatorRegistry(state?.catalog ?? new AuthorizationCatalog(config, new NodeSecrets())).build(t.authentication ?? config.authentication) })
 		})
 		this.register('mcpWebSocket', ({ config, directory, logger }) => {
 			const t = config.transports.mcpWebSocket!

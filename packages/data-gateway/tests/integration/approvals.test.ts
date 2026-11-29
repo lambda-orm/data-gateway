@@ -138,11 +138,11 @@ test('a script of an agent always waits (it may write); a queued write can\'t wa
 })
 
 test('by REST: a write that waits answers 202 with its approval; GET /approvals/{id} its state', async () => {
-	const backend = ownRoles([{ name: 'backend', value: 'backend-token', permissions: ['read', 'write'], approval: 'writes' }])
+	const backend = ownRoles([{ name: 'backend', value: 'backend-token', permissions: ['read', 'write'], approval: 'writes' }], ['shop'])
 	const transport = new HttpTransport({ port: 0, host: '127.0.0.1', basePath: '', requestBodySize: '1mb', rateLimit: { windowMs: 1000, max: 0 }, swaggerEnabled: false }, {
 		directory: withGrants(new InlineSchemaDirectory([{
 			path: 'shop', gateway: schema.gateway, mcp: schema.mcp, transports: ['http'],
-			authenticators: { http: new BearerAuthenticator(backend.credentials, backend.roles) }
+			authenticators: { http: new BearerAuthenticator(backend.users) }
 		}], new FixedClock(), '9.9.9'), backend.roles),
 		metrics: new NoMetrics(),
 		logger: new ConsoleLogger('error')

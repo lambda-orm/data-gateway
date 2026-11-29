@@ -14,7 +14,7 @@ import { fakeGateway, FixedClock, GatewayFixture } from '../helpers/fakes'
 import { call } from '../helpers/net'
 import { ownRoles, withGrants } from '../helpers/roles'
 
-const { credentials, roles } = ownRoles([{ name: 'backend', value: 'backend-token', permissions: ['read', 'write'] }])
+const { users, roles } = ownRoles([{ name: 'backend', value: 'backend-token', permissions: ['read', 'write'] }], ['shop'])
 const exporter = new InMemorySpanExporter()
 const provider = new TracerProvider({ spanProcessors: [new SimpleSpanProcessor({ exporter })] })
 let fixture: GatewayFixture
@@ -31,7 +31,7 @@ beforeAll(async () => {
 		port: 0, host: '127.0.0.1', basePath: '/data-gateway', requestBodySize: '1mb', rateLimit: { windowMs: 1000, max: 0 }, swaggerEnabled: false
 	}, {
 		directory: withGrants(new InlineSchemaDirectory([{
-			path: 'shop', gateway: fixture.gateway, mcp: undefined as any, transports: ['http'], authenticators: { http: new BearerAuthenticator(credentials, roles) }
+			path: 'shop', gateway: fixture.gateway, mcp: undefined as any, transports: ['http'], authenticators: { http: new BearerAuthenticator(users) }
 		}], new FixedClock(), '9.9.9'), roles),
 		metrics: new NoMetrics(),
 		logger: new ConsoleLogger('error')

@@ -4,9 +4,9 @@ import { RequestContext } from '../ports/input/dataGatewayPort'
  * The options of λORM that the gateway decides, never the client: the view (what of the domain it sees and how it is
  * masked) and the context (what the row filters of the views, the defaults and the conditions read). A client that
  * chose them could skip what a view hides or read the rows of another tenant, so they are dropped from what it sends: the
- * context comes from the identity (JWT/OIDC: the claims of its token) and the view from its key or its roles. The
- * stage and the view the client asked for were chosen among those of its roles before (docs/ROLE_SCOPES.md §3), and
- * allowDestructive is the permission destructive, never an option.
+ * context comes from the identity (its user, or the claims of its token) and the view from its views in this schema.
+ * The stage the client asked for was chosen among those of its roles before (docs/DATA_GATEWAY_AUTHORIZATION.md §4),
+ * and allowDestructive is the permission destructive, never an option.
  */
 export const GATEWAY_OPTIONS = ['view', 'context', 'stage', 'allowDestructive'] as const
 

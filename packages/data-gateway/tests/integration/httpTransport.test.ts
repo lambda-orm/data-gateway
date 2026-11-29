@@ -10,15 +10,18 @@ import { fakeGateway, FixedClock, GatewayFixture } from '../helpers/fakes'
 import { InlineSchemaDirectory } from '../../src/lib/application/runtime/inlineSchemaDirectory'
 import { call } from '../helpers/net'
 import { AuthenticatorPort } from '../../src/lib/application/ports/output/supportPorts'
-import { ownRoles, withGrants } from '../helpers/roles'
+import { OwnCredential, ownRoles, withGrants } from '../helpers/roles'
 
-const { credentials, roles } = ownRoles([
+const CREDENTIALS: OwnCredential[] = [
 	{ name: 'agent', value: 'agent-token', permissions: ['read'] },
 	{ name: 'backend', value: 'backend-token', permissions: ['read', 'write', 'script', 'queue', 'stageImport'] },
 	{ name: 'svc', value: 'svc-key', permissions: ['read'] },
 	{ name: 'ana', value: 'ana-key', permissions: ['read'], context: { username: 'ana@acme' } },
 	{ name: 'reader', permissions: ['read'] }
-])
+]
+// the users of a test: those of some of the credentials (each authenticator takes its own), the roles of all of them
+const usersOf = (from: number, to: number) => ownRoles(CREDENTIALS.slice(from, to)).users
+const { roles } = ownRoles(CREDENTIALS)
 const agent = { Authorization: 'Bearer agent-token' }
 const backend = { Authorization: 'Bearer backend-token' }
 
@@ -34,7 +37,7 @@ const start = async (fixture: GatewayFixture, options: Partial<{ basePath: strin
 		observability: options.observability
 	}, {
 		directory: withGrants(new InlineSchemaDirectory([{
-			path: '', gateway: fixture.gateway, mcp: undefined as any, transports: ['http'], authenticators: { http: options.authenticator ?? new BearerAuthenticator(credentials.slice(0, 2), roles) }
+			path: '', gateway: fixture.gateway, mcp: undefined as any, transports: ['http'], authenticators: { http: options.authenticator ?? new BearerAuthenticator(usersOf(0, 2)) }
 		}], new FixedClock(), '9.9.9'), roles),
 		metrics: options.metrics ? new PromClientMetrics() : new NoMetrics(),
 		logger: new ConsoleLogger('error')
@@ -64,7 +67,7 @@ describe('http transport', () => {
 		for (const headers of [{}, { Authorization: 'Bearer wrong' }] as Record<string, string>[]) {
 			const res = await call(base, '/domain', { headers })
 			expect(res.status).toBe(401)
-			expect(res.body).toEqual({ error: 'Unauthorized', message: 'a valid token is required (Authorization: Bearer <token>)' })
+			expect(res.body).toEqual({ error: 'Unauthorized', message: 'a valid key is required (Authorization: Bearer <key>)' })
 		}
 		expect((await call(base, '/version', { headers: agent })).body).toEqual({ version: '9.9.9' })
 	})
@@ -209,7 +212,7 @@ describe('http transport options', () => {
 	test('Authorize offers the credential of the configuration: the bearer token, or the API key in its header', async () => {
 		const spec = async (base: string) => fetch(`${base}/doc/swagger-ui-init.js`).then(r => r.text())
 		const bearer = await start(fakeGateway())
-		const apikey = await start(fakeGateway(), { authenticator: new ApiKeyAuthenticator(credentials.slice(0, 2), roles, 'x-api-key') })
+		const apikey = await start(fakeGateway(), { authenticator: new ApiKeyAuthenticator(usersOf(0, 2), 'x-api-key') })
 		try {
 			const withBearer = await spec(bearer.base)
 			expect(withBearer).toMatch(/"bearerAuth"/)
@@ -243,19 +246,19 @@ describe('http transport with JWT (docs/JWT.md)', () => {
 		fixture = fakeGateway()
 		const jwt = new JwtAuthenticator({
 			issuer: ISSUER, audience: ['data-gateway'], secret: SECRET, algorithms: ['HS256'], clockToleranceSec: 0,
-			principal: { name: 'sub', permissions: { claim: 'roles' } },
+			principal: { name: 'sub', views: 'views', roles: 'roles' },
 			context: { tenant: 'tenant_id' }
 		}, roles)
-		;({ transport, base } = await start(fixture, { authenticator: new MethodsAuthenticator([jwt, new ApiKeyAuthenticator(credentials.slice(2, 4), roles)]) }))
+		;({ transport, base } = await start(fixture, { authenticator: new MethodsAuthenticator([jwt, new ApiKeyAuthenticator(usersOf(2, 4))]) }))
 	})
 	afterAll(() => transport.stop())
 
 	test('a valid token: its roles and its context reach λORM; the context sent by the client never', async () => {
-		const res = await call(base, '/execute', { body: { query: 'Products', options: { context: { tenant: 'other' } } }, headers: { Authorization: `Bearer ${await token({ sub: 'ann', roles: ['reader'], tenant_id: 't1' })}` } })
+		const res = await call(base, '/execute', { body: { query: 'Products', options: { context: { tenant: 'other' } } }, headers: { Authorization: `Bearer ${await token({ sub: 'ann', views: ['/.default'], roles: ['/.reader'], tenant_id: 't1' })}` } })
 		expect(res.status).toBe(200)
 		expect(fixture.orm.executed.at(-1)!.options).toMatchObject({ context: { tenant: 't1' }, actor: { credential: 'ann' } })
 		// a write: its roles don't allow it
-		expect((await call(base, '/execute', { body: { query: 'Products.insert()', data: {} }, headers: { Authorization: `Bearer ${await token({ sub: 'ann', roles: ['reader'] })}` } })).status).toBe(403)
+		expect((await call(base, '/execute', { body: { query: 'Products.insert()', data: {} }, headers: { Authorization: `Bearer ${await token({ sub: 'ann', views: ['/.default'], roles: ['/.reader'] })}` } })).status).toBe(403)
 	})
 
 	test('an expired token: 401 with why and WWW-Authenticate; a service with its API key, next to it', async () => {

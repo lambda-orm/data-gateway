@@ -1,30 +1,879 @@
-# The data-gateway (lambda-orm/data-gateway) for the service tests: the same environment variables the former service
-# read (docs/DATA_GATEWAY.md §2.7 of lambda-orm/data-gateway). Mounted as /config/data-gateway.config.yaml, or DATA_GATEWAY_CONFIG_PATH=<this file>.
-# The published image of the compose file (flaviorita/lambdaorm-svc:2.4.0) doesn't use it: it reads
-# infrastructure.service of lambdaORM.yaml.
+# The ilusor lab (README.md): the Data Gateway from the source on the databases of Ilusor's Cloud (cloud-postgres on
+# 127.0.0.1:5432, cloud-ferretdb on 127.0.0.1:27017), with the schema of Cloud (workspace/ilusor/lambdaORM.yaml), its
+# permissions, roles and users (docs/DATA_GATEWAY_AUTHORIZATION.md). The passwords of the databases come from the .env
+# of Ilusor's Cloud (docker-compose.yaml), never written here; the API keys are of development: public.
 orm:
-  workspacePath: $WORKSPACE
+  workspacePath: /repo/packages/lab-ilusor/workspace
+  schemas:
+    - path: ilusor
+      # each source with the user of its service, as Cloud gives them (only this schema's worker gets them)
+      env:
+        ORM_COMMON_CNX: '{"host":"127.0.0.1","port":5432,"user":"catalog","password":"${CATALOG_DB_PASSWORD}","database":"ilusor","options":"-c search_path=common"}'
+        ORM_IOT_CATALOG_CNX: '{"host":"127.0.0.1","port":5432,"user":"catalog","password":"${CATALOG_DB_PASSWORD}","database":"ilusor","options":"-c search_path=iot_catalog"}'
+        ORM_CRM_CNX: '{"host":"127.0.0.1","port":5432,"user":"customers","password":"${CUSTOMERS_DB_PASSWORD}","database":"ilusor","options":"-c search_path=crm"}'
+        ORM_IAM_CNX: '{"host":"127.0.0.1","port":5432,"user":"customers","password":"${CUSTOMERS_DB_PASSWORD}","database":"ilusor","options":"-c search_path=iam"}'
+        ORM_SALES_CNX: '{"host":"127.0.0.1","port":5432,"user":"customers","password":"${CUSTOMERS_DB_PASSWORD}","database":"ilusor","options":"-c search_path=sales"}'
+        ORM_PERCEPTION_CNX: '{"host":"127.0.0.1","port":5432,"user":"perception","password":"${PERCEPTION_DB_PASSWORD}","database":"ilusor","options":"-c search_path=perception"}'
+        ORM_IOT_LOCATION_CNX: '{"host":"127.0.0.1","port":5432,"user":"location","password":"${LOCATION_DB_PASSWORD}","database":"ilusor","options":"-c search_path=iot_location"}'
+        ORM_COMMON_OWNER_CNX: '{"host":"127.0.0.1","port":5432,"user":"catalog","password":"${CATALOG_DB_PASSWORD}","database":"ilusor","options":"-c search_path=common"}'
+        ORM_IOT_CATALOG_OWNER_CNX: '{"host":"127.0.0.1","port":5432,"user":"catalog","password":"${CATALOG_DB_PASSWORD}","database":"ilusor","options":"-c search_path=iot_catalog"}'
+        ORM_CRM_OWNER_CNX: '{"host":"127.0.0.1","port":5432,"user":"customers","password":"${CUSTOMERS_DB_PASSWORD}","database":"ilusor","options":"-c search_path=crm"}'
+        ORM_IAM_OWNER_CNX: '{"host":"127.0.0.1","port":5432,"user":"customers","password":"${CUSTOMERS_DB_PASSWORD}","database":"ilusor","options":"-c search_path=iam"}'
+        ORM_SALES_OWNER_CNX: '{"host":"127.0.0.1","port":5432,"user":"customers","password":"${CUSTOMERS_DB_PASSWORD}","database":"ilusor","options":"-c search_path=sales"}'
+        ORM_PERCEPTION_OWNER_CNX: '{"host":"127.0.0.1","port":5432,"user":"perception","password":"${PERCEPTION_DB_PASSWORD}","database":"ilusor","options":"-c search_path=perception"}'
+        ORM_IOT_LOCATION_OWNER_CNX: '{"host":"127.0.0.1","port":5432,"user":"location","password":"${LOCATION_DB_PASSWORD}","database":"ilusor","options":"-c search_path=iot_location"}'
+        ORM_SALES_DOCUMENTS_CNX: '{"url":"mongodb://ilusor:${DOCUMENTS_POSTGRES_PASSWORD}@127.0.0.1:27017/?authMechanism=SCRAM-SHA-256","database":"ilusor-sales","transactions":false,"uuid":"binary","decimal":"decimal128"}'
+        ORM_IOT_LOCATION_DOCUMENTS_CNX: '{"url":"mongodb://ilusor:${DOCUMENTS_POSTGRES_PASSWORD}@127.0.0.1:27017/?authMechanism=SCRAM-SHA-256","database":"ilusor-iot_location","transactions":false,"uuid":"binary","decimal":"decimal128"}'
+        DATA_SECRET_KEY: ${DATA_SECRET_KEY}
+      authorization:
+        permissions:
+          # catalog: iotCatalog and common
+          catalog_admin:
+            AreaCategories: { read: true, write: true }
+            AreaTypeCapabilities: { read: true, write: true }
+            AreaTypeCapabilityProperties: { read: true, write: true }
+            AreaTypeCapabilityPropertyThresholdBands: { read: true, write: true }
+            AreaTypeCases: { read: true, write: true }
+            AreaTypeScenes: { read: true, write: true }
+            AreaTypes: { read: true, write: true }
+            Capabilities: { read: true, write: true }
+            CapabilityActions: { read: true, write: true }
+            CapabilityControls: { read: true, write: true }
+            CapabilityProperties: { read: true, write: true }
+            CapabilityPropertyEnumValues: { read: true, write: true }
+            CapabilityPropertyNotifications: { read: true, write: true }
+            CapabilityPropertyRateThresholds: { read: true, write: true }
+            CapabilityPropertyThresholdBands: { read: true, write: true }
+            CapabilityPropertyVerifiers: { read: true, write: true }
+            CaseHandlerDeviceTypes: { read: true, write: true }
+            CaseParameters: { read: true, write: true }
+            CaseProperties: { read: true, write: true }
+            Cases: { read: true, write: true }
+            Categories: { read: true, write: true }
+            ConnectionTypeProperties: { read: true, write: true }
+            ConnectionTypes: { read: true, write: true }
+            DeviceModelActionCodes: { read: true, write: true }
+            DeviceModelCapabilities: { read: true, write: true }
+            DeviceModelCapabilityActions: { read: true, write: true }
+            DeviceModelCapabilityProperties: { read: true, write: true }
+            DeviceModelCapabilityPropertyNotifications: { read: true, write: true }
+            DeviceModelCapabilityPropertyRateThresholds: { read: true, write: true }
+            DeviceModelCapabilityPropertyThresholdBands: { read: true, write: true }
+            DeviceModelConnectionTypes: { read: true, write: true }
+            DeviceModelDisabledControls: { read: true, write: true }
+            DeviceModelLinkRequirementConditions: { read: true, write: true }
+            DeviceModelLinkRequirementOutputStates: { read: true, write: true }
+            DeviceModelLinkRequirements: { read: true, write: true }
+            DeviceModelPrices: { read: true, write: true }
+            DeviceModelVirtuals: { read: true, write: true }
+            DeviceModels: { read: true, write: true }
+            DeviceRecognitionContextModalities: { read: true, write: true }
+            DeviceRecognitionContextValues: { read: true, write: true }
+            DeviceRecognitionContexts: { read: true, write: true }
+            DeviceTypes: { read: true, write: true }
+            FileCategories: { read: true, write: true }
+            FilesDetailTypes: { read: true, write: true }
+            FloorPlanFixtureCatalogEntries: { read: true, write: true }
+            LocationTemplateProperties: { read: true, write: true }
+            LocationTemplatePropertyRateThresholds: { read: true, write: true }
+            LocationTemplatePropertyThresholdBands: { read: true, write: true }
+            LocationTemplates: { read: true, write: true }
+            LocationTypes: { read: true, write: true }
+            Magnitudes: { read: true, write: true }
+            ModeScenes: { read: true, write: true }
+            Modes: { read: true, write: true }
+            NotificationLevels: { read: true, write: true }
+            Presets: { read: true, write: true }
+            Properties: { read: true, write: true }
+            PropertyAliases: { read: true, write: true }
+            PropertyEnumValues: { read: true, write: true }
+            PropertyNotifications: { read: true, write: true }
+            PropertyRateThresholds: { read: true, write: true }
+            PropertyThresholdBandValues: { read: true, write: true }
+            PropertyThresholdBands: { read: true, write: true }
+            SceneCapabilities: { read: true, write: true }
+            SceneCapabilityStates: { read: true, write: true }
+            ScenePresetStates: { read: true, write: true }
+            ScenePresets: { read: true, write: true }
+            Scenes: { read: true, write: true }
+            ServiceManifests: { read: true, write: true }
+            SubjectCategories: { read: true, write: true }
+            SubjectRecognitionContextModalities: { read: true, write: true }
+            SubjectRecognitionContextValues: { read: true, write: true }
+            SubjectRecognitionContexts: { read: true, write: true }
+            SubjectTypes: { read: true, write: true }
+            ThresholdStates: { read: true, write: true }
+            Thresholds: { read: true, write: true }
+            UndefinedProperties: { read: true, write: true }
+            UnitSystems: { read: true, write: true }
+            UnitUnitSystems: { read: true, write: true }
+            Units: { read: true, write: true }
+            ZoneCategories: { read: true, write: true }
+            ZoneTypeProperties: { read: true, write: true }
+            ZoneTypePropertyRateThresholds: { read: true, write: true }
+            ZoneTypePropertyThresholdBands: { read: true, write: true }
+            ZoneTypes: { read: true, write: true }
+            Countries: { read: true, write: true }
+            Currencies: { read: true, write: true }
+            DocumentTypes: { read: true, write: true }
+            Languages: { read: true, write: true }
+          catalog_operator:
+            AreaCategories: { read: true, write: true }
+            AreaTypeCapabilities: { read: true, write: true }
+            AreaTypeCapabilityProperties: { read: true, write: true }
+            AreaTypeCapabilityPropertyThresholdBands: { read: true, write: true }
+            AreaTypeCases: { read: true, write: true }
+            AreaTypeScenes: { read: true, write: true }
+            AreaTypes: { read: true, write: true }
+            Capabilities: { read: true, write: true }
+            CapabilityActions: { read: true, write: true }
+            CapabilityControls: { read: true, write: true }
+            CapabilityProperties: { read: true, write: true }
+            CapabilityPropertyEnumValues: { read: true, write: true }
+            CapabilityPropertyNotifications: { read: true, write: true }
+            CapabilityPropertyRateThresholds: { read: true, write: true }
+            CapabilityPropertyThresholdBands: { read: true, write: true }
+            CapabilityPropertyVerifiers: { read: true, write: true }
+            CaseHandlerDeviceTypes: { read: true, write: true }
+            CaseParameters: { read: true, write: true }
+            CaseProperties: { read: true, write: true }
+            Cases: { read: true, write: true }
+            Categories: { read: true, write: true }
+            ConnectionTypeProperties: { read: true, write: true }
+            ConnectionTypes: { read: true, write: true }
+            DeviceModelActionCodes: { read: true, write: true }
+            DeviceModelCapabilities: { read: true, write: true }
+            DeviceModelCapabilityActions: { read: true, write: true }
+            DeviceModelCapabilityProperties: { read: true, write: true }
+            DeviceModelCapabilityPropertyNotifications: { read: true, write: true }
+            DeviceModelCapabilityPropertyRateThresholds: { read: true, write: true }
+            DeviceModelCapabilityPropertyThresholdBands: { read: true, write: true }
+            DeviceModelConnectionTypes: { read: true, write: true }
+            DeviceModelDisabledControls: { read: true, write: true }
+            DeviceModelLinkRequirementConditions: { read: true, write: true }
+            DeviceModelLinkRequirementOutputStates: { read: true, write: true }
+            DeviceModelLinkRequirements: { read: true, write: true }
+            DeviceModelPrices: { read: true, write: true }
+            DeviceModelVirtuals: { read: true, write: true }
+            DeviceModels: { read: true, write: true }
+            DeviceRecognitionContextModalities: { read: true, write: true }
+            DeviceRecognitionContextValues: { read: true, write: true }
+            DeviceRecognitionContexts: { read: true, write: true }
+            DeviceTypes: { read: true, write: true }
+            FileCategories: { read: true, write: true }
+            FilesDetailTypes: { read: true, write: true }
+            FloorPlanFixtureCatalogEntries: { read: true, write: true }
+            LocationTemplateProperties: { read: true, write: true }
+            LocationTemplatePropertyRateThresholds: { read: true, write: true }
+            LocationTemplatePropertyThresholdBands: { read: true, write: true }
+            LocationTemplates: { read: true, write: true }
+            LocationTypes: { read: true, write: true }
+            Magnitudes: { read: true, write: true }
+            ModeScenes: { read: true, write: true }
+            Modes: { read: true, write: true }
+            NotificationLevels: { read: true, write: true }
+            Presets: { read: true, write: true }
+            Properties: { read: true, write: true }
+            PropertyAliases: { read: true, write: true }
+            PropertyEnumValues: { read: true, write: true }
+            PropertyNotifications: { read: true, write: true }
+            PropertyRateThresholds: { read: true, write: true }
+            PropertyThresholdBandValues: { read: true, write: true }
+            PropertyThresholdBands: { read: true, write: true }
+            SceneCapabilities: { read: true, write: true }
+            SceneCapabilityStates: { read: true, write: true }
+            ScenePresetStates: { read: true, write: true }
+            ScenePresets: { read: true, write: true }
+            Scenes: { read: true, write: true }
+            ServiceManifests: { read: true, write: true }
+            SubjectCategories: { read: true, write: true }
+            SubjectRecognitionContextModalities: { read: true, write: true }
+            SubjectRecognitionContextValues: { read: true, write: true }
+            SubjectRecognitionContexts: { read: true, write: true }
+            SubjectTypes: { read: true, write: true }
+            ThresholdStates: { read: true, write: true }
+            Thresholds: { read: true, write: true }
+            UndefinedProperties: { read: true, write: true }
+            UnitSystems: { read: true, write: true }
+            UnitUnitSystems: { read: true, write: true }
+            Units: { read: true, write: true }
+            ZoneCategories: { read: true, write: true }
+            ZoneTypeProperties: { read: true, write: true }
+            ZoneTypePropertyRateThresholds: { read: true, write: true }
+            ZoneTypePropertyThresholdBands: { read: true, write: true }
+            ZoneTypes: { read: true, write: true }
+            Countries: { read: true, write: true }
+            Currencies: { read: true, write: true }
+            DocumentTypes: { read: true, write: true }
+            Languages: { read: true, write: true }
+          catalog_guest:
+            AreaCategories: { read: true }
+            AreaTypeCapabilities: { read: true }
+            AreaTypeCapabilityProperties: { read: true }
+            AreaTypeCapabilityPropertyThresholdBands: { read: true }
+            AreaTypeCases: { read: true }
+            AreaTypeScenes: { read: true }
+            AreaTypes: { read: true }
+            Capabilities: { read: true }
+            CapabilityActions: { read: true }
+            CapabilityControls: { read: true }
+            CapabilityProperties: { read: true }
+            CapabilityPropertyEnumValues: { read: true }
+            CapabilityPropertyNotifications: { read: true }
+            CapabilityPropertyRateThresholds: { read: true }
+            CapabilityPropertyThresholdBands: { read: true }
+            CapabilityPropertyVerifiers: { read: true }
+            CaseHandlerDeviceTypes: { read: true }
+            CaseParameters: { read: true }
+            CaseProperties: { read: true }
+            Cases: { read: true }
+            Categories: { read: true }
+            ConnectionTypeProperties: { read: true }
+            ConnectionTypes: { read: true }
+            DeviceModelActionCodes: { read: true }
+            DeviceModelCapabilities: { read: true }
+            DeviceModelCapabilityActions: { read: true }
+            DeviceModelCapabilityProperties: { read: true }
+            DeviceModelCapabilityPropertyNotifications: { read: true }
+            DeviceModelCapabilityPropertyRateThresholds: { read: true }
+            DeviceModelCapabilityPropertyThresholdBands: { read: true }
+            DeviceModelConnectionTypes: { read: true }
+            DeviceModelDisabledControls: { read: true }
+            DeviceModelLinkRequirementConditions: { read: true }
+            DeviceModelLinkRequirementOutputStates: { read: true }
+            DeviceModelLinkRequirements: { read: true }
+            DeviceModelPrices: { read: true }
+            DeviceModelVirtuals: { read: true }
+            DeviceModels: { read: true }
+            DeviceRecognitionContextModalities: { read: true }
+            DeviceRecognitionContextValues: { read: true }
+            DeviceRecognitionContexts: { read: true }
+            DeviceTypes: { read: true }
+            FileCategories: { read: true }
+            FilesDetailTypes: { read: true }
+            FloorPlanFixtureCatalogEntries: { read: true }
+            LocationTemplateProperties: { read: true }
+            LocationTemplatePropertyRateThresholds: { read: true }
+            LocationTemplatePropertyThresholdBands: { read: true }
+            LocationTemplates: { read: true }
+            LocationTypes: { read: true }
+            Magnitudes: { read: true }
+            ModeScenes: { read: true }
+            Modes: { read: true }
+            NotificationLevels: { read: true }
+            Presets: { read: true }
+            Properties: { read: true }
+            PropertyAliases: { read: true }
+            PropertyEnumValues: { read: true }
+            PropertyNotifications: { read: true }
+            PropertyRateThresholds: { read: true }
+            PropertyThresholdBandValues: { read: true }
+            PropertyThresholdBands: { read: true }
+            SceneCapabilities: { read: true }
+            SceneCapabilityStates: { read: true }
+            ScenePresetStates: { read: true }
+            ScenePresets: { read: true }
+            Scenes: { read: true }
+            ServiceManifests: { read: true }
+            SubjectCategories: { read: true }
+            SubjectRecognitionContextModalities: { read: true }
+            SubjectRecognitionContextValues: { read: true }
+            SubjectRecognitionContexts: { read: true }
+            SubjectTypes: { read: true }
+            ThresholdStates: { read: true }
+            Thresholds: { read: true }
+            UndefinedProperties: { read: true }
+            UnitSystems: { read: true }
+            UnitUnitSystems: { read: true }
+            Units: { read: true }
+            ZoneCategories: { read: true }
+            ZoneTypeProperties: { read: true }
+            ZoneTypePropertyRateThresholds: { read: true }
+            ZoneTypePropertyThresholdBands: { read: true }
+            ZoneTypes: { read: true }
+            Countries: { read: true }
+            Currencies: { read: true }
+            DocumentTypes: { read: true }
+            Languages: { read: true }
+          # crm: the companies, their customers and locations
+          crm_admin:
+            Companies: { read: true, write: true }
+            CompanyBranches: { read: true, write: true }
+            CompanyBrands: { read: true, write: true }
+            CompanyDocuments: { read: true, write: true }
+            CompanyIdentities: { read: true, write: true }
+            CompanyPartnerships: { read: true, write: true }
+            CompanyPrices: { read: true, write: true }
+            CompanyQualifications: { read: true, write: true }
+            CompanyWorks: { read: true, write: true }
+            ContactMessages: { read: true, write: true }
+            CountryDocumentTypes: { read: true, write: true }
+            CountryQualificationImplies: { read: true, write: true }
+            CountryQualifications: { read: true, write: true }
+            CountryWorkRequirements: { read: true, write: true }
+            CountryWorks: { read: true, write: true }
+            CustomerIdentities: { read: true, write: true }
+            Customers: { read: true, write: true }
+            Invitations: { read: true, write: true }
+            Locations: { read: true, write: true }
+            PartnershipWorks: { read: true, write: true }
+          crm_operator:
+            Companies: { read: true, write: true }
+            CompanyBranches: { read: true, write: true }
+            CompanyBrands: { read: true, write: true }
+            CompanyDocuments: { read: true, write: true }
+            CompanyIdentities: { read: true, write: true }
+            CompanyPartnerships: { read: true, write: true }
+            CompanyPrices: { read: true, write: true }
+            CompanyQualifications: { read: true, write: true }
+            CompanyWorks: { read: true, write: true }
+            ContactMessages: { read: true, write: true }
+            CountryDocumentTypes: { read: true, write: true }
+            CountryQualificationImplies: { read: true, write: true }
+            CountryQualifications: { read: true, write: true }
+            CountryWorkRequirements: { read: true, write: true }
+            CountryWorks: { read: true, write: true }
+            CustomerIdentities: { read: true, write: true }
+            Customers: { read: true, write: true }
+            Invitations: { read: true, write: true }
+            Locations: { read: true, write: true }
+            PartnershipWorks: { read: true, write: true }
+          crm_guest:
+            Companies: { read: true }
+            CompanyBranches: { read: true }
+            CompanyBrands: { read: true }
+            CompanyDocuments: { read: true }
+            CompanyIdentities: { read: true }
+            CompanyPartnerships: { read: true }
+            CompanyPrices: { read: true }
+            CompanyQualifications: { read: true }
+            CompanyWorks: { read: true }
+            ContactMessages: { read: true }
+            CountryDocumentTypes: { read: true }
+            CountryQualificationImplies: { read: true }
+            CountryQualifications: { read: true }
+            CountryWorkRequirements: { read: true }
+            CountryWorks: { read: true }
+            CustomerIdentities: { read: true }
+            Customers: { read: true }
+            Invitations: { read: true }
+            Locations: { read: true }
+            PartnershipWorks: { read: true }
+          # sales: the quotes and the installations (sales and its documents)
+          sales_admin:
+            CountryTaxRates: { read: true, write: true }
+            InstallationEvents: { read: true, write: true }
+            InstallationFiles: { read: true, write: true }
+            InstallationWorks: { read: true, write: true }
+            Installations: { read: true, write: true }
+            Quotes: { read: true, write: true }
+            InstallationReports: { read: true, write: true }
+          sales_operator:
+            CountryTaxRates: { read: true, write: true }
+            InstallationEvents: { read: true, write: true }
+            InstallationFiles: { read: true, write: true }
+            InstallationWorks: { read: true, write: true }
+            Installations: { read: true, write: true }
+            Quotes: { read: true, write: true }
+            InstallationReports: { read: true, write: true }
+          sales_guest:
+            CountryTaxRates: { read: true }
+            InstallationEvents: { read: true }
+            InstallationFiles: { read: true }
+            InstallationWorks: { read: true }
+            Installations: { read: true }
+            Quotes: { read: true }
+            InstallationReports: { read: true }
+          # the rest: iotLocation (and its documents), iam, perception; only the admin
+          site:
+            AreaAutomationSlots: { read: true, write: true }
+            AreaCapabilityBindingDevices: { read: true, write: true }
+            AreaCapabilityBindings: { read: true, write: true }
+            AreaCaseBindingTargets: { read: true, write: true }
+            AreaCaseBindings: { read: true, write: true }
+            AreaDisabledCases: { read: true, write: true }
+            AreaFiles: { read: true, write: true }
+            AreaObjects: { read: true, write: true }
+            AreaOrderBindingDevices: { read: true, write: true }
+            AreaOrderBindings: { read: true, write: true }
+            AreaScanPasses: { read: true, write: true }
+            AreaScans: { read: true, write: true }
+            Areas: { read: true, write: true }
+            BiometricSampleContexts: { read: true, write: true }
+            BiometricSamples: { read: true, write: true }
+            CatalogCopies: { read: true, write: true }
+            CatalogCopyKinds: { read: true, write: true }
+            ConfigurationChanges: { read: true, write: true }
+            Configurations: { read: true, write: true }
+            DetectionEventContexts: { read: true, write: true }
+            DetectionEvents: { read: true, write: true }
+            DeviceConnections: { read: true, write: true }
+            DeviceDiagramLayouts: { read: true, write: true }
+            DeviceDisabledControls: { read: true, write: true }
+            DeviceFiles: { read: true, write: true }
+            DeviceLinkConditions: { read: true, write: true }
+            DeviceLinks: { read: true, write: true }
+            DeviceStateSampleContexts: { read: true, write: true }
+            DeviceStateSampleStates: { read: true, write: true }
+            DeviceStateSamples: { read: true, write: true }
+            DeviceStoredProperties: { read: true, write: true }
+            Devices: { read: true, write: true }
+            EdgeHubConfigurations: { read: true, write: true }
+            FileAnalyses: { read: true, write: true }
+            FileDetails: { read: true, write: true }
+            FileHistory: { read: true, write: true }
+            FileLinks: { read: true, write: true }
+            Files: { read: true, write: true }
+            FloorPlanAreaShapeWalls: { read: true, write: true }
+            FloorPlanAreaShapes: { read: true, write: true }
+            FloorPlanNodes: { read: true, write: true }
+            FloorPlanVersions: { read: true, write: true }
+            FloorPlanVertices: { read: true, write: true }
+            FloorPlanWalls: { read: true, write: true }
+            FloorPlans: { read: true, write: true }
+            IntegrationCategories: { read: true, write: true }
+            IntegrationConnectionTypes: { read: true, write: true }
+            IntegrationTasks: { read: true, write: true }
+            Integrations: { read: true, write: true }
+            Notifications: { read: true, write: true }
+            ParameterCategories: { read: true, write: true }
+            ParameterValues: { read: true, write: true }
+            Parameters: { read: true, write: true }
+            PlanImports: { read: true, write: true }
+            ProviderRecords: { read: true, write: true }
+            ScheduledTaskCategories: { read: true, write: true }
+            ScheduledTaskEvents: { read: true, write: true }
+            ScheduledTasks: { read: true, write: true }
+            ScreenSettings: { read: true, write: true }
+            Sequences: { read: true, write: true }
+            Settings: { read: true, write: true }
+            SubjectFiles: { read: true, write: true }
+            Subjects: { read: true, write: true }
+            TaskSteps: { read: true, write: true }
+            Tasks: { read: true, write: true }
+            WifiCredentials: { read: true, write: true }
+            ZoneVertices: { read: true, write: true }
+            Zones: { read: true, write: true }
+            Processes: { read: true, write: true }
+            CloudRoleScreens: { read: true, write: true }
+            CloudRoles: { read: true, write: true }
+            Identities: { read: true, write: true }
+            PhoneVerifications: { read: true, write: true }
+            GalleryVectors: { read: true, write: true }
+            Profiles: { read: true, write: true }
+            RecognitionVectors: { read: true, write: true }
+            ScanJobs: { read: true, write: true }
+          # the company that sells: the catalog to read; crm and sales
+          company:
+            AreaCategories: { read: true }
+            AreaTypeCapabilities: { read: true }
+            AreaTypeCapabilityProperties: { read: true }
+            AreaTypeCapabilityPropertyThresholdBands: { read: true }
+            AreaTypeCases: { read: true }
+            AreaTypeScenes: { read: true }
+            AreaTypes: { read: true }
+            Capabilities: { read: true }
+            CapabilityActions: { read: true }
+            CapabilityControls: { read: true }
+            CapabilityProperties: { read: true }
+            CapabilityPropertyEnumValues: { read: true }
+            CapabilityPropertyNotifications: { read: true }
+            CapabilityPropertyRateThresholds: { read: true }
+            CapabilityPropertyThresholdBands: { read: true }
+            CapabilityPropertyVerifiers: { read: true }
+            CaseHandlerDeviceTypes: { read: true }
+            CaseParameters: { read: true }
+            CaseProperties: { read: true }
+            Cases: { read: true }
+            Categories: { read: true }
+            ConnectionTypeProperties: { read: true }
+            ConnectionTypes: { read: true }
+            DeviceModelActionCodes: { read: true }
+            DeviceModelCapabilities: { read: true }
+            DeviceModelCapabilityActions: { read: true }
+            DeviceModelCapabilityProperties: { read: true }
+            DeviceModelCapabilityPropertyNotifications: { read: true }
+            DeviceModelCapabilityPropertyRateThresholds: { read: true }
+            DeviceModelCapabilityPropertyThresholdBands: { read: true }
+            DeviceModelConnectionTypes: { read: true }
+            DeviceModelDisabledControls: { read: true }
+            DeviceModelLinkRequirementConditions: { read: true }
+            DeviceModelLinkRequirementOutputStates: { read: true }
+            DeviceModelLinkRequirements: { read: true }
+            DeviceModelPrices: { read: true }
+            DeviceModelVirtuals: { read: true }
+            DeviceModels: { read: true }
+            DeviceRecognitionContextModalities: { read: true }
+            DeviceRecognitionContextValues: { read: true }
+            DeviceRecognitionContexts: { read: true }
+            DeviceTypes: { read: true }
+            FileCategories: { read: true }
+            FilesDetailTypes: { read: true }
+            FloorPlanFixtureCatalogEntries: { read: true }
+            LocationTemplateProperties: { read: true }
+            LocationTemplatePropertyRateThresholds: { read: true }
+            LocationTemplatePropertyThresholdBands: { read: true }
+            LocationTemplates: { read: true }
+            LocationTypes: { read: true }
+            Magnitudes: { read: true }
+            ModeScenes: { read: true }
+            Modes: { read: true }
+            NotificationLevels: { read: true }
+            Presets: { read: true }
+            Properties: { read: true }
+            PropertyAliases: { read: true }
+            PropertyEnumValues: { read: true }
+            PropertyNotifications: { read: true }
+            PropertyRateThresholds: { read: true }
+            PropertyThresholdBandValues: { read: true }
+            PropertyThresholdBands: { read: true }
+            SceneCapabilities: { read: true }
+            SceneCapabilityStates: { read: true }
+            ScenePresetStates: { read: true }
+            ScenePresets: { read: true }
+            Scenes: { read: true }
+            ServiceManifests: { read: true }
+            SubjectCategories: { read: true }
+            SubjectRecognitionContextModalities: { read: true }
+            SubjectRecognitionContextValues: { read: true }
+            SubjectRecognitionContexts: { read: true }
+            SubjectTypes: { read: true }
+            ThresholdStates: { read: true }
+            Thresholds: { read: true }
+            UndefinedProperties: { read: true }
+            UnitSystems: { read: true }
+            UnitUnitSystems: { read: true }
+            Units: { read: true }
+            ZoneCategories: { read: true }
+            ZoneTypeProperties: { read: true }
+            ZoneTypePropertyRateThresholds: { read: true }
+            ZoneTypePropertyThresholdBands: { read: true }
+            ZoneTypes: { read: true }
+            Countries: { read: true }
+            Currencies: { read: true }
+            DocumentTypes: { read: true }
+            Languages: { read: true }
+            Companies: { read: true, write: true }
+            CompanyBranches: { read: true, write: true }
+            CompanyBrands: { read: true, write: true }
+            CompanyDocuments: { read: true, write: true }
+            CompanyIdentities: { read: true, write: true }
+            CompanyPartnerships: { read: true, write: true }
+            CompanyPrices: { read: true, write: true }
+            CompanyQualifications: { read: true, write: true }
+            CompanyWorks: { read: true, write: true }
+            ContactMessages: { read: true, write: true }
+            CountryDocumentTypes: { read: true, write: true }
+            CountryQualificationImplies: { read: true, write: true }
+            CountryQualifications: { read: true, write: true }
+            CountryWorkRequirements: { read: true, write: true }
+            CountryWorks: { read: true, write: true }
+            CustomerIdentities: { read: true, write: true }
+            Customers: { read: true, write: true }
+            Invitations: { read: true, write: true }
+            Locations: { read: true, write: true }
+            PartnershipWorks: { read: true, write: true }
+            CountryTaxRates: { read: true, write: true }
+            InstallationEvents: { read: true, write: true }
+            InstallationFiles: { read: true, write: true }
+            InstallationWorks: { read: true, write: true }
+            Installations: { read: true, write: true }
+            Quotes: { read: true, write: true }
+            InstallationReports: { read: true, write: true }
+          # who installs: the installations; the catalog, crm and sales to read
+          installator:
+            AreaCategories: { read: true }
+            AreaTypeCapabilities: { read: true }
+            AreaTypeCapabilityProperties: { read: true }
+            AreaTypeCapabilityPropertyThresholdBands: { read: true }
+            AreaTypeCases: { read: true }
+            AreaTypeScenes: { read: true }
+            AreaTypes: { read: true }
+            Capabilities: { read: true }
+            CapabilityActions: { read: true }
+            CapabilityControls: { read: true }
+            CapabilityProperties: { read: true }
+            CapabilityPropertyEnumValues: { read: true }
+            CapabilityPropertyNotifications: { read: true }
+            CapabilityPropertyRateThresholds: { read: true }
+            CapabilityPropertyThresholdBands: { read: true }
+            CapabilityPropertyVerifiers: { read: true }
+            CaseHandlerDeviceTypes: { read: true }
+            CaseParameters: { read: true }
+            CaseProperties: { read: true }
+            Cases: { read: true }
+            Categories: { read: true }
+            ConnectionTypeProperties: { read: true }
+            ConnectionTypes: { read: true }
+            DeviceModelActionCodes: { read: true }
+            DeviceModelCapabilities: { read: true }
+            DeviceModelCapabilityActions: { read: true }
+            DeviceModelCapabilityProperties: { read: true }
+            DeviceModelCapabilityPropertyNotifications: { read: true }
+            DeviceModelCapabilityPropertyRateThresholds: { read: true }
+            DeviceModelCapabilityPropertyThresholdBands: { read: true }
+            DeviceModelConnectionTypes: { read: true }
+            DeviceModelDisabledControls: { read: true }
+            DeviceModelLinkRequirementConditions: { read: true }
+            DeviceModelLinkRequirementOutputStates: { read: true }
+            DeviceModelLinkRequirements: { read: true }
+            DeviceModelPrices: { read: true }
+            DeviceModelVirtuals: { read: true }
+            DeviceModels: { read: true }
+            DeviceRecognitionContextModalities: { read: true }
+            DeviceRecognitionContextValues: { read: true }
+            DeviceRecognitionContexts: { read: true }
+            DeviceTypes: { read: true }
+            FileCategories: { read: true }
+            FilesDetailTypes: { read: true }
+            FloorPlanFixtureCatalogEntries: { read: true }
+            LocationTemplateProperties: { read: true }
+            LocationTemplatePropertyRateThresholds: { read: true }
+            LocationTemplatePropertyThresholdBands: { read: true }
+            LocationTemplates: { read: true }
+            LocationTypes: { read: true }
+            Magnitudes: { read: true }
+            ModeScenes: { read: true }
+            Modes: { read: true }
+            NotificationLevels: { read: true }
+            Presets: { read: true }
+            Properties: { read: true }
+            PropertyAliases: { read: true }
+            PropertyEnumValues: { read: true }
+            PropertyNotifications: { read: true }
+            PropertyRateThresholds: { read: true }
+            PropertyThresholdBandValues: { read: true }
+            PropertyThresholdBands: { read: true }
+            SceneCapabilities: { read: true }
+            SceneCapabilityStates: { read: true }
+            ScenePresetStates: { read: true }
+            ScenePresets: { read: true }
+            Scenes: { read: true }
+            ServiceManifests: { read: true }
+            SubjectCategories: { read: true }
+            SubjectRecognitionContextModalities: { read: true }
+            SubjectRecognitionContextValues: { read: true }
+            SubjectRecognitionContexts: { read: true }
+            SubjectTypes: { read: true }
+            ThresholdStates: { read: true }
+            Thresholds: { read: true }
+            UndefinedProperties: { read: true }
+            UnitSystems: { read: true }
+            UnitUnitSystems: { read: true }
+            Units: { read: true }
+            ZoneCategories: { read: true }
+            ZoneTypeProperties: { read: true }
+            ZoneTypePropertyRateThresholds: { read: true }
+            ZoneTypePropertyThresholdBands: { read: true }
+            ZoneTypes: { read: true }
+            Countries: { read: true }
+            Currencies: { read: true }
+            DocumentTypes: { read: true }
+            Languages: { read: true }
+            Companies: { read: true }
+            CompanyBranches: { read: true }
+            CompanyBrands: { read: true }
+            CompanyDocuments: { read: true }
+            CompanyIdentities: { read: true }
+            CompanyPartnerships: { read: true }
+            CompanyPrices: { read: true }
+            CompanyQualifications: { read: true }
+            CompanyWorks: { read: true }
+            ContactMessages: { read: true }
+            CountryDocumentTypes: { read: true }
+            CountryQualificationImplies: { read: true }
+            CountryQualifications: { read: true }
+            CountryWorkRequirements: { read: true }
+            CountryWorks: { read: true }
+            CustomerIdentities: { read: true }
+            Customers: { read: true }
+            Invitations: { read: true }
+            Locations: { read: true }
+            PartnershipWorks: { read: true }
+            CountryTaxRates: { read: true }
+            Quotes: { read: true }
+            InstallationEvents: { read: true, write: true }
+            InstallationFiles: { read: true, write: true }
+            InstallationWorks: { read: true, write: true }
+            Installations: { read: true, write: true }
+            InstallationReports: { read: true, write: true }
+          # the customer: only to read (its rows: the view customer)
+          customer:
+            AreaCategories: { read: true }
+            AreaTypeCapabilities: { read: true }
+            AreaTypeCapabilityProperties: { read: true }
+            AreaTypeCapabilityPropertyThresholdBands: { read: true }
+            AreaTypeCases: { read: true }
+            AreaTypeScenes: { read: true }
+            AreaTypes: { read: true }
+            Capabilities: { read: true }
+            CapabilityActions: { read: true }
+            CapabilityControls: { read: true }
+            CapabilityProperties: { read: true }
+            CapabilityPropertyEnumValues: { read: true }
+            CapabilityPropertyNotifications: { read: true }
+            CapabilityPropertyRateThresholds: { read: true }
+            CapabilityPropertyThresholdBands: { read: true }
+            CapabilityPropertyVerifiers: { read: true }
+            CaseHandlerDeviceTypes: { read: true }
+            CaseParameters: { read: true }
+            CaseProperties: { read: true }
+            Cases: { read: true }
+            Categories: { read: true }
+            ConnectionTypeProperties: { read: true }
+            ConnectionTypes: { read: true }
+            DeviceModelActionCodes: { read: true }
+            DeviceModelCapabilities: { read: true }
+            DeviceModelCapabilityActions: { read: true }
+            DeviceModelCapabilityProperties: { read: true }
+            DeviceModelCapabilityPropertyNotifications: { read: true }
+            DeviceModelCapabilityPropertyRateThresholds: { read: true }
+            DeviceModelCapabilityPropertyThresholdBands: { read: true }
+            DeviceModelConnectionTypes: { read: true }
+            DeviceModelDisabledControls: { read: true }
+            DeviceModelLinkRequirementConditions: { read: true }
+            DeviceModelLinkRequirementOutputStates: { read: true }
+            DeviceModelLinkRequirements: { read: true }
+            DeviceModelPrices: { read: true }
+            DeviceModelVirtuals: { read: true }
+            DeviceModels: { read: true }
+            DeviceRecognitionContextModalities: { read: true }
+            DeviceRecognitionContextValues: { read: true }
+            DeviceRecognitionContexts: { read: true }
+            DeviceTypes: { read: true }
+            FileCategories: { read: true }
+            FilesDetailTypes: { read: true }
+            FloorPlanFixtureCatalogEntries: { read: true }
+            LocationTemplateProperties: { read: true }
+            LocationTemplatePropertyRateThresholds: { read: true }
+            LocationTemplatePropertyThresholdBands: { read: true }
+            LocationTemplates: { read: true }
+            LocationTypes: { read: true }
+            Magnitudes: { read: true }
+            ModeScenes: { read: true }
+            Modes: { read: true }
+            NotificationLevels: { read: true }
+            Presets: { read: true }
+            Properties: { read: true }
+            PropertyAliases: { read: true }
+            PropertyEnumValues: { read: true }
+            PropertyNotifications: { read: true }
+            PropertyRateThresholds: { read: true }
+            PropertyThresholdBandValues: { read: true }
+            PropertyThresholdBands: { read: true }
+            SceneCapabilities: { read: true }
+            SceneCapabilityStates: { read: true }
+            ScenePresetStates: { read: true }
+            ScenePresets: { read: true }
+            Scenes: { read: true }
+            ServiceManifests: { read: true }
+            SubjectCategories: { read: true }
+            SubjectRecognitionContextModalities: { read: true }
+            SubjectRecognitionContextValues: { read: true }
+            SubjectRecognitionContexts: { read: true }
+            SubjectTypes: { read: true }
+            ThresholdStates: { read: true }
+            Thresholds: { read: true }
+            UndefinedProperties: { read: true }
+            UnitSystems: { read: true }
+            UnitUnitSystems: { read: true }
+            Units: { read: true }
+            ZoneCategories: { read: true }
+            ZoneTypeProperties: { read: true }
+            ZoneTypePropertyRateThresholds: { read: true }
+            ZoneTypePropertyThresholdBands: { read: true }
+            ZoneTypes: { read: true }
+            Countries: { read: true }
+            Currencies: { read: true }
+            DocumentTypes: { read: true }
+            Languages: { read: true }
+            Companies: { read: true }
+            CompanyBranches: { read: true }
+            CompanyBrands: { read: true }
+            CompanyDocuments: { read: true }
+            CompanyIdentities: { read: true }
+            CompanyPartnerships: { read: true }
+            CompanyPrices: { read: true }
+            CompanyQualifications: { read: true }
+            CompanyWorks: { read: true }
+            ContactMessages: { read: true }
+            CountryDocumentTypes: { read: true }
+            CountryQualificationImplies: { read: true }
+            CountryQualifications: { read: true }
+            CountryWorkRequirements: { read: true }
+            CountryWorks: { read: true }
+            CustomerIdentities: { read: true }
+            Customers: { read: true }
+            Invitations: { read: true }
+            Locations: { read: true }
+            PartnershipWorks: { read: true }
+            CountryTaxRates: { read: true }
+            InstallationEvents: { read: true }
+            InstallationFiles: { read: true }
+            InstallationWorks: { read: true }
+            Installations: { read: true }
+            Quotes: { read: true }
+            InstallationReports: { read: true }
+        roles:
+          # owner: the role every schema has (everything), not defined here
+          admin:
+            stages: ['*']
+            permissions: [catalog_admin, crm_admin, sales_admin, site]
+            actions: [script, queue, stageImport, schemaRead, schemaWrite, workbenchWrite, approve, build]
+          guest: { stages: [default], permissions: [catalog_guest, crm_guest, sales_guest] }
+          company: { stages: [default], permissions: [company] }
+          installator: { stages: [default], permissions: [installator] }
+          customer: { stages: [default], permissions: [customer] }
 authorization:
   roles:
-    service: { permissions: [ read, write, script, queue, stageImport ] }
+    # who administers the gateway: its users, roles and permissions, its observability, its state, its sessions
+    gateway_admin: { actions: [roles, observability, persist, schemaAdmin, sessionAdmin] }
+  users:
+    # each user: its view by schema (ilusor.<view>), its roles, its context (for the filters of its view) and its API key
+    # (X-Api-Key; of development: public)
+    owner:
+      views: [ ilusor.default ]
+      roles: [ ilusor.owner, gateway_admin ]
+      keys:
+        - { name: owner, value: 5a0731a647d983960e96532c1610daae3fddf68d2efa7959 }
+    admin:
+      views: [ ilusor.default ]
+      roles: [ ilusor.admin, gateway_admin ]
+      keys:
+        - { name: admin, value: 5a6521afda1912251399c5cf9c81c55d722f88106b1026af }
+    guest:
+      views: [ ilusor.default ]
+      roles: [ ilusor.guest ]
+      keys:
+        - { name: guest, value: 38754264d90b588fcf211a0741699bbd156167a87ee7d3ec }
+    company:
+      views: [ ilusor.company ]
+      roles: [ ilusor.company ]
+      context: { companyId: 01a1dcd6-9093-701b-94de-e93b923d6fb3 }   # Reformas Cantábrico SL
+      keys:
+        - { name: company, value: 0825e56ac97f8e4aac323bd4ac054cdc211e224fa25290f3 }
+    installator:
+      views: [ ilusor.installator ]
+      roles: [ ilusor.installator ]
+      context: { companyId: 01a1dcd6-9093-701b-94de-e93b923d6fb3 }
+      keys:
+        - { name: installator, value: 5da81000210155c078415ee16fe38dc5725fcd69e22623fc }
+    customer:
+      views: [ ilusor.customer ]
+      roles: [ ilusor.customer ]
+      context: { customerId: 2bdaac69-026a-4d4c-8d35-34b227c2683c }   # Andrés López, a customer of Reformas Cantábrico SL
+      keys:
+        - { name: customer, value: 0b6ec28bc9b45692f0fd326127163d66ffa43e33d6e4ab6b }
 authentication:
   adapter: local
-  type: bearer
-  token: $SERVICE_TOKEN
-  roles: [ service ]
-rateLimit:
-  windowMs: $RATE_LIMIT_WINDOWS_MS
-  max: $RATE_LIMIT_MAX
-scripts:
-  enabled: $SCRIPT_ENABLED
-server:
-  requestBodySize: $REQUEST_BODY_SIZE
+  type: apikey
+  header: X-Api-Key
+scripts: { enabled: true }
+rateLimit: { max: 0 }
+logger: { level: info }
 transports:
-  http:
-    port: $PORT
-  # MCP (Streamable HTTP at /mcp) only when MCP_PORT is set: claude mcp add --transport http ilusor http://localhost:$MCP_PORT/mcp --header "Authorization: Bearer $SERVICE_TOKEN"
-  mcpHttp:
-    port: $MCP_PORT
-  # the WebSocket API (JSON-RPC) only when WS_PORT is set: orm.init('ws://localhost:$WS_PORT')
-  webSocket:
-    port: $WS_PORT
+  http: { port: 19790, host: 127.0.0.1 }
+  mcpHttp: { port: 19791, host: 127.0.0.1 }
+  webSocket: { port: 19793, host: 127.0.0.1 }
+  # the API of the IDE (data-gateway-ide)
+  management: { port: 19792, host: 127.0.0.1, trustedProxies: [ 127.0.0.1 ] }

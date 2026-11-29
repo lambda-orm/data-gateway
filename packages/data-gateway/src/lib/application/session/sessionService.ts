@@ -65,6 +65,12 @@ export class SessionService {
 	/** this replica, in the presence it tells (session_connections) */
 	private readonly replica: string
 
+	/**
+	 * who a session is now (docs/DATA_GATEWAY_AUTHORIZATION.md §2): the views, the roles and the actions of its user as
+	 * the catalog has them (they change from the administration); undefined, the user is no longer there
+	 */
+	public currentOf?: (principal: Principal) => Principal | undefined
+
 	/** a session that can't be used any more, ended in this replica (logout, revoked, limit): its WebSocket closes now */
 	public readonly ended = new Listeners<{ id: string, error: GatewayError }>()
 
@@ -95,7 +101,8 @@ export class SessionService {
 			// not beyond the credential it logged in with (the exp of a token)
 			expiresAt: new Date(Math.min(now.getTime() + this.settings.maxLifetimeMs, principal.expiresAt ?? Infinity)).toISOString(),
 			...(principal.context ? { context: principal.context } : {}),
-			...(principal.view ? { view: principal.view } : {}),
+			...(principal.views ? { views: [...principal.views] } : {}),
+			...(principal.via ? { via: principal.via } : {}),
 			...(principal.roles ? { roles: [...principal.roles] } : {}),
 			...(ip ? { ip } : {}),
 			...(client && Object.keys(client).length ? { client } : {})
@@ -126,7 +133,11 @@ export class SessionService {
 			if (ip) session.ip = ip
 		}
 		const who = principalOf(session.credential, session.permissions)
-		return { principal: { ...who, ...(session.context ? { context: session.context } : {}), ...(session.view ? { view: session.view } : {}), ...(session.roles ? { roles: session.roles } : {}) }, session }
+		const kept: Principal = { ...who, ...(session.context ? { context: session.context } : {}), ...(session.views ? { views: session.views } : {}), ...(session.via ? { via: session.via as Principal['via'] } : {}), ...(session.roles ? { roles: session.roles } : {}) }
+		// a user removed: its sessions end with it
+		const current = this.currentOf ? this.currentOf(kept) : kept
+		if (!current) throw sessionRequired()
+		return { principal: current, session }
 	}
 
 	/** Why a session can't be used now (and, the first time it is seen expired, its audit line), or undefined */

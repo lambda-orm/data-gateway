@@ -89,7 +89,7 @@ export class CommandUseCases {
 		}
 		const stage = this.stageOf(args[0])
 		const force = args[1] === true
-		// a push or a migration that loses data: with the permission destructive (docs/ROLE_SCOPES.md §3)
+		// a push or a migration that loses data: with the permission destructive (docs/DATA_GATEWAY_AUTHORIZATION.md)
 		if ((op === 'push' || op === 'migrate') && args[2] === true && !ctx.principal.permissions.has('destructive')) throw forbidden(ctx.principal.name, 'destructive')
 		switch (op) {
 		case 'fetch': return this.orm.fetch(stage)

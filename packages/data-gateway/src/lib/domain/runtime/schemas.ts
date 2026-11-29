@@ -3,6 +3,7 @@ import {
 } from '../config/dataGatewayConfig'
 import { schemaPathsIssues } from './schemaPath'
 import { StateSource, stateFileOf, stateSourceOf } from '../config/stateSource'
+import { namesIn } from '../auth/names'
 
 /** A schema to serve: its route, its workspace and what it overrides */
 export interface SchemaDescriptor {
@@ -74,9 +75,7 @@ export interface SchemaSettings {
 	view?: string
 	/** the stage of a caller without one (orm.schemas[].stage); none, the first of the schema */
 	stage?: string
-	/** authorization.stages open: a stage no role names may be chosen (docs/ROLE_SCOPES.md §8) */
-	openStages?: boolean
-	/** the views its roles name: checked when it loads */
+	/** the views of it its users name: checked when it loads */
 	namedViews: string[]
 }
 
@@ -116,11 +115,8 @@ export const effectiveSettings = (config: DataGatewayConfig, schema: SchemaDescr
 		},
 		...(o.view ? { view: o.view } : {}),
 		...(o.stage ? { stage: o.stage } : {}),
-		...(config.authorization?.stages === 'open' ? { openStages: true } : {}),
-		// the views of the roles that apply in it (the only place a credential gets one)
-		namedViews: [...new Set(Object.values(config.authorization?.roles ?? {})
-			.filter(r => !r.schemas || r.schemas[schema.path])
-			.flatMap(r => [...(r.views ?? (r.view ? [r.view] : [])), ...(r.schemas?.[schema.path]?.views ?? [])]))]
+		// the views of it its users name (a token may bring others)
+		namedViews: namedViewsOf(config, schema.path)
 	}
 }
 
@@ -153,3 +149,7 @@ export const schemaEnv = (
 /** UV_THREADPOOL_SIZE: configured, or max(4, 2 × schemas in threads) up to 64 */
 export const threadpoolSize = (configured: number | undefined, threadSchemas: number): number =>
 	configured ?? Math.min(64, Math.max(4, 2 * threadSchemas))
+
+/** The views of a schema its users name (docs/DATA_GATEWAY_AUTHORIZATION.md §3.4): <schema>.<view> */
+const namedViewsOf = (config: DataGatewayConfig, path: string): string[] =>
+	[...new Set(Object.values(config.authorization?.users ?? {}).flatMap(u => namesIn(u.views, path)))]

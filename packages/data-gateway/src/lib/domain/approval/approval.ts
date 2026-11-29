@@ -1,5 +1,6 @@
 import { Actor } from '@lambdaorm/base'
 import { Permission } from '../auth/permission'
+import { AccessMap } from '../auth/access'
 
 /**
  * A write that waits for a person (docs/MUTATION_APPROVAL.md): pending until someone with approve decides; approved,
@@ -15,6 +16,9 @@ export interface ApprovalRequester {
 	actor?: Actor
 	context?: Record<string, unknown>
 	view?: string
+	/** what it could do with each entity, and in which stage, when it asked (docs/DATA_GATEWAY_AUTHORIZATION.md §4) */
+	access?: AccessMap
+	stage?: string
 	transport: string
 }
 

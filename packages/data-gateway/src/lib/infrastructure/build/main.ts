@@ -16,7 +16,7 @@ import { YamlFileConfigSource } from '../output/config/yamlFileConfigSource'
 import { EdgeWorkerRuntime, SchemaWorkerRuntime } from '../output/runtime/workerRuntimes'
 import { applicableObservability } from './observability'
 import { withPersist } from './persist'
-import { closeState, roleStoreOf, stateSourceOf } from '../output/state/stateStores'
+import { closeState, accessStoreOf, stateSourceOf } from '../output/state/stateStores'
 import { buildLogger, DataGatewayBuilder, maskSecrets, packageVersion, resolveConfiguredSchemas, RunningGateway } from './dataGatewayBuilder'
 
 export interface MainOptions {
@@ -134,7 +134,7 @@ export const startSupervisor = async (options: MainOptions = {}): Promise<Superv
 const storedObservability = async (config: DataGatewayConfig, logger: LoggerPort): Promise<Record<string, any> | undefined> => {
 	const source = stateSourceOf(config.state, config.orm.workspacePath)
 	if (source.kind === 'memory') return undefined
-	const store = roleStoreOf(source)
+	const store = accessStoreOf(source)
 	try {
 		return (await store.setting('observability'))?.value as Record<string, any> | undefined
 	} catch (error: any) {

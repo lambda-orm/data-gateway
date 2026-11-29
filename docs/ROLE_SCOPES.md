@@ -1,5 +1,9 @@
 # Los roles: sus vistas, sus stages y lo que pueden hacer
 
+> **Reemplazado en 6.0.0 por [`DATA_GATEWAY_AUTHORIZATION.md`](DATA_GATEWAY_AUTHORIZATION.md):** los roles y los permisos
+> son de cada schema (con permisos por entidad), los usuarios de la gateway con una vista por schema; el cliente ya no
+> elige la vista. Lo de abajo queda como historia del modelo de 4.4 a 5.x.
+
 > **Estado (2026-11-26): decisiones de §9 cerradas (las recomendadas, el usuario); fases 1 a 4 hechas** (rama
 > `feature/gateway-state`): `authorization.roles`, `orm.schemas[].roles` y `.stage`, `roles` en las claves; la vista y
 > el stage elegidos en la fachada de cada schema (el edge pone los grants del principal: sabe el schema); `/whoami` con

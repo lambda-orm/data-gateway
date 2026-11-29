@@ -1,5 +1,9 @@
 # JWT / OIDC (G1)
 
+> **6.0.0:** las vistas y los roles del token, y lo que da cada rol, los dice
+> [`DATA_GATEWAY_AUTHORIZATION.md`](DATA_GATEWAY_AUTHORIZATION.md); lo de abajo sobre `authorization.roles` y los permisos
+> de un rol es de 5.x.
+>
 > **Estado (2026-11-25): decisiones de §8 cerradas (las recomendadas, el usuario); fases 1 a 5 hechas** (rama
 > `feature/jwt`); falta la wiki (fase 6). La conformidad usa HS256 con un secreto de la suite; el criterio de un IdP
 > real (Keycloak) queda para el lab.
@@ -25,11 +29,16 @@ ana@acme.com }`, ver §4); sin él, no da contexto.
 ## 2. Configuración
 
 ```yaml
-authorization:
-  roles:                                                  # los roles que nombra el claim (docs/ROLE_SCOPES.md)
-    reader: [read]
-    backend: [read, write, script, queue]
-    admin: [read, write, script, queue, stageImport, ddl, schemaRead, schemaWrite]
+orm:
+  schemas:
+    - path: ilusor
+      authorization:                                      # sus roles (docs/DATA_GATEWAY_AUTHORIZATION.md)
+        permissions:
+          todo: { '*': { read: true, write: true } }
+          lectura: { '*': { read: true } }
+        roles:
+          reader: { stages: [ '*' ], permissions: [ lectura ] }
+          backend: { stages: [ '*' ], permissions: [ todo ], actions: [ script, queue ] }
 authentication:
   adapter: jwt
   issuer: https://auth.example.com/realms/ilusor          # iss; con él se descubre el jwksUri (OIDC discovery)
@@ -39,8 +48,8 @@ authentication:
   clockTolerance: 30s
   principal:
     name: preferred_username                              # el claim del nombre (por defecto sub)
-    permissions:
-      claim: realm_access.roles                           # una lista (o un texto separado por espacios, como scope)
+    views: { claim: lambdaorm_views }                     # una vista por schema: ilusor.default (por defecto views)
+    roles: { claim: realm_access.roles }                  # ilusor.reader, admin (por defecto roles)
   context:                                                # claim → variable del contexto de λORM
     tenant: tenant_id
     region: address.region
@@ -53,12 +62,13 @@ authentication:
   authentication:
     methods:
       - { adapter: jwt, issuer: https://auth.example.com/realms/ilusor, audience: data-gateway, … }
-      - { adapter: local, type: apikey, keys: [ { name: billing, value: '${BILLING_KEY}', roles: [backend] } ] }
+      - { adapter: local, type: apikey }                  # la key de un usuario de authorization.users
   ```
 
-- Los roles del claim son los de `authorization.roles` (docs/ROLE_SCOPES.md): un rol del token que no está ahí no da
-  nada. Desde 5.0.0 es el único lugar: `roles` dentro del método es un error de configuración. Un rol dice sus
-  permisos; uno sin lista es un error (nunca *todos*).
+- Desde 6.0.0 ([`DATA_GATEWAY_AUTHORIZATION.md`](DATA_GATEWAY_AUTHORIZATION.md) §3.5): el token trae sus **vistas**
+  (una por schema, `ilusor.default`) y sus **roles** (`ilusor.reader`, de un schema; `admin`, de Administración). Un rol
+  que la gateway no tiene no da nada; sin vista en un schema, nada en ese schema. Los usuarios de `authorization.users`
+  no se miran: el token decide. `principal.permissions` es un error de configuración (el claim es `principal.roles`).
 - Como hoy, por schema: `orm.schemas[].authentication` reemplaza a la global.
 - Un secreto compartido (HS256), solo para desarrollo y tests: `secret: ${JWT_SECRET}` (siempre de una variable).
 

@@ -7,7 +7,8 @@ import { ApprovalStorePort } from '../../../application/ports/output/approvalPor
 import { SessionStorePort } from '../../../application/ports/output/sessionPorts'
 import { SessionStatePort } from '../../../application/ports/output/adminPorts'
 import { StateMapping } from '../../../domain/config/dataGatewayConfig'
-import { ConfigArea, ConfigChange, RoleStorePort, SettingStorePort, StoredRole, StoredSetting } from '../../../application/ports/output/statePorts'
+import { viewsOf } from '../session/sessionStores'
+import { AccessKind, AccessStorePort, ConfigArea, ConfigChange, SettingStorePort, StoredAccessItem, StoredSetting } from '../../../application/ports/output/statePorts'
 
 const text = (name: string, length: number, required = false) => ({ name, type: 'string', length, ...(required ? { required: true } : {}) })
 // a string without a length (TEXT): λORM 3.15 reads a type text that has a date inside as a date ("Invalid DateTime")
@@ -19,7 +20,7 @@ const TIME = 30
  * from one installation to another is only its source. Its tables start with dg_; push creates what is missing and
  * adds what a new version brings (it never removes: a replica of the version before still works).
  */
-export const STATE_ENTITIES = ['Sessions', 'SessionConnections', 'UiStates', 'Approvals', 'Roles', 'ConfigChanges', 'Settings', 'StateVersions']
+export const STATE_ENTITIES = ['Sessions', 'SessionConnections', 'UiStates', 'Approvals', 'AccessItems', 'ConfigChanges', 'Settings', 'StateVersions']
 
 /** The table of an entity by default: dg_ and its name in snake case (Sessions → dg_sessions) */
 export const defaultTableOf = (entity: string): string => `dg_${entity.replace(/[A-Z]/g, (c, i) => (i ? '_' : '') + c.toLowerCase())}`
@@ -33,7 +34,7 @@ export const VOLUME_MAPPING: StateMapping = {
 	SessionConnections: { table: 'session_connections', columns: { sessionId: 'session_id', seenAt: 'seen_at' } },
 	UiStates: { table: 'session', columns: { updatedAt: 'updated_at' } },
 	Approvals: { table: 'approval', columns: { schemaPath: 'schema', createdAt: 'created_at' } },
-	Roles: { table: 'roles', columns: { schemaPath: 'schema_path', updatedAt: 'updated_at', updatedBy: 'updated_by' } },
+	AccessItems: { table: 'access_items', columns: { updatedAt: 'updated_at', updatedBy: 'updated_by' } },
 	ConfigChanges: { table: 'config_changes', columns: { changeKey: 'change_key', changedBy: 'changed_by', changedAt: 'changed_at' } },
 	Settings: { table: 'settings', columns: { settingKey: 'key', updatedAt: 'updated_at', updatedBy: 'updated_by' } },
 	StateVersions: { table: 'state_versions' }
@@ -55,7 +56,7 @@ export const systemSchema = (dialect: string, connection: unknown, stateDir: str
 				uniqueKey: ['tokenHash'],
 				properties: [text('id', 64, true), text('tokenHash', 128, true), text('credential', 200, true), long('permissions'),
 					text('createdAt', TIME, true), text('lastSeenAt', TIME, true), text('expiresAt', TIME, true), text('ip', 100), long('client'),
-					long('activity'), text('revokedAt', TIME), text('revokedBy', 200), long('claims'), text('viewName', 200), long('roles')],
+					long('activity'), text('revokedAt', TIME), text('revokedBy', 200), long('claims'), long('viewName'), long('roles')],
 				indexes: [{ name: 'byCredential', fields: ['credential'] }]
 			},
 			{
@@ -75,10 +76,10 @@ export const systemSchema = (dialect: string, connection: unknown, stateDir: str
 				indexes: [{ name: 'bySchema', fields: ['schemaPath', 'status', 'createdAt'] }]
 			},
 			{
-				name: 'Roles',
-				primaryKey: ['name', 'schemaPath'],
-				// schemaPath '*': global (a key can't be null)
-				properties: [text('name', 200, true), text('schemaPath', 200, true), long('config'), text('updatedAt', TIME, true), text('updatedBy', 200, true)]
+				// the users, the roles and the permissions changed from the administration (docs/DATA_GATEWAY_AUTHORIZATION.md §8)
+				name: 'AccessItems',
+				primaryKey: ['kind', 'name'],
+				properties: [text('kind', 20, true), text('name', 400, true), long('config'), text('updatedAt', TIME, true), text('updatedBy', 200, true)]
 			},
 			{
 				name: 'ConfigChanges',
@@ -194,7 +195,7 @@ const sessionOf = (r: any): Session | undefined => {
 	if (activity) session.activity = activity
 	const context = parse<Record<string, unknown>>(r.claims)
 	if (context) session.context = context
-	if (r.viewName) session.view = r.viewName
+	if (r.viewName) Object.assign(session, viewsOf(r.viewName))
 	const roles = parse<string[]>(r.roles)
 	if (roles) session.roles = roles
 	if (r.revokedAt) session.revokedAt = r.revokedAt
@@ -211,7 +212,7 @@ export class OrmSessionStore implements SessionStorePort {
 		await this.state.execute('Sessions.insert()', {
 			id: session.id, tokenHash, credential: session.credential, permissions: json(session.permissions), createdAt: session.createdAt,
 			lastSeenAt: session.lastSeenAt, expiresAt: session.expiresAt, ip: session.ip ?? null, client: json(session.client), activity: json(session.activity),
-			revokedAt: null, revokedBy: null, claims: json(session.context), viewName: session.view ?? null, roles: json(session.roles)
+			revokedAt: null, revokedBy: null, claims: json(session.context), viewName: session.views || session.via ? JSON.stringify({ views: session.views, via: session.via }) : null, roles: json(session.roles)
 		})
 	}
 
@@ -310,22 +311,14 @@ export class OrmApprovalStore implements ApprovalStorePort {
 	}
 }
 
-const GLOBAL = '*'
-
-/** The roles of the state, their changes and their version (docs/ROLE_SCOPES.md §5) in the database of the state */
-export class OrmRoleStore implements RoleStorePort, SettingStorePort {
+/** The users, roles and permissions of the state, their changes and their version, in the database of the state */
+export class OrmAccessStore implements AccessStorePort, SettingStorePort {
 	// eslint-disable-next-line no-useless-constructor
 	constructor (private readonly state: OrmState) {}
 
-	public async roles (): Promise<StoredRole[]> {
-		const rows = await this.state.execute('Roles.map(p => [p.name, p.schemaPath, p.config, p.updatedAt, p.updatedBy])')
-		return rows.map((r: any) => ({
-			name: r.name,
-			...(r.schemaPath !== GLOBAL ? { schema: r.schemaPath } : {}),
-			config: parse(r.config) ?? {},
-			updatedAt: r.updatedAt,
-			updatedBy: r.updatedBy
-		}))
+	public async items (): Promise<StoredAccessItem[]> {
+		const rows = await this.state.execute('AccessItems.map(p => [p.kind, p.name, p.config, p.updatedAt, p.updatedBy])')
+		return rows.map((r: any) => ({ kind: r.kind as AccessKind, name: r.name, config: parse(r.config) ?? null, updatedAt: r.updatedAt, updatedBy: r.updatedBy }))
 	}
 
 	private async bump (area: ConfigArea = 'roles'): Promise<void> {
@@ -366,17 +359,16 @@ export class OrmRoleStore implements RoleStorePort, SettingStorePort {
 		})
 	}
 
-	public async put (role: StoredRole, change: ConfigChange): Promise<void> {
-		const schemaPath = role.schema ?? GLOBAL
-		const data = { name: role.name, schemaPath, config: JSON.stringify(role.config), updatedAt: role.updatedAt, updatedBy: role.updatedBy }
-		const changed = await this.state.execute('Roles.update(p => ({ config: config, updatedAt: updatedAt, updatedBy: updatedBy })).filter(p => p.name == name && p.schemaPath == schemaPath)', data)
-		if (!Number(changed)) await this.state.execute('Roles.insert()', data)
+	public async put (item: StoredAccessItem, change: ConfigChange): Promise<void> {
+		const data = { kind: item.kind, name: item.name, config: JSON.stringify(item.config), updatedAt: item.updatedAt, updatedBy: item.updatedBy }
+		const changed = await this.state.execute('AccessItems.update(p => ({ config: config, updatedAt: updatedAt, updatedBy: updatedBy })).filter(p => p.kind == kind && p.name == name)', data)
+		if (!Number(changed)) await this.state.execute('AccessItems.insert()', data)
 		await this.record(change)
 		await this.bump()
 	}
 
-	public async remove (name: string, schema: string | undefined, change: ConfigChange): Promise<boolean> {
-		const removed = await this.state.execute('Roles.delete().filter(p => p.name == name && p.schemaPath == schemaPath)', { name, schemaPath: schema ?? GLOBAL })
+	public async remove (kind: AccessKind, name: string, change: ConfigChange): Promise<boolean> {
+		const removed = await this.state.execute('AccessItems.delete().filter(p => p.kind == kind && p.name == name)', { kind, name })
 		if (!Number(removed)) return false
 		await this.record(change)
 		await this.bump()

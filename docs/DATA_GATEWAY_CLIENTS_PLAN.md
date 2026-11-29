@@ -1,4 +1,4 @@
-# Plan: clientes de la Data Gateway (Node, Go, Rust y CLI)
+# Plan: clientes de la Data Gateway (Node, Go, Rust, C#, Java y CLI)
 
 Clientes para consumir la [Data Gateway](DATA_GATEWAY.md) desde Node, Go y Rust, más una CLI, con **una sola API** en
 los cuatro y el **transporte elegido por la cadena de conexión**: API REST, WebSocket (JSON-RPC), MCP por Streamable
@@ -209,12 +209,27 @@ mismo por cualquier vía.
 - Releases con GoReleaser, corrido local: binarios Linux/macOS/Windows en las releases del espejo público, tap de
   Homebrew, `go install`.
 
-### Rust — `packages/data-gateway-client-rust` → `lambdaorm-data-gateway-client`
+### Rust — `packages/client-rust` → `lambdaorm-data-gateway-client`
 
-- Async con `tokio`; `reqwest` (rustls); `tokio-tungstenite` y el MCP detrás de features (`ws`, `mcp`, encendidas
-  por defecto) para quien quiera solo REST.
-- `Gateway::connect(url, Options)`, `execute_as::<T>()` con `serde`.
-- Publicación en crates.io.
+- Async con `tokio`; `reqwest` (rustls) y `tokio-tungstenite`. Sin features: los cinco transportes siempre (lo que
+  pesan es poco al lado de tokio y reqwest).
+- `Client::connect(url, Options)`, `execute_as::<T>()` con `serde`; `Client` se clona y los clones comparten la
+  conexión.
+- Publicación en crates.io (falta: el token).
+
+### C# — `packages/client-csharp` → NuGet `LambdaOrm.DataGateway.Client`
+
+- .NET 8, sin dependencias: `HttpClient`, `ClientWebSocket`, `System.Text.Json`. `async` con `Task` y
+  `CancellationToken`; `GatewayClient.ConnectAsync(url, GatewayOptions)`, `ExecuteAsync<T>`, `GatewayException`.
+- `scripts/dotnet.sh`: `dotnet`, o el SDK en Docker (como root, porque el SDK no crea sus mutex con un usuario que la
+  imagen no tiene, y devuelve los archivos al usuario).
+
+### Java — `packages/client-java` → Maven Central `io.github.lambda-orm:data-gateway-client`
+
+- Java 17: `java.net.http` (HTTP y WebSocket) y Jackson. Bloqueante (con hilos virtuales, tantos como haga falta);
+  `GatewayClient.connect(url, GatewayOptions)`, resultados como `JsonNode` o un tipo con `Class` o `TypeReference`,
+  `GatewayException` sin chequear.
+- `scripts/mvn.sh`: `mvn`, o Maven en Docker. El perfil `release` agrega fuentes, javadoc, firma GPG y el Central Portal.
 
 ## 9. Fases
 
@@ -225,7 +240,7 @@ mismo por cualquier vía.
 | 2 | Migrar `@lambdaorm/cli` al cliente nuevo; `@lambdaorm/client` 1.0.0 como alias deprecado | `@lambdaorm/cli`, `@lambdaorm/client` |
 | 3 | Go: `packages/client-go`, los cinco transportes, la suite en verde con su API pública (196/196: 41 casos × 5 transportes y las suscripciones), tests con `httptest`; falta `release-go` y el espejo público (lo crea el usuario) | `v0.1.0` |
 | 4 | CLI `dgw`; `release-cli` y su espejo | `v0.1.0` (binarios, Homebrew) |
-| 5 | Rust; `release-rust` | crates.io 0.1.0 |
+| 5 | Rust, C# y Java (2026-11-28): los cinco transportes, la suite en verde con su API pública (196/196 cada uno), sus tests sin gateway, `ci-local.sh clients`, una página de la wiki por cliente con su paso a paso; falta publicarlos (DEPLOY.md) | crates.io, NuGet y Maven Central 0.1.0 |
 | 6 | Con la suite en verde en los cuatro: `1.0.0`; página de la wiki "Clients" (en los cuatro idiomas) y README de cada paquete con el mismo ejemplo en cada lenguaje | `1.0.0` de cada uno |
 
 Cada fase es un PR contra `develop` (rama `feature/data-gateway-client-<fase>`); cada publicación (npm, crates.io,

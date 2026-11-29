@@ -53,3 +53,9 @@ packages/data-gateway/dev/workspace
 .vscode/.chrome-ide
 # the executables of the desktop IDE (electron-builder)
 packages/ide-desktop/release
+
+# The clients of Rust, C# and Java (packages/client-rust, client-csharp, client-java)
+packages/client-rust/target
+packages/client-csharp/**/bin
+packages/client-csharp/**/obj
+packages/client-java/target
