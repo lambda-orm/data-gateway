@@ -349,7 +349,7 @@ export const IdeApp: React.FC<{ dark: boolean }> = ({ dark }) => {
 							// by schema, what the gateway adds to its roles of λORM (stages, actions, limits): no longer inside each schema,
 							// whose roles are in its views
 							{
-								key: 'schemaroles', label: st.rolesBySchema, icon: icon(Database),
+								key: 'schemaroles', label: st.schemaRolesNode, icon: icon(Database),
 								children: Object.entries(index?.schemas ?? {}).map(([schema, of]) => ({
 									key: `schemaroles:${schema}`, label: schema || '/', icon: icon(Database), onOpen: () => openOf(`admin:schemaroles:${c.id}:${schema}`),
 									actions: [{ label: st.addRole, icon: icon(Plus), onClick: () => openOf(`admin:schemarole-new:${c.id}:${schema}`) }],

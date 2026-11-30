@@ -49,7 +49,7 @@ const setup = () => {
 	}, () => [schema], store, new YamlAdapter(), new FixedClock(), new ConsoleLogger('error'))
 	return { service, calls, release: () => release() }
 }
-const admin = principal('admin', ['read', 'ddl', 'stage.import', 'workbench.write'])
+const admin = principal('admin', ['read', 'ddl', 'stage.import', 'stage.export', 'workbench.write'])
 const reader = principal('reader', ['read'])
 const tick = () => new Promise(resolve => setTimeout(resolve, 0))
 const ended = async (service: CommandService, who: any, id: string) => { for (let i = 0; i < 100 && service.job(who, 'shop', id).status === 'running'; i++) await tick(); return service.job(who, 'shop', id) }
@@ -63,7 +63,7 @@ describe('commands as jobs', () => {
 		expect(preview).toMatchObject({ stage: 'test', sentences: [{ source: 'main', sentences: ['CREATE TABLE A (id INT)', expect.any(String)] }] })
 		const job = await service.run(admin, 'shop', 'push', { previewId: preview.previewId, force: true }) as any
 		expect(job).toMatchObject({ command: 'push', stage: 'test', status: 'running', credential: 'admin' })
-		expect(calls.at(-1)).toBe('push ["test",true,false] as admin:read,ddl,stage.import,workbench.write')
+		expect(calls.at(-1)).toBe('push ["test",true,false] as admin:read,ddl,stage.import,stage.export,workbench.write')
 		await expect(service.run(admin, 'shop', 'fetch', {})).rejects.toMatchObject({ status: 409, name: 'BusyError' })
 		release()
 		await tick()
@@ -113,9 +113,10 @@ describe('commands as jobs', () => {
 		files.set('/w/shop/lambdaORM.yaml', SCHEMA)
 	})
 
-	test('export saved in data/ needs workbench.write; the result only in the job alone', async () => {
+	test('export needs stage.export (every row of the stage), saved in data/ workbench.write; the result only in the job alone', async () => {
 		const { service } = setup()
-		await expect(service.run(reader, 'shop', 'export', { save: true })).rejects.toMatchObject({ status: 403 })
+		await expect(service.run(reader, 'shop', 'export', {})).rejects.toMatchObject({ status: 403 })
+		await expect(service.run(principal('exporter', ['read', 'stage.export']), 'shop', 'export', { save: true })).rejects.toMatchObject({ status: 403 })
 		const job = await service.run(admin, 'shop', 'export', { save: true }) as any
 		await tick()
 		await tick()
