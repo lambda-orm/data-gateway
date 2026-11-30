@@ -114,10 +114,12 @@ internal static class Suite
     /// <summary>How a credential of a case is sent: an API key, or a token</summary>
     public static GatewayOptions CredentialOf(string name) => name switch
     {
-        "jwtReader" => new() { Token = Jwt("jwt-reader", ["northwind.reader"], 600, new JsonObject { ["views"] = new JsonArray("northwind.default") }) },
-        "jwtBackend" => new() { Token = Jwt("jwt-backend", ["northwind.backend"], 600, new JsonObject { ["views"] = new JsonArray("northwind.default") }) },
-        "jwtExpired" => new() { Token = Jwt("jwt-reader", ["northwind.reader"], -120, new JsonObject { ["views"] = new JsonArray("northwind.default") }) },
-        "jwtSales" => new() { Token = Jwt("jwt-sales", ["northwind.sales"], 600, new JsonObject { ["views"] = new JsonArray("northwind.sales"), ["country"] = "Germany" }) },
+        "jwtReader" => new() { Token = Jwt("jwt-reader", ["northwind.shop.reader"], 600, new JsonObject()) },
+        "jwtBackend" => new() { Token = Jwt("jwt-backend", ["northwind.shop.backend"], 600, new JsonObject()) },
+        "jwtExpired" => new() { Token = Jwt("jwt-reader", ["northwind.shop.reader"], -120, new JsonObject()) },
+        "jwtSales" => new() { Token = Jwt("jwt-sales", ["northwind.sales.reader"], 600, new JsonObject { ["country"] = "Germany" }) },
+        "jwtSeller" => new() { Token = Jwt("jwt-seller", ["northwind.shop.seller"], 600, new JsonObject { ["country"] = "Germany" }) },
+        "jwtCustomer" => new() { Token = Jwt("jwt-customer", ["northwind.shop.customer"], 600, new JsonObject { ["country"] = "Germany" }) },
         "backend" => new() { ApiKey = "conformance-backend-key" },
         _ => new() { ApiKey = "conformance-reader-key" },
     };

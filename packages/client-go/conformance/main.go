@@ -75,13 +75,17 @@ func jwt(sub string, roles []string, expiresIn int64, claims map[string]any) str
 func credentialOf(name string) gateway.Option {
 	switch name {
 	case "jwtReader":
-		return gateway.WithToken(jwt("jwt-reader", []string{"northwind.reader"}, 600, map[string]any{"views": []string{"northwind.default"}}))
+		return gateway.WithToken(jwt("jwt-reader", []string{"northwind.shop.reader"}, 600, map[string]any{}))
 	case "jwtBackend":
-		return gateway.WithToken(jwt("jwt-backend", []string{"northwind.backend"}, 600, map[string]any{"views": []string{"northwind.default"}}))
+		return gateway.WithToken(jwt("jwt-backend", []string{"northwind.shop.backend"}, 600, map[string]any{}))
 	case "jwtExpired":
-		return gateway.WithToken(jwt("jwt-reader", []string{"northwind.reader"}, -120, map[string]any{"views": []string{"northwind.default"}}))
+		return gateway.WithToken(jwt("jwt-reader", []string{"northwind.shop.reader"}, -120, map[string]any{}))
 	case "jwtSales":
-		return gateway.WithToken(jwt("jwt-sales", []string{"northwind.sales"}, 600, map[string]any{"views": []string{"northwind.sales"}, "country": "Germany"}))
+		return gateway.WithToken(jwt("jwt-sales", []string{"northwind.sales.reader"}, 600, map[string]any{"country": "Germany"}))
+	case "jwtSeller":
+		return gateway.WithToken(jwt("jwt-seller", []string{"northwind.shop.seller"}, 600, map[string]any{"country": "Germany"}))
+	case "jwtCustomer":
+		return gateway.WithToken(jwt("jwt-customer", []string{"northwind.shop.customer"}, 600, map[string]any{"country": "Germany"}))
 	}
 	return gateway.WithAPIKey(keys[name])
 }

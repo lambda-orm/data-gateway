@@ -10,7 +10,7 @@
 		"name": "view: a context or a view sent by the client changes nothing",
 		"credential": "jwtSales",
 		"steps": [
-			{ "operation": "execute", "args": { "query": "Customers.map(p => ({ customers: count(1) }))", "options": { "context": { "country": "France" }, "view": "sales" } }, "expect": { "result": [ { "customers": 11 } ] } },
+			{ "operation": "execute", "args": { "query": "Customers.map(p => ({ customers: count(1) }))", "options": { "context": { "country": "France" }, "view": "sales.reader" } }, "expect": { "result": [ { "customers": 11 } ] } },
 			{ "operation": "execute", "args": { "query": "Customers.map(p => ({ customers: count(1) }))", "options": { "view": "default" } }, "expect": { "result": [ { "customers": 11 } ] } }
 		]
 	},
@@ -27,11 +27,11 @@
 		"steps": [
 			{ "operation": "execute", "args": { "query": "Categories.map(p => p.name)" }, "expect": { "error": { "code": "forbidden", "name": "ViewError" } } },
 			{ "operation": "entity", "args": { "entity": "Categories" }, "expect": { "error": { "code": "not_found" } } },
-			{ "operation": "views", "expect": { "result": [ "sales" ] } }
+			{ "operation": "views", "expect": { "result": [ "sales.reader" ] } }
 		]
 	},
 	{
-		"name": "view: a credential without one sees every row",
+		"name": "view: a role of a view without a filter sees every row",
 		"credential": "jwtReader",
 		"operation": "execute",
 		"args": { "query": "Customers.map(p => ({ customers: count(1) }))" },
