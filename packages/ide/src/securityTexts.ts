@@ -65,6 +65,9 @@ export interface SecurityTexts {
 	plainRoles: string
 	plainRolesNote: string
 	roleOfOrmNote: string
+	viewRole: string
+	stageInUse: string
+	viewAndRole: string
 }
 
 const en: SecurityTexts = {
@@ -85,7 +88,8 @@ const en: SecurityTexts = {
 	owner: 'default (default.owner of λORM): every schema has it, with every entity, every stage and every action. It can’t be changed.',
 	changes: 'Its changes', jwtClaims: 'its user in {name}, its roles in {roles}',
 	rolesBySchema: 'Its role in each schema', rolesBySchemaHint: 'One by schema: a role of λORM (view.role), a view without roles, or default (everything). Without one, nothing in that schema.', noRole: 'no role: nothing in this schema',
-	schemaStage: 'the stage of the schema', stagesHint: 'None: the stage of the schema.', plainRoles: 'Roles of λORM without an entry', plainRolesNote: 'They work in the stage of the schema, without actions; add an entry to give them more.', roleOfOrmNote: 'What this role reads and writes (its entities, rows and properties) is in the lambdaORM.yaml of the schema; here, what the gateway adds to it. An entry for a view applies to each of its roles without one of its own.'
+	schemaStage: 'the stage of the schema', stagesHint: 'None: the stage of the schema.', plainRoles: 'Roles of λORM without an entry', plainRolesNote: 'They work in the stage of the schema, without actions; add an entry to give them more.', roleOfOrmNote: 'What this role reads and writes (its entities, rows and properties) is in the lambdaORM.yaml of the schema; here, what the gateway adds to it. An entry for a view applies to each of its roles without one of its own.',
+	viewRole: 'View.role', stageInUse: 'Stage in use', viewAndRole: 'view {view}, role {role}'
 }
 
 const es: SecurityTexts = {
@@ -106,7 +110,8 @@ const es: SecurityTexts = {
 	owner: 'default (default.owner de λORM): lo tiene todo schema, con todas las entidades, todos los stages y todas las acciones. No se puede cambiar.',
 	changes: 'Sus cambios', jwtClaims: 'su usuario en {name}, sus roles en {roles}',
 	rolesBySchema: 'Su rol en cada schema', rolesBySchemaHint: 'Uno por schema: un rol de λORM (vista.rol), una vista sin roles, o default (todo). Sin rol, nada en ese schema.', noRole: 'sin rol: nada en este schema',
-	schemaStage: 'el stage del schema', stagesHint: 'Ninguno: el stage del schema.', plainRoles: 'Roles de λORM sin entrada', plainRolesNote: 'Trabajan en el stage del schema, sin acciones; agregá una entrada para darles más.', roleOfOrmNote: 'Lo que este rol lee y escribe (sus entidades, filas y propiedades) está en el lambdaORM.yaml del schema; acá, lo que la gateway le agrega. Una entrada de una vista vale para cada rol suyo que no tiene una propia.'
+	schemaStage: 'el stage del schema', stagesHint: 'Ninguno: el stage del schema.', plainRoles: 'Roles de λORM sin entrada', plainRolesNote: 'Trabajan en el stage del schema, sin acciones; agregá una entrada para darles más.', roleOfOrmNote: 'Lo que este rol lee y escribe (sus entidades, filas y propiedades) está en el lambdaORM.yaml del schema; acá, lo que la gateway le agrega. Una entrada de una vista vale para cada rol suyo que no tiene una propia.',
+	viewRole: 'Vista.rol', stageInUse: 'Stage en uso', viewAndRole: 'vista {view}, rol {role}'
 }
 
 const pt: SecurityTexts = {
@@ -127,7 +132,8 @@ const pt: SecurityTexts = {
 	owner: 'default (default.owner do λORM): todo schema o tem, com todas as entidades, todos os stages e todas as ações. Não pode ser alterado.',
 	changes: 'Suas alterações', jwtClaims: 'seu usuário em {name}, seus papéis em {roles}',
 	rolesBySchema: 'Seu papel em cada schema', rolesBySchemaHint: 'Um por schema: um papel do λORM (vista.papel), uma vista sem papéis, ou default (tudo). Sem papel, nada nesse schema.', noRole: 'sem papel: nada neste schema',
-	schemaStage: 'o stage do schema', stagesHint: 'Nenhum: o stage do schema.', plainRoles: 'Papéis do λORM sem entrada', plainRolesNote: 'Trabalham no stage do schema, sem ações; adicione uma entrada para dar-lhes mais.', roleOfOrmNote: 'O que este papel lê e escreve (suas entidades, linhas e propriedades) está no lambdaORM.yaml do schema; aqui, o que o gateway lhe acrescenta. Uma entrada de uma vista vale para cada papel seu sem uma própria.'
+	schemaStage: 'o stage do schema', stagesHint: 'Nenhum: o stage do schema.', plainRoles: 'Papéis do λORM sem entrada', plainRolesNote: 'Trabalham no stage do schema, sem ações; adicione uma entrada para dar-lhes mais.', roleOfOrmNote: 'O que este papel lê e escreve (suas entidades, linhas e propriedades) está no lambdaORM.yaml do schema; aqui, o que o gateway lhe acrescenta. Uma entrada de uma vista vale para cada papel seu sem uma própria.',
+	viewRole: 'Vista.papel', stageInUse: 'Stage em uso', viewAndRole: 'vista {view}, papel {role}'
 }
 
 const fr: SecurityTexts = {
@@ -148,7 +154,8 @@ const fr: SecurityTexts = {
 	owner: 'default (default.owner de λORM) : tout schéma l’a, avec toutes les entités, tous les stages et toutes les actions. Il ne peut pas être modifié.',
 	changes: 'Ses modifications', jwtClaims: 'son utilisateur dans {name}, ses rôles dans {roles}',
 	rolesBySchema: 'Son rôle dans chaque schéma', rolesBySchemaHint: 'Un par schéma : un rôle de λORM (vue.rôle), une vue sans rôles, ou default (tout). Sans rôle, rien dans ce schéma.', noRole: 'sans rôle : rien dans ce schéma',
-	schemaStage: 'le stage du schéma', stagesHint: 'Aucun : le stage du schéma.', plainRoles: 'Rôles de λORM sans entrée', plainRolesNote: 'Ils travaillent dans le stage du schéma, sans actions ; ajoutez une entrée pour leur donner plus.', roleOfOrmNote: 'Ce que ce rôle lit et écrit (ses entités, lignes et propriétés) est dans le lambdaORM.yaml du schéma ; ici, ce que la gateway lui ajoute. Une entrée d’une vue vaut pour chacun de ses rôles sans entrée propre.'
+	schemaStage: 'le stage du schéma', stagesHint: 'Aucun : le stage du schéma.', plainRoles: 'Rôles de λORM sans entrée', plainRolesNote: 'Ils travaillent dans le stage du schéma, sans actions ; ajoutez une entrée pour leur donner plus.', roleOfOrmNote: 'Ce que ce rôle lit et écrit (ses entités, lignes et propriétés) est dans le lambdaORM.yaml du schéma ; ici, ce que la gateway lui ajoute. Une entrée d’une vue vaut pour chacun de ses rôles sans entrée propre.',
+	viewRole: 'Vue.rôle', stageInUse: 'Stage utilisé', viewAndRole: 'vue {view}, rôle {role}'
 }
 
 const it: SecurityTexts = {
@@ -169,7 +176,8 @@ const it: SecurityTexts = {
 	owner: 'default (default.owner di λORM): ogni schema lo ha, con tutte le entità, tutti gli stage e tutte le azioni. Non si può modificare.',
 	changes: 'Le sue modifiche', jwtClaims: 'il suo utente in {name}, i suoi ruoli in {roles}',
 	rolesBySchema: 'Il suo ruolo in ogni schema', rolesBySchemaHint: 'Uno per schema: un ruolo di λORM (vista.ruolo), una vista senza ruoli, o default (tutto). Senza ruolo, niente in quello schema.', noRole: 'nessun ruolo: niente in questo schema',
-	schemaStage: 'lo stage dello schema', stagesHint: 'Nessuno: lo stage dello schema.', plainRoles: 'Ruoli di λORM senza voce', plainRolesNote: 'Lavorano nello stage dello schema, senza azioni; aggiungi una voce per dar loro di più.', roleOfOrmNote: 'Ciò che questo ruolo legge e scrive (le sue entità, righe e proprietà) è nel lambdaORM.yaml dello schema; qui, ciò che il gateway gli aggiunge. Una voce di una vista vale per ogni suo ruolo senza una propria.'
+	schemaStage: 'lo stage dello schema', stagesHint: 'Nessuno: lo stage dello schema.', plainRoles: 'Ruoli di λORM senza voce', plainRolesNote: 'Lavorano nello stage dello schema, senza azioni; aggiungi una voce per dar loro di più.', roleOfOrmNote: 'Ciò che questo ruolo legge e scrive (le sue entità, righe e proprietà) è nel lambdaORM.yaml dello schema; qui, ciò che il gateway gli aggiunge. Una voce di una vista vale per ogni suo ruolo senza una propria.',
+	viewRole: 'Vista.ruolo', stageInUse: 'Stage in uso', viewAndRole: 'vista {view}, ruolo {role}'
 }
 
 const de: SecurityTexts = {
@@ -190,7 +198,8 @@ const de: SecurityTexts = {
 	owner: 'default (default.owner von λORM): Jedes Schema hat sie, mit allen Entitäten, allen Stages und allen Aktionen. Sie kann nicht geändert werden.',
 	changes: 'Seine Änderungen', jwtClaims: 'sein Benutzer in {name}, seine Rollen in {roles}',
 	rolesBySchema: 'Seine Rolle in jedem Schema', rolesBySchemaHint: 'Eine pro Schema: eine Rolle von λORM (Sicht.Rolle), eine Sicht ohne Rollen oder default (alles). Ohne Rolle nichts in diesem Schema.', noRole: 'keine Rolle: nichts in diesem Schema',
-	schemaStage: 'die Stage des Schemas', stagesHint: 'Keine: die Stage des Schemas.', plainRoles: 'Rollen von λORM ohne Eintrag', plainRolesNote: 'Sie arbeiten in der Stage des Schemas, ohne Aktionen; fügen Sie einen Eintrag hinzu, um ihnen mehr zu geben.', roleOfOrmNote: 'Was diese Rolle liest und schreibt (ihre Entitäten, Zeilen und Eigenschaften), steht in der lambdaORM.yaml des Schemas; hier, was das Gateway ihr hinzufügt. Ein Eintrag einer Sicht gilt für jede ihrer Rollen ohne eigenen.'
+	schemaStage: 'die Stage des Schemas', stagesHint: 'Keine: die Stage des Schemas.', plainRoles: 'Rollen von λORM ohne Eintrag', plainRolesNote: 'Sie arbeiten in der Stage des Schemas, ohne Aktionen; fügen Sie einen Eintrag hinzu, um ihnen mehr zu geben.', roleOfOrmNote: 'Was diese Rolle liest und schreibt (ihre Entitäten, Zeilen und Eigenschaften), steht in der lambdaORM.yaml des Schemas; hier, was das Gateway ihr hinzufügt. Ein Eintrag einer Sicht gilt für jede ihrer Rollen ohne eigenen.',
+	viewRole: 'Sicht.Rolle', stageInUse: 'Stage in Verwendung', viewAndRole: 'Sicht {view}, Rolle {role}'
 }
 
 const nl: SecurityTexts = {
@@ -211,7 +220,8 @@ const nl: SecurityTexts = {
 	owner: 'default (default.owner van λORM): elk schema heeft haar, met alle entiteiten, alle stages en alle acties. Ze kan niet worden gewijzigd.',
 	changes: 'Zijn wijzigingen', jwtClaims: 'zijn gebruiker in {name}, zijn rollen in {roles}',
 	rolesBySchema: 'Zijn rol in elk schema', rolesBySchemaHint: 'Eén per schema: een rol van λORM (view.rol), een view zonder rollen, of default (alles). Zonder rol niets in dat schema.', noRole: 'geen rol: niets in dit schema',
-	schemaStage: 'de stage van het schema', stagesHint: 'Geen: de stage van het schema.', plainRoles: 'Rollen van λORM zonder item', plainRolesNote: 'Ze werken in de stage van het schema, zonder acties; voeg een item toe om ze meer te geven.', roleOfOrmNote: 'Wat deze rol leest en schrijft (zijn entiteiten, rijen en eigenschappen) staat in de lambdaORM.yaml van het schema; hier, wat de gateway eraan toevoegt. Een item van een view geldt voor elk van haar rollen zonder eigen item.'
+	schemaStage: 'de stage van het schema', stagesHint: 'Geen: de stage van het schema.', plainRoles: 'Rollen van λORM zonder item', plainRolesNote: 'Ze werken in de stage van het schema, zonder acties; voeg een item toe om ze meer te geven.', roleOfOrmNote: 'Wat deze rol leest en schrijft (zijn entiteiten, rijen en eigenschappen) staat in de lambdaORM.yaml van het schema; hier, wat de gateway eraan toevoegt. Een item van een view geldt voor elk van haar rollen zonder eigen item.',
+	viewRole: 'View.rol', stageInUse: 'Stage in gebruik', viewAndRole: 'view {view}, rol {role}'
 }
 
 const ca: SecurityTexts = {
@@ -232,7 +242,8 @@ const ca: SecurityTexts = {
 	owner: 'default (default.owner de λORM): el té tot schema, amb totes les entitats, tots els stages i totes les accions. No es pot canviar.',
 	changes: 'Els seus canvis', jwtClaims: 'el seu usuari a {name}, els seus rols a {roles}',
 	rolesBySchema: 'El seu rol a cada schema', rolesBySchemaHint: 'Un per schema: un rol de λORM (vista.rol), una vista sense rols, o default (tot). Sense rol, res en aquell schema.', noRole: 'sense rol: res en aquest schema',
-	schemaStage: 'l’stage del schema', stagesHint: 'Cap: l’stage del schema.', plainRoles: 'Rols de λORM sense entrada', plainRolesNote: 'Treballen a l’stage del schema, sense accions; afegiu-hi una entrada per donar-los més.', roleOfOrmNote: 'El que aquest rol llegeix i escriu (les seves entitats, files i propietats) és al lambdaORM.yaml del schema; aquí, el que la gateway li afegeix. Una entrada d’una vista val per a cada rol seu sense una de pròpia.'
+	schemaStage: 'l’stage del schema', stagesHint: 'Cap: l’stage del schema.', plainRoles: 'Rols de λORM sense entrada', plainRolesNote: 'Treballen a l’stage del schema, sense accions; afegiu-hi una entrada per donar-los més.', roleOfOrmNote: 'El que aquest rol llegeix i escriu (les seves entitats, files i propietats) és al lambdaORM.yaml del schema; aquí, el que la gateway li afegeix. Una entrada d’una vista val per a cada rol seu sense una de pròpia.',
+	viewRole: 'Vista.rol', stageInUse: 'Stage en ús', viewAndRole: 'vista {view}, rol {role}'
 }
 
 const gl: SecurityTexts = {
@@ -253,7 +264,8 @@ const gl: SecurityTexts = {
 	owner: 'default (default.owner de λORM): teno todo schema, con todas as entidades, todos os stages e todas as accións. Non se pode cambiar.',
 	changes: 'Os seus cambios', jwtClaims: 'o seu usuario en {name}, os seus roles en {roles}',
 	rolesBySchema: 'O seu rol en cada schema', rolesBySchemaHint: 'Un por schema: un rol de λORM (vista.rol), unha vista sen roles, ou default (todo). Sen rol, nada nese schema.', noRole: 'sen rol: nada neste schema',
-	schemaStage: 'o stage do schema', stagesHint: 'Ningún: o stage do schema.', plainRoles: 'Roles de λORM sen entrada', plainRolesNote: 'Traballan no stage do schema, sen accións; engade unha entrada para darlles máis.', roleOfOrmNote: 'O que este rol le e escribe (as súas entidades, filas e propiedades) está no lambdaORM.yaml do schema; aquí, o que a gateway lle engade. Unha entrada dunha vista vale para cada rol seu sen unha propia.'
+	schemaStage: 'o stage do schema', stagesHint: 'Ningún: o stage do schema.', plainRoles: 'Roles de λORM sen entrada', plainRolesNote: 'Traballan no stage do schema, sen accións; engade unha entrada para darlles máis.', roleOfOrmNote: 'O que este rol le e escribe (as súas entidades, filas e propiedades) está no lambdaORM.yaml do schema; aquí, o que a gateway lle engade. Unha entrada dunha vista vale para cada rol seu sen unha propia.',
+	viewRole: 'Vista.rol', stageInUse: 'Stage en uso', viewAndRole: 'vista {view}, rol {role}'
 }
 
 const eu: SecurityTexts = {
@@ -274,7 +286,8 @@ const eu: SecurityTexts = {
 	owner: 'default (λORMren default.owner): schema orok du, entitate guztiekin, stage guztiekin eta ekintza guztiekin. Ezin da aldatu.',
 	changes: 'Bere aldaketak', jwtClaims: 'bere erabiltzailea {name}(e)n, rolak {roles}(e)n',
 	rolesBySchema: 'Bere rola schema bakoitzean', rolesBySchemaHint: 'Bat schema bakoitzeko: λORMren rol bat (ikuspegia.rola), rolik gabeko ikuspegi bat, edo default (dena). Rolik gabe, ezer ez schema horretan.', noRole: 'rolik ez: ezer ez schema honetan',
-	schemaStage: 'schemaren stagea', stagesHint: 'Bat ere ez: schemaren stagea.', plainRoles: 'Sarrerarik gabeko λORMren rolak', plainRolesNote: 'Schemaren stagean lan egiten dute, ekintzarik gabe; gehitu sarrera bat gehiago emateko.', roleOfOrmNote: 'Rol honek irakurtzen eta idazten duena (bere entitateak, errenkadak eta propietateak) schemaren lambdaORM.yamlean dago; hemen, gatewayak gehitzen diona. Ikuspegi baten sarrerak balio du berea ez duen bere rol bakoitzarentzat.'
+	schemaStage: 'schemaren stagea', stagesHint: 'Bat ere ez: schemaren stagea.', plainRoles: 'Sarrerarik gabeko λORMren rolak', plainRolesNote: 'Schemaren stagean lan egiten dute, ekintzarik gabe; gehitu sarrera bat gehiago emateko.', roleOfOrmNote: 'Rol honek irakurtzen eta idazten duena (bere entitateak, errenkadak eta propietateak) schemaren lambdaORM.yamlean dago; hemen, gatewayak gehitzen diona. Ikuspegi baten sarrerak balio du berea ez duen bere rol bakoitzarentzat.',
+	viewRole: 'Ikuspegia.rola', stageInUse: 'Erabiltzen den stagea', viewAndRole: 'ikuspegia {view}, rola {role}'
 }
 
 const TEXTS: Record<Locale, SecurityTexts> = { en, es, pt, fr, it, de, nl, ca, gl, eu }
