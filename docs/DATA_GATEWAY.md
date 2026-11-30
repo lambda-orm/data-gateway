@@ -747,19 +747,21 @@ en el edge, antes de enviar nada al esquema. Cada tipo es un `AuthenticatorPort`
 | `local`, `type: apikey` (+ `header`, def. `X-Api-Key`) | la key de un usuario de `authorization.users` en el header |
 | `local`, `type: bearer` | la key de un usuario en `Authorization: Bearer <key>` (y en el subprotocolo del WebSocket) |
 | `local`, `type: basic` | el usuario y la password de un usuario, `Authorization: Basic …` |
-| `jwt` | JWT firmado (Keycloak, Entra ID; docs/JWT.md): el usuario, sus vistas y sus roles en sus claims |
+| `jwt` | JWT firmado (Keycloak, Entra ID; docs/JWT.md): el usuario y sus roles en sus claims (`principal.roles.claim`) |
 
 Desde 6.0.0 lo dice [`DATA_GATEWAY_AUTHORIZATION.md`](DATA_GATEWAY_AUTHORIZATION.md): una key o una password son de un
-**usuario** (`authorization.users`), que tiene una vista por schema y sus roles; un JWT trae los suyos. Un rol es de un
-schema (`orm.schemas[].authorization.roles`: stages, permisos por entidad, acciones del schema) o de Administración
-(`authorization.roles`: las acciones de la gateway). Una configuración con la forma anterior (keys en el método,
+**usuario** (`authorization.users`), con sus roles: los de λORM de cada schema (`<schema>.<vista>.<rol>`, uno o varios;
+los comodines `<schema>.<vista>.*` y `<schema>.*`) y los de Administración; un JWT trae los suyos. Qué entidades, filas
+y propiedades lee y escribe lo decide su rol de λORM; el gateway le agrega, en `orm.schemas[].authorization.roles` (por
+`vista.rol` o por vista), sus stages, sus acciones, `maxRows` y `approval`. Los roles de Administración
+(`authorization.roles`) tienen las acciones de la gateway. Una configuración con la forma anterior (keys en el método,
 `permissions` en un rol, `views`, `schemas`) detiene la gateway con el error que dice dónde va cada cosa.
 
 - Una key o una password sin su valor (o con su `$VAR` no definida) es error de configuración: el proceso no arranca.
   Abierto es solo `adapter: none`, explícito.
 - Comparación de secretos en tiempo constante (`crypto.timingSafeEqual`).
 - `http`: `/ping`, `/health` y `/metrics` (en la raíz y bajo cada esquema) sin autenticación.
-- El resultado es un `Principal` (`name`, `views`, `roles`, `context`; antes de un schema, las acciones de sus roles de
+- El resultado es un `Principal` (`name`, `roles`, `context`; antes de un schema, las acciones de sus roles de
   Administración) que viaja en cada mensaje al schema worker con sus roles de ese schema. Nunca viaja el secreto.
 
 ### 6.2 Autorización (permisos)
