@@ -372,6 +372,8 @@ export const DomainDiagram: React.FC<DomainDiagramProps> = props => {
 	const [tool, setTool] = useState<'move' | 'select'>('move')
 	const [band, setBand] = useState<{ x0: number, y0: number, x1: number, y1: number, add: boolean }>()
 	const clickTimer = useRef<ReturnType<typeof setTimeout>>()
+	// the boxes the drawing was last fitted to
+	const fittedIds = useRef<string>()
 
 	useEffect(() => {
 		if (fixedSchema !== undefined) { setSchema(fixedSchema); return }
@@ -388,6 +390,7 @@ export const DomainDiagram: React.FC<DomainDiagramProps> = props => {
 		let live = true
 		setDomain(undefined)
 		setLaid(undefined)
+		fittedIds.current = undefined
 		setError(undefined)
 		api.domain(schema).then(d => { if (live) { setDomain({ entities: d.entities ?? [], enums: d.enums ?? [] }) } }, e => { if (live) setError(`${e?.name ?? 'Error'}: ${e?.message ?? e}`) })
 		return () => { live = false }
@@ -418,12 +421,17 @@ export const DomainDiagram: React.FC<DomainDiagramProps> = props => {
 	const detailed = useCallback((e: EntityInfo): EntityInfo => detail === 'all' || detail === 'name'
 		? e
 		: { ...e, properties: (e.properties ?? []).filter(p => (e.primaryKey ?? []).includes(p.name) || (detail === 'keys' && !!foreignKeys.get(e.name)?.has(p.name))) }, [detail, foreignKeys])
+	// what a view or a role says of the boxes, by its content (a new object of the same content draws nothing again)
+	const viaKey = JSON.stringify(props.via ?? null)
+	const notesKey = JSON.stringify(props.fieldNotes ?? null)
+	const tagsKey = JSON.stringify(props.entityTags ?? null)
+	const visibleKey = [...visible].join('\n')
 	const shownEntities = useMemo(() => domain?.entities.filter(e => visible.has(e.name)).map(detailed).map(e => ({
 		...e,
 		...(props.via?.[e.name] ? { via: props.via[e.name] } : {}),
 		...(props.entityTags?.[e.name] ? { tags: props.entityTags[e.name] } : {}),
 		...(props.fieldNotes ? { properties: (e.properties ?? []).map(p => ({ ...p, note: props.fieldNotes![e.name]?.[p.name] ?? '' })) } : {})
-	})) ?? [], [domain, visible, detailed, props.via, props.fieldNotes, props.entityTags])
+	})) ?? [], [domain, visibleKey, detailed, viaKey, notesKey, tagsKey])
 	// the related tables of each entity not in the diagram yet, with what relates them (relations, an inheritance)
 	const outside = useMemo(() => {
 		const map = new Map<string, Map<string, string[]>>()
@@ -488,6 +496,10 @@ export const DomainDiagram: React.FC<DomainDiagramProps> = props => {
 		}).then(result => {
 			if (!live) return
 			setBase(result)
+			// the same boxes drawn again (a check, a note): where the user left the zoom and the view
+			const ids = shownEntities.map(e => e.name).join('\n')
+			if (ids === fittedIds.current) return
+			fittedIds.current = ids
 			if (!positions) { fit(result); return }
 			// saved places: fit what will be drawn there
 			const nodes = new Map(shownEntities.map(e => [e.name, positions[e.name] ?? result.nodes.get(e.name) ?? { x: 0, y: 0 }]))
@@ -553,6 +565,8 @@ export const DomainDiagram: React.FC<DomainDiagramProps> = props => {
 			return
 		}
 		if (editable) setSelected(new Set([name]))
+		// a box that is chosen to be shown elsewhere (the form of a view or a role): neither centered nor refocused
+		if (props.onSelectEntity) { props.onSelectEntity(name); return }
 		clearTimeout(clickTimer.current)
 		clickTimer.current = setTimeout(() => choose(name), 220)
 	}

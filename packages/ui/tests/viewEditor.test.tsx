@@ -153,3 +153,27 @@ describe('the form of a view', () => {
 		expect(within(grid()).getByRole('separator').getAttribute('aria-valuenow')).toBe('380')
 	})
 })
+
+describe('the zoom of the diagram', () => {
+	test('a box or a field chosen, or a field left out: the drawing stays where the user left it', async () => {
+		let layouts = 0
+		const counting: LayoutPort = async input => { layouts++; return rowLayout(input) }
+		const Counted: React.FC = () => {
+			const [view, setView] = useState<any>({ name: 'crm', entities: [{ name: 'Customers' }, { name: 'Orders' }] })
+			return <ViewEditor kind="view" element={view} onChange={setView} editable domainEntities={ENTITIES} api={new DomainApi()} admin={admin} schema="shop" m={adminMessagesOf('en')} layout={counting} />
+		}
+		render(<Counted />)
+		fireEvent.click(screen.getByRole('tab', { name: 'Diagram' }))
+		await screen.findByRole('button', { name: 'Orders: header' })
+		await new Promise(resolve => setTimeout(resolve, 50))
+		const drawn = layouts
+		const svg = document.querySelector('.lw-diagram-view svg g[transform]')!
+		const before = svg.getAttribute('transform')
+		fireEvent.click(screen.getByRole('button', { name: 'Orders: header' }))
+		fireEvent.click(screen.getByRole('button', { name: 'Customers.name' }))
+		await new Promise(resolve => setTimeout(resolve, 50))
+		// nothing drawn again by a choice
+		expect(layouts).toBe(drawn)
+		expect(document.querySelector('.lw-diagram-view svg g[transform]')!.getAttribute('transform')).toBe(before)
+	})
+})
