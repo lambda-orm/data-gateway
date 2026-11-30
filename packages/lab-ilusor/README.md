@@ -7,7 +7,7 @@ imagen) sobre las bases de **Ilusor Cloud**, con su schema, sus permisos, sus ro
 | Archivo | Qué es |
 | --- | --- |
 | `docker-compose.yaml` | La gateway (`src/` con tsx) y el IDE (construido al arrancar), en la red del host |
-| `workspace/ilusor/lambdaORM.yaml` | El schema de Ilusor Cloud, con sus vistas (`catalog`, `crm`, `company`, `installator`, `customer`) |
+| `workspace/ilusor/lambdaORM.yaml` | El schema de Ilusor Cloud, con sus vistas y sus roles (`catalog`, `crm`, `iot`), copia de la de core |
 | `data-gateway.config.yaml` | Las conexiones de Ilusor, los permisos y roles del schema, los usuarios y sus API keys |
 | `tests-lab/` | El lab de pruebas de λORM (los specs L<n> de core): su Postgres, su schema reducido y sus tests |
 
@@ -91,45 +91,37 @@ la API key.
 
 Una API key por usuario (`X-Api-Key`), de desarrollo: públicas.
 
-| Usuario | Vista | Roles | Contexto | API key |
-| --- | --- | --- | --- | --- |
-| `owner` | `ilusor.default` | `ilusor.owner` (todo) + `gateway_admin` | — | `5a0731a647d983960e96532c1610daae3fddf68d2efa7959` |
-| `admin` | `ilusor.default` | `ilusor.admin` + `gateway_admin` | — | `5a6521afda1912251399c5cf9c81c55d722f88106b1026af` |
-| `guest` | `ilusor.default` | `ilusor.guest` (solo lectura) | — | `38754264d90b588fcf211a0741699bbd156167a87ee7d3ec` |
-| `company` | `ilusor.company` | `ilusor.company` | `companyId` de Reformas Cantábrico SL | `0825e56ac97f8e4aac323bd4ac054cdc211e224fa25290f3` |
-| `installator` | `ilusor.installator` | `ilusor.installator` | `companyId` de Reformas Cantábrico SL | `5da81000210155c078415ee16fe38dc5725fcd69e22623fc` |
-| `customer` | `ilusor.customer` | `ilusor.customer` | `customerId` de Andrés López | `0b6ec28bc9b45692f0fd326127163d66ffa43e33d6e4ab6b` |
+| Usuario | Rol en `ilusor` (una `vista.rol` de λORM) | Contexto | API key |
+| --- | --- | --- | --- |
+| `owner` | `ilusor.default` (todo) + `gateway_admin` | — | `5a0731a647d983960e96532c1610daae3fddf68d2efa7959` |
+| `admin` | `ilusor.crm.admin` + `gateway_admin` | — | `5a6521afda1912251399c5cf9c81c55d722f88106b1026af` |
+| `guest` | `ilusor.catalog.auditor` (solo lectura) | — | `38754264d90b588fcf211a0741699bbd156167a87ee7d3ec` |
+| `company` | `ilusor.crm.company` | `companyId` de Reformas Cantábrico SL | `0825e56ac97f8e4aac323bd4ac054cdc211e224fa25290f3` |
+| `installator` | `ilusor.crm.installator` | `companyId`, `installatorId` (su empresa) | `5da81000210155c078415ee16fe38dc5725fcd69e22623fc` |
+| `customer` | `ilusor.crm.customer` | `companyId`, `customerId` de Andrés López | `0b6ec28bc9b45692f0fd326127163d66ffa43e33d6e4ab6b` |
+| `iot-customer` | `ilusor.iot.customer` | `customerId` de Andrés López; `locationId`, en cada pedido | `7c3e9a41d05b28f6e1a4c97d3b2f80e5a6d1c4b9e7f20a38` |
 
 ```bash
 curl -s http://127.0.0.1:19790/ilusor/execute -H 'X-Api-Key: 0825e56ac97f8e4aac323bd4ac054cdc211e224fa25290f3' \
   -H 'Content-Type: application/json' -d '{"query":"Customers.map(p => ({ n: count(1) }))"}'
-# [{"n":6}]: los clientes que gestiona su empresa (el owner ve los 14)
+# [{"n":6}]: los clientes de su empresa (el owner ve los 14)
 ```
 
-## Los permisos y los roles
+## Los roles
 
-Por área, de los mappings del schema:
+Lo que lee y escribe cada rol (entidades, filas por `readExp`/`writeExp` con el contexto, propiedades) es de λORM: las
+vistas `catalog`, `crm` e `iot` con sus roles en `workspace/ilusor/lambdaORM.yaml` (core `docs/VIEWS_AUTHORIZATION.md`
+§12). El gateway les agrega los stages y las acciones (`orm.schemas[].authorization.roles` de `data-gateway.config.yaml`):
 
-| Permiso | Entidades |
-| --- | --- |
-| `catalog_admin`, `catalog_operator` / `catalog_guest` | `iotCatalog` + `common`: lectura y escritura / lectura |
-| `crm_admin`, `crm_operator` / `crm_guest` | `crm`: lectura y escritura / lectura |
-| `sales_admin`, `sales_operator` / `sales_guest` | `sales` + `Quotes`, `InstallationReports`: lectura y escritura / lectura |
-| `site` | `iotLocation` (y `Processes`), `iam`, `perception`: lectura y escritura |
-| `company` | catálogo para leer; `crm` y ventas para leer y escribir |
-| `installator` | las instalaciones para leer y escribir; catálogo, `crm` y ventas para leer |
-| `customer` | catálogo, `crm` y ventas, solo lectura |
-
-| Rol | Permisos | Acciones |
+| Rol | Stages | Acciones |
 | --- | --- | --- |
-| `owner` | todo (el de todo schema, no se define) | todas las del schema |
-| `admin` | `catalog_admin`, `crm_admin`, `sales_admin`, `site` | `script`, `queue`, `stageImport`, `schemaRead`, `schemaWrite`, `workbenchWrite`, `approve`, `build` |
-| `guest` | `catalog_guest`, `crm_guest`, `sales_guest` | — |
-| `company`, `installator`, `customer` | el permiso del mismo nombre | — |
+| `default` | todos | todas las del schema (no se configura) |
+| `crm.admin`, `catalog.admin` | todos | `script`, `queue`, `stageExport`, `stageImport`, `schemaRead`, `schemaWrite`, `workbenchWrite`, `approve`, `build` |
+| los demás de `catalog`, `crm`, `iot` | `default` | — |
 | `gateway_admin` (de Administración) | — | `roles`, `observability`, `persist`, `schemaAdmin`, `sessionAdmin` |
 
-Las filas de `company`, `installator` y `customer` las limitan sus vistas por el `context` del usuario (`companyId`,
-`customerId`); las entidades sin esas columnas se ven sin filtro.
+En `iot`, el cliente elige la location en cada pedido (`options.context.locationId`); el gateway la acepta solo si es
+del usuario (`Locations` con su `customerId` o su `installatorId`), y si no, `403` (`DATA_GATEWAY_AUTHORIZATION.md` §3.6).
 
 ## El schema
 
