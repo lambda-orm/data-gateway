@@ -2,22 +2,23 @@
 
 ### Unreleased
 
-- With λORM 5 (`@lambdaorm/ui`): the inheritance of an entity read from `/domain` (without schemaRead), the abstract
-  entities of `domain.abstracts` in the tree, the forms and the diagram, `extends` with several bases; a property of a
-  role with its mask (`readExp`) and the rows where it writes it (`writeExp`); `childs` on a pattern in a view.
+Needs the data-gateway of `docs/DATA_GATEWAY_AUTHORIZATION.md` (users with the roles of the views of λORM, the actions
+of each section of the schema) and λORM 5 (`@lambdaorm/ui`).
 
-Needs the data-gateway of `docs/DATA_GATEWAY_AUTHORIZATION.md` (users, roles of each schema, permissions by entity).
-
-- **The tree of the Administration:** **Users**, **Security** (**Authentication**: how one comes in; **Authorization**:
-  the **Roles** of the administration and its **Permissions**, the actions of the gateway and who has each), **Activity**
-  (**Sessions**, **Writes that wait**), then Observability, Persist and Tools.
-- **Users:** each with its view and its roles in each schema (grouped by schema), its roles of the administration, its
-  context, a new password and its API keys; a new key is shown once. A change applies at once; what the configuration
-  says can be changed, removed or put back.
-- **The Security of each schema**, inside it: its **Roles** (the `owner` first: everything; stages, permissions,
-  actions, most rows, approval) and its **Permissions** (the entities of the schema with the boxes Read, Write and
-  Relations; `*` every entity, and patterns such as `customer*`).
-- **Who I am** says the view and the roles of the connection by schema.
+- **The tree of the Administration:** **Users**, **Security** (**Authentication**; **Authorization**: the **Roles** of
+  the administration, the **Roles by schema** — what the gateway adds to each role of λORM: stages, actions, limits —
+  and the **Permissions**), **Activity** (**Sessions**, **Writes that wait**), then Observability, Persist and Tools.
+- **Users:** each with its roles in each schema (checkboxes by schema, the wildcards `*` and `<view>.*` too), its roles
+  of the administration, its context, a new password and its API keys; a new key is shown once.
+- **The connection** says, by schema, the role of λORM and the stage it works with; the tab of a schema chooses them
+  (View, Stage) and the tree of the schema is read again.
+- **Views and roles** (from `@lambdaorm/ui`): their forms with a Diagram and the list of their entities, a property
+  grid that folds and is resized; childs (on a pattern too), filters, masks and new properties of a view; read, write,
+  readExp and writeExp of a role, by entity and by property. Help opens the wiki.
+- **Diagrams:** a search of entities with autocomplete and filters with `*` and `+`, Arrange in six ways, boxes moved
+  anywhere; the query wizard in a tab of its own.
+- **The inheritance** read from `/domain` (without schemaRead), `domain.abstracts` in the tree, the forms and the
+  diagram, `extends` with several bases.
 
 ### 1.5.0 (2026-11-27)
 

@@ -6,45 +6,43 @@ All notable changes to this project will be documented in this file.
 
 ### Unreleased
 
-**λORM 5** (`@lambdaorm/base` 4.1.0, `@lambdaorm/lib` 5.0.0, `@lambdaorm/client` 1.0.2):
+With `@lambdaorm/base` 4.1.0, `@lambdaorm/lib` 5.0.0 and `@lambdaorm/client` 1.0.2. **Breaking:** what a user reads
+and writes is said by the **roles of the views of λORM** (`docs/DATA_GATEWAY_AUTHORIZATION.md`); the model of 5.0.0
+(roles with `permissions`, `views`, `schemas`; keys in the methods) stops the gateway, saying where each thing goes.
 
-- **Breaking:** a read no longer answers the properties whose value is `null`, `""` or `[]` (in the rows of its
-  includes too). The options `includeNull` and `includeEmpty` keep them; they reach λORM as the client sends them (REST,
-  WebSocket, MCP, scripts), are documented (`docs/DATA_GATEWAY.md` §4, the OpenAPI) and are part of the key of the cache
-  of reads.
-- An update by key with a literal (`.filter(p => p.id == 2)`) out of the `writeExp` of the role is a `403`
-  (`AuthorizationError`), as with a parameter.
-- A schema without entities loads (`*` on an empty domain): a new workspace of the empty template too.
-- The wildcards of the roles of a user (`<schema>.<view>.*`, `<schema>.*`) and the roles a schema has come from
-  `getSchemaViewRoles()` (default always as `default.owner`), not from the prefixes of the names.
-- `/domain` keeps `extends` (a name or a list), says `inheritedFrom` of each inherited property and relation, and has
-  `domain.abstracts`; the typings of the domain write each entity whole.
-
-**Breaking: users, roles of each schema and permissions by entity** (`docs/DATA_GATEWAY_AUTHORIZATION.md`). The model of
-4.4–5.x (roles with `permissions: [read, write…]`, `views`, `schemas`; keys in the methods) is gone: a configuration with
-it stops the gateway, saying where each thing goes.
-
-- **Users** (`authorization.users`): a view by schema (`views: [ilusor.default]`; without one, nothing in that schema),
-  their roles (`ilusor.auditor`, of a schema; `admin`, of the administration), their context, a `password` and their
-  API `keys`. A key (`x-api-key` or `Authorization: Bearer`) or a password (`basic`) is of a user; the methods `local`
-  only say their `type` (and `header`). A JWT brings its user, its views (`principal.views.claim`, default `views`) and
-  its roles (`principal.roles.claim`, default `roles`); the users of the YAML are not looked at.
-- **The roles and the permissions of a schema** (`orm.schemas[].authorization`): a permission says, by entity, `read`,
-  `write` and `relations` (its children too); `'*'` every entity, `customer*`, `*detail`, `*stage*` the ones that match.
-  A role says its `stages` (`'*'` every one), its `permissions` and the `actions` of the schema (`script`, `queue`,
-  `stageImport`, `ddl`, `destructive`, `approve`, `schemaRead`, `schemaWrite`, `workbenchWrite`, `build`), `maxRows`
-  and `approval`. **Every schema has the role `owner`** (everything); who creates a schema gets it.
-- **The roles of the administration** (`authorization.roles`): only the actions of the gateway (`roles`,
-  `observability`, `persist`, `schemaAdmin`, `sessionAdmin`).
-- **A query checked entity by entity** in the stage of the request: the entity of each sentence and of its includes,
-  read for a `select`, write for the rest; `403` with all that is missing. In a stage, the sum of the permissions of the
-  roles of that stage. What describes the schema (`/entities`, `/domain`, `/typings`, MCP) shows only what it may read
-  or write. The client never chooses the view (`options.view` is dropped).
-- **The administration:** `/admin/users` (a new key with `POST /admin/users/{name}/keys`, shown once; passwords and keys
-  kept as hashes), `/admin/roles`, `/admin/schemas/{path}/roles` and `/permissions`, `…/revert` back to the YAML,
-  `/admin/changes`; everything can be changed (also what the YAML says), nobody gives itself what it doesn't have. The
-  state keeps them in the table `access_items` (`AccessItems`), instead of `roles`. A session of `management` takes the
-  roles of its user at each request.
+- **Users** (`authorization.users`): their `roles`, of each schema as `<schema>.<view>.<role>` of λORM
+  (`ilusor.crm.company`; `ilusor.default.owner`, everything) or of the administration (`gateway_admin`), one or several
+  by schema; wildcards: `<schema>.<view>.*` every role of a view, `<schema>.*` every view and role of the schema
+  (`default.owner` too), known in the schema by `getSchemaViewRoles()`. Their `context`, a `password` and their API
+  `keys`. A JWT brings its user and its roles (`principal.roles.claim`); `principal.views` stops the gateway.
+- **The roles of a schema** (`orm.schemas[].authorization.roles`, by `view.role` or by view): what the gateway adds to
+  a role of λORM — its `stages` (`'*'` every one), its `actions`, `maxRows` and `approval`. λORM decides the entities,
+  the rows (`readExp`/`writeExp`) and the properties; its `AuthorizationError` is a `403` with what was refused.
+- **The actions of a role**, as `resource.action`: of the data `script`, `queue`, `stage.export`, `stage.import`,
+  `ddl`, `destructive`, `approve`, `workbench.write`; of the sections of the schema `config`, `domain`,
+  `infrastructure`, `application` (`.read`, `.write`), `state.read`, `sourceCode` (`.read`, `.write`), a write giving
+  its read. Of the administration `roles`, `observability`, `persist`, `schema.admin`, `session.admin`. `'*'` every one
+  of the kind of role and `<prefix>.*` those that start so (`config.*`). The names of before (`schemaRead`,
+  `schemaWrite`, `build`, `stageImport`…) stop the gateway, saying the new one.
+- **The role a request works with:** the one it asks for (`options.view`, among its own), the one its session of
+  `management` chose (`PUT /sessions/current/schemas/{schema}` `{ view, stage }`), else the first by name. `whoami`
+  says its role and stage, and every role and stage it may choose.
+- **Context chosen by the client** (`orm.schemas[].authorization.context.<key>: { query, ttl }`): a key the schema
+  declares, checked with its query (as `default.owner`) against the identity of who calls, kept `ttl` seconds.
+- **The administration:** `/admin/users` (a new key with `POST /admin/users/{name}/keys`, shown once; passwords and
+  keys kept as hashes), `/admin/roles`, `/admin/schemas/{path}/roles`, `…/revert` back to the YAML, `/admin/changes`;
+  each section of the schema read and changed with its permission (the lambdaORM.yaml whole with `config.read`). The
+  state keeps them in the table `access_items`; a session of `management` takes the roles of its user at each request.
+- **λORM 5:**
+  - **Breaking:** a read no longer answers the properties whose value is `null`, `""` or `[]` (in the rows of its
+    includes too). The options `includeNull` and `includeEmpty` keep them; they reach λORM as the client sends them
+    (REST, WebSocket, MCP, scripts), are documented (`docs/DATA_GATEWAY.md` §4, the OpenAPI) and are part of the key
+    of the cache of reads.
+  - An update by key with a literal (`.filter(p => p.id == 2)`) out of the `writeExp` of the role is a `403`, as with a
+    parameter.
+  - A schema without entities loads (`*` on an empty domain): a new workspace of the empty template too.
+  - `/domain` keeps `extends` (a name or a list), says `inheritedFrom` of each inherited property and relation, and has
+    `domain.abstracts`; the typings of the domain write each entity whole.
 
 ### 5.0.0 (2026-11-27)
 
