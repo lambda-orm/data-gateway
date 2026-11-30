@@ -8,7 +8,7 @@ const DESTRUCTIVE = { readOnlyHint: false, destructiveHint: true, idempotentHint
 
 const query: JsonSchema = { type: 'string', minLength: 1, description: 'λORM query (lambda expression), for example Products.filter(p => p.price > minPrice).sort(p => desc(p.price))' }
 const data: JsonSchema = { type: 'object', description: 'Values of the variables of the query (e.g. { "minPrice": 10 }); for insert / update / delete, the entity (and its includes)' }
-const options: JsonSchema = { type: 'object', description: 'Query options, e.g. { "stage": "default" }' }
+const options: JsonSchema = { type: 'object', description: 'Query options, e.g. { "stage": "default" }; a read leaves out the properties that are null, "" or [] unless { "includeNull": true } / { "includeEmpty": true }' }
 const name = (what: string, required = false): JsonSchema => ({ type: 'string', description: `Name of the ${what}${required ? '' : '; without it, all of them'}` })
 
 const canWrite = (principal: Principal): boolean => principal.permissions.has('write')

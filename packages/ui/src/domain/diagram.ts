@@ -2,13 +2,16 @@ import { expressionTokens } from './expressionTokens'
 /** The domain of a schema as GET /{schema}/domain gives it (the part the diagram draws) */
 export interface DomainInfo {
 	entities: EntityInfo[]
+	/** the abstract entities (λORM ≥ 5, domain.abstracts): completed as the others, never queried */
+	abstracts?: EntityInfo[]
 	enums?: { name: string, values: { name: string, value: unknown }[] }[]
 }
 
 export interface EntityInfo {
 	name: string
 	abstract?: boolean
-	extends?: string
+	/** what it extends (λORM ≥ 5 keeps it in the completed domain): an entity, or several */
+	extends?: string | string[]
 	primaryKey?: string[]
 	uniqueKey?: string[]
 	properties?: PropertyInfo[]
@@ -24,6 +27,8 @@ export interface EntityInfo {
 
 export interface PropertyInfo {
 	name: string
+	/** an inherited one (λORM ≥ 5): the entity that declares it */
+	inheritedFrom?: string
 	/** in the diagram of a view or a role: what its row says instead of its type ('' nothing, readExp when it has one) */
 	note?: string
 	type?: string
@@ -58,6 +63,8 @@ export interface RelationInfo {
 	entity: string
 	to: string
 	weak?: boolean
+	/** an inherited one (λORM ≥ 5): the entity that declares it */
+	inheritedFrom?: string
 	composite?: boolean
 }
 
@@ -80,13 +87,18 @@ export interface DiagramEdge {
 }
 
 /** The lines of a domain: one per relation (both sides of it together) and one per inheritance */
+/** what an entity extends, as a list: one name, several, or none */
+export const basesOf = (value: unknown): string[] => (Array.isArray(value) ? value : [value]).filter((v): v is string => typeof v === 'string' && v !== '')
+
 export const edgesOf = (domain: DomainInfo): DiagramEdge[] => {
 	const names = new Set(domain.entities.map(e => e.name))
 	const edges = new Map<string, DiagramEdge>()
 	for (const entity of domain.entities) {
-		if (entity.extends && names.has(entity.extends)) {
-			const id = `extends:${entity.extends}>${entity.name}`
-			edges.set(id, { id, kind: 'extends', parent: entity.extends, child: entity.name, childCardinality: '1', names: [] })
+		// what it extends: one, or several (λORM ≥ 5)
+		for (const base of basesOf(entity.extends)) {
+			if (!names.has(base)) continue
+			const id = `extends:${base}>${entity.name}`
+			edges.set(id, { id, kind: 'extends', parent: base, child: entity.name, childCardinality: '1', names: [] })
 		}
 		for (const relation of entity.relations ?? []) {
 			if (!names.has(relation.entity)) continue
@@ -152,7 +164,7 @@ const CHAR = 7.2
 
 /** The size of an entity's box: its name and, unless compact, a row per property; check: a check before the name (the wizard) */
 export const boxSize = (entity: EntityInfo, compact: boolean, check = false): { width: number, height: number } => {
-	const title = (entity.name.length + (entity.extends ? entity.extends.length + 3 : 0)) * 8 + 24 + (check ? 18 : 0) + (entity.abstract ? 64 : 0) + (entity.via ? (entity.via.length + 4) * 6.5 : 0) + (entity.tags ? (entity.tags.length + 3) * 6 : 0)
+	const title = (entity.name.length + (basesOf(entity.extends).length ? basesOf(entity.extends).join(', ').length + 3 : 0)) * 8 + 24 + (check ? 18 : 0) + (entity.abstract ? 64 : 0) + (entity.via ? (entity.via.length + 4) * 6.5 : 0) + (entity.tags ? (entity.tags.length + 3) * 6 : 0)
 	const rows = compact ? [] : (entity.properties ?? []).map(p => (p.name.length + 2 + typeText(p).length) * CHAR + 44)
 	return { width: Math.ceil(Math.max(140, title, ...rows)), height: HEADER + (compact ? 0 : Math.max(1, entity.properties?.length ?? 0) * ROW + 6) }
 }

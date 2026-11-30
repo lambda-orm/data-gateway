@@ -1308,13 +1308,14 @@ describe('what an entity inherits from the abstract one it extends', () => {
 		await viewOf('Located')
 	})
 
-	test('a new abstract starts abstract', async () => {
+	test('a new abstract goes to domain.abstracts (λORM ≥ 5): no abstract to check there', async () => {
 		const admin = await openDomain()
 		fireEvent.click(within(await rowSoon('Abstracts')).getByRole('button', { name: 'New in Abstracts' }))
 		const form = await waitFor(() => { const f = document.querySelector('[role=tabpanel]:not([hidden]) .lw-schema-forms'); expect(f).toBeTruthy(); return f as HTMLElement })
-		expect((within(form).getByRole('checkbox', { name: 'abstract' }) as HTMLInputElement).checked).toBe(true)
+		expect(within(form).queryByRole('checkbox', { name: 'abstract' })).toBeNull()
 		fireEvent.change(within(form).getByLabelText('name'), { target: { value: 'Located' } })
+		fireEvent.change(within(form).getByLabelText('extends'), { target: { value: 'Audited, Tagged' } })
 		fireEvent.click(within(form).getByRole('button', { name: 'Save' }))
-		await waitFor(() => expect(admin.patches[0]).toMatchObject({ op: 'add', at: ['domain', 'entities'], value: { name: 'Located', abstract: true } }))
+		await waitFor(() => expect(admin.patches[0]).toMatchObject({ op: 'add', at: ['domain', 'abstracts'], value: { name: 'Located', extends: ['Audited', 'Tagged'] } }))
 	})
 })

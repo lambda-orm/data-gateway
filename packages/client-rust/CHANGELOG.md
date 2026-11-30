@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- The options `include_null` and `include_empty` (λORM ≥ 5 leaves out of a read the properties null, "" or []; they keep them).
+
 ## 0.1.0
 
 - The Rust client of the Data Gateway: `Client::connect` with the five transports chosen by the scheme of the

@@ -41,6 +41,11 @@ export interface OrmSchemaPort {
 	stages (): Stage[]
 	stage (name: string): Stage | undefined
 	views (): string[]
+	/**
+	 * the views of the schema with their roles of λORM (λORM ≥ 5: getSchemaViewRoles): each role by its full name
+	 * (view.role; a view without roles by its name), the view default always with default.owner
+	 */
+	viewRoles (): { view: string, roles: string[] }[]
 }
 
 /** Stages: whether a stage exists, and export / import of its data. */

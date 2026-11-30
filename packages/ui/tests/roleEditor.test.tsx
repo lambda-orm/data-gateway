@@ -95,4 +95,23 @@ describe('the form of a role', () => {
 		fireEvent.click(within(related).getByRole('button', { name: /\(1\)/ }))
 		await waitFor(() => expect(seen.at(-1).entities.map((e: any) => e.name)).toEqual(['Orders', 'Customers']))
 	})
+
+	test('a property of the role: its mask (readExp) and the rows where it writes it (writeExp), each implying read or write', async () => {
+		const seen: any[] = []
+		render(<Harness initial={{ name: 'company', entities: [{ name: 'Customers', read: true }] }} editable seen={seen} />)
+		fireEvent.click(screen.getByRole('tab', { name: 'Entities (1)' }))
+		fireEvent.click(screen.getByRole('button', { name: 'Customers' }))
+		fireEvent.click(screen.getByRole('button', { name: 'name' }))
+		const grid = screen.getByRole('complementary', { name: 'What is chosen' })
+		// its help on its key
+		expect(within(grid).getByRole('rowheader', { name: /readExp/ }).getAttribute('title')).toMatch(/mask of this role/)
+		fireEvent.change(await within(grid).findByLabelText('Customers.name readExp'), { target: { value: 'lower(name)' } })
+		await waitFor(() => expect(seen.at(-1).entities[0].properties.find((p: any) => p.name === 'name')).toEqual({ name: 'name', readExp: 'lower(name)' }))
+		// writeExp: the entity doesn't write, so it says write
+		fireEvent.change(await within(grid).findByLabelText('Customers.name writeExp'), { target: { value: 'id == context.customer' } })
+		await waitFor(() => expect(seen.at(-1).entities[0].properties.find((p: any) => p.name === 'name')).toEqual({ name: 'name', readExp: 'lower(name)', writeExp: 'id == context.customer', write: true }))
+		// write off: its writeExp goes too
+		fireEvent.click(within(grid).getByLabelText('Customers.name write'))
+		await waitFor(() => expect(seen.at(-1).entities[0].properties.find((p: any) => p.name === 'name')).toEqual({ name: 'name', readExp: 'lower(name)', write: false }))
+	})
 })

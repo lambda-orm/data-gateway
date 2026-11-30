@@ -12,15 +12,21 @@ const TYPES = ['string', 'text', 'integer', 'decimal', 'number', 'boolean', 'dat
 const DIALECTS = ['PostgreSQL', 'MySQL', 'MariaDB', 'SqlServer', 'Oracle', 'MongoDB', 'SQLjs']
 const RELATION_TYPES = ['oneToMany', 'manyToOne', 'oneToOne']
 
+/** the keys of an entity and of its parts: of domain.entities and of domain.abstracts (λORM ≥ 5) alike */
+const entityKeys = (at: string): Record<string, string[]> => ({
+	[at]: ['name', 'extends', 'abstract', 'view', 'singular', 'primaryKey', 'uniqueKey', 'properties', 'relations', 'indexes', 'constraints'],
+	[`${at}.properties.*`]: ['name', 'type', 'length', 'required', 'autoIncrement', 'default', 'enum', 'readExp', 'writeExp', 'readValue', 'writeValue', 'view'],
+	[`${at}.relations.*`]: ['name', 'type', 'from', 'entity', 'to', 'target', 'weak'],
+	[`${at}.indexes.*`]: ['name', 'fields'],
+	[`${at}.constraints.*`]: ['message', 'condition']
+})
+
 /** The keys of each place of a schema, by the path of keys that leads to it (`*` an item of a list) */
 const KEYS: Record<string, string[]> = {
 	'': ['domain', 'infrastructure', 'application'],
-	domain: ['entities', 'enums'],
-	'domain.entities.*': ['name', 'extends', 'abstract', 'view', 'singular', 'primaryKey', 'uniqueKey', 'properties', 'relations', 'indexes', 'constraints'],
-	'domain.entities.*.properties.*': ['name', 'type', 'length', 'required', 'autoIncrement', 'default', 'enum', 'readExp', 'writeExp', 'readValue', 'writeValue', 'view'],
-	'domain.entities.*.relations.*': ['name', 'type', 'from', 'entity', 'to', 'target', 'weak'],
-	'domain.entities.*.indexes.*': ['name', 'fields'],
-	'domain.entities.*.constraints.*': ['message', 'condition'],
+	domain: ['entities', 'abstracts', 'enums'],
+	...entityKeys('domain.entities.*'),
+	...entityKeys('domain.abstracts.*'),
 	'domain.enums.*': ['name', 'values'],
 	'domain.enums.*.values.*': ['name', 'value'],
 	infrastructure: ['mappings', 'sources', 'stages', 'views', 'paths', 'queue'],
@@ -30,6 +36,14 @@ const KEYS: Record<string, string[]> = {
 	'infrastructure.mappings.*.entities.*.properties.*': ['name', 'mapping', 'dbType', 'readMappingExp', 'writeMappingExp'],
 	'infrastructure.stages.*': ['name', 'sources'],
 	'infrastructure.stages.*.sources.*': ['name', 'condition'],
+	// the views (docs/VIEWS.md of λORM) and their roles (VIEWS_AUTHORIZATION.md): a property of a role, its mask
+	// (readExp) and the rows where it writes it (writeExp)
+	'infrastructure.views.*': ['name', 'pii', 'entities', 'roles'],
+	'infrastructure.views.*.entities.*': ['name', 'childs', 'filter', 'properties'],
+	'infrastructure.views.*.entities.*.properties.*': ['name', 'exclude', 'readExp', 'default', 'type', 'length', 'description'],
+	'infrastructure.views.*.roles.*': ['name', 'extends', 'entities'],
+	'infrastructure.views.*.roles.*.entities.*': ['name', 'read', 'write', 'readExp', 'writeExp', 'properties'],
+	'infrastructure.views.*.roles.*.entities.*.properties.*': ['name', 'read', 'write', 'readExp', 'writeExp'],
 	'infrastructure.paths': ['src', 'domain', 'state', 'data'],
 	application: ['start', 'listeners']
 }
@@ -91,10 +105,13 @@ export const schemaCompletions = (text: string, lineNumber: number, column: numb
 		if (key === 'type' && where.endsWith('properties.*')) options = TYPES
 		else if (key === 'type' && where.endsWith('relations.*')) options = RELATION_TYPES
 		else if (key === 'dialect') options = DIALECTS
-		else if ((key === 'entity' && where.endsWith('relations.*')) || (key === 'extends' && where === 'domain.entities.*')) options = names(schema?.domain?.entities)
+		else if (key === 'entity' && where.endsWith('relations.*')) options = names(schema?.domain?.entities)
+		// what an entity extends: another entity, or one of domain.abstracts
+		else if (key === 'extends' && (where === 'domain.entities.*' || where === 'domain.abstracts.*')) options = [...names(schema?.domain?.abstracts), ...names(schema?.domain?.entities)]
+		else if (key === 'pii') options = ['mask', 'hash', 'exclude']
 		else if (key === 'enum') options = names(schema?.domain?.enums)
 		else if (key === 'mapping' && where === 'infrastructure.sources.*') options = names(schema?.infrastructure?.mappings)
-		else if ((key === 'required' || key === 'autoIncrement' || key === 'abstract' || key === 'weak' || key === 'view')) options = ['true', 'false']
+		else if (['required', 'autoIncrement', 'abstract', 'weak', 'view', 'childs', 'exclude', 'read', 'write'].includes(key)) options = ['true', 'false']
 		return options.map(o => ({ label: o, kind: 'value' as const, insertText: o, detail: key }))
 	}
 	// a key: those of the place of the cursor not written yet there

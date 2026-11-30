@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { boxSize, DiagramEdge, DomainInfo, edgesOf, EntityInfo, foreignKeysOf, HEADER, hubOf, neighbourhood, Placed, routeOrthogonal, ROW, typeText } from '../domain/diagram'
+import { basesOf, boxSize, DiagramEdge, DomainInfo, edgesOf, EntityInfo, foreignKeysOf, HEADER, hubOf, neighbourhood, Placed, routeOrthogonal, ROW, typeText } from '../domain/diagram'
 import { format, Locale, messagesOf } from '../domain/i18n'
 import { QueryApiPort, SchemaInfo } from '../application/ports'
 import { Arrangement, ARRANGEMENTS, elkLayout, LayoutPort, LayoutResult, Point } from '../infrastructure/elkLayout'
@@ -7,6 +7,7 @@ import { HeadersProvider, RestQueryApi } from '../infrastructure/restQueryApi'
 import { SchemaSelector } from './QueryWorkbench'
 import { Icons, MenuButton, Modal } from './dialogs'
 import { DiagramOutline } from './DiagramOutline'
+import { sourceOfDomain } from '../domain/inheritance'
 import { EntitySearch } from './EntitySearch'
 import { namePattern } from '../domain/namePattern'
 import { pdfOfJpeg } from '../infrastructure/pdf'
@@ -181,7 +182,7 @@ const Box: React.FC<{
 			)}
 			{onSelect && <rect className="lw-box-header" role="button" aria-label={`${entity.name}: header`} x={onToggleAll ? 26 : 0} y={0} width={width - (onToggleAll ? 26 : 0) - (onAddRelated ? 44 : 24)} height={HEADER} fill="transparent" onClick={() => onSelect()} />}
 			<text x={onToggleAll ? 28 : 10} y={17} fontFamily={SANS} fontSize={13} fontWeight={700} fontStyle={entity.abstract ? 'italic' : undefined} fill={colors.text} pointerEvents={onSelect ? 'none' : undefined}>
-				{entity.name}{entity.extends && <tspan fill={colors.muted} fontWeight={400}> : {entity.extends}</tspan>}
+				{entity.name}{basesOf(entity.extends).length > 0 && <tspan fill={colors.muted} fontWeight={400}> : {basesOf(entity.extends).join(', ')}</tspan>}
 				{abstract && <tspan fill={colors.abstractBorder} fontWeight={400} fontStyle="normal" fontSize={10}> «abstract»</tspan>}
 				{entity.tags && <tspan className="lw-entity-tags" fill={colors.accent} fontWeight={400} fontSize={10}> {entity.tags}</tspan>}
 				{entity.via && <tspan className="lw-entity-via" fill={colors.muted} fontWeight={400} fontStyle="italic" fontSize={11}> ‹{entity.via}›</tspan>}
@@ -330,19 +331,22 @@ export const DomainDiagram: React.FC<DomainDiagramProps> = props => {
 	// the options of the diagram of an entity: its related entities, and the entities it extends (at first only these)
 	const [related, setRelated] = useState(false)
 	const [extended, setExtended] = useState(true)
-	const extending = !!props.options && extended && !!props.source?.length
+	// the entities as written: given (the lambdaORM.yaml), else from the completed domain (λORM ≥ 5: extends,
+	// inheritedFrom, domain.abstracts)
+	const source = useMemo<EntityInfo[] | undefined>(() => props.source ?? sourceOfDomain(loaded), [props.source, loaded])
+	const extending = !!props.options && extended && !!source?.length
 	// what is drawn: the domain, and with the entities it extends, the extends of each one and the abstract ones (their own
 	// properties; their relations are drawn from the entities that have them)
 	const domain = useMemo<DomainInfo | undefined>(() => {
 		if (!loaded || !extending) return loaded
-		const written = new Map(props.source!.map(e => [e.name, e]))
+		const written = new Map(source!.map(e => [e.name, e]))
 		const entities: EntityInfo[] = loaded.entities.map(e => written.get(e.name)?.extends ? { ...e, extends: written.get(e.name)!.extends } : e)
 		const names = new Set(entities.map(e => e.name))
-		for (const e of props.source!) {
+		for (const e of source!) {
 			if (e.abstract && !names.has(e.name)) entities.push({ ...e, properties: (e.properties ?? []).map(p => ({ ...p, type: p.type ?? 'string' })), relations: [] })
 		}
 		return { ...loaded, entities }
-	}, [loaded, extending, props.source])
+	}, [loaded, extending, source])
 	const [error, setError] = useState<string>()
 	const [focus, setFocus] = useState<string>()
 	const [depth, setDepth] = useState<Depth>(1)
@@ -430,9 +434,10 @@ export const DomainDiagram: React.FC<DomainDiagramProps> = props => {
 		const shown = related ? neighbourhood(domain, edges.filter(e => e.kind === 'relation'), focus, depth) : new Set(focus ? [focus] : [])
 		if (extending) {
 			const byName = new Map(domain.entities.map(e => [e.name, e]))
-			for (const name of [...shown]) {
-				let base = byName.get(name)?.extends
-				while (base && byName.has(base) && !shown.has(base)) { shown.add(base); base = byName.get(base)?.extends }
+			// every base of each one, and theirs (one or several each, λORM ≥ 5)
+			const pending = [...shown]
+			while (pending.length) {
+				for (const base of basesOf(byName.get(pending.pop()!)?.extends)) if (byName.has(base) && !shown.has(base)) { shown.add(base); pending.push(base) }
 			}
 		}
 		return shown
@@ -894,7 +899,7 @@ export const DomainDiagram: React.FC<DomainDiagramProps> = props => {
 					? <MultiSelect label={m.diagramOptions} choices={[
 						{ label: m.relationNames, on: relationNames, set: setRelationNames },
 						{ label: m.relatedEntities, on: related, set: setRelated },
-						...(props.source?.length ? [{ label: m.extendedEntities, on: extended, set: setExtended }] : [])
+						...(source?.length ? [{ label: m.extendedEntities, on: extended, set: setExtended }] : [])
 					]} />
 					: <label className="lw-check"><input type="checkbox" checked={relationNames} onChange={e => setRelationNames(e.target.checked)} /> {m.relationNames}</label>}
 				<span className="lw-tool-group" role="group" aria-label={m.zoomIn}>

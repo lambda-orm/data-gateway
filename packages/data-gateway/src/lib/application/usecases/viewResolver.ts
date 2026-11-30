@@ -10,7 +10,11 @@ import { isOwner } from '../../domain/auth/names'
  */
 export class ViewResolver {
 	// eslint-disable-next-line no-useless-constructor
-	constructor (private readonly available: () => string[], private readonly schemaView?: string) {}
+	/**
+	 * available: every role of λORM a query may name; viewNames: the views of the schema (λORM ≥ 5, getSchemaViewRoles),
+	 * an entry for a view is one of them (without them, a view is the prefix of one of its roles)
+	 */
+	constructor (private readonly available: () => string[], private readonly schemaView?: string, private readonly viewNames?: () => string[]) {}
 
 	/** the view, or undefined for the domain (default) */
 	public of (principal: Principal): string | undefined {
@@ -33,7 +37,7 @@ export class ViewResolver {
 	public missing (named: string[]): string[] {
 		const available = this.available()
 		return [...new Set([...named, ...(this.schemaView ? [this.schemaView] : [])])]
-			.filter(v => !isOwner(v) && !available.includes(v) && !available.some(a => a.startsWith(`${v}.`)))
+			.filter(v => !isOwner(v) && !available.includes(v) && !(this.viewNames ? this.viewNames().includes(v) : available.some(a => a.startsWith(`${v}.`))))
 	}
 }
 

@@ -24,6 +24,10 @@ type QueryOptions struct {
 	Context   map[string]any `json:"context,omitempty"`
 	// MaxRows: a query across sources, the rows it can bring to sort or group in memory
 	MaxRows int `json:"maxRows,omitempty"`
+	// IncludeNull: a read keeps the properties whose value is null (λORM ≥ 5 leaves them out, includes too)
+	IncludeNull bool `json:"includeNull,omitempty"`
+	// IncludeEmpty: a read keeps the properties whose value is "" or [] (an include without rows)
+	IncludeEmpty bool `json:"includeEmpty,omitempty"`
 }
 
 // ScriptOptions are the options of a script: those of a query, and its limits.

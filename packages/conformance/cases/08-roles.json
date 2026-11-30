@@ -21,6 +21,13 @@
 		"expect": { "error": { "code": "forbidden", "name": "AuthorizationError" } }
 	},
 	{
+		"name": "role: an update by key with a literal, out of its writeExp, is forbidden too",
+		"credential": "jwtSeller",
+		"operation": "execute",
+		"args": { "query": "Customers.update(p => ({ name: name })).filter(p => p.id == \"ANATR\")", "data": { "name": "conformance role" } },
+		"expect": { "error": { "code": "forbidden", "name": "AuthorizationError" } }
+	},
+	{
 		"name": "role: an insert out of its writeExp is forbidden, and nothing is written",
 		"credential": "jwtSeller",
 		"steps": [

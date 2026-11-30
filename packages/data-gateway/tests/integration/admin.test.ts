@@ -2,6 +2,7 @@
 // folder: the permissions, the lambdaORM.yaml with its version (412 / 428), its validation, workspaces created and
 // removed, and what is saved in them (workbench/). With the supervisor: a workspace created here starts, a schema
 // written here reloads, a workspace removed goes.
+import { LambdaOrmAdapter } from '../../src/lib/infrastructure/output/orm/lambdaOrmAdapter'
 import fs from 'fs'
 import os from 'os'
 import path from 'path'
@@ -333,8 +334,8 @@ describe('admin over REST (inline)', () => {
 		const twice = await call(base, '/admin/validate', { body: { text: 'domain:\n  entities:\n    - name: A\n      properties:\n        - name: id\n        - name: id\n' }, headers: ADMIN })
 		expect(twice.body).toMatchObject({ valid: false, issues: [expect.objectContaining({ message: 'A.properties: "id" twice', line: 6 })] })
 				// the code of the schema is not run to validate it
-		// (an entity: λORM ≥ 4 says an error of the view default, "*", on a domain without one)
-		const started = await call(base, '/admin/validate', { body: { text: 'domain: { entities: [ { name: A, primaryKey: [ id ], properties: [ { name: id } ] } ] }\napplication:\n  start:\n    - expression: "throw \\"ran\\""\n' }, headers: ADMIN })
+		// (a domain without entities: λORM ≥ 5 loads it, the view default "*" on it is empty)
+		const started = await call(base, '/admin/validate', { body: { text: 'domain: { entities: [] }\napplication:\n  start:\n    - expression: "throw \\"ran\\""\n' }, headers: ADMIN })
 		expect(started.body.valid).toBe(true)
 	})
 
@@ -386,6 +387,14 @@ describe('admin over REST (inline)', () => {
 		const created = await call(base, '/admin/workspaces', { body: { path: 'sales/v1' }, headers: ADMIN })
 		expect(created).toMatchObject({ status: 201, body: { path: 'sales/v1', version: expect.any(String) } })
 		expect(fs.existsSync(path.join(root, 'sales/v1/lambdaORM.yaml'))).toBe(true)
+		// the empty template, without entities, loads (λORM ≥ 5: the view default "*" on an empty domain is empty)
+		const template = fs.readFileSync(path.join(root, 'sales/v1/lambdaORM.yaml'), 'utf8')
+		expect((await call(base, '/admin/validate', { body: { text: template }, headers: ADMIN })).body).toMatchObject({ valid: true })
+		const orm = new LambdaOrmAdapter()
+		await orm.init(path.join(root, 'sales/v1'))
+		expect(orm.domain().entities).toEqual([])
+		expect(orm.viewRoles()).toEqual([{ view: 'default', roles: ['default.owner'] }])
+		await orm.end()
 		// with a name and a description: on top of the new file, its comment kept
 		const named = await call(base, '/admin/workspaces', { body: { path: 'shop', name: 'Shop', description: 'The shop: products and orders' }, headers: ADMIN })
 		expect(named.status).toBe(201)

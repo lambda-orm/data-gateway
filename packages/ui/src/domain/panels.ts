@@ -49,7 +49,8 @@ const isNumeric = (v: unknown) => typeof v === 'number' || (typeof v === 'string
 /** The labels and the series of a chart from the rows of a result */
 export const chartOf = (result: unknown, label?: string, values?: string[]): ChartData => {
 	const rows = rowsOf(result)
-	const columns = rows.length ? Object.keys(rows[0]) : []
+	// every key of every row: a read leaves out the null values (λORM ≥ 5), the first row may not have them all
+	const columns = [...new Set(rows.flatMap(r => Object.keys(r ?? {})))]
 	const labelColumn = label && columns.includes(label) ? label : columns[0]
 	const valueColumns = values?.length ? values.filter(v => columns.includes(v)) : columns.filter(c => c !== labelColumn && rows.some(r => isNumeric(r[c])))
 	return {

@@ -574,6 +574,18 @@ Cada esquema se alcanza por su ruta en todos los transportes que lo exponen (`{b
   UI (§10.3). Requiere `read`.
 - **`GET /whoami`** y **`GET /{esquema}/whoami`** (3.1.0): nombre y permisos de la credencial con la que se llama
   (con la autenticación efectiva de ese esquema). Nunca devuelve el secreto.
+- **Las opciones de ejecución** (`options` de `execute`, `execute-queued`, `script` y `plan`, igual por REST, WebSocket,
+  MCP y en un script): llegan a λORM tal como las manda el cliente, salvo las que decide la gateway (`view`, `context`,
+  `stage` entre las de su rol, `allowDestructive`, `actor`; `maxRows` acotado por su rol). Desde λORM 5 (gateway
+  6.0.0) **una lectura no devuelve las propiedades con `null`, `""` ni `[]`** (tampoco en las filas de sus `include`):
+
+  | Opción | Conserva |
+  | --- | --- |
+  | `includeNull: true` | las propiedades con `null` |
+  | `includeEmpty: true` | las propiedades con `""` o `[]` (un `include` sin filas) |
+
+  `{ "query": "Customers.map(p => ({ id: p.id, region: p.region }))", "options": { "includeNull": true } }`. La caché
+  de lecturas las distingue (son parte de la clave). Los clientes (Node, Go, Rust, C#, Java) las tienen en sus opciones.
 - **`GET /schemas`:** `[{ "path": "iot/v1", "status": "ready", "transports": ["http"], "source": "discovered" }, { "path": "iot/v2", "status": "error", "error": "…", "retryAt": "…" }, …]`.
 - **`GET /health`:** `200` mientras al menos un esquema esté `ready`, con el detalle de cada uno; `503` si ninguno.
 - Esquema en la raíz (único): todo como hoy (`/execute`, `/entities`, …).
