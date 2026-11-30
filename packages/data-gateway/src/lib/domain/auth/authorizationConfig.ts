@@ -124,8 +124,11 @@ const readContext = (raw: unknown, at: string, issues: string[]): Record<string,
 	return Object.keys(context).length ? context : undefined
 }
 
-/** <schema>.<view>[.<role>]: some prefix, a dot, and a role of λORM (the schema is known later: splitRole) */
-const SCHEMA_ROLE = /^.+\.[A-Za-z_][A-Za-z0-9_-]{0,199}$/
+/**
+ * <schema>.<view>[.<role>]: some prefix, a dot, and a role of λORM (the schema is known later: splitRole); or a
+ * wildcard: <schema>.<view>.* (every role of the view), <schema>.* (every view and role of the schema)
+ */
+const SCHEMA_ROLE = /^.+\.([A-Za-z_][A-Za-z0-9_-]{0,199}|\*)$/
 
 /**
  * A user: { roles, context, password, keys }. stored: of the state of the gateway (its keys may be kept as their
@@ -140,7 +143,7 @@ export const readUser = (raw: unknown, at: string, issues: string[], stored = fa
 	unknownKeys(raw, [...USER_KEYS, 'views', 'view'], at, issues)
 	const roles = names(raw.roles, `${at}.roles`, issues, false) ?? []
 	for (const role of roles) {
-		if (isAdminRole(role) ? !NAME.test(role) : !SCHEMA_ROLE.test(role)) issues.push(`${at}.roles: "${role}" is not <schema>.<view>.<role> nor a role of the administration`)
+		if (isAdminRole(role) ? !NAME.test(role) : !SCHEMA_ROLE.test(role)) issues.push(`${at}.roles: "${role}" is not <schema>.<view>.<role>, <schema>.<view>.*, <schema>.* nor a role of the administration`)
 	}
 	const user: UserConfig = { roles }
 	const context = readContext(raw.context, `${at}.context`, issues)

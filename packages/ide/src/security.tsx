@@ -43,11 +43,14 @@ const splitIn = (name: string, paths: string[]): { schema: string, name: string 
 		const prefix = `${path === '' ? '/' : path}.`
 		if (!name.startsWith(prefix)) continue
 		const rest = name.slice(prefix.length)
-		if (!/^[A-Za-z_][\w-]*(\.[A-Za-z_][\w-]*)?$/.test(rest)) continue
+		// view.role, a view, or a wildcard: view.* (every role of the view), * (every view and role of the schema)
+		if (!/^([A-Za-z_][\w-]*(\.([A-Za-z_][\w-]*|\*))?|\*)$/.test(rest)) continue
 		if (!found || path.length > found.schema.length) found = { schema: path, name: rest }
 	}
 	return found
 }
+/** the wildcards a user may have in a schema: * (every view and role) and <view>.* for each view that has roles */
+const wildcardsOf = (roles: string[]): string[] => ['*', ...new Set(roles.filter(r => r.includes('.') && !r.startsWith('default.')).map(r => `${r.split('.')[0]}.*`))]
 /** a role of the administration: without a dot */
 const isAdminRole = (name: string) => !name.includes('.')
 const fill = (template: string, values: Record<string, string>) => template.replace(/\{(\w+)\}/g, (_, k) => values[k] ?? '')
@@ -333,7 +336,7 @@ export const UserPage: React.FC<{ client: ManagementClient, name?: string, refre
 					<div key={p} className="dg-schema-scope" aria-label={p || '/'}>
 						<strong>{p || '/'}</strong>
 						<div>
-							{[...new Set([...rolesOf(p), ...(draft.schemaRoles[p] ?? [])])].sort().map(v => (
+							{[...new Set([...rolesOf(p), ...wildcardsOf(rolesOf(p)), ...(draft.schemaRoles[p] ?? [])])].sort().map(v => (
 								<label key={v} className="dg-check">
 									<input type="checkbox" aria-label={`${p || '/'} ${v}`} checked={(draft.schemaRoles[p] ?? []).includes(v)}
 										onChange={e => setDraft({ ...draft, schemaRoles: { ...draft.schemaRoles, [p]: toggled(draft.schemaRoles[p] ?? [], v, e.target.checked).sort() } })} /> {v}

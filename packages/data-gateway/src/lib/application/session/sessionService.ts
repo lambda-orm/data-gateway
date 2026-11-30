@@ -5,6 +5,7 @@ import { Principal, principal as principalOf } from '../../domain/auth/principal
 import { forbidden, GatewayError, notFound } from '../../domain/errors/gatewayError'
 import { SessionAuditEntry } from '../../domain/audit/auditEntry'
 import { Listeners } from '../runtime/listeners'
+import { wildcardMatches } from '../../domain/auth/names'
 
 /** lastSeenAt is written at most this often per session, not on every request */
 const TOUCH_EVERY_MS = 60000
@@ -194,7 +195,8 @@ export class SessionService {
 		if (view && this.rolesIn) {
 			const roles = this.rolesIn(auth.principal, schema)
 			const same = (a: string, b: string) => a === b || (['default', 'default.owner'].includes(a) && ['default', 'default.owner'].includes(b))
-			if (!roles.some(r => same(r, view))) {
+			// a wildcard (crm.*, *) names the roles of the view, or every one; the schema knows them
+			if (!roles.some(r => same(r, view) || wildcardMatches(r, view))) {
 				throw new GatewayError(403, 'ForbiddenError', `"${auth.principal.name}" has no role ${view} in the schema "${schema || '/'}" (${roles.join(', ') || 'none'})`)
 			}
 		}

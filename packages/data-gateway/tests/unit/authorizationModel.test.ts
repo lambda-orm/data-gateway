@@ -3,8 +3,8 @@
 // there), the context its client chooses, the catalog (the YAML and the state, the role of a principal in a schema) and
 // its administration.
 import { accessOfRole, missingAccess } from '../../src/lib/domain/auth/access'
-import { resolveScope, RoleGrant } from '../../src/lib/domain/auth/roles'
-import { namesIn, qualify, roleIn, splitRole } from '../../src/lib/domain/auth/names'
+import { expandGrants, resolveScope, RoleGrant } from '../../src/lib/domain/auth/roles'
+import { isWildcard, namesIn, qualify, roleIn, splitRole, wildcardMatches } from '../../src/lib/domain/auth/names'
 import { principal } from '../../src/lib/domain/auth/principal'
 import { withImplied } from '../../src/lib/domain/auth/permission'
 import { askedOf, contextAskedOf, ScopeResolver, scopedMcp } from '../../src/lib/application/auth/scopedSchema'
@@ -41,6 +41,31 @@ describe('the names: <schema>.<view>.<role>, the schema the longest known path',
 		expect(namesIn(['ilusor.crm.company', 'v1.2.default', 'admin'], 'ilusor', schemas)).toEqual(['crm.company'])
 		expect(qualify('', 'crm.company')).toBe('/.crm.company')
 		expect(qualify('iot/v1', 'default')).toBe('iot/v1.default')
+	})
+})
+
+describe('wildcards: every role of a view, every role of a schema', () => {
+	test('the names: <schema>.<view>.* and <schema>.*; what they match', () => {
+		expect(splitRole('ilusor.catalog.*', ['ilusor'])).toEqual({ schema: 'ilusor', name: 'catalog.*' })
+		expect(splitRole('ilusor.*', ['ilusor'])).toEqual({ schema: 'ilusor', name: '*' })
+		expect(splitRole('ilusor.cat*', ['ilusor'])).toBeUndefined()
+		expect(isWildcard('crm.*')).toBe(true)
+		expect(isWildcard('crm.company')).toBe(false)
+		expect(['crm', 'crm.company', 'crmx.a', 'catalog.auditor', 'default.owner'].filter(r => wildcardMatches('crm.*', r))).toEqual(['crm', 'crm.company'])
+		expect(['crm.company', 'default.owner'].filter(r => wildcardMatches('*', r))).toEqual(['crm.company', 'default.owner'])
+	})
+
+	test('the schema turns one into its roles: each with its entry, else its view\'s, else none; owner, everything; one named stays', () => {
+		const wildcard: RoleGrant = { role: 'shop.*', view: '*', stages: [], actions: [], wildcard: { 'crm.admin': { stages: ['*'], actions: ['script'] }, catalog: { stages: ['default'], actions: [] } } }
+		const own: RoleGrant = { role: 'shop.crm.company', view: 'crm.company', stages: ['test'], actions: ['queue'] }
+		const owner = { stages: ['*'], actions: ['ddl' as const] }
+		expect(expandGrants([wildcard, own], ['catalog.auditor', 'crm.admin', 'crm.company', 'default.owner', 'iot'], owner)).toEqual([
+			{ role: 'shop.*', view: 'catalog.auditor', stages: ['default'], actions: [] },
+			{ role: 'shop.*', view: 'crm.admin', stages: ['*'], actions: ['script'] },
+			own,
+			{ role: 'shop.*', view: 'default', stages: ['*'], actions: ['ddl'] },
+			{ role: 'shop.*', view: 'iot', stages: [], actions: [] }
+		])
 	})
 })
 
@@ -180,6 +205,10 @@ describe('the catalog', () => {
 		expect(catalog.grantOf('shop.crm.company')).toEqual({ role: 'shop.crm.company', view: 'crm.company', stages: ['*'], actions: [] })
 		expect(catalog.grantOf('shop.catalog.admin')).toEqual({ role: 'shop.catalog.admin', view: 'catalog.admin', stages: [], actions: [] })
 		expect(catalog.grantOf('nowhere.crm.company')).toBeUndefined()
+		// a wildcard: the entries it matches go with it; here, what they give together
+		expect(catalog.grantOf('shop.crm.*')).toEqual({ role: 'shop.crm.*', view: 'crm.*', stages: ['default', '*'], actions: ['domain.write'],
+			wildcard: { 'crm.auditor': { stages: ['default'], actions: ['domain.write'] }, crm: { stages: ['*'], actions: [] } } })
+		expect(catalog.grantOf('shop.*')!.actions).toEqual(expect.arrayContaining(['domain.write', 'ddl', 'config.write']))
 		expect(catalog.adminActionsOf(ana.roles)).toEqual(['roles'])
 		// what it may do in a workspace, whatever the stage
 		expect([...catalog.inSchema(ana, 'shop').permissions].sort()).toEqual(['domain.read', 'domain.write', 'read', 'roles'])

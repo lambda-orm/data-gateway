@@ -1,6 +1,7 @@
 import { GatewayError } from '../errors/gatewayError'
 import { Permission, withImplied } from './permission'
 import { AccessMap, anyAccess, FULL_ACCESS } from './access'
+import { wildcardMatches } from './names'
 
 /** In the stages of a role: every stage of the schema */
 export const EVERY_STAGE = '*'
@@ -21,7 +22,39 @@ export interface RoleGrant {
 	approval?: 'writes'
 	/** a principal of its own (adapter none, a test): what it reads and writes, said by its permissions read and write */
 	access?: AccessMap
+	/**
+	 * a wildcard (crm.*, *): what the gateway adds to each role it may name, by view.role or view (the entries of the
+	 * configuration it matches); the schema turns it into one grant for each of its roles (expandGrants)
+	 */
+	wildcard?: Record<string, { stages?: string[], actions: Permission[], maxRows?: number, approval?: 'writes' }>
 }
+
+/**
+ * The grants of a schema with its wildcards turned into its roles of λORM (the ones the schema has, by name): each one
+ * with its own entry, else the one of its view, else none (the stage of the schema, no action); default.owner, owner.
+ * A role named by itself keeps its own grant.
+ */
+export const expandGrants = (grants: readonly RoleGrant[], available: readonly string[], owner: { stages: string[], actions: Permission[] }): RoleGrant[] => {
+	const out: RoleGrant[] = grants.filter(g => !g.wildcard)
+	const has = (view: string) => out.some(g => g.view === view || (isOwnerView(g.view) && isOwnerView(view)))
+	for (const w of grants.filter(g => g.wildcard)) {
+		for (const name of available) {
+			if (!wildcardMatches(w.view, name) || has(name)) continue
+			const config = isOwnerView(name) ? owner : w.wildcard![name] ?? w.wildcard![name.split('.')[0]] ?? { actions: [] }
+			out.push({
+				role: w.role,
+				view: isOwnerView(name) ? 'default' : name,
+				stages: [...(config.stages ?? [])],
+				actions: [...config.actions],
+				...('maxRows' in config && config.maxRows !== undefined ? { maxRows: config.maxRows } : {}),
+				...('approval' in config && config.approval ? { approval: config.approval } : {})
+			})
+		}
+	}
+	const full = (v: string) => v === 'default' ? 'default.owner' : v
+	return out.sort((a, b) => full(a.view).localeCompare(full(b.view)))
+}
+const isOwnerView = (view: string) => view === 'default' || view === 'default.owner'
 
 /** What the schema says when nobody chooses (orm.schemas[].view and stage) and what it has */
 export interface SchemaScope {

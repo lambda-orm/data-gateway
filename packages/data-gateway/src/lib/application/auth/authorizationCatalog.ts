@@ -2,7 +2,7 @@ import { AdminRoleConfig, DataGatewayConfig, RoleConfig, UserConfig } from '../.
 import { EVERY_STAGE, RoleGrant } from '../../domain/auth/roles'
 import { GATEWAY_ACTIONS, Permission, SCHEMA_ACTIONS, withImplied } from '../../domain/auth/permission'
 import { Principal } from '../../domain/auth/principal'
-import { isAdminRole, isOwner, qualify, splitRole } from '../../domain/auth/names'
+import { isAdminRole, isOwner, isWildcard, qualify, splitRole, wildcardMatches } from '../../domain/auth/names'
 import { EVERY_ENTITY } from '../../domain/auth/access'
 import { AccessKind, StoredAccessItem } from '../ports/output/statePorts'
 import { SecretsPort } from '../ports/output/supportPorts'
@@ -192,6 +192,7 @@ export class AuthorizationCatalog implements RoleGrantsPort, SchemaActionsPort, 
 	/** a role of a schema as it applies there: its role of λORM, and its stages, its actions, its limits */
 	public grantOf (role: string): RoleGrant | undefined {
 		const q = this.splitRole(role)
+		if (q && isWildcard(q.name)) return this.wildcardGrant(role, q.schema, q.name)
 		const config = this.schemaRole(role)
 		if (!q || !config) return undefined
 		return {
@@ -201,6 +202,30 @@ export class AuthorizationCatalog implements RoleGrantsPort, SchemaActionsPort, 
 			actions: [...config.actions],
 			...(config.maxRows !== undefined ? { maxRows: config.maxRows } : {}),
 			...(config.approval ? { approval: config.approval } : {})
+		}
+	}
+
+	/**
+	 * A wildcard of a schema (<schema>.crm.*, <schema>.*): the entries of the configuration it matches go with it (the
+	 * schema turns it into its roles, expandGrants); here, for what the edge decides, what all of them give together
+	 * (with *, default.owner: everything)
+	 */
+	private wildcardGrant (role: string, schema: string, wildcard: string): RoleGrant {
+		const prefix = qualify(schema, '')
+		const entries: Record<string, RoleConfig> = {}
+		for (const [name, config] of this.current.role) {
+			if (isAdminRole(name) || !name.startsWith(prefix) || splitRole(name, this.schemaPaths())?.schema !== schema) continue
+			const local = name.slice(prefix.length)
+			if (wildcardMatches(wildcard, local)) entries[local] = config as RoleConfig
+		}
+		const all = [...Object.values(entries), PLAIN_ROLE, ...(wildcard === '*' ? [OWNER_ROLE] : [])]
+		const plain = (c: RoleConfig) => ({ ...(c.stages ? { stages: [...c.stages] } : {}), actions: [...c.actions], ...(c.maxRows !== undefined ? { maxRows: c.maxRows } : {}), ...(c.approval ? { approval: c.approval } : {}) })
+		return {
+			role,
+			view: wildcard,
+			stages: [...new Set(all.flatMap(c => c.stages ?? []))],
+			actions: [...new Set(all.flatMap(c => c.actions))],
+			wildcard: Object.fromEntries(Object.entries(entries).map(([k, c]) => [k, plain(c)]))
 		}
 	}
 

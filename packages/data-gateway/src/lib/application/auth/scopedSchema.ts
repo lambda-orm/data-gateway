@@ -1,5 +1,6 @@
 import { Principal } from '../../domain/auth/principal'
-import { chooseGrant, resolveScope, SchemaScope, stagesOf } from '../../domain/auth/roles'
+import { chooseGrant, EVERY_STAGE, expandGrants, resolveScope, SchemaScope, stagesOf } from '../../domain/auth/roles'
+import { SCHEMA_ACTIONS } from '../../domain/auth/permission'
 import { CommandOperation, CONTEXT_FREE_OPERATIONS, GATEWAY_OPERATIONS, MCP_OPERATIONS } from '../../domain/runtime/channelProtocol'
 import { DataGatewayPort, RequestContext, ScopeInfo } from '../ports/input/dataGatewayPort'
 import { McpServerPort } from '../ports/input/mcpServerPort'
@@ -49,7 +50,12 @@ export const contextAskedOf = (op: string, args: unknown[]): unknown => optionsO
 export interface SchemaOfScope extends SchemaScope {
 	/** the path of the schema ('' the root): the roles of who calls are <path>.<view>.<role> */
 	path: string
+	/** its roles of λORM (view.role, or a view): what a wildcard of who calls (crm.*, *) names */
+	views?: () => string[]
 }
+
+/** what default.owner has: every stage and every action of the schema */
+const OWNER = { stages: [EVERY_STAGE], actions: [...SCHEMA_ACTIONS] }
 
 /**
  * The scope of the requests of a schema (docs/DATA_GATEWAY_AUTHORIZATION.md §4): the role of who calls in this schema
@@ -62,7 +68,8 @@ export class ScopeResolver {
 
 	/** its roles here, and the one it works with: the one it asks for, the one it chose, else its first */
 	private grantOf (who: Principal, schema: SchemaOfScope, asked: Asked) {
-		const grants = grantsFor(who, () => [], schema.view ?? 'default')
+		// a wildcard (crm.*, *): the roles of the schema it names
+		const grants = expandGrants(grantsFor(who, () => [], schema.view ?? 'default'), schema.views?.() ?? [], OWNER)
 		return { grants, grant: chooseGrant(who.name, grants, schema.path, asked.view, who.choice?.view) }
 	}
 

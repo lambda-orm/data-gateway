@@ -163,7 +163,7 @@ export const composeSchema = async (input: SchemaCompositionInput, deps: { logge
 	// the role of who calls in this schema, the stage among those of its role, and what its role of λORM reads and writes
 	// (docs/DATA_GATEWAY_AUTHORIZATION.md §4)
 	const accessOf = (view: string) => accessOfRole(views.check(view, 'who calls') === undefined ? undefined : orm.access(view))
-	const scopes = new ScopeResolver(() => ({ path: input.path, view: settings.view, stage: settings.stage, stages: orm.stageNames(), accessOf }))
+	const scopes = new ScopeResolver(() => ({ path: input.path, view: settings.view, stage: settings.stage, stages: orm.stageNames(), views: () => orm.views(), accessOf }))
 	if (settings.stage && !orm.stageNames().includes(settings.stage)) logger.warn(`schema "${input.path || '/'}": orm.schemas[].stage "${settings.stage}" is not a stage of its lambdaORM.yaml (${orm.stageNames().join(', ')})`)
 	// the keys of the context its clients choose, each value checked with its query as default.owner (docs/DATA_GATEWAY_AUTHORIZATION.md §3.6)
 	const chosen = new ClientContext(() => settings.contextKeys ?? {}, (query, data, options) => orm.execute(query, data, options as any), deps.clock)

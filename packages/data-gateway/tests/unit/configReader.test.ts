@@ -147,7 +147,7 @@ describe('config reader', () => {
 			expect(issuesOf({ orm: { workspacePath: '/w', schemas: [{ path: 'shop' }] }, authorization: { users: { ana: { roles: ['shop.crm.a', 'shop.crm.b'] } } } })).toEqual([])
 			expect(issuesOf({ authorization: { users: { ana: { view: 'sales', roles: [] } } } })[0]).toMatch(/users.ana.view: the view is part of the role/)
 			expect(issuesOf({ authorization: { users: { ana: { roles: ['shop.'] } } } }))
-				.toEqual(['authorization.users.ana.roles: "shop." is not <schema>.<view>.<role> nor a role of the administration'])
+				.toEqual(['authorization.users.ana.roles: "shop." is not <schema>.<view>.<role>, <schema>.<view>.*, <schema>.* nor a role of the administration'])
 			// a key without its value (a variable not given) would leave the gateway open
 			expect(issuesOf({ authorization: { users: { ana: { roles: [], keys: [{ name: 'k' }] } } } })[0]).toMatch(/keys\[0\].value is not defined/)
 			expect(issuesOf({ authorization: { users: { ana: { roles: [], password: '' } } } })[0]).toMatch(/password is not defined/)

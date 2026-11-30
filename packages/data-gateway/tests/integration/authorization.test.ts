@@ -246,6 +246,29 @@ test('the administration: users and what the gateway adds to the roles; a change
 	expect(fs.existsSync(path.join(dir, '.data-gateway', 'state.sqlite'))).toBe(true)
 })
 
+test('wildcards: <schema>.<view>.* every role of the view, <schema>.* every view and role (default.owner too)', async () => {
+	const session = await login(admin, key('boss-key'))
+	const keyOf = async (name: string, roles: string[], context?: Record<string, unknown>) => {
+		expect((await call(admin, `/admin/users/${name}`, { method: 'PUT', body: { config: { roles, ...(context ? { context } : {}) } }, headers: session })).status).toBe(200)
+		return (await call(admin, `/admin/users/${name}/keys`, { method: 'POST', body: { name: 'ci' }, headers: session })).body.value as string
+	}
+	const wendy = await keyOf('wendy', ['shop.shop.*'], { tenant: 'acme' })
+	const views = (await call(base, '/whoami', { headers: key(wendy) })).body.views as string[]
+	expect(views).toEqual(expect.arrayContaining(['shop.reporter', 'shop.tenant']))
+	expect(views.every(v => v.startsWith('shop.'))).toBe(true)
+	// each one with what the gateway adds to it: the reporter, in its stage
+	expect((await call(base, '/whoami', { headers: key(wendy) })).body).toMatchObject({ view: views[0] })
+	expect((await execute(wendy, 'Customers.map(p => p.id)', { view: 'shop.tenant' })).body).toEqual([{ id: 1 }])
+	// her session chooses one the wildcard names
+	const mine = await login(admin, key(wendy))
+	expect((await call(admin, '/sessions/current/schemas/shop', { method: 'PUT', body: { view: 'shop.tenant' }, headers: mine })).status).toBe(200)
+	expect((await call(admin, '/sessions/current/schemas/shop', { method: 'PUT', body: { view: 'support.seller' }, headers: mine })).status).toBe(403)
+	// every view and role of the schema: default.owner and the other views too
+	const all = await keyOf('walt', ['shop.*'])
+	expect((await call(base, '/whoami', { headers: key(all) })).body.views).toEqual(expect.arrayContaining(['default.owner', 'shop.reporter', 'support.seller']))
+	expect((await execute(all, 'Customers.map(p => ({ n: count(1) }))', { view: 'default.owner' })).body).toEqual([{ n: 2 }])
+})
+
 test('several roles of a schema: the first by name, the one a request asks for, the one its session chose', async () => {
 	const session = await login(admin, key('boss-key'))
 	// lena: two roles of shop; she works with the first by name (shop.reporter) unless she chooses

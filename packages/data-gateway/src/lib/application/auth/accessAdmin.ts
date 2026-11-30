@@ -2,7 +2,7 @@ import { GATEWAY_ACTIONS, KNOWN_PERMISSIONS, Permission, SCHEMA_ACTIONS } from '
 import { Principal } from '../../domain/auth/principal'
 import { AdminRoleConfig, RoleConfig, UserConfig, UserKeyConfig } from '../../domain/config/dataGatewayConfig'
 import { isPasswordHash, NAME, readAdminRole, readRole, readUser } from '../../domain/auth/authorizationConfig'
-import { isAdminRole, isOwner, OWNER_VIEW, qualify, VIEW_ROLE } from '../../domain/auth/names'
+import { isAdminRole, isOwner, isWildcard, OWNER_VIEW, qualify, VIEW_ROLE } from '../../domain/auth/names'
 import { badRequest, forbidden, GatewayError, notFound } from '../../domain/errors/gatewayError'
 import { ClockPort, LoggerPort, SecretsPort } from '../ports/output/supportPorts'
 import { AccessKind, AccessStorePort, ConfigChange, StoredAccessItem } from '../ports/output/statePorts'
@@ -131,7 +131,8 @@ export class AccessAdmin {
 				continue
 			}
 			const q = this.catalog.splitRole(name)
-			const role = this.catalog.schemaRole(name)
+			// a wildcard (crm.*, *): what the roles it names give together
+			const role = q && isWildcard(q.name) ? this.catalog.grantOf(name) : this.catalog.schemaRole(name)
 			if (!q || !role) { admin.push({ name, actions: [], unknown: true }); continue }
 			schemaOf(q.schema).roles.push({
 				name: q.name,
@@ -341,7 +342,7 @@ export class AccessAdmin {
 			const grant = q ? catalog.grantOf(role) : undefined
 			if (!q || !grant) continue
 			const schema = q.schema || '/'
-			if (isOwner(q.name)) { own.add(`${schema}:*`); continue }
+			if (isOwner(q.name) || q.name === '*') { own.add(`${schema}:*`); continue }
 			own.add(`${schema}:role:${q.name}`)
 			for (const action of grant.actions) own.add(`${schema}:action:${action}`)
 			for (const stage of grant.stages) own.add(`${schema}:stage:${stage}`)

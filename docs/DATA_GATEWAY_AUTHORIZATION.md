@@ -153,6 +153,11 @@ authentication:
 - `roles`: sus roles de λORM **en cada schema, uno o varios** (`ilusor.crm.company`, `ilusor.crm.auditor`), con el
   formato de §3.1, y los de Administración (`admin`). Sin rol en un schema, **no entra a ese schema** (`403`). Con
   varios, trabaja con uno por vez: el que elige (§3.7) o, sin elegir, el primero por nombre (decisión 2).
+- Un rol puede ser un **comodín** (decisión 21): `<schema>.<vista>.*` son todos los roles de esa vista
+  (`ilusor.catalog.*`) y `<schema>.*` todas las vistas y todos los roles del schema, `default.owner` incluido
+  (`ilusor.*`). El schema los conoce por su `lambdaORM.yaml` y los convierte en sus roles: cada uno con lo que la
+  gateway le agrega (su entrada, si no la de su vista, si no ninguna). Un rol nombrado aparte conserva el suyo. Se
+  elige entre ellos como entre varios (§3.7).
 - `context` (opcional): las variables del contexto de λORM (lo que leen los `readExp`/`writeExp` del rol, los filtros
   de la vista, los defaults, `writeValue`).
 - `password` (opcional): para entrar con usuario y password. `keys` (opcional): sus API keys, con nombre (lo que se ve
@@ -385,6 +390,7 @@ Administration
 | 18 | Con qué rol trabaja, si tiene varios | El que pide (`options.view`), el que eligió su sesión de management (`PUT /sessions/current/schemas/{schema}`), si no el primero por nombre; un `options.view` ajeno se ignora; el IDE lo elige en la pestaña del schema y lo muestra en el árbol (§3.7, 2026-11-30) |
 | 19 | Quién edita cada sección del esquema | Permisos por sección en el rol del gateway de cada schema: `config`, `domain`, `infrastructure`, `application` (`.read` / `.write`), `state.read`, `sourceCode` (`.read` / `.write`); `.write` incluye `.read`. Reemplazan `schemaRead`, `schemaWrite` y `build` (sin retrocompatibilidad: la config que los nombra da un error que dice cuáles usar). Las vistas y sus roles son de `infrastructure` |
 | 20 | Los nombres de los permisos | `recurso.acción` cuando son compuestos: `stage.export`, `stage.import`, `schema.admin`, `workbench.write`, `session.admin` (antes `stageExport`, `stageImport`, `schemaAdmin`, `workbenchWrite`, `sessionAdmin`; la config que los nombra da un error con el nuevo). Los de una palabra (`script`, `queue`, `ddl`, `approve`, `destructive`, `roles`, `observability`, `persist`) quedan igual |
+| 21 | Todos los roles de una vista o de un schema | Comodines en los roles de un usuario (o de un token): `<schema>.<vista>.*` y `<schema>.*` (con `default.owner`); el schema los expande con sus roles de λORM, cada uno con su entrada de la gateway. No son claves de `authorization.roles` |
 
 ## 11. Fases
 
