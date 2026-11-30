@@ -6,7 +6,9 @@ All notable changes to this project will be documented in this file.
 
 ### Unreleased
 
-With `@lambdaorm/base` 4.1.0, `@lambdaorm/lib` 5.0.0 and `@lambdaorm/client` 1.0.2. **Breaking:** what a user reads
+### 6.0.0 (2026-11-30)
+
+With `@lambdaorm/base` 4.1.0, `@lambdaorm/lib` 5.0.0 and `@lambdaorm/client` 1.0.2, the versions the image installs. **Breaking:** what a user reads
 and writes is said by the **roles of the views of λORM** (`docs/DATA_GATEWAY_AUTHORIZATION.md`); the model of 5.0.0
 (roles with `permissions`, `views`, `schemas`; keys in the methods) stops the gateway, saying where each thing goes.
 
@@ -43,6 +45,19 @@ and writes is said by the **roles of the views of λORM** (`docs/DATA_GATEWAY_AU
   - A schema without entities loads (`*` on an empty domain): a new workspace of the empty template too.
   - `/domain` keeps `extends` (a name or a list), says `inheritedFrom` of each inherited property and relation, and has
     `domain.abstracts`; the typings of the domain write each entity whole.
+
+**To migrate from 5.0:**
+
+- The views of the lambdaORM.yaml list what they include (λORM 4: `exclude: true` on an entity is a `SchemaError`;
+  core `docs/VIEWS.md` §11), and their roles say what each one reads and writes (`infrastructure.views[].roles`).
+- Each user names its roles as `<schema>.<view>.<role>` (`ilusor.crm.company`, `ilusor.default.owner`) instead of
+  `views` and roles with `permissions`; `orm.schemas[].authorization.roles` keeps only `stages`, `actions`, `maxRows`
+  and `approval`, by `view.role` or by view.
+- The actions with their new names: `schemaRead`/`schemaWrite`/`build` → the sections (`config.read`, `domain.write`,
+  `sourceCode.write`…), `stageImport` → `stage.import`, `stageExport` → `stage.export`, `schemaAdmin` → `schema.admin`,
+  `workbenchWrite` → `workbench.write`, `sessionAdmin` → `session.admin`. The gateway stops on an old one, saying the
+  new one.
+- A client that reads a property expecting `null`, `""` or `[]` asks for them with `includeNull` / `includeEmpty`.
 
 ### 5.0.0 (2026-11-27)
 
