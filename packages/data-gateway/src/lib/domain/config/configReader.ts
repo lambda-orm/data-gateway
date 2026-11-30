@@ -566,18 +566,19 @@ export class ConfigReader {
 		if (!isObject(principalRaw)) this.issues.push(`${key}.principal must be an object`)
 		const p = isObject(principalRaw) ? principalRaw : {}
 		const name = this.str(p.name, 'sub')
-		// the views and the roles come in the token (docs/DATA_GATEWAY_AUTHORIZATION.md §3.5)
-		const claimOf = (what: 'views' | 'roles'): string => {
+		// the roles come in the token (docs/DATA_GATEWAY_AUTHORIZATION.md §3.5)
+		const claimOf = (what: 'roles'): string => {
 			const at = `${key}.principal.${what}`
 			const value = p[what]
-			// by default, the claims views and roles
+			// by default, the claim roles
 			if (value === undefined) return what
 			if (!isObject(value) || !this.str(value.claim, '')) { this.issues.push(`${at} needs claim (where the ${what} are in the token)`); return '' }
 			return String(value.claim)
 		}
 		if (p.permissions !== undefined) this.issues.push(`${key}.principal.permissions: the claim of the roles is principal.roles.claim`)
-		if (p.view !== undefined) this.issues.push(`${key}.principal.view: the claim of the views (one by schema) is principal.views.claim`)
-		const views = claimOf('views')
+		for (const old of ['view', 'views']) {
+			if (p[old] !== undefined) this.issues.push(`${key}.principal.${old}: the view is part of the role of each schema (<schema>.<view>.<role>), in the claim of the roles (principal.roles.claim)`)
+		}
 		const roles = claimOf('roles')
 		const context: Record<string, string> = {}
 		if (raw.context !== undefined) {
@@ -591,7 +592,7 @@ export class ConfigReader {
 			}
 		}
 		if (this.issues.length > before || !issuer) return undefined
-		return { issuer, audience, ...(jwksUri ? { jwksUri } : {}), ...(secret ? { secret } : {}), algorithms, clockToleranceSec, principal: { name, views, roles }, context }
+		return { issuer, audience, ...(jwksUri ? { jwksUri } : {}), ...(secret ? { secret } : {}), algorithms, clockToleranceSec, principal: { name, roles }, context }
 	}
 
 	/** outbox (docs/OUTBOX_DISPATCHER.md §2): its destinations; without them, nothing is dispatched */
@@ -687,9 +688,9 @@ export class ConfigReader {
 		return readAuthorization(raw, this.issues)
 	}
 
-	/** what the users say of the roles and the views of the schemas */
+	/** what the users say of the roles of the schemas (with a workspace, more schemas may be found there) */
 	private rolesTogether (config: DataGatewayConfig): void {
-		crossCheck(config.authorization, config.orm.workspacePath ? undefined : Object.fromEntries(config.orm.schemas.map(s => [s.path, s.authorization])), this.issues, this.warnings)
+		crossCheck(config.authorization, Object.fromEntries(config.orm.schemas.map(s => [s.path, s.authorization])), this.issues, this.warnings, !config.orm.workspacePath)
 	}
 
 	/** state (docs/GATEWAY_STATE.md §2): where the gateway keeps its own; none, a SQLite of the volume */

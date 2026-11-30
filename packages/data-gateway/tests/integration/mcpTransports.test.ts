@@ -68,7 +68,7 @@ describe('mcpHttp: Streamable HTTP (stateless)', () => {
 	let base: string
 
 	beforeAll(async () => {
-		fixture = fakeGateway()
+		fixture = fakeGateway({ scoped: true })
 		;({ transport, base } = await startHttp(fixture))
 	})
 	afterAll(() => transport.stop())
@@ -114,7 +114,7 @@ describe('mcpHttp: Streamable HTTP (stateless)', () => {
 		try {
 			const denied = await agent.callTool({ name: 'orm_execute', arguments: { query: 'Products.insert()', data: { name: 'x' } } })
 			expect(denied.isError).toBe(true)
-			expect(text(denied)).toMatch(/does not have the "write" permission/)
+			expect(text(denied)).toMatch(/"agent" may not write Products/)
 			expect((await backend.listTools()).tools.map(t => t.name)).toContain('orm_execute_script')
 			const ok = await backend.callTool({ name: 'orm_execute', arguments: { query: 'Products.insert()', data: { name: 'x' } } })
 			expect(ok.isError).toBe(false)
@@ -163,7 +163,7 @@ describe('mcpHttp: Streamable HTTP (stateless)', () => {
 
 describe('mcpHttp: legacy SSE and stateful sessions', () => {
 	test('the SSE client of the SDK: list and call; the session belongs to its credential', async () => {
-		const fixture = fakeGateway()
+		const fixture = fakeGateway({ scoped: true })
 		const { transport, base } = await startHttp(fixture)
 		try {
 			const sse = new SSEClientTransport(new URL(`${base}/sse`), { requestInit: { headers: bearer('agent-token') }, eventSourceInit: { fetch: (url, init) => fetch(url, { ...init, headers: { ...(init?.headers as any), ...bearer('agent-token') } }) } })
@@ -186,7 +186,7 @@ describe('mcpHttp: legacy SSE and stateful sessions', () => {
 	})
 
 	test('stateful Streamable HTTP keeps a session per client; maxConnections answers 503', async () => {
-		const { transport, base } = await startHttp(fakeGateway(), { stateful: true, maxConnections: 1, basePath: '/gw' })
+		const { transport, base } = await startHttp(fakeGateway({ scoped: true }), { stateful: true, maxConnections: 1, basePath: '/gw' })
 		try {
 			const client = await connect(streamable(base, 'backend-token'))
 			try {
@@ -208,7 +208,7 @@ describe('mcpWebSocket', () => {
 
 	beforeAll(async () => {
 		transport = new McpWebSocketTransport({ port: 0, host: '127.0.0.1', basePath: '', maxConnections: 2, maxPayload: 1024 * 1024, asyncapiEnabled: true },
-			{ directory: directory(fakeGateway()), logger })
+			{ directory: directory(fakeGateway({ scoped: true })), logger })
 		await transport.start()
 		url = `ws://127.0.0.1:${transport.address!.port}/mcp`
 	})

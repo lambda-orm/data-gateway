@@ -32,12 +32,9 @@ orm:
   schemas:
     - path: 'iot/v1'
       authorization:
-        permissions:
-          lectura: { '*': { read: true } }
-          escritura: { '*': { read: true, write: true } }
         roles:
-          modeler: { stages: [ '*' ], permissions: [ lectura ], actions: [ schemaRead, schemaWrite ] }
-          reader: { stages: [ '*' ], permissions: [ lectura ] }
+          app: { stages: [ '*' ] }
+          app.modeler: { stages: [ '*' ], actions: [ schemaRead, schemaWrite ] }
 logger: { level: error }
 audit: { enabled: false }
 metrics: { enabled: false }
@@ -45,8 +42,8 @@ rateLimit: { max: 0 }
 runtime: { checkConnections: false }
 authorization:
   users:
-    modeler: { views: [ 'iot/v1.default' ], roles: [ 'iot/v1.modeler' ], keys: [ { name: modeler, value: modeler-key } ] }
-    reader: { views: [ 'iot/v1.default' ], roles: [ 'iot/v1.reader' ], keys: [ { name: reader, value: reader-key } ] }
+    modeler: { roles: [ 'iot/v1.app.modeler' ], keys: [ { name: modeler, value: modeler-key } ] }
+    reader: { roles: [ 'iot/v1.app.reader' ], keys: [ { name: reader, value: reader-key } ] }
 authentication:
   adapter: local
   type: apikey

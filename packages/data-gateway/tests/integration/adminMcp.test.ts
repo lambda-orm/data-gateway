@@ -25,19 +25,16 @@ orm:
   schemas:
     - path: 'shop'
       authorization:
-        permissions:
-          lectura: { '*': { read: true } }
-          escritura: { '*': { read: true, write: true } }
         roles:
-          admin: { stages: [ '*' ], permissions: [ lectura ], actions: [ schemaRead ] }
-          reader: { stages: [ '*' ], permissions: [ lectura ] }
+          app: { stages: [ '*' ] }
+          app.admin: { stages: [ '*' ], actions: [ schemaRead ] }
 logger: { level: error }
 audit: { enabled: false }
 rateLimit: { max: 0 }
 authorization:
   users:
-    admin: { views: [ 'shop.default' ], roles: [ 'shop.admin' ], keys: [ { name: admin, value: admin-key } ] }
-    reader: { views: [ 'shop.default' ], roles: [ 'shop.reader' ], keys: [ { name: reader, value: reader-key } ] }
+    admin: { roles: [ 'shop.app.admin' ], keys: [ { name: admin, value: admin-key } ] }
+    reader: { roles: [ 'shop.app.reader' ], keys: [ { name: reader, value: reader-key } ] }
 authentication:
   adapter: local
   type: apikey

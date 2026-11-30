@@ -1,0 +1,82 @@
+[
+	{
+		"name": "role: the rows its readExp lets it read, with the context of its token",
+		"credential": "jwtSeller",
+		"operation": "execute",
+		"args": { "query": "Customers.map(p => ({ customers: count(1) }))" },
+		"expect": { "result": [ { "customers": 11 } ] }
+	},
+	{
+		"name": "role: it writes a row of its writeExp",
+		"credential": "jwtSeller",
+		"operation": "execute",
+		"args": { "query": "Customers.update(p => ({ name: name })).filter(p => p.id == id)", "data": { "id": "ALFKI", "name": "Alfreds Futterkiste" } },
+		"expect": { "result": 1 }
+	},
+	{
+		"name": "role: an update of a row out of its writeExp is forbidden",
+		"credential": "jwtSeller",
+		"operation": "execute",
+		"args": { "query": "Customers.update(p => ({ name: name })).filter(p => p.id == id)", "data": { "id": "ANATR", "name": "conformance role" } },
+		"expect": { "error": { "code": "forbidden", "name": "AuthorizationError" } }
+	},
+	{
+		"name": "role: an insert out of its writeExp is forbidden, and nothing is written",
+		"credential": "jwtSeller",
+		"steps": [
+			{ "operation": "execute", "args": { "query": "Customers.insert()", "data": { "id": "ZZZZZ", "name": "conformance role", "country": "France" } }, "expect": { "error": { "code": "forbidden", "name": "AuthorizationError" } } },
+			{ "operation": "execute", "args": { "query": "Customers.filter(p => p.id == id).map(p => p.id)", "data": { "id": "ZZZZZ" } }, "expect": { "result": [] } }
+		]
+	},
+	{
+		"name": "role: an upsert with a filter of its writes is forbidden",
+		"credential": "jwtSeller",
+		"operation": "execute",
+		"args": { "query": "Customers.upsert()", "data": { "id": "ALFKI", "name": "Alfreds Futterkiste", "country": "Germany" } },
+		"expect": { "error": { "code": "forbidden", "name": "AuthorizationError" } }
+	},
+	{
+		"name": "role: what it only reads can't be written",
+		"credential": "jwtSeller",
+		"operation": "execute",
+		"args": { "query": "Products.update(p => ({ name: p.name })).filter(p => p.id == id)", "data": { "id": 1 } },
+		"expect": { "error": { "code": "forbidden" } }
+	},
+	{
+		"name": "role: an entity out of its role is forbidden, and not in its domain",
+		"credential": "jwtSeller",
+		"steps": [
+			{ "operation": "execute", "args": { "query": "Categories.map(p => p.name)" }, "expect": { "error": { "code": "forbidden" } } },
+			{ "operation": "entity", "args": { "entity": "Categories" }, "expect": { "error": { "code": "not_found" } } },
+			{ "operation": "views", "expect": { "result": [ "shop.seller" ] } }
+		]
+	},
+	{
+		"name": "context: a key the schema lets the client choose, checked, filters",
+		"credential": "jwtCustomer",
+		"operation": "execute",
+		"args": { "query": "Orders.map(p => ({ orders: count(1) }))", "options": { "context": { "customerId": "ALFKI" } } },
+		"expect": { "result": [ { "orders": 6 } ] }
+	},
+	{
+		"name": "context: a value that is not of who calls is forbidden",
+		"credential": "jwtCustomer",
+		"operation": "execute",
+		"args": { "query": "Orders.map(p => ({ orders: count(1) }))", "options": { "context": { "customerId": "ANATR" } } },
+		"expect": { "error": { "code": "forbidden", "name": "ForbiddenError" } }
+	},
+	{
+		"name": "context: without the key its role needs, invalid",
+		"credential": "jwtCustomer",
+		"operation": "execute",
+		"args": { "query": "Orders.map(p => ({ orders: count(1) }))" },
+		"expect": { "error": { "code": "invalid", "name": "ContextError" } }
+	},
+	{
+		"name": "context: a key of the identity can't be chosen",
+		"credential": "jwtCustomer",
+		"operation": "execute",
+		"args": { "query": "Customers.map(p => p.id)", "options": { "context": { "customerId": "ALFKI", "country": "Mexico" } } },
+		"expect": { "result": [ { "id": "ALFKI" } ] }
+	}
+]

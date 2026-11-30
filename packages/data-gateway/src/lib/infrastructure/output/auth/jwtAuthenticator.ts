@@ -130,11 +130,10 @@ export class JwtAuthenticator implements AuthenticatorPort {
 			const value = claimOf(claims, path)
 			return Array.isArray(value) ? value.map(String) : typeof value === 'string' ? value.split(/\s+/).filter(Boolean) : []
 		}
-		// its views and roles (docs/DATA_GATEWAY_AUTHORIZATION.md §3.5): <schema>.<view>, <schema>.<role> or of the
+		// its roles (docs/DATA_GATEWAY_AUTHORIZATION.md §3.5): one by schema, <schema>.<view>.<role>, or of the
 		// administration; a role the gateway doesn't have gives nothing. Before a schema, the actions of its roles of the
-		// administration; each schema adds those of its roles there.
+		// administration; each schema adds those of its role there.
 		const roles = list(this.config.principal.roles).filter(role => this.roles.hasRole(role))
-		const views = list(this.config.principal.views)
 		const permissions = this.roles.adminActionsOf(roles)
 		const context: Record<string, unknown> = {}
 		for (const [variable, path] of Object.entries(this.config.context)) {
@@ -148,7 +147,6 @@ export class JwtAuthenticator implements AuthenticatorPort {
 				...who,
 				...(Object.keys(context).length ? { context } : {}),
 				roles,
-				views,
 				via: 'jwt' as const,
 				...(typeof payload.exp === 'number' ? { expiresAt: payload.exp * 1000 } : {})
 			}

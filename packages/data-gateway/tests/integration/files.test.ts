@@ -45,6 +45,7 @@ infrastructure:
       entities:
         - name: Products
           properties:
+            - { name: "*" }
             - { name: photo, exclude: true }
   mappings:
     - name: default

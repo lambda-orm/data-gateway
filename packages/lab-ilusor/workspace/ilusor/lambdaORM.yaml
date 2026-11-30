@@ -1977,7 +1977,7 @@ domain:
     - {name: partnershipsAsPartnerCompany, type: manyToOne, from: id, entity: CompanyPartnerships, to: partnerCompanyId, target: partnerCompany}
     - {name: prices, type: manyToOne, from: id, entity: CompanyPrices, to: companyId, target: company}
     - {name: contactMessages, type: manyToOne, from: id, entity: ContactMessages, to: companyId, target: company}
-    - {name: customers, type: manyToOne, from: id, entity: Customers, to: managedByCompanyId, target: managedByCompany}
+    - {name: customers, type: manyToOne, from: id, entity: Customers, to: companyId, target: company}
     - {name: invitations, type: manyToOne, from: id, entity: Invitations, to: companyId, target: company}
     - {name: locations, type: manyToOne, from: id, entity: Locations, to: companyId, target: company}
     - {name: installations, type: manyToOne, from: id, entity: Installations, to: companyId, target: company, weak: true}
@@ -2389,10 +2389,10 @@ domain:
     - {name: countryCode, length: 3}
     - {name: email, type: text, writeValue: 'if(isNull(email)){null}else{encrypt(email,$DATA_SECRET_KEY)}', readValue: 'if(isNull(email)){null}else{decrypt(email,$DATA_SECRET_KEY)}'}
     - {name: phone, type: text, writeValue: 'if(isNull(phone)){null}else{encrypt(phone,$DATA_SECRET_KEY)}', readValue: 'if(isNull(phone)){null}else{decrypt(phone,$DATA_SECRET_KEY)}'}
-    - {name: managedByCompanyId, length: 36}
+    - {name: companyId, length: 36}
     - {name: phoneVerifiedAt, type: dateTime}
     relations:
-    - {name: managedByCompany, from: managedByCompanyId, entity: Companies, to: id, target: customers}
+    - {name: company, from: companyId, entity: Companies, to: id, target: customers}
     - {name: country, from: countryCode, entity: Countries, to: code, weak: true, target: customers}
     - {name: contactMessages, type: manyToOne, from: id, entity: ContactMessages, to: customerId, target: customer}
     - {name: identities, type: manyToOne, from: id, entity: CustomerIdentities, to: customerId, target: customer}
@@ -2407,8 +2407,8 @@ domain:
       fields: [countryCode]
     - name: idx_customers_email
       fields: [email]
-    - name: idx_customers_managed_by_company_id
-      fields: [managedByCompanyId]
+    - name: idx_customers_company_id
+      fields: [companyId]
     - name: idx_customers_name_normalized
       fields: [nameNormalized]
     constraints:
@@ -2485,6 +2485,7 @@ domain:
     - {name: id, length: 36, required: true}
     - {name: companyId, length: 36}
     - {name: customerId, length: 36}
+    - {name: installatorId, length: 36}
     - {name: locationTypeId, length: 64}
     - {name: name, length: 255, required: true}
     - {name: nameNormalized, length: 255}
@@ -2649,6 +2650,8 @@ domain:
       fields: [installationStartedByIdentityId]
     - name: idx_locations_installer_assigned_by_identity_id
       fields: [installerAssignedByIdentityId]
+    - name: idx_locations_installator_id
+      fields: [installatorId]
     - name: idx_locations_location_type_id
       fields: [locationTypeId]
     - name: idx_locations_name_normalized
@@ -2922,6 +2925,7 @@ domain:
     - {name: number, length: 32, required: true}
     - {name: companyId, length: 36, required: true}
     - {name: customerId, length: 36, required: true}
+    - {name: installatorId, length: 36}
     - {name: kind, length: 32, required: true}
     - {name: status, length: 32, required: true}
     - {name: notes, type: text, writeValue: 'if(isNull(notes)){null}else{encrypt(notes,$DATA_SECRET_KEY)}', readValue: 'if(isNull(notes)){null}else{decrypt(notes,$DATA_SECRET_KEY)}'}
@@ -2987,6 +2991,8 @@ domain:
       fields: [customerId]
     - name: idx_installations_finished_by_identity_id
       fields: [finishedByIdentityId]
+    - name: idx_installations_installator_id
+      fields: [installatorId]
     - name: idx_installations_last_event_at
       fields: [lastEventAt]
     - name: idx_installations_location_id
@@ -5481,6 +5487,7 @@ domain:
     - {name: notes, type: text, writeValue: 'if(isNull(notes)){null}else{encrypt(notes,$DATA_SECRET_KEY)}', readValue: 'if(isNull(notes)){null}else{decrypt(notes,$DATA_SECRET_KEY)}'}
     - {name: companyId, length: 36}
     - {name: customerId, length: 36}
+    - {name: installatorId, length: 36}
     - {name: locationId, length: 36}
     - {name: issuedAt, type: dateTime}
     - {name: validUntil, type: dateTime}
@@ -5527,6 +5534,7 @@ domain:
     - {name: status, length: 64}
     - {name: companyId, length: 36}
     - {name: customerId, length: 36}
+    - {name: installatorId, length: 36}
     - {name: locationId, length: 36}
     - {name: quoteId, length: 36}
     - {name: companySnapshot, type: json}
@@ -5598,6 +5606,12 @@ infrastructure:
   # the context of the user (companyId, customerId)
   views:
   - name: default
+    entities:
+    - {name: "*"}
+    roles:
+    - name: owner
+      entities:
+      - {name: "*", read: true, write: true}
   # the catalog: iotCatalog and common
   - name: catalog
     entities:
@@ -5626,13 +5640,12 @@ infrastructure:
     - {name: Modes }
     - {name: NotificationLevels }
     - {name: Presets }
-    - {name: Properties }
-    - {name: Property* }
-    - {name: Scene* }
+    - {name: Propert* }
+    - {name: Scenes, childs: true }
     - {name: ServiceManifests }
     - {name: SubjectCategories }
     - {name: SubjectTypes }
-    - {name: Threshold* }
+    - {name: Thresholds, childs: true }
     - {name: UnitSystems }
     - {name: UnitUnitSystems }
     - {name: Units }
@@ -5746,113 +5759,24 @@ infrastructure:
   # the companies and their customers: crm and common
   - name: crm
     entities:
-    - {name: Area*, exclude: true}
-    - {name: Capabilities, exclude: true}
-    - {name: Capability*, exclude: true}
-    - {name: Case*, exclude: true}
-    - {name: Categories, exclude: true}
-    - {name: Connection*, exclude: true}
-    - {name: Device*, exclude: true}
-    - {name: FileCategories, exclude: true}
-    - {name: FilesDetailTypes, exclude: true}
-    - {name: FloorPlanFixtureCatalogEntries, exclude: true}
-    - {name: LocationTemplate*, exclude: true}
-    - {name: LocationTypes, exclude: true}
-    - {name: Magnitudes, exclude: true}
-    - {name: ModeScenes, exclude: true}
-    - {name: Modes, exclude: true}
-    - {name: NotificationLevels, exclude: true}
-    - {name: Presets, exclude: true}
-    - {name: Properties, exclude: true}
-    - {name: Property*, exclude: true}
-    - {name: Scene*, exclude: true}
-    - {name: Scenes, exclude: true}
-    - {name: ServiceManifests, exclude: true}
-    - {name: Subject*, exclude: true}
-    - {name: Threshold*, exclude: true}
-    - {name: UndefinedProperties, exclude: true}
-    - {name: UnitSystems, exclude: true}
-    - {name: UnitUnitSystems, exclude: true}
-    - {name: Units, exclude: true}
-    - {name: Zone*, exclude: true}
-    - {name: Cloud*, exclude: true}
-    - {name: Identities, exclude: true}
-    - {name: PhoneVerifications, exclude: true}
-    - {name: GalleryVectors, exclude: true}
-    - {name: Profiles, exclude: true}
-    - {name: RecognitionVectors, exclude: true}
-    - {name: ScanJobs, exclude: true}
-    - {name: AreaAutomationSlots, exclude: true}
-    - {name: AreaCapabilityBindingDevices, exclude: true}
-    - {name: AreaCapabilityBindings, exclude: true}
-    - {name: AreaCaseBindingTargets, exclude: true}
-    - {name: AreaCaseBindings, exclude: true}
-    - {name: AreaDisabledCases, exclude: true}
-    - {name: AreaFiles, exclude: true}
-    - {name: AreaObjects, exclude: true}
-    - {name: AreaOrderBindingDevices, exclude: true}
-    - {name: AreaOrderBindings, exclude: true}
-    - {name: AreaScanPasses, exclude: true}
-    - {name: AreaScans, exclude: true}
-    - {name: Areas, exclude: true}
-    - {name: BiometricSampleContexts, exclude: true}
-    - {name: BiometricSamples, exclude: true}
-    - {name: CatalogCopies, exclude: true}
-    - {name: CatalogCopyKinds, exclude: true}
-    - {name: ConfigurationChanges, exclude: true}
-    - {name: Configurations, exclude: true}
-    - {name: DetectionEventContexts, exclude: true}
-    - {name: DetectionEvents, exclude: true}
-    - {name: DeviceConnections, exclude: true}
-    - {name: DeviceDiagramLayouts, exclude: true}
-    - {name: DeviceDisabledControls, exclude: true}
-    - {name: DeviceFiles, exclude: true}
-    - {name: DeviceLinkConditions, exclude: true}
-    - {name: DeviceLinks, exclude: true}
-    - {name: DeviceStateSampleContexts, exclude: true}
-    - {name: DeviceStateSampleStates, exclude: true}
-    - {name: DeviceStateSamples, exclude: true}
-    - {name: DeviceStoredProperties, exclude: true}
-    - {name: Devices, exclude: true}
-    - {name: EdgeHubConfigurations, exclude: true}
-    - {name: FileAnalyses, exclude: true}
-    - {name: FileDetails, exclude: true}
-    - {name: FileHistory, exclude: true}
-    - {name: FileLinks, exclude: true}
-    - {name: Files, exclude: true}
-    - {name: FloorPlanAreaShapeWalls, exclude: true}
-    - {name: FloorPlanAreaShapes, exclude: true}
-    - {name: FloorPlanNodes, exclude: true}
-    - {name: FloorPlanVersions, exclude: true}
-    - {name: FloorPlanVertices, exclude: true}
-    - {name: FloorPlanWalls, exclude: true}
-    - {name: FloorPlans, exclude: true}
-    - {name: IntegrationCategories, exclude: true}
-    - {name: IntegrationConnectionTypes, exclude: true}
-    - {name: IntegrationTasks, exclude: true}
-    - {name: Integrations, exclude: true}
-    - {name: Notifications, exclude: true}
-    - {name: ParameterCategories, exclude: true}
-    - {name: ParameterValues, exclude: true}
-    - {name: Parameters, exclude: true}
-    - {name: PlanImports, exclude: true}
-    - {name: ProviderRecords, exclude: true}
-    - {name: ScheduledTaskCategories, exclude: true}
-    - {name: ScheduledTaskEvents, exclude: true}
-    - {name: ScheduledTasks, exclude: true}
-    - {name: ScreenSettings, exclude: true}
-    - {name: Sequences, exclude: true}
-    - {name: Settings, exclude: true}
-    - {name: SubjectFiles, exclude: true}
-    - {name: Subjects, exclude: true}
-    - {name: TaskSteps, exclude: true}
-    - {name: Tasks, exclude: true}
-    - {name: WifiCredentials, exclude: true}
-    - {name: ZoneVertices, exclude: true}
-    - {name: Zones, exclude: true}
-    - {name: Quotes, exclude: true}
-    - {name: InstallationReports, exclude: true}
-    - {name: Processes, exclude: true}
+    - {name: Audited }
+    - {name: Catalog }
+    - {name: Located }
+    - {name: LocatedCatalog }
+    - {name: Countries, childs: true }
+    - {name: CountryQualificationImplies }
+    - {name: CountryWorkRequirements }
+    - {name: Currencies }
+    - {name: DocumentTypes }
+    - {name: Languages }
+    - {name: Companies, childs: true }
+    - {name: ContactMessages }
+    - {name: Customers, childs: true }
+    - {name: Invitations }
+    - {name: Locations }
+    - {name: PartnershipWorks }
+    - {name: CountryTaxRates }
+    - {name: Installation* }
     roles:
     - name: admin
       entities:
@@ -5904,49 +5828,56 @@ infrastructure:
       - {name: PartnershipWorks, write: true}
     - name: company
       entities:
-      - {name: CompanyBranches, filter: 'companyId == context.companyId'}
-      - {name: CompanyBrands, filter: 'companyId == context.companyId'}
-      - {name: CompanyDocuments, filter: 'companyId == context.companyId'}
-      - {name: CompanyIdentities, filter: 'companyId == context.companyId'}
-      - {name: CompanyPartnerships, filter: 'companyId == context.companyId'}
-      - {name: CompanyPrices, filter: 'companyId == context.companyId'}
-      - {name: CompanyQualifications, filter: 'companyId == context.companyId'}
-      - {name: CompanyWorks, filter: 'companyId == context.companyId'}
-      - {name: ContactMessages, filter: 'companyId == context.companyId'}
-      - {name: Customers, filter: 'managedByCompanyId == context.companyId'}
-      - {name: Invitations, filter: 'companyId == context.companyId'}
-      - {name: Locations, filter: 'companyId == context.companyId'}
-      - {name: Installations, filter: 'companyId == context.companyId'}
-      - {name: Quotes, filter: 'companyId == context.companyId'}
-      - {name: InstallationReports, filter: 'companyId == context.companyId'}
-      - {name: CloudRoleScreens, exclude: true}
-      - {name: CloudRoles, exclude: true}
-      - {name: Identities, exclude: true}
-      - {name: PhoneVerifications, exclude: true}
-      - {name: GalleryVectors, exclude: true}
-      - {name: Profiles, exclude: true}
-      - {name: RecognitionVectors, exclude: true}
-      - {name: ScanJobs, exclude: true}
+      - {name: Companies, write: true, readExp: 'id == context.companyId'}
+      - {name: CompanyBranches, write: true, readExp: 'companyId == context.companyId'}
+      - {name: CompanyBrands, write: true, readExp: 'companyId == context.companyId'}
+      - {name: CompanyDocuments, write: true, readExp: 'companyId == context.companyId'}
+      - {name: CompanyIdentities, write: true, readExp: 'companyId == context.companyId'}
+      - {name: CompanyPartnerships, write: true, readExp: 'companyId == context.companyId'}
+      - {name: CompanyPrices, write: true, readExp: 'companyId == context.companyId'}
+      - {name: CompanyQualifications, write: true, readExp: 'companyId == context.companyId'}
+      - {name: CompanyWorks, write: true, readExp: 'companyId == context.companyId'}
+      - {name: ContactMessages, write: true, readExp: 'companyId == context.companyId'}
+      - {name: Customers, write: true, readExp: 'companyId == context.companyId'}
+      - {name: Invitations, write: true, readExp: 'companyId == context.companyId'}
+      - {name: Locations, write: true, readExp: 'companyId == context.companyId'}
+      - {name: Installations, write: true, readExp: 'companyId == context.companyId'}
+      - {name: Quotes, write: true, readExp: 'companyId == context.companyId'}
+      - {name: InstallationReports, write: true, readExp: 'companyId == context.companyId'}
     - name: installator
       entities:
-      - {name: CompanyBranches, filter: 'companyId == context.companyId'}
-      - {name: CompanyBrands, filter: 'companyId == context.companyId'}
-      - {name: CompanyDocuments, filter: 'companyId == context.companyId'}
-      - {name: CompanyIdentities, filter: 'companyId == context.companyId'}
-      - {name: CompanyPartnerships, filter: 'companyId == context.companyId'}
-      - {name: CompanyPrices, filter: 'companyId == context.companyId'}
-      - {name: CompanyQualifications, filter: 'companyId == context.companyId'}
-      - {name: CompanyWorks, filter: 'companyId == context.companyId'}
-      - {name: ContactMessages, filter: 'companyId == context.companyId'}
-      - {name: Customers, filter: 'managedByCompanyId == context.companyId'}
-      - {name: Invitations, filter: 'companyId == context.companyId'}
-      - {name: Locations, filter: 'installatorId == context.installatorId'}
-      - {name: Installations, filter: 'installatorId == context.installatorId'}
-      - {name: Quotes, filter: 'installatorId == context.installatorId'}
-      - {name: InstallationReports, filter: 'installatorId == context.installatorId'}
+      - {name: CompanyBranches, readExp: 'companyId == context.companyId'}
+      - {name: CompanyBrands, readExp: 'companyId == context.companyId'}
+      - {name: CompanyDocuments, readExp: 'companyId == context.companyId'}
+      - {name: CompanyIdentities, readExp: 'companyId == context.companyId'}
+      - {name: CompanyPartnerships, readExp: 'companyId == context.companyId'}
+      - {name: CompanyPrices, readExp: 'companyId == context.companyId'}
+      - {name: CompanyQualifications, readExp: 'companyId == context.companyId'}
+      - {name: CompanyWorks, readExp: 'companyId == context.companyId'}
+      - {name: ContactMessages, readExp: 'companyId == context.companyId'}
+      - {name: Customers, readExp: 'companyId == context.companyId'}
+      - {name: Invitations, readExp: 'companyId == context.companyId'}
+      - {name: Locations, readExp: 'installatorId == context.installatorId'}
+      - {name: Installations, readExp: 'installatorId == context.installatorId'}
+      - {name: Quotes, readExp: 'installatorId == context.installatorId'}
+      - {name: InstallationReports, readExp: 'installatorId == context.installatorId'}
     - name: customer
       entities:
-      - {name: Company, readExp: 'companyId == context.companyId'}
+      - name: Companies
+        readExp: 'id == context.companyId'
+        properties:
+        - name: id
+          read: true  
+        - name: email
+          read: true  
+        - name: phone
+          read: true  
+        - name: website
+          read: true  
+        - name: description
+          read: true  
+        - name: name
+          read: true        
       - {name: ContactMessages, readExp: 'customerId == context.customerId' }
       - {name: CustomerIdentities, readExp: 'customerId == context.customerId', writeExp: 'customerId == context.customerId'}
       - {name: Invitations, readExp: 'customerId == context.customerId'}
@@ -5954,6 +5885,160 @@ infrastructure:
       - {name: Installations, readExp: 'customerId == context.customerId' }
       - {name: Quotes, readExp: 'customerId == context.customerId'}
       - {name: InstallationReports, readExp: 'customerId == context.customerId'}  
+  - name: iot
+    entities:
+      - {name: Audited }
+      - {name: Catalog }
+      - {name: Located }
+      - {name: LocatedCatalog }
+      - {name: Locations }
+      - {name: Areas, childs: true }
+      - {name: AreaAutomationSlots }
+      - {name: AreaCapability* }
+      - {name: AreaCase* }
+      - {name: AreaDisabledCases }
+      - {name: AreaFiles }
+      - {name: AreaObjects }
+      - {name: AreaOrder* }
+      - {name: AreaScan* }
+      - {name: Zones, childs: true }
+      - {name: ZoneVertices }
+      - {name: Devices, childs: true }
+      - {name: DeviceConnections }
+      - {name: DeviceDiagramLayouts }
+      - {name: DeviceDisabledControls }
+      - {name: DeviceFiles }
+      - {name: DeviceLink* }
+      - {name: DeviceState* }
+      - {name: DeviceStoredProperties }
+      - {name: Subjects, childs: true }
+      - {name: SubjectFiles }
+      - {name: Biometric* }
+      - {name: Detection* }
+      - {name: GalleryVectors }
+      - {name: Profiles }
+      - {name: RecognitionVectors }
+      - {name: Files, childs: true }
+      - {name: FileAnalyses }
+      - {name: FileDetails }
+      - {name: FileHistory }
+      - {name: FileLinks }
+      - {name: FloorPlans, childs: true }
+      - {name: FloorPlan* }
+      - {name: PlanImports }
+      - {name: ScanJobs }
+      - {name: CatalogCop* }
+      - {name: Configuration* }
+      - {name: EdgeHubConfigurations }
+      - {name: Integrations, childs: true }
+      - {name: Integration* }
+      - {name: Notifications }
+      - {name: Parameters, childs: true }
+      - {name: Parameter* }
+      - {name: Processes }
+      - {name: ProviderRecords }
+      - {name: ScheduledTasks, childs: true }
+      - {name: ScheduledTask* }
+      - {name: ScreenSettings }
+      - {name: Sequences }
+      - {name: Settings }
+      - {name: Tasks, childs: true }
+      - {name: TaskSteps }
+      - {name: WifiCredentials }
+    roles:
+      - name: supervisor
+        entities:
+        - {name: "*", read: true, write: true}
+      - name: customer
+        entities:
+        - {name: Locations, read: true, write: true, readExp: 'id == context.locationId && customerId == context.customerId'}
+        - {name: Areas, read: true, write: true, readExp: 'locationId == context.locationId'}
+        - {name: AreaAutomationSlots, read: true, write: true, readExp: 'locationId == context.locationId'}
+        - {name: AreaDisabledCases, read: true, write: true, readExp: 'locationId == context.locationId'}
+        - {name: AreaFiles, read: true, write: true, readExp: 'locationId == context.locationId'}
+        - {name: AreaObjects, read: true, write: true, readExp: 'locationId == context.locationId'}
+        - {name: Zones, read: true, write: true, readExp: 'locationId == context.locationId'}
+        - {name: ZoneVertices, read: true, write: true, readExp: 'locationId == context.locationId'}
+        - {name: Devices, read: true, write: true, readExp: 'locationId == context.locationId'}
+        - {name: DeviceDisabledControls, read: true, write: true, readExp: 'locationId == context.locationId'}
+        - {name: DeviceFiles, read: true, write: true, readExp: 'locationId == context.locationId'}
+        - {name: DeviceStoredProperties, read: true, write: true, readExp: 'locationId == context.locationId'}
+        - {name: Subjects, read: true, write: true, readExp: 'locationId == context.locationId'}
+        - {name: SubjectFiles, read: true, write: true, readExp: 'locationId == context.locationId'}
+        - {name: Biometric*, read: true, write: true, readExp: 'locationId == context.locationId'}
+        - {name: Detection*, read: true, write: true, readExp: 'locationId == context.locationId'}
+        - {name: Files, read: true, write: true, readExp: 'locationId == context.locationId'}
+        - {name: FileDetails, read: true, write: true, readExp: 'locationId == context.locationId'}
+        - {name: FileLinks, read: true, write: true, readExp: 'locationId == context.locationId'}
+        - {name: Notifications, read: true, write: true, readExp: 'locationId == context.locationId'}
+        - {name: ScheduledTasks, read: true, write: true, readExp: 'locationId == context.locationId'}
+        - {name: ScheduledTask*, read: true, write: true, readExp: 'locationId == context.locationId'}
+        - {name: Tasks, read: true, write: true, readExp: 'locationId == context.locationId'}
+        - {name: TaskSteps, read: true, write: true, readExp: 'locationId == context.locationId'}
+        - {name: WifiCredentials, read: true, write: true, readExp: 'locationId == context.locationId'}
+        - {name: AreaCapability*, read: true, readExp: 'locationId == context.locationId'}
+        - {name: AreaCase*, read: true, readExp: 'locationId == context.locationId'}
+        - {name: AreaOrder*, read: true, readExp: 'locationId == context.locationId'}
+        - {name: AreaScan*, read: true, readExp: 'locationId == context.locationId'}
+        - {name: DeviceConnections, read: true, readExp: 'locationId == context.locationId'}
+        - {name: DeviceDiagramLayouts, read: true, readExp: 'locationId == context.locationId'}
+        - {name: DeviceLink*, read: true, readExp: 'locationId == context.locationId'}
+        - {name: DeviceState*, read: true, readExp: 'locationId == context.locationId'}
+        - {name: FileAnalyses, read: true, readExp: 'locationId == context.locationId'}
+        - {name: FileHistory, read: true, readExp: 'locationId == context.locationId'}
+        - {name: FloorPlans, read: true, readExp: 'locationId == context.locationId'}
+        - {name: FloorPlan*, read: true, readExp: 'locationId == context.locationId'}
+        - {name: FloorPlanFixtureCatalogEntries, read: true, readExp: 'true'}   # a catalog entry, without location: no filter
+        - {name: PlanImports, read: true, readExp: 'locationId == context.locationId'}
+        - {name: ScanJobs, read: true, readExp: 'locationId == context.locationId'}
+        - {name: GalleryVectors, read: true, readExp: 'locationId == context.locationId'}
+        - {name: Profiles, read: true, readExp: 'locationId == context.locationId'}
+        - {name: RecognitionVectors, read: true, readExp: 'locationId == context.locationId'}
+        - {name: CatalogCop*, read: true, readExp: 'locationId == context.locationId'}
+        - {name: Configuration*, read: true, readExp: 'locationId == context.locationId'}
+        - {name: EdgeHubConfigurations, read: true, readExp: 'locationId == context.locationId'}
+        - {name: Integrations, read: true, readExp: 'locationId == context.locationId'}
+        - {name: Integration*, read: true, readExp: 'locationId == context.locationId'}
+        - {name: Parameters, read: true, readExp: 'locationId == context.locationId'}
+        - {name: Parameter*, read: true, readExp: 'locationId == context.locationId'}
+        - {name: Processes, read: true, readExp: 'locationId == context.locationId'}
+        - {name: ProviderRecords, read: true, readExp: 'locationId == context.locationId'}
+        - {name: ScreenSettings, read: true, readExp: 'locationId == context.locationId'}
+        - {name: Sequences, read: true, readExp: 'locationId == context.locationId'}
+        - {name: Settings, read: true, readExp: 'locationId == context.locationId'}
+      - name: installator
+        extends: customer
+        entities:
+        - {name: Locations, readExp: 'id == context.locationId && installatorId == context.installatorId'}
+        - {name: AreaCapability*, write: true}
+        - {name: AreaCase*, write: true}
+        - {name: AreaOrder*, write: true}
+        - {name: AreaScan*, write: true}
+        - {name: DeviceConnections, write: true}
+        - {name: DeviceDiagramLayouts, write: true}
+        - {name: DeviceLink*, write: true}
+        - {name: DeviceState*, write: true}
+        - {name: FileAnalyses, write: true}
+        - {name: FileHistory, write: true}
+        - {name: FloorPlans, write: true}
+        - {name: FloorPlan*, write: true}
+        - {name: PlanImports, write: true}
+        - {name: ScanJobs, write: true}
+        - {name: GalleryVectors, write: true}
+        - {name: Profiles, write: true}
+        - {name: RecognitionVectors, write: true}
+        - {name: CatalogCop*, write: true}
+        - {name: Configuration*, write: true}
+        - {name: EdgeHubConfigurations, write: true}
+        - {name: Integrations, write: true}
+        - {name: Integration*, write: true}
+        - {name: Parameters, write: true}
+        - {name: Parameter*, write: true}
+        - {name: Processes, write: true}
+        - {name: ProviderRecords, write: true}
+        - {name: ScreenSettings, write: true}
+        - {name: Sequences, write: true}
+        - {name: Settings, write: true}
   mappings:
   - name: common
     entities:
@@ -7038,7 +7123,7 @@ infrastructure:
       - {name: updatedAt, mapping: updated_at, dbType: timestamptz(3)}
       - {name: updatedBy, mapping: updated_by}
       - {name: countryCode, mapping: country_code, dbType: char(3)}
-      - {name: managedByCompanyId, mapping: managed_by_company_id, dbType: uuid}
+      - {name: companyId, mapping: company_id, dbType: uuid}
       - {name: phoneVerifiedAt, mapping: phone_verified_at, dbType: timestamptz(3)}
     - name: Invitations
       mapping: crm_invitations
@@ -7072,6 +7157,7 @@ infrastructure:
       - {name: id, mapping: id, dbType: uuid}
       - {name: companyId, mapping: company_id, dbType: uuid}
       - {name: customerId, mapping: customer_id, dbType: uuid}
+      - {name: installatorId, mapping: installator_id, dbType: uuid}
       - {name: locationTypeId, mapping: location_type_id}
       - {name: nameNormalized, mapping: name_normalized}
       - {name: properties, mapping: properties, dbType: jsonb}
@@ -7218,6 +7304,7 @@ infrastructure:
       - {name: companyId, mapping: company_id, dbType: uuid}
       - {name: locationId, mapping: location_id, dbType: uuid}
       - {name: customerId, mapping: customer_id, dbType: uuid}
+      - {name: installatorId, mapping: installator_id, dbType: uuid}
       - {name: contactName, mapping: contact_name}
       - {name: contactPhone, mapping: contact_phone}
       - {name: preferredDate, mapping: preferred_date, dbType: timestamptz(3)}

@@ -136,52 +136,117 @@ infrastructure:
     # the catalog of devices alone
     - name: catalog
       entities:
-        - { name: Accounts, exclude: true }
-        - { name: Locations, exclude: true }
-        - { name: Quotes, exclude: true }
-        - { name: QuoteLines, exclude: true }
-        - { name: Installations, exclude: true }
-        - { name: InstallationFiles, exclude: true }
-        - { name: InstallationEvents, exclude: true }
-        - { name: Areas, exclude: true }
-        - { name: Parameters, exclude: true }
+        - { name: DeviceTypes }
+        - { name: DeviceModels }
+        - { name: DeviceModelPrices }
     # the accounts and their locations alone
     - name: crm
       entities:
-        - { name: DeviceTypes, exclude: true }
-        - { name: DeviceModels, exclude: true }
-        - { name: DeviceModelPrices, exclude: true }
-        - { name: Quotes, exclude: true }
-        - { name: QuoteLines, exclude: true }
-        - { name: Installations, exclude: true }
-        - { name: InstallationFiles, exclude: true }
-        - { name: InstallationEvents, exclude: true }
-        - { name: Areas, exclude: true }
-        - { name: Parameters, exclude: true }
+        - { name: Accounts }
+        - { name: Locations }
     # the company that sells: the accounts it manages, its locations and quotes
     - name: company
       entities:
         - { name: Accounts, filter: 'managedByTenantId == context.tenantId' }
         - { name: Locations, filter: 'tenantId == context.tenantId' }
         - { name: Quotes, filter: 'tenantId == context.tenantId' }
-        - { name: Areas, exclude: true }
-        - { name: Parameters, exclude: true }
+        - { name: DeviceTypes }
+        - { name: DeviceModels }
+        - { name: DeviceModelPrices }
+        - { name: QuoteLines }
+        - { name: Installations }
+        - { name: InstallationFiles }
+        - { name: InstallationEvents }
     # who installs: the locations and quotes of its company, without the prices
     - name: installator
       entities:
         - { name: Locations, filter: 'tenantId == context.tenantId' }
         - { name: Quotes, filter: 'tenantId == context.tenantId' }
-        - { name: DeviceModelPrices, exclude: true }
-        - { name: Areas, exclude: true }
-        - { name: Parameters, exclude: true }
+        - { name: DeviceTypes }
+        - { name: DeviceModels }
+        - { name: Accounts }
+        - { name: QuoteLines }
+        - { name: Installations }
+        - { name: InstallationFiles }
+        - { name: InstallationEvents }
     # the customer: its locations and quotes (the installations have no account to filter them by)
     - name: customer
       entities:
         - { name: Locations, filter: 'accountId == context.accountId' }
         - { name: Quotes, filter: 'accountId == context.accountId' }
-        - { name: Accounts, exclude: true }
-        - { name: Areas, exclude: true }
-        - { name: Parameters, exclude: true }
+        - { name: DeviceTypes }
+        - { name: DeviceModels }
+        - { name: DeviceModelPrices }
+        - { name: QuoteLines }
+        - { name: Installations }
+        - { name: InstallationFiles }
+        - { name: InstallationEvents }
+    # what the users of the gateway may do (data-gateway.config.yaml, docs/DATA_GATEWAY_AUTHORIZATION.md): their role at
+    # the root is /.site.<role>
+    - name: site
+      entities:
+        - { name: "*" }
+      roles:
+        - name: admin
+          entities:
+          - { name: Accounts, read: true, write: true }
+          - { name: Locations, read: true, write: true }
+          - { name: DeviceTypes, read: true, write: true }
+          - { name: DeviceModels, read: true, write: true }
+          - { name: DeviceModelPrices, read: true, write: true }
+          - { name: QuoteLines, read: true, write: true }
+          - { name: Quotes, read: true, write: true }
+          - { name: Installations, read: true, write: true }
+          - { name: InstallationFiles, read: true, write: true }
+          - { name: InstallationEvents, read: true, write: true }
+          - { name: Areas, read: true, write: true }
+          - { name: Parameters, read: true, write: true }
+        - name: guest
+          entities:
+          - { name: Accounts, read: true }
+          - { name: Locations, read: true }
+          - { name: DeviceTypes, read: true }
+          - { name: DeviceModels, read: true }
+          - { name: DeviceModelPrices, read: true }
+          - { name: QuoteLines, read: true }
+          - { name: Quotes, read: true }
+          - { name: Installations, read: true }
+          - { name: InstallationFiles, read: true }
+          - { name: InstallationEvents, read: true }
+        - name: company
+          entities:
+          - { name: DeviceTypes, read: true }
+          - { name: DeviceModels, read: true }
+          - { name: DeviceModelPrices, read: true }
+          - { name: Accounts, read: true, write: true }
+          - { name: Locations, read: true, write: true }
+          - { name: Quotes, read: true, write: true }
+          - { name: QuoteLines, read: true, write: true }
+          - { name: Installations, read: true, write: true }
+          - { name: InstallationFiles, read: true, write: true }
+          - { name: InstallationEvents, read: true, write: true }
+        - name: installator
+          entities:
+          - { name: DeviceTypes, read: true }
+          - { name: DeviceModels, read: true }
+          - { name: Accounts, read: true }
+          - { name: Locations, read: true }
+          - { name: Quotes, read: true }
+          - { name: QuoteLines, read: true }
+          - { name: Installations, read: true, write: true }
+          - { name: InstallationFiles, read: true, write: true }
+          - { name: InstallationEvents, read: true, write: true }
+        - name: customer
+          entities:
+          - { name: DeviceTypes, read: true }
+          - { name: DeviceModels, read: true }
+          - { name: DeviceModelPrices, read: true }
+          - { name: QuoteLines, read: true }
+          - { name: Locations, read: true }
+          - { name: Quotes, read: true }
+          - { name: Installations, read: true }
+          - { name: InstallationFiles, read: true }
+          - { name: InstallationEvents, read: true }
   mappings:
     - name: catalog
       entities:

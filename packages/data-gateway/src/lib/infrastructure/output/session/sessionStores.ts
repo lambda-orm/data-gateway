@@ -56,7 +56,7 @@ export class SqliteSessionStore implements SessionStorePort {
 			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(session.id, tokenHash, session.credential, JSON.stringify(session.permissions),
 			session.createdAt, session.lastSeenAt, session.expiresAt, session.ip ?? null,
 			session.client ? JSON.stringify(session.client) : null, session.activity ? JSON.stringify(session.activity) : null,
-			session.context ? JSON.stringify(session.context) : null, session.views || session.via ? JSON.stringify({ views: session.views, via: session.via }) : null, session.roles ? JSON.stringify(session.roles) : null)
+			session.context ? JSON.stringify(session.context) : null, session.via ? JSON.stringify({ via: session.via }) : null, session.roles ? JSON.stringify(session.roles) : null)
 	}
 
 	public async byTokenHash (tokenHash: string): Promise<Session | undefined> {
@@ -132,7 +132,7 @@ export class SqliteSessionStore implements SessionStorePort {
 		if (r.client) session.client = JSON.parse(r.client)
 		if (r.activity) session.activity = JSON.parse(r.activity)
 		if (r.context) session.context = JSON.parse(r.context)
-		// the views and how it came in, in the column view (JSON)
+		// how it came in, in the column view (JSON)
 		if (r.view) Object.assign(session, viewsOf(r.view))
 		if (r.roles) session.roles = JSON.parse(r.roles)
 		if (r.revoked_at) session.revokedAt = r.revoked_at
@@ -212,12 +212,11 @@ export class NodeSessionSecrets implements SessionSecretsPort {
 	public id (): string { return `s_${crypto.randomBytes(12).toString('base64url')}` }
 }
 
-/** what the column view keeps: { views, via } (JSON) */
-export const viewsOf = (raw: unknown): { views?: string[], via?: string } => {
+/** what the column view keeps: { via } (JSON; before, also the views of its user) */
+export const viewsOf = (raw: unknown): { via?: string } => {
 	try {
 		const value = typeof raw === 'string' ? JSON.parse(raw) : undefined
 		return {
-			...(Array.isArray(value?.views) ? { views: value.views.map(String) } : {}),
 			...(typeof value?.via === 'string' ? { via: value.via } : {})
 		}
 	} catch { return {} }

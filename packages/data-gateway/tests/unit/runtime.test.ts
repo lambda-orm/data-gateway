@@ -76,7 +76,8 @@ describe('schemas and their settings', () => {
 			server: { timeout: 5000, maxConcurrent: 4, maxResponseBytes: 268435456 },
 			runtime: { mode: 'thread', maxMemoryMb: 512, checkConnections: true },
 			stateFile: '/w/.data-gateway/state.sqlite',
-			namedViews: []
+			namedViews: [],
+			contextKeys: {}
 		})
 		expect(effectiveSettings(c, iot2).transports).toEqual(['http', 'mcpHttp'])
 		expect(effectiveSettings(c, accounts).runtime).toEqual({ mode: 'process', maxMemoryMb: 256, checkConnections: true })
@@ -341,7 +342,7 @@ describe('observability', () => {
 		const c = config({
 			orm: { workspacePath: '/w', schemas: [{ path: 'iot/v1', env: { DB: 'postgres://user:pass@host' } }] },
 			authentication: { adapter: 'local', type: 'basic' },
-			authorization: { users: { u: { views: [], roles: [], password: 'p', keys: [{ name: 'k', value: 'the-key' }] } } },
+			authorization: { users: { u: { roles: [], password: 'p', keys: [{ name: 'k', value: 'the-key' }] } } },
 			runtime: { env: { passthrough: ['KAFKA'] } }
 		})
 		const masked = JSON.stringify(maskSecrets(c))

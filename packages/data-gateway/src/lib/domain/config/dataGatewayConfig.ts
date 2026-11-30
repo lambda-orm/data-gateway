@@ -2,27 +2,15 @@ import { ObservabilityConfig } from '@lambdaorm/base'
 import { Permission } from '../auth/permission'
 
 /**
- * What a permission gives on one entity (docs/DATA_GATEWAY_AUTHORIZATION.md §3.2): to read it (select) and to write it
- * (insert, update, delete, bulkInsert, upsert, merge…). relations: the same on its children (its oneToMany relations).
- */
-export interface EntityAccessConfig {
-	read: boolean
-	write: boolean
-	relations?: boolean
-}
-
-/** A permission of a schema: by entity ('*' every one), what it gives */
-export type PermissionConfig = Record<string, EntityAccessConfig>
-
-/**
- * A role of a schema (docs/DATA_GATEWAY_AUTHORIZATION.md §3.3): where it works (its stages, the first the one of who
- * doesn't choose; '*' every stage of the schema) and what it may do there: its permissions on the entities and the
- * actions of the schema (script, queue, ddl, approve, schemaRead…). A user has it as <schema>.<role>.
+ * What the gateway adds to a role of λORM of a schema (docs/DATA_GATEWAY_AUTHORIZATION.md §3.2), by its name in λORM
+ * (crm.company, or a view: crm, for each role of it without an entry of its own): where it works (its stages, the
+ * first the one of who doesn't choose; '*' every stage of the schema) and the actions of the schema (script, queue, ddl,
+ * approve, schemaRead…). What it reads and writes is of the role of λORM (infrastructure.views[].roles). A user has it
+ * as <schema>.<view>.<role>.
  */
 export interface RoleConfig {
-	stages: string[]
-	/** the names of the permissions of its schema */
-	permissions: string[]
+	/** none: the stage of the schema */
+	stages?: string[]
 	actions: Permission[]
 	/** the most rows (options.maxRows) a request of it may ask for */
 	maxRows?: number
@@ -34,10 +22,20 @@ export interface AdminRoleConfig {
 	actions: Permission[]
 }
 
-/** The permissions and the roles of a schema (orm.schemas[].authorization) */
+/**
+ * A key of the context of λORM the client chooses in each request (options.context, docs/DATA_GATEWAY_AUTHORIZATION.md
+ * §3.6): the query that says whether its value is of who calls (value, and the context of its identity), run as
+ * default.owner; ttl, the seconds its answer is kept (0, not kept)
+ */
+export interface ContextKeyConfig {
+	query: string
+	ttl: number
+}
+
+/** What the gateway adds to the roles of λORM of a schema, and the keys of the context its clients choose (orm.schemas[].authorization) */
 export interface SchemaAuthorizationConfig {
-	permissions: Record<string, PermissionConfig>
 	roles: Record<string, RoleConfig>
+	context: Record<string, ContextKeyConfig>
 }
 
 /** An API key of a user: its name (what the audit says) and its value (or, kept in the state, its hash) */
@@ -49,11 +47,10 @@ export interface UserKeyConfig {
 }
 
 /**
- * A user (docs/DATA_GATEWAY_AUTHORIZATION.md §3.4): its views (one by schema: <schema>.<view>), its roles (<schema>.<role>
- * or of the administration), its context, and its secrets: a password and its API keys.
+ * A user (docs/DATA_GATEWAY_AUTHORIZATION.md §3.4): its roles (one by schema, a role of λORM: <schema>.<view>.<role>; and
+ * those of the administration), its context, and its secrets: a password and its API keys.
  */
 export interface UserConfig {
-	views: string[]
 	roles: string[]
 	/** the context of λORM of its requests (variable → value): what the row filters of the views read */
 	context?: Record<string, string | number | boolean>
@@ -110,9 +107,7 @@ export interface JwtConfig {
 	principal: {
 		/** the claim of the user (a path with dots); default sub */
 		name: string
-		/** the claim of the views of λORM (<schema>.<view>, one by schema) */
-		views: string
-		/** the claim of the roles (those of authorization.roles): a list, or a text separated by spaces (as scope) */
+		/** the claim of the roles (<schema>.<view>.<role>, one by schema, and those of authorization.roles): a list, or a text separated by spaces (as scope) */
 		roles: string
 	}
 	/** variable of the context of λORM → the claim it takes (a path with dots) */
@@ -136,11 +131,11 @@ export interface SchemaOverrides {
 	/** Transports that expose it (default: all exposed) */
 	transports?: TransportName[]
 	authentication?: AuthenticationConfig
-	/** the view of λORM of a caller without one (docs/VIEWS_BY_IDENTITY.md); none, default (the domain) */
+	/** the role of λORM (view.role) of a caller without roles (adapter none); none, default (the domain) */
 	view?: string
 	/** the stage of λORM of a caller without one; none, the first of the schema */
 	stage?: string
-	/** its permissions and its roles (docs/DATA_GATEWAY_AUTHORIZATION.md §3) */
+	/** what the gateway adds to its roles of λORM, and the keys of the context its clients choose (docs/DATA_GATEWAY_AUTHORIZATION.md §3) */
 	authorization?: SchemaAuthorizationConfig
 	/** Variables its worker receives on top of its .env and the base variables */
 	env?: Record<string, string>

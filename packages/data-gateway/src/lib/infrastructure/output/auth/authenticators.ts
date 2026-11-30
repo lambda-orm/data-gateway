@@ -11,14 +11,13 @@ const header = (headers: Headers, name: string): string => {
 }
 
 /**
- * Who a user is (docs/DATA_GATEWAY_AUTHORIZATION.md §4): its name, its views and roles, its context; before a schema,
- * the actions of its roles of the administration (each schema adds those of its roles there)
+ * Who a user is (docs/DATA_GATEWAY_AUTHORIZATION.md §4): its name, its roles (one by schema), its context; before a
+ * schema, the actions of its roles of the administration (each schema adds those of its role there)
  */
 export const principalOfUser = (name: string, user: UserConfig, users: UserLookupPort, via: Principal['via'], key?: string): Principal => ({
 	name,
 	permissions: new Set(users.adminActionsOf(user.roles)),
 	roles: [...user.roles],
-	views: [...user.views],
 	via,
 	...(key ? { key } : {}),
 	...(user.context ? { context: { ...user.context } } : {})

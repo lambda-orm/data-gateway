@@ -105,7 +105,10 @@ export class LambdaOrmAdapter implements OrmQueryPort, OrmScriptPort, OrmSchemaP
 	public entityMapping (mapping: string, entity: string) { return this.orm.state.getSchemaEntityMapping(mapping, entity) }
 	public stages () { return this.orm.state.getSchemaStages() }
 	public stage (name: string) { return this.orm.state.getSchemaStage(name) }
+	/** each role of λORM a query may name (view.role, a view without roles; default.owner) */
 	public views () { return this.orm.state.getSchemaViews() }
+	/** what a role of λORM reads and writes (docs/VIEWS_AUTHORIZATION.md); undefined, everything */
+	public access (view: string) { return this.orm.state.view.access(view) }
 
 	// ─── stages ──────────────────────────────────────────────────────────────
 

@@ -6,20 +6,23 @@ orm:
   schemas:
     - path: northwind
       env: { NORTHWIND_DB: $NORTHWIND_DB }
-      # what each one may do in it (docs/DATA_GATEWAY_AUTHORIZATION.md): the roles the tokens and the users name
+      # what the gateway adds to its roles of λORM (docs/DATA_GATEWAY_AUTHORIZATION.md §3.2): what they read and write is
+      # of the roles of its lambdaORM.yaml (shop.reader, shop.backend, shop.seller, sales.reader)
       authorization:
-        permissions:
-          lectura: { '*': { read: true } }
-          escritura: { '*': { read: true, write: true } }
         roles:
-          reader: { stages: [ '*' ], permissions: [ lectura ] }
-          backend: { stages: [ '*' ], permissions: [ escritura ], actions: [ script, queue, stageImport ] }
-          sales: { stages: [ '*' ], permissions: [ lectura ] }
-# the users of the keys: their view and their roles in northwind
+          shop: { stages: [ '*' ] }
+          shop.backend: { stages: [ '*' ], actions: [ script, queue, stageExport, stageImport ] }
+          sales: { stages: [ '*' ] }
+        # the client chooses the customer it works on, one of its country (docs/DATA_GATEWAY_AUTHORIZATION.md §3.6)
+        context:
+          customerId:
+            query: 'Customers.filter(p => p.id == value && p.country == context.country).map(p => p.id)'
+            ttl: 60
+# the users of the keys: their role in northwind
 authorization:
   users:
-    reader: { views: [ northwind.default ], roles: [ northwind.reader ], keys: [ { name: reader, value: conformance-reader-key } ] }
-    backend: { views: [ northwind.default ], roles: [ northwind.backend ], keys: [ { name: backend, value: conformance-backend-key } ] }
+    reader: { roles: [ northwind.shop.reader ], keys: [ { name: reader, value: conformance-reader-key } ] }
+    backend: { roles: [ northwind.shop.backend ], keys: [ { name: backend, value: conformance-backend-key } ] }
 # the keys of the services, and the tokens of the users (docs/JWT.md): HS256 with a secret of the suite (the runner signs them)
 authentication:
   methods:
@@ -29,8 +32,7 @@ authentication:
       secret: conformance-jwt-secret-of-32-bytes!!
       principal:
         name: sub
-        views: { claim: views }                # northwind.default, northwind.sales
-        roles: { claim: roles }                # northwind.reader, northwind.backend, northwind.sales
+        roles: { claim: roles }                # northwind.shop.reader, northwind.shop.backend, northwind.shop.seller, northwind.sales.reader
       context: { tenant: tenant, country: country }
     - adapter: local
       type: apikey

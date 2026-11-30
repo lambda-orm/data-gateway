@@ -34,3 +34,10 @@ scripts/ci-local.sh lab       # the ilusor-cloud lab (Docker)
 ```
 
 Contributing: [CONTRIBUTING.md](CONTRIBUTING.md). Releases: [DEPLOY.md](DEPLOY.md).
+
+## License
+
+[PolyForm Noncommercial License 1.0.0](LICENSE), as λORM: free for any noncommercial purpose (personal use, research,
+education, hobby projects, and use by charitable, educational, public research and government organizations); any
+commercial or enterprise use needs a commercial license (flaviolrita@proton.me). The clients (`packages/client-*`) are
+under the [MIT License](packages/client-node/LICENSE).

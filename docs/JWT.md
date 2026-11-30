@@ -32,13 +32,10 @@ ana@acme.com }`, ver §4); sin él, no da contexto.
 orm:
   schemas:
     - path: ilusor
-      authorization:                                      # sus roles (docs/DATA_GATEWAY_AUTHORIZATION.md)
-        permissions:
-          todo: { '*': { read: true, write: true } }
-          lectura: { '*': { read: true } }
-        roles:
-          reader: { stages: [ '*' ], permissions: [ lectura ] }
-          backend: { stages: [ '*' ], permissions: [ todo ], actions: [ script, queue ] }
+      authorization:                                      # lo que el gateway agrega a sus roles de λORM
+        roles:                                            # (docs/DATA_GATEWAY_AUTHORIZATION.md §3.2)
+          crm: { stages: [ '*' ] }
+          crm.admin: { stages: [ '*' ], actions: [ script, queue ] }
 authentication:
   adapter: jwt
   issuer: https://auth.example.com/realms/ilusor          # iss; con él se descubre el jwksUri (OIDC discovery)
@@ -48,8 +45,8 @@ authentication:
   clockTolerance: 30s
   principal:
     name: preferred_username                              # el claim del nombre (por defecto sub)
-    views: { claim: lambdaorm_views }                     # una vista por schema: ilusor.default (por defecto views)
-    roles: { claim: realm_access.roles }                  # ilusor.reader, admin (por defecto roles)
+    roles: { claim: realm_access.roles }                  # un rol de λORM por schema y los de Administración:
+                                                          # ilusor.crm.company, admin (por defecto roles)
   context:                                                # claim → variable del contexto de λORM
     tenant: tenant_id
     region: address.region

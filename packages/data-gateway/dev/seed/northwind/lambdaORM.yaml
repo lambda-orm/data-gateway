@@ -110,18 +110,52 @@ domain:
       target: orderDetails
 infrastructure:
   views:
-  - name: default  
-  # the view of the role sales of the tokens of the suite (docs/VIEWS_BY_IDENTITY.md): the customers of its country
-  # (the claim country, in the context), their city masked, and no categories
+  - name: default
+  # every entity, and what the users and the tokens of the suite may do with them (docs/DATA_GATEWAY_AUTHORIZATION.md):
+  # their role in northwind is shop.<role>
+  - name: shop
+    entities:
+    - { name: "*" }
+    roles:
+    - name: reader
+      entities:
+      - { name: "*", read: true }
+    - name: backend
+      entities:
+      - { name: "*", read: true, write: true }
+    # the customers of its country (the claim country, in the context), which it reads and writes; the orders and the
+    # products, only read; the categories, not there
+    - name: seller
+      entities:
+      - { name: Customers, readExp: 'country == context.country', writeExp: 'country == context.country' }
+      - { name: Products, read: true }
+      - { name: Orders, read: true }
+      - { name: Orders.details, read: true }
+    # one customer, the one the client chooses (context.customerId, checked by the gateway against its country): its
+    # orders and their details
+    - name: customer
+      entities:
+      - { name: Customers, readExp: 'id == context.customerId' }
+      - { name: Orders, readExp: 'customerId == context.customerId' }
+      - { name: Orders.details, read: true }
+      - { name: Products, read: true }
+  # the view of the tokens of the role sales.reader (docs/VIEWS_BY_IDENTITY.md): the customers of its country (the claim
+  # country, in the context), their city masked, and no categories
   - name: sales
     entities:
     - name: Customers
       filter: 'country == context.country'
       properties:
+      - { name: "*" }
       - name: city
         readExp: 'concat(substring(city, 1, 2), "***")'
-    - name: Categories
-      exclude: true
+    - { name: Products }
+    - { name: Orders }
+    - { name: Orders.details }
+    roles:
+    - name: reader
+      entities:
+      - { name: "*", read: true }
   mappings:
   - name: default
     entities:

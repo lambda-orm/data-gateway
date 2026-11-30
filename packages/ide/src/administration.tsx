@@ -12,7 +12,7 @@ interface DescribedAuthentication {
 	adapter: 'none' | 'local' | 'jwt' | 'methods'
 	type?: 'apikey' | 'bearer' | 'basic'
 	header?: string
-	jwt?: { issuer: string, audience: string[], name: string, views: string, roles: string, context: Record<string, string> }
+	jwt?: { issuer: string, audience: string[], name: string, roles: string, context: Record<string, string> }
 	methods?: DescribedAuthentication[]
 }
 
@@ -56,7 +56,7 @@ export const AccessPage: React.FC<{ client: ManagementClient }> = ({ client }) =
 		const what = m.adapter === 'none'
 			? <span className="dg-muted">{t.accessNone}</span>
 			: m.adapter === 'jwt' && m.jwt
-				? <span className="dg-muted">{m.jwt.issuer} · {fill(s.jwtClaims, { name: m.jwt.name, views: m.jwt.views, roles: m.jwt.roles })}</span>
+				? <span className="dg-muted">{m.jwt.issuer} · {fill(s.jwtClaims, { name: m.jwt.name, roles: m.jwt.roles })}</span>
 				: <span className="dg-muted">{s.users}</span>
 		return <tr key={`${where}:${i}`}><td>{where}</td><td>{methodName(m)}</td><td>{what}</td><td>{m.jwt ? contextText(m.jwt.context) : ''}</td></tr>
 	}))
@@ -311,13 +311,13 @@ export const ObservabilityPage: React.FC<{ client: ManagementClient, signal: Sig
 
 // ─── who I am ───────────────────────────────────────────────────────────────
 
-interface MySchemaRole { name: string, stages: string[], actions: string[], permissions: Record<string, Record<string, { read: boolean, write: boolean, relations?: boolean }>>, maxRows?: number, approval?: string, unknown?: boolean }
-interface Me { name: string, via?: string, permissions: string[], context?: Record<string, unknown>, roles: { name: string, actions: string[], unknown?: boolean }[], schemas: { path: string, view?: string, roles: MySchemaRole[] }[] }
+/** its role of λORM in a schema (view.role), and what the gateway adds to it: none of its stages, the stage of the schema */
+interface MySchemaRole { name: string, stages: string[], actions: string[], maxRows?: number, approval?: string }
+interface Me { name: string, via?: string, permissions: string[], context?: Record<string, unknown>, roles: { name: string, actions: string[], unknown?: boolean }[], schemas: { path: string, roles: MySchemaRole[] }[] }
 
 /**
  * Who the connection is in its gateway (GET /admin/me): its user (how it came in, its context), its roles of the
- * administration and, by schema, its view and its roles there with their stages, what they read and write and their
- * actions
+ * administration and, by schema, its role of λORM there with its stages and its actions
  */
 export const MeCard: React.FC<{ client: ManagementClient, fallback?: React.ReactNode }> = ({ client, fallback }) => {
 	const { t, locale } = usePrefs()
@@ -325,9 +325,6 @@ export const MeCard: React.FC<{ client: ManagementClient, fallback?: React.React
 	const me = useAdmin<Me>(client, '/admin/me')
 	if (me.error) return <>{fallback ?? <div className="dg-error" role="alert">{me.error}</div>}</>
 	if (!me.value) return null
-	const entities = (r: MySchemaRole) => r.name === 'owner'
-		? s.everyEntity
-		: Object.values(r.permissions).flatMap(p => Object.entries(p).map(([e, a]) => `${e} (${[a.read ? 'r' : '', a.write ? 'w' : ''].join('')})`)).join(', ') || '—'
 	return (
 		<section className="dg-card dg-me">
 			<h3>{t.meTitle}</h3>
@@ -339,15 +336,13 @@ export const MeCard: React.FC<{ client: ManagementClient, fallback?: React.React
 			</dl>
 			{me.value.schemas.length > 0 && (
 				<div className="dg-table-scroll"><table className="dg-table">
-					<thead><tr><th>{t.schema}</th><th>{s.view}</th><th>{s.roleName}</th><th>{s.stages}</th><th>{s.permissions}</th><th>{s.actions}</th></tr></thead>
+					<thead><tr><th>{t.schema}</th><th>{s.roleName}</th><th>{s.stages}</th><th>{s.actions}</th></tr></thead>
 					<tbody>
 						{me.value.schemas.flatMap(x => (x.roles.length ? x.roles : [undefined]).map((r, i) => (
 							<tr key={`${x.path}:${r?.name ?? ''}`} aria-label={r ? `${x.path || '/'} ${r.name}` : x.path || '/'}>
 								<td>{i === 0 && <strong>{x.path || '/'}</strong>}</td>
-								<td>{i === 0 && (x.view ?? <span className="dg-muted">{s.noView}</span>)}</td>
-								<td>{r ? <>{r.name}{r.unknown && <span className="dg-chip">{t.meUnknownRole}</span>}</> : '—'}</td>
-								<td>{r?.stages.join(', ')}</td>
-								<td className="dg-wrap">{r ? entities(r) : ''}</td>
+								<td>{r?.name ?? <span className="dg-muted">{s.noRole}</span>}</td>
+								<td>{r ? (r.stages.length ? r.stages.join(', ') : s.schemaStage) : ''}</td>
 								<td className="dg-wrap">{r?.actions.join(', ')}</td>
 							</tr>
 						)))}

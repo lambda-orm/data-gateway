@@ -50,6 +50,12 @@ beforeAll(async () => {
         - { name: id, type: integer, required: true }
         - { name: name, type: string, length: 80, required: true }
 infrastructure:
+  # the role of λORM of the user backend of ownRoles (backend.rw: reads and writes)
+  views:
+    - name: backend
+      entities: [ { name: "*" } ]
+      roles:
+        - { name: rw, entities: [ { name: "*", read: true, write: true } ] }
   mappings:
     - name: default
   sources:

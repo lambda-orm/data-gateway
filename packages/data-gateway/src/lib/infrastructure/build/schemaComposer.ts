@@ -12,6 +12,8 @@ import { McpServerPort } from '../../application/ports/input/mcpServerPort'
 import { AuditPort, ClockPort, LoggerPort, QueueEventsPort } from '../../application/ports/output/supportPorts'
 import { Auditor } from '../../application/usecases/auditor'
 import { ViewResolver } from '../../application/usecases/viewResolver'
+import { accessOfRole } from '../../domain/auth/access'
+import { ClientContext } from '../../application/auth/clientContext'
 import { ScopeResolver, scopedCommands, scopedGateway, scopedMcp } from '../../application/auth/scopedSchema'
 import { ResultCache } from '../../application/cache/resultCache'
 import { OutboxDestinationPort, OutboxDispatcher } from '../../application/outbox/outboxDispatcher'
@@ -102,10 +104,10 @@ export const composeSchema = async (input: SchemaCompositionInput, deps: { logge
 	}
 	const { settings } = input
 	const auditor = new Auditor(deps.audit, deps.clock, input.path, input.audit)
-	// the view of each caller (docs/VIEWS_BY_IDENTITY.md); one the schema doesn't have is said now and refused later
+	// the role of λORM of each caller (docs/DATA_GATEWAY_AUTHORIZATION.md §4); one the schema doesn't have is said now and refused later
 	const views = new ViewResolver(() => orm.views(), settings.view)
 	const missing = views.missing(settings.namedViews ?? [])
-	if (missing.length) logger.warn(`schema "${input.path || '/'}": the views ${missing.join(', ')} of the configuration are not in its lambdaORM.yaml: a request with one is refused (403)`)
+	if (missing.length) logger.warn(`schema "${input.path || '/'}": the roles ${missing.join(', ')} of the configuration are not in its lambdaORM.yaml (${orm.views().join(', ')}): a request with one is refused (403)`)
 	// the changes of its data, its own and those of the other replicas (docs/REPLICAS.md §3): what changed, never the data
 	const changes = new SchemaChanges()
 	orm.onDataChange(list => changes.emit(list.map((c: any) => ({
@@ -158,17 +160,19 @@ export const composeSchema = async (input: SchemaCompositionInput, deps: { logge
 		pageSize: input.pageSize,
 		maxRows: settings.mcp.maxRows
 	}, views, namedQueryTools(gateway))
-	// the view of who calls in this schema, the stage among those of its roles here, and what they give (docs/DATA_GATEWAY_AUTHORIZATION.md §4)
-	// the children of an entity (one order, its many details): what relations: true of a permission gives too. λORM names
-	// a relation by its side: the list of the children is manyToOne (details: Orders.details[]), the parent oneToMany
-	const childrenOf = (entity: string): string[] => ((orm.entities() as any[]).find(e => e.name === entity)?.relations ?? [])
-		.filter((r: any) => r.type === 'manyToOne').map((r: any) => String(r.entity))
-	const entityNames = () => (orm.entities() as any[]).map(e => String(e.name))
-	const scopes = new ScopeResolver(() => ({ path: input.path, view: settings.view, stage: settings.stage, stages: orm.stageNames(), childrenOf, entities: entityNames }))
+	// the role of who calls in this schema, the stage among those of its role, and what its role of λORM reads and writes
+	// (docs/DATA_GATEWAY_AUTHORIZATION.md §4)
+	const accessOf = (view: string) => accessOfRole(views.check(view, 'who calls') === undefined ? undefined : orm.access(view))
+	const scopes = new ScopeResolver(() => ({ path: input.path, view: settings.view, stage: settings.stage, stages: orm.stageNames(), accessOf }))
 	if (settings.stage && !orm.stageNames().includes(settings.stage)) logger.warn(`schema "${input.path || '/'}": orm.schemas[].stage "${settings.stage}" is not a stage of its lambdaORM.yaml (${orm.stageNames().join(', ')})`)
+	// the keys of the context its clients choose, each value checked with its query as default.owner (docs/DATA_GATEWAY_AUTHORIZATION.md §3.6)
+	const chosen = new ClientContext(() => settings.contextKeys ?? {}, (query, data, options) => orm.execute(query, data, options as any), deps.clock)
+	for (const [key, config] of Object.entries(settings.contextKeys ?? {})) {
+		orm.parameters(config.query).catch((error: any) => logger.warn(`schema "${input.path || '/'}": the query of the context ${key} is not valid (${error?.message ?? error}): a request with it fails`))
+	}
 	return {
-		gateway: scopedGateway(gateway, scopes),
-		mcp: scopedMcp(mcp, scopes),
+		gateway: scopedGateway(gateway, scopes, chosen),
+		mcp: scopedMcp(mcp, scopes, chosen),
 		commands: scopedCommands(commands, scopes),
 		stop: async () => {
 			await leader?.stop().catch(error => logger.error(error))

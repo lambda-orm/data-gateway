@@ -1,11 +1,10 @@
-import { AdminRoleConfig, AuthorizationConfig, EntityAccessConfig, PermissionConfig, RoleConfig, SchemaAuthorizationConfig, UserConfig, UserKeyConfig } from '../config/dataGatewayConfig'
+import { AdminRoleConfig, AuthorizationConfig, ContextKeyConfig, RoleConfig, SchemaAuthorizationConfig, UserConfig, UserKeyConfig } from '../config/dataGatewayConfig'
 import { GATEWAY_ACTIONS, Permission, SCHEMA_ACTIONS } from './permission'
-import { LOCAL_NAME, splitName } from './names'
+import { isAdminRole, isOwner, splitRole, VIEW_ROLE } from './names'
 import { EVERY_STAGE } from './roles'
-import { EVERY_ENTITY } from './access'
 
 /**
- * How the YAML (authorization) and the administration say the permissions, the roles and the users
+ * How the YAML (authorization) and the administration say the roles and the users
  * (docs/DATA_GATEWAY_AUTHORIZATION.md §3): read and checked here, for both.
  */
 
@@ -29,40 +28,7 @@ const names = (raw: unknown, at: string, issues: string[], required: boolean): s
 	return [...new Set(raw.map(String))]
 }
 
-const flag = (raw: unknown, at: string, issues: string[]): boolean => {
-	if (raw === undefined || raw === null) return false
-	if (typeof raw === 'boolean') return raw
-	if (raw === 'true' || raw === 'false') return raw === 'true'
-	issues.push(`${at} must be true or false`)
-	return false
-}
-
-const ENTITY_KEYS = ['read', 'write', 'relations']
-
-/** A permission of a schema: by entity, { read, write, relations } (Orders: { read: true, write: true, relations: true }) */
-export const readPermission = (raw: unknown, at: string, issues: string[]): PermissionConfig | undefined => {
-	const before = issues.length
-	if (!isObject(raw) || !Object.keys(raw).length) { issues.push(`${at} must say, by entity, { read, write, relations }`); return undefined }
-	// before: { schema, entities }
-	if (raw.schema !== undefined || raw.entities !== undefined) { issues.push(`${at}: a permission is of the schema it is in: by entity, { read, write, relations } (no schema nor entities)`); return undefined }
-	const entities: PermissionConfig = {}
-	for (const [entity, value] of Object.entries(raw)) {
-		const key = `${at}.${entity}`
-		if (!/^[A-Za-z0-9_.*-]+$/.test(entity)) { issues.push(`${at}: "${entity}" is not the name of an entity (or a pattern: customer*, *detail, *stage*)`); continue }
-		if (!isObject(value)) { issues.push(`${key} must be { read, write, relations }`); continue }
-		unknownKeys(value, ENTITY_KEYS, key, issues)
-		const access: EntityAccessConfig = { read: flag(value.read, `${key}.read`, issues), write: flag(value.write, `${key}.write`, issues) }
-		if (!access.read && !access.write) issues.push(`${key} gives nothing: read, write or both`)
-		if (flag(value.relations, `${key}.relations`, issues)) {
-			if (entity === EVERY_ENTITY) issues.push(`${key}.relations: '*' is every entity already`)
-			else access.relations = true
-		}
-		entities[entity] = access
-	}
-	return issues.length > before ? undefined : entities
-}
-
-const ROLE_KEYS = ['stages', 'permissions', 'actions', 'maxRows', 'approval']
+const ROLE_KEYS = ['stages', 'actions', 'maxRows', 'approval']
 
 /** actions of a list that are of the kind of role (the others: where they go) */
 const readActions = (raw: unknown, at: string, issues: string[], allowed: readonly Permission[], otherwise: string): Permission[] => {
@@ -70,7 +36,7 @@ const readActions = (raw: unknown, at: string, issues: string[], allowed: readon
 	if (raw === undefined) return actions
 	if (!Array.isArray(raw)) { issues.push(`${at} must be a list of ${allowed.join(', ')}`); return actions }
 	for (const action of raw) {
-		if (action === 'read' || action === 'write') issues.push(`${at}: ${action} is given by the permissions (by entity, read and write)`)
+		if (action === 'read' || action === 'write') issues.push(`${at}: ${action} is given by the role of λORM (infrastructure.views[].roles of the lambdaORM.yaml)`)
 		else if ([...GATEWAY_ACTIONS, ...SCHEMA_ACTIONS].includes(action) && !allowed.includes(action)) issues.push(`${at}: ${action} is ${otherwise}`)
 		else if (!allowed.includes(action)) issues.push(`${at}: "${action}" is not one of ${allowed.join(', ')}`)
 		else if (!actions.includes(action)) actions.push(action)
@@ -90,26 +56,25 @@ export const readAdminRole = (raw: unknown, at: string, issues: string[]): Admin
 	if (!actions.length && issues.length === before) issues.push(`${at}.actions must be a non empty list of ${GATEWAY_ACTIONS.join(', ')}`)
 	return issues.length > before ? undefined : { actions }
 }
-/** What a role said before 6.0 (docs/ROLE_SCOPES.md): where each thing goes now */
+/** What a role said before (docs/ROLE_SCOPES.md, and before the roles of λORM): where each thing goes now */
 const OLD_ROLE_KEYS: Record<string, string> = {
-	views: 'the views are of the user (authorization.users.<name>.views: <schema>.<view>) or of its token',
-	view: 'the views are of the user (authorization.users.<name>.views: <schema>.<view>) or of its token',
+	permissions: 'what a role reads and writes is of its role of λORM (infrastructure.views[].roles of the lambdaORM.yaml): the key of the role is its name there (view.role)',
+	views: 'the view is part of the role: its key is the name of the role of λORM (view.role), and a user has it as <schema>.<view>.<role>',
+	view: 'the view is part of the role: its key is the name of the role of λORM (view.role), and a user has it as <schema>.<view>.<role>',
 	schemas: 'a role is of the schema it is in (orm.schemas[].authorization.roles)',
 	scope: 'the permissions of a role count in its stages',
 	locked: 'everything can be changed from the administration (with the action roles)'
 }
 
-/** A role of a schema: { stages, permissions, actions, maxRows, approval } */
+/** What the gateway adds to a role of λORM of a schema: { stages, actions, maxRows, approval } */
 export const readRole = (raw: unknown, at: string, issues: string[]): RoleConfig | undefined => {
 	const before = issues.length
-	if (!isObject(raw)) { issues.push(`${at} must be { stages, permissions, actions }`); return undefined }
+	if (!isObject(raw)) { issues.push(`${at} must be { stages, actions, maxRows, approval }`); return undefined }
 	for (const [key, where] of Object.entries(OLD_ROLE_KEYS)) if (raw[key] !== undefined) issues.push(`${at}.${key}: ${where}`)
 	unknownKeys(raw, [...ROLE_KEYS, ...Object.keys(OLD_ROLE_KEYS)], at, issues)
-	const stages = names(raw.stages, `${at}.stages`, issues, true) ?? []
-	const permissions = names(raw.permissions, `${at}.permissions`, issues, false) ?? []
+	const stages = names(raw.stages, `${at}.stages`, issues, false)
 	const actions = readActions(raw.actions, `${at}.actions`, issues, SCHEMA_ACTIONS, 'of a role of the administration (authorization.roles)')
-	if (!permissions.length && !actions.length) issues.push(`${at} gives nothing: permissions, actions or both`)
-	const role: RoleConfig = { stages, permissions, actions }
+	const role: RoleConfig = { ...(stages ? { stages } : {}), actions }
 	if (raw.maxRows !== undefined) {
 		if (!Number.isInteger(Number(raw.maxRows)) || Number(raw.maxRows) < 1) issues.push(`${at}.maxRows must be an integer, 1 or more`)
 		else role.maxRows = Number(raw.maxRows)
@@ -121,7 +86,7 @@ export const readRole = (raw: unknown, at: string, issues: string[]): RoleConfig
 	return issues.length > before ? undefined : role
 }
 
-const USER_KEYS = ['views', 'roles', 'context', 'password', 'keys']
+const USER_KEYS = ['roles', 'context', 'password', 'keys']
 
 /** The hash of a password kept by the gateway: scrypt$<salt>$<hash> (base64url) */
 export const isPasswordHash = (value: string): boolean => /^scrypt\$[A-Za-z0-9_-]+\$[A-Za-z0-9_-]+$/.test(value)
@@ -158,29 +123,25 @@ const readContext = (raw: unknown, at: string, issues: string[]): Record<string,
 	return Object.keys(context).length ? context : undefined
 }
 
+/** <schema>.<view>[.<role>]: some prefix, a dot, and a role of λORM (the schema is known later: splitRole) */
+const SCHEMA_ROLE = /^.+\.[A-Za-z_][A-Za-z0-9_-]{0,199}$/
+
 /**
- * A user: { view, roles, context, password, keys }. stored: of the state of the gateway (its keys may be kept as their
+ * A user: { roles, context, password, keys }. stored: of the state of the gateway (its keys may be kept as their
  * hash); in the YAML a password or a key without its value (a variable not given) stops the gateway.
  */
 export const readUser = (raw: unknown, at: string, issues: string[], stored = false): UserConfig | undefined => {
 	const before = issues.length
-	if (!isObject(raw)) { issues.push(`${at} must be { views, roles, context, password, keys }`); return undefined }
-	if (raw.view !== undefined) issues.push(`${at}.view: a user has a view by schema: views: [<schema>.<view>]`)
-	unknownKeys(raw, [...USER_KEYS, 'view'], at, issues)
-	const views = names(raw.views, `${at}.views`, issues, false) ?? []
-	const schemas = new Set<string>()
-	for (const view of views) {
-		const q = splitName(view)
-		if (!q || !LOCAL_NAME.test(q.name)) { issues.push(`${at}.views: "${view}" is not <schema>.<view>`); continue }
-		if (schemas.has(q.schema)) issues.push(`${at}.views: two views of the schema "${q.schema || '/'}" (one by schema)`)
-		schemas.add(q.schema)
+	if (!isObject(raw)) { issues.push(`${at} must be { roles, context, password, keys }`); return undefined }
+	for (const key of ['views', 'view']) {
+		if (raw[key] !== undefined) issues.push(`${at}.${key}: the view is part of the role of each schema: roles: [<schema>.<view>.<role>] (ilusor.crm.company, northwind.default)`)
 	}
+	unknownKeys(raw, [...USER_KEYS, 'views', 'view'], at, issues)
 	const roles = names(raw.roles, `${at}.roles`, issues, false) ?? []
 	for (const role of roles) {
-		const q = splitName(role)
-		if (q ? !LOCAL_NAME.test(q.name) : !NAME.test(role)) issues.push(`${at}.roles: "${role}" is not <schema>.<role> nor a role of the administration`)
+		if (isAdminRole(role) ? !NAME.test(role) : !SCHEMA_ROLE.test(role)) issues.push(`${at}.roles: "${role}" is not <schema>.<view>.<role> nor a role of the administration`)
 	}
-	const user: UserConfig = { views, roles }
+	const user: UserConfig = { roles }
 	const context = readContext(raw.context, `${at}.context`, issues)
 	if (context) user.context = context
 	if (raw.password !== undefined) {
@@ -198,7 +159,7 @@ const readSection = <T>(raw: unknown, at: string, issues: string[], read: (value
 	if (raw === undefined || raw === null) return section
 	if (!isObject(raw)) { issues.push(`${at} must be an object (by name)`); return section }
 	for (const [name, value] of Object.entries(raw)) {
-		if (!pattern.test(name)) { issues.push(`${at}: "${name}" is not a name (${pattern === NAME ? 'letters, digits and _ . : @ -' : 'letters, digits and _ -, no dots'})`); continue }
+		if (!pattern.test(name)) { issues.push(`${at}: "${name}" is not a name (${pattern === NAME ? 'letters, digits and _ . : @ -' : 'a role of λORM: view.role, or a view'})`); continue }
 		const item = read(value, `${at}.${name}`, issues)
 		if (item) section[name] = item
 	}
@@ -218,38 +179,50 @@ export const readAuthorization = (raw: unknown, issues: string[]): Authorization
 	return authorization
 }
 
-/** orm.schemas[].authorization: { permissions, roles } */
+const readContextKey = (raw: unknown, at: string, issues: string[]): ContextKeyConfig | undefined => {
+	const before = issues.length
+	if (!isObject(raw)) { issues.push(`${at} must be { query, ttl }`); return undefined }
+	unknownKeys(raw, ['query', 'ttl'], at, issues)
+	if (typeof raw.query !== 'string' || !raw.query.trim()) issues.push(`${at}.query must be the query that says whether the value is of who calls (with value and context)`)
+	const ttl = raw.ttl === undefined ? 60 : Number(raw.ttl)
+	if (!Number.isInteger(ttl) || ttl < 0) issues.push(`${at}.ttl must be the seconds its answer is kept (an integer, 0 or more)`)
+	return issues.length > before ? undefined : { query: String(raw.query).trim(), ttl }
+}
+
+/** orm.schemas[].authorization: { roles (by role of λORM), context } */
 export const readSchemaAuthorization = (raw: unknown, at: string, issues: string[]): SchemaAuthorizationConfig | undefined => {
 	if (raw === undefined || raw === null) return undefined
-	if (!isObject(raw)) { issues.push(`${at} must be an object: { permissions, roles }`); return undefined }
-	unknownKeys(raw, ['permissions', 'roles'], at, issues)
-	const permissions = readSection(raw.permissions, `${at}.permissions`, issues, readPermission, LOCAL_NAME)
-	if (isObject(raw.roles) && raw.roles.owner !== undefined) issues.push(`${at}.roles.owner: owner is the role of every schema, with everything (it is not defined)`)
-	const roles = readSection(isObject(raw.roles) ? Object.fromEntries(Object.entries(raw.roles).filter(([n]) => n !== 'owner')) : raw.roles, `${at}.roles`, issues, readRole, LOCAL_NAME)
+	if (!isObject(raw)) { issues.push(`${at} must be an object: { roles, context }`); return undefined }
+	if (raw.permissions !== undefined) issues.push(`${at}.permissions: what a role reads and writes is of its role of λORM (infrastructure.views[].roles of the lambdaORM.yaml)`)
+	unknownKeys(raw, ['roles', 'context', 'permissions'], at, issues)
+	const owners = isObject(raw.roles) ? Object.keys(raw.roles).filter(isOwner) : []
+	for (const owner of owners) issues.push(`${at}.roles.${owner}: default (default.owner) is the role of every schema, with everything (it is not configured)`)
+	const roles = readSection(isObject(raw.roles) ? Object.fromEntries(Object.entries(raw.roles).filter(([n]) => !isOwner(n))) : raw.roles, `${at}.roles`, issues, readRole, VIEW_ROLE)
 	for (const [name, role] of Object.entries(roles)) {
-		const missing = role.permissions.filter(p => !permissions[p])
-		if (missing.length) issues.push(`${at}.roles.${name}.permissions: ${missing.join(', ')} ${missing.length > 1 ? 'are' : 'is'} not in ${at}.permissions`)
-		if (role.stages.includes(EVERY_STAGE) && role.stages.length > 1) issues.push(`${at}.roles.${name}.stages: '*' is every stage already`)
+		if (role.stages?.includes(EVERY_STAGE) && role.stages.length > 1) issues.push(`${at}.roles.${name}.stages: '*' is every stage already`)
 	}
-	return { permissions, roles }
+	const context = readSection(raw.context, `${at}.context`, issues, readContextKey, /^[A-Za-z_][A-Za-z0-9_]*$/)
+	return { roles, context }
 }
 
 /**
- * What the users say of the rest: their roles and views of schemas the gateway has, a key of one user only. issues stop
- * the gateway; warnings are said (a role may come from the state of the gateway).
+ * What the users say of the rest: their roles of schemas the gateway has (one by schema), a key of one user only. issues
+ * stop the gateway; warnings are said (a role may come from the state of the gateway).
  */
-export const crossCheck = (authorization: AuthorizationConfig, schemas: Record<string, SchemaAuthorizationConfig | undefined> | undefined, issues: string[], warnings: string[]): void => {
+export const crossCheck = (authorization: AuthorizationConfig, schemas: Record<string, SchemaAuthorizationConfig | undefined> | undefined, issues: string[], warnings: string[], complete = true): void => {
+	const paths = Object.keys(schemas ?? {})
 	for (const [name, user] of Object.entries(authorization.users)) {
-		const missing = user.roles.filter(role => {
-			const q = splitName(role)
-			if (!q) return !authorization.roles[role]
-			// owner: the role of every schema
-			return q.name !== 'owner' && schemas !== undefined && !schemas[q.schema]?.roles[q.name]
-		})
+		const missing = user.roles.filter(role => isAdminRole(role) && !authorization.roles[role])
 		if (missing.length) warnings.push(`the user "${name}" has the roles ${missing.join(', ')}, which the configuration doesn't have (they may come from the state of the gateway)`)
-		if (schemas) {
-			const unknown = user.views.filter(v => !(splitName(v)!.schema in schemas))
-			if (unknown.length) warnings.push(`the user "${name}" has the views ${unknown.join(', ')} of schemas orm.schemas doesn't have`)
+		if (!schemas) continue
+		const bySchema = new Map<string, string[]>()
+		for (const role of user.roles.filter(r => !isAdminRole(r))) {
+			const q = splitRole(role, paths)
+			if (!q) { if (complete) warnings.push(`the user "${name}" has the role ${role}, of a schema orm.schemas doesn't have`); continue }
+			bySchema.set(q.schema, [...(bySchema.get(q.schema) ?? []), q.name])
+		}
+		for (const [schema, list] of bySchema) {
+			if (list.length > 1) issues.push(`the user "${name}" has two roles of the schema "${schema || '/'}" (${list.join(', ')}): one by schema`)
 		}
 	}
 	const owners = new Map<string, string>()

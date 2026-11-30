@@ -333,20 +333,22 @@ export class AdminService {
 	// ─── the schema ──────────────────────────────────────────────────────────
 
 	/**
-	 * The views and the stages of every schema served, as its lambdaORM.yaml names them (what a role may be given in
-	 * it: docs/DATA_GATEWAY_AUTHORIZATION.md). Who asks is checked by the caller (the permission roles); a schema whose file can't
-	 * be read, none.
+	 * What each schema served has, as its lambdaORM.yaml names it (docs/DATA_GATEWAY_AUTHORIZATION.md §8): its roles of
+	 * λORM (view.role, a view without roles, default: what a user may be given there), its stages and entities. Who asks
+	 * is checked by the caller (the action roles); a schema whose file can't be read, none.
 	 */
-	/** what each schema has, for its roles and permissions (docs/DATA_GATEWAY_AUTHORIZATION.md §8): views, stages, entities */
-	public async scopes (): Promise<{ path: string, views: string[], stages: string[], entities: string[] }[]> {
+	public async scopes (): Promise<{ path: string, roles: string[], stages: string[], entities: string[] }[]> {
 		const names = (list: unknown): string[] => Array.isArray(list) ? list.map((x: any) => x?.name).filter((n: unknown): n is string => typeof n === 'string' && !!n) : []
 		return Promise.all(this.schemas().map(async s => {
 			const file = await this.store.read(s.workspace, SCHEMA_FILE).catch(() => undefined)
 			let doc: any
 			try { doc = file ? this.yaml.parse(file.text) : undefined } catch { doc = undefined }
-			const views = names(doc?.infrastructure?.views)
+			const views: any[] = Array.isArray(doc?.infrastructure?.views) ? doc.infrastructure.views : []
+			// a view with roles, by view.role (its roles are what a query names); one without, by its name
+			const roles = views.filter(v => typeof v?.name === 'string' && v.name && v.name !== 'default')
+				.flatMap(v => { const own = names(v.roles); return own.length ? own.map(r => `${v.name}.${r}`) : [v.name] })
 			const entities = (Array.isArray(doc?.domain?.entities) ? doc.domain.entities : []).filter((e: any) => !e?.abstract).map((e: any) => e?.name).filter((n: unknown): n is string => typeof n === 'string' && !!n)
-			return { path: s.path, views: views.includes('default') ? views : ['default', ...views], stages: names(doc?.infrastructure?.stages), entities }
+			return { path: s.path, roles: ['default', ...roles], stages: names(doc?.infrastructure?.stages), entities }
 		}))
 	}
 

@@ -24,6 +24,8 @@ export const requiredPermissions = (operation: Operation, writes = false): Permi
 		return writes ? ['queue', 'write'] : ['queue']
 	case 'executeScript':
 		return ['script']
+	case 'stageExport':
+		return ['stageExport']
 	case 'stageImport':
 		return ['stageImport']
 	case 'stagePush':
@@ -34,6 +36,12 @@ export const requiredPermissions = (operation: Operation, writes = false): Permi
 	default:
 		return ['read']
 	}
+}
+
+/** (crm.company, stage default): its role of λORM and its stage */
+const where = (principal: Principal): string => {
+	const parts = [principal.view && principal.view !== 'default' ? principal.view : '', principal.stage ? `stage ${principal.stage}` : ''].filter(Boolean)
+	return parts.length ? ` (${parts.join(', ')})` : ''
 }
 
 /** Throws 403 (ForbiddenError) naming the first permission the principal lacks. */
@@ -47,8 +55,9 @@ export const authorize = (principal: Principal, operation: Operation, writes = f
 
 /**
  * A query, entity by entity (docs/DATA_GATEWAY_AUTHORIZATION.md §6): first the action of its operation (queue), then
- * what it does with each entity against what the principal may in its stage; 403 with all that is missing. A principal
- * without access by entity (a test, adapter none) has it for every entity by its permissions read and write.
+ * what it does with each sentence against what its role of λORM reads and writes; 403 with all that is missing (λORM
+ * checks the rest when it builds the sentence). A principal without access by entity (a test, adapter none) has it for
+ * every entity by its permissions read and write.
  */
 export const authorizeQuery = (principal: Principal, operation: 'execute' | 'executeQueued' | 'plan', query: { writes: boolean, needs: QueryNeeds }): void => {
 	if (operation === 'executeQueued' && !principal.permissions.has('queue')) throw forbidden(principal.name, 'queue')
@@ -62,7 +71,7 @@ export const authorizeQuery = (principal: Principal, operation: 'execute' | 'exe
 	// a query whose sentences could not be read is a write of nothing known: it needs some write
 	if (!Object.keys(query.needs).length && query.writes && !principal.permissions.has('write')) missing.push('write')
 	if (missing.length) {
-		throw new GatewayError(403, 'ForbiddenError', `"${principal.name}" may not ${missing.join(', ')}${principal.stage ? ` (stage ${principal.stage})` : ''}`)
+		throw new GatewayError(403, 'ForbiddenError', `"${principal.name}" may not ${missing.join(', ')}${where(principal)}`)
 	}
 }
 
@@ -73,6 +82,6 @@ export const authorizeEntity = (principal: Principal, entity: string, usage: Usa
 		return
 	}
 	if (!canUse(principal.access, entity, usage)) {
-		throw new GatewayError(403, 'ForbiddenError', `"${principal.name}" may not ${usage} ${entity}${principal.stage ? ` (stage ${principal.stage})` : ''}`)
+		throw new GatewayError(403, 'ForbiddenError', `"${principal.name}" may not ${usage} ${entity}${where(principal)}`)
 	}
 }

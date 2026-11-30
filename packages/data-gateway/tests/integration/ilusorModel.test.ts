@@ -39,16 +39,12 @@ orm:
     - path: ''
       env:
 ${CONNECTIONS.map(name => `        ${name}: '${unreachable(name)}'`).join('\n')}
-      authorization:
-        permissions:
-          lectura: { '*': { read: true } }
-        roles:
-          reader: { stages: [ '*' ], permissions: [ lectura ] }
 runtime: { checkConnections: false }
 logger: { level: error }
 authorization:
   users:
-    reader: { views: [ /.default ], roles: [ /.reader ], keys: [ { name: reader, value: reader-key } ] }
+    # the model of Ilusor has no views here: the domain (it only reads the schema, plans and errors)
+    reader: { roles: [ /.default ], keys: [ { name: reader, value: reader-key } ] }
 authentication:
   adapter: local
   type: apikey

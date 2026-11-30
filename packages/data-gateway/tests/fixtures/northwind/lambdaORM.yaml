@@ -108,6 +108,22 @@ domain:
       to: id
       target: orderDetails
 infrastructure:
+  # what the users of the tests may do (docs/DATA_GATEWAY_AUTHORIZATION.md): their role is <schema>.app.<role>
+  views:
+  - name: app
+    entities:
+    - { name: "*" }
+    roles:
+    - name: reader
+      entities:
+      - { name: "*", read: true }
+    - name: writer
+      entities:
+      - { name: "*", read: true, write: true }
+    # they read, as reader: each one with actions of its own in the gateway
+    - { name: admin, extends: reader, entities: [] }
+    - { name: analyst, extends: reader, entities: [] }
+    - { name: modeler, extends: reader, entities: [] }
   mappings:
   - name: default
   sources:

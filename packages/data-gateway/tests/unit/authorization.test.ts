@@ -36,7 +36,8 @@ describe('authorization policy', () => {
 		expect(requiredPermissions('executeQueued', true)).toEqual(['queue', 'write'])
 		expect(requiredPermissions('executeScript')).toEqual(['script'])
 		expect(requiredPermissions('stageImport')).toEqual(['stageImport'])
-		expect(requiredPermissions('stageExport')).toEqual(['read'])
+		// an export copies every row: not a read of a role of λORM (docs/DATA_GATEWAY_AUTHORIZATION.md §6)
+		expect(requiredPermissions('stageExport')).toEqual(['stageExport'])
 	})
 
 	test('a missing permission answers 403 naming the credential and the permission', () => {

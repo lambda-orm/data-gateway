@@ -17,10 +17,8 @@ export interface Principal {
 	 * read. From the identity (the claims of a token), never from the request.
 	 */
 	readonly context?: Record<string, unknown>
-	/** The view of λORM it sees in the schema of its request (the facade of the schema puts it, from its views) */
+	/** Its role of λORM in the schema of its request, the options.view (view.role; the facade of the schema puts it, from its role there) */
 	readonly view?: string
-	/** its views, one by schema (<schema>.<view>): of its user or of its token; none (adapter none, a test), the one of each schema */
-	readonly views?: readonly string[]
 	/** how it came in: an API key, user and password, a JWT (docs/DATA_GATEWAY_AUTHORIZATION.md §2) */
 	readonly via?: 'apikey' | 'bearer' | 'basic' | 'jwt' | 'session'
 	/** the key it came in with (its name, never its value) */
@@ -34,11 +32,11 @@ export interface Principal {
 	readonly expiresAt?: number
 	/** its writes wait for a person to approve them (docs/MUTATION_APPROVAL.md): of its roles */
 	readonly approval?: 'writes'
-	/** the names of its roles: of its user or of the claim of its token */
+	/** the names of its roles (one by schema, <schema>.<view>.<role>, and of the administration): of its user or of the claim of its token */
 	readonly roles?: readonly string[]
 	/**
-	 * its roles as they apply in the schema it calls (the edge fills them: it knows the schema); the facade of the schema
-	 * chooses with them the stage, and its access and its permissions become those of the roles of that stage
+	 * its role as it applies in the schema it calls (the edge fills it: it knows the schema); the facade of the schema
+	 * chooses with it the stage, and its access and its permissions become those of its role
 	 */
 	readonly grants?: readonly RoleGrant[]
 	/** the stage of λORM of the request, once chosen */

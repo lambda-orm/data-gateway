@@ -73,10 +73,12 @@ public final class Conformance {
 	/** How a credential of a case is sent: an API key, or a token */
 	static GatewayOptions credentialOf(String name) {
 		return switch (name) {
-			case "jwtReader" -> GatewayOptions.builder().token(jwt("jwt-reader", List.of("northwind.reader"), 600, Map.of("views", List.of("northwind.default")))).build();
-			case "jwtBackend" -> GatewayOptions.builder().token(jwt("jwt-backend", List.of("northwind.backend"), 600, Map.of("views", List.of("northwind.default")))).build();
-			case "jwtExpired" -> GatewayOptions.builder().token(jwt("jwt-reader", List.of("northwind.reader"), -120, Map.of("views", List.of("northwind.default")))).build();
-			case "jwtSales" -> GatewayOptions.builder().token(jwt("jwt-sales", List.of("northwind.sales"), 600, Map.of("views", List.of("northwind.sales"), "country", "Germany"))).build();
+			case "jwtReader" -> GatewayOptions.builder().token(jwt("jwt-reader", List.of("northwind.shop.reader"), 600, Map.of())).build();
+			case "jwtBackend" -> GatewayOptions.builder().token(jwt("jwt-backend", List.of("northwind.shop.backend"), 600, Map.of())).build();
+			case "jwtExpired" -> GatewayOptions.builder().token(jwt("jwt-reader", List.of("northwind.shop.reader"), -120, Map.of())).build();
+			case "jwtSales" -> GatewayOptions.builder().token(jwt("jwt-sales", List.of("northwind.sales.reader"), 600, Map.of("country", "Germany"))).build();
+			case "jwtSeller" -> GatewayOptions.builder().token(jwt("jwt-seller", List.of("northwind.shop.seller"), 600, Map.of("country", "Germany"))).build();
+			case "jwtCustomer" -> GatewayOptions.builder().token(jwt("jwt-customer", List.of("northwind.shop.customer"), 600, Map.of("country", "Germany"))).build();
 			case "backend" -> GatewayOptions.builder().apiKey("conformance-backend-key").build();
 			default -> GatewayOptions.builder().apiKey("conformance-reader-key").build();
 		};
