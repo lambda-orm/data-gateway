@@ -5,6 +5,7 @@ import { DataGatewayPort, RequestContext, ScopeInfo } from '../ports/input/dataG
 import { McpServerPort } from '../ports/input/mcpServerPort'
 import { grantsFor } from './authorizationCatalog'
 import { ClientContext } from './clientContext'
+import { toolError } from '../mcp/resultSerializer'
 
 /** What the client asked for: its stage (in the options of its request, or the stage of a command); never its view */
 export interface Asked { stage?: string }
@@ -113,10 +114,23 @@ export const scopedGateway = (gateway: DataGatewayPort, scopes: ScopeResolver, c
 	return new Proxy(gateway, { get: (target, key, receiver) => typeof key === 'string' && scoped.has(key) ? scoped.get(key) : Reflect.get(target, key, receiver) })
 }
 
-/** The MCP server of a schema: an agent doesn't choose, its roles' defaults */
-export const scopedMcp = (mcp: McpServerPort, scopes: ScopeResolver): McpServerPort => {
+/**
+ * The MCP server of a schema: an agent doesn't choose its stage (its role's default); the keys of the context its schema
+ * lets the client choose, in the options of a tool (orm_execute…), join the context of its identity, checked (a refusal,
+ * an error of the tool)
+ */
+export const scopedMcp = (mcp: McpServerPort, scopes: ScopeResolver, chosen?: ClientContext): McpServerPort => {
 	const scoped = new Map<string, unknown>()
-	for (const op of MCP_OPERATIONS) scoped.set(op, async (ctx: RequestContext, ...args: unknown[]) => (mcp as any)[op](scopes.ctx(ctx, {}), ...args))
+	for (const op of MCP_OPERATIONS) {
+		scoped.set(op, async (ctx: RequestContext, ...args: unknown[]) => {
+			const inScope = scopes.ctx(ctx, {})
+			if (op !== 'callTool' || !chosen?.any) return (mcp as any)[op](inScope, ...args)
+			const asked = optionsOf((args[1] as { options?: unknown } | undefined)?.options).context
+			let principal
+			try { principal = await chosen.merge(inScope.principal, asked) } catch (error) { return toolError(error) }
+			return mcp.callTool({ ...inScope, principal }, args[0] as string, args[1] as Record<string, unknown> | undefined)
+		})
+	}
 	return new Proxy(mcp, { get: (target, key, receiver) => typeof key === 'string' && scoped.has(key) ? scoped.get(key) : Reflect.get(target, key, receiver) })
 }
 

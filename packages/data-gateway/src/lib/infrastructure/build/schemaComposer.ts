@@ -172,7 +172,7 @@ export const composeSchema = async (input: SchemaCompositionInput, deps: { logge
 	}
 	return {
 		gateway: scopedGateway(gateway, scopes, chosen),
-		mcp: scopedMcp(mcp, scopes),
+		mcp: scopedMcp(mcp, scopes, chosen),
 		commands: scopedCommands(commands, scopes),
 		stop: async () => {
 			await leader?.stop().catch(error => logger.error(error))

@@ -6,7 +6,7 @@ import { accessOfRole, missingAccess } from '../../src/lib/domain/auth/access'
 import { resolveScope, RoleGrant } from '../../src/lib/domain/auth/roles'
 import { namesIn, qualify, roleIn, splitRole } from '../../src/lib/domain/auth/names'
 import { principal } from '../../src/lib/domain/auth/principal'
-import { askedOf, contextAskedOf, ScopeResolver } from '../../src/lib/application/auth/scopedSchema'
+import { askedOf, contextAskedOf, ScopeResolver, scopedMcp } from '../../src/lib/application/auth/scopedSchema'
 import { ClientContext } from '../../src/lib/application/auth/clientContext'
 import { requestOptions } from '../../src/lib/application/usecases/requestOptions'
 import { AccessAdmin } from '../../src/lib/application/auth/accessAdmin'
@@ -121,6 +121,17 @@ describe('the context its client chooses (docs/DATA_GATEWAY_AUTHORIZATION.md §3
 	test('a value not of who calls, 403; one that is not a text nor a number, 400', async () => {
 		await expect(chosen.merge(ana, { locationId: 9 })).rejects.toMatchObject({ status: 403, message: '"ana" may not use the context locationId = 9' })
 		await expect(chosen.merge(ana, { locationId: { $ne: 1 } })).rejects.toMatchObject({ status: 400 })
+	})
+
+	test('over MCP: the options of a tool; a refusal, an error of the tool', async () => {
+		const seen: unknown[] = []
+		const mcp = { callTool: async (ctx: any) => { seen.push(ctx.principal.context); return { content: [], isError: false } } } as any
+		const scopes = new ScopeResolver(() => ({ path: 'shop', stages: ['default'] }))
+		const served = scopedMcp(mcp, scopes, chosen)
+		const ctx = { principal: { ...principal('ana', ['read']), context: { customerId: 'c1' } }, transport: 'mcpHttp' }
+		await served.callTool(ctx, 'orm_execute', { query: 'x', options: { context: { locationId: 8 } } })
+		expect(seen).toEqual([{ customerId: 'c1', locationId: 8 }])
+		expect(await served.callTool(ctx, 'orm_execute', { query: 'x', options: { context: { locationId: 9 } } })).toMatchObject({ isError: true })
 	})
 
 	test('a key it doesn\'t declare, or one of the identity: the gateway\'s (R2)', async () => {
