@@ -3,7 +3,7 @@
 	"version": "0.5.0",
 	"description": "React components to write, check and run λORM queries against a λORM data-gateway",
 	"author": "Flavio Lionel Rita <flaviolrita@proton.me>",
-	"license": "MIT",
+	"license": "PolyForm-Noncommercial-1.0.0",
 	"main": "./build/lib/index.cjs",
 	"module": "./build/lib/index.js",
 	"types": "./build/lib/index.d.ts",
@@ -65,6 +65,6 @@
 		"typescript": "5.8.3",
 		"vite": "6.3.5",
 		"vitest": "3.1.4",
-		"@lambdaorm/base": "^3.11.1"
+		"@lambdaorm/base": "^4.0.0"
 	}
 }

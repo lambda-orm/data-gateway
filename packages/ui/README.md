@@ -1,7 +1,7 @@
 # @lambdaorm/ui
 
 [![npm version](https://img.shields.io/npm/v/@lambdaorm/ui.svg)](https://www.npmjs.com/package/@lambdaorm/ui)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
+[![License: PolyForm Noncommercial](https://img.shields.io/badge/License-PolyForm%20Noncommercial-yellow.svg)](https://polyformproject.org/licenses/noncommercial/1.0.0)
 
 **Documentation:** [lambda-orm.github.io/wiki](https://lambda-orm.github.io/wiki) (English, Deutsch, Español, Português)
 
@@ -123,4 +123,5 @@ npm test        # Vitest + Testing Library
 
 ## License
 
-MIT
+[PolyForm Noncommercial License 1.0.0](../../LICENSE): free for any noncommercial purpose; a commercial use needs a
+commercial license (flaviolrita@proton.me).
