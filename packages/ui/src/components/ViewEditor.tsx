@@ -206,14 +206,30 @@ export const ViewEditor: React.FC<ViewEditorProps> = ({ kind, element, onChange,
 	}
 
 	const candidates = [...new Set([...offered, ...known])].filter(n => !entities.some(e => e.name === n)).sort()
-	// in the diagram: the entities it names and, in a view, the childs they bring
-	const byChilds = useMemo(() => {
-		const map = new Map<string, string>()
-		if (view) for (const e of entities) if (e.childs && known.has(e.name)) for (const c of childsOf(domainEntities, e.name)) if (!entities.some(x => x.name === c) && !map.has(c)) map.set(c, e.name)
+	// in the diagram: the entities it names and, not named, the ones a pattern brings (not an abstract one) and, in a
+	// view, the childs of one; each says what brings it
+	const brought = useMemo(() => {
+		const map = new Map<string, { via: string, of: string, kind: 'pattern' | 'childs' }>()
+		const named = new Set(entities.map(e => e.name))
+		const concrete = domainEntities.filter((d: Json) => typeof d?.name === 'string' && d.abstract !== true).map((d: Json) => d.name as string)
+		for (const e of entities) {
+			if (isPattern(e.name) && !(e as Json).exclude) for (const n of concrete) if (!named.has(n) && !map.has(n) && matches(e.name, n)) map.set(n, { via: e.name, of: e.name, kind: 'pattern' })
+		}
+		if (view) {
+			for (const e of entities) {
+				if (!e.childs || !known.has(e.name)) continue
+				for (const c of childsOf(domainEntities, e.name)) if (!named.has(c) && !map.has(c)) map.set(c, { via: `childs: ${e.name}`, of: e.name, kind: 'childs' })
+			}
+		}
 		return map
 	}, [entities, domainEntities, view])
-	const drawn = [...entities.map(e => e.name).filter(n => known.has(n)), ...byChilds.keys()]
-	const patterns = entities.map(e => e.name).filter(isPattern)
+	const drawn = [...entities.map(e => e.name).filter(n => known.has(n)), ...brought.keys()]
+	const empties = entities.map(e => e.name).filter(n => isPattern(n) && ![...brought.values()].some(b => b.kind === 'pattern' && b.of === n))
+	// a brought one has what its pattern says of its properties (a childs one, every one)
+	const chosenAll = Object.fromEntries([
+		...[...brought].map(([n, b]) => { const of = b.kind === 'pattern' ? entities.find(e => e.name === b.of) : undefined; return [n, of && props(of).length ? fieldsOf(n).filter(f => has(of, f)) : []] }),
+		...entities.map(e => [e.name, chosenOf(e)])
+	])
 	const selected = selection ? entities.find(e => e.name === selection.entity) : undefined
 	const expressionVariables = (entity: string) => [...fieldsOf(entity), 'context']
 
@@ -339,10 +355,10 @@ export const ViewEditor: React.FC<ViewEditorProps> = ({ kind, element, onChange,
 					<button type="button" className="lw-icon" aria-label={m.gridCollapse} title={m.gridCollapse} aria-expanded onClick={() => setGrid(g => ({ ...g, collapsed: true }))}>»</button>
 				</div>
 				{!selection && <p className="lw-type">{view ? m.viewChooseHint : m.roleChooseHint}</p>}
-				{selection && !selected && byChilds.has(selection.entity) && (
+				{selection && !selected && brought.has(selection.entity) && (
 					<>
 						<h4>{selection.entity}</h4>
-						<p className="lw-type">{format(m.viewByChilds, { name: byChilds.get(selection.entity)! })}</p>
+						<p className="lw-type">{format(brought.get(selection.entity)!.kind === 'pattern' ? m.viewByPattern : m.viewByChilds, { name: brought.get(selection.entity)!.of })}</p>
 						{editable && <button type="button" onClick={() => add([selection.entity])}>{m.roleAddEntity}</button>}
 					</>
 				)}
@@ -413,10 +429,10 @@ export const ViewEditor: React.FC<ViewEditorProps> = ({ kind, element, onChange,
 					)}
 					{tab === 'diagram' && (
 						<>
-							{patterns.length > 0 && <p className="lw-type">{format(m.rolePatterns, { names: patterns.join(', ') })}</p>}
+							{empties.length > 0 && <p className="lw-type">{format(m.rolePatterns, { names: empties.join(', ') })}</p>}
 							{api && drawn.length > 0 && (
 								<DomainDiagram key="drawn" api={api} schema={schema} theme={theme} locale={locale as Locale | undefined} entities={drawn} detail="all" height={480} layout={layout}
-									fieldSelection={{ chosen: Object.fromEntries(entities.map(e => [e.name, chosenOf(e)])), onToggle: toggleField, onToggleAll: toggleAll }}
+									fieldSelection={{ chosen: chosenAll, onToggle: toggleField, onToggleAll: toggleAll }} via={Object.fromEntries([...brought].map(([n, b]) => [n, b.via]))}
 									onAddEntities={editable ? names => add(names) : undefined} childsOf={childs}
 									onRemoveEntity={editable ? name => { if (entities.some(e => e.name === name)) remove(name) } : undefined}
 									onSelectEntity={entity => setSelection({ entity })} onSelectField={(entity, field) => setSelection({ entity, field })} selection={selection} />

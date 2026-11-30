@@ -101,6 +101,21 @@ describe('the form of a view', () => {
 		await waitFor(() => expect(seen.at(-1).entities.map((e: any) => e.name)).toEqual(['Orders', 'Lines', 'LineTaxes']))
 	})
 
+	test('the diagram: what a pattern or childs bring is drawn too, its header says what brings it', async () => {
+		render(<Harness initial={{ name: 'crm', entities: [{ name: 'Customers', childs: true }, { name: 'Line*' }, { name: 'Nothing*' }] }} editable={false} seen={[]} />)
+		fireEvent.click(screen.getByRole('tab', { name: 'Diagram' }))
+		await screen.findByRole('button', { name: 'LineTaxes: header' })
+		const via = (name: string) => document.querySelector(`[data-entity="${name}"] .lw-entity-via`)?.textContent?.trim()
+		expect(via('Customers')).toBeUndefined()
+		expect(via('Orders')).toBe('‹childs: Customers›')
+		expect(via('Lines')).toBe('‹Line*›')
+		expect(via('LineTaxes')).toBe('‹Line*›')
+		// a pattern that finds nothing says so
+		expect(screen.getByText('Patterns that find no entity of the domain: Nothing*')).toBeTruthy()
+		fireEvent.click(screen.getByRole('button', { name: 'Lines: header' }))
+		expect(grid().textContent).toContain('In it by the pattern Line*.')
+	})
+
 	test('the property grid folds and unfolds, and is resized (its edge dragged, or the arrows on it)', () => {
 		render(<Harness initial={{ name: 'crm', entities: [{ name: 'Customers' }] }} editable={false} seen={[]} />)
 		const separator = within(grid()).getByRole('separator', { name: /Resize/ })

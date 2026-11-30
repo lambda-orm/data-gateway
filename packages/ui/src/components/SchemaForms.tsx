@@ -534,7 +534,6 @@ export const SchemaForms: React.FC<SchemaFormsProps> = ({ admin, theme, schema, 
 			// what the view includes of the domain (docs/VIEWS.md): its roles are in it, each one with its own form
 			return (
 				<>
-					<p className="lw-type">{m.viewNote}</p>
 					{isNew && text('name')}
 					{select('pii', ['mask', 'hash', 'exclude'])}
 					<ViewEditor kind="view" element={draft} onChange={setDraft} editable={editable} domainEntities={listAt(doc, ['domain', 'entities'])}

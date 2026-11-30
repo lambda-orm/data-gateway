@@ -52,6 +52,8 @@ export interface DomainDiagramProps {
 	onDetailChange?: (detail: DiagramDetail) => void
 	/** A + on each box that has related tables out of the diagram adds them (editable); from: the box of the + */
 	onAddEntities?: (entities: string[], from?: string) => void
+	/** What brings an entity that isn't named (a view or a role): a pattern (Case*) or childs: Orders, said in its header */
+	via?: Record<string, string>
 	/** The child entities of one (λORM's childs, docs/VIEWS.md §3): its + offers to choose them all at once */
 	childsOf?: (entity: string) => string[]
 	/** The query wizard: a check on each field of each box; a click on a field chooses it or leaves it */
@@ -153,10 +155,11 @@ const Box: React.FC<{
 	const abstract = !!entity.abstract
 	const header = abstract ? colors.abstractHeader : colors.header
 	const border = focused ? colors.accent : abstract ? colors.abstractBorder : colors.border
-	const dash = abstract ? '5 3' : undefined
+	// brought by a pattern or by childs, not named: a dashed border too, and what brings it in its header
+	const dash = abstract || entity.via ? '5 3' : undefined
 	return (
 		<g transform={`translate(${at.x},${at.y})`} className={`lw-entity ${abstract ? 'lw-abstract' : ''} ${onPointerDown ? 'lw-movable' : ''}`} data-entity={entity.name} onClick={onClick} onDoubleClick={onDoubleClick} onPointerDown={onPointerDown}>
-			<title>{abstract ? `${entity.name} (abstract)` : entity.name}</title>
+			<title>{abstract ? `${entity.name} (abstract)` : entity.via ? `${entity.name} (${entity.via})` : entity.name}</title>
 			<rect width={width} height={height} rx={6} fill={colors.box} stroke={border} strokeWidth={focused ? 2 : 1} strokeDasharray={dash} />
 			<rect width={width} height={HEADER} rx={6} fill={header} />
 			{!compact && <rect y={HEADER - 6} width={width} height={6} fill={header} />}
@@ -174,6 +177,7 @@ const Box: React.FC<{
 			<text x={onToggleAll ? 28 : 10} y={17} fontFamily={SANS} fontSize={13} fontWeight={700} fontStyle={entity.abstract ? 'italic' : undefined} fill={colors.text} pointerEvents={onSelect ? 'none' : undefined}>
 				{entity.name}{entity.extends && <tspan fill={colors.muted} fontWeight={400}> : {entity.extends}</tspan>}
 				{abstract && <tspan fill={colors.abstractBorder} fontWeight={400} fontStyle="normal" fontSize={10}> «abstract»</tspan>}
+				{entity.via && <tspan className="lw-entity-via" fill={colors.muted} fontWeight={400} fontStyle="italic" fontSize={11}> ‹{entity.via}›</tspan>}
 			</text>
 			{!compact && (entity.properties ?? []).map((property, i) => {
 				const y = HEADER + 4 + i * ROW + 13
@@ -409,7 +413,7 @@ export const DomainDiagram: React.FC<DomainDiagramProps> = props => {
 	const detailed = useCallback((e: EntityInfo): EntityInfo => detail === 'all' || detail === 'name'
 		? e
 		: { ...e, properties: (e.properties ?? []).filter(p => (e.primaryKey ?? []).includes(p.name) || (detail === 'keys' && !!foreignKeys.get(e.name)?.has(p.name))) }, [detail, foreignKeys])
-	const shownEntities = useMemo(() => domain?.entities.filter(e => visible.has(e.name)).map(detailed) ?? [], [domain, visible, detailed])
+	const shownEntities = useMemo(() => domain?.entities.filter(e => visible.has(e.name)).map(detailed).map(e => props.via?.[e.name] ? { ...e, via: props.via[e.name] } : e) ?? [], [domain, visible, detailed, props.via])
 	// the related tables of each entity not in the diagram yet, with what relates them (relations, an inheritance)
 	const outside = useMemo(() => {
 		const map = new Map<string, Map<string, string[]>>()
