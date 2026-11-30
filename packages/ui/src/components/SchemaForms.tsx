@@ -47,7 +47,7 @@ export interface SchemaFormsProps {
 /** The variables of the connections (.env): defined or not, and where used; a value is set, never shown */
 /** Help: the page of the wiki of a form, in another tab */
 const Help: React.FC<{ section: string, locale?: string, label: string }> = ({ section, locale, label }) =>
-	<a className="lw-button lw-help" href={helpUrl(section, locale)} target="_blank" rel="noopener noreferrer" title={label}>{label}</a>
+	<button type="button" className="lw-help" title={helpUrl(section, locale)} onClick={() => window.open(helpUrl(section, locale), '_blank', 'noopener,noreferrer')}>{label}</button>
 
 const Variables: React.FC<{ admin: AdminApiPort, schema: string, canAdmin: boolean, locale?: string, revision?: string }> = ({ admin, schema, canAdmin, locale, revision }) => {
 	const m = adminMessagesOf(locale)

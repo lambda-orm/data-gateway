@@ -696,7 +696,10 @@ describe('the schema as forms', () => {
 		expect(screen.getByRole('tab', { name: 'Entities (1)' })).toBeTruthy()
 		expect(screen.getByRole('tab', { name: 'Diagram' })).toBeTruthy()
 		// no note: Help, its page of the wiki
-		expect(screen.getByRole('link', { name: 'Help' }).getAttribute('href')).toBe('https://lambda-orm.github.io/wiki/schema/Views/')
+		const opened = vi.spyOn(window, 'open').mockImplementation(() => null)
+		fireEvent.click(screen.getByRole('button', { name: 'Help' }))
+		expect(opened).toHaveBeenCalledWith('https://lambda-orm.github.io/wiki/schema/Views/', '_blank', 'noopener,noreferrer')
+		opened.mockRestore()
 		const entities = await screen.findByRole('table', { name: 'entities' })
 		expect((within(entities).getByLabelText('Products childs') as HTMLInputElement).disabled).toBe(true)
 		expect(screen.getByRole('button', { name: 'Remove' })).toBeTruthy()
