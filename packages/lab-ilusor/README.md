@@ -114,7 +114,7 @@ Una API key por usuario (`X-Api-Key`), de desarrollo: públicas.
 
 | Usuario | Roles en `ilusor` (`vista.rol` de λORM) | Contexto | API key |
 | --- | --- | --- | --- |
-| `owner` | `default.owner` (todo), `catalog.admin`, `crm.admin`, `iot.supervisor` + `gateway_admin` | — | `5a0731a647d983960e96532c1610daae3fddf68d2efa7959` |
+| `owner` | `default.owner` (todo: el schema entero, todas las acciones y los stages) + `gateway_admin` (toda la Administración) | — | `5a0731a647d983960e96532c1610daae3fddf68d2efa7959` |
 | `admin` | `catalog.admin`, `crm.admin`, `iot.supervisor` + `gateway_admin` | — | `5a6521afda1912251399c5cf9c81c55d722f88106b1026af` |
 | `guest` | `ilusor.catalog.auditor` (solo lectura) | — | `38754264d90b588fcf211a0741699bbd156167a87ee7d3ec` |
 | `company` | `catalog.auditor`, `crm.company` | `companyId` de Reformas Cantábrico SL | `0825e56ac97f8e4aac323bd4ac054cdc211e224fa25290f3` |

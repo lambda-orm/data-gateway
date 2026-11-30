@@ -55,7 +55,7 @@ authorization:
     # chooses another), its context (what the readExp of its roles read) and its
     # API key (X-Api-Key; of development: public)
     owner:
-      roles: [ ilusor.default.owner, ilusor.catalog.admin, ilusor.crm.admin, ilusor.iot.supervisor, gateway_admin ]
+      roles: [ ilusor.default.owner, gateway_admin ]   # everything: the whole schema, every action, every stage, and the administration
       keys:
         - { name: owner, value: 5a0731a647d983960e96532c1610daae3fddf68d2efa7959 }
     admin:
