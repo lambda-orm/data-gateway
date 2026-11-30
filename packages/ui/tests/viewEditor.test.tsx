@@ -244,3 +244,30 @@ describe('the filters in the diagram of the model', () => {
 		await waitFor(() => expect(boxes()).toEqual(['Customers', 'Orders']))
 	})
 })
+
+describe('a box moved by hand', () => {
+	// jsdom has no PointerEvent: without it the coordinates of a drag are lost
+	if (!(globalThis as any).PointerEvent) {
+		(globalThis as any).PointerEvent = class extends MouseEvent {
+			pointerId: number
+			constructor (type: string, init: PointerEventInit = {}) { super(type, init); this.pointerId = init.pointerId ?? 1 }
+		}
+	}
+	test('goes left of the drawing too: the others move by the same, so the first stays at the start', async () => {
+		const saved: any[] = []
+		const Saved: React.FC = () => {
+			const [positions, setPositions] = useState<Record<string, { x: number, y: number }>>()
+			return <DomainDiagram api={new DomainApi()} schema="shop" entities={['Customers', 'Orders']} layout={rowLayout} locale="en" positions={positions}
+				onPositionsChange={p => { saved.push(p); setPositions(p) }} />
+		}
+		render(<Saved />)
+		await waitFor(() => expect(document.querySelectorAll('[data-entity]')).toHaveLength(2))
+		const box = document.querySelector('[data-entity=Customers]')!
+		fireEvent.pointerDown(box, { clientX: 100, clientY: 100, button: 0, buttons: 1, pointerId: 1 })
+		fireEvent.pointerMove(box, { clientX: 0, clientY: 100, buttons: 1, pointerId: 1 })
+		fireEvent.pointerUp(box, { clientX: 0, clientY: 100, pointerId: 1 })
+		await waitFor(() => expect(saved).toHaveLength(1))
+		expect(saved[0].Customers).toEqual({ x: 0, y: 0 })
+		expect(saved[0].Orders.x).toBeGreaterThan(300)
+	})
+})

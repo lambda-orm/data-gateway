@@ -628,12 +628,8 @@ export const DomainDiagram: React.FC<DomainDiagramProps> = props => {
 		const dy = (e.clientY - d.y) / view.k
 		if (!d.moved && Math.hypot(dx, dy) < 3) return true
 		d.moved = true
-		// the group keeps its shape: the move stops where the first of them would leave the drawing
-		const minX = Math.min(...d.group.map(n => d.starts[n].x))
-		const minY = Math.min(...d.group.map(n => d.starts[n].y))
-		const mx = Math.max(-minX, dx)
-		const my = Math.max(-minY, dy)
-		d.all = { ...d.all, ...Object.fromEntries(d.group.map(n => [n, { x: Math.round(d.starts[n].x + mx), y: Math.round(d.starts[n].y + my) }])) }
+		// anywhere, the left and the top too: the drawing is moved back where it starts when the boxes are dropped
+		d.all = { ...d.all, ...Object.fromEntries(d.group.map(n => [n, { x: Math.round(d.starts[n].x + dx), y: Math.round(d.starts[n].y + dy) }])) }
 		setMoving(d.all)
 		return true
 	}
@@ -642,7 +638,16 @@ export const DomainDiagram: React.FC<DomainDiagramProps> = props => {
 		if (!d) return false
 		boxDrag.current = undefined
 		// a drag is not a click on the box
-		if (d.moved) { onPositionsChange?.(d.all); drag.current = { x: 0, y: 0, view, moved: true } }
+		if (d.moved) {
+			// a box left of the drawing (or above it): every box moves by the same, and the view the other way, so nothing jumps
+			const places = Object.values(d.all)
+			const shiftX = Math.min(0, ...places.map(p => p.x))
+			const shiftY = Math.min(0, ...places.map(p => p.y))
+			const all = shiftX || shiftY ? Object.fromEntries(Object.entries(d.all).map(([n, p]) => [n, { x: p.x - shiftX, y: p.y - shiftY }])) : d.all
+			if (shiftX || shiftY) setView(v => ({ k: v.k, x: v.x + shiftX * v.k, y: v.y + shiftY * v.k }))
+			onPositionsChange?.(all)
+			drag.current = { x: 0, y: 0, view, moved: true }
+		}
 		setMoving(undefined)
 		return true
 	}
