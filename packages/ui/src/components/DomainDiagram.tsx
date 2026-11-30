@@ -7,6 +7,7 @@ import { HeadersProvider, RestQueryApi } from '../infrastructure/restQueryApi'
 import { SchemaSelector } from './QueryWorkbench'
 import { Icons, MenuButton, Modal } from './dialogs'
 import { DiagramOutline } from './DiagramOutline'
+import { EntitySearch } from './EntitySearch'
 import { pdfOfJpeg } from '../infrastructure/pdf'
 import { diagramQuery } from '../domain/queryFormat'
 import { DiagramDetail } from '../domain/savedItems'
@@ -343,7 +344,6 @@ export const DomainDiagram: React.FC<DomainDiagramProps> = props => {
 	}, [loaded, extending, props.source])
 	const [error, setError] = useState<string>()
 	const [focus, setFocus] = useState<string>()
-	const [search, setSearch] = useState('')
 	const [depth, setDepth] = useState<Depth>(1)
 	const [detailState, setDetailState] = useState<DiagramDetail>(props.detail ?? (props.compact ? 'name' : 'all'))
 	const detail: DiagramDetail = props.detail ?? (props.compact !== undefined && !props.onDetailChange ? (props.compact ? 'name' : (detailState === 'name' ? 'all' : detailState)) : detailState)
@@ -553,8 +553,13 @@ export const DomainDiagram: React.FC<DomainDiagramProps> = props => {
 		const size = boxSize(entity, compact, checks)
 		setView(v => ({ k: v.k, x: box.clientWidth / 2 - (at.x + size.width / 2) * v.k, y: box.clientHeight / 2 - (at.y + Math.min(size.height, 200) / 2) * v.k }))
 	}
-	const choose = (name: string) => {
-		setSearch('')
+	// one of the boxes drawn, found: the view goes to it (its zoom kept), it is selected and, in a form, chosen
+	const find = (name: string) => {
+		centerOn(name)
+		setSelected(new Set([name]))
+		props.onSelectEntity?.(name)
+	}
+		const choose = (name: string) => {
 		if (depth === 'all') { setFocus(name); centerOn(name) } else setFocus(name)
 	}
 	const click = (name: string, e?: React.MouseEvent) => {
@@ -815,12 +820,10 @@ export const DomainDiagram: React.FC<DomainDiagramProps> = props => {
 			<div className="lw-header">
 				{toolbar}
 				{fixedSchema === undefined && <SchemaSelector schemas={schemas} value={schema} onChange={setSchema} locale={locale} />}
-				{!only && <label className="lw-field">
-					<span>{m.entity}</span>
-					<input aria-label="entity" list="lw-diagram-entities" placeholder={focus} value={search}
-						onChange={e => { setSearch(e.target.value); if (domain?.entities.some(x => x.name === e.target.value)) choose(e.target.value) }} />
-					<datalist id="lw-diagram-entities">{domain?.entities.map(e => <option key={e.name} value={e.name} />)}</datalist>
-				</label>}
+				{/* an entity: of the whole domain (it is centered on), or of the ones drawn (the view goes to it, its zoom kept) */}
+				<EntitySearch label={m.findEntity} placeholder={!only && focus ? `${m.findEntity} (${focus})` : m.findEntity} empty={m.noEntityFound}
+					names={only ? shownEntities.map(e => e.name) : domain?.entities.map(e => e.name) ?? []}
+					onChoose={name => only ? find(name) : choose(name)} />
 				{!only && <select aria-label="depth" value={String(depth)} onChange={e => setDepth(e.target.value === 'all' ? 'all' : Number(e.target.value) as Depth)}>
 					<option value="1">{m.depth1}</option>
 					<option value="2">{m.depth2}</option>

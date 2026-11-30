@@ -175,5 +175,12 @@ describe('the zoom of the diagram', () => {
 		// nothing drawn again by a choice
 		expect(layouts).toBe(drawn)
 		expect(document.querySelector('.lw-diagram-view svg g[transform]')!.getAttribute('transform')).toBe(before)
+		// the search: one of the boxes drawn, chosen on the right, nothing drawn again
+		const search = screen.getByRole('combobox', { name: 'Find an entity' })
+		fireEvent.change(search, { target: { value: 'cust' } })
+		expect(within(screen.getByRole('listbox', { name: 'Find an entity' })).getAllByRole('option').map(o => o.textContent)).toEqual(['Customers'])
+		fireEvent.keyDown(search, { key: 'Enter' })
+		expect(within(grid()).getByRole('heading', { name: 'Customers' })).toBeTruthy()
+		expect(layouts).toBe(drawn)
 	})
 })
