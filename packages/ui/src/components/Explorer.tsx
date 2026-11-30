@@ -362,21 +362,6 @@ export const Explorer: React.FC<ExplorerProps> = ({ refresh, onRefreshSchema, sc
 	// the text that narrows the entities of each schema
 	const [filters, setFilters] = useState<Record<string, string>>({})
 	const [domains, setDomains] = useState<Record<string, DomainInfo | string>>({})
-	// the view of λORM of the credential in each schema (its whoami), read once when the schema unfolds: its domain says it
-	const [views, setViews] = useState<Record<string, string | undefined>>({})
-	const viewsAsked = useRef(new Set<string>())
-	useEffect(() => {
-		for (const s of schemas) {
-			if (s.status !== 'ready' || !expanded.has(`s:${s.path}`) || viewsAsked.current.has(s.path)) continue
-			viewsAsked.current.add(s.path)
-			Promise.resolve(api.whoami(s.path)).then(who => setViews(v => ({ ...v, [s.path]: who?.view })), () => viewsAsked.current.delete(s.path))
-		}
-	}, [expanded, schemas])
-	/** the name of the domain of a schema: with the view of the credential when it is not the domain itself */
-	const domainLabel = (schema: string) => {
-		const view = views[schema]
-		return view && view !== 'default' ? <span>{a.domain} <span className="lw-type">({view})</span></span> : a.domain
-	}
 	const [dialog, setDialog] = useState<Dialog>()
 	const [message, setMessage] = useState<string>()
 	const file = useRef<HTMLInputElement>(null)
@@ -434,10 +419,6 @@ export const Explorer: React.FC<ExplorerProps> = ({ refresh, onRefreshSchema, sc
 			read(path).then(domain => setDomains(d => ({ ...d, [path]: domain })), e => setDomains(d => ({ ...d, [path]: e?.message ?? String(e) })))
 		}
 		for (const path of Object.keys(docs)) if (of(path)) loadDoc(path)
-		// the view of the credential (an administrator may have changed it)
-		for (const path of Object.keys(views)) {
-			if (of(path)) Promise.resolve(api.whoami(path)).then(who => setViews(v => ({ ...v, [path]: who?.view })), () => undefined)
-		}
 		for (const id of Object.keys(files)) {
 			const [path, which] = id.split('\0')
 			if (of(path) && (which === 'data' || which === 'src')) loadFolder(path, which)
@@ -624,7 +605,7 @@ export const Explorer: React.FC<ExplorerProps> = ({ refresh, onRefreshSchema, sc
 									{expanded.has(k('md')) && (
 										<>
 											{schemaFileRow(s.path, 3)}
-											<Row level={3} label={domainLabel(s.path)} icon={<Icons.domain />} expanded={expanded.has(k('d'))} onToggle={unfold('d', () => loadDomain(s.path))}
+											<Row level={3} label={a.domain} icon={<Icons.domain />} expanded={expanded.has(k('d'))} onToggle={unfold('d', () => loadDomain(s.path))}
 												onOpen={() => onOpenDomain(s.path)} title={`${m.domainYaml} — ${m.readOnly}`} />
 											{expanded.has(k('d')) && (
 												<>

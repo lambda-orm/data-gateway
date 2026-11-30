@@ -63,25 +63,14 @@ describe('what the host adds inside a schema', () => {
 	})
 })
 
-describe('the view of the credential next to the domain', () => {
-	const domainRow = async () => {
-		await waitFor(() => expect(screen.getAllByText('Metadata').length).toBeGreaterThan(0))
-		fireEvent.click(screen.getAllByText('Metadata')[0])
-		return waitFor(() => { const row = screen.getAllByRole('treeitem').find(r => r.textContent?.startsWith('domain')); expect(row).toBeTruthy(); return row! })
-	}
-
-	test('a view that is not default: domain (its name)', async () => {
+describe('the domain in the tree', () => {
+	test('only domain: the view.role of the credential is said by the connection, not next to it', async () => {
 		const api = new FakeApi()
 		api.who = { ...api.who, view: 'sales' }
 		render(<Workspace locale="en" refreshMs={0} history={false} connections={[{ id: 'a', name: 'local', api, admin: false as const, store: new MemoryWorkspaceStore([], true) }]} />)
-		await waitFor(async () => expect((await domainRow()).textContent).toContain('domain (sales)'))
-	})
-
-	test('the view default (or none): domain alone', async () => {
-		const api = new FakeApi()
-		api.who = { ...api.who, view: 'default' }
-		render(<Workspace locale="en" refreshMs={0} history={false} connections={[{ id: 'a', name: 'local', api, admin: false as const, store: new MemoryWorkspaceStore([], true) }]} />)
-		const row = await domainRow()
+		await waitFor(() => expect(screen.getAllByText('Metadata').length).toBeGreaterThan(0))
+		fireEvent.click(screen.getAllByText('Metadata')[0])
+		const row = await waitFor(() => { const row = screen.getAllByRole('treeitem').find(r => r.textContent?.startsWith('domain')); expect(row).toBeTruthy(); return row! })
 		await new Promise(resolve => setTimeout(resolve, 50))
 		expect(row.textContent).not.toContain('(')
 	})
