@@ -1,6 +1,7 @@
 # La autorización: usuarios, roles de las vistas de λORM y acciones del gateway
 
-> **Estado (2026-11-29): decisiones de §10 cerradas (el usuario), en desarrollo** (rama `feature/view-roles`, #211).
+> **Estado (2026-11-30): decisiones de §10 cerradas (el usuario); fases 1 a 6 hechas** (rama `feature/view-roles`, #211):
+> la gateway, la administración, el IDE y la conformidad en los cinco clientes; falta la wiki (fase 7).
 > Con λORM 4.0.0 (las vistas con roles, core `docs/VIEWS_AUTHORIZATION.md`) **el rol de un usuario en un schema es una
 > `vista.rol` de λORM**: λORM decide qué entidades, filas y propiedades; el gateway, lo que λORM no conoce (los stages,
 > las acciones, `maxRows`, `approval`) y el contexto. Reemplaza el modelo del 2026-11-28 (vistas y roles por separado,

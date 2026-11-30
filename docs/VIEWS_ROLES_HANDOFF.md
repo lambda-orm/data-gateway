@@ -4,6 +4,10 @@
 > que hizo las vistas con roles. Lo de core ya está publicado; acá queda lo que el gateway tiene que hacer para usarlo.
 > **Decisiones de §4 cerradas el 2026-11-29 (el usuario)**: el modelo resultante está en
 > [`DATA_GATEWAY_AUTHORIZATION.md`](DATA_GATEWAY_AUTHORIZATION.md); se implementa en la rama `feature/view-roles` (#211).
+> **Hecho (2026-11-30):** §2 y §3.1–§3.6 en `feature/view-roles`; quedan la wiki (§3.7) y el release (§3.8: la
+> gateway pasa a 6.0.0, una major: cambia la configuración de usuarios y roles). Para Ilusor (§5): el SQL de
+> `38_views_roles.sql`, la clave foránea de `installatorId`, y su modelo local (`~/ilusor/…/lambdaORM.yaml`, el de
+> `npm run model` del lab) todavía con vistas por exclusión.
 
 ## 1. Qué cambió en core (publicado el 2026-11-29)
 
