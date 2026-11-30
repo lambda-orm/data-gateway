@@ -77,8 +77,8 @@ export interface DomainDiagramProps {
 	exportName?: string
 	/** Where the boxes go (ELK by default) */
 	layout?: LayoutPort
-	/** Height of the drawing (default 70vh) */
-	height?: number | string
+	/** Height of the drawing (default 70vh); 'fill': down to the bottom of the window, as it grows or shrinks */
+	height?: number | string | 'fill'
 	/**
 	 * The options of the diagram of an entity, in one list of several choices instead of the check of the names: the
 	 * names of the relations, its related entities (without them, only the entity), the entities it extends (with source)
@@ -373,6 +373,22 @@ export const DomainDiagram: React.FC<DomainDiagramProps> = props => {
 	const [tool, setTool] = useState<'move' | 'select'>('move')
 	const [band, setBand] = useState<{ x0: number, y0: number, x1: number, y1: number, add: boolean }>()
 	const clickTimer = useRef<ReturnType<typeof setTimeout>>()
+	// 'fill': the height from the top of the drawing to the bottom of the window (again when the window or the page change)
+	const [fillHeight, setFillHeight] = useState<number>()
+	useEffect(() => {
+		if (height !== 'fill') return
+		const update = () => {
+			const el = viewport.current
+			if (!el || !el.offsetParent) return
+			setFillHeight(Math.max(320, Math.floor(window.innerHeight - el.getBoundingClientRect().top - 16)))
+		}
+		update()
+		window.addEventListener('resize', update)
+		const observer = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(update)
+		if (viewport.current?.parentElement) observer?.observe(viewport.current.parentElement)
+		observer?.observe(document.body)
+		return () => { window.removeEventListener('resize', update); observer?.disconnect() }
+	}, [height])
 	// the boxes the drawing was last fitted to
 	const fittedIds = useRef<string>()
 
@@ -920,7 +936,7 @@ export const DomainDiagram: React.FC<DomainDiagramProps> = props => {
 				)
 			})()}
 			{error && <div className="lw-notice" role="alert">{error}</div>}
-			<div ref={viewport} className="lw-diagram-view" style={{ height, background: colors.canvas }} tabIndex={editable ? 0 : undefined}
+			<div ref={viewport} className="lw-diagram-view" style={{ height: height === 'fill' ? fillHeight ?? 480 : height, background: colors.canvas }} tabIndex={editable ? 0 : undefined}
 				data-tool={tool}
 				onKeyDown={editable ? e => {
 					if (e.key === 'Escape') { setSelected(new Set()); return }

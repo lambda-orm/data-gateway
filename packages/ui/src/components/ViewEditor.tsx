@@ -442,7 +442,7 @@ export const ViewEditor: React.FC<ViewEditorProps> = ({ kind, element, onChange,
 						<>
 							{empties.length > 0 && <p className="lw-type">{format(m.rolePatterns, { names: empties.join(', ') })}</p>}
 							{api && drawn.length > 0 && (
-								<DomainDiagram key="drawn" api={api} schema={schema} theme={theme} locale={locale as Locale | undefined} entities={drawn} detail="all" height={480} layout={layout}
+								<DomainDiagram key="drawn" api={api} schema={schema} theme={theme} locale={locale as Locale | undefined} entities={drawn} detail="all" height="fill" layout={layout}
 									fieldSelection={{ chosen: chosenAll, onToggle: toggleField, onToggleAll: toggleAll }} via={Object.fromEntries([...brought].map(([n, b]) => [n, b.via]))}
 									entityTags={entityTags}
 									fieldNotes={fieldNotes}

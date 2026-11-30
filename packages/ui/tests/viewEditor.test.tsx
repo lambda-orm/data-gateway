@@ -158,6 +158,22 @@ describe('the form of a view', () => {
 		await waitFor(() => expect(boxes()).toEqual(['Customers', 'LineTaxes', 'Lines', 'Orders']))
 	})
 
+	test('the diagram fills the height down to the bottom of the window, and follows it', async () => {
+		render(<Harness initial={{ name: 'crm', entities: [{ name: 'Customers' }] }} editable={false} seen={[]} />)
+		fireEvent.click(screen.getByRole('tab', { name: 'Diagram' }))
+		await screen.findByRole('button', { name: 'Customers: header' })
+		const view = document.querySelector('.lw-diagram-view') as HTMLElement
+		Object.defineProperty(view, 'offsetParent', { configurable: true, get: () => document.body })
+		view.getBoundingClientRect = () => ({ top: 100 } as DOMRect)
+		Object.defineProperty(window, 'innerHeight', { configurable: true, value: 1000 })
+		fireEvent(window, new Event('resize'))
+		await waitFor(() => expect(view.style.height).toBe('884px'))
+		Object.defineProperty(window, 'innerHeight', { configurable: true, value: 300 })
+		fireEvent(window, new Event('resize'))
+		// never less than 320
+		await waitFor(() => expect(view.style.height).toBe('320px'))
+	})
+
 	test('the property grid folds and unfolds, and is resized (its edge dragged, or the arrows on it)', () => {
 		render(<Harness initial={{ name: 'crm', entities: [{ name: 'Customers' }] }} editable={false} seen={[]} />)
 		const separator = within(grid()).getByRole('separator', { name: /Resize/ })
