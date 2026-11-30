@@ -88,15 +88,45 @@ export interface WorkspaceStore {
 }
 
 /** What a credential may do in the administration of the workspaces (GET /admin) */
+/**
+ * What the credential may do in the administration (GET /admin): the sections of the schemas, to read and to write (a
+ * write gives its read), create and remove schemas, and its workbench
+ */
 export interface AdminCapabilities {
+	/** some section of a schema to read: the administration of the schemas is shown */
 	schemaRead: boolean
-	schemaWrite: boolean
 	schemaAdmin: boolean
 	workbenchRead: boolean
 	workbenchWrite: boolean
-	/** generate the code of the domain (lambdaorm build) */
-	build?: boolean
+	/** the whole lambdaorm.yaml, its history and what the schema is */
+	configRead?: boolean
+	configWrite?: boolean
+	/** its entities, abstracts and enums */
+	domainRead?: boolean
+	domainWrite?: boolean
+	/** its mappings, sources, stages, views and their roles, the variables of its connections */
+	infrastructureRead?: boolean
+	infrastructureWrite?: boolean
+	applicationRead?: boolean
+	applicationWrite?: boolean
+	/** data/ */
+	stateRead?: boolean
+	/** src/, and generating the code of the domain (write) */
+	sourceCodeRead?: boolean
+	sourceCodeWrite?: boolean
 }
+
+export type SchemaSection = 'config' | 'domain' | 'infrastructure' | 'application'
+
+/** the section of the schema of an element of its forms: an entity is of the domain, a source of the infrastructure */
+export const sectionOfElement = (section: string): SchemaSection =>
+	['entities', 'enums'].includes(section) ? 'domain'
+		: ['sources', 'mappings', 'stages', 'views', 'roles', 'variables'].includes(section) ? 'infrastructure'
+			: section === 'application' ? 'application' : 'config'
+
+/** may it read / write a section of the schemas */
+export const canSection = (can: AdminCapabilities | undefined, section: SchemaSection, access: 'read' | 'write'): boolean =>
+	!!can?.[`${section}${access === 'read' ? 'Read' : 'Write'}` as keyof AdminCapabilities]
 
 /** A file of workbench/ that is not an item (not valid YAML): nothing saved from here replaces it */
 export interface WorkbenchProblem {
@@ -219,9 +249,24 @@ export interface SchemaHistoryQuery {
 	cursor?: string
 }
 
+/**
+ * What the credential works with in a schema (its whoami, docs/DATA_GATEWAY_AUTHORIZATION.md §4): its role of λORM
+ * (view.role) and its stage, and every role and stage it may choose
+ */
+export interface SchemaScope {
+	view?: string
+	views?: string[]
+	stage?: string
+	stages?: string[]
+}
+
 export interface AdminApiPort {
 	/** undefined when the gateway has no administration (admin off) */
 	capabilities (): Promise<AdminCapabilities | undefined>
+	/** what it works with in a schema (a gateway with roles of λORM by schema) */
+	scope? (schema: string): Promise<SchemaScope>
+	/** its session works with this role of λORM (view.role) and this stage in a schema; {} forgets the choice */
+	choose? (schema: string, choice: { view?: string, stage?: string }): Promise<void>
 	readSchema (schema: string): Promise<{ text: string, version: string }>
 	/** the history of a schema, the newest first (a gateway that keeps it: 4.1.0) */
 	history? (schema: string, query?: SchemaHistoryQuery): Promise<{ items: SchemaChange[], nextCursor?: string }>

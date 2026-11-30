@@ -268,7 +268,7 @@ const SPECS: ToolSpec[] = [
 		description: 'Imports data (as stage_export returns it) into a stage.',
 		properties: { stage: name('stage', true), data: { type: 'object', description: 'The data, as stage_export returns it' } },
 		required: ['stage', 'data'],
-		permissions: ['stageImport'],
+		permissions: ['stage.import'],
 		annotations: DESTRUCTIVE,
 		run: async (gw, ctx, a) => { await gw.stageImport(ctx, a.stage, a.data); return { imported: true } }
 	},

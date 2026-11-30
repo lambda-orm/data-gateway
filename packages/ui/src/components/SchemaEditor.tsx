@@ -9,7 +9,7 @@ import { schemaCompletions } from '../domain/schemaCompletion'
 export interface SchemaEditorProps {
 	admin: AdminApiPort
 	schema: string
-	/** the credential may change it (schemaWrite) */
+	/** the credential may change it (its section to write) */
 	writable: boolean
 	/** changes when the gateway serves another version of the schema (its since): the file is read again */
 	revision?: string
@@ -47,7 +47,7 @@ export const SchemaEditor: React.FC<SchemaEditorProps> = ({ admin, schema, writa
 	const [notice, setNotice] = useState<string>()
 	const [error, setError] = useState<string>()
 	const [theirs, setTheirs] = useState<{ text: string, version: string, why: 'conflict' | 'changed', by?: ChangedBy }>()
-	// read first; Edit (with schemaWrite) to change it, then Save or Cancel
+	// read first; Edit (with config.write) to change it, then Save or Cancel
 	const [editing, setEditing] = useState(false)
 	const dirty = base !== undefined && draft !== base.text
 	const state = useRef({ base, draft })

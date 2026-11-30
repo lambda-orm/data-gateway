@@ -91,6 +91,8 @@ export const buildSessions = ({ config, logger, metrics, clock, audit, state }: 
 		audit ?? (config.audit.enabled ? new StdoutAuditAdapter() : undefined))
 	// its user as the catalog has it now (its roles change from the administration; a user removed ends its sessions)
 	if (state) service.currentOf = principal => state.catalog.currentOf(principal)
+	// what it may choose in a schema: its roles of λORM there
+	if (state) service.rolesIn = (principal, schema) => state.catalog.grantsOf(principal, schema).map(g => g.view)
 	metrics.gauge('data_gateway_management_sessions', 'Sessions of management that can be used now, and those with the IDE connected', ['state'], async () => {
 		const { active, connected } = await service.count()
 		return [{ labels: { state: 'active' }, value: active }, { labels: { state: 'connected' }, value: connected }]

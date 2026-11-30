@@ -1,24 +1,21 @@
 # The gateway of the OIDC step of the conformance suite (docs/OIDC_LOGIN.md §1): the tokens of a real Keycloak, of which
-# it knows only the issuer (its JWKS is discovered, RS256); its views and roles those of northwind, its claim country
-# to the context.
+# it knows only the issuer (its JWKS is discovered, RS256); its roles those of northwind (<schema>.<view>.<role>), its
+# claim country to the context.
 # The API key backend loads the data. On the ports of the suite (scripts/ci-local.sh oidc).
 orm:
   workspacePath: $CONFORMANCE_WORKSPACE
   schemas:
     - path: northwind
       env: { NORTHWIND_DB: $NORTHWIND_DB }
-      # what each one may do in it (docs/DATA_GATEWAY_AUTHORIZATION.md): the roles the tokens and the users name
+      # what the gateway adds to its roles of λORM (docs/DATA_GATEWAY_AUTHORIZATION.md §3.2)
       authorization:
-        permissions:
-          lectura: { '*': { read: true } }
-          escritura: { '*': { read: true, write: true } }
         roles:
-          reader: { stages: [ '*' ], permissions: [ lectura ] }
-          backend: { stages: [ '*' ], permissions: [ escritura ], actions: [ script, queue, stageImport ] }
-          sales: { stages: [ '*' ], permissions: [ lectura ] }
+          shop: { stages: [ '*' ] }
+          shop.backend: { stages: [ '*' ], actions: [ script, queue, stage.export, stage.import ] }
+          sales: { stages: [ '*' ] }
 authorization:
   users:
-    backend: { views: [ northwind.default ], roles: [ northwind.backend ], keys: [ { name: backend, value: conformance-backend-key } ] }
+    backend: { roles: [ northwind.shop.backend ], keys: [ { name: backend, value: conformance-backend-key } ] }
 authentication:
   methods:
     - adapter: jwt
@@ -26,8 +23,7 @@ authentication:
       audience: data-gateway
       principal:
         name: preferred_username
-        views: { claim: views }                # the attribute views of the user: northwind.<view>
-        roles: { claim: roles }                # the realm roles: northwind.<role>
+        roles: { claim: roles }                # the realm roles: northwind.<view>.<role>
       context: { country: country }
     - adapter: local
       type: apikey

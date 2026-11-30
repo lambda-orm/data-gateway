@@ -27,17 +27,17 @@ const PERMISSION: Record<CommandName, Permission> = {
 	export: 'read',
 	push: 'ddl',
 	drop: 'ddl',
-	import: 'stageImport',
-	pull: 'schemaWrite',
-	introspect: 'schemaWrite',
-	incorporate: 'schemaWrite',
+	import: 'stage.import',
+	pull: 'config.write',
+	introspect: 'config.write',
+	incorporate: 'config.write',
 	migrations: 'read',
 	migrate: 'ddl',
-	seed: 'stageImport'
+	seed: 'stage.import'
 }
 
 /** What else a command needs: incorporate changes the schema, pushes it and imports */
-const ALSO: Partial<Record<CommandName, Permission[]>> = { incorporate: ['ddl', 'stageImport'] }
+const ALSO: Partial<Record<CommandName, Permission[]>> = { incorporate: ['ddl', 'stage.import'] }
 
 export interface Job {
 	id: string
@@ -281,7 +281,7 @@ export class CommandService {
 			expected = preview.schemaVersion
 		}
 		const save = request.save === true
-		if (save && command === 'export') this.require(principal, 'workbenchWrite')
+		if (save && command === 'export') this.require(principal, 'workbench.write')
 		const job: Job = {
 			id: `${this.clock.now().toISOString().replace(/[-:.TZ]/g, '').slice(0, 14)}-${++this.sequence}`,
 			schema: path,
@@ -333,7 +333,7 @@ export class CommandService {
 		const path = schema.path
 		let written = text
 		if (command === 'pull') {
-			const pulled = await this.call(path, principal, 'schemaWrite', 'pull', [stage])
+			const pulled = await this.call(path, principal, 'config.write', 'pull', [stage])
 			const current = await this.store.read(schema.workspace, SCHEMA_FILE)
 			written = this.yaml.merge(current?.text ?? text, pulled)
 		}
@@ -348,7 +348,7 @@ export class CommandService {
 		if (command !== 'incorporate') return summary
 		await this.options.reloaded(path, before)
 		const pushed = await this.call(path, principal, 'ddl', 'push', [stage, false])
-		await this.call(path, principal, 'stageImport', 'import', [stage, data])
+		await this.call(path, principal, 'stage.import', 'import', [stage, data])
 		return { ...summary, pushed, imported: rowsPerEntity(data) }
 	}
 
@@ -361,13 +361,13 @@ export class CommandService {
 	/** the events of the outbox of a schema by state (docs/OUTBOX_DISPATCHER.md §5): dead by default */
 	public outbox (principal: Principal, path: string, status: unknown, limit: unknown): Promise<unknown> {
 		principal = this.in(principal, path)
-		this.require(principal, 'schemaRead')
+		this.require(principal, 'infrastructure.read')
 		return this.call(path, principal, 'read', 'outboxList', [status ?? 'dead', limit])
 	}
 
 	/** an event of the outbox back to pending, its attempts from 0 */
 	public retryOutbox (principal: Principal, path: string, id: string): Promise<unknown> {
-		this.require(principal, 'schemaRead')
+		this.require(principal, 'infrastructure.read')
 		this.require(principal, 'ddl')
 		this.logger.info(`[data-gateway] admin: "${principal.name}" retries the event ${id} of the outbox of ${path || '/'}`)
 		return this.call(path, principal, 'ddl', 'outboxRetry', [id])

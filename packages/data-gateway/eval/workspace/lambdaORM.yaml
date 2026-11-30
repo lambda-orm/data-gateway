@@ -402,3 +402,17 @@ infrastructure:
     - name: Source
   views:
   - name: default
+  # what the keys of the evaluation may do (docs/DATA_GATEWAY_AUTHORIZATION.md): their role at the root is app.<role>
+  - name: app
+    entities:
+    - { name: "*" }
+    roles:
+    - name: reader
+      entities:
+      - { name: "*", read: true }
+    - name: writer
+      entities:
+      - { name: "*", read: true, write: true }
+    - name: runner
+      extends: writer
+      entities: []

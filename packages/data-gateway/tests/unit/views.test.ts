@@ -1,6 +1,6 @@
-// The view by identity (docs/VIEWS_BY_IDENTITY.md, docs/DATA_GATEWAY_AUTHORIZATION.md §3.4): the view of a user or a token
-// in each schema, or of the schema; one the schema doesn't have refused; what λORM receives (the queries, their metadata,
-// the domain), never the client's; the entities it may not read nor write are not shown.
+// The role of λORM by identity (docs/DATA_GATEWAY_AUTHORIZATION.md §3.4, §4): the role (view.role) of a user or a token in
+// each schema, or the one of the schema; one the schema doesn't have refused; what λORM receives (the queries, their
+// metadata, the domain), never the client's; the entities it may not read nor write are not shown.
 import { SignJWT } from 'jose'
 import { ConfigReader } from '../../src/lib/domain/config/configReader'
 import { JwtAuthenticator } from '../../src/lib/infrastructure/output/auth/jwtAuthenticator'
@@ -17,16 +17,16 @@ import { DataGatewayMcpServer } from '../../src/lib/application/mcp/dataGatewayM
 import { ToolCatalog } from '../../src/lib/application/mcp/toolCatalog'
 import { gatewayTools } from '../../src/lib/application/mcp/gatewayTools'
 
-const minimal = { orm: { schemas: [{ path: 'shop', workspace: '/tmp/shop', view: 'public' }] }, transports: { http: { port: 9291 } } }
+const minimal = { orm: { schemas: [{ path: 'shop', workspace: '/tmp/shop', view: 'public' }, { path: 'shop.eu', workspace: '/tmp/shop-eu' }] }, transports: { http: { port: 9291 } } }
 
 describe('configuration', () => {
-	test('a view by schema of each user; the views of a schema its users name are checked when the schema loads', () => {
+	test('a role by schema of each user; the roles of λORM of a schema its users name are checked when the schema loads', () => {
 		const reading = new ConfigReader().read({
 			...minimal,
 			authorization: {
 				users: {
-					ann: { views: ['shop.support', 'sales.default'], roles: [] },
-					billing: { views: ['shop.billing'], roles: [], keys: [{ name: 'billing', value: 'k' }] }
+					ann: { roles: ['shop.support.agent', 'shop.eu.default'] },
+					billing: { roles: ['shop.billing'], keys: [{ name: 'billing', value: 'k' }] }
 				}
 			},
 			authentication: { methods: [{ adapter: 'jwt', issuer: 'https://x' }, { adapter: 'local', type: 'apikey' }] }
@@ -34,35 +34,48 @@ describe('configuration', () => {
 		expect(reading.issues).toEqual([])
 		const config = reading.config!
 		expect(config.orm.schemas[0].view).toBe('public')
-		expect(effectiveSettings(config, { path: 'shop', workspace: '/tmp/shop', origin: 'explicit', overrides: {} }).namedViews.sort()).toEqual(['billing', 'support'])
-		expect(effectiveSettings(config, { path: 'sales', workspace: '/tmp/sales', origin: 'explicit', overrides: {} }).namedViews).toEqual(['default'])
+		// shop.eu.default: of the schema shop.eu (the longest path), not the view eu of shop
+		expect(effectiveSettings(config, { path: 'shop', workspace: '/tmp/shop', origin: 'explicit', overrides: {} }).namedViews.sort()).toEqual(['billing', 'support.agent'])
+		expect(effectiveSettings(config, { path: 'shop.eu', workspace: '/tmp/shop-eu', origin: 'explicit', overrides: {} }).namedViews).toEqual(['default'])
+	})
+
+	test('several roles of a schema, taken; views of a user or of a token: refused', () => {
+		const two = new ConfigReader().read({ ...minimal, authorization: { users: { ann: { roles: ['shop.support.agent', 'shop.billing'] } } } })
+		expect(two.issues).toEqual([])
+		const views = new ConfigReader().read({ ...minimal, authorization: { users: { ann: { views: ['shop.support'], roles: [] } } } })
+		expect(views.issues.join()).toMatch(/views: the view is part of the role/)
+		const jwt = new ConfigReader().read({ ...minimal, authentication: { adapter: 'jwt', issuer: 'https://x', principal: { views: { claim: 'views' } } } })
+		expect(jwt.issues.join()).toMatch(/principal.views: the view is part of the role/)
 	})
 })
 
-describe('who has which view', () => {
+describe('who has which role', () => {
 	const SECRET = 'a-secret-of-at-least-32-bytes-long!'
-	const roles = catalogOf({ users: { billing: { views: ['shop.billing'], roles: [], keys: [{ name: 'billing', value: 'k' }] } } })
+	const roles = catalogOf({ users: { billing: { roles: ['shop.billing'], keys: [{ name: 'billing', value: 'k' }] } }, schemas: { shop: {} } })
 	const jwt = new JwtAuthenticator({
 		issuer: 'https://x', audience: [], secret: SECRET, algorithms: ['HS256'], clockToleranceSec: 0,
-		principal: { name: 'sub', views: 'views', roles: 'roles' },
+		principal: { name: 'sub', roles: 'roles' },
 		context: {}
 	}, roles)
-	const token = (views: string[]) => new SignJWT({ sub: 'ann', views }).setProtectedHeader({ alg: 'HS256' }).setIssuer('https://x').setExpirationTime('1m').sign(new TextEncoder().encode(SECRET))
+	const token = (list: string[]) => new SignJWT({ sub: 'ann', roles: list }).setProtectedHeader({ alg: 'HS256' }).setIssuer('https://x').setExpirationTime('1m').sign(new TextEncoder().encode(SECRET))
 
-	test('the views of a token and of a user, one by schema; the schema takes its own', async () => {
-		expect((await jwt.authenticate({ authorization: `Bearer ${await token(['shop.support', 'sales.default'])}` })).principal).toMatchObject({ name: 'ann', views: ['shop.support', 'sales.default'] })
+	test('the roles of a token and of a user, one by schema; one of a schema the gateway doesn\'t have, ignored', async () => {
+		expect((await jwt.authenticate({ authorization: `Bearer ${await token(['shop.support.agent', 'nowhere.default'])}` })).principal).toMatchObject({ name: 'ann', roles: ['shop.support.agent'] })
 		const keys = new ApiKeyAuthenticator(roles)
-		expect((await keys.authenticate({ 'x-api-key': 'k' })).principal).toMatchObject({ name: 'billing', views: ['shop.billing'] })
+		expect((await keys.authenticate({ 'x-api-key': 'k' })).principal).toMatchObject({ name: 'billing', roles: ['shop.billing'] })
+		expect(roles.grantsOf({ ...principal('ann', []), roles: ['shop.support.agent'] }, 'shop')).toEqual([{ role: 'shop.support.agent', view: 'support.agent', stages: [], actions: [] }])
 	})
 
 	test('ViewResolver: its own, else the schema\'s, else none; one the schema doesn\'t have, 403', () => {
-		const views = new ViewResolver(() => ['default', 'support', 'public'], 'public')
-		expect(views.of({ ...principal('ann', ['read']), view: 'support' })).toBe('support')
+		const views = new ViewResolver(() => ['default.owner', 'support.agent', 'public'], 'public')
+		expect(views.of({ ...principal('ann', ['read']), view: 'support.agent' })).toBe('support.agent')
 		expect(views.of(principal('svc', ['read']))).toBe('public')
-		expect(new ViewResolver(() => ['default']).of(principal('svc', ['read']))).toBeUndefined()
+		expect(new ViewResolver(() => ['default.owner']).of(principal('svc', ['read']))).toBeUndefined()
 		expect(views.of({ ...principal('ann', ['read']), view: 'default' })).toBeUndefined()
-		expect(() => views.of({ ...principal('ann', ['read']), view: 'suport' })).toThrow(expect.objectContaining({ status: 403, name: 'ViewError' }))
-		expect(views.missing(['support', 'suport', 'default'])).toEqual(['suport'])
+		expect(views.of({ ...principal('ann', ['read']), view: 'default.owner' })).toBeUndefined()
+		expect(() => views.of({ ...principal('ann', ['read']), view: 'support.nobody' })).toThrow(expect.objectContaining({ status: 403, name: 'ViewError' }))
+		// an entry of the gateway for a view (support) is there when the view has roles
+		expect(views.missing(['support.agent', 'support', 'suport', 'default'])).toEqual(['suport'])
 	})
 })
 

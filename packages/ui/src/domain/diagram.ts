@@ -14,12 +14,18 @@ export interface EntityInfo {
 	properties?: PropertyInfo[]
 	relations?: RelationInfo[]
 	view?: boolean
+	/** in the diagram of a view or a role: what brings it there when it isn't named (a pattern, Case*, or childs: Orders) */
+	via?: string
+	/** in the diagram of a view or a role: what it says of the entity (write, readExp, writeExp; filter), in its header */
+	tags?: string
 	indexes?: { name: string, fields: string[] }[]
 	constraints?: { message: string, condition: string }[]
 }
 
 export interface PropertyInfo {
 	name: string
+	/** in the diagram of a view or a role: what its row says instead of its type ('' nothing, readExp when it has one) */
+	note?: string
 	type?: string
 	required?: boolean
 	autoIncrement?: boolean
@@ -136,8 +142,9 @@ export const hubOf = (domain: DomainInfo, edges: DiagramEdge[]): string | undefi
 }
 
 /** The text of the type of a property: text(50), integer · auto, an enum by its name */
-export const typeText = (property: PropertyInfo): string =>
-	`${property.enum ?? property.type ?? 'string'}${property.length ? `(${property.length})` : ''}${property.autoIncrement ? ' · auto' : ''}`
+export const typeText = (property: PropertyInfo): string => property.note !== undefined
+	? property.note
+	: `${property.enum ?? property.type ?? 'string'}${property.length ? `(${property.length})` : ''}${property.autoIncrement ? ' · auto' : ''}`
 
 export const ROW = 18
 export const HEADER = 26
@@ -145,7 +152,7 @@ const CHAR = 7.2
 
 /** The size of an entity's box: its name and, unless compact, a row per property; check: a check before the name (the wizard) */
 export const boxSize = (entity: EntityInfo, compact: boolean, check = false): { width: number, height: number } => {
-	const title = (entity.name.length + (entity.extends ? entity.extends.length + 3 : 0)) * 8 + 24 + (check ? 18 : 0) + (entity.abstract ? 64 : 0)
+	const title = (entity.name.length + (entity.extends ? entity.extends.length + 3 : 0)) * 8 + 24 + (check ? 18 : 0) + (entity.abstract ? 64 : 0) + (entity.via ? (entity.via.length + 4) * 6.5 : 0) + (entity.tags ? (entity.tags.length + 3) * 6 : 0)
 	const rows = compact ? [] : (entity.properties ?? []).map(p => (p.name.length + 2 + typeText(p).length) * CHAR + 44)
 	return { width: Math.ceil(Math.max(140, title, ...rows)), height: HEADER + (compact ? 0 : Math.max(1, entity.properties?.length ?? 0) * ROW + 6) }
 }

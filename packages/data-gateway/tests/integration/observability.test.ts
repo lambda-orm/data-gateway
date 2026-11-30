@@ -26,7 +26,7 @@ beforeAll(async () => {
 	propagation.setGlobalPropagator(new W3CTraceContextPropagator())
 	trace.setGlobalTracerProvider(provider)
 	requestTracer.enable(true)
-	fixture = fakeGateway()
+	fixture = fakeGateway({ scoped: true })
 	transport = new HttpTransport({
 		port: 0, host: '127.0.0.1', basePath: '/data-gateway', requestBodySize: '1mb', rateLimit: { windowMs: 1000, max: 0 }, swaggerEnabled: false
 	}, {

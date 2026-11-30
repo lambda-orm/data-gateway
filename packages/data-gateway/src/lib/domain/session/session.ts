@@ -17,18 +17,24 @@ export interface Session {
 	expiresAt: string
 	/** the context of λORM of its credential (the claims of its token, docs/JWT.md): its requests carry it */
 	context?: Record<string, unknown>
-	/** the views of λORM of its user (one by schema: <schema>.<view>) */
-	views?: string[]
 	/** how its user came in (apikey, bearer, basic, jwt) */
 	via?: string
 	/** the roles of its credential (docs/DATA_GATEWAY_AUTHORIZATION.md): each schema chooses with them */
 	roles?: string[]
+	/** by schema, the role of λORM (view.role) and the stage it works with, as it chose them (docs/DATA_GATEWAY_AUTHORIZATION.md §4) */
+	choices?: Record<string, SchemaChoice>
 	ip?: string
 	client?: SessionClient
 	activity?: { schema?: string, tab?: string }
 	revokedAt?: string
 	/** who revoked it: a credential, or "limit" (sessions.maxPerCredential) */
 	revokedBy?: string
+}
+
+/** What a session works with in a schema: one of its roles of λORM there (view.role) and a stage of it */
+export interface SchemaChoice {
+	view?: string
+	stage?: string
 }
 
 /** What the client says of itself in the login (the IDE: its name, version and kind) */

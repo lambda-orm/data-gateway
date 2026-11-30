@@ -2,6 +2,30 @@ import { format, Locale } from './i18n'
 
 /** The texts of the administration of the workspaces (the schema in YAML, new and removed schemas); {name} is replaced */
 export interface AdminMessages {
+	help: string
+	viewByPattern: string
+	viewChooseHint: string
+	viewRemoveEntity: string
+	viewIncluded: string
+	viewNewProperty: string
+	viewByChilds: string
+	gridCollapse: string
+	gridExpand: string
+	gridResize: string
+	roleSelection: string
+	roleChooseHint: string
+	roleFields: string
+	roleAllFields: string
+	roleRemoveEntity: string
+	roleSeen: string
+	roleDiagram: string
+	roleAddEntity: string
+	rolePatterns: string
+	roleNoDiagram: string
+	views: string
+	roles: string
+	viewChoice: string
+	roleEntityOf: string
 	history: string
 	historyEmpty: string
 	historyUnavailable: string
@@ -96,7 +120,6 @@ export interface AdminMessages {
 	notDefined: string
 	newValue: string
 	setValue: string
-	variablesNote: string
 	cmd_fetch: string
 	cmd_export: string
 	cmd_exportSave: string
@@ -138,7 +161,6 @@ export interface AdminMessages {
 	metadata: string
 	openSchema: string
 	rootTaken: string
-	stageSourcesNote: string
 	condition: string
 	conditionHint: string
 	expression: string
@@ -272,7 +294,6 @@ ROWS.push(
 	['notDefined', 'not in .env', 'no está en .env', 'não está no .env', 'absente de .env', 'non in .env', 'nicht in .env', 'niet in .env', 'no és a .env', 'non está en .env', 'ez dago .env-n'],
 	['newValue', 'New value (not shown again)', 'Valor nuevo (no se vuelve a mostrar)', 'Valor novo (não é mostrado de novo)', 'Nouvelle valeur (plus affichée ensuite)', 'Nuovo valore (non verrà più mostrato)', 'Neuer Wert (wird nicht wieder angezeigt)', 'Nieuwe waarde (wordt niet meer getoond)', 'Valor nou (no es torna a mostrar)', 'Valor novo (non se volve mostrar)', 'Balio berria (ez da berriz erakutsiko)'],
 	['setValue', 'Set', 'Definir', 'Definir', 'Définir', 'Imposta', 'Setzen', 'Instellen', 'Defineix', 'Definir', 'Ezarri'],
-	['variablesNote', 'The values live in the .env of the workspace and are never shown; a variable may also come from the gateway’s configuration or environment. Changing them reloads the schema.', 'Los valores viven en el .env del workspace y nunca se muestran; una variable también puede venir de la configuración o del entorno de la gateway. Cambiarlas recarga el esquema.', 'Os valores ficam no .env do workspace e nunca são mostrados; uma variável também pode vir da configuração ou do ambiente da gateway. Alterá-las recarrega o esquema.', 'Les valeurs vivent dans le .env de l’espace de travail et ne sont jamais affichées ; une variable peut aussi venir de la configuration ou de l’environnement de la passerelle. Les changer recharge le schéma.', 'I valori stanno nel .env del workspace e non vengono mai mostrati; una variabile può venire anche dalla configurazione o dall’ambiente del gateway. Cambiarle ricarica lo schema.', 'Die Werte stehen in der .env des Workspace und werden nie angezeigt; eine Variable kann auch aus der Konfiguration oder Umgebung des Gateways kommen. Eine Änderung lädt das Schema neu.', 'De waarden staan in de .env van de workspace en worden nooit getoond; een variabele kan ook uit de configuratie of omgeving van de gateway komen. Wijzigen laadt het schema opnieuw.', 'Els valors viuen al .env del workspace i no es mostren mai; una variable també pot venir de la configuració o de l’entorn de la passarel·la. Canviar-les recarrega l’esquema.', 'Os valores viven no .env do workspace e nunca se amosan; unha variable tamén pode vir da configuración ou do contorno da pasarela. Cambialas recarga o esquema.', 'Balioak workspace-aren .env-n daude eta ez dira inoiz erakusten; aldagai bat pasabidearen konfiguraziotik edo ingurunetik ere etor daiteke. Aldatzeak eskema berriz kargatzen du.'],
 	['build', 'Code (build)', 'Código (build)', 'Código (build)', 'Code (build)', 'Codice (build)', 'Code (build)', 'Code (build)', 'Codi (build)', 'Código (build)', 'Kodea (build)'],
 	['buildWrite', 'Write in src/ of the workspace', 'Escribir en src/ del workspace', 'Gravar em src/ do workspace', 'Écrire dans src/ de l’espace de travail', 'Scrivi in src/ del workspace', 'In src/ des Workspace schreiben', 'Schrijven in src/ van de workspace', 'Escriu a src/ del workspace', 'Escribir en src/ do workspace', 'Idatzi workspace-aren src/-n'],
 	['buildZip', 'Download .zip', 'Descargar .zip', 'Baixar .zip', 'Télécharger le .zip', 'Scarica .zip', '.zip herunterladen', '.zip downloaden', 'Baixa el .zip', 'Descargar .zip', 'Deskargatu .zip'],
@@ -348,7 +369,6 @@ ROWS.push(
 	['closeTab', 'Close', 'Cerrar', 'Fechar', 'Fermer', 'Chiudi', 'Schließen', 'Sluiten', 'Tanca', 'Pechar', 'Itxi'],
 	['closeOthers', 'Close others', 'Cerrar los demás', 'Fechar os outros', 'Fermer les autres', 'Chiudi gli altri', 'Andere schließen', 'Andere sluiten', 'Tanca els altres', 'Pechar os demais', 'Besteak itxi'],
 	['closeAll', 'Close all', 'Cerrar todos', 'Fechar todos', 'Tout fermer', 'Chiudi tutti', 'Alle schließen', 'Alles sluiten', 'Tanca-ho tot', 'Pechar todos', 'Denak itxi'],
-	['stageSourcesNote', 'In order: the first source whose condition is true takes the sentence; a last one without condition takes the rest.', 'En orden: el primer source cuya condición es verdadera toma la sentencia; uno último sin condición toma el resto.', 'Em ordem: o primeiro source cuja condição é verdadeira fica com a sentença; um último sem condição fica com o resto.', 'Dans l’ordre : la première source dont la condition est vraie prend la phrase ; une dernière sans condition prend le reste.', 'In ordine: la prima source la cui condizione è vera prende la frase; un’ultima senza condizione prende il resto.', 'Der Reihe nach: die erste Source, deren Bedingung wahr ist, nimmt den Satz; eine letzte ohne Bedingung nimmt den Rest.', 'Op volgorde: de eerste source waarvan de voorwaarde waar is neemt de zin; een laatste zonder voorwaarde neemt de rest.', 'En ordre: el primer source amb la condició certa pren la sentència; un últim sense condició pren la resta.', 'En orde: o primeiro source coa condición certa toma a sentenza; un último sen condición toma o resto.', 'Ordenean: baldintza egiazkoa duen lehen source-ak hartzen du sententzia; baldintzarik gabeko azken batek gainerakoa.'],
 	['stageDiagram', 'Diagram of the stage', 'Diagrama del stage', 'Diagrama do stage', 'Diagramme du stage', 'Diagramma dello stage', 'Diagramm des Stage', 'Diagram van de stage', 'Diagrama de l’stage', 'Diagrama do stage', 'Stage-aren diagrama'],
 	['stageDiagramOf', 'Stage {name}', 'Stage {name}', 'Stage {name}', 'Stage {name}', 'Stage {name}', 'Stage {name}', 'Stage {name}', 'Stage {name}', 'Stage {name}', '{name} stage-a'],
 	['stageGateway', 'Data Gateway', 'Data Gateway', 'Data Gateway', 'Data Gateway', 'Data Gateway', 'Data Gateway', 'Data Gateway', 'Data Gateway', 'Data Gateway', 'Data Gateway'],
@@ -405,6 +425,39 @@ ROWS.push(
 )
 
 const ORDER: Locale[] = ['en', 'es', 'pt', 'fr', 'it', 'de', 'nl', 'ca', 'gl', 'eu']
+
+ROWS.push(
+	['views', 'Views', 'Views', 'Views', 'Views', 'Views', 'Views', 'Views', 'Views', 'Views', 'Views'],
+	['viewChoice', 'View', 'View', 'View', 'View', 'View', 'View', 'View', 'View', 'View', 'View'],
+	['roles', 'Roles', 'Roles', 'Roles', 'Roles', 'Roles', 'Roles', 'Roles', 'Roles', 'Roles', 'Roles'],
+	['roleEntityOf', 'The rows and the properties of {name}', 'Las filas y las propiedades de {name}', 'As linhas e as propriedades de {name}', 'Les lignes et les propriétés de {name}', 'Le righe e le proprietà di {name}', 'Die Zeilen und die Eigenschaften von {name}', 'De rijen en de eigenschappen van {name}', 'Les files i les propietats de {name}', 'As filas e as propiedades de {name}', '{name}-ren errenkadak eta propietateak']
+)
+
+ROWS.push(
+	['roleSelection', 'What is chosen', 'Lo elegido', 'O escolhido', 'La sélection', 'La selezione', 'Die Auswahl', 'De selectie', 'El que s’ha triat', 'O escollido', 'Aukeratutakoa'],
+	['roleChooseHint', 'Choose an entity (its header or its row) or a field to see what the role does with it.', 'Elegí una entidad (su cabecera o su fila) o un campo para ver qué hace el rol con él.', 'Escolha uma entidade (seu cabeçalho ou sua linha) ou um campo para ver o que o papel faz com ele.', 'Choisissez une entité (son en-tête ou sa ligne) ou un champ pour voir ce que le rôle en fait.', 'Scegli un’entità (la sua intestazione o la sua riga) o un campo per vedere cosa ne fa il ruolo.', 'Wähle eine Entität (ihren Kopf oder ihre Zeile) oder ein Feld, um zu sehen, was die Rolle damit macht.', 'Kies een entiteit (haar kop of haar rij) of een veld om te zien wat de rol ermee doet.', 'Tria una entitat (la seva capçalera o la seva fila) o un camp per veure què en fa el rol.', 'Escolle unha entidade (a súa cabeceira ou a súa fila) ou un campo para ver que fai o rol con el.', 'Aukeratu entitate bat (bere goiburua edo errenkada) edo eremu bat rolak harekin zer egiten duen ikusteko.'],
+	['roleFields', 'Fields', 'Campos', 'Campos', 'Champs', 'Campi', 'Felder', 'Velden', 'Camps', 'Campos', 'Eremuak'],
+	['roleAllFields', 'all its fields', 'todos sus campos', 'todos os seus campos', 'tous ses champs', 'tutti i suoi campi', 'alle ihre Felder', 'al haar velden', 'tots els seus camps', 'todos os seus campos', 'bere eremu guztiak'],
+	['roleRemoveEntity', 'Take it out of the role', 'Sacarla del rol', 'Tirá-la do papel', 'La retirer du rôle', 'Toglierla dal ruolo', 'Aus der Rolle nehmen', 'Uit de rol halen', 'Treure-la del rol', 'Sacala do rol', 'Roletik kendu'],
+	['roleSeen', 'it sees it', 'lo ve', 'o vê', 'il le voit', 'lo vede', 'sie sieht es', 'hij ziet het', 'el veu', 'veo', 'ikusten du'],
+	['roleDiagram', 'Diagram', 'Diagrama', 'Diagrama', 'Diagramme', 'Diagramma', 'Diagramm', 'Diagram', 'Diagrama', 'Diagrama', 'Diagrama'],
+	['roleAddEntity', 'Add an entity', 'Agregar una entidad', 'Adicionar uma entidade', 'Ajouter une entité', 'Aggiungi un’entità', 'Entität hinzufügen', 'Entiteit toevoegen', 'Afegeix una entitat', 'Engadir unha entidade', 'Gehitu entitate bat'],
+	['rolePatterns', 'Patterns that find no entity of the domain: {names}', 'Patrones que no encuentran ninguna entidad del dominio: {names}', 'Padrões que não encontram nenhuma entidade do domínio: {names}', 'Motifs qui ne trouvent aucune entité du domaine : {names}', 'Modelli che non trovano nessuna entità del dominio: {names}', 'Muster, die keine Entität der Domäne finden: {names}', 'Patronen die geen entiteit van het domein vinden: {names}', 'Patrons que no troben cap entitat del domini: {names}', 'Padróns que non atopan ningunha entidade do dominio: {names}', 'Domeinuko entitaterik aurkitzen ez duten ereduak: {names}'],
+	['roleNoDiagram', 'No entity of the domain yet: add one, then the + of its box adds its related ones.', 'Todavía ninguna entidad del dominio: agregá una, y el + de su caja agrega las relacionadas.', 'Ainda nenhuma entidade do domínio: adicione uma, e o + da sua caixa adiciona as relacionadas.', 'Aucune entité du domaine pour l’instant : ajoutez-en une, puis le + de sa boîte ajoute les liées.', 'Ancora nessuna entità del dominio: aggiungine una, poi il + del suo riquadro aggiunge le collegate.', 'Noch keine Entität der Domäne: füge eine hinzu, dann fügt das + ihrer Box die verwandten hinzu.', 'Nog geen entiteit van het domein: voeg er een toe, dan voegt de + van haar vak de verwante toe.', 'Encara cap entitat del domini: afegeix-ne una, i el + de la seva caixa afegeix les relacionades.', 'Aínda ningunha entidade do dominio: engade unha, e o + da súa caixa engade as relacionadas.', 'Oraindik domeinuko entitaterik ez: gehitu bat, eta bere kutxako +-ak erlazionatuak gehitzen ditu.']
+)
+
+ROWS.push(
+	['viewChooseHint', 'Choose an entity (its header or its row) or a property to see what the view does with it.', 'Elegí una entidad (su cabecera o su fila) o una propiedad para ver qué hace la vista con ella.', 'Escolha uma entidade (seu cabeçalho ou sua linha) ou uma propriedade para ver o que a vista faz com ela.', 'Choisissez une entité (son en-tête ou sa ligne) ou une propriété pour voir ce que la vue en fait.', 'Scegli un’entità (la sua intestazione o la sua riga) o una proprietà per vedere cosa ne fa la vista.', 'Wähle eine Entität (ihren Kopf oder ihre Zeile) oder eine Eigenschaft, um zu sehen, was die Sicht damit macht.', 'Kies een entiteit (haar kop of haar rij) of een eigenschap om te zien wat de view ermee doet.', 'Tria una entitat (la seva capçalera o la seva fila) o una propietat per veure què en fa la vista.', 'Escolle unha entidade (a súa cabeceira ou a súa fila) ou unha propiedade para ver que fai a vista con ela.', 'Aukeratu entitate bat (bere goiburua edo errenkada) edo propietate bat ikuspegiak harekin zer egiten duen ikusteko.'],
+	['viewRemoveEntity', 'Take it out of the view', 'Sacarla de la vista', 'Tirá-la da vista', 'La retirer de la vue', 'Toglierla dalla vista', 'Aus der Sicht nehmen', 'Uit de view halen', 'Treure-la de la vista', 'Sacala da vista', 'Ikuspegitik kendu'],
+	['viewIncluded', 'included', 'incluida', 'incluída', 'incluse', 'inclusa', 'enthalten', 'opgenomen', 'inclosa', 'incluída', 'barne'],
+	['viewNewProperty', 'New property', 'Propiedad nueva', 'Propriedade nova', 'Nouvelle propriété', 'Nuova proprietà', 'Neue Eigenschaft', 'Nieuwe eigenschap', 'Propietat nova', 'Propiedade nova', 'Propietate berria'],
+	['help', 'Help', 'Ayuda', 'Ajuda', 'Aide', 'Aiuto', 'Hilfe', 'Help', 'Ajuda', 'Axuda', 'Laguntza'],
+	['viewByPattern', 'In it by the pattern {name}.', 'Está por el patrón {name}.', 'Está pelo padrão {name}.', 'Présente par le motif {name}.', 'Presente per il modello {name}.', 'Enthalten durch das Muster {name}.', 'Aanwezig door het patroon {name}.', 'Hi és pel patró {name}.', 'Está polo padrón {name}.', '{name} ereduagatik dago.'],
+	['viewByChilds', 'In the view as a child of {name} (its childs).', 'En la vista como hija de {name} (sus childs).', 'Na vista como filha de {name} (seus childs).', 'Dans la vue comme enfant de {name} (ses childs).', 'Nella vista come figlia di {name} (i suoi childs).', 'In der Sicht als Kind von {name} (ihre childs).', 'In de view als kind van {name} (haar childs).', 'A la vista com a filla de {name} (els seus childs).', 'Na vista como filla de {name} (os seus childs).', 'Ikuspegian {name}-ren seme-alaba gisa (bere childs).'],
+	['gridCollapse', 'Collapse', 'Contraer', 'Recolher', 'Replier', 'Comprimi', 'Einklappen', 'Inklappen', 'Plegar', 'Contraer', 'Tolestu'],
+	['gridExpand', 'Expand', 'Expandir', 'Expandir', 'Déplier', 'Espandi', 'Ausklappen', 'Uitklappen', 'Desplegar', 'Expandir', 'Zabaldu'],
+	['gridResize', 'Resize (drag, or the arrows)', 'Cambiar el ancho (arrastrar, o las flechas)', 'Mudar a largura (arrastar, ou as setas)', 'Changer la largeur (glisser, ou les flèches)', 'Cambia la larghezza (trascina, o le frecce)', 'Breite ändern (ziehen, oder die Pfeile)', 'Breedte wijzigen (slepen, of de pijlen)', 'Canviar l’amplada (arrossegar, o les fletxes)', 'Cambiar o ancho (arrastrar, ou as frechas)', 'Zabalera aldatu (arrastatu, edo geziak)']
+)
 
 const BY_LOCALE = Object.fromEntries(ORDER.map((locale, i) => [locale, Object.fromEntries(ROWS.map(row => [row[0], row[i + 1]])) as unknown as AdminMessages])) as Record<Locale, AdminMessages>
 

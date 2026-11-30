@@ -84,7 +84,7 @@ const renewed = async (refresh) => (await fetch(`${REALM}/protocol/openid-connec
 const main = async () => {
 	const [alice, bob, carla] = await Promise.all(['alice', 'bob', 'carla'].map(user => token(user)))
 	const claims = claimsOf(carla)
-	check('Keycloak: a token of the realm with the audience, the roles and the country', claims.aud === 'data-gateway' && claims.roles?.includes('northwind.sales') && claims.views?.includes('northwind.sales') && claims.country === 'Germany', JSON.stringify(claims))
+	check('Keycloak: a token of the realm with the audience, the roles and the country', claims.aud === 'data-gateway' && claims.roles?.includes('northwind.sales.reader') && claims.country === 'Germany', JSON.stringify(claims))
 
 	for (const transport of Object.keys(CONNECTIONS)) {
 		console.log(`${transport}`)
@@ -106,7 +106,7 @@ const main = async () => {
 	const wrong = await run('http', other, 'execute', { query: COUNTRIES })
 	check('a token of another audience: 401', wrong.error?.code === 'unauthorized', JSON.stringify(wrong))
 	const [h, , s] = alice.split('.')
-	const changed = `${h}.${Buffer.from(JSON.stringify({ ...claimsOf(alice), roles: ['northwind.backend', 'admin'] })).toString('base64url')}.${s}`
+	const changed = `${h}.${Buffer.from(JSON.stringify({ ...claimsOf(alice), roles: ['northwind.shop.backend', 'admin'] })).toString('base64url')}.${s}`
 	check('a changed token (its signature no longer matches): 401', (await run('http', changed, 'execute', { query: COUNTRIES })).error?.code === 'unauthorized')
 
 	console.log('the IDE: the desktop app signs in, and renews its token')

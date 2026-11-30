@@ -28,9 +28,11 @@ describe('the administration tree', () => {
 		fireEvent.click(screen.getByText('Administration'))
 		expect(screen.getByText('Roles').closest('[role=treeitem]')?.getAttribute('aria-level')).toBe('2')
 		expect(screen.queryByText('admin')).toBeNull()
-		fireEvent.click(screen.getByText('Roles'))
+		// a node with children and a page: its chevron unfolds it, a click on its name opens its page
+		fireEvent.click(screen.getByText('Roles').closest('[role=treeitem]')!.querySelector('.lw-chevron-button')!)
 		expect(screen.getByText('admin')).toBeTruthy()
-		fireEvent.doubleClick(screen.getByText('Roles'))
+		expect(opened).toEqual([])
+		fireEvent.click(screen.getByText('Roles'))
 		expect(opened).toEqual(['roles'])
 		fireEvent.click(screen.getByText('admin'))
 		fireEvent.click(screen.getByText('Sessions'))
@@ -56,32 +58,21 @@ describe('what the host adds inside a schema', () => {
 		await waitFor(() => expect(screen.getAllByText('Security').length).toBeGreaterThan(0))
 		expect(screen.queryByText('Roles')).toBeNull()
 		fireEvent.click(screen.getAllByText('Security')[0])
-		fireEvent.click(screen.getByText('Roles'))
+		fireEvent.click(screen.getByText('Roles').closest('[role=treeitem]')!.querySelector('.lw-chevron-button')!)
 		fireEvent.click(screen.getByText('owner'))
-		fireEvent.doubleClick(screen.getByText('Roles'))
+		fireEvent.click(screen.getByText('Roles'))
 		expect(opened).toEqual(['northwind/v1.owner', 'northwind/v1 roles'])
 	})
 })
 
-describe('the view of the credential next to the domain', () => {
-	const domainRow = async () => {
-		await waitFor(() => expect(screen.getAllByText('Metadata').length).toBeGreaterThan(0))
-		fireEvent.click(screen.getAllByText('Metadata')[0])
-		return waitFor(() => { const row = screen.getAllByRole('treeitem').find(r => r.textContent?.startsWith('domain')); expect(row).toBeTruthy(); return row! })
-	}
-
-	test('a view that is not default: domain (its name)', async () => {
+describe('the domain in the tree', () => {
+	test('only domain: the view.role of the credential is said by the connection, not next to it', async () => {
 		const api = new FakeApi()
 		api.who = { ...api.who, view: 'sales' }
 		render(<Workspace locale="en" refreshMs={0} history={false} connections={[{ id: 'a', name: 'local', api, admin: false as const, store: new MemoryWorkspaceStore([], true) }]} />)
-		await waitFor(async () => expect((await domainRow()).textContent).toContain('domain (sales)'))
-	})
-
-	test('the view default (or none): domain alone', async () => {
-		const api = new FakeApi()
-		api.who = { ...api.who, view: 'default' }
-		render(<Workspace locale="en" refreshMs={0} history={false} connections={[{ id: 'a', name: 'local', api, admin: false as const, store: new MemoryWorkspaceStore([], true) }]} />)
-		const row = await domainRow()
+		await waitFor(() => expect(screen.getAllByText('Metadata').length).toBeGreaterThan(0))
+		fireEvent.click(screen.getAllByText('Metadata')[0])
+		const row = await waitFor(() => { const row = screen.getAllByRole('treeitem').find(r => r.textContent?.startsWith('domain')); expect(row).toBeTruthy(); return row! })
 		await new Promise(resolve => setTimeout(resolve, 50))
 		expect(row.textContent).not.toContain('(')
 	})

@@ -24,8 +24,8 @@ afterAll(async () => {
 
 const run = `${Date.now()}`
 const session = (id: string, credential: string, at: string): Session => ({
-	id, credential, permissions: ['read', 'schemaRead'], createdAt: at, lastSeenAt: at, expiresAt: '2999-01-01T00:00:00.000Z',
-	context: { country: 'Germany' }, views: ['shop.sales'], via: 'basic', roles: ['shop.sales', 'shop.support']
+	id, credential, permissions: ['read', 'config.read'], createdAt: at, lastSeenAt: at, expiresAt: '2999-01-01T00:00:00.000Z',
+	context: { country: 'Germany' }, via: 'basic', roles: ['shop.crm.company', 'admin']
 })
 
 describe.each(SOURCES)('the state of the gateway on %s', (_name, source) => {
@@ -34,7 +34,7 @@ describe.each(SOURCES)('the state of the gateway on %s', (_name, source) => {
 		const id = `s_${run}`
 		await store.create(session(id, `ana${run}`, '2026-11-26T10:00:00.000Z'), `hash${run}`)
 		const found = await store.byTokenHash(`hash${run}`)
-		expect(found).toMatchObject({ id, credential: `ana${run}`, permissions: ['read', 'schemaRead'], context: { country: 'Germany' }, views: ['shop.sales'], via: 'basic', roles: ['shop.sales', 'shop.support'] })
+		expect(found).toMatchObject({ id, credential: `ana${run}`, permissions: ['read', 'config.read'], context: { country: 'Germany' }, via: 'basic', roles: ['shop.crm.company', 'admin'] })
 		expect(found?.revokedAt).toBeUndefined()
 		await store.touch(id, '2026-11-26T10:05:00.000Z', '10.0.0.1')
 		await store.setActivity(id, { schema: 'shop', tab: 'data' })
@@ -75,27 +75,28 @@ describe.each(SOURCES)('the state of the gateway on %s', (_name, source) => {
 		expect(await store.list(`shop${run}`, 'pending', 10)).toHaveLength(1)
 	})
 
-	test('users, roles and permissions: saved, replaced, removed from the YAML (null), back to it; each change recorded and the version moved', async () => {
+	test('users and roles: saved, replaced, removed from the YAML (null), back to it; each change recorded and the version moved', async () => {
 		const store = accessStoreOf(source)
 		const before = await store.version()
 		const change = (key: string, after?: unknown) => ({ id: `${key}-${Math.random()}`, area: 'roles' as const, key, after, by: 'admin', at: new Date().toISOString() })
-		const role = `shop.support${run}`
-		await store.put({ kind: 'role', name: role, config: { stages: ['default'], permissions: ['p'], actions: [] }, updatedAt: '2026-11-26T10:00:00.000Z', updatedBy: 'admin' }, change(`role:${role}`))
-		await store.put({ kind: 'permission', name: role, config: { '*': { read: true, write: false } }, updatedAt: '2026-11-26T10:00:00.000Z', updatedBy: 'admin' }, change(`permission:${role}`))
-		await store.put({ kind: 'role', name: role, config: { stages: ['*'], permissions: ['p'], actions: ['script'] }, updatedAt: '2026-11-26T10:01:00.000Z', updatedBy: 'bob' }, change(`role:${role}`, { stages: ['*'] }))
+		const role = `shop.crm.support${run}`
+		const other = `shop.crm.other${run}`
+		await store.put({ kind: 'role', name: role, config: { stages: ['default'], actions: [] }, updatedAt: '2026-11-26T10:00:00.000Z', updatedBy: 'admin' }, change(`role:${role}`))
+		await store.put({ kind: 'role', name: other, config: { actions: ['approve'] }, updatedAt: '2026-11-26T10:00:00.000Z', updatedBy: 'admin' }, change(`role:${other}`))
+		await store.put({ kind: 'role', name: role, config: { stages: ['*'], actions: ['script'] }, updatedAt: '2026-11-26T10:01:00.000Z', updatedBy: 'bob' }, change(`role:${role}`, { stages: ['*'] }))
 		await store.put({ kind: 'user', name: `ana${run}`, config: null, updatedAt: '2026-11-26T10:02:00.000Z', updatedBy: 'bob' }, change(`user:ana${run}`))
-		const mine = (await store.items()).filter(r => r.name === role || r.name === `ana${run}`)
+		const mine = (await store.items()).filter(r => r.name === role || r.name === other || r.name === `ana${run}`)
 		expect(mine).toEqual(expect.arrayContaining([
-			{ kind: 'role', name: role, config: { stages: ['*'], permissions: ['p'], actions: ['script'] }, updatedAt: '2026-11-26T10:01:00.000Z', updatedBy: 'bob' },
-			{ kind: 'permission', name: role, config: { '*': { read: true, write: false } }, updatedAt: '2026-11-26T10:00:00.000Z', updatedBy: 'admin' },
+			{ kind: 'role', name: role, config: { stages: ['*'], actions: ['script'] }, updatedAt: '2026-11-26T10:01:00.000Z', updatedBy: 'bob' },
+			{ kind: 'role', name: other, config: { actions: ['approve'] }, updatedAt: '2026-11-26T10:00:00.000Z', updatedBy: 'admin' },
 			{ kind: 'user', name: `ana${run}`, config: null, updatedAt: '2026-11-26T10:02:00.000Z', updatedBy: 'bob' }
 		]))
 		expect(mine).toHaveLength(3)
-		expect(await store.remove('permission', role, change(`permission:${role}`))).toBe(true)
-		expect(await store.remove('permission', role, change(`permission:${role}`))).toBe(false)
+		expect(await store.remove('role', other, change(`role:${other}`))).toBe(true)
+		expect(await store.remove('role', other, change(`role:${other}`))).toBe(false)
 		expect(await store.version()).toBe(before + 5)
 		const changes = await store.changes(100)
-		expect(changes.filter(c => c.key.endsWith(role) || c.key.endsWith(`ana${run}`))).toHaveLength(5)
+		expect(changes.filter(c => c.key.endsWith(role) || c.key.endsWith(other) || c.key.endsWith(`ana${run}`))).toHaveLength(5)
 		expect(changes.find(c => c.after !== undefined && c.key === `role:${role}`)?.after).toEqual({ stages: ['*'] })
 	})
 })

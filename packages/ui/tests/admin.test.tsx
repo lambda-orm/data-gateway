@@ -17,7 +17,14 @@ vi.mock('../src/infrastructure/monaco/monacoSetup', () => ({
 
 afterEach(cleanup)
 
-const ALL: AdminCapabilities = { schemaRead: true, schemaWrite: true, schemaAdmin: true, workbenchRead: true, workbenchWrite: true }
+/** every section of the schema to read and to write (not sourceCode.write: the code is built by the tests that say it) */
+const ALL: AdminCapabilities = {
+	schemaRead: true, schemaAdmin: true, workbenchRead: true, workbenchWrite: true,
+	configRead: true, configWrite: true, domainRead: true, domainWrite: true, infrastructureRead: true, infrastructureWrite: true,
+	applicationRead: true, applicationWrite: true, stateRead: true, sourceCodeRead: true
+}
+/** to read: every section, none to write */
+const READ_ONLY: Partial<AdminCapabilities> = { configWrite: false, domainWrite: false, infrastructureWrite: false, applicationWrite: false }
 const status = (code: number, message: string, details?: unknown) => Object.assign(new Error(message), { status: code, details })
 
 class FakeAdmin implements AdminApiPort {
@@ -120,6 +127,8 @@ class FakeAdmin implements AdminApiPort {
 }
 
 const findRow = (name: string) => screen.queryAllByRole('treeitem').find(r => r.querySelector('.lw-tree-label')?.textContent === name)
+/** unfolds or folds a row: by its chevron when its name opens a form, else by a click on it */
+const unfold = (el: Element) => fireEvent.click(el.querySelector('.lw-chevron-button') ?? el)
 /** a row of the tree; config, domain, data… are inside the Metadata of the schema: unfolded when the row is not there */
 const row = (name: string) => {
 	const found = findRow(name)
@@ -176,8 +185,8 @@ describe('the schema as YAML, editable', () => {
 		expect(admin.text).toContain('Mine')
 	})
 
-	test('without schemaWrite it is read only; without schemaRead there is no file to open', async () => {
-		const reader = new FakeAdmin({ ...ALL, schemaWrite: false, schemaAdmin: false })
+	test('without config.write it is read only; without config.read there is no file to open', async () => {
+		const reader = new FakeAdmin({ ...ALL, ...READ_ONLY, schemaAdmin: false })
 		show(reader)
 		await waitFor(() => expect(row('config')).toBeTruthy())
 		expect(screen.queryByRole('button', { name: 'New schema' })).toBeNull()
@@ -335,6 +344,44 @@ describe('the commands of a workspace', () => {
 		return screen.findByRole('region', { name: /Commands — northwind\/v1/ }).catch(() => screen.findByLabelText('Commands — northwind/v1'))
 	}
 
+	test('the role of λORM and the stage it works with: next to the schema in the tree, chosen in its tab among its own (by name); the tree of the schema read again', async () => {
+		class ScopedAdmin extends FakeAdmin {
+			public chosen: { view?: string, stage?: string } = {}
+			async scope () {
+				const view = this.chosen.view ?? 'crm.auditor'
+				return { view, views: ['crm.company', 'crm.auditor', 'default.owner'], stage: this.chosen.stage ?? (view === 'crm.company' ? 'test' : 'default'), stages: view === 'crm.company' ? ['test', 'default'] : ['default'] }
+			}
+
+			async choose (_schema: string, choice: { view?: string, stage?: string }) { this.calls.push(`choose ${choice.view} ${choice.stage ?? ''}`); this.chosen = choice }
+		}
+		const admin = new ScopedAdmin()
+		class CountingApi extends FakeApi { public reads = 0; async domain () { this.reads++; return { entities: [{ name: 'Products', primaryKey: ['id'], properties: [{ name: 'id', type: 'integer' }], relations: [] }], enums: [] } as any } }
+		const api = new CountingApi()
+		render(<Workspace api={api} admin={admin} store={new MemoryWorkspaceStore([], true)} history={false} locale="en" refreshMs={0} />)
+		// the tree: its name, its role of λORM and its stage
+		await waitFor(() => expect(findRow('northwind/v1 crm.auditor · default')).toBeTruthy())
+		fireEvent.doubleClick(findRow('northwind/v1 crm.auditor · default')!)
+		const view = await screen.findByLabelText('view') as HTMLSelectElement
+		await waitFor(() => expect(view.value).toBe('crm.auditor'))
+		expect([...view.options].map(o => o.value)).toEqual(['crm.auditor', 'crm.company', 'default.owner'])
+		// its domain read, as the role sees it
+		unfold(await rowSoon('domain'))
+		await waitFor(() => expect(api.reads).toBe(1))
+		fireEvent.change(view, { target: { value: 'crm.company' } })
+		await waitFor(() => expect(admin.calls).toContain('choose crm.company '))
+		// another role: the tree of the schema reads its domain again
+		await waitFor(() => expect(api.reads).toBe(2))
+		// its stages are those of the role chosen; the tree follows
+		await waitFor(() => expect((screen.getByLabelText('stage') as HTMLSelectElement).value).toBe('test'))
+		await waitFor(() => expect(findRow('northwind/v1 crm.company · test')).toBeTruthy())
+		fireEvent.change(screen.getByLabelText('stage'), { target: { value: 'default' } })
+		await waitFor(() => expect(admin.calls).toContain('choose crm.company default'))
+		await waitFor(() => expect(findRow('northwind/v1 crm.company · default')).toBeTruthy())
+		// the commands run on that stage
+		fireEvent.click(screen.getByRole('button', { name: 'fetch' }))
+		await waitFor(() => expect(admin.calls).toContain('run fetch default'))
+	})
+
 	test('fetch runs at once; the result says the databases are in step', async () => {
 		const admin = new FakeAdmin()
 		await openCommands(admin)
@@ -456,7 +503,7 @@ describe('the schema as forms', () => {
 	}
 	/** an entity of the tree, opened, and the Edit of its view: its form opens in edit (Cancel, Save) */
 	const editEntity = async (name: string) => {
-		fireEvent.click(row('domain'))
+		unfold(row('domain'))
 		fireEvent.click(await rowSoon('Entities'))
 		fireEvent.click(await rowSoon(name))
 		const view = await waitFor(() => { const v = document.querySelector('[role=tabpanel]:not([hidden]) .lw-entity-view'); expect(v).toBeTruthy(); return v as HTMLElement })
@@ -467,7 +514,7 @@ describe('the schema as forms', () => {
 	test('a click on an entity opens it as before (properties, relations, keys, data, diagram); its Edit opens its form', async () => {
 		const admin = new FakeAdmin()
 		await openForms(admin)
-		fireEvent.click(row('domain'))
+		unfold(row('domain'))
 		fireEvent.click(await rowSoon('Entities'))
 		fireEvent.click(await rowSoon('Products'))
 		const tabs = await screen.findByRole('tablist', { name: 'Products' })
@@ -491,7 +538,7 @@ describe('the schema as forms', () => {
 		admin.text = FORMS_SCHEMA
 		render(<Workspace api={new ExpressionsApi()} admin={admin} store={new MemoryWorkspaceStore([], true)} history={false} locale="en" refreshMs={0} />)
 		await waitFor(() => expect(row('domain')).toBeTruthy())
-		fireEvent.click(row('domain'))
+		unfold(row('domain'))
 		fireEvent.click(await rowSoon('Entities'))
 		fireEvent.click(await rowSoon('Products'))
 		const toggles = await screen.findAllByRole('button', { name: 'ƒ Expression' })
@@ -521,7 +568,7 @@ describe('the schema as forms', () => {
 		admin.text = FORMS_SCHEMA
 		render(<Workspace api={new ValidationsApi()} admin={admin} store={new MemoryWorkspaceStore([], true)} history={false} locale="en" refreshMs={0} />)
 		await waitFor(() => expect(row('domain')).toBeTruthy())
-		fireEvent.click(row('domain'))
+		unfold(row('domain'))
 		fireEvent.click(await rowSoon('Entities'))
 		fireEvent.click(await rowSoon('Products'))
 		// a property with validations has its button, though it has no expressions; id has none
@@ -558,7 +605,7 @@ describe('the schema as forms', () => {
 	test('opened by Edit, its Cancel and its Save go back to the view of the entity', async () => {
 		const admin = new FakeAdmin()
 		await openForms(admin)
-		fireEvent.click(row('domain'))
+		unfold(row('domain'))
 		fireEvent.click(await rowSoon('Entities'))
 		fireEvent.click(await rowSoon('Products'))
 		const activeView = () => document.querySelector('[role=tabpanel]:not([hidden])') as HTMLElement
@@ -584,10 +631,10 @@ describe('the schema as forms', () => {
 	test('an entity is removed from its view: what uses it, the confirmation, and its tabs close', async () => {
 		const admin = new FakeAdmin()
 		await openForms(admin)
-		fireEvent.click(row('domain'))
+		unfold(row('domain'))
 		fireEvent.click(await rowSoon('Entities'))
 		// its row has no actions: they are in its view
-		expect(within(await rowSoon('Products')).queryAllByRole('button')).toHaveLength(0)
+		expect((await rowSoon('Products')).querySelector('.lw-tree-actions')).toBeNull()
 		fireEvent.click(row('Products'))
 		const view = await waitFor(() => { const v = document.querySelector('[role=tabpanel]:not([hidden]) .lw-entity-view'); expect(v).toBeTruthy(); return v as HTMLElement })
 		fireEvent.click(await within(view).findByRole('button', { name: 'Remove' }))
@@ -598,6 +645,88 @@ describe('the schema as forms', () => {
 		expect(admin.patches[0]).toMatchObject({ op: 'remove', at: ['domain', 'entities', 'Products'] })
 		// the form and the view of the entity closed
 		await waitFor(() => expect(screen.queryAllByRole('tab').filter(t => t.textContent?.trim() === 'Products')).toHaveLength(0))
+	})
+
+	test('the views of infrastructure: each one its entities and its roles; a role read, then Edit, Save and Remove', async () => {
+		const admin = new FakeAdmin()
+		admin.text = FORMS_SCHEMA + '  views:\n    - name: crm\n      entities:\n        - { name: Products, childs: true }\n        - { name: "Prod*" }\n      roles:\n        - name: auditor\n          entities: [{ name: "*", read: true }]\n        - name: company\n          extends: auditor\n          entities: [{ name: Products, readExp: "id > 0" }]\n'
+		render(<Workspace api={new FormsApi()} admin={admin} store={new MemoryWorkspaceStore([], true)} history={false} locale="en" refreshMs={0} />)
+		await waitFor(() => expect(row('infrastructure')).toBeTruthy())
+		fireEvent.click(row('infrastructure'))
+		fireEvent.click(await rowSoon('Views'))
+		fireEvent.click(within(await rowSoon('crm')).getByRole('button', { name: 'Expand' }))
+		fireEvent.click(await rowSoon('Entities'))
+		expect(await rowSoon('Products + childs')).toBeTruthy()
+		expect(row('Prod*')).toBeTruthy()
+		fireEvent.click(row('Roles'))
+		expect(await rowSoon('auditor')).toBeTruthy()
+		fireEvent.click(row('company · extends auditor'))
+		// its form, read: Edit and Remove; the tab says view.role
+		await waitFor(() => expect(screen.getAllByRole('tab').some(t => t.textContent?.includes('crm.company'))).toBe(true))
+		fireEvent.click(await screen.findByRole('tab', { name: /^Entities \(/ }))
+		const entities = await screen.findByRole('table', { name: 'entities' })
+		expect((within(entities).getByLabelText('Products read') as HTMLInputElement).disabled).toBe(true)
+		expect(screen.getByRole('button', { name: 'Remove' })).toBeTruthy()
+		fireEvent.click(screen.getByRole('button', { name: 'Edit' }))
+		fireEvent.click(within(entities).getByLabelText('Products write'))
+		fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+		await waitFor(() => expect(admin.patches).toHaveLength(1))
+		expect(admin.patches[0]).toMatchObject({
+			op: 'set',
+			at: ['infrastructure', 'views', 'crm', 'roles', 'company'],
+			value: { name: 'company', extends: 'auditor', entities: [{ name: 'Products', readExp: 'id > 0', write: true }] },
+			expected: { name: 'company', extends: 'auditor', entities: [{ name: 'Products', readExp: 'id > 0' }] }
+		})
+		fireEvent.click(await screen.findByRole('button', { name: 'Remove' }))
+		const confirm = await screen.findByRole('alert')
+		fireEvent.click(within(confirm).getByRole('button', { name: 'Remove' }))
+		await waitFor(() => expect(admin.patches).toHaveLength(2))
+		expect(admin.patches[1]).toMatchObject({ op: 'remove', at: ['infrastructure', 'views', 'crm', 'roles', 'company'] })
+	})
+
+	test('a view: its chevron unfolds it, a click on its name opens its form (Entities, Diagram), read, then Edit, Save with its roles kept, and Remove', async () => {
+		const admin = new FakeAdmin()
+		admin.text = FORMS_SCHEMA + '  views:\n    - name: crm\n      entities:\n        - { name: Products, childs: true }\n      roles:\n        - name: auditor\n          entities: [{ name: "*", read: true }]\n'
+		render(<Workspace api={new FormsApi()} admin={admin} store={new MemoryWorkspaceStore([], true)} history={false} locale="en" refreshMs={0} />)
+		await waitFor(() => expect(row('infrastructure')).toBeTruthy())
+		fireEvent.click(row('infrastructure'))
+		fireEvent.click(await rowSoon('Views'))
+		// its chevron unfolds and folds it, without its form
+		const crm = await rowSoon('crm')
+		fireEvent.click(within(crm).getByRole('button', { name: 'Expand' }))
+		expect(await rowSoon('Roles')).toBeTruthy()
+		expect(screen.queryAllByRole('tab').some(t => t.textContent?.trim().startsWith('crm'))).toBe(false)
+		fireEvent.click(within(row('crm')).getByRole('button', { name: 'Collapse' }))
+		await waitFor(() => expect(findRow('Roles')).toBeFalsy())
+		// a click on its name: its form, folded as it was
+		fireEvent.click(row('crm'))
+		await waitFor(() => expect(screen.getAllByRole('tab').some(t => t.textContent?.trim().startsWith('crm'))).toBe(true))
+		expect(findRow('Roles')).toBeFalsy()
+		expect(screen.getByRole('tab', { name: 'Entities (1)' })).toBeTruthy()
+		expect(screen.getByRole('tab', { name: 'Diagram' })).toBeTruthy()
+		// no note: Help, its page of the wiki
+		const opened = vi.spyOn(window, 'open').mockImplementation(() => null)
+		fireEvent.click(screen.getByRole('button', { name: 'Help' }))
+		expect(opened).toHaveBeenCalledWith('https://lambda-orm.github.io/wiki/schema/Views/', '_blank', 'noopener,noreferrer')
+		opened.mockRestore()
+		fireEvent.click(await screen.findByRole('tab', { name: /^Entities \(/ }))
+		const entities = await screen.findByRole('table', { name: 'entities' })
+		expect((within(entities).getByLabelText('Products childs') as HTMLInputElement).disabled).toBe(true)
+		expect(screen.getByRole('button', { name: 'Remove' })).toBeTruthy()
+		fireEvent.click(screen.getByRole('button', { name: 'Edit' }))
+		fireEvent.click(within(entities).getByLabelText('Products childs'))
+		fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+		await waitFor(() => expect(admin.patches).toHaveLength(1))
+		expect(admin.patches[0]).toMatchObject({
+			op: 'set',
+			at: ['infrastructure', 'views', 'crm'],
+			value: { name: 'crm', entities: [{ name: 'Products' }], roles: [{ name: 'auditor', entities: [{ name: '*', read: true }] }] }
+		})
+		fireEvent.click(await screen.findByRole('button', { name: 'Remove' }))
+		const confirm = await screen.findByRole('alert')
+		fireEvent.click(within(confirm).getByRole('button', { name: 'Remove' }))
+		await waitFor(() => expect(admin.patches).toHaveLength(2))
+		expect(admin.patches[1]).toMatchObject({ op: 'remove', at: ['infrastructure', 'views', 'crm'] })
 	})
 
 	test('an entity: a property added and saved as one change, with the entity as it was read', async () => {
@@ -700,7 +829,7 @@ describe('the schema as forms', () => {
 		fireEvent.change(screen.getByLabelText('dialect'), { target: { value: 'MySQL' } })
 		fireEvent.click(screen.getByRole('button', { name: 'Save' }))
 		await waitFor(() => expect(admin.patches[0]).toEqual({ op: 'add', at: ['infrastructure', 'sources'], value: { name: 'replica', dialect: 'MySQL' } }))
-		fireEvent.click(row('domain'))
+		unfold(row('domain'))
 		fireEvent.click(await rowSoon('Enums'))
 		fireEvent.click(await rowSoon('States'))
 		fireEvent.click(await screen.findByRole('button', { name: 'Rename' }))
@@ -768,7 +897,7 @@ describe('the variables of the connections and the code of the domain', () => {
 	})
 
 	test('build writes the code in src/ and says what stayed', async () => {
-		const admin = new FakeAdmin({ ...ALL, build: true })
+		const admin = new FakeAdmin({ ...ALL, sourceCodeWrite: true })
 		show(admin)
 		await waitFor(() => expect(row('northwind/v1')).toBeTruthy())
 		fireEvent.doubleClick(row('northwind/v1'))
@@ -780,8 +909,22 @@ describe('the variables of the connections and the code of the domain', () => {
 })
 
 describe('the explorer as the workspace is', () => {
+	test('each section of the schema with its permission: only domain.write, only its domain (to change), nothing else', async () => {
+		const admin = new FakeAdmin({ schemaRead: true, schemaAdmin: false, workbenchRead: true, workbenchWrite: false, domainRead: true, domainWrite: true })
+		admin.text = 'domain:\n  entities: []\n'
+		show(admin)
+		await waitFor(() => expect(row('domain')).toBeTruthy())
+		const level = (n: number) => screen.getAllByRole('treeitem').filter(r => r.getAttribute('aria-level') === String(n)).map(r => r.querySelector('.lw-tree-label')?.textContent)
+		expect(level(4)).toEqual(['domain'])
+		expect(level(3)).not.toContain('State')
+		expect(level(3)).not.toContain('Source code')
+		unfold(row('domain'))
+		// its entities can be added
+		expect(within(await rowSoon('Entities')).getByRole('button', { name: /New in/ })).toBeTruthy()
+	})
+
 	test('the state (its data) and the source code (a folder for each language, its zip) by the metadata; a file opens read only; application as YAML; the schema opens its commands', async () => {
-		const admin = new FakeAdmin({ ...ALL, build: true })
+		const admin = new FakeAdmin({ ...ALL, sourceCodeWrite: true })
 		admin.text = 'domain: {}\napplication:\n  start: []\n'
 		globalThis.URL.createObjectURL ??= (() => 'blob:zip') as any
 		globalThis.URL.revokeObjectURL ??= (() => undefined) as any
@@ -918,7 +1061,8 @@ describe('where the workspace was', () => {
 	test('the schema opens by a click: its tab, with its commands; its row has only its Refresh', async () => {
 		show(new FakeAdmin())
 		await waitFor(() => expect(row('northwind/v1')).toBeTruthy())
-		expect(within(row('northwind/v1')).queryAllByRole('button').map(b => b.getAttribute('aria-label'))).toEqual(['Refresh northwind/v1: read again what changed elsewhere'])
+		// its chevron unfolds it; its only action, Refresh
+		expect(within(row('northwind/v1')).queryAllByRole('button').map(b => b.getAttribute('aria-label'))).toEqual(['Collapse', 'Refresh northwind/v1: read again what changed elsewhere'])
 		fireEvent.doubleClick(row('northwind/v1'))
 		expect(await screen.findByRole('toolbar', { name: 'Commands' })).toBeTruthy()
 	})
@@ -949,7 +1093,7 @@ describe('several data-gateways', () => {
 		render(<Workspace locale="en" refreshMs={0} history={false} connections={[a]} connectionsHeading={{ title: 'Connections' }} />)
 		await waitFor(() => expect(screen.getAllByRole('treeitem').length).toBeGreaterThan(0))
 		fireEvent.click(row('Metadata'))
-		fireEvent.click(await rowSoon('domain'))
+		unfold(await rowSoon('domain'))
 		fireEvent.click(await rowSoon('Entities'))
 		await waitFor(() => expect(reads).toBeGreaterThan(0))
 		let before = reads
@@ -975,7 +1119,7 @@ describe('several data-gateways', () => {
 		const of = (problem?: string) => ({ id: 'a', name: 'local', api, admin, store: new MemoryWorkspaceStore([], true), ...(problem ? { problem } : {}) })
 		const { rerender } = render(<Workspace locale="en" refreshMs={0} history={false} connections={[of('Its key: open the connection to enter it')]} />)
 		fireEvent.click(await rowSoon('Metadata'))
-		fireEvent.click(await rowSoon('domain'))
+		unfold(await rowSoon('domain'))
 		fireEvent.click(await rowSoon('Entities'))
 		await rowSoon('Its key')
 		expect(row('config')).toBeFalsy()
@@ -1041,7 +1185,7 @@ describe('what an entity inherits from the abstract one it extends', () => {
 		admin.text = SCHEMA
 		render(<Workspace api={new InheritedApi()} admin={admin} store={new MemoryWorkspaceStore([], true)} history={false} locale="en" refreshMs={0} />)
 		await waitFor(() => expect(row('domain')).toBeTruthy())
-		fireEvent.click(row('domain'))
+		unfold(row('domain'))
 		fireEvent.click(await rowSoon('Entities'))
 		fireEvent.click(await rowSoon('Customers'))
 		return waitFor(() => { const v = document.querySelector('[role=tabpanel]:not([hidden]) .lw-entity-view'); expect(v).toBeTruthy(); return v as HTMLElement })
@@ -1118,7 +1262,7 @@ describe('what an entity inherits from the abstract one it extends', () => {
 		admin.text = SCHEMA
 		render(<Workspace api={new InheritedApi()} admin={admin} store={new MemoryWorkspaceStore([], true)} history={false} locale="en" refreshMs={0} />)
 		await waitFor(() => expect(row('domain')).toBeTruthy())
-		fireEvent.click(row('domain'))
+		unfold(row('domain'))
 		return admin
 	}
 
@@ -1143,6 +1287,7 @@ describe('what an entity inherits from the abstract one it extends', () => {
 		fireEvent.click(await rowSoon('Abstracts'))
 		fireEvent.click(await rowSoon('Audited'))
 		await viewOf('Audited')
+		unfold(row('Audited'))
 		fireEvent.click(await rowSoon('Properties (2)'))
 		// each with its type, as an entity's
 		await waitFor(() => expect(screen.getAllByRole('treeitem').map(r => r.querySelector('.lw-tree-label')?.textContent)).toEqual(expect.arrayContaining(['createdAtdateTime', 'createdBystring(128)'])))

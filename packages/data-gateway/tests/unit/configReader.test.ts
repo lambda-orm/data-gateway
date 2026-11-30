@@ -98,58 +98,60 @@ describe('config reader', () => {
 		const shop = {
 			path: 'shop',
 			authorization: {
-				permissions: { ventas: { Orders: { read: true, write: true, relations: true }, Customers: { read: true } }, todo: { '*': { read: true, write: true } } },
-				roles: { auditor: { stages: ['default'], permissions: ['ventas'], maxRows: 50 }, gestor: { stages: ['*'], permissions: ['todo'], actions: ['script', 'approve'], approval: 'writes' } }
+				roles: { 'crm.auditor': { stages: ['default'], maxRows: 50 }, crm: { stages: ['*'], actions: ['script', 'approve'], approval: 'writes' } },
+				context: { locationId: { query: 'Locations.filter(p => p.id == value)' } }
 			}
 		}
 
-		test('the permissions and the roles of a schema, the roles of the administration and the users', () => {
+		test('what the gateway adds to the roles of λORM of a schema, the roles of the administration and the users', () => {
 			const { config, issues, warnings } = read({
 				...base,
 				orm: { workspacePath: '/w', schemas: [shop] },
 				authorization: {
 					roles: { admin: { actions: ['roles', 'observability'] } },
 					users: {
-						ana: { views: ['shop.default'], roles: ['shop.auditor', 'admin'], context: { tenant: 7 }, password: 'p', keys: [{ name: 'ci', value: 'k' }] }
+						ana: { roles: ['shop.crm.auditor', 'admin'], context: { tenant: 7 }, password: 'p', keys: [{ name: 'ci', value: 'k' }] }
 					}
 				}
 			})
 			expect(issues).toEqual([])
 			expect(warnings).toEqual([])
 			expect(config!.orm.schemas[0].authorization).toEqual({
-				permissions: { ventas: { Orders: { read: true, write: true, relations: true }, Customers: { read: true, write: false } }, todo: { '*': { read: true, write: true } } },
-				roles: { auditor: { stages: ['default'], permissions: ['ventas'], actions: [], maxRows: 50 }, gestor: { stages: ['*'], permissions: ['todo'], actions: ['script', 'approve'], approval: 'writes' } }
+				roles: { 'crm.auditor': { stages: ['default'], actions: [], maxRows: 50 }, crm: { stages: ['*'], actions: ['script', 'approve'], approval: 'writes' } },
+				context: { locationId: { query: 'Locations.filter(p => p.id == value)', ttl: 60 } }
 			})
 			expect(config!.authorization).toEqual({
 				roles: { admin: { actions: ['roles', 'observability'] } },
-				users: { ana: { views: ['shop.default'], roles: ['shop.auditor', 'admin'], context: { tenant: 7 }, password: 'p', keys: [{ name: 'ci', value: 'k' }] } }
+				users: { ana: { roles: ['shop.crm.auditor', 'admin'], context: { tenant: 7 }, password: 'p', keys: [{ name: 'ci', value: 'k' }] } }
 			})
 		})
 
-		test('what goes where: the actions by kind of role, a permission of the schema it is in, a view by schema', () => {
+		test('what goes where: the actions by kind of role, a role of λORM by its name, several roles by schema', () => {
 			const issuesOf = (raw: any) => read({ ...base, ...raw }).issues
+			const inShop = (authorization: any) => issuesOf({ orm: { workspacePath: '/w', schemas: [{ path: 'shop', authorization }] } })
 			expect(issuesOf({ authorization: { roles: { admin: { actions: ['script'] } } } }))
 				.toEqual(['authorization.roles.admin.actions: script is of a role of a schema (orm.schemas[].authorization.roles)'])
-			expect(issuesOf({ orm: { workspacePath: '/w', schemas: [{ path: 'shop', authorization: { roles: { r: { stages: ['default'], actions: ['roles'] } } } }] } }))
-				.toEqual(['orm.schemas "shop".authorization.roles.r.actions: roles is of a role of the administration (authorization.roles)', 'orm.schemas "shop".authorization.roles.r gives nothing: permissions, actions or both'])
-			expect(issuesOf({ orm: { workspacePath: '/w', schemas: [{ path: 'shop', authorization: { roles: { r: { stages: ['default'], actions: ['read'] } } } }] } })[0])
-				.toBe('orm.schemas "shop".authorization.roles.r.actions: read is given by the permissions (by entity, read and write)')
-			expect(issuesOf({ orm: { workspacePath: '/w', schemas: [{ path: 'shop', authorization: { roles: { r: { stages: ['default'], permissions: ['nope'] } } } }] } }))
-				.toEqual(['orm.schemas "shop".authorization.roles.r.permissions: nope is not in orm.schemas "shop".authorization.permissions'])
-			expect(issuesOf({ orm: { workspacePath: '/w', schemas: [{ path: 'shop', authorization: { permissions: { p: { Orders: {} } } } }] } }))
-				.toEqual(['orm.schemas "shop".authorization.permissions.p.Orders gives nothing: read, write or both'])
-			expect(issuesOf({ orm: { workspacePath: '/w', schemas: [{ path: 'shop', authorization: { roles: { 'a.b': { stages: ['default'], actions: ['script'] } } } }] } })[0])
-				.toMatch(/"a.b" is not a name \(letters, digits and _ -, no dots\)/)
-			expect(issuesOf({ authorization: { users: { ana: { views: ['shop.a', 'shop.b'], roles: [] } } } }))
-				.toEqual(['authorization.users.ana.views: two views of the schema "shop" (one by schema)'])
-			expect(issuesOf({ authorization: { users: { ana: { view: 'sales', roles: [] } } } }))
-				.toEqual(['authorization.users.ana.view: a user has a view by schema: views: [<schema>.<view>]'])
-			expect(issuesOf({ authorization: { users: { ana: { views: ['nodot'], roles: [] } } } }))
-				.toEqual(['authorization.users.ana.views: "nodot" is not <schema>.<view>'])
+			expect(inShop({ roles: { 'crm.r': { stages: ['default'], actions: ['roles'] } } }))
+				.toEqual(['orm.schemas "shop".authorization.roles.crm.r.actions: roles is of a role of the administration (authorization.roles)'])
+			expect(inShop({ roles: { r: { actions: ['read'] } } })[0])
+				.toBe('orm.schemas "shop".authorization.roles.r.actions: read is given by the role of λORM (infrastructure.views[].roles of the lambdaORM.yaml)')
+			expect(inShop({ roles: { r: { permissions: ['p'] } } })[0]).toMatch(/roles.r.permissions: what a role reads and writes is of its role of λORM/)
+			expect(inShop({ permissions: { p: { Orders: { read: true } } } })[0]).toMatch(/authorization.permissions: what a role reads and writes is of its role of λORM/)
+			expect(inShop({ roles: { default: { actions: ['script'] } } })).toEqual(['orm.schemas "shop".authorization.roles.default: default (default.owner) is the role of every schema, with everything (it is not configured)'])
+			expect(inShop({ roles: { 'a.b.c': { actions: ['script'] } } })[0]).toMatch(/"a.b.c" is not a name \(a role of λORM: view.role, or a view\)/)
+			expect(inShop({ context: { locationId: { ttl: -1 } } })).toEqual([
+				'orm.schemas "shop".authorization.context.locationId.query must be the query that says whether the value is of who calls (with value and context)',
+				'orm.schemas "shop".authorization.context.locationId.ttl must be the seconds its answer is kept (an integer, 0 or more)'
+			])
+			// several roles of λORM in a schema: it chooses which one it works with
+			expect(issuesOf({ orm: { workspacePath: '/w', schemas: [{ path: 'shop' }] }, authorization: { users: { ana: { roles: ['shop.crm.a', 'shop.crm.b'] } } } })).toEqual([])
+			expect(issuesOf({ authorization: { users: { ana: { view: 'sales', roles: [] } } } })[0]).toMatch(/users.ana.view: the view is part of the role/)
+			expect(issuesOf({ authorization: { users: { ana: { roles: ['shop.'] } } } }))
+				.toEqual(['authorization.users.ana.roles: "shop." is not <schema>.<view>.<role>, <schema>.<view>.*, <schema>.* nor a role of the administration'])
 			// a key without its value (a variable not given) would leave the gateway open
-			expect(issuesOf({ authorization: { users: { ana: { views: [], roles: [], keys: [{ name: 'k' }] } } } })[0]).toMatch(/keys\[0\].value is not defined/)
-			expect(issuesOf({ authorization: { users: { ana: { views: [], roles: [], password: '' } } } })[0]).toMatch(/password is not defined/)
-			expect(issuesOf({ authorization: { users: { a: { views: [], roles: [], keys: [{ name: 'k', value: 'same' }] }, b: { views: [], roles: [], keys: [{ name: 'k', value: 'same' }] } } } }))
+			expect(issuesOf({ authorization: { users: { ana: { roles: [], keys: [{ name: 'k' }] } } } })[0]).toMatch(/keys\[0\].value is not defined/)
+			expect(issuesOf({ authorization: { users: { ana: { roles: [], password: '' } } } })[0]).toMatch(/password is not defined/)
+			expect(issuesOf({ authorization: { users: { a: { roles: [], keys: [{ name: 'k', value: 'same' }] }, b: { roles: [], keys: [{ name: 'k', value: 'same' }] } } } }))
 				.toEqual(['the users "a" and "b" have the same key: a key is of one user'])
 		})
 
@@ -162,12 +164,12 @@ describe('config reader', () => {
 			expect(issuesOf({ orm: { workspacePath: '/w', schemas: [{ path: 'shop', roles: {} }] } })).toContain('orm.schemas "shop".roles: the roles of a schema go in orm.schemas "shop".authorization.roles')
 		})
 
-		test('a user with roles or views the configuration does not have: said (the state may have them)', () => {
-			const { issues, warnings } = read({ ...base, orm: { schemas: [{ ...shop, workspace: '/w/shop' }] }, authorization: { users: { ana: { views: ['shop.default', 'other.default'], roles: ['shop.nope', 'admin'] } } } })
+		test('a user with roles the configuration does not have: said (the state may have them)', () => {
+			const { issues, warnings } = read({ ...base, orm: { schemas: [{ ...shop, workspace: '/w/shop' }] }, authorization: { users: { ana: { roles: ['shop.crm.auditor', 'other.default', 'admin'] } } } })
 			expect(issues).toEqual([])
 			expect(warnings).toEqual([
-				"the user \"ana\" has the roles shop.nope, admin, which the configuration doesn't have (they may come from the state of the gateway)",
-				"the user \"ana\" has the views other.default of schemas orm.schemas doesn't have"
+				"the user \"ana\" has the roles admin, which the configuration doesn't have (they may come from the state of the gateway)",
+				"the user \"ana\" has the role other.default, of a schema orm.schemas doesn't have"
 			])
 		})
 	})
@@ -251,14 +253,14 @@ describe('config reader', () => {
 				schemas: [{
 					path: 'shop',
 					mcp: { approval: 'none' },
-					authorization: { permissions: { all: { '*': { read: true, write: true } } }, roles: { agent: { stages: ['default'], permissions: ['all'], approval: 'writes' }, ops: { stages: ['default'], permissions: ['all'], actions: ['approve'] } } }
+					authorization: { roles: { 'app.agent': { stages: ['default'], approval: 'writes' }, 'app.ops': { stages: ['default'], actions: ['approve'] } } }
 				}]
 			}
 		})
 		expect(issues).toEqual([])
 		expect(config!.mcp).toMatchObject({ approval: 'writes', approvalExpiresMs: 1800000 })
 		expect(config!.orm.schemas[0].mcp).toEqual({ approval: 'none' })
-		expect(config!.orm.schemas[0].authorization!.roles.agent).toEqual({ stages: ['default'], permissions: ['all'], actions: [], approval: 'writes' })
+		expect(config!.orm.schemas[0].authorization!.roles['app.agent']).toEqual({ stages: ['default'], actions: [], approval: 'writes' })
 		expect(read({ ...base, mcp: { approval: 'always' } }).issues).toContain('mcp.approval must be none or writes')
 	})
 })

@@ -1,20 +1,20 @@
-import { AdminRoleConfig, DataGatewayConfig, PermissionConfig, RoleConfig, UserConfig } from '../../domain/config/dataGatewayConfig'
+import { AdminRoleConfig, DataGatewayConfig, RoleConfig, UserConfig } from '../../domain/config/dataGatewayConfig'
 import { EVERY_STAGE, RoleGrant } from '../../domain/auth/roles'
-import { GATEWAY_ACTIONS, Permission, SCHEMA_ACTIONS } from '../../domain/auth/permission'
+import { GATEWAY_ACTIONS, Permission, SCHEMA_ACTIONS, withImplied } from '../../domain/auth/permission'
 import { Principal } from '../../domain/auth/principal'
+import { isAdminRole, isOwner, isWildcard, qualify, splitRole, wildcardMatches } from '../../domain/auth/names'
 import { EVERY_ENTITY } from '../../domain/auth/access'
-import { qualify, splitName } from '../../domain/auth/names'
 import { AccessKind, StoredAccessItem } from '../ports/output/statePorts'
 import { SecretsPort } from '../ports/output/supportPorts'
 
-/** The roles of a principal as they apply in a schema (the edge puts them in the principal it sends to the schema) */
+/** The role of a principal in a schema (the edge puts it in the principal it sends to the schema): none, one or, a mistake of a token, two */
 export interface RoleGrantsPort {
 	grantsOf (principal: Principal, schema: string): RoleGrant[]
 }
 
 /** What a principal may do in a schema before the schema is asked (the administration of a workspace, at the edge) */
 export interface SchemaActionsPort {
-	/** the principal with the actions of its roles of the administration and of that schema (and read / write if they give some entity) */
+	/** the principal with the actions of its roles of the administration and of its role of that schema */
 	inSchema (principal: Principal, schema: string): Principal
 	/** the same, with its roles of every schema (what it may do somewhere) */
 	everywhere (principal: Principal): Principal
@@ -26,13 +26,15 @@ export interface UserLookupPort {
 	byPassword (name: string, password: string): { name: string, user: UserConfig } | undefined
 	/** the actions of its roles of the administration */
 	adminActionsOf (roles: readonly string[]): Permission[]
-	/** a role the gateway has (of the administration, or <schema>.<role>) */
+	/** a role the gateway has (of the administration, or of a schema it has: <schema>.<view>.<role>) */
 	hasRole (role: string): boolean
 }
 
-/** The role every schema has (docs/DATA_GATEWAY_AUTHORIZATION.md §3.3): everything, in every stage; it can't be changed */
-export const OWNER = 'owner'
-export const OWNER_ROLE: RoleConfig = { stages: [EVERY_STAGE], permissions: [], actions: [...SCHEMA_ACTIONS] }
+/** default.owner of λORM, the role every schema has (docs/DATA_GATEWAY_AUTHORIZATION.md §3.2): everything, in every stage; it can't be changed */
+export const OWNER_ROLE: RoleConfig = { stages: [EVERY_STAGE], actions: [...SCHEMA_ACTIONS] }
+
+/** A role of λORM without an entry: the stage of the schema, no action */
+export const PLAIN_ROLE: RoleConfig = { actions: [] }
 
 /** Where an item comes from: the YAML, the state (new, or replacing one of the YAML) */
 export interface ListedItem<T> {
@@ -49,24 +51,30 @@ export interface ListedItem<T> {
 }
 
 /**
- * The users, the roles and the permissions of the gateway (docs/DATA_GATEWAY_AUTHORIZATION.md): those of the YAML
- * (authorization and orm.schemas[].authorization) and those of the state, which replace them (or remove them). The
- * edge looks up here who a key or a password is, the roles of a principal in a schema and its actions.
+ * The users and the roles of the gateway (docs/DATA_GATEWAY_AUTHORIZATION.md): those of the YAML (authorization and
+ * orm.schemas[].authorization) and those of the state, which replace them (or remove them). The edge looks up here who
+ * a key or a password is, the role of a principal in a schema and its actions.
  */
 export class AuthorizationCatalog implements RoleGrantsPort, SchemaActionsPort, UserLookupPort {
 	private readonly yaml: Record<AccessKind, Map<string, unknown>>
 	private stored: StoredAccessItem[] = []
 	private current: Record<AccessKind, Map<string, unknown>>
 
+	/**
+	 * the paths of the schemas the gateway serves (those of a workspace too): the longest that is a prefix of a name is
+	 * its schema (docs/DATA_GATEWAY_AUTHORIZATION.md §3.1); by default, those of orm.schemas
+	 */
+	public schemaPaths: () => string[]
+
 	constructor (private readonly config: Pick<DataGatewayConfig, 'authorization' | 'orm'>, private readonly secrets: SecretsPort) {
 		const users = new Map<string, unknown>(Object.entries(config.authorization?.users ?? {}))
 		const roles = new Map<string, unknown>(Object.entries(config.authorization?.roles ?? {}))
-		const permissions = new Map<string, unknown>()
 		for (const schema of config.orm?.schemas ?? []) {
 			for (const [name, role] of Object.entries(schema.authorization?.roles ?? {})) roles.set(qualify(schema.path, name), role)
-			for (const [name, permission] of Object.entries(schema.authorization?.permissions ?? {})) permissions.set(qualify(schema.path, name), permission)
 		}
-		this.yaml = { user: users, role: roles, permission: permissions }
+		const paths = (config.orm?.schemas ?? []).map(s => s.path)
+		this.schemaPaths = () => paths
+		this.yaml = { user: users, role: roles }
 		this.current = this.merge()
 	}
 
@@ -79,6 +87,7 @@ export class AuthorizationCatalog implements RoleGrantsPort, SchemaActionsPort, 
 	/** the same YAML with other items of the state: what a change would leave */
 	public withItems (items: StoredAccessItem[]): AuthorizationCatalog {
 		const other = new AuthorizationCatalog(this.config, this.secrets)
+		other.schemaPaths = this.schemaPaths
 		other.load(items)
 		return other
 	}
@@ -88,8 +97,10 @@ export class AuthorizationCatalog implements RoleGrantsPort, SchemaActionsPort, 
 	}
 
 	private merge (): Record<AccessKind, Map<string, unknown>> {
-		const merged = { user: new Map(this.yaml.user), role: new Map(this.yaml.role), permission: new Map(this.yaml.permission) }
+		const merged = { user: new Map(this.yaml.user), role: new Map(this.yaml.role) }
 		for (const item of this.stored) {
+			// a kind of before (the permissions of the gateway): nothing now
+			if (!(item.kind in merged)) continue
 			if (item.config === null) merged[item.kind].delete(item.name)
 			else merged[item.kind].set(item.name, item.config)
 		}
@@ -97,6 +108,7 @@ export class AuthorizationCatalog implements RoleGrantsPort, SchemaActionsPort, 
 	}
 
 	public list<T> (kind: AccessKind): ListedItem<T>[] {
+		if (!(kind in this.yaml)) return []
 		const names = [...new Set([...this.yaml[kind].keys(), ...this.stored.filter(i => i.kind === kind).map(i => i.name)])].sort()
 		return names.map(name => {
 			const stored = this.stored.find(i => i.kind === kind && i.name === name)
@@ -118,18 +130,34 @@ export class AuthorizationCatalog implements RoleGrantsPort, SchemaActionsPort, 
 	}
 
 	public user (name: string): UserConfig | undefined { return this.current.user.get(name) as UserConfig | undefined }
-	/** a role of a schema (<schema>.<role>) */
-	public schemaRole (name: string): RoleConfig | undefined {
-		const q = splitName(name)
-		if (!q) return undefined
-		return q.name === OWNER ? OWNER_ROLE : this.current.role.get(name) as RoleConfig | undefined
+
+	/** a name of a role of a schema: its schema and its role of λORM (undefined: of the administration, or of no schema) */
+	public splitRole (name: string): { schema: string, name: string } | undefined {
+		return isAdminRole(name) ? undefined : splitRole(name, this.schemaPaths())
 	}
+
+	/**
+	 * What the gateway adds to a role of λORM of a schema (<schema>.<view>.<role>): its entry, else the one of its view
+	 * (<schema>.<view>), else none (the stage of the schema, no action); default.owner, everything
+	 */
+	public schemaRole (name: string): RoleConfig | undefined {
+		const q = this.splitRole(name)
+		if (!q) return undefined
+		if (isOwner(q.name)) return OWNER_ROLE
+		const own = this.current.role.get(qualify(q.schema, q.name)) as RoleConfig | undefined
+		if (own) return own
+		const view = q.name.includes('.') ? this.current.role.get(qualify(q.schema, q.name.split('.')[0])) as RoleConfig | undefined : undefined
+		return view ?? PLAIN_ROLE
+	}
+
 	/** a role of the administration (a name without a dot) */
-	public adminRole (name: string): AdminRoleConfig | undefined { return splitName(name) ? undefined : this.current.role.get(name) as AdminRoleConfig | undefined }
-	public permission (name: string): PermissionConfig | undefined { return this.current.permission.get(name) as PermissionConfig | undefined }
+	public adminRole (name: string): AdminRoleConfig | undefined { return isAdminRole(name) ? this.current.role.get(name) as AdminRoleConfig | undefined : undefined }
+
+	/** an entry of the gateway for a role of λORM (<schema>.<view>.<role> or <schema>.<view>) as it is kept */
+	public roleEntry (name: string): RoleConfig | undefined { return isAdminRole(name) ? undefined : this.current.role.get(name) as RoleConfig | undefined }
 
 	public hasRole (role: string): boolean {
-		return this.current.role.has(role) || splitName(role)?.name === OWNER
+		return isAdminRole(role) ? this.current.role.has(role) : this.splitRole(role) !== undefined
 	}
 
 	/**
@@ -161,33 +189,57 @@ export class AuthorizationCatalog implements RoleGrantsPort, SchemaActionsPort, 
 		return [...new Set(roles.flatMap(r => this.adminRole(r)?.actions ?? []))].filter(a => GATEWAY_ACTIONS.includes(a))
 	}
 
-	/** a role of a schema as it applies there: its stages, its actions and the entities of its permissions */
+	/** a role of a schema as it applies there: its role of λORM, and its stages, its actions, its limits */
 	public grantOf (role: string): RoleGrant | undefined {
-		const q = splitName(role)
+		const q = this.splitRole(role)
+		if (q && isWildcard(q.name)) return this.wildcardGrant(role, q.schema, q.name)
 		const config = this.schemaRole(role)
 		if (!q || !config) return undefined
 		return {
 			role,
-			stages: [...config.stages],
+			view: isOwner(q.name) ? 'default' : q.name,
+			stages: [...(config.stages ?? [])],
 			actions: [...config.actions],
-			// the owner: every entity, to read and to write
-			entities: q.name === OWNER
-				? [{ [EVERY_ENTITY]: { read: true, write: true } }]
-				: config.permissions.map(p => this.permission(qualify(q.schema, p))).filter((p): p is PermissionConfig => p !== undefined),
 			...(config.maxRows !== undefined ? { maxRows: config.maxRows } : {}),
 			...(config.approval ? { approval: config.approval } : {})
 		}
 	}
 
+	/**
+	 * A wildcard of a schema (<schema>.crm.*, <schema>.*): the entries of the configuration it matches go with it (the
+	 * schema turns it into its roles, expandGrants); here, for what the edge decides, what all of them give together
+	 * (with *, default.owner: everything)
+	 */
+	private wildcardGrant (role: string, schema: string, wildcard: string): RoleGrant {
+		const prefix = qualify(schema, '')
+		const entries: Record<string, RoleConfig> = {}
+		for (const [name, config] of this.current.role) {
+			if (isAdminRole(name) || !name.startsWith(prefix) || splitRole(name, this.schemaPaths())?.schema !== schema) continue
+			const local = name.slice(prefix.length)
+			if (wildcardMatches(wildcard, local)) entries[local] = config as RoleConfig
+		}
+		const all = [...Object.values(entries), PLAIN_ROLE, ...(wildcard === '*' ? [OWNER_ROLE] : [])]
+		const plain = (c: RoleConfig) => ({ ...(c.stages ? { stages: [...c.stages] } : {}), actions: [...c.actions], ...(c.maxRows !== undefined ? { maxRows: c.maxRows } : {}), ...(c.approval ? { approval: c.approval } : {}) })
+		return {
+			role,
+			view: wildcard,
+			stages: [...new Set(all.flatMap(c => c.stages ?? []))],
+			actions: [...new Set(all.flatMap(c => c.actions))],
+			wildcard: Object.fromEntries(Object.entries(entries).map(([k, c]) => [k, plain(c)]))
+		}
+	}
+
+	/** its roles of λORM in a schema, by the name of the role (the first, the one it works with when it doesn't choose) */
 	public grantsOf (principal: Principal, schema: string): RoleGrant[] {
 		return grantsFor(principal, roles => roles
-			.filter(r => splitName(r)?.schema === schema)
+			.filter(r => this.splitRole(r)?.schema === schema)
 			.map(r => this.grantOf(r))
-			.filter((g): g is RoleGrant => g !== undefined))
+			.filter((g): g is RoleGrant => g !== undefined)
+			.sort((a, b) => fullView(a.view).localeCompare(fullView(b.view))))
 	}
 
 	/**
-	 * A principal of a user of the gateway (a key, a password) as the catalog has it now: its views, its roles, its context
+	 * A principal of a user of the gateway (a key, a password) as the catalog has it now: its roles, its context
 	 * and the actions of its roles of the administration; undefined, the user was removed. One of a token stays as it is.
 	 */
 	public currentOf (principal: Principal): Principal | undefined {
@@ -198,7 +250,6 @@ export class AuthorizationCatalog implements RoleGrantsPort, SchemaActionsPort, 
 			...principal,
 			permissions: new Set(this.adminActionsOf(user.roles)),
 			roles: [...user.roles],
-			views: [...user.views],
 			...(user.context ? { context: { ...user.context } } : {})
 		}
 	}
@@ -214,43 +265,47 @@ export class AuthorizationCatalog implements RoleGrantsPort, SchemaActionsPort, 
 
 /**
  * The grants of a principal: those of its roles, or one of its own (the anonymous of adapter none, a principal made by a
- * test): its permissions, in every stage and every entity.
+ * test): its permissions, in every stage, with the role of λORM of the schema (default by default).
  */
-export const grantsFor = (principal: Principal, of: (roles: readonly string[]) => RoleGrant[]): RoleGrant[] => {
+export const grantsFor = (principal: Principal, of: (roles: readonly string[]) => RoleGrant[], view = 'default'): RoleGrant[] => {
 	if (principal.grants) return [...principal.grants]
 	if (principal.roles) return of(principal.roles)
-	return [ownGrant(principal)]
+	return [ownGrant(principal, principal.view ?? view)]
 }
 
-export const ownGrant = (principal: Principal): RoleGrant => {
+export const ownGrant = (principal: Principal, view = 'default'): RoleGrant => {
 	const read = principal.permissions.has('read')
 	const write = principal.permissions.has('write')
 	return {
 		role: principal.name,
+		view,
 		stages: [EVERY_STAGE],
 		actions: [...principal.permissions].filter(p => p !== 'read' && p !== 'write'),
-		entities: read || write ? [{ [EVERY_ENTITY]: { read, write } }] : [],
-		...(principal.approval ? { approval: principal.approval } : {})
+		...(principal.approval ? { approval: principal.approval } : {}),
+		// its permissions say what it reads and writes (its role of λORM, when the schema has one for it, filters too)
+		access: { [EVERY_ENTITY]: { read, write } }
 	}
 }
 
-/** A principal with what it may do in a schema whatever the stage: its actions there, and read / write if it may some */
+/**
+ * A principal with what it may do in a schema whatever the stage: the actions of its role there, and read (it sees the
+ * domain of its role of λORM; what it reads and writes, entity by entity, the schema says once it is asked)
+ */
 export const inSchemaOf = (principal: Principal, grants: RoleGrant[]): Principal => {
 	const permissions = new Set(principal.permissions)
-	for (const grant of grants) {
-		for (const action of grant.actions) permissions.add(action)
-		for (const entities of grant.entities) {
-			for (const access of Object.values(entities)) {
-				if (access.read) permissions.add('read')
-				if (access.write) permissions.add('write')
-			}
-		}
-	}
+	for (const grant of grants) for (const action of withImplied(grant.actions)) permissions.add(action)
+	if (grants.length) permissions.add('read')
 	return { ...principal, permissions }
 }
 
 /**
- * The principal the edge sends to a schema: its roles there (the facade of the schema chooses the stage with them) and,
- * until it does, what they give whatever the stage
+ * The principal the edge sends to a schema: its roles there and what it chose there (a session); the facade of the
+ * schema chooses with them its role and its stage, and until it does, what they give whatever the stage
  */
-export const grantedIn = (principal: Principal, grants: RoleGrant[]): Principal => ({ ...inSchemaOf(principal, grants), grants })
+export const grantedIn = (principal: Principal, grants: RoleGrant[], schema?: string): Principal => {
+	const choice = schema !== undefined ? principal.choices?.[schema] : undefined
+	return { ...inSchemaOf(principal, grants), grants, ...(choice ? { choice } : {}) }
+}
+
+/** the name of a role of λORM as λORM lists it: default is default.owner */
+export const fullView = (view: string): string => view === 'default' ? 'default.owner' : view

@@ -32,13 +32,10 @@ ana@acme.com }`, ver §4); sin él, no da contexto.
 orm:
   schemas:
     - path: ilusor
-      authorization:                                      # sus roles (docs/DATA_GATEWAY_AUTHORIZATION.md)
-        permissions:
-          todo: { '*': { read: true, write: true } }
-          lectura: { '*': { read: true } }
-        roles:
-          reader: { stages: [ '*' ], permissions: [ lectura ] }
-          backend: { stages: [ '*' ], permissions: [ todo ], actions: [ script, queue ] }
+      authorization:                                      # lo que el gateway agrega a sus roles de λORM
+        roles:                                            # (docs/DATA_GATEWAY_AUTHORIZATION.md §3.2)
+          crm: { stages: [ '*' ] }
+          crm.admin: { stages: [ '*' ], actions: [ script, queue ] }
 authentication:
   adapter: jwt
   issuer: https://auth.example.com/realms/ilusor          # iss; con él se descubre el jwksUri (OIDC discovery)
@@ -48,8 +45,8 @@ authentication:
   clockTolerance: 30s
   principal:
     name: preferred_username                              # el claim del nombre (por defecto sub)
-    views: { claim: lambdaorm_views }                     # una vista por schema: ilusor.default (por defecto views)
-    roles: { claim: realm_access.roles }                  # ilusor.reader, admin (por defecto roles)
+    roles: { claim: realm_access.roles }                  # un rol de λORM por schema y los de Administración:
+                                                          # ilusor.crm.company, admin (por defecto roles)
   context:                                                # claim → variable del contexto de λORM
     tenant: tenant_id
     region: address.region
@@ -121,7 +118,7 @@ Una conexión larga (WebSocket, MCP) se corta cuando vence el token (código 440
 | # | Tema | Recomendación | Alternativa |
 | --- | --- | --- | --- |
 | 1 | JWT y claves locales | **Juntas**: `authentication.methods: [jwt, local]`, el primero que reconoce la credencial decide (un servicio sigue con su API key, los usuarios con su token) | Solo una por schema (más simple; un servicio necesitaría un token del IdP) |
-| 2 | De dónde salen los permisos | **Roles del claim → permisos en la configuración** (el IdP no sabe de `stageImport`) | Los permisos tal cual en un claim (`dg_permissions`) |
+| 2 | De dónde salen los permisos | **Roles del claim → permisos en la configuración** (el IdP no sabe de `stage.import`) | Los permisos tal cual en un claim (`dg_permissions`) |
 | 3 | Claims → contexto | **Rutas con puntos** (`tenant: tenant_id`) | Expresiones 3xpr sobre los claims (más poder, más superficie) |
 | 4 | Token vencido en una conexión larga | **Cortarla al vencer** (4401) | Dejarla hasta que se cierre |
 | 5 | Login con el IdP desde el IDE (PKCE) | **Después** (fase 2): primero pegar el token | Ahora |

@@ -57,10 +57,12 @@ fn jwt(sub: &str, roles: &[&str], expires_in: i64, claims: Value) -> String {
 /// How a credential of a case is sent: an API key, or a token
 fn credential_of(name: &str) -> Options {
     match name {
-        "jwtReader" => Options::new().token(jwt("jwt-reader", &["northwind.reader"], 600, json!({ "views": ["northwind.default"] }))),
-        "jwtBackend" => Options::new().token(jwt("jwt-backend", &["northwind.backend"], 600, json!({ "views": ["northwind.default"] }))),
-        "jwtExpired" => Options::new().token(jwt("jwt-reader", &["northwind.reader"], -120, json!({ "views": ["northwind.default"] }))),
-        "jwtSales" => Options::new().token(jwt("jwt-sales", &["northwind.sales"], 600, json!({ "views": ["northwind.sales"], "country": "Germany" }))),
+        "jwtReader" => Options::new().token(jwt("jwt-reader", &["northwind.shop.reader"], 600, json!({}))),
+        "jwtBackend" => Options::new().token(jwt("jwt-backend", &["northwind.shop.backend"], 600, json!({}))),
+        "jwtExpired" => Options::new().token(jwt("jwt-reader", &["northwind.shop.reader"], -120, json!({}))),
+        "jwtSales" => Options::new().token(jwt("jwt-sales", &["northwind.sales.reader"], 600, json!({ "country": "Germany" }))),
+        "jwtSeller" => Options::new().token(jwt("jwt-seller", &["northwind.shop.seller"], 600, json!({ "country": "Germany" }))),
+        "jwtCustomer" => Options::new().token(jwt("jwt-customer", &["northwind.shop.customer"], 600, json!({ "country": "Germany" }))),
         "backend" => Options::new().api_key("conformance-backend-key"),
         _ => Options::new().api_key("conformance-reader-key"),
     }

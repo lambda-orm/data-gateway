@@ -2,7 +2,7 @@ import { QueryApiPort } from '../src/application/ports'
 import { WhoAmI } from '../src/domain/operations'
 
 export const WHO_READS: WhoAmI = { name: 'agent', permissions: ['read'], schema: 'northwind/v1', scripts: false }
-export const WHO_ALL: WhoAmI = { name: 'backend', permissions: ['read', 'write', 'script', 'queue', 'stageImport'], schema: 'northwind/v1', scripts: true }
+export const WHO_ALL: WhoAmI = { name: 'backend', permissions: ['read', 'write', 'script', 'queue', 'stage.import'], schema: 'northwind/v1', scripts: true }
 
 const named = (name: string, message: string, status?: number) => Object.assign(new Error(message), { name, status })
 

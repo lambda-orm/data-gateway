@@ -32,8 +32,8 @@ node runner/index.mjs         # every case on every transport (--transport http,
 | `mcpHttp` (Streamable HTTP and the legacy HTTP+SSE) | `mcp+http://127.0.0.1:19081/northwind`, `mcp+sse://127.0.0.1:19081/northwind` |
 | `mcpWebSocket` | `mcp+ws://127.0.0.1:19082/northwind` |
 | `webSocket` (JSON-RPC) | `ws://127.0.0.1:19083/northwind` |
-| credentials (header `X-Api-Key`) | `conformance-reader-key` (`read`), `conformance-backend-key` (`read, write, script, queue, stageImport`) |
-| tokens (`Authorization: Bearer`, JWT HS256) | issuer `https://conformance.lambdaorm`, audience `data-gateway`, the roles `reader` and `backend` in the claim `roles` |
+| credentials (header `X-Api-Key`) | `conformance-reader-key` (role `northwind.shop.reader`: reads), `conformance-backend-key` (`northwind.shop.backend`: reads and writes; `script, queue, stage.export, stage.import`) |
+| tokens (`Authorization: Bearer`, JWT HS256) | issuer `https://conformance.lambdaorm`, audience `data-gateway`, the role in the claim `roles`: a role of λORM of `workspace/northwind/lambdaORM.yaml` (`northwind.<view>.<role>`) |
 
 The gateway has `mcp.maxRows: 50`, so a longer list is cut on MCP (the case of 77 products checks it).
 
@@ -54,9 +54,11 @@ credential:
 }
 ```
 
-- `credential`: `reader` (default) or `backend` (API keys), or `jwtReader`, `jwtBackend`, `jwtExpired`, `jwtSales`: a
-  token of a user with that role (or already expired; `jwtSales` has the view `sales` and the claim `country:
-  Germany`), signed by the runner with the secret of the suite (HS256,
+- `credential`: `reader` (default) or `backend` (API keys), or `jwtReader`, `jwtBackend`, `jwtExpired`, `jwtSales`,
+  `jwtSeller`, `jwtCustomer`: a token of a user with that role (or already expired; `jwtSales` has the role
+  `sales.reader`, `jwtSeller` `shop.seller` (the customers of its country, by its `readExp`/`writeExp`) and
+  `jwtCustomer` `shop.customer` (the customer it chooses in `options.context.customerId`, checked by the gateway),
+  the three with the claim `country: Germany`), signed by the runner with the secret of the suite (HS256,
   `data-gateway.config.yaml`); a client's runner takes them from `credentialOf` of `runner/index.mjs`.
 - `transports`: only on these (default: the five: `http`, `ws`, `mcp+http`, `mcp+sse`, `mcp+ws`).
 - A case of one step can leave out `steps` and have `operation`, `args`, `expect` (and `mcp`) itself.

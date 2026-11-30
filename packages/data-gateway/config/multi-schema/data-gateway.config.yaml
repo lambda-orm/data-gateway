@@ -5,31 +5,27 @@ orm:
   schemas:
     - path: northwind/v1
       env: { EVAL_DB_CONNECTION: $NORTHWIND_V1_DB }
+      # what the gateway adds to the roles of λORM of the model of the evaluation (app.reader, app.runner)
       authorization:
-        permissions:
-          lectura: { '*': { read: true } }
-          escritura: { '*': { read: true, write: true } }
         roles:
-          reader: { stages: [ '*' ], permissions: [ lectura ] }
-          backend: { stages: [ '*' ], permissions: [ escritura ], actions: [ script, queue, stageImport ] }
+          app: { stages: [ '*' ] }
+          app.runner: { stages: [ '*' ], actions: [ script, queue, stage.import ] }
     - path: northwind/v2
       workspace: ${MULTI_WORKSPACE}/northwind/v1
       env: { EVAL_DB_CONNECTION: $NORTHWIND_V2_DB }
       runtime: { mode: process }
       server: { maxConcurrent: 8 }
       mcp: { tools: { exclude: [ orm_execute_script ] } }
+      # what the gateway adds to the roles of λORM of the model of the evaluation (app.reader, app.runner)
       authorization:
-        permissions:
-          lectura: { '*': { read: true } }
-          escritura: { '*': { read: true, write: true } }
         roles:
-          reader: { stages: [ '*' ], permissions: [ lectura ] }
-          backend: { stages: [ '*' ], permissions: [ escritura ], actions: [ script, queue, stageImport ] }
+          app: { stages: [ '*' ] }
+          app.runner: { stages: [ '*' ], actions: [ script, queue, stage.import ] }
 scripts: { enabled: true }
 authorization:
   users:
-    reader: { views: [ northwind/v1.default, northwind/v2.default ], roles: [ northwind/v1.reader, northwind/v2.reader ], keys: [ { name: reader, value: $READER_KEY } ] }
-    backend: { views: [ northwind/v1.default, northwind/v2.default ], roles: [ northwind/v1.backend, northwind/v2.backend ], keys: [ { name: backend, value: $BACKEND_KEY } ] }
+    reader: { roles: [ northwind/v1.app.reader, northwind/v2.app.reader ], keys: [ { name: reader, value: $READER_KEY } ] }
+    backend: { roles: [ northwind/v1.app.runner, northwind/v2.app.runner ], keys: [ { name: backend, value: $BACKEND_KEY } ] }
 authentication:
   adapter: local
   type: apikey

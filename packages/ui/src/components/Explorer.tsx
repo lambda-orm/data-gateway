@@ -1,5 +1,5 @@
-import React, { useContext, useEffect, useRef, useState, useSyncExternalStore } from 'react'
-import { QueryApiPort, SchemaInfo } from '../application/ports'
+import React, { useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { canSection, QueryApiPort, SchemaInfo, sectionOfElement } from '../application/ports'
 import { WorkspaceController, WorkspaceError } from '../application/workspaceController'
 import { cardinalityOf, DomainInfo, EntityInfo, typeText } from '../domain/diagram'
 import { ExplorerMessages, explorerMessagesOf, format } from '../domain/explorerI18n'
@@ -47,7 +47,7 @@ export interface ExplorerProps {
 
 export interface ExplorerAdmin {
 	can: AdminCapabilities
-	/** config: the lambdaORM.yaml (read first, Edit with schemaWrite) */
+	/** config: the lambdaORM.yaml (read first, Edit with config.write) */
 	onOpenSchemaFile: (schema: string) => void
 	/** the schema itself: its tab with the commands in a toolbar */
 	onOpenSchema?: (schema: string) => void
@@ -64,6 +64,10 @@ export interface ExplorerAdmin {
 	api?: AdminApiPort
 	/** the lambdaORM.yaml as an object (the lists of infrastructure) */
 	loadSchemaDoc?: (schema: string) => Promise<any>
+	/** what the credential works with in a schema: its role of λORM (view.role) and its stage, shown next to its name */
+	loadScope?: (schema: string) => Promise<{ view?: string, stage?: string }>
+	/** changes when a role or a stage is chosen: the schemas say theirs again */
+	scopeRevision?: number
 	/** the files under a folder of data/ or src/ */
 	loadFiles?: (schema: string, dir?: string) => Promise<{ roots: { data: string, src: string, model: string }, files: { path: string, dir: boolean }[] }>
 	onNewSchema: () => void
@@ -96,6 +100,8 @@ export const problemText = (error: unknown, m: ExplorerMessages): string => {
 
 /** How many levels a tree is inside another (the schemas, under the node Schemas of a connection): its rows go that far in */
 const TreeDepth = React.createContext(0)
+/** the labels of the chevron of a node that has a form and unfolds: to unfold it, to fold it */
+const ChevronLabels = React.createContext({ expand: 'Expand', collapse: 'Collapse' })
 /** in what is unfolded: the node Schemas folded (it starts unfolded) */
 const SCHEMAS_FOLDED = '!schemas'
 const INDENT = 14
@@ -106,6 +112,9 @@ const Row: React.FC<{
 }> = ({ level, label, icon, expanded, active, title, muted, onToggle, onOpen, actions, drag, dropTarget }) => {
 	const [over, setOver] = useState(false)
 	const depth = useContext(TreeDepth)
+	const labels = useContext(ChevronLabels)
+	// a node with a form that unfolds: a click on its name opens its form, and only its chevron unfolds or folds it
+	const chevron = !!onToggle && !!onOpen && expanded !== undefined
 	return (
 		<div role="treeitem" aria-level={level + depth} aria-expanded={expanded} aria-selected={active ?? false} tabIndex={0} title={title}
 			className={`lw-tree-row ${active ? 'lw-active' : ''} ${over ? 'lw-drop' : ''} ${muted ? 'lw-muted' : ''}`}
@@ -115,7 +124,7 @@ const Row: React.FC<{
 			onDragOver={dropTarget ? e => { if (e.dataTransfer.types.includes(MIME)) { e.preventDefault(); setOver(true) } } : undefined}
 			onDragLeave={dropTarget ? () => setOver(false) : undefined}
 			onDrop={dropTarget ? e => { e.preventDefault(); setOver(false); const id = e.dataTransfer.getData(MIME); if (id) dropTarget.onDrop(id) } : undefined}
-			onClick={() => { if (onToggle) onToggle(); else onOpen?.() }}
+			onClick={() => { if (onOpen) onOpen(); else onToggle?.() }}
 			onDoubleClick={onToggle && onOpen ? onOpen : undefined}
 			onKeyDown={e => {
 				if (e.target !== e.currentTarget) return
@@ -123,7 +132,10 @@ const Row: React.FC<{
 				if (e.key === 'ArrowRight' && expanded === false) onToggle?.()
 				if (e.key === 'ArrowLeft' && expanded === true) onToggle?.()
 			}}>
-			<span className={`lw-chevron ${expanded ? 'lw-open' : ''}`}>{expanded !== undefined && <Icons.chevron />}</span>
+			{chevron
+				? <span role="button" tabIndex={-1} aria-label={expanded ? labels.collapse : labels.expand} title={expanded ? labels.collapse : labels.expand}
+					className={`lw-chevron lw-chevron-button ${expanded ? 'lw-open' : ''}`} onClick={e => { e.stopPropagation(); onToggle?.() }} onDoubleClick={e => e.stopPropagation()}><Icons.chevron /></span>
+				: <span className={`lw-chevron ${expanded ? 'lw-open' : ''}`}>{expanded !== undefined && <Icons.chevron />}</span>}
 			<span className="lw-tree-icon">{icon}</span>
 			<span className="lw-tree-label">{label}</span>
 			{actions && <span className="lw-tree-actions" onClick={e => e.stopPropagation()} onDoubleClick={e => e.stopPropagation()}>{actions}</span>}
@@ -152,7 +164,8 @@ export interface AdministrationNode {
  * The administration of a connection, next to its schemas: a tree its host gives (what it is and what it opens are of
  * the host); a node with children unfolds, one without them opens.
  */
-export const AdministrationTree: React.FC<{ title: string, nodes: AdministrationNode[], theme?: 'light' | 'dark', icon?: React.ReactNode }> = ({ title, nodes, theme, icon }) => {
+export const AdministrationTree: React.FC<{ title: string, nodes: AdministrationNode[], theme?: 'light' | 'dark', icon?: React.ReactNode, locale?: string }> = ({ title, nodes, theme, icon, locale }) => {
+	const a = adminMessagesOf(locale)
 	const [expanded, setExpanded] = useState<Set<string>>(() => new Set())
 	const [open, setOpen] = useState(false)
 	const toggle = (key: string) => setExpanded(e => { const n = new Set(e); if (n.has(key)) n.delete(key); else n.add(key); return n })
@@ -168,12 +181,14 @@ export const AdministrationTree: React.FC<{ title: string, nodes: Administration
 		]
 	})
 	return (
+		<ChevronLabels.Provider value={{ expand: a.gridExpand, collapse: a.gridCollapse }}>
 		<nav className={`lw-explorer lw-administration lw-workbench lw-${theme ?? 'light'}`} aria-label={title}>
 			<div role="tree" aria-label={title} className="lw-tree">
 				<Row level={1} label={<strong>{title}</strong>} icon={icon ?? <Icons.administration />} expanded={open} onToggle={() => setOpen(!open)} />
 				{open && rows(nodes, 2)}
 			</div>
 		</nav>
+		</ChevronLabels.Provider>
 	)
 }
 
@@ -185,8 +200,9 @@ export const AdministrationTree: React.FC<{ title: string, nodes: Administration
 export const Explorer: React.FC<ExplorerProps> = ({ refresh, onRefreshSchema, schemas, controller, api, locale, theme, activeId, onOpen, onOpenEntity, onOpenDomain, onNewQuery, onNewDiagram, onNewPanel, loadDomain: domainOf, admin, schemaNodes, expanded: expandedProp, onExpandedChange }) => {
 	const m = explorerMessagesOf(locale)
 	const a = adminMessagesOf(locale)
+	const chevronLabels = useMemo(() => ({ expand: a.gridExpand, collapse: a.gridCollapse }), [locale])
 	// the lambdaORM.yaml of a schema (to fix one that didn't start, too) and removing it
-	const schemaFileRow = (schema: string, level = 2) => admin?.can.schemaRead
+	const schemaFileRow = (schema: string, level = 2) => admin?.can.configRead
 		? <Row level={level} label={a.config} icon={<Icons.config />} onOpen={() => admin.onOpenSchemaFile(schema)} title={a.schemaFile} />
 		: null
 	// what the workspace has that the domain doesn't say: the lambdaORM.yaml as written, the files of data/ and src/
@@ -223,8 +239,21 @@ export const Explorer: React.FC<ExplorerProps> = ({ refresh, onRefreshSchema, sc
 			for (const which of ['data', 'src'] as const) if (files[`${s.path}\0${which}`] !== undefined) loadFolder(s.path, which)
 		}
 	}, [schemas])
-	const canWrite = !!admin?.can.schemaWrite && !!admin.onOpenElement
-	const newOf = (schema: string, section: 'entities' | 'enums' | 'sources' | 'mappings' | 'stages') => canWrite
+	// what it works with in each schema (its role of λORM and its stage), read again when one is chosen
+	const [scopes, setScopes] = useState<Record<string, { view?: string, stage?: string }>>({})
+	const scopePaths = schemas.filter(s => !s.pending).map(s => s.path).join('\n')
+	useEffect(() => {
+		if (!admin?.loadScope) return
+		let alive = true
+		for (const path of scopePaths ? scopePaths.split('\n') : []) {
+			admin.loadScope(path).then(scope => { if (alive) setScopes(all => ({ ...all, [path]: scope })) }, () => undefined)
+		}
+		return () => { alive = false }
+	}, [scopePaths, admin?.scopeRevision])
+	// a write of the section of what is added: an entity of the domain, a source of the infrastructure
+	const canWriteOf = (section: string) => canSection(admin?.can, sectionOfElement(section), 'write') && !!admin?.onOpenElement
+	const canWrite = canWriteOf('entities')
+	const newOf = (schema: string, section: 'entities' | 'enums' | 'sources' | 'mappings' | 'stages') => canWriteOf(section)
 		? <Action label={format(a.newNamed, { name: a[section] })} onClick={() => admin!.onOpenElement!(schema, { section })}><Icons.plus /></Action>
 		: null
 	const elementRows = (schema: string, section: 'enums' | 'sources' | 'mappings' | 'stages', names: string[], level: number) => names.length === 0
@@ -236,6 +265,51 @@ export const Explorer: React.FC<ExplorerProps> = ({ refresh, onRefreshSchema, sc
 					? <Action label={`${a.stageDiagram}: ${name}`} onClick={() => admin.onOpenStageDiagram!(schema, name)}><Icons.diagram /></Action>
 					: undefined} />
 		))
+	/**
+	 * The views of the schema (infrastructure.views, docs/VIEWS.md): each one with the entities it includes (as it lists
+	 * them: a name, a pattern with *, with childs) and its roles (docs/VIEWS_AUTHORIZATION.md); a role opens its form
+	 */
+	const viewRows = (schema: string, doc: any, k: (part: string) => string, unfold: (part: string, load?: () => void) => () => void, load: () => void): React.ReactNode[] => {
+		const views: any[] = Array.isArray(doc?.infrastructure?.views) ? doc.infrastructure.views.filter((v: any) => typeof v?.name === 'string') : []
+		const known = new Set(namesIn(doc?.domain?.entities))
+		const rows: React.ReactNode[] = [<Row key="views" level={4} label={a.views} icon={<Icons.views />} expanded={expanded.has(k('views'))} onToggle={unfold('views', load)}
+			actions={canWriteOf('views') ? <Action label={format(a.newNamed, { name: a.views })} onClick={() => admin!.onOpenElement!(schema, { section: 'views' })}><Icons.plus /></Action> : null} />]
+		if (!expanded.has(k('views'))) return rows
+		if (doc === undefined) return [...rows, <Row key="views-loading" level={5} label={m.loading} icon={null} muted />]
+		if (!views.length) return [...rows, <Row key="views-none" level={5} label={a.empty} icon={null} muted />]
+		for (const view of views) {
+			const vk = `view:${view.name}`
+			// a click on its name opens its form (its entities, a diagram, Edit and Remove); its chevron unfolds it
+			const openView = admin?.onOpenElement ? () => admin.onOpenElement!(schema, { section: 'views', name: view.name }) : undefined
+			rows.push(<Row key={vk} level={5} label={view.name} icon={<Icons.views />} expanded={expanded.has(k(vk))} onToggle={unfold(vk)} onOpen={openView} />)
+			if (!expanded.has(k(vk))) continue
+			const entities: any[] = Array.isArray(view.entities) ? view.entities : []
+			const roles: any[] = Array.isArray(view.roles) ? view.roles.filter((r: any) => typeof r?.name === 'string') : []
+			rows.push(<Row key={`${vk}:e`} level={6} label={a.entities} icon={<Icons.entity />} expanded={expanded.has(k(`${vk}:e`))} onToggle={unfold(`${vk}:e`)} />)
+			if (expanded.has(k(`${vk}:e`))) {
+				rows.push(...(entities.length === 0
+					? [<Row key={`${vk}:e-none`} level={7} label={a.empty} icon={null} muted />]
+					: entities.map((e: any, i: number) => {
+						const name = String(e?.name ?? '')
+						const label = `${name}${e?.childs ? ' + childs' : ''}${e?.filter ? ' · filter' : ''}`
+						// a name of the domain opens the entity; a pattern (*) only says what it includes
+						return <Row key={`${vk}:e:${i}`} level={7} label={label} icon={<Icons.entity />}
+							onOpen={known.has(name) && admin?.onOpenElement ? () => admin.onOpenElement!(schema, { section: 'entities', name }) : undefined} />
+					})))
+			}
+			rows.push(<Row key={`${vk}:r`} level={6} label={a.roles} icon={<Icons.roles />} expanded={expanded.has(k(`${vk}:r`))} onToggle={unfold(`${vk}:r`)}
+				actions={canWriteOf('roles') ? <Action label={format(a.newNamed, { name: `${view.name} · ${a.roles}` })} onClick={() => admin!.onOpenElement!(schema, { section: 'roles', view: view.name })}><Icons.plus /></Action> : null} />)
+			if (expanded.has(k(`${vk}:r`))) {
+				rows.push(...(roles.length === 0
+					? [<Row key={`${vk}:r-none`} level={7} label={a.empty} icon={null} muted />]
+					: roles.map((r: any) => (
+						<Row key={`${vk}:r:${r.name}`} level={7} label={r.extends ? `${r.name} · extends ${r.extends}` : r.name} icon={<Icons.roles />}
+							onOpen={admin?.onOpenElement ? () => admin.onOpenElement!(schema, { section: 'roles', view: view.name, name: r.name }) : undefined} />
+					))))
+			}
+		}
+		return rows
+	}
 	const fileRows = (schema: string, which: 'data' | 'src', level: number) => {
 		const list = files[`${schema}\0${which}`]
 		if (list === undefined) return [<Row key={`${which}-loading`} level={level} label={m.loading} icon={null} muted />]
@@ -271,7 +345,7 @@ export const Explorer: React.FC<ExplorerProps> = ({ refresh, onRefreshSchema, sc
 			const inside = list.filter(f => !f.dir && f.path.startsWith(`${dir}/`))
 			const label = codeName(name, inside.map(f => f.path))
 			const api = admin?.api
-			const canBuild = !!admin?.can.build && !!api
+			const canBuild = !!admin?.can.sourceCodeWrite && !!api
 			const actions = (
 				<>
 					{api?.folderZip && <Action label={format(a.downloadZip, { name: label })} onClick={() => { api.folderZip!(schema, dir).then(blob => downloadBlob(blob, `${schema.replace(/\//g, '_') || 'root'}-${name}.zip`), e => setMessage(e?.message ?? String(e))) }}><Icons.download /></Action>}
@@ -318,21 +392,6 @@ export const Explorer: React.FC<ExplorerProps> = ({ refresh, onRefreshSchema, sc
 	// the text that narrows the entities of each schema
 	const [filters, setFilters] = useState<Record<string, string>>({})
 	const [domains, setDomains] = useState<Record<string, DomainInfo | string>>({})
-	// the view of λORM of the credential in each schema (its whoami), read once when the schema unfolds: its domain says it
-	const [views, setViews] = useState<Record<string, string | undefined>>({})
-	const viewsAsked = useRef(new Set<string>())
-	useEffect(() => {
-		for (const s of schemas) {
-			if (s.status !== 'ready' || !expanded.has(`s:${s.path}`) || viewsAsked.current.has(s.path)) continue
-			viewsAsked.current.add(s.path)
-			Promise.resolve(api.whoami(s.path)).then(who => setViews(v => ({ ...v, [s.path]: who?.view })), () => viewsAsked.current.delete(s.path))
-		}
-	}, [expanded, schemas])
-	/** the name of the domain of a schema: with the view of the credential when it is not the domain itself */
-	const domainLabel = (schema: string) => {
-		const view = views[schema]
-		return view && view !== 'default' ? <span>{a.domain} <span className="lw-type">({view})</span></span> : a.domain
-	}
 	const [dialog, setDialog] = useState<Dialog>()
 	const [message, setMessage] = useState<string>()
 	const file = useRef<HTMLInputElement>(null)
@@ -390,10 +449,6 @@ export const Explorer: React.FC<ExplorerProps> = ({ refresh, onRefreshSchema, sc
 			read(path).then(domain => setDomains(d => ({ ...d, [path]: domain })), e => setDomains(d => ({ ...d, [path]: e?.message ?? String(e) })))
 		}
 		for (const path of Object.keys(docs)) if (of(path)) loadDoc(path)
-		// the view of the credential (an administrator may have changed it)
-		for (const path of Object.keys(views)) {
-			if (of(path)) Promise.resolve(api.whoami(path)).then(who => setViews(v => ({ ...v, [path]: who?.view })), () => undefined)
-		}
 		for (const id of Object.keys(files)) {
 			const [path, which] = id.split('\0')
 			if (of(path) && (which === 'data' || which === 'src')) loadFolder(path, which)
@@ -477,7 +532,7 @@ export const Explorer: React.FC<ExplorerProps> = ({ refresh, onRefreshSchema, sc
 		const relations = entity.relations ?? []
 		const rows: React.ReactNode[] = [
 			<Row key={key} level={level} label={entity.name} icon={<Icons.entity />} title={title ?? `${entity.name} — ${m.openEntity}`}
-				expanded={expanded.has(key)} onToggle={() => { if (!expanded.has(key)) onOpenEntity(schema, entity.name); toggle(key) }} onOpen={() => onOpenEntity(schema, entity.name)} />
+				expanded={expanded.has(key)} onToggle={() => toggle(key)} onOpen={() => onOpenEntity(schema, entity.name)} />
 		]
 		if (!expanded.has(key)) {
 			// what the filter found in it, without opening it
@@ -526,6 +581,7 @@ export const Explorer: React.FC<ExplorerProps> = ({ refresh, onRefreshSchema, sc
 	})
 
 	return (
+		<ChevronLabels.Provider value={chevronLabels}>
 		<nav className={`lw-explorer lw-workbench lw-${theme ?? 'light'}`} aria-label={m.explorer}>
 			<input ref={file} type="file" accept="application/json,.json" hidden onChange={chooseFile} aria-label={m.importWorkspace} />
 			<div role="tree" aria-label={m.explorer} className="lw-tree">
@@ -560,11 +616,19 @@ export const Explorer: React.FC<ExplorerProps> = ({ refresh, onRefreshSchema, sc
 					const doc = docs[s.path]
 					const projects = expanded.has(k('p')) ? savedRows(s.path, undefined, 3) : []
 					const unfold = (part: string, load?: () => void) => () => { toggle(k(part)); if (!expanded.has(k(part))) load?.() }
+					const scope = scopes[s.path]
+					const scopeText = scope?.view ? `${scope.view}${scope.stage ? ` · ${scope.stage}` : ''}` : undefined
 					return (
 						<React.Fragment key={s.path}>
-							<Row level={1} label={s.pending ? <span>{s.path || '/'} <span className="lw-pending" aria-label={m.schemaPending}>⚠</span></span> : s.path || '/'}
+							<Row level={1} label={(
+								<span>
+									{s.path || '/'}
+									{s.pending && <> <span className="lw-pending" aria-label={m.schemaPending}>⚠</span></>}
+									{scopeText && <> <span className="lw-schema-scope" title={scopeText}>{scopeText}</span></>}
+								</span>
+							)}
 								icon={<Icons.schema />} expanded={expanded.has(key)}
-								onToggle={() => { if (!expanded.has(key)) admin?.onOpenSchema?.(s.path); toggle(key) }}
+								onToggle={() => toggle(key)}
 								onOpen={admin?.onOpenSchema ? () => admin.onOpenSchema!(s.path) : undefined}
 								title={s.pending ? `${m.schemaPending}: ${s.pending}` : undefined}
 								actions={onRefreshSchema ? <Action label={format(m.refreshOf, { name: s.path || '/' })} onClick={() => onRefreshSchema(s.path)}><Icons.refresh /></Action> : undefined} />
@@ -575,12 +639,12 @@ export const Explorer: React.FC<ExplorerProps> = ({ refresh, onRefreshSchema, sc
 									{expanded.has(k('md')) && (
 										<>
 											{schemaFileRow(s.path, 3)}
-											<Row level={3} label={domainLabel(s.path)} icon={<Icons.domain />} expanded={expanded.has(k('d'))} onToggle={unfold('d', () => loadDomain(s.path))}
+											<Row level={3} label={a.domain} icon={<Icons.domain />} expanded={expanded.has(k('d'))} onToggle={unfold('d', () => loadDomain(s.path))}
 												onOpen={() => onOpenDomain(s.path)} title={`${m.domainYaml} — ${m.readOnly}`} />
 											{expanded.has(k('d')) && (
 												<>
 													{/* the abstract ones first: the entities extend them */}
-													{admin?.can.schemaRead && admin.loadSchemaDoc && admin.onOpenElement && (
+													{admin?.can.domainRead && admin.loadSchemaDoc && admin.onOpenElement && (
 														<>
 															<Row level={4} label={a.abstracts} icon={<Icons.entity />} expanded={expanded.has(k('ab'))}
 																onToggle={unfold('ab', () => loadDoc(s.path))}
@@ -596,10 +660,10 @@ export const Explorer: React.FC<ExplorerProps> = ({ refresh, onRefreshSchema, sc
 													{expanded.has(k('n')) && elementRows(s.path, 'enums', enums, 5)}
 												</>
 											)}
-											{admin?.can.schemaRead && admin.onOpenElement && (
+											{admin?.can.applicationRead && admin.onOpenElement && (
 												<Row level={3} label={a.application} icon={<Icons.application />} onOpen={() => admin.onOpenElement!(s.path, { section: 'application' })} />
 											)}
-											{admin?.can.schemaRead && admin.loadSchemaDoc && (
+											{admin?.can.infrastructureRead && admin.loadSchemaDoc && (
 												<>
 													<Row level={3} label={a.infrastructure} icon={<Icons.infrastructure />} expanded={expanded.has(k('i'))} onToggle={unfold('i', () => loadDoc(s.path))} />
 													{expanded.has(k('i')) && (['mappings', 'sources', 'stages'] as const).flatMap(section => [
@@ -607,6 +671,7 @@ export const Explorer: React.FC<ExplorerProps> = ({ refresh, onRefreshSchema, sc
 															onToggle={unfold(section, () => loadDoc(s.path))} actions={newOf(s.path, section)} />,
 														...(expanded.has(k(section)) ? (doc === undefined ? [<Row key={`${section}-loading`} level={5} label={m.loading} icon={null} muted />] : elementRows(s.path, section, namesIn(doc?.infrastructure?.[section]), 5)) : [])
 													])}
+													{expanded.has(k('i')) && viewRows(s.path, doc, k, unfold, () => loadDoc(s.path))}
 													{expanded.has(k('i')) && admin.onOpenElement && (
 														<Row level={4} label={a.variables} icon={<Icons.variables />} onOpen={() => admin.onOpenElement!(s.path, { section: 'variables' })} />
 													)}
@@ -614,13 +679,17 @@ export const Explorer: React.FC<ExplorerProps> = ({ refresh, onRefreshSchema, sc
 											)}
 										</>
 									)}
-									{admin?.can.schemaRead && admin.loadFiles && (
+									{admin?.can.stateRead && admin.loadFiles && (
 										<>
 											<Row level={2} label={a.state} icon={<Icons.state />} expanded={expanded.has(k('st'))} onToggle={unfold('st')} />
 											{expanded.has(k('st')) && <Row level={3} label={a.data} icon={<Icons.data />} expanded={expanded.has(k('da'))} onToggle={unfold('da', () => loadFolder(s.path, 'data'))} />}
 											{expanded.has(k('st')) && expanded.has(k('da')) && fileRows(s.path, 'data', 4)}
+										</>
+									)}
+									{admin?.can.sourceCodeRead && admin.loadFiles && (
+										<>
 											<Row level={2} label={a.sourceCode} icon={<Icons.src />} expanded={expanded.has(k('sc'))} onToggle={unfold('sc', () => loadFolder(s.path, 'src'))}
-												actions={admin.can.build && admin.api ? <Action label={`${a.build}: ${s.path || '/'}`} onClick={() => setBuilding({ schema: s.path })}><Icons.code /></Action> : null} />
+												actions={admin.can.sourceCodeWrite && admin.api ? <Action label={`${a.build}: ${s.path || '/'}`} onClick={() => setBuilding({ schema: s.path })}><Icons.code /></Action> : null} />
 											{expanded.has(k('sc')) && codeRows(s.path, 3, k, unfold)}
 										</>
 									)}
@@ -692,5 +761,6 @@ export const Explorer: React.FC<ExplorerProps> = ({ refresh, onRefreshSchema, sc
 				</Modal>
 			)}
 		</nav>
+		</ChevronLabels.Provider>
 	)
 }

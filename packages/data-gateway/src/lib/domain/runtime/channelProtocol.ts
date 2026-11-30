@@ -11,15 +11,16 @@ export interface WirePrincipal {
 	actor?: Actor
 	/** the context of λORM of who calls (from its identity: the claims of its token) */
 	context?: Record<string, unknown>
-	/** the view of λORM of who calls (of its user or its token) */
+	/** the role of λORM of who calls in the schema (view.role) */
 	view?: string
-	views?: string[]
 	via?: Principal['via']
 	key?: string
 	access?: AccessMap
 	/** its writes wait for a person (docs/MUTATION_APPROVAL.md) */
 	approval?: 'writes'
-	/** its roles, and how they apply in the schema it calls */
+	/** what it chose in the schema it calls (a session): its role of λORM and its stage */
+	choice?: { view?: string, stage?: string }
+	/** its roles, and how its roles apply in the schema it calls */
 	roles?: string[]
 	grants?: RoleGrant[]
 }
@@ -31,11 +32,11 @@ export const toWire = (p: Principal): WirePrincipal => ({
 	...(p.actor ? { actor: p.actor } : {}),
 	...(p.context ? { context: p.context } : {}),
 	...(p.view ? { view: p.view } : {}),
-	...(p.views ? { views: [...p.views] } : {}),
 	...(p.via ? { via: p.via } : {}),
 	...(p.key ? { key: p.key } : {}),
 	...(p.access ? { access: p.access } : {}),
 	...(p.approval ? { approval: p.approval } : {}),
+	...(p.choice ? { choice: { ...p.choice } } : {}),
 	...(p.roles ? { roles: [...p.roles] } : {}),
 	...(p.grants ? { grants: p.grants.map(g => ({ ...g })) } : {})
 })
@@ -47,11 +48,11 @@ export const fromWire = (w: WirePrincipal): Principal => ({
 	...(w.actor ? { actor: w.actor } : {}),
 	...(w.context ? { context: w.context } : {}),
 	...(w.view ? { view: w.view } : {}),
-	...(w.views ? { views: w.views } : {}),
 	...(w.via ? { via: w.via } : {}),
 	...(w.key ? { key: w.key } : {}),
 	...(w.access ? { access: w.access } : {}),
 	...(w.approval ? { approval: w.approval } : {}),
+	...(w.choice ? { choice: w.choice } : {}),
 	...(w.roles ? { roles: w.roles } : {}),
 	...(w.grants ? { grants: w.grants } : {})
 })

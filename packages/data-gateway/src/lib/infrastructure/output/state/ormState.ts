@@ -7,7 +7,7 @@ import { ApprovalStorePort } from '../../../application/ports/output/approvalPor
 import { SessionStorePort } from '../../../application/ports/output/sessionPorts'
 import { SessionStatePort } from '../../../application/ports/output/adminPorts'
 import { StateMapping } from '../../../domain/config/dataGatewayConfig'
-import { viewsOf } from '../session/sessionStores'
+import { viewColumn, viewsOf } from '../session/sessionStores'
 import { AccessKind, AccessStorePort, ConfigArea, ConfigChange, SettingStorePort, StoredAccessItem, StoredSetting } from '../../../application/ports/output/statePorts'
 
 const text = (name: string, length: number, required = false) => ({ name, type: 'string', length, ...(required ? { required: true } : {}) })
@@ -212,7 +212,7 @@ export class OrmSessionStore implements SessionStorePort {
 		await this.state.execute('Sessions.insert()', {
 			id: session.id, tokenHash, credential: session.credential, permissions: json(session.permissions), createdAt: session.createdAt,
 			lastSeenAt: session.lastSeenAt, expiresAt: session.expiresAt, ip: session.ip ?? null, client: json(session.client), activity: json(session.activity),
-			revokedAt: null, revokedBy: null, claims: json(session.context), viewName: session.views || session.via ? JSON.stringify({ views: session.views, via: session.via }) : null, roles: json(session.roles)
+			revokedAt: null, revokedBy: null, claims: json(session.context), viewName: viewColumn(session), roles: json(session.roles)
 		})
 	}
 
@@ -242,6 +242,12 @@ export class OrmSessionStore implements SessionStorePort {
 
 	public async setActivity (id: string, activity: { schema?: string, tab?: string }): Promise<void> {
 		await this.state.execute('Sessions.update(p => ({ activity: activity })).filter(p => p.id == id)', { id, activity: JSON.stringify(activity) })
+	}
+
+	public async setChoices (id: string, choices: Record<string, { view?: string, stage?: string }>): Promise<void> {
+		const row = (await this.state.execute('Sessions.filter(p => p.id == id).map(p => p.viewName)', { id }))[0]
+		if (!row) return
+		await this.state.execute('Sessions.update(p => ({ viewName: viewName })).filter(p => p.id == id)', { id, viewName: viewColumn({ ...viewsOf(row.viewName), choices }) })
 	}
 
 	public async markConnected (replica: string, ids: string[], at: string): Promise<void> {

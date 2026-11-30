@@ -61,16 +61,12 @@ export const adminRouter = (admin: AdminService, authenticate: express.RequestHa
 		router.delete('/roles/:name', handle(async (req, res) => { await roles.remove(principal(res), 'role', String(req.params.name), reasonOf(req)); return { removed: String(req.params.name) } }))
 		router.post('/roles/:name/revert', handle(async (req, res) => { await roles.revert(principal(res), 'role', String(req.params.name), reasonOf(req)); return { reverted: String(req.params.name) } }))
 
-		// the roles and the permissions of a schema (its route in one segment: iot%2Fv1, ~ the root)
+		// what the gateway adds to the roles of λORM of a schema (its route in one segment: iot%2Fv1, ~ the root; the name, view.role)
 		const named = (req: express.Request) => qualify(schemaParam(String(req.params.schema)), String(req.params.name))
 		router.get('/schemas/:schema/roles', handle(async (req, res) => roles.roles(principal(res), schemaParam(String(req.params.schema)))))
 		router.put('/schemas/:schema/roles/:name', handle(async (req, res) => roles.putRole(principal(res), named(req), bodyOf(req), reasonOf(req))))
 		router.delete('/schemas/:schema/roles/:name', handle(async (req, res) => { await roles.remove(principal(res), 'role', named(req), reasonOf(req)); return { removed: named(req) } }))
 		router.post('/schemas/:schema/roles/:name/revert', handle(async (req, res) => { await roles.revert(principal(res), 'role', named(req), reasonOf(req)); return { reverted: named(req) } }))
-		router.get('/schemas/:schema/permissions', handle(async (req, res) => roles.permissions(principal(res), schemaParam(String(req.params.schema)))))
-		router.put('/schemas/:schema/permissions/:name', handle(async (req, res) => roles.putPermission(principal(res), named(req), bodyOf(req), reasonOf(req))))
-		router.delete('/schemas/:schema/permissions/:name', handle(async (req, res) => { await roles.remove(principal(res), 'permission', named(req), reasonOf(req)); return { removed: named(req) } }))
-		router.post('/schemas/:schema/permissions/:name/revert', handle(async (req, res) => { await roles.revert(principal(res), 'permission', named(req), reasonOf(req)); return { reverted: named(req) } }))
 	}
 
 	// the observability of the gateway, over the YAML (docs/DATA_GATEWAY.md §8.2): saved, the gateway applies it

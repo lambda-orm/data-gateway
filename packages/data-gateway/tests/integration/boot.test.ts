@@ -39,17 +39,14 @@ orm:
   schemas:
     - path: ''
       authorization:
-        permissions:
-          lectura: { '*': { read: true } }
-          escritura: { '*': { read: true, write: true } }
         roles:
-          agent: { stages: [ '*' ], permissions: [ lectura ] }
-          backend: { stages: [ '*' ], permissions: [ escritura ], actions: [ script, queue, stageImport ] }
+          app: { stages: [ '*' ] }
+          app.writer: { stages: [ '*' ], actions: [ script, queue, stage.import ] }
 logger: { level: error }
 authorization:
   users:
-    agent: { views: [ '/.default' ], roles: [ '/.agent' ], keys: [ { name: agent, value: $AGENT_KEY } ] }
-    backend: { views: [ '/.default' ], roles: [ '/.backend' ], keys: [ { name: backend, value: backend-key } ] }
+    agent: { roles: [ '/.app.reader' ], keys: [ { name: agent, value: $AGENT_KEY } ] }
+    backend: { roles: [ '/.app.writer' ], keys: [ { name: backend, value: backend-key } ] }
 authentication:
   adapter: local
   type: apikey
@@ -131,8 +128,11 @@ transports:
 	})
 
 	test('whoami: the credential and what the schema offers; typings need read', async () => {
-		// where it works and what it may choose (docs/ROLE_SCOPES.md): a key of before, its own view and the stage of the schema
-		expect((await call(base, '/whoami', { headers: { 'X-Api-Key': 'agent-key' } })).body).toEqual({ name: 'agent', permissions: ['read'], view: 'default', stage: 'default', views: ['default'], stages: ['default'], roles: ['/.agent'], access: { '*': { read: true, write: false } }, schema: '', scripts: false })
+		// where it works and what it may choose (docs/DATA_GATEWAY_AUTHORIZATION.md §4): its role of λORM, its stage, and
+		// what its role reads and writes, entity by entity
+		const whoami = (await call(base, '/whoami', { headers: { 'X-Api-Key': 'agent-key' } })).body
+		expect(whoami).toMatchObject({ name: 'agent', permissions: ['read'], view: 'app.reader', stage: 'default', stages: ['default'], roles: ['/.app.reader'], schema: '', scripts: false })
+		expect(whoami.access).toMatchObject({ Customers: { read: true, write: false }, 'Orders.details': { read: true, write: false } })
 		expect((await call(base, '/whoami')).status).toBe(401)
 	})
 
@@ -172,7 +172,7 @@ describe('configuration problems stop the start', () => {
 	test('every problem is listed: a key whose variable is not defined, no transport', async () => {
 		const file = writeConfig(`
 orm: { workspacePath: ${WORKSPACE} }
-authorization: { users: { service: { views: [], roles: [], keys: [ { name: service, value: $SERVICE_TOKEN } ] } } }
+authorization: { users: { service: { roles: [], keys: [ { name: service, value: $SERVICE_TOKEN } ] } } }
 authentication: { adapter: local, type: bearer }
 transports: { http: { port: $PORT } }
 `)

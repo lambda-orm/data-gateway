@@ -14,7 +14,7 @@ import { OwnCredential, ownRoles, withGrants } from '../helpers/roles'
 
 const CREDENTIALS: OwnCredential[] = [
 	{ name: 'agent', value: 'agent-token', permissions: ['read'] },
-	{ name: 'backend', value: 'backend-token', permissions: ['read', 'write', 'script', 'queue', 'stageImport'] },
+	{ name: 'backend', value: 'backend-token', permissions: ['read', 'write', 'script', 'queue', 'stage.export', 'stage.import'] },
 	{ name: 'svc', value: 'svc-key', permissions: ['read'] },
 	{ name: 'ana', value: 'ana-key', permissions: ['read'], context: { username: 'ana@acme' } },
 	{ name: 'reader', permissions: ['read'] }
@@ -52,7 +52,7 @@ describe('http transport', () => {
 	let base: string
 
 	beforeAll(async () => {
-		fixture = fakeGateway()
+		fixture = fakeGateway({ scoped: true })
 		;({ transport, base } = await start(fixture, { metrics: true }))
 	})
 	afterAll(() => transport.stop())
@@ -78,7 +78,8 @@ describe('http transport', () => {
 		const executed = fixture.orm.executed.length
 		const denied = await call(base, '/execute', { body: { query: 'Products.insert()', data: { id: 1 } }, headers: agent })
 		expect(denied.status).toBe(403)
-		expect(denied.body).toEqual({ error: 'ForbiddenError', message: 'the credential "agent" does not have the "write" permission' })
+		// what its role of λORM doesn't write (docs/DATA_GATEWAY_AUTHORIZATION.md §6)
+		expect(denied.body).toEqual({ error: 'ForbiddenError', message: '"agent" may not write Products (agent.r, stage default)' })
 		expect((await call(base, '/script', { body: { script: '1' }, headers: agent })).status).toBe(403)
 		expect((await call(base, '/stages/default/import', { body: { entities: [] }, headers: agent })).status).toBe(403)
 		expect(fixture.orm.executed.length).toBe(executed)
@@ -114,10 +115,13 @@ describe('http transport', () => {
 	})
 
 	test('schema and stage endpoints; an unknown name answers 404', async () => {
-		for (const path of ['/schema', '/schema/version', '/domain', '/sources', '/sources/main', '/entities', '/entities/Products', '/enums', '/mappings', '/mappings/default', '/stages', '/stages/default', '/views', '/stages/default/exists', '/stages/default/export']) {
+		for (const path of ['/schema', '/schema/version', '/domain', '/sources', '/sources/main', '/entities', '/entities/Products', '/enums', '/mappings', '/mappings/default', '/stages', '/stages/default', '/views', '/stages/default/exists']) {
 			const res = await call(base, path, { headers: agent })
 			expect([path, res.status]).toEqual([path, 200])
 		}
+		// an export copies every row, whatever its role reads: the action stage.export (docs/DATA_GATEWAY_AUTHORIZATION.md §6)
+		expect((await call(base, '/stages/default/export', { headers: agent })).status).toBe(403)
+		expect((await call(base, '/stages/default/export', { headers: backend })).status).toBe(200)
 		for (const path of ['/entities/Nope', '/enums/Nope', '/sources/Nope', '/mappings/Nope', '/mappings/default/Nope', '/stages/Nope']) {
 			const res = await call(base, path, { headers: agent })
 			expect([path, res.status, res.body?.error]).toEqual([path, 404, 'NotFoundError'])
@@ -131,7 +135,7 @@ describe('http transport', () => {
 	})
 
 	test('a body larger than requestBodySize answers 413', async () => {
-		const small = await start(fakeGateway(), { requestBodySize: '1kb' })
+		const small = await start(fakeGateway({ scoped: true }), { requestBodySize: '1kb' })
 		try {
 			const res = await call(small.base, '/execute', { body: { query: 'Products', data: { text: 'x'.repeat(5000) } }, headers: backend })
 			expect(res.status).toBe(413)
@@ -143,7 +147,7 @@ describe('http transport', () => {
 
 describe('http transport options', () => {
 	test('4.0.0: no UI and no CORS (a browser of another origin reaches it through a backend)', async () => {
-		const { transport, base } = await start(fakeGateway())
+		const { transport, base } = await start(fakeGateway({ scoped: true }))
 		try {
 			expect((await fetch(`${base}/ui/`)).status).toBe(401)
 			const res = await fetch(`${base}/ping`, { headers: { Origin: 'http://ide.example' } })
@@ -157,7 +161,7 @@ describe('http transport options', () => {
 	})
 
 	test('basePath prefixes every route; rate limit (every request counts) answers 429', async () => {
-		const { transport, base } = await start(fakeGateway(), { basePath: '/api', rateLimit: { windowMs: 60000, max: 3 } })
+		const { transport, base } = await start(fakeGateway({ scoped: true }), { basePath: '/api', rateLimit: { windowMs: 60000, max: 3 } })
 		try {
 			expect((await call(base, '/ping')).status).toBe(200)
 			expect((await call(base.replace('/api', ''), '/ping')).status).toBe(404)
@@ -170,7 +174,7 @@ describe('http transport options', () => {
 
 	test('where its traces are seen (observability.explore), without a credential', async () => {
 		const explore = { grafana: 'https://grafana.example.com', tempo: 'tempo', prometheus: 'prometheus', loki: 'loki', orgId: 1 }
-		const { transport, base } = await start(fakeGateway(), { observability: { explore } })
+		const { transport, base } = await start(fakeGateway({ scoped: true }), { observability: { explore } })
 		try {
 			expect(await (await fetch(`${base}/observability`)).json()).toEqual({ explore })
 		} finally {
@@ -183,7 +187,7 @@ describe('http transport options', () => {
 			{ name: 'http', port: 9291, basePath: '/data-gateway', docs: '/openapi.json' },
 			{ name: 'webSocket', port: 9293, basePath: '', schemaPath: '/{schema}', docs: '/asyncapi.json' }
 		]
-		const { transport, base } = await start(fakeGateway(), { transports })
+		const { transport, base } = await start(fakeGateway({ scoped: true }), { transports })
 		try {
 			expect(await (await fetch(`${base}/transports`)).json()).toEqual(transports)
 			const document = await (await fetch(`${base}/openapi.json`)).json()
@@ -196,7 +200,7 @@ describe('http transport options', () => {
 	})
 
 	test('swagger is served at /doc without a credential; / redirects to it', async () => {
-		const { transport, base } = await start(fakeGateway())
+		const { transport, base } = await start(fakeGateway({ scoped: true }))
 		try {
 			const res = await fetch(`${base}/doc/`)
 			expect(res.status).toBe(200)
@@ -211,8 +215,8 @@ describe('http transport options', () => {
 
 	test('Authorize offers the credential of the configuration: the bearer token, or the API key in its header', async () => {
 		const spec = async (base: string) => fetch(`${base}/doc/swagger-ui-init.js`).then(r => r.text())
-		const bearer = await start(fakeGateway())
-		const apikey = await start(fakeGateway(), { authenticator: new ApiKeyAuthenticator(usersOf(0, 2), 'x-api-key') })
+		const bearer = await start(fakeGateway({ scoped: true }))
+		const apikey = await start(fakeGateway({ scoped: true }), { authenticator: new ApiKeyAuthenticator(usersOf(0, 2), 'x-api-key') })
 		try {
 			const withBearer = await spec(bearer.base)
 			expect(withBearer).toMatch(/"bearerAuth"/)
@@ -243,10 +247,10 @@ describe('http transport with JWT (docs/JWT.md)', () => {
 	beforeAll(async () => {
 		const { JwtAuthenticator } = await import('../../src/lib/infrastructure/output/auth/jwtAuthenticator')
 		const { MethodsAuthenticator } = await import('../../src/lib/infrastructure/output/auth/authenticators')
-		fixture = fakeGateway()
+		fixture = fakeGateway({ scoped: true })
 		const jwt = new JwtAuthenticator({
 			issuer: ISSUER, audience: ['data-gateway'], secret: SECRET, algorithms: ['HS256'], clockToleranceSec: 0,
-			principal: { name: 'sub', views: 'views', roles: 'roles' },
+			principal: { name: 'sub', roles: 'roles' },
 			context: { tenant: 'tenant_id' }
 		}, roles)
 		;({ transport, base } = await start(fixture, { authenticator: new MethodsAuthenticator([jwt, new ApiKeyAuthenticator(usersOf(2, 4))]) }))
@@ -254,11 +258,11 @@ describe('http transport with JWT (docs/JWT.md)', () => {
 	afterAll(() => transport.stop())
 
 	test('a valid token: its roles and its context reach λORM; the context sent by the client never', async () => {
-		const res = await call(base, '/execute', { body: { query: 'Products', options: { context: { tenant: 'other' } } }, headers: { Authorization: `Bearer ${await token({ sub: 'ann', views: ['/.default'], roles: ['/.reader'], tenant_id: 't1' })}` } })
+		const res = await call(base, '/execute', { body: { query: 'Products', options: { context: { tenant: 'other' } } }, headers: { Authorization: `Bearer ${await token({ sub: 'ann', roles: ['/.reader.r'], tenant_id: 't1' })}` } })
 		expect(res.status).toBe(200)
 		expect(fixture.orm.executed.at(-1)!.options).toMatchObject({ context: { tenant: 't1' }, actor: { credential: 'ann' } })
 		// a write: its roles don't allow it
-		expect((await call(base, '/execute', { body: { query: 'Products.insert()', data: {} }, headers: { Authorization: `Bearer ${await token({ sub: 'ann', views: ['/.default'], roles: ['/.reader'] })}` } })).status).toBe(403)
+		expect((await call(base, '/execute', { body: { query: 'Products.insert()', data: {} }, headers: { Authorization: `Bearer ${await token({ sub: 'ann', roles: ['/.reader.r'] })}` } })).status).toBe(403)
 	})
 
 	test('an expired token: 401 with why and WWW-Authenticate; a service with its API key, next to it', async () => {
@@ -283,7 +287,7 @@ describe('http transport: ETag of a result (docs/RESULT_CACHE.md §5)', () => {
 	let transport: HttpTransport
 	let base: string
 	beforeAll(async () => {
-		fixture = fakeGateway()
+		fixture = fakeGateway({ scoped: true })
 		;({ transport, base } = await start(fixture))
 	})
 	afterAll(() => transport.stop())

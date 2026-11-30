@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "description": "λORM data-gateway IDE as a desktop app (Electron): the IDE of packages/ide with its proxy inside, for Linux, Windows and macOS. Its version is the IDE's (electron-builder.config.cjs).",
-  "license": "MIT",
+  "license": "PolyForm-Noncommercial-1.0.0",
   "author": "Flavio Lionel Rita",
   "homepage": "https://lambda-orm.github.io/wiki/ide/",
   "repository": {

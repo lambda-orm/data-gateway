@@ -19,14 +19,16 @@ export interface RequestContext {
 export interface QueryRequest { query: string, options?: QueryOptions }
 /** The scope of who calls in a schema: what it got without choosing, and what it may choose */
 export interface ScopeInfo {
+	/** its role of λORM in the schema it works with (view.role, a view, default.owner) */
 	view: string
-	stage: string
-	/** its view (one by schema) */
+	/** every role of λORM it has in the schema, by name: what it may choose (options.view, its session) */
 	views: string[]
+	stage: string
 	stages: string[]
 	permissions: string[]
-	/** by entity, what it may do in that stage ('*': every entity) */
+	/** by entity, what its role of λORM reads and writes ('*': every entity) */
 	access: Record<string, { read: boolean, write: boolean }>
+	/** its role in the schema, as it names it (<schema>.<view>.<role>) */
 	roles: string[]
 	maxRows?: number
 }

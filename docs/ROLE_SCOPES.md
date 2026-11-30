@@ -1,5 +1,8 @@
 # Los roles: sus vistas, sus stages y lo que pueden hacer
 
+> **Con λORM 4 (2026-11-29, [`DATA_GATEWAY_AUTHORIZATION.md`](DATA_GATEWAY_AUTHORIZATION.md)):** el rol de un usuario en
+> un schema es una `vista.rol` de λORM (`ilusor.crm.company`); ya no hay vistas ni permisos por entidad del gateway.
+
 > **Reemplazado en 6.0.0 por [`DATA_GATEWAY_AUTHORIZATION.md`](DATA_GATEWAY_AUTHORIZATION.md):** los roles y los permisos
 > son de cada schema (con permisos por entidad), los usuarios de la gateway con una vista por schema; el cliente ya no
 > elige la vista. Lo de abajo queda como historia del modelo de 4.4 a 5.x.

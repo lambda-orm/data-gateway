@@ -14,6 +14,8 @@ export interface SessionStorePort {
 	/** the last request of a session (written at most once a minute, by the caller) */
 	touch (id: string, at: string, ip?: string): Promise<void>
 	revoke (id: string, by: string, at: string): Promise<void>
+	/** by schema, the role of λORM and the stage it works with (session.choices) */
+	setChoices (id: string, choices: Record<string, { view?: string, stage?: string }>): Promise<void>
 	/** what the IDE says it is looking at (session.activity) */
 	setActivity (id: string, activity: { schema?: string, tab?: string }): Promise<void>
 	/** the sessions with a WebSocket of events open in this replica now (replaces what this replica said before) */

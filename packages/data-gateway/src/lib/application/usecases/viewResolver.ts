@@ -1,11 +1,12 @@
 import { GatewayError } from '../../domain/errors/gatewayError'
 import { Principal } from '../../domain/auth/principal'
+import { isOwner } from '../../domain/auth/names'
 
 /**
- * The view of λORM of a request (docs/VIEWS_BY_IDENTITY.md): the one of its principal in this schema (of its user or its
- * token, docs/DATA_GATEWAY_AUTHORIZATION.md §3.4), else the
- * one of the schema (orm.schemas[].view), else none (default, the domain). Never the client's (R2). A view the schema
- * doesn't have is refused (403): a mistake in the configuration never shows the whole domain.
+ * The role of λORM of a request, its options.view (docs/DATA_GATEWAY_AUTHORIZATION.md §4): the one of its principal in
+ * this schema (its role there: view.role, a view without roles), else the one of the schema (orm.schemas[].view), else
+ * none (default, the domain). Never the client's (R2). A role the schema doesn't have is refused (403): a mistake in the
+ * configuration never shows the whole domain.
  */
 export class ViewResolver {
 	// eslint-disable-next-line no-useless-constructor
@@ -13,18 +14,26 @@ export class ViewResolver {
 
 	/** the view, or undefined for the domain (default) */
 	public of (principal: Principal): string | undefined {
-		const view = principal.view ?? this.schemaView
-		if (view === undefined || view === 'default') return undefined
+		return this.check(principal.view ?? this.schemaView, principal.name)
+	}
+
+	/** a role of λORM of the schema (undefined or default: the domain); else 403 */
+	public check (view: string | undefined, who: string): string | undefined {
+		if (view === undefined || isOwner(view)) return undefined
 		if (!this.available().includes(view)) {
-			throw new GatewayError(403, 'ViewError', `the view "${view}" of "${principal.name}" is not in the schema (${this.available().join(', ')})`)
+			throw new GatewayError(403, 'ViewError', `the role "${view}" of "${who}" is not in the schema (${this.available().join(', ')})`)
 		}
 		return view
 	}
 
-	/** the views the configuration names that the schema doesn't have: said when it loads */
+	/**
+	 * the roles of λORM the configuration names that the schema doesn't have: said when it loads. An entry for a view
+	 * (crm) is there when the view has roles (crm.company)
+	 */
 	public missing (named: string[]): string[] {
 		const available = this.available()
-		return [...new Set([...named, ...(this.schemaView ? [this.schemaView] : [])])].filter(v => v !== 'default' && !available.includes(v))
+		return [...new Set([...named, ...(this.schemaView ? [this.schemaView] : [])])]
+			.filter(v => !isOwner(v) && !available.includes(v) && !available.some(a => a.startsWith(`${v}.`)))
 	}
 }
 

@@ -23,6 +23,7 @@ const READER: Record<string, string> = {}
 const ANALYST_KEY = { 'X-Api-Key': 'analyst-key' }
 /** a session of management logged in with ANALYST_KEY (management takes no credential directly) */
 const ANALYST: Record<string, string> = {}
+const DESIGNER: Record<string, string> = {}
 
 const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms))
 const until = async <T>(read: () => Promise<T>, done: (value: T) => boolean, timeoutMs = 20000): Promise<T> => {
@@ -43,11 +44,11 @@ orm:
   schemas:
     - path: iot/v1
       authorization:
-        permissions:
-          lectura: { '*': { read: true } }
         roles:
-          analyst: { stages: [ '*' ], permissions: [ lectura ], actions: [ workbenchWrite ] }
-          reader: { stages: [ '*' ], permissions: [ lectura ] }
+          app: { stages: [ '*' ] }
+          app.analyst: { stages: [ '*' ], actions: [ workbench.write ] }
+          # only the domain of the schema: it reads and changes its entities, nothing else
+          app.modeler: { stages: [ '*' ], actions: [ domain.write ] }
 ${extra}
 logger: { level: error }
 audit: { enabled: false }
@@ -55,11 +56,12 @@ rateLimit: { max: 0 }
 runtime: { checkConnections: false, heartbeat: { intervalMs: 200, timeoutMs: 3000 }, restart: { initialDelayMs: 200, maxDelayMs: 1000 } }
 authorization:
   roles:
-    admin: { actions: [ schemaAdmin, sessionAdmin ] }
+    admin: { actions: [ schema.admin, session.admin ] }
   users:
-    admin: { views: [ iot/v1.default ], roles: [ admin, iot/v1.owner ], keys: [ { name: admin, value: admin-key } ] }
-    analyst: { views: [ iot/v1.default ], roles: [ iot/v1.analyst ], keys: [ { name: analyst, value: analyst-key } ] }
-    reader: { views: [ iot/v1.default ], roles: [ iot/v1.reader ], keys: [ { name: reader, value: reader-key } ] }
+    admin: { roles: [ admin, iot/v1.default ], keys: [ { name: admin, value: admin-key } ] }
+    analyst: { roles: [ iot/v1.app.analyst ], keys: [ { name: analyst, value: analyst-key } ] }
+    reader: { roles: [ iot/v1.app.reader ], keys: [ { name: reader, value: reader-key } ] }
+    designer: { roles: [ iot/v1.app.modeler ], keys: [ { name: designer, value: designer-key } ] }
 authentication:
   adapter: local
   type: apikey
@@ -90,6 +92,7 @@ describe('admin over REST (inline)', () => {
 		Object.assign(ADMIN, await login(base, ADMIN_KEY))
 		Object.assign(READER, await login(base, READER_KEY))
 		Object.assign(ANALYST, await login(base, ANALYST_KEY))
+		Object.assign(DESIGNER, await login(base, { 'X-Api-Key': 'designer-key' }))
 	}, 60000)
 	afterAll(() => gateway?.stop())
 
@@ -131,14 +134,14 @@ describe('admin over REST (inline)', () => {
 		const mine = { 'X-Data-Gateway-Session': created.body.token }
 		expect((await call(base, '/sessions/current', { headers: mine })).body).toMatchObject({ id: created.body.id, current: true, connected: false, client: { app: 'data-gateway-ide', kind: 'web', userAgent: 'jest' } })
 		expect((await call(base, '/iot/v1/whoami', { headers: mine })).body).toMatchObject({ name: 'reader' })
-		// its own sessions (the one of beforeAll too); all of them only with sessionAdmin
+		// its own sessions (the one of beforeAll too); all of them only with session.admin
 		const own = (await call(base, '/sessions', { headers: mine })).body
 		expect(own.map((s: any) => s.credential)).toEqual(['reader', 'reader'])
 		expect(JSON.stringify(own)).not.toContain(created.body.token)
 		expect((await call(base, '/sessions?all=true', { headers: mine })).status).toBe(403)
 		const all = (await call(base, '/sessions?all=true', { headers: ADMIN })).body
-		expect(new Set(all.map((s: any) => s.credential))).toEqual(new Set(['admin', 'analyst', 'reader']))
-		// another credential's: only with sessionAdmin
+		expect(new Set(all.map((s: any) => s.credential))).toEqual(new Set(['admin', 'analyst', 'designer', 'reader']))
+		// another credential's: only with session.admin
 		const adminSession = all.find((s: any) => s.credential === 'admin')
 		expect((await call(base, `/sessions/${adminSession.id}`, { method: 'DELETE', headers: mine })).status).toBe(403)
 		// the administrator revokes it: its next request says who
@@ -153,12 +156,32 @@ describe('admin over REST (inline)', () => {
 	})
 
 	test('what each credential may do; without the permission, 403', async () => {
-		expect((await call(base, '/admin', { headers: ADMIN })).body.can).toEqual({ schemaRead: true, schemaWrite: true, schemaAdmin: true, workbenchRead: true, workbenchWrite: true, build: true })
+		expect((await call(base, '/admin', { headers: ADMIN })).body.can).toEqual({ configRead: true, configWrite: true, domainRead: true, domainWrite: true, infrastructureRead: true, infrastructureWrite: true, applicationRead: true, applicationWrite: true, stateRead: true, sourceCodeRead: true, sourceCodeWrite: true, schemaRead: true, schemaAdmin: true, workbenchRead: true, workbenchWrite: true })
 		expect((await call(base, '/admin', { headers: READER })).body.can).toMatchObject({ schemaRead: false, workbenchRead: true, workbenchWrite: false })
 		expect((await call(base, '/admin/workspaces', { headers: READER })).status).toBe(403)
 		expect((await call(base, '/admin/workspaces')).status).toBe(401)
 		const list = await call(base, '/admin/workspaces', { headers: ADMIN })
 		expect(list.body).toEqual([expect.objectContaining({ path: 'iot/v1', status: 'ready', version: expect.any(String) })])
+	})
+
+	test('the sections of the schema: domain.write reads and changes the domain (its read too), and nothing else', async () => {
+		expect((await call(base, '/admin', { headers: DESIGNER })).body.can).toMatchObject({ domainRead: true, domainWrite: true, infrastructureRead: false, configRead: false, schemaRead: true })
+		// the lambdaORM.yaml: only its domain
+		const read = await call(base, schemaUrl, { headers: DESIGNER })
+		const doc = (await import('yaml')).parse(read.body.text)
+		expect(Object.keys(doc)).toEqual(['domain'])
+		const products = doc.domain.entities.find((e: any) => e.name === 'Products')
+		const description = { ...products, description: 'what is sold' }
+		expect((await call(base, schemaUrl, { method: 'PATCH', body: { op: 'set', at: ['domain', 'entities', 'Products'], value: description, expected: products }, headers: DESIGNER })).status).toBe(200)
+		// the infrastructure, the whole file, its history, the data and the code: 403
+		expect((await call(base, schemaUrl, { method: 'PATCH', body: { op: 'add', at: ['infrastructure', 'stages'], value: { name: 'other', sources: [] } }, headers: DESIGNER })).status).toBe(403)
+		expect((await call(base, schemaUrl, { method: 'PUT', body: { text: read.body.text }, headers: { ...DESIGNER, 'If-Match': read.body.version } })).status).toBe(403)
+		expect((await call(base, '/admin/workspaces/iot%2Fv1/history', { headers: DESIGNER })).status).toBe(403)
+		expect((await call(base, '/admin/workspaces/iot%2Fv1/files', { headers: DESIGNER })).status).toBe(403)
+		expect((await call(base, '/admin/workspaces/iot%2Fv1/variables', { headers: DESIGNER })).status).toBe(403)
+		// the domain back as it was
+		const now = (await import('yaml')).parse((await call(base, schemaUrl, { headers: DESIGNER })).body.text).domain.entities.find((e: any) => e.name === 'Products')
+		expect((await call(base, schemaUrl, { method: 'PATCH', body: { op: 'set', at: ['domain', 'entities', 'Products'], value: products, expected: now }, headers: DESIGNER })).status).toBe(200)
 	})
 
 	test('the lambdaORM.yaml with its version: 428 without it, 412 with an old one, 422 invalid, 200 written', async () => {
@@ -310,7 +333,8 @@ describe('admin over REST (inline)', () => {
 		const twice = await call(base, '/admin/validate', { body: { text: 'domain:\n  entities:\n    - name: A\n      properties:\n        - name: id\n        - name: id\n' }, headers: ADMIN })
 		expect(twice.body).toMatchObject({ valid: false, issues: [expect.objectContaining({ message: 'A.properties: "id" twice', line: 6 })] })
 				// the code of the schema is not run to validate it
-		const started = await call(base, '/admin/validate', { body: { text: 'domain: { entities: [] }\napplication:\n  start:\n    - expression: "throw \\"ran\\""\n' }, headers: ADMIN })
+		// (an entity: λORM ≥ 4 says an error of the view default, "*", on a domain without one)
+		const started = await call(base, '/admin/validate', { body: { text: 'domain: { entities: [ { name: A, primaryKey: [ id ], properties: [ { name: id } ] } ] }\napplication:\n  start:\n    - expression: "throw \\"ran\\""\n' }, headers: ADMIN })
 		expect(started.body.valid).toBe(true)
 	})
 

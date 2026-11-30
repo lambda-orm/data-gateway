@@ -1,8 +1,24 @@
 import type { ELK as ElkApi, ElkNode } from 'elkjs/lib/elk-api'
 
+/** How the boxes are arranged: in layers (left to right, top to bottom), by forces, spread, as a tree, packed in a grid */
+export type Arrangement = 'layered' | 'layeredDown' | 'force' | 'stress' | 'tree' | 'grid'
+export const ARRANGEMENTS: readonly Arrangement[] = ['layered', 'layeredDown', 'force', 'stress', 'tree', 'grid']
+
 export interface LayoutInput {
 	nodes: { id: string, width: number, height: number }[]
 	edges: { id: string, source: string, target: string }[]
+	/** layered (left to right) by default */
+	arrange?: Arrangement
+}
+
+/** the options of ELK of each arrangement */
+const OPTIONS: Record<Arrangement, Record<string, string>> = {
+	layered: { 'elk.algorithm': 'layered', 'elk.direction': 'RIGHT' },
+	layeredDown: { 'elk.algorithm': 'layered', 'elk.direction': 'DOWN' },
+	force: { 'elk.algorithm': 'force', 'elk.force.iterations': '400', 'elk.spacing.nodeNode': '80' },
+	stress: { 'elk.algorithm': 'stress', 'elk.stress.desiredEdgeLength': '220', 'elk.spacing.nodeNode': '60' },
+	tree: { 'elk.algorithm': 'mrtree', 'elk.direction': 'DOWN', 'elk.spacing.nodeNode': '50' },
+	grid: { 'elk.algorithm': 'rectpacking', 'elk.spacing.nodeNode': '40', 'elk.aspectRatio': '1.6' }
 }
 
 export interface Point { x: number, y: number }
@@ -37,7 +53,7 @@ const loadElk = (): Promise<ElkApi> => {
  * The places of the boxes and the routes of the lines with ELK's layered algorithm: parents on the left, children on
  * the right, orthogonal lines, the parts of the model that don't touch each other packed apart.
  */
-export const elkLayout: LayoutPort = async ({ nodes, edges }) => {
+export const elkLayout: LayoutPort = async ({ nodes, edges, arrange = 'layered' }) => {
 	const api = await loadElk()
 	const graph: ElkNode = {
 		id: 'root',
@@ -51,7 +67,8 @@ export const elkLayout: LayoutPort = async ({ nodes, edges }) => {
 			'elk.spacing.edgeEdge': '12',
 			'elk.separateConnectedComponents': 'true',
 			'elk.spacing.componentComponent': '60',
-			'elk.layered.nodePlacement.strategy': 'BRANDES_KOEPF'
+			'elk.layered.nodePlacement.strategy': 'BRANDES_KOEPF',
+			...OPTIONS[arrange]
 		},
 		children: nodes.map(n => ({ id: n.id, width: n.width, height: n.height })),
 		edges: edges.map(e => ({ id: e.id, sources: [e.source], targets: [e.target] }))

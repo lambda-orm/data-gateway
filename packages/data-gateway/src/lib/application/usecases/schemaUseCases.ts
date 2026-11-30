@@ -92,7 +92,7 @@ export class SchemaUseCases {
 	public describe (ctx: RequestContext, names: string[]): Promise<DescribedEntities> { return this.read(ctx, () => describeEntities(this.domainOf(ctx), names)) }
 }
 
-/** Stages: exists and export need `read`; import needs `stageImport` and is audited. */
+/** Stages: exists and export need `read`; import needs `stage.import` and is audited. */
 export class StageUseCases {
 	// eslint-disable-next-line no-useless-constructor
 	constructor (private readonly orm: OrmStagePort, private readonly auditor: Auditor) {}
