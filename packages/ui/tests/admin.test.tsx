@@ -344,7 +344,7 @@ describe('the commands of a workspace', () => {
 		return screen.findByRole('region', { name: /Commands — northwind\/v1/ }).catch(() => screen.findByLabelText('Commands — northwind/v1'))
 	}
 
-	test('the role of λORM and the stage it works with: chosen in its tab among its own (by name); the tree shows only the schema (the connection says them)', async () => {
+	test('the role of λORM and the stage it works with: next to the schema in the tree, chosen in its tab among its own (by name)', async () => {
 		class ScopedAdmin extends FakeAdmin {
 			public chosen: { view?: string, stage?: string } = {}
 			async scope () {
@@ -356,19 +356,20 @@ describe('the commands of a workspace', () => {
 		}
 		const admin = new ScopedAdmin()
 		show(admin)
-		// the tree: only its name
-		await waitFor(() => expect(row('northwind/v1')).toBeTruthy())
-		expect(findRow('northwind/v1 crm.auditor · default')).toBeFalsy()
-		fireEvent.doubleClick(row('northwind/v1'))
+		// the tree: its name, its role of λORM and its stage
+		await waitFor(() => expect(findRow('northwind/v1 crm.auditor · default')).toBeTruthy())
+		fireEvent.doubleClick(findRow('northwind/v1 crm.auditor · default')!)
 		const view = await screen.findByLabelText('view') as HTMLSelectElement
 		await waitFor(() => expect(view.value).toBe('crm.auditor'))
 		expect([...view.options].map(o => o.value)).toEqual(['crm.auditor', 'crm.company', 'default.owner'])
 		fireEvent.change(view, { target: { value: 'crm.company' } })
 		await waitFor(() => expect(admin.calls).toContain('choose crm.company '))
-		// its stages are those of the role chosen
+		// its stages are those of the role chosen; the tree follows
 		await waitFor(() => expect((screen.getByLabelText('stage') as HTMLSelectElement).value).toBe('test'))
+		await waitFor(() => expect(findRow('northwind/v1 crm.company · test')).toBeTruthy())
 		fireEvent.change(screen.getByLabelText('stage'), { target: { value: 'default' } })
 		await waitFor(() => expect(admin.calls).toContain('choose crm.company default'))
+		await waitFor(() => expect(findRow('northwind/v1 crm.company · default')).toBeTruthy())
 		// the commands run on that stage
 		fireEvent.click(screen.getByRole('button', { name: 'fetch' }))
 		await waitFor(() => expect(admin.calls).toContain('run fetch default'))

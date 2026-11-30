@@ -64,6 +64,10 @@ export interface ExplorerAdmin {
 	api?: AdminApiPort
 	/** the lambdaORM.yaml as an object (the lists of infrastructure) */
 	loadSchemaDoc?: (schema: string) => Promise<any>
+	/** what the credential works with in a schema: its role of λORM (view.role) and its stage, shown next to its name */
+	loadScope?: (schema: string) => Promise<{ view?: string, stage?: string }>
+	/** changes when a role or a stage is chosen: the schemas say theirs again */
+	scopeRevision?: number
 	/** the files under a folder of data/ or src/ */
 	loadFiles?: (schema: string, dir?: string) => Promise<{ roots: { data: string, src: string, model: string }, files: { path: string, dir: boolean }[] }>
 	onNewSchema: () => void
@@ -235,6 +239,17 @@ export const Explorer: React.FC<ExplorerProps> = ({ refresh, onRefreshSchema, sc
 			for (const which of ['data', 'src'] as const) if (files[`${s.path}\0${which}`] !== undefined) loadFolder(s.path, which)
 		}
 	}, [schemas])
+	// what it works with in each schema (its role of λORM and its stage), read again when one is chosen
+	const [scopes, setScopes] = useState<Record<string, { view?: string, stage?: string }>>({})
+	const scopePaths = schemas.filter(s => !s.pending).map(s => s.path).join('\n')
+	useEffect(() => {
+		if (!admin?.loadScope) return
+		let alive = true
+		for (const path of scopePaths ? scopePaths.split('\n') : []) {
+			admin.loadScope(path).then(scope => { if (alive) setScopes(all => ({ ...all, [path]: scope })) }, () => undefined)
+		}
+		return () => { alive = false }
+	}, [scopePaths, admin?.scopeRevision])
 	// a write of the section of what is added: an entity of the domain, a source of the infrastructure
 	const canWriteOf = (section: string) => canSection(admin?.can, sectionOfElement(section), 'write') && !!admin?.onOpenElement
 	const canWrite = canWriteOf('entities')
@@ -601,12 +616,15 @@ export const Explorer: React.FC<ExplorerProps> = ({ refresh, onRefreshSchema, sc
 					const doc = docs[s.path]
 					const projects = expanded.has(k('p')) ? savedRows(s.path, undefined, 3) : []
 					const unfold = (part: string, load?: () => void) => () => { toggle(k(part)); if (!expanded.has(k(part))) load?.() }
+					const scope = scopes[s.path]
+					const scopeText = scope?.view ? `${scope.view}${scope.stage ? ` · ${scope.stage}` : ''}` : undefined
 					return (
 						<React.Fragment key={s.path}>
 							<Row level={1} label={(
 								<span>
 									{s.path || '/'}
 									{s.pending && <> <span className="lw-pending" aria-label={m.schemaPending}>⚠</span></>}
+									{scopeText && <> <span className="lw-schema-scope" title={scopeText}>{scopeText}</span></>}
 								</span>
 							)}
 								icon={<Icons.schema />} expanded={expanded.has(key)}
