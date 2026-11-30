@@ -2,8 +2,10 @@
 
 ### Unreleased
 
-Needs the data-gateway of `docs/DATA_GATEWAY_AUTHORIZATION.md` (users with the roles of the views of λORM, the actions
-of each section of the schema) and λORM 5 (`@lambdaorm/ui`).
+### 1.6.0 (2026-11-30)
+
+Needs data-gateway 6.0 (users with the roles of the views of λORM, the actions of each section of the schema:
+`docs/DATA_GATEWAY_AUTHORIZATION.md`) and λORM 5 (`@lambdaorm/ui`).
 
 - **The tree of the Administration:** **Users**, **Security** (**Authentication**; **Authorization**: the **Roles** of
   the administration, the **Roles by schema** — what the gateway adds to each role of λORM: stages, actions, limits —
