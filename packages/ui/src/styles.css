@@ -536,3 +536,13 @@ button.lw-badge-link:hover { color: var(--lw-fg); border-color: var(--lw-accent)
 .lw-chart-legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 4px; vertical-align: -1px; }
 @media (max-width: 720px) { .lw-card-wide { grid-column: auto; } }
 .lw-pie .lw-chart-label { font-size: 15px; }
+
+/* the form of a role of a view: its entities (a list or a diagram) and, on the right, the entity or the field chosen */
+.lw-role-body { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 14px; align-items: start; }
+.lw-role-main { min-width: 0; }
+.lw-role-side { display: flex; flex-direction: column; gap: 8px; padding: 10px; border: 1px solid var(--lw-border, #d1d5db); border-radius: 6px; }
+.lw-role-side h4 { margin: 0; }
+.lw-role-fields { list-style: none; margin: 0; padding: 0; max-height: 260px; overflow: auto; }
+.lw-role-fields li { display: flex; align-items: center; gap: 6px; }
+.lw-role-editor .lw-table tbody tr { cursor: pointer; }
+@media (max-width: 900px) { .lw-role-body { grid-template-columns: minmax(0, 1fr); } }

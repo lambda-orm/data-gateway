@@ -56,6 +56,11 @@ export interface DomainDiagramProps {
 	fieldSelection?: { chosen: Record<string, string[]>, onToggle: (entity: string, field: string) => void, onToggleAll?: (entity: string) => void }
 	/** An entity that can't be taken out (the one the wizard starts from) */
 	keep?: string
+	/** A click on the header of a box (its name), or on a field: what is chosen is shown elsewhere (the form of a role) */
+	onSelectEntity?: (entity: string) => void
+	onSelectField?: (entity: string, field: string) => void
+	/** what is chosen: the box, and its field */
+	selection?: { entity: string, field?: string }
 	/** Buttons of the application in the bar (Save) */
 	toolbar?: React.ReactNode
 	/** File name of the exports, without extension */
@@ -137,7 +142,9 @@ const Box: React.FC<{
 	chosen?: Set<string>, onToggleField?: (field: string) => void
 	/** the check of the title: every field (no map), and a click on it */
 	allChosen?: boolean, onToggleAll?: () => void, allLabel?: string
-}> = ({ entity, at, compact, focused, foreignKeys, colors, onClick, onDoubleClick, onPointerDown, onRemove, removeLabel, onAddRelated, addRelatedLabel, chosen, onToggleField, allChosen, onToggleAll, allLabel }) => {
+	/** a click on the name of the box, or on a field (its check still chooses it), and the field chosen */
+	onSelect?: () => void, onSelectField?: (field: string) => void, selectedField?: string
+}> = ({ entity, at, compact, focused, foreignKeys, colors, onClick, onDoubleClick, onPointerDown, onRemove, removeLabel, onAddRelated, addRelatedLabel, chosen, onToggleField, allChosen, onToggleAll, allLabel, onSelect, onSelectField, selectedField }) => {
 	const { width, height } = boxSize(entity, compact, !!onToggleAll)
 	const keys = new Set(entity.primaryKey ?? [])
 	// an abstract one (no table, only what others extend): its own header, a dashed border, «abstract»
@@ -161,7 +168,8 @@ const Box: React.FC<{
 					{allChosen && <path d="M11.5 13l2.5 2.5 4.5 -5" fill="none" stroke="#fff" strokeWidth={1.8} />}
 				</g>
 			)}
-			<text x={onToggleAll ? 28 : 10} y={17} fontFamily={SANS} fontSize={13} fontWeight={700} fontStyle={entity.abstract ? 'italic' : undefined} fill={colors.text}>
+			{onSelect && <rect className="lw-box-header" role="button" aria-label={`${entity.name}: header`} x={onToggleAll ? 26 : 0} y={0} width={width - (onToggleAll ? 26 : 0) - (onAddRelated ? 44 : 24)} height={HEADER} fill="transparent" onClick={() => onSelect()} />}
+			<text x={onToggleAll ? 28 : 10} y={17} fontFamily={SANS} fontSize={13} fontWeight={700} fontStyle={entity.abstract ? 'italic' : undefined} fill={colors.text} pointerEvents={onSelect ? 'none' : undefined}>
 				{entity.name}{entity.extends && <tspan fill={colors.muted} fontWeight={400}> : {entity.extends}</tspan>}
 				{abstract && <tspan fill={colors.abstractBorder} fontWeight={400} fontStyle="normal" fontSize={10}> «abstract»</tspan>}
 			</text>
@@ -171,12 +179,17 @@ const Box: React.FC<{
 				if (onToggleField) {
 					// the wizard: a check instead of the tag (a key keeps its colour), the whole row chooses it
 					const on = chosen?.has(property.name) ?? false
+					const picked = selectedField === property.name
+					// with onSelectField, the row chooses the field to see it elsewhere, and its check takes it or leaves it
 					return (
-						<g key={property.name} fontFamily={MONO} fontSize={12} role="checkbox" aria-checked={on} aria-label={`${entity.name}.${property.name}`} className="lw-field-row"
-							onPointerDown={e => e.stopPropagation()} onClick={e => { e.stopPropagation(); onToggleField(property.name) }} onDoubleClick={e => e.stopPropagation()}>
-							<rect x={1} y={y - 13} width={width - 2} height={ROW} fill={on ? colors.accent : 'transparent'} fillOpacity={on ? 0.14 : 0} />
-							<rect x={9} y={y - 10} width={12} height={12} rx={2} fill={on ? colors.accent : colors.box} stroke={on ? colors.accent : colors.border} />
-							{on && <path d={`M11.5 ${y - 4}l2.5 2.5 4.5 -5`} fill="none" stroke="#fff" strokeWidth={1.8} />}
+						<g key={property.name} fontFamily={MONO} fontSize={12} role={onSelectField ? 'button' : 'checkbox'} aria-checked={onSelectField ? undefined : on} aria-pressed={onSelectField ? picked : undefined} aria-label={`${entity.name}.${property.name}`} className="lw-field-row"
+							onPointerDown={e => e.stopPropagation()} onClick={e => { e.stopPropagation(); if (onSelectField) onSelectField(property.name); else onToggleField(property.name) }} onDoubleClick={e => e.stopPropagation()}>
+							<rect x={1} y={y - 13} width={width - 2} height={ROW} fill={picked ? colors.accent : on ? colors.accent : 'transparent'} fillOpacity={picked ? 0.3 : on ? 0.14 : 0} />
+							<g role={onSelectField ? 'checkbox' : undefined} aria-checked={onSelectField ? on : undefined} aria-label={onSelectField ? `${entity.name}.${property.name} ✓` : undefined}
+								onClick={onSelectField ? e => { e.stopPropagation(); onToggleField(property.name) } : undefined}>
+								<rect x={9} y={y - 10} width={12} height={12} rx={2} fill={on ? colors.accent : colors.box} stroke={on ? colors.accent : colors.border} />
+								{on && <path d={`M11.5 ${y - 4}l2.5 2.5 4.5 -5`} fill="none" stroke="#fff" strokeWidth={1.8} />}
+							</g>
 							<text x={32} y={y} fill={tag === 'PK' ? colors.pk : tag === 'FK' ? colors.fk : colors.text} fontWeight={property.required ? 700 : 400}>{property.name}</text>
 							<text x={width - 8} y={y} textAnchor="end" fill={colors.muted}>{typeText(property)}</text>
 						</g>
@@ -738,7 +751,7 @@ export const DomainDiagram: React.FC<DomainDiagramProps> = props => {
 			{laid && shownEntities.map(entity => {
 				const at = laid.nodes.get(entity.name)
 				return at && (
-					<Box key={entity.name} entity={entity} at={at} compact={compact} focused={entity.name === focus || selected.has(entity.name)} foreignKeys={foreignKeys.get(entity.name)}
+					<Box key={entity.name} entity={entity} at={at} compact={compact} focused={entity.name === focus || selected.has(entity.name) || props.selection?.entity === entity.name} foreignKeys={foreignKeys.get(entity.name)}
 						colors={colors} onClick={e => click(entity.name, e)} onDoubleClick={() => doubleClick(entity)} onPointerDown={editable ? boxDown(entity.name) : undefined}
 						onRemove={props.onRemoveEntity && shownEntities.length > 1 && entity.name !== props.keep ? () => props.onRemoveEntity!(entity.name) : undefined} removeLabel={m.removeFromDiagram}
 						onAddRelated={props.onAddEntities && outside.get(entity.name)?.size ? () => setAdding({ entity: entity.name, chosen: new Set() }) : undefined} addRelatedLabel={m.addRelated}
@@ -746,7 +759,10 @@ export const DomainDiagram: React.FC<DomainDiagramProps> = props => {
 						chosen={props.fieldSelection ? new Set(props.fieldSelection.chosen[entity.name]?.length ? props.fieldSelection.chosen[entity.name] : (entity.properties ?? []).map(p => p.name)) : undefined}
 						onToggleField={props.fieldSelection ? field => props.fieldSelection!.onToggle(entity.name, field) : undefined}
 						allChosen={props.fieldSelection ? !props.fieldSelection.chosen[entity.name]?.length : undefined}
-						onToggleAll={props.fieldSelection?.onToggleAll ? () => props.fieldSelection!.onToggleAll!(entity.name) : undefined} allLabel={m.detailAll} />
+						onToggleAll={props.fieldSelection?.onToggleAll ? () => props.fieldSelection!.onToggleAll!(entity.name) : undefined} allLabel={m.detailAll}
+						onSelect={props.onSelectEntity ? () => props.onSelectEntity!(entity.name) : undefined}
+						onSelectField={props.onSelectField ? field => props.onSelectField!(entity.name, field) : undefined}
+						selectedField={props.selection?.entity === entity.name ? props.selection.field : undefined} />
 				)
 			})}
 		</>

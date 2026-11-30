@@ -1,6 +1,7 @@
 import { changedByText } from '../domain/changedBy'
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { AdminApiPort, SchemaVariable } from '../application/ports'
+import { AdminApiPort, QueryApiPort, SchemaVariable } from '../application/ports'
+import { RoleEditor } from './RoleEditor'
 import { adminMessagesOf, format } from '../domain/adminI18n'
 import { explorerMessagesOf } from '../domain/explorerI18n'
 import { fromYaml, toYaml } from '../domain/results'
@@ -37,6 +38,8 @@ export interface SchemaFormsProps {
 	onRemoveSchema?: () => void
 	/** With focus: another element it names (the abstract an entity extends), opened in a tab of its own */
 	onOpenElement?: (focus: FormFocus) => void
+	/** the domain as the gateway gives it (the diagram of a role) */
+	api?: QueryApiPort
 }
 
 /** The variables of the connections (.env): defined or not, and where used; a value is set, never shown */
@@ -214,7 +217,7 @@ type About = Record<typeof ABOUT[number], string>
  * with the element as it was read: someone else's change to another element doesn't collide; to the same one, the
  * form shows what it has now. The gateway writes it keeping the comments and the rest of the file.
  */
-export const SchemaForms: React.FC<SchemaFormsProps> = ({ admin, theme, schema, writable, revision, locale, canAdmin = false, focus, onChanged, editRequest, onDone, removeRequest, onRemoveSchema, onOpenElement }) => {
+export const SchemaForms: React.FC<SchemaFormsProps> = ({ admin, theme, schema, writable, revision, locale, canAdmin = false, focus, onChanged, editRequest, onDone, removeRequest, onRemoveSchema, onOpenElement, api }) => {
 	const [showVariables, setShowVariables] = useState(focus?.section === 'variables')
 	const [showApplication] = useState(focus?.section === 'application')
 	// a focused element is read first: Edit to change it; the forms of the whole schema edit at once
@@ -512,40 +515,16 @@ export const SchemaForms: React.FC<SchemaFormsProps> = ({ admin, theme, schema, 
 				</>
 			)
 		case 'roles': {
-			// the entities of the view (as it lists them: names and patterns), and those of the domain
+			// the entities the view lists (names and patterns), offered first
 			const view = listAt(doc, ['infrastructure', 'views']).find((v: Json) => v?.name === selected.view)
-			const entityNames = [...new Set(['*', ...(Array.isArray(view?.entities) ? view.entities : []).map((x: Json) => x?.name).filter(Boolean), ...names.entities])]
-			const roleEntity = (row: Json, set: (key: string, value: unknown) => void) => {
-				const title = format(m.roleEntityOf, { name: row.name ?? '' })
-				const properties: Json[] = Array.isArray(row.properties) ? row.properties : []
-				return (
-					<section className="lw-expression-detail" aria-label={title}>
-						<h4>{title}</h4>
-						{(['readExp', 'writeExp'] as const).filter(k => editable || (typeof row[k] === 'string' && row[k].trim())).map(k => (
-							<div key={k} className="lw-expression-item">
-								<p className="lw-expression-label"><code>{k}</code></p>
-								{editable
-									? <ExpressionInput admin={admin} value={typeof row[k] === 'string' ? row[k] : ''} onChange={value => set(k, value.trim() ? value : undefined)}
-										variables={['context']} height={52} ariaLabel={`${row.name ?? ''} ${k}`} theme={theme} locale={locale} />
-									: <ExpressionView expression={row[k]} variables={['context']} />}
-							</div>
-						))}
-						{(editable || properties.length > 0) && (
-							<fieldset className="lw-form-group"><legend>properties</legend>
-								<Rows label={`${row.name ?? ''} properties`} rows={properties} readOnly={!editable} addLabel={m.addRow} expressionLabel={m.expression}
-									columns={[{ key: 'name' }, { key: 'read', kind: 'check' }, { key: 'write', kind: 'check' }]}
-									onChange={value => set('properties', value.length ? value : undefined)} />
-							</fieldset>
-						)}
-					</section>
-				)
-			}
+			const viewEntities = (Array.isArray(view?.entities) ? view.entities : []).map((x: Json) => x?.name).filter((n: unknown): n is string => typeof n === 'string' && n !== '*')
 			return (
 				<>
 					<p className="lw-type">{m.roleNote}</p>
 					{isNew && text('name')}
 					{select('extends', names.roles.filter(n => n !== draft.name && n !== selected.name))}
-					{rows('entities', [{ key: 'name', kind: 'select', options: entityNames }, { key: 'read', kind: 'check' }, { key: 'write', kind: 'check' }, { key: 'expressions', kind: 'expressions', keys: ['readExp', 'writeExp', 'properties'] }], roleEntity)}
+					<RoleEditor role={draft} onChange={setDraft} editable={editable} domainEntities={listAt(doc, ['domain', 'entities'])} viewEntities={viewEntities}
+						api={api} admin={admin} schema={schema} m={m} theme={theme} locale={locale} />
 				</>
 			)
 		}
