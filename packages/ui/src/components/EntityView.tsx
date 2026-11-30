@@ -5,7 +5,7 @@ import { adminMessagesOf } from '../domain/adminI18n'
 import { HistoryView } from './HistoryView'
 import { basesOf, cardinalityOf, constraintsOf, DomainInfo, edgesOf, EntityInfo, EXPRESSION_HELP, expressionsOf, propertiesIn, referencesTo } from '../domain/diagram'
 import { explorerMessagesOf, format } from '../domain/explorerI18n'
-import { Locale } from '../domain/i18n'
+import { format as formatText, Locale, messagesOf } from '../domain/i18n'
 import { DomainDiagram } from './DomainDiagram'
 import { ExpressionView } from './ExpressionView'
 import { abstractEntityOf, inheritanceOf, sourceEntitiesOf, sourceOfDomain } from '../domain/inheritance'
@@ -57,6 +57,7 @@ const Check: React.FC<{ on?: boolean }> = ({ on }) => <>{on ? '✓' : ''}</>
 export const EntityView: React.FC<EntityViewProps> = ({ api, schema, entity: name, domain: loadDomain, theme = 'light', locale, onOpenEntity, onQuery, onQueryText, onEdit, editLabel = 'Edit', onRemove, removeLabel = 'Remove', pageSize = 50, admin, tracesUrl, revision }) => {
 	const m = explorerMessagesOf(locale)
 	const a = adminMessagesOf(locale)
+	const q = messagesOf(locale)
 	const [domain, setDomain] = useState<DomainInfo>()
 	const [error, setError] = useState<string>()
 	const [section, setSection] = useState<Section>('properties')
@@ -137,7 +138,8 @@ export const EntityView: React.FC<EntityViewProps> = ({ api, schema, entity: nam
 	if (error) return <div className={`lw-workbench lw-${theme}`}><div className="lw-notice" role="alert">{error}</div></div>
 	if (!domain) return <div className={`lw-workbench lw-${theme}`}><span className="lw-muted">{m.loading}</span></div>
 	if (!entity && source === null) return <div className={`lw-workbench lw-${theme}`}><span className="lw-muted">{m.loading}</span></div>
-	if (!entity) return <div className={`lw-workbench lw-${theme}`}><div className="lw-notice" role="alert">{name}?</div></div>
+	// not in the domain of the role of who calls: said plainly, with its role and how to go on
+	if (!entity) return <NotInRole api={api} schema={schema} name={name} theme={theme} m={q} />
 
 	const keys = new Set(entity.primaryKey ?? [])
 	const unique = new Set(entity.uniqueKey ?? [])
@@ -313,6 +315,23 @@ export const EntityView: React.FC<EntityViewProps> = ({ api, schema, entity: nam
 				<DomainDiagram api={api} schema={schema} focus={entity.name} theme={theme} locale={locale} onOpenEntity={onOpenEntity} onQueryText={onQueryText} height="60vh" exportName={`${entity.name}-diagram`}
 					options source={source?.length ? source : undefined} />
 			)}
+		</div>
+	)
+}
+
+/** An entity the role of who calls doesn't see (or that doesn't exist): its role, and how to go on */
+const NotInRole: React.FC<{ api: QueryApiPort, schema: string, name: string, theme?: 'light' | 'dark', m: ReturnType<typeof messagesOf> }> = ({ api, schema, name, theme = 'light', m }) => {
+	const [role, setRole] = useState<string>()
+	useEffect(() => {
+		let live = true
+		Promise.resolve(api.whoami(schema)).then(who => { if (live) setRole(who?.view === 'default' ? 'default.owner' : who?.view) }, () => undefined)
+		return () => { live = false }
+	}, [api, schema])
+	return (
+		<div className={`lw-workbench lw-${theme}`}>
+			<div className="lw-notice lw-forbidden" role="alert">
+				<strong>{m.forbiddenTitle}.</strong> {formatText(role ? m.notInRole : m.notInRoleUnknown, { role: role ?? '', names: name })}
+			</div>
 		</div>
 	)
 }
