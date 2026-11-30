@@ -2,6 +2,7 @@ import { changedByText } from '../domain/changedBy'
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AdminApiPort, QueryApiPort, SchemaVariable } from '../application/ports'
 import { RoleEditor } from './RoleEditor'
+import { ViewEditor } from './ViewEditor'
 import { adminMessagesOf, format } from '../domain/adminI18n'
 import { explorerMessagesOf } from '../domain/explorerI18n'
 import { fromYaml, toYaml } from '../domain/results'
@@ -96,7 +97,7 @@ const Variables: React.FC<{ admin: AdminApiPort, schema: string, canAdmin: boole
 }
 
 type Json = any
-type Section = 'entities' | 'enums' | 'sources' | 'mappings' | 'stages' | 'roles'
+type Section = 'entities' | 'enums' | 'sources' | 'mappings' | 'stages' | 'views' | 'roles'
 /** What a tab of one element shows: an element of a section, the application section as YAML, or the variables */
 /** abstract: a new entity that starts abstract (Abstracts of the explorer); view: of a role, the view it is of */
 export type FormFocus = { section: Section, name?: string, abstract?: boolean, view?: string } | { section: 'application' } | { section: 'variables' } | { section: 'about' }
@@ -106,7 +107,8 @@ const SECTIONS: { key: Section, at: string[] }[] = [
 	{ key: 'enums', at: ['domain', 'enums'] },
 	{ key: 'sources', at: ['infrastructure', 'sources'] },
 	{ key: 'mappings', at: ['infrastructure', 'mappings'] },
-	{ key: 'stages', at: ['infrastructure', 'stages'] }
+	{ key: 'stages', at: ['infrastructure', 'stages'] },
+	{ key: 'views', at: ['infrastructure', 'views'] }
 ]
 
 const TYPES = ['string', 'text', 'integer', 'decimal', 'number', 'boolean', 'date', 'dateTime', 'time', 'uuid', 'json', 'vector', 'point']
@@ -528,6 +530,17 @@ export const SchemaForms: React.FC<SchemaFormsProps> = ({ admin, theme, schema, 
 				</>
 			)
 		}
+		case 'views':
+			// what the view includes of the domain (docs/VIEWS.md): its roles are in it, each one with its own form
+			return (
+				<>
+					<p className="lw-type">{m.viewNote}</p>
+					{isNew && text('name')}
+					{select('pii', ['mask', 'hash', 'exclude'])}
+					<ViewEditor kind="view" element={draft} onChange={setDraft} editable={editable} domainEntities={listAt(doc, ['domain', 'entities'])}
+						api={api} admin={admin} schema={schema} m={m} theme={theme} locale={locale} />
+				</>
+			)
 		case 'enums':
 			return <>{isNew && text('name')}{rows('values', [{ key: 'name' }, { key: 'value' }])}</>
 		case 'sources':

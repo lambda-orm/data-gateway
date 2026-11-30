@@ -245,13 +245,15 @@ export const Explorer: React.FC<ExplorerProps> = ({ refresh, onRefreshSchema, sc
 	const viewRows = (schema: string, doc: any, k: (part: string) => string, unfold: (part: string, load?: () => void) => () => void, load: () => void): React.ReactNode[] => {
 		const views: any[] = Array.isArray(doc?.infrastructure?.views) ? doc.infrastructure.views.filter((v: any) => typeof v?.name === 'string') : []
 		const known = new Set(namesIn(doc?.domain?.entities))
-		const rows: React.ReactNode[] = [<Row key="views" level={4} label={a.views} icon={<Icons.views />} expanded={expanded.has(k('views'))} onToggle={unfold('views', load)} />]
+		const rows: React.ReactNode[] = [<Row key="views" level={4} label={a.views} icon={<Icons.views />} expanded={expanded.has(k('views'))} onToggle={unfold('views', load)}
+			actions={canWriteOf('views') ? <Action label={format(a.newNamed, { name: a.views })} onClick={() => admin!.onOpenElement!(schema, { section: 'views' })}><Icons.plus /></Action> : null} />]
 		if (!expanded.has(k('views'))) return rows
 		if (doc === undefined) return [...rows, <Row key="views-loading" level={5} label={m.loading} icon={null} muted />]
 		if (!views.length) return [...rows, <Row key="views-none" level={5} label={a.empty} icon={null} muted />]
 		for (const view of views) {
 			const vk = `view:${view.name}`
-			rows.push(<Row key={vk} level={5} label={view.name} icon={<Icons.views />} expanded={expanded.has(k(vk))} onToggle={unfold(vk)} />)
+			rows.push(<Row key={vk} level={5} label={view.name} icon={<Icons.views />} expanded={expanded.has(k(vk))} onToggle={unfold(vk)}
+				onOpen={admin?.onOpenElement ? () => admin.onOpenElement!(schema, { section: 'views', name: view.name }) : undefined} />)
 			if (!expanded.has(k(vk))) continue
 			const entities: any[] = Array.isArray(view.entities) ? view.entities : []
 			const roles: any[] = Array.isArray(view.roles) ? view.roles.filter((r: any) => typeof r?.name === 'string') : []

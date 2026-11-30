@@ -673,6 +673,36 @@ describe('the schema as forms', () => {
 		expect(admin.patches[1]).toMatchObject({ op: 'remove', at: ['infrastructure', 'views', 'crm', 'roles', 'company'] })
 	})
 
+	test('a view: its form (Entities, Diagram) read, then Edit, Save with its roles kept, and Remove', async () => {
+		const admin = new FakeAdmin()
+		admin.text = FORMS_SCHEMA + '  views:\n    - name: crm\n      entities:\n        - { name: Products, childs: true }\n      roles:\n        - name: auditor\n          entities: [{ name: "*", read: true }]\n'
+		render(<Workspace api={new FormsApi()} admin={admin} store={new MemoryWorkspaceStore([], true)} history={false} locale="en" refreshMs={0} />)
+		await waitFor(() => expect(row('infrastructure')).toBeTruthy())
+		fireEvent.click(row('infrastructure'))
+		fireEvent.click(await rowSoon('Views'))
+		fireEvent.doubleClick(await rowSoon('crm'))
+		await waitFor(() => expect(screen.getAllByRole('tab').some(t => t.textContent?.trim().startsWith('crm'))).toBe(true))
+		expect(screen.getByRole('tab', { name: 'Entities (1)' })).toBeTruthy()
+		expect(screen.getByRole('tab', { name: 'Diagram' })).toBeTruthy()
+		const entities = await screen.findByRole('table', { name: 'entities' })
+		expect((within(entities).getByLabelText('Products childs') as HTMLInputElement).disabled).toBe(true)
+		expect(screen.getByRole('button', { name: 'Remove' })).toBeTruthy()
+		fireEvent.click(screen.getByRole('button', { name: 'Edit' }))
+		fireEvent.click(within(entities).getByLabelText('Products childs'))
+		fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+		await waitFor(() => expect(admin.patches).toHaveLength(1))
+		expect(admin.patches[0]).toMatchObject({
+			op: 'set',
+			at: ['infrastructure', 'views', 'crm'],
+			value: { name: 'crm', entities: [{ name: 'Products' }], roles: [{ name: 'auditor', entities: [{ name: '*', read: true }] }] }
+		})
+		fireEvent.click(await screen.findByRole('button', { name: 'Remove' }))
+		const confirm = await screen.findByRole('alert')
+		fireEvent.click(within(confirm).getByRole('button', { name: 'Remove' }))
+		await waitFor(() => expect(admin.patches).toHaveLength(2))
+		expect(admin.patches[1]).toMatchObject({ op: 'remove', at: ['infrastructure', 'views', 'crm'] })
+	})
+
 	test('an entity: a property added and saved as one change, with the entity as it was read', async () => {
 		const admin = new FakeAdmin()
 		await openForms(admin)

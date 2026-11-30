@@ -52,6 +52,8 @@ export interface DomainDiagramProps {
 	onDetailChange?: (detail: DiagramDetail) => void
 	/** A + on each box that has related tables out of the diagram adds them (editable); from: the box of the + */
 	onAddEntities?: (entities: string[], from?: string) => void
+	/** The child entities of one (λORM's childs, docs/VIEWS.md §3): its + offers to choose them all at once */
+	childsOf?: (entity: string) => string[]
 	/** The query wizard: a check on each field of each box; a click on a field chooses it or leaves it */
 	fieldSelection?: { chosen: Record<string, string[]>, onToggle: (entity: string, field: string) => void, onToggleAll?: (entity: string) => void }
 	/** An entity that can't be taken out (the one the wizard starts from) */
@@ -849,6 +851,13 @@ export const DomainDiagram: React.FC<DomainDiagramProps> = props => {
 					<Modal title={format(m.relatedTitle, { name: adding.entity })} onClose={() => setAdding(undefined)} theme={theme}>
 						<div className="lw-related">
 							<label className="lw-related-all"><input type="checkbox" checked={all} onChange={() => setAdding({ ...adding, chosen: all ? new Set() : new Set(options.map(([name]) => name)) })} /> {m.allNone}</label>
+							{props.childsOf && (() => {
+								// its childs, every level of the composite ones too: added at once
+								const offered = props.childsOf(adding.entity).filter(name => !visible.has(name))
+								return offered.length > 0 && (
+									<button type="button" className="lw-link" title={offered.join(', ')} onClick={() => { props.onAddEntities!(offered, adding.entity); setAdding(undefined) }}>+ childs ({offered.length})</button>
+								)
+							})()}
 							<ul>
 								{options.map(([name, how]) => (
 									<li key={name}>

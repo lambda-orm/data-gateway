@@ -121,7 +121,7 @@ export type SchemaSection = 'config' | 'domain' | 'infrastructure' | 'applicatio
 /** the section of the schema of an element of its forms: an entity is of the domain, a source of the infrastructure */
 export const sectionOfElement = (section: string): SchemaSection =>
 	['entities', 'enums'].includes(section) ? 'domain'
-		: ['sources', 'mappings', 'stages', 'roles', 'variables'].includes(section) ? 'infrastructure'
+		: ['sources', 'mappings', 'stages', 'views', 'roles', 'variables'].includes(section) ? 'infrastructure'
 			: section === 'application' ? 'application' : 'config'
 
 /** may it read / write a section of the schemas */

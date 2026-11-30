@@ -1,0 +1,119 @@
+// The form of a view: its entities as a list or as a diagram, what it includes of each one (childs, filter, its
+// properties: included, excluded, masked or new) in a property grid on the right that folds and is resized.
+import React, { useState } from 'react'
+import { afterEach, describe, expect, test, vi } from 'vitest'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { childsOf, ViewEditor } from '../src/components/ViewEditor'
+import { adminMessagesOf } from '../src/domain/adminI18n'
+import { DomainInfo } from '../src/domain/diagram'
+import type { LayoutPort } from '../src/infrastructure/elkLayout'
+import { FakeApi } from './fakes'
+
+vi.mock('../src/infrastructure/monaco/monacoSetup', () => ({
+	loadMonaco: () => Promise.reject(new Error('no browser')),
+	setSchemaTypings: () => Promise.resolve()
+}))
+
+afterEach(() => { cleanup(); try { localStorage.clear() } catch { /* none */ } })
+
+const ENTITIES = [
+	{ name: 'Customers', primaryKey: ['id'], properties: [{ name: 'id', type: 'string' }, { name: 'name', type: 'string' }, { name: 'taxId', type: 'string' }],
+		relations: [{ name: 'orders', type: 'manyToOne', from: 'id', entity: 'Orders', to: 'customerId' }] },
+	{ name: 'Orders', primaryKey: ['id'], properties: [{ name: 'id', type: 'integer' }, { name: 'customerId', type: 'string' }],
+		relations: [{ name: 'customer', type: 'oneToMany', from: 'customerId', entity: 'Customers', to: 'id' }, { name: 'lines', type: 'manyToOne', composite: true, from: 'id', entity: 'Lines', to: 'orderId' }] },
+	{ name: 'Lines', primaryKey: ['id'], properties: [{ name: 'id', type: 'integer' }, { name: 'orderId', type: 'integer' }],
+		relations: [{ name: 'taxes', type: 'manyToOne', composite: true, from: 'id', entity: 'LineTaxes', to: 'lineId' }] },
+	{ name: 'LineTaxes', primaryKey: ['id'], properties: [{ name: 'id', type: 'integer' }, { name: 'lineId', type: 'integer' }], relations: [] }
+]
+class DomainApi extends FakeApi { async domain () { return { entities: ENTITIES } as DomainInfo } }
+const rowLayout: LayoutPort = async ({ nodes, edges }) => {
+	const at = new Map(nodes.map((n, i) => [n.id, { x: i * 300, y: 0 }]))
+	return { nodes: at, edges: new Map(edges.map(e => [e.id, [at.get(e.source)!, at.get(e.target)!]])), width: nodes.length * 300, height: 200 }
+}
+const admin: any = {
+	expressionLanguage: async () => ({ functions: [], operators: [], constants: ['true', 'false'], contexts: {} }),
+	checkExpression: async () => ({ valid: true, variables: [], unknown: [] })
+}
+
+const Harness: React.FC<{ initial: any, editable: boolean, seen: any[] }> = ({ initial, editable, seen }) => {
+	const [view, setView] = useState(initial)
+	return <ViewEditor kind="view" element={view} onChange={v => { seen.push(v); setView(v) }} editable={editable} domainEntities={ENTITIES}
+		api={new DomainApi()} admin={admin} schema="shop" m={adminMessagesOf('en')} layout={rowLayout} />
+}
+const grid = () => screen.getByRole('complementary', { name: 'What is chosen' })
+
+describe('the form of a view', () => {
+	test('the childs of an entity: its collections, and by a composite one every level', () => {
+		expect(childsOf(ENTITIES, 'Customers')).toEqual(['Orders'])
+		expect(childsOf(ENTITIES, 'Orders')).toEqual(['Lines', 'LineTaxes'])
+	})
+
+	test('read: Entities and Diagram; an entity chosen shows its childs, filter and properties in the grid', async () => {
+		render(<Harness initial={{ name: 'crm', entities: [{ name: 'Customers', childs: true, filter: 'name != ""', properties: [{ name: '*' }, { name: 'taxId', exclude: true }] }] }} editable={false} seen={[]} />)
+		expect(screen.getByRole('tab', { name: 'Entities (1)' }).getAttribute('aria-selected')).toBe('true')
+		expect(screen.getByRole('cell', { name: 'id, name' })).toBeTruthy()
+		fireEvent.click(screen.getByRole('button', { name: 'Customers' }))
+		expect((within(grid()).getByLabelText('Customers childs') as HTMLInputElement).checked).toBe(true)
+		expect(grid().textContent).toContain('name != ""')
+		expect((within(grid()).getByLabelText('Customers.taxId') as HTMLInputElement).checked).toBe(false)
+		expect((within(grid()).getByLabelText('Customers.name') as HTMLInputElement).disabled).toBe(true)
+		// the diagram: its box and the childs it brings (Orders), each field as the view has it
+		fireEvent.click(screen.getByRole('tab', { name: 'Diagram' }))
+		expect((await screen.findByRole('checkbox', { name: 'Customers.taxId ✓' })).getAttribute('aria-checked')).toBe('false')
+		fireEvent.click(await screen.findByRole('button', { name: 'Orders: header' }))
+		expect(grid().textContent).toContain('In the view as a child of Customers')
+	})
+
+	test('edit: an entity added, a property out (excluded, with *), back in, a new one; childs; + childs adds every level', async () => {
+		const seen: any[] = []
+		render(<Harness initial={{ name: 'crm', entities: [] }} editable seen={seen} />)
+		fireEvent.change(screen.getByLabelText('Add an entity'), { target: { value: 'Customers' } })
+		fireEvent.click(screen.getByRole('button', { name: 'Add an entity' }))
+		expect(seen.at(-1).entities).toEqual([{ name: 'Customers' }])
+		fireEvent.click(within(grid()).getByLabelText('Customers.taxId'))
+		expect(seen.at(-1).entities[0].properties).toEqual([{ name: '*' }, { name: 'taxId', exclude: true }])
+		fireEvent.click(within(grid()).getByLabelText('Customers.taxId'))
+		expect(seen.at(-1).entities[0].properties).toBeUndefined()
+		fireEvent.click(within(grid()).getByLabelText('Customers childs'))
+		expect(seen.at(-1).entities[0]).toEqual({ name: 'Customers', childs: true })
+		// a new property: only of the view, its type in the grid
+		fireEvent.change(within(grid()).getByLabelText('Customers: New property'), { target: { value: 'label' } })
+		fireEvent.click(within(grid()).getByRole('button', { name: '+' }))
+		expect(seen.at(-1).entities[0].properties).toEqual([{ name: '*' }, { name: 'label', type: 'string' }])
+		fireEvent.change(within(grid()).getByLabelText('Customers.label type'), { target: { value: 'integer' } })
+		expect(seen.at(-1).entities[0].properties).toEqual([{ name: '*' }, { name: 'label', type: 'integer' }])
+		// Orders, and its childs at once (Lines and, by a composite, LineTaxes)
+		fireEvent.change(screen.getByLabelText('Add an entity'), { target: { value: 'Orders' } })
+		fireEvent.click(screen.getByRole('button', { name: 'Add an entity' }))
+		fireEvent.click(within(grid()).getByRole('button', { name: '+ childs (2)' }))
+		expect(seen.at(-1).entities.map((e: any) => e.name)).toEqual(['Customers', 'Orders', 'Lines', 'LineTaxes'])
+	})
+
+	test('the diagram: the + of a box offers its childs, every level, at once', async () => {
+		const seen: any[] = []
+		render(<Harness initial={{ name: 'crm', entities: [{ name: 'Orders' }] }} editable seen={seen} />)
+		fireEvent.click(screen.getByRole('tab', { name: 'Diagram' }))
+		await screen.findByRole('button', { name: 'Orders: header' })
+		const plus = screen.getAllByRole('button').find(b => /Orders$/.test(b.getAttribute('aria-label') ?? '') && /add|related/i.test(b.getAttribute('aria-label') ?? ''))
+		fireEvent.click(plus!)
+		const related = await screen.findByRole('dialog', { name: /Orders/ })
+		fireEvent.click(within(related).getByRole('button', { name: '+ childs (2)' }))
+		await waitFor(() => expect(seen.at(-1).entities.map((e: any) => e.name)).toEqual(['Orders', 'Lines', 'LineTaxes']))
+	})
+
+	test('the property grid folds and unfolds, and is resized (its edge dragged, or the arrows on it)', () => {
+		render(<Harness initial={{ name: 'crm', entities: [{ name: 'Customers' }] }} editable={false} seen={[]} />)
+		const separator = within(grid()).getByRole('separator', { name: /Resize/ })
+		expect(separator.getAttribute('aria-valuenow')).toBe('340')
+		fireEvent.keyDown(separator, { key: 'ArrowLeft' })
+		expect(within(grid()).getByRole('separator').getAttribute('aria-valuenow')).toBe('360')
+		fireEvent.keyDown(within(grid()).getByRole('separator'), { key: 'ArrowRight' })
+		fireEvent.keyDown(within(grid()).getByRole('separator'), { key: 'ArrowLeft' })
+		fireEvent.keyDown(within(grid()).getByRole('separator'), { key: 'ArrowLeft' })
+		expect(within(grid()).getByRole('separator').getAttribute('aria-valuenow')).toBe('380')
+		fireEvent.click(within(grid()).getByRole('button', { name: 'Collapse' }))
+		expect(within(grid()).queryByRole('separator')).toBeNull()
+		fireEvent.click(within(grid()).getByRole('button', { name: 'Expand' }))
+		expect(within(grid()).getByRole('separator').getAttribute('aria-valuenow')).toBe('380')
+	})
+})

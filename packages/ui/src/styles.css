@@ -537,10 +537,19 @@ button.lw-badge-link:hover { color: var(--lw-fg); border-color: var(--lw-accent)
 .lw-pie .lw-chart-label { font-size: 15px; }
 
 /* the form of a role of a view: its entities (a list or a diagram) and, on the right, the entity or the field chosen */
-.lw-role-body { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 14px; align-items: start; }
+.lw-role-body { display: grid; grid-template-columns: minmax(0, 1fr) var(--lw-grid-width, 340px); gap: 14px; align-items: start; }
 .lw-role-main { min-width: 0; }
 .lw-role-side { display: flex; flex-direction: column; gap: 8px; padding: 10px; border: 1px solid var(--lw-border, #d1d5db); border-radius: 6px; }
 .lw-role-side h4 { margin: 0; }
+.lw-role-side { position: relative; min-width: 0; overflow: auto; }
+.lw-grid-head { display: flex; align-items: center; gap: 6px; }
+.lw-grid-collapsed { padding: 4px; align-items: center; }
+.lw-grid-resize { position: absolute; left: -8px; top: 0; bottom: 0; width: 8px; cursor: col-resize; touch-action: none; }
+.lw-grid-resize:hover, .lw-grid-resize:focus-visible { background: var(--lw-accent, #2563eb); opacity: 0.35; outline: none; }
+.lw-property-grid { width: 100%; border-collapse: collapse; font-size: 0.92em; }
+.lw-property-grid th, .lw-property-grid td { border: 1px solid var(--lw-border, #d1d5db); padding: 4px 6px; vertical-align: top; text-align: left; }
+.lw-property-grid th { width: 32%; font-weight: 500; font-family: var(--lw-mono, ui-monospace, monospace); background: var(--lw-chip, rgba(127, 127, 127, 0.08)); white-space: nowrap; }
+.lw-property-grid td input:not([type="checkbox"]), .lw-property-grid td select { width: 100%; box-sizing: border-box; }
 .lw-role-fields { list-style: none; margin: 0; padding: 0; max-height: 260px; overflow: auto; }
 .lw-role-fields li { display: flex; align-items: center; gap: 6px; }
 .lw-role-editor .lw-table tbody tr { cursor: pointer; }
