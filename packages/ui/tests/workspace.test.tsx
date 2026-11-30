@@ -128,7 +128,7 @@ const add = (rowName: string, label: string) => { fireEvent.click(action(rowName
 describe('Workspace', () => {
 	test('the query wizard opens in a tab of its own, next to the query; creating, a tab with its query; cancel, back to the query', async () => {
 		render(<Workspace api={new DomainApi()} store={new MemoryWorkspaceStore([], true)} history={false} locale="es" />)
-		await waitFor(() => expect(row('northwind/v1')).toBeTruthy())
+		await waitFor(() => expect(row('Workbench')).toBeTruthy())
 		openProjects()
 		add('Workbench', 'Nueva consulta')
 		const panel = () => screen.getAllByRole('tabpanel').find(p => !p.hidden)!

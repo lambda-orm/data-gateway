@@ -3,12 +3,12 @@ import { DataTable } from './DataTable'
 import { AdminApiPort, QueryApiPort } from '../application/ports'
 import { adminMessagesOf } from '../domain/adminI18n'
 import { HistoryView } from './HistoryView'
-import { cardinalityOf, constraintsOf, DomainInfo, edgesOf, EntityInfo, EXPRESSION_HELP, expressionsOf, propertiesIn, referencesTo } from '../domain/diagram'
+import { basesOf, cardinalityOf, constraintsOf, DomainInfo, edgesOf, EntityInfo, EXPRESSION_HELP, expressionsOf, propertiesIn, referencesTo } from '../domain/diagram'
 import { explorerMessagesOf, format } from '../domain/explorerI18n'
 import { Locale } from '../domain/i18n'
 import { DomainDiagram } from './DomainDiagram'
 import { ExpressionView } from './ExpressionView'
-import { abstractEntityOf, inheritanceOf, sourceEntitiesOf } from '../domain/inheritance'
+import { abstractEntityOf, inheritanceOf, sourceEntitiesOf, sourceOfDomain } from '../domain/inheritance'
 import { fromYaml } from '../domain/results'
 
 export interface EntityViewProps {
@@ -67,18 +67,21 @@ export const EntityView: React.FC<EntityViewProps> = ({ api, schema, entity: nam
 
 	useEffect(() => { loadDomain().then(setDomain, e => setError(e?.message ?? String(e))) }, [loadDomain])
 
-	// the entities as the lambdaORM.yaml says them (with domain.read): the completed domain no longer says extends, nor
-	// has the abstract ones; null while it is read, [] without it
-	const [source, setSource] = useState<any[] | null>(admin ? null : [])
+	// the entities as written: from the completed domain (λORM ≥ 5: extends, inheritedFrom, domain.abstracts; without
+	// schemaRead), else as the lambdaORM.yaml says them (with domain.read); null while it is read, [] without it
+	const fromDomain = useMemo(() => sourceOfDomain(domain), [domain])
+	const [written, setWritten] = useState<any[] | null>(admin ? null : [])
 	useEffect(() => {
-		if (!admin) { setSource([]); return }
+		if (!domain || fromDomain) return
+		if (!admin) { setWritten([]); return }
 		let live = true
 		// (a port without readSchema, or that fails: nothing is said of the inheritance)
 		Promise.resolve().then(() => admin.readSchema(schema)).then(file => {
-			if (live) setSource(sourceEntitiesOf(fromYaml(file.text)))
-		}, () => { if (live) setSource([]) })
+			if (live) setWritten(sourceEntitiesOf(fromYaml(file.text)))
+		}, () => { if (live) setWritten([]) })
 		return () => { live = false }
-	}, [admin, schema, revision])
+	}, [admin, schema, revision, domain, fromDomain])
+	const source: any[] | null = fromDomain ?? written
 	const inheritance = useMemo(() => source?.length ? inheritanceOf(source, name) : undefined, [source, name])
 	const inherits = !!inheritance?.bases.length
 	// where a property or relation comes from: the base that declares it, or the one an own one redefines
@@ -89,8 +92,10 @@ export const EntityView: React.FC<EntityViewProps> = ({ api, schema, entity: nam
 		return item.redefines ? <span className="lw-muted">{format(m.redefines, { name: item.redefines })}</span> : ''
 	}
 
-	// an abstract one isn't in the completed domain: from the lambdaORM.yaml, with what it inherits (no data, no diagram)
-	const served: EntityInfo | undefined = domain?.entities.find(e => e.name === name)
+	// an abstract one: in domain.abstracts (λORM ≥ 5), completed; else from the lambdaORM.yaml, with what it inherits (no
+	// data, no diagram)
+	const abstractServed = domain?.abstracts?.find(e => e.name === name)
+	const served: EntityInfo | undefined = domain?.entities.find(e => e.name === name) ?? (abstractServed ? { ...abstractServed, abstract: true } : undefined)
 	const entity: EntityInfo | undefined = useMemo(() => served ?? (source ? abstractEntityOf(source, name) : undefined), [served, source, name])
 	const references = useMemo(() => {
 		const map = new Map<string, string>()
@@ -110,7 +115,7 @@ export const EntityView: React.FC<EntityViewProps> = ({ api, schema, entity: nam
 		const seen = new Set([name])
 		const down = (base: string) => {
 			for (const e of source) {
-				if (e.extends !== base || seen.has(e.name)) continue
+				if (!basesOf(e.extends).includes(base) || seen.has(e.name)) continue
 				seen.add(e.name)
 				found.push({ name: e.name, base, abstract: e.abstract === true })
 				down(e.name)
@@ -146,8 +151,8 @@ export const EntityView: React.FC<EntityViewProps> = ({ api, schema, entity: nam
 				<code>/{schema}</code>
 				{entity.abstract && <span className="lw-badge">{m.abstract}</span>}
 				{entity.view && <span className="lw-badge">{m.viewEntity}</span>}
-				{(entity.extends ?? inheritance?.bases[0]) && (() => {
-					const base: string = entity.extends ?? inheritance!.bases[0]
+				{(basesOf(entity.extends)[0] ?? inheritance?.bases[0]) && (() => {
+					const base: string = basesOf(entity.extends)[0] ?? inheritance!.bases[0]
 					const title = inheritance?.bases.length ? [entity.name, ...inheritance.bases].join(' → ') : undefined
 					// its base is shown as an entity too (from the lambdaORM.yaml), when it can be read
 					return source?.length

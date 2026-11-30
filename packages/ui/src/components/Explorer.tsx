@@ -1,7 +1,7 @@
 import React, { useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { canSection, QueryApiPort, SchemaInfo, sectionOfElement } from '../application/ports'
 import { WorkspaceController, WorkspaceError } from '../application/workspaceController'
-import { cardinalityOf, DomainInfo, EntityInfo, typeText } from '../domain/diagram'
+import { basesOf, cardinalityOf, DomainInfo, EntityInfo, typeText } from '../domain/diagram'
 import { ExplorerMessages, explorerMessagesOf, format } from '../domain/explorerI18n'
 import { filterEntities } from '../domain/entityFilter'
 import { abstractEntityOf, sourceEntitiesOf } from '../domain/inheritance'
@@ -373,8 +373,16 @@ export const Explorer: React.FC<ExplorerProps> = ({ refresh, onRefreshSchema, sc
 		...(Array.isArray(doc?.domain?.entities) ? doc.domain.entities.filter((e: any) => e?.abstract === true) : [])
 	].filter((e: any) => typeof e?.name === 'string').map((e: any) => ({ name: e.name, ...(typeof e.extends === 'string' ? { extends: e.extends } : {}) }))
 		.sort((x, y) => x.name.localeCompare(y.name))
-	// as the entities, from the lambdaORM.yaml with what each inherits: each opens its view (Edit there, as an entity)
+	// as the entities, with what each inherits: from the completed domain (λORM ≥ 5, domain.abstracts), else from the
+	// lambdaORM.yaml; each opens its view (Edit there, as an entity)
 	const abstractRows = (schema: string, doc: any, level: number): React.ReactNode[] => {
+		const served = domains[schema]
+		const completed = typeof served === 'object' && Array.isArray(served.abstracts) ? served.abstracts : undefined
+		if (completed) {
+			const list = [...completed].sort((x, y) => x.name.localeCompare(y.name)).map(e => ({ ...e, abstract: true }))
+			if (list.length === 0) return [<Row key="abstracts-none" level={level} label={m.none} icon={null} muted />]
+			return list.flatMap(entity => entityNode(schema, entity, level, 'abstract', basesOf(entity.extends).length ? format(m.extendsEntity, { name: basesOf(entity.extends).join(', ') }) : undefined))
+		}
 		if (doc === undefined) return [<Row key="abstracts-loading" level={level} label={m.loading} icon={null} muted />]
 		const all = sourceEntitiesOf(doc)
 		const list = abstractsIn(doc).map(e => abstractEntityOf(all, e.name)).filter(Boolean)
@@ -644,11 +652,12 @@ export const Explorer: React.FC<ExplorerProps> = ({ refresh, onRefreshSchema, sc
 											{expanded.has(k('d')) && (
 												<>
 													{/* the abstract ones first: the entities extend them */}
-													{admin?.can.domainRead && admin.loadSchemaDoc && admin.onOpenElement && (
+													{/* from the completed domain (λORM ≥ 5: domain.abstracts, no schemaRead needed), else from the lambdaORM.yaml */}
+													{((typeof domainInfo === 'object' && Array.isArray(domainInfo.abstracts) && domainInfo.abstracts.length > 0) || (admin?.can.domainRead && admin.loadSchemaDoc && admin.onOpenElement)) && (
 														<>
 															<Row level={4} label={a.abstracts} icon={<Icons.entity />} expanded={expanded.has(k('ab'))}
-																onToggle={unfold('ab', () => loadDoc(s.path))}
-																actions={canWrite ? <Action label={format(a.newNamed, { name: a.abstracts })} onClick={() => admin.onOpenElement!(s.path, { section: 'entities', abstract: true })}><Icons.plus /></Action> : null} />
+																onToggle={unfold('ab', () => { loadDomain(s.path); if (admin?.loadSchemaDoc) loadDoc(s.path) })}
+																actions={canWrite && admin?.onOpenElement ? <Action label={format(a.newNamed, { name: a.abstracts })} onClick={() => admin.onOpenElement!(s.path, { section: 'abstracts' })}><Icons.plus /></Action> : null} />
 															{expanded.has(k('ab')) && abstractRows(s.path, doc, 5)}
 														</>
 													)}

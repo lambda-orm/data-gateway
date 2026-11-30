@@ -10,7 +10,7 @@ import { fromYaml, toYaml } from '../domain/results'
 import { ExpressionDialog } from './ExpressionDialog'
 import { ExpressionInput } from './ExpressionInput'
 import { ExpressionView } from './ExpressionView'
-import { EXPRESSION_HELP, PROPERTY_EXPRESSIONS, propertiesIn } from '../domain/diagram'
+import { basesOf, EXPRESSION_HELP, PROPERTY_EXPRESSIONS, propertiesIn } from '../domain/diagram'
 import { Icons } from './dialogs'
 import { CodeEditor } from './CodeEditor'
 import { inheritanceOf, inheritedByBase } from '../domain/inheritance'
@@ -102,13 +102,15 @@ const Variables: React.FC<{ admin: AdminApiPort, schema: string, canAdmin: boole
 }
 
 type Json = any
-type Section = 'entities' | 'enums' | 'sources' | 'mappings' | 'stages' | 'views' | 'roles'
+type Section = 'entities' | 'abstracts' | 'enums' | 'sources' | 'mappings' | 'stages' | 'views' | 'roles'
 /** What a tab of one element shows: an element of a section, the application section as YAML, or the variables */
 /** abstract: a new entity that starts abstract (Abstracts of the explorer); view: of a role, the view it is of */
 export type FormFocus = { section: Section, name?: string, abstract?: boolean, view?: string } | { section: 'application' } | { section: 'variables' } | { section: 'about' }
 
 const SECTIONS: { key: Section, at: string[] }[] = [
 	{ key: 'entities', at: ['domain', 'entities'] },
+	// the abstract entities (λORM ≥ 5, L52): what others extend, never queried
+	{ key: 'abstracts', at: ['domain', 'abstracts'] },
 	{ key: 'enums', at: ['domain', 'enums'] },
 	{ key: 'sources', at: ['infrastructure', 'sources'] },
 	{ key: 'mappings', at: ['infrastructure', 'mappings'] },
@@ -238,8 +240,11 @@ export const SchemaForms: React.FC<SchemaFormsProps> = ({ admin, theme, schema, 
 	const [entityTab, setEntityTab] = useState<EntityTab>('properties')
 	const [doc, setDoc] = useState<Json>()
 	const [selected, setSelected] = useState<{ section: Section, name?: string, view?: string } | undefined>(
-		focus && focus.section !== 'application' && focus.section !== 'variables' && focus.section !== 'about' ? { section: focus.section, name: (focus as any).name, view: (focus as any).view } : undefined)
-	const [draft, setDraft] = useState<Json>(creating ? ((focus as any).abstract ? { abstract: true } : {}) : undefined)
+		focus && focus.section !== 'application' && focus.section !== 'variables' && focus.section !== 'about'
+			// a new abstract one goes to domain.abstracts (λORM ≥ 5)
+			? { section: focus.section === 'entities' && (focus as any).abstract && (focus as any).name === undefined ? 'abstracts' : focus.section, name: (focus as any).name, view: (focus as any).view }
+			: undefined)
+	const [draft, setDraft] = useState<Json>(creating ? {} : undefined)
 	const [read, setRead] = useState<Json>()
 	const [error, setError] = useState<string>()
 	const [notice, setNotice] = useState<string>()
@@ -272,11 +277,21 @@ export const SchemaForms: React.FC<SchemaFormsProps> = ({ admin, theme, schema, 
 		setDraft((d: Json) => d !== undefined && d.name === selected.name ? d : element ? JSON.parse(JSON.stringify(element)) : undefined)
 	}, [doc, selected])
 
+	// an entity asked by its name (the view of an entity, an extends) that is one of domain.abstracts: its form there
+	useEffect(() => {
+		if (!doc || selected?.section !== 'entities' || !selected.name) return
+		if (!listAt(doc, ['domain', 'entities']).some((x: Json) => x?.name === selected.name) && listAt(doc, ['domain', 'abstracts']).some((x: Json) => x?.name === selected.name)) {
+			setSelected({ ...selected, section: 'abstracts' })
+		}
+	}, [doc, selected])
+
 	// what the entity being shown inherits (docs: λORM's extends), from the draft: a change of extends shows it at once
 	const inheritance = useMemo(() => {
-		if (selected?.section !== 'entities' || !draft) return inheritanceOf([], undefined)
+		if ((selected?.section !== 'entities' && selected?.section !== 'abstracts') || !draft) return inheritanceOf([], undefined)
 		const name = typeof draft.name === 'string' && draft.name ? draft.name : selected.name ?? '\u0000'
-		const others = listAt(doc, sectionAt('entities')).filter((x: Json) => x?.name !== selected.name && x?.name !== name)
+		// the others: the abstract ones (domain.abstracts) and the entities
+		const others = [...listAt(doc, ['domain', 'abstracts']).map((x: Json) => ({ ...x, abstract: true })), ...listAt(doc, ['domain', 'entities'])]
+			.filter((x: Json) => x?.name !== selected.name && x?.name !== name)
 		return inheritanceOf([...others, { ...draft, name }], name)
 	}, [doc, draft, selected])
 
@@ -405,7 +420,7 @@ export const SchemaForms: React.FC<SchemaFormsProps> = ({ admin, theme, schema, 
 		const of = inheritance[key].find(i => i.row.name === row.name && i.redefines)
 		return of ? format(e.redefines, { name: of.redefines! }) : undefined
 	}
-	const openBase = (base: string) => { setSelected({ section: 'entities', name: base }); setDraft(undefined); setRenaming(undefined); setRemoving(undefined); setError(undefined) }
+	const openBase = (base: string) => { setSelected({ section: listAt(doc, ['domain', 'abstracts']).some((x: Json) => x?.name === base) ? 'abstracts' : 'entities', name: base }); setDraft(undefined); setRenaming(undefined); setRemoving(undefined); setError(undefined) }
 	// what it inherits, by the base that declares it: read only, it is changed in that base
 	const inheritedRows = (key: 'properties' | 'relations', columns: RowColumn[], detail?: Parameters<typeof Rows>[0]['detail']) => inheritedByBase(inheritance, key).map(([base, list]) => (
 		<fieldset key={base} className="lw-form-group lw-inherited" aria-label={`${key} ${format(e.inheritedFrom, { name: base })}`}>
@@ -484,11 +499,19 @@ export const SchemaForms: React.FC<SchemaFormsProps> = ({ admin, theme, schema, 
 		const isNew = selected.name === undefined
 		switch (selected.section) {
 		case 'entities':
+		case 'abstracts':
 			return (
 				<>
 					{isNew && text('name')}
-					{select('extends', names.entities.filter(n => n !== draft.name))}
-					<div className="lw-form-inline">{check('abstract')}{check('view')}</div>
+					{/* what it extends: one, or several separated by commas (λORM ≥ 5), among the abstract ones and the entities */}
+					{field('extends', (
+						<>
+							<input aria-label="extends" list="lw-extends-options" readOnly={!editable} value={basesOf(draft?.extends).join(', ')}
+								onChange={x => { const list = x.target.value.split(',').map(t => t.trim()).filter(Boolean); setDraft({ ...draft, extends: list.length === 0 ? undefined : list.length === 1 ? list[0] : list }) }} />
+							<datalist id="lw-extends-options">{[...names.abstracts, ...names.entities].filter(n => n !== draft.name).map(n => <option key={n} value={n} />)}</datalist>
+						</>
+					))}
+					<div className="lw-form-inline">{selected.section === 'entities' && check('abstract')}{check('view')}</div>
 					{(() => {
 						const own = (key: string) => Array.isArray(draft?.[key]) ? draft[key].length : 0
 						const inheritedCount = (key: string) => key === 'properties' || key === 'relations' ? inheritedByBase(inheritance, key).reduce((n, [, list]) => n + list.length, 0) : 0
