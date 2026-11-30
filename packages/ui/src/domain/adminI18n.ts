@@ -2,6 +2,10 @@ import { format, Locale } from './i18n'
 
 /** The texts of the administration of the workspaces (the schema in YAML, new and removed schemas); {name} is replaced */
 export interface AdminMessages {
+	views: string
+	roles: string
+	roleNote: string
+	roleEntityOf: string
 	history: string
 	historyEmpty: string
 	historyUnavailable: string
@@ -405,6 +409,13 @@ ROWS.push(
 )
 
 const ORDER: Locale[] = ['en', 'es', 'pt', 'fr', 'it', 'de', 'nl', 'ca', 'gl', 'eu']
+
+ROWS.push(
+	['views', 'Views', 'Views', 'Views', 'Views', 'Views', 'Views', 'Views', 'Views', 'Views', 'Views'],
+	['roles', 'Roles', 'Roles', 'Roles', 'Roles', 'Roles', 'Roles', 'Roles', 'Roles', 'Roles', 'Roles'],
+	['roleNote', 'What the role reads and writes in its view: each entity (a name or a pattern with *) with read and write, the filter of the rows it reads (readExp) and writes (writeExp, by default the readExp), with context.x, and its properties. What it doesn’t list doesn’t exist for it.', 'Lo que el rol lee y escribe en su vista: cada entidad (un nombre o un patrón con *) con read y write, el filtro de las filas que lee (readExp) y escribe (writeExp, por defecto el readExp), con context.x, y sus propiedades. Lo que no lista no existe para él.', 'O que o papel lê e escreve na sua vista: cada entidade (um nome ou um padrão com *) com read e write, o filtro das linhas que lê (readExp) e escreve (writeExp, por padrão o readExp), com context.x, e suas propriedades. O que não lista não existe para ele.', 'Ce que le rôle lit et écrit dans sa vue : chaque entité (un nom ou un motif avec *) avec read et write, le filtre des lignes qu’il lit (readExp) et écrit (writeExp, par défaut le readExp), avec context.x, et ses propriétés. Ce qu’il ne liste pas n’existe pas pour lui.', 'Ciò che il ruolo legge e scrive nella sua vista: ogni entità (un nome o un modello con *) con read e write, il filtro delle righe che legge (readExp) e scrive (writeExp, per default il readExp), con context.x, e le sue proprietà. Ciò che non elenca non esiste per lui.', 'Was die Rolle in ihrer Sicht liest und schreibt: jede Entität (ein Name oder ein Muster mit *) mit read und write, der Filter der Zeilen, die sie liest (readExp) und schreibt (writeExp, standardmäßig das readExp), mit context.x, und ihre Eigenschaften. Was sie nicht auflistet, existiert für sie nicht.', 'Wat de rol leest en schrijft in zijn view: elke entiteit (een naam of een patroon met *) met read en write, het filter van de rijen die hij leest (readExp) en schrijft (writeExp, standaard het readExp), met context.x, en zijn eigenschappen. Wat hij niet opsomt, bestaat niet voor hem.', 'El que el rol llegeix i escriu a la seva vista: cada entitat (un nom o un patró amb *) amb read i write, el filtre de les files que llegeix (readExp) i escriu (writeExp, per defecte el readExp), amb context.x, i les seves propietats. El que no llista no existeix per a ell.', 'O que o rol le e escribe na súa vista: cada entidade (un nome ou un padrón con *) con read e write, o filtro das filas que le (readExp) e escribe (writeExp, por defecto o readExp), con context.x, e as súas propiedades. O que non lista non existe para el.', 'Rolak bere ikuspegian irakurtzen eta idazten duena: entitate bakoitza (izen bat edo * duen eredu bat) read eta write-rekin, irakurtzen dituen errenkaden iragazkia (readExp) eta idazten dituenena (writeExp, lehenetsita readExp), context.x-rekin, eta bere propietateak. Zerrendatzen ez duena ez da existitzen harentzat.'],
+	['roleEntityOf', 'The rows and the properties of {name}', 'Las filas y las propiedades de {name}', 'As linhas e as propriedades de {name}', 'Les lignes et les propriétés de {name}', 'Le righe e le proprietà di {name}', 'Die Zeilen und die Eigenschaften von {name}', 'De rijen en de eigenschappen van {name}', 'Les files i les propietats de {name}', 'As filas e as propiedades de {name}', '{name}-ren errenkadak eta propietateak']
+)
 
 const BY_LOCALE = Object.fromEntries(ORDER.map((locale, i) => [locale, Object.fromEntries(ROWS.map(row => [row[0], row[i + 1]])) as unknown as AdminMessages])) as Record<Locale, AdminMessages>
 

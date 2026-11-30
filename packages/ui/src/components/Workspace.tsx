@@ -680,8 +680,11 @@ export const Workspace: React.FC<WorkspaceProps> = ({ store, workspaceKey, maxTa
 	const openSchema = (conn: string, schema: string) => {
 		if (!reuse(t => same(conn, t) && t.kind === 'schema' && t.schema === schema)) add({ kind: 'schema', title: format(a.commandsOf, { name: schema || '/' }), schema, connection: conn })
 	}
-	const focusKey = (f: FormFocus) => `${f.section}:${(f as any).name ?? ''}${(f as any).abstract ? ':abstract' : ''}`
-	const focusTitle = (f: FormFocus) => (f as any).name ?? (f.section === 'application' || f.section === 'variables' || f.section === 'about' ? a[f.section] : format(a.newNamed, { name: (f as any).abstract ? a.abstracts : a[f.section] }))
+	const focusKey = (f: FormFocus) => `${f.section}:${(f as any).view ? `${(f as any).view}.` : ''}${(f as any).name ?? ''}${(f as any).abstract ? ':abstract' : ''}`
+	// a role of a view: view.role, as a query names it
+	const focusTitle = (f: FormFocus) => (f as any).view
+		? ((f as any).name ? `${(f as any).view}.${(f as any).name}` : format(a.newNamed, { name: `${(f as any).view} · ${a.roles}` }))
+		: (f as any).name ?? (f.section === 'application' || f.section === 'variables' || f.section === 'about' ? a[f.section] : format(a.newNamed, { name: (f as any).abstract ? a.abstracts : a[f.section] }))
 	// one element of the schema; a new one (no name) is always a tab of its own
 	// edit: asked by Edit, it opens in edit (an open tab of it goes to edit too)
 	// remove: asked by Remove in the view of the element (its form says what uses it and asks to confirm)

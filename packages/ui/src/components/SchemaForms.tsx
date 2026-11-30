@@ -93,10 +93,10 @@ const Variables: React.FC<{ admin: AdminApiPort, schema: string, canAdmin: boole
 }
 
 type Json = any
-type Section = 'entities' | 'enums' | 'sources' | 'mappings' | 'stages'
+type Section = 'entities' | 'enums' | 'sources' | 'mappings' | 'stages' | 'roles'
 /** What a tab of one element shows: an element of a section, the application section as YAML, or the variables */
-/** abstract: a new entity that starts abstract (Abstracts of the explorer) */
-export type FormFocus = { section: Section, name?: string, abstract?: boolean } | { section: 'application' } | { section: 'variables' } | { section: 'about' }
+/** abstract: a new entity that starts abstract (Abstracts of the explorer); view: of a role, the view it is of */
+export type FormFocus = { section: Section, name?: string, abstract?: boolean, view?: string } | { section: 'application' } | { section: 'variables' } | { section: 'about' }
 
 const SECTIONS: { key: Section, at: string[] }[] = [
 	{ key: 'entities', at: ['domain', 'entities'] },
@@ -113,8 +113,9 @@ const INDEX_DISTANCES = ['cosine', 'l2', 'ip']
 const DIALECTS = ['PostgreSQL', 'MySQL', 'MariaDB', 'SqlServer', 'Oracle', 'MongoDB', 'SQLjs']
 const RELATION_TYPES = ['oneToMany', 'manyToOne', 'oneToOne']
 
+/** The list at a path of names: a segment after a list is the name of an item of it (views, crm, roles) */
 const listAt = (doc: Json, at: string[]): Json[] => {
-	const value = at.reduce((v, k) => v?.[k], doc)
+	const value = at.reduce((v, k) => Array.isArray(v) ? v.find((x: Json) => x?.name === k) : v?.[k], doc)
 	return Array.isArray(value) ? value : []
 }
 
@@ -155,7 +156,8 @@ const Rows: React.FC<{
 }> = ({ rows, columns, readOnly, addLabel, onChange, label, expressionLabel = 'ƒ', detail, rowNote }) => {
 	const [open, setOpen] = useState<number>()
 	const set = (i: number, key: string, value: unknown) => onChange(rows.map((row, k) => k === i ? { ...row, [key]: value } : row))
-	const has = (row: Json, keys: readonly string[] = []) => keys.filter(k => typeof row[k] === 'string' && row[k].trim() !== '')
+	// what a row has of keys: an expression written, or a list with items (the properties of an entity of a role)
+	const has = (row: Json, keys: readonly string[] = []) => keys.filter(k => (typeof row[k] === 'string' && row[k].trim() !== '') || (Array.isArray(row[k]) && row[k].length > 0))
 	return (
 		<>
 			<table className="lw-table lw-form-rows" aria-label={label}>
@@ -225,8 +227,8 @@ export const SchemaForms: React.FC<SchemaFormsProps> = ({ admin, theme, schema, 
 	// the tab of the form of an entity: its properties, relations, indexes or constraints
 	const [entityTab, setEntityTab] = useState<EntityTab>('properties')
 	const [doc, setDoc] = useState<Json>()
-	const [selected, setSelected] = useState<{ section: Section, name?: string } | undefined>(
-		focus && focus.section !== 'application' && focus.section !== 'variables' && focus.section !== 'about' ? { section: focus.section, name: (focus as any).name } : undefined)
+	const [selected, setSelected] = useState<{ section: Section, name?: string, view?: string } | undefined>(
+		focus && focus.section !== 'application' && focus.section !== 'variables' && focus.section !== 'about' ? { section: focus.section, name: (focus as any).name, view: (focus as any).view } : undefined)
 	const [draft, setDraft] = useState<Json>(creating ? ((focus as any).abstract ? { abstract: true } : {}) : undefined)
 	const [read, setRead] = useState<Json>()
 	const [error, setError] = useState<string>()
@@ -247,7 +249,10 @@ export const SchemaForms: React.FC<SchemaFormsProps> = ({ admin, theme, schema, 
 	useEffect(() => { load() }, [load, revision])
 	useEffect(() => { if (!notice) return; const t = setTimeout(() => setNotice(undefined), 4000); return () => clearTimeout(t) }, [notice])
 
-	const sectionAt = (section: Section) => SECTIONS.find(s => s.key === section)!.at
+	// the roles of a view are in it (docs/VIEWS_AUTHORIZATION.md): infrastructure.views[view].roles
+	const sectionAt = (section: Section, view = selected?.view) => section === 'roles'
+		? ['infrastructure', 'views', view ?? '', 'roles']
+		: SECTIONS.find(s => s.key === section)!.at
 	// the element chosen, as it is in the file now; what is being edited stays (a change of someone else to the same
 	// element is shown when it is saved)
 	useEffect(() => {
@@ -265,7 +270,10 @@ export const SchemaForms: React.FC<SchemaFormsProps> = ({ admin, theme, schema, 
 		return inheritanceOf([...others, { ...draft, name }], name)
 	}, [doc, draft, selected])
 
-	const names = useMemo(() => Object.fromEntries(SECTIONS.map(s => [s.key, listAt(doc, s.at).map((e: Json) => e?.name).filter(Boolean)])) as Record<Section, string[]>, [doc])
+	const names = useMemo(() => ({
+		...Object.fromEntries(SECTIONS.map(s => [s.key, listAt(doc, s.at).map((e: Json) => e?.name).filter(Boolean)])),
+		roles: listAt(doc, sectionAt('roles')).map((e: Json) => e?.name).filter(Boolean)
+	}) as Record<Section, string[]>, [doc, selected?.view])
 
 	const attempt = async (action: () => Promise<void>) => {
 		setBusy(true)
@@ -285,8 +293,8 @@ export const SchemaForms: React.FC<SchemaFormsProps> = ({ admin, theme, schema, 
 		const at = sectionAt(selected.section)
 		if (selected.name === undefined) {
 			await admin.patchSchema(schema, { op: 'add', at, value: clean(draft) })
-			setSelected({ section: selected.section, name: draft.name })
-			onChanged?.({ section: selected.section, name: draft.name })
+			setSelected({ section: selected.section, name: draft.name, view: selected.view })
+			onChanged?.({ section: selected.section, name: draft.name, ...(selected.view ? { view: selected.view } : {}) })
 		} else {
 			await admin.patchSchema(schema, { op: 'set', at: [...at, selected.name], value: clean(draft), expected: read })
 		}
@@ -335,8 +343,8 @@ export const SchemaForms: React.FC<SchemaFormsProps> = ({ admin, theme, schema, 
 		await admin.patchSchema(schema, { op: 'rename', at: [...sectionAt(selected.section), selected.name], to, expected: read })
 		setRenaming(undefined)
 		setDraft(undefined)
-		setSelected({ section: selected.section, name: to })
-		onChanged?.({ section: selected.section, name: to })
+		setSelected({ section: selected.section, name: to, view: selected.view })
+		onChanged?.({ section: selected.section, name: to, ...(selected.view ? { view: selected.view } : {}) })
 		await load()
 	})
 
@@ -503,6 +511,44 @@ export const SchemaForms: React.FC<SchemaFormsProps> = ({ admin, theme, schema, 
 					})()}
 				</>
 			)
+		case 'roles': {
+			// the entities of the view (as it lists them: names and patterns), and those of the domain
+			const view = listAt(doc, ['infrastructure', 'views']).find((v: Json) => v?.name === selected.view)
+			const entityNames = [...new Set(['*', ...(Array.isArray(view?.entities) ? view.entities : []).map((x: Json) => x?.name).filter(Boolean), ...names.entities])]
+			const roleEntity = (row: Json, set: (key: string, value: unknown) => void) => {
+				const title = format(m.roleEntityOf, { name: row.name ?? '' })
+				const properties: Json[] = Array.isArray(row.properties) ? row.properties : []
+				return (
+					<section className="lw-expression-detail" aria-label={title}>
+						<h4>{title}</h4>
+						{(['readExp', 'writeExp'] as const).filter(k => editable || (typeof row[k] === 'string' && row[k].trim())).map(k => (
+							<div key={k} className="lw-expression-item">
+								<p className="lw-expression-label"><code>{k}</code></p>
+								{editable
+									? <ExpressionInput admin={admin} value={typeof row[k] === 'string' ? row[k] : ''} onChange={value => set(k, value.trim() ? value : undefined)}
+										variables={['context']} height={52} ariaLabel={`${row.name ?? ''} ${k}`} theme={theme} locale={locale} />
+									: <ExpressionView expression={row[k]} variables={['context']} />}
+							</div>
+						))}
+						{(editable || properties.length > 0) && (
+							<fieldset className="lw-form-group"><legend>properties</legend>
+								<Rows label={`${row.name ?? ''} properties`} rows={properties} readOnly={!editable} addLabel={m.addRow} expressionLabel={m.expression}
+									columns={[{ key: 'name' }, { key: 'read', kind: 'check' }, { key: 'write', kind: 'check' }]}
+									onChange={value => set('properties', value.length ? value : undefined)} />
+							</fieldset>
+						)}
+					</section>
+				)
+			}
+			return (
+				<>
+					<p className="lw-type">{m.roleNote}</p>
+					{isNew && text('name')}
+					{select('extends', names.roles.filter(n => n !== draft.name && n !== selected.name))}
+					{rows('entities', [{ key: 'name', kind: 'select', options: entityNames }, { key: 'read', kind: 'check' }, { key: 'write', kind: 'check' }, { key: 'expressions', kind: 'expressions', keys: ['readExp', 'writeExp', 'properties'] }], roleEntity)}
+				</>
+			)
+		}
 		case 'enums':
 			return <>{isNew && text('name')}{rows('values', [{ key: 'name' }, { key: 'value' }])}</>
 		case 'sources':
@@ -646,7 +692,7 @@ export const SchemaForms: React.FC<SchemaFormsProps> = ({ admin, theme, schema, 
 				)}
 				{selected && (
 					<div className="lw-toolbar">
-						<strong>{m[selected.section]}{selected.name ? ` / ${selected.name}` : ''}</strong>
+						<strong>{m[selected.section]}{selected.view ? ` / ${selected.view}` : ''}{selected.name ? ` / ${selected.name}` : ''}</strong>
 						<span className="lw-spacer" />
 						{writable && selected.name && renaming === undefined && <button type="button" disabled={busy} onClick={() => setRenaming(selected.name)}>{m.rename}</button>}
 						{renaming !== undefined && (

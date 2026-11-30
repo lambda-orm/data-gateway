@@ -236,6 +236,48 @@ export const Explorer: React.FC<ExplorerProps> = ({ refresh, onRefreshSchema, sc
 					? <Action label={`${a.stageDiagram}: ${name}`} onClick={() => admin.onOpenStageDiagram!(schema, name)}><Icons.diagram /></Action>
 					: undefined} />
 		))
+	/**
+	 * The views of the schema (infrastructure.views, docs/VIEWS.md): each one with the entities it includes (as it lists
+	 * them: a name, a pattern with *, with childs) and its roles (docs/VIEWS_AUTHORIZATION.md); a role opens its form
+	 */
+	const viewRows = (schema: string, doc: any, k: (part: string) => string, unfold: (part: string, load?: () => void) => () => void, load: () => void): React.ReactNode[] => {
+		const views: any[] = Array.isArray(doc?.infrastructure?.views) ? doc.infrastructure.views.filter((v: any) => typeof v?.name === 'string') : []
+		const known = new Set(namesIn(doc?.domain?.entities))
+		const rows: React.ReactNode[] = [<Row key="views" level={4} label={a.views} icon={<Icons.views />} expanded={expanded.has(k('views'))} onToggle={unfold('views', load)} />]
+		if (!expanded.has(k('views'))) return rows
+		if (doc === undefined) return [...rows, <Row key="views-loading" level={5} label={m.loading} icon={null} muted />]
+		if (!views.length) return [...rows, <Row key="views-none" level={5} label={a.empty} icon={null} muted />]
+		for (const view of views) {
+			const vk = `view:${view.name}`
+			rows.push(<Row key={vk} level={5} label={view.name} icon={<Icons.views />} expanded={expanded.has(k(vk))} onToggle={unfold(vk)} />)
+			if (!expanded.has(k(vk))) continue
+			const entities: any[] = Array.isArray(view.entities) ? view.entities : []
+			const roles: any[] = Array.isArray(view.roles) ? view.roles.filter((r: any) => typeof r?.name === 'string') : []
+			rows.push(<Row key={`${vk}:e`} level={6} label={a.entities} icon={<Icons.entity />} expanded={expanded.has(k(`${vk}:e`))} onToggle={unfold(`${vk}:e`)} />)
+			if (expanded.has(k(`${vk}:e`))) {
+				rows.push(...(entities.length === 0
+					? [<Row key={`${vk}:e-none`} level={7} label={a.empty} icon={null} muted />]
+					: entities.map((e: any, i: number) => {
+						const name = String(e?.name ?? '')
+						const label = `${name}${e?.childs ? ' + childs' : ''}${e?.filter ? ' · filter' : ''}`
+						// a name of the domain opens the entity; a pattern (*) only says what it includes
+						return <Row key={`${vk}:e:${i}`} level={7} label={label} icon={<Icons.entity />}
+							onOpen={known.has(name) && admin?.onOpenElement ? () => admin.onOpenElement!(schema, { section: 'entities', name }) : undefined} />
+					})))
+			}
+			rows.push(<Row key={`${vk}:r`} level={6} label={a.roles} icon={<Icons.roles />} expanded={expanded.has(k(`${vk}:r`))} onToggle={unfold(`${vk}:r`)}
+				actions={canWrite ? <Action label={format(a.newNamed, { name: `${view.name} · ${a.roles}` })} onClick={() => admin!.onOpenElement!(schema, { section: 'roles', view: view.name })}><Icons.plus /></Action> : null} />)
+			if (expanded.has(k(`${vk}:r`))) {
+				rows.push(...(roles.length === 0
+					? [<Row key={`${vk}:r-none`} level={7} label={a.empty} icon={null} muted />]
+					: roles.map((r: any) => (
+						<Row key={`${vk}:r:${r.name}`} level={7} label={r.extends ? `${r.name} · extends ${r.extends}` : r.name} icon={<Icons.roles />}
+							onOpen={admin?.onOpenElement ? () => admin.onOpenElement!(schema, { section: 'roles', view: view.name, name: r.name }) : undefined} />
+					))))
+			}
+		}
+		return rows
+	}
 	const fileRows = (schema: string, which: 'data' | 'src', level: number) => {
 		const list = files[`${schema}\0${which}`]
 		if (list === undefined) return [<Row key={`${which}-loading`} level={level} label={m.loading} icon={null} muted />]
@@ -607,6 +649,7 @@ export const Explorer: React.FC<ExplorerProps> = ({ refresh, onRefreshSchema, sc
 															onToggle={unfold(section, () => loadDoc(s.path))} actions={newOf(s.path, section)} />,
 														...(expanded.has(k(section)) ? (doc === undefined ? [<Row key={`${section}-loading`} level={5} label={m.loading} icon={null} muted />] : elementRows(s.path, section, namesIn(doc?.infrastructure?.[section]), 5)) : [])
 													])}
+													{expanded.has(k('i')) && viewRows(s.path, doc, k, unfold, () => loadDoc(s.path))}
 													{expanded.has(k('i')) && admin.onOpenElement && (
 														<Row level={4} label={a.variables} icon={<Icons.variables />} onOpen={() => admin.onOpenElement!(s.path, { section: 'variables' })} />
 													)}

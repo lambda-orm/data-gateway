@@ -600,6 +600,42 @@ describe('the schema as forms', () => {
 		await waitFor(() => expect(screen.queryAllByRole('tab').filter(t => t.textContent?.trim() === 'Products')).toHaveLength(0))
 	})
 
+	test('the views of infrastructure: each one its entities and its roles; a role read, then Edit, Save and Remove', async () => {
+		const admin = new FakeAdmin()
+		admin.text = FORMS_SCHEMA + '  views:\n    - name: crm\n      entities:\n        - { name: Products, childs: true }\n        - { name: "Prod*" }\n      roles:\n        - name: auditor\n          entities: [{ name: "*", read: true }]\n        - name: company\n          extends: auditor\n          entities: [{ name: Products, readExp: "id > 0" }]\n'
+		render(<Workspace api={new FormsApi()} admin={admin} store={new MemoryWorkspaceStore([], true)} history={false} locale="en" refreshMs={0} />)
+		await waitFor(() => expect(row('infrastructure')).toBeTruthy())
+		fireEvent.click(row('infrastructure'))
+		fireEvent.click(await rowSoon('Views'))
+		fireEvent.click(await rowSoon('crm'))
+		fireEvent.click(await rowSoon('Entities'))
+		expect(await rowSoon('Products + childs')).toBeTruthy()
+		expect(row('Prod*')).toBeTruthy()
+		fireEvent.click(row('Roles'))
+		expect(await rowSoon('auditor')).toBeTruthy()
+		fireEvent.click(row('company · extends auditor'))
+		// its form, read: Edit and Remove; the tab says view.role
+		await waitFor(() => expect(screen.getAllByRole('tab').some(t => t.textContent?.includes('crm.company'))).toBe(true))
+		const entities = await screen.findByRole('table', { name: 'entities' })
+		expect((within(entities).getByLabelText('Products read') as HTMLInputElement).disabled).toBe(true)
+		expect(screen.getByRole('button', { name: 'Remove' })).toBeTruthy()
+		fireEvent.click(screen.getByRole('button', { name: 'Edit' }))
+		fireEvent.click(within(entities).getByLabelText('Products write'))
+		fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+		await waitFor(() => expect(admin.patches).toHaveLength(1))
+		expect(admin.patches[0]).toMatchObject({
+			op: 'set',
+			at: ['infrastructure', 'views', 'crm', 'roles', 'company'],
+			value: { name: 'company', extends: 'auditor', entities: [{ name: 'Products', readExp: 'id > 0', write: true }] },
+			expected: { name: 'company', extends: 'auditor', entities: [{ name: 'Products', readExp: 'id > 0' }] }
+		})
+		fireEvent.click(await screen.findByRole('button', { name: 'Remove' }))
+		const confirm = await screen.findByRole('alert')
+		fireEvent.click(within(confirm).getByRole('button', { name: 'Remove' }))
+		await waitFor(() => expect(admin.patches).toHaveLength(2))
+		expect(admin.patches[1]).toMatchObject({ op: 'remove', at: ['infrastructure', 'views', 'crm', 'roles', 'company'] })
+	})
+
 	test('an entity: a property added and saved as one change, with the entity as it was read', async () => {
 		const admin = new FakeAdmin()
 		await openForms(admin)
