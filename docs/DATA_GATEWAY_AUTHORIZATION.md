@@ -339,18 +339,18 @@ los roles de cada schema, incluidos los del YAML. Los roles de λORM se cambian 
 
 ```text
 Administration
-  Users                    los usuarios: su rol en cada schema (uno, elegido entre los de λORM), sus roles de
-                           Administración, su contexto, su password, sus keys
+  Users                    los usuarios: sus roles en cada schema (vista.rol, uno o varios; los comodines * y
+                           <vista>.*), sus roles de Administración, su contexto, su password, sus keys
   Security
     Authentication         los métodos (jwt, apikey, bearer, basic): qué toman, nunca un secreto
     Authorization
       Roles                los roles de Administración (cada uno, un hijo)
-      Permissions          las acciones de la gateway: qué hace cada una y qué roles la tienen (solo lectura)
+      Roles by schema      por schema, sus roles de λORM (vista.rol): lo que el gateway les agrega (stages,
+                           acciones, maxRows, approval) y, de solo lectura, lo que leen y escriben
+      Permissions          las acciones: qué hace cada una y qué roles la tienen (solo lectura)
   …
 <cada schema>
-  Security
-    Roles                  los roles de λORM del schema (vista.rol): lo que el gateway les agrega (stages,
-                           acciones, maxRows, approval) y, de solo lectura, lo que leen y escriben
+  infrastructure › Views   sus vistas, con sus entidades y sus roles de λORM (el formulario de cada una)
 ```
 
 ## 9. Alternativas descartadas

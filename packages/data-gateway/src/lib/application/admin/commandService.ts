@@ -24,7 +24,8 @@ const CHANGE_THE_SCHEMA: CommandName[] = ['pull', 'introspect', 'incorporate']
 const PERMISSION: Record<CommandName, Permission> = {
 	version: 'read',
 	fetch: 'read',
-	export: 'read',
+	// every row of the stage, whatever its role of λORM reads: an action of its own (docs/DATA_GATEWAY_AUTHORIZATION.md, decision 17)
+	export: 'stage.export',
 	push: 'ddl',
 	drop: 'ddl',
 	import: 'stage.import',
