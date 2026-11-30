@@ -269,11 +269,6 @@ const ConnectionSection: React.FC<{
 	const [can, setCan] = useState<AdminCapabilities>()
 	// a role of λORM or a stage chosen in a schema of this connection (its tab): the tree says them again
 	const [scopeRevision, setScopeRevision] = useState(0)
-	useEffect(() => {
-		const changed = (e: Event) => { if ((e as CustomEvent).detail === id) setScopeRevision(n => n + 1) }
-		window.addEventListener(SCOPE_CHOSEN, changed)
-		return () => window.removeEventListener(SCOPE_CHOSEN, changed)
-	}, [id])
 	// what the gateway allows is known (or there is no administration): until then nothing saved is read
 	const [known, setKnown] = useState(false)
 	// asked again when its problem goes (its key entered after the page opened: the same fetch, now with a session)
@@ -381,6 +376,18 @@ const ConnectionSection: React.FC<{
 		if (known) controller.load()
 		setRefreshing(r => ({ n: r.n + 1, schema }))
 	}, [controller, known])
+	// a role of λORM chosen in a schema (its tab): what the tree shows of it is read again (its entities are those of the
+	// role), and its role and stage next to its name
+	useEffect(() => {
+		const changed = (e: Event) => {
+			const detail = (e as CustomEvent).detail as { conn: string, schema: string }
+			if (detail?.conn !== id) return
+			setScopeRevision(n => n + 1)
+			refresh(detail.schema)
+		}
+		window.addEventListener(SCOPE_CHOSEN, changed)
+		return () => window.removeEventListener(SCOPE_CHOSEN, changed)
+	}, [id, refresh])
 	// its problem gone (its key entered): what was read while it failed (the domains) is read again
 	const wasSolved = useRef(solved)
 	useEffect(() => {
@@ -988,7 +995,7 @@ export const Workspace: React.FC<WorkspaceProps> = ({ store, workspaceKey, maxTa
 								)}
 								{r && tab.kind === 'schema' && adminApi && (
 									<CommandsPanel admin={adminApi} schema={tab.schema ?? ''} canSave={!!can?.workbenchWrite} canBuild={!!can?.sourceCodeWrite} locale={workbench.locale}
-										onChosen={() => window.dispatchEvent(new CustomEvent(SCOPE_CHOSEN, { detail: conn }))}
+										onChosen={() => window.dispatchEvent(new CustomEvent(SCOPE_CHOSEN, { detail: { conn, schema: tab.schema ?? '' } }))}
 										title={format(a.commandsOf, { name: tab.schema || '/' })}>
 										{can?.configRead && (
 											<SchemaForms admin={adminApi} theme={theme} schema={tab.schema ?? ''} writable={!!can?.configWrite} canAdmin={!!can?.infrastructureWrite} revision={sinceOf(conn, tab.schema)} locale={workbench.locale}

@@ -344,7 +344,7 @@ describe('the commands of a workspace', () => {
 		return screen.findByRole('region', { name: /Commands — northwind\/v1/ }).catch(() => screen.findByLabelText('Commands — northwind/v1'))
 	}
 
-	test('the role of λORM and the stage it works with: next to the schema in the tree, chosen in its tab among its own (by name)', async () => {
+	test('the role of λORM and the stage it works with: next to the schema in the tree, chosen in its tab among its own (by name); the tree of the schema read again', async () => {
 		class ScopedAdmin extends FakeAdmin {
 			public chosen: { view?: string, stage?: string } = {}
 			async scope () {
@@ -355,15 +355,22 @@ describe('the commands of a workspace', () => {
 			async choose (_schema: string, choice: { view?: string, stage?: string }) { this.calls.push(`choose ${choice.view} ${choice.stage ?? ''}`); this.chosen = choice }
 		}
 		const admin = new ScopedAdmin()
-		show(admin)
+		class CountingApi extends FakeApi { public reads = 0; async domain () { this.reads++; return { entities: [{ name: 'Products', primaryKey: ['id'], properties: [{ name: 'id', type: 'integer' }], relations: [] }], enums: [] } as any } }
+		const api = new CountingApi()
+		render(<Workspace api={api} admin={admin} store={new MemoryWorkspaceStore([], true)} history={false} locale="en" refreshMs={0} />)
 		// the tree: its name, its role of λORM and its stage
 		await waitFor(() => expect(findRow('northwind/v1 crm.auditor · default')).toBeTruthy())
 		fireEvent.doubleClick(findRow('northwind/v1 crm.auditor · default')!)
 		const view = await screen.findByLabelText('view') as HTMLSelectElement
 		await waitFor(() => expect(view.value).toBe('crm.auditor'))
 		expect([...view.options].map(o => o.value)).toEqual(['crm.auditor', 'crm.company', 'default.owner'])
+		// its domain read, as the role sees it
+		unfold(await rowSoon('domain'))
+		await waitFor(() => expect(api.reads).toBe(1))
 		fireEvent.change(view, { target: { value: 'crm.company' } })
 		await waitFor(() => expect(admin.calls).toContain('choose crm.company '))
+		// another role: the tree of the schema reads its domain again
+		await waitFor(() => expect(api.reads).toBe(2))
 		// its stages are those of the role chosen; the tree follows
 		await waitFor(() => expect((screen.getByLabelText('stage') as HTMLSelectElement).value).toBe('test'))
 		await waitFor(() => expect(findRow('northwind/v1 crm.company · test')).toBeTruthy())
