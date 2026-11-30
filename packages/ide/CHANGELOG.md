@@ -2,6 +2,10 @@
 
 ### Unreleased
 
+- With λORM 5 (`@lambdaorm/ui`): the inheritance of an entity read from `/domain` (without schemaRead), the abstract
+  entities of `domain.abstracts` in the tree, the forms and the diagram, `extends` with several bases; a property of a
+  role with its mask (`readExp`) and the rows where it writes it (`writeExp`); `childs` on a pattern in a view.
+
 Needs the data-gateway of `docs/DATA_GATEWAY_AUTHORIZATION.md` (users, roles of each schema, permissions by entity).
 
 - **The tree of the Administration:** **Users**, **Security** (**Authentication**: how one comes in; **Authorization**:

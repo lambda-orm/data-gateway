@@ -6,6 +6,20 @@ All notable changes to this project will be documented in this file.
 
 ### Unreleased
 
+**λORM 5** (`@lambdaorm/base` 4.1.0, `@lambdaorm/lib` 5.0.0, `@lambdaorm/client` 1.0.2):
+
+- **Breaking:** a read no longer answers the properties whose value is `null`, `""` or `[]` (in the rows of its
+  includes too). The options `includeNull` and `includeEmpty` keep them; they reach λORM as the client sends them (REST,
+  WebSocket, MCP, scripts), are documented (`docs/DATA_GATEWAY.md` §4, the OpenAPI) and are part of the key of the cache
+  of reads.
+- An update by key with a literal (`.filter(p => p.id == 2)`) out of the `writeExp` of the role is a `403`
+  (`AuthorizationError`), as with a parameter.
+- A schema without entities loads (`*` on an empty domain): a new workspace of the empty template too.
+- The wildcards of the roles of a user (`<schema>.<view>.*`, `<schema>.*`) and the roles a schema has come from
+  `getSchemaViewRoles()` (default always as `default.owner`), not from the prefixes of the names.
+- `/domain` keeps `extends` (a name or a list), says `inheritedFrom` of each inherited property and relation, and has
+  `domain.abstracts`; the typings of the domain write each entity whole.
+
 **Breaking: users, roles of each schema and permissions by entity** (`docs/DATA_GATEWAY_AUTHORIZATION.md`). The model of
 4.4–5.x (roles with `permissions: [read, write…]`, `views`, `schemas`; keys in the methods) is gone: a configuration with
 it stops the gateway, saying where each thing goes.

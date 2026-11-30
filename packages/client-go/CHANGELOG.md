@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- The options `IncludeNull` and `IncludeEmpty` (λORM ≥ 5 leaves out of a read the properties null, "" or []; they keep them).
+
 ## 0.1.0
 
 - The Go client of the Data Gateway: `gateway.Connect` with the five transports chosen by the scheme of the connection
