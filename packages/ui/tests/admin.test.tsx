@@ -695,6 +695,8 @@ describe('the schema as forms', () => {
 		expect(findRow('Roles')).toBeFalsy()
 		expect(screen.getByRole('tab', { name: 'Entities (1)' })).toBeTruthy()
 		expect(screen.getByRole('tab', { name: 'Diagram' })).toBeTruthy()
+		// no note: Help, its page of the wiki
+		expect(screen.getByRole('link', { name: 'Help' }).getAttribute('href')).toBe('https://lambda-orm.github.io/wiki/schema/Views/')
 		const entities = await screen.findByRole('table', { name: 'entities' })
 		expect((within(entities).getByLabelText('Products childs') as HTMLInputElement).disabled).toBe(true)
 		expect(screen.getByRole('button', { name: 'Remove' })).toBeTruthy()

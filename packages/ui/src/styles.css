@@ -24,6 +24,8 @@
 .lw-workbench button:disabled { opacity: .45; cursor: not-allowed; }
 .lw-workbench button.lw-primary { background: var(--lw-accent); border-color: var(--lw-accent); color: #fff; }
 .lw-workbench button.lw-active { border-color: var(--lw-accent); color: var(--lw-accent); }
+.lw-workbench a.lw-help { height: 30px; box-sizing: border-box; display: inline-flex; align-items: center; line-height: 1; font: inherit; color: inherit; text-decoration: none; background: var(--lw-panel); border: 1px solid var(--lw-border); border-radius: 6px; padding: 4px 10px; cursor: pointer; }
+.lw-workbench a.lw-help:hover { border-color: var(--lw-accent); color: var(--lw-accent); }
 .lw-workbench input, .lw-workbench select { font: inherit; color: inherit; background: var(--lw-bg); border: 1px solid var(--lw-border); border-radius: 6px; padding: 4px 6px; }
 /* the states of the controls: a hover that says it can be used, a ring for the keyboard and for a field being written */
 .lw-workbench button, .lw-workbench input, .lw-workbench select, .lw-workbench textarea { transition: background-color .12s, border-color .12s, box-shadow .12s; }

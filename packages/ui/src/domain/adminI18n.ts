@@ -2,13 +2,12 @@ import { format, Locale } from './i18n'
 
 /** The texts of the administration of the workspaces (the schema in YAML, new and removed schemas); {name} is replaced */
 export interface AdminMessages {
+	help: string
 	viewByPattern: string
 	viewChooseHint: string
 	viewRemoveEntity: string
 	viewIncluded: string
 	viewNewProperty: string
-	viewFieldHint: string
-	viewNewHint: string
 	viewByChilds: string
 	gridCollapse: string
 	gridExpand: string
@@ -19,7 +18,6 @@ export interface AdminMessages {
 	roleAllFields: string
 	roleRemoveEntity: string
 	roleSeen: string
-	roleFieldHint: string
 	roleDiagram: string
 	roleAddEntity: string
 	rolePatterns: string
@@ -27,7 +25,6 @@ export interface AdminMessages {
 	views: string
 	roles: string
 	viewChoice: string
-	roleNote: string
 	roleEntityOf: string
 	history: string
 	historyEmpty: string
@@ -123,7 +120,6 @@ export interface AdminMessages {
 	notDefined: string
 	newValue: string
 	setValue: string
-	variablesNote: string
 	cmd_fetch: string
 	cmd_export: string
 	cmd_exportSave: string
@@ -165,7 +161,6 @@ export interface AdminMessages {
 	metadata: string
 	openSchema: string
 	rootTaken: string
-	stageSourcesNote: string
 	condition: string
 	conditionHint: string
 	expression: string
@@ -299,7 +294,6 @@ ROWS.push(
 	['notDefined', 'not in .env', 'no está en .env', 'não está no .env', 'absente de .env', 'non in .env', 'nicht in .env', 'niet in .env', 'no és a .env', 'non está en .env', 'ez dago .env-n'],
 	['newValue', 'New value (not shown again)', 'Valor nuevo (no se vuelve a mostrar)', 'Valor novo (não é mostrado de novo)', 'Nouvelle valeur (plus affichée ensuite)', 'Nuovo valore (non verrà più mostrato)', 'Neuer Wert (wird nicht wieder angezeigt)', 'Nieuwe waarde (wordt niet meer getoond)', 'Valor nou (no es torna a mostrar)', 'Valor novo (non se volve mostrar)', 'Balio berria (ez da berriz erakutsiko)'],
 	['setValue', 'Set', 'Definir', 'Definir', 'Définir', 'Imposta', 'Setzen', 'Instellen', 'Defineix', 'Definir', 'Ezarri'],
-	['variablesNote', 'The values live in the .env of the workspace and are never shown; a variable may also come from the gateway’s configuration or environment. Changing them reloads the schema.', 'Los valores viven en el .env del workspace y nunca se muestran; una variable también puede venir de la configuración o del entorno de la gateway. Cambiarlas recarga el esquema.', 'Os valores ficam no .env do workspace e nunca são mostrados; uma variável também pode vir da configuração ou do ambiente da gateway. Alterá-las recarrega o esquema.', 'Les valeurs vivent dans le .env de l’espace de travail et ne sont jamais affichées ; une variable peut aussi venir de la configuration ou de l’environnement de la passerelle. Les changer recharge le schéma.', 'I valori stanno nel .env del workspace e non vengono mai mostrati; una variabile può venire anche dalla configurazione o dall’ambiente del gateway. Cambiarle ricarica lo schema.', 'Die Werte stehen in der .env des Workspace und werden nie angezeigt; eine Variable kann auch aus der Konfiguration oder Umgebung des Gateways kommen. Eine Änderung lädt das Schema neu.', 'De waarden staan in de .env van de workspace en worden nooit getoond; een variabele kan ook uit de configuratie of omgeving van de gateway komen. Wijzigen laadt het schema opnieuw.', 'Els valors viuen al .env del workspace i no es mostren mai; una variable també pot venir de la configuració o de l’entorn de la passarel·la. Canviar-les recarrega l’esquema.', 'Os valores viven no .env do workspace e nunca se amosan; unha variable tamén pode vir da configuración ou do contorno da pasarela. Cambialas recarga o esquema.', 'Balioak workspace-aren .env-n daude eta ez dira inoiz erakusten; aldagai bat pasabidearen konfiguraziotik edo ingurunetik ere etor daiteke. Aldatzeak eskema berriz kargatzen du.'],
 	['build', 'Code (build)', 'Código (build)', 'Código (build)', 'Code (build)', 'Codice (build)', 'Code (build)', 'Code (build)', 'Codi (build)', 'Código (build)', 'Kodea (build)'],
 	['buildWrite', 'Write in src/ of the workspace', 'Escribir en src/ del workspace', 'Gravar em src/ do workspace', 'Écrire dans src/ de l’espace de travail', 'Scrivi in src/ del workspace', 'In src/ des Workspace schreiben', 'Schrijven in src/ van de workspace', 'Escriu a src/ del workspace', 'Escribir en src/ do workspace', 'Idatzi workspace-aren src/-n'],
 	['buildZip', 'Download .zip', 'Descargar .zip', 'Baixar .zip', 'Télécharger le .zip', 'Scarica .zip', '.zip herunterladen', '.zip downloaden', 'Baixa el .zip', 'Descargar .zip', 'Deskargatu .zip'],
@@ -375,7 +369,6 @@ ROWS.push(
 	['closeTab', 'Close', 'Cerrar', 'Fechar', 'Fermer', 'Chiudi', 'Schließen', 'Sluiten', 'Tanca', 'Pechar', 'Itxi'],
 	['closeOthers', 'Close others', 'Cerrar los demás', 'Fechar os outros', 'Fermer les autres', 'Chiudi gli altri', 'Andere schließen', 'Andere sluiten', 'Tanca els altres', 'Pechar os demais', 'Besteak itxi'],
 	['closeAll', 'Close all', 'Cerrar todos', 'Fechar todos', 'Tout fermer', 'Chiudi tutti', 'Alle schließen', 'Alles sluiten', 'Tanca-ho tot', 'Pechar todos', 'Denak itxi'],
-	['stageSourcesNote', 'In order: the first source whose condition is true takes the sentence; a last one without condition takes the rest.', 'En orden: el primer source cuya condición es verdadera toma la sentencia; uno último sin condición toma el resto.', 'Em ordem: o primeiro source cuja condição é verdadeira fica com a sentença; um último sem condição fica com o resto.', 'Dans l’ordre : la première source dont la condition est vraie prend la phrase ; une dernière sans condition prend le reste.', 'In ordine: la prima source la cui condizione è vera prende la frase; un’ultima senza condizione prende il resto.', 'Der Reihe nach: die erste Source, deren Bedingung wahr ist, nimmt den Satz; eine letzte ohne Bedingung nimmt den Rest.', 'Op volgorde: de eerste source waarvan de voorwaarde waar is neemt de zin; een laatste zonder voorwaarde neemt de rest.', 'En ordre: el primer source amb la condició certa pren la sentència; un últim sense condició pren la resta.', 'En orde: o primeiro source coa condición certa toma a sentenza; un último sen condición toma o resto.', 'Ordenean: baldintza egiazkoa duen lehen source-ak hartzen du sententzia; baldintzarik gabeko azken batek gainerakoa.'],
 	['stageDiagram', 'Diagram of the stage', 'Diagrama del stage', 'Diagrama do stage', 'Diagramme du stage', 'Diagramma dello stage', 'Diagramm des Stage', 'Diagram van de stage', 'Diagrama de l’stage', 'Diagrama do stage', 'Stage-aren diagrama'],
 	['stageDiagramOf', 'Stage {name}', 'Stage {name}', 'Stage {name}', 'Stage {name}', 'Stage {name}', 'Stage {name}', 'Stage {name}', 'Stage {name}', 'Stage {name}', '{name} stage-a'],
 	['stageGateway', 'Data Gateway', 'Data Gateway', 'Data Gateway', 'Data Gateway', 'Data Gateway', 'Data Gateway', 'Data Gateway', 'Data Gateway', 'Data Gateway', 'Data Gateway'],
@@ -437,7 +430,6 @@ ROWS.push(
 	['views', 'Views', 'Views', 'Views', 'Views', 'Views', 'Views', 'Views', 'Views', 'Views', 'Views'],
 	['viewChoice', 'View', 'View', 'View', 'View', 'View', 'View', 'View', 'View', 'View', 'View'],
 	['roles', 'Roles', 'Roles', 'Roles', 'Roles', 'Roles', 'Roles', 'Roles', 'Roles', 'Roles', 'Roles'],
-	['roleNote', 'What the role reads and writes in its view: each entity (a name or a pattern with *) with read and write, the filter of the rows it reads (readExp) and writes (writeExp, by default the readExp), with context.x, and its properties. What it doesn’t list doesn’t exist for it.', 'Lo que el rol lee y escribe en su vista: cada entidad (un nombre o un patrón con *) con read y write, el filtro de las filas que lee (readExp) y escribe (writeExp, por defecto el readExp), con context.x, y sus propiedades. Lo que no lista no existe para él.', 'O que o papel lê e escreve na sua vista: cada entidade (um nome ou um padrão com *) com read e write, o filtro das linhas que lê (readExp) e escreve (writeExp, por padrão o readExp), com context.x, e suas propriedades. O que não lista não existe para ele.', 'Ce que le rôle lit et écrit dans sa vue : chaque entité (un nom ou un motif avec *) avec read et write, le filtre des lignes qu’il lit (readExp) et écrit (writeExp, par défaut le readExp), avec context.x, et ses propriétés. Ce qu’il ne liste pas n’existe pas pour lui.', 'Ciò che il ruolo legge e scrive nella sua vista: ogni entità (un nome o un modello con *) con read e write, il filtro delle righe che legge (readExp) e scrive (writeExp, per default il readExp), con context.x, e le sue proprietà. Ciò che non elenca non esiste per lui.', 'Was die Rolle in ihrer Sicht liest und schreibt: jede Entität (ein Name oder ein Muster mit *) mit read und write, der Filter der Zeilen, die sie liest (readExp) und schreibt (writeExp, standardmäßig das readExp), mit context.x, und ihre Eigenschaften. Was sie nicht auflistet, existiert für sie nicht.', 'Wat de rol leest en schrijft in zijn view: elke entiteit (een naam of een patroon met *) met read en write, het filter van de rijen die hij leest (readExp) en schrijft (writeExp, standaard het readExp), met context.x, en zijn eigenschappen. Wat hij niet opsomt, bestaat niet voor hem.', 'El que el rol llegeix i escriu a la seva vista: cada entitat (un nom o un patró amb *) amb read i write, el filtre de les files que llegeix (readExp) i escriu (writeExp, per defecte el readExp), amb context.x, i les seves propietats. El que no llista no existeix per a ell.', 'O que o rol le e escribe na súa vista: cada entidade (un nome ou un padrón con *) con read e write, o filtro das filas que le (readExp) e escribe (writeExp, por defecto o readExp), con context.x, e as súas propiedades. O que non lista non existe para el.', 'Rolak bere ikuspegian irakurtzen eta idazten duena: entitate bakoitza (izen bat edo * duen eredu bat) read eta write-rekin, irakurtzen dituen errenkaden iragazkia (readExp) eta idazten dituenena (writeExp, lehenetsita readExp), context.x-rekin, eta bere propietateak. Zerrendatzen ez duena ez da existitzen harentzat.'],
 	['roleEntityOf', 'The rows and the properties of {name}', 'Las filas y las propiedades de {name}', 'As linhas e as propriedades de {name}', 'Les lignes et les propriétés de {name}', 'Le righe e le proprietà di {name}', 'Die Zeilen und die Eigenschaften von {name}', 'De rijen en de eigenschappen van {name}', 'Les files i les propietats de {name}', 'As filas e as propiedades de {name}', '{name}-ren errenkadak eta propietateak']
 )
 
@@ -448,7 +440,6 @@ ROWS.push(
 	['roleAllFields', 'all its fields', 'todos sus campos', 'todos os seus campos', 'tous ses champs', 'tutti i suoi campi', 'alle ihre Felder', 'al haar velden', 'tots els seus camps', 'todos os seus campos', 'bere eremu guztiak'],
 	['roleRemoveEntity', 'Take it out of the role', 'Sacarla del rol', 'Tirá-la do papel', 'La retirer du rôle', 'Toglierla dal ruolo', 'Aus der Rolle nehmen', 'Uit de rol halen', 'Treure-la del rol', 'Sacala do rol', 'Roletik kendu'],
 	['roleSeen', 'it sees it', 'lo ve', 'o vê', 'il le voit', 'lo vede', 'sie sieht es', 'hij ziet het', 'el veu', 'veo', 'ikusten du'],
-	['roleFieldHint', 'Without its own read and write, those of its entity.', 'Sin read ni write propios, los de su entidad.', 'Sem read nem write próprios, os da sua entidade.', 'Sans read ni write propres, ceux de son entité.', 'Senza read né write propri, quelli della sua entità.', 'Ohne eigenes read und write die ihrer Entität.', 'Zonder eigen read en write, die van haar entiteit.', 'Sense read ni write propis, els de la seva entitat.', 'Sen read nin write propios, os da súa entidade.', 'Read eta write propiorik gabe, bere entitatearenak.'],
 	['roleDiagram', 'Diagram', 'Diagrama', 'Diagrama', 'Diagramme', 'Diagramma', 'Diagramm', 'Diagram', 'Diagrama', 'Diagrama', 'Diagrama'],
 	['roleAddEntity', 'Add an entity', 'Agregar una entidad', 'Adicionar uma entidade', 'Ajouter une entité', 'Aggiungi un’entità', 'Entität hinzufügen', 'Entiteit toevoegen', 'Afegeix una entitat', 'Engadir unha entidade', 'Gehitu entitate bat'],
 	['rolePatterns', 'Patterns that find no entity of the domain: {names}', 'Patrones que no encuentran ninguna entidad del dominio: {names}', 'Padrões que não encontram nenhuma entidade do domínio: {names}', 'Motifs qui ne trouvent aucune entité du domaine : {names}', 'Modelli che non trovano nessuna entità del dominio: {names}', 'Muster, die keine Entität der Domäne finden: {names}', 'Patronen die geen entiteit van het domein vinden: {names}', 'Patrons que no troben cap entitat del domini: {names}', 'Padróns que non atopan ningunha entidade do dominio: {names}', 'Domeinuko entitaterik aurkitzen ez duten ereduak: {names}'],
@@ -460,8 +451,7 @@ ROWS.push(
 	['viewRemoveEntity', 'Take it out of the view', 'Sacarla de la vista', 'Tirá-la da vista', 'La retirer de la vue', 'Toglierla dalla vista', 'Aus der Sicht nehmen', 'Uit de view halen', 'Treure-la de la vista', 'Sacala da vista', 'Ikuspegitik kendu'],
 	['viewIncluded', 'included', 'incluida', 'incluída', 'incluse', 'inclusa', 'enthalten', 'opgenomen', 'inclosa', 'incluída', 'barne'],
 	['viewNewProperty', 'New property', 'Propiedad nueva', 'Propriedade nova', 'Nouvelle propriété', 'Nuova proprietà', 'Neue Eigenschaft', 'Nieuwe eigenschap', 'Propietat nova', 'Propiedade nova', 'Propietate berria'],
-	['viewFieldHint', 'Included: as it is, or read transformed by its readExp (written with its real value). Excluded: it doesn’t exist in the view; with a default, an insert writes it.', 'Incluida: tal cual, o leída transformada por su readExp (se escribe con su valor real). Excluida: no existe en la vista; con un default, un insert la escribe.', 'Incluída: tal como é, ou lida transformada pelo seu readExp (escrita com o seu valor real). Excluída: não existe na vista; com um default, um insert a escreve.', 'Incluse : telle quelle, ou lue transformée par son readExp (écrite avec sa vraie valeur). Exclue : elle n’existe pas dans la vue ; avec un default, un insert l’écrit.', 'Inclusa: così com’è, o letta trasformata dal suo readExp (scritta con il suo valore reale). Esclusa: non esiste nella vista; con un default, un insert la scrive.', 'Enthalten: wie sie ist, oder durch ihr readExp umgewandelt gelesen (mit ihrem echten Wert geschrieben). Ausgeschlossen: sie existiert in der Sicht nicht; mit einem default schreibt ein insert sie.', 'Opgenomen: zoals ze is, of gelezen getransformeerd door haar readExp (geschreven met haar echte waarde). Uitgesloten: ze bestaat niet in de view; met een default schrijft een insert haar.', 'Inclosa: tal com és, o llegida transformada pel seu readExp (s’escriu amb el seu valor real). Exclosa: no existeix a la vista; amb un default, un insert l’escriu.', 'Incluída: tal cal, ou lida transformada polo seu readExp (escríbese co seu valor real). Excluída: non existe na vista; cun default, un insert escríbea.', 'Barne: dagoen bezala, edo bere readExp-ek eraldatuta irakurria (bere benetako balioarekin idazten da). Baztertua: ez da existitzen ikuspegian; default batekin, insert batek idazten du.'],
-	['viewNewHint', 'A property only of the view, computed by its readExp from the others of the entity: read only.', 'Una propiedad solo de la vista, calculada por su readExp a partir de las demás de la entidad: solo lectura.', 'Uma propriedade só da vista, calculada pelo seu readExp a partir das outras da entidade: só leitura.', 'Une propriété de la vue seulement, calculée par son readExp à partir des autres de l’entité : en lecture seule.', 'Una proprietà solo della vista, calcolata dal suo readExp a partire dalle altre dell’entità: sola lettura.', 'Eine Eigenschaft nur der Sicht, durch ihr readExp aus den anderen der Entität berechnet: nur lesend.', 'Een eigenschap alleen van de view, berekend door haar readExp uit de andere van de entiteit: alleen lezen.', 'Una propietat només de la vista, calculada pel seu readExp a partir de les altres de l’entitat: només lectura.', 'Unha propiedade só da vista, calculada polo seu readExp a partir das demais da entidade: só lectura.', 'Ikuspegiarena soilik den propietatea, bere readExp-ek entitatearen besteetatik kalkulatua: irakurtzeko soilik.'],
+	['help', 'Help', 'Ayuda', 'Ajuda', 'Aide', 'Aiuto', 'Hilfe', 'Help', 'Ajuda', 'Axuda', 'Laguntza'],
 	['viewByPattern', 'In it by the pattern {name}.', 'Está por el patrón {name}.', 'Está pelo padrão {name}.', 'Présente par le motif {name}.', 'Presente per il modello {name}.', 'Enthalten durch das Muster {name}.', 'Aanwezig door het patroon {name}.', 'Hi és pel patró {name}.', 'Está polo padrón {name}.', '{name} ereduagatik dago.'],
 	['viewByChilds', 'In the view as a child of {name} (its childs).', 'En la vista como hija de {name} (sus childs).', 'Na vista como filha de {name} (seus childs).', 'Dans la vue comme enfant de {name} (ses childs).', 'Nella vista come figlia di {name} (i suoi childs).', 'In der Sicht als Kind von {name} (ihre childs).', 'In de view als kind van {name} (haar childs).', 'A la vista com a filla de {name} (els seus childs).', 'Na vista como filla de {name} (os seus childs).', 'Ikuspegian {name}-ren seme-alaba gisa (bere childs).'],
 	['gridCollapse', 'Collapse', 'Contraer', 'Recolher', 'Replier', 'Comprimi', 'Einklappen', 'Inklappen', 'Plegar', 'Contraer', 'Tolestu'],

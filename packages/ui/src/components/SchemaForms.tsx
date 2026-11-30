@@ -3,6 +3,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AdminApiPort, QueryApiPort, SchemaVariable } from '../application/ports'
 import { RoleEditor } from './RoleEditor'
 import { ViewEditor } from './ViewEditor'
+import { helpUrl } from '../domain/wikiHelp'
 import { adminMessagesOf, format } from '../domain/adminI18n'
 import { explorerMessagesOf } from '../domain/explorerI18n'
 import { fromYaml, toYaml } from '../domain/results'
@@ -44,6 +45,10 @@ export interface SchemaFormsProps {
 }
 
 /** The variables of the connections (.env): defined or not, and where used; a value is set, never shown */
+/** Help: the page of the wiki of a form, in another tab */
+const Help: React.FC<{ section: string, locale?: string, label: string }> = ({ section, locale, label }) =>
+	<a className="lw-button lw-help" href={helpUrl(section, locale)} target="_blank" rel="noopener noreferrer" title={label}>{label}</a>
+
 const Variables: React.FC<{ admin: AdminApiPort, schema: string, canAdmin: boolean, locale?: string, revision?: string }> = ({ admin, schema, canAdmin, locale, revision }) => {
 	const m = adminMessagesOf(locale)
 	const [variables, setVariables] = useState<SchemaVariable[]>()
@@ -63,7 +68,7 @@ const Variables: React.FC<{ admin: AdminApiPort, schema: string, canAdmin: boole
 	const rows = [...(variables ?? []), ...(added && !(variables ?? []).some(v => v.name === added) ? [{ name: added, defined: false, usedBy: [], used: false }] : [])]
 	return (
 		<div>
-			<p className="lw-type">{m.variablesNote}</p>
+			<div className="lw-toolbar"><strong>{m.variables}</strong><span className="lw-spacer" /><Help section="variables" locale={locale} label={m.help} /></div>
 			{error && <div className="lw-notice" role="alert">{error}</div>}
 			<table className="lw-table lw-form-rows" aria-label={m.variables}>
 				<thead>
@@ -522,7 +527,6 @@ export const SchemaForms: React.FC<SchemaFormsProps> = ({ admin, theme, schema, 
 			const viewEntities = (Array.isArray(view?.entities) ? view.entities : []).map((x: Json) => x?.name).filter((n: unknown): n is string => typeof n === 'string' && n !== '*')
 			return (
 				<>
-					<p className="lw-type">{m.roleNote}</p>
 					{isNew && text('name')}
 					{select('extends', names.roles.filter(n => n !== draft.name && n !== selected.name))}
 					<RoleEditor role={draft} onChange={setDraft} editable={editable} domainEntities={listAt(doc, ['domain', 'entities'])} viewEntities={viewEntities}
@@ -566,7 +570,6 @@ export const SchemaForms: React.FC<SchemaFormsProps> = ({ admin, theme, schema, 
 				<>
 					{isNew && text('name')}
 					<fieldset className="lw-form-group"><legend>sources</legend>
-						<p className="lw-type">{m.stageSourcesNote}</p>
 						<ol className="lw-stage-sources">
 							{list.map((item, i) => (
 								<li key={i} className="lw-stage-source">
@@ -646,6 +649,7 @@ export const SchemaForms: React.FC<SchemaFormsProps> = ({ admin, theme, schema, 
 						<div className="lw-toolbar">
 							<strong>{m.about}</strong>
 							<span className="lw-spacer" />
+							<Help section="about" locale={locale} label={m.help} />
 							{onRemoveSchema && !editing && <button type="button" className="lw-danger" onClick={onRemoveSchema}>{m.remove}</button>}
 							{writable && !editing && <button type="button" className="lw-primary" onClick={() => setEditing(true)}>{m.edit}</button>}
 							{writable && editing && (
@@ -667,6 +671,7 @@ export const SchemaForms: React.FC<SchemaFormsProps> = ({ admin, theme, schema, 
 						<div className="lw-toolbar">
 							<strong>{m.application}</strong>
 							<span className="lw-spacer" />
+							<Help section="application" locale={locale} label={m.help} />
 							{writable && !editing && <button type="button" className="lw-primary" onClick={() => setEditing(true)}>{m.edit}</button>}
 							{writable && editing && (
 								<>
@@ -685,6 +690,7 @@ export const SchemaForms: React.FC<SchemaFormsProps> = ({ admin, theme, schema, 
 					<div className="lw-toolbar">
 						<strong>{m[selected.section]}{selected.view ? ` / ${selected.view}` : ''}{selected.name ? ` / ${selected.name}` : ''}</strong>
 						<span className="lw-spacer" />
+						<Help section={selected.section} locale={locale} label={m.help} />
 						{writable && selected.name && renaming === undefined && <button type="button" disabled={busy} onClick={() => setRenaming(selected.name)}>{m.rename}</button>}
 						{renaming !== undefined && (
 							<>

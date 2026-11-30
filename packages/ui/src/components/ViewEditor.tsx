@@ -331,7 +331,6 @@ export const ViewEditor: React.FC<ViewEditorProps> = ({ kind, element, onChange,
 						{view && domain && !on && expressionRow('default', `${e.name}.${field} default`, own?.default, ['context'], v => set(p => ({ ...p, default: v })))}
 					</tbody>
 				</table>
-				<p className="lw-type">{view ? (domain ? m.viewFieldHint : m.viewNewHint) : m.roleFieldHint}</p>
 				{view && !domain && editable && <button type="button" className="lw-danger" onClick={() => { setEntity(e.name, x => ({ ...x, properties: tidy(props(x).filter(p => p.name !== field)) })); setSelection({ entity: e.name }) }}>{m.remove}</button>}
 			</>
 		)
