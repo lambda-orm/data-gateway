@@ -52,6 +52,10 @@ export interface DomainDiagramProps {
 	onDetailChange?: (detail: DiagramDetail) => void
 	/** A + on each box that has related tables out of the diagram adds them (editable); from: the box of the + */
 	onAddEntities?: (entities: string[], from?: string) => void
+	/** Instead of the type of each field, a note (a view, a role: readExp when it has one), by entity and field: none, nothing */
+	fieldNotes?: Record<string, Record<string, string>>
+	/** What a view or a role says of each entity, in its header (write · readExp · writeExp; filter): none, nothing */
+	entityTags?: Record<string, string>
 	/** What brings an entity that isn't named (a view or a role): a pattern (Case*) or childs: Orders, said in its header */
 	via?: Record<string, string>
 	/** The child entities of one (λORM's childs, docs/VIEWS.md §3): its + offers to choose them all at once */
@@ -177,6 +181,7 @@ const Box: React.FC<{
 			<text x={onToggleAll ? 28 : 10} y={17} fontFamily={SANS} fontSize={13} fontWeight={700} fontStyle={entity.abstract ? 'italic' : undefined} fill={colors.text} pointerEvents={onSelect ? 'none' : undefined}>
 				{entity.name}{entity.extends && <tspan fill={colors.muted} fontWeight={400}> : {entity.extends}</tspan>}
 				{abstract && <tspan fill={colors.abstractBorder} fontWeight={400} fontStyle="normal" fontSize={10}> «abstract»</tspan>}
+				{entity.tags && <tspan className="lw-entity-tags" fill={colors.accent} fontWeight={400} fontSize={10}> {entity.tags}</tspan>}
 				{entity.via && <tspan className="lw-entity-via" fill={colors.muted} fontWeight={400} fontStyle="italic" fontSize={11}> ‹{entity.via}›</tspan>}
 			</text>
 			{!compact && (entity.properties ?? []).map((property, i) => {
@@ -413,7 +418,12 @@ export const DomainDiagram: React.FC<DomainDiagramProps> = props => {
 	const detailed = useCallback((e: EntityInfo): EntityInfo => detail === 'all' || detail === 'name'
 		? e
 		: { ...e, properties: (e.properties ?? []).filter(p => (e.primaryKey ?? []).includes(p.name) || (detail === 'keys' && !!foreignKeys.get(e.name)?.has(p.name))) }, [detail, foreignKeys])
-	const shownEntities = useMemo(() => domain?.entities.filter(e => visible.has(e.name)).map(detailed).map(e => props.via?.[e.name] ? { ...e, via: props.via[e.name] } : e) ?? [], [domain, visible, detailed, props.via])
+	const shownEntities = useMemo(() => domain?.entities.filter(e => visible.has(e.name)).map(detailed).map(e => ({
+		...e,
+		...(props.via?.[e.name] ? { via: props.via[e.name] } : {}),
+		...(props.entityTags?.[e.name] ? { tags: props.entityTags[e.name] } : {}),
+		...(props.fieldNotes ? { properties: (e.properties ?? []).map(p => ({ ...p, note: props.fieldNotes![e.name]?.[p.name] ?? '' })) } : {})
+	})) ?? [], [domain, visible, detailed, props.via, props.fieldNotes, props.entityTags])
 	// the related tables of each entity not in the diagram yet, with what relates them (relations, an inheritance)
 	const outside = useMemo(() => {
 		const map = new Map<string, Map<string, string[]>>()

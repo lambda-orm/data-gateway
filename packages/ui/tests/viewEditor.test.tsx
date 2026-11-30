@@ -116,6 +116,27 @@ describe('the form of a view', () => {
 		expect(grid().textContent).toContain('In it by the pattern Line*.')
 	})
 
+	test('the diagram of a role: no types; readExp only where there is one; write, readExp and writeExp in the header', async () => {
+		render(<ViewEditor kind="role" element={{ name: 'company', entities: [{ name: 'Customers', read: true, write: true, readExp: 'id == context.id' }, { name: 'Orders', read: true }] }} onChange={() => undefined} editable={false}
+			domainEntities={ENTITIES} api={new DomainApi()} admin={admin} schema="shop" m={adminMessagesOf('en')} layout={rowLayout} />)
+		fireEvent.click(screen.getByRole('tab', { name: 'Diagram' }))
+		await screen.findByRole('button', { name: 'Orders: header' })
+		const tags = (name: string) => document.querySelector(`[data-entity="${name}"] .lw-entity-tags`)?.textContent?.trim()
+		expect(tags('Customers')).toBe('write · readExp')
+		expect(tags('Orders')).toBeUndefined()
+		expect(document.querySelector('[data-entity="Customers"]')!.textContent).not.toContain('string')
+	})
+
+	test('the diagram of a view: a masked property says readExp, the others nothing', async () => {
+		render(<Harness initial={{ name: 'crm', entities: [{ name: 'Customers', filter: 'id != ""', properties: [{ name: '*' }, { name: 'name', readExp: 'mask(name)' }] }] }} editable={false} seen={[]} />)
+		fireEvent.click(screen.getByRole('tab', { name: 'Diagram' }))
+		await screen.findByRole('button', { name: 'Customers: header' })
+		const box = document.querySelector('[data-entity="Customers"]')!
+		expect(box.querySelector('.lw-entity-tags')?.textContent?.trim()).toBe('filter')
+		expect(box.textContent).toContain('readExp')
+		expect(box.textContent).not.toContain('string')
+	})
+
 	test('the property grid folds and unfolds, and is resized (its edge dragged, or the arrows on it)', () => {
 		render(<Harness initial={{ name: 'crm', entities: [{ name: 'Customers' }] }} editable={false} seen={[]} />)
 		const separator = within(grid()).getByRole('separator', { name: /Resize/ })

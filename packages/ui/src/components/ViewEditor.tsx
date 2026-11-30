@@ -224,6 +224,18 @@ export const ViewEditor: React.FC<ViewEditorProps> = ({ kind, element, onChange,
 		return map
 	}, [entities, domainEntities, view])
 	const drawn = [...entities.map(e => e.name).filter(n => known.has(n)), ...brought.keys()]
+	// in the rows of the boxes, no type: readExp, only on a property that has one (a pattern's, to the ones it brings)
+	const notesOf = (e: ViewEntity, entity: string) => Object.fromEntries(props(e).filter(p => p.readExp && !isPattern(p.name) && fieldsOf(entity).includes(p.name)).map(p => [p.name, 'readExp']))
+	const fieldNotes = Object.fromEntries([
+		...[...brought].flatMap(([n, b]) => { const of = b.kind === 'pattern' ? entities.find(e => e.name === b.of) : undefined; return [[n, of ? notesOf(of, n) : {}]] }),
+		...entities.filter(e => !isPattern(e.name)).map(e => [e.name, notesOf(e, e.name)])
+	])
+	// what it says of an entity, in the header of its box: a role, write, readExp, writeExp; a view, filter (a pattern's, to the ones it brings)
+	const tagsOf = (e: ViewEntity) => (view ? [e.filter && 'filter'] : [e.write && 'write', e.readExp && 'readExp', e.writeExp && 'writeExp']).filter(Boolean).join(' · ')
+	const entityTags = Object.fromEntries([
+		...[...brought].flatMap(([n, b]) => { const of = b.kind === 'pattern' ? entities.find(e => e.name === b.of) : undefined; return of ? [[n, tagsOf(of)]] : [] }),
+		...entities.map(e => [e.name, tagsOf(e)])
+	])
 	const empties = entities.map(e => e.name).filter(n => isPattern(n) && ![...brought.values()].some(b => b.kind === 'pattern' && b.of === n))
 	// a brought one has what its pattern says of its properties (a childs one, every one)
 	const chosenAll = Object.fromEntries([
@@ -433,6 +445,8 @@ export const ViewEditor: React.FC<ViewEditorProps> = ({ kind, element, onChange,
 							{api && drawn.length > 0 && (
 								<DomainDiagram key="drawn" api={api} schema={schema} theme={theme} locale={locale as Locale | undefined} entities={drawn} detail="all" height={480} layout={layout}
 									fieldSelection={{ chosen: chosenAll, onToggle: toggleField, onToggleAll: toggleAll }} via={Object.fromEntries([...brought].map(([n, b]) => [n, b.via]))}
+									entityTags={entityTags}
+									fieldNotes={fieldNotes}
 									onAddEntities={editable ? names => add(names) : undefined} childsOf={childs}
 									onRemoveEntity={editable ? name => { if (entities.some(e => e.name === name)) remove(name) } : undefined}
 									onSelectEntity={entity => setSelection({ entity })} onSelectField={(entity, field) => setSelection({ entity, field })} selection={selection} />
