@@ -2,6 +2,8 @@
 
 ### Unreleased
 
+### 1.6.1 (2026-12-01)
+
 - The node of the Administration with what the gateway adds to the roles of λORM of each schema says **Roles by
   schema**; Help of the form of a role opens the page of the roles in the wiki.
 
