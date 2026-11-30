@@ -37,8 +37,8 @@ export const EntitySearch: React.FC<EntitySearchProps> = ({ names, onChoose, onF
 		return [...starts, ...contains].slice(0, MAX)
 	}, [names, text])
 	const choose = (name: string) => {
-		onChoose(name)
 		onFilter?.('')
+		onChoose(name)
 		setText('')
 		setOpen(false)
 		setActive(-1)

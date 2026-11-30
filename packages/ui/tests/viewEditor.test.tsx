@@ -4,6 +4,7 @@ import React, { useState } from 'react'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { childsOf, ViewEditor } from '../src/components/ViewEditor'
+import { DomainDiagram } from '../src/components/DomainDiagram'
 import { adminMessagesOf } from '../src/domain/adminI18n'
 import { DomainInfo } from '../src/domain/diagram'
 import type { LayoutPort } from '../src/infrastructure/elkLayout'
@@ -226,5 +227,18 @@ describe('the zoom of the diagram', () => {
 		fireEvent.keyDown(search, { key: 'Enter' })
 		expect(within(grid()).getByRole('heading', { name: 'Customers' })).toBeTruthy()
 		expect(layouts).toBe(drawn)
+	})
+})
+
+describe('the filters in the diagram of the model', () => {
+	test('a pattern finds in the whole domain, not only around the entity; Esc, its neighbours again', async () => {
+		render(<DomainDiagram api={new DomainApi()} schema="shop" focus="Customers" layout={rowLayout} locale="en" />)
+		const boxes = () => [...document.querySelectorAll('[data-entity]')].map(b => b.getAttribute('data-entity')).sort()
+		await waitFor(() => expect(boxes()).toEqual(['Customers', 'Orders']))
+		const search = screen.getByRole('combobox', { name: 'Find an entity' })
+		fireEvent.change(search, { target: { value: 'line*' } })
+		await waitFor(() => expect(boxes()).toEqual(['LineTaxes', 'Lines']))
+		fireEvent.keyDown(search, { key: 'Escape' })
+		await waitFor(() => expect(boxes()).toEqual(['Customers', 'Orders']))
 	})
 })

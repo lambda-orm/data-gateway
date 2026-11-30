@@ -452,12 +452,13 @@ export const DomainDiagram: React.FC<DomainDiagramProps> = props => {
 	const tagsKey = JSON.stringify(props.entityTags ?? null)
 	const visibleKey = [...visible].join('\n')
 	const entityKeep = useMemo(() => namePattern(entityFilter), [entityFilter])
-	const shownEntities = useMemo(() => domain?.entities.filter(e => visible.has(e.name) && entityKeep(e.name)).map(detailed).map(e => ({
+	// a pattern in the model (not fixed entities): every entity of the domain it finds, not only the neighbours
+	const shownEntities = useMemo(() => domain?.entities.filter(e => (entityFilter && !only ? true : visible.has(e.name)) && entityKeep(e.name)).map(detailed).map(e => ({
 		...e,
 		...(props.via?.[e.name] ? { via: props.via[e.name] } : {}),
 		...(props.entityTags?.[e.name] ? { tags: props.entityTags[e.name] } : {}),
 		...(props.fieldNotes ? { properties: (e.properties ?? []).map(p => ({ ...p, note: props.fieldNotes![e.name]?.[p.name] ?? '' })) } : {})
-	})) ?? [], [domain, visibleKey, detailed, viaKey, notesKey, tagsKey, entityKeep])
+	})) ?? [], [domain, visibleKey, detailed, viaKey, notesKey, tagsKey, entityKeep, onlyKey])
 	// the related tables of each entity not in the diagram yet, with what relates them (relations, an inheritance)
 	const outside = useMemo(() => {
 		const map = new Map<string, Map<string, string[]>>()
