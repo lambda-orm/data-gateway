@@ -53,7 +53,7 @@ export interface Me {
 	context?: Record<string, unknown>
 	/** its roles of the administration, and those of no schema the gateway has (they give nothing) */
 	roles: { name: string, actions: string[], unknown?: boolean }[]
-	/** by schema: its role there (two, a mistake of a token: refused in that schema) */
+	/** by schema: its roles there (of λORM: view.role), by name; it works with the first unless it chooses another */
 	schemas: { path: string, roles: MySchemaRole[] }[]
 }
 
@@ -68,6 +68,7 @@ export interface ShownUser {
 /** What a schema has, for a user or a role of it (GET /admin/scopes): its roles of λORM (view.role), stages and entities */
 export interface SchemaScopeInfo { path: string, roles: string[], stages: string[], entities: string[] }
 
+const full = (name: string) => name === 'default' ? 'default.owner' : name
 const isObject = (value: unknown): value is Record<string, any> => typeof value === 'object' && value !== null && !Array.isArray(value)
 
 const shownUser = (user: UserConfig): ShownUser => ({
@@ -146,7 +147,8 @@ export class AccessAdmin {
 			permissions: [...who.permissions],
 			...(who.context ? { context: who.context } : {}),
 			roles: admin,
-			schemas: [...schemas.values()].sort((a, b) => a.path.localeCompare(b.path))
+			// its roles in each schema by name: the first is the one it works with unless it chooses another
+			schemas: [...schemas.values()].sort((a, b) => a.path.localeCompare(b.path)).map(x => ({ ...x, roles: [...x.roles].sort((a, b) => full(a.name).localeCompare(full(b.name))) }))
 		}
 	}
 
@@ -195,7 +197,6 @@ export class AccessAdmin {
 		if (body.keys !== undefined && !keys.length) delete raw.keys
 		delete raw.password
 		const user = this.valid(issues => readUser(raw, 'user', issues, true))!
-		this.oneBySchema(user.roles)
 		if (typeof body.password === 'string' && body.password) user.password = this.secrets.hashPassword(body.password)
 		else if (body.password === null || body.password === '') delete user.password
 		else if (before?.password) user.password = isPasswordHash(before.password) ? before.password : this.secrets.hashPassword(before.password)
@@ -233,18 +234,6 @@ export class AccessAdmin {
 		if (user.password && !isPasswordHash(user.password)) user.password = this.secrets.hashPassword(user.password)
 		await this.save(who, 'user', name, user, reason, before)
 		return { name: key, value }
-	}
-
-	/** two roles of the same schema: 400 (one by schema, docs/DATA_GATEWAY_AUTHORIZATION.md §3.4) */
-	private oneBySchema (roles: string[]): void {
-		const bySchema = new Map<string, string[]>()
-		for (const role of roles) {
-			const q = this.catalog.splitRole(role)
-			if (q) bySchema.set(q.schema, [...(bySchema.get(q.schema) ?? []), q.name])
-		}
-		for (const [schema, list] of bySchema) {
-			if (list.length > 1) throw badRequest('ValidationError', `two roles of the schema "${schema || '/'}" (${list.join(', ')}): one by schema`)
-		}
 	}
 
 	/**

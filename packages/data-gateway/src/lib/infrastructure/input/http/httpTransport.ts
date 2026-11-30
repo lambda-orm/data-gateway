@@ -246,7 +246,7 @@ export class HttpTransport implements Transport {
 				return {
 					name: ctx.principal.name,
 					permissions: scope?.permissions ?? [...ctx.principal.permissions],
-					...(scope ? { view: scope.view, stage: scope.stage, stages: scope.stages, roles: scope.roles, access: scope.access, ...(scope.maxRows !== undefined ? { maxRows: scope.maxRows } : {}) } : {}),
+					...(scope ? { view: scope.view, views: scope.views, stage: scope.stage, stages: scope.stages, roles: scope.roles, access: scope.access, ...(scope.maxRows !== undefined ? { maxRows: scope.maxRows } : {}) } : {}),
 					...(refused ? { refused } : {}),
 					schema: schema.path,
 					scripts: schema.features.scripts

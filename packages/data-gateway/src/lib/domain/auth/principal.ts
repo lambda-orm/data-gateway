@@ -39,6 +39,10 @@ export interface Principal {
 	 * chooses with it the stage, and its access and its permissions become those of its role
 	 */
 	readonly grants?: readonly RoleGrant[]
+	/** of a session (the IDE): by schema, the role of λORM (view.role) and the stage it chose to work with */
+	readonly choices?: Readonly<Record<string, { view?: string, stage?: string }>>
+	/** what it chose in the schema it calls (the edge puts it, from its choices): used when the request doesn't say */
+	readonly choice?: { view?: string, stage?: string }
 	/** the stage of λORM of the request, once chosen */
 	readonly stage?: string
 	/** the most rows its request may ask for (options.maxRows), once chosen */

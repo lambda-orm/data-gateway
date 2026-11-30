@@ -33,6 +33,9 @@ import { GatewayWorkspaceStore } from '../infrastructure/gatewayWorkspaceStore'
 import { adminMessagesOf, format } from '../domain/adminI18n'
 import { AdminApiPort, AdminCapabilities } from '../application/ports'
 
+
+/** a role of λORM or a stage chosen in a schema (its tab), of a connection (detail: its id): its tree follows */
+const SCOPE_CHOSEN = 'lambdaorm-ui:scope-chosen'
 export interface WorkspaceProps extends Omit<QueryWorkbenchProps, 'initial' | 'onContentChange' | 'toolbar' | 'initialSchema' | 'schema'> {
 	/** Where the saved items are kept; by default IndexedDB of the browser under workspaceKey */
 	store?: WorkspaceStore
@@ -264,6 +267,13 @@ const ConnectionSection: React.FC<{
 	const adminApi = useMemo<AdminApiPort | undefined>(() => spec.admin === false ? undefined : spec.admin ?? (spec.api ? undefined : new RestAdminApi(spec.baseUrl ?? '', spec.headers, spec.fetch)),
 		[spec.admin, spec.api, spec.baseUrl, spec.headers, spec.fetch])
 	const [can, setCan] = useState<AdminCapabilities>()
+	// a role of λORM or a stage chosen in a schema of this connection (its tab): the tree says them again
+	const [scopeRevision, setScopeRevision] = useState(0)
+	useEffect(() => {
+		const changed = (e: Event) => { if ((e as CustomEvent).detail === id) setScopeRevision(n => n + 1) }
+		window.addEventListener(SCOPE_CHOSEN, changed)
+		return () => window.removeEventListener(SCOPE_CHOSEN, changed)
+	}, [id])
 	// what the gateway allows is known (or there is no administration): until then nothing saved is read
 	const [known, setKnown] = useState(false)
 	// asked again when its problem goes (its key entered after the page opened: the same fetch, now with a session)
@@ -452,6 +462,7 @@ const ConnectionSection: React.FC<{
 							api: adminApi,
 							loadSchemaDoc,
 							loadFiles,
+							...(adminApi.scope ? { loadScope: (schema: string) => adminApi.scope!(schema), scopeRevision } : {}),
 							onNewSchema: () => open.newSchema(id),
 							onRemoveSchema: schema => open.removeSchema(id, schema)
 						} : undefined} />
@@ -977,6 +988,7 @@ export const Workspace: React.FC<WorkspaceProps> = ({ store, workspaceKey, maxTa
 								)}
 								{r && tab.kind === 'schema' && adminApi && (
 									<CommandsPanel admin={adminApi} schema={tab.schema ?? ''} canSave={!!can?.workbenchWrite} canBuild={!!can?.build} locale={workbench.locale}
+										onChosen={() => window.dispatchEvent(new CustomEvent(SCOPE_CHOSEN, { detail: conn }))}
 										title={format(a.commandsOf, { name: tab.schema || '/' })}>
 										{can?.schemaRead && (
 											<SchemaForms admin={adminApi} theme={theme} schema={tab.schema ?? ''} writable={!!can?.schemaWrite} canAdmin={!!can?.schemaAdmin} revision={sinceOf(conn, tab.schema)} locale={workbench.locale}

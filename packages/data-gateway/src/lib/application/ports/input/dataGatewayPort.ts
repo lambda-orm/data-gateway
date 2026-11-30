@@ -19,8 +19,10 @@ export interface RequestContext {
 export interface QueryRequest { query: string, options?: QueryOptions }
 /** The scope of who calls in a schema: what it got without choosing, and what it may choose */
 export interface ScopeInfo {
-	/** its role of λORM in the schema (view.role, a view, default) */
+	/** its role of λORM in the schema it works with (view.role, a view, default.owner) */
 	view: string
+	/** every role of λORM it has in the schema, by name: what it may choose (options.view, its session) */
+	views: string[]
 	stage: string
 	stages: string[]
 	permissions: string[]

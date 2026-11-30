@@ -219,9 +219,24 @@ export interface SchemaHistoryQuery {
 	cursor?: string
 }
 
+/**
+ * What the credential works with in a schema (its whoami, docs/DATA_GATEWAY_AUTHORIZATION.md §4): its role of λORM
+ * (view.role) and its stage, and every role and stage it may choose
+ */
+export interface SchemaScope {
+	view?: string
+	views?: string[]
+	stage?: string
+	stages?: string[]
+}
+
 export interface AdminApiPort {
 	/** undefined when the gateway has no administration (admin off) */
 	capabilities (): Promise<AdminCapabilities | undefined>
+	/** what it works with in a schema (a gateway with roles of λORM by schema) */
+	scope? (schema: string): Promise<SchemaScope>
+	/** its session works with this role of λORM (view.role) and this stage in a schema; {} forgets the choice */
+	choose? (schema: string, choice: { view?: string, stage?: string }): Promise<void>
 	readSchema (schema: string): Promise<{ text: string, version: string }>
 	/** the history of a schema, the newest first (a gateway that keeps it: 4.1.0) */
 	history? (schema: string, query?: SchemaHistoryQuery): Promise<{ items: SchemaChange[], nextCursor?: string }>

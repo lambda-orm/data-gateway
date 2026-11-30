@@ -1,4 +1,4 @@
-import { AdminApiPort, AdminCapabilities, SchemaChange, SchemaHistoryQuery, CommandName, CommandPreview, CommandsSummary, ExpressionCheck, ExpressionLanguage, Job, SchemaIssue, SchemaPatch, SchemaVariable, StageRouting, WorkbenchProblem, CodeParts } from '../application/ports'
+import { AdminApiPort, AdminCapabilities, SchemaChange, SchemaHistoryQuery, CommandName, CommandPreview, CommandsSummary, ExpressionCheck, ExpressionLanguage, Job, SchemaIssue, SchemaPatch, SchemaVariable, StageRouting, WorkbenchProblem, CodeParts, SchemaScope } from '../application/ports'
 import { SavedItem } from '../domain/savedItems'
 import { GatewayRequestError, HeadersProvider } from './restQueryApi'
 
@@ -16,10 +16,10 @@ export class RestAdminApi implements AdminApiPort {
 		this.baseUrl = baseUrl.replace(/\/+$/, '')
 	}
 
-	private async request (path: string, init: { method?: string, body?: unknown, headers?: Record<string, string> } = {}): Promise<{ status: number, body: any }> {
+	private async request (path: string, init: { method?: string, body?: unknown, headers?: Record<string, string> } = {}, under = '/admin'): Promise<{ status: number, body: any }> {
 		const headers: Record<string, string> = { ...(await this.headers()), ...init.headers }
 		if (init.body !== undefined) headers['content-type'] = 'application/json'
-		const response = await this.fetcher(`${this.baseUrl}/admin${path}`, {
+		const response = await this.fetcher(`${this.baseUrl}${under}${path}`, {
 			method: init.method ?? (init.body !== undefined ? 'POST' : 'GET'),
 			headers,
 			body: init.body !== undefined ? JSON.stringify(init.body) : undefined
@@ -30,6 +30,17 @@ export class RestAdminApi implements AdminApiPort {
 		try { body = text ? JSON.parse(text) : undefined } catch { body = undefined }
 		if (!response.ok) throw new GatewayRequestError(response.status, body?.error ?? `HTTP ${response.status}`, body?.message ?? (text || response.statusText), body?.code, body?.suggestions, body?.details)
 		return { status: response.status, body }
+	}
+
+	/** what it works with in a schema: its whoami (GET /{schema}/whoami) */
+	public async scope (schema: string): Promise<SchemaScope> {
+		const body = (await this.request(`${schema ? `/${schema.split('/').map(encodeURIComponent).join('/')}` : ''}/whoami`, {}, '')).body ?? {}
+		return { view: body.view, views: body.views, stage: body.stage, stages: body.stages }
+	}
+
+	/** its session works with this role and stage in a schema (PUT /sessions/current/schemas/{schema}) */
+	public async choose (schema: string, choice: { view?: string, stage?: string }): Promise<void> {
+		await this.request(`/sessions/current/schemas/${schemaSegment(schema)}`, { method: 'PUT', body: choice }, '')
 	}
 
 	public async capabilities (): Promise<AdminCapabilities | undefined> {

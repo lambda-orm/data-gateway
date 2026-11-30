@@ -204,11 +204,13 @@ export class AuthorizationCatalog implements RoleGrantsPort, SchemaActionsPort, 
 		}
 	}
 
+	/** its roles of λORM in a schema, by the name of the role (the first, the one it works with when it doesn't choose) */
 	public grantsOf (principal: Principal, schema: string): RoleGrant[] {
 		return grantsFor(principal, roles => roles
 			.filter(r => this.splitRole(r)?.schema === schema)
 			.map(r => this.grantOf(r))
-			.filter((g): g is RoleGrant => g !== undefined))
+			.filter((g): g is RoleGrant => g !== undefined)
+			.sort((a, b) => fullView(a.view).localeCompare(fullView(b.view))))
 	}
 
 	/**
@@ -272,7 +274,13 @@ export const inSchemaOf = (principal: Principal, grants: RoleGrant[]): Principal
 }
 
 /**
- * The principal the edge sends to a schema: its role there (the facade of the schema chooses the stage with it) and,
- * until it does, what it gives whatever the stage
+ * The principal the edge sends to a schema: its roles there and what it chose there (a session); the facade of the
+ * schema chooses with them its role and its stage, and until it does, what they give whatever the stage
  */
-export const grantedIn = (principal: Principal, grants: RoleGrant[]): Principal => ({ ...inSchemaOf(principal, grants), grants })
+export const grantedIn = (principal: Principal, grants: RoleGrant[], schema?: string): Principal => {
+	const choice = schema !== undefined ? principal.choices?.[schema] : undefined
+	return { ...inSchemaOf(principal, grants), grants, ...(choice ? { choice } : {}) }
+}
+
+/** the name of a role of λORM as λORM lists it: default is default.owner */
+export const fullView = (view: string): string => view === 'default' ? 'default.owner' : view

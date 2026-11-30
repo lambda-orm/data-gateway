@@ -182,7 +182,8 @@ export const UsersPage: React.FC<{ client: ManagementClient, refresh: number, on
 interface UserDraft {
 	name: string
 	/** by schema, its role of λORM ('' none) */
-	schemaRoles: Record<string, string>
+	/** by schema, its roles of λORM (view.role) */
+	schemaRoles: Record<string, string[]>
 	/** its roles of the administration */
 	roles: string[]
 	context: string
@@ -222,13 +223,13 @@ export const UserPage: React.FC<{ client: ManagementClient, name?: string, refre
 	const [newKey, setNewKey] = useState('')
 	const [created, setCreated] = useState<{ name: string, value: string }>()
 	const paths = [...new Set(known)]
-	/** its role of λORM in a schema, of a list of names */
-	const roleOf = (path: string, list: string[]) => list.map(r => isAdminRole(r) ? undefined : splitIn(r, known)).find(q => q?.schema === path)?.name
+	/** its roles of λORM in a schema, of a list of names, by name (the first, the one it works with unless it chooses) */
+	const rolesIn = (path: string, list: string[]) => list.map(r => isAdminRole(r) ? undefined : splitIn(r, known)).filter(q => q?.schema === path).map(q => q!.name).sort()
 	const startEditing = () => {
 		const c = user?.config
 		setDraft({
 			name: name ?? '',
-			schemaRoles: Object.fromEntries(paths.map(p => [p, roleOf(p, c?.roles ?? []) ?? ''])),
+			schemaRoles: Object.fromEntries(paths.map(p => [p, rolesIn(p, c?.roles ?? [])])),
 			roles: (c?.roles ?? []).filter(isAdminRole),
 			context: contextText(c?.context),
 			password: '',
@@ -247,7 +248,7 @@ export const UserPage: React.FC<{ client: ManagementClient, name?: string, refre
 			const context = contextOf(draft.context)
 			const config = {
 				// its roles of the administration, its role in each schema, and those of schemas it doesn't serve now
-				roles: [...draft.roles, ...Object.entries(draft.schemaRoles).filter(([, v]) => v).map(([p, v]) => qualified(p, v)), ...(user?.config?.roles ?? []).filter(r => !isAdminRole(r) && !splitIn(r, known))],
+				roles: [...draft.roles, ...Object.entries(draft.schemaRoles).flatMap(([p, list]) => list.map(v => qualified(p, v))), ...(user?.config?.roles ?? []).filter(r => !isAdminRole(r) && !splitIn(r, known))],
 				...(context ? { context } : {}),
 				...(draft.noPassword ? { password: null } : draft.password ? { password: draft.password } : {}),
 				...(name ? { keys: draft.keys } : {})
@@ -291,11 +292,11 @@ export const UserPage: React.FC<{ client: ManagementClient, name?: string, refre
 					<thead><tr><th>{t.schema}</th><th>{s.roleName}</th></tr></thead>
 					<tbody>
 						{paths.map(p => {
-							const its = roleOf(p, c.roles)
+							const its = rolesIn(p, c.roles)
 							return (
 								<tr key={p} aria-label={p || '/'}>
 									<td><strong>{p || '/'}</strong></td>
-									<td>{its ?? <span className="dg-muted">{s.noRole}</span>}</td>
+									<td>{its.length ? its.join(', ') : <span className="dg-muted">{s.noRole}</span>}</td>
 								</tr>
 							)
 						})}
@@ -331,12 +332,14 @@ export const UserPage: React.FC<{ client: ManagementClient, name?: string, refre
 				{paths.map(p => (
 					<div key={p} className="dg-schema-scope" aria-label={p || '/'}>
 						<strong>{p || '/'}</strong>
-						<label>{s.roleName}
-							<select aria-label={`${p || '/'} ${s.roleName}`} value={draft.schemaRoles[p] ?? ''} onChange={e => setDraft({ ...draft, schemaRoles: { ...draft.schemaRoles, [p]: e.target.value } })}>
-								<option value="">— ({s.noRole})</option>
-								{[...new Set([...rolesOf(p), ...(draft.schemaRoles[p] ? [draft.schemaRoles[p]] : [])])].map(v => <option key={v} value={v}>{v}</option>)}
-							</select>
-						</label>
+						<div>
+							{[...new Set([...rolesOf(p), ...(draft.schemaRoles[p] ?? [])])].sort().map(v => (
+								<label key={v} className="dg-check">
+									<input type="checkbox" aria-label={`${p || '/'} ${v}`} checked={(draft.schemaRoles[p] ?? []).includes(v)}
+										onChange={e => setDraft({ ...draft, schemaRoles: { ...draft.schemaRoles, [p]: toggled(draft.schemaRoles[p] ?? [], v, e.target.checked).sort() } })} /> {v}
+								</label>
+							))}
+						</div>
 					</div>
 				))}
 			</fieldset>

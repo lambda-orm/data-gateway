@@ -360,14 +360,17 @@ export const MeCard: React.FC<{ client: ManagementClient, fallback?: React.React
 					<thead><tr><th>{t.schema}</th><th>{s.viewRole}</th><th>{s.stageInUse}</th><th>{s.stages}</th><th>{s.actions}</th></tr></thead>
 					<tbody>
 						{schemas.map(path => {
-							const role = me.value!.schemas.find(x => x.path === path)?.roles[0]
+							const roles = me.value!.schemas.find(x => x.path === path)?.roles ?? []
 							const w = here[path]
-							const name = fullName(w?.view ?? role?.name)
+							const name = fullName(w?.view ?? roles[0]?.name)
+							// the one it works with (what it chose, else its first), and its other roles there
+							const role = roles.find(r => fullName(r.name) === name) ?? roles[0]
+							const others = roles.map(r => fullName(r.name)).filter(r => r !== name)
 							return (
 								<tr key={path} aria-label={path || '/'}>
 									<td><strong>{path || '/'}</strong></td>
 									<td>{name
-										? <><code className="dg-chip">{name}</code> <span className="dg-muted">{fill(s.viewAndRole, { view: name.split('.')[0], role: name.split('.')[1] ?? '—' })}</span></>
+										? <><code className="dg-chip">{name}</code> <span className="dg-muted">{fill(s.viewAndRole, { view: name.split('.')[0], role: name.split('.')[1] ?? '—' })}</span>{others.length > 0 && <span className="dg-muted"> · {others.join(', ')}</span>}</>
 										: <span className="dg-muted" title={w?.refused}>{s.noRole}</span>}</td>
 									<td>{w?.stage ?? '—'}</td>
 									<td>{w?.stages?.join(', ') ?? (role ? (role.stages.length ? role.stages.map(x => x === '*' ? s.everyStage : x).join(', ') : s.schemaStage) : '—')}</td>

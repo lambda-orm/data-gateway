@@ -70,11 +70,19 @@ const chooseStage = (asked: string | undefined, allowed: string[], principal: st
 	return allowed[0]
 }
 
-/** Its role in a schema: one (docs/DATA_GATEWAY_AUTHORIZATION.md §3.4); none or two, 403 */
-export const theGrant = (principal: string, grants: readonly RoleGrant[], schema: string): RoleGrant => {
+/** default and default.owner are the same role of λORM */
+const sameView = (a: string, b: string): boolean => a === b || (['default', 'default.owner'].includes(a) && ['default', 'default.owner'].includes(b))
+
+/**
+ * The role it works with in a schema (docs/DATA_GATEWAY_AUTHORIZATION.md §4): the one it asks for (options.view) if it
+ * is one of its roles there, else the one it chose (its session) if it still has it, else the first of them, by name. A
+ * view it doesn't have changes nothing (R2: a client that sends one by default, as default); none of its own, 403.
+ */
+export const chooseGrant = (principal: string, grants: readonly RoleGrant[], schema: string, asked?: string, chosen?: string): RoleGrant => {
 	if (!grants.length) throw new GatewayError(403, 'ForbiddenError', `"${principal}" has no role of the schema "${schema || '/'}"`)
-	if (grants.length > 1) {
-		throw new GatewayError(403, 'ForbiddenError', `"${principal}" has two roles of the schema "${schema || '/'}" (${grants.map(g => g.view).join(', ')}): one by schema`)
+	for (const wanted of [asked, chosen]) {
+		const found = wanted ? grants.find(g => sameView(g.view, wanted)) : undefined
+		if (found) return found
 	}
 	return grants[0]
 }

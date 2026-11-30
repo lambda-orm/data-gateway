@@ -79,8 +79,8 @@ describe('the scope of a request in a schema', () => {
 		expect(resolveScope('ana', owner, {}, schema).access).toEqual({ '*': { read: true, write: true } })
 	})
 
-	test('the facade: its role in this schema (none or two, 403); the stage asked; never the view of the client', () => {
-		expect(askedOf('execute', [{ query: 'x', options: { view: 'support', stage: 'reporting' } }])).toEqual({ stage: 'reporting' })
+	test('the facade: its roles in this schema (none, 403); the one it asks for or chose, else its first; the stage asked', () => {
+		expect(askedOf('execute', [{ query: 'x', options: { view: 'support', stage: 'reporting' } }])).toEqual({ stage: 'reporting', view: 'support' })
 		expect(askedOf('stageExport', ['staging'])).toEqual({ stage: 'staging' })
 		expect(contextAskedOf('execute', [{ query: 'x', options: JSON.stringify({ context: { locationId: 7 } }) }])).toEqual({ locationId: 7 })
 		expect(contextAskedOf('query', ['q', { options: { context: { a: 1 } } }])).toEqual({ a: 1 })
@@ -88,13 +88,23 @@ describe('the scope of a request in a schema', () => {
 		const ana = { ...principal('ana', []), roles: ['shop.crm.company'], grants: [company] }
 		const scoped = scopes.principal(ana, { stage: 'reporting' })
 		expect(scoped).toMatchObject({ view: 'crm.company', stage: 'reporting', maxRows: 100, access: { Customers: { read: true, write: true } } })
-		// idempotent: a scoped principal keeps its grants
-		expect(scopes.principal(scoped, {}).stage).toBe('default')
+		// idempotent: a scoped principal keeps its grants and what it works with
+		expect(scopes.principal(scoped, {}).stage).toBe('reporting')
+		expect(scopes.principal(scoped, { stage: 'default' }).stage).toBe('default')
 		expect(() => scopes.principal({ ...ana, grants: [] }, {})).toThrow(expect.objectContaining({ status: 403, message: '"ana" has no role of the schema "shop"' }))
-		expect(() => scopes.principal({ ...ana, grants: [company, auditor] }, {})).toThrow(expect.objectContaining({ status: 403, message: expect.stringContaining('two roles of the schema "shop" (crm.company, crm.auditor)') }))
+		// several roles: the one it asks for (options.view), the one its session chose, else its first (by name, the catalog sorts them)
+		const both = { ...ana, grants: [auditor, company] }
+		expect(scopes.principal(both, {}).view).toBe('crm.auditor')
+		expect(scopes.principal(both, { view: 'crm.company' }).view).toBe('crm.company')
+		expect(scopes.principal({ ...both, choice: { view: 'crm.company', stage: 'reporting' } }, {})).toMatchObject({ view: 'crm.company', stage: 'reporting' })
+		// a view it doesn't have changes nothing (R2)
+		expect(scopes.principal(both, { view: 'crm.nobody' }).view).toBe('crm.auditor')
+		// what a session chose and is no longer its own: its first
+		expect(scopes.principal({ ...both, choice: { view: 'crm.nobody' } }, {}).view).toBe('crm.auditor')
+		expect(scopes.describe({ ...both, choice: { view: 'crm.company' } })).toMatchObject({ view: 'crm.company', views: ['crm.auditor', 'crm.company'], stage: 'default', stages: ['default', 'reporting'] })
 		// a principal of its own (adapter none, a test): its permissions, every stage and entity, the role of the schema
 		expect(scopes.principal(principal('anonymous', ['read']), {})).toMatchObject({ view: 'public', stage: 'default', access: { '*': { read: true, write: false } } })
-		expect(scopes.describe(ana)).toMatchObject({ view: 'crm.company', stage: 'default', stages: ['default', 'reporting'], roles: ['shop.crm.company'] })
+		expect(scopes.describe(ana)).toMatchObject({ view: 'crm.company', views: ['crm.company'], stage: 'default', stages: ['default', 'reporting'], roles: ['shop.crm.company'] })
 		const options = requestOptions({ stage: 'staging', view: 'x', allowDestructive: true, maxRows: 9000 }, { principal: scoped, transport: 'http' }, 'crm.company')
 		expect(options).toMatchObject({ stage: 'reporting', view: 'crm.company', maxRows: 100 })
 		expect(options).not.toHaveProperty('allowDestructive')
@@ -191,8 +201,9 @@ describe('the catalog', () => {
 		const basic = new BasicAuthenticator(catalog)
 		expect((await basic.authenticate({ authorization: 'Basic ' + Buffer.from('carla:c-pass').toString('base64') })).principal?.name).toBe('carla')
 		expect((catalog.user('carla')!.password ?? '').startsWith('scrypt$')).toBe(true)
-		// two roles of a schema: 400
-		await expect(admin.putUser(boss, 'carla', { roles: ['iot.iot.auditor', 'iot.default'] })).rejects.toMatchObject({ status: 400, message: expect.stringContaining('two roles of the schema "iot"') })
+		// several roles of a schema: it chooses one
+		await admin.putUser(boss, 'carla', { roles: ['iot.iot.auditor', 'iot.default'] })
+		expect(catalog.grantsOf({ ...principal('carla', []), roles: ['iot.iot.auditor', 'iot.default'] }, 'iot').map(g => g.view)).toEqual(['default', 'iot.auditor'])
 		// a key: its value only now, the state keeps its hash
 		const key = await admin.createKey(boss, 'carla', 'ci')
 		expect(key.value).toMatch(/^dgk_/)

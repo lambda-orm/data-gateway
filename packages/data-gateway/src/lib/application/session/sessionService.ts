@@ -1,6 +1,6 @@
 import { AuditPort, ClockPort, LoggerPort } from '../ports/output/supportPorts'
 import { SessionSecretsPort, SessionStorePort } from '../ports/output/sessionPorts'
-import { endOf, listed, ListedSession, Session, SessionClient, SessionEnd, SessionSettings } from '../../domain/session/session'
+import { endOf, listed, ListedSession, SchemaChoice, Session, SessionClient, SessionEnd, SessionSettings } from '../../domain/session/session'
 import { Principal, principal as principalOf } from '../../domain/auth/principal'
 import { forbidden, GatewayError, notFound } from '../../domain/errors/gatewayError'
 import { SessionAuditEntry } from '../../domain/audit/auditEntry'
@@ -71,6 +71,9 @@ export class SessionService {
 	 */
 	public currentOf?: (principal: Principal) => Principal | undefined
 
+	/** the roles of λORM (view.role) a principal has in a schema: what it may choose there (docs/DATA_GATEWAY_AUTHORIZATION.md §4) */
+	public rolesIn?: (principal: Principal, schema: string) => string[]
+
 	/** a session that can't be used any more, ended in this replica (logout, revoked, limit): its WebSocket closes now */
 	public readonly ended = new Listeners<{ id: string, error: GatewayError }>()
 
@@ -132,7 +135,7 @@ export class SessionService {
 			if (ip) session.ip = ip
 		}
 		const who = principalOf(session.credential, session.permissions)
-		const kept: Principal = { ...who, ...(session.context ? { context: session.context } : {}), ...(session.via ? { via: session.via as Principal['via'] } : {}), ...(session.roles ? { roles: session.roles } : {}) }
+		const kept: Principal = { ...who, ...(session.context ? { context: session.context } : {}), ...(session.via ? { via: session.via as Principal['via'] } : {}), ...(session.roles ? { roles: session.roles } : {}), ...(session.choices ? { choices: session.choices } : {}) }
 		// a user removed: its sessions end with it
 		const current = this.currentOf ? this.currentOf(kept) : kept
 		if (!current) throw sessionRequired()
@@ -173,6 +176,35 @@ export class SessionService {
 	/** The sessions with a WebSocket of events open in this replica, said to the others (every 15 s, and on a change) */
 	public async presence (ids: string[]): Promise<void> {
 		await this.store.markConnected(this.replica, ids, this.clock.now().toISOString())
+	}
+
+	/**
+	 * What the session works with in a schema (docs/DATA_GATEWAY_AUTHORIZATION.md §4): one of its roles of λORM there
+	 * (view.role; another, 403) and a stage, which the schema checks against that role when it is used. Without a view,
+	 * what it had chosen is forgotten: the first of its roles, by name.
+	 */
+	public async choose (auth: Authenticated, schema: string, choice: { view?: unknown, stage?: unknown }): Promise<Record<string, SchemaChoice>> {
+		const text = (value: unknown, key: string): string | undefined => {
+			if (value === undefined || value === null || value === '') return undefined
+			if (typeof value !== 'string' || value.length > 200) throw new GatewayError(400, 'ValidationError', `${key} is a name`)
+			return value
+		}
+		const view = text(choice?.view, 'view')
+		const stage = text(choice?.stage, 'stage')
+		if (view && this.rolesIn) {
+			const roles = this.rolesIn(auth.principal, schema)
+			const same = (a: string, b: string) => a === b || (['default', 'default.owner'].includes(a) && ['default', 'default.owner'].includes(b))
+			if (!roles.some(r => same(r, view))) {
+				throw new GatewayError(403, 'ForbiddenError', `"${auth.principal.name}" has no role ${view} in the schema "${schema || '/'}" (${roles.join(', ') || 'none'})`)
+			}
+		}
+		const current = (await this.store.byId(auth.session.id))?.choices ?? auth.session.choices ?? {}
+		const choices = { ...current }
+		if (view || stage) choices[schema] = { ...(view ? { view } : {}), ...(stage ? { stage } : {}) }
+		else delete choices[schema]
+		await this.store.setChoices(auth.session.id, choices)
+		auth.session.choices = choices
+		return choices
 	}
 
 	/** What the IDE is looking at (session.activity); orientative, not audit */

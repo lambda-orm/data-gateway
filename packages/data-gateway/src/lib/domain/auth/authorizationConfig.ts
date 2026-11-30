@@ -206,23 +206,17 @@ export const readSchemaAuthorization = (raw: unknown, at: string, issues: string
 }
 
 /**
- * What the users say of the rest: their roles of schemas the gateway has (one by schema), a key of one user only. issues
- * stop the gateway; warnings are said (a role may come from the state of the gateway).
+ * What the users say of the rest: their roles of schemas the gateway has, a key of one user only. issues stop the
+ * gateway; warnings are said (a role may come from the state of the gateway).
  */
 export const crossCheck = (authorization: AuthorizationConfig, schemas: Record<string, SchemaAuthorizationConfig | undefined> | undefined, issues: string[], warnings: string[], complete = true): void => {
 	const paths = Object.keys(schemas ?? {})
 	for (const [name, user] of Object.entries(authorization.users)) {
 		const missing = user.roles.filter(role => isAdminRole(role) && !authorization.roles[role])
 		if (missing.length) warnings.push(`the user "${name}" has the roles ${missing.join(', ')}, which the configuration doesn't have (they may come from the state of the gateway)`)
-		if (!schemas) continue
-		const bySchema = new Map<string, string[]>()
+		if (!schemas || !complete) continue
 		for (const role of user.roles.filter(r => !isAdminRole(r))) {
-			const q = splitRole(role, paths)
-			if (!q) { if (complete) warnings.push(`the user "${name}" has the role ${role}, of a schema orm.schemas doesn't have`); continue }
-			bySchema.set(q.schema, [...(bySchema.get(q.schema) ?? []), q.name])
-		}
-		for (const [schema, list] of bySchema) {
-			if (list.length > 1) issues.push(`the user "${name}" has two roles of the schema "${schema || '/'}" (${list.join(', ')}): one by schema`)
+			if (!splitRole(role, paths)) warnings.push(`the user "${name}" has the role ${role}, of a schema orm.schemas doesn't have`)
 		}
 	}
 	const owners = new Map<string, string>()

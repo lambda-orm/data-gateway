@@ -206,7 +206,7 @@ export class SchemaRouter implements SchemaDirectoryPort {
 					target,
 					op,
 					args,
-					principal: ctx ? toWire(this.grants ? grantedIn(ctx.principal, this.grants.grantsOf(ctx.principal, path)) : ctx.principal) : undefined,
+					principal: ctx ? toWire(this.grants ? grantedIn(ctx.principal, this.grants.grantsOf(ctx.principal, path), path) : ctx.principal) : undefined,
 					transport: ctx?.transport ?? 'edge',
 					deadline: Date.now() + waitMs,
 					trace: this.tracing.carrier()

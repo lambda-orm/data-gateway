@@ -3,7 +3,7 @@ import path from 'path'
 import crypto from 'crypto'
 import { DatabaseSync } from 'node:sqlite'
 import { SessionSecretsPort, SessionStorePort } from '../../../application/ports/output/sessionPorts'
-import { Session } from '../../../domain/session/session'
+import { SchemaChoice, Session } from '../../../domain/session/session'
 
 /**
  * The sessions in the SQLite of the volume (<orm.workspacePath>/.data-gateway/state.sqlite, next to the state of the
@@ -56,7 +56,7 @@ export class SqliteSessionStore implements SessionStorePort {
 			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(session.id, tokenHash, session.credential, JSON.stringify(session.permissions),
 			session.createdAt, session.lastSeenAt, session.expiresAt, session.ip ?? null,
 			session.client ? JSON.stringify(session.client) : null, session.activity ? JSON.stringify(session.activity) : null,
-			session.context ? JSON.stringify(session.context) : null, session.via ? JSON.stringify({ via: session.via }) : null, session.roles ? JSON.stringify(session.roles) : null)
+			session.context ? JSON.stringify(session.context) : null, viewColumn(session), session.roles ? JSON.stringify(session.roles) : null)
 	}
 
 	public async byTokenHash (tokenHash: string): Promise<Session | undefined> {
@@ -85,6 +85,12 @@ export class SqliteSessionStore implements SessionStorePort {
 
 	public async setActivity (id: string, activity: { schema?: string, tab?: string }): Promise<void> {
 		this.open().prepare('UPDATE sessions SET activity = ? WHERE id = ?').run(JSON.stringify(activity), id)
+	}
+
+	public async setChoices (id: string, choices: Record<string, SchemaChoice>): Promise<void> {
+		const row = this.open().prepare('SELECT view FROM sessions WHERE id = ?').get(id) as { view?: string } | undefined
+		if (!row) return
+		this.open().prepare('UPDATE sessions SET view = ? WHERE id = ?').run(viewColumn({ ...viewsOf(row.view), choices }), id)
 	}
 
 	public async markConnected (replica: string, ids: string[], at: string): Promise<void> {
@@ -185,6 +191,11 @@ export class MemorySessionStore implements SessionStorePort {
 		if (entry) entry.session.activity = { ...activity }
 	}
 
+	public async setChoices (id: string, choices: Record<string, SchemaChoice>): Promise<void> {
+		const entry = this.sessions.get(id)
+		if (entry) entry.session.choices = JSON.parse(JSON.stringify(choices))
+	}
+
 	public async markConnected (replica: string, ids: string[], at: string): Promise<void> {
 		this.connections.set(replica, { ids: [...ids], at })
 	}
@@ -212,12 +223,17 @@ export class NodeSessionSecrets implements SessionSecretsPort {
 	public id (): string { return `s_${crypto.randomBytes(12).toString('base64url')}` }
 }
 
-/** what the column view keeps: { via } (JSON; before, also the views of its user) */
-export const viewsOf = (raw: unknown): { via?: string } => {
+/** what the column view keeps: { via, choices } (JSON; before, also the views of its user) */
+export const viewsOf = (raw: unknown): { via?: string, choices?: Record<string, SchemaChoice> } => {
 	try {
 		const value = typeof raw === 'string' ? JSON.parse(raw) : undefined
 		return {
-			...(typeof value?.via === 'string' ? { via: value.via } : {})
+			...(typeof value?.via === 'string' ? { via: value.via } : {}),
+			...(value?.choices && typeof value.choices === 'object' && !Array.isArray(value.choices) ? { choices: value.choices } : {})
 		}
 	} catch { return {} }
 }
+
+/** the column view of a session: how it came in and what it chose in each schema (JSON), or null */
+export const viewColumn = (session: { via?: string, choices?: Record<string, SchemaChoice> }): string | null =>
+	session.via || session.choices ? JSON.stringify({ ...(session.via ? { via: session.via } : {}), ...(session.choices ? { choices: session.choices } : {}) }) : null

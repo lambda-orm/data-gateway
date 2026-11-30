@@ -112,17 +112,21 @@ la API key.
 
 Una API key por usuario (`X-Api-Key`), de desarrollo: públicas.
 
-| Usuario | Rol en `ilusor` (una `vista.rol` de λORM) | Contexto | API key |
+| Usuario | Roles en `ilusor` (`vista.rol` de λORM) | Contexto | API key |
 | --- | --- | --- | --- |
-| `owner` | `ilusor.default` (todo) + `gateway_admin` | — | `5a0731a647d983960e96532c1610daae3fddf68d2efa7959` |
-| `admin` | `ilusor.crm.admin` + `gateway_admin` | — | `5a6521afda1912251399c5cf9c81c55d722f88106b1026af` |
+| `owner` | `default.owner` (todo), `catalog.admin`, `crm.admin`, `iot.supervisor` + `gateway_admin` | — | `5a0731a647d983960e96532c1610daae3fddf68d2efa7959` |
+| `admin` | `catalog.admin`, `crm.admin`, `iot.supervisor` + `gateway_admin` | — | `5a6521afda1912251399c5cf9c81c55d722f88106b1026af` |
 | `guest` | `ilusor.catalog.auditor` (solo lectura) | — | `38754264d90b588fcf211a0741699bbd156167a87ee7d3ec` |
-| `company` | `ilusor.crm.company` | `companyId` de Reformas Cantábrico SL | `0825e56ac97f8e4aac323bd4ac054cdc211e224fa25290f3` |
+| `company` | `catalog.auditor`, `crm.company` | `companyId` de Reformas Cantábrico SL | `0825e56ac97f8e4aac323bd4ac054cdc211e224fa25290f3` |
 | `installator` | `ilusor.crm.installator` | `companyId`, `installatorId` (su empresa) | `5da81000210155c078415ee16fe38dc5725fcd69e22623fc` |
 | `customer` | `ilusor.crm.customer` | `companyId`, `customerId` de Andrés López | `0b6ec28bc9b45692f0fd326127163d66ffa43e33d6e4ab6b` |
 | `iot-customer` | `ilusor.iot.customer` | `customerId` de Andrés López; `locationId`, en cada pedido | `7c3e9a41d05b28f6e1a4c97d3b2f80e5a6d1c4b9e7f20a38` |
 
-Qué ve cada uno (`Customers.map(p => ({ n: count(1) }))`):
+Con varios roles, trabaja con **el primero por nombre** (`company`: `catalog.auditor`) hasta que elige otro: en el
+IDE, en la pestaña del schema (los combos **View** y **Stage**), y el árbol lo muestra al lado del nombre del schema
+(`crm.company · default`); por REST, en cada pedido con `options.view` (`{"query": …, "options": {"view": "crm.company"}}`).
+
+Qué ve cada uno con `crm` (`Customers.map(p => ({ n: count(1) }))`, con `options.view` del rol de `crm` de cada uno):
 
 | Usuario | Respuesta |
 | --- | --- |
@@ -133,7 +137,7 @@ Qué ve cada uno (`Customers.map(p => ({ n: count(1) }))`):
 ```bash
 B=http://127.0.0.1:19790/ilusor
 q () { curl -s $B/execute -H "X-Api-Key: $1" -H 'Content-Type: application/json' -d "$2"; echo; }
-q 0825e56ac97f8e4aac323bd4ac054cdc211e224fa25290f3 '{"query":"Customers.map(p => ({ n: count(1) }))"}'
+q 0825e56ac97f8e4aac323bd4ac054cdc211e224fa25290f3 '{"query":"Customers.map(p => ({ n: count(1) }))","options":{"view":"crm.company"}}'
 # [{"n":6}]
 curl -s $B/whoami -H 'X-Api-Key: 0825e56ac97f8e4aac323bd4ac054cdc211e224fa25290f3'
 # su rol (view: crm.company), su stage, y lo que lee y escribe por entidad (access)

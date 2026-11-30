@@ -126,7 +126,7 @@ describe('config reader', () => {
 			})
 		})
 
-		test('what goes where: the actions by kind of role, a role of λORM by its name, one role by schema', () => {
+		test('what goes where: the actions by kind of role, a role of λORM by its name, several roles by schema', () => {
 			const issuesOf = (raw: any) => read({ ...base, ...raw }).issues
 			const inShop = (authorization: any) => issuesOf({ orm: { workspacePath: '/w', schemas: [{ path: 'shop', authorization }] } })
 			expect(issuesOf({ authorization: { roles: { admin: { actions: ['script'] } } } }))
@@ -143,8 +143,8 @@ describe('config reader', () => {
 				'orm.schemas "shop".authorization.context.locationId.query must be the query that says whether the value is of who calls (with value and context)',
 				'orm.schemas "shop".authorization.context.locationId.ttl must be the seconds its answer is kept (an integer, 0 or more)'
 			])
-			expect(issuesOf({ orm: { workspacePath: '/w', schemas: [{ path: 'shop' }] }, authorization: { users: { ana: { roles: ['shop.crm.a', 'shop.crm.b'] } } } }))
-				.toEqual(['the user "ana" has two roles of the schema "shop" (crm.a, crm.b): one by schema'])
+			// several roles of λORM in a schema: it chooses which one it works with
+			expect(issuesOf({ orm: { workspacePath: '/w', schemas: [{ path: 'shop' }] }, authorization: { users: { ana: { roles: ['shop.crm.a', 'shop.crm.b'] } } } })).toEqual([])
 			expect(issuesOf({ authorization: { users: { ana: { view: 'sales', roles: [] } } } })[0]).toMatch(/users.ana.view: the view is part of the role/)
 			expect(issuesOf({ authorization: { users: { ana: { roles: ['shop.'] } } } }))
 				.toEqual(['authorization.users.ana.roles: "shop." is not <schema>.<view>.<role> nor a role of the administration'])

@@ -1,5 +1,5 @@
 import { Principal } from '../../domain/auth/principal'
-import { resolveScope, SchemaScope, stagesOf, theGrant } from '../../domain/auth/roles'
+import { chooseGrant, resolveScope, SchemaScope, stagesOf } from '../../domain/auth/roles'
 import { CommandOperation, CONTEXT_FREE_OPERATIONS, GATEWAY_OPERATIONS, MCP_OPERATIONS } from '../../domain/runtime/channelProtocol'
 import { DataGatewayPort, RequestContext, ScopeInfo } from '../ports/input/dataGatewayPort'
 import { McpServerPort } from '../ports/input/mcpServerPort'
@@ -7,8 +7,11 @@ import { grantsFor } from './authorizationCatalog'
 import { ClientContext } from './clientContext'
 import { toolError } from '../mcp/resultSerializer'
 
-/** What the client asked for: its stage (in the options of its request, or the stage of a command); never its view */
-export interface Asked { stage?: string }
+/**
+ * What the client asked for: its stage (in the options of its request, or the stage of a command) and its role of λORM
+ * (options.view: one of its roles in the schema)
+ */
+export interface Asked { stage?: string, view?: string }
 
 const optionsOf = (raw: unknown): Record<string, unknown> => {
 	if (typeof raw === 'string') {
@@ -20,7 +23,7 @@ const text = (value: unknown): string | undefined => typeof value === 'string' &
 
 const askedIn = (options: unknown): Asked => {
 	const o = optionsOf(options)
-	return text(o.stage) ? { stage: text(o.stage) } : {}
+	return { ...(text(o.stage) ? { stage: text(o.stage) } : {}), ...(text(o.view) ? { view: text(o.view) } : {}) }
 }
 
 /** The operations of the facade whose first argument after ctx is a stage */
@@ -57,21 +60,31 @@ export class ScopeResolver {
 	// eslint-disable-next-line no-useless-constructor
 	constructor (private readonly schema: () => SchemaOfScope) {}
 
-	private grantOf (who: Principal, schema: SchemaOfScope) {
-		return theGrant(who.name, grantsFor(who, () => [], schema.view ?? 'default'), schema.path)
+	/** its roles here, and the one it works with: the one it asks for, the one it chose, else its first */
+	private grantOf (who: Principal, schema: SchemaOfScope, asked: Asked) {
+		const grants = grantsFor(who, () => [], schema.view ?? 'default')
+		return { grants, grant: chooseGrant(who.name, grants, schema.path, asked.view, who.choice?.view) }
+	}
+
+	/** the stage: the one it asks for; else the one it chose, if its role has it */
+	private stageOf (who: Principal, asked: Asked, allowed: string[]): Asked {
+		if (asked.stage) return asked
+		const chosen = who.choice?.stage
+		return chosen && allowed.includes(chosen) ? { ...asked, stage: chosen } : asked
 	}
 
 	public principal (who: Principal, asked: Asked): Principal {
 		const schema = this.schema()
-		const grant = this.grantOf(who, schema)
-		const grants = [grant]
-		const scope = resolveScope(who.name, grant, asked, schema)
+		const { grants, grant } = this.grantOf(who, schema, asked)
+		const scope = resolveScope(who.name, grant, this.stageOf(who, asked, stagesOf(grant, schema)), schema)
 		const rest: Record<string, unknown> = { ...who }
 		delete rest.maxRows
 		delete rest.approval
 		return {
 			...rest as unknown as Principal,
 			grants,
+			// what it works with, kept: scoped again (a use case of another), the same
+			choice: { view: grant.view, stage: scope.stage },
 			permissions: new Set(scope.permissions),
 			access: scope.access,
 			view: scope.view,
@@ -81,13 +94,14 @@ export class ScopeResolver {
 		}
 	}
 
-	/** where who calls works without choosing, and every stage its role lets it choose */
+	/** where who calls works (what it chose, or its first role and stage), and every role and stage it may choose */
 	public describe (who: Principal): ScopeInfo {
 		const schema = this.schema()
-		const grant = this.grantOf(who, schema)
-		const scope = resolveScope(who.name, grant, {}, schema)
+		const { grants, grant } = this.grantOf(who, schema, {})
 		const stages = stagesOf(grant, schema)
-		return { view: scope.view, stage: scope.stage, stages, permissions: scope.permissions, access: scope.access, roles: scope.roles, ...(scope.maxRows !== undefined ? { maxRows: scope.maxRows } : {}) }
+		const scope = resolveScope(who.name, grant, this.stageOf(who, {}, stages), schema)
+		const views = grants.map(g => g.view === 'default' ? 'default.owner' : g.view)
+		return { view: scope.view === 'default' ? 'default.owner' : scope.view, views, stage: scope.stage, stages, permissions: scope.permissions, access: scope.access, roles: scope.roles, ...(scope.maxRows !== undefined ? { maxRows: scope.maxRows } : {}) }
 	}
 
 	public ctx (ctx: RequestContext, asked: Asked): RequestContext {
