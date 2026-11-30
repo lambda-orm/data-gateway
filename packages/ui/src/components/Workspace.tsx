@@ -31,7 +31,7 @@ import { fromYaml } from '../domain/results'
 import { RestAdminApi } from '../infrastructure/restAdminApi'
 import { GatewayWorkspaceStore } from '../infrastructure/gatewayWorkspaceStore'
 import { adminMessagesOf, format } from '../domain/adminI18n'
-import { AdminApiPort, AdminCapabilities } from '../application/ports'
+import { AdminApiPort, AdminCapabilities, canSection, sectionOfElement } from '../application/ports'
 
 
 /** a role of λORM or a stage chosen in a schema (its tab), of a connection (detail: its id): its tree follows */
@@ -982,19 +982,19 @@ export const Workspace: React.FC<WorkspaceProps> = ({ store, workspaceKey, maxTa
 								{tab.kind === 'page' && pages?.[tab.page ?? ''] && <div className="lw-page">{pages[tab.page!].render()}</div>}
 								{tab.kind !== 'page' && !r && <div className={`lw-workbench lw-${theme}`}><p className="lw-muted">{x.loading}</p></div>}
 								{r && tab.kind === 'element' && adminApi && tab.focus && (
-									<SchemaForms admin={adminApi} api={r.api} theme={theme} schema={tab.schema ?? ''} writable={!!can?.schemaWrite} canAdmin={!!can?.schemaAdmin} revision={sinceOf(conn, tab.schema)} locale={workbench.locale}
+									<SchemaForms admin={adminApi} api={r.api} theme={theme} schema={tab.schema ?? ''} writable={canSection(can, sectionOfElement(tab.focus.section), 'write')} canAdmin={!!can?.infrastructureWrite} revision={sinceOf(conn, tab.schema)} locale={workbench.locale}
 										focus={tab.focus} editRequest={tab.editRequest} removeRequest={tab.removeRequest} onChanged={focus => elementChanged(tab.id, focus)}
 										onDone={() => elementDone(conn, tab)} onOpenElement={focus => openElement(conn, tab.schema ?? '', focus)} />
 								)}
 								{r && tab.kind === 'schema' && adminApi && (
-									<CommandsPanel admin={adminApi} schema={tab.schema ?? ''} canSave={!!can?.workbenchWrite} canBuild={!!can?.build} locale={workbench.locale}
+									<CommandsPanel admin={adminApi} schema={tab.schema ?? ''} canSave={!!can?.workbenchWrite} canBuild={!!can?.sourceCodeWrite} locale={workbench.locale}
 										onChosen={() => window.dispatchEvent(new CustomEvent(SCOPE_CHOSEN, { detail: conn }))}
 										title={format(a.commandsOf, { name: tab.schema || '/' })}>
-										{can?.schemaRead && (
-											<SchemaForms admin={adminApi} theme={theme} schema={tab.schema ?? ''} writable={!!can?.schemaWrite} canAdmin={!!can?.schemaAdmin} revision={sinceOf(conn, tab.schema)} locale={workbench.locale}
+										{can?.configRead && (
+											<SchemaForms admin={adminApi} theme={theme} schema={tab.schema ?? ''} writable={!!can?.configWrite} canAdmin={!!can?.infrastructureWrite} revision={sinceOf(conn, tab.schema)} locale={workbench.locale}
 												focus={{ section: 'about' }} onRemoveSchema={can?.schemaAdmin ? () => openers.removeSchema(conn, tab.schema ?? '') : undefined} />
 										)}
-										{can?.schemaRead && adminApi.history && (
+										{can?.configRead && adminApi.history && (
 											<details className="lw-history-section">
 												<summary>{a.history}</summary>
 												<HistoryView admin={adminApi} schema={tab.schema ?? ''} locale={workbench.locale} revision={sinceOf(conn, tab.schema)} />
@@ -1016,13 +1016,13 @@ export const Workspace: React.FC<WorkspaceProps> = ({ store, workspaceKey, maxTa
 								{r && tab.kind === 'mapping' && tab.mapping && (
 									<MappingView api={r.api} schema={tab.schema ?? ''} name={tab.mapping} theme={theme} locale={workbench.locale} revision={sinceOf(conn, tab.schema)}
 										onOpenEntity={entity => openEntity(conn, tab.schema ?? '', entity)}
-										onEdit={adminApi && can?.schemaWrite ? () => openElement(conn, tab.schema ?? '', { section: 'mappings', name: tab.mapping }, true) : undefined} />
+										onEdit={adminApi && can?.infrastructureWrite ? () => openElement(conn, tab.schema ?? '', { section: 'mappings', name: tab.mapping }, true) : undefined} />
 								)}
 								{r && tab.kind === 'file' && adminApi && tab.file && (
 									<FileView admin={adminApi} schema={tab.schema ?? ''} path={tab.file} theme={theme} revision={sinceOf(conn, tab.schema)} />
 								)}
 								{r && tab.kind === 'schemaFile' && adminApi && (
-									<SchemaEditor admin={adminApi} schema={tab.schema ?? ''} writable={!!can?.schemaWrite} theme={theme} locale={workbench.locale}
+									<SchemaEditor admin={adminApi} schema={tab.schema ?? ''} writable={!!can?.configWrite} theme={theme} locale={workbench.locale}
 										revision={sinceOf(conn, tab.schema)} pending={r.listed.find(s => s.path === tab.schema)?.pending}
 										onDirty={d => setDirtySchemas(set => { const n = new Set(set); if (d) n.add(tab.id); else n.delete(tab.id); return n })} />
 								)}
@@ -1030,9 +1030,9 @@ export const Workspace: React.FC<WorkspaceProps> = ({ store, workspaceKey, maxTa
 								{r && tab.kind === 'entity' && (
 									<EntityView key={sinceOf(conn, tab.schema)} api={r.api} schema={tab.schema ?? ''} entity={tab.entity ?? ''} domain={r.loaderOf(tab.schema ?? '')} theme={theme} locale={workbench.locale}
 										onOpenEntity={(schema, entity) => openEntity(conn, schema, entity)} onQuery={queryEntity(conn)} onQueryText={queryOfDiagram(conn)} culture={workbench.culture}
-										onEdit={adminApi && can?.schemaWrite ? (schema, entity) => openElement(conn, schema, { section: 'entities', name: entity }, true) : undefined} editLabel={a.edit}
-										onRemove={adminApi && can?.schemaWrite ? (schema, entity) => openElement(conn, schema, { section: 'entities', name: entity }, false, true) : undefined} removeLabel={a.remove}
-										admin={adminApi && can?.schemaRead ? adminApi : undefined} revision={sinceOf(conn, tab.schema)}
+										onEdit={adminApi && can?.domainWrite ? (schema, entity) => openElement(conn, schema, { section: 'entities', name: entity }, true) : undefined} editLabel={a.edit}
+										onRemove={adminApi && can?.domainWrite ? (schema, entity) => openElement(conn, schema, { section: 'entities', name: entity }, false, true) : undefined} removeLabel={a.remove}
+										admin={adminApi && can?.domainRead ? adminApi : undefined} revision={sinceOf(conn, tab.schema)}
 										tracesUrl={connections.find(c => c.id === conn)?.tracesUrl?.(tab.schema ?? '', tab.entity ?? '')} />
 								)}
 								{r && tab.kind === 'panel' && saved?.kind === 'panel' && (

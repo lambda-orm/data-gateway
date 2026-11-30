@@ -37,7 +37,7 @@ export interface EntityViewProps {
 	removeLabel?: string
 	/** Rows per page of the data (default 50) */
 	pageSize?: number
-	/** the administration (schemaRead): the tab History, with the changes of this entity */
+	/** the administration (domain.read): the tab History, with the changes of this entity */
 	admin?: AdminApiPort
 	/** where to see the traces of this entity (Grafana / Tempo, filtered by lambdaorm.entity) */
 	tracesUrl?: string
@@ -67,7 +67,7 @@ export const EntityView: React.FC<EntityViewProps> = ({ api, schema, entity: nam
 
 	useEffect(() => { loadDomain().then(setDomain, e => setError(e?.message ?? String(e))) }, [loadDomain])
 
-	// the entities as the lambdaORM.yaml says them (with schemaRead): the completed domain no longer says extends, nor
+	// the entities as the lambdaORM.yaml says them (with domain.read): the completed domain no longer says extends, nor
 	// has the abstract ones; null while it is read, [] without it
 	const [source, setSource] = useState<any[] | null>(admin ? null : [])
 	useEffect(() => {

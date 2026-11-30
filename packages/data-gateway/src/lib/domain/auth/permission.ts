@@ -11,13 +11,19 @@
  * - stageImport: import data into a stage
  *
  * The administration of the workspaces (transports.management, docs/DATA_GATEWAY_ADMIN_PLAN.md): never given by default, only
- * when a credential lists them:
- * - schemaRead: the lambdaORM.yaml of each workspace (without secrets) and its validation
- * - schemaWrite: change the lambdaORM.yaml
+ * when a credential lists them. The sections of a schema, each to read and to write (write gives read):
+ * - config.read / config.write: the whole lambdaorm.yaml (its file, its history, its validation) and what the schema is
+ *   (name, description, version); write also pull, introspect and incorporate (they rewrite the schema)
+ * - domain.read / domain.write: its entities, abstracts and enums
+ * - infrastructure.read / infrastructure.write: its mappings, sources, stages, views and their roles, the variables of
+ *   its connections (.env)
+ * - application.read / application.write: its application section
+ * - state.read: the files of data/
+ * - sourceCode.read / sourceCode.write: the files of src/; write also generates the code of the domain (build)
+ * And:
  * - schemaAdmin: create and remove workspaces
  * - workbenchWrite: save queries, scripts and diagrams in the workspaces (without touching the schema)
  * - ddl: change the structure of the databases of a stage (push, drop)
- * - build: generate the code of the domain (model and repositories) in src/ of the workspace
  * - sessionAdmin: list every session of management and revoke those of other credentials
  *   (docs/DATA_GATEWAY_SESSIONS_PLAN.md); without it, a credential sees and closes only its own
  * - approve: approve or reject the writes that wait for a person (docs/MUTATION_APPROVAL.md), never its own
@@ -29,13 +35,39 @@
  *   there and restarts the gateway (docs/GATEWAY_STATE.md §2)
  */
 export type DataPermission = 'read' | 'write' | 'script' | 'queue' | 'stageExport' | 'stageImport'
-export type AdminPermission = 'schemaRead' | 'schemaWrite' | 'schemaAdmin' | 'workbenchWrite' | 'ddl' | 'build' | 'sessionAdmin' | 'approve' | 'destructive' | 'roles' | 'observability' | 'persist'
+/** the sections of a schema, to read and to write (docs/DATA_GATEWAY_AUTHORIZATION.md §3.2) */
+export type SectionPermission =
+	| 'config.read' | 'config.write' | 'domain.read' | 'domain.write' | 'infrastructure.read' | 'infrastructure.write'
+	| 'application.read' | 'application.write' | 'state.read' | 'sourceCode.read' | 'sourceCode.write'
+export type AdminPermission = SectionPermission | 'schemaAdmin' | 'workbenchWrite' | 'ddl' | 'sessionAdmin' | 'approve' | 'destructive' | 'roles' | 'observability' | 'persist'
 export type Permission = DataPermission | AdminPermission
 
 /** What a credential without a list of permissions gets: every permission of the data, none of the administration */
 export const ALL_PERMISSIONS: readonly Permission[] = ['read', 'write', 'script', 'queue', 'stageExport', 'stageImport']
 
-export const ADMIN_PERMISSIONS: readonly AdminPermission[] = ['schemaRead', 'schemaWrite', 'schemaAdmin', 'workbenchWrite', 'ddl', 'build', 'sessionAdmin', 'approve', 'destructive', 'roles', 'observability', 'persist']
+export const SECTION_PERMISSIONS: readonly SectionPermission[] = [
+	'config.read', 'config.write', 'domain.read', 'domain.write', 'infrastructure.read', 'infrastructure.write',
+	'application.read', 'application.write', 'state.read', 'sourceCode.read', 'sourceCode.write'
+]
+
+/** the reads of the sections: someone with one of them sees the schema in the administration */
+export const SECTION_READS: readonly SectionPermission[] = SECTION_PERMISSIONS.filter(p => p.endsWith('.read'))
+
+export const ADMIN_PERMISSIONS: readonly AdminPermission[] = [...SECTION_PERMISSIONS, 'schemaAdmin', 'workbenchWrite', 'ddl', 'sessionAdmin', 'approve', 'destructive', 'roles', 'observability', 'persist']
+
+/** The actions of before (5.x) and what they are now: a configuration that names them doesn't start */
+export const OLD_ACTIONS: Record<string, string> = {
+	schemaRead: 'config.read, domain.read, infrastructure.read, application.read, state.read or sourceCode.read',
+	schemaWrite: 'config.write, domain.write, infrastructure.write or application.write',
+	build: 'sourceCode.write'
+}
+
+/** what some actions give: each one, and the read of each write of a section (infrastructure.write: infrastructure.read too) */
+export const withImplied = (actions: Iterable<Permission>): Permission[] => {
+	const all = new Set<Permission>(actions)
+	for (const action of [...all]) if (action.endsWith('.write')) all.add(action.replace(/\.write$/, '.read') as Permission)
+	return [...all]
+}
 
 export const KNOWN_PERMISSIONS: readonly Permission[] = [...ALL_PERMISSIONS, ...ADMIN_PERMISSIONS]
 

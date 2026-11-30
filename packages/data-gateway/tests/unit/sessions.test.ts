@@ -23,7 +23,7 @@ class Clock implements ClockPort {
 const MIN = 60000
 const settings = { idleTimeoutMs: 30 * MIN, maxLifetimeMs: 12 * 60 * MIN, maxPerCredential: 0 }
 const silent = { info: () => undefined, warn: () => undefined, error: () => undefined }
-const modeler = principal('modeler', ['read', 'schemaRead'])
+const modeler = principal('modeler', ['read', 'config.read'])
 const admin = principal('admin', ['read', 'sessionAdmin'])
 
 const setup = (store: SessionStorePort = new MemorySessionStore(), overrides: Partial<typeof settings> = {}) => {
@@ -43,7 +43,7 @@ describe('sessions', () => {
 		expect(login.session).toMatchObject({ credential: 'modeler', ip: '10.0.0.5', client: { app: 'data-gateway-ide', kind: 'web' }, expiresAt: '2026-11-23T22:00:00.000Z' })
 		const auth = await service.authenticate(login.token, '10.0.0.5')
 		expect(auth.principal.name).toBe('modeler')
-		expect([...auth.principal.permissions]).toEqual(['read', 'schemaRead'])
+		expect([...auth.principal.permissions]).toEqual(['read', 'config.read'])
 		expect(await error(() => service.authenticate(undefined, undefined))).toMatchObject({ status: 401, name: 'SessionRequiredError' })
 		expect(await error(() => service.authenticate('not-a-token', undefined))).toMatchObject({ status: 401, name: 'SessionRequiredError' })
 		// the audit: the login, with the id of the session, never the token

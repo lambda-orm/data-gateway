@@ -88,15 +88,45 @@ export interface WorkspaceStore {
 }
 
 /** What a credential may do in the administration of the workspaces (GET /admin) */
+/**
+ * What the credential may do in the administration (GET /admin): the sections of the schemas, to read and to write (a
+ * write gives its read), create and remove schemas, and its workbench
+ */
 export interface AdminCapabilities {
+	/** some section of a schema to read: the administration of the schemas is shown */
 	schemaRead: boolean
-	schemaWrite: boolean
 	schemaAdmin: boolean
 	workbenchRead: boolean
 	workbenchWrite: boolean
-	/** generate the code of the domain (lambdaorm build) */
-	build?: boolean
+	/** the whole lambdaorm.yaml, its history and what the schema is */
+	configRead?: boolean
+	configWrite?: boolean
+	/** its entities, abstracts and enums */
+	domainRead?: boolean
+	domainWrite?: boolean
+	/** its mappings, sources, stages, views and their roles, the variables of its connections */
+	infrastructureRead?: boolean
+	infrastructureWrite?: boolean
+	applicationRead?: boolean
+	applicationWrite?: boolean
+	/** data/ */
+	stateRead?: boolean
+	/** src/, and generating the code of the domain (write) */
+	sourceCodeRead?: boolean
+	sourceCodeWrite?: boolean
 }
+
+export type SchemaSection = 'config' | 'domain' | 'infrastructure' | 'application'
+
+/** the section of the schema of an element of its forms: an entity is of the domain, a source of the infrastructure */
+export const sectionOfElement = (section: string): SchemaSection =>
+	['entities', 'enums'].includes(section) ? 'domain'
+		: ['sources', 'mappings', 'stages', 'roles', 'variables'].includes(section) ? 'infrastructure'
+			: section === 'application' ? 'application' : 'config'
+
+/** may it read / write a section of the schemas */
+export const canSection = (can: AdminCapabilities | undefined, section: SchemaSection, access: 'read' | 'write'): boolean =>
+	!!can?.[`${section}${access === 'read' ? 'Read' : 'Write'}` as keyof AdminCapabilities]
 
 /** A file of workbench/ that is not an item (not valid YAML): nothing saved from here replaces it */
 export interface WorkbenchProblem {

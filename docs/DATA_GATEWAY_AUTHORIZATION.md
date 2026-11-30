@@ -122,7 +122,7 @@ authentication:
   | Clave | Qué | Sin ella |
   | --- | --- | --- |
   | `stages` | los stages que puede usar; el primero, el de quien no elige; `'*'` todos | el stage del schema (`orm.schemas[].stage`, o el primero) |
-  | `actions` | las del schema: `script`, `queue`, `stageExport`, `stageImport`, `ddl`, `destructive`, `approve`, `schemaRead`, `schemaWrite`, `workbenchWrite`, `build` | ninguna |
+  | `actions` | las del schema: `script`, `queue`, `stageExport`, `stageImport`, `ddl`, `destructive`, `approve`, `workbenchWrite`, y las de las secciones del esquema: `config.read`, `config.write`, `domain.read`, `domain.write`, `infrastructure.read`, `infrastructure.write`, `application.read`, `application.write`, `state.read`, `sourceCode.read`, `sourceCode.write` (`.write` incluye `.read`; decisión 19) | ninguna |
   | `maxRows` | lo más que pide un pedido | sin límite |
   | `approval: writes` | sus escrituras esperan aprobación ([`MUTATION_APPROVAL.md`](MUTATION_APPROVAL.md)) | no esperan |
 
@@ -309,7 +309,7 @@ Por la acción de cada sentencia:
 Sobre [`GATEWAY_STATE.md`](GATEWAY_STATE.md). Desde la administración se puede cambiar **todo**, con la acción `roles`
 (de un rol de Administración, decisión 14): los usuarios, los roles de Administración y lo que el gateway le agrega a
 los roles de cada schema, incluidos los del YAML. Los roles de λORM se cambian en el `lambdaORM.yaml` (con
-`schemaWrite`).
+`infrastructure.write`, decisión 19).
 
 - `GET/PUT/DELETE /admin/users[/{name}]`, `/admin/roles[/{name}]` (de Administración) y
   `/admin/schemas/{path}/roles[/{name}]` (la ruta en un segmento: `iot%2Fv1`, `~` la raíz; el nombre, la `vista.rol`
@@ -378,11 +378,12 @@ Administration
 | 11 | Las acciones de la gateway (`roles`, `observability`, `persist`, `schemaAdmin`, `sessionAdmin`) | En roles de Administración (`authorization.roles`), sin schema |
 | 12 | Cómo se nombra el rol de un schema | `<schema>.<vista>.<rol>`: el schema es el prefijo conocido más largo, el resto la `vista.rol` de λORM; la raíz, `/.`; un rol de Administración, sin punto (D1 del handoff, 2026-11-29) |
 | 13 | Un schema nuevo | Tiene `default` (`default.owner`, todo, sin configurarlo); quien lo crea lo recibe |
-| 14 | Quién administra lo que el gateway agrega a los roles | Solo la Administración (la acción `roles`); los roles de λORM, el `lambdaORM.yaml` (`schemaWrite`) |
+| 14 | Quién administra lo que el gateway agrega a los roles | Solo la Administración (la acción `roles`); los roles de λORM, el `lambdaORM.yaml` (`infrastructure.write`) |
 | 15 | `AuthorizationError` | `403` con `view`, `role`, `entity`, `action`, `property`; sin el filtro |
 | 16 | El contexto de un pedido | El de la identidad; el cliente elige solo las claves que el schema declara (`authorization.context`), validadas con su `query` como `default.owner`, en caché por `ttl` (D3 del handoff, 2026-11-29) |
 | 17 | `stage export` | Una acción (`stageExport`), no una lectura: no pasa por el rol |
 | 18 | Con qué rol trabaja, si tiene varios | El que pide (`options.view`), el que eligió su sesión de management (`PUT /sessions/current/schemas/{schema}`), si no el primero por nombre; un `options.view` ajeno se ignora; el IDE lo elige en la pestaña del schema y lo muestra en el árbol (§3.7, 2026-11-30) |
+| 19 | Quién edita cada sección del esquema | Permisos por sección en el rol del gateway de cada schema: `config`, `domain`, `infrastructure`, `application` (`.read` / `.write`), `state.read`, `sourceCode` (`.read` / `.write`); `.write` incluye `.read`. Reemplazan `schemaRead`, `schemaWrite` y `build` (sin retrocompatibilidad: la config que los nombra da un error que dice cuáles usar). Las vistas y sus roles son de `infrastructure` |
 
 ## 11. Fases
 

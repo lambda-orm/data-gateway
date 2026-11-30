@@ -17,7 +17,14 @@ vi.mock('../src/infrastructure/monaco/monacoSetup', () => ({
 
 afterEach(cleanup)
 
-const ALL: AdminCapabilities = { schemaRead: true, schemaWrite: true, schemaAdmin: true, workbenchRead: true, workbenchWrite: true }
+/** every section of the schema to read and to write (not sourceCode.write: the code is built by the tests that say it) */
+const ALL: AdminCapabilities = {
+	schemaRead: true, schemaAdmin: true, workbenchRead: true, workbenchWrite: true,
+	configRead: true, configWrite: true, domainRead: true, domainWrite: true, infrastructureRead: true, infrastructureWrite: true,
+	applicationRead: true, applicationWrite: true, stateRead: true, sourceCodeRead: true
+}
+/** to read: every section, none to write */
+const READ_ONLY: Partial<AdminCapabilities> = { configWrite: false, domainWrite: false, infrastructureWrite: false, applicationWrite: false }
 const status = (code: number, message: string, details?: unknown) => Object.assign(new Error(message), { status: code, details })
 
 class FakeAdmin implements AdminApiPort {
@@ -176,8 +183,8 @@ describe('the schema as YAML, editable', () => {
 		expect(admin.text).toContain('Mine')
 	})
 
-	test('without schemaWrite it is read only; without schemaRead there is no file to open', async () => {
-		const reader = new FakeAdmin({ ...ALL, schemaWrite: false, schemaAdmin: false })
+	test('without config.write it is read only; without config.read there is no file to open', async () => {
+		const reader = new FakeAdmin({ ...ALL, ...READ_ONLY, schemaAdmin: false })
 		show(reader)
 		await waitFor(() => expect(row('config')).toBeTruthy())
 		expect(screen.queryByRole('button', { name: 'New schema' })).toBeNull()
@@ -835,7 +842,7 @@ describe('the variables of the connections and the code of the domain', () => {
 	})
 
 	test('build writes the code in src/ and says what stayed', async () => {
-		const admin = new FakeAdmin({ ...ALL, build: true })
+		const admin = new FakeAdmin({ ...ALL, sourceCodeWrite: true })
 		show(admin)
 		await waitFor(() => expect(row('northwind/v1')).toBeTruthy())
 		fireEvent.doubleClick(row('northwind/v1'))
@@ -847,8 +854,22 @@ describe('the variables of the connections and the code of the domain', () => {
 })
 
 describe('the explorer as the workspace is', () => {
+	test('each section of the schema with its permission: only domain.write, only its domain (to change), nothing else', async () => {
+		const admin = new FakeAdmin({ schemaRead: true, schemaAdmin: false, workbenchRead: true, workbenchWrite: false, domainRead: true, domainWrite: true })
+		admin.text = 'domain:\n  entities: []\n'
+		show(admin)
+		await waitFor(() => expect(row('domain')).toBeTruthy())
+		const level = (n: number) => screen.getAllByRole('treeitem').filter(r => r.getAttribute('aria-level') === String(n)).map(r => r.querySelector('.lw-tree-label')?.textContent)
+		expect(level(4)).toEqual(['domain'])
+		expect(level(3)).not.toContain('State')
+		expect(level(3)).not.toContain('Source code')
+		fireEvent.click(row('domain'))
+		// its entities can be added
+		expect(within(await rowSoon('Entities')).getByRole('button', { name: /New in/ })).toBeTruthy()
+	})
+
 	test('the state (its data) and the source code (a folder for each language, its zip) by the metadata; a file opens read only; application as YAML; the schema opens its commands', async () => {
-		const admin = new FakeAdmin({ ...ALL, build: true })
+		const admin = new FakeAdmin({ ...ALL, sourceCodeWrite: true })
 		admin.text = 'domain: {}\napplication:\n  start: []\n'
 		globalThis.URL.createObjectURL ??= (() => 'blob:zip') as any
 		globalThis.URL.revokeObjectURL ??= (() => undefined) as any

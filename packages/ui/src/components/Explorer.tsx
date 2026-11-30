@@ -1,5 +1,5 @@
 import React, { useContext, useEffect, useRef, useState, useSyncExternalStore } from 'react'
-import { QueryApiPort, SchemaInfo } from '../application/ports'
+import { canSection, QueryApiPort, SchemaInfo, sectionOfElement } from '../application/ports'
 import { WorkspaceController, WorkspaceError } from '../application/workspaceController'
 import { cardinalityOf, DomainInfo, EntityInfo, typeText } from '../domain/diagram'
 import { ExplorerMessages, explorerMessagesOf, format } from '../domain/explorerI18n'
@@ -47,7 +47,7 @@ export interface ExplorerProps {
 
 export interface ExplorerAdmin {
 	can: AdminCapabilities
-	/** config: the lambdaORM.yaml (read first, Edit with schemaWrite) */
+	/** config: the lambdaORM.yaml (read first, Edit with config.write) */
 	onOpenSchemaFile: (schema: string) => void
 	/** the schema itself: its tab with the commands in a toolbar */
 	onOpenSchema?: (schema: string) => void
@@ -190,7 +190,7 @@ export const Explorer: React.FC<ExplorerProps> = ({ refresh, onRefreshSchema, sc
 	const m = explorerMessagesOf(locale)
 	const a = adminMessagesOf(locale)
 	// the lambdaORM.yaml of a schema (to fix one that didn't start, too) and removing it
-	const schemaFileRow = (schema: string, level = 2) => admin?.can.schemaRead
+	const schemaFileRow = (schema: string, level = 2) => admin?.can.configRead
 		? <Row level={level} label={a.config} icon={<Icons.config />} onOpen={() => admin.onOpenSchemaFile(schema)} title={a.schemaFile} />
 		: null
 	// what the workspace has that the domain doesn't say: the lambdaORM.yaml as written, the files of data/ and src/
@@ -238,8 +238,10 @@ export const Explorer: React.FC<ExplorerProps> = ({ refresh, onRefreshSchema, sc
 		}
 		return () => { alive = false }
 	}, [scopePaths, admin?.scopeRevision])
-	const canWrite = !!admin?.can.schemaWrite && !!admin.onOpenElement
-	const newOf = (schema: string, section: 'entities' | 'enums' | 'sources' | 'mappings' | 'stages') => canWrite
+	// a write of the section of what is added: an entity of the domain, a source of the infrastructure
+	const canWriteOf = (section: string) => canSection(admin?.can, sectionOfElement(section), 'write') && !!admin?.onOpenElement
+	const canWrite = canWriteOf('entities')
+	const newOf = (schema: string, section: 'entities' | 'enums' | 'sources' | 'mappings' | 'stages') => canWriteOf(section)
 		? <Action label={format(a.newNamed, { name: a[section] })} onClick={() => admin!.onOpenElement!(schema, { section })}><Icons.plus /></Action>
 		: null
 	const elementRows = (schema: string, section: 'enums' | 'sources' | 'mappings' | 'stages', names: string[], level: number) => names.length === 0
@@ -281,7 +283,7 @@ export const Explorer: React.FC<ExplorerProps> = ({ refresh, onRefreshSchema, sc
 					})))
 			}
 			rows.push(<Row key={`${vk}:r`} level={6} label={a.roles} icon={<Icons.roles />} expanded={expanded.has(k(`${vk}:r`))} onToggle={unfold(`${vk}:r`)}
-				actions={canWrite ? <Action label={format(a.newNamed, { name: `${view.name} · ${a.roles}` })} onClick={() => admin!.onOpenElement!(schema, { section: 'roles', view: view.name })}><Icons.plus /></Action> : null} />)
+				actions={canWriteOf('roles') ? <Action label={format(a.newNamed, { name: `${view.name} · ${a.roles}` })} onClick={() => admin!.onOpenElement!(schema, { section: 'roles', view: view.name })}><Icons.plus /></Action> : null} />)
 			if (expanded.has(k(`${vk}:r`))) {
 				rows.push(...(roles.length === 0
 					? [<Row key={`${vk}:r-none`} level={7} label={a.empty} icon={null} muted />]
@@ -328,7 +330,7 @@ export const Explorer: React.FC<ExplorerProps> = ({ refresh, onRefreshSchema, sc
 			const inside = list.filter(f => !f.dir && f.path.startsWith(`${dir}/`))
 			const label = codeName(name, inside.map(f => f.path))
 			const api = admin?.api
-			const canBuild = !!admin?.can.build && !!api
+			const canBuild = !!admin?.can.sourceCodeWrite && !!api
 			const actions = (
 				<>
 					{api?.folderZip && <Action label={format(a.downloadZip, { name: label })} onClick={() => { api.folderZip!(schema, dir).then(blob => downloadBlob(blob, `${schema.replace(/\//g, '_') || 'root'}-${name}.zip`), e => setMessage(e?.message ?? String(e))) }}><Icons.download /></Action>}
@@ -645,7 +647,7 @@ export const Explorer: React.FC<ExplorerProps> = ({ refresh, onRefreshSchema, sc
 											{expanded.has(k('d')) && (
 												<>
 													{/* the abstract ones first: the entities extend them */}
-													{admin?.can.schemaRead && admin.loadSchemaDoc && admin.onOpenElement && (
+													{admin?.can.domainRead && admin.loadSchemaDoc && admin.onOpenElement && (
 														<>
 															<Row level={4} label={a.abstracts} icon={<Icons.entity />} expanded={expanded.has(k('ab'))}
 																onToggle={unfold('ab', () => loadDoc(s.path))}
@@ -661,10 +663,10 @@ export const Explorer: React.FC<ExplorerProps> = ({ refresh, onRefreshSchema, sc
 													{expanded.has(k('n')) && elementRows(s.path, 'enums', enums, 5)}
 												</>
 											)}
-											{admin?.can.schemaRead && admin.onOpenElement && (
+											{admin?.can.applicationRead && admin.onOpenElement && (
 												<Row level={3} label={a.application} icon={<Icons.application />} onOpen={() => admin.onOpenElement!(s.path, { section: 'application' })} />
 											)}
-											{admin?.can.schemaRead && admin.loadSchemaDoc && (
+											{admin?.can.infrastructureRead && admin.loadSchemaDoc && (
 												<>
 													<Row level={3} label={a.infrastructure} icon={<Icons.infrastructure />} expanded={expanded.has(k('i'))} onToggle={unfold('i', () => loadDoc(s.path))} />
 													{expanded.has(k('i')) && (['mappings', 'sources', 'stages'] as const).flatMap(section => [
@@ -680,13 +682,17 @@ export const Explorer: React.FC<ExplorerProps> = ({ refresh, onRefreshSchema, sc
 											)}
 										</>
 									)}
-									{admin?.can.schemaRead && admin.loadFiles && (
+									{admin?.can.stateRead && admin.loadFiles && (
 										<>
 											<Row level={2} label={a.state} icon={<Icons.state />} expanded={expanded.has(k('st'))} onToggle={unfold('st')} />
 											{expanded.has(k('st')) && <Row level={3} label={a.data} icon={<Icons.data />} expanded={expanded.has(k('da'))} onToggle={unfold('da', () => loadFolder(s.path, 'data'))} />}
 											{expanded.has(k('st')) && expanded.has(k('da')) && fileRows(s.path, 'data', 4)}
+										</>
+									)}
+									{admin?.can.sourceCodeRead && admin.loadFiles && (
+										<>
 											<Row level={2} label={a.sourceCode} icon={<Icons.src />} expanded={expanded.has(k('sc'))} onToggle={unfold('sc', () => loadFolder(s.path, 'src'))}
-												actions={admin.can.build && admin.api ? <Action label={`${a.build}: ${s.path || '/'}`} onClick={() => setBuilding({ schema: s.path })}><Icons.code /></Action> : null} />
+												actions={admin.can.sourceCodeWrite && admin.api ? <Action label={`${a.build}: ${s.path || '/'}`} onClick={() => setBuilding({ schema: s.path })}><Icons.code /></Action> : null} />
 											{expanded.has(k('sc')) && codeRows(s.path, 3, k, unfold)}
 										</>
 									)}

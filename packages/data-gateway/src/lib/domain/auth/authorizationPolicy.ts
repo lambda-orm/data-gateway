@@ -32,7 +32,7 @@ export const requiredPermissions = (operation: Operation, writes = false): Permi
 	case 'stageDrop':
 		return ['ddl']
 	case 'stagePull':
-		return ['schemaWrite']
+		return ['config.write']
 	default:
 		return ['read']
 	}

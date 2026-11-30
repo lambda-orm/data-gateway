@@ -25,7 +25,7 @@ orm:
       authorization:
         roles:
           app: { stages: [ '*' ] }
-          app.admin: { stages: [ '*' ], actions: [ schemaRead ] }
+          app.admin: { stages: [ '*' ], actions: [ config.read ] }
 logger: { level: error }
 audit: { enabled: false }
 runtime: { checkConnections: false }

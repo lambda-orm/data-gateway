@@ -34,10 +34,10 @@ orm:
           iot: { stages: [default] }
           crm.admin:
             stages: ['*']
-            actions: [script, queue, stageExport, stageImport, schemaRead, schemaWrite, workbenchWrite, approve, build]
+            actions: [script, queue, stageExport, stageImport, config.write, domain.write, infrastructure.write, application.write, state.read, sourceCode.write, workbenchWrite, approve]
           catalog.admin:
             stages: ['*']
-            actions: [script, queue, stageExport, stageImport, schemaRead, schemaWrite, workbenchWrite, approve, build]
+            actions: [script, queue, stageExport, stageImport, config.write, domain.write, infrastructure.write, application.write, state.read, sourceCode.write, workbenchWrite, approve]
         # in iot, the location the client works on (options.context.locationId): one of its own, as a customer or as
         # who installs it (docs/DATA_GATEWAY_AUTHORIZATION.md §3.6)
         context:

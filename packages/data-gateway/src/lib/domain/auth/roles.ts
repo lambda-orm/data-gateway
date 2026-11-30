@@ -1,5 +1,5 @@
 import { GatewayError } from '../errors/gatewayError'
-import { Permission } from './permission'
+import { Permission, withImplied } from './permission'
 import { AccessMap, anyAccess, FULL_ACCESS } from './access'
 
 /** In the stages of a role: every stage of the schema */
@@ -94,7 +94,7 @@ export const chooseGrant = (principal: string, grants: readonly RoleGrant[], sch
 export const resolveScope = (principal: string, grant: RoleGrant, asked: { stage?: string }, schema: SchemaScope): Scope => {
 	const stage = chooseStage(asked.stage, stagesOf(grant, schema), principal)
 	const access = grant.access ?? (schema.accessOf ? schema.accessOf(grant.view) : FULL_ACCESS)
-	const permissions = new Set<Permission>(grant.actions)
+	const permissions = new Set<Permission>(withImplied(grant.actions))
 	if (anyAccess(access, 'read')) permissions.add('read')
 	if (anyAccess(access, 'write')) permissions.add('write')
 	return {

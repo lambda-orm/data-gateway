@@ -14,7 +14,7 @@ orm:
           site: { stages: [default] }
           site.admin:
             stages: ['*']
-            actions: [script, queue, stageExport, stageImport, schemaRead, schemaWrite, workbenchWrite, approve, build]
+            actions: [script, queue, stageExport, stageImport, config.write, domain.write, infrastructure.write, application.write, state.read, sourceCode.write, workbenchWrite, approve]
 authorization:
   roles:
     # who administers the gateway: its users and roles, its observability, its state, its sessions

@@ -1,5 +1,5 @@
 import { AdminRoleConfig, AuthorizationConfig, ContextKeyConfig, RoleConfig, SchemaAuthorizationConfig, UserConfig, UserKeyConfig } from '../config/dataGatewayConfig'
-import { GATEWAY_ACTIONS, Permission, SCHEMA_ACTIONS } from './permission'
+import { GATEWAY_ACTIONS, OLD_ACTIONS, Permission, SCHEMA_ACTIONS } from './permission'
 import { isAdminRole, isOwner, splitRole, VIEW_ROLE } from './names'
 import { EVERY_STAGE } from './roles'
 
@@ -37,6 +37,7 @@ const readActions = (raw: unknown, at: string, issues: string[], allowed: readon
 	if (!Array.isArray(raw)) { issues.push(`${at} must be a list of ${allowed.join(', ')}`); return actions }
 	for (const action of raw) {
 		if (action === 'read' || action === 'write') issues.push(`${at}: ${action} is given by the role of λORM (infrastructure.views[].roles of the lambdaORM.yaml)`)
+		else if (OLD_ACTIONS[action]) issues.push(`${at}: ${action} is now ${OLD_ACTIONS[action]} (each section of the schema, to read and to write)`)
 		else if ([...GATEWAY_ACTIONS, ...SCHEMA_ACTIONS].includes(action) && !allowed.includes(action)) issues.push(`${at}: ${action} is ${otherwise}`)
 		else if (!allowed.includes(action)) issues.push(`${at}: "${action}" is not one of ${allowed.join(', ')}`)
 		else if (!actions.includes(action)) actions.push(action)

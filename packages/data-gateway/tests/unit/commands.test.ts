@@ -135,7 +135,7 @@ describe('commands as jobs', () => {
 })
 
 describe('commands that change the schema', () => {
-	const owner = principal('owner', ['read', 'ddl', 'stageImport', 'schemaWrite'])
+	const owner = principal('owner', ['read', 'ddl', 'stageImport', 'config.write'])
 
 	test('pull: the diff of the lambdaORM.yaml first; then written keeping its comments, with the state of the stage', async () => {
 		const { service, calls } = setup()
@@ -153,7 +153,7 @@ describe('commands that change the schema', () => {
 
 	test('incorporate: the diff and the rows; written, then (reloaded) pushed and imported', async () => {
 		const { service, calls, release } = setup()
-		await expect(service.preview(principal('w', ['read', 'schemaWrite']), 'shop', 'incorporate', { data: [{ id: 1 }], name: 'B' })).rejects.toMatchObject({ status: 403 })
+		await expect(service.preview(principal('w', ['read', 'config.write']), 'shop', 'incorporate', { data: [{ id: 1 }], name: 'B' })).rejects.toMatchObject({ status: 403 })
 		const preview = await service.preview(owner, 'shop', 'incorporate', { data: [{ id: 1 }, { id: 2 }], name: 'B' }) as any
 		expect(preview).toMatchObject({ rows: { B: 2 }, diff: { added: 3 } })
 		const job = await service.run(owner, 'shop', 'incorporate', { previewId: preview.previewId }) as any

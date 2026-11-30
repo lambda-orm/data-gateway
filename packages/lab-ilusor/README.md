@@ -169,7 +169,7 @@ vistas `catalog`, `crm` e `iot` con sus roles en `workspace/ilusor/lambdaORM.yam
 | Rol | Stages | Acciones |
 | --- | --- | --- |
 | `default` | todos | todas las del schema (no se configura) |
-| `crm.admin`, `catalog.admin` | todos | `script`, `queue`, `stageExport`, `stageImport`, `schemaRead`, `schemaWrite`, `workbenchWrite`, `approve`, `build` |
+| `crm.admin`, `catalog.admin` | todos | `script`, `queue`, `stageExport`, `stageImport`, `config.write`, `domain.write`, `infrastructure.write`, `application.write`, `state.read`, `sourceCode.write`, `workbenchWrite`, `approve` |
 | los demás de `catalog`, `crm`, `iot` | `default` | — |
 | `gateway_admin` (de Administración) | — | `roles`, `observability`, `persist`, `schemaAdmin`, `sessionAdmin` |
 

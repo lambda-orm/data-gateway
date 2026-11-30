@@ -6,6 +6,7 @@ import { accessOfRole, missingAccess } from '../../src/lib/domain/auth/access'
 import { resolveScope, RoleGrant } from '../../src/lib/domain/auth/roles'
 import { namesIn, qualify, roleIn, splitRole } from '../../src/lib/domain/auth/names'
 import { principal } from '../../src/lib/domain/auth/principal'
+import { withImplied } from '../../src/lib/domain/auth/permission'
 import { askedOf, contextAskedOf, ScopeResolver, scopedMcp } from '../../src/lib/application/auth/scopedSchema'
 import { ClientContext } from '../../src/lib/application/auth/clientContext'
 import { requestOptions } from '../../src/lib/application/usecases/requestOptions'
@@ -59,7 +60,7 @@ describe('the scope of a request in a schema', () => {
 	const schema = { path: 'shop', view: 'public', stage: 'default', stages: ['default', 'reporting', 'staging'], accessOf: (view: string) => accessOfRole(access[view] ? { entities: access[view] } : undefined) }
 	const company: RoleGrant = { role: 'shop.crm.company', view: 'crm.company', stages: ['default', 'reporting'], actions: ['approve', 'ddl'], maxRows: 100 }
 	const auditor: RoleGrant = { role: 'shop.crm.auditor', view: 'crm.auditor', stages: [], actions: [] }
-	const owner: RoleGrant = { role: 'shop.default', view: 'default', stages: ['*'], actions: ['schemaRead'] }
+	const owner: RoleGrant = { role: 'shop.default', view: 'default', stages: ['*'], actions: ['config.read'] }
 
 	test('the stage asked for among those of its role; else its first; none, the one of the schema', () => {
 		expect(resolveScope('ana', company, { stage: 'reporting' }, schema).stage).toBe('reporting')
@@ -155,7 +156,7 @@ describe('the catalog', () => {
 		transports: { http: { port: 1 } },
 		orm: {
 			schemas: [
-				{ path: 'shop', workspace: '/w/shop', authorization: { roles: { 'crm.auditor': { stages: ['default'], actions: ['schemaRead'] }, crm: { stages: ['*'] } } } },
+				{ path: 'shop', workspace: '/w/shop', authorization: { roles: { 'crm.auditor': { stages: ['default'], actions: ['domain.write'] }, crm: { stages: ['*'] } } } },
 				{ path: 'iot', workspace: '/w/iot', authorization: { roles: { 'iot.auditor': { stages: ['*'] } } } }
 			]
 		},
@@ -174,14 +175,14 @@ describe('the catalog', () => {
 		const catalog = catalogFor()
 		// the authenticator gives it the actions of its roles of the administration
 		const ana = { ...principal('ana', ['roles']), roles: ['shop.crm.auditor', 'admin'] }
-		expect(catalog.grantsOf(ana, 'shop')).toEqual([{ role: 'shop.crm.auditor', view: 'crm.auditor', stages: ['default'], actions: ['schemaRead'] }])
+		expect(catalog.grantsOf(ana, 'shop')).toEqual([{ role: 'shop.crm.auditor', view: 'crm.auditor', stages: ['default'], actions: ['domain.write'] }])
 		expect(catalog.grantsOf(ana, 'iot')).toEqual([])
 		expect(catalog.grantOf('shop.crm.company')).toEqual({ role: 'shop.crm.company', view: 'crm.company', stages: ['*'], actions: [] })
 		expect(catalog.grantOf('shop.catalog.admin')).toEqual({ role: 'shop.catalog.admin', view: 'catalog.admin', stages: [], actions: [] })
 		expect(catalog.grantOf('nowhere.crm.company')).toBeUndefined()
 		expect(catalog.adminActionsOf(ana.roles)).toEqual(['roles'])
 		// what it may do in a workspace, whatever the stage
-		expect([...catalog.inSchema(ana, 'shop').permissions].sort()).toEqual(['read', 'roles', 'schemaRead'])
+		expect([...catalog.inSchema(ana, 'shop').permissions].sort()).toEqual(['domain.read', 'domain.write', 'read', 'roles'])
 		expect([...catalog.inSchema(ana, 'iot').permissions]).toEqual(['roles'])
 	})
 
@@ -232,7 +233,7 @@ describe('the catalog', () => {
 
 	test('default (default.owner) of every schema: every stage, every action; never changed', async () => {
 		const catalog = catalogFor()
-		expect(catalog.grantOf('shop.default')).toEqual({ role: 'shop.default', view: 'default', stages: ['*'], actions: expect.arrayContaining(['script', 'ddl', 'approve', 'schemaRead', 'schemaWrite', 'stageExport']) })
+		expect(catalog.grantOf('shop.default')).toEqual({ role: 'shop.default', view: 'default', stages: ['*'], actions: expect.arrayContaining(['script', 'ddl', 'approve', 'config.write', 'domain.write', 'infrastructure.write', 'sourceCode.write', 'stageExport']) })
 		expect(catalog.grantOf('shop.default.owner')).toMatchObject({ view: 'default', stages: ['*'] })
 		expect(catalog.hasRole('shop.default')).toBe(true)
 		const admin = new AccessAdmin(new MemoryAccessStore(), catalog, new NodeSecrets(), new FixedClock(), () => 'c', silent)
@@ -259,7 +260,7 @@ describe('the catalog', () => {
 		const admin = new AccessAdmin(new MemoryAccessStore(), catalog, new NodeSecrets(), new FixedClock(), () => 'c', silent)
 		const boss = { ...principal('ana', ['roles']), roles: ['shop.crm.auditor', 'admin'] }
 		// to its own role: an action more
-		await expect(admin.putRole(boss, 'shop.crm.auditor', { stages: ['default'], actions: ['schemaRead', 'script'] })).rejects.toMatchObject({ status: 403, message: expect.stringContaining('shop:action:script') })
+		await expect(admin.putRole(boss, 'shop.crm.auditor', { stages: ['default'], actions: ['domain.write', 'script'] })).rejects.toMatchObject({ status: 403, message: expect.stringContaining('shop:action:script') })
 		// to its own user: another role of λORM in a schema, or a role in another schema
 		await expect(admin.putUser(boss, 'ana', { roles: ['shop.crm.company', 'admin'] })).rejects.toMatchObject({ status: 403, message: expect.stringContaining('shop:role:crm.company') })
 		await expect(admin.putUser(boss, 'ana', { roles: ['shop.crm.auditor', 'admin', 'iot.iot.auditor'] })).rejects.toMatchObject({ status: 403, message: expect.stringContaining('iot:role:iot.auditor') })
@@ -271,6 +272,15 @@ describe('the catalog', () => {
 		await admin.putUser(boss, 'bob', { roles: ['shop.crm.auditor'] })
 		// the only role with the action roles
 		await expect(admin.remove(boss, 'role', 'admin')).rejects.toMatchObject({ status: 409 })
+	})
+
+	test('the sections of a schema: a write gives its read; the actions of before stop the gateway, saying what they are now', () => {
+		expect(withImplied(['domain.write', 'state.read', 'script'])).toEqual(['domain.write', 'state.read', 'script', 'domain.read'])
+		const issues = new ConfigReader().read({ transports: { http: { port: 1 } }, orm: { schemas: [{ path: 'shop', workspace: '/w', authorization: { roles: { crm: { actions: ['schemaRead', 'build'] } } } }] } }).issues
+		expect(issues).toEqual([
+			'orm.schemas "shop".authorization.roles.crm.actions: schemaRead is now config.read, domain.read, infrastructure.read, application.read, state.read or sourceCode.read (each section of the schema, to read and to write)',
+			'orm.schemas "shop".authorization.roles.crm.actions: build is now sourceCode.write (each section of the schema, to read and to write)'
+		])
 	})
 
 	test('the access: the methods of every level, never a secret; the actions there are', () => {

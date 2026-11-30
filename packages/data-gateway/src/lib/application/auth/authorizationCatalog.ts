@@ -1,6 +1,6 @@
 import { AdminRoleConfig, DataGatewayConfig, RoleConfig, UserConfig } from '../../domain/config/dataGatewayConfig'
 import { EVERY_STAGE, RoleGrant } from '../../domain/auth/roles'
-import { GATEWAY_ACTIONS, Permission, SCHEMA_ACTIONS } from '../../domain/auth/permission'
+import { GATEWAY_ACTIONS, Permission, SCHEMA_ACTIONS, withImplied } from '../../domain/auth/permission'
 import { Principal } from '../../domain/auth/principal'
 import { isAdminRole, isOwner, qualify, splitRole } from '../../domain/auth/names'
 import { EVERY_ENTITY } from '../../domain/auth/access'
@@ -268,7 +268,7 @@ export const ownGrant = (principal: Principal, view = 'default'): RoleGrant => {
  */
 export const inSchemaOf = (principal: Principal, grants: RoleGrant[]): Principal => {
 	const permissions = new Set(principal.permissions)
-	for (const grant of grants) for (const action of grant.actions) permissions.add(action)
+	for (const grant of grants) for (const action of withImplied(grant.actions)) permissions.add(action)
 	if (grants.length) permissions.add('read')
 	return { ...principal, permissions }
 }
