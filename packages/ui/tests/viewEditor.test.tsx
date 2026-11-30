@@ -148,7 +148,14 @@ describe('the form of a view', () => {
 		await waitFor(() => expect(boxes()).toEqual(['LineTaxes', 'Lines']))
 		fireEvent.keyDown(search, { key: 'Enter' })
 		expect(boxes()).toEqual(['LineTaxes', 'Lines'])
+		// + : one more case
+		fireEvent.change(search, { target: { value: 'line*+cust*' } })
+		await waitFor(() => expect(boxes()).toEqual(['Customers', 'LineTaxes', 'Lines']))
+		fireEvent.change(search, { target: { value: 'line*' } })
+		await waitFor(() => expect(boxes()).toEqual(['LineTaxes', 'Lines']))
 		// the properties: those that end with id
+		fireEvent.change(screen.getByLabelText('Filter properties'), { target: { value: 'name+*id' } })
+		await waitFor(() => expect(document.querySelector('[data-entity="Lines"]')!.textContent).toContain('orderId'))
 		fireEvent.change(screen.getByLabelText('Filter properties'), { target: { value: '*id' } })
 		await waitFor(() => expect(document.querySelector('[data-entity="Lines"]')!.textContent).toContain('orderId'))
 		expect(screen.queryByRole('button', { name: 'LineTaxes.lineId' })).toBeTruthy()

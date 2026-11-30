@@ -849,10 +849,10 @@ export const DomainDiagram: React.FC<DomainDiagramProps> = props => {
 				{toolbar}
 				{fixedSchema === undefined && <SchemaSelector schemas={schemas} value={schema} onChange={setSchema} locale={locale} />}
 				{/* an entity: of the whole domain (it is centered on), or of the ones drawn (the view goes to it, its zoom kept) */}
-				<EntitySearch label={m.findEntity} placeholder={`${m.findEntity} (*)`} empty={m.noEntityFound}
+				<EntitySearch label={m.findEntity} placeholder={`${m.findEntity} (*, +)`} empty={m.noEntityFound}
 					names={only ? (domain?.entities ?? []).filter(e => visible.has(e.name)).map(e => e.name) : domain?.entities.map(e => e.name) ?? []}
 					onChoose={name => only ? find(name) : choose(name)} onFilter={setEntityFilter} />
-				<input className="lw-property-filter" aria-label={m.filterProperties} placeholder={`${m.filterProperties} (*)`} value={propertyFilter}
+				<input className="lw-property-filter" aria-label={m.filterProperties} placeholder={`${m.filterProperties} (*, +)`} value={propertyFilter}
 					onChange={e => setPropertyFilter(e.target.value)} onKeyDown={e => { if (e.key === 'Escape') setPropertyFilter('') }} />
 				{!only && <select aria-label="depth" value={String(depth)} onChange={e => setDepth(e.target.value === 'all' ? 'all' : Number(e.target.value) as Depth)}>
 					<option value="1">{m.depth1}</option>
