@@ -1,5 +1,5 @@
-// Authenticators (docs/DATA_GATEWAY_AUTHORIZATION.md §2): a key or a password of a user gives its principal (its views,
-// its roles, its context), anything else a reason (never an exception).
+// Authenticators (docs/DATA_GATEWAY_AUTHORIZATION.md §2): a key or a password of a user gives its principal (its roles,
+// one by schema, its context), anything else a reason (never an exception).
 import { ApiKeyAuthenticator, BasicAuthenticator, BearerAuthenticator, NoneAuthenticator, secretEquals } from '../../src/lib/infrastructure/output/auth/authenticators'
 import { NodeSecrets } from '../../src/lib/infrastructure/output/auth/secrets'
 import { catalogOf } from '../helpers/roles'
@@ -8,15 +8,14 @@ const users = catalogOf({
 	roles: { admin: { actions: ['roles', 'observability'] } },
 	schemas: {
 		shop: {
-			permissions: { all: { '*': { read: true, write: true } } },
-			roles: { writer: { stages: ['default'], permissions: ['all'], actions: ['script'] } }
+			roles: { 'sales.writer': { stages: ['default'], actions: ['script'] } }
 		}
 	},
 	users: {
-		agent: { views: ['shop.default'], roles: ['shop.writer'], keys: [{ name: 'agent-ci', value: 'k-agent' }] },
-		backend: { views: ['shop.sales'], roles: ['shop.writer', 'admin'], keys: [{ name: 'backend', value: 'k-backend' }], context: { tenant: 'acme' } },
-		ana: { views: ['shop.default'], roles: ['shop.writer'], password: 'p:ss' },
-		hashed: { views: [], roles: [], password: new NodeSecrets().hashPassword('secret'), keys: [{ name: 'kept', hash: new NodeSecrets().hashKey('k-kept') }] }
+		agent: { roles: ['shop.sales.writer'], keys: [{ name: 'agent-ci', value: 'k-agent' }] },
+		backend: { roles: ['shop.sales.writer', 'admin'], keys: [{ name: 'backend', value: 'k-backend' }], context: { tenant: 'acme' } },
+		ana: { roles: ['shop.sales.writer'], password: 'p:ss' },
+		hashed: { roles: [], password: new NodeSecrets().hashPassword('secret'), keys: [{ name: 'kept', hash: new NodeSecrets().hashKey('k-kept') }] }
 	}
 })
 
@@ -25,13 +24,13 @@ describe('authenticators', () => {
 		const result = await new NoneAuthenticator().authenticate()
 		expect(result.valid).toBe(true)
 		expect(result.principal?.name).toBe('anonymous')
-		expect([...result.principal!.permissions]).toEqual(['read', 'write', 'script', 'queue', 'stageImport'])
+		expect([...result.principal!.permissions]).toEqual(['read', 'write', 'script', 'queue', 'stageExport', 'stageImport'])
 	})
 
 	test('bearer: the key of a user; before a schema, the actions of its roles of the administration', async () => {
 		const auth = new BearerAuthenticator(users)
 		const ok = (await auth.authenticate({ authorization: 'Bearer k-backend' })).principal!
-		expect(ok).toMatchObject({ name: 'backend', via: 'bearer', key: 'backend', views: ['shop.sales'], roles: ['shop.writer', 'admin'], context: { tenant: 'acme' } })
+		expect(ok).toMatchObject({ name: 'backend', via: 'bearer', key: 'backend', roles: ['shop.sales.writer', 'admin'], context: { tenant: 'acme' } })
 		expect([...ok.permissions]).toEqual(['roles', 'observability'])
 		for (const authorization of [undefined, '', 'Bearer wrong', 'k-backend', 'Basic k-backend']) {
 			const bad = await auth.authenticate({ authorization })

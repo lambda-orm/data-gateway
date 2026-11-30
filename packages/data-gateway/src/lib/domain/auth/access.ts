@@ -1,5 +1,3 @@
-import { EntityAccessConfig } from '../config/dataGatewayConfig'
-
 /** How a query uses an entity: select reads it; insert, update, delete, bulkInsert, upsert, merge… write it */
 export type Usage = 'read' | 'write'
 
@@ -7,18 +5,14 @@ export type Usage = 'read' | 'write'
 export interface EntityAccess { read: boolean, write: boolean }
 
 /**
- * By entity, what a principal may do with it in the stage of its request (docs/DATA_GATEWAY_AUTHORIZATION.md §4): the
- * sum of the permissions of its roles in that stage. '*': every entity of the schema; customer*, *detail, *stage*: those
- * that match.
+ * By entity, what a principal may do with it (docs/DATA_GATEWAY_AUTHORIZATION.md §4): what its role of λORM reads and
+ * writes (ViewAccess). '*': every entity of the schema.
  */
 export type AccessMap = Record<string, EntityAccess>
 
 export const EVERY_ENTITY = '*'
 
-/**
- * An entity of a permission may be a pattern (docs/DATA_GATEWAY_AUTHORIZATION.md §3.2): '*' every entity, customer* the
- * ones that start with customer, *detail those that end with it, *stage* those that have it; without caring for the case
- */
+/** A name of an access map may be a pattern: '*' every entity (customer*, *detail: those that match, without the case) */
 export const isPattern = (name: string): boolean => name.includes('*')
 
 const patterns = new Map<string, RegExp>()
@@ -35,28 +29,15 @@ export const matches = (pattern: string, entity: string): boolean => {
 /** Every entity, to read and to write (adapter none, a principal of its own) */
 export const FULL_ACCESS: AccessMap = { [EVERY_ENTITY]: { read: true, write: true } }
 
-/**
- * The sum of the entities of some permissions: an entity gets read if one gives it, write if one gives it; with
- * relations, its children too (its oneToMany relations, one level). An entity named and inherited adds both.
- */
-export const accessOf = (permissions: readonly Record<string, EntityAccessConfig>[], childrenOf: (entity: string) => string[], entities: () => string[] = () => []): AccessMap => {
-	const access: AccessMap = {}
-	const give = (entity: string, read: boolean, write: boolean) => {
-		const current = access[entity] ?? { read: false, write: false }
-		access[entity] = { read: current.read || read, write: current.write || write }
-	}
-	for (const granted of permissions) {
-		for (const [entity, config] of Object.entries(granted)) {
-			give(entity, config.read, config.write)
-			if (config.relations && entity !== EVERY_ENTITY) {
-				// a pattern: the children of each entity it matches
-				for (const parent of isPattern(entity) ? entities().filter(e => matches(entity, e)) : [entity]) {
-					for (const child of childrenOf(parent)) give(child, config.read, config.write)
-				}
-			}
-		}
-	}
-	return access
+/** What λORM says a role of a view may do (ViewAccess.entities): undefined, everything */
+export interface RoleAccess {
+	entities?: Record<string, { read: boolean, write: boolean }>
+}
+
+/** The access of a role of λORM: by entity, its read and write; without entities (it may do everything), FULL_ACCESS */
+export const accessOfRole = (role: RoleAccess | undefined): AccessMap => {
+	if (!role?.entities) return FULL_ACCESS
+	return Object.fromEntries(Object.entries(role.entities).map(([entity, a]) => [entity, { read: a.read === true, write: a.write === true }]))
 }
 
 /** what it may do with an entity: its name, or a pattern that matches it */

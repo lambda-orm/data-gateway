@@ -43,11 +43,9 @@ orm:
   schemas:
     - path: iot/v1
       authorization:
-        permissions:
-          lectura: { '*': { read: true } }
         roles:
-          analyst: { stages: [ '*' ], permissions: [ lectura ], actions: [ workbenchWrite ] }
-          reader: { stages: [ '*' ], permissions: [ lectura ] }
+          app: { stages: [ '*' ] }
+          app.analyst: { stages: [ '*' ], actions: [ workbenchWrite ] }
 ${extra}
 logger: { level: error }
 audit: { enabled: false }
@@ -57,9 +55,9 @@ authorization:
   roles:
     admin: { actions: [ schemaAdmin, sessionAdmin ] }
   users:
-    admin: { views: [ iot/v1.default ], roles: [ admin, iot/v1.owner ], keys: [ { name: admin, value: admin-key } ] }
-    analyst: { views: [ iot/v1.default ], roles: [ iot/v1.analyst ], keys: [ { name: analyst, value: analyst-key } ] }
-    reader: { views: [ iot/v1.default ], roles: [ iot/v1.reader ], keys: [ { name: reader, value: reader-key } ] }
+    admin: { roles: [ admin, iot/v1.default ], keys: [ { name: admin, value: admin-key } ] }
+    analyst: { roles: [ iot/v1.app.analyst ], keys: [ { name: analyst, value: analyst-key } ] }
+    reader: { roles: [ iot/v1.app.reader ], keys: [ { name: reader, value: reader-key } ] }
 authentication:
   adapter: local
   type: apikey
@@ -310,7 +308,8 @@ describe('admin over REST (inline)', () => {
 		const twice = await call(base, '/admin/validate', { body: { text: 'domain:\n  entities:\n    - name: A\n      properties:\n        - name: id\n        - name: id\n' }, headers: ADMIN })
 		expect(twice.body).toMatchObject({ valid: false, issues: [expect.objectContaining({ message: 'A.properties: "id" twice', line: 6 })] })
 				// the code of the schema is not run to validate it
-		const started = await call(base, '/admin/validate', { body: { text: 'domain: { entities: [] }\napplication:\n  start:\n    - expression: "throw \\"ran\\""\n' }, headers: ADMIN })
+		// (an entity: λORM ≥ 4 says an error of the view default, "*", on a domain without one)
+		const started = await call(base, '/admin/validate', { body: { text: 'domain: { entities: [ { name: A, primaryKey: [ id ], properties: [ { name: id } ] } ] }\napplication:\n  start:\n    - expression: "throw \\"ran\\""\n' }, headers: ADMIN })
 		expect(started.body.valid).toBe(true)
 	})
 

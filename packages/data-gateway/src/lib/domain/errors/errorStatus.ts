@@ -26,12 +26,15 @@ const CLIENT_ERRORS = ['ValidationError', 'SchemaError', 'SintaxisError', 'Langu
 /**
  * λORM errors with a status of their own (λORM ≥ 3.10), and what of them a client can use (details): ContextError, a
  * value of the context that a filter needs and the request doesn't bring; ViewError, an entity the view excludes or a
- * write out of the filter of its view; CrossSourceError, a query across sources too big (or not supported) in memory;
- * DestructiveChangeError, a push that can lose data and is not allowed.
+ * write out of the filter of its view; AuthorizationError (λORM ≥ 4.0), what the role of the view can't do (an action
+ * on an entity, a property, a row out of its filter: its message never says the filter); CrossSourceError, a query
+ * across sources too big (or not supported) in memory; DestructiveChangeError, a push that can lose data and is not
+ * allowed.
  */
 const LAMBDAORM_ERRORS: { [name: string]: { status: number, details: string[] } } = {
 	ContextError: { status: 400, details: ['variable', 'where'] },
 	ViewError: { status: 403, details: ['view', 'entity'] },
+	AuthorizationError: { status: 403, details: ['view', 'role', 'entity', 'action', 'property'] },
 	CrossSourceError: { status: 422, details: [] },
 	DestructiveChangeError: { status: 409, details: ['changes'] }
 }

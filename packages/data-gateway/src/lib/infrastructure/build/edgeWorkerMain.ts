@@ -37,6 +37,8 @@ const run = async (): Promise<void> => {
 	const tracing = await startObservability(data.observability, logger)
 	const router = new SchemaRouter(data.schemas.map(routed), new SystemClock(), data.version, tracing)
 	router.grants = state.catalog
+	// the schemas it serves: the longest path that is a prefix of a role is its schema (docs/DATA_GATEWAY_AUTHORIZATION.md §3.1)
+	state.catalog.schemaPaths = () => router.schemas().map(s => s.path)
 	const metrics = config.metrics.enabled ? new PromClientMetrics('edge') : new NoMetrics()
 	// /metrics: the edge's and every schema worker's, asked through its channel (the ones served at that moment)
 	metrics.addSource(() => Promise.all(router.states().map(s => router.workerMetrics(s.path).catch(() => []))))

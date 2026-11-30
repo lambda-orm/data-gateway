@@ -28,7 +28,8 @@ describe('the expressions of a schema', () => {
 	})
 
 	test('the validator: a condition that doesn\'t parse is an error, a variable of nothing a warning', async () => {
-		const schema = (condition: string) => `domain: { entities: [] }\ninfrastructure:\n  sources:\n    - { name: a, dialect: PostgreSQL }\n  stages:\n    - name: default\n      sources:\n        - name: a\n          condition: '${condition}'\n`
+		// an entity: λORM ≥ 4 says an error of the view default ("*") on a domain without one
+		const schema = (condition: string) => `domain: { entities: [ { name: A, primaryKey: [ id ], properties: [ { name: id } ] } ] }\ninfrastructure:\n  sources:\n    - { name: a, dialect: PostgreSQL }\n  stages:\n    - name: default\n      sources:\n        - name: a\n          condition: '${condition}'\n`
 		const validator = new LambdaSchemaValidator()
 		expect(await validator.validate(schema('entity.in(["A"]) && read'))).toEqual([])
 		const unknown = await validator.validate(schema('entity == "A" && foo'))

@@ -554,7 +554,7 @@ paths:
   /whoami:
     get:
       operationId: whoami
-      description: The credential (name, its roles and the permissions they give here), where it works without choosing (its view and stage), every view and stage it may choose with options.view and options.stage, and what this schema offers (scripts enabled)
+      description: The credential (name, its role here and the permissions it gives), where it works without choosing (its role of λORM, view.role, and its stage), every stage it may choose with options.stage, what its role reads and writes by entity, and what this schema offers (scripts enabled)
       parameters: []
       responses:
         "200":
@@ -566,10 +566,10 @@ paths:
                   name: { type: string }
                   permissions: { type: array, items: { type: string } }
                   roles: { type: array, items: { type: string } }
-                  view: { type: string }
+                  view: { type: string, description: 'its role of λORM here: view.role (crm.company), a view, default' }
                   stage: { type: string }
-                  views: { type: array, items: { type: string } }
                   stages: { type: array, items: { type: string } }
+                  access: { type: object, additionalProperties: { type: object, properties: { read: { type: boolean }, write: { type: boolean } } } }
                   maxRows: { type: integer }
                   schema: { type: string }
                   scripts: { type: boolean }

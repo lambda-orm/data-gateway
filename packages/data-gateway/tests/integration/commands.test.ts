@@ -42,6 +42,12 @@ domain:
         - { name: id, type: integer, required: true, autoIncrement: true }
         - { name: name, type: string, length: 80, required: true }
 infrastructure:
+  # the role of the reader (shop.app.reader): it reads
+  views:
+    - name: app
+      entities: [ { name: "*" } ]
+      roles:
+        - { name: reader, entities: [ { name: "*", read: true } ] }
   mappings:
     - name: default
   sources:
@@ -81,18 +87,13 @@ orm:
   workspacePath: ${root}
   schemas:
     - path: shop
-      authorization:
-        permissions:
-          lectura: { '*': { read: true } }
-        roles:
-          reader: { stages: [ '*' ], permissions: [ lectura ] }
 logger: { level: error }
 audit: { enabled: false }
 rateLimit: { max: 0 }
 authorization:
   users:
-    admin: { views: [ shop.default ], roles: [ shop.owner ], keys: [ { name: admin, value: admin-key } ] }
-    reader: { views: [ shop.default ], roles: [ shop.reader ], keys: [ { name: reader, value: reader-key } ] }
+    admin: { roles: [ shop.default ], keys: [ { name: admin, value: admin-key } ] }
+    reader: { roles: [ shop.app.reader ], keys: [ { name: reader, value: reader-key } ] }
 authentication:
   adapter: local
   type: apikey
@@ -229,18 +230,13 @@ orm:
   watch: { intervalMs: 500, debounceMs: 100 }
   schemas:
     - path: shop
-      authorization:
-        permissions:
-          lectura: { '*': { read: true } }
-        roles:
-          reader: { stages: [ '*' ], permissions: [ lectura ] }
 logger: { level: error }
 audit: { enabled: false }
 rateLimit: { max: 0 }
 runtime: { checkConnections: false, heartbeat: { intervalMs: 200, timeoutMs: 3000 }, restart: { initialDelayMs: 200, maxDelayMs: 1000 } }
 authorization:
   users:
-    admin: { views: [ shop.default ], roles: [ shop.owner ], keys: [ { name: admin, value: admin-key } ] }
+    admin: { roles: [ shop.default ], keys: [ { name: admin, value: admin-key } ] }
 authentication:
   adapter: local
   type: apikey
@@ -349,18 +345,13 @@ orm:
   watch: { intervalMs: 300, debounceMs: 100 }
   schemas:
     - path: shop
-      authorization:
-        permissions:
-          lectura: { '*': { read: true } }
-        roles:
-          reader: { stages: [ '*' ], permissions: [ lectura ] }
 logger: { level: error }
 audit: { enabled: false }
 rateLimit: { max: 0 }
 runtime: { checkConnections: false, heartbeat: { intervalMs: 200, timeoutMs: 3000 }, restart: { initialDelayMs: 200, maxDelayMs: 1000 } }
 authorization:
   users:
-    admin: { views: [ shop.default ], roles: [ shop.owner ], keys: [ { name: admin, value: admin-key } ] }
+    admin: { roles: [ shop.default ], keys: [ { name: admin, value: admin-key } ] }
 authentication:
   adapter: local
   type: apikey
@@ -461,11 +452,6 @@ orm:
   watch: false
   schemas:
     - path: shop
-      authorization:
-        permissions:
-          lectura: { '*': { read: true } }
-        roles:
-          reader: { stages: [ '*' ], permissions: [ lectura ] }
 logger: { level: error }
 audit: { enabled: false }
 rateLimit: { max: 0 }
@@ -476,7 +462,7 @@ outbox:
     - { type: webhook, url: ${hookUrl}, secret: hook-secret, timeout: 2s }
 authorization:
   users:
-    admin: { views: [ shop.default ], roles: [ shop.owner ], keys: [ { name: admin, value: admin-key } ] }
+    admin: { roles: [ shop.default ], keys: [ { name: admin, value: admin-key } ] }
 authentication:
   adapter: local
   type: apikey

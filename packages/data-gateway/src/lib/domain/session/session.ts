@@ -17,8 +17,6 @@ export interface Session {
 	expiresAt: string
 	/** the context of λORM of its credential (the claims of its token, docs/JWT.md): its requests carry it */
 	context?: Record<string, unknown>
-	/** the views of λORM of its user (one by schema: <schema>.<view>) */
-	views?: string[]
 	/** how its user came in (apikey, bearer, basic, jwt) */
 	via?: string
 	/** the roles of its credential (docs/DATA_GATEWAY_AUTHORIZATION.md): each schema chooses with them */

@@ -1,10 +1,10 @@
 /** What the state of the gateway keeps of the authorization (docs/DATA_GATEWAY_AUTHORIZATION.md §8) */
-export type AccessKind = 'user' | 'role' | 'permission'
+export type AccessKind = 'user' | 'role'
 
 /**
- * A user, a role or a permission kept in the state of the gateway: new, or what replaces one of the YAML (config null:
- * removed, though the YAML has it). The name of a role or a permission of a schema is <schema>.<name>; a role without a
- * dot is of the administration.
+ * A user or a role kept in the state of the gateway: new, or what replaces one of the YAML (config null: removed,
+ * though the YAML has it). The name of a role of a schema is <schema>.<view>.<role> (what the gateway adds to that role
+ * of λORM); a role without a dot is of the administration.
  */
 export interface StoredAccessItem {
 	kind: AccessKind

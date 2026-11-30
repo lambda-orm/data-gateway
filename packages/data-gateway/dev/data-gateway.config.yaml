@@ -7,25 +7,25 @@ orm:
   workspacePath: ./workspace
   schemas:
     - path: northwind
+      # what the gateway adds to the roles of λORM of its lambdaORM.yaml (shop.reader, shop.seller, sales.reader…)
       authorization:
-        permissions:
-          lectura: { '*': { read: true } }
         roles:
-          reader: { stages: [ '*' ], permissions: [ lectura ] }
+          shop: { stages: [ '*' ] }
+          sales: { stages: [ '*' ] }
 logger: { level: info }
 audit: { enabled: true }
 scripts: { enabled: true }
 rateLimit: { max: 0 }
 # false: a workspace seeded before SQLite (a PostgreSQL that isn't there) still starts
 runtime: { checkConnections: false }
-# the modeler administers the gateway and owns northwind (everything in it); the reader only reads it
+# the modeler administers the gateway and owns northwind (default: everything in it); the reader only reads it
 # (docs/DATA_GATEWAY_AUTHORIZATION.md)
 authorization:
   roles:
     admin: { actions: [ roles, observability, persist, schemaAdmin, sessionAdmin ] }
   users:
-    modeler: { views: [ northwind.default ], roles: [ admin, northwind.owner ], keys: [ { name: modeler, value: dev-modeler-key } ] }
-    reader: { views: [ northwind.default ], roles: [ northwind.reader ], keys: [ { name: reader, value: dev-reader-key } ] }
+    modeler: { roles: [ admin, northwind.default ], keys: [ { name: modeler, value: dev-modeler-key } ] }
+    reader: { roles: [ northwind.shop.reader ], keys: [ { name: reader, value: dev-reader-key } ] }
 authentication:
   adapter: local
   type: apikey

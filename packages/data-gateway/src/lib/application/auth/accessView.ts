@@ -6,8 +6,8 @@ export interface DescribedAuthentication {
 	adapter: AuthenticationConfig['adapter']
 	type?: AuthenticationConfig['type']
 	header?: string
-	/** a method jwt: its issuer, the claims of the name, the views and the roles, and those of the context */
-	jwt?: { issuer: string, audience: string[], name: string, views: string, roles: string, context: Record<string, string> }
+	/** a method jwt: its issuer, the claims of the name and the roles, and those of the context */
+	jwt?: { issuer: string, audience: string[], name: string, roles: string, context: Record<string, string> }
 	methods?: DescribedAuthentication[]
 }
 
@@ -32,7 +32,6 @@ const described = (a: AuthenticationConfig): DescribedAuthentication => ({
 					issuer: a.jwt.issuer,
 					audience: [...a.jwt.audience],
 					name: a.jwt.principal.name,
-					views: a.jwt.principal.views,
 					roles: a.jwt.principal.roles,
 					context: { ...a.jwt.context }
 				}

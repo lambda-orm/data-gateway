@@ -212,7 +212,7 @@ export class OrmSessionStore implements SessionStorePort {
 		await this.state.execute('Sessions.insert()', {
 			id: session.id, tokenHash, credential: session.credential, permissions: json(session.permissions), createdAt: session.createdAt,
 			lastSeenAt: session.lastSeenAt, expiresAt: session.expiresAt, ip: session.ip ?? null, client: json(session.client), activity: json(session.activity),
-			revokedAt: null, revokedBy: null, claims: json(session.context), viewName: session.views || session.via ? JSON.stringify({ views: session.views, via: session.via }) : null, roles: json(session.roles)
+			revokedAt: null, revokedBy: null, claims: json(session.context), viewName: session.via ? JSON.stringify({ via: session.via }) : null, roles: json(session.roles)
 		})
 	}
 

@@ -1,5 +1,5 @@
 import {
-	AuthenticationConfig, CacheConfig, DataGatewayConfig, OutboxConfig, ValkeyConfig, FilesConfig, NamedQueryLimitsConfig, RuntimeMode, SchemaOverrides, ScriptsConfig, TransportName
+	AuthenticationConfig, CacheConfig, ContextKeyConfig, DataGatewayConfig, OutboxConfig, ValkeyConfig, FilesConfig, NamedQueryLimitsConfig, RuntimeMode, SchemaOverrides, ScriptsConfig, TransportName
 } from '../config/dataGatewayConfig'
 import { schemaPathsIssues } from './schemaPath'
 import { StateSource, stateFileOf, stateSourceOf } from '../config/stateSource'
@@ -75,8 +75,10 @@ export interface SchemaSettings {
 	view?: string
 	/** the stage of a caller without one (orm.schemas[].stage); none, the first of the schema */
 	stage?: string
-	/** the views of it its users name: checked when it loads */
+	/** the roles of λORM of it its users and its configuration name: checked when it loads */
 	namedViews: string[]
+	/** the keys of the context its clients choose, and how each value is checked (docs/DATA_GATEWAY_AUTHORIZATION.md §3.6) */
+	contextKeys: Record<string, ContextKeyConfig>
 }
 
 
@@ -115,8 +117,9 @@ export const effectiveSettings = (config: DataGatewayConfig, schema: SchemaDescr
 		},
 		...(o.view ? { view: o.view } : {}),
 		...(o.stage ? { stage: o.stage } : {}),
-		// the views of it its users name (a token may bring others)
-		namedViews: namedViewsOf(config, schema.path)
+		// the roles of λORM of it its users and its configuration name (a token may bring others)
+		namedViews: namedViewsOf(config, schema.path),
+		contextKeys: o.authorization?.context ?? {}
 	}
 }
 
@@ -150,6 +153,9 @@ export const schemaEnv = (
 export const threadpoolSize = (configured: number | undefined, threadSchemas: number): number =>
 	configured ?? Math.min(64, Math.max(4, 2 * threadSchemas))
 
-/** The views of a schema its users name (docs/DATA_GATEWAY_AUTHORIZATION.md §3.4): <schema>.<view> */
-const namedViewsOf = (config: DataGatewayConfig, path: string): string[] =>
-	[...new Set(Object.values(config.authorization?.users ?? {}).flatMap(u => namesIn(u.views, path)))]
+/** The roles of λORM of a schema its users name (<schema>.<view>.<role>) and those its configuration adds to */
+const namedViewsOf = (config: DataGatewayConfig, path: string): string[] => {
+	const paths = config.orm.schemas.map(s => s.path)
+	const entries = Object.keys(config.orm.schemas.find(s => s.path === path)?.authorization?.roles ?? {})
+	return [...new Set([...Object.values(config.authorization?.users ?? {}).flatMap(u => namesIn(u.roles, path, paths)), ...entries])]
+}

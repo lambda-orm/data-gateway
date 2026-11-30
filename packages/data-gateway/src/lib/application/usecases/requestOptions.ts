@@ -4,7 +4,8 @@ import { RequestContext } from '../ports/input/dataGatewayPort'
  * The options of λORM that the gateway decides, never the client: the view (what of the domain it sees and how it is
  * masked) and the context (what the row filters of the views, the defaults and the conditions read). A client that
  * chose them could skip what a view hides or read the rows of another tenant, so they are dropped from what it sends: the
- * context comes from the identity (its user, or the claims of its token) and the view from its views in this schema.
+ * context comes from the identity (its user, or the claims of its token) and the keys its schema lets it choose, already
+ * checked (ClientContext, docs/DATA_GATEWAY_AUTHORIZATION.md §3.6); the view is its role of λORM in this schema.
  * The stage the client asked for was chosen among those of its roles before (docs/DATA_GATEWAY_AUTHORIZATION.md §4),
  * and allowDestructive is the permission destructive, never an option.
  */
@@ -27,7 +28,7 @@ export const requestOptions = <T extends object> (options: T | string | undefine
 		const asked = Number(parsed.maxRows)
 		parsed.maxRows = Number.isFinite(asked) && asked > 0 ? Math.min(asked, limit) : limit
 	}
-	// the view: the one the gateway chose for who calls (ViewResolver, docs/VIEWS_BY_IDENTITY.md)
+	// the view: the role of λORM the gateway chose for who calls (ViewResolver, docs/DATA_GATEWAY_AUTHORIZATION.md §4)
 	const result = { ...parsed, actor: ctx.principal.actor, context: ctx.principal.context, view, stage }
 	for (const name of ['actor', 'context', 'view', 'stage']) if (result[name] === undefined) delete result[name]
 	return result

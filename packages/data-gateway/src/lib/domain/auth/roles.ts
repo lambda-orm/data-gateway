@@ -1,102 +1,101 @@
 import { GatewayError } from '../errors/gatewayError'
-import { EntityAccessConfig } from '../config/dataGatewayConfig'
 import { Permission } from './permission'
-import { AccessMap, accessOf, anyAccess } from './access'
+import { AccessMap, anyAccess, FULL_ACCESS } from './access'
 
 /** In the stages of a role: every stage of the schema */
 export const EVERY_STAGE = '*'
 
 /**
- * A role as it applies in one schema (docs/DATA_GATEWAY_AUTHORIZATION.md §4): its stages, its actions and the entities
- * of its permissions of that schema (their relations not yet followed: the schema knows its children).
+ * The role of a principal in one schema (docs/DATA_GATEWAY_AUTHORIZATION.md §3.2, §4): a role of λORM (its view.role,
+ * what it reads and writes) and what the gateway adds to it: its stages, its actions, its limits.
  */
 export interface RoleGrant {
+	/** as the principal names it: <schema>.<view>.<role> (or the name of a principal of its own) */
 	role: string
-	/** the first, the one of who doesn't choose; '*' every stage of the schema */
+	/** the role of λORM, the options.view of its requests: view.role, a view without roles, default */
+	view: string
+	/** the first, the one of who doesn't choose; '*' every stage of the schema; none, the stage of the schema */
 	stages: string[]
 	actions: Permission[]
-	/** by permission of the role in this schema, its entities */
-	entities: Record<string, EntityAccessConfig>[]
 	maxRows?: number
 	approval?: 'writes'
+	/** a principal of its own (adapter none, a test): what it reads and writes, said by its permissions read and write */
+	access?: AccessMap
 }
-
-/** The actions of the administration: they don't depend on the stage (the others count in the stages of their role) */
-const ADMINISTRATION: Permission[] = ['schemaRead', 'schemaWrite', 'schemaAdmin', 'workbenchWrite', 'build', 'sessionAdmin', 'approve', 'roles', 'observability', 'persist']
 
 /** What the schema says when nobody chooses (orm.schemas[].view and stage) and what it has */
 export interface SchemaScope {
-	/** the view of who doesn't have one (adapter none): undefined, default (the domain) */
+	/** the role of λORM of who has no roles (adapter none): undefined, default (the domain) */
 	view?: string
 	/** the stage of who doesn't choose one: undefined, the first of stages */
 	stage?: string
 	stages: string[]
-	/** the children of an entity (its oneToMany relations): what relations: true gives too */
-	childrenOf?: (entity: string) => string[]
-	/** its entities: those a pattern with relations: true matches */
-	entities?: () => string[]
+	/** what a role of λORM reads and writes (its ViewAccess); none, everything */
+	accessOf?: (view: string) => AccessMap
 }
 
 /** What a request may do, once its stage is chosen */
 export interface Scope {
-	/** the actions of its roles there, and read / write when it may read / write some entity */
+	/** the actions of its role, and read / write when it may read / write some entity */
 	permissions: Permission[]
-	/** by entity, what it may do */
+	/** by entity, what it may do (of its role of λORM) */
 	access: AccessMap
-	/** the view of λORM ('default': the domain) */
+	/** the role of λORM ('default': the domain) */
 	view: string
 	stage: string
 	maxRows?: number
 	approval?: 'writes'
-	/** the roles that gave it (those of the stage) */
+	/** the role that gave it */
 	roles: string[]
 }
 
-export const stagesOf = (grant: RoleGrant, schema: SchemaScope): string[] =>
-	grant.stages.flatMap(s => s === EVERY_STAGE ? schema.stages : [s])
+/** the stages of a role: '*' every one of the schema; none, the stage of the schema */
+export const stagesOf = (grant: RoleGrant, schema: SchemaScope): string[] => {
+	if (!grant.stages.length) {
+		const stage = schema.stage ?? schema.stages[0]
+		return stage === undefined ? [] : [stage]
+	}
+	return [...new Set(grant.stages.flatMap(s => s === EVERY_STAGE ? schema.stages : [s]))]
+}
 
-/** the one asked for, if the roles allow it; else the default of the roles (or of the schema when they don't agree) */
-const chooseStage = (asked: string | undefined, lists: string[][], schemaDefault: string | undefined, principal: string): string => {
-	const allowed = [...new Set(lists.flat())]
+/** the one asked for, if the role allows it; else its first */
+const chooseStage = (asked: string | undefined, allowed: string[], principal: string): string => {
 	if (asked !== undefined && asked !== '') {
 		if (!allowed.includes(asked)) {
 			throw new GatewayError(403, 'ForbiddenError', `"${principal}" may not use the stage "${asked}" (${allowed.join(', ') || 'none'})`)
 		}
 		return asked
 	}
-	const defaults = [...new Set(lists.filter(l => l.length).map(l => l[0]))]
-	if (defaults.length === 1) return defaults[0]
-	if (schemaDefault !== undefined && allowed.includes(schemaDefault)) return schemaDefault
 	if (!allowed.length) throw new GatewayError(403, 'ForbiddenError', `"${principal}" has no stage of this schema`)
-	throw new GatewayError(403, 'ForbiddenError', `"${principal}" must choose a stage: ${allowed.join(', ')}`)
+	return allowed[0]
+}
+
+/** Its role in a schema: one (docs/DATA_GATEWAY_AUTHORIZATION.md §3.4); none or two, 403 */
+export const theGrant = (principal: string, grants: readonly RoleGrant[], schema: string): RoleGrant => {
+	if (!grants.length) throw new GatewayError(403, 'ForbiddenError', `"${principal}" has no role of the schema "${schema || '/'}"`)
+	if (grants.length > 1) {
+		throw new GatewayError(403, 'ForbiddenError', `"${principal}" has two roles of the schema "${schema || '/'}" (${grants.map(g => g.view).join(', ')}): one by schema`)
+	}
+	return grants[0]
 }
 
 /**
  * The stage of a request and what it may do there (docs/DATA_GATEWAY_AUTHORIZATION.md §4): the stage it asks for only
- * among those of its roles; its access, the sum of the permissions of the roles that have that stage; its actions,
- * theirs (those of the administration, of every role). The view is its own (of its user or its token).
+ * among those of its role; its access, what its role of λORM reads and writes; its actions, those of its role.
  */
-export const resolveScope = (principal: string, view: string | undefined, grants: RoleGrant[], asked: { stage?: string }, schema: SchemaScope): Scope => {
-	const stage = chooseStage(asked.stage, grants.map(g => stagesOf(g, schema)), schema.stage ?? schema.stages[0], principal)
-	const inStage = grants.filter(g => stagesOf(g, schema).includes(stage))
-	const access = accessOf(inStage.flatMap(g => g.entities), schema.childrenOf ?? (() => []), schema.entities)
-	const permissions = new Set<Permission>()
-	for (const g of grants) {
-		for (const p of g.actions) {
-			if (ADMINISTRATION.includes(p) || inStage.includes(g)) permissions.add(p)
-		}
-	}
+export const resolveScope = (principal: string, grant: RoleGrant, asked: { stage?: string }, schema: SchemaScope): Scope => {
+	const stage = chooseStage(asked.stage, stagesOf(grant, schema), principal)
+	const access = grant.access ?? (schema.accessOf ? schema.accessOf(grant.view) : FULL_ACCESS)
+	const permissions = new Set<Permission>(grant.actions)
 	if (anyAccess(access, 'read')) permissions.add('read')
 	if (anyAccess(access, 'write')) permissions.add('write')
-	const limits = inStage.map(g => g.maxRows)
 	return {
 		permissions: [...permissions],
 		access,
-		view: view ?? schema.view ?? 'default',
+		view: grant.view,
 		stage,
-		// a role without a limit doesn't limit; with them all limited, the largest
-		...(limits.length && limits.every(l => l !== undefined) ? { maxRows: Math.max(...(limits as number[])) } : {}),
-		...(inStage.some(g => g.approval === 'writes') ? { approval: 'writes' as const } : {}),
-		roles: inStage.map(g => g.role)
+		...(grant.maxRows !== undefined ? { maxRows: grant.maxRows } : {}),
+		...(grant.approval ? { approval: grant.approval } : {}),
+		roles: [grant.role]
 	}
 }

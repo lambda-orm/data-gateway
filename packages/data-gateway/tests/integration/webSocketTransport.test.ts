@@ -62,7 +62,7 @@ describe('webSocket transport (schema at a route)', () => {
 	let router: SchemaRouter | undefined
 
 	beforeAll(async () => {
-		fixture = fakeGateway()
+		fixture = fakeGateway({ scoped: true })
 		const directory = withGrants(new InlineSchemaDirectory([{
 			path: 'iot/v1', gateway: fixture.gateway, mcp: undefined as any, transports: ['webSocket'],
 			authenticators: { webSocket: new BearerAuthenticator(users) }, queueOutcomes: fixture.queueOutcomes
@@ -128,7 +128,7 @@ describe('webSocket transport (schema at a route)', () => {
 		const c = await open(`${url}/iot/v1`, bearer('agent-token'))
 		try {
 			expect((await c.request('query.execute', { query: 'Products.insert()' })).error).toEqual({
-				code: -32000, message: 'the credential "agent" does not have the "write" permission', data: { name: 'ForbiddenError', status: 403 }
+				code: -32000, message: '"agent" may not write Products (agent.r, stage default)', data: { name: 'ForbiddenError', status: 403 }
 			})
 			expect((await c.request('query.nope')).error).toMatchObject({ code: -32601 })
 			expect((await c.request('schema.entity', {})).error).toEqual({ code: -32602, message: 'params.entity is required (a string)' })
@@ -205,7 +205,7 @@ describe('webSocket transport (schema at a route)', () => {
 
 describe('webSocket transport with the edge router', () => {
 	test('a schema not ready answers 503 without closing; schema.statusChanged when it changes', async () => {
-		const fixture = fakeGateway()
+		const fixture = fakeGateway({ scoped: true })
 		const router = withGrants(new SchemaRouter([{ path: 'iot/v1', transports: ['webSocket'], maxConcurrent: 0, timeout: 1000, authenticators: { webSocket: new BearerAuthenticator(users) } }], new FixedClock(), '9.9.9'), roles)
 		const transport = new WebSocketTransport({ port: 0, host: '127.0.0.1', basePath: '/gw', maxConnections: 5, maxPayload: 1024 * 1024, asyncapiEnabled: false },
 			{ directory: router, logger, rootAuthenticator: new BearerAuthenticator(users) })

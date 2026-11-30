@@ -207,6 +207,8 @@ export class DataGatewayBuilder {
 		}
 		const inlineDirectory = new InlineSchemaDirectory(inline, clock, version)
 		inlineDirectory.grants = state.catalog
+		// the schemas it serves: the longest path that is a prefix of a role is its schema (docs/DATA_GATEWAY_AUTHORIZATION.md §3.1)
+		state.catalog.schemaPaths = () => inlineDirectory.schemas().map(s => s.path)
 		const directory = metrics.enabled ? new MeasuredSchemaDirectory(inlineDirectory, metrics) : inlineDirectory
 		const admin = buildAdmin(config, directory, logger, clock)
 		// the actions of a workspace are those of the roles of who asks in its schema

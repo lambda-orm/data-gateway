@@ -48,7 +48,7 @@ outbox:
     - { type: webhook, url: ${hookUrl}, timeout: 2s }
 authorization:
   users:
-    backend: { views: [ shop.default ], roles: [ shop.owner ], keys: [ { name: backend, value: backend-key } ] }
+    backend: { roles: [ shop.default ], keys: [ { name: backend, value: backend-key } ] }
 authentication:
   adapter: local
   type: apikey
