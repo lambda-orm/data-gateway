@@ -252,8 +252,10 @@ export const Explorer: React.FC<ExplorerProps> = ({ refresh, onRefreshSchema, sc
 		if (!views.length) return [...rows, <Row key="views-none" level={5} label={a.empty} icon={null} muted />]
 		for (const view of views) {
 			const vk = `view:${view.name}`
-			rows.push(<Row key={vk} level={5} label={view.name} icon={<Icons.views />} expanded={expanded.has(k(vk))} onToggle={unfold(vk)}
-				onOpen={admin?.onOpenElement ? () => admin.onOpenElement!(schema, { section: 'views', name: view.name }) : undefined} />)
+			// a click unfolds it and opens its form (its entities, a diagram, Edit and Remove)
+			const openView = admin?.onOpenElement ? () => admin.onOpenElement!(schema, { section: 'views', name: view.name }) : undefined
+			rows.push(<Row key={vk} level={5} label={view.name} icon={<Icons.views />} expanded={expanded.has(k(vk))}
+				onToggle={() => { if (!expanded.has(k(vk))) openView?.(); unfold(vk)() }} onOpen={openView} />)
 			if (!expanded.has(k(vk))) continue
 			const entities: any[] = Array.isArray(view.entities) ? view.entities : []
 			const roles: any[] = Array.isArray(view.roles) ? view.roles.filter((r: any) => typeof r?.name === 'string') : []

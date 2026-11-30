@@ -673,15 +673,17 @@ describe('the schema as forms', () => {
 		expect(admin.patches[1]).toMatchObject({ op: 'remove', at: ['infrastructure', 'views', 'crm', 'roles', 'company'] })
 	})
 
-	test('a view: its form (Entities, Diagram) read, then Edit, Save with its roles kept, and Remove', async () => {
+	test('a view: a click opens its form (Entities, Diagram), read, then Edit, Save with its roles kept, and Remove', async () => {
 		const admin = new FakeAdmin()
 		admin.text = FORMS_SCHEMA + '  views:\n    - name: crm\n      entities:\n        - { name: Products, childs: true }\n      roles:\n        - name: auditor\n          entities: [{ name: "*", read: true }]\n'
 		render(<Workspace api={new FormsApi()} admin={admin} store={new MemoryWorkspaceStore([], true)} history={false} locale="en" refreshMs={0} />)
 		await waitFor(() => expect(row('infrastructure')).toBeTruthy())
 		fireEvent.click(row('infrastructure'))
 		fireEvent.click(await rowSoon('Views'))
-		fireEvent.doubleClick(await rowSoon('crm'))
+		// a click: it unfolds and its form opens
+		fireEvent.click(await rowSoon('crm'))
 		await waitFor(() => expect(screen.getAllByRole('tab').some(t => t.textContent?.trim().startsWith('crm'))).toBe(true))
+		expect(await rowSoon('Roles')).toBeTruthy()
 		expect(screen.getByRole('tab', { name: 'Entities (1)' })).toBeTruthy()
 		expect(screen.getByRole('tab', { name: 'Diagram' })).toBeTruthy()
 		const entities = await screen.findByRole('table', { name: 'entities' })

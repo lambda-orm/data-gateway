@@ -68,7 +68,7 @@ export interface ViewEditorProps {
 type Selection = { entity: string, field?: string }
 
 const TYPES = ['string', 'text', 'integer', 'decimal', 'number', 'boolean', 'date', 'dateTime', 'time', 'uuid', 'json']
-const isPattern = (name: string) => name.includes('*')
+const isPattern = (name: unknown): boolean => typeof name === 'string' && name.includes('*')
 const matches = (pattern: string, name: string) => new RegExp(`^${pattern.split('*').map(s => s.replace(/[.+?^${}()|[\]\\]/g, '\\$&')).join('.*')}$`).test(name)
 
 /** the width and the state of the property grid, kept in this browser (a convenience: nothing breaks without it) */
