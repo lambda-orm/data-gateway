@@ -9,7 +9,12 @@ export interface ResultError {
 	code?: string
 	/** names of the query that don't exist, with the closest ones (gateway 3.1.0) */
 	suggestions?: { name: string, didYouMean: string[] }[]
+	/** a refusal of a role (403): the view, the role, the action, the entity and the property it couldn't (λORM's AuthorizationError) */
+	details?: { view?: string, role?: string, action?: string, entity?: string, property?: string }
 }
+
+/** a refusal by the role or the permissions of who calls (403): ForbiddenError, AuthorizationError, ViewError */
+export const isForbidden = (error: { status?: number } | undefined): boolean => error?.status === 403
 
 /** The outcome of one action, with what the result viewer shows about it */
 export interface QueryResult {

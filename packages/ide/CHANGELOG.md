@@ -2,6 +2,9 @@
 
 ### Unreleased
 
+- What the role doesn't allow is said plainly (`@lambdaorm/ui`): a query refused, the entities of a diagram the role
+  doesn't see, an entity it doesn't see, a refusal in the administration; with the role and how to choose another.
+
 - The node of the Administration with what the gateway adds to the roles of λORM of each schema says **Roles by
   schema**; Help of the form of a role opens the page of the roles in the wiki.
 

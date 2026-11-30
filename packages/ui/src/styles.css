@@ -567,3 +567,6 @@ button.lw-badge-link:hover { color: var(--lw-fg); border-color: var(--lw-accent)
 
 /* the query wizard in a tab of its own: all the room of the tab */
 .lw-wizard-tab { display: flex; flex-direction: column; height: 100%; min-height: 0; padding: 10px; box-sizing: border-box; overflow: auto; }
+
+/* a refusal by the role of who calls: what it can't, and how to go on */
+.lw-notice.lw-forbidden { border-left: 3px solid var(--lw-warn, #b54708); }

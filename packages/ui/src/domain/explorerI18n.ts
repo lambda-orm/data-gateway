@@ -82,6 +82,8 @@ export interface ExplorerMessages {
 	page: string
 	none: string
 	abstract: string
+	/** a refusal by the role (403), before the message of the gateway */
+	forbidden: string
 	viewEntity: string
 	extendsEntity: string
 	/** the tab of an abstract entity with the entities that extend it */
@@ -232,6 +234,7 @@ const ROWS: Row[] = [
 	['next', 'Next', 'Siguiente', 'Próxima', 'Suivante', 'Successiva', 'Weiter', 'Volgende', 'Següent', 'Seguinte', 'Hurrengoa'],
 	['page', 'Page {n}', 'Página {n}', 'Página {n}', 'Page {n}', 'Pagina {n}', 'Seite {n}', 'Pagina {n}', 'Pàgina {n}', 'Páxina {n}', '{n}. orria'],
 	['none', 'none', 'ninguno', 'nenhum', 'aucun', 'nessuno', 'keine', 'geen', 'cap', 'ningún', 'bat ere ez'],
+	['forbidden', 'Your role doesn\'t allow it', 'Tu rol no lo permite', 'Seu papel não permite', 'Votre rôle ne le permet pas', 'Il tuo ruolo non lo consente', 'Deine Rolle erlaubt es nicht', 'Je rol staat het niet toe', 'El teu rol no ho permet', 'O teu rol non o permite', 'Zure rolak ez du baimentzen'],
 	['abstract', 'abstract', 'abstracta', 'abstrata', 'abstraite', 'astratta', 'abstrakt', 'abstract', 'abstracta', 'abstracta', 'abstraktua'],
 	['viewEntity', 'view', 'vista', 'visão', 'vue', 'vista', 'Sicht', 'view', 'vista', 'vista', 'ikuspegia'],
 	['extendedBy', 'Extended by', 'Extendida por', 'Estendida por', 'Étendue par', 'Estesa da', 'Erweitert von', 'Uitgebreid door', 'Estesa per', 'Estendida por', 'Hauek hedatzen dute'],
