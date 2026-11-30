@@ -49,4 +49,29 @@ describe('completion of a lambdaORM.yaml', () => {
 		expect(schemaCompletions(text, 4, 14).map(c => c.label)).toContain('MySQL')
 		expect(schemaCompletions(text, 7, 5).map(c => c.label)).toEqual(['sources'])
 	})
+
+	test('domain.abstracts, what an entity extends, and a property of a role: readExp and writeExp', () => {
+		const text = `domain:
+  abstracts:
+    - name: Audited
+      
+  entities:
+    - name: Orders
+      extends: 
+infrastructure:
+  views:
+    - name: crm
+      roles:
+        - name: company
+          entities:
+            - name: Orders
+              properties:
+                - name: total
+                  
+`
+		expect(schemaCompletions(text, 4, 7).map(c => c.label)).toContain('properties')
+		expect(schemaCompletions(text, 7, 16).map(c => c.label)).toEqual(['Audited', 'Orders'])
+		expect(schemaCompletions(text, 17, 19).map(c => c.label)).toEqual(['read', 'write', 'readExp', 'writeExp'])
+		expect(schemaCompletions('domain:\n  \n', 2, 3).map(c => c.label)).toEqual(['entities', 'abstracts', 'enums'])
+	})
 })

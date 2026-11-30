@@ -140,6 +140,20 @@ describe('the form of a view', () => {
 		expect(box.textContent).not.toContain('string')
 	})
 
+	test('childs on a pattern (λORM ≥ 5): the children of each entity it finds', async () => {
+		const seen: any[] = []
+		render(<Harness initial={{ name: 'crm', entities: [{ name: 'Ord*' }] }} editable seen={seen} />)
+		fireEvent.click(screen.getByRole('tab', { name: 'Entities (1)' }))
+		fireEvent.click(screen.getByLabelText('Ord* childs'))
+		expect(seen.at(-1).entities).toEqual([{ name: 'Ord*', childs: true }])
+		fireEvent.click(screen.getByRole('tab', { name: 'Diagram' }))
+		await screen.findByRole('button', { name: 'LineTaxes: header' })
+		const via = (name: string) => document.querySelector(`[data-entity="${name}"] .lw-entity-via`)?.textContent?.trim()
+		expect(via('Orders')).toBe('‹Ord*›')
+		expect(via('Lines')).toBe('‹childs: Orders›')
+		expect(via('LineTaxes')).toBe('‹childs: Orders›')
+	})
+
 	test('the diagram: a pattern in the search draws only the entities it finds; the filter of properties, only those rows', async () => {
 		render(<Harness initial={{ name: 'crm', entities: [{ name: '*' }] }} editable={false} seen={[]} />)
 		fireEvent.click(screen.getByRole('tab', { name: 'Diagram' }))

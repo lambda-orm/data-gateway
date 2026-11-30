@@ -19,8 +19,13 @@ export interface ViewProperty {
 	/** a view: it doesn't exist in the view (a pattern can include it); with default, an insert writes it */
 	exclude?: boolean
 	default?: string
-	/** a view: it is read transformed (a mask), or it is a new one (not of the domain) computed from the others */
+	/**
+	 * a view: it is read transformed (a mask), or it is a new one (not of the domain) computed from the others; a role
+	 * (λORM ≥ 5): the mask of that role (implies read)
+	 */
 	readExp?: string
+	/** a role (λORM ≥ 5): the rows in which the role writes it (implies write) */
+	writeExp?: string
 	/** a view, a new property: its type, length and description */
 	type?: string
 	length?: number
@@ -217,15 +222,21 @@ export const ViewEditor: React.FC<ViewEditorProps> = ({ kind, element, onChange,
 		}
 		if (view) {
 			for (const e of entities) {
-				if (!e.childs || !known.has(e.name)) continue
-				for (const c of childsOf(domainEntities, e.name)) if (!named.has(c) && !map.has(c)) map.set(c, { via: `childs: ${e.name}`, of: e.name, kind: 'childs' })
+				if (!e.childs) continue
+				// childs on a pattern (λORM ≥ 5): the children of each entity it finds
+				const parents = isPattern(e.name) ? concrete.filter(n => matches(e.name, n)) : known.has(e.name) ? [e.name] : []
+				for (const parent of parents) {
+					for (const c of childsOf(domainEntities, parent)) if (!named.has(c) && !map.has(c)) map.set(c, { via: `childs: ${parent}`, of: parent, kind: 'childs' })
+				}
 			}
 		}
 		return map
 	}, [entities, domainEntities, view])
 	const drawn = [...entities.map(e => e.name).filter(n => known.has(n)), ...brought.keys()]
 	// in the rows of the boxes, no type: readExp, only on a property that has one (a pattern's, to the ones it brings)
-	const notesOf = (e: ViewEntity, entity: string) => Object.fromEntries(props(e).filter(p => p.readExp && !isPattern(p.name) && fieldsOf(entity).includes(p.name)).map(p => [p.name, 'readExp']))
+	const notesOf = (e: ViewEntity, entity: string) => Object.fromEntries(props(e)
+		.filter(p => (p.readExp || p.writeExp) && !isPattern(p.name) && fieldsOf(entity).includes(p.name))
+		.map(p => [p.name, [p.readExp && 'readExp', p.writeExp && 'writeExp'].filter(Boolean).join(' · ')]))
 	const fieldNotes = Object.fromEntries([
 		...[...brought].flatMap(([n, b]) => { const of = b.kind === 'pattern' ? entities.find(e => e.name === b.of) : undefined; return [[n, of ? notesOf(of, n) : {}]] }),
 		...entities.filter(e => !isPattern(e.name)).map(e => [e.name, notesOf(e, e.name)])
@@ -246,12 +257,14 @@ export const ViewEditor: React.FC<ViewEditorProps> = ({ kind, element, onChange,
 	const expressionVariables = (entity: string) => [...fieldsOf(entity), 'context']
 
 	// a row of the property grid: its key and its value
-	const row = (key: string, value: React.ReactNode) => <tr key={key}><th scope="row">{key}</th><td>{value}</td></tr>
+	// (its help, on its key)
+	const row = (key: string, value: React.ReactNode, help?: string) => <tr key={key}><th scope="row" title={help}>{key}{help && <span className="lw-type" aria-hidden> ⓘ</span>}</th><td>{value}</td></tr>
 	const checkRow = (key: string, label: string, checked: boolean, onToggle: (on: boolean) => void, disabled = !editable) =>
 		row(key, <input type="checkbox" aria-label={label} disabled={disabled} checked={checked} onChange={e => onToggle(e.target.checked)} />)
-	const expressionRow = (key: string, label: string, value: string | undefined, variables: string[], onSet: (value: string | undefined) => void) => row(key, editable
+	// an expression, checked as it is written (its variables: the properties of the entity and the context)
+	const expressionRow = (key: string, label: string, value: string | undefined, variables: string[], onSet: (value: string | undefined) => void, help?: string) => row(key, editable
 		? <ExpressionInput admin={admin} value={value ?? ''} onChange={v => onSet(v.trim() ? v : undefined)} variables={variables} height={52} ariaLabel={label} theme={theme} locale={locale} />
-		: value ? <ExpressionView expression={value} variables={variables} /> : <span className="lw-type">—</span>)
+		: value ? <ExpressionView expression={value} variables={variables} /> : <span className="lw-type">—</span>, help)
 
 	const fieldsList = (e: ViewEntity) => (
 		<fieldset className="lw-form-group"><legend>{m.roleFields}</legend>
@@ -288,7 +301,7 @@ export const ViewEditor: React.FC<ViewEditorProps> = ({ kind, element, onChange,
 			<h4>{e.name}</h4>
 			<table className="lw-property-grid" aria-label={`${e.name}: ${m.roleSelection}`}>
 				<tbody>
-					{view && !isPattern(e.name) && checkRow('childs', `${e.name} childs`, e.childs === true, on => setEntity(e.name, x => ({ ...x, childs: on || undefined })))}
+					{view && checkRow('childs', `${e.name} childs`, e.childs === true, on => setEntity(e.name, x => ({ ...x, childs: on || undefined })))}
 					{view && expressionRow('filter', `${e.name} filter`, e.filter, expressionVariables(e.name), v => setEntity(e.name, x => ({ ...x, filter: v })))}
 					{!view && checkRow('read', `${e.name} read`, e.read === true, on => setEntity(e.name, x => ({ ...x, read: on || undefined })))}
 					{!view && checkRow('write', `${e.name} write`, e.write === true, on => setEntity(e.name, x => ({ ...x, write: on || undefined })))}
@@ -316,8 +329,13 @@ export const ViewEditor: React.FC<ViewEditorProps> = ({ kind, element, onChange,
 				<table className="lw-property-grid" aria-label={`${e.name}.${field}: ${m.roleSelection}`}>
 					<tbody>
 						{domain && checkRow(view ? m.viewIncluded : m.roleSeen, `${e.name}.${field} ${view ? m.viewIncluded : m.roleSeen}`, on, () => toggleField(e.name, field))}
-						{!view && checkRow('read', `${e.name}.${field} read`, (own?.read ?? e.read) === true, v => set(p => ({ ...p, read: v })), !editable || !on)}
-						{!view && checkRow('write', `${e.name}.${field} write`, (own?.write ?? e.write) === true, v => set(p => ({ ...p, write: v })), !editable || !on)}
+						{/* a role: read and write; its mask (readExp) implies read, the rows where it writes it (writeExp) write */}
+						{!view && checkRow('read', `${e.name}.${field} read`, (own?.read ?? e.read) === true || !!own?.readExp, v => set(p => ({ ...p, read: v, ...(v ? {} : { readExp: undefined }) })), !editable || !on)}
+						{!view && checkRow('write', `${e.name}.${field} write`, (own?.write ?? e.write) === true || !!own?.writeExp, v => set(p => ({ ...p, write: v, ...(v ? {} : { writeExp: undefined }) })), !editable || !on)}
+						{!view && on && expressionRow('readExp', `${e.name}.${field} readExp`, own?.readExp, expressionVariables(e.name),
+							v => set(p => ({ ...p, readExp: v, ...(v && (p.read ?? e.read) !== true ? { read: true } : {}) })), m.roleReadExpHelp)}
+						{!view && on && expressionRow('writeExp', `${e.name}.${field} writeExp`, own?.writeExp, expressionVariables(e.name),
+							v => set(p => ({ ...p, writeExp: v, ...(v && (p.write ?? e.write) !== true ? { write: true } : {}) })), m.roleWriteExpHelp)}
 						{view && !domain && row('type', (
 							<select aria-label={`${e.name}.${field} type`} disabled={!editable} value={own?.type ?? 'string'} onChange={x => set(p => ({ ...p, type: x.target.value }))}>
 								{TYPES.map(t => <option key={t} value={t}>{t}</option>)}
@@ -403,7 +421,7 @@ export const ViewEditor: React.FC<ViewEditorProps> = ({ kind, element, onChange,
 											{view
 												? (
 													<>
-														<td><input type="checkbox" aria-label={`${e.name} childs`} disabled={!editable || isPattern(e.name)} checked={e.childs === true} onClick={ev => ev.stopPropagation()}
+														<td><input type="checkbox" aria-label={`${e.name} childs`} disabled={!editable} checked={e.childs === true} onClick={ev => ev.stopPropagation()}
 															onChange={ev => setEntity(e.name, x => ({ ...x, childs: ev.target.checked || undefined }))} /></td>
 														<td className="lw-type"><code>{e.filter ?? ''}</code></td>
 													</>
