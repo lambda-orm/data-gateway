@@ -107,7 +107,7 @@ export const childsOf = (domainEntities: Json[], entity: string): string[] => {
  */
 export const ViewEditor: React.FC<ViewEditorProps> = ({ kind, element, onChange, editable, domainEntities, offered = [], api, admin, schema, m, theme, locale, layout }) => {
 	const view = kind === 'view'
-	const [tab, setTab] = useState<'entities' | 'diagram'>('entities')
+	const [tab, setTab] = useState<'entities' | 'diagram'>('diagram')
 	const [selection, setSelection] = useState<Selection>()
 	const [adding, setAdding] = useState('')
 	const [newProperty, setNewProperty] = useState('')
@@ -381,8 +381,8 @@ export const ViewEditor: React.FC<ViewEditorProps> = ({ kind, element, onChange,
 	return (
 		<div className="lw-role-editor">
 			<div className="lw-toolbar lw-entity-tabs" role="tablist" aria-label={element?.name ?? ''}>
-				<button type="button" role="tab" aria-selected={tab === 'entities'} className={tab === 'entities' ? 'lw-active' : ''} onClick={() => setTab('entities')}>{m.entities} ({entities.length})</button>
 				<button type="button" role="tab" aria-selected={tab === 'diagram'} className={tab === 'diagram' ? 'lw-active' : ''} onClick={() => setTab('diagram')}>{m.roleDiagram}</button>
+				<button type="button" role="tab" aria-selected={tab === 'entities'} className={tab === 'entities' ? 'lw-active' : ''} onClick={() => setTab('entities')}>{m.entities} ({entities.length})</button>
 			</div>
 			<div className="lw-role-body" style={{ ['--lw-grid-width' as string]: `${grid.collapsed ? 36 : grid.width}px` } as React.CSSProperties}>
 				<div className="lw-role-main">

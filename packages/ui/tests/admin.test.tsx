@@ -663,6 +663,7 @@ describe('the schema as forms', () => {
 		fireEvent.click(row('company · extends auditor'))
 		// its form, read: Edit and Remove; the tab says view.role
 		await waitFor(() => expect(screen.getAllByRole('tab').some(t => t.textContent?.includes('crm.company'))).toBe(true))
+		fireEvent.click(await screen.findByRole('tab', { name: /^Entities \(/ }))
 		const entities = await screen.findByRole('table', { name: 'entities' })
 		expect((within(entities).getByLabelText('Products read') as HTMLInputElement).disabled).toBe(true)
 		expect(screen.getByRole('button', { name: 'Remove' })).toBeTruthy()
@@ -708,6 +709,7 @@ describe('the schema as forms', () => {
 		fireEvent.click(screen.getByRole('button', { name: 'Help' }))
 		expect(opened).toHaveBeenCalledWith('https://lambda-orm.github.io/wiki/schema/Views/', '_blank', 'noopener,noreferrer')
 		opened.mockRestore()
+		fireEvent.click(await screen.findByRole('tab', { name: /^Entities \(/ }))
 		const entities = await screen.findByRole('table', { name: 'entities' })
 		expect((within(entities).getByLabelText('Products childs') as HTMLInputElement).disabled).toBe(true)
 		expect(screen.getByRole('button', { name: 'Remove' })).toBeTruthy()

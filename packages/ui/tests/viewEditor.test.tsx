@@ -51,7 +51,8 @@ describe('the form of a view', () => {
 
 	test('read: Entities and Diagram; an entity chosen shows its childs, filter and properties in the grid', async () => {
 		render(<Harness initial={{ name: 'crm', entities: [{ name: 'Customers', childs: true, filter: 'name != ""', properties: [{ name: '*' }, { name: 'taxId', exclude: true }] }] }} editable={false} seen={[]} />)
-		expect(screen.getByRole('tab', { name: 'Entities (1)' }).getAttribute('aria-selected')).toBe('true')
+		expect(screen.getByRole('tab', { name: 'Diagram' }).getAttribute('aria-selected')).toBe('true')
+		fireEvent.click(screen.getByRole('tab', { name: 'Entities (1)' }))
 		expect(screen.getByRole('cell', { name: 'id, name' })).toBeTruthy()
 		fireEvent.click(screen.getByRole('button', { name: 'Customers' }))
 		expect((within(grid()).getByLabelText('Customers childs') as HTMLInputElement).checked).toBe(true)
@@ -68,6 +69,7 @@ describe('the form of a view', () => {
 	test('edit: an entity added, a property out (excluded, with *), back in, a new one; childs; + childs adds every level', async () => {
 		const seen: any[] = []
 		render(<Harness initial={{ name: 'crm', entities: [] }} editable seen={seen} />)
+		fireEvent.click(screen.getByRole('tab', { name: 'Entities (0)' }))
 		fireEvent.change(screen.getByLabelText('Add an entity'), { target: { value: 'Customers' } })
 		fireEvent.click(screen.getByRole('button', { name: 'Add an entity' }))
 		expect(seen.at(-1).entities).toEqual([{ name: 'Customers' }])
