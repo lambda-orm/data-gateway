@@ -122,7 +122,7 @@ authentication:
   | Clave | Qué | Sin ella |
   | --- | --- | --- |
   | `stages` | los stages que puede usar; el primero, el de quien no elige; `'*'` todos | el stage del schema (`orm.schemas[].stage`, o el primero) |
-  | `actions` | las del schema: `script`, `queue`, `stage.export`, `stage.import`, `ddl`, `destructive`, `approve`, `workbench.write`, y las de las secciones del esquema: `config.read`, `config.write`, `domain.read`, `domain.write`, `infrastructure.read`, `infrastructure.write`, `application.read`, `application.write`, `state.read`, `sourceCode.read`, `sourceCode.write` (`.write` incluye `.read`; decisión 19) | ninguna |
+  | `actions` | las del schema: `script`, `queue`, `stage.export`, `stage.import`, `ddl`, `destructive`, `approve`, `workbench.write`, y las de las secciones del esquema: `config.read`, `config.write`, `domain.read`, `domain.write`, `infrastructure.read`, `infrastructure.write`, `application.read`, `application.write`, `state.read`, `sourceCode.read`, `sourceCode.write` (`.write` incluye `.read`; decisión 19). `'*'` todas, `<prefijo>.*` las que empiezan así (`config.*`, `stage.*`; decisión 22) | ninguna |
   | `maxRows` | lo más que pide un pedido | sin límite |
   | `approval: writes` | sus escrituras esperan aprobación ([`MUTATION_APPROVAL.md`](MUTATION_APPROVAL.md)) | no esperan |
 
@@ -391,6 +391,7 @@ Administration
 | 19 | Quién edita cada sección del esquema | Permisos por sección en el rol del gateway de cada schema: `config`, `domain`, `infrastructure`, `application` (`.read` / `.write`), `state.read`, `sourceCode` (`.read` / `.write`); `.write` incluye `.read`. Reemplazan `schemaRead`, `schemaWrite` y `build` (sin retrocompatibilidad: la config que los nombra da un error que dice cuáles usar). Las vistas y sus roles son de `infrastructure` |
 | 20 | Los nombres de los permisos | `recurso.acción` cuando son compuestos: `stage.export`, `stage.import`, `schema.admin`, `workbench.write`, `session.admin` (antes `stageExport`, `stageImport`, `schemaAdmin`, `workbenchWrite`, `sessionAdmin`; la config que los nombra da un error con el nuevo). Los de una palabra (`script`, `queue`, `ddl`, `approve`, `destructive`, `roles`, `observability`, `persist`) quedan igual |
 | 21 | Todos los roles de una vista o de un schema | Comodines en los roles de un usuario (o de un token): `<schema>.<vista>.*` y `<schema>.*` (con `default.owner`); el schema los expande con sus roles de λORM, cada uno con su entrada de la gateway. No son claves de `authorization.roles` |
+| 22 | Todas las acciones de un rol | En `actions`, `'*'` (entre comillas en el YAML: `*` sin comillas es un alias) son todas las de su clase de rol (de Administración o de un schema) y `<prefijo>.*` las que empiezan así (`config.*`, `stage.*`); se expanden al leer la configuración, y uno que no nombra ninguna es un error |
 
 ## 11. Fases
 

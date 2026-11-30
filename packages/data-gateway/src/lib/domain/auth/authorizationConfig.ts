@@ -36,6 +36,14 @@ const readActions = (raw: unknown, at: string, issues: string[], allowed: readon
 	if (raw === undefined) return actions
 	if (!Array.isArray(raw)) { issues.push(`${at} must be a list of ${allowed.join(', ')}`); return actions }
 	for (const action of raw) {
+		// * every action of the kind of role; <prefix>.* those that start so (config.*, stage.*)
+		if (typeof action === 'string' && (action === '*' || action.endsWith('.*'))) {
+			const prefix = action.slice(0, -1)
+			const all = allowed.filter(a => action === '*' || a.startsWith(prefix))
+			if (!all.length) issues.push(`${at}: "${action}" names none of ${allowed.join(', ')}`)
+			for (const a of all) if (!actions.includes(a)) actions.push(a)
+			continue
+		}
 		if (action === 'read' || action === 'write') issues.push(`${at}: ${action} is given by the role of λORM (infrastructure.views[].roles of the lambdaORM.yaml)`)
 		else if (OLD_ACTIONS[action]) issues.push(`${at}: ${action} is now ${OLD_ACTIONS[action]}`)
 		else if ([...GATEWAY_ACTIONS, ...SCHEMA_ACTIONS].includes(action) && !allowed.includes(action)) issues.push(`${at}: ${action} is ${otherwise}`)

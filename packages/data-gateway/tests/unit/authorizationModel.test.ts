@@ -313,6 +313,25 @@ describe('the catalog', () => {
 		])
 	})
 
+	test('actions with *: every one of the kind of role; <prefix>.* those that start so', () => {
+		const read = new ConfigReader().read({
+			transports: { http: { port: 1 } },
+			orm: { schemas: [{ path: 'shop', workspace: '/w', authorization: { roles: { crm: { actions: ['config.*', 'stage.*', 'script'] }, all: { actions: ['*'] } } } }] },
+			authorization: { roles: { gateway_admin: { actions: ['*'] }, nothing: { actions: ['nope.*'] } } }
+		})
+		expect(read.issues).toEqual(['authorization.roles.nothing.actions: "nope.*" names none of roles, observability, persist, schema.admin, session.admin'])
+		const ok = new ConfigReader().read({
+			transports: { http: { port: 1 } },
+			orm: { schemas: [{ path: 'shop', workspace: '/w', authorization: { roles: { crm: { actions: ['config.*', 'stage.*', 'script'] }, all: { actions: ['*'] } } } }] },
+			authorization: { roles: { gateway_admin: { actions: ['*'] } } }
+		})
+		expect(ok.issues).toEqual([])
+		const catalog = new AuthorizationCatalog(ok.config!, new NodeSecrets())
+		expect(catalog.adminRole('gateway_admin')!.actions).toEqual(['roles', 'observability', 'persist', 'schema.admin', 'session.admin'])
+		expect(catalog.grantOf('shop.crm')!.actions).toEqual(['config.read', 'config.write', 'stage.export', 'stage.import', 'script'])
+		expect(catalog.grantOf('shop.all')!.actions).toEqual(expect.arrayContaining(['ddl', 'approve', 'sourceCode.write', 'workbench.write']))
+	})
+
 	test('the access: the methods of every level, never a secret; the actions there are', () => {
 		const reading = new ConfigReader().read({
 			transports: { http: { port: 1 } },
