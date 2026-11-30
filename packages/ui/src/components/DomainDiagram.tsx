@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { boxSize, DiagramEdge, DomainInfo, edgesOf, EntityInfo, foreignKeysOf, HEADER, hubOf, neighbourhood, Placed, routeOrthogonal, ROW, typeText } from '../domain/diagram'
 import { format, Locale, messagesOf } from '../domain/i18n'
 import { QueryApiPort, SchemaInfo } from '../application/ports'
-import { elkLayout, LayoutPort, LayoutResult, Point } from '../infrastructure/elkLayout'
+import { Arrangement, ARRANGEMENTS, elkLayout, LayoutPort, LayoutResult, Point } from '../infrastructure/elkLayout'
 import { HeadersProvider, RestQueryApi } from '../infrastructure/restQueryApi'
 import { SchemaSelector } from './QueryWorkbench'
 import { Icons, MenuButton, Modal } from './dialogs'
@@ -391,6 +391,10 @@ export const DomainDiagram: React.FC<DomainDiagramProps> = props => {
 	}, [height])
 	// the boxes the drawing was last fitted to
 	const fittedIds = useRef<string>()
+	// how the boxes are arranged, and an arrangement just chosen (its places replace those moved by hand)
+	const [arrange, setArrange] = useState<Arrangement>('layered')
+	const arranged = useRef(false)
+	const [arrangeAgain, setArrangeAgain] = useState(0)
 
 	useEffect(() => {
 		if (fixedSchema !== undefined) { setSchema(fixedSchema); return }
@@ -521,10 +525,22 @@ export const DomainDiagram: React.FC<DomainDiagramProps> = props => {
 		setDrawing(true)
 		layout({
 			nodes: shownEntities.map(e => ({ id: e.name, ...boxSize(e, compact, checks) })),
-			edges: shownEdges.map(e => ({ id: e.id, source: e.parent, target: e.child }))
+			edges: shownEdges.map(e => ({ id: e.id, source: e.parent, target: e.child })),
+			arrange
 		}).then(result => {
 			if (!live) return
 			setBase(result)
+			if (arranged.current) {
+				// arranged by hand: the drawing as the arrangement leaves it, kept (a saved diagram saves its places), and seen whole
+				arranged.current = false
+				if (editable) {
+					props.onBendsChange?.(undefined)
+					onPositionsChange!(Object.fromEntries([...result.nodes].map(([n, p]) => [n, { x: Math.round(p.x), y: Math.round(p.y) }])))
+				}
+				fittedIds.current = shownEntities.map(e => e.name).join('\n')
+				fit(result)
+				return
+			}
 			// the same boxes drawn again (a check, a note): where the user left the zoom and the view
 			const ids = shownEntities.map(e => e.name).join('\n')
 			if (ids === fittedIds.current) return
@@ -545,7 +561,7 @@ export const DomainDiagram: React.FC<DomainDiagramProps> = props => {
 			.finally(() => { if (live) setDrawing(false) })
 		return () => { live = false }
 		// fit changes with laid: not a reason to lay out again
-	}, [shownEntities, shownEdges, compact, layout])
+	}, [shownEntities, shownEdges, compact, layout, arrange, arrangeAgain])
 
 	// a hidden tab has no size: fit when it shows
 	useEffect(() => {
@@ -689,7 +705,8 @@ export const DomainDiagram: React.FC<DomainDiagramProps> = props => {
 		const rest = Object.fromEntries(Object.entries(props.bends).filter(([key]) => key !== id))
 		props.onBendsChange?.(Object.keys(rest).length ? rest : undefined)
 	}
-	const relayout = () => { setMoving(undefined); setMovingBends(undefined); onPositionsChange?.(undefined); props.onBendsChange?.(undefined) }
+	// an arrangement chosen (the same one again too): the boxes laid out by it
+	const arrangeAs = (how: Arrangement) => { setMoving(undefined); setMovingBends(undefined); arranged.current = true; if (how === arrange) setArrangeAgain(n => n + 1); else setArrange(how) }
 	useEffect(() => () => clearTimeout(clickTimer.current), [])
 
 	const exportAs = (kind: 'svg' | 'png' | 'pdf') => {
@@ -902,7 +919,10 @@ export const DomainDiagram: React.FC<DomainDiagramProps> = props => {
 						}}><Icons.query size={18} /></button>
 				)}
 				{canRemoveSelected && <button onClick={removeSelected}><Icons.trash /> {format(m.removeSelected, { n: removable.length })}</button>}
-				{editable && <button onClick={relayout} disabled={!positions && !props.bends}>{m.relayout}</button>}
+				<MenuButton label={m.arrange} icon={<Icons.arrange />} text disabled={!laid} items={ARRANGEMENTS.map(how => ({
+					label: `${how === arrange ? '✓ ' : ''}${m[`arrange${how[0].toUpperCase()}${how.slice(1)}` as 'arrangeLayered']}`,
+					onClick: () => arrangeAs(how)
+				}))} />
 				<MenuButton label={m.exportAs} icon={<Icons.download />} disabled={!laid} text items={[
 					{ label: 'PDF', onClick: () => exportAs('pdf') },
 					{ label: 'PNG', onClick: () => exportAs('png') },

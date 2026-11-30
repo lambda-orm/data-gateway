@@ -271,3 +271,35 @@ describe('a box moved by hand', () => {
 		expect(saved[0].Orders.x).toBeGreaterThan(300)
 	})
 })
+
+describe('the arrangements of a diagram', () => {
+	test('Arrange: each one lays the boxes out its way; in a saved diagram, its places are kept', async () => {
+		const asked: (string | undefined)[] = []
+		const columns: LayoutPort = async input => {
+			asked.push(input.arrange)
+			// top to bottom: one under the other; else, side by side
+			const down = input.arrange === 'layeredDown'
+			const at = new Map(input.nodes.map((n, i) => [n.id, down ? { x: 0, y: i * 200 } : { x: i * 300, y: 0 }]))
+			return { nodes: at, edges: new Map(input.edges.map(e => [e.id, [at.get(e.source)!, at.get(e.target)!]])), width: 600, height: 400 }
+		}
+		const saved: any[] = []
+		const Saved: React.FC = () => {
+			const [positions, setPositions] = useState<Record<string, { x: number, y: number }>>({ Customers: { x: 500, y: 0 }, Orders: { x: 0, y: 0 } })
+			return <DomainDiagram api={new DomainApi()} schema="shop" entities={['Customers', 'Orders']} layout={columns} locale="en" positions={positions}
+				onPositionsChange={p => { saved.push(p); setPositions(p!) }} />
+		}
+		render(<Saved />)
+		await waitFor(() => expect(document.querySelectorAll('[data-entity]')).toHaveLength(2))
+		expect(asked).toEqual(['layered'])
+		fireEvent.click(screen.getByRole('button', { name: 'Arrange' }))
+		expect(screen.getAllByRole('menuitem').map(i => i.textContent?.trim())).toEqual(['✓ Layers, left to right', 'Layers, top to bottom', 'Forces', 'Spread out', 'Tree', 'Grid'])
+		fireEvent.click(screen.getByRole('menuitem', { name: 'Layers, top to bottom' }))
+		await waitFor(() => expect(saved).toHaveLength(1))
+		expect(asked.at(-1)).toBe('layeredDown')
+		expect(saved[0]).toEqual({ Customers: { x: 0, y: 0 }, Orders: { x: 0, y: 200 } })
+		// the same one again: laid out again (what was moved by hand, back where it goes)
+		fireEvent.click(screen.getByRole('button', { name: 'Arrange' }))
+		fireEvent.click(screen.getByRole('menuitem', { name: '✓ Layers, top to bottom' }))
+		await waitFor(() => expect(saved).toHaveLength(2))
+	})
+})
