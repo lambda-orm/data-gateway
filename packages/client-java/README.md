@@ -8,11 +8,11 @@ result, and the same error the same code, whichever you use. The same API as the
 <dependency>
   <groupId>io.github.lambda-orm</groupId>
   <artifactId>data-gateway-client</artifactId>
-  <version>0.1.0</version>
+  <version>0.2.0</version>
 </dependency>
 ```
 
-or with Gradle, `implementation("io.github.lambda-orm:data-gateway-client:0.1.0")`. Java 17 or later; HTTP and
+or with Gradle, `implementation("io.github.lambda-orm:data-gateway-client:0.2.0")`. Java 17 or later; HTTP and
 WebSocket by `java.net.http`, JSON by [Jackson](https://github.com/FasterXML/jackson-databind) (its only dependency).
 
 ```java
