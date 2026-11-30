@@ -135,6 +135,8 @@ button.lw-badge-link:hover { color: var(--lw-fg); border-color: var(--lw-accent)
 .lw-tree-row.lw-muted { color: var(--lw-muted); cursor: default; }
 .lw-chevron { width: 14px; display: inline-flex; color: var(--lw-muted); transition: transform .1s; }
 .lw-chevron.lw-open { transform: rotate(90deg); }
+.lw-chevron-button { cursor: pointer; border-radius: 3px; }
+.lw-chevron-button:hover { background: var(--lw-chip, rgba(127, 127, 127, 0.18)); color: inherit; }
 .lw-tree-icon { display: inline-flex; color: var(--lw-muted); min-width: 14px; }
 .lw-tree-label { flex: 1; overflow: hidden; text-overflow: ellipsis; }
 .lw-tree-actions { display: none; gap: 0; }

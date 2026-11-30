@@ -107,6 +107,8 @@ const DOMAIN: DomainInfo = {
 class DomainApi extends FakeApi { async domain () { return DOMAIN } }
 
 const findRow = (name: string) => screen.queryAllByRole('treeitem').find(r => r.querySelector('.lw-tree-label')?.textContent === name)
+/** unfolds or folds a row: by its chevron when its name opens a form, else by a click on it */
+const unfold = (el: Element) => fireEvent.click(el.querySelector('.lw-chevron-button') ?? el)
 /** a row of the tree; config, domain, data… are inside the Metadata of the schema: unfolded when the row is not there */
 const row = (name: string) => {
 	const found = findRow(name)
@@ -116,7 +118,7 @@ const row = (name: string) => {
 }
 const action = (rowName: string, label: string) => within(row(rowName)).getByRole('button', { name: label })
 /** The entities of a schema: inside its domain */
-const openEntities = (label: string) => { if (!screen.getAllByRole('treeitem').some(r => r.querySelector('.lw-tree-label')?.textContent === label)) fireEvent.click(row('domain')); fireEvent.click(row(label)) }
+const openEntities = (label: string) => { if (!screen.getAllByRole('treeitem').some(r => r.querySelector('.lw-tree-label')?.textContent === label)) unfold(row('domain')); fireEvent.click(row(label)) }
 /** What is saved in a schema: inside its Workbench */
 const openProjects = (label = 'Workbench') => { if (!row(label).getAttribute('aria-expanded') || row(label).getAttribute('aria-expanded') === 'false') fireEvent.click(row(label)) }
 
@@ -253,7 +255,7 @@ describe('Workspace', () => {
 		// entities: their properties and relations; a double click opens the form, which queries it
 		openEntities('Entidades')
 		await waitFor(() => expect(row('Orders')).toBeTruthy())
-		fireEvent.click(row('Orders'))
+		unfold(row('Orders'))
 		fireEvent.click(row('Propiedades (2)'))
 		expect(screen.getByText('customerId')).toBeTruthy()
 		fireEvent.click(row('Relaciones (1)'))

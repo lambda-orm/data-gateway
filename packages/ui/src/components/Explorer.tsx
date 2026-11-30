@@ -1,4 +1,4 @@
-import React, { useContext, useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import React, { useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { canSection, QueryApiPort, SchemaInfo, sectionOfElement } from '../application/ports'
 import { WorkspaceController, WorkspaceError } from '../application/workspaceController'
 import { cardinalityOf, DomainInfo, EntityInfo, typeText } from '../domain/diagram'
@@ -96,6 +96,8 @@ export const problemText = (error: unknown, m: ExplorerMessages): string => {
 
 /** How many levels a tree is inside another (the schemas, under the node Schemas of a connection): its rows go that far in */
 const TreeDepth = React.createContext(0)
+/** the labels of the chevron of a node that has a form and unfolds: to unfold it, to fold it */
+const ChevronLabels = React.createContext({ expand: 'Expand', collapse: 'Collapse' })
 /** in what is unfolded: the node Schemas folded (it starts unfolded) */
 const SCHEMAS_FOLDED = '!schemas'
 const INDENT = 14
@@ -106,6 +108,9 @@ const Row: React.FC<{
 }> = ({ level, label, icon, expanded, active, title, muted, onToggle, onOpen, actions, drag, dropTarget }) => {
 	const [over, setOver] = useState(false)
 	const depth = useContext(TreeDepth)
+	const labels = useContext(ChevronLabels)
+	// a node with a form that unfolds: a click on its name opens its form, and only its chevron unfolds or folds it
+	const chevron = !!onToggle && !!onOpen && expanded !== undefined
 	return (
 		<div role="treeitem" aria-level={level + depth} aria-expanded={expanded} aria-selected={active ?? false} tabIndex={0} title={title}
 			className={`lw-tree-row ${active ? 'lw-active' : ''} ${over ? 'lw-drop' : ''} ${muted ? 'lw-muted' : ''}`}
@@ -115,7 +120,7 @@ const Row: React.FC<{
 			onDragOver={dropTarget ? e => { if (e.dataTransfer.types.includes(MIME)) { e.preventDefault(); setOver(true) } } : undefined}
 			onDragLeave={dropTarget ? () => setOver(false) : undefined}
 			onDrop={dropTarget ? e => { e.preventDefault(); setOver(false); const id = e.dataTransfer.getData(MIME); if (id) dropTarget.onDrop(id) } : undefined}
-			onClick={() => { if (onToggle) onToggle(); else onOpen?.() }}
+			onClick={() => { if (onOpen) onOpen(); else onToggle?.() }}
 			onDoubleClick={onToggle && onOpen ? onOpen : undefined}
 			onKeyDown={e => {
 				if (e.target !== e.currentTarget) return
@@ -123,7 +128,10 @@ const Row: React.FC<{
 				if (e.key === 'ArrowRight' && expanded === false) onToggle?.()
 				if (e.key === 'ArrowLeft' && expanded === true) onToggle?.()
 			}}>
-			<span className={`lw-chevron ${expanded ? 'lw-open' : ''}`}>{expanded !== undefined && <Icons.chevron />}</span>
+			{chevron
+				? <span role="button" tabIndex={-1} aria-label={expanded ? labels.collapse : labels.expand} title={expanded ? labels.collapse : labels.expand}
+					className={`lw-chevron lw-chevron-button ${expanded ? 'lw-open' : ''}`} onClick={e => { e.stopPropagation(); onToggle?.() }} onDoubleClick={e => e.stopPropagation()}><Icons.chevron /></span>
+				: <span className={`lw-chevron ${expanded ? 'lw-open' : ''}`}>{expanded !== undefined && <Icons.chevron />}</span>}
 			<span className="lw-tree-icon">{icon}</span>
 			<span className="lw-tree-label">{label}</span>
 			{actions && <span className="lw-tree-actions" onClick={e => e.stopPropagation()} onDoubleClick={e => e.stopPropagation()}>{actions}</span>}
@@ -152,7 +160,8 @@ export interface AdministrationNode {
  * The administration of a connection, next to its schemas: a tree its host gives (what it is and what it opens are of
  * the host); a node with children unfolds, one without them opens.
  */
-export const AdministrationTree: React.FC<{ title: string, nodes: AdministrationNode[], theme?: 'light' | 'dark', icon?: React.ReactNode }> = ({ title, nodes, theme, icon }) => {
+export const AdministrationTree: React.FC<{ title: string, nodes: AdministrationNode[], theme?: 'light' | 'dark', icon?: React.ReactNode, locale?: string }> = ({ title, nodes, theme, icon, locale }) => {
+	const a = adminMessagesOf(locale)
 	const [expanded, setExpanded] = useState<Set<string>>(() => new Set())
 	const [open, setOpen] = useState(false)
 	const toggle = (key: string) => setExpanded(e => { const n = new Set(e); if (n.has(key)) n.delete(key); else n.add(key); return n })
@@ -168,12 +177,14 @@ export const AdministrationTree: React.FC<{ title: string, nodes: Administration
 		]
 	})
 	return (
+		<ChevronLabels.Provider value={{ expand: a.gridExpand, collapse: a.gridCollapse }}>
 		<nav className={`lw-explorer lw-administration lw-workbench lw-${theme ?? 'light'}`} aria-label={title}>
 			<div role="tree" aria-label={title} className="lw-tree">
 				<Row level={1} label={<strong>{title}</strong>} icon={icon ?? <Icons.administration />} expanded={open} onToggle={() => setOpen(!open)} />
 				{open && rows(nodes, 2)}
 			</div>
 		</nav>
+		</ChevronLabels.Provider>
 	)
 }
 
@@ -185,6 +196,7 @@ export const AdministrationTree: React.FC<{ title: string, nodes: Administration
 export const Explorer: React.FC<ExplorerProps> = ({ refresh, onRefreshSchema, schemas, controller, api, locale, theme, activeId, onOpen, onOpenEntity, onOpenDomain, onNewQuery, onNewDiagram, onNewPanel, loadDomain: domainOf, admin, schemaNodes, expanded: expandedProp, onExpandedChange }) => {
 	const m = explorerMessagesOf(locale)
 	const a = adminMessagesOf(locale)
+	const chevronLabels = useMemo(() => ({ expand: a.gridExpand, collapse: a.gridCollapse }), [locale])
 	// the lambdaORM.yaml of a schema (to fix one that didn't start, too) and removing it
 	const schemaFileRow = (schema: string, level = 2) => admin?.can.configRead
 		? <Row level={level} label={a.config} icon={<Icons.config />} onOpen={() => admin.onOpenSchemaFile(schema)} title={a.schemaFile} />
@@ -252,10 +264,9 @@ export const Explorer: React.FC<ExplorerProps> = ({ refresh, onRefreshSchema, sc
 		if (!views.length) return [...rows, <Row key="views-none" level={5} label={a.empty} icon={null} muted />]
 		for (const view of views) {
 			const vk = `view:${view.name}`
-			// a click unfolds it and opens its form (its entities, a diagram, Edit and Remove)
+			// a click on its name opens its form (its entities, a diagram, Edit and Remove); its chevron unfolds it
 			const openView = admin?.onOpenElement ? () => admin.onOpenElement!(schema, { section: 'views', name: view.name }) : undefined
-			rows.push(<Row key={vk} level={5} label={view.name} icon={<Icons.views />} expanded={expanded.has(k(vk))}
-				onToggle={() => { if (!expanded.has(k(vk))) openView?.(); unfold(vk)() }} onOpen={openView} />)
+			rows.push(<Row key={vk} level={5} label={view.name} icon={<Icons.views />} expanded={expanded.has(k(vk))} onToggle={unfold(vk)} onOpen={openView} />)
 			if (!expanded.has(k(vk))) continue
 			const entities: any[] = Array.isArray(view.entities) ? view.entities : []
 			const roles: any[] = Array.isArray(view.roles) ? view.roles.filter((r: any) => typeof r?.name === 'string') : []
@@ -506,7 +517,7 @@ export const Explorer: React.FC<ExplorerProps> = ({ refresh, onRefreshSchema, sc
 		const relations = entity.relations ?? []
 		const rows: React.ReactNode[] = [
 			<Row key={key} level={level} label={entity.name} icon={<Icons.entity />} title={title ?? `${entity.name} — ${m.openEntity}`}
-				expanded={expanded.has(key)} onToggle={() => { if (!expanded.has(key)) onOpenEntity(schema, entity.name); toggle(key) }} onOpen={() => onOpenEntity(schema, entity.name)} />
+				expanded={expanded.has(key)} onToggle={() => toggle(key)} onOpen={() => onOpenEntity(schema, entity.name)} />
 		]
 		if (!expanded.has(key)) {
 			// what the filter found in it, without opening it
@@ -555,6 +566,7 @@ export const Explorer: React.FC<ExplorerProps> = ({ refresh, onRefreshSchema, sc
 	})
 
 	return (
+		<ChevronLabels.Provider value={chevronLabels}>
 		<nav className={`lw-explorer lw-workbench lw-${theme ?? 'light'}`} aria-label={m.explorer}>
 			<input ref={file} type="file" accept="application/json,.json" hidden onChange={chooseFile} aria-label={m.importWorkspace} />
 			<div role="tree" aria-label={m.explorer} className="lw-tree">
@@ -598,7 +610,7 @@ export const Explorer: React.FC<ExplorerProps> = ({ refresh, onRefreshSchema, sc
 								</span>
 							)}
 								icon={<Icons.schema />} expanded={expanded.has(key)}
-								onToggle={() => { if (!expanded.has(key)) admin?.onOpenSchema?.(s.path); toggle(key) }}
+								onToggle={() => toggle(key)}
 								onOpen={admin?.onOpenSchema ? () => admin.onOpenSchema!(s.path) : undefined}
 								title={s.pending ? `${m.schemaPending}: ${s.pending}` : undefined}
 								actions={onRefreshSchema ? <Action label={format(m.refreshOf, { name: s.path || '/' })} onClick={() => onRefreshSchema(s.path)}><Icons.refresh /></Action> : undefined} />
@@ -731,5 +743,6 @@ export const Explorer: React.FC<ExplorerProps> = ({ refresh, onRefreshSchema, sc
 				</Modal>
 			)}
 		</nav>
+		</ChevronLabels.Provider>
 	)
 }
