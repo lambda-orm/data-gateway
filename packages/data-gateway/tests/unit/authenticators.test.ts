@@ -24,7 +24,7 @@ describe('authenticators', () => {
 		const result = await new NoneAuthenticator().authenticate()
 		expect(result.valid).toBe(true)
 		expect(result.principal?.name).toBe('anonymous')
-		expect([...result.principal!.permissions]).toEqual(['read', 'write', 'script', 'queue', 'stageExport', 'stageImport'])
+		expect([...result.principal!.permissions]).toEqual(['read', 'write', 'script', 'queue', 'stage.export', 'stage.import'])
 	})
 
 	test('bearer: the key of a user; before a schema, the actions of its roles of the administration', async () => {

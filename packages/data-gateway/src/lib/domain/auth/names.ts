@@ -20,6 +20,16 @@ export const LOCAL_NAME = new RegExp(`^${PART}$`)
 /** A role of λORM: view.role, or a view */
 export const VIEW_ROLE = new RegExp(`^${PART}(\\.${PART})?$`)
 
+/**
+ * A role of a user that names several (docs/DATA_GATEWAY_AUTHORIZATION.md §3.4): <view>.* every role of a view, * every
+ * view and every role of the schema (default.owner too); they are known in the schema, by its lambdaORM.yaml
+ */
+export const WILDCARD_ROLE = new RegExp(`^(\\*|${PART}\\.\\*)$`)
+export const isWildcard = (name: string): boolean => WILDCARD_ROLE.test(name)
+/** a role of λORM (view.role, or a view) that a wildcard (crm.*, *) names */
+export const wildcardMatches = (wildcard: string, role: string): boolean =>
+	wildcard === '*' || (wildcard.endsWith('.*') && (role === wildcard.slice(0, -2) || role.startsWith(wildcard.slice(0, -1))))
+
 /** The role that has everything in every schema: default.owner of λORM (default says the same) */
 export const OWNER_VIEW = 'default'
 export const OWNER = 'default.owner'
@@ -43,7 +53,7 @@ export const splitRole = (qualified: string, schemas: readonly string[]): Qualif
 		const prefix = prefixOf(path)
 		if (!qualified.startsWith(prefix)) continue
 		const name = qualified.slice(prefix.length)
-		if (!VIEW_ROLE.test(name)) continue
+		if (!VIEW_ROLE.test(name) && !isWildcard(name)) continue
 		if (!found || path.length > found.schema.length) found = { schema: path, name }
 	}
 	return found

@@ -32,7 +32,7 @@ node runner/index.mjs         # every case on every transport (--transport http,
 | `mcpHttp` (Streamable HTTP and the legacy HTTP+SSE) | `mcp+http://127.0.0.1:19081/northwind`, `mcp+sse://127.0.0.1:19081/northwind` |
 | `mcpWebSocket` | `mcp+ws://127.0.0.1:19082/northwind` |
 | `webSocket` (JSON-RPC) | `ws://127.0.0.1:19083/northwind` |
-| credentials (header `X-Api-Key`) | `conformance-reader-key` (role `northwind.shop.reader`: reads), `conformance-backend-key` (`northwind.shop.backend`: reads and writes; `script, queue, stageExport, stageImport`) |
+| credentials (header `X-Api-Key`) | `conformance-reader-key` (role `northwind.shop.reader`: reads), `conformance-backend-key` (`northwind.shop.backend`: reads and writes; `script, queue, stage.export, stage.import`) |
 | tokens (`Authorization: Bearer`, JWT HS256) | issuer `https://conformance.lambdaorm`, audience `data-gateway`, the role in the claim `roles`: a role of λORM of `workspace/northwind/lambdaORM.yaml` (`northwind.<view>.<role>`) |
 
 The gateway has `mcp.maxRows: 50`, so a longer list is cut on MCP (the case of 77 products checks it).

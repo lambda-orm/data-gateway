@@ -25,13 +25,13 @@ orm:
       authorization:
         roles:
           app: { stages: [ '*' ] }
-          app.admin: { stages: [ '*' ], actions: [ schemaRead ] }
+          app.admin: { stages: [ '*' ], actions: [ config.read ] }
 logger: { level: error }
 audit: { enabled: false }
 runtime: { checkConnections: false }
 authorization:
   roles:
-    gw_admin: { actions: [ sessionAdmin ] }
+    gw_admin: { actions: [ session.admin ] }
   users:
     admin: { roles: [ gw_admin, 'shop.app.admin' ], keys: [ { name: admin, value: admin-key } ] }
     reader: { roles: [ 'shop.app.reader' ], keys: [ { name: reader, value: reader-key } ] }

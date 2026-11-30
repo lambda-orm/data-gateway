@@ -1,4 +1,4 @@
-// The administration over MCP, read only (docs/DATA_GATEWAY_ADMIN_PLAN.md phase 6): an agent with schemaRead reads the
+// The administration over MCP, read only (docs/DATA_GATEWAY_ADMIN_PLAN.md phase 6): an agent with config.read reads the
 // lambdaORM.yaml and validates a change; one without it doesn't see the tools; with admin off they don't exist.
 import fs from 'fs'
 import os from 'os'
@@ -27,7 +27,7 @@ orm:
       authorization:
         roles:
           app: { stages: [ '*' ] }
-          app.admin: { stages: [ '*' ], actions: [ schemaRead ] }
+          app.admin: { stages: [ '*' ], actions: [ config.read ] }
 logger: { level: error }
 audit: { enabled: false }
 rateLimit: { max: 0 }
@@ -58,7 +58,7 @@ describe('the administration over MCP (read only)', () => {
 	beforeAll(async () => { running = await start(true) }, 60000)
 	afterAll(() => running?.gateway.stop())
 
-	test('with schemaRead: the lambdaORM.yaml as written, and a change validated without saving it', async () => {
+	test('with config.read: the lambdaORM.yaml as written, and a change validated without saving it', async () => {
 		const mcp = await client(running.url, 'admin-key')
 		try {
 			const names = (await mcp.listTools()).tools.map(t => t.name)
@@ -72,7 +72,7 @@ describe('the administration over MCP (read only)', () => {
 		} finally { await mcp.close() }
 	})
 
-	test('without schemaRead the tools are not listed, nor can they be called', async () => {
+	test('without config.read the tools are not listed, nor can they be called', async () => {
 		const mcp = await client(running.url, 'reader-key')
 		try {
 			expect((await mcp.listTools()).tools.map(t => t.name).filter(n => n.startsWith('admin_'))).toEqual([])

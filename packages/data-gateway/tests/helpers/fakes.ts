@@ -80,6 +80,7 @@ export class FakeOrm implements OrmQueryPort, OrmScriptPort, OrmSchemaPort, OrmS
 	public stages () { return [{ name: 'default' }] as any }
 	public stage (name: string) { return name === 'default' ? { name } as any : undefined }
 	public views () { return ['default'] }
+	public viewRoles () { return [{ view: 'default', roles: ['default.owner'] }] }
 	public async exists () { return true }
 	public async export () { return { entities: [] } as any }
 	public async import (stage: string, data: unknown) { this.imported.push({ stage, data }) }
@@ -109,7 +110,7 @@ export class FakeQueue implements QueuePort {
 export const ctx = (permissions: Permission[], name = 'tester', transport = 'test'): RequestContext =>
 	({ principal: principal(name, permissions), transport })
 
-export const ALL: Permission[] = ['read', 'write', 'script', 'queue', 'stageImport']
+export const ALL: Permission[] = ['read', 'write', 'script', 'queue', 'stage.import']
 
 export interface GatewayFixture {
 	gateway: DataGateway

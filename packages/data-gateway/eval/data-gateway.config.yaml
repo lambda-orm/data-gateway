@@ -9,7 +9,7 @@ orm:
       authorization:
         roles:
           app: { stages: [ '*' ] }
-          app.runner: { stages: [ '*' ], actions: [ script, queue, stageImport ] }
+          app.runner: { stages: [ '*' ], actions: [ script, queue, stage.import ] }
 logger: { level: warn }
 audit: { enabled: false }
 rateLimit: { max: 0 }

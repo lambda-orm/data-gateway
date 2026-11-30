@@ -34,7 +34,7 @@ orm:
       authorization:
         roles:
           app: { stages: [ '*' ] }
-          app.modeler: { stages: [ '*' ], actions: [ schemaRead, schemaWrite ] }
+          app.modeler: { stages: [ '*' ], actions: [ config.write, domain.write, infrastructure.write, application.write ] }
 logger: { level: error }
 audit: { enabled: false }
 metrics: { enabled: false }

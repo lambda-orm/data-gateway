@@ -1,5 +1,5 @@
 import { AdminRoleConfig, AuthorizationConfig, ContextKeyConfig, RoleConfig, SchemaAuthorizationConfig, UserConfig, UserKeyConfig } from '../config/dataGatewayConfig'
-import { GATEWAY_ACTIONS, Permission, SCHEMA_ACTIONS } from './permission'
+import { GATEWAY_ACTIONS, OLD_ACTIONS, Permission, SCHEMA_ACTIONS } from './permission'
 import { isAdminRole, isOwner, splitRole, VIEW_ROLE } from './names'
 import { EVERY_STAGE } from './roles'
 
@@ -36,7 +36,16 @@ const readActions = (raw: unknown, at: string, issues: string[], allowed: readon
 	if (raw === undefined) return actions
 	if (!Array.isArray(raw)) { issues.push(`${at} must be a list of ${allowed.join(', ')}`); return actions }
 	for (const action of raw) {
+		// * every action of the kind of role; <prefix>.* those that start so (config.*, stage.*)
+		if (typeof action === 'string' && (action === '*' || action.endsWith('.*'))) {
+			const prefix = action.slice(0, -1)
+			const all = allowed.filter(a => action === '*' || a.startsWith(prefix))
+			if (!all.length) issues.push(`${at}: "${action}" names none of ${allowed.join(', ')}`)
+			for (const a of all) if (!actions.includes(a)) actions.push(a)
+			continue
+		}
 		if (action === 'read' || action === 'write') issues.push(`${at}: ${action} is given by the role of λORM (infrastructure.views[].roles of the lambdaORM.yaml)`)
+		else if (OLD_ACTIONS[action]) issues.push(`${at}: ${action} is now ${OLD_ACTIONS[action]}`)
 		else if ([...GATEWAY_ACTIONS, ...SCHEMA_ACTIONS].includes(action) && !allowed.includes(action)) issues.push(`${at}: ${action} is ${otherwise}`)
 		else if (!allowed.includes(action)) issues.push(`${at}: "${action}" is not one of ${allowed.join(', ')}`)
 		else if (!actions.includes(action)) actions.push(action)
@@ -44,7 +53,7 @@ const readActions = (raw: unknown, at: string, issues: string[], allowed: readon
 	return actions
 }
 
-/** A role of the administration: { actions } (roles, observability, persist, schemaAdmin, sessionAdmin) */
+/** A role of the administration: { actions } (roles, observability, persist, schema.admin, session.admin) */
 export const readAdminRole = (raw: unknown, at: string, issues: string[]): AdminRoleConfig | undefined => {
 	const before = issues.length
 	if (!isObject(raw)) { issues.push(`${at} must be { actions }`); return undefined }
@@ -123,8 +132,11 @@ const readContext = (raw: unknown, at: string, issues: string[]): Record<string,
 	return Object.keys(context).length ? context : undefined
 }
 
-/** <schema>.<view>[.<role>]: some prefix, a dot, and a role of λORM (the schema is known later: splitRole) */
-const SCHEMA_ROLE = /^.+\.[A-Za-z_][A-Za-z0-9_-]{0,199}$/
+/**
+ * <schema>.<view>[.<role>]: some prefix, a dot, and a role of λORM (the schema is known later: splitRole); or a
+ * wildcard: <schema>.<view>.* (every role of the view), <schema>.* (every view and role of the schema)
+ */
+const SCHEMA_ROLE = /^.+\.([A-Za-z_][A-Za-z0-9_-]{0,199}|\*)$/
 
 /**
  * A user: { roles, context, password, keys }. stored: of the state of the gateway (its keys may be kept as their
@@ -139,7 +151,7 @@ export const readUser = (raw: unknown, at: string, issues: string[], stored = fa
 	unknownKeys(raw, [...USER_KEYS, 'views', 'view'], at, issues)
 	const roles = names(raw.roles, `${at}.roles`, issues, false) ?? []
 	for (const role of roles) {
-		if (isAdminRole(role) ? !NAME.test(role) : !SCHEMA_ROLE.test(role)) issues.push(`${at}.roles: "${role}" is not <schema>.<view>.<role> nor a role of the administration`)
+		if (isAdminRole(role) ? !NAME.test(role) : !SCHEMA_ROLE.test(role)) issues.push(`${at}.roles: "${role}" is not <schema>.<view>.<role>, <schema>.<view>.*, <schema>.* nor a role of the administration`)
 	}
 	const user: UserConfig = { roles }
 	const context = readContext(raw.context, `${at}.context`, issues)
@@ -206,23 +218,17 @@ export const readSchemaAuthorization = (raw: unknown, at: string, issues: string
 }
 
 /**
- * What the users say of the rest: their roles of schemas the gateway has (one by schema), a key of one user only. issues
- * stop the gateway; warnings are said (a role may come from the state of the gateway).
+ * What the users say of the rest: their roles of schemas the gateway has, a key of one user only. issues stop the
+ * gateway; warnings are said (a role may come from the state of the gateway).
  */
 export const crossCheck = (authorization: AuthorizationConfig, schemas: Record<string, SchemaAuthorizationConfig | undefined> | undefined, issues: string[], warnings: string[], complete = true): void => {
 	const paths = Object.keys(schemas ?? {})
 	for (const [name, user] of Object.entries(authorization.users)) {
 		const missing = user.roles.filter(role => isAdminRole(role) && !authorization.roles[role])
 		if (missing.length) warnings.push(`the user "${name}" has the roles ${missing.join(', ')}, which the configuration doesn't have (they may come from the state of the gateway)`)
-		if (!schemas) continue
-		const bySchema = new Map<string, string[]>()
+		if (!schemas || !complete) continue
 		for (const role of user.roles.filter(r => !isAdminRole(r))) {
-			const q = splitRole(role, paths)
-			if (!q) { if (complete) warnings.push(`the user "${name}" has the role ${role}, of a schema orm.schemas doesn't have`); continue }
-			bySchema.set(q.schema, [...(bySchema.get(q.schema) ?? []), q.name])
-		}
-		for (const [schema, list] of bySchema) {
-			if (list.length > 1) issues.push(`the user "${name}" has two roles of the schema "${schema || '/'}" (${list.join(', ')}): one by schema`)
+			if (!splitRole(role, paths)) warnings.push(`the user "${name}" has the role ${role}, of a schema orm.schemas doesn't have`)
 		}
 	}
 	const owners = new Map<string, string>()

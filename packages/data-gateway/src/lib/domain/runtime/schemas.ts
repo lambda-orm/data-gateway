@@ -3,7 +3,7 @@ import {
 } from '../config/dataGatewayConfig'
 import { schemaPathsIssues } from './schemaPath'
 import { StateSource, stateFileOf, stateSourceOf } from '../config/stateSource'
-import { namesIn } from '../auth/names'
+import { isWildcard, namesIn } from '../auth/names'
 
 /** A schema to serve: its route, its workspace and what it overrides */
 export interface SchemaDescriptor {
@@ -157,5 +157,5 @@ export const threadpoolSize = (configured: number | undefined, threadSchemas: nu
 const namedViewsOf = (config: DataGatewayConfig, path: string): string[] => {
 	const paths = config.orm.schemas.map(s => s.path)
 	const entries = Object.keys(config.orm.schemas.find(s => s.path === path)?.authorization?.roles ?? {})
-	return [...new Set([...Object.values(config.authorization?.users ?? {}).flatMap(u => namesIn(u.roles, path, paths)), ...entries])]
+	return [...new Set([...Object.values(config.authorization?.users ?? {}).flatMap(u => namesIn(u.roles, path, paths).filter(n => !isWildcard(n))), ...entries])]
 }

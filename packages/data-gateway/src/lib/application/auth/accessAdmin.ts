@@ -2,7 +2,7 @@ import { GATEWAY_ACTIONS, KNOWN_PERMISSIONS, Permission, SCHEMA_ACTIONS } from '
 import { Principal } from '../../domain/auth/principal'
 import { AdminRoleConfig, RoleConfig, UserConfig, UserKeyConfig } from '../../domain/config/dataGatewayConfig'
 import { isPasswordHash, NAME, readAdminRole, readRole, readUser } from '../../domain/auth/authorizationConfig'
-import { isAdminRole, isOwner, OWNER_VIEW, qualify, VIEW_ROLE } from '../../domain/auth/names'
+import { isAdminRole, isOwner, isWildcard, OWNER_VIEW, qualify, VIEW_ROLE } from '../../domain/auth/names'
 import { badRequest, forbidden, GatewayError, notFound } from '../../domain/errors/gatewayError'
 import { ClockPort, LoggerPort, SecretsPort } from '../ports/output/supportPorts'
 import { AccessKind, AccessStorePort, ConfigChange, StoredAccessItem } from '../ports/output/statePorts'
@@ -53,7 +53,7 @@ export interface Me {
 	context?: Record<string, unknown>
 	/** its roles of the administration, and those of no schema the gateway has (they give nothing) */
 	roles: { name: string, actions: string[], unknown?: boolean }[]
-	/** by schema: its role there (two, a mistake of a token: refused in that schema) */
+	/** by schema: its roles there (of λORM: view.role), by name; it works with the first unless it chooses another */
 	schemas: { path: string, roles: MySchemaRole[] }[]
 }
 
@@ -68,6 +68,7 @@ export interface ShownUser {
 /** What a schema has, for a user or a role of it (GET /admin/scopes): its roles of λORM (view.role), stages and entities */
 export interface SchemaScopeInfo { path: string, roles: string[], stages: string[], entities: string[] }
 
+const full = (name: string) => name === 'default' ? 'default.owner' : name
 const isObject = (value: unknown): value is Record<string, any> => typeof value === 'object' && value !== null && !Array.isArray(value)
 
 const shownUser = (user: UserConfig): ShownUser => ({
@@ -130,7 +131,8 @@ export class AccessAdmin {
 				continue
 			}
 			const q = this.catalog.splitRole(name)
-			const role = this.catalog.schemaRole(name)
+			// a wildcard (crm.*, *): what the roles it names give together
+			const role = q && isWildcard(q.name) ? this.catalog.grantOf(name) : this.catalog.schemaRole(name)
 			if (!q || !role) { admin.push({ name, actions: [], unknown: true }); continue }
 			schemaOf(q.schema).roles.push({
 				name: q.name,
@@ -146,7 +148,8 @@ export class AccessAdmin {
 			permissions: [...who.permissions],
 			...(who.context ? { context: who.context } : {}),
 			roles: admin,
-			schemas: [...schemas.values()].sort((a, b) => a.path.localeCompare(b.path))
+			// its roles in each schema by name: the first is the one it works with unless it chooses another
+			schemas: [...schemas.values()].sort((a, b) => a.path.localeCompare(b.path)).map(x => ({ ...x, roles: [...x.roles].sort((a, b) => full(a.name).localeCompare(full(b.name))) }))
 		}
 	}
 
@@ -195,7 +198,6 @@ export class AccessAdmin {
 		if (body.keys !== undefined && !keys.length) delete raw.keys
 		delete raw.password
 		const user = this.valid(issues => readUser(raw, 'user', issues, true))!
-		this.oneBySchema(user.roles)
 		if (typeof body.password === 'string' && body.password) user.password = this.secrets.hashPassword(body.password)
 		else if (body.password === null || body.password === '') delete user.password
 		else if (before?.password) user.password = isPasswordHash(before.password) ? before.password : this.secrets.hashPassword(before.password)
@@ -233,18 +235,6 @@ export class AccessAdmin {
 		if (user.password && !isPasswordHash(user.password)) user.password = this.secrets.hashPassword(user.password)
 		await this.save(who, 'user', name, user, reason, before)
 		return { name: key, value }
-	}
-
-	/** two roles of the same schema: 400 (one by schema, docs/DATA_GATEWAY_AUTHORIZATION.md §3.4) */
-	private oneBySchema (roles: string[]): void {
-		const bySchema = new Map<string, string[]>()
-		for (const role of roles) {
-			const q = this.catalog.splitRole(role)
-			if (q) bySchema.set(q.schema, [...(bySchema.get(q.schema) ?? []), q.name])
-		}
-		for (const [schema, list] of bySchema) {
-			if (list.length > 1) throw badRequest('ValidationError', `two roles of the schema "${schema || '/'}" (${list.join(', ')}): one by schema`)
-		}
 	}
 
 	/**
@@ -352,7 +342,7 @@ export class AccessAdmin {
 			const grant = q ? catalog.grantOf(role) : undefined
 			if (!q || !grant) continue
 			const schema = q.schema || '/'
-			if (isOwner(q.name)) { own.add(`${schema}:*`); continue }
+			if (isOwner(q.name) || q.name === '*') { own.add(`${schema}:*`); continue }
 			own.add(`${schema}:role:${q.name}`)
 			for (const action of grant.actions) own.add(`${schema}:action:${action}`)
 			for (const stage of grant.stages) own.add(`${schema}:stage:${stage}`)

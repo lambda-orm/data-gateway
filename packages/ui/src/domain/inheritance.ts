@@ -1,10 +1,13 @@
 /**
- * What an entity inherits from the entities it extends (`extends`, a chain: LocatedCatalog → Located → Audited), as
- * λORM resolves it: the base is resolved first, the entity's own properties and relations win by name (an own one with
- * the name of an inherited one redefines it, taking from it what it doesn't say) and the inherited ones go after.
- * Only properties and relations: λORM doesn't inherit indexes nor constraints. Read from the lambdaORM.yaml (the
- * completed domain no longer says `extends`); a cycle or a base that doesn't exist ends the chain.
+ * What an entity inherits from the entities it extends (`extends`: one, or several since λORM 5; a chain:
+ * LocatedCatalog → Located → Audited), as λORM resolves it: each base is resolved first, the entity's own properties and
+ * relations win by name (an own one with the name of an inherited one redefines it, taking from it what it doesn't say)
+ * and the inherited ones go first (λORM ≥ 5, L51). Read from the completed domain (`/domain`: λORM ≥ 5 keeps `extends`,
+ * says `inheritedFrom` and has `domain.abstracts`, sourceOfDomain) or, for an older λORM, from the lambdaORM.yaml; a
+ * cycle or a base that doesn't exist ends the chain.
  */
+import { basesOf } from './diagram'
+
 type Json = any
 
 /** A property or relation of an entity and where it comes from */
@@ -34,18 +37,20 @@ export const inheritanceOf = (entities: Json[] | undefined, name: string | undef
 		const entity = all.find(e => e.name === entityName)
 		if (!entity || seen.has(entityName)) return NONE
 		seen.add(entityName)
-		const base = typeof entity.extends === 'string' && entity.extends && all.some(e => e.name === entity.extends) && !seen.has(entity.extends)
-			? resolve(entity.extends, seen)
-			: undefined
+		// each base, in its order (an entity of several: what each one gives, the first one first)
+		const names = basesOf(entity.extends).filter(b => all.some(e => e.name === b) && !seen.has(b))
+		const bases = names.map(b => resolve(b, new Set(seen)))
 		const merge = (key: 'properties' | 'relations'): InheritedItem[] => {
-			const inherited = base?.[key] ?? []
+			const inherited: InheritedItem[] = []
+			for (const base of bases) for (const item of base[key]) if (!inherited.some(i => i.row.name === item.row.name)) inherited.push(item)
 			const own = listOf(entity[key]).map(row => {
 				const of = inherited.find(i => i.row.name === row.name)
 				return of ? { row: { ...of.row, ...row }, from: entityName, redefines: of.from } : { row, from: entityName }
 			})
-			return [...own, ...inherited.filter(i => !own.some(o => o.row.name === i.row.name))]
+			// the inherited ones first, as λORM orders them (L51)
+			return [...inherited.filter(i => !own.some(o => o.row.name === i.row.name)), ...own]
 		}
-		return { bases: base ? [entity.extends, ...base.bases] : [], properties: merge('properties'), relations: merge('relations') }
+		return { bases: names.flatMap((b, i) => [b, ...bases[i].bases]).filter((b, i, list) => list.indexOf(b) === i), properties: merge('properties'), relations: merge('relations') }
 	}
 	return name ? resolve(name, new Set()) : NONE
 }
@@ -55,6 +60,22 @@ export const inheritedByBase = (inheritance: Inheritance, key: 'properties' | 'r
 	inheritance.bases
 		.map(base => [base, inheritance[key].filter(i => i.from === base).map(i => i.row)] as [string, Json[]])
 		.filter(([, rows]) => rows.length > 0)
+
+/**
+ * The entities as written, from the completed domain of λORM ≥ 5 (`/domain`, without schemaRead): each one with its
+ * `extends` and only its own properties and relations (those without `inheritedFrom`), the abstract ones of
+ * domain.abstracts as abstract. Undefined for an older λORM (the completed domain says nothing of its inheritance):
+ * then the lambdaORM.yaml says it (sourceEntitiesOf).
+ */
+export const sourceOfDomain = (domain: { entities?: Json[], abstracts?: Json[] } | undefined): Json[] | undefined => {
+	if (!domain) return undefined
+	const all = [...listOf(domain.abstracts).map(e => ({ ...e, abstract: true })), ...listOf(domain.entities)]
+	const knows = Array.isArray(domain.abstracts) || all.some(e => e.extends !== undefined ||
+		[...listOf(e.properties), ...listOf(e.relations)].some(p => typeof p.inheritedFrom === 'string'))
+	if (!knows) return undefined
+	const own = (list: unknown) => listOf(list).filter(p => typeof p.inheritedFrom !== 'string' || p.inheritedFrom === '')
+	return all.map(e => ({ ...e, properties: own(e.properties), relations: own(e.relations) }))
+}
 
 /** The entities of a lambdaORM.yaml: those of domain.abstracts (once λORM has it, L52) as abstract, and domain.entities */
 export const sourceEntitiesOf = (doc: any): Json[] => [

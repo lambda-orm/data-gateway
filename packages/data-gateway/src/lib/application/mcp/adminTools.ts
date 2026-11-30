@@ -15,10 +15,10 @@ export interface AdminToolsPort {
 const READ_ONLY = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false }
 
 const requireSchemaRead = (principal: Principal) => {
-	if (!principal.permissions.has('schemaRead')) throw forbidden(principal.name, 'schemaRead')
+	if (!principal.permissions.has('config.read')) throw forbidden(principal.name, 'config.read')
 }
 
-/** A tool of the administration: only for credentials with schemaRead, and only reading (docs/DATA_GATEWAY_ADMIN_PLAN.md §8, phase 6) */
+/** A tool of the administration: only for credentials with config.read (the whole lambdaORM.yaml), and only reading (docs/DATA_GATEWAY_ADMIN_PLAN.md §8, phase 6) */
 class AdminTool implements Tool {
 	public readonly returnsRows = false
 	// eslint-disable-next-line no-useless-constructor
@@ -32,7 +32,7 @@ class AdminTool implements Tool {
 	) {}
 
 	public visibleTo (principal: Principal): boolean {
-		return principal.permissions.has('schemaRead')
+		return principal.permissions.has('config.read')
 	}
 
 	public definition (): ToolDefinition {

@@ -66,7 +66,7 @@ export class InlineSchemaDirectory implements SchemaDirectoryPort {
 	public grants?: RoleGrantsPort
 
 	private granted (ctx: RequestContext, path: string): RequestContext {
-		return this.grants ? { ...ctx, principal: grantedIn(ctx.principal, this.grants.grantsOf(ctx.principal, path)) } : ctx
+		return this.grants ? { ...ctx, principal: grantedIn(ctx.principal, this.grants.grantsOf(ctx.principal, path), path) } : ctx
 	}
 
 	private serve (s: InlineSchema): ServedSchema {

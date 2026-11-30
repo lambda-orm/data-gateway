@@ -5,7 +5,7 @@ import { Permission } from '../auth/permission'
  * What the gateway adds to a role of λORM of a schema (docs/DATA_GATEWAY_AUTHORIZATION.md §3.2), by its name in λORM
  * (crm.company, or a view: crm, for each role of it without an entry of its own): where it works (its stages, the
  * first the one of who doesn't choose; '*' every stage of the schema) and the actions of the schema (script, queue, ddl,
- * approve, schemaRead…). What it reads and writes is of the role of λORM (infrastructure.views[].roles). A user has it
+ * approve, domain.write…). What it reads and writes is of the role of λORM (infrastructure.views[].roles). A user has it
  * as <schema>.<view>.<role>.
  */
 export interface RoleConfig {
@@ -17,7 +17,7 @@ export interface RoleConfig {
 	approval?: 'writes'
 }
 
-/** A role of the administration: the actions of the gateway (roles, observability, persist, schemaAdmin, sessionAdmin) */
+/** A role of the administration: the actions of the gateway (roles, observability, persist, schema.admin, session.admin) */
 export interface AdminRoleConfig {
 	actions: Permission[]
 }

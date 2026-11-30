@@ -105,6 +105,12 @@ export const sessionRouter = (deps: SessionDeps): express.Router => {
 		}
 	}))
 	router.get('/current', authenticate, handle(200, (_req, res) => deps.service.current(auth(res))))
+	// what it works with in a schema (its route in one segment: iot%2Fv1, ~ the root): { view, stage }; {} forgets it
+	router.put('/current/schemas/:schema', authenticate, handle(200, async (req, res) => {
+		const raw = String(req.params.schema)
+		const schema = raw === '~' ? '' : raw
+		return { choices: await deps.service.choose(auth(res), schema, req.body ?? {}) }
+	}))
 	router.delete('/current', authenticate, handle(204, async (_req, res) => { await deps.service.logout(auth(res)) }))
 	router.get('/', authenticate, handle(200, (req, res) => deps.service.list(auth(res), req.query.all === 'true')))
 	// every session of a credential: ?credential=name (&except=current to keep the caller's own)

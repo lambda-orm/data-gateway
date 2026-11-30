@@ -19,7 +19,7 @@ import { ownRoles, withGrants } from '../helpers/roles'
 
 const { users, roles } = ownRoles([
 	{ name: 'agent', value: 'agent-token', permissions: ['read'] },
-	{ name: 'backend', value: 'backend-token', permissions: ['read', 'write', 'script', 'queue', 'stageImport'] }
+	{ name: 'backend', value: 'backend-token', permissions: ['read', 'write', 'script', 'queue', 'stage.import'] }
 ])
 const bearer = (token: string) => ({ Authorization: `Bearer ${token}` })
 const logger = new ConsoleLogger('error')

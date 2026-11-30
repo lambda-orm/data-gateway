@@ -30,6 +30,12 @@ pub struct QueryOptions {
     /// A query across sources: the rows it can bring to sort or group in memory
     #[serde(skip_serializing_if = "Option::is_none")]
     pub max_rows: Option<u32>,
+    /// A read keeps the properties whose value is null (λORM ≥ 5 leaves them out, includes too)
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub include_null: Option<bool>,
+    /// A read keeps the properties whose value is `""` or `[]` (an include without rows)
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub include_empty: Option<bool>,
 }
 
 /// The options of a script: those of a query, and its limits.

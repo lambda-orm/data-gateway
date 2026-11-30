@@ -17,6 +17,8 @@ describe('the data of a card', () => {
 		const rows = [{ country: 'Germany', orders: 122, freight: '10.5' }, { country: 'France', orders: 77, freight: null }]
 		expect(chartOf(rows)).toEqual({ labels: ['Germany', 'France'], series: [{ name: 'orders', values: [122, 77] }, { name: 'freight', values: [10.5, 0] }] })
 		expect(chartOf(rows, 'country', ['orders'])).toEqual({ labels: ['Germany', 'France'], series: [{ name: 'orders', values: [122, 77] }] })
+		// a value null is left out of its row (λORM ≥ 5): its column is still a series
+		expect(chartOf([{ country: 'Spain' }, { country: 'Italy', orders: 3 }])).toEqual({ labels: ['Spain', 'Italy'], series: [{ name: 'orders', values: [0, 3] }] })
 		expect([niceMax(122), niceMax(0.3), niceMax(0), niceMax(1000)]).toEqual([200, 0.5, 1, 1000])
 	})
 

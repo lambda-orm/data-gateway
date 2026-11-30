@@ -5,6 +5,8 @@ import { format, messagesOf } from '../domain/i18n'
 import { DiagramOutline } from './DiagramOutline'
 import { ExpressionView } from './ExpressionView'
 import { Icons } from './dialogs'
+import { EntitySearch } from './EntitySearch'
+import { isNamePattern, namePattern } from '../domain/namePattern'
 
 /** How a stage diagram was left: where the gateway goes, what each source shows, where each box was put by hand */
 export interface StageView {
@@ -123,6 +125,8 @@ export const StageDiagram: React.FC<StageDiagramProps> = ({ admin, schema, stage
 	const [chosen, setChosen] = useState<number>()
 	const [orientation, setOrientation] = useState<'top' | 'left'>(kept?.orientation ?? 'top')
 	const [detail, setDetail] = useState<'tables' | 'names'>(kept?.detail ?? 'tables')
+	// the entities it shows: a pattern (case*, *case*, a+b) or one chosen; its sources without any of them, out
+	const [entityFilter, setEntityFilter] = useState('')
 	const [moved, setMoved] = useState<Record<string, Point>>(kept?.positions ?? {})
 	const [tool, setTool] = useState<'select' | 'move'>('select')
 	const [selected, setSelected] = useState<Set<string>>(new Set())
@@ -150,11 +154,16 @@ export const StageDiagram: React.FC<StageDiagramProps> = ({ admin, schema, stage
 	const layout = useMemo(() => {
 		if (!routing) return undefined
 		const gateway: Box = { key: GATEWAY_KEY, width: GATEWAY_SIZE.width, height: GATEWAY_SIZE.height, rows: [] }
-		const boxes = routing.sources.map((source, i) => sourceBox(routing, source, m, i + 1, detail === 'names'))
+		const keep = namePattern(entityFilter)
+		const exact = entityFilter && !isNamePattern(entityFilter) ? entityFilter : undefined
+		const has = (e: Source['entities'][number]) => exact ? e.entity === exact || e.table === exact : keep(e.entity) || keep(e.table)
+		const shown = entityFilter ? { ...routing, sources: routing.sources.map(s => ({ ...s, entities: s.entities.filter(has) })) } : routing
+		const boxes = shown.sources.map((source, i) => ({ source, i })).filter(({ source }) => !entityFilter || source.entities.length > 0 || visitorsOf(shown, source, m).length > 0)
+			.map(({ source, i }) => sourceBox(shown, source, m, i + 1, detail === 'names'))
 		const auto = autoLayout(boxes, gateway, orientation)
 		const at = (key: string): Point => moved[key] ?? auto[key]
 		return { gateway, boxes, at }
-	}, [routing, locale, detail, orientation, moved])
+	}, [routing, locale, detail, orientation, moved, entityFilter])
 
 	// the drawing as a whole: what fit shows
 	const bounds = () => {
@@ -357,6 +366,10 @@ export const StageDiagram: React.FC<StageDiagramProps> = ({ admin, schema, stage
 				</span>
 				<button onClick={fit}>{d.fit}</button>
 				<button className="lw-tool" aria-label={d.outline} title={d.outline} aria-pressed={outline} onClick={() => setOutline(o => !o)}><Icons.outline size={18} /></button>
+				<EntitySearch label={d.findEntity} placeholder={`${d.findEntity} (*, +)`} empty={d.noEntityFound}
+					names={[...new Set((routing?.sources ?? []).flatMap(s => s.entities.map(e => e.entity)))]}
+					onChoose={setEntityFilter} onFilter={setEntityFilter} />
+				{entityFilter && !isNamePattern(entityFilter) && <button type="button" className="lw-chip" aria-label={`${d.findEntity}: ${entityFilter} ×`} onClick={() => setEntityFilter('')}>{entityFilter} ×</button>}
 				<label className="lw-check">{m.stageShow}{' '}
 					<select aria-label={m.stageShow} value={detail} onChange={e => show(e.target.value as 'tables' | 'names')}>
 						<option value="tables">{m.stageShowTables}</option>

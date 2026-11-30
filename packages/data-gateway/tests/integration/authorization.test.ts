@@ -180,9 +180,11 @@ test('the rows of its role: its readExp with the context of its identity; out of
 	expect(JSON.stringify((await call(base, '/plan', { body: { query: 'Customers.map(p => p.name)' }, headers: key('tom-key') })).body)).toMatch(/tenant/)
 	// its own row: written
 	expect((await execute('tom-key', 'Customers.update(p => ({ phone: n })).filter(p => p.id == 1)', {}, { n: '030-009' })).body).toBe(1)
-	// a row of another: an update by its key that leaves no row
-	// (by its key: a parameter; with a literal, λORM takes it as a filter, and 0 rows)
+	// a row of another: an update by its key that leaves no row, with a parameter or a literal (λORM ≥ 5: both by key)
 	expect(await execute('tom-key', 'Customers.update(p => ({ phone: n })).filter(p => p.id == id)', {}, { id: 2, n: 'x' })).toMatchObject({ status: 403, body: { error: 'AuthorizationError', details: { view: 'shop', role: 'tenant', entity: 'Customers', action: 'write' } } })
+	expect(await execute('tom-key', 'Customers.update(p => ({ phone: n })).filter(p => p.id == 2)', {}, { n: 'x' })).toMatchObject({ status: 403, body: { error: 'AuthorizationError', details: { view: 'shop', role: 'tenant', entity: 'Customers', action: 'write' } } })
+	// not by key (another filter): no row, no error
+	expect((await execute('tom-key', 'Customers.update(p => ({ phone: n })).filter(p => p.name == "nobody")', {}, { n: 'x' })).body).toBe(0)
 	// an insert out of its writeExp: nothing written
 	expect(await execute('tom-key', 'Customers.insert()', {}, { id: 3, name: 'Chop-suey', tenant: 'other' })).toMatchObject({ status: 403, body: { error: 'AuthorizationError' } })
 	expect((await execute('boss-key', 'Customers.filter(p => p.id == 3).map(p => p.id)')).body).toEqual([])
@@ -224,7 +226,8 @@ test('the administration: users and what the gateway adds to the roles; a change
 	// a role of λORM with an entry of the gateway, and a new user with it
 	expect((await call(admin, '/admin/schemas/shop/roles/shop.auditor', { method: 'PUT', body: { config: { stages: ['default'] }, reason: 'the audit' }, headers: session })).status).toBe(200)
 	expect((await call(admin, '/admin/users/dora', { method: 'PUT', body: { config: { roles: ['shop.shop.auditor'] } }, headers: session })).status).toBe(200)
-	expect((await call(admin, '/admin/users/dora', { method: 'PUT', body: { config: { roles: ['shop.shop.auditor', 'shop.default'] } }, headers: session })).status).toBe(400)
+	// several roles of a schema: it works with the first (by name) unless it chooses another
+	expect((await call(admin, '/admin/users/dora', { method: 'PUT', body: { config: { roles: ['shop.shop.auditor', 'shop.shop.reporter'] } }, headers: session })).status).toBe(200)
 	const created = await call(admin, '/admin/users/dora/keys', { method: 'POST', body: { name: 'ci' }, headers: session })
 	expect(created.body).toMatchObject({ name: 'ci', value: expect.stringMatching(/^dgk_/) })
 	expect((await execute(created.body.value, 'Orders.filter(p => p.id == 10).map(p => p.id)')).body).toEqual([{ id: 10 }])
@@ -236,13 +239,57 @@ test('the administration: users and what the gateway adds to the roles; a change
 	expect((await execute('ana-key', 'Customers.filter(p => p.id == 1).map(p => p.id)', { stage: 'default' })).status).toBe(200)
 	expect((await call(admin, '/admin/schemas/shop/roles/shop.reporter/revert', { method: 'POST', body: {}, headers: session })).status).toBe(200)
 	expect((await execute('ana-key', 'Customers.map(p => p.id)', { stage: 'default' })).status).toBe(403)
-	// nobody gives itself what it doesn't have: boss has no sessionAdmin
-	expect((await call(admin, '/admin/roles/admin', { method: 'PUT', body: { config: { actions: ['roles', 'observability', 'persist', 'sessionAdmin'] } }, headers: session })).status).toBe(403)
+	// nobody gives itself what it doesn't have: boss has no session.admin
+	expect((await call(admin, '/admin/roles/admin', { method: 'PUT', body: { config: { actions: ['roles', 'observability', 'persist', 'session.admin'] } }, headers: session })).status).toBe(403)
 	const changes = await call(admin, '/admin/changes', { headers: session })
 	expect(changes.body.map((c: any) => c.key)).toEqual(expect.arrayContaining(['user:dora', 'role:shop.shop.auditor']))
 	expect(JSON.stringify(changes.body)).not.toMatch(/dgk_|scrypt/)
 	// kept in the SQLite of the volume, next to the sessions
 	expect(fs.existsSync(path.join(dir, '.data-gateway', 'state.sqlite'))).toBe(true)
+})
+
+test('wildcards: <schema>.<view>.* every role of the view, <schema>.* every view and role (default.owner too)', async () => {
+	const session = await login(admin, key('boss-key'))
+	const keyOf = async (name: string, roles: string[], context?: Record<string, unknown>) => {
+		expect((await call(admin, `/admin/users/${name}`, { method: 'PUT', body: { config: { roles, ...(context ? { context } : {}) } }, headers: session })).status).toBe(200)
+		return (await call(admin, `/admin/users/${name}/keys`, { method: 'POST', body: { name: 'ci' }, headers: session })).body.value as string
+	}
+	const wendy = await keyOf('wendy', ['shop.shop.*'], { tenant: 'acme' })
+	const views = (await call(base, '/whoami', { headers: key(wendy) })).body.views as string[]
+	expect(views).toEqual(expect.arrayContaining(['shop.reporter', 'shop.tenant']))
+	expect(views.every(v => v.startsWith('shop.'))).toBe(true)
+	// each one with what the gateway adds to it: the reporter, in its stage
+	expect((await call(base, '/whoami', { headers: key(wendy) })).body).toMatchObject({ view: views[0] })
+	expect((await execute(wendy, 'Customers.map(p => p.id)', { view: 'shop.tenant' })).body).toEqual([{ id: 1 }])
+	// her session chooses one the wildcard names
+	const mine = await login(admin, key(wendy))
+	expect((await call(admin, '/sessions/current/schemas/shop', { method: 'PUT', body: { view: 'shop.tenant' }, headers: mine })).status).toBe(200)
+	expect((await call(admin, '/sessions/current/schemas/shop', { method: 'PUT', body: { view: 'support.seller' }, headers: mine })).status).toBe(403)
+	// every view and role of the schema: default.owner and the other views too
+	const all = await keyOf('walt', ['shop.*'])
+	expect((await call(base, '/whoami', { headers: key(all) })).body.views).toEqual(expect.arrayContaining(['default.owner', 'shop.reporter', 'support.seller']))
+	expect((await execute(all, 'Customers.map(p => ({ n: count(1) }))', { view: 'default.owner' })).body).toEqual([{ n: 2 }])
+})
+
+test('several roles of a schema: the first by name, the one a request asks for, the one its session chose', async () => {
+	const session = await login(admin, key('boss-key'))
+	// lena: two roles of shop; she works with the first by name (shop.reporter) unless she chooses
+	expect((await call(admin, '/admin/users/lena', { method: 'PUT', body: { config: { roles: ['shop.shop.tenant', 'shop.shop.reporter'], context: { tenant: 'acme' } } }, headers: session })).status).toBe(200)
+	const lena = (await call(admin, '/admin/users/lena/keys', { method: 'POST', body: { name: 'ci' }, headers: session })).body.value
+	const who = await call(base, '/whoami', { headers: key(lena) })
+	expect(who.body).toMatchObject({ view: 'shop.reporter', views: ['shop.reporter', 'shop.tenant'], stage: 'reporting' })
+	// a request asks for one of hers (options.view); one she doesn't have changes nothing
+	expect((await execute(lena, 'Customers.map(p => p.id)', { view: 'shop.tenant' })).body).toEqual([{ id: 1 }])
+	expect((await execute(lena, 'Customers.map(p => ({ n: count(1) }))', { view: 'shop.customer' })).body).toEqual([{ n: 2 }])
+	// her session of management chooses one for that schema, and its stage
+	const mine = await login(admin, key(lena))
+	expect((await call(admin, '/sessions/current/schemas/shop', { method: 'PUT', body: { view: 'shop.customer' }, headers: mine })).status).toBe(403)
+	expect((await call(admin, '/sessions/current/schemas/shop', { method: 'PUT', body: { view: 'shop.tenant', stage: 'default' }, headers: mine })).body).toEqual({ choices: { shop: { view: 'shop.tenant', stage: 'default' } } })
+	expect((await call(admin, '/shop/whoami', { headers: mine })).body).toMatchObject({ view: 'shop.tenant', stage: 'default' })
+	expect((await call(admin, '/shop/execute', { body: { query: 'Customers.map(p => p.id)' }, headers: mine })).body).toEqual([{ id: 1 }])
+	// forgotten: its first again
+	await call(admin, '/sessions/current/schemas/shop', { method: 'PUT', body: {}, headers: mine })
+	expect((await call(admin, '/shop/whoami', { headers: mine })).body).toMatchObject({ view: 'shop.reporter', stage: 'reporting' })
 })
 
 test('me: any credential, about itself: its role by schema, those of the administration', async () => {
@@ -260,7 +307,7 @@ test('scopes and access: the roles of λORM, stages and entities of each schema;
 	expect((await call(admin, '/admin/scopes', { headers: session })).body).toEqual([{ path: 'shop', roles: ['default', 'shop.reporter', 'shop.tenant', 'shop.customer', 'shop.auditor', 'support.seller'], stages: ['default', 'reporting'], entities: ['Customers', 'Orders', 'Orders.details'] }])
 	const access = await call(admin, '/admin/access', { headers: session })
 	expect(access.body.authentications[0]).toMatchObject({ where: { level: 'global' }, adapter: 'methods', methods: [{ adapter: 'local', type: 'apikey' }, { adapter: 'local', type: 'basic' }] })
-	expect(access.body.gatewayActions).toEqual(['roles', 'observability', 'persist', 'schemaAdmin', 'sessionAdmin'])
+	expect(access.body.gatewayActions).toEqual(['roles', 'observability', 'persist', 'schema.admin', 'session.admin'])
 })
 
 test('the observability: over the YAML, kept in the state, with the permission observability; back to the YAML', async () => {

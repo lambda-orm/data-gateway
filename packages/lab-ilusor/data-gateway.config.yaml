@@ -34,10 +34,10 @@ orm:
           iot: { stages: [default] }
           crm.admin:
             stages: ['*']
-            actions: [script, queue, stageExport, stageImport, schemaRead, schemaWrite, workbenchWrite, approve, build]
+            actions: [script, queue, stage.export, stage.import, config.write, domain.write, infrastructure.write, application.write, state.read, sourceCode.write, workbench.write, approve]
           catalog.admin:
             stages: ['*']
-            actions: [script, queue, stageExport, stageImport, schemaRead, schemaWrite, workbenchWrite, approve, build]
+            actions: [script, queue, stage.export, stage.import, config.write, domain.write, infrastructure.write, application.write, state.read, sourceCode.write, workbench.write, approve]
         # in iot, the location the client works on (options.context.locationId): one of its own, as a customer or as
         # who installs it (docs/DATA_GATEWAY_AUTHORIZATION.md §3.6)
         context:
@@ -49,16 +49,17 @@ orm:
 authorization:
   roles:
     # who administers the gateway: its users and roles, its observability, its state, its sessions
-    gateway_admin: { actions: [roles, observability, persist, schemaAdmin, sessionAdmin] }
+    gateway_admin: { actions: [roles, observability, persist, schema.admin, session.admin] }
   users:
-    # each user: its role in ilusor (ilusor.<view>.<role>, one), its context (what the readExp of its role read) and its
+    # each user: its roles in ilusor (ilusor.<view>.<role>, one or several: it works with the first by name unless it
+    # chooses another), its context (what the readExp of its roles read) and its
     # API key (X-Api-Key; of development: public)
     owner:
-      roles: [ ilusor.default, gateway_admin ]
+      roles: [ ilusor.default.owner, gateway_admin ]   # everything: the whole schema, every action, every stage, and the administration
       keys:
         - { name: owner, value: 5a0731a647d983960e96532c1610daae3fddf68d2efa7959 }
     admin:
-      roles: [ ilusor.crm.admin, gateway_admin ]
+      roles: [ ilusor.catalog.admin, ilusor.crm.admin, ilusor.iot.supervisor, gateway_admin ]
       keys:
         - { name: admin, value: 5a6521afda1912251399c5cf9c81c55d722f88106b1026af }
     guest:
@@ -66,7 +67,7 @@ authorization:
       keys:
         - { name: guest, value: 38754264d90b588fcf211a0741699bbd156167a87ee7d3ec }
     company:
-      roles: [ ilusor.crm.company ]
+      roles: [ ilusor.catalog.auditor, ilusor.crm.company ]
       context: { companyId: 01a1dcd6-9093-701b-94de-e93b923d6fb3 }   # Reformas Cantábrico SL
       keys:
         - { name: company, value: 0825e56ac97f8e4aac323bd4ac054cdc211e224fa25290f3 }

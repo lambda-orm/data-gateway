@@ -110,6 +110,11 @@ export const referencesOf = (schema: Json, at: string[]): string[] => {
 		for (const s of schema?.infrastructure?.sources ?? []) if (s.mapping === name) found.push(`infrastructure/sources/${s.name}`)
 		for (const m of schema?.infrastructure?.mappings ?? []) if (m.extends === name) found.push(`infrastructure/mappings/${m.name}`)
 	}
+	// a role of a view (docs/VIEWS_AUTHORIZATION.md §9): the roles of the same view that extend it
+	if (section === 'infrastructure' && collection === 'views' && sub === 'roles' && at.length === 5) {
+		const view = (schema?.infrastructure?.views ?? []).find((v: Json) => v?.name === name)
+		for (const r of view?.roles ?? []) if (r?.extends === subName) found.push(`infrastructure/views/${name}/roles/${r.name}`)
+	}
 	return [...new Set(found)]
 }
 
@@ -151,6 +156,10 @@ const rename = (schema: Json, at: string[], to: string): void => {
 	if (section === 'infrastructure' && collection === 'mappings' && at.length === 3) {
 		for (const s of schema?.infrastructure?.sources ?? []) if (s.mapping === name) s.mapping = to
 		for (const m of schema?.infrastructure?.mappings ?? []) if (m.extends === name) m.extends = to
+	}
+	if (section === 'infrastructure' && collection === 'views' && sub === 'roles' && at.length === 5) {
+		const view = (schema?.infrastructure?.views ?? []).find((v: Json) => v?.name === name)
+		for (const r of view?.roles ?? []) if (r?.extends === subName) r.extends = to
 	}
 }
 

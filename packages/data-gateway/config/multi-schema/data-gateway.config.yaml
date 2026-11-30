@@ -9,7 +9,7 @@ orm:
       authorization:
         roles:
           app: { stages: [ '*' ] }
-          app.runner: { stages: [ '*' ], actions: [ script, queue, stageImport ] }
+          app.runner: { stages: [ '*' ], actions: [ script, queue, stage.import ] }
     - path: northwind/v2
       workspace: ${MULTI_WORKSPACE}/northwind/v1
       env: { EVAL_DB_CONNECTION: $NORTHWIND_V2_DB }
@@ -20,7 +20,7 @@ orm:
       authorization:
         roles:
           app: { stages: [ '*' ] }
-          app.runner: { stages: [ '*' ], actions: [ script, queue, stageImport ] }
+          app.runner: { stages: [ '*' ], actions: [ script, queue, stage.import ] }
 scripts: { enabled: true }
 authorization:
   users:

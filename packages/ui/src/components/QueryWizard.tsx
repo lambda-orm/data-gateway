@@ -31,6 +31,8 @@ export interface QueryWizardProps {
 	onAccept: (state: WizardState, query: string) => void
 	/** where the boxes go (ELK by default) */
 	layout?: LayoutPort
+	/** in a tab of its own (the Workspace), not over the page */
+	inline?: boolean
 }
 
 /**
@@ -38,7 +40,7 @@ export interface QueryWizardProps {
  * takes one out (not the one it starts from). A filter on the entity it starts from (with its suggestions), the order
  * by the columns of the result and the page; what is left empty is not applied. The query is shown as it is written.
  */
-export const QueryWizard: React.FC<QueryWizardProps> = ({ api, schema, domain, initial, start, reading, current, theme = 'light', locale, onClose, onAccept, layout }) => {
+export const QueryWizard: React.FC<QueryWizardProps> = ({ api, schema, domain, initial, start, reading, current, theme = 'light', locale, onClose, onAccept, layout, inline }) => {
 	const m = wizardMessagesOf(locale)
 	const names = useMemo(() => domain.entities.map(e => e.name).sort((a, b) => a.localeCompare(b)), [domain])
 	const [state, setState] = useState<WizardState>(() => reading?.state ?? initial ?? emptyWizard(start && names.includes(start) ? start : names[0] ?? ''))
@@ -113,8 +115,8 @@ export const QueryWizard: React.FC<QueryWizardProps> = ({ api, schema, domain, i
 		setState(s => ({ ...s, sort: s.sort.map((item, i) => i === index ? { ...item, ...patch } : item) }))
 	const unsorted = columns.filter(c => !state.sort.some(s => s.column === c.alias))
 
-	return (
-		<Modal title={m.title} onClose={onClose} theme={theme}>
+	const body = (
+		<>
 			<div className="lw-wizard-top">
 				<div className="lw-wizard-start">
 					<label className="lw-wizard-field">
@@ -189,6 +191,10 @@ export const QueryWizard: React.FC<QueryWizardProps> = ({ api, schema, domain, i
 				<button type="button" onClick={onClose}>{m.cancel}</button>
 				<button type="button" className="lw-primary" disabled={!state.root} onClick={() => onAccept(state, query)}>{initial ? m.update : m.create}</button>
 			</div>
-		</Modal>
+		</>
 	)
+	// in a tab of its own, or over the page
+	return inline
+		? <section className={`lw-wizard-tab lw-workbench lw-${theme}`} aria-label={m.title}>{body}</section>
+		: <Modal title={m.title} onClose={onClose} theme={theme}>{body}</Modal>
 }

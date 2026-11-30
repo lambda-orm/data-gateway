@@ -49,8 +49,8 @@ usuarios y los roles **de Administración** son de la gateway (`authorization`).
 authorization:
   roles:                                       # roles de Administración: lo que no es de un schema
     admin:
-      actions: [roles, observability, persist, schemaAdmin, sessionAdmin]
-  users:                                       # de la gateway: un rol por schema
+      actions: [roles, observability, persist, schema.admin, session.admin]
+  users:                                       # de la gateway: sus roles de λORM en cada schema (uno o varios)
     ana:
       roles: [ilusor.crm.company, northwind.default, admin]
       context: { companyId: 12 }               # el contexto de λORM de sus pedidos (opcional)
@@ -122,7 +122,7 @@ authentication:
   | Clave | Qué | Sin ella |
   | --- | --- | --- |
   | `stages` | los stages que puede usar; el primero, el de quien no elige; `'*'` todos | el stage del schema (`orm.schemas[].stage`, o el primero) |
-  | `actions` | las del schema: `script`, `queue`, `stageExport`, `stageImport`, `ddl`, `destructive`, `approve`, `schemaRead`, `schemaWrite`, `workbenchWrite`, `build` | ninguna |
+  | `actions` | las del schema: `script`, `queue`, `stage.export`, `stage.import`, `ddl`, `destructive`, `approve`, `workbench.write`, y las de las secciones del esquema: `config.read`, `config.write`, `domain.read`, `domain.write`, `infrastructure.read`, `infrastructure.write`, `application.read`, `application.write`, `state.read`, `sourceCode.read`, `sourceCode.write` (`.write` incluye `.read`; decisión 19). `'*'` todas, `<prefijo>.*` las que empiezan así (`config.*`, `stage.*`; decisión 22) | ninguna |
   | `maxRows` | lo más que pide un pedido | sin límite |
   | `approval: writes` | sus escrituras esperan aprobación ([`MUTATION_APPROVAL.md`](MUTATION_APPROVAL.md)) | no esperan |
 
@@ -131,7 +131,7 @@ authentication:
 - **`default` (`default.owner`) tiene todo** (decisión 13): todos los stages, todas las acciones del schema, sin
   límites. No se configura (`orm.schemas[].authorization.roles.default` es un error). Así un schema descubierto en el
   workspace, que no está en `orm.schemas`, ya tiene a quién darle todo.
-- **Quien crea un schema** desde la administración (`schemaAdmin`) recibe `<schema>.default` (si es un usuario de la
+- **Quien crea un schema** desde la administración (`schema.admin`) recibe `<schema>.default` (si es un usuario de la
   gateway; los roles de un token los dice el token).
 - Una entrada que no es un rol de λORM del schema se dice al cargar (una advertencia: el `lambdaORM.yaml` puede
   cambiar después); no da nada.
@@ -143,16 +143,21 @@ authentication:
 | Se asigna como | `ilusor.crm.company` | `admin` |
 | Qué hace con los datos | el rol de λORM (`lambdaORM.yaml`) | nada |
 | `stages`, `actions`, `maxRows`, `approval` | `orm.schemas[].authorization.roles` (§3.2) | — |
-| `actions` | las del schema (§3.2) | las de la gateway: `roles`, `observability`, `persist`, `schemaAdmin`, `sessionAdmin` |
+| `actions` | las del schema (§3.2) | las de la gateway: `roles`, `observability`, `persist`, `schema.admin`, `session.admin` |
 
 - Un rol de schema no da nada en otro schema; un rol de Administración no da acceso a los datos de ningún schema.
 - `read` y `write` no son acciones: los da el rol de λORM.
 
 ### 3.4 Un usuario
 
-- `roles`: **uno por schema** (`ilusor.crm.company`), con el formato de §3.1, y los de Administración (`admin`). Sin
-  rol en un schema, **no entra a ese schema** (`403`). Dos roles del mismo schema: error al cargar (y en un token,
-  `403` en ese schema: `"ana" has two roles of the schema ilusor (crm.company, crm.customer)`).
+- `roles`: sus roles de λORM **en cada schema, uno o varios** (`ilusor.crm.company`, `ilusor.crm.auditor`), con el
+  formato de §3.1, y los de Administración (`admin`). Sin rol en un schema, **no entra a ese schema** (`403`). Con
+  varios, trabaja con uno por vez: el que elige (§3.7) o, sin elegir, el primero por nombre (decisión 2).
+- Un rol puede ser un **comodín** (decisión 21): `<schema>.<vista>.*` son todos los roles de esa vista
+  (`ilusor.catalog.*`) y `<schema>.*` todas las vistas y todos los roles del schema, `default.owner` incluido
+  (`ilusor.*`). El schema los conoce por su `lambdaORM.yaml` y los convierte en sus roles: cada uno con lo que la
+  gateway le agrega (su entrada, si no la de su vista, si no ninguna). Un rol nombrado aparte conserva el suyo. Se
+  elige entre ellos como entre varios (§3.7).
 - `context` (opcional): las variables del contexto de λORM (lo que leen los `readExp`/`writeExp` del rol, los filtros
   de la vista, los defaults, `writeValue`).
 - `password` (opcional): para entrar con usuario y password. `keys` (opcional): sus API keys, con nombre (lo que se ve
@@ -200,6 +205,22 @@ orm:
 - El resultado queda en caché por `ttl` segundos, por schema, stage, usuario, clave, valor y contexto de la identidad.
 - Sin el valor, la clave falta en el contexto: si el rol la usa, λORM da `ContextError` (`400`).
 
+### 3.7 Con qué rol y stage trabaja
+
+En cada schema, un usuario trabaja con **uno** de sus roles de λORM y un stage de ese rol (decisión 18, 2026-11-30):
+
+- **Sin elegir:** el primero de sus roles **por nombre** (`crm.auditor` antes de `crm.company`; `default.owner` como
+  `default`) y el primer stage de ese rol.
+- **La sesión de management** (el IDE) elige por schema: `PUT /sessions/current/schemas/{schema}` con `{ view, stage }`
+  (la ruta en un segmento: `iot%2Fv1`, `~` la raíz). Un rol que no es suyo: `403`. `{}` olvida la elección. Vale para
+  todo lo que la sesión pide a ese schema (queries, dominio, typings, comandos) hasta que la cambia o se cierra. El IDE
+  la elige en la pestaña del schema (los combos View y Stage) y la muestra en el árbol, al lado del nombre del schema
+  (`crm.company · default`).
+- **Un pedido** (cualquier cliente, sin sesión: API key, JWT) elige con `options.view` y `options.stage`, como el stage
+  hasta ahora. Un `options.view` que no es uno de sus roles **no cambia nada** (R2: un cliente que manda una vista por
+  defecto, como `default`): trabaja con el elegido o el primero.
+- `/whoami` dice el rol y el stage con que trabaja (`view`, `stage`) y los que puede elegir (`views`, `stages`).
+
 ## 4. Lo que tiene un pedido
 
 Al autenticar, el principal queda así (igual para los tres modos):
@@ -214,11 +235,12 @@ interface Principal {
 ```
 
 - **Antes de un schema** (la administración, las sesiones): sus acciones son las de sus roles de Administración.
-- **En un pedido a un schema**, con su rol de ese schema:
-  1. **El rol:** el suyo en ese schema (§3.1), que tiene que estar entre los de λORM (§3.2); sin él, `403`. Es la
-     `options.view` del pedido: el cliente no la elige (`options.view` lo borra la gateway).
-  2. **El stage:** el que pide el cliente (`options.stage`), si su rol lo tiene; si no, `403`. Sin pedirlo, el primero
-     de su rol.
+- **En un pedido a un schema**, con sus roles de ese schema:
+  1. **El rol:** uno de los suyos en ese schema (§3.1): el que pide (`options.view`), el que eligió su sesión, o el
+     primero por nombre (§3.7); tiene que estar entre los de λORM (§3.2). Sin rol ahí, `403`. Es la `options.view` que
+     recibe λORM: la de otro no llega.
+  2. **El stage:** el que pide el cliente (`options.stage`), si su rol lo tiene; si no, `403`. Sin pedirlo, el que eligió
+     su sesión, si su rol lo tiene; si no, el primero de su rol.
   3. **El contexto:** el de su identidad y las claves elegidas por el cliente, validadas (§3.6).
   4. **Las acciones:** las de su rol en ese stage, y las de sus roles de Administración.
   5. **Los accesos:** por entidad, lo que su rol de λORM lee y escribe (`ViewAccess`): lo que usan las suscripciones,
@@ -269,8 +291,8 @@ Por la acción de cada sentencia:
 - `script`: un script de 3xpr no se clasifica; necesita la acción `script`, y cada query que corre adentro va con el rol
   del pedido.
 - Los comandos de stage (`push`, `drop`, `export`, `import`, `migrate`, `seed`) no son de un rol de λORM (core
-  `VIEWS_AUTHORIZATION.md` §7): trabajan con todo el schema y necesitan su acción (`ddl`, `destructive`, `stageExport`,
-  `stageImport`) en ese stage. `export` deja de ser una lectura: copiaría las filas que el rol no ve.
+  `VIEWS_AUTHORIZATION.md` §7): trabajan con todo el schema y necesitan su acción (`ddl`, `destructive`, `stage.export`,
+  `stage.import`) en ese stage. `export` deja de ser una lectura: copiaría las filas que el rol no ve.
 
 ## 7. Lo que se elimina
 
@@ -282,7 +304,8 @@ Por la acción de cada sentencia:
   el gateway solo le agrega stages, acciones y límites. Varios roles de un usuario en un schema (y su suma).
 - El rol `owner` del gateway: es `default` (`default.owner`) de λORM.
 - `/admin/schemas/{path}/permissions` y el panel Permissions de cada schema en el IDE.
-- `options.view` y `options.context` elegidos por el cliente, salvo las claves de §3.6.
+- `options.view` de un rol que no es del usuario (se ignora) y `options.context` elegido por el cliente, salvo las claves
+  de §3.6.
 - El modelo anterior del 2026-11-28, el de [`ROLE_SCOPES.md`](ROLE_SCOPES.md) y la elección de la vista de
   [`VIEWS_BY_IDENTITY.md`](VIEWS_BY_IDENTITY.md) §2 y §7 (quedan como historia, con una nota que apunta acá).
 
@@ -291,7 +314,7 @@ Por la acción de cada sentencia:
 Sobre [`GATEWAY_STATE.md`](GATEWAY_STATE.md). Desde la administración se puede cambiar **todo**, con la acción `roles`
 (de un rol de Administración, decisión 14): los usuarios, los roles de Administración y lo que el gateway le agrega a
 los roles de cada schema, incluidos los del YAML. Los roles de λORM se cambian en el `lambdaORM.yaml` (con
-`schemaWrite`).
+`infrastructure.write`, decisión 19).
 
 - `GET/PUT/DELETE /admin/users[/{name}]`, `/admin/roles[/{name}]` (de Administración) y
   `/admin/schemas/{path}/roles[/{name}]` (la ruta en un segmento: `iot%2Fv1`, `~` la raíz; el nombre, la `vista.rol`
@@ -335,7 +358,7 @@ Administration
 - **Los permisos por entidad del gateway junto a los roles de λORM** (los dos controles): dos lugares para lo mismo, y
   el de λORM es más fino (filas, propiedades, joins).
 - **Vistas y roles del gateway por separado** (`views: [ilusor.crm.company]`, `roles: [ilusor.gestor]`): dos listas
-  que mantener alineadas; un rol por schema es una sola identidad.
+  que mantener alineadas; los roles de λORM ya son la identidad (de un usuario con varios, uno por vez, §3.7).
 - **Otro separador para el rol** (`ilusor.crm:company`) o un objeto (`{ schema, view }`): un formato distinto del de
   λORM, o más largo en el YAML y en los claims.
 - **El `locationId` en un header** (`x-context-locationId`): habría que sumarlo al WebSocket, a MCP y a los cinco
@@ -348,27 +371,32 @@ Administration
 | # | Tema | Decisión |
 | --- | --- | --- |
 | 1 | Los permisos del gateway y los roles de λORM | λORM decide entidades, filas y propiedades (el rol de la vista, en el `lambdaORM.yaml`); el gateway deja sus permisos por entidad y queda con `stages`, `actions`, `maxRows` y `approval` (D2 del handoff, 2026-11-29) |
-| 2 | Un rol por schema | El rol de un usuario en un schema es una `vista.rol` (o una vista sin roles, o `default`), una por schema; no hay `views` aparte (2026-11-29) |
+| 2 | Los roles de un usuario en un schema | `vista.rol` de λORM (o una vista sin roles, o `default`), uno o varios por schema (2026-11-30; el 2026-11-29 era uno); no hay `views` aparte |
 | 3 | Lo que el gateway le agrega a un rol | `orm.schemas[].authorization.roles`, por `vista.rol` o por vista (la más específica reemplaza); sin entrada, el stage del schema y ninguna acción |
 | 4 | Dónde se definen los usuarios | En el YAML (`authorization.users`); desde la administración se edita todo con la acción `roles` |
 | 5 | Qué verifica el gateway en un query | La acción de cada sentencia e `include` con los accesos del rol de λORM (`ViewAccess`), antes de ejecutar; lo demás, λORM |
 | 6 | JWT de un usuario que también existe localmente | El token manda: no se miran los usuarios locales |
 | 7 | Sin rol en un schema | No entra a él (`403`) |
 | 8 | Varios schemas | Lo que el gateway agrega a los roles es de cada schema, en `orm.schemas[].authorization`; los usuarios, de la gateway |
-| 9 | El stage | El que pide, si su rol lo tiene; sin pedirlo, el primero de su rol |
+| 9 | El stage | El que pide, si su rol lo tiene; sin pedirlo, el que eligió su sesión, si su rol lo tiene; si no, el primero de su rol |
 | 10 | Migración | Ninguna: se elimina lo anterior |
-| 11 | Las acciones de la gateway (`roles`, `observability`, `persist`, `schemaAdmin`, `sessionAdmin`) | En roles de Administración (`authorization.roles`), sin schema |
+| 11 | Las acciones de la gateway (`roles`, `observability`, `persist`, `schema.admin`, `session.admin`) | En roles de Administración (`authorization.roles`), sin schema |
 | 12 | Cómo se nombra el rol de un schema | `<schema>.<vista>.<rol>`: el schema es el prefijo conocido más largo, el resto la `vista.rol` de λORM; la raíz, `/.`; un rol de Administración, sin punto (D1 del handoff, 2026-11-29) |
 | 13 | Un schema nuevo | Tiene `default` (`default.owner`, todo, sin configurarlo); quien lo crea lo recibe |
-| 14 | Quién administra lo que el gateway agrega a los roles | Solo la Administración (la acción `roles`); los roles de λORM, el `lambdaORM.yaml` (`schemaWrite`) |
+| 14 | Quién administra lo que el gateway agrega a los roles | Solo la Administración (la acción `roles`); los roles de λORM, el `lambdaORM.yaml` (`infrastructure.write`) |
 | 15 | `AuthorizationError` | `403` con `view`, `role`, `entity`, `action`, `property`; sin el filtro |
 | 16 | El contexto de un pedido | El de la identidad; el cliente elige solo las claves que el schema declara (`authorization.context`), validadas con su `query` como `default.owner`, en caché por `ttl` (D3 del handoff, 2026-11-29) |
-| 17 | `stage export` | Una acción (`stageExport`), no una lectura: no pasa por el rol |
+| 17 | `stage export` | Una acción (`stage.export`), no una lectura: no pasa por el rol |
+| 18 | Con qué rol trabaja, si tiene varios | El que pide (`options.view`), el que eligió su sesión de management (`PUT /sessions/current/schemas/{schema}`), si no el primero por nombre; un `options.view` ajeno se ignora; el IDE lo elige en la pestaña del schema y lo muestra en el árbol (§3.7, 2026-11-30) |
+| 19 | Quién edita cada sección del esquema | Permisos por sección en el rol del gateway de cada schema: `config`, `domain`, `infrastructure`, `application` (`.read` / `.write`), `state.read`, `sourceCode` (`.read` / `.write`); `.write` incluye `.read`. Reemplazan `schemaRead`, `schemaWrite` y `build` (sin retrocompatibilidad: la config que los nombra da un error que dice cuáles usar). Las vistas y sus roles son de `infrastructure` |
+| 20 | Los nombres de los permisos | `recurso.acción` cuando son compuestos: `stage.export`, `stage.import`, `schema.admin`, `workbench.write`, `session.admin` (antes `stageExport`, `stageImport`, `schemaAdmin`, `workbenchWrite`, `sessionAdmin`; la config que los nombra da un error con el nuevo). Los de una palabra (`script`, `queue`, `ddl`, `approve`, `destructive`, `roles`, `observability`, `persist`) quedan igual |
+| 21 | Todos los roles de una vista o de un schema | Comodines en los roles de un usuario (o de un token): `<schema>.<vista>.*` y `<schema>.*` (con `default.owner`); el schema los expande con sus roles de λORM (`getSchemaViewRoles()` de λORM ≥ 5: cada vista con sus roles por su nombre completo y `default` siempre con `default.owner`), cada uno con su entrada de la gateway. No son claves de `authorization.roles` |
+| 22 | Todas las acciones de un rol | En `actions`, `'*'` (entre comillas en el YAML: `*` sin comillas es un alias) son todas las de su clase de rol (de Administración o de un schema) y `<prefijo>.*` las que empiezan así (`config.*`, `stage.*`); se expanden al leer la configuración, y uno que no nombra ninguna es un error |
 
 ## 11. Fases
 
 1. λORM 4.0.0: las versiones, los schemas del repo al formato de inclusión, `AuthorizationError` → `403`.
-2. La configuración: `authorization.users.<name>.roles` (uno por schema), `orm.schemas[].authorization.roles` por
+2. La configuración: `authorization.users.<name>.roles` (uno o varios por schema), `orm.schemas[].authorization.roles` por
    `vista.rol` y `context`; `principal.roles` del JWT; los errores de la forma vieja (`views`, `permissions`).
 3. El rol del pedido (§4): el nombre (§3.1), el stage, las acciones, los accesos desde `ViewAccess`, `options.view`.
 4. El contexto elegido por el cliente (§3.6).
@@ -384,7 +412,10 @@ Administration
 - Con un rol con `readExp` por el contexto (`companyId == context.companyId`): un `select` devuelve solo sus filas; un
   `update` de una fila ajena, un `insert` fuera del `writeExp`, un `upsert` con filtro y una entidad fuera del rol son
   `403` (`AuthorizationError` / `ViewError`).
-- Un stage que su rol no tiene: `403`; una acción que su rol no tiene (`script`, `stageExport`): `403`.
+- Un stage que su rol no tiene: `403`; una acción que su rol no tiene (`script`, `stage.export`): `403`.
 - Lo que el rol no tiene no aparece en el dominio, los typings ni las herramientas de MCP.
-- Un `options.view` mandado por el cliente no cambia nada; de `options.context`, solo una clave declarada y validada:
+- Con varios roles en un schema: sin elegir, el primero por nombre; un `options.view` de uno de los suyos lo cambia en ese
+  pedido, y la sesión de management lo cambia para los que siguen; uno que no es suyo no cambia nada (en la sesión,
+  `403`).
+- De `options.context`, solo una clave declarada y validada:
   un `locationId` ajeno es `403`, uno propio filtra; otra clave no cambia nada.

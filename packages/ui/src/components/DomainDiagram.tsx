@@ -1,12 +1,15 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { boxSize, DiagramEdge, DomainInfo, edgesOf, EntityInfo, foreignKeysOf, HEADER, hubOf, neighbourhood, Placed, routeOrthogonal, ROW, typeText } from '../domain/diagram'
+import { basesOf, boxSize, DiagramEdge, DomainInfo, edgesOf, EntityInfo, foreignKeysOf, HEADER, hubOf, neighbourhood, Placed, routeOrthogonal, ROW, typeText } from '../domain/diagram'
 import { format, Locale, messagesOf } from '../domain/i18n'
 import { QueryApiPort, SchemaInfo } from '../application/ports'
-import { elkLayout, LayoutPort, LayoutResult, Point } from '../infrastructure/elkLayout'
+import { Arrangement, ARRANGEMENTS, elkLayout, LayoutPort, LayoutResult, Point } from '../infrastructure/elkLayout'
 import { HeadersProvider, RestQueryApi } from '../infrastructure/restQueryApi'
 import { SchemaSelector } from './QueryWorkbench'
 import { Icons, MenuButton, Modal } from './dialogs'
 import { DiagramOutline } from './DiagramOutline'
+import { sourceOfDomain } from '../domain/inheritance'
+import { EntitySearch } from './EntitySearch'
+import { namePattern } from '../domain/namePattern'
 import { pdfOfJpeg } from '../infrastructure/pdf'
 import { diagramQuery } from '../domain/queryFormat'
 import { DiagramDetail } from '../domain/savedItems'
@@ -52,18 +55,31 @@ export interface DomainDiagramProps {
 	onDetailChange?: (detail: DiagramDetail) => void
 	/** A + on each box that has related tables out of the diagram adds them (editable); from: the box of the + */
 	onAddEntities?: (entities: string[], from?: string) => void
+	/** Instead of the type of each field, a note (a view, a role: readExp when it has one), by entity and field: none, nothing */
+	fieldNotes?: Record<string, Record<string, string>>
+	/** What a view or a role says of each entity, in its header (write · readExp · writeExp; filter): none, nothing */
+	entityTags?: Record<string, string>
+	/** What brings an entity that isn't named (a view or a role): a pattern (Case*) or childs: Orders, said in its header */
+	via?: Record<string, string>
+	/** The child entities of one (λORM's childs, docs/VIEWS.md §3): its + offers to choose them all at once */
+	childsOf?: (entity: string) => string[]
 	/** The query wizard: a check on each field of each box; a click on a field chooses it or leaves it */
 	fieldSelection?: { chosen: Record<string, string[]>, onToggle: (entity: string, field: string) => void, onToggleAll?: (entity: string) => void }
 	/** An entity that can't be taken out (the one the wizard starts from) */
 	keep?: string
+	/** A click on the header of a box (its name), or on a field: what is chosen is shown elsewhere (the form of a role) */
+	onSelectEntity?: (entity: string) => void
+	onSelectField?: (entity: string, field: string) => void
+	/** what is chosen: the box, and its field */
+	selection?: { entity: string, field?: string }
 	/** Buttons of the application in the bar (Save) */
 	toolbar?: React.ReactNode
 	/** File name of the exports, without extension */
 	exportName?: string
 	/** Where the boxes go (ELK by default) */
 	layout?: LayoutPort
-	/** Height of the drawing (default 70vh) */
-	height?: number | string
+	/** Height of the drawing (default 70vh); 'fill': down to the bottom of the window, as it grows or shrinks */
+	height?: number | string | 'fill'
 	/**
 	 * The options of the diagram of an entity, in one list of several choices instead of the check of the names: the
 	 * names of the relations, its related entities (without them, only the entity), the entities it extends (with source)
@@ -137,17 +153,20 @@ const Box: React.FC<{
 	chosen?: Set<string>, onToggleField?: (field: string) => void
 	/** the check of the title: every field (no map), and a click on it */
 	allChosen?: boolean, onToggleAll?: () => void, allLabel?: string
-}> = ({ entity, at, compact, focused, foreignKeys, colors, onClick, onDoubleClick, onPointerDown, onRemove, removeLabel, onAddRelated, addRelatedLabel, chosen, onToggleField, allChosen, onToggleAll, allLabel }) => {
+	/** a click on the name of the box, or on a field (its check still chooses it), and the field chosen */
+	onSelect?: () => void, onSelectField?: (field: string) => void, selectedField?: string
+}> = ({ entity, at, compact, focused, foreignKeys, colors, onClick, onDoubleClick, onPointerDown, onRemove, removeLabel, onAddRelated, addRelatedLabel, chosen, onToggleField, allChosen, onToggleAll, allLabel, onSelect, onSelectField, selectedField }) => {
 	const { width, height } = boxSize(entity, compact, !!onToggleAll)
 	const keys = new Set(entity.primaryKey ?? [])
 	// an abstract one (no table, only what others extend): its own header, a dashed border, «abstract»
 	const abstract = !!entity.abstract
 	const header = abstract ? colors.abstractHeader : colors.header
 	const border = focused ? colors.accent : abstract ? colors.abstractBorder : colors.border
-	const dash = abstract ? '5 3' : undefined
+	// brought by a pattern or by childs, not named: a dashed border too, and what brings it in its header
+	const dash = abstract || entity.via ? '5 3' : undefined
 	return (
 		<g transform={`translate(${at.x},${at.y})`} className={`lw-entity ${abstract ? 'lw-abstract' : ''} ${onPointerDown ? 'lw-movable' : ''}`} data-entity={entity.name} onClick={onClick} onDoubleClick={onDoubleClick} onPointerDown={onPointerDown}>
-			<title>{abstract ? `${entity.name} (abstract)` : entity.name}</title>
+			<title>{abstract ? `${entity.name} (abstract)` : entity.via ? `${entity.name} (${entity.via})` : entity.name}</title>
 			<rect width={width} height={height} rx={6} fill={colors.box} stroke={border} strokeWidth={focused ? 2 : 1} strokeDasharray={dash} />
 			<rect width={width} height={HEADER} rx={6} fill={header} />
 			{!compact && <rect y={HEADER - 6} width={width} height={6} fill={header} />}
@@ -161,9 +180,12 @@ const Box: React.FC<{
 					{allChosen && <path d="M11.5 13l2.5 2.5 4.5 -5" fill="none" stroke="#fff" strokeWidth={1.8} />}
 				</g>
 			)}
-			<text x={onToggleAll ? 28 : 10} y={17} fontFamily={SANS} fontSize={13} fontWeight={700} fontStyle={entity.abstract ? 'italic' : undefined} fill={colors.text}>
-				{entity.name}{entity.extends && <tspan fill={colors.muted} fontWeight={400}> : {entity.extends}</tspan>}
+			{onSelect && <rect className="lw-box-header" role="button" aria-label={`${entity.name}: header`} x={onToggleAll ? 26 : 0} y={0} width={width - (onToggleAll ? 26 : 0) - (onAddRelated ? 44 : 24)} height={HEADER} fill="transparent" onClick={() => onSelect()} />}
+			<text x={onToggleAll ? 28 : 10} y={17} fontFamily={SANS} fontSize={13} fontWeight={700} fontStyle={entity.abstract ? 'italic' : undefined} fill={colors.text} pointerEvents={onSelect ? 'none' : undefined}>
+				{entity.name}{basesOf(entity.extends).length > 0 && <tspan fill={colors.muted} fontWeight={400}> : {basesOf(entity.extends).join(', ')}</tspan>}
 				{abstract && <tspan fill={colors.abstractBorder} fontWeight={400} fontStyle="normal" fontSize={10}> «abstract»</tspan>}
+				{entity.tags && <tspan className="lw-entity-tags" fill={colors.accent} fontWeight={400} fontSize={10}> {entity.tags}</tspan>}
+				{entity.via && <tspan className="lw-entity-via" fill={colors.muted} fontWeight={400} fontStyle="italic" fontSize={11}> ‹{entity.via}›</tspan>}
 			</text>
 			{!compact && (entity.properties ?? []).map((property, i) => {
 				const y = HEADER + 4 + i * ROW + 13
@@ -171,12 +193,17 @@ const Box: React.FC<{
 				if (onToggleField) {
 					// the wizard: a check instead of the tag (a key keeps its colour), the whole row chooses it
 					const on = chosen?.has(property.name) ?? false
+					const picked = selectedField === property.name
+					// with onSelectField, the row chooses the field to see it elsewhere, and its check takes it or leaves it
 					return (
-						<g key={property.name} fontFamily={MONO} fontSize={12} role="checkbox" aria-checked={on} aria-label={`${entity.name}.${property.name}`} className="lw-field-row"
-							onPointerDown={e => e.stopPropagation()} onClick={e => { e.stopPropagation(); onToggleField(property.name) }} onDoubleClick={e => e.stopPropagation()}>
-							<rect x={1} y={y - 13} width={width - 2} height={ROW} fill={on ? colors.accent : 'transparent'} fillOpacity={on ? 0.14 : 0} />
-							<rect x={9} y={y - 10} width={12} height={12} rx={2} fill={on ? colors.accent : colors.box} stroke={on ? colors.accent : colors.border} />
-							{on && <path d={`M11.5 ${y - 4}l2.5 2.5 4.5 -5`} fill="none" stroke="#fff" strokeWidth={1.8} />}
+						<g key={property.name} fontFamily={MONO} fontSize={12} role={onSelectField ? 'button' : 'checkbox'} aria-checked={onSelectField ? undefined : on} aria-pressed={onSelectField ? picked : undefined} aria-label={`${entity.name}.${property.name}`} className="lw-field-row"
+							onPointerDown={e => e.stopPropagation()} onClick={e => { e.stopPropagation(); if (onSelectField) onSelectField(property.name); else onToggleField(property.name) }} onDoubleClick={e => e.stopPropagation()}>
+							<rect x={1} y={y - 13} width={width - 2} height={ROW} fill={picked ? colors.accent : on ? colors.accent : 'transparent'} fillOpacity={picked ? 0.3 : on ? 0.14 : 0} />
+							<g role={onSelectField ? 'checkbox' : undefined} aria-checked={onSelectField ? on : undefined} aria-label={onSelectField ? `${entity.name}.${property.name} ✓` : undefined}
+								onClick={onSelectField ? e => { e.stopPropagation(); onToggleField(property.name) } : undefined}>
+								<rect x={9} y={y - 10} width={12} height={12} rx={2} fill={on ? colors.accent : colors.box} stroke={on ? colors.accent : colors.border} />
+								{on && <path d={`M11.5 ${y - 4}l2.5 2.5 4.5 -5`} fill="none" stroke="#fff" strokeWidth={1.8} />}
+							</g>
 							<text x={32} y={y} fill={tag === 'PK' ? colors.pk : tag === 'FK' ? colors.fk : colors.text} fontWeight={property.required ? 700 : 400}>{property.name}</text>
 							<text x={width - 8} y={y} textAnchor="end" fill={colors.muted}>{typeText(property)}</text>
 						</g>
@@ -304,22 +331,24 @@ export const DomainDiagram: React.FC<DomainDiagramProps> = props => {
 	// the options of the diagram of an entity: its related entities, and the entities it extends (at first only these)
 	const [related, setRelated] = useState(false)
 	const [extended, setExtended] = useState(true)
-	const extending = !!props.options && extended && !!props.source?.length
+	// the entities as written: given (the lambdaORM.yaml), else from the completed domain (λORM ≥ 5: extends,
+	// inheritedFrom, domain.abstracts)
+	const source = useMemo<EntityInfo[] | undefined>(() => props.source ?? sourceOfDomain(loaded), [props.source, loaded])
+	const extending = !!props.options && extended && !!source?.length
 	// what is drawn: the domain, and with the entities it extends, the extends of each one and the abstract ones (their own
 	// properties; their relations are drawn from the entities that have them)
 	const domain = useMemo<DomainInfo | undefined>(() => {
 		if (!loaded || !extending) return loaded
-		const written = new Map(props.source!.map(e => [e.name, e]))
+		const written = new Map(source!.map(e => [e.name, e]))
 		const entities: EntityInfo[] = loaded.entities.map(e => written.get(e.name)?.extends ? { ...e, extends: written.get(e.name)!.extends } : e)
 		const names = new Set(entities.map(e => e.name))
-		for (const e of props.source!) {
+		for (const e of source!) {
 			if (e.abstract && !names.has(e.name)) entities.push({ ...e, properties: (e.properties ?? []).map(p => ({ ...p, type: p.type ?? 'string' })), relations: [] })
 		}
 		return { ...loaded, entities }
-	}, [loaded, extending, props.source])
+	}, [loaded, extending, source])
 	const [error, setError] = useState<string>()
 	const [focus, setFocus] = useState<string>()
-	const [search, setSearch] = useState('')
 	const [depth, setDepth] = useState<Depth>(1)
 	const [detailState, setDetailState] = useState<DiagramDetail>(props.detail ?? (props.compact ? 'name' : 'all'))
 	const detail: DiagramDetail = props.detail ?? (props.compact !== undefined && !props.onDetailChange ? (props.compact ? 'name' : (detailState === 'name' ? 'all' : detailState)) : detailState)
@@ -348,6 +377,28 @@ export const DomainDiagram: React.FC<DomainDiagramProps> = props => {
 	const [tool, setTool] = useState<'move' | 'select'>('move')
 	const [band, setBand] = useState<{ x0: number, y0: number, x1: number, y1: number, add: boolean }>()
 	const clickTimer = useRef<ReturnType<typeof setTimeout>>()
+	// 'fill': the height from the top of the drawing to the bottom of the window (again when the window or the page change)
+	const [fillHeight, setFillHeight] = useState<number>()
+	useEffect(() => {
+		if (height !== 'fill') return
+		const update = () => {
+			const el = viewport.current
+			if (!el || !el.offsetParent) return
+			setFillHeight(Math.max(320, Math.floor(window.innerHeight - el.getBoundingClientRect().top - 16)))
+		}
+		update()
+		window.addEventListener('resize', update)
+		const observer = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(update)
+		if (viewport.current?.parentElement) observer?.observe(viewport.current.parentElement)
+		observer?.observe(document.body)
+		return () => { window.removeEventListener('resize', update); observer?.disconnect() }
+	}, [height])
+	// the boxes the drawing was last fitted to
+	const fittedIds = useRef<string>()
+	// how the boxes are arranged, and an arrangement just chosen (its places replace those moved by hand)
+	const [arrange, setArrange] = useState<Arrangement>('layered')
+	const arranged = useRef(false)
+	const [arrangeAgain, setArrangeAgain] = useState(0)
 
 	useEffect(() => {
 		if (fixedSchema !== undefined) { setSchema(fixedSchema); return }
@@ -364,6 +415,7 @@ export const DomainDiagram: React.FC<DomainDiagramProps> = props => {
 		let live = true
 		setDomain(undefined)
 		setLaid(undefined)
+		fittedIds.current = undefined
 		setError(undefined)
 		api.domain(schema).then(d => { if (live) { setDomain({ entities: d.entities ?? [], enums: d.enums ?? [] }) } }, e => { if (live) setError(`${e?.name ?? 'Error'}: ${e?.message ?? e}`) })
 		return () => { live = false }
@@ -382,19 +434,40 @@ export const DomainDiagram: React.FC<DomainDiagramProps> = props => {
 		const shown = related ? neighbourhood(domain, edges.filter(e => e.kind === 'relation'), focus, depth) : new Set(focus ? [focus] : [])
 		if (extending) {
 			const byName = new Map(domain.entities.map(e => [e.name, e]))
-			for (const name of [...shown]) {
-				let base = byName.get(name)?.extends
-				while (base && byName.has(base) && !shown.has(base)) { shown.add(base); base = byName.get(base)?.extends }
+			// every base of each one, and theirs (one or several each, λORM ≥ 5)
+			const pending = [...shown]
+			while (pending.length) {
+				for (const base of basesOf(byName.get(pending.pop()!)?.extends)) if (byName.has(base) && !shown.has(base)) { shown.add(base); pending.push(base) }
 			}
 		}
 		return shown
 		// only changes by its content
 	}, [domain, edges, focus, depth, onlyKey, props.options, related, extending])
 	// what a box shows of its entity: its keys only (PK, and FK), or all its properties
-	const detailed = useCallback((e: EntityInfo): EntityInfo => detail === 'all' || detail === 'name'
-		? e
-		: { ...e, properties: (e.properties ?? []).filter(p => (e.primaryKey ?? []).includes(p.name) || (detail === 'keys' && !!foreignKeys.get(e.name)?.has(p.name))) }, [detail, foreignKeys])
-	const shownEntities = useMemo(() => domain?.entities.filter(e => visible.has(e.name)).map(detailed) ?? [], [domain, visible, detailed])
+	// the entities a pattern typed in the search finds (case*, *case*), and the properties the filter of properties finds
+	const [entityFilter, setEntityFilter] = useState('')
+	const [propertyFilter, setPropertyFilter] = useState('')
+	const detailed = useCallback((e: EntityInfo): EntityInfo => {
+		const shown = detail === 'all' || detail === 'name'
+			? e
+			: { ...e, properties: (e.properties ?? []).filter(p => (e.primaryKey ?? []).includes(p.name) || (detail === 'keys' && !!foreignKeys.get(e.name)?.has(p.name))) }
+		if (!propertyFilter.trim()) return shown
+		const keep = namePattern(propertyFilter)
+		return { ...shown, properties: (shown.properties ?? []).filter(p => keep(p.name)) }
+	}, [detail, foreignKeys, propertyFilter])
+	// what a view or a role says of the boxes, by its content (a new object of the same content draws nothing again)
+	const viaKey = JSON.stringify(props.via ?? null)
+	const notesKey = JSON.stringify(props.fieldNotes ?? null)
+	const tagsKey = JSON.stringify(props.entityTags ?? null)
+	const visibleKey = [...visible].join('\n')
+	const entityKeep = useMemo(() => namePattern(entityFilter), [entityFilter])
+	// a pattern in the model (not fixed entities): every entity of the domain it finds, not only the neighbours
+	const shownEntities = useMemo(() => domain?.entities.filter(e => (entityFilter && !only ? true : visible.has(e.name)) && entityKeep(e.name)).map(detailed).map(e => ({
+		...e,
+		...(props.via?.[e.name] ? { via: props.via[e.name] } : {}),
+		...(props.entityTags?.[e.name] ? { tags: props.entityTags[e.name] } : {}),
+		...(props.fieldNotes ? { properties: (e.properties ?? []).map(p => ({ ...p, note: props.fieldNotes![e.name]?.[p.name] ?? '' })) } : {})
+	})) ?? [], [domain, visibleKey, detailed, viaKey, notesKey, tagsKey, entityKeep, onlyKey])
 	// the related tables of each entity not in the diagram yet, with what relates them (relations, an inheritance)
 	const outside = useMemo(() => {
 		const map = new Map<string, Map<string, string[]>>()
@@ -412,7 +485,9 @@ export const DomainDiagram: React.FC<DomainDiagramProps> = props => {
 	}, [edges, visible])
 	// the related tables of a box being chosen (its +)
 	const [adding, setAdding] = useState<{ entity: string, chosen: Set<string> }>()
-	const shownEdges = useMemo(() => edges.filter(e => visible.has(e.parent) && visible.has(e.child)), [edges, visible])
+	// the lines between the boxes drawn (a filter of entities leaves some out)
+	const shownNames = useMemo(() => new Set(shownEntities.map(e => e.name)), [shownEntities])
+	const shownEdges = useMemo(() => edges.filter(e => shownNames.has(e.parent) && shownNames.has(e.child)), [edges, shownNames])
 
 	const fit = useCallback((result: LayoutResult | undefined = laid) => {
 		const box = viewport.current
@@ -455,10 +530,26 @@ export const DomainDiagram: React.FC<DomainDiagramProps> = props => {
 		setDrawing(true)
 		layout({
 			nodes: shownEntities.map(e => ({ id: e.name, ...boxSize(e, compact, checks) })),
-			edges: shownEdges.map(e => ({ id: e.id, source: e.parent, target: e.child }))
+			edges: shownEdges.map(e => ({ id: e.id, source: e.parent, target: e.child })),
+			arrange
 		}).then(result => {
 			if (!live) return
 			setBase(result)
+			if (arranged.current) {
+				// arranged by hand: the drawing as the arrangement leaves it, kept (a saved diagram saves its places), and seen whole
+				arranged.current = false
+				if (editable) {
+					props.onBendsChange?.(undefined)
+					onPositionsChange!(Object.fromEntries([...result.nodes].map(([n, p]) => [n, { x: Math.round(p.x), y: Math.round(p.y) }])))
+				}
+				fittedIds.current = shownEntities.map(e => e.name).join('\n')
+				fit(result)
+				return
+			}
+			// the same boxes drawn again (a check, a note): where the user left the zoom and the view
+			const ids = shownEntities.map(e => e.name).join('\n')
+			if (ids === fittedIds.current) return
+			fittedIds.current = ids
 			if (!positions) { fit(result); return }
 			// saved places: fit what will be drawn there
 			const nodes = new Map(shownEntities.map(e => [e.name, positions[e.name] ?? result.nodes.get(e.name) ?? { x: 0, y: 0 }]))
@@ -475,7 +566,7 @@ export const DomainDiagram: React.FC<DomainDiagramProps> = props => {
 			.finally(() => { if (live) setDrawing(false) })
 		return () => { live = false }
 		// fit changes with laid: not a reason to lay out again
-	}, [shownEntities, shownEdges, compact, layout])
+	}, [shownEntities, shownEdges, compact, layout, arrange, arrangeAgain])
 
 	// a hidden tab has no size: fit when it shows
 	useEffect(() => {
@@ -512,8 +603,13 @@ export const DomainDiagram: React.FC<DomainDiagramProps> = props => {
 		const size = boxSize(entity, compact, checks)
 		setView(v => ({ k: v.k, x: box.clientWidth / 2 - (at.x + size.width / 2) * v.k, y: box.clientHeight / 2 - (at.y + Math.min(size.height, 200) / 2) * v.k }))
 	}
-	const choose = (name: string) => {
-		setSearch('')
+	// one of the boxes drawn, found: the view goes to it (its zoom kept), it is selected and, in a form, chosen
+	const find = (name: string) => {
+		centerOn(name)
+		setSelected(new Set([name]))
+		props.onSelectEntity?.(name)
+	}
+		const choose = (name: string) => {
 		if (depth === 'all') { setFocus(name); centerOn(name) } else setFocus(name)
 	}
 	const click = (name: string, e?: React.MouseEvent) => {
@@ -524,6 +620,8 @@ export const DomainDiagram: React.FC<DomainDiagramProps> = props => {
 			return
 		}
 		if (editable) setSelected(new Set([name]))
+		// a box that is chosen to be shown elsewhere (the form of a view or a role): neither centered nor refocused
+		if (props.onSelectEntity) { props.onSelectEntity(name); return }
 		clearTimeout(clickTimer.current)
 		clickTimer.current = setTimeout(() => choose(name), 220)
 	}
@@ -551,12 +649,8 @@ export const DomainDiagram: React.FC<DomainDiagramProps> = props => {
 		const dy = (e.clientY - d.y) / view.k
 		if (!d.moved && Math.hypot(dx, dy) < 3) return true
 		d.moved = true
-		// the group keeps its shape: the move stops where the first of them would leave the drawing
-		const minX = Math.min(...d.group.map(n => d.starts[n].x))
-		const minY = Math.min(...d.group.map(n => d.starts[n].y))
-		const mx = Math.max(-minX, dx)
-		const my = Math.max(-minY, dy)
-		d.all = { ...d.all, ...Object.fromEntries(d.group.map(n => [n, { x: Math.round(d.starts[n].x + mx), y: Math.round(d.starts[n].y + my) }])) }
+		// anywhere, the left and the top too: the drawing is moved back where it starts when the boxes are dropped
+		d.all = { ...d.all, ...Object.fromEntries(d.group.map(n => [n, { x: Math.round(d.starts[n].x + dx), y: Math.round(d.starts[n].y + dy) }])) }
 		setMoving(d.all)
 		return true
 	}
@@ -565,7 +659,16 @@ export const DomainDiagram: React.FC<DomainDiagramProps> = props => {
 		if (!d) return false
 		boxDrag.current = undefined
 		// a drag is not a click on the box
-		if (d.moved) { onPositionsChange?.(d.all); drag.current = { x: 0, y: 0, view, moved: true } }
+		if (d.moved) {
+			// a box left of the drawing (or above it): every box moves by the same, and the view the other way, so nothing jumps
+			const places = Object.values(d.all)
+			const shiftX = Math.min(0, ...places.map(p => p.x))
+			const shiftY = Math.min(0, ...places.map(p => p.y))
+			const all = shiftX || shiftY ? Object.fromEntries(Object.entries(d.all).map(([n, p]) => [n, { x: p.x - shiftX, y: p.y - shiftY }])) : d.all
+			if (shiftX || shiftY) setView(v => ({ k: v.k, x: v.x + shiftX * v.k, y: v.y + shiftY * v.k }))
+			onPositionsChange?.(all)
+			drag.current = { x: 0, y: 0, view, moved: true }
+		}
 		setMoving(undefined)
 		return true
 	}
@@ -607,7 +710,8 @@ export const DomainDiagram: React.FC<DomainDiagramProps> = props => {
 		const rest = Object.fromEntries(Object.entries(props.bends).filter(([key]) => key !== id))
 		props.onBendsChange?.(Object.keys(rest).length ? rest : undefined)
 	}
-	const relayout = () => { setMoving(undefined); setMovingBends(undefined); onPositionsChange?.(undefined); props.onBendsChange?.(undefined) }
+	// an arrangement chosen (the same one again too): the boxes laid out by it
+	const arrangeAs = (how: Arrangement) => { setMoving(undefined); setMovingBends(undefined); arranged.current = true; if (how === arrange) setArrangeAgain(n => n + 1); else setArrange(how) }
 	useEffect(() => () => clearTimeout(clickTimer.current), [])
 
 	const exportAs = (kind: 'svg' | 'png' | 'pdf') => {
@@ -738,7 +842,7 @@ export const DomainDiagram: React.FC<DomainDiagramProps> = props => {
 			{laid && shownEntities.map(entity => {
 				const at = laid.nodes.get(entity.name)
 				return at && (
-					<Box key={entity.name} entity={entity} at={at} compact={compact} focused={entity.name === focus || selected.has(entity.name)} foreignKeys={foreignKeys.get(entity.name)}
+					<Box key={entity.name} entity={entity} at={at} compact={compact} focused={entity.name === focus || selected.has(entity.name) || props.selection?.entity === entity.name} foreignKeys={foreignKeys.get(entity.name)}
 						colors={colors} onClick={e => click(entity.name, e)} onDoubleClick={() => doubleClick(entity)} onPointerDown={editable ? boxDown(entity.name) : undefined}
 						onRemove={props.onRemoveEntity && shownEntities.length > 1 && entity.name !== props.keep ? () => props.onRemoveEntity!(entity.name) : undefined} removeLabel={m.removeFromDiagram}
 						onAddRelated={props.onAddEntities && outside.get(entity.name)?.size ? () => setAdding({ entity: entity.name, chosen: new Set() }) : undefined} addRelatedLabel={m.addRelated}
@@ -746,7 +850,10 @@ export const DomainDiagram: React.FC<DomainDiagramProps> = props => {
 						chosen={props.fieldSelection ? new Set(props.fieldSelection.chosen[entity.name]?.length ? props.fieldSelection.chosen[entity.name] : (entity.properties ?? []).map(p => p.name)) : undefined}
 						onToggleField={props.fieldSelection ? field => props.fieldSelection!.onToggle(entity.name, field) : undefined}
 						allChosen={props.fieldSelection ? !props.fieldSelection.chosen[entity.name]?.length : undefined}
-						onToggleAll={props.fieldSelection?.onToggleAll ? () => props.fieldSelection!.onToggleAll!(entity.name) : undefined} allLabel={m.detailAll} />
+						onToggleAll={props.fieldSelection?.onToggleAll ? () => props.fieldSelection!.onToggleAll!(entity.name) : undefined} allLabel={m.detailAll}
+						onSelect={props.onSelectEntity ? () => props.onSelectEntity!(entity.name) : undefined}
+						onSelectField={props.onSelectField ? field => props.onSelectField!(entity.name, field) : undefined}
+						selectedField={props.selection?.entity === entity.name ? props.selection.field : undefined} />
 				)
 			})}
 		</>
@@ -769,12 +876,12 @@ export const DomainDiagram: React.FC<DomainDiagramProps> = props => {
 			<div className="lw-header">
 				{toolbar}
 				{fixedSchema === undefined && <SchemaSelector schemas={schemas} value={schema} onChange={setSchema} locale={locale} />}
-				{!only && <label className="lw-field">
-					<span>{m.entity}</span>
-					<input aria-label="entity" list="lw-diagram-entities" placeholder={focus} value={search}
-						onChange={e => { setSearch(e.target.value); if (domain?.entities.some(x => x.name === e.target.value)) choose(e.target.value) }} />
-					<datalist id="lw-diagram-entities">{domain?.entities.map(e => <option key={e.name} value={e.name} />)}</datalist>
-				</label>}
+				{/* an entity: of the whole domain (it is centered on), or of the ones drawn (the view goes to it, its zoom kept) */}
+				<EntitySearch label={m.findEntity} placeholder={`${m.findEntity} (*, +)`} empty={m.noEntityFound}
+					names={only ? (domain?.entities ?? []).filter(e => visible.has(e.name)).map(e => e.name) : domain?.entities.map(e => e.name) ?? []}
+					onChoose={name => only ? find(name) : choose(name)} onFilter={setEntityFilter} />
+				<input className="lw-property-filter" aria-label={m.filterProperties} placeholder={`${m.filterProperties} (*, +)`} value={propertyFilter}
+					onChange={e => setPropertyFilter(e.target.value)} onKeyDown={e => { if (e.key === 'Escape') setPropertyFilter('') }} />
 				{!only && <select aria-label="depth" value={String(depth)} onChange={e => setDepth(e.target.value === 'all' ? 'all' : Number(e.target.value) as Depth)}>
 					<option value="1">{m.depth1}</option>
 					<option value="2">{m.depth2}</option>
@@ -792,7 +899,7 @@ export const DomainDiagram: React.FC<DomainDiagramProps> = props => {
 					? <MultiSelect label={m.diagramOptions} choices={[
 						{ label: m.relationNames, on: relationNames, set: setRelationNames },
 						{ label: m.relatedEntities, on: related, set: setRelated },
-						...(props.source?.length ? [{ label: m.extendedEntities, on: extended, set: setExtended }] : [])
+						...(source?.length ? [{ label: m.extendedEntities, on: extended, set: setExtended }] : [])
 					]} />
 					: <label className="lw-check"><input type="checkbox" checked={relationNames} onChange={e => setRelationNames(e.target.checked)} /> {m.relationNames}</label>}
 				<span className="lw-tool-group" role="group" aria-label={m.zoomIn}>
@@ -817,7 +924,10 @@ export const DomainDiagram: React.FC<DomainDiagramProps> = props => {
 						}}><Icons.query size={18} /></button>
 				)}
 				{canRemoveSelected && <button onClick={removeSelected}><Icons.trash /> {format(m.removeSelected, { n: removable.length })}</button>}
-				{editable && <button onClick={relayout} disabled={!positions && !props.bends}>{m.relayout}</button>}
+				<MenuButton label={m.arrange} icon={<Icons.arrange />} text disabled={!laid} items={ARRANGEMENTS.map(how => ({
+					label: `${how === arrange ? '✓ ' : ''}${m[`arrange${how[0].toUpperCase()}${how.slice(1)}` as 'arrangeLayered']}`,
+					onClick: () => arrangeAs(how)
+				}))} />
 				<MenuButton label={m.exportAs} icon={<Icons.download />} disabled={!laid} text items={[
 					{ label: 'PDF', onClick: () => exportAs('pdf') },
 					{ label: 'PNG', onClick: () => exportAs('png') },
@@ -833,6 +943,13 @@ export const DomainDiagram: React.FC<DomainDiagramProps> = props => {
 					<Modal title={format(m.relatedTitle, { name: adding.entity })} onClose={() => setAdding(undefined)} theme={theme}>
 						<div className="lw-related">
 							<label className="lw-related-all"><input type="checkbox" checked={all} onChange={() => setAdding({ ...adding, chosen: all ? new Set() : new Set(options.map(([name]) => name)) })} /> {m.allNone}</label>
+							{props.childsOf && (() => {
+								// its childs, every level of the composite ones too: added at once
+								const offered = props.childsOf(adding.entity).filter(name => !visible.has(name))
+								return offered.length > 0 && (
+									<button type="button" className="lw-link" title={offered.join(', ')} onClick={() => { props.onAddEntities!(offered, adding.entity); setAdding(undefined) }}>+ childs ({offered.length})</button>
+								)
+							})()}
 							<ul>
 								{options.map(([name, how]) => (
 									<li key={name}>
@@ -850,7 +967,7 @@ export const DomainDiagram: React.FC<DomainDiagramProps> = props => {
 				)
 			})()}
 			{error && <div className="lw-notice" role="alert">{error}</div>}
-			<div ref={viewport} className="lw-diagram-view" style={{ height, background: colors.canvas }} tabIndex={editable ? 0 : undefined}
+			<div ref={viewport} className="lw-diagram-view" style={{ height: height === 'fill' ? fillHeight ?? 480 : height, background: colors.canvas }} tabIndex={editable ? 0 : undefined}
 				data-tool={tool}
 				onKeyDown={editable ? e => {
 					if (e.key === 'Escape') { setSelected(new Set()); return }

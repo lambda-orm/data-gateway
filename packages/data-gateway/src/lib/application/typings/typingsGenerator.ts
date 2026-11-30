@@ -45,8 +45,8 @@ export const generateTypings = (domain: DomainSchema): string => {
 	}
 	for (const entity of entities) {
 		const name = queryInterfaceName(entity)
-		const parent = entity.extends && byName.get(entity.extends) ? ` extends ${queryInterfaceName(byName.get(entity.extends)!)}` : ''
-		lines.push(`interface ${name}${parent} {`)
+		// the completed entity has what it inherits too (λORM ≥ 5: inheritedFrom): one interface with all of it
+		lines.push(`interface ${name} {`)
 		for (const property of entity.properties ?? []) {
 			lines.push(`\t${key(property.name)}: ${property.enum ? pascal(property.enum) : tsType(property.type)}`)
 		}

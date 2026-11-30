@@ -39,9 +39,9 @@ describe('configuration', () => {
 		expect(effectiveSettings(config, { path: 'shop.eu', workspace: '/tmp/shop-eu', origin: 'explicit', overrides: {} }).namedViews).toEqual(['default'])
 	})
 
-	test('two roles of a schema, views of a user or of a token: refused', () => {
+	test('several roles of a schema, taken; views of a user or of a token: refused', () => {
 		const two = new ConfigReader().read({ ...minimal, authorization: { users: { ann: { roles: ['shop.support.agent', 'shop.billing'] } } } })
-		expect(two.issues.join()).toMatch(/two roles of the schema "shop" \(support.agent, billing\)/)
+		expect(two.issues).toEqual([])
 		const views = new ConfigReader().read({ ...minimal, authorization: { users: { ann: { views: ['shop.support'], roles: [] } } } })
 		expect(views.issues.join()).toMatch(/views: the view is part of the role/)
 		const jwt = new ConfigReader().read({ ...minimal, authentication: { adapter: 'jwt', issuer: 'https://x', principal: { views: { claim: 'views' } } } })
@@ -88,6 +88,7 @@ describe('what λORM receives', () => {
 		public entities (view?: string) { this.calls.push({ op: 'entities', view }); return (view ? [{ name: 'Customers' }] : [{ name: 'Customers' }, { name: 'Invoices' }]) as any }
 		public mappings () { return [{ name: 'default', entities: [{ name: 'Customers' }, { name: 'Invoices' }] }] as any }
 		public views () { return ['default', 'support'] }
+		public viewRoles () { return [{ view: 'default', roles: ['default.owner'] }, { view: 'support', roles: ['support'] }] }
 	}
 	const support = { principal: { ...principal('ann', ['read']), view: 'support', context: { tenant: 't1' } }, transport: 'http' }
 

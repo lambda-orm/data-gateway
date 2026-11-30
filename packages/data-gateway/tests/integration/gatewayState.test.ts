@@ -24,7 +24,7 @@ afterAll(async () => {
 
 const run = `${Date.now()}`
 const session = (id: string, credential: string, at: string): Session => ({
-	id, credential, permissions: ['read', 'schemaRead'], createdAt: at, lastSeenAt: at, expiresAt: '2999-01-01T00:00:00.000Z',
+	id, credential, permissions: ['read', 'config.read'], createdAt: at, lastSeenAt: at, expiresAt: '2999-01-01T00:00:00.000Z',
 	context: { country: 'Germany' }, via: 'basic', roles: ['shop.crm.company', 'admin']
 })
 
@@ -34,7 +34,7 @@ describe.each(SOURCES)('the state of the gateway on %s', (_name, source) => {
 		const id = `s_${run}`
 		await store.create(session(id, `ana${run}`, '2026-11-26T10:00:00.000Z'), `hash${run}`)
 		const found = await store.byTokenHash(`hash${run}`)
-		expect(found).toMatchObject({ id, credential: `ana${run}`, permissions: ['read', 'schemaRead'], context: { country: 'Germany' }, via: 'basic', roles: ['shop.crm.company', 'admin'] })
+		expect(found).toMatchObject({ id, credential: `ana${run}`, permissions: ['read', 'config.read'], context: { country: 'Germany' }, via: 'basic', roles: ['shop.crm.company', 'admin'] })
 		expect(found?.revokedAt).toBeUndefined()
 		await store.touch(id, '2026-11-26T10:05:00.000Z', '10.0.0.1')
 		await store.setActivity(id, { schema: 'shop', tab: 'data' })

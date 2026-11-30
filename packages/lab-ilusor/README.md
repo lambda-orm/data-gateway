@@ -1,14 +1,15 @@
 # El laboratorio de Ilusor
 
 La Data Gateway y su IDE **desde el código de este repositorio** (montado en los contenedores, sin construir una
-imagen) sobre las bases de **Ilusor Cloud**, con su schema, sus permisos, sus roles y sus usuarios
+imagen) sobre las bases de **Ilusor Cloud**, con su schema (sus vistas y sus roles de λORM) y sus usuarios
 ([`docs/DATA_GATEWAY_AUTHORIZATION.md`](../../docs/DATA_GATEWAY_AUTHORIZATION.md)).
 
 | Archivo | Qué es |
 | --- | --- |
 | `docker-compose.yaml` | La gateway (`src/` con tsx) y el IDE (construido al arrancar), en la red del host |
 | `workspace/ilusor/lambdaORM.yaml` | El schema de Ilusor Cloud, con sus vistas y sus roles (`catalog`, `crm`, `iot`), copia de la de core |
-| `data-gateway.config.yaml` | Las conexiones de Ilusor, los permisos y roles del schema, los usuarios y sus API keys |
+| `data-gateway.config.yaml` | Las conexiones de Ilusor, lo que la gateway agrega a los roles de λORM (stages, acciones), los usuarios y sus API keys |
+| `sql/38_views_roles.sql` | Las columnas que leen los roles (`company_id`, `installator_id`), para la base de Ilusor Cloud |
 | `tests-lab/` | El lab de pruebas de λORM (los specs L<n> de core): su Postgres, su schema reducido y sus tests |
 
 ## Lo que necesita
@@ -19,12 +20,27 @@ imagen) sobre las bases de **Ilusor Cloud**, con su schema, sus permisos, sus ro
   `DATA_SECRET_KEY`. Nunca se copian acá. Por defecto es `~/ilusor/dev/cloud/.env`, si el repositorio está en
   `~/personal/lambdaorm/data-gateway`; si no, se dice con `ILUSOR_CLOUD_ENV=/ruta/al/.env`.
 - **Las dependencias instaladas** (`pnpm install` en la raíz del repositorio): los contenedores usan su `node_modules`.
+- **La base de Ilusor con las columnas de los roles**, una sola vez: `crm_customers.company_id` (antes
+  `managed_by_company_id`) e `installator_id` en `crm_locations` y `sal_installations`. Sin ellas, toda consulta sobre
+  `Customers`, `Locations` o `Installations` es un error de SQL:
+
+  ```bash
+  # ¿ya está? (company_id en crm_customers)
+  docker exec cloud-postgres psql -U ilusor -d ilusor -At -c "select column_name from information_schema.columns where table_name = 'crm_customers' and column_name in ('company_id', 'managed_by_company_id')"
+  # si dice managed_by_company_id: un backup de las tres tablas y la migración
+  docker exec cloud-postgres pg_dump -U ilusor -d ilusor -t crm.crm_customers -t crm.crm_locations -t sales.sal_installations > /tmp/ilusor-before-views-roles.sql
+  docker exec -i cloud-postgres psql -U ilusor -d ilusor -v ON_ERROR_STOP=1 < sql/38_views_roles.sql
+  ```
+
+  Los servicios de Ilusor que todavía nombran `managed_by_company_id` (su `cloud-data-gateway`, con el schema de antes)
+  dejan de leer `Customers` hasta que tomen el schema nuevo.
 
 ## Start y stop
 
 Desde esta carpeta (`packages/lab-ilusor`):
 
 ```bash
+cd ~/personal/lambdaorm/data-gateway && pnpm install && cd packages/lab-ilusor   # la primera vez, o si cambió el lockfile
 npm start          # docker compose -p ilusor-lab up -d: la gateway y el IDE
 npm run logs       # sus logs (Ctrl+C para salir)
 npm stop           # docker compose -p ilusor-lab down
@@ -45,6 +61,11 @@ docker compose -p ilusor-lab stop data-gateway-ide
   código necesita `restart data-gateway-ide`.
 - Lo que escriben (el estado de la gateway en `workspace/.data-gateway/`, el build del IDE en `dist/`) queda del
   usuario `1000`; otro, con `LAB_UID` y `LAB_GID`.
+- Lista: `npm run logs` dice `schema "ilusor" ready` y `management listening on 127.0.0.1:19792`. Si en cambio dice
+  `invalid configuration` o un `SchemaError`, el error dice qué línea del YAML.
+- Lo que se cambia desde la administración (usuarios, roles) queda en `workspace/.data-gateway/state.sqlite` y prevalece
+  sobre `data-gateway.config.yaml`. Para volver a lo del YAML: `npm stop`, borrar `workspace/.data-gateway/` y
+  `npm start`.
 
 ## Conectarse a la Data Gateway
 
@@ -91,21 +112,53 @@ la API key.
 
 Una API key por usuario (`X-Api-Key`), de desarrollo: públicas.
 
-| Usuario | Rol en `ilusor` (una `vista.rol` de λORM) | Contexto | API key |
+| Usuario | Roles en `ilusor` (`vista.rol` de λORM) | Contexto | API key |
 | --- | --- | --- | --- |
-| `owner` | `ilusor.default` (todo) + `gateway_admin` | — | `5a0731a647d983960e96532c1610daae3fddf68d2efa7959` |
-| `admin` | `ilusor.crm.admin` + `gateway_admin` | — | `5a6521afda1912251399c5cf9c81c55d722f88106b1026af` |
+| `owner` | `default.owner` (todo: el schema entero, todas las acciones y los stages) + `gateway_admin` (toda la Administración) | — | `5a0731a647d983960e96532c1610daae3fddf68d2efa7959` |
+| `admin` | `catalog.admin`, `crm.admin`, `iot.supervisor` + `gateway_admin` | — | `5a6521afda1912251399c5cf9c81c55d722f88106b1026af` |
 | `guest` | `ilusor.catalog.auditor` (solo lectura) | — | `38754264d90b588fcf211a0741699bbd156167a87ee7d3ec` |
-| `company` | `ilusor.crm.company` | `companyId` de Reformas Cantábrico SL | `0825e56ac97f8e4aac323bd4ac054cdc211e224fa25290f3` |
+| `company` | `catalog.auditor`, `crm.company` | `companyId` de Reformas Cantábrico SL | `0825e56ac97f8e4aac323bd4ac054cdc211e224fa25290f3` |
 | `installator` | `ilusor.crm.installator` | `companyId`, `installatorId` (su empresa) | `5da81000210155c078415ee16fe38dc5725fcd69e22623fc` |
 | `customer` | `ilusor.crm.customer` | `companyId`, `customerId` de Andrés López | `0b6ec28bc9b45692f0fd326127163d66ffa43e33d6e4ab6b` |
 | `iot-customer` | `ilusor.iot.customer` | `customerId` de Andrés López; `locationId`, en cada pedido | `7c3e9a41d05b28f6e1a4c97d3b2f80e5a6d1c4b9e7f20a38` |
 
+Con varios roles, trabaja con **el primero por nombre** (`company`: `catalog.auditor`) hasta que elige otro: en el
+IDE, en la pestaña del schema (los combos **View** y **Stage**), y el árbol lo muestra al lado del nombre del schema
+(`crm.company · default`); por REST, en cada pedido con `options.view` (`{"query": …, "options": {"view": "crm.company"}}`).
+
+Qué ve cada uno con `crm` (`Customers.map(p => ({ n: count(1) }))`, con `options.view` del rol de `crm` de cada uno):
+
+| Usuario | Respuesta |
+| --- | --- |
+| `owner` | `[{"n":14}]`: todos |
+| `company` | `[{"n":6}]`: los de su empresa (el `readExp` de `crm.company`, `companyId == context.companyId`) |
+| `customer`, `guest` | `403 ViewError`: `Customers` no está en su rol |
+
 ```bash
-curl -s http://127.0.0.1:19790/ilusor/execute -H 'X-Api-Key: 0825e56ac97f8e4aac323bd4ac054cdc211e224fa25290f3' \
-  -H 'Content-Type: application/json' -d '{"query":"Customers.map(p => ({ n: count(1) }))"}'
-# [{"n":6}]: los clientes de su empresa (el owner ve los 14)
+B=http://127.0.0.1:19790/ilusor
+q () { curl -s $B/execute -H "X-Api-Key: $1" -H 'Content-Type: application/json' -d "$2"; echo; }
+q 0825e56ac97f8e4aac323bd4ac054cdc211e224fa25290f3 '{"query":"Customers.map(p => ({ n: count(1) }))","options":{"view":"crm.company"}}'
+# [{"n":6}]
+curl -s $B/whoami -H 'X-Api-Key: 0825e56ac97f8e4aac323bd4ac054cdc211e224fa25290f3'
+# su rol (view: crm.company), su stage, y lo que lee y escribe por entidad (access)
 ```
+
+En `iot`, `iot-customer` manda la location en cada pedido; la gateway la acepta si es suya:
+
+```bash
+K=7c3e9a41d05b28f6e1a4c97d3b2f80e5a6d1c4b9e7f20a38
+q $K '{"query":"Locations.map(p => p.name)","options":{"context":{"locationId":"4c10087f-1324-4729-b9b0-da31c316473f"}}}'
+# [{"name":"Casa"}]: la de Andrés López
+q $K '{"query":"Locations.map(p => p.name)","options":{"context":{"locationId":"01a1d05c-e607-75d9-8499-0566f77bef46"}}}'
+# 403 ForbiddenError: "iot-customer" may not use the context locationId = …
+q $K '{"query":"Locations.map(p => p.name)"}'
+# 400 ContextError: context.locationId is required by the view iot.customer
+```
+
+Desde el IDE, la location va en las **Options** de la query: `{ "context": { "locationId": "4c10087f-…" } }`.
+
+`installator` todavía no ve locations: ninguna tiene `installator_id` cargado. Para probarlo, cargárselo a una
+(`update crm.crm_locations set installator_id = '01a1dcd6-9093-701b-94de-e93b923d6fb3' where id = '…'`).
 
 ## Los roles
 
@@ -116,20 +169,21 @@ vistas `catalog`, `crm` e `iot` con sus roles en `workspace/ilusor/lambdaORM.yam
 | Rol | Stages | Acciones |
 | --- | --- | --- |
 | `default` | todos | todas las del schema (no se configura) |
-| `crm.admin`, `catalog.admin` | todos | `script`, `queue`, `stageExport`, `stageImport`, `schemaRead`, `schemaWrite`, `workbenchWrite`, `approve`, `build` |
+| `crm.admin`, `catalog.admin` | todos | `script`, `queue`, `stage.export`, `stage.import`, `config.write`, `domain.write`, `infrastructure.write`, `application.write`, `state.read`, `sourceCode.write`, `workbench.write`, `approve` |
 | los demás de `catalog`, `crm`, `iot` | `default` | — |
-| `gateway_admin` (de Administración) | — | `roles`, `observability`, `persist`, `schemaAdmin`, `sessionAdmin` |
+| `gateway_admin` (de Administración) | — | `roles`, `observability`, `persist`, `schema.admin`, `session.admin` |
 
 En `iot`, el cliente elige la location en cada pedido (`options.context.locationId`); el gateway la acepta solo si es
 del usuario (`Locations` con su `customerId` o su `installatorId`), y si no, `403` (`DATA_GATEWAY_AUTHORIZATION.md` §3.6).
 
 ## El schema
 
-`workspace/ilusor/lambdaORM.yaml` es una copia del de Ilusor Cloud
-(`~/ilusor/dev/cloud/data-gateway/workspace/ilusor/lambdaORM.yaml`). Si cambia allá, se copia de nuevo:
+`workspace/ilusor/lambdaORM.yaml` es una copia del de core (`packages/lib/src/dev/labs/ilusor/lambdaORM.yaml` de
+lambda-orm/core), con las vistas `catalog`, `crm` e `iot` y sus roles. Si cambia allá, se copia de nuevo (la gateway lo
+recarga sola):
 
 ```bash
-cp ~/ilusor/dev/cloud/data-gateway/workspace/ilusor/lambdaORM.yaml workspace/ilusor/lambdaORM.yaml
+cp ~/personal/lambdaorm/core/packages/lib/src/dev/labs/ilusor/lambdaORM.yaml workspace/ilusor/lambdaORM.yaml
 ```
 
 ## El lab de pruebas

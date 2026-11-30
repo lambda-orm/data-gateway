@@ -17,7 +17,7 @@ export interface MappingViewProps {
 	revision?: string
 	/** a double click on an entity (its row or its table): its form */
 	onOpenEntity?: (entity: string) => void
-	/** Edit: the form of the mapping (with schemaWrite) */
+	/** Edit: the form of the mapping (with infrastructure.write) */
 	onEdit?: () => void
 }
 

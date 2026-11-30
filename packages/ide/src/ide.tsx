@@ -346,6 +346,16 @@ export const IdeApp: React.FC<{ dark: boolean }> = ({ dark }) => {
 								actions: [{ label: st.addRole, icon: icon(Plus), onClick: () => openOf(`admin:adminrole-new:${c.id}`) }],
 								children: (index?.adminRoles ?? []).map(name => ({ key: `adminrole:${name}`, label: name, icon: icon(UserCog), onOpen: () => openOf(`admin:adminrole:${c.id}:${name}`) }))
 							}),
+							// by schema, what the gateway adds to its roles of λORM (stages, actions, limits): no longer inside each schema,
+							// whose roles are in its views
+							{
+								key: 'schemaroles', label: st.rolesBySchema, icon: icon(Database),
+								children: Object.entries(index?.schemas ?? {}).map(([schema, of]) => ({
+									key: `schemaroles:${schema}`, label: schema || '/', icon: icon(Database), onOpen: () => openOf(`admin:schemaroles:${c.id}:${schema}`),
+									actions: [{ label: st.addRole, icon: icon(Plus), onClick: () => openOf(`admin:schemarole-new:${c.id}:${schema}`) }],
+									children: (of.roles.length ? of.roles : ['default']).map(name => ({ key: `schemarole:${schema}:${name}`, label: name, icon: icon(UserCog), onOpen: () => openOf(`admin:schemarole:${c.id}:${schema}:${name}`) }))
+								}))
+							},
 							page('actions', st.permissions, ListChecks)
 						]
 					}
@@ -371,26 +381,9 @@ export const IdeApp: React.FC<{ dark: boolean }> = ({ dark }) => {
 		nodes.push(page('tools', t.tools, Wrench))
 		return { title: t.administration, nodes }
 	}
-	/** inside each schema: its Security, with its roles of λORM and what the gateway adds to them (with the action roles) */
-	const schemaSecurityOf = (c: IdeConnection) => (schema: string): AdministrationNode[] => {
-		if (!whos[c.id]?.permissions.includes('roles')) return []
-		const icon = (I: React.FC<any>) => <I size={14} aria-hidden="true" />
-		const of = security[c.id]?.schemas[schema]
-		return [{
-			key: 'security', label: st.security, icon: icon(Lock),
-			children: [
-				{
-					key: 'roles', label: st.roles, icon: icon(UserCog), onOpen: () => openOf(`admin:schemaroles:${c.id}:${schema}`),
-					actions: [{ label: st.addRole, icon: icon(Plus), onClick: () => openOf(`admin:schemarole-new:${c.id}:${schema}`) }],
-					children: (of?.roles ?? ['default']).map(name => ({ key: `role:${name}`, label: name, icon: icon(UserCog), onOpen: () => openOf(`admin:schemarole:${c.id}:${schema}:${name}`) }))
-				}
-			]
-		}]
-	}
 	const specs = useMemo(() => connections.map(c => {
 		return {
 			administration: administrationOf(c),
-			schemaAdministration: schemaSecurityOf(c),
 			id: c.id,
 			name: c.name,
 			description: urlOf(c),

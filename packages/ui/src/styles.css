@@ -135,6 +135,8 @@ button.lw-badge-link:hover { color: var(--lw-fg); border-color: var(--lw-accent)
 .lw-tree-row.lw-muted { color: var(--lw-muted); cursor: default; }
 .lw-chevron { width: 14px; display: inline-flex; color: var(--lw-muted); transition: transform .1s; }
 .lw-chevron.lw-open { transform: rotate(90deg); }
+.lw-chevron-button { cursor: pointer; border-radius: 3px; }
+.lw-chevron-button:hover { background: var(--lw-chip, rgba(127, 127, 127, 0.18)); color: inherit; }
 .lw-tree-icon { display: inline-flex; color: var(--lw-muted); min-width: 14px; }
 .lw-tree-label { flex: 1; overflow: hidden; text-overflow: ellipsis; }
 .lw-tree-actions { display: none; gap: 0; }
@@ -180,6 +182,8 @@ button.lw-badge-link:hover { color: var(--lw-fg); border-color: var(--lw-accent)
 .lw-suggestions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 .lw-schema-reason { color: var(--lw-error); font-size: .9em; padding: 2px 6px 6px; white-space: normal; overflow-wrap: anywhere; }
 .lw-pending, .lw-schema-pending { color: var(--lw-warning, #b45309); }
+/* next to the name of a schema: the role of λORM (view.role) and the stage it works with */
+.lw-schema-scope { margin-left: 6px; padding: 0 6px; border-radius: 8px; font-size: 0.8em; color: var(--lw-muted, #6b7280); background: var(--lw-chip, rgba(127, 127, 127, 0.12)); white-space: nowrap; }
 /* the schema as YAML, editable (admin) */
 .lw-schema-editor { display: flex; flex-direction: column; gap: 6px; padding: 8px; min-width: 0; }
 .lw-schema-editor .lw-toolbar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
@@ -534,3 +538,32 @@ button.lw-badge-link:hover { color: var(--lw-fg); border-color: var(--lw-accent)
 .lw-chart-legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 4px; vertical-align: -1px; }
 @media (max-width: 720px) { .lw-card-wide { grid-column: auto; } }
 .lw-pie .lw-chart-label { font-size: 15px; }
+
+/* the form of a role of a view: its entities (a list or a diagram) and, on the right, the entity or the field chosen */
+.lw-role-body { display: grid; grid-template-columns: minmax(0, 1fr) var(--lw-grid-width, 340px); gap: 14px; align-items: start; }
+.lw-role-main { min-width: 0; }
+.lw-role-side { display: flex; flex-direction: column; gap: 8px; padding: 10px; border: 1px solid var(--lw-border, #d1d5db); border-radius: 6px; }
+.lw-role-side h4 { margin: 0; }
+.lw-role-side { position: relative; min-width: 0; overflow: auto; }
+.lw-grid-head { display: flex; align-items: center; gap: 6px; }
+.lw-grid-collapsed { padding: 4px; align-items: center; }
+.lw-grid-resize { position: absolute; left: -8px; top: 0; bottom: 0; width: 8px; cursor: col-resize; touch-action: none; }
+.lw-grid-resize:hover, .lw-grid-resize:focus-visible { background: var(--lw-accent, #2563eb); opacity: 0.35; outline: none; }
+.lw-property-grid { width: 100%; border-collapse: collapse; font-size: 0.92em; }
+.lw-property-grid th, .lw-property-grid td { border: 1px solid var(--lw-border, #d1d5db); padding: 4px 6px; vertical-align: top; text-align: left; }
+.lw-property-grid th { width: 32%; font-weight: 500; font-family: var(--lw-mono, ui-monospace, monospace); background: var(--lw-chip, rgba(127, 127, 127, 0.08)); white-space: nowrap; }
+.lw-property-grid td input:not([type="checkbox"]), .lw-property-grid td select { width: 100%; box-sizing: border-box; }
+.lw-role-fields { list-style: none; margin: 0; padding: 0; max-height: 260px; overflow: auto; }
+.lw-role-fields li { display: flex; align-items: center; gap: 6px; }
+.lw-role-editor .lw-table tbody tr { cursor: pointer; }
+@media (max-width: 900px) { .lw-role-body { grid-template-columns: minmax(0, 1fr); } }
+
+/* the search of entities of a diagram: its list opens below it */
+.lw-entity-search { position: relative; display: inline-flex; }
+.lw-entity-search input { min-width: 200px; }
+.lw-entity-search-list { position: absolute; top: 100%; left: 0; z-index: 30; min-width: 100%; max-height: 280px; overflow: auto; margin: 2px 0 0; padding: 4px 0; list-style: none; background: var(--lw-panel, #fff); border: 1px solid var(--lw-border, #d1d5db); border-radius: 6px; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.15); }
+.lw-entity-search-list li { padding: 3px 10px; cursor: pointer; white-space: nowrap; }
+.lw-entity-search-list li.lw-active { background: var(--lw-accent, #2563eb); color: #fff; }
+
+/* the query wizard in a tab of its own: all the room of the tab */
+.lw-wizard-tab { display: flex; flex-direction: column; height: 100%; min-height: 0; padding: 10px; box-sizing: border-box; overflow: auto; }

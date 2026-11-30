@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react'
-import { AdminApiPort, CommandName, CommandPreview, CommandsSummary, Job, Migration } from '../application/ports'
+import { AdminApiPort, CommandName, CommandPreview, CommandsSummary, Job, Migration, SchemaScope } from '../application/ports'
 import { adminMessagesOf, format } from '../domain/adminI18n'
 import { toYaml } from '../domain/results'
 import { Icons, Modal } from './dialogs'
@@ -19,6 +19,8 @@ export interface CommandsPanelProps {
 	title?: string
 	/** shown under the toolbar, before what the commands answer (what the schema is) */
 	children?: React.ReactNode
+	/** its role of λORM or its stage chosen (its session): who shows them follows (the tree) */
+	onChosen?: () => void
 }
 
 const PREVIEWED: CommandName[] = ['push', 'drop', 'import', 'pull', 'introspect', 'incorporate', 'migrate', 'seed']
@@ -46,7 +48,7 @@ const download = (name: string, value: unknown) => {
  * job; push, drop and import first show what they will do (the sentences by source, the rows of each entity) and run
  * exactly that. The last jobs, with their result.
  */
-export const CommandsPanel: React.FC<CommandsPanelProps> = ({ admin, schema, canSave = false, locale, pollMs = 1000, canBuild = false, title, children }) => {
+export const CommandsPanel: React.FC<CommandsPanelProps> = ({ admin, schema, canSave = false, locale, pollMs = 1000, canBuild = false, title, children, onChosen }) => {
 	// the form of a command that needs a file (import, introspect, incorporate) or a choice (build)
 	const [form, setForm] = useState<'import' | 'introspect' | 'incorporate' | 'build'>()
 	const [built, setBuilt] = useState<{ path: string, written?: string }[]>()
@@ -66,6 +68,26 @@ export const CommandsPanel: React.FC<CommandsPanelProps> = ({ admin, schema, can
 	const [entity, setEntity] = useState('')
 	const [error, setError] = useState<string>()
 	const [busy, setBusy] = useState(false)
+	// what it works with in the schema (docs/DATA_GATEWAY_AUTHORIZATION.md §4): its role of λORM and its stage, chosen
+	// among its own; a gateway without them, the stages of the schema
+	const [scope, setScope] = useState<SchemaScope>()
+	const loadScope = useCallback(async () => {
+		if (!admin.scope) return
+		try {
+			const now = await admin.scope(schema)
+			setScope(now)
+			if (now.stage) setStage(now.stage)
+		} catch { setScope(undefined) }
+	}, [admin, schema])
+	useEffect(() => { loadScope() }, [loadScope])
+	const choose = (choice: { view?: string, stage?: string }) => attempt(async () => {
+		if (!admin.choose) return
+		await admin.choose(schema, choice)
+		setPreview(undefined)
+		await loadScope()
+		onChosen?.()
+	})
+	const views = [...(scope?.views ?? [])].sort((a, b) => a.localeCompare(b))
 
 	const refresh = useCallback(async () => {
 		try {
@@ -79,7 +101,7 @@ export const CommandsPanel: React.FC<CommandsPanelProps> = ({ admin, schema, can
 	}, [admin, schema, open])
 
 	useEffect(() => {
-		admin.commands(schema).then(s => { setSummary(s); setStage(s.stages[0] ?? '') }, e => setError(e?.message ?? String(e)))
+		admin.commands(schema).then(s => { setSummary(s); setStage(current => current || (s.stages[0] ?? '')) }, e => setError(e?.message ?? String(e)))
 		refresh()
 	}, [admin, schema])
 
@@ -140,9 +162,21 @@ export const CommandsPanel: React.FC<CommandsPanelProps> = ({ admin, schema, can
 		<section className="lw-commands" aria-label={`${m.commands} — ${schema || '/'}`}>
 			<div className="lw-toolbar lw-command-toolbar" role="toolbar" aria-label={m.commands}>
 				<strong>{title ?? m.commands}</strong>
+				{scope?.view && admin.choose && (
+					<label className="lw-type">{m.viewChoice}{' '}
+						<select aria-label="view" value={scope.view} disabled={busy} onChange={e => choose({ view: e.target.value })}>
+							{(views.length ? views : [scope.view]).map(v => <option key={v} value={v}>{v}</option>)}
+						</select>
+					</label>
+				)}
 				<label className="lw-type">{m.stage}{' '}
-					<select aria-label="stage" value={stage} onChange={e => { setStage(e.target.value); setPreview(undefined) }}>
-						{(summary?.stages ?? []).map(s => <option key={s} value={s}>{s}</option>)}
+					<select aria-label="stage" value={stage} onChange={e => {
+						setStage(e.target.value)
+						setPreview(undefined)
+						// what it works with: the stage of its role it chose, kept in its session
+						if (scope?.view && admin.choose) choose({ view: scope.view, stage: e.target.value })
+					}}>
+						{(scope?.stages?.length ? scope.stages : summary?.stages ?? []).map(s => <option key={s} value={s}>{s}</option>)}
 					</select>
 				</label>
 				<span className="lw-tool-group">

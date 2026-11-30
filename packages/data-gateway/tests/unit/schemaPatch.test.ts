@@ -77,6 +77,19 @@ describe('one change of one element', () => {
 		expect(() => applyPatch(SCHEMA, { op: 'remove', at: ['domain', 'entities', 'Nope'] })).toThrow(/not in the schema/)
 	})
 
+	test('a role of a view: added (its list created), renamed with the roles that extend it, removed saying who extends it', () => {
+		const withView = applyPatch(SCHEMA, { op: 'add', at: ['infrastructure', 'views'], value: { name: 'crm', entities: [{ name: '*' }] } }).schema
+		const at = ['infrastructure', 'views', 'crm', 'roles']
+		const one = applyPatch(withView, { op: 'add', at, value: { name: 'auditor', entities: [{ name: '*', read: true }] } }).schema
+		const two = applyPatch(one, { op: 'add', at, value: { name: 'operator', extends: 'auditor', entities: [{ name: 'Products', write: true }] } }).schema
+		expect(referencesOf(two, [...at, 'auditor'])).toEqual(['infrastructure/views/crm/roles/operator'])
+		const renamed = applyPatch(two, { op: 'rename', at: [...at, 'auditor'], to: 'reader' }).schema
+		expect(renamed.infrastructure.views[0].roles.map((r: any) => [r.name, r.extends])).toEqual([['reader', undefined], ['operator', 'reader']])
+		const edited = applyPatch(renamed, { op: 'set', at: [...at, 'operator'], value: { name: 'operator', extends: 'reader', entities: [{ name: 'Products', readExp: 'id > 0', write: true }] } }).schema
+		expect(elementAt(edited, [...at, 'operator'])!.value.entities[0].readExp).toBe('id > 0')
+		expect(applyPatch(edited, { op: 'remove', at: [...at, 'reader'] }).references).toEqual(['infrastructure/views/crm/roles/operator'])
+	})
+
 	test('what the schema is: its name, description and version, keys of the top', () => {
 		const named = applyPatch(SCHEMA, { op: 'set', at: ['name'], value: 'Shop' }).schema
 		expect(named.name).toBe('Shop')

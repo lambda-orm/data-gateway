@@ -1,8 +1,8 @@
 import { AdminRoleConfig, DataGatewayConfig, RoleConfig, UserConfig } from '../../domain/config/dataGatewayConfig'
 import { EVERY_STAGE, RoleGrant } from '../../domain/auth/roles'
-import { GATEWAY_ACTIONS, Permission, SCHEMA_ACTIONS } from '../../domain/auth/permission'
+import { GATEWAY_ACTIONS, Permission, SCHEMA_ACTIONS, withImplied } from '../../domain/auth/permission'
 import { Principal } from '../../domain/auth/principal'
-import { isAdminRole, isOwner, qualify, splitRole } from '../../domain/auth/names'
+import { isAdminRole, isOwner, isWildcard, qualify, splitRole, wildcardMatches } from '../../domain/auth/names'
 import { EVERY_ENTITY } from '../../domain/auth/access'
 import { AccessKind, StoredAccessItem } from '../ports/output/statePorts'
 import { SecretsPort } from '../ports/output/supportPorts'
@@ -192,6 +192,7 @@ export class AuthorizationCatalog implements RoleGrantsPort, SchemaActionsPort, 
 	/** a role of a schema as it applies there: its role of λORM, and its stages, its actions, its limits */
 	public grantOf (role: string): RoleGrant | undefined {
 		const q = this.splitRole(role)
+		if (q && isWildcard(q.name)) return this.wildcardGrant(role, q.schema, q.name)
 		const config = this.schemaRole(role)
 		if (!q || !config) return undefined
 		return {
@@ -204,11 +205,37 @@ export class AuthorizationCatalog implements RoleGrantsPort, SchemaActionsPort, 
 		}
 	}
 
+	/**
+	 * A wildcard of a schema (<schema>.crm.*, <schema>.*): the entries of the configuration it matches go with it (the
+	 * schema turns it into its roles, expandGrants); here, for what the edge decides, what all of them give together
+	 * (with *, default.owner: everything)
+	 */
+	private wildcardGrant (role: string, schema: string, wildcard: string): RoleGrant {
+		const prefix = qualify(schema, '')
+		const entries: Record<string, RoleConfig> = {}
+		for (const [name, config] of this.current.role) {
+			if (isAdminRole(name) || !name.startsWith(prefix) || splitRole(name, this.schemaPaths())?.schema !== schema) continue
+			const local = name.slice(prefix.length)
+			if (wildcardMatches(wildcard, local)) entries[local] = config as RoleConfig
+		}
+		const all = [...Object.values(entries), PLAIN_ROLE, ...(wildcard === '*' ? [OWNER_ROLE] : [])]
+		const plain = (c: RoleConfig) => ({ ...(c.stages ? { stages: [...c.stages] } : {}), actions: [...c.actions], ...(c.maxRows !== undefined ? { maxRows: c.maxRows } : {}), ...(c.approval ? { approval: c.approval } : {}) })
+		return {
+			role,
+			view: wildcard,
+			stages: [...new Set(all.flatMap(c => c.stages ?? []))],
+			actions: [...new Set(all.flatMap(c => c.actions))],
+			wildcard: Object.fromEntries(Object.entries(entries).map(([k, c]) => [k, plain(c)]))
+		}
+	}
+
+	/** its roles of λORM in a schema, by the name of the role (the first, the one it works with when it doesn't choose) */
 	public grantsOf (principal: Principal, schema: string): RoleGrant[] {
 		return grantsFor(principal, roles => roles
 			.filter(r => this.splitRole(r)?.schema === schema)
 			.map(r => this.grantOf(r))
-			.filter((g): g is RoleGrant => g !== undefined))
+			.filter((g): g is RoleGrant => g !== undefined)
+			.sort((a, b) => fullView(a.view).localeCompare(fullView(b.view))))
 	}
 
 	/**
@@ -266,13 +293,19 @@ export const ownGrant = (principal: Principal, view = 'default'): RoleGrant => {
  */
 export const inSchemaOf = (principal: Principal, grants: RoleGrant[]): Principal => {
 	const permissions = new Set(principal.permissions)
-	for (const grant of grants) for (const action of grant.actions) permissions.add(action)
+	for (const grant of grants) for (const action of withImplied(grant.actions)) permissions.add(action)
 	if (grants.length) permissions.add('read')
 	return { ...principal, permissions }
 }
 
 /**
- * The principal the edge sends to a schema: its role there (the facade of the schema chooses the stage with it) and,
- * until it does, what it gives whatever the stage
+ * The principal the edge sends to a schema: its roles there and what it chose there (a session); the facade of the
+ * schema chooses with them its role and its stage, and until it does, what they give whatever the stage
  */
-export const grantedIn = (principal: Principal, grants: RoleGrant[]): Principal => ({ ...inSchemaOf(principal, grants), grants })
+export const grantedIn = (principal: Principal, grants: RoleGrant[], schema?: string): Principal => {
+	const choice = schema !== undefined ? principal.choices?.[schema] : undefined
+	return { ...inSchemaOf(principal, grants), grants, ...(choice ? { choice } : {}) }
+}
+
+/** the name of a role of λORM as λORM lists it: default is default.owner */
+export const fullView = (view: string): string => view === 'default' ? 'default.owner' : view

@@ -566,7 +566,8 @@ paths:
                   name: { type: string }
                   permissions: { type: array, items: { type: string } }
                   roles: { type: array, items: { type: string } }
-                  view: { type: string, description: 'its role of λORM here: view.role (crm.company), a view, default' }
+                  view: { type: string, description: 'the role of λORM it works with here: view.role (crm.company), a view, default.owner' }
+                  views: { type: array, items: { type: string }, description: 'every role of λORM it has here, by name: what it may choose (options.view, its session)' }
                   stage: { type: string }
                   stages: { type: array, items: { type: string } }
                   access: { type: object, additionalProperties: { type: object, properties: { read: { type: boolean }, write: { type: boolean } } } }
@@ -1846,6 +1847,15 @@ components:
           type: integer
         tryAllCan:
           type: boolean
+        maxRows:
+          type: integer
+          description: A query across sources, the rows it can bring to sort or group in memory (at most the one of its role)
+        includeNull:
+          type: boolean
+          description: Keep the properties whose value is null (λORM ≥ 5 leaves them out of a read, and of its includes)
+        includeEmpty:
+          type: boolean
+          description: Keep the properties whose value is an empty string or an empty list (an include without rows)
         headers:
           type: object
       required:

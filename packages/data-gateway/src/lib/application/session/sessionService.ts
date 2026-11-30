@@ -1,10 +1,11 @@
 import { AuditPort, ClockPort, LoggerPort } from '../ports/output/supportPorts'
 import { SessionSecretsPort, SessionStorePort } from '../ports/output/sessionPorts'
-import { endOf, listed, ListedSession, Session, SessionClient, SessionEnd, SessionSettings } from '../../domain/session/session'
+import { endOf, listed, ListedSession, SchemaChoice, Session, SessionClient, SessionEnd, SessionSettings } from '../../domain/session/session'
 import { Principal, principal as principalOf } from '../../domain/auth/principal'
 import { forbidden, GatewayError, notFound } from '../../domain/errors/gatewayError'
 import { SessionAuditEntry } from '../../domain/audit/auditEntry'
 import { Listeners } from '../runtime/listeners'
+import { wildcardMatches } from '../../domain/auth/names'
 
 /** lastSeenAt is written at most this often per session, not on every request */
 const TOUCH_EVERY_MS = 60000
@@ -46,7 +47,7 @@ export const sessionRequired = (): GatewayError =>
 
 /**
  * The sessions of management (docs/DATA_GATEWAY_SESSIONS_PLAN.md): log in with a credential, authenticate a request by
- * its token, list them (one's own; all with sessionAdmin) and revoke them. Every login, logout, expiry and revocation
+ * its token, list them (one's own; all with session.admin) and revoke them. Every login, logout, expiry and revocation
  * leaves an audit line, never with the token.
  */
 export class SessionService {
@@ -70,6 +71,9 @@ export class SessionService {
 	 * the catalog has them (they change from the administration); undefined, the user is no longer there
 	 */
 	public currentOf?: (principal: Principal) => Principal | undefined
+
+	/** the roles of λORM (view.role) a principal has in a schema: what it may choose there (docs/DATA_GATEWAY_AUTHORIZATION.md §4) */
+	public rolesIn?: (principal: Principal, schema: string) => string[]
 
 	/** a session that can't be used any more, ended in this replica (logout, revoked, limit): its WebSocket closes now */
 	public readonly ended = new Listeners<{ id: string, error: GatewayError }>()
@@ -132,7 +136,7 @@ export class SessionService {
 			if (ip) session.ip = ip
 		}
 		const who = principalOf(session.credential, session.permissions)
-		const kept: Principal = { ...who, ...(session.context ? { context: session.context } : {}), ...(session.via ? { via: session.via as Principal['via'] } : {}), ...(session.roles ? { roles: session.roles } : {}) }
+		const kept: Principal = { ...who, ...(session.context ? { context: session.context } : {}), ...(session.via ? { via: session.via as Principal['via'] } : {}), ...(session.roles ? { roles: session.roles } : {}), ...(session.choices ? { choices: session.choices } : {}) }
 		// a user removed: its sessions end with it
 		const current = this.currentOf ? this.currentOf(kept) : kept
 		if (!current) throw sessionRequired()
@@ -175,6 +179,36 @@ export class SessionService {
 		await this.store.markConnected(this.replica, ids, this.clock.now().toISOString())
 	}
 
+	/**
+	 * What the session works with in a schema (docs/DATA_GATEWAY_AUTHORIZATION.md §4): one of its roles of λORM there
+	 * (view.role; another, 403) and a stage, which the schema checks against that role when it is used. Without a view,
+	 * what it had chosen is forgotten: the first of its roles, by name.
+	 */
+	public async choose (auth: Authenticated, schema: string, choice: { view?: unknown, stage?: unknown }): Promise<Record<string, SchemaChoice>> {
+		const text = (value: unknown, key: string): string | undefined => {
+			if (value === undefined || value === null || value === '') return undefined
+			if (typeof value !== 'string' || value.length > 200) throw new GatewayError(400, 'ValidationError', `${key} is a name`)
+			return value
+		}
+		const view = text(choice?.view, 'view')
+		const stage = text(choice?.stage, 'stage')
+		if (view && this.rolesIn) {
+			const roles = this.rolesIn(auth.principal, schema)
+			const same = (a: string, b: string) => a === b || (['default', 'default.owner'].includes(a) && ['default', 'default.owner'].includes(b))
+			// a wildcard (crm.*, *) names the roles of the view, or every one; the schema knows them
+			if (!roles.some(r => same(r, view) || wildcardMatches(r, view))) {
+				throw new GatewayError(403, 'ForbiddenError', `"${auth.principal.name}" has no role ${view} in the schema "${schema || '/'}" (${roles.join(', ') || 'none'})`)
+			}
+		}
+		const current = (await this.store.byId(auth.session.id))?.choices ?? auth.session.choices ?? {}
+		const choices = { ...current }
+		if (view || stage) choices[schema] = { ...(view ? { view } : {}), ...(stage ? { stage } : {}) }
+		else delete choices[schema]
+		await this.store.setChoices(auth.session.id, choices)
+		auth.session.choices = choices
+		return choices
+	}
+
 	/** What the IDE is looking at (session.activity); orientative, not audit */
 	public async activity (id: string, activity: { schema?: string, tab?: string }): Promise<void> {
 		const text = (value: unknown) => typeof value === 'string' && value ? value.slice(0, 200) : undefined
@@ -197,9 +231,9 @@ export class SessionService {
 		this.ended.emit({ id: auth.session.id, error: sessionError({ reason: 'revoked', by: auth.session.credential, at }) })
 	}
 
-	/** One's own sessions; with all, every credential's (sessionAdmin). Only the ones that can still be used. */
+	/** One's own sessions; with all, every credential's (session.admin). Only the ones that can still be used. */
 	public async list (auth: Authenticated, all: boolean): Promise<ListedSession[]> {
-		if (all) this.require(auth, 'sessionAdmin')
+		if (all) this.require(auth, 'session.admin')
 		const now = this.clock.now()
 		const connected = await this.connectedIds()
 		return (await this.store.active(all ? undefined : auth.session.credential))
@@ -208,17 +242,17 @@ export class SessionService {
 			.map(s => listed(s, auth.session.id, connected.has(s.id)))
 	}
 
-	/** Revokes a session: one's own credential's, or any with sessionAdmin */
+	/** Revokes a session: one's own credential's, or any with session.admin */
 	public async revoke (auth: Authenticated, id: string): Promise<void> {
 		const session = await this.store.byId(id)
 		if (!session || session.revokedAt) throw notFound(`there is no session "${id}" (it may have ended already)`)
-		if (session.credential !== auth.session.credential) this.require(auth, 'sessionAdmin')
+		if (session.credential !== auth.session.credential) this.require(auth, 'session.admin')
 		await this.end(session, auth.session.credential)
 	}
 
-	/** Revokes every session of a credential (but the caller's own with exceptCurrent): its own, or any with sessionAdmin */
+	/** Revokes every session of a credential (but the caller's own with exceptCurrent): its own, or any with session.admin */
 	public async revokeCredential (auth: Authenticated, credential: string, exceptCurrent: boolean): Promise<{ revoked: number }> {
-		if (credential !== auth.session.credential) this.require(auth, 'sessionAdmin')
+		if (credential !== auth.session.credential) this.require(auth, 'session.admin')
 		const now = this.clock.now()
 		const sessions = (await this.store.active(credential))
 			.filter(s => !endOf(s, now, this.settings))
@@ -243,7 +277,7 @@ export class SessionService {
 		this.logger.info(`[data-gateway] management: session ${session.id} of "${session.credential}" revoked by "${by}"`)
 	}
 
-	private require (auth: Authenticated, permission: 'sessionAdmin'): void {
+	private require (auth: Authenticated, permission: 'session.admin'): void {
 		if (!auth.principal.permissions.has(permission)) throw forbidden(auth.principal.name, permission)
 	}
 

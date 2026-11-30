@@ -2,6 +2,7 @@
 // click on the arrow of a source shows its condition below, in colours. A gateway without the routing says so.
 import React from 'react'
 import { afterEach, describe, expect, test } from 'vitest'
+import { within } from '@testing-library/react'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { StageDiagram, StageView } from '../src/components/StageDiagram'
 import { AdminApiPort, StageRouting } from '../src/application/ports'
@@ -31,6 +32,22 @@ const adminOf = (routing?: StageRouting, failure?: Error): AdminApiPort => ({
 }) as unknown as AdminApiPort
 
 describe('StageDiagram', () => {
+	test('the search of entities: a pattern leaves the sources with what it finds; one chosen, only it; × all again', async () => {
+		const { container } = render(<StageDiagram admin={adminOf(ROUTING)} schema="northwind" stage="default" />)
+		await screen.findByRole('img', { name: 'Stage default' })
+		const sources = () => [...container.querySelectorAll('[data-source]')].map(g => g.getAttribute('data-source'))
+		const search = screen.getByRole('combobox', { name: 'Find an entity' })
+		fireEvent.change(search, { target: { value: 'ord*+prod*' } })
+		expect(sources()).toEqual(['documents'])
+		fireEvent.change(search, { target: { value: 'cust' } })
+		expect(sources()).toEqual(['documents', 'replica', 'main'])
+		fireEvent.mouseDown(within(screen.getByRole('listbox')).getByRole('option'))
+		// Customers lives in main, the replica takes its reads
+		expect(sources()).toEqual(['replica', 'main'])
+		fireEvent.click(screen.getByRole('button', { name: 'Find an entity: Customers ×' }))
+		expect(sources()).toEqual(['documents', 'replica', 'main'])
+	})
+
 	test('each source with its tables; the arrow of a source shows its condition, in colours', async () => {
 		const { container } = render(<StageDiagram admin={adminOf(ROUTING)} schema="northwind" stage="default" />)
 		expect(await screen.findByRole('img', { name: 'Stage default' })).toBeTruthy()

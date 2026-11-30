@@ -107,6 +107,8 @@ const DOMAIN: DomainInfo = {
 class DomainApi extends FakeApi { async domain () { return DOMAIN } }
 
 const findRow = (name: string) => screen.queryAllByRole('treeitem').find(r => r.querySelector('.lw-tree-label')?.textContent === name)
+/** unfolds or folds a row: by its chevron when its name opens a form, else by a click on it */
+const unfold = (el: Element) => fireEvent.click(el.querySelector('.lw-chevron-button') ?? el)
 /** a row of the tree; config, domain, data… are inside the Metadata of the schema: unfolded when the row is not there */
 const row = (name: string) => {
 	const found = findRow(name)
@@ -116,7 +118,7 @@ const row = (name: string) => {
 }
 const action = (rowName: string, label: string) => within(row(rowName)).getByRole('button', { name: label })
 /** The entities of a schema: inside its domain */
-const openEntities = (label: string) => { if (!screen.getAllByRole('treeitem').some(r => r.querySelector('.lw-tree-label')?.textContent === label)) fireEvent.click(row('domain')); fireEvent.click(row(label)) }
+const openEntities = (label: string) => { if (!screen.getAllByRole('treeitem').some(r => r.querySelector('.lw-tree-label')?.textContent === label)) unfold(row('domain')); fireEvent.click(row(label)) }
 /** What is saved in a schema: inside its Workbench */
 const openProjects = (label = 'Workbench') => { if (!row(label).getAttribute('aria-expanded') || row(label).getAttribute('aria-expanded') === 'false') fireEvent.click(row(label)) }
 
@@ -124,6 +126,33 @@ const openProjects = (label = 'Workbench') => { if (!row(label).getAttribute('ar
 const add = (rowName: string, label: string) => { fireEvent.click(action(rowName, 'Agregar')); fireEvent.click(screen.getByRole('menuitem', { name: new RegExp(label) })) }
 
 describe('Workspace', () => {
+	test('the query wizard opens in a tab of its own, next to the query; creating, a tab with its query; cancel, back to the query', async () => {
+		render(<Workspace api={new DomainApi()} store={new MemoryWorkspaceStore([], true)} history={false} locale="es" />)
+		await waitFor(() => expect(row('Workbench')).toBeTruthy())
+		openProjects()
+		add('Workbench', 'Nueva consulta')
+		const panel = () => screen.getAllByRole('tabpanel').find(p => !p.hidden)!
+		await waitFor(() => expect((within(panel()).getByRole('combobox', { name: 'schema' }) as HTMLSelectElement).value).toBe('northwind/v1'))
+		const queryTab = screen.getByRole('tab', { selected: true }).textContent
+		fireEvent.click(within(panel()).getByRole('button', { name: /asistente/ }))
+		// its tab, selected; no dialog over the page
+		await waitFor(() => expect(screen.getByRole('tab', { selected: true }).textContent).toContain('Asistente de consultas'))
+		expect(screen.queryByRole('dialog')).toBeNull()
+		expect(within(panel()).getByRole('region', { name: 'Asistente de consultas' })).toBeTruthy()
+		// the same button again: the same tab
+		const tabs = screen.getAllByRole('tab').length
+		// cancel: its tab goes, the query shows again
+		fireEvent.click(within(panel()).getByRole('button', { name: 'cancelar' }))
+		await waitFor(() => expect(screen.getAllByRole('tab')).toHaveLength(tabs - 1))
+		expect(screen.getByRole('tab', { selected: true }).textContent).toBe(queryTab)
+		// again, and create: a tab with the query it wrote
+		fireEvent.click(within(panel()).getByRole('button', { name: /asistente/ }))
+		await waitFor(() => expect(screen.getByRole('tab', { selected: true }).textContent).toContain('Asistente de consultas'))
+		fireEvent.click(within(panel()).getByRole('button', { name: 'crear la consulta' }))
+		await waitFor(() => expect(screen.queryAllByRole('tab').some(t => t.textContent?.includes('Asistente de consultas'))).toBe(false))
+		expect((within(panel()).getByRole('textbox', { name: 'query' }) as HTMLTextAreaElement).value).toMatch(/^\w+/)
+	})
+
 	test('a schema that did not start: shown apart with its reason, nothing to create in it', async () => {
 		class WithError extends DomainApi {
 			async schemas () { return [...await super.schemas(), { path: 'iot', status: 'error', reason: 'source salesDocuments needs ORM_SALES_DOCUMENTS_CNX, which is not set' }] }
@@ -253,7 +282,7 @@ describe('Workspace', () => {
 		// entities: their properties and relations; a double click opens the form, which queries it
 		openEntities('Entidades')
 		await waitFor(() => expect(row('Orders')).toBeTruthy())
-		fireEvent.click(row('Orders'))
+		unfold(row('Orders'))
 		fireEvent.click(row('Propiedades (2)'))
 		expect(screen.getByText('customerId')).toBeTruthy()
 		fireEvent.click(row('Relaciones (1)'))

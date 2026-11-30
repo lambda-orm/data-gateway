@@ -22,6 +22,8 @@ public class QueryOptions {
 	Boolean tryAllCan;
 	Map<String, Object> context;
 	Integer maxRows;
+	Boolean includeNull;
+	Boolean includeEmpty;
 
 	/** No options: those of the connection. */
 	public QueryOptions() {
@@ -34,6 +36,8 @@ public class QueryOptions {
 		other.tryAllCan = tryAllCan;
 		other.context = context;
 		other.maxRows = maxRows;
+		other.includeNull = includeNull;
+		other.includeEmpty = includeEmpty;
 		return other;
 	}
 
@@ -97,6 +101,24 @@ public class QueryOptions {
 	 */
 	public QueryOptions maxRows(int maxRows) {
 		this.maxRows = maxRows;
+		return this;
+	}
+
+	/**
+	 * @param includeNull a read keeps the properties whose value is null (λORM ≥ 5 leaves them out, includes too)
+	 * @return this
+	 */
+	public QueryOptions includeNull(boolean includeNull) {
+		this.includeNull = includeNull;
+		return this;
+	}
+
+	/**
+	 * @param includeEmpty a read keeps the properties whose value is "" or [] (an include without rows)
+	 * @return this
+	 */
+	public QueryOptions includeEmpty(boolean includeEmpty) {
+		this.includeEmpty = includeEmpty;
 		return this;
 	}
 }

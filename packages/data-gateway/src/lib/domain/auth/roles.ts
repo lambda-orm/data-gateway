@@ -1,5 +1,5 @@
 import { GatewayError } from '../errors/gatewayError'
-import { Permission } from './permission'
+import { Permission, withImplied } from './permission'
 import { AccessMap, anyAccess, FULL_ACCESS } from './access'
 
 /** In the stages of a role: every stage of the schema */
@@ -21,7 +21,44 @@ export interface RoleGrant {
 	approval?: 'writes'
 	/** a principal of its own (adapter none, a test): what it reads and writes, said by its permissions read and write */
 	access?: AccessMap
+	/**
+	 * a wildcard (crm.*, *): what the gateway adds to each role it may name, by view.role or view (the entries of the
+	 * configuration it matches); the schema turns it into one grant for each of its roles (expandGrants)
+	 */
+	wildcard?: Record<string, { stages?: string[], actions: Permission[], maxRows?: number, approval?: 'writes' }>
 }
+
+/**
+ * The grants of a schema with its wildcards turned into its roles of λORM (the ones the schema has, by name): each one
+ * with its own entry, else the one of its view, else none (the stage of the schema, no action); default.owner, owner.
+ * A role named by itself keeps its own grant.
+ */
+export const expandGrants = (grants: readonly RoleGrant[], views: readonly ViewRoles[], owner: { stages: string[], actions: Permission[] }): RoleGrant[] => {
+	const out: RoleGrant[] = grants.filter(g => !g.wildcard)
+	const has = (view: string) => out.some(g => g.view === view || (isOwnerView(g.view) && isOwnerView(view)))
+	for (const w of grants.filter(g => g.wildcard)) {
+		// <view>.*: the roles λORM lists for that view; *: every one of every view (default.owner too)
+		const named = w.view === '*' ? views.flatMap(v => v.roles) : views.find(v => v.view === w.view.slice(0, -2))?.roles ?? []
+		for (const name of named) {
+			if (has(name)) continue
+			const config = isOwnerView(name) ? owner : w.wildcard![name] ?? w.wildcard![name.split('.')[0]] ?? { actions: [] }
+			out.push({
+				role: w.role,
+				view: isOwnerView(name) ? 'default' : name,
+				stages: [...(config.stages ?? [])],
+				actions: [...config.actions],
+				...('maxRows' in config && config.maxRows !== undefined ? { maxRows: config.maxRows } : {}),
+				...('approval' in config && config.approval ? { approval: config.approval } : {})
+			})
+		}
+	}
+	const full = (v: string) => v === 'default' ? 'default.owner' : v
+	return out.sort((a, b) => full(a.view).localeCompare(full(b.view)))
+}
+const isOwnerView = (view: string) => view === 'default' || view === 'default.owner'
+
+/** the views of a schema with their roles of λORM, as λORM lists them (getSchemaViewRoles) */
+export interface ViewRoles { view: string, roles: string[] }
 
 /** What the schema says when nobody chooses (orm.schemas[].view and stage) and what it has */
 export interface SchemaScope {
@@ -70,11 +107,19 @@ const chooseStage = (asked: string | undefined, allowed: string[], principal: st
 	return allowed[0]
 }
 
-/** Its role in a schema: one (docs/DATA_GATEWAY_AUTHORIZATION.md §3.4); none or two, 403 */
-export const theGrant = (principal: string, grants: readonly RoleGrant[], schema: string): RoleGrant => {
+/** default and default.owner are the same role of λORM */
+const sameView = (a: string, b: string): boolean => a === b || (['default', 'default.owner'].includes(a) && ['default', 'default.owner'].includes(b))
+
+/**
+ * The role it works with in a schema (docs/DATA_GATEWAY_AUTHORIZATION.md §4): the one it asks for (options.view) if it
+ * is one of its roles there, else the one it chose (its session) if it still has it, else the first of them, by name. A
+ * view it doesn't have changes nothing (R2: a client that sends one by default, as default); none of its own, 403.
+ */
+export const chooseGrant = (principal: string, grants: readonly RoleGrant[], schema: string, asked?: string, chosen?: string): RoleGrant => {
 	if (!grants.length) throw new GatewayError(403, 'ForbiddenError', `"${principal}" has no role of the schema "${schema || '/'}"`)
-	if (grants.length > 1) {
-		throw new GatewayError(403, 'ForbiddenError', `"${principal}" has two roles of the schema "${schema || '/'}" (${grants.map(g => g.view).join(', ')}): one by schema`)
+	for (const wanted of [asked, chosen]) {
+		const found = wanted ? grants.find(g => sameView(g.view, wanted)) : undefined
+		if (found) return found
 	}
 	return grants[0]
 }
@@ -86,7 +131,7 @@ export const theGrant = (principal: string, grants: readonly RoleGrant[], schema
 export const resolveScope = (principal: string, grant: RoleGrant, asked: { stage?: string }, schema: SchemaScope): Scope => {
 	const stage = chooseStage(asked.stage, stagesOf(grant, schema), principal)
 	const access = grant.access ?? (schema.accessOf ? schema.accessOf(grant.view) : FULL_ACCESS)
-	const permissions = new Set<Permission>(grant.actions)
+	const permissions = new Set<Permission>(withImplied(grant.actions))
 	if (anyAccess(access, 'read')) permissions.add('read')
 	if (anyAccess(access, 'write')) permissions.add('write')
 	return {

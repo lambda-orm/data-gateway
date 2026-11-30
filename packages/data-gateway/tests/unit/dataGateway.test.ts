@@ -121,11 +121,11 @@ describe('schema and stages', () => {
 		expect(await gateway.schema(ctx(['read']))).toEqual({ version: '1.0.0', domain: { entities: [{ name: 'Products' }], enums: [] }, infrastructure: undefined, application: undefined })
 	})
 
-	test('export needs read; import needs stageImport and is audited', async () => {
+	test('export needs read; import needs stage.import and is audited', async () => {
 		const { gateway, orm, audit } = fakeGateway()
 		expect(await gateway.stageExists(ctx(['read']), 'default')).toEqual({ exists: true })
 		await expect(gateway.stageImport(ctx(['read', 'write']), 'default', {})).rejects.toMatchObject({ status: 403 })
-		await gateway.stageImport(ctx(['stageImport']), 'default', { entities: [] })
+		await gateway.stageImport(ctx(['stage.import']), 'default', { entities: [] })
 		expect(orm.imported).toEqual([{ stage: 'default', data: { entities: [] } }])
 		expect(audit.entries[0]).toMatchObject({ operation: 'stageImport', stage: 'default', result: 'ok' })
 	})
