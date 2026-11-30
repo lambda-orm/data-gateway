@@ -1,5 +1,5 @@
 import { Principal } from '../../domain/auth/principal'
-import { chooseGrant, EVERY_STAGE, expandGrants, resolveScope, SchemaScope, stagesOf } from '../../domain/auth/roles'
+import { chooseGrant, EVERY_STAGE, expandGrants, resolveScope, SchemaScope, stagesOf, ViewRoles } from '../../domain/auth/roles'
 import { SCHEMA_ACTIONS } from '../../domain/auth/permission'
 import { CommandOperation, CONTEXT_FREE_OPERATIONS, GATEWAY_OPERATIONS, MCP_OPERATIONS } from '../../domain/runtime/channelProtocol'
 import { DataGatewayPort, RequestContext, ScopeInfo } from '../ports/input/dataGatewayPort'
@@ -50,8 +50,8 @@ export const contextAskedOf = (op: string, args: unknown[]): unknown => optionsO
 export interface SchemaOfScope extends SchemaScope {
 	/** the path of the schema ('' the root): the roles of who calls are <path>.<view>.<role> */
 	path: string
-	/** its roles of λORM (view.role, or a view): what a wildcard of who calls (crm.*, *) names */
-	views?: () => string[]
+	/** its views with their roles of λORM: what a wildcard of who calls (crm.*, *) names */
+	views?: () => ViewRoles[]
 }
 
 /** what default.owner has: every stage and every action of the schema */

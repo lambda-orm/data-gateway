@@ -105,9 +105,10 @@ export const composeSchema = async (input: SchemaCompositionInput, deps: { logge
 	const { settings } = input
 	const auditor = new Auditor(deps.audit, deps.clock, input.path, input.audit)
 	// the role of λORM of each caller (docs/DATA_GATEWAY_AUTHORIZATION.md §4); one the schema doesn't have is said now and refused later
-	const views = new ViewResolver(() => orm.views(), settings.view)
+	// every role λORM lists (view.role, a view without roles, default.owner), as getSchemaViewRoles gives them
+	const views = new ViewResolver(() => orm.viewRoles().flatMap(v => v.roles), settings.view, () => orm.viewRoles().map(v => v.view))
 	const missing = views.missing(settings.namedViews ?? [])
-	if (missing.length) logger.warn(`schema "${input.path || '/'}": the roles ${missing.join(', ')} of the configuration are not in its lambdaORM.yaml (${orm.views().join(', ')}): a request with one is refused (403)`)
+	if (missing.length) logger.warn(`schema "${input.path || '/'}": the roles ${missing.join(', ')} of the configuration are not in its lambdaORM.yaml (${orm.viewRoles().flatMap(v => v.roles).join(', ')}): a request with one is refused (403)`)
 	// the changes of its data, its own and those of the other replicas (docs/REPLICAS.md §3): what changed, never the data
 	const changes = new SchemaChanges()
 	orm.onDataChange(list => changes.emit(list.map((c: any) => ({
@@ -163,7 +164,7 @@ export const composeSchema = async (input: SchemaCompositionInput, deps: { logge
 	// the role of who calls in this schema, the stage among those of its role, and what its role of λORM reads and writes
 	// (docs/DATA_GATEWAY_AUTHORIZATION.md §4)
 	const accessOf = (view: string) => accessOfRole(views.check(view, 'who calls') === undefined ? undefined : orm.access(view))
-	const scopes = new ScopeResolver(() => ({ path: input.path, view: settings.view, stage: settings.stage, stages: orm.stageNames(), views: () => orm.views(), accessOf }))
+	const scopes = new ScopeResolver(() => ({ path: input.path, view: settings.view, stage: settings.stage, stages: orm.stageNames(), views: () => orm.viewRoles(), accessOf }))
 	if (settings.stage && !orm.stageNames().includes(settings.stage)) logger.warn(`schema "${input.path || '/'}": orm.schemas[].stage "${settings.stage}" is not a stage of its lambdaORM.yaml (${orm.stageNames().join(', ')})`)
 	// the keys of the context its clients choose, each value checked with its query as default.owner (docs/DATA_GATEWAY_AUTHORIZATION.md §3.6)
 	const chosen = new ClientContext(() => settings.contextKeys ?? {}, (query, data, options) => orm.execute(query, data, options as any), deps.clock)

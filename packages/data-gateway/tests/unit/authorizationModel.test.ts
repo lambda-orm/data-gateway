@@ -55,11 +55,19 @@ describe('wildcards: every role of a view, every role of a schema', () => {
 		expect(['crm.company', 'default.owner'].filter(r => wildcardMatches('*', r))).toEqual(['crm.company', 'default.owner'])
 	})
 
+	test('<view>.*: the roles λORM lists for that view, not those whose name starts so', () => {
+		const wildcard: RoleGrant = { role: 'shop.crm.*', view: 'crm.*', stages: [], actions: [], wildcard: {} }
+		const views = [{ view: 'crm', roles: ['crm.company'] }, { view: 'crmx', roles: ['crmx.a'] }, { view: 'default', roles: ['default.owner'] }]
+		expect(expandGrants([wildcard], views, { stages: ['*'], actions: [] }).map(g => g.view)).toEqual(['crm.company'])
+	})
+
 	test('the schema turns one into its roles: each with its entry, else its view\'s, else none; owner, everything; one named stays', () => {
 		const wildcard: RoleGrant = { role: 'shop.*', view: '*', stages: [], actions: [], wildcard: { 'crm.admin': { stages: ['*'], actions: ['script'] }, catalog: { stages: ['default'], actions: [] } } }
 		const own: RoleGrant = { role: 'shop.crm.company', view: 'crm.company', stages: ['test'], actions: ['queue'] }
 		const owner = { stages: ['*'], actions: ['ddl' as const] }
-		expect(expandGrants([wildcard, own], ['catalog.auditor', 'crm.admin', 'crm.company', 'default.owner', 'iot'], owner)).toEqual([
+		// the views with their roles as λORM lists them (getSchemaViewRoles): a view without roles by its name
+		const views = [{ view: 'catalog', roles: ['catalog.auditor'] }, { view: 'crm', roles: ['crm.admin', 'crm.company'] }, { view: 'default', roles: ['default.owner'] }, { view: 'iot', roles: ['iot'] }]
+		expect(expandGrants([wildcard, own], views, owner)).toEqual([
 			{ role: 'shop.*', view: 'catalog.auditor', stages: ['default'], actions: [] },
 			{ role: 'shop.*', view: 'crm.admin', stages: ['*'], actions: ['script'] },
 			own,

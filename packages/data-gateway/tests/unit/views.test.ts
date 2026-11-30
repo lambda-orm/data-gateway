@@ -88,6 +88,7 @@ describe('what λORM receives', () => {
 		public entities (view?: string) { this.calls.push({ op: 'entities', view }); return (view ? [{ name: 'Customers' }] : [{ name: 'Customers' }, { name: 'Invoices' }]) as any }
 		public mappings () { return [{ name: 'default', entities: [{ name: 'Customers' }, { name: 'Invoices' }] }] as any }
 		public views () { return ['default', 'support'] }
+		public viewRoles () { return [{ view: 'default', roles: ['default.owner'] }, { view: 'support', roles: ['support'] }] }
 	}
 	const support = { principal: { ...principal('ann', ['read']), view: 'support', context: { tenant: 't1' } }, transport: 'http' }
 

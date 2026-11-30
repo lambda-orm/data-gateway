@@ -1,5 +1,17 @@
 [
 	{
+		"name": "execute: a property null is left out of a read (λORM ≥ 5)",
+		"operation": "execute",
+		"args": { "query": "Customers.filter(p => p.id == id).map(p => ({ id: p.id, region: p.region }))", "data": { "id": "ALFKI" } },
+		"expect": { "result": [ { "id": "ALFKI" } ] }
+	},
+	{
+		"name": "execute: options.includeNull keeps it",
+		"operation": "execute",
+		"args": { "query": "Customers.filter(p => p.id == id).map(p => ({ id: p.id, region: p.region }))", "data": { "id": "ALFKI" }, "options": { "includeNull": true } },
+		"expect": { "result": [ { "id": "ALFKI", "region": null } ] }
+	},
+	{
 		"name": "execute: filter with a variable, map, sort and page",
 		"operation": "execute",
 		"args": {

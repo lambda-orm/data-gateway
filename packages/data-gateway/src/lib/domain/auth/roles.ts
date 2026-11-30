@@ -1,7 +1,6 @@
 import { GatewayError } from '../errors/gatewayError'
 import { Permission, withImplied } from './permission'
 import { AccessMap, anyAccess, FULL_ACCESS } from './access'
-import { wildcardMatches } from './names'
 
 /** In the stages of a role: every stage of the schema */
 export const EVERY_STAGE = '*'
@@ -34,12 +33,14 @@ export interface RoleGrant {
  * with its own entry, else the one of its view, else none (the stage of the schema, no action); default.owner, owner.
  * A role named by itself keeps its own grant.
  */
-export const expandGrants = (grants: readonly RoleGrant[], available: readonly string[], owner: { stages: string[], actions: Permission[] }): RoleGrant[] => {
+export const expandGrants = (grants: readonly RoleGrant[], views: readonly ViewRoles[], owner: { stages: string[], actions: Permission[] }): RoleGrant[] => {
 	const out: RoleGrant[] = grants.filter(g => !g.wildcard)
 	const has = (view: string) => out.some(g => g.view === view || (isOwnerView(g.view) && isOwnerView(view)))
 	for (const w of grants.filter(g => g.wildcard)) {
-		for (const name of available) {
-			if (!wildcardMatches(w.view, name) || has(name)) continue
+		// <view>.*: the roles λORM lists for that view; *: every one of every view (default.owner too)
+		const named = w.view === '*' ? views.flatMap(v => v.roles) : views.find(v => v.view === w.view.slice(0, -2))?.roles ?? []
+		for (const name of named) {
+			if (has(name)) continue
 			const config = isOwnerView(name) ? owner : w.wildcard![name] ?? w.wildcard![name.split('.')[0]] ?? { actions: [] }
 			out.push({
 				role: w.role,
@@ -55,6 +56,9 @@ export const expandGrants = (grants: readonly RoleGrant[], available: readonly s
 	return out.sort((a, b) => full(a.view).localeCompare(full(b.view)))
 }
 const isOwnerView = (view: string) => view === 'default' || view === 'default.owner'
+
+/** the views of a schema with their roles of λORM, as λORM lists them (getSchemaViewRoles) */
+export interface ViewRoles { view: string, roles: string[] }
 
 /** What the schema says when nobody chooses (orm.schemas[].view and stage) and what it has */
 export interface SchemaScope {

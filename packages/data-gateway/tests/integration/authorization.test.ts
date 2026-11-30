@@ -180,9 +180,11 @@ test('the rows of its role: its readExp with the context of its identity; out of
 	expect(JSON.stringify((await call(base, '/plan', { body: { query: 'Customers.map(p => p.name)' }, headers: key('tom-key') })).body)).toMatch(/tenant/)
 	// its own row: written
 	expect((await execute('tom-key', 'Customers.update(p => ({ phone: n })).filter(p => p.id == 1)', {}, { n: '030-009' })).body).toBe(1)
-	// a row of another: an update by its key that leaves no row
-	// (by its key: a parameter; with a literal, λORM takes it as a filter, and 0 rows)
+	// a row of another: an update by its key that leaves no row, with a parameter or a literal (λORM ≥ 5: both by key)
 	expect(await execute('tom-key', 'Customers.update(p => ({ phone: n })).filter(p => p.id == id)', {}, { id: 2, n: 'x' })).toMatchObject({ status: 403, body: { error: 'AuthorizationError', details: { view: 'shop', role: 'tenant', entity: 'Customers', action: 'write' } } })
+	expect(await execute('tom-key', 'Customers.update(p => ({ phone: n })).filter(p => p.id == 2)', {}, { n: 'x' })).toMatchObject({ status: 403, body: { error: 'AuthorizationError', details: { view: 'shop', role: 'tenant', entity: 'Customers', action: 'write' } } })
+	// not by key (another filter): no row, no error
+	expect((await execute('tom-key', 'Customers.update(p => ({ phone: n })).filter(p => p.name == "nobody")', {}, { n: 'x' })).body).toBe(0)
 	// an insert out of its writeExp: nothing written
 	expect(await execute('tom-key', 'Customers.insert()', {}, { id: 3, name: 'Chop-suey', tenant: 'other' })).toMatchObject({ status: 403, body: { error: 'AuthorizationError' } })
 	expect((await execute('boss-key', 'Customers.filter(p => p.id == 3).map(p => p.id)')).body).toEqual([])

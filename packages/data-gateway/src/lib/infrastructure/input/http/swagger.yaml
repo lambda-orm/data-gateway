@@ -1847,6 +1847,15 @@ components:
           type: integer
         tryAllCan:
           type: boolean
+        maxRows:
+          type: integer
+          description: A query across sources, the rows it can bring to sort or group in memory (at most the one of its role)
+        includeNull:
+          type: boolean
+          description: Keep the properties whose value is null (λORM ≥ 5 leaves them out of a read, and of its includes)
+        includeEmpty:
+          type: boolean
+          description: Keep the properties whose value is an empty string or an empty list (an include without rows)
         headers:
           type: object
       required:

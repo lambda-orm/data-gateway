@@ -73,6 +73,18 @@ public final class ScriptOptions extends QueryOptions {
 	}
 
 	@Override
+	public ScriptOptions includeNull(boolean includeNull) {
+		super.includeNull(includeNull);
+		return this;
+	}
+
+	@Override
+	public ScriptOptions includeEmpty(boolean includeEmpty) {
+		super.includeEmpty(includeEmpty);
+		return this;
+	}
+
+	@Override
 	public ScriptOptions maxRows(int maxRows) {
 		super.maxRows(maxRows);
 		return this;

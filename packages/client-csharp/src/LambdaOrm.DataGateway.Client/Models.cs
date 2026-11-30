@@ -26,6 +26,12 @@ public record QueryOptions
 
     /// <summary>A query across sources: the rows it can bring to sort or group in memory.</summary>
     public int? MaxRows { get; init; }
+
+    /// <summary>A read keeps the properties whose value is null (λORM ≥ 5 leaves them out, includes too).</summary>
+    public bool? IncludeNull { get; init; }
+
+    /// <summary>A read keeps the properties whose value is <c>""</c> or <c>[]</c> (an include without rows).</summary>
+    public bool? IncludeEmpty { get; init; }
 }
 
 /// <summary>The options of a script: those of a query, and its limits.</summary>
