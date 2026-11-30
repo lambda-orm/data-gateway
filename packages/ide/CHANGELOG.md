@@ -2,6 +2,9 @@
 
 ### Unreleased
 
+- The node of the Administration with what the gateway adds to the roles of λORM of each schema says **Roles by
+  schema**; Help of the form of a role opens the page of the roles in the wiki.
+
 ### 1.6.0 (2026-11-30)
 
 Needs data-gateway 6.0 (users with the roles of the views of λORM, the actions of each section of the schema:

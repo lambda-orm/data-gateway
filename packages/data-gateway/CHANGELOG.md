@@ -6,6 +6,9 @@ All notable changes to this project will be documented in this file.
 
 ### Unreleased
 
+- The command `export` of the administration needs `stage.export`, as an export by REST, WebSocket or MCP: it
+  copies every row of the stage, whatever the role of λORM reads (it needed only `read`).
+
 ### 6.0.0 (2026-11-30)
 
 With `@lambdaorm/base` 4.1.0, `@lambdaorm/lib` 5.0.0 and `@lambdaorm/client` 1.0.2, the versions the image installs. **Breaking:** what a user reads
