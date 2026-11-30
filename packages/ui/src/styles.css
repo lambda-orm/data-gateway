@@ -564,3 +564,6 @@ button.lw-badge-link:hover { color: var(--lw-fg); border-color: var(--lw-accent)
 .lw-entity-search-list { position: absolute; top: 100%; left: 0; z-index: 30; min-width: 100%; max-height: 280px; overflow: auto; margin: 2px 0 0; padding: 4px 0; list-style: none; background: var(--lw-panel, #fff); border: 1px solid var(--lw-border, #d1d5db); border-radius: 6px; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.15); }
 .lw-entity-search-list li { padding: 3px 10px; cursor: pointer; white-space: nowrap; }
 .lw-entity-search-list li.lw-active { background: var(--lw-accent, #2563eb); color: #fff; }
+
+/* the query wizard in a tab of its own: all the room of the tab */
+.lw-wizard-tab { display: flex; flex-direction: column; height: 100%; min-height: 0; padding: 10px; box-sizing: border-box; overflow: auto; }

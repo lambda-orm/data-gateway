@@ -126,6 +126,33 @@ const openProjects = (label = 'Workbench') => { if (!row(label).getAttribute('ar
 const add = (rowName: string, label: string) => { fireEvent.click(action(rowName, 'Agregar')); fireEvent.click(screen.getByRole('menuitem', { name: new RegExp(label) })) }
 
 describe('Workspace', () => {
+	test('the query wizard opens in a tab of its own, next to the query; creating, a tab with its query; cancel, back to the query', async () => {
+		render(<Workspace api={new DomainApi()} store={new MemoryWorkspaceStore([], true)} history={false} locale="es" />)
+		await waitFor(() => expect(row('northwind/v1')).toBeTruthy())
+		openProjects()
+		add('Workbench', 'Nueva consulta')
+		const panel = () => screen.getAllByRole('tabpanel').find(p => !p.hidden)!
+		await waitFor(() => expect((within(panel()).getByRole('combobox', { name: 'schema' }) as HTMLSelectElement).value).toBe('northwind/v1'))
+		const queryTab = screen.getByRole('tab', { selected: true }).textContent
+		fireEvent.click(within(panel()).getByRole('button', { name: /asistente/ }))
+		// its tab, selected; no dialog over the page
+		await waitFor(() => expect(screen.getByRole('tab', { selected: true }).textContent).toContain('Asistente de consultas'))
+		expect(screen.queryByRole('dialog')).toBeNull()
+		expect(within(panel()).getByRole('region', { name: 'Asistente de consultas' })).toBeTruthy()
+		// the same button again: the same tab
+		const tabs = screen.getAllByRole('tab').length
+		// cancel: its tab goes, the query shows again
+		fireEvent.click(within(panel()).getByRole('button', { name: 'cancelar' }))
+		await waitFor(() => expect(screen.getAllByRole('tab')).toHaveLength(tabs - 1))
+		expect(screen.getByRole('tab', { selected: true }).textContent).toBe(queryTab)
+		// again, and create: a tab with the query it wrote
+		fireEvent.click(within(panel()).getByRole('button', { name: /asistente/ }))
+		await waitFor(() => expect(screen.getByRole('tab', { selected: true }).textContent).toContain('Asistente de consultas'))
+		fireEvent.click(within(panel()).getByRole('button', { name: 'crear la consulta' }))
+		await waitFor(() => expect(screen.queryAllByRole('tab').some(t => t.textContent?.includes('Asistente de consultas'))).toBe(false))
+		expect((within(panel()).getByRole('textbox', { name: 'query' }) as HTMLTextAreaElement).value).toMatch(/^\w+/)
+	})
+
 	test('a schema that did not start: shown apart with its reason, nothing to create in it', async () => {
 		class WithError extends DomainApi {
 			async schemas () { return [...await super.schemas(), { path: 'iot', status: 'error', reason: 'source salesDocuments needs ORM_SALES_DOCUMENTS_CNX, which is not set' }] }
