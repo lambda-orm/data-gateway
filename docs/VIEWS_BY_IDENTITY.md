@@ -1,5 +1,8 @@
 # La vista por identidad (G2)
 
+> **Con λORM 4 (2026-11-29, [`DATA_GATEWAY_AUTHORIZATION.md`](DATA_GATEWAY_AUTHORIZATION.md)):** el rol de un usuario en
+> un schema es una `vista.rol` de λORM (`ilusor.crm.company`); ya no hay vistas ni permisos por entidad del gateway.
+
 > **6.0.0, [`DATA_GATEWAY_AUTHORIZATION.md`](DATA_GATEWAY_AUTHORIZATION.md):** quién tiene qué vista (§2, §7) cambió: el
 > usuario (o su token) tiene una por schema y el cliente no la elige. Sigue valiendo lo que cambia con la vista (§3, §4).
 

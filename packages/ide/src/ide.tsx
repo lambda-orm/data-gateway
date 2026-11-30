@@ -2,14 +2,14 @@ import { Explore, tracesOfEntity } from './observability'
 import { OidcSettings, OidcTokens, renew, signIn, signOut as oidcSignOut } from './oidc'
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AdministrationNode, BrowserSessionStore, Workspace } from '@lambdaorm/ui'
-import { Activity, BarChart3, Cable, Database, FileCode, ClipboardCheck, KeyRound, ListChecks, Lock, Plus, ScrollText, Settings, Shield, ShieldCheck, User, UserCog, Users, Waypoints, Wrench } from 'lucide-react'
+import { Activity, BarChart3, Cable, Database, FileCode, ClipboardCheck, KeyRound, ListChecks, Lock, Plus, ScrollText, Settings, Shield, User, UserCog, Users, Waypoints, Wrench } from 'lucide-react'
 import { ConnectionPage, ConnectionTools, Credential, CredentialFields, getJson, headersOf, Kind, PermissionsOf, PreferencesPage, usePrefs, Who } from './shared'
 import { AppMenu } from './appMenu'
 import { ManagementClient, ManagementState, testConnection } from './management'
 import { SessionsPanel } from './sessions'
 import { ApprovalsPanel } from './approvals'
 import { AccessPage, MeCard, ObservabilityPage, PersistConnectionPage, PersistPage, Signal, StateConfigPage } from './administration'
-import { ActionsPage, AdminRolePage, AdminRolesPage, loadSecurity, PermissionPage, SchemaPermissionsPage, SchemaRolePage, SchemaRolesPage, SecurityIndex, UserPage, UsersPage } from './security'
+import { ActionsPage, AdminRolePage, AdminRolesPage, loadSecurity, SchemaRolePage, SchemaRolesPage, SecurityIndex, UserPage, UsersPage } from './security'
 import { securityTextsOf } from './securityTexts'
 import { endpointsOf, McpTab, SwaggerTab, useTransports, WebSocketTab } from './tools'
 import { forbiddenTarget, unreachable, viaProxy } from './proxy'
@@ -371,7 +371,7 @@ export const IdeApp: React.FC<{ dark: boolean }> = ({ dark }) => {
 		nodes.push(page('tools', t.tools, Wrench))
 		return { title: t.administration, nodes }
 	}
-	/** inside each schema: its Security, with its roles and its permissions (with the action roles) */
+	/** inside each schema: its Security, with its roles of λORM and what the gateway adds to them (with the action roles) */
 	const schemaSecurityOf = (c: IdeConnection) => (schema: string): AdministrationNode[] => {
 		if (!whos[c.id]?.permissions.includes('roles')) return []
 		const icon = (I: React.FC<any>) => <I size={14} aria-hidden="true" />
@@ -382,12 +382,7 @@ export const IdeApp: React.FC<{ dark: boolean }> = ({ dark }) => {
 				{
 					key: 'roles', label: st.roles, icon: icon(UserCog), onOpen: () => openOf(`admin:schemaroles:${c.id}:${schema}`),
 					actions: [{ label: st.addRole, icon: icon(Plus), onClick: () => openOf(`admin:schemarole-new:${c.id}:${schema}`) }],
-					children: (of?.roles ?? ['owner']).map(name => ({ key: `role:${name}`, label: name, icon: icon(UserCog), onOpen: () => openOf(`admin:schemarole:${c.id}:${schema}:${name}`) }))
-				},
-				{
-					key: 'permissions', label: st.permissions, icon: icon(ShieldCheck), onOpen: () => openOf(`admin:permissions:${c.id}:${schema}`),
-					actions: [{ label: st.addPermission, icon: icon(Plus), onClick: () => openOf(`admin:permission-new:${c.id}:${schema}`) }],
-					children: (of?.permissions ?? []).map(name => ({ key: `permission:${name}`, label: name, icon: icon(ShieldCheck), onOpen: () => openOf(`admin:permission:${c.id}:${schema}:${name}`) }))
+					children: (of?.roles ?? ['default']).map(name => ({ key: `role:${name}`, label: name, icon: icon(UserCog), onOpen: () => openOf(`admin:schemarole:${c.id}:${schema}:${name}`) }))
 				}
 			]
 		}]
@@ -436,7 +431,6 @@ export const IdeApp: React.FC<{ dark: boolean }> = ({ dark }) => {
 			const tab = (key: string, title: string, icon: React.ReactNode, render: () => React.ReactNode) => [key, { title: `${title} · ${c.name}`, icon, render }] as const
 			const userIcon = <User size={14} aria-hidden="true" />
 			const roleIcon = <UserCog size={14} aria-hidden="true" />
-			const permissionIcon = <ShieldCheck size={14} aria-hidden="true" />
 			const signal = (s: Signal, title: string, icon: React.ReactNode) => of(s, title, icon, () => <ObservabilityPage key={`${c.id}:${s}`} client={client} signal={s} />)
 			const schemas = Object.entries(index?.schemas ?? {})
 			return [
@@ -449,14 +443,11 @@ export const IdeApp: React.FC<{ dark: boolean }> = ({ dark }) => {
 				tab(`admin:adminrole-new:${c.id}`, st.newRole, roleIcon, () => <AdminRolePage client={client} refresh={adminRefresh} onSaved={name => { securityChanged(c.id).then(() => openOf(`admin:adminrole:${c.id}:${name}`), () => undefined) }} onRemoved={() => undefined} />),
 				...(index?.adminRoles ?? []).map(name => tab(`admin:adminrole:${c.id}:${name}`, `${st.adminRoles}: ${name}`, roleIcon, () => <AdminRolePage key={name} client={client} name={name} refresh={adminRefresh} onSaved={changed} onRemoved={changed} />)),
 				of('actions', st.actions, <ListChecks size={14} aria-hidden="true" />, () => <ActionsPage client={client} refresh={adminRefresh} />),
-				// the roles and the permissions of each schema
+				// the roles of each schema
 				...schemas.flatMap(([schema, x]) => [
 					tab(`admin:schemaroles:${c.id}:${schema}`, `${st.roles} · ${schema || '/'}`, roleIcon, () => <SchemaRolesPage client={client} schema={schema} refresh={adminRefresh} onOpen={name => openOf(`admin:schemarole:${c.id}:${schema}:${name}`)} onAdd={() => openOf(`admin:schemarole-new:${c.id}:${schema}`)} />),
 					tab(`admin:schemarole-new:${c.id}:${schema}`, `${st.newRole} · ${schema || '/'}`, roleIcon, () => <SchemaRolePage client={client} schema={schema} refresh={adminRefresh} onSaved={name => { securityChanged(c.id).then(() => openOf(`admin:schemarole:${c.id}:${schema}:${name}`), () => undefined) }} onRemoved={() => undefined} />),
-					...x.roles.map(name => tab(`admin:schemarole:${c.id}:${schema}:${name}`, `${st.roleName}: ${schema || '/'}.${name}`, roleIcon, () => <SchemaRolePage key={`${schema}.${name}`} client={client} schema={schema} name={name} refresh={adminRefresh} onSaved={changed} onRemoved={changed} />)),
-					tab(`admin:permissions:${c.id}:${schema}`, `${st.permissions} · ${schema || '/'}`, permissionIcon, () => <SchemaPermissionsPage client={client} schema={schema} refresh={adminRefresh} onOpen={name => openOf(`admin:permission:${c.id}:${schema}:${name}`)} onAdd={() => openOf(`admin:permission-new:${c.id}:${schema}`)} />),
-					tab(`admin:permission-new:${c.id}:${schema}`, `${st.newPermission} · ${schema || '/'}`, permissionIcon, () => <PermissionPage client={client} schema={schema} refresh={adminRefresh} onSaved={name => { securityChanged(c.id).then(() => openOf(`admin:permission:${c.id}:${schema}:${name}`), () => undefined) }} onRemoved={() => undefined} />),
-					...x.permissions.map(name => tab(`admin:permission:${c.id}:${schema}:${name}`, `${st.permissionName}: ${schema || '/'}.${name}`, permissionIcon, () => <PermissionPage key={`${schema}.${name}`} client={client} schema={schema} name={name} refresh={adminRefresh} onSaved={changed} onRemoved={changed} />))
+					...x.roles.map(name => tab(`admin:schemarole:${c.id}:${schema}:${name}`, `${st.roleName}: ${schema || '/'}.${name}`, roleIcon, () => <SchemaRolePage key={`${schema}.${name}`} client={client} schema={schema} name={name} refresh={adminRefresh} onSaved={changed} onRemoved={changed} />))
 				]),
 				of('persist', t.persistTitle, <Database size={14} aria-hidden="true" />, () => <PersistPage client={client} />),
 				of('config', t.stateConfigTitle, <FileCode size={14} aria-hidden="true" />, () => <StateConfigPage client={client} theme={dark ? 'dark' : 'light'} canEdit={who.permissions.includes('persist')} />),

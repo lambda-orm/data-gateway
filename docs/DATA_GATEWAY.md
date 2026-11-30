@@ -232,12 +232,11 @@ orm:
       env: { DB_CONNECTION: $ACCOUNTS_DB }
       runtime: { mode: process }
       authentication: { adapter: local, type: apikey }
-      # sus permisos y sus roles (docs/DATA_GATEWAY_AUTHORIZATION.md): los usuarios los nombran accounts/v1.<rol>
+      # lo que el gateway agrega a sus roles de λORM (docs/DATA_GATEWAY_AUTHORIZATION.md): stages, acciones, límites;
+      # lo que lee y escribe cada rol es de su lambdaORM.yaml. Los usuarios los nombran accounts/v1.<vista>.<rol>
       authorization:
-        permissions:
-          todo: { '*': { read: true, write: true } }
         roles:
-          editor: { stages: [ '*' ], permissions: [ todo ] }
+          crm.editor: { stages: [ '*' ], actions: [ script ] }
 
 runtime:
   transports: shared
@@ -258,11 +257,11 @@ audit: { enabled: true, includeData: false }
 authorization:                     # los usuarios y los roles de Administración (docs/DATA_GATEWAY_AUTHORIZATION.md)
   roles:
     admin: { actions: [ roles, observability, persist, schemaAdmin, sessionAdmin ] }
-  users:                           # por usuario: una vista por schema y sus roles (<schema>.<rol>; owner: todo)
-    agent:   { views: [ iot/v1.default ], roles: [ iot/v1.owner ], keys: [ { name: agent, value: $AGENT_KEY } ] }
-    backend: { views: [ accounts/v1.default ], roles: [ accounts/v1.editor ], keys: [ { name: backend, value: $BACKEND_KEY } ] }
+  users:                           # por usuario: un rol de λORM por schema (<schema>.<vista>.<rol>; default: todo)
+    agent:   { roles: [ iot/v1.default ], keys: [ { name: agent, value: $AGENT_KEY } ] }
+    backend: { roles: [ accounts/v1.crm.editor ], keys: [ { name: backend, value: $BACKEND_KEY } ] }
     # el contexto de λORM de una persona (variable: valor), como el de un token (docs/JWT.md §4)
-    ana: { views: [ accounts/v1.default ], roles: [ admin, accounts/v1.editor ], context: { username: ana@acme.com }, password: $ANA_PASSWORD }
+    ana: { roles: [ admin, accounts/v1.crm.editor ], context: { username: ana@acme.com }, password: $ANA_PASSWORD }
 
 authentication:                    # política global: la key de un usuario en su header
   adapter: local
@@ -418,7 +417,7 @@ data-gateway:
       env: { passthrough: [ DB_CONNECTION ] }
     authorization:
       users:
-        backend: { views: [ /.default ], roles: [ /.owner ], keys: [ { name: backend, value: $BACKEND_TOKEN } ] }
+        backend: { roles: [ /.default ], keys: [ { name: backend, value: $BACKEND_TOKEN } ] }
     authentication:
       adapter: local
       type: bearer

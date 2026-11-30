@@ -1,7 +1,7 @@
 import type { Locale } from '@lambdaorm/ui'
 
 /** The permissions of the gateway (docs/DATA_GATEWAY.md §6.2): those of the data and those of the administration */
-export const DATA_PERMISSIONS = ['read', 'write', 'script', 'queue', 'stageImport']
+export const DATA_PERMISSIONS = ['read', 'write', 'script', 'queue', 'stageExport', 'stageImport']
 /** the actions of a role of the administration (of the gateway, not of a schema) */
 export const GATEWAY_ACTIONS = ['roles', 'observability', 'persist', 'schemaAdmin', 'sessionAdmin']
 export const ADMIN_PERMISSIONS = ['schemaRead', 'schemaWrite', 'schemaAdmin', 'workbenchWrite', 'ddl', 'destructive', 'build', 'sessionAdmin', 'approve', 'roles', 'observability', 'persist']
@@ -10,10 +10,11 @@ type Descriptions = Record<string, string> & { data: string, admin: string, gran
 
 const EN: Descriptions = {
 	data: 'Data', admin: 'Administration', granted: 'granted', notGranted: 'not granted', other: 'Other',
-	read: 'Read: queries that only select, the schema, plans, metadata and exports of a stage.',
+	read: 'Read: queries that only select, the schema, plans and metadata (what its role of λORM reads).',
 	write: 'Write: queries that insert, update, delete, upsert or merge rows.',
 	script: 'Run scripts (3xpr): a script can do anything inside the schema.',
 	queue: 'Send queries to the queue to run later (and write, when they write).',
+	stageExport: 'Export the data of a stage: every row, whatever its role of λORM reads.',
 	stageImport: 'Import data into a stage.',
 	schemaRead: 'Read the lambdaORM.yaml of each workspace (without secrets) and validate it.',
 	schemaWrite: 'Change the lambdaORM.yaml: entities, sources, stages… from the forms or the YAML.',
@@ -30,10 +31,11 @@ const EN: Descriptions = {
 }
 const ES: Descriptions = {
 	data: 'Datos', admin: 'Administración', granted: 'otorgado', notGranted: 'no otorgado', other: 'Otros',
-	read: 'Leer: consultas que solo seleccionan, el esquema, planes, metadatos y exportar un stage.',
+	read: 'Leer: consultas que solo seleccionan, el esquema, planes y metadatos (lo que lee su rol de λORM).',
 	write: 'Escribir: consultas que insertan, actualizan, borran, hacen upsert o merge de filas.',
 	script: 'Ejecutar scripts (3xpr): un script puede hacer cualquier cosa dentro del esquema.',
 	queue: 'Enviar consultas a la cola para ejecutarlas después (y escribir, si escriben).',
+	stageExport: 'Exportar los datos de un stage: todas las filas, lea lo que lea su rol de λORM.',
 	stageImport: 'Importar datos en un stage.',
 	schemaRead: 'Leer el lambdaORM.yaml de cada workspace (sin secretos) y validarlo.',
 	schemaWrite: 'Cambiar el lambdaORM.yaml: entidades, sources, stages… desde los formularios o el YAML.',
@@ -50,10 +52,11 @@ const ES: Descriptions = {
 }
 const PT: Descriptions = {
 	data: 'Dados', admin: 'Administração', granted: 'concedida', notGranted: 'não concedida', other: 'Outras',
-	read: 'Ler: consultas que só selecionam, o esquema, planos, metadados e exportações de um stage.',
+	read: 'Ler: consultas que só selecionam, o esquema, planos e metadados (o que seu papel do λORM lê).',
 	write: 'Escrever: consultas que inserem, atualizam, apagam, fazem upsert ou merge de linhas.',
 	script: 'Executar scripts (3xpr): um script pode fazer qualquer coisa dentro do esquema.',
 	queue: 'Enviar consultas à fila para executar depois (e escrever, se escrevem).',
+	stageExport: 'Exportar os dados de um stage: todas as linhas, seja o que for que seu papel do λORM leia.',
 	stageImport: 'Importar dados em um stage.',
 	schemaRead: 'Ler o lambdaORM.yaml de cada workspace (sem segredos) e validá-lo.',
 	schemaWrite: 'Alterar o lambdaORM.yaml: entidades, sources, stages… pelos formulários ou pelo YAML.',
@@ -70,10 +73,11 @@ const PT: Descriptions = {
 }
 const FR: Descriptions = {
 	data: 'Données', admin: 'Administration', granted: 'accordée', notGranted: 'non accordée', other: 'Autres',
-	read: 'Lire : requêtes qui ne font que sélectionner, le schéma, les plans, les métadonnées et les exports d’un stage.',
+	read: 'Lire : requêtes qui ne font que sélectionner, le schéma, les plans et les métadonnées (ce que lit son rôle de λORM).',
 	write: 'Écrire : requêtes qui insèrent, modifient, suppriment, font un upsert ou un merge de lignes.',
 	script: 'Exécuter des scripts (3xpr) : un script peut tout faire dans le schéma.',
 	queue: 'Envoyer des requêtes à la file pour les exécuter plus tard (et écrire, si elles écrivent).',
+	stageExport: 'Exporter les données d’un stage : toutes les lignes, quoi que lise son rôle de λORM.',
 	stageImport: 'Importer des données dans un stage.',
 	schemaRead: 'Lire le lambdaORM.yaml de chaque workspace (sans secrets) et le valider.',
 	schemaWrite: 'Modifier le lambdaORM.yaml : entités, sources, stages… depuis les formulaires ou le YAML.',
@@ -90,10 +94,11 @@ const FR: Descriptions = {
 }
 const IT: Descriptions = {
 	data: 'Dati', admin: 'Amministrazione', granted: 'concesso', notGranted: 'non concesso', other: 'Altri',
-	read: 'Leggere: query che selezionano soltanto, lo schema, i piani, i metadati e gli export di uno stage.',
+	read: 'Leggere: query che selezionano soltanto, lo schema, i piani e i metadati (ciò che legge il suo ruolo di λORM).',
 	write: 'Scrivere: query che inseriscono, aggiornano, eliminano, fanno upsert o merge di righe.',
 	script: 'Eseguire script (3xpr): uno script può fare qualsiasi cosa nello schema.',
 	queue: 'Inviare query alla coda per eseguirle dopo (e scrivere, se scrivono).',
+	stageExport: 'Esportare i dati di uno stage: tutte le righe, qualunque cosa legga il suo ruolo di λORM.',
 	stageImport: 'Importare dati in uno stage.',
 	schemaRead: 'Leggere il lambdaORM.yaml di ogni workspace (senza segreti) e validarlo.',
 	schemaWrite: 'Modificare il lambdaORM.yaml: entità, sources, stages… dai moduli o dallo YAML.',
@@ -110,10 +115,11 @@ const IT: Descriptions = {
 }
 const DE: Descriptions = {
 	data: 'Daten', admin: 'Verwaltung', granted: 'erteilt', notGranted: 'nicht erteilt', other: 'Weitere',
-	read: 'Lesen: Abfragen, die nur auswählen, das Schema, Pläne, Metadaten und Exporte eines Stage.',
+	read: 'Lesen: Abfragen, die nur auswählen, das Schema, Pläne und Metadaten (was seine Rolle von λORM liest).',
 	write: 'Schreiben: Abfragen, die Zeilen einfügen, ändern, löschen, upserten oder mergen.',
 	script: 'Skripte ausführen (3xpr): ein Skript kann im Schema alles tun.',
 	queue: 'Abfragen in die Warteschlange stellen, um sie später auszuführen (und schreiben, wenn sie schreiben).',
+	stageExport: 'Die Daten eines Stages exportieren: alle Zeilen, egal was seine Rolle von λORM liest.',
 	stageImport: 'Daten in einen Stage importieren.',
 	schemaRead: 'Die lambdaORM.yaml jedes Workspace lesen (ohne Geheimnisse) und prüfen.',
 	schemaWrite: 'Die lambdaORM.yaml ändern: Entitäten, Sources, Stages… über die Formulare oder das YAML.',
@@ -130,10 +136,11 @@ const DE: Descriptions = {
 }
 const NL: Descriptions = {
 	data: 'Gegevens', admin: 'Beheer', granted: 'toegekend', notGranted: 'niet toegekend', other: 'Overige',
-	read: 'Lezen: queries die alleen selecteren, het schema, plannen, metadata en exports van een stage.',
+	read: 'Lezen: queries die alleen selecteren, het schema, plannen en metadata (wat zijn rol van λORM leest).',
 	write: 'Schrijven: queries die rijen invoegen, wijzigen, verwijderen, upserten of mergen.',
 	script: 'Scripts uitvoeren (3xpr): een script kan alles binnen het schema.',
 	queue: 'Queries naar de wachtrij sturen om later uit te voeren (en schrijven, als ze schrijven).',
+	stageExport: 'De gegevens van een stage exporteren: alle rijen, wat zijn rol van λORM ook leest.',
 	stageImport: 'Gegevens in een stage importeren.',
 	schemaRead: 'De lambdaORM.yaml van elke workspace lezen (zonder geheimen) en valideren.',
 	schemaWrite: 'De lambdaORM.yaml wijzigen: entiteiten, sources, stages… via de formulieren of de YAML.',
@@ -150,10 +157,11 @@ const NL: Descriptions = {
 }
 const CA: Descriptions = {
 	data: 'Dades', admin: 'Administració', granted: 'atorgat', notGranted: 'no atorgat', other: 'Altres',
-	read: 'Llegir: consultes que només seleccionen, l’esquema, plans, metadades i exportacions d’un stage.',
+	read: 'Llegir: consultes que només seleccionen, l’esquema, plans i metadades (el que llegeix el seu rol de λORM).',
 	write: 'Escriure: consultes que insereixen, actualitzen, esborren, fan upsert o merge de files.',
 	script: 'Executar scripts (3xpr): un script pot fer qualsevol cosa dins l’esquema.',
 	queue: 'Enviar consultes a la cua per executar-les després (i escriure, si escriuen).',
+	stageExport: 'Exportar les dades d’un stage: totes les files, llegeixi el que llegeixi el seu rol de λORM.',
 	stageImport: 'Importar dades en un stage.',
 	schemaRead: 'Llegir el lambdaORM.yaml de cada workspace (sense secrets) i validar-lo.',
 	schemaWrite: 'Canviar el lambdaORM.yaml: entitats, sources, stages… des dels formularis o el YAML.',
@@ -170,10 +178,11 @@ const CA: Descriptions = {
 }
 const GL: Descriptions = {
 	data: 'Datos', admin: 'Administración', granted: 'outorgado', notGranted: 'non outorgado', other: 'Outros',
-	read: 'Ler: consultas que só seleccionan, o esquema, plans, metadatos e exportacións dun stage.',
+	read: 'Ler: consultas que só seleccionan, o esquema, plans e metadatos (o que le o seu rol de λORM).',
 	write: 'Escribir: consultas que inseren, actualizan, borran, fan upsert ou merge de filas.',
 	script: 'Executar scripts (3xpr): un script pode facer calquera cousa dentro do esquema.',
 	queue: 'Enviar consultas á cola para executalas despois (e escribir, se escriben).',
+	stageExport: 'Exportar os datos dun stage: todas as filas, lea o que lea o seu rol de λORM.',
 	stageImport: 'Importar datos nun stage.',
 	schemaRead: 'Ler o lambdaORM.yaml de cada workspace (sen segredos) e validalo.',
 	schemaWrite: 'Cambiar o lambdaORM.yaml: entidades, sources, stages… desde os formularios ou o YAML.',
@@ -190,10 +199,11 @@ const GL: Descriptions = {
 }
 const EU: Descriptions = {
 	data: 'Datuak', admin: 'Administrazioa', granted: 'emanda', notGranted: 'eman gabe', other: 'Besteak',
-	read: 'Irakurri: hautatu besterik egiten ez duten kontsultak, eskema, planak, metadatuak eta stage baten esportazioak.',
+	read: 'Irakurri: hautatu besterik egiten ez duten kontsultak, eskema, planak eta metadatuak (bere λORMren rolak irakurtzen duena).',
 	write: 'Idatzi: errenkadak txertatu, eguneratu, ezabatu, upsert edo merge egiten dituzten kontsultak.',
 	script: 'Scriptak exekutatu (3xpr): script batek edozer egin dezake eskemaren barruan.',
 	queue: 'Kontsultak ilarara bidali geroago exekutatzeko (eta idatzi, idazten badute).',
+	stageExport: 'Stage baten datuak esportatu: errenkada guztiak, bere λORMren rolak irakurtzen duena edozein dela ere.',
 	stageImport: 'Datuak stage batean inportatu.',
 	schemaRead: 'Workspace bakoitzaren lambdaORM.yaml irakurri (sekreturik gabe) eta balioztatu.',
 	schemaWrite: 'lambdaORM.yaml aldatu: entitateak, sources, stages… formularioetatik edo YAMLetik.',
