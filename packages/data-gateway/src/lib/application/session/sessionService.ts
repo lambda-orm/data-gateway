@@ -46,7 +46,7 @@ export const sessionRequired = (): GatewayError =>
 
 /**
  * The sessions of management (docs/DATA_GATEWAY_SESSIONS_PLAN.md): log in with a credential, authenticate a request by
- * its token, list them (one's own; all with sessionAdmin) and revoke them. Every login, logout, expiry and revocation
+ * its token, list them (one's own; all with session.admin) and revoke them. Every login, logout, expiry and revocation
  * leaves an audit line, never with the token.
  */
 export class SessionService {
@@ -229,9 +229,9 @@ export class SessionService {
 		this.ended.emit({ id: auth.session.id, error: sessionError({ reason: 'revoked', by: auth.session.credential, at }) })
 	}
 
-	/** One's own sessions; with all, every credential's (sessionAdmin). Only the ones that can still be used. */
+	/** One's own sessions; with all, every credential's (session.admin). Only the ones that can still be used. */
 	public async list (auth: Authenticated, all: boolean): Promise<ListedSession[]> {
-		if (all) this.require(auth, 'sessionAdmin')
+		if (all) this.require(auth, 'session.admin')
 		const now = this.clock.now()
 		const connected = await this.connectedIds()
 		return (await this.store.active(all ? undefined : auth.session.credential))
@@ -240,17 +240,17 @@ export class SessionService {
 			.map(s => listed(s, auth.session.id, connected.has(s.id)))
 	}
 
-	/** Revokes a session: one's own credential's, or any with sessionAdmin */
+	/** Revokes a session: one's own credential's, or any with session.admin */
 	public async revoke (auth: Authenticated, id: string): Promise<void> {
 		const session = await this.store.byId(id)
 		if (!session || session.revokedAt) throw notFound(`there is no session "${id}" (it may have ended already)`)
-		if (session.credential !== auth.session.credential) this.require(auth, 'sessionAdmin')
+		if (session.credential !== auth.session.credential) this.require(auth, 'session.admin')
 		await this.end(session, auth.session.credential)
 	}
 
-	/** Revokes every session of a credential (but the caller's own with exceptCurrent): its own, or any with sessionAdmin */
+	/** Revokes every session of a credential (but the caller's own with exceptCurrent): its own, or any with session.admin */
 	public async revokeCredential (auth: Authenticated, credential: string, exceptCurrent: boolean): Promise<{ revoked: number }> {
-		if (credential !== auth.session.credential) this.require(auth, 'sessionAdmin')
+		if (credential !== auth.session.credential) this.require(auth, 'session.admin')
 		const now = this.clock.now()
 		const sessions = (await this.store.active(credential))
 			.filter(s => !endOf(s, now, this.settings))
@@ -275,7 +275,7 @@ export class SessionService {
 		this.logger.info(`[data-gateway] management: session ${session.id} of "${session.credential}" revoked by "${by}"`)
 	}
 
-	private require (auth: Authenticated, permission: 'sessionAdmin'): void {
+	private require (auth: Authenticated, permission: 'session.admin'): void {
 		if (!auth.principal.permissions.has(permission)) throw forbidden(auth.principal.name, permission)
 	}
 

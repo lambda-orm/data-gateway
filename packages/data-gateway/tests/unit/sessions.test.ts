@@ -24,7 +24,7 @@ const MIN = 60000
 const settings = { idleTimeoutMs: 30 * MIN, maxLifetimeMs: 12 * 60 * MIN, maxPerCredential: 0 }
 const silent = { info: () => undefined, warn: () => undefined, error: () => undefined }
 const modeler = principal('modeler', ['read', 'config.read'])
-const admin = principal('admin', ['read', 'sessionAdmin'])
+const admin = principal('admin', ['read', 'session.admin'])
 
 const setup = (store: SessionStorePort = new MemorySessionStore(), overrides: Partial<typeof settings> = {}) => {
 	const clock = new Clock()
@@ -71,7 +71,7 @@ describe('sessions', () => {
 		expect(await error(() => busy.service.authenticate(second.token, undefined))).toMatchObject({ name: 'SessionExpiredError', message: expect.stringMatching(/maxLifetime/) })
 	})
 
-	test('the lists: one\'s own; all only with sessionAdmin; the current one marked; never a token', async () => {
+	test('the lists: one\'s own; all only with session.admin; the current one marked; never a token', async () => {
 		const { service } = setup()
 		const mine = await service.login(modeler, undefined, '10.0.0.5')
 		await service.login(modeler, undefined, '10.0.0.6')
@@ -81,18 +81,18 @@ describe('sessions', () => {
 		expect(own.map(s => [s.credential, s.ip, s.current])).toEqual([['modeler', '10.0.0.5', true], ['modeler', '10.0.0.6', false]])
 		expect(JSON.stringify(own)).not.toContain(mine.token)
 		expect(own[0]).not.toHaveProperty('permissions')
-		expect(await error(() => service.list(me, true))).toMatchObject({ status: 403, name: 'ForbiddenError', message: expect.stringMatching(/sessionAdmin/) })
+		expect(await error(() => service.list(me, true))).toMatchObject({ status: 403, name: 'ForbiddenError', message: expect.stringMatching(/session.admin/) })
 		const all = await service.list(await service.authenticate(theirs.token, undefined), true)
 		expect(all.map(s => s.credential)).toEqual(['admin', 'modeler', 'modeler'])
 	})
 
-	test('revoking: one\'s own, or another credential\'s with sessionAdmin; a revoked session says who and when', async () => {
+	test('revoking: one\'s own, or another credential\'s with session.admin; a revoked session says who and when', async () => {
 		const { service, audit } = setup()
 		const a = await service.login(modeler, undefined, undefined)
 		const b = await service.login(modeler, undefined, undefined)
 		const boss = await service.login(admin, undefined, undefined)
 		const me = await service.authenticate(a.token, undefined)
-		// another credential's: only with sessionAdmin
+		// another credential's: only with session.admin
 		expect(await error(() => service.revoke(me, boss.session.id))).toMatchObject({ status: 403 })
 		expect(await error(() => service.revokeCredential(me, 'admin', false))).toMatchObject({ status: 403 })
 		// "close the others": its own credential's, but the caller's session

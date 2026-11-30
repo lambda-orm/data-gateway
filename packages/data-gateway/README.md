@@ -26,7 +26,7 @@ publishes it, and then:
   `management` port (left out in production when the schemas come in the volumes).
 
 **Who can do what** is decided in one place: roles say the permissions (`read`, `write`, `script`, `queue`,
-`stageImport`…), each credential or token names its roles, the same on every transport, and every change is audited.
+`stage.import`…), each credential or token names its roles, the same on every transport, and every change is audited.
 
 ## Try it in two minutes
 
@@ -66,7 +66,7 @@ curl -X POST "http://localhost:8080/execute?format=beautiful" -H "X-Api-Key: rea
 The `reader` credential can't write:
 
 ```json
-{ "error": "ForbiddenError", "message": "the credential \"reader\" does not have the \"stageImport\" permission" }
+{ "error": "ForbiddenError", "message": "the credential \"reader\" does not have the \"stage.import\" permission" }
 ```
 
 Then open the IDE (its own image, next to the gateway: see [The IDE](#the-ide)), or connect an AI agent:
@@ -109,7 +109,7 @@ authentication, the token in `SERVICE_TOKEN`). See [Clients](https://lambda-orm.
   (several queries in one transaction), **queued executions** (Kafka), the schema and its domain, and stages (export,
   import).
 - **Authentication** (API key, bearer token, basic, JWT) and **roles** with their permissions (`read`, `write`,
-  `script`, `queue`, `stageImport`…), which each credential names; globally, per transport or per schema. `execute` of a query that only selects needs `read`;
+  `script`, `queue`, `stage.import`…), which each credential names; globally, per transport or per schema. `execute` of a query that only selects needs `read`;
   one that writes needs `write`.
 - **Audit** of every write, **metrics** (Prometheus), **health** (Kubernetes probes), limits (rate, concurrency,
   sizes, time).
@@ -133,7 +133,7 @@ orm:
 authorization:                         # what each credential may do: only its roles say it
   roles:
     reader:  { permissions: [ read ] }
-    backend: { permissions: [ read, write, script, queue, stageImport ] }
+    backend: { permissions: [ read, write, script, queue, stage.import ] }
 authentication:                        # none (default) or local: apikey | bearer | basic
   adapter: local
   type: apikey

@@ -22,7 +22,7 @@ REST, MCP and the upgrade of a WebSocket go the same way. The gateways answer no
   forwards the credential headers and drops cookies, `Origin` and `Referer`.
 - **Sessions:** a connection logs in to `management` (`POST /sessions`) and keeps the token in the tab; every request
   carries it. An expired session is renewed with the key at hand; a revoked one is not. The page of a connection lists
-  its sessions and, with `sessionAdmin`, all of them. The backend sends the browser's address in `X-Forwarded-For`:
+  its sessions and, with `session.admin`, all of them. The backend sends the browser's address in `X-Forwarded-For`:
   list the IDE in `transports.management.trustedProxies` of the gateway to see it.
 
 ## Run it

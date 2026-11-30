@@ -109,7 +109,7 @@ export class FakeQueue implements QueuePort {
 export const ctx = (permissions: Permission[], name = 'tester', transport = 'test'): RequestContext =>
 	({ principal: principal(name, permissions), transport })
 
-export const ALL: Permission[] = ['read', 'write', 'script', 'queue', 'stageImport']
+export const ALL: Permission[] = ['read', 'write', 'script', 'queue', 'stage.import']
 
 export interface GatewayFixture {
 	gateway: DataGateway

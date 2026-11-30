@@ -27,17 +27,17 @@ const PERMISSION: Record<CommandName, Permission> = {
 	export: 'read',
 	push: 'ddl',
 	drop: 'ddl',
-	import: 'stageImport',
+	import: 'stage.import',
 	pull: 'config.write',
 	introspect: 'config.write',
 	incorporate: 'config.write',
 	migrations: 'read',
 	migrate: 'ddl',
-	seed: 'stageImport'
+	seed: 'stage.import'
 }
 
 /** What else a command needs: incorporate changes the schema, pushes it and imports */
-const ALSO: Partial<Record<CommandName, Permission[]>> = { incorporate: ['ddl', 'stageImport'] }
+const ALSO: Partial<Record<CommandName, Permission[]>> = { incorporate: ['ddl', 'stage.import'] }
 
 export interface Job {
 	id: string
@@ -281,7 +281,7 @@ export class CommandService {
 			expected = preview.schemaVersion
 		}
 		const save = request.save === true
-		if (save && command === 'export') this.require(principal, 'workbenchWrite')
+		if (save && command === 'export') this.require(principal, 'workbench.write')
 		const job: Job = {
 			id: `${this.clock.now().toISOString().replace(/[-:.TZ]/g, '').slice(0, 14)}-${++this.sequence}`,
 			schema: path,
@@ -348,7 +348,7 @@ export class CommandService {
 		if (command !== 'incorporate') return summary
 		await this.options.reloaded(path, before)
 		const pushed = await this.call(path, principal, 'ddl', 'push', [stage, false])
-		await this.call(path, principal, 'stageImport', 'import', [stage, data])
+		await this.call(path, principal, 'stage.import', 'import', [stage, data])
 		return { ...summary, pushed, imported: rowsPerEntity(data) }
 	}
 

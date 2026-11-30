@@ -11,7 +11,7 @@ orm:
       authorization:
         roles:
           shop: { stages: [ '*' ] }
-          shop.backend: { stages: [ '*' ], actions: [ script, queue, stageExport, stageImport ] }
+          shop.backend: { stages: [ '*' ], actions: [ script, queue, stage.export, stage.import ] }
           sales: { stages: [ '*' ] }
         # the client chooses the customer it works on, one of its country (docs/DATA_GATEWAY_AUTHORIZATION.md §3.6)
         context:

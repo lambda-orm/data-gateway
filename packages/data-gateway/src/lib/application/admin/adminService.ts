@@ -203,9 +203,9 @@ export class AdminService {
 		return {
 			...sections,
 			schemaRead: SECTION_READS.some(has),
-			schemaAdmin: has('schemaAdmin') && this.options.root !== undefined,
-			workbenchRead: has('read') || has('workbenchWrite'),
-			workbenchWrite: has('workbenchWrite')
+			schemaAdmin: has('schema.admin') && this.options.root !== undefined,
+			workbenchRead: has('read') || has('workbench.write'),
+			workbenchWrite: has('workbench.write')
 		}
 	}
 
@@ -298,7 +298,7 @@ export class AdminService {
 
 	/** A new workspace under orm.workspacePath; the monitor starts its schema */
 	public async create (principal: Principal, request: { path?: unknown, template?: unknown, copyOf?: unknown, name?: unknown, description?: unknown }): Promise<{ path: string, version: string }> {
-		this.require(principal, 'schemaAdmin')
+		this.require(principal, 'schema.admin')
 		if (this.options.root === undefined) throw new GatewayError(409, 'ConflictError', 'new workspaces need orm.workspacePath')
 		if (typeof request.path !== 'string') throw badRequest('ValidationError', 'path is required (the route of the new schema, like iot/v1)')
 		const path = normalizeSchemaPath(request.path)
@@ -347,7 +347,7 @@ export class AdminService {
 
 	/** Moves the workspace to .trash (nothing is deleted); confirm repeats its route */
 	public async remove (principal: Principal, path: string, confirm: unknown): Promise<{ path: string, trash: string }> {
-		this.require(principal, 'schemaAdmin', path)
+		this.require(principal, 'schema.admin', path)
 		const workspace = this.workspaceOf(path)
 		if (confirm !== path) throw badRequest('ValidationError', `to remove "${path}", confirm with its route (?confirm=${encodeURIComponent(path)})`)
 		if (this.options.root === undefined) throw new GatewayError(409, 'ConflictError', 'only the workspaces under orm.workspacePath can be removed from here')
@@ -715,7 +715,7 @@ export class AdminService {
 	 * version is a 412 with the ids that changed. A folder moved takes what it holds.
 	 */
 	public async putItems (principal: Principal, request: { items?: unknown }): Promise<{ items: { id: string, version: string }[] }> {
-		this.require(principal, 'workbenchWrite')
+		this.require(principal, 'workbench.write')
 		if (!Array.isArray(request.items)) throw badRequest('ValidationError', 'items is a list')
 		const incoming = request.items as WorkbenchItem[]
 		const bySchema = new Map<string, WorkbenchItem[]>()
@@ -723,7 +723,7 @@ export class AdminService {
 			if (!item || typeof item.id !== 'string' || typeof item.schema !== 'string' || typeof item.name !== 'string' || !['folder', 'query', 'diagram', 'panel'].includes(item.kind)) {
 				throw badRequest('ValidationError', 'every item has an id, a kind (folder, query, diagram), a schema and a name')
 			}
-			this.require(principal, 'workbenchWrite', item.schema)
+			this.require(principal, 'workbench.write', item.schema)
 			if (!bySchema.has(item.schema)) bySchema.set(item.schema, [])
 			bySchema.get(item.schema)!.push(item)
 		}
@@ -785,7 +785,7 @@ export class AdminService {
 
 	/** Deletes items (a folder with what it holds) */
 	public async removeItems (principal: Principal, request: { ids?: unknown }): Promise<{ removed: string[] }> {
-		this.require(principal, 'workbenchWrite')
+		this.require(principal, 'workbench.write')
 		if (!Array.isArray(request.ids) || request.ids.some(id => typeof id !== 'string')) throw badRequest('ValidationError', 'ids is a list of ids')
 		const ids = new Set(request.ids as string[])
 		const removed: string[] = []

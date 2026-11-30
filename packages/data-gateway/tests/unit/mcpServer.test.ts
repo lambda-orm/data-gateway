@@ -159,7 +159,7 @@ describe('tools/call', () => {
 	test('scripts and stage import with their permission', async () => {
 		const { mcp, orm } = server()
 		expect((await mcp.callTool(ctx(['script']), 'orm_execute_script', { script: 'x' })).content[0].text).toBe('7')
-		expect((await mcp.callTool(ctx(['stageImport']), 'stage_import', { stage: 'default', data: { entities: [] } })).content[0].text).toBe('{"imported":true}')
+		expect((await mcp.callTool(ctx(['stage.import']), 'stage_import', { stage: 'default', data: { entities: [] } })).content[0].text).toBe('{"imported":true}')
 		expect(orm.imported).toHaveLength(1)
 	})
 })

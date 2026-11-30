@@ -49,7 +49,7 @@ const setup = () => {
 	}, () => [schema], store, new YamlAdapter(), new FixedClock(), new ConsoleLogger('error'))
 	return { service, calls, release: () => release() }
 }
-const admin = principal('admin', ['read', 'ddl', 'stageImport', 'workbenchWrite'])
+const admin = principal('admin', ['read', 'ddl', 'stage.import', 'workbench.write'])
 const reader = principal('reader', ['read'])
 const tick = () => new Promise(resolve => setTimeout(resolve, 0))
 const ended = async (service: CommandService, who: any, id: string) => { for (let i = 0; i < 100 && service.job(who, 'shop', id).status === 'running'; i++) await tick(); return service.job(who, 'shop', id) }
@@ -63,7 +63,7 @@ describe('commands as jobs', () => {
 		expect(preview).toMatchObject({ stage: 'test', sentences: [{ source: 'main', sentences: ['CREATE TABLE A (id INT)', expect.any(String)] }] })
 		const job = await service.run(admin, 'shop', 'push', { previewId: preview.previewId, force: true }) as any
 		expect(job).toMatchObject({ command: 'push', stage: 'test', status: 'running', credential: 'admin' })
-		expect(calls.at(-1)).toBe('push ["test",true,false] as admin:read,ddl,stageImport,workbenchWrite')
+		expect(calls.at(-1)).toBe('push ["test",true,false] as admin:read,ddl,stage.import,workbench.write')
 		await expect(service.run(admin, 'shop', 'fetch', {})).rejects.toMatchObject({ status: 409, name: 'BusyError' })
 		release()
 		await tick()
@@ -113,7 +113,7 @@ describe('commands as jobs', () => {
 		files.set('/w/shop/lambdaORM.yaml', SCHEMA)
 	})
 
-	test('export saved in data/ needs workbenchWrite; the result only in the job alone', async () => {
+	test('export saved in data/ needs workbench.write; the result only in the job alone', async () => {
 		const { service } = setup()
 		await expect(service.run(reader, 'shop', 'export', { save: true })).rejects.toMatchObject({ status: 403 })
 		const job = await service.run(admin, 'shop', 'export', { save: true }) as any
@@ -135,7 +135,7 @@ describe('commands as jobs', () => {
 })
 
 describe('commands that change the schema', () => {
-	const owner = principal('owner', ['read', 'ddl', 'stageImport', 'config.write'])
+	const owner = principal('owner', ['read', 'ddl', 'stage.import', 'config.write'])
 
 	test('pull: the diff of the lambdaORM.yaml first; then written keeping its comments, with the state of the stage', async () => {
 		const { service, calls } = setup()

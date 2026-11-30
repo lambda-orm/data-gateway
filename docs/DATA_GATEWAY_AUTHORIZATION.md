@@ -49,7 +49,7 @@ usuarios y los roles **de Administración** son de la gateway (`authorization`).
 authorization:
   roles:                                       # roles de Administración: lo que no es de un schema
     admin:
-      actions: [roles, observability, persist, schemaAdmin, sessionAdmin]
+      actions: [roles, observability, persist, schema.admin, session.admin]
   users:                                       # de la gateway: sus roles de λORM en cada schema (uno o varios)
     ana:
       roles: [ilusor.crm.company, northwind.default, admin]
@@ -122,7 +122,7 @@ authentication:
   | Clave | Qué | Sin ella |
   | --- | --- | --- |
   | `stages` | los stages que puede usar; el primero, el de quien no elige; `'*'` todos | el stage del schema (`orm.schemas[].stage`, o el primero) |
-  | `actions` | las del schema: `script`, `queue`, `stageExport`, `stageImport`, `ddl`, `destructive`, `approve`, `workbenchWrite`, y las de las secciones del esquema: `config.read`, `config.write`, `domain.read`, `domain.write`, `infrastructure.read`, `infrastructure.write`, `application.read`, `application.write`, `state.read`, `sourceCode.read`, `sourceCode.write` (`.write` incluye `.read`; decisión 19) | ninguna |
+  | `actions` | las del schema: `script`, `queue`, `stage.export`, `stage.import`, `ddl`, `destructive`, `approve`, `workbench.write`, y las de las secciones del esquema: `config.read`, `config.write`, `domain.read`, `domain.write`, `infrastructure.read`, `infrastructure.write`, `application.read`, `application.write`, `state.read`, `sourceCode.read`, `sourceCode.write` (`.write` incluye `.read`; decisión 19) | ninguna |
   | `maxRows` | lo más que pide un pedido | sin límite |
   | `approval: writes` | sus escrituras esperan aprobación ([`MUTATION_APPROVAL.md`](MUTATION_APPROVAL.md)) | no esperan |
 
@@ -131,7 +131,7 @@ authentication:
 - **`default` (`default.owner`) tiene todo** (decisión 13): todos los stages, todas las acciones del schema, sin
   límites. No se configura (`orm.schemas[].authorization.roles.default` es un error). Así un schema descubierto en el
   workspace, que no está en `orm.schemas`, ya tiene a quién darle todo.
-- **Quien crea un schema** desde la administración (`schemaAdmin`) recibe `<schema>.default` (si es un usuario de la
+- **Quien crea un schema** desde la administración (`schema.admin`) recibe `<schema>.default` (si es un usuario de la
   gateway; los roles de un token los dice el token).
 - Una entrada que no es un rol de λORM del schema se dice al cargar (una advertencia: el `lambdaORM.yaml` puede
   cambiar después); no da nada.
@@ -143,7 +143,7 @@ authentication:
 | Se asigna como | `ilusor.crm.company` | `admin` |
 | Qué hace con los datos | el rol de λORM (`lambdaORM.yaml`) | nada |
 | `stages`, `actions`, `maxRows`, `approval` | `orm.schemas[].authorization.roles` (§3.2) | — |
-| `actions` | las del schema (§3.2) | las de la gateway: `roles`, `observability`, `persist`, `schemaAdmin`, `sessionAdmin` |
+| `actions` | las del schema (§3.2) | las de la gateway: `roles`, `observability`, `persist`, `schema.admin`, `session.admin` |
 
 - Un rol de schema no da nada en otro schema; un rol de Administración no da acceso a los datos de ningún schema.
 - `read` y `write` no son acciones: los da el rol de λORM.
@@ -286,8 +286,8 @@ Por la acción de cada sentencia:
 - `script`: un script de 3xpr no se clasifica; necesita la acción `script`, y cada query que corre adentro va con el rol
   del pedido.
 - Los comandos de stage (`push`, `drop`, `export`, `import`, `migrate`, `seed`) no son de un rol de λORM (core
-  `VIEWS_AUTHORIZATION.md` §7): trabajan con todo el schema y necesitan su acción (`ddl`, `destructive`, `stageExport`,
-  `stageImport`) en ese stage. `export` deja de ser una lectura: copiaría las filas que el rol no ve.
+  `VIEWS_AUTHORIZATION.md` §7): trabajan con todo el schema y necesitan su acción (`ddl`, `destructive`, `stage.export`,
+  `stage.import`) en ese stage. `export` deja de ser una lectura: copiaría las filas que el rol no ve.
 
 ## 7. Lo que se elimina
 
@@ -375,15 +375,16 @@ Administration
 | 8 | Varios schemas | Lo que el gateway agrega a los roles es de cada schema, en `orm.schemas[].authorization`; los usuarios, de la gateway |
 | 9 | El stage | El que pide, si su rol lo tiene; sin pedirlo, el que eligió su sesión, si su rol lo tiene; si no, el primero de su rol |
 | 10 | Migración | Ninguna: se elimina lo anterior |
-| 11 | Las acciones de la gateway (`roles`, `observability`, `persist`, `schemaAdmin`, `sessionAdmin`) | En roles de Administración (`authorization.roles`), sin schema |
+| 11 | Las acciones de la gateway (`roles`, `observability`, `persist`, `schema.admin`, `session.admin`) | En roles de Administración (`authorization.roles`), sin schema |
 | 12 | Cómo se nombra el rol de un schema | `<schema>.<vista>.<rol>`: el schema es el prefijo conocido más largo, el resto la `vista.rol` de λORM; la raíz, `/.`; un rol de Administración, sin punto (D1 del handoff, 2026-11-29) |
 | 13 | Un schema nuevo | Tiene `default` (`default.owner`, todo, sin configurarlo); quien lo crea lo recibe |
 | 14 | Quién administra lo que el gateway agrega a los roles | Solo la Administración (la acción `roles`); los roles de λORM, el `lambdaORM.yaml` (`infrastructure.write`) |
 | 15 | `AuthorizationError` | `403` con `view`, `role`, `entity`, `action`, `property`; sin el filtro |
 | 16 | El contexto de un pedido | El de la identidad; el cliente elige solo las claves que el schema declara (`authorization.context`), validadas con su `query` como `default.owner`, en caché por `ttl` (D3 del handoff, 2026-11-29) |
-| 17 | `stage export` | Una acción (`stageExport`), no una lectura: no pasa por el rol |
+| 17 | `stage export` | Una acción (`stage.export`), no una lectura: no pasa por el rol |
 | 18 | Con qué rol trabaja, si tiene varios | El que pide (`options.view`), el que eligió su sesión de management (`PUT /sessions/current/schemas/{schema}`), si no el primero por nombre; un `options.view` ajeno se ignora; el IDE lo elige en la pestaña del schema y lo muestra en el árbol (§3.7, 2026-11-30) |
 | 19 | Quién edita cada sección del esquema | Permisos por sección en el rol del gateway de cada schema: `config`, `domain`, `infrastructure`, `application` (`.read` / `.write`), `state.read`, `sourceCode` (`.read` / `.write`); `.write` incluye `.read`. Reemplazan `schemaRead`, `schemaWrite` y `build` (sin retrocompatibilidad: la config que los nombra da un error que dice cuáles usar). Las vistas y sus roles son de `infrastructure` |
+| 20 | Los nombres de los permisos | `recurso.acción` cuando son compuestos: `stage.export`, `stage.import`, `schema.admin`, `workbench.write`, `session.admin` (antes `stageExport`, `stageImport`, `schemaAdmin`, `workbenchWrite`, `sessionAdmin`; la config que los nombra da un error con el nuevo). Los de una palabra (`script`, `queue`, `ddl`, `approve`, `destructive`, `roles`, `observability`, `persist`) quedan igual |
 
 ## 11. Fases
 
@@ -404,7 +405,7 @@ Administration
 - Con un rol con `readExp` por el contexto (`companyId == context.companyId`): un `select` devuelve solo sus filas; un
   `update` de una fila ajena, un `insert` fuera del `writeExp`, un `upsert` con filtro y una entidad fuera del rol son
   `403` (`AuthorizationError` / `ViewError`).
-- Un stage que su rol no tiene: `403`; una acción que su rol no tiene (`script`, `stageExport`): `403`.
+- Un stage que su rol no tiene: `403`; una acción que su rol no tiene (`script`, `stage.export`): `403`.
 - Lo que el rol no tiene no aparece en el dominio, los typings ni las herramientas de MCP.
 - Con varios roles en un schema: sin elegir, el primero por nombre; un `options.view` de uno de los suyos lo cambia en ese
   pedido, y la sesión de management lo cambia para los que siguen; uno que no es suyo no cambia nada (en la sesión,

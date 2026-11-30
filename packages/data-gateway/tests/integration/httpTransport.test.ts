@@ -14,7 +14,7 @@ import { OwnCredential, ownRoles, withGrants } from '../helpers/roles'
 
 const CREDENTIALS: OwnCredential[] = [
 	{ name: 'agent', value: 'agent-token', permissions: ['read'] },
-	{ name: 'backend', value: 'backend-token', permissions: ['read', 'write', 'script', 'queue', 'stageExport', 'stageImport'] },
+	{ name: 'backend', value: 'backend-token', permissions: ['read', 'write', 'script', 'queue', 'stage.export', 'stage.import'] },
 	{ name: 'svc', value: 'svc-key', permissions: ['read'] },
 	{ name: 'ana', value: 'ana-key', permissions: ['read'], context: { username: 'ana@acme' } },
 	{ name: 'reader', permissions: ['read'] }
@@ -119,7 +119,7 @@ describe('http transport', () => {
 			const res = await call(base, path, { headers: agent })
 			expect([path, res.status]).toEqual([path, 200])
 		}
-		// an export copies every row, whatever its role reads: the action stageExport (docs/DATA_GATEWAY_AUTHORIZATION.md §6)
+		// an export copies every row, whatever its role reads: the action stage.export (docs/DATA_GATEWAY_AUTHORIZATION.md §6)
 		expect((await call(base, '/stages/default/export', { headers: agent })).status).toBe(403)
 		expect((await call(base, '/stages/default/export', { headers: backend })).status).toBe(200)
 		for (const path of ['/entities/Nope', '/enums/Nope', '/sources/Nope', '/mappings/Nope', '/mappings/default/Nope', '/stages/Nope']) {

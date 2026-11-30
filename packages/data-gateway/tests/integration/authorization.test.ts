@@ -237,8 +237,8 @@ test('the administration: users and what the gateway adds to the roles; a change
 	expect((await execute('ana-key', 'Customers.filter(p => p.id == 1).map(p => p.id)', { stage: 'default' })).status).toBe(200)
 	expect((await call(admin, '/admin/schemas/shop/roles/shop.reporter/revert', { method: 'POST', body: {}, headers: session })).status).toBe(200)
 	expect((await execute('ana-key', 'Customers.map(p => p.id)', { stage: 'default' })).status).toBe(403)
-	// nobody gives itself what it doesn't have: boss has no sessionAdmin
-	expect((await call(admin, '/admin/roles/admin', { method: 'PUT', body: { config: { actions: ['roles', 'observability', 'persist', 'sessionAdmin'] } }, headers: session })).status).toBe(403)
+	// nobody gives itself what it doesn't have: boss has no session.admin
+	expect((await call(admin, '/admin/roles/admin', { method: 'PUT', body: { config: { actions: ['roles', 'observability', 'persist', 'session.admin'] } }, headers: session })).status).toBe(403)
 	const changes = await call(admin, '/admin/changes', { headers: session })
 	expect(changes.body.map((c: any) => c.key)).toEqual(expect.arrayContaining(['user:dora', 'role:shop.shop.auditor']))
 	expect(JSON.stringify(changes.body)).not.toMatch(/dgk_|scrypt/)
@@ -282,7 +282,7 @@ test('scopes and access: the roles of λORM, stages and entities of each schema;
 	expect((await call(admin, '/admin/scopes', { headers: session })).body).toEqual([{ path: 'shop', roles: ['default', 'shop.reporter', 'shop.tenant', 'shop.customer', 'shop.auditor', 'support.seller'], stages: ['default', 'reporting'], entities: ['Customers', 'Orders', 'Orders.details'] }])
 	const access = await call(admin, '/admin/access', { headers: session })
 	expect(access.body.authentications[0]).toMatchObject({ where: { level: 'global' }, adapter: 'methods', methods: [{ adapter: 'local', type: 'apikey' }, { adapter: 'local', type: 'basic' }] })
-	expect(access.body.gatewayActions).toEqual(['roles', 'observability', 'persist', 'schemaAdmin', 'sessionAdmin'])
+	expect(access.body.gatewayActions).toEqual(['roles', 'observability', 'persist', 'schema.admin', 'session.admin'])
 })
 
 test('the observability: over the YAML, kept in the state, with the permission observability; back to the YAML', async () => {

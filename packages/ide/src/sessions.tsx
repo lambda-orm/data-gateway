@@ -24,12 +24,12 @@ const clientOf = (s: ListedSession): string => {
 }
 
 /**
- * The sessions of a connection, in its page: its own (close one, close the others) and, with sessionAdmin, every one of
+ * The sessions of a connection, in its page: its own (close one, close the others) and, with session.admin, every one of
  * the gateway by credential (revoke one, revoke all of a credential). Read again every 10 s while shown.
  */
 export const SessionsPanel: React.FC<{ client: ManagementClient, who: Who }> = ({ client, who }) => {
 	const { t, culture } = usePrefs()
-	const admin = who.permissions.includes('sessionAdmin')
+	const admin = who.permissions.includes('session.admin')
 	const [mine, setMine] = useState<ListedSession[]>([])
 	const [all, setAll] = useState<ListedSession[]>([])
 	const [error, setError] = useState<string>()

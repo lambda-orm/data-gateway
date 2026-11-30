@@ -118,7 +118,7 @@ Una conexión larga (WebSocket, MCP) se corta cuando vence el token (código 440
 | # | Tema | Recomendación | Alternativa |
 | --- | --- | --- | --- |
 | 1 | JWT y claves locales | **Juntas**: `authentication.methods: [jwt, local]`, el primero que reconoce la credencial decide (un servicio sigue con su API key, los usuarios con su token) | Solo una por schema (más simple; un servicio necesitaría un token del IdP) |
-| 2 | De dónde salen los permisos | **Roles del claim → permisos en la configuración** (el IdP no sabe de `stageImport`) | Los permisos tal cual en un claim (`dg_permissions`) |
+| 2 | De dónde salen los permisos | **Roles del claim → permisos en la configuración** (el IdP no sabe de `stage.import`) | Los permisos tal cual en un claim (`dg_permissions`) |
 | 3 | Claims → contexto | **Rutas con puntos** (`tenant: tenant_id`) | Expresiones 3xpr sobre los claims (más poder, más superficie) |
 | 4 | Token vencido en una conexión larga | **Cortarla al vencer** (4401) | Dejarla hasta que se cierre |
 | 5 | Login con el IdP desde el IDE (PKCE) | **Después** (fase 2): primero pegar el token | Ahora |

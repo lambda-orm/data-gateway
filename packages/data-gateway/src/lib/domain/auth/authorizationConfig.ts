@@ -37,7 +37,7 @@ const readActions = (raw: unknown, at: string, issues: string[], allowed: readon
 	if (!Array.isArray(raw)) { issues.push(`${at} must be a list of ${allowed.join(', ')}`); return actions }
 	for (const action of raw) {
 		if (action === 'read' || action === 'write') issues.push(`${at}: ${action} is given by the role of λORM (infrastructure.views[].roles of the lambdaORM.yaml)`)
-		else if (OLD_ACTIONS[action]) issues.push(`${at}: ${action} is now ${OLD_ACTIONS[action]} (each section of the schema, to read and to write)`)
+		else if (OLD_ACTIONS[action]) issues.push(`${at}: ${action} is now ${OLD_ACTIONS[action]}`)
 		else if ([...GATEWAY_ACTIONS, ...SCHEMA_ACTIONS].includes(action) && !allowed.includes(action)) issues.push(`${at}: ${action} is ${otherwise}`)
 		else if (!allowed.includes(action)) issues.push(`${at}: "${action}" is not one of ${allowed.join(', ')}`)
 		else if (!actions.includes(action)) actions.push(action)
@@ -45,7 +45,7 @@ const readActions = (raw: unknown, at: string, issues: string[], allowed: readon
 	return actions
 }
 
-/** A role of the administration: { actions } (roles, observability, persist, schemaAdmin, sessionAdmin) */
+/** A role of the administration: { actions } (roles, observability, persist, schema.admin, session.admin) */
 export const readAdminRole = (raw: unknown, at: string, issues: string[]): AdminRoleConfig | undefined => {
 	const before = issues.length
 	if (!isObject(raw)) { issues.push(`${at} must be { actions }`); return undefined }

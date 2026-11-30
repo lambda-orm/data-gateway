@@ -169,9 +169,9 @@ vistas `catalog`, `crm` e `iot` con sus roles en `workspace/ilusor/lambdaORM.yam
 | Rol | Stages | Acciones |
 | --- | --- | --- |
 | `default` | todos | todas las del schema (no se configura) |
-| `crm.admin`, `catalog.admin` | todos | `script`, `queue`, `stageExport`, `stageImport`, `config.write`, `domain.write`, `infrastructure.write`, `application.write`, `state.read`, `sourceCode.write`, `workbenchWrite`, `approve` |
+| `crm.admin`, `catalog.admin` | todos | `script`, `queue`, `stage.export`, `stage.import`, `config.write`, `domain.write`, `infrastructure.write`, `application.write`, `state.read`, `sourceCode.write`, `workbench.write`, `approve` |
 | los demás de `catalog`, `crm`, `iot` | `default` | — |
-| `gateway_admin` (de Administración) | — | `roles`, `observability`, `persist`, `schemaAdmin`, `sessionAdmin` |
+| `gateway_admin` (de Administración) | — | `roles`, `observability`, `persist`, `schema.admin`, `session.admin` |
 
 En `iot`, el cliente elige la location en cada pedido (`options.context.locationId`); el gateway la acepta solo si es
 del usuario (`Locations` con su `customerId` o su `installatorId`), y si no, `403` (`DATA_GATEWAY_AUTHORIZATION.md` §3.6).

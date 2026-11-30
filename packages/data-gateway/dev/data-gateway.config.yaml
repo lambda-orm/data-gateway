@@ -22,7 +22,7 @@ runtime: { checkConnections: false }
 # (docs/DATA_GATEWAY_AUTHORIZATION.md)
 authorization:
   roles:
-    admin: { actions: [ roles, observability, persist, schemaAdmin, sessionAdmin ] }
+    admin: { actions: [ roles, observability, persist, schema.admin, session.admin ] }
   users:
     modeler: { roles: [ admin, northwind.default ], keys: [ { name: modeler, value: dev-modeler-key } ] }
     reader: { roles: [ northwind.shop.reader ], keys: [ { name: reader, value: dev-reader-key } ] }

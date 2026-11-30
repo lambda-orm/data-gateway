@@ -11,7 +11,7 @@ orm:
       authorization:
         roles:
           shop: { stages: [ '*' ] }
-          shop.backend: { stages: [ '*' ], actions: [ script, queue, stageExport, stageImport ] }
+          shop.backend: { stages: [ '*' ], actions: [ script, queue, stage.export, stage.import ] }
           sales: { stages: [ '*' ] }
 authorization:
   users:

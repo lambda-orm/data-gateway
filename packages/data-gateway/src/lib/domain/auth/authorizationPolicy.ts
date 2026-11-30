@@ -25,9 +25,9 @@ export const requiredPermissions = (operation: Operation, writes = false): Permi
 	case 'executeScript':
 		return ['script']
 	case 'stageExport':
-		return ['stageExport']
+		return ['stage.export']
 	case 'stageImport':
-		return ['stageImport']
+		return ['stage.import']
 	case 'stagePush':
 	case 'stageDrop':
 		return ['ddl']

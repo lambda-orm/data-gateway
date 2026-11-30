@@ -31,7 +31,7 @@ audit: { enabled: false }
 runtime: { checkConnections: false }
 authorization:
   roles:
-    gw_admin: { actions: [ sessionAdmin ] }
+    gw_admin: { actions: [ session.admin ] }
   users:
     admin: { roles: [ gw_admin, 'shop.app.admin' ], keys: [ { name: admin, value: admin-key } ] }
     reader: { roles: [ 'shop.app.reader' ], keys: [ { name: reader, value: reader-key } ] }

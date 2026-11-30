@@ -34,10 +34,10 @@ orm:
           iot: { stages: [default] }
           crm.admin:
             stages: ['*']
-            actions: [script, queue, stageExport, stageImport, config.write, domain.write, infrastructure.write, application.write, state.read, sourceCode.write, workbenchWrite, approve]
+            actions: [script, queue, stage.export, stage.import, config.write, domain.write, infrastructure.write, application.write, state.read, sourceCode.write, workbench.write, approve]
           catalog.admin:
             stages: ['*']
-            actions: [script, queue, stageExport, stageImport, config.write, domain.write, infrastructure.write, application.write, state.read, sourceCode.write, workbenchWrite, approve]
+            actions: [script, queue, stage.export, stage.import, config.write, domain.write, infrastructure.write, application.write, state.read, sourceCode.write, workbench.write, approve]
         # in iot, the location the client works on (options.context.locationId): one of its own, as a customer or as
         # who installs it (docs/DATA_GATEWAY_AUTHORIZATION.md §3.6)
         context:
@@ -49,7 +49,7 @@ orm:
 authorization:
   roles:
     # who administers the gateway: its users and roles, its observability, its state, its sessions
-    gateway_admin: { actions: [roles, observability, persist, schemaAdmin, sessionAdmin] }
+    gateway_admin: { actions: [roles, observability, persist, schema.admin, session.admin] }
   users:
     # each user: its roles in ilusor (ilusor.<view>.<role>, one or several: it works with the first by name unless it
     # chooses another), its context (what the readExp of its roles read) and its

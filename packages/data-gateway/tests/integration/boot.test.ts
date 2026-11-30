@@ -41,7 +41,7 @@ orm:
       authorization:
         roles:
           app: { stages: [ '*' ] }
-          app.writer: { stages: [ '*' ], actions: [ script, queue, stageImport ] }
+          app.writer: { stages: [ '*' ], actions: [ script, queue, stage.import ] }
 logger: { level: error }
 authorization:
   users:

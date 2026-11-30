@@ -233,7 +233,7 @@ describe('the catalog', () => {
 
 	test('default (default.owner) of every schema: every stage, every action; never changed', async () => {
 		const catalog = catalogFor()
-		expect(catalog.grantOf('shop.default')).toEqual({ role: 'shop.default', view: 'default', stages: ['*'], actions: expect.arrayContaining(['script', 'ddl', 'approve', 'config.write', 'domain.write', 'infrastructure.write', 'sourceCode.write', 'stageExport']) })
+		expect(catalog.grantOf('shop.default')).toEqual({ role: 'shop.default', view: 'default', stages: ['*'], actions: expect.arrayContaining(['script', 'ddl', 'approve', 'config.write', 'domain.write', 'infrastructure.write', 'sourceCode.write', 'stage.export']) })
 		expect(catalog.grantOf('shop.default.owner')).toMatchObject({ view: 'default', stages: ['*'] })
 		expect(catalog.hasRole('shop.default')).toBe(true)
 		const admin = new AccessAdmin(new MemoryAccessStore(), catalog, new NodeSecrets(), new FixedClock(), () => 'c', silent)
@@ -276,10 +276,11 @@ describe('the catalog', () => {
 
 	test('the sections of a schema: a write gives its read; the actions of before stop the gateway, saying what they are now', () => {
 		expect(withImplied(['domain.write', 'state.read', 'script'])).toEqual(['domain.write', 'state.read', 'script', 'domain.read'])
-		const issues = new ConfigReader().read({ transports: { http: { port: 1 } }, orm: { schemas: [{ path: 'shop', workspace: '/w', authorization: { roles: { crm: { actions: ['schemaRead', 'build'] } } } }] } }).issues
+		const issues = new ConfigReader().read({ transports: { http: { port: 1 } }, orm: { schemas: [{ path: 'shop', workspace: '/w', authorization: { roles: { crm: { actions: ['schemaRead', 'build', 'stageImport'] } } } }] } }).issues
 		expect(issues).toEqual([
-			'orm.schemas "shop".authorization.roles.crm.actions: schemaRead is now config.read, domain.read, infrastructure.read, application.read, state.read or sourceCode.read (each section of the schema, to read and to write)',
-			'orm.schemas "shop".authorization.roles.crm.actions: build is now sourceCode.write (each section of the schema, to read and to write)'
+			'orm.schemas "shop".authorization.roles.crm.actions: schemaRead is now config.read, domain.read, infrastructure.read, application.read, state.read or sourceCode.read',
+			'orm.schemas "shop".authorization.roles.crm.actions: build is now sourceCode.write',
+			'orm.schemas "shop".authorization.roles.crm.actions: stageImport is now stage.import'
 		])
 	})
 
@@ -304,7 +305,7 @@ describe('the catalog', () => {
 		])
 		expect(JSON.stringify(access)).not.toMatch(/secret/)
 		const admin = new AccessAdmin(new MemoryAccessStore(), catalogOf(), new NodeSecrets(), new FixedClock(), () => 'c', silent, () => access)
-		expect(admin.access(principal('boss', ['roles']))).toMatchObject({ gatewayActions: ['roles', 'observability', 'persist', 'schemaAdmin', 'sessionAdmin'], schemaActions: expect.arrayContaining(['script', 'ddl', 'approve', 'stageExport']) })
+		expect(admin.access(principal('boss', ['roles']))).toMatchObject({ gatewayActions: ['roles', 'observability', 'persist', 'schema.admin', 'session.admin'], schemaActions: expect.arrayContaining(['script', 'ddl', 'approve', 'stage.export']) })
 		expect(() => admin.access(principal('nobody', ['read']))).toThrow(expect.objectContaining({ status: 403 }))
 	})
 })

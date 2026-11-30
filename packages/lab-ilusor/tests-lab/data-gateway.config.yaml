@@ -14,11 +14,11 @@ orm:
           site: { stages: [default] }
           site.admin:
             stages: ['*']
-            actions: [script, queue, stageExport, stageImport, config.write, domain.write, infrastructure.write, application.write, state.read, sourceCode.write, workbenchWrite, approve]
+            actions: [script, queue, stage.export, stage.import, config.write, domain.write, infrastructure.write, application.write, state.read, sourceCode.write, workbench.write, approve]
 authorization:
   roles:
     # who administers the gateway: its users and roles, its observability, its state, its sessions
-    gateway_admin: { actions: [roles, observability, persist, schemaAdmin, sessionAdmin] }
+    gateway_admin: { actions: [roles, observability, persist, schema.admin, session.admin] }
   users:
     # one API key by user (only for development and tests: public); the owner also has SERVICE_TOKEN, the key of the tests
     owner: { roles: [ /.default, gateway_admin ], keys: [ { name: owner, value: e66412ca6cbe47430c575ed0d577c04ba6c96e42d276dac8 }, { name: service, value: $SERVICE_TOKEN } ] }

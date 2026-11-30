@@ -17,7 +17,7 @@ export interface RoleConfig {
 	approval?: 'writes'
 }
 
-/** A role of the administration: the actions of the gateway (roles, observability, persist, schemaAdmin, sessionAdmin) */
+/** A role of the administration: the actions of the gateway (roles, observability, persist, schema.admin, session.admin) */
 export interface AdminRoleConfig {
 	actions: Permission[]
 }

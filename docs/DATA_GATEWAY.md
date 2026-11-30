@@ -21,7 +21,7 @@
   uno en su ruta: `/iot/v1`, `/iot/v2`, `/accounts/v1` (§2.2, §4);
 - con **cada esquema en su propio hilo (o proceso)**, supervisado: que uno falle, se cuelgue o no responda no afecta a
   los demás (§3);
-- con **credenciales con permisos** (`read`, `write`, `script`, `queue`, `stageImport`) aplicados igual en todos los
+- con **credenciales con permisos** (`read`, `write`, `script`, `queue`, `stage.import`) aplicados igual en todos los
   transportes (§6), y **auditoría** de cada escritura (§8.1);
 - con una **UI web para escribir y probar consultas** (Monaco con autocompletado del modelo del esquema), construida
   como librería React reutilizable `@lambdaorm/ui` (§10), que usa el **data-gateway-ide**, una imagen aparte que llega a
@@ -256,7 +256,7 @@ audit: { enabled: true, includeData: false }
 
 authorization:                     # los usuarios y los roles de Administración (docs/DATA_GATEWAY_AUTHORIZATION.md)
   roles:
-    admin: { actions: [ roles, observability, persist, schemaAdmin, sessionAdmin ] }
+    admin: { actions: [ roles, observability, persist, schema.admin, session.admin ] }
   users:                           # por usuario: un rol de λORM por schema (<schema>.<vista>.<rol>; default: todo)
     agent:   { roles: [ iot/v1.default ], keys: [ { name: agent, value: $AGENT_KEY } ] }
     backend: { roles: [ accounts/v1.crm.editor ], keys: [ { name: backend, value: $BACKEND_KEY } ] }
@@ -631,7 +631,7 @@ MCP, pero es una decisión explícita: el agente puede hacer lo mismo que una ap
 | `schema_stages` | `stage?` | `GET /stages`, `GET /stages/:stage` | `read` | `readOnlyHint: true` |
 | `stage_exists` | `stage` | `GET /stages/:stage/exists` | `read` | `readOnlyHint: true` |
 | `stage_export` | `stage` | `GET /stages/:stage/export` | `read` | `readOnlyHint: true` |
-| `stage_import` | `stage`, `data` | `POST /stages/:stage/import` | `stageImport` | `destructiveHint: true` |
+| `stage_import` | `stage`, `data` | `POST /stages/:stage/import` | `stage.import` | `destructiveHint: true` |
 | `gateway_version` | — | `GET /version` | `read` | `readOnlyHint: true` |
 | `gateway_health` | — | `GET /health` | `read` | `readOnlyHint: true` |
 | `admin_schema_get` | — | `GET /admin/workspaces/{ruta}/schema` | `config.read` (con `management`) | `readOnlyHint: true` |
@@ -762,17 +762,17 @@ quedan como lo que tiene un pedido cuando puede leer (o escribir) alguna entidad
 | `write` | `execute` con escrituras (`insert`, `update`, `delete`, `upsert`, `merge`, `bulk*`, …) |
 | `script` | `executeScript` / `POST /script` (un script de 3xpr puede hacer cualquier cosa adentro: no se clasifica, es un permiso aparte) |
 | `queue` | `executeQueued` (y además `write` si la consulta escribe) |
-| `stageImport` | `stage_import` / `POST /stages/:stage/import` |
+| `stage.import` | `stage_import` / `POST /stages/:stage/import` |
 | `config.read` / `config.write` | administración (§11): el `lambdaORM.yaml` entero, su validación, su historia y las herramientas `admin_*` del MCP / reemplazarlo, `pull`, `introspect`, `incorporate`, y el nombre y la descripción del esquema |
 | `domain.read` / `domain.write` | la sección `domain` del `lambdaORM.yaml` (entidades, enums) / cambiarla |
 | `infrastructure.read` / `infrastructure.write` | la sección `infrastructure` (mappings, sources, stages, vistas y sus roles, las variables del `.env`, el outbox) / cambiarla |
 | `application.read` / `application.write` | la sección `application` / cambiarla |
 | `state.read` | los archivos de `data/` |
 | `sourceCode.read` / `sourceCode.write` | los archivos de `src/` / generar el código del dominio en `src/` (§11.5) y quitar una carpeta de `src/` |
-| `schemaAdmin` | administración: crear y eliminar workspaces |
-| `workbenchWrite` | administración: guardar consultas, scripts y diagramas en los workspaces, sin tocar el esquema |
+| `schema.admin` | administración: crear y eliminar workspaces |
+| `workbench.write` | administración: guardar consultas, scripts y diagramas en los workspaces, sin tocar el esquema |
 | `ddl` | administración: cambiar la estructura de las bases de un stage (`push`, `drop`, §11.3) |
-| `sessionAdmin` | administración: listar todas las sesiones de `management` y revocar las de otras credenciales (§12.1); sin él, una credencial ve y cierra solo las suyas |
+| `session.admin` | administración: listar todas las sesiones de `management` y revocar las de otras credenciales (§12.1); sin él, una credencial ve y cierra solo las suyas |
 
 Los de administración **nunca se dan por defecto**: una credencial sin lista de permisos tiene los cinco de los
 datos, y para administrar hay que nombrarlos. Los de las secciones del esquema (`config`, `domain`, `infrastructure`,
@@ -1066,14 +1066,14 @@ Un workspace se nombra por su ruta en **un** segmento, codificada: `iot%2Fv1` (`
 | --- | --- | --- | --- |
 | `GET` | `/admin` | `{ enabled, can }`: qué puede hacer esta credencial (la UI muestra las acciones con eso) | cualquiera autenticado |
 | `GET` | `/admin/workspaces` | los esquemas con su estado y la versión de su `lambdaORM.yaml` | algún `.read` de sección |
-| `POST` | `/admin/workspaces` | crea uno bajo `orm.workspacePath`: `{ path, template?: 'empty', copyOf?: <ruta>, name?, description? }` → `201` (`name` y `description` van arriba del `lambdaORM.yaml`); `409` si la carpeta existe; `400` si hay un esquema en la raíz (tiene que ser el único: se mueve a una carpeta para agregar otros) | `schemaAdmin` |
-| `DELETE` | `/admin/workspaces/{ruta}?confirm={ruta}` | lo mueve a `<workspacePath>/.trash/<ruta>-<fecha>` (no borra nada) | `schemaAdmin` |
+| `POST` | `/admin/workspaces` | crea uno bajo `orm.workspacePath`: `{ path, template?: 'empty', copyOf?: <ruta>, name?, description? }` → `201` (`name` y `description` van arriba del `lambdaORM.yaml`); `409` si la carpeta existe; `400` si hay un esquema en la raíz (tiene que ser el único: se mueve a una carpeta para agregar otros) | `schema.admin` |
+| `DELETE` | `/admin/workspaces/{ruta}?confirm={ruta}` | lo mueve a `<workspacePath>/.trash/<ruta>-<fecha>` (no borra nada) | `schema.admin` |
 | `GET` | `/admin/workspaces/{ruta}/schema` | `{ text, version }` del `lambdaORM.yaml`, `ETag` (sin `config.read`, solo las secciones que puede leer) | algún `.read` de sección |
 | `PUT` | `/admin/workspaces/{ruta}/schema` | `{ text }` con `If-Match: <version>`: lo valida y lo escribe atómico | `config.write` |
 | `PATCH` | `/admin/workspaces/{ruta}/schema` | un cambio de un elemento (un formulario, §11.4): `{ op, at, value?, to?, expected? }` | el `.write` de la sección de `at` (`domain/…` → `domain.write`; el nombre o la descripción, `config.write`) |
 | `POST` | `/admin/workspaces/{ruta}/references` | `{ at }` → quién usa ese elemento (antes de eliminarlo) | el `.read` de la sección de `at` |
 | `GET` | `/admin/workspaces/{ruta}/variables` | las variables de las conexiones (§11.5): cuáles define el `.env` y quién las usa; **nunca su valor** | `infrastructure.read` |
-| `PUT` | `/admin/workspaces/{ruta}/variables` | `{ set?: { NOMBRE: valor }, remove?: [NOMBRE] }` en el `.env`, conservando el resto | `schemaAdmin` |
+| `PUT` | `/admin/workspaces/{ruta}/variables` | `{ set?: { NOMBRE: valor }, remove?: [NOMBRE] }` en el `.env`, conservando el resto | `infrastructure.write` |
 | `POST` | `/admin/workspaces/{ruta}/build` | `{ language: node \| client-node, write?, model?, repositories? }`: el modelo y los repositorios (§11.5; `model: false` o `repositories: false`, solo el otro, como `-m` y `-r` de la CLI), cada lenguaje en su carpeta: `src/{language}/domain/…` (desde 4.1.0; antes, `src/domain/…`) | `sourceCode.write` (+ `read`) |
 | `GET` | `/admin/workspaces/{ruta}/build.zip?language=[&model=false][&repositories=false]` | lo mismo como `.zip`, sin escribir nada | `sourceCode.write` (+ `read`) |
 | `GET` | `/admin/workspaces/{ruta}/files?dir=` / `…/files/content?path=` | los archivos de `data/` y de `src/` (recursivo) / el texto de uno; nunca el `.env`, `orm_state/` ni un oculto | `state.read` (`data/`) o `sourceCode.read` (`src/`) |
@@ -1085,9 +1085,9 @@ Un workspace se nombra por su ruta en **un** segmento, codificada: `iot%2Fv1` (`
 | `GET` | `/admin/expressions` | el lenguaje de las expresiones (3xpr): `{ functions, operators, constants, contexts }`; `contexts.stageSource` son las variables de la condición de un source de un stage (`entity`, `action`, `category`, `type`, `read`, `write`, `dml`, `ddl`) | algún `.read` de sección |
 | `POST` | `/admin/expressions/check` | `{ expression, context? }` → `{ valid, error?, variables, unknown }`: si parsea y si usa solo las variables de su contexto | algún `.read` de sección |
 | `GET` | `/admin/workspaces/{ruta}/stages/{stage}/routing` | a dónde va cada entidad del stage, evaluado como rutea λORM (el primer source cuya condición es verdadera; uno sin condición toma el resto): `{ stage, sources: [{ name, dialect, mapping, condition?, error?, entities: [{ entity, table, view?, read?, write? }] }], unrouted }`; `table` por el mapping del source, `read`/`write` cuando sus lecturas o escrituras van a otro source; el diagrama del stage del IDE | `infrastructure.read` |
-| `GET` | `/admin/workbench[?schema={ruta}]` | lo guardado en los workspaces (§11.1), `ETag`; con `If-None-Match` igual, `304` | `read` o `workbenchWrite` |
-| `PUT` | `/admin/workbench` | `{ items }`: guarda, mueve o renombra; cada uno que existía dice su `version` | `workbenchWrite` |
-| `POST` | `/admin/workbench/remove` | `{ ids }`: elimina (una carpeta con lo que tiene) | `workbenchWrite` |
+| `GET` | `/admin/workbench[?schema={ruta}]` | lo guardado en los workspaces (§11.1), `ETag`; con `If-None-Match` igual, `304` | `read` o `workbench.write` |
+| `PUT` | `/admin/workbench` | `{ items }`: guarda, mueve o renombra; cada uno que existía dice su `version` | `workbench.write` |
+| `POST` | `/admin/workbench/remove` | `{ ids }`: elimina (una carpeta con lo que tiene) | `workbench.write` |
 
 **Concurrencia.** Cada lectura devuelve la versión (un hash del contenido) y cada escritura dice cuál cambia:
 
@@ -1136,10 +1136,10 @@ junto al esquema):
   (lambdaORM.yaml)**: el archivo entero en Monaco, validado mientras se escribe (cada error en su línea) y, con
   `config.write`, guardado con Ctrl+S con la versión leída. Si otro guardó otra versión, se muestran las dos lado a lado
   para elegir; si la gateway sirve una versión nueva y no hay cambios sin guardar, se toma sola.
-- Con `schemaAdmin`, **Nuevo esquema** (vacío o copia de otro) y **Eliminar el esquema** (escribiendo su ruta).
-- Con `workbenchWrite`, lo guardado (carpetas, consultas, scripts, diagramas) va a `workbench/` de cada workspace, en
+- Con `schema.admin`, **Nuevo esquema** (vacío o copia de otro) y **Eliminar el esquema** (escribiendo su ruta).
+- Con `workbench.write`, lo guardado (carpetas, consultas, scripts, diagramas) va a `workbench/` de cada workspace, en
   lugar del navegador, y se relee cuando cambia (`ETag`). Lo que el navegador tenía guardado se ofrece copiar al
-  workspace. Sin `workbenchWrite`, se guarda en el navegador como antes.
+  workspace. Sin `workbench.write`, se guarda en el navegador como antes.
 
 ### 11.3 Los comandos (`DATA_GATEWAY_ADMIN_PLAN.md` fase 3a)
 
@@ -1157,13 +1157,13 @@ conexiones). Uno a la vez por esquema: otro responde `409 BusyError` con el que 
 | --- | --- | --- | --- |
 | `version` | la versión de la gateway y del esquema | — | `read` |
 | `fetch` | las diferencias entre las bases y el modelo (ninguna: coinciden) | — | `read` |
-| `export` | los datos del stage; con `save: true` además en `data/<stage>-<fecha>.json` del workspace (`workbenchWrite`) | — | `read` |
+| `export` | los datos del stage; con `save: true` además en `data/<stage>-<fecha>.json` del workspace (`workbench.write`) | — | `read` |
 | `push` | crea o cambia las tablas según el modelo | las sentencias por source | `ddl` |
 | `drop` | elimina los objetos de las bases del stage | las sentencias; la UI pide escribir el stage | `ddl` |
-| `import` | importa un export | las filas por entidad | `stageImport` |
+| `import` | importa un export | las filas por entidad | `stage.import` |
 | `pull` | actualiza el esquema con la estructura de las bases (y el estado del stage, como λORM) | el diff del `lambdaORM.yaml` | `config.write` |
 | `introspect` | agrega al esquema las entidades de unos datos (`{ data, name }`) | el diff y las filas | `config.write` |
-| `incorporate` | `introspect`, y con el esquema recargado `push` e `import` de esos datos | el diff y las filas | `config.write` + `ddl` + `stageImport` |
+| `incorporate` | `introspect`, y con el esquema recargado `push` e `import` de esos datos | el diff y las filas | `config.write` + `ddl` + `stage.import` |
 
 - `push`, `drop` e `import` ejecutan **la vista previa que se mostró**: sin `previewId` responden `409
   PreviewRequiredError`; cada vista previa sirve una vez, por 10 minutos, y solo con el mismo `lambdaORM.yaml` con que
@@ -1288,7 +1288,7 @@ guarda ninguna.
 **La sesión.** Al conectar, el IDE hace login en el `management` con la credencial de la connection y guarda el token
 en la pestaña; todo pedido lleva el token (§12.1). Si la sesión vence y la clave está a mano, el IDE entra de nuevo
 solo; si la revocan, dice quién y espera. Su WebSocket de eventos la muestra *conectada* y le avisa lo que cambió. La
-página de cada connection lista sus sesiones y, con `sessionAdmin`, todas las de la gateway.
+página de cada connection lista sus sesiones y, con `session.admin`, todas las de la gateway.
 
 **El navegador solo habla con el backend del IDE** (mismo origen: la gateway no necesita CORS). Todo pedido a una
 gateway va por el proxy, con la URL de destino en la ruta:
@@ -1362,7 +1362,7 @@ token; todo pedido lleva el token, no la clave (una clave directa se rechaza). L
 `state.sqlite` y un WebSocket de eventos (`/events`) da la presencia y las notificaciones. Con eso:
 
 - se sabe **quién está conectado** (credencial, IP real detrás del IDE web, cliente, qué está mirando);
-- se **listan las sesiones**: las propias, y con el permiso nuevo `sessionAdmin`, todas;
+- se **listan las sesiones**: las propias, y con el permiso nuevo `session.admin`, todas;
 - se **revoca** una sesión, o todas las de una credencial: su WebSocket se cierra al instante y su próximo pedido
   responde `401`;
 - una sesión vence a los 30 minutos sin pedidos o a las 12 horas (configurable).

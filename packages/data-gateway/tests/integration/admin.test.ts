@@ -46,7 +46,7 @@ orm:
       authorization:
         roles:
           app: { stages: [ '*' ] }
-          app.analyst: { stages: [ '*' ], actions: [ workbenchWrite ] }
+          app.analyst: { stages: [ '*' ], actions: [ workbench.write ] }
           # only the domain of the schema: it reads and changes its entities, nothing else
           app.modeler: { stages: [ '*' ], actions: [ domain.write ] }
 ${extra}
@@ -56,7 +56,7 @@ rateLimit: { max: 0 }
 runtime: { checkConnections: false, heartbeat: { intervalMs: 200, timeoutMs: 3000 }, restart: { initialDelayMs: 200, maxDelayMs: 1000 } }
 authorization:
   roles:
-    admin: { actions: [ schemaAdmin, sessionAdmin ] }
+    admin: { actions: [ schema.admin, session.admin ] }
   users:
     admin: { roles: [ admin, iot/v1.default ], keys: [ { name: admin, value: admin-key } ] }
     analyst: { roles: [ iot/v1.app.analyst ], keys: [ { name: analyst, value: analyst-key } ] }
@@ -134,14 +134,14 @@ describe('admin over REST (inline)', () => {
 		const mine = { 'X-Data-Gateway-Session': created.body.token }
 		expect((await call(base, '/sessions/current', { headers: mine })).body).toMatchObject({ id: created.body.id, current: true, connected: false, client: { app: 'data-gateway-ide', kind: 'web', userAgent: 'jest' } })
 		expect((await call(base, '/iot/v1/whoami', { headers: mine })).body).toMatchObject({ name: 'reader' })
-		// its own sessions (the one of beforeAll too); all of them only with sessionAdmin
+		// its own sessions (the one of beforeAll too); all of them only with session.admin
 		const own = (await call(base, '/sessions', { headers: mine })).body
 		expect(own.map((s: any) => s.credential)).toEqual(['reader', 'reader'])
 		expect(JSON.stringify(own)).not.toContain(created.body.token)
 		expect((await call(base, '/sessions?all=true', { headers: mine })).status).toBe(403)
 		const all = (await call(base, '/sessions?all=true', { headers: ADMIN })).body
 		expect(new Set(all.map((s: any) => s.credential))).toEqual(new Set(['admin', 'analyst', 'designer', 'reader']))
-		// another credential's: only with sessionAdmin
+		// another credential's: only with session.admin
 		const adminSession = all.find((s: any) => s.credential === 'admin')
 		expect((await call(base, `/sessions/${adminSession.id}`, { method: 'DELETE', headers: mine })).status).toBe(403)
 		// the administrator revokes it: its next request says who
