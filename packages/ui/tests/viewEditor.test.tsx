@@ -137,6 +137,27 @@ describe('the form of a view', () => {
 		expect(box.textContent).not.toContain('string')
 	})
 
+	test('the diagram: a pattern in the search draws only the entities it finds; the filter of properties, only those rows', async () => {
+		render(<Harness initial={{ name: 'crm', entities: [{ name: '*' }] }} editable={false} seen={[]} />)
+		fireEvent.click(screen.getByRole('tab', { name: 'Diagram' }))
+		await screen.findByRole('button', { name: 'LineTaxes: header' })
+		const boxes = () => [...document.querySelectorAll('[data-entity]')].map(b => b.getAttribute('data-entity')).sort()
+		expect(boxes()).toEqual(['Customers', 'LineTaxes', 'Lines', 'Orders'])
+		const search = screen.getByRole('combobox', { name: 'Find an entity' })
+		fireEvent.change(search, { target: { value: 'line*' } })
+		await waitFor(() => expect(boxes()).toEqual(['LineTaxes', 'Lines']))
+		fireEvent.keyDown(search, { key: 'Enter' })
+		expect(boxes()).toEqual(['LineTaxes', 'Lines'])
+		// the properties: those that end with id
+		fireEvent.change(screen.getByLabelText('Filter properties'), { target: { value: '*id' } })
+		await waitFor(() => expect(document.querySelector('[data-entity="Lines"]')!.textContent).toContain('orderId'))
+		expect(screen.queryByRole('button', { name: 'LineTaxes.lineId' })).toBeTruthy()
+		expect([...document.querySelectorAll('[data-entity="Lines"] [aria-label^="Lines."]')].map(r => r.getAttribute('aria-label')).filter(l => !l!.endsWith('✓'))).toEqual(['Lines.id', 'Lines.orderId'])
+		// Esc: every entity again
+		fireEvent.keyDown(search, { key: 'Escape' })
+		await waitFor(() => expect(boxes()).toEqual(['Customers', 'LineTaxes', 'Lines', 'Orders']))
+	})
+
 	test('the property grid folds and unfolds, and is resized (its edge dragged, or the arrows on it)', () => {
 		render(<Harness initial={{ name: 'crm', entities: [{ name: 'Customers' }] }} editable={false} seen={[]} />)
 		const separator = within(grid()).getByRole('separator', { name: /Resize/ })

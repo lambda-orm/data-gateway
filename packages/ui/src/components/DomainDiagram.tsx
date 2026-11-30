@@ -8,6 +8,7 @@ import { SchemaSelector } from './QueryWorkbench'
 import { Icons, MenuButton, Modal } from './dialogs'
 import { DiagramOutline } from './DiagramOutline'
 import { EntitySearch } from './EntitySearch'
+import { namePattern } from '../domain/namePattern'
 import { pdfOfJpeg } from '../infrastructure/pdf'
 import { diagramQuery } from '../domain/queryFormat'
 import { DiagramDetail } from '../domain/savedItems'
@@ -418,20 +419,29 @@ export const DomainDiagram: React.FC<DomainDiagramProps> = props => {
 		// only changes by its content
 	}, [domain, edges, focus, depth, onlyKey, props.options, related, extending])
 	// what a box shows of its entity: its keys only (PK, and FK), or all its properties
-	const detailed = useCallback((e: EntityInfo): EntityInfo => detail === 'all' || detail === 'name'
-		? e
-		: { ...e, properties: (e.properties ?? []).filter(p => (e.primaryKey ?? []).includes(p.name) || (detail === 'keys' && !!foreignKeys.get(e.name)?.has(p.name))) }, [detail, foreignKeys])
+	// the entities a pattern typed in the search finds (case*, *case*), and the properties the filter of properties finds
+	const [entityFilter, setEntityFilter] = useState('')
+	const [propertyFilter, setPropertyFilter] = useState('')
+	const detailed = useCallback((e: EntityInfo): EntityInfo => {
+		const shown = detail === 'all' || detail === 'name'
+			? e
+			: { ...e, properties: (e.properties ?? []).filter(p => (e.primaryKey ?? []).includes(p.name) || (detail === 'keys' && !!foreignKeys.get(e.name)?.has(p.name))) }
+		if (!propertyFilter.trim()) return shown
+		const keep = namePattern(propertyFilter)
+		return { ...shown, properties: (shown.properties ?? []).filter(p => keep(p.name)) }
+	}, [detail, foreignKeys, propertyFilter])
 	// what a view or a role says of the boxes, by its content (a new object of the same content draws nothing again)
 	const viaKey = JSON.stringify(props.via ?? null)
 	const notesKey = JSON.stringify(props.fieldNotes ?? null)
 	const tagsKey = JSON.stringify(props.entityTags ?? null)
 	const visibleKey = [...visible].join('\n')
-	const shownEntities = useMemo(() => domain?.entities.filter(e => visible.has(e.name)).map(detailed).map(e => ({
+	const entityKeep = useMemo(() => namePattern(entityFilter), [entityFilter])
+	const shownEntities = useMemo(() => domain?.entities.filter(e => visible.has(e.name) && entityKeep(e.name)).map(detailed).map(e => ({
 		...e,
 		...(props.via?.[e.name] ? { via: props.via[e.name] } : {}),
 		...(props.entityTags?.[e.name] ? { tags: props.entityTags[e.name] } : {}),
 		...(props.fieldNotes ? { properties: (e.properties ?? []).map(p => ({ ...p, note: props.fieldNotes![e.name]?.[p.name] ?? '' })) } : {})
-	})) ?? [], [domain, visibleKey, detailed, viaKey, notesKey, tagsKey])
+	})) ?? [], [domain, visibleKey, detailed, viaKey, notesKey, tagsKey, entityKeep])
 	// the related tables of each entity not in the diagram yet, with what relates them (relations, an inheritance)
 	const outside = useMemo(() => {
 		const map = new Map<string, Map<string, string[]>>()
@@ -449,7 +459,9 @@ export const DomainDiagram: React.FC<DomainDiagramProps> = props => {
 	}, [edges, visible])
 	// the related tables of a box being chosen (its +)
 	const [adding, setAdding] = useState<{ entity: string, chosen: Set<string> }>()
-	const shownEdges = useMemo(() => edges.filter(e => visible.has(e.parent) && visible.has(e.child)), [edges, visible])
+	// the lines between the boxes drawn (a filter of entities leaves some out)
+	const shownNames = useMemo(() => new Set(shownEntities.map(e => e.name)), [shownEntities])
+	const shownEdges = useMemo(() => edges.filter(e => shownNames.has(e.parent) && shownNames.has(e.child)), [edges, shownNames])
 
 	const fit = useCallback((result: LayoutResult | undefined = laid) => {
 		const box = viewport.current
@@ -821,9 +833,11 @@ export const DomainDiagram: React.FC<DomainDiagramProps> = props => {
 				{toolbar}
 				{fixedSchema === undefined && <SchemaSelector schemas={schemas} value={schema} onChange={setSchema} locale={locale} />}
 				{/* an entity: of the whole domain (it is centered on), or of the ones drawn (the view goes to it, its zoom kept) */}
-				<EntitySearch label={m.findEntity} placeholder={!only && focus ? `${m.findEntity} (${focus})` : m.findEntity} empty={m.noEntityFound}
-					names={only ? shownEntities.map(e => e.name) : domain?.entities.map(e => e.name) ?? []}
-					onChoose={name => only ? find(name) : choose(name)} />
+				<EntitySearch label={m.findEntity} placeholder={`${m.findEntity} (*)`} empty={m.noEntityFound}
+					names={only ? (domain?.entities ?? []).filter(e => visible.has(e.name)).map(e => e.name) : domain?.entities.map(e => e.name) ?? []}
+					onChoose={name => only ? find(name) : choose(name)} onFilter={setEntityFilter} />
+				<input className="lw-property-filter" aria-label={m.filterProperties} placeholder={`${m.filterProperties} (*)`} value={propertyFilter}
+					onChange={e => setPropertyFilter(e.target.value)} onKeyDown={e => { if (e.key === 'Escape') setPropertyFilter('') }} />
 				{!only && <select aria-label="depth" value={String(depth)} onChange={e => setDepth(e.target.value === 'all' ? 'all' : Number(e.target.value) as Depth)}>
 					<option value="1">{m.depth1}</option>
 					<option value="2">{m.depth2}</option>
