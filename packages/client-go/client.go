@@ -9,7 +9,7 @@ import (
 )
 
 // Version is the version of this client.
-const Version = "0.1.0"
+const Version = "0.2.0"
 
 // Object is an object of JSON as the gateway answers it: an entity, a mapping, a plan, …
 type Object = map[string]any
