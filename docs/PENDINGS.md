@@ -165,6 +165,16 @@ publicar, quitar las marcas *"not in the image 4.0.0"* de sus páginas de la gat
 > mergeada (PR #47). Falta mergear el PR #3 de Changesets (`@lambdaorm/ui` y la primera publicación de
 > `@lambdaorm/data-gateway-client-node`) y `main` → `develop`.
 
+### R10. Liberar 6.0.0, el IDE 1.6.0 y los clientes 0.2.0
+
+> **Estado (2026-11-30):** los roles de las vistas de λORM (usuarios con `<schema>.<vista>.<rol>`, comodines, la
+> elección del rol por pedido o por sesión, el contexto que elige el cliente), las acciones por sección del schema y
+> como `recurso.acción`, y λORM 5 (`@lambdaorm/base` 4.1.0, `lib` 5.0.0: las lecturas sin `null`/`""`/`[]`,
+> `includeNull`/`includeEmpty`, la herencia en `/domain`); el IDE con los formularios de vistas y roles y los diagramas
+> nuevos; los clientes de Go, Rust, C# y Java con `includeNull`/`includeEmpty`. Ramas `release/data-gateway-6.0.0`,
+> `release/ide-1.6.0` y `release/clients-0.2.0`, listas para `main`; después `main` → `develop`. Falta la página de los
+> roles en la wiki (W1 de core `docs/PENDING.md`) y publicar los clientes (R9).
+
 ### R9. Los clientes de Rust, C# y Java
 
 > **Estado (2026-11-28):** `packages/client-rust` (crates.io `lambdaorm-data-gateway-client`, tokio),
