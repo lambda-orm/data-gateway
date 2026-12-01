@@ -1,8 +1,10 @@
 # Sources en el IDE: su vista, su diagrama y traer tablas de la base
 
-> **Estado (2026-12-01): diseño, sin implementar.** Todas las preguntas de §9 decididas por el usuario. Por core, no
-> por la CLI (§2.1). El plan
-> por fases está en [`SOURCE_PLAN.md`](SOURCE_PLAN.md).
+> **Estado (2026-12-01): implementado en la rama `feature/source-view` (#276), con lo que falta en
+> [`SOURCE_PLAN.md`](SOURCE_PLAN.md) §Estado.** Todas las preguntas de §9 decididas por el usuario. Por core, no por la
+> CLI (§2.1). Los pendientes de core S1–S10 que salieron de este diseño se resolvieron en `@lambdaorm/lib` 5.1.0 y
+> `@lambdaorm/base` 4.2.0 (core, `docs/LAMBDAORM_FEATURES.md` §24): el stage sintético y la copia de `columnDbType`
+> de §8 ya no hacen falta, y lo que se escribió antes sobre λORM 5.0 (§2) es el punto de partida, no el estado.
 
 ## 1. Qué se pide
 
@@ -137,7 +139,8 @@ de 2024 y usan el paquete `lambdaorm` de entonces; los relevantes son 10-fetch, 
 - **Mapping compartido entre dialectos:** el `dbType` que trae Pull es el de la base de **este** source. En un
   mapping que comparten varios sources, se avisa que lo que se guarde ahí vale para todos.
 
-Los pendientes de core están en `core/docs/SOURCE_PENDINGS.md` (S1–S10).
+Los pendientes de core S1–S10 se resolvieron en `@lambdaorm/lib` 5.1.0 (core, `docs/LAMBDAORM_FEATURES.md` §24). Lo
+que se encontró después, al implementar, está en [`SOURCE_PLAN.md`](SOURCE_PLAN.md) §Pendientes de core (C1–C6).
 
 ## 3. Qué es "las entidades de un source"
 
@@ -357,7 +360,7 @@ stage elegido **T**.
 | --- | --- | --- | --- | --- |
 | **Fetch** (Comparar) | compara solo cuando se aprieta Comparar; marca las diferencias en el diagrama (§5.1) | es solo lectura | `infrastructure.read` | acotar a S (§8.2) |
 | **Push** | resuelve hacia la base (§5.2): crea o altera en la base de S lo que el esquema tiene; todo S, una entidad o la selección | las sentencias de S por entidad, y las destructivas aparte | `ddl` (+ `destructive`) | ejecutar solo S y solo algunas entidades: `QueryOptions.sources` / `entities` en core **[P8]** |
-| **Pull** | resuelve hacia el esquema (§5.2): el stepper de §6 con las diferencias tildadas | el paso 3 del stepper (el diff del YAML) | `config.write` | nada en core: lo hace la gateway con `read` sobre el stage sintético **[P9, P19]** |
+| **Pull** | resuelve hacia el esquema (§5.2): el stepper de §6 con las diferencias tildadas | el paso 3 del stepper (el diff del YAML) | `config.write` | `stage.pull({ sources, entities, dryRun })` de core (S1, S7) **[P9, P19]** |
 | **Drop** | elimina de la base de S los objetos de sus entidades | las sentencias, y escribir el nombre del source | `ddl` | ejecutar solo S. Sale del estado guardado, no de la base **[P8]** |
 | **Incorporate** | λORM: un JSON → entidades nuevas → push → import **[P10]** | el diff del YAML (+ las sentencias) | `ddl` + `config.write` + `stage.import` | que las entidades nuevas vayan a S (regla, §6.1) |
 
@@ -373,6 +376,8 @@ GET /admin/workspaces/:schema/sources/:source/structure?stage=<T>
 ```
 
 - Corre en el worker del esquema, o en uno temporal si el esquema no arranca, como `pull`.
+- **Resuelto en core (S1, S2):** `stage.read({ stage, sources: [S] })` da `dbType` y `length`; lo que sigue era el
+  plan con λORM 5.0.
 - **Acotar a S sin cambiar core:** se corre `read` sobre una **copia** del ORM con un stage sintético
   `{ name: '@source:S', sources: [{ name: S }] }`. Es como `pullSchema`, que ya trabaja sobre una copia.
 - **El tipo nativo sin cambiar core:** antes de serializar, se copia `columnDbType` y `columnLength` a `dbType` y
@@ -381,6 +386,9 @@ GET /admin/workspaces/:schema/sources/:source/structure?stage=<T>
 
 ### 8.2 Los comandos por source
 
+- **Resuelto (core S1):** `preview` y `run` de `fetch | push | drop | pull | introspect | incorporate` aceptan `source`
+  y `entities`, que la gateway pasa como `QueryOptions.sources`/`entities`; el camino **a)** de abajo. Lo que sigue
+  era el análisis con λORM 5.0.
 - `preview` y `run` de `fetch | push | pull | drop` aceptan `source`.
 - Las **lecturas** (fetch, la vista previa de push y drop, y pull, que solo escribe el YAML) usan el stage sintético.
 - La **ejecución** de push y drop no puede usar el stage sintético: el estado y las migraciones se guardan por stage
