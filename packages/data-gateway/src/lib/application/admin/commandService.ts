@@ -368,6 +368,7 @@ export class CommandService {
 
 	/** an event of the outbox back to pending, its attempts from 0 */
 	public retryOutbox (principal: Principal, path: string, id: string): Promise<unknown> {
+		principal = this.in(principal, path)
 		this.require(principal, 'infrastructure.read')
 		this.require(principal, 'ddl')
 		this.logger.info(`[data-gateway] admin: "${principal.name}" retries the event ${id} of the outbox of ${path || '/'}`)
@@ -390,6 +391,7 @@ export class CommandService {
 	}
 
 	public jobsOf (principal: Principal, path: string): Job[] {
+		principal = this.in(principal, path)
 		this.require(principal, 'read')
 		this.served(path)
 		return this.jobs.filter(j => j.schema === path).map(j => this.withoutResult(j))
