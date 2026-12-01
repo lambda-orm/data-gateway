@@ -2,6 +2,9 @@
 
 ### Unreleased
 
+- A query colors its clauses (`.filter`, `.include`, `.map`…) apart from the properties of its entities, in the editor,
+  the script and the wizard (`@lambdaorm/ui`).
+
 - The query has the room of its tab: Data, Options and Result as tabs under it, in a panel that folds and is resized;
   its functions and its parameters in their colors (`@lambdaorm/ui`).
 - What the role doesn't allow is said plainly (`@lambdaorm/ui`): a query refused, the entities of a diagram the role

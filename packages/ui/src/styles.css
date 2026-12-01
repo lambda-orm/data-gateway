@@ -588,3 +588,8 @@ button.lw-badge-link:hover { color: var(--lw-fg); border-color: var(--lw-accent)
 .lw-editor .lw-tok-function { color: var(--lw-tok-function) !important; }
 /* a refusal by the role of who calls: what it can't, and how to go on */
 .lw-notice.lw-forbidden { border-left: 3px solid var(--lw-warn, #b54708); }
+
+/* the clauses of a query (.filter, .include, .map…), apart from the properties of its entities */
+:root { --lw-tok-clause: #0f7b6c; }
+.lw-dark, .lw-dark .lw-workbench { --lw-tok-clause: #4ec9b0; }
+.lw-editor .lw-tok-clause, .lw-tok-clause { color: var(--lw-tok-clause) !important; font-weight: 600; }

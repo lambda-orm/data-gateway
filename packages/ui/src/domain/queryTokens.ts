@@ -1,6 +1,9 @@
-/** A part of a query of λORM to color apart in its editor: a function (count, upper…) or a parameter (a variable of its data) */
+/**
+ * A part of a query of λORM to color apart in its editor: a clause (.filter, .include, .map…), a function (count,
+ * upper…) or a parameter (a variable of its data)
+ */
 export interface QueryToken {
-	kind: 'function' | 'parameter'
+	kind: 'clause' | 'function' | 'parameter'
 	/** 1-based, as the editor counts */
 	line: number
 	startColumn: number
@@ -11,11 +14,13 @@ const WORD = /[A-Za-z_$][\w$]*/g
 const KEYWORDS = new Set(['true', 'false', 'null', 'undefined', 'new', 'return', 'if', 'else', 'let', 'const', 'var', 'in', 'of', 'typeof', 'this'])
 
 /**
- * The functions and the parameters of a query: a function is a name called that doesn't follow a dot (`count(`,
- * `upper(`; `.filter(` is a clause); a parameter is a free name: not after a dot, not called, not an entity, not a
- * parameter of an arrow (`p` of `p => …`), nor a keyword. Strings and comments are skipped.
+ * The clauses, the functions and the parameters of a query: a clause is a name called after a dot (`.filter(`,
+ * `.include(`), apart from a property (`p.name`); a function, a name called that doesn't follow a dot (`count(`,
+ * `upper(`); a parameter, a free name: not after a dot, not called, not an entity (one of `entities`, or a name a dot
+ * follows: `Products.`), not a parameter of an arrow (`p` of `p => …`), nor a keyword. Strings and comments are skipped.
+ * `parameters: false` (a script, whose names are its own variables): only the clauses and the functions.
  */
-export const queryTokens = (query: string, entities: string[]): QueryToken[] => {
+export const queryTokens = (query: string, entities: string[] = [], parameters = true): QueryToken[] => {
 	const known = new Set(entities.flatMap(e => [e, e.split('.')[0]]))
 	// the parameters of the arrows: p of `p =>`, a and b of `(a, b) =>`
 	const bound = new Set<string>()
@@ -30,11 +35,17 @@ export const queryTokens = (query: string, entities: string[]): QueryToken[] => 
 			const name = m[0]
 			const at = m.index ?? 0
 			const before = plain.slice(0, at).trimEnd()
-			if (before.endsWith('.') || KEYWORDS.has(name) || /^\d/.test(name)) continue
 			const after = plain.slice(at + name.length)
 			const called = /^\s*\(/.test(after)
+			// after a dot: a clause when it is called, else a property (its own color)
+			if (before.endsWith('.')) {
+				if (called) tokens.push({ kind: 'clause', line: index + 1, startColumn: at + 1, endColumn: at + name.length + 1 })
+				continue
+			}
+			if (KEYWORDS.has(name) || /^\d/.test(name)) continue
 			if (/^\s*=>/.test(after) || /^\s*:/.test(after)) continue
-			const kind = called ? 'function' : known.has(name) || bound.has(name) ? undefined : 'parameter'
+			// a name a dot follows is where the query starts (an entity), not a parameter
+			const kind = called ? 'function' : !parameters || known.has(name) || bound.has(name) || /^\s*\./.test(after) ? undefined : 'parameter'
 			if (kind) tokens.push({ kind, line: index + 1, startColumn: at + 1, endColumn: at + name.length + 1 })
 		}
 	})
