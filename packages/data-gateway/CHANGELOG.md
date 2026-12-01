@@ -6,6 +6,8 @@ All notable changes to this project will be documented in this file.
 
 ### Unreleased
 
+### 6.0.1 (2026-12-01)
+
 - The command `export` of the administration needs `stage.export`, as an export by REST, WebSocket or MCP: it
   copies every row of the stage, whatever the role of λORM reads (it needed only `read`).
 

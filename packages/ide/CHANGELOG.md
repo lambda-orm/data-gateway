@@ -3,14 +3,14 @@
 ### Unreleased
 
 - The options of a query have keep null (`includeNull`) and keep empty (`includeEmpty`) (`@lambdaorm/ui`).
-
 - A query colors its clauses (`.filter`, `.include`, `.map`…) apart from the properties of its entities, in the editor,
   the script and the wizard (`@lambdaorm/ui`).
-
 - The query has the room of its tab: Data, Options and Result as tabs under it, in a panel that folds and is resized;
   its functions and its parameters in their colors (`@lambdaorm/ui`).
 - What the role doesn't allow is said plainly (`@lambdaorm/ui`): a query refused, the entities of a diagram the role
   doesn't see, an entity it doesn't see, a refusal in the administration; with the role and how to choose another.
+
+### 1.6.1 (2026-12-01)
 
 - The node of the Administration with what the gateway adds to the roles of λORM of each schema says **Roles by
   schema**; Help of the form of a role opens the page of the roles in the wiki.
