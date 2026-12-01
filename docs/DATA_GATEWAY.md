@@ -1163,8 +1163,9 @@ conexiones). Uno a la vez por esquema: otro responde `409 BusyError` con el que 
 | Método | Ruta | Hace | Permiso |
 | --- | --- | --- | --- |
 | `GET` | `/admin/workspaces/{ruta}/commands` | `{ stages, can, running? }` | `read` |
-| `POST` | `/admin/workspaces/{ruta}/commands/{comando}/preview` | qué haría (`push`, `drop`, `import`): `{ previewId, stage, sentences \| rows, expiresAt }` | el del comando |
-| `POST` | `/admin/workspaces/{ruta}/commands/{comando}` | `{ stage?, previewId?, force?, save? }` → `202` con el job (`version` responde en el momento) | el del comando |
+| `POST` | `/admin/workspaces/{ruta}/commands/{comando}/preview` | qué haría (`push`, `drop`, `import`): `{ previewId, stage, source?, entities?, sentences \| rows, expiresAt }`; con `source` y `entities` (`fetch`, `push`, `drop`, `pull`, `introspect`, `incorporate`), solo sobre ese source del stage y esas entidades (`QueryOptions.sources`/`entities` de λORM): lo demás no se lee ni se toca. Las `sentences` de push e introspect llevan `entities` (la entidad de cada sentencia) | el del comando |
+| `POST` | `/admin/workspaces/{ruta}/commands/{comando}` | `{ stage?, previewId?, force?, save?, source?, entities? }` → `202` con el job (`version` responde en el momento); un comando con vista previa corre sobre el source y las entidades de su vista previa | el del comando |
+| `GET` | `/admin/workspaces/{ruta}/sources/{source}/structure?stage=` | la base del source como está (`stage.read` de λORM acotado al source, sin escribir nada): `{ source, dialect, mapping, stage, readAt, entities: [{ name, mapping, properties: [{ name, mapping, type, dbType, length?, required?, primaryKey?, autoIncrement? }], primaryKey, uniqueKey?, indexes?, relations? }] }`; un source que no está en el stage, `400` | `infrastructure.read` |
 | `GET` | `/admin/workspaces/{ruta}/jobs[/{id}]` | los últimos jobs (sin resultado) / uno con su resultado | `read` |
 
 | Comando | Qué hace | Vista previa | Permiso |

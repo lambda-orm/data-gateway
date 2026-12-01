@@ -156,7 +156,7 @@ export const scopedMcp = (mcp: McpServerPort, scopes: ScopeResolver, chosen?: Cl
 }
 
 /** The commands that take a stage as their first argument (fetch, push, migrate, export…) */
-const STAGELESS_COMMANDS: CommandOperation[] = ['stages', 'outboxList', 'outboxRetry', 'introspectSchema', 'approvalsList', 'approve', 'reject']
+const STAGELESS_COMMANDS: CommandOperation[] = ['stages', 'outboxList', 'outboxRetry', 'approvalsList', 'approve', 'reject']
 
 /** The commands of a workspace: a command of a stage only in a stage of the roles of who runs it */
 export const scopedCommands = <T extends { run (ctx: RequestContext, op: CommandOperation, args: unknown[]): Promise<unknown> }>(commands: T, scopes: ScopeResolver): T => {
