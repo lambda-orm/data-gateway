@@ -568,5 +568,23 @@ button.lw-badge-link:hover { color: var(--lw-fg); border-color: var(--lw-accent)
 /* the query wizard in a tab of its own: all the room of the tab */
 .lw-wizard-tab { display: flex; flex-direction: column; height: 100%; min-height: 0; padding: 10px; box-sizing: border-box; overflow: auto; }
 
+/* the query: the room the panel under it leaves; the panel (Data, Options, Result) folds and its height is dragged */
+.lw-query-layout { display: flex; flex-direction: column; min-height: 360px; box-sizing: border-box; }
+.lw-query-editor { flex: 1 1 auto; min-height: 120px; display: flex; flex-direction: column; }
+.lw-query-editor > .lw-editor { flex: 1 1 auto; min-height: 0; }
+.lw-query-dock { flex: 0 0 auto; display: flex; flex-direction: column; position: relative; min-height: 0; border-top: 1px solid var(--lw-border, #d1d5db); }
+.lw-query-dock.lw-folded { height: auto; }
+.lw-query-dock-resize { position: absolute; left: 0; right: 0; top: -4px; height: 8px; cursor: row-resize; touch-action: none; z-index: 2; }
+.lw-query-dock-resize:hover, .lw-query-dock-resize:focus-visible { background: var(--lw-accent, #2563eb); opacity: 0.35; outline: none; }
+.lw-query-dock-tabs { flex: 0 0 auto; }
+.lw-query-dock-body { flex: 1 1 auto; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 8px; padding-top: 6px; }
+.lw-query-dock-body > .lw-editor { flex: 1 1 auto; min-height: 0; }
+.lw-query-options { display: flex; flex-direction: column; gap: 8px; }
+/* the parameters of a query (the variables of its data), apart from its names */
+:root { --lw-tok-parameter: #b35900; }
+.lw-dark, .lw-dark .lw-workbench { --lw-tok-parameter: #ffb86c; }
+.lw-tok-parameter { color: var(--lw-tok-parameter) !important; font-weight: 600; }
+.lw-tok-strong { font-weight: 500; }
+.lw-editor .lw-tok-function { color: var(--lw-tok-function) !important; }
 /* a refusal by the role of who calls: what it can't, and how to go on */
 .lw-notice.lw-forbidden { border-left: 3px solid var(--lw-warn, #b54708); }

@@ -16,6 +16,8 @@ export interface CodeEditorProps {
 	readOnly?: boolean
 	/** λORM errors to mark in the text */
 	markers?: EditorMarker[]
+	/** parts of the text colored apart (1-based): the functions and the parameters of a query (queryTokens) */
+	decorations?: { kind: 'function' | 'parameter', line: number, startColumn: number, endColumn: number }[]
 	/** Ctrl/Cmd+Enter */
 	onRun?: () => void
 	height?: number | string
@@ -95,7 +97,7 @@ const registerExpressions = (monaco: typeof Monaco, given: string[]) => {
  * Monaco when it loads; a plain text area before (and if it can't load, e.g. no browser workers). The text area keeps
  * the workbench usable and is what the tests type in.
  */
-export const CodeEditor: React.FC<CodeEditorProps> = ({ value, onChange, language, readOnly = false, markers = [], onRun, height = 160, theme = 'light', ariaLabel, completion, triggerCharacters = [' ', ':'], compact = false, expressionVariables = STAGE_SOURCE_VARIABLES, inserter, listMarkers = true, lambda = false }) => {
+export const CodeEditor: React.FC<CodeEditorProps> = ({ value, onChange, language, readOnly = false, markers = [], decorations, onRun, height = 160, theme = 'light', ariaLabel, completion, triggerCharacters = [' ', ':'], compact = false, expressionVariables = STAGE_SOURCE_VARIABLES, inserter, listMarkers = true, lambda = false }) => {
 	const host = useRef<HTMLDivElement>(null)
 	const editor = useRef<Monaco.editor.IStandaloneCodeEditor>()
 	const monacoRef = useRef<typeof Monaco>()
@@ -196,6 +198,18 @@ export const CodeEditor: React.FC<CodeEditorProps> = ({ value, onChange, languag
 		if (!model || !monaco) return
 		monaco.editor.setModelMarkers(model, 'lambdaorm', markers.map(m => ({ ...m, severity: m.severity === 'warning' ? monaco.MarkerSeverity.Warning : monaco.MarkerSeverity.Error })))
 	}, [markers, ready])
+
+	// the functions and the parameters of a query in their colors (styles.css: lw-tok-function, lw-tok-parameter)
+	const decorated = useRef<string[]>([])
+	useEffect(() => {
+		const instance = editor.current
+		const monaco = monacoRef.current
+		if (!instance || !monaco || !decorations) return
+		decorated.current = instance.deltaDecorations(decorated.current, decorations.map(d => ({
+			range: new monaco.Range(d.line, d.startColumn, d.line, d.endColumn),
+			options: { inlineClassName: d.kind === 'function' ? 'lw-tok-function lw-tok-strong' : 'lw-tok-parameter' }
+		})))
+	}, [decorations, ready])
 
 	useEffect(() => {
 		monacoRef.current?.editor.setTheme(theme === 'dark' ? 'vs-dark' : 'vs')
