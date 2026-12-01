@@ -2,6 +2,8 @@
 
 ### Unreleased
 
+### 1.7.0 (2026-12-01)
+
 - The options of a query have keep null (`includeNull`) and keep empty (`includeEmpty`) (`@lambdaorm/ui`).
 - A query colors its clauses (`.filter`, `.include`, `.map`…) apart from the properties of its entities, in the editor,
   the script and the wizard (`@lambdaorm/ui`).
