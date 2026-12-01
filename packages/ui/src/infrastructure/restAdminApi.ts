@@ -1,4 +1,4 @@
-import { AdminApiPort, AdminCapabilities, SchemaChange, SchemaHistoryQuery, CommandName, CommandPreview, CommandsSummary, ExpressionCheck, ExpressionLanguage, Job, SchemaIssue, SchemaPatch, SchemaVariable, StageRouting, WorkbenchProblem, CodeParts, SchemaScope } from '../application/ports'
+import { AdminApiPort, AdminCapabilities, SchemaChange, SchemaHistoryQuery, CommandName, CommandPreview, CommandsSummary, ExpressionCheck, ExpressionLanguage, Job, SchemaIssue, SchemaPatch, SchemaVariable, StageRouting, WorkbenchProblem, CommandScope, SourceStructure, CodeParts, SchemaScope } from '../application/ports'
 import { SavedItem } from '../domain/savedItems'
 import { GatewayRequestError, HeadersProvider } from './restQueryApi'
 
@@ -136,6 +136,11 @@ export class RestAdminApi implements AdminApiPort {
 		return (await this.request(`/workspaces/${schemaSegment(schema)}/stages/${encodeURIComponent(stage)}/routing`)).body as StageRouting
 	}
 
+	public async sourceStructure (schema: string, source: string, stage?: string) {
+		const query = stage ? `?stage=${encodeURIComponent(stage)}` : ''
+		return (await this.request(`/workspaces/${schemaSegment(schema)}/sources/${encodeURIComponent(source)}/structure${query}`)).body as SourceStructure
+	}
+
 	public async createWorkspace (path: string, copyOf?: string, about: { name?: string, description?: string } = {}) {
 		return (await this.request('/workspaces', { body: { path, ...(copyOf ? { copyOf } : {}), ...(about.name ? { name: about.name } : {}), ...(about.description ? { description: about.description } : {}) } })).body as { path: string, version: string }
 	}
@@ -161,11 +166,11 @@ export class RestAdminApi implements AdminApiPort {
 		return (await this.request(`/workspaces/${schemaSegment(schema)}/commands`)).body as CommandsSummary
 	}
 
-	public async previewCommand (schema: string, command: CommandName, body: { stage?: string, data?: unknown, name?: string, version?: string }) {
+	public async previewCommand (schema: string, command: CommandName, body: { stage?: string, data?: unknown, name?: string, version?: string } & CommandScope) {
 		return (await this.request(`/workspaces/${schemaSegment(schema)}/commands/${command}/preview`, { body })).body as CommandPreview
 	}
 
-	public async runCommand (schema: string, command: CommandName, body: { stage?: string, previewId?: string, force?: boolean, save?: boolean, allowDestructive?: boolean }) {
+	public async runCommand (schema: string, command: CommandName, body: { stage?: string, previewId?: string, force?: boolean, save?: boolean, allowDestructive?: boolean } & CommandScope) {
 		return (await this.request(`/workspaces/${schemaSegment(schema)}/commands/${command}`, { body })).body as Job | Record<string, unknown>
 	}
 

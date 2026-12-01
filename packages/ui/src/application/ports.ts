@@ -309,10 +309,53 @@ export interface AdminApiPort {
 	removeItems (ids: string[]): Promise<{ removed: string[] }>
 	/** the commands of a workspace (§4): the stages and what may be run */
 	commands (schema: string): Promise<CommandsSummary>
-	previewCommand (schema: string, command: CommandName, body: { stage?: string, data?: unknown, name?: string, version?: string }): Promise<CommandPreview>
-	runCommand (schema: string, command: CommandName, body: { stage?: string, previewId?: string, force?: boolean, save?: boolean, allowDestructive?: boolean }): Promise<Job | Record<string, unknown>>
+	/** source, entities: only that source of the stage and those entities (fetch, push, drop, pull, introspect, incorporate) */
+	previewCommand (schema: string, command: CommandName, body: { stage?: string, data?: unknown, name?: string, version?: string } & CommandScope): Promise<CommandPreview>
+	runCommand (schema: string, command: CommandName, body: { stage?: string, previewId?: string, force?: boolean, save?: boolean, allowDestructive?: boolean } & CommandScope): Promise<Job | Record<string, unknown>>
+	/** the database of a source as it is, read in a stage (docs/SOURCE.md §8.1; a gateway before 6.1.0 doesn't have it) */
+	sourceStructure? (schema: string, source: string, stage?: string): Promise<SourceStructure>
 	jobs (schema: string): Promise<Job[]>
 	job (schema: string, id: string): Promise<Job>
+}
+
+/** A source of the stage and some of its entities: a command only on them (docs/SOURCE.md §7) */
+export interface CommandScope {
+	source?: string
+	entities?: string[]
+}
+
+/** A column of the database as λORM reads it: dbType is its native type (varchar, int4…) */
+export interface SourceColumn {
+	name: string
+	mapping: string
+	type?: string
+	dbType?: string
+	length?: number
+	required?: boolean
+	primaryKey?: boolean
+	autoIncrement?: boolean
+}
+
+/** A table or view of the database of a source, as λORM reads it (its entity, by λORM's names) */
+export interface SourceTable {
+	name: string
+	mapping: string
+	view?: boolean
+	properties?: SourceColumn[]
+	primaryKey?: string[]
+	uniqueKey?: string[]
+	indexes?: { name: string, fields: string[], unique?: boolean }[]
+	relations?: { name: string, from: string, entity: string, to: string }[]
+}
+
+/** The database of a source as it is (stage.read on it) */
+export interface SourceStructure {
+	source: string
+	dialect: string
+	mapping: string
+	stage: string
+	readAt: string
+	entities: SourceTable[]
 }
 
 export type CommandName = 'version' | 'fetch' | 'export' | 'push' | 'drop' | 'import' | 'pull' | 'introspect' | 'incorporate' | 'migrations' | 'migrate' | 'seed'
@@ -332,6 +375,9 @@ export interface Job {
 	schema: string
 	command: CommandName
 	stage?: string
+	/** the source and entities it ran on (docs/SOURCE.md §7) */
+	source?: string
+	entities?: string[]
 	status: 'running' | 'done' | 'failed'
 	credential: string
 	startedAt: string
@@ -352,8 +398,11 @@ export interface CommandPreview {
 	previewId: string
 	command: CommandName
 	stage: string
+	/** the source and entities it runs on */
+	source?: string
+	entities?: string[]
 	expiresAt: string
-	/** push: by source; migrate: by source and migration; drop: the sentences */
+	/** push, introspect: by source (with the entity of each sentence); migrate: by source and migration; drop: the sentences */
 	sentences?: unknown[]
 	/** push, migrate: the sentences that can lose data, and why (they run only with allowDestructive) */
 	destructive?: { source: string, sentence: string, reason: string }[]

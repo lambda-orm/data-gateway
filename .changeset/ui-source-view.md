@@ -1,0 +1,5 @@
+---
+'@lambdaorm/ui': minor
+---
+
+`SourceView`: the view of a source (docs/SOURCE.md). Its tab Information is its form with the stages that route to it (their condition, how many entities each one takes); its tab Diagram draws the entities the stage takes to it with their tables and columns and the native type (Physical) or as entities (Logical), and runs on that source alone, each with its preview: Compare (λORM's fetch: the boxes missing in the database or that differ marked, a summary ⊖ ⊕ △, the tables only in the database), push (its sentences by entity, each one can be left out), pull (two steps: the entities by status, then the diff of the lambdaORM.yaml; the rule `entity.in([...])` of the stage can take the new entities), drop (typing the source) and incorporate. `DomainDiagram` takes `labels` (other names shown for entities and properties; the search finds both) and `marks`; `CommandPreviewBox` is the preview of a command of `CommandsPanel`, on its own; `AdminApiPort` has `sourceStructure` and `source`/`entities` in `previewCommand` and `runCommand`.

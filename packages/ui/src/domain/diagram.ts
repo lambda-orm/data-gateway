@@ -21,6 +21,12 @@ export interface EntityInfo {
 	via?: string
 	/** in the diagram of a view or a role: what it says of the entity (write, readExp, writeExp; filter), in its header */
 	tags?: string
+	/** another name shown for it (the diagram of a source: its table); its name is still its key */
+	label?: string
+	/** the diagram of a source compared with its database: missing there, or differs (docs/SOURCE.md §5.1) */
+	mark?: 'missing' | 'differs'
+	/** what the mark says (λORM's differences), on hover */
+	markText?: string
 	indexes?: { name: string, fields: string[] }[]
 	constraints?: { message: string, condition: string }[]
 }
@@ -31,6 +37,8 @@ export interface PropertyInfo {
 	inheritedFrom?: string
 	/** in the diagram of a view or a role: what its row says instead of its type ('' nothing, readExp when it has one) */
 	note?: string
+	/** another name shown for it (the diagram of a source: its column) */
+	label?: string
 	type?: string
 	required?: boolean
 	autoIncrement?: boolean
@@ -164,8 +172,8 @@ const CHAR = 7.2
 
 /** The size of an entity's box: its name and, unless compact, a row per property; check: a check before the name (the wizard) */
 export const boxSize = (entity: EntityInfo, compact: boolean, check = false): { width: number, height: number } => {
-	const title = (entity.name.length + (basesOf(entity.extends).length ? basesOf(entity.extends).join(', ').length + 3 : 0)) * 8 + 24 + (check ? 18 : 0) + (entity.abstract ? 64 : 0) + (entity.via ? (entity.via.length + 4) * 6.5 : 0) + (entity.tags ? (entity.tags.length + 3) * 6 : 0)
-	const rows = compact ? [] : (entity.properties ?? []).map(p => (p.name.length + 2 + typeText(p).length) * CHAR + 44)
+	const title = ((entity.label ?? entity.name).length + (entity.mark ? 4 : 0) + (basesOf(entity.extends).length ? basesOf(entity.extends).join(', ').length + 3 : 0)) * 8 + 24 + (check ? 18 : 0) + (entity.abstract ? 64 : 0) + (entity.via ? (entity.via.length + 4) * 6.5 : 0) + (entity.tags ? (entity.tags.length + 3) * 6 : 0)
+	const rows = compact ? [] : (entity.properties ?? []).map(p => ((p.label ?? p.name).length + 2 + typeText(p).length) * CHAR + 44)
 	return { width: Math.ceil(Math.max(140, title, ...rows)), height: HEADER + (compact ? 0 : Math.max(1, entity.properties?.length ?? 0) * ROW + 6) }
 }
 

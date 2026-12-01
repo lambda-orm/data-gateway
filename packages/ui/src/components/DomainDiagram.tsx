@@ -59,6 +59,13 @@ export interface DomainDiagramProps {
 	fieldNotes?: Record<string, Record<string, string>>
 	/** What a view or a role says of each entity, in its header (write · readExp · writeExp; filter): none, nothing */
 	entityTags?: Record<string, string>
+	/**
+	 * Other names shown for the entities and their properties (the diagram of a source: its tables and columns); their
+	 * names are still their keys, and the search finds both
+	 */
+	labels?: { entities?: Record<string, string>, fields?: Record<string, Record<string, string>> }
+	/** The entities compared with their database (docs/SOURCE.md §5.1): missing there, or differs, with what differs */
+	marks?: Record<string, { mark: 'missing' | 'differs', differences: string[] }>
 	/** What brings an entity that isn't named (a view or a role): a pattern (Case*) or childs: Orders, said in its header */
 	via?: Record<string, string>
 	/** The child entities of one (λORM's childs, docs/VIEWS.md §3): its + offers to choose them all at once */
@@ -94,8 +101,8 @@ interface View { x: number, y: number, k: number }
 
 /** The colours are in the drawing (not in CSS): the exported SVG and PNG look the same as the screen */
 const PALETTES = {
-	light: { canvas: '#f6f7f9', box: '#ffffff', header: '#e8eefc', abstractHeader: '#efe9fb', abstractBorder: '#8b7fb0', border: '#9aa4b2', text: '#1d1f23', muted: '#6b7280', pk: '#b54708', fk: '#2563eb', line: '#7c8594', accent: '#2563eb' },
-	dark: { canvas: '#16181d', box: '#1e2128', header: '#263049', abstractHeader: '#2e2942', abstractBorder: '#8f84b8', border: '#4a515c', text: '#e6e8eb', muted: '#9aa1ab', pk: '#f5b971', fk: '#6ea0ff', line: '#7d8590', accent: '#6ea0ff' }
+	light: { canvas: '#f6f7f9', box: '#ffffff', header: '#e8eefc', abstractHeader: '#efe9fb', abstractBorder: '#8b7fb0', border: '#9aa4b2', text: '#1d1f23', muted: '#6b7280', pk: '#b54708', fk: '#2563eb', line: '#7c8594', accent: '#2563eb', missing: '#c62828', differs: '#b54708' },
+	dark: { canvas: '#16181d', box: '#1e2128', header: '#263049', abstractHeader: '#2e2942', abstractBorder: '#8f84b8', border: '#4a515c', text: '#e6e8eb', muted: '#9aa1ab', pk: '#f5b971', fk: '#6ea0ff', line: '#7d8590', accent: '#6ea0ff', missing: '#ff7b72', differs: '#f5b971' }
 }
 const MONO = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace'
 const SANS = 'system-ui, -apple-system, "Segoe UI", sans-serif'
@@ -161,17 +168,20 @@ const Box: React.FC<{
 	// an abstract one (no table, only what others extend): its own header, a dashed border, «abstract»
 	const abstract = !!entity.abstract
 	const header = abstract ? colors.abstractHeader : colors.header
-	const border = focused ? colors.accent : abstract ? colors.abstractBorder : colors.border
-	// brought by a pattern or by childs, not named: a dashed border too, and what brings it in its header
-	const dash = abstract || entity.via ? '5 3' : undefined
+	const marked = entity.mark === 'missing' ? colors.missing : entity.mark === 'differs' ? colors.differs : undefined
+	const border = focused ? colors.accent : marked ?? (abstract ? colors.abstractBorder : colors.border)
+	// brought by a pattern or by childs, not named: a dashed border too, and what brings it in its header; missing in its
+	// database too (docs/SOURCE.md §5.1)
+	const dash = abstract || entity.via || entity.mark === 'missing' ? '5 3' : undefined
+	const shownName = entity.label ?? entity.name
 	return (
 		<g transform={`translate(${at.x},${at.y})`} className={`lw-entity ${abstract ? 'lw-abstract' : ''} ${onPointerDown ? 'lw-movable' : ''}`} data-entity={entity.name} onClick={onClick} onDoubleClick={onDoubleClick} onPointerDown={onPointerDown}>
-			<title>{abstract ? `${entity.name} (abstract)` : entity.via ? `${entity.name} (${entity.via})` : entity.name}</title>
-			<rect width={width} height={height} rx={6} fill={colors.box} stroke={border} strokeWidth={focused ? 2 : 1} strokeDasharray={dash} />
+			<title>{abstract ? `${entity.name} (abstract)` : entity.via ? `${entity.name} (${entity.via})` : entity.label && entity.label !== entity.name ? `${entity.label} (${entity.name})` : entity.name}{entity.markText ? `\n${entity.markText}` : ''}</title>
+			<rect width={width} height={height} rx={6} fill={colors.box} stroke={border} strokeWidth={focused || marked ? 2 : 1} strokeDasharray={dash} />
 			<rect width={width} height={HEADER} rx={6} fill={header} />
 			{!compact && <rect y={HEADER - 6} width={width} height={6} fill={header} />}
 			{!compact && <line x1={0} x2={width} y1={HEADER} y2={HEADER} stroke={colors.border} />}
-			<rect width={width} height={height} rx={6} fill="none" stroke={border} strokeWidth={focused ? 2 : 1} strokeDasharray={dash} />
+			<rect width={width} height={height} rx={6} fill="none" stroke={border} strokeWidth={focused || marked ? 2 : 1} strokeDasharray={dash} />
 			{onToggleAll && (
 				<g role="checkbox" aria-checked={!!allChosen} aria-label={`${entity.name}: ${allLabel ?? 'all properties'}`} className="lw-field-row"
 					onPointerDown={e => e.stopPropagation()} onClick={e => { e.stopPropagation(); onToggleAll() }} onDoubleClick={e => e.stopPropagation()}>
@@ -182,7 +192,8 @@ const Box: React.FC<{
 			)}
 			{onSelect && <rect className="lw-box-header" role="button" aria-label={`${entity.name}: header`} x={onToggleAll ? 26 : 0} y={0} width={width - (onToggleAll ? 26 : 0) - (onAddRelated ? 44 : 24)} height={HEADER} fill="transparent" onClick={() => onSelect()} />}
 			<text x={onToggleAll ? 28 : 10} y={17} fontFamily={SANS} fontSize={13} fontWeight={700} fontStyle={entity.abstract ? 'italic' : undefined} fill={colors.text} pointerEvents={onSelect ? 'none' : undefined}>
-				{entity.name}{basesOf(entity.extends).length > 0 && <tspan fill={colors.muted} fontWeight={400}> : {basesOf(entity.extends).join(', ')}</tspan>}
+				{entity.mark && <tspan className={`lw-entity-mark lw-mark-${entity.mark}`} fill={marked}>{entity.mark === 'missing' ? '⊖ ' : '△ '}</tspan>}
+				{shownName}{basesOf(entity.extends).length > 0 && <tspan fill={colors.muted} fontWeight={400}> : {basesOf(entity.extends).join(', ')}</tspan>}
 				{abstract && <tspan fill={colors.abstractBorder} fontWeight={400} fontStyle="normal" fontSize={10}> «abstract»</tspan>}
 				{entity.tags && <tspan className="lw-entity-tags" fill={colors.accent} fontWeight={400} fontSize={10}> {entity.tags}</tspan>}
 				{entity.via && <tspan className="lw-entity-via" fill={colors.muted} fontWeight={400} fontStyle="italic" fontSize={11}> ‹{entity.via}›</tspan>}
@@ -204,7 +215,7 @@ const Box: React.FC<{
 								<rect x={9} y={y - 10} width={12} height={12} rx={2} fill={on ? colors.accent : colors.box} stroke={on ? colors.accent : colors.border} />
 								{on && <path d={`M11.5 ${y - 4}l2.5 2.5 4.5 -5`} fill="none" stroke="#fff" strokeWidth={1.8} />}
 							</g>
-							<text x={32} y={y} fill={tag === 'PK' ? colors.pk : tag === 'FK' ? colors.fk : colors.text} fontWeight={property.required ? 700 : 400}>{property.name}</text>
+							<text x={32} y={y} fill={tag === 'PK' ? colors.pk : tag === 'FK' ? colors.fk : colors.text} fontWeight={property.required ? 700 : 400}>{property.label ?? property.name}</text>
 							<text x={width - 8} y={y} textAnchor="end" fill={colors.muted}>{typeText(property)}</text>
 						</g>
 					)
@@ -212,7 +223,7 @@ const Box: React.FC<{
 				return (
 					<g key={property.name} fontFamily={MONO} fontSize={12}>
 						{tag && <text x={8} y={y} fontSize={9} fontWeight={700} fill={tag === 'PK' ? colors.pk : colors.fk}>{tag}</text>}
-						<text x={32} y={y} fill={foreignKeys?.has(property.name) ? colors.fk : colors.text} fontWeight={property.required ? 700 : 400}>{property.name}</text>
+						<text x={32} y={y} fill={foreignKeys?.has(property.name) ? colors.fk : colors.text} fontWeight={property.required ? 700 : 400}>{property.label ?? property.name}</text>
 						<text x={width - 8} y={y} textAnchor="end" fill={colors.muted}>{typeText(property)}</text>
 					</g>
 				)
@@ -472,15 +483,28 @@ export const DomainDiagram: React.FC<DomainDiagramProps> = props => {
 	const viaKey = JSON.stringify(props.via ?? null)
 	const notesKey = JSON.stringify(props.fieldNotes ?? null)
 	const tagsKey = JSON.stringify(props.entityTags ?? null)
+	const labelsKey = JSON.stringify(props.labels ?? null)
+	const marksKey = JSON.stringify(props.marks ?? null)
 	const visibleKey = [...visible].join('\n')
 	const entityKeep = useMemo(() => namePattern(entityFilter), [entityFilter])
 	// a pattern in the model (not fixed entities): every entity of the domain it finds, not only the neighbours
-	const shownEntities = useMemo(() => domain?.entities.filter(e => (entityFilter && !only ? true : visible.has(e.name)) && entityKeep(e.name)).map(detailed).map(e => ({
+	// the search finds an entity by its name or by the one shown (its table)
+	const shownEntities = useMemo(() => domain?.entities.filter(e => (entityFilter && !only ? true : visible.has(e.name)) && (entityKeep(e.name) || (!!props.labels?.entities?.[e.name] && entityKeep(props.labels.entities[e.name])))).map(detailed).map(e => ({
 		...e,
+		...(props.labels?.entities?.[e.name] ? { label: props.labels.entities[e.name] } : {}),
+		...(props.marks?.[e.name] ? { mark: props.marks[e.name].mark, markText: props.marks[e.name].differences.join('\n') } : {}),
 		...(props.via?.[e.name] ? { via: props.via[e.name] } : {}),
 		...(props.entityTags?.[e.name] ? { tags: props.entityTags[e.name] } : {}),
-		...(props.fieldNotes ? { properties: (e.properties ?? []).map(p => ({ ...p, note: props.fieldNotes![e.name]?.[p.name] ?? '' })) } : {})
-	})) ?? [], [domain, visibleKey, detailed, viaKey, notesKey, tagsKey, entityKeep, onlyKey])
+		...(props.fieldNotes || props.labels?.fields?.[e.name]
+			? {
+					properties: (e.properties ?? []).map(p => ({
+						...p,
+						...(props.fieldNotes ? { note: props.fieldNotes[e.name]?.[p.name] ?? '' } : {}),
+						...(props.labels?.fields?.[e.name]?.[p.name] ? { label: props.labels.fields[e.name][p.name] } : {})
+					}))
+				}
+			: {})
+	})) ?? [], [domain, visibleKey, detailed, viaKey, notesKey, tagsKey, labelsKey, marksKey, entityKeep, onlyKey])
 	// the related tables of each entity not in the diagram yet, with what relates them (relations, an inheritance)
 	const outside = useMemo(() => {
 		const map = new Map<string, Map<string, string[]>>()
