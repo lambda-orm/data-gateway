@@ -123,31 +123,36 @@ describe('OptionsForm', () => {
 	})
 })
 
-describe('the options and the data in the workbench', () => {
-	test('the options in one line; Edit opens them in a dialog, as a form or JSON', async () => {
+describe('the data, the options and the result of the workbench, as tabs', () => {
+	test('Data, Options and Result as tabs under the query: Result first; the options as a form or JSON in their tab', async () => {
 		const { QueryWorkbench } = await import('../src/components/QueryWorkbench')
 		render(<QueryWorkbench api={new ChoicesApi()} history={false} initial={{ options: '{"stage":"test","chunkSize":500}' }} />)
-		expect(await screen.findByText('stage: test · chunk size: 500')).toBeTruthy()
-		fireEvent.click(screen.getByRole('button', { name: 'edit' }))
-		const dialog = await screen.findByRole('dialog', { name: 'options' })
-		expect(dialog).toBeTruthy()
+		const tab = (name: RegExp) => screen.getByRole('button', { name })
+		await waitFor(() => expect(tab(/^result/i).getAttribute('aria-pressed')).toBe('true'))
+		// the options say they are set
+		expect(tab(/^options/i).textContent).toBe('options •')
+		fireEvent.click(tab(/^options/i))
 		expect(screen.getByRole('radio', { name: 'form' })).toBeTruthy()
 		expect(screen.getByRole('radio', { name: 'JSON' })).toBeTruthy()
 		fireEvent.change(screen.getByLabelText('options · chunk size'), { target: { value: '' } })
-		fireEvent.click(screen.getByRole('button', { name: 'done' }))
-		expect(screen.queryByRole('dialog')).toBeNull()
-		expect(screen.getByText('stage: test')).toBeTruthy()
+		// the data: its editor, whole
+		fireEvent.click(tab(/^data/i))
+		expect(screen.getByRole('textbox', { name: 'data' })).toBeTruthy()
+		expect(screen.queryByRole('radio', { name: 'form' })).toBeNull()
 	})
 
-	test('the data folds while empty and opens when something fills it', async () => {
+	test('the panel folds to its tabs (more room for the query) and its height is dragged or set with the arrows; an action unfolds it on Result', async () => {
 		const { QueryWorkbench } = await import('../src/components/QueryWorkbench')
-		const { container } = render(<QueryWorkbench api={new ChoicesApi()} history={false} />)
-		await screen.findByText('none: the defaults')
-		const data = container.querySelector('details.lw-data') as HTMLDetailsElement
-		expect(data.open).toBe(false)
-		expect(screen.queryByRole('textbox', { name: 'data' })).toBeNull()
-		// a query whose data has something (a saved one, the history): open
-		render(<QueryWorkbench api={new ChoicesApi()} history={false} initial={{ data: '{"id":1}' }} />)
-		await waitFor(() => expect([...document.querySelectorAll('details.lw-data')].some(d => (d as HTMLDetailsElement).open)).toBe(true))
+		render(<QueryWorkbench api={new ChoicesApi()} history={false} initial={{ query: 'Products.map(p => p.name)' }} />)
+		const separator = await screen.findByRole('separator', { name: /height/ })
+		const before = Number(separator.getAttribute('aria-valuenow'))
+		fireEvent.keyDown(separator, { key: 'ArrowUp' })
+		expect(Number(screen.getByRole('separator').getAttribute('aria-valuenow'))).toBe(before + 30)
+		fireEvent.click(screen.getByRole('button', { name: 'fold' }))
+		expect(screen.queryByRole('separator')).toBeNull()
+		expect(screen.queryByRole('button', { name: 'execute' })).toBeNull()
+		// Ctrl+Enter runs it: the panel unfolds on Result
+		fireEvent.click(screen.getByRole('button', { name: 'unfold' }))
+		await waitFor(() => expect(screen.getByRole('button', { name: 'execute' })).toBeTruthy())
 	})
 })

@@ -2,6 +2,9 @@
 
 ### Unreleased
 
+- The query has the room of its tab: Data, Options and Result as tabs under it, in a panel that folds and is resized;
+  its functions and its parameters in their colors (`@lambdaorm/ui`).
+
 - The node of the Administration with what the gateway adds to the roles of λORM of each schema says **Roles by
   schema**; Help of the form of a role opens the page of the roles in the wiki.
 
