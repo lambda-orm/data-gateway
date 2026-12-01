@@ -16,8 +16,10 @@ afterEach(cleanup)
 
 describe('the options as fields', () => {
 	test('read: the known ones as fields, the others kept; an invalid text says so', () => {
-		const read = optionsFieldsOf('{"stage":"test","chunkSize":500,"tryAllCan":true,"headers":[["tenant","a"]],"timeout":2000,"other":{"x":1}}')
-		expect(read.fields).toEqual({ stage: 'test', view: '', chunkSize: '500', tryAllCan: 'true', headers: [['tenant', 'a']], timeout: '2000', maxIterations: '' })
+		const read = optionsFieldsOf('{"stage":"test","chunkSize":500,"tryAllCan":true,"includeNull":true,"headers":[["tenant","a"]],"timeout":2000,"other":{"x":1}}')
+		expect(read.fields).toEqual({ stage: 'test', view: '', chunkSize: '500', tryAllCan: 'true', includeNull: 'true', includeEmpty: '', headers: [['tenant', 'a']], timeout: '2000', maxIterations: '' })
+		// λORM ≥ 5: includeNull and includeEmpty, written only when said
+		expect(JSON.parse(optionsTextOf({ ...EMPTY_OPTIONS, includeNull: 'true', includeEmpty: 'false' }))).toEqual({ includeNull: true, includeEmpty: false })
 		expect(read.extra).toEqual({ other: { x: 1 } })
 		// the view: one of those of the roles of the credential (data-gateway 4.4)
 		expect(optionsFieldsOf('{"view":"public"}').fields.view).toBe('public')
@@ -135,6 +137,9 @@ describe('the data, the options and the result of the workbench, as tabs', () =>
 		expect(screen.getByRole('radio', { name: 'form' })).toBeTruthy()
 		expect(screen.getByRole('radio', { name: 'JSON' })).toBeTruthy()
 		fireEvent.change(screen.getByLabelText('options · chunk size'), { target: { value: '' } })
+		// keep the properties null of a read (λORM ≥ 5)
+		fireEvent.change(screen.getByLabelText('options · keep null'), { target: { value: 'true' } })
+		expect(screen.getByLabelText('options · keep empty')).toBeTruthy()
 		// the data: its editor, whole
 		fireEvent.click(tab(/^data/i))
 		expect(screen.getByRole('textbox', { name: 'data' })).toBeTruthy()

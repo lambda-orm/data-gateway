@@ -10,6 +10,9 @@ export interface OptionsFields {
 	chunkSize: string
 	/** '' (the default), 'true' or 'false' */
 	tryAllCan: '' | 'true' | 'false'
+	/** λORM ≥ 5: a read keeps the properties null (includeNull) or "" / [] (includeEmpty) */
+	includeNull: '' | 'true' | 'false'
+	includeEmpty: '' | 'true' | 'false'
 	/** name and value of each header */
 	headers: [string, string][]
 	/** scripts only */
@@ -17,9 +20,9 @@ export interface OptionsFields {
 	maxIterations: string
 }
 
-export const EMPTY_OPTIONS: OptionsFields = { stage: '', view: '', chunkSize: '', tryAllCan: '', headers: [], timeout: '', maxIterations: '' }
+export const EMPTY_OPTIONS: OptionsFields = { stage: '', view: '', chunkSize: '', tryAllCan: '', includeNull: '', includeEmpty: '', headers: [], timeout: '', maxIterations: '' }
 
-const KNOWN = ['stage', 'view', 'chunkSize', 'tryAllCan', 'headers', 'timeout', 'maxIterations']
+const KNOWN = ['stage', 'view', 'chunkSize', 'tryAllCan', 'includeNull', 'includeEmpty', 'headers', 'timeout', 'maxIterations']
 const NUMBERS = ['chunkSize', 'timeout', 'maxIterations'] as const
 
 /** A whole number greater than 0, written as such (an empty field is valid: no option) */
@@ -43,6 +46,8 @@ export const optionsFieldsOf = (text: string): { fields: OptionsFields, extra: R
 			view: textOf(o.view),
 			chunkSize: textOf(o.chunkSize),
 			tryAllCan: o.tryAllCan === true ? 'true' : o.tryAllCan === false ? 'false' : '',
+			includeNull: o.includeNull === true ? 'true' : o.includeNull === false ? 'false' : '',
+			includeEmpty: o.includeEmpty === true ? 'true' : o.includeEmpty === false ? 'false' : '',
 			headers,
 			timeout: textOf(o.timeout),
 			maxIterations: textOf(o.maxIterations)
@@ -64,6 +69,8 @@ export const optionsTextOf = (fields: OptionsFields, extra: Record<string, unkno
 		if (value && validCount(value)) options[key] = Number(value)
 	}
 	if (fields.tryAllCan) options.tryAllCan = fields.tryAllCan === 'true'
+	if (fields.includeNull) options.includeNull = fields.includeNull === 'true'
+	if (fields.includeEmpty) options.includeEmpty = fields.includeEmpty === 'true'
 	const headers = fields.headers.filter(([name]) => name.trim()).map(([name, value]) => [name.trim(), value])
 	if (headers.length) options.headers = headers
 	return Object.keys(options).length ? JSON.stringify(options, null, 2) : '{}'
