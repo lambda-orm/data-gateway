@@ -1,4 +1,5 @@
-import React, { useEffect, useRef, useState } from 'react'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
+import { queryTokens } from '../domain/queryTokens'
 import type * as Monaco from 'monaco-editor'
 import { EditorMarker } from '../domain/workspace'
 import { loadMonaco } from '../infrastructure/monaco/monacoSetup'
@@ -17,7 +18,7 @@ export interface CodeEditorProps {
 	/** λORM errors to mark in the text */
 	markers?: EditorMarker[]
 	/** parts of the text colored apart (1-based): the functions and the parameters of a query (queryTokens) */
-	decorations?: { kind: 'function' | 'parameter', line: number, startColumn: number, endColumn: number }[]
+	decorations?: { kind: 'clause' | 'function' | 'parameter', line: number, startColumn: number, endColumn: number }[]
 	/** Ctrl/Cmd+Enter */
 	onRun?: () => void
 	height?: number | string
@@ -200,16 +201,19 @@ export const CodeEditor: React.FC<CodeEditorProps> = ({ value, onChange, languag
 	}, [markers, ready])
 
 	// the functions and the parameters of a query in their colors (styles.css: lw-tok-function, lw-tok-parameter)
+	// a query or a script of λORM without its own: its clauses and functions (and the parameters of a query) as they are
 	const decorated = useRef<string[]>([])
+	const lambdaText = lambda && (language === 'typescript' || language === 'javascript')
+	const shown = useMemo(() => decorations ?? (lambdaText ? queryTokens(value, [], language === 'typescript') : undefined), [decorations, lambdaText, value, language])
 	useEffect(() => {
 		const instance = editor.current
 		const monaco = monacoRef.current
-		if (!instance || !monaco || !decorations) return
-		decorated.current = instance.deltaDecorations(decorated.current, decorations.map(d => ({
+		if (!instance || !monaco || !shown) return
+		decorated.current = instance.deltaDecorations(decorated.current, shown.map(d => ({
 			range: new monaco.Range(d.line, d.startColumn, d.line, d.endColumn),
-			options: { inlineClassName: d.kind === 'function' ? 'lw-tok-function lw-tok-strong' : 'lw-tok-parameter' }
+			options: { inlineClassName: d.kind === 'clause' ? 'lw-tok-clause' : d.kind === 'function' ? 'lw-tok-function lw-tok-strong' : 'lw-tok-parameter' }
 		})))
-	}, [decorations, ready])
+	}, [shown, ready])
 
 	useEffect(() => {
 		monacoRef.current?.editor.setTheme(theme === 'dark' ? 'vs-dark' : 'vs')
