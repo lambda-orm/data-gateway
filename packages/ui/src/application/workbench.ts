@@ -32,7 +32,8 @@ const errorOf = (error: any): ResultError => ({
 	message: error?.message ?? String(error),
 	status: Number.isInteger(error?.status) ? error.status : undefined,
 	code: error?.code,
-	suggestions: Array.isArray(error?.suggestions) && error.suggestions.length > 0 ? error.suggestions : undefined
+	suggestions: Array.isArray(error?.suggestions) && error.suggestions.length > 0 ? error.suggestions : undefined,
+	...(error?.details && typeof error.details === 'object' ? { details: error.details } : {})
 })
 
 /**

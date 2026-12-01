@@ -586,3 +586,5 @@ button.lw-badge-link:hover { color: var(--lw-fg); border-color: var(--lw-accent)
 .lw-tok-parameter { color: var(--lw-tok-parameter) !important; font-weight: 600; }
 .lw-tok-strong { font-weight: 500; }
 .lw-editor .lw-tok-function { color: var(--lw-tok-function) !important; }
+/* a refusal by the role of who calls: what it can't, and how to go on */
+.lw-notice.lw-forbidden { border-left: 3px solid var(--lw-warn, #b54708); }

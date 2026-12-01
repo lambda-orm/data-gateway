@@ -95,7 +95,9 @@ export const problemText = (error: unknown, m: ExplorerMessages): string => {
 		case 'invalidFile': return m.invalidFile
 		}
 	}
-	return (error as any)?.message ?? String(error)
+	const message = (error as any)?.message ?? String(error)
+	// refused by the role of who calls: said plainly, before what the gateway says
+	return (error as any)?.status === 403 ? `${m.forbidden}: ${message}` : message
 }
 
 /** How many levels a tree is inside another (the schemas, under the node Schemas of a connection): its rows go that far in */
