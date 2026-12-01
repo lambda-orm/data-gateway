@@ -13,6 +13,10 @@ export interface OptionsMessages {
 	chunkSizeHint: string
 	tryAllCan: string
 	tryAllCanHint: string
+	includeNull: string
+	includeNullHint: string
+	includeEmpty: string
+	includeEmptyHint: string
 	byDefault: string
 	yes: string
 	no: string
@@ -42,7 +46,7 @@ const en: OptionsMessages = {
 	stage: 'stage', stageHint: 'where it runs: a stage of the schema; empty, its default one',
 	view: 'view', viewHint: 'what of the domain it sees: one of the views of your roles; empty, the one of your roles',
 	chunkSize: 'chunk size', chunkSizeHint: 'rows per batch of a bulk operation: a whole number greater than 0; empty, all at once',
-	tryAllCan: 'try all it can', tryAllCanHint: 'go on when a sentence fails; empty, the default (stop)',
+	tryAllCan: 'try all it can', tryAllCanHint: 'go on when a sentence fails; empty, the default (stop)', includeNull: 'keep null', includeNullHint: 'a read keeps the properties whose value is null; empty, the default (left out)', includeEmpty: 'keep empty', includeEmptyHint: 'a read keeps the properties whose value is "" or [] (an include without rows); empty, the default (left out)',
 	byDefault: '(default)', yes: 'yes', no: 'no',
 	headers: 'headers', headersHint: 'pairs of name and value that go with the query',
 	addHeader: 'add a header', headerName: 'name', headerValue: 'value', removeHeader: 'remove the header',
@@ -62,7 +66,7 @@ const MESSAGES: Record<Locale, OptionsMessages> = {
 		stage: 'stage', stageHint: 'dónde se ejecuta: un stage del esquema; vacío, el de por defecto',
 		view: 'view', viewHint: 'qué ve del dominio: una de las vistas de tus roles; vacío, la de tus roles',
 		chunkSize: 'tamaño de lote', chunkSizeHint: 'filas por lote de una operación masiva: un entero mayor que 0; vacío, todo junto',
-		tryAllCan: 'intentar todo lo posible', tryAllCanHint: 'seguir cuando falla una sentencia; vacío, lo de por defecto (frenar)',
+		tryAllCan: 'intentar todo lo posible', tryAllCanHint: 'seguir cuando falla una sentencia; vacío, lo de por defecto (frenar)', includeNull: 'conservar null', includeNullHint: 'una lectura conserva las propiedades con null; vacío, lo de por defecto (se omiten)', includeEmpty: 'conservar vacíos', includeEmptyHint: 'una lectura conserva las propiedades con "" o [] (un include sin filas); vacío, lo de por defecto (se omiten)',
 		byDefault: '(por defecto)', yes: 'sí', no: 'no',
 		headers: 'cabeceras', headersHint: 'pares de nombre y valor que viajan con la consulta',
 		addHeader: 'agregar una cabecera', headerName: 'nombre', headerValue: 'valor', removeHeader: 'quitar la cabecera',
@@ -79,7 +83,7 @@ const MESSAGES: Record<Locale, OptionsMessages> = {
 		stage: 'stage', stageHint: 'onde roda: um stage do esquema; vazio, o padrão',
 		view: 'view', viewHint: 'o que vê do domínio: uma das views dos seus papéis; vazio, a dos seus papéis',
 		chunkSize: 'tamanho do lote', chunkSizeHint: 'linhas por lote de uma operação em massa: um inteiro maior que 0; vazio, tudo de uma vez',
-		tryAllCan: 'tentar tudo o possível', tryAllCanHint: 'continuar quando uma sentença falha; vazio, o padrão (parar)',
+		tryAllCan: 'tentar tudo o possível', tryAllCanHint: 'continuar quando uma sentença falha; vazio, o padrão (parar)', includeNull: 'manter null', includeNullHint: 'uma leitura mantém as propriedades com null; vazio, o padrão (omitidas)', includeEmpty: 'manter vazios', includeEmptyHint: 'uma leitura mantém as propriedades com "" ou [] (um include sem linhas); vazio, o padrão (omitidas)',
 		byDefault: '(padrão)', yes: 'sim', no: 'não',
 		headers: 'cabeçalhos', headersHint: 'pares de nome e valor que vão com a consulta',
 		addHeader: 'adicionar um cabeçalho', headerName: 'nome', headerValue: 'valor', removeHeader: 'remover o cabeçalho',
@@ -96,7 +100,7 @@ const MESSAGES: Record<Locale, OptionsMessages> = {
 		stage: 'stage', stageHint: 'où elle s’exécute : un stage du schéma ; vide, celui par défaut',
 		view: 'view', viewHint: 'ce qu’elle voit du domaine : une des vues de vos rôles ; vide, celle de vos rôles',
 		chunkSize: 'taille de lot', chunkSizeHint: 'lignes par lot d’une opération en masse : un entier supérieur à 0 ; vide, tout d’un coup',
-		tryAllCan: 'tenter tout le possible', tryAllCanHint: 'continuer quand une instruction échoue ; vide, par défaut (s’arrêter)',
+		tryAllCan: 'tenter tout le possible', tryAllCanHint: 'continuer quand une instruction échoue ; vide, par défaut (s’arrêter)', includeNull: 'garder null', includeNullHint: 'une lecture garde les propriétés à null ; vide, le défaut (omises)', includeEmpty: 'garder les vides', includeEmptyHint: 'une lecture garde les propriétés à "" ou [] (un include sans lignes) ; vide, le défaut (omises)',
 		byDefault: '(par défaut)', yes: 'oui', no: 'non',
 		headers: 'en-têtes', headersHint: 'paires de nom et valeur qui accompagnent la requête',
 		addHeader: 'ajouter un en-tête', headerName: 'nom', headerValue: 'valeur', removeHeader: 'retirer l’en-tête',
@@ -113,7 +117,7 @@ const MESSAGES: Record<Locale, OptionsMessages> = {
 		stage: 'stage', stageHint: 'dove viene eseguita: uno stage dello schema; vuoto, quello predefinito',
 		view: 'view', viewHint: 'cosa vede del dominio: una delle viste dei tuoi ruoli; vuoto, quella dei tuoi ruoli',
 		chunkSize: 'dimensione del blocco', chunkSizeHint: 'righe per blocco di un’operazione massiva: un intero maggiore di 0; vuoto, tutto insieme',
-		tryAllCan: 'tentare tutto il possibile', tryAllCanHint: 'continuare quando un’istruzione fallisce; vuoto, il predefinito (fermarsi)',
+		tryAllCan: 'tentare tutto il possibile', tryAllCanHint: 'continuare quando un’istruzione fallisce; vuoto, il predefinito (fermarsi)', includeNull: 'mantieni null', includeNullHint: 'una lettura mantiene le proprietà con null; vuoto, il predefinito (omesse)', includeEmpty: 'mantieni vuoti', includeEmptyHint: 'una lettura mantiene le proprietà con "" o [] (un include senza righe); vuoto, il predefinito (omesse)',
 		byDefault: '(predefinito)', yes: 'sì', no: 'no',
 		headers: 'intestazioni', headersHint: 'coppie di nome e valore che accompagnano la query',
 		addHeader: 'aggiungi un’intestazione', headerName: 'nome', headerValue: 'valore', removeHeader: 'rimuovi l’intestazione',
@@ -130,7 +134,7 @@ const MESSAGES: Record<Locale, OptionsMessages> = {
 		stage: 'Stage', stageHint: 'wo sie läuft: eine Stage des Schemas; leer, die Standard-Stage',
 		view: 'View', viewHint: 'was sie von der Domäne sieht: eine der Views Ihrer Rollen; leer, die Ihrer Rollen',
 		chunkSize: 'Blockgröße', chunkSizeHint: 'Zeilen pro Block einer Massenoperation: eine ganze Zahl größer als 0; leer, alles auf einmal',
-		tryAllCan: 'so viel wie möglich versuchen', tryAllCanHint: 'weitermachen, wenn eine Anweisung fehlschlägt; leer, der Standard (anhalten)',
+		tryAllCan: 'so viel wie möglich versuchen', tryAllCanHint: 'weitermachen, wenn eine Anweisung fehlschlägt; leer, der Standard (anhalten)', includeNull: 'null behalten', includeNullHint: 'ein Lesen behält die Eigenschaften mit null; leer, der Standard (weggelassen)', includeEmpty: 'Leere behalten', includeEmptyHint: 'ein Lesen behält die Eigenschaften mit "" oder [] (ein include ohne Zeilen); leer, der Standard (weggelassen)',
 		byDefault: '(Standard)', yes: 'ja', no: 'nein',
 		headers: 'Header', headersHint: 'Paare aus Name und Wert, die mit der Abfrage gesendet werden',
 		addHeader: 'Header hinzufügen', headerName: 'Name', headerValue: 'Wert', removeHeader: 'Header entfernen',
@@ -147,7 +151,7 @@ const MESSAGES: Record<Locale, OptionsMessages> = {
 		stage: 'stage', stageHint: 'waar ze draait: een stage van het schema; leeg, de standaard',
 		view: 'view', viewHint: 'wat ze van het domein ziet: een van de views van je rollen; leeg, die van je rollen',
 		chunkSize: 'blokgrootte', chunkSizeHint: 'rijen per blok van een bulkbewerking: een geheel getal groter dan 0; leeg, alles tegelijk',
-		tryAllCan: 'alles proberen wat kan', tryAllCanHint: 'doorgaan als een opdracht mislukt; leeg, de standaard (stoppen)',
+		tryAllCan: 'alles proberen wat kan', tryAllCanHint: 'doorgaan als een opdracht mislukt; leeg, de standaard (stoppen)', includeNull: 'null behouden', includeNullHint: 'een lezing behoudt de eigenschappen met null; leeg, de standaard (weggelaten)', includeEmpty: 'lege behouden', includeEmptyHint: 'een lezing behoudt de eigenschappen met "" of [] (een include zonder rijen); leeg, de standaard (weggelaten)',
 		byDefault: '(standaard)', yes: 'ja', no: 'nee',
 		headers: 'headers', headersHint: 'paren van naam en waarde die met de query meegaan',
 		addHeader: 'een header toevoegen', headerName: 'naam', headerValue: 'waarde', removeHeader: 'de header verwijderen',
@@ -164,7 +168,7 @@ const MESSAGES: Record<Locale, OptionsMessages> = {
 		stage: 'stage', stageHint: 'on s’executa: un stage de l’esquema; buit, el per defecte',
 		view: 'view', viewHint: 'què veu del domini: una de les vistes dels teus rols; buit, la dels teus rols',
 		chunkSize: 'mida del lot', chunkSizeHint: 'files per lot d’una operació massiva: un enter més gran que 0; buit, tot de cop',
-		tryAllCan: 'intentar tot el possible', tryAllCanHint: 'continuar quan falla una sentència; buit, el per defecte (aturar-se)',
+		tryAllCan: 'intentar tot el possible', tryAllCanHint: 'continuar quan falla una sentència; buit, el per defecte (aturar-se)', includeNull: 'conservar null', includeNullHint: 'una lectura conserva les propietats amb null; buit, el per defecte (s’ometen)', includeEmpty: 'conservar buits', includeEmptyHint: 'una lectura conserva les propietats amb "" o [] (un include sense files); buit, el per defecte (s’ometen)',
 		byDefault: '(per defecte)', yes: 'sí', no: 'no',
 		headers: 'capçaleres', headersHint: 'parells de nom i valor que viatgen amb la consulta',
 		addHeader: 'afegir una capçalera', headerName: 'nom', headerValue: 'valor', removeHeader: 'treure la capçalera',
@@ -181,7 +185,7 @@ const MESSAGES: Record<Locale, OptionsMessages> = {
 		stage: 'stage', stageHint: 'onde se executa: un stage do esquema; baleiro, o predeterminado',
 		view: 'view', viewHint: 'que ve do dominio: unha das vistas dos teus roles; baleiro, a dos teus roles',
 		chunkSize: 'tamaño do lote', chunkSizeHint: 'filas por lote dunha operación masiva: un enteiro maior que 0; baleiro, todo xunto',
-		tryAllCan: 'intentar todo o posible', tryAllCanHint: 'seguir cando falla unha sentenza; baleiro, o predeterminado (parar)',
+		tryAllCan: 'intentar todo o posible', tryAllCanHint: 'seguir cando falla unha sentenza; baleiro, o predeterminado (parar)', includeNull: 'conservar null', includeNullHint: 'unha lectura conserva as propiedades con null; baleiro, o predeterminado (omítense)', includeEmpty: 'conservar baleiros', includeEmptyHint: 'unha lectura conserva as propiedades con "" ou [] (un include sen filas); baleiro, o predeterminado (omítense)',
 		byDefault: '(predeterminado)', yes: 'si', no: 'non',
 		headers: 'cabeceiras', headersHint: 'pares de nome e valor que van coa consulta',
 		addHeader: 'engadir unha cabeceira', headerName: 'nome', headerValue: 'valor', removeHeader: 'quitar a cabeceira',
@@ -198,7 +202,7 @@ const MESSAGES: Record<Locale, OptionsMessages> = {
 		stage: 'stage', stageHint: 'non exekutatzen den: eskemaren stage bat; hutsik, lehenetsia',
 		view: 'view', viewHint: 'domeinutik zer ikusten duen: zure rolen view bat; hutsik, zure rolena',
 		chunkSize: 'sortaren tamaina', chunkSizeHint: 'eragiketa masibo baten sorta bakoitzeko errenkadak: 0 baino handiagoa den zenbaki oso bat; hutsik, dena batera',
-		tryAllCan: 'ahal den guztia saiatu', tryAllCanHint: 'jarraitu sententzia batek huts egiten duenean; hutsik, lehenetsia (gelditu)',
+		tryAllCan: 'ahal den guztia saiatu', tryAllCanHint: 'jarraitu sententzia batek huts egiten duenean; hutsik, lehenetsia (gelditu)', includeNull: 'null mantendu', includeNullHint: 'irakurketak null duten propietateak mantentzen ditu; hutsik, lehenetsia (kendu egiten dira)', includeEmpty: 'hutsak mantendu', includeEmptyHint: 'irakurketak "" edo [] duten propietateak mantentzen ditu (errenkadarik gabeko include bat); hutsik, lehenetsia (kendu egiten dira)',
 		byDefault: '(lehenetsia)', yes: 'bai', no: 'ez',
 		headers: 'goiburuak', headersHint: 'kontsultarekin doazen izen eta balio bikoteak',
 		addHeader: 'gehitu goiburu bat', headerName: 'izena', headerValue: 'balioa', removeHeader: 'kendu goiburua',

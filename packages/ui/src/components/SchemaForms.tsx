@@ -309,7 +309,8 @@ export const SchemaForms: React.FC<SchemaFormsProps> = ({ admin, theme, schema, 
 				setDraft(JSON.parse(JSON.stringify(e.details.current)))
 				setError(changedByText(e.details.changedBy, locale, m.changedMeanwhile))
 				await load()
-			} else setError(e?.details?.issues ? e.details.issues.map((i: Json) => i.message).join('; ') : e?.message ?? String(e))
+			} else if (e?.status === 403) setError(`${m.forbidden}: ${e?.message ?? String(e)}`)
+			else setError(e?.details?.issues ? e.details.issues.map((i: Json) => i.message).join('; ') : e?.message ?? String(e))
 		} finally { setBusy(false) }
 	}
 

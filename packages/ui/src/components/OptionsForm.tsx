@@ -33,6 +33,8 @@ export const optionsSummary = (text: string, locale?: string): { text: string, i
 		f.view && `${m.view}: ${f.view}`,
 		f.chunkSize && `${m.chunkSize}: ${f.chunkSize}`,
 		f.tryAllCan && `${m.tryAllCan}: ${f.tryAllCan === 'true' ? m.yes : m.no}`,
+		f.includeNull && `${m.includeNull}: ${f.includeNull === 'true' ? m.yes : m.no}`,
+		f.includeEmpty && `${m.includeEmpty}: ${f.includeEmpty === 'true' ? m.yes : m.no}`,
 		f.headers.length > 0 && format(m.headersCount, { n: f.headers.length }),
 		f.timeout && `${m.timeout}: ${f.timeout}`,
 		f.maxIterations && `${m.maxIterations}: ${f.maxIterations}`,
@@ -117,6 +119,20 @@ export const OptionsForm: React.FC<OptionsFormProps> = ({ value, onChange, api, 
 			</div>
 		)
 	}
+	// yes, no or the default (empty)
+	const flag = (key: 'tryAllCan' | 'includeNull' | 'includeEmpty', hint: string) => (
+		<div className="lw-option">
+			<span className="lw-option-label" aria-hidden="true">{m[key]}</span>
+			<div>
+				<select id={`${id}-${key}`} aria-label={`${label} · ${m[key]}`} value={fields[key]} onChange={e => set({ [key]: e.target.value as OptionsFields[typeof key] })}>
+					<option value="">{m.byDefault}</option>
+					<option value="true">{m.yes}</option>
+					<option value="false">{m.no}</option>
+				</select>
+				<div className="lw-hint">{hint}</div>
+			</div>
+		</div>
+	)
 	const headers = fields.headers
 	const setHeader = (index: number, at: 0 | 1, text: string) => set({ headers: headers.map((h, i) => i === index ? (at === 0 ? [text, h[1]] : [h[0], text]) as [string, string] : h) })
 	const extraNames = Object.keys(read.extra)
@@ -142,17 +158,10 @@ export const OptionsForm: React.FC<OptionsFormProps> = ({ value, onChange, api, 
 						{choice('stage', choices.stages, m.stageHint)}
 						{(choices.views?.length ?? 0) > 1 && choice('view', choices.views, m.viewHint)}
 						{count('chunkSize', m.chunkSizeHint)}
-						<div className="lw-option">
-							<span className="lw-option-label" aria-hidden="true">{m.tryAllCan}</span>
-							<div>
-								<select id={`${id}-tryAllCan`} aria-label={`${label} · ${m.tryAllCan}`} value={fields.tryAllCan} onChange={e => set({ tryAllCan: e.target.value as OptionsFields['tryAllCan'] })}>
-									<option value="">{m.byDefault}</option>
-									<option value="true">{m.yes}</option>
-									<option value="false">{m.no}</option>
-								</select>
-								<div className="lw-hint">{m.tryAllCanHint}</div>
-							</div>
-						</div>
+						{flag('tryAllCan', m.tryAllCanHint)}
+						{/* a read without the properties null, "" or [] (λORM ≥ 5): these keep them */}
+						{mode === 'query' && flag('includeNull', m.includeNullHint)}
+						{mode === 'query' && flag('includeEmpty', m.includeEmptyHint)}
 						{mode === 'script' && count('timeout', m.timeoutHint)}
 						{mode === 'script' && count('maxIterations', m.maxIterationsHint)}
 						<div className="lw-option">

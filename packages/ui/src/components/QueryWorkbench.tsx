@@ -18,8 +18,8 @@ import { LocalStorageHistory } from '../infrastructure/localStorageHistory'
 import { setSchemaTypings } from '../infrastructure/monaco/monacoSetup'
 import { CodeEditor } from './CodeEditor'
 import { OptionsForm, optionsSummary } from './OptionsForm'
-import { Modal } from './dialogs'
-import { optionsMessagesOf } from '../domain/optionsI18n'
+import { useFillHeight } from './useFillHeight'
+import { queryTokens } from '../domain/queryTokens'
 import { ResultViewer } from './ResultViewer'
 import { applySuggestion } from '../domain/workspace'
 
@@ -68,6 +68,17 @@ const LABELS: Record<Operation, string> = {
 
 const NONE = '\u0000none'
 
+/** the panel under the query (Data, Options, Result): its height and whether it is folded, kept in this browser */
+const DOCK_KEY = 'lambdaorm-ui:query-dock'
+const clampDock = (height: number) => Math.min(900, Math.max(120, Math.round(height)))
+const readDock = (): { height: number, folded: boolean } => {
+	try {
+		const raw = JSON.parse(localStorage.getItem(DOCK_KEY) ?? '{}')
+		return { height: typeof raw.height === 'number' ? clampDock(raw.height) : 320, folded: raw.folded === true }
+	} catch { return { height: 320, folded: false } }
+}
+const writeDock = (dock: { height: number, folded: boolean }) => { try { localStorage.setItem(DOCK_KEY, JSON.stringify(dock)) } catch { /* only a convenience */ } }
+
 export const SchemaSelector: React.FC<{ schemas: { path: string }[], value?: string, onChange: (schema: string) => void, locale?: Locale }> = ({ schemas, value, onChange, locale }) => (
 	<label className="lw-field">
 		<span>{messagesOf(locale).schema}</span>
@@ -98,9 +109,12 @@ export const QueryWorkbench: React.FC<QueryWorkbenchProps> = props => {
 	const [copied, setCopied] = useState(false)
 	// the data folds while it is empty (more room for the query); it opens when something fills it (parameters, a saved query)
 	const emptyData = (text: string) => text.replace(/\s+/g, '') === '{}' || text.trim() === ''
-	const [dataOpen, setDataOpen] = useState(() => !emptyData(s.data))
-	useEffect(() => { if (!emptyData(s.data)) setDataOpen(true) }, [s.data])
-	const [editingOptions, setEditingOptions] = useState(false)
+	// the panel under the query: Data, Options and Result as tabs; it folds to its tabs and its height is dragged
+	const [dock, setDock] = useState(readDock)
+	useEffect(() => writeDock(dock), [dock])
+	const [dockTab, setDockTab] = useState<'data' | 'options' | 'result'>('result')
+	const root = useRef<HTMLDivElement>(null)
+	const fillHeight = useFillHeight(root)
 	useEffect(() => {
 		setDomain(undefined)
 		const read = props.loadDomain ?? (api.domain ? (schema: string) => api.domain!(schema) : undefined)
@@ -146,13 +160,36 @@ export const QueryWorkbench: React.FC<QueryWorkbenchProps> = props => {
 	const queryActions = operations.filter(o => o !== 'executeScript')
 	const actions = s.mode === 'query' ? queryActions : operations.filter(o => o === 'executeScript')
 	const main: Operation = s.mode === 'query' ? 'execute' : 'executeScript'
-	const om = optionsMessagesOf(locale)
 	const summary = optionsSummary(s.options, locale)
-	const dataPreview = s.data.replace(/\s+/g, ' ').trim().slice(0, 120)
-	const run = (operation: Operation) => operation === 'parameters' ? controller.fillParameters() : controller.run(operation)
+	// the query in colors: its functions (count, upper…) and its parameters (the variables of its data) apart
+	const queryDecorations = useMemo(() => queryTokens(s.query, (domain?.entities ?? []).map(e => e.name)), [s.query, domain])
+	// an action shows its result: the panel unfolds on Result
+	const run = (operation: Operation) => {
+		// parameters fills the data: it is shown there
+		setDockTab(operation === 'parameters' ? 'data' : 'result')
+		setDock(d => d.folded ? { ...d, folded: false } : d)
+		return operation === 'parameters' ? controller.fillParameters() : controller.run(operation)
+	}
+	const startResize = (e: React.PointerEvent) => {
+		e.preventDefault()
+		const start = e.clientY
+		const from = dock.height
+		const move = (ev: PointerEvent) => { if (Number.isFinite(ev.clientY)) setDock(d => ({ ...d, height: clampDock(from + start - ev.clientY) })) }
+		const up = () => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up) }
+		window.addEventListener('pointermove', move)
+		window.addEventListener('pointerup', up)
+	}
+	const resizeByKey = (e: React.KeyboardEvent) => {
+		const step = e.key === 'ArrowUp' ? 30 : e.key === 'ArrowDown' ? -30 : 0
+		if (step) { e.preventDefault(); setDock(d => ({ ...d, height: clampDock(d.height + step) })) }
+	}
+	const dockTabButton = (key: 'data' | 'options' | 'result', label: string, mark?: boolean) => (
+		<button type="button" aria-pressed={dockTab === key} className={dockTab === key ? 'lw-active' : ''}
+			onClick={() => { setDockTab(key); setDock(d => d.folded ? { ...d, folded: false } : d) }}>{label}{mark ? ' •' : ''}</button>
+	)
 
 	return (
-		<div className={`lw-workbench lw-${theme}`}>
+		<div ref={root} className={`lw-workbench lw-query-layout lw-${theme}`} style={{ height: fillHeight ?? '75vh' }}>
 			<div className="lw-header">
 				{fixedSchema === undefined && <SchemaSelector schemas={s.schemas} value={s.schema} onChange={schema => controller.selectSchema(schema)} locale={locale} />}
 				<div className="lw-modes" role="radiogroup" aria-label="mode" title={m.mode}>
@@ -178,60 +215,75 @@ export const QueryWorkbench: React.FC<QueryWorkbenchProps> = props => {
 				{s.whoami && props.showWho !== false && <span className="lw-who">{s.whoami.name} · {s.whoami.permissions.join(', ')}{s.whoami.view ? ` · view ${s.whoami.view}` : ''}</span>}
 			</div>
 			{s.notice && <div className="lw-notice" role="alert">{localize(s.notice, m)}</div>}
-			{s.mode === 'query'
-				? <CodeEditor ariaLabel="query" language="typescript" theme={theme} value={s.query} markers={s.markers} lambda completion={suggest} triggerCharacters={['.']}
-					onChange={query => { controller.update({ query }); controller.scheduleValidation() }} onRun={() => run(main)} height={260} />
-				: <CodeEditor ariaLabel="script" language="javascript" theme={theme} value={s.script} lambda completion={suggest} triggerCharacters={['.']} onChange={script => controller.update({ script })} onRun={() => run(main)} height={300} />}
-			{/* the data, folded while it is empty: more room for the query */}
-			<details className="lw-data" open={dataOpen} onToggle={e => setDataOpen((e.currentTarget as HTMLDetailsElement).open)}>
-				<summary>
-					<span className="lw-label">{m.data}</span>
-					{!dataOpen && <code className="lw-data-preview">{dataPreview}</code>}
-				</summary>
-				{dataOpen && <CodeEditor ariaLabel="data" language="json" theme={theme} value={s.data} onChange={data => controller.update({ data })} height={110} />}
-			</details>
-			{/* the options in one line; Edit opens them as a form or JSON */}
-			<div className="lw-options-line">
-				<span className="lw-label">{m.options}</span>
-				<span className={summary.invalid ? 'lw-options-summary lw-error-text' : 'lw-options-summary'} title={summary.text}>{summary.text}</span>
-				<button type="button" onClick={() => setEditingOptions(true)}>{om.edit}</button>
-				{s.mode === 'query' && operations.includes('executeQueued') && (
-					<span className="lw-queue">
-						<input aria-label="topic" placeholder={m.topic} value={s.topic} onChange={e => controller.update({ topic: e.target.value })} />
-						<input aria-label="chunk" placeholder={m.chunk} inputMode="numeric" value={s.chunk} onChange={e => controller.update({ chunk: e.target.value })} />
-					</span>
+			{/* the query takes the room the panel under it leaves */}
+			<div className="lw-query-editor">
+				{s.mode === 'query'
+					? <CodeEditor ariaLabel="query" language="typescript" theme={theme} value={s.query} markers={s.markers} lambda completion={suggest} triggerCharacters={['.']}
+						decorations={queryDecorations} onChange={query => { controller.update({ query }); controller.scheduleValidation() }} onRun={() => run(main)} height="100%" />
+					: <CodeEditor ariaLabel="script" language="javascript" theme={theme} value={s.script} lambda completion={suggest} triggerCharacters={['.']} onChange={script => controller.update({ script })} onRun={() => run(main)} height="100%" />}
+			</div>
+			<section className={dock.folded ? 'lw-query-dock lw-folded' : 'lw-query-dock'} style={dock.folded ? undefined : { height: dock.height }} aria-label={`${m.data}, ${m.options}, ${m.resultTab}`}>
+				{!dock.folded && (
+					<div role="separator" aria-orientation="horizontal" aria-label={m.dockResize} title={m.dockResize} tabIndex={0} aria-valuenow={dock.height}
+						className="lw-query-dock-resize" onPointerDown={startResize} onKeyDown={resizeByKey} />
 				)}
-			</div>
-			{editingOptions && (
-				<Modal title={m.options} theme={theme} onClose={() => setEditingOptions(false)}>
-					<OptionsForm label={m.options} heading={false} value={s.options} onChange={options => controller.update({ options })} api={api} schema={s.schema} mode={s.mode} theme={theme} locale={locale} />
-					<div className="lw-form-actions"><button type="button" className="lw-primary" onClick={() => setEditingOptions(false)}>{om.done}</button></div>
-				</Modal>
-			)}
-			<div className="lw-actions">
-				{actions.map(operation => {
-					const { enabled, reason } = controller.available(operation)
-					return (
-						<button key={operation} className={operation === main ? 'lw-primary' : ''} disabled={!enabled || s.schema === undefined || s.running !== undefined}
-							title={enabled ? (operation === main ? m.runShortcut : undefined) : localize(reason, m)} onClick={() => run(operation)}>
-							{s.running === operation ? `${LABELS[operation]}…` : LABELS[operation]}
-						</button>
-					)
-				})}
-			</div>
-			<ResultViewer result={s.result} maxRows={maxViewRows} locale={locale} theme={theme} culture={props.culture} fileName={s.result ? `${(s.schema || 'root').replace(/\//g, '-')}-${s.result.operation}` : undefined}
-				onSuggestion={s.mode === 'query' ? (name, replacement) => { controller.update({ query: applySuggestion(s.query, name, replacement) }); controller.scheduleValidation() } : undefined} />
-			{s.history.length > 0 && (
-				<details className="lw-history">
-					<summary>{m.history} ({s.history.length})</summary>
-					<ul>
-						{s.history.map((entry, i) => (
-							<li key={i}><button className="lw-link" onClick={() => controller.restore(entry)}>{entry.mode}: {entry.text.slice(0, 120)}</button></li>
-						))}
-					</ul>
-					<button onClick={() => controller.clearHistory()}>{m.clearHistory}</button>
-				</details>
-			)}
+				<div className="lw-toolbar lw-query-dock-tabs" role="group" aria-label={`${m.data}, ${m.options}, ${m.resultTab}`}>
+					{dockTabButton('data', m.data, !emptyData(s.data))}
+					{dockTabButton('options', m.options, !summary.invalid && summary.text !== '' && s.options.trim() !== '' && s.options.trim() !== '{}')}
+					{dockTabButton('result', m.resultTab)}
+					<span className="lw-spacer" />
+					{dock.folded && dockTab === 'result' && s.result && <span className={s.result.ok ? 'lw-ok' : 'lw-error'}>{s.result.status ?? (s.result.ok ? 200 : 'error')}</span>}
+					<button type="button" className="lw-icon" aria-label={dock.folded ? m.dockUnfold : m.dockFold} title={dock.folded ? m.dockUnfold : m.dockFold}
+						aria-expanded={!dock.folded} onClick={() => setDock(d => ({ ...d, folded: !d.folded }))}>{dock.folded ? '▴' : '▾'}</button>
+				</div>
+				{!dock.folded && (
+					<div className="lw-query-dock-body">
+						{dockTab === 'data' && (
+							<CodeEditor ariaLabel="data" language="json" theme={theme} value={s.data} onChange={data => controller.update({ data })} height="100%" />
+						)}
+						{dockTab === 'options' && (
+							<div className="lw-query-options">
+								<OptionsForm label={m.options} heading={false} value={s.options} onChange={options => controller.update({ options })} api={api} schema={s.schema} mode={s.mode} theme={theme} locale={locale} />
+								{s.mode === 'query' && operations.includes('executeQueued') && (
+									<div className="lw-queue">
+										<input aria-label="topic" placeholder={m.topic} value={s.topic} onChange={e => controller.update({ topic: e.target.value })} />
+										<input aria-label="chunk" placeholder={m.chunk} inputMode="numeric" value={s.chunk} onChange={e => controller.update({ chunk: e.target.value })} />
+									</div>
+								)}
+								{summary.invalid && <p className="lw-error-text">{summary.text}</p>}
+							</div>
+						)}
+						{dockTab === 'result' && (
+							<>
+								<div className="lw-actions">
+									{actions.map(operation => {
+										const { enabled, reason } = controller.available(operation)
+										return (
+											<button key={operation} className={operation === main ? 'lw-primary' : ''} disabled={!enabled || s.schema === undefined || s.running !== undefined}
+												title={enabled ? (operation === main ? m.runShortcut : undefined) : localize(reason, m)} onClick={() => run(operation)}>
+												{s.running === operation ? `${LABELS[operation]}…` : LABELS[operation]}
+											</button>
+										)
+									})}
+								</div>
+								<ResultViewer result={s.result} maxRows={maxViewRows} locale={locale} theme={theme} culture={props.culture} fileName={s.result ? `${(s.schema || 'root').replace(/\//g, '-')}-${s.result.operation}` : undefined}
+									onSuggestion={s.mode === 'query' ? (name, replacement) => { controller.update({ query: applySuggestion(s.query, name, replacement) }); controller.scheduleValidation() } : undefined} />
+							{s.history.length > 0 && (
+								<details className="lw-history">
+									<summary>{m.history} ({s.history.length})</summary>
+									<ul>
+										{s.history.map((entry, i) => (
+											<li key={i}><button className="lw-link" onClick={() => controller.restore(entry)}>{entry.mode}: {entry.text.slice(0, 120)}</button></li>
+										))}
+									</ul>
+									<button onClick={() => controller.clearHistory()}>{m.clearHistory}</button>
+								</details>
+							)}
+							</>
+						)}
+					</div>
+				)}
+			</section>
 		</div>
 	)
 }

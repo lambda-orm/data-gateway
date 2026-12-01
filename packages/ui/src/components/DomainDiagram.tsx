@@ -348,6 +348,19 @@ export const DomainDiagram: React.FC<DomainDiagramProps> = props => {
 		return { ...loaded, entities }
 	}, [loaded, extending, source])
 	const [error, setError] = useState<string>()
+	// the entities a saved diagram (or a view, a role) names that the role of who calls doesn't see: said, with its role
+	const missing = useMemo(() => {
+		if (!only || !loaded) return []
+		const seen = new Set([...loaded.entities.map(e => e.name), ...(loaded.abstracts ?? []).map(e => e.name)])
+		return only.filter(name => !seen.has(name))
+	}, [only?.join('\n'), loaded])
+	const [roleName, setRoleName] = useState<string>()
+	useEffect(() => {
+		if (!missing.length || schema === undefined) return
+		let live = true
+		Promise.resolve(api.whoami(schema)).then(who => { if (live) setRoleName(who?.view === 'default' ? 'default.owner' : who?.view) }, () => undefined)
+		return () => { live = false }
+	}, [missing.length, schema, api])
 	const [focus, setFocus] = useState<string>()
 	const [depth, setDepth] = useState<Depth>(1)
 	const [detailState, setDetailState] = useState<DiagramDetail>(props.detail ?? (props.compact ? 'name' : 'all'))
@@ -967,6 +980,11 @@ export const DomainDiagram: React.FC<DomainDiagramProps> = props => {
 				)
 			})()}
 			{error && <div className="lw-notice" role="alert">{error}</div>}
+			{missing.length > 0 && (
+				<div className="lw-notice lw-forbidden" role="note">
+					<strong>{m.forbiddenTitle}.</strong> {format(roleName ? m.notInRole : m.notInRoleUnknown, { role: roleName ?? '', names: missing.join(', ') })}
+				</div>
+			)}
 			<div ref={viewport} className="lw-diagram-view" style={{ height: height === 'fill' ? fillHeight ?? 480 : height, background: colors.canvas }} tabIndex={editable ? 0 : undefined}
 				data-tool={tool}
 				onKeyDown={editable ? e => {

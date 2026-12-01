@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { CodeEditor } from './CodeEditor'
 import { format, Locale, messagesOf } from '../domain/i18n'
 import { formatValue } from '../domain/culture'
-import { cellText, columnsOf, formatBytes, isTable, QueryResult, toJson, toTsv, toYaml } from '../domain/results'
+import { cellText, columnsOf, formatBytes, isForbidden, isTable, QueryResult, toJson, toTsv, toYaml } from '../domain/results'
 
 export type View = 'tree' | 'table' | 'json' | 'yaml'
 
@@ -113,6 +113,18 @@ export const ResultViewer: React.FC<ResultViewerProps> = ({ result, maxRows = 20
 		return (
 			<div className="lw-result">
 				{meta}
+				{/* refused by the role of who calls: said plainly, with what it couldn't and how to go on */}
+				{isForbidden(result.error) && (
+					<div className="lw-notice lw-forbidden" role="note">
+						<strong>{m.forbiddenTitle}</strong>
+						{result.error?.details?.role && <> — {format(m.forbiddenRole, {
+							role: result.error.details.view ? `${result.error.details.view}.${result.error.details.role}` : result.error.details.role,
+							action: result.error.details.action ?? '',
+							what: [result.error.details.entity, result.error.details.property].filter(Boolean).join('.')
+						})}</>}
+						. {m.forbiddenHint}
+					</div>
+				)}
 				<div className="lw-error-box" role="alert">
 					<strong>{result.error?.name}</strong>{result.error?.code ? ` (${result.error.code})` : ''}: {result.error?.message}
 				</div>
