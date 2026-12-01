@@ -1,5 +1,18 @@
 # @lambdaorm/ui
 
+## 0.7.0
+
+### Minor Changes
+
+- 38356a0: The query takes the room of its tab: under it, Data, Options and Result as tabs (the data and the options whole, the actions — plan, metadata, model, parameters, constraints, execute, execute queued — and the result in Result), in a panel that folds to its tabs and whose height is dragged (or set with the arrows), kept in the browser; an action unfolds it on Result, parameters on Data. The query shows its functions and its parameters (the variables of its data) in their colors.
+- 95f1e03: What the role of who calls doesn't allow is said plainly: a query refused (403) says "Not allowed for your role", with its role and what it couldn't (the details of λORM's AuthorizationError) and how to go on; a saved diagram, or the one of a view or a role, says which of its entities the role doesn't see; an entity the role doesn't see says so instead of "Name?"; a refusal in the explorer or the forms of the schema starts with "Your role doesn't allow it".
+
+### Patch Changes
+
+- ab7ddd2: Help of the form of a role opens its page of the wiki, `schema/Roles/` (the roles of the views of λORM), instead of the one of the views.
+- 40c5a0d: The options of a query have "keep null" (`includeNull`) and "keep empty" (`includeEmpty`): λORM ≥ 5 leaves out of a read the properties null, "" or [], these keep them; also in the summary of the options.
+- 4af8e65: Every query of λORM shown (the editor of a query, its script, the query of the wizard, its filter) colors its clauses (`.filter`, `.include`, `.map`, `.sort`…) apart from the properties of its entities, besides its functions and its parameters.
+
 ## 0.6.0
 
 ### Minor Changes
