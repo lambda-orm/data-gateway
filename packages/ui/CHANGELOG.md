@@ -1,5 +1,18 @@
 # @lambdaorm/ui
 
+## 0.8.0
+
+### Minor Changes
+
+- 0909ac1: The application made of projects (λORM 6, `@lambdaorm/base` 5): under the application in the tree, its projects; one in
+  its file opens in an editor of its own (read, Edit, saved with its version, the issues of an invalid one), one written in
+  the lambdaORM.yaml opens the application. The command `test` runs the tests of the functions of the projects and shows
+  each function on each dialect with its error. A mapping extends one mapping or several, as an entity (a list separated by
+  commas). The completion of the lambdaORM.yaml knows `application.projects`.
+- b765173: The build of the code has only the language `node` (`CodeLanguage`, `AdminApiPort.build` and `buildZip`): `client-node`
+  was the code for `@lambdaorm/client`, which no longer exists.
+- 31c6643: `SourceView`: the view of a source (docs/SOURCE.md). Its tab Information is its form with the stages that route to it (their condition, how many entities each one takes); its tab Diagram draws the entities the stage takes to it with their tables and columns and the native type (Physical) or as entities (Logical), and runs on that source alone (a source `Http` or `Grpc`, an API, only draws its entities), each with its preview: Compare (λORM's fetch: the boxes and the properties missing in the database or that differ marked, with both values on hover, a summary ⊖ ⊕ △, the tables only in the database), push (its sentences by entity, each one can be left out), pull (three steps: the entities by status; their columns, new, changed or gone, the names of new entities and properties and a prefix of the tables; then the diff of the lambdaORM.yaml; the rule `entity.in([...])` of the stage can take the new entities), drop (typing the source) and incorporate. `DomainDiagram` takes `labels` (other names shown for entities and properties; the search finds both) and `marks` (by entity and by property); `CommandPreviewBox` is the preview of a command of `CommandsPanel`, on its own; `AdminApiPort` has `sourceStructure` and `source`/`entities` in `previewCommand` and `runCommand` (and `columns`, `names`, `tablePrefix` in the preview of pull). The dialects `Http` and `Grpc` in the form of a source.
+
 ## 0.7.0
 
 ### Minor Changes
