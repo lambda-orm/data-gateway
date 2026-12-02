@@ -6,6 +6,7 @@ import { CommandOperation } from '../../domain/runtime/channelProtocol'
 import { RequestContext } from '../ports/input/dataGatewayPort'
 import { ServedSchema } from '../ports/input/schemaDirectoryPort'
 import { VersionConflict, WorkspaceStorePort, YamlPort } from '../ports/output/adminPorts'
+import { StageScope } from '../ports/output/ormPorts'
 import { lineDiff } from '../../domain/admin/lineDiff'
 import { ClockPort, LoggerPort } from '../ports/output/supportPorts'
 import { SCHEMA_FILE } from './adminService'
@@ -82,17 +83,29 @@ interface Preview {
 	expires: number
 }
 
-/** A source of the stage and some entities, as the request names them */
+/** What pull takes of the database (λORM's columns, names and tablePrefix, docs/SOURCE.md §6.2), by its names */
+interface PullSelection {
+	columns?: Record<string, string[]>
+	names?: Record<string, string>
+	tablePrefix?: string
+}
+
+/** A source of the stage and some entities, as the request names them; for pull, what it takes of them */
 interface Scope {
 	source?: string
 	entities?: string[]
+	pull?: PullSelection
 }
 
-/** The scope of λORM (QueryOptions.sources, entities) for the worker */
-const stageScope = (scope?: Scope): { sources?: string[], entities?: string[] } | undefined => {
-	if (!scope?.source && !scope?.entities) return undefined
-	return { ...(scope.source ? { sources: [scope.source] } : {}), ...(scope.entities ? { entities: scope.entities } : {}) }
+/** The scope of λORM (QueryOptions.sources, entities; and pull's selection) for the worker */
+const stageScope = (scope?: Scope): StageScope | undefined => {
+	if (!scope?.source && !scope?.entities && !scope?.pull) return undefined
+	return { ...(scope.source ? { sources: [scope.source] } : {}), ...(scope.entities ? { entities: scope.entities } : {}), ...scope.pull }
 }
+
+/** The scope as a preview or a job says it: its source and entities (pull's selection is in its diff) */
+const shownScope = (scope?: Scope): { source?: string, entities?: string[] } =>
+	({ ...(scope?.source ? { source: scope.source } : {}), ...(scope?.entities ? { entities: scope.entities } : {}) })
 
 /** The arguments of an operation and, last, its scope when there is one */
 const withScope = (args: unknown[], scope?: Scope): unknown[] => {
@@ -120,14 +133,37 @@ export interface CommandOptions {
 const isCommand = (value: string): value is CommandName => (COMMANDS as string[]).includes(value)
 
 /** The source and the entities a request names (docs/SOURCE.md §7): only for the commands that take them */
-const scopeOf = (command: CommandName, request: { source?: unknown, entities?: unknown }): Scope | undefined => {
-	if (request.source === undefined && request.entities === undefined) return undefined
+const scopeOf = (command: CommandName, request: { source?: unknown, entities?: unknown, columns?: unknown, names?: unknown, tablePrefix?: unknown }): Scope | undefined => {
+	const pull = pullSelectionOf(command, request)
+	if (request.source === undefined && request.entities === undefined) return pull ? { pull } : undefined
 	if (!SCOPED.includes(command)) throw badRequest('ValidationError', `${command} runs on the whole stage: no source nor entities (${SCOPED.join(', ')} take them)`)
 	if (request.source !== undefined && (typeof request.source !== 'string' || !request.source)) throw badRequest('ValidationError', 'source is the name of a source of the stage')
 	if (request.entities !== undefined && (!Array.isArray(request.entities) || !request.entities.length || request.entities.some(e => typeof e !== 'string' || !e))) {
 		throw badRequest('ValidationError', 'entities is a list of names of entities (or of tables of the database)')
 	}
-	return { ...(request.source ? { source: request.source as string } : {}), ...(request.entities ? { entities: request.entities as string[] } : {}) }
+	return { ...(request.source ? { source: request.source as string } : {}), ...(request.entities ? { entities: request.entities as string[] } : {}), ...(pull ? { pull } : {}) }
+}
+
+const isRecordOf = (value: unknown, valid: (v: unknown) => boolean): boolean =>
+	!!value && typeof value === 'object' && !Array.isArray(value) && Object.entries(value).every(([k, v]) => !!k && valid(v))
+const isName = (v: unknown): boolean => typeof v === 'string' && v.length > 0
+
+/** columns, names and tablePrefix of a pull (λORM's, by the names of the database): only pull takes them */
+const pullSelectionOf = (command: CommandName, request: { columns?: unknown, names?: unknown, tablePrefix?: unknown }): PullSelection | undefined => {
+	if (request.columns === undefined && request.names === undefined && request.tablePrefix === undefined) return undefined
+	if (command !== 'pull') throw badRequest('ValidationError', 'columns, names and tablePrefix are of pull')
+	if (request.columns !== undefined && !isRecordOf(request.columns, v => Array.isArray(v) && v.every(isName))) {
+		throw badRequest('ValidationError', 'columns is, by table, the list of its columns to take ({ customers: [tax_id] })')
+	}
+	if (request.names !== undefined && !isRecordOf(request.names, isName)) {
+		throw badRequest('ValidationError', 'names is the name of a new entity (by its table) or property (by table.column)')
+	}
+	if (request.tablePrefix !== undefined && !isName(request.tablePrefix)) throw badRequest('ValidationError', 'tablePrefix is the text left out of the name of a new entity')
+	return {
+		...(request.columns !== undefined ? { columns: request.columns as Record<string, string[]> } : {}),
+		...(request.names !== undefined ? { names: request.names as Record<string, string> } : {}),
+		...(request.tablePrefix !== undefined ? { tablePrefix: request.tablePrefix as string } : {})
+	}
 }
 
 /** The sentences that can lose data, of all the sources (push, migrate): what has to be allowed to run them */
@@ -223,7 +259,7 @@ export class CommandService {
 	}
 
 	/** What a command that changes the databases would do, and the id to run exactly that */
-	public async preview (principal: Principal, path: string, command: string, request: { stage?: unknown, data?: unknown, name?: unknown, version?: unknown, source?: unknown, entities?: unknown }): Promise<Record<string, unknown>> {
+	public async preview (principal: Principal, path: string, command: string, request: { stage?: unknown, data?: unknown, name?: unknown, version?: unknown, source?: unknown, entities?: unknown, columns?: unknown, names?: unknown, tablePrefix?: unknown }): Promise<Record<string, unknown>> {
 		principal = this.in(principal, path)
 		if (!isCommand(command) || !PREVIEWED.includes(command)) throw badRequest('ValidationError', `${command} has no preview (${PREVIEWED.join(', ')})`)
 		this.requireCommand(principal, command)
@@ -288,7 +324,7 @@ export class CommandService {
 			expires: this.clock.now().getTime() + this.options.previewTtlMs
 		}
 		this.previews.set(preview.id, preview)
-		return { previewId: preview.id, command, stage, ...scope, expiresAt: new Date(preview.expires).toISOString(), ...shown }
+		return { previewId: preview.id, command, stage, ...shownScope(scope), expiresAt: new Date(preview.expires).toISOString(), ...shown }
 	}
 
 	private forgetOldPreviews (): void {
@@ -341,7 +377,7 @@ export class CommandService {
 			schema: path,
 			command,
 			stage,
-			...scope,
+			...shownScope(scope),
 			status: 'running',
 			credential: principal.name,
 			startedAt: this.clock.now().toISOString()

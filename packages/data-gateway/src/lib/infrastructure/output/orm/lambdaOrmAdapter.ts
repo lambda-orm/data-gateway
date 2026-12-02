@@ -3,7 +3,6 @@ import { Actor, QueryOptions, ResolvedObservability, ScriptOptions } from '@lamb
 import { OrmCommandPort, OrmQueryPort, OrmSchemaPort, OrmScriptPort, OrmStagePort, SourceSentences, SourceStructure, StageScope } from '../../../application/ports/output/ormPorts'
 
 /** pull takes out of the schema what the database doesn't have any more (λORM's default, lost when options are given) */
-const PULL_REMOVES = { removeEntities: true, removeProperties: true, removeRelations: true }
 
 /** The sentences of a plan of λORM by source, with the entity of each one */
 const bySource = (queries: { source: string, entity: string, sentence: string, destructive?: string }[]): SourceSentences[] => {
@@ -176,7 +175,7 @@ export class LambdaOrmAdapter implements OrmQueryPort, OrmScriptPort, OrmSchemaP
 
 	/** The schema as written (variables unsolved): λORM's preview of pull is a copy of it */
 	public async pullSchema (stage: string, scope?: StageScope): Promise<unknown> {
-		return JSON.parse(JSON.stringify(await this.orm.stage.pull({ stage, ...PULL_REMOVES, ...scope, dryRun: true })))
+		return JSON.parse(JSON.stringify(await this.orm.stage.pull({ stage, ...scope, dryRun: true })))
 	}
 
 	/**
@@ -189,7 +188,7 @@ export class LambdaOrmAdapter implements OrmQueryPort, OrmScriptPort, OrmSchemaP
 		const write = facade.write
 		facade.write = async () => undefined
 		try {
-			await this.orm.stage.pull({ stage, actor, ...PULL_REMOVES, ...scope })
+			await this.orm.stage.pull({ stage, actor, ...scope })
 		} finally {
 			facade.write = write
 		}

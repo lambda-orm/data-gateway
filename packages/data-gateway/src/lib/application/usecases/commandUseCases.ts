@@ -32,7 +32,15 @@ const OPERATIONS: Record<Exclude<CommandOperation, ApprovalOperation>, Operation
 }
 
 /** The scope of a command: sources of the stage, entities of the model (or tables of the database, by their name) */
-const scopeOf = (value: unknown, stage: string, sources: string[]): StageScope | undefined => {
+/** pull's selection (columns, names, tablePrefix: λORM's, by the database's names), validated by the administration */
+const pullSelectionOf = (value: unknown): Pick<StageScope, 'columns' | 'names' | 'tablePrefix'> => {
+	const { columns, names, tablePrefix } = (value ?? {}) as StageScope
+	const object = (v: unknown) => v === undefined || (!!v && typeof v === 'object' && !Array.isArray(v))
+	if (!object(columns) || !object(names) || (tablePrefix !== undefined && typeof tablePrefix !== 'string')) throw badRequest('ValidationError', 'columns and names are objects, tablePrefix a text')
+	return { ...(columns ? { columns } : {}), ...(names ? { names } : {}), ...(tablePrefix ? { tablePrefix } : {}) }
+}
+
+const scopeOf = (value: unknown, stage: string, sources: string[], pull = false): StageScope | undefined => {
 	if (value === undefined || value === null) return undefined
 	const names = (list: unknown, what: string): string[] | undefined => {
 		if (list === undefined) return undefined
@@ -42,7 +50,7 @@ const scopeOf = (value: unknown, stage: string, sources: string[]): StageScope |
 	const scope = { sources: names((value as StageScope).sources, 'sources'), entities: names((value as StageScope).entities, 'entities') }
 	const outside = (scope.sources ?? []).filter(s => !sources.includes(s))
 	if (outside.length) throw badRequest('ValidationError', `${outside.join(', ')} ${outside.length > 1 ? 'are not sources' : 'is not a source'} of the stage ${stage} (${sources.join(', ')})`)
-	return Object.fromEntries(Object.entries(scope).filter(([, v]) => v !== undefined))
+	return { ...Object.fromEntries(Object.entries(scope).filter(([, v]) => v !== undefined)), ...(pull ? pullSelectionOf(value) : {}) }
 }
 
 const versionOf = (value: unknown): string => {
@@ -130,8 +138,8 @@ export class CommandUseCases {
 			if (typeof source !== 'string' || !sources.includes(source)) throw badRequest('ValidationError', `"${String(source)}" is not a source of the stage ${stage} (${sources.join(', ')})`)
 			return this.orm.sourceStructure(stage, source)
 		}
-		case 'pullSchema': return this.orm.pullSchema(stage, scopeOf(args[1], stage, sources))
-		case 'pull': return this.orm.pull(stage, ctx.principal.actor, scopeOf(args[1], stage, sources))
+		case 'pullSchema': return this.orm.pullSchema(stage, scopeOf(args[1], stage, sources, true))
+		case 'pull': return this.orm.pull(stage, ctx.principal.actor, scopeOf(args[1], stage, sources, true))
 		case 'introspectSchema': {
 			if (typeof args[2] !== 'string' || !args[2]) throw badRequest('ValidationError', 'name is the entity of the data (Orders for a list of orders)')
 			return this.orm.introspectSchema(stage, args[1], args[2], scopeOf(args[3], stage, sources))

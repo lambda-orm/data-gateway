@@ -155,13 +155,16 @@ transports:
 		const differences = Object.fromEntries(entities.map((e: any) => [e.name, e.differences]))
 		expect(differences).toMatchObject({ Orders: ['missing in the database'], LegacyNotes: ['missing in the model'] })
 		expect(differences.Products).toBeUndefined()
+		// each difference also as data (λORM's diff): the diagram marks by property with it
+		const notes = entities.find((e: any) => e.name === 'LegacyNotes')
+		expect(notes.diff).toEqual([expect.objectContaining({ kind: 'entity', state: 'missing in the model' })])
 	})
 
 	test('the structure of the database of a source: its tables with their native types', async () => {
 		const structure = await call(base, '/admin/workspaces/parts/sources/main/structure', { headers: ADMIN })
 		expect(structure.body).toMatchObject({ source: 'main', dialect: 'PostgreSQL', mapping: 'main', stage: 'default', readAt: expect.any(String) })
 		const notes = structure.body.entities.find((e: any) => e.mapping === 'legacy_notes')
-		expect(notes).toMatchObject({ primaryKey: ['code'], properties: [{ mapping: 'code', dbType: expect.stringMatching(/^char/), length: 3 }, { mapping: 'body', dbType: 'text' }] })
+		expect(notes).toMatchObject({ primaryKey: ['code'], properties: [{ mapping: 'code', dbType: 'bpchar', length: 3 }, { mapping: 'body', dbType: 'text' }] })
 		expect(structure.body.entities.map((e: any) => e.mapping)).not.toContain('Products')
 		expect((await call(base, '/admin/workspaces/parts/sources/archive/structure', { headers: ADMIN })).status).toBe(400)
 		expect((await call(base, '/admin/workspaces/parts/sources/catalog/structure?stage=nope', { headers: ADMIN })).status).toBe(400)
@@ -176,6 +179,23 @@ transports:
 		const yaml = fs.readFileSync(path.join(workspace, 'lambdaORM.yaml'), 'utf8')
 		expect(yaml).toMatch(/^# the parts/)
 		expect(yaml).toContain('LegacyNotes')
+	})
+
+	test('pull of some columns, with given names and a table prefix (the properties step, docs/SOURCE.md §6.2)', async () => {
+		await sql(main, 'ALTER TABLE customers ADD COLUMN tax_id VARCHAR(20), ADD COLUMN phone VARCHAR(20); CREATE TABLE cmn_regions (id INTEGER PRIMARY KEY, label VARCHAR(40))')
+		const preview = await call(base, `${commands}/pull/preview`, {
+			body: { source: 'main', entities: ['customers', 'cmn_regions'], columns: { customers: ['tax_id'] }, names: { 'customers.tax_id': 'vat' }, tablePrefix: 'cmn_' },
+			headers: ADMIN
+		})
+		expect(preview.status).toBe(200)
+		expect(preview.body).not.toHaveProperty('columns')
+		const added = preview.body.diff.hunks.flatMap((h: any) => h.lines).filter((l: any) => l.op === '+').map((l: any) => l.text).join('\n')
+		expect(added).toMatch(/name: vat/)
+		expect(added).toMatch(/name: Regions/)
+		expect(added).not.toMatch(/phone/)
+		// only pull takes them
+		expect((await call(base, `${commands}/push/preview`, { body: { source: 'main', columns: { customers: ['tax_id'] } }, headers: ADMIN })).status).toBe(400)
+		expect((await call(base, `${commands}/pull/preview`, { body: { source: 'main', columns: { customers: 'tax_id' } }, headers: ADMIN })).status).toBe(400)
 	})
 
 	test('drop of one source: its tables only', async () => {

@@ -72,6 +72,12 @@ export interface SourceSentences {
 export interface StageScope {
 	sources?: string[]
 	entities?: string[]
+	/** pull: only these columns of a table, by the database's names (the others are neither added nor removed) */
+	columns?: Record<string, string[]>
+	/** pull: the name of a new entity (by its table) or of a new property (by table.column) */
+	names?: Record<string, string>
+	/** pull: left out of the name of a new entity (cmn_regions → Regions) */
+	tablePrefix?: string
 }
 
 /** The database of a source as it is (λORM's stage.read): its tables and views with their native types */
