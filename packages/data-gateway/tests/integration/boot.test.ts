@@ -10,7 +10,7 @@ import { ConsoleLogger } from '../../src/lib/infrastructure/output/logger/logger
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import ts from 'typescript'
-import { connect } from '@lambdaorm/data-gateway-client-node'
+import { connect, Repository } from '@lambdaorm/data-gateway-client-node'
 import { call, freePort } from '../helpers/net'
 import { globalQueryableDeclarations } from '../helpers/queryableDeclarations'
 
@@ -150,6 +150,15 @@ transports:
 			await expect(ws.execute('Products.delete().filter(p => p.id == 1)', {})).rejects.toMatchObject({ code: 'forbidden' })
 			await expect(connect(`ws://127.0.0.1:${wsPort}`, { apiKey: 'wrong' }).then(c => c.whoami())).rejects.toThrow()
 			expect(() => rest.on('queue.completed', () => undefined)).toThrow(/ws:\/\//)
+			// a repository of the client: its query, built with predicates as functions, is λORM's (the source of this
+			// workspace has no database: what λORM would run)
+			const id = 'ALFKI'
+			// eslint-disable-next-line eqeqeq
+			const byRest = await new Repository<any, any>('Orders', rest).query().filter(p => p.customerId == id).include(p => p.details).sentence()
+			// eslint-disable-next-line eqeqeq
+			expect(await new Repository<any, any>('Orders', ws).query().filter(p => p.customerId == id).include(p => p.details).sentence()).toEqual(byRest)
+			expect(JSON.stringify(byRest)).toMatch(/customerId/)
+			expect(byRest).toEqual(await rest.plan(query))
 		} finally {
 			await ws.close()
 			await rest.close()
