@@ -56,7 +56,7 @@ export interface MappingInfo {
 		mapping?: string
 		abstract?: boolean
 		primaryKey?: string[]
-		properties?: { name: string, mapping?: string, type?: string, dbType?: string, length?: number, required?: boolean, autoIncrement?: boolean }[]
+		properties?: { name: string, mapping?: string, type?: string, dbType?: string, length?: number, precision?: number, scale?: number, required?: boolean, autoIncrement?: boolean }[]
 		relations?: { name: string, type?: string, from: string, entity: string, to: string }[]
 	}[]
 }
@@ -310,7 +310,7 @@ export interface AdminApiPort {
 	/** the commands of a workspace (§4): the stages and what may be run */
 	commands (schema: string): Promise<CommandsSummary>
 	/** source, entities: only that source of the stage and those entities (fetch, push, drop, pull, introspect, incorporate) */
-	previewCommand (schema: string, command: CommandName, body: { stage?: string, data?: unknown, name?: string, version?: string } & CommandScope): Promise<CommandPreview>
+	previewCommand (schema: string, command: CommandName, body: { stage?: string, data?: unknown, name?: string, version?: string } & CommandScope & PullSelection): Promise<CommandPreview>
 	runCommand (schema: string, command: CommandName, body: { stage?: string, previewId?: string, force?: boolean, save?: boolean, allowDestructive?: boolean } & CommandScope): Promise<Job | Record<string, unknown>>
 	/** the database of a source as it is, read in a stage (docs/SOURCE.md §8.1; a gateway before 6.1.0 doesn't have it) */
 	sourceStructure? (schema: string, source: string, stage?: string): Promise<SourceStructure>
@@ -322,6 +322,16 @@ export interface AdminApiPort {
 export interface CommandScope {
 	source?: string
 	entities?: string[]
+}
+
+/** What the preview of pull takes of the database, by its names (λORM's columns, names and tablePrefix, docs/SOURCE.md §6) */
+export interface PullSelection {
+	/** by table, the columns to take: the others are neither added nor removed */
+	columns?: Record<string, string[]>
+	/** the name of a new entity (by its table) or property (by table.column) */
+	names?: Record<string, string>
+	/** left out of the name of a new entity */
+	tablePrefix?: string
 }
 
 /** A column of the database as λORM reads it: dbType is its native type (varchar, int4…) */

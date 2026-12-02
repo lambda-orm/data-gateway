@@ -39,6 +39,10 @@ export interface PropertyInfo {
 	note?: string
 	/** another name shown for it (the diagram of a source: its column) */
 	label?: string
+	/** the diagram of a source compared with its database: its column missing there, or differs (docs/SOURCE.md §5.1) */
+	mark?: 'missing' | 'differs'
+	/** what the mark says (λORM's difference, both values), on hover */
+	markText?: string
 	type?: string
 	required?: boolean
 	autoIncrement?: boolean

@@ -64,8 +64,11 @@ export interface DomainDiagramProps {
 	 * names are still their keys, and the search finds both
 	 */
 	labels?: { entities?: Record<string, string>, fields?: Record<string, Record<string, string>> }
-	/** The entities compared with their database (docs/SOURCE.md §5.1): missing there, or differs, with what differs */
-	marks?: Record<string, { mark: 'missing' | 'differs', differences: string[] }>
+	/**
+	 * The entities compared with their database (docs/SOURCE.md §5.1): missing there, or differs, with what differs; by
+	 * property, its column missing there or differing
+	 */
+	marks?: Record<string, { mark: 'missing' | 'differs', differences: string[], fields?: Record<string, { mark: 'missing' | 'differs', text: string }> }>
 	/** What brings an entity that isn't named (a view or a role): a pattern (Case*) or childs: Orders, said in its header */
 	via?: Record<string, string>
 	/** The child entities of one (λORM's childs, docs/VIEWS.md §3): its + offers to choose them all at once */
@@ -221,8 +224,10 @@ const Box: React.FC<{
 					)
 				}
 				return (
-					<g key={property.name} fontFamily={MONO} fontSize={12}>
+					<g key={property.name} fontFamily={MONO} fontSize={12} data-field={property.name}>
+						{property.markText && <title>{property.markText}</title>}
 						{tag && <text x={8} y={y} fontSize={9} fontWeight={700} fill={tag === 'PK' ? colors.pk : colors.fk}>{tag}</text>}
+						{property.mark && <text x={21} y={y} fontSize={10} className={`lw-field-mark lw-mark-${property.mark}`} fill={property.mark === 'missing' ? colors.missing : colors.differs}>{property.mark === 'missing' ? '⊖' : '△'}</text>}
 						<text x={32} y={y} fill={foreignKeys?.has(property.name) ? colors.fk : colors.text} fontWeight={property.required ? 700 : 400}>{property.label ?? property.name}</text>
 						<text x={width - 8} y={y} textAnchor="end" fill={colors.muted}>{typeText(property)}</text>
 					</g>
@@ -495,12 +500,13 @@ export const DomainDiagram: React.FC<DomainDiagramProps> = props => {
 		...(props.marks?.[e.name] ? { mark: props.marks[e.name].mark, markText: props.marks[e.name].differences.join('\n') } : {}),
 		...(props.via?.[e.name] ? { via: props.via[e.name] } : {}),
 		...(props.entityTags?.[e.name] ? { tags: props.entityTags[e.name] } : {}),
-		...(props.fieldNotes || props.labels?.fields?.[e.name]
+		...(props.fieldNotes || props.labels?.fields?.[e.name] || props.marks?.[e.name]?.fields
 			? {
 					properties: (e.properties ?? []).map(p => ({
 						...p,
 						...(props.fieldNotes ? { note: props.fieldNotes[e.name]?.[p.name] ?? '' } : {}),
-						...(props.labels?.fields?.[e.name]?.[p.name] ? { label: props.labels.fields[e.name][p.name] } : {})
+						...(props.labels?.fields?.[e.name]?.[p.name] ? { label: props.labels.fields[e.name][p.name] } : {}),
+						...(props.marks?.[e.name]?.fields?.[p.name] ? { mark: props.marks[e.name].fields![p.name].mark, markText: props.marks[e.name].fields![p.name].text } : {})
 					}))
 				}
 			: {})

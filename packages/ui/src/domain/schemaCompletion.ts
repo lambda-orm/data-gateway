@@ -9,7 +9,7 @@ export interface SchemaCompletion {
 }
 
 const TYPES = ['string', 'text', 'integer', 'decimal', 'number', 'boolean', 'date', 'dateTime', 'time', 'uuid', 'json', 'vector', 'point']
-const DIALECTS = ['PostgreSQL', 'MySQL', 'MariaDB', 'SqlServer', 'Oracle', 'MongoDB', 'SQLjs']
+const DIALECTS = ['PostgreSQL', 'MySQL', 'MariaDB', 'SqlServer', 'Oracle', 'MongoDB', 'SQLjs', 'Http', 'Grpc']
 const RELATION_TYPES = ['oneToMany', 'manyToOne', 'oneToOne']
 
 /** the keys of an entity and of its parts: of domain.entities and of domain.abstracts (λORM ≥ 5) alike */

@@ -41,12 +41,16 @@ const ROUTING: StageRouting = {
 	unrouted: []
 }
 
+// as λORM ≥ 5.2 answers fetch: the texts, and each difference as data
+const NAME_DIFFERS = { kind: 'column', name: 'name', property: 'name', state: 'differs', database: 'string(80)', model: 'string(60)', text: 'column name: string(80) in the database, string(60) in the model' }
+const TAX_NEW = { kind: 'column', name: 'tax_id', state: 'missing in the model', text: 'column tax_id missing in the model' }
+const withDiff = (...diff: any[]) => ({ differences: diff.map(d => d.text), diff })
 const FETCHED = [{
 	name: 'main',
 	entities: [
-		{ name: 'Customers', mapping: 'customers', differences: ['column name: string(80) in the database, string(60) in the model'] },
-		{ name: 'Orders', mapping: 'orders', differences: ['missing in the database'] },
-		{ name: 'LegacyNotes', mapping: 'legacy_notes', differences: ['missing in the model'] }
+		{ name: 'Customers', mapping: 'customers', ...withDiff(NAME_DIFFERS, TAX_NEW) },
+		{ name: 'Orders', mapping: 'orders', ...withDiff({ kind: 'entity', name: 'Orders', state: 'missing in the database', text: 'missing in the database' }) },
+		{ name: 'LegacyNotes', mapping: 'legacy_notes', ...withDiff({ kind: 'entity', name: 'legacy_notes', state: 'missing in the model', text: 'missing in the model' }) }
 	]
 }]
 
@@ -125,6 +129,11 @@ describe('SourceView', () => {
 		await waitFor(() => expect(orders().querySelector('.lw-mark-missing')).toBeTruthy())
 		expect(asked.find(a => a.op === 'run')).toMatchObject({ command: 'fetch', body: { stage: 'default', source: 'main' } })
 		expect(container.querySelector('.lw-diagram-svg [data-entity="Customers"] .lw-mark-differs')).toBeTruthy()
+		// by property: name differs, with both values on hover
+		const name = container.querySelector('.lw-diagram-svg [data-entity="Customers"] [data-field="name"]')!
+		expect(name.querySelector('.lw-field-mark.lw-mark-differs')).toBeTruthy()
+		expect(name.querySelector('title')!.textContent).toContain('string(80) in the database')
+		expect(container.querySelector('.lw-diagram-svg [data-entity="Customers"] [data-field="id"] .lw-field-mark')).toBeNull()
 		expect(screen.getByLabelText('Compare').textContent).toMatch(/⊖ 1 · ⊕ 1 · △ 1/)
 		expect(within(screen.getByRole('table', { name: 'Only in the database' })).getByText('legacy_notes')).toBeTruthy()
 	})
@@ -170,7 +179,11 @@ describe('SourceView', () => {
 		// only in the schema: never chosen by default
 		expect((screen.getByRole('checkbox', { name: 'Orders' }) as HTMLInputElement).checked).toBe(false)
 		fireEvent.click(screen.getByRole('button', { name: 'Next' }))
+		// Customers has columns to choose: the properties step, all of them chosen
+		expect(((await screen.findByRole('checkbox', { name: 'Customers.tax_id' })) as HTMLInputElement).checked).toBe(true)
+		fireEvent.click(screen.getByRole('button', { name: 'Next' }))
 		await waitFor(() => expect(asked.at(-1)).toMatchObject({ op: 'preview', command: 'pull', body: { source: 'main', entities: ['LegacyNotes', 'Customers'] } }))
+		expect(asked.at(-1)!.body).not.toHaveProperty('columns')
 		const rule = await screen.findByRole('checkbox', { name: /Add the new entities to the rule of main in default/ })
 		expect((rule as HTMLInputElement).checked).toBe(true)
 		fireEvent.click(screen.getByRole('button', { name: 'Run pull' }))
@@ -180,5 +193,46 @@ describe('SourceView', () => {
 			at: ['infrastructure', 'stages', 'default'],
 			value: { sources: [{ name: 'catalog' }, { name: 'main', condition: 'entity.in(["Customers","Orders","LegacyNotes"])' }] }
 		})
+	})
+
+	test('pull, the properties step: some columns, the name of a new property and of a new entity, the prefix of the tables', async () => {
+		const { admin, asked } = adminOf()
+		;(admin as any).sourceStructure = async () => ({ source: 'main', dialect: 'PostgreSQL', mapping: 'main', entities: [{ name: 'LegacyNotes', mapping: 'legacy_notes', properties: [{ name: 'code', mapping: 'code' }, { name: 'body', mapping: 'body' }] }] })
+		render(<Harness admin={admin} initial={{ tab: 'diagram' }} />)
+		await waitFor(() => expect((screen.getByRole('button', { name: /pull/ }) as HTMLButtonElement).disabled).toBe(false))
+		fireEvent.click(screen.getByRole('button', { name: /pull/ }))
+		await waitFor(() => expect((screen.getByRole('checkbox', { name: 'LegacyNotes' }) as HTMLInputElement).checked).toBe(true))
+		fireEvent.click(screen.getByRole('button', { name: 'Next' }))
+		// Customers: the type of name is left as it is; tax_id comes as vat
+		fireEvent.click(await screen.findByRole('checkbox', { name: 'Customers.name' }))
+		fireEvent.change(screen.getByRole('textbox', { name: 'Name customers.tax_id' }), { target: { value: 'vat' } })
+		// LegacyNotes: without body, named Notes
+		fireEvent.click(screen.getByRole('checkbox', { name: 'LegacyNotes.body' }))
+		fireEvent.change(screen.getByRole('textbox', { name: 'Name legacy_notes' }), { target: { value: 'Notes' } })
+		fireEvent.change(screen.getByRole('textbox', { name: 'Prefix of the tables' }), { target: { value: 'cmn_' } })
+		fireEvent.click(screen.getByRole('button', { name: 'Next' }))
+		await waitFor(() => expect(asked.at(-1)).toMatchObject({ op: 'preview', command: 'pull' }))
+		expect(asked.at(-1)!.body).toEqual({
+			stage: 'default',
+			source: 'main',
+			entities: ['LegacyNotes', 'Customers'],
+			columns: { legacy_notes: ['code'], customers: ['tax_id'] },
+			names: { 'customers.tax_id': 'vat', legacy_notes: 'Notes' },
+			tablePrefix: 'cmn_'
+		})
+		// back from the review: the properties step, as it was left
+		fireEvent.click(await screen.findByRole('button', { name: 'Back' }))
+		expect((await screen.findByRole('checkbox', { name: 'Customers.name' }) as HTMLInputElement).checked).toBe(false)
+	})
+
+	test('a source that is an API (Grpc, Http): its entities, without compare nor the commands of the databases', async () => {
+		const { admin } = adminOf()
+		;(admin as any).stageRouting = async () => ({ ...ROUTING, sources: ROUTING.sources.map(s => s.name === 'main' ? { ...s, dialect: 'Grpc' } : s) })
+		const { container } = render(<Harness admin={admin} initial={{ tab: 'diagram' }} />)
+		expect(await screen.findByText(/dialect Grpc is an API/)).toBeTruthy()
+		await waitFor(() => expect(container.querySelector('.lw-diagram-svg [data-entity="Orders"]')!.textContent).toContain('customerId'))
+		expect(screen.queryByRole('button', { name: /Compare/ })).toBeNull()
+		expect(screen.queryByRole('button', { name: /push/ })).toBeNull()
+		expect(screen.queryByRole('button', { name: 'Physical' })).toBeNull()
 	})
 })

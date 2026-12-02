@@ -1,11 +1,11 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react'
-import { AdminApiPort, CommandPreview, CommandsSummary, Job, MappingInfo, QueryApiPort, StageRouting } from '../application/ports'
+import { AdminApiPort, CommandPreview, CommandsSummary, Job, MappingInfo, QueryApiPort, SourceStructure, StageRouting } from '../application/ports'
 import { adminMessagesOf } from '../domain/adminI18n'
 import { format } from '../domain/i18n'
 import { namePattern } from '../domain/namePattern'
 import { fromYaml } from '../domain/results'
 import { sourceMessagesOf } from '../domain/sourceI18n'
-import { comparisonOf, entitiesByStatus, PullStatus, pushByEntity, ruleWith, SourceComparison, sourceDiagramOf, stagesOfSource } from '../domain/sourceView'
+import { comparisonOf, entitiesByStatus, goneRemoved, PullChoice, pullColumnsOf, pullRequestOf, PullStatus, pushByEntity, ruleWith, SourceComparison, sourceDiagramOf, stagesOfSource } from '../domain/sourceView'
 import { CommandPreviewBox } from './CommandsPanel'
 import { DomainDiagram } from './DomainDiagram'
 import { ExpressionView } from './ExpressionView'
@@ -45,7 +45,7 @@ const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms))
 type Action =
 	| { kind: 'push', preview: CommandPreview, all: string[], chosen: string[] }
 	| { kind: 'drop', preview: CommandPreview }
-	| { kind: 'pull', step: 'entities' | 'review', chosen: string[], preview?: CommandPreview, addRule: boolean }
+	| { kind: 'pull', step: 'entities' | 'properties' | 'review', chosen: string[], choice: PullChoice, structure?: SourceStructure, preview?: CommandPreview, addRule: boolean }
 	| { kind: 'incorporate', data?: unknown, name: string, preview?: CommandPreview }
 
 const STATUS_ORDER: PullStatus[] = ['new', 'differs', 'onlyInSchema', 'equal']
@@ -65,6 +65,7 @@ export const SourceView: React.FC<SourceViewProps> = ({ admin, api, schema, sour
 	const [summary, setSummary] = useState<CommandsSummary>()
 	const [routings, setRoutings] = useState<StageRouting[]>()
 	const [mapping, setMapping] = useState<MappingInfo>()
+	const [dialect, setDialect] = useState<string>()
 	const [error, setError] = useState<string>()
 	useEffect(() => {
 		let live = true
@@ -73,16 +74,21 @@ export const SourceView: React.FC<SourceViewProps> = ({ admin, api, schema, sour
 			const read = admin.stageRouting ? await Promise.all(commands.stages.map(s => admin.stageRouting!(schema, s).catch(() => undefined))) : []
 			const found = read.filter((r): r is StageRouting => !!r)
 			// its mapping: the one the stages say, else the one of the lambdaORM.yaml (a source in no stage)
-			let mappingName = found.flatMap(r => r.sources).find(s => s.name === source)?.mapping
-			if (!mappingName) {
+			const routed = found.flatMap(r => r.sources).find(s => s.name === source)
+			let mappingName = routed?.mapping
+			let sourceDialect = routed?.dialect
+			if (!mappingName || !sourceDialect) {
 				const doc: any = fromYaml((await admin.readSchema(schema)).text)
-				mappingName = (doc?.infrastructure?.sources ?? []).find((s: any) => s?.name === source)?.mapping
+				const element = (doc?.infrastructure?.sources ?? []).find((s: any) => s?.name === source)
+				mappingName = mappingName ?? element?.mapping
+				sourceDialect = sourceDialect ?? element?.dialect
 			}
 			const completed = mappingName && api.mapping ? await api.mapping(schema, mappingName) : { name: mappingName ?? '', entities: [] }
 			if (!live) return
 			setSummary(commands)
 			setRoutings(found)
 			setMapping(completed)
+			setDialect(typeof sourceDialect === 'string' ? sourceDialect : undefined)
 			setError(undefined)
 		})().catch(e => { if (live) setError(`${e?.name ?? 'Error'}: ${e?.message ?? e}`) })
 		return () => { live = false }
@@ -156,7 +162,7 @@ export const SourceView: React.FC<SourceViewProps> = ({ admin, api, schema, sour
 	const openPull = async () => {
 		const ready = compared?.comparison
 		if (!ready) await compare()
-		setAction({ kind: 'pull', step: 'entities', chosen: [], addRule: true })
+		setAction({ kind: 'pull', step: 'entities', chosen: [], choice: { columns: {}, names: {}, tablePrefix: '' }, addRule: true })
 	}
 
 	// the entities of the steps of pull, by status, and the ones chosen by default (new and differs)
@@ -183,9 +189,20 @@ export const SourceView: React.FC<SourceViewProps> = ({ admin, api, schema, sour
 		await admin.patchSchema(schema, { op: 'set', at: ['infrastructure', 'stages', stage], value: changed, expected: element })
 	}
 
+	/** the preview of pull of what was chosen: its entities, and of them the columns and names of the properties step */
+	const previewPull = async (pull: Extract<Action, { kind: 'pull' }>) => {
+		const preview = await admin.previewCommand(schema, 'pull', { stage, source, ...pullRequestOf(pullRows, pull.chosen, pull.choice, pull.structure) })
+		setAction({ ...pull, step: 'review', preview })
+	}
+
+	const backFromReview = (pull: Extract<Action, { kind: 'pull' }>): 'entities' | 'properties' =>
+		pullRows.some(r => pull.chosen.includes(r.name) && pullColumnsOf(r, pull.structure).length > 0) ? 'properties' : 'entities'
+
 	const counts = compared?.comparison.counts
 	const marks = compared && !stale ? compared.comparison.marks : undefined
-	const logical = !!view?.logical
+	// an API (Http, Grpc): no tables; push, drop and truncate do nothing on it, read and fetch have nothing to read
+	const isApi = dialect === 'Http' || dialect === 'Grpc'
+	const logical = isApi || !!view?.logical
 	const can = (command: 'fetch' | 'push' | 'pull' | 'drop' | 'incorporate') => !!summary?.can[command] && !!stage && !busy && !comparing && job?.status !== 'running'
 
 	const summaryLine = compared && (
@@ -250,20 +267,27 @@ export const SourceView: React.FC<SourceViewProps> = ({ admin, api, schema, sour
 								</select>
 							</label>
 						)}
-						<span className="lw-segmented" role="group">
-							<button type="button" aria-pressed={!logical} className={!logical ? 'lw-active' : ''} onClick={() => setView({ logical: false })}>{m.physical}</button>
-							<button type="button" aria-pressed={logical} className={logical ? 'lw-active' : ''} onClick={() => setView({ logical: true })}>{m.logical}</button>
-						</span>
+						{!isApi && (
+							<span className="lw-segmented" role="group">
+								<button type="button" aria-pressed={!logical} className={!logical ? 'lw-active' : ''} onClick={() => setView({ logical: false })}>{m.physical}</button>
+								<button type="button" aria-pressed={logical} className={logical ? 'lw-active' : ''} onClick={() => setView({ logical: true })}>{m.logical}</button>
+							</span>
+						)}
 						<span className="lw-spacer" />
-						<button type="button" disabled={!can('fetch')} onClick={compare}><Icons.compare size={16} /> {comparing ? m.comparing : stale ? m.compareAgain : m.compare}</button>
-						{summaryLine}
-						<span className="lw-tool-group">
-							<button type="button" disabled={!can('push')} onClick={() => askPush()}><Icons.push size={16} /> push…</button>
-							<button type="button" disabled={!can('pull')} onClick={openPull}><Icons.pull size={16} /> pull…</button>
-							<button type="button" disabled={!can('drop')} onClick={askDrop}><Icons.drop size={16} /> drop…</button>
-							<button type="button" disabled={!can('incorporate')} onClick={() => setAction({ kind: 'incorporate', name: '' })}><Icons.incorporate size={16} /> incorporate…</button>
-						</span>
+						{!isApi && (
+							<>
+								<button type="button" disabled={!can('fetch')} onClick={compare}><Icons.compare size={16} /> {comparing ? m.comparing : stale ? m.compareAgain : m.compare}</button>
+								{summaryLine}
+								<span className="lw-tool-group">
+									<button type="button" disabled={!can('push')} onClick={() => askPush()}><Icons.push size={16} /> push…</button>
+									<button type="button" disabled={!can('pull')} onClick={openPull}><Icons.pull size={16} /> pull…</button>
+									<button type="button" disabled={!can('drop')} onClick={askDrop}><Icons.drop size={16} /> drop…</button>
+									<button type="button" disabled={!can('incorporate')} onClick={() => setAction({ kind: 'incorporate', name: '' })}><Icons.incorporate size={16} /> incorporate…</button>
+								</span>
+							</>
+						)}
 					</div>
+					{isApi && <p className="lw-muted">{format(m.apiSource, { dialect: dialect! })}</p>}
 					{routings && !diagram?.routed && <p className="lw-muted">{m.inNoStage}</p>}
 					{compareError && <div className="lw-notice" role="alert">{compareError}</div>}
 					{job && (
@@ -314,6 +338,7 @@ export const SourceView: React.FC<SourceViewProps> = ({ admin, api, schema, sour
 						<div className="lw-preview lw-pull-steps" role="region" aria-label="pull">
 							<ol className="lw-steps">
 								<li className={action.step === 'entities' ? 'lw-active' : ''}>{m.stepEntities}</li>
+								<li className={action.step === 'properties' ? 'lw-active' : ''}>{m.stepProperties}</li>
 								<li className={action.step === 'review' ? 'lw-active' : ''}>{m.stepReview}</li>
 							</ol>
 							{action.step === 'entities' && (
@@ -350,23 +375,32 @@ export const SourceView: React.FC<SourceViewProps> = ({ admin, api, schema, sour
 										<button type="button" onClick={() => setAction(undefined)}>{m.cancel}</button>
 										<button type="button" className="lw-primary" disabled={busy || comparing || action.chosen.length === 0} title={action.chosen.length ? undefined : m.chooseOne}
 											onClick={() => attempt(async () => {
-												const preview = await admin.previewCommand(schema, 'pull', { stage, source, entities: action.chosen })
-												setAction({ ...action, step: 'review', preview })
+												// the properties step, when an entity chosen has columns to choose (new ones, or differences)
+												const chosenRows = pullRows.filter(r => action.chosen.includes(r.name))
+												const structure = chosenRows.some(r => r.status === 'new') && admin.sourceStructure ? await admin.sourceStructure(schema, source, stage) : action.structure
+												if (chosenRows.some(r => pullColumnsOf(r, structure).length > 0)) setAction({ ...action, step: 'properties', structure })
+												else await previewPull({ ...action, structure })
 											})}>{m.next}</button>
 									</div>
 								</>
 							)}
+							{action.step === 'properties' && (
+								<PullProperties m={m} rows={pullRows.filter(r => action.chosen.includes(r.name))} choice={action.choice} structure={action.structure} busy={busy}
+									onChange={choice => setAction({ ...action, choice })}
+									onBack={() => setAction({ ...action, step: 'entities' })}
+									onNext={() => attempt(() => previewPull(action))} />
+							)}
 							{action.step === 'review' && action.preview && (
 								<>
 									<CommandPreviewBox key={action.preview.previewId} preview={action.preview} locale={locale} busy={busy}
-										onCancel={() => setAction({ ...action, step: 'entities', preview: undefined })}
+										onCancel={() => setAction({ ...action, step: backFromReview(action), preview: undefined })}
 										onRun={options => run(action.preview!, options, action.addRule && rule.condition ? addToRule : undefined)}
 										notice={newChosen.length > 0 && (
 											rule.condition
 												? <label className="lw-type"><input type="checkbox" checked={action.addRule} onChange={e => setAction({ ...action, addRule: e.target.checked })} /> {format(m.addToRule, { source, stage: stage ?? '' })}</label>
 												: rule.other ? <p className="lw-type">{format(m.ruleOther, { source, stage: stage ?? '' })}</p> : null
 										)} />
-									<div className="lw-actions"><button type="button" onClick={() => setAction({ ...action, step: 'entities', preview: undefined })}>{m.back}</button></div>
+									<div className="lw-actions"><button type="button" onClick={() => setAction({ ...action, step: backFromReview(action), preview: undefined })}>{m.back}</button></div>
 								</>
 							)}
 						</div>
@@ -416,5 +450,69 @@ export const SourceView: React.FC<SourceViewProps> = ({ admin, api, schema, sour
 				</div>
 			)}
 		</div>
+	)
+}
+
+type PullRow = ReturnType<typeof entitiesByStatus>[number]
+
+/**
+ * The properties step of pull (docs/SOURCE.md §6.2): of each entity chosen, the columns to take (new, or that differ),
+ * the name of a new entity or property, and the prefix left out of the name of a new entity
+ */
+const PullProperties: React.FC<{ m: ReturnType<typeof sourceMessagesOf>, rows: PullRow[], choice: PullChoice, structure?: SourceStructure, busy: boolean, onChange: (choice: PullChoice) => void, onBack: () => void, onNext: () => void }> = ({ m, rows, choice, structure, busy, onChange, onBack, onNext }) => {
+	const named = (key: string, value: string) => onChange({ ...choice, names: { ...choice.names, [key]: value } })
+	const anyNew = rows.some(r => r.status === 'new')
+	return (
+		<>
+			{anyNew && (
+				<label className="lw-type">{m.tablePrefix}{' '}
+					<input aria-label={m.tablePrefix} placeholder="cmn_" value={choice.tablePrefix} onChange={e => onChange({ ...choice, tablePrefix: e.target.value })} />
+				</label>
+			)}
+			{rows.map(row => {
+				const columns = pullColumnsOf(row, structure)
+				if (!columns.length && row.status !== 'new') return null
+				const table = row.table ?? row.name
+				const choosable = columns.filter(c => c.status !== 'gone').map(c => c.column)
+				const picked = choice.columns[row.name] ?? choosable
+				const removed = goneRemoved(row, choice, structure)
+				return (
+					<fieldset key={row.name} className="lw-pull-entity">
+						<legend>
+							<code>{table}</code> → {row.status === 'new'
+								? <input aria-label={`${m.newName} ${table}`} placeholder={row.name} value={choice.names[table] ?? ''} onChange={e => named(table, e.target.value)} />
+								: <strong>{row.name}</strong>}
+						</legend>
+						<table className="lw-table lw-form-table" aria-label={row.name}>
+							<thead><tr><th /><th>{m.column}</th><th /><th>{m.newName}</th><th>{m.differences}</th></tr></thead>
+							<tbody>
+								{columns.map(c => {
+									const on = c.status === 'gone' ? removed : picked.includes(c.column)
+									const key = `${table}.${c.column}`
+									return (
+										<tr key={c.column} className={`lw-status-${c.status}`}>
+											<td>{c.status !== 'gone' && (
+												<input type="checkbox" aria-label={`${row.name}.${c.column}`} checked={on} disabled={busy}
+													onChange={() => onChange({ ...choice, columns: { ...choice.columns, [row.name]: on ? picked.filter(x => x !== c.column) : [...picked, c.column] } })} />
+											)}</td>
+											<td><code>{c.column}</code></td>
+											<td>{c.status === 'new' ? m.columnNew : c.status === 'differs' ? m.columnDiffers : m.columnGone}</td>
+											<td>{c.status === 'new'
+												? <input aria-label={`${m.newName} ${key}`} placeholder={c.property ?? ''} value={choice.names[key] ?? ''} disabled={!on} onChange={e => named(key, e.target.value)} />
+												: c.property ?? ''}</td>
+											<td className="lw-type">{c.status === 'gone' ? (removed ? m.goneRemoved : m.goneKept) : c.text ?? ''}</td>
+										</tr>
+									)
+								})}
+							</tbody>
+						</table>
+					</fieldset>
+				)
+			})}
+			<div className="lw-actions">
+				<button type="button" onClick={onBack}>{m.back}</button>
+				<button type="button" className="lw-primary" disabled={busy} onClick={onNext}>{m.next}</button>
+			</div>
+		</>
 	)
 }

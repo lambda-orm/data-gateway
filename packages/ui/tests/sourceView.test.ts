@@ -3,12 +3,12 @@
 // entities.
 import { describe, expect, test } from 'vitest'
 import { MappingInfo, StageRouting } from '../src/application/ports'
-import { comparisonOf, entitiesByStatus, pushByEntity, ruleWith, sourceDiagramOf, stagesOfSource } from '../src/domain/sourceView'
+import { comparisonOf, entitiesByStatus, pushByEntity, ruleWith, sourceDiagramOf, stagesOfSource, goneRemoved, pullColumnsOf, pullRequestOf } from '../src/domain/sourceView'
 
 const MAPPING: MappingInfo = {
 	name: 'main',
 	entities: [
-		{ name: 'Customers', mapping: 'customers', primaryKey: ['id'], properties: [{ name: 'id', mapping: 'id', type: 'integer' }, { name: 'name', mapping: 'name', type: 'string', length: 80, dbType: 'varchar' }] },
+		{ name: 'Customers', mapping: 'customers', primaryKey: ['id'], properties: [{ name: 'id', mapping: 'id', type: 'integer' }, { name: 'name', mapping: 'name', type: 'string', length: 80, dbType: 'varchar' }, { name: 'balance', mapping: 'balance', type: 'decimal', dbType: 'numeric', precision: 10, scale: 2 }, { name: 'seen', mapping: 'seen', type: 'dateTime', dbType: 'timestamptz', precision: 3 }] },
 		{ name: 'Orders', mapping: 'orders', properties: [{ name: 'id', mapping: 'id', type: 'integer' }, { name: 'customerId', mapping: 'customer_id', type: 'integer' }] },
 		{ name: 'Products', mapping: 'products', properties: [{ name: 'id', mapping: 'id', type: 'integer' }] },
 		{ name: 'Audited', abstract: true, properties: [] }
@@ -31,7 +31,7 @@ describe('the entities of a source', () => {
 		expect(diagram.routed).toBe(true)
 		expect(diagram.labels.entities).toEqual({ Customers: 'customers', Orders: 'orders' })
 		expect(diagram.labels.fields.Orders).toEqual({ id: 'id', customerId: 'customer_id' })
-		expect(diagram.notes.Customers).toEqual({ id: 'integer', name: 'varchar(80)' })
+		expect(diagram.notes.Customers).toEqual({ id: 'integer', name: 'varchar(80)', balance: 'numeric(10,2)', seen: 'timestamptz(3)' })
 	})
 
 	test('in no stage: every entity of its mapping (not the abstract ones), said unrouted', () => {
@@ -47,24 +47,46 @@ describe('the entities of a source', () => {
 })
 
 describe('the comparison of a source (fetch)', () => {
+	// as λORM ≥ 5.2 answers it: the texts in differences, each one as data in diff
+	const NAME = { kind: 'column', name: 'name', property: 'name', state: 'differs', database: 'string(80)', model: 'string(60)', text: 'column name: string(80) in the database, string(60) in the model' }
+	const PHONE = { kind: 'column', name: 'phone', property: 'phone', state: 'missing in the database', text: 'column phone missing in the database' }
+	const TAX = { kind: 'column', name: 'tax_id', state: 'missing in the model', text: 'column tax_id missing in the model' }
+	const UK = { kind: 'uniqueKey', name: 'unique key', state: 'differs', database: '(code)', model: '(email)', text: 'unique key: (code) in the database, (email) in the model' }
+	const ORDERS = { kind: 'entity', name: 'Orders', state: 'missing in the database', text: 'missing in the database' }
+	const NOTES = { kind: 'entity', name: 'legacy_notes', state: 'missing in the model', text: 'missing in the model' }
+	const withDiff = (diff: any[]) => ({ differences: diff.map(d => d.text), diff })
 	const fetched = [{
 		name: 'main',
 		entities: [
-			{ name: 'Customers', mapping: 'customers', differences: ['column name: string(80) in the database, string(60) in the model', 'column tax_id missing in the model'] },
-			{ name: 'Orders', mapping: 'orders', differences: ['missing in the database'] },
-			{ name: 'LegacyNotes', mapping: 'legacy_notes', differences: ['missing in the model'] }
+			{ name: 'Customers', mapping: 'customers', ...withDiff([NAME, PHONE, TAX, UK]) },
+			{ name: 'Orders', mapping: 'orders', ...withDiff([ORDERS]) },
+			{ name: 'LegacyNotes', mapping: 'legacy_notes', ...withDiff([NOTES]) }
 		]
 	}]
 
-	test('a mark by entity: missing in the database, differs (with its differences), and the tables only in the database', () => {
+	test('a mark by entity and by property: missing in the database, differs with both values; the columns and tables only in the database', () => {
 		const comparison = comparisonOf(fetched, ['Customers', 'Orders'], '2026-12-01T10:00:00Z')
-		expect(comparison.marks).toEqual({
-			Customers: { mark: 'differs', table: 'customers', differences: fetched[0].entities[0].differences },
-			Orders: { mark: 'missing', table: 'orders', differences: ['missing in the database'] }
+		expect(comparison.marks.Customers).toMatchObject({
+			mark: 'differs',
+			table: 'customers',
+			differences: fetched[0].entities[0].differences,
+			fields: {
+				name: { mark: 'differs', text: NAME.text, database: 'string(80)', model: 'string(60)' },
+				phone: { mark: 'missing', text: PHONE.text }
+			},
+			extraColumns: ['tax_id']
 		})
-		expect(comparison.onlyInDatabase).toEqual([{ name: 'LegacyNotes', table: 'legacy_notes', differences: ['missing in the model'] }])
+		expect(comparison.marks.Orders).toMatchObject({ mark: 'missing', table: 'orders', fields: {}, extraColumns: [] })
+		expect(comparison.onlyInDatabase).toEqual([{ name: 'LegacyNotes', table: 'legacy_notes', differences: ['missing in the model'], diff: [NOTES] }])
 		expect(comparison.counts).toEqual({ missing: 1, extra: 1, differs: 1 })
 		expect(comparison.inStep).toBe(false)
+	})
+
+	test('a gateway on λORM < 5.2 (differences without diff): marks by entity', () => {
+		const old = [{ name: 'main', entities: [{ name: 'Customers', differences: [NAME.text] }, { name: 'Orders', differences: ['missing in the database'] }] }]
+		const comparison = comparisonOf(old, ['Customers', 'Orders'], 'now')
+		expect(comparison.marks.Customers).toMatchObject({ mark: 'differs', fields: {} })
+		expect(comparison.marks.Orders.mark).toBe('missing')
 	})
 
 	test('nothing that differs: in step', () => {
@@ -75,12 +97,41 @@ describe('the comparison of a source (fetch)', () => {
 
 	test('the entities of the source by status, for the steps of pull: new, differs, only in the schema, equal', () => {
 		const comparison = comparisonOf(fetched, ['Customers', 'Orders', 'Products'], 'now')
-		expect(entitiesByStatus(comparison, ['Customers', 'Orders', 'Products'])).toEqual([
+		expect(entitiesByStatus(comparison, ['Customers', 'Orders', 'Products']).map(({ diff, ...r }) => r)).toEqual([
 			{ name: 'LegacyNotes', table: 'legacy_notes', status: 'new', differences: ['missing in the model'] },
 			{ name: 'Customers', table: 'customers', status: 'differs', differences: fetched[0].entities[0].differences },
 			{ name: 'Orders', table: 'orders', status: 'onlyInSchema', differences: ['missing in the database'] },
 			{ name: 'Products', status: 'equal', differences: [] }
 		])
+	})
+})
+
+describe('the properties step of pull', () => {
+	const customers = {
+		name: 'Customers', table: 'customers', status: 'differs' as const,
+		diff: [
+			{ kind: 'column' as const, name: 'name', property: 'name', state: 'differs' as const, text: 'column name: string(80) in the database, string(60) in the model' },
+			{ kind: 'column' as const, name: 'phone', property: 'phone', state: 'missing in the database' as const, text: 'column phone missing in the database' },
+			{ kind: 'column' as const, name: 'tax_id', state: 'missing in the model' as const, text: 'column tax_id missing in the model' },
+			{ kind: 'uniqueKey' as const, name: 'unique key', state: 'differs' as const, text: 'unique key: (code) in the database, (email) in the model' }
+		]
+	}
+	const notes = { name: 'LegacyNotes', table: 'legacy_notes', status: 'new' as const, diff: [] }
+	const structure = { entities: [{ name: 'LegacyNotes', mapping: 'legacy_notes', properties: [{ name: 'code', mapping: 'code' }, { name: 'body', mapping: 'body' }] }] }
+	const none = { columns: {}, names: {}, tablePrefix: '' }
+
+	test('the columns of an entity: of one that differs, its diff; of a new one, its table in the structure', () => {
+		expect(pullColumnsOf(customers).map(c => [c.column, c.status])).toEqual([['name', 'differs'], ['phone', 'gone'], ['tax_id', 'new']])
+		expect(pullColumnsOf(notes, structure).map(c => [c.column, c.status])).toEqual([['code', 'new'], ['body', 'new']])
+		expect(pullColumnsOf(notes)).toEqual([])
+	})
+
+	test('everything chosen: only the entities; some columns left out: those chosen, by the table, and the gone ones stay', () => {
+		expect(pullRequestOf([customers, notes], ['Customers', 'LegacyNotes'], none, structure)).toEqual({ entities: ['Customers', 'LegacyNotes'] })
+		expect(goneRemoved(customers, none)).toBe(true)
+		const some = { columns: { Customers: ['tax_id'] }, names: { 'customers.tax_id': ' vat ', legacy_notes: '' }, tablePrefix: ' cmn_ ' }
+		expect(pullRequestOf([customers, notes], ['Customers'], some, structure)).toEqual({ entities: ['Customers'], columns: { customers: ['tax_id'] }, names: { 'customers.tax_id': 'vat' }, tablePrefix: 'cmn_' })
+		expect(goneRemoved(customers, some)).toBe(false)
 	})
 })
 

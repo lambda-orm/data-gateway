@@ -122,7 +122,7 @@ const TYPES = ['string', 'text', 'integer', 'decimal', 'number', 'boolean', 'dat
 /** the kinds of an index of the engine (docs/VECTOR_POINT_SQLJS.md §1): vectors (hnsw, ivfflat) and points (spatial) */
 const INDEX_TYPES = ['hnsw', 'ivfflat', 'spatial']
 const INDEX_DISTANCES = ['cosine', 'l2', 'ip']
-const DIALECTS = ['PostgreSQL', 'MySQL', 'MariaDB', 'SqlServer', 'Oracle', 'MongoDB', 'SQLjs']
+const DIALECTS = ['PostgreSQL', 'MySQL', 'MariaDB', 'SqlServer', 'Oracle', 'MongoDB', 'SQLjs', 'Http', 'Grpc']
 const RELATION_TYPES = ['oneToMany', 'manyToOne', 'oneToOne']
 
 /** The list at a path of names: a segment after a list is the name of an item of it (views, crm, roles) */

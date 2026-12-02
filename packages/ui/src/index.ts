@@ -54,7 +54,7 @@ export type { AdminApiPort, AdminCapabilities, SchemaIssue } from './application
 export type { ExplorerAdmin, AdministrationNode } from './components/Explorer'
 export { CommandsPanel } from './components/CommandsPanel'
 export type { CommandsPanelProps } from './components/CommandsPanel'
-export type { CommandName, CommandPreview, CommandsSummary, CommandScope, Job, SourceStructure, SourceTable, SourceColumn } from './application/ports'
+export type { CommandName, CommandPreview, CommandsSummary, CommandScope, PullSelection, Job, SourceStructure, SourceTable, SourceColumn } from './application/ports'
 export { SchemaForms } from './components/SchemaForms'
 export type { SchemaFormsProps } from './components/SchemaForms'
 export type { SchemaPatch, SchemaVariable } from './application/ports'

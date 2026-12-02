@@ -18,6 +18,10 @@ export interface SourceDiagram {
 
 const typeOf = (p: { type?: string, length?: number }) => `${p.type ?? 'string'}${p.length ? `(${p.length})` : ''}`
 
+/** the size of a native type: a text's length; a number's precision and scale, a time's digits of a second (λORM ≥ 5.3) */
+const sizeOf = (p: { length?: number, precision?: number, scale?: number }) =>
+	p.length ? `(${p.length})` : p.precision !== undefined ? `(${p.precision}${p.scale ? `,${p.scale}` : ''})` : ''
+
 /**
  * The entities of a source in a stage (docs/SOURCE.md §3): the ones the rules of the stage take to it (stageRouting);
  * without the stage, every entity of its mapping. Their tables and columns come from the mapping as λORM completes it
@@ -35,7 +39,7 @@ export const sourceDiagramOf = (source: string, mapping: MappingInfo, routing: S
 		const entity = byName.get(name)
 		labels.entities[name] = routed?.entities.find(e => e.entity === name)?.table ?? entity?.mapping ?? name
 		labels.fields[name] = Object.fromEntries((entity?.properties ?? []).map(p => [p.name, p.mapping || p.name]))
-		notes[name] = Object.fromEntries((entity?.properties ?? []).map(p => [p.name, p.dbType ? `${p.dbType}${p.length ? `(${p.length})` : ''}` : typeOf(p)]))
+		notes[name] = Object.fromEntries((entity?.properties ?? []).map(p => [p.name, p.dbType ? `${p.dbType}${sizeOf(p)}` : typeOf(p)]))
 		types[name] = Object.fromEntries((entity?.properties ?? []).map(p => [p.name, typeOf(p)]))
 	}
 	return { entities, routed: !!routed, labels, notes, types }
@@ -48,14 +52,44 @@ export const stagesOfSource = (source: string, routings: StageRouting[]): { stag
 		return found ? [{ stage: r.stage, ...(found.condition ? { condition: found.condition } : {}), entities: found.entities.length }] : []
 	})
 
+/** A difference between the model and the database, as λORM's fetch answers it in `diff` (StageDifference, lib ≥ 5.2) */
+export interface SourceDifference {
+	kind: 'entity' | 'column' | 'primaryKey' | 'uniqueKey' | 'index' | 'foreignKey' | 'field'
+	/** the table, the column, the index… as the database names it (or the model, when it is missing there) */
+	name: string
+	/** the property of the model, when there is one */
+	property?: string
+	state: 'missing in the model' | 'missing in the database' | 'differs'
+	database?: string
+	model?: string
+	text: string
+}
+
+/** The mark of a property: its column is missing in the database, or differs (both values) */
+export interface FieldMark {
+	mark: SourceMark
+	text: string
+	database?: string
+	model?: string
+}
+
 /** The comparison of a source with its database: λORM's fetch on it, as marks */
 export interface SourceComparison {
 	/** when it was compared */
 	at: string
-	/** the entities of the source that differ: missing in the database, or with differences (λORM's text) */
-	marks: Record<string, { mark: SourceMark, table: string, differences: string[] }>
+	/** the entities of the source that differ: missing in the database, or with differences */
+	marks: Record<string, {
+		mark: SourceMark
+		table: string
+		differences: string[]
+		diff: SourceDifference[]
+		/** by property: its column missing in the database, or differs */
+		fields: Record<string, FieldMark>
+		/** the columns of its table the model doesn't have */
+		extraColumns: string[]
+	}>
 	/** the tables of its database the model doesn't have */
-	onlyInDatabase: { name: string, table: string, differences: string[] }[]
+	onlyInDatabase: { name: string, table: string, differences: string[], diff: SourceDifference[] }[]
 	counts: { missing: number, extra: number, differs: number }
 	inStep: boolean
 }
@@ -63,23 +97,47 @@ export interface SourceComparison {
 const MISSING_IN_DATABASE = 'missing in the database'
 const MISSING_IN_MODEL = 'missing in the model'
 
+/** each difference of an entity as data: λORM's diff (lib ≥ 5.2); the texts alone, as an entity's own difference */
+const diffOf = (entity: { name: string, mapping?: string, differences?: string[], diff?: SourceDifference[] }): SourceDifference[] =>
+	Array.isArray(entity.diff)
+		? entity.diff
+		: (entity.differences ?? []).map(text => ({
+				kind: 'entity' as const,
+				name: entity.mapping ?? entity.name,
+				state: text === MISSING_IN_DATABASE ? 'missing in the database' as const : text === MISSING_IN_MODEL ? 'missing in the model' as const : 'differs' as const,
+				text
+			}))
+
 /**
- * λORM's fetch of a source (per mapping, the entities that differ, each with its differences) as marks on its entities:
- * an entity only in the model is missing; one only in the database is a table to pull; any other difference, differs.
- * λORM says each difference as text: the marks are by entity (docs/SOURCE_PLAN.md, C4: by property when it says them as data).
+ * λORM's fetch of a source (per mapping, the entities that differ, each with its diff) as marks: an entity only in the
+ * model is missing; one only in the database is a table to pull; any other difference, differs, and each column marks
+ * its property (missing in the database, or differs with both values).
  */
 export const comparisonOf = (fetched: unknown, entities: string[], at: string): SourceComparison => {
-	const read: { name: string, mapping?: string, differences?: string[] }[] = (Array.isArray(fetched) ? fetched : []).flatMap((m: any) => Array.isArray(m?.entities) ? m.entities : [])
+	const read: { name: string, mapping?: string, differences?: string[], diff?: SourceDifference[] }[] = (Array.isArray(fetched) ? fetched : []).flatMap((m: any) => Array.isArray(m?.entities) ? m.entities : [])
 	const ours = new Set(entities)
 	const marks: SourceComparison['marks'] = {}
 	const onlyInDatabase: SourceComparison['onlyInDatabase'] = []
 	for (const e of read) {
-		const differences = e.differences ?? []
-		if (!differences.length) continue
-		if (differences.length === 1 && differences[0] === MISSING_IN_MODEL && !ours.has(e.name)) {
-			onlyInDatabase.push({ name: e.name, table: e.mapping ?? e.name, differences })
+		const diff = diffOf(e)
+		if (!diff.length) continue
+		const differences = diff.map(d => d.text)
+		const whole = diff.length === 1 && diff[0].kind === 'entity' ? diff[0].state : undefined
+		if (whole === MISSING_IN_MODEL && !ours.has(e.name)) {
+			onlyInDatabase.push({ name: e.name, table: e.mapping ?? e.name, differences, diff })
 		} else if (ours.has(e.name)) {
-			marks[e.name] = { mark: differences.length === 1 && differences[0] === MISSING_IN_DATABASE ? 'missing' : 'differs', table: e.mapping ?? e.name, differences }
+			const fields: Record<string, FieldMark> = {}
+			for (const d of diff.filter(d => d.kind === 'column' && d.property && d.state !== MISSING_IN_MODEL)) {
+				const before = fields[d.property!]
+				fields[d.property!] = {
+					mark: d.state === MISSING_IN_DATABASE ? 'missing' : 'differs',
+					text: before ? `${before.text}\n${d.text}` : d.text,
+					...(d.database !== undefined ? { database: d.database } : {}),
+					...(d.model !== undefined ? { model: d.model } : {})
+				}
+			}
+			const extraColumns = diff.filter(d => d.kind === 'column' && d.state === MISSING_IN_MODEL).map(d => d.name)
+			marks[e.name] = { mark: whole === MISSING_IN_DATABASE ? 'missing' : 'differs', table: e.mapping ?? e.name, differences, diff, fields, extraColumns }
 		}
 	}
 	const values = Object.values(marks)
@@ -91,12 +149,12 @@ export const comparisonOf = (fetched: unknown, entities: string[], at: string): 
 export type PullStatus = 'new' | 'differs' | 'onlyInSchema' | 'equal'
 
 /** The entities of a source for pull: the tables only in the database first, then the entities of the source */
-export const entitiesByStatus = (comparison: SourceComparison, entities: string[]): { name: string, table?: string, status: PullStatus, differences: string[] }[] => [
-	...comparison.onlyInDatabase.map(e => ({ name: e.name, table: e.table, status: 'new' as const, differences: e.differences })),
+export const entitiesByStatus = (comparison: SourceComparison, entities: string[]): { name: string, table?: string, status: PullStatus, differences: string[], diff: SourceDifference[] }[] => [
+	...comparison.onlyInDatabase.map(e => ({ name: e.name, table: e.table, status: 'new' as const, differences: e.differences, diff: e.diff })),
 	...entities.map(name => {
 		const marked = comparison.marks[name]
-		if (!marked) return { name, status: 'equal' as const, differences: [] }
-		return { name, table: marked.table, status: marked.mark === 'missing' ? 'onlyInSchema' as const : 'differs' as const, differences: marked.differences }
+		if (!marked) return { name, status: 'equal' as const, differences: [], diff: [] }
+		return { name, table: marked.table, status: marked.mark === 'missing' ? 'onlyInSchema' as const : 'differs' as const, differences: marked.differences, diff: marked.diff }
 	})
 ]
 
@@ -127,4 +185,67 @@ export const ruleWith = (condition: string | undefined, entities: string[]): { c
 	const quote = items[0]?.quote ?? '"'
 	const names = [...items.map(i => i.name), ...entities.filter(e => !items.some(i => i.name === e))]
 	return { condition: `entity.in([${names.map(n => `${quote}${n}${quote}`).join(',')}])` }
+}
+
+/** A column of an entity chosen for pull, in its properties step (docs/SOURCE.md §6.2) */
+export interface PullColumn {
+	/** as the database names it */
+	column: string
+	/** new: not in the model (a new entity's columns are all new); differs; gone: its property's column is not there */
+	status: 'new' | 'differs' | 'gone'
+	property?: string
+	text?: string
+}
+
+/**
+ * The columns of an entity for the properties step of pull: of one that differs, those of its diff; of a new one, the
+ * columns of its table (the structure of the source, λORM's read)
+ */
+export const pullColumnsOf = (row: { status: PullStatus, table?: string, diff: SourceDifference[] }, structure?: { entities: unknown[] }): PullColumn[] => {
+	if (row.status === 'new') {
+		const table: any = (structure?.entities ?? []).find((e: any) => (e?.mapping ?? e?.name) === row.table)
+		return (table?.properties ?? []).map((p: any) => ({ column: p.mapping ?? p.name, status: 'new' as const }))
+	}
+	if (row.status !== 'differs') return []
+	return row.diff.filter(d => d.kind === 'column').map(d => ({
+		column: d.name,
+		status: d.state === 'missing in the model' ? 'new' as const : d.state === 'missing in the database' ? 'gone' as const : 'differs' as const,
+		...(d.property ? { property: d.property } : {}),
+		text: d.text
+	}))
+}
+
+/** What the properties step chose: by entity, its columns (none said: all of them); the names given; the prefix */
+export interface PullChoice {
+	columns: Record<string, string[]>
+	names: Record<string, string>
+	tablePrefix: string
+}
+
+/**
+ * The request of pull for what was chosen (λORM's entities, columns, names, tablePrefix: by the database's names). An
+ * entity with some of its columns left out takes only the chosen ones: then the properties whose column is gone stay
+ * (λORM can't take out only some of them: SOURCE_PLAN.md, C9).
+ */
+export const pullRequestOf = (rows: { name: string, status: PullStatus, table?: string, diff: SourceDifference[] }[], chosen: string[], choice: PullChoice, structure?: { entities: unknown[] }): { entities: string[], columns?: Record<string, string[]>, names?: Record<string, string>, tablePrefix?: string } => {
+	const columns: Record<string, string[]> = {}
+	for (const row of rows.filter(r => chosen.includes(r.name) && r.table)) {
+		const choosable = pullColumnsOf(row, structure).filter(c => c.status !== 'gone').map(c => c.column)
+		const picked = choice.columns[row.name]
+		if (picked && choosable.some(c => !picked.includes(c))) columns[row.table!] = choosable.filter(c => picked.includes(c))
+	}
+	const names = Object.fromEntries(Object.entries(choice.names).map(([k, v]) => [k, v.trim()]).filter(([, v]) => v))
+	const prefix = choice.tablePrefix.trim()
+	return {
+		entities: chosen,
+		...(Object.keys(columns).length ? { columns } : {}),
+		...(Object.keys(names).length ? { names } : {}),
+		...(prefix ? { tablePrefix: prefix } : {})
+	}
+}
+
+/** the properties whose column is gone are taken out only when every other change of the entity is chosen */
+export const goneRemoved = (row: { name: string, status: PullStatus, table?: string, diff: SourceDifference[] }, choice: PullChoice, structure?: { entities: unknown[] }): boolean => {
+	const picked = choice.columns[row.name]
+	return !picked || pullColumnsOf(row, structure).filter(c => c.status !== 'gone').every(c => picked.includes(c.column))
 }
