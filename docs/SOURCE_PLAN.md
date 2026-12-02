@@ -1,7 +1,7 @@
 # Plan: sources en el IDE
 
 > **Estado (2026-12-02): F1–F6 implementadas en `feature/source-view` (#274), sobre `@lambdaorm/lib` 5.3.0 y
-> `@lambdaorm/base` 4.4.0; F7 a medias (CHANGELOG y docs sí; wiki y release no).** Decisiones de SOURCE.md §9
+> `@lambdaorm/base` 4.4.0; F7 a medias (CHANGELOG, docs y la página de la wiki sí; la release no).** Decisiones de SOURCE.md §9
 > cerradas. El diseño está en [`SOURCE.md`](SOURCE.md). Lo que core resolvió para esta vista está en core,
 > `docs/LAMBDAORM_FEATURES.md`: S1–S10 en §24 (lib 5.1), C1–C7 en §25 (lib 5.2), y `read()` con vistas, identidades,
 > `precision` y `scale` en §27 (lib 5.3). Los apaños que este plan preveía (el stage sintético `@source:<S>`,
@@ -18,7 +18,7 @@
 | F4 | hecha | Entidades (por estado, del Compare; nuevas y que difieren tildadas, solo en el esquema nunca) → Propiedades (de cada entidad elegida, sus columnas nuevas, que difieren o que ya no están; el nombre de una entidad o propiedad nueva; el prefijo de las tablas) → Revisión (el diff de `pull` con `entities`, `columns`, `names` y `tablePrefix`, y la regla `entity.in([...])` del stage, P6). Sin columnas que elegir, de Entidades se pasa a Revisión. Quitar solo algunas propiedades cuyas columnas ya no están no se puede (C9): se quitan si se eligen todos los cambios de la entidad. Se escribe con el `pull` de la gateway (YAML con comentarios, versión de la vista previa). |
 | F5 | hecha | Comparar = `fetch` acotado a S. Marcas por entidad y por propiedad (`diff` de `fetch`: falta en la base, difiere con los dos valores en el tooltip) y resumen ⊖ ⊕ △; las tablas solo en la base, en una lista bajo el diagrama (no como cajas fantasma); las columnas solo en la base, en el tooltip de su caja y en el paso de propiedades. Sin el punto ámbar en el Explorer ni el menú contextual por caja. |
 | F6 | hecha | push y drop del diagrama con `source` (y `entities`: un checkbox por entidad en push, que vuelve a pedir la vista previa de las elegidas); su vista previa acotada igual. |
-| F7 | a medias | CHANGELOG `Unreleased` de la gateway y del IDE, changeset de `@lambdaorm/ui`, `DATA_GATEWAY.md`. Falta: la wiki de sources y la release. |
+| F7 | a medias | CHANGELOG `Unreleased` de la gateway y del IDE, changeset de `@lambdaorm/ui`, `DATA_GATEWAY.md`. La página de la wiki (`ide/Sources.md`, en, es, pt, de) está en la rama `feature/ide-sources` de lambda-orm/wiki, sin publicar: va con la release (dice IDE 1.8.0 y data-gateway 6.1.0). Falta: la release, y las capturas de la página. |
 
 ## Pendientes de core
 
