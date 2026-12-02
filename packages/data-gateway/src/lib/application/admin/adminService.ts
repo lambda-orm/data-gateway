@@ -497,12 +497,12 @@ export class AdminService {
 	public async build (principal: Principal, path: string, request: { language?: unknown, write?: unknown, model?: unknown, repositories?: unknown }, domain: unknown): Promise<{ language: string, files: { path: string, content: string, written?: 'created' | 'updated' | 'kept' }[] }> {
 		this.require(principal, 'sourceCode.write', path)
 		const language = request.language ?? 'node'
-		if (language !== 'node' && language !== 'client-node') throw badRequest('ValidationError', 'language is node or client-node')
+		if (language !== 'node') throw badRequest('ValidationError', 'language is node (client-node generated code for @lambdaorm/client, which no longer exists)')
 		const workspace = this.workspaceOf(path)
 		const file = await this.store.read(workspace, SCHEMA_FILE)
 		let paths: any = {}
 		try { paths = (this.yaml.parse(file?.text ?? '') as any)?.infrastructure?.paths ?? {} } catch { /* the defaults */ }
-		// each language in a folder of its own under src/: node, client-node, and the ones to come
+		// each language in a folder of its own under src/: node, and the ones to come
 		const base = `${paths.src || 'src'}/${language}/${paths.domain || 'domain'}`.replace(/\/+/g, '/')
 		const generated = this.code.files(language, domain, { model: request.model !== false, repositories: request.repositories !== false })
 		const files: { path: string, content: string, written?: 'created' | 'updated' | 'kept' }[] = generated.map(g => ({ path: `${base}/${g.file}`, content: g.content }))

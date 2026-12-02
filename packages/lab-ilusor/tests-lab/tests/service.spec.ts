@@ -90,17 +90,6 @@ describeSvc('service', () => {
 		expect(JSON.stringify(env.body)).not.toMatch(/password|catalog_rw/)
 	})
 
-	test('L32 @lambdaorm/client executeScript runs a script on the service', async () => {
-		// eslint-disable-next-line @typescript-eslint/no-var-requires
-		const { Orm: ClientOrm } = require('@lambdaorm/client')
-		const client = new ClientOrm(svcUrl)
-		await client.init(undefined, { token: svcToken })
-		const typeId = id()
-		const result = await client.executeScript('orm.execute("DeviceTypes.insert()", { id: typeId, code: "cli-" + typeId, name: "client" }); typeId', { typeId })
-		expect(result).toBe(typeId)
-		expect(await client.execute('DeviceTypes.filter(p => p.id == id)', { id: typeId })).toHaveLength(1)
-	})
-
 	test('L9 many requests in a row are not rate limited (internal service)', async () => {
 		const results = await Promise.all(Array.from({ length: 60 }, () => svc('/ping')))
 		expect(results.filter(r => r.status === 429)).toHaveLength(0)

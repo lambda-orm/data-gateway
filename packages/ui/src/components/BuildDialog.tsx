@@ -3,7 +3,7 @@ import { AdminApiPort } from '../application/ports'
 import { adminMessagesOf } from '../domain/adminI18n'
 import { Modal } from './dialogs'
 
-export type CodeLanguage = 'node' | 'client-node'
+export type CodeLanguage = 'node'
 export type BuiltFile = { path: string, written?: string, bytes: number }
 
 /** A file the browser downloads */
@@ -20,7 +20,7 @@ export const downloadBlob = (blob: Blob, name: string): void => {
 
 /**
  * The code of the domain of a schema (build): a language, then a .zip to download or the code written in its folder of
- * src/ of the workspace (src/node/…, src/client-node/…). From the commands of the schema and from its source code.
+ * src/ of the workspace (src/node/…). From the commands of the schema and from its source code.
  */
 export const BuildDialog: React.FC<{
 	admin: AdminApiPort
@@ -52,7 +52,6 @@ export const BuildDialog: React.FC<{
 				<label>language
 					<select aria-label="language" value={language} onChange={e => setLanguage(e.target.value as CodeLanguage)}>
 						<option value="node">node (@lambdaorm/lib)</option>
-						<option value="client-node">client-node (@lambdaorm/client)</option>
 					</select>
 				</label>
 				<fieldset className="lw-form-group lw-build-parts">

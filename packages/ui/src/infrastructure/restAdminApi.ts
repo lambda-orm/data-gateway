@@ -80,7 +80,7 @@ export class RestAdminApi implements AdminApiPort {
 		return (await this.request(`/workspaces/${schemaSegment(schema)}/variables`, { method: 'PUT', body: change })).body as { variables: SchemaVariable[] }
 	}
 
-	public async build (schema: string, language: 'node' | 'client-node', parts: CodeParts = {}) {
+	public async build (schema: string, language: 'node', parts: CodeParts = {}) {
 		return (await this.request(`/workspaces/${schemaSegment(schema)}/build`, { body: { language, write: true, ...partsOf(parts) } })).body as { language: string, files: { path: string, written?: string, bytes: number }[] }
 	}
 
@@ -92,7 +92,7 @@ export class RestAdminApi implements AdminApiPort {
 		return await this.blob(`${this.baseUrl}/admin/workspaces/${schemaSegment(schema)}/files.zip?dir=${encodeURIComponent(dir)}`)
 	}
 
-	public async buildZip (schema: string, language: 'node' | 'client-node', parts: CodeParts = {}) {
+	public async buildZip (schema: string, language: 'node', parts: CodeParts = {}) {
 		const only = Object.entries(partsOf(parts)).map(([k, v]) => `&${k}=${v}`).join('')
 		return await this.blob(`${this.baseUrl}/admin/workspaces/${schemaSegment(schema)}/build.zip?language=${language}${only}`)
 	}

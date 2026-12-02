@@ -27,6 +27,9 @@ With `@lambdaorm/base` 4.4.0 and `@lambdaorm/lib` 5.3.0 (the source view: `docs/
 - `pull` takes out of the schema what the database doesn't have any more also when it runs (its preview did, its run
   didn't), and writes the column of a new property of an entity whose mapping lists no properties (λORM 5.2).
 - `drop` of a database made outside λORM drops its foreign keys by their names, without an `UPDATE` first (λORM 5.2).
+- **`@lambdaorm/client` is gone** (it called `lambdaorm-svc`, which no longer exists; λORM's Node client is
+  `@lambdaorm/data-gateway-client-node`): the build of the administration has no language `client-node` any more (the
+  code for `@lambdaorm/client`; it answers `400`), only `node`.
 - The jobs of a schema (`GET …/jobs`) and the retry of an event of the outbox check the permissions of the credential
   with its roles of the schema, as the other commands (they answered `403` to a role of the schema).
 

@@ -21,4 +21,4 @@ claude mcp add --transport http northwind-v1 http://localhost:8081/northwind/v1/
 claude mcp add --transport http northwind-v2 http://localhost:8081/northwind/v2/mcp --header "X-Api-Key: reader"
 ```
 
-With `@lambdaorm/client`, each schema is a URL: `http://localhost:8080/northwind/v1`, `http://localhost:8080/northwind/v2`.
+With `@lambdaorm/data-gateway-client-node`, each schema is a URL: `http://localhost:8080/northwind/v1`, `http://localhost:8080/northwind/v2`.

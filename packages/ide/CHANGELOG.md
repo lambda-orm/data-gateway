@@ -2,6 +2,8 @@
 
 ### Unreleased
 
+- The build of the code has only the language `node`: `client-node` was the code for `@lambdaorm/client`, which no
+  longer exists (`@lambdaorm/ui`).
 - **The view of a source** (`docs/SOURCE.md`, `@lambdaorm/ui`): a source of the explorer opens with two tabs.
   Information has its form and the stages that route entities to it (their condition, how many entities). Diagram
   draws the entities of the stage chosen with their tables, columns and native types (`varchar(80)`, `numeric(10,2)`)

@@ -280,9 +280,9 @@ export interface AdminApiPort {
 	setVariables (schema: string, change: { set?: Record<string, string>, remove?: string[] }): Promise<{ variables: SchemaVariable[] }>
 	/** the code of the domain written in src/ of the workspace */
 	/** parts: only the model, or only the repositories (as -m and -r of the CLI); by default both */
-	build (schema: string, language: 'node' | 'client-node', parts?: CodeParts): Promise<{ language: string, files: { path: string, written?: string, bytes: number }[] }>
+	build (schema: string, language: 'node', parts?: CodeParts): Promise<{ language: string, files: { path: string, written?: string, bytes: number }[] }>
 	/** the same code as a zip, without writing anything */
-	buildZip (schema: string, language: 'node' | 'client-node', parts?: CodeParts): Promise<Blob>
+	buildZip (schema: string, language: 'node', parts?: CodeParts): Promise<Blob>
 	/** a folder of data/ or src/ as a zip, as it is in the workspace (a gateway before 4.1.0 doesn't have it) */
 	folderZip? (schema: string, dir: string): Promise<Blob>
 	/** a folder of the source code taken out (the code of a language, under src/) */
