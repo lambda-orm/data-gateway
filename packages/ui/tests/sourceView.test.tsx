@@ -44,11 +44,12 @@ const ROUTING: StageRouting = {
 // as λORM ≥ 5.2 answers fetch: the texts, and each difference as data
 const NAME_DIFFERS = { kind: 'column', name: 'name', property: 'name', state: 'differs', database: 'string(80)', model: 'string(60)', text: 'column name: string(80) in the database, string(60) in the model' }
 const TAX_NEW = { kind: 'column', name: 'tax_id', state: 'missing in the model', text: 'column tax_id missing in the model' }
+const PHONE_GONE = { kind: 'column', name: 'phone', property: 'phone', state: 'missing in the database', text: 'column phone missing in the database' }
 const withDiff = (...diff: any[]) => ({ differences: diff.map(d => d.text), diff })
 const FETCHED = [{
 	name: 'main',
 	entities: [
-		{ name: 'Customers', mapping: 'customers', ...withDiff(NAME_DIFFERS, TAX_NEW) },
+		{ name: 'Customers', mapping: 'customers', ...withDiff(NAME_DIFFERS, TAX_NEW, PHONE_GONE) },
 		{ name: 'Orders', mapping: 'orders', ...withDiff({ kind: 'entity', name: 'Orders', state: 'missing in the database', text: 'missing in the database' }) },
 		{ name: 'LegacyNotes', mapping: 'legacy_notes', ...withDiff({ kind: 'entity', name: 'legacy_notes', state: 'missing in the model', text: 'missing in the model' }) }
 	]
@@ -203,8 +204,10 @@ describe('SourceView', () => {
 		fireEvent.click(screen.getByRole('button', { name: /pull/ }))
 		await waitFor(() => expect((screen.getByRole('checkbox', { name: 'LegacyNotes' }) as HTMLInputElement).checked).toBe(true))
 		fireEvent.click(screen.getByRole('button', { name: 'Next' }))
-		// Customers: the type of name is left as it is; tax_id comes as vat
+		// Customers: the type of name is left as it is; tax_id comes as vat; phone, gone from the database, chosen as the
+		// others: its property is taken out
 		fireEvent.click(await screen.findByRole('checkbox', { name: 'Customers.name' }))
+		expect((screen.getByRole('checkbox', { name: 'Customers.phone' }) as HTMLInputElement).checked).toBe(true)
 		fireEvent.change(screen.getByRole('textbox', { name: 'Name customers.tax_id' }), { target: { value: 'vat' } })
 		// LegacyNotes: without body, named Notes
 		fireEvent.click(screen.getByRole('checkbox', { name: 'LegacyNotes.body' }))
@@ -216,7 +219,7 @@ describe('SourceView', () => {
 			stage: 'default',
 			source: 'main',
 			entities: ['LegacyNotes', 'Customers'],
-			columns: { legacy_notes: ['code'], customers: ['tax_id'] },
+			columns: { legacy_notes: ['code'], customers: ['tax_id', 'phone'] },
 			names: { 'customers.tax_id': 'vat', legacy_notes: 'Notes' },
 			tablePrefix: 'cmn_'
 		})

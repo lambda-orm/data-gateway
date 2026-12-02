@@ -72,7 +72,7 @@ export interface SourceSentences {
 export interface StageScope {
 	sources?: string[]
 	entities?: string[]
-	/** pull: only these columns of a table, by the database's names (the others are neither added nor removed) */
+	/** pull: only these columns of a table, by the database's names (one gone: its property out; the others are neither added nor removed) */
 	columns?: Record<string, string[]>
 	/** pull: the name of a new entity (by its table) or of a new property (by table.column) */
 	names?: Record<string, string>

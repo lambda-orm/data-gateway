@@ -326,7 +326,7 @@ export interface CommandScope {
 
 /** What the preview of pull takes of the database, by its names (λORM's columns, names and tablePrefix, docs/SOURCE.md §6) */
 export interface PullSelection {
-	/** by table, the columns to take: the others are neither added nor removed */
+	/** by table, the columns to take (one gone from the table: its property taken out); the others are neither added nor removed */
 	columns?: Record<string, string[]>
 	/** the name of a new entity (by its table) or property (by table.column) */
 	names?: Record<string, string>

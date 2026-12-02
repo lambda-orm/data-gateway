@@ -224,13 +224,13 @@ export interface PullChoice {
 
 /**
  * The request of pull for what was chosen (λORM's entities, columns, names, tablePrefix: by the database's names). An
- * entity with some of its columns left out takes only the chosen ones: then the properties whose column is gone stay
- * (λORM can't take out only some of them: SOURCE_PLAN.md, C9).
+ * entity with some of its columns left out takes only the chosen ones: a new or changed column, chosen, is brought; a
+ * column gone from the database, chosen, takes its property out of the model; one left out keeps its property (λORM ≥ 5.4).
  */
 export const pullRequestOf = (rows: { name: string, status: PullStatus, table?: string, diff: SourceDifference[] }[], chosen: string[], choice: PullChoice, structure?: { entities: unknown[] }): { entities: string[], columns?: Record<string, string[]>, names?: Record<string, string>, tablePrefix?: string } => {
 	const columns: Record<string, string[]> = {}
 	for (const row of rows.filter(r => chosen.includes(r.name) && r.table)) {
-		const choosable = pullColumnsOf(row, structure).filter(c => c.status !== 'gone').map(c => c.column)
+		const choosable = pullColumnsOf(row, structure).map(c => c.column)
 		const picked = choice.columns[row.name]
 		if (picked && choosable.some(c => !picked.includes(c))) columns[row.table!] = choosable.filter(c => picked.includes(c))
 	}
@@ -242,10 +242,4 @@ export const pullRequestOf = (rows: { name: string, status: PullStatus, table?: 
 		...(Object.keys(names).length ? { names } : {}),
 		...(prefix ? { tablePrefix: prefix } : {})
 	}
-}
-
-/** the properties whose column is gone are taken out only when every other change of the entity is chosen */
-export const goneRemoved = (row: { name: string, status: PullStatus, table?: string, diff: SourceDifference[] }, choice: PullChoice, structure?: { entities: unknown[] }): boolean => {
-	const picked = choice.columns[row.name]
-	return !picked || pullColumnsOf(row, structure).filter(c => c.status !== 'gone').every(c => picked.includes(c.column))
 }

@@ -6,7 +6,7 @@ All notable changes to this project will be documented in this file.
 
 ### Unreleased
 
-With `@lambdaorm/base` 4.4.0 and `@lambdaorm/lib` 5.3.0 (the source view: `docs/SOURCE.md`).
+With `@lambdaorm/base` 4.5.0 and `@lambdaorm/lib` 5.4.0 (the source view: `docs/SOURCE.md`).
 
 - **The commands of one source:** `fetch`, `push`, `drop`, `pull`, `introspect` and `incorporate` take `source` and
   `entities` (λORM's `QueryOptions.sources`/`entities`): only that source of the stage, and those entities, are read
@@ -17,7 +17,7 @@ With `@lambdaorm/base` 4.4.0 and `@lambdaorm/lib` 5.3.0 (the source view: `docs/
   `stage.read` on it: its tables and views with `dbType`, `length`, `precision` and `scale`, keys, indexes and
   relations), with `infrastructure.read`.
 - **`pull` takes some columns, with given names:** its preview takes `columns` (by table, the columns to take: the
-  others are neither added nor removed), `names` (the name of a new entity, by its table, or property, by
+  others are neither added nor removed; a listed column gone from the table takes its property out), `names` (the name of a new entity, by its table, or property, by
   `table.column`) and `tablePrefix` (left out of the name of a new entity), as λORM's; only pull takes them (`400`).
 - `fetch` answers, next to the texts of `differences`, each difference as data in `diff` (λORM's): what, which column
   or property, the value in the database and in the model.

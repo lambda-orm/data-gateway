@@ -3,7 +3,7 @@
 // entities.
 import { describe, expect, test } from 'vitest'
 import { MappingInfo, StageRouting } from '../src/application/ports'
-import { comparisonOf, entitiesByStatus, pushByEntity, ruleWith, sourceDiagramOf, stagesOfSource, goneRemoved, pullColumnsOf, pullRequestOf } from '../src/domain/sourceView'
+import { comparisonOf, entitiesByStatus, pushByEntity, ruleWith, sourceDiagramOf, stagesOfSource, pullColumnsOf, pullRequestOf } from '../src/domain/sourceView'
 
 const MAPPING: MappingInfo = {
 	name: 'main',
@@ -126,12 +126,19 @@ describe('the properties step of pull', () => {
 		expect(pullColumnsOf(notes)).toEqual([])
 	})
 
-	test('everything chosen: only the entities; some columns left out: those chosen, by the table, and the gone ones stay', () => {
+	test('everything chosen: only the entities (λORM does all of each one)', () => {
 		expect(pullRequestOf([customers, notes], ['Customers', 'LegacyNotes'], none, structure)).toEqual({ entities: ['Customers', 'LegacyNotes'] })
-		expect(goneRemoved(customers, none)).toBe(true)
+		// the gone column chosen with the others: still all of them
+		expect(pullRequestOf([customers], ['Customers'], { ...none, columns: { Customers: ['name', 'phone', 'tax_id'] } })).toEqual({ entities: ['Customers'] })
+	})
+
+	test('some columns left out: the chosen ones by the table; a gone one chosen takes out its property, left out keeps it', () => {
 		const some = { columns: { Customers: ['tax_id'] }, names: { 'customers.tax_id': ' vat ', legacy_notes: '' }, tablePrefix: ' cmn_ ' }
 		expect(pullRequestOf([customers, notes], ['Customers'], some, structure)).toEqual({ entities: ['Customers'], columns: { customers: ['tax_id'] }, names: { 'customers.tax_id': 'vat' }, tablePrefix: 'cmn_' })
-		expect(goneRemoved(customers, some)).toBe(false)
+		// only phone out of the model: the type of name and tax_id left as they are
+		expect(pullRequestOf([customers], ['Customers'], { ...none, columns: { Customers: ['phone'] } })).toEqual({ entities: ['Customers'], columns: { customers: ['phone'] } })
+		// everything but phone: its property stays
+		expect(pullRequestOf([customers], ['Customers'], { ...none, columns: { Customers: ['name', 'tax_id'] } })).toEqual({ entities: ['Customers'], columns: { customers: ['name', 'tax_id'] } })
 	})
 })
 

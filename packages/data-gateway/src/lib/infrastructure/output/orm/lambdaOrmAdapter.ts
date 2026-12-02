@@ -179,19 +179,12 @@ export class LambdaOrmAdapter implements OrmQueryPort, OrmScriptPort, OrmSchemaP
 	}
 
 	/**
-	 * pull on the schema served: the state of the stage (orm_state) updated as λORM does, but without letting λORM write
-	 * the lambdaORM.yaml (js-yaml loses its comments and order): the gateway writes the schema it answers. Its dryRun
-	 * doesn't do here: it doesn't update orm_state, and λORM has no other way to.
+	 * pull on the schema served: the model in memory and the state of the stage (orm_state) updated by λORM, without
+	 * writing the lambdaORM.yaml (`write: false`, λORM ≥ 5.4): the gateway writes the schema it answers, keeping the
+	 * comments and the order of the file (js-yaml loses them)
 	 */
 	public async pull (stage: string, actor?: Actor, scope?: StageScope): Promise<unknown> {
-		const facade = (this.orm.state as any).facade
-		const write = facade.write
-		facade.write = async () => undefined
-		try {
-			await this.orm.stage.pull({ stage, actor, ...scope })
-		} finally {
-			facade.write = write
-		}
+		await this.orm.stage.pull({ stage, actor, ...scope, write: false })
 		return JSON.parse(JSON.stringify(this.orm.state.originalSchema))
 	}
 

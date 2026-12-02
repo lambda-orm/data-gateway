@@ -1,6 +1,6 @@
 // What the source view (docs/SOURCE.md) needs of λORM on a database made outside it, with a sparse mapping: found missing
-// in @lambdaorm/lib 5.1 (C1–C7), fixed in core and released in 5.2 (core docs/LAMBDAORM_FEATURES.md §25). Kept as the
-// gateway's own check of what it relies on. On a real PostgreSQL: DATA_GATEWAY_TEST_POSTGRES (see commands.test.ts);
+// in @lambdaorm/lib 5.1 (C1–C7) and 5.3 (C8, C9), fixed in core and released in 5.2 and 5.4 (core docs/info/FEATURES.md
+// §25 and §28). Kept as the gateway's own check of what it relies on. On a real PostgreSQL: DATA_GATEWAY_TEST_POSTGRES (see commands.test.ts);
 // skipped without it.
 import { Orm } from '@lambdaorm/lib'
 import { Client } from 'pg'
@@ -127,13 +127,9 @@ const POSTGRES = process.env.DATA_GATEWAY_TEST_POSTGRES
 		expect(entity('Regions')).toBeDefined()
 	})
 
-	// Pending in core (found with lib 5.3; docs/SOURCE_PLAN.md, "Pendientes de core"): test.failing while λORM lacks it
-
-	// C8: the gateway writes the lambdaORM.yaml itself (keeping its comments and order) and needs pull to update the
-	// model and orm_state without writing the file; dryRun writes neither, so the gateway swaps the facade's write for
-	// a no-op meanwhile (lambdaOrmAdapter.pull). Expected: an option of pull that leaves the file to the caller (its
-	// name is core's to choose; `write: false` here)
-	test.failing('C8 pull without writing the schema file: the model and orm_state updated, the file untouched', async () => {
+	// C8: the gateway writes the lambdaORM.yaml itself (keeping its comments and order): pull with write: false updates
+	// the model and orm_state and leaves the file to the caller (lambdaOrmAdapter.pull); dryRun writes neither
+	test('C8 pull without writing the schema file: the model and orm_state updated, the file untouched', async () => {
 		const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lambdaorm-c8-'))
 		const file = path.join(dir, 'lambdaORM.yaml')
 		fs.writeFileSync(file, JSON.stringify(schema()))
@@ -141,17 +137,18 @@ const POSTGRES = process.env.DATA_GATEWAY_TEST_POSTGRES
 		const own = new Orm()
 		await own.init(file, true)
 		try {
-			await own.stage.pull({ stage: 'default', write: false } as any)
+			await own.stage.pull({ stage: 'default', write: false })
 			expect(fs.readFileSync(file, 'utf8')).toBe(before)
 			expect(own.state.originalSchema.domain!.entities.find(e => e.name === 'Customers')!.properties!.map(p => p.name)).toContain('taxId')
 		} finally { await own.end() }
 	})
 
 	// C9: the properties step of Pull chooses, among the differences of an entity, which to take: a new column, a changed
-	// one, and also a property whose column is gone (to remove it). With columns, λORM keeps every property of the model
-	// that is not read: a gone column, listed, is still kept, so removing some properties and not others can't be said
-	test.failing('C9 pull with columns: a listed column that is gone removes its property', async () => {
+	// one, and a property whose column is gone (listed in columns: removed; not listed: kept)
+	test('C9 pull with columns: a listed column that is gone removes its property, one not listed stays', async () => {
 		const { entity } = await pulled({ columns: { customers: ['phone'] } })
 		expect(entity('Customers').properties.map((p: any) => p.name)).not.toContain('phone')
+		const kept = await pulled({ columns: { customers: ['tax_id'] } })
+		expect(kept.entity('Customers').properties.map((p: any) => p.name)).toEqual(expect.arrayContaining(['phone', 'taxId']))
 	})
 })

@@ -56,8 +56,6 @@ export interface SourceMessages {
 	columnNew: string
 	columnDiffers: string
 	columnGone: string
-	goneRemoved: string
-	goneKept: string
 	apiSource: string
 }
 
@@ -73,7 +71,7 @@ const en: SourceMessages = {
 	addToRule: 'Add the new entities to the rule of {source} in {stage}', ruleOther: 'The condition of {source} in {stage} is not entity.in([...]): add the new entities to it by hand.',
 	chooseOne: 'Choose an entity.', removeNote: 'An entity only in the schema is taken out of the model.', ruleAdded: 'The rule of {source} in {stage} takes the new entities.',
 	dataFile: 'Data (JSON)', entityOfData: 'Its entity', preview: 'Preview',
-		stepProperties: 'Properties', column: 'Column', newName: 'Name', tablePrefix: 'Prefix of the tables', columnNew: 'new', columnDiffers: 'differs', columnGone: 'gone from the database', goneRemoved: 'taken out of the model', goneKept: 'kept: λORM takes out only all of them, with every change of the entity chosen', apiSource: 'A source of dialect {dialect} is an API, without tables: the diagram shows its entities; compare, push, pull and drop are not for it.'
+		stepProperties: 'Properties', column: 'Column', newName: 'Name', tablePrefix: 'Prefix of the tables', columnNew: 'new', columnDiffers: 'differs', columnGone: 'gone from the database', apiSource: 'A source of dialect {dialect} is an API, without tables: the diagram shows its entities; compare, push, pull and drop are not for it.'
 }
 
 const MESSAGES: Record<Locale, SourceMessages> = {
@@ -90,7 +88,7 @@ const MESSAGES: Record<Locale, SourceMessages> = {
 		addToRule: 'Agregar las entidades nuevas a la regla de {source} en {stage}', ruleOther: 'La condición de {source} en {stage} no es entity.in([...]): agrégale a mano las entidades nuevas.',
 		chooseOne: 'Elige una entidad.', removeNote: 'Una entidad solo en el esquema se quita del modelo.', ruleAdded: 'La regla de {source} en {stage} lleva las entidades nuevas.',
 		dataFile: 'Datos (JSON)', entityOfData: 'Su entidad', preview: 'Vista previa',
-		stepProperties: 'Propiedades', column: 'Columna', newName: 'Nombre', tablePrefix: 'Prefijo de las tablas', columnNew: 'nueva', columnDiffers: 'difiere', columnGone: 'ya no está en la base', goneRemoved: 'se quita del modelo', goneKept: 'se queda: λORM solo las quita todas, con todos los cambios de la entidad elegidos', apiSource: 'Un source de dialecto {dialect} es una API, sin tablas: el diagrama muestra sus entidades; comparar, push, pull y drop no son para él.'
+		stepProperties: 'Propiedades', column: 'Columna', newName: 'Nombre', tablePrefix: 'Prefijo de las tablas', columnNew: 'nueva', columnDiffers: 'difiere', columnGone: 'ya no está en la base', apiSource: 'Un source de dialecto {dialect} es una API, sin tablas: el diagrama muestra sus entidades; comparar, push, pull y drop no son para él.'
 	},
 	pt: {
 		information: 'Informação', diagram: 'Diagrama', whereTitle: 'Onde está', stage: 'Stage', condition: 'Condição', entities: 'Entidades', theRest: 'o resto',
@@ -104,7 +102,7 @@ const MESSAGES: Record<Locale, SourceMessages> = {
 		addToRule: 'Adicionar as entidades novas à regra de {source} em {stage}', ruleOther: 'A condição de {source} em {stage} não é entity.in([...]): adicione as entidades novas à mão.',
 		chooseOne: 'Escolha uma entidade.', removeNote: 'Uma entidade só no esquema é retirada do modelo.', ruleAdded: 'A regra de {source} em {stage} leva as entidades novas.',
 		dataFile: 'Dados (JSON)', entityOfData: 'Sua entidade', preview: 'Pré-visualização',
-		stepProperties: 'Propriedades', column: 'Coluna', newName: 'Nome', tablePrefix: 'Prefixo das tabelas', columnNew: 'nova', columnDiffers: 'difere', columnGone: 'já não está no banco', goneRemoved: 'sai do modelo', goneKept: 'fica: λORM só as tira todas, com todas as mudanças da entidade escolhidas', apiSource: 'Um source do dialeto {dialect} é uma API, sem tabelas: o diagrama mostra as suas entidades; comparar, push, pull e drop não são para ele.'
+		stepProperties: 'Propriedades', column: 'Coluna', newName: 'Nome', tablePrefix: 'Prefixo das tabelas', columnNew: 'nova', columnDiffers: 'difere', columnGone: 'já não está no banco', apiSource: 'Um source do dialeto {dialect} é uma API, sem tabelas: o diagrama mostra as suas entidades; comparar, push, pull e drop não são para ele.'
 	},
 	fr: {
 		information: 'Informations', diagram: 'Diagramme', whereTitle: 'Où il est', stage: 'Stage', condition: 'Condition', entities: 'Entités', theRest: 'le reste',
@@ -118,7 +116,7 @@ const MESSAGES: Record<Locale, SourceMessages> = {
 		addToRule: 'Ajouter les nouvelles entités à la règle de {source} dans {stage}', ruleOther: 'La condition de {source} dans {stage} n’est pas entity.in([...]) : ajoutez-y les nouvelles entités à la main.',
 		chooseOne: 'Choisissez une entité.', removeNote: 'Une entité seulement dans le schéma est retirée du modèle.', ruleAdded: 'La règle de {source} dans {stage} prend les nouvelles entités.',
 		dataFile: 'Données (JSON)', entityOfData: 'Son entité', preview: 'Aperçu',
-		stepProperties: 'Propriétés', column: 'Colonne', newName: 'Nom', tablePrefix: 'Préfixe des tables', columnNew: 'nouvelle', columnDiffers: 'diffère', columnGone: 'absente de la base', goneRemoved: 'retirée du modèle', goneKept: 'conservée : λORM ne les retire que toutes, avec tous les changements de l’entité choisis', apiSource: 'Un source du dialecte {dialect} est une API, sans tables : le diagramme montre ses entités ; comparer, push, pull et drop ne s’y appliquent pas.'
+		stepProperties: 'Propriétés', column: 'Colonne', newName: 'Nom', tablePrefix: 'Préfixe des tables', columnNew: 'nouvelle', columnDiffers: 'diffère', columnGone: 'absente de la base', apiSource: 'Un source du dialecte {dialect} est une API, sans tables : le diagramme montre ses entités ; comparer, push, pull et drop ne s’y appliquent pas.'
 	},
 	it: {
 		information: 'Informazioni', diagram: 'Diagramma', whereTitle: 'Dove si trova', stage: 'Stage', condition: 'Condizione', entities: 'Entità', theRest: 'il resto',
@@ -132,7 +130,7 @@ const MESSAGES: Record<Locale, SourceMessages> = {
 		addToRule: 'Aggiungi le nuove entità alla regola di {source} in {stage}', ruleOther: 'La condizione di {source} in {stage} non è entity.in([...]): aggiungi a mano le nuove entità.',
 		chooseOne: 'Scegli un’entità.', removeNote: 'Un’entità solo nello schema viene tolta dal modello.', ruleAdded: 'La regola di {source} in {stage} prende le nuove entità.',
 		dataFile: 'Dati (JSON)', entityOfData: 'La sua entità', preview: 'Anteprima',
-		stepProperties: 'Proprietà', column: 'Colonna', newName: 'Nome', tablePrefix: 'Prefisso delle tabelle', columnNew: 'nuova', columnDiffers: 'differisce', columnGone: 'non più nel database', goneRemoved: 'tolta dal modello', goneKept: 'resta: λORM le toglie solo tutte, con tutte le modifiche dell’entità scelte', apiSource: 'Un source del dialetto {dialect} è un’API, senza tabelle: il diagramma mostra le sue entità; confronto, push, pull e drop non sono per lui.'
+		stepProperties: 'Proprietà', column: 'Colonna', newName: 'Nome', tablePrefix: 'Prefisso delle tabelle', columnNew: 'nuova', columnDiffers: 'differisce', columnGone: 'non più nel database', apiSource: 'Un source del dialetto {dialect} è un’API, senza tabelle: il diagramma mostra le sue entità; confronto, push, pull e drop non sono per lui.'
 	},
 	de: {
 		information: 'Informationen', diagram: 'Diagramm', whereTitle: 'Wo er ist', stage: 'Stage', condition: 'Bedingung', entities: 'Entitäten', theRest: 'der Rest',
@@ -146,7 +144,7 @@ const MESSAGES: Record<Locale, SourceMessages> = {
 		addToRule: 'Die neuen Entitäten zur Regel von {source} in {stage} hinzufügen', ruleOther: 'Die Bedingung von {source} in {stage} ist kein entity.in([...]): fügen Sie die neuen Entitäten von Hand hinzu.',
 		chooseOne: 'Wählen Sie eine Entität.', removeNote: 'Eine Entität nur im Schema wird aus dem Modell entfernt.', ruleAdded: 'Die Regel von {source} in {stage} nimmt die neuen Entitäten.',
 		dataFile: 'Daten (JSON)', entityOfData: 'Ihre Entität', preview: 'Vorschau',
-		stepProperties: 'Eigenschaften', column: 'Spalte', newName: 'Name', tablePrefix: 'Präfix der Tabellen', columnNew: 'neu', columnDiffers: 'abweichend', columnGone: 'nicht mehr in der Datenbank', goneRemoved: 'aus dem Modell entfernt', goneKept: 'bleibt: λORM entfernt nur alle, wenn alle Änderungen der Entität gewählt sind', apiSource: 'Ein source des Dialekts {dialect} ist eine API ohne Tabellen: das Diagramm zeigt ihre Entitäten; Vergleichen, push, pull und drop gelten nicht für sie.'
+		stepProperties: 'Eigenschaften', column: 'Spalte', newName: 'Name', tablePrefix: 'Präfix der Tabellen', columnNew: 'neu', columnDiffers: 'abweichend', columnGone: 'nicht mehr in der Datenbank', apiSource: 'Ein source des Dialekts {dialect} ist eine API ohne Tabellen: das Diagramm zeigt ihre Entitäten; Vergleichen, push, pull und drop gelten nicht für sie.'
 	},
 	nl: {
 		information: 'Informatie', diagram: 'Diagram', whereTitle: 'Waar hij is', stage: 'Stage', condition: 'Voorwaarde', entities: 'Entiteiten', theRest: 'de rest',
@@ -160,7 +158,7 @@ const MESSAGES: Record<Locale, SourceMessages> = {
 		addToRule: 'De nieuwe entiteiten toevoegen aan de regel van {source} in {stage}', ruleOther: 'De voorwaarde van {source} in {stage} is geen entity.in([...]): voeg de nieuwe entiteiten met de hand toe.',
 		chooseOne: 'Kies een entiteit.', removeNote: 'Een entiteit alleen in het schema wordt uit het model gehaald.', ruleAdded: 'De regel van {source} in {stage} neemt de nieuwe entiteiten.',
 		dataFile: 'Gegevens (JSON)', entityOfData: 'Haar entiteit', preview: 'Voorbeeld',
-		stepProperties: 'Eigenschappen', column: 'Kolom', newName: 'Naam', tablePrefix: 'Voorvoegsel van de tabellen', columnNew: 'nieuw', columnDiffers: 'verschilt', columnGone: 'niet meer in de database', goneRemoved: 'uit het model gehaald', goneKept: 'blijft: λORM haalt ze alleen allemaal weg, met alle wijzigingen van de entiteit gekozen', apiSource: 'Een source van dialect {dialect} is een API, zonder tabellen: het diagram toont zijn entiteiten; vergelijken, push, pull en drop zijn er niet voor.'
+		stepProperties: 'Eigenschappen', column: 'Kolom', newName: 'Naam', tablePrefix: 'Voorvoegsel van de tabellen', columnNew: 'nieuw', columnDiffers: 'verschilt', columnGone: 'niet meer in de database', apiSource: 'Een source van dialect {dialect} is een API, zonder tabellen: het diagram toont zijn entiteiten; vergelijken, push, pull en drop zijn er niet voor.'
 	},
 	ca: {
 		information: 'Informació', diagram: 'Diagrama', whereTitle: 'On és', stage: 'Stage', condition: 'Condició', entities: 'Entitats', theRest: 'la resta',
@@ -174,7 +172,7 @@ const MESSAGES: Record<Locale, SourceMessages> = {
 		addToRule: 'Afegir les entitats noves a la regla de {source} a {stage}', ruleOther: 'La condició de {source} a {stage} no és entity.in([...]): afegeix-hi a mà les entitats noves.',
 		chooseOne: 'Tria una entitat.', removeNote: 'Una entitat només a l’esquema es treu del model.', ruleAdded: 'La regla de {source} a {stage} porta les entitats noves.',
 		dataFile: 'Dades (JSON)', entityOfData: 'La seva entitat', preview: 'Previsualització',
-		stepProperties: 'Propietats', column: 'Columna', newName: 'Nom', tablePrefix: 'Prefix de les taules', columnNew: 'nova', columnDiffers: 'difereix', columnGone: 'ja no és a la base', goneRemoved: 'es treu del model', goneKept: 'es queda: λORM només les treu totes, amb tots els canvis de l’entitat triats', apiSource: 'Un source de dialecte {dialect} és una API, sense taules: el diagrama mostra les seves entitats; comparar, push, pull i drop no són per a ell.'
+		stepProperties: 'Propietats', column: 'Columna', newName: 'Nom', tablePrefix: 'Prefix de les taules', columnNew: 'nova', columnDiffers: 'difereix', columnGone: 'ja no és a la base', apiSource: 'Un source de dialecte {dialect} és una API, sense taules: el diagrama mostra les seves entitats; comparar, push, pull i drop no són per a ell.'
 	},
 	gl: {
 		information: 'Información', diagram: 'Diagrama', whereTitle: 'Onde está', stage: 'Stage', condition: 'Condición', entities: 'Entidades', theRest: 'o resto',
@@ -188,7 +186,7 @@ const MESSAGES: Record<Locale, SourceMessages> = {
 		addToRule: 'Engadir as entidades novas á regra de {source} en {stage}', ruleOther: 'A condición de {source} en {stage} non é entity.in([...]): engádelle a man as entidades novas.',
 		chooseOne: 'Escolle unha entidade.', removeNote: 'Unha entidade só no esquema quítase do modelo.', ruleAdded: 'A regra de {source} en {stage} leva as entidades novas.',
 		dataFile: 'Datos (JSON)', entityOfData: 'A súa entidade', preview: 'Vista previa',
-		stepProperties: 'Propiedades', column: 'Columna', newName: 'Nome', tablePrefix: 'Prefixo das táboas', columnNew: 'nova', columnDiffers: 'difire', columnGone: 'xa non está na base', goneRemoved: 'sae do modelo', goneKept: 'queda: λORM só as quita todas, con todos os cambios da entidade escollidos', apiSource: 'Un source de dialecto {dialect} é unha API, sen táboas: o diagrama mostra as súas entidades; comparar, push, pull e drop non son para el.'
+		stepProperties: 'Propiedades', column: 'Columna', newName: 'Nome', tablePrefix: 'Prefixo das táboas', columnNew: 'nova', columnDiffers: 'difire', columnGone: 'xa non está na base', apiSource: 'Un source de dialecto {dialect} é unha API, sen táboas: o diagrama mostra as súas entidades; comparar, push, pull e drop non son para el.'
 	},
 	eu: {
 		information: 'Informazioa', diagram: 'Diagrama', whereTitle: 'Non dagoen', stage: 'Stage', condition: 'Baldintza', entities: 'Entitateak', theRest: 'gainerakoa',
@@ -202,7 +200,7 @@ const MESSAGES: Record<Locale, SourceMessages> = {
 		addToRule: 'Gehitu entitate berriak {source}(r)en arauari {stage}-n', ruleOther: '{source}(r)en baldintza {stage}-n ez da entity.in([...]): gehitu eskuz entitate berriak.',
 		chooseOne: 'Aukeratu entitate bat.', removeNote: 'Eskeman bakarrik dagoen entitatea eredutik kentzen da.', ruleAdded: '{source}(r)en arauak {stage}-n entitate berriak hartzen ditu.',
 		dataFile: 'Datuak (JSON)', entityOfData: 'Bere entitatea', preview: 'Aurrebista',
-		stepProperties: 'Propietateak', column: 'Zutabea', newName: 'Izena', tablePrefix: 'Taulen aurrizkia', columnNew: 'berria', columnDiffers: 'desberdina', columnGone: 'ez dago datu-basean', goneRemoved: 'eredutik kentzen da', goneKept: 'geratzen da: λORMek denak bakarrik kentzen ditu, entitatearen aldaketa guztiak aukeratuta', apiSource: '{dialect} dialektoko source bat API bat da, taularik gabe: diagramak bere entitateak erakusten ditu; konparatu, push, pull eta drop ez dira harentzat.'
+		stepProperties: 'Propietateak', column: 'Zutabea', newName: 'Izena', tablePrefix: 'Taulen aurrizkia', columnNew: 'berria', columnDiffers: 'desberdina', columnGone: 'ez dago datu-basean', apiSource: '{dialect} dialektoko source bat API bat da, taularik gabe: diagramak bere entitateak erakusten ditu; konparatu, push, pull eta drop ez dira harentzat.'
 	}
 }
 

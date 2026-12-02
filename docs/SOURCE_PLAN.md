@@ -1,48 +1,38 @@
 # Plan: sources en el IDE
 
-> **Estado (2026-12-02): F1–F6 implementadas en `feature/source-view` (#274), sobre `@lambdaorm/lib` 5.3.0 y
-> `@lambdaorm/base` 4.4.0; F7 a medias (CHANGELOG, docs y la página de la wiki sí; la release no).** Decisiones de SOURCE.md §9
-> cerradas. El diseño está en [`SOURCE.md`](SOURCE.md). Lo que core resolvió para esta vista está en core,
-> `docs/LAMBDAORM_FEATURES.md`: S1–S10 en §24 (lib 5.1), C1–C7 en §25 (lib 5.2), y `read()` con vistas, identidades,
-> `precision` y `scale` en §27 (lib 5.3). Los apaños que este plan preveía (el stage sintético `@source:<S>`,
-> `onACopy`, copiar `columnDbType`, el Compare propio del IDE) no quedan.
+> **Estado (2026-12-02): F1–F6 implementadas en `feature/source-view` (#274), sobre `@lambdaorm/lib` 5.4.0 y
+> `@lambdaorm/base` 4.5.0; F7 a medias (CHANGELOG, docs y la página de la wiki sí; la release no).** Decisiones de
+> SOURCE.md §9 cerradas. El diseño está en [`SOURCE.md`](SOURCE.md). Lo que core resolvió para esta vista está en core,
+> `docs/info/FEATURES.md`: S1–S10 en §24 (lib 5.1), C1–C7 en §25 (lib 5.2), `read()` con vistas, identidades,
+> `precision` y `scale` en §27 (lib 5.3), y C8–C9 en §28 (lib 5.4). Ningún apaño queda: ni los que este plan preveía
+> (el stage sintético `@source:<S>`, `onACopy`, copiar `columnDbType`, el Compare propio del IDE) ni los de después
+> (cambiar `facade.write` de λORM).
 
 ## Estado
 
 | Fase | Estado | Cómo quedó |
 | --- | --- | --- |
-| G0 | hecha | `lib` ^5.3.0 y `base` ^4.4.0 en data-gateway, lab-ilusor, client-node y ui. Vista previa de pull: `stage.pull({ dryRun })`; de introspect/incorporate: `stage.introspect({ dryRun })`. Pull quita por defecto (C6): la gateway ya no pasa `removeEntities/Properties/Relations`. El pull que corre sigue impidiendo que λORM escriba el YAML (`facade.write`): ver C8. Las pruebas de C1–C7 son de `tests/integration/lambdaormSource.test.ts`. |
+| G0 | hecha | `lib` ^5.4.0 y `base` ^4.5.0 en data-gateway, lab-ilusor, client-node y ui. Vista previa de pull: `stage.pull({ dryRun })`; de introspect/incorporate: `stage.introspect({ dryRun })`. Pull quita por defecto (C6): la gateway ya no pasa `removeEntities/Properties/Relations`. El pull que corre es `stage.pull({ write: false })` (C8): λORM actualiza el modelo y `orm_state`, y la gateway escribe el YAML con sus comentarios. Lo que la gateway usa de λORM para esta vista (C1–C9) se prueba en `tests/integration/lambdaormSource.test.ts`. |
 | F1 | hecha | `GET /admin/workspaces/:schema/sources/:source/structure?stage=` (`infrastructure.read`): `stage.read({ sources: [S] })`, con `dbType`, `length`, `precision` y `scale`. Sin `dbSchema` (P21): λORM no lo da; pendiente. Un source que no está en el stage es `400` (core lee un source de un stage). |
 | F2 | hecha | `SourceView`: Información (el formulario de siempre, con Help, Rename, Remove y Edit, y los stages donde está) y Diagrama. El `Workspace` abre `SourceView` para un source con nombre; la tab, el stage y Físico/Lógico se guardan con la tab. Un source `Http` o `Grpc` (una API, sin tablas) muestra solo sus entidades, sin Comparar ni push/pull/drop/incorporate. |
 | F3 | hecha | `DomainDiagram` con `labels` (la búsqueda encuentra los dos nombres) y `fieldNotes` con el `dbType` del mapping completado por λORM (`api.mapping`: ralo y `extends` resueltos, sin leer el YAML), con su tamaño: `varchar(80)`, `numeric(10,2)`, `timestamptz(3)`. Selector de stage, Físico/Lógico, exportar como `<source>-diagram`. |
-| F4 | hecha | Entidades (por estado, del Compare; nuevas y que difieren tildadas, solo en el esquema nunca) → Propiedades (de cada entidad elegida, sus columnas nuevas, que difieren o que ya no están; el nombre de una entidad o propiedad nueva; el prefijo de las tablas) → Revisión (el diff de `pull` con `entities`, `columns`, `names` y `tablePrefix`, y la regla `entity.in([...])` del stage, P6). Sin columnas que elegir, de Entidades se pasa a Revisión. Quitar solo algunas propiedades cuyas columnas ya no están no se puede (C9): se quitan si se eligen todos los cambios de la entidad. Se escribe con el `pull` de la gateway (YAML con comentarios, versión de la vista previa). |
+| F4 | hecha | Entidades (por estado, del Compare; nuevas y que difieren tildadas, solo en el esquema nunca) → Propiedades (de cada entidad elegida, sus columnas nuevas, que difieren o que ya no están; el nombre de una entidad o propiedad nueva; el prefijo de las tablas) → Revisión (el diff de `pull` con `entities`, `columns`, `names` y `tablePrefix`, y la regla `entity.in([...])` del stage, P6). Sin columnas que elegir, de Entidades se pasa a Revisión. Cada columna se elige o no: una que ya no está, elegida, quita su propiedad del modelo; sin elegir, la conserva (C9); con todas elegidas, pull hace todo lo de la entidad. Se escribe con el `pull` de la gateway (YAML con comentarios, versión de la vista previa). |
 | F5 | hecha | Comparar = `fetch` acotado a S. Marcas por entidad y por propiedad (`diff` de `fetch`: falta en la base, difiere con los dos valores en el tooltip) y resumen ⊖ ⊕ △; las tablas solo en la base, en una lista bajo el diagrama (no como cajas fantasma); las columnas solo en la base, en el tooltip de su caja y en el paso de propiedades. Sin el punto ámbar en el Explorer ni el menú contextual por caja. |
 | F6 | hecha | push y drop del diagrama con `source` (y `entities`: un checkbox por entidad en push, que vuelve a pedir la vista previa de las elegidas); su vista previa acotada igual. |
 | F7 | a medias | CHANGELOG `Unreleased` de la gateway y del IDE, changeset de `@lambdaorm/ui`, `DATA_GATEWAY.md`. La página de la wiki (`ide/Sources.md`, en, es, pt, de) está en la rama `feature/ide-sources` de lambda-orm/wiki, sin publicar: va con la release (dice IDE 1.8.0 y data-gateway 6.1.0). Falta: la release, y las capturas de la página. |
 
 ## Pendientes de core
 
-Encontrados con lib 5.3, cada uno con su prueba en `packages/data-gateway/tests/integration/lambdaormSource.test.ts`
-(`test.failing` sobre PostgreSQL: cuando core lo corrija, la prueba falla y pasa a ser normal). C1–C7, los de lib 5.1,
-se resolvieron en lib 5.2 (core, `LAMBDAORM_FEATURES.md` §25). Para core están descritos, con su causa y lo que se
-espera, en core `docs/pending/SOURCE_VIEW_PENDINGS.md`.
-
-- **C8 — pull sin escribir el archivo del esquema.** La gateway escribe el `lambdaORM.yaml` (con sus comentarios y su
-  orden) y necesita que pull actualice el modelo y `orm_state` sin escribirlo. `dryRun` no escribe nada (tampoco
-  `orm_state`), así que la gateway cambia `facade.write` por una función vacía mientras corre (`lambdaOrmAdapter.pull`).
-  Se espera una opción de pull que deje el archivo a quien llama (el nombre lo elige core; la prueba usa
-  `write: false`).
-- **C9 — `columns` no puede quitar una propiedad.** Con `columns`, λORM conserva toda propiedad del modelo que no lee:
-  una columna que ya no está, aunque se liste, no quita su propiedad. El paso de propiedades no puede quitar unas
-  propiedades y otras no; quita todas (sin `columns`) cuando se eligen todos los cambios de la entidad.
+Ninguno. Lo que se encontró al implementar se resolvió en core, cada uno con su prueba en
+`packages/data-gateway/tests/integration/lambdaormSource.test.ts` sobre PostgreSQL: C1–C7 en lib 5.2 (core,
+`docs/info/FEATURES.md` §25) y C8–C9 en lib 5.4 (§28: pull con `write: false`; `columns` que quita una propiedad cuya
+columna ya no está).
 
 Lo que no es de core y no se hizo:
 - `gatewayState.test.ts` falla con `DATA_GATEWAY_TEST_POSTGRES` en JSON (pasa la cadena como `connection` de λORM, que
   la esparce): la prueba, no la gateway.
-- El código que genera la administración para `client-node` (`nodeCodeGenerator.ts`) importa de `@lambdaorm/client`,
-  quitado de core (deprecado en npm, 1.0.4). `@lambdaorm/data-gateway-client-node` no tiene la interfaz de λORM
-  (`IOrm`, `Repository`) que ese código usa: falta decidir qué genera (ver el CHANGELOG). El lab ilusor-cloud
-  (`tests-lab`, L32) también lo usa.
+- La generación de código para los clientes del gateway: el build tiene solo `node` (`client-node`, el código para
+  `@lambdaorm/client`, se quitó); se revisará con los clientes del gateway.
 
 ## 0. Orden y dependencias
 
@@ -183,7 +173,7 @@ core antes y aquí se sube `@lambdaorm/lib`.
 
 ## F6. Push y Drop ejecutados solo sobre S
 
-Los cambios de core estaban en `core/docs/SOURCE_PENDINGS.md` (borrado al aplicarse; hoy core, `docs/LAMBDAORM_FEATURES.md`
+Los cambios de core estaban en `core/docs/SOURCE_PENDINGS.md` (borrado al aplicarse; hoy core, `docs/info/FEATURES.md`
 §24 y §25): S1 es el de esta fase, y S2 a S10 son correcciones y
 mejoras de la lectura que el IDE aprovecha cuando se publiquen.
 

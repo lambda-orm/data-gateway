@@ -5,7 +5,7 @@ import { format } from '../domain/i18n'
 import { namePattern } from '../domain/namePattern'
 import { fromYaml } from '../domain/results'
 import { sourceMessagesOf } from '../domain/sourceI18n'
-import { comparisonOf, entitiesByStatus, goneRemoved, PullChoice, pullColumnsOf, pullRequestOf, PullStatus, pushByEntity, ruleWith, SourceComparison, sourceDiagramOf, stagesOfSource } from '../domain/sourceView'
+import { comparisonOf, entitiesByStatus, PullChoice, pullColumnsOf, pullRequestOf, PullStatus, pushByEntity, ruleWith, SourceComparison, sourceDiagramOf, stagesOfSource } from '../domain/sourceView'
 import { CommandPreviewBox } from './CommandsPanel'
 import { DomainDiagram } from './DomainDiagram'
 import { ExpressionView } from './ExpressionView'
@@ -456,8 +456,9 @@ export const SourceView: React.FC<SourceViewProps> = ({ admin, api, schema, sour
 type PullRow = ReturnType<typeof entitiesByStatus>[number]
 
 /**
- * The properties step of pull (docs/SOURCE.md §6.2): of each entity chosen, the columns to take (new, or that differ),
- * the name of a new entity or property, and the prefix left out of the name of a new entity
+ * The properties step of pull (docs/SOURCE.md §6.2): of each entity chosen, the columns to take (new, that differ, or
+ * gone from the database: its property taken out), the name of a new entity or property, and the prefix left out of
+ * the name of a new entity
  */
 const PullProperties: React.FC<{ m: ReturnType<typeof sourceMessagesOf>, rows: PullRow[], choice: PullChoice, structure?: SourceStructure, busy: boolean, onChange: (choice: PullChoice) => void, onBack: () => void, onNext: () => void }> = ({ m, rows, choice, structure, busy, onChange, onBack, onNext }) => {
 	const named = (key: string, value: string) => onChange({ ...choice, names: { ...choice.names, [key]: value } })
@@ -473,9 +474,7 @@ const PullProperties: React.FC<{ m: ReturnType<typeof sourceMessagesOf>, rows: P
 				const columns = pullColumnsOf(row, structure)
 				if (!columns.length && row.status !== 'new') return null
 				const table = row.table ?? row.name
-				const choosable = columns.filter(c => c.status !== 'gone').map(c => c.column)
-				const picked = choice.columns[row.name] ?? choosable
-				const removed = goneRemoved(row, choice, structure)
+				const picked = choice.columns[row.name] ?? columns.map(c => c.column)
 				return (
 					<fieldset key={row.name} className="lw-pull-entity">
 						<legend>
@@ -487,20 +486,20 @@ const PullProperties: React.FC<{ m: ReturnType<typeof sourceMessagesOf>, rows: P
 							<thead><tr><th /><th>{m.column}</th><th /><th>{m.newName}</th><th>{m.differences}</th></tr></thead>
 							<tbody>
 								{columns.map(c => {
-									const on = c.status === 'gone' ? removed : picked.includes(c.column)
+									const on = picked.includes(c.column)
 									const key = `${table}.${c.column}`
 									return (
 										<tr key={c.column} className={`lw-status-${c.status}`}>
-											<td>{c.status !== 'gone' && (
+											<td>
 												<input type="checkbox" aria-label={`${row.name}.${c.column}`} checked={on} disabled={busy}
 													onChange={() => onChange({ ...choice, columns: { ...choice.columns, [row.name]: on ? picked.filter(x => x !== c.column) : [...picked, c.column] } })} />
-											)}</td>
+											</td>
 											<td><code>{c.column}</code></td>
 											<td>{c.status === 'new' ? m.columnNew : c.status === 'differs' ? m.columnDiffers : m.columnGone}</td>
 											<td>{c.status === 'new'
 												? <input aria-label={`${m.newName} ${key}`} placeholder={c.property ?? ''} value={choice.names[key] ?? ''} disabled={!on} onChange={e => named(key, e.target.value)} />
 												: c.property ?? ''}</td>
-											<td className="lw-type">{c.status === 'gone' ? (removed ? m.goneRemoved : m.goneKept) : c.text ?? ''}</td>
+											<td className="lw-type">{c.text ?? ''}</td>
 										</tr>
 									)
 								})}

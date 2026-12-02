@@ -30,8 +30,8 @@
   "homepage": "https://github.com/lambda-orm/data-gateway/tree/main/packages/data-gateway#readme",
   "dependencies": {
     "3xpr": "^5.3.1",
-    "@lambdaorm/base": "^4.4.0",
-    "@lambdaorm/lib": "^5.3.0",
+    "@lambdaorm/base": "^4.5.0",
+    "@lambdaorm/lib": "^5.4.0",
     "@modelcontextprotocol/sdk": "1.32.2",
     "@opentelemetry/api": "~1.10.0",
     "@opentelemetry/context-async-hooks": "3.1.1",

@@ -1,9 +1,9 @@
 # Sources en el IDE: su vista, su diagrama y traer tablas de la base
 
-> **Estado (2026-12-02): implementado en la rama `feature/source-view` (#274), sobre `@lambdaorm/lib` 5.3.0, con lo
+> **Estado (2026-12-02): implementado en la rama `feature/source-view` (#274), sobre `@lambdaorm/lib` 5.4.0, con lo
 > que falta en [`SOURCE_PLAN.md`](SOURCE_PLAN.md) §Estado.** Todas las preguntas de §9 decididas por el usuario. Por
-> core, no por la CLI (§2.1). Los pendientes de core que salieron de este diseño (S1–S10) y de implementarlo (C1–C7) se
-> resolvieron en lib 5.1 y 5.2 (core, `docs/LAMBDAORM_FEATURES.md` §24 y §25): el stage sintético y la copia de
+> core, no por la CLI (§2.1). Los pendientes de core que salieron de este diseño (S1–S10) y de implementarlo (C1–C9) se
+> resolvieron en lib 5.1, 5.2 y 5.4 (core, `docs/info/FEATURES.md` §24, §25 y §28): el stage sintético y la copia de
 > `columnDbType` de §8 ya no hacen falta, y lo que se escribió antes sobre λORM 5.0 (§2) es el punto de partida, no el
 > estado.
 
@@ -140,9 +140,8 @@ de 2024 y usan el paquete `lambdaorm` de entonces; los relevantes son 10-fetch, 
 - **Mapping compartido entre dialectos:** el `dbType` que trae Pull es el de la base de **este** source. En un
   mapping que comparten varios sources, se avisa que lo que se guarde ahí vale para todos.
 
-Los pendientes de core S1–S10 se resolvieron en `@lambdaorm/lib` 5.1.0 y los que se encontraron al implementar (C1–C7)
-en 5.2.0 (core, `docs/LAMBDAORM_FEATURES.md` §24 y §25). Los que quedan (C8, C9) están en
-[`SOURCE_PLAN.md`](SOURCE_PLAN.md) §Pendientes de core.
+Los pendientes de core S1–S10 se resolvieron en `@lambdaorm/lib` 5.1.0 y los que se encontraron al implementar en
+5.2.0 (C1–C7) y 5.4.0 (C8, C9) (core, `docs/info/FEATURES.md` §24, §25 y §28). No queda ninguno.
 
 ## 3. Qué es "las entidades de un source"
 
