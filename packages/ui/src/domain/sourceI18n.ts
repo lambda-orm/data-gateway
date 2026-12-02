@@ -104,7 +104,7 @@ const MESSAGES: Record<Locale, SourceMessages> = {
 		addToRule: 'Adicionar as entidades novas à regra de {source} em {stage}', ruleOther: 'A condição de {source} em {stage} não é entity.in([...]): adicione as entidades novas à mão.',
 		chooseOne: 'Escolha uma entidade.', removeNote: 'Uma entidade só no esquema é retirada do modelo.', ruleAdded: 'A regra de {source} em {stage} leva as entidades novas.',
 		dataFile: 'Dados (JSON)', entityOfData: 'Sua entidade', preview: 'Pré-visualização',
-		stepProperties: 'Propriedades', column: 'Coluna', newName: 'Nome', tablePrefix: 'Prefixo das tabelas', columnNew: 'nova', columnDiffers: 'difere', columnGone: 'já não está na base', goneRemoved: 'sai do modelo', goneKept: 'fica: λORM só as tira todas, com todas as mudanças da entidade escolhidas', apiSource: 'Um source do dialeto {dialect} é uma API, sem tabelas: o diagrama mostra as suas entidades; comparar, push, pull e drop não são para ele.'
+		stepProperties: 'Propriedades', column: 'Coluna', newName: 'Nome', tablePrefix: 'Prefixo das tabelas', columnNew: 'nova', columnDiffers: 'difere', columnGone: 'já não está no banco', goneRemoved: 'sai do modelo', goneKept: 'fica: λORM só as tira todas, com todas as mudanças da entidade escolhidas', apiSource: 'Um source do dialeto {dialect} é uma API, sem tabelas: o diagrama mostra as suas entidades; comparar, push, pull e drop não são para ele.'
 	},
 	fr: {
 		information: 'Informations', diagram: 'Diagramme', whereTitle: 'Où il est', stage: 'Stage', condition: 'Condition', entities: 'Entités', theRest: 'le reste',
