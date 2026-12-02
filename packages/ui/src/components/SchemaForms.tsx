@@ -349,13 +349,13 @@ export const SchemaForms: React.FC<SchemaFormsProps> = ({ admin, theme, schema, 
 		await load()
 	})
 
-	// the application section, as YAML (start tasks, listeners)
+	// the application section, as YAML: its projects (λORM ≥ 6), each in its file or written here
 	const [appText, setAppText] = useState<string>()
 	const appRead = doc?.application
 	useEffect(() => { if (showApplication && appText === undefined && doc) setAppText(appRead === undefined ? '' : toYaml(appRead)) }, [doc, showApplication])
 	const saveApplication = () => attempt(async () => {
 		const value = appText?.trim() ? fromYaml(appText) : undefined
-		if (value !== undefined && (typeof value !== 'object' || Array.isArray(value))) throw new Error('application is an object (start, listeners)')
+		if (value !== undefined && (typeof value !== 'object' || Array.isArray(value))) throw new Error('application is an object (projects)')
 		await admin.patchSchema(schema, value === undefined ? { op: 'remove', at: ['application'], expected: appRead } : { op: 'set', at: ['application'], value, expected: appRead })
 		setNotice(m.saved)
 		setEditing(false)
@@ -409,6 +409,14 @@ export const SchemaForms: React.FC<SchemaFormsProps> = ({ admin, theme, schema, 
 			<option value="" />
 			{options.map(o => <option key={o} value={o}>{o}</option>)}
 		</select>
+	))
+	/** extends: one name, or several separated by commas (a list), with the names it can be as suggestions */
+	const bases = (options: string[]) => field('extends', (
+		<>
+			<input aria-label="extends" list="lw-extends-options" readOnly={!editable} value={basesOf(draft?.extends).join(', ')}
+				onChange={x => { const list = x.target.value.split(',').map(t => t.trim()).filter(Boolean); setDraft({ ...draft, extends: list.length === 0 ? undefined : list.length === 1 ? list[0] : list }) }} />
+			<datalist id="lw-extends-options">{options.map(n => <option key={n} value={n} />)}</datalist>
+		</>
 	))
 	const rows = (key: string, columns: RowColumn[], detail?: Parameters<typeof Rows>[0]['detail'], legend = true, rowNote?: (row: Json) => string | undefined) => (
 		<fieldset className="lw-form-group">{legend && <legend>{key}</legend>}
@@ -505,13 +513,7 @@ export const SchemaForms: React.FC<SchemaFormsProps> = ({ admin, theme, schema, 
 				<>
 					{isNew && text('name')}
 					{/* what it extends: one, or several separated by commas (λORM ≥ 5), among the abstract ones and the entities */}
-					{field('extends', (
-						<>
-							<input aria-label="extends" list="lw-extends-options" readOnly={!editable} value={basesOf(draft?.extends).join(', ')}
-								onChange={x => { const list = x.target.value.split(',').map(t => t.trim()).filter(Boolean); setDraft({ ...draft, extends: list.length === 0 ? undefined : list.length === 1 ? list[0] : list }) }} />
-							<datalist id="lw-extends-options">{[...names.abstracts, ...names.entities].filter(n => n !== draft.name).map(n => <option key={n} value={n} />)}</datalist>
-						</>
-					))}
+					{bases([...names.abstracts, ...names.entities].filter(n => n !== draft.name))}
 					<div className="lw-form-inline">{selected.section === 'entities' && check('abstract')}{check('view')}</div>
 					{(() => {
 						const own = (key: string) => Array.isArray(draft?.[key]) ? draft[key].length : 0
@@ -583,7 +585,8 @@ export const SchemaForms: React.FC<SchemaFormsProps> = ({ admin, theme, schema, 
 				</>
 			)
 		case 'mappings':
-			return <>{isNew && text('name')}{select('extends', names.mappings.filter(n => n !== draft.name))}{rows('entities', [{ key: 'name', kind: 'select', options: names.entities }, { key: 'mapping' }])}</>
+			// a mapping extends one mapping or several (λORM ≥ 5): the entities of each, in order
+			return <>{isNew && text('name')}{bases(names.mappings.filter(n => n !== draft.name))}{rows('entities', [{ key: 'name', kind: 'select', options: names.entities }, { key: 'mapping' }])}</>
 		case 'stages': {
 			const list: Json[] = Array.isArray(draft.sources) ? draft.sources : []
 			const setList = (next: Json[]) => setDraft({ ...draft, sources: next })

@@ -17,8 +17,8 @@
 		"reset": "npm run down && npm run up && npm run setup"
 	},
 	"devDependencies": {
-		"@lambdaorm/base": "^4.5.0",
-		"@lambdaorm/lib": "^5.4.0",
+		"@lambdaorm/base": "^5.0.0",
+		"@lambdaorm/lib": "^6.0.0",
 		"@types/js-yaml": "4.0.9",
 		"dotenv": "^16.5.0",
 		"jest": "^29.7.0",

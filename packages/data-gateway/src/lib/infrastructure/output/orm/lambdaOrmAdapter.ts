@@ -1,5 +1,5 @@
 import { IOrm, Orm } from '@lambdaorm/lib'
-import { Actor, QueryOptions, ResolvedObservability, ScriptOptions } from '@lambdaorm/base'
+import { Actor, QueryOptions, ResolvedObservability, ScriptOptions, appQueries } from '@lambdaorm/base'
 import { OrmCommandPort, OrmQueryPort, OrmSchemaPort, OrmScriptPort, OrmStagePort, SourceSentences, SourceStructure, StageScope } from '../../../application/ports/output/ormPorts'
 
 /** pull takes out of the schema what the database doesn't have any more (λORM's default, lost when options are given) */
@@ -90,7 +90,11 @@ export class LambdaOrmAdapter implements OrmQueryPort, OrmScriptPort, OrmSchemaP
 	public async parameters (query: string, options?: QueryOptions) { return this.orm.parameters(query, options) }
 	public async constraints (query: string, options?: QueryOptions) { return this.orm.constraints(query, options) }
 	public executeScript (script: string, data?: unknown, options?: ScriptOptions) { return this.orm.executeScript(script, data, options) }
-	public namedQueries () { return this.orm.state.schema?.application?.queries ?? [] }
+	/** the queries of the projects: <project>.<query>, its body and its description */
+	public namedQueries () {
+		const schema = this.orm.state.schema
+		return schema ? appQueries(schema).map(p => ({ name: p.fullName, query: p.element.body, ...(p.element.description ? { description: p.element.description } : {}) })) : []
+	}
 	/** the writes of this λORM, after their commit (a DataChange each, those of one transaction together) */
 	public onDataChange (listener: (changes: { entity: string, action: string, keys?: Record<string, unknown>[], count?: number }[]) => void): () => void {
 		return (this.orm as Orm).onDataChange(async changes => listener(changes))
@@ -164,6 +168,7 @@ export class LambdaOrmAdapter implements OrmQueryPort, OrmScriptPort, OrmSchemaP
 
 	public seedFiles (stage: string) { return this.orm.stage.seed({ stage }).files() }
 	public seed (stage: string, actor?: Actor) { return this.orm.stage.seed({ stage, actor }).execute() as Promise<unknown[]> }
+	public tests (stage: string, functions?: string[]) { return this.orm.executeTests({ stage, ...(functions ? { functions } : {}) }) as Promise<unknown[]> }
 	public dropSentences (stage: string, scope?: StageScope) { return this.orm.stage.drop({ stage, ...scope }).sentence() as Promise<unknown[]> }
 	public drop (stage: string, force: boolean, actor?: Actor, scope?: StageScope) { return this.orm.stage.drop({ stage, tryAllCan: force, actor, ...scope }).execute() as Promise<unknown[]> }
 

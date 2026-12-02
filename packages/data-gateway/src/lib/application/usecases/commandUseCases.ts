@@ -27,6 +27,8 @@ const OPERATIONS: Record<Exclude<CommandOperation, ApprovalOperation>, Operation
 	migrate: 'stagePush',
 	seedFiles: 'stageFetch',
 	seed: 'stageImport',
+	// it decides which functions of the projects can be used: config.write, as pull
+	test: 'stagePull',
 	outboxList: 'stageFetch',
 	outboxRetry: 'stagePush'
 }
@@ -128,6 +130,7 @@ export class CommandUseCases {
 		}
 		case 'seedFiles': return this.orm.seedFiles(stage)
 		case 'seed': return this.auditor.track(ctx, { operation: 'stageSeed', stage }, () => this.orm.seed(stage, ctx.principal.actor))
+		case 'test': return this.auditor.track(ctx, { operation: 'stageTest', stage }, () => this.orm.tests(stage, functionsOf(args[1])))
 		case 'drop': {
 			const scope = scopeOf(args[2], stage, sources)
 			return this.auditor.track(ctx, { operation: 'stageDrop', stage }, () => this.orm.drop(stage, force, ctx.principal.actor, scope))
@@ -146,4 +149,11 @@ export class CommandUseCases {
 		}
 		}
 	}
+}
+
+/** the functions a test command runs: full names (Crm.fullName) or projects (Crm); all of them without it */
+const functionsOf = (value: unknown): string[] | undefined => {
+	if (value === undefined || value === null) return undefined
+	if (!Array.isArray(value) || value.some(p => typeof p !== 'string' || p === '')) throw badRequest('ValidationError', 'functions is a list of functions (Crm.fullName) or projects (Crm)')
+	return value.length ? value as string[] : undefined
 }

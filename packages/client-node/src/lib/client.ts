@@ -92,7 +92,7 @@ export class DataGatewayClient {
 	public constraints (query: Query): Promise<MetadataConstraint> { return this.call('constraints', { query: queryText(query) }) }
 
 	/**
-	 * The queries of application.queries of the schema that this credential can use, with their parameters and their
+	 * The queries of the projects of the schema (<project>.<query>) that this credential can use, with their parameters and their
 	 * model (never their text): REST and WebSocket (gateway 4.1.0, docs/NAMED_QUERIES.md)
 	 */
 	public queries (): Promise<{ name: string, description?: string, parameters: MetadataParameter[], model: MetadataModel[], writes: boolean }[]> { return this.call('queries') }
@@ -106,7 +106,7 @@ export class DataGatewayClient {
 		return this.call('approval', { id })
 	}
 
-	/** runs a query of application.queries by its name, with its parameters: every transport */
+	/** runs a query of the projects by its name (<project>.<query>), with its parameters: every transport */
 	public query<T = any> (name: string, data: any = {}, options?: QueryOptions): Promise<T> {
 		return this.call('query', { name, data, options: this.options(options) })
 	}

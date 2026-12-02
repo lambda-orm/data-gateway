@@ -104,7 +104,7 @@ Subir `@lambdaorm/base`, `lib` y `client` (y el `cli` que instala la imagen) a l
 | `push` frena los cambios destructivos (C10) | El comando `push` de la administración: su preview muestra los destructivos (`query.destructive`) y pide confirmarlos (`allowDestructive`); el IDE lo muestra |
 | Migraciones (C10): `infrastructure.migrations`, `stage.migrate`, `U<version>__push.sql`, `lambdaorm migrate --list/--to` | Comandos `migrate` (lista e ir a una versión, con preview) en la administración y el IDE |
 | Seed (C12): `stages[].seed`, `orm.stage.seed`, `push --seed` | Comando `seed` (con preview) en la administración y el IDE |
-| Consultas con nombre (C9): `application.queries`, validadas al cargar | Ver G7 y §4 (REST y MCP) |
+| Consultas con nombre (C9): las de los proyectos (`<proyecto>.<consulta>`, λORM ≥ 6), validadas al cargar | Ver G7 y §4 (REST y MCP) |
 | Eventos de datos (C4): `orm.onDataChange` | Base de G3 y G4 |
 | Outbox (C8): `infrastructure.outbox`, `LambdaOrmOutbox`, `OutboxService` | Base de G5 |
 | Fuentes Http (C7, P7): `dialect: Http`, `connection.auth` (OAuth2), `connection.forward` (headers desde el contexto) | Que el principal llegue al contexto (G1) para que `forward` reenvíe la identidad; los secretos de `auth` en el `.env` del workspace |
@@ -279,12 +279,12 @@ recomendación, tests por transporte y la conformidad.
 
 > **Estado (2026-11-25): fases 1 a 5 hechas** en `feature/named-queries` ([`NAMED_QUERIES.md`](NAMED_QUERIES.md),
 > decisiones cerradas): `GET /queries`, `POST /queries/{name}`, `queries.list`/`queries.execute` por WebSocket, las
-> herramientas `query_<name>` de MCP con sus parámetros tipados, todo en la vista de quien llama; `mcp.freeQueries:
+> herramientas `query_<proyecto>__<consulta>` de MCP con sus parámetros tipados, todo en la vista de quien llama; `mcp.freeQueries:
 > false`; límites por consulta (`orm.schemas[].queries`); el cliente Node (`queries()`, `query()`). **Falta:** la wiki,
 > la confirmación de mutaciones (G7b, decisión 4) y que el código generado por `lambdaorm build -l client-node` use las
 > rutas (core).
 
-- Herramientas curadas: las **consultas con nombre** del schema (C9, `application.queries`) como herramientas MCP, con
+- Herramientas curadas: las **consultas con nombre** del schema (C9, las de sus proyectos) como herramientas MCP, con
   su descripción, sus parámetros tipados (de `orm.parameters`) y su resultado (de `orm.model`). Lo mismo por REST
   (`POST /queries/{name}`) y WebSocket.
 - Límites por herramienta (filas, tiempo, costo) además de `mcp.maxRows`.

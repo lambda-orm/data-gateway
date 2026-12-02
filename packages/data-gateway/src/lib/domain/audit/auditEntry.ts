@@ -5,11 +5,11 @@ export interface AuditEntry {
 	schema: string
 	transport: string
 	credential: string
-	operation: 'execute' | 'executeScript' | 'executeQueued' | 'stageImport' | 'stagePush' | 'stageDrop' | 'stageMigrate' | 'stageSeed'
+	operation: 'execute' | 'executeScript' | 'executeQueued' | 'stageImport' | 'stagePush' | 'stageDrop' | 'stageMigrate' | 'stageSeed' | 'stageTest'
 	actions?: string[]
 	entities?: string[]
 	query?: string
-	/** a query of application.queries run by its name (docs/NAMED_QUERIES.md) */
+	/** a query of the projects run by its name (<project>.<query>) (docs/NAMED_QUERIES.md) */
 	name?: string
 	stage?: string
 	/** Only with audit.includeData: the data can hold personal information */

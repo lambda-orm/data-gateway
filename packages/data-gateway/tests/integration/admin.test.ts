@@ -478,9 +478,10 @@ describe('admin over REST (inline)', () => {
 describe('admin with the supervisor: what is written here is served', () => {
 	let supervisor: Supervisor
 	let base: string
+	let root: string
 
 	beforeAll(async () => {
-		const root = workspaceRoot()
+		root = workspaceRoot()
 		const port = await freePort()
 		const file = path.join(os.tmpdir(), `data-gateway-admin-${process.pid}.yaml`)
 		fs.writeFileSync(file, configOf(root, port))
@@ -516,5 +517,32 @@ describe('admin with the supervisor: what is written here is served', () => {
 		await call(base, '/admin/workspaces/sales%2Fv1?confirm=sales%2Fv1', { method: 'DELETE', headers: ADMIN })
 		await until(() => state('sales/v1'), s => s === undefined)
 		expect((await call(base, '/sales/v1/entities', { headers: ADMIN })).status).toBe(404)
+	}, 60000)
+
+	test('the projects of the application (λORM ≥ 6): listed, read and written with their version; a change reloads the schema', async () => {
+		const workspace = path.join(root, 'iot/v1')
+		fs.mkdirSync(path.join(workspace, 'projects'), { recursive: true })
+		fs.writeFileSync(path.join(workspace, 'projects', 'iot.yaml'), 'name: Iot\ncontent:\n  - { name: all, type: query, body: Categories }\n')
+		fs.writeFileSync(path.join(workspace, 'lambdaORM.yaml'), `${NORTHWIND.trimEnd()}\napplication:\n  projects:\n    - { name: Iot, file: projects/iot.yaml }\n`)
+		const names = () => call(base, '/iot/v1/queries', { headers: ADMIN }).then(r => Array.isArray(r.body) ? r.body.map((q: any) => q.name) : [])
+		await until(names, list => list.includes('Iot.all'))
+		const url = '/admin/workspaces/iot%2Fv1/projects'
+		expect((await call(base, url, { headers: ADMIN })).body).toEqual({ projects: [{ name: 'Iot', file: 'projects/iot.yaml', inline: false }] })
+		const read = await call(base, `${url}/Iot`, { headers: ADMIN })
+		expect(read.body).toMatchObject({ name: 'Iot', file: 'projects/iot.yaml', text: expect.stringContaining('name: all') })
+		expect(read.headers.get('etag')).toBe(`"${read.body.version}"`)
+		const text = 'name: Iot\ncontent:\n  - { name: all, type: query, body: Categories }\n  - { name: byName, type: query, body: Categories.filter(p => p.name == name) }\n'
+		expect((await call(base, `${url}/Iot`, { method: 'PUT', body: { text }, headers: ADMIN })).status).toBe(428)
+		const invalid = await call(base, `${url}/Iot`, { method: 'PUT', body: { text: 'name: Iot\ncontent:\n  - { name: a b, type: query, body: Categories }\n' }, headers: { ...ADMIN, 'If-Match': read.body.version } })
+		expect(invalid).toMatchObject({ status: 422, body: { details: { issues: [expect.objectContaining({ message: expect.stringContaining('not an identifier') })] } } })
+		expect((await call(base, `${url}/Iot`, { method: 'PUT', body: { text: 'name: Crm\ncontent: []\n' }, headers: { ...ADMIN, 'If-Match': read.body.version } })).status).toBe(422)
+		expect((await call(base, `${url}/Iot`, { method: 'PUT', body: { text }, headers: { ...READER, 'If-Match': read.body.version } })).status).toBe(403)
+		const written = await call(base, `${url}/Iot`, { method: 'PUT', body: { text }, headers: { ...ADMIN, 'If-Match': read.body.version } })
+		expect(written.status).toBe(200)
+		expect(fs.readFileSync(path.join(workspace, 'projects', 'iot.yaml'), 'utf8')).toBe(text)
+		expect((await call(base, `${url}/Iot`, { method: 'PUT', body: { text }, headers: { ...ADMIN, 'If-Match': read.body.version } })).status).toBe(412)
+		// the monitor sees the file of the project as part of the schema: reloaded, with the new query
+		await until(names, list => list.includes('Iot.byName'))
+		expect((await call(base, `${url}/Nope`, { headers: ADMIN })).status).toBe(404)
 	}, 60000)
 })

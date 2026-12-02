@@ -1119,7 +1119,7 @@ Las escrituras a un workspace van de a una: en el proceso, en fila; entre répli
 **Validación.** El YAML (cada error en su línea), la forma, un nombre repetido en una lista (dos propiedades `id`), los
 tipos de las propiedades (uno que λORM no conoce es una
 advertencia, no un error: λORM lo acepta) y λORM completando el esquema sin conectar (`extends`, relaciones, mappings).
-`application.start` y los listeners no se ejecutan: son código del esquema.
+Las tareas y los listeners de los proyectos (`application.projects`, λORM ≥ 6) no se ejecutan: son código del esquema.
 
 ### 11.1 Lo guardado en un workspace (`workbench/`)
 
@@ -1186,7 +1186,7 @@ conexiones). Uno a la vez por esquema: otro responde `409 BusyError` con el que 
 - Cada job deja su registro (sin el resultado) en `orm_state/jobs/<id>.json` del workspace; `push`, `drop` e `import`
   se auditan como las escrituras (§8.1).
 - **El `lambdaORM.yaml` que escriben `pull`, `introspect` e `incorporate`** (fase 3b): λORM calcula el esquema nuevo
-  sin escribir nada (un λORM sobre una copia, sin conexiones ni archivo; `application.start` no corre) y la gateway lo
+  sin escribir nada (un λORM sobre una copia, sin conexiones ni archivo; las tareas de sus proyectos no corren) y la gateway lo
   escribe uniendo solo lo que cambió en el `Document` de `yaml`: comentarios, orden, estilo (`[a]` o `[ a ]`, listas
   indentadas o no) y las líneas largas plegadas a mano quedan como estaban. El modelo de Ilusor (10 mil líneas) sale
   idéntico byte a byte si no cambia nada. λORM sí normaliza lo que toca (saca lo que es igual al valor por defecto):
