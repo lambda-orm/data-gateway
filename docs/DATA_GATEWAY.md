@@ -1088,7 +1088,7 @@ Un workspace se nombra por su ruta en **un** segmento, codificada: `iot%2Fv1` (`
 | `POST` | `/admin/workspaces/{ruta}/references` | `{ at }` → quién usa ese elemento (antes de eliminarlo) | el `.read` de la sección de `at` |
 | `GET` | `/admin/workspaces/{ruta}/variables` | las variables de las conexiones (§11.5): cuáles define el `.env` y quién las usa; **nunca su valor** | `infrastructure.read` |
 | `PUT` | `/admin/workspaces/{ruta}/variables` | `{ set?: { NOMBRE: valor }, remove?: [NOMBRE] }` en el `.env`, conservando el resto | `infrastructure.write` |
-| `POST` | `/admin/workspaces/{ruta}/build` | `{ language: node \| client-node, write?, model?, repositories? }`: el modelo y los repositorios (§11.5; `model: false` o `repositories: false`, solo el otro, como `-m` y `-r` de la CLI), cada lenguaje en su carpeta: `src/{language}/domain/…` (desde 4.1.0; antes, `src/domain/…`) | `sourceCode.write` (+ `read`) |
+| `POST` | `/admin/workspaces/{ruta}/build` | `{ language: node, write?, model?, repositories? }` (`client-node`, el código para `@lambdaorm/client`, se quitó: `400`): el modelo y los repositorios (§11.5; `model: false` o `repositories: false`, solo el otro, como `-m` y `-r` de la CLI), cada lenguaje en su carpeta: `src/{language}/domain/…` (desde 4.1.0; antes, `src/domain/…`) | `sourceCode.write` (+ `read`) |
 | `GET` | `/admin/workspaces/{ruta}/build.zip?language=[&model=false][&repositories=false]` | lo mismo como `.zip`, sin escribir nada | `sourceCode.write` (+ `read`) |
 | `GET` | `/admin/workspaces/{ruta}/files?dir=` / `…/files/content?path=` | los archivos de `data/` y de `src/` (recursivo) / el texto de uno; nunca el `.env`, `orm_state/` ni un oculto | `state.read` (`data/`) o `sourceCode.read` (`src/`) |
 | `GET` | `/admin/workspaces/{ruta}/files.zip?dir=` | una carpeta de `data/` o de `src/` como `.zip`, tal como está en el workspace (el código de un lenguaje con sus repositorios editados): `{ruta}-{carpeta}.zip` | `state.read` o `sourceCode.read` |
@@ -1163,8 +1163,9 @@ conexiones). Uno a la vez por esquema: otro responde `409 BusyError` con el que 
 | Método | Ruta | Hace | Permiso |
 | --- | --- | --- | --- |
 | `GET` | `/admin/workspaces/{ruta}/commands` | `{ stages, can, running? }` | `read` |
-| `POST` | `/admin/workspaces/{ruta}/commands/{comando}/preview` | qué haría (`push`, `drop`, `import`): `{ previewId, stage, sentences \| rows, expiresAt }` | el del comando |
-| `POST` | `/admin/workspaces/{ruta}/commands/{comando}` | `{ stage?, previewId?, force?, save? }` → `202` con el job (`version` responde en el momento) | el del comando |
+| `POST` | `/admin/workspaces/{ruta}/commands/{comando}/preview` | qué haría (`push`, `drop`, `import`): `{ previewId, stage, source?, entities?, sentences \| rows, expiresAt }`; con `source` y `entities` (`fetch`, `push`, `drop`, `pull`, `introspect`, `incorporate`), solo sobre ese source del stage y esas entidades (`QueryOptions.sources`/`entities` de λORM): lo demás no se lee ni se toca. Las `sentences` de push e introspect llevan `entities` (la entidad de cada sentencia). La de `pull` toma además `columns` (por tabla, las columnas a traer, y una que ya no está quita su propiedad: las demás ni se agregan ni se quitan), `names` (el nombre de una entidad nueva, por su tabla, o de una propiedad nueva, por `tabla.columna`) y `tablePrefix` (lo que se quita del nombre de una entidad nueva), los de λORM; otro comando con ellos, `400` | el del comando |
+| `POST` | `/admin/workspaces/{ruta}/commands/{comando}` | `{ stage?, previewId?, force?, save?, source?, entities? }` → `202` con el job (`version` responde en el momento); un comando con vista previa corre sobre el source y las entidades de su vista previa | el del comando |
+| `GET` | `/admin/workspaces/{ruta}/sources/{source}/structure?stage=` | la base del source como está (`stage.read` de λORM acotado al source, sin escribir nada): `{ source, dialect, mapping, stage, readAt, entities: [{ name, mapping, properties: [{ name, mapping, type, dbType, length?, precision?, scale?, required?, primaryKey?, autoIncrement? }], primaryKey, uniqueKey?, indexes?, relations? }] }`; un source que no está en el stage, `400` | `infrastructure.read` |
 | `GET` | `/admin/workspaces/{ruta}/jobs[/{id}]` | los últimos jobs (sin resultado) / uno con su resultado | `read` |
 
 | Comando | Qué hace | Vista previa | Permiso |
@@ -1223,7 +1224,7 @@ Lo que manda cada formulario de la UI: un cambio de **un** elemento, nombrado po
   el log y la auditoría solo nombran las variables. El monitor ve el `.env` cambiado y recarga el esquema
   (blue-green). Una variable también puede venir de `orm.schemas[].env` o del entorno de la gateway: `defined` es solo
   el `.env`.
-- **`build`** genera lo mismo que `lambdaorm build -l node` (o `client-node`): `model.ts` y un repositorio por entidad,
+- **`build`** genera lo mismo que `lambdaorm build -l node`: `model.ts` y un repositorio por entidad,
   bajo `infrastructure.paths.src`/`domain` (`src/domain`). Con `write`, `model.ts` se reescribe siempre y un
   repositorio solo se crea si no está (una vez escrito es del usuario). No instala paquetes: eso es del proyecto que
   usa el código. El generador vive en `@lambdaorm/base` (`NodeCodeBuilder`) y lo comparten la CLI y la gateway.

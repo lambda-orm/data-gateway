@@ -134,7 +134,7 @@ export const MCP_OPERATIONS = ['listTools', 'callTool', 'listResources', 'listRe
  * with the sentences it would run first (push, drop).
  */
 export const COMMAND_OPERATIONS = [
-	'stages', 'fetch', 'pushSentences', 'push', 'dropSentences', 'drop', 'export', 'import', 'pullSchema', 'pull', 'introspectSchema',
+	'stages', 'fetch', 'pushSentences', 'push', 'dropSentences', 'drop', 'export', 'import', 'sourceStructure', 'pullSchema', 'pull', 'introspectSchema',
 	'migrations', 'migrateSentences', 'migrate', 'seedFiles', 'seed',
 	'outboxList', 'outboxRetry',
 	// the writes that wait for a person (docs/MUTATION_APPROVAL.md §4): authorized by approve in the worker

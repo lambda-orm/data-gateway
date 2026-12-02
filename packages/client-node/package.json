@@ -27,7 +27,7 @@
 		"dist": "node ../../scripts/dist.mjs"
 	},
 	"dependencies": {
-		"@lambdaorm/base": "^4.1.0",
+		"@lambdaorm/base": "^4.5.0",
 		"3xpr": "^5.3.1"
 	},
 	"devDependencies": {

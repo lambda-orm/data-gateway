@@ -941,7 +941,7 @@ describe('the explorer as the workspace is', () => {
 		const file = await screen.findByLabelText('data/seed.sql', { selector: 'textarea' }) as HTMLTextAreaElement
 		expect(file.value).toBe('INSERT INTO x VALUES (1);')
 		expect(file.readOnly).toBe(true)
-		// the source code: a node for each code, named by its language (and its build: node, client-node); its files; its zip
+		// the source code: a node for each code, named by its language (and its build: node); its files; its zip
 		fireEvent.click(row('Source code'))
 		await rowSoon('TypeScript · node')
 		expect(row('Kotlin')).toBeTruthy()

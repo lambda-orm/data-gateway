@@ -39,7 +39,7 @@ The same with the package's scripts: `npm run up`, `setup`, `lab`, `down`,
 and `reset` (down + up + setup: empty tables, as the model creates them now).
 
 The specs are `tests/*.spec.ts` and the package has no `test` script, so `pnpm test` of the repository doesn't run them:
-they need the lab's Postgres. λORM comes from npm (`@lambdaorm/lib`, `base`, `client` in `package.json`): a fix of
+they need the lab's Postgres. λORM comes from npm (`@lambdaorm/lib` and `base` in `package.json`): a fix of
 λORM is checked here once it is released from lambda-orm/core, or with a local build linked in (`pnpm link`).
 
 Before the tests, `globalSetup.ts` checks that Postgres is up, the tables exist and are **in step with the model**
@@ -56,7 +56,7 @@ and in any order (`--randomize`).
 | `listeners.spec.ts` | listeners awaited, in the sentence's transaction, errors (L10, L11) |
 | `script.spec.ts` | `orm.executeScript`: several queries in one transaction across sources, throw, try/catch, for (L32) |
 | `stage.spec.ts` | push -o, fetch, pull, renames, catch-all source, string length (L1, L2, L6, L19–L22, L24, L25, L27) |
-| `service.spec.ts` | the REST service as Ilusor's clients call it (L4, L5, L9, L12, L14) |
+| `service.spec.ts` | the REST API of the Data Gateway (from the source of this repository) as Ilusor's clients call it (L4, L5, L9, L12, L14, L30, L32) |
 | `composite.spec.ts` | relations of several fields, `(locationId, x)` as Ilusor's iot_location (schema `lab_composite`, created by push) (L34) |
 | `documents.spec.ts` | FerretDB (MongoDB API) next to Postgres: no transactions, UUIDs and Decimal128 (L35, L37); FerretDB on 127.0.0.1:57017 (`up` starts it) |
 | `model.spec.ts` | the relations of a model, without a database: pairs of existing fields of the same type, the one side a key, `locationId` never dropped, no relation of several fields to MongoDB (L34). The lab's models, and Ilusor's real one when it is on this machine (`ILUSOR_MODEL`, by default `~/ilusor/dev/cloud/data-gateway/workspace/ilusor/lambdaORM.yaml`). `npm run model` runs it alone, without Postgres |
@@ -82,16 +82,18 @@ and in any order (`--randomize`).
 
 ### Service tests
 
+The service is the Data Gateway from the source of this repository (`packages/data-gateway`, run with tsx in the
+container `orm`), with `data-gateway.config.yaml`, this folder as its workspace and its `.env`, on 127.0.0.1:59291
+(the network of the host), `SCRIPT_ENABLED=true` and the token `lab-token` (`ORM_SVC_TOKEN` changes it):
+
 ```sh
-# the published image on 59291
 docker compose -f tests-lab/docker-compose.yaml -p ilusor-cloud-lab --profile svc up -d --wait
 ORM_SVC=1 npx jest -c tests-lab/jest.config.json tests/service.spec.ts
-# the gateway from source on 59292 (packages/data-gateway)
-# (--env-file, not `set -a && . .env`: the shell strips the quotes inside the JSON connections)
+# without Docker: the gateway from source on another port
 (LAB=$(pwd)/tests-lab && cd ../data-gateway && \
   DATA_GATEWAY_CONFIG_PATH=$LAB/data-gateway.config.yaml WORKSPACE=$LAB PORT=59292 RATE_LIMIT_MAX=0 SCRIPT_ENABLED=true \
   SERVICE_TOKEN=lab-token npx tsx --env-file=$LAB/.env src/lib/index.ts)
-ORM_SVC=1 ORM_URL=http://127.0.0.1:59292 ORM_SVC_TOKEN=lab-token npx jest -c tests-lab/jest.config.json tests/service.spec.ts
+ORM_SVC=1 ORM_URL=http://127.0.0.1:59292 npx jest -c tests-lab/jest.config.json tests/service.spec.ts
 ```
 
 ## Stop

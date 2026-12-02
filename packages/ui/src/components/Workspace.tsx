@@ -25,6 +25,7 @@ import { FileView } from './FileView'
 import { QueryWizard } from './QueryWizard'
 import { MappingView } from './MappingView'
 import { StageDiagram, StageView } from './StageDiagram'
+import { SourceView, SourceViewState } from './SourceView'
 import { queryOf, WizardReading, WizardState, wizardFromQuery } from '../domain/queryWizard'
 import { wizardMessagesOf } from '../domain/wizardI18n'
 import { fromYaml } from '../domain/results'
@@ -154,6 +155,8 @@ interface Tab {
 	/** The stage of a diagram of a stage, and how it was left (turned, what it shows, its boxes moved) */
 	stage?: string
 	stageView?: StageView
+	/** How the view of a source was left: its tab, the stage of its diagram, physical or logical */
+	sourceView?: SourceViewState
 	/** The page of the application of a page tab (account, preferences) */
 	page?: string
 	/** The connection it belongs to (by default the first) */
@@ -1007,11 +1010,23 @@ export const Workspace: React.FC<WorkspaceProps> = ({ store, workspaceKey, maxTa
 								onKeyDownCapture={tab.kind === 'query' || tab.kind === 'diagram' || tab.kind === 'stageDiagram' ? saveKeys(tab) : undefined}>
 								{tab.kind === 'page' && pages?.[tab.page ?? ''] && <div className="lw-page">{pages[tab.page!].render()}</div>}
 								{tab.kind !== 'page' && !r && <div className={`lw-workbench lw-${theme}`}><p className="lw-muted">{x.loading}</p></div>}
-								{r && tab.kind === 'element' && adminApi && tab.focus && (
-									<SchemaForms admin={adminApi} api={r.api} theme={theme} schema={tab.schema ?? ''} writable={canSection(can, sectionOfElement(tab.focus.section), 'write')} canAdmin={!!can?.infrastructureWrite} revision={sinceOf(conn, tab.schema)} locale={workbench.locale}
-										focus={tab.focus} editRequest={tab.editRequest} removeRequest={tab.removeRequest} onChanged={focus => elementChanged(tab.id, focus)}
-										onDone={() => elementDone(conn, tab)} onOpenElement={focus => openElement(conn, tab.schema ?? '', focus)} />
-								)}
+								{r && tab.kind === 'element' && adminApi && tab.focus && (() => {
+									const elementForm = (
+										<SchemaForms admin={adminApi} api={r.api} theme={theme} schema={tab.schema ?? ''} writable={canSection(can, sectionOfElement(tab.focus.section), 'write')} canAdmin={!!can?.infrastructureWrite} revision={sinceOf(conn, tab.schema)} locale={workbench.locale}
+											focus={tab.focus} editRequest={tab.editRequest} removeRequest={tab.removeRequest} onChanged={focus => elementChanged(tab.id, focus)}
+											onDone={() => elementDone(conn, tab)} onOpenElement={focus => openElement(conn, tab.schema ?? '', focus)} />
+									)
+									// a source: its view, with its form in the tab Information and its diagram (docs/SOURCE.md §4)
+									const sourceName = tab.focus.section === 'sources' ? (tab.focus as { name?: string }).name : undefined
+									return sourceName
+										? (
+											<SourceView admin={adminApi} api={r.api} schema={tab.schema ?? ''} source={sourceName} theme={theme} locale={workbench.locale} revision={sinceOf(conn, tab.schema)}
+												form={elementForm} editRequest={tab.editRequest ?? tab.removeRequest}
+												view={tab.sourceView} onViewChange={sourceView => setTabs(all => all.map(t => t.id === tab.id ? { ...t, sourceView } : t))}
+												onOpenEntity={entity => openEntity(conn, tab.schema ?? '', entity)} />
+											)
+										: elementForm
+								})()}
 								{r && tab.kind === 'schema' && adminApi && (
 									<CommandsPanel admin={adminApi} schema={tab.schema ?? ''} canSave={!!can?.workbenchWrite} canBuild={!!can?.sourceCodeWrite} locale={workbench.locale}
 										onChosen={() => window.dispatchEvent(new CustomEvent(SCOPE_CHOSEN, { detail: { conn, schema: tab.schema ?? '' } }))}

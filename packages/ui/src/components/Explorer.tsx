@@ -75,7 +75,7 @@ export interface ExplorerAdmin {
 }
 
 /** the folders of src/ the build of the gateway writes, one for each of its languages */
-const BUILD_FOLDERS = ['node', 'client-node']
+const BUILD_FOLDERS = ['node']
 
 type Dialog =
 	| { kind: 'folder', schema: string, parentId?: string, project?: boolean }
@@ -212,7 +212,7 @@ export const Explorer: React.FC<ExplorerProps> = ({ refresh, onRefreshSchema, sc
 	const [files, setFiles] = useState<Record<string, { path: string, dir: boolean }[] | string>>({})
 	const [roots, setRoots] = useState<Record<string, { data: string, src: string, model: string }>>({})
 	// the schema whose code is being built (its dialog), and the code being deleted (its confirmation)
-	const [building, setBuilding] = useState<{ schema: string, language?: 'node' | 'client-node', name?: string }>()
+	const [building, setBuilding] = useState<{ schema: string, language?: 'node', name?: string }>()
 	const [removingCode, setRemovingCode] = useState<{ schema: string, dir: string, name: string }>()
 	const loadDoc = (schema: string) => {
 		if (!admin?.loadSchemaDoc) return
@@ -326,7 +326,7 @@ export const Explorer: React.FC<ExplorerProps> = ({ refresh, onRefreshSchema, sc
 	}
 	// the language of a folder of code, by the extensions of its files (the most of them)
 	const LANGUAGES: Record<string, string> = { ts: 'TypeScript', tsx: 'TypeScript', js: 'JavaScript', mjs: 'JavaScript', kt: 'Kotlin', java: 'Java', go: 'Go', py: 'Python', cs: 'C#', rs: 'Rust', php: 'PHP', rb: 'Ruby', swift: 'Swift', dart: 'Dart', scala: 'Scala' }
-	/** what a node of code is named: its language, and the folder when it is the one of a build (node, client-node) */
+	/** what a node of code is named: its language, and the folder when it is the one of a build (node) */
 	const codeName = (folder: string, paths: string[]): string => {
 		const counts = new Map<string, number>()
 		for (const p of paths) { const language = LANGUAGES[p.split('.').pop()?.toLowerCase() ?? '']; if (language) counts.set(language, (counts.get(language) ?? 0) + 1) }
@@ -334,7 +334,7 @@ export const Explorer: React.FC<ExplorerProps> = ({ refresh, onRefreshSchema, sc
 		if (!language) return folder
 		return BUILD_FOLDERS.includes(folder) ? `${language} · ${folder}` : language
 	}
-	// the source code: a folder of src/ for each language built (node, client-node…), with its files and its zip
+	// the source code: a folder of src/ for each language built (node…), with its files and its zip
 	const codeRows = (schema: string, level: number, k: (part: string) => string, unfold: (part: string) => () => void) => {
 		const list = files[`${schema}\0src`]
 		if (list === undefined) return [<Row key="code-loading" level={level} label={m.loading} icon={null} muted />]
@@ -352,7 +352,7 @@ export const Explorer: React.FC<ExplorerProps> = ({ refresh, onRefreshSchema, sc
 				<>
 					{api?.folderZip && <Action label={format(a.downloadZip, { name: label })} onClick={() => { api.folderZip!(schema, dir).then(blob => downloadBlob(blob, `${schema.replace(/\//g, '_') || 'root'}-${name}.zip`), e => setMessage(e?.message ?? String(e))) }}><Icons.download /></Action>}
 					{canBuild && BUILD_FOLDERS.includes(name) && (
-						<Action label={format(a.rebuildCode, { name: label })} onClick={() => setBuilding({ schema, language: name as 'node' | 'client-node', name: label })}><Icons.rebuild /></Action>
+						<Action label={format(a.rebuildCode, { name: label })} onClick={() => setBuilding({ schema, language: name as 'node', name: label })}><Icons.rebuild /></Action>
 					)}
 					{canBuild && api!.removeCode && <Action label={format(a.removeCode, { name: label })} onClick={() => setRemovingCode({ schema, dir, name: label })}><Icons.trash /></Action>}
 				</>

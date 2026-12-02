@@ -2,6 +2,19 @@
 
 ### Unreleased
 
+- The build of the code has only the language `node`: `client-node` was the code for `@lambdaorm/client`, which no
+  longer exists (`@lambdaorm/ui`).
+- **The view of a source** (`docs/SOURCE.md`, `@lambdaorm/ui`): a source of the explorer opens with two tabs.
+  Information has its form and the stages that route entities to it (their condition, how many entities). Diagram
+  draws the entities of the stage chosen with their tables, columns and native types (`varchar(80)`, `numeric(10,2)`)
+  (Physical) or as entities (Logical). On that source alone, each with its preview: **Compare** (λORM's fetch: the
+  boxes and the properties missing in the database or that differ, marked, with both values on hover; a summary ⊖ ⊕ △;
+  the tables only in the database), **push** (its sentences by entity, any can be left out), **pull** (the entities by
+  status; their columns, new, changed or gone, and the names of the new ones and a prefix of the tables; then the diff
+  of the lambdaORM.yaml; the rule `entity.in([...])` of the stage can take the new entities), **drop** (typing the
+  source) and **incorporate**. A source `Http` or `Grpc` is an API: its entities, without those commands. Needs
+  data-gateway with the commands of one source.
+
 ### 1.7.0 (2026-12-01)
 
 - The options of a query have keep null (`includeNull`) and keep empty (`includeEmpty`) (`@lambdaorm/ui`).

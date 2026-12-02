@@ -91,14 +91,14 @@ rows = requests.post("http://localhost:8080/execute", headers={"X-Api-Key": key}
 ```
 
 ```typescript
-import { orm } from '@lambdaorm/client'      // Node: the same interface as the library
+import { connect } from '@lambdaorm/data-gateway-client-node'   // Node: REST, WebSocket or MCP by the URL
 
-await orm.init('http://localhost:8080', { headers: { 'X-Api-Key': key } })
-const rows = await orm.execute('Orders.filter(p => p.customerId == id).include(p => p.details)', { id: 'ALFKI' })
+const gateway = await connect('http://localhost:8080', { apiKey: key })
+const rows = await gateway.execute('Orders.filter(p => p.customerId == id).include(p => p.details)', { id: 'ALFKI' })
 ```
 
-The [CLI](https://www.npmjs.com/package/@lambdaorm/cli) runs its commands on a gateway with `-u <url>` (with bearer
-authentication, the token in `SERVICE_TOKEN`). See [Clients](https://lambda-orm.github.io/wiki/data-gateway/Clients/).
+There are clients for Node, Go, Rust, C# and Java in [lambda-orm/data-gateway](https://github.com/lambda-orm/data-gateway).
+See [Clients](https://lambda-orm.github.io/wiki/data-gateway/Clients/).
 
 ## What it does
 

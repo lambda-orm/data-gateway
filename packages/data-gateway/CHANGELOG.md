@@ -6,6 +6,33 @@ All notable changes to this project will be documented in this file.
 
 ### Unreleased
 
+With `@lambdaorm/base` 4.5.0 and `@lambdaorm/lib` 5.4.0 (the source view: `docs/SOURCE.md`).
+
+- **The commands of one source:** `fetch`, `push`, `drop`, `pull`, `introspect` and `incorporate` take `source` and
+  `entities` (λORM's `QueryOptions.sources`/`entities`): only that source of the stage, and those entities, are read
+  or changed; the rest keeps its state. A command with a preview runs on the source and entities of its preview. A
+  source that is not in the stage, `400`. The sentences of the preview of push and introspect carry the entity of each
+  one.
+- **`GET /admin/workspaces/{schema}/sources/{source}/structure?stage=`**: the database of a source as it is (λORM's
+  `stage.read` on it: its tables and views with `dbType`, `length`, `precision` and `scale`, keys, indexes and
+  relations), with `infrastructure.read`.
+- **`pull` takes some columns, with given names:** its preview takes `columns` (by table, the columns to take: the
+  others are neither added nor removed; a listed column gone from the table takes its property out), `names` (the name of a new entity, by its table, or property, by
+  `table.column`) and `tablePrefix` (left out of the name of a new entity), as λORM's; only pull takes them (`400`).
+- `fetch` answers, next to the texts of `differences`, each difference as data in `diff` (λORM's): what, which column
+  or property, the value in the database and in the model.
+- The preview of `pull` is λORM's `stage.pull({ dryRun })`, and the one of `introspect` and `incorporate`
+  `stage.introspect({ dryRun })` (no copy of the ORM); the preview of introspect shows the sentences of its push, and
+  incorporate pushes only the entities it creates or changes (it pushed the whole stage).
+- `pull` takes out of the schema what the database doesn't have any more also when it runs (its preview did, its run
+  didn't), and writes the column of a new property of an entity whose mapping lists no properties (λORM 5.2).
+- `drop` of a database made outside λORM drops its foreign keys by their names, without an `UPDATE` first (λORM 5.2).
+- **`@lambdaorm/client` is gone** (it called `lambdaorm-svc`, which no longer exists; λORM's Node client is
+  `@lambdaorm/data-gateway-client-node`): the build of the administration has no language `client-node` any more (the
+  code for `@lambdaorm/client`; it answers `400`), only `node`.
+- The jobs of a schema (`GET …/jobs`) and the retry of an event of the outbox check the permissions of the credential
+  with its roles of the schema, as the other commands (they answered `403` to a role of the schema).
+
 ### 6.0.1 (2026-12-01)
 
 - The command `export` of the administration needs `stage.export`, as an export by REST, WebSocket or MCP: it

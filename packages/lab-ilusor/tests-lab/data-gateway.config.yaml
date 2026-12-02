@@ -1,7 +1,6 @@
 # The data-gateway (lambda-orm/data-gateway) for the service tests: the same environment variables the former service
-# read (docs/DATA_GATEWAY.md §2.7 of lambda-orm/data-gateway). Mounted as /config/data-gateway.config.yaml, or DATA_GATEWAY_CONFIG_PATH=<this file>.
-# The published image of the compose file (flaviorita/lambdaorm-svc:2.4.0) doesn't use it: it reads
-# infrastructure.service of lambdaORM.yaml.
+# (lambdaorm-svc, gone) read (docs/DATA_GATEWAY.md §2.7). The service `orm` of docker-compose.yaml runs the gateway from
+# the source with it (DATA_GATEWAY_CONFIG_PATH=<this file>).
 orm:
   workspacePath: $WORKSPACE
   schemas:
@@ -40,6 +39,8 @@ server:
 transports:
   http:
     port: $PORT
+    # the lab's gateway runs on the network of the host: only this machine
+    host: 127.0.0.1
   # MCP (Streamable HTTP at /mcp) only when MCP_PORT is set: claude mcp add --transport http ilusor http://localhost:$MCP_PORT/mcp --header "Authorization: Bearer $SERVICE_TOKEN"
   mcpHttp:
     port: $MCP_PORT

@@ -62,7 +62,7 @@ export interface YamlPort {
 
 /** The code of a domain for a language: its files, relative to the folder of the domain (model.ts, repositoryX.ts) */
 export interface CodeGeneratorPort {
-	files (language: 'node' | 'client-node', domain: unknown, options: { model: boolean, repositories: boolean }): { file: string, content: string }[]
+	files (language: 'node', domain: unknown, options: { model: boolean, repositories: boolean }): { file: string, content: string }[]
 }
 
 /** A function or an operator of the language of the expressions (3xpr) */

@@ -100,6 +100,22 @@ class DomainApi extends FakeApi {
 }
 
 describe('DomainDiagram', () => {
+	test('labels: the tables and columns shown, the names still the keys; marks: missing and differs, with what differs', async () => {
+		const { container } = render(<DomainDiagram api={new DomainApi()} schema="northwind/v1" layout={rowLayout} entities={['Customers', 'Orders']}
+			labels={{ entities: { Customers: 'customers', Orders: 'orders' }, fields: { Orders: { customerId: 'customer_id' } } }}
+			marks={{ Customers: { mark: 'differs', differences: ['column name: string(80) in the database, string(60) in the model'] }, Orders: { mark: 'missing', differences: ['missing in the database'] } }} />)
+		await waitFor(() => expect(container.querySelectorAll('.lw-entity').length).toBe(2))
+		const orders = container.querySelector('.lw-diagram-svg [data-entity="Orders"]')!
+		expect(orders.textContent).toContain('orders')
+		expect(orders.textContent).toContain('customer_id')
+		expect(orders.textContent).not.toContain('customerId')
+		expect(orders.querySelector('.lw-mark-missing')).toBeTruthy()
+		expect(orders.querySelector('title')!.textContent).toContain('missing in the database')
+		const customers = container.querySelector('.lw-diagram-svg [data-entity="Customers"]')!
+		expect(customers.querySelector('.lw-mark-differs')).toBeTruthy()
+		expect(customers.querySelector('title')!.textContent).toContain('string(60) in the model')
+	})
+
 	test('the outline: hidden at first; its button shows the whole drawing small with a frame on what the view shows, and hides it', async () => {
 		const { container } = render(<DomainDiagram api={new DomainApi()} schema="northwind/v1" layout={rowLayout} />)
 		await waitFor(() => expect(container.querySelectorAll('.lw-entity').length).toBeGreaterThan(0))

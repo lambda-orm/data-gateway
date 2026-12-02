@@ -1,6 +1,6 @@
-// The REST service as Ilusor's Go and Python clients call it (docs/LAMBDAORM_PENDING.md L4, L5, L9, L12, L14).
-// Runs only with ORM_SVC=1 and a service at ORM_URL (README: published image on 59291, this repo's on 59292).
-import { describeSvc, id, svc, svcUrl, svcToken } from './helpers'
+// The REST service as Ilusor's Go and Python clients call it (docs/LAMBDAORM_PENDING.md L4, L5, L9, L12, L14): the Data
+// Gateway. Runs only with ORM_SVC=1 and a gateway at ORM_URL (README: the one of docker-compose.yaml on 59291).
+import { describeSvc, id, svc } from './helpers'
 
 describeSvc('service', () => {
 	test('ping', async () => {
@@ -48,7 +48,7 @@ describeSvc('service', () => {
 		expect(dup.status).toBeLessThan(500) // a duplicate key is the caller's error (409), not the service's
 	})
 
-	// /script (L32): this repo's service started with SCRIPT_ENABLED=true (README); the published image has no /script
+	// /script (L32): the gateway started with SCRIPT_ENABLED=true (docker-compose.yaml)
 	test('L32 /script runs several queries in one transaction across sources and answers the last value', async () => {
 		const typeId = id(); const accountId = id()
 		const res = await svc('/script', {
@@ -88,17 +88,6 @@ describeSvc('service', () => {
 		const env = await svc('/script', { script: '$ORM_CATALOG_CNX' })
 		expect(env.status).toBeGreaterThanOrEqual(400)
 		expect(JSON.stringify(env.body)).not.toMatch(/password|catalog_rw/)
-	})
-
-	test('L32 @lambdaorm/client executeScript runs a script on the service', async () => {
-		// eslint-disable-next-line @typescript-eslint/no-var-requires
-		const { Orm: ClientOrm } = require('@lambdaorm/client')
-		const client = new ClientOrm(svcUrl)
-		await client.init(undefined, { token: svcToken })
-		const typeId = id()
-		const result = await client.executeScript('orm.execute("DeviceTypes.insert()", { id: typeId, code: "cli-" + typeId, name: "client" }); typeId', { typeId })
-		expect(result).toBe(typeId)
-		expect(await client.execute('DeviceTypes.filter(p => p.id == id)', { id: typeId })).toHaveLength(1)
 	})
 
 	test('L9 many requests in a row are not rate limited (internal service)', async () => {

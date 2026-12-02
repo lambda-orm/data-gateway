@@ -166,6 +166,8 @@ export const adminRouter = (admin: AdminService, authenticate: express.RequestHa
 		router.post('/workspaces/:schema/approvals/:id/approve', handle(async (req, res) => commands.decide(principal(res), schemaParam(req.params.schema), String(req.params.id), 'approve')))
 		router.post('/workspaces/:schema/approvals/:id/reject', handle(async (req, res) => commands.decide(principal(res), schemaParam(req.params.schema), String(req.params.id), 'reject', req.body?.reason)))
 		router.post('/workspaces/:schema/outbox/:id/retry', handle(async (req, res) => commands.retryOutbox(principal(res), schemaParam(req.params.schema), String(req.params.id))))
+		// the database of a source as it is (docs/SOURCE.md §8.1)
+		router.get('/workspaces/:schema/sources/:source/structure', handle(async (req, res) => commands.structure(principal(res), schemaParam(req.params.schema), String(req.params.source), req.query.stage)))
 		router.post('/workspaces/:schema/commands/:command/preview', handle(async (req, res) => commands.preview(principal(res), schemaParam(req.params.schema), String(req.params.command), req.body ?? {})))
 		router.post('/workspaces/:schema/commands/:command', handle(async (req, res) => commands.run(principal(res), schemaParam(req.params.schema), String(req.params.command), req.body ?? {})))
 		router.get('/workspaces/:schema/jobs', handle(async (req, res) => commands.jobsOf(principal(res), schemaParam(req.params.schema))))

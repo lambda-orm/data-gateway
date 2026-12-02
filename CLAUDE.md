@@ -6,18 +6,19 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 `lambdaorm-data-gateway` is a public **pnpm monorepo** (`packages/*`) for the λORM Data Gateway, split from
 [lambda-orm/core](https://github.com/lambda-orm/core) with its history. λORM itself (`@lambdaorm/base`, `@lambdaorm/lib`,
-`@lambdaorm/client`, `@lambdaorm/cli`) stays in core and is consumed **from npm**: a change the gateway needs in λORM is
-released from core first, then its version is bumped here.
+`@lambdaorm/cli`) stays in core and is consumed **from npm**: a change the gateway needs in λORM is released from core
+first, then its version is bumped here. The clients of λORM are the gateway's (`packages/client-*`): `@lambdaorm/client`
+is deprecated, its place is `client-node`.
 
 ## Packages
 
 | Package | npm name | Published? | Purpose |
 | --- | --- | --- | --- |
-| `data-gateway` | `@lambdaorm/data-gateway` | **no** (image `flaviorita/data-gateway`) | The gateway. Builds with Grunt (`Gruntfile.js`); serves no UI: its `management` port (optional) is the API of the IDE and the administration. No CORS. Depends on `@lambdaorm/base`, `lib`, `client` (npm). |
+| `data-gateway` | `@lambdaorm/data-gateway` | **no** (image `flaviorita/data-gateway`) | The gateway. Builds with Grunt (`Gruntfile.js`); serves no UI: its `management` port (optional) is the API of the IDE and the administration. No CORS. Depends on `@lambdaorm/base`, `lib` (npm). |
 | `ide` | `@lambdaorm/data-gateway-ide` | **no** (image `flaviorita/data-gateway-ide`) | Vite app (connections in the browser, no login) and its backend `server/server.mjs` (Node, no dependencies), which serves it and proxies to the gateways' `management` (`/gw/{base64url}/…`, `DATA_GATEWAY_IDE_TARGETS`). Depends on `ui`. |
 | `ide-desktop` | `@lambdaorm/data-gateway-ide-desktop` | **no** (GitHub releases `ide-v<version>`) | The IDE as a desktop app (Electron): `packages/ide/dist` and its `server.mjs` inside, served at `app://ide`, the proxy on 127.0.0.1 with a token per run. electron-builder (`electron-builder.config.cjs`), built by `ide-desktop.yml`. |
 | `ui` | `@lambdaorm/ui` | yes | React components (Vite library mode, Vitest). Reads `@lambdaorm/base`'s `queryable.d.ts` from node_modules at build time. |
-| `client-node` | `@lambdaorm/data-gateway-client-node` | yes | Node client over REST, WebSocket, MCP. Depends on `@lambdaorm/base` (npm). |
+| `client-node` | `@lambdaorm/data-gateway-client-node` | yes | λORM's Node client (in the place of `@lambdaorm/client`): queries, repositories and the types of a model, over REST, WebSocket, MCP. Depends on `@lambdaorm/base` (npm). |
 | `client-go` | `github.com/lambda-orm/data-gateway-client-go` (package `gateway`) | yes, by its public read-only mirror (Go has no registry; tag `v<version>`) | Go client over REST, WebSocket, MCP, the same API as `client-node`. Go ≥ 1.22, only `github.com/coder/websocket`. Its `package.json` is only so that `pnpm -r` builds, lints (`gofmt`, `go vet`) and tests it. |
 | `client-rust` | crates.io `lambdaorm-data-gateway-client` (crate `lambdaorm_gateway`) | yes | Rust client (tokio, `reqwest`, `tokio-tungstenite`), the same API. `cargo fmt`, `clippy -D warnings`, `cargo test`; the suite is `cargo run --example conformance`. Its `package.json` is only for `pnpm -r`. |
 | `client-csharp` | NuGet `LambdaOrm.DataGateway.Client` (namespace `LambdaOrm.DataGateway`) | yes | C# client (.NET 8, no dependencies), the same API. `DataGateway.Client.sln`: the library, its xUnit tests, the `conformance` runner. `scripts/dotnet.sh` runs `dotnet`, or the SDK in Docker when it is not installed. |

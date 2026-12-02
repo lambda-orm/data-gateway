@@ -1,6 +1,20 @@
 import { IOrm, Orm } from '@lambdaorm/lib'
 import { Actor, QueryOptions, ResolvedObservability, ScriptOptions } from '@lambdaorm/base'
-import { OrmCommandPort, OrmQueryPort, OrmSchemaPort, OrmScriptPort, OrmStagePort, SourceSentences } from '../../../application/ports/output/ormPorts'
+import { OrmCommandPort, OrmQueryPort, OrmSchemaPort, OrmScriptPort, OrmStagePort, SourceSentences, SourceStructure, StageScope } from '../../../application/ports/output/ormPorts'
+
+/** pull takes out of the schema what the database doesn't have any more (λORM's default, lost when options are given) */
+
+/** The sentences of a plan of λORM by source, with the entity of each one */
+const bySource = (queries: { source: string, entity: string, sentence: string, destructive?: string }[]): SourceSentences[] => {
+	const sources = new Map<string, SourceSentences>()
+	for (const query of queries) {
+		const source = sources.get(query.source) ?? sources.set(query.source, { source: query.source, sentences: [], entities: [] }).get(query.source)!
+		source.sentences.push(query.sentence)
+		source.entities!.push(query.entity)
+		if (query.destructive) (source.destructive ??= []).push({ sentence: query.sentence, reason: query.destructive })
+	}
+	return [...sources.values()]
+}
 
 /** λORM (@lambdaorm/lib) behind the ports of the application: one instance per schema. */
 export class LambdaOrmAdapter implements OrmQueryPort, OrmScriptPort, OrmSchemaPort, OrmStagePort, OrmCommandPort {
@@ -121,19 +135,15 @@ export class LambdaOrmAdapter implements OrmQueryPort, OrmScriptPort, OrmSchemaP
 	// ─── commands (admin) ────────────────────────────────────────────────────
 
 	public stageNames (): string[] { return (this.orm.state.getSchemaStages() ?? []).map((s: { name: string }) => s.name) }
-	public fetch (stage: string) { return this.orm.stage.fetch({ stage }) as Promise<unknown[]> }
-	public async pushSentences (stage: string): Promise<SourceSentences[]> {
-		const bySource = new Map<string, SourceSentences>()
-		for (const query of await this.orm.stage.push({ stage }).queries()) {
-			const source = bySource.get(query.source) ?? bySource.set(query.source, { source: query.source, sentences: [] }).get(query.source)!
-			source.sentences.push(query.sentence)
-			if (query.destructive) (source.destructive ??= []).push({ sentence: query.sentence, reason: query.destructive })
-		}
-		return [...bySource.values()]
+	public stageSources (stage: string): string[] { return (this.orm.state.getSchemaStage(stage)?.sources ?? []).map((s: { name: string }) => s.name) }
+	/** JSON: the native type and the real length of what λORM reads (dbType, length) are in it (λORM ≥ 5.1, S2) */
+	public async fetch (stage: string, scope?: StageScope) { return JSON.parse(JSON.stringify(await this.orm.stage.fetch({ stage, ...scope }))) as unknown[] }
+	public async pushSentences (stage: string, scope?: StageScope): Promise<SourceSentences[]> {
+		return bySource(await this.orm.stage.push({ stage, ...scope }).queries())
 	}
 
-	public push (stage: string, force: boolean, actor?: Actor, allowDestructive?: boolean) {
-		return this.orm.stage.push({ stage, tryAllCan: force, actor, ...(allowDestructive ? { allowDestructive } : {}) }).execute() as Promise<unknown[]>
+	public push (stage: string, force: boolean, actor?: Actor, allowDestructive?: boolean, scope?: StageScope) {
+		return this.orm.stage.push({ stage, tryAllCan: force, actor, ...(allowDestructive ? { allowDestructive } : {}), ...scope }).execute() as Promise<unknown[]>
 	}
 
 	public migrations (stage: string) { return this.orm.stage.migrations.list({ stage }) as Promise<unknown[]> }
@@ -154,55 +164,35 @@ export class LambdaOrmAdapter implements OrmQueryPort, OrmScriptPort, OrmSchemaP
 
 	public seedFiles (stage: string) { return this.orm.stage.seed({ stage }).files() }
 	public seed (stage: string, actor?: Actor) { return this.orm.stage.seed({ stage, actor }).execute() as Promise<unknown[]> }
-	public dropSentences (stage: string) { return this.orm.stage.drop({ stage }).sentence() as Promise<unknown[]> }
-	public drop (stage: string, force: boolean, actor?: Actor) { return this.orm.stage.drop({ stage, tryAllCan: force, actor }).execute() as Promise<unknown[]> }
+	public dropSentences (stage: string, scope?: StageScope) { return this.orm.stage.drop({ stage, ...scope }).sentence() as Promise<unknown[]> }
+	public drop (stage: string, force: boolean, actor?: Actor, scope?: StageScope) { return this.orm.stage.drop({ stage, tryAllCan: force, actor, ...scope }).execute() as Promise<unknown[]> }
 
-	/** The schema as written (variables unsolved), without its application: code of the schema that must not run here */
-	private writtenSchema (): { schema: any, application: unknown } {
-		const schema = JSON.parse(JSON.stringify(this.orm.state.originalSchema))
-		const application = schema.application
-		delete schema.application
-		return { schema, application }
+	public async sourceStructure (stage: string, source: string): Promise<SourceStructure> {
+		const { dialect, mapping } = (this.infrastructure()?.sources ?? []).find((s: { name: string }) => s.name === source) ?? {}
+		const mappings = JSON.parse(JSON.stringify(await this.orm.stage.read({ stage, sources: [source] }))) as { name: string, entities?: unknown[] }[]
+		return { source, dialect, mapping, entities: mappings.find(m => m.name === mapping)?.entities ?? mappings.flatMap(m => m.entities ?? []) }
 	}
 
-	/** A λORM on a copy of the schema, without connections nor a file: what it changes is not written anywhere */
-	private async onACopy<T> (task: (copy: Orm) => Promise<T>): Promise<{ result: T, schema: unknown }> {
-		const { schema, application } = this.writtenSchema()
-		const copy = new Orm()
-		try {
-			await copy.init(schema, false)
-			const result = await task(copy)
-			const changed: any = JSON.parse(JSON.stringify(copy.state.originalSchema))
-			if (application !== undefined) changed.application = application
-			return { result, schema: changed }
-		} finally {
-			await copy.end().catch(() => undefined)
-		}
-	}
-
-	public async pullSchema (stage: string): Promise<unknown> {
-		const mappings = await this.orm.stage.read({ stage })
-		return (await this.onACopy(copy => copy.state.match(mappings))).schema
+	/** The schema as written (variables unsolved): λORM's preview of pull is a copy of it */
+	public async pullSchema (stage: string, scope?: StageScope): Promise<unknown> {
+		return JSON.parse(JSON.stringify(await this.orm.stage.pull({ stage, ...scope, dryRun: true })))
 	}
 
 	/**
-	 * pull on the schema served: the state of the stage (orm_state) updated as λORM does, but without letting λORM write
-	 * the lambdaORM.yaml (js-yaml loses its comments and order): the gateway writes the schema it answers.
+	 * pull on the schema served: the model in memory and the state of the stage (orm_state) updated by λORM, without
+	 * writing the lambdaORM.yaml (`write: false`, λORM ≥ 5.4): the gateway writes the schema it answers, keeping the
+	 * comments and the order of the file (js-yaml loses them)
 	 */
-	public async pull (stage: string, actor?: Actor): Promise<unknown> {
-		const facade = (this.orm.state as any).facade
-		const write = facade.write
-		facade.write = async () => undefined
-		try {
-			await this.orm.stage.pull({ stage, actor })
-		} finally {
-			facade.write = write
-		}
+	public async pull (stage: string, actor?: Actor, scope?: StageScope): Promise<unknown> {
+		await this.orm.stage.pull({ stage, actor, ...scope, write: false })
 		return JSON.parse(JSON.stringify(this.orm.state.originalSchema))
 	}
 
-	public async introspectSchema (data: unknown, name: string): Promise<{ schema: unknown, data: unknown }> {
-		const { result, schema } = await this.onACopy(copy => copy.state.introspect(data as any, name))
-		return { schema, data: result }
+	public async introspectSchema (stage: string, data: unknown, name: string, scope?: StageScope) {
+		const preview = await this.orm.stage.introspect(data as any, name, { stage, ...scope, dryRun: true })
+		const before = new Map((this.orm.state.originalSchema.domain?.entities ?? []).map(e => [e.name, JSON.stringify(e)]))
+		// the ones it creates or changes: incorporate pushes only them, as λORM's does
+		const entities = (preview.schema.domain?.entities ?? []).filter(e => JSON.stringify(e) !== before.get(e.name)).map(e => e.name)
+		return { schema: JSON.parse(JSON.stringify(preview.schema)), data: preview.data, entities, sentences: bySource(preview.queries) }
 	}
 }
