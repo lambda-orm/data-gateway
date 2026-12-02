@@ -1,6 +1,6 @@
 # Plan: sources en el IDE
 
-> **Estado (2026-12-02): F1–F6 implementadas en `feature/source-view` (#276), sobre `@lambdaorm/lib` 5.3.0 y
+> **Estado (2026-12-02): F1–F6 implementadas en `feature/source-view` (#274), sobre `@lambdaorm/lib` 5.3.0 y
 > `@lambdaorm/base` 4.4.0; F7 a medias (CHANGELOG y docs sí; wiki y release no).** Decisiones de SOURCE.md §9
 > cerradas. El diseño está en [`SOURCE.md`](SOURCE.md). Lo que core resolvió para esta vista está en core,
 > `docs/LAMBDAORM_FEATURES.md`: S1–S10 en §24 (lib 5.1), C1–C7 en §25 (lib 5.2), y `read()` con vistas, identidades,
@@ -24,7 +24,8 @@
 
 Encontrados con lib 5.3, cada uno con su prueba en `packages/data-gateway/tests/integration/lambdaormSource.test.ts`
 (`test.failing` sobre PostgreSQL: cuando core lo corrija, la prueba falla y pasa a ser normal). C1–C7, los de lib 5.1,
-se resolvieron en lib 5.2 (core, `LAMBDAORM_FEATURES.md` §25).
+se resolvieron en lib 5.2 (core, `LAMBDAORM_FEATURES.md` §25). Para core están descritos, con su causa y lo que se
+espera, en core `docs/pending/SOURCE_VIEW_PENDINGS.md`.
 
 - **C8 — pull sin escribir el archivo del esquema.** La gateway escribe el `lambdaORM.yaml` (con sus comentarios y su
   orden) y necesita que pull actualice el modelo y `orm_state` sin escribirlo. `dryRun` no escribe nada (tampoco
