@@ -1,6 +1,6 @@
 // The state of the gateway (docs/GATEWAY_STATE.md): the same stores on node:sqlite (one instance), on λORM over SQLjs
-// in memory (the queries of the system schema, without a server) and on PostgreSQL (DATA_GATEWAY_TEST_POSTGRES:
-// postgres://user:pass@host:port/db, several replicas). Sessions, the state of the UI, the writes that wait, the users,
+// in memory (the queries of the system schema, without a server) and on PostgreSQL (DATA_GATEWAY_TEST_POSTGRES: a URL
+// postgres://user:pass@host:port/db, or the JSON of the connection as the other tests take it; several replicas). Sessions, the state of the UI, the writes that wait, the users,
 // the roles and the permissions, their changes and their version.
 import fs from 'fs'
 import os from 'os'
@@ -10,11 +10,13 @@ import { Session } from '../../src/lib/domain/session/session'
 import { accessStoreOf, approvalStoreOf, closeState, sessionStoreOf, StateSource, uiStateStoreOf } from '../../src/lib/infrastructure/output/state/stateStores'
 
 const POSTGRES = process.env.DATA_GATEWAY_TEST_POSTGRES
+/** the connection as the gateway takes it: a URL, or an object (the JSON the other tests use) */
+const postgres = (): unknown => POSTGRES!.trim().startsWith('{') ? JSON.parse(POSTGRES!) : POSTGRES
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dg-state-'))
 const SOURCES: [string, StateSource][] = [
 	['node:sqlite', { kind: 'sqlite', file: path.join(dir, 'state.sqlite') }],
 	['λORM on SQLjs', { kind: 'orm', dialect: 'SQLjs', connection: ':memory:' }],
-	...(POSTGRES ? [['λORM on PostgreSQL', { kind: 'orm', dialect: 'PostgreSQL', connection: POSTGRES }] as [string, StateSource]] : [])
+	...(POSTGRES ? [['λORM on PostgreSQL', { kind: 'orm', dialect: 'PostgreSQL', connection: postgres() }] as [string, StateSource]] : [])
 ]
 
 afterAll(async () => {

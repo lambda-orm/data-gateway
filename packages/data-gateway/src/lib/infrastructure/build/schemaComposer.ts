@@ -146,6 +146,7 @@ export const composeSchema = async (input: SchemaCompositionInput, deps: { logge
 		approvals,
 		files: filesOf(input, deps.clock, (ctx, entity) => schemaUseCases.entity(ctx, entity).then((e: any) => (e?.properties ?? []).map((p: any) => p.name)), (ctx, query, data) => queries.execute(ctx, { query, data }))
 	}, orm, deps.clock, input.version, settings.server.timeout)
+	// the outbox of λORM is not in IOrm (core docs/pending/GATEWAY_PENDINGS.md G8)
 	const outbox = new LambdaOrmOutboxAdapter(orm.orm as Orm)
 	const commands = new CommandUseCases(orm, auditor, outbox, approvals)
 	const dispatcher = outboxDispatcher(input, orm, outbox, logger, deps.metrics)

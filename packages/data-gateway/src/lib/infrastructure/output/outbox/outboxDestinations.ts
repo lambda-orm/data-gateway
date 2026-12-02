@@ -21,6 +21,7 @@ export class LambdaOrmOutboxAdapter implements OutboxPort {
 	public async list (status: 'pending' | 'done' | 'dead', limit: number): Promise<OutboxEvent[]> {
 		this.require()
 		// page takes numbers, not variables: the limit is a whole number checked by the use case
+		// the page in the text of the query: .page() of λORM doesn't take variables (core docs/pending/GATEWAY_PENDINGS.md G3)
 		const rows = await this.orm.execute(`LambdaOrmOutbox.filter(p => p.status == status).sort(p => desc(p.time)).page(1, ${Math.floor(Number(limit))})`, { status }) as any[]
 		return rows.map(p => ({ ...p, keys: parse(p.keys), actor: parse(p.actor) }))
 	}

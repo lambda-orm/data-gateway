@@ -11,7 +11,8 @@ import { viewColumn, viewsOf } from '../session/sessionStores'
 import { AccessKind, AccessStorePort, ConfigArea, ConfigChange, SettingStorePort, StoredAccessItem, StoredSetting } from '../../../application/ports/output/statePorts'
 
 const text = (name: string, length: number, required = false) => ({ name, type: 'string', length, ...(required ? { required: true } : {}) })
-// a string without a length (TEXT): λORM 3.15 reads a type text that has a date inside as a date ("Invalid DateTime")
+// a string without a length (TEXT): λORM (still 5.4) reads a type text that has a date inside as a date ("Invalid DateTime";
+// core docs/pending/GATEWAY_PENDINGS.md G2)
 const long = (name: string) => ({ name, type: 'string' })
 const TIME = 30
 
@@ -126,6 +127,7 @@ const json = (value: unknown): string | null => value === undefined || value ===
 const parse = <T> (value: unknown): T | undefined => typeof value === 'string' && value !== '' ? JSON.parse(value) as T : undefined
 
 /** λORM takes the numbers of page() only as literals (a variable gives NaN): an integer, checked, in the text */
+// the page in the text of the query: .page() of λORM doesn't take variables (core docs/pending/GATEWAY_PENDINGS.md G3)
 const page = (limit: number): string => `.page(1, ${Math.max(1, Math.trunc(Number(limit)) || 1)})`
 
 /** The λORM of the state: one per source in a process, started (and its tables pushed) on the first use */
@@ -225,6 +227,7 @@ export class OrmSessionStore implements SessionStorePort {
 	}
 
 	public async active (credential?: string): Promise<Session[]> {
+		// isNull(): p.x == null doesn't find the nulls in λORM (core docs/pending/GATEWAY_PENDINGS.md G4)
 		const rows = credential === undefined
 			? await this.state.execute('Sessions.filter(p => isNull(p.revokedAt))')
 			: await this.state.execute('Sessions.filter(p => isNull(p.revokedAt) && p.credential == credential)', { credential })

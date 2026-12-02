@@ -141,7 +141,8 @@ de 2024 y usan el paquete `lambdaorm` de entonces; los relevantes son 10-fetch, 
   mapping que comparten varios sources, se avisa que lo que se guarde ahí vale para todos.
 
 Los pendientes de core S1–S10 se resolvieron en `@lambdaorm/lib` 5.1.0 y los que se encontraron al implementar en
-5.2.0 (C1–C7) y 5.4.0 (C8, C9) (core, `docs/info/FEATURES.md` §24, §25 y §28). No queda ninguno.
+5.2.0 (C1–C7) y 5.4.0 (C8, C9) (core, `docs/info/FEATURES.md` §24, §25 y §28). Queda C10, el schema de la base
+que se leyó (P21): [`SOURCE_PLAN.md`](SOURCE_PLAN.md) §Pendientes de core.
 
 ## 3. Qué es "las entidades de un source"
 

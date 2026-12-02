@@ -34,7 +34,8 @@ export class LambdaOrmAdapter implements OrmQueryPort, OrmScriptPort, OrmSchemaP
 	 * missing variable fail here, at start, instead of in the first query.
 	 */
 	public async checkConnections (timeoutMs: number): Promise<void> {
-		const connection = (this.orm as any).connection
+		// the connections of λORM are not in IOrm (core docs/pending/GATEWAY_PENDINGS.md G8)
+		const connection = (this.orm as Orm).connection
 		const sources: { name: string, connection?: unknown }[] = this.infrastructure()?.sources ?? []
 		// first the variables that are not set, all of them at once and without the network (λORM L43)
 		const unset = sources.filter(s => typeof s.connection === 'string' && s.connection.includes('${'))
@@ -77,8 +78,7 @@ export class LambdaOrmAdapter implements OrmQueryPort, OrmScriptPort, OrmSchemaP
 	 * of the entities of the schema still decide for them
 	 */
 	public observe (config: ResolvedObservability): void {
-		// observeWith is in Orm and not yet in IOrm (pending in core)
-		(this.orm as Orm).observeWith(config)
+		this.orm.observeWith(config)
 	}
 
 	// ─── queries ─────────────────────────────────────────────────────────────
@@ -93,6 +93,7 @@ export class LambdaOrmAdapter implements OrmQueryPort, OrmScriptPort, OrmSchemaP
 	public namedQueries () { return this.orm.state.schema?.application?.queries ?? [] }
 	/** the writes of this λORM, after their commit (a DataChange each, those of one transaction together) */
 	public onDataChange (listener: (changes: { entity: string, action: string, keys?: Record<string, unknown>[], count?: number }[]) => void): () => void {
+		// onDataChange is not in IOrm (core docs/pending/GATEWAY_PENDINGS.md G8)
 		return (this.orm as Orm).onDataChange(async changes => listener(changes))
 	}
 
