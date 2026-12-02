@@ -33,11 +33,15 @@ const setup = () => {
 			}
 			if (op === 'migrateSentences') return [{ source: 'main', version: '261125100000', sentences: ['DROP TABLE A'], destructive: [{ sentence: 'DROP TABLE A', reason: 'drops A' }] }]
 			if (op === 'seedFiles') return ['data/countries.json']
+			if (op === 'test') return [{ function: 'Crm.fullName', dialect: 'PostgreSQL', passed: true, date: '2026-12-02', tests: [] }]
 			if (op === 'push') await new Promise<void>(resolve => { release = resolve })
 			if (op === 'export') return { entities: [{ entity: 'A', rows: [{ id: 1 }] }] }
 			const withB = { domain: { entities: [{ name: 'A', properties: [{ name: 'id' }] }, { name: 'B', properties: [{ name: 'id' }] }] } }
 			if (op === 'pullSchema' || op === 'pull') return withB
-			if (op === 'introspectSchema') return { schema: withB, data: { entities: [{ entity: 'B', rows: [{ id: 1 }, { id: 2 }] }] } }
+			if (op === 'introspectSchema') {
+				return { schema: withB, data: { entities: [{ entity: 'B', rows: [{ id: 1 }, { id: 2 }] }] }, entities: ['B'], sentences: [{ source: 'main', sentences: ['CREATE TABLE B (id INT)'], entities: ['B'] }] }
+			}
+			if (op === 'sourceStructure') return { source: args[1], dialect: 'PostgreSQL', mapping: 'default', entities: [{ name: 'B', mapping: 'b', properties: [{ name: 'id', mapping: 'id', type: 'integer', dbType: 'integer' }] }] }
 			return []
 		}
 	}
@@ -146,6 +150,7 @@ describe('commands that change the schema', () => {
 		expect(preview.diff.hunks[0].lines.filter((l: any) => l.op === '+').map((l: any) => l.text.trim())).toEqual(['- name: B', 'properties:', '- name: id'])
 		const job = await service.run(owner, 'shop', 'pull', { previewId: preview.previewId }) as any
 		expect(await ended(service, owner, job.id)).toMatchObject({ status: 'done', result: { file: 'lambdaORM.yaml', added: 3 } })
+		// as its preview: what the database doesn't have any more is also taken out of the schema
 		expect(calls.some(c => c.startsWith('pull ["default"]'))).toBe(true)
 		expect(files.get('/w/shop/lambdaORM.yaml')).toContain('# sold')
 		expect(files.get('/w/shop/lambdaORM.yaml')).toContain('- name: B')
@@ -163,6 +168,88 @@ describe('commands that change the schema', () => {
 		release()
 		expect(await ended(service, owner, job.id)).toMatchObject({ status: 'done', result: { imported: { B: 2 } } })
 		expect(calls.filter(c => /^(push|import) /.test(c)).map(c => c.split(' ')[0])).toEqual(['push', 'import'])
+		// the push is only of the entities incorporate creates or changes (λORM's introspect, S8)
+		expect(calls.find(c => c.startsWith('push '))).toMatch(/^push \["default",false,false,\{"entities":\["B"\]\}\]/)
 		files.set('/w/shop/lambdaORM.yaml', SCHEMA)
+	})
+
+	test('introspect: its preview also shows the sentences of its push, on the stage asked', async () => {
+		const { service, calls } = setup()
+		const preview = await service.preview(owner, 'shop', 'introspect', { stage: 'test', data: [{ id: 1 }], name: 'B' }) as any
+		expect(preview).toMatchObject({ stage: 'test', rows: { B: 2 }, sentences: [{ source: 'main', sentences: ['CREATE TABLE B (id INT)'] }] })
+		expect(calls.at(-1)).toMatch(/^introspectSchema \["test",\[\{"id":1\}\],"B"\]/)
+	})
+})
+
+describe('commands of one source (docs/SOURCE.md §7)', () => {
+	const owner = principal('owner', ['read', 'ddl', 'stage.import', 'config.write', 'infrastructure.read'])
+
+	test('push: its preview and its run only on the source and the entities of the preview', async () => {
+		const { service, calls, release } = setup()
+		const preview = await service.preview(owner, 'shop', 'push', { stage: 'test', source: 'main', entities: ['A'] })
+		expect(preview).toMatchObject({ stage: 'test', source: 'main', entities: ['A'] })
+		expect(calls.at(-1)).toMatch(/^pushSentences \["test",\{"sources":\["main"\],"entities":\["A"\]\}\]/)
+		// what the run sends is not what runs: the scope of the preview is
+		await service.run(owner, 'shop', 'push', { previewId: preview.previewId, source: 'other' } as any)
+		expect(calls.at(-1)).toMatch(/^push \["test",false,false,\{"sources":\["main"\],"entities":\["A"\]\}\]/)
+		release()
+	})
+
+	test('drop, fetch and pull on one source', async () => {
+		const { service, calls } = setup()
+		const drop = await service.preview(owner, 'shop', 'drop', { source: 'main' })
+		expect(calls.at(-1)).toMatch(/^dropSentences \["default",\{"sources":\["main"\]\}\]/)
+		const dropped = await service.run(owner, 'shop', 'drop', { previewId: drop.previewId }) as any
+		expect(calls.at(-1)).toMatch(/^drop \["default",false,\{"sources":\["main"\]\}\]/)
+		await ended(service, owner, dropped.id)
+		const fetched = await service.run(owner, 'shop', 'fetch', { source: 'main', entities: ['A'] }) as any
+		expect(calls.at(-1)).toMatch(/^fetch \[null,\{"sources":\["main"\],"entities":\["A"\]\}\]/)
+		expect(fetched).toMatchObject({ command: 'fetch', source: 'main', entities: ['A'] })
+		await ended(service, owner, fetched.id)
+		const pull = await service.preview(owner, 'shop', 'pull', { source: 'main' }) as any
+		expect(calls.at(-1)).toMatch(/^pullSchema \["default",\{"sources":\["main"\]\}\]/)
+		const pulled = await service.run(owner, 'shop', 'pull', { previewId: pull.previewId }) as any
+		await ended(service, owner, pulled.id)
+		expect(calls.some(c => c.startsWith('pull ["default",{"sources":["main"]}]'))).toBe(true)
+		files.set('/w/shop/lambdaORM.yaml', SCHEMA)
+	})
+
+	test('a source is a name and the entities a list of names', async () => {
+		const { service } = setup()
+		await expect(service.preview(owner, 'shop', 'push', { source: 3 })).rejects.toMatchObject({ status: 400 })
+		await expect(service.preview(owner, 'shop', 'push', { entities: 'A' })).rejects.toMatchObject({ status: 400 })
+		await expect(service.run(owner, 'shop', 'fetch', { entities: [''] })).rejects.toMatchObject({ status: 400 })
+		await expect(service.preview(owner, 'shop', 'migrate', { version: '261124090000', source: 'main' })).rejects.toMatchObject({ status: 400 })
+	})
+
+	test('the structure of the database of a source: infrastructure.read', async () => {
+		const { service, calls } = setup()
+		await expect(service.structure(principal('reader', ['read']), 'shop', 'main', undefined)).rejects.toMatchObject({ status: 403 })
+		const structure = await service.structure(owner, 'shop', 'main', 'test')
+		expect(calls.at(-1)).toMatch(/^sourceStructure \["test","main"\]/)
+		expect(structure).toMatchObject({ source: 'main', stage: 'test', dialect: 'PostgreSQL', readAt: expect.any(String), entities: [{ name: 'B', properties: [{ dbType: 'integer' }] }] })
+		await expect(service.structure(owner, 'shop', 'main', 'nope')).rejects.toMatchObject({ status: 400 })
+	})
+})
+
+describe('what a credential sees of the jobs and the outbox of a schema', () => {
+	test('its permissions in the schema (its roles there) list the jobs and retry an event', async () => {
+		const { service, calls } = setup()
+		const outsider = principal('outsider', [])
+		service.actions = { inSchema: (who: any) => who.name === 'outsider' ? principal('outsider', ['read', 'infrastructure.read', 'ddl']) : who } as any
+		expect(service.jobsOf(outsider, 'shop')).toEqual([])
+		await service.retryOutbox(outsider, 'shop', 'e1')
+		expect(calls.at(-1)).toMatch(/^outboxRetry \["e1"\] as outsider/)
+	})
+
+	test('test runs the tests of the functions of the projects: without a preview, with config.write', async () => {
+		const { service, calls } = setup()
+		await expect(service.run(admin, 'shop', 'test', { stage: 'test' })).rejects.toMatchObject({ status: 403 })
+		const tester = principal('tester', ['read', 'config.write'])
+		const job = await service.run(tester, 'shop', 'test', { stage: 'test', functions: ['Crm'] }) as any
+		expect(job).toMatchObject({ command: 'test', stage: 'test', status: 'running' })
+		const done = await ended(service, tester, job.id)
+		expect(done).toMatchObject({ status: 'done', result: [{ function: 'Crm.fullName', dialect: 'PostgreSQL', passed: true }] })
+		expect(calls.at(-1)).toMatch(/^test \["test",\["Crm"\]\] as tester:/)
 	})
 })

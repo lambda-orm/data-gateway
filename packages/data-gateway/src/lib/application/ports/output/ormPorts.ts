@@ -1,8 +1,18 @@
 import {
 	Actor,
 	DomainSchema, Entity, EntityMapping, Enum, Mapping, Metadata, MetadataConstraint, MetadataModel, MetadataParameter,
-	NamedQuery, QueryOptions, QueryPlan, SchemaData, ScriptOptions, Stage
+	QueryOptions, QueryPlan, SchemaData, ScriptOptions, Stage
 } from '@lambdaorm/base'
+
+/**
+ * A query of a project of the application (λORM ≥ 6, its docs/info/APPLICATION.md): name is its full name,
+ * <project>.<query> (Crm.byName); query, its body
+ */
+export interface NamedQuery {
+	name: string
+	query: string
+	description?: string
+}
 
 /** Queries of one schema: what λORM answers about a query, and its execution. */
 export interface OrmQueryPort {
@@ -13,7 +23,7 @@ export interface OrmQueryPort {
 	model (query: string, options?: QueryOptions): Promise<MetadataModel[]>
 	parameters (query: string, options?: QueryOptions): Promise<MetadataParameter[]>
 	constraints (query: string, options?: QueryOptions): Promise<MetadataConstraint>
-	/** the queries of the application with a name (application.queries), compiled when the schema loaded */
+	/** the queries of the projects of the application, by their full name (Crm.byName), compiled when the schema loaded */
 	namedQueries (): NamedQuery[]
 }
 
@@ -60,18 +70,47 @@ export interface SourceSentences {
 	source: string
 	version?: string
 	sentences: string[]
+	/** the entity of each sentence, in the same order (push, introspect): to choose some of them (docs/SOURCE.md §5.2) */
+	entities?: string[]
 	destructive?: { sentence: string, reason: string }[]
+}
+
+/**
+ * Some sources or entities of a stage (λORM's QueryOptions.sources and entities): what is out of it is not read nor
+ * changed, and keeps its state (orm_state)
+ */
+export interface StageScope {
+	sources?: string[]
+	entities?: string[]
+	/** pull: only these columns of a table, by the database's names (one gone: its property out; the others are neither added nor removed) */
+	columns?: Record<string, string[]>
+	/** pull: the name of a new entity (by its table) or of a new property (by table.column) */
+	names?: Record<string, string>
+	/** pull: left out of the name of a new entity (cmn_regions → Regions) */
+	tablePrefix?: string
+}
+
+/** The database of a source as it is (λORM's stage.read): its tables and views with their native types */
+export interface SourceStructure {
+	source: string
+	dialect: string
+	/** the mapping of the source in the schema */
+	mapping: string
+	/** what the database has: each table or view with its columns (dbType, length), keys, indexes and relations */
+	entities: unknown[]
 }
 
 /** The commands of λORM over the databases of a stage (the CLI's push, drop, fetch, migrate, seed) */
 export interface OrmCommandPort {
 	stageNames (): string[]
-	/** per mapping, the entities whose tables differ from the model; none when they are in step */
-	fetch (stage: string): Promise<unknown[]>
+	/** the sources of a stage, in the order of its rules */
+	stageSources (stage: string): string[]
+	/** per mapping, the entities whose tables differ from the model, each with its differences; none when they are in step */
+	fetch (stage: string, scope?: StageScope): Promise<unknown[]>
 	/** per source, the sentences push would run; destructive, the ones that can lose data and why */
-	pushSentences (stage: string): Promise<SourceSentences[]>
+	pushSentences (stage: string, scope?: StageScope): Promise<SourceSentences[]>
 	/** allowDestructive: also the changes that can lose data (without it λORM refuses them: DestructiveChangeError) */
-	push (stage: string, force: boolean, actor?: Actor, allowDestructive?: boolean): Promise<unknown[]>
+	push (stage: string, force: boolean, actor?: Actor, allowDestructive?: boolean, scope?: StageScope): Promise<unknown[]>
 	/** the history of the migrations of the stage (infrastructure.migrations), the newest first */
 	migrations (stage: string): Promise<unknown[]>
 	/** per migration after the version, the newest first, the sentences of its undo: what migrate to it would run */
@@ -82,14 +121,24 @@ export interface OrmCommandPort {
 	seedFiles (stage: string): string[]
 	/** of each file of the seed, the rows whose key is not in the database yet */
 	seed (stage: string, actor?: Actor): Promise<unknown[]>
-	dropSentences (stage: string): Promise<unknown[]>
-	drop (stage: string, force: boolean, actor?: Actor): Promise<unknown[]>
+	/**
+	 * the tests of the functions of the projects (functions: full names or projects; all of them without it) on the
+	 * sources of the stage and in 3xpr: a function is blocked until they pass (λORM's docs/info/APPLICATION.md §5)
+	 */
+	tests (stage: string, functions?: string[]): Promise<unknown[]>
+	dropSentences (stage: string, scope?: StageScope): Promise<unknown[]>
+	drop (stage: string, force: boolean, actor?: Actor, scope?: StageScope): Promise<unknown[]>
 	export (stage: string): Promise<unknown>
 	import (stage: string, data: unknown, actor?: Actor): Promise<void>
-	/** the schema with the structure of the databases of the stage, without writing anything (the preview of pull) */
-	pullSchema (stage: string): Promise<unknown>
+	/** the database of a source of the stage as it is, without writing anything */
+	sourceStructure (stage: string, source: string): Promise<SourceStructure>
+	/** the schema pull would write, with the structure of the databases of the stage (or of the scope), written nowhere */
+	pullSchema (stage: string, scope?: StageScope): Promise<unknown>
 	/** pull: the state of the stage updated; the schema it gives is written by the caller (λORM doesn't write it) */
-	pull (stage: string, actor?: Actor): Promise<unknown>
-	/** the schema with the entities of some data, and the data as an export of the stage (introspect, incorporate) */
-	introspectSchema (data: unknown, name: string): Promise<{ schema: unknown, data: unknown }>
+	pull (stage: string, actor?: Actor, scope?: StageScope): Promise<unknown>
+	/**
+	 * what introspect would do, written nowhere: the schema with the entities of some data, the data as an export of the
+	 * stage, the entities it creates or changes and the sentences of their push
+	 */
+	introspectSchema (stage: string, data: unknown, name: string, scope?: StageScope): Promise<{ schema: unknown, data: unknown, entities: string[], sentences: SourceSentences[] }>
 }

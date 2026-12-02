@@ -4,13 +4,13 @@
 > `feature/named-queries`); faltan la wiki (fase 6), la confirmación de mutaciones (G7b) y que `lambdaorm build -l
 > client-node` use las rutas (core). G7 de [`PENDINGS.md`](PENDINGS.md) §3 (brecha 5.3). Sigue
 > a G1 ([`JWT.md`](JWT.md)) y G2 ([`VIEWS_BY_IDENTITY.md`](VIEWS_BY_IDENTITY.md)). Las consultas con nombre, en core:
-> `lambda-orm/core` → `docs/RESULT_TYPES.md` §2 (`application.queries`, validadas al cargar el schema).
+> `lambda-orm/core` → `docs/info/APPLICATION.md` §3 (las consultas de los proyectos de la aplicación, validadas al cargar el schema; hasta λORM 6 eran `application.queries`).
 
 ## 1. Objetivo
 
 Que un agente (y un cliente) use **consultas curadas** en lugar de escribir la suya:
 
-- cada consulta con nombre del schema (`application.queries: [{ name, description, query }]`) es una **herramienta
+- cada consulta de un proyecto del schema (`type: query` en un proyecto de `application.projects`, con su nombre completo `<proyecto>.<consulta>`: `Northwind.categoryByName`) es una **herramienta
   MCP** con su descripción, sus parámetros tipados (de `orm.parameters`) y su resultado (de `orm.model`), y una ruta
   **REST** y un método **WebSocket**;
 - un schema (o una credencial) puede dejar a los agentes **solo** con esas consultas, sin `orm_execute` libre;
@@ -25,7 +25,7 @@ Hoy un agente tiene `orm_execute` con cualquier expresión dentro de sus permiso
 | --- | --- | --- |
 | REST | `GET /queries` (nombre, descripción, parámetros, modelo) | `POST /queries/{name}` con `{ data, options }` |
 | WebSocket | `queries.list` | `queries.execute { name, data, options }` |
-| MCP | las herramientas `query_<name>` en `tools/list` | `tools/call query_<name>` con los parámetros como argumentos |
+| MCP | las herramientas `query_<proyecto>__<consulta>` en `tools/list` (sin punto: los clientes de MCP no lo aceptan en el nombre de una herramienta) | `tools/call query_<proyecto>__<consulta>` con los parámetros como argumentos |
 | Cliente Node | `client.queries()` | `client.query(name, data)` |
 
 - **La vista de quien llama** (G2): los parámetros y el modelo se calculan en su vista; una consulta que usa algo que
@@ -39,7 +39,7 @@ Hoy un agente tiene `orm_execute` con cualquier expresión dentro de sus permiso
 
 ```yaml
 mcp:
-  freeQueries: false          # sin orm_execute, orm_execute_script ni orm_plan: solo las query_<name> (y schema_*)
+  freeQueries: false          # sin orm_execute, orm_execute_script ni orm_plan: solo las query_<proyecto>__<consulta> (y schema_*)
 orm:
   schemas:
     - path: shop
@@ -55,7 +55,7 @@ orm:
   schemas:
     - path: shop
       queries:
-        deviceWithType: { maxRows: 100, timeout: 5s }
+        Iot.deviceWithType: { maxRows: 100, timeout: 5s }   # por su nombre completo <proyecto>.<consulta>
 ```
 
 En la configuración de la gateway (decisión 3), no en el `lambdaORM.yaml`: son límites de servicio, no del modelo.
@@ -76,15 +76,15 @@ que el código generado llame a `POST /queries/{name}` en vez de mandar el texto
 
 | # | Tema | Recomendación | Alternativa |
 | --- | --- | --- | --- |
-| 1 | Qué consultas se exponen | **Todas** las de `application.queries` (las filtra `mcp.tools.include/exclude` como cualquier herramienta) | Solo las marcadas (`expose: true`) |
+| 1 | Qué consultas se exponen | **Todas** las de los proyectos (las filtra `mcp.tools.include/exclude` como cualquier herramienta) | Solo las marcadas (`expose: true`) |
 | 2 | Sin consultas libres | **`mcp.freeQueries: false`, global o por schema** | También por credencial |
-| 3 | Dónde van los límites | **En `data-gateway.config.yaml`**, por schema y consulta | En `application.queries` del `lambdaORM.yaml` |
+| 3 | Dónde van los límites | **En `data-gateway.config.yaml`**, por schema y consulta | En el proyecto (su archivo) |
 | 4 | Confirmación de mutaciones | **Después** (G7b): primero las consultas y `freeQueries`; un agente que no debe escribir, sin `write` | Ahora |
 
 ## 8. Fases
 
-1. Leer `application.queries` del schema; `GET /queries` y `POST /queries/{name}` (vista, permisos, auditoría).
-2. WebSocket (`queries.list`, `queries.execute`) y MCP (`query_<name>`, `freeQueries`).
+1. Leer las consultas de los proyectos del schema; `GET /queries` y `POST /queries/{name}` (vista, permisos, auditoría).
+2. WebSocket (`queries.list`, `queries.execute`) y MCP (`query_<proyecto>__<consulta>`, `freeQueries`).
 3. Límites por consulta.
 4. Cliente Node (`queries()`, `query(name, data)`).
 5. Conformidad: consultas con nombre en el schema de la suite, por los cinco transportes.

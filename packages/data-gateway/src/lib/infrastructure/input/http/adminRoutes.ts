@@ -103,6 +103,19 @@ export const adminRouter = (admin: AdminService, authenticate: express.RequestHa
 		res.setHeader('ETag', `"${result.version}"`)
 		return result
 	}))
+	// the projects of the application (λORM ≥ 6), each in its file next to the lambdaORM.yaml
+	router.get('/workspaces/:schema/projects', handle(async (req, res) => admin.projects(principal(res), schemaParam(req.params.schema))))
+	router.get('/workspaces/:schema/projects/:name', handle(async (req, res) => {
+		const file = await admin.projectContent(principal(res), schemaParam(req.params.schema), String(req.params.name))
+		res.setHeader('ETag', `"${file.version}"`)
+		return file
+	}))
+	router.put('/workspaces/:schema/projects/:name', handle(async (req, res) => {
+		const ifMatch = (req.header('if-match') ?? '').replace(/^W\//, '').replace(/^"|"$/g, '') || req.body?.version
+		const result = await admin.writeProject(principal(res), schemaParam(req.params.schema), String(req.params.name), req.body?.text, ifMatch)
+		res.setHeader('ETag', `"${result.version}"`)
+		return result
+	}))
 	router.patch('/workspaces/:schema/schema', handle(async (req, res) => {
 		const result = await admin.patchSchema(principal(res), schemaParam(req.params.schema), req.body ?? {})
 		res.setHeader('ETag', `"${result.version}"`)
@@ -166,6 +179,8 @@ export const adminRouter = (admin: AdminService, authenticate: express.RequestHa
 		router.post('/workspaces/:schema/approvals/:id/approve', handle(async (req, res) => commands.decide(principal(res), schemaParam(req.params.schema), String(req.params.id), 'approve')))
 		router.post('/workspaces/:schema/approvals/:id/reject', handle(async (req, res) => commands.decide(principal(res), schemaParam(req.params.schema), String(req.params.id), 'reject', req.body?.reason)))
 		router.post('/workspaces/:schema/outbox/:id/retry', handle(async (req, res) => commands.retryOutbox(principal(res), schemaParam(req.params.schema), String(req.params.id))))
+		// the database of a source as it is (docs/SOURCE.md §8.1)
+		router.get('/workspaces/:schema/sources/:source/structure', handle(async (req, res) => commands.structure(principal(res), schemaParam(req.params.schema), String(req.params.source), req.query.stage)))
 		router.post('/workspaces/:schema/commands/:command/preview', handle(async (req, res) => commands.preview(principal(res), schemaParam(req.params.schema), String(req.params.command), req.body ?? {})))
 		router.post('/workspaces/:schema/commands/:command', handle(async (req, res) => commands.run(principal(res), schemaParam(req.params.schema), String(req.params.command), req.body ?? {})))
 		router.get('/workspaces/:schema/jobs', handle(async (req, res) => commands.jobsOf(principal(res), schemaParam(req.params.schema))))

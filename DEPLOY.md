@@ -44,8 +44,8 @@ IDE with `/health` and its page), pushes `<version>` and `latest` (not for a pre
 `data-gateway-v<version>` or `ide-v<version>`. A version already on Docker Hub is skipped; *Run workflow* with
 `force` publishes it again.
 
-The gateway image installs the latest `@lambdaorm/cli` from npm, and the gateway depends on `@lambdaorm/base`,
-`@lambdaorm/lib` and `@lambdaorm/client` from npm: when it needs a change of λORM, that change is released from
+The gateway image installs the latest `@lambdaorm/cli` from npm, and the gateway depends on `@lambdaorm/base` and
+`@lambdaorm/lib` from npm: when it needs a change of λORM, that change is released from
 [lambda-orm/core](https://github.com/lambda-orm/core) first and its version bumped here.
 
 ## The desktop IDE

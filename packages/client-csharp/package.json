@@ -1,6 +1,6 @@
 {
 	"name": "@lambdaorm/data-gateway-client-csharp",
-	"version": "0.2.0",
+	"version": "0.3.0",
 	"private": true,
 	"description": "C# client of the λORM Data Gateway (NuGet LambdaOrm.DataGateway.Client); not on npm: these scripts only let pnpm -r build, lint and test it. scripts/dotnet.sh uses the SDK in Docker when dotnet is not installed",
 	"license": "MIT",

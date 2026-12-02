@@ -9,7 +9,7 @@ export interface SchemaCompletion {
 }
 
 const TYPES = ['string', 'text', 'integer', 'decimal', 'number', 'boolean', 'date', 'dateTime', 'time', 'uuid', 'json', 'vector', 'point']
-const DIALECTS = ['PostgreSQL', 'MySQL', 'MariaDB', 'SqlServer', 'Oracle', 'MongoDB', 'SQLjs']
+const DIALECTS = ['PostgreSQL', 'MySQL', 'MariaDB', 'SqlServer', 'Oracle', 'MongoDB', 'SQLjs', 'Http', 'Grpc']
 const RELATION_TYPES = ['oneToMany', 'manyToOne', 'oneToOne']
 
 /** the keys of an entity and of its parts: of domain.entities and of domain.abstracts (λORM ≥ 5) alike */
@@ -45,7 +45,9 @@ const KEYS: Record<string, string[]> = {
 	'infrastructure.views.*.roles.*.entities.*': ['name', 'read', 'write', 'readExp', 'writeExp', 'properties'],
 	'infrastructure.views.*.roles.*.entities.*.properties.*': ['name', 'read', 'write', 'readExp', 'writeExp'],
 	'infrastructure.paths': ['src', 'domain', 'state', 'data'],
-	application: ['start', 'listeners']
+	// the application is made of projects (λORM ≥ 6), each in its own file
+	application: ['projects'],
+	'application.projects.*': ['name', 'file', 'description', 'content']
 }
 
 const indentOf = (line: string): number => line.length - line.trimStart().length

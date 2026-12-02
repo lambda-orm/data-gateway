@@ -6,14 +6,15 @@ import { CommandOperation } from '../../domain/runtime/channelProtocol'
 import { RequestContext } from '../ports/input/dataGatewayPort'
 import { ServedSchema } from '../ports/input/schemaDirectoryPort'
 import { VersionConflict, WorkspaceStorePort, YamlPort } from '../ports/output/adminPorts'
+import { StageScope } from '../ports/output/ormPorts'
 import { lineDiff } from '../../domain/admin/lineDiff'
 import { ClockPort, LoggerPort } from '../ports/output/supportPorts'
 import { SCHEMA_FILE } from './adminService'
 
 /** The commands of the CLI the gateway runs (docs/DATA_GATEWAY_ADMIN_PLAN.md §4); build comes later */
-export type CommandName = 'version' | 'fetch' | 'export' | 'push' | 'drop' | 'import' | 'pull' | 'introspect' | 'incorporate' | 'migrations' | 'migrate' | 'seed'
+export type CommandName = 'version' | 'fetch' | 'export' | 'push' | 'drop' | 'import' | 'pull' | 'introspect' | 'incorporate' | 'migrations' | 'migrate' | 'seed' | 'test'
 
-const COMMANDS: CommandName[] = ['version', 'fetch', 'export', 'push', 'drop', 'import', 'pull', 'introspect', 'incorporate', 'migrations', 'migrate', 'seed']
+const COMMANDS: CommandName[] = ['version', 'fetch', 'export', 'push', 'drop', 'import', 'pull', 'introspect', 'incorporate', 'migrations', 'migrate', 'seed', 'test']
 
 /** The ones that change the databases or the schema: they run only the preview they were shown */
 const PREVIEWED: CommandName[] = ['push', 'drop', 'import', 'pull', 'introspect', 'incorporate', 'migrate', 'seed']
@@ -34,8 +35,13 @@ const PERMISSION: Record<CommandName, Permission> = {
 	incorporate: 'config.write',
 	migrations: 'read',
 	migrate: 'ddl',
-	seed: 'stage.import'
+	seed: 'stage.import',
+	// the tests of the functions of the projects: their results decide which functions can be used
+	test: 'config.write'
 }
+
+/** The ones that run on some sources or entities of the stage (docs/SOURCE.md §7) */
+const SCOPED: CommandName[] = ['fetch', 'push', 'drop', 'pull', 'introspect', 'incorporate']
 
 /** What else a command needs: incorporate changes the schema, pushes it and imports */
 const ALSO: Partial<Record<CommandName, Permission[]>> = { incorporate: ['ddl', 'stage.import'] }
@@ -45,6 +51,10 @@ export interface Job {
 	schema: string
 	command: CommandName
 	stage?: string
+	/** the source it runs on (docs/SOURCE.md §7): only it, the other ones of the stage are not touched */
+	source?: string
+	/** the entities it runs on */
+	entities?: string[]
 	status: 'running' | 'done' | 'failed'
 	credential: string
 	startedAt: string
@@ -68,7 +78,41 @@ interface Preview {
 	text?: string
 	/** the version migrate goes back to */
 	version?: string
+	/** its source and entities: the run is on them */
+	scope?: Scope
+	/** the entities incorporate creates or changes: its push is only of them */
+	entities?: string[]
 	expires: number
+}
+
+/** What pull takes of the database (λORM's columns, names and tablePrefix, docs/SOURCE.md §6.2), by its names */
+interface PullSelection {
+	columns?: Record<string, string[]>
+	names?: Record<string, string>
+	tablePrefix?: string
+}
+
+/** A source of the stage and some entities, as the request names them; for pull, what it takes of them */
+interface Scope {
+	source?: string
+	entities?: string[]
+	pull?: PullSelection
+}
+
+/** The scope of λORM (QueryOptions.sources, entities; and pull's selection) for the worker */
+const stageScope = (scope?: Scope): StageScope | undefined => {
+	if (!scope?.source && !scope?.entities && !scope?.pull) return undefined
+	return { ...(scope.source ? { sources: [scope.source] } : {}), ...(scope.entities ? { entities: scope.entities } : {}), ...scope.pull }
+}
+
+/** The scope as a preview or a job says it: its source and entities (pull's selection is in its diff) */
+const shownScope = (scope?: Scope): { source?: string, entities?: string[] } =>
+	({ ...(scope?.source ? { source: scope.source } : {}), ...(scope?.entities ? { entities: scope.entities } : {}) })
+
+/** The arguments of an operation and, last, its scope when there is one */
+const withScope = (args: unknown[], scope?: Scope): unknown[] => {
+	const options = stageScope(scope)
+	return options ? [...args, options] : args
 }
 
 export interface CommandOptions {
@@ -89,6 +133,40 @@ export interface CommandOptions {
 }
 
 const isCommand = (value: string): value is CommandName => (COMMANDS as string[]).includes(value)
+
+/** The source and the entities a request names (docs/SOURCE.md §7): only for the commands that take them */
+const scopeOf = (command: CommandName, request: { source?: unknown, entities?: unknown, columns?: unknown, names?: unknown, tablePrefix?: unknown }): Scope | undefined => {
+	const pull = pullSelectionOf(command, request)
+	if (request.source === undefined && request.entities === undefined) return pull ? { pull } : undefined
+	if (!SCOPED.includes(command)) throw badRequest('ValidationError', `${command} runs on the whole stage: no source nor entities (${SCOPED.join(', ')} take them)`)
+	if (request.source !== undefined && (typeof request.source !== 'string' || !request.source)) throw badRequest('ValidationError', 'source is the name of a source of the stage')
+	if (request.entities !== undefined && (!Array.isArray(request.entities) || !request.entities.length || request.entities.some(e => typeof e !== 'string' || !e))) {
+		throw badRequest('ValidationError', 'entities is a list of names of entities (or of tables of the database)')
+	}
+	return { ...(request.source ? { source: request.source as string } : {}), ...(request.entities ? { entities: request.entities as string[] } : {}), ...(pull ? { pull } : {}) }
+}
+
+const isRecordOf = (value: unknown, valid: (v: unknown) => boolean): boolean =>
+	!!value && typeof value === 'object' && !Array.isArray(value) && Object.entries(value).every(([k, v]) => !!k && valid(v))
+const isName = (v: unknown): boolean => typeof v === 'string' && v.length > 0
+
+/** columns, names and tablePrefix of a pull (λORM's, by the names of the database): only pull takes them */
+const pullSelectionOf = (command: CommandName, request: { columns?: unknown, names?: unknown, tablePrefix?: unknown }): PullSelection | undefined => {
+	if (request.columns === undefined && request.names === undefined && request.tablePrefix === undefined) return undefined
+	if (command !== 'pull') throw badRequest('ValidationError', 'columns, names and tablePrefix are of pull')
+	if (request.columns !== undefined && !isRecordOf(request.columns, v => Array.isArray(v) && v.every(isName))) {
+		throw badRequest('ValidationError', 'columns is, by table, the list of its columns to take ({ customers: [tax_id] })')
+	}
+	if (request.names !== undefined && !isRecordOf(request.names, isName)) {
+		throw badRequest('ValidationError', 'names is the name of a new entity (by its table) or property (by table.column)')
+	}
+	if (request.tablePrefix !== undefined && !isName(request.tablePrefix)) throw badRequest('ValidationError', 'tablePrefix is the text left out of the name of a new entity')
+	return {
+		...(request.columns !== undefined ? { columns: request.columns as Record<string, string[]> } : {}),
+		...(request.names !== undefined ? { names: request.names as Record<string, string> } : {}),
+		...(request.tablePrefix !== undefined ? { tablePrefix: request.tablePrefix as string } : {})
+	}
+}
 
 /** The sentences that can lose data, of all the sources (push, migrate): what has to be allowed to run them */
 const destructiveOf = (bySource: unknown): { source: string, sentence: string, reason: string }[] =>
@@ -183,10 +261,11 @@ export class CommandService {
 	}
 
 	/** What a command that changes the databases would do, and the id to run exactly that */
-	public async preview (principal: Principal, path: string, command: string, request: { stage?: unknown, data?: unknown, name?: unknown, version?: unknown }): Promise<Record<string, unknown>> {
+	public async preview (principal: Principal, path: string, command: string, request: { stage?: unknown, data?: unknown, name?: unknown, version?: unknown, source?: unknown, entities?: unknown, columns?: unknown, names?: unknown, tablePrefix?: unknown }): Promise<Record<string, unknown>> {
 		principal = this.in(principal, path)
 		if (!isCommand(command) || !PREVIEWED.includes(command)) throw badRequest('ValidationError', `${command} has no preview (${PREVIEWED.join(', ')})`)
 		this.requireCommand(principal, command)
+		const scope = scopeOf(command, request)
 		const stages = await this.call(path, principal, 'read', 'stages', []) as string[]
 		const stage = typeof request.stage === 'string' && request.stage ? request.stage : stages[0]
 		if (!stages.includes(stage)) throw badRequest('ValidationError', `unknown stage "${String(request.stage)}" (${stages.join(', ')})`)
@@ -194,22 +273,27 @@ export class CommandService {
 		let text: string | undefined
 		let data: unknown
 		let version: string | undefined
+		let entities: string[] | undefined
 		if (CHANGE_THE_SCHEMA.includes(command)) {
 			const current = await this.store.read(this.served(path).workspace, SCHEMA_FILE)
 			if (!current) throw notFound(`schema "${path}" has no ${SCHEMA_FILE}`)
 			let schema: unknown
+			let sentences: unknown
 			if (command === 'pull') {
-				schema = await this.call(path, principal, 'read', 'pullSchema', [stage])
+				schema = await this.call(path, principal, 'read', 'pullSchema', withScope([stage], scope))
 			} else {
 				if (!request.data || typeof request.data !== 'object') throw badRequest('ValidationError', 'data is what to read the entities from (an object or a list of them)')
-				const read = await this.call(path, principal, 'read', 'introspectSchema', [request.data, request.name]) as { schema: unknown, data: unknown }
+				const read = await this.call(path, principal, 'read', 'introspectSchema', withScope([stage, request.data, request.name], scope)) as { schema: unknown, data: unknown, entities: string[], sentences: unknown }
 				schema = read.schema
 				data = read.data
+				entities = read.entities
+				// the sentences of its push (incorporate pushes them; introspect leaves them for a push)
+				sentences = read.sentences
 			}
 			text = this.yaml.merge(current.text, schema)
-			shown = { diff: lineDiff(current.text, text), ...(data !== undefined ? { rows: rowsPerEntity(data) } : {}) }
+			shown = { diff: lineDiff(current.text, text), ...(data !== undefined ? { rows: rowsPerEntity(data) } : {}), ...(sentences !== undefined ? { sentences } : {}) }
 		} else if (command === 'push') {
-			const sentences = await this.call(path, principal, 'read', 'pushSentences', [stage])
+			const sentences = await this.call(path, principal, 'read', 'pushSentences', withScope([stage], scope))
 			shown = { sentences, destructive: destructiveOf(sentences) }
 		} else if (command === 'migrate') {
 			if (typeof request.version !== 'string' || !request.version) throw badRequest('ValidationError', 'version is the one to go back to (yyMMddHHmmss, as the command migrations lists them)')
@@ -222,7 +306,7 @@ export class CommandService {
 			const files = await this.call(path, principal, 'read', 'seedFiles', [stage]) as string[]
 			shown = { files: files.map(file => file.startsWith(`${workspace}/`) || file.startsWith(`${workspace}\\`) ? file.slice(workspace.length + 1) : file) }
 		}
-		else if (command === 'drop') shown = { sentences: await this.call(path, principal, 'read', 'dropSentences', [stage]) }
+		else if (command === 'drop') shown = { sentences: await this.call(path, principal, 'read', 'dropSentences', withScope([stage], scope)) }
 		else {
 			if (!request.data || typeof request.data !== 'object') throw badRequest('ValidationError', 'data is an export of a stage ({ entities: [{ entity, rows }] })')
 			shown = { rows: rowsPerEntity(request.data) }
@@ -237,10 +321,12 @@ export class CommandService {
 			data: command === 'import' ? request.data : data,
 			text,
 			version,
+			scope,
+			entities,
 			expires: this.clock.now().getTime() + this.options.previewTtlMs
 		}
 		this.previews.set(preview.id, preview)
-		return { previewId: preview.id, command, stage, expiresAt: new Date(preview.expires).toISOString(), ...shown }
+		return { previewId: preview.id, command, stage, ...shownScope(scope), expiresAt: new Date(preview.expires).toISOString(), ...shown }
 	}
 
 	private forgetOldPreviews (): void {
@@ -252,7 +338,7 @@ export class CommandService {
 	 * Starts a command: version answers at once; the others are a job (its id, to ask for it). A command that changes
 	 * the databases runs the preview it names, if the schema didn't change since.
 	 */
-	public async run (principal: Principal, path: string, command: string, request: { stage?: unknown, previewId?: unknown, force?: unknown, save?: unknown, allowDestructive?: unknown }): Promise<Job | Record<string, unknown>> {
+	public async run (principal: Principal, path: string, command: string, request: { stage?: unknown, previewId?: unknown, force?: unknown, save?: unknown, allowDestructive?: unknown, source?: unknown, entities?: unknown, functions?: unknown }): Promise<Job | Record<string, unknown>> {
 		principal = this.in(principal, path)
 		if (!isCommand(command)) throw notFound(`no command "${command}" (${COMMANDS.join(', ')})`)
 		this.requireCommand(principal, command)
@@ -265,6 +351,9 @@ export class CommandService {
 		let text: string | undefined
 		let expected: string | undefined
 		let version: string | undefined
+		let entities: string[] | undefined
+		// a command with a preview runs on the scope of its preview, not on one sent after it
+		let scope = PREVIEWED.includes(command) ? undefined : scopeOf(command, request)
 		if (PREVIEWED.includes(command)) {
 			const preview = typeof request.previewId === 'string' ? this.previews.get(request.previewId) : undefined
 			if (!preview || preview.schema !== path || preview.command !== command || preview.expires < this.clock.now().getTime()) {
@@ -280,6 +369,8 @@ export class CommandService {
 			text = preview.text
 			version = preview.version
 			expected = preview.schemaVersion
+			scope = preview.scope
+			entities = preview.entities
 		}
 		const save = request.save === true
 		if (save && command === 'export') this.require(principal, 'workbench.write')
@@ -288,6 +379,7 @@ export class CommandService {
 			schema: path,
 			command,
 			stage,
+			...shownScope(scope),
 			status: 'running',
 			credential: principal.name,
 			startedAt: this.clock.now().toISOString()
@@ -300,9 +392,15 @@ export class CommandService {
 		const allowDestructive = request.allowDestructive === true
 		const args = command === 'import'
 			? [stage, data]
-			: command === 'migrate' ? [stage, version, allowDestructive] : command === 'push' ? [stage, force, allowDestructive] : [stage, force]
+			: command === 'test'
+				? [stage, request.functions]
+			: command === 'migrate'
+				? [stage, version, allowDestructive]
+				: command === 'push'
+					? withScope([stage, force, allowDestructive], scope)
+					: command === 'fetch' ? withScope([stage], scope) : withScope([stage, force], scope)
 		const work = CHANGE_THE_SCHEMA.includes(command)
-			? this.changeTheSchema(principal, schema, command, stage!, text!, expected!, data)
+			? this.changeTheSchema(principal, schema, command, stage!, text!, expected!, data, scope, entities)
 			: this.call(path, principal, PERMISSION[command], command as CommandOperation, args)
 		work
 			.then(async result => {
@@ -330,11 +428,11 @@ export class CommandService {
 	 * the one of the preview. pull first updates the state of the stage, as λORM does; incorporate then waits for the
 	 * new schema, pushes it and imports the data.
 	 */
-	private async changeTheSchema (principal: Principal, schema: ServedSchema & { workspace: string }, command: CommandName, stage: string, text: string, expected: string, data: unknown): Promise<unknown> {
+	private async changeTheSchema (principal: Principal, schema: ServedSchema & { workspace: string }, command: CommandName, stage: string, text: string, expected: string, data: unknown, scope?: Scope, entities?: string[]): Promise<unknown> {
 		const path = schema.path
 		let written = text
 		if (command === 'pull') {
-			const pulled = await this.call(path, principal, 'config.write', 'pull', [stage])
+			const pulled = await this.call(path, principal, 'config.write', 'pull', withScope([stage], scope))
 			const current = await this.store.read(schema.workspace, SCHEMA_FILE)
 			written = this.yaml.merge(current?.text ?? text, pulled)
 		}
@@ -348,7 +446,10 @@ export class CommandService {
 		const summary = { file: SCHEMA_FILE, added: diff.added, removed: diff.removed }
 		if (command !== 'incorporate') return summary
 		await this.options.reloaded(path, before)
-		const pushed = await this.call(path, principal, 'ddl', 'push', [stage, false])
+		// only the entities it creates or changes (none: nothing to push)
+		const pushed = entities && !entities.length
+			? []
+			: await this.call(path, principal, 'ddl', 'push', withScope([stage, false, false], entities ? { ...scope, entities } : scope))
 		await this.call(path, principal, 'stage.import', 'import', [stage, data])
 		return { ...summary, pushed, imported: rowsPerEntity(data) }
 	}
@@ -357,6 +458,20 @@ export class CommandService {
 		const rest = { ...job }
 		delete rest.result
 		return rest
+	}
+
+	/**
+	 * The database of a source as it is (docs/SOURCE.md §8.1): its tables and views with their native types, keys,
+	 * indexes and relations, read in the stage (λORM reads a source of a stage), without writing anything
+	 */
+	public async structure (principal: Principal, path: string, source: string, stage: unknown): Promise<Record<string, unknown>> {
+		principal = this.in(principal, path)
+		this.require(principal, 'infrastructure.read')
+		const stages = await this.call(path, principal, 'read', 'stages', []) as string[]
+		const name = typeof stage === 'string' && stage ? stage : stages[0]
+		if (!stages.includes(name)) throw badRequest('ValidationError', `unknown stage "${String(stage)}" (${stages.join(', ')})`)
+		const structure = await this.call(path, principal, 'read', 'sourceStructure', [name, source]) as Record<string, unknown>
+		return { ...structure, stage: name, readAt: this.clock.now().toISOString() }
 	}
 
 	/** the events of the outbox of a schema by state (docs/OUTBOX_DISPATCHER.md §5): dead by default */
@@ -368,6 +483,7 @@ export class CommandService {
 
 	/** an event of the outbox back to pending, its attempts from 0 */
 	public retryOutbox (principal: Principal, path: string, id: string): Promise<unknown> {
+		principal = this.in(principal, path)
 		this.require(principal, 'infrastructure.read')
 		this.require(principal, 'ddl')
 		this.logger.info(`[data-gateway] admin: "${principal.name}" retries the event ${id} of the outbox of ${path || '/'}`)
@@ -390,6 +506,7 @@ export class CommandService {
 	}
 
 	public jobsOf (principal: Principal, path: string): Job[] {
+		principal = this.in(principal, path)
 		this.require(principal, 'read')
 		this.served(path)
 		return this.jobs.filter(j => j.schema === path).map(j => this.withoutResult(j))

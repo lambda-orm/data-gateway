@@ -38,8 +38,8 @@ export const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, 
 export const svcUrl = process.env.ORM_URL || 'http://127.0.0.1:59291'
 export const describeSvc = (name: string, fn: () => void) => (process.env.ORM_SVC === '1' ? describe : describe.skip)(name, fn)
 
-/** The service's token (SERVICE_TOKEN of the service under test), sent by svc() unless a test says otherwise */
-export const svcToken = process.env.ORM_SVC_TOKEN
+/** The service's token (SERVICE_TOKEN of the service under test; lab-token in docker-compose.yaml), sent by svc() unless a test says otherwise */
+export const svcToken = process.env.ORM_SVC_TOKEN ?? 'lab-token'
 
 export async function svc (route: string, body?: any, headers: Record<string, string | undefined> = {}): Promise<{ status: number, body: any }> {
 	const all: Record<string, string | undefined> = { 'Content-Type': 'application/json', ...(svcToken ? { Authorization: `Bearer ${svcToken}` } : {}), ...headers }

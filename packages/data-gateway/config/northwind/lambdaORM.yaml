@@ -237,8 +237,6 @@ infrastructure:
           fromBeginning: true
         execute: orm.execute(message.query,message.data, {stage:"insights"})    
 application:
-  listeners:
-    - name: syncInsights
-      on: [insert, upsert, update, delete ]
-      condition: options.stage.in("default","cqrs")
-      after: queue.send("insights-sync",[{query:query,data:data}])  
+  projects:
+    - name: Northwind
+      file: projects/northwind.yaml

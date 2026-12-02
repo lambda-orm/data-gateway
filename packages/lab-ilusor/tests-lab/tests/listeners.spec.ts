@@ -50,9 +50,9 @@ describe('listeners', () => {
 		// Until the listener can fail, this documents that a broken listener expression is not reported:
 		const source = fs.readFileSync(path.join(workspace, 'lambdaORM.yaml'), 'utf8')
 		const schema: any = yaml.load(source)
-		schema.application.listeners = [{
-			name: 'broken', on: ['insert'], condition: 'entity == "InstallationFiles"', after: 'orm.execute("Nope.insert()", {})'
-		}]
+		schema.application = { projects: [{ name: 'Ilusor', content: [{
+			name: 'broken', type: 'listener', on: ['insert'], condition: 'entity == "InstallationFiles"', after: 'orm.execute("Nope.insert()", {})'
+		}] }] }
 		const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ilusor-cloud-lab-'))
 		fs.writeFileSync(path.join(dir, 'lambdaORM.yaml'), yaml.dump(schema))
 		const broken = await newOrm(path.join(dir, 'lambdaORM.yaml'))
@@ -70,7 +70,8 @@ describe('listeners', () => {
 	/** An Orm on a copy of the lab's schema with these listeners instead of the lab's. */
 	const ormWithListeners = async (listeners: any[]): Promise<Orm> => {
 		const schema: any = yaml.load(fs.readFileSync(path.join(workspace, 'lambdaORM.yaml'), 'utf8'))
-		schema.application.listeners = listeners
+		// a project written in the schema, with them as its listeners
+		schema.application = { projects: [{ name: 'Ilusor', content: listeners.map(listener => ({ ...listener, type: 'listener' })) }] }
 		const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ilusor-cloud-lab-'))
 		fs.writeFileSync(path.join(dir, 'lambdaORM.yaml'), yaml.dump(schema))
 		return newOrm(path.join(dir, 'lambdaORM.yaml'))

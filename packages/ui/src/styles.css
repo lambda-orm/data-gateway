@@ -593,3 +593,23 @@ button.lw-badge-link:hover { color: var(--lw-fg); border-color: var(--lw-accent)
 :root { --lw-tok-clause: #0f7b6c; }
 .lw-dark, .lw-dark .lw-workbench { --lw-tok-clause: #4ec9b0; }
 .lw-editor .lw-tok-clause, .lw-tok-clause { color: var(--lw-tok-clause) !important; font-weight: 600; }
+
+/* the view of a source (docs/SOURCE.md): its diagram compared with its database, and the steps of pull */
+.lw-source-diagram .lw-toolbar { flex-wrap: wrap; gap: var(--lw-space-2); }
+.lw-segmented { display: inline-flex; }
+.lw-segmented button { border-radius: 0; }
+.lw-segmented button:first-child { border-radius: var(--lw-radius-sm) 0 0 var(--lw-radius-sm); }
+.lw-segmented button:last-child { border-radius: 0 var(--lw-radius-sm) var(--lw-radius-sm) 0; }
+.lw-source-summary { font-size: var(--lw-text-sm); white-space: nowrap; }
+.lw-source-summary.lw-stale { opacity: .55; }
+.lw-mark-missing { color: var(--lw-error); }
+.lw-mark-differs { color: var(--lw-warning); }
+.lw-mark-extra { color: var(--lw-accent); }
+.lw-in-step { color: var(--lw-ok); }
+.lw-steps { display: flex; gap: var(--lw-space-4); list-style: decimal inside; padding: 0; margin: 0 0 var(--lw-space-2); color: var(--lw-muted); }
+.lw-steps .lw-active { color: var(--lw-fg); font-weight: 600; }
+.lw-status-new td:nth-child(2) { color: var(--lw-accent); }
+.lw-status-differs td:nth-child(2) { color: var(--lw-warning); }
+.lw-status-onlyInSchema td:nth-child(2) { color: var(--lw-error); }
+.lw-push-entity { margin-bottom: var(--lw-space-2); }
+.lw-job-line { font-size: var(--lw-text-sm); }

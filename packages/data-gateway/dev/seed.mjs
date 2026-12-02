@@ -21,6 +21,8 @@ if (fs.existsSync(path.join(workspace, 'lambdaORM.yaml'))) {
 }
 fs.mkdirSync(path.dirname(database), { recursive: true })
 fs.copyFileSync(path.join(here, 'seed', 'northwind', 'lambdaORM.yaml'), path.join(workspace, 'lambdaORM.yaml'))
+// the files of its projects (application.projects), next to it
+fs.cpSync(path.join(here, 'seed', 'northwind', 'projects'), path.join(workspace, 'projects'), { recursive: true })
 fs.writeFileSync(path.join(workspace, '.env'), `NORTHWIND_SQLITE=${database}\n`)
 process.env.NORTHWIND_SQLITE = database
 

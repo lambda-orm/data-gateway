@@ -56,7 +56,7 @@ export interface MappingInfo {
 		mapping?: string
 		abstract?: boolean
 		primaryKey?: string[]
-		properties?: { name: string, mapping?: string, type?: string, dbType?: string, length?: number, required?: boolean, autoIncrement?: boolean }[]
+		properties?: { name: string, mapping?: string, type?: string, dbType?: string, length?: number, precision?: number, scale?: number, required?: boolean, autoIncrement?: boolean }[]
 		relations?: { name: string, type?: string, from: string, entity: string, to: string }[]
 	}[]
 }
@@ -280,9 +280,9 @@ export interface AdminApiPort {
 	setVariables (schema: string, change: { set?: Record<string, string>, remove?: string[] }): Promise<{ variables: SchemaVariable[] }>
 	/** the code of the domain written in src/ of the workspace */
 	/** parts: only the model, or only the repositories (as -m and -r of the CLI); by default both */
-	build (schema: string, language: 'node' | 'client-node', parts?: CodeParts): Promise<{ language: string, files: { path: string, written?: string, bytes: number }[] }>
+	build (schema: string, language: 'node', parts?: CodeParts): Promise<{ language: string, files: { path: string, written?: string, bytes: number }[] }>
 	/** the same code as a zip, without writing anything */
-	buildZip (schema: string, language: 'node' | 'client-node', parts?: CodeParts): Promise<Blob>
+	buildZip (schema: string, language: 'node', parts?: CodeParts): Promise<Blob>
 	/** a folder of data/ or src/ as a zip, as it is in the workspace (a gateway before 4.1.0 doesn't have it) */
 	folderZip? (schema: string, dir: string): Promise<Blob>
 	/** a folder of the source code taken out (the code of a language, under src/) */
@@ -294,6 +294,12 @@ export interface AdminApiPort {
 	/** who uses an element (to warn before removing it) */
 	references (schema: string, at: string[]): Promise<{ references: string[] }>
 	writeSchema (schema: string, text: string, version: string): Promise<{ version: string, issues: SchemaIssue[] }>
+	/** the projects of the application (λORM ≥ 6), each in its file or written in the lambdaORM.yaml (inline) */
+	projects? (schema: string): Promise<{ projects: { name: string, file?: string, inline: boolean }[] }>
+	/** the text of the file of a project, with its version */
+	projectContent? (schema: string, name: string): Promise<{ name: string, file: string, text: string, version: string }>
+	/** the file of a project, if it is still the version read; 422 with its issues when it isn't a valid project */
+	writeProject? (schema: string, name: string, text: string, version: string): Promise<{ version: string }>
 	validate (text: string): Promise<{ valid: boolean, issues: SchemaIssue[] }>
 	/** the language of the expressions (a gateway before 3.3.0 doesn't have it: a plain input then) */
 	expressionLanguage? (): Promise<ExpressionLanguage>
@@ -309,13 +315,66 @@ export interface AdminApiPort {
 	removeItems (ids: string[]): Promise<{ removed: string[] }>
 	/** the commands of a workspace (§4): the stages and what may be run */
 	commands (schema: string): Promise<CommandsSummary>
-	previewCommand (schema: string, command: CommandName, body: { stage?: string, data?: unknown, name?: string, version?: string }): Promise<CommandPreview>
-	runCommand (schema: string, command: CommandName, body: { stage?: string, previewId?: string, force?: boolean, save?: boolean, allowDestructive?: boolean }): Promise<Job | Record<string, unknown>>
+	/** source, entities: only that source of the stage and those entities (fetch, push, drop, pull, introspect, incorporate) */
+	previewCommand (schema: string, command: CommandName, body: { stage?: string, data?: unknown, name?: string, version?: string } & CommandScope & PullSelection): Promise<CommandPreview>
+	runCommand (schema: string, command: CommandName, body: { stage?: string, previewId?: string, force?: boolean, save?: boolean, allowDestructive?: boolean, functions?: string[] } & CommandScope): Promise<Job | Record<string, unknown>>
+	/** the database of a source as it is, read in a stage (docs/SOURCE.md §8.1; a gateway before 6.1.0 doesn't have it) */
+	sourceStructure? (schema: string, source: string, stage?: string): Promise<SourceStructure>
 	jobs (schema: string): Promise<Job[]>
 	job (schema: string, id: string): Promise<Job>
 }
 
-export type CommandName = 'version' | 'fetch' | 'export' | 'push' | 'drop' | 'import' | 'pull' | 'introspect' | 'incorporate' | 'migrations' | 'migrate' | 'seed'
+/** A source of the stage and some of its entities: a command only on them (docs/SOURCE.md §7) */
+export interface CommandScope {
+	source?: string
+	entities?: string[]
+}
+
+/** What the preview of pull takes of the database, by its names (λORM's columns, names and tablePrefix, docs/SOURCE.md §6) */
+export interface PullSelection {
+	/** by table, the columns to take (one gone from the table: its property taken out); the others are neither added nor removed */
+	columns?: Record<string, string[]>
+	/** the name of a new entity (by its table) or property (by table.column) */
+	names?: Record<string, string>
+	/** left out of the name of a new entity */
+	tablePrefix?: string
+}
+
+/** A column of the database as λORM reads it: dbType is its native type (varchar, int4…) */
+export interface SourceColumn {
+	name: string
+	mapping: string
+	type?: string
+	dbType?: string
+	length?: number
+	required?: boolean
+	primaryKey?: boolean
+	autoIncrement?: boolean
+}
+
+/** A table or view of the database of a source, as λORM reads it (its entity, by λORM's names) */
+export interface SourceTable {
+	name: string
+	mapping: string
+	view?: boolean
+	properties?: SourceColumn[]
+	primaryKey?: string[]
+	uniqueKey?: string[]
+	indexes?: { name: string, fields: string[], unique?: boolean }[]
+	relations?: { name: string, from: string, entity: string, to: string }[]
+}
+
+/** The database of a source as it is (stage.read on it) */
+export interface SourceStructure {
+	source: string
+	dialect: string
+	mapping: string
+	stage: string
+	readAt: string
+	entities: SourceTable[]
+}
+
+export type CommandName = 'version' | 'fetch' | 'export' | 'push' | 'drop' | 'import' | 'pull' | 'introspect' | 'incorporate' | 'migrations' | 'migrate' | 'seed' | 'test'
 
 /** A migration of the history of a stage (infrastructure.migrations): what a push did on a source */
 export interface Migration {
@@ -332,6 +391,9 @@ export interface Job {
 	schema: string
 	command: CommandName
 	stage?: string
+	/** the source and entities it ran on (docs/SOURCE.md §7) */
+	source?: string
+	entities?: string[]
 	status: 'running' | 'done' | 'failed'
 	credential: string
 	startedAt: string
@@ -352,8 +414,11 @@ export interface CommandPreview {
 	previewId: string
 	command: CommandName
 	stage: string
+	/** the source and entities it runs on */
+	source?: string
+	entities?: string[]
 	expiresAt: string
-	/** push: by source; migrate: by source and migration; drop: the sentences */
+	/** push, introspect: by source (with the entity of each sentence); migrate: by source and migration; drop: the sentences */
 	sentences?: unknown[]
 	/** push, migrate: the sentences that can lose data, and why (they run only with allowDestructive) */
 	destructive?: { source: string, sentence: string, reason: string }[]

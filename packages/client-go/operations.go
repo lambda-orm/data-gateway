@@ -235,7 +235,8 @@ var mcp = map[string]func(a args) rpcRoute{
 	"health":        fixed("gateway_health"),
 	// a named query is the tool query_<name>, its parameters as its arguments
 	"query": func(a args) rpcRoute {
-		return rpcRoute{"query_" + str(a, "name"), asObject(dataOf(a))}
+		// the tool query_<project>__<query>: a tool name has no dot
+		return rpcRoute{"query_" + strings.ReplaceAll(str(a, "name"), ".", "__"), asObject(dataOf(a))}
 	},
 	"approval": with("approval_status", "id"),
 }

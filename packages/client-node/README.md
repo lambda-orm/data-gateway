@@ -5,7 +5,8 @@
 
 The Node client of the [λORM Data Gateway](https://lambda-orm.github.io/wiki/data-gateway/). One API, five transports:
 the scheme of the connection string chooses REST, WebSocket or MCP, and the same query gives the same result, and the
-same error the same code, whichever you use.
+same error the same code, whichever you use. It is λORM's client for Node: it takes the place of `@lambdaorm/client`
+(deprecated, with the service it called), with λORM's queries, repositories and the types of a model.
 
 ```sh
 npm install @lambdaorm/data-gateway-client-node
@@ -65,6 +66,29 @@ credential goes in the options, or in the environment:
 
 A query is the text of a λORM expression, with its variables in `data`; it can also be a function whose text is one:
 `gateway.execute(() => Products.filter(p => p.price > 10))`.
+
+## Repositories
+
+`Repository<TEntity, TQuery>` has the methods of λORM's (`insert`, `bulkInsert`, `update`, `updateAll`, `merge`,
+`upsert`, `delete`, `bulkDelete`, `bulkMerge`, `deleteAll`, `list`, `distinct`, `first`, `last`, `query()`), each one a
+query the gateway runs with the permissions of the credential. `ReadRepository` has only the ones that read and
+`WriteRepository` only `insert`, `bulkInsert`, `update` and `delete`, for the entities a role only reads or only writes.
+Their options: the `stage` and the `view` of their queries.
+
+```ts
+import { connect, Repository, Queryable, OneToMany } from '@lambdaorm/data-gateway-client-node'
+
+interface Customer { id?: string, name?: string, orders?: Order[] }
+interface QryCustomer { id: string, name: string, orders: OneToMany<QryOrder> & QryOrder[] }
+
+const gateway = await connect('https://gateway/northwind', { apiKey })
+const customers = new Repository<Customer, QryCustomer>('Customers', gateway, { view: 'crm.sales' })
+const spanish = await customers.list({ country: 'Spain' }, p => p.country == country, p => p.orders)
+const names = await customers.query().filter(p => p.id == id).map(p => p.name).execute({ id: 'ALFKI' })
+```
+
+`Queryable`, `OneToMany`, `ManyToOne`, `OneToOne` and the options and metadata of a query (`QueryOptions`,
+`QueryPlan`, `Metadata`…) are exported from here, from `@lambdaorm/base`: a model of the domain needs only this package.
 
 ## Errors
 

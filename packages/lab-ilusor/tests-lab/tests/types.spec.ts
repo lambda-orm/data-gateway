@@ -49,7 +49,8 @@ describe('types', () => {
 		await orm.execute('Accounts.insert()', { id: accountId, name: 'empty-param', managedByTenantId: '' })
 		const rows = await orm.execute('Accounts.filter(p => p.id == id && p.managedByTenantId == v)', { id: accountId, v: '' })
 		expect(rows).toHaveLength(1)
-		const [row] = await orm.execute('Accounts.filter(p => p.id == id)', { id: accountId })
+		// a read leaves out '' and null since λORM 5.0 (lib 5.0, base 4.1): includeEmpty keeps them
+		const [row] = await orm.execute('Accounts.filter(p => p.id == id)', { id: accountId }, { includeEmpty: true })
 		expect(row.managedByTenantId).toBe('')
 	})
 

@@ -56,6 +56,8 @@ export interface ExplorerAdmin {
 	onOpenElement?: (schema: string, focus: FormFocus, edit?: boolean) => void
 	/** a file of data/ or src/ */
 	onOpenFile?: (schema: string, path: string) => void
+	/** the file of a project of the application (λORM ≥ 6) */
+	onOpenProject?: (schema: string, project: string) => void
 	/** the diagram of a stage: its sources, the tables of each one, their conditions */
 	onOpenStageDiagram?: (schema: string, stage: string) => void
 	/** a mapping: its view (its entities with their tables and columns, its diagram); without it, its form */
@@ -75,7 +77,7 @@ export interface ExplorerAdmin {
 }
 
 /** the folders of src/ the build of the gateway writes, one for each of its languages */
-const BUILD_FOLDERS = ['node', 'client-node']
+const BUILD_FOLDERS = ['node']
 
 type Dialog =
 	| { kind: 'folder', schema: string, parentId?: string, project?: boolean }
@@ -199,6 +201,12 @@ export const AdministrationTree: React.FC<{ title: string, nodes: Administration
  * saved in it (folders, queries, diagrams) with a name and a description. Folders nest; items are dragged into them.
  * The whole workspace is exported to and imported from a JSON file.
  */
+/** the projects of the application of a lambdaORM.yaml (λORM ≥ 6): its name and its file, when it has one */
+const projectsIn = (doc: any): { name: string, file?: string }[] =>
+	(Array.isArray(doc?.application?.projects) ? doc.application.projects : [])
+		.filter((p: any) => typeof p?.name === 'string')
+		.map((p: any) => ({ name: p.name, ...(typeof p.file === 'string' ? { file: p.file } : {}) }))
+
 export const Explorer: React.FC<ExplorerProps> = ({ refresh, onRefreshSchema, schemas, controller, api, locale, theme, activeId, onOpen, onOpenEntity, onOpenDomain, onNewQuery, onNewDiagram, onNewPanel, loadDomain: domainOf, admin, schemaNodes, expanded: expandedProp, onExpandedChange }) => {
 	const m = explorerMessagesOf(locale)
 	const a = adminMessagesOf(locale)
@@ -212,7 +220,7 @@ export const Explorer: React.FC<ExplorerProps> = ({ refresh, onRefreshSchema, sc
 	const [files, setFiles] = useState<Record<string, { path: string, dir: boolean }[] | string>>({})
 	const [roots, setRoots] = useState<Record<string, { data: string, src: string, model: string }>>({})
 	// the schema whose code is being built (its dialog), and the code being deleted (its confirmation)
-	const [building, setBuilding] = useState<{ schema: string, language?: 'node' | 'client-node', name?: string }>()
+	const [building, setBuilding] = useState<{ schema: string, language?: 'node', name?: string }>()
 	const [removingCode, setRemovingCode] = useState<{ schema: string, dir: string, name: string }>()
 	const loadDoc = (schema: string) => {
 		if (!admin?.loadSchemaDoc) return
@@ -326,7 +334,7 @@ export const Explorer: React.FC<ExplorerProps> = ({ refresh, onRefreshSchema, sc
 	}
 	// the language of a folder of code, by the extensions of its files (the most of them)
 	const LANGUAGES: Record<string, string> = { ts: 'TypeScript', tsx: 'TypeScript', js: 'JavaScript', mjs: 'JavaScript', kt: 'Kotlin', java: 'Java', go: 'Go', py: 'Python', cs: 'C#', rs: 'Rust', php: 'PHP', rb: 'Ruby', swift: 'Swift', dart: 'Dart', scala: 'Scala' }
-	/** what a node of code is named: its language, and the folder when it is the one of a build (node, client-node) */
+	/** what a node of code is named: its language, and the folder when it is the one of a build (node) */
 	const codeName = (folder: string, paths: string[]): string => {
 		const counts = new Map<string, number>()
 		for (const p of paths) { const language = LANGUAGES[p.split('.').pop()?.toLowerCase() ?? '']; if (language) counts.set(language, (counts.get(language) ?? 0) + 1) }
@@ -334,7 +342,7 @@ export const Explorer: React.FC<ExplorerProps> = ({ refresh, onRefreshSchema, sc
 		if (!language) return folder
 		return BUILD_FOLDERS.includes(folder) ? `${language} · ${folder}` : language
 	}
-	// the source code: a folder of src/ for each language built (node, client-node…), with its files and its zip
+	// the source code: a folder of src/ for each language built (node…), with its files and its zip
 	const codeRows = (schema: string, level: number, k: (part: string) => string, unfold: (part: string) => () => void) => {
 		const list = files[`${schema}\0src`]
 		if (list === undefined) return [<Row key="code-loading" level={level} label={m.loading} icon={null} muted />]
@@ -352,7 +360,7 @@ export const Explorer: React.FC<ExplorerProps> = ({ refresh, onRefreshSchema, sc
 				<>
 					{api?.folderZip && <Action label={format(a.downloadZip, { name: label })} onClick={() => { api.folderZip!(schema, dir).then(blob => downloadBlob(blob, `${schema.replace(/\//g, '_') || 'root'}-${name}.zip`), e => setMessage(e?.message ?? String(e))) }}><Icons.download /></Action>}
 					{canBuild && BUILD_FOLDERS.includes(name) && (
-						<Action label={format(a.rebuildCode, { name: label })} onClick={() => setBuilding({ schema, language: name as 'node' | 'client-node', name: label })}><Icons.rebuild /></Action>
+						<Action label={format(a.rebuildCode, { name: label })} onClick={() => setBuilding({ schema, language: name as 'node', name: label })}><Icons.rebuild /></Action>
 					)}
 					{canBuild && api!.removeCode && <Action label={format(a.removeCode, { name: label })} onClick={() => setRemovingCode({ schema, dir, name: label })}><Icons.trash /></Action>}
 				</>
@@ -671,8 +679,21 @@ export const Explorer: React.FC<ExplorerProps> = ({ refresh, onRefreshSchema, sc
 													{expanded.has(k('n')) && elementRows(s.path, 'enums', enums, 5)}
 												</>
 											)}
-											{admin?.can.applicationRead && admin.onOpenElement && (
-												<Row level={3} label={a.application} icon={<Icons.application />} onOpen={() => admin.onOpenElement!(s.path, { section: 'application' })} />
+											{admin?.can.applicationRead && admin.onOpenElement && (admin.onOpenProject && admin.loadSchemaDoc
+												// its projects (λORM ≥ 6): one in its file opens it; one written in the lambdaORM.yaml, the application
+												? (
+													<>
+														<Row level={3} label={a.application} icon={<Icons.application />} expanded={expanded.has(k('app'))} onToggle={unfold('app', () => loadDoc(s.path))}
+															onOpen={() => admin.onOpenElement!(s.path, { section: 'application' })} />
+														{expanded.has(k('app')) && (doc === undefined
+															? <Row level={4} label={m.loading} icon={null} muted />
+															: projectsIn(doc).map(project => (
+																<Row key={project.name} level={4} label={project.name} icon={<Icons.projects />} title={project.file ?? a.application}
+																	onOpen={() => project.file ? admin.onOpenProject!(s.path, project.name) : admin.onOpenElement!(s.path, { section: 'application' })} />
+															)))}
+													</>
+													)
+												: <Row level={3} label={a.application} icon={<Icons.application />} onOpen={() => admin.onOpenElement!(s.path, { section: 'application' })} />
 											)}
 											{admin?.can.infrastructureRead && admin.loadSchemaDoc && (
 												<>

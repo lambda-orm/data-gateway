@@ -25,6 +25,9 @@ export interface CommandsPanelProps {
 
 const PREVIEWED: CommandName[] = ['push', 'drop', 'import', 'pull', 'introspect', 'incorporate', 'migrate', 'seed']
 
+/** the result of the tests of a function on a dialect (λORM's orm.executeTests): what the command test answers */
+interface FunctionTestReport { function: string, dialect: string, passed: boolean, error?: string }
+
 /** The sentences of a preview as lines: push gives them by source, migrate by source and migration, drop as a list */
 const sentencesOf = (preview: CommandPreview): { source?: string, version?: string, sentences: string[] }[] => {
 	const list = preview.sentences ?? []
@@ -58,10 +61,6 @@ export const CommandsPanel: React.FC<CommandsPanelProps> = ({ admin, schema, can
 	const [jobs, setJobs] = useState<Job[]>([])
 	const [open, setOpen] = useState<Job>()
 	const [preview, setPreview] = useState<CommandPreview>()
-	const [force, setForce] = useState(false)
-	// push, migrate: the changes that can lose data run only when the user allows them
-	const [allowDestructive, setAllowDestructive] = useState(false)
-	const [typed, setTyped] = useState('')
 	const [data, setData] = useState<unknown>()
 	// introspect, incorporate: the data to read the entities from, and their entity
 	const [source, setSource] = useState<unknown>()
@@ -122,7 +121,6 @@ export const CommandsPanel: React.FC<CommandsPanelProps> = ({ admin, schema, can
 	const start = (command: CommandName, body: Record<string, unknown> = {}) => attempt(async () => {
 		const answer = await admin.runCommand(schema, command, { stage: stage || undefined, ...body }) as Job
 		setPreview(undefined)
-		setTyped('')
 		if ((answer as any).id) {
 			setOpen(answer)
 			await refresh()
@@ -134,9 +132,6 @@ export const CommandsPanel: React.FC<CommandsPanelProps> = ({ admin, schema, can
 	const ask = (command: CommandName, extra: { version?: string } = {}) => attempt(async () => {
 		const body = command === 'import' ? { data } : command === 'introspect' || command === 'incorporate' ? { data: source, name: entity.trim() } : extra
 		setPreview(await admin.previewCommand(schema, command, { stage: stage || undefined, ...body }))
-		setForce(false)
-		setAllowDestructive(false)
-		setTyped('')
 	})
 
 	const readFile = (set: (value: unknown) => void) => (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -148,9 +143,6 @@ export const CommandsPanel: React.FC<CommandsPanelProps> = ({ admin, schema, can
 	const chooseFile = readFile(setData)
 
 	const can = (command: CommandName) => !!summary?.can[command] && !busy && !anyRunning
-	const destructive = preview?.destructive ?? []
-	const confirmable = preview && (preview.command !== 'drop' || typed === preview.stage) && (destructive.length === 0 || allowDestructive) &&
-		(preview.command !== 'seed' || (preview.files ?? []).length > 0)
 
 	// a command of the toolbar: its icon, its name to be read, its description on hover
 	const tool = (command: string, label: string, icon: React.ReactNode, enabled: boolean, onClick: () => void) => (
@@ -193,6 +185,7 @@ export const CommandsPanel: React.FC<CommandsPanelProps> = ({ admin, schema, can
 				<span className="lw-tool-group">
 					{tool('migrations', 'migrations', <Icons.migrations size={18} />, can('migrations'), () => start('migrations'))}
 					{tool('seed', 'seed…', <Icons.seed size={18} />, can('seed'), () => ask('seed'))}
+					{tool('test', 'test', <Icons.test size={18} />, can('test'), () => start('test'))}
 				</span>
 				<span className="lw-tool-group">
 					{tool('introspect', 'introspect…', <Icons.introspect size={18} />, can('introspect'), () => setForm('introspect'))}
@@ -235,51 +228,8 @@ export const CommandsPanel: React.FC<CommandsPanelProps> = ({ admin, schema, can
 			)}
 			{error && <div className="lw-notice" role="alert">{error}</div>}
 			{preview && (
-				<div className="lw-preview" role="region" aria-label={format(m.willRun, { name: preview.command, stage: preview.stage })}>
-					<p><strong>{format(preview.diff ? m.schemaChanges : m.willRun, { name: preview.command, stage: preview.stage })}</strong></p>
-					{preview.diff && (
-						<>
-							<p className="lw-type">{format(m.linesChanged, { added: preview.diff.added, removed: preview.diff.removed })}</p>
-							{preview.diff.hunks.map((hunk, i) => (
-								<pre key={i} className="lw-sentences lw-diff" aria-label={`@@ ${hunk.oldStart} ${hunk.newStart} @@`}>
-									{hunk.lines.map((line, n) => <span key={n} className={line.op === '+' ? 'lw-diff-add' : line.op === '-' ? 'lw-diff-remove' : undefined}>{`${line.op}${line.text}`}</span>)}
-								</pre>
-							))}
-						</>
-					)}
-					{preview.command === 'incorporate' && <p className="lw-type">{m.incorporateNote}</p>}
-					{preview.command === 'seed' && ((preview.files ?? []).length
-						? <><p>{m.seedFiles}</p><ul>{preview.files!.map(f => <li key={f}><code>{f}</code></li>)}</ul></>
-						: <p>{m.noSeed}</p>)}
-					{(preview.diff && !preview.rows) || preview.command === 'seed' ? null : preview.rows
-						? (
-							<table className="lw-table"><caption>{m.rowsToWrite}</caption><tbody>
-								{Object.entries(preview.rows).map(([entity, n]) => <tr key={entity}><td>{entity}</td><td>{n}</td></tr>)}
-							</tbody></table>
-							)
-						: sentencesOf(preview).every(g => g.sentences.length === 0)
-							? <p>{m.nothingToRun}</p>
-							: sentencesOf(preview).map((group, i) => (
-								<div key={i}>
-									{group.source && <div className="lw-type">{group.source}{group.version ? ` · ${group.version}` : ''}</div>}
-									<pre className="lw-sentences">{group.sentences.join(';\n\n')}{group.sentences.length ? ';' : ''}</pre>
-								</div>
-							))}
-					{destructive.length > 0 && (
-						<div className="lw-notice" role="alert">
-							<p>{m.destructive}</p>
-							<ul>{destructive.map((d, i) => <li key={i}><span className="lw-type">{d.source}</span> {d.reason}</li>)}</ul>
-							<label><input type="checkbox" checked={allowDestructive} onChange={e => setAllowDestructive(e.target.checked)} /> {m.allowDestructive}</label>
-						</div>
-					)}
-					{['push', 'drop'].includes(preview.command) && <label className="lw-type"><input type="checkbox" checked={force} onChange={e => setForce(e.target.checked)} /> {m.force}</label>}
-					{preview.command === 'drop' && <label>{format(m.typeStage, { name: preview.stage })} <input aria-label="confirm stage" value={typed} onChange={e => setTyped(e.target.value)} /></label>}
-					<div className="lw-actions">
-						<button type="button" onClick={() => setPreview(undefined)}>{m.cancel}</button>
-						<button type="button" className="lw-danger" disabled={!confirmable || busy}
-							onClick={() => start(preview.command, { previewId: preview.previewId, force, stage: preview.stage, ...(destructive.length ? { allowDestructive } : {}) })}>{format(m.runNamed, { name: preview.command })}</button>
-					</div>
-				</div>
+				<CommandPreviewBox key={preview.previewId} preview={preview} locale={locale} busy={busy} onCancel={() => setPreview(undefined)}
+					onRun={({ force, allowDestructive }) => start(preview.command, { previewId: preview.previewId, force, stage: preview.stage, ...(allowDestructive !== undefined ? { allowDestructive } : {}) })} />
 			)}
 			{open && (
 				<div className="lw-job" role="region" aria-label={`${open.command} ${open.id}`}>
@@ -318,7 +268,25 @@ export const CommandsPanel: React.FC<CommandsPanelProps> = ({ admin, schema, can
 								</table>
 								)
 					)}
-					{open.status === 'done' && open.result !== undefined && open.command !== 'migrations' && <pre className="lw-sentences">{toYaml(open.result).slice(0, 20000)}</pre>}
+					{open.status === 'done' && open.command === 'test' && Array.isArray(open.result) && (
+						open.result.length === 0
+							? <p>{m.testsNone}</p>
+							: (
+								<table className="lw-table" aria-label="tests">
+									<thead><tr><th>{m.testFunction}</th><th>{m.testDialect}</th><th>{m.testResult}</th></tr></thead>
+									<tbody>
+										{(open.result as FunctionTestReport[]).map(report => (
+											<tr key={`${report.function}-${report.dialect}`}>
+												<td><code>{report.function}</code></td>
+												<td>{report.dialect}</td>
+												<td className={report.passed ? undefined : 'lw-error-text'}>{report.passed ? m.testPassed : `${m.testFailed}: ${report.error ?? ''}`}</td>
+											</tr>
+										))}
+									</tbody>
+								</table>
+								)
+					)}
+					{open.status === 'done' && open.result !== undefined && open.command !== 'migrations' && open.command !== 'test' && <pre className="lw-sentences">{toYaml(open.result).slice(0, 20000)}</pre>}
 				</div>
 			)}
 			<h4>{m.jobs}</h4>
@@ -344,3 +312,85 @@ export const CommandsPanel: React.FC<CommandsPanelProps> = ({ admin, schema, can
 }
 
 export { PREVIEWED }
+
+export interface CommandPreviewBoxProps {
+	preview: CommandPreview
+	locale?: string
+	busy?: boolean
+	onCancel: () => void
+	/** run what it shows: force (push, drop: on, even if a sentence fails); allowDestructive, when it has destructive sentences */
+	onRun: (options: { force: boolean, allowDestructive?: boolean }) => void
+	/** what drop asks to type to confirm it (the stage; the diagram of a source: the source) */
+	confirmName?: string
+	/** instead of its sentences (the diagram of a source: push by entity, with a check on each) */
+	sentences?: React.ReactNode
+	/** it can't run yet (nothing chosen) */
+	disabled?: boolean
+	/** said before its actions (what push doesn't resolve) */
+	notice?: React.ReactNode
+}
+
+/**
+ * What a command will do, and its confirmation (docs/DATA_GATEWAY_ADMIN_PLAN.md §4): the diff of the lambdaORM.yaml
+ * (pull, introspect, incorporate), the rows of each entity (import), the sentences by source; what can lose data runs only
+ * when it is allowed, and drop asks to type what it drops.
+ */
+export const CommandPreviewBox: React.FC<CommandPreviewBoxProps> = ({ preview, locale, busy = false, onCancel, onRun, confirmName, sentences, disabled = false, notice }) => {
+	const m = adminMessagesOf(locale)
+	const [force, setForce] = useState(false)
+	// push, migrate: the changes that can lose data run only when the user allows them
+	const [allowDestructive, setAllowDestructive] = useState(false)
+	const [typed, setTyped] = useState('')
+	const destructive = preview.destructive ?? []
+	const toType = confirmName ?? preview.stage
+	const confirmable = !disabled && (preview.command !== 'drop' || typed === toType) && (destructive.length === 0 || allowDestructive) &&
+		(preview.command !== 'seed' || (preview.files ?? []).length > 0)
+	return (
+		<div className="lw-preview" role="region" aria-label={format(m.willRun, { name: preview.command, stage: preview.stage })}>
+			<p><strong>{format(preview.diff ? m.schemaChanges : m.willRun, { name: preview.command, stage: preview.stage })}</strong>{preview.source && <span className="lw-type"> · source {preview.source}</span>}</p>
+			{preview.diff && (
+				<>
+					<p className="lw-type">{format(m.linesChanged, { added: preview.diff.added, removed: preview.diff.removed })}</p>
+					{preview.diff.hunks.map((hunk, i) => (
+						<pre key={i} className="lw-sentences lw-diff" aria-label={`@@ ${hunk.oldStart} ${hunk.newStart} @@`}>
+							{hunk.lines.map((line, n) => <span key={n} className={line.op === '+' ? 'lw-diff-add' : line.op === '-' ? 'lw-diff-remove' : undefined}>{`${line.op}${line.text}`}</span>)}
+						</pre>
+					))}
+				</>
+			)}
+			{preview.command === 'incorporate' && <p className="lw-type">{m.incorporateNote}</p>}
+			{preview.command === 'seed' && ((preview.files ?? []).length
+				? <><p>{m.seedFiles}</p><ul>{preview.files!.map(f => <li key={f}><code>{f}</code></li>)}</ul></>
+				: <p>{m.noSeed}</p>)}
+			{sentences ?? ((preview.diff && !preview.rows) || preview.command === 'seed' ? null : preview.rows
+				? (
+					<table className="lw-table"><caption>{m.rowsToWrite}</caption><tbody>
+						{Object.entries(preview.rows).map(([entity, n]) => <tr key={entity}><td>{entity}</td><td>{n}</td></tr>)}
+					</tbody></table>
+					)
+				: sentencesOf(preview).every(g => g.sentences.length === 0)
+					? <p>{m.nothingToRun}</p>
+					: sentencesOf(preview).map((group, i) => (
+						<div key={i}>
+							{group.source && <div className="lw-type">{group.source}{group.version ? ` · ${group.version}` : ''}</div>}
+							<pre className="lw-sentences">{group.sentences.join(';\n\n')}{group.sentences.length ? ';' : ''}</pre>
+						</div>
+					)))}
+			{destructive.length > 0 && (
+				<div className="lw-notice" role="alert">
+					<p>{m.destructive}</p>
+					<ul>{destructive.map((d, i) => <li key={i}><span className="lw-type">{d.source}</span> {d.reason}</li>)}</ul>
+					<label><input type="checkbox" checked={allowDestructive} onChange={e => setAllowDestructive(e.target.checked)} /> {m.allowDestructive}</label>
+				</div>
+			)}
+			{notice}
+			{['push', 'drop'].includes(preview.command) && <label className="lw-type"><input type="checkbox" checked={force} onChange={e => setForce(e.target.checked)} /> {m.force}</label>}
+			{preview.command === 'drop' && <label>{format(m.typeStage, { name: toType })} <input aria-label="confirm stage" value={typed} onChange={e => setTyped(e.target.value)} /></label>}
+			<div className="lw-actions">
+				<button type="button" onClick={onCancel}>{m.cancel}</button>
+				<button type="button" className="lw-danger" disabled={!confirmable || busy}
+					onClick={() => onRun({ force, ...(destructive.length ? { allowDestructive } : {}) })}>{format(m.runNamed, { name: preview.command })}</button>
+			</div>
+		</div>
+	)
+}
