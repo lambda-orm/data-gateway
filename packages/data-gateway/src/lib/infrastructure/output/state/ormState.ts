@@ -110,8 +110,7 @@ export const systemSchema = (dialect: string, connection: unknown, stateDir: str
 		}],
 		sources: [{ name: 'state', dialect, mapping: 'state', connection: connectionOf(dialect, connection) }],
 		stages: [{ name: 'state', sources: [{ name: 'state' }] }]
-	},
-	application: { start: [], listeners: [] }
+	}
 })
 
 /** A URL of the connection as the driver of its dialect takes it */

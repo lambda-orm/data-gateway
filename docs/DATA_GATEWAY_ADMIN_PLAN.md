@@ -271,7 +271,7 @@ por defecto.
   el nuevo no arranca, con el motivo en `pending`), el ruteo dinámico de los cuatro transportes, el monitor del volumen
   (eventos + recorrido, por contenido) y `workspace.changed`. En la UI, ver §3.1.
 - **Fase 2a (hecha):** la API `/admin` (`DATA_GATEWAY.md` §11): workspaces creados y eliminados (a `.trash`), el
-  `lambdaORM.yaml` con versión (`412` / `428`), su validación (con línea; sin ejecutar `application.start`) y
+  `lambdaORM.yaml` con versión (`412` / `428`), su validación (con línea; sin ejecutar las tareas ni los listeners de sus proyectos) y
   `workbench/` como archivos. Permisos `schemaRead`, `schemaWrite`, `schemaAdmin`, `workbenchWrite`, nunca por defecto.
 - **Fase 2b y 2c (hechas):** en la UI, el `lambdaORM.yaml` editable (validación con línea, versión, conflicto lado a lado),
   nuevo y eliminar esquema, y lo guardado en `workbench/` del workspace con `workbenchWrite` (`DATA_GATEWAY.md` §11.2).

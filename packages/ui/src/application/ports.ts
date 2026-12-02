@@ -294,6 +294,12 @@ export interface AdminApiPort {
 	/** who uses an element (to warn before removing it) */
 	references (schema: string, at: string[]): Promise<{ references: string[] }>
 	writeSchema (schema: string, text: string, version: string): Promise<{ version: string, issues: SchemaIssue[] }>
+	/** the projects of the application (λORM ≥ 6), each in its file or written in the lambdaORM.yaml (inline) */
+	projects? (schema: string): Promise<{ projects: { name: string, file?: string, inline: boolean }[] }>
+	/** the text of the file of a project, with its version */
+	projectContent? (schema: string, name: string): Promise<{ name: string, file: string, text: string, version: string }>
+	/** the file of a project, if it is still the version read; 422 with its issues when it isn't a valid project */
+	writeProject? (schema: string, name: string, text: string, version: string): Promise<{ version: string }>
 	validate (text: string): Promise<{ valid: boolean, issues: SchemaIssue[] }>
 	/** the language of the expressions (a gateway before 3.3.0 doesn't have it: a plain input then) */
 	expressionLanguage? (): Promise<ExpressionLanguage>
@@ -311,7 +317,7 @@ export interface AdminApiPort {
 	commands (schema: string): Promise<CommandsSummary>
 	/** source, entities: only that source of the stage and those entities (fetch, push, drop, pull, introspect, incorporate) */
 	previewCommand (schema: string, command: CommandName, body: { stage?: string, data?: unknown, name?: string, version?: string } & CommandScope & PullSelection): Promise<CommandPreview>
-	runCommand (schema: string, command: CommandName, body: { stage?: string, previewId?: string, force?: boolean, save?: boolean, allowDestructive?: boolean } & CommandScope): Promise<Job | Record<string, unknown>>
+	runCommand (schema: string, command: CommandName, body: { stage?: string, previewId?: string, force?: boolean, save?: boolean, allowDestructive?: boolean, functions?: string[] } & CommandScope): Promise<Job | Record<string, unknown>>
 	/** the database of a source as it is, read in a stage (docs/SOURCE.md §8.1; a gateway before 6.1.0 doesn't have it) */
 	sourceStructure? (schema: string, source: string, stage?: string): Promise<SourceStructure>
 	jobs (schema: string): Promise<Job[]>
@@ -368,7 +374,7 @@ export interface SourceStructure {
 	entities: SourceTable[]
 }
 
-export type CommandName = 'version' | 'fetch' | 'export' | 'push' | 'drop' | 'import' | 'pull' | 'introspect' | 'incorporate' | 'migrations' | 'migrate' | 'seed'
+export type CommandName = 'version' | 'fetch' | 'export' | 'push' | 'drop' | 'import' | 'pull' | 'introspect' | 'incorporate' | 'migrations' | 'migrate' | 'seed' | 'test'
 
 /** A migration of the history of a stage (infrastructure.migrations): what a push did on a source */
 export interface Migration {

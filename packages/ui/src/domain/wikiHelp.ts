@@ -10,7 +10,7 @@ const PAGES: Record<string, string> = {
 	stages: 'schema/SchemaDefinition/#stage',
 	views: 'schema/Views/',
 	roles: 'schema/Roles/',
-	application: 'schema/SchemaDefinition/#application',
+	application: 'schema/SchemaDefinition-Application/',
 	variables: 'schema/SchemaDefinition-EnvironmentVariables/'
 }
 

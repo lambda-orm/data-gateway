@@ -6,7 +6,7 @@ import { OrmQueryPort } from '../ports/output/ormPorts'
 import { QueryUseCases } from './queryUseCases'
 import { readEntities, RelatedEntity } from '../../domain/query/readEntities'
 
-/** A query of application.queries as who calls sees it: never its text (docs/NAMED_QUERIES.md §2) */
+/** A query of the projects (<project>.<query>) as who calls sees it: never its text (docs/NAMED_QUERIES.md §2) */
 export interface NamedQueryInfo {
 	name: string
 	description?: string

@@ -56,6 +56,8 @@ export interface ExplorerAdmin {
 	onOpenElement?: (schema: string, focus: FormFocus, edit?: boolean) => void
 	/** a file of data/ or src/ */
 	onOpenFile?: (schema: string, path: string) => void
+	/** the file of a project of the application (λORM ≥ 6) */
+	onOpenProject?: (schema: string, project: string) => void
 	/** the diagram of a stage: its sources, the tables of each one, their conditions */
 	onOpenStageDiagram?: (schema: string, stage: string) => void
 	/** a mapping: its view (its entities with their tables and columns, its diagram); without it, its form */
@@ -199,6 +201,12 @@ export const AdministrationTree: React.FC<{ title: string, nodes: Administration
  * saved in it (folders, queries, diagrams) with a name and a description. Folders nest; items are dragged into them.
  * The whole workspace is exported to and imported from a JSON file.
  */
+/** the projects of the application of a lambdaORM.yaml (λORM ≥ 6): its name and its file, when it has one */
+const projectsIn = (doc: any): { name: string, file?: string }[] =>
+	(Array.isArray(doc?.application?.projects) ? doc.application.projects : [])
+		.filter((p: any) => typeof p?.name === 'string')
+		.map((p: any) => ({ name: p.name, ...(typeof p.file === 'string' ? { file: p.file } : {}) }))
+
 export const Explorer: React.FC<ExplorerProps> = ({ refresh, onRefreshSchema, schemas, controller, api, locale, theme, activeId, onOpen, onOpenEntity, onOpenDomain, onNewQuery, onNewDiagram, onNewPanel, loadDomain: domainOf, admin, schemaNodes, expanded: expandedProp, onExpandedChange }) => {
 	const m = explorerMessagesOf(locale)
 	const a = adminMessagesOf(locale)
@@ -671,8 +679,21 @@ export const Explorer: React.FC<ExplorerProps> = ({ refresh, onRefreshSchema, sc
 													{expanded.has(k('n')) && elementRows(s.path, 'enums', enums, 5)}
 												</>
 											)}
-											{admin?.can.applicationRead && admin.onOpenElement && (
-												<Row level={3} label={a.application} icon={<Icons.application />} onOpen={() => admin.onOpenElement!(s.path, { section: 'application' })} />
+											{admin?.can.applicationRead && admin.onOpenElement && (admin.onOpenProject && admin.loadSchemaDoc
+												// its projects (λORM ≥ 6): one in its file opens it; one written in the lambdaORM.yaml, the application
+												? (
+													<>
+														<Row level={3} label={a.application} icon={<Icons.application />} expanded={expanded.has(k('app'))} onToggle={unfold('app', () => loadDoc(s.path))}
+															onOpen={() => admin.onOpenElement!(s.path, { section: 'application' })} />
+														{expanded.has(k('app')) && (doc === undefined
+															? <Row level={4} label={m.loading} icon={null} muted />
+															: projectsIn(doc).map(project => (
+																<Row key={project.name} level={4} label={project.name} icon={<Icons.projects />} title={project.file ?? a.application}
+																	onOpen={() => project.file ? admin.onOpenProject!(s.path, project.name) : admin.onOpenElement!(s.path, { section: 'application' })} />
+															)))}
+													</>
+													)
+												: <Row level={3} label={a.application} icon={<Icons.application />} onOpen={() => admin.onOpenElement!(s.path, { section: 'application' })} />
 											)}
 											{admin?.can.infrastructureRead && admin.loadSchemaDoc && (
 												<>

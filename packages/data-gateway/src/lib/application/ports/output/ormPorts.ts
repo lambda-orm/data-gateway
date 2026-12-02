@@ -1,8 +1,18 @@
 import {
 	Actor,
 	DomainSchema, Entity, EntityMapping, Enum, Mapping, Metadata, MetadataConstraint, MetadataModel, MetadataParameter,
-	NamedQuery, QueryOptions, QueryPlan, SchemaData, ScriptOptions, Stage
+	QueryOptions, QueryPlan, SchemaData, ScriptOptions, Stage
 } from '@lambdaorm/base'
+
+/**
+ * A query of a project of the application (λORM ≥ 6, its docs/info/APPLICATION.md): name is its full name,
+ * <project>.<query> (Crm.byName); query, its body
+ */
+export interface NamedQuery {
+	name: string
+	query: string
+	description?: string
+}
 
 /** Queries of one schema: what λORM answers about a query, and its execution. */
 export interface OrmQueryPort {
@@ -13,7 +23,7 @@ export interface OrmQueryPort {
 	model (query: string, options?: QueryOptions): Promise<MetadataModel[]>
 	parameters (query: string, options?: QueryOptions): Promise<MetadataParameter[]>
 	constraints (query: string, options?: QueryOptions): Promise<MetadataConstraint>
-	/** the queries of the application with a name (application.queries), compiled when the schema loaded */
+	/** the queries of the projects of the application, by their full name (Crm.byName), compiled when the schema loaded */
 	namedQueries (): NamedQuery[]
 }
 
@@ -111,6 +121,11 @@ export interface OrmCommandPort {
 	seedFiles (stage: string): string[]
 	/** of each file of the seed, the rows whose key is not in the database yet */
 	seed (stage: string, actor?: Actor): Promise<unknown[]>
+	/**
+	 * the tests of the functions of the projects (functions: full names or projects; all of them without it) on the
+	 * sources of the stage and in 3xpr: a function is blocked until they pass (λORM's docs/info/APPLICATION.md §5)
+	 */
+	tests (stage: string, functions?: string[]): Promise<unknown[]>
 	dropSentences (stage: string, scope?: StageScope): Promise<unknown[]>
 	drop (stage: string, force: boolean, actor?: Actor, scope?: StageScope): Promise<unknown[]>
 	export (stage: string): Promise<unknown>

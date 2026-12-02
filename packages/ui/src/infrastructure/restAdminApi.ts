@@ -68,6 +68,18 @@ export class RestAdminApi implements AdminApiPort {
 		return (await this.request(`/workspaces/${schemaSegment(schema)}/schema`, { method: 'PUT', body: { text }, headers: { 'If-Match': `"${version}"` } })).body as { version: string, issues: SchemaIssue[] }
 	}
 
+	public async projects (schema: string) {
+		return (await this.request(`/workspaces/${schemaSegment(schema)}/projects`)).body as { projects: { name: string, file?: string, inline: boolean }[] }
+	}
+
+	public async projectContent (schema: string, name: string) {
+		return (await this.request(`/workspaces/${schemaSegment(schema)}/projects/${encodeURIComponent(name)}`)).body as { name: string, file: string, text: string, version: string }
+	}
+
+	public async writeProject (schema: string, name: string, text: string, version: string) {
+		return (await this.request(`/workspaces/${schemaSegment(schema)}/projects/${encodeURIComponent(name)}`, { method: 'PUT', body: { text }, headers: { 'If-Match': `"${version}"` } })).body as { version: string }
+	}
+
 	public async patchSchema (schema: string, patch: SchemaPatch) {
 		return (await this.request(`/workspaces/${schemaSegment(schema)}/schema`, { method: 'PATCH', body: patch })).body as { version: string, references: string[], added: number, removed: number }
 	}
