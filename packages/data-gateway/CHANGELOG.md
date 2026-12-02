@@ -4,9 +4,27 @@ All notable changes to this project will be documented in this file.
 
 ## Versions
 
-### Unreleased
+### 7.0.0 (2026-12-02)
 
-With `@lambdaorm/base` 4.5.0 and `@lambdaorm/lib` 5.4.0 (the source view: `docs/SOURCE.md`).
+With `@lambdaorm/base` 5.0.0, `@lambdaorm/lib` 6.0.0 and 3xpr 5.5.0: the application made of projects (λORM's
+`docs/info/APPLICATION.md`) and, before them, the source view (`docs/SOURCE.md`, with `@lambdaorm/base` 4.5.0 and
+`@lambdaorm/lib` 5.4.0).
+
+- **Breaking — the queries of the projects:** the named queries are the ones of the projects of the schema
+  (`application.projects`, each in its own file), by their full name `<project>.<query>` (`GET /queries`,
+  `POST /queries/Northwind.categoryByName`, WebSocket, approvals, subscriptions, the audit); on MCP the tool
+  `query_<project>__<query>` (a tool name has no dot). The limits of `orm.schemas[].queries` are by the full name. A
+  schema with `application.queries`, `listeners`, `start` or `end` doesn't load with λORM 6: they are elements of a
+  project.
+- **The command `test`** (`POST /admin/workspaces/{schema}/commands/test`, `config.write`, audited as `stageTest`): the
+  tests of the functions of the projects (λORM's `orm.executeTests`; `functions`: some functions or projects); a
+  function is blocked until they pass.
+- **The files of the projects:** `GET /admin/workspaces/{schema}/projects`, and `GET`/`PUT …/projects/{name}` (its text
+  with its version, `If-Match`, `412`/`428`, checked as λORM checks a project: `422` with its issues), with
+  `config.read`/`config.write`. The monitor reloads a schema when a file of one of its projects changes, as with its
+  lambdaORM.yaml.
+- The schemas of `config/`, `dev/`, the conformance suite and the ilusor lab move their queries, listeners and tasks to
+  project files.
 
 - **The commands of one source:** `fetch`, `push`, `drop`, `pull`, `introspect` and `incorporate` take `source` and
   `entities` (λORM's `QueryOptions.sources`/`entities`): only that source of the stage, and those entities, are read
