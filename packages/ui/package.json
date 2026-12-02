@@ -65,6 +65,6 @@
 		"typescript": "5.8.3",
 		"vite": "6.3.5",
 		"vitest": "3.1.4",
-		"@lambdaorm/base": "^4.2.0"
+		"@lambdaorm/base": "^4.4.0"
 	}
 }
