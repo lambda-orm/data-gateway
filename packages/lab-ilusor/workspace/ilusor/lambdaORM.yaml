@@ -6659,18 +6659,18 @@ infrastructure:
       abstract: true
       properties:
       - {name: street, mapping: address_street}
-      - {name: streetNumber, mapping: address_street_number}
+      - {name: streetNumber, mapping: address_number}
       - {name: unit, mapping: address_unit}
       - {name: postalCode, mapping: address_postal_code}
       - {name: city, mapping: address_city}
-      - {name: state, mapping: address_state}
+      - {name: state, mapping: address_province}
       - {name: countryCode, mapping: address_country_code, dbType: char(3)}
     - name: Coordinates
       abstract: true
       properties:
-      - {name: lat, mapping: position_lat}
-      - {name: lng, mapping: position_lng}
-      - {name: alt, mapping: position_alt}
+      - {name: lat, mapping: position_latitude}
+      - {name: lng, mapping: position_longitude}
+      - {name: alt, mapping: position_altitude}
     - name: Amount
       abstract: true
       properties:
@@ -6680,7 +6680,7 @@ infrastructure:
       abstract: true
       properties:
       - {name: fileName, mapping: file_name}
-      - {name: mimeType, mapping: mime_type}
+      - {name: mimeType, mapping: content_type}
       - {name: sizeBytes, mapping: size_bytes, dbType: bigint}
       - {name: objectKey, mapping: object_key}
     - name: Uploaded
@@ -6708,6 +6708,7 @@ infrastructure:
       - {name: declarationByIdentityId, mapping: declaration_by_identity_id, dbType: uuid}
       - {name: countryCode, mapping: country_code, dbType: char(3)}
       - {name: acceptsCustomers, mapping: accepts_customers}
+      - {name: site, mapping: website}
     - name: CompanyBranches
       mapping: crm_company_branches
       properties:
@@ -6727,6 +6728,7 @@ infrastructure:
       mapping: crm_company_documents
       properties:
       - {name: companyId, mapping: company_id, dbType: uuid}
+      - {name: sizeBytes, mapping: size, dbType: bigint}
       - {name: validUntil, mapping: valid_until, dbType: timestamptz(3)}
       - {name: replacedAt, mapping: replaced_at, dbType: timestamptz(3)}
       - {name: reminderStage, mapping: reminder_stage}
@@ -6853,9 +6855,9 @@ infrastructure:
       - {name: installationStatus, mapping: installation_status}
       - {name: installationStartedAt, mapping: installation_started_at, dbType: timestamptz(3)}
       - {name: installedAt, mapping: installed_at, dbType: timestamptz(3)}
-      - {name: proposedPositionLat, mapping: proposed_position_lat}
-      - {name: proposedPositionLng, mapping: proposed_position_lng}
-      - {name: proposedPositionAlt, mapping: proposed_position_alt}
+      - {name: proposedPositionLat, mapping: proposed_position_latitude}
+      - {name: proposedPositionLng, mapping: proposed_position_longitude}
+      - {name: proposedPositionAlt, mapping: proposed_position_altitude}
       - {name: installerAssignedByIdentityId, mapping: installer_assigned_by_identity_id, dbType: uuid}
       - {name: geoVerifiedByIdentityId, mapping: geo_verified_by_identity_id, dbType: uuid}
       - {name: installationStartedByIdentityId, mapping: installation_started_by_identity_id, dbType: uuid}
@@ -6930,14 +6932,14 @@ infrastructure:
     - name: Schedule
       abstract: true
       properties:
-      - {name: scheduledStartDate, mapping: scheduled_start_date, dbType: timestamptz(3)}
-      - {name: scheduledEndDate, mapping: scheduled_end_date, dbType: timestamptz(3)}
+      - {name: scheduledStartDate, mapping: scheduled_start, dbType: timestamptz(3)}
+      - {name: scheduledEndDate, mapping: scheduled_end, dbType: timestamptz(3)}
       - {name: scheduledTimezone, mapping: scheduled_timezone}
     - name: File
       abstract: true
       properties:
       - {name: fileName, mapping: file_name}
-      - {name: mimeType, mapping: mime_type}
+      - {name: mimeType, mapping: content_type}
       - {name: sizeBytes, mapping: size_bytes, dbType: bigint}
       - {name: objectKey, mapping: object_key}
     - name: Uploaded
@@ -6967,6 +6969,7 @@ infrastructure:
       properties:
       - {name: id, mapping: id, dbType: uuid}
       - {name: installationId, mapping: installation_id, dbType: uuid}
+      - {name: sizeBytes, mapping: size, dbType: bigint}
     - name: InstallationWorks
       mapping: sal_installation_works
       properties:
@@ -7068,7 +7071,7 @@ infrastructure:
       abstract: true
       properties:
       - {name: fileName, mapping: file_name}
-      - {name: mimeType, mapping: mime_type}
+      - {name: mimeType, mapping: content_type}
       - {name: sizeBytes, mapping: size_bytes, dbType: bigint}
       - {name: objectKey, mapping: object_key}
     - name: Trashable
@@ -7429,6 +7432,7 @@ infrastructure:
       - {name: capturedAt, mapping: captured_at, dbType: timestamptz(3)}
       - {name: durationMs, mapping: duration_ms}
       - {name: meta, mapping: meta, dbType: jsonb}
+      - {name: fileName, mapping: name}
     - name: FloorPlanAreaShapeWalls
       mapping: loc_floor_plan_area_shape_walls
       properties:
@@ -7673,6 +7677,8 @@ infrastructure:
       mapping: installation_reports
       properties:
       - {name: id, mapping: _id}
+      - {name: scheduledStartDate, mapping: scheduledStart}
+      - {name: scheduledEndDate, mapping: scheduledEnd}
   - name: iotLocationDocuments
     entities:
     - name: Located

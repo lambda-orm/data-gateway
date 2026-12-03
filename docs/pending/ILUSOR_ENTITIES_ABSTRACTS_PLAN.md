@@ -4,8 +4,8 @@ Las abstractas de los grupos de campos que se repiten en el modelo de Ilusor (`p
 lambdaORM.yaml`): **Coordinates, Address, PersonName, Contact, Amount, Period, File** (las pedidas) y las que aparecieron
 revisando el modelo, con sus **abstractas de mapping**. Sobre `@lambdaorm/base` 4.5.0 / `@lambdaorm/lib` 5.4.0.
 
-**Estado al 2026-12-03:** hecho en el modelo del lab (§3–§5), con sus scripts de base (§6). Pendiente: correr los
-scripts en la base de Ilusor, llevarlo al modelo versionado de Ilusor y a sus servicios (§7), y lo que falta en λORM (§8).
+**Estado al 2026-12-03:** hecho en el modelo del lab (§3–§5) y en la base local de Ilusor (§6: las columnas nuevas,
+aplicadas). Pendiente: llevarlo al modelo versionado de Ilusor y a sus servicios (§7), y lo que falta en λORM (§8).
 
 ## 1. Qué permite λORM
 
@@ -31,8 +31,9 @@ Y tres cosas que se encontraron haciendo esto (§8):
 
 | Qué | Decisión |
 | --- | --- |
-| Nombres | Planos. **Cortos** cuando es de la entidad misma, porque van en cada JSON: Address (`street`, `streetNumber`, `unit`, `postalCode`, `city`, `state`, `countryCode`, relación `country`), Coordinates (`lat`, `lng`, `alt`), `email`, `firstName`, `fileName`. Con **el prefijo de su uso** cuando el nombre solo no dice qué es o es un segundo valor del mismo tipo: `scheduledStartDate`, `proposedPositionLat` (la posición propuesta de Locations). Las **columnas siempre con el prefijo** (`address_street`, `position_lat`): cuando λORM tenga P2, `address: Address` embebido usa las mismas |
-| Renombres | Las propiedades existentes toman el nombre de su abstracta (§5.1), con sus columnas |
+| Nombres | Planos. **Cortos** cuando es de la entidad misma, porque van en cada JSON: Address (`street`, `streetNumber`, `unit`, `postalCode`, `city`, `state`, `countryCode`, relación `country`), Coordinates (`lat`, `lng`, `alt`), `email`, `firstName`, `fileName`. Con **el prefijo de su uso** cuando el nombre solo no dice qué es o es un segundo valor del mismo tipo: `scheduledStartDate`, `proposedPositionLat` (la posición propuesta de Locations) |
+| Columnas | **Las que existían conservan su nombre**: el mapping dice la columna de cada propiedad (`street` → `address_street`, `streetNumber` → `address_number`, `lat` → `position_latitude`, `site` → `website`, `fileName` → `name` en Files, y en FerretDB `scheduledStartDate` → `scheduledStart`). Sin renombres en la base ni en los documentos; las nuevas, con el nombre de la propiedad en snake_case (`linked_in`, `first_name`) |
+| Renombres | Las propiedades existentes toman el nombre de su abstracta (§5.1); sus columnas, no |
 | `country` de Address | No se guarda: `country` es la relación a Countries (`country.name`) |
 | `countryCode` | **alpha-3** (`ESP`), como Countries.code; el ejemplo del pedido trae alpha-2 |
 | `currency` de Amount | `currencyCode`: `currency` es la relación a Currencies |
@@ -83,17 +84,18 @@ cada entidad: el modelo pasó de 8356 a 7725 líneas.
 
 ## 5. Lo que cambió en el modelo
 
-### 5.1 Renombres (propiedad y columna)
+### 5.1 Renombres (la propiedad; la columna queda)
 
-| Entidad | Antes | Ahora |
-| --- | --- | --- |
-| CompanyBranches, Invitations, Locations | addressStreet, addressNumber, addressUnit, addressPostalCode, addressCity, addressProvince, addressCountryCode; relación addressCountry | street, streetNumber, unit, postalCode, city, state, countryCode; relación country (y en Countries, sus inversas `to: countryCode`, `target: country`). Columnas: `address_number` → `address_street_number`, `address_province` → `address_state`; las demás igual |
-| CompanyBranches, Locations | positionLatitude / Longitude / Altitude | lat / lng / alt (columnas `position_lat` / `_lng` / `_alt`) |
-| Locations | proposedPositionLatitude / Longitude / Altitude | proposedPositionLat / Lng / Alt (columnas `proposed_position_lat`…) |
-| Companies | website | site |
-| Files | name, contentType | fileName, mimeType |
-| CompanyDocuments, InstallationFiles | contentType, size | mimeType, sizeBytes |
-| Installations, InstallationReports | scheduledStart, scheduledEnd | scheduledStartDate, scheduledEndDate |
+| Entidad | Antes | Ahora | Columna (o campo) |
+| --- | --- | --- | --- |
+| CompanyBranches, Invitations, Locations | addressStreet, addressNumber, addressUnit, addressPostalCode, addressCity, addressProvince, addressCountryCode; relación addressCountry | street, streetNumber, unit, postalCode, city, state, countryCode; relación country (y en Countries, sus inversas `to: countryCode`, `target: country`) | `address_street`, `address_number`, `address_unit`, `address_postal_code`, `address_city`, `address_province`, `address_country_code` |
+| CompanyBranches, Locations | positionLatitude / Longitude / Altitude | lat / lng / alt | `position_latitude`… |
+| Locations | proposedPositionLatitude / Longitude / Altitude | proposedPositionLat / Lng / Alt | `proposed_position_latitude`… |
+| Companies | website | site | `website` |
+| Files | name, contentType | fileName, mimeType | `name`, `content_type` |
+| CompanyDocuments, InstallationFiles | contentType, size | mimeType, sizeBytes | `content_type`, `size` |
+| Installations | scheduledStart, scheduledEnd | scheduledStartDate, scheduledEndDate | `scheduled_start`, `scheduled_end` |
+| InstallationReports (FerretDB) | scheduledStart, scheduledEnd | scheduledStartDate, scheduledEndDate | `scheduledStart`, `scheduledEnd` |
 
 También en la vista `crm` (`website` → `site`) y en la consulta `companiesByLikeName`.
 
@@ -115,30 +117,40 @@ Y las constraints que traen sus abstractas (`site`, `linkedIn`, `currencyCode`).
 
 - El schema completado (`orm.schema.complete`) antes (git `HEAD`) y después, comparado entidad por entidad
   (propiedades, relaciones, constraints, claves, índices) y en cada mapping (columna y `dbType`), con los renombres
-  aplicados: **iguales salvo exactamente lo de §5.2**.
+  aplicados: **iguales salvo exactamente lo de §5.2**; ninguna columna existente cambia de nombre.
 - La gateway del lab (`npm start`) recargó el schema: `schema "ilusor" ready`.
 - `npm run model` con `ILUSOR_MODEL` en este modelo: el mismo resultado antes y después (falla uno, L34, por relaciones
   de perception que no aparean `locationId`, ajeno a esto).
+- Por REST (la gateway del lab, vista `default`), con los nombres nuevos: Locations, CompanyBranches (con `country`),
+  Companies, Customers, Identities, CompanyDocuments, InstallationFiles, Installations, InstallationReports,
+  CompanyPrices, Invitations, Files, Areas, ZoneVertices, Processes, DeviceModelPrices (con `currency`): leen, con lo
+  cifrado descifrado.
 
 ## 6. La base
 
-- `packages/lab-ilusor/sql/39_entities_abstracts.sql`: los `RENAME COLUMN` y `ADD COLUMN` de crm, iam, sales (rol
-  `customers`) e iot_location (rol `location`). Al final, comentado, cómo llenar `currency_code` de CompanyPrices desde
-  el país de la compañía.
-- `packages/lab-ilusor/sql/39_entities_abstracts.mongo.js`: `installation_reports` (FerretDB, `ilusor-sales`),
-  `scheduledStart` / `scheduledEnd` → `scheduledStartDate` / `scheduledEndDate`.
+`push` de λORM (stage `ddl`) sobre la base local de Ilusor (2026-12-03), en seco primero:
 
-**Sin correr**: `cloud-postgres` no estaba levantado. Hasta que se corran, la gateway del lab lee columnas que no
-existen (`position_lat`, `address_state`…).
+- Da las 20 `ADD COLUMN` de §5.2 (crm, iam, sales; dueño `customers`) **y 490 sentencias más** (`SET NOT NULL`, y
+  `SET DATA TYPE VARCHAR(128)` de `created_by` / `updated_by` en sales) que ya daba con el modelo de antes: diferencias
+  previas entre el modelo y esa base (la auditoría de iot_catalog, iam, sales es nullable en la base, requerida en el
+  modelo). No son de esto y no se aplicaron (§7).
+- `push` falla en este modelo con λORM 5.4 (`key not found in constraints`, P6): para la prueba se sacaron los
+  constraints de los mappings en memoria (no hacen DDL).
+- Se aplicaron solo las 20 `ADD COLUMN`: `packages/lab-ilusor/sql/39_entities_abstracts.sql` (README del lab). Después,
+  `push` en seco da solo las 490 de antes.
+
+FerretDB no necesita nada: los campos nuevos (`scheduledTimezone`, `timezone`) aparecen cuando se escriben.
 
 ## 7. Pendiente
 
-1. Correr los dos scripts en la base de Ilusor (con un backup de las tablas, como `38_views_roles.sql`).
-2. Los servicios de Ilusor que nombran lo renombrado (§5.1) o leen esas columnas: `address*`, `position*`,
-   `website`, `contentType`, `size`, `scheduledStart`… pasan a los nombres nuevos (incluida la UI que arma los objetos).
+1. Las 490 diferencias previas entre el modelo y la base (§6): decidir si la base pasa a `NOT NULL` (con los nulos que
+   tenga antes) o el modelo deja de decir `required` en esas columnas.
+2. Los servicios de Ilusor que leen el modelo por la gateway con los nombres de antes (`address*`, `position*`,
+   `website`, `contentType`, `size`, `scheduledStart`…) pasan a los nuevos (incluida la UI que arma los objetos); los
+   que leen la base directo no cambian (las columnas son las mismas).
 3. Llenar PersonName (nadie lo escribe todavía) y decidir si `name` se calcula de las partes.
-4. Llevar el modelo al versionado de Ilusor ([ILUSOR_PENDINGS.md](ILUSOR_PENDINGS.md) I1) y sus scripts a
-   `services/<owner>/sql/<schema>/`.
+4. Llevar el modelo al versionado de Ilusor ([ILUSOR_PENDINGS.md](ILUSOR_PENDINGS.md) I1) y `39_entities_abstracts.sql`
+   a `services/customers/sql/<schema>/`.
 
 ## 8. Lo que falta en λORM (para core)
 
@@ -148,6 +160,7 @@ existen (`position_lat`, `address_state`…).
 | P2 | Objetos de valor embebidos: una propiedad cuyo tipo es una abstracta (`{name: address, type: Address}`), plana en SQL (`address_street`) y subdocumento en Mongo; en las consultas `address.street` | La forma anidada del pedido; la misma abstracta dos veces (`position` / `proposedPosition`); los pares `xxxAt` / `xxxByIdentityId` (Installations, Locations, Invitations…), el actor tipado de Files (`createdByType` / `Id` / `Name`), `picture*` / `logo*`, las dimensiones con prefijo (DeviceModels, DeviceTypes) |
 | P3 | Cifrado declarativo (`encrypted: true`) en lugar de repetir `writeValue` / `readValue` con `encrypt` / `decrypt` | 64 propiedades |
 | P4 | La herencia del mapping, por toda la cadena del dominio aunque una abstracta intermedia no tenga entidad en el mapping | Quitar `Catalog` / `LocatedCatalog` vacías de los mappings |
-| P5 | Una abstracta de mapping es de su mapping: no tomarla de otro | Quitar `Audited` / `Schedule` de los mappings de FerretDB |
+| P5 | Una abstracta de mapping es de su mapping: no tomarla de otro | Quitar `Audited` / `Located` / `Schedule` de los mappings de FerretDB |
+| P6 | `push` (`DDLBuilderService.sync` → h3lp `delta`) toma una clave (`id`, `code`, `name`, `key`) de cada arreglo de objetos, y los `constraints` (`message`, `condition`) no la tienen: `key not found in constraints` en todo modelo con constraints en sus entidades. Que el delta ignore los constraints (no hacen DDL) o los compare por `message` | `push` en el modelo de Ilusor sin el rodeo |
 
 Cada uno con su test en `packages/lab-ilusor/tests-lab/tests/extends.spec.ts`, fallando hoy, como L45–L53.

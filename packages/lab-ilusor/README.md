@@ -10,7 +10,7 @@ imagen) sobre las bases de **Ilusor Cloud**, con su schema (sus vistas y sus rol
 | `workspace/ilusor/lambdaORM.yaml` | El schema de Ilusor Cloud, con sus vistas y sus roles (`catalog`, `crm`, `iot`), copia de la de core |
 | `data-gateway.config.yaml` | Las conexiones de Ilusor, lo que la gateway agrega a los roles de λORM (stages, acciones), los usuarios y sus API keys |
 | `sql/38_views_roles.sql` | Las columnas que leen los roles (`company_id`, `installator_id`), para la base de Ilusor Cloud |
-| `sql/39_entities_abstracts.sql`, `.mongo.js` | Las columnas de las entidades abstractas (renombres y nuevas: [`docs/pending/ILUSOR_ENTITIES_ABSTRACTS_PLAN.md`](../../docs/pending/ILUSOR_ENTITIES_ABSTRACTS_PLAN.md)), para la base y el FerretDB de Ilusor Cloud |
+| `sql/39_entities_abstracts.sql` | Las columnas que agregan las entidades abstractas ([`docs/pending/ILUSOR_ENTITIES_ABSTRACTS_PLAN.md`](../../docs/pending/ILUSOR_ENTITIES_ABSTRACTS_PLAN.md)), para la base de Ilusor Cloud |
 | `tests-lab/` | El lab de pruebas de λORM (los specs L<n> de core): su Postgres, su schema reducido y sus tests |
 
 ## Lo que necesita
@@ -35,18 +35,15 @@ imagen) sobre las bases de **Ilusor Cloud**, con su schema (sus vistas y sus rol
 
   Los servicios de Ilusor que todavía nombran `managed_by_company_id` (su `cloud-data-gateway`, con el schema de antes)
   dejan de leer `Customers` hasta que tomen el schema nuevo.
-- **La base de Ilusor con las columnas de las entidades abstractas**, una sola vez (renombra `position_latitude` →
-  `position_lat`, `address_province` → `address_state`… y agrega las de PersonName, Contact, Schedule): sin ellas,
-  `CompanyBranches`, `Locations`, `Invitations`, `Customers`, `Identities`, `Files`, `Installations`… dan error de SQL:
+- **La base de Ilusor con las columnas que agregan las entidades abstractas**, una sola vez (PersonName, `site` /
+  `linkedIn`, `currency_code`, `file_name`, `scheduled_timezone`; las columnas que ya estaban conservan su nombre: el
+  mapping lo dice). Es el `ADD COLUMN` de `push` (stage `ddl`), solo eso:
 
   ```bash
-  # ¿ya está? (position_lat en crm_locations)
-  docker exec cloud-postgres psql -U ilusor -d ilusor -At -c "select column_name from information_schema.columns where table_name = 'crm_locations' and column_name in ('position_lat', 'position_latitude')"
-  # si dice position_latitude: un backup de las tablas y la migración
-  docker exec cloud-postgres pg_dump -U ilusor -d ilusor -t crm.crm_companies -t crm.crm_company_branches -t crm.crm_locations -t crm.crm_invitations -t crm.crm_customers -t crm.crm_company_prices -t crm.crm_company_documents -t iam.iam_identities -t sales.sal_installations -t sales.sal_installation_files -t iot_location.loc_files > /tmp/ilusor-before-abstracts.sql
+  # ¿ya está? (linked_in en crm_companies)
+  docker exec cloud-postgres psql -U ilusor -d ilusor -At -c "select column_name from information_schema.columns where table_name = 'crm_companies' and column_name = 'linked_in'"
+  # si no dice nada
   docker exec -i cloud-postgres psql -U ilusor -d ilusor -v ON_ERROR_STOP=1 < sql/39_entities_abstracts.sql
-  # FerretDB (installation_reports): con el usuario y la contraseña del .env de Ilusor Cloud
-  mongosh "mongodb://<user>:<password>@127.0.0.1:27017/" --file sql/39_entities_abstracts.mongo.js
   ```
 
 ## Start y stop
