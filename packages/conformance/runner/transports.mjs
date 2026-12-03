@@ -106,8 +106,9 @@ const MCP = {
 	stageExport: a => ['stage_export', { stage: a.stage }],
 	version: () => ['gateway_version', {}],
 	health: () => ['gateway_health', {}],
-	// a named query is the tool query_<name> (MCP has no list of them: they are in tools/list)
-	query: a => [`query_${a.name}`, a.data ?? {}]
+	// a named query is the tool query_<project>__<query> (a tool name has no dot; MCP has no list of them: they are in
+	// tools/list)
+	query: a => [`query_${String(a.name).replace(/\./g, '__')}`, a.data ?? {}]
 }
 
 const clean = (value) => JSON.parse(JSON.stringify(value)) // drops undefined (options not given)
