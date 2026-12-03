@@ -175,6 +175,22 @@ publicar, quitar las marcas *"not in the image 4.0.0"* de sus páginas de la gat
 > `release/ide-1.6.0` y `release/clients-0.2.0`, listas para `main`; después `main` → `develop`. Falta la página de los
 > roles en la wiki (W1 de core `docs/PENDING.md`) y publicar los clientes (R9).
 
+### R11. Liberar 7.0.0, el IDE 1.8.0 y los clientes 0.3.0
+
+> **Estado (2026-12-03):** la estructura de la aplicación y la herencia múltiple de λORM (`@lambdaorm/base` 5.0.0,
+> `lib` 6.0.0, `cli` 4.0.0): las consultas de los proyectos (`<proyecto>.<consulta>`, MCP `query_<proyecto>__<consulta>`),
+> el comando `test`, la administración de los archivos de proyecto, el IDE con su editor y su árbol, y `extends` de
+> mappings como lista. Publicados: las imágenes 7.0.0 y 1.8.0, el release `ide-v1.8.0`, `@lambdaorm/ui` 0.8.0 y
+> `@lambdaorm/data-gateway-client-node` 0.3.0.
+>
+> Falta:
+>
+> - **El secret `NPM_TOKEN` del repo**: el workflow de release falló con E404 al publicar `client-node` (el token no
+>   tiene permiso de escritura sobre el paquete), así que `ui` 0.8.0 y `client-node` 0.3.0 se publicaron a mano. Hay que
+>   cambiarlo por un token Automation, o por uno granular con escritura sobre los dos paquetes.
+> - **Los clientes de Go, Rust, C# y Java 0.3.0**: no están publicados (los 0.2.0 tampoco). Ver R9. Se hacen después
+>   del IDE.
+
 ### R9. Los clientes de Rust, C# y Java
 
 > **Estado (2026-11-28):** `packages/client-rust` (crates.io `lambdaorm-data-gateway-client`, tokio),
@@ -185,6 +201,8 @@ publicar, quitar las marcas *"not in the image 4.0.0"* de sus páginas de la gat
 > Falta **publicarlos** (DEPLOY.md, *The clients of other languages*): un token de crates.io, una API key de NuGet, el
 > namespace `io.github.lambda-orm` verificado en el Central Portal con su token y una clave GPG; y el espejo de Go.
 > Después, un workflow que los publique cuando su versión llega a `main`, como las imágenes.
+>
+> **2026-12-03:** siguen sin publicar; la versión que corresponde es la **0.3.0** (R11). Se dejan para después del IDE.
 
 ## 3. Las features (G1–G7)
 
