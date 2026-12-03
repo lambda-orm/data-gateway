@@ -1,12 +1,12 @@
 import { createHmac } from 'crypto'
 import { Kafka, Partitioners, Producer, KafkaConfig } from 'kafkajs'
-import { Orm } from '@lambdaorm/lib'
+import { IOrm } from '@lambdaorm/lib'
 import { OutboxDestinationPort, OutboxEvent, OutboxPort } from '../../../application/outbox/outboxDispatcher'
 
 /** The outbox of λORM (orm.outbox, LambdaOrmOutbox) behind the port of the dispatcher */
 export class LambdaOrmOutboxAdapter implements OutboxPort {
 	// eslint-disable-next-line no-useless-constructor
-	constructor (private readonly orm: Orm) {}
+	constructor (private readonly orm: IOrm) {}
 
 	private get declared (): boolean { return !!this.orm.state.schema?.infrastructure?.outbox }
 
@@ -20,8 +20,7 @@ export class LambdaOrmOutboxAdapter implements OutboxPort {
 
 	public async list (status: 'pending' | 'done' | 'dead', limit: number): Promise<OutboxEvent[]> {
 		this.require()
-		// page takes numbers, not variables: the limit is a whole number checked by the use case
-		const rows = await this.orm.execute(`LambdaOrmOutbox.filter(p => p.status == status).sort(p => desc(p.time)).page(1, ${Math.floor(Number(limit))})`, { status }) as any[]
+		const rows = await this.orm.execute('LambdaOrmOutbox.filter(p => p.status == status).sort(p => desc(p.time)).page(1, limit)', { status, limit: Math.floor(Number(limit)) }) as any[]
 		return rows.map(p => ({ ...p, keys: parse(p.keys), actor: parse(p.actor) }))
 	}
 

@@ -16,7 +16,7 @@
 > pedido sin permisos). Probado de punta a punta (`tests/integration/roleScopes.test.ts`, el IDE en Chrome). Sobre el
 > estado de la gateway
 > ([`GATEWAY_STATE.md`](GATEWAY_STATE.md)): los roles del YAML, extendidos desde la administración. Cierra lo que R2
-> ([`PENDINGS.md`](PENDINGS.md)) dejó sin decidir: si el cliente elige `stage`, `maxRows` y `allowDestructive`.
+> (el `PENDINGS.md` de entonces (historial de git)) dejó sin decidir: si el cliente elige `stage`, `maxRows` y `allowDestructive`.
 
 ## 1. Objetivo
 

@@ -34,7 +34,6 @@ export class LambdaOrmAdapter implements OrmQueryPort, OrmScriptPort, OrmSchemaP
 	 * missing variable fail here, at start, instead of in the first query.
 	 */
 	public async checkConnections (timeoutMs: number): Promise<void> {
-		const connection = (this.orm as any).connection
 		const sources: { name: string, connection?: unknown }[] = this.infrastructure()?.sources ?? []
 		// first the variables that are not set, all of them at once and without the network (λORM L43)
 		const unset = sources.filter(s => typeof s.connection === 'string' && s.connection.includes('${'))
@@ -45,22 +44,9 @@ export class LambdaOrmAdapter implements OrmQueryPort, OrmScriptPort, OrmSchemaP
 				`${variables.join(', ')}, which ${several ? 'are' : 'is'} not set: give ${several ? 'them' : 'it'} in orm.schemas[].env of ` +
 				'data-gateway.config.yaml, or in the environment of the gateway')
 		}
-		for (const source of sources.filter(s => s.connection !== undefined && s.connection !== null && s.connection !== '')) {
-			let timer: ReturnType<typeof setTimeout> | undefined
-			try {
-				await Promise.race([
-					(async () => {
-						const opened = await connection.acquire(source.name)
-						await connection.release(opened)
-					})(),
-					new Promise((_resolve, reject) => { timer = setTimeout(() => reject(new Error(`no answer in ${timeoutMs} ms`)), timeoutMs) })
-				])
-			} catch (error: any) {
-				throw new Error(`source "${source.name}": ${error?.message ?? error}`)
-			} finally {
-				if (timer) clearTimeout(timer)
-			}
-		}
+		// a connection of each source, all at once: the first that fails, in the order of the schema
+		const failed = (await this.orm.checkConnections({ timeout: timeoutMs })).find(p => !p.ok)
+		if (failed) throw new Error(`source "${failed.source}": ${failed.error}`)
 	}
 
 	public async end (): Promise<void> {
@@ -77,8 +63,7 @@ export class LambdaOrmAdapter implements OrmQueryPort, OrmScriptPort, OrmSchemaP
 	 * of the entities of the schema still decide for them
 	 */
 	public observe (config: ResolvedObservability): void {
-		// observeWith is in Orm and not yet in IOrm (pending in core)
-		(this.orm as Orm).observeWith(config)
+		this.orm.observeWith(config)
 	}
 
 	// ─── queries ─────────────────────────────────────────────────────────────
@@ -97,7 +82,7 @@ export class LambdaOrmAdapter implements OrmQueryPort, OrmScriptPort, OrmSchemaP
 	}
 	/** the writes of this λORM, after their commit (a DataChange each, those of one transaction together) */
 	public onDataChange (listener: (changes: { entity: string, action: string, keys?: Record<string, unknown>[], count?: number }[]) => void): () => void {
-		return (this.orm as Orm).onDataChange(async changes => listener(changes))
+		return this.orm.onDataChange(async changes => listener(changes))
 	}
 
 	// ─── schema ──────────────────────────────────────────────────────────────
@@ -174,8 +159,10 @@ export class LambdaOrmAdapter implements OrmQueryPort, OrmScriptPort, OrmSchemaP
 
 	public async sourceStructure (stage: string, source: string): Promise<SourceStructure> {
 		const { dialect, mapping } = (this.infrastructure()?.sources ?? []).find((s: { name: string }) => s.name === source) ?? {}
-		const mappings = JSON.parse(JSON.stringify(await this.orm.stage.read({ stage, sources: [source] }))) as { name: string, entities?: unknown[] }[]
-		return { source, dialect, mapping, entities: mappings.find(m => m.name === mapping)?.entities ?? mappings.flatMap(m => m.entities ?? []) }
+		const mappings = JSON.parse(JSON.stringify(await this.orm.stage.read({ stage, sources: [source] }))) as { name: string, dbSchema?: string, entities?: unknown[] }[]
+		const read = mappings.find(m => m.name === mapping)
+		const dbSchema = read?.dbSchema ?? mappings.find(m => m.dbSchema)?.dbSchema
+		return { source, dialect, mapping, ...(dbSchema ? { dbSchema } : {}), entities: read?.entities ?? mappings.flatMap(m => m.entities ?? []) }
 	}
 
 	/** The schema as written (variables unsolved): λORM's preview of pull is a copy of it */

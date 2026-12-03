@@ -3,7 +3,7 @@
 > **Estado (2026-11-26): decisiones de §4 cerradas (las recomendadas, el usuario); fases 1 a 3 hechas** (rama
 > `feature/vector-point-sqljs`). El gateway de desarrollo arranca con `npm run dev` (o la tarea de VS Code) sobre un
 > SQLite propio; un `dev/workspace` que ya existía queda como estaba (borrarlo para volver a sembrar). Lo que quedó sin hacer de la tabla de R3 en
-> [`PENDINGS.md`](PENDINGS.md): λORM 3.15 trae `vector` (con su `length`) y `point` (GeoJSON), y SQLite con sql.js
+> el `PENDINGS.md` de entonces (historial de git): λORM 3.15 trae `vector` (con su `length`) y `point` (GeoJSON), y SQLite con sql.js
 > funciona (archivo o memoria). El autocompletado de `cosineDistance`, `distance`, `within`, `inside` y `jsonSet`
 > espera a que core los declare en el `queryable.d.ts` de `@lambdaorm/base`: fuera de esta pieza.
 
