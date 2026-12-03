@@ -4,7 +4,7 @@
 > `feature/subscriptions`, sobre `feature/result-cache`); falta la wiki. Probado contra Postgres
 > (`conformance/runner/subscriptions.mjs` y el runner del cliente Node): WebSocket, SSE, una consulta y el filtro de
 > claves de una vista con el contexto de un token. `subscriptions.debounce` es fijo (200 ms) y
-> `transports.webSocket.maxSubscriptions`, por ahora, 100. G4 de [`PENDINGS.md`](PENDINGS.md) §3 (brecha 2.2). Se
+> `transports.webSocket.maxSubscriptions`, por ahora, 100. G4 de el `PENDINGS.md` de entonces (historial de git) §3 (brecha 2.2). Se
 > apoya en los eventos de datos de λORM (`lambda-orm/core` → `docs/DATA_EVENTS.md`), como el caché
 > ([`RESULT_CACHE.md`](RESULT_CACHE.md)), y en la vista y el contexto de quien se suscribe (G1, G2).
 

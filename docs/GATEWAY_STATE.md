@@ -6,7 +6,7 @@
 >   archivo solo al cerrar el pool: una caída pierde lo de la corrida y dos workers se pisan. `SqlLite` está en el enum
 >   de λORM sin adaptador. Con `dialect: SQLite` la gateway usa `node:sqlite` (durable, seguro entre procesos); con
 >   PostgreSQL (o MySQL, MariaDB, SqlServer, Oracle), el schema de sistema por λORM. Cuando core tenga un SQLite nativo,
->   SQLite puede pasar también por λORM (§7 de [`PENDINGS.md`](PENDINGS.md)).
+>   SQLite puede pasar también por λORM (§7 de el `PENDINGS.md` de entonces (historial de git)).
 > - **Sin migraciones versionadas todavía:** al arrancar, `push` del schema de sistema (crea lo que falta, agrega
 >   columnas; nunca borra). Dos réplicas a la vez: la segunda reintenta y no encuentra nada que crear.
 > - **`Settings` (valores en caliente) queda para cuando haya una opción que lo use;** hecho: `Roles`, `ConfigChanges`,

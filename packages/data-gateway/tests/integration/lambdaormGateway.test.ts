@@ -1,4 +1,4 @@
-// What the gateway needs of λORM beyond the source view, as seen using it (docs/PENDINGS.md §7, checked on lib 5.4.0):
+// What the gateway needs of λORM beyond the source view, as seen using it (docs/pending/PENDINGS.md §2, checked on lib 5.4.0):
 // on SQLjs in memory, and on PostgreSQL with DATA_GATEWAY_TEST_POSTGRES (see commands.test.ts). A test.failing is open
 // in core (G1–G7 of core docs/pending/GATEWAY_PENDINGS.md): when core fixes it, it fails here and becomes a plain
 // test, and the gateway drops what it does meanwhile.
@@ -51,7 +51,7 @@ const SOURCES: [string, () => Promise<{ dialect: string, connection: unknown }>]
 		: [])
 ]
 
-/** open in core (docs/PENDINGS.md §7, core docs/pending/GATEWAY_PENDINGS.md): test.failing on these dialects */
+/** open in core (docs/pending/PENDINGS.md §2, core docs/pending/GATEWAY_PENDINGS.md): test.failing on these dialects */
 const open = (...dialects: string[]) => (dialect: string) => dialects.includes(dialect) ? test.failing : test
 
 describe.each(SOURCES)('λORM for the gateway on %s', (dialect, sourceOf) => {

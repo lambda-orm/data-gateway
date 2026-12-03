@@ -8,7 +8,7 @@
 
 > **Estado (2026-11-25): decisiones de §7 cerradas (las recomendadas, el usuario); fases 1 a 5 hechas** (rama
 > `feature/views-by-identity`); falta la wiki (fase 6). La conformidad tiene la vista `sales` (filtro de fila por el
-> `country` del token, `city` enmascarada, `Categories` excluida) en los cinco transportes. G2 de [`PENDINGS.md`](PENDINGS.md) §3 (brechas 1.2 y
+> `country` del token, `city` enmascarada, `Categories` excluida) en los cinco transportes. G2 de el `PENDINGS.md` de entonces (historial de git) §3 (brechas 1.2 y
 > 1.3). Sigue a R2 (la gateway borra el `view` del cliente) y a G1 ([`JWT.md`](JWT.md): el principal y su contexto).
 > Lo que es una vista, en core: `lambda-orm/core` → `docs/VIEWS.md`, `CONTEXT.md`, `MASKING.md`.
 

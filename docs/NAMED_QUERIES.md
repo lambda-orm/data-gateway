@@ -2,7 +2,7 @@
 
 > **Estado (2026-11-25): decisiones de §7 cerradas (las recomendadas, el usuario); fases 1 a 5 hechas** (rama
 > `feature/named-queries`); faltan la wiki (fase 6), la confirmación de mutaciones (G7b) y que `lambdaorm build -l
-> client-node` use las rutas (core). G7 de [`PENDINGS.md`](PENDINGS.md) §3 (brecha 5.3). Sigue
+> client-node` use las rutas (core). G7 de el `PENDINGS.md` de entonces (historial de git) §3 (brecha 5.3). Sigue
 > a G1 ([`JWT.md`](JWT.md)) y G2 ([`VIEWS_BY_IDENTITY.md`](VIEWS_BY_IDENTITY.md)). Las consultas con nombre, en core:
 > `lambda-orm/core` → `docs/RESULT_TYPES.md` §2 (`application.queries`, validadas al cargar el schema).
 

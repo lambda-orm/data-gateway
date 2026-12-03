@@ -6,9 +6,9 @@ Lo que hay que ajustar en Ilusor (`~/ilusor/dev`, rama `feat/data-gateway`) por 
 Las fuentes:
 
 - Lo que necesita λORM: `~/ilusor/dev/docs/LAMBDAORM_PENDING.md` (L45–L53, commit `d677a163` de Ilusor).
-- La gateway 5.0 sin publicar: la rama `feature/credential-context` de este repo, [`ROLE_SCOPES.md`](ROLE_SCOPES.md) y
-  [`GATEWAY_STATE.md`](GATEWAY_STATE.md).
-- El entorno local con Ilusor: [`HANDOFF.md`](HANDOFF.md) §4.
+- La gateway 5.0 sin publicar: la rama `feature/credential-context` de este repo, [`ROLE_SCOPES.md`](../ROLE_SCOPES.md) y
+  [`GATEWAY_STATE.md`](../GATEWAY_STATE.md).
+- El entorno local con Ilusor: [`HANDOFF.md`](../HANDOFF.md) §4.
 
 ## 1. Dónde está cada cosa hoy
 
