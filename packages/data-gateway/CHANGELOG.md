@@ -4,6 +4,18 @@ All notable changes to this project will be documented in this file.
 
 ## Versions
 
+### Unreleased
+
+With `@lambdaorm/base` 5.1.0 and `@lambdaorm/lib` 6.1.0 (what the gateway found using λORM, core
+`docs/info/FEATURES.md` §31):
+
+- The structure of a source (`GET /admin/workspaces/:schema/sources/:source/structure`) has `dbSchema`, the schema of
+  the database that was read (P21); the pull stepper of the IDE shows it.
+- The state of the gateway on λORM keeps its JSON in `text` columns, pages its reads with variables and finds the nulls
+  with `== null`; the outbox and the check of the connections use `IOrm` (`orm.checkConnections`), without casts.
+  With an existing state on MySQL its `VARCHAR` columns widen at the next push; on Oracle a `VARCHAR2` column can't
+  become `CLOB`.
+
 ### 7.0.0 (2026-12-02)
 
 With `@lambdaorm/base` 5.0.0, `@lambdaorm/lib` 6.0.0 and 3xpr 5.5.0: the application made of projects (λORM's

@@ -162,7 +162,7 @@ transports:
 
 	test('the structure of the database of a source: its tables with their native types', async () => {
 		const structure = await call(base, '/admin/workspaces/parts/sources/main/structure', { headers: ADMIN })
-		expect(structure.body).toMatchObject({ source: 'main', dialect: 'PostgreSQL', mapping: 'main', stage: 'default', readAt: expect.any(String) })
+		expect(structure.body).toMatchObject({ source: 'main', dialect: 'PostgreSQL', mapping: 'main', stage: 'default', dbSchema: 'public', readAt: expect.any(String) })
 		const notes = structure.body.entities.find((e: any) => e.mapping === 'legacy_notes')
 		expect(notes).toMatchObject({ primaryKey: ['code'], properties: [{ mapping: 'code', dbType: 'bpchar', length: 3 }, { mapping: 'body', dbType: 'text' }] })
 		expect(structure.body.entities.map((e: any) => e.mapping)).not.toContain('Products')

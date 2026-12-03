@@ -30,7 +30,6 @@ import { AuditConfig } from '../../domain/config/dataGatewayConfig'
 import { ConfigError } from '../../domain/errors/gatewayError'
 import { SchemaSettings } from '../../domain/runtime/schemas'
 import { LambdaOrmAdapter } from '../output/orm/lambdaOrmAdapter'
-import { Orm } from '@lambdaorm/lib'
 import { CommandUseCases } from '../../application/usecases/commandUseCases'
 import { adminTools } from '../../application/mcp/adminTools'
 import { workspaceAdminTools } from '../output/admin/workspaceAdminTools'
@@ -146,8 +145,7 @@ export const composeSchema = async (input: SchemaCompositionInput, deps: { logge
 		approvals,
 		files: filesOf(input, deps.clock, (ctx, entity) => schemaUseCases.entity(ctx, entity).then((e: any) => (e?.properties ?? []).map((p: any) => p.name)), (ctx, query, data) => queries.execute(ctx, { query, data }))
 	}, orm, deps.clock, input.version, settings.server.timeout)
-	// the outbox of λORM is not in IOrm (core docs/pending/GATEWAY_PENDINGS.md G8)
-	const outbox = new LambdaOrmOutboxAdapter(orm.orm as Orm)
+	const outbox = new LambdaOrmOutboxAdapter(orm.orm)
 	const commands = new CommandUseCases(orm, auditor, outbox, approvals)
 	const dispatcher = outboxDispatcher(input, orm, outbox, logger, deps.metrics)
 	// with a cluster, the replica that holds its lease dispatches (docs/REPLICAS.md §4); without one, this one

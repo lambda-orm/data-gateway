@@ -13,7 +13,7 @@
 | Fase | Estado | Cómo quedó |
 | --- | --- | --- |
 | G0 | hecha | `lib` ^5.4.0 y `base` ^4.5.0 en data-gateway, lab-ilusor, client-node y ui. Vista previa de pull: `stage.pull({ dryRun })`; de introspect/incorporate: `stage.introspect({ dryRun })`. Pull quita por defecto (C6): la gateway ya no pasa `removeEntities/Properties/Relations`. El pull que corre es `stage.pull({ write: false })` (C8): λORM actualiza el modelo y `orm_state`, y la gateway escribe el YAML con sus comentarios. Lo que la gateway usa de λORM para esta vista (C1–C9) se prueba en `tests/integration/lambdaormSource.test.ts`. |
-| F1 | hecha | `GET /admin/workspaces/:schema/sources/:source/structure?stage=` (`infrastructure.read`): `stage.read({ sources: [S] })`, con `dbType`, `length`, `precision` y `scale`. Sin `dbSchema` (P21): λORM no lo da (C10, pendiente de core). Un source que no está en el stage es `400` (core lee un source de un stage). |
+| F1 | hecha | `GET /admin/workspaces/:schema/sources/:source/structure?stage=` (`infrastructure.read`): `stage.read({ sources: [S] })`, con `dbType`, `length`, `precision` y `scale`. Con `dbSchema` (P21), el schema de la base que se leyó (C10, `@lambdaorm/lib` 6.1.0); el stepper de pull lo muestra. Un source que no está en el stage es `400` (core lee un source de un stage). |
 | F2 | hecha | `SourceView`: Información (el formulario de siempre, con Help, Rename, Remove y Edit, y los stages donde está) y Diagrama. El `Workspace` abre `SourceView` para un source con nombre; la tab, el stage y Físico/Lógico se guardan con la tab. Un source `Http` o `Grpc` (una API, sin tablas) muestra solo sus entidades, sin Comparar ni push/pull/drop/incorporate. |
 | F3 | hecha | `DomainDiagram` con `labels` (la búsqueda encuentra los dos nombres) y `fieldNotes` con el `dbType` del mapping completado por λORM (`api.mapping`: ralo y `extends` resueltos, sin leer el YAML), con su tamaño: `varchar(80)`, `numeric(10,2)`, `timestamptz(3)`. Selector de stage, Físico/Lógico, exportar como `<source>-diagram`. |
 | F4 | hecha | Entidades (por estado, del Compare; nuevas y que difieren tildadas, solo en el esquema nunca) → Propiedades (de cada entidad elegida, sus columnas nuevas, que difieren o que ya no están; el nombre de una entidad o propiedad nueva; el prefijo de las tablas) → Revisión (el diff de `pull` con `entities`, `columns`, `names` y `tablePrefix`, y la regla `entity.in([...])` del stage, P6). Sin columnas que elegir, de Entidades se pasa a Revisión. Cada columna se elige o no: una que ya no está, elegida, quita su propiedad del modelo; sin elegir, la conserva (C9); con todas elegidas, pull hace todo lo de la entidad. Se escribe con el `pull` de la gateway (YAML con comentarios, versión de la vista previa). |
@@ -23,9 +23,8 @@
 
 ## Pendientes de core
 
-- **C10 — qué schema de la base leyó `read()`** (P21): la estructura de un source no tiene `dbSchema`. Descrito para
-  core en core `docs/pending/GATEWAY_PENDINGS.md`, con su prueba (`test.failing`) en
-  `packages/data-gateway/tests/integration/lambdaormSource.test.ts`.
+- **C10 — qué schema de la base leyó `read()`** (P21): hecho en `@lambdaorm/lib` 6.1.0 (`mapping.dbSchema`), con su
+  prueba en `packages/data-gateway/tests/integration/lambdaormSource.test.ts`.
 
 Lo demás que se encontró al implementar se resolvió en core, cada uno con su prueba en `lambdaormSource.test.ts` sobre
 PostgreSQL: C1–C7 en lib 5.2 (core, `docs/info/FEATURES.md` §25) y C8–C9 en lib 5.4 (§28: pull con `write: false`;

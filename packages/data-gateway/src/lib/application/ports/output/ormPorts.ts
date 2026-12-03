@@ -96,6 +96,8 @@ export interface SourceStructure {
 	dialect: string
 	/** the mapping of the source in the schema */
 	mapping: string
+	/** the schema of the database it read: the one of the connection of the source (P21); none on SQLite */
+	dbSchema?: string
 	/** what the database has: each table or view with its columns (dbType, length), keys, indexes and relations */
 	entities: unknown[]
 }

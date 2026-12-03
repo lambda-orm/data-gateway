@@ -1,5 +1,9 @@
 # Changelog
 
+### Unreleased
+
+- The pull of a source shows the schema of the database it reads (`dbSchema`, λORM 6.1.0, `@lambdaorm/ui`).
+
 ### 1.8.0 (2026-12-02)
 
 - **The projects of the application** (Data Gateway 7, λORM 6, `@lambdaorm/ui`): under the application in the explorer,

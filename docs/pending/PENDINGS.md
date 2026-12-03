@@ -14,24 +14,12 @@ de este archivo (antes `docs/PENDINGS.md`). Lo que λORM tiene que resolver est�
 | R2 | Publicar la página de sources de la wiki | `ide/Sources.md` (en, es, pt, de) en la rama `feature/ide-sources` de lambda-orm/wiki. Le faltan las capturas |
 | R3 | Publicar los clientes de Go, Rust, C# y Java 0.3.0 | Nunca publicados (crates.io, NuGet y Maven Central no los tienen): los tokens, el namespace de Maven Central y la firma GPG, en DEPLOY.md, *The clients of other languages*. El de Go necesita su espejo público `lambda-orm/data-gateway-client-go` (no comprobado). Después del IDE |
 
-## 2. Lo que falta en λORM
+## 2. Lo que faltaba en λORM
 
-Descrito para core, con la causa y lo que se espera, en core `docs/pending/GATEWAY_PENDINGS.md`. Cada uno es un
-`test.failing` en `packages/data-gateway/tests/integration/lambdaormGateway.test.ts` (G1–G7) o
-`lambdaormSource.test.ts` (C10); cuando core lo publique, se sube λORM y se quita lo que la gateway hace mientras tanto
-(cada lugar cita `GATEWAY_PENDINGS.md G<n>`).
-
-| # | Qué | La gateway mientras tanto |
-| --- | --- | --- |
-| G1 | PostgreSQL: `bulkInsert` de un `text` escribe el valor sin comillas (inyección SQL) | no hace `bulkInsert` de `text` |
-| G2 | un `text` con una fecha adentro se lee como fecha | sus JSON van en `string` sin largo (`ormState.ts`) |
-| G3 | `.page()` no toma variables | escribe los números en la consulta (`ormState.ts`, `outboxDestinations.ts`) |
-| G4 | `p.x == null` no encuentra los nulos | `isNull()` (`ormState.ts`) |
-| G5 | una propiedad `context` no llega en un `insert` | ninguna propiedad se llama así |
-| G6 | `year()` en un `map` agrupa por la columna | — |
-| G7 | SQLjs con `{ file }` escribe solo en `end()` | el estado en SQLite va por `node:sqlite` ([GATEWAY_STATE.md](../GATEWAY_STATE.md)) |
-| G8 | `IOrm` sin `onDataChange`, `outbox` ni prueba de conexiones | castea a `Orm` (`lambdaOrmAdapter.ts`, `schemaComposer.ts`) |
-| C10 | `read()` no dice qué schema de la base leyó | la estructura de un source no tiene `dbSchema` ([SOURCE_PLAN.md](../SOURCE_PLAN.md), F1) |
+G1–G8 y C10 se resolvieron en core (`@lambdaorm/base` 5.1.0, `@lambdaorm/lib` 6.1.0; core `docs/info/FEATURES.md`
+§31) y la gateway dejó sus apaños (rama `feature/core-gateway-fixes`): sus pruebas en `lambdaormGateway.test.ts` y
+`lambdaormSource.test.ts` son pruebas comunes. Queda de G7: el estado en SQLite sigue en `node:sqlite` hasta que core
+tenga un SQLite nativo ([GATEWAY_STATE.md](../GATEWAY_STATE.md)).
 
 ## 3. Por decidir o rever
 
@@ -44,7 +32,6 @@ Descrito para core, con la causa y lo que se espera, en core `docs/pending/GATEW
 | # | Qué | Notas |
 | --- | --- | --- |
 | E1 | La consulta con nombre `companiesByLikeName` del lab ilusor (`packages/lab-ilusor/workspace/ilusor/lambdaORM.yaml`) | Un borrador: `queries` quedó fuera de `application` (que quedó vacío), no es una lista, usa `body` en vez de `query` y su nombre lleva la firma. Arreglarlo y probarlo con el gateway del lab (REST, WebSocket, MCP) |
-| E2 | La rama `bugfix/gateway-pendings` | Sin push: las pruebas de G1–G8 y C10 y los apaños que citan core. Su PR a `develop` cuando core publique, junto con la subida de λORM |
 | E3 | La página de sources de la wiki | El ajuste de C9 (los cuatro idiomas) sin commit en la rama `feature/ide-sources` de lambda-orm/wiki |
 
 ## 5. Ilusor
