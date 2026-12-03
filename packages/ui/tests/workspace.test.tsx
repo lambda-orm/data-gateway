@@ -109,18 +109,13 @@ class DomainApi extends FakeApi { async domain () { return DOMAIN } }
 const findRow = (name: string) => screen.queryAllByRole('treeitem').find(r => r.querySelector('.lw-tree-label')?.textContent === name)
 /** unfolds or folds a row: by its chevron when its name opens a form, else by a click on it */
 const unfold = (el: Element) => fireEvent.click(el.querySelector('.lw-chevron-button') ?? el)
-/** a row of the tree; config, domain, data… are inside the Metadata of the schema: unfolded when the row is not there */
-const row = (name: string) => {
-	const found = findRow(name)
-	if (found || name === 'Metadata' || name === 'Metadatos') return found!
-	for (const meta of screen.queryAllByRole('treeitem').filter(r => ['Metadata', 'Metadatos'].includes(r.querySelector('.lw-tree-label')?.textContent ?? '') && r.getAttribute('aria-expanded') !== 'true')) fireEvent.click(meta)
-	return findRow(name)!
-}
+/** a row of the tree: application, domain and infrastructure are right under the schema */
+const row = (name: string) => findRow(name)!
 const action = (rowName: string, label: string) => within(row(rowName)).getByRole('button', { name: label })
 /** The entities of a schema: inside its domain */
 const openEntities = (label: string) => { if (!screen.getAllByRole('treeitem').some(r => r.querySelector('.lw-tree-label')?.textContent === label)) unfold(row('domain')); fireEvent.click(row(label)) }
 /** What is saved in a schema: inside its Workbench */
-const openProjects = (label = 'Workbench') => { if (!row(label).getAttribute('aria-expanded') || row(label).getAttribute('aria-expanded') === 'false') fireEvent.click(row(label)) }
+const openProjects = (label = 'workbench') => { if (!row(label).getAttribute('aria-expanded') || row(label).getAttribute('aria-expanded') === 'false') fireEvent.click(row(label)) }
 
 /** The + of a row, then one of its items */
 const add = (rowName: string, label: string) => { fireEvent.click(action(rowName, 'Agregar')); fireEvent.click(screen.getByRole('menuitem', { name: new RegExp(label) })) }
@@ -128,9 +123,9 @@ const add = (rowName: string, label: string) => { fireEvent.click(action(rowName
 describe('Workspace', () => {
 	test('the query wizard opens in a tab of its own, next to the query; creating, a tab with its query; cancel, back to the query', async () => {
 		render(<Workspace api={new DomainApi()} store={new MemoryWorkspaceStore([], true)} history={false} locale="es" />)
-		await waitFor(() => expect(row('Workbench')).toBeTruthy())
+		await waitFor(() => expect(row('workbench')).toBeTruthy())
 		openProjects()
-		add('Workbench', 'Nueva consulta')
+		add('workbench', 'Nueva consulta')
 		const panel = () => screen.getAllByRole('tabpanel').find(p => !p.hidden)!
 		await waitFor(() => expect((within(panel()).getByRole('combobox', { name: 'schema' }) as HTMLSelectElement).value).toBe('northwind/v1'))
 		const queryTab = screen.getByRole('tab', { selected: true }).textContent
@@ -244,7 +239,7 @@ describe('Workspace', () => {
 		openProjects()
 		await screen.findByText('Todavía no hay nada guardado')
 
-		add('Workbench', 'Nuevo proyecto')
+		add('workbench', 'Nuevo proyecto')
 		fireEvent.change(screen.getByRole('textbox', { name: 'name' }), { target: { value: 'Reportes' } })
 		fireEvent.click(screen.getByRole('button', { name: 'Crear' }))
 		await waitFor(() => expect(row('Reportes')).toBeTruthy())
@@ -327,7 +322,7 @@ describe('saved diagrams', () => {
 		const { container } = render(<Workspace api={new DomainApi()} store={store} history={false} locale="es" />)
 		await waitFor(() => expect(row('northwind/v1')).toBeTruthy())
 		openProjects()
-		add('Workbench', 'Nuevo diagrama')
+		add('workbench', 'Nuevo diagrama')
 		const dialog = await screen.findByRole('dialog')
 		fireEvent.change(within(dialog).getByRole('textbox', { name: 'name' }), { target: { value: 'Ventas' } })
 		fireEvent.click(within(dialog).getByRole('button', { name: 'Crear' }))

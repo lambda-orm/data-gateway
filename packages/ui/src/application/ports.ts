@@ -294,6 +294,10 @@ export interface AdminApiPort {
 	/** who uses an element (to warn before removing it) */
 	references (schema: string, at: string[]): Promise<{ references: string[] }>
 	writeSchema (schema: string, text: string, version: string): Promise<{ version: string, issues: SchemaIssue[] }>
+	/** the file of a project of the application (λORM ≥ 6, application.projects[].file; a gateway before 7.0 doesn't have it) */
+	projectFile? (schema: string, file: string): Promise<{ path: string, project: string, text: string, version: string }>
+	/** writes the file of a project if it is still the version read (412 with the current text when not) */
+	writeProjectFile? (schema: string, file: string, text: string, version: string): Promise<{ path: string, version: string }>
 	validate (text: string): Promise<{ valid: boolean, issues: SchemaIssue[] }>
 	/** the language of the expressions (a gateway before 3.3.0 doesn't have it: a plain input then) */
 	expressionLanguage? (): Promise<ExpressionLanguage>

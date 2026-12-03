@@ -41,6 +41,22 @@ class FakeAdmin implements AdminApiPort {
 		this.version = `v${Number(this.version.slice(1)) + 1}`
 		return { version: this.version, issues: [] }
 	}
+	public projects: Record<string, { text: string, version: string }> = {}
+	async projectFile (schema: string, file: string) {
+		this.calls.push(`read project ${schema} ${file}`)
+		const found = this.projects[file]
+		if (!found) throw status(404, `${file} is not the file of a project`)
+		return { path: file, project: 'Crm', ...found }
+	}
+
+	async writeProjectFile (schema: string, file: string, text: string, version: string) {
+		this.calls.push(`write project ${schema} ${file} ${version}`)
+		const found = this.projects[file]
+		if (found.version !== version) throw status(412, 'changed', found)
+		this.projects[file] = { text, version: `v${Number(version.slice(1)) + 1}` }
+		return { path: file, version: this.projects[file].version }
+	}
+
 	async expressionLanguage () {
 		return { functions: [{ name: 'in', params: [{ name: 'value' }, { name: 'list' }], returnType: 'boolean' }], operators: [], constants: ['true', 'false'],
 			contexts: { stageSource: [{ name: 'entity', type: 'string', description: '' }, { name: 'read', type: 'boolean', description: '' }] } }
@@ -129,11 +145,18 @@ class FakeAdmin implements AdminApiPort {
 const findRow = (name: string) => screen.queryAllByRole('treeitem').find(r => r.querySelector('.lw-tree-label')?.textContent === name)
 /** unfolds or folds a row: by its chevron when its name opens a form, else by a click on it */
 const unfold = (el: Element) => fireEvent.click(el.querySelector('.lw-chevron-button') ?? el)
-/** a row of the tree; config, domain, data… are inside the Metadata of the schema: unfolded when the row is not there */
+/** the folders of the tree that hold what a test looks for: infrastructure › config */
+const FOLDERS = [['infrastructure'], ['config']]
+/** a row of the tree; lambdaORM.yaml, state… are inside the infrastructure of the schema: unfolded when the row is not there */
 const row = (name: string) => {
 	const found = findRow(name)
-	if (found || name === 'Metadata' || name === 'Metadatos') return found!
-	for (const meta of screen.queryAllByRole('treeitem').filter(r => ['Metadata', 'Metadatos'].includes(r.querySelector('.lw-tree-label')?.textContent ?? '') && r.getAttribute('aria-expanded') !== 'true')) fireEvent.click(meta)
+	if (found) return found
+	// a folder itself: only the ones that hold it are unfolded
+	const at = FOLDERS.findIndex(f => f.includes(name))
+	for (const folder of at < 0 ? FOLDERS : FOLDERS.slice(0, at)) {
+		for (const r of screen.queryAllByRole('treeitem').filter(r => folder.includes(r.querySelector('.lw-tree-label')?.textContent ?? '') && r.getAttribute('aria-expanded') !== 'true')) fireEvent.click(r)
+		if (findRow(name)) break
+	}
 	return findRow(name)!
 }
 /** A row of the tree once it is there */
@@ -144,8 +167,8 @@ describe('the schema as YAML, editable', () => {
 	test('opened from the explorer, saved with the version it read; while typed, the issues show', async () => {
 		const admin = new FakeAdmin()
 		show(admin)
-		await waitFor(() => expect(row('config')).toBeTruthy())
-		fireEvent.click(row('config'))
+		await waitFor(() => expect(row('lambdaORM.yaml')).toBeTruthy())
+		fireEvent.click(row('lambdaORM.yaml'))
 		const reading = await screen.findByLabelText('Schema (lambdaORM.yaml)', { selector: 'textarea' }) as HTMLTextAreaElement
 		expect(reading.value).toBe(admin.text)
 		expect(reading.readOnly).toBe(true)
@@ -168,8 +191,8 @@ describe('the schema as YAML, editable', () => {
 	test('someone else saved meanwhile: both side by side, and either is taken', async () => {
 		const admin = new FakeAdmin()
 		show(admin)
-		await waitFor(() => expect(row('config')).toBeTruthy())
-		fireEvent.click(row('config'))
+		await waitFor(() => expect(row('lambdaORM.yaml')).toBeTruthy())
+		fireEvent.click(row('lambdaORM.yaml'))
 		fireEvent.click(await screen.findByRole('button', { name: 'Edit' }))
 		const editor = screen.getByLabelText('Schema (lambdaORM.yaml)', { selector: 'textarea' }) as HTMLTextAreaElement
 		// another person saves version 2
@@ -188,9 +211,9 @@ describe('the schema as YAML, editable', () => {
 	test('without config.write it is read only; without config.read there is no file to open', async () => {
 		const reader = new FakeAdmin({ ...ALL, ...READ_ONLY, schemaAdmin: false })
 		show(reader)
-		await waitFor(() => expect(row('config')).toBeTruthy())
+		await waitFor(() => expect(row('lambdaORM.yaml')).toBeTruthy())
 		expect(screen.queryByRole('button', { name: 'New schema' })).toBeNull()
-		fireEvent.click(row('config'))
+		fireEvent.click(row('lambdaORM.yaml'))
 		await screen.findByText('Read only: this credential can’t change the schema')
 		expect(screen.queryByRole('button', { name: 'Save' })).toBeNull()
 		expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull()
@@ -199,14 +222,37 @@ describe('the schema as YAML, editable', () => {
 		none.can = undefined
 		show(none)
 		await waitFor(() => expect(row('northwind/v1')).toBeTruthy())
-		expect(screen.queryByText('config')).toBeNull()
+		expect(screen.queryByText('lambdaORM.yaml')).toBeNull()
 	})
 
 	test('a schema that did not start can be opened to fix it', async () => {
 		show(new FakeAdmin())
 		await waitFor(() => expect(row('northwind/v2 (error)')).toBeTruthy())
 		fireEvent.click(row('northwind/v2 (error)'))
-		expect(screen.getAllByText('config').length).toBeGreaterThan(0)
+		expect(screen.getAllByText('lambdaORM.yaml').length).toBeGreaterThan(0)
+	})
+})
+
+describe('the files of the projects (λORM ≥ 6)', () => {
+	test('in infrastructure › config, after the lambdaORM.yaml: one for each project in its file; read, then Edit and Save with its version', async () => {
+		const admin = new FakeAdmin()
+		admin.text = 'domain: {}\napplication:\n  projects:\n    - { name: Crm, file: projects/crm.yaml }\n    - { name: Inline, content: [] }\n'
+		admin.projects['projects/crm.yaml'] = { text: 'name: Crm\ncontent: []\n', version: 'v1' }
+		show(admin)
+		await waitFor(() => expect(row('projects/crm.yaml')).toBeTruthy())
+		const level = (n: number) => screen.getAllByRole('treeitem').filter(r => r.getAttribute('aria-level') === String(n)).map(r => r.querySelector('.lw-tree-label')?.textContent)
+		// a project written in the lambdaORM.yaml has no file of its own
+		expect(level(5)).toEqual(['lambdaORM.yaml', 'projects/crm.yaml'])
+		fireEvent.click(row('projects/crm.yaml'))
+		const reading = await screen.findByLabelText('projects/crm.yaml', { selector: 'textarea' }) as HTMLTextAreaElement
+		expect(reading.value).toBe('name: Crm\ncontent: []\n')
+		expect(reading.readOnly).toBe(true)
+		fireEvent.click(screen.getByRole('button', { name: 'Edit' }))
+		fireEvent.change(screen.getByLabelText('projects/crm.yaml', { selector: 'textarea' }), { target: { value: 'name: Crm\ncontent:\n  - { name: byName, type: query, body: Customers }\n' } })
+		fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+		await waitFor(() => expect(admin.calls).toContain('write project northwind/v1 projects/crm.yaml v1'))
+		expect(admin.projects['projects/crm.yaml'].text).toContain('byName')
+		expect(screen.getByRole('button', { name: 'Edit' })).toBeTruthy()
 	})
 })
 
@@ -315,10 +361,10 @@ describe('what is saved, in the workspaces of the gateway', () => {
 		const admin = new SharedAdmin()
 		render(<Workspace api={new FakeApi()} admin={admin} history={false} locale="en" refreshMs={0} />)
 		// what is saved lives in the projects of the schema: a project is a folder at its top
-		await waitFor(() => expect(row('Workbench')).toBeTruthy())
-		fireEvent.click(row('Workbench'))
+		await waitFor(() => expect(row('workbench')).toBeTruthy())
+		fireEvent.click(row('workbench'))
 		await waitFor(() => expect(row('shared reports')).toBeTruthy())
-		fireEvent.click(within(row('Workbench')).getByRole('button', { name: 'Add' }))
+		fireEvent.click(within(row('workbench')).getByRole('button', { name: 'Add' }))
 		fireEvent.click(screen.getByRole('menuitem', { name: /New project/ }))
 		// its dialog says what it creates: a project, not a folder
 		expect(screen.getByRole('dialog', { name: 'New project' })).toBeTruthy()
@@ -915,34 +961,40 @@ describe('the explorer as the workspace is', () => {
 		show(admin)
 		await waitFor(() => expect(row('domain')).toBeTruthy())
 		const level = (n: number) => screen.getAllByRole('treeitem').filter(r => r.getAttribute('aria-level') === String(n)).map(r => r.querySelector('.lw-tree-label')?.textContent)
-		expect(level(4)).toEqual(['domain'])
-		expect(level(3)).not.toContain('State')
-		expect(level(3)).not.toContain('Source code')
+		expect(level(3)).toEqual(['domain', 'workbench'])
+		expect(findRow('infrastructure')).toBeFalsy()
+		expect(findRow('state')).toBeFalsy()
+		expect(findRow('source code')).toBeFalsy()
 		unfold(row('domain'))
 		// its entities can be added
 		expect(within(await rowSoon('Entities')).getByRole('button', { name: /New in/ })).toBeTruthy()
 	})
 
-	test('the state (its data) and the source code (a folder for each language, its zip) by the metadata; a file opens read only; application as YAML; the schema opens its commands', async () => {
+	test('in infrastructure: config (the lambdaORM.yaml), the state (its data) and the source code (a folder for each language, its zip); a file opens read only; application as YAML; the schema opens its commands', async () => {
 		const admin = new FakeAdmin({ ...ALL, sourceCodeWrite: true })
-		admin.text = 'domain: {}\napplication:\n  start: []\n'
+		admin.text = 'domain: {}\napplication:\n  projects: []\n'
 		globalThis.URL.createObjectURL ??= (() => 'blob:zip') as any
 		globalThis.URL.revokeObjectURL ??= (() => undefined) as any
 		render(<Workspace api={new FakeApi()} admin={admin} store={new MemoryWorkspaceStore([], true)} history={false} locale="en" refreshMs={0} />)
-		await waitFor(() => expect(row('State')).toBeTruthy())
+		await waitFor(() => expect(row('state')).toBeTruthy())
 		const level = (n: number) => screen.getAllByRole('treeitem').filter(r => r.getAttribute('aria-level') === String(n)).map(r => r.querySelector('.lw-tree-label')?.textContent)
-		// under the node Schemas, the schema: its metadata, its state, its source code and its projects
-		expect(level(3)).toEqual(['Metadata', 'State', 'Source code', 'Workbench'])
-		if (!row('config')) fireEvent.click(row('Metadata'))
-		await waitFor(() => expect(level(4)).toEqual(['config', 'domain', 'application', 'infrastructure']))
-		fireEvent.click(row('State'))
+		// under the node Schemas, the schema: its application, domain and infrastructure, and its projects
+		expect(level(3)).toEqual(['application', 'domain', 'infrastructure', 'workbench'])
+		// infrastructure: config first (the lambdaORM.yaml), the state and the source code last
+		const infrastructure = level(4)
+		expect(infrastructure[0]).toBe('config')
+		expect(infrastructure.slice(-2)).toEqual(['state', 'source code'])
+		expect(infrastructure).toEqual(expect.arrayContaining(['Mappings', 'Sources', 'Stages', 'Variables (.env)']))
+		fireEvent.click(row('config'))
+		await waitFor(() => expect(level(5)).toEqual(['lambdaORM.yaml']))
+		fireEvent.click(row('state'))
 		fireEvent.click(await rowSoon('data'))
 		fireEvent.click(await rowSoon('seed.sql'))
 		const file = await screen.findByLabelText('data/seed.sql', { selector: 'textarea' }) as HTMLTextAreaElement
 		expect(file.value).toBe('INSERT INTO x VALUES (1);')
 		expect(file.readOnly).toBe(true)
 		// the source code: a node for each code, named by its language (and its build: node); its files; its zip
-		fireEvent.click(row('Source code'))
+		fireEvent.click(row('source code'))
 		await rowSoon('TypeScript · node')
 		expect(row('Kotlin')).toBeTruthy()
 		// code written before each language had its folder: by its language
@@ -969,12 +1021,12 @@ describe('the explorer as the workspace is', () => {
 		fireEvent.click(within(confirm).getByRole('button', { name: 'Delete' }))
 		await waitFor(() => expect(admin.calls).toContain('remove code northwind/v1 src/kotlin'))
 		// its build, from the source code too
-		fireEvent.click(within(row('Source code')!).getByRole('button', { name: 'Code (build): northwind/v1' }))
+		fireEvent.click(within(row('source code')!).getByRole('button', { name: 'Code (build): northwind/v1' }))
 		expect(await screen.findByRole('dialog', { name: 'Code (build)' })).toBeTruthy()
 		fireEvent.click(within(screen.getByRole('dialog', { name: 'Code (build)' })).getByRole('button', { name: 'Cancel' }))
 		fireEvent.click(row('application'))
 		const app = await screen.findByLabelText('application', { selector: 'textarea' }) as HTMLTextAreaElement
-		expect(app.value).toContain('start: []')
+		expect(app.value).toContain('projects: []')
 		expect(app.readOnly).toBe(true)
 		// selecting the schema (folded) opens its tab, with the commands
 		fireEvent.click(row('northwind/v1'))
@@ -1050,7 +1102,7 @@ describe('where the workspace was', () => {
 		expect(screen.getAllByRole('tab')[1].getAttribute('aria-selected')).toBe('true')
 		await screen.findByRole('toolbar', { name: 'Commands' })
 		// the metadata of the schema, unfolded as it was
-		expect(findRow('config')).toBeTruthy()
+		expect(findRow('domain')).toBeTruthy()
 		fireEvent.click(screen.getAllByRole('tab')[0])
 		expect((screen.getAllByLabelText('query', { selector: 'textarea' })[0] as HTMLTextAreaElement).value).toBe('Products.map(p => p.price)')
 		// and it is kept as it changes
@@ -1092,7 +1144,6 @@ describe('several data-gateways', () => {
 		const a = { id: 'a', name: 'local', api: new CountingApi(), admin: false as const, store: new MemoryWorkspaceStore([], true) }
 		render(<Workspace locale="en" refreshMs={0} history={false} connections={[a]} connectionsHeading={{ title: 'Connections' }} />)
 		await waitFor(() => expect(screen.getAllByRole('treeitem').length).toBeGreaterThan(0))
-		fireEvent.click(row('Metadata'))
 		unfold(await rowSoon('domain'))
 		fireEvent.click(await rowSoon('Entities'))
 		await waitFor(() => expect(reads).toBeGreaterThan(0))
@@ -1118,14 +1169,13 @@ describe('several data-gateways', () => {
 		const api = new KeyedApi()
 		const of = (problem?: string) => ({ id: 'a', name: 'local', api, admin, store: new MemoryWorkspaceStore([], true), ...(problem ? { problem } : {}) })
 		const { rerender } = render(<Workspace locale="en" refreshMs={0} history={false} connections={[of('Its key: open the connection to enter it')]} />)
-		fireEvent.click(await rowSoon('Metadata'))
 		unfold(await rowSoon('domain'))
 		fireEvent.click(await rowSoon('Entities'))
 		await rowSoon('Its key')
-		expect(row('config')).toBeFalsy()
+		expect(row('lambdaORM.yaml')).toBeFalsy()
 		key.entered = true
 		rerender(<Workspace locale="en" refreshMs={0} history={false} connections={[of()]} />)
-		await rowSoon('config')
+		await rowSoon('lambdaORM.yaml')
 		await rowSoon('Products')
 		expect(row('Its key')).toBeFalsy()
 	})

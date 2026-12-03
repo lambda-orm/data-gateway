@@ -22,6 +22,7 @@ import { SchemaEditor } from './SchemaEditor'
 import { CommandsPanel } from './CommandsPanel'
 import { FormFocus, SchemaForms } from './SchemaForms'
 import { FileView } from './FileView'
+import { ProjectFileView } from './ProjectFileView'
 import { QueryWizard } from './QueryWizard'
 import { MappingView } from './MappingView'
 import { StageDiagram, StageView } from './StageDiagram'
@@ -123,7 +124,7 @@ const writeFlag = (key: string): void => { try { globalThis.localStorage?.setIte
 /** What tells that the schemas changed: their routes, states and the version each serves */
 const revisionOf = (schemas: SchemaInfo[]): string => schemas.map(s => `${s.path}|${s.status}|${s.since ?? ''}|${s.pending ?? ''}|${s.reason ?? ''}`).join('\n')
 
-type TabKind = 'query' | 'domain' | 'entity' | 'diagram' | 'schemaFile' | 'schema' | 'element' | 'file' | 'page' | 'stageDiagram' | 'panel' | 'mapping' | 'wizard'
+type TabKind = 'query' | 'domain' | 'entity' | 'diagram' | 'schemaFile' | 'projectFile' | 'schema' | 'element' | 'file' | 'page' | 'stageDiagram' | 'panel' | 'mapping' | 'wizard'
 
 interface DiagramDraft { entities: string[], positions?: Record<string, { x: number, y: number }>, bends?: Record<string, number>, compact: boolean, detail?: DiagramDetail, relationNames: boolean }
 
@@ -240,6 +241,8 @@ interface Openers {
 	schema: (conn: string, schema: string) => void
 	element: (conn: string, schema: string, focus: FormFocus, edit?: boolean) => void
 	file: (conn: string, schema: string, file: string) => void
+	/** the file of a project of the application (λORM ≥ 6) */
+	projectFile: (conn: string, schema: string, file: string) => void
 	stageDiagram: (conn: string, schema: string, stage: string) => void
 	mapping: (conn: string, schema: string, mapping: string) => void
 	newSchema: (conn: string) => void
@@ -469,6 +472,7 @@ const ConnectionSection: React.FC<{
 							onOpenSchema: schema => open.schema(id, schema),
 							onOpenElement: (schema, focus, edit) => open.element(id, schema, focus, edit),
 							onOpenFile: (schema, file) => open.file(id, schema, file),
+							onOpenProjectFile: (schema, file) => open.projectFile(id, schema, file),
 							onOpenStageDiagram: (schema, stage) => open.stageDiagram(id, schema, stage),
 							onOpenMapping: (schema, mapping) => open.mapping(id, schema, mapping),
 							api: adminApi,
@@ -625,7 +629,7 @@ export const Workspace: React.FC<WorkspaceProps> = ({ store, workspaceKey, maxTa
 	const dirty = (tab: Tab): boolean => {
 		const saved = savedOf(tab)
 		if (tab.kind === 'diagram') return saved?.kind === 'diagram' && !!tab.draft && !sameDraft(tab.draft, draftOf(saved))
-		if (tab.kind === 'schemaFile') return dirtySchemas.has(tab.id)
+		if (tab.kind === 'schemaFile' || tab.kind === 'projectFile') return dirtySchemas.has(tab.id)
 		// not saved yet: changed once it is turned, shown otherwise or a box moved
 		if (tab.kind === 'stageDiagram') return saved?.kind !== 'diagram' ? !!tab.stageView : JSON.stringify(viewKey(tab.stageView)) !== JSON.stringify(viewKey(saved.stageView))
 		if (tab.kind !== 'query') return false
@@ -745,6 +749,9 @@ export const Workspace: React.FC<WorkspaceProps> = ({ store, workspaceKey, maxTa
 	const openFile = (conn: string, schema: string, file: string) => {
 		if (!reuse(t => same(conn, t) && t.kind === 'file' && t.schema === schema && t.file === file)) add({ kind: 'file', title: file.split('/').pop() ?? file, schema, file, connection: conn })
 	}
+	const openProjectFile = (conn: string, schema: string, file: string) => {
+		if (!reuse(t => same(conn, t) && t.kind === 'projectFile' && t.schema === schema && t.file === file)) add({ kind: 'projectFile', title: file.split('/').pop() ?? file, schema, file, connection: conn })
+	}
 	const openStageDiagram = (conn: string, schema: string, stage: string) => {
 		const kept = rt(conn)?.state.items.find(i => i.kind === 'diagram' && i.schema === schema && i.stage === stage)
 		if (kept) { openSaved(conn, kept); return }
@@ -775,6 +782,7 @@ export const Workspace: React.FC<WorkspaceProps> = ({ store, workspaceKey, maxTa
 		schema: openSchema,
 		element: openElement,
 		file: openFile,
+		projectFile: openProjectFile,
 		stageDiagram: openStageDiagram,
 		mapping: openMapping,
 		newSchema: conn => setNewSchema(conn),
@@ -901,7 +909,7 @@ export const Workspace: React.FC<WorkspaceProps> = ({ store, workspaceKey, maxTa
 		if (e.key === 'Enter') { e.preventDefault(); fitWidth() }
 	}
 
-	const iconOf = (tab: Tab) => tab.kind === 'wizard' ? <Icons.wizard /> : tab.kind === 'page' ? pages?.[tab.page ?? '']?.icon ?? null : tab.kind === 'element' ? <Icons.edit /> : tab.kind === 'mapping' ? <Icons.mappings /> : tab.kind === 'stageDiagram' ? <Icons.stages /> : tab.kind === 'schema' ? <Icons.terminal /> : tab.kind === 'file' ? <Icons.query /> : tab.kind === 'domain' || tab.kind === 'schemaFile' ? <Icons.yaml /> : tab.kind === 'entity' ? <Icons.entity /> : tab.kind === 'diagram' ? <Icons.diagram /> : tab.kind === 'panel' ? <Icons.dashboard /> : savedOf(tab) ? <Icons.query /> : null
+	const iconOf = (tab: Tab) => tab.kind === 'wizard' ? <Icons.wizard /> : tab.kind === 'page' ? pages?.[tab.page ?? '']?.icon ?? null : tab.kind === 'element' ? <Icons.edit /> : tab.kind === 'mapping' ? <Icons.mappings /> : tab.kind === 'stageDiagram' ? <Icons.stages /> : tab.kind === 'schema' ? <Icons.terminal /> : tab.kind === 'file' ? <Icons.query /> : tab.kind === 'domain' || tab.kind === 'schemaFile' || tab.kind === 'projectFile' ? <Icons.yaml /> : tab.kind === 'entity' ? <Icons.entity /> : tab.kind === 'diagram' ? <Icons.diagram /> : tab.kind === 'panel' ? <Icons.dashboard /> : savedOf(tab) ? <Icons.query /> : null
 	const activeTab = tabs.find(t => t.id === active)
 	const saveKeys = (tab: Tab) => (e: React.KeyboardEvent) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); save(tab) } }
 	const texts = { ...x, entities: x.entities }
@@ -1066,6 +1074,11 @@ export const Workspace: React.FC<WorkspaceProps> = ({ store, workspaceKey, maxTa
 								)}
 								{r && tab.kind === 'file' && adminApi && tab.file && (
 									<FileView admin={adminApi} schema={tab.schema ?? ''} path={tab.file} theme={theme} revision={sinceOf(conn, tab.schema)} />
+								)}
+								{r && tab.kind === 'projectFile' && adminApi && tab.file && (
+									<ProjectFileView admin={adminApi} schema={tab.schema ?? ''} file={tab.file} writable={!!can?.configWrite} theme={theme} locale={workbench.locale}
+										revision={sinceOf(conn, tab.schema)}
+										onDirty={d => setDirtySchemas(set => { const n = new Set(set); if (d) n.add(tab.id); else n.delete(tab.id); return n })} />
 								)}
 								{r && tab.kind === 'schemaFile' && adminApi && (
 									<SchemaEditor admin={adminApi} schema={tab.schema ?? ''} writable={!!can?.configWrite} theme={theme} locale={workbench.locale}

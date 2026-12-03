@@ -215,6 +215,7 @@ export interface AdminMessages {
 	stageGatewayLeft: string
 	state: string
 	sourceCode: string
+	projectFileUnsupported: string
 	downloadZip: string
 	rebuildCode: string
 	removeCode: string
@@ -285,7 +286,7 @@ ROWS.push(
 	['data', 'data', 'data', 'data', 'data', 'data', 'data', 'data', 'data', 'data', 'data'],
 	['src', 'src', 'src', 'src', 'src', 'src', 'src', 'src', 'src', 'src', 'src'],
 	['model', 'model', 'model', 'model', 'model', 'model', 'model', 'model', 'model', 'model', 'model'],
-	['projects', 'Workbench', 'Workbench', 'Workbench', 'Workbench', 'Workbench', 'Workbench', 'Workbench', 'Workbench', 'Workbench', 'Workbench'],
+	['projects', 'workbench', 'workbench', 'workbench', 'workbench', 'workbench', 'workbench', 'workbench', 'workbench', 'workbench', 'workbench'],
 	['newProject', 'New project', 'Nuevo proyecto', 'Novo projeto', 'Nouveau projet', 'Nuovo progetto', 'Neues Projekt', 'Nieuw project', 'Projecte nou', 'Novo proxecto', 'Proiektu berria'],
 	['empty', '(empty)', '(vacío)', '(vazio)', '(vide)', '(vuoto)', '(leer)', '(leeg)', '(buit)', '(baleiro)', '(hutsa)'],
 	['commandsOf', 'Schema {name}', 'Esquema {name}', 'Esquema {name}', 'Schéma {name}', 'Schema {name}', 'Schema {name}', 'Schema {name}', 'Esquema {name}', 'Esquema {name}', '{name} eskema'],
@@ -391,8 +392,9 @@ ROWS.push(
 	['stageShowNames', 'the name of each source only', 'solo el nombre de cada source', 'só o nome de cada source', 'le nom de chaque source seulement', 'solo il nome di ogni source', 'nur den Namen jeder Source', 'alleen de naam van elke source', 'només el nom de cada source', 'só o nome de cada source', 'source bakoitzaren izena soilik'],
 	['stageGatewayTop', 'the gateway on top, the sources below', 'el gateway arriba, los sources debajo', 'o gateway em cima, os sources embaixo', 'le gateway en haut, les sources en dessous', 'il gateway in alto, le source sotto', 'das Gateway oben, die Sources darunter', 'de gateway boven, de sources eronder', 'el gateway a dalt, els sources a sota', 'o gateway arriba, os sources debaixo', 'gateway-a goian, source-ak behean'],
 	['stageGatewayLeft', 'the gateway on the left, the sources on the right', 'el gateway a la izquierda, los sources a la derecha', 'o gateway à esquerda, os sources à direita', 'le gateway à gauche, les sources à droite', 'il gateway a sinistra, le source a destra', 'das Gateway links, die Sources rechts', 'de gateway links, de sources rechts', 'el gateway a l’esquerra, els sources a la dreta', 'o gateway á esquerda, os sources á dereita', 'gateway-a ezkerrean, source-ak eskuinean'],
-	['state', 'State', 'Estado', 'Estado', 'État', 'Stato', 'Zustand', 'Status', 'Estat', 'Estado', 'Egoera'],
-	['sourceCode', 'Source code', 'Código fuente', 'Código-fonte', 'Code source', 'Codice sorgente', 'Quellcode', 'Broncode', 'Codi font', 'Código fonte', 'Iturburu-kodea'],
+	['state', 'state', 'state', 'state', 'state', 'state', 'state', 'state', 'state', 'state', 'state'],
+	['sourceCode', 'source code', 'source code', 'source code', 'source code', 'source code', 'source code', 'source code', 'source code', 'source code', 'source code'],
+	['projectFileUnsupported', 'This gateway doesn’t serve the files of the projects (data-gateway ≥ 7.0)', 'Esta gateway no sirve los archivos de los proyectos (data-gateway ≥ 7.0)', 'Esta gateway não serve os arquivos dos projetos (data-gateway ≥ 7.0)', 'Cette passerelle ne sert pas les fichiers des projets (data-gateway ≥ 7.0)', 'Questo gateway non serve i file dei progetti (data-gateway ≥ 7.0)', 'Dieses Gateway liefert die Dateien der Projekte nicht (data-gateway ≥ 7.0)', 'Deze gateway levert de bestanden van de projecten niet (data-gateway ≥ 7.0)', 'Aquesta passarel·la no serveix els fitxers dels projectes (data-gateway ≥ 7.0)', 'Esta pasarela non serve os ficheiros dos proxectos (data-gateway ≥ 7.0)', 'Pasabide honek ez ditu proiektuen fitxategiak zerbitzatzen (data-gateway ≥ 7.0)'],
 	['downloadZip', 'Download {name} as .zip', 'Descargar {name} como .zip', 'Baixar {name} como .zip', 'Télécharger {name} en .zip', 'Scarica {name} come .zip', '{name} als .zip herunterladen', '{name} als .zip downloaden', 'Baixa {name} com a .zip', 'Descargar {name} como .zip', 'Deskargatu {name} .zip gisa'],
 	['rebuildCode', 'Build {name} again', 'Volver a generar {name}', 'Gerar {name} de novo', 'Régénérer {name}', 'Rigenera {name}', '{name} neu erzeugen', '{name} opnieuw genereren', 'Torna a generar {name}', 'Xerar {name} de novo', 'Sortu {name} berriro'],
 	['removeCode', 'Delete {name}', 'Eliminar {name}', 'Excluir {name}', 'Supprimer {name}', 'Elimina {name}', '{name} löschen', '{name} verwijderen', 'Elimina {name}', 'Eliminar {name}', 'Ezabatu {name}'],

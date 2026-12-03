@@ -2,6 +2,10 @@
 
 ### Unreleased
 
+- **The tree of a schema**: **application**, **domain** and **infrastructure** right under the schema (the folder
+  **Metadata** is gone), then **workbench**. **infrastructure** has **config** (the `lambdaORM.yaml` and the file of each
+  project of the application, both edited with the version read), its sections, **state** and **source code** (they
+  were next to **Metadata**). The file of a project needs data-gateway 7.0 (`@lambdaorm/ui`).
 - For data-gateway 7.0 (λORM 6): the YAML of **Application** completes the projects (`projects`, their elements by
   type) and its **Help** opens the page of the application in the wiki (`@lambdaorm/ui`).
 - The build of the code has only the language `node`: `client-node` was the code for `@lambdaorm/client`, which no

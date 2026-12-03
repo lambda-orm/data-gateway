@@ -47,8 +47,10 @@ export interface ExplorerProps {
 
 export interface ExplorerAdmin {
 	can: AdminCapabilities
-	/** config: the lambdaORM.yaml (read first, Edit with config.write) */
+	/** the lambdaORM.yaml, in infrastructure › config (read first, Edit with config.write) */
 	onOpenSchemaFile: (schema: string) => void
+	/** the file of a project of the application (λORM ≥ 6, application.projects[].file), in infrastructure › config */
+	onOpenProjectFile?: (schema: string, file: string) => void
 	/** the schema itself: its tab with the commands in a toolbar */
 	onOpenSchema?: (schema: string) => void
 	/** one element of the schema (an entity, a source…), the application section or the variables */
@@ -205,8 +207,17 @@ export const Explorer: React.FC<ExplorerProps> = ({ refresh, onRefreshSchema, sc
 	const chevronLabels = useMemo(() => ({ expand: a.gridExpand, collapse: a.gridCollapse }), [locale])
 	// the lambdaORM.yaml of a schema (to fix one that didn't start, too) and removing it
 	const schemaFileRow = (schema: string, level = 2) => admin?.can.configRead
-		? <Row level={level} label={a.config} icon={<Icons.config />} onOpen={() => admin.onOpenSchemaFile(schema)} title={a.schemaFile} />
+		? <Row level={level} label="lambdaORM.yaml" icon={<Icons.yaml />} onOpen={() => admin.onOpenSchemaFile(schema)} title={a.schemaFile} />
 		: null
+	/** the files of the projects the lambdaORM.yaml declares (application.projects[].file), as it has them */
+	const projectFileRows = (schema: string, doc: any, level: number) => {
+		if (doc === undefined) return [<Row key="projects-loading" level={level} label={m.loading} icon={null} muted />]
+		const projects: { name?: string, file?: string }[] = Array.isArray(doc?.application?.projects) ? doc.application.projects : []
+		return projects.filter(p => typeof p?.file === 'string' && p.file).map(p => (
+			<Row key={`project:${p.file}`} level={level} label={p.file!.replace(/^\.\//, '')} icon={<Icons.yaml />} title={p.name}
+				onOpen={admin?.onOpenProjectFile ? () => admin.onOpenProjectFile!(schema, p.file!.replace(/^\.\//, '')) : undefined} />
+		))
+	}
 	// what the workspace has that the domain doesn't say: the lambdaORM.yaml as written, the files of data/ and src/
 	const [docs, setDocs] = useState<Record<string, any>>({})
 	const [files, setFiles] = useState<Record<string, { path: string, dir: boolean }[] | string>>({})
@@ -274,38 +285,38 @@ export const Explorer: React.FC<ExplorerProps> = ({ refresh, onRefreshSchema, sc
 	const viewRows = (schema: string, doc: any, k: (part: string) => string, unfold: (part: string, load?: () => void) => () => void, load: () => void): React.ReactNode[] => {
 		const views: any[] = Array.isArray(doc?.infrastructure?.views) ? doc.infrastructure.views.filter((v: any) => typeof v?.name === 'string') : []
 		const known = new Set(namesIn(doc?.domain?.entities))
-		const rows: React.ReactNode[] = [<Row key="views" level={4} label={a.views} icon={<Icons.views />} expanded={expanded.has(k('views'))} onToggle={unfold('views', load)}
+		const rows: React.ReactNode[] = [<Row key="views" level={3} label={a.views} icon={<Icons.views />} expanded={expanded.has(k('views'))} onToggle={unfold('views', load)}
 			actions={canWriteOf('views') ? <Action label={format(a.newNamed, { name: a.views })} onClick={() => admin!.onOpenElement!(schema, { section: 'views' })}><Icons.plus /></Action> : null} />]
 		if (!expanded.has(k('views'))) return rows
-		if (doc === undefined) return [...rows, <Row key="views-loading" level={5} label={m.loading} icon={null} muted />]
-		if (!views.length) return [...rows, <Row key="views-none" level={5} label={a.empty} icon={null} muted />]
+		if (doc === undefined) return [...rows, <Row key="views-loading" level={4} label={m.loading} icon={null} muted />]
+		if (!views.length) return [...rows, <Row key="views-none" level={4} label={a.empty} icon={null} muted />]
 		for (const view of views) {
 			const vk = `view:${view.name}`
 			// a click on its name opens its form (its entities, a diagram, Edit and Remove); its chevron unfolds it
 			const openView = admin?.onOpenElement ? () => admin.onOpenElement!(schema, { section: 'views', name: view.name }) : undefined
-			rows.push(<Row key={vk} level={5} label={view.name} icon={<Icons.views />} expanded={expanded.has(k(vk))} onToggle={unfold(vk)} onOpen={openView} />)
+			rows.push(<Row key={vk} level={4} label={view.name} icon={<Icons.views />} expanded={expanded.has(k(vk))} onToggle={unfold(vk)} onOpen={openView} />)
 			if (!expanded.has(k(vk))) continue
 			const entities: any[] = Array.isArray(view.entities) ? view.entities : []
 			const roles: any[] = Array.isArray(view.roles) ? view.roles.filter((r: any) => typeof r?.name === 'string') : []
-			rows.push(<Row key={`${vk}:e`} level={6} label={a.entities} icon={<Icons.entity />} expanded={expanded.has(k(`${vk}:e`))} onToggle={unfold(`${vk}:e`)} />)
+			rows.push(<Row key={`${vk}:e`} level={5} label={a.entities} icon={<Icons.entity />} expanded={expanded.has(k(`${vk}:e`))} onToggle={unfold(`${vk}:e`)} />)
 			if (expanded.has(k(`${vk}:e`))) {
 				rows.push(...(entities.length === 0
-					? [<Row key={`${vk}:e-none`} level={7} label={a.empty} icon={null} muted />]
+					? [<Row key={`${vk}:e-none`} level={6} label={a.empty} icon={null} muted />]
 					: entities.map((e: any, i: number) => {
 						const name = String(e?.name ?? '')
 						const label = `${name}${e?.childs ? ' + childs' : ''}${e?.filter ? ' · filter' : ''}`
 						// a name of the domain opens the entity; a pattern (*) only says what it includes
-						return <Row key={`${vk}:e:${i}`} level={7} label={label} icon={<Icons.entity />}
+						return <Row key={`${vk}:e:${i}`} level={6} label={label} icon={<Icons.entity />}
 							onOpen={known.has(name) && admin?.onOpenElement ? () => admin.onOpenElement!(schema, { section: 'entities', name }) : undefined} />
 					})))
 			}
-			rows.push(<Row key={`${vk}:r`} level={6} label={a.roles} icon={<Icons.roles />} expanded={expanded.has(k(`${vk}:r`))} onToggle={unfold(`${vk}:r`)}
+			rows.push(<Row key={`${vk}:r`} level={5} label={a.roles} icon={<Icons.roles />} expanded={expanded.has(k(`${vk}:r`))} onToggle={unfold(`${vk}:r`)}
 				actions={canWriteOf('roles') ? <Action label={format(a.newNamed, { name: `${view.name} · ${a.roles}` })} onClick={() => admin!.onOpenElement!(schema, { section: 'roles', view: view.name })}><Icons.plus /></Action> : null} />)
 			if (expanded.has(k(`${vk}:r`))) {
 				rows.push(...(roles.length === 0
-					? [<Row key={`${vk}:r-none`} level={7} label={a.empty} icon={null} muted />]
+					? [<Row key={`${vk}:r-none`} level={6} label={a.empty} icon={null} muted />]
 					: roles.map((r: any) => (
-						<Row key={`${vk}:r:${r.name}`} level={7} label={r.extends ? `${r.name} · extends ${r.extends}` : r.name} icon={<Icons.roles />}
+						<Row key={`${vk}:r:${r.name}`} level={6} label={r.extends ? `${r.name} · extends ${r.extends}` : r.name} icon={<Icons.roles />}
 							onOpen={admin?.onOpenElement ? () => admin.onOpenElement!(schema, { section: 'roles', view: view.name, name: r.name }) : undefined} />
 					))))
 			}
@@ -561,19 +572,19 @@ export const Explorer: React.FC<ExplorerProps> = ({ refresh, onRefreshSchema, sc
 	const entityRows = (schema: string): React.ReactNode[] => {
 		const domain = domains[schema]
 		if (domain === undefined) return []
-		if (typeof domain === 'string') return [<Row key="e-status" level={5} label={domain} icon={null} muted />]
+		if (typeof domain === 'string') return [<Row key="e-status" level={4} label={domain} icon={null} muted />]
 		const filter = filters[schema] ?? ''
 		const found = filterEntities(domain.entities, filter)
 		const head = (
-			<div key="e-filter" className="lw-tree-filter" style={{ paddingLeft: 6 + 5 * INDENT }}>
+			<div key="e-filter" className="lw-tree-filter" style={{ paddingLeft: 6 + 4 * INDENT }}>
 				<input type="search" value={filter} placeholder={m.filterEntities} aria-label={m.filterEntities} spellCheck={false}
 					onChange={e => setFilters(f => ({ ...f, [schema]: e.target.value }))}
 					onKeyDown={e => { if (e.key === 'Escape') setFilters(f => ({ ...f, [schema]: '' })) }} />
 				{filter.trim() !== '' && <span className="lw-type" role="status">{format(m.matchesOf, { n: found.length, total: domain.entities.length })}</span>}
 			</div>
 		)
-		if (found.length === 0) return [head, <Row key="e-none" level={5} label={m.noMatches} icon={null} muted />]
-		return [head, ...found.flatMap(({ entity, properties, relations }) => entityNode(schema, entity, 5, 'entity', undefined, { properties, relations }))]
+		if (found.length === 0) return [head, <Row key="e-none" level={4} label={m.noMatches} icon={null} muted />]
+		return [head, ...found.flatMap(({ entity, properties, relations }) => entityNode(schema, entity, 4, 'entity', undefined, { properties, relations }))]
 	}
 
 	const folders = (schema: string) => folderPaths(state.items, schema)
@@ -645,63 +656,71 @@ export const Explorer: React.FC<ExplorerProps> = ({ refresh, onRefreshSchema, sc
 							{expanded.has(key) && (
 								<>
 									{s.pending && <div className="lw-schema-reason lw-schema-pending" role="note" style={{ paddingLeft: 6 + 2 * INDENT + 22 }}>{m.schemaPending}: {s.pending}</div>}
-									<Row level={2} label={a.metadata} icon={<Icons.metadata />} expanded={expanded.has(k('md'))} onToggle={unfold('md')} />
-									{expanded.has(k('md')) && (
+									{admin?.can.applicationRead && admin.onOpenElement && (
+										<Row level={2} label={a.application} icon={<Icons.application />} onOpen={() => admin.onOpenElement!(s.path, { section: 'application' })} />
+									)}
+									<Row level={2} label={a.domain} icon={<Icons.domain />} expanded={expanded.has(k('d'))} onToggle={unfold('d', () => loadDomain(s.path))}
+										onOpen={() => onOpenDomain(s.path)} title={`${m.domainYaml} — ${m.readOnly}`} />
+									{expanded.has(k('d')) && (
 										<>
-											{schemaFileRow(s.path, 3)}
-											<Row level={3} label={a.domain} icon={<Icons.domain />} expanded={expanded.has(k('d'))} onToggle={unfold('d', () => loadDomain(s.path))}
-												onOpen={() => onOpenDomain(s.path)} title={`${m.domainYaml} — ${m.readOnly}`} />
-											{expanded.has(k('d')) && (
+											{/* the abstract ones first: the entities extend them */}
+											{/* from the completed domain (λORM ≥ 5: domain.abstracts, no schemaRead needed), else from the lambdaORM.yaml */}
+											{((typeof domainInfo === 'object' && Array.isArray(domainInfo.abstracts) && domainInfo.abstracts.length > 0) || (admin?.can.domainRead && admin.loadSchemaDoc && admin.onOpenElement)) && (
 												<>
-													{/* the abstract ones first: the entities extend them */}
-													{/* from the completed domain (λORM ≥ 5: domain.abstracts, no schemaRead needed), else from the lambdaORM.yaml */}
-													{((typeof domainInfo === 'object' && Array.isArray(domainInfo.abstracts) && domainInfo.abstracts.length > 0) || (admin?.can.domainRead && admin.loadSchemaDoc && admin.onOpenElement)) && (
-														<>
-															<Row level={4} label={a.abstracts} icon={<Icons.entity />} expanded={expanded.has(k('ab'))}
-																onToggle={unfold('ab', () => { loadDomain(s.path); if (admin?.loadSchemaDoc) loadDoc(s.path) })}
-																actions={canWrite && admin?.onOpenElement ? <Action label={format(a.newNamed, { name: a.abstracts })} onClick={() => admin.onOpenElement!(s.path, { section: 'abstracts' })}><Icons.plus /></Action> : null} />
-															{expanded.has(k('ab')) && abstractRows(s.path, doc, 5)}
-														</>
-													)}
-													<Row level={4} label={m.entities} icon={<Icons.entity />} expanded={expanded.has(k('e'))}
-														onToggle={unfold('e', () => loadDomain(s.path))} actions={newOf(s.path, 'entities')} />
-													{expanded.has(k('e')) && entityRows(s.path)}
-													<Row level={4} label={a.enums} icon={<Icons.enums />} expanded={expanded.has(k('n'))}
-														onToggle={unfold('n', () => loadDomain(s.path))} actions={newOf(s.path, 'enums')} />
-													{expanded.has(k('n')) && elementRows(s.path, 'enums', enums, 5)}
+													<Row level={3} label={a.abstracts} icon={<Icons.entity />} expanded={expanded.has(k('ab'))}
+														onToggle={unfold('ab', () => { loadDomain(s.path); if (admin?.loadSchemaDoc) loadDoc(s.path) })}
+														actions={canWrite && admin?.onOpenElement ? <Action label={format(a.newNamed, { name: a.abstracts })} onClick={() => admin.onOpenElement!(s.path, { section: 'abstracts' })}><Icons.plus /></Action> : null} />
+													{expanded.has(k('ab')) && abstractRows(s.path, doc, 4)}
 												</>
 											)}
-											{admin?.can.applicationRead && admin.onOpenElement && (
-												<Row level={3} label={a.application} icon={<Icons.application />} onOpen={() => admin.onOpenElement!(s.path, { section: 'application' })} />
-											)}
-											{admin?.can.infrastructureRead && admin.loadSchemaDoc && (
+											<Row level={3} label={m.entities} icon={<Icons.entity />} expanded={expanded.has(k('e'))}
+												onToggle={unfold('e', () => loadDomain(s.path))} actions={newOf(s.path, 'entities')} />
+											{expanded.has(k('e')) && entityRows(s.path)}
+											<Row level={3} label={a.enums} icon={<Icons.enums />} expanded={expanded.has(k('n'))}
+												onToggle={unfold('n', () => loadDomain(s.path))} actions={newOf(s.path, 'enums')} />
+											{expanded.has(k('n')) && elementRows(s.path, 'enums', enums, 4)}
+										</>
+									)}
+									{((admin?.can.infrastructureRead && admin.loadSchemaDoc) || admin?.can.configRead || (admin?.can.stateRead && admin.loadFiles) || (admin?.can.sourceCodeRead && admin.loadFiles)) && (
+										<Row level={2} label={a.infrastructure} icon={<Icons.infrastructure />} expanded={expanded.has(k('i'))} onToggle={unfold('i', () => loadDoc(s.path))} />
+									)}
+									{expanded.has(k('i')) && admin?.can.configRead && (
+										<>
+											{/* the configuration files: the lambdaORM.yaml and the file of each project of its application */}
+											<Row level={3} label={a.config} icon={<Icons.config />} expanded={expanded.has(k('cf'))} onToggle={unfold('cf', () => loadDoc(s.path))} />
+											{expanded.has(k('cf')) && (
 												<>
-													<Row level={3} label={a.infrastructure} icon={<Icons.infrastructure />} expanded={expanded.has(k('i'))} onToggle={unfold('i', () => loadDoc(s.path))} />
-													{expanded.has(k('i')) && (['mappings', 'sources', 'stages'] as const).flatMap(section => [
-														<Row key={section} level={4} label={a[section]} icon={section === 'mappings' ? <Icons.mappings /> : section === 'sources' ? <Icons.sources /> : <Icons.stages />} expanded={expanded.has(k(section))}
-															onToggle={unfold(section, () => loadDoc(s.path))} actions={newOf(s.path, section)} />,
-														...(expanded.has(k(section)) ? (doc === undefined ? [<Row key={`${section}-loading`} level={5} label={m.loading} icon={null} muted />] : elementRows(s.path, section, namesIn(doc?.infrastructure?.[section]), 5)) : [])
-													])}
-													{expanded.has(k('i')) && viewRows(s.path, doc, k, unfold, () => loadDoc(s.path))}
-													{expanded.has(k('i')) && admin.onOpenElement && (
-														<Row level={4} label={a.variables} icon={<Icons.variables />} onOpen={() => admin.onOpenElement!(s.path, { section: 'variables' })} />
-													)}
+													{schemaFileRow(s.path, 4)}
+													{projectFileRows(s.path, doc, 4)}
 												</>
 											)}
 										</>
 									)}
-									{admin?.can.stateRead && admin.loadFiles && (
+									{expanded.has(k('i')) && admin?.can.infrastructureRead && admin.loadSchemaDoc && (
 										<>
-											<Row level={2} label={a.state} icon={<Icons.state />} expanded={expanded.has(k('st'))} onToggle={unfold('st')} />
-											{expanded.has(k('st')) && <Row level={3} label={a.data} icon={<Icons.data />} expanded={expanded.has(k('da'))} onToggle={unfold('da', () => loadFolder(s.path, 'data'))} />}
+											{(['mappings', 'sources', 'stages'] as const).flatMap(section => [
+												<Row key={section} level={3} label={a[section]} icon={section === 'mappings' ? <Icons.mappings /> : section === 'sources' ? <Icons.sources /> : <Icons.stages />} expanded={expanded.has(k(section))}
+													onToggle={unfold(section, () => loadDoc(s.path))} actions={newOf(s.path, section)} />,
+												...(expanded.has(k(section)) ? (doc === undefined ? [<Row key={`${section}-loading`} level={4} label={m.loading} icon={null} muted />] : elementRows(s.path, section, namesIn(doc?.infrastructure?.[section]), 4)) : [])
+											])}
+											{viewRows(s.path, doc, k, unfold, () => loadDoc(s.path))}
+											{admin.onOpenElement && (
+												<Row level={3} label={a.variables} icon={<Icons.variables />} onOpen={() => admin.onOpenElement!(s.path, { section: 'variables' })} />
+											)}
+										</>
+									)}
+									{expanded.has(k('i')) && admin?.can.stateRead && admin.loadFiles && (
+										<>
+											<Row level={3} label={a.state} icon={<Icons.state />} expanded={expanded.has(k('st'))} onToggle={unfold('st')} />
+											{expanded.has(k('st')) && <Row level={4} label={a.data} icon={<Icons.data />} expanded={expanded.has(k('da'))} onToggle={unfold('da', () => loadFolder(s.path, 'data'))} />}
 											{expanded.has(k('st')) && expanded.has(k('da')) && fileRows(s.path, 'data', 4)}
 										</>
 									)}
-									{admin?.can.sourceCodeRead && admin.loadFiles && (
+									{expanded.has(k('i')) && admin?.can.sourceCodeRead && admin.loadFiles && (
 										<>
-											<Row level={2} label={a.sourceCode} icon={<Icons.src />} expanded={expanded.has(k('sc'))} onToggle={unfold('sc', () => loadFolder(s.path, 'src'))}
+											<Row level={3} label={a.sourceCode} icon={<Icons.src />} expanded={expanded.has(k('sc'))} onToggle={unfold('sc', () => loadFolder(s.path, 'src'))}
 												actions={admin.can.sourceCodeWrite && admin.api ? <Action label={`${a.build}: ${s.path || '/'}`} onClick={() => setBuilding({ schema: s.path })}><Icons.code /></Action> : null} />
-											{expanded.has(k('sc')) && codeRows(s.path, 3, k, unfold)}
+											{expanded.has(k('sc')) && codeRows(s.path, 4, k, unfold)}
 										</>
 									)}
 									<Row level={2} label={a.projects} icon={<Icons.projects />} expanded={expanded.has(k('p'))} onToggle={unfold('p')}
