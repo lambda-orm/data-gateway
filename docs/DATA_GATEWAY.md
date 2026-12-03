@@ -1084,6 +1084,8 @@ Un workspace se nombra por su ruta en **un** segmento, codificada: `iot%2Fv1` (`
 | `DELETE` | `/admin/workspaces/{ruta}?confirm={ruta}` | lo mueve a `<workspacePath>/.trash/<ruta>-<fecha>` (no borra nada) | `schema.admin` |
 | `GET` | `/admin/workspaces/{ruta}/schema` | `{ text, version }` del `lambdaORM.yaml`, `ETag` (sin `config.read`, solo las secciones que puede leer) | algún `.read` de sección |
 | `PUT` | `/admin/workspaces/{ruta}/schema` | `{ text }` con `If-Match: <version>`: lo valida y lo escribe atómico | `config.write` |
+| `GET` | `/admin/workspaces/{ruta}/project-file?file=` | el archivo de un proyecto de la aplicación (λORM ≥ 6, `application.projects[].file`): `{ path, project, text, version }` (+ `ETag`); solo uno que el `lambdaORM.yaml` declara, dentro del workspace y en YAML o JSON (otro, `404`) | `config.read` |
+| `PUT` | `/admin/workspaces/{ruta}/project-file?file=` | `{ text }` con `If-Match: <version>`: YAML con el `name` de su proyecto; `412` con el texto actual si cambió. El monitor recarga el schema cuando cambia el archivo de uno de sus proyectos | `config.write` |
 | `PATCH` | `/admin/workspaces/{ruta}/schema` | un cambio de un elemento (un formulario, §11.4): `{ op, at, value?, to?, expected? }` | el `.write` de la sección de `at` (`domain/…` → `domain.write`; el nombre o la descripción, `config.write`) |
 | `POST` | `/admin/workspaces/{ruta}/references` | `{ at }` → quién usa ese elemento (antes de eliminarlo) | el `.read` de la sección de `at` |
 | `GET` | `/admin/workspaces/{ruta}/variables` | las variables de las conexiones (§11.5): cuáles define el `.env` y quién las usa; **nunca su valor** | `infrastructure.read` |

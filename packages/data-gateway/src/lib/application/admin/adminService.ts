@@ -11,6 +11,7 @@ import { applyPatch, elementAt, PatchError, referencesOf, SchemaPatch } from '..
 import { jsonDiff } from '../../domain/admin/jsonPatch'
 import { SchemaChange, ulid } from '@lambdaorm/base'
 import { lineDiff } from '../../domain/admin/lineDiff'
+import { projectFilesOf } from '../../domain/admin/projectFiles'
 import { dotEnvNames, editDotEnv, schemaVariables, VARIABLE_NAME } from '../../domain/admin/dotEnv'
 import { EXPRESSION_CONTEXTS, ExpressionVariable } from '../../domain/admin/expressions'
 import { StageRouting, stageRoutingOf } from '../../domain/admin/stageRouting'
@@ -399,6 +400,69 @@ export class AdminService {
 		if (typeof text !== 'string') throw badRequest('ValidationError', 'text is required (the lambdaORM.yaml)')
 		const issues = await this.validator.validate(text)
 		return { valid: !issues.some(i => i.severity === 'error'), issues }
+	}
+
+	/**
+	 * The file of a project of the application (λORM ≥ 6, application.projects[].file): only one the lambdaORM.yaml
+	 * declares, inside the workspace, in YAML or JSON. With config.read, as the lambdaORM.yaml.
+	 */
+	public async readProjectFile (principal: Principal, path: string, file: unknown): Promise<{ path: string, project: string, text: string, version: string }> {
+		this.require(principal, 'config.read', path)
+		const workspace = this.workspaceOf(path)
+		const project = await this.projectFile(workspace, path, file)
+		const read = await this.store.read(workspace, project.file)
+		if (!read) throw notFound(`${project.file}, the file of the project ${project.name}, is not in "${path || '/'}"`)
+		return { path: project.file, project: project.name, text: read.text, version: read.version }
+	}
+
+	/**
+	 * Replaces the file of a project if it is still the version read (ifMatch); it must be YAML (or JSON) with the name
+	 * of its project. The schema is reloaded by the monitor (it watches the files of the projects too); what λORM finds
+	 * wrong in it, the schema says when it loads.
+	 */
+	public async writeProjectFile (principal: Principal, path: string, file: unknown, text: unknown, ifMatch: string | undefined): Promise<{ path: string, version: string }> {
+		this.require(principal, 'config.write', path)
+		if (typeof text !== 'string') throw badRequest('ValidationError', 'text is required (the file of the project)')
+		if (!ifMatch) throw new GatewayError(428, 'PreconditionRequiredError', 'say which version it changes: If-Match with the version read')
+		if (Buffer.byteLength(text) > this.options.maxFileBytes) throw new GatewayError(413, 'PayloadTooLargeError', `the file is larger than admin.maxFileBytes (${this.options.maxFileBytes})`)
+		const workspace = this.workspaceOf(path)
+		const project = await this.projectFile(workspace, path, file)
+		let content: any
+		try { content = this.yaml.parse(text) } catch (error: any) { throw badRequest('ValidationError', `${project.file} is not YAML: ${error?.message ?? error}`) }
+		if (content?.name !== project.name) throw badRequest('ValidationError', `${project.file} is the project ${project.name}: its name must be ${project.name}`)
+		let before: string | undefined
+		const version = await this.store.withLock(workspace, async () => {
+			try {
+				before = (await this.store.read(workspace, project.file))?.text
+				return await this.store.write(workspace, project.file, text, ifMatch)
+			} catch (error) {
+				if (error instanceof VersionConflict) {
+					const current = await this.store.read(workspace, project.file)
+					throw preconditionFailed(`${project.file} of "${path}" changed since it was read`, { version: current?.version, text: current?.text, changedBy: await this.changedBy(workspace, project.file) })
+				}
+				throw error
+			}
+		})
+		this.audit(principal, 'wrote', `${path}/${project.file}`)
+		await this.changed(principal, path, workspace, {
+			kind: 'schema.write',
+			target: project.file,
+			diff: before === undefined ? undefined : this.diffOf(before, text),
+			version: { before: ifMatch.slice(0, 16), after: version.slice(0, 16) }
+		})
+		return { path: project.file, version }
+	}
+
+	/** a file of a project the lambdaORM.yaml of the workspace declares */
+	private async projectFile (workspace: string, path: string, file: unknown): Promise<{ name: string, file: string }> {
+		if (typeof file !== 'string' || !file.trim()) throw badRequest('ValidationError', 'file is required (the file of a project, as application.projects[].file says it)')
+		const schema = await this.store.read(workspace, SCHEMA_FILE)
+		let doc: unknown
+		try { doc = this.yaml.parse(schema?.text ?? '') } catch { doc = undefined }
+		const wanted = file.replace(/^\.\//, '')
+		const found = projectFilesOf(doc).find(p => p.file === wanted)
+		if (!found) throw notFound(`"${file}" is not the file of a project of "${path || '/'}" (application.projects[].file of its ${SCHEMA_FILE})`)
+		return found
 	}
 
 	/**

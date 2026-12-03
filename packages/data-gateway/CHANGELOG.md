@@ -23,6 +23,10 @@ project (`type: query`, `listener`, `task`).
   `bulkInsert` of a `text` on PostgreSQL goes with parameters (it went into the sentence without quotes).
 - **The structure of a source** (`GET …/sources/{source}/structure`) says the schema of the database it read
   (`dbSchema`).
+- **The files of the projects** (`application.projects[].file`): `GET` and `PUT /admin/workspaces/{schema}/project-file?file=`
+  read and write the file of a project the `lambdaORM.yaml` declares (`config.read`, `config.write`, the version read
+  as `If-Match`), and the monitor of the workspaces reloads the schema when one of them changes (it watched only the
+  `lambdaORM.yaml` and the `.env`).
 
 The source view, with `@lambdaorm/base` 4.5.0 and `@lambdaorm/lib` 5.4.0 (`docs/SOURCE.md`):
 

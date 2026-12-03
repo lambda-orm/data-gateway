@@ -103,6 +103,18 @@ export const adminRouter = (admin: AdminService, authenticate: express.RequestHa
 		res.setHeader('ETag', `"${result.version}"`)
 		return result
 	}))
+	// the file of a project of the application (λORM ≥ 6): ?file=projects/crm.yaml, as application.projects[].file says it
+	router.get('/workspaces/:schema/project-file', handle(async (req, res) => {
+		const file = await admin.readProjectFile(principal(res), schemaParam(req.params.schema), req.query.file)
+		res.setHeader('ETag', `"${file.version}"`)
+		return file
+	}))
+	router.put('/workspaces/:schema/project-file', handle(async (req, res) => {
+		const ifMatch = (req.header('if-match') ?? '').replace(/^W\//, '').replace(/^"|"$/g, '') || req.body?.version
+		const result = await admin.writeProjectFile(principal(res), schemaParam(req.params.schema), req.query.file ?? req.body?.file, req.body?.text, ifMatch)
+		res.setHeader('ETag', `"${result.version}"`)
+		return result
+	}))
 	router.patch('/workspaces/:schema/schema', handle(async (req, res) => {
 		const result = await admin.patchSchema(principal(res), schemaParam(req.params.schema), req.body ?? {})
 		res.setHeader('ETag', `"${result.version}"`)
