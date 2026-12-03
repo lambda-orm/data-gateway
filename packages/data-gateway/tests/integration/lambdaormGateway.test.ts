@@ -1,7 +1,6 @@
-// What the gateway needs of λORM beyond the source view, as seen using it (docs/pending/PENDINGS.md §2, checked on lib 5.4.0):
-// on SQLjs in memory, and on PostgreSQL with DATA_GATEWAY_TEST_POSTGRES (see commands.test.ts). A test.failing is open
-// in core (G1–G7 of core docs/pending/GATEWAY_PENDINGS.md): when core fixes it, it fails here and becomes a plain
-// test, and the gateway drops what it does meanwhile.
+// What the gateway needs of λORM beyond the source view, as seen using it: found missing in lib 5.4 (G1–G7), fixed in
+// core and released in lib 6.1 (core docs/info/FEATURES.md §31). Kept as the gateway's own check of what it relies on:
+// on SQLjs in memory, and on PostgreSQL with DATA_GATEWAY_TEST_POSTGRES (see commands.test.ts).
 import fs from 'fs'
 import os from 'os'
 import path from 'path'
@@ -51,10 +50,7 @@ const SOURCES: [string, () => Promise<{ dialect: string, connection: unknown }>]
 		: [])
 ]
 
-/** open in core (docs/pending/PENDINGS.md §2, core docs/pending/GATEWAY_PENDINGS.md): test.failing on these dialects */
-const open = (...dialects: string[]) => (dialect: string) => dialects.includes(dialect) ? test.failing : test
-
-describe.each(SOURCES)('λORM for the gateway on %s', (dialect, sourceOf) => {
+describe.each(SOURCES)('λORM for the gateway on %s', (_dialect, sourceOf) => {
 	let orm: Orm
 	beforeAll(async () => {
 		const source = await sourceOf()
@@ -71,14 +67,14 @@ describe.each(SOURCES)('λORM for the gateway on %s', (dialect, sourceOf) => {
 
 	// PostgreSQL's bulkInsert writes a text property into the sentence as it comes, without quotes: it fails, and a value
 	// with SQL in it runs as SQL
-	open('PostgreSQL')(dialect)('G1 bulkInsert of a text property', async () => {
+	test('G1 bulkInsert of a text property', async () => {
 		await orm.execute('Notes.bulkInsert()', [{ id: 30, body: "it's" }, { id: 31, body: 'b) --' }])
 		const rows = await orm.execute('Notes.filter(p => p.id >= 30 && p.id < 40).sort(p => p.id).map(p => p.body)')
 		expect(rows.map((r: any) => r.body)).toEqual(["it's", 'b) --'])
 	})
 
 	// the gateway's state keeps JSON in text properties; one with a date inside came back as "Invalid DateTime"
-	open('SQLjs', 'PostgreSQL')(dialect)('G2 a text with a date inside reads back as it was written', async () => {
+	test('G2 a text with a date inside reads back as it was written', async () => {
 		const body = JSON.stringify({ at: '2026-11-26T10:00:00.000Z' })
 		await orm.execute('Notes.update(p => ({ body: body })).filter(p => p.id == id)', { id: 3, body })
 		const [row] = await orm.execute('Notes.filter(p => p.id == id).map(p => p.body)', { id: 3 })
@@ -86,24 +82,24 @@ describe.each(SOURCES)('λORM for the gateway on %s', (dialect, sourceOf) => {
 	})
 
 	// the gateway writes the page of a list into the text of the query (outboxDestinations.ts)
-	open('SQLjs', 'PostgreSQL')(dialect)('G3 .page() takes variables', async () => {
+	test('G3 .page() takes variables', async () => {
 		const rows = await orm.execute('Notes.sort(p => p.id).page(page, size)', { page: 1, size: 2 })
 		expect(rows.map((r: any) => r.id)).toEqual([1, 2])
 	})
 
 	// the gateway writes isNull(p.revokedAt) (ormState.ts)
-	open('SQLjs', 'PostgreSQL')(dialect)('G4 p.x == null finds the nulls', async () => {
-		const rows = await orm.execute('Notes.filter(p => p.closedAt == null).sort(p => p.id).map(p => p.id)')
+	test('G4 p.x == null finds the nulls', async () => {
+		const rows = await orm.execute('Notes.filter(p => p.closedAt == null && p.id < 10).sort(p => p.id).map(p => p.id)')
 		expect(rows.map((r: any) => r.id)).toEqual([1, 3])
 	})
 
-	open('SQLjs', 'PostgreSQL')(dialect)('G5 a property named context arrives in the data of an insert', async () => {
+	test('G5 a property named context arrives in the data of an insert', async () => {
 		await orm.execute('Notes.insert()', { id: 10, body: 'ctx', context: 'mine' })
 		const [row] = await orm.execute('Notes.filter(p => p.id == id).map(p => p.context)', { id: 10 })
 		expect(row?.context).toBe('mine')
 	})
 
-	open('SQLjs', 'PostgreSQL')(dialect)('G6 year() in a map groups by the year', async () => {
+	test('G6 year() in a map groups by the year', async () => {
 		const rows = await orm.execute('Notes.filter(p => p.id < 4).map(p => ({ year: year(p.placedAt), n: count(1) })).sort(p => p.year)')
 		expect(rows.map((r: any) => [Number(r.year), Number(r.n)])).toEqual([[2024, 2], [2025, 1]])
 	})
@@ -118,7 +114,7 @@ describe.each(SOURCES)('λORM for the gateway on %s', (dialect, sourceOf) => {
 
 describe('λORM for the gateway on SQLjs with a file', () => {
 	// the gateway's state on SQLjs with { file }: a write must be in the file without waiting for end() (a crash lost it)
-	test.failing('G7 a write is in the file before end()', async () => {
+	test('G7 a write is in the file before end()', async () => {
 		const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'lambdaorm-sqljs-')), 'state.sqlite')
 		const orm = new Orm()
 		await orm.init(schema('SQLjs', { file }) as any, true)

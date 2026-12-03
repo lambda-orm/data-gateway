@@ -409,7 +409,7 @@ export class HttpTransport implements Transport {
 		router.post('/parameters', this.handle((req, ctx) => gw.parameters(ctx, body(req))))
 		router.post('/plan', this.handle((req, ctx) => gw.plan(ctx, body(req))))
 		router.post('/execute', this.handle((req, ctx) => gw.execute(ctx, body(req)), true))
-		// the queries of application.queries, by their name (docs/NAMED_QUERIES.md)
+		// the queries of the projects of the application, by their name (docs/NAMED_QUERIES.md)
 		router.get('/queries', this.handle((_req, ctx) => gw.queries(ctx)))
 		router.get('/approvals/:id', this.handle((req, ctx) => gw.approval(ctx, String(req.params.id))))
 		// the files of some properties (docs/FILES_AND_PANELS.md): URLs signed for the storage, never the bytes

@@ -34,7 +34,7 @@ public final class SubscribeTarget {
 	}
 
 	/**
-	 * @param name a query of application.queries
+	 * @param name a query of the projects of the application ({@code <project>.<query>})
 	 * @param data its parameters, or null
 	 * @return its result, now and when it changes
 	 */

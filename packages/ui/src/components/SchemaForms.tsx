@@ -349,13 +349,13 @@ export const SchemaForms: React.FC<SchemaFormsProps> = ({ admin, theme, schema, 
 		await load()
 	})
 
-	// the application section, as YAML (start tasks, listeners)
+	// the application section, as YAML: its projects (λORM ≥ 6)
 	const [appText, setAppText] = useState<string>()
 	const appRead = doc?.application
 	useEffect(() => { if (showApplication && appText === undefined && doc) setAppText(appRead === undefined ? '' : toYaml(appRead)) }, [doc, showApplication])
 	const saveApplication = () => attempt(async () => {
 		const value = appText?.trim() ? fromYaml(appText) : undefined
-		if (value !== undefined && (typeof value !== 'object' || Array.isArray(value))) throw new Error('application is an object (start, listeners)')
+		if (value !== undefined && (typeof value !== 'object' || Array.isArray(value))) throw new Error('application is an object (projects)')
 		await admin.patchSchema(schema, value === undefined ? { op: 'remove', at: ['application'], expected: appRead } : { op: 'set', at: ['application'], value, expected: appRead })
 		setNotice(m.saved)
 		setEditing(false)

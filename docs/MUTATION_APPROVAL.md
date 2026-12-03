@@ -34,7 +34,7 @@ authentication:
 
 ## 3. El agente
 
-- `orm_execute` con una escritura, `query_<name>` de una consulta que escribe y `orm_execute_script` (un script puede
+- `orm_execute` con una escritura, `query_<proyecto>__<consulta>` de una consulta que escribe y `orm_execute_script` (un script puede
   escribir y no se sabe antes) responden **al instante**: `{ "approval": "a-123", "status": "pending", "expiresAt" }`
   con un texto que le dice al modelo que espera a una persona.
 - La herramienta `approval_status { id }` dice si está `pending`, `approved` (con su resultado), `rejected` (con el

@@ -6,7 +6,25 @@ All notable changes to this project will be documented in this file.
 
 ### Unreleased
 
-With `@lambdaorm/base` 4.5.0 and `@lambdaorm/lib` 5.4.0 (the source view: `docs/SOURCE.md`).
+With `@lambdaorm/base` 5.1.0 and `@lambdaorm/lib` 6.1.0, the next major (7.0.0). **Breaking:** λORM 6 makes the
+application of a schema a list of **projects** (`application.projects`, λORM's `docs/info/APPLICATION.md`):
+`application.queries`, `listeners`, `start` and `end` are gone (a schema with them doesn't load), and are elements of a
+project (`type: query`, `listener`, `task`).
+
+- **The named queries are the queries of the projects**, by their full name `<project>.<query>`:
+  `GET /queries`, `POST /queries/Northwind.customersOf`, `queries.execute` on WebSocket, and on MCP the tool
+  `query_<project>__<query>` (`query_Northwind__customersOf`: a tool name has no dots). The limits of
+  `orm.schemas[].queries`, subscriptions to a query and the approvals go by that full name.
+- The workspaces of the repository (`config/northwind`, `config/collections`, the dev seed, the conformance suite, the
+  ilusor-cloud lab) have their queries, listeners and tasks in a project.
+- What λORM 6.1 fixed of what the gateway found (λORM's `docs/info/FEATURES.md` §31): the gateway checks the
+  connections of its sources with `orm.checkConnections`, listens with `orm.onDataChange` and reads the outbox with
+  `orm.outbox`, all on `IOrm` (no casts); its state reads the pages with variables and the nulls with `== null`; a
+  `bulkInsert` of a `text` on PostgreSQL goes with parameters (it went into the sentence without quotes).
+- **The structure of a source** (`GET …/sources/{source}/structure`) says the schema of the database it read
+  (`dbSchema`).
+
+The source view, with `@lambdaorm/base` 4.5.0 and `@lambdaorm/lib` 5.4.0 (`docs/SOURCE.md`):
 
 - **The commands of one source:** `fetch`, `push`, `drop`, `pull`, `introspect` and `incorporate` take `source` and
   `entities` (λORM's `QueryOptions.sources`/`entities`): only that source of the stage, and those entities, are read

@@ -2,6 +2,8 @@
 
 ### Unreleased
 
+- For data-gateway 7.0 (λORM 6): the YAML of **Application** completes the projects (`projects`, their elements by
+  type) and its **Help** opens the page of the application in the wiki (`@lambdaorm/ui`).
 - The build of the code has only the language `node`: `client-node` was the code for `@lambdaorm/client`, which no
   longer exists (`@lambdaorm/ui`).
 - **The view of a source** (`docs/SOURCE.md`, `@lambdaorm/ui`): a source of the explorer opens with two tabs.

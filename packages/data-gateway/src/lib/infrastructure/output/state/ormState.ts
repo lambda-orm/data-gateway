@@ -11,8 +11,7 @@ import { viewColumn, viewsOf } from '../session/sessionStores'
 import { AccessKind, AccessStorePort, ConfigArea, ConfigChange, SettingStorePort, StoredAccessItem, StoredSetting } from '../../../application/ports/output/statePorts'
 
 const text = (name: string, length: number, required = false) => ({ name, type: 'string', length, ...(required ? { required: true } : {}) })
-// a string without a length (TEXT): λORM (still 5.4) reads a type text that has a date inside as a date ("Invalid DateTime";
-// core docs/pending/GATEWAY_PENDINGS.md G2)
+// a string without a length: TEXT in the databases (the JSON of the state)
 const long = (name: string) => ({ name, type: 'string' })
 const TIME = 30
 
@@ -111,8 +110,7 @@ export const systemSchema = (dialect: string, connection: unknown, stateDir: str
 		}],
 		sources: [{ name: 'state', dialect, mapping: 'state', connection: connectionOf(dialect, connection) }],
 		stages: [{ name: 'state', sources: [{ name: 'state' }] }]
-	},
-	application: { start: [], listeners: [] }
+	}
 })
 
 /** A URL of the connection as the driver of its dialect takes it */
@@ -126,9 +124,8 @@ const connectionOf = (dialect: string, connection: unknown): unknown => {
 const json = (value: unknown): string | null => value === undefined || value === null ? null : JSON.stringify(value)
 const parse = <T> (value: unknown): T | undefined => typeof value === 'string' && value !== '' ? JSON.parse(value) as T : undefined
 
-/** λORM takes the numbers of page() only as literals (a variable gives NaN): an integer, checked, in the text */
-// the page in the text of the query: .page() of λORM doesn't take variables (core docs/pending/GATEWAY_PENDINGS.md G3)
-const page = (limit: number): string => `.page(1, ${Math.max(1, Math.trunc(Number(limit)) || 1)})`
+/** the rows of the first page, at least one: page() of λORM takes the variable `rows` (lib ≥ 6.1) */
+const firstRows = (limit: number): number => Math.max(1, Math.trunc(Number(limit)) || 1)
 
 /** The λORM of the state: one per source in a process, started (and its tables pushed) on the first use */
 export class OrmState {
@@ -227,10 +224,9 @@ export class OrmSessionStore implements SessionStorePort {
 	}
 
 	public async active (credential?: string): Promise<Session[]> {
-		// isNull(): p.x == null doesn't find the nulls in λORM (core docs/pending/GATEWAY_PENDINGS.md G4)
 		const rows = credential === undefined
-			? await this.state.execute('Sessions.filter(p => isNull(p.revokedAt))')
-			: await this.state.execute('Sessions.filter(p => isNull(p.revokedAt) && p.credential == credential)', { credential })
+			? await this.state.execute('Sessions.filter(p => p.revokedAt == null)')
+			: await this.state.execute('Sessions.filter(p => p.revokedAt == null && p.credential == credential)', { credential })
 		return rows.map((r: any) => sessionOf(r)!)
 	}
 
@@ -240,7 +236,7 @@ export class OrmSessionStore implements SessionStorePort {
 	}
 
 	public async revoke (id: string, by: string, at: string): Promise<void> {
-		await this.state.execute('Sessions.update(p => ({ revokedAt: at, revokedBy: by })).filter(p => p.id == id && isNull(p.revokedAt))', { id, by, at })
+		await this.state.execute('Sessions.update(p => ({ revokedAt: at, revokedBy: by })).filter(p => p.id == id && p.revokedAt == null)', { id, by, at })
 	}
 
 	public async setActivity (id: string, activity: { schema?: string, tab?: string }): Promise<void> {
@@ -305,8 +301,8 @@ export class OrmApprovalStore implements ApprovalStorePort {
 
 	public async list (schema: string, status: ApprovalStatus | undefined, limit: number): Promise<Approval[]> {
 		const rows = status
-			? await this.state.execute('Approvals.filter(p => p.schemaPath == schema && p.status == status).sort(p => desc(p.createdAt))' + page(limit), { schema, status })
-			: await this.state.execute('Approvals.filter(p => p.schemaPath == schema).sort(p => desc(p.createdAt))' + page(limit), { schema })
+			? await this.state.execute('Approvals.filter(p => p.schemaPath == schema && p.status == status).sort(p => desc(p.createdAt)).page(1, rows)', { schema, status, rows: firstRows(limit) })
+			: await this.state.execute('Approvals.filter(p => p.schemaPath == schema).sort(p => desc(p.createdAt)).page(1, rows)', { schema, rows: firstRows(limit) })
 		return rows.map((r: any) => parse<Approval>(r.body)!)
 	}
 
@@ -385,8 +381,8 @@ export class OrmAccessStore implements AccessStorePort, SettingStorePort {
 	}
 
 	public async changes (limit: number): Promise<ConfigChange[]> {
-		const rows = await this.state.execute('ConfigChanges.sort(p => desc(p.changedAt))' + page(limit))
-		return rows.map((r: any) => ({
+		const found = await this.state.execute('ConfigChanges.sort(p => desc(p.changedAt)).page(1, rows)', { rows: firstRows(limit) })
+		return found.map((r: any) => ({
 			id: r.id, area: r.area, key: r.changeKey, ...(r.before ? { before: parse(r.before) } : {}), ...(r.after ? { after: parse(r.after) } : {}),
 			by: r.changedBy, at: r.changedAt, ...(r.reason ? { reason: r.reason } : {})
 		}))

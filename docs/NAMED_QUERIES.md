@@ -1,5 +1,12 @@
 # Consultas con nombre y guardrails de MCP (G7)
 
+> **Desde la gateway 7.0.0 (λORM lib 6, `docs/info/APPLICATION.md` de core):** las consultas son las de los **proyectos**
+> de la aplicación (`application.projects`, elementos `type: query` con `body`), por su nombre completo
+> `<proyecto>.<consulta>` (`Northwind.customersOf`): `GET /queries`, `POST /queries/Northwind.customersOf`, y en MCP la
+> herramienta `query_<proyecto>__<consulta>` (`query_Northwind__customersOf`: un nombre de herramienta no tiene puntos).
+> Los límites de `orm.schemas[].queries` van por ese nombre completo. Lo que sigue se escribió con `application.queries`
+> (λORM 5), que ya no existe.
+
 > **Estado (2026-11-25): decisiones de §7 cerradas (las recomendadas, el usuario); fases 1 a 5 hechas** (rama
 > `feature/named-queries`); faltan la wiki (fase 6), la confirmación de mutaciones (G7b) y que `lambdaorm build -l
 > client-node` use las rutas (core). G7 de el `PENDINGS.md` de entonces (historial de git) §3 (brecha 5.3). Sigue

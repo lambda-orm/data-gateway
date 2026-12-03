@@ -118,7 +118,7 @@ pub struct DescribedEntities {
     pub not_found: Option<Vec<Suggestion>>,
 }
 
-/// A query of `application.queries` of the schema: its parameters and its model, never its text.
+/// A query of the projects of the application (`<project>.<query>`) of the schema: its parameters and its model, never its text.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct NamedQuery {
     pub name: String,
@@ -359,13 +359,13 @@ impl Client {
         self.call_as("constraints", args(vec![("query", json!(query))])).await
     }
 
-    /// The queries of `application.queries` of the schema that this credential can use (REST and WebSocket; on MCP
-    /// they are the tools `query_<name>`).
+    /// The queries of the projects of the application (`<project>.<query>`) of the schema that this credential can use (REST and WebSocket; on MCP
+    /// they are the tools `query_<project>__<query>`).
     pub async fn queries(&self) -> Result<Vec<NamedQuery>> {
         self.call_as("queries", Args::new()).await
     }
 
-    /// Runs a query of `application.queries` by its name, with its parameters: every transport.
+    /// Runs a query of the projects of the application (`<project>.<query>`) by its name, with its parameters: every transport.
     pub async fn query(&self, name: &str, data: impl Serialize, options: Option<&QueryOptions>) -> Result<Value> {
         self.query_as(name, data, options).await
     }

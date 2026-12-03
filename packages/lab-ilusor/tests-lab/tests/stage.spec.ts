@@ -165,7 +165,7 @@ describe('stage', () => {
 			// relations between schemas (weak, no FK in the database) and names chosen by hand stay
 			expect(entity('QuoteLines').relations.find((r: any) => r.name === 'deviceModel')).toMatchObject({ entity: 'DeviceModels', weak: true })
 			expect(entity('Areas').relations.find((r: any) => r.name === 'location')).toBeDefined()
-			expect(schema.application?.listeners?.length).toBe(1)
+			expect(schema.application?.projects?.[0]?.content?.filter((e: any) => e.type === 'listener')).toHaveLength(1)
 			expect(schema.infrastructure.stages.map((s: any) => s.name)).toEqual(['default', 'ddl'])
 		} finally {
 			await pulled.end()

@@ -54,7 +54,7 @@ export interface DataGatewayPort {
 	execute (ctx: RequestContext, request: ExecuteRequest): Promise<any>
 	executeScript (ctx: RequestContext, request: ScriptRequest): Promise<any>
 	executeQueued (ctx: RequestContext, request: QueuedRequest): Promise<{ queueId: string }>
-	/** the queries of application.queries that who calls can use (docs/NAMED_QUERIES.md) */
+	/** the queries of the projects of the application that who calls can use (docs/NAMED_QUERIES.md) */
 	queries (ctx: RequestContext): Promise<NamedQueryInfo[]>
 	/** one of them, by its name */
 	query (ctx: RequestContext, name: string, request: NamedQueryRequest): Promise<unknown>

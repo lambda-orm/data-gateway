@@ -25,14 +25,20 @@ const schemaOf = (type: string | undefined): JsonSchema => {
 const fieldsOf = (info: NamedQueryInfo): string =>
 	info.model.length ? `Returns rows with: ${info.model.map(m => `${m.name}: ${m.type}`).join(', ')}.` : ''
 
-/** The tool of a named query: query_<name>, its parameters as arguments, run by its name (never its text) */
+/**
+ * The name of the tool of a query of a project: query_<project>__<query> (Crm.byName → query_Crm__byName), since the
+ * name of an MCP tool has no dots
+ */
+export const namedQueryToolName = (name: string): string => `query_${name.replace(/\./g, '__')}`
+
+/** The tool of a named query: query_<project>__<query>, its parameters as arguments, run by its name (never its text) */
 export const namedQueryTool = (gateway: DataGatewayPort, info: NamedQueryInfo): Tool => ({
-	name: `query_${info.name}`,
+	name: namedQueryToolName(info.name),
 	returnsRows: true,
 	// listed only to who can use it: the list comes in the view of who calls; a write needs write
 	visibleTo: principal => principal.permissions.has('read') && (!info.writes || principal.permissions.has('write')),
 	definition: () => ({
-		name: `query_${info.name}`,
+		name: namedQueryToolName(info.name),
 		title: info.name,
 		description: [info.description ?? `The query ${info.name} of the schema.`, fieldsOf(info)].filter(Boolean).join(' '),
 		inputSchema: {

@@ -233,9 +233,9 @@ var mcp = map[string]func(a args) rpcRoute{
 	"stageImport":   with("stage_import", "stage", "data"),
 	"version":       fixed("gateway_version"),
 	"health":        fixed("gateway_health"),
-	// a named query is the tool query_<name>, its parameters as its arguments
+	// a query of a project <project>.<query> is the tool query_<project>__<query>, its parameters as its arguments
 	"query": func(a args) rpcRoute {
-		return rpcRoute{"query_" + str(a, "name"), asObject(dataOf(a))}
+		return rpcRoute{"query_" + strings.ReplaceAll(str(a, "name"), ".", "__"), asObject(dataOf(a))}
 	},
 	"approval": with("approval_status", "id"),
 }
@@ -243,7 +243,7 @@ var mcp = map[string]func(a args) rpcRoute{
 // where an operation that a transport doesn't have can be found
 var where = map[string]string{
 	"whoami":          "use an http(s):// connection",
-	"queries":         "use an http(s):// or ws(s):// connection (on MCP they are the tools query_<name> of tools/list)",
+	"queries":         "use an http(s):// or ws(s):// connection (on MCP they are the tools query_<project>__<query> of tools/list)",
 	"subscribeEntity": "use a ws(s):// connection (or the SSE of GET /subscribe)",
 	"subscribeQuery":  "use a ws(s):// connection (or the SSE of GET /subscribe)",
 	"unsubscribe":     "use a ws(s):// connection",

@@ -4,23 +4,23 @@
 		"transports": ["http", "ws"],
 		"operation": "queries",
 		"expect": { "match": [
-			{ "name": "categoryByName", "description": "a category by its name", "parameters": [ { "name": "name" } ], "writes": false },
-			{ "name": "customersOf", "description": "the customers of a country, by their id", "parameters": [ { "name": "country" } ], "writes": false }
+			{ "name": "Northwind.categoryByName", "description": "a category by its name", "parameters": [ { "name": "name" } ], "writes": false },
+			{ "name": "Northwind.customersOf", "description": "the customers of a country, by their id", "parameters": [ { "name": "country" } ], "writes": false }
 		] }
 	},
 	{
 		"name": "named queries: run by the name, with its parameters",
 		"operation": "query",
-		"args": { "name": "categoryByName", "data": { "name": "Beverages" } },
+		"args": { "name": "Northwind.categoryByName", "data": { "name": "Beverages" } },
 		"expect": { "result": [ { "id": 1, "name": "Beverages" } ] }
 	},
 	{
 		"name": "named queries: in the view of who calls (one of what it excludes is not listed; its rows filtered)",
 		"credential": "jwtSales",
 		"steps": [
-			{ "operation": "query", "args": { "name": "customersOf", "data": { "country": "France" } }, "expect": { "result": [] } },
-			{ "operation": "query", "args": { "name": "customersOf", "data": { "country": "Germany" } }, "expect": { "length": 11 } },
-			{ "operation": "query", "args": { "name": "categoryByName", "data": { "name": "Beverages" } }, "expect": { "error": { "code": "forbidden" } }, "mcp": { "error": { "code": "invalid" } } }
+			{ "operation": "query", "args": { "name": "Northwind.customersOf", "data": { "country": "France" } }, "expect": { "result": [] } },
+			{ "operation": "query", "args": { "name": "Northwind.customersOf", "data": { "country": "Germany" } }, "expect": { "length": 11 } },
+			{ "operation": "query", "args": { "name": "Northwind.categoryByName", "data": { "name": "Beverages" } }, "expect": { "error": { "code": "forbidden" } }, "mcp": { "error": { "code": "invalid" } } }
 		]
 	},
 	{

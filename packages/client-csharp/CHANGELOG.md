@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- For the gateway 7.0 (λORM 6): a named query is a query of a project, by its full name `<project>.<query>`; on MCP
+  the query calls the tool `query_<project>__<query>` (a tool name has no dots).
+
 ## 0.2.0 (2026-11-30)
 
 - The options `IncludeNull` and `IncludeEmpty` (λORM ≥ 5 leaves out of a read the properties null, "" or []; they keep them).

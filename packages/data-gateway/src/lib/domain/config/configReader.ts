@@ -329,7 +329,7 @@ export class ConfigReader {
 			this.issues.push(`${key} must be a list`)
 			return []
 		}
-		// query_<name>: a query of application.queries (docs/NAMED_QUERIES.md), checked when the schema loads
+		// query_<project>__<query>: a query of a project of the application (docs/NAMED_QUERIES.md), checked when the schema loads
 		const known = (name: string) => TOOL_NAMES.includes(name) || /^query_[A-Za-z_][A-Za-z0-9_]*$/.test(name)
 		const unknown = raw.filter(name => !known(String(name)))
 		if (unknown.length) this.issues.push(`${key}: unknown tools ${unknown.join(', ')}`)

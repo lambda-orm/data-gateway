@@ -363,6 +363,8 @@ export interface SourceStructure {
 	source: string
 	dialect: string
 	mapping: string
+	/** the schema of the database it read (data-gateway ≥ 7.0 with λORM ≥ 6.1; none on SQLite) */
+	dbSchema?: string
 	stage: string
 	readAt: string
 	entities: SourceTable[]

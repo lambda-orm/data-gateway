@@ -30,7 +30,6 @@ import { AuditConfig } from '../../domain/config/dataGatewayConfig'
 import { ConfigError } from '../../domain/errors/gatewayError'
 import { SchemaSettings } from '../../domain/runtime/schemas'
 import { LambdaOrmAdapter } from '../output/orm/lambdaOrmAdapter'
-import { Orm } from '@lambdaorm/lib'
 import { CommandUseCases } from '../../application/usecases/commandUseCases'
 import { adminTools } from '../../application/mcp/adminTools'
 import { workspaceAdminTools } from '../output/admin/workspaceAdminTools'
@@ -129,10 +128,10 @@ export const composeSchema = async (input: SchemaCompositionInput, deps: { logge
 		const tell = deps.dataEvents
 		changes.on(list => tell(list))
 	}
-	// the queries of application.queries with their limits (docs/NAMED_QUERIES.md)
+	// the queries of the projects of the application with their limits (docs/NAMED_QUERIES.md)
 	const named = new NamedQueryUseCases(orm, queries, settings.queries ?? {}, () => orm.entities() as any)
 	const unknownLimits = Object.keys(settings.queries ?? {}).filter(name => !orm.namedQueries().some(q => q.name === name))
-	if (unknownLimits.length) logger.warn(`schema "${input.path || '/'}": orm.schemas[].queries names ${unknownLimits.join(', ')}, not in its application.queries`)
+	if (unknownLimits.length) logger.warn(`schema "${input.path || '/'}": orm.schemas[].queries names ${unknownLimits.join(', ')}, not in its the projects of the application`)
 	const script = new ScriptUseCase(orm, settings.scripts, auditor, views, gate)
 	const schemaUseCases = new SchemaUseCases(orm, views)
 	const approvals = new ApprovalUseCases(approvalStore, input.path, { execute: (ctx, request, named) => queries.execute(ctx, request, named), executeScript: (ctx, request) => script.execute(ctx, request) }, deps.clock)
@@ -146,8 +145,7 @@ export const composeSchema = async (input: SchemaCompositionInput, deps: { logge
 		approvals,
 		files: filesOf(input, deps.clock, (ctx, entity) => schemaUseCases.entity(ctx, entity).then((e: any) => (e?.properties ?? []).map((p: any) => p.name)), (ctx, query, data) => queries.execute(ctx, { query, data }))
 	}, orm, deps.clock, input.version, settings.server.timeout)
-	// the outbox of λORM is not in IOrm (core docs/pending/GATEWAY_PENDINGS.md G8)
-	const outbox = new LambdaOrmOutboxAdapter(orm.orm as Orm)
+	const outbox = new LambdaOrmOutboxAdapter(orm.orm)
 	const commands = new CommandUseCases(orm, auditor, outbox, approvals)
 	const dispatcher = outboxDispatcher(input, orm, outbox, logger, deps.metrics)
 	// with a cluster, the replica that holds its lease dispatches (docs/REPLICAS.md §4); without one, this one

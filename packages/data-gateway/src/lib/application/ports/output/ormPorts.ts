@@ -1,10 +1,17 @@
 import {
 	Actor,
 	DomainSchema, Entity, EntityMapping, Enum, Mapping, Metadata, MetadataConstraint, MetadataModel, MetadataParameter,
-	NamedQuery, QueryOptions, QueryPlan, SchemaData, ScriptOptions, Stage
+	QueryOptions, QueryPlan, SchemaData, ScriptOptions, Stage
 } from '@lambdaorm/base'
 
 /** Queries of one schema: what λORM answers about a query, and its execution. */
+/** A query of a project of the application (docs/NAMED_QUERIES.md): its full name <project>.<query>, its text */
+export interface NamedQuery {
+	name: string
+	description?: string
+	query: string
+}
+
 export interface OrmQueryPort {
 	execute (query: string, data?: unknown, options?: QueryOptions): Promise<any>
 	plan (query: string, options?: QueryOptions): Promise<QueryPlan>
@@ -13,7 +20,8 @@ export interface OrmQueryPort {
 	model (query: string, options?: QueryOptions): Promise<MetadataModel[]>
 	parameters (query: string, options?: QueryOptions): Promise<MetadataParameter[]>
 	constraints (query: string, options?: QueryOptions): Promise<MetadataConstraint>
-	/** the queries of the application with a name (application.queries), compiled when the schema loaded */
+	/** the queries of the projects of the application, by their full name <project>.<query> (λORM's appQueries), compiled
+	 * when the schema loaded */
 	namedQueries (): NamedQuery[]
 }
 
@@ -86,6 +94,8 @@ export interface SourceStructure {
 	dialect: string
 	/** the mapping of the source in the schema */
 	mapping: string
+	/** the schema of the database it read (PostgreSQL's current_schema(), MySQL's database…; none on SQLite) */
+	dbSchema?: string
 	/** what the database has: each table or view with its columns (dbType, length), keys, indexes and relations */
 	entities: unknown[]
 }

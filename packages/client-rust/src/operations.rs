@@ -240,8 +240,8 @@ pub(crate) fn mcp(operation: &str, a: &Args) -> Option<RpcRoute> {
         "stageImport" => with("stage_import", a, &["stage", "data"]),
         "version" => fixed("gateway_version"),
         "health" => fixed("gateway_health"),
-        // a named query is the tool query_<name>, its parameters as its arguments
-        "query" => route(&format!("query_{}", s(a, "name")), if data.is_object() { data } else { json!({}) }),
+        // a query of a project <project>.<query> is the tool query_<project>__<query>, its parameters as its arguments
+        "query" => route(&format!("query_{}", s(a, "name").replace('.', "__")), if data.is_object() { data } else { json!({}) }),
         "approval" => with("approval_status", a, &["id"]),
         _ => None,
     }
@@ -268,9 +268,9 @@ mod tests {
         assert_eq!(mcp("entity", &a).unwrap().params, json!({ "entity": "Order Details" }));
         let a = args(json!({ "text": "a b&c" }));
         assert_eq!(rest("search", &a).unwrap().path, "/search?q=a+b%26c");
-        let a = args(json!({ "name": "byCountry", "data": { "country": "Spain" } }));
+        let a = args(json!({ "name": "Geo.byCountry", "data": { "country": "Spain" } }));
         let tool = mcp("query", &a).unwrap();
-        assert_eq!((tool.method.as_str(), tool.params), ("query_byCountry", json!({ "country": "Spain" })));
+        assert_eq!((tool.method.as_str(), tool.params), ("query_Geo__byCountry", json!({ "country": "Spain" })));
         assert!(rest("subscribeEntity", &a).is_none());
         assert!(mcp("whoami", &a).is_none());
         assert!(rpc("whoami", &a).is_none());

@@ -71,7 +71,7 @@ Every operation is `async`. A `Client` can be cloned and used from several tasks
 | `execute_queued(query, topic, data, chunk, options)` | queues a query to run in the background |
 | `plan(query, options)` | the sentences it would run, without running them |
 | `metadata`, `model`, `parameters`, `constraints` (`query`) | what the query reads, returns and needs |
-| `queries()`, `query(name, data, options)`, `query_as::<T>` | the queries of `application.queries` and running one by its name |
+| `queries()`, `query(name, data, options)`, `query_as::<T>` | the queries of the projects of the application (`<project>.<query>`) and running one by its name |
 | `approval(id)`, `is_approval_pending(&result)` | a write that waits for a person to approve it |
 | `schema().get()`, `.version()`, `.domain()`, `.entities()`, `.entity(name)`, `.enums()`, `.enum_(name)`, `.sources()`, `.source(name)`, `.mappings()`, `.mapping(name)`, `.entity_mapping(m, e)`, `.stages()`, `.stage(name)`, `.views()` | the schema as the gateway loaded it |
 | `schema().search(text)`, `schema().describe(&[…])` | a large schema as compact text |

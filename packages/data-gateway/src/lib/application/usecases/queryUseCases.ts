@@ -86,7 +86,7 @@ export class QueryUseCases {
 		return classifyQuery(await this.orm.metadata(query, ctx ? this.inView(ctx) : {}))
 	}
 
-	/** named: the name of a query of application.queries run by it (its audit says it) */
+	/** named: the name of a query of the projects of the application run by it (its audit says it) */
 	public async execute (ctx: RequestContext, request: ExecuteRequest, named?: string): Promise<any> {
 		const query = requireQuery(request.query)
 		const classification = await this.classify(query, ctx)

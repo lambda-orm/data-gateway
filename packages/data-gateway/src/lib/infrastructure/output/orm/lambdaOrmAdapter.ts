@@ -1,8 +1,6 @@
 import { IOrm, Orm } from '@lambdaorm/lib'
-import { Actor, QueryOptions, ResolvedObservability, ScriptOptions } from '@lambdaorm/base'
-import { OrmCommandPort, OrmQueryPort, OrmSchemaPort, OrmScriptPort, OrmStagePort, SourceSentences, SourceStructure, StageScope } from '../../../application/ports/output/ormPorts'
-
-/** pull takes out of the schema what the database doesn't have any more (λORM's default, lost when options are given) */
+import { Actor, appQueries, QueryOptions, ResolvedObservability, ScriptOptions } from '@lambdaorm/base'
+import { NamedQuery, OrmCommandPort, OrmQueryPort, OrmSchemaPort, OrmScriptPort, OrmStagePort, SourceSentences, SourceStructure, StageScope } from '../../../application/ports/output/ormPorts'
 
 /** The sentences of a plan of λORM by source, with the entity of each one */
 const bySource = (queries: { source: string, entity: string, sentence: string, destructive?: string }[]): SourceSentences[] => {
@@ -34,8 +32,6 @@ export class LambdaOrmAdapter implements OrmQueryPort, OrmScriptPort, OrmSchemaP
 	 * missing variable fail here, at start, instead of in the first query.
 	 */
 	public async checkConnections (timeoutMs: number): Promise<void> {
-		// the connections of λORM are not in IOrm (core docs/pending/GATEWAY_PENDINGS.md G8)
-		const connection = (this.orm as Orm).connection
 		const sources: { name: string, connection?: unknown }[] = this.infrastructure()?.sources ?? []
 		// first the variables that are not set, all of them at once and without the network (λORM L43)
 		const unset = sources.filter(s => typeof s.connection === 'string' && s.connection.includes('${'))
@@ -46,22 +42,11 @@ export class LambdaOrmAdapter implements OrmQueryPort, OrmScriptPort, OrmSchemaP
 				`${variables.join(', ')}, which ${several ? 'are' : 'is'} not set: give ${several ? 'them' : 'it'} in orm.schemas[].env of ` +
 				'data-gateway.config.yaml, or in the environment of the gateway')
 		}
-		for (const source of sources.filter(s => s.connection !== undefined && s.connection !== null && s.connection !== '')) {
-			let timer: ReturnType<typeof setTimeout> | undefined
-			try {
-				await Promise.race([
-					(async () => {
-						const opened = await connection.acquire(source.name)
-						await connection.release(opened)
-					})(),
-					new Promise((_resolve, reject) => { timer = setTimeout(() => reject(new Error(`no answer in ${timeoutMs} ms`)), timeoutMs) })
-				])
-			} catch (error: any) {
-				throw new Error(`source "${source.name}": ${error?.message ?? error}`)
-			} finally {
-				if (timer) clearTimeout(timer)
-			}
-		}
+		const names = sources.filter(s => s.connection !== undefined && s.connection !== null && s.connection !== '').map(s => s.name)
+		if (!names.length) return
+		// λORM opens and releases one of each (orm.checkConnections, lib ≥ 6.1): the first that failed stops the start
+		const failed = (await this.orm.checkConnections({ sources: names, timeout: timeoutMs })).find(c => !c.ok)
+		if (failed) throw new Error(`source "${failed.source}": ${failed.error ?? 'it did not open'}`)
 	}
 
 	public async end (): Promise<void> {
@@ -90,11 +75,14 @@ export class LambdaOrmAdapter implements OrmQueryPort, OrmScriptPort, OrmSchemaP
 	public async parameters (query: string, options?: QueryOptions) { return this.orm.parameters(query, options) }
 	public async constraints (query: string, options?: QueryOptions) { return this.orm.constraints(query, options) }
 	public executeScript (script: string, data?: unknown, options?: ScriptOptions) { return this.orm.executeScript(script, data, options) }
-	public namedQueries () { return this.orm.state.schema?.application?.queries ?? [] }
+	public namedQueries (): NamedQuery[] {
+		const schema = this.orm.state.schema
+		if (!schema) return []
+		return appQueries(schema).map(q => ({ name: q.fullName, ...(q.element.description ? { description: q.element.description } : {}), query: q.element.body }))
+	}
 	/** the writes of this λORM, after their commit (a DataChange each, those of one transaction together) */
 	public onDataChange (listener: (changes: { entity: string, action: string, keys?: Record<string, unknown>[], count?: number }[]) => void): () => void {
-		// onDataChange is not in IOrm (core docs/pending/GATEWAY_PENDINGS.md G8)
-		return (this.orm as Orm).onDataChange(async changes => listener(changes))
+		return this.orm.onDataChange(async changes => listener(changes))
 	}
 
 	// ─── schema ──────────────────────────────────────────────────────────────
@@ -170,8 +158,9 @@ export class LambdaOrmAdapter implements OrmQueryPort, OrmScriptPort, OrmSchemaP
 
 	public async sourceStructure (stage: string, source: string): Promise<SourceStructure> {
 		const { dialect, mapping } = (this.infrastructure()?.sources ?? []).find((s: { name: string }) => s.name === source) ?? {}
-		const mappings = JSON.parse(JSON.stringify(await this.orm.stage.read({ stage, sources: [source] }))) as { name: string, entities?: unknown[] }[]
-		return { source, dialect, mapping, entities: mappings.find(m => m.name === mapping)?.entities ?? mappings.flatMap(m => m.entities ?? []) }
+		const mappings = JSON.parse(JSON.stringify(await this.orm.stage.read({ stage, sources: [source] }))) as { name: string, dbSchema?: string, entities?: unknown[] }[]
+		const read = mappings.find(m => m.name === mapping) ?? mappings[0]
+		return { source, dialect, mapping, ...(read?.dbSchema ? { dbSchema: read.dbSchema } : {}), entities: mappings.find(m => m.name === mapping)?.entities ?? mappings.flatMap(m => m.entities ?? []) }
 	}
 
 	/** The schema as written (variables unsolved): λORM's preview of pull is a copy of it */

@@ -19,7 +19,7 @@ export interface DataGatewayUseCases {
 	queue: QueueUseCase
 	schema: SchemaUseCases
 	stages: StageUseCases
-	/** application.queries; without it, none */
+	/** the queries of the projects of the application; without them, none */
 	named?: NamedQueryUseCases
 	/** the writes that wait for a person (docs/MUTATION_APPROVAL.md) */
 	approvals?: ApprovalUseCases
@@ -99,7 +99,7 @@ export class DataGateway implements DataGatewayPort {
 	public async queries (ctx: RequestContext) { return this.useCases.named ? this.useCases.named.list(ctx) : [] }
 	public query (ctx: RequestContext, name: string, request: NamedQueryRequest) {
 		const named = this.useCases.named
-		if (!named) return Promise.reject(notFound(`query ${name} not found (the schema has no application.queries)`))
+		if (!named) return Promise.reject(notFound(`query ${name} not found (the schema has no queries in its projects)`))
 		return this.limit(() => named.execute(ctx, name, request ?? {}))
 	}
 
