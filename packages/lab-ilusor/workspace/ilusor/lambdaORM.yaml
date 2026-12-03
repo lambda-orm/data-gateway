@@ -5601,6 +5601,78 @@ domain:
     - message: 'endDate is not before startDate'
       condition: 'isNull(startDate) || isNull(endDate) || startDate <= endDate'
 application:
+queries:
+  name: companiesByLikeName(name:string):Entity[]
+  description: get companies by like name
+  body: |
+     Companies
+        .filter( p => like(p.name, name )  )
+        .include(p => [
+          p.brands.map(q => ({
+            companyId : q.companyId,
+            slug : q.slug,
+            primaryColor : q.primaryColor,
+            accentColor : q.accentColor,
+            font : q.font
+          })),
+          p.works.map(q => ({
+            companyId : q.companyId,
+            workId : q.workId,
+            partner : q.partner,
+            position : q.position
+          })),
+          p.branches.map(q => ({
+            companyId : q.companyId,
+            name : q.name,
+            phone : q.phone,
+            email : q.email,
+            principal : q.principal,
+            addressStreet : q.addressStreet,
+            addressNumber : q.addressNumber,
+            addressUnit : q.addressUnit,
+            addressPostalCode : q.addressPostalCode,
+            addressCity : q.addressCity,
+            addressProvince : q.addressProvince,
+            addressCountryCode : q.addressCountryCode,
+            positionLatitude : q.positionLatitude,
+            positionLongitude : q.positionLongitude,
+            positionAltitude : q.positionAltitude,
+            id : q.id
+          })),
+          p.documents.map(q => ({
+            companyId : q.companyId,
+            fileName : q.fileName,
+            objectKey : q.objectKey,
+            contentType : q.contentType,
+            size : q.size,
+            validUntil : q.validUntil,
+            status : q.status,
+            uploadedAt : q.uploadedAt,
+            replacedAt : q.replacedAt,
+            reminderStage : q.reminderStage,
+            documentTypeCode : q.documentTypeCode,
+            uploadedByIdentityId : q.uploadedByIdentityId,
+            id : q.id
+          })),
+          p.identities.map(q =>  ({companyRole : q.companyRole, identityId : q.identityId})),
+          p.partnerships.map(q => ({
+            message : q.message,
+            status : q.status,
+            endedAt : q.endedAt,
+            modality : q.modality,
+            terms : q.terms,
+            changed : q.changed,
+            id : q.id
+          }))
+        ])
+        .map(p => ({
+          id : p.id,
+          legalName : p.legalName,
+          email : mask(p.email),
+          phone : p.phone,
+          website : p.website,
+          name : p.name
+        }))
 infrastructure:
   # what each one sees (data-gateway: a user has one view by schema); a filter uses the properties of its entity and
   # the context of the user (companyId, customerId)
