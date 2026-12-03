@@ -65,7 +65,7 @@ Every operation takes a `context.Context`. A `*Client` is safe for concurrent us
 | `ExecuteQueued(ctx, query, topic, data, chunk, *QueryOptions)` | queues a query to run in the background |
 | `Plan(ctx, query, *QueryOptions)` | the sentences it would run, without running them |
 | `Metadata`, `Model`, `Parameters`, `Constraints` (`ctx, query`) | what the query reads, returns and needs |
-| `Queries(ctx)`, `Query(ctx, name, data, *QueryOptions)`, `QueryInto[T]` | the queries of `application.queries` and running one by its name |
+| `Queries(ctx)`, `Query(ctx, name, data, *QueryOptions)`, `QueryInto[T]` | the queries of the projects of the schema (`<project>.<query>`) and running one by its name |
 | `Approval(ctx, id)`, `IsApprovalPending(result)` | a write that waits for a person to approve it |
 | `Schema.Get`, `.Version`, `.Domain`, `.Entities`, `.Entity`, `.Enums`, `.Enum`, `.Sources`, `.Source`, `.Mappings`, `.Mapping`, `.EntityMapping`, `.Stages`, `.Stage`, `.Views` | the schema as the gateway loaded it |
 | `Schema.Search(ctx, text)`, `Schema.Describe(ctx, entities)` | a large schema as compact text |

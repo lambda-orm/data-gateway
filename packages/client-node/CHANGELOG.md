@@ -1,5 +1,20 @@
 # @lambdaorm/data-gateway-client-node
 
+## 0.3.0
+
+### Minor Changes
+
+- 0909ac1: The queries of the projects of a schema (λORM 6): run by their full name `<project>.<query>` (`Northwind.categoryByName`);
+  on MCP, the tool `query_<project>__<query>` (a tool name has no dot). Depends on `@lambdaorm/base` 5.
+- 1d506e2: λORM's client for Node, in the place of `@lambdaorm/client` (deprecated): `Repository`, `ReadRepository` and
+  `WriteRepository` with the methods of λORM's (`insert`, `update`, `list`, `first`, `query()`…) on a connection to the
+  gateway, with the `stage` and the `view` of their queries; `Queryable`, `OneToMany`, `ManyToOne`, `OneToOne` and the
+  options and metadata of a query exported from `@lambdaorm/base`, for the model of a domain.
+
+### Patch Changes
+
+- 0132a96: With `@lambdaorm/base` 4.5.0 (its types: `fetch` answers `diff`, `read()` gives `precision` and `scale`).
+
 ## 0.2.0
 
 ### Minor Changes

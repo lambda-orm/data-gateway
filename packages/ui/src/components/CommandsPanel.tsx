@@ -25,6 +25,9 @@ export interface CommandsPanelProps {
 
 const PREVIEWED: CommandName[] = ['push', 'drop', 'import', 'pull', 'introspect', 'incorporate', 'migrate', 'seed']
 
+/** the result of the tests of a function on a dialect (λORM's orm.executeTests): what the command test answers */
+interface FunctionTestReport { function: string, dialect: string, passed: boolean, error?: string }
+
 /** The sentences of a preview as lines: push gives them by source, migrate by source and migration, drop as a list */
 const sentencesOf = (preview: CommandPreview): { source?: string, version?: string, sentences: string[] }[] => {
 	const list = preview.sentences ?? []
@@ -182,6 +185,7 @@ export const CommandsPanel: React.FC<CommandsPanelProps> = ({ admin, schema, can
 				<span className="lw-tool-group">
 					{tool('migrations', 'migrations', <Icons.migrations size={18} />, can('migrations'), () => start('migrations'))}
 					{tool('seed', 'seed…', <Icons.seed size={18} />, can('seed'), () => ask('seed'))}
+					{tool('test', 'test', <Icons.test size={18} />, can('test'), () => start('test'))}
 				</span>
 				<span className="lw-tool-group">
 					{tool('introspect', 'introspect…', <Icons.introspect size={18} />, can('introspect'), () => setForm('introspect'))}
@@ -264,7 +268,25 @@ export const CommandsPanel: React.FC<CommandsPanelProps> = ({ admin, schema, can
 								</table>
 								)
 					)}
-					{open.status === 'done' && open.result !== undefined && open.command !== 'migrations' && <pre className="lw-sentences">{toYaml(open.result).slice(0, 20000)}</pre>}
+					{open.status === 'done' && open.command === 'test' && Array.isArray(open.result) && (
+						open.result.length === 0
+							? <p>{m.testsNone}</p>
+							: (
+								<table className="lw-table" aria-label="tests">
+									<thead><tr><th>{m.testFunction}</th><th>{m.testDialect}</th><th>{m.testResult}</th></tr></thead>
+									<tbody>
+										{(open.result as FunctionTestReport[]).map(report => (
+											<tr key={`${report.function}-${report.dialect}`}>
+												<td><code>{report.function}</code></td>
+												<td>{report.dialect}</td>
+												<td className={report.passed ? undefined : 'lw-error-text'}>{report.passed ? m.testPassed : `${m.testFailed}: ${report.error ?? ''}`}</td>
+											</tr>
+										))}
+									</tbody>
+								</table>
+								)
+					)}
+					{open.status === 'done' && open.result !== undefined && open.command !== 'migrations' && open.command !== 'test' && <pre className="lw-sentences">{toYaml(open.result).slice(0, 20000)}</pre>}
 				</div>
 			)}
 			<h4>{m.jobs}</h4>

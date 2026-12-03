@@ -345,11 +345,6 @@ infrastructure:
     rateLimitWindowMs: $RATE_LIMIT_WINDOWS_MS
     rateLimitMax: $RATE_LIMIT_MAX
 application:
-  listeners:
-    # Ilusor's Installations.AddFile: the service only inserts the file; the listener moves
-    # the installation's lastEventAt (L10, L11).
-    - name: installationFileTouchesInstallation
-      on: [insert]
-      condition: entity == "InstallationFiles"
-      after: >-
-        orm.execute("Installations.update(p => ({ lastEventAt: at })).filter(p => p.id == id)", { id: data.installationId, at: data.uploadedAt })
+  projects:
+    - name: Ilusor
+      file: projects/ilusor.yaml

@@ -1,0 +1,11 @@
+name: Northwind
+content:
+- name: syncInsights
+  type: listener
+  'on':
+  - insert
+  - upsert
+  - update
+  - delete
+  condition: options.stage.in("default","cqrs")
+  after: queue.send("insights-sync",[{query:query,data:data}])

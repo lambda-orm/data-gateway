@@ -1,7 +1,12 @@
 # Changelog
 
-### Unreleased
+### 1.8.0 (2026-12-02)
 
+- **The projects of the application** (Data Gateway 7, λORM 6, `@lambdaorm/ui`): under the application in the explorer,
+  its projects; one in its file opens in an editor of its own (read, Edit, saved with its version, the issues of an
+  invalid one), one written in the lambdaORM.yaml opens the application. The command **test** runs the tests of the
+  functions of the projects and shows each function on each dialect with its error.
+- A mapping extends one mapping or several (a list separated by commas), as an entity.
 - The build of the code has only the language `node`: `client-node` was the code for `@lambdaorm/client`, which no
   longer exists (`@lambdaorm/ui`).
 - **The view of a source** (`docs/SOURCE.md`, `@lambdaorm/ui`): a source of the explorer opens with two tabs.

@@ -1,6 +1,6 @@
 {
 	"name": "@lambdaorm/data-gateway-client-node",
-	"version": "0.2.0",
+	"version": "0.3.0",
 	"description": "Client of the λORM Data Gateway: the same queries and the same API over REST, WebSocket or MCP, chosen by the connection string",
 	"author": "Flavio Lionel Rita <flaviolrita@proton.me>",
 	"license": "MIT",
@@ -27,8 +27,8 @@
 		"dist": "node ../../scripts/dist.mjs"
 	},
 	"dependencies": {
-		"@lambdaorm/base": "^4.5.0",
-		"3xpr": "^5.3.1"
+		"@lambdaorm/base": "^5.0.0",
+		"3xpr": "^5.5.0"
 	},
 	"devDependencies": {
 		"@types/jest": "^29.5.14",

@@ -97,7 +97,7 @@ class FakeAdmin implements AdminApiPort {
 	async putItems (_items: any[]): Promise<{ items: { id: string, version: string }[] }> { return { items: [] } }
 	async removeItems (_ids: string[]): Promise<{ removed: string[] }> { return { removed: [] } }
 	public jobList: any[] = []
-	async commands () { return { stages: ['default', 'test'], can: { version: true, fetch: true, export: true, push: true, drop: true, import: true, pull: true, introspect: true, incorporate: true, migrations: true, migrate: true, seed: true } } }
+	async commands () { return { stages: ['default', 'test'], can: { version: true, fetch: true, export: true, push: true, drop: true, import: true, pull: true, introspect: true, incorporate: true, migrations: true, migrate: true, seed: true, test: true } } }
 	async previewCommand (_schema: string, command: any, body: any): Promise<any> {
 		this.calls.push(`preview ${command} ${body.stage}`)
 		if (command === 'pull') return { previewId: 'p-pull', command, stage: 'default', expiresAt: 'later', diff: { added: 2, removed: 0, hunks: [{ oldStart: 3, newStart: 3, lines: [{ op: ' ', text: '  entities:' }, { op: '+', text: '  - name: Suppliers' }, { op: '+', text: '    primaryKey: [id]' }] }] } }
@@ -116,7 +116,11 @@ class FakeAdmin implements AdminApiPort {
 			{ version: '261125120000', source: 'main', status: 'applied', time: '2026-11-25T12:00:00Z', actor: { credential: 'admin' } },
 			{ version: '261124090000', source: 'main', status: 'applied', time: '2026-11-24T09:00:00Z' }
 		]
-		const result = command === 'fetch' ? [{ name: 'default', entities: [] }] : command === 'migrations' ? migrations : []
+		const tests = [
+			{ function: 'Crm.fullName', dialect: '3xpr', passed: true, date: '2026-12-02', tests: [] },
+			{ function: 'Crm.fullName', dialect: 'Oracle', passed: false, date: '2026-12-02', error: 'simpleName: ORA-00909', tests: [] }
+		]
+		const result = command === 'fetch' ? [{ name: 'default', entities: [] }] : command === 'migrations' ? migrations : command === 'test' ? tests : []
 		const job = { id: `j${this.jobList.length + 1}`, schema: 'northwind/v1', command, stage: body.stage, status: 'done', credential: 'admin', startedAt: new Date().toISOString(), result }
 		this.jobList.unshift(job)
 		return job
@@ -163,6 +167,32 @@ describe('the schema as YAML, editable', () => {
 		expect(admin.text).toBe('domain:\n  entities: [ { name: A } ]\n')
 		// saved, it is read only again
 		expect(screen.getByRole('button', { name: 'Edit' })).toBeTruthy()
+	})
+
+	test('the projects of the application (λORM ≥ 6) under it in the tree: one in its file opens it, saved with its version', async () => {
+		class ProjectsAdmin extends FakeAdmin {
+			public project = { text: 'name: Crm\ncontent: []\n', version: 'p1' }
+			async projects () { return { projects: [{ name: 'Crm', file: 'projects/crm.yaml', inline: false }] } }
+			async projectContent (_schema: string, name: string) { this.calls.push(`project ${name}`); return { name, file: 'projects/crm.yaml', ...this.project } }
+			async writeProject (_schema: string, name: string, text: string, version: string) {
+				this.calls.push(`write project ${name} ${version}`)
+				this.project = { text, version: 'p2' }
+				return { version: 'p2' }
+			}
+		}
+		const admin = new ProjectsAdmin()
+		admin.text = 'domain:\n  entities: []\napplication:\n  projects:\n    - { name: Crm, file: projects/crm.yaml }\n'
+		show(admin)
+		fireEvent.click(within(await rowSoon('application')).getByRole('button', { name: /expand/i }))
+		fireEvent.click(await rowSoon('Crm'))
+		const reading = await screen.findByLabelText('Project Crm', { selector: 'textarea' }) as HTMLTextAreaElement
+		expect(reading.value).toBe('name: Crm\ncontent: []\n')
+		fireEvent.click(screen.getByRole('button', { name: 'Edit' }))
+		const text = 'name: Crm\ncontent:\n  - { name: all, type: query, body: Customers }\n'
+		fireEvent.change(screen.getByLabelText('Project Crm', { selector: 'textarea' }), { target: { value: text } })
+		fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+		await waitFor(() => expect(admin.calls).toContain('write project Crm p1'))
+		expect(admin.project.text).toBe(text)
 	})
 
 	test('someone else saved meanwhile: both side by side, and either is taken', async () => {
@@ -424,6 +454,18 @@ describe('the commands of a workspace', () => {
 		expect(screen.getByText('main · 261125120000')).toBeTruthy()
 		fireEvent.click(screen.getByRole('button', { name: 'Run migrate' }))
 		await waitFor(() => expect(admin.calls).toContain('run migrate default p-migrate'))
+	})
+
+	test('test runs the tests of the functions of the projects: each function on each dialect, with its error', async () => {
+		const admin = new FakeAdmin()
+		await openCommands(admin)
+		fireEvent.click(await screen.findByRole('button', { name: 'test' }))
+		const table = await screen.findByRole('table', { name: 'tests' })
+		expect([...table.querySelectorAll('tbody tr')].map(tr => [...tr.children].map(td => td.textContent))).toEqual([
+			['Crm.fullName', '3xpr', 'passed'],
+			['Crm.fullName', 'Oracle', 'failed: simpleName: ORA-00909']
+		])
+		expect(admin.calls).toContain('run test default')
 	})
 
 	test('seed shows its files and runs that', async () => {
@@ -818,6 +860,17 @@ describe('the schema as forms', () => {
 			value: { name: 'default', sources: [{ name: 'replica' }, { name: 'main', condition: 'entity.in(["Products"]) && read' }] },
 			expected: { name: 'default', sources: [{ name: 'main' }] }
 		})
+	})
+
+	test('a mapping extends several mappings (λORM ≥ 5): a list, as the extends of an entity', async () => {
+		const admin = new FakeAdmin()
+		await openForms(admin)
+		fireEvent.click(row('infrastructure'))
+		fireEvent.click(within(await rowSoon('Mappings')).getByRole('button', { name: 'New in Mappings' }))
+		fireEvent.change(screen.getByLabelText('name'), { target: { value: 'crm' } })
+		fireEvent.change(screen.getByLabelText('extends'), { target: { value: 'postal, geo' } })
+		fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+		await waitFor(() => expect(admin.patches[0]).toEqual({ op: 'add', at: ['infrastructure', 'mappings'], value: { name: 'crm', extends: ['postal', 'geo'] } }))
 	})
 
 	test('a new source, a rename, and a remove that first says who uses the element', async () => {

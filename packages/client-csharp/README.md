@@ -60,7 +60,7 @@ threads. `data` is any object (`new { minPrice = 50 }`, a record, a dictionary, 
 | `ExecuteQueuedAsync(query, topic, data, chunk, options)` | queues a query to run in the background |
 | `PlanAsync(query, options)` | the sentences it would run, without running them |
 | `MetadataAsync`, `ModelAsync`, `ParametersAsync`, `ConstraintsAsync` (`query`) | what the query reads, returns and needs |
-| `QueriesAsync()`, `QueryAsync(name, data, options)`, `QueryAsync<T>` | the queries of `application.queries` and running one by its name |
+| `QueriesAsync()`, `QueryAsync(name, data, options)`, `QueryAsync<T>` | the queries of the projects of the schema (`<project>.<query>`) and running one by its name |
 | `ApprovalAsync(id)`, `GatewayClient.IsApprovalPending(result)` | a write that waits for a person to approve it |
 | `Schema.GetAsync`, `.VersionAsync`, `.DomainAsync`, `.EntitiesAsync`, `.EntityAsync`, `.EnumsAsync`, `.EnumAsync`, `.SourcesAsync`, `.SourceAsync`, `.MappingsAsync`, `.MappingAsync`, `.EntityMappingAsync`, `.StagesAsync`, `.StageAsync`, `.ViewsAsync` | the schema as the gateway loaded it |
 | `Schema.SearchAsync(text)`, `Schema.DescribeAsync(entities)` | a large schema as compact text |

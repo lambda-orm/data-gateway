@@ -45,7 +45,9 @@ const KEYS: Record<string, string[]> = {
 	'infrastructure.views.*.roles.*.entities.*': ['name', 'read', 'write', 'readExp', 'writeExp', 'properties'],
 	'infrastructure.views.*.roles.*.entities.*.properties.*': ['name', 'read', 'write', 'readExp', 'writeExp'],
 	'infrastructure.paths': ['src', 'domain', 'state', 'data'],
-	application: ['start', 'listeners']
+	// the application is made of projects (λORM ≥ 6), each in its own file
+	application: ['projects'],
+	'application.projects.*': ['name', 'file', 'description', 'content']
 }
 
 const indentOf = (line: string): number => line.length - line.trimStart().length

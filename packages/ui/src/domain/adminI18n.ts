@@ -132,6 +132,14 @@ export interface AdminMessages {
 	cmd_migrations: string
 	cmd_migrate: string
 	cmd_seed: string
+	cmd_test: string
+	testFunction: string
+	testDialect: string
+	testResult: string
+	testsNone: string
+	testPassed: string
+	testFailed: string
+	projectFile: string
 	destructive: string
 	allowDestructive: string
 	seedFiles: string
@@ -351,6 +359,14 @@ ROWS.push(
 	['cmd_migrations', 'the history of the migrations of the stage', 'el historial de migraciones del stage', 'o histórico de migrações do stage', "l'historique des migrations du stage", 'la cronologia delle migrazioni dello stage', 'der Verlauf der Migrationen der Stage', 'de geschiedenis van de migraties van de stage', "l'historial de migracions de l'stage", 'o historial de migracións do stage', 'stagearen migrazioen historia'],
 	['cmd_migrate', 'go back to a version of the stage', 'volver a una versión del stage', 'voltar a uma versão do stage', 'revenir à une version du stage', 'tornare a una versione dello stage', 'zu einer Version der Stage zurückkehren', 'teruggaan naar een versie van de stage', "tornar a una versió de l'stage", 'volver a unha versión do stage', 'stagearen bertsio batera itzuli'],
 	['cmd_seed', 'insert the rows of the seed that are not there yet', 'insertar las filas del seed que todavía no están', 'inserir as linhas do seed que ainda não estão', 'insérer les lignes du seed qui ne sont pas encore là', 'inserire le righe del seed che non ci sono ancora', 'die Zeilen des Seeds einfügen, die noch fehlen', 'de rijen van de seed invoegen die er nog niet zijn', 'inserir les files del seed que encara no hi són', 'inserir as filas do seed que aínda non están', 'oraindik ez dauden seed-eko errenkadak txertatu'],
+	['cmd_test', 'run the tests of the functions of the projects: a function is blocked until they pass', 'correr los tests de las funciones de los proyectos: una función queda bloqueada hasta que pasen', 'executar os testes das funções dos projetos: uma função fica bloqueada até que passem', "lancer les tests des fonctions des projets : une fonction reste bloquée tant qu'ils ne passent pas", 'eseguire i test delle funzioni dei progetti: una funzione resta bloccata finché non passano', 'die Tests der Funktionen der Projekte ausführen: eine Funktion bleibt gesperrt, bis sie bestehen', 'de tests van de functies van de projecten uitvoeren: een functie blijft geblokkeerd tot ze slagen', 'executar els tests de les funcions dels projectes: una funció queda bloquejada fins que passin', 'executar os tests das funcións dos proxectos: unha función queda bloqueada ata que pasen', 'proiektuetako funtzioen testak exekutatu: funtzio bat blokeatuta geratzen da gainditu arte'],
+	['testFunction', 'Function', 'Función', 'Função', 'Fonction', 'Funzione', 'Funktion', 'Functie', 'Funció', 'Función', 'Funtzioa'],
+	['testDialect', 'Dialect', 'Dialecto', 'Dialeto', 'Dialecte', 'Dialetto', 'Dialekt', 'Dialect', 'Dialecte', 'Dialecto', 'Dialektoa'],
+	['testResult', 'Result', 'Resultado', 'Resultado', 'Résultat', 'Risultato', 'Ergebnis', 'Resultaat', 'Resultat', 'Resultado', 'Emaitza'],
+	['testsNone', 'The projects have no functions to test.', 'Los proyectos no tienen funciones para probar.', 'Os projetos não têm funções para testar.', "Les projets n'ont pas de fonctions à tester.", 'I progetti non hanno funzioni da testare.', 'Die Projekte haben keine Funktionen zum Testen.', 'De projecten hebben geen functies om te testen.', 'Els projectes no tenen funcions per provar.', 'Os proxectos non teñen funcións para probar.', 'Proiektuek ez dute probatzeko funtziorik.'],
+	['testPassed', 'passed', 'pasó', 'passou', 'réussi', 'superato', 'bestanden', 'geslaagd', 'ha passat', 'pasou', 'gainditua'],
+	['testFailed', 'failed', 'falló', 'falhou', 'échoué', 'fallito', 'fehlgeschlagen', 'mislukt', 'ha fallat', 'fallou', 'huts egin du'],
+	['projectFile', 'Project {name}', 'Proyecto {name}', 'Projeto {name}', 'Projet {name}', 'Progetto {name}', 'Projekt {name}', 'Project {name}', 'Projecte {name}', 'Proxecto {name}', '{name} proiektua'],
 	['destructive', 'These changes can lose data:', 'Estos cambios pueden perder datos:', 'Estas alterações podem perder dados:', 'Ces changements peuvent perdre des données :', 'Queste modifiche possono perdere dati:', 'Diese Änderungen können Daten verlieren:', 'Deze wijzigingen kunnen gegevens verliezen:', 'Aquests canvis poden perdre dades:', 'Estes cambios poden perder datos:', 'Aldaketa hauek datuak gal ditzakete:'],
 	['allowDestructive', 'apply also the changes that can lose data', 'aplicar también los cambios que pueden perder datos', 'aplicar também as alterações que podem perder dados', 'appliquer aussi les changements qui peuvent perdre des données', 'applicare anche le modifiche che possono perdere dati', 'auch die Änderungen anwenden, die Daten verlieren können', 'ook de wijzigingen toepassen die gegevens kunnen verliezen', 'aplicar també els canvis que poden perdre dades', 'aplicar tamén os cambios que poden perder datos', 'datuak gal ditzaketen aldaketak ere aplikatu'],
 	['seedFiles', 'Its files, in order (only the rows that are not there are inserted):', 'Sus archivos, en orden (solo se insertan las filas que no están):', 'Os seus arquivos, em ordem (só são inseridas as linhas que não estão):', "Ses fichiers, dans l'ordre (seules les lignes absentes sont insérées) :", 'I suoi file, in ordine (si inseriscono solo le righe che non ci sono):', 'Seine Dateien, in Reihenfolge (nur fehlende Zeilen werden eingefügt):', 'De bestanden, op volgorde (alleen ontbrekende rijen worden ingevoegd):', "Els seus fitxers, en ordre (només s'insereixen les files que no hi són):", 'Os seus ficheiros, en orde (só se inserten as filas que non están):', 'Bere fitxategiak, ordenan (falta diren errenkadak bakarrik txertatzen dira):'],

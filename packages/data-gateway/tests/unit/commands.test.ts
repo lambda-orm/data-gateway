@@ -33,6 +33,7 @@ const setup = () => {
 			}
 			if (op === 'migrateSentences') return [{ source: 'main', version: '261125100000', sentences: ['DROP TABLE A'], destructive: [{ sentence: 'DROP TABLE A', reason: 'drops A' }] }]
 			if (op === 'seedFiles') return ['data/countries.json']
+			if (op === 'test') return [{ function: 'Crm.fullName', dialect: 'PostgreSQL', passed: true, date: '2026-12-02', tests: [] }]
 			if (op === 'push') await new Promise<void>(resolve => { release = resolve })
 			if (op === 'export') return { entities: [{ entity: 'A', rows: [{ id: 1 }] }] }
 			const withB = { domain: { entities: [{ name: 'A', properties: [{ name: 'id' }] }, { name: 'B', properties: [{ name: 'id' }] }] } }
@@ -239,5 +240,16 @@ describe('what a credential sees of the jobs and the outbox of a schema', () => 
 		expect(service.jobsOf(outsider, 'shop')).toEqual([])
 		await service.retryOutbox(outsider, 'shop', 'e1')
 		expect(calls.at(-1)).toMatch(/^outboxRetry \["e1"\] as outsider/)
+	})
+
+	test('test runs the tests of the functions of the projects: without a preview, with config.write', async () => {
+		const { service, calls } = setup()
+		await expect(service.run(admin, 'shop', 'test', { stage: 'test' })).rejects.toMatchObject({ status: 403 })
+		const tester = principal('tester', ['read', 'config.write'])
+		const job = await service.run(tester, 'shop', 'test', { stage: 'test', functions: ['Crm'] }) as any
+		expect(job).toMatchObject({ command: 'test', stage: 'test', status: 'running' })
+		const done = await ended(service, tester, job.id)
+		expect(done).toMatchObject({ status: 'done', result: [{ function: 'Crm.fullName', dialect: 'PostgreSQL', passed: true }] })
+		expect(calls.at(-1)).toMatch(/^test \["test",\["Crm"\]\] as tester:/)
 	})
 })

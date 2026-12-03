@@ -299,7 +299,7 @@ export interface McpConfig {
 	/** Rows of orm_execute / orm_execute_script; 0 = no limit */
 	maxRows: number
 	/**
-	 * false: an agent has only the queries of application.queries (query_<name>) and the tools of the schema, without
+	 * false: an agent has only the queries of the projects (query_<project>__<query>) and the tools of the schema, without
 	 * orm_execute, orm_execute_script, orm_execute_queued nor orm_plan (docs/NAMED_QUERIES.md §3)
 	 */
 	freeQueries: boolean
@@ -378,7 +378,7 @@ export interface ClusterConfig {
 	valkey?: ValkeyConfig
 }
 
-/** The limits of a query of application.queries (docs/NAMED_QUERIES.md §4) */
+/** The limits of a query of the projects, by its full name <project>.<query> (docs/NAMED_QUERIES.md §4) */
 export interface NamedQueryLimitsConfig {
 	maxRows?: number
 	timeoutMs?: number

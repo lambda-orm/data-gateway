@@ -31,9 +31,12 @@ In order to send a message to a Kafka queue, the kafka.send function must be use
 
 ```yaml
 application:
-  listeners:
-    - name: syncInsights
-      on: [insert, bulkInsert, update, delete ]
-      condition: options.stage.in("default","cqrs")
-       after: kafka.send("insights-sync",[{query:query,data:data}])    
+  projects:
+    - name: Shop
+      content:
+        - name: syncInsights
+          type: listener
+          on: [insert, update, delete]
+          condition: options.stage.in("default","cqrs")
+           after: kafka.send("insights-sync",[{query:query,data:data}])    
 ```

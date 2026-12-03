@@ -10,9 +10,9 @@ de este archivo (antes `docs/PENDINGS.md`). Lo que λORM tiene que resolver est�
 
 | # | Qué | Notas |
 | --- | --- | --- |
-| R1 | Liberar data-gateway 6.1.0, el IDE 1.8.0, `@lambdaorm/ui` y `@lambdaorm/data-gateway-client-node` | Lo de `Unreleased` y los changesets: la vista de un source, los comandos de un source, el cliente de Node con repositorios, el build solo `node`. Ramas `release/data-gateway-6.1.0` y `release/ide-1.8.0` ([DEPLOY.md](../../DEPLOY.md)); se esperan más cambios antes |
-| R2 | Publicar la página de sources de la wiki | `ide/Sources.md` (en, es, pt, de) en la rama `feature/ide-sources` de lambda-orm/wiki, con la release (dice IDE 1.8.0 y data-gateway 6.1.0). Le faltan las capturas |
-| R3 | Publicar los clientes de Rust, C# y Java | Nunca publicados (crates.io, NuGet y Maven Central no los tienen): los tokens, el namespace de Maven Central y la firma GPG, en DEPLOY.md, *The clients of other languages*. El de Go necesita su espejo público `lambda-orm/data-gateway-client-go` (no comprobado) |
+| R1 | El secret `NPM_TOKEN` del repo | El release de 7.0.0 (2026-12-03: imágenes 7.0.0 y 1.8.0, `ide-v1.8.0`, `@lambdaorm/ui` 0.8.0, `@lambdaorm/data-gateway-client-node` 0.3.0) falló con E404 al publicar `client-node`: el token no tiene permiso de escritura sobre el paquete, y `ui` y `client-node` se publicaron a mano. Cambiarlo por un token Automation, o por uno granular con escritura sobre los dos paquetes |
+| R2 | Publicar la página de sources de la wiki | `ide/Sources.md` (en, es, pt, de) en la rama `feature/ide-sources` de lambda-orm/wiki. Le faltan las capturas |
+| R3 | Publicar los clientes de Go, Rust, C# y Java 0.3.0 | Nunca publicados (crates.io, NuGet y Maven Central no los tienen): los tokens, el namespace de Maven Central y la firma GPG, en DEPLOY.md, *The clients of other languages*. El de Go necesita su espejo público `lambda-orm/data-gateway-client-go` (no comprobado). Después del IDE |
 
 ## 2. Lo que falta en λORM
 
