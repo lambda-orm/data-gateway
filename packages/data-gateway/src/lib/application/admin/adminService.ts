@@ -1,6 +1,6 @@
 import { Permission, SECTION_PERMISSIONS, SECTION_READS } from '../../domain/auth/permission'
 import { SchemaActionsPort } from '../auth/authorizationCatalog'
-import { Principal } from '../../domain/auth/principal'
+import { principal, Principal } from '../../domain/auth/principal'
 import {
 	FOLDER_FILE, WORKBENCH, WorkbenchItem, workbenchContent, workbenchFolderOf, workbenchItemOf, workbenchKindOf, workbenchPlaces
 } from '../../domain/admin/workbench'
@@ -771,11 +771,7 @@ export class AdminService {
 		const language = request.language ?? 'node'
 		if (language !== 'node') throw badRequest('ValidationError', 'language is node (client-node generated code for @lambdaorm/client, which no longer exists)')
 		const workspace = this.workspaceOf(path)
-		const file = await this.store.read(workspace, SCHEMA_FILE)
-		let paths: any = {}
-		try { paths = (this.yaml.parse(file?.text ?? '') as any)?.infrastructure?.paths ?? {} } catch { /* the defaults */ }
-		// each language in a folder of its own under src/: node, and the ones to come
-		const base = `${paths.src || 'src'}/${language}/${paths.domain || 'domain'}`.replace(/\/+/g, '/')
+		const base = await this.codeFolderOf(workspace, language as string)
 		const generated = this.code.files(language, domain, { model: request.model !== false, repositories: request.repositories !== false })
 		const files: { path: string, content: string, written?: 'created' | 'updated' | 'kept' }[] = generated.map(g => ({ path: `${base}/${g.file}`, content: g.content }))
 		if (request.write === true) {
@@ -791,6 +787,39 @@ export class AdminService {
 			await this.changed(principal, path, workspace, { kind: 'code.build', target: base })
 		}
 		return { language: language as string, files }
+	}
+
+	/** where the code of a language goes: the src and domain paths of the schema (infrastructure.paths), src/<language>/domain by default */
+	private async codeFolderOf (workspace: string, language: string): Promise<string> {
+		const file = await this.store.read(workspace, SCHEMA_FILE)
+		let paths: any = {}
+		try { paths = (this.yaml.parse(file?.text ?? '') as any)?.infrastructure?.paths ?? {} } catch { /* the defaults */ }
+		// each language in a folder of its own under src/: node, and the ones to come
+		return `${paths.src || 'src'}/${language}/${paths.domain || 'domain'}`.replace(/\/+/g, '/')
+	}
+
+	/**
+	 * model.ts in step with the domain of the schema served (admin.model): by the gateway, when a new version of the schema
+	 * starts. update rewrites the one there when it changed; create also writes it when it isn't there. The repositories
+	 * are not touched (they are the user's once written). What it did, or nothing.
+	 */
+	public async refreshModel (path: string, domain: unknown, mode: 'update' | 'create'): Promise<{ path: string, written: 'created' | 'updated' } | undefined> {
+		const workspace = this.workspaceOf(path)
+		const base = await this.codeFolderOf(workspace, 'node')
+		const model = this.code.files('node', domain, { model: true, repositories: false }).find(f => f.file.endsWith('model.ts'))
+		if (!model) return undefined
+		const target = `${base}/${model.file}`
+		const written = await this.store.withLock(workspace, async () => {
+			const existing = await this.store.read(workspace, target)
+			if (existing ? existing.text === model.content : mode !== 'create') return undefined
+			await this.store.write(workspace, target, model.content)
+			return existing ? 'updated' as const : 'created' as const
+		})
+		if (!written) return undefined
+		const gateway = principal('data-gateway', [])
+		this.audit(gateway, `${written} the node model of the schema in`, `${path}/${target}`)
+		await this.changed(gateway, path, workspace, { kind: 'code.build', target: base })
+		return { path: target, written }
 	}
 
 	// ─── projects of the application (λORM ≥ 6) ──────────────────────────────

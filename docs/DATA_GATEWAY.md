@@ -305,6 +305,7 @@ transports:
 | `admin.allowAnonymous` | `false` | con `authentication: none`, cualquiera administra (solo desarrollo local) |
 | `admin.maxFileBytes` | `2MB` | el archivo más grande que se puede escribir (un `lambdaORM.yaml`, una consulta guardada) |
 | `admin.commandTimeoutMs` | `600000` | cuánto puede tardar un comando (§11.3) |
+| `admin.model` | `update` | el `model.ts` de cada workspace (`src/node/domain`, el de `lambdaorm build`) al día con su dominio: lo escribe la gateway cada vez que una versión del esquema arranca. `update` reescribe el que está, `create` también lo crea si no está, `off` nunca. Los repositorios no se tocan |
 | `runtime.transports` | `shared` | `shared` / `thread` / `process` (§3.1); en 3.0.0 solo `shared` (los otros dos avisan y usan `shared`) |
 | `runtime.schemas` | `thread` | `thread` / `process` |
 | `runtime.maxMemoryMb` | `512` | por worker |

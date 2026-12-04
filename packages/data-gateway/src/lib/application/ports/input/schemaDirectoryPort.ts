@@ -50,6 +50,11 @@ export interface SchemaDirectoryPort {
 	onSchemasChange (listener: () => void): () => void
 	/** Something changed in a workspace (WebSocket: workspace.changed) */
 	onWorkspaceChange (listener: (change: WorkspaceChange) => void): () => void
+	/**
+	 * A version of a schema is served from now on (its worker connected: at start and on each reload that started).
+	 * Absent where the schemas never reload (inline): the ones ready at start are all there is
+	 */
+	onServed? (listener: (path: string) => void): () => void
 	/** announces a change of a workspace (the administration, with who and what) */
 	workspaceChanged? (change: WorkspaceChange): void
 }

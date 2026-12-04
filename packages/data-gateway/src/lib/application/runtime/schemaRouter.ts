@@ -57,6 +57,7 @@ export class SchemaRouter implements SchemaDirectoryPort {
 	private readonly stateChanges = new Listeners<SchemaState>()
 	private readonly schemasChanges = new Listeners<void>()
 	private readonly workspaceChanges = new Listeners<WorkspaceChange>()
+	private readonly servedVersions = new Listeners<string>()
 
 	/** the roles of who calls as they apply in each schema (docs/DATA_GATEWAY_AUTHORIZATION.md): the edge knows them, the worker not */
 	public grants?: RoleGrantsPort
@@ -153,6 +154,11 @@ export class SchemaRouter implements SchemaDirectoryPort {
 			if (event.event === 'queue') route.queueOutcomes.emit(event.outcome)
 			else if (event.event === 'data') route.dataChanges.emit(event.changes)
 		})
+		this.servedVersions.emit(path)
+	}
+
+	public onServed (listener: (path: string) => void): () => void {
+		return this.servedVersions.subscribe(listener)
 	}
 
 	public onStateChange (listener: (state: SchemaState) => void): () => void {

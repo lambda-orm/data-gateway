@@ -10,8 +10,12 @@ import { readEntities, RelatedEntity } from '../../domain/query/readEntities'
 export interface NamedQueryInfo {
 	name: string
 	description?: string
+	/** what another query or a script calls it with (its parameters in order), when it has one */
+	signature?: string
 	parameters: MetadataParameter[]
 	model: MetadataModel[]
+	/** the entity of its rows (the one its body starts from): another query starts from it with that entity's clauses */
+	entity?: string
 	/** it writes: it needs the write permission */
 	writes: boolean
 	/** the entities it reads (its sentences and the relations it goes through): what a subscription to it waits for */
@@ -61,16 +65,19 @@ export class NamedQueryUseCases {
 		const infos: NamedQueryInfo[] = []
 		for (const query of this.orm.namedQueries()) {
 			try {
-				const [parameters, model, classification] = await Promise.all([
+				const [parameters, model, metadata, classification] = await Promise.all([
 					this.orm.parameters(query.query, options),
 					this.orm.model(query.query, options),
+					this.orm.metadata(query.query, options),
 					this.queries.classify(query.query, ctx)
 				])
 				infos.push({
 					name: query.name,
 					...(query.description ? { description: query.description } : {}),
+					...(query.signature ? { signature: query.signature } : {}),
 					parameters,
 					model,
+					...(metadata.entity ? { entity: metadata.entity } : {}),
 					writes: classification.writes,
 					reads: readEntities(query.query, classification.entities, this.domain())
 				})

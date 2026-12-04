@@ -21,6 +21,7 @@ import { AuthenticatorRegistry, TransportRegistry } from './registries'
 import { composeSchema, ComposedSchema } from './schemaComposer'
 import { AdminService } from '../../application/admin/adminService'
 import { CommandService } from '../../application/admin/commandService'
+import { ModelKeeper } from '../../application/admin/modelKeeper'
 import { SchemaDirectoryPort } from '../../application/ports/input/schemaDirectoryPort'
 import { FileWorkspaceStore } from '../output/admin/fileWorkspaceStore'
 import { LambdaSchemaValidator } from '../output/admin/lambdaSchemaValidator'
@@ -137,6 +138,8 @@ export const buildAdmin = (config: DataGatewayConfig, directory: SchemaDirectory
 	store, new LambdaSchemaValidator(), new YamlAdapter(), clock, logger, new NodeCodeGenerator(), new ThreeExprLanguage(),
 	uiStateStoreOf(stateSourceOf(config.state, config.orm.workspacePath)),
 	new FileSchemaHistory(change => directory.workspaceChanged?.(change)))
+	// admin.model: the model.ts of each workspace in step with its domain, from each version of the schema that starts
+	if (config.admin.model !== 'off') new ModelKeeper(service, directory, config.admin.model, logger).start()
 	return { service, commands }
 }
 

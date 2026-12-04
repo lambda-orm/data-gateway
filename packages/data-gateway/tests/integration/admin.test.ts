@@ -77,6 +77,54 @@ const workspaceRoot = () => {
 	return root
 }
 
+describe('admin.model: the model.ts of a workspace in step with its domain', () => {
+	test('create: written when the schema starts; update: only rewrites one that is there; off: never', async () => {
+		const start = async (mode: string) => {
+			const root = workspaceRoot()
+			const port = await freePort()
+			const file = path.join(root, 'data-gateway.config.yaml')
+			fs.writeFileSync(file, configOf(root, port).replace('logger:', `admin: { model: ${mode} }\nlogger:`))
+			return { root, gateway: await startGateway({ source: new YamlFileConfigSource(file, {}), bootLogger: new ConsoleLogger('error') }) }
+		}
+		const model = (root: string) => path.join(root, 'iot/v1/src/node/domain/model.ts')
+		const eventually = async (check: () => boolean) => {
+			for (let i = 0; i < 50 && !check(); i++) await sleep(100)
+			return check()
+		}
+		const created = await start('create')
+		try {
+			expect(await eventually(() => fs.existsSync(model(created.root)))).toBe(true)
+			expect(fs.readFileSync(model(created.root), 'utf8')).toContain('export class Product')
+			// the repositories are the user's: not written
+			expect(fs.existsSync(path.join(created.root, 'iot/v1/src/node/domain/repositoryProduct.ts'))).toBe(false)
+		} finally {
+			await created.gateway.stop()
+		}
+		for (const mode of ['update', 'off']) {
+			const other = await start(mode)
+			try {
+				await sleep(1000)
+				expect(fs.existsSync(model(other.root))).toBe(false)
+			} finally {
+				await other.gateway.stop()
+			}
+		}
+		// update: an old one there is rewritten
+		const root = workspaceRoot()
+		fs.mkdirSync(path.dirname(model(root)), { recursive: true })
+		fs.writeFileSync(model(root), '// old\n')
+		const port = await freePort()
+		const file = path.join(root, 'data-gateway.config.yaml')
+		fs.writeFileSync(file, configOf(root, port))
+		const updated = await startGateway({ source: new YamlFileConfigSource(file, {}), bootLogger: new ConsoleLogger('error') })
+		try {
+			expect(await eventually(() => fs.readFileSync(model(root), 'utf8').includes('export class Product'))).toBe(true)
+		} finally {
+			await updated.stop()
+		}
+	}, 60000)
+})
+
 describe('admin over REST (inline)', () => {
 	let gateway: RunningGateway
 	let base: string
@@ -511,6 +559,13 @@ describe('admin with the supervisor: what is written here is served', () => {
 		// who created it is its owner (docs/DATA_GATEWAY_AUTHORIZATION.md §3.3); another, nothing there
 		expect((await call(base, '/sales/v1/entities', { headers: ADMIN })).body.map((e: any) => e.name)).toContain('Categories')
 		expect((await call(base, '/sales/v1/entities', { headers: READER })).status).toBe(403)
+		// admin.model update (the default): a model.ts there follows each version of the schema that starts
+		const model = path.join(root, 'sales/v1/src/node/domain/model.ts')
+		fs.mkdirSync(path.dirname(model), { recursive: true })
+		fs.writeFileSync(model, '// old\n')
+		const touched = await call(base, '/admin/workspaces/sales%2Fv1/schema', { headers: ADMIN })
+		await call(base, '/admin/workspaces/sales%2Fv1/schema', { method: 'PUT', body: { text: `# touched\n${touched.body.text}` }, headers: { ...ADMIN, 'If-Match': touched.body.version } })
+		await until(async () => fs.readFileSync(model, 'utf8'), text => text.includes('export class Category '))
 		const read = await call(base, '/admin/workspaces/sales%2Fv1/schema', { headers: ADMIN })
 		await call(base, '/admin/workspaces/sales%2Fv1/schema', { method: 'PUT', body: { text: read.body.text.replace(/name: Categories$/m, 'name: Kinds') }, headers: { ...ADMIN, 'If-Match': read.body.version } })
 		await until(() => call(base, '/sales/v1/entities', { headers: ADMIN }).then(r => r.body.map((e: any) => e.name)), names => names.includes('Kinds'))

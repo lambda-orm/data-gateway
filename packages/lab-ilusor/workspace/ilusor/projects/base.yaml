@@ -34,3 +34,52 @@ content:
         expected: 10044.94
         tolerance: 0.01
     deterministic: true
+  - name: customerByLikeName
+    type: query
+    description: customers by Name
+    body: |-
+      Customers
+        .filter(p=> like(p.name, concat( name, "%")))
+      	.include(p => [
+      		p.company.map(q => ({
+      			name : q.name,
+      			nameNormalized : q.nameNormalized,
+      			email : q.email,
+      			phone : q.phone,
+      			site : q.site,
+      			linkedIn : q.linkedIn,
+      			phoneVerifiedAt : q.phoneVerifiedAt,
+      			id : q.id,
+      			legalName : q.legalName,
+      			description : q.description,
+      			verifiedAt : q.verifiedAt,
+      			verificationRequestedAt : q.verificationRequestedAt,
+      			declarationAt : q.declarationAt,
+      			declarationVersion : q.declarationVersion
+      		})),
+      		p.contactMessages,
+      		p.country,
+      		p.locations,
+      		p.quotes,
+      		p.invitations.map(p => 
+      		  ({
+      				city: p.city,
+      				email: p.email
+      			})
+      		),
+      		p.installations
+      	])
+      	.map(p => ({
+      		name : p.name,
+      		nameNormalized : p.nameNormalized,
+      		title : p.title,
+      		firstName : p.firstName,
+      		middleName : p.middleName,
+      		lastName : p.lastName,
+      		secondLastName : p.secondLastName,
+      		email : p.email,
+      		phone : p.phone,
+      		site : p.site,
+      		countryCode : p.countryCode
+      	}))
+    signature: crm.customerByLikeName(name:string):Customers
