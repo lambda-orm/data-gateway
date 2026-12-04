@@ -1,0 +1,79 @@
+# F1 of the neondatabase lab (PLAN.md §4): the schema employees and the configuration of the gateway, in Docker before
+# Kubernetes. Postgres, the load of employees (scripts/seed.sh), the gateway and the IDE, from their published images.
+#   make local-up       (the keys in .secrets/local.env, then docker compose up -d)
+#   make local-test     (scripts/smoke.mjs against http://127.0.0.1:19291)
+#   make local-down     (docker compose down -v: the database too)
+# Published on 127.0.0.1 only: the REST API (19291), MCP (19293), WebSocket (19294) and the IDE (18080). The
+# management port (9292) stays inside the network: the IDE reaches it as http://data-gateway:9292.
+name: neondatabase-lab
+x-postgres-env: &postgres-env
+  POSTGRES_HOST: postgres
+  POSTGRES_PORT: "5432"
+  POSTGRES_DB: neon
+  POSTGRES_USER: neon
+services:
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_DB: neon
+      POSTGRES_USER: neon
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?run make local-up}
+    volumes:
+      - postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "neon", "-d", "neon"]
+      interval: 2s
+      retries: 30
+  seed-download:
+    image: curlimages/curl:8.17.0
+    user: root
+    entrypoint: ["sh", "/scripts/seed.sh", "download"]
+    volumes:
+      - ./scripts:/scripts:ro
+      - seed:/seed
+  seed:
+    image: postgres:17
+    entrypoint: ["sh", "/scripts/seed.sh", "restore"]
+    environment:
+      PGHOST: postgres
+      PGDATABASE: neon
+      PGUSER: neon
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - ./scripts:/scripts:ro
+      - seed:/seed:ro
+    depends_on:
+      postgres: { condition: service_healthy }
+      seed-download: { condition: service_completed_successfully }
+  data-gateway:
+    image: flaviorita/data-gateway:${DATA_GATEWAY_VERSION:-8.1.0}
+    user: "${LAB_UID:-1000}:${LAB_GID:-1000}"
+    environment:
+      <<: *postgres-env
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      LAB_ADMIN_KEY: ${LAB_ADMIN_KEY:?run make local-up}
+      LAB_READER_KEY: ${LAB_READER_KEY:?run make local-up}
+      DATA_GATEWAY_HTTP_PORT: "9291"
+      DATA_GATEWAY_MANAGEMENT_PORT: "9292"
+      DATA_GATEWAY_MCP_HTTP_PORT: "9293"
+      DATA_GATEWAY_WS_PORT: "9294"
+    volumes:
+      - ./data-gateway.config.yaml:/config/data-gateway.config.yaml:ro
+      - ./workspace:/workspace
+    ports:
+      - 127.0.0.1:19291:9291
+      - 127.0.0.1:19293:9293
+      - 127.0.0.1:19294:9294
+    depends_on:
+      seed: { condition: service_completed_successfully }
+  data-gateway-ide:
+    image: flaviorita/data-gateway-ide:${DATA_GATEWAY_IDE_VERSION:-1.10.0}
+    environment:
+      DATA_GATEWAY_IDE_TARGETS: http://data-gateway:9292
+    ports:
+      - 127.0.0.1:18080:8080
+    depends_on:
+      - data-gateway
+volumes:
+  postgres:
+  seed:

@@ -106,13 +106,18 @@ floci, el Flexible Server es un contenedor fuera del k3s del AKS: que el pod lo 
 Un Job de Helm (`post-install`, y a mano con `make seed`) en el chart de Postgres:
 
 1. espera a que Postgres responda (`pg_isready`);
-2. si existe la tabla `employees._lab_seed`, termina (idempotente);
+2. si existe la tabla `public.lab_seed`, termina (idempotente);
 3. baja `employees.sql.gz` de `raw.githubusercontent.com` (URL y checksum SHA-256 en los values), verifica el checksum,
-   y lo carga con `gunzip -c | psql -v ON_ERROR_STOP=1`;
-4. crea `employees._lab_seed` con la fecha y el checksum.
+   y lo restaura con `pg_restore --no-owner --no-privileges --single-transaction` (no es SQL ni gzip: es un `pg_dump`
+   en formato custom, de un usuario `daniel` que acá no existe);
+4. crea `public.lab_seed` con la fecha y el checksum, y corre `analyze`.
 
-Sin salida a internet (un cluster cerrado): `make seed-local` copia el archivo al pod con `kubectl cp` y corre los
-pasos 2–4. El archivo no se guarda en el repositorio.
+Es `scripts/seed.sh`, el mismo en Docker y en Kubernetes, en dos pasos que corren en dos imágenes: `download`
+(`curlimages/curl`; en Kubernetes, un initContainer) y `restore` (`postgres:17`), con un volumen entre los dos. El paso
+2 lo hace `restore`: la descarga (~ 35 MB) se repite si el Job vuelve a correr, la restauración no.
+
+Sin salida a internet (un cluster cerrado): `make seed-local` copia el archivo al pod con `kubectl cp` y corre
+`restore`. El archivo no se guarda en el repositorio.
 
 ### 3.6 Acceso
 
@@ -131,11 +136,17 @@ en el k3s del AKS de floci; en AKS se instala con su chart). No ingress-nginx: e
 
 ### 3.8 El schema de λORM
 
-`workspace/employees/lambdaORM.yaml`: un source `employees` (PostgreSQL, `ORM_EMPLOYEES_CNX`), las entidades
-`Employees`, `Departments`, `DeptEmps`, `DeptManagers`, `Salaries`, `Titles` con su mapping a las tablas de Neon
-(nombres en singular y en snake_case: `employee`, `dept_emp`, …), y sus relaciones. Se escribe a mano a partir del DDL
-de `employees.sql`, o con `lambdaorm` (`introspect`) contra la base ya cargada, y se ajusta. Usuarios del lab, en
-`data-gateway.config.yaml`: `admin` (todo y la administración, `gateway_admin`) y `reader` (solo lectura del schema).
+`workspace/employees/lambdaORM.yaml` (F1, escrito a mano a partir del DDL del dump): un source `employees`
+(PostgreSQL, `ORM_EMPLOYEES_CNX`, con `search_path=employees`), las entidades `Employees`, `Departments`,
+`DepartmentEmployees`, `DepartmentManagers`, `Salaries`, `Titles` mapeadas a las tablas de Neon (`employee`,
+`department_employee`, …), el enum `Gender` (el tipo `employees.employee_gender`), y las relaciones de las claves
+foráneas con su inversa (`target`). Sin stage `ddl`: la base sale del dump, nunca del modelo.
+
+Vistas: `default` (roles `owner` y `reader`) y `directory` (sin `Salaries`, rol `reader`). Usuarios, en
+`data-gateway.config.yaml`: `admin` (`employees.default.owner`, que la gateway no deja configurar: es todo, y
+`gateway_admin`) y `reader` (`employees.directory.reader`). La conexión se arma en la configuración con
+`POSTGRES_HOST`, `POSTGRES_PORT`, `POSTGRES_DB`, `POSTGRES_USER` y `POSTGRES_PASSWORD`, y las keys son
+`LAB_ADMIN_KEY` y `LAB_READER_KEY`: el YAML es el mismo en Docker y en Kubernetes.
 
 ### 3.9 Imágenes
 
@@ -148,7 +159,7 @@ espejo de las imágenes) solo si Azure lo pide (§7, pendiente 2).
 | Fase | Qué | Hecho cuando |
 | --- | --- | --- |
 | **F0** | Este PLAN.md y el README.md | revisados y en la rama |
-| **F1** | El schema `employees` de λORM y la configuración de la gateway, probados con un Postgres en Docker y la gateway por `docker run` | `Employees.page(1,10)` y un agregado por departamento responden; el IDE lo abre |
+| **F1** ✅ | El schema `employees` de λORM y la configuración de la gateway, probados en Docker (`compose.yaml`, `make local-up`, `make local-test`) | hecho (2026-12-04): `scripts/smoke.mjs` 7/7 (páginas, conteos, `include` de las relaciones, agregados por departamento, la vista `directory` sin `Salaries` → 403); el IDE inicia sesión por su proxy y consulta |
 | **F2** | Los tres charts (`postgres` con su Job de carga, `data-gateway`, `data-gateway-ide`) y `helm/values/k3s.yaml` | `helm lint` y `helm template` limpios; desplegados a mano en un k3s funcionan |
 | **F3** | Ansible para k3s: `k3d.yaml` (el cluster k3d, con el puerto del API y un registry local opcional), `kubeconfig.yaml`, `secrets.yaml`, `deploy.yaml`, `destroy.yaml`, y el `Makefile` | `make infra deploy status destroy TARGET=k3s` de punta a punta en una máquina limpia |
 | **F4** | floci-az: `make floci-up`, `terraform/envs/floci` con los módulos `network`, `aks`, `keyvault`, y su inventario de Ansible | `make floci-up infra deploy status TARGET=floci`: la gateway en el k3s del AKS emulado, con los secretos del Key Vault emulado; `make destroy` deja todo como estaba |
