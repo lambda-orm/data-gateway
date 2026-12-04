@@ -34,7 +34,7 @@ describe('QueryWorkbench', () => {
 		await screen.findByText(/backend ·/)
 		expect((select as HTMLSelectElement).value).toBe('northwind/v1')
 		fireEvent.change(screen.getByRole('textbox', { name: 'query' }), { target: { value: 'Products' } })
-		fireEvent.click(button('execute'))
+		fireEvent.click(button('run'))
 		await screen.findByText('3 rows')
 		fireEvent.click(screen.getByRole('tab', { name: 'table' }))
 		expect(screen.getByRole('table')).toBeTruthy()
@@ -44,7 +44,7 @@ describe('QueryWorkbench', () => {
 		await waitFor(() => expect(api.calls.filter(c => c.operation === 'execute')).toHaveLength(2))
 	})
 
-	test('actions the credential cannot use are disabled with the reason; parameters fills the data', async () => {
+	test('actions the credential cannot use are disabled with the reason; parameters shows what λORM says and fills the data', async () => {
 		const api = new FakeApi()
 		api.who = WHO_READS
 		render(<QueryWorkbench api={api} schema="northwind/v1" history={false} />)
@@ -58,7 +58,28 @@ describe('QueryWorkbench', () => {
 		fireEvent.click(screen.getByRole('radio', { name: 'query' }))
 		fireEvent.change(screen.getByRole('textbox', { name: 'query' }), { target: { value: 'Products.filter(p => p.price > minPrice)' } })
 		fireEvent.click(button('parameters'))
+		// the parameters λORM gives are the result: the panel stays on Execute
+		expect(await screen.findByText(/minPrice/)).toBeTruthy()
+		expect(screen.queryByRole('textbox', { name: 'data' })).toBeNull()
+		fireEvent.click(screen.getByRole('button', { name: /^data/ }))
 		await waitFor(() => expect(JSON.parse((screen.getByRole('textbox', { name: 'data' }) as HTMLTextAreaElement).value)).toEqual({ minPrice: 0, entity: { name: '' } }))
+	})
+
+	test('result shows the last run again after other actions, without running it', async () => {
+		const api = new FakeApi()
+		render(<QueryWorkbench api={api} schema="northwind/v1" history={false} />)
+		await screen.findByText(/backend ·/)
+		fireEvent.change(screen.getByRole('textbox', { name: 'query' }), { target: { value: 'Products' } })
+		expect((button('result') as HTMLButtonElement).disabled).toBe(true)
+		fireEvent.click(button('run'))
+		await screen.findByText('3 rows')
+		expect((button('result') as HTMLButtonElement).disabled).toBe(true)
+		fireEvent.click(button('metadata'))
+		await waitFor(() => expect(screen.queryByText('3 rows')).toBeNull())
+		await waitFor(() => expect((button('result') as HTMLButtonElement).disabled).toBe(false))
+		fireEvent.click(button('result'))
+		await screen.findByText('3 rows')
+		expect(api.calls.filter(c => c.operation === 'execute')).toHaveLength(1)
 	})
 
 	test('an error of λORM is shown with its name and status', async () => {

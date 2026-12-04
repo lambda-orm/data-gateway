@@ -40,6 +40,10 @@ export interface QueryApiPort {
 	execute (schema: string, query: string, data?: unknown, options?: Options): Promise<unknown>
 	executeQueued (schema: string, request: { topic: string, query: string, data?: unknown, chunk?: number, options?: Options }): Promise<unknown>
 	executeScript (schema: string, script: string, data?: unknown, options?: Options): Promise<unknown>
+	/** the queries of the projects (GET /{schema}/queries): with their signature and the entity of their rows */
+	queries? (schema: string): Promise<{ name: string, signature?: string, entity?: string, description?: string }[]>
+	/** a query of a project by the name its signature says (POST /{schema}/queries/{name}, docs/NAMED_QUERIES.md) */
+	query? (schema: string, name: string, data?: unknown, options?: Options): Promise<unknown>
 	/** the properties that keep files, in the view of the credential (GET /{schema}/files, docs/FILES_AND_PANELS.md) */
 	files? (schema: string): Promise<FileProperty[]>
 	/** a URL to upload the file of a property: PUT the bytes to it with its headers, then keep its key in the row */

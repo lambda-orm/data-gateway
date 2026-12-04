@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
-import { functionsOf, lambdaCompletions } from '../domain/lambdaCompletion'
+import { functionsOf, lambdaCompletions, QueryCall } from '../domain/lambdaCompletion'
+import { queryCallsFromList } from '../domain/queryCalls'
 import { formatQuery } from '../domain/queryFormat'
 import { Icons } from './dialogs'
 import type { DomainInfo } from '../domain/diagram'
@@ -63,7 +64,7 @@ export interface QueryWorkbenchProps {
 }
 
 const LABELS: Record<Operation, string> = {
-	plan: 'plan', metadata: 'metadata', model: 'model', parameters: 'parameters', constraints: 'constraints', execute: 'execute', executeQueued: 'execute queued', executeScript: 'execute script'
+	plan: 'plan', metadata: 'metadata', model: 'model', parameters: 'parameters', constraints: 'constraints', execute: 'run', executeQueued: 'execute queued', executeScript: 'execute script'
 }
 
 const NONE = '\u0000none'
@@ -106,6 +107,8 @@ export const QueryWorkbench: React.FC<QueryWorkbenchProps> = props => {
 	const s = useSyncExternalStore(controller.subscribe, controller.getState)
 	// what the editor suggests: the domain of the schema (its entities, the types of their properties) and the functions
 	const [domain, setDomain] = useState<DomainInfo>()
+	// the queries of the projects a query starts from (crm.byName(name).include(…), λORM ≥ 7.1)
+	const [queryCalls, setQueryCalls] = useState<QueryCall[]>([])
 	const [copied, setCopied] = useState(false)
 	// the data folds while it is empty (more room for the query); it opens when something fills it (parameters, a saved query)
 	const emptyData = (text: string) => text.replace(/\s+/g, '') === '{}' || text.trim() === ''
@@ -123,11 +126,18 @@ export const QueryWorkbench: React.FC<QueryWorkbenchProps> = props => {
 		read(s.schema).then(d => { if (alive) setDomain(d) }, () => undefined)
 		return () => { alive = false }
 	}, [api, s.schema, props.loadDomain])
+	useEffect(() => {
+		setQueryCalls([])
+		if (s.schema === undefined || !api.queries) return
+		let alive = true
+		api.queries(s.schema).then(list => { if (alive) setQueryCalls(queryCallsFromList(list)) }, () => undefined)
+		return () => { alive = false }
+	}, [api, s.schema, props.schemasRevision])
 	const suggest = useCallback((text: string, line: number, column: number) => {
 		const lines = text.split('\n')
 		const before = [...lines.slice(0, line - 1), (lines[line - 1] ?? '').slice(0, column - 1)].join('\n')
-		return lambdaCompletions(before, domain, LAMBDA_FUNCTIONS)
-	}, [domain])
+		return lambdaCompletions(before, domain, LAMBDA_FUNCTIONS, queryCalls)
+	}, [domain, queryCalls])
 
 	useEffect(() => {
 		if (fixedSchema !== undefined) controller.selectSchema(fixedSchema)
@@ -165,8 +175,8 @@ export const QueryWorkbench: React.FC<QueryWorkbenchProps> = props => {
 	const queryDecorations = useMemo(() => queryTokens(s.query, (domain?.entities ?? []).map(e => e.name)), [s.query, domain])
 	// an action shows its result: the panel unfolds on Result
 	const run = (operation: Operation) => {
-		// parameters fills the data: it is shown there
-		setDockTab(operation === 'parameters' ? 'data' : 'result')
+		// parameters shows what λORM says the query asks for (and completes the data with it)
+		setDockTab('result')
 		setDock(d => d.folded ? { ...d, folded: false } : d)
 		return operation === 'parameters' ? controller.fillParameters() : controller.run(operation)
 	}
@@ -265,6 +275,15 @@ export const QueryWorkbench: React.FC<QueryWorkbenchProps> = props => {
 											</button>
 										)
 									})}
+									{(() => {
+										const execution = controller.lastExecution()
+										return (
+											<button key="result" aria-pressed={execution !== undefined && s.result === execution} title={m.showExecution}
+												disabled={execution === undefined || s.result === execution || s.running !== undefined} onClick={() => controller.showExecution()}>
+												result
+											</button>
+										)
+									})()}
 								</div>
 								<ResultViewer result={s.result} maxRows={maxViewRows} locale={locale} theme={theme} culture={props.culture} fileName={s.result ? `${(s.schema || 'root').replace(/\//g, '-')}-${s.result.operation}` : undefined}
 									onSuggestion={s.mode === 'query' ? (name, replacement) => { controller.update({ query: applySuggestion(s.query, name, replacement) }); controller.scheduleValidation() } : undefined} />

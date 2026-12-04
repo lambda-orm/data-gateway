@@ -21,13 +21,15 @@ export interface WorkbenchState {
 	chunk: string
 	running?: Operation
 	result?: QueryResult
+	/** The last execution of each mode (execute, execute queued, execute script): seen again without running it */
+	executions: Partial<Record<Mode, QueryResult>>
 	markers: EditorMarker[]
 	history: HistoryEntry[]
 	/** A problem loading the schema (credential, gateway down) */
 	notice?: string
 }
 
-const errorOf = (error: any): ResultError => ({
+export const errorOf = (error: any): ResultError => ({
 	name: error?.name ?? 'Error',
 	message: error?.message ?? String(error),
 	status: Number.isInteger(error?.status) ? error.status : undefined,
@@ -53,7 +55,7 @@ export class WorkbenchController {
 		private readonly onResult?: (result: QueryResult) => void,
 		private readonly clock: () => number = () => Date.now()
 	) {
-		this.state = { schemas: [], mode: 'query', query: '', script: '', data: '{}', options: '{}', topic: '', chunk: '', markers: [], history: [], ...initial }
+		this.state = { schemas: [], mode: 'query', query: '', script: '', data: '{}', options: '{}', topic: '', chunk: '', executions: {}, markers: [], history: [], ...initial }
 	}
 
 	public getState = (): WorkbenchState => this.state
@@ -84,7 +86,7 @@ export class WorkbenchController {
 
 	/** Who the credential is on the schema, its typings and its history */
 	public async selectSchema (schema: string): Promise<void> {
-		this.set({ schema, whoami: undefined, typings: undefined, result: undefined, markers: [], history: this.history?.load(schema) ?? [], notice: undefined })
+		this.set({ schema, whoami: undefined, typings: undefined, result: undefined, executions: {}, markers: [], history: this.history?.load(schema) ?? [], notice: undefined })
 		try {
 			const [whoami, typings] = await Promise.all([this.api.whoami(schema), this.api.typings(schema).catch(() => undefined)])
 			if (this.state.schema === schema) this.set({ whoami, typings })
@@ -122,9 +124,21 @@ export class WorkbenchController {
 		} catch (error) {
 			result = failure(operation, errorOf(error), this.clock() - started)
 		}
-		this.set({ running: undefined, result })
+		const executed = operation === 'execute' || operation === 'executeScript' || operation === 'executeQueued'
+		this.set(executed ? { running: undefined, result, executions: { ...this.state.executions, [s.mode]: result } } : { running: undefined, result })
 		this.onResult?.(result)
 		return result
+	}
+
+	/** The last execution of the current mode, if there is one */
+	public lastExecution (): QueryResult | undefined {
+		return this.state.executions[this.state.mode]
+	}
+
+	/** Shows the last execution of the current mode again (after plan, metadata, model…), without running it */
+	public showExecution (): void {
+		const execution = this.lastExecution()
+		if (execution && !this.state.running) this.set({ result: execution })
 	}
 
 	private call (operation: Operation): Promise<unknown> {

@@ -19,6 +19,17 @@ export const appFunctionsOf = (content: unknown): AppFunctionInfo[] =>
 		return [{ name: callNameOf(e.signature, e.name), signature: e.signature, ...(typeof e.description === 'string' && e.description ? { description: e.description } : {}) }]
 	})
 
+/**
+ * the queries and the scripts of the projects with a signature: a script calls them by their name and gets their rows
+ * (or their result), in its transaction (λORM ≥ 7.1)
+ */
+export const appCallsOf = (content: unknown): AppFunctionInfo[] =>
+	(Array.isArray(content) ? content : []).flatMap((e: any): AppFunctionInfo[] => {
+		if (e?.type === 'folder') return appCallsOf(e.content)
+		if ((e?.type !== 'query' && e?.type !== 'script') || typeof e.signature !== 'string' || !parseSignature(e.signature)) return []
+		return [{ name: callNameOf(e.signature, e.name), signature: e.signature, ...(typeof e.description === 'string' && e.description ? { description: e.description } : {}) }]
+	})
+
 /** a signature as the help shows it: geo.distance(a: number, b: number): number */
 const shown = (f: AppFunctionInfo): string => {
 	const s = parseSignature(f.signature)!

@@ -21,6 +21,17 @@ export interface LambdaSuggestion {
 	sortText?: string
 }
 
+/**
+ * A query of a project that a query starts from (crm.byName(name).include(…), λORM ≥ 7.1): the name its signature says,
+ * its parameters and the entity of its rows
+ */
+export interface QueryCall {
+	name: string
+	params: string[]
+	entity?: string
+	description?: string
+}
+
 /** A function of the λORM expressions: what its first parameter is says where it is offered */
 export interface LambdaFunction {
 	name: string
@@ -102,16 +113,22 @@ const CLAUSES: [string, string, string][] = [
 	['updateAll', 'updateAll(p => $1)', 'update every row'],
 	['deleteAll', 'deleteAll()', 'delete every row']
 ]
+/** What follows a query of a project: it is a select (λORM ≥ 7.1) */
+const QUERY_CLAUSES = ['filter', 'having', 'include', 'map', 'first', 'last', 'distinct', 'sort', 'page']
+const NO_CALLS: ReadonlySet<string> = new Set()
 /** What a relation inside a lambda takes (p.prices.filter(…)) */
 const RELATION_CLAUSES = ['map', 'filter', 'include', 'first', 'last', 'distinct', 'sort']
 
 /**
  * The chain of names before a position: `p.prices.filter(x => …).map` → ['p', 'prices'] — the calls (and the name of
- * their method) are skipped, what is left is the root and the properties walked from it.
+ * their method) are skipped, what is left is the root and the properties walked from it. A call of one of calls at the
+ * start (a query of a project) is the root: `crm.byName(n).filter(c => …)` → ['crm.byName'].
  */
-export const chainBefore = (text: string, end: number): string[] => {
+export const chainBefore = (text: string, end: number, calls: ReadonlySet<string> = NO_CALLS): string[] => {
 	const names: string[] = []
 	let j = end
+	// the method of the call skipped last, while what is before it is its object
+	let called: string | undefined
 	const skipSpaces = () => { while (j > 0 && /\s/.test(text[j - 1])) j-- }
 	for (;;) {
 		skipSpaces()
@@ -124,18 +141,25 @@ export const chainBefore = (text: string, end: number): string[] => {
 				else if (text[j] === '(') { depth--; if (depth === 0) break }
 			}
 			skipSpaces()
+			const nameEnd = j
 			while (j > 0 && /[\w$]/.test(text[j - 1])) j--
+			const method = text.slice(j, nameEnd)
 			skipSpaces()
-			if (text[j - 1] === '.') { j--; continue }
+			if (text[j - 1] === '.') { j--; called = method; continue }
+			// a global query at the start: byName(n).filter(…)
+			if (calls.has(method)) names.push(method)
 			return names.reverse()
 		}
 		let start = j
 		while (start > 0 && /[\w$]/.test(text[start - 1])) start--
 		if (start === j) return names.reverse()
-		names.push(text.slice(start, j))
+		const name = text.slice(start, j)
+		names.push(name)
 		j = start
 		skipSpaces()
-		if (text[j - 1] === '.') { j--; continue }
+		if (text[j - 1] === '.') { j--; called = undefined; continue }
+		// a query with a namespace at the start: crm.byName(n).filter(…)
+		if (called !== undefined && calls.has(`${name}.${called}`)) names[names.length - 1] = `${name}.${called}`
 		return names.reverse()
 	}
 }
@@ -143,25 +167,27 @@ export const chainBefore = (text: string, end: number): string[] => {
 type Resolved = { entity: EntityInfo, many: boolean } | { property: PropertyInfo } | undefined
 
 /** The parameters of the lambdas before the cursor and what each one is: `Products.map(p =>` → p: Products */
-const bindingsOf = (text: string): { name: string, chain: string[] }[] => {
+const bindingsOf = (text: string, calls: ReadonlySet<string>): { name: string, chain: string[] }[] => {
 	const out: { name: string, chain: string[] }[] = []
 	const pattern = /\.\s*([A-Za-z_$][\w$]*)\s*\(\s*\(?\s*([A-Za-z_$][\w$]*)\s*\)?\s*=>/g
-	for (const m of text.matchAll(pattern)) out.push({ name: m[2], chain: chainBefore(text, m.index!) })
+	for (const m of text.matchAll(pattern)) out.push({ name: m[2], chain: chainBefore(text, m.index!, calls) })
 	return out
 }
 
 /** What a chain of names is: an entity (or a list of it, a relation), or one of its properties */
-const resolve = (chain: string[], domain: DomainInfo, bindings: { name: string, chain: string[] }[], depth = 0): Resolved => {
+const resolve = (chain: string[], domain: DomainInfo, bindings: { name: string, chain: string[] }[], queries: ReadonlyMap<string, QueryCall>, depth = 0): Resolved => {
 	if (chain.length === 0 || depth > 8) return undefined
 	const entities = new Map(domain.entities.map(e => [e.name, e]))
 	let current: Resolved
 	const [root, ...rest] = chain
-	if (entities.has(root)) current = { entity: entities.get(root)!, many: true }
+	// a query of a project: the rows of its entity
+	const rows = entities.get(root) ?? entities.get(queries.get(root)?.entity ?? '')
+	if (rows) current = { entity: rows, many: true }
 	else {
 		// the nearest binding of that parameter
 		const binding = [...bindings].reverse().find(b => b.name === root)
 		if (!binding) return undefined
-		const of = resolve(binding.chain, domain, bindings.filter(b => b !== binding), depth + 1)
+		const of = resolve(binding.chain, domain, bindings.filter(b => b !== binding), queries, depth + 1)
 		if (!of || !('entity' in of)) return undefined
 		current = { entity: of.entity, many: false }
 	}
@@ -229,20 +255,24 @@ const clauses = (names?: string[]): LambdaSuggestion[] => CLAUSES
 
 /**
  * What to suggest where the cursor is (the text before it): after a dot, the clauses of a query, the properties and
- * relations of an entity, or the functions of the type of a property; else the entities, the parameters of the
- * lambdas and the functions. Each with what it is, for its icon.
+ * relations of an entity, or the functions of the type of a property; else the entities, the queries of the projects a
+ * query starts from, the parameters of the lambdas and the functions. Each with what it is, for its icon.
  */
-export const lambdaCompletions = (before: string, domain: DomainInfo | undefined, functions: LambdaFunction[]): LambdaSuggestion[] => {
+export const lambdaCompletions = (before: string, domain: DomainInfo | undefined, functions: LambdaFunction[], queries: QueryCall[] = []): LambdaSuggestion[] => {
 	const word = /[\w$]*$/.exec(before)![0]
 	const head = before.slice(0, before.length - word.length)
 	const dot = /\.\s*$/.exec(head)
-	const bindings = bindingsOf(before)
+	const byName = new Map(queries.map(q => [q.name, q]))
+	const calls = new Set(byName.keys())
+	const bindings = bindingsOf(before, calls)
 	if (dot) {
 		const end = head.length - dot[0].length
 		const afterCall = head.slice(0, end).trimEnd().endsWith(')')
-		const chain = chainBefore(head, end)
+		const chain = chainBefore(head, end, calls)
+		// after a query of a project: what can follow it
+		if (afterCall && chain.length === 1 && byName.has(chain[0])) return clauses(QUERY_CLAUSES)
 		if (!domain) return afterCall ? clauses() : []
-		const resolved = resolve(chain, domain, bindings)
+		const resolved = resolve(chain, domain, bindings, byName)
 		if (!resolved) return afterCall ? clauses() : []
 		if ('property' in resolved) {
 			const kind = kindOfProperty(resolved.property)
@@ -260,7 +290,7 @@ export const lambdaCompletions = (before: string, domain: DomainInfo | undefined
 	const inLambda = bindings.length > 0
 	const seen = new Set<string>()
 	const parameters = [...bindings].reverse().filter(b => !seen.has(b.name) && seen.add(b.name)).map(b => {
-		const of = domain ? resolve(b.chain, domain, bindings) : undefined
+		const of = domain ? resolve(b.chain, domain, bindings, byName) : undefined
 		return { label: b.name, kind: 'parameter' as LambdaKind, insertText: b.name, detail: of && 'entity' in of ? of.entity.name : 'parameter', sortText: `0${b.name}` }
 	})
 	const entities = (domain?.entities ?? []).filter(e => !e.abstract).map(e => ({
@@ -269,5 +299,14 @@ export const lambdaCompletions = (before: string, domain: DomainInfo | undefined
 	const fns = functions.map(fn => ({
 		label: fn.name, kind: fnKind(fn), insertText: call(fn), snippet: fn.params.length > 0, detail: signature(fn), documentation: fn.description, sortText: `${inLambda ? 2 : 3}${fn.name}`
 	}))
-	return [...parameters, ...entities, ...fns]
+	const started = queries.map(q => ({
+		label: q.name,
+		kind: 'entity' as LambdaKind,
+		insertText: `${q.name}(${q.params.map((p, i) => `\${${i + 1}:${p}}`).join(', ')})`,
+		snippet: q.params.length > 0,
+		detail: `query (${q.params.join(', ')})${q.entity ? ` → ${q.entity}` : ''}`,
+		documentation: q.description,
+		sortText: `${inLambda ? 4 : 1}${q.name}`
+	}))
+	return [...parameters, ...entities, ...started, ...fns]
 }
