@@ -65,27 +65,22 @@ describe('QueryWorkbench', () => {
 		await waitFor(() => expect(JSON.parse((screen.getByRole('textbox', { name: 'data' }) as HTMLTextAreaElement).value)).toEqual({ minPrice: 0, entity: { name: '' } }))
 	})
 
-	test('run shows its rows in the tab Result; the other actions answer in Execute without replacing them', async () => {
+	test('run | result plan metadata model…: run executes into result; the views ask λORM; result shows the rows again', async () => {
 		const api = new FakeApi()
 		render(<QueryWorkbench api={api} schema="northwind/v1" history={false} />)
 		await screen.findByText(/backend ·/)
-		const tab = (name: string) => screen.getByRole('button', { name: new RegExp(`^${name}$`) })
-		// the actions are in Execute, run first
-		expect(tab('execute').getAttribute('aria-pressed')).toBe('true')
-		expect(Array.from(document.querySelectorAll('.lw-actions > button')).map(b => b.textContent).slice(0, 2)).toEqual(['run', 'plan'])
+		const named = (name: string) => screen.getByRole('button', { name: new RegExp(`^${name}$`) })
+		expect(Array.from(document.querySelectorAll('.lw-actions > button')).map(b => b.textContent).slice(0, 5)).toEqual(['run', 'execute queued', 'result', 'plan', 'metadata'])
+		expect(named('result').getAttribute('aria-pressed')).toBe('true')
 		fireEvent.change(screen.getByRole('textbox', { name: 'query' }), { target: { value: 'Products' } })
 		fireEvent.click(button('run'))
 		await screen.findByText('3 rows')
-		expect(tab('result').getAttribute('aria-pressed')).toBe('true')
-		expect(screen.queryByRole('button', { name: 'run' })).toBeNull()
-		// metadata answers in Execute
-		fireEvent.click(tab('execute'))
-		expect(screen.queryByText('3 rows')).toBeNull()
+		// metadata is a view: λORM answers there, the rows stay
 		fireEvent.click(button('metadata'))
-		await waitFor(() => expect(api.calls.some(c => c.operation === 'metadata')).toBe(true))
-		expect(tab('execute').getAttribute('aria-pressed')).toBe('true')
-		// the rows of the run are still in Result, without running it again
-		fireEvent.click(tab('result'))
+		await waitFor(() => expect(named('metadata').getAttribute('aria-pressed')).toBe('true'))
+		await waitFor(() => expect(screen.queryByText('3 rows')).toBeNull())
+		expect(api.calls.some(c => c.operation === 'metadata')).toBe(true)
+		fireEvent.click(named('result'))
 		await screen.findByText('3 rows')
 		expect(api.calls.filter(c => c.operation === 'execute')).toHaveLength(1)
 	})
