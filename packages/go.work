@@ -1,0 +1,12 @@
+// The Go modules of this repository built together: the CLI (packages/cli) on the Go client of this repository
+// (packages/client-go), not on the one of its public mirror, so a change of both is built and tested at once. Out of
+// both packages, so it doesn't go to their mirrors (DEPLOY.md), which build with what their go.mod says.
+go 1.22
+
+use (
+	./cli
+	./client-go
+)
+
+// a version of the client not on its mirror yet: its go.mod is the one of ./client-go
+replace github.com/lambda-orm/data-gateway-client-go v0.4.0 => ./client-go

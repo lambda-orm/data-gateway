@@ -142,7 +142,7 @@ clients' errors (`invalid`, `unauthorized`, `forbidden`, `not_found`, `unique`, 
 
 ## Development
 
-The CLI uses the Go client of this repository (`../client-go`, through `go.work`), so a change to the client and to
+The CLI uses the Go client of this repository (`../client-go`, through `../go.work`, which is not in the mirror), so a change to the client and to
 the CLI is built and tested together. `npm run build|lint|test` (or `go build|vet|test ./...`); `npm run conformance`
 runs the conformance suite (`packages/conformance`) with dgw, each operation as its command, on the five transports;
 `npm run dist` builds the binaries of a release in `dist/` (DEPLOY.md).
