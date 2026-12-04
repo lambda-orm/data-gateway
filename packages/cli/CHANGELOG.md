@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.1 (2026-12-04)
+
+- `go install github.com/lambda-orm/data-gateway-cli/cmd/dgw@v0.1.1` works: the `go.sum` has the Go client 0.4.0
+  (0.1.0 was built only in the workspace of the monorepo, and its `go install` fails for the missing entry).
+
 ## 0.1.0 (2026-12-04)
 
 - `dgw`, the command line of the Data Gateway on its Go client (`github.com/lambda-orm/data-gateway-client-go` 0.4.0):
