@@ -4,7 +4,7 @@ All notable changes to this project will be documented in this file.
 
 ## Versions
 
-### Unreleased
+### 8.0.0 (2026-12-04)
 
 With `@lambdaorm/base` 6.0.0 and `@lambdaorm/lib` 7.0.0, the next major (8.0.0). **Breaking:** λORM 7 calls a query,
 a script or a function by the name its signature says, `[namespace.]name`, global without a namespace (λORM's

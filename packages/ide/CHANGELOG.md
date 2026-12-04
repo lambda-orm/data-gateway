@@ -1,6 +1,6 @@
 # Changelog
 
-### Unreleased
+### 1.9.0 (2026-12-04)
 
 - A **YAML** editor has a toolbar above it: expand all, collapse all, collapse to a level (1 to 5), undo / redo (when it is edited), find / replace, copy
   all, line numbers (shown or hidden), the overview on the right (the whole text in small, as the outline of a
