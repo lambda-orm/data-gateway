@@ -2,7 +2,7 @@
 
 `dgw` runs the queries of λORM and the operations of a [Data Gateway](https://lambda-orm.github.io/wiki/data-gateway/)
 from a terminal, a script or a pipeline. It is one static binary, with nothing to install alongside it (no Node, no
-runtime). It is built on the [Go client](../client-go/README.md), so it has the same five transports: the scheme of
+runtime). It is built on the [Go client](https://github.com/lambda-orm/data-gateway-client-go), so it has the same five transports: the scheme of
 the URL chooses REST, WebSocket or MCP.
 
 ```sh
