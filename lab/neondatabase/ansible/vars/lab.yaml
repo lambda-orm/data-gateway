@@ -1,0 +1,5 @@
+# What the playbooks share; what changes by target is in helm/values/<target>/ and in the outputs of Terraform
+lab_dir: "{{ playbook_dir | dirname | dirname }}"
+namespace: neondatabase
+monitoring_namespace: monitoring
+monitoring_chart_version: 94.5.0

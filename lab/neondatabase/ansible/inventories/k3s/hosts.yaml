@@ -1,0 +1,8 @@
+# The target k3s (k3d on this machine): everything runs here, against the cluster of terraform/envs/k3s
+all:
+  hosts:
+    localhost:
+      ansible_connection: local
+      ansible_python_interpreter: "{{ ansible_playbook_python }}"
+  vars:
+    lab_target: k3s

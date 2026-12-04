@@ -1,8 +1,8 @@
 # El laboratorio neondatabase
 
 > **Estado: en construcción.** Este README describe el laboratorio terminado; lo que falta y en qué orden está en
-> [`PLAN.md`](PLAN.md). Hoy anda **el lab en Docker** (F1, [abajo](#en-docker-f1)); los comandos de Kubernetes son los
-> que va a haber, no los que hay.
+> [`PLAN.md`](PLAN.md). Hoy andan **el lab en Docker** (F1) y **el destino `k3s`** con Terraform, Ansible, Helm,
+> Prometheus y Grafana (F2, F3, F7); `floci` y `azure` son los que va a haber, no los que hay.
 
 La Data Gateway y su IDE **en Kubernetes, con Helm**, sobre un Postgres con la base de ejemplo `employees` de Neon
 ([`neondatabase/postgres-sample-dbs`](https://github.com/neondatabase/postgres-sample-dbs), `employees.sql.gz`). La
@@ -17,28 +17,36 @@ Lo que se despliega en el cluster (namespace `neondatabase`):
 | `data-gateway` | La gateway (`flaviorita/data-gateway`), con el schema `employees` de λORM y sus usuarios |
 | `data-gateway-ide` | El IDE (`flaviorita/data-gateway-ide`), que llega a la gateway por su puerto `management`, dentro del cluster |
 
+Y en el namespace `monitoring`, **Prometheus y Grafana** (`kube-prometheus-stack`): las métricas de la gateway (su
+`/metrics`: requests, duraciones, λORM, el pool de la base, Node.js), de Postgres (`postgres_exporter`, sidecar) y de
+los pods (CPU, memoria, reinicios: el IDE no tiene métricas propias), con el dashboard `neondatabase lab` y el de
+Postgres de grafana.com.
+
 ## Los tres destinos
 
 | Destino | Cluster | Infraestructura | Para qué |
 | --- | --- | --- | --- |
-| `k3s` | k3s en Docker con [k3d](https://k3d.io), creado por Ansible: no toca el host | sin Terraform | el ciclo corto: probar los charts |
+| `k3s` | k3s en Docker con [k3d](https://k3d.io): no toca el host | Terraform (el CLI de k3d por `terraform_data`, y los secretos) | el ciclo corto: probar los charts |
 | `floci` | el AKS de floci-az: un contenedor `rancher/k3s` creado por el emulador | Terraform (`azurerm`) contra floci-az | ensayar Terraform y Ansible de Azure sin cuenta ni costo |
 | `azure` | AKS de verdad | Terraform (`azurerm`) contra Azure | el destino |
 
-Los charts son los mismos en los tres; cambian sus `values` (`helm/values/<destino>.yaml`) y el inventario de Ansible
-(`ansible/inventories/<destino>`).
+Los tres con la misma forma: **Terraform** crea el cluster y los secretos (`terraform/envs/<destino>`, sus salidas son
+el contrato), **Ansible** lee esas salidas, crea los Secrets y despliega con **Helm** el monitoreo y el lab. Los charts
+son los mismos; cambian sus values (`helm/values/<destino>/`) y el inventario (`ansible/inventories/<destino>`).
 
 ## Estructura
 
 | Carpeta / archivo | Qué es |
 | --- | --- |
 | `PLAN.md` | El plan: decisiones, fases, pendientes |
-| `terraform/modules/` | Los módulos: `network` (VNet, subnets), `aks`, `keyvault` (y, en el destino `azure`, `postgres-flexible`, opcional) |
-| `terraform/envs/floci/`, `terraform/envs/azure/` | La raíz de cada destino: su provider, sus variables, su estado |
-| `ansible/inventories/{k3s,floci,azure}/` | Los inventarios y sus variables |
-| `ansible/playbooks/` | `k3d.yaml` (crea o borra el cluster k3d `neondatabase`), `kubeconfig.yaml` (trae el kubeconfig del cluster), `secrets.yaml` (los Secrets de Kubernetes), `deploy.yaml` (los tres releases de Helm), `destroy.yaml` |
-| `helm/postgres/`, `helm/data-gateway/`, `helm/data-gateway-ide/` | Los charts |
-| `helm/values/{k3s,floci,azure}.yaml` | Los values de cada destino |
+| `terraform/modules/lab-secrets/` | Los secretos del lab (`random_password`): la contraseña de Postgres, las keys, la de Grafana |
+| `terraform/envs/k3s/` | El destino `k3s`: el cluster k3d (su kubeconfig en `.secrets/k3s.kubeconfig`) y los secretos; sus salidas |
+| `terraform/envs/{floci,azure}/`, `terraform/modules/{network,aks,keyvault}/` | Por venir (F4, F5) |
+| `ansible/playbooks/` | `site.yaml` = `secrets.yaml` (los Secrets, de las salidas de Terraform) + `monitoring.yaml` (kube-prometheus-stack y los dashboards) + `deploy.yaml` (los tres releases) |
+| `ansible/inventories/<destino>/`, `ansible/vars/lab.yaml` | El inventario de cada destino; lo compartido (namespaces, versión del chart de monitoreo) |
+| `ansible/files/dashboards/` | Los dashboards de Grafana del lab (un ConfigMap con la etiqueta `grafana_dashboard`) |
+| `helm/postgres/`, `helm/data-gateway/`, `helm/data-gateway-ide/` | Los charts (con sus `ServiceMonitor`) |
+| `helm/values/<destino>/` | Los values de cada destino: uno por chart, y `monitoring.yaml` (kube-prometheus-stack) |
 | `workspace/employees/lambdaORM.yaml` | El schema de λORM de la base `employees`: sus entidades, sus vistas (`default`, `directory`) y sus roles |
 | `data-gateway.config.yaml` | La configuración de la gateway: el schema, sus usuarios (`admin`, `reader`) y sus transportes; todo lo que cambia entre destinos sale de variables |
 | `scripts/seed.sh` | La carga de `employees` (bajar y verificar; `pg_restore`), igual en Docker y en el Job de Kubernetes |
@@ -48,16 +56,17 @@ Los charts son los mismos en los tres; cambian sus `values` (`helm/values/<desti
 
 ## Lo que necesita
 
-- `kubectl`, `helm` (≥ 3.14), `ansible-core` (≥ 2.16, con las colecciones de `ansible/requirements.yaml`) y, para
-  `floci` y `azure`, `terraform` (≥ 1.6, u OpenTofu).
-- `k3s`: Docker y `k3d` (≥ 5.6).
+- `terraform` (≥ 1.6), `ansible-core` (≥ 2.16, con el paquete de Python `kubernetes` y las colecciones de
+  `ansible/requirements.yaml`: `make tools`), `kubectl`, `helm` (3 o 4), `k9s` (opcional) y Node ≥ 18 (la prueba de
+  humo). Probado con terraform 1.17, ansible-core 2.21, helm 4.3, kubectl 1.37, k3d 5.9, k9s 0.51.
+- `k3s`: Docker y `k3d` (≥ 5.6). ~ 4 GB de RAM libres (Prometheus es lo que más pide).
 - `floci`: Docker. floci-az corre con el socket de Docker montado (crea el k3s del AKS y los Postgres como
   contenedores) y **con TLS**: el provider `azurerm` lo exige (PLAN.md §3.2).
 - `azure`: una suscripción y `az login` (o un service principal en `ARM_*`). **Cuesta dinero mientras está arriba**:
   `make destroy TARGET=azure` al terminar.
 
-Ninguna contraseña se escribe en el repositorio: la del Postgres, `DATA_SECRET_KEY` y las API keys de los usuarios las
-genera Terraform (en el Key Vault) o, en `k3s`, Ansible (en `.secrets/`, ignorado por git).
+Ninguna contraseña se escribe en el repositorio: la de Postgres, las API keys y la de Grafana las genera Terraform
+(su estado, ignorado por git; en `floci` y `azure`, también en el Key Vault), y el kubeconfig va a `.secrets/`.
 
 ## En Docker (F1)
 
@@ -85,41 +94,35 @@ está y no hace nada.
 Desde esta carpeta (`lab/neondatabase`), con `TARGET=k3s|floci|azure` (por defecto `k3s`):
 
 ```bash
-make infra   TARGET=floci     # terraform apply (floci, azure) o el playbook k3d.yaml (k3s)
-make deploy  TARGET=floci     # kubeconfig, Secrets, y los tres releases de Helm
-make seed    TARGET=floci     # vuelve a correr la carga de employees (la hace deploy la primera vez)
-make status  TARGET=floci     # los pods, los releases y la cantidad de filas de employees
-make destroy TARGET=floci     # helm uninstall y terraform destroy (o borra el cluster k3d)
+make tools            # las colecciones de Ansible (una vez)
+make infra            # terraform apply: el cluster y los secretos
+make deploy           # ansible: los Secrets, Prometheus + Grafana y el lab (espera la carga de employees)
+make test             # la prueba de humo, por un port-forward
+make urls             # dónde está cada cosa
+make keys             # las API keys y la contraseña de Grafana (secretos: solo en esta terminal)
+make k9s              # k9s en el namespace neondatabase (:ns monitoring para el otro)
+make status           # releases, pods, servicios, ingresses y consumo
+make deploy-lab       # solo los tres releases, después de cambiar un chart, la configuración o el schema
+make seed             # la carga de employees otra vez (no hace nada si ya está)
+make destroy          # terraform destroy: el cluster entero
 ```
 
-floci-az, antes de `make infra TARGET=floci`:
+En `k3s`, Traefik (viene con k3s) publica por el puerto 8081 de esta máquina (`*.localhost` es 127.0.0.1):
+
+| Qué | Dónde |
+| --- | --- |
+| El IDE | `http://ide.neondatabase.localhost:8081`: protocolo `http`, dirección `data-gateway:9292`, API key `X-Api-Key` |
+| La API REST | `http://api.neondatabase.localhost:8081/employees/…` (Swagger en `/doc`) |
+| Grafana | `http://grafana.neondatabase.localhost:8081`, usuario `admin`: dashboards `neondatabase lab` (carpeta neondatabase) y `PostgreSQL Database` (carpeta Postgres) |
+| kubectl, k9s, helm | `KUBECONFIG=.secrets/k3s.kubeconfig` (el kubeconfig por defecto no se toca) |
+
+Prometheus no tiene ingress: `kubectl -n monitoring port-forward svc/monitoring-kube-prometheus-prometheus 9090`.
+
+floci-az, antes de `make infra TARGET=floci` (F4):
 
 ```bash
 make floci-up      # docker run floci/floci-az con TLS, y su certificado en el almacén del sistema
 make floci-down
-```
-
-## Entrar
-
-Por port-forward (en los tres destinos; el ingress, cuando esté, en PLAN.md §3.6):
-
-```bash
-kubectl -n neondatabase port-forward svc/data-gateway-ide 8080:8080   # el IDE: http://localhost:8080
-kubectl -n neondatabase port-forward svc/data-gateway 9291:9291       # la API REST de la gateway
-```
-
-En el IDE, la conexión a la gateway es `http://data-gateway.neondatabase.svc:9292` (su puerto `management`, que no
-sale del cluster) y el usuario `admin`, con su API key:
-
-```bash
-kubectl -n neondatabase get secret data-gateway-keys -o jsonpath='{.data.admin}' | base64 -d
-```
-
-Una consulta por REST (los empleados por departamento):
-
-```bash
-curl -s localhost:9291/employees/execute -H "X-Api-Key: $KEY" -H 'Content-Type: application/json' \
-  -d '{"query":"DepartmentEmployees.map(p => { department: p.department.name, employees: count(p.employeeId) })"}'
 ```
 
 ## La base employees

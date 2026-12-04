@@ -1,0 +1,2 @@
+# k3s (k3d): local-path, 2Gi; the exporter and its ServiceMonitor for Prometheus
+metrics: { enabled: true, serviceMonitor: { enabled: true } }

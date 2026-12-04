@@ -53,6 +53,9 @@ va por su lado), CI que despliegue en Azure.
 ni entra en `pnpm -r build|lint|test`), y no lo necesita. Si más adelante hay más labs de infraestructura, van al lado
 (`lab/<nombre>`). Los comandos, en un `Makefile` (Terraform, Ansible y Helm no son de Node).
 
+Las imágenes las baja el cluster de Docker Hub: `k3d image import` falló con la imagen de la gateway (`ctr: content
+digest … not found`, con el almacén de imágenes de containerd de Docker), y se dejó.
+
 ### 3.2 floci-az como Azure local
 
 [floci-az](https://github.com/floci-io/floci-az) (`floci/floci-az`, puerto 4577) emula el Resource Manager (resource
@@ -88,7 +91,13 @@ aplican), RBAC (se guarda, no se hace cumplir). Eso queda para la fase de Azure.
   bootstrap de una vez, `terraform/bootstrap`), con bloqueo.
 
 Terraform crea la infraestructura y **nada dentro del cluster**: ni el provider `kubernetes` ni `helm`. Lo de adentro
-es de Ansible y Helm, así el mismo camino sirve para k3s, donde no hay Terraform.
+es de Ansible y Helm.
+
+**También en k3s** (decidido el 2026-12-04): `terraform/envs/k3s` crea el cluster k3d con el CLI de k3d por
+`terraform_data` (sin un provider de terceros: se crea en `apply`, se borra en `destroy`) y los secretos con el módulo
+`lab-secrets` (`random_password`). Así los tres destinos tienen la misma forma, y **las salidas de Terraform son el
+contrato con Ansible**: `kubeconfig_path`, `ingress_base_url`, `postgres_password`, `admin_key`, `reader_key`,
+`grafana_password` (`ansible/tasks/terraform-outputs.yaml` las lee con `terraform output -json`).
 
 ### 3.4 Postgres: en el cluster
 
@@ -154,16 +163,34 @@ Las publicadas en Docker Hub (`flaviorita/data-gateway`, `flaviorita/data-gatewa
 de cada destino; nunca `latest`. Para probar una versión sin publicar en k3s: `k3d image import -c neondatabase`. Un ACR (y su
 espejo de las imágenes) solo si Azure lo pide (§7, pendiente 2).
 
+### 3.10 Monitoreo
+
+`kube-prometheus-stack` (Prometheus Operator, Prometheus, Grafana, kube-state-metrics, node-exporter; sin
+Alertmanager) en el namespace `monitoring`, instalado por Ansible antes del lab (los `ServiceMonitor` de los charts
+necesitan su CRD), con `serviceMonitorSelectorNilUsesHelmValues: false` para que tome los de cualquier release.
+
+- **La gateway**: su `/metrics` en el puerto `http`, abierto (sin key): `data_gateway_*` (requests por transporte,
+  método y estado, duraciones, 403, sesiones de `management`, estado de los schemas), `lambdaorm_query_*` (compilar y
+  ejecutar), `db_client_*` (operaciones, filas, el pool) y las de Node.js con el prefijo `node_`. `ServiceMonitor` del
+  chart `data-gateway`.
+- **Postgres**: `postgres_exporter` como sidecar del StatefulSet (puerto 9187), con el mismo usuario; `ServiceMonitor`
+  del chart `postgres`.
+- **El IDE**: su servidor no publica métricas; se lo ve por las de Kubernetes (CPU, memoria, reinicios, readiness).
+- **Grafana**: su contraseña de admin de Terraform (Secret `grafana-admin`); el dashboard `neondatabase lab`
+  (`ansible/files/dashboards`: gateway, λORM, pool, Postgres, pods) y el 9628 de grafana.com (Postgres), más los de
+  Kubernetes del chart.
+
 ## 4. Fases
 
 | Fase | Qué | Hecho cuando |
 | --- | --- | --- |
 | **F0** | Este PLAN.md y el README.md | revisados y en la rama |
 | **F1** ✅ | El schema `employees` de λORM y la configuración de la gateway, probados en Docker (`compose.yaml`, `make local-up`, `make local-test`) | hecho (2026-12-04): `scripts/smoke.mjs` 7/7 (páginas, conteos, `include` de las relaciones, agregados por departamento, la vista `directory` sin `Salaries` → 403); el IDE inicia sesión por su proxy y consulta |
-| **F2** | Los tres charts (`postgres` con su Job de carga, `data-gateway`, `data-gateway-ide`) y `helm/values/k3s.yaml` | `helm lint` y `helm template` limpios; desplegados a mano en un k3s funcionan |
-| **F3** | Ansible para k3s: `k3d.yaml` (el cluster k3d, con el puerto del API y un registry local opcional), `kubeconfig.yaml`, `secrets.yaml`, `deploy.yaml`, `destroy.yaml`, y el `Makefile` | `make infra deploy status destroy TARGET=k3s` de punta a punta en una máquina limpia |
+| **F2** ✅ | Los tres charts (`postgres` con su Job de carga y su exporter, `data-gateway`, `data-gateway-ide`) y `helm/values/k3s/` | hecho (2026-12-04): `helm lint` limpio, desplegados en k3d |
+| **F3** ✅ | k3s de punta a punta: `terraform/envs/k3s` (cluster k3d y secretos), Ansible (`secrets`, `monitoring`, `deploy`) y el `Makefile` | hecho (2026-12-04): `make infra deploy test` → `smoke.mjs` 7/7 en el cluster; ingresses del IDE, la API y Grafana responden |
 | **F4** | floci-az: `make floci-up`, `terraform/envs/floci` con los módulos `network`, `aks`, `keyvault`, y su inventario de Ansible | `make floci-up infra deploy status TARGET=floci`: la gateway en el k3s del AKS emulado, con los secretos del Key Vault emulado; `make destroy` deja todo como estaba |
 | **F5** | Azure: `terraform/bootstrap` (estado remoto), `terraform/envs/azure`, su inventario, Traefik y su ingress (§3.6); opcional el Flexible Server | desplegado en una suscripción, accesible por el ingress, y destruido; el costo de una corrida anotado acá |
+| **F7** ✅ | Monitoreo (§3.10): Prometheus y Grafana, métricas de la gateway, Postgres y los pods, dashboards | hecho (2026-12-04): Prometheus scrapea `data-gateway` y `postgres` (`up` = 1), el dashboard muestra requests, latencias de λORM y filas leídas |
 | **F6** | Calidad y CI: `terraform fmt`/`validate`, `tflint`, `ansible-lint`, `helm lint` en un job del CI (sin desplegar); y el flujo en `scripts/ci-local.sh` (`lab-k8s`) | el job pasa en la PR; el README sin la marca "en construcción" |
 
 Cada fase, sus commits (Conventional Commits, con el ticket en el cuerpo) en esta rama.

@@ -8,3 +8,5 @@ workspace/*/logs/
 *.tfstate
 *.tfstate.*
 *.tfplan
+# the connection data of this machine, with its keys (make local-keys)
+RELEASE.md

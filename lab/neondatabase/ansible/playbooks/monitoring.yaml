@@ -1,0 +1,40 @@
+# Prometheus and Grafana (kube-prometheus-stack) before the lab, so that the ServiceMonitors of its charts have their
+# CRD; and the dashboard of the lab (files/dashboards), found by the sidecar of Grafana by its label
+- name: Monitoring
+  hosts: localhost
+  gather_facts: false
+  vars_files: [../vars/lab.yaml]
+  tasks:
+    - name: The outputs of Terraform
+      ansible.builtin.import_tasks: ../tasks/terraform-outputs.yaml
+
+    - name: The repository prometheus-community
+      kubernetes.core.helm_repository:
+        name: prometheus-community
+        repo_url: https://prometheus-community.github.io/helm-charts
+
+    - name: kube-prometheus-stack
+      kubernetes.core.helm:
+        kubeconfig: "{{ kubeconfig }}"
+        name: monitoring
+        chart_ref: prometheus-community/kube-prometheus-stack
+        chart_version: "{{ monitoring_chart_version }}"
+        release_namespace: "{{ monitoring_namespace }}"
+        values_files: ["{{ lab_dir }}/helm/values/{{ lab_target }}/monitoring.yaml"]
+        update_repo_cache: true
+        wait: true
+        wait_timeout: 10m
+
+    - name: The dashboards of the lab
+      kubernetes.core.k8s:
+        kubeconfig: "{{ kubeconfig }}"
+        definition:
+          apiVersion: v1
+          kind: ConfigMap
+          metadata:
+            name: "dashboard-{{ item | basename | splitext | first }}"
+            namespace: "{{ monitoring_namespace }}"
+            labels: { grafana_dashboard: "1" }
+            annotations: { grafana_folder: neondatabase }
+          data: "{{ {item | basename: lookup('file', item)} }}"
+      with_fileglob: ["{{ lab_dir }}/ansible/files/dashboards/*.json"]

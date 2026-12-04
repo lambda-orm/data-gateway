@@ -1,0 +1,4 @@
+# ansible-galaxy collection install -r ansible/requirements.yaml (make tools); kubernetes.core also needs the Python
+# package kubernetes next to ansible-core
+collections:
+  - { name: kubernetes.core, version: ">=6.0.0" }
