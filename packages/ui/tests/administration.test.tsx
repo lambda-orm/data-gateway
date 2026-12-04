@@ -70,8 +70,6 @@ describe('the domain in the tree', () => {
 		const api = new FakeApi()
 		api.who = { ...api.who, view: 'sales' }
 		render(<Workspace locale="en" refreshMs={0} history={false} connections={[{ id: 'a', name: 'local', api, admin: false as const, store: new MemoryWorkspaceStore([], true) }]} />)
-		await waitFor(() => expect(screen.getAllByText('Metadata').length).toBeGreaterThan(0))
-		fireEvent.click(screen.getAllByText('Metadata')[0])
 		const row = await waitFor(() => { const row = screen.getAllByRole('treeitem').find(r => r.textContent?.startsWith('domain')); expect(row).toBeTruthy(); return row! })
 		await new Promise(resolve => setTimeout(resolve, 50))
 		expect(row.textContent).not.toContain('(')

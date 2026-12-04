@@ -157,7 +157,7 @@ internal static class Operations
         "stageImport" => With("stage_import", a, "stage", "data"),
         "version" => Fixed("gateway_version"),
         "health" => Fixed("gateway_health"),
-        // a named query is the tool query_<project>__<query> (a tool name has no dot), its parameters as its arguments
+        // a named query is the tool query_[<namespace>__]<query> (a tool name has no dot), its parameters as its arguments
         "query" => new($"query_{S(a, "name").Replace(".", "__")}", Data(a) is JsonObject data ? (JsonObject)data.DeepClone() : []),
         "approval" => With("approval_status", a, "id"),
         _ => null,

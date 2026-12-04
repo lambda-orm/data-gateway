@@ -1,6 +1,6 @@
 import express from 'express'
 import { AdminService } from '../../../application/admin/adminService'
-import { CommandService } from '../../../application/admin/commandService'
+import { CommandService, isTestedElement, testedNameOf } from '../../../application/admin/commandService'
 import { Principal } from '../../../domain/auth/principal'
 import { toHttpError } from './httpErrors'
 import { zipOf } from '../../shared/zip'
@@ -27,8 +27,10 @@ export const adminRouter = (admin: AdminService, authenticate: express.RequestHa
 		async (req: express.Request, res: express.Response) => {
 			try {
 				const result = await action(req, res)
-				const created = req.method === 'POST' && (req.path === '/workspaces' || ((result as any)?.status === 'running' && /\/commands\/[a-z]+$/.test(req.path)))
-				if (!res.headersSent) res.status(created ? (req.path === '/workspaces' ? 201 : 202) : 200).json(result)
+				// a new workspace, project or element: 201; a command started: 202
+				const added = req.method === 'POST' && (req.path === '/workspaces' || /^\/workspaces\/[^/]+\/(projects|project-elements)$/.test(req.path))
+				const created = added || (req.method === 'POST' && (result as any)?.status === 'running' && /\/commands\/[a-z]+$/.test(req.path))
+				if (!res.headersSent) res.status(created ? (added ? 201 : 202) : 200).json(result)
 			} catch (error: any) {
 				const httpError = toHttpError(error)
 				res.status(httpError.status).json(httpError.body)
@@ -100,6 +102,53 @@ export const adminRouter = (admin: AdminService, authenticate: express.RequestHa
 	router.put('/workspaces/:schema/schema', handle(async (req, res) => {
 		const ifMatch = (req.header('if-match') ?? '').replace(/^W\//, '').replace(/^"|"$/g, '') || req.body?.version
 		const result = await admin.writeSchema(principal(res), schemaParam(req.params.schema), req.body?.text, ifMatch)
+		res.setHeader('ETag', `"${result.version}"`)
+		return result
+	}))
+	// a project of the application in its own file, and an element of a project (λORM ≥ 6)
+	router.post('/workspaces/:schema/projects', handle(async (req, res) => admin.createProject(principal(res), schemaParam(req.params.schema), req.body ?? {})))
+	// a function or a script is saved only if its tests pass (the commands: the schema reloaded with it, its tests run, put back if not)
+	const saveElement = (op: 'add' | 'set') => handle(async (req, res) => {
+		const who = principal(res)
+		const path = schemaParam(req.params.schema)
+		const body = req.body ?? {}
+		if (!commands || !isTestedElement(body.element)) return op === 'add' ? admin.addProjectElement(who, path, body) : admin.updateProjectElement(who, path, body)
+		return commands.savedTested(who, path, testedNameOf(body.project, body.element), () => admin.saveProjectElement(who, path, body, op),
+			(file, text, version) => admin.restoreProjectFile(who, path, file, text, version))
+	})
+	router.post('/workspaces/:schema/project-elements', saveElement('add'))
+	router.put('/workspaces/:schema/project-elements', saveElement('set'))
+	// an element renamed (its signature and the calls of its tests too) or removed: put back when the schema doesn't start
+	// with the change; a function or a script renamed, also when its tests fail (by its new name)
+	const changeElement = (op: 'rename' | 'remove') => handle(async (req, res) => {
+		const who = principal(res)
+		const path = schemaParam(req.params.schema)
+		const body = req.body ?? {}
+		const change = () => admin.changeProjectElement(who, path, body, op)
+		// the element as it is now: its name, and the name it is called by
+		const answer = (done: Record<string, any>) => ({ project: done.project, file: done.file, version: done.version, element: done.element?.name, ...(done.called ? { called: done.called } : {}), ...(done.tests ? { tests: done.tests } : {}) })
+		if (!commands) return answer(await change())
+		const label = op === 'rename' ? `${String(body.name)} (to ${String(body.to)})` : String(body.name)
+		// of a function or a script renamed, its tests run by its new name: known once it is renamed (read after the change)
+		let tested: string | undefined
+		const done = await commands.changedChecked(who, path, { label, done: op === 'rename' ? 'renamed' : 'removed', get tested () { return tested } }, async () => {
+			const changed = await change()
+			if (op === 'rename' && isTestedElement(changed.element)) tested = testedNameOf(changed.project, changed.element)
+			return changed
+		}, (file, text, version) => admin.restoreProjectFile(who, path, file, text, version))
+		return answer(done)
+	})
+	router.post('/workspaces/:schema/project-elements/rename', changeElement('rename'))
+	router.delete('/workspaces/:schema/project-elements', changeElement('remove'))
+	// the file of a project of the application (λORM ≥ 6): ?file=projects/crm.yaml, as application.projects[].file says it
+	router.get('/workspaces/:schema/project-file', handle(async (req, res) => {
+		const file = await admin.readProjectFile(principal(res), schemaParam(req.params.schema), req.query.file)
+		res.setHeader('ETag', `"${file.version}"`)
+		return file
+	}))
+	router.put('/workspaces/:schema/project-file', handle(async (req, res) => {
+		const ifMatch = (req.header('if-match') ?? '').replace(/^W\//, '').replace(/^"|"$/g, '') || req.body?.version
+		const result = await admin.writeProjectFile(principal(res), schemaParam(req.params.schema), req.query.file ?? req.body?.file, req.body?.text, ifMatch)
 		res.setHeader('ETag', `"${result.version}"`)
 		return result
 	}))
@@ -179,6 +228,8 @@ export const adminRouter = (admin: AdminService, authenticate: express.RequestHa
 		router.post('/workspaces/:schema/approvals/:id/approve', handle(async (req, res) => commands.decide(principal(res), schemaParam(req.params.schema), String(req.params.id), 'approve')))
 		router.post('/workspaces/:schema/approvals/:id/reject', handle(async (req, res) => commands.decide(principal(res), schemaParam(req.params.schema), String(req.params.id), 'reject', req.body?.reason)))
 		router.post('/workspaces/:schema/outbox/:id/retry', handle(async (req, res) => commands.retryOutbox(principal(res), schemaParam(req.params.schema), String(req.params.id))))
+		// the tests of functions of the projects (λORM ≥ 6): { functions?, stage? }, their results
+		router.post('/workspaces/:schema/function-tests', handle(async (req, res) => commands.functionTests(principal(res), schemaParam(req.params.schema), req.body ?? {})))
 		// the database of a source as it is (docs/SOURCE.md §8.1)
 		router.get('/workspaces/:schema/sources/:source/structure', handle(async (req, res) => commands.structure(principal(res), schemaParam(req.params.schema), String(req.params.source), req.query.stage)))
 		router.post('/workspaces/:schema/commands/:command/preview', handle(async (req, res) => commands.preview(principal(res), schemaParam(req.params.schema), String(req.params.command), req.body ?? {})))

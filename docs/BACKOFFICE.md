@@ -2,7 +2,7 @@
 
 > **Estado (2026-11-25): decisiones de §6 cerradas (las recomendadas, el usuario); fases 1 a 3 hechas** (rama
 > `feature/backoffice`): la tabla editable y exportar (CSV, JSON y un `.xlsx` escrito por el IDE, validado con
-> openpyxl). Falta la wiki; archivos y paneles en G6b. G6 de [`PENDINGS.md`](PENDINGS.md) §3 (brecha 5.1). No
+> openpyxl). Falta la wiki; archivos y paneles en G6b. G6 de el `PENDINGS.md` de entonces (historial de git) §3 (brecha 5.1). No
 > depende de core: usa las operaciones de la gateway (`execute`) con la identidad de la connection (su vista, G2).
 
 ## 1. Objetivo

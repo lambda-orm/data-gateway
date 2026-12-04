@@ -25,7 +25,7 @@ export const FileView: React.FC<FileViewProps> = ({ admin, schema, path, theme =
 		<section className="lw-file-view" aria-label={path}>
 			<div className="lw-toolbar"><strong>{path}</strong></div>
 			{error && <div className="lw-notice" role="alert">{error}</div>}
-			{text !== undefined && <CodeEditor value={text} onChange={() => undefined} language={language} readOnly height="calc(100vh - 160px)" theme={theme} ariaLabel={path} />}
+			{text !== undefined && <CodeEditor value={text} onChange={() => undefined} language={language} readOnly height="fill" theme={theme} ariaLabel={path} />}
 		</section>
 	)
 }

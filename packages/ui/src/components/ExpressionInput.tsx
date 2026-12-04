@@ -18,7 +18,8 @@ export const languageOf = (admin: AdminApiPort): Promise<ExpressionLanguage | un
 
 /** An expression checked by the gateway a moment after it changes: its problem (it doesn't parse, an unknown variable) */
 /** variables: the names the expression may use when they aren't a context of the gateway (the properties of an entity) */
-export const useExpressionCheck = (admin: AdminApiPort, value: string, context: string, language: ExpressionLanguage | undefined, locale?: string, variables?: string[]) => {
+/** explain: what an unknown variable is, when the caller knows better (person.foo: not a property of PersonName) */
+export const useExpressionCheck = (admin: AdminApiPort, value: string, context: string, language: ExpressionLanguage | undefined, locale?: string, variables?: string[], explain?: (name: string) => string | undefined) => {
 	const m = adminMessagesOf(locale)
 	const [check, setCheck] = useState<ExpressionCheck>()
 	useEffect(() => {
@@ -32,7 +33,8 @@ export const useExpressionCheck = (admin: AdminApiPort, value: string, context: 
 	const known = variables ?? (language?.contexts[context] ?? []).map(v => v.name)
 	// with variables of its own, the gateway only says what the expression uses: what isn't one of them is unknown here
 	const unknown = variables ? (check?.variables ?? []).filter(v => !variables.includes(v)) : check?.unknown ?? []
-	const problem = check?.error ?? (unknown.length ? format(m.notAVariable, { name: unknown.join(', '), names: known.join(', ') }) : undefined)
+	const explained = unknown.map(name => explain?.(name)).find(Boolean)
+	const problem = check?.error ?? explained ?? (unknown.length ? format(m.notAVariable, { name: unknown.join(', '), names: known.join(', ') }) : undefined)
 	return { check, problem, error: !!check?.error }
 }
 
@@ -54,6 +56,8 @@ export interface ExpressionInputProps {
 	entities?: string[]
 	/** its variables, when they aren't those of a context of the gateway (the properties of an entity) */
 	variables?: string[]
+	/** what an unknown variable is, when the caller knows better than "not a variable" (a property of the type of a parameter) */
+	explain?: (name: string) => string | undefined
 	/** the height of the editor (default 44) */
 	height?: number
 	ariaLabel: string
@@ -66,9 +70,9 @@ export interface ExpressionInputProps {
  * An expression of 3xpr (λORM's expressions) in an editor: the variables of its context, the functions and the
  * entities suggested while it is written, and checked by the gateway a moment after each change.
  */
-export const ExpressionInput: React.FC<ExpressionInputProps> = ({ admin, value, onChange, readOnly = false, context = 'stageSource', entities = [], variables, height = 44, ariaLabel, placeholder, theme, locale }) => {
+export const ExpressionInput: React.FC<ExpressionInputProps> = ({ admin, value, onChange, readOnly = false, context = 'stageSource', entities = [], variables, explain, height = 44, ariaLabel, placeholder, theme, locale }) => {
 	const language = useExpressionLanguage(admin)
-	const { problem, error } = useExpressionCheck(admin, value, context, language, locale, variables)
+	const { problem, error } = useExpressionCheck(admin, value, context, language, locale, variables, explain)
 	// the completions of its own variables: the language with them as the variables of its context
 	const own = useMemo(() => variables && language ? { ...language, contexts: { ...language.contexts, [context]: variables.map(name => ({ name, type: 'any', description: '' })) } } : language, [language, variables, context])
 	const lines = value.split('\n')

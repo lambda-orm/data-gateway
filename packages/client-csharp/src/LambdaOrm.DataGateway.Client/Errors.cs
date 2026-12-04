@@ -134,7 +134,7 @@ public sealed class GatewayException : Exception
         var where = operation switch
         {
             "whoami" => "use an http(s):// connection",
-            "queries" => "use an http(s):// or ws(s):// connection (on MCP they are the tools query_<name> of tools/list)",
+            "queries" => "use an http(s):// or ws(s):// connection (on MCP they are the tools query_[<namespace>__]<query> of tools/list)",
             "subscribeEntity" or "subscribeQuery" => "use a ws(s):// connection (or the SSE of GET /subscribe)",
             "unsubscribe" or "on" => "use a ws(s):// connection",
             _ => "not on this transport",

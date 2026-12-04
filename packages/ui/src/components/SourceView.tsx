@@ -163,6 +163,12 @@ export const SourceView: React.FC<SourceViewProps> = ({ admin, api, schema, sour
 		const ready = compared?.comparison
 		if (!ready) await compare()
 		setAction({ kind: 'pull', step: 'entities', chosen: [], choice: { columns: {}, names: {}, tablePrefix: '' }, addRule: true })
+		// the structure of the database, for the schema it read (shown on top of the steps) and the columns to choose
+		if (admin.sourceStructure) {
+			admin.sourceStructure(schema, source, stage)
+				.then(structure => setAction(current => current?.kind === 'pull' && !current.structure ? { ...current, structure } : current))
+				.catch(() => undefined)
+		}
 	}
 
 	// the entities of the steps of pull, by status, and the ones chosen by default (new and differs)
@@ -228,7 +234,7 @@ export const SourceView: React.FC<SourceViewProps> = ({ admin, api, schema, sour
 				<code>/{schema}</code>
 				<div className="lw-toolbar" role="tablist" aria-label={source}>
 					{(['information', 'diagram'] as const).map(key => (
-						<button key={key} type="button" role="tab" aria-selected={tab === key} className={tab === key ? 'lw-active' : ''} onClick={() => setView({ tab: key })}>{m[key]}</button>
+						<button key={key} type="button" role="tab" aria-selected={tab === key} className={tab === key ? 'lw-active' : ''} onClick={() => setView({ tab: key })}>{key === 'information' ? <Icons.info size={14} /> : <Icons.diagram size={14} />}{m[key]}</button>
 					))}
 				</div>
 			</div>
@@ -341,6 +347,7 @@ export const SourceView: React.FC<SourceViewProps> = ({ admin, api, schema, sour
 								<li className={action.step === 'properties' ? 'lw-active' : ''}>{m.stepProperties}</li>
 								<li className={action.step === 'review' ? 'lw-active' : ''}>{m.stepReview}</li>
 							</ol>
+							{action.structure?.dbSchema && <p className="lw-type">{format(m.dbSchema, { schema: action.structure.dbSchema })}</p>}
 							{action.step === 'entities' && (
 								<>
 									<div className="lw-toolbar">

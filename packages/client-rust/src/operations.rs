@@ -241,7 +241,7 @@ pub(crate) fn mcp(operation: &str, a: &Args) -> Option<RpcRoute> {
         "version" => fixed("gateway_version"),
         "health" => fixed("gateway_health"),
         // a named query is the tool query_<name>, its parameters as its arguments
-        // the tool query_<project>__<query>: a tool name has no dot
+        // the tool query_[<namespace>__]<query>: a tool name has no dot
         "query" => route(&format!("query_{}", s(a, "name").replace('.', "__")), if data.is_object() { data } else { json!({}) }),
         "approval" => with("approval_status", a, &["id"]),
         _ => None,

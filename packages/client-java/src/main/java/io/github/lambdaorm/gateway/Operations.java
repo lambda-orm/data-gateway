@@ -198,7 +198,7 @@ final class Operations {
 			case "version" -> fixed("gateway_version");
 			case "health" -> fixed("gateway_health");
 			// a named query is the tool query_<name>, its parameters as its arguments
-			// the tool query_<project>__<query>: a tool name has no dot
+			// the tool query_[<namespace>__]<query>: a tool name has no dot
 			case "query" -> new RpcRoute("query_" + s(a, "name").replace(".", "__"), data(a) instanceof ObjectNode d ? d.deepCopy() : Json.object());
 			case "approval" -> with("approval_status", a, "id");
 			default -> null;

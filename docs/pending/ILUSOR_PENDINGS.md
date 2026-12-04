@@ -6,9 +6,9 @@ Lo que hay que ajustar en Ilusor (`~/ilusor/dev`, rama `feat/data-gateway`) por 
 Las fuentes:
 
 - Lo que necesita λORM: `~/ilusor/dev/docs/LAMBDAORM_PENDING.md` (L45–L53, commit `d677a163` de Ilusor).
-- La gateway 5.0 sin publicar: la rama `feature/credential-context` de este repo, [`ROLE_SCOPES.md`](ROLE_SCOPES.md) y
-  [`GATEWAY_STATE.md`](GATEWAY_STATE.md).
-- El entorno local con Ilusor: [`HANDOFF.md`](HANDOFF.md) §4.
+- La gateway 5.0 sin publicar: la rama `feature/credential-context` de este repo, [`ROLE_SCOPES.md`](../ROLE_SCOPES.md) y
+  [`GATEWAY_STATE.md`](../GATEWAY_STATE.md).
+- El entorno local con Ilusor: [`HANDOFF.md`](../HANDOFF.md) §4.
 
 ## 1. Dónde está cada cosa hoy
 
@@ -69,7 +69,7 @@ model`, sin Postgres), uno o dos por ítem, todos fallando hoy (`@lambdaorm/lib`
 | L45 | Quitar `weak: true` de las 50 relaciones `location` de las hijas |
 | L46 | Quitar `primaryKey` de las 30 hijas de `Catalog` y `LocatedCatalog` |
 | L47 | Abstractas para las constraints repetidas: el `color` hex de las 6 *ThresholdBands* y `periodUnit` / `periodValue > 0` de las 5 *RateThresholds* |
-| L48 | Con `extends: [Audited, Located]`: un `Located` sin auditoría para las 25 entidades de iot_location que no la tienen (bindings, vértices, contextos, `DeviceLinks`…) |
+| L48 | Con `extends: [Audited, Located]`: un `Located` sin auditoría para las 25 entidades de iot_location que no la tienen (bindings, vértices, contextos, `DeviceLinks`…). Hecho en el modelo del lab ([ILUSOR_ENTITIES_ABSTRACTS_PLAN.md](ILUSOR_ENTITIES_ABSTRACTS_PLAN.md)) |
 | L50 | Quitar el `extends: Audited` de las 147 entidades de los mappings (I3) |
 | L52 | Mover `Audited`, `Catalog`, `Located` y `LocatedCatalog` a `domain.abstracts` |
 

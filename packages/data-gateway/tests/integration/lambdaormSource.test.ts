@@ -151,4 +151,11 @@ const POSTGRES = process.env.DATA_GATEWAY_TEST_POSTGRES
 		const kept = await pulled({ columns: { customers: ['tax_id'] } })
 		expect(kept.entity('Customers').properties.map((p: any) => p.name)).toEqual(expect.arrayContaining(['phone', 'taxId']))
 	})
+
+	// C10: the structure of a source says which schema of the database it read (P21 of docs/SOURCE.md: the schema is part
+	// of the connection of the source)
+	test('C10 read: which schema of the database it read', async () => {
+		const [mapping] = await orm.stage.read({ stage: 'default' }) as any[]
+		expect(mapping.dbSchema).toBe('public')
+	})
 })

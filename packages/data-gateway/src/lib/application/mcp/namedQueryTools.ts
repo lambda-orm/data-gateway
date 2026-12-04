@@ -26,12 +26,12 @@ const fieldsOf = (info: NamedQueryInfo): string =>
 	info.model.length ? `Returns rows with: ${info.model.map(m => `${m.name}: ${m.type}`).join(', ')}.` : ''
 
 /**
- * The name of the tool of a query: query_<project>__<query> (query_Crm__byName). A tool name has no dot (the clients
+ * The name of the tool of a query: query_[<namespace>__]<query> (query_Crm__byName; a global one, query_byName). A tool name has no dot (the clients
  * of MCP take ^[a-zA-Z0-9_-]{1,64}$), and λORM keeps __ out of the names of the elements of a project.
  */
 export const queryToolName = (name: string): string => `query_${name.replace(/\./g, '__')}`
 
-/** The tool of a named query: query_<project>__<query>, its parameters as arguments, run by its name (never its text) */
+/** The tool of a named query: query_[<namespace>__]<query>, its parameters as arguments, run by its name (never its text) */
 export const namedQueryTool = (gateway: DataGatewayPort, info: NamedQueryInfo): Tool => ({
 	name: queryToolName(info.name),
 	returnsRows: true,

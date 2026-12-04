@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react'
-import { ArrowDownToLine, ArrowUpToLine, Boxes, Braces, ChartNetwork, ChevronRight, Code, Database, DatabasePlus, Download, Ellipsis, Eraser, FileCode, FileCog, FilePlus, FileSpreadsheet, FileText, Folder, FolderCode, FolderDown, FolderInput, FolderKanban, FolderOutput, FolderPlus, GitCompareArrows, HardDriveDownload, HardDriveUpload, Info, KeyRound, Layers, ListTree, Merge, PanelLeft, Pencil, Plug, Plus, Route, ScanSearch, Server, Settings2, SquareArrowOutUpRight, SquareTerminal, Table2, Trash2, Upload, Workflow, X, Cable, Copy, Hand, Library, MousePointer2, Network, TriangleAlert, WandSparkles, ListIndentIncrease, ZoomIn, ZoomOut, PanelTop, LayoutGrid, LayoutDashboard, Map as MapIcon, HardDrive, RefreshCw, RotateCw, History, Undo2, Sprout, FlaskConical, Shield, Eye, UserCog, type LucideIcon } from 'lucide-react'
+import { ArrowDownToLine, ArrowUpToLine, Boxes, Braces, ChartNetwork, ChevronRight, Code, Database, DatabasePlus, Download, Ellipsis, Eraser, FileCode, FileCog, FilePlus, FileSpreadsheet, FileText, Folder, FolderCode, FolderDown, FolderInput, FolderKanban, FolderOutput, FolderPlus, GitCompareArrows, HardDriveDownload, HardDriveUpload, Info, KeyRound, Layers, ListTree, Merge, PanelLeft, Pencil, Plug, Plus, Route, ScanSearch, Server, Settings2, SquareArrowOutUpRight, SquareTerminal, Table2, Trash2, Upload, Workflow, X, Cable, Copy, Hand, Library, MousePointer2, Network, TriangleAlert, WandSparkles, ListIndentIncrease, ZoomIn, ZoomOut, PanelTop, LayoutGrid, LayoutDashboard, Map as MapIcon, HardDrive, RefreshCw, RotateCw, History, Undo2, Sprout, FlaskConical, Shield, Eye, UserCog, SquareFunction, DatabaseZap, Shuffle, List as ListIcon, type LucideIcon } from 'lucide-react'
 import { createPortal } from 'react-dom'
 
 /** A modal: the page behind can't be used; Escape or Cancel closes it. On the body: no panel clips it or covers it */
@@ -136,6 +136,13 @@ export const Icons = {
 	exportData: icon(HardDriveDownload),
 	saveData: icon(FolderDown),
 	importData: icon(HardDriveUpload),
+	/** what a schema reads (infrastructure › in) and what it gives (infrastructure › out) */
+	/** the kinds of function: an expression (3xpr), one by engine (dialect), a transformation of the data */
+	expressionFunction: icon(SquareFunction),
+	dialectFunction: icon(DatabaseZap),
+	transformationFunction: icon(Shuffle),
+	inbound: icon(FolderInput),
+	outbound: icon(FolderOutput),
 	push: icon(ArrowUpToLine),
 	pull: icon(ArrowDownToLine),
 	drop: icon(Eraser),
@@ -156,6 +163,8 @@ export const Icons = {
 	exportFolder: icon(FolderOutput),
 	importFolder: icon(FolderInput),
 	config: icon(FileCog),
+	/** the tab List of a view, a mapping */
+	list: icon(ListIcon),
 	domain: icon(Boxes),
 	enums: icon(ListTree),
 	application: icon(Settings2),

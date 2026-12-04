@@ -4,6 +4,53 @@ All notable changes to this project will be documented in this file.
 
 ## Versions
 
+### 8.0.0 (2026-12-04)
+
+With `@lambdaorm/base` 6.0.0 and `@lambdaorm/lib` 7.0.0, the next major (8.0.0). **Breaking:** λORM 7 calls a query,
+a script or a function by the name its signature says, `[namespace.]name`, global without a namespace (λORM's
+`docs/info/APPLICATION.md` §2); it was always `<project>.<name>`.
+
+- **The named queries by the name their signature says**: `signature: Northwind.customersOf(country:string)` keeps
+  `Northwind.customersOf` (`POST /queries/Northwind.customersOf`, MCP `query_Northwind__customersOf`); a query without a
+  signature, or with one without a namespace, is global: `customersOf`, `query_customersOf`. The limits of
+  `orm.schemas[].queries`, the subscriptions and the approvals go by that name. The workspaces of the repository (the dev
+  seed, the conformance suite) give their queries a signature with the namespace `Northwind`: their names don't change.
+- **Rename and delete an element of a project**: `POST /admin/workspaces/{schema}/project-elements/rename`
+  `{ project, folders?, name, to, expected? }` renames it (the name of its signature too, its namespace kept, and the
+  calls of its own tests), and `DELETE …/project-elements` `{ project, folders?, name, expected? }` removes it (a folder
+  with what it has). The schema reloads: when it doesn't start, or a function or a script renamed fails its tests, the
+  file is put back and the answer is `422` (`SchemaStartError` or `FunctionTestsError`).
+- **A function or a script is tested by that name** when it is saved (`project-elements`) and in `function-tests`
+  (`functions`: its name, its namespace or its project). **A script** (`type: script`: a signature, a body of 3xpr with
+  `orm.execute`, tests with their `data`) is an element of a project too, saved only if its tests pass (they run in a
+  transaction that rolls back).
+
+With `@lambdaorm/base` 5.1.0 and `@lambdaorm/lib` 6.1.0 (what the gateway found using λORM, core
+`docs/info/FEATURES.md` §31):
+
+- The structure of a source (`GET /admin/workspaces/:schema/sources/:source/structure`) has `dbSchema`, the schema of
+  the database that was read (P21); the pull stepper of the IDE shows it.
+- The state of the gateway on λORM keeps its JSON in `text` columns, pages its reads with variables and finds the nulls
+  with `== null`; the outbox and the check of the connections use `IOrm` (`orm.checkConnections`), without casts.
+  With an existing state on MySQL its `VARCHAR` columns widen at the next push; on Oracle a `VARCHAR2` column can't
+  become `CLOB`.
+- **A new project, a new element of one**: `POST /admin/workspaces/{schema}/projects` creates a project in its own file
+  (`projects/<name>.yaml`) and its reference in the `lambdaORM.yaml`, and `POST …/project-elements` adds a folder, a
+  query, a listener, a task or a function (by its kind) to a project or a folder of it (`PUT` changes one, with the one
+  read), keeping the comments (`application.write`). The first element of a project written `content: []` goes in
+  blocks (each key on its own line), not all of it in one line.
+- **A function is saved only if its tests pass**: `POST`/`PUT /admin/workspaces/{schema}/project-elements` of a
+  function writes it, waits for the schema to reload with it, runs its tests (`orm.executeTests`) and answers them in
+  `tests`; when the schema doesn't start or a test fails, the file of the project is put back and the answer is
+  `422 FunctionTestsError` with `details.tests`. Without `orm.watch` it is only saved.
+- **The tests of the functions of the projects**: `POST /admin/workspaces/{schema}/function-tests`
+  `{ functions?: ['Crm.fullName' | 'Crm'], stage? }` runs λORM's `executeTests` in the worker of the schema and answers
+  its results by dialect (each test passed or not, its result or its error); λORM keeps them, and a function is blocked
+  until they pass (`application.write`).
+- **The files of the projects** (`application.projects[].file`): `GET` and `PUT /admin/workspaces/{schema}/project-file?file=`
+  read and write the file of a project the `lambdaORM.yaml` declares by its path (`config.read`, `config.write`, the
+  version read as `If-Match`), as `…/projects/{name}` does by the name of the project.
+
 ### 7.0.0 (2026-12-02)
 
 With `@lambdaorm/base` 5.0.0, `@lambdaorm/lib` 6.0.0 and 3xpr 5.5.0: the application made of projects (λORM's

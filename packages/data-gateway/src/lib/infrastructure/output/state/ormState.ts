@@ -11,8 +11,8 @@ import { viewColumn, viewsOf } from '../session/sessionStores'
 import { AccessKind, AccessStorePort, ConfigArea, ConfigChange, SettingStorePort, StoredAccessItem, StoredSetting } from '../../../application/ports/output/statePorts'
 
 const text = (name: string, length: number, required = false) => ({ name, type: 'string', length, ...(required ? { required: true } : {}) })
-// a string without a length (TEXT): λORM 3.15 reads a type text that has a date inside as a date ("Invalid DateTime")
-const long = (name: string) => ({ name, type: 'string' })
+// a text without a limit (TEXT, CLOB on Oracle): the JSON of a session, a setting, a change
+const long = (name: string) => ({ name, type: 'text' })
 const TIME = 30
 
 /**
@@ -124,8 +124,8 @@ const connectionOf = (dialect: string, connection: unknown): unknown => {
 const json = (value: unknown): string | null => value === undefined || value === null ? null : JSON.stringify(value)
 const parse = <T> (value: unknown): T | undefined => typeof value === 'string' && value !== '' ? JSON.parse(value) as T : undefined
 
-/** λORM takes the numbers of page() only as literals (a variable gives NaN): an integer, checked, in the text */
-const page = (limit: number): string => `.page(1, ${Math.max(1, Math.trunc(Number(limit)) || 1)})`
+/** the rows of the first page: an integer, at least 1 (the variable limit of .page(1, limit)) */
+const rowsOf = (limit: number): number => Math.max(1, Math.trunc(Number(limit)) || 1)
 
 /** The λORM of the state: one per source in a process, started (and its tables pushed) on the first use */
 export class OrmState {
@@ -225,8 +225,8 @@ export class OrmSessionStore implements SessionStorePort {
 
 	public async active (credential?: string): Promise<Session[]> {
 		const rows = credential === undefined
-			? await this.state.execute('Sessions.filter(p => isNull(p.revokedAt))')
-			: await this.state.execute('Sessions.filter(p => isNull(p.revokedAt) && p.credential == credential)', { credential })
+			? await this.state.execute('Sessions.filter(p => p.revokedAt == null)')
+			: await this.state.execute('Sessions.filter(p => p.revokedAt == null && p.credential == credential)', { credential })
 		return rows.map((r: any) => sessionOf(r)!)
 	}
 
@@ -236,7 +236,7 @@ export class OrmSessionStore implements SessionStorePort {
 	}
 
 	public async revoke (id: string, by: string, at: string): Promise<void> {
-		await this.state.execute('Sessions.update(p => ({ revokedAt: at, revokedBy: by })).filter(p => p.id == id && isNull(p.revokedAt))', { id, by, at })
+		await this.state.execute('Sessions.update(p => ({ revokedAt: at, revokedBy: by })).filter(p => p.id == id && p.revokedAt == null)', { id, by, at })
 	}
 
 	public async setActivity (id: string, activity: { schema?: string, tab?: string }): Promise<void> {
@@ -301,8 +301,8 @@ export class OrmApprovalStore implements ApprovalStorePort {
 
 	public async list (schema: string, status: ApprovalStatus | undefined, limit: number): Promise<Approval[]> {
 		const rows = status
-			? await this.state.execute('Approvals.filter(p => p.schemaPath == schema && p.status == status).sort(p => desc(p.createdAt))' + page(limit), { schema, status })
-			: await this.state.execute('Approvals.filter(p => p.schemaPath == schema).sort(p => desc(p.createdAt))' + page(limit), { schema })
+			? await this.state.execute('Approvals.filter(p => p.schemaPath == schema && p.status == status).sort(p => desc(p.createdAt)).page(1, limit)', { schema, status, limit: rowsOf(limit) })
+			: await this.state.execute('Approvals.filter(p => p.schemaPath == schema).sort(p => desc(p.createdAt)).page(1, limit)', { schema, limit: rowsOf(limit) })
 		return rows.map((r: any) => parse<Approval>(r.body)!)
 	}
 
@@ -381,7 +381,7 @@ export class OrmAccessStore implements AccessStorePort, SettingStorePort {
 	}
 
 	public async changes (limit: number): Promise<ConfigChange[]> {
-		const rows = await this.state.execute('ConfigChanges.sort(p => desc(p.changedAt))' + page(limit))
+		const rows = await this.state.execute('ConfigChanges.sort(p => desc(p.changedAt)).page(1, limit)', { limit: rowsOf(limit) })
 		return rows.map((r: any) => ({
 			id: r.id, area: r.area, key: r.changeKey, ...(r.before ? { before: parse(r.before) } : {}), ...(r.after ? { after: parse(r.after) } : {}),
 			by: r.changedBy, at: r.changedAt, ...(r.reason ? { reason: r.reason } : {})

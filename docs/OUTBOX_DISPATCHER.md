@@ -3,7 +3,7 @@
 > **Estado (2026-11-25): decisiones de §6 cerradas (las recomendadas, el usuario); fases 1 a 4 hechas** (rama
 > `feature/outbox-dispatcher`); falta la wiki. Probado contra PostgreSQL (`tests/integration/commands.test.ts`): una
 > escritura deja su evento, el webhook falla y queda `dead`, se lista y se reintenta, se entrega. Kafka, con un productor
-> de prueba. El webhook firma `timestamp.body` (`X-Data-Gateway-Timestamp`): un receptor puede rechazar firmas viejas. G5 de [`PENDINGS.md`](PENDINGS.md) §3 (brecha 3.3). Se
+> de prueba. El webhook firma `timestamp.body` (`X-Data-Gateway-Timestamp`): un receptor puede rechazar firmas viejas. G5 de el `PENDINGS.md` de entonces (historial de git) §3 (brecha 3.3). Se
 > apoya en el outbox de λORM: `lambda-orm/core` → `docs/OUTBOX.md` (`infrastructure.outbox`, la entidad
 > `LambdaOrmOutbox`, `orm.outbox.pending/done/failed`).
 

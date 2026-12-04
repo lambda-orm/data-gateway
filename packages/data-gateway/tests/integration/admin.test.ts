@@ -525,7 +525,7 @@ describe('admin with the supervisor: what is written here is served', () => {
 		fs.writeFileSync(path.join(workspace, 'projects', 'iot.yaml'), 'name: Iot\ncontent:\n  - { name: all, type: query, body: Categories }\n')
 		fs.writeFileSync(path.join(workspace, 'lambdaORM.yaml'), `${NORTHWIND.trimEnd()}\napplication:\n  projects:\n    - { name: Iot, file: projects/iot.yaml }\n`)
 		const names = () => call(base, '/iot/v1/queries', { headers: ADMIN }).then(r => Array.isArray(r.body) ? r.body.map((q: any) => q.name) : [])
-		await until(names, list => list.includes('Iot.all'))
+		await until(names, list => list.includes('all'))
 		const url = '/admin/workspaces/iot%2Fv1/projects'
 		expect((await call(base, url, { headers: ADMIN })).body).toEqual({ projects: [{ name: 'Iot', file: 'projects/iot.yaml', inline: false }] })
 		const read = await call(base, `${url}/Iot`, { headers: ADMIN })
@@ -542,7 +542,7 @@ describe('admin with the supervisor: what is written here is served', () => {
 		expect(fs.readFileSync(path.join(workspace, 'projects', 'iot.yaml'), 'utf8')).toBe(text)
 		expect((await call(base, `${url}/Iot`, { method: 'PUT', body: { text }, headers: { ...ADMIN, 'If-Match': read.body.version } })).status).toBe(412)
 		// the monitor sees the file of the project as part of the schema: reloaded, with the new query
-		await until(names, list => list.includes('Iot.byName'))
+		await until(names, list => list.includes('byName'))
 		expect((await call(base, `${url}/Nope`, { headers: ADMIN })).status).toBe(404)
 	}, 60000)
 })

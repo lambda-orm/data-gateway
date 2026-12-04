@@ -2,7 +2,7 @@
 
 > **Estado (2026-11-25): decisiones de §7 cerradas (las recomendadas, el usuario); fases 1 a 3 hechas** (rama
 > `feature/result-cache`); faltan Redis (fase 4) y la wiki. Probado con la conformidad con el caché activo: 195/195,
-> con aciertos e invalidaciones reales (45 hits, 20 invalidaciones en una corrida). G3 de [`PENDINGS.md`](PENDINGS.md) §3 (brecha 2.1). Se
+> con aciertos e invalidaciones reales (45 hits, 20 invalidaciones en una corrida). G3 de el `PENDINGS.md` de entonces (historial de git) §3 (brecha 2.1). Se
 > apoya en los eventos de datos de λORM: `lambda-orm/core` → `docs/DATA_EVENTS.md` (`orm.onDataChange`, un
 > `DataChange` por escritura, después del commit).
 

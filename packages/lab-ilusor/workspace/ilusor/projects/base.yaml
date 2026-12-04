@@ -1,0 +1,36 @@
+name: base
+content:
+  - name: fullname
+    type: dialectFunction
+    description: get fullname from Person
+    signature: "fullname(person: PersonName):string"
+    dialects:
+      base: "concat(person.firstName, \" \", person.middleName, \" \", person.lastName)"
+    tests:
+      - name: first
+        execute: 'fullname({ firstName:"Juan", middleName: "Carlos", lastName:"Perez"})'
+        expected: Juan Carlos Perez
+        tolerance: 0
+  - name: distance
+    type: expressionFunction
+    description: distance between coordinates
+    signature: "geo.distance(coordA: Coordinates, coordB: Coordinates):number"
+    body: |-
+      dLat = radians(coordB.lat - coordA.lat);
+      dLong = radians(coordB.long - coordA.long);
+      lat1 = radians(coordA.lat);
+      lat2 = radians(coordB.lat);
+      a = sin(dLat / 2) ** 2 + cos(lat1) * cos(lat2) * sin(dLong / 2) ** 2;
+      c = 2 * atan2(sqrt(a), sqrt(1 - a));
+      surfaceDistanceKm = 6371 * c;
+      if (isNumber(coordA.alt) && isNumber(coordB.alt)) {
+        dAltKm = (coordB.alt - coordA.alt) / 1000;
+        return sqrt(surfaceDistanceKm ** 2 + dAltKm ** 2);
+      }
+      return surfaceDistanceKm;
+    tests:
+      - name: first
+        execute: "geo.distance({ lat: -34.6037, long: -58.3816 }, { lat: 40.4168, long: -3.7038 })"
+        expected: 10044.94
+        tolerance: 0.01
+    deterministic: true

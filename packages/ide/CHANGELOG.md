@@ -1,5 +1,72 @@
 # Changelog
 
+### 1.9.0 (2026-12-04)
+
+- A **YAML** editor has a toolbar above it: expand all, collapse all, collapse to a level (1 to 5), undo / redo (when it is edited), find / replace, copy
+  all, line numbers (shown or hidden), the overview on the right (the whole text in small, as the outline of a
+  diagram), wrap long lines and, when it is edited, Format (`@lambdaorm/ui`).
+- The tabs of a view, a role and a mapping in the order **Config**, **List**, **Diagram**, with an icon each (the
+  ones of a domain and a source too); they open on the first, **Config** (`@lambdaorm/ui`).
+- What fills the height (an editor, a diagram) opens at it, not growing to it, and ends at the bottom of the tab: the
+  body of a function no longer shrinks to its text, the diagram of a domain is drawn on all its room and fitted to it
+  (again while it is not zoomed nor moved, when its room changes) (`@lambdaorm/ui`).
+- **domain** opens in two tabs: **Config** (its YAML, the editor down to the bottom of the window) and **Diagram** (all its
+  entities; a double click opens one) (`@lambdaorm/ui`).
+- **The help of the editors**, as VSCode gives it: over a name, a tooltip with its signature and what it does; while
+  the arguments of a call are written, its parameters with the one being written marked. In the expressions, the YAML
+  and the signatures (from their suggestions); the body of a function, a script, a task or a listener is 3xpr now, with
+  the functions of 3xpr, the ones of the application (`geo.` suggests its functions) and the parameters of its
+  signature; after a parameter that is an entity (or an abstract one), its properties and relations, through a
+  relation too (`person.firstName`, `order.customer.name`) (`@lambdaorm/ui`).
+- **infrastructure** in two nodes: **in** (views, source code, state) and **out** (config, mappings, sources, stages,
+  variables), each with its icon (an arrow into a folder, one out of it), all in lowercase as the rest of the tree. A query, a script or a
+  function shows in the tree by the name it is called, its namespace too (`geo.distance`), and a function with the icon
+  of its kind (expression ƒ, dialect a database, transformation) in the tree and in the + (`@lambdaorm/ui`).
+- An element of a project (a query, a script, a function, a listener, a task, a folder) is **renamed** and
+  **deleted** from its form: **Rename** (its new name in a dialog; the name of its signature and the calls of its tests
+  change too) and **Delete** (asked first), next to **Edit**. When the schema doesn't start with the change it stays as
+  it was. The body of a query, a script or a function fills the window down to its bottom (`@lambdaorm/ui`).
+- For data-gateway 8.0 (λORM 7): a **signature** says the name a query, a script or a function is called by, with a
+  namespace or without one (`geo.distance(a:number, b:number):number`, or `distance(…)`: global); the tests run by that
+  name, and the placeholder of a test says it. The **+** of a project adds a **script**: its form has **Definition**
+  (its signature and its body, a script of 3xpr with `orm.execute`) and **Tests** (each one with its data, as JSON, and
+  what it is expected to give); saved only if its tests pass (`@lambdaorm/ui`).
+- **A mapping**: its tabs are **List** (its entities; it was **Entities**; it opens with it), **Config** (the mapping as
+  the `lambdaORM.yaml` has it, in YAML) and **Diagram**. **Edit** on List or Diagram opens its form; on Config, edits its YAML there and
+  saves it with the version read (`@lambdaorm/ui`).
+- **A view and a role**: the same tabs, **List** (its entities; it was **Entities**; it opens with it), **Config** (the
+  view or the role in YAML) and **Diagram**. **Edit** edits on the tab it is on: the diagram, the list or its YAML (`@lambdaorm/ui`).
+- The tabs: Close, Close others and Close all with the right click of a tab; the button ⋯ of the bar is gone
+  (`@lambdaorm/ui`).
+- The editors of YAML and of files fill the view down to the bottom of the window: one scroll, the editor's (the page
+  scrolled with it) (`@lambdaorm/ui`).
+- **The projects of the application in the tree**: **application** unfolds into its projects, each one into its folders
+  and elements; its **+** creates a project (in its own file), and the **+** of a project or a folder adds a folder, a
+  query, a listener, a task or a function by its kind (expression, dialect, transformation): its name and description,
+  then its form in a tab (its body, its signature, its tests…), created by its **Create**. An element of the tree opens
+  that form, read only until **Edit**.
+  Its name still opens the application as YAML, read only until **Edit** (`@lambdaorm/ui`).
+- **The tests of a function**, run from its form: **Run the tests** (as saved) shows the result of each test by dialect
+  under them; its signature (and the one of a query) suggests the types, the entities, the abstract entities and the
+  enums of the domain (`@lambdaorm/ui`).
+- **Format** in the editors of YAML: while one is edited, its button (or Shift+Alt+F) writes it well, its comments
+  kept (`@lambdaorm/ui`).
+- **A schema with an error opens anyway**: its tree is there as always, the element in error marked with ⚠, and so are
+  the nodes above it; its form says what is wrong on the part where it is, to fix it from there (`@lambdaorm/ui`).
+- **The form of a function** in two tabs. **Definition**: its **signature** with suggestions (the types of λORM, the
+  entities, the abstract entities and the enums of the domain), **deterministic** on its right; of a dialect function
+  its **base** (3xpr, checked, its parameters as variables) and a card for each **dialect** whose template suggests
+  `{param}` and `{param.property}`, dialects added and removed. **Tests**: its tests and their run. The description in
+  a larger box. A function is saved only if its tests pass: when they fail, the tab **Tests** shows what failed and
+  the function stays as it was (`@lambdaorm/ui`).
+- **The tree of a schema**: **application**, **domain** and **infrastructure** right under the schema (the folder
+  **Metadata** is gone), then **workbench**. **infrastructure** has **config** (the `lambdaORM.yaml` and the file of each
+  project of the application, both edited with the version read), its sections, **state** and **source code** (they
+  were next to **Metadata**). The file of a project needs data-gateway 8.0 (`@lambdaorm/ui`).
+- For data-gateway 8.0 (λORM 7): the YAML of **Application** completes the projects (`projects`, their elements by
+  type) and its **Help** opens the page of the application in the wiki (`@lambdaorm/ui`).
+- The pull of a source shows the schema of the database it reads (`dbSchema`, λORM 6.1.0, `@lambdaorm/ui`).
+
 ### 1.8.0 (2026-12-02)
 
 - **The projects of the application** (Data Gateway 7, λORM 6, `@lambdaorm/ui`): under the application in the explorer,

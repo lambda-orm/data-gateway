@@ -1,4 +1,5 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { fillHeightOf } from './fillHeight'
 import { basesOf, boxSize, DiagramEdge, DomainInfo, edgesOf, EntityInfo, foreignKeysOf, HEADER, hubOf, neighbourhood, Placed, routeOrthogonal, ROW, typeText } from '../domain/diagram'
 import { format, Locale, messagesOf } from '../domain/i18n'
 import { QueryApiPort, SchemaInfo } from '../application/ports'
@@ -399,6 +400,8 @@ export const DomainDiagram: React.FC<DomainDiagramProps> = props => {
 	const viewport = useRef<HTMLDivElement>(null)
 	const svg = useRef<SVGSVGElement>(null)
 	const pendingFit = useRef(false)
+	// the view the last fit gave: while it is still the one seen (not zoomed nor moved), a new size fits again
+	const fitted = useRef<View>()
 	const drag = useRef<{ x: number, y: number, view: View, moved: boolean }>()
 	// the boxes selected (editable): moved together, removed together
 	const [selected, setSelected] = useState<Set<string>>(new Set())
@@ -408,12 +411,12 @@ export const DomainDiagram: React.FC<DomainDiagramProps> = props => {
 	const clickTimer = useRef<ReturnType<typeof setTimeout>>()
 	// 'fill': the height from the top of the drawing to the bottom of the window (again when the window or the page change)
 	const [fillHeight, setFillHeight] = useState<number>()
-	useEffect(() => {
+	useLayoutEffect(() => {
 		if (height !== 'fill') return
 		const update = () => {
 			const el = viewport.current
 			if (!el || !el.offsetParent) return
-			setFillHeight(Math.max(320, Math.floor(window.innerHeight - el.getBoundingClientRect().top - 16)))
+			setFillHeight(Math.max(320, fillHeightOf(el)))
 		}
 		update()
 		window.addEventListener('resize', update)
@@ -542,10 +545,14 @@ export const DomainDiagram: React.FC<DomainDiagramProps> = props => {
 		if (depth !== 'all' && !only && k < READABLE && at && entity) {
 			// the neighbours don't fit readable: readable, on the entity in focus (the wheel shows the rest)
 			const size = boxSize(entity, compact, checks)
-			setView({ k: READABLE, x: box.clientWidth / 2 - (at.x + size.width / 2) * READABLE, y: MARGIN - Math.max(0, at.y * READABLE - box.clientHeight / 3) })
+			const readable = { k: READABLE, x: box.clientWidth / 2 - (at.x + size.width / 2) * READABLE, y: MARGIN - Math.max(0, at.y * READABLE - box.clientHeight / 3) }
+			fitted.current = readable
+			setView(readable)
 			return
 		}
-		setView({ k, x: (box.clientWidth - result.width * k) / 2, y: Math.max(MARGIN, (box.clientHeight - result.height * k) / 2) })
+		const whole = { k, x: (box.clientWidth - result.width * k) / 2, y: Math.max(MARGIN, (box.clientHeight - result.height * k) / 2) }
+		fitted.current = whole
+		setView(whole)
 	}, [laid, focus, domain, depth, compact, only])
 
 	const [base, setBase] = useState<LayoutResult>()
@@ -611,11 +618,14 @@ export const DomainDiagram: React.FC<DomainDiagramProps> = props => {
 		// fit changes with laid: not a reason to lay out again
 	}, [shownEntities, shownEdges, compact, layout, arrange, arrangeAgain])
 
-	// a hidden tab has no size: fit when it shows
+	// a hidden tab has no size: fit when it shows; and when its size changes (its height measured, the window resized)
+	// while the view is still the one fitted: it opens fitted to the whole of its room
+	const seen = useRef(view)
+	seen.current = view
 	useEffect(() => {
 		const box = viewport.current
 		if (!box || typeof ResizeObserver === 'undefined') return
-		const observer = new ResizeObserver(() => { if (pendingFit.current) fit() })
+		const observer = new ResizeObserver(() => { if (pendingFit.current || (fitted.current && seen.current === fitted.current)) fit() })
 		observer.observe(box)
 		return () => observer.disconnect()
 	}, [fit])

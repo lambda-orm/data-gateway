@@ -163,6 +163,20 @@ export interface ExpressionLanguage {
 }
 
 /** An expression checked: it parses, and uses only the variables of its context */
+/** the tests of a function on a dialect (3xpr: an expression function, or the base of a dialect one), as λORM ran them */
+/** an element saved in a project: where; of a function, the results of its tests */
+export interface ProjectElementSaved { project: string, file: string, version: string, tests?: FunctionTestReport[] }
+
+export interface FunctionTestReport {
+	function: string
+	dialect: string
+	passed: boolean
+	/** ISO date */
+	date: string
+	error?: string
+	tests: { name: string, passed: boolean, result?: unknown, error?: string }[]
+}
+
 export interface ExpressionCheck {
 	valid: boolean
 	error?: string
@@ -294,6 +308,32 @@ export interface AdminApiPort {
 	/** who uses an element (to warn before removing it) */
 	references (schema: string, at: string[]): Promise<{ references: string[] }>
 	writeSchema (schema: string, text: string, version: string): Promise<{ version: string, issues: SchemaIssue[] }>
+	/** the file of a project of the application (λORM ≥ 6, application.projects[].file; a gateway before 8.0 doesn't have it) */
+	projectFile? (schema: string, file: string): Promise<{ path: string, project: string, text: string, version: string }>
+	/** writes the file of a project if it is still the version read (412 with the current text when not) */
+	writeProjectFile? (schema: string, file: string, text: string, version: string): Promise<{ path: string, version: string }>
+	/** a new project of the application in its own file (projects/<name>.yaml by default) and its reference */
+	createProject? (schema: string, project: { name: string, file?: string, description?: string }): Promise<{ name: string, file: string, version: string }>
+	/**
+	 * adds an element to a project, or to a folder of it (folders: their names from the project down). A function is saved
+	 * only if its tests pass (data-gateway ≥ 8.0; a script too): tests are their results; 422 FunctionTestsError with details.tests when not
+	 */
+	addProjectElement? (schema: string, request: { project: string, folders?: string[], element: Record<string, unknown> }): Promise<ProjectElementSaved>
+	/** replaces an element of a project if it is still the one read (expected; 412 with the current one when not); a function as addProjectElement */
+	updateProjectElement? (schema: string, request: { project: string, folders?: string[], element: Record<string, unknown>, expected?: unknown }): Promise<ProjectElementSaved>
+	/**
+	 * renames an element of a project (data-gateway ≥ 8.0): the name of its signature too, and the calls of its tests; put
+	 * back (422) when the schema doesn't start with it or, of a function or a script, when its tests fail
+	 */
+	renameProjectElement? (schema: string, request: { project: string, folders?: string[], name: string, to: string, expected?: unknown }): Promise<ProjectElementSaved & { element: string, called?: string }>
+	/** removes an element of a project (a folder with what it has; data-gateway ≥ 8.0): put back (422) when the schema doesn't start without it */
+	removeProjectElement? (schema: string, request: { project: string, folders?: string[], name: string, expected?: unknown }): Promise<ProjectElementSaved>
+	/**
+	 * runs the tests of the functions and the scripts of the projects (a gateway before 8.0 doesn't have it): by their
+	 * name ([namespace.]name, as their signature says it: geo.distance), their namespace (geo) or their project (Crm), all
+	 * when none; the dialect functions on the sources of the stage (the first one), a script in a transaction rolled back
+	 */
+	functionTests? (schema: string, request: { functions?: string[], stage?: string }): Promise<FunctionTestReport[]>
 	/** the projects of the application (λORM ≥ 6), each in its file or written in the lambdaORM.yaml (inline) */
 	projects? (schema: string): Promise<{ projects: { name: string, file?: string, inline: boolean }[] }>
 	/** the text of the file of a project, with its version */
@@ -369,6 +409,8 @@ export interface SourceStructure {
 	source: string
 	dialect: string
 	mapping: string
+	/** the schema of the database it read: the one of the connection of the source; none on SQLite */
+	dbSchema?: string
 	stage: string
 	readAt: string
 	entities: SourceTable[]

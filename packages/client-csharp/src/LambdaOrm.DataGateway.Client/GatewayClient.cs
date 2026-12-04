@@ -202,10 +202,10 @@ public sealed class GatewayClient : IAsyncDisposable
     public Task<JsonObject> ConstraintsAsync(string query, CancellationToken cancel = default) =>
         CallAsync<JsonObject>("constraints", Args(("query", query)), cancel);
 
-    /// <summary>The queries of application.queries of the schema that this credential can use (REST and WebSocket; on MCP they are the tools query_&lt;name&gt;).</summary>
+    /// <summary>The queries of the projects of the application (&lt;project&gt;.&lt;query&gt;) of the schema that this credential can use (REST and WebSocket; on MCP they are the tools query_&lt;name&gt;).</summary>
     public Task<List<NamedQuery>> QueriesAsync(CancellationToken cancel = default) => CallAsync<List<NamedQuery>>("queries", [], cancel);
 
-    /// <summary>Runs a query of application.queries by its name, with its parameters: every transport.</summary>
+    /// <summary>Runs a query of the projects of the application (&lt;project&gt;.&lt;query&gt;) by its name, with its parameters: every transport.</summary>
     public Task<JsonNode?> QueryAsync(string name, object? data = null, QueryOptions? options = null, CancellationToken cancel = default) =>
         QueryAsync<JsonNode?>(name, data, options, cancel);
 
