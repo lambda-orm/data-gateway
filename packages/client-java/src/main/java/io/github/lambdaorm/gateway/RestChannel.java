@@ -3,6 +3,7 @@ package io.github.lambdaorm.gateway;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.NullNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.fasterxml.jackson.databind.node.TextNode;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -47,6 +48,10 @@ final class RestChannel implements Channel {
 		if (status == 204) return NullNode.getInstance();
 		String text = response.body() == null ? "" : response.body().trim();
 		if (status >= 200 && status < 300) {
+			// typings: the declarations of TypeScript, a text; as a string of JSON, like the other transports
+			if (response.headers().firstValue("Content-Type").orElse("").startsWith("text/plain")) {
+				return TextNode.valueOf(response.body() == null ? "" : response.body());
+			}
 			if (text.isEmpty()) return NullNode.getInstance();
 			JsonNode value = Json.parse(text);
 			if (value == null) throw GatewayException.transport(Transport.HTTP, route.method() + " " + route.path() + " answered something that is not JSON", null);

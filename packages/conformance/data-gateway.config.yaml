@@ -18,6 +18,23 @@ orm:
           customerId:
             query: 'Customers.filter(p => p.id == value && p.country == context.country).map(p => p.id)'
             ttl: 60
+      # the files of a property (docs/FILES_AND_PANELS.md): the gateway only signs URLs, so an S3 that doesn't exist is
+      # enough for the suite (its keys are public, only for tests); the name of a category stands for the key of its file
+      files:
+        storages:
+          pictures:
+            type: s3
+            bucket: conformance
+            region: us-east-1
+            endpoint: http://127.0.0.1:19900
+            accessKeyId: conformance
+            secretAccessKey: conformance-secret
+            prefix: categories/
+            maxBytes: 1MB
+            types: [ image/png, image/jpeg ]
+            expires: 5m
+        properties:
+          Categories.name: pictures
 # the users of the keys: their role in northwind
 authorization:
   users:

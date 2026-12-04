@@ -21,6 +21,8 @@ export const CONNECTIONS = {
 	'mcp+sse': `mcp+sse://${HOST}:19081/${SCHEMA}`,
 	'mcp+ws': `mcp+ws://${HOST}:19082/${SCHEMA}`
 }
+/** the connection to the root of the gateway (no schema): the operations of the gateway, as schemas */
+export const rootOf = (connection) => connection.slice(0, connection.lastIndexOf('/'))
 export const CREDENTIALS = { reader: 'conformance-reader-key', backend: 'conformance-backend-key' }
 
 // the JWT of the suite (docs/JWT.md): HS256 with this secret, as data-gateway.config.yaml takes it; public, only for tests
@@ -106,7 +108,7 @@ export const check = (expect, outcome) => {
 const runCase = async (testCase, transport, connections) => {
 	const results = []
 	for (const [i, step] of stepsOf(testCase).entries()) {
-		const conn = await connections(testCase.credential ?? 'reader')
+		const conn = await connections(testCase.credential ?? 'reader', testCase.root === true)
 		const outcome = {}
 		try {
 			outcome.result = await conn.call(step.operation, resolve(step.args ?? {}, results, transport))
@@ -130,10 +132,11 @@ const main = async () => {
 	let passed = 0
 	for (const transport of transports) {
 		const open = {}
-		const connections = async (credential) => {
+		const connections = async (credential, root) => {
 			const given = credentialOf(credential)
-			open[credential] ??= await connect(CONNECTIONS[transport], given.token ? { Authorization: `Bearer ${given.token}` } : { 'X-Api-Key': given.apiKey })
-			return open[credential]
+			const url = root ? rootOf(CONNECTIONS[transport]) : CONNECTIONS[transport]
+			open[`${credential}${root ? ' /' : ''}`] ??= await connect(url, given.token ? { Authorization: `Bearer ${given.token}` } : { 'X-Api-Key': given.apiKey })
+			return open[`${credential}${root ? ' /' : ''}`]
 		}
 		console.log(`\n${transport}  ${CONNECTIONS[transport]}`)
 		for (const testCase of cases) {

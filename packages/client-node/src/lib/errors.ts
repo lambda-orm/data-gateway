@@ -58,7 +58,7 @@ export const errorCode = (status?: number, dbCode?: string): GatewayErrorCode =>
 		return 'conflict'
 	}
 	switch (status) {
-	case 400: case 422: return 'invalid'
+	case 400: case 415: case 422: return 'invalid'
 	case 401: return 'unauthorized'
 	case 403: return 'forbidden'
 	case 404: return 'not_found'

@@ -20,7 +20,7 @@ namespace LambdaOrm.DataGateway;
 public sealed class GatewayClient : IAsyncDisposable
 {
     /// <summary>The version of this client.</summary>
-    public const string Version = "0.1.0";
+    public const string Version = "0.4.0";
 
     /// <summary>How the client writes the data and the options, and reads the results into a type: camelCase, as the gateway.</summary>
     public static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
@@ -41,6 +41,9 @@ public sealed class GatewayClient : IAsyncDisposable
     /// <summary>The gateway.</summary>
     public GeneralOperations General { get; }
 
+    /// <summary>The files of some properties (REST and WebSocket).</summary>
+    public FileOperations Files { get; }
+
     /// <summary>The transport of the connection.</summary>
     public Transport Transport => target.Transport;
 
@@ -52,6 +55,7 @@ public sealed class GatewayClient : IAsyncDisposable
         Schema = new SchemaOperations(this);
         Stage = new StageOperations(this);
         General = new GeneralOperations(this);
+        Files = new FileOperations(this);
     }
 
     /// <summary>
@@ -407,6 +411,9 @@ public sealed class SchemaOperations
 
     /// <summary>The views of the schema the credential can use.</summary>
     public Task<List<string>> ViewsAsync(CancellationToken cancel = default) => c.CallAsync<List<string>>("views", [], cancel);
+
+    /// <summary>The declarations of TypeScript of the domain (REST and WebSocket).</summary>
+    public Task<string> TypingsAsync(CancellationToken cancel = default) => c.CallAsync<string>("typings", [], cancel);
 }
 
 /// <summary>The data of a stage.</summary>
@@ -444,4 +451,39 @@ public sealed class GeneralOperations
 
     /// <summary>Whether the gateway is up.</summary>
     public Task<Health> HealthAsync(CancellationToken cancel = default) => c.CallAsync<Health>("health", [], cancel);
+
+    /// <summary>Tells that the gateway answers, without checking the schema (on MCP, MCP's own ping).</summary>
+    public Task<Pong> PingAsync(CancellationToken cancel = default) => c.CallAsync<Pong>("ping", [], cancel);
+
+    /// <summary>
+    /// The schemas of the gateway and their state: on a connection to its root (a URL without a schema), REST and
+    /// WebSocket.
+    /// </summary>
+    public Task<List<SchemaState>> SchemasAsync(CancellationToken cancel = default) => c.CallAsync<List<SchemaState>>("schemas", [], cancel);
+}
+
+/// <summary>
+/// The files of some properties (files.properties of the gateway, <c>docs/FILES_AND_PANELS.md</c>): the gateway signs
+/// short-lived URLs, the bytes go between the caller and the storage. REST and WebSocket.
+/// </summary>
+public sealed class FileOperations
+{
+    private readonly GatewayClient c;
+
+    internal FileOperations(GatewayClient c) => this.c = c;
+
+    /// <summary>The properties that keep files that the credential sees.</summary>
+    public Task<List<FileProperty>> ListAsync(CancellationToken cancel = default) => c.CallAsync<List<FileProperty>>("files", [], cancel);
+
+    /// <summary>
+    /// A URL to upload a file to the property (write on its entity; its type and size within what its storage takes).
+    /// </summary>
+    public Task<FileUpload> UploadAsync(string entity, string property, FileUploadRequest file, CancellationToken cancel = default) =>
+        c.CallAsync<FileUpload>("fileUpload", GatewayClient.Args(("entity", entity), ("property", property),
+            ("name", string.IsNullOrEmpty(file.Name) ? null : file.Name), ("type", string.IsNullOrEmpty(file.Type) ? null : file.Type),
+            ("size", file.Size)), cancel);
+
+    /// <summary>A URL to read the file of the key that a row of the entity keeps in the property.</summary>
+    public Task<FileUrl> UrlAsync(string entity, string property, string key, CancellationToken cancel = default) =>
+        c.CallAsync<FileUrl>("fileUrl", GatewayClient.Args(("entity", entity), ("property", property), ("key", key)), cancel);
 }

@@ -8,11 +8,11 @@ result, and the same error the same code, whichever you use. The same API as the
 <dependency>
   <groupId>io.github.lambda-orm</groupId>
   <artifactId>data-gateway-client</artifactId>
-  <version>0.2.0</version>
+  <version>0.4.0</version>
 </dependency>
 ```
 
-or with Gradle, `implementation("io.github.lambda-orm:data-gateway-client:0.2.0")`. Java 17 or later; HTTP and
+or with Gradle, `implementation("io.github.lambda-orm:data-gateway-client:0.4.0")`. Java 17 or later; HTTP and
 WebSocket by `java.net.http`, JSON by [Jackson](https://github.com/FasterXML/jackson-databind) (its only dependency).
 
 ```java
@@ -72,9 +72,12 @@ The operations block until the gateway answers (or the timeout): with virtual th
 | `queries()`, `query(name, data, options)`, `query(…, type)` | the queries of the projects of the schema (`[<namespace>.]<query>`) and running one by its name |
 | `approval(id)`, `GatewayClient.isApprovalPending(result)` | a write that waits for a person to approve it |
 | `schema().get()`, `.version()`, `.domain()`, `.entities()`, `.entity(name)`, `.enums()`, `.enumOf(name)`, `.sources()`, `.source(name)`, `.mappings()`, `.mapping(name)`, `.entityMapping(m, e)`, `.stages()`, `.stage(name)`, `.views()` | the schema as the gateway loaded it |
+| `schema().typings()` | the declarations of TypeScript of the domain (REST and WebSocket) |
 | `schema().search(text)`, `schema().describe(List.of(…))` | a large schema as compact text |
 | `stage().exists(s)`, `.export(s)`, `.importData(s, data)` | the data of a stage |
-| `general().version()`, `general().health()` | the gateway |
+| `general().version()`, `general().health()`, `general().ping()` | the gateway (`ping` on MCP is MCP's own) |
+| `general().schemas()` | the schemas of the gateway and their state, on a connection to its root (`http://host:8080`; REST and WebSocket) |
+| `files().list()`, `.upload(entity, property, new FileUploadRequest(name, type, size))`, `.url(entity, property, key)` | the files of some properties: URLs signed by the gateway to upload and read them (REST and WebSocket) |
 | `whoami()` | the credential and its permissions (REST) |
 | `subscribe(SubscribeTarget.entity(…) \| .query(…, data) \| .named(…, data), listener)` | the writes of an entity, or the result of a query when it changes (WebSocket) |
 | `on(event, listener)` | `queue.completed`, `queue.failed`, `schema.statusChanged` (WebSocket); close what it answers to stop |
@@ -104,7 +107,7 @@ try {
 | `UNIQUE`, `FOREIGN_KEY`, `CONFLICT` | the database refused it: a unique key, a foreign key, another conflict |
 | `TIMEOUT`, `TOO_LARGE`, `RATE_LIMITED`, `UNAVAILABLE`, `INTERNAL` | the gateway couldn't do it (`TIMEOUT` also when the timeout of the connection ran out) |
 | `TRUNCATED` | MCP: the list was cut at `mcp.maxRows` |
-| `UNSUPPORTED` | the operation is not on that transport (`on` and `subscribe` outside WebSocket, `whoami` outside REST) |
+| `UNSUPPORTED` | the operation is not on that transport (`on` and `subscribe` outside WebSocket, `whoami` outside REST, `typings`, `schemas` and `files()` on MCP) |
 | `TRANSPORT` | the connection failed |
 
 `code().text()` is the code as the other clients write it (`not_found`, `foreign_key`, …).

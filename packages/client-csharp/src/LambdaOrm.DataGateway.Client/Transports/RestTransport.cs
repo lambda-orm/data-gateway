@@ -43,6 +43,8 @@ internal sealed class RestTransport(Target target, HttpClient http) : ITransport
                 if (response.IsSuccessStatusCode)
                 {
                     if (trimmed.Length == 0) return null;
+                    // typings: the declarations of TypeScript, a text; as a string of JSON, like the other transports
+                    if (response.Content.Headers.ContentType?.MediaType == "text/plain") return JsonValue.Create(text);
                     try { return JsonNode.Parse(trimmed); }
                     catch (JsonException) { throw GatewayException.OfTransport(Transport.Http, $"{route.Method} {route.Path} answered something that is not JSON"); }
                 }

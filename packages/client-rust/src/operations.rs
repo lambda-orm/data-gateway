@@ -112,6 +112,17 @@ pub(crate) fn rest(operation: &str, a: &Args) -> Option<RestRoute> {
         "queries" => get("/queries"),
         "query" => post(format!("/queries/{}", enc(s(a, "name"))), obj(&[("data", Some(&data)), ("options", a.get("options"))])),
         "approval" => get(format!("/approvals/{}", enc(s(a, "id")))),
+        "ping" => get("/ping"),
+        // text/plain: the declarations of TypeScript of the domain
+        "typings" => get("/typings"),
+        // of the gateway: on a connection to its root (a URL without a schema)
+        "schemas" => get("/schemas"),
+        "files" => get("/files"),
+        "fileUpload" => post(
+            format!("/files/{}/{}/upload", enc(s(a, "entity")), enc(s(a, "property"))),
+            obj(&[("name", a.get("name")), ("type", a.get("type")), ("size", a.get("size"))]),
+        ),
+        "fileUrl" => get(format!("/files/{}/{}/url?key={}", enc(s(a, "entity")), enc(s(a, "property")), query_escape(s(a, "key")))),
         _ => None,
     }
 }
@@ -182,6 +193,12 @@ pub(crate) fn rpc(operation: &str, a: &Args) -> Option<RpcRoute> {
         "queries" => fixed("queries.list"),
         "query" => route("queries.execute", obj(&[("name", a.get("name")), ("data", Some(&data)), ("options", a.get("options"))])),
         "approval" => with("approvals.status", a, &["id"]),
+        "ping" => fixed("general.ping"),
+        "typings" => fixed("schema.typings"),
+        "schemas" => fixed("gateway.schemas"),
+        "files" => fixed("files.list"),
+        "fileUpload" => with("files.upload", a, &["entity", "property", "name", "type", "size"]),
+        "fileUrl" => with("files.url", a, &["entity", "property", "key"]),
         "subscribeEntity" => with("subscribe.entity", a, &["entity"]),
         "subscribeQuery" => {
             if s(a, "name").is_empty() {
@@ -275,5 +292,33 @@ mod tests {
         assert!(rest("subscribeEntity", &a).is_none());
         assert!(mcp("whoami", &a).is_none());
         assert!(rpc("whoami", &a).is_none());
+    }
+
+    #[test]
+    fn the_routes_of_files_and_the_gateway() {
+        let none = Args::new();
+        assert_eq!(rest("ping", &none).unwrap().path, "/ping");
+        assert_eq!(rpc("ping", &none).unwrap().method, "general.ping");
+        assert_eq!(rest("typings", &none).unwrap().path, "/typings");
+        assert_eq!(rpc("typings", &none).unwrap().method, "schema.typings");
+        assert_eq!(rest("schemas", &none).unwrap().path, "/schemas");
+        assert_eq!(rpc("schemas", &none).unwrap().method, "gateway.schemas");
+        assert_eq!(rest("files", &none).unwrap().path, "/files");
+        assert_eq!(rpc("files", &none).unwrap().method, "files.list");
+        let a = args(json!({ "entity": "Categories", "property": "picture", "type": "image/png", "size": 10 }));
+        let r = rest("fileUpload", &a).unwrap();
+        assert_eq!((r.method, r.path.as_str()), ("POST", "/files/Categories/picture/upload"));
+        assert_eq!(r.body.unwrap(), json!({ "type": "image/png", "size": 10 }));
+        let m = rpc("fileUpload", &a).unwrap();
+        assert_eq!(
+            (m.method.as_str(), m.params),
+            ("files.upload", json!({ "entity": "Categories", "property": "picture", "type": "image/png", "size": 10 }))
+        );
+        let a = args(json!({ "entity": "Categories", "property": "picture", "key": "a b/c.png" }));
+        assert_eq!(rest("fileUrl", &a).unwrap().path, "/files/Categories/picture/url?key=a+b%2Fc.png");
+        assert_eq!(rpc("fileUrl", &a).unwrap().params, json!({ "entity": "Categories", "property": "picture", "key": "a b/c.png" }));
+        for operation in ["ping", "typings", "schemas", "files", "fileUpload", "fileUrl"] {
+            assert!(mcp(operation, &a).is_none(), "{operation}");
+        }
     }
 }

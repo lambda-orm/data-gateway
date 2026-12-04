@@ -130,4 +130,68 @@ public final class Models {
 	public record GatewayEvent(String type, String subscription, ObjectNode params) {
 	}
 
+	/**
+	 * What {@link GeneralOperations#ping} answers.
+	 *
+	 * @param message pong
+	 * @param time the time of the gateway (null on MCP)
+	 */
+	public record Pong(String message, String time) {
+	}
+
+	/**
+	 * The state of a schema of the gateway.
+	 *
+	 * @param path its route
+	 * @param status its status: ready, …
+	 * @param since since when, or null
+	 * @param restarts how many times it restarted, or null
+	 * @param error why it failed, or null
+	 */
+	public record SchemaState(String path, String status, String since, Integer restarts, String error) {
+	}
+
+	/**
+	 * A property whose value is the key of a file of a storage ({@code docs/FILES_AND_PANELS.md}).
+	 *
+	 * @param entity its entity
+	 * @param property the property
+	 * @param storage the storage of its files
+	 * @param maxBytes the largest file its storage takes
+	 * @param types the types (MIME) its storage takes, or null for any
+	 */
+	public record FileProperty(String entity, String property, String storage, long maxBytes, List<String> types) {
+	}
+
+	/**
+	 * What to upload.
+	 *
+	 * @param name its name (for the extension of its key), or null
+	 * @param type its type (MIME), or null
+	 * @param size its size in bytes
+	 */
+	public record FileUploadRequest(String name, String type, long size) {
+	}
+
+	/**
+	 * A URL signed to upload a file: a request with that method and those headers to the URL, with the bytes as its
+	 * body; then keep {@code key} in the property with an update.
+	 *
+	 * @param key the key of the file, to keep in the property
+	 * @param url the URL to upload it to
+	 * @param method the method of the request
+	 * @param headers the headers of the request, or null
+	 * @param expiresAt when the URL expires
+	 */
+	public record FileUpload(String key, String url, String method, Map<String, String> headers, String expiresAt) {
+	}
+
+	/**
+	 * A URL signed to read the file a row names.
+	 *
+	 * @param url the URL
+	 * @param expiresAt when it expires
+	 */
+	public record FileUrl(String url, String expiresAt) {
+	}
 }

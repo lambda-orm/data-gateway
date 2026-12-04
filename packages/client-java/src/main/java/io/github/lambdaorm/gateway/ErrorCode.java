@@ -7,7 +7,7 @@ import java.util.Set;
  * conformance suite: {@code packages/conformance/README.md}, "Errors").
  */
 public enum ErrorCode {
-	/** 400 or 422: the query, the model or a value is wrong (SchemaError, SintaxisError, ValidationError…) */
+	/** 400, 415 or 422: the query, the model or a value is wrong (SchemaError, SintaxisError, ValidationError…) */
 	INVALID("invalid"),
 	/** 401: no credential, or a wrong one */
 	UNAUTHORIZED("unauthorized"),
@@ -72,7 +72,7 @@ public enum ErrorCode {
 			return CONFLICT;
 		}
 		return switch (status) {
-			case 400, 422 -> INVALID;
+			case 400, 415, 422 -> INVALID;
 			case 401 -> UNAUTHORIZED;
 			case 403 -> FORBIDDEN;
 			case 404 -> NOT_FOUND;

@@ -97,6 +97,8 @@ public final class GatewayException extends RuntimeException {
 			case "queries" -> "use an http(s):// or ws(s):// connection (on MCP they are the tools query_[<namespace>__]<query> of tools/list)";
 			case "subscribeEntity", "subscribeQuery" -> "use a ws(s):// connection (or the SSE of GET /subscribe)";
 			case "unsubscribe", "on" -> "use a ws(s):// connection";
+			case "typings", "files", "fileUpload", "fileUrl" -> "use an http(s):// or ws(s):// connection";
+			case "schemas" -> "use an http(s):// or ws(s):// connection to the root of the gateway";
 			default -> "not on this transport";
 		};
 		return new GatewayException(ErrorCode.UNSUPPORTED, operation + " is not available on " + transport.text() + ": " + where, null, 0, null,

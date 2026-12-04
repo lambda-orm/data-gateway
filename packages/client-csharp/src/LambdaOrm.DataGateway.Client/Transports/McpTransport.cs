@@ -48,6 +48,13 @@ internal abstract class McpTransport(Target target) : ITransport
 
     public async Task<JsonNode?> CallAsync(string operation, JsonObject args, CancellationToken cancel)
     {
+        // MCP's own ping: the server answers {}, so the result is the pong of the other transports
+        if (operation == "ping")
+        {
+            var pong = await Target.WithinAsync(operation, cancel, token => RequestAsync("ping", [], token)).ConfigureAwait(false);
+            if (pong.Error is { } failure) throw RpcFailure(failure);
+            return new JsonObject { ["message"] = "pong" };
+        }
         var route = Operations.Mcp(operation, args) ?? throw GatewayException.Unsupported(Target.Transport, operation);
         var message = await Target.WithinAsync(operation, cancel,
             token => RequestAsync("tools/call", new JsonObject { ["name"] = route.Method, ["arguments"] = route.Params }, token)).ConfigureAwait(false);

@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.4.0 (2026-12-04)
+
+- `general().ping()` (on MCP, MCP's own `ping`), `general().schemas()` (the schemas of the gateway and their state, on a
+  connection to its root: a URL without a schema), `schema().typings()` (the declarations of TypeScript of the domain)
+  and the files of some properties, `files().list()`, `.upload(entity, property, &FileUploadRequest)` and
+  `.url(entity, property, key)`: URLs signed by the gateway (`docs/FILES_AND_PANELS.md`). Typings, schemas and files on
+  REST and WebSocket; on MCP they are the error `unsupported`.
+- The status 415 is the code `invalid`, like 400 and 422.
+
 ## 0.3.0 (2026-12-02)
 
 - The queries of the projects of a schema (λORM 6, Data Gateway 7): a query is run by its full name `<project>.<query>`

@@ -69,6 +69,11 @@ func (r *restTransport) call(ctx context.Context, operation string, a args) (jso
 		if len(trimmed) == 0 {
 			return json.RawMessage("null"), nil
 		}
+		// typings: the declarations of TypeScript, a text; as a string of JSON, like the other transports
+		if strings.HasPrefix(response.Header.Get("Content-Type"), "text/plain") {
+			quoted, _ := json.Marshal(string(text))
+			return json.RawMessage(quoted), nil
+		}
 		if !json.Valid(trimmed) {
 			return nil, transportError(TransportHTTP, to.method+" "+to.path+" answered something that is not JSON", nil)
 		}

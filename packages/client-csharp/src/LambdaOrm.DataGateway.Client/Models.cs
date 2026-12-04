@@ -50,6 +50,85 @@ public sealed record VersionInfo(string Version);
 /// <summary>What the gateway answers to health.</summary>
 public sealed record Health(string? Message, string? Time, double Uptime);
 
+/// <summary>What <see cref="GeneralOperations.PingAsync"/> answers: "pong" (and the time of the gateway, but not on MCP).</summary>
+public sealed record Pong(string Message, string? Time);
+
+/// <summary>The state of a schema of the gateway.</summary>
+public sealed record SchemaState
+{
+    /// <summary>The path of the schema.</summary>
+    public required string Path { get; init; }
+
+    /// <summary>Its status (ready, …).</summary>
+    public required string Status { get; init; }
+
+    /// <summary>Since when it has that status.</summary>
+    public string? Since { get; init; }
+
+    /// <summary>How many times it restarted.</summary>
+    public int? Restarts { get; init; }
+
+    /// <summary>Why it failed.</summary>
+    public string? Error { get; init; }
+}
+
+/// <summary>A property whose value is the key of a file of a storage (<c>docs/FILES_AND_PANELS.md</c>).</summary>
+public sealed record FileProperty
+{
+    /// <summary>The entity.</summary>
+    public required string Entity { get; init; }
+
+    /// <summary>The property.</summary>
+    public required string Property { get; init; }
+
+    /// <summary>The storage of its files.</summary>
+    public required string Storage { get; init; }
+
+    /// <summary>The most bytes a file may have.</summary>
+    public long MaxBytes { get; init; }
+
+    /// <summary>The types (MIME) its storage takes; all when null.</summary>
+    public IReadOnlyList<string>? Types { get; init; }
+}
+
+/// <summary>What to upload: its name (for the extension of its key), its type (MIME) and its size in bytes.</summary>
+public sealed record FileUploadRequest
+{
+    /// <summary>Its name, for the extension of its key.</summary>
+    public string? Name { get; init; }
+
+    /// <summary>Its type (MIME).</summary>
+    public string? Type { get; init; }
+
+    /// <summary>Its size in bytes.</summary>
+    public long Size { get; init; }
+}
+
+/// <summary>
+/// A URL signed to upload a file: a request with that method and those headers to the URL, with the bytes as its
+/// body; then keep Key in the property with an update.
+/// </summary>
+public sealed record FileUpload
+{
+    /// <summary>The key of the file, to keep in the property.</summary>
+    public required string Key { get; init; }
+
+    /// <summary>The URL signed.</summary>
+    public required string Url { get; init; }
+
+    /// <summary>The method of the request (PUT, …).</summary>
+    public required string Method { get; init; }
+
+    /// <summary>The headers the request must send.</summary>
+    public IReadOnlyDictionary<string, string>? Headers { get; init; }
+
+    /// <summary>When the URL expires.</summary>
+    public required string ExpiresAt { get; init; }
+}
+
+/// <summary>A URL signed to read the file a row names.</summary>
+public sealed record FileUrl(string Url, string ExpiresAt);
+
 /// <summary>The credential of the connection and what it can do (REST only).</summary>
 public sealed record Whoami
 {

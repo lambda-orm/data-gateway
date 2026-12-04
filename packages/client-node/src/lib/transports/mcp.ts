@@ -33,6 +33,13 @@ abstract class McpTransport implements Transport {
 	}
 
 	public async call (operation: Operation, args: Args): Promise<unknown> {
+		// MCP's own ping: the server answers {}, so the result is the pong of the other transports
+		if (operation === 'ping') {
+			const message = await withTimeout(this.request('ping', {}), this.target.timeout,
+				() => new GatewayError({ code: 'timeout', message: `ping took longer than ${this.target.timeout} ms`, transport: this.name, operation }))
+			if (message.error) throw this.rpcError(message.error)
+			return { message: 'pong' }
+		}
 		const route = MCP[operation]
 		if (!route) throw unsupported(this.name, operation, WHERE[operation] ?? 'not on this transport')
 		const [tool, toolArgs] = route(args)
