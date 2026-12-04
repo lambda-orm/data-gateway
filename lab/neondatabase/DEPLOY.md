@@ -77,8 +77,11 @@ claude mcp add --transport http neondatabase http://localhost:9293/employees/mcp
 | **Dirección** | http://grafana.neondatabase.localhost:8081 |
 | **Usuario** | `admin` |
 | **Contraseña** | `neon-lab-grafana` |
-| **Dashboard del lab** | **neondatabase lab**, en la carpeta `neondatabase`: la gateway, λORM, el pool de la base, Postgres y los pods |
-| **Dashboard de Postgres** | **PostgreSQL Database**, en la carpeta `Postgres` |
+| **Recursos de Postgres** | **neondatabase / Postgres**: http://grafana.neondatabase.localhost:8081/d/neondatabase-postgres |
+| **Recursos de la Data Gateway** | **neondatabase / Data Gateway**: http://grafana.neondatabase.localhost:8081/d/neondatabase-data-gateway |
+| **Recursos del Data Gateway IDE** | **neondatabase / Data Gateway IDE**: http://grafana.neondatabase.localhost:8081/d/neondatabase-data-gateway-ide |
+| **Todo junto** | **neondatabase lab**: http://grafana.neondatabase.localhost:8081/d/neondatabase-lab |
+| **Postgres de grafana.com** | **PostgreSQL Database**, en la carpeta `Postgres` |
 | **Dashboards del cluster** | **Kubernetes / Compute Resources / …**, en la carpeta `General` |
 
 El dashboard del lab muestra datos cuando se usa la gateway: unas consultas desde el IDE alcanzan.

@@ -44,7 +44,7 @@ son los mismos; cambian sus values (`helm/values/<destino>/`) y el inventario (`
 | `terraform/envs/{floci,azure}/`, `terraform/modules/{network,aks,keyvault}/` | Por venir (F4, F5) |
 | `ansible/playbooks/` | `site.yaml` = `secrets.yaml` (los Secrets, de las salidas de Terraform) + `monitoring.yaml` (kube-prometheus-stack y los dashboards) + `deploy.yaml` (los tres releases) |
 | `ansible/inventories/<destino>/`, `ansible/vars/lab.yaml` | El inventario de cada destino; lo compartido (namespaces, versión del chart de monitoreo) |
-| `ansible/files/dashboards/` | Los dashboards de Grafana del lab (un ConfigMap con la etiqueta `grafana_dashboard`) |
+| `ansible/files/dashboards/` | Los dashboards de Grafana del lab (un ConfigMap con la etiqueta `grafana_dashboard`): `neondatabase-postgres`, `-data-gateway`, `-data-gateway-ide` (los genera `scripts/dashboards.py`) y `neondatabase-lab` (todo junto) |
 | `helm/postgres/`, `helm/data-gateway/`, `helm/data-gateway-ide/` | Los charts (con sus `ServiceMonitor`) |
 | `helm/values/<destino>/` | Los values de cada destino: uno por chart, y `monitoring.yaml` (kube-prometheus-stack) |
 | `workspace/employees/lambdaORM.yaml` | El schema de λORM de la base `employees`: sus entidades, sus vistas (`default`, `directory`) y sus roles |
