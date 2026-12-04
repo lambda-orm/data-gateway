@@ -1364,7 +1364,7 @@ describe('several data-gateways', () => {
 		await waitFor(() => expect(within(staging).getAllByRole('treeitem').map(r => r.querySelector('.lw-tree-label')?.textContent)).toContain('sales'))
 		// the restored tab is of staging: it says so, and runs there
 		await waitFor(() => expect(screen.getAllByRole('tab').map(t => t.textContent?.trim().replace(' •', ''))).toEqual(['Orders · staging']))
-		fireEvent.click(await screen.findByRole('button', { name: 'execute' }))
+		fireEvent.click(await screen.findByRole('button', { name: 'run' }))
 		await waitFor(() => expect(second.calls.some(c => c.operation === 'execute' && c.args[0] === 'sales')).toBe(true))
 		expect(first.calls.some(c => c.operation === 'execute')).toBe(false)
 		// a connection folds

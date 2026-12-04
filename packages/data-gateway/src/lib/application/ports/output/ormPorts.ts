@@ -12,6 +12,8 @@ export interface NamedQuery {
 	name: string
 	query: string
 	description?: string
+	/** [namespace.]name(param:type, …)[:Entity]: with it, another query or a script calls it by its name (λORM ≥ 7.1) */
+	signature?: string
 }
 
 /** Queries of one schema: what λORM answers about a query, and its execution. */

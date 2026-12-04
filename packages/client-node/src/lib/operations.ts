@@ -8,6 +8,7 @@ export type Operation =
 	| 'mappings' | 'mapping' | 'entityMapping' | 'stages' | 'stage' | 'views'
 	| 'stageExists' | 'stageExport' | 'stageImport' | 'version' | 'health' | 'whoami'
 	| 'queries' | 'query' | 'subscribeEntity' | 'subscribeQuery' | 'unsubscribe' | 'approval'
+	| 'ping' | 'typings' | 'schemas' | 'files' | 'fileUpload' | 'fileUrl'
 
 export type Args = Record<string, any>
 type Route<T> = (args: Args) => T
@@ -50,7 +51,15 @@ export const REST: Partial<Record<Operation, Route<[string, string, unknown?]>>>
 	whoami: () => ['GET', '/whoami'],
 	queries: () => ['GET', '/queries'],
 	query: a => ['POST', `/queries/${enc(a.name)}`, { data: a.data ?? {}, options: a.options }],
-	approval: a => ['GET', `/approvals/${enc(a.id)}`]
+	approval: a => ['GET', `/approvals/${enc(a.id)}`],
+	ping: () => ['GET', '/ping'],
+	// text/plain: the declarations of TypeScript of the domain
+	typings: () => ['GET', '/typings'],
+	// of the gateway: on a connection to its root (a URL without a schema)
+	schemas: () => ['GET', '/schemas'],
+	files: () => ['GET', '/files'],
+	fileUpload: a => ['POST', `/files/${enc(a.entity)}/${enc(a.property)}/upload`, { name: a.name, type: a.type, size: a.size }],
+	fileUrl: a => ['GET', `/files/${enc(a.entity)}/${enc(a.property)}/url?key=${enc(a.key)}`]
 }
 
 /** [method, params] */
@@ -88,6 +97,12 @@ export const RPC: Partial<Record<Operation, Route<[string, Args]>>> = {
 	queries: () => ['queries.list', {}],
 	query: a => ['queries.execute', { name: a.name, data: a.data ?? {}, options: a.options }],
 	approval: a => ['approvals.status', { id: a.id }],
+	ping: () => ['general.ping', {}],
+	typings: () => ['schema.typings', {}],
+	schemas: () => ['gateway.schemas', {}],
+	files: () => ['files.list', {}],
+	fileUpload: a => ['files.upload', { entity: a.entity, property: a.property, name: a.name, type: a.type, size: a.size }],
+	fileUrl: a => ['files.url', { entity: a.entity, property: a.property, key: a.key }],
 	subscribeEntity: a => ['subscribe.entity', { entity: a.entity }],
 	subscribeQuery: a => ['subscribe.query', a.name ? { name: a.name, data: a.data ?? {} } : { query: a.query, data: a.data ?? {} }],
 	unsubscribe: a => ['unsubscribe', { subscription: a.subscription }]
@@ -136,7 +151,12 @@ export const WHERE: Partial<Record<Operation, string>> = {
 	queries: 'use an http(s):// or ws(s):// connection (on MCP they are the tools query_<name> of tools/list)',
 	subscribeEntity: 'use a ws(s):// connection (or the SSE of GET /subscribe)',
 	subscribeQuery: 'use a ws(s):// connection (or the SSE of GET /subscribe)',
-	unsubscribe: 'use a ws(s):// connection'
+	unsubscribe: 'use a ws(s):// connection',
+	typings: 'use an http(s):// or ws(s):// connection',
+	schemas: 'use an http(s):// or ws(s):// connection to the root of the gateway',
+	files: 'use an http(s):// or ws(s):// connection',
+	fileUpload: 'use an http(s):// or ws(s):// connection',
+	fileUrl: 'use an http(s):// or ws(s):// connection'
 }
 
 /** drops what is undefined (options not given), as JSON would */

@@ -1,3 +1,4 @@
+use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
 use serde::de::DeserializeOwned;
@@ -67,6 +68,78 @@ pub struct Health {
     pub time: String,
     #[serde(default)]
     pub uptime: f64,
+}
+
+/// What [`GeneralOperations::ping`] answers: "pong" (and the time of the gateway, but not on MCP).
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct Pong {
+    #[serde(default)]
+    pub message: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub time: Option<String>,
+}
+
+/// The state of a schema of the gateway ([`GeneralOperations::schemas`]).
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct SchemaState {
+    pub path: String,
+    #[serde(default)]
+    pub status: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub since: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub restarts: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+}
+
+/// A property whose value is the key of a file of a storage (`docs/FILES_AND_PANELS.md`).
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FileProperty {
+    pub entity: String,
+    pub property: String,
+    #[serde(default)]
+    pub storage: String,
+    #[serde(default)]
+    pub max_bytes: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub types: Option<Vec<String>>,
+}
+
+/// What to upload ([`FileOperations::upload`]): its name (for the extension of its key), its type (MIME) and its
+/// size in bytes.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct FileUploadRequest {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    #[serde(rename = "type", skip_serializing_if = "Option::is_none")]
+    pub kind: Option<String>,
+    pub size: u64,
+}
+
+/// A URL signed to upload a file: a request with that method and those headers to the URL, with the bytes as its
+/// body; then keep `key` in the property with an update.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FileUpload {
+    pub key: String,
+    pub url: String,
+    #[serde(default)]
+    pub method: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub headers: Option<HashMap<String, String>>,
+    #[serde(default)]
+    pub expires_at: String,
+}
+
+/// A URL signed to read the file a row names.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FileUrl {
+    pub url: String,
+    #[serde(default)]
+    pub expires_at: String,
 }
 
 /// The credential of the connection and what it can do (REST only).
@@ -401,6 +474,11 @@ impl Client {
         GeneralOperations { c: self }
     }
 
+    /// The files of some properties (REST and WebSocket).
+    pub fn files(&self) -> FileOperations<'_> {
+        FileOperations { c: self }
+    }
+
     /// Listens to a notification of the gateway (ws only): `queue.completed` / `queue.failed` when an
     /// `execute_queued` of this connection ends, `schema.statusChanged`. The listener runs on the task that reads the
     /// socket: it must not block. Answers what stops listening.
@@ -587,6 +665,10 @@ impl SchemaOperations<'_> {
     pub async fn views(&self) -> Result<Vec<String>> {
         self.c.call_as("views", Args::new()).await
     }
+    /// The declarations of TypeScript of the domain (REST and WebSocket).
+    pub async fn typings(&self) -> Result<String> {
+        self.c.call_as("typings", Args::new()).await
+    }
 }
 
 /// The data of a stage.
@@ -624,6 +706,43 @@ impl GeneralOperations<'_> {
     }
     pub async fn health(&self) -> Result<Health> {
         self.c.call_as("health", Args::new()).await
+    }
+    /// That the gateway answers, without checking the schema (on MCP, MCP's own ping).
+    pub async fn ping(&self) -> Result<Pong> {
+        self.c.call_as("ping", Args::new()).await
+    }
+    /// The schemas of the gateway and their state: on a connection to its root (a URL without a schema), REST and
+    /// WebSocket.
+    pub async fn schemas(&self) -> Result<Vec<SchemaState>> {
+        self.c.call_as("schemas", Args::new()).await
+    }
+}
+
+/// The files of some properties (`files.properties` of the gateway, `docs/FILES_AND_PANELS.md`): the gateway signs
+/// short-lived URLs, the bytes go between the caller and the storage. REST and WebSocket.
+pub struct FileOperations<'a> {
+    c: &'a Client,
+}
+
+impl FileOperations<'_> {
+    /// The properties that keep files that the credential sees.
+    pub async fn list(&self) -> Result<Vec<FileProperty>> {
+        self.c.call_as("files", Args::new()).await
+    }
+    /// A URL to upload a file to the property (write on its entity; its type and size within what its storage takes).
+    pub async fn upload(&self, entity: &str, property: &str, file: &FileUploadRequest) -> Result<FileUpload> {
+        let a = args(vec![
+            ("entity", json!(entity)),
+            ("property", json!(property)),
+            ("name", json!(file.name.as_deref().filter(|n| !n.is_empty()))),
+            ("type", json!(file.kind.as_deref().filter(|t| !t.is_empty()))),
+            ("size", json!(file.size)),
+        ]);
+        self.c.call_as("fileUpload", a).await
+    }
+    /// A URL to read the file of the key that a row of the entity keeps in the property.
+    pub async fn url(&self, entity: &str, property: &str, key: &str) -> Result<FileUrl> {
+        self.c.call_as("fileUrl", args(vec![("entity", json!(entity)), ("property", json!(property)), ("key", json!(key))])).await
     }
 }
 

@@ -10,7 +10,7 @@ use crate::connection::Transport;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ErrorCode {
-    /// 400 or 422: the query, the model or a value is wrong (SchemaError, SintaxisError, ValidationError…)
+    /// 400, 415 or 422: the query, the model or a value is wrong (SchemaError, SintaxisError, ValidationError…)
     Invalid,
     /// 401: no credential, or a wrong one
     Unauthorized,
@@ -75,7 +75,7 @@ impl ErrorCode {
                 Some(code) if FOREIGN_KEY.contains(&code) => ErrorCode::ForeignKey,
                 _ => ErrorCode::Conflict,
             },
-            400 | 422 => ErrorCode::Invalid,
+            400 | 415 | 422 => ErrorCode::Invalid,
             401 => ErrorCode::Unauthorized,
             403 => ErrorCode::Forbidden,
             404 => ErrorCode::NotFound,
@@ -159,6 +159,8 @@ impl Error {
             "queries" => "use an http(s):// or ws(s):// connection (on MCP they are the tools query_[<namespace>__]<query> of tools/list)",
             "subscribeEntity" | "subscribeQuery" => "use a ws(s):// connection (or the SSE of GET /subscribe)",
             "unsubscribe" | "on" => "use a ws(s):// connection",
+            "typings" | "files" | "fileUpload" | "fileUrl" => "use an http(s):// or ws(s):// connection",
+            "schemas" => "use an http(s):// or ws(s):// connection to the root of the gateway",
             _ => "not on this transport",
         };
         let mut e = Error::new(ErrorCode::Unsupported, format!("{operation} is not available on {transport}: {where_}")).on(transport);
@@ -215,6 +217,7 @@ mod tests {
     #[test]
     fn codes_of_the_statuses() {
         assert_eq!(ErrorCode::of(400, None), ErrorCode::Invalid);
+        assert_eq!(ErrorCode::of(415, None), ErrorCode::Invalid);
         assert_eq!(ErrorCode::of(422, None), ErrorCode::Invalid);
         assert_eq!(ErrorCode::of(401, None), ErrorCode::Unauthorized);
         assert_eq!(ErrorCode::of(403, None), ErrorCode::Forbidden);

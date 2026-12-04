@@ -43,15 +43,46 @@ export const typesOf = (domain: DomainInfo | undefined): { name: string, kind: '
 
 /**
  * The suggestions of a signature at a column: after `:` (of a parameter or of the result) the types; an empty one, the
- * whole form with the name of the function
+ * whole form with the name of the function. The result of a query, optional, is an entity of the domain: only them after its `)`
  */
-export const signatureCompletions = (line: string, column: number, domain: DomainInfo | undefined, name?: string): CompletionItem[] => {
+export const signatureCompletions = (line: string, column: number, domain: DomainInfo | undefined, name?: string, query = false): CompletionItem[] => {
 	const before = line.slice(0, column - 1)
 	if (/:\s*[A-Za-z_]*$/.test(before)) {
-		return typesOf(domain).map(t => ({ label: t.name, kind: t.kind === 'primitive' ? 'value' as const : 'constant' as const, insertText: t.name, detail: t.kind }))
+		const types = query && before.includes(')') ? typesOf(domain).filter(t => t.kind === 'entity') : typesOf(domain)
+		return types.map(t => ({ label: t.name, kind: t.kind === 'primitive' ? 'value' as const : 'constant' as const, insertText: t.name, detail: t.kind }))
 	}
-	if (!line.trim()) return [{ label: `${name ?? 'name'}(param:type):type`, kind: 'key', insertText: `${name ?? 'name'}(\${1:param}:\${2:string}):\${3:string}`, snippet: true, detail: 'signature' }]
+	if (!line.trim()) {
+		return query
+			? [{ label: `${name ?? 'name'}(param:type)`, kind: 'key', insertText: `${name ?? 'name'}(\${1:param}:\${2:string})`, snippet: true, detail: 'signature' }]
+			: [{ label: `${name ?? 'name'}(param:type):type`, kind: 'key', insertText: `${name ?? 'name'}(\${1:param}:\${2:string}):\${3:string}`, snippet: true, detail: 'signature' }]
+	}
 	return []
+}
+
+/** the names a namespace can't have: λORM would read namespace.x as theirs (an entity, an enum, orm); a view's, yes (base ≥ 6.0.1) */
+export const takenNamespacesOf = (domain: DomainInfo | undefined): string[] =>
+	[...(domain?.entities ?? []).map(e => e.name), ...(domain?.enums ?? []).map(e => e.name), 'orm']
+
+export type SignatureProblem =
+	| { kind: 'queryResultNotEntity', type: string }
+	| { kind: 'namespaceTaken', namespace: string }
+	| { kind: 'unknownTypes', types: string[] }
+
+/**
+ * What λORM (≥ 7) will refuse of a signature that parses, before it is saved: a query whose result isn't an entity, a namespace
+ * that is the name of an entity, an enum or orm, types that are neither λORM's nor of the domain (with a domain)
+ */
+export const signatureProblemsOf = (signature: Signature, query: boolean, domain: DomainInfo | undefined): SignatureProblem[] => {
+	const problems: SignatureProblem[] = []
+	if (query && signature.returnType !== undefined && domain && !domain.entities.some(e => e.name === signature.returnType)) problems.push({ kind: 'queryResultNotEntity', type: signature.returnType })
+	if (signature.namespace && takenNamespacesOf(domain).includes(signature.namespace)) problems.push({ kind: 'namespaceTaken', namespace: signature.namespace })
+	if (domain) {
+		const known = new Set(typesOf(domain).map(t => t.name))
+		const used = [...signature.params.map(p => p.type), ...(query || !signature.returnType ? [] : [signature.returnType])]
+		const unknown = [...new Set(used.map(t => t.replace(/\[\]$/, '')).filter(t => !known.has(t)))]
+		if (unknown.length) problems.push({ kind: 'unknownTypes', types: unknown })
+	}
+	return problems
 }
 
 /**

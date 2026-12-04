@@ -7,7 +7,8 @@ WebSocket or by MCP. The plan of the clients: [`docs/DATA_GATEWAY_CLIENTS_PLAN.m
 Not published: the clients of this repository run it from here: Node (`packages/client-node`, `npx tsx
 conformance/run.ts`), Go (`packages/client-go`, `go run ./conformance`), Rust (`packages/client-rust`, `cargo run
 --example conformance`), C# (`packages/client-csharp`, `scripts/dotnet.sh run --project conformance`) and Java
-(`packages/client-java`, `scripts/mvn.sh test-compile exec:java@conformance`); the CLI when it exists.
+(`packages/client-java`, `scripts/mvn.sh test-compile exec:java@conformance`) and the CLI (`packages/cli`, `go run
+./conformance`: each operation as its command of `dgw`).
 
 ## Run it
 
@@ -60,6 +61,8 @@ credential:
   `jwtCustomer` `shop.customer` (the customer it chooses in `options.context.customerId`, checked by the gateway),
   the three with the claim `country: Germany`), signed by the runner with the secret of the suite (HS256,
   `data-gateway.config.yaml`); a client's runner takes them from `credentialOf` of `runner/index.mjs`.
+- `root`: `true` connects to the root of the gateway (its URL without the schema: `http://127.0.0.1:19080`), for the
+  operations of the gateway (`schemas`).
 - `transports`: only on these (default: the five: `http`, `ws`, `mcp+http`, `mcp+sse`, `mcp+ws`).
 - A case of one step can leave out `steps` and have `operation`, `args`, `expect` (and `mcp`) itself.
 - In `args` and in the expectations, `"$0"`, `"$1"`… is the result of that step, and `$transport` (also inside a
@@ -70,7 +73,11 @@ credential:
 `metadata`, `model`, `parameters`, `constraints` (`query`), `queries`, `query` (`name`, `data`, `options`: a query of
 the projects of the schema, `[<namespace>.]<query>`; on MCP the tool `query_[<namespace>__]<query>`, which has no list), `schemaVersion`, `domain`, `entities`, `entity`
 (`entity`), `enums`, `enum` (`enum`), `sources`, `source` (`source`), `mappings`, `mapping` (`mapping`), `stages`,
-`stage` (`stage`), `views`, `stageExists` (`stage`), `stageExport` (`stage`), `version`, `health`.
+`stage` (`stage`), `views`, `stageExists` (`stage`), `stageExport` (`stage`), `version`, `health`, `ping` (on MCP,
+MCP's own `ping`: `{ "message": "pong" }`), `typings` (the declarations of TypeScript of the domain, a text; REST and
+WebSocket), `schemas` (of the gateway: on a connection to its root; REST and WebSocket), `files`, `fileUpload`
+(`entity`, `property`, `name`, `type`, `size`), `fileUrl` (`entity`, `property`, `key`) (the files of a property,
+`docs/FILES_AND_PANELS.md`; REST and WebSocket).
 
 **Expectations** (`expect`; `mcp` replaces it on the three MCP transports):
 
@@ -89,7 +96,7 @@ Every client gives an error with the same `code` on every transport, from what t
 
 | Code | When |
 | --- | --- |
-| `invalid` | 400 or 422: the query, the model or a value (`SchemaError`, `SintaxisError`, `ValidationError`, `LanguageError`, a script's `throw { status: 400 }`) |
+| `invalid` | 400, 415 or 422: the query, the model or a value (`SchemaError`, `SintaxisError`, `ValidationError`, `LanguageError`, a script's `throw { status: 400 }`, a file of a type its storage doesn't take: `FileTypeError` 415) |
 | `unauthorized` | 401: no credential, or a wrong one |
 | `forbidden` | 403: the credential lacks the permission |
 | `not_found` | 404: a name that doesn't exist in the schema (an entity, an enum, a source, a mapping, a stage), or a script's `throw { status: 404 }` |

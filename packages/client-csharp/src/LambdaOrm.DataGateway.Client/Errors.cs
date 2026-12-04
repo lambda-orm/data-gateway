@@ -9,7 +9,7 @@ namespace LambdaOrm.DataGateway;
 /// </summary>
 public enum ErrorCode
 {
-    /// <summary>400 or 422: the query, the model or a value is wrong (SchemaError, SintaxisError, ValidationError…)</summary>
+    /// <summary>400, 415 or 422: the query, the model or a value is wrong (SchemaError, SintaxisError, ValidationError…)</summary>
     Invalid,
     /// <summary>401: no credential, or a wrong one</summary>
     Unauthorized,
@@ -74,7 +74,7 @@ public static class ErrorCodes
         409 when dbCode is not null && Unique.Contains(dbCode) => ErrorCode.Unique,
         409 when dbCode is not null && ForeignKey.Contains(dbCode) => ErrorCode.ForeignKey,
         409 => ErrorCode.Conflict,
-        400 or 422 => ErrorCode.Invalid,
+        400 or 415 or 422 => ErrorCode.Invalid,
         401 => ErrorCode.Unauthorized,
         403 => ErrorCode.Forbidden,
         404 => ErrorCode.NotFound,
@@ -137,6 +137,8 @@ public sealed class GatewayException : Exception
             "queries" => "use an http(s):// or ws(s):// connection (on MCP they are the tools query_[<namespace>__]<query> of tools/list)",
             "subscribeEntity" or "subscribeQuery" => "use a ws(s):// connection (or the SSE of GET /subscribe)",
             "unsubscribe" or "on" => "use a ws(s):// connection",
+            "typings" or "files" or "fileUpload" or "fileUrl" => "use an http(s):// or ws(s):// connection",
+            "schemas" => "use an http(s):// or ws(s):// connection to the root of the gateway",
             _ => "not on this transport",
         };
         return new(ErrorCode.Unsupported, $"{operation} is not available on {transport.Text()}: {where}") { Transport = transport, Operation = operation };

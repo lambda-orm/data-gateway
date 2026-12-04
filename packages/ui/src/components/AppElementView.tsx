@@ -1,19 +1,28 @@
-import React, { useEffect, useState } from 'react'
+import React, { useEffect, useMemo, useState } from 'react'
 import { AdminApiPort, FunctionTestReport } from '../application/ports'
 import { applicationMessagesOf } from '../domain/applicationI18n'
 import { AppElementKind, isFunctionKind, isTestedKind } from '../domain/appProjects'
 import { DomainInfo } from '../domain/diagram'
-import { callNameOf, FUNCTION_DIALECTS, parameterPathsOf, parseSignature, propertyProblemOf, signatureCompletions, templateCompletions } from '../domain/functionSignature'
+import { callNameOf, FUNCTION_DIALECTS, parameterPathsOf, parseSignature, propertyProblemOf, signatureCompletions, signatureProblemsOf, templateCompletions } from '../domain/functionSignature'
+import { functionsOf, lambdaCompletions, QueryCall } from '../domain/lambdaCompletion'
+import { queryTokens } from '../domain/queryTokens'
+import { QUERYABLE_DECLARATIONS } from '../infrastructure/monaco/queryableDeclarations.generated'
+import { setSchemaTypings } from '../infrastructure/monaco/monacoSetup'
 import { ExpressionInput, languageOf } from './ExpressionInput'
-import { AppFunctionInfo, appFunctionsOf, scriptCompletions } from '../domain/scriptCompletion'
+import { AppFunctionInfo, appCallsOf, appFunctionsOf, scriptCompletions } from '../domain/scriptCompletion'
+import { queryCallsOf } from '../domain/queryCalls'
 import { ExpressionLanguage } from '../application/ports'
 import { fieldOfProblem } from '../domain/schemaProblems'
-import { format } from '../domain/i18n'
-import { fromYaml } from '../domain/results'
+import { format, Locale } from '../domain/i18n'
+import { failure, fromYaml, measure, QueryResult } from '../domain/results'
+import { errorOf } from '../application/workbench'
+import { ResultViewer } from './ResultViewer'
 import { CodeEditor } from './CodeEditor'
 import { ConfirmDialog, Modal } from './dialogs'
 
 type Json = Record<string, any>
+
+const LAMBDA_FUNCTIONS = functionsOf(QUERYABLE_DECLARATIONS)
 
 export interface AppElementViewProps {
 	admin: AdminApiPort
@@ -35,6 +44,12 @@ export interface AppElementViewProps {
 	revision?: string
 	/** the domain: the types of a signature (its entities, its enums) and the properties of a parameter that is an entity */
 	domain?: () => Promise<DomainInfo>
+	/** the domain as TypeScript declarations (GET /{schema}/typings): the hovers and the errors of the body of a query */
+	typings?: () => Promise<string>
+	/** a query saved, run by the name its signature says (POST /{schema}/queries/{name}): its tab Run */
+	runQuery?: (name: string, data: unknown, options?: Record<string, unknown>) => Promise<unknown>
+	/** the views (roles of λORM) the credential may run it with; none chosen, the one of its session */
+	views?: () => Promise<string[]>
 	/** of a schema that didn't start: what λORM found wrong in this element, shown where it is */
 	problems?: string[]
 	/** saved: a new one is in the project from now on */
@@ -84,7 +99,7 @@ const textOf = (value: unknown): string => value === undefined ? '' : typeof val
  * tests). A new one is created by its Save; an existing one is
  * read only until Edit, and saved with the version read.
  */
-export const AppElementView: React.FC<AppElementViewProps> = ({ admin, schema, project, folders, name, kind, isNew = false, description, writable = false, theme = 'light', locale, revision, domain: loadDomain, problems = [], onSaved, onRenamed, onRemoved, onDirty }) => {
+export const AppElementView: React.FC<AppElementViewProps> = ({ admin, schema, project, folders, name, kind, isNew = false, description, writable = false, theme = 'light', locale, revision, domain: loadDomain, typings: loadTypings, runQuery, views: loadViews, problems = [], onSaved, onRenamed, onRemoved, onDirty }) => {
 	const m = applicationMessagesOf(locale)
 	const [created, setCreated] = useState(!isNew)
 	const [original, setOriginal] = useState<Json>()
@@ -96,11 +111,37 @@ export const AppElementView: React.FC<AppElementViewProps> = ({ admin, schema, p
 	const dirty = editing && JSON.stringify(draft) !== JSON.stringify(original)
 	// a function in two tabs: its definition (signature, body or dialects) and its tests
 	const [part, setPart] = useState<'definition' | 'tests'>('definition')
+	// a query: its definition, or run with its parameters
+	const [queryPart, setQueryPart] = useState<'definition' | 'run'>('definition')
+	const [runData, setRunData] = useState('')
+	const [runView, setRunView] = useState('')
+	const [runViews, setRunViews] = useState<string[]>([])
+	const [runResult, setRunResult] = useState<QueryResult>()
+	const [running, setRunning] = useState(false)
+	// once, when its tab Run opens (loadViews is a new function at each render of the workspace)
+	useEffect(() => { if (kind === 'query' && queryPart === 'run' && !runViews.length) loadViews?.().then(setRunViews, () => undefined) }, [kind, queryPart])
 	useEffect(() => { onDirty?.(dirty) }, [dirty])
 	// the last run of its tests (the gateway runs them as saved)
 	const [reports, setReports] = useState<FunctionTestReport[]>()
 	const [testing, setTesting] = useState(false)
 	const [testError, setTestError] = useState<string>()
+	// the data of a run: what is written, else the parameters of its signature empty
+	const runDataText = () => runData || JSON.stringify(Object.fromEntries((parseSignature(textOf(original?.signature))?.params ?? []).map(p => [p.name, null])), null, 2)
+	const run = async () => {
+		if (!runQuery) return
+		const started = Date.now()
+		setRunning(true)
+		try {
+			const text = runDataText().trim()
+			const data = text ? JSON.parse(text) : {}
+			const value = await runQuery(callNameOf(original?.signature, name), data, runView ? { view: runView } : undefined)
+			setRunResult(measure('execute', value, Date.now() - started))
+		} catch (e) {
+			setRunResult(failure('execute', errorOf(e), Date.now() - started))
+		} finally {
+			setRunning(false)
+		}
+	}
 	const runTests = async () => {
 		if (!admin.functionTests) return
 		setTesting(true)
@@ -118,6 +159,13 @@ export const AppElementView: React.FC<AppElementViewProps> = ({ admin, schema, p
 	// the domain, for the signature of a function or of a query: read once
 	const [domain, setDomain] = useState<DomainInfo>()
 	useEffect(() => { if (isTestedKind(kind) || kind === 'query') loadDomain?.().then(setDomain, () => undefined) }, [loadDomain, kind])
+	// the body of a query is TypeScript: the model of the schema (Customers, its properties, its relations) as declarations
+	useEffect(() => {
+		if (kind !== 'query' || !loadTypings) return
+		let live = true
+		loadTypings().then(t => { if (live) setSchemaTypings(t).catch(() => undefined) }, () => undefined)
+		return () => { live = false }
+	}, [kind, schema, revision])
 
 	useEffect(() => {
 		if (!created) {
@@ -183,7 +231,8 @@ export const AppElementView: React.FC<AppElementViewProps> = ({ admin, schema, p
 	// the help of a body (3xpr): the functions of 3xpr (the gateway's, with what they do) and the ones of the application
 	const [language, setLanguage] = useState<ExpressionLanguage>()
 	useEffect(() => { languageOf(admin).then(setLanguage, () => undefined) }, [admin])
-	const [appFunctions, setAppFunctions] = useState<AppFunctionInfo[]>([])
+	// the contents of the projects: the functions a body calls, the queries and scripts a script or a query calls
+	const [contents, setContents] = useState<unknown[]>([])
 	useEffect(() => {
 		let live = true
 		;(async () => {
@@ -192,12 +241,28 @@ export const AppElementView: React.FC<AppElementViewProps> = ({ admin, schema, p
 			const contents = await Promise.all(projects.map(async p => p?.file && admin.projectFile
 				? (fromYaml((await admin.projectFile(schema, String(p.file).replace(/^\.\//, '')).catch(() => ({ text: '' }))).text) as any)?.content
 				: p?.content))
-			if (live) setAppFunctions(contents.flatMap(appFunctionsOf))
+			if (live) setContents(contents)
 		})().catch(() => undefined)
 		return () => { live = false }
 	}, [admin, schema, revision])
+	const appFunctions = useMemo<AppFunctionInfo[]>(() => contents.flatMap(appFunctionsOf), [contents])
+	// a script calls the queries and the other scripts by their name; a query starts from another query, never itself
+	const appCalls = useMemo<AppFunctionInfo[]>(() => kind === 'script' ? contents.flatMap(appCallsOf).filter(c => c.name !== callNameOf(original?.signature, name)) : [], [contents, kind, original?.signature, name])
+	const queryCalls = useMemo<QueryCall[]>(() => kind === 'query' ? queryCallsOf(contents, domain).filter(q => q.name !== callNameOf(original?.signature, name)) : [], [contents, domain, kind, original?.signature, name])
+	// a query: λORM's suggestions (the entities of the domain, their properties and relations, the clauses, the functions)
+	// and the parameters of its signature
+	const queryCompletion = (text: string, line: number, column: number) => {
+		const lines = text.split('\n')
+		const before = [...lines.slice(0, line - 1), (lines[line - 1] ?? '').slice(0, column - 1)].join('\n')
+		const suggested = lambdaCompletions(before, domain, LAMBDA_FUNCTIONS, queryCalls)
+		if (/\.\s*[\w$]*$/.test(before)) return suggested
+		const params = (parseSignature(textOf(draft?.signature))?.params ?? [])
+			.map(p => ({ label: p.name, kind: 'parameter' as const, insertText: p.name, detail: p.type, sortText: `0${p.name}` }))
+		return [...params, ...suggested]
+	}
+	const queryDecorations = useMemo(() => kind === 'query' ? queryTokens(textOf(draft?.body), (domain?.entities ?? []).map(e => e.name)) : undefined, [kind, draft?.body, domain])
 	const bodyCompletion = (text: string, line: number, column: number) =>
-		scriptCompletions(language, appFunctions, parseSignature(textOf(draft?.signature))?.params ?? [], (domain?.entities ?? []).map(e => e.name), text.split('\n')[line - 1] ?? '', column, domain)
+		scriptCompletions(language, [...appFunctions, ...appCalls], parseSignature(textOf(draft?.signature))?.params ?? [], (domain?.entities ?? []).map(e => e.name), text.split('\n')[line - 1] ?? '', column, domain)
 
 	const set = (patch: Json) => setDraft(d => ({ ...d, ...patch }))
 	const save = async () => {
@@ -235,6 +300,7 @@ export const AppElementView: React.FC<AppElementViewProps> = ({ admin, schema, p
 	const code = (key: string, label: string, language: 'typescript' | '3xpr', height: number | 'fill' = 160, titled = true) => (
 		<div className="lw-form-code">{titled && <span className="lw-type">{label}</span>}
 			<CodeEditor key={`${key}:${editing}`} value={textOf(draft?.[key])} onChange={v => set({ [key]: v })} language={language} readOnly={readOnly} height={height} theme={theme} ariaLabel={label}
+				{...(kind === 'query' && language === 'typescript' ? { lambda: true, completion: queryCompletion, triggerCharacters: ['.'], decorations: queryDecorations } : {})}
 				{...(language === '3xpr' ? { completion: bodyCompletion, triggerCharacters: ['.', '('], expressionVariables: parseSignature(textOf(draft?.signature))?.params.map(p => p.name) ?? [] } : {})} />
 		</div>
 	)
@@ -243,12 +309,20 @@ export const AppElementView: React.FC<AppElementViewProps> = ({ admin, schema, p
 	)
 	// a signature (of a function or of a query): name(param:type, …):type in Monaco, the types completed from λORM's, the
 	// entities, the abstract entities and the enums of the domain
+	const parsedSignature = parseSignature(textOf(draft?.signature))
+	const signatureProblems = parsedSignature
+		? signatureProblemsOf(parsedSignature, kind === 'query', domain).map(p =>
+			p.kind === 'queryResultNotEntity' ? format(m.queryResultNotEntity, { type: p.type })
+				: p.kind === 'namespaceTaken' ? format(m.namespaceTaken, { namespace: p.namespace, name: `${p.namespace}.${parsedSignature.name}` })
+					: format(m.unknownTypes, { types: p.types.join(', ') }))
+		: []
 	const signatureEditor = (label: string) => (
 		<>
 			<CodeEditor key={`signature:${editing}`} value={textOf(draft?.signature)} onChange={v => set({ signature: kind === 'query' ? v || undefined : v })} language="plaintext" compact height={36} theme={theme}
 				readOnly={readOnly} ariaLabel={label} triggerCharacters={[':', '(', ',']}
-				completion={(text, line, column) => signatureCompletions(text.split('\n')[line - 1] ?? '', column, domain, name)} />
-			{textOf(draft?.signature).trim() && !parseSignature(textOf(draft?.signature)) && <small className="lw-error" role="status">{m.signatureInvalid}</small>}
+				completion={(text, line, column) => signatureCompletions(text.split('\n')[line - 1] ?? '', column, domain, name, kind === 'query')} />
+			{textOf(draft?.signature).trim() && !parseSignature(textOf(draft?.signature)) && <small className="lw-error" role="status">{kind === 'query' ? m.querySignatureInvalid : m.signatureInvalid}</small>}
+			{signatureProblems.map(p => <small key={p} className="lw-error" role="status">{p}</small>)}
 		</>
 	)
 	const tests: Json[] = Array.isArray(draft?.tests) ? draft!.tests : []
@@ -305,7 +379,31 @@ export const AppElementView: React.FC<AppElementViewProps> = ({ admin, schema, p
 			{draft && (
 				<div className="lw-form">
 					<label>{m.description}<textarea className="lw-description" aria-label={m.description} readOnly={readOnly} rows={3} value={textOf(draft.description)} onChange={e => set({ description: e.target.value || undefined })} /></label>
-					{kind === 'query' && <><div className="lw-form-code lw-query-signature"><span className="lw-type">{m.signatureOptional}</span>{signatureEditor(m.signatureOptional)}</div>{code('body', m.body, 'typescript', 'fill')}</>}
+					{kind === 'query' && runQuery && (
+						<div className="lw-toolbar lw-function-tabs" role="tablist" aria-label={`${project}.${name}`}>
+							{([['definition', m.definition], ['run', m.runQuery]] as const).map(([key, label]) => (
+								<button key={key} type="button" role="tab" aria-selected={queryPart === key} className={queryPart === key ? 'lw-active' : ''} onClick={() => setQueryPart(key)}>{label}</button>
+							))}
+						</div>
+					)}
+					{kind === 'query' && (queryPart === 'definition' || !runQuery) && <><div className="lw-form-code lw-query-signature"><span className="lw-type">{m.signatureOptional}</span>{signatureEditor(m.signatureOptional)}</div>{code('body', m.body, 'typescript', 'fill')}</>}
+					{kind === 'query' && queryPart === 'run' && runQuery && (
+						<div className="lw-query-run">
+							<div className="lw-form-code"><span className="lw-type">{m.testData}</span>
+								<CodeEditor ariaLabel={m.testData} language="json" value={runDataText()} onChange={setRunData} height={110} theme={theme} />
+							</div>
+							<div className="lw-toolbar">
+								<label>{m.runView}<select aria-label={m.runView} value={runView} onChange={e => setRunView(e.target.value)}>
+									<option value="">{m.runViewSession}</option>
+									{runViews.map(v => <option key={v} value={v}>{v}</option>)}
+								</select></label>
+								<code>{callNameOf(textOf(original?.signature), name)}</code>
+								<button type="button" className="lw-primary" onClick={run} disabled={running || !created || dirty}
+									title={!created || dirty ? m.saveToRun : undefined}>{running ? m.runningQuery : m.runQuery}</button>
+							</div>
+							<ResultViewer result={runResult} locale={locale as Locale | undefined} theme={theme} fileName={name} />
+						</div>
+					)}
 					{kind === 'listener' && (
 						<>
 							<label>{m.onListener}<input aria-label={m.on} readOnly={readOnly} value={Array.isArray(draft.on) ? draft.on.join(', ') : textOf(draft.on)}

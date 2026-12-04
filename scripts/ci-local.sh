@@ -99,6 +99,8 @@ clients () {
 	(cd "$ROOT/packages/client-csharp" && scripts/dotnet.sh run --project conformance)
 	step 'Conformance suite: the Java client (Maven io.github.lambda-orm:data-gateway-client)'
 	(cd "$ROOT/packages/client-java" && scripts/mvn.sh test-compile exec:java@conformance)
+	step 'Conformance suite: the CLI (dgw, github.com/lambda-orm/data-gateway-cli)'
+	(cd "$ROOT/packages/cli" && go run ./conformance)
 	ok 'conformance suite passed'
 }
 

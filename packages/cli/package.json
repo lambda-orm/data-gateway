@@ -1,0 +1,14 @@
+{
+	"name": "@lambdaorm/data-gateway-cli",
+	"version": "0.1.1",
+	"private": true,
+	"description": "dgw, the command line of the λORM Data Gateway (module github.com/lambda-orm/data-gateway-cli); not on npm: these scripts only let pnpm -r build, lint and test it",
+	"license": "MIT",
+	"scripts": {
+		"build": "go build ./...",
+		"lint": "test -z \"$(gofmt -l .)\" || { gofmt -l .; exit 1; } && go vet ./...",
+		"test": "go test ./...",
+		"conformance": "go run ./conformance",
+		"dist": "scripts/dist.sh"
+	}
+}

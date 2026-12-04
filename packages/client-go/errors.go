@@ -11,7 +11,7 @@ import (
 type ErrorCode string
 
 const (
-	// CodeInvalid: 400 or 422, the query, the model or a value is wrong (SchemaError, SintaxisError, ValidationError…)
+	// CodeInvalid: 400, 415 or 422, the query, the model or a value is wrong (SchemaError, SintaxisError, ValidationError…)
 	CodeInvalid ErrorCode = "invalid"
 	// CodeUnauthorized: 401, no credential or a wrong one
 	CodeUnauthorized ErrorCode = "unauthorized"
@@ -109,7 +109,7 @@ func CodeOf(status int, dbCode string) ErrorCode {
 		return CodeConflict
 	}
 	switch status {
-	case 400, 422:
+	case 400, 415, 422:
 		return CodeInvalid
 	case 401:
 		return CodeUnauthorized

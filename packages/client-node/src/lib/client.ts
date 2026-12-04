@@ -22,6 +22,20 @@ export interface DescribedEntities { entities: string[], notFound?: { name: stri
 
 export interface Whoami { name: string, permissions: string[], schema: string, scripts: boolean }
 
+/** A property whose value is the key of a file of a storage (docs/FILES_AND_PANELS.md) */
+export interface FileProperty { entity: string, property: string, storage: string, maxBytes: number, types?: string[] }
+/** What to upload: its name (for the extension of its key), its type (MIME) and its size in bytes */
+export interface FileUploadRequest { name?: string, type?: string, size: number }
+/**
+ * A URL signed to upload a file: a request with that method and those headers to the URL, with the bytes as its body;
+ * then keep `key` in the property with an update
+ */
+export interface FileUpload { key: string, url: string, method: string, headers?: Record<string, string>, expiresAt: string }
+/** A URL signed to read the file a row names */
+export interface FileUrl { url: string, expiresAt: string }
+/** The state of a schema of the gateway */
+export interface SchemaState { path: string, status: string, since?: string, restarts?: number, error?: string, [key: string]: unknown }
+
 const TRANSPORTS: Record<TransportName, (target: ConnectionTarget) => Transport> = {
 	http: target => new RestTransport(target),
 	ws: target => new WebSocketTransport(target),
@@ -41,12 +55,14 @@ export class DataGatewayClient {
 	public readonly schema: SchemaOperations
 	public readonly stage: StageOperations
 	public readonly general: GeneralOperations
+	public readonly files: FileOperations
 
 	/** use connect() */
 	constructor (private readonly transport: Transport, private readonly target: ConnectionTarget) {
 		this.schema = new SchemaOperations(this)
 		this.stage = new StageOperations(this)
 		this.general = new GeneralOperations(this)
+		this.files = new FileOperations(this)
 	}
 
 	/** the transport of the connection: http, ws, mcp+http, mcp+sse or mcp+ws */
@@ -177,6 +193,8 @@ export class SchemaOperations {
 	public stages (): Promise<Stage[]> { return this.client.call('stages') }
 	public stage (stage: string): Promise<Stage> { return this.client.call('stage', { stage }) }
 	public views (): Promise<string[]> { return this.client.call('views') }
+	/** the declarations of TypeScript of the domain (REST and WebSocket) */
+	public typings (): Promise<string> { return this.client.call('typings') }
 }
 
 export class StageOperations {
@@ -192,6 +210,28 @@ export class GeneralOperations {
 	constructor (private readonly client: DataGatewayClient) {}
 	public version (): Promise<{ version: string }> { return this.client.call('version') }
 	public health (): Promise<{ message: string, time: string, uptime: number }> { return this.client.call('health') }
+	/** that the gateway answers, without checking the schema: { message: 'pong' } (on MCP, its own ping) */
+	public ping (): Promise<{ message: string, time?: string }> { return this.client.call('ping') }
+	/** the schemas of the gateway and their state: on a connection to its root (a URL without a schema), REST and WebSocket */
+	public schemas (): Promise<SchemaState[]> { return this.client.call('schemas') }
+}
+
+/**
+ * The files of some properties (gateway files.properties, docs/FILES_AND_PANELS.md): the gateway signs short-lived URLs,
+ * the bytes go between the caller and the storage. REST and WebSocket.
+ */
+export class FileOperations {
+	// eslint-disable-next-line no-useless-constructor
+	constructor (private readonly client: DataGatewayClient) {}
+	/** the properties that keep files that the credential sees */
+	public list (): Promise<FileProperty[]> { return this.client.call('files') }
+	/** a URL to upload a file to the property (write on its entity; its type and size within what its storage takes) */
+	public upload (entity: string, property: string, file: FileUploadRequest): Promise<FileUpload> {
+		return this.client.call('fileUpload', { entity, property, name: file.name, type: file.type, size: file.size })
+	}
+
+	/** a URL to read the file of the key that a row of the entity keeps in the property */
+	public url (entity: string, property: string, key: string): Promise<FileUrl> { return this.client.call('fileUrl', { entity, property, key }) }
 }
 
 /**

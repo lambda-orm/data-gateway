@@ -170,6 +170,13 @@ public final class Conformance {
 			case "stageExport" -> c.stage().export(s(a, "stage"));
 			case "version" -> c.general().version();
 			case "health" -> c.general().health();
+			case "ping" -> c.general().ping();
+			case "schemas" -> c.general().schemas();
+			case "typings" -> c.schema().typings();
+			case "files" -> c.files().list();
+			case "fileUpload" -> c.files().upload(s(a, "entity"), s(a, "property"),
+				new Models.FileUploadRequest(s(a, "name"), s(a, "type"), a.path("size").asLong()));
+			case "fileUrl" -> c.files().url(s(a, "entity"), s(a, "property"), s(a, "key"));
 			default -> throw new UnsupportedOperationException("the runner has no operation " + operation);
 		};
 	}
@@ -253,6 +260,10 @@ public final class Conformance {
 
 	private static String runCase(ObjectNode c, String transport, Map<String, GatewayClient> open, String url) {
 		String credential = c.has("credential") ? c.get("credential").asText() : "reader";
+		// root: the root of the gateway, its URL without the schema (the operations of the gateway, as schemas)
+		boolean root = c.path("root").asBoolean(false);
+		String key = root ? credential + " /" : credential;
+		String to = root ? url.substring(0, url.lastIndexOf('/')) : url;
 		List<ObjectNode> steps = new ArrayList<>();
 		if (c.get("steps") instanceof ArrayNode list) list.forEach(st -> steps.add((ObjectNode) st));
 		else steps.add(c);
@@ -262,7 +273,7 @@ public final class Conformance {
 			String operation = s(step, "operation");
 			GatewayClient conn;
 			try {
-				conn = open.computeIfAbsent(credential, k -> GatewayClient.connect(url, credentialOf(k)));
+				conn = open.computeIfAbsent(key, k -> GatewayClient.connect(to, credentialOf(credential)));
 			} catch (GatewayException e) {
 				return "failed to connect: " + e;
 			}

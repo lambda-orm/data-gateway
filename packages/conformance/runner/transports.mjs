@@ -43,7 +43,15 @@ const REST = {
 	version: () => ['GET', '/version'],
 	health: () => ['GET', '/health'],
 	queries: () => ['GET', '/queries'],
-	query: a => ['POST', `/queries/${encodeURIComponent(a.name)}`, { data: a.data ?? {}, options: a.options }]
+	query: a => ['POST', `/queries/${encodeURIComponent(a.name)}`, { data: a.data ?? {}, options: a.options }],
+	ping: () => ['GET', '/ping'],
+	// text/plain: the declarations of TypeScript of the domain
+	typings: () => ['GET', '/typings'],
+	// of the gateway: a connection to its root (no schema in the URL)
+	schemas: () => ['GET', '/schemas'],
+	files: () => ['GET', '/files'],
+	fileUpload: a => ['POST', `/files/${encodeURIComponent(a.entity)}/${encodeURIComponent(a.property)}/upload`, { name: a.name, type: a.type, size: a.size }],
+	fileUrl: a => ['GET', `/files/${encodeURIComponent(a.entity)}/${encodeURIComponent(a.property)}/url?key=${encodeURIComponent(a.key)}`]
 }
 
 /** operation → [method, params] of the JSON-RPC API (webSocket) */
@@ -75,7 +83,13 @@ const RPC = {
 	version: () => ['general.version', {}],
 	health: () => ['general.health', {}],
 	queries: () => ['queries.list', {}],
-	query: a => ['queries.execute', { name: a.name, data: a.data ?? {}, options: a.options }]
+	query: a => ['queries.execute', { name: a.name, data: a.data ?? {}, options: a.options }],
+	ping: () => ['general.ping', {}],
+	typings: () => ['schema.typings', {}],
+	schemas: () => ['gateway.schemas', {}],
+	files: () => ['files.list', {}],
+	fileUpload: a => ['files.upload', { entity: a.entity, property: a.property, name: a.name, type: a.type, size: a.size }],
+	fileUrl: a => ['files.url', { entity: a.entity, property: a.property, key: a.key }]
 }
 
 /** operation → [tool, arguments] of the MCP server of the schema */
@@ -132,6 +146,7 @@ export class RestTransport {
 		})
 		if (response.status === 204) return null
 		const text = await response.text()
+		if (response.ok && (response.headers.get('content-type') ?? '').startsWith('text/plain')) return text
 		const payload = text === '' ? null : JSON.parse(text)
 		if (!response.ok) {
 			throw fail(this.name, { name: payload?.error, status: response.status, dbCode: payload?.code, message: payload?.message ?? text })
@@ -209,6 +224,12 @@ const toolResult = (transport, result) => {
 
 class McpBase {
 	async call (operation, args) {
+		// MCP's own ping: the server answers {}, so the result is the pong of the other transports
+		if (operation === 'ping') {
+			const message = await this.request('ping', {})
+			if (message.error) throw fail(this.name, { name: 'McpError', status: 400, message: message.error.message })
+			return { message: 'pong' }
+		}
 		const route = MCP[operation]
 		if (!route) throw unsupported(this.name, operation)
 		const [tool, toolArgs] = route(args)

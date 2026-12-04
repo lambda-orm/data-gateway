@@ -15,7 +15,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine;
 use hmac::{Hmac, Mac};
-use lambdaorm_gateway::{events, Client, Error, Event, Options, QueryOptions, ScriptOptions, SubscribeTarget};
+use lambdaorm_gateway::{events, Client, Error, Event, FileUploadRequest, Options, QueryOptions, ScriptOptions, SubscribeTarget};
 use serde::Deserialize;
 use serde_json::{json, Map, Value};
 use sha2::Sha256;
@@ -89,6 +89,9 @@ struct Case {
     name: String,
     #[serde(default)]
     credential: Option<String>,
+    /// on a connection to the root of the gateway (its URL without the schema)
+    #[serde(default)]
+    root: bool,
     #[serde(default)]
     transports: Option<Vec<String>>,
     #[serde(default)]
@@ -176,6 +179,17 @@ async fn run(c: &Client, operation: &str, a: &Value) -> Option<Result<Value, Err
         "stageExport" => c.stage().export(s(a, "stage")).await.map(plain),
         "version" => c.general().version().await.map(plain),
         "health" => c.general().health().await.map(plain),
+        "ping" => c.general().ping().await.map(plain),
+        "schemas" => c.general().schemas().await.map(plain),
+        "typings" => c.schema().typings().await.map(plain),
+        "files" => c.files().list().await.map(plain),
+        "fileUpload" => {
+            let text = |key: &str| Some(s(a, key).to_string()).filter(|v| !v.is_empty());
+            let file =
+                FileUploadRequest { name: text("name"), kind: text("type"), size: a.get("size").and_then(Value::as_u64).unwrap_or(0) };
+            c.files().upload(s(a, "entity"), s(a, "property"), &file).await.map(plain)
+        }
+        "fileUrl" => c.files().url(s(a, "entity"), s(a, "property"), s(a, "key")).await.map(plain),
         _ => return None,
     })
 }
@@ -273,12 +287,18 @@ struct Connections {
 }
 
 impl Connections {
-    async fn get(&mut self, credential: &str) -> Result<Client, Error> {
-        if let Some(c) = self.open.get(credential) {
+    async fn get(&mut self, credential: &str, root: bool) -> Result<Client, Error> {
+        let (key, url) = if root {
+            // the root of the gateway: its URL without the schema
+            (format!("{credential} /"), self.url[..self.url.rfind('/').unwrap_or(self.url.len())].to_string())
+        } else {
+            (credential.to_string(), self.url.clone())
+        };
+        if let Some(c) = self.open.get(&key) {
             return Ok(c.clone());
         }
-        let c = Client::connect(&self.url, credential_of(credential)).await?;
-        self.open.insert(credential.to_string(), c.clone());
+        let c = Client::connect(&url, credential_of(credential)).await?;
+        self.open.insert(key, c.clone());
         Ok(c)
     }
 }
@@ -288,7 +308,7 @@ async fn run_case(case: &Case, transport: &str, connections: &mut Connections) -
     let steps = case.steps.clone().unwrap_or_else(|| vec![case.step.clone()]);
     let mut results = vec![];
     for (i, step) in steps.iter().enumerate() {
-        let c = match connections.get(&credential).await {
+        let c = match connections.get(&credential, case.root).await {
             Ok(c) => c,
             Err(e) => return Some(format!("failed to connect: {e}")),
         };

@@ -1,6 +1,6 @@
 {
 	"name": "@lambdaorm/data-gateway-client-java",
-	"version": "0.3.0",
+	"version": "0.4.0",
 	"private": true,
 	"description": "Java client of the λORM Data Gateway (Maven io.github.lambda-orm:data-gateway-client); not on npm: these scripts only let pnpm -r build, lint and test it. scripts/mvn.sh uses Maven in Docker when mvn is not installed",
 	"license": "MIT",

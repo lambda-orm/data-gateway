@@ -126,11 +126,11 @@ describe('OptionsForm', () => {
 })
 
 describe('the data, the options and the result of the workbench, as tabs', () => {
-	test('Data, Options and Result as tabs under the query: Result first; the options as a form or JSON in their tab', async () => {
+	test('Data, Options and Execute as tabs under the query: Execute first; the options as a form or JSON in their tab', async () => {
 		const { QueryWorkbench } = await import('../src/components/QueryWorkbench')
 		render(<QueryWorkbench api={new ChoicesApi()} history={false} initial={{ options: '{"stage":"test","chunkSize":500}' }} />)
 		const tab = (name: RegExp) => screen.getByRole('button', { name })
-		await waitFor(() => expect(tab(/^result/i).getAttribute('aria-pressed')).toBe('true'))
+		await waitFor(() => expect(tab(/^execute$/i).getAttribute('aria-pressed')).toBe('true'))
 		// the options say they are set
 		expect(tab(/^options/i).textContent).toBe('options •')
 		fireEvent.click(tab(/^options/i))
@@ -155,9 +155,9 @@ describe('the data, the options and the result of the workbench, as tabs', () =>
 		expect(Number(screen.getByRole('separator').getAttribute('aria-valuenow'))).toBe(before + 30)
 		fireEvent.click(screen.getByRole('button', { name: 'fold' }))
 		expect(screen.queryByRole('separator')).toBeNull()
-		expect(screen.queryByRole('button', { name: 'execute' })).toBeNull()
+		expect(screen.queryByRole('button', { name: 'run' })).toBeNull()
 		// Ctrl+Enter runs it: the panel unfolds on Result
 		fireEvent.click(screen.getByRole('button', { name: 'unfold' }))
-		await waitFor(() => expect(screen.getByRole('button', { name: 'execute' })).toBeTruthy())
+		await waitFor(() => expect(screen.getByRole('button', { name: 'run' })).toBeTruthy())
 	})
 })

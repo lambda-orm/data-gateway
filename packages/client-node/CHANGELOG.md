@@ -1,5 +1,27 @@
 # @lambdaorm/data-gateway-client-node
 
+## 0.5.0
+
+### Minor Changes
+
+- cab49b6: What the Data Gateway 8 has and the client didn't: `general.ping()` (on MCP, MCP's own `ping`), `general.schemas()` (the
+  schemas of the gateway, on a connection to its root), `schema.typings()` (the TypeScript declarations of the domain) and
+  `files` (`list()`, `upload(entity, property, { name, type, size })`, `url(entity, property, key)`: the files of some
+  properties). Typings, schemas and the files are on REST and WebSocket; on MCP they fail with the code `unsupported`. The
+  status 415 (`FileTypeError`) is the code `invalid`.
+
+## 0.4.0
+
+### Minor Changes
+
+- 61e36ed: With `@lambdaorm/base` 6 and the gateway 8 (λORM lib 7): a query is called by the name its signature says,
+  `[<namespace>.]<query>` (`Northwind.categoryByName`), or by its name when it is global (`categoryByName`); on MCP `query()`
+  calls the tool `query_[<namespace>__]<query>` (`query_categoryByName`).
+
+### Patch Changes
+
+- a987c1d: Depends on `@lambdaorm/base` ^5.1.0.
+
 ## 0.3.0
 
 ### Minor Changes
