@@ -6,7 +6,7 @@ The projects of the application in the tree (λORM ≥ 6): application unfolds i
 lambdaORM.yaml), each one into its folders and elements. The + of the application creates a project
 (`NewProjectDialog`); the + of a project or a folder adds a folder, a query, a listener, a task or a function by its kind
 (`NewAppElementDialog`: its name and description), whose form opens in a tab (`AppElementView`, also for an element of
-the tree), created by its Create and changed by Edit and Save. `AdminApiPort` has `createProject`, `addProjectElement` and `updateProjectElement` (data-gateway ≥ 7.0).
+the tree), created by its Create and changed by Edit and Save. `AdminApiPort` has `createProject`, `addProjectElement` and `updateProjectElement` (data-gateway ≥ 8.0).
 
 The form of a function in two tabs. Definition: its signature with suggestions (λORM's types, the entities, the abstract
 entities and the enums of the domain) and deterministic on its right; a dialect function's base as a 3xpr checked by the

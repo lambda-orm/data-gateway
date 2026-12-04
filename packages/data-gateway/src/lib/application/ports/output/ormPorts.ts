@@ -6,7 +6,7 @@ import {
 
 /**
  * A query of a project of the application (λORM ≥ 6, its docs/info/APPLICATION.md): name is its full name,
- * <project>.<query> (Crm.byName); query, its body
+ * [<namespace>.]<query> (Crm.byName); query, its body
  */
 export interface NamedQuery {
 	name: string
@@ -15,13 +15,6 @@ export interface NamedQuery {
 }
 
 /** Queries of one schema: what λORM answers about a query, and its execution. */
-/** A query of a project of the application (docs/NAMED_QUERIES.md): its full name <project>.<query>, its text */
-export interface NamedQuery {
-	name: string
-	description?: string
-	query: string
-}
-
 export interface OrmQueryPort {
 	execute (query: string, data?: unknown, options?: QueryOptions): Promise<any>
 	plan (query: string, options?: QueryOptions): Promise<QueryPlan>

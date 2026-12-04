@@ -208,6 +208,9 @@ export const AdministrationTree: React.FC<{ title: string, nodes: Administration
  * saved in it (folders, queries, diagrams) with a name and a description. Folders nest; items are dragged into them.
  * The whole workspace is exported to and imported from a JSON file.
  */
+/** the nodes of the tree in lowercase, as λORM names them (sources, stages…) */
+const lower = (label: string): string => label.toLocaleLowerCase()
+
 export const Explorer: React.FC<ExplorerProps> = ({ refresh, onRefreshSchema, schemas, controller, api, locale, theme, activeId, onOpen, onOpenEntity, onOpenDomain, onNewQuery, onNewDiagram, onNewPanel, loadDomain: domainOf, admin, schemaNodes, expanded: expandedProp, onExpandedChange }) => {
 	const m = explorerMessagesOf(locale)
 	const a = adminMessagesOf(locale)
@@ -228,14 +231,14 @@ export const Explorer: React.FC<ExplorerProps> = ({ refresh, onRefreshSchema, sc
 	const canAddToApplication = (schema: string) => !!admin?.can.applicationWrite && !!admin.api?.addProjectElement && !!schema
 	/** the + of a project or of a folder of it: a folder, a query, a listener, a task, or a function by its kind */
 	const elementCreators = (schema: string, project: string, folders: string[]) => canAddToApplication(schema)
-		? <MenuButton label={ap.add} icon={<Icons.plus />} items={APP_ELEMENT_KINDS.map(kind => ({ label: kind, icon: kind === 'folder' ? <Icons.folderPlus /> : kind === 'query' ? <Icons.queryPlus /> : <Icons.plus />, onClick: () => setAppDialog({ kind, schema, project, folders }) }))} />
+		? <MenuButton label={ap.add} icon={<Icons.plus />} items={APP_ELEMENT_KINDS.map(kind => ({ label: kind, icon: kind === 'folder' ? <Icons.folderPlus /> : kind === 'query' ? <Icons.queryPlus /> : kind.endsWith('Function') ? ELEMENT_ICONS[kind] : <Icons.plus />, onClick: () => setAppDialog({ kind, schema, project, folders }) }))} />
 		: null
 	/** what opens an element of a project: the file of its project, or the application when it is written in the lambdaORM.yaml */
 	const openProject = (schema: string, project: { file?: string }) => () => {
 		if (project.file && admin?.onOpenProjectFile) admin.onOpenProjectFile(schema, project.file.replace(/^\.\//, ''))
 		else admin?.onOpenElement?.(schema, { section: 'application' })
 	}
-	const ELEMENT_ICONS: Record<string, React.ReactNode> = { folder: <Icons.folder />, query: <Icons.query />, listener: <Icons.state />, task: <Icons.terminal />, expressionFunction: <Icons.code />, dialectFunction: <Icons.code />, transformationFunction: <Icons.code /> }
+	const ELEMENT_ICONS: Record<string, React.ReactNode> = { folder: <Icons.folder />, query: <Icons.query />, script: <Icons.terminal />, listener: <Icons.state />, task: <Icons.terminal />, expressionFunction: <Icons.expressionFunction />, dialectFunction: <Icons.dialectFunction />, transformationFunction: <Icons.transformationFunction /> }
 	// what λORM found wrong in a schema that didn't start: marked where it is (the rest opens as always)
 	const problemsIn = (schema: string): SchemaProblem[] => {
 		const s = schemas.find(x => x.path === schema)
@@ -247,10 +250,12 @@ export const Explorer: React.FC<ExplorerProps> = ({ refresh, onRefreshSchema, sc
 	const elementRowsOf = (schema: string, project: { name: string, file?: string }, elements: AppTreeElement[], folders: string[], level: number, k: (part: string) => string): React.ReactNode[] =>
 		elements.flatMap(e => {
 			const problems = elementProblems(schema, project.name, e)
-			const label = problems.length ? <span className="lw-has-problem">{e.name} <ProblemMark problems={problems} /></span> : e.name
+			// a query, a script or a function by the name it is called (geo.distance), as when it is created
+			const shown = e.callName ?? e.name
+			const label = problems.length ? <span className="lw-has-problem">{shown} <ProblemMark problems={problems} /></span> : shown
 			if (e.type !== 'folder') {
 				const open = admin?.onOpenAppElement ? () => admin.onOpenAppElement!(schema, { project: project.name, folders, name: e.name, kind: e.type as AppElementKind }) : openProject(schema, project)
-				return [<Row key={`app:${project.name}:${[...folders, e.name].join('/')}`} level={level} label={label} icon={ELEMENT_ICONS[e.type] ?? <Icons.code />} title={problems.length ? problems.map(p => p.message).join('\n') : `${project.name}.${e.name} · ${e.type}`} onOpen={open} />]
+				return [<Row key={`app:${project.name}:${[...folders, e.name].join('/')}`} level={level} label={label} icon={ELEMENT_ICONS[e.type] ?? <Icons.code />} title={problems.length ? problems.map(p => p.message).join('\n') : `${shown} · ${e.type} · ${project.name}`} onOpen={open} />]
 			}
 			const key = k(`app:${project.name}:${[...folders, e.name].join('/')}`)
 			return [
@@ -368,41 +373,41 @@ export const Explorer: React.FC<ExplorerProps> = ({ refresh, onRefreshSchema, sc
 	 * The views of the schema (infrastructure.views, docs/VIEWS.md): each one with the entities it includes (as it lists
 	 * them: a name, a pattern with *, with childs) and its roles (docs/VIEWS_AUTHORIZATION.md); a role opens its form
 	 */
-	const viewRows = (schema: string, doc: any, k: (part: string) => string, unfold: (part: string, load?: () => void) => () => void, load: () => void): React.ReactNode[] => {
+	const viewRows = (schema: string, doc: any, k: (part: string) => string, unfold: (part: string, load?: () => void) => () => void, load: () => void, base = 3): React.ReactNode[] => {
 		const views: any[] = Array.isArray(doc?.infrastructure?.views) ? doc.infrastructure.views.filter((v: any) => typeof v?.name === 'string') : []
 		const known = new Set(namesIn(doc?.domain?.entities))
-		const rows: React.ReactNode[] = [<Row key="views" level={3} label={a.views} icon={<Icons.views />} expanded={expanded.has(k('views'))} onToggle={unfold('views', load)}
+		const rows: React.ReactNode[] = [<Row key="views" level={base} label={lower(a.views)} icon={<Icons.views />} expanded={expanded.has(k('views'))} onToggle={unfold('views', load)}
 			actions={canWriteOf('views') ? <Action label={format(a.newNamed, { name: a.views })} onClick={() => admin!.onOpenElement!(schema, { section: 'views' })}><Icons.plus /></Action> : null} />]
 		if (!expanded.has(k('views'))) return rows
-		if (doc === undefined) return [...rows, <Row key="views-loading" level={4} label={m.loading} icon={null} muted />]
-		if (!views.length) return [...rows, <Row key="views-none" level={4} label={a.empty} icon={null} muted />]
+		if (doc === undefined) return [...rows, <Row key="views-loading" level={base + 1} label={m.loading} icon={null} muted />]
+		if (!views.length) return [...rows, <Row key="views-none" level={base + 1} label={a.empty} icon={null} muted />]
 		for (const view of views) {
 			const vk = `view:${view.name}`
 			// a click on its name opens its form (its entities, a diagram, Edit and Remove); its chevron unfolds it
 			const openView = admin?.onOpenElement ? () => admin.onOpenElement!(schema, { section: 'views', name: view.name }) : undefined
-			rows.push(<Row key={vk} level={4} label={view.name} icon={<Icons.views />} expanded={expanded.has(k(vk))} onToggle={unfold(vk)} onOpen={openView} />)
+			rows.push(<Row key={vk} level={base + 1} label={view.name} icon={<Icons.views />} expanded={expanded.has(k(vk))} onToggle={unfold(vk)} onOpen={openView} />)
 			if (!expanded.has(k(vk))) continue
 			const entities: any[] = Array.isArray(view.entities) ? view.entities : []
 			const roles: any[] = Array.isArray(view.roles) ? view.roles.filter((r: any) => typeof r?.name === 'string') : []
-			rows.push(<Row key={`${vk}:e`} level={5} label={a.entities} icon={<Icons.entity />} expanded={expanded.has(k(`${vk}:e`))} onToggle={unfold(`${vk}:e`)} />)
+			rows.push(<Row key={`${vk}:e`} level={base + 2} label={a.entities} icon={<Icons.entity />} expanded={expanded.has(k(`${vk}:e`))} onToggle={unfold(`${vk}:e`)} />)
 			if (expanded.has(k(`${vk}:e`))) {
 				rows.push(...(entities.length === 0
-					? [<Row key={`${vk}:e-none`} level={6} label={a.empty} icon={null} muted />]
+					? [<Row key={`${vk}:e-none`} level={base + 3} label={a.empty} icon={null} muted />]
 					: entities.map((e: any, i: number) => {
 						const name = String(e?.name ?? '')
 						const label = `${name}${e?.childs ? ' + childs' : ''}${e?.filter ? ' · filter' : ''}`
 						// a name of the domain opens the entity; a pattern (*) only says what it includes
-						return <Row key={`${vk}:e:${i}`} level={6} label={label} icon={<Icons.entity />}
+						return <Row key={`${vk}:e:${i}`} level={base + 3} label={label} icon={<Icons.entity />}
 							onOpen={known.has(name) && admin?.onOpenElement ? () => admin.onOpenElement!(schema, { section: 'entities', name }) : undefined} />
 					})))
 			}
-			rows.push(<Row key={`${vk}:r`} level={5} label={a.roles} icon={<Icons.roles />} expanded={expanded.has(k(`${vk}:r`))} onToggle={unfold(`${vk}:r`)}
+			rows.push(<Row key={`${vk}:r`} level={base + 2} label={a.roles} icon={<Icons.roles />} expanded={expanded.has(k(`${vk}:r`))} onToggle={unfold(`${vk}:r`)}
 				actions={canWriteOf('roles') ? <Action label={format(a.newNamed, { name: `${view.name} · ${a.roles}` })} onClick={() => admin!.onOpenElement!(schema, { section: 'roles', view: view.name })}><Icons.plus /></Action> : null} />)
 			if (expanded.has(k(`${vk}:r`))) {
 				rows.push(...(roles.length === 0
-					? [<Row key={`${vk}:r-none`} level={6} label={a.empty} icon={null} muted />]
+					? [<Row key={`${vk}:r-none`} level={base + 3} label={a.empty} icon={null} muted />]
 					: roles.map((r: any) => (
-						<Row key={`${vk}:r:${r.name}`} level={6} label={r.extends ? `${r.name} · extends ${r.extends}` : r.name} icon={<Icons.roles />}
+						<Row key={`${vk}:r:${r.name}`} level={base + 3} label={r.extends ? `${r.name} · extends ${r.extends}` : r.name} icon={<Icons.roles />}
 							onOpen={admin?.onOpenElement ? () => admin.onOpenElement!(schema, { section: 'roles', view: view.name, name: r.name }) : undefined} />
 					))))
 			}
@@ -787,43 +792,50 @@ export const Explorer: React.FC<ExplorerProps> = ({ refresh, onRefreshSchema, sc
 									{((admin?.can.infrastructureRead && admin.loadSchemaDoc) || admin?.can.configRead || (admin?.can.stateRead && admin.loadFiles) || (admin?.can.sourceCodeRead && admin.loadFiles)) && (
 										<Row level={2} label={a.infrastructure} icon={<Icons.infrastructure />} expanded={expanded.has(k('i'))} onToggle={unfold('i', () => loadDoc(s.path))} />
 									)}
-									{expanded.has(k('i')) && admin?.can.configRead && (
+									{/* in: its views, its source code, its state; out: its config, mappings, sources, stages, variables */}
+									{expanded.has(k('i')) && ((admin?.can.infrastructureRead && admin.loadSchemaDoc) || (admin?.can.stateRead && admin.loadFiles) || (admin?.can.sourceCodeRead && admin.loadFiles)) && (
+										<Row level={3} label={a.infrastructureIn} icon={<Icons.inbound />} expanded={expanded.has(k('in'))} onToggle={unfold('in', () => loadDoc(s.path))} />
+									)}
+									{expanded.has(k('i')) && expanded.has(k('in')) && admin?.can.infrastructureRead && admin.loadSchemaDoc && viewRows(s.path, doc, k, unfold, () => loadDoc(s.path), 4)}
+									{expanded.has(k('i')) && expanded.has(k('in')) && admin?.can.sourceCodeRead && admin.loadFiles && (
+										<>
+											<Row level={4} label={lower(a.sourceCode)} icon={<Icons.src />} expanded={expanded.has(k('sc'))} onToggle={unfold('sc', () => loadFolder(s.path, 'src'))}
+												actions={admin.can.sourceCodeWrite && admin.api ? <Action label={`${a.build}: ${s.path || '/'}`} onClick={() => setBuilding({ schema: s.path })}><Icons.code /></Action> : null} />
+											{expanded.has(k('sc')) && codeRows(s.path, 5, k, unfold)}
+										</>
+									)}
+									{expanded.has(k('i')) && expanded.has(k('in')) && admin?.can.stateRead && admin.loadFiles && (
+										<>
+											<Row level={4} label={lower(a.state)} icon={<Icons.state />} expanded={expanded.has(k('st'))} onToggle={unfold('st')} />
+											{expanded.has(k('st')) && <Row level={5} label={a.data} icon={<Icons.data />} expanded={expanded.has(k('da'))} onToggle={unfold('da', () => loadFolder(s.path, 'data'))} />}
+											{expanded.has(k('st')) && expanded.has(k('da')) && fileRows(s.path, 'data', 5)}
+										</>
+									)}
+																		{expanded.has(k('i')) && (admin?.can.configRead || (admin?.can.infrastructureRead && admin.loadSchemaDoc)) && (
+										<Row level={3} label={a.infrastructureOut} icon={<Icons.outbound />} expanded={expanded.has(k('out'))} onToggle={unfold('out', () => loadDoc(s.path))} />
+									)}
+									{expanded.has(k('i')) && expanded.has(k('out')) && admin?.can.configRead && (
 										<>
 											{/* the configuration files: the lambdaORM.yaml and the file of each project of its application */}
-											<Row level={3} label={a.config} icon={<Icons.config />} expanded={expanded.has(k('cf'))} onToggle={unfold('cf', () => loadDoc(s.path))} />
+											<Row level={4} label={lower(a.config)} icon={<Icons.config />} expanded={expanded.has(k('cf'))} onToggle={unfold('cf', () => loadDoc(s.path))} />
 											{expanded.has(k('cf')) && (
 												<>
-													{schemaFileRow(s.path, 4)}
-													{projectFileRows(s.path, doc, 4)}
+													{schemaFileRow(s.path, 5)}
+													{projectFileRows(s.path, doc, 5)}
 												</>
 											)}
 										</>
 									)}
-									{expanded.has(k('i')) && admin?.can.infrastructureRead && admin.loadSchemaDoc && (
+									{expanded.has(k('i')) && expanded.has(k('out')) && admin?.can.infrastructureRead && admin.loadSchemaDoc && (
 										<>
 											{(['mappings', 'sources', 'stages'] as const).flatMap(section => [
-												<Row key={section} level={3} label={a[section]} icon={section === 'mappings' ? <Icons.mappings /> : section === 'sources' ? <Icons.sources /> : <Icons.stages />} expanded={expanded.has(k(section))}
+												<Row key={section} level={4} label={lower(a[section])} icon={section === 'mappings' ? <Icons.mappings /> : section === 'sources' ? <Icons.sources /> : <Icons.stages />} expanded={expanded.has(k(section))}
 													onToggle={unfold(section, () => loadDoc(s.path))} actions={newOf(s.path, section)} />,
-												...(expanded.has(k(section)) ? (doc === undefined ? [<Row key={`${section}-loading`} level={4} label={m.loading} icon={null} muted />] : elementRows(s.path, section, namesIn(doc?.infrastructure?.[section]), 4)) : [])
+												...(expanded.has(k(section)) ? (doc === undefined ? [<Row key={`${section}-loading`} level={5} label={m.loading} icon={null} muted />] : elementRows(s.path, section, namesIn(doc?.infrastructure?.[section]), 5)) : [])
 											])}
-											{viewRows(s.path, doc, k, unfold, () => loadDoc(s.path))}
 											{admin.onOpenElement && (
-												<Row level={3} label={a.variables} icon={<Icons.variables />} onOpen={() => admin.onOpenElement!(s.path, { section: 'variables' })} />
+												<Row level={4} label={lower(a.variables)} icon={<Icons.variables />} onOpen={() => admin.onOpenElement!(s.path, { section: 'variables' })} />
 											)}
-										</>
-									)}
-									{expanded.has(k('i')) && admin?.can.stateRead && admin.loadFiles && (
-										<>
-											<Row level={3} label={a.state} icon={<Icons.state />} expanded={expanded.has(k('st'))} onToggle={unfold('st')} />
-											{expanded.has(k('st')) && <Row level={4} label={a.data} icon={<Icons.data />} expanded={expanded.has(k('da'))} onToggle={unfold('da', () => loadFolder(s.path, 'data'))} />}
-											{expanded.has(k('st')) && expanded.has(k('da')) && fileRows(s.path, 'data', 4)}
-										</>
-									)}
-									{expanded.has(k('i')) && admin?.can.sourceCodeRead && admin.loadFiles && (
-										<>
-											<Row level={3} label={a.sourceCode} icon={<Icons.src />} expanded={expanded.has(k('sc'))} onToggle={unfold('sc', () => loadFolder(s.path, 'src'))}
-												actions={admin.can.sourceCodeWrite && admin.api ? <Action label={`${a.build}: ${s.path || '/'}`} onClick={() => setBuilding({ schema: s.path })}><Icons.code /></Action> : null} />
-											{expanded.has(k('sc')) && codeRows(s.path, 4, k, unfold)}
 										</>
 									)}
 									<Row level={2} label={a.projects} icon={<Icons.projects />} expanded={expanded.has(k('p'))} onToggle={unfold('p')}

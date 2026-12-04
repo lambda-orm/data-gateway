@@ -88,6 +88,14 @@ export class RestAdminApi implements AdminApiPort {
 		return (await this.request(`/workspaces/${schemaSegment(schema)}/project-elements`, { method: 'PUT', body: request })).body as ProjectElementSaved
 	}
 
+	public async renameProjectElement (schema: string, request: { project: string, folders?: string[], name: string, to: string, expected?: unknown }) {
+		return (await this.request(`/workspaces/${schemaSegment(schema)}/project-elements/rename`, { method: 'POST', body: request })).body as ProjectElementSaved & { element: string, called?: string }
+	}
+
+	public async removeProjectElement (schema: string, request: { project: string, folders?: string[], name: string, expected?: unknown }) {
+		return (await this.request(`/workspaces/${schemaSegment(schema)}/project-elements`, { method: 'DELETE', body: request })).body as ProjectElementSaved
+	}
+
 	public async functionTests (schema: string, request: { functions?: string[], stage?: string }) {
 		return (await this.request(`/workspaces/${schemaSegment(schema)}/function-tests`, { method: 'POST', body: request })).body as FunctionTestReport[]
 	}

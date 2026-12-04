@@ -1,3 +1,4 @@
+import { AppElement, appCallName } from '@lambdaorm/base'
 import { Permission } from '../../domain/auth/permission'
 import { SchemaActionsPort } from '../auth/authorizationCatalog'
 import { Principal } from '../../domain/auth/principal'
@@ -134,9 +135,13 @@ export interface CommandOptions {
 	reloads?: boolean
 }
 
-/** a function of a project (λORM ≥ 6): its tests run when it is saved */
-export const isFunctionElement = (element: unknown): boolean =>
-	['expressionFunction', 'dialectFunction', 'transformationFunction'].includes((element as { type?: unknown } | undefined)?.type as string)
+/** a function or a script of a project (λORM ≥ 7): its tests run when it is saved */
+export const isTestedElement = (element: unknown): boolean =>
+	['script', 'expressionFunction', 'dialectFunction', 'transformationFunction'].includes((element as { type?: unknown } | undefined)?.type as string)
+
+/** the name a function or a script is called (and tested) by: the one its signature says, [namespace.]name */
+export const testedNameOf = (project: unknown, element: unknown): string =>
+	appCallName(element as AppElement) ?? `${String(project)}.${String((element as { name?: unknown } | undefined)?.name)}`
 
 /** an element saved in the file of a project, and the text that file had */
 export interface SavedElement { project: string, file: string, version: string, previous: string }
@@ -503,30 +508,48 @@ export class CommandService {
 	 * (details.tests: the reports, as function-tests gives them). A gateway that doesn't reload its schemas only saves it.
 	 */
 	public async savedTested (principal: Principal, path: string, name: string, save: () => Promise<SavedElement>, restore: (file: string, text: string, version: string) => Promise<unknown>): Promise<{ project: string, file: string, version: string, tests?: unknown }> {
+		return this.changedChecked(principal, path, { label: name, tested: name, done: 'saved' }, save, restore)
+	}
+
+	/**
+	 * A change of an element of a project that the schema must start with: written (change), the schema reloaded with it
+	 * and, of a function or a script (tested: the name it is called by), its tests run. When the schema doesn't start or a
+	 * test fails, the file is put back (restore) and the answer is 422: FunctionTestsError (details.tests) or
+	 * SchemaStartError. Without orm.watch it is only written.
+	 */
+	public async changedChecked<T extends SavedElement> (principal: Principal, path: string, what: { label: string, tested?: string, done: 'saved' | 'renamed' | 'removed' }, change: () => Promise<T>, restore: (file: string, text: string, version: string) => Promise<unknown>): Promise<Omit<T, 'previous'> & { tests?: unknown }> {
 		const scoped = this.in(principal, path)
 		this.require(scoped, 'application.write')
 		const before = this.options.since(path)
-		const saved = await save()
-		const result = { project: saved.project, file: saved.file, version: saved.version }
+		const changed = await change()
+		const { previous, ...result } = changed
 		if (!this.options.reloads) return result
 		const putBack = async (): Promise<void> => {
 			const since = this.options.since(path)
-			await restore(saved.file, saved.previous, saved.version)
+			await restore(changed.file, previous, changed.version)
 			await this.options.reloaded(path, since).catch(() => undefined)
 		}
+		const not = `${what.label} was not ${what.done}`
 		try {
 			await this.options.reloaded(path, before)
 		} catch (error: any) {
 			await putBack()
-			throw Object.assign(new GatewayError(422, 'FunctionTestsError', `${name} was not saved: the schema did not start with it: ${error?.message ?? String(error)}`), { details: { tests: [] } })
+			const message = `${not}: the schema did not start ${what.done === 'removed' ? 'without' : 'with'} it: ${error?.message ?? String(error)}`
+			throw what.tested
+				? Object.assign(new GatewayError(422, 'FunctionTestsError', message), { details: { tests: [] } })
+				: new GatewayError(422, 'SchemaStartError', message)
 		}
-		const reports = await this.call(path, scoped, 'read', 'functionTests', [undefined, [name]]) as { passed?: boolean, dialect?: string, error?: string }[]
+		if (!what.tested) {
+			this.logger.info(`[data-gateway] admin: "${principal.name}" ${what.done} ${what.label} in ${path || '/'}`)
+			return result
+		}
+		const reports = await this.call(path, scoped, 'read', 'functionTests', [undefined, [what.tested]]) as { passed?: boolean, dialect?: string, error?: string }[]
 		const failed = reports.filter(r => !r.passed)
 		if (failed.length) {
 			await putBack()
-			throw Object.assign(new GatewayError(422, 'FunctionTestsError', `${name} was not saved: its tests failed: ${failed.map(r => `${r.dialect}: ${r.error ?? 'failed'}`).join('; ')}`), { details: { tests: reports } })
+			throw Object.assign(new GatewayError(422, 'FunctionTestsError', `${not}: its tests failed: ${failed.map(r => `${r.dialect}: ${r.error ?? 'failed'}`).join('; ')}`), { details: { tests: reports } })
 		}
-		this.logger.info(`[data-gateway] admin: "${principal.name}" saved ${name} in ${path || '/'}: its tests passed`)
+		this.logger.info(`[data-gateway] admin: "${principal.name}" ${what.done} ${what.label} in ${path || '/'}: its tests passed`)
 		return { ...result, tests: reports }
 	}
 

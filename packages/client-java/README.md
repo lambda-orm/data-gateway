@@ -69,7 +69,7 @@ The operations block until the gateway answers (or the timeout): with virtual th
 | `executeQueued(query, topic, data, chunk, options)` | queues a query to run in the background |
 | `plan(query, options)` | the sentences it would run, without running them |
 | `metadata`, `model`, `parameters`, `constraints` (`query`) | what the query reads, returns and needs |
-| `queries()`, `query(name, data, options)`, `query(…, type)` | the queries of the projects of the schema (`<project>.<query>`) and running one by its name |
+| `queries()`, `query(name, data, options)`, `query(…, type)` | the queries of the projects of the schema (`[<namespace>.]<query>`) and running one by its name |
 | `approval(id)`, `GatewayClient.isApprovalPending(result)` | a write that waits for a person to approve it |
 | `schema().get()`, `.version()`, `.domain()`, `.entities()`, `.entity(name)`, `.enums()`, `.enumOf(name)`, `.sources()`, `.source(name)`, `.mappings()`, `.mapping(name)`, `.entityMapping(m, e)`, `.stages()`, `.stage(name)`, `.views()` | the schema as the gateway loaded it |
 | `schema().search(text)`, `schema().describe(List.of(…))` | a large schema as compact text |

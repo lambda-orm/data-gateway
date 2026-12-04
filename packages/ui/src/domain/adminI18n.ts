@@ -193,6 +193,10 @@ export interface AdminMessages {
 	edit: string
 	schemas: string
 	config: string
+	/** infrastructure › in: what the schema reads (config, mappings, sources, stages, variables) */
+	infrastructureIn: string
+	/** infrastructure › out: what it gives (views, source code, state) */
+	infrastructureOut: string
 	domain: string
 	application: string
 	infrastructure: string
@@ -292,6 +296,8 @@ ROWS.push(
 	['edit', 'Edit', 'Editar', 'Editar', 'Modifier', 'Modifica', 'Bearbeiten', 'Bewerken', 'Edita', 'Editar', 'Editatu'],
 	['schemas', 'Schemas', 'Esquemas', 'Esquemas', 'Schémas', 'Schemi', 'Schemas', 'Schema’s', 'Esquemes', 'Esquemas', 'Eskemak'],
 	['config', 'config', 'config', 'config', 'config', 'config', 'config', 'config', 'config', 'config', 'config'],
+	['infrastructureIn', 'in', 'in', 'in', 'in', 'in', 'in', 'in', 'in', 'in', 'in'],
+	['infrastructureOut', 'out', 'out', 'out', 'out', 'out', 'out', 'out', 'out', 'out', 'out'],
 	['domain', 'domain', 'domain', 'domain', 'domain', 'domain', 'domain', 'domain', 'domain', 'domain', 'domain'],
 	['application', 'application', 'application', 'application', 'application', 'application', 'application', 'application', 'application', 'application', 'application'],
 	['infrastructure', 'infrastructure', 'infrastructure', 'infrastructure', 'infrastructure', 'infrastructure', 'infrastructure', 'infrastructure', 'infrastructure', 'infrastructure', 'infrastructure'],

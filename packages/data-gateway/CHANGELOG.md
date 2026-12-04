@@ -6,6 +6,25 @@ All notable changes to this project will be documented in this file.
 
 ### Unreleased
 
+With `@lambdaorm/base` 6.0.0 and `@lambdaorm/lib` 7.0.0, the next major (8.0.0). **Breaking:** λORM 7 calls a query,
+a script or a function by the name its signature says, `[namespace.]name`, global without a namespace (λORM's
+`docs/info/APPLICATION.md` §2); it was always `<project>.<name>`.
+
+- **The named queries by the name their signature says**: `signature: Northwind.customersOf(country:string)` keeps
+  `Northwind.customersOf` (`POST /queries/Northwind.customersOf`, MCP `query_Northwind__customersOf`); a query without a
+  signature, or with one without a namespace, is global: `customersOf`, `query_customersOf`. The limits of
+  `orm.schemas[].queries`, the subscriptions and the approvals go by that name. The workspaces of the repository (the dev
+  seed, the conformance suite) give their queries a signature with the namespace `Northwind`: their names don't change.
+- **Rename and delete an element of a project**: `POST /admin/workspaces/{schema}/project-elements/rename`
+  `{ project, folders?, name, to, expected? }` renames it (the name of its signature too, its namespace kept, and the
+  calls of its own tests), and `DELETE …/project-elements` `{ project, folders?, name, expected? }` removes it (a folder
+  with what it has). The schema reloads: when it doesn't start, or a function or a script renamed fails its tests, the
+  file is put back and the answer is `422` (`SchemaStartError` or `FunctionTestsError`).
+- **A function or a script is tested by that name** when it is saved (`project-elements`) and in `function-tests`
+  (`functions`: its name, its namespace or its project). **A script** (`type: script`: a signature, a body of 3xpr with
+  `orm.execute`, tests with their `data`) is an element of a project too, saved only if its tests pass (they run in a
+  transaction that rolls back).
+
 With `@lambdaorm/base` 5.1.0 and `@lambdaorm/lib` 6.1.0 (what the gateway found using λORM, core
 `docs/info/FEATURES.md` §31):
 

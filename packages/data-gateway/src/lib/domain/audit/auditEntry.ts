@@ -9,7 +9,7 @@ export interface AuditEntry {
 	actions?: string[]
 	entities?: string[]
 	query?: string
-	/** a query of the projects run by its name (<project>.<query>) (docs/NAMED_QUERIES.md) */
+	/** a query of the projects run by its name ([<namespace>.]<query>) (docs/NAMED_QUERIES.md) */
 	name?: string
 	stage?: string
 	/** Only with audit.includeData: the data can hold personal information */

@@ -28,10 +28,10 @@ export const projectFilesOf = (schema: unknown): ProjectFile[] => {
 }
 
 /** The kinds of element of a project (λORM's AppElementType) */
-export const APP_ELEMENT_TYPES = ['folder', 'query', 'listener', 'task', 'expressionFunction', 'dialectFunction', 'transformationFunction'] as const
+export const APP_ELEMENT_TYPES = ['folder', 'query', 'script', 'listener', 'task', 'expressionFunction', 'dialectFunction', 'transformationFunction'] as const
 export type AppElementKind = typeof APP_ELEMENT_TYPES[number]
 
-/** a name of a project or of an element: an identifier (it is part of <project>.<name>) */
+/** a name of a project or of an element: an identifier (of the name it is called by: [namespace.]name, or <project>.<name> for a listener or a task) */
 export const isAppName = (name: unknown): name is string => typeof name === 'string' && /^[A-Za-z_][A-Za-z0-9_]*$/.test(name)
 
 /** the names of the elements of a project, the ones in its folders too: a name is once in a project */
@@ -58,9 +58,42 @@ export const elementProblem = (element: unknown): string | undefined => {
 	case 'query': return text('body') ? undefined : 'a query has its body (the query)'
 	case 'task': return ['start', 'end'].includes(e.on as string) && text('expression') ? undefined : 'a task has on (start or end) and its expression'
 	case 'listener': return Array.isArray(e.on) && e.on.length > 0 ? undefined : 'a listener has on: the kinds of sentence it listens to (insert, update…)'
+	case 'script': return !(text('signature') && text('body'))
+		? 'a script has its signature and its body (a script of 3xpr with orm.execute)'
+		: Array.isArray(e.tests) && e.tests.length > 0 && e.tests.every((t: any) => typeof t?.name === 'string' && t.expected !== undefined && (t.data === undefined || (typeof t.data === 'object' && !Array.isArray(t.data))))
+			? undefined
+			: 'a script has at least one test: tests: [{ name, data, expected }] (run in a transaction that rolls back)'
 	case 'expressionFunction':
 	case 'transformationFunction': return !(text('signature') && text('body')) ? 'a function has its signature and its body' : tested() ? undefined : testsNeeded
 	case 'dialectFunction': return !(text('signature') && !!e.dialects && typeof e.dialects === 'object') ? 'a dialect function has its signature and its dialects (base and a template by dialect)' : tested() ? undefined : testsNeeded
 	default: return undefined
 	}
+}
+
+const escapeRegExp = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+
+/** the name a query, a script or a function is called by (λORM ≥ 7): [namespace.]name, as its signature says it */
+const callNameOf = (element: Record<string, any>): string | undefined => {
+	if (!['query', 'script', 'expressionFunction', 'dialectFunction', 'transformationFunction'].includes(element?.type)) return undefined
+	const found = typeof element.signature === 'string' ? /^\s*(?:([A-Za-z_]\w*)\.)?([A-Za-z_]\w*)\s*\(/.exec(element.signature) : null
+	return found ? (found[1] ? `${found[1]}.${found[2]}` : found[2]) : element.name
+}
+
+/**
+ * An element with another name: the name of its signature too (its namespace kept), and the calls of its own tests by
+ * the name it had (geo.distance(…) → geo.span(…)). What other elements call it by is not changed: the schema says it
+ * when it reloads.
+ */
+export const renamedElement = (element: Record<string, any>, to: string): { element: Record<string, any>, from?: string, to?: string } => {
+	const from = callNameOf(element)
+	const renamed: Record<string, any> = { ...element, name: to }
+	if (typeof element.signature === 'string') {
+		renamed.signature = element.signature.replace(new RegExp(`^(\\s*(?:[A-Za-z_]\\w*\\.)?)${escapeRegExp(element.name)}(\\s*\\()`), `$1${to}$2`)
+	}
+	const next = callNameOf(renamed)
+	if (from && next && from !== next && Array.isArray(element.tests)) {
+		const call = new RegExp(`(?<![\\w.])${escapeRegExp(from)}(\\s*\\()`, 'g')
+		renamed.tests = element.tests.map((test: any) => typeof test?.execute === 'string' ? { ...test, execute: test.execute.replace(call, `${next}$1`) } : test)
+	}
+	return { element: renamed, ...(from ? { from } : {}), ...(next ? { to: next } : {}) }
 }

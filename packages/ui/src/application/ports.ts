@@ -308,7 +308,7 @@ export interface AdminApiPort {
 	/** who uses an element (to warn before removing it) */
 	references (schema: string, at: string[]): Promise<{ references: string[] }>
 	writeSchema (schema: string, text: string, version: string): Promise<{ version: string, issues: SchemaIssue[] }>
-	/** the file of a project of the application (λORM ≥ 6, application.projects[].file; a gateway before 7.0 doesn't have it) */
+	/** the file of a project of the application (λORM ≥ 6, application.projects[].file; a gateway before 8.0 doesn't have it) */
 	projectFile? (schema: string, file: string): Promise<{ path: string, project: string, text: string, version: string }>
 	/** writes the file of a project if it is still the version read (412 with the current text when not) */
 	writeProjectFile? (schema: string, file: string, text: string, version: string): Promise<{ path: string, version: string }>
@@ -316,14 +316,22 @@ export interface AdminApiPort {
 	createProject? (schema: string, project: { name: string, file?: string, description?: string }): Promise<{ name: string, file: string, version: string }>
 	/**
 	 * adds an element to a project, or to a folder of it (folders: their names from the project down). A function is saved
-	 * only if its tests pass (data-gateway ≥ 7.0): tests are their results; 422 FunctionTestsError with details.tests when not
+	 * only if its tests pass (data-gateway ≥ 8.0; a script too): tests are their results; 422 FunctionTestsError with details.tests when not
 	 */
 	addProjectElement? (schema: string, request: { project: string, folders?: string[], element: Record<string, unknown> }): Promise<ProjectElementSaved>
 	/** replaces an element of a project if it is still the one read (expected; 412 with the current one when not); a function as addProjectElement */
 	updateProjectElement? (schema: string, request: { project: string, folders?: string[], element: Record<string, unknown>, expected?: unknown }): Promise<ProjectElementSaved>
 	/**
-	 * runs the tests of functions of the projects (λORM ≥ 6; a gateway before 7.1 doesn't have it): full names
-	 * (Crm.fullName) or projects (Crm), all when none; the dialect functions on the sources of the stage (the first one)
+	 * renames an element of a project (data-gateway ≥ 8.0): the name of its signature too, and the calls of its tests; put
+	 * back (422) when the schema doesn't start with it or, of a function or a script, when its tests fail
+	 */
+	renameProjectElement? (schema: string, request: { project: string, folders?: string[], name: string, to: string, expected?: unknown }): Promise<ProjectElementSaved & { element: string, called?: string }>
+	/** removes an element of a project (a folder with what it has; data-gateway ≥ 8.0): put back (422) when the schema doesn't start without it */
+	removeProjectElement? (schema: string, request: { project: string, folders?: string[], name: string, expected?: unknown }): Promise<ProjectElementSaved>
+	/**
+	 * runs the tests of the functions and the scripts of the projects (a gateway before 8.0 doesn't have it): by their
+	 * name ([namespace.]name, as their signature says it: geo.distance), their namespace (geo) or their project (Crm), all
+	 * when none; the dialect functions on the sources of the stage (the first one), a script in a transaction rolled back
 	 */
 	functionTests? (schema: string, request: { functions?: string[], stage?: string }): Promise<FunctionTestReport[]>
 	/** the projects of the application (λORM ≥ 6), each in its file or written in the lambdaORM.yaml (inline) */

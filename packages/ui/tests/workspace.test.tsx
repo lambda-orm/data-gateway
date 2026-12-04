@@ -307,6 +307,10 @@ describe('Workspace', () => {
 		expect(yaml.readOnly).toBe(true)
 		expect(yaml.value).toContain('entities:')
 		expect(yaml.value).toContain('name: Orders')
+		// and in another tab, the diagram of all its entities
+		expect(within(panel()).getByRole('tab', { name: 'Config' }).getAttribute('aria-selected')).toBe('true')
+		fireEvent.click(within(panel()).getByRole('tab', { name: 'Diagrama' }))
+		await waitFor(() => expect(within(panel()).queryByRole('textbox', { name: 'domain' })).toBeNull())
 
 		// deleting the folder takes the query; the open tab stays, unsaved
 		fireEvent.click(action('Reportes', 'Eliminar'))

@@ -8,19 +8,29 @@ export const PRIMITIVE_TYPES = ['string', 'integer', 'decimal', 'number', 'boole
 export const FUNCTION_DIALECTS = ['PostgreSQL', 'MySQL', 'MariaDB', 'SqlServer', 'Oracle', 'MongoDB', 'SQLjs']
 
 export interface SignatureParam { name: string, type: string }
-export interface Signature { name: string, params: SignatureParam[], returnType?: string }
+/** namespace: the one it is called with (geo of geo.distance); none, global (λORM ≥ 7) */
+export interface Signature { name: string, namespace?: string, params: SignatureParam[], returnType?: string }
 
-/** name(param:type, …):type, as λORM reads it; undefined when it isn't one */
+/** [namespace.]name(param:type, …):type, as λORM reads it; undefined when it isn't one */
 export const parseSignature = (text: string): Signature | undefined => {
-	const found = /^\s*([A-Za-z_]\w*)\s*\(([^)]*)\)\s*(?::\s*([A-Za-z_][\w.]*(?:\[\])?))?\s*$/.exec(text)
+	const found = /^\s*(?:([A-Za-z_]\w*)\.)?([A-Za-z_]\w*)\s*\(([^)]*)\)\s*(?::\s*([A-Za-z_][\w.]*(?:\[\])?))?\s*$/.exec(text)
 	if (!found) return undefined
 	const params: SignatureParam[] = []
-	for (const part of found[2].split(',').map(p => p.trim()).filter(Boolean)) {
+	for (const part of found[3].split(',').map(p => p.trim()).filter(Boolean)) {
 		const param = /^([A-Za-z_]\w*)\s*:\s*([A-Za-z_][\w.]*(?:\[\])?)$/.exec(part)
 		if (!param) return undefined
 		params.push({ name: param[1], type: param[2] })
 	}
-	return { name: found[1], params, ...(found[3] ? { returnType: found[3] } : {}) }
+	return { name: found[2], ...(found[1] ? { namespace: found[1] } : {}), params, ...(found[4] ? { returnType: found[4] } : {}) }
+}
+
+/**
+ * The name a query, a script or a function is called by (λORM ≥ 7): the one its signature says, [namespace.]name; without
+ * a signature (a query), its name, global
+ */
+export const callNameOf = (signature: string | undefined, name: string): string => {
+	const parsed = signature ? parseSignature(signature) : undefined
+	return parsed ? (parsed.namespace ? `${parsed.namespace}.${parsed.name}` : parsed.name) : name
 }
 
 /** what a signature can name as a type: λORM's, then the entities, the abstract entities and the enums of the domain */

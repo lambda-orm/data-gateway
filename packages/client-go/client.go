@@ -79,7 +79,7 @@ type DescribedEntities struct {
 	NotFound []Suggestion `json:"notFound,omitempty"`
 }
 
-// NamedQuery is a query of the projects of the application (<project>.<query>) of the schema: its parameters and its model, never its text.
+// NamedQuery is a query of the projects of the application ([<namespace>.]<query>) of the schema: its parameters and its model, never its text.
 type NamedQuery struct {
 	Name        string   `json:"name"`
 	Description string   `json:"description,omitempty"`
@@ -288,13 +288,13 @@ func (c *Client) Constraints(ctx context.Context, query string) (Object, error) 
 	return callInto[Object](ctx, c, "constraints", args{"query": query})
 }
 
-// Queries is the queries of the projects of the application (<project>.<query>) of the schema that this credential can use (REST and WebSocket; on
-// MCP they are the tools query_<project>__<query>).
+// Queries is the queries of the projects of the application ([<namespace>.]<query>) of the schema that this credential can use (REST and WebSocket; on
+// MCP they are the tools query_[<namespace>__]<query>).
 func (c *Client) Queries(ctx context.Context) ([]NamedQuery, error) {
 	return callInto[[]NamedQuery](ctx, c, "queries", args{})
 }
 
-// Query runs a query of the projects of the application (<project>.<query>) by its name, with its parameters: every transport.
+// Query runs a query of the projects of the application ([<namespace>.]<query>) by its name, with its parameters: every transport.
 func (c *Client) Query(ctx context.Context, name string, data any, options *QueryOptions) (any, error) {
 	return QueryInto[any](ctx, c, name, data, options)
 }

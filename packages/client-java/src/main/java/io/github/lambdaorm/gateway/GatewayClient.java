@@ -298,14 +298,14 @@ public final class GatewayClient implements AutoCloseable {
 		return call("constraints", args("query", query), ObjectNode.class);
 	}
 
-	/** @return the queries of the projects of the application ({@code <project>.<query>}) of the schema that this credential can use (REST and WebSocket; on MCP they are the tools query_&lt;name&gt;) */
+	/** @return the queries of the projects of the application ({@code [<namespace>.]<query>}) of the schema that this credential can use (REST and WebSocket; on MCP they are the tools query_&lt;name&gt;) */
 	public List<NamedQuery> queries() {
 		return call("queries", args(), new TypeReference<List<NamedQuery>>() {
 		});
 	}
 
 	/**
-	 * Runs a query of the projects of the application ({@code <project>.<query>}) by its name, with its parameters: every transport.
+	 * Runs a query of the projects of the application ({@code [<namespace>.]<query>}) by its name, with its parameters: every transport.
 	 *
 	 * @param name its name
 	 * @param data its parameters, or null

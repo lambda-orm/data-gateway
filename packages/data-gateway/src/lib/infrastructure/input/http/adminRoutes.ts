@@ -1,6 +1,6 @@
 import express from 'express'
 import { AdminService } from '../../../application/admin/adminService'
-import { CommandService, isFunctionElement } from '../../../application/admin/commandService'
+import { CommandService, isTestedElement, testedNameOf } from '../../../application/admin/commandService'
 import { Principal } from '../../../domain/auth/principal'
 import { toHttpError } from './httpErrors'
 import { zipOf } from '../../shared/zip'
@@ -107,17 +107,39 @@ export const adminRouter = (admin: AdminService, authenticate: express.RequestHa
 	}))
 	// a project of the application in its own file, and an element of a project (λORM ≥ 6)
 	router.post('/workspaces/:schema/projects', handle(async (req, res) => admin.createProject(principal(res), schemaParam(req.params.schema), req.body ?? {})))
-	// a function is saved only if its tests pass (the commands: the schema reloaded with it, its tests run, put back if not)
+	// a function or a script is saved only if its tests pass (the commands: the schema reloaded with it, its tests run, put back if not)
 	const saveElement = (op: 'add' | 'set') => handle(async (req, res) => {
 		const who = principal(res)
 		const path = schemaParam(req.params.schema)
 		const body = req.body ?? {}
-		if (!commands || !isFunctionElement(body.element)) return op === 'add' ? admin.addProjectElement(who, path, body) : admin.updateProjectElement(who, path, body)
-		return commands.savedTested(who, path, `${String(body.project)}.${String(body.element.name)}`, () => admin.saveProjectElement(who, path, body, op),
+		if (!commands || !isTestedElement(body.element)) return op === 'add' ? admin.addProjectElement(who, path, body) : admin.updateProjectElement(who, path, body)
+		return commands.savedTested(who, path, testedNameOf(body.project, body.element), () => admin.saveProjectElement(who, path, body, op),
 			(file, text, version) => admin.restoreProjectFile(who, path, file, text, version))
 	})
 	router.post('/workspaces/:schema/project-elements', saveElement('add'))
 	router.put('/workspaces/:schema/project-elements', saveElement('set'))
+	// an element renamed (its signature and the calls of its tests too) or removed: put back when the schema doesn't start
+	// with the change; a function or a script renamed, also when its tests fail (by its new name)
+	const changeElement = (op: 'rename' | 'remove') => handle(async (req, res) => {
+		const who = principal(res)
+		const path = schemaParam(req.params.schema)
+		const body = req.body ?? {}
+		const change = () => admin.changeProjectElement(who, path, body, op)
+		// the element as it is now: its name, and the name it is called by
+		const answer = (done: Record<string, any>) => ({ project: done.project, file: done.file, version: done.version, element: done.element?.name, ...(done.called ? { called: done.called } : {}), ...(done.tests ? { tests: done.tests } : {}) })
+		if (!commands) return answer(await change())
+		const label = op === 'rename' ? `${String(body.name)} (to ${String(body.to)})` : String(body.name)
+		// of a function or a script renamed, its tests run by its new name: known once it is renamed (read after the change)
+		let tested: string | undefined
+		const done = await commands.changedChecked(who, path, { label, done: op === 'rename' ? 'renamed' : 'removed', get tested () { return tested } }, async () => {
+			const changed = await change()
+			if (op === 'rename' && isTestedElement(changed.element)) tested = testedNameOf(changed.project, changed.element)
+			return changed
+		}, (file, text, version) => admin.restoreProjectFile(who, path, file, text, version))
+		return answer(done)
+	})
+	router.post('/workspaces/:schema/project-elements/rename', changeElement('rename'))
+	router.delete('/workspaces/:schema/project-elements', changeElement('remove'))
 	// the file of a project of the application (λORM ≥ 6): ?file=projects/crm.yaml, as application.projects[].file says it
 	router.get('/workspaces/:schema/project-file', handle(async (req, res) => {
 		const file = await admin.readProjectFile(principal(res), schemaParam(req.params.schema), req.query.file)

@@ -82,7 +82,7 @@ const SPECS: ToolSpec[] = [
 	{
 		name: 'approval_status',
 		title: 'State of a write that waits',
-		description: 'A write that waits for a person to approve it (orm_execute, a query_<project>__<query> or orm_execute_script answered { approval, status: "pending" }): whether it is still pending, approved and done (with its result), failed (with its error), rejected (with the reason) or expired. Ask again later while it is pending; never repeat the write.',
+		description: 'A write that waits for a person to approve it (orm_execute, a query_[<namespace>__]<query> or orm_execute_script answered { approval, status: "pending" }): whether it is still pending, approved and done (with its result), failed (with its error), rejected (with the reason) or expired. Ask again later while it is pending; never repeat the write.',
 		properties: { id: { type: 'string', description: 'The approval the write answered' } },
 		required: ['id'],
 		// who may write (or asks to): its writes may wait

@@ -94,7 +94,7 @@ public final class GatewayException extends RuntimeException {
 	static GatewayException unsupported(Transport transport, String operation) {
 		String where = switch (operation) {
 			case "whoami" -> "use an http(s):// connection";
-			case "queries" -> "use an http(s):// or ws(s):// connection (on MCP they are the tools query_<project>__<query> of tools/list)";
+			case "queries" -> "use an http(s):// or ws(s):// connection (on MCP they are the tools query_[<namespace>__]<query> of tools/list)";
 			case "subscribeEntity", "subscribeQuery" -> "use a ws(s):// connection (or the SSE of GET /subscribe)";
 			case "unsubscribe", "on" -> "use a ws(s):// connection";
 			default -> "not on this transport";

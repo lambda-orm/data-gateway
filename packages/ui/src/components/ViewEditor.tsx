@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
+import { Icons } from './dialogs'
 import { AdminApiPort, QueryApiPort } from '../application/ports'
 import { AdminMessages, format } from '../domain/adminI18n'
 import { inheritanceOf } from '../domain/inheritance'
@@ -114,9 +115,10 @@ export const childsOf = (domainEntities: Json[], entity: string): string[] => {
  */
 export const ViewEditor: React.FC<ViewEditorProps> = ({ kind, element, onChange, editable, domainEntities, offered = [], api, admin, schema, m, theme, locale, layout }) => {
 	const view = kind === 'view'
-	const [tab, setTab] = useState<'entities' | 'diagram' | 'config'>('entities')
+	// the first tab, Config, at first
+	const [tab, setTab] = useState<'entities' | 'diagram' | 'config'>('config')
 	// Config: the view or the role in YAML, as it is being edited; a text that isn't one of the same name changes nothing
-	const [configText, setConfigText] = useState('')
+	const [configText, setConfigText] = useState(() => toYaml(element))
 	const [configError, setConfigError] = useState<string>()
 	useEffect(() => { if (tab === 'config' && !editable) { setConfigText(toYaml(element)); setConfigError(undefined) } }, [tab, element, editable])
 	const openConfig = () => { setConfigText(toYaml(element)); setConfigError(undefined); setTab('config') }
@@ -415,9 +417,9 @@ export const ViewEditor: React.FC<ViewEditorProps> = ({ kind, element, onChange,
 	return (
 		<div className="lw-role-editor">
 			<div className="lw-toolbar lw-entity-tabs" role="tablist" aria-label={element?.name ?? ''}>
-				<button type="button" role="tab" aria-selected={tab === 'entities'} className={tab === 'entities' ? 'lw-active' : ''} onClick={() => setTab('entities')}>{m.viewList} ({entities.length})</button>
-				<button type="button" role="tab" aria-selected={tab === 'config'} className={tab === 'config' ? 'lw-active' : ''} onClick={openConfig}>{m.viewConfig}</button>
-				<button type="button" role="tab" aria-selected={tab === 'diagram'} className={tab === 'diagram' ? 'lw-active' : ''} onClick={() => setTab('diagram')}>{m.roleDiagram}</button>
+				<button type="button" role="tab" aria-selected={tab === 'config'} className={tab === 'config' ? 'lw-active' : ''} onClick={openConfig}><Icons.config size={14} />{m.viewConfig}</button>
+				<button type="button" role="tab" aria-selected={tab === 'entities'} className={tab === 'entities' ? 'lw-active' : ''} onClick={() => setTab('entities')}><Icons.list size={14} />{m.viewList} ({entities.length})</button>
+				<button type="button" role="tab" aria-selected={tab === 'diagram'} className={tab === 'diagram' ? 'lw-active' : ''} onClick={() => setTab('diagram')}><Icons.diagram size={14} />{m.roleDiagram}</button>
 			</div>
 			{tab === 'config' && (
 				<div className="lw-view-config">

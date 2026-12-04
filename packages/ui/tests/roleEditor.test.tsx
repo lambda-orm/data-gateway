@@ -42,8 +42,8 @@ const Harness: React.FC<{ initial: any, editable: boolean, seen: any[] }> = ({ i
 describe('the form of a role', () => {
 	test('read: Entities and Diagram; an entity chosen shows its read, write, filters and fields on the right', async () => {
 		render(<Harness initial={{ name: 'company', entities: [{ name: 'Orders', readExp: 'total > 0' }] }} editable={false} seen={[]} />)
-		// the list first, then Config and Diagram
-		expect(screen.getByRole('tab', { name: 'List (1)' }).getAttribute('aria-selected')).toBe('true')
+		// Config first (the first tab), then List and Diagram
+		expect(screen.getByRole('tab', { name: 'Config' }).getAttribute('aria-selected')).toBe('true')
 		fireEvent.click(screen.getByRole('tab', { name: 'List (1)' }))
 		fireEvent.click(screen.getByRole('button', { name: 'Orders' }))
 		const side = screen.getByRole('complementary', { name: 'What is chosen' })

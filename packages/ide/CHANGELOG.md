@@ -2,6 +2,35 @@
 
 ### Unreleased
 
+- A **YAML** editor has a toolbar above it: expand all, collapse all, collapse to a level (1 to 5), undo / redo (when it is edited), find / replace, copy
+  all, line numbers (shown or hidden), the overview on the right (the whole text in small, as the outline of a
+  diagram), wrap long lines and, when it is edited, Format (`@lambdaorm/ui`).
+- The tabs of a view, a role and a mapping in the order **Config**, **List**, **Diagram**, with an icon each (the
+  ones of a domain and a source too); they open on the first, **Config** (`@lambdaorm/ui`).
+- What fills the height (an editor, a diagram) opens at it, not growing to it, and ends at the bottom of the tab: the
+  body of a function no longer shrinks to its text, the diagram of a domain is drawn on all its room and fitted to it
+  (again while it is not zoomed nor moved, when its room changes) (`@lambdaorm/ui`).
+- **domain** opens in two tabs: **Config** (its YAML, the editor down to the bottom of the window) and **Diagram** (all its
+  entities; a double click opens one) (`@lambdaorm/ui`).
+- **The help of the editors**, as VSCode gives it: over a name, a tooltip with its signature and what it does; while
+  the arguments of a call are written, its parameters with the one being written marked. In the expressions, the YAML
+  and the signatures (from their suggestions); the body of a function, a script, a task or a listener is 3xpr now, with
+  the functions of 3xpr, the ones of the application (`geo.` suggests its functions) and the parameters of its
+  signature; after a parameter that is an entity (or an abstract one), its properties and relations, through a
+  relation too (`person.firstName`, `order.customer.name`) (`@lambdaorm/ui`).
+- **infrastructure** in two nodes: **in** (views, source code, state) and **out** (config, mappings, sources, stages,
+  variables), each with its icon (an arrow into a folder, one out of it), all in lowercase as the rest of the tree. A query, a script or a
+  function shows in the tree by the name it is called, its namespace too (`geo.distance`), and a function with the icon
+  of its kind (expression ƒ, dialect a database, transformation) in the tree and in the + (`@lambdaorm/ui`).
+- An element of a project (a query, a script, a function, a listener, a task, a folder) is **renamed** and
+  **deleted** from its form: **Rename** (its new name in a dialog; the name of its signature and the calls of its tests
+  change too) and **Delete** (asked first), next to **Edit**. When the schema doesn't start with the change it stays as
+  it was. The body of a query, a script or a function fills the window down to its bottom (`@lambdaorm/ui`).
+- For data-gateway 8.0 (λORM 7): a **signature** says the name a query, a script or a function is called by, with a
+  namespace or without one (`geo.distance(a:number, b:number):number`, or `distance(…)`: global); the tests run by that
+  name, and the placeholder of a test says it. The **+** of a project adds a **script**: its form has **Definition**
+  (its signature and its body, a script of 3xpr with `orm.execute`) and **Tests** (each one with its data, as JSON, and
+  what it is expected to give); saved only if its tests pass (`@lambdaorm/ui`).
 - **A mapping**: its tabs are **List** (its entities; it was **Entities**; it opens with it), **Config** (the mapping as
   the `lambdaORM.yaml` has it, in YAML) and **Diagram**. **Edit** on List or Diagram opens its form; on Config, edits its YAML there and
   saves it with the version read (`@lambdaorm/ui`).
@@ -33,8 +62,8 @@
 - **The tree of a schema**: **application**, **domain** and **infrastructure** right under the schema (the folder
   **Metadata** is gone), then **workbench**. **infrastructure** has **config** (the `lambdaORM.yaml` and the file of each
   project of the application, both edited with the version read), its sections, **state** and **source code** (they
-  were next to **Metadata**). The file of a project needs data-gateway 7.0 (`@lambdaorm/ui`).
-- For data-gateway 7.0 (λORM 6): the YAML of **Application** completes the projects (`projects`, their elements by
+  were next to **Metadata**). The file of a project needs data-gateway 8.0 (`@lambdaorm/ui`).
+- For data-gateway 8.0 (λORM 7): the YAML of **Application** completes the projects (`projects`, their elements by
   type) and its **Help** opens the page of the application in the wiki (`@lambdaorm/ui`).
 - The pull of a source shows the schema of the database it reads (`dbSchema`, λORM 6.1.0, `@lambdaorm/ui`).
 

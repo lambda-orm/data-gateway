@@ -6,6 +6,7 @@ export interface ExplorerMessages {
 	showExplorer: string
 	hideExplorer: string
 	domainYaml: string
+	domainConfig: string
 	entities: string
 	loading: string
 	add: string
@@ -159,6 +160,7 @@ const ROWS: Row[] = [
 	['showExplorer', 'show the explorer', 'mostrar el explorador', 'mostrar o explorador', "afficher l'explorateur", "mostra l'esplora", 'Explorer anzeigen', 'verkenner tonen', "mostra l'explorador", 'amosar o explorador', 'erakutsi arakatzailea'],
 	['hideExplorer', 'hide the explorer', 'ocultar el explorador', 'ocultar o explorador', "masquer l'explorateur", "nascondi l'esplora", 'Explorer ausblenden', 'verkenner verbergen', "amaga l'explorador", 'agochar o explorador', 'ezkutatu arakatzailea'],
 	['domainYaml', 'Domain (YAML)', 'Dominio (YAML)', 'Domínio (YAML)', 'Domaine (YAML)', 'Dominio (YAML)', 'Domäne (YAML)', 'Domein (YAML)', 'Domini (YAML)', 'Dominio (YAML)', 'Domeinua (YAML)'],
+	['domainConfig', 'Config', 'Config', 'Config', 'Config', 'Config', 'Config', 'Config', 'Config', 'Config', 'Config'],
 	['entities', 'Entities', 'Entidades', 'Entidades', 'Entités', 'Entità', 'Entitäten', 'Entiteiten', 'Entitats', 'Entidades', 'Entitateak'],
 	['loading', 'Loading…', 'Cargando…', 'Carregando…', 'Chargement…', 'Caricamento…', 'Wird geladen…', 'Laden…', 'Carregant…', 'Cargando…', 'Kargatzen…'],
 	['add', 'Add', 'Agregar', 'Adicionar', 'Ajouter', 'Aggiungi', 'Hinzufügen', 'Toevoegen', 'Afegeix', 'Engadir', 'Gehitu'],

@@ -131,7 +131,7 @@ export const composeSchema = async (input: SchemaCompositionInput, deps: { logge
 	// the queries of the projects with their limits (docs/NAMED_QUERIES.md)
 	const named = new NamedQueryUseCases(orm, queries, settings.queries ?? {}, () => orm.entities() as any)
 	const unknownLimits = Object.keys(settings.queries ?? {}).filter(name => !orm.namedQueries().some(q => q.name === name))
-	if (unknownLimits.length) logger.warn(`schema "${input.path || '/'}": orm.schemas[].queries names ${unknownLimits.join(', ')}, not queries of its projects (<project>.<query>)`)
+	if (unknownLimits.length) logger.warn(`schema "${input.path || '/'}": orm.schemas[].queries names ${unknownLimits.join(', ')}, not queries of its projects ([<namespace>.]<query>)`)
 	const script = new ScriptUseCase(orm, settings.scripts, auditor, views, gate)
 	const schemaUseCases = new SchemaUseCases(orm, views)
 	const approvals = new ApprovalUseCases(approvalStore, input.path, { execute: (ctx, request, named) => queries.execute(ctx, request, named), executeScript: (ctx, request) => script.execute(ctx, request) }, deps.clock)

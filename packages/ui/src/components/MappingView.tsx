@@ -68,7 +68,8 @@ export const MappingView: React.FC<MappingViewProps> = ({ api, schema, name, the
 	const m = mappingMessagesOf(locale)
 	const [mapping, setMapping] = useState<MappingInfo>()
 	const [error, setError] = useState<string>()
-	const [tab, setTab] = useState<'entities' | 'diagram' | 'config'>('entities')
+	// the first tab at first: Config (with the management), else List
+	const [tab, setTab] = useState<'entities' | 'diagram' | 'config'>(admin ? 'config' : 'entities')
 	// Config: the mapping as the lambdaORM.yaml has it (not completed), read only until Edit
 	const [config, setConfig] = useState<{ element: unknown, text: string }>()
 	const [configError, setConfigError] = useState<string>()
@@ -138,9 +139,9 @@ export const MappingView: React.FC<MappingViewProps> = ({ api, schema, name, the
 			<div className="lw-header">
 				<h2 className="lw-title">{format(m.title, { name })}</h2>
 				<div className="lw-toolbar" role="tablist" aria-label={name}>
-					<button type="button" role="tab" aria-selected={tab === 'entities'} className={tab === 'entities' ? 'lw-active' : ''} onClick={() => { if (!editing) setTab('entities') }}>{m.list} ({entities.length})</button>
-					{admin && <button type="button" role="tab" aria-selected={tab === 'config'} className={tab === 'config' ? 'lw-active' : ''} onClick={() => setTab('config')}>{m.config}</button>}
-					<button type="button" role="tab" aria-selected={tab === 'diagram'} className={tab === 'diagram' ? 'lw-active' : ''} onClick={() => { if (!editing) setTab('diagram') }}>{m.diagram}</button>
+					{admin && <button type="button" role="tab" aria-selected={tab === 'config'} className={tab === 'config' ? 'lw-active' : ''} onClick={() => setTab('config')}><Icons.config size={14} />{m.config}</button>}
+					<button type="button" role="tab" aria-selected={tab === 'entities'} className={tab === 'entities' ? 'lw-active' : ''} onClick={() => { if (!editing) setTab('entities') }}><Icons.list size={14} />{m.list} ({entities.length})</button>
+					<button type="button" role="tab" aria-selected={tab === 'diagram'} className={tab === 'diagram' ? 'lw-active' : ''} onClick={() => { if (!editing) setTab('diagram') }}><Icons.diagram size={14} />{m.diagram}</button>
 				</div>
 				<span className="lw-spacer" />
 				{editing

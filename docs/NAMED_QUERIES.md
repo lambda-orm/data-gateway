@@ -1,11 +1,14 @@
 # Consultas con nombre y guardrails de MCP (G7)
 
-> **Desde la gateway 7.0.0 (λORM lib 6, `docs/info/APPLICATION.md` de core):** las consultas son las de los **proyectos**
-> de la aplicación (`application.projects`, elementos `type: query` con `body`), por su nombre completo
-> `<proyecto>.<consulta>` (`Northwind.customersOf`): `GET /queries`, `POST /queries/Northwind.customersOf`, y en MCP la
-> herramienta `query_<proyecto>__<consulta>` (`query_Northwind__customersOf`: un nombre de herramienta no tiene puntos).
-> Los límites de `orm.schemas[].queries` van por ese nombre completo. Lo que sigue se escribió con `application.queries`
-> (λORM 5), que ya no existe.
+> **Desde la gateway 8.0.0 (λORM base 6 / lib 7, `docs/info/APPLICATION.md` §2 de core):** una consulta se llama por el
+> nombre que dice su firma, `[<namespace>.]<consulta>`: con `signature: Northwind.customersOf(country:string)` es
+> `Northwind.customersOf` (`POST /queries/Northwind.customersOf`, en MCP `query_Northwind__customersOf`); sin firma, o
+> con una sin namespace, es global: `customersOf` (`query_customersOf`). El namespace es libre (no tiene que ser el
+> proyecto); un nombre está una sola vez en la aplicación. Los límites de `orm.schemas[].queries` van por ese nombre.
+>
+> **Desde la gateway 7.0.0 (λORM lib 6):** las consultas son las de los **proyectos** de la aplicación
+> (`application.projects`, elementos `type: query` con `body`); en la 7 su nombre era siempre `<proyecto>.<consulta>`.
+> Lo que sigue se escribió con `application.queries` (λORM 5), que ya no existe.
 
 > **Estado (2026-11-25): decisiones de §7 cerradas (las recomendadas, el usuario); fases 1 a 5 hechas** (rama
 > `feature/named-queries`); faltan la wiki (fase 6), la confirmación de mutaciones (G7b) y que `lambdaorm build -l
@@ -17,7 +20,7 @@
 
 Que un agente (y un cliente) use **consultas curadas** en lugar de escribir la suya:
 
-- cada consulta de un proyecto del schema (`type: query` en un proyecto de `application.projects`, con su nombre completo `<proyecto>.<consulta>`: `Northwind.categoryByName`) es una **herramienta
+- cada consulta de un proyecto del schema (`type: query` en un proyecto de `application.projects`, con el nombre que dice su firma, `[<namespace>.]<consulta>`: `Northwind.categoryByName`) es una **herramienta
   MCP** con su descripción, sus parámetros tipados (de `orm.parameters`) y su resultado (de `orm.model`), y una ruta
   **REST** y un método **WebSocket**;
 - un schema (o una credencial) puede dejar a los agentes **solo** con esas consultas, sin `orm_execute` libre;
@@ -32,7 +35,7 @@ Hoy un agente tiene `orm_execute` con cualquier expresión dentro de sus permiso
 | --- | --- | --- |
 | REST | `GET /queries` (nombre, descripción, parámetros, modelo) | `POST /queries/{name}` con `{ data, options }` |
 | WebSocket | `queries.list` | `queries.execute { name, data, options }` |
-| MCP | las herramientas `query_<proyecto>__<consulta>` en `tools/list` (sin punto: los clientes de MCP no lo aceptan en el nombre de una herramienta) | `tools/call query_<proyecto>__<consulta>` con los parámetros como argumentos |
+| MCP | las herramientas `query_[<namespace>__]<consulta>` en `tools/list` (sin punto: los clientes de MCP no lo aceptan en el nombre de una herramienta) | `tools/call query_[<namespace>__]<consulta>` con los parámetros como argumentos |
 | Cliente Node | `client.queries()` | `client.query(name, data)` |
 
 - **La vista de quien llama** (G2): los parámetros y el modelo se calculan en su vista; una consulta que usa algo que
@@ -46,7 +49,7 @@ Hoy un agente tiene `orm_execute` con cualquier expresión dentro de sus permiso
 
 ```yaml
 mcp:
-  freeQueries: false          # sin orm_execute, orm_execute_script ni orm_plan: solo las query_<proyecto>__<consulta> (y schema_*)
+  freeQueries: false          # sin orm_execute, orm_execute_script ni orm_plan: solo las query_[<namespace>__]<consulta> (y schema_*)
 orm:
   schemas:
     - path: shop
@@ -62,7 +65,7 @@ orm:
   schemas:
     - path: shop
       queries:
-        Iot.deviceWithType: { maxRows: 100, timeout: 5s }   # por su nombre completo <proyecto>.<consulta>
+        Iot.deviceWithType: { maxRows: 100, timeout: 5s }   # por su nombre, [<namespace>.]<consulta>
 ```
 
 En la configuración de la gateway (decisión 3), no en el `lambdaORM.yaml`: son límites de servicio, no del modelo.
@@ -91,7 +94,7 @@ que el código generado llame a `POST /queries/{name}` en vez de mandar el texto
 ## 8. Fases
 
 1. Leer las consultas de los proyectos del schema; `GET /queries` y `POST /queries/{name}` (vista, permisos, auditoría).
-2. WebSocket (`queries.list`, `queries.execute`) y MCP (`query_<proyecto>__<consulta>`, `freeQueries`).
+2. WebSocket (`queries.list`, `queries.execute`) y MCP (`query_[<namespace>__]<consulta>`, `freeQueries`).
 3. Límites por consulta.
 4. Cliente Node (`queries()`, `query(name, data)`).
 5. Conformidad: consultas con nombre en el schema de la suite, por los cinco transportes.

@@ -13,7 +13,7 @@ const SCHEMA = `application:
       content:
         - name: fullName
           type: dialectFunction
-          signature: fullName(c:Customers):string
+          signature: Crm.fullName(c:Customers):string
           dialects:
             base: concat(c.firstName, ' ', c.lastName)
             PostgreSQL: "{c.firstName} || ' ' || {c.lastName}"
@@ -31,7 +31,7 @@ const domain = async (): Promise<any> => ({ entities: [{ name: 'Customers', prim
 describe('a dialect function', () => {
 	test('its definition (signature, deterministic, base, a card for each dialect) and its tests in another tab; a dialect added, one removed', async () => {
 		render(<AppElementView admin={admin} schema="crm" project="Crm" folders={[]} name="fullName" kind="dialectFunction" writable domain={domain} />)
-		expect(((await screen.findByLabelText('Signature')) as HTMLTextAreaElement).value).toBe('fullName(c:Customers):string')
+		expect(((await screen.findByLabelText('Signature')) as HTMLTextAreaElement).value).toBe('Crm.fullName(c:Customers):string')
 		expect(screen.getByRole('checkbox', { name: 'Deterministic' })).toBeTruthy()
 		expect(screen.getByRole('tab', { name: 'Definition' }).getAttribute('aria-selected')).toBe('true')
 		expect(screen.getByText('PostgreSQL')).toBeTruthy()
@@ -48,12 +48,12 @@ describe('a dialect function', () => {
 	})
 
 	test('a signature that is not one says so', async () => {
-		const wrong: any = { ...admin, readSchema: async () => ({ text: SCHEMA.replace('fullName(c:Customers):string', 'fullName(c)'), version: 'v1' }) }
+		const wrong: any = { ...admin, readSchema: async () => ({ text: SCHEMA.replace('Crm.fullName(c:Customers):string', 'fullName(c)'), version: 'v1' }) }
 		render(<AppElementView admin={wrong} schema="crm" project="Crm" folders={[]} name="fullName" kind="dialectFunction" domain={domain} />)
-		expect(await screen.findByText('Not a signature: name(param:type, …):type')).toBeTruthy()
+		expect(await screen.findByText('Not a signature: [namespace.]name(param:type, …):type')).toBeTruthy()
 	})
 
-	test('its tests run from the form (as saved): each dialect with each test, passed or not', async () => {
+	test('its tests run from the form (as saved), by the name its signature says: each dialect with each test, passed or not', async () => {
 		const asked: unknown[] = []
 		const running: any = {
 			...admin,
@@ -69,8 +69,10 @@ describe('a dialect function', () => {
 		fireEvent.click(await screen.findByRole('tab', { name: 'Tests (1)' }))
 		const run = await screen.findByRole('button', { name: 'Run the tests' })
 		fireEvent.click(run)
-		expect(await screen.findByText('✓ Crm.fullName on PostgreSQL: passed')).toBeTruthy()
-		expect(screen.getByText('✗ Crm.fullName on MySQL: failed')).toBeTruthy()
+		// by test: its name, then a line for each engine with its result
+		expect(await screen.findByText('Name of the test: joined')).toBeTruthy()
+		expect(screen.getByLabelText('joined PostgreSQL').textContent).toBe('✓ PostgreSQL: "Ana Paz"')
+		expect(screen.getByLabelText('joined MySQL').textContent).toBe('✗ MySQL: expected Ana Paz')
 		expect(screen.getByText('expected Ana Paz')).toBeTruthy()
 		expect(asked).toEqual([['crm', { functions: ['Crm.fullName'] }]])
 		// changed and not saved: the gateway would run what is saved
@@ -96,7 +98,7 @@ describe('a dialect function', () => {
 		fireEvent.click(screen.getByRole('button', { name: 'Save' }))
 		expect(await screen.findByText('expected Ana Paz, got AnaPaz')).toBeTruthy()
 		expect(screen.getByRole('tab', { name: 'Tests (1)' }).getAttribute('aria-selected')).toBe('true')
-		expect(screen.getByText('✗ Crm.fullName on 3xpr: failed')).toBeTruthy()
+		expect(screen.getByLabelText('joined 3xpr').textContent).toBe('✗ 3xpr: expected Ana Paz, got AnaPaz')
 		expect(screen.getAllByRole('alert').some(a => a.textContent?.includes('was not saved'))).toBe(true)
 		// still editing: it can be fixed and saved again
 		expect(screen.getByRole('button', { name: 'Save' })).toBeTruthy()
@@ -104,7 +106,7 @@ describe('a dialect function', () => {
 
 	test('a parameter of an abstract entity: its properties are what the base uses; another one, said of its type', async () => {
 		const abstract = async (): Promise<any> => ({ entities: [], abstracts: [{ name: 'PersonName', abstract: true, properties: [{ name: 'title', type: 'string' }, { name: 'firstname', type: 'string' }, { name: 'lastname', type: 'string' }] }] })
-		const text = SCHEMA.replace('fullName(c:Customers):string', 'fullName(person:PersonName):string').replace("concat(c.firstName, ' ', c.lastName)", 'concat(person.title, person.nick)')
+		const text = SCHEMA.replace('Crm.fullName(c:Customers):string', 'fullName(person:PersonName):string').replace("concat(c.firstName, ' ', c.lastName)", 'concat(person.title, person.nick)')
 		const checking: any = { ...admin, readSchema: async () => ({ text, version: 'v1' }), checkExpression: async () => ({ valid: true, variables: ['person.title', 'person.nick'], unknown: [] }) }
 		render(<AppElementView admin={checking} schema="crm" project="Crm" folders={[]} name="fullName" kind="dialectFunction" writable domain={abstract} />)
 		expect(await screen.findByText('nick: not a property of PersonName (title, firstname, lastname)', {}, { timeout: 3000 })).toBeTruthy()

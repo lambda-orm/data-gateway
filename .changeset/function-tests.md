@@ -3,7 +3,7 @@
 ---
 
 The tests of the functions of the projects (λORM ≥ 6), run from the administration: `AdminApiPort.functionTests`
-(`POST /admin/workspaces/:schema/function-tests` of data-gateway ≥ 7.0) answers their results by dialect. The form of a function has a "Run the tests" button (as saved: not while it has changes) with the results of each
+(`POST /admin/workspaces/:schema/function-tests` of data-gateway ≥ 8.0) answers their results by dialect. The form of a function has a "Run the tests" button (as saved: not while it has changes) with the results of each
 dialect under its tests, which take the whole width.
 
 The signature of a function and of a query are a Monaco editor that suggests λORM's types, the entities, the abstract

@@ -1,14 +1,17 @@
 import React, { useEffect, useState } from 'react'
 import { AdminApiPort, FunctionTestReport } from '../application/ports'
 import { applicationMessagesOf } from '../domain/applicationI18n'
-import { AppElementKind, isFunctionKind } from '../domain/appProjects'
+import { AppElementKind, isFunctionKind, isTestedKind } from '../domain/appProjects'
 import { DomainInfo } from '../domain/diagram'
-import { FUNCTION_DIALECTS, parameterPathsOf, parseSignature, propertyProblemOf, signatureCompletions, templateCompletions } from '../domain/functionSignature'
-import { ExpressionInput } from './ExpressionInput'
+import { callNameOf, FUNCTION_DIALECTS, parameterPathsOf, parseSignature, propertyProblemOf, signatureCompletions, templateCompletions } from '../domain/functionSignature'
+import { ExpressionInput, languageOf } from './ExpressionInput'
+import { AppFunctionInfo, appFunctionsOf, scriptCompletions } from '../domain/scriptCompletion'
+import { ExpressionLanguage } from '../application/ports'
 import { fieldOfProblem } from '../domain/schemaProblems'
 import { format } from '../domain/i18n'
 import { fromYaml } from '../domain/results'
 import { CodeEditor } from './CodeEditor'
+import { ConfirmDialog, Modal } from './dialogs'
 
 type Json = Record<string, any>
 
@@ -36,6 +39,10 @@ export interface AppElementViewProps {
 	problems?: string[]
 	/** saved: a new one is in the project from now on */
 	onSaved?: () => void
+	/** renamed: the tab is the one of its new name */
+	onRenamed?: (name: string) => void
+	/** removed from its project: the tab closes */
+	onRemoved?: () => void
 	onDirty?: (dirty: boolean) => void
 }
 
@@ -43,6 +50,7 @@ export interface AppElementViewProps {
 const startOf = (kind: AppElementKind): Json => {
 	switch (kind) {
 	case 'query': return { body: '' }
+	case 'script': return { signature: '', body: '', tests: [{ name: 'first', data: {}, expected: '' }] }
 	case 'listener': return { on: ['insert'] }
 	case 'task': return { on: 'start', expression: '' }
 	case 'dialectFunction': return { signature: '', dialects: { base: '' }, tests: [{ name: 'first', execute: '', expected: '' }] }
@@ -62,17 +70,21 @@ const elementIn = (content: unknown, folders: string[], name: string): Json | un
 	return list.find(e => e?.name === name)
 }
 
+/** the names of the tests that some engine ran, in their order */
+const testNamesOf = (reports: FunctionTestReport[]): string[] => [...new Set(reports.flatMap(r => r.tests.map(x => x.name)))]
+
 /** a value as it is typed: JSON when it is one (a number, true, a list…), else the text */
 const valueOf = (text: string): unknown => { try { return JSON.parse(text) } catch { return text } }
 const textOf = (value: unknown): string => value === undefined ? '' : typeof value === 'string' ? value : JSON.stringify(value)
 
 /**
  * An element of a project of the application (λORM ≥ 6) as a form, in a tab of its own: a query (its signature and its
- * body), a listener (when, its condition, before, after, error), a task (start or end, its script) or a function (its
- * signature, its body or the template of each dialect, its tests). A new one is created by its Save; an existing one is
+ * body), a script (its signature, its body, its tests with their data), a listener (when, its condition, before, after,
+ * error), a task (start or end, its script) or a function (its signature, its body or the template of each dialect, its
+ * tests). A new one is created by its Save; an existing one is
  * read only until Edit, and saved with the version read.
  */
-export const AppElementView: React.FC<AppElementViewProps> = ({ admin, schema, project, folders, name, kind, isNew = false, description, writable = false, theme = 'light', locale, revision, domain: loadDomain, problems = [], onSaved, onDirty }) => {
+export const AppElementView: React.FC<AppElementViewProps> = ({ admin, schema, project, folders, name, kind, isNew = false, description, writable = false, theme = 'light', locale, revision, domain: loadDomain, problems = [], onSaved, onRenamed, onRemoved, onDirty }) => {
 	const m = applicationMessagesOf(locale)
 	const [created, setCreated] = useState(!isNew)
 	const [original, setOriginal] = useState<Json>()
@@ -94,7 +106,8 @@ export const AppElementView: React.FC<AppElementViewProps> = ({ admin, schema, p
 		setTesting(true)
 		setTestError(undefined)
 		try {
-			setReports(await admin.functionTests(schema, { functions: [`${project}.${name}`] }))
+			// by the name it is called (λORM ≥ 7): [namespace.]name, as its signature says it
+			setReports(await admin.functionTests(schema, { functions: [callNameOf(original?.signature, name)] }))
 		} catch (e: any) {
 			setReports(undefined)
 			setTestError(e?.message ?? String(e))
@@ -104,7 +117,7 @@ export const AppElementView: React.FC<AppElementViewProps> = ({ admin, schema, p
 	}
 	// the domain, for the signature of a function or of a query: read once
 	const [domain, setDomain] = useState<DomainInfo>()
-	useEffect(() => { if (isFunctionKind(kind) || kind === 'query') loadDomain?.().then(setDomain, () => undefined) }, [loadDomain, kind])
+	useEffect(() => { if (isTestedKind(kind) || kind === 'query') loadDomain?.().then(setDomain, () => undefined) }, [loadDomain, kind])
 
 	useEffect(() => {
 		if (!created) {
@@ -129,6 +142,62 @@ export const AppElementView: React.FC<AppElementViewProps> = ({ admin, schema, p
 		})().catch(e => { if (live) setError(e?.message ?? String(e)) })
 		return () => { live = false }
 	}, [admin, schema, project, folders.join('/'), name, created, revision])
+
+	// Rename (its new name in a dialog) and Delete (asked first): both put back by the gateway when the schema doesn't start
+	const [asking, setAsking] = useState<'rename' | 'delete'>()
+	const [newName, setNewName] = useState(name)
+	const where = { project, ...(folders.length ? { folders } : {}), name }
+	const rename = async (e: React.FormEvent) => {
+		e.preventDefault()
+		const to = newName.trim()
+		if (!to || to === name) { setAsking(undefined); return }
+		setBusy(true)
+		setError(undefined)
+		try {
+			const renamed = await admin.renameProjectElement!(schema, { ...where, to, expected: original })
+			setReports(renamed?.tests)
+			setAsking(undefined)
+			setNotice(format(m.renamedTo, { name: to }))
+			onRenamed?.(to)
+		} catch (err: any) {
+			setAsking(undefined)
+			setError(err?.message ?? String(err))
+			if (Array.isArray(err?.details?.tests)) { setReports(err.details.tests); setPart('tests') }
+		} finally {
+			setBusy(false)
+		}
+	}
+	const remove = async () => {
+		setBusy(true)
+		setError(undefined)
+		try {
+			await admin.removeProjectElement!(schema, { ...where, expected: original })
+			onRemoved?.()
+		} catch (err: any) {
+			setError(err?.message ?? String(err))
+		} finally {
+			setBusy(false)
+		}
+	}
+
+	// the help of a body (3xpr): the functions of 3xpr (the gateway's, with what they do) and the ones of the application
+	const [language, setLanguage] = useState<ExpressionLanguage>()
+	useEffect(() => { languageOf(admin).then(setLanguage, () => undefined) }, [admin])
+	const [appFunctions, setAppFunctions] = useState<AppFunctionInfo[]>([])
+	useEffect(() => {
+		let live = true
+		;(async () => {
+			const doc: any = fromYaml((await admin.readSchema(schema)).text)
+			const projects: any[] = Array.isArray(doc?.application?.projects) ? doc.application.projects : []
+			const contents = await Promise.all(projects.map(async p => p?.file && admin.projectFile
+				? (fromYaml((await admin.projectFile(schema, String(p.file).replace(/^\.\//, '')).catch(() => ({ text: '' }))).text) as any)?.content
+				: p?.content))
+			if (live) setAppFunctions(contents.flatMap(appFunctionsOf))
+		})().catch(() => undefined)
+		return () => { live = false }
+	}, [admin, schema, revision])
+	const bodyCompletion = (text: string, line: number, column: number) =>
+		scriptCompletions(language, appFunctions, parseSignature(textOf(draft?.signature))?.params ?? [], (domain?.entities ?? []).map(e => e.name), text.split('\n')[line - 1] ?? '', column, domain)
 
 	const set = (patch: Json) => setDraft(d => ({ ...d, ...patch }))
 	const save = async () => {
@@ -162,9 +231,11 @@ export const AppElementView: React.FC<AppElementViewProps> = ({ admin, schema, p
 	const input = (key: string, label: string, placeholder?: string) => (
 		<label>{label}<input aria-label={label} readOnly={readOnly} value={textOf(draft?.[key])} placeholder={placeholder} onChange={e => set({ [key]: e.target.value || undefined })} /></label>
 	)
-	const code = (key: string, label: string, language: 'typescript' | 'javascript', height = 160) => (
-		<div className="lw-form-code"><span className="lw-type">{label}</span>
-			<CodeEditor key={`${key}:${editing}`} value={textOf(draft?.[key])} onChange={v => set({ [key]: v })} language={language} readOnly={readOnly} height={height} theme={theme} ariaLabel={label} />
+	// a body of 3xpr: suggestions, the tooltip of a name and the parameters of a call (the help of the editor)
+	const code = (key: string, label: string, language: 'typescript' | '3xpr', height: number | 'fill' = 160, titled = true) => (
+		<div className="lw-form-code">{titled && <span className="lw-type">{label}</span>}
+			<CodeEditor key={`${key}:${editing}`} value={textOf(draft?.[key])} onChange={v => set({ [key]: v })} language={language} readOnly={readOnly} height={height} theme={theme} ariaLabel={label}
+				{...(language === '3xpr' ? { completion: bodyCompletion, triggerCharacters: ['.', '('], expressionVariables: parseSignature(textOf(draft?.signature))?.params.map(p => p.name) ?? [] } : {})} />
 		</div>
 	)
 	const check = (key: string, label: string) => (
@@ -199,6 +270,8 @@ export const AppElementView: React.FC<AppElementViewProps> = ({ admin, schema, p
 				{folders.length > 0 && <span className="lw-type">{format(m.inFolder, { where: [project, ...folders].join(' / ') })}</span>}
 				<span className="lw-spacer" />
 				{canWrite && !editing && <button type="button" className="lw-primary" onClick={() => { setNotice(undefined); setEditing(true) }} disabled={!draft}>{m.edit}</button>}
+				{writable && created && !editing && admin.renameProjectElement && <button type="button" onClick={() => { setNewName(name); setAsking('rename') }} disabled={!draft || busy}>{m.renameElement}</button>}
+				{writable && created && !editing && admin.removeProjectElement && <button type="button" className="lw-danger" onClick={() => setAsking('delete')} disabled={!draft || busy}>{m.deleteElement}</button>}
 				{canWrite && editing && (
 					<>
 						{created && <button type="button" onClick={() => { setDraft(original); setEditing(false); setError(undefined) }} disabled={busy}>{m.cancel}</button>}
@@ -206,6 +279,21 @@ export const AppElementView: React.FC<AppElementViewProps> = ({ admin, schema, p
 					</>
 				)}
 			</div>
+			{asking === 'rename' && (
+				<Modal title={format(m.renameTitle, { name })} onClose={() => setAsking(undefined)} theme={theme}>
+					<form onSubmit={rename}>
+						<label>{m.newName}<input aria-label={m.newName} autoFocus value={newName} pattern="[A-Za-z_][A-Za-z0-9_]*" onChange={e => setNewName(e.target.value)} /></label>
+						<div className="lw-form-actions">
+							<button type="button" onClick={() => setAsking(undefined)}>{m.cancel}</button>
+							<button type="submit" className="lw-primary" disabled={busy || !newName.trim() || newName.trim() === name}>{m.renameElement}</button>
+						</div>
+					</form>
+				</Modal>
+			)}
+			{asking === 'delete' && (
+				<ConfirmDialog title={format(m.deleteTitle, { name })} message={format(m.deleteMessage, { name, project })} confirm={m.deleteElement} cancel={m.cancel} theme={theme}
+					onConfirm={() => { remove() }} onClose={() => setAsking(undefined)} />
+			)}
 			{notice && <div className="lw-notice lw-toast" role="status">{notice}</div>}
 			{error && <div className="lw-notice" role="alert">{error}</div>}
 			{problems.length > 0 && (
@@ -217,15 +305,15 @@ export const AppElementView: React.FC<AppElementViewProps> = ({ admin, schema, p
 			{draft && (
 				<div className="lw-form">
 					<label>{m.description}<textarea className="lw-description" aria-label={m.description} readOnly={readOnly} rows={3} value={textOf(draft.description)} onChange={e => set({ description: e.target.value || undefined })} /></label>
-					{kind === 'query' && <><div className="lw-form-code lw-query-signature"><span className="lw-type">{m.signatureOptional}</span>{signatureEditor(m.signatureOptional)}</div>{code('body', m.body, 'typescript', 220)}</>}
+					{kind === 'query' && <><div className="lw-form-code lw-query-signature"><span className="lw-type">{m.signatureOptional}</span>{signatureEditor(m.signatureOptional)}</div>{code('body', m.body, 'typescript', 'fill')}</>}
 					{kind === 'listener' && (
 						<>
 							<label>{m.onListener}<input aria-label={m.on} readOnly={readOnly} value={Array.isArray(draft.on) ? draft.on.join(', ') : textOf(draft.on)}
 								onChange={e => set({ on: e.target.value.split(',').map(x => x.trim()).filter(Boolean) })} /></label>
 							{input('condition', m.condition, 'entity == "Customers"')}
-							{code('before', m.before, 'javascript', 100)}
-							{code('after', m.after, 'javascript', 100)}
-							{code('error', m.error, 'javascript', 100)}
+							{code('before', m.before, '3xpr', 100)}
+							{code('after', m.after, '3xpr', 100)}
+							{code('error', m.error, '3xpr', 100)}
 							{check('transactional', m.transactional)}
 						</>
 					)}
@@ -233,10 +321,10 @@ export const AppElementView: React.FC<AppElementViewProps> = ({ admin, schema, p
 						<>
 							<label>{m.on}<select aria-label={m.on} disabled={readOnly} value={draft.on ?? 'start'} onChange={e => set({ on: e.target.value })}><option value="start">start</option><option value="end">end</option></select></label>
 							{input('condition', m.condition)}
-							{code('expression', m.expression, 'javascript', 220)}
+							{code('expression', m.expression, '3xpr', 220)}
 						</>
 					)}
-					{isFunctionKind(kind) && (() => {
+					{isTestedKind(kind) && (() => {
 						const signature = parseSignature(textOf(draft.signature))
 						const paths = parameterPathsOf(signature, domain)
 						return (
@@ -251,7 +339,7 @@ export const AppElementView: React.FC<AppElementViewProps> = ({ admin, schema, p
 								<fieldset className={`lw-form-group lw-function-signature${invalid(problemsAt('signature'))}`}><legend>{m.signature}</legend>
 									<div className="lw-function-signature-row">
 										<div className="lw-function-signature-editor">{signatureEditor(m.signature)}</div>
-										{check('deterministic', m.deterministic)}
+										{isFunctionKind(kind) && check('deterministic', m.deterministic)}
 									</div>
 									{marks(problemsAt('signature'))}
 								</fieldset>
@@ -289,17 +377,22 @@ export const AppElementView: React.FC<AppElementViewProps> = ({ admin, schema, p
 											</fieldset>
 										</>
 										)
-									: <fieldset className={`lw-form-group${invalid(problemsAt('body'))}`}><legend>{m.body}</legend>{code('body', m.body, 'javascript', 220)}{marks(problemsAt('body'))}</fieldset>}
+									: <fieldset className={`lw-form-group${invalid(problemsAt('body'))}`}><legend>{m.body}</legend>{code('body', m.body, '3xpr', 'fill', false)}{marks(problemsAt('body'))}</fieldset>}
 								</>}
 								{part === 'tests' && <fieldset className={`lw-form-group lw-function-tests${invalid(problemsAt('tests'))}`}><legend>{m.tests}</legend>
 									{marks(problemsAt('tests'))}
 									<table className="lw-table" aria-label={m.tests}>
-										<thead><tr><th>{m.testName}</th><th>{m.testExecute}</th><th>{m.testExpected}</th><th>{m.tolerance}</th>{editing && <th />}</tr></thead>
+										{/* Executes (or Data) the widest, then Expected; Name narrow; Tolerance as wide as its title */}
+										<thead><tr><th className="lw-test-name">{m.name}</th><th>{kind === 'script' ? m.testData : m.testExecute}</th><th className="lw-test-expected">{m.testExpected}</th>
+											<th className="lw-test-tolerance" style={{ width: `calc(${m.tolerance.length}ch + 24px)` }}>{m.tolerance}</th>{editing && <th />}</tr></thead>
 										<tbody>
 											{tests.map((t, i) => (
 												<tr key={i}>
 													<td><input aria-label={`${m.testName} ${i + 1}`} readOnly={readOnly} value={t.name ?? ''} onChange={e => setTest(i, { name: e.target.value })} /></td>
-													<td><input aria-label={`${m.testExecute} ${i + 1}`} readOnly={readOnly} value={t.execute ?? ''} placeholder={signature ? `${project}.${signature.name}(${signature.params.map(p => p.name).join(', ')})` : undefined} onChange={e => setTest(i, { execute: e.target.value })} /></td>
+													{kind === 'script'
+														// the data of a script: its parameters, as JSON
+														? <td><input aria-label={`${m.testData} ${i + 1}`} readOnly={readOnly} value={textOf(t.data)} placeholder={signature ? JSON.stringify(Object.fromEntries(signature.params.map(p => [p.name, null]))) : undefined} onChange={e => setTest(i, { data: e.target.value === '' ? undefined : valueOf(e.target.value) })} /></td>
+														: <td><input aria-label={`${m.testExecute} ${i + 1}`} readOnly={readOnly} value={t.execute ?? ''} placeholder={signature ? `${callNameOf(textOf(draft.signature), name)}(${signature.params.map(p => p.name).join(', ')})` : undefined} onChange={e => setTest(i, { execute: e.target.value })} /></td>}
 													<td><input aria-label={`${m.testExpected} ${i + 1}`} readOnly={readOnly} value={textOf(t.expected)} onChange={e => setTest(i, { expected: valueOf(e.target.value) })} /></td>
 													<td><input aria-label={`${m.tolerance} ${i + 1}`} readOnly={readOnly} type="number" value={t.tolerance ?? ''} onChange={e => setTest(i, { tolerance: e.target.value === '' ? undefined : Number(e.target.value) })} /></td>
 													{editing && <td><button type="button" className="lw-icon" aria-label={`${m.removeTest} ${i + 1}`} onClick={() => set({ tests: tests.filter((_, j) => j !== i) })}>×</button></td>}
@@ -308,7 +401,7 @@ export const AppElementView: React.FC<AppElementViewProps> = ({ admin, schema, p
 										</tbody>
 									</table>
 									<div className="lw-actions lw-function-tests-actions">
-										{editing && <button type="button" onClick={() => set({ tests: [...tests, { name: `test${tests.length + 1}`, execute: '', expected: '' }] })}>{m.addTest}</button>}
+										{editing && <button type="button" onClick={() => set({ tests: [...tests, kind === 'script' ? { name: `test${tests.length + 1}`, data: {}, expected: '' } : { name: `test${tests.length + 1}`, execute: '', expected: '' }] })}>{m.addTest}</button>}
 										{admin.functionTests && writable && (
 											<button type="button" className="lw-primary" onClick={runTests} disabled={testing || !created || dirty || !tests.length}
 												title={!created || dirty ? m.saveToTest : undefined}>{testing ? m.runningTests : m.runTests}</button>
@@ -318,22 +411,29 @@ export const AppElementView: React.FC<AppElementViewProps> = ({ admin, schema, p
 									{testError && <small className="lw-error" role="alert">{testError}</small>}
 									{reports && (
 										<div className="lw-function-test-results" role="status" aria-label={m.result}>
-											{reports.map(r => (
-												<div key={r.dialect} className={`lw-function-test-report ${r.passed ? 'lw-passed' : 'lw-failed'}`}>
-													<strong>{r.passed ? '✓' : '✗'} {format(r.passed ? m.testsPassed : m.testsFailed, { function: r.function, dialect: r.dialect })}</strong>
-													<table className="lw-table" aria-label={`${m.result} ${r.dialect}`}>
-														<thead><tr><th /><th>{m.testName}</th><th>{m.result}</th></tr></thead>
-														<tbody>
-															{r.tests.map(t => (
-																<tr key={t.name} className={t.passed ? 'lw-passed' : 'lw-failed'}>
-																	<td>{t.passed ? '✓' : '✗'}</td><td>{t.name}</td>
-																	<td>{t.error ? <span className="lw-error">{t.error}</span> : <code>{JSON.stringify(t.result)}</code>}</td>
-																</tr>
-															))}
-														</tbody>
-													</table>
-													{!r.tests.length && r.error && <small className="lw-error">{r.error}</small>}
+											{/* by test: its name, then a line for each engine (dialect) with its result or its error */}
+											{testNamesOf(reports).map(test => (
+												<div key={test} className="lw-function-test-case">
+													<strong>{m.testName}: {test}</strong>
+													<ul className="lw-function-test-engines">
+														{reports.map(r => {
+															const outcome = r.tests.find(x => x.name === test)
+															const passed = outcome ? outcome.passed : r.passed
+															return (
+																<li key={r.dialect} className={passed ? 'lw-passed' : 'lw-failed'} aria-label={`${test} ${r.dialect}`}>
+																	<span className="lw-function-test-mark">{passed ? '✓' : '✗'}</span> <span className="lw-function-test-engine">{r.dialect}:</span>{' '}
+																	{outcome?.error ?? (!outcome && r.error)
+																		? <span className="lw-error">{outcome?.error ?? r.error}</span>
+																		: <code>{JSON.stringify(outcome?.result)}</code>}
+																</li>
+															)
+														})}
+													</ul>
 												</div>
+											))}
+											{/* an engine that failed before its tests (the function did not build there) */}
+											{!testNamesOf(reports).length && reports.filter(r => r.error).map(r => (
+												<div key={r.dialect} className="lw-failed"><span className="lw-function-test-mark">✗</span> <span className="lw-function-test-engine">{r.dialect}:</span> <span className="lw-error">{r.error}</span></div>
 											))}
 											{!reports.length && <small className="lw-type">—</small>}
 										</div>

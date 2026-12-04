@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { parameterPathsOf, parseSignature, signatureCompletions, templateCompletions } from '../src/domain/functionSignature'
+import { callNameOf, parameterPathsOf, parseSignature, signatureCompletions, templateCompletions } from '../src/domain/functionSignature'
 
 const domain: any = {
 	entities: [{ name: 'Customers', primaryKey: ['id'], properties: [{ name: 'id', type: 'integer' }, { name: 'name', type: 'string' }], relations: [{ name: 'orders', type: 'manyToOne', entity: 'Orders' }] }],
@@ -14,6 +14,15 @@ describe('the signature of a function', () => {
 		expect(parseSignature('labels(c:Customers[]):string[]')?.params[0].type).toBe('Customers[]')
 		expect(parseSignature('distance(a, b)')).toBeUndefined()
 		expect(parseSignature('not a signature')).toBeUndefined()
+	})
+
+	test('with a namespace or without one (global, λORM ≥ 7): the name it is called by', () => {
+		expect(parseSignature('geo.distance(a:number, b:number):number')).toEqual({ name: 'distance', namespace: 'geo', params: [{ name: 'a', type: 'number' }, { name: 'b', type: 'number' }], returnType: 'number' })
+		expect(parseSignature('a.b.distance(a:number)')).toBeUndefined()
+		expect(callNameOf('geo.distance(a:number):number', 'distance')).toBe('geo.distance')
+		expect(callNameOf('distance(a:number):number', 'distance')).toBe('distance')
+		// a query without a signature: its name, global
+		expect(callNameOf(undefined, 'byName')).toBe('byName')
 	})
 
 	test('the suggestions: the types after a colon (λORM\'s, the entities, the enums); the whole form on an empty line', () => {

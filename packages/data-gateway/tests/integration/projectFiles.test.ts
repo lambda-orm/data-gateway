@@ -104,12 +104,13 @@ transports:
 		expect((await call(base, url, { method: 'PUT', body: { text: project(['byName']), version: read.body.version }, headers: ADMIN })).status).toBe(412)
 		// the monitor sees the file of the project: the schema reloads with its queries
 		let names: string[] = []
-		for (let i = 0; i < 100 && !names.includes('Crm.others'); i++) {
+		for (let i = 0; i < 100 && !names.includes('others'); i++) {
 			await sleep(100)
 			const listed = await call(api, '/crm/queries', { headers: { 'X-Api-Key': 'admin-key' } })
 			names = Array.isArray(listed.body) ? listed.body.map((q: any) => q.name) : []
 		}
-		expect(names).toEqual(expect.arrayContaining(['Crm.byName', 'Crm.others']))
+		// a query without a signature is global: called by its name
+		expect(names).toEqual(expect.arrayContaining(['byName', 'others']))
 	}, 30000)
 
 	test('a new project: its file and its reference in the lambdaORM.yaml (its comments kept); one twice is a conflict', async () => {
@@ -138,7 +139,10 @@ transports:
 		expect((await add({ project: 'Sales', element: { name: 'started', type: 'task', on: 'start', expression: 'console("sales")' } })).status).toBe(201)
 		// a function without a test: λORM wouldn't load it
 		expect((await add({ project: 'Sales', element: { name: 'distance', type: 'expressionFunction', signature: 'distance(a:number, b:number):number', body: 'b - a', tests: [] } })).status).toBe(400)
-		expect((await add({ project: 'Sales', element: { name: 'distance', type: 'expressionFunction', signature: 'distance(a:number, b:number):number', body: 'b - a', tests: [{ name: 'apart', execute: 'Sales.distance(1, 3)', expected: 2 }] } })).status).toBe(201)
+		// a global function with the name of one of 3xpr: the schema would not start with it, it is not saved
+		const clash = await add({ project: 'Sales', element: { name: 'distance', type: 'expressionFunction', signature: 'distance(a:number, b:number):number', body: 'b - a', tests: [{ name: 'apart', execute: 'distance(1, 3)', expected: 2 }] } })
+		expect([clash.status, clash.body.message]).toEqual([422, expect.stringContaining('3xpr has a function with that name')])
+		expect((await add({ project: 'Sales', element: { name: 'distance', type: 'expressionFunction', signature: 'geo.distance(a:number, b:number):number', body: 'b - a', tests: [{ name: 'apart', execute: 'geo.distance(1, 3)', expected: 2 }] } })).status).toBe(201)
 		const sales: any = (await import('yaml')).parse(fs.readFileSync(path.join(workspace, 'projects', 'Sales.yaml'), 'utf8'))
 		expect(sales.content.map((e: any) => [e.name, e.type])).toEqual([['Orders', 'folder'], ['started', 'task'], ['distance', 'expressionFunction']])
 		expect(sales.content[0].content).toEqual([{ name: 'latest', type: 'query', body: 'Customers.page(1, 10)' }])
@@ -160,16 +164,16 @@ transports:
 		expect(fs.readFileSync(path.join(workspace, 'lambdaORM.yaml'), 'utf8')).toMatch(/name: Inline[\s\S]*name: all[\s\S]*body: Customers/)
 		// the schema reloads with them
 		let names: string[] = []
-		for (let i = 0; i < 100 && !(names.includes('Sales.latest') && names.includes('Inline.all')); i++) {
+		for (let i = 0; i < 100 && !(names.includes('latest') && names.includes('all')); i++) {
 			await sleep(100)
 			const listed = await call(api, '/crm/queries', { headers: { 'X-Api-Key': 'admin-key' } })
 			names = Array.isArray(listed.body) ? listed.body.map((q: any) => q.name) : []
 		}
-		expect(names).toEqual(expect.arrayContaining(['Sales.latest', 'Inline.all']))
-		// the tests of a function, run from the administration (application.write): its results, by dialect
-		const tested = await call(base, '/admin/workspaces/crm/function-tests', { body: { functions: ['Sales.distance'] }, headers: ADMIN })
+		expect(names).toEqual(expect.arrayContaining(['latest', 'all']))
+		// the tests of a function, run from the administration (application.write): by its name (or its namespace, or its project), its results by dialect
+		const tested = await call(base, '/admin/workspaces/crm/function-tests', { body: { functions: ['geo.distance'] }, headers: ADMIN })
 		expect(tested.status).toBe(200)
-		expect(tested.body).toEqual([expect.objectContaining({ function: 'Sales.distance', passed: true, tests: [expect.objectContaining({ name: 'apart', passed: true, result: 2 })] })])
+		expect(tested.body).toEqual([expect.objectContaining({ function: 'geo.distance', passed: true, tests: [expect.objectContaining({ name: 'apart', passed: true, result: 2 })] })])
 		expect((await call(base, '/admin/workspaces/crm/function-tests', { body: { functions: ['Nope'] }, headers: ADMIN })).status).toBe(400)
 	}, 30000)
 
@@ -177,7 +181,7 @@ transports:
 		const file = path.join(workspace, 'projects', 'Sales.yaml')
 		const kept = fs.readFileSync(file, 'utf8')
 		const add = (body: unknown) => call(base, '/admin/workspaces/crm/project-elements', { body, headers: ADMIN })
-		const twice = { name: 'twice', type: 'expressionFunction', signature: 'twice(a:number):number', body: 'a * 2' }
+		const twice = { name: 'twice', type: 'expressionFunction', signature: 'Sales.twice(a:number):number', body: 'a * 2' }
 		const failed = await add({ project: 'Sales', element: { ...twice, tests: [{ name: 'four', execute: 'twice(2)', expected: 4 }] } })
 		expect(failed.status).toBe(422)
 		expect(failed.body).toMatchObject({ error: 'FunctionTestsError', message: expect.stringContaining('Sales.twice was not saved'), details: { tests: [expect.objectContaining({ function: 'Sales.twice', passed: false })] } })
@@ -192,5 +196,41 @@ transports:
 		const broken = await put({ project: 'Sales', element: { ...current, body: 'a * 3' }, expected: current })
 		expect(broken.status).toBe(422)
 		expect(fs.readFileSync(file, 'utf8')).toContain('body: a * 2')
+		// a script too (λORM ≥ 7): its tests run in a transaction that rolls back
+		const script = { name: 'double', type: 'script', signature: 'Sales.double(a:number):number', body: 'return a * 2' }
+		const wrong = await add({ project: 'Sales', element: { ...script, tests: [{ name: 'five', data: { a: 2 }, expected: 5 }] } })
+		expect(wrong.status).toBe(422)
+		expect(wrong.body).toMatchObject({ error: 'FunctionTestsError', details: { tests: [expect.objectContaining({ function: 'Sales.double', dialect: 'script', passed: false })] } })
+		expect(fs.readFileSync(file, 'utf8')).not.toContain('name: double')
+		const right = await add({ project: 'Sales', element: { ...script, tests: [{ name: 'four', data: { a: 2 }, expected: 4 }] } })
+		expect(right.status).toBe(201)
+		expect(right.body.tests).toEqual([expect.objectContaining({ function: 'Sales.double', dialect: 'script', passed: true })])
+	}, 60000)
+
+	test('an element renamed (its signature and the calls of its tests too) or removed; a name taken, one changed since it was read', async () => {
+		const file = path.join(workspace, 'projects', 'Sales.yaml')
+		const url = '/admin/workspaces/crm/project-elements'
+		const read = (await import('yaml')).parse(fs.readFileSync(file, 'utf8'))
+		const twice = read.content.find((e: any) => e.name === 'twice')
+		expect((await call(base, `${url}/rename`, { body: { project: 'Sales', name: 'twice', to: 'double' }, headers: ADMIN })).status).toBe(409)
+		expect((await call(base, `${url}/rename`, { body: { project: 'Sales', name: 'twice', to: 'twofold', expected: { ...twice, body: 'a * 5' } }, headers: ADMIN })).status).toBe(412)
+		const renamed = await call(base, `${url}/rename`, { body: { project: 'Sales', name: 'twice', to: 'twofold', expected: twice }, headers: ADMIN })
+		expect(renamed.status).toBe(200)
+		// its tests run by its new name
+		expect(renamed.body).toMatchObject({ project: 'Sales', element: 'twofold', called: 'Sales.twofold', tests: [expect.objectContaining({ function: 'Sales.twofold', passed: true })] })
+		const text = fs.readFileSync(file, 'utf8')
+		expect(text).toContain('Sales.twofold(a:number):number')
+		expect(text).toContain('Sales.twofold(2)')
+		expect(text).not.toContain('name: twice')
+		const removed = await call(base, url, { method: 'DELETE', body: { project: 'Sales', name: 'twofold' }, headers: ADMIN })
+		expect(removed.status).toBe(200)
+		expect(fs.readFileSync(file, 'utf8')).not.toContain('twofold')
+		expect((await call(base, url, { method: 'DELETE', body: { project: 'Sales', name: 'twofold' }, headers: ADMIN })).status).toBe(404)
+		// a change the schema doesn't start with is put back: a global function renamed to a function of 3xpr
+		expect((await call(base, url, { body: { project: 'Sales', element: { name: 'gap', type: 'expressionFunction', signature: 'gap(a:number, b:number):number', body: 'b - a', tests: [{ name: 'two', execute: 'gap(1, 3)', expected: 2 }] } }, headers: ADMIN })).status).toBe(201)
+		const kept = fs.readFileSync(file, 'utf8')
+		const clash = await call(base, `${url}/rename`, { body: { project: 'Sales', name: 'gap', to: 'concat' }, headers: ADMIN })
+		expect([clash.status, clash.body.message]).toEqual([422, expect.stringContaining('gap (to concat) was not renamed: the schema did not start with it')])
+		expect(fs.readFileSync(file, 'utf8')).toBe(kept)
 	}, 60000)
 })

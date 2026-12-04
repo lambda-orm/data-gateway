@@ -154,8 +154,8 @@ class FakeAdmin implements AdminApiPort {
 const findRow = (name: string) => screen.queryAllByRole('treeitem').find(r => r.querySelector('.lw-tree-label')?.textContent === name)
 /** unfolds or folds a row: by its chevron when its name opens a form, else by a click on it */
 const unfold = (el: Element) => fireEvent.click(el.querySelector('.lw-chevron-button') ?? el)
-/** the folders of the tree that hold what a test looks for: infrastructure › config */
-const FOLDERS = [['infrastructure'], ['config']]
+/** the folders of the tree that hold what a test looks for: infrastructure › in, out › config */
+const FOLDERS = [['infrastructure'], ['out', 'in'], ['config']]
 /** a row of the tree; lambdaORM.yaml, state… are inside the infrastructure of the schema: unfolded when the row is not there */
 const row = (name: string) => {
 	const found = findRow(name)
@@ -253,7 +253,7 @@ describe('the files of the projects (λORM ≥ 6)', () => {
 		await waitFor(() => expect(row('projects/crm.yaml')).toBeTruthy())
 		const level = (n: number) => screen.getAllByRole('treeitem').filter(r => r.getAttribute('aria-level') === String(n)).map(r => r.querySelector('.lw-tree-label')?.textContent)
 		// a project written in the lambdaORM.yaml has no file of its own
-		expect(level(5)).toEqual(['lambdaORM.yaml', 'projects/crm.yaml'])
+		expect(level(6)).toEqual(['lambdaORM.yaml', 'projects/crm.yaml'])
 		fireEvent.click(row('projects/crm.yaml'))
 		const reading = await screen.findByLabelText('projects/crm.yaml', { selector: 'textarea' }) as HTMLTextAreaElement
 		expect(reading.value).toBe('name: Crm\ncontent: []\n')
@@ -343,7 +343,7 @@ describe('the projects of the application in the tree (λORM ≥ 6)', () => {
 		unfold(await rowSoon('Crm'))
 		await rowSoon('Customers')
 		fireEvent.click(within(row('Customers')).getByRole('button', { name: 'Add' }))
-		expect(screen.getAllByRole('menuitem').map(i => i.textContent?.trim())).toEqual(['folder', 'query', 'listener', 'task', 'expressionFunction', 'dialectFunction', 'transformationFunction'])
+		expect(screen.getAllByRole('menuitem').map(i => i.textContent?.trim())).toEqual(['folder', 'query', 'script', 'listener', 'task', 'expressionFunction', 'dialectFunction', 'transformationFunction'])
 		fireEvent.click(screen.getByRole('menuitem', { name: 'query' }))
 		// the dialog: only its name and its description
 		const dialog = await screen.findByRole('dialog')
@@ -835,7 +835,7 @@ describe('the schema as forms', () => {
 		render(<Workspace api={new FormsApi()} admin={admin} store={new MemoryWorkspaceStore([], true)} history={false} locale="en" refreshMs={0} />)
 		await waitFor(() => expect(row('infrastructure')).toBeTruthy())
 		fireEvent.click(row('infrastructure'))
-		fireEvent.click(await rowSoon('Views'))
+		fireEvent.click(await rowSoon('views'))
 		fireEvent.click(within(await rowSoon('crm')).getByRole('button', { name: 'Expand' }))
 		fireEvent.click(await rowSoon('Entities'))
 		expect(await rowSoon('Products + childs')).toBeTruthy()
@@ -872,7 +872,7 @@ describe('the schema as forms', () => {
 		render(<Workspace api={new FormsApi()} admin={admin} store={new MemoryWorkspaceStore([], true)} history={false} locale="en" refreshMs={0} />)
 		await waitFor(() => expect(row('infrastructure')).toBeTruthy())
 		fireEvent.click(row('infrastructure'))
-		fireEvent.click(await rowSoon('Views'))
+		fireEvent.click(await rowSoon('views'))
 		// its chevron unfolds and folds it, without its form
 		const crm = await rowSoon('crm')
 		fireEvent.click(within(crm).getByRole('button', { name: 'Expand' }))
@@ -884,8 +884,8 @@ describe('the schema as forms', () => {
 		fireEvent.click(row('crm'))
 		await waitFor(() => expect(screen.getAllByRole('tab').some(t => t.textContent?.trim().startsWith('crm'))).toBe(true))
 		expect(findRow('Roles')).toBeFalsy()
-		// its tabs: List, Config and Diagram
-		expect(screen.getAllByRole('tab').map(t => t.textContent).filter(t => ['Diagram', 'List (1)', 'Config'].includes(t ?? ''))).toEqual(['List (1)', 'Config', 'Diagram'])
+		// its tabs: Config, List and Diagram
+		expect(screen.getAllByRole('tab').map(t => t.textContent).filter(t => ['Diagram', 'List (1)', 'Config'].includes(t ?? ''))).toEqual(['Config', 'List (1)', 'Diagram'])
 		// no note: Help, its page of the wiki
 		const opened = vi.spyOn(window, 'open').mockImplementation(() => null)
 		fireEvent.click(screen.getByRole('button', { name: 'Help' }))
@@ -964,7 +964,7 @@ describe('the schema as forms', () => {
 		await openForms(admin)
 		admin.text = FORMS_SCHEMA.replace('    - { name: main, dialect: PostgreSQL }\n', '    - { name: main, dialect: PostgreSQL }\n    - { name: replica, dialect: MySQL }\n')
 		fireEvent.click(row('infrastructure'))
-		fireEvent.click(await rowSoon('Stages'))
+		fireEvent.click(await rowSoon('stages'))
 		fireEvent.click(await rowSoon('default'))
 		// read: the source and its condition (none: the rest)
 		expect((await screen.findByLabelText('source 1')).textContent).toBe('main')
@@ -1006,7 +1006,7 @@ describe('the schema as forms', () => {
 		const admin = new FakeAdmin()
 		await openForms(admin)
 		fireEvent.click(row('infrastructure'))
-		fireEvent.click(within(await rowSoon('Mappings')).getByRole('button', { name: 'New in Mappings' }))
+		fireEvent.click(within(await rowSoon('mappings')).getByRole('button', { name: 'New in Mappings' }))
 		fireEvent.change(screen.getByLabelText('name'), { target: { value: 'crm' } })
 		fireEvent.change(screen.getByLabelText('extends'), { target: { value: 'postal, geo' } })
 		fireEvent.click(screen.getByRole('button', { name: 'Save' }))
@@ -1017,7 +1017,7 @@ describe('the schema as forms', () => {
 		const admin = new FakeAdmin()
 		await openForms(admin)
 		fireEvent.click(row('infrastructure'))
-		fireEvent.click(within(await rowSoon('Sources')).getByRole('button', { name: 'New in Sources' }))
+		fireEvent.click(within(await rowSoon('sources')).getByRole('button', { name: 'New in Sources' }))
 		fireEvent.change(screen.getByLabelText('name'), { target: { value: 'replica' } })
 		fireEvent.change(screen.getByLabelText('dialect'), { target: { value: 'MySQL' } })
 		fireEvent.click(screen.getByRole('button', { name: 'Save' }))
@@ -1047,7 +1047,7 @@ describe('the diagram of a stage', () => {
 		render(<Workspace api={new FakeApi()} admin={admin} store={new MemoryWorkspaceStore([], true)} history={false} locale="en" refreshMs={0} />)
 		await waitFor(() => expect(row('infrastructure')).toBeTruthy())
 		fireEvent.click(row('infrastructure'))
-		fireEvent.click(await rowSoon('Stages'))
+		fireEvent.click(await rowSoon('stages'))
 		fireEvent.click(within(await rowSoon('default')).getByRole('button', { name: 'Diagram of the stage: default' }))
 		expect(await screen.findByRole('img', { name: 'Stage default' })).toBeTruthy()
 		// not saved yet, and not changed: no mark
@@ -1077,7 +1077,7 @@ describe('the variables of the connections and the code of the domain', () => {
 		show(admin)
 		await waitFor(() => expect(row('infrastructure')).toBeTruthy())
 		fireEvent.click(row('infrastructure'))
-		fireEvent.click(await rowSoon('Variables (.env)'))
+		fireEvent.click(await rowSoon('variables (.env)'))
 		await screen.findByText('not in .env')
 		// each column says what it is
 		expect(screen.getAllByRole('columnheader').map(h => h.textContent)).toEqual(['variable', 'state', 'used in', 'value', ''])
@@ -1127,13 +1127,11 @@ describe('the explorer as the workspace is', () => {
 		const level = (n: number) => screen.getAllByRole('treeitem').filter(r => r.getAttribute('aria-level') === String(n)).map(r => r.querySelector('.lw-tree-label')?.textContent)
 		// under the node Schemas, the schema: its application, domain and infrastructure, and its projects
 		expect(level(3)).toEqual(['application', 'domain', 'infrastructure', 'workbench'])
-		// infrastructure: config first (the lambdaORM.yaml), the state and the source code last
-		const infrastructure = level(4)
-		expect(infrastructure[0]).toBe('config')
-		expect(infrastructure.slice(-2)).toEqual(['state', 'source code'])
-		expect(infrastructure).toEqual(expect.arrayContaining(['Mappings', 'Sources', 'Stages', 'Variables (.env)']))
+		// infrastructure: in (what the schema reads) and out (what it gives), each in lowercase as the rest of the tree
+		expect(level(4)).toEqual(['in', 'out'])
+		expect(level(5)).toEqual(['views', 'source code', 'state', 'config', 'mappings', 'sources', 'stages', 'variables (.env)'])
 		fireEvent.click(row('config'))
-		await waitFor(() => expect(level(5)).toEqual(['lambdaORM.yaml']))
+		await waitFor(() => expect(level(6)).toEqual(['lambdaORM.yaml']))
 		fireEvent.click(row('state'))
 		fireEvent.click(await rowSoon('data'))
 		fireEvent.click(await rowSoon('seed.sql'))

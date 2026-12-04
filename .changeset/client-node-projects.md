@@ -2,5 +2,6 @@
 '@lambdaorm/data-gateway-client-node': minor
 ---
 
-With `@lambdaorm/base` 5.1.0 and the gateway 7.0 (λORM 6): a named query is a query of a project, by its full name
-`<project>.<query>`; on MCP `query()` calls the tool `query_<project>__<query>`.
+With `@lambdaorm/base` 6 and the gateway 8 (λORM lib 7): a query is called by the name its signature says,
+`[<namespace>.]<query>` (`Northwind.categoryByName`), or by its name when it is global (`categoryByName`); on MCP `query()`
+calls the tool `query_[<namespace>__]<query>` (`query_categoryByName`).

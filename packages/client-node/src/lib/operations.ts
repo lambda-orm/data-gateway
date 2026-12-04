@@ -125,7 +125,7 @@ export const MCP: Partial<Record<Operation, Route<[string, Args]>>> = {
 	stageImport: a => ['stage_import', { stage: a.stage, data: a.data }],
 	version: () => ['gateway_version', {}],
 	health: () => ['gateway_health', {}],
-	// a named query is the tool query_<project>__<query> (a tool name has no dot), its parameters as its arguments
+	// a named query is the tool query_[<namespace>__]<query> (a tool name has no dot), its parameters as its arguments
 	query: a => [`query_${String(a.name).replace(/\./g, '__')}`, a.data ?? {}],
 	approval: a => ['approval_status', { id: a.id }]
 }

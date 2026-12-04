@@ -7,11 +7,11 @@ import {
 import { badRequest, forbidden, GatewayError, notFound } from '../../domain/errors/gatewayError'
 import { SchemaState } from '../../domain/runtime/policies'
 import { normalizeSchemaPath, schemaPathIssues, schemaPathsIssues } from '../../domain/runtime/schemaPath'
-import { applyPatch, elementAt, PatchError, referencesOf, SchemaPatch } from '../../domain/admin/schemaPatch'
+import { applyPatch, elementAt, PatchError, referencesOf, sameValue, SchemaPatch } from '../../domain/admin/schemaPatch'
 import { jsonDiff } from '../../domain/admin/jsonPatch'
 import { SchemaChange, ulid, validateApplication } from '@lambdaorm/base'
 import { lineDiff } from '../../domain/admin/lineDiff'
-import { contentPathOf, elementNamesOf, elementProblem, isAppName, isWorkspaceConfigFile, projectFilesOf } from '../../domain/admin/projectFiles'
+import { contentPathOf, elementNamesOf, elementProblem, isAppName, isWorkspaceConfigFile, projectFilesOf, renamedElement } from '../../domain/admin/projectFiles'
 import { dotEnvNames, editDotEnv, schemaVariables, VARIABLE_NAME } from '../../domain/admin/dotEnv'
 import { EXPRESSION_CONTEXTS, ExpressionVariable } from '../../domain/admin/expressions'
 import { StageRouting, stageRoutingOf } from '../../domain/admin/stageRouting'
@@ -580,6 +580,74 @@ export class AdminService {
 	}
 
 	/**
+	 * Renames (rename: to) or removes (remove) an element of a project, if it is still the one read (expected: 412 with
+	 * the current one when not). A renamed query, script or function takes the new name in its signature too (its
+	 * namespace kept) and in the calls of its own tests; a folder is removed with what it has. With application.write;
+	 * the text the file had before (previous), to put it back when the schema doesn't start without it.
+	 */
+	public async changeProjectElement (principal: Principal, path: string, request: { project?: unknown, folders?: unknown, name?: unknown, to?: unknown, expected?: unknown }, op: 'rename' | 'remove'): Promise<{ project: string, file: string, version: string, previous: string, element: Record<string, any>, called?: string }> {
+		this.require(principal, 'application.write', path)
+		if (!isAppName(request.project)) throw badRequest('ValidationError', 'project is the name of a project of the application')
+		const folders = request.folders === undefined ? [] : request.folders
+		if (!Array.isArray(folders) || !folders.every(isAppName)) throw badRequest('ValidationError', 'folders are the names of the folders, from the project down')
+		if (!isAppName(request.name)) throw badRequest('ValidationError', 'name is the name of the element')
+		if (op === 'rename' && !isAppName(request.to)) throw badRequest('ValidationError', 'to is the new name: an identifier (letters, digits, _)')
+		const project = request.project
+		const name = request.name
+		const workspace = this.workspaceOf(path)
+		return this.store.withLock(workspace, async () => {
+			const schema = await this.store.read(workspace, SCHEMA_FILE)
+			if (!schema) throw notFound(`schema "${path}" has no ${SCHEMA_FILE}`)
+			const doc = this.yaml.parse(schema.text) as any
+			const ref = (Array.isArray(doc?.application?.projects) ? doc.application.projects : []).find((p: any) => p?.name === project)
+			if (!ref) throw notFound(`the application of "${path || '/'}" has no project ${project}`)
+			const own = projectFilesOf(doc).find(p => p.name === project)
+			if (typeof ref.file === 'string' && !own) throw badRequest('ValidationError', `the file of the project ${project} (${ref.file}) is not a file of the workspace`)
+			const file = own?.file ?? SCHEMA_FILE
+			const read = own ? await this.store.read(workspace, own.file) : schema
+			if (!read) throw notFound(`${file}, the file of the project ${project}, is not in "${path || '/'}"`)
+			const before = own ? this.yaml.parse(read.text) as any : doc
+			const projectContent = own ? before?.content : ref.content
+			const inFolder = ['content', ...(folders as string[]).flatMap(f => [f, 'content'])]
+			const list = own ? contentPathOf(folders as string[]) : ['application', 'projects', project, ...contentPathOf(folders as string[])]
+			const current = elementAt({ content: projectContent } as any, [...inFolder, name])?.value as any
+			if (!current) throw notFound(`the project ${project} has no ${[...(folders as string[]), name].join(' / ')}`)
+			if (request.expected !== undefined && !sameValue(current, request.expected)) {
+				throw preconditionFailed(`${name} of the project ${project} changed since it was read`, { current, version: read.version })
+			}
+			const to = request.to as string
+			if (op === 'rename' && to !== name && (elementNamesOf(projectContent).includes(to) || (Array.isArray(projectContent) ? projectContent : []).some((e: any) => e?.name === to))) {
+				throw new GatewayError(409, 'ConflictError', `the project ${project} already has ${to}`)
+			}
+			const renamed = op === 'rename' ? renamedElement(current, to) : undefined
+			let after: any = structuredClone(before ?? {})
+			try {
+				if (op === 'remove') after = applyPatch(after, { op: 'remove', at: [...list, name] }).schema
+				else if (to !== name || JSON.stringify(renamed!.element) !== JSON.stringify(current)) {
+					after = applyPatch(after, { op: 'rename', at: [...list, name], to }).schema
+					after = applyPatch(after, { op: 'set', at: [...list, to], value: renamed!.element }).schema
+				}
+			} catch (error) {
+				if (error instanceof PatchError) throw error.kind === 'notFound' ? notFound(error.message) : badRequest('ValidationError', error.message)
+				throw error
+			}
+			const text = this.yaml.merge(read.text, after)
+			const version = await this.store.write(workspace, file, text, read.version)
+			this.audit(principal, op === 'rename' ? `renamed ${current.type} ${name} to ${to} in the project ${project} of` : `removed ${current.type} ${name} from the project ${project} of`, `${path}/${file}`)
+			await this.changed(principal, path, workspace, {
+				kind: 'schema.patch',
+				target: [`application/projects/${project}`, ...(folders as string[]), name].join('/'),
+				op: op === 'rename' ? 'rename' : 'remove',
+				before: current,
+				...(op === 'rename' ? { after: renamed!.element } : {}),
+				diff: jsonDiff(before, after),
+				version: { before: read.version.slice(0, 16), after: version.slice(0, 16) }
+			})
+			return { project, file, version, previous: read.text, element: renamed?.element ?? current, ...(renamed?.to ? { called: renamed.to } : {}) }
+		})
+	}
+
+	/**
 	 * A file of a project (or the lambdaORM.yaml) back to the text it had, if it is still the version written (a function
 	 * that failed its tests leaves: docs/DATA_GATEWAY.md). With application.write.
 	 */
@@ -737,7 +805,7 @@ export class AdminService {
 	}
 
 	/** the file of a project in the workspace: relative, inside it, not hidden; a project written in the schema has none */
-	private projectFile (project: { name: string, file?: string }): string {
+	private fileOfProject (project: { name: string, file?: string }): string {
 		if (typeof project.file !== 'string' || !project.file) throw badRequest('ValidationError', `the project ${project.name} is written in ${SCHEMA_FILE}: edit it there`)
 		const relative = project.file.replace(/\\/g, '/').replace(/^\.\//, '')
 		if (/^https?:\/\//.test(relative) || relative.startsWith('/') || relative.split('/').some(p => p === '..' || p.startsWith('.'))) {
@@ -760,7 +828,7 @@ export class AdminService {
 		const { projects } = await this.projectRefs(workspace, path)
 		const project = projects.find(p => p.name === name)
 		if (!project) throw notFound(`no project "${String(name)}" in ${SCHEMA_FILE} of "${path || '/'}"`)
-		const file = this.projectFile(project)
+		const file = this.fileOfProject(project)
 		const read = await this.store.read(workspace, file)
 		if (!read) throw notFound(`${file}, the file of the project ${project.name}, is not in the workspace`)
 		return { name: project.name, file, text: read.text, version: read.version }
@@ -779,7 +847,7 @@ export class AdminService {
 		const { schema, projects } = await this.projectRefs(workspace, path)
 		const project = projects.find(p => p.name === name)
 		if (!project) throw notFound(`no project "${String(name)}" in ${SCHEMA_FILE} of "${path || '/'}"`)
-		const file = this.projectFile(project)
+		const file = this.fileOfProject(project)
 		let content: any
 		try {
 			content = this.yaml.parse(text)

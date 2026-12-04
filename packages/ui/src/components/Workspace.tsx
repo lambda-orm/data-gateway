@@ -7,7 +7,7 @@ import { BrowserSessionStore, FallbackSessionStore, GatewaySessionStore } from '
 import { WorkspaceController, WorkspaceState } from '../application/workspaceController'
 import { DomainInfo, edgesOf } from '../domain/diagram'
 import { explorerMessagesOf } from '../domain/explorerI18n'
-import { messagesOf } from '../domain/i18n'
+import { Locale, messagesOf } from '../domain/i18n'
 import { toYaml } from '../domain/results'
 import { DiagramDetail, SavedDiagram, SavedItem, SavedQuery, SavedQueryContent, folderPaths, toExport } from '../domain/savedItems'
 import { HeadersProvider, RestQueryApi } from '../infrastructure/restQueryApi'
@@ -184,18 +184,37 @@ const draftOf = (d: SavedDiagram): DiagramDraft => ({ entities: d.entities, posi
 const sameDraft = (a: DiagramDraft, b: DiagramDraft) => a.compact === b.compact && (a.detail ?? 'all') === (b.detail ?? 'all') && a.relationNames === b.relationNames && a.entities.join('\n') === b.entities.join('\n') &&
 	JSON.stringify(a.positions ?? null) === JSON.stringify(b.positions ?? null) && JSON.stringify(a.bends ?? null) === JSON.stringify(b.bends ?? null)
 
-const DomainYaml: React.FC<{ domain: () => Promise<DomainInfo>, schema: string, theme: 'light' | 'dark', loading: string, readOnly: string }> = ({ domain, schema, theme, loading, readOnly }) => {
+/**
+ * The domain of a schema, read only, in two tabs: Config (its YAML, the editor down to the bottom of the window) and
+ * Diagram (all its entities; their boxes can be moved, not saved: a saved diagram keeps them).
+ */
+const DomainYaml: React.FC<{ domain: () => Promise<DomainInfo>, schema: string, theme: 'light' | 'dark', loading: string, readOnly: string, locale?: Locale, api: QueryApiPort, onOpenEntity: (schema: string, entity: string) => void }> = ({ domain, schema, theme, loading, readOnly, locale, api, onOpenEntity }) => {
+	const x = explorerMessagesOf(locale)
 	const [text, setText] = useState<string>()
+	const [entities, setEntities] = useState<string[]>()
+	const [section, setSection] = useState<'config' | 'diagram'>('config')
+	const [positions, setPositions] = useState<Record<string, { x: number, y: number }>>()
 	useEffect(() => {
 		let live = true
 		// only the domain: the gateway never gives the sources, connections nor the rest of the schema here
-		domain().then(d => { if (live) setText(toYaml(d)) }, e => { if (live) setText(`# ${e?.message ?? e}`) })
+		domain().then(d => { if (live) { setText(toYaml(d)); setEntities((d.entities ?? []).map(e => e.name)) } }, e => { if (live) setText(`# ${e?.message ?? e}`) })
 		return () => { live = false }
 	}, [domain])
 	return (
 		<div className={`lw-workbench lw-${theme}`}>
 			<div className="lw-header"><span className="lw-badge">{readOnly}</span><code>/{schema}</code></div>
-			{text === undefined ? <div className="lw-muted">{loading}</div> : <CodeEditor ariaLabel="domain" language="yaml" readOnly value={text} onChange={() => undefined} theme={theme} height="fill" />}
+			<div className="lw-toolbar" role="tablist" aria-label={`domain /${schema}`}>
+				{([['config', x.domainConfig, <Icons.config key="i" size={14} />], ['diagram', x.diagram, <Icons.diagram key="i" size={14} />]] as const).map(([key, label, icon]) => (
+					<button key={key} role="tab" aria-selected={section === key} className={section === key ? 'lw-active' : ''} onClick={() => setSection(key)}>{icon} {label}</button>
+				))}
+			</div>
+			{section === 'config' && (text === undefined ? <div className="lw-muted">{loading}</div> : <CodeEditor ariaLabel="domain" language="yaml" readOnly value={text} onChange={() => undefined} theme={theme} height="fill" />)}
+			{section === 'diagram' && (entities === undefined ? <div className="lw-muted">{loading}</div> : (
+				<div tabIndex={-1} className="lw-diagram-tab lw-domain-diagram">
+					<DomainDiagram api={api} schema={schema} theme={theme} locale={locale} entities={entities} height="fill"
+						positions={positions} onPositionsChange={p => setPositions(p)} onOpenEntity={onOpenEntity} exportName={`domain ${schema || '/'}`} />
+				</div>
+			))}
 		</div>
 	)
 }
@@ -1109,6 +1128,8 @@ export const Workspace: React.FC<WorkspaceProps> = ({ store, workspaceKey, maxTa
 										writable={!!can?.applicationWrite} theme={theme} locale={workbench.locale} revision={sinceOf(conn, tab.schema)} domain={r.loaderOf(tab.schema ?? '')}
 										problems={problemsOfTab(r, tab)}
 										onSaved={() => setTabs(all => all.map(t => t.id === tab.id && t.appElement ? { ...t, appElement: { ...t.appElement, isNew: false } } : t))}
+										onRenamed={to => setTabs(all => all.map(t => t.id === tab.id && t.appElement ? { ...t, title: `${t.appElement.project}.${to}`, appElement: { ...t.appElement, name: to } } : t))}
+										onRemoved={() => close(tab.id)}
 										onDirty={d => setDirtySchemas(set => { const n = new Set(set); if (d) n.add(tab.id); else n.delete(tab.id); return n })} />
 								)}
 								{r && tab.kind === 'projectFile' && adminApi && tab.file && (
@@ -1121,7 +1142,8 @@ export const Workspace: React.FC<WorkspaceProps> = ({ store, workspaceKey, maxTa
 										revision={sinceOf(conn, tab.schema)} pending={r.listed.find(s => s.path === tab.schema)?.pending}
 										onDirty={d => setDirtySchemas(set => { const n = new Set(set); if (d) n.add(tab.id); else n.delete(tab.id); return n })} />
 								)}
-								{r && tab.kind === 'domain' && <DomainYaml key={sinceOf(conn, tab.schema)} domain={r.loaderOf(tab.schema ?? '')} schema={tab.schema ?? ''} theme={theme} loading={x.loading} readOnly={x.readOnly} />}
+								{r && tab.kind === 'domain' && <DomainYaml key={sinceOf(conn, tab.schema)} domain={r.loaderOf(tab.schema ?? '')} schema={tab.schema ?? ''} theme={theme} loading={x.loading} readOnly={x.readOnly}
+									locale={workbench.locale} api={r.api} onOpenEntity={(schema, entity) => openEntity(conn, schema, entity)} />}
 								{r && tab.kind === 'entity' && (
 									<EntityView key={sinceOf(conn, tab.schema)} api={r.api} schema={tab.schema ?? ''} entity={tab.entity ?? ''} domain={r.loaderOf(tab.schema ?? '')} theme={theme} locale={workbench.locale}
 										onOpenEntity={(schema, entity) => openEntity(conn, schema, entity)} onQuery={queryEntity(conn)} onQueryText={queryOfDiagram(conn)} culture={workbench.culture}
