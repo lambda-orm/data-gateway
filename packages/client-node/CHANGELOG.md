@@ -1,5 +1,17 @@
 # @lambdaorm/data-gateway-client-node
 
+## 0.4.0
+
+### Minor Changes
+
+- 61e36ed: With `@lambdaorm/base` 6 and the gateway 8 (λORM lib 7): a query is called by the name its signature says,
+  `[<namespace>.]<query>` (`Northwind.categoryByName`), or by its name when it is global (`categoryByName`); on MCP `query()`
+  calls the tool `query_[<namespace>__]<query>` (`query_categoryByName`).
+
+### Patch Changes
+
+- a987c1d: Depends on `@lambdaorm/base` ^5.1.0.
+
 ## 0.3.0
 
 ### Minor Changes

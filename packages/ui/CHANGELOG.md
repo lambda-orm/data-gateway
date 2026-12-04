@@ -1,5 +1,77 @@
 # @lambdaorm/ui
 
+## 0.9.0
+
+### Minor Changes
+
+- 245dfb5: The tests of the functions of the projects (λORM ≥ 6), run from the administration: `AdminApiPort.functionTests`
+  (`POST /admin/workspaces/:schema/function-tests` of data-gateway ≥ 8.0) answers their results by dialect. The form of a function has a "Run the tests" button (as saved: not while it has changes) with the results of each
+  dialect under its tests, which take the whole width.
+
+  The signature of a function and of a query are a Monaco editor that suggests λORM's types, the entities, the abstract
+  entities and the enums of the domain (`fullName(person:PersonName):string`). A parameter of an abstract entity is as
+  one of an entity: its properties are what the base and the templates use, and the base, checked with the signature,
+  says of a property that isn't one of its type (`nick: not a property of PersonName (title, firstname, lastname)`).
+
+- a987c1d: The structure of a source (`SourceStructure`) has `dbSchema`, the schema of the database that was read (λORM 6.1.0); the
+  pull stepper of `SourceView` shows it, in the 10 languages.
+- 245dfb5: The projects of the application in the tree (λORM ≥ 6): application unfolds into its projects (in their file or in the
+  lambdaORM.yaml), each one into its folders and elements. The + of the application creates a project
+  (`NewProjectDialog`); the + of a project or a folder adds a folder, a query, a listener, a task or a function by its kind
+  (`NewAppElementDialog`: its name and description), whose form opens in a tab (`AppElementView`, also for an element of
+  the tree), created by its Create and changed by Edit and Save. `AdminApiPort` has `createProject`, `addProjectElement` and `updateProjectElement` (data-gateway ≥ 8.0).
+
+  The form of a function in two tabs. Definition: its signature with suggestions (λORM's types, the entities, the abstract
+  entities and the enums of the domain) and deterministic on its right; a dialect function's base as a 3xpr checked by the
+  gateway with its parameters as variables, a card for each dialect whose template suggests `{param}` and
+  `{param.property}`, dialects added and removed. Tests: its tests and their run (`functionSignature.ts`: `parseSignature`,
+  `signatureCompletions`, `templateCompletions`). The description of an element in a textarea. `AppElementView` takes
+  `domain`; the domain the workspace gives it keeps the abstract entities. Its Save shows the results of the tests the gateway runs when
+  it saves a function (`ProjectElementSaved.tests`), and on a `422` what failed, in the tab Tests.
+
+  A session restored with the application or one of its projects unfolded reads them again (the lambdaORM.yaml, the file
+  of each project): they showed Loading… until folded and unfolded.
+
+- 245dfb5: `MappingView`: its tabs are List (its entities; first, it opens with it), Config, the mapping as the lambdaORM.yaml has it, in YAML, and Diagram
+  (props `admin` and `writable`). Edit on List or Diagram calls `onEdit` (its form); on Config it edits the YAML in place
+  and saves it with `patchSchema` (the element read as `expected`); its name can't change there.
+- 61e36ed: λORM 6: the YAML of the application completes its projects (`application.projects`, the elements of a project by
+  type) instead of `start` and `listeners`, and its Help opens `schema/SchemaDefinition-Application/` of the wiki.
+  `SourceStructure` has `dbSchema`, the schema of the database the gateway read.
+- 0002af9: λORM 7 (`@lambdaorm/base` 6): `parseSignature` reads `[namespace.]name(param:type, …):type` (`Signature.namespace`) and
+  `callNameOf(signature, name)` gives the name a query, a script or a function is called by. The tests of a function run
+  by that name (`functionTests`). A new kind of element, `script` (`AppElementKind`, `isTestedKind`): its form has its
+  signature and its body, and its tests with their `data`.
+
+  `AdminApiPort` has `renameProjectElement` and `removeProjectElement` (data-gateway ≥ 8.0): **Rename** and **Delete** in
+  the form of an element (`AppElementView`'s `onRenamed`, `onRemoved`). The body of a query, a script or a function fills
+  the height left in the window.
+
+- 8c938f2: The tree of a schema: application, domain and infrastructure right under the schema (no Metadata folder); infrastructure holds config (the lambdaORM.yaml, and the file of each project of the application,
+  `application.projects[].file`), its sections, state and source code (before, they were in Metadata and state and source code
+  next to it). `ProjectFileView` edits the file of a project with the version read (a conflict shows both), and
+  `AdminApiPort` has `projectFile` and `writeProjectFile` (data-gateway ≥ 8.0).
+- 245dfb5: `ViewEditor` (a view and a role): its tabs are List (its entities, it was Entities; it opens with it), Config (the view or
+  the role in YAML) and Diagram. With Edit, Config changes it as it is typed (a text that isn't an object of the same name changes nothing
+  and says why).
+- 245dfb5: Format in the editors of YAML: while a YAML is edited (the lambdaORM.yaml, the file of a project, the application, the
+  Config of a mapping, a view or a role), its button **Format** (and Shift+Alt+F) writes it well: indented by two, each key
+  and item on its own line, a short list of scalars or a short object of scalars that is an item of a list kept in one
+  line; its comments, its order and its values kept (`formatYaml`, with `yaml`, a new dependency). `CodeEditor` takes
+  `formattable` and `locale`.
+
+  A schema that didn't start because of an error opens in the explorer as the others (from its files, its domain the one
+  its lambdaORM.yaml writes); what λORM found wrong is marked with ⚠ on the element and on the nodes above it, and its
+  form says it on the part where it is (`schemaProblemsOf`; `AppElementView` takes `problems`).
+
+### Patch Changes
+
+- 245dfb5: `CodeEditor` takes `height="fill"`: down to the bottom of the window, as it changes. The editors that fill a view (the
+  lambdaORM.yaml, the file of a project, a file of data/ or src/, the domain, the application, the Config of a mapping, a
+  view or a role) use it, so that only the editor scrolls and not the page with it.
+- 245dfb5: The tabs of the Workspace: Close, Close others and Close all with the right click of a tab; the button ⋯ of the bar is
+  gone.
+
 ## 0.8.0
 
 ### Minor Changes
