@@ -128,7 +128,16 @@ export interface CommandOptions {
 	reloaded: (path: string, since: string | undefined) => Promise<void>
 	/** when the version served now started (to see it change) */
 	since: (path: string) => string | undefined
+	/** whether the schemas reload when their files change (orm.watch, the process runtime): a function is tested as saved */
+	reloads?: boolean
 }
+
+/** a function of a project (λORM ≥ 6): its tests run when it is saved */
+export const isFunctionElement = (element: unknown): boolean =>
+	['expressionFunction', 'dialectFunction', 'transformationFunction'].includes((element as { type?: unknown } | undefined)?.type as string)
+
+/** an element saved in the file of a project, and the text that file had */
+export interface SavedElement { project: string, file: string, version: string, previous: string }
 
 const isCommand = (value: string): value is CommandName => (COMMANDS as string[]).includes(value)
 
@@ -468,6 +477,53 @@ export class CommandService {
 		if (!stages.includes(name)) throw badRequest('ValidationError', `unknown stage "${String(stage)}" (${stages.join(', ')})`)
 		const structure = await this.call(path, principal, 'read', 'sourceStructure', [name, source]) as Record<string, unknown>
 		return { ...structure, stage: name, readAt: this.clock.now().toISOString() }
+	}
+
+	/**
+	 * Runs the tests of functions of the projects (λORM ≥ 6): { functions: [Crm.fullName] or [Crm], all when none; stage:
+	 * whose sources test the dialect functions, the first one when none }. λORM keeps the results: a function is blocked
+	 * until its tests pass
+	 */
+	public async functionTests (principal: Principal, path: string, request: { functions?: unknown, stage?: unknown }): Promise<unknown> {
+		principal = this.in(principal, path)
+		this.require(principal, 'application.write')
+		const reports = await this.call(path, principal, 'read', 'functionTests', [request.stage, request.functions])
+		this.logger.info(`[data-gateway] admin: "${principal.name}" ran the tests of ${Array.isArray(request.functions) ? request.functions.join(', ') : 'every function'} of ${path || '/'}`)
+		return reports
+	}
+
+	/**
+	 * A function of a project saved only if its tests pass (λORM ≥ 6): saved, the schema reloaded with it (λORM creates
+	 * it), its tests run in 3xpr and on a source of each dialect of the first stage. When the schema doesn't start or a
+	 * test fails, the file of the project is put back as it was (restore) and the answer is 422 with what failed
+	 * (details.tests: the reports, as function-tests gives them). A gateway that doesn't reload its schemas only saves it.
+	 */
+	public async savedTested (principal: Principal, path: string, name: string, save: () => Promise<SavedElement>, restore: (file: string, text: string, version: string) => Promise<unknown>): Promise<{ project: string, file: string, version: string, tests?: unknown }> {
+		const scoped = this.in(principal, path)
+		this.require(scoped, 'application.write')
+		const before = this.options.since(path)
+		const saved = await save()
+		const result = { project: saved.project, file: saved.file, version: saved.version }
+		if (!this.options.reloads) return result
+		const putBack = async (): Promise<void> => {
+			const since = this.options.since(path)
+			await restore(saved.file, saved.previous, saved.version)
+			await this.options.reloaded(path, since).catch(() => undefined)
+		}
+		try {
+			await this.options.reloaded(path, before)
+		} catch (error: any) {
+			await putBack()
+			throw Object.assign(new GatewayError(422, 'FunctionTestsError', `${name} was not saved: the schema did not start with it: ${error?.message ?? String(error)}`), { details: { tests: [] } })
+		}
+		const reports = await this.call(path, scoped, 'read', 'functionTests', [undefined, [name]]) as { passed?: boolean, dialect?: string, error?: string }[]
+		const failed = reports.filter(r => !r.passed)
+		if (failed.length) {
+			await putBack()
+			throw Object.assign(new GatewayError(422, 'FunctionTestsError', `${name} was not saved: its tests failed: ${failed.map(r => `${r.dialect}: ${r.error ?? 'failed'}`).join('; ')}`), { details: { tests: reports } })
+		}
+		this.logger.info(`[data-gateway] admin: "${principal.name}" saved ${name} in ${path || '/'}: its tests passed`)
+		return { ...result, tests: reports }
 	}
 
 	/** the events of the outbox of a schema by state (docs/OUTBOX_DISPATCHER.md §5): dead by default */

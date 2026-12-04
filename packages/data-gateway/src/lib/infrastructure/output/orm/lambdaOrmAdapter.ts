@@ -1,6 +1,6 @@
 import { IOrm, Orm } from '@lambdaorm/lib'
 import { Actor, appQueries, QueryOptions, ResolvedObservability, ScriptOptions } from '@lambdaorm/base'
-import { NamedQuery, OrmCommandPort, OrmQueryPort, OrmSchemaPort, OrmScriptPort, OrmStagePort, SourceSentences, SourceStructure, StageScope } from '../../../application/ports/output/ormPorts'
+import { FunctionTestReport, NamedQuery, OrmCommandPort, OrmQueryPort, OrmSchemaPort, OrmScriptPort, OrmStagePort, SourceSentences, SourceStructure, StageScope } from '../../../application/ports/output/ormPorts'
 
 /** The sentences of a plan of λORM by source, with the entity of each one */
 const bySource = (queries: { source: string, entity: string, sentence: string, destructive?: string }[]): SourceSentences[] => {
@@ -155,6 +155,10 @@ export class LambdaOrmAdapter implements OrmQueryPort, OrmScriptPort, OrmSchemaP
 	public seed (stage: string, actor?: Actor) { return this.orm.stage.seed({ stage, actor }).execute() as Promise<unknown[]> }
 	public dropSentences (stage: string, scope?: StageScope) { return this.orm.stage.drop({ stage, ...scope }).sentence() as Promise<unknown[]> }
 	public drop (stage: string, force: boolean, actor?: Actor, scope?: StageScope) { return this.orm.stage.drop({ stage, tryAllCan: force, actor, ...scope }).execute() as Promise<unknown[]> }
+
+	public async functionTests (stage: string, functions?: string[]): Promise<FunctionTestReport[]> {
+		return JSON.parse(JSON.stringify(await this.orm.executeTests({ stage, ...(functions ? { functions } : {}) })))
+	}
 
 	public async sourceStructure (stage: string, source: string): Promise<SourceStructure> {
 		const { dialect, mapping } = (this.infrastructure()?.sources ?? []).find((s: { name: string }) => s.name === source) ?? {}

@@ -101,7 +101,23 @@ export interface SourceStructure {
 }
 
 /** The commands of λORM over the databases of a stage (the CLI's push, drop, fetch, migrate, seed) */
+/** the tests of a function on a dialect (3xpr for an expression function or the base of a dialect one), as λORM ran them */
+export interface FunctionTestReport {
+	function: string
+	dialect: string
+	passed: boolean
+	/** ISO date */
+	date: string
+	error?: string
+	tests: { name: string, passed: boolean, result?: unknown, error?: string }[]
+}
+
 export interface OrmCommandPort {
+	/**
+	 * runs the tests of functions of the projects (full names, Crm.fullName, or projects, Crm; all when none) and keeps
+	 * their results: a function is blocked until they pass. The dialect functions, on a source of each dialect of the stage
+	 */
+	functionTests (stage: string, functions?: string[]): Promise<FunctionTestReport[]>
 	stageNames (): string[]
 	/** the sources of a stage, in the order of its rules */
 	stageSources (stage: string): string[]

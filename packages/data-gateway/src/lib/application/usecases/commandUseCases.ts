@@ -28,7 +28,8 @@ const OPERATIONS: Record<Exclude<CommandOperation, ApprovalOperation>, Operation
 	seedFiles: 'stageFetch',
 	seed: 'stageImport',
 	outboxList: 'stageFetch',
-	outboxRetry: 'stagePush'
+	outboxRetry: 'stagePush',
+	functionTests: 'stageFetch'
 }
 
 /** The scope of a command: sources of the stage, entities of the model (or tables of the database, by their name) */
@@ -137,6 +138,11 @@ export class CommandUseCases {
 			const source = args[1]
 			if (typeof source !== 'string' || !sources.includes(source)) throw badRequest('ValidationError', `"${String(source)}" is not a source of the stage ${stage} (${sources.join(', ')})`)
 			return this.orm.sourceStructure(stage, source)
+		}
+		case 'functionTests': {
+			const functions = args[1]
+			if (functions !== undefined && (!Array.isArray(functions) || functions.some(f => typeof f !== 'string' || !f))) throw badRequest('ValidationError', 'functions is a list of full names (Crm.fullName) or projects (Crm)')
+			return this.orm.functionTests(stage, functions as string[] | undefined)
 		}
 		case 'pullSchema': return this.orm.pullSchema(stage, scopeOf(args[1], stage, sources, true))
 		case 'pull': return this.orm.pull(stage, ctx.principal.actor, scopeOf(args[1], stage, sources, true))

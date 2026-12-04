@@ -137,6 +137,8 @@ export const COMMAND_OPERATIONS = [
 	'stages', 'fetch', 'pushSentences', 'push', 'dropSentences', 'drop', 'export', 'import', 'sourceStructure', 'pullSchema', 'pull', 'introspectSchema',
 	'migrations', 'migrateSentences', 'migrate', 'seedFiles', 'seed',
 	'outboxList', 'outboxRetry',
+	// the tests of the functions of the projects (λORM ≥ 6, orm.executeTests)
+	'functionTests',
 	// the writes that wait for a person (docs/MUTATION_APPROVAL.md §4): authorized by approve in the worker
 	'approvalsList', 'approve', 'reject'
 ] as const

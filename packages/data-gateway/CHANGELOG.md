@@ -23,6 +23,19 @@ project (`type: query`, `listener`, `task`).
   `bulkInsert` of a `text` on PostgreSQL goes with parameters (it went into the sentence without quotes).
 - **The structure of a source** (`GET …/sources/{source}/structure`) says the schema of the database it read
   (`dbSchema`).
+- **A new project, a new element of one**: `POST /admin/workspaces/{schema}/projects` creates a project in its own file
+  (`projects/<name>.yaml`) and its reference in the `lambdaORM.yaml`, and `POST …/project-elements` adds a folder, a
+  query, a listener, a task or a function (by its kind) to a project or a folder of it (`PUT` changes one, with the one
+  read), keeping the comments (`application.write`). The first element of a project written `content: []` goes in
+  blocks (each key on its own line), not all of it in one line.
+- **A function is saved only if its tests pass**: `POST`/`PUT /admin/workspaces/{schema}/project-elements` of a
+  function writes it, waits for the schema to reload with it, runs its tests (`orm.executeTests`) and answers them in
+  `tests`; when the schema doesn't start or a test fails, the file of the project is put back and the answer is
+  `422 FunctionTestsError` with `details.tests`. Without `orm.watch` it is only saved.
+- **The tests of the functions of the projects**: `POST /admin/workspaces/{schema}/function-tests`
+  `{ functions?: ['Crm.fullName' | 'Crm'], stage? }` runs λORM's `executeTests` in the worker of the schema and answers
+  its results by dialect (each test passed or not, its result or its error); λORM keeps them, and a function is blocked
+  until they pass (`application.write`).
 - **The files of the projects** (`application.projects[].file`): `GET` and `PUT /admin/workspaces/{schema}/project-file?file=`
   read and write the file of a project the `lambdaORM.yaml` declares (`config.read`, `config.write`, the version read
   as `If-Match`), and the monitor of the workspaces reloads the schema when one of them changes (it watched only the

@@ -125,7 +125,7 @@ export const buildAdmin = (config: DataGatewayConfig, directory: SchemaDirectory
 		}
 		throw new GatewayError(504, 'TimeoutError', `schema "${path}" did not reload in ${config.admin.commandTimeoutMs} ms`)
 	}
-	const commands = new CommandService({ anonymousAdmin, timeoutMs: config.admin.commandTimeoutMs, previewTtlMs: 10 * 60000, keepJobs: 200, reloaded, since: path => stateOf(path)?.since },
+	const commands = new CommandService({ anonymousAdmin, timeoutMs: config.admin.commandTimeoutMs, previewTtlMs: 10 * 60000, keepJobs: 200, reloaded, since: path => stateOf(path)?.since, reloads },
 		() => directory.schemas(), store, new YamlAdapter(), clock, logger)
 	const service = new AdminService({
 		root: config.orm.workspacePath ? path.resolve(config.orm.workspacePath) : undefined,
