@@ -83,7 +83,7 @@ aplican), RBAC (se guarda, no se hace cumplir). Eso queda para la fase de Azure.
 - `terraform/modules/network`: resource group, VNet, subnet de nodos.
 - `terraform/modules/aks`: el cluster (un node pool, `Standard_B2s` × 2 en Azure; en floci el SKU no importa), su
   identidad, y como salida el kubeconfig (`sensitive`).
-- `terraform/modules/keyvault`: el vault y los secretos generados con `random_password` (Postgres, `DATA_SECRET_KEY`,
+- `terraform/modules/keyvault`: el vault y los secretos del lab (Postgres, `DATA_SECRET_KEY`,
   las API keys).
 - `terraform/modules/postgres-flexible` (opcional, §3.4).
 - `terraform/envs/floci` y `terraform/envs/azure`: cada uno su provider, sus `tfvars` y su estado. floci: estado
@@ -93,9 +93,14 @@ aplican), RBAC (se guarda, no se hace cumplir). Eso queda para la fase de Azure.
 Terraform crea la infraestructura y **nada dentro del cluster**: ni el provider `kubernetes` ni `helm`. Lo de adentro
 es de Ansible y Helm.
 
+**Credenciales fijas** (decidido el 2026-12-04): el lab se levanta para una prueba y se baja después, solo en esta
+máquina, así que sus credenciales son fijas y públicas ([`DEPLOY.md`](DEPLOY.md)): los valores por defecto de las
+variables de `terraform/modules/lab-secrets`, los mismos en `compose.yaml`. Un destino que no sea un lab les pasa los
+suyos (`random_password`, un Key Vault).
+
 **También en k3s** (decidido el 2026-12-04): `terraform/envs/k3s` crea el cluster k3d con el CLI de k3d por
 `terraform_data` (sin un provider de terceros: se crea en `apply`, se borra en `destroy`) y los secretos con el módulo
-`lab-secrets` (`random_password`). Así los tres destinos tienen la misma forma, y **las salidas de Terraform son el
+`lab-secrets`. Así los tres destinos tienen la misma forma, y **las salidas de Terraform son el
 contrato con Ansible**: `kubeconfig_path`, `ingress_base_url`, `postgres_password`, `admin_key`, `reader_key`,
 `grafana_password` (`ansible/tasks/terraform-outputs.yaml` las lee con `terraform output -json`).
 

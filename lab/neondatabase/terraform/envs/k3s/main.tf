@@ -1,13 +1,11 @@
-# The target k3s (README.md): a k3d cluster (k3s in Docker) on this machine, and the secrets of the lab. No provider
+# The target k3s (README.md): a k3d cluster (k3s in Docker) on this machine, and the credentials of the lab (fixed:
+# module lab-secrets, DEPLOY.md). No provider
 # for k3d: the cluster is the k3d CLI run by terraform_data (created on apply, deleted on destroy), so Terraform has the
 # same role as in floci and azure (the infrastructure and the secrets) without a third-party provider.
 #   terraform -chdir=terraform/envs/k3s init && terraform -chdir=terraform/envs/k3s apply     (make infra TARGET=k3s)
 # Its outputs are the contract with Ansible, the same in the three targets: kubeconfig_path and the secrets.
 terraform {
   required_version = ">= 1.6"
-  required_providers {
-    random = { source = "hashicorp/random", version = "~> 3.6" }
-  }
 }
 
 locals {

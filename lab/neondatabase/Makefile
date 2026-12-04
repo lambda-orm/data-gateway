@@ -8,24 +8,16 @@ TF := terraform -chdir=terraform/envs/$(TARGET)
 ANSIBLE := ANSIBLE_CONFIG=ansible/ansible.cfg ansible-playbook -i ansible/inventories/$(TARGET)
 KUBECONFIG_FILE := $(CURDIR)/.secrets/$(TARGET).kubeconfig
 KUBECTL := kubectl --kubeconfig $(KUBECONFIG_FILE) -n $(NS)
-COMPOSE := docker compose --env-file .secrets/local.env
+COMPOSE := docker compose
+# the credentials of the lab: fixed and public (DEPLOY.md, terraform/modules/lab-secrets)
+LAB_KEYS := LAB_ADMIN_KEY=neon-lab-admin-key LAB_READER_KEY=neon-lab-reader-key
 PORT_FORWARD := 29291
 
 .PHONY: local-up local-down local-logs local-test local-keys \
 	tools infra deploy deploy-lab seed status test keys urls k9s destroy
 
 # ---------------------------------------------------------------------------------------------------- Docker (F1)
-# the password of Postgres and the API keys of the lab in Docker: generated once, in .secrets/ (not in git)
-.secrets/local.env:
-	@mkdir -p .secrets && chmod 700 .secrets
-	@umask 077 && { \
-	  echo "POSTGRES_PASSWORD=$$(openssl rand -hex 16)"; \
-	  echo "LAB_ADMIN_KEY=$$(openssl rand -hex 24)"; \
-	  echo "LAB_READER_KEY=$$(openssl rand -hex 24)"; \
-	} > $@
-	@echo "generated $@"
-
-local-up: .secrets/local.env
+local-up:
 	$(COMPOSE) up -d
 
 local-down:
@@ -34,12 +26,12 @@ local-down:
 local-logs:
 	$(COMPOSE) logs -f
 
-local-test: .secrets/local.env
-	set -a && . .secrets/local.env && set +a && node scripts/smoke.mjs http://127.0.0.1:19291
+local-test:
+	$(LAB_KEYS) node scripts/smoke.mjs http://127.0.0.1:19291
 
 # the keys, to paste in the IDE (http://127.0.0.1:18080, connection data-gateway:9292)
-local-keys: .secrets/local.env
-	@grep _KEY .secrets/local.env
+local-keys:
+	@echo $(LAB_KEYS) | tr ' ' '\n'
 
 # ------------------------------------------------------------------------------------------------------ Kubernetes
 # the collections of Ansible (once)
@@ -75,7 +67,7 @@ test:
 	  LAB_ADMIN_KEY=$$($(TF) output -raw admin_key) LAB_READER_KEY=$$($(TF) output -raw reader_key) \
 	  node scripts/smoke.mjs http://127.0.0.1:$(PORT_FORWARD)
 
-# the URLs and the credentials of the target (they are secrets: on this terminal only)
+# the URLs of the target
 urls:
 	@base=$$($(TF) output -raw ingress_base_url); \
 	  printf 'IDE      %s  (connection: data-gateway:9292, header X-Api-Key)\n' "$$(printf "$$base" ide)"; \

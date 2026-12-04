@@ -39,7 +39,7 @@ son los mismos; cambian sus values (`helm/values/<destino>/`) y el inventario (`
 | Carpeta / archivo | Qué es |
 | --- | --- |
 | `PLAN.md` | El plan: decisiones, fases, pendientes |
-| `terraform/modules/lab-secrets/` | Los secretos del lab (`random_password`): la contraseña de Postgres, las keys, la de Grafana |
+| `terraform/modules/lab-secrets/` | Las credenciales del lab, fijas (DEPLOY.md): la contraseña de Postgres, las keys, la de Grafana |
 | `terraform/envs/k3s/` | El destino `k3s`: el cluster k3d (su kubeconfig en `.secrets/k3s.kubeconfig`) y los secretos; sus salidas |
 | `terraform/envs/{floci,azure}/`, `terraform/modules/{network,aks,keyvault}/` | Por venir (F4, F5) |
 | `ansible/playbooks/` | `site.yaml` = `secrets.yaml` (los Secrets, de las salidas de Terraform) + `monitoring.yaml` (kube-prometheus-stack y los dashboards) + `deploy.yaml` (los tres releases) |
@@ -65,15 +65,16 @@ son los mismos; cambian sus values (`helm/values/<destino>/`) y el inventario (`
 - `azure`: una suscripción y `az login` (o un service principal en `ARM_*`). **Cuesta dinero mientras está arriba**:
   `make destroy TARGET=azure` al terminar.
 
-Ninguna contraseña se escribe en el repositorio: la de Postgres, las API keys y la de Grafana las genera Terraform
-(su estado, ignorado por git; en `floci` y `azure`, también en el Key Vault), y el kubeconfig va a `.secrets/`.
+**Las credenciales del lab son fijas y públicas** ([`DEPLOY.md`](DEPLOY.md)): un lab local que se levanta para una
+prueba y se baja después. Son los valores por defecto de `terraform/modules/lab-secrets` (y los de `compose.yaml`);
+un destino que no sea un lab les pasa los suyos. El kubeconfig va a `.secrets/` (ignorado por git).
 
 ## En Docker (F1)
 
 Sin Kubernetes: el mismo schema, la misma configuración y la misma carga, con `docker compose`. Desde esta carpeta:
 
 ```bash
-make local-up      # genera .secrets/local.env (la contraseña y las keys) la primera vez, y levanta todo
+make local-up      # levanta todo (las credenciales de DEPLOY.md)
 make local-test    # la prueba de humo contra http://127.0.0.1:19291
 make local-keys    # las API keys de admin y reader
 make local-down    # todo abajo, la base también
@@ -99,7 +100,7 @@ make infra            # terraform apply: el cluster y los secretos
 make deploy           # ansible: los Secrets, Prometheus + Grafana y el lab (espera la carga de employees)
 make test             # la prueba de humo, por un port-forward
 make urls             # dónde está cada cosa
-make keys             # las API keys y la contraseña de Grafana (secretos: solo en esta terminal)
+make keys             # las API keys y la contraseña de Grafana (las de DEPLOY.md)
 make k9s              # k9s en el namespace neondatabase (:ns monitoring para el otro)
 make status           # releases, pods, servicios, ingresses y consumo
 make deploy-lab       # solo los tres releases, después de cambiar un chart, la configuración o el schema

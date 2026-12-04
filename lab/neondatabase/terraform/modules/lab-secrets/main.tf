@@ -1,50 +1,54 @@
-# The secrets of the lab, the same in every target: the password of Postgres, the API keys of the users of the gateway
-# and the password of Grafana. Generated once and kept in the state of Terraform (k3s, floci: local and ignored by git;
-# azure: remote); floci and azure also write them to their Key Vault (module keyvault). Ansible reads them from the
-# outputs of the target (terraform output -json) and makes the Secrets of Kubernetes.
-terraform {
-  required_providers {
-    random = { source = "hashicorp/random", version = "~> 3.6" }
-  }
+# The credentials of the lab, the same in every target and in Docker (compose.yaml): FIXED on purpose. The lab is
+# brought up for a test and down after it, only on this machine (127.0.0.1, *.localhost), so its credentials are
+# public and stable (DEPLOY.md) instead of generated each time. A target that is not a lab (a real Azure, shared)
+# passes its own values (random_password, a Key Vault) to these variables; never these defaults.
+# Ansible reads them from the outputs of the target (terraform output -json) and makes the Secrets of Kubernetes.
+
+variable "postgres_password" {
+  description = "The password of the user neon of Postgres"
+  type        = string
+  default     = "neon-lab-postgres"
+  sensitive   = true
 }
 
-resource "random_password" "postgres" {
-  length  = 32
-  special = false
+# ASCII only: an HTTP header refuses anything else
+variable "admin_key" {
+  description = "The API key of the user admin of the gateway"
+  type        = string
+  default     = "neon-lab-admin-key"
+  sensitive   = true
 }
 
-# hex-like keys: ASCII only, so that a header never refuses them
-resource "random_password" "admin_key" {
-  length  = 48
-  special = false
+variable "reader_key" {
+  description = "The API key of the user reader of the gateway"
+  type        = string
+  default     = "neon-lab-reader-key"
+  sensitive   = true
 }
 
-resource "random_password" "reader_key" {
-  length  = 48
-  special = false
-}
-
-resource "random_password" "grafana" {
-  length  = 24
-  special = false
+variable "grafana_password" {
+  description = "The password of the user admin of Grafana"
+  type        = string
+  default     = "neon-lab-grafana"
+  sensitive   = true
 }
 
 output "postgres_password" {
-  value     = random_password.postgres.result
+  value     = var.postgres_password
   sensitive = true
 }
 
 output "admin_key" {
-  value     = random_password.admin_key.result
+  value     = var.admin_key
   sensitive = true
 }
 
 output "reader_key" {
-  value     = random_password.reader_key.result
+  value     = var.reader_key
   sensitive = true
 }
 
 output "grafana_password" {
-  value     = random_password.grafana.result
+  value     = var.grafana_password
   sensitive = true
 }

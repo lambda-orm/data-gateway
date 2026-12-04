@@ -1,10 +1,11 @@
 # F1 of the neondatabase lab (PLAN.md §4): the schema employees and the configuration of the gateway, in Docker before
 # Kubernetes. Postgres, the load of employees (scripts/seed.sh), the gateway and the IDE, from their published images.
-#   make local-up       (the keys in .secrets/local.env, then docker compose up -d)
+#   make local-up       (docker compose up -d)
 #   make local-test     (scripts/smoke.mjs against http://127.0.0.1:19291)
 #   make local-down     (docker compose down -v: the database too)
 # Published on 127.0.0.1 only: the REST API (19291), MCP (19293), WebSocket (19294) and the IDE (18080). The
 # management port (9292) stays inside the network: the IDE reaches it as http://data-gateway:9292.
+# The credentials are the lab's, fixed and public (DEPLOY.md): the same as in Kubernetes (terraform/modules/lab-secrets).
 name: neondatabase-lab
 x-postgres-env: &postgres-env
   POSTGRES_HOST: postgres
@@ -17,7 +18,7 @@ services:
     environment:
       POSTGRES_DB: neon
       POSTGRES_USER: neon
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?run make local-up}
+      POSTGRES_PASSWORD: neon-lab-postgres
     volumes:
       - postgres:/var/lib/postgresql/data
     healthcheck:
@@ -38,7 +39,7 @@ services:
       PGHOST: postgres
       PGDATABASE: neon
       PGUSER: neon
-      PGPASSWORD: ${POSTGRES_PASSWORD}
+      PGPASSWORD: neon-lab-postgres
     volumes:
       - ./scripts:/scripts:ro
       - seed:/seed:ro
@@ -50,9 +51,9 @@ services:
     user: "${LAB_UID:-1000}:${LAB_GID:-1000}"
     environment:
       <<: *postgres-env
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
-      LAB_ADMIN_KEY: ${LAB_ADMIN_KEY:?run make local-up}
-      LAB_READER_KEY: ${LAB_READER_KEY:?run make local-up}
+      POSTGRES_PASSWORD: neon-lab-postgres
+      LAB_ADMIN_KEY: neon-lab-admin-key
+      LAB_READER_KEY: neon-lab-reader-key
       DATA_GATEWAY_HTTP_PORT: "9291"
       DATA_GATEWAY_MANAGEMENT_PORT: "9292"
       DATA_GATEWAY_MCP_HTTP_PORT: "9293"
