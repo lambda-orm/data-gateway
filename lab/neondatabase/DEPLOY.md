@@ -146,7 +146,7 @@ kubectl --kubeconfig .secrets/k3s.kubeconfig -n neondatabase exec -it postgres-0
 
 | Dato | Valor |
 | --- | --- |
-| **Kubeconfig** | `export KUBECONFIG=$PWD/.secrets/k3s.kubeconfig` |
+| **Kubeconfig** | `export KUBECONFIG=~/personal/lambdaorm/data-gateway/lab/neondatabase/.secrets/k3s.kubeconfig` |
 | **Contexto** | `k3d-neondatabase` |
 | **Pods** | `kubectl -n neondatabase get pods` |
 | **Consumo** | `kubectl -n neondatabase top pods` |

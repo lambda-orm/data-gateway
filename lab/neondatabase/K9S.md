@@ -11,11 +11,17 @@ Desde `lab/neondatabase`, con el lab arriba (`make infra deploy`):
 make k9s
 ```
 
-Abre en el namespace `neondatabase`, con el kubeconfig del lab (`.secrets/k3s.kubeconfig`). Sin `make`:
+Abre en el namespace `neondatabase`, con el kubeconfig del lab (`lab/neondatabase/.secrets/k3s.kubeconfig`). Sin
+`make`, desde cualquier carpeta, con la ruta completa:
 
 ```bash
-KUBECONFIG=$PWD/.secrets/k3s.kubeconfig k9s -n neondatabase
+KUBECONFIG=~/personal/lambdaorm/data-gateway/lab/neondatabase/.secrets/k3s.kubeconfig k9s -n neondatabase
 ```
+
+**Si k9s abre vacío** (sin pods, arriba `Context: n/a`, o `user not authorized to list all namespaces`): no encontró el
+kubeconfig, casi siempre por correrlo desde otra carpeta con una ruta relativa. Salir con `:q` y usar la ruta
+completa de arriba, o `make k9s` desde `lab/neondatabase`. Si el cluster está abajo, también abre vacío: `make infra
+deploy`.
 
 `:q` o `Ctrl-C` para salir.
 
