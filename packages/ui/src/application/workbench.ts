@@ -21,8 +21,10 @@ export interface WorkbenchState {
 	chunk: string
 	running?: Operation
 	result?: QueryResult
-	/** The last execution of each mode (execute, execute queued, execute script): seen again without running it */
+	/** The last execution of each mode (execute, execute queued, execute script): its rows, apart from the other actions */
 	executions: Partial<Record<Mode, QueryResult>>
+	/** The last of the other actions (plan, metadata, model, parameters, constraints) */
+	inspection?: QueryResult
 	markers: EditorMarker[]
 	history: HistoryEntry[]
 	/** A problem loading the schema (credential, gateway down) */
@@ -86,7 +88,7 @@ export class WorkbenchController {
 
 	/** Who the credential is on the schema, its typings and its history */
 	public async selectSchema (schema: string): Promise<void> {
-		this.set({ schema, whoami: undefined, typings: undefined, result: undefined, executions: {}, markers: [], history: this.history?.load(schema) ?? [], notice: undefined })
+		this.set({ schema, whoami: undefined, typings: undefined, result: undefined, executions: {}, inspection: undefined, markers: [], history: this.history?.load(schema) ?? [], notice: undefined })
 		try {
 			const [whoami, typings] = await Promise.all([this.api.whoami(schema), this.api.typings(schema).catch(() => undefined)])
 			if (this.state.schema === schema) this.set({ whoami, typings })
@@ -125,7 +127,7 @@ export class WorkbenchController {
 			result = failure(operation, errorOf(error), this.clock() - started)
 		}
 		const executed = operation === 'execute' || operation === 'executeScript' || operation === 'executeQueued'
-		this.set(executed ? { running: undefined, result, executions: { ...this.state.executions, [s.mode]: result } } : { running: undefined, result })
+		this.set(executed ? { running: undefined, result, executions: { ...this.state.executions, [s.mode]: result } } : { running: undefined, result, inspection: result })
 		this.onResult?.(result)
 		return result
 	}
@@ -133,12 +135,6 @@ export class WorkbenchController {
 	/** The last execution of the current mode, if there is one */
 	public lastExecution (): QueryResult | undefined {
 		return this.state.executions[this.state.mode]
-	}
-
-	/** Shows the last execution of the current mode again (after plan, metadata, model…), without running it */
-	public showExecution (): void {
-		const execution = this.lastExecution()
-		if (execution && !this.state.running) this.set({ result: execution })
 	}
 
 	private call (operation: Operation): Promise<unknown> {

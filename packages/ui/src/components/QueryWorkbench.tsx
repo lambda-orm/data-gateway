@@ -69,7 +69,10 @@ const LABELS: Record<Operation, string> = {
 
 const NONE = '\u0000none'
 
-/** the panel under the query (Data, Options, Result): its height and whether it is folded, kept in this browser */
+/** the tabs under the query: its data, its options, the actions (and what plan, metadata… answer), the rows of the last run */
+type DockTab = 'data' | 'options' | 'execute' | 'result'
+
+/** the panel under the query (Data, Options, Execute, Result): its height and whether it is folded, kept in this browser */
 const DOCK_KEY = 'lambdaorm-ui:query-dock'
 const clampDock = (height: number) => Math.min(900, Math.max(120, Math.round(height)))
 const readDock = (): { height: number, folded: boolean } => {
@@ -112,10 +115,10 @@ export const QueryWorkbench: React.FC<QueryWorkbenchProps> = props => {
 	const [copied, setCopied] = useState(false)
 	// the data folds while it is empty (more room for the query); it opens when something fills it (parameters, a saved query)
 	const emptyData = (text: string) => text.replace(/\s+/g, '') === '{}' || text.trim() === ''
-	// the panel under the query: Data, Options and Result as tabs; it folds to its tabs and its height is dragged
+	// the panel under the query: Data, Options, Execute and Result as tabs; it folds to its tabs and its height is dragged
 	const [dock, setDock] = useState(readDock)
 	useEffect(() => writeDock(dock), [dock])
-	const [dockTab, setDockTab] = useState<'data' | 'options' | 'result'>('result')
+	const [dockTab, setDockTab] = useState<DockTab>('execute')
 	const root = useRef<HTMLDivElement>(null)
 	const fillHeight = useFillHeight(root)
 	useEffect(() => {
@@ -173,10 +176,13 @@ export const QueryWorkbench: React.FC<QueryWorkbenchProps> = props => {
 	const summary = optionsSummary(s.options, locale)
 	// the query in colors: its functions (count, upper…) and its parameters (the variables of its data) apart
 	const queryDecorations = useMemo(() => queryTokens(s.query, (domain?.entities ?? []).map(e => e.name)), [s.query, domain])
-	// an action shows its result: the panel unfolds on Result
+	// run (execute, execute queued, execute script) shows its rows in Result; the other actions answer in Execute
+	const isExecution = (operation: Operation) => operation === 'execute' || operation === 'executeQueued' || operation === 'executeScript'
+	const execution = controller.lastExecution()
+	const shown = dockTab === 'result' ? execution : dockTab === 'execute' ? s.inspection : undefined
 	const run = (operation: Operation) => {
 		// parameters shows what λORM says the query asks for (and completes the data with it)
-		setDockTab('result')
+		setDockTab(isExecution(operation) ? 'result' : 'execute')
 		setDock(d => d.folded ? { ...d, folded: false } : d)
 		return operation === 'parameters' ? controller.fillParameters() : controller.run(operation)
 	}
@@ -193,7 +199,7 @@ export const QueryWorkbench: React.FC<QueryWorkbenchProps> = props => {
 		const step = e.key === 'ArrowUp' ? 30 : e.key === 'ArrowDown' ? -30 : 0
 		if (step) { e.preventDefault(); setDock(d => ({ ...d, height: clampDock(d.height + step) })) }
 	}
-	const dockTabButton = (key: 'data' | 'options' | 'result', label: string, mark?: boolean) => (
+	const dockTabButton = (key: DockTab, label: string, mark?: boolean) => (
 		<button type="button" aria-pressed={dockTab === key} className={dockTab === key ? 'lw-active' : ''}
 			onClick={() => { setDockTab(key); setDock(d => d.folded ? { ...d, folded: false } : d) }}>{label}{mark ? ' •' : ''}</button>
 	)
@@ -232,17 +238,18 @@ export const QueryWorkbench: React.FC<QueryWorkbenchProps> = props => {
 						decorations={queryDecorations} onChange={query => { controller.update({ query }); controller.scheduleValidation() }} onRun={() => run(main)} height="100%" />
 					: <CodeEditor ariaLabel="script" language="javascript" theme={theme} value={s.script} lambda completion={suggest} triggerCharacters={['.']} onChange={script => controller.update({ script })} onRun={() => run(main)} height="100%" />}
 			</div>
-			<section className={dock.folded ? 'lw-query-dock lw-folded' : 'lw-query-dock'} style={dock.folded ? undefined : { height: dock.height }} aria-label={`${m.data}, ${m.options}, ${m.resultTab}`}>
+			<section className={dock.folded ? 'lw-query-dock lw-folded' : 'lw-query-dock'} style={dock.folded ? undefined : { height: dock.height }} aria-label={`${m.data}, ${m.options}, ${m.executeTab}, ${m.resultTab}`}>
 				{!dock.folded && (
 					<div role="separator" aria-orientation="horizontal" aria-label={m.dockResize} title={m.dockResize} tabIndex={0} aria-valuenow={dock.height}
 						className="lw-query-dock-resize" onPointerDown={startResize} onKeyDown={resizeByKey} />
 				)}
-				<div className="lw-toolbar lw-query-dock-tabs" role="group" aria-label={`${m.data}, ${m.options}, ${m.resultTab}`}>
+				<div className="lw-toolbar lw-query-dock-tabs" role="group" aria-label={`${m.data}, ${m.options}, ${m.executeTab}, ${m.resultTab}`}>
 					{dockTabButton('data', m.data, !emptyData(s.data))}
 					{dockTabButton('options', m.options, !summary.invalid && summary.text !== '' && s.options.trim() !== '' && s.options.trim() !== '{}')}
+					{dockTabButton('execute', m.executeTab)}
 					{dockTabButton('result', m.resultTab)}
 					<span className="lw-spacer" />
-					{dock.folded && dockTab === 'result' && s.result && <span className={s.result.ok ? 'lw-ok' : 'lw-error'}>{s.result.status ?? (s.result.ok ? 200 : 'error')}</span>}
+					{dock.folded && shown && <span className={shown.ok ? 'lw-ok' : 'lw-error'}>{shown.status ?? (shown.ok ? 200 : 'error')}</span>}
 					<button type="button" className="lw-icon" aria-label={dock.folded ? m.dockUnfold : m.dockFold} title={dock.folded ? m.dockUnfold : m.dockFold}
 						aria-expanded={!dock.folded} onClick={() => setDock(d => ({ ...d, folded: !d.folded }))}>{dock.folded ? '▴' : '▾'}</button>
 				</div>
@@ -263,24 +270,11 @@ export const QueryWorkbench: React.FC<QueryWorkbenchProps> = props => {
 								{summary.invalid && <p className="lw-error-text">{summary.text}</p>}
 							</div>
 						)}
-						{dockTab === 'result' && (
+						{dockTab === 'execute' && (
 							<>
 								<div className="lw-actions">
-									{/* run (its results go to result), result, then the other actions */}
-									{([main, 'result', ...actions.filter(o => o !== main)] as (Operation | 'result')[]).map(operation => {
-										if (operation === 'result') {
-											const execution = controller.lastExecution()
-											return (
-												<React.Fragment key="result">
-													<button aria-pressed={execution !== undefined && s.result === execution} title={m.showExecution}
-														disabled={execution === undefined || s.result === execution || s.running !== undefined} onClick={() => controller.showExecution()}>
-														result
-													</button>
-													{actions.length > 1 && <span className="lw-actions-separator" aria-hidden="true" />}
-												</React.Fragment>
-											)
-										}
-										if (!actions.includes(operation)) return null
+									{/* run first: it executes, its rows go to Result */}
+									{[main, ...actions.filter(o => o !== main)].filter(o => actions.includes(o)).map(operation => {
 										const { enabled, reason } = controller.available(operation)
 										return (
 											<button key={operation} className={operation === main ? 'lw-primary' : ''} disabled={!enabled || s.schema === undefined || s.running !== undefined}
@@ -290,7 +284,13 @@ export const QueryWorkbench: React.FC<QueryWorkbenchProps> = props => {
 										)
 									})}
 								</div>
-								<ResultViewer result={s.result} maxRows={maxViewRows} locale={locale} theme={theme} culture={props.culture} fileName={s.result ? `${(s.schema || 'root').replace(/\//g, '-')}-${s.result.operation}` : undefined}
+								<ResultViewer result={shown} maxRows={maxViewRows} locale={locale} theme={theme} culture={props.culture} fileName={shown ? `${(s.schema || 'root').replace(/\//g, '-')}-${shown.operation}` : undefined}
+									onSuggestion={s.mode === 'query' ? (name, replacement) => { controller.update({ query: applySuggestion(s.query, name, replacement) }); controller.scheduleValidation() } : undefined} />
+							</>
+						)}
+						{dockTab === 'result' && (
+							<>
+								<ResultViewer result={shown} maxRows={maxViewRows} locale={locale} theme={theme} culture={props.culture} fileName={shown ? `${(s.schema || 'root').replace(/\//g, '-')}-${shown.operation}` : undefined}
 									onSuggestion={s.mode === 'query' ? (name, replacement) => { controller.update({ query: applySuggestion(s.query, name, replacement) }); controller.scheduleValidation() } : undefined} />
 							{s.history.length > 0 && (
 								<details className="lw-history">
