@@ -4,6 +4,16 @@ All notable changes to this project will be documented in this file.
 
 ## Versions
 
+### 8.1.0 (2026-12-04)
+
+- **`admin.model`**: the `model.ts` of each workspace (`src/node/domain`, the one of `lambdaorm build`) kept in step
+  with the domain of its schema. Each time a version of the schema starts (at start and on each reload that started),
+  the gateway generates it from the domain it serves and writes it if it changed: `update` (the default) rewrites the
+  one there, `create` also writes it when there is none, `off` never. A version that doesn't start changes nothing;
+  the repositories are not touched.
+- **`GET /queries`** also gives the `signature` of a query (what another query or a script calls it with) and the
+  `entity` of its rows (the one its body starts from), as the IDE uses them to complete and run a query of a project.
+
 ### 8.0.0 (2026-12-04)
 
 With `@lambdaorm/base` 6.0.0 and `@lambdaorm/lib` 7.0.0, the next major (8.0.0). **Breaking:** λORM 7 calls a query,
