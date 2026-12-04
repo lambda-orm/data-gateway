@@ -82,6 +82,7 @@ from `main` until a workflow does it:
 | Rust | crates.io `lambdaorm-data-gateway-client` | `cd packages/client-rust && cargo publish` | a crates.io API token (`cargo login`) |
 | C# | NuGet `LambdaOrm.DataGateway.Client` | `scripts/dotnet.sh pack src/LambdaOrm.DataGateway.Client -c Release -o out` and `scripts/dotnet.sh nuget push out/*.nupkg -k "$NUGET_API_KEY" -s https://api.nuget.org/v3/index.json` | a NuGet API key (`NUGET_API_KEY`) |
 | Java | Maven Central `io.github.lambda-orm:data-gateway-client` | `cd packages/client-java && mvn -P release deploy` (sources, javadoc, GPG signature, the Central Portal) | the namespace `io.github.lambda-orm` verified in the Central Portal, its token in `~/.m2/settings.xml` (server `central`), and a GPG key |
+| CLI (`dgw`) | the public read-only mirror `github.com/lambda-orm/data-gateway-cli`: `go install …/cmd/dgw@v<version>` and the binaries of its releases | after the Go client it uses is on its mirror (its `go.mod` requires that version; `go.work` only serves this repository): `git subtree split --prefix packages/cli`, push it to the mirror's `main`, tag `v<version>`; `cd packages/cli && npm run dist` builds `dist/` (Linux, macOS, Windows × amd64, arm64, and `checksums.txt`), attached to the release of the tag (`gh release create v<version> dist/*` on the mirror) | the mirror repository (to create); its version is `package.json` (the binary takes it with `-ldflags`) |
 
 Before publishing, `scripts/ci-local.sh clients` runs the conformance suite with every client.
 
