@@ -1,5 +1,12 @@
 # @lambdaorm/ui
 
+## 0.9.1
+
+### Patch Changes
+
+- ffcda8f: The query of a project: its body completes the model (entities, properties, relations, clauses, functions, the parameters of its signature) and loads the schema's typings; its tab Run executes it by its name (POST /{schema}/queries/{name}) with its parameters and a view; its signature warns, before saving, of what λORM 7 refuses (a result type, a namespace that is an entity, an enum or orm, unknown types).
+- ffcda8f: The query workbench: its tabs are Data, Options and Execute (it was Result). Execute reads run | result plan metadata model parameters constraints: run (execute is now run, and execute queued) executes and shows its rows in result; plan, metadata, model, parameters and constraints are views, each asks λORM when chosen, and result shows the rows of the last run again without running it. Parameters shows the parameters λORM says the query asks for (it still completes the data, but no longer switches to the tab Data).
+
 ## 0.9.0
 
 ### Minor Changes
