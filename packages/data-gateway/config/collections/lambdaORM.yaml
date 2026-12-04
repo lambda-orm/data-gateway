@@ -389,21 +389,8 @@ domain:
         #   to: partyId   
 application:
   projects:
-    - name: App
-      content:
-        - name: started
-          type: task
-          on: start
-          expression: console("App started")
-        - name: ended
-          type: task
-          on: end
-          expression: console("App ended")
-        - name: syncInsights
-          type: listener
-          on: [insert, update, delete]
-          condition: options.stage.in("default","cqrs")
-          after: sendMessage("insights-sync",[{query:query,data:data}])
+    - name: Collections
+      file: projects/collections.yaml
 infrastructure:
   paths:
     src: src

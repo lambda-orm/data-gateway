@@ -31,9 +31,12 @@ In addition to the operations and functions defined in [3xpr](https://www.npmjs.
 
 ```yaml
 application:
-  listeners:
-    - name: syncInsights
-      on: [insert, bulkInsert, update, delete ]
-      condition: options.stage.in("default","cqrs")
-       after: kafka.send("insights-sync",[{query:query,data:data}])    
+  projects:
+    - name: Shop
+      content:
+        - name: syncInsights
+          type: listener
+          on: [insert, update, delete]
+          condition: options.stage.in("default","cqrs")
+           after: kafka.send("insights-sync",[{query:query,data:data}])    
 ```

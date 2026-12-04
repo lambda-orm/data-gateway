@@ -14,6 +14,8 @@ const copyWorkspace = (change?: (schema: any) => void): string => {
 	const schema: any = yaml.load(fs.readFileSync(path.join(workspace, 'lambdaORM.yaml'), 'utf8'))
 	if (change) change(schema)
 	fs.writeFileSync(path.join(dir, 'lambdaORM.yaml'), yaml.dump(schema))
+	// the files of its projects (application.projects), next to it
+	fs.cpSync(path.join(workspace, 'projects'), path.join(dir, 'projects'), { recursive: true })
 	// no orm_state: push compares the model with the database (L19)
 	return path.join(dir, 'lambdaORM.yaml')
 }
@@ -26,6 +28,7 @@ describe('stage', () => {
 	test('L19 push -o compares with the database, not with orm_state (another environment has no orm_state of its own)', async () => {
 		const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ilusor-cloud-lab-'))
 		fs.copyFileSync(path.join(workspace, 'lambdaORM.yaml'), path.join(dir, 'lambdaORM.yaml'))
+		fs.cpSync(path.join(workspace, 'projects'), path.join(dir, 'projects'), { recursive: true })
 		const fresh = await newOrm(path.join(dir, 'lambdaORM.yaml'))
 		try {
 			// the tables exist in the database: nothing to create
@@ -165,7 +168,8 @@ describe('stage', () => {
 			// relations between schemas (weak, no FK in the database) and names chosen by hand stay
 			expect(entity('QuoteLines').relations.find((r: any) => r.name === 'deviceModel')).toMatchObject({ entity: 'DeviceModels', weak: true })
 			expect(entity('Areas').relations.find((r: any) => r.name === 'location')).toBeDefined()
-			expect(schema.application?.projects?.[0]?.content?.filter((e: any) => e.type === 'listener')).toHaveLength(1)
+			// the application keeps its projects (their files are not the schema's)
+			expect(schema.application?.projects).toEqual([{ name: 'Ilusor', file: 'projects/ilusor.yaml' }])
 			expect(schema.infrastructure.stages.map((s: any) => s.name)).toEqual(['default', 'ddl'])
 		} finally {
 			await pulled.end()

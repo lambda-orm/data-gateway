@@ -21,9 +21,6 @@ const entityKeys = (at: string): Record<string, string[]> => ({
 	[`${at}.constraints.*`]: ['message', 'condition']
 })
 
-/** The keys of an element of a project: a folder, a query, a listener, a task or a function */
-const ELEMENT_KEYS = ['name', 'type', 'description', 'content', 'body', 'signature', 'on', 'condition', 'before', 'after', 'error', 'transactional', 'expression', 'deterministic', 'dialects', 'tests']
-
 /** The keys of each place of a schema, by the path of keys that leads to it (`*` an item of a list) */
 const KEYS: Record<string, string[]> = {
 	'': ['domain', 'infrastructure', 'application'],
@@ -48,12 +45,9 @@ const KEYS: Record<string, string[]> = {
 	'infrastructure.views.*.roles.*.entities.*': ['name', 'read', 'write', 'readExp', 'writeExp', 'properties'],
 	'infrastructure.views.*.roles.*.entities.*.properties.*': ['name', 'read', 'write', 'readExp', 'writeExp'],
 	'infrastructure.paths': ['src', 'domain', 'state', 'data'],
-	// the application is made of projects (docs/info/APPLICATION.md of λORM ≥ 6), their elements in folders
+	// the application is made of projects (λORM ≥ 6), each in its own file
 	application: ['projects'],
-	'application.projects.*': ['name', 'description', 'file', 'content'],
-	'application.projects.*.content.*': ELEMENT_KEYS,
-	'application.projects.*.content.*.content.*': ELEMENT_KEYS,
-	'application.projects.*.content.*.content.*.content.*': ELEMENT_KEYS
+	'application.projects.*': ['name', 'file', 'description', 'content']
 }
 
 const indentOf = (line: string): number => line.length - line.trimStart().length

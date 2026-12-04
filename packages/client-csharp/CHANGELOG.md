@@ -1,9 +1,10 @@
 # Changelog
 
-## Unreleased
+## 0.3.0 (2026-12-02)
 
-- For the gateway 7.0 (λORM 6): a named query is a query of a project, by its full name `<project>.<query>`; on MCP
-  the query calls the tool `query_<project>__<query>` (a tool name has no dots).
+- The queries of the projects of a schema (λORM 6, Data Gateway 7): a query is run by its full name `<project>.<query>`
+  (`Northwind.categoryByName`); on MCP its tool is `query_<project>__<query>` (a tool name has no dot). A name without a
+  dot is the same as before.
 
 ## 0.2.0 (2026-11-30)
 

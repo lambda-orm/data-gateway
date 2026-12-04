@@ -26,19 +26,19 @@ const fieldsOf = (info: NamedQueryInfo): string =>
 	info.model.length ? `Returns rows with: ${info.model.map(m => `${m.name}: ${m.type}`).join(', ')}.` : ''
 
 /**
- * The name of the tool of a query of a project: query_<project>__<query> (Crm.byName → query_Crm__byName), since the
- * name of an MCP tool has no dots
+ * The name of the tool of a query: query_<project>__<query> (query_Crm__byName). A tool name has no dot (the clients
+ * of MCP take ^[a-zA-Z0-9_-]{1,64}$), and λORM keeps __ out of the names of the elements of a project.
  */
-export const namedQueryToolName = (name: string): string => `query_${name.replace(/\./g, '__')}`
+export const queryToolName = (name: string): string => `query_${name.replace(/\./g, '__')}`
 
 /** The tool of a named query: query_<project>__<query>, its parameters as arguments, run by its name (never its text) */
 export const namedQueryTool = (gateway: DataGatewayPort, info: NamedQueryInfo): Tool => ({
-	name: namedQueryToolName(info.name),
+	name: queryToolName(info.name),
 	returnsRows: true,
 	// listed only to who can use it: the list comes in the view of who calls; a write needs write
 	visibleTo: principal => principal.permissions.has('read') && (!info.writes || principal.permissions.has('write')),
 	definition: () => ({
-		name: namedQueryToolName(info.name),
+		name: queryToolName(info.name),
 		title: info.name,
 		description: [info.description ?? `The query ${info.name} of the schema.`, fieldsOf(info)].filter(Boolean).join(' '),
 		inputSchema: {

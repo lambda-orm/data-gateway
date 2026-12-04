@@ -4,6 +4,16 @@ import {
 	QueryOptions, QueryPlan, SchemaData, ScriptOptions, Stage
 } from '@lambdaorm/base'
 
+/**
+ * A query of a project of the application (λORM ≥ 6, its docs/info/APPLICATION.md): name is its full name,
+ * <project>.<query> (Crm.byName); query, its body
+ */
+export interface NamedQuery {
+	name: string
+	query: string
+	description?: string
+}
+
 /** Queries of one schema: what λORM answers about a query, and its execution. */
 /** A query of a project of the application (docs/NAMED_QUERIES.md): its full name <project>.<query>, its text */
 export interface NamedQuery {
@@ -20,8 +30,7 @@ export interface OrmQueryPort {
 	model (query: string, options?: QueryOptions): Promise<MetadataModel[]>
 	parameters (query: string, options?: QueryOptions): Promise<MetadataParameter[]>
 	constraints (query: string, options?: QueryOptions): Promise<MetadataConstraint>
-	/** the queries of the projects of the application, by their full name <project>.<query> (λORM's appQueries), compiled
-	 * when the schema loaded */
+	/** the queries of the projects of the application, by their full name (Crm.byName), compiled when the schema loaded */
 	namedQueries (): NamedQuery[]
 }
 
@@ -94,7 +103,7 @@ export interface SourceStructure {
 	dialect: string
 	/** the mapping of the source in the schema */
 	mapping: string
-	/** the schema of the database it read (PostgreSQL's current_schema(), MySQL's database…; none on SQLite) */
+	/** the schema of the database it read: the one of the connection of the source (P21); none on SQLite */
 	dbSchema?: string
 	/** what the database has: each table or view with its columns (dbType, length), keys, indexes and relations */
 	entities: unknown[]
@@ -137,6 +146,11 @@ export interface OrmCommandPort {
 	seedFiles (stage: string): string[]
 	/** of each file of the seed, the rows whose key is not in the database yet */
 	seed (stage: string, actor?: Actor): Promise<unknown[]>
+	/**
+	 * the tests of the functions of the projects (functions: full names or projects; all of them without it) on the
+	 * sources of the stage and in 3xpr: a function is blocked until they pass (λORM's docs/info/APPLICATION.md §5)
+	 */
+	tests (stage: string, functions?: string[]): Promise<unknown[]>
 	dropSentences (stage: string, scope?: StageScope): Promise<unknown[]>
 	drop (stage: string, force: boolean, actor?: Actor, scope?: StageScope): Promise<unknown[]>
 	export (stage: string): Promise<unknown>

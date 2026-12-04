@@ -30,7 +30,7 @@ export class RpcDispatcher {
 		this.register('query.execute', (gw, ctx, p) => gw.execute(ctx, { query: p.query, data: p.data, options: p.options }))
 		this.register('query.executeQueued', (gw, ctx, p) => gw.executeQueued(ctx, { topic: p.topic, query: p.query, data: p.data, chunk: p.chunk, options: p.options, notify: p.notify }))
 		this.register('query.script', (gw, ctx, p) => gw.executeScript(ctx, { script: p.script, data: p.data, options: p.options }))
-		// the queries of the projects of the application (docs/NAMED_QUERIES.md)
+		// the queries of the projects (docs/NAMED_QUERIES.md)
 		this.register('queries.list', (gw, ctx) => gw.queries(ctx))
 		this.register('queries.execute', (gw, ctx, p) => gw.query(ctx, text(p, 'name'), { data: p.data, options: p.options }))
 		// a write that waits for a person (docs/MUTATION_APPROVAL.md)

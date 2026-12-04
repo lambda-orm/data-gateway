@@ -9,8 +9,9 @@ const PROPERTY_TYPES = ['string', 'text', 'integer', 'decimal', 'number', 'boole
 
 /**
  * A lambdaORM.yaml checked as the gateway would load it, without connecting nor running anything of it: the YAML (each
- * error at its line), the shape, and λORM completing the schema (extends, relations, mappings). application.start and
- * the listeners are left out: they are code of the schema, and validating must not run it.
+ * error at its line), the shape, and λORM completing the schema (extends, relations, mappings). The application is left
+ * out: its projects are code of the schema (tasks, listeners, functions), validating must not run it, and their files
+ * are next to the schema, not in this text; λORM checks them when the gateway loads the schema.
  */
 export class LambdaSchemaValidator implements SchemaValidatorPort {
 	// eslint-disable-next-line no-useless-constructor

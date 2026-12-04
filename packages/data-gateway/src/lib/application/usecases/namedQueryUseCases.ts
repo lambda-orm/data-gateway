@@ -6,7 +6,7 @@ import { OrmQueryPort } from '../ports/output/ormPorts'
 import { QueryUseCases } from './queryUseCases'
 import { readEntities, RelatedEntity } from '../../domain/query/readEntities'
 
-/** A query of a project of the application as who calls sees it, by its full name <project>.<query>: never its text (docs/NAMED_QUERIES.md §2) */
+/** A query of the projects (<project>.<query>) as who calls sees it: never its text (docs/NAMED_QUERIES.md §2) */
 export interface NamedQueryInfo {
 	name: string
 	description?: string
@@ -27,7 +27,7 @@ export interface NamedQueryLimits {
 export interface NamedQueryRequest { data?: unknown, options?: unknown }
 
 /**
- * The queries of the projects of the application (docs/NAMED_QUERIES.md), by their full name <project>.<query>: listed with their parameters and their model,
+ * The queries of the application with a name (docs/NAMED_QUERIES.md): listed with their parameters and their model,
  * run by their name. Each in the view of who calls (one that uses what its view excludes is not listed); run as
  * execute (its permissions, its audit, with its name), within its limits.
  */

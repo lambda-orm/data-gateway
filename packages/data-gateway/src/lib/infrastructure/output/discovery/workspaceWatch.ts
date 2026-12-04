@@ -1,10 +1,9 @@
 import crypto from 'crypto'
 import fs from 'fs'
 import path from 'path'
+import YAML from 'yaml'
 import { WorkspaceFilesPort, WorkspaceWatcherPort } from '../../../application/ports/output/workspacePorts'
 import { LoggerPort } from '../../../application/ports/output/supportPorts'
-import YAML from 'yaml'
-import { projectFilesOf } from '../../../domain/admin/projectFiles'
 
 /**
  * fs.watch, recursive, of each folder. Where the events don't arrive (some mounted volumes) or a folder can't be
@@ -32,28 +31,45 @@ export class FsWorkspaceWatcher implements WorkspaceWatcherPort {
 	}
 }
 
-const hashOf = (file: string): string => {
+const read = (file: string): Buffer | undefined => {
 	try {
-		return crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex')
+		return fs.readFileSync(file)
 	} catch {
-		return ''
+		return undefined
 	}
 }
 
+const hashOf = (file: string): string => {
+	const content = read(file)
+	return content ? crypto.createHash('sha256').update(content).digest('hex') : ''
+}
+
+/**
+ * The files of the projects of a lambdaORM.yaml (application.projects[].file) that are in the workspace: a change in
+ * one of them reloads the schema as one of the lambdaORM.yaml does (λORM ≥ 6, its docs/info/APPLICATION.md)
+ */
+const projectFiles = (workspace: string, schema: Buffer): string[] => {
+	let projects: unknown
+	try {
+		projects = (YAML.parse(schema.toString('utf8')) as any)?.application?.projects
+	} catch {
+		return []
+	}
+	if (!Array.isArray(projects)) return []
+	return projects
+		.map(project => project?.file)
+		.filter((file): file is string => typeof file === 'string' && file !== '' && !/^https?:\/\//.test(file))
+		.map(file => path.resolve(workspace, file))
+}
+
 export class FileWorkspaceFiles implements WorkspaceFilesPort {
-	/** the schema: its lambdaORM.yaml and the files of its projects (λORM ≥ 6): a change of any reloads it */
+	/** schema: the lambdaORM.yaml and the files of its projects; env: the .env */
 	public fingerprint (workspace: string): { schema: string, env: string } {
-		const schemaFile = path.join(workspace, 'lambdaORM.yaml')
-		let projects: string[] = []
-		try {
-			projects = projectFilesOf(YAML.parse(fs.readFileSync(schemaFile, 'utf8'))).map(p => p.file)
-		} catch {
-			// not there, or not YAML: its hash says it
-		}
-		const schema = projects.length
-			? crypto.createHash('sha256').update([hashOf(schemaFile), ...projects.map(f => `${f}:${hashOf(path.join(workspace, f))}`)].join('\n')).digest('hex')
-			: hashOf(schemaFile)
-		return { schema, env: hashOf(path.join(workspace, '.env')) }
+		const file = read(path.join(workspace, 'lambdaORM.yaml'))
+		if (!file) return { schema: '', env: hashOf(path.join(workspace, '.env')) }
+		const hash = crypto.createHash('sha256').update(file)
+		for (const project of projectFiles(workspace, file)) hash.update(`\0${project}\0`).update(read(project) ?? '')
+		return { schema: hash.digest('hex'), env: hashOf(path.join(workspace, '.env')) }
 	}
 
 	public relative (workspace: string, file: string): string | undefined {

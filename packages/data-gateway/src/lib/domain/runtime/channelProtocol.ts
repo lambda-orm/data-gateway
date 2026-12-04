@@ -136,6 +136,8 @@ export const MCP_OPERATIONS = ['listTools', 'callTool', 'listResources', 'listRe
 export const COMMAND_OPERATIONS = [
 	'stages', 'fetch', 'pushSentences', 'push', 'dropSentences', 'drop', 'export', 'import', 'sourceStructure', 'pullSchema', 'pull', 'introspectSchema',
 	'migrations', 'migrateSentences', 'migrate', 'seedFiles', 'seed',
+	// the tests of the functions of the projects (λORM's orm.executeTests)
+	'test',
 	'outboxList', 'outboxRetry',
 	// the tests of the functions of the projects (λORM ≥ 6, orm.executeTests)
 	'functionTests',

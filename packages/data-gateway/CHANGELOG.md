@@ -6,23 +6,15 @@ All notable changes to this project will be documented in this file.
 
 ### Unreleased
 
-With `@lambdaorm/base` 5.1.0 and `@lambdaorm/lib` 6.1.0, the next major (7.0.0). **Breaking:** λORM 6 makes the
-application of a schema a list of **projects** (`application.projects`, λORM's `docs/info/APPLICATION.md`):
-`application.queries`, `listeners`, `start` and `end` are gone (a schema with them doesn't load), and are elements of a
-project (`type: query`, `listener`, `task`).
+With `@lambdaorm/base` 5.1.0 and `@lambdaorm/lib` 6.1.0 (what the gateway found using λORM, core
+`docs/info/FEATURES.md` §31):
 
-- **The named queries are the queries of the projects**, by their full name `<project>.<query>`:
-  `GET /queries`, `POST /queries/Northwind.customersOf`, `queries.execute` on WebSocket, and on MCP the tool
-  `query_<project>__<query>` (`query_Northwind__customersOf`: a tool name has no dots). The limits of
-  `orm.schemas[].queries`, subscriptions to a query and the approvals go by that full name.
-- The workspaces of the repository (`config/northwind`, `config/collections`, the dev seed, the conformance suite, the
-  ilusor-cloud lab) have their queries, listeners and tasks in a project.
-- What λORM 6.1 fixed of what the gateway found (λORM's `docs/info/FEATURES.md` §31): the gateway checks the
-  connections of its sources with `orm.checkConnections`, listens with `orm.onDataChange` and reads the outbox with
-  `orm.outbox`, all on `IOrm` (no casts); its state reads the pages with variables and the nulls with `== null`; a
-  `bulkInsert` of a `text` on PostgreSQL goes with parameters (it went into the sentence without quotes).
-- **The structure of a source** (`GET …/sources/{source}/structure`) says the schema of the database it read
-  (`dbSchema`).
+- The structure of a source (`GET /admin/workspaces/:schema/sources/:source/structure`) has `dbSchema`, the schema of
+  the database that was read (P21); the pull stepper of the IDE shows it.
+- The state of the gateway on λORM keeps its JSON in `text` columns, pages its reads with variables and finds the nulls
+  with `== null`; the outbox and the check of the connections use `IOrm` (`orm.checkConnections`), without casts.
+  With an existing state on MySQL its `VARCHAR` columns widen at the next push; on Oracle a `VARCHAR2` column can't
+  become `CLOB`.
 - **A new project, a new element of one**: `POST /admin/workspaces/{schema}/projects` creates a project in its own file
   (`projects/<name>.yaml`) and its reference in the `lambdaORM.yaml`, and `POST …/project-elements` adds a folder, a
   query, a listener, a task or a function (by its kind) to a project or a folder of it (`PUT` changes one, with the one
@@ -37,11 +29,30 @@ project (`type: query`, `listener`, `task`).
   its results by dialect (each test passed or not, its result or its error); λORM keeps them, and a function is blocked
   until they pass (`application.write`).
 - **The files of the projects** (`application.projects[].file`): `GET` and `PUT /admin/workspaces/{schema}/project-file?file=`
-  read and write the file of a project the `lambdaORM.yaml` declares (`config.read`, `config.write`, the version read
-  as `If-Match`), and the monitor of the workspaces reloads the schema when one of them changes (it watched only the
-  `lambdaORM.yaml` and the `.env`).
+  read and write the file of a project the `lambdaORM.yaml` declares by its path (`config.read`, `config.write`, the
+  version read as `If-Match`), as `…/projects/{name}` does by the name of the project.
 
-The source view, with `@lambdaorm/base` 4.5.0 and `@lambdaorm/lib` 5.4.0 (`docs/SOURCE.md`):
+### 7.0.0 (2026-12-02)
+
+With `@lambdaorm/base` 5.0.0, `@lambdaorm/lib` 6.0.0 and 3xpr 5.5.0: the application made of projects (λORM's
+`docs/info/APPLICATION.md`) and, before them, the source view (`docs/SOURCE.md`, with `@lambdaorm/base` 4.5.0 and
+`@lambdaorm/lib` 5.4.0).
+
+- **Breaking — the queries of the projects:** the named queries are the ones of the projects of the schema
+  (`application.projects`, each in its own file), by their full name `<project>.<query>` (`GET /queries`,
+  `POST /queries/Northwind.categoryByName`, WebSocket, approvals, subscriptions, the audit); on MCP the tool
+  `query_<project>__<query>` (a tool name has no dot). The limits of `orm.schemas[].queries` are by the full name. A
+  schema with `application.queries`, `listeners`, `start` or `end` doesn't load with λORM 6: they are elements of a
+  project.
+- **The command `test`** (`POST /admin/workspaces/{schema}/commands/test`, `config.write`, audited as `stageTest`): the
+  tests of the functions of the projects (λORM's `orm.executeTests`; `functions`: some functions or projects); a
+  function is blocked until they pass.
+- **The files of the projects:** `GET /admin/workspaces/{schema}/projects`, and `GET`/`PUT …/projects/{name}` (its text
+  with its version, `If-Match`, `412`/`428`, checked as λORM checks a project: `422` with its issues), with
+  `config.read`/`config.write`. The monitor reloads a schema when a file of one of its projects changes, as with its
+  lambdaORM.yaml.
+- The schemas of `config/`, `dev/`, the conformance suite and the ilusor lab move their queries, listeners and tasks to
+  project files.
 
 - **The commands of one source:** `fetch`, `push`, `drop`, `pull`, `introspect` and `incorporate` take `source` and
   `entities` (λORM's `QueryOptions.sources`/`entities`): only that source of the stage, and those entities, are read

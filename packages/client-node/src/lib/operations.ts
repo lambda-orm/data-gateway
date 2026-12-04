@@ -125,7 +125,7 @@ export const MCP: Partial<Record<Operation, Route<[string, Args]>>> = {
 	stageImport: a => ['stage_import', { stage: a.stage, data: a.data }],
 	version: () => ['gateway_version', {}],
 	health: () => ['gateway_health', {}],
-	// a query of a project <project>.<query> is the tool query_<project>__<query>, its parameters as its arguments
+	// a named query is the tool query_<project>__<query> (a tool name has no dot), its parameters as its arguments
 	query: a => [`query_${String(a.name).replace(/\./g, '__')}`, a.data ?? {}],
 	approval: a => ['approval_status', { id: a.id }]
 }
@@ -133,7 +133,7 @@ export const MCP: Partial<Record<Operation, Route<[string, Args]>>> = {
 /** where an operation that a transport doesn't have can be found */
 export const WHERE: Partial<Record<Operation, string>> = {
 	whoami: 'use an http(s):// connection',
-	queries: 'use an http(s):// or ws(s):// connection (on MCP they are the tools query_<project>__<query> of tools/list)',
+	queries: 'use an http(s):// or ws(s):// connection (on MCP they are the tools query_<name> of tools/list)',
 	subscribeEntity: 'use a ws(s):// connection (or the SSE of GET /subscribe)',
 	subscribeQuery: 'use a ws(s):// connection (or the SSE of GET /subscribe)',
 	unsubscribe: 'use a ws(s):// connection'

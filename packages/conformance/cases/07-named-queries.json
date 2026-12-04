@@ -1,6 +1,6 @@
 [
 	{
-		"name": "named queries: listed with their parameters, never their text",
+		"name": "named queries: the ones of the projects (<project>.<query>), listed with their parameters, never their text",
 		"transports": ["http", "ws"],
 		"operation": "queries",
 		"expect": { "match": [

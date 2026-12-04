@@ -106,8 +106,8 @@ const MCP = {
 	stageExport: a => ['stage_export', { stage: a.stage }],
 	version: () => ['gateway_version', {}],
 	health: () => ['gateway_health', {}],
-	// a query of a project <project>.<query> is the tool query_<project>__<query> (MCP has no list of them: they are in
-	// tools/list, and a tool name has no dots)
+	// a named query is the tool query_<project>__<query> (a tool name has no dot; MCP has no list of them: they are in
+	// tools/list)
 	query: a => [`query_${String(a.name).replace(/\./g, '__')}`, a.data ?? {}]
 }
 

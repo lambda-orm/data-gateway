@@ -41,10 +41,10 @@ class FakeAdmin implements AdminApiPort {
 		this.version = `v${Number(this.version.slice(1)) + 1}`
 		return { version: this.version, issues: [] }
 	}
-	public projects: Record<string, { text: string, version: string }> = {}
+	public projectTexts: Record<string, { text: string, version: string }> = {}
 	async projectFile (schema: string, file: string) {
 		this.calls.push(`read project ${schema} ${file}`)
-		const found = this.projects[file]
+		const found = this.projectTexts[file]
 		if (!found) throw status(404, `${file} is not the file of a project`)
 		return { path: file, project: 'Crm', ...found }
 	}
@@ -56,10 +56,10 @@ class FakeAdmin implements AdminApiPort {
 
 	async writeProjectFile (schema: string, file: string, text: string, version: string) {
 		this.calls.push(`write project ${schema} ${file} ${version}`)
-		const found = this.projects[file]
+		const found = this.projectTexts[file]
 		if (found.version !== version) throw status(412, 'changed', found)
-		this.projects[file] = { text, version: `v${Number(version.slice(1)) + 1}` }
-		return { path: file, version: this.projects[file].version }
+		this.projectTexts[file] = { text, version: `v${Number(version.slice(1)) + 1}` }
+		return { path: file, version: this.projectTexts[file].version }
 	}
 
 	async expressionLanguage () {
@@ -118,7 +118,7 @@ class FakeAdmin implements AdminApiPort {
 	async putItems (_items: any[]): Promise<{ items: { id: string, version: string }[] }> { return { items: [] } }
 	async removeItems (_ids: string[]): Promise<{ removed: string[] }> { return { removed: [] } }
 	public jobList: any[] = []
-	async commands () { return { stages: ['default', 'test'], can: { version: true, fetch: true, export: true, push: true, drop: true, import: true, pull: true, introspect: true, incorporate: true, migrations: true, migrate: true, seed: true } } }
+	async commands () { return { stages: ['default', 'test'], can: { version: true, fetch: true, export: true, push: true, drop: true, import: true, pull: true, introspect: true, incorporate: true, migrations: true, migrate: true, seed: true, test: true } } }
 	async previewCommand (_schema: string, command: any, body: any): Promise<any> {
 		this.calls.push(`preview ${command} ${body.stage}`)
 		if (command === 'pull') return { previewId: 'p-pull', command, stage: 'default', expiresAt: 'later', diff: { added: 2, removed: 0, hunks: [{ oldStart: 3, newStart: 3, lines: [{ op: ' ', text: '  entities:' }, { op: '+', text: '  - name: Suppliers' }, { op: '+', text: '    primaryKey: [id]' }] }] } }
@@ -137,7 +137,11 @@ class FakeAdmin implements AdminApiPort {
 			{ version: '261125120000', source: 'main', status: 'applied', time: '2026-11-25T12:00:00Z', actor: { credential: 'admin' } },
 			{ version: '261124090000', source: 'main', status: 'applied', time: '2026-11-24T09:00:00Z' }
 		]
-		const result = command === 'fetch' ? [{ name: 'default', entities: [] }] : command === 'migrations' ? migrations : []
+		const tests = [
+			{ function: 'Crm.fullName', dialect: '3xpr', passed: true, date: '2026-12-02', tests: [] },
+			{ function: 'Crm.fullName', dialect: 'Oracle', passed: false, date: '2026-12-02', error: 'simpleName: ORA-00909', tests: [] }
+		]
+		const result = command === 'fetch' ? [{ name: 'default', entities: [] }] : command === 'migrations' ? migrations : command === 'test' ? tests : []
 		const job = { id: `j${this.jobList.length + 1}`, schema: 'northwind/v1', command, stage: body.stage, status: 'done', credential: 'admin', startedAt: new Date().toISOString(), result }
 		this.jobList.unshift(job)
 		return job
@@ -244,7 +248,7 @@ describe('the files of the projects (λORM ≥ 6)', () => {
 	test('in infrastructure › config, after the lambdaORM.yaml: one for each project in its file; read, then Edit and Save with its version', async () => {
 		const admin = new FakeAdmin()
 		admin.text = 'domain: {}\napplication:\n  projects:\n    - { name: Crm, file: projects/crm.yaml }\n    - { name: Inline, content: [] }\n'
-		admin.projects['projects/crm.yaml'] = { text: 'name: Crm\ncontent: []\n', version: 'v1' }
+		admin.projectTexts['projects/crm.yaml'] = { text: 'name: Crm\ncontent: []\n', version: 'v1' }
 		show(admin)
 		await waitFor(() => expect(row('projects/crm.yaml')).toBeTruthy())
 		const level = (n: number) => screen.getAllByRole('treeitem').filter(r => r.getAttribute('aria-level') === String(n)).map(r => r.querySelector('.lw-tree-label')?.textContent)
@@ -258,7 +262,7 @@ describe('the files of the projects (λORM ≥ 6)', () => {
 		fireEvent.change(screen.getByLabelText('projects/crm.yaml', { selector: 'textarea' }), { target: { value: 'name: Crm\ncontent:\n  - { name: byName, type: query, body: Customers }\n' } })
 		fireEvent.click(screen.getByRole('button', { name: 'Save' }))
 		await waitFor(() => expect(admin.calls).toContain('write project northwind/v1 projects/crm.yaml v1'))
-		expect(admin.projects['projects/crm.yaml'].text).toContain('byName')
+		expect(admin.projectTexts['projects/crm.yaml'].text).toContain('byName')
 		expect(screen.getByRole('button', { name: 'Edit' })).toBeTruthy()
 	})
 })
@@ -267,7 +271,7 @@ describe('the projects of the application in the tree (λORM ≥ 6)', () => {
 	test('application unfolds into its projects, each one into its folders and elements; + of the application, a new project', async () => {
 		const admin = new FakeAdmin()
 		admin.text = 'domain: {}\napplication:\n  projects:\n    - { name: Crm, file: projects/crm.yaml }\n    - name: Inline\n      content:\n        - { name: all, type: query, body: Customers }\n'
-		admin.projects['projects/crm.yaml'] = { text: 'name: Crm\ncontent:\n  - name: Customers\n    type: folder\n    content:\n      - { name: byName, type: query, body: Customers }\n  - { name: warm, type: task, on: start, expression: x }\n', version: 'v1' }
+		admin.projectTexts['projects/crm.yaml'] = { text: 'name: Crm\ncontent:\n  - name: Customers\n    type: folder\n    content:\n      - { name: byName, type: query, body: Customers }\n  - { name: warm, type: task, on: start, expression: x }\n', version: 'v1' }
 		show(admin)
 		await waitFor(() => expect(row('application')).toBeTruthy())
 		// its + : a new project, in its own file
@@ -292,7 +296,7 @@ describe('the projects of the application in the tree (λORM ≥ 6)', () => {
 		}
 		const admin = new FakeAdmin()
 		admin.text = 'domain:\n  entities:\n    - { name: Persons, properties: [ { name: first, type: string } ] }\napplication:\n  projects:\n    - { name: Crm, file: projects/crm.yaml }\n'
-		admin.projects['projects/crm.yaml'] = { text: 'name: Crm\ncontent:\n  - name: People\n    type: folder\n    content:\n      - name: fullName\n        type: dialectFunction\n        signature: "fullName(p:Persons):string"\n        dialects: { base: p.first, PostgreSQL: "" }\n        tests: [ { name: one, execute: x, expected: y } ]\n  - { name: all, type: query, body: Persons }\n', version: 'v1' }
+		admin.projectTexts['projects/crm.yaml'] = { text: 'name: Crm\ncontent:\n  - name: People\n    type: folder\n    content:\n      - name: fullName\n        type: dialectFunction\n        signature: "fullName(p:Persons):string"\n        dialects: { base: p.first, PostgreSQL: "" }\n        tests: [ { name: one, execute: x, expected: y } ]\n  - { name: all, type: query, body: Persons }\n', version: 'v1' }
 		render(<Workspace api={new Broken()} admin={admin} store={new MemoryWorkspaceStore([], true)} history={false} locale="en" refreshMs={0} />)
 		// a row of crm (after its row: northwind/v1 has the same ones)
 		const starting = (text: string) => {
@@ -332,7 +336,7 @@ describe('the projects of the application in the tree (λORM ≥ 6)', () => {
 	test('+ of a project or a folder: a folder, a query, a listener, a task or a function by its kind; its name and description, then its form in a tab, created by its Create', async () => {
 		const admin = new FakeAdmin()
 		admin.text = 'domain: {}\napplication:\n  projects:\n    - { name: Crm, file: projects/crm.yaml }\n'
-		admin.projects['projects/crm.yaml'] = { text: 'name: Crm\ncontent:\n  - { name: Customers, type: folder, content: [] }\n', version: 'v1' }
+		admin.projectTexts['projects/crm.yaml'] = { text: 'name: Crm\ncontent:\n  - { name: Customers, type: folder, content: [] }\n', version: 'v1' }
 		show(admin)
 		await waitFor(() => expect(row('application')).toBeTruthy())
 		unfold(row('application'))
@@ -360,7 +364,7 @@ describe('the projects of the application in the tree (λORM ≥ 6)', () => {
 	test('an element of the tree opens its form, read only; Edit and Save change it with the one read', async () => {
 		const admin = new FakeAdmin()
 		admin.text = 'domain: {}\napplication:\n  projects:\n    - { name: Crm, file: projects/crm.yaml }\n'
-		admin.projects['projects/crm.yaml'] = { text: 'name: Crm\ncontent:\n  - { name: warm, type: task, on: start, expression: console("a") }\n', version: 'v1' }
+		admin.projectTexts['projects/crm.yaml'] = { text: 'name: Crm\ncontent:\n  - { name: warm, type: task, on: start, expression: console("a") }\n', version: 'v1' }
 		show(admin)
 		await waitFor(() => expect(row('application')).toBeTruthy())
 		unfold(row('application'))
@@ -590,6 +594,18 @@ describe('the commands of a workspace', () => {
 		expect(screen.getByText('main · 261125120000')).toBeTruthy()
 		fireEvent.click(screen.getByRole('button', { name: 'Run migrate' }))
 		await waitFor(() => expect(admin.calls).toContain('run migrate default p-migrate'))
+	})
+
+	test('test runs the tests of the functions of the projects: each function on each dialect, with its error', async () => {
+		const admin = new FakeAdmin()
+		await openCommands(admin)
+		fireEvent.click(await screen.findByRole('button', { name: 'test' }))
+		const table = await screen.findByRole('table', { name: 'tests' })
+		expect([...table.querySelectorAll('tbody tr')].map(tr => [...tr.children].map(td => td.textContent))).toEqual([
+			['Crm.fullName', '3xpr', 'passed'],
+			['Crm.fullName', 'Oracle', 'failed: simpleName: ORA-00909']
+		])
+		expect(admin.calls).toContain('run test default')
 	})
 
 	test('seed shows its files and runs that', async () => {
@@ -986,6 +1002,17 @@ describe('the schema as forms', () => {
 		})
 	})
 
+	test('a mapping extends several mappings (λORM ≥ 5): a list, as the extends of an entity', async () => {
+		const admin = new FakeAdmin()
+		await openForms(admin)
+		fireEvent.click(row('infrastructure'))
+		fireEvent.click(within(await rowSoon('Mappings')).getByRole('button', { name: 'New in Mappings' }))
+		fireEvent.change(screen.getByLabelText('name'), { target: { value: 'crm' } })
+		fireEvent.change(screen.getByLabelText('extends'), { target: { value: 'postal, geo' } })
+		fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+		await waitFor(() => expect(admin.patches[0]).toEqual({ op: 'add', at: ['infrastructure', 'mappings'], value: { name: 'crm', extends: ['postal', 'geo'] } }))
+	})
+
 	test('a new source, a rename, and a remove that first says who uses the element', async () => {
 		const admin = new FakeAdmin()
 		await openForms(admin)
@@ -1236,7 +1263,7 @@ describe('where the workspace was', () => {
 		const session = new MemorySession({ version: 1, tabs: [], expanded: ['s:northwind/v1', 'app:northwind/v1', 'app:Crm:northwind/v1'], collapsed: false })
 		const admin = new FakeAdmin()
 		admin.text = 'domain: {}\napplication:\n  projects:\n    - { name: Crm, file: projects/crm.yaml }\n'
-		admin.projects['projects/crm.yaml'] = { text: 'name: Crm\ncontent:\n  - { name: fullName, type: query, body: Customers }\n', version: 'v1' }
+		admin.projectTexts['projects/crm.yaml'] = { text: 'name: Crm\ncontent:\n  - { name: fullName, type: query, body: Customers }\n', version: 'v1' }
 		render(<Workspace api={new FakeApi()} admin={admin} session={session} store={new MemoryWorkspaceStore([], true)} history={false} locale="en" refreshMs={0} />)
 		await waitFor(() => expect(findRow('fullName')).toBeTruthy())
 		expect(findRow('Loading…')).toBeFalsy()

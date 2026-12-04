@@ -42,11 +42,9 @@ export class LambdaOrmAdapter implements OrmQueryPort, OrmScriptPort, OrmSchemaP
 				`${variables.join(', ')}, which ${several ? 'are' : 'is'} not set: give ${several ? 'them' : 'it'} in orm.schemas[].env of ` +
 				'data-gateway.config.yaml, or in the environment of the gateway')
 		}
-		const names = sources.filter(s => s.connection !== undefined && s.connection !== null && s.connection !== '').map(s => s.name)
-		if (!names.length) return
-		// λORM opens and releases one of each (orm.checkConnections, lib ≥ 6.1): the first that failed stops the start
-		const failed = (await this.orm.checkConnections({ sources: names, timeout: timeoutMs })).find(c => !c.ok)
-		if (failed) throw new Error(`source "${failed.source}": ${failed.error ?? 'it did not open'}`)
+		// a connection of each source, all at once: the first that fails, in the order of the schema
+		const failed = (await this.orm.checkConnections({ timeout: timeoutMs })).find(p => !p.ok)
+		if (failed) throw new Error(`source "${failed.source}": ${failed.error}`)
 	}
 
 	public async end (): Promise<void> {
@@ -153,6 +151,7 @@ export class LambdaOrmAdapter implements OrmQueryPort, OrmScriptPort, OrmSchemaP
 
 	public seedFiles (stage: string) { return this.orm.stage.seed({ stage }).files() }
 	public seed (stage: string, actor?: Actor) { return this.orm.stage.seed({ stage, actor }).execute() as Promise<unknown[]> }
+	public tests (stage: string, functions?: string[]) { return this.orm.executeTests({ stage, ...(functions ? { functions } : {}) }) as Promise<unknown[]> }
 	public dropSentences (stage: string, scope?: StageScope) { return this.orm.stage.drop({ stage, ...scope }).sentence() as Promise<unknown[]> }
 	public drop (stage: string, force: boolean, actor?: Actor, scope?: StageScope) { return this.orm.stage.drop({ stage, tryAllCan: force, actor, ...scope }).execute() as Promise<unknown[]> }
 
@@ -163,8 +162,9 @@ export class LambdaOrmAdapter implements OrmQueryPort, OrmScriptPort, OrmSchemaP
 	public async sourceStructure (stage: string, source: string): Promise<SourceStructure> {
 		const { dialect, mapping } = (this.infrastructure()?.sources ?? []).find((s: { name: string }) => s.name === source) ?? {}
 		const mappings = JSON.parse(JSON.stringify(await this.orm.stage.read({ stage, sources: [source] }))) as { name: string, dbSchema?: string, entities?: unknown[] }[]
-		const read = mappings.find(m => m.name === mapping) ?? mappings[0]
-		return { source, dialect, mapping, ...(read?.dbSchema ? { dbSchema: read.dbSchema } : {}), entities: mappings.find(m => m.name === mapping)?.entities ?? mappings.flatMap(m => m.entities ?? []) }
+		const read = mappings.find(m => m.name === mapping)
+		const dbSchema = read?.dbSchema ?? mappings.find(m => m.dbSchema)?.dbSchema
+		return { source, dialect, mapping, ...(dbSchema ? { dbSchema } : {}), entities: read?.entities ?? mappings.flatMap(m => m.entities ?? []) }
 	}
 
 	/** The schema as written (variables unsolved): λORM's preview of pull is a copy of it */

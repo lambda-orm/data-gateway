@@ -2,8 +2,9 @@
 
 > **Estado (2026-11-26): decisiones de §8 cerradas (las recomendadas, el usuario); fases 1 a 4 hechas** (rama
 > `feature/gateway-state`). Lo que cambió respecto del diseño:
-> - **SQLite sigue en `node:sqlite`, no en λORM.** El dialecto SQLjs de λORM tiene la base en memoria y la escribe al
->   archivo solo al cerrar el pool: una caída pierde lo de la corrida y dos workers se pisan. `SqlLite` está en el enum
+> - **SQLite sigue en `node:sqlite`, no en λORM.** El dialecto SQLjs de λORM tiene la base en memoria; hasta
+>   `@lambdaorm/lib` 6.1.0 la escribía al archivo solo al cerrar el pool (desde 6.1.0, después de cada escritura y de
+>   cada commit), pero cada proceso sigue con su copia en memoria: dos workers se pisan. `SqlLite` está en el enum
 >   de λORM sin adaptador. Con `dialect: SQLite` la gateway usa `node:sqlite` (durable, seguro entre procesos); con
 >   PostgreSQL (o MySQL, MariaDB, SqlServer, Oracle), el schema de sistema por λORM. Cuando core tenga un SQLite nativo,
 >   SQLite puede pasar también por λORM (§7 de el `PENDINGS.md` de entonces (historial de git)).

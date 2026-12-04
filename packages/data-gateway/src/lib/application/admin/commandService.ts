@@ -12,9 +12,9 @@ import { ClockPort, LoggerPort } from '../ports/output/supportPorts'
 import { SCHEMA_FILE } from './adminService'
 
 /** The commands of the CLI the gateway runs (docs/DATA_GATEWAY_ADMIN_PLAN.md §4); build comes later */
-export type CommandName = 'version' | 'fetch' | 'export' | 'push' | 'drop' | 'import' | 'pull' | 'introspect' | 'incorporate' | 'migrations' | 'migrate' | 'seed'
+export type CommandName = 'version' | 'fetch' | 'export' | 'push' | 'drop' | 'import' | 'pull' | 'introspect' | 'incorporate' | 'migrations' | 'migrate' | 'seed' | 'test'
 
-const COMMANDS: CommandName[] = ['version', 'fetch', 'export', 'push', 'drop', 'import', 'pull', 'introspect', 'incorporate', 'migrations', 'migrate', 'seed']
+const COMMANDS: CommandName[] = ['version', 'fetch', 'export', 'push', 'drop', 'import', 'pull', 'introspect', 'incorporate', 'migrations', 'migrate', 'seed', 'test']
 
 /** The ones that change the databases or the schema: they run only the preview they were shown */
 const PREVIEWED: CommandName[] = ['push', 'drop', 'import', 'pull', 'introspect', 'incorporate', 'migrate', 'seed']
@@ -35,7 +35,9 @@ const PERMISSION: Record<CommandName, Permission> = {
 	incorporate: 'config.write',
 	migrations: 'read',
 	migrate: 'ddl',
-	seed: 'stage.import'
+	seed: 'stage.import',
+	// the tests of the functions of the projects: their results decide which functions can be used
+	test: 'config.write'
 }
 
 /** The ones that run on some sources or entities of the stage (docs/SOURCE.md §7) */
@@ -345,7 +347,7 @@ export class CommandService {
 	 * Starts a command: version answers at once; the others are a job (its id, to ask for it). A command that changes
 	 * the databases runs the preview it names, if the schema didn't change since.
 	 */
-	public async run (principal: Principal, path: string, command: string, request: { stage?: unknown, previewId?: unknown, force?: unknown, save?: unknown, allowDestructive?: unknown, source?: unknown, entities?: unknown }): Promise<Job | Record<string, unknown>> {
+	public async run (principal: Principal, path: string, command: string, request: { stage?: unknown, previewId?: unknown, force?: unknown, save?: unknown, allowDestructive?: unknown, source?: unknown, entities?: unknown, functions?: unknown }): Promise<Job | Record<string, unknown>> {
 		principal = this.in(principal, path)
 		if (!isCommand(command)) throw notFound(`no command "${command}" (${COMMANDS.join(', ')})`)
 		this.requireCommand(principal, command)
@@ -399,6 +401,8 @@ export class CommandService {
 		const allowDestructive = request.allowDestructive === true
 		const args = command === 'import'
 			? [stage, data]
+			: command === 'test'
+				? [stage, request.functions]
 			: command === 'migrate'
 				? [stage, version, allowDestructive]
 				: command === 'push'

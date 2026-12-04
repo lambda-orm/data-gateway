@@ -19,6 +19,11 @@ export interface SchemaEditorProps {
 	locale?: string
 	/** a change not saved yet: the tab shows it */
 	onDirty?: (dirty: boolean) => void
+	/**
+	 * the file of a project of the application (λORM ≥ 6) instead of the lambdaORM.yaml: read and written by its name,
+	 * checked by the gateway when it is saved (422 with its issues)
+	 */
+	project?: string
 }
 
 /** The issues as marks in the text: the whole line when the column is not known */
@@ -38,7 +43,7 @@ const statusOf = (error: any): number | undefined => typeof error?.status === 'n
  * saved (Ctrl+S) with the version read, and when someone else saved another version, both side by side to choose. A
  * version the gateway serves now is read again: taken as is when there is nothing unsaved, offered when there is.
  */
-export const SchemaEditor: React.FC<SchemaEditorProps> = ({ admin, schema, writable, revision, pending, theme = 'light', locale, onDirty }) => {
+export const SchemaEditor: React.FC<SchemaEditorProps> = ({ admin, schema, writable, revision, pending, theme = 'light', locale, onDirty, project }) => {
 	const m = adminMessagesOf(locale)
 	const [base, setBase] = useState<{ text: string, version: string }>()
 	const [draft, setDraft] = useState('')
@@ -57,7 +62,7 @@ export const SchemaEditor: React.FC<SchemaEditorProps> = ({ admin, schema, writa
 
 	const load = useCallback(async (initial: boolean) => {
 		try {
-			const file = await admin.readSchema(schema)
+			const file = project !== undefined ? await admin.projectContent!(schema, project) : await admin.readSchema(schema)
 			const { base, draft } = state.current
 			if (initial || base === undefined) {
 				setBase(file)
@@ -75,7 +80,7 @@ export const SchemaEditor: React.FC<SchemaEditorProps> = ({ admin, schema, writa
 		} catch (e: any) {
 			setError(e?.message ?? String(e))
 		}
-	}, [admin, schema])
+	}, [admin, schema, project])
 
 	useEffect(() => { load(true) }, [load])
 	// the gateway serves another version: read it again
@@ -86,9 +91,9 @@ export const SchemaEditor: React.FC<SchemaEditorProps> = ({ admin, schema, writa
 		load(false)
 	}, [revision, load])
 
-	// validated while typed (not on every key)
+	// validated while typed (not on every key); a project, when it is saved
 	useEffect(() => {
-		if (base === undefined) return
+		if (base === undefined || project !== undefined) return
 		const timer = setTimeout(() => {
 			admin.validate(draft).then(result => setIssues(result.issues), () => undefined)
 		}, 400)
@@ -103,7 +108,9 @@ export const SchemaEditor: React.FC<SchemaEditorProps> = ({ admin, schema, writa
 		setSaving(true)
 		setError(undefined)
 		try {
-			const result = await admin.writeSchema(schema, draft, over ?? base.version)
+			const result = project !== undefined
+				? { ...await admin.writeProject!(schema, project, draft, over ?? base.version), issues: [] }
+				: await admin.writeSchema(schema, draft, over ?? base.version)
 			setBase({ text: draft, version: result.version })
 			setIssues(result.issues)
 			setTheirs(undefined)
@@ -127,6 +134,7 @@ export const SchemaEditor: React.FC<SchemaEditorProps> = ({ admin, schema, writa
 		setTheirs(undefined)
 	}
 
+	const title = project !== undefined ? format(m.projectFile, { name: project }) : m.schemaFile
 	const errors = issues.filter(i => i.severity === 'error').length
 	const warnings = issues.length - errors
 	const keys = (e: React.KeyboardEvent) => {
@@ -137,9 +145,9 @@ export const SchemaEditor: React.FC<SchemaEditorProps> = ({ admin, schema, writa
 	}
 
 	return (
-		<section className="lw-schema-editor" aria-label={`${m.schemaFile} — ${schema || '/'}`} onKeyDownCapture={keys}>
+		<section className="lw-schema-editor" aria-label={`${title} — ${schema || '/'}`} onKeyDownCapture={keys}>
 			<div className="lw-toolbar">
-				<strong>{m.schemaFile}</strong>
+				<strong>{title}</strong>
 				<span className={`lw-type ${errors ? 'lw-error-text' : ''}`} role="status">
 					{base === undefined ? '' : errors ? format(m.errorsCount, { n: errors }) : warnings ? format(m.warningsCount, { n: warnings }) : m.noIssues}
 				</span>
@@ -177,7 +185,7 @@ export const SchemaEditor: React.FC<SchemaEditorProps> = ({ admin, schema, writa
 				</div>
 			)}
 			{base !== undefined && !theirs && (
-				<CodeEditor key={editing ? 'editing' : 'reading'} value={draft} onChange={setDraft} language="yaml" locale={locale} readOnly={!writable || !editing} markers={markersOf(issues)} height="fill" theme={theme} ariaLabel={m.schemaFile} completion={schemaCompletions} />
+				<CodeEditor key={editing ? 'editing' : 'reading'} value={draft} onChange={setDraft} language="yaml" locale={locale} readOnly={!writable || !editing} markers={markersOf(issues)} height="fill" theme={theme} ariaLabel={title} completion={project !== undefined ? undefined : schemaCompletions} />
 			)}
 			{!error && issues.length > 0 && (
 				<ul className="lw-issues">

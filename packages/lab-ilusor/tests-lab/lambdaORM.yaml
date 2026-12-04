@@ -347,12 +347,4 @@ infrastructure:
 application:
   projects:
     - name: Ilusor
-      content:
-        # Ilusor's Installations.AddFile: the service only inserts the file; the listener moves
-        # the installation's lastEventAt (L10, L11).
-        - name: installationFileTouchesInstallation
-          type: listener
-          on: [insert]
-          condition: entity == "InstallationFiles"
-          after: >-
-            orm.execute("Installations.update(p => ({ lastEventAt: at })).filter(p => p.id == id)", { id: data.installationId, at: data.uploadedAt })
+      file: projects/ilusor.yaml

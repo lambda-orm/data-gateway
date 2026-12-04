@@ -1,6 +1,6 @@
 // What the source view (docs/SOURCE.md) needs of λORM on a database made outside it, with a sparse mapping: found missing
-// in @lambdaorm/lib 5.1 (C1–C7), 5.3 (C8, C9) and 5.4 (C10), fixed in core and released in 5.2, 5.4 and 6.1 (core
-// docs/info/FEATURES.md §25, §28 and §31). Kept as the gateway's own check of what it relies on. On a real PostgreSQL: DATA_GATEWAY_TEST_POSTGRES (see commands.test.ts);
+// in @lambdaorm/lib 5.1 (C1–C7) and 5.3 (C8, C9), fixed in core and released in 5.2 and 5.4 (core docs/info/FEATURES.md
+// §25 and §28). Kept as the gateway's own check of what it relies on. On a real PostgreSQL: DATA_GATEWAY_TEST_POSTGRES (see commands.test.ts);
 // skipped without it.
 import { Orm } from '@lambdaorm/lib'
 import { Client } from 'pg'
@@ -153,7 +153,7 @@ const POSTGRES = process.env.DATA_GATEWAY_TEST_POSTGRES
 	})
 
 	// C10: the structure of a source says which schema of the database it read (P21 of docs/SOURCE.md: the schema is part
-	// of the connection of the source); read() gives it to each mapping (lib 6.1)
+	// of the connection of the source)
 	test('C10 read: which schema of the database it read', async () => {
 		const [mapping] = await orm.stage.read({ stage: 'default' }) as any[]
 		expect(mapping.dbSchema).toBe('public')

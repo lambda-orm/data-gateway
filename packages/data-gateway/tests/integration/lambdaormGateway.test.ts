@@ -1,6 +1,6 @@
-// What the gateway needs of λORM beyond the source view, as seen using it: found missing in lib 5.4 (G1–G7), fixed in
-// core and released in lib 6.1 (core docs/info/FEATURES.md §31). Kept as the gateway's own check of what it relies on:
-// on SQLjs in memory, and on PostgreSQL with DATA_GATEWAY_TEST_POSTGRES (see commands.test.ts).
+// What the gateway needs of λORM beyond the source view, as seen using it: on SQLjs in memory, and on PostgreSQL with
+// DATA_GATEWAY_TEST_POSTGRES (see commands.test.ts). G1–G8 and C10 were fixed in core (@lambdaorm/lib 6.1.0, its
+// docs/info/FEATURES.md §31): these tests keep them so.
 import fs from 'fs'
 import os from 'os'
 import path from 'path'
@@ -50,7 +50,7 @@ const SOURCES: [string, () => Promise<{ dialect: string, connection: unknown }>]
 		: [])
 ]
 
-describe.each(SOURCES)('λORM for the gateway on %s', (_dialect, sourceOf) => {
+describe.each(SOURCES)('λORM for the gateway on %s', (dialect, sourceOf) => {
 	let orm: Orm
 	beforeAll(async () => {
 		const source = await sourceOf()
@@ -65,8 +65,8 @@ describe.each(SOURCES)('λORM for the gateway on %s', (_dialect, sourceOf) => {
 	}, 60000)
 	afterAll(() => orm?.end())
 
-	// PostgreSQL's bulkInsert writes a text property into the sentence as it comes, without quotes: it fails, and a value
-	// with SQL in it runs as SQL
+	// PostgreSQL's bulkInsert wrote a text property into the sentence as it came, without quotes: a value with SQL in it
+	// ran as SQL
 	test('G1 bulkInsert of a text property', async () => {
 		await orm.execute('Notes.bulkInsert()', [{ id: 30, body: "it's" }, { id: 31, body: 'b) --' }])
 		const rows = await orm.execute('Notes.filter(p => p.id >= 30 && p.id < 40).sort(p => p.id).map(p => p.body)')
@@ -81,15 +81,13 @@ describe.each(SOURCES)('λORM for the gateway on %s', (_dialect, sourceOf) => {
 		expect(row.body).toBe(body)
 	})
 
-	// the gateway writes the page of a list into the text of the query (outboxDestinations.ts)
 	test('G3 .page() takes variables', async () => {
 		const rows = await orm.execute('Notes.sort(p => p.id).page(page, size)', { page: 1, size: 2 })
 		expect(rows.map((r: any) => r.id)).toEqual([1, 2])
 	})
 
-	// the gateway writes isNull(p.revokedAt) (ormState.ts)
 	test('G4 p.x == null finds the nulls', async () => {
-		const rows = await orm.execute('Notes.filter(p => p.closedAt == null && p.id < 10).sort(p => p.id).map(p => p.id)')
+		const rows = await orm.execute('Notes.filter(p => p.id < 4 && p.closedAt == null).sort(p => p.id).map(p => p.id)')
 		expect(rows.map((r: any) => r.id)).toEqual([1, 3])
 	})
 
@@ -113,7 +111,7 @@ describe.each(SOURCES)('λORM for the gateway on %s', (_dialect, sourceOf) => {
 })
 
 describe('λORM for the gateway on SQLjs with a file', () => {
-	// the gateway's state on SQLjs with { file }: a write must be in the file without waiting for end() (a crash lost it)
+	// the gateway's state on SQLjs with { file }: a write is in the file without waiting for end() (a crash lost it)
 	test('G7 a write is in the file before end()', async () => {
 		const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'lambdaorm-sqljs-')), 'state.sqlite')
 		const orm = new Orm()

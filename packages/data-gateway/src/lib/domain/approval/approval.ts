@@ -28,7 +28,7 @@ export interface Approval {
 	operation: 'execute' | 'executeScript'
 	/** the query (execute) or the script (executeScript) */
 	text: string
-	/** a query of the projects of the application asked for by its name */
+	/** a query of the projects asked for by its name (<project>.<query>) */
 	name?: string
 	data?: unknown
 	options?: Record<string, unknown>
