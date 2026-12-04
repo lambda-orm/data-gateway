@@ -138,6 +138,7 @@ kubectl --kubeconfig .secrets/k3s.kubeconfig -n neondatabase exec -it postgres-0
 | **Contexto** | `k3d-neondatabase` |
 | **Namespace del lab** | `neondatabase`: `postgres-0`, `data-gateway`, `data-gateway-ide`, el Job `postgres-seed` |
 | **Namespace del monitoreo** | `monitoring` (en k9s: `:ns monitoring`) |
+| **Guía** | [`K9S.md`](K9S.md): los comandos para ver los recursos de Postgres, la gateway y el IDE |
 
 ---
 

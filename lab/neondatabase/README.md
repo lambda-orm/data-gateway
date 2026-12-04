@@ -39,6 +39,8 @@ son los mismos; cambian sus values (`helm/values/<destino>/`) y el inventario (`
 | Carpeta / archivo | Qué es |
 | --- | --- |
 | `PLAN.md` | El plan: decisiones, fases, pendientes |
+| `DEPLOY.md` | Los accesos de cada herramienta: direcciones, usuarios y contraseñas del lab |
+| `K9S.md` | k9s: los comandos para ver los recursos de los pods del lab |
 | `terraform/modules/lab-secrets/` | Las credenciales del lab, fijas (DEPLOY.md): la contraseña de Postgres, las keys, la de Grafana |
 | `terraform/envs/k3s/` | El destino `k3s`: el cluster k3d (su kubeconfig en `.secrets/k3s.kubeconfig`) y los secretos; sus salidas |
 | `terraform/envs/{floci,azure}/`, `terraform/modules/{network,aks,keyvault}/` | Por venir (F4, F5) |
