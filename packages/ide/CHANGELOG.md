@@ -1,5 +1,18 @@
 # Changelog
 
+### 1.10.0 (2026-12-04)
+
+- **The query workbench**: its tabs are **Data**, **Options** and **Execute** (it was **Result**). Execute reads
+  **run** | **result** **plan** **metadata** **model** **parameters** **constraints**: **run** (it was **execute**) executes the
+  query and shows its rows in **result**; plan, metadata, model, parameters and constraints
+  are views, each one asks λORM when it is chosen, and **result** shows the rows of the last run again without running
+  it. **parameters** shows the parameters λORM says the query asks for (it still completes the data, without switching
+  to **Data**) (`@lambdaorm/ui`).
+- **A query of a project**: its body completes the model (entities, properties, relations, clauses, functions and the
+  parameters of its signature) with the typings of the schema; its tab **Run** executes it by its name
+  (`POST /{schema}/queries/{name}`) with its parameters and a view; its signature warns, before it is saved, of what
+  λORM 7 refuses (a result type, a namespace that is an entity, an enum or `orm`, unknown types) (`@lambdaorm/ui`).
+
 ### 1.9.0 (2026-12-04)
 
 - A **YAML** editor has a toolbar above it: expand all, collapse all, collapse to a level (1 to 5), undo / redo (when it is edited), find / replace, copy
