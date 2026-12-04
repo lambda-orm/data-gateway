@@ -19,6 +19,9 @@ prometheus:
       limits: { memory: 1536Mi }
 grafana:
   admin: { existingSecret: grafana-admin, userKey: admin-user, passwordKey: admin-password }
+  # a lab: no lock of the user after wrong passwords (Grafana blocks it 5 minutes after 5 failures)
+  grafana.ini:
+    security: { disable_brute_force_login_protection: true }
   ingress:
     enabled: true
     ingressClassName: traefik
