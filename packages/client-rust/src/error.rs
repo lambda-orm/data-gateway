@@ -156,7 +156,7 @@ impl Error {
     pub(crate) fn unsupported(transport: Transport, operation: &str) -> Error {
         let where_ = match operation {
             "whoami" => "use an http(s):// connection",
-            "queries" => "use an http(s):// or ws(s):// connection (on MCP they are the tools query_<name> of tools/list)",
+            "queries" => "use an http(s):// or ws(s):// connection (on MCP they are the tools query_[<namespace>__]<query> of tools/list)",
             "subscribeEntity" | "subscribeQuery" => "use a ws(s):// connection (or the SSE of GET /subscribe)",
             "unsubscribe" | "on" => "use a ws(s):// connection",
             _ => "not on this transport",

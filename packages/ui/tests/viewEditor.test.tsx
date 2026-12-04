@@ -49,10 +49,10 @@ describe('the form of a view', () => {
 		expect(childsOf(ENTITIES, 'Orders')).toEqual(['Lines', 'LineTaxes'])
 	})
 
-	test('read: Entities and Diagram; an entity chosen shows its childs, filter and properties in the grid', async () => {
+	test('read: List and Diagram; an entity chosen shows its childs, filter and properties in the grid', async () => {
 		render(<Harness initial={{ name: 'crm', entities: [{ name: 'Customers', childs: true, filter: 'name != ""', properties: [{ name: '*' }, { name: 'taxId', exclude: true }] }] }} editable={false} seen={[]} />)
-		expect(screen.getByRole('tab', { name: 'Diagram' }).getAttribute('aria-selected')).toBe('true')
-		fireEvent.click(screen.getByRole('tab', { name: 'Entities (1)' }))
+		expect(screen.getByRole('tab', { name: 'Config' }).getAttribute('aria-selected')).toBe('true')
+		fireEvent.click(screen.getByRole('tab', { name: 'List (1)' }))
 		expect(screen.getByRole('cell', { name: 'id, name' })).toBeTruthy()
 		fireEvent.click(screen.getByRole('button', { name: 'Customers' }))
 		expect((within(grid()).getByLabelText('Customers childs') as HTMLInputElement).checked).toBe(true)
@@ -69,7 +69,7 @@ describe('the form of a view', () => {
 	test('edit: an entity added, a property out (excluded, with *), back in, a new one; childs; + childs adds every level', async () => {
 		const seen: any[] = []
 		render(<Harness initial={{ name: 'crm', entities: [] }} editable seen={seen} />)
-		fireEvent.click(screen.getByRole('tab', { name: 'Entities (0)' }))
+		fireEvent.click(screen.getByRole('tab', { name: 'List (0)' }))
 		fireEvent.change(screen.getByLabelText('Add an entity'), { target: { value: 'Customers' } })
 		fireEvent.click(screen.getByRole('button', { name: 'Add an entity' }))
 		expect(seen.at(-1).entities).toEqual([{ name: 'Customers' }])
@@ -143,7 +143,7 @@ describe('the form of a view', () => {
 	test('childs on a pattern (λORM ≥ 5): the children of each entity it finds', async () => {
 		const seen: any[] = []
 		render(<Harness initial={{ name: 'crm', entities: [{ name: 'Ord*' }] }} editable seen={seen} />)
-		fireEvent.click(screen.getByRole('tab', { name: 'Entities (1)' }))
+		fireEvent.click(screen.getByRole('tab', { name: 'List (1)' }))
 		fireEvent.click(screen.getByLabelText('Ord* childs'))
 		expect(seen.at(-1).entities).toEqual([{ name: 'Ord*', childs: true }])
 		fireEvent.click(screen.getByRole('tab', { name: 'Diagram' }))
@@ -191,7 +191,8 @@ describe('the form of a view', () => {
 		view.getBoundingClientRect = () => ({ top: 100 } as DOMRect)
 		Object.defineProperty(window, 'innerHeight', { configurable: true, value: 1000 })
 		fireEvent(window, new Event('resize'))
-		await waitFor(() => expect(view.style.height).toBe('884px'))
+		// down to the bottom, less what goes under it (the padding of its tab) and a pixel
+		await waitFor(() => expect(view.style.height).toBe('891px'))
 		Object.defineProperty(window, 'innerHeight', { configurable: true, value: 300 })
 		fireEvent(window, new Event('resize'))
 		// never less than 320
@@ -200,6 +201,7 @@ describe('the form of a view', () => {
 
 	test('the property grid folds and unfolds, and is resized (its edge dragged, or the arrows on it)', () => {
 		render(<Harness initial={{ name: 'crm', entities: [{ name: 'Customers' }] }} editable={false} seen={[]} />)
+		fireEvent.click(screen.getByRole('tab', { name: 'List (1)' }))
 		const separator = within(grid()).getByRole('separator', { name: /Resize/ })
 		expect(separator.getAttribute('aria-valuenow')).toBe('340')
 		fireEvent.keyDown(separator, { key: 'ArrowLeft' })
@@ -315,5 +317,39 @@ describe('the arrangements of a diagram', () => {
 		fireEvent.click(screen.getByRole('button', { name: 'Arrange' }))
 		fireEvent.click(screen.getByRole('menuitem', { name: '✓ Layers, top to bottom' }))
 		await waitFor(() => expect(saved).toHaveLength(2))
+	})
+})
+
+describe('the tabs of a view and a role: Config, List and Diagram', () => {
+	test('Config: the view in YAML, read only; with Edit its YAML changes the view (its name stays)', async () => {
+		const seen: any[] = []
+		const initial = { name: 'crm', entities: [{ name: 'Customers' }] }
+		const { unmount } = render(<Harness initial={initial} editable={false} seen={seen} />)
+		expect(screen.getAllByRole('tab').map(t => t.textContent)).toEqual(['Config', 'List (1)', 'Diagram'])
+		fireEvent.click(screen.getByRole('tab', { name: 'Config' }))
+		const reading = screen.getByLabelText('Config crm', { selector: 'textarea' }) as HTMLTextAreaElement
+		expect(reading.value).toContain('name: Customers')
+		expect(reading.readOnly).toBe(true)
+		unmount()
+		render(<Harness initial={initial} editable seen={seen} />)
+		fireEvent.click(screen.getByRole('tab', { name: 'Config' }))
+		const editor = screen.getByLabelText('Config crm', { selector: 'textarea' }) as HTMLTextAreaElement
+		expect(editor.readOnly).toBe(false)
+		fireEvent.change(editor, { target: { value: 'name: other\n' } })
+		expect(screen.getByText('The name stays crm: rename it from the tree')).toBeTruthy()
+		expect(seen).toEqual([])
+		fireEvent.change(editor, { target: { value: 'name: crm\npii: mask\nentities:\n  - name: Customers\n  - name: Orders\n' } })
+		expect(seen.at(-1)).toEqual({ name: 'crm', pii: 'mask', entities: [{ name: 'Customers' }, { name: 'Orders' }] })
+		// the other tabs see what was written
+		fireEvent.click(screen.getByRole('tab', { name: 'List (2)' }))
+		expect(screen.getByRole('button', { name: 'Orders' })).toBeTruthy()
+	})
+
+	test('a role: the same tabs, Config, List and Diagram', () => {
+		render(<ViewEditor kind="role" element={{ name: 'auditor', entities: [] }} onChange={() => undefined} editable={false} domainEntities={ENTITIES}
+			api={new DomainApi()} admin={admin} schema="shop" m={adminMessagesOf('en')} layout={rowLayout} />)
+		expect(screen.getAllByRole('tab').map(t => t.textContent)).toEqual(['Config', 'List (0)', 'Diagram'])
+		fireEvent.click(screen.getByRole('tab', { name: 'Config' }))
+		expect((screen.getByLabelText('Config auditor', { selector: 'textarea' }) as HTMLTextAreaElement).value).toContain('name: auditor')
 	})
 })

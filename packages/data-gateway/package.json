@@ -1,6 +1,6 @@
 {
   "name": "@lambdaorm/data-gateway",
-  "version": "7.0.0",
+  "version": "8.0.0",
   "description": "Gateway that exposes the functionality of the λORM library",
   "license": "PolyForm-Noncommercial-1.0.0",
   "engines": {
@@ -30,8 +30,8 @@
   "homepage": "https://github.com/lambda-orm/data-gateway/tree/main/packages/data-gateway#readme",
   "dependencies": {
     "3xpr": "^5.5.0",
-    "@lambdaorm/base": "^5.1.0",
-    "@lambdaorm/lib": "^6.1.0",
+    "@lambdaorm/base": "^6.0.0",
+    "@lambdaorm/lib": "^7.0.0",
     "@modelcontextprotocol/sdk": "1.32.2",
     "@opentelemetry/api": "~1.10.0",
     "@opentelemetry/context-async-hooks": "3.1.1",

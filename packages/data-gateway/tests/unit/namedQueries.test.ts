@@ -1,6 +1,6 @@
-// The queries of the projects of the application (docs/NAMED_QUERIES.md), by their full name <project>.<query>: listed
+// The queries of the projects of the application (docs/NAMED_QUERIES.md), by their full name [<namespace>.]<query>: listed
 // with their parameters and model (never their text) in the view of who calls, run by their name with the permissions
-// and the audit of execute, within their limits; as MCP tools query_<project>__<query>.
+// and the audit of execute, within their limits; as MCP tools query_[<namespace>__]<query>.
 import { ctx, fakeGateway } from '../helpers/fakes'
 import { DataGatewayMcpServer } from '../../src/lib/application/mcp/dataGatewayMcpServer'
 import { ToolCatalog } from '../../src/lib/application/mcp/toolCatalog'
@@ -70,7 +70,7 @@ describe('named queries', () => {
 		expect((await named.list(ctx(['read', 'write']))).map(q => q.name)).toEqual(['Shop.productById', 'Shop.renameProduct'])
 	})
 
-	test('MCP: each one is a tool query_<project>__<query> with its parameters typed; a write only to who writes', async () => {
+	test('MCP: each one is a tool query_[<namespace>__]<query> with its parameters typed; a write only to who writes', async () => {
 		const { gateway, orm } = setup()
 		const mcp = new DataGatewayMcpServer(new ToolCatalog(gatewayTools(gateway)), orm, { name: 'shop', version: '1', pageSize: 100, maxRows: 50 }, undefined, namedQueryTools(gateway))
 		const reader = (await mcp.listTools(ctx(['read']))).items
@@ -111,7 +111,7 @@ describe('the configuration of named queries', () => {
 })
 
 describe('the queries of the projects of a schema', () => {
-	test('the adapter of λORM gives them by their full name, with their body and their description', async () => {
+	test('the adapter of λORM gives them by the name their signature says ([namespace.]name; global without one), with their body and their description', async () => {
 		const orm = new Orm()
 		await orm.init({
 			domain: { entities: [{ name: 'Products', primaryKey: ['id'], properties: [{ name: 'id', type: 'integer' }, { name: 'name' }] }] },
@@ -120,7 +120,7 @@ describe('the queries of the projects of a schema', () => {
 				projects: [{
 					name: 'Shop',
 					content: [
-						{ name: 'Catalog', type: 'folder', content: [{ name: 'productById', type: 'query', description: 'a product by its id', body: 'Products.filter(p => p.id == id)' }] },
+						{ name: 'Catalog', type: 'folder', content: [{ name: 'productById', type: 'query', signature: 'Shop.productById(id:integer)', description: 'a product by its id', body: 'Products.filter(p => p.id == id)' }] },
 						{ name: 'all', type: 'query', body: 'Products' }
 					]
 				}]
@@ -129,14 +129,15 @@ describe('the queries of the projects of a schema', () => {
 		try {
 			expect(new LambdaOrmAdapter(orm).namedQueries()).toEqual([
 				{ name: 'Shop.productById', query: 'Products.filter(p => p.id == id)', description: 'a product by its id' },
-				{ name: 'Shop.all', query: 'Products' }
+				{ name: 'all', query: 'Products' }
 			])
 		} finally {
 			await orm.end()
 		}
 	})
-	test('the name of its MCP tool has no dot: query_<project>__<query>', () => {
+	test('the name of its MCP tool has no dot: query_<namespace>__<query>, query_<query> for a global one', () => {
 		expect(queryToolName('Shop.productById')).toBe('query_Shop__productById')
 		expect(queryToolName('Shop.productById')).toMatch(/^[a-zA-Z0-9_-]{1,64}$/)
+		expect(queryToolName('all')).toBe('query_all')
 	})
 })

@@ -26,12 +26,15 @@ tenga un SQLite nativo ([GATEWAY_STATE.md](../GATEWAY_STATE.md)).
 | # | Qué | Notas |
 | --- | --- | --- |
 | D1 | La generación de código para los clientes de la gateway | El build tiene solo `node` (`@lambdaorm/lib`); `client-node` generaba para `@lambdaorm/client`, que ya no existe. Rever con los clientes de este repo (el de Node tiene `Repository`, `ReadRepository`, `WriteRepository` y los tipos de un modelo) |
+| D2 | Los scripts de los proyectos (λORM 7) en REST, WebSocket y MCP, como las consultas | `orm.executeQuery(nombre)` los corre, pero cada `orm.execute` de un script puede llevar sus propias opciones (la vista…): exponerlos necesita decidir con qué permiso y en qué vista corren, y qué se audita (no se pueden clasificar por su texto como una consulta). Hoy la gateway solo los guarda si pasan sus tests y los prueba (`function-tests`) |
+| D3 | Completar el namespace en la firma (IDE) | El editor de la firma completa los tipos; podría sugerir los namespaces que ya usa la aplicación |
+| D4 | `__` en un namespace | El nombre de la herramienta MCP de una consulta cambia `.` por `__` (`query_geo__near`): un namespace o un nombre con `__` podría dar el mismo nombre de herramienta que otro. Ver si λORM lo prohíbe en el namespace |
 
 ## 4. En curso
 
 | # | Qué | Notas |
 | --- | --- | --- |
-| E1 | La consulta con nombre `companiesByLikeName` del lab ilusor (`packages/lab-ilusor/workspace/ilusor/lambdaORM.yaml`) | Un borrador: `queries` quedó fuera de `application` (que quedó vacío), no es una lista, usa `body` en vez de `query` y su nombre lleva la firma. Arreglarlo y probarlo con el gateway del lab (REST, WebSocket, MCP) |
+| E1 | La consulta con nombre `companiesByLikeName` del lab ilusor (`packages/lab-ilusor/workspace/ilusor/lambdaORM.yaml`) | Un borrador: `queries` quedó fuera de `application`, no es una lista, y su nombre lleva la firma. Con λORM 7 es un elemento `type: query` de un proyecto (el `base`, en `projects/base.yaml`) con `signature: [namespace.]companiesByLikeName(name:string)`. Arreglarlo y probarlo con el gateway del lab (REST, WebSocket, MCP) |
 | E3 | La página de sources de la wiki | El ajuste de C9 (los cuatro idiomas) sin commit en la rama `feature/ide-sources` de lambda-orm/wiki |
 
 ## 5. Ilusor

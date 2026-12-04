@@ -352,7 +352,7 @@ export const SchemaForms: React.FC<SchemaFormsProps> = ({ admin, theme, schema, 
 	// the application section, as YAML: its projects (λORM ≥ 6), each in its file or written here
 	const [appText, setAppText] = useState<string>()
 	const appRead = doc?.application
-	useEffect(() => { if (showApplication && appText === undefined && doc) setAppText(appRead === undefined ? '' : toYaml(appRead)) }, [doc, showApplication])
+	useEffect(() => { if (showApplication && appText === undefined && doc) setAppText(appRead == null ? '' : toYaml(appRead)) }, [doc, showApplication])
 	const saveApplication = () => attempt(async () => {
 		const value = appText?.trim() ? fromYaml(appText) : undefined
 		if (value !== undefined && (typeof value !== 'object' || Array.isArray(value))) throw new Error('application is an object (projects)')
@@ -702,13 +702,13 @@ export const SchemaForms: React.FC<SchemaFormsProps> = ({ admin, theme, schema, 
 							{writable && !editing && <button type="button" className="lw-primary" onClick={() => setEditing(true)}>{m.edit}</button>}
 							{writable && editing && (
 								<>
-									<button type="button" onClick={() => { setEditing(false); setAppText(appRead === undefined ? '' : toYaml(appRead)) }}>{m.cancel}</button>
+									<button type="button" onClick={() => { setEditing(false); setAppText(appRead == null ? '' : toYaml(appRead)) }}>{m.cancel}</button>
 									<button type="button" className="lw-primary" disabled={busy} onClick={saveApplication}>{m.save}</button>
 								</>
 							)}
 						</div>
 						{appText !== undefined && (
-							<CodeEditor key={editing ? 'editing' : 'reading'} value={appText} onChange={setAppText} language="yaml" readOnly={!editable} height={360} ariaLabel={m.application} />
+							<CodeEditor key={editing ? 'editing' : 'reading'} value={appText} onChange={setAppText} language="yaml" locale={locale} readOnly={!editable} height="fill" theme={theme} ariaLabel={m.application} />
 						)}
 						{appText === '' && !editing && <p className="lw-type">{m.empty}</p>}
 					</>

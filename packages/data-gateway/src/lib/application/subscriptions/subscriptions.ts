@@ -20,7 +20,7 @@ interface EntitySubscription {
 
 interface QuerySubscription {
 	kind: 'query'
-	/** the text, or the name of a query of the projects (<project>.<query>) */
+	/** the text, or the name of a query of the projects ([<namespace>.]<query>) */
 	query?: string
 	name?: string
 	data: unknown
@@ -97,7 +97,7 @@ export class ConnectionSubscriptions {
 			authorizeQuery(await this.scoped(), 'execute', classification)
 			reads = readEntities(params.query, classification.entities, await this.gateway.entities(this.ctx) as { name: string, relations?: { name: string, entity: string }[] }[])
 		} else {
-			throw badRequest('ValidationError', 'query (its text) or name (of a query of the projects: <project>.<query>) is required')
+			throw badRequest('ValidationError', 'query (its text) or name (of a query of the projects: [<namespace>.]<query>) is required')
 		}
 		const subscription = this.nextId()
 		const sub: QuerySubscription = {

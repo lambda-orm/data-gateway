@@ -14,6 +14,8 @@ const nameOf = (node: unknown): unknown => isMap(node) ? (node.get('name', true)
 const update = (doc: Document, node: unknown, value: unknown): Node => {
 	if (isPlainObject(value) && isMap(node)) {
 		const map = node as YAMLMap
+		// an empty one written {} that now has objects: in blocks, not all of them in one line
+		if (map.flow && map.items.length === 0 && Object.values(value).some(v => v !== null && typeof v === 'object')) map.flow = false
 		for (const pair of [...map.items]) {
 			const key = isScalar(pair.key) ? pair.key.value : pair.key
 			if (typeof key !== 'string' || !(key in value) || value[key] === undefined) map.items.splice(map.items.indexOf(pair), 1)
@@ -30,6 +32,8 @@ const update = (doc: Document, node: unknown, value: unknown): Node => {
 		const seq = node as YAMLSeq
 		const named = value.every(v => isPlainObject(v) && typeof v.name === 'string')
 		const old = [...seq.items]
+		// an empty one written [] (content: [] of a new project) that now has objects: in blocks, not all of them in one line
+		if (seq.flow && old.length === 0 && value.some(v => v !== null && typeof v === 'object')) seq.flow = false
 		seq.items = value.map((child, i) => {
 			const match = named ? old.find(item => nameOf(item) === (child as any).name) : old[i]
 			return match !== undefined ? update(doc, match, child) : doc.createNode(child)

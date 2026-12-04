@@ -30,7 +30,8 @@ const OPERATIONS: Record<Exclude<CommandOperation, ApprovalOperation>, Operation
 	// it decides which functions of the projects can be used: config.write, as pull
 	test: 'stagePull',
 	outboxList: 'stageFetch',
-	outboxRetry: 'stagePush'
+	outboxRetry: 'stagePush',
+	functionTests: 'stageFetch'
 }
 
 /** The scope of a command: sources of the stage, entities of the model (or tables of the database, by their name) */
@@ -141,6 +142,11 @@ export class CommandUseCases {
 			if (typeof source !== 'string' || !sources.includes(source)) throw badRequest('ValidationError', `"${String(source)}" is not a source of the stage ${stage} (${sources.join(', ')})`)
 			return this.orm.sourceStructure(stage, source)
 		}
+		case 'functionTests': {
+			const functions = args[1]
+			if (functions !== undefined && (!Array.isArray(functions) || functions.some(f => typeof f !== 'string' || !f))) throw badRequest('ValidationError', 'functions is a list of functions or scripts ([namespace.]name: geo.distance), namespaces (geo) or projects (Crm)')
+			return this.orm.functionTests(stage, functions as string[] | undefined)
+		}
 		case 'pullSchema': return this.orm.pullSchema(stage, scopeOf(args[1], stage, sources, true))
 		case 'pull': return this.orm.pull(stage, ctx.principal.actor, scopeOf(args[1], stage, sources, true))
 		case 'introspectSchema': {
@@ -151,9 +157,9 @@ export class CommandUseCases {
 	}
 }
 
-/** the functions a test command runs: full names (Crm.fullName) or projects (Crm); all of them without it */
+/** the functions and scripts a test command runs: by their name ([namespace.]name), their namespace or their project; all of them without it */
 const functionsOf = (value: unknown): string[] | undefined => {
 	if (value === undefined || value === null) return undefined
-	if (!Array.isArray(value) || value.some(p => typeof p !== 'string' || p === '')) throw badRequest('ValidationError', 'functions is a list of functions (Crm.fullName) or projects (Crm)')
+	if (!Array.isArray(value) || value.some(p => typeof p !== 'string' || p === '')) throw badRequest('ValidationError', 'functions is a list of functions or scripts ([namespace.]name: geo.distance), namespaces (geo) or projects (Crm)')
 	return value.length ? value as string[] : undefined
 }

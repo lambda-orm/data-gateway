@@ -96,8 +96,8 @@ func TestRESTRoutes(t *testing.T) {
 	_, _ = c.Schema.Search(ctx, "Products.categ")
 	_, _ = c.Schema.Describe(ctx, []string{"Categories", "Orders"})
 	_, _ = c.Stage.Exists(ctx, "default")
-	_, _ = c.Query(ctx, "byName", map[string]any{"name": "x"}, nil)
-	want := []string{"GET /iot/v1/entities/A%20B", "GET /iot/v1/search?q=Products.categ", "GET /iot/v1/describe?entities=Categories,Orders", "GET /iot/v1/stages/default/exists", "POST /iot/v1/queries/byName"}
+	_, _ = c.Query(ctx, "Crm.byName", map[string]any{"name": "x"}, nil)
+	want := []string{"GET /iot/v1/entities/A%20B", "GET /iot/v1/search?q=Products.categ", "GET /iot/v1/describe?entities=Categories,Orders", "GET /iot/v1/stages/default/exists", "POST /iot/v1/queries/Crm.byName"}
 	for i, w := range want {
 		if got := (*requests)[i].method + " " + (*requests)[i].path; got != w {
 			t.Errorf("%d: %s, want %s", i, got, w)
@@ -184,7 +184,7 @@ func TestMCPHTTP(t *testing.T) {
 				return text(map[string]any{"rows": []int{1, 2}, "truncated": true, "returned": 2, "total": 77})
 			}
 			return text([]map[string]any{{"id": 1}})
-		case "query_byName":
+		case "query_Crm__byName":
 			return text(arguments)
 		}
 		return map[string]any{"isError": true, "content": []map[string]any{{"type": "text", "text": "ExecutionError: duplicate"}},
@@ -203,7 +203,7 @@ func TestMCPHTTP(t *testing.T) {
 	if _, err := c.Execute(ctx, "Products", nil, nil); asError(t, err).Code != CodeTruncated {
 		t.Errorf("truncated: %v", err)
 	}
-	if got, err := c.Query(ctx, "byName", map[string]any{"name": "x"}, nil); err != nil || fmt.Sprint(got) != "map[name:x]" {
+	if got, err := c.Query(ctx, "Crm.byName", map[string]any{"name": "x"}, nil); err != nil || fmt.Sprint(got) != "map[name:x]" {
 		t.Errorf("named query: %v %v", got, err)
 	}
 	_, err = c.Schema.Entities(ctx)

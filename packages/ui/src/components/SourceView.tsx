@@ -234,7 +234,7 @@ export const SourceView: React.FC<SourceViewProps> = ({ admin, api, schema, sour
 				<code>/{schema}</code>
 				<div className="lw-toolbar" role="tablist" aria-label={source}>
 					{(['information', 'diagram'] as const).map(key => (
-						<button key={key} type="button" role="tab" aria-selected={tab === key} className={tab === key ? 'lw-active' : ''} onClick={() => setView({ tab: key })}>{m[key]}</button>
+						<button key={key} type="button" role="tab" aria-selected={tab === key} className={tab === key ? 'lw-active' : ''} onClick={() => setView({ tab: key })}>{key === 'information' ? <Icons.info size={14} /> : <Icons.diagram size={14} />}{m[key]}</button>
 					))}
 				</div>
 			</div>

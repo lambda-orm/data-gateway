@@ -1,3 +1,4 @@
+import { AppElement, appCallName } from '@lambdaorm/base'
 import { Permission } from '../../domain/auth/permission'
 import { SchemaActionsPort } from '../auth/authorizationCatalog'
 import { Principal } from '../../domain/auth/principal'
@@ -130,7 +131,20 @@ export interface CommandOptions {
 	reloaded: (path: string, since: string | undefined) => Promise<void>
 	/** when the version served now started (to see it change) */
 	since: (path: string) => string | undefined
+	/** whether the schemas reload when their files change (orm.watch, the process runtime): a function is tested as saved */
+	reloads?: boolean
 }
+
+/** a function or a script of a project (λORM ≥ 7): its tests run when it is saved */
+export const isTestedElement = (element: unknown): boolean =>
+	['script', 'expressionFunction', 'dialectFunction', 'transformationFunction'].includes((element as { type?: unknown } | undefined)?.type as string)
+
+/** the name a function or a script is called (and tested) by: the one its signature says, [namespace.]name */
+export const testedNameOf = (project: unknown, element: unknown): string =>
+	appCallName(element as AppElement) ?? `${String(project)}.${String((element as { name?: unknown } | undefined)?.name)}`
+
+/** an element saved in the file of a project, and the text that file had */
+export interface SavedElement { project: string, file: string, version: string, previous: string }
 
 const isCommand = (value: string): value is CommandName => (COMMANDS as string[]).includes(value)
 
@@ -472,6 +486,71 @@ export class CommandService {
 		if (!stages.includes(name)) throw badRequest('ValidationError', `unknown stage "${String(stage)}" (${stages.join(', ')})`)
 		const structure = await this.call(path, principal, 'read', 'sourceStructure', [name, source]) as Record<string, unknown>
 		return { ...structure, stage: name, readAt: this.clock.now().toISOString() }
+	}
+
+	/**
+	 * Runs the tests of functions of the projects (λORM ≥ 6): { functions: [Crm.fullName] or [Crm], all when none; stage:
+	 * whose sources test the dialect functions, the first one when none }. λORM keeps the results: a function is blocked
+	 * until its tests pass
+	 */
+	public async functionTests (principal: Principal, path: string, request: { functions?: unknown, stage?: unknown }): Promise<unknown> {
+		principal = this.in(principal, path)
+		this.require(principal, 'application.write')
+		const reports = await this.call(path, principal, 'read', 'functionTests', [request.stage, request.functions])
+		this.logger.info(`[data-gateway] admin: "${principal.name}" ran the tests of ${Array.isArray(request.functions) ? request.functions.join(', ') : 'every function'} of ${path || '/'}`)
+		return reports
+	}
+
+	/**
+	 * A function of a project saved only if its tests pass (λORM ≥ 6): saved, the schema reloaded with it (λORM creates
+	 * it), its tests run in 3xpr and on a source of each dialect of the first stage. When the schema doesn't start or a
+	 * test fails, the file of the project is put back as it was (restore) and the answer is 422 with what failed
+	 * (details.tests: the reports, as function-tests gives them). A gateway that doesn't reload its schemas only saves it.
+	 */
+	public async savedTested (principal: Principal, path: string, name: string, save: () => Promise<SavedElement>, restore: (file: string, text: string, version: string) => Promise<unknown>): Promise<{ project: string, file: string, version: string, tests?: unknown }> {
+		return this.changedChecked(principal, path, { label: name, tested: name, done: 'saved' }, save, restore)
+	}
+
+	/**
+	 * A change of an element of a project that the schema must start with: written (change), the schema reloaded with it
+	 * and, of a function or a script (tested: the name it is called by), its tests run. When the schema doesn't start or a
+	 * test fails, the file is put back (restore) and the answer is 422: FunctionTestsError (details.tests) or
+	 * SchemaStartError. Without orm.watch it is only written.
+	 */
+	public async changedChecked<T extends SavedElement> (principal: Principal, path: string, what: { label: string, tested?: string, done: 'saved' | 'renamed' | 'removed' }, change: () => Promise<T>, restore: (file: string, text: string, version: string) => Promise<unknown>): Promise<Omit<T, 'previous'> & { tests?: unknown }> {
+		const scoped = this.in(principal, path)
+		this.require(scoped, 'application.write')
+		const before = this.options.since(path)
+		const changed = await change()
+		const { previous, ...result } = changed
+		if (!this.options.reloads) return result
+		const putBack = async (): Promise<void> => {
+			const since = this.options.since(path)
+			await restore(changed.file, previous, changed.version)
+			await this.options.reloaded(path, since).catch(() => undefined)
+		}
+		const not = `${what.label} was not ${what.done}`
+		try {
+			await this.options.reloaded(path, before)
+		} catch (error: any) {
+			await putBack()
+			const message = `${not}: the schema did not start ${what.done === 'removed' ? 'without' : 'with'} it: ${error?.message ?? String(error)}`
+			throw what.tested
+				? Object.assign(new GatewayError(422, 'FunctionTestsError', message), { details: { tests: [] } })
+				: new GatewayError(422, 'SchemaStartError', message)
+		}
+		if (!what.tested) {
+			this.logger.info(`[data-gateway] admin: "${principal.name}" ${what.done} ${what.label} in ${path || '/'}`)
+			return result
+		}
+		const reports = await this.call(path, scoped, 'read', 'functionTests', [undefined, [what.tested]]) as { passed?: boolean, dialect?: string, error?: string }[]
+		const failed = reports.filter(r => !r.passed)
+		if (failed.length) {
+			await putBack()
+			throw Object.assign(new GatewayError(422, 'FunctionTestsError', `${not}: its tests failed: ${failed.map(r => `${r.dialect}: ${r.error ?? 'failed'}`).join('; ')}`), { details: { tests: reports } })
+		}
+		this.logger.info(`[data-gateway] admin: "${principal.name}" ${what.done} ${what.label} in ${path || '/'}: its tests passed`)
+		return { ...result, tests: reports }
 	}
 
 	/** the events of the outbox of a schema by state (docs/OUTBOX_DISPATCHER.md §5): dead by default */

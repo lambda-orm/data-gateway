@@ -99,7 +99,7 @@ public sealed record DescribedEntities
     public IReadOnlyList<Suggestion>? NotFound { get; init; }
 }
 
-/// <summary>A query of <c>application.queries</c> of the schema: its parameters and its model, never its text.</summary>
+/// <summary>A query of the projects of the application (<c>&lt;project&gt;.&lt;query&gt;</c>) of the schema: its parameters and its model, never its text.</summary>
 public sealed record NamedQuery
 {
     /// <summary>Its name.</summary>

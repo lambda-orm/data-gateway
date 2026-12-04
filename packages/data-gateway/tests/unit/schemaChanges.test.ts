@@ -40,6 +40,12 @@ describe('the schema changed by λORM, written back', () => {
 		expect(YAML.parse(merged)).toEqual(value)
 	})
 
+	test('an empty [] or {} that receives objects (the content of a new project) is written in blocks; a list of scalars stays in one line', () => {
+		const text = '# the base project\nname: base\ncontent: []\nkeys: [id]\n'
+		const written = mergeIntoYaml(text, { name: 'base', content: [{ name: 'fullname', type: 'dialectFunction', dialects: { base: 'x', PostgreSQL: 'y' }, tests: [{ name: 'one', execute: 'f()', expected: 1 }] }], keys: ['id', 'code'] })
+		expect(written).toBe('# the base project\nname: base\ncontent:\n  - name: fullname\n    type: dialectFunction\n    dialects:\n      base: x\n      PostgreSQL: y\n    tests:\n      - name: one\n        execute: f()\n        expected: 1\nkeys: [id, code]\n')
+	})
+
 	test('the padding of [a] and { a } that the file uses', () => {
 		const padded = 'domain:\n  entities:\n    - { name: A, primaryKey: [ id ] }\n'
 		const value = YAML.parse(padded)

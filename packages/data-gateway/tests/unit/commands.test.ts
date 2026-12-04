@@ -41,6 +41,7 @@ const setup = () => {
 			if (op === 'introspectSchema') {
 				return { schema: withB, data: { entities: [{ entity: 'B', rows: [{ id: 1 }, { id: 2 }] }] }, entities: ['B'], sentences: [{ source: 'main', sentences: ['CREATE TABLE B (id INT)'], entities: ['B'] }] }
 			}
+			if (op === 'functionTests') return [{ function: 'Crm.fullName', dialect: 'PostgreSQL', passed: true, date: 'now', tests: [] }]
 			if (op === 'sourceStructure') return { source: args[1], dialect: 'PostgreSQL', mapping: 'default', entities: [{ name: 'B', mapping: 'b', properties: [{ name: 'id', mapping: 'id', type: 'integer', dbType: 'integer' }] }] }
 			return []
 		}
@@ -220,6 +221,14 @@ describe('commands of one source (docs/SOURCE.md §7)', () => {
 		await expect(service.preview(owner, 'shop', 'push', { entities: 'A' })).rejects.toMatchObject({ status: 400 })
 		await expect(service.run(owner, 'shop', 'fetch', { entities: [''] })).rejects.toMatchObject({ status: 400 })
 		await expect(service.preview(owner, 'shop', 'migrate', { version: '261124090000', source: 'main' })).rejects.toMatchObject({ status: 400 })
+	})
+
+	test('the tests of the functions of the projects: application.write, on the stage asked (the first one, else)', async () => {
+		const { service, calls } = setup()
+		await expect(service.functionTests(principal('reader', ['read', 'application.read']), 'shop', {})).rejects.toMatchObject({ status: 403 })
+		const reports = await service.functionTests(principal('dev', ['read', 'application.write']), 'shop', { functions: ['Crm.fullName'], stage: 'test' })
+		expect(calls.at(-1)).toMatch(/^functionTests \["test",\["Crm.fullName"\]\]/)
+		expect(reports).toEqual([expect.objectContaining({ function: 'Crm.fullName', passed: true })])
 	})
 
 	test('the structure of the database of a source: infrastructure.read', async () => {

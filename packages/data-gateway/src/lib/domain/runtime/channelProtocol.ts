@@ -139,6 +139,8 @@ export const COMMAND_OPERATIONS = [
 	// the tests of the functions of the projects (λORM's orm.executeTests)
 	'test',
 	'outboxList', 'outboxRetry',
+	// the tests of the functions of the projects (λORM ≥ 6, orm.executeTests)
+	'functionTests',
 	// the writes that wait for a person (docs/MUTATION_APPROVAL.md §4): authorized by approve in the worker
 	'approvalsList', 'approve', 'reject'
 ] as const

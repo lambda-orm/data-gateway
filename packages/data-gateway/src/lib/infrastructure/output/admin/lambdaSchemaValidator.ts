@@ -78,7 +78,8 @@ export class LambdaSchemaValidator implements SchemaValidatorPort {
 			})
 		}
 		if (issues.some(i => i.severity === 'error')) return issues
-		// λORM completes it: what it can't (an entity extends one that doesn't exist, a relation to nothing) is an error
+		// λORM completes it: what it can't (an entity extends one that doesn't exist, a relation to nothing) is an error.
+		// Without its application: its projects are files of the workspace, and their tasks run when a schema loads
 		const rest = { ...schema }
 		delete rest.application
 		const orm = new Orm()

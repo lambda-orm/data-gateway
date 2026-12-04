@@ -83,7 +83,7 @@ public final class Models {
 	}
 
 	/**
-	 * A query of {@code application.queries} of the schema: its parameters and its model, never its text.
+	 * A query of the projects of the application ({@code [<namespace>.]<query>}) of the schema: its parameters and its model, never its text.
 	 *
 	 * @param name its name
 	 * @param description what it is for

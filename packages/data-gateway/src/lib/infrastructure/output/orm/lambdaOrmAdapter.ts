@@ -1,8 +1,6 @@
 import { IOrm, Orm } from '@lambdaorm/lib'
-import { Actor, QueryOptions, ResolvedObservability, ScriptOptions, appQueries } from '@lambdaorm/base'
-import { OrmCommandPort, OrmQueryPort, OrmSchemaPort, OrmScriptPort, OrmStagePort, SourceSentences, SourceStructure, StageScope } from '../../../application/ports/output/ormPorts'
-
-/** pull takes out of the schema what the database doesn't have any more (λORM's default, lost when options are given) */
+import { Actor, appQueries, QueryOptions, ResolvedObservability, ScriptOptions } from '@lambdaorm/base'
+import { FunctionTestReport, NamedQuery, OrmCommandPort, OrmQueryPort, OrmSchemaPort, OrmScriptPort, OrmStagePort, SourceSentences, SourceStructure, StageScope } from '../../../application/ports/output/ormPorts'
 
 /** The sentences of a plan of λORM by source, with the entity of each one */
 const bySource = (queries: { source: string, entity: string, sentence: string, destructive?: string }[]): SourceSentences[] => {
@@ -75,10 +73,10 @@ export class LambdaOrmAdapter implements OrmQueryPort, OrmScriptPort, OrmSchemaP
 	public async parameters (query: string, options?: QueryOptions) { return this.orm.parameters(query, options) }
 	public async constraints (query: string, options?: QueryOptions) { return this.orm.constraints(query, options) }
 	public executeScript (script: string, data?: unknown, options?: ScriptOptions) { return this.orm.executeScript(script, data, options) }
-	/** the queries of the projects: <project>.<query>, its body and its description */
-	public namedQueries () {
+	public namedQueries (): NamedQuery[] {
 		const schema = this.orm.state.schema
-		return schema ? appQueries(schema).map(p => ({ name: p.fullName, query: p.element.body, ...(p.element.description ? { description: p.element.description } : {}) })) : []
+		if (!schema) return []
+		return appQueries(schema).map(q => ({ name: q.fullName, ...(q.element.description ? { description: q.element.description } : {}), query: q.element.body }))
 	}
 	/** the writes of this λORM, after their commit (a DataChange each, those of one transaction together) */
 	public onDataChange (listener: (changes: { entity: string, action: string, keys?: Record<string, unknown>[], count?: number }[]) => void): () => void {
@@ -156,6 +154,10 @@ export class LambdaOrmAdapter implements OrmQueryPort, OrmScriptPort, OrmSchemaP
 	public tests (stage: string, functions?: string[]) { return this.orm.executeTests({ stage, ...(functions ? { functions } : {}) }) as Promise<unknown[]> }
 	public dropSentences (stage: string, scope?: StageScope) { return this.orm.stage.drop({ stage, ...scope }).sentence() as Promise<unknown[]> }
 	public drop (stage: string, force: boolean, actor?: Actor, scope?: StageScope) { return this.orm.stage.drop({ stage, tryAllCan: force, actor, ...scope }).execute() as Promise<unknown[]> }
+
+	public async functionTests (stage: string, functions?: string[]): Promise<FunctionTestReport[]> {
+		return JSON.parse(JSON.stringify(await this.orm.executeTests({ stage, ...(functions ? { functions } : {}) })))
+	}
 
 	public async sourceStructure (stage: string, source: string): Promise<SourceStructure> {
 		const { dialect, mapping } = (this.infrastructure()?.sources ?? []).find((s: { name: string }) => s.name === source) ?? {}

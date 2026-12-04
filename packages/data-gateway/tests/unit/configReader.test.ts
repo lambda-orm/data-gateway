@@ -220,10 +220,10 @@ describe('config reader', () => {
 		const { config } = read({ ...base, mcp: { tools: { exclude: ['orm_execute_script'] }, maxRows: '0', name: 'iot' } })
 		expect(config?.mcp).toEqual({ name: 'iot', tools: { include: [], exclude: ['orm_execute_script'] }, pageSize: 50, maxRows: 0, freeQueries: true, approval: 'none', approvalExpiresMs: 3600000 })
 		expect(read({ ...base, mcp: { tools: { include: ['orm_nope'] } } }).issues).toEqual(['mcp.tools.include: unknown tools orm_nope'])
-		// a named query (docs/NAMED_QUERIES.md): query_<name>; freeQueries false leaves an agent only with them
-		const named = read({ ...base, mcp: { freeQueries: false, tools: { exclude: ['query_internalReport'] } } })
+		// a named query (docs/NAMED_QUERIES.md): query_[<namespace>__]<query>; freeQueries false leaves an agent only with them
+		const named = read({ ...base, mcp: { freeQueries: false, tools: { exclude: ['query_Reports__internal'] } } })
 		expect(named.issues).toEqual([])
-		expect(named.config?.mcp).toMatchObject({ freeQueries: false, tools: { exclude: ['query_internalReport'] } })
+		expect(named.config?.mcp).toMatchObject({ freeQueries: false, tools: { exclude: ['query_Reports__internal'] } })
 	})
 
 	test('unknown sections are warned', () => {
