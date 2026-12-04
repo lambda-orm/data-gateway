@@ -65,7 +65,10 @@ threads. `data` is any object (`new { minPrice = 50 }`, a record, a dictionary, 
 | `Schema.GetAsync`, `.VersionAsync`, `.DomainAsync`, `.EntitiesAsync`, `.EntityAsync`, `.EnumsAsync`, `.EnumAsync`, `.SourcesAsync`, `.SourceAsync`, `.MappingsAsync`, `.MappingAsync`, `.EntityMappingAsync`, `.StagesAsync`, `.StageAsync`, `.ViewsAsync` | the schema as the gateway loaded it |
 | `Schema.SearchAsync(text)`, `Schema.DescribeAsync(entities)` | a large schema as compact text |
 | `Stage.ExistsAsync`, `Stage.ExportAsync`, `Stage.ImportAsync` | the data of a stage |
-| `General.VersionAsync()`, `General.HealthAsync()` | the gateway |
+| `Schema.TypingsAsync()` | the declarations of TypeScript of the domain (REST and WebSocket) |
+| `General.VersionAsync()`, `General.HealthAsync()`, `General.PingAsync()` | the gateway |
+| `General.SchemasAsync()` | the schemas of the gateway and their state, on a connection to its root (`http://localhost:8080`; REST and WebSocket) |
+| `Files.ListAsync()`, `Files.UploadAsync(entity, property, new FileUploadRequest { Name, Type, Size })`, `Files.UrlAsync(entity, property, key)` | the files of some properties: URLs signed to upload and read them (REST and WebSocket) |
 | `WhoamiAsync()` | the credential and its permissions (REST) |
 | `SubscribeAsync(new SubscribeTarget { Entity = … } \| { Query = …, Data = … } \| { Name = … }, listener)` | the writes of an entity, or the result of a query when it changes (WebSocket) |
 | `On(event, listener)` | `queue.completed`, `queue.failed`, `schema.statusChanged` (WebSocket); dispose what it answers to stop |
@@ -90,13 +93,13 @@ catch (GatewayException e) when (e.Code == ErrorCode.Unique)
 
 | `ErrorCode` | When |
 | --- | --- |
-| `Invalid` | the query, the model or a value is wrong (`SchemaError`, `SintaxisError`, `ValidationError`, …) |
+| `Invalid` | the query, the model or a value is wrong (`SchemaError`, `SintaxisError`, `ValidationError`, …; a file of a type its storage doesn't take) |
 | `Unauthorized`, `Forbidden` | no valid credential; the credential lacks the permission |
 | `NotFound` | a name the schema doesn't have, or a script's `throw { status: 404 }` |
 | `Unique`, `ForeignKey`, `Conflict` | the database refused it: a unique key, a foreign key, another conflict |
 | `Timeout`, `TooLarge`, `RateLimited`, `Unavailable`, `Internal` | the gateway couldn't do it (`Timeout` also when the timeout of the connection ran out; a cancel of your token stays an `OperationCanceledException`) |
 | `Truncated` | MCP: the list was cut at `mcp.maxRows` |
-| `Unsupported` | the operation is not on that transport (`On` and `SubscribeAsync` outside WebSocket, `WhoamiAsync` outside REST) |
+| `Unsupported` | the operation is not on that transport (`On` and `SubscribeAsync` outside WebSocket, `WhoamiAsync` outside REST, `TypingsAsync`, `SchemasAsync` and `Files` on MCP) |
 | `Transport` | the connection failed |
 
 `code.Text()` is the code as the other clients write it (`not_found`, `foreign_key`, …).

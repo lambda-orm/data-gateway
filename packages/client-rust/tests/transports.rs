@@ -75,3 +75,23 @@ async fn notifications_only_on_a_websocket() {
     let e = gw.subscribe(lambdaorm_gateway::SubscribeTarget::Entity("Orders".into()), |_| {}).await.err().unwrap();
     assert_eq!(e.code, ErrorCode::Unsupported);
 }
+
+#[tokio::test]
+async fn a_text_plain_answer_is_a_string() {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    tokio::spawn(async move {
+        let (mut socket, _) = listener.accept().await.unwrap();
+        let mut buffer = [0; 4096];
+        let n = socket.read(&mut buffer).await.unwrap();
+        assert!(String::from_utf8_lossy(&buffer[..n]).starts_with("GET /northwind/typings "));
+        let body = "export interface Category {\n\tname: string\n}\n";
+        let answer = format!(
+            "HTTP/1.1 200 OK\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+            body.len()
+        );
+        socket.write_all(answer.as_bytes()).await.unwrap();
+    });
+    let gw = Client::connect(&format!("http://127.0.0.1:{port}/northwind"), Options::new()).await.unwrap();
+    assert_eq!(gw.schema().typings().await.unwrap(), "export interface Category {\n\tname: string\n}\n");
+}

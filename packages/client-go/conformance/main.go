@@ -103,6 +103,7 @@ type testCase struct {
 	step
 	Name       string   `json:"name"`
 	Credential string   `json:"credential"`
+	Root       bool     `json:"root"`
 	Transports []string `json:"transports"`
 	Steps      []step   `json:"steps"`
 }
@@ -282,6 +283,25 @@ var operations = map[string]operation{
 	"health": func(ctx context.Context, c *gateway.Client, _ map[string]any) (any, error) {
 		return c.General.Health(ctx)
 	},
+	"ping": func(ctx context.Context, c *gateway.Client, _ map[string]any) (any, error) {
+		return c.General.Ping(ctx)
+	},
+	"schemas": func(ctx context.Context, c *gateway.Client, _ map[string]any) (any, error) {
+		return c.General.Schemas(ctx)
+	},
+	"typings": func(ctx context.Context, c *gateway.Client, _ map[string]any) (any, error) {
+		return c.Schema.Typings(ctx)
+	},
+	"files": func(ctx context.Context, c *gateway.Client, _ map[string]any) (any, error) {
+		return c.Files.List(ctx)
+	},
+	"fileUpload": func(ctx context.Context, c *gateway.Client, a map[string]any) (any, error) {
+		size, _ := a["size"].(float64)
+		return c.Files.Upload(ctx, s(a, "entity"), s(a, "property"), gateway.FileUploadRequest{Name: s(a, "name"), Type: s(a, "type"), Size: int64(size)})
+	},
+	"fileUrl": func(ctx context.Context, c *gateway.Client, a map[string]any) (any, error) {
+		return c.Files.URL(ctx, s(a, "entity"), s(a, "property"), s(a, "key"))
+	},
 }
 
 // ------------------------------------------------------------------------------------------------------- comparisons
@@ -390,14 +410,14 @@ func check(expect map[string]any, result any, err *gateway.Error) string {
 
 // ------------------------------------------------------------------------------------------------------------- the run
 
-func runCase(ctx context.Context, c testCase, transport string, client func(string) (*gateway.Client, error)) string {
+func runCase(ctx context.Context, c testCase, transport string, client func(string, bool) (*gateway.Client, error)) string {
 	credential := c.Credential
 	if credential == "" {
 		credential = "reader"
 	}
 	var results []any
 	for i, st := range c.steps() {
-		conn, err := client(credential)
+		conn, err := client(credential, c.Root)
 		if err != nil {
 			return "failed to connect: " + err.Error()
 		}
@@ -452,15 +472,20 @@ func main() {
 	passed, failures := 0, 0
 	for _, transport := range chosen {
 		open := map[string]*gateway.Client{}
-		client := func(credential string) (*gateway.Client, error) {
-			if c, ok := open[credential]; ok {
+		client := func(credential string, root bool) (*gateway.Client, error) {
+			key, url := credential, urls[transport]
+			if root {
+				// the root of the gateway: its URL without the schema
+				key, url = credential+" /", url[:strings.LastIndex(url, "/")]
+			}
+			if c, ok := open[key]; ok {
 				return c, nil
 			}
-			c, err := gateway.Connect(ctx, urls[transport], credentialOf(credential))
+			c, err := gateway.Connect(ctx, url, credentialOf(credential))
 			if err != nil {
 				return nil, err
 			}
-			open[credential] = c
+			open[key] = c
 			return c, nil
 		}
 		fmt.Printf("\n%s  %s\n", transport, urls[transport])

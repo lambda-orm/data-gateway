@@ -12,7 +12,7 @@
     <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
 
     <PackageId>LambdaOrm.DataGateway.Client</PackageId>
-    <Version>0.3.0</Version>
+    <Version>0.4.0</Version>
     <Authors>lambda-orm</Authors>
     <Description>C# client of the λORM Data Gateway: one API over REST, WebSocket and MCP, the transport chosen by the connection string.</Description>
     <PackageTags>lambdaorm;data-gateway;orm;mcp;client</PackageTags>

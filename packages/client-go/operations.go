@@ -120,6 +120,18 @@ var rest = map[string]func(a args) restRoute{
 		return restRoute{"POST", "/queries/" + enc(str(a, "name")), obj("data", dataOf(a), "options", a["options"])}
 	},
 	"approval": func(a args) restRoute { return restRoute{"GET", "/approvals/" + enc(str(a, "id")), nil} },
+	"ping":     func(args) restRoute { return restRoute{"GET", "/ping", nil} },
+	// text/plain: the declarations of TypeScript of the domain
+	"typings": func(args) restRoute { return restRoute{"GET", "/typings", nil} },
+	// of the gateway: on a connection to its root (a URL without a schema)
+	"schemas": func(args) restRoute { return restRoute{"GET", "/schemas", nil} },
+	"files":   func(args) restRoute { return restRoute{"GET", "/files", nil} },
+	"fileUpload": func(a args) restRoute {
+		return restRoute{"POST", "/files/" + enc(str(a, "entity")) + "/" + enc(str(a, "property")) + "/upload", obj("name", a["name"], "type", a["type"], "size", a["size"])}
+	},
+	"fileUrl": func(a args) restRoute {
+		return restRoute{"GET", "/files/" + enc(str(a, "entity")) + "/" + enc(str(a, "property")) + "/url?key=" + url.QueryEscape(str(a, "key")), nil}
+	},
 }
 
 // [method or tool, params]
@@ -186,6 +198,12 @@ var rpc = map[string]func(a args) rpcRoute{
 		return rpcRoute{"queries.execute", obj("name", a["name"], "data", dataOf(a), "options", a["options"])}
 	},
 	"approval":        with("approvals.status", "id"),
+	"ping":            fixed("general.ping"),
+	"typings":         fixed("schema.typings"),
+	"schemas":         fixed("gateway.schemas"),
+	"files":           fixed("files.list"),
+	"fileUpload":      with("files.upload", "entity", "property", "name", "type", "size"),
+	"fileUrl":         with("files.url", "entity", "property", "key"),
 	"subscribeEntity": with("subscribe.entity", "entity"),
 	"subscribeQuery": func(a args) rpcRoute {
 		if str(a, "name") != "" {
@@ -249,4 +267,9 @@ var where = map[string]string{
 	"subscribeQuery":  "use a ws(s):// connection (or the SSE of GET /subscribe)",
 	"unsubscribe":     "use a ws(s):// connection",
 	"on":              "use a ws(s):// connection",
+	"typings":         "use an http(s):// or ws(s):// connection",
+	"schemas":         "use an http(s):// or ws(s):// connection to the root of the gateway",
+	"files":           "use an http(s):// or ws(s):// connection",
+	"fileUpload":      "use an http(s):// or ws(s):// connection",
+	"fileUrl":         "use an http(s):// or ws(s):// connection",
 }

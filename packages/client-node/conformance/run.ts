@@ -3,7 +3,7 @@
 import { connect, DataGatewayClient, GatewayError } from '../src/lib'
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore the runner of the suite is plain JavaScript
-import { CONNECTIONS, check, credentialOf, expectationOf, loadCases, resolve, stepsOf } from '../../conformance/runner/index.mjs'
+import { CONNECTIONS, check, credentialOf, expectationOf, loadCases, resolve, rootOf, stepsOf } from '../../conformance/runner/index.mjs'
 
 type Args = Record<string, any>
 /** each operation of the cases as the public API of the client does it */
@@ -35,7 +35,13 @@ const OPERATIONS: Record<string, (c: DataGatewayClient, a: Args) => Promise<unkn
 	stageExists: async (c, a) => ({ exists: await c.stage.exists(a.stage) }),
 	stageExport: (c, a) => c.stage.export(a.stage),
 	version: c => c.general.version(),
-	health: c => c.general.health()
+	health: c => c.general.health(),
+	ping: c => c.general.ping(),
+	schemas: c => c.general.schemas(),
+	typings: c => c.schema.typings(),
+	files: c => c.files.list(),
+	fileUpload: (c, a) => c.files.upload(a.entity, a.property, { name: a.name, type: a.type, size: a.size }),
+	fileUrl: (c, a) => c.files.url(a.entity, a.property, a.key)
 }
 
 const main = async (): Promise<void> => {
@@ -47,9 +53,10 @@ const main = async (): Promise<void> => {
 	let passed = 0
 	for (const transport of transports) {
 		const open: Record<string, DataGatewayClient> = {}
-		const client = async (credential: string) => {
-			open[credential] ??= await connect(CONNECTIONS[transport], credentialOf(credential))
-			return open[credential]
+		const client = async (credential: string, root: boolean) => {
+			const key = `${credential}${root ? ' /' : ''}`
+			open[key] ??= await connect(root ? rootOf(CONNECTIONS[transport]) : CONNECTIONS[transport], credentialOf(credential))
+			return open[key]
 		}
 		console.log(`\n${transport}  ${CONNECTIONS[transport]}`)
 		for (const testCase of cases) {
@@ -58,7 +65,7 @@ const main = async (): Promise<void> => {
 			try {
 				const results: unknown[] = []
 				for (const [i, step] of stepsOf(testCase).entries()) {
-					const c = await client(testCase.credential ?? 'reader')
+					const c = await client(testCase.credential ?? 'reader', testCase.root === true)
 					const outcome: { result?: unknown, error?: GatewayError } = {}
 					try {
 						outcome.result = await OPERATIONS[step.operation](c, resolve(step.args ?? {}, results, transport))

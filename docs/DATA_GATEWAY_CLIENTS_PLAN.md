@@ -43,7 +43,7 @@ clientes).
 | Node | `packages/client-node` (workspace de pnpm, Changesets) | npm | no: npm publica el `dist/`, como `@lambdaorm/lib` |
 | Rust | `packages/data-gateway-client-rust` (`cargo`) | crates.io (`cargo publish` sube el código del crate) | no |
 | Go | `packages/client-go` | **espejo público** `lambda-orm/data-gateway-client-go` | **sí**: Go no tiene registro; `go get` baja el código del repo de la ruta del módulo, y un repo privado no se puede bajar |
-| CLI | `packages/data-gateway-cli` | binarios en las releases del espejo público `lambda-orm/data-gateway-cli`, tap de Homebrew, `go install` | **sí**, por lo mismo (y las releases de un repo privado no se pueden bajar) |
+| CLI | `packages/cli` | binarios en las releases del espejo público `lambda-orm/data-gateway-cli`, tap de Homebrew, `go install` | **sí**, por lo mismo (y las releases de un repo privado no se pueden bajar) |
 | Conformidad | `packages/conformance` | — (la usan los paquetes de acá) | no |
 
 - **Espejos de Go:** repos públicos que solo reciben lo que publica `scripts/ci-local.sh`: el contenido de
@@ -198,7 +198,14 @@ mismo por cualquier vía.
 - Go 1.22 (la del entorno local).
 - Versión por tag (`v0.1.0`) en el espejo público (§1.1): no hay registro que publicar.
 
-### CLI — `packages/data-gateway-cli` → `dgw`
+### CLI — `packages/cli` → `dgw`
+
+> **Hecha (2026-12-04), 0.1.0 sin publicar**: el binario `dgw` (decisión del usuario), módulo
+> `github.com/lambda-orm/data-gateway-cli`, `cmd/dgw`. Sobre `client-go` por `go.work`. La suite en verde por los cinco
+> transportes, cada operación como su comando (`go run ./conformance`). Lo que cambió del plan: `version` da la de
+> `dgw`, la del cliente y la de la gateway; `-o ndjson` y `-o raw` (para `while read`) además de `json`, `yaml` y
+> `table`; `--var nombre=valor`; `files upload` sube los bytes al almacenamiento; `subscribe` (además de `listen`);
+> `approval --wait`; los binarios con `npm run dist` (sin GoReleaser ni Homebrew por ahora). Publicarla: DEPLOY.md.
 
 - Go con `cobra`, sobre el cliente de Go.
 - Comandos: `dgw execute <query> [-d json|@archivo]`, `script`, `queued`, `plan`, `metadata`, `schema <entities|…>`,
@@ -239,7 +246,7 @@ mismo por cualquier vía.
 | 1 | Node: `packages/client-node`, los cinco transportes con `fetch` y el `WebSocket` de Node (sin axios), la cadena de conexión, los errores, la suite en verde con su API pública (135/135); documentación en la wiki al publicarlo | `@lambdaorm/data-gateway-client-node` 0.1.0 |
 | 2 | Migrar `@lambdaorm/cli` al cliente nuevo; `@lambdaorm/client` 1.0.0 como alias deprecado | `@lambdaorm/cli`, `@lambdaorm/client` |
 | 3 | Go: `packages/client-go`, los cinco transportes, la suite en verde con su API pública (196/196: 41 casos × 5 transportes y las suscripciones), tests con `httptest`; falta `release-go` y el espejo público (lo crea el usuario) | `v0.1.0` |
-| 4 | CLI `dgw`; `release-cli` y su espejo | `v0.1.0` (binarios, Homebrew) |
+| 4 | CLI `dgw` (2026-12-04, hecha: 286/286); falta su espejo y publicarla | `v0.1.0` (binarios) |
 | 5 | Rust, C# y Java (2026-11-28): los cinco transportes, la suite en verde con su API pública (196/196 cada uno), sus tests sin gateway, `ci-local.sh clients`, una página de la wiki por cliente con su paso a paso; falta publicarlos (DEPLOY.md) | crates.io, NuGet y Maven Central 0.1.0 |
 | 6 | Con la suite en verde en los cuatro: `1.0.0`; página de la wiki "Clients" (en los cuatro idiomas) y README de cada paquete con el mismo ejemplo en cada lenguaje | `1.0.0` de cada uno |
 
@@ -267,5 +274,4 @@ fase 3.
 - **Notificaciones por SSE en REST** (`GET {ruta}/events`): hoy las notificaciones solo van por WebSocket y el SSE
   existe solo en el MCP. Agregarlo a la gateway sirve a quien no puede abrir un WebSocket. Fuera de este plan hasta
   que el usuario lo decida.
-- El nombre del binario de la CLI (`dgw` propuesto, o `data-gateway`).
 - Python (después de la fase 6).

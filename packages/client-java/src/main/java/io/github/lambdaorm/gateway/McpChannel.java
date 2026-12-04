@@ -66,6 +66,12 @@ abstract class McpChannel implements Channel {
 
 	@Override
 	public JsonNode call(String operation, ObjectNode args) {
+		// MCP's own ping: the server answers {}, so the result is the pong of the other transports
+		if (operation.equals("ping")) {
+			Rpc.Message message = target.await(operation, request("ping", Json.object()));
+			if (message.error() != null) throw rpcError(message.error());
+			return Json.object().put("message", "pong");
+		}
 		Operations.RpcRoute route = Operations.mcp(operation, args);
 		if (route == null) throw GatewayException.unsupported(target.transport, operation);
 		ObjectNode params = Json.object().put("name", route.method());

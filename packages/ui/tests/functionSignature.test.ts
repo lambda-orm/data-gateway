@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { callNameOf, parameterPathsOf, parseSignature, signatureCompletions, templateCompletions } from '../src/domain/functionSignature'
+import { callNameOf, parameterPathsOf, parseSignature, signatureCompletions, signatureProblemsOf, templateCompletions } from '../src/domain/functionSignature'
 
 const domain: any = {
 	entities: [{ name: 'Customers', primaryKey: ['id'], properties: [{ name: 'id', type: 'integer' }, { name: 'name', type: 'string' }], relations: [{ name: 'orders', type: 'manyToOne', entity: 'Orders' }] }],
@@ -44,5 +44,28 @@ describe('the signature of a function', () => {
 		expect(signatureCompletions('fullname(person:', 17, domain)).toContainEqual(expect.objectContaining({ label: 'PersonName', detail: 'abstract' }))
 		const paths = parameterPathsOf(parseSignature('fullname(person:PersonName):string'), domain)
 		expect(paths).toEqual(['person', 'person.title', 'person.firstname', 'person.lastname'])
+	})
+})
+
+describe('the signature of a query (λORM ≥ 7)', () => {
+	test('its result, optional, an entity: only the entities after its parentheses; the form without one', () => {
+		expect(signatureCompletions('byName(name:', 13, domain, 'byName', true).map(c => c.label)).toContain('string')
+		expect(signatureCompletions('byName(name:string):', 21, domain, 'byName', true).map(c => c.label)).toEqual(['Customers'])
+		expect(signatureCompletions('', 1, domain, 'byName', true)[0].label).toBe('byName(param:type)')
+	})
+
+	test('what λORM refuses, before saving: a result that isn\'t an entity, a namespace taken, unknown types', () => {
+		const problems = (text: string, query = true) => signatureProblemsOf(parseSignature(text)!, query, domain)
+		expect(problems('byName(name:string)')).toEqual([])
+		expect(problems('byName(name:string):Customers')).toEqual([])
+		expect(problems('byName(name:string):string')).toEqual([{ kind: 'queryResultNotEntity', type: 'string' }])
+		expect(problems('byName(name:string):PersonName')).toEqual([{ kind: 'queryResultNotEntity', type: 'PersonName' }])
+		// the name of a view, yes (base ≥ 6.0.1)
+		expect(problems('crm.byName(name:string)')).toEqual([])
+		expect(problems('Customers.byName(name:string)')).toEqual([{ kind: 'namespaceTaken', namespace: 'Customers' }])
+		expect(problems('orm.byName(name:string)')).toEqual([{ kind: 'namespaceTaken', namespace: 'orm' }])
+		expect(problems('sales.byName(name:string)')).toEqual([])
+		expect(problems('byName(c:Customer)')).toEqual([{ kind: 'unknownTypes', types: ['Customer'] }])
+		expect(problems('labels(c:Customers[]):string', false)).toEqual([])
 	})
 })

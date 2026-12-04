@@ -28,7 +28,7 @@ import java.util.function.Consumer;
  */
 public final class GatewayClient implements AutoCloseable {
 	/** The version of this client. */
-	public static final String VERSION = "0.1.0";
+	public static final String VERSION = "0.4.0";
 
 	/** The notification of an ExecuteQueued of this connection that ended. */
 	public static final String QUEUE_COMPLETED = "queue.completed";
@@ -48,6 +48,7 @@ public final class GatewayClient implements AutoCloseable {
 	private final SchemaOperations schema = new SchemaOperations(this);
 	private final StageOperations stage = new StageOperations(this);
 	private final GeneralOperations general = new GeneralOperations(this);
+	private final FileOperations files = new FileOperations(this);
 
 	private GatewayClient(Channel channel, Target target) {
 		this.channel = channel;
@@ -109,6 +110,11 @@ public final class GatewayClient implements AutoCloseable {
 	/** @return the gateway */
 	public GeneralOperations general() {
 		return general;
+	}
+
+	/** @return the files of some properties (REST and WebSocket) */
+	public FileOperations files() {
+		return files;
 	}
 
 	/** Closes the connection (the socket, the MCP session). */

@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.4.0 (2026-12-04)
+
+- `general().ping()` (`Pong`; on MCP, MCP's own `ping`), `schema().typings()` (the declarations of TypeScript of the
+  domain; REST and WebSocket) and `general().schemas()` (`List<SchemaState>`, the schemas of the gateway: on a
+  connection to its root, a URL without a schema; REST and WebSocket).
+- `files()`: `list()`, `upload(entity, property, new FileUploadRequest(name, type, size))` and `url(entity, property,
+  key)`, the files of some properties (the gateway signs the URLs, `docs/FILES_AND_PANELS.md`); REST and WebSocket.
+- The status 415 (a file of a type its storage doesn't take, `FileTypeError`) is `ErrorCode.INVALID`.
+- `GatewayClient.VERSION` says the version of the client (it said 0.1.0).
+
 ## 0.3.0 (2026-12-02)
 
 - The queries of the projects of a schema (λORM 6, Data Gateway 7): a query is run by its full name `<project>.<query>`

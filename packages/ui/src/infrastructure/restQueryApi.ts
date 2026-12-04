@@ -66,6 +66,8 @@ export class RestQueryApi implements QueryApiPort {
 	}
 
 	public executeScript (schema: string, script: string, data?: unknown, options?: Options) { return this.request(this.url(schema, '/script'), { script, data, options }) }
+	public queries (schema: string): Promise<{ name: string, signature?: string, entity?: string, description?: string }[]> { return this.request(this.url(schema, '/queries')) }
+	public query (schema: string, name: string, data?: unknown, options?: Options) { return this.request(this.url(schema, `/queries/${encodeURIComponent(name)}`), { data, options }) }
 
 	// the files of some properties (docs/FILES_AND_PANELS.md): URLs signed for the storage, never the bytes
 	public files (schema: string): Promise<FileProperty[]> { return this.request(this.url(schema, '/files')) }

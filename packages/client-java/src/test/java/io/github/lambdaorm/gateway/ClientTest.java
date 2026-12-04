@@ -61,7 +61,7 @@ class ClientTest {
 	}
 
 	@ParameterizedTest
-	@CsvSource({ "400,, INVALID", "422,, INVALID", "401,, UNAUTHORIZED", "403,, FORBIDDEN", "404,, NOT_FOUND", "409, 23505, UNIQUE",
+	@CsvSource({ "400,, INVALID", "415,, INVALID", "422,, INVALID", "401,, UNAUTHORIZED", "403,, FORBIDDEN", "404,, NOT_FOUND", "409, 23505, UNIQUE",
 		"409, ER_DUP_ENTRY, UNIQUE", "409, 23503, FOREIGN_KEY", "409, 547, FOREIGN_KEY", "409,, CONFLICT", "504,, TIMEOUT", "413,, TOO_LARGE",
 		"429,, RATE_LIMITED", "503,, UNAVAILABLE", "500,, INTERNAL" })
 	void theCodeOfAStatus(int status, String dbCode, ErrorCode code) {
@@ -169,6 +169,38 @@ class ClientTest {
 		try (GatewayClient gw = GatewayClient.connect("http://127.0.0.1:" + closedPort() + "/northwind", noEnv().build())) {
 			assertEquals(ErrorCode.UNSUPPORTED, assertThrows(GatewayException.class, () -> gw.on(GatewayClient.QUEUE_COMPLETED, p -> {})).code());
 			assertEquals(ErrorCode.UNSUPPORTED, assertThrows(GatewayException.class, () -> gw.subscribe(SubscribeTarget.entity("Orders"), e -> {})).code());
+		}
+	}
+
+	@Test
+	void theRoutesOfTheFilesAndTheGeneralOperations() {
+		assertEquals("/ping", Operations.rest("ping", GatewayClient.args()).path());
+		assertEquals("/typings", Operations.rest("typings", GatewayClient.args()).path());
+		assertEquals("/schemas", Operations.rest("schemas", GatewayClient.args()).path());
+		assertEquals("/files", Operations.rest("files", GatewayClient.args()).path());
+		Operations.RestRoute upload = Operations.rest("fileUpload", GatewayClient.args("entity", "Order Details", "property", "pic", "type", "image/png", "size", 10));
+		assertEquals("POST", upload.method());
+		assertEquals("/files/Order%20Details/pic/upload", upload.path());
+		assertEquals("{\"type\":\"image/png\",\"size\":10}", upload.body().toString());
+		assertEquals("/files/Categories/name/url?key=a%2Fb+c.png", Operations.rest("fileUrl", GatewayClient.args("entity", "Categories", "property", "name", "key", "a/b c.png")).path());
+		assertEquals("general.ping", Operations.rpc("ping", GatewayClient.args()).method());
+		assertEquals("schema.typings", Operations.rpc("typings", GatewayClient.args()).method());
+		assertEquals("gateway.schemas", Operations.rpc("schemas", GatewayClient.args()).method());
+		assertEquals("files.list", Operations.rpc("files", GatewayClient.args()).method());
+		Operations.RpcRoute rpc = Operations.rpc("fileUpload", GatewayClient.args("entity", "Categories", "property", "name", "name", "a.png", "size", 5));
+		assertEquals("files.upload", rpc.method());
+		assertEquals("{\"entity\":\"Categories\",\"property\":\"name\",\"name\":\"a.png\",\"size\":5}", rpc.params().toString());
+		assertEquals("files.url", Operations.rpc("fileUrl", GatewayClient.args("entity", "E", "property", "p", "key", "k")).method());
+		for (String op : List.of("typings", "schemas", "files", "fileUpload", "fileUrl")) assertNull(Operations.mcp(op, GatewayClient.args()), op);
+		assertTrue(GatewayException.unsupported(Transport.MCP_HTTP, "schemas").getMessage().endsWith("to the root of the gateway"));
+	}
+
+	@Test
+	void aTextOfTheRestApiIsAString() throws IOException {
+		String body = "export interface Category { id: number }\n";
+		String answer = "HTTP/1.1 200 OK\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Length: " + body.length() + "\r\nConnection: close\r\n\r\n" + body;
+		try (GatewayClient gw = GatewayClient.connect("http://127.0.0.1:" + serve(answer) + "/northwind", noEnv().build())) {
+			assertEquals(body, gw.schema().typings());
 		}
 	}
 }

@@ -67,3 +67,36 @@ describe('the suggestions of a query', () => {
 		expect([kindOfProperty({ type: 'text' }), kindOfProperty({ type: 'uuid' }), kindOfProperty({ type: 'string', enum: 'States' }), kindOfProperty({})]).toEqual(['string', 'uuid', 'enum', 'string'])
 	})
 })
+
+describe('a query that starts from a query of a project (λORM ≥ 7.1)', () => {
+	const QUERIES = [
+		{ name: 'catalog.byType', params: ['type'], entity: 'DeviceModels', description: 'the models of a type' },
+		{ name: 'enabled', params: [], entity: 'DeviceModels' }
+	]
+	const calls = new Set(QUERIES.map(q => q.name))
+	const atQ = (text: string) => lambdaCompletions(text, DOMAIN, FNS, QUERIES)
+
+	test('offered where a query starts, with its parameters and the entity of its rows', () => {
+		const byType = atQ('').find(s => s.label === 'catalog.byType')!
+		expect(byType).toMatchObject({ kind: 'entity', insertText: 'catalog.byType(${1:type})', snippet: true, detail: 'query (type) → DeviceModels' })
+		expect(atQ('').find(s => s.label === 'enabled')!.insertText).toBe('enabled()')
+		// without queries, as before
+		expect(at('').some(s => s.label === 'catalog.byType')).toBe(false)
+	})
+
+	test('the root of the chain is the call (with a namespace or global), not its namespace', () => {
+		const text = 'catalog.byType(t).filter(p => p.'
+		expect(chainBefore(text, text.indexOf('.filter'), calls)).toEqual(['catalog.byType'])
+		expect(chainBefore('enabled().map', 9, calls)).toEqual(['enabled'])
+		// a clause of an entity stays a clause
+		expect(chainBefore('DeviceModels.filter(p => p.enabled).', 35, calls)).toEqual(['DeviceModels'])
+	})
+
+	test('after it, what can follow a query; its rows, the members of its entity', () => {
+		const after = atQ('catalog.byType("x").')
+		expect(after.every(s => s.kind === 'clause' && ['filter', 'having', 'include', 'map', 'first', 'last', 'distinct', 'sort', 'page'].includes(s.label))).toBe(true)
+		expect(after.map(s => s.label)).toEqual(expect.arrayContaining(['filter', 'include', 'map', 'sort', 'page']))
+		expect(Object.fromEntries(atQ('catalog.byType(t).include(p => p.').map(s => [s.label, s.kind]))).toMatchObject({ prices: 'relations', deviceType: 'relation', code: 'string' })
+		expect(atQ('enabled().filter(m => m.').some(s => s.label === 'virtualCount')).toBe(true)
+	})
+})

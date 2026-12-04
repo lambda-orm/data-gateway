@@ -21,12 +21,12 @@ const setup = (limits: Record<string, { maxRows?: number, timeoutMs?: number }> 
 }
 
 describe('named queries', () => {
-	test('listed with their parameters, their model and whether they write; never their text', async () => {
+	test('listed with their parameters, their model, the entity of their rows and whether they write; never their text', async () => {
 		const { gateway } = setup()
 		const list = await gateway.queries(ctx(['read']))
 		expect(list).toEqual([
-			{ name: 'Shop.productById', description: 'a product by its id', parameters: [{ name: 'id', type: 'integer' }], model: [{ name: 'id', type: 'integer' }], writes: false, reads: ['Products'] },
-			{ name: 'Shop.renameProduct', parameters: [{ name: 'id', type: 'integer' }], model: [{ name: 'id', type: 'integer' }], writes: true, reads: ['Products'] }
+			{ name: 'Shop.productById', description: 'a product by its id', parameters: [{ name: 'id', type: 'integer' }], model: [{ name: 'id', type: 'integer' }], entity: 'Products', writes: false, reads: ['Products'] },
+			{ name: 'Shop.renameProduct', parameters: [{ name: 'id', type: 'integer' }], model: [{ name: 'id', type: 'integer' }], entity: 'Products', writes: true, reads: ['Products'] }
 		])
 		expect(JSON.stringify(list)).not.toContain('Products.filter')
 	})
@@ -111,7 +111,7 @@ describe('the configuration of named queries', () => {
 })
 
 describe('the queries of the projects of a schema', () => {
-	test('the adapter of λORM gives them by the name their signature says ([namespace.]name; global without one), with their body and their description', async () => {
+	test('the adapter of λORM gives them by the name their signature says ([namespace.]name; global without one), with their body, their description and their signature', async () => {
 		const orm = new Orm()
 		await orm.init({
 			domain: { entities: [{ name: 'Products', primaryKey: ['id'], properties: [{ name: 'id', type: 'integer' }, { name: 'name' }] }] },
@@ -128,7 +128,7 @@ describe('the queries of the projects of a schema', () => {
 		} as any, false)
 		try {
 			expect(new LambdaOrmAdapter(orm).namedQueries()).toEqual([
-				{ name: 'Shop.productById', query: 'Products.filter(p => p.id == id)', description: 'a product by its id' },
+				{ name: 'Shop.productById', query: 'Products.filter(p => p.id == id)', description: 'a product by its id', signature: 'Shop.productById(id:integer)' },
 				{ name: 'all', query: 'Products' }
 			])
 		} finally {

@@ -86,6 +86,17 @@ impl Mcp {
     }
 
     pub async fn call(&self, operation: &str, a: &Args) -> Result<Value> {
+        // MCP's own ping: the server answers {}, so the result is the pong of the other transports
+        if operation == "ping" {
+            return within(&self.target, operation, async {
+                let message = self.request("ping", json!({})).await?;
+                if let Some(error) = message.error {
+                    return Err(self.rpc_error(error));
+                }
+                Ok(json!({ "message": "pong" }))
+            })
+            .await;
+        }
         let route = operations::mcp(operation, a).ok_or_else(|| Error::unsupported(self.target.transport, operation))?;
         within(&self.target, operation, async {
             let message = self.request("tools/call", json!({ "name": route.method, "arguments": route.params })).await?;

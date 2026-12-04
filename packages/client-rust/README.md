@@ -74,9 +74,12 @@ Every operation is `async`. A `Client` can be cloned and used from several tasks
 | `queries()`, `query(name, data, options)`, `query_as::<T>` | the queries of the projects of the schema (`[<namespace>.]<query>`) and running one by its name |
 | `approval(id)`, `is_approval_pending(&result)` | a write that waits for a person to approve it |
 | `schema().get()`, `.version()`, `.domain()`, `.entities()`, `.entity(name)`, `.enums()`, `.enum_(name)`, `.sources()`, `.source(name)`, `.mappings()`, `.mapping(name)`, `.entity_mapping(m, e)`, `.stages()`, `.stage(name)`, `.views()` | the schema as the gateway loaded it |
+| `schema().typings()` | the declarations of TypeScript of the domain (REST and WebSocket) |
 | `schema().search(text)`, `schema().describe(&[…])` | a large schema as compact text |
 | `stage().exists(s)`, `.export(s)`, `.import(s, data)` | the data of a stage |
-| `general().version()`, `general().health()` | the gateway |
+| `general().version()`, `general().health()`, `general().ping()` | the gateway (`ping` without checking the schema) |
+| `general().schemas()` | the schemas of the gateway and their state, on a connection to its root (`http://host:port`, REST and WebSocket) |
+| `files().list()`, `.upload(entity, property, &FileUploadRequest { name, kind, size })`, `.url(entity, property, key)` | the properties that keep files, and URLs signed to upload one or read it (REST and WebSocket) |
 | `whoami()` | the credential and its permissions (REST) |
 | `subscribe(SubscribeTarget::Entity(…) \| Query { … } \| Name { … }, listener)` | the writes of an entity, or the result of a query when it changes (WebSocket) |
 | `on(event, listener)` | `queue.completed`, `queue.failed`, `schema.statusChanged` (WebSocket) |

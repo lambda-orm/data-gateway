@@ -42,11 +42,13 @@ foreach (var transport in chosen)
 {
     Console.WriteLine($"\n{transport}  {urls[transport]}");
     var open = new Dictionary<string, GatewayClient>();
-    async Task<GatewayClient> Client(string credential)
+    async Task<GatewayClient> Client(string credential, bool root)
     {
-        if (open.TryGetValue(credential, out var c)) return c;
-        c = await GatewayClient.ConnectAsync(urls[transport], Suite.CredentialOf(credential));
-        open[credential] = c;
+        // the root of the gateway: its URL without the schema
+        var (key, url) = root ? ($"{credential} /", urls[transport][..urls[transport].LastIndexOf('/')]) : (credential, urls[transport]);
+        if (open.TryGetValue(key, out var c)) return c;
+        c = await GatewayClient.ConnectAsync(url, Suite.CredentialOf(credential));
+        open[key] = c;
         return c;
     }
     foreach (var c in cases)
@@ -180,6 +182,13 @@ internal static class Suite
         "stageExport" => await c.Stage.ExportAsync(S(a, "stage")),
         "version" => await c.General.VersionAsync(),
         "health" => await c.General.HealthAsync(),
+        "ping" => await c.General.PingAsync(),
+        "schemas" => await c.General.SchemasAsync(),
+        "typings" => await c.Schema.TypingsAsync(),
+        "files" => await c.Files.ListAsync(),
+        "fileUpload" => await c.Files.UploadAsync(S(a, "entity"), S(a, "property"),
+            new FileUploadRequest { Name = S(a, "name"), Type = S(a, "type"), Size = a["size"]?.GetValue<long>() ?? 0 }),
+        "fileUrl" => await c.Files.UrlAsync(S(a, "entity"), S(a, "property"), S(a, "key")),
         _ => throw new NotSupportedException($"the runner has no operation {operation}"),
     };
 
@@ -240,9 +249,10 @@ internal static class Suite
         return null;
     }
 
-    public static async Task<string?> RunCase(JsonObject c, string transport, Func<string, Task<GatewayClient>> client)
+    public static async Task<string?> RunCase(JsonObject c, string transport, Func<string, bool, Task<GatewayClient>> client)
     {
         var credential = c["credential"]?.GetValue<string>() ?? "reader";
+        var root = c["root"]?.GetValue<bool>() ?? false;
         var steps = c["steps"] is JsonArray s ? s.Select(x => x!.AsObject()).ToList() : [c];
         var results = new List<JsonNode?>();
         for (var i = 0; i < steps.Count; i++)
@@ -250,7 +260,7 @@ internal static class Suite
             var step = steps[i];
             var operation = S(step, "operation");
             GatewayClient conn;
-            try { conn = await client(credential); }
+            try { conn = await client(credential, root); }
             catch (GatewayException e) { return $"failed to connect: {e}"; }
             var a = Resolve(step["args"], results, transport) as JsonObject ?? [];
             JsonNode? result = null;

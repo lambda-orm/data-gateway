@@ -64,6 +64,7 @@ public class ErrorTests
 {
     [Theory]
     [InlineData(400, null, ErrorCode.Invalid)]
+    [InlineData(415, null, ErrorCode.Invalid)]
     [InlineData(422, null, ErrorCode.Invalid)]
     [InlineData(401, null, ErrorCode.Unauthorized)]
     [InlineData(403, null, ErrorCode.Forbidden)]
@@ -170,6 +171,51 @@ public class TransportTests
         var e = await Assert.ThrowsAsync<GatewayException>(() => gw.ExecuteAsync("Categories.insert()", new { name = "x" }));
         Assert.True(e.Is(ErrorCode.Unique));
         Assert.Equal((409, "DbError", "23505"), (e.Status, e.Name, e.DbCode));
+    }
+
+    [Fact]
+    public async Task ATextIsAStringOfJson()
+    {
+        const string body = "declare namespace Northwind {}\n";
+        var answer = $"HTTP/1.1 200 OK\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Length: {body.Length}\r\nConnection: close\r\n\r\n{body}";
+        await using var gw = await GatewayClient.ConnectAsync($"http://127.0.0.1:{Serve(answer)}/northwind");
+        Assert.Equal(body, await gw.Schema.TypingsAsync());
+    }
+
+    [Fact]
+    public void TheFilesAndTheSchemasNotOnMcp()
+    {
+        foreach (var (operation, where) in new[]
+        {
+            ("typings", "use an http(s):// or ws(s):// connection"),
+            ("files", "use an http(s):// or ws(s):// connection"),
+            ("fileUpload", "use an http(s):// or ws(s):// connection"),
+            ("fileUrl", "use an http(s):// or ws(s):// connection"),
+            ("schemas", "use an http(s):// or ws(s):// connection to the root of the gateway"),
+        })
+        {
+            Assert.Null(Operations.Mcp(operation, []));
+            Assert.NotNull(Operations.Rest(operation, []));
+            Assert.NotNull(Operations.Rpc(operation, []));
+            var e = GatewayException.Unsupported(Transport.McpHttp, operation);
+            Assert.Equal(ErrorCode.Unsupported, e.Code);
+            Assert.EndsWith(where, e.Message);
+        }
+    }
+
+    [Fact]
+    public void TheRoutesOfTheFiles()
+    {
+        var a = GatewayClient.Args(("entity", "Categories"), ("property", "name"), ("key", "a b/c"), ("type", "image/png"), ("size", 10));
+        Assert.Equal(("GET", "/files/Categories/name/url?key=a%20b%2Fc"), (Operations.Rest("fileUrl", a)!.Method, Operations.Rest("fileUrl", a)!.Path));
+        var upload = Operations.Rest("fileUpload", a)!;
+        Assert.Equal(("POST", "/files/Categories/name/upload"), (upload.Method, upload.Path));
+        Assert.Equal("""{"type":"image/png","size":10}""", upload.Body!.ToJsonString());
+        var rpc = Operations.Rpc("fileUpload", a)!;
+        Assert.Equal("files.upload", rpc.Method);
+        Assert.Equal("""{"entity":"Categories","property":"name","type":"image/png","size":10}""", rpc.Params.ToJsonString());
+        Assert.Equal("general.ping", Operations.Rpc("ping", [])!.Method);
+        Assert.Equal("gateway.schemas", Operations.Rpc("schemas", [])!.Method);
     }
 
     [Fact]

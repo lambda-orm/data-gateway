@@ -399,6 +399,12 @@ export interface AdminConfig {
 	maxFileBytes: number
 	/** how long a command may take (push, export of a whole stage) */
 	commandTimeoutMs: number
+	/**
+	 * the model.ts of each workspace (src/node/domain, as `lambdaorm build`) in step with its domain, written by the
+	 * gateway when a version of the schema starts: update (default) rewrites the one there, create also writes it when it
+	 * isn't there, off never
+	 */
+	model: 'off' | 'update' | 'create'
 }
 
 /**

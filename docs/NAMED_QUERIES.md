@@ -33,7 +33,7 @@ Hoy un agente tiene `orm_execute` con cualquier expresión dentro de sus permiso
 
 | Transporte | Lista | Ejecuta |
 | --- | --- | --- |
-| REST | `GET /queries` (nombre, descripción, parámetros, modelo) | `POST /queries/{name}` con `{ data, options }` |
+| REST | `GET /queries` (nombre, descripción, parámetros, modelo, la entidad de sus filas, si escribe, qué lee) | `POST /queries/{name}` con `{ data, options }` |
 | WebSocket | `queries.list` | `queries.execute { name, data, options }` |
 | MCP | las herramientas `query_[<namespace>__]<consulta>` en `tools/list` (sin punto: los clientes de MCP no lo aceptan en el nombre de una herramienta) | `tools/call query_[<namespace>__]<consulta>` con los parámetros como argumentos |
 | Cliente Node | `client.queries()` | `client.query(name, data)` |

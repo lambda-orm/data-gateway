@@ -100,6 +100,15 @@ final class Operations {
 			case "queries" -> get("/queries");
 			case "query" -> post("/queries/" + enc(s(a, "name")), obj("data", data(a), "options", a.get("options")));
 			case "approval" -> get("/approvals/" + enc(s(a, "id")));
+			case "ping" -> get("/ping");
+			// text/plain: the declarations of TypeScript of the domain
+			case "typings" -> get("/typings");
+			// of the gateway: on a connection to its root (a URL without a schema)
+			case "schemas" -> get("/schemas");
+			case "files" -> get("/files");
+			case "fileUpload" -> post("/files/" + enc(s(a, "entity")) + "/" + enc(s(a, "property")) + "/upload",
+				obj("name", a.get("name"), "type", a.get("type"), "size", a.get("size")));
+			case "fileUrl" -> get("/files/" + enc(s(a, "entity")) + "/" + enc(s(a, "property")) + "/url?key=" + queryValue(s(a, "key")));
 			default -> null;
 		};
 	}
@@ -154,6 +163,12 @@ final class Operations {
 			case "queries" -> fixed("queries.list");
 			case "query" -> new RpcRoute("queries.execute", obj("name", a.get("name"), "data", data(a), "options", a.get("options")));
 			case "approval" -> with("approvals.status", a, "id");
+			case "ping" -> fixed("general.ping");
+			case "typings" -> fixed("schema.typings");
+			case "schemas" -> fixed("gateway.schemas");
+			case "files" -> fixed("files.list");
+			case "fileUpload" -> with("files.upload", a, "entity", "property", "name", "type", "size");
+			case "fileUrl" -> with("files.url", a, "entity", "property", "key");
 			case "subscribeEntity" -> with("subscribe.entity", a, "entity");
 			case "subscribeQuery" -> s(a, "name").isEmpty()
 				? new RpcRoute("subscribe.query", obj("query", a.get("query"), "data", data(a)))

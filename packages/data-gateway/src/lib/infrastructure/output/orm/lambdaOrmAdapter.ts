@@ -76,7 +76,12 @@ export class LambdaOrmAdapter implements OrmQueryPort, OrmScriptPort, OrmSchemaP
 	public namedQueries (): NamedQuery[] {
 		const schema = this.orm.state.schema
 		if (!schema) return []
-		return appQueries(schema).map(q => ({ name: q.fullName, ...(q.element.description ? { description: q.element.description } : {}), query: q.element.body }))
+		return appQueries(schema).map(q => ({
+			name: q.fullName,
+			...(q.element.description ? { description: q.element.description } : {}),
+			...(q.element.signature ? { signature: q.element.signature } : {}),
+			query: q.element.body
+		}))
 	}
 	/** the writes of this λORM, after their commit (a DataChange each, those of one transaction together) */
 	public onDataChange (listener: (changes: { entity: string, action: string, keys?: Record<string, unknown>[], count?: number }[]) => void): () => void {

@@ -1,0 +1,60 @@
+[
+	{
+		"name": "general: ping",
+		"operation": "ping",
+		"expect": { "match": { "message": "pong" } }
+	},
+	{
+		"name": "schema: the typings of its domain",
+		"transports": [ "http", "ws" ],
+		"operation": "typings",
+		"expect": { "type": "string" }
+	},
+	{
+		"name": "gateway: the schemas, on a connection to the root",
+		"transports": [ "http", "ws" ],
+		"root": true,
+		"operation": "schemas",
+		"expect": { "match": [ { "path": "northwind", "status": "ready" } ] }
+	},
+	{
+		"name": "files: the properties that keep files",
+		"transports": [ "http", "ws" ],
+		"operation": "files",
+		"expect": { "result": [ { "entity": "Categories", "property": "name", "storage": "pictures", "maxBytes": 1048576, "types": [ "image/png", "image/jpeg" ] } ] }
+	},
+	{
+		"name": "files: a URL to upload one, within its type and its size",
+		"credential": "backend",
+		"transports": [ "http", "ws" ],
+		"steps": [
+			{ "operation": "fileUpload", "args": { "entity": "Categories", "property": "name", "name": "beverages.png", "type": "image/png", "size": 2048 }, "expect": { "keys": [ "key", "url", "method", "expiresAt" ] } },
+			{ "operation": "fileUpload", "args": { "entity": "Categories", "property": "name", "name": "beverages.gif", "type": "image/gif", "size": 2048 }, "expect": { "error": { "code": "invalid", "name": "FileTypeError" } } },
+			{ "operation": "fileUpload", "args": { "entity": "Categories", "property": "name", "name": "big.png", "type": "image/png", "size": 2097152 }, "expect": { "error": { "code": "too_large", "name": "FileTooLargeError" } } },
+			{ "operation": "fileUpload", "args": { "entity": "Products", "property": "name", "type": "image/png", "size": 10 }, "expect": { "error": { "code": "not_found" } } }
+		]
+	},
+	{
+		"name": "files: only a writer uploads",
+		"transports": [ "http", "ws" ],
+		"operation": "fileUpload",
+		"args": { "entity": "Categories", "property": "name", "name": "beverages.png", "type": "image/png", "size": 2048 },
+		"expect": { "error": { "code": "forbidden" } }
+	},
+	{
+		"name": "files: a URL to read the one a row names",
+		"transports": [ "http", "ws" ],
+		"steps": [
+			{ "operation": "fileUrl", "args": { "entity": "Categories", "property": "name", "key": "Beverages" }, "expect": { "keys": [ "url", "expiresAt" ] } },
+			{ "operation": "fileUrl", "args": { "entity": "Categories", "property": "name", "key": "Nope" }, "expect": { "error": { "code": "not_found" } } }
+		]
+	},
+	{
+		"name": "error unsupported: typings and files are not on MCP",
+		"transports": [ "mcp+http", "mcp+sse", "mcp+ws" ],
+		"steps": [
+			{ "operation": "typings", "expect": { "error": { "code": "unsupported" } } },
+			{ "operation": "files", "expect": { "error": { "code": "unsupported" } } }
+		]
+	}
+]

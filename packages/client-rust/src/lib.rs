@@ -44,9 +44,9 @@ mod operations;
 mod transport;
 
 pub use client::{
-    events, is_approval_pending, Approval, ApprovalPending, Client, DescribedEntities, DomainSearch, Event, GeneralOperations, Health,
-    NamedQuery, Object, Off, QueryOptions, SchemaOperations, ScriptOptions, Source, StageOperations, SubscribeTarget, Subscription,
-    VersionInfo, Whoami,
+    events, is_approval_pending, Approval, ApprovalPending, Client, DescribedEntities, DomainSearch, Event, FileOperations, FileProperty,
+    FileUpload, FileUploadRequest, FileUrl, GeneralOperations, Health, NamedQuery, Object, Off, Pong, QueryOptions, SchemaOperations,
+    SchemaState, ScriptOptions, Source, StageOperations, SubscribeTarget, Subscription, VersionInfo, Whoami,
 };
 pub use connection::{Options, TokenFn, TokenFuture, Transport, DEFAULT_TIMEOUT};
 pub use error::{Error, ErrorCode, Result, Suggestion};

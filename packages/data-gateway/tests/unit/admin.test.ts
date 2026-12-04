@@ -68,7 +68,11 @@ describe('admin configuration', () => {
 	const base = { orm: { workspacePath: '/w' }, transports: { http: { port: 8080 } } }
 	test('on with transports.management; with authentication none it warns; admin permissions are never given by default', () => {
 		const read = (raw: unknown) => new ConfigReader().read(raw)
-		expect(read(base).config?.admin).toEqual({ enabled: false, allowAnonymous: false, maxFileBytes: 2 * 1024 ** 2, commandTimeoutMs: 600000 })
+		expect(read(base).config?.admin).toEqual({ enabled: false, allowAnonymous: false, maxFileBytes: 2 * 1024 ** 2, commandTimeoutMs: 600000, model: 'update' })
+		// admin.model: off, update or create (false is off)
+		expect(read({ ...base, admin: { model: 'create' } }).config?.admin.model).toBe('create')
+		expect(read({ ...base, admin: { model: false } }).config?.admin.model).toBe('off')
+		expect(read({ ...base, admin: { model: 'always' } }).issues).toContainEqual('admin.model "always" must be off, update or create')
 		const management = (raw: any) => ({ ...raw, transports: { ...raw.transports, management: { port: 8081 } } })
 		expect(read(management(base)).config?.admin.enabled).toBe(true)
 		expect(read(management(base)).config?.transports.management).toMatchObject({ port: 8081, host: '0.0.0.0', basePath: '' })

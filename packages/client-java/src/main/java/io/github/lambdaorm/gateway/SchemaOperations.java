@@ -130,4 +130,9 @@ public final class SchemaOperations {
 		return c.call("views", GatewayClient.args(), new TypeReference<List<String>>() {
 		});
 	}
+
+	/** @return the declarations of TypeScript of the domain (REST and WebSocket) */
+	public String typings() {
+		return c.call("typings", GatewayClient.args(), String.class);
+	}
 }

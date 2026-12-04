@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.4.0 (2026-12-04)
+
+- `General.PingAsync()` (`GET /ping`, `general.ping`; on MCP, MCP's own `ping`) → `Pong`.
+- `Schema.TypingsAsync()`: the declarations of TypeScript of the domain (REST and WebSocket; REST answers it as
+  `text/plain`, the client gives it as a string).
+- `General.SchemasAsync()`: the schemas of the gateway and their state (`SchemaState`), on a connection to its root (a
+  URL without a schema; REST and WebSocket).
+- `Files`: the files of some properties (`docs/FILES_AND_PANELS.md`; REST and WebSocket): `ListAsync()` → `FileProperty`,
+  `UploadAsync(entity, property, FileUploadRequest)` → `FileUpload` (a URL signed to upload it), `UrlAsync(entity,
+  property, key)` → `FileUrl` (a URL signed to read it).
+- The status 415 (a file of a type its storage doesn't take: `FileTypeError`) is `ErrorCode.Invalid`.
+
 ## 0.3.0 (2026-12-02)
 
 - The queries of the projects of a schema (λORM 6, Data Gateway 7): a query is run by its full name `<project>.<query>`

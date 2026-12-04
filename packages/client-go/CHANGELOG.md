@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.4.0 (2026-12-04)
+
+- What the Data Gateway 8 has and the client didn't: `General.Ping` (on MCP, MCP's own `ping`), `General.Schemas` (the
+  schemas of the gateway, on a connection to its root), `Schema.Typings` (the TypeScript declarations of the domain), and
+  `Files` (`List`, `Upload`, `URL`: the files of some properties, `docs/FILES_AND_PANELS.md`). Typings, schemas and the
+  files are on REST and WebSocket; on MCP they fail with the code `unsupported`.
+- The status 415 (a file of a type its storage doesn't take, `FileTypeError`) is the code `invalid`.
+- `Version` is 0.4.0 (it said 0.3.0).
+
 ## 0.3.0 (2026-12-02)
 
 - The queries of the projects of a schema (λORM 6, Data Gateway 7): a query is run by its full name `<project>.<query>`

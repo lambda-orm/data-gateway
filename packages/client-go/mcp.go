@@ -50,12 +50,23 @@ func (m *mcpBase) initialize(ctx context.Context) error {
 }
 
 func (m *mcpBase) call(ctx context.Context, operation string, a args) (json.RawMessage, error) {
+	ctx, cancel := withTimeout(ctx, m.target.timeout)
+	defer cancel()
+	// MCP's own ping: the server answers {}, so the result is the pong of the other transports
+	if operation == "ping" {
+		message, err := m.channel.request(ctx, "ping", map[string]any{})
+		if err != nil {
+			return nil, failed(ctx, m.target, operation, "ping", err)
+		}
+		if message.Error != nil {
+			return nil, m.rpcError(message.Error)
+		}
+		return json.RawMessage(`{"message":"pong"}`), nil
+	}
 	route, ok := mcp[operation]
 	if !ok {
 		return nil, unsupported(m.target.transport, operation)
 	}
-	ctx, cancel := withTimeout(ctx, m.target.timeout)
-	defer cancel()
 	to := route(a)
 	message, err := m.channel.request(ctx, "tools/call", map[string]any{"name": to.method, "arguments": to.params})
 	if err != nil {

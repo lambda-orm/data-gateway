@@ -30,6 +30,8 @@ export class RestTransport implements Transport {
 		}
 		if (response.status === 204) return null
 		const text = await response.text()
+		// typings: the declarations of TypeScript, a text
+		if (response.ok && (response.headers.get('content-type') ?? '').startsWith('text/plain')) return text
 		let payload: any = null
 		try {
 			payload = text === '' ? null : JSON.parse(text)

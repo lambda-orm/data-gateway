@@ -9,7 +9,7 @@ import (
 )
 
 // Version is the version of this client.
-const Version = "0.3.0"
+const Version = "0.4.0"
 
 // Object is an object of JSON as the gateway answers it: an entity, a mapping, a plan, …
 type Object = map[string]any
@@ -57,6 +57,53 @@ type Whoami struct {
 	Permissions []string `json:"permissions"`
 	Schema      string   `json:"schema"`
 	Scripts     bool     `json:"scripts"`
+}
+
+// FileProperty is a property whose value is the key of a file of a storage (docs/FILES_AND_PANELS.md).
+type FileProperty struct {
+	Entity   string   `json:"entity"`
+	Property string   `json:"property"`
+	Storage  string   `json:"storage"`
+	MaxBytes int64    `json:"maxBytes"`
+	Types    []string `json:"types,omitempty"`
+}
+
+// FileUploadRequest is what to upload: its name (for the extension of its key), its type (MIME) and its size in bytes.
+type FileUploadRequest struct {
+	Name string
+	Type string
+	Size int64
+}
+
+// FileUpload is a URL signed to upload a file: a request with that method and those headers to the URL, with the
+// bytes as its body; then keep Key in the property with an update.
+type FileUpload struct {
+	Key       string            `json:"key"`
+	URL       string            `json:"url"`
+	Method    string            `json:"method"`
+	Headers   map[string]string `json:"headers,omitempty"`
+	ExpiresAt string            `json:"expiresAt"`
+}
+
+// FileURL is a URL signed to read the file a row names.
+type FileURL struct {
+	URL       string `json:"url"`
+	ExpiresAt string `json:"expiresAt"`
+}
+
+// SchemaState is the state of a schema of the gateway.
+type SchemaState struct {
+	Path     string `json:"path"`
+	Status   string `json:"status"`
+	Since    string `json:"since,omitempty"`
+	Restarts int    `json:"restarts,omitempty"`
+	Error    string `json:"error,omitempty"`
+}
+
+// Pong is what Ping answers: "pong" (and the time of the gateway, but not on MCP).
+type Pong struct {
+	Message string `json:"message"`
+	Time    string `json:"time,omitempty"`
 }
 
 // Source is a source of the schema: its name and its dialect.
@@ -136,6 +183,8 @@ type Client struct {
 	Stage *StageOperations
 	// General is the gateway
 	General *GeneralOperations
+	// Files is the files of some properties (REST and WebSocket)
+	Files *FileOperations
 }
 
 // Connect connects to a schema of a Data Gateway. The scheme of the URL chooses the transport: http(s):// REST,
@@ -171,7 +220,7 @@ func connectTo(ctx context.Context, t *target, client *http.Client) (*Client, er
 		return nil, err
 	}
 	c := &Client{transport: tr, target: t}
-	c.Schema, c.Stage, c.General = &SchemaOperations{c}, &StageOperations{c}, &GeneralOperations{c}
+	c.Schema, c.Stage, c.General, c.Files = &SchemaOperations{c}, &StageOperations{c}, &GeneralOperations{c}, &FileOperations{c}
 	return c, nil
 }
 
@@ -529,6 +578,11 @@ func (s *SchemaOperations) Views(ctx context.Context) ([]string, error) {
 	return callInto[[]string](ctx, s.c, "views", args{})
 }
 
+// Typings is the declarations of TypeScript of the domain (REST and WebSocket).
+func (s *SchemaOperations) Typings(ctx context.Context) (string, error) {
+	return callInto[string](ctx, s.c, "typings", args{})
+}
+
 // StageOperations is the data of a stage.
 type StageOperations struct{ c *Client }
 
@@ -559,4 +613,42 @@ func (g *GeneralOperations) Version(ctx context.Context) (VersionInfo, error) {
 
 func (g *GeneralOperations) Health(ctx context.Context) (Health, error) {
 	return callInto[Health](ctx, g.c, "health", args{})
+}
+
+// Ping tells that the gateway answers, without checking the schema (on MCP, MCP's own ping).
+func (g *GeneralOperations) Ping(ctx context.Context) (Pong, error) {
+	return callInto[Pong](ctx, g.c, "ping", args{})
+}
+
+// Schemas is the schemas of the gateway and their state: on a connection to its root (a URL without a schema), REST
+// and WebSocket.
+func (g *GeneralOperations) Schemas(ctx context.Context) ([]SchemaState, error) {
+	return callInto[[]SchemaState](ctx, g.c, "schemas", args{})
+}
+
+// FileOperations is the files of some properties (gateway files.properties, docs/FILES_AND_PANELS.md): the gateway
+// signs short-lived URLs, the bytes go between the caller and the storage. REST and WebSocket.
+type FileOperations struct{ c *Client }
+
+// List is the properties that keep files that the credential sees.
+func (f *FileOperations) List(ctx context.Context) ([]FileProperty, error) {
+	return callInto[[]FileProperty](ctx, f.c, "files", args{})
+}
+
+// Upload is a URL to upload a file to the property (write on its entity; its type and size within what its storage
+// takes).
+func (f *FileOperations) Upload(ctx context.Context, entity, property string, file FileUploadRequest) (FileUpload, error) {
+	a := args{"entity": entity, "property": property, "size": file.Size}
+	if file.Name != "" {
+		a["name"] = file.Name
+	}
+	if file.Type != "" {
+		a["type"] = file.Type
+	}
+	return callInto[FileUpload](ctx, f.c, "fileUpload", a)
+}
+
+// URL is a URL to read the file of the key that a row of the entity keeps in the property.
+func (f *FileOperations) URL(ctx context.Context, entity, property, key string) (FileURL, error) {
+	return callInto[FileURL](ctx, f.c, "fileUrl", args{"entity": entity, "property": property, "key": key})
 }

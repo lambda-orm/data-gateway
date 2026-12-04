@@ -53,7 +53,8 @@ export class ConfigReader {
 				enabled: false,
 				allowAnonymous: this.bool(raw.admin?.allowAnonymous, false, 'admin.allowAnonymous'),
 				maxFileBytes: this.size(raw.admin?.maxFileBytes, 2 * 1024 ** 2, 'admin.maxFileBytes'),
-				commandTimeoutMs: this.int(raw.admin?.commandTimeoutMs, 600000, 'admin.commandTimeoutMs', 1000)
+				commandTimeoutMs: this.int(raw.admin?.commandTimeoutMs, 600000, 'admin.commandTimeoutMs', 1000),
+				model: this.modelMode(raw.admin?.model)
 			},
 			server: {
 				timeout: this.int(raw.server?.timeout, 120000, 'server.timeout', 1),
@@ -805,6 +806,14 @@ export class ConfigReader {
 			return defaultValue
 		}
 		return number
+	}
+
+	private modelMode (value: unknown): 'off' | 'update' | 'create' {
+		if (value === undefined || value === null || value === '') return 'update'
+		if (value === 'off' || value === 'update' || value === 'create') return value
+		if (value === false || value === 'false') return 'off'
+		this.issues.push(`admin.model "${value}" must be off, update or create`)
+		return 'update'
 	}
 
 	private bool (value: unknown, defaultValue: boolean, key: string): boolean {

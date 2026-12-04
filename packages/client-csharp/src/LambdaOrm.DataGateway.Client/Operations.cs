@@ -70,6 +70,15 @@ internal static class Operations
         "queries" => Get("/queries"),
         "query" => Post($"/queries/{Enc(S(a, "name"))}", Obj(("data", Data(a)), ("options", a["options"]))),
         "approval" => Get($"/approvals/{Enc(S(a, "id"))}"),
+        "ping" => Get("/ping"),
+        // text/plain: the declarations of TypeScript of the domain
+        "typings" => Get("/typings"),
+        // of the gateway: on a connection to its root (a URL without a schema)
+        "schemas" => Get("/schemas"),
+        "files" => Get("/files"),
+        "fileUpload" => Post($"/files/{Enc(S(a, "entity"))}/{Enc(S(a, "property"))}/upload",
+            Obj(("name", a["name"]), ("type", a["type"]), ("size", a["size"]))),
+        "fileUrl" => Get($"/files/{Enc(S(a, "entity"))}/{Enc(S(a, "property"))}/url?key={Uri.EscapeDataString(S(a, "key"))}"),
         _ => null,
     };
 
@@ -115,6 +124,12 @@ internal static class Operations
         "queries" => Fixed("queries.list"),
         "query" => new("queries.execute", Obj(("name", a["name"]), ("data", Data(a)), ("options", a["options"]))),
         "approval" => With("approvals.status", a, "id"),
+        "ping" => Fixed("general.ping"),
+        "typings" => Fixed("schema.typings"),
+        "schemas" => Fixed("gateway.schemas"),
+        "files" => Fixed("files.list"),
+        "fileUpload" => With("files.upload", a, "entity", "property", "name", "type", "size"),
+        "fileUrl" => With("files.url", a, "entity", "property", "key"),
         "subscribeEntity" => With("subscribe.entity", a, "entity"),
         "subscribeQuery" => S(a, "name").Length > 0
             ? new("subscribe.query", Obj(("name", a["name"]), ("data", Data(a))))
