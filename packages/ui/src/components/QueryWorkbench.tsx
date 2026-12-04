@@ -168,7 +168,7 @@ export const QueryWorkbench: React.FC<QueryWorkbenchProps> = props => {
 	}, [contentChange, s.mode, s.query, s.script, s.data, s.options, s.schema])
 
 	const queryActions = operations.filter(o => o !== 'executeScript')
-	const actions = s.mode === 'query' ? queryActions : operations.filter(o => o === 'executeScript')
+	const actions: Operation[] = s.mode === 'query' ? queryActions : operations.filter(o => o === 'executeScript')
 	const main: Operation = s.mode === 'query' ? 'execute' : 'executeScript'
 	const summary = optionsSummary(s.options, locale)
 	// the query in colors: its functions (count, upper…) and its parameters (the variables of its data) apart
@@ -266,7 +266,21 @@ export const QueryWorkbench: React.FC<QueryWorkbenchProps> = props => {
 						{dockTab === 'result' && (
 							<>
 								<div className="lw-actions">
-									{actions.map(operation => {
+									{/* run (its results go to result), result, then the other actions */}
+									{([main, 'result', ...actions.filter(o => o !== main)] as (Operation | 'result')[]).map(operation => {
+										if (operation === 'result') {
+											const execution = controller.lastExecution()
+											return (
+												<React.Fragment key="result">
+													<button aria-pressed={execution !== undefined && s.result === execution} title={m.showExecution}
+														disabled={execution === undefined || s.result === execution || s.running !== undefined} onClick={() => controller.showExecution()}>
+														result
+													</button>
+													{actions.length > 1 && <span className="lw-actions-separator" aria-hidden="true" />}
+												</React.Fragment>
+											)
+										}
+										if (!actions.includes(operation)) return null
 										const { enabled, reason } = controller.available(operation)
 										return (
 											<button key={operation} className={operation === main ? 'lw-primary' : ''} disabled={!enabled || s.schema === undefined || s.running !== undefined}
@@ -275,15 +289,6 @@ export const QueryWorkbench: React.FC<QueryWorkbenchProps> = props => {
 											</button>
 										)
 									})}
-									{(() => {
-										const execution = controller.lastExecution()
-										return (
-											<button key="result" aria-pressed={execution !== undefined && s.result === execution} title={m.showExecution}
-												disabled={execution === undefined || s.result === execution || s.running !== undefined} onClick={() => controller.showExecution()}>
-												result
-											</button>
-										)
-									})()}
 								</div>
 								<ResultViewer result={s.result} maxRows={maxViewRows} locale={locale} theme={theme} culture={props.culture} fileName={s.result ? `${(s.schema || 'root').replace(/\//g, '-')}-${s.result.operation}` : undefined}
 									onSuggestion={s.mode === 'query' ? (name, replacement) => { controller.update({ query: applySuggestion(s.query, name, replacement) }); controller.scheduleValidation() } : undefined} />

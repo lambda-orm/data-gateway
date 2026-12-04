@@ -71,6 +71,8 @@ describe('QueryWorkbench', () => {
 		await screen.findByText(/backend ·/)
 		fireEvent.change(screen.getByRole('textbox', { name: 'query' }), { target: { value: 'Products' } })
 		expect((button('result') as HTMLButtonElement).disabled).toBe(true)
+		// run, result, then the other actions
+		expect(Array.from(document.querySelectorAll('.lw-actions > button')).map(b => b.textContent).slice(0, 3)).toEqual(['run', 'result', 'plan'])
 		fireEvent.click(button('run'))
 		await screen.findByText('3 rows')
 		expect((button('result') as HTMLButtonElement).disabled).toBe(true)
