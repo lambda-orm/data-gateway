@@ -1,0 +1,349 @@
+import React, { useEffect, useState } from 'react'
+import { AdminApiPort, FunctionTestReport } from '../application/ports'
+import { applicationMessagesOf } from '../domain/applicationI18n'
+import { AppElementKind, isFunctionKind } from '../domain/appProjects'
+import { DomainInfo } from '../domain/diagram'
+import { FUNCTION_DIALECTS, parameterPathsOf, parseSignature, propertyProblemOf, signatureCompletions, templateCompletions } from '../domain/functionSignature'
+import { ExpressionInput } from './ExpressionInput'
+import { fieldOfProblem } from '../domain/schemaProblems'
+import { format } from '../domain/i18n'
+import { fromYaml } from '../domain/results'
+import { CodeEditor } from './CodeEditor'
+
+type Json = Record<string, any>
+
+export interface AppElementViewProps {
+	admin: AdminApiPort
+	schema: string
+	project: string
+	/** the folders it is in, from the project down */
+	folders: string[]
+	name: string
+	kind: AppElementKind
+	/** a new one: not in the project yet, created by its Save */
+	isNew?: boolean
+	/** of a new one, as its dialog asked it */
+	description?: string
+	/** with application.write: Edit and Save */
+	writable?: boolean
+	theme?: 'light' | 'dark'
+	locale?: string
+	/** read again when the schema changed */
+	revision?: string
+	/** the domain: the types of a signature (its entities, its enums) and the properties of a parameter that is an entity */
+	domain?: () => Promise<DomainInfo>
+	/** of a schema that didn't start: what λORM found wrong in this element, shown where it is */
+	problems?: string[]
+	/** saved: a new one is in the project from now on */
+	onSaved?: () => void
+	onDirty?: (dirty: boolean) => void
+}
+
+/** what a new element of each kind starts with, besides its name and description */
+const startOf = (kind: AppElementKind): Json => {
+	switch (kind) {
+	case 'query': return { body: '' }
+	case 'listener': return { on: ['insert'] }
+	case 'task': return { on: 'start', expression: '' }
+	case 'dialectFunction': return { signature: '', dialects: { base: '' }, tests: [{ name: 'first', execute: '', expected: '' }] }
+	case 'expressionFunction':
+	case 'transformationFunction': return { signature: '', body: '', tests: [{ name: 'first', execute: '', expected: '' }] }
+	default: return {}
+	}
+}
+
+/** the element of a project at its folders and name: in its content (the file of the project, or the lambdaORM.yaml) */
+const elementIn = (content: unknown, folders: string[], name: string): Json | undefined => {
+	let list: any[] = Array.isArray(content) ? content : []
+	for (const folder of folders) {
+		const found = list.find(e => e?.type === 'folder' && e?.name === folder)
+		list = Array.isArray(found?.content) ? found.content : []
+	}
+	return list.find(e => e?.name === name)
+}
+
+/** a value as it is typed: JSON when it is one (a number, true, a list…), else the text */
+const valueOf = (text: string): unknown => { try { return JSON.parse(text) } catch { return text } }
+const textOf = (value: unknown): string => value === undefined ? '' : typeof value === 'string' ? value : JSON.stringify(value)
+
+/**
+ * An element of a project of the application (λORM ≥ 6) as a form, in a tab of its own: a query (its signature and its
+ * body), a listener (when, its condition, before, after, error), a task (start or end, its script) or a function (its
+ * signature, its body or the template of each dialect, its tests). A new one is created by its Save; an existing one is
+ * read only until Edit, and saved with the version read.
+ */
+export const AppElementView: React.FC<AppElementViewProps> = ({ admin, schema, project, folders, name, kind, isNew = false, description, writable = false, theme = 'light', locale, revision, domain: loadDomain, problems = [], onSaved, onDirty }) => {
+	const m = applicationMessagesOf(locale)
+	const [created, setCreated] = useState(!isNew)
+	const [original, setOriginal] = useState<Json>()
+	const [draft, setDraft] = useState<Json>()
+	const [editing, setEditing] = useState(isNew)
+	const [busy, setBusy] = useState(false)
+	const [error, setError] = useState<string>()
+	const [notice, setNotice] = useState<string>()
+	const dirty = editing && JSON.stringify(draft) !== JSON.stringify(original)
+	// a function in two tabs: its definition (signature, body or dialects) and its tests
+	const [part, setPart] = useState<'definition' | 'tests'>('definition')
+	useEffect(() => { onDirty?.(dirty) }, [dirty])
+	// the last run of its tests (the gateway runs them as saved)
+	const [reports, setReports] = useState<FunctionTestReport[]>()
+	const [testing, setTesting] = useState(false)
+	const [testError, setTestError] = useState<string>()
+	const runTests = async () => {
+		if (!admin.functionTests) return
+		setTesting(true)
+		setTestError(undefined)
+		try {
+			setReports(await admin.functionTests(schema, { functions: [`${project}.${name}`] }))
+		} catch (e: any) {
+			setReports(undefined)
+			setTestError(e?.message ?? String(e))
+		} finally {
+			setTesting(false)
+		}
+	}
+	// the domain, for the signature of a function or of a query: read once
+	const [domain, setDomain] = useState<DomainInfo>()
+	useEffect(() => { if (isFunctionKind(kind) || kind === 'query') loadDomain?.().then(setDomain, () => undefined) }, [loadDomain, kind])
+
+	useEffect(() => {
+		if (!created) {
+			const start = { name, type: kind, ...(description ? { description } : {}), ...startOf(kind) }
+			setDraft(d => d ?? start)
+			return
+		}
+		if (editing) return
+		let live = true
+		;(async () => {
+			const doc: any = fromYaml((await admin.readSchema(schema)).text)
+			const ref = (Array.isArray(doc?.application?.projects) ? doc.application.projects : []).find((p: any) => p?.name === project)
+			const content = ref?.file && admin.projectFile
+				? (fromYaml((await admin.projectFile(schema, String(ref.file).replace(/^\.\//, ''))).text) as any)?.content
+				: ref?.content
+			const found = elementIn(content, folders, name)
+			if (!live) return
+			if (!found) { setError(format(m.notFound, { name, project })); return }
+			setOriginal(found)
+			setDraft(found)
+			setError(undefined)
+		})().catch(e => { if (live) setError(e?.message ?? String(e)) })
+		return () => { live = false }
+	}, [admin, schema, project, folders.join('/'), name, created, revision])
+
+	const set = (patch: Json) => setDraft(d => ({ ...d, ...patch }))
+	const save = async () => {
+		if (!draft) return
+		setBusy(true)
+		setError(undefined)
+		try {
+			const request = { project, ...(folders.length ? { folders } : {}), element: draft }
+			// a function is saved only if its tests pass: their results, or what failed (in its tab Tests)
+			const saved = created ? await admin.updateProjectElement!(schema, { ...request, expected: original }) : await admin.addProjectElement!(schema, request)
+			setReports(saved?.tests)
+			setTestError(undefined)
+			setOriginal(draft)
+			setCreated(true)
+			setEditing(false)
+			setNotice(m.saved)
+			onSaved?.()
+		} catch (e: any) {
+			setError(e?.message ?? String(e))
+			if (Array.isArray(e?.details?.tests)) {
+				setReports(e.details.tests)
+				setPart('tests')
+			}
+		} finally {
+			setBusy(false)
+		}
+	}
+
+	const readOnly = !editing
+	const canWrite = writable && (created ? !!admin.updateProjectElement : !!admin.addProjectElement)
+	const input = (key: string, label: string, placeholder?: string) => (
+		<label>{label}<input aria-label={label} readOnly={readOnly} value={textOf(draft?.[key])} placeholder={placeholder} onChange={e => set({ [key]: e.target.value || undefined })} /></label>
+	)
+	const code = (key: string, label: string, language: 'typescript' | 'javascript', height = 160) => (
+		<div className="lw-form-code"><span className="lw-type">{label}</span>
+			<CodeEditor key={`${key}:${editing}`} value={textOf(draft?.[key])} onChange={v => set({ [key]: v })} language={language} readOnly={readOnly} height={height} theme={theme} ariaLabel={label} />
+		</div>
+	)
+	const check = (key: string, label: string) => (
+		<label className="lw-check"><input type="checkbox" aria-label={label} disabled={readOnly} checked={draft?.[key] === true} onChange={e => set({ [key]: e.target.checked || undefined })} /> {label}</label>
+	)
+	// a signature (of a function or of a query): name(param:type, …):type in Monaco, the types completed from λORM's, the
+	// entities, the abstract entities and the enums of the domain
+	const signatureEditor = (label: string) => (
+		<>
+			<CodeEditor key={`signature:${editing}`} value={textOf(draft?.signature)} onChange={v => set({ signature: kind === 'query' ? v || undefined : v })} language="plaintext" compact height={36} theme={theme}
+				readOnly={readOnly} ariaLabel={label} triggerCharacters={[':', '(', ',']}
+				completion={(text, line, column) => signatureCompletions(text.split('\n')[line - 1] ?? '', column, domain, name)} />
+			{textOf(draft?.signature).trim() && !parseSignature(textOf(draft?.signature)) && <small className="lw-error" role="status">{m.signatureInvalid}</small>}
+		</>
+	)
+	const tests: Json[] = Array.isArray(draft?.tests) ? draft!.tests : []
+	const setTest = (i: number, patch: Json) => set({ tests: tests.map((t, j) => j === i ? { ...t, ...patch } : t) })
+	const dialects: Record<string, string> = draft?.dialects && typeof draft.dialects === 'object' ? draft.dialects : {}
+	// the problems of a part of the form: under it, and the part marked
+	const problemsAt = (field: string, dialect?: string) => problems.filter(p => {
+		const at = fieldOfProblem(p)
+		return at?.field === field && (field !== 'dialect' || (at as { dialect: string }).dialect === dialect)
+	})
+	const marks = (found: string[]) => found.map(p => <small key={p} className="lw-error" role="alert">{p}</small>)
+	const invalid = (found: string[]) => found.length ? ' lw-invalid' : ''
+
+	return (
+		<section className="lw-app-element lw-workbench" aria-label={`${project}.${name}`}>
+			<div className="lw-header">
+				<h2 className="lw-title">{project}.{name}</h2>
+				<span className="lw-badge">{kind}</span>
+				{folders.length > 0 && <span className="lw-type">{format(m.inFolder, { where: [project, ...folders].join(' / ') })}</span>}
+				<span className="lw-spacer" />
+				{canWrite && !editing && <button type="button" className="lw-primary" onClick={() => { setNotice(undefined); setEditing(true) }} disabled={!draft}>{m.edit}</button>}
+				{canWrite && editing && (
+					<>
+						{created && <button type="button" onClick={() => { setDraft(original); setEditing(false); setError(undefined) }} disabled={busy}>{m.cancel}</button>}
+						<button type="button" className="lw-primary" onClick={save} disabled={busy || (created && !dirty)}>{created ? m.save : m.create}</button>
+					</>
+				)}
+			</div>
+			{notice && <div className="lw-notice lw-toast" role="status">{notice}</div>}
+			{error && <div className="lw-notice" role="alert">{error}</div>}
+			{problems.length > 0 && (
+				<div className="lw-notice lw-problems" role="alert" aria-label={m.problems}>
+					<strong>{m.problems}</strong>
+					<ul>{problems.map(p => <li key={p}>{p}</li>)}</ul>
+				</div>
+			)}
+			{draft && (
+				<div className="lw-form">
+					<label>{m.description}<textarea className="lw-description" aria-label={m.description} readOnly={readOnly} rows={3} value={textOf(draft.description)} onChange={e => set({ description: e.target.value || undefined })} /></label>
+					{kind === 'query' && <><div className="lw-form-code lw-query-signature"><span className="lw-type">{m.signatureOptional}</span>{signatureEditor(m.signatureOptional)}</div>{code('body', m.body, 'typescript', 220)}</>}
+					{kind === 'listener' && (
+						<>
+							<label>{m.onListener}<input aria-label={m.on} readOnly={readOnly} value={Array.isArray(draft.on) ? draft.on.join(', ') : textOf(draft.on)}
+								onChange={e => set({ on: e.target.value.split(',').map(x => x.trim()).filter(Boolean) })} /></label>
+							{input('condition', m.condition, 'entity == "Customers"')}
+							{code('before', m.before, 'javascript', 100)}
+							{code('after', m.after, 'javascript', 100)}
+							{code('error', m.error, 'javascript', 100)}
+							{check('transactional', m.transactional)}
+						</>
+					)}
+					{kind === 'task' && (
+						<>
+							<label>{m.on}<select aria-label={m.on} disabled={readOnly} value={draft.on ?? 'start'} onChange={e => set({ on: e.target.value })}><option value="start">start</option><option value="end">end</option></select></label>
+							{input('condition', m.condition)}
+							{code('expression', m.expression, 'javascript', 220)}
+						</>
+					)}
+					{isFunctionKind(kind) && (() => {
+						const signature = parseSignature(textOf(draft.signature))
+						const paths = parameterPathsOf(signature, domain)
+						return (
+							<>
+								<div className="lw-toolbar lw-function-tabs" role="tablist" aria-label={`${project}.${name}`}>
+									{([['definition', m.definition], ['tests', `${m.tests} (${tests.length})`]] as const).map(([key, label]) => (
+										<button key={key} type="button" role="tab" aria-selected={part === key} className={`${part === key ? 'lw-active' : ''}${(key === 'tests' ? problemsAt('tests') : problems.filter(p => fieldOfProblem(p)?.field !== 'tests')).length ? ' lw-invalid' : ''}`}
+											onClick={() => setPart(key)}>{label}</button>
+									))}
+								</div>
+								{part === 'definition' && <>
+								<fieldset className={`lw-form-group lw-function-signature${invalid(problemsAt('signature'))}`}><legend>{m.signature}</legend>
+									<div className="lw-function-signature-row">
+										<div className="lw-function-signature-editor">{signatureEditor(m.signature)}</div>
+										{check('deterministic', m.deterministic)}
+									</div>
+									{marks(problemsAt('signature'))}
+								</fieldset>
+								{kind === 'dialectFunction'
+									? (
+										<>
+											<fieldset className={`lw-form-group lw-function-base${invalid(problemsAt('dialect', 'base'))}`}><legend>{m.base}</legend>
+												<small className="lw-type">{m.baseHint}</small>
+												<ExpressionInput key={`base:${editing}`} admin={admin} value={dialects.base ?? ''} onChange={v => set({ dialects: { ...dialects, base: v } })} readOnly={readOnly}
+													variables={paths} entities={(domain?.entities ?? []).map(e => e.name)} height={60} ariaLabel={m.base}
+													explain={unknown => { const found = propertyProblemOf(unknown, signature, domain); return found && format(m.notAProperty, { ...found, names: found.names.join(', ') }) }} theme={theme} locale={locale} />
+												{marks(problemsAt('dialect', 'base'))}
+											</fieldset>
+											<fieldset className={`lw-form-group lw-function-dialects${invalid(problemsAt('dialects'))}`}><legend>{m.dialects}</legend>
+												<small className="lw-type">{m.templateHint}</small>
+												{marks(problemsAt('dialects'))}
+												{Object.keys(dialects).filter(d => d !== 'base').map(d => (
+													<div key={d} className={`lw-function-dialect${invalid(problemsAt('dialect', d))}`}>
+														<div className="lw-toolbar"><strong>{d}</strong><span className="lw-spacer" />
+															{editing && <button type="button" className="lw-icon" aria-label={`${m.removeDialect} ${d}`} title={m.removeDialect}
+																onClick={() => set({ dialects: Object.fromEntries(Object.entries(dialects).filter(([k]) => k !== d)) })}>×</button>}
+														</div>
+														<CodeEditor key={`${d}:${editing}`} value={dialects[d] ?? ''} onChange={v => set({ dialects: { ...dialects, [d]: v } })} language={d === 'MongoDB' ? 'json' : 'sql'}
+															compact height={60} theme={theme} readOnly={readOnly} ariaLabel={`${m.template} ${d}`} triggerCharacters={['{', '.']}
+															completion={(text, line, column) => templateCompletions(text.split('\n')[line - 1] ?? '', column, paths)} />
+														{marks(problemsAt('dialect', d))}
+													</div>
+												))}
+												{editing && FUNCTION_DIALECTS.some(d => !(d in dialects)) && (
+													<select aria-label={m.addDialect} value="" onChange={e => { if (e.target.value) set({ dialects: { ...dialects, [e.target.value]: '' } }) }}>
+														<option value="">{m.addDialect}</option>
+														{FUNCTION_DIALECTS.filter(d => !(d in dialects)).map(d => <option key={d} value={d}>{d}</option>)}
+													</select>
+												)}
+											</fieldset>
+										</>
+										)
+									: <fieldset className={`lw-form-group${invalid(problemsAt('body'))}`}><legend>{m.body}</legend>{code('body', m.body, 'javascript', 220)}{marks(problemsAt('body'))}</fieldset>}
+								</>}
+								{part === 'tests' && <fieldset className={`lw-form-group lw-function-tests${invalid(problemsAt('tests'))}`}><legend>{m.tests}</legend>
+									{marks(problemsAt('tests'))}
+									<table className="lw-table" aria-label={m.tests}>
+										<thead><tr><th>{m.testName}</th><th>{m.testExecute}</th><th>{m.testExpected}</th><th>{m.tolerance}</th>{editing && <th />}</tr></thead>
+										<tbody>
+											{tests.map((t, i) => (
+												<tr key={i}>
+													<td><input aria-label={`${m.testName} ${i + 1}`} readOnly={readOnly} value={t.name ?? ''} onChange={e => setTest(i, { name: e.target.value })} /></td>
+													<td><input aria-label={`${m.testExecute} ${i + 1}`} readOnly={readOnly} value={t.execute ?? ''} placeholder={signature ? `${project}.${signature.name}(${signature.params.map(p => p.name).join(', ')})` : undefined} onChange={e => setTest(i, { execute: e.target.value })} /></td>
+													<td><input aria-label={`${m.testExpected} ${i + 1}`} readOnly={readOnly} value={textOf(t.expected)} onChange={e => setTest(i, { expected: valueOf(e.target.value) })} /></td>
+													<td><input aria-label={`${m.tolerance} ${i + 1}`} readOnly={readOnly} type="number" value={t.tolerance ?? ''} onChange={e => setTest(i, { tolerance: e.target.value === '' ? undefined : Number(e.target.value) })} /></td>
+													{editing && <td><button type="button" className="lw-icon" aria-label={`${m.removeTest} ${i + 1}`} onClick={() => set({ tests: tests.filter((_, j) => j !== i) })}>×</button></td>}
+												</tr>
+											))}
+										</tbody>
+									</table>
+									<div className="lw-actions lw-function-tests-actions">
+										{editing && <button type="button" onClick={() => set({ tests: [...tests, { name: `test${tests.length + 1}`, execute: '', expected: '' }] })}>{m.addTest}</button>}
+										{admin.functionTests && writable && (
+											<button type="button" className="lw-primary" onClick={runTests} disabled={testing || !created || dirty || !tests.length}
+												title={!created || dirty ? m.saveToTest : undefined}>{testing ? m.runningTests : m.runTests}</button>
+										)}
+										{(!created || dirty) && admin.functionTests && writable && <small className="lw-type">{m.saveToTest}</small>}
+									</div>
+									{testError && <small className="lw-error" role="alert">{testError}</small>}
+									{reports && (
+										<div className="lw-function-test-results" role="status" aria-label={m.result}>
+											{reports.map(r => (
+												<div key={r.dialect} className={`lw-function-test-report ${r.passed ? 'lw-passed' : 'lw-failed'}`}>
+													<strong>{r.passed ? '✓' : '✗'} {format(r.passed ? m.testsPassed : m.testsFailed, { function: r.function, dialect: r.dialect })}</strong>
+													<table className="lw-table" aria-label={`${m.result} ${r.dialect}`}>
+														<thead><tr><th /><th>{m.testName}</th><th>{m.result}</th></tr></thead>
+														<tbody>
+															{r.tests.map(t => (
+																<tr key={t.name} className={t.passed ? 'lw-passed' : 'lw-failed'}>
+																	<td>{t.passed ? '✓' : '✗'}</td><td>{t.name}</td>
+																	<td>{t.error ? <span className="lw-error">{t.error}</span> : <code>{JSON.stringify(t.result)}</code>}</td>
+																</tr>
+															))}
+														</tbody>
+													</table>
+													{!r.tests.length && r.error && <small className="lw-error">{r.error}</small>}
+												</div>
+											))}
+											{!reports.length && <small className="lw-type">—</small>}
+										</div>
+									)}
+								</fieldset>}
+							</>
+						)
+					})()}
+				</div>
+			)}
+		</section>
+	)
+}

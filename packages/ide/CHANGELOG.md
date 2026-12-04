@@ -2,6 +2,34 @@
 
 ### Unreleased
 
+- **A mapping**: its tabs are **List** (its entities; it was **Entities**; it opens with it), **Config** (the mapping as
+  the `lambdaORM.yaml` has it, in YAML) and **Diagram**. **Edit** on List or Diagram opens its form; on Config, edits its YAML there and
+  saves it with the version read (`@lambdaorm/ui`).
+- **A view and a role**: the same tabs, **List** (its entities; it was **Entities**; it opens with it), **Config** (the
+  view or the role in YAML) and **Diagram**. **Edit** edits on the tab it is on: the diagram, the list or its YAML (`@lambdaorm/ui`).
+- The tabs: Close, Close others and Close all with the right click of a tab; the button ⋯ of the bar is gone
+  (`@lambdaorm/ui`).
+- The editors of YAML and of files fill the view down to the bottom of the window: one scroll, the editor's (the page
+  scrolled with it) (`@lambdaorm/ui`).
+- **The projects of the application in the tree**: **application** unfolds into its projects, each one into its folders
+  and elements; its **+** creates a project (in its own file), and the **+** of a project or a folder adds a folder, a
+  query, a listener, a task or a function by its kind (expression, dialect, transformation): its name and description,
+  then its form in a tab (its body, its signature, its tests…), created by its **Create**. An element of the tree opens
+  that form, read only until **Edit**.
+  Its name still opens the application as YAML, read only until **Edit** (`@lambdaorm/ui`).
+- **The tests of a function**, run from its form: **Run the tests** (as saved) shows the result of each test by dialect
+  under them; its signature (and the one of a query) suggests the types, the entities, the abstract entities and the
+  enums of the domain (`@lambdaorm/ui`).
+- **Format** in the editors of YAML: while one is edited, its button (or Shift+Alt+F) writes it well, its comments
+  kept (`@lambdaorm/ui`).
+- **A schema with an error opens anyway**: its tree is there as always, the element in error marked with ⚠, and so are
+  the nodes above it; its form says what is wrong on the part where it is, to fix it from there (`@lambdaorm/ui`).
+- **The form of a function** in two tabs. **Definition**: its **signature** with suggestions (the types of λORM, the
+  entities, the abstract entities and the enums of the domain), **deterministic** on its right; of a dialect function
+  its **base** (3xpr, checked, its parameters as variables) and a card for each **dialect** whose template suggests
+  `{param}` and `{param.property}`, dialects added and removed. **Tests**: its tests and their run. The description in
+  a larger box. A function is saved only if its tests pass: when they fail, the tab **Tests** shows what failed and
+  the function stays as it was (`@lambdaorm/ui`).
 - **The tree of a schema**: **application**, **domain** and **infrastructure** right under the schema (the folder
   **Metadata** is gone), then **workbench**. **infrastructure** has **config** (the `lambdaORM.yaml` and the file of each
   project of the application, both edited with the version read), its sections, **state** and **source code** (they

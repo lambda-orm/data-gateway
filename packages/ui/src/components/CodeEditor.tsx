@@ -5,6 +5,7 @@ import { EditorMarker } from '../domain/workspace'
 import { loadMonaco } from '../infrastructure/monaco/monacoSetup'
 import { EXPRESSION_CONSTANTS, STAGE_SOURCE_VARIABLES } from '../domain/expressionTokens'
 import type { LambdaKind } from '../domain/lambdaCompletion'
+import { formatYaml } from '../domain/yamlFormat'
 
 export interface CodeEditorProps {
 	value: string
@@ -21,7 +22,9 @@ export interface CodeEditorProps {
 	decorations?: { kind: 'clause' | 'function' | 'parameter', line: number, startColumn: number, endColumn: number }[]
 	/** Ctrl/Cmd+Enter */
 	onRun?: () => void
-	height?: number | string
+	/** its height; 'fill': down to the bottom of the window (again as the window or the page change), so that only the
+	 * editor scrolls, not the page with it */
+	height?: number | string | 'fill'
 	theme?: 'light' | 'dark'
 	ariaLabel: string
 	/** Suggestions of its own at a position (1-based): keys and values of a lambdaORM.yaml */
@@ -36,7 +39,26 @@ export interface CodeEditorProps {
 	compact?: boolean
 	/** characters that open the suggestions (besides typing a word) */
 	triggerCharacters?: string[]
+	/** a YAML that is edited: its button Format (and Shift+Alt+F) writes it well, its comments kept (default: yes) */
+	formattable?: boolean
+	/** the language of its button Format */
+	locale?: string
 }
+
+/** Format, in the languages of the IDE */
+const FORMAT: Record<string, { format: string, notYaml: string }> = {
+	en: { format: 'Format', notYaml: 'It is not YAML yet: nothing to format' },
+	es: { format: 'Formatear', notYaml: 'Todavía no es YAML: nada que formatear' },
+	pt: { format: 'Formatar', notYaml: 'Ainda não é YAML: nada a formatar' },
+	fr: { format: 'Formater', notYaml: 'Ce n’est pas encore du YAML : rien à formater' },
+	it: { format: 'Formatta', notYaml: 'Non è ancora YAML: niente da formattare' },
+	de: { format: 'Formatieren', notYaml: 'Noch kein YAML: nichts zu formatieren' },
+	nl: { format: 'Opmaken', notYaml: 'Nog geen YAML: niets om op te maken' },
+	ca: { format: 'Formata', notYaml: 'Encara no és YAML: res a formatar' },
+	gl: { format: 'Formatar', notYaml: 'Aínda non é YAML: nada que formatar' },
+	eu: { format: 'Formatu', notYaml: 'Oraindik ez da YAML: ez dago ezer formatzeko' }
+}
+const formatTexts = (locale?: string) => FORMAT[(locale ?? '').slice(0, 2)] ?? FORMAT.en
 
 /** A suggestion of an editor: a key or value of a YAML, a function, a variable or a constant of an expression */
 export interface CompletionItem {
@@ -98,7 +120,7 @@ const registerExpressions = (monaco: typeof Monaco, given: string[]) => {
  * Monaco when it loads; a plain text area before (and if it can't load, e.g. no browser workers). The text area keeps
  * the workbench usable and is what the tests type in.
  */
-export const CodeEditor: React.FC<CodeEditorProps> = ({ value, onChange, language, readOnly = false, markers = [], decorations, onRun, height = 160, theme = 'light', ariaLabel, completion, triggerCharacters = [' ', ':'], compact = false, expressionVariables = STAGE_SOURCE_VARIABLES, inserter, listMarkers = true, lambda = false }) => {
+export const CodeEditor: React.FC<CodeEditorProps> = ({ value, onChange, language, readOnly = false, markers = [], decorations, onRun, height = 160, theme = 'light', ariaLabel, completion, triggerCharacters = [' ', ':'], compact = false, expressionVariables = STAGE_SOURCE_VARIABLES, inserter, listMarkers = true, lambda = false, formattable = true, locale }) => {
 	const host = useRef<HTMLDivElement>(null)
 	const editor = useRef<Monaco.editor.IStandaloneCodeEditor>()
 	const monacoRef = useRef<typeof Monaco>()
@@ -106,6 +128,25 @@ export const CodeEditor: React.FC<CodeEditorProps> = ({ value, onChange, languag
 	const handlers = useRef({ onChange, onRun, completion })
 	handlers.current = { onChange, onRun, completion }
 	const [ready, setReady] = useState(false)
+	// Format: a YAML that is edited
+	const formats = language === 'yaml' && !readOnly && formattable
+	const texts = formatTexts(locale)
+	const [formatProblem, setFormatProblem] = useState<string>()
+	const formatRef = useRef<() => void>(() => undefined)
+	formatRef.current = () => {
+		const current = editor.current?.getValue() ?? value
+		const formatted = formatYaml(current)
+		if (formatted === undefined) { setFormatProblem(texts.notYaml); return }
+		setFormatProblem(undefined)
+		if (formatted === current) return
+		const model = editor.current?.getModel()
+		// in the editor as an edit of its own: Ctrl+Z takes it back
+		if (editor.current && model) {
+			editor.current.pushUndoStop()
+			editor.current.executeEdits('format', [{ range: model.getFullModelRange(), text: formatted }])
+			editor.current.pushUndoStop()
+		} else onChange(formatted)
+	}
 	// without Monaco (before it loads, or in tests): what is inserted goes at the end of the text
 	useEffect(() => { if (inserter && !ready) inserter.current = (text: string) => handlers.current.onChange(value + text) }, [inserter, ready, value])
 
@@ -144,6 +185,7 @@ export const CodeEditor: React.FC<CodeEditorProps> = ({ value, onChange, languag
 			})
 			instance.onDidChangeModelContent(() => handlers.current.onChange(instance.getValue()))
 			instance.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.Enter, () => handlers.current.onRun?.())
+			if (language === 'yaml' && !readOnly) instance.addCommand(monaco.KeyMod.Shift | monaco.KeyMod.Alt | monaco.KeyCode.KeyF, () => formatRef.current())
 			// suggestions of its own, only for this editor's model (the provider of a language is global)
 			if (handlers.current.completion) {
 				completionProvider.current = monaco.languages.registerCompletionItemProvider(language, {
@@ -219,9 +261,27 @@ export const CodeEditor: React.FC<CodeEditorProps> = ({ value, onChange, languag
 		monacoRef.current?.editor.setTheme(theme === 'dark' ? 'vs-dark' : 'vs')
 	}, [theme, ready])
 
+	// 'fill': from the top of the editor to the bottom of the window
+	const box = useRef<HTMLDivElement>(null)
+	const [fillHeight, setFillHeight] = useState<number>()
+	useEffect(() => {
+		if (height !== 'fill') return
+		const update = () => {
+			const el = box.current
+			if (!el || !el.offsetParent) return
+			setFillHeight(Math.max(200, Math.floor(window.innerHeight - el.getBoundingClientRect().top - 12)))
+		}
+		update()
+		window.addEventListener('resize', update)
+		const observer = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(update)
+		if (box.current?.parentElement) observer?.observe(box.current.parentElement)
+		observer?.observe(document.body)
+		return () => { window.removeEventListener('resize', update); observer?.disconnect() }
+	}, [height])
+	const size = height === 'fill' ? (fillHeight ?? 400) : height
 	return (
-		<div className={lambda ? 'lw-editor lw-lambda' : 'lw-editor'} style={{ height }}>
-			<div ref={host} className="lw-editor-host" style={{ height, display: ready ? 'block' : 'none' }} />
+		<div ref={box} className={lambda ? 'lw-editor lw-lambda' : 'lw-editor'} style={{ height: size }}>
+			<div ref={host} className="lw-editor-host" style={{ height: size, display: ready ? 'block' : 'none' }} />
 			{!ready && (
 				<textarea
 					className="lw-editor-fallback"
@@ -229,12 +289,18 @@ export const CodeEditor: React.FC<CodeEditorProps> = ({ value, onChange, languag
 					value={value}
 					spellCheck={false}
 					readOnly={readOnly}
-					style={{ height }}
+					style={{ height: size }}
 					onChange={e => onChange(e.target.value)}
 					onKeyDown={e => { if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); onRun?.() } }}
 				/>
 			)}
 			{!ready && !compact && listMarkers && markers.length > 0 && <ul className="lw-markers">{markers.map((m, i) => <li key={i}>{m.message}</li>)}</ul>}
+			{formats && (
+				<div className="lw-editor-tools">
+					{formatProblem && <span className="lw-editor-tool-problem" role="status">{formatProblem}</span>}
+					<button type="button" className="lw-editor-format" onClick={() => formatRef.current()} title={`${texts.format} (Shift+Alt+F)`}>{texts.format}</button>
+				</div>
+			)}
 		</div>
 	)
 }

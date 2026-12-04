@@ -216,6 +216,10 @@ export interface AdminMessages {
 	state: string
 	sourceCode: string
 	projectFileUnsupported: string
+	viewList: string
+	viewConfig: string
+	viewConfigName: string
+	viewConfigObject: string
 	downloadZip: string
 	rebuildCode: string
 	removeCode: string
@@ -393,6 +397,10 @@ ROWS.push(
 	['stageGatewayTop', 'the gateway on top, the sources below', 'el gateway arriba, los sources debajo', 'o gateway em cima, os sources embaixo', 'le gateway en haut, les sources en dessous', 'il gateway in alto, le source sotto', 'das Gateway oben, die Sources darunter', 'de gateway boven, de sources eronder', 'el gateway a dalt, els sources a sota', 'o gateway arriba, os sources debaixo', 'gateway-a goian, source-ak behean'],
 	['stageGatewayLeft', 'the gateway on the left, the sources on the right', 'el gateway a la izquierda, los sources a la derecha', 'o gateway à esquerda, os sources à direita', 'le gateway à gauche, les sources à droite', 'il gateway a sinistra, le source a destra', 'das Gateway links, die Sources rechts', 'de gateway links, de sources rechts', 'el gateway a l’esquerra, els sources a la dreta', 'o gateway á esquerda, os sources á dereita', 'gateway-a ezkerrean, source-ak eskuinean'],
 	['state', 'state', 'state', 'state', 'state', 'state', 'state', 'state', 'state', 'state', 'state'],
+	['viewList', 'List', 'Lista', 'Lista', 'Liste', 'Elenco', 'Liste', 'Lijst', 'Llista', 'Lista', 'Zerrenda'],
+	['viewConfig', 'Config', 'Config', 'Config', 'Config', 'Config', 'Config', 'Config', 'Config', 'Config', 'Config'],
+	['viewConfigName', 'The name stays {name}: rename it from the tree', 'El nombre sigue siendo {name}: renómbralo desde el árbol', 'O nome continua {name}: renomeie pela árvore', 'Le nom reste {name} : renommez depuis l’arbre', 'Il nome resta {name}: rinomina dall’albero', 'Der Name bleibt {name}: im Baum umbenennen', 'De naam blijft {name}: hernoem in de boom', 'El nom continua sent {name}: reanomena des de l’arbre', 'O nome segue sendo {name}: renomea desde a árbore', 'Izena {name} da: aldatu izena zuhaitzetik'],
+	['viewConfigObject', 'The configuration is an object: its name, its entities…', 'La configuración es un objeto: su nombre, sus entidades…', 'A configuração é um objeto: seu nome, suas entidades…', 'La configuration est un objet : son nom, ses entités…', 'La configurazione è un oggetto: il nome, le entità…', 'Die Konfiguration ist ein Objekt: ihr Name, ihre Entitäten…', 'De configuratie is een object: de naam, de entiteiten…', 'La configuració és un objecte: el nom, les entitats…', 'A configuración é un obxecto: o nome, as entidades…', 'Konfigurazioa objektu bat da: izena, entitateak…'],
 	['sourceCode', 'source code', 'source code', 'source code', 'source code', 'source code', 'source code', 'source code', 'source code', 'source code', 'source code'],
 	['projectFileUnsupported', 'This gateway doesn’t serve the files of the projects (data-gateway ≥ 7.0)', 'Esta gateway no sirve los archivos de los proyectos (data-gateway ≥ 7.0)', 'Esta gateway não serve os arquivos dos projetos (data-gateway ≥ 7.0)', 'Cette passerelle ne sert pas les fichiers des projets (data-gateway ≥ 7.0)', 'Questo gateway non serve i file dei progetti (data-gateway ≥ 7.0)', 'Dieses Gateway liefert die Dateien der Projekte nicht (data-gateway ≥ 7.0)', 'Deze gateway levert de bestanden van de projecten niet (data-gateway ≥ 7.0)', 'Aquesta passarel·la no serveix els fitxers dels projectes (data-gateway ≥ 7.0)', 'Esta pasarela non serve os ficheiros dos proxectos (data-gateway ≥ 7.0)', 'Pasabide honek ez ditu proiektuen fitxategiak zerbitzatzen (data-gateway ≥ 7.0)'],
 	['downloadZip', 'Download {name} as .zip', 'Descargar {name} como .zip', 'Baixar {name} como .zip', 'Télécharger {name} en .zip', 'Scarica {name} come .zip', '{name} als .zip herunterladen', '{name} als .zip downloaden', 'Baixa {name} com a .zip', 'Descargar {name} como .zip', 'Deskargatu {name} .zip gisa'],

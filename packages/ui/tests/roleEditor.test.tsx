@@ -42,9 +42,9 @@ const Harness: React.FC<{ initial: any, editable: boolean, seen: any[] }> = ({ i
 describe('the form of a role', () => {
 	test('read: Entities and Diagram; an entity chosen shows its read, write, filters and fields on the right', async () => {
 		render(<Harness initial={{ name: 'company', entities: [{ name: 'Orders', readExp: 'total > 0' }] }} editable={false} seen={[]} />)
-		// the diagram first; Entities, the list
-		expect(screen.getByRole('tab', { name: 'Diagram' }).getAttribute('aria-selected')).toBe('true')
-		fireEvent.click(screen.getByRole('tab', { name: 'Entities (1)' }))
+		// the list first, then Config and Diagram
+		expect(screen.getByRole('tab', { name: 'List (1)' }).getAttribute('aria-selected')).toBe('true')
+		fireEvent.click(screen.getByRole('tab', { name: 'List (1)' }))
 		fireEvent.click(screen.getByRole('button', { name: 'Orders' }))
 		const side = screen.getByRole('complementary', { name: 'What is chosen' })
 		expect(side.textContent).toContain('total > 0')
@@ -58,7 +58,7 @@ describe('the form of a role', () => {
 	test('edit in the list: an entity added, its fields chosen, its writeExp; the role changes', async () => {
 		const seen: any[] = []
 		render(<Harness initial={{ name: 'company', entities: [] }} editable seen={seen} />)
-		fireEvent.click(screen.getByRole('tab', { name: 'Entities (0)' }))
+		fireEvent.click(screen.getByRole('tab', { name: 'List (0)' }))
 		fireEvent.change(screen.getByLabelText('Add an entity'), { target: { value: 'Customers' } })
 		fireEvent.click(screen.getByRole('button', { name: 'Add an entity' }))
 		expect(seen.at(-1).entities).toEqual([{ name: 'Customers', read: true }])
@@ -99,7 +99,7 @@ describe('the form of a role', () => {
 	test('a property of the role: its mask (readExp) and the rows where it writes it (writeExp), each implying read or write', async () => {
 		const seen: any[] = []
 		render(<Harness initial={{ name: 'company', entities: [{ name: 'Customers', read: true }] }} editable seen={seen} />)
-		fireEvent.click(screen.getByRole('tab', { name: 'Entities (1)' }))
+		fireEvent.click(screen.getByRole('tab', { name: 'List (1)' }))
 		fireEvent.click(screen.getByRole('button', { name: 'Customers' }))
 		fireEvent.click(screen.getByRole('button', { name: 'name' }))
 		const grid = screen.getByRole('complementary', { name: 'What is chosen' })

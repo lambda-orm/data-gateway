@@ -163,6 +163,20 @@ export interface ExpressionLanguage {
 }
 
 /** An expression checked: it parses, and uses only the variables of its context */
+/** the tests of a function on a dialect (3xpr: an expression function, or the base of a dialect one), as λORM ran them */
+/** an element saved in a project: where; of a function, the results of its tests */
+export interface ProjectElementSaved { project: string, file: string, version: string, tests?: FunctionTestReport[] }
+
+export interface FunctionTestReport {
+	function: string
+	dialect: string
+	passed: boolean
+	/** ISO date */
+	date: string
+	error?: string
+	tests: { name: string, passed: boolean, result?: unknown, error?: string }[]
+}
+
 export interface ExpressionCheck {
 	valid: boolean
 	error?: string
@@ -298,6 +312,20 @@ export interface AdminApiPort {
 	projectFile? (schema: string, file: string): Promise<{ path: string, project: string, text: string, version: string }>
 	/** writes the file of a project if it is still the version read (412 with the current text when not) */
 	writeProjectFile? (schema: string, file: string, text: string, version: string): Promise<{ path: string, version: string }>
+	/** a new project of the application in its own file (projects/<name>.yaml by default) and its reference */
+	createProject? (schema: string, project: { name: string, file?: string, description?: string }): Promise<{ name: string, file: string, version: string }>
+	/**
+	 * adds an element to a project, or to a folder of it (folders: their names from the project down). A function is saved
+	 * only if its tests pass (data-gateway ≥ 7.0): tests are their results; 422 FunctionTestsError with details.tests when not
+	 */
+	addProjectElement? (schema: string, request: { project: string, folders?: string[], element: Record<string, unknown> }): Promise<ProjectElementSaved>
+	/** replaces an element of a project if it is still the one read (expected; 412 with the current one when not); a function as addProjectElement */
+	updateProjectElement? (schema: string, request: { project: string, folders?: string[], element: Record<string, unknown>, expected?: unknown }): Promise<ProjectElementSaved>
+	/**
+	 * runs the tests of functions of the projects (λORM ≥ 6; a gateway before 7.1 doesn't have it): full names
+	 * (Crm.fullName) or projects (Crm), all when none; the dialect functions on the sources of the stage (the first one)
+	 */
+	functionTests? (schema: string, request: { functions?: string[], stage?: string }): Promise<FunctionTestReport[]>
 	validate (text: string): Promise<{ valid: boolean, issues: SchemaIssue[] }>
 	/** the language of the expressions (a gateway before 3.3.0 doesn't have it: a plain input then) */
 	expressionLanguage? (): Promise<ExpressionLanguage>

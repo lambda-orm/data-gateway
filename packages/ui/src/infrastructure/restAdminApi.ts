@@ -1,4 +1,4 @@
-import { AdminApiPort, AdminCapabilities, SchemaChange, SchemaHistoryQuery, CommandName, CommandPreview, CommandsSummary, ExpressionCheck, ExpressionLanguage, Job, SchemaIssue, SchemaPatch, SchemaVariable, StageRouting, WorkbenchProblem, CommandScope, SourceStructure, CodeParts, SchemaScope } from '../application/ports'
+import { FunctionTestReport, ProjectElementSaved, AdminApiPort, AdminCapabilities, SchemaChange, SchemaHistoryQuery, CommandName, CommandPreview, CommandsSummary, ExpressionCheck, ExpressionLanguage, Job, SchemaIssue, SchemaPatch, SchemaVariable, StageRouting, WorkbenchProblem, CommandScope, SourceStructure, CodeParts, SchemaScope } from '../application/ports'
 import { SavedItem } from '../domain/savedItems'
 import { GatewayRequestError, HeadersProvider } from './restQueryApi'
 
@@ -74,6 +74,22 @@ export class RestAdminApi implements AdminApiPort {
 
 	public async writeProjectFile (schema: string, file: string, text: string, version: string) {
 		return (await this.request(`/workspaces/${schemaSegment(schema)}/project-file?file=${encodeURIComponent(file)}`, { method: 'PUT', body: { text }, headers: { 'If-Match': `"${version}"` } })).body as { path: string, version: string }
+	}
+
+	public async createProject (schema: string, project: { name: string, file?: string, description?: string }) {
+		return (await this.request(`/workspaces/${schemaSegment(schema)}/projects`, { method: 'POST', body: project })).body as { name: string, file: string, version: string }
+	}
+
+	public async addProjectElement (schema: string, request: { project: string, folders?: string[], element: Record<string, unknown> }) {
+		return (await this.request(`/workspaces/${schemaSegment(schema)}/project-elements`, { method: 'POST', body: request })).body as ProjectElementSaved
+	}
+
+	public async updateProjectElement (schema: string, request: { project: string, folders?: string[], element: Record<string, unknown>, expected?: unknown }) {
+		return (await this.request(`/workspaces/${schemaSegment(schema)}/project-elements`, { method: 'PUT', body: request })).body as ProjectElementSaved
+	}
+
+	public async functionTests (schema: string, request: { functions?: string[], stage?: string }) {
+		return (await this.request(`/workspaces/${schemaSegment(schema)}/function-tests`, { method: 'POST', body: request })).body as FunctionTestReport[]
 	}
 
 	public async patchSchema (schema: string, patch: SchemaPatch) {

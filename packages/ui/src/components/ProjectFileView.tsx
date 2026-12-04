@@ -91,11 +91,11 @@ export const ProjectFileView: React.FC<ProjectFileViewProps> = ({ admin, schema,
 					<div className="lw-conflict-sides">
 						<div>
 							<strong>{m.theirs}</strong>
-							<CodeEditor value={theirs.text} onChange={() => undefined} language="yaml" readOnly height={260} theme={theme} ariaLabel={m.theirs} />
+							<CodeEditor value={theirs.text} onChange={() => undefined} language="yaml" locale={locale} readOnly height={260} theme={theme} ariaLabel={m.theirs} />
 						</div>
 						<div>
 							<strong>{m.mine}</strong>
-							<CodeEditor value={draft} onChange={setDraft} language="yaml" height={260} theme={theme} ariaLabel={m.mine} />
+							<CodeEditor value={draft} onChange={setDraft} language="yaml" locale={locale} height={260} theme={theme} ariaLabel={m.mine} />
 						</div>
 					</div>
 					<div className="lw-actions">
@@ -105,7 +105,7 @@ export const ProjectFileView: React.FC<ProjectFileViewProps> = ({ admin, schema,
 				</div>
 			)}
 			{base !== undefined && !theirs && (
-				<CodeEditor key={editing ? 'editing' : 'reading'} value={draft} onChange={setDraft} language="yaml" readOnly={!canWrite || !editing} height="calc(100vh - 200px)" theme={theme} ariaLabel={file} />
+				<CodeEditor key={editing ? 'editing' : 'reading'} value={draft} onChange={setDraft} language="yaml" locale={locale} readOnly={!canWrite || !editing} height="fill" theme={theme} ariaLabel={file} />
 			)}
 		</section>
 	)

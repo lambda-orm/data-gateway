@@ -49,10 +49,9 @@ describe('the form of a view', () => {
 		expect(childsOf(ENTITIES, 'Orders')).toEqual(['Lines', 'LineTaxes'])
 	})
 
-	test('read: Entities and Diagram; an entity chosen shows its childs, filter and properties in the grid', async () => {
+	test('read: List and Diagram; an entity chosen shows its childs, filter and properties in the grid', async () => {
 		render(<Harness initial={{ name: 'crm', entities: [{ name: 'Customers', childs: true, filter: 'name != ""', properties: [{ name: '*' }, { name: 'taxId', exclude: true }] }] }} editable={false} seen={[]} />)
-		expect(screen.getByRole('tab', { name: 'Diagram' }).getAttribute('aria-selected')).toBe('true')
-		fireEvent.click(screen.getByRole('tab', { name: 'Entities (1)' }))
+		expect(screen.getByRole('tab', { name: 'List (1)' }).getAttribute('aria-selected')).toBe('true')
 		expect(screen.getByRole('cell', { name: 'id, name' })).toBeTruthy()
 		fireEvent.click(screen.getByRole('button', { name: 'Customers' }))
 		expect((within(grid()).getByLabelText('Customers childs') as HTMLInputElement).checked).toBe(true)
@@ -69,7 +68,7 @@ describe('the form of a view', () => {
 	test('edit: an entity added, a property out (excluded, with *), back in, a new one; childs; + childs adds every level', async () => {
 		const seen: any[] = []
 		render(<Harness initial={{ name: 'crm', entities: [] }} editable seen={seen} />)
-		fireEvent.click(screen.getByRole('tab', { name: 'Entities (0)' }))
+		fireEvent.click(screen.getByRole('tab', { name: 'List (0)' }))
 		fireEvent.change(screen.getByLabelText('Add an entity'), { target: { value: 'Customers' } })
 		fireEvent.click(screen.getByRole('button', { name: 'Add an entity' }))
 		expect(seen.at(-1).entities).toEqual([{ name: 'Customers' }])
@@ -143,7 +142,7 @@ describe('the form of a view', () => {
 	test('childs on a pattern (λORM ≥ 5): the children of each entity it finds', async () => {
 		const seen: any[] = []
 		render(<Harness initial={{ name: 'crm', entities: [{ name: 'Ord*' }] }} editable seen={seen} />)
-		fireEvent.click(screen.getByRole('tab', { name: 'Entities (1)' }))
+		fireEvent.click(screen.getByRole('tab', { name: 'List (1)' }))
 		fireEvent.click(screen.getByLabelText('Ord* childs'))
 		expect(seen.at(-1).entities).toEqual([{ name: 'Ord*', childs: true }])
 		fireEvent.click(screen.getByRole('tab', { name: 'Diagram' }))
@@ -315,5 +314,39 @@ describe('the arrangements of a diagram', () => {
 		fireEvent.click(screen.getByRole('button', { name: 'Arrange' }))
 		fireEvent.click(screen.getByRole('menuitem', { name: '✓ Layers, top to bottom' }))
 		await waitFor(() => expect(saved).toHaveLength(2))
+	})
+})
+
+describe('the tabs of a view and a role: List, Config and Diagram', () => {
+	test('Config: the view in YAML, read only; with Edit its YAML changes the view (its name stays)', async () => {
+		const seen: any[] = []
+		const initial = { name: 'crm', entities: [{ name: 'Customers' }] }
+		const { unmount } = render(<Harness initial={initial} editable={false} seen={seen} />)
+		expect(screen.getAllByRole('tab').map(t => t.textContent)).toEqual(['List (1)', 'Config', 'Diagram'])
+		fireEvent.click(screen.getByRole('tab', { name: 'Config' }))
+		const reading = screen.getByLabelText('Config crm', { selector: 'textarea' }) as HTMLTextAreaElement
+		expect(reading.value).toContain('name: Customers')
+		expect(reading.readOnly).toBe(true)
+		unmount()
+		render(<Harness initial={initial} editable seen={seen} />)
+		fireEvent.click(screen.getByRole('tab', { name: 'Config' }))
+		const editor = screen.getByLabelText('Config crm', { selector: 'textarea' }) as HTMLTextAreaElement
+		expect(editor.readOnly).toBe(false)
+		fireEvent.change(editor, { target: { value: 'name: other\n' } })
+		expect(screen.getByText('The name stays crm: rename it from the tree')).toBeTruthy()
+		expect(seen).toEqual([])
+		fireEvent.change(editor, { target: { value: 'name: crm\npii: mask\nentities:\n  - name: Customers\n  - name: Orders\n' } })
+		expect(seen.at(-1)).toEqual({ name: 'crm', pii: 'mask', entities: [{ name: 'Customers' }, { name: 'Orders' }] })
+		// the other tabs see what was written
+		fireEvent.click(screen.getByRole('tab', { name: 'List (2)' }))
+		expect(screen.getByRole('button', { name: 'Orders' })).toBeTruthy()
+	})
+
+	test('a role: the same tabs, List, Config and Diagram', () => {
+		render(<ViewEditor kind="role" element={{ name: 'auditor', entities: [] }} onChange={() => undefined} editable={false} domainEntities={ENTITIES}
+			api={new DomainApi()} admin={admin} schema="shop" m={adminMessagesOf('en')} layout={rowLayout} />)
+		expect(screen.getAllByRole('tab').map(t => t.textContent)).toEqual(['List (0)', 'Config', 'Diagram'])
+		fireEvent.click(screen.getByRole('tab', { name: 'Config' }))
+		expect((screen.getByLabelText('Config auditor', { selector: 'textarea' }) as HTMLTextAreaElement).value).toContain('name: auditor')
 	})
 })

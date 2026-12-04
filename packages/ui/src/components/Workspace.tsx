@@ -23,6 +23,8 @@ import { CommandsPanel } from './CommandsPanel'
 import { FormFocus, SchemaForms } from './SchemaForms'
 import { FileView } from './FileView'
 import { ProjectFileView } from './ProjectFileView'
+import { AppElementView } from './AppElementView'
+import type { AppElementRef } from '../domain/appProjects'
 import { QueryWizard } from './QueryWizard'
 import { MappingView } from './MappingView'
 import { StageDiagram, StageView } from './StageDiagram'
@@ -30,6 +32,7 @@ import { SourceView, SourceViewState } from './SourceView'
 import { queryOf, WizardReading, WizardState, wizardFromQuery } from '../domain/queryWizard'
 import { wizardMessagesOf } from '../domain/wizardI18n'
 import { fromYaml } from '../domain/results'
+import { problemsOfElement, schemaProblemsOf } from '../domain/schemaProblems'
 import { RestAdminApi } from '../infrastructure/restAdminApi'
 import { GatewayWorkspaceStore } from '../infrastructure/gatewayWorkspaceStore'
 import { adminMessagesOf, format } from '../domain/adminI18n'
@@ -124,7 +127,7 @@ const writeFlag = (key: string): void => { try { globalThis.localStorage?.setIte
 /** What tells that the schemas changed: their routes, states and the version each serves */
 const revisionOf = (schemas: SchemaInfo[]): string => schemas.map(s => `${s.path}|${s.status}|${s.since ?? ''}|${s.pending ?? ''}|${s.reason ?? ''}`).join('\n')
 
-type TabKind = 'query' | 'domain' | 'entity' | 'diagram' | 'schemaFile' | 'projectFile' | 'schema' | 'element' | 'file' | 'page' | 'stageDiagram' | 'panel' | 'mapping' | 'wizard'
+type TabKind = 'query' | 'domain' | 'entity' | 'diagram' | 'schemaFile' | 'projectFile' | 'appElement' | 'schema' | 'element' | 'file' | 'page' | 'stageDiagram' | 'panel' | 'mapping' | 'wizard'
 
 interface DiagramDraft { entities: string[], positions?: Record<string, { x: number, y: number }>, bends?: Record<string, number>, compact: boolean, detail?: DiagramDetail, relationNames: boolean }
 
@@ -153,6 +156,8 @@ interface Tab {
 	file?: string
 	/** The mapping of a mapping tab (its entities with their tables, its diagram) */
 	mapping?: string
+	/** The element of a project of an appElement tab (λORM ≥ 6): a new one until its Save creates it */
+	appElement?: AppElementRef
 	/** The stage of a diagram of a stage, and how it was left (turned, what it shows, its boxes moved) */
 	stage?: string
 	stageView?: StageView
@@ -190,7 +195,7 @@ const DomainYaml: React.FC<{ domain: () => Promise<DomainInfo>, schema: string, 
 	return (
 		<div className={`lw-workbench lw-${theme}`}>
 			<div className="lw-header"><span className="lw-badge">{readOnly}</span><code>/{schema}</code></div>
-			{text === undefined ? <div className="lw-muted">{loading}</div> : <CodeEditor ariaLabel="domain" language="yaml" readOnly value={text} onChange={() => undefined} theme={theme} height="70vh" />}
+			{text === undefined ? <div className="lw-muted">{loading}</div> : <CodeEditor ariaLabel="domain" language="yaml" readOnly value={text} onChange={() => undefined} theme={theme} height="fill" />}
 		</div>
 	)
 }
@@ -243,6 +248,8 @@ interface Openers {
 	file: (conn: string, schema: string, file: string) => void
 	/** the file of a project of the application (λORM ≥ 6) */
 	projectFile: (conn: string, schema: string, file: string) => void
+	/** the form of an element of a project (λORM ≥ 6) */
+	appElement: (conn: string, schema: string, element: AppElementRef) => void
 	stageDiagram: (conn: string, schema: string, stage: string) => void
 	mapping: (conn: string, schema: string, mapping: string) => void
 	newSchema: (conn: string) => void
@@ -322,16 +329,27 @@ const ConnectionSection: React.FC<{
 	// the domain of each schema is read once, for the explorer, the forms, the diagrams and the YAML
 	const domains = useRef(new Map<string, Promise<DomainInfo>>())
 	const loaders = useRef(new Map<string, () => Promise<DomainInfo>>())
+	// the schemas that didn't start because of an error (as the gateway listed them last): their domain is the one of their file
+	const failed = useRef(new Set<string>())
 	useEffect(() => { domains.current.clear(); loaders.current.clear() }, [api])
 	const domainOf = useCallback((schema: string): Promise<DomainInfo> => {
 		let domain = domains.current.get(schema)
 		if (!domain) {
-			domain = api.domain ? api.domain(schema).then(d => ({ entities: d.entities ?? [], enums: d.enums ?? [] })) : Promise.reject(new Error('this gateway gives no domain'))
+			domain = api.domain ? api.domain(schema).then(d => ({ entities: d.entities ?? [], enums: d.enums ?? [], ...(d.abstracts?.length ? { abstracts: d.abstracts } : {}) })) : Promise.reject(new Error('this gateway gives no domain'))
+			// a schema that didn't start (its lambdaORM.yaml with an error) has no domain served: the one its file writes
+			if (adminApi) {
+				domain = domain.catch(async e => {
+					if (!failed.current.has(schema)) throw e
+					const doc: any = fromYaml((await adminApi.readSchema(schema).catch(() => { throw e })).text)
+					const listOf = (x: unknown) => Array.isArray(x) ? x.filter(v => typeof v?.name === 'string') : []
+					return { entities: listOf(doc?.domain?.entities), enums: listOf(doc?.domain?.enums), ...(listOf(doc?.domain?.abstracts).length ? { abstracts: listOf(doc?.domain?.abstracts) } : {}) }
+				})
+			}
 			domain.catch(() => domains.current.delete(schema))
 			domains.current.set(schema, domain)
 		}
 		return domain
-	}, [api])
+	}, [api, adminApi])
 	// a stable loader per schema (the components read it in their effects)
 	const loaderOf = useCallback((schema: string) => {
 		if (!loaders.current.has(schema)) loaders.current.set(schema, () => domainOf(schema))
@@ -354,6 +372,7 @@ const ConnectionSection: React.FC<{
 				}
 			}
 			current = all
+			failed.current = new Set(all.filter(s => s.status === 'error').map(s => s.path))
 			setListed(all)
 		}, () => { if (!current) setListed([]) })
 		read()
@@ -473,6 +492,7 @@ const ConnectionSection: React.FC<{
 							onOpenElement: (schema, focus, edit) => open.element(id, schema, focus, edit),
 							onOpenFile: (schema, file) => open.file(id, schema, file),
 							onOpenProjectFile: (schema, file) => open.projectFile(id, schema, file),
+							onOpenAppElement: (schema, element) => open.appElement(id, schema, element),
 							onOpenStageDiagram: (schema, stage) => open.stageDiagram(id, schema, stage),
 							onOpenMapping: (schema, mapping) => open.mapping(id, schema, mapping),
 							api: adminApi,
@@ -622,6 +642,12 @@ export const Workspace: React.FC<WorkspaceProps> = ({ store, workspaceKey, maxTa
 			neighbours: (name: string) => edges.flatMap(e => e.parent === name ? [e.child] : e.child === name ? [e.parent] : [])
 		}
 	}
+	// of an element of a project of a schema that didn't start: what λORM found wrong in it
+	const problemsOfTab = (r: Runtime, tab: Tab): string[] => {
+		const listed = r.listed.find(s => s.path === tab.schema)
+		if (listed?.status !== 'error' || !tab.appElement) return []
+		return problemsOfElement(schemaProblemsOf(listed.reason), tab.appElement.project, tab.appElement.name).map(p => p.message)
+	}
 	const sinceOf = (conn: string, schema: string | undefined) => `${rt(conn)?.listed.find(s => s.path === schema)?.since ?? ''}#${rt(conn)?.refreshes ?? 0}`
 	useEffect(() => { if (!notice) return; const t = setTimeout(() => setNotice(undefined), 5000); return () => clearTimeout(t) }, [notice])
 
@@ -629,7 +655,7 @@ export const Workspace: React.FC<WorkspaceProps> = ({ store, workspaceKey, maxTa
 	const dirty = (tab: Tab): boolean => {
 		const saved = savedOf(tab)
 		if (tab.kind === 'diagram') return saved?.kind === 'diagram' && !!tab.draft && !sameDraft(tab.draft, draftOf(saved))
-		if (tab.kind === 'schemaFile' || tab.kind === 'projectFile') return dirtySchemas.has(tab.id)
+		if (tab.kind === 'schemaFile' || tab.kind === 'projectFile' || tab.kind === 'appElement') return dirtySchemas.has(tab.id)
 		// not saved yet: changed once it is turned, shown otherwise or a box moved
 		if (tab.kind === 'stageDiagram') return saved?.kind !== 'diagram' ? !!tab.stageView : JSON.stringify(viewKey(tab.stageView)) !== JSON.stringify(viewKey(saved.stageView))
 		if (tab.kind !== 'query') return false
@@ -661,7 +687,7 @@ export const Workspace: React.FC<WorkspaceProps> = ({ store, workspaceKey, maxTa
 		setTabs(rest)
 		setActive(rest[0]?.id ?? -1)
 	}
-	// the menu of a tab (right click) or of the bar (⋯): where it opens and for which tab
+	// the menu of a tab (its right click): Close, Close others and Close all; where it opens and for which tab
 	const [tabMenu, setTabMenu] = useState<{ id?: number, x: number, y: number }>()
 	useEffect(() => {
 		if (!tabMenu) return
@@ -752,6 +778,9 @@ export const Workspace: React.FC<WorkspaceProps> = ({ store, workspaceKey, maxTa
 	const openProjectFile = (conn: string, schema: string, file: string) => {
 		if (!reuse(t => same(conn, t) && t.kind === 'projectFile' && t.schema === schema && t.file === file)) add({ kind: 'projectFile', title: file.split('/').pop() ?? file, schema, file, connection: conn })
 	}
+	const openAppElement = (conn: string, schema: string, element: AppElementRef) => {
+		if (!reuse(t => same(conn, t) && t.kind === 'appElement' && t.schema === schema && t.appElement?.project === element.project && t.appElement?.name === element.name)) add({ kind: 'appElement', title: `${element.project}.${element.name}`, schema, appElement: element, connection: conn })
+	}
 	const openStageDiagram = (conn: string, schema: string, stage: string) => {
 		const kept = rt(conn)?.state.items.find(i => i.kind === 'diagram' && i.schema === schema && i.stage === stage)
 		if (kept) { openSaved(conn, kept); return }
@@ -783,6 +812,7 @@ export const Workspace: React.FC<WorkspaceProps> = ({ store, workspaceKey, maxTa
 		element: openElement,
 		file: openFile,
 		projectFile: openProjectFile,
+		appElement: openAppElement,
 		stageDiagram: openStageDiagram,
 		mapping: openMapping,
 		newSchema: conn => setNewSchema(conn),
@@ -909,7 +939,7 @@ export const Workspace: React.FC<WorkspaceProps> = ({ store, workspaceKey, maxTa
 		if (e.key === 'Enter') { e.preventDefault(); fitWidth() }
 	}
 
-	const iconOf = (tab: Tab) => tab.kind === 'wizard' ? <Icons.wizard /> : tab.kind === 'page' ? pages?.[tab.page ?? '']?.icon ?? null : tab.kind === 'element' ? <Icons.edit /> : tab.kind === 'mapping' ? <Icons.mappings /> : tab.kind === 'stageDiagram' ? <Icons.stages /> : tab.kind === 'schema' ? <Icons.terminal /> : tab.kind === 'file' ? <Icons.query /> : tab.kind === 'domain' || tab.kind === 'schemaFile' || tab.kind === 'projectFile' ? <Icons.yaml /> : tab.kind === 'entity' ? <Icons.entity /> : tab.kind === 'diagram' ? <Icons.diagram /> : tab.kind === 'panel' ? <Icons.dashboard /> : savedOf(tab) ? <Icons.query /> : null
+	const iconOf = (tab: Tab) => tab.kind === 'wizard' ? <Icons.wizard /> : tab.kind === 'page' ? pages?.[tab.page ?? '']?.icon ?? null : tab.kind === 'element' ? <Icons.edit /> : tab.kind === 'mapping' ? <Icons.mappings /> : tab.kind === 'stageDiagram' ? <Icons.stages /> : tab.kind === 'schema' ? <Icons.terminal /> : tab.kind === 'file' ? <Icons.query /> : tab.kind === 'appElement' ? <Icons.code /> : tab.kind === 'domain' || tab.kind === 'schemaFile' || tab.kind === 'projectFile' ? <Icons.yaml /> : tab.kind === 'entity' ? <Icons.entity /> : tab.kind === 'diagram' ? <Icons.diagram /> : tab.kind === 'panel' ? <Icons.dashboard /> : savedOf(tab) ? <Icons.query /> : null
 	const activeTab = tabs.find(t => t.id === active)
 	const saveKeys = (tab: Tab) => (e: React.KeyboardEvent) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); save(tab) } }
 	const texts = { ...x, entities: x.entities }
@@ -991,8 +1021,6 @@ export const Workspace: React.FC<WorkspaceProps> = ({ store, workspaceKey, maxTa
 							)
 						})}
 						<button className="lw-tab-add" aria-label="new tab" title={m.newTab} onClick={newTab}>+</button>
-						<button className="lw-icon-button lw-tab-actions" aria-label="tab actions" aria-haspopup="menu" title={a.closeAll} disabled={tabs.length === 0}
-							onClick={e => { e.stopPropagation(); const r = e.currentTarget.getBoundingClientRect(); setTabMenu({ id: active, x: r.left, y: r.bottom }) }}><Icons.more /></button>
 					</div>
 					{tabMenu && (
 						<div className="lw-tab-menu" role="menu" style={{ position: 'fixed', left: tabMenu.x, top: tabMenu.y }} onClick={e => e.stopPropagation()}>
@@ -1070,10 +1098,18 @@ export const Workspace: React.FC<WorkspaceProps> = ({ store, workspaceKey, maxTa
 								{r && tab.kind === 'mapping' && tab.mapping && (
 									<MappingView api={r.api} schema={tab.schema ?? ''} name={tab.mapping} theme={theme} locale={workbench.locale} revision={sinceOf(conn, tab.schema)}
 										onOpenEntity={entity => openEntity(conn, tab.schema ?? '', entity)}
-										onEdit={adminApi && can?.infrastructureWrite ? () => openElement(conn, tab.schema ?? '', { section: 'mappings', name: tab.mapping }, true) : undefined} />
+										onEdit={adminApi && can?.infrastructureWrite ? () => openElement(conn, tab.schema ?? '', { section: 'mappings', name: tab.mapping }, true) : undefined}
+										admin={adminApi && (can?.infrastructureRead || can?.configRead) ? adminApi : undefined} writable={!!can?.infrastructureWrite} />
 								)}
 								{r && tab.kind === 'file' && adminApi && tab.file && (
 									<FileView admin={adminApi} schema={tab.schema ?? ''} path={tab.file} theme={theme} revision={sinceOf(conn, tab.schema)} />
+								)}
+								{r && tab.kind === 'appElement' && adminApi && tab.appElement && (
+									<AppElementView key={`${tab.appElement.project}.${tab.appElement.name}`} admin={adminApi} schema={tab.schema ?? ''} {...tab.appElement}
+										writable={!!can?.applicationWrite} theme={theme} locale={workbench.locale} revision={sinceOf(conn, tab.schema)} domain={r.loaderOf(tab.schema ?? '')}
+										problems={problemsOfTab(r, tab)}
+										onSaved={() => setTabs(all => all.map(t => t.id === tab.id && t.appElement ? { ...t, appElement: { ...t.appElement, isNew: false } } : t))}
+										onDirty={d => setDirtySchemas(set => { const n = new Set(set); if (d) n.add(tab.id); else n.delete(tab.id); return n })} />
 								)}
 								{r && tab.kind === 'projectFile' && adminApi && tab.file && (
 									<ProjectFileView admin={adminApi} schema={tab.schema ?? ''} file={tab.file} writable={!!can?.configWrite} theme={theme} locale={workbench.locale}

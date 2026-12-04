@@ -7,6 +7,8 @@ import { DomainDiagram } from './DomainDiagram'
 import type { LayoutPort } from '../infrastructure/elkLayout'
 import { ExpressionInput } from './ExpressionInput'
 import { ExpressionView } from './ExpressionView'
+import { CodeEditor } from './CodeEditor'
+import { fromYaml, toYaml } from '../domain/results'
 
 type Json = any
 
@@ -112,7 +114,21 @@ export const childsOf = (domainEntities: Json[], entity: string): string[] => {
  */
 export const ViewEditor: React.FC<ViewEditorProps> = ({ kind, element, onChange, editable, domainEntities, offered = [], api, admin, schema, m, theme, locale, layout }) => {
 	const view = kind === 'view'
-	const [tab, setTab] = useState<'entities' | 'diagram'>('diagram')
+	const [tab, setTab] = useState<'entities' | 'diagram' | 'config'>('entities')
+	// Config: the view or the role in YAML, as it is being edited; a text that isn't one of the same name changes nothing
+	const [configText, setConfigText] = useState('')
+	const [configError, setConfigError] = useState<string>()
+	useEffect(() => { if (tab === 'config' && !editable) { setConfigText(toYaml(element)); setConfigError(undefined) } }, [tab, element, editable])
+	const openConfig = () => { setConfigText(toYaml(element)); setConfigError(undefined); setTab('config') }
+	const changeConfig = (text: string) => {
+		setConfigText(text)
+		let value: any
+		try { value = fromYaml(text) } catch (e: any) { setConfigError(e?.message ?? String(e)); return }
+		if (!value || typeof value !== 'object' || Array.isArray(value)) { setConfigError(m.viewConfigObject); return }
+		if (value.name !== element?.name) { setConfigError(format(m.viewConfigName, { name: element?.name ?? '' })); return }
+		setConfigError(undefined)
+		onChange(value)
+	}
 	const [selection, setSelection] = useState<Selection>()
 	const [adding, setAdding] = useState('')
 	const [newProperty, setNewProperty] = useState('')
@@ -399,10 +415,18 @@ export const ViewEditor: React.FC<ViewEditorProps> = ({ kind, element, onChange,
 	return (
 		<div className="lw-role-editor">
 			<div className="lw-toolbar lw-entity-tabs" role="tablist" aria-label={element?.name ?? ''}>
+				<button type="button" role="tab" aria-selected={tab === 'entities'} className={tab === 'entities' ? 'lw-active' : ''} onClick={() => setTab('entities')}>{m.viewList} ({entities.length})</button>
+				<button type="button" role="tab" aria-selected={tab === 'config'} className={tab === 'config' ? 'lw-active' : ''} onClick={openConfig}>{m.viewConfig}</button>
 				<button type="button" role="tab" aria-selected={tab === 'diagram'} className={tab === 'diagram' ? 'lw-active' : ''} onClick={() => setTab('diagram')}>{m.roleDiagram}</button>
-				<button type="button" role="tab" aria-selected={tab === 'entities'} className={tab === 'entities' ? 'lw-active' : ''} onClick={() => setTab('entities')}>{m.entities} ({entities.length})</button>
 			</div>
-			<div className="lw-role-body" style={{ ['--lw-grid-width' as string]: `${grid.collapsed ? 36 : grid.width}px` } as React.CSSProperties}>
+			{tab === 'config' && (
+				<div className="lw-view-config">
+					{configError && <div className="lw-notice" role="alert">{configError}</div>}
+					<CodeEditor key={editable ? 'editing' : 'reading'} value={configText} onChange={changeConfig} language="yaml" locale={locale} readOnly={!editable}
+						height="fill" theme={theme} ariaLabel={`${m.viewConfig} ${element?.name ?? ''}`} />
+				</div>
+			)}
+			{tab !== 'config' && <div className="lw-role-body" style={{ ['--lw-grid-width' as string]: `${grid.collapsed ? 36 : grid.width}px` } as React.CSSProperties}>
 				<div className="lw-role-main">
 					{tab === 'entities' && (
 						<>
@@ -482,7 +506,7 @@ export const ViewEditor: React.FC<ViewEditorProps> = ({ kind, element, onChange,
 					)}
 				</div>
 				{side}
-			</div>
+			</div>}
 		</div>
 	)
 }

@@ -1,8 +1,10 @@
 import React, { useEffect, useMemo, useState } from 'react'
-import { MappingInfo, QueryApiPort } from '../application/ports'
+import { AdminApiPort, MappingInfo, QueryApiPort } from '../application/ports'
 import { DomainInfo, EntityInfo } from '../domain/diagram'
 import { format } from '../domain/i18n'
 import { mappingMessagesOf } from '../domain/mappingI18n'
+import { fromYaml, toYaml } from '../domain/results'
+import { CodeEditor } from './CodeEditor'
 import { DomainDiagram } from './DomainDiagram'
 import { Icons } from './dialogs'
 
@@ -17,8 +19,12 @@ export interface MappingViewProps {
 	revision?: string
 	/** a double click on an entity (its row or its table): its form */
 	onOpenEntity?: (entity: string) => void
-	/** Edit: the form of the mapping (with infrastructure.write) */
+	/** Edit on List or Diagram: the form of the mapping (with infrastructure.write) */
 	onEdit?: () => void
+	/** the administration: the tab Config shows the mapping as the lambdaORM.yaml has it */
+	admin?: AdminApiPort
+	/** with infrastructure.write: Edit on Config edits its YAML there */
+	writable?: boolean
 }
 
 type Entity = MappingInfo['entities'][number]
@@ -54,14 +60,61 @@ export const tablesOf = (mapping: MappingInfo): DomainInfo => {
 }
 
 /**
- * A mapping (docs: infrastructure.mappings of lambdaORM.yaml) as λORM completes it: a tab with its entities, each with
- * its table and, unfolded, its properties with their columns; another with the diagram of its tables
+ * A mapping (docs: infrastructure.mappings of lambdaORM.yaml) as λORM completes it, in three tabs: List (first), its entities,
+ * each with its table and, unfolded, its properties with their columns; Config, the mapping as the
+ * lambdaORM.yaml has it, in YAML; Diagram, the diagram of its tables. Edit opens its form from List or Diagram, and edits its YAML in place from Config.
  */
-export const MappingView: React.FC<MappingViewProps> = ({ api, schema, name, theme = 'light', locale, revision, onOpenEntity, onEdit }) => {
+export const MappingView: React.FC<MappingViewProps> = ({ api, schema, name, theme = 'light', locale, revision, onOpenEntity, onEdit, admin, writable = false }) => {
 	const m = mappingMessagesOf(locale)
 	const [mapping, setMapping] = useState<MappingInfo>()
 	const [error, setError] = useState<string>()
-	const [tab, setTab] = useState<'entities' | 'diagram'>('entities')
+	const [tab, setTab] = useState<'entities' | 'diagram' | 'config'>('entities')
+	// Config: the mapping as the lambdaORM.yaml has it (not completed), read only until Edit
+	const [config, setConfig] = useState<{ element: unknown, text: string }>()
+	const [configError, setConfigError] = useState<string>()
+	const [draft, setDraft] = useState('')
+	const [editing, setEditing] = useState(false)
+	const [saving, setSaving] = useState(false)
+	const [notice, setNotice] = useState<string>()
+	useEffect(() => {
+		if (tab !== 'config' || !admin || editing) return
+		let live = true
+		admin.readSchema(schema).then(file => {
+			if (!live) return
+			const doc: any = fromYaml(file.text)
+			const element = (doc?.infrastructure?.mappings ?? []).find((x: any) => x?.name === name)
+			if (element === undefined) { setConfig(undefined); setConfigError(m.notInSchema); return }
+			const text = toYaml(element)
+			setConfig({ element, text })
+			setDraft(text)
+			setConfigError(undefined)
+		}, e => { if (live) setConfigError(`${e?.name ?? 'Error'}: ${e?.message ?? e}`) })
+		return () => { live = false }
+	}, [admin, schema, name, revision, tab, editing])
+	const saveConfig = async () => {
+		if (!admin || !config) return
+		let value: any
+		try { value = fromYaml(draft) } catch (e: any) { setConfigError(e?.message ?? String(e)); return }
+		if (!value || typeof value !== 'object' || Array.isArray(value)) { setConfigError(m.notObject); return }
+		if (value.name !== name) { setConfigError(format(m.sameName, { name })); return }
+		setSaving(true)
+		try {
+			await admin.patchSchema(schema, { op: 'set', at: ['infrastructure', 'mappings', name], value, expected: config.element })
+			setConfig({ element: value, text: draft })
+			setEditing(false)
+			setConfigError(undefined)
+			setNotice(m.saved)
+		} catch (e: any) {
+			setConfigError(`${e?.name ?? 'Error'}: ${e?.message ?? e}`)
+		} finally {
+			setSaving(false)
+		}
+	}
+	/** Edit: on Config, its YAML right there; on List or Diagram, the form */
+	const edit = () => {
+		if (tab === 'config') { setNotice(undefined); setEditing(true) } else onEdit?.()
+	}
+	const canEdit = tab === 'config' ? !!admin && writable && config !== undefined : !!onEdit
 	const [open, setOpen] = useState<Set<string>>(() => new Set())
 	const [filter, setFilter] = useState('')
 	useEffect(() => {
@@ -85,13 +138,31 @@ export const MappingView: React.FC<MappingViewProps> = ({ api, schema, name, the
 			<div className="lw-header">
 				<h2 className="lw-title">{format(m.title, { name })}</h2>
 				<div className="lw-toolbar" role="tablist" aria-label={name}>
-					<button type="button" role="tab" aria-selected={tab === 'entities'} className={tab === 'entities' ? 'lw-active' : ''} onClick={() => setTab('entities')}>{m.entities} ({entities.length})</button>
-					<button type="button" role="tab" aria-selected={tab === 'diagram'} className={tab === 'diagram' ? 'lw-active' : ''} onClick={() => setTab('diagram')}>{m.diagram}</button>
+					<button type="button" role="tab" aria-selected={tab === 'entities'} className={tab === 'entities' ? 'lw-active' : ''} onClick={() => { if (!editing) setTab('entities') }}>{m.list} ({entities.length})</button>
+					{admin && <button type="button" role="tab" aria-selected={tab === 'config'} className={tab === 'config' ? 'lw-active' : ''} onClick={() => setTab('config')}>{m.config}</button>}
+					<button type="button" role="tab" aria-selected={tab === 'diagram'} className={tab === 'diagram' ? 'lw-active' : ''} onClick={() => { if (!editing) setTab('diagram') }}>{m.diagram}</button>
 				</div>
 				<span className="lw-spacer" />
-				{onEdit && <button type="button" onClick={onEdit}>{m.edit}</button>}
+				{editing
+					? (
+						<>
+							<button type="button" onClick={() => { setDraft(config?.text ?? ''); setEditing(false); setConfigError(undefined) }} disabled={saving}>{m.cancel}</button>
+							<button type="button" className="lw-primary" onClick={saveConfig} disabled={saving || draft === config?.text}>{saving ? m.saving : m.save}</button>
+						</>
+						)
+					: canEdit && <button type="button" onClick={edit}>{m.edit}</button>}
 			</div>
 			{error && <div className="lw-notice" role="alert">{error}</div>}
+			{tab === 'config' && (
+				<div className="lw-mapping-config">
+					{notice && <div className="lw-notice lw-toast" role="status">{notice}</div>}
+					{configError && <div className="lw-notice" role="alert">{configError}</div>}
+					{config && (
+						<CodeEditor key={editing ? 'editing' : 'reading'} value={draft} onChange={setDraft} language="yaml" locale={locale} readOnly={!editing}
+							height="fill" theme={theme} ariaLabel={`${m.config} ${name}`} />
+					)}
+				</div>
+			)}
 			{mapping && tab === 'entities' && (
 				<div className="lw-mapping-entities">
 					<input type="search" className="lw-mapping-filter" value={filter} placeholder={m.filter} aria-label={m.filter} spellCheck={false}

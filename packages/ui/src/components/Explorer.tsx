@@ -12,6 +12,11 @@ import { adminMessagesOf } from '../domain/adminI18n'
 import { FormFocus } from './SchemaForms'
 import { AdminApiPort, AdminCapabilities } from '../application/ports'
 import { BuildDialog, downloadBlob } from './BuildDialog'
+import { NewAppElementDialog, NewProjectDialog } from './ApplicationDialogs'
+import { APP_ELEMENT_KINDS, appContentOf, AppElementKind, AppElementRef, AppTreeElement } from '../domain/appProjects'
+import { applicationMessagesOf } from '../domain/applicationI18n'
+import { problemsOfElement, problemsOfProject, SchemaProblem, schemaProblemsOf } from '../domain/schemaProblems'
+import { fromYaml } from '../domain/results'
 
 export interface ExplorerProps {
 	schemas: SchemaInfo[]
@@ -51,6 +56,8 @@ export interface ExplorerAdmin {
 	onOpenSchemaFile: (schema: string) => void
 	/** the file of a project of the application (λORM ≥ 6, application.projects[].file), in infrastructure › config */
 	onOpenProjectFile?: (schema: string, file: string) => void
+	/** the form of an element of a project (a query, a listener, a task, a function); a new one, created by its Save */
+	onOpenAppElement?: (schema: string, element: AppElementRef) => void
 	/** the schema itself: its tab with the commands in a toolbar */
 	onOpenSchema?: (schema: string) => void
 	/** one element of the schema (an entity, a source…), the application section or the variables */
@@ -206,6 +213,79 @@ export const Explorer: React.FC<ExplorerProps> = ({ refresh, onRefreshSchema, sc
 	const a = adminMessagesOf(locale)
 	const chevronLabels = useMemo(() => ({ expand: a.gridExpand, collapse: a.gridCollapse }), [locale])
 	// the lambdaORM.yaml of a schema (to fix one that didn't start, too) and removing it
+	const ap = applicationMessagesOf(locale)
+	const appKey = (schema: string, project: string) => `${schema}\0${project}`
+	/** the content of a project: its file, or as the lambdaORM.yaml has it */
+	const loadProject = (schema: string, project: { name: string, file?: string, content?: unknown }) => {
+		if (!project.file) return
+		if (!admin?.api?.projectFile) { setAppContents(c => ({ ...c, [appKey(schema, project.name)]: a.projectFileUnsupported })); return }
+		admin.api.projectFile(schema, project.file.replace(/^\.\//, '')).then(
+			read => setAppContents(c => ({ ...c, [appKey(schema, project.name)]: appContentOf((fromYaml(read.text) as any)?.content) })),
+			e => setAppContents(c => ({ ...c, [appKey(schema, project.name)]: e?.message ?? String(e) })))
+	}
+	const projectsOf = (doc: any): { name: string, file?: string, content?: unknown }[] =>
+		(Array.isArray(doc?.application?.projects) ? doc.application.projects : []).filter((p: any) => typeof p?.name === 'string')
+	const canAddToApplication = (schema: string) => !!admin?.can.applicationWrite && !!admin.api?.addProjectElement && !!schema
+	/** the + of a project or of a folder of it: a folder, a query, a listener, a task, or a function by its kind */
+	const elementCreators = (schema: string, project: string, folders: string[]) => canAddToApplication(schema)
+		? <MenuButton label={ap.add} icon={<Icons.plus />} items={APP_ELEMENT_KINDS.map(kind => ({ label: kind, icon: kind === 'folder' ? <Icons.folderPlus /> : kind === 'query' ? <Icons.queryPlus /> : <Icons.plus />, onClick: () => setAppDialog({ kind, schema, project, folders }) }))} />
+		: null
+	/** what opens an element of a project: the file of its project, or the application when it is written in the lambdaORM.yaml */
+	const openProject = (schema: string, project: { file?: string }) => () => {
+		if (project.file && admin?.onOpenProjectFile) admin.onOpenProjectFile(schema, project.file.replace(/^\.\//, ''))
+		else admin?.onOpenElement?.(schema, { section: 'application' })
+	}
+	const ELEMENT_ICONS: Record<string, React.ReactNode> = { folder: <Icons.folder />, query: <Icons.query />, listener: <Icons.state />, task: <Icons.terminal />, expressionFunction: <Icons.code />, dialectFunction: <Icons.code />, transformationFunction: <Icons.code /> }
+	// what λORM found wrong in a schema that didn't start: marked where it is (the rest opens as always)
+	const problemsIn = (schema: string): SchemaProblem[] => {
+		const s = schemas.find(x => x.path === schema)
+		return s?.status === 'error' ? schemaProblemsOf(s.reason) : []
+	}
+	const elementProblems = (schema: string, project: string, e: AppTreeElement): SchemaProblem[] => e.type === 'folder'
+		? [...problemsIn(schema).filter(p => p.project === project && p.folders?.includes(e.name)), ...(e.content ?? []).flatMap(c => elementProblems(schema, project, c))]
+		: problemsOfElement(problemsIn(schema), project, e.name)
+	const elementRowsOf = (schema: string, project: { name: string, file?: string }, elements: AppTreeElement[], folders: string[], level: number, k: (part: string) => string): React.ReactNode[] =>
+		elements.flatMap(e => {
+			const problems = elementProblems(schema, project.name, e)
+			const label = problems.length ? <span className="lw-has-problem">{e.name} <ProblemMark problems={problems} /></span> : e.name
+			if (e.type !== 'folder') {
+				const open = admin?.onOpenAppElement ? () => admin.onOpenAppElement!(schema, { project: project.name, folders, name: e.name, kind: e.type as AppElementKind }) : openProject(schema, project)
+				return [<Row key={`app:${project.name}:${[...folders, e.name].join('/')}`} level={level} label={label} icon={ELEMENT_ICONS[e.type] ?? <Icons.code />} title={problems.length ? problems.map(p => p.message).join('\n') : `${project.name}.${e.name} · ${e.type}`} onOpen={open} />]
+			}
+			const key = k(`app:${project.name}:${[...folders, e.name].join('/')}`)
+			return [
+				<Row key={key} level={level} label={label} icon={<Icons.folder />} expanded={expanded.has(key)} onToggle={() => toggle(key)}
+					actions={elementCreators(schema, project.name, [...folders, e.name])} />,
+				...(expanded.has(key) ? elementRowsOf(schema, project, e.content ?? [], [...folders, e.name], level + 1, k) : [])
+			]
+		})
+	/** the projects of the application in the tree: each one with its folders and elements */
+	const projectRows = (schema: string, doc: any, level: number, k: (part: string) => string): React.ReactNode[] => {
+		if (doc === undefined) return [<Row key="app-loading" level={level} label={m.loading} icon={null} muted />]
+		const projects = projectsOf(doc)
+		if (!projects.length) return [<Row key="app-none" level={level} label={a.empty} icon={null} muted />]
+		return projects.flatMap(project => {
+			const key = k(`app:${project.name}`)
+			// written in the lambdaORM.yaml: as it has it now; in its file: the file read when it unfolded
+			const content = project.file ? appContents[appKey(schema, project.name)] : appContentOf(project.content)
+			const problems = problemsOfProject(problemsIn(schema), project.name)
+			return [
+				<Row key={key} level={level} label={problems.length ? <span className="lw-has-problem">{project.name} <ProblemMark problems={problems} /></span> : project.name} icon={<Icons.projects />}
+					title={problems.length ? problems.map(p => p.message).join('\n') : project.file ?? 'lambdaORM.yaml'}
+					expanded={expanded.has(key)} onToggle={() => { toggle(key); if (!expanded.has(key)) loadProject(schema, project) }}
+					onOpen={openProject(schema, project)} actions={elementCreators(schema, project.name, [])} />,
+				...(expanded.has(key)
+					? content === undefined
+						? [<Row key={`${key}-loading`} level={level + 1} label={m.loading} icon={null} muted />]
+						: typeof content === 'string'
+							? [<Row key={`${key}-error`} level={level + 1} label={content} icon={null} muted />]
+							: content.length === 0
+								? [<Row key={`${key}-none`} level={level + 1} label={a.empty} icon={null} muted />]
+								: elementRowsOf(schema, project, content, [], level + 1, k)
+					: [])
+			]
+		})
+	}
 	const schemaFileRow = (schema: string, level = 2) => admin?.can.configRead
 		? <Row level={level} label="lambdaORM.yaml" icon={<Icons.yaml />} onOpen={() => admin.onOpenSchemaFile(schema)} title={a.schemaFile} />
 		: null
@@ -213,10 +293,12 @@ export const Explorer: React.FC<ExplorerProps> = ({ refresh, onRefreshSchema, sc
 	const projectFileRows = (schema: string, doc: any, level: number) => {
 		if (doc === undefined) return [<Row key="projects-loading" level={level} label={m.loading} icon={null} muted />]
 		const projects: { name?: string, file?: string }[] = Array.isArray(doc?.application?.projects) ? doc.application.projects : []
-		return projects.filter(p => typeof p?.file === 'string' && p.file).map(p => (
-			<Row key={`project:${p.file}`} level={level} label={p.file!.replace(/^\.\//, '')} icon={<Icons.yaml />} title={p.name}
-				onOpen={admin?.onOpenProjectFile ? () => admin.onOpenProjectFile!(schema, p.file!.replace(/^\.\//, '')) : undefined} />
-		))
+		return projects.filter(p => typeof p?.file === 'string' && p.file).map(p => {
+			const problems = p.name ? problemsOfProject(problemsIn(schema), p.name) : []
+			const file = p.file!.replace(/^\.\//, '')
+			return <Row key={`project:${p.file}`} level={level} label={problems.length ? <span className="lw-has-problem">{file} <ProblemMark problems={problems} /></span> : file} icon={<Icons.yaml />} title={p.name}
+				onOpen={admin?.onOpenProjectFile ? () => admin.onOpenProjectFile!(schema, file) : undefined} />
+		})
 	}
 	// what the workspace has that the domain doesn't say: the lambdaORM.yaml as written, the files of data/ and src/
 	const [docs, setDocs] = useState<Record<string, any>>({})
@@ -224,6 +306,10 @@ export const Explorer: React.FC<ExplorerProps> = ({ refresh, onRefreshSchema, sc
 	const [roots, setRoots] = useState<Record<string, { data: string, src: string, model: string }>>({})
 	// the schema whose code is being built (its dialog), and the code being deleted (its confirmation)
 	const [building, setBuilding] = useState<{ schema: string, language?: 'node', name?: string }>()
+	// the projects of the application (λORM ≥ 6): the content of each one (its file read, or as the lambdaORM.yaml has it),
+	// and the dialog of a new project or of a new element of one
+	const [appContents, setAppContents] = useState<Record<string, AppTreeElement[] | string>>({})
+	const [appDialog, setAppDialog] = useState<{ kind: 'project', schema: string } | { kind: AppElementKind, schema: string, project: string, folders: string[] }>()
 	const [removingCode, setRemovingCode] = useState<{ schema: string, dir: string, name: string }>()
 	const loadDoc = (schema: string) => {
 		if (!admin?.loadSchemaDoc) return
@@ -432,11 +518,15 @@ export const Explorer: React.FC<ExplorerProps> = ({ refresh, onRefreshSchema, sc
 			const has = (part: string) => expanded.has(`${part}:${s.path}`)
 			const once = (id: string, load: () => void) => { if (!requested.current.has(id)) { requested.current.add(id); load() } }
 			if (has('d') || has('e') || has('n')) loadDomain(s.path)
-			if (has('i') || has('ab') || has('mappings') || has('sources') || has('stages')) once(`doc:${s.path}`, () => loadDoc(s.path))
+			if (has('i') || has('ab') || has('mappings') || has('sources') || has('stages') || has('app') || has('cf')) once(`doc:${s.path}`, () => loadDoc(s.path))
 			if (has('da')) once(`data:${s.path}`, () => loadFolder(s.path, 'data'))
 			if (has('sc')) once(`src:${s.path}`, () => loadFolder(s.path, 'src'))
+			// the projects of the application unfolded: the file of each one (read when its lambdaORM.yaml is)
+			for (const project of projectsOf(docs[s.path])) {
+				if (project.file && has(`app:${project.name}`) && appContents[appKey(s.path, project.name)] === undefined) once(`project:${s.path}:${project.name}`, () => loadProject(s.path, project))
+			}
 		}
-	}, [expanded, schemas])
+	}, [expanded, schemas, docs])
 
 	// a schema reloaded (another since): its domain and its YAML again (abstracts, infrastructure), if they were read
 	const seen = useRef<Record<string, string | undefined>>({})
@@ -446,6 +536,8 @@ export const Explorer: React.FC<ExplorerProps> = ({ refresh, onRefreshSchema, sc
 			seen.current[s.path] = s.since
 			if (before === undefined || before === s.since) continue
 			if (docs[s.path] !== undefined) loadDoc(s.path)
+			// the files of its projects read: again
+			for (const project of projectsOf(docs[s.path])) if (appContents[appKey(s.path, project.name)] !== undefined) loadProject(s.path, project)
 			if (domains[s.path] === undefined) continue
 			const read = domainOf ?? (api.domain ? (path: string) => api.domain!(path) : undefined)
 			if (read) read(s.path).then(domain => setDomains(d => ({ ...d, [s.path]: domain })), () => undefined)
@@ -619,7 +711,9 @@ export const Explorer: React.FC<ExplorerProps> = ({ refresh, onRefreshSchema, sc
 				{!expanded.has(SCHEMAS_FOLDED) && <TreeDepth.Provider value={1}>
 				{schemas.map(s => {
 					const key = `s:${s.path}`
-					if (s.status !== 'ready') {
+					// one whose lambdaORM.yaml has an error opens as the others (from its files), its problems marked where they are
+					const opens = s.status === 'ready' || (s.status === 'error' && !!admin?.loadSchemaDoc)
+					if (!opens) {
 						// a schema that didn't start (a database down, a variable not set): its reason, nothing to do in it
 						return (
 							<React.Fragment key={s.path}>
@@ -645,6 +739,7 @@ export const Explorer: React.FC<ExplorerProps> = ({ refresh, onRefreshSchema, sc
 								<span>
 									{s.path || '/'}
 									{s.pending && <> <span className="lw-pending" aria-label={m.schemaPending}>⚠</span></>}
+									{s.status !== 'ready' && <> <span className="lw-type">{format(m.schemaStatus, { status: s.status })}</span> <ProblemMark problems={schemaProblemsOf(s.reason ?? s.status)} /></>}
 									{scopeText && <> <span className="lw-schema-scope" title={scopeText}>{scopeText}</span></>}
 								</span>
 							)}
@@ -656,8 +751,16 @@ export const Explorer: React.FC<ExplorerProps> = ({ refresh, onRefreshSchema, sc
 							{expanded.has(key) && (
 								<>
 									{s.pending && <div className="lw-schema-reason lw-schema-pending" role="note" style={{ paddingLeft: 6 + 2 * INDENT + 22 }}>{m.schemaPending}: {s.pending}</div>}
+									{s.status !== 'ready' && <div className="lw-schema-reason lw-schema-error" role="alert" style={{ paddingLeft: 6 + 2 * INDENT + 22 }}>{s.reason ?? m.noReason}</div>}
 									{admin?.can.applicationRead && admin.onOpenElement && (
-										<Row level={2} label={a.application} icon={<Icons.application />} onOpen={() => admin.onOpenElement!(s.path, { section: 'application' })} />
+										<>
+											{/* its name opens the application (its YAML); unfolded, its projects, each with its folders and elements */}
+											<Row level={2} label={problemsIn(s.path).some(p => p.project) ? <span className="lw-has-problem">{a.application} <ProblemMark problems={problemsIn(s.path).filter(p => p.project)} /></span> : a.application}
+												icon={<Icons.application />} onOpen={() => admin.onOpenElement!(s.path, { section: 'application' })}
+												expanded={admin.loadSchemaDoc ? expanded.has(k('app')) : undefined} onToggle={admin.loadSchemaDoc ? unfold('app', () => loadDoc(s.path)) : undefined}
+												actions={admin.can.applicationWrite && admin.api?.createProject ? <Action label={ap.newProject} onClick={() => setAppDialog({ kind: 'project', schema: s.path })}><Icons.plus /></Action> : null} />
+											{expanded.has(k('app')) && projectRows(s.path, doc, 3, k)}
+										</>
 									)}
 									<Row level={2} label={a.domain} icon={<Icons.domain />} expanded={expanded.has(k('d'))} onToggle={unfold('d', () => loadDomain(s.path))}
 										onOpen={() => onOpenDomain(s.path)} title={`${m.domainYaml} — ${m.readOnly}`} />
@@ -745,6 +848,33 @@ export const Explorer: React.FC<ExplorerProps> = ({ refresh, onRefreshSchema, sc
 					}}
 					onClose={() => setRemovingCode(undefined)} />
 			)}
+			{appDialog?.kind === 'project' && admin?.api?.createProject && (
+				<NewProjectDialog locale={locale} theme={theme} onClose={() => setAppDialog(undefined)}
+					onCreate={async project => {
+						const schema = appDialog.schema
+						await admin.api!.createProject!(schema, project)
+						setMessage(format(ap.created, { name: project.name }))
+						loadDoc(schema)
+						setExpanded(e => new Set([...e, `app:${schema}`]))
+					}} />
+			)}
+			{appDialog && appDialog.kind !== 'project' && admin?.api?.addProjectElement && (
+				<NewAppElementDialog kind={appDialog.kind} where={[appDialog.project, ...appDialog.folders].join(' / ')} locale={locale} theme={theme} onClose={() => setAppDialog(undefined)}
+					onCreate={async ({ name, description }) => {
+						const { schema, project, folders, kind } = appDialog as { schema: string, project: string, folders: string[], kind: AppElementKind }
+						// not a folder: its form, in a tab; its Save creates it with what its kind needs
+						if (kind !== 'folder' && admin.onOpenAppElement) {
+							admin.onOpenAppElement(schema, { project, folders, name, kind, isNew: true, ...(description ? { description } : {}) })
+							return
+						}
+						await admin.api!.addProjectElement!(schema, { project, ...(folders.length ? { folders } : {}), element: { name, type: 'folder', ...(description ? { description } : {}), content: [] } })
+						setMessage(format(ap.created, { name: `${project}.${name}` }))
+						const doc: any = docs[schema]
+						const ref = projectsOf(doc).find(p => p.name === project)
+						if (ref?.file) loadProject(schema, ref)
+						loadDoc(schema)
+					}} />
+			)}
 			{building && admin?.api && (
 				<BuildDialog admin={admin.api} schema={building.schema} language={building.language} locale={locale} theme={theme} onClose={() => setBuilding(undefined)}
 					onBuilt={(built, language) => {
@@ -794,3 +924,8 @@ export const Explorer: React.FC<ExplorerProps> = ({ refresh, onRefreshSchema, sc
 		</ChevronLabels.Provider>
 	)
 }
+
+/** what λORM found wrong there: its messages on hover and for a reader of the screen */
+const ProblemMark: React.FC<{ problems: SchemaProblem[] }> = ({ problems }) => (
+	<span className="lw-problem" role="img" aria-label={problems.map(p => p.message).join('; ')} title={problems.map(p => p.message).join('\n')}>⚠</span>
+)

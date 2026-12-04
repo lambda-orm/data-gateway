@@ -49,6 +49,11 @@ class FakeAdmin implements AdminApiPort {
 		return { path: file, project: 'Crm', ...found }
 	}
 
+	public created: any[] = []
+	async createProject (schema: string, project: any) { this.created.push({ schema, ...project }); return { name: project.name, file: project.file ?? `projects/${project.name}.yaml`, version: 'v2' } }
+	async addProjectElement (schema: string, request: any) { this.created.push({ schema, ...request }); return { project: request.project, file: 'projects/crm.yaml', version: 'v2' } }
+	async updateProjectElement (schema: string, request: any) { this.created.push({ schema, update: true, ...request }); return { project: request.project, file: 'projects/crm.yaml', version: 'v3' } }
+
 	async writeProjectFile (schema: string, file: string, text: string, version: string) {
 		this.calls.push(`write project ${schema} ${file} ${version}`)
 		const found = this.projects[file]
@@ -227,9 +232,11 @@ describe('the schema as YAML, editable', () => {
 
 	test('a schema that did not start can be opened to fix it', async () => {
 		show(new FakeAdmin())
-		await waitFor(() => expect(row('northwind/v2 (error)')).toBeTruthy())
-		fireEvent.click(row('northwind/v2 (error)'))
-		expect(screen.getAllByText('lambdaORM.yaml').length).toBeGreaterThan(0)
+		// it opens as the others (its reason on top), its lambdaORM.yaml in infrastructure › config
+		await waitFor(() => expect(row('northwind/v2 (error) ⚠')).toBeTruthy())
+		unfold(row('northwind/v2 (error) ⚠'))
+		expect(screen.getByRole('alert').textContent).toBe('down')
+		expect(await rowSoon('lambdaORM.yaml')).toBeTruthy()
 	})
 })
 
@@ -253,6 +260,119 @@ describe('the files of the projects (λORM ≥ 6)', () => {
 		await waitFor(() => expect(admin.calls).toContain('write project northwind/v1 projects/crm.yaml v1'))
 		expect(admin.projects['projects/crm.yaml'].text).toContain('byName')
 		expect(screen.getByRole('button', { name: 'Edit' })).toBeTruthy()
+	})
+})
+
+describe('the projects of the application in the tree (λORM ≥ 6)', () => {
+	test('application unfolds into its projects, each one into its folders and elements; + of the application, a new project', async () => {
+		const admin = new FakeAdmin()
+		admin.text = 'domain: {}\napplication:\n  projects:\n    - { name: Crm, file: projects/crm.yaml }\n    - name: Inline\n      content:\n        - { name: all, type: query, body: Customers }\n'
+		admin.projects['projects/crm.yaml'] = { text: 'name: Crm\ncontent:\n  - name: Customers\n    type: folder\n    content:\n      - { name: byName, type: query, body: Customers }\n  - { name: warm, type: task, on: start, expression: x }\n', version: 'v1' }
+		show(admin)
+		await waitFor(() => expect(row('application')).toBeTruthy())
+		// its + : a new project, in its own file
+		fireEvent.click(within(row('application')).getByRole('button', { name: 'New project' }))
+		fireEvent.change(await screen.findByLabelText('Name'), { target: { value: 'Sales' } })
+		fireEvent.click(screen.getByRole('button', { name: 'Create' }))
+		await waitFor(() => expect(admin.created).toEqual([{ schema: 'northwind/v1', name: 'Sales' }]))
+		// unfolded: its projects; Crm unfolds from its file, Inline from the lambdaORM.yaml
+		await waitFor(() => expect(row('Crm')).toBeTruthy())
+		unfold(row('Crm'))
+		fireEvent.click(await rowSoon('Customers'))
+		expect(await rowSoon('byName')).toBeTruthy()
+		expect(row('warm')).toBeTruthy()
+		unfold(row('Inline'))
+		expect(await rowSoon('all')).toBeTruthy()
+	})
+
+	test('a schema whose application has an error opens as the others; the element is marked, and the nodes above it; its form says where', async () => {
+		class Broken extends FakeApi {
+			async schemas () { return [{ path: 'northwind/v1', status: 'ready' as const }, { path: 'crm', status: 'error' as const, reason: 'Invalid application: Crm.fullName: the PostgreSQL of the dialects is empty' }] }
+			async domain (schema: string): Promise<any> { if (schema === 'crm') throw new Error('not started'); return { entities: [], enums: [] } }
+		}
+		const admin = new FakeAdmin()
+		admin.text = 'domain:\n  entities:\n    - { name: Persons, properties: [ { name: first, type: string } ] }\napplication:\n  projects:\n    - { name: Crm, file: projects/crm.yaml }\n'
+		admin.projects['projects/crm.yaml'] = { text: 'name: Crm\ncontent:\n  - name: People\n    type: folder\n    content:\n      - name: fullName\n        type: dialectFunction\n        signature: "fullName(p:Persons):string"\n        dialects: { base: p.first, PostgreSQL: "" }\n        tests: [ { name: one, execute: x, expected: y } ]\n  - { name: all, type: query, body: Persons }\n', version: 'v1' }
+		render(<Workspace api={new Broken()} admin={admin} store={new MemoryWorkspaceStore([], true)} history={false} locale="en" refreshMs={0} />)
+		// a row of crm (after its row: northwind/v1 has the same ones)
+		const starting = (text: string) => {
+			const rows = screen.queryAllByRole('treeitem')
+			const at = rows.findIndex(r => r.querySelector('.lw-tree-label')?.textContent?.startsWith('crm (error)'))
+			return rows.slice(text.startsWith('crm') ? 0 : Math.max(at, 0)).find(r => r.querySelector('.lw-tree-label')?.textContent?.startsWith(text))
+		}
+		const marked = (r: Element | undefined) => !!r?.querySelector('.lw-problem')
+		await waitFor(() => expect(starting('crm (error)')).toBeTruthy())
+		expect(marked(starting('crm (error)'))).toBe(true)
+		unfold(starting('crm (error)')!)
+		expect(screen.getByText('Invalid application: Crm.fullName: the PostgreSQL of the dialects is empty')).toBeTruthy()
+		// the rest of it opens: its domain from its file, its application, its projects
+		await waitFor(() => expect(starting('application')).toBeTruthy())
+		expect(marked(starting('domain'))).toBe(false)
+		unfold(starting('domain')!)
+		unfold(await waitFor(() => { const r = starting('Entities'); expect(r).toBeTruthy(); return r! }))
+		expect(await waitFor(() => { const r = starting('Persons'); expect(r).toBeTruthy(); return r })).toBeTruthy()
+		unfold(starting('application')!)
+		expect(marked(starting('application'))).toBe(true)
+		const crm = await waitFor(() => { const r = starting('Crm'); expect(r).toBeTruthy(); return r! })
+		expect(marked(crm)).toBe(true)
+		unfold(crm)
+		const people = await waitFor(() => { const r = starting('People'); expect(r).toBeTruthy(); return r! })
+		expect(marked(people)).toBe(true)
+		expect(marked(starting('all'))).toBe(false)
+		fireEvent.click(people)
+		const element = await waitFor(() => { const r = starting('fullName'); expect(r).toBeTruthy(); return r! })
+		expect(marked(element)).toBe(true)
+		// its form: the problem on top and on its dialect
+		fireEvent.click(element)
+		const form = await screen.findByRole('region', { name: 'Crm.fullName' })
+		expect(within(form).getByRole('alert', { name: 'The schema did not start because of this element' })).toBeTruthy()
+		await waitFor(() => expect(form.querySelector('.lw-function-dialect.lw-invalid')?.textContent).toContain('PostgreSQL'))
+	})
+
+	test('+ of a project or a folder: a folder, a query, a listener, a task or a function by its kind; its name and description, then its form in a tab, created by its Create', async () => {
+		const admin = new FakeAdmin()
+		admin.text = 'domain: {}\napplication:\n  projects:\n    - { name: Crm, file: projects/crm.yaml }\n'
+		admin.projects['projects/crm.yaml'] = { text: 'name: Crm\ncontent:\n  - { name: Customers, type: folder, content: [] }\n', version: 'v1' }
+		show(admin)
+		await waitFor(() => expect(row('application')).toBeTruthy())
+		unfold(row('application'))
+		unfold(await rowSoon('Crm'))
+		await rowSoon('Customers')
+		fireEvent.click(within(row('Customers')).getByRole('button', { name: 'Add' }))
+		expect(screen.getAllByRole('menuitem').map(i => i.textContent?.trim())).toEqual(['folder', 'query', 'listener', 'task', 'expressionFunction', 'dialectFunction', 'transformationFunction'])
+		fireEvent.click(screen.getByRole('menuitem', { name: 'query' }))
+		// the dialog: only its name and its description
+		const dialog = await screen.findByRole('dialog')
+		expect(within(dialog).getAllByRole('textbox').map(t => t.getAttribute('aria-label'))).toEqual(['Name', 'Description'])
+		fireEvent.change(within(dialog).getByLabelText('Name'), { target: { value: 'byName' } })
+		fireEvent.change(within(dialog).getByLabelText('Description'), { target: { value: 'by its name' } })
+		fireEvent.click(within(dialog).getByRole('button', { name: 'Create' }))
+		// its form in a tab, in edit; nothing created yet
+		await waitFor(() => expect(screen.getAllByRole('tab').some(t => t.textContent?.includes('Crm.byName'))).toBe(true))
+		expect(admin.created).toEqual([])
+		fireEvent.change(await screen.findByLabelText('Body', { selector: 'textarea' }), { target: { value: 'Customers.filter(p => p.name == name)' } })
+		fireEvent.click(screen.getByRole('button', { name: 'Create' }))
+		await waitFor(() => expect(admin.created).toEqual([{ schema: 'northwind/v1', project: 'Crm', folders: ['Customers'], element: { name: 'byName', type: 'query', description: 'by its name', body: 'Customers.filter(p => p.name == name)' } }]))
+		await screen.findByText('Saved: the gateway reloads the schema')
+		expect(screen.getByRole('button', { name: 'Edit' })).toBeTruthy()
+	})
+
+	test('an element of the tree opens its form, read only; Edit and Save change it with the one read', async () => {
+		const admin = new FakeAdmin()
+		admin.text = 'domain: {}\napplication:\n  projects:\n    - { name: Crm, file: projects/crm.yaml }\n'
+		admin.projects['projects/crm.yaml'] = { text: 'name: Crm\ncontent:\n  - { name: warm, type: task, on: start, expression: console("a") }\n', version: 'v1' }
+		show(admin)
+		await waitFor(() => expect(row('application')).toBeTruthy())
+		unfold(row('application'))
+		unfold(await rowSoon('Crm'))
+		fireEvent.click(await rowSoon('warm'))
+		const expression = await screen.findByLabelText('Expression', { selector: 'textarea' }) as HTMLTextAreaElement
+		expect(expression.value).toBe('console("a")')
+		expect(expression.readOnly).toBe(true)
+		fireEvent.click(screen.getByRole('button', { name: 'Edit' }))
+		fireEvent.change(screen.getByLabelText('Expression', { selector: 'textarea' }), { target: { value: 'console("b")' } })
+		fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+		await waitFor(() => expect(admin.created).toEqual([{ schema: 'northwind/v1', update: true, project: 'Crm', element: { name: 'warm', type: 'task', on: 'start', expression: 'console("b")' }, expected: { name: 'warm', type: 'task', on: 'start', expression: 'console("a")' } }]))
 	})
 })
 
@@ -709,7 +829,7 @@ describe('the schema as forms', () => {
 		fireEvent.click(row('company · extends auditor'))
 		// its form, read: Edit and Remove; the tab says view.role
 		await waitFor(() => expect(screen.getAllByRole('tab').some(t => t.textContent?.includes('crm.company'))).toBe(true))
-		fireEvent.click(await screen.findByRole('tab', { name: /^Entities \(/ }))
+		fireEvent.click(await screen.findByRole('tab', { name: /^List \(/ }))
 		const entities = await screen.findByRole('table', { name: 'entities' })
 		expect((within(entities).getByLabelText('Products read') as HTMLInputElement).disabled).toBe(true)
 		expect(screen.getByRole('button', { name: 'Remove' })).toBeTruthy()
@@ -748,14 +868,14 @@ describe('the schema as forms', () => {
 		fireEvent.click(row('crm'))
 		await waitFor(() => expect(screen.getAllByRole('tab').some(t => t.textContent?.trim().startsWith('crm'))).toBe(true))
 		expect(findRow('Roles')).toBeFalsy()
-		expect(screen.getByRole('tab', { name: 'Entities (1)' })).toBeTruthy()
-		expect(screen.getByRole('tab', { name: 'Diagram' })).toBeTruthy()
+		// its tabs: List, Config and Diagram
+		expect(screen.getAllByRole('tab').map(t => t.textContent).filter(t => ['Diagram', 'List (1)', 'Config'].includes(t ?? ''))).toEqual(['List (1)', 'Config', 'Diagram'])
 		// no note: Help, its page of the wiki
 		const opened = vi.spyOn(window, 'open').mockImplementation(() => null)
 		fireEvent.click(screen.getByRole('button', { name: 'Help' }))
 		expect(opened).toHaveBeenCalledWith('https://lambda-orm.github.io/wiki/schema/Views/', '_blank', 'noopener,noreferrer')
 		opened.mockRestore()
-		fireEvent.click(await screen.findByRole('tab', { name: /^Entities \(/ }))
+		fireEvent.click(await screen.findByRole('tab', { name: /^List \(/ }))
 		const entities = await screen.findByRole('table', { name: 'entities' })
 		expect((within(entities).getByLabelText('Products childs') as HTMLInputElement).disabled).toBe(true)
 		expect(screen.getByRole('button', { name: 'Remove' })).toBeTruthy()
@@ -1075,7 +1195,9 @@ describe('what the schema is, and the tabs', () => {
 		expect(tabs()).toHaveLength(1)
 		expect(screen.getAllByRole('tab')[0].getAttribute('aria-selected')).toBe('true')
 		fireEvent.click(screen.getByRole('button', { name: 'new tab' }))
-		fireEvent.click(screen.getByRole('button', { name: 'tab actions' }))
+		// no button for them: the right click of a tab
+		expect(screen.queryByRole('button', { name: 'tab actions' })).toBeNull()
+		fireEvent.contextMenu(screen.getAllByRole('tab')[0].parentElement!)
 		fireEvent.click(screen.getByRole('menuitem', { name: 'Close all' }))
 		expect(screen.queryAllByRole('tab')).toHaveLength(0)
 	})
@@ -1108,6 +1230,16 @@ describe('where the workspace was', () => {
 		// and it is kept as it changes
 		await waitFor(() => expect(session.saved.at(-1)?.active).toBe(0), { timeout: 2000 })
 		expect(session.saved.at(-1)).toMatchObject({ version: 1, expanded: expect.arrayContaining(['md:northwind/v1']), tabs: [{ kind: 'query', initial: { query: 'Products.map(p => p.price)' } }, { kind: 'schema' }] })
+	})
+
+	test('a reload with a project of the application unfolded: its file read again, its elements there (not loading)', async () => {
+		const session = new MemorySession({ version: 1, tabs: [], expanded: ['s:northwind/v1', 'app:northwind/v1', 'app:Crm:northwind/v1'], collapsed: false })
+		const admin = new FakeAdmin()
+		admin.text = 'domain: {}\napplication:\n  projects:\n    - { name: Crm, file: projects/crm.yaml }\n'
+		admin.projects['projects/crm.yaml'] = { text: 'name: Crm\ncontent:\n  - { name: fullName, type: query, body: Customers }\n', version: 'v1' }
+		render(<Workspace api={new FakeApi()} admin={admin} session={session} store={new MemoryWorkspaceStore([], true)} history={false} locale="en" refreshMs={0} />)
+		await waitFor(() => expect(findRow('fullName')).toBeTruthy())
+		expect(findRow('Loading…')).toBeFalsy()
 	})
 
 	test('the schema opens by a click: its tab, with its commands; its row has only its Refresh', async () => {
