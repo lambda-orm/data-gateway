@@ -1,0 +1,13 @@
+name: base
+content:
+  - name: fullname
+    type: dialectFunction
+    description: get fullname from Person
+    signature: "fullname(person: PersonName):string"
+    dialects:
+      base: "concat(person.firstname,\" \",  person.middlename, \" \", person.lastname)"
+    tests:
+      - name: first
+        execute: 'base.fullname({ firstname:"Juan", middlename: "Carlos", lastname:"Perez"})'
+        expected: Juan Carlos Perez
+        tolerance: 0

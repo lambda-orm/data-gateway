@@ -5542,78 +5542,81 @@ domain:
     relations:
     - {name: location, target: processes}
 application:
+  projects:
+  - name: base
+    file: projects/base.yaml
 queries:
   name: companiesByLikeName(name:string):Entity[]
   description: get companies by like name
   body: |
-     Companies
-        .filter( p => like(p.name, name )  )
-        .include(p => [
-          p.brands.map(q => ({
-            companyId : q.companyId,
-            slug : q.slug,
-            primaryColor : q.primaryColor,
-            accentColor : q.accentColor,
-            font : q.font
-          })),
-          p.works.map(q => ({
-            companyId : q.companyId,
-            workId : q.workId,
-            partner : q.partner,
-            position : q.position
-          })),
-          p.branches.map(q => ({
-            companyId : q.companyId,
-            name : q.name,
-            phone : q.phone,
-            email : q.email,
-            principal : q.principal,
-            street : q.street,
-            streetNumber : q.streetNumber,
-            unit : q.unit,
-            postalCode : q.postalCode,
-            city : q.city,
-            state : q.state,
-            countryCode : q.countryCode,
-            lat : q.lat,
-            lng : q.lng,
-            alt : q.alt,
-            id : q.id
-          })),
-          p.documents.map(q => ({
-            companyId : q.companyId,
-            fileName : q.fileName,
-            objectKey : q.objectKey,
-            mimeType : q.mimeType,
-            sizeBytes : q.sizeBytes,
-            validUntil : q.validUntil,
-            status : q.status,
-            uploadedAt : q.uploadedAt,
-            replacedAt : q.replacedAt,
-            reminderStage : q.reminderStage,
-            documentTypeCode : q.documentTypeCode,
-            uploadedByIdentityId : q.uploadedByIdentityId,
-            id : q.id
-          })),
-          p.identities.map(q =>  ({companyRole : q.companyRole, identityId : q.identityId})),
-          p.partnerships.map(q => ({
-            message : q.message,
-            status : q.status,
-            endedAt : q.endedAt,
-            modality : q.modality,
-            terms : q.terms,
-            changed : q.changed,
-            id : q.id
-          }))
-        ])
-        .map(p => ({
-          id : p.id,
-          legalName : p.legalName,
-          email : mask(p.email),
-          phone : p.phone,
-          site : p.site,
-          name : p.name
-        }))
+    Companies
+       .filter( p => like(p.name, name )  )
+       .include(p => [
+         p.brands.map(q => ({
+           companyId : q.companyId,
+           slug : q.slug,
+           primaryColor : q.primaryColor,
+           accentColor : q.accentColor,
+           font : q.font
+         })),
+         p.works.map(q => ({
+           companyId : q.companyId,
+           workId : q.workId,
+           partner : q.partner,
+           position : q.position
+         })),
+         p.branches.map(q => ({
+           companyId : q.companyId,
+           name : q.name,
+           phone : q.phone,
+           email : q.email,
+           principal : q.principal,
+           street : q.street,
+           streetNumber : q.streetNumber,
+           unit : q.unit,
+           postalCode : q.postalCode,
+           city : q.city,
+           state : q.state,
+           countryCode : q.countryCode,
+           lat : q.lat,
+           lng : q.lng,
+           alt : q.alt,
+           id : q.id
+         })),
+         p.documents.map(q => ({
+           companyId : q.companyId,
+           fileName : q.fileName,
+           objectKey : q.objectKey,
+           mimeType : q.mimeType,
+           sizeBytes : q.sizeBytes,
+           validUntil : q.validUntil,
+           status : q.status,
+           uploadedAt : q.uploadedAt,
+           replacedAt : q.replacedAt,
+           reminderStage : q.reminderStage,
+           documentTypeCode : q.documentTypeCode,
+           uploadedByIdentityId : q.uploadedByIdentityId,
+           id : q.id
+         })),
+         p.identities.map(q =>  ({companyRole : q.companyRole, identityId : q.identityId})),
+         p.partnerships.map(q => ({
+           message : q.message,
+           status : q.status,
+           endedAt : q.endedAt,
+           modality : q.modality,
+           terms : q.terms,
+           changed : q.changed,
+           id : q.id
+         }))
+       ])
+       .map(p => ({
+         id : p.id,
+         legalName : p.legalName,
+         email : mask(p.email),
+         phone : p.phone,
+         site : p.site,
+         name : p.name
+       }))
 infrastructure:
   # what each one sees (data-gateway: a user has one view by schema); a filter uses the properties of its entity and
   # the context of the user (companyId, customerId)
@@ -5628,22 +5631,22 @@ infrastructure:
   # the catalog: iotCatalog and common
   - name: catalog
     entities:
-    - {name: Countries }
-    - {name: Currencies }
-    - {name: DocumentTypes }
-    - {name: Languages }
-    - {name: AreaCategories }
-    - {name: AreaType* }
-    - {name: Capabilities }
-    - {name: Capability* }
+    - {name: Countries}
+    - {name: Currencies}
+    - {name: DocumentTypes}
+    - {name: Languages}
+    - {name: AreaCategories}
+    - {name: AreaType*}
+    - {name: Capabilities}
+    - {name: Capability*}
     - {name: Case*}
-    - {name: Categories }
-    - {name: ConnectionTypeProperties }
-    - {name: ConnectionTypes }
-    - {name: DeviceModel* }
-    - {name: DeviceTypes }
-    - {name: LocationTemplate* }
-    - {name: LocationTypes }
+    - {name: Categories}
+    - {name: ConnectionTypeProperties}
+    - {name: ConnectionTypes}
+    - {name: DeviceModel*}
+    - {name: DeviceTypes}
+    - {name: LocationTemplate*}
+    - {name: LocationTypes}
     - {name: Magnitudes, properties: [{name: "*"}, {name: nameNormalized, readExp: mask(nameNormalized)}]}
     - {name: ModeScenes}
     - {name: Modes}
