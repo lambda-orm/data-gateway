@@ -12,7 +12,7 @@ de este archivo (antes `docs/PENDINGS.md`). Lo que λORM tiene que resolver est�
 | --- | --- | --- |
 | R1 | El secret `NPM_TOKEN` del repo | El release de 7.0.0 (2026-12-03: imágenes 7.0.0 y 1.8.0, `ide-v1.8.0`, `@lambdaorm/ui` 0.8.0, `@lambdaorm/data-gateway-client-node` 0.3.0) falló con E404 al publicar `client-node`: el token no tiene permiso de escritura sobre el paquete, y `ui` y `client-node` se publicaron a mano. Cambiarlo por un token Automation, o por uno granular con escritura sobre los dos paquetes |
 | R2 | Publicar la página de sources de la wiki | `ide/Sources.md` (en, es, pt, de) en la rama `feature/ide-sources` de lambda-orm/wiki. Le faltan las capturas |
-| R3 | Publicar los clientes de Go, Rust, C# y Java 0.4.0, y la CLI `dgw` 0.1.0 | Nunca publicados (crates.io, NuGet y Maven Central no los tienen): los tokens, el namespace de Maven Central y la firma GPG, en DEPLOY.md, *The clients of other languages*. El de Go necesita su espejo público `lambda-orm/data-gateway-client-go` (no comprobado); la CLI, el suyo `lambda-orm/data-gateway-cli`, después del de Go (su `go.mod` pide `client-go` 0.4.0), y sus binarios (`npm run dist`) en la release. Después del IDE |
+| R3 | Publicar los clientes de Rust, C# y Java 0.4.0 | Nunca publicados (crates.io, NuGet y Maven Central no los tienen): los tokens, el namespace de Maven Central y la firma GPG, en DEPLOY.md, *The clients of other languages*. El de Go 0.4.0 y la CLI `dgw` 0.1.1 ya están en sus espejos (2026-12-04: `lambda-orm/data-gateway-client-go`, `lambda-orm/data-gateway-cli` con los binarios en su release; `go install …/cmd/dgw@v0.1.1` probado). Su `main` se publicó desde `release/data-gateway-8.0.0`, antes de su merge a `main` |
 
 ## 2. Lo que faltaba en λORM
 
