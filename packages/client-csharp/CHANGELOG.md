@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- REST asks for its answers compressed (`gzip`, `br`: `AutomaticDecompression` of the `HttpClient` the client creates; one
+  given in `GatewayOptions.HttpClient` is used as it is) and gets them uncompressed: a large result of a gateway with
+  `server.compression` (8.2) travels several times smaller.
+
 ## 0.4.0 (2026-12-04)
 
 - `General.PingAsync()` (`GET /ping`, `general.ping`; on MCP, MCP's own `ping`) → `Pong`.
