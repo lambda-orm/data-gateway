@@ -223,6 +223,36 @@ describe('the catalog', () => {
 		expect([...catalog.inSchema(ana, 'iot').permissions]).toEqual(['roles'])
 	})
 
+	test('PF11: a key by its hash (the index follows the state); a password verified a moment ago is not verified again', async () => {
+		const secrets = new NodeSecrets()
+		const verify = jest.spyOn(secrets, 'verifyPassword')
+		const catalog = new AuthorizationCatalog(config.config!, secrets)
+		expect(catalog.byKey('k-ana')).toMatchObject({ name: 'ana', key: 'ana' })
+		expect(catalog.byKey('k-other')).toBeUndefined()
+		expect(catalog.byKey('')).toBeUndefined()
+		const item = (name: string, user: unknown) => ({ kind: 'user' as const, name, config: user, updatedAt: 'now', updatedBy: 'boss' })
+		catalog.load([item('carla', { roles: [], keys: [{ name: 'c1', hash: secrets.hashKey('k-carla') }], password: secrets.hashPassword('c-pass') })])
+		expect(catalog.byKey('k-carla')).toMatchObject({ name: 'carla', key: 'c1' })
+		expect(catalog.byKey('k-ana')).toMatchObject({ name: 'ana' })
+		// the right password: scrypt once; a wrong one, every time
+		expect(await catalog.byPassword('carla', 'c-pass')).toMatchObject({ name: 'carla' })
+		expect(await catalog.byPassword('carla', 'c-pass')).toMatchObject({ name: 'carla' })
+		expect(verify).toHaveBeenCalledTimes(1)
+		expect(await catalog.byPassword('carla', 'wrong')).toBeUndefined()
+		expect(await catalog.byPassword('carla', 'wrong')).toBeUndefined()
+		expect(await catalog.byPassword('nobody', 'c-pass')).toBeUndefined()
+		expect(verify).toHaveBeenCalledTimes(4)
+		// another password kept: the one before is not valid, whatever was verified
+		catalog.load([item('carla', { roles: [], password: secrets.hashPassword('new-pass') })])
+		expect(await catalog.byPassword('carla', 'c-pass')).toBeUndefined()
+		expect(await catalog.byPassword('carla', 'new-pass')).toMatchObject({ name: 'carla' })
+		expect(catalog.byKey('k-carla')).toBeUndefined()
+		// a user removed
+		catalog.load([])
+		expect(await catalog.byPassword('carla', 'new-pass')).toBeUndefined()
+		expect(await catalog.byPassword('bob', 'b')).toMatchObject({ name: 'bob' })
+	})
+
 	test('the administration: users and roles over the YAML; removed, reverted; never a secret in a change', async () => {
 		const catalog = catalogFor()
 		const store = new MemoryAccessStore()

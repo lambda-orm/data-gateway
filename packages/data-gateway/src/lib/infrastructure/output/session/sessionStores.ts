@@ -1,7 +1,7 @@
 import fs from 'fs'
 import path from 'path'
 import crypto from 'crypto'
-import { DatabaseSync } from 'node:sqlite'
+import { DatabaseSync, StatementSync } from 'node:sqlite'
 import { SessionSecretsPort, SessionStorePort } from '../../../application/ports/output/sessionPorts'
 import { SchemaChoice, Session } from '../../../domain/session/session'
 
@@ -12,8 +12,19 @@ import { SchemaChoice, Session } from '../../../domain/session/session'
  */
 export class SqliteSessionStore implements SessionStorePort {
 	private db?: DatabaseSync
+	/** each statement prepared once (a session is read on every request of management: PERFORMANCE.md PF11) */
+	private readonly statements = new Map<string, StatementSync>()
 
 	constructor (private readonly file: string) {}
+
+	private sql (text: string): StatementSync {
+		let statement = this.statements.get(text)
+		if (!statement) {
+			statement = this.open().prepare(text)
+			this.statements.set(text, statement)
+		}
+		return statement
+	}
 
 	private open (): DatabaseSync {
 		if (!this.db) {
@@ -52,7 +63,7 @@ export class SqliteSessionStore implements SessionStorePort {
 	}
 
 	public async create (session: Session, tokenHash: string): Promise<void> {
-		this.open().prepare(`INSERT INTO sessions (id, token_hash, credential, permissions, created_at, last_seen_at, expires_at, ip, client, activity, context, view, roles)
+		this.sql(`INSERT INTO sessions (id, token_hash, credential, permissions, created_at, last_seen_at, expires_at, ip, client, activity, context, view, roles)
 			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(session.id, tokenHash, session.credential, JSON.stringify(session.permissions),
 			session.createdAt, session.lastSeenAt, session.expiresAt, session.ip ?? null,
 			session.client ? JSON.stringify(session.client) : null, session.activity ? JSON.stringify(session.activity) : null,
@@ -60,45 +71,45 @@ export class SqliteSessionStore implements SessionStorePort {
 	}
 
 	public async byTokenHash (tokenHash: string): Promise<Session | undefined> {
-		return this.row(this.open().prepare('SELECT * FROM sessions WHERE token_hash = ?').get(tokenHash))
+		return this.row(this.sql('SELECT * FROM sessions WHERE token_hash = ?').get(tokenHash))
 	}
 
 	public async byId (id: string): Promise<Session | undefined> {
-		return this.row(this.open().prepare('SELECT * FROM sessions WHERE id = ?').get(id))
+		return this.row(this.sql('SELECT * FROM sessions WHERE id = ?').get(id))
 	}
 
 	public async active (credential?: string): Promise<Session[]> {
 		const rows = credential === undefined
-			? this.open().prepare('SELECT * FROM sessions WHERE revoked_at IS NULL').all()
-			: this.open().prepare('SELECT * FROM sessions WHERE revoked_at IS NULL AND credential = ?').all(credential)
+			? this.sql('SELECT * FROM sessions WHERE revoked_at IS NULL').all()
+			: this.sql('SELECT * FROM sessions WHERE revoked_at IS NULL AND credential = ?').all(credential)
 		return rows.map(row => this.row(row)!)
 	}
 
 	public async touch (id: string, at: string, ip?: string): Promise<void> {
-		if (ip) this.open().prepare('UPDATE sessions SET last_seen_at = ?, ip = ? WHERE id = ?').run(at, ip, id)
-		else this.open().prepare('UPDATE sessions SET last_seen_at = ? WHERE id = ?').run(at, id)
+		if (ip) this.sql('UPDATE sessions SET last_seen_at = ?, ip = ? WHERE id = ?').run(at, ip, id)
+		else this.sql('UPDATE sessions SET last_seen_at = ? WHERE id = ?').run(at, id)
 	}
 
 	public async revoke (id: string, by: string, at: string): Promise<void> {
-		this.open().prepare('UPDATE sessions SET revoked_at = ?, revoked_by = ? WHERE id = ? AND revoked_at IS NULL').run(at, by, id)
+		this.sql('UPDATE sessions SET revoked_at = ?, revoked_by = ? WHERE id = ? AND revoked_at IS NULL').run(at, by, id)
 	}
 
 	public async setActivity (id: string, activity: { schema?: string, tab?: string }): Promise<void> {
-		this.open().prepare('UPDATE sessions SET activity = ? WHERE id = ?').run(JSON.stringify(activity), id)
+		this.sql('UPDATE sessions SET activity = ? WHERE id = ?').run(JSON.stringify(activity), id)
 	}
 
 	public async setChoices (id: string, choices: Record<string, SchemaChoice>): Promise<void> {
-		const row = this.open().prepare('SELECT view FROM sessions WHERE id = ?').get(id) as { view?: string } | undefined
+		const row = this.sql('SELECT view FROM sessions WHERE id = ?').get(id) as { view?: string } | undefined
 		if (!row) return
-		this.open().prepare('UPDATE sessions SET view = ? WHERE id = ?').run(viewColumn({ ...viewsOf(row.view), choices }), id)
+		this.sql('UPDATE sessions SET view = ? WHERE id = ?').run(viewColumn({ ...viewsOf(row.view), choices }), id)
 	}
 
 	public async markConnected (replica: string, ids: string[], at: string): Promise<void> {
 		const db = this.open()
 		db.exec('BEGIN IMMEDIATE')
 		try {
-			db.prepare('DELETE FROM session_connections WHERE replica = ?').run(replica)
-			const insert = db.prepare('INSERT INTO session_connections (session_id, replica, seen_at) VALUES (?, ?, ?)')
+			this.sql('DELETE FROM session_connections WHERE replica = ?').run(replica)
+			const insert = this.sql('INSERT INTO session_connections (session_id, replica, seen_at) VALUES (?, ?, ?)')
 			for (const id of ids) insert.run(id, replica, at)
 			db.exec('COMMIT')
 		} catch (error) {
@@ -108,13 +119,13 @@ export class SqliteSessionStore implements SessionStorePort {
 	}
 
 	public async connectedSince (since: string): Promise<Set<string>> {
-		const rows = this.open().prepare('SELECT DISTINCT session_id FROM session_connections WHERE seen_at >= ?').all(since) as { session_id: string }[]
+		const rows = this.sql('SELECT DISTINCT session_id FROM session_connections WHERE seen_at >= ?').all(since) as { session_id: string }[]
 		return new Set(rows.map(r => r.session_id))
 	}
 
 	public async purge (endedBefore: string): Promise<number> {
-		const result = this.open().prepare('DELETE FROM sessions WHERE revoked_at < ? OR expires_at < ?').run(endedBefore, endedBefore)
-		this.open().prepare('DELETE FROM session_connections WHERE seen_at < ?').run(endedBefore)
+		const result = this.sql('DELETE FROM sessions WHERE revoked_at < ? OR expires_at < ?').run(endedBefore, endedBefore)
+		this.sql('DELETE FROM session_connections WHERE seen_at < ?').run(endedBefore)
 		return Number(result.changes)
 	}
 

@@ -17,6 +17,11 @@ Performance (core `docs/roadmap/PERFORMANCE.md`):
   go compressed when the client sends `Accept-Encoding`: `br` (else `gzip`) at their fastest level, in libuv's thread
   pool, not in the thread of the transport. `server.compression.enabled: false` turns it off. JSON with repeated keys
   shrinks 5–30×.
+- **PF11, cheaper authentication per request**: Basic verifies the password with `scrypt` in libuv's thread pool (it
+  was `scryptSync` in the edge's thread, ~50 ms that stopped every transport) and a password verified is not verified
+  again for 60 s (by a hash of the user, the password and what is kept: another password is another entry; a wrong one
+  always pays scrypt). An API key is found by its hash in an index of the keys (it was a scan of every key of every
+  user), rebuilt when the users change. The sessions of `management` prepare each SQL statement once.
 - **The frames of the channel in `process` mode** are joined once when complete, not on each chunk (quadratic with a
   large result).
 
