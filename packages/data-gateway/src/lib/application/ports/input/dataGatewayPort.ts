@@ -14,6 +14,11 @@ export interface RequestContext {
 	transport: string
 	/** a write a person approved (docs/MUTATION_APPROVAL.md): who; it runs without waiting again */
 	approvedBy?: string
+	/**
+	 * the transport only sends the result: the schema router may answer it as a SerializedJson, the bytes the worker
+	 * serialized (PERFORMANCE.md PF2); the facade itself ignores it
+	 */
+	serialized?: boolean
 }
 
 export interface QueryRequest { query: string, options?: QueryOptions }

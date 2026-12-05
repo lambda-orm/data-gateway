@@ -215,7 +215,8 @@ export class SchemaRouter implements SchemaDirectoryPort {
 					principal: ctx ? toWire(this.grants ? grantedIn(ctx.principal, this.grants.grantsOf(ctx.principal, path), path) : ctx.principal) : undefined,
 					transport: ctx?.transport ?? 'edge',
 					deadline: Date.now() + waitMs,
-					trace: this.tracing.carrier()
+					trace: this.tracing.carrier(),
+					...(ctx?.serialized ? { serialized: true } : {})
 				}),
 				new Promise<never>((_resolve, reject) => { timer = setTimeout(() => reject(timeout(limit)), waitMs) })
 			])

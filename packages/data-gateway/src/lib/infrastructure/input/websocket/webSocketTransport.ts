@@ -12,11 +12,15 @@ import { RpcDispatcher } from '../../../application/rpc/rpcDispatcher'
 import { Principal, refusalOf, withActor } from '../../../domain/auth/principal'
 import { closeWhenExpired } from './credentialExpiry'
 import { ConnectionSubscriptions } from '../../../application/subscriptions/subscriptions'
+import { SerializedJson } from '../../../domain/runtime/serializedJson'
 
 /** the methods of the subscriptions of a connection (docs/SUBSCRIPTIONS.md) */
 const SUBSCRIPTION_METHODS = ['subscribe.entity', 'subscribe.query', 'unsubscribe']
 /** a subscribed query is run again at most once in this time */
 const SUBSCRIPTION_DEBOUNCE_MS = 200
+/** methods whose result is only sent: it may come as the bytes of the schema worker (PERFORMANCE.md PF2) */
+const SERIALIZED_METHODS = ['query.execute', 'queries.execute']
+const CLOSE_BRACE = Buffer.from('}')
 import { RpcCallError } from '../../../domain/errors/gatewayError'
 import { toHttpError } from '../http/httpErrors'
 import { Transport } from '../transport'
@@ -187,6 +191,12 @@ export class WebSocketTransport implements Transport {
 	private connection (ws: WebSocket, ctx: RequestContext, schema: ServedSchema | undefined): void {
 		closeWhenExpired(ws, ctx.principal)
 		const send = (message: unknown) => { if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(message)) }
+		// a result serialized by the schema worker goes inside its answer as it is (PERFORMANCE.md PF2), a text frame
+		const answer = (id: Id, result: unknown) => {
+			if (!(result instanceof SerializedJson)) return send({ jsonrpc: '2.0', id, result })
+			if (ws.readyState !== WebSocket.OPEN) return
+			ws.send(Buffer.concat([Buffer.from(`{"jsonrpc":"2.0","id":${JSON.stringify(id)},"result":`), result.bytes, CLOSE_BRACE]), { binary: false })
+		}
 		const notify = (method: string, params: unknown) => send({ jsonrpc: '2.0', method, params })
 		const awaited = new Set<string>()
 		// an execution can end before its queueId is answered: the latest ends are kept a while
@@ -250,7 +260,7 @@ export class WebSocketTransport implements Transport {
 						awaited.add(queueId)
 					}
 				}
-				if (!isNotification) send({ jsonrpc: '2.0', id, result })
+				if (!isNotification) answer(id, result)
 			} catch (error) {
 				if (!isNotification) send({ jsonrpc: '2.0', id, error: toRpcError(error) })
 			}
@@ -275,7 +285,7 @@ export class WebSocketTransport implements Transport {
 			if (method === 'general.ping') return { message: 'pong', time: new Date().toISOString() }
 			throw new RpcCallError(-32601, `method "${method}" not found at the root: connect to a schema route`)
 		}
-		return this.dispatcher.dispatch(schema.gateway, ctx, method, params)
+		return this.dispatcher.dispatch(schema.gateway, SERIALIZED_METHODS.includes(method) ? { ...ctx, serialized: true } : ctx, method, params)
 	}
 
 	private loadAsyncapi (): unknown {

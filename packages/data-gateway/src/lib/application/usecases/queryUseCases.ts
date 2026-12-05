@@ -95,7 +95,8 @@ export class QueryUseCases {
 		// a write that waits for a person: nothing runs now (docs/MUTATION_APPROVAL.md §3)
 		if (classification.writes && this.approvals?.needs(ctx)) return this.approvals.request(ctx, 'execute', query, request.data, request.options as Record<string, unknown> | undefined, named, options as Record<string, unknown>)
 		const run = () => this.orm.execute(query, request.data, options)
-		if (!classification.writes) return this.cache ? this.cached(query, request.data, options, classification.entities, run) : run()
+		// a hit for a transport that only sends it (not a named query: its maxRows reads the rows) stays JSON (PF2)
+		if (!classification.writes) return this.cache ? this.cached(query, request.data, options, classification.entities, run, ctx.serialized === true && !named) : run()
 		return this.auditor.track(ctx, {
 			operation: 'execute',
 			actions: classification.actions,
@@ -111,14 +112,14 @@ export class QueryUseCases {
 	 * who calls; never the actor), so two identities never share a result. A read of an entity the cache doesn't keep
 	 * goes to the database.
 	 */
-	private async cached (query: string, data: unknown, options: object, sentences: string[], run: () => Promise<unknown>): Promise<unknown> {
+	private async cached (query: string, data: unknown, options: object, sentences: string[], run: () => Promise<unknown>, serialized = false): Promise<unknown> {
 		const cache = this.cache!
 		const entities = readEntities(query, sentences, cache.domain())
 		if (cache.results.ttlFor(entities) === undefined) return run()
 		const relevant: Record<string, unknown> = { ...options }
 		delete relevant.actor
 		const key = cache.results.keyOf({ query, data: data ?? null, options: relevant })
-		const hit = cache.results.get(key)
+		const hit = serialized ? cache.results.getSerialized(key) : cache.results.get(key)
 		if (hit) return hit.value
 		const value = await run()
 		cache.results.set(key, value, entities)

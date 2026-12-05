@@ -71,6 +71,8 @@ export interface ChannelRequest {
 	deadline: number
 	/** W3C Trace Context of the request in the edge (traceparent, tracestate): the spans of the worker are its children */
 	trace?: Record<string, string>
+	/** the transport sends the result as it comes: the edge may keep it in bytes (a SerializedJson, PERFORMANCE.md PF2) */
+	serialized?: boolean
 }
 
 /**
@@ -95,6 +97,8 @@ export interface ChannelResponse {
 	type: 'response'
 	id: number
 	json?: Uint8Array
+	/** the request asked for it (serialized) and `json` can be sent as is: the edge doesn't parse it */
+	serialized?: boolean
 	error?: WireError
 }
 

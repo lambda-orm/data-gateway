@@ -4,6 +4,18 @@ All notable changes to this project will be documented in this file.
 
 ## Versions
 
+### Unreleased
+
+Performance (core `docs/roadmap/PERFORMANCE.md`):
+
+- **PF2, the edge doesn't serialize a result again**: `POST /execute`, `POST /queries/:name` and WebSocket
+  `query.execute` / `queries.execute` send the JSON bytes the schema worker made, as they are; their ETag is the hash of
+  those bytes (the same ETag as before). Before, the edge parsed the result, serialized it for the ETag and again for the
+  answer: for a result of 70 MB, 644 ms of the edge's thread → 30 ms. A hit of the result cache for these goes as its
+  JSON too (no parse in the worker, no stringify again).
+- **The frames of the channel in `process` mode** are joined once when complete, not on each chunk (quadratic with a
+  large result).
+
 ### 8.1.1 (2026-12-05)
 
 - With `@lambdaorm/lib` 7.0.1: the rows of an include go into their parents in linear time (a Map by the parent's

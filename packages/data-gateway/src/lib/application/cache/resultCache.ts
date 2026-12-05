@@ -1,3 +1,5 @@
+import { SerializedJson } from '../../domain/runtime/serializedJson'
+
 /** The cache of a schema as the configuration gives it (docs/RESULT_CACHE.md §2) */
 export interface ResultCacheSettings {
 	/** how long a result lives: the bound of what is written outside λORM */
@@ -69,6 +71,16 @@ export class ResultCache {
 		this.entries.set(key, entry)
 		this.stats.hits++
 		return { value: JSON.parse(entry.text) }
+	}
+
+	/** A hit as the JSON kept, in bytes of its own (they may be transferred): for a transport that only sends it */
+	public getSerialized (key: string): { value: SerializedJson } | undefined {
+		const entry = this.entries.get(key)
+		if (!entry || entry.expires <= this.now()) return this.get(key) as undefined
+		this.entries.delete(key)
+		this.entries.set(key, entry)
+		this.stats.hits++
+		return { value: new SerializedJson(new TextEncoder().encode(entry.text)) }
 	}
 
 	public set (key: string, value: unknown, entities: string[]): void {

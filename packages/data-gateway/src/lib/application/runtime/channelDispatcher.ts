@@ -1,4 +1,6 @@
+import { isApprovalPending } from '../../domain/approval/approval'
 import { GatewayError } from '../../domain/errors/gatewayError'
+import { SerializedJson } from '../../domain/runtime/serializedJson'
 import {
 	ChannelRequest, ChannelResponse, COMMAND_OPERATIONS, CommandOperation, CONTEXT_FREE_OPERATIONS, fromWire, GATEWAY_OPERATIONS, MCP_OPERATIONS, WireError
 } from '../../domain/runtime/channelProtocol'
@@ -36,9 +38,12 @@ export class ChannelDispatcher {
 		try {
 			const result = await this.tracing.within(request.trace, () => this.run(request))
 			if (result === undefined) return { type: 'response', id: request.id }
-			const json = encoder.encode(JSON.stringify(result))
+			// a result that is already JSON (a hit of the result cache) goes as it is
+			const json = result instanceof SerializedJson ? result.bytes : encoder.encode(JSON.stringify(result))
 			if (this.maxResponseBytes > 0 && json.byteLength > this.maxResponseBytes) throw responseTooLarge(json.byteLength, this.maxResponseBytes)
-			return { type: 'response', id: request.id, json }
+			// a write waiting for a person is answered otherwise (202): the edge needs to see it
+			const serialized = request.serialized === true && !isApprovalPending(result)
+			return { type: 'response', id: request.id, json, ...(serialized ? { serialized } : {}) }
 		} catch (error: any) {
 			return { type: 'response', id: request.id, error: this.wire(error) }
 		}
@@ -62,7 +67,9 @@ export class ChannelDispatcher {
 	}
 
 	private run (request: ChannelRequest): Promise<unknown> {
-		const ctx: RequestContext | undefined = request.principal ? { principal: fromWire(request.principal), transport: request.transport } : undefined
+		const ctx: RequestContext | undefined = request.principal
+			? { principal: fromWire(request.principal), transport: request.transport, ...(request.serialized ? { serialized: true } : {}) }
+			: undefined
 		if (request.target === 'gateway' && (GATEWAY_OPERATIONS as readonly string[]).includes(request.op)) {
 			const method = (this.gateway as any)[request.op] as (...args: unknown[]) => Promise<unknown>
 			if (CONTEXT_FREE_OPERATIONS.includes(request.op)) return method.apply(this.gateway, request.args)

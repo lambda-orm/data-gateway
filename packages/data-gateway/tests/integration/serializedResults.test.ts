@@ -1,0 +1,105 @@
+// PERFORMANCE.md PF2: a result the transport only sends travels as the bytes the schema worker serialized, through a
+// real channel (a MessageChannel, as in thread mode), the schema router and the HTTP and WebSocket transports.
+import { createHash } from 'crypto'
+import { MessageChannel } from 'worker_threads'
+import WebSocket from 'ws'
+import { ChannelDispatcher } from '../../src/lib/application/runtime/channelDispatcher'
+import { SchemaRouter } from '../../src/lib/application/runtime/schemaRouter'
+import { DataGatewayMcpServer } from '../../src/lib/application/mcp/dataGatewayMcpServer'
+import { gatewayTools } from '../../src/lib/application/mcp/gatewayTools'
+import { ToolCatalog } from '../../src/lib/application/mcp/toolCatalog'
+import { SerializedJson } from '../../src/lib/domain/runtime/serializedJson'
+import { receiveOnPort } from '../../src/lib/infrastructure/input/channel/channelReceivers'
+import { HttpTransport } from '../../src/lib/infrastructure/input/http/httpTransport'
+import { WebSocketTransport } from '../../src/lib/infrastructure/input/websocket/webSocketTransport'
+import { BearerAuthenticator } from '../../src/lib/infrastructure/output/auth/authenticators'
+import { MessagePortChannel } from '../../src/lib/infrastructure/output/channel/channelClients'
+import { ConsoleLogger } from '../../src/lib/infrastructure/output/logger/loggers'
+import { NoMetrics } from '../../src/lib/infrastructure/output/metrics/promClientMetrics'
+import { fakeGateway, FixedClock, GatewayFixture } from '../helpers/fakes'
+import { call } from '../helpers/net'
+import { ownRoles, withGrants } from '../helpers/roles'
+
+const { users, roles } = ownRoles([
+	{ name: 'agent', value: 'agent-token', permissions: ['read'] },
+	{ name: 'backend', value: 'backend-token', permissions: ['read', 'write', 'script', 'queue'] }
+], [''])
+const agent = { Authorization: 'Bearer agent-token' }
+const logger = new ConsoleLogger('error')
+
+describe('results the transports only send, as the bytes of the schema worker (PF2)', () => {
+	let fixture: GatewayFixture
+	let router: SchemaRouter
+	let http: HttpTransport
+	let ws: WebSocketTransport
+	let base: string
+	const seen: { serialized?: boolean }[] = []
+
+	beforeAll(async () => {
+		fixture = fakeGateway({ scoped: true })
+		const mcp = new DataGatewayMcpServer(new ToolCatalog(gatewayTools(fixture.gateway)), fixture.orm, { name: 'x', version: '1', pageSize: 50, maxRows: 500 })
+		const { port1, port2 } = new MessageChannel()
+		receiveOnPort(port2, new ChannelDispatcher(fixture.gateway, mcp, 0, logger))
+		const channel = new MessagePortChannel(port1)
+		const request = channel.request.bind(channel)
+		channel.request = async (r) => {
+			const result = await request(r)
+			seen.push({ serialized: result instanceof SerializedJson })
+			return result
+		}
+		router = withGrants(new SchemaRouter([{
+			path: '', transports: ['http', 'webSocket'], maxConcurrent: 0, timeout: 2000,
+			authenticators: { http: new BearerAuthenticator(users), webSocket: new BearerAuthenticator(users) }
+		}], new FixedClock(), '9.9.9'), roles)
+		router.connect('', channel, { name: 'n', version: '1', instructions: '' })
+		router.setState({ path: '', status: 'ready', since: 'now', restarts: 0 })
+		http = new HttpTransport({ port: 0, host: '127.0.0.1', basePath: '', requestBodySize: '1mb', rateLimit: { windowMs: 1000, max: 0 }, swaggerEnabled: false },
+			{ directory: router, metrics: new NoMetrics(), logger })
+		await http.start()
+		base = `http://127.0.0.1:${http.address!.port}`
+		ws = new WebSocketTransport({ port: 0, host: '127.0.0.1', basePath: '', maxConnections: 5, maxPayload: 1024 * 1024, asyncapiEnabled: false },
+			{ directory: router, logger, rootAuthenticator: new BearerAuthenticator(users) })
+		await ws.start()
+	})
+	afterAll(async () => {
+		router.closeAll()
+		await http.stop()
+		await ws.stop()
+	})
+	beforeEach(() => { seen.length = 0 })
+
+	test('HTTP execute: the bytes as JSON, its ETag the hash of the same JSON as before, 304', async () => {
+		fixture.orm.executeResult = [{ id: 1, name: 'ñandú' }, { id: 2 }]
+		const first = await call(base, '/execute', { body: { query: 'Products' }, headers: agent })
+		expect(first.status).toBe(200)
+		expect(first.body).toEqual([{ id: 1, name: 'ñandú' }, { id: 2 }])
+		expect(first.headers.get('content-type')).toMatch(/^application\/json/)
+		expect(seen).toEqual([{ serialized: true }])
+		const etag = `W/"${createHash('sha1').update(JSON.stringify(first.body)).digest('base64url')}"`
+		expect(first.headers.get('etag')).toBe(etag)
+		const again = await call(base, '/execute', { body: { query: 'Products' }, headers: { ...agent, 'If-None-Match': etag } })
+		expect(again.status).toBe(304)
+		fixture.orm.executeResult = [{ id: 1 }]
+	})
+
+	test('HTTP: a result the edge reads (execute-queued, the schema) is not serialized', async () => {
+		const queued = await call(base, '/execute-queued', { body: { topic: 't', query: 'Products' }, headers: { Authorization: 'Bearer backend-token' } })
+		expect(queued.status).toBe(200)
+		expect(typeof queued.body).toBe('string')
+		expect((await call(base, '/entities', { headers: agent })).status).toBe(200)
+		expect(seen.every(s => !s.serialized)).toBe(true)
+	})
+
+	test('WebSocket query.execute: the bytes inside the JSON-RPC answer, a text frame', async () => {
+		const socket = new WebSocket(`ws://127.0.0.1:${ws.address!.port}/`, { headers: agent })
+		await new Promise((resolve, reject) => { socket.once('open', resolve); socket.once('error', reject) })
+		const answer = await new Promise<{ text: string, binary: boolean }>(resolve => {
+			socket.once('message', (data, binary) => resolve({ text: data.toString(), binary }))
+			socket.send(JSON.stringify({ jsonrpc: '2.0', id: 'a"1', method: 'query.execute', params: { query: 'Products' } }))
+		})
+		socket.close()
+		expect(answer.binary).toBe(false)
+		expect(JSON.parse(answer.text)).toEqual({ jsonrpc: '2.0', id: 'a"1', result: [{ id: 1 }] })
+		expect(seen).toEqual([{ serialized: true }])
+	})
+})

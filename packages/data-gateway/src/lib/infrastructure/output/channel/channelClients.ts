@@ -3,6 +3,7 @@ import { MessagePort } from 'worker_threads'
 import { SchemaChannelPort } from '../../../application/ports/output/runtimePorts'
 import { GatewayError, unavailable } from '../../../domain/errors/gatewayError'
 import { ChannelEvent, ChannelRequest, ChannelResponse, WireError } from '../../../domain/runtime/channelProtocol'
+import { SerializedJson } from '../../../domain/runtime/serializedJson'
 import { FrameDecoder, encodeFrame } from '../../shared/framing'
 
 const decoder = new TextDecoder()
@@ -59,7 +60,9 @@ abstract class PendingChannel implements SchemaChannelPort {
 			waiting.reject(fromWire(response.error))
 			return
 		}
-		waiting.resolve(response.json ? JSON.parse(decoder.decode(response.json)) : undefined)
+		if (!response.json) waiting.resolve(undefined)
+		else if (response.serialized) waiting.resolve(new SerializedJson(response.json))
+		else waiting.resolve(JSON.parse(decoder.decode(response.json)))
 	}
 
 	public close (): void {

@@ -1,0 +1,104 @@
+// PERFORMANCE.md PF2 and §5: results kept as JSON bytes between the schema worker and the edge, and the frames of the
+// channel in process mode joined once.
+import { createHash } from 'crypto'
+import { ResultCache } from '../../src/lib/application/cache/resultCache'
+import { ChannelDispatcher } from '../../src/lib/application/runtime/channelDispatcher'
+import { SerializedJson, valueOf } from '../../src/lib/domain/runtime/serializedJson'
+import { encodeFrame, FrameDecoder } from '../../src/lib/infrastructure/shared/framing'
+import { ConsoleLogger } from '../../src/lib/infrastructure/output/logger/loggers'
+
+const logger = new ConsoleLogger('error')
+const bytes = (value: unknown) => new TextEncoder().encode(JSON.stringify(value))
+
+describe('SerializedJson', () => {
+	test('the value parsed once, when asked; JSON.stringify of what contains it gives the same JSON', () => {
+		const serialized = new SerializedJson(bytes([{ id: 1, name: 'ñ' }]))
+		expect(serialized.byteLength).toBe(bytes([{ id: 1, name: 'ñ' }]).byteLength)
+		expect(serialized.value).toBe(serialized.value)
+		expect(JSON.stringify({ result: serialized })).toBe('{"result":[{"id":1,"name":"ñ"}]}')
+		expect(valueOf(serialized)).toEqual([{ id: 1, name: 'ñ' }])
+		expect(valueOf(7)).toBe(7)
+	})
+})
+
+describe('channel dispatcher: serialized results', () => {
+	const request = (extra: Record<string, unknown> = {}) =>
+		({ type: 'request' as const, id: 1, target: 'gateway' as const, op: 'execute', args: [{ query: 'x' }], principal: { name: 'a', permissions: ['read' as const] }, transport: 'http', deadline: Date.now() + 1000, ...extra })
+	const dispatcher = (result: unknown, seen: any[] = []) => new ChannelDispatcher({ execute: async (ctx: unknown) => { seen.push(ctx); return result } } as any, {} as any, 0, logger)
+
+	test('asked serialized: the response says so and the worker sees the flag in the context', async () => {
+		const seen: any[] = []
+		const response = await dispatcher([{ id: 1 }], seen).dispatch(request({ serialized: true }))
+		expect(response).toMatchObject({ serialized: true })
+		expect(seen[0]).toMatchObject({ serialized: true, transport: 'http' })
+		expect((await dispatcher([{ id: 1 }]).dispatch(request()))!.serialized).toBeUndefined()
+	})
+
+	test('a write waiting for a person is never serialized (the edge answers it 202)', async () => {
+		const pending = { approval: 'ap1', status: 'pending', expiresAt: '2026-12-06T00:00:00Z', message: 'waits' }
+		expect((await dispatcher(pending).dispatch(request({ serialized: true })))!.serialized).toBeUndefined()
+	})
+
+	test('a result that is already JSON (a hit of the cache) goes as its bytes, still under maxResponseBytes', async () => {
+		const json = bytes([{ id: 1 }])
+		const response = await dispatcher(new SerializedJson(json)).dispatch(request({ serialized: true }))
+		expect(response!.json).toBe(json)
+		const large = await new ChannelDispatcher({ execute: async () => new SerializedJson(bytes(Array.from({ length: 50 }, (_, id) => ({ id })))) } as any, {} as any, 100, logger)
+			.dispatch(request({ serialized: true }))
+		expect(large!.error).toMatchObject({ status: 413 })
+	})
+})
+
+describe('result cache: a hit as JSON', () => {
+	test('its own bytes each time (they may be transferred), counted as a hit; expired, a miss', () => {
+		let now = 0
+		const cache = new ResultCache({ ttlMs: 1000, maxEntries: 3, maxBytes: 1000, entities: {} }, t => createHash('sha256').update(t).digest('base64url'), () => now)
+		cache.set('a', [{ id: 1 }], ['Products'])
+		const first = cache.getSerialized('a')!.value
+		const second = cache.getSerialized('a')!.value
+		expect(first).toBeInstanceOf(SerializedJson)
+		expect(first.bytes).not.toBe(second.bytes)
+		expect(first.value).toEqual([{ id: 1 }])
+		now = 2000
+		expect(cache.getSerialized('a')).toBeUndefined()
+		expect(cache.getSerialized('b')).toBeUndefined()
+		expect(cache.snapshot).toMatchObject({ hits: 2, misses: 2, entries: 0 })
+	})
+})
+
+describe('frames of the channel (process mode)', () => {
+	const messages = [
+		{ type: 'response', id: 1, json: bytes([{ id: 1, name: 'x'.repeat(5000) }]) },
+		{ type: 'event', event: 'queue', outcome: { queueId: 'q', ok: true } },
+		{ type: 'response', id: 2 }
+	]
+	const stream = Buffer.concat(messages.map(m => encodeFrame(m)))
+	const decoded = (chunks: Buffer[]) => {
+		const out: any[] = []
+		const decoder = new FrameDecoder(m => out.push(m))
+		for (const chunk of chunks) decoder.push(chunk)
+		return out.map(m => m.json ? { ...m, json: JSON.parse(Buffer.from(m.json).toString()) } : m)
+	}
+	const expected = messages.map(m => m.json ? { ...m, json: JSON.parse(Buffer.from(m.json).toString()) } : m)
+
+	test('all in one chunk, byte by byte, and in chunks of every size', () => {
+		expect(decoded([stream])).toEqual(expected)
+		expect(decoded([...stream].map(b => Buffer.from([b])))).toEqual(expected)
+		for (const size of [2, 3, 7, 64, 1000, 4097]) {
+			const chunks: Buffer[] = []
+			for (let i = 0; i < stream.length; i += size) chunks.push(stream.subarray(i, i + size))
+			expect(decoded(chunks)).toEqual(expected)
+		}
+	})
+
+	test('a large body in many chunks is joined once, not once per chunk', () => {
+		const big = encodeFrame({ type: 'response', id: 9, json: bytes(Array.from({ length: 20000 }, (_, id) => ({ id }))) })
+		const concat = jest.spyOn(Buffer, 'concat')
+		const out: any[] = []
+		const decoder = new FrameDecoder(m => out.push(m))
+		for (let i = 0; i < big.length; i += 1024) decoder.push(big.subarray(i, i + 1024))
+		expect(out).toHaveLength(1)
+		expect(concat.mock.calls.length).toBeLessThanOrEqual(3)
+		concat.mockRestore()
+	})
+})

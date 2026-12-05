@@ -6,7 +6,10 @@ import { McpServerInfo } from '../input/mcpServerPort'
 
 /** The edge's end of the channel to one schema worker */
 export interface SchemaChannelPort {
-	/** Sends one operation; resolves with its result (already parsed) or rejects with a GatewayError */
+	/**
+	 * Sends one operation; resolves with its result (already parsed, or a SerializedJson when the request asked for it
+	 * serialized and the worker could) or rejects with a GatewayError
+	 */
 	request (request: Omit<ChannelRequest, 'type' | 'id'>): Promise<unknown>
 	/** Events the worker sends unasked */
 	onEvent (listener: (event: ChannelEvent) => void): void

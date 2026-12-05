@@ -1,4 +1,5 @@
 import { isApprovalPending } from '../../../domain/approval/approval'
+import { SerializedJson } from '../../../domain/runtime/serializedJson'
 import { createHash } from 'crypto'
 import { requestTracer } from '../telemetry/requestTracer'
 import { ConnectionSubscriptions } from '../../../application/subscriptions/subscriptions'
@@ -325,22 +326,29 @@ export class HttpTransport implements Transport {
 	 * validators: the answer carries an ETag (the hash of its JSON) and Cache-Control private, no-cache; a request whose
 	 * If-None-Match is that ETag gets 304 without body (docs/RESULT_CACHE.md §5). Express does it only for GET.
 	 */
-	private handle (handler: Handler, validators = false) {
+	private handle (handler: Handler, validators = false, serialized = false) {
 		return async (req: express.Request, res: express.Response) => {
 			try {
-				const ctx: RequestContext = { principal: res.locals.principal as Principal, transport: this.name }
-				const payload = await handler(req, ctx)
-				if (payload === undefined) {
+				// serialized: the handler only passes the result on, which may come as the bytes the schema worker serialized
+				// and is sent as they are (PERFORMANCE.md PF2)
+				const ctx: RequestContext = { principal: res.locals.principal as Principal, transport: this.name, ...(serialized ? { serialized } : {}) }
+				const result = await handler(req, ctx)
+				if (result === undefined) {
 					res.status(204).end()
 					return
 				}
+				const body = result instanceof SerializedJson
+					? Buffer.from(result.bytes.buffer, result.bytes.byteOffset, result.bytes.byteLength)
+					: undefined
+				const payload = body ? undefined : result
 				// a write that waits for a person (docs/MUTATION_APPROVAL.md): accepted, nothing changed yet
-				if (isApprovalPending(payload)) {
+				if (!body && isApprovalPending(payload)) {
 					res.status(202).json(payload)
 					return
 				}
 				if (validators) {
-					const etag = `W/"${createHash('sha1').update(JSON.stringify(payload)).digest('base64url')}"`
+					// the hash of the same JSON either way: the bytes of the worker are JSON.stringify of the result
+					const etag = `W/"${createHash('sha1').update(body ?? JSON.stringify(payload)).digest('base64url')}"`
 					res.setHeader('ETag', etag)
 					res.setHeader('Cache-Control', 'private, no-cache')
 					const sent = String(req.headers['if-none-match'] ?? '').split(',').map(tag => tag.trim())
@@ -348,6 +356,10 @@ export class HttpTransport implements Transport {
 						res.status(304).end()
 						return
 					}
+				}
+				if (body) {
+					res.status(200).type('application/json').send(body)
+					return
 				}
 				// JSON for every value, also numbers (affected rows), 0, strings, booleans and null
 				res.status(200).json(payload)
@@ -408,7 +420,7 @@ export class HttpTransport implements Transport {
 		router.post('/model', this.handle((req, ctx) => gw.model(ctx, body(req))))
 		router.post('/parameters', this.handle((req, ctx) => gw.parameters(ctx, body(req))))
 		router.post('/plan', this.handle((req, ctx) => gw.plan(ctx, body(req))))
-		router.post('/execute', this.handle((req, ctx) => gw.execute(ctx, body(req)), true))
+		router.post('/execute', this.handle((req, ctx) => gw.execute(ctx, body(req)), true, true))
 		// the queries of the projects, by their full name [<namespace>.]<query> (docs/NAMED_QUERIES.md)
 		router.get('/queries', this.handle((_req, ctx) => gw.queries(ctx)))
 		router.get('/approvals/:id', this.handle((req, ctx) => gw.approval(ctx, String(req.params.id))))
@@ -416,7 +428,7 @@ export class HttpTransport implements Transport {
 		router.get('/files', this.handle((_req, ctx) => gw.files(ctx)))
 		router.post('/files/:entity/:property/upload', this.handle((req, ctx) => gw.fileUpload(ctx, String(req.params.entity), String(req.params.property), body(req))))
 		router.get('/files/:entity/:property/url', this.handle((req, ctx) => gw.fileUrl(ctx, String(req.params.entity), String(req.params.property), String(req.query.key ?? ''))))
-		router.post('/queries/:name', this.handle((req, ctx) => gw.query(ctx, String(req.params.name), { data: body(req).data, options: body(req).options }), true))
+		router.post('/queries/:name', this.handle((req, ctx) => gw.query(ctx, String(req.params.name), { data: body(req).data, options: body(req).options }), true, true))
 		router.post('/script', this.handle((req, ctx) => gw.executeScript(ctx, body(req))))
 		// answers the id of the execution as a string, like the former service
 		router.post('/execute-queued', this.handle(async (req, ctx) => (await gw.executeQueued(ctx, body(req))).queueId))
