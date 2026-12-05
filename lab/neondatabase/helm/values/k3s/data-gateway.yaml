@@ -2,3 +2,8 @@
 # of k3d, terraform/envs/k3s; *.localhost is 127.0.0.1); its /metrics for Prometheus
 ingress: { enabled: true, className: traefik, host: api.neondatabase.localhost }
 serviceMonitor: { enabled: true }
+
+# the worker of the schema takes up to 2 GB (runtime.maxMemoryMb in data-gateway.config.yaml): room for it and the edge
+resources:
+  requests: { cpu: 100m, memory: 384Mi }
+  limits: { memory: 3Gi }
