@@ -2,7 +2,8 @@ import { authorizeEntity, authorizeQuery } from '../../domain/auth/authorization
 import { badRequest, GatewayError, notFound } from '../../domain/errors/gatewayError'
 import { classifyQuery } from '../../domain/query/queryClassification'
 import { readEntities } from '../../domain/query/readEntities'
-import { DataChangeSummary } from '../../domain/runtime/channelProtocol'
+import { DataChangeSummary, toWire } from '../../domain/runtime/channelProtocol'
+import { SerializedJson } from '../../domain/runtime/serializedJson'
 import { DataGatewayPort, RequestContext } from '../ports/input/dataGatewayPort'
 
 export interface SubscriptionLimits {
@@ -25,13 +26,58 @@ interface QuerySubscription {
 	name?: string
 	data: unknown
 	reads: string[]
-	last: string
+	/** its last result as JSON: a new one is sent only when it differs */
+	last: Buffer
 	timer?: NodeJS.Timeout
 	running: boolean
 	again: boolean
 }
 
 type Subscription = EntitySubscription | QuerySubscription
+
+/**
+ * The runs of the subscribed queries of a schema (by its facade) since its last write. A write reaches every subscriber
+ * at once: those with the same identity (without its actor, as the result cache) and the same query with its data share
+ * one run (PERFORMANCE.md §5). Each write starts a new generation: nothing of before it is reused.
+ */
+interface SharedRuns {
+	generation: number
+	/** the events of writes already counted (every connection receives the same one) */
+	seen: WeakSet<object>
+	runs: Map<string, Promise<unknown>>
+}
+const sharedRuns = new WeakMap<DataGatewayPort, SharedRuns>()
+
+const runsOf = (gateway: DataGatewayPort): SharedRuns => {
+	let shared = sharedRuns.get(gateway)
+	if (!shared) sharedRuns.set(gateway, shared = { generation: 0, seen: new WeakSet(), runs: new Map() })
+	return shared
+}
+
+/** a write: the results of before it are not reused */
+const written = (gateway: DataGatewayPort, changes: object): void => {
+	const shared = runsOf(gateway)
+	if (shared.seen.has(changes)) return
+	shared.seen.add(changes)
+	shared.generation++
+	shared.runs.clear()
+}
+
+const shared = (gateway: DataGatewayPort, key: string, run: () => Promise<unknown>): Promise<unknown> => {
+	const { runs } = runsOf(gateway)
+	const existing = runs.get(key)
+	if (existing) return existing
+	const started = run()
+	runs.set(key, started)
+	// a failure is not shared with the next ones
+	started.catch(() => { if (runs.get(key) === started) runs.delete(key) })
+	return started
+}
+
+/** the JSON of a result: the bytes the worker made, or serialized here */
+const jsonOf = (result: unknown): Buffer => result instanceof SerializedJson
+	? Buffer.from(result.bytes.buffer, result.bytes.byteOffset, result.bytes.byteLength)
+	: Buffer.from(JSON.stringify(result ?? null))
 
 /**
  * The subscriptions of one connection (a WebSocket, an SSE stream) to the writes of its schema (docs/SUBSCRIPTIONS.md),
@@ -45,6 +91,8 @@ export class ConnectionSubscriptions {
 	private readonly subscriptions = new Map<string, Subscription>()
 	private sequence = 0
 	private readonly off: () => void
+	/** who runs the subscribed queries, as the runs of other connections compare it */
+	private readonly identity: string
 
 	constructor (
 		private readonly gateway: DataGatewayPort,
@@ -53,7 +101,13 @@ export class ConnectionSubscriptions {
 		private readonly emit: (event: 'data.changed' | 'query.changed' | 'subscription.failed', params: Record<string, unknown>) => void,
 		private readonly limits: SubscriptionLimits
 	) {
-		this.off = onDataChange(changes => { this.changed(changes).catch(() => undefined) })
+		this.off = onDataChange(changes => {
+			written(gateway, changes)
+			this.changed(changes).catch(() => undefined)
+		})
+		const who: Partial<ReturnType<typeof toWire>> = toWire(ctx.principal)
+		delete who.actor
+		this.identity = JSON.stringify({ who, transport: ctx.transport })
 	}
 
 	/**
@@ -105,12 +159,12 @@ export class ConnectionSubscriptions {
 			...(typeof params.name === 'string' && params.name ? { name: params.name } : { query: params.query as string }),
 			data: params.data ?? {},
 			reads,
-			last: '',
+			last: Buffer.alloc(0),
 			running: false,
 			again: false
 		}
 		const result = await this.run(sub)
-		sub.last = JSON.stringify(result ?? null)
+		sub.last = jsonOf(result)
 		this.subscriptions.set(subscription, sub)
 		return { subscription, result }
 	}
@@ -132,10 +186,17 @@ export class ConnectionSubscriptions {
 
 	public get size (): number { return this.subscriptions.size }
 
-	private run (sub: QuerySubscription): Promise<unknown> {
-		return sub.name
-			? this.gateway.query(this.ctx, sub.name, { data: sub.data })
-			: this.gateway.execute(this.ctx, { query: sub.query!, data: sub.data })
+	/**
+	 * its result as the worker serialized it (compared as bytes, sent as they are where the transport can: PF2); run
+	 * again after a write, shared with the subscribers of the same identity and query
+	 */
+	private run (sub: QuerySubscription, again = false): Promise<unknown> {
+		const ctx: RequestContext = { ...this.ctx, serialized: true }
+		const run = () => sub.name
+			? this.gateway.query(ctx, sub.name, { data: sub.data })
+			: this.gateway.execute(ctx, { query: sub.query!, data: sub.data })
+		if (!again) return run()
+		return shared(this.gateway, JSON.stringify([this.identity, sub.name ?? null, sub.query ?? null, sub.data ?? null]), run)
 	}
 
 	private async changed (changes: DataChangeSummary[]): Promise<void> {
@@ -189,11 +250,11 @@ export class ConnectionSubscriptions {
 		sub.timer = setTimeout(() => {
 			sub.timer = undefined
 			sub.running = true
-			this.run(sub)
+			this.run(sub, true)
 				.then(result => {
-					const text = JSON.stringify(result ?? null)
-					if (text !== sub.last && this.subscriptions.get(subscription) === sub) {
-						sub.last = text
+					const json = jsonOf(result)
+					if (!json.equals(sub.last) && this.subscriptions.get(subscription) === sub) {
+						sub.last = json
 						this.emit('query.changed', { subscription, result })
 					}
 				}, (error: any) => {

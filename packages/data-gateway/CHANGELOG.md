@@ -27,6 +27,9 @@ Performance (core `docs/roadmap/PERFORMANCE.md`):
   the client: `transports.http.trustedProxies` / `transports.mcpHttp.trustedProxies` say whose `X-Forwarded-For` to
   believe (behind a balancer every client shared its address). **`rateLimit.max` defaults to 600** per 30 s (it was 30:
   one request a second per address).
+- **Subscriptions to a query**: a write reaches every subscriber at once; those with the same identity and the same
+  query (with its data) now share one run of it (one per write, not one per connection). Each result is compared with
+  the last one as the JSON bytes of the worker, without serializing it again.
 - **The frames of the channel in `process` mode** are joined once when complete, not on each chunk (quadratic with a
   large result).
 
