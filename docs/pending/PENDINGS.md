@@ -35,6 +35,7 @@ tenga un SQLite nativo ([GATEWAY_STATE.md](../GATEWAY_STATE.md)).
 | # | Qué | Notas |
 | --- | --- | --- |
 | E1 | La consulta con nombre `companiesByLikeName` del lab ilusor (`packages/lab-ilusor/workspace/ilusor/lambdaORM.yaml`) | Un borrador: `queries` quedó fuera de `application`, no es una lista, y su nombre lleva la firma. Con λORM 7 es un elemento `type: query` de un proyecto (el `base`, en `projects/base.yaml`) con `signature: [namespace.]companiesByLikeName(name:string)`. Arreglarlo y probarlo con el gateway del lab (REST, WebSocket, MCP) |
+| E4 | Performance del gateway (core `docs/roadmap/PERFORMANCE.md`), rama `feature/gateway-performance` | Hechos, sin PR ni release: PF2, PF3 (`runtime.workers`), PF7, PF11, PF12, el framing de `process` y las suscripciones compartidas (§5); medidos en `lab/neondatabase/bench/RESULT_2026-12-05_gateway-PF2-PF3-PF7.md`. Falta: el PR a `develop`, anotar lo medido en el PERFORMANCE.md de core, el release (8.2.0: cambia el default de `rateLimit.max`), y **PF15** (varios edges): medir con PF1 publicado si el edge satura un núcleo (con 4 workers y 50 a la vez, 1 790 req/s); **PF8** y **PF9** esperan a core (`maxRows` en la consulta, `executeStream`). Los clientes (Rust, C#, Java) no piden compresión: agregar `Accept-Encoding` y descomprimir (Go y Node ya lo hacen) |
 | E3 | La página de sources de la wiki | El ajuste de C9 (los cuatro idiomas) sin commit en la rama `feature/ide-sources` de lambda-orm/wiki |
 
 ## 5. Ilusor
