@@ -20,6 +20,9 @@ logger: { level: info }
 audit: { enabled: true }
 scripts: { enabled: true }
 rateLimit: { max: 0 }
+# the memory of the schema's worker (default 512 MB): a page of 50 000 employees with their includes (~600 000 rows,
+# ~73 MB of JSON) does not fit in 512. Past the limit the worker restarts and the request answers 503; the pod stays.
+runtime: { maxMemoryMb: 2048 }
 authorization:
   roles:
     # who administers the gateway: its users and roles, its observability, its state, its sessions
