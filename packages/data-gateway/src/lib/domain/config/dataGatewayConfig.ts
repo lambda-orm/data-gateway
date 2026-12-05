@@ -149,7 +149,7 @@ export interface SchemaOverrides {
 	/** the limits of its named queries, by name */
 	queries?: Record<string, NamedQueryLimitsConfig>
 	server?: { timeout?: number, maxConcurrent?: number, maxResponseBytes?: number }
-	runtime?: { mode?: RuntimeMode, maxMemoryMb?: number, checkConnections?: boolean }
+	runtime?: { mode?: RuntimeMode, maxMemoryMb?: number, checkConnections?: boolean, workers?: number }
 }
 
 export interface SchemaConfig extends SchemaOverrides {
@@ -164,6 +164,11 @@ export interface RuntimeConfig {
 	transports: 'shared'
 	schemas: RuntimeMode
 	maxMemoryMb: number
+	/**
+	 * Workers of each schema (PERFORMANCE.md PF3): a heavy request doesn't stop the others and a schema uses more than
+	 * one core. The memory (maxMemoryMb) and the pools of the sources are per worker. 1 = one worker, as always.
+	 */
+	workers: number
 	/** Open a connection of each source when a schema starts: a database down leaves it in error (and retried) */
 	checkConnections: boolean
 	/** UV_THREADPOOL_SIZE; undefined = auto */

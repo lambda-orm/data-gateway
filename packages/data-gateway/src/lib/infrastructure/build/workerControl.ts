@@ -13,7 +13,7 @@ export type ControlRequest =
 	/** thread mode: a port of a new channel with the edge */
 	| { type: 'attach', port: unknown }
 	/** edge: a channel to a schema worker (a port in thread mode, a unix socket in process mode) */
-	| { type: 'connect', path: string, port?: unknown, socketPath?: string, info: McpServerInfo }
+	| { type: 'connect', path: string, port?: unknown, socketPath?: string, ports?: unknown[], socketPaths?: string[], info: McpServerInfo }
 	| { type: 'state', state: SchemaState }
 	/** edge: a schema that appeared (its env left out) / went / something changed in a workspace */
 	| { type: 'add', schema: { descriptor: SchemaDescriptor, settings: SchemaSettings } }
@@ -45,6 +45,18 @@ export interface SchemaWorkerData {
 	admin?: boolean
 	/** the observability of the gateway, resolved in the main thread (with the OTEL_* of the gateway) */
 	observability?: ResolvedObservability
+	/** which of the workers of its schema it is (runtime.workers, PERFORMANCE.md PF3) */
+	worker?: SchemaWorkerIdentity
+}
+
+/**
+ * One of the workers of a schema: the first one (index 0) does what only one must do (the outbox, the consumers of the
+ * queue, the changes of the other replicas to the edge); all are one replica for the others (the same id)
+ */
+export interface SchemaWorkerIdentity {
+	index: number
+	count: number
+	replica: string
 }
 
 /** What the edge gets: the configuration (credentials included: it authenticates) and the schemas, without their env */

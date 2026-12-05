@@ -19,9 +19,9 @@ const fromWire = (wire: WireError): Error => {
 }
 
 /** Requests waiting for their response, by id; a closed channel fails them all with 503 */
-abstract class PendingChannel implements SchemaChannelPort {
+export abstract class PendingChannel implements SchemaChannelPort {
 	private nextId = 1
-	private readonly pending = new Map<number, { resolve: (value: unknown) => void, reject: (error: Error) => void }>()
+	protected readonly pending = new Map<number, { resolve: (value: unknown) => void, reject: (error: Error) => void }>()
 	protected closed = false
 	private eventListener: ((event: ChannelEvent) => void) | undefined
 
@@ -63,6 +63,15 @@ abstract class PendingChannel implements SchemaChannelPort {
 		if (!response.json) waiting.resolve(undefined)
 		else if (response.serialized) waiting.resolve(new SerializedJson(response.json))
 		else waiting.resolve(JSON.parse(decoder.decode(response.json)))
+	}
+
+	/** requests waiting for their answer: how busy its worker is */
+	public get inFlight (): number {
+		return this.pending.size
+	}
+
+	public get isClosed (): boolean {
+		return this.closed
 	}
 
 	public close (): void {
@@ -118,5 +127,52 @@ export class SocketChannel extends PendingChannel {
 
 	protected dispose (): void {
 		this.socket.destroy()
+	}
+}
+
+/**
+ * The channels to the workers of one schema (runtime.workers, PERFORMANCE.md PF3) as one: each request goes to the
+ * worker with fewer requests in flight, so a heavy one doesn't hold the others back. A write of one worker reaches the
+ * edge (its subscriptions) once and the other workers (their caches); the metrics are those of all of them.
+ */
+export class PooledChannel implements SchemaChannelPort {
+	// eslint-disable-next-line no-useless-constructor
+	constructor (private readonly channels: PendingChannel[]) {}
+
+	public request (request: Omit<ChannelRequest, 'type' | 'id'>): Promise<unknown> {
+		if (request.target === 'runtime' && request.op === 'metrics') return this.metrics(request)
+		return this.least().request(request)
+	}
+
+	/** the open channel with fewer requests in flight (the first one among equals) */
+	private least (): PendingChannel {
+		let chosen: PendingChannel | undefined
+		for (const channel of this.channels) {
+			if (channel.isClosed) continue
+			if (!chosen || channel.inFlight < chosen.inFlight) chosen = channel
+		}
+		return chosen ?? this.channels[0]
+	}
+
+	/** the samples of every worker together: the edge sums them as one schema */
+	private async metrics (request: Omit<ChannelRequest, 'type' | 'id'>): Promise<unknown> {
+		const each = await Promise.all(this.channels.filter(c => !c.isClosed).map(c => c.request(request).catch(() => [])))
+		return each.flatMap(metrics => Array.isArray(metrics) ? metrics : [])
+	}
+
+	public onEvent (listener: (event: ChannelEvent) => void): void {
+		this.channels.forEach((channel, index) => channel.onEvent(event => {
+			listener(event)
+			if (event.event !== 'data') return
+			// the others drop what this one wrote from their caches
+			this.channels.forEach((other, i) => {
+				if (i === index || other.isClosed) return
+				other.request({ target: 'runtime', op: 'changes', args: [event.changes], transport: 'edge', deadline: Date.now() + 5000 }).catch(() => undefined)
+			})
+		}))
+	}
+
+	public close (): void {
+		for (const channel of this.channels) channel.close()
 	}
 }

@@ -21,7 +21,7 @@ let started = false
 
 const run = async (): Promise<void> => {
 	const data = ctl.data<SchemaWorkerData>()
-	const label = `[schema:${data.descriptor.path || '/'}]`
+	const label = `[schema:${data.descriptor.path || '/'}${data.worker && data.worker.count > 1 ? `#${data.worker.index}` : ''}]`
 	const logger = data.logger.adapter === 'winston' ? new WinstonLogger(data.logger.level, label) : new ConsoleLogger(data.logger.level, label)
 	// its event loop lag, memory and GC, for the edge's /metrics
 	const metrics = data.metricsEnabled ? new PromClientMetrics(`schema:${data.descriptor.path || '/'}`) : undefined
@@ -62,7 +62,8 @@ const run = async (): Promise<void> => {
 			version: data.version,
 			checkConnections: data.settings.runtime.checkConnections,
 			admin: data.admin,
-			observability: data.observability
+			observability: data.observability,
+			worker: data.worker
 		}, {
 			logger,
 			audit: new StdoutAuditAdapter(),
@@ -79,7 +80,7 @@ const run = async (): Promise<void> => {
 		setTimeout(() => process.exit(1), 50)
 		return
 	}
-	dispatcher = new ChannelDispatcher(schema.gateway, schema.mcp, data.settings.server.maxResponseBytes, logger, metrics ? async () => [...await metrics.snapshot(), ...await otelMetricsAsPromJson(`schema:${data.descriptor.path || '/'}`)] : undefined, schema.commands, tracing)
+	dispatcher = new ChannelDispatcher(schema.gateway, schema.mcp, data.settings.server.maxResponseBytes, logger, metrics ? async () => [...await metrics.snapshot(), ...await otelMetricsAsPromJson(`schema:${data.descriptor.path || '/'}`)] : undefined, schema.commands, tracing, list => schema!.siblingChanges(list))
 	for (const port of pendingPorts.splice(0)) senders.push(receiveOnPort(port, dispatcher))
 	let socketPath: string | undefined
 	if (data.settings.runtime.mode === 'process') {

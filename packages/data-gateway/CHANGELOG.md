@@ -13,6 +13,14 @@ Performance (core `docs/roadmap/PERFORMANCE.md`):
   those bytes (the same ETag as before). Before, the edge parsed the result, serialized it for the ETag and again for the
   answer: for a result of 70 MB, 644 ms of the edge's thread → 30 ms. A hit of the result cache for these goes as its
   JSON too (no parse in the worker, no stringify again).
+- **PF3, several workers per schema**: `runtime.workers` (and `orm.schemas[].runtime.workers`, 1 to 64; default 1)
+  starts that many workers of a schema, in threads or processes. The edge sends each request to the one with fewer in
+  flight: a heavy query no longer holds back the light ones of the same schema (a plan answered in < 500 ms while a
+  3 s script ran on the other worker; with one worker it waited for the script), and a schema uses more than one core.
+  The first worker does what only one may do (the outbox, the consumers of the queue, the changes of the other replicas
+  to the edge); a write of one worker drops the cached results of the others (the edge forwards it); `/metrics` sums
+  them. The supervisor sees them as one: if one falls or hangs, all start again. Memory and source pools are per
+  worker; λORM's tasks `on: start` / `end` run in each.
 - **PF7, compression**: the answers of the API of `http` and `management` from `server.compression.threshold` (8 KB)
   go compressed when the client sends `Accept-Encoding`: `br` (else `gzip`) at their fastest level, in libuv's thread
   pool, not in the thread of the transport. `server.compression.enabled: false` turns it off. JSON with repeated keys

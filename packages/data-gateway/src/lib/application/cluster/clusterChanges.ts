@@ -2,7 +2,13 @@ import { DataChangeSummary } from '../../domain/runtime/channelProtocol'
 import { ClusterBusPort } from '../ports/output/clusterPorts'
 import { LoggerPort } from '../ports/output/supportPorts'
 
-export type ChangesListener = (changes: DataChangeSummary[], remote: boolean) => void
+/**
+ * Where changes come from: this worker (own), another replica (replica, through the cluster) or another worker of the
+ * same schema in this gateway (sibling, through the edge: runtime.workers)
+ */
+export type ChangesOrigin = 'own' | 'replica' | 'sibling'
+
+export type ChangesListener = (changes: DataChangeSummary[], remote: boolean, origin: ChangesOrigin) => void
 
 /**
  * The changes of the data of a schema, its own and (with a cluster) those of the other replicas (docs/REPLICAS.md §3):
@@ -14,11 +20,11 @@ export class SchemaChanges {
 
 	public on (listener: ChangesListener): void { this.listeners.push(listener) }
 
-	/** changes of this replica (λORM's onDataChange) or, remote, of another */
-	public emit (changes: DataChangeSummary[], remote = false): void {
+	/** changes of this worker (λORM's onDataChange) or, remote, of another replica or another worker of the schema */
+	public emit (changes: DataChangeSummary[], remote = false, origin: ChangesOrigin = remote ? 'replica' : 'own'): void {
 		if (!changes.length) return
 		for (const listener of this.listeners) {
-			try { listener(changes, remote) } catch { /* a listener never stops the others */ }
+			try { listener(changes, remote, origin) } catch { /* a listener never stops the others */ }
 		}
 	}
 }

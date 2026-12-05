@@ -26,6 +26,16 @@ describe('config reader', () => {
 		})
 	})
 
+	test('PF3: runtime.workers, global and by schema, 1 to 64', () => {
+		expect(read(base).config!.runtime.workers).toBe(1)
+		const { config, issues } = read({ ...base, runtime: { workers: '3' }, orm: { ...base.orm, schemas: [{ path: 'a', workspace: '/w/a', runtime: { workers: 2 } }] } })
+		expect(issues).toEqual([])
+		expect(config!.runtime.workers).toBe(3)
+		expect(config!.orm.schemas[0].runtime).toEqual({ workers: 2 })
+		expect(read({ ...base, runtime: { workers: 0 } }).issues).toContain('runtime.workers "0" must be an integer >= 1')
+		expect(read({ ...base, runtime: { workers: 65 } }).issues).toContain('runtime.workers must be at most 64')
+	})
+
 	test('PF7, PF12: compression, keep-alive and the proxies the rate limit believes', () => {
 		const { config, issues } = read({
 			...base,
@@ -251,7 +261,7 @@ describe('config reader', () => {
 
 	test('runtime: defaults, threadpool, heartbeat; transports thread / process are not available yet', () => {
 		expect(read(base).config?.runtime).toEqual({
-			transports: 'shared', schemas: 'thread', maxMemoryMb: 512, checkConnections: true, threadpoolSize: undefined,
+			transports: 'shared', schemas: 'thread', maxMemoryMb: 512, workers: 1, checkConnections: true, threadpoolSize: undefined,
 			heartbeat: { intervalMs: 5000, timeoutMs: 30000 }, restart: { initialDelayMs: 1000, maxDelayMs: 300000 },
 			env: { isolate: true, passthrough: [] }
 		})

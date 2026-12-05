@@ -123,7 +123,7 @@ ajusta a la vez. Qué se puede ajustar:
 | `scripts` | `enabled` y límites de scripts | `scripts` global |
 | `mcp.maxRows`, `mcp.tools` | límite de filas y tools listadas en el MCP de este esquema | `mcp` global |
 | `server.timeout`, `server.maxConcurrent`, `server.maxResponseBytes`, `server.streamThresholdBytes` | timeout, operaciones simultáneas y tamaños de respuesta de este esquema | `server` global |
-| `runtime.mode`, `runtime.maxMemoryMb`, `runtime.checkConnections` | `thread` / `process`, límite de memoria del worker de este esquema y si prueba sus conexiones al arrancar | `runtime.schemas`, `runtime.maxMemoryMb` y `runtime.checkConnections` globales |
+| `runtime.mode`, `runtime.maxMemoryMb`, `runtime.checkConnections`, `runtime.workers` | `thread` / `process`, límite de memoria de cada worker de este esquema, si prueba sus conexiones al arrancar y cuántos workers tiene | `runtime.schemas`, `runtime.maxMemoryMb`, `runtime.checkConnections` y `runtime.workers` globales |
 
 Solo globales o por transporte (son del proceso o del puerto, no del esquema): puertos, `host`, `basePath`,
 `rateLimit`, `logger`, `metrics`, `swagger` / `asyncapi`, `legacySse`, `stateful`, `runtime.transports`,
@@ -311,6 +311,7 @@ transports:
 | `runtime.transports` | `shared` | `shared` / `thread` / `process` (§3.1); en 3.0.0 solo `shared` (los otros dos avisan y usan `shared`) |
 | `runtime.schemas` | `thread` | `thread` / `process` |
 | `runtime.maxMemoryMb` | `512` | por worker |
+| `runtime.workers` | `1` | workers de cada esquema (también `orm.schemas[].runtime.workers`, hasta 64): el edge manda cada request al que tiene menos en vuelo, así una consulta pesada no frena a las demás del mismo esquema y un esquema usa más de un núcleo. La memoria (`maxMemoryMb`) y los pools de las fuentes son por worker. El primero hace lo que solo uno puede hacer (el outbox, los consumidores de la cola); una escritura de uno invalida la caché de resultados de los otros. Si uno cae o no contesta, se reinician todos. Las tareas `on: start` / `end` de λORM corren en cada worker |
 | `runtime.checkConnections` | `true` | al arrancar, cada esquema abre y libera una conexión de cada fuente: una base caída lo deja en `error` (y se reintenta) en lugar de fallar en la primera consulta |
 | `runtime.threadpoolSize` | `auto` | `max(4, 2 × esquemas thread)`, tope 64 |
 | `runtime.heartbeat.intervalMs` / `timeoutMs` | `5000` / `30000` | |

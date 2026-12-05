@@ -250,6 +250,7 @@ export class ConfigReader {
 			if (entry.runtime.mode !== undefined) schema.runtime.mode = this.mode(entry.runtime.mode, `${key}.runtime.mode`)
 			if (entry.runtime.maxMemoryMb !== undefined) schema.runtime.maxMemoryMb = this.int(entry.runtime.maxMemoryMb, 512, `${key}.runtime.maxMemoryMb`, 16)
 			if (entry.runtime.checkConnections !== undefined) schema.runtime.checkConnections = this.bool(entry.runtime.checkConnections, true, `${key}.runtime.checkConnections`)
+			if (entry.runtime.workers !== undefined) schema.runtime.workers = this.workers(entry.runtime.workers, 1, `${key}.runtime.workers`)
 		}
 		return schema
 	}
@@ -287,6 +288,7 @@ export class ConfigReader {
 			transports: 'shared',
 			schemas: this.mode(r.schemas, 'runtime.schemas'),
 			maxMemoryMb: this.int(r.maxMemoryMb, 512, 'runtime.maxMemoryMb', 16),
+			workers: this.workers(r.workers, 1, 'runtime.workers'),
 			checkConnections: this.bool(r.checkConnections, true, 'runtime.checkConnections'),
 			threadpoolSize,
 			heartbeat,
@@ -799,6 +801,13 @@ export class ConfigReader {
 
 	private str (value: unknown, defaultValue: string): string {
 		return value === undefined || value === null ? defaultValue : String(value)
+	}
+
+	/** workers of a schema: 1 to 64 */
+	private workers (value: unknown, defaultValue: number, key: string): number {
+		const workers = this.int(value, defaultValue, key, 1)
+		if (workers > 64) this.issues.push(`${key} must be at most 64`)
+		return workers
 	}
 
 	private size (value: unknown, defaultValue: number, key: string): number {

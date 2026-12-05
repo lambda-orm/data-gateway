@@ -2,7 +2,7 @@ import { isApprovalPending } from '../../domain/approval/approval'
 import { GatewayError } from '../../domain/errors/gatewayError'
 import { SerializedJson } from '../../domain/runtime/serializedJson'
 import {
-	ChannelRequest, ChannelResponse, COMMAND_OPERATIONS, CommandOperation, CONTEXT_FREE_OPERATIONS, fromWire, GATEWAY_OPERATIONS, MCP_OPERATIONS, WireError
+	ChannelRequest, ChannelResponse, COMMAND_OPERATIONS, DataChangeSummary, CommandOperation, CONTEXT_FREE_OPERATIONS, fromWire, GATEWAY_OPERATIONS, MCP_OPERATIONS, WireError
 } from '../../domain/runtime/channelProtocol'
 import { DataGatewayPort, RequestContext } from '../ports/input/dataGatewayPort'
 import { McpServerPort } from '../ports/input/mcpServerPort'
@@ -30,7 +30,9 @@ export class ChannelDispatcher {
 		/** the commands of the workspace (admin) */
 		private readonly commands?: { run (ctx: RequestContext, op: CommandOperation, args: unknown[]): Promise<unknown> },
 		/** the trace of the edge: what the worker does is part of it */
-		private readonly tracing: TracingPort = NO_TRACING
+		private readonly tracing: TracingPort = NO_TRACING,
+		/** the writes of another worker of the schema (runtime.workers), that the edge forwards */
+		private readonly siblingChanges?: (changes: DataChangeSummary[]) => void
 	) {}
 
 	public async dispatch (request: ChannelRequest): Promise<ChannelResponse | undefined> {
@@ -82,6 +84,10 @@ export class ChannelDispatcher {
 			return method.apply(this.mcp, [ctx, ...request.args])
 		}
 		if (request.target === 'runtime' && request.op === 'metrics') return this.metrics ? this.metrics() : Promise.resolve([])
+		if (request.target === 'runtime' && request.op === 'changes') {
+			if (Array.isArray(request.args[0])) this.siblingChanges?.(request.args[0] as DataChangeSummary[])
+			return Promise.resolve(undefined)
+		}
 		if (request.target === 'commands' && this.commands && (COMMAND_OPERATIONS as readonly string[]).includes(request.op)) {
 			if (!ctx) throw new GatewayError(401, 'UnauthorizedError', 'the operation needs a principal')
 			return this.commands.run(ctx, request.op as CommandOperation, request.args)
