@@ -199,6 +199,13 @@ export interface ServerConfig {
 	maxConcurrent: number
 	/** Bytes of a serialized result; over it 413. 0 = no limit */
 	maxResponseBytes: number
+	/** The answers of http and management, compressed (br or gzip, as the client accepts) from `threshold` bytes */
+	compression: CompressionConfig
+}
+
+export interface CompressionConfig {
+	enabled: boolean
+	threshold: number
 }
 
 export interface ScriptsConfig {

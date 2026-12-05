@@ -13,6 +13,10 @@ Performance (core `docs/roadmap/PERFORMANCE.md`):
   those bytes (the same ETag as before). Before, the edge parsed the result, serialized it for the ETag and again for the
   answer: for a result of 70 MB, 644 ms of the edge's thread → 30 ms. A hit of the result cache for these goes as its
   JSON too (no parse in the worker, no stringify again).
+- **PF7, compression**: the answers of the API of `http` and `management` from `server.compression.threshold` (8 KB)
+  go compressed when the client sends `Accept-Encoding`: `br` (else `gzip`) at their fastest level, in libuv's thread
+  pool, not in the thread of the transport. `server.compression.enabled: false` turns it off. JSON with repeated keys
+  shrinks 5–30×.
 - **The frames of the channel in `process` mode** are joined once when complete, not on each chunk (quadratic with a
   large result).
 

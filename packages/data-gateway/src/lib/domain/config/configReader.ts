@@ -60,7 +60,11 @@ export class ConfigReader {
 				timeout: this.int(raw.server?.timeout, 120000, 'server.timeout', 1),
 				requestBodySize: this.str(raw.server?.requestBodySize, '14MB'),
 				maxConcurrent: this.int(raw.server?.maxConcurrent, 64, 'server.maxConcurrent', 0),
-				maxResponseBytes: this.size(raw.server?.maxResponseBytes, 256 * 1024 ** 2, 'server.maxResponseBytes')
+				maxResponseBytes: this.size(raw.server?.maxResponseBytes, 256 * 1024 ** 2, 'server.maxResponseBytes'),
+				compression: {
+					enabled: this.bool(raw.server?.compression?.enabled, true, 'server.compression.enabled'),
+					threshold: this.size(raw.server?.compression?.threshold, 8 * 1024, 'server.compression.threshold')
+				}
 			},
 			logger: this.logger(raw.logger),
 			metrics: { enabled: this.bool(raw.metrics?.enabled, true, 'metrics.enabled') },

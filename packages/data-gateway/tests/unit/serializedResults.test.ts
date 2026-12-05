@@ -1,6 +1,8 @@
 // PERFORMANCE.md PF2 and §5: results kept as JSON bytes between the schema worker and the edge, and the frames of the
 // channel in process mode joined once.
 import { createHash } from 'crypto'
+import zlib from 'zlib'
+import { chooseEncoding, compress, encodingFor } from '../../src/lib/infrastructure/input/http/compression'
 import { ResultCache } from '../../src/lib/application/cache/resultCache'
 import { ChannelDispatcher } from '../../src/lib/application/runtime/channelDispatcher'
 import { SerializedJson, valueOf } from '../../src/lib/domain/runtime/serializedJson'
@@ -100,5 +102,33 @@ describe('frames of the channel (process mode)', () => {
 		expect(out).toHaveLength(1)
 		expect(concat.mock.calls.length).toBeLessThanOrEqual(3)
 		concat.mockRestore()
+	})
+})
+
+describe('compression of the answers (PF7)', () => {
+	test('br before gzip, never with q=0; * accepts both; without the header, none', () => {
+		expect(chooseEncoding('gzip, deflate, br')).toBe('br')
+		expect(chooseEncoding('gzip;q=1.0, br;q=0')).toBe('gzip')
+		expect(chooseEncoding(['deflate', 'gzip'])).toBe('gzip')
+		expect(chooseEncoding('*')).toBe('br')
+		expect(chooseEncoding('*;q=0, gzip')).toBe('gzip')
+		expect(chooseEncoding('identity')).toBeUndefined()
+		expect(chooseEncoding(undefined)).toBeUndefined()
+	})
+
+	test('only enabled and from the threshold', () => {
+		expect(encodingFor({ enabled: true, threshold: 100 }, 'br', 100)).toBe('br')
+		expect(encodingFor({ enabled: true, threshold: 100 }, 'br', 99)).toBeUndefined()
+		expect(encodingFor({ enabled: false, threshold: 0 }, 'br', 1000)).toBeUndefined()
+		expect(encodingFor(undefined, 'br', 1000)).toBeUndefined()
+	})
+
+	test('what is compressed comes back the same', async () => {
+		const body = Buffer.from(JSON.stringify(Array.from({ length: 2000 }, (_, id) => ({ id, name: 'Georgi Facello' }))))
+		const br = await compress(body, 'br')
+		const gz = await compress(body, 'gzip')
+		expect(br.length).toBeLessThan(body.length / 5)
+		expect(zlib.brotliDecompressSync(br).equals(body)).toBe(true)
+		expect(zlib.gunzipSync(gz).equals(body)).toBe(true)
 	})
 })

@@ -249,6 +249,7 @@ server:
   requestBodySize: 14MB
   maxResponseBytes: 256MB          # 0 = sin límite
   streamThresholdBytes: 8MB        # por encima, REST responde en partes
+  compression: { enabled: true, threshold: 8KB }   # br o gzip, como acepte el cliente
 
 logger: { adapter: winston, level: info }
 metrics: { enabled: true }
@@ -318,6 +319,7 @@ transports:
 | `server.maxConcurrent` | `64` | operaciones simultáneas por esquema; por encima, `429` (§3.2); `0` = sin límite |
 | `server.requestBodySize` | `14MB` | |
 | `server.maxResponseBytes` | `256MB` | `0` = sin límite; si se supera, error `413` (§3.2) |
+| `server.compression.enabled` / `threshold` | `true` / `8KB` | las respuestas de la API de `http` y `management` desde ese tamaño van comprimidas (`br`, si no `gzip`, a nivel rápido, fuera del hilo del transporte) cuando el cliente manda `Accept-Encoding`; sin él, tal cual |
 | `server.streamThresholdBytes` | `8MB` | por encima, la respuesta REST va en partes (pendiente: en 3.0.0 el resultado viaja entero, transferido sin copia) |
 | `logger.adapter` / `logger.level` | `winston` / `info` | |
 | `metrics.enabled` | `true` | |

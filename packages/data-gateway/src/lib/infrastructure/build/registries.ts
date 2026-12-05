@@ -117,7 +117,8 @@ export class TransportRegistry {
 				requestBodySize: config.server.requestBodySize,
 				rateLimit: config.rateLimit,
 				swaggerEnabled: http.swagger.enabled,
-				transports: transportsOf(config.transports)
+				transports: transportsOf(config.transports),
+				compression: config.server.compression
 			}, { directory, metrics, logger })
 		})
 		// the API of the data-gateway-ide: the routes of http for every schema and the administration (no rate limit, no
@@ -135,7 +136,8 @@ export class TransportRegistry {
 				rateLimit: { windowMs: config.rateLimit.windowMs, max: 0 },
 				swaggerEnabled: false,
 				transports: transportsOf(config.transports),
-				observability: config.explore ? { explore: config.explore } : {}
+				observability: config.explore ? { explore: config.explore } : {},
+				compression: config.server.compression
 			}, {
 				directory,
 				metrics,

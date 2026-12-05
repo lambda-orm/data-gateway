@@ -1,6 +1,8 @@
 // PERFORMANCE.md PF2: a result the transport only sends travels as the bytes the schema worker serialized, through a
 // real channel (a MessageChannel, as in thread mode), the schema router and the HTTP and WebSocket transports.
 import { createHash } from 'crypto'
+import httpClient from 'http'
+import zlib from 'zlib'
 import { MessageChannel } from 'worker_threads'
 import WebSocket from 'ws'
 import { ChannelDispatcher } from '../../src/lib/application/runtime/channelDispatcher'
@@ -53,7 +55,7 @@ describe('results the transports only send, as the bytes of the schema worker (P
 		}], new FixedClock(), '9.9.9'), roles)
 		router.connect('', channel, { name: 'n', version: '1', instructions: '' })
 		router.setState({ path: '', status: 'ready', since: 'now', restarts: 0 })
-		http = new HttpTransport({ port: 0, host: '127.0.0.1', basePath: '', requestBodySize: '1mb', rateLimit: { windowMs: 1000, max: 0 }, swaggerEnabled: false },
+		http = new HttpTransport({ port: 0, host: '127.0.0.1', basePath: '', requestBodySize: '1mb', rateLimit: { windowMs: 1000, max: 0 }, swaggerEnabled: false, compression: { enabled: true, threshold: 1024 } },
 			{ directory: router, metrics: new NoMetrics(), logger })
 		await http.start()
 		base = `http://127.0.0.1:${http.address!.port}`
@@ -101,5 +103,37 @@ describe('results the transports only send, as the bytes of the schema worker (P
 		expect(answer.binary).toBe(false)
 		expect(JSON.parse(answer.text)).toEqual({ jsonrpc: '2.0', id: 'a"1', result: [{ id: 1 }] })
 		expect(seen).toEqual([{ serialized: true }])
+	})
+
+	// PF7: the bytes of the worker, compressed as the client accepts
+	const post = (path: string, body: unknown, headers: Record<string, string>) => new Promise<{ status: number, headers: httpClient.IncomingHttpHeaders, body: Buffer }>((resolve, reject) => {
+		const req = httpClient.request(`${base}${path}`, { method: 'POST', headers: { 'content-type': 'application/json', ...agent, ...headers } }, res => {
+			const chunks: Buffer[] = []
+			res.on('data', c => chunks.push(c))
+			res.on('end', () => resolve({ status: res.statusCode!, headers: res.headers, body: Buffer.concat(chunks) }))
+		})
+		req.on('error', reject)
+		req.end(JSON.stringify(body))
+	})
+
+	test('HTTP: a large answer compressed (br, gzip) as accepted, with the same ETag; small or not accepted, as it is', async () => {
+		const rows = Array.from({ length: 500 }, (_, id) => ({ id, name: 'Georgi Facello' }))
+		fixture.orm.executeResult = rows
+		const plain = await post('/execute', { query: 'Products' }, {})
+		expect(plain.headers['content-encoding']).toBeUndefined()
+		expect(plain.headers.vary).toMatch(/Accept-Encoding/)
+		expect(JSON.parse(plain.body.toString())).toEqual(rows)
+		const br = await post('/execute', { query: 'Products' }, { 'accept-encoding': 'gzip, br' })
+		expect(br.headers['content-encoding']).toBe('br')
+		expect(br.body.length).toBeLessThan(plain.body.length / 5)
+		expect(JSON.parse(zlib.brotliDecompressSync(br.body).toString())).toEqual(rows)
+		expect(br.headers.etag).toBe(plain.headers.etag)
+		const gz = await post('/execute', { query: 'Products' }, { 'accept-encoding': 'gzip' })
+		expect(gz.headers['content-encoding']).toBe('gzip')
+		expect(JSON.parse(zlib.gunzipSync(gz.body).toString())).toEqual(rows)
+		fixture.orm.executeResult = [{ id: 1 }]
+		const small = await post('/execute', { query: 'Products' }, { 'accept-encoding': 'br' })
+		expect(small.headers['content-encoding']).toBeUndefined()
+		expect(JSON.parse(small.body.toString())).toEqual([{ id: 1 }])
 	})
 })

@@ -1,5 +1,5 @@
 import { isApprovalPending } from '../../../domain/approval/approval'
-import { SerializedJson } from '../../../domain/runtime/serializedJson'
+import { SerializedJson, valueOf } from '../../../domain/runtime/serializedJson'
 import { createHash } from 'crypto'
 import { requestTracer } from '../telemetry/requestTracer'
 import { ConnectionSubscriptions } from '../../../application/subscriptions/subscriptions'
@@ -28,7 +28,8 @@ import { AccessAdmin } from '../../../application/auth/accessAdmin'
 import { ObservabilityAdmin } from '../../../application/observability/observabilityAdmin'
 import { PersistAdmin } from '../../build/persist'
 import { parseSize } from '../../../domain/config/sizes'
-import { ExploreConfig } from '../../../domain/config/dataGatewayConfig'
+import { CompressionConfig, ExploreConfig } from '../../../domain/config/dataGatewayConfig'
+import { compress, encodingFor } from './compression'
 const YAML = require('js-yaml')
 
 export interface HttpTransportOptions {
@@ -44,6 +45,8 @@ export interface HttpTransportOptions {
 	transports?: TransportInfo[]
 	/** where the traces of this gateway are seen, told at GET {basePath}/observability (management: the IDE links them) */
 	observability?: ObservabilityInfo
+	/** the answers of the API compressed as the client accepts (server.compression); without it, never */
+	compression?: CompressionConfig
 }
 
 /** What GET /observability of management tells: where a person sees the traces (observability.explore), or nothing */
@@ -297,6 +300,7 @@ export class HttpTransport implements Transport {
 		const format = req.query.format
 		if (typeof format === 'string' && format.toLowerCase() === 'beautiful') {
 			res.json = (body: unknown) => res.type('application/json').send(JSON.stringify(body, null, 2))
+			res.locals.beautiful = true
 		}
 		next()
 	}
@@ -357,12 +361,9 @@ export class HttpTransport implements Transport {
 						return
 					}
 				}
-				if (body) {
-					res.status(200).type('application/json').send(body)
-					return
-				}
 				// JSON for every value, also numbers (affected rows), 0, strings, booleans and null
-				res.status(200).json(payload)
+				if (res.locals.beautiful) await this.sendJson(req, res, Buffer.from(JSON.stringify(valueOf(result), null, 2)))
+				else await this.sendJson(req, res, body ?? Buffer.from(JSON.stringify(payload)))
 			} catch (error: any) {
 				const httpError = toHttpError(error)
 				if (httpError.status >= 500 && httpError.status !== 503) this.deps.logger.error(error)
@@ -370,6 +371,21 @@ export class HttpTransport implements Transport {
 				res.status(httpError.status).json(httpError.body)
 			}
 		}
+	}
+
+	/** A 200 with this JSON, compressed when the client accepts it and it is large enough (PERFORMANCE.md PF7) */
+	private async sendJson (req: express.Request, res: express.Response, body: Buffer): Promise<void> {
+		const compression = this.options.compression
+		if (compression?.enabled) res.vary('Accept-Encoding')
+		const encoding = encodingFor(compression, req.headers['accept-encoding'], body.length)
+		res.status(200).type('application/json')
+		if (!encoding) {
+			res.send(body)
+			return
+		}
+		const compressed = await compress(body, encoding)
+		res.setHeader('Content-Encoding', encoding)
+		res.send(compressed)
 	}
 
 	// ─── routes ──────────────────────────────────────────────────────────────
