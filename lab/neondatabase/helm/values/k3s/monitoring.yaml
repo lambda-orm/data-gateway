@@ -1,0 +1,40 @@
+# kube-prometheus-stack in the target k3s (k3d): Prometheus, Grafana, kube-state-metrics, node-exporter, the
+# operator; no Alertmanager. Grafana at http://grafana.neondatabase.localhost:8081, its admin password from the Secret
+# grafana-admin (Ansible, from the outputs of Terraform). Its dashboards: the ones of the chart (Kubernetes), Postgres
+# (grafana.com 9628) and the lab's (ansible/files/dashboards, a ConfigMap with the label grafana_dashboard).
+alertmanager: { enabled: false }
+# k3s runs these inside its own process: nothing to scrape
+kubeControllerManager: { enabled: false }
+kubeScheduler: { enabled: false }
+kubeProxy: { enabled: false }
+kubeEtcd: { enabled: false }
+prometheus:
+  prometheusSpec:
+    # every ServiceMonitor of the cluster, not only the ones of this release
+    serviceMonitorSelectorNilUsesHelmValues: false
+    podMonitorSelectorNilUsesHelmValues: false
+    retention: 2d
+    resources:
+      requests: { cpu: 100m, memory: 512Mi }
+      limits: { memory: 1536Mi }
+grafana:
+  admin: { existingSecret: grafana-admin, userKey: admin-user, passwordKey: admin-password }
+  # a lab: no lock of the user after wrong passwords (Grafana blocks it 5 minutes after 5 failures)
+  grafana.ini:
+    security: { disable_brute_force_login_protection: true }
+  ingress:
+    enabled: true
+    ingressClassName: traefik
+    hosts: [grafana.neondatabase.localhost]
+  sidecar:
+    dashboards: { enabled: true, label: grafana_dashboard, searchNamespace: ALL }
+  dashboardProviders:
+    dashboardproviders.yaml:
+      apiVersion: 1
+      providers:
+        - { name: grafana-com, folder: Postgres, type: file, disableDeletion: false, options: { path: /var/lib/grafana/dashboards/grafana-com } }
+  dashboards:
+    grafana-com:
+      postgres:
+        gnetId: 9628
+        datasource: Prometheus

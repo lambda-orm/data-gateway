@@ -1,0 +1,12 @@
+# the secrets of each target (make local-up, the playbook secrets.yaml): never in git
+.secrets/
+# what the gateway writes in its workspace
+workspace/*/orm_state/
+workspace/*/logs/
+# Terraform: its plugins and the state of floci (Azure's is remote)
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+# the connection data of this machine, with its keys (make local-keys)
+RELEASE.md

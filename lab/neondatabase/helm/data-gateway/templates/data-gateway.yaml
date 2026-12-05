@@ -1,0 +1,133 @@
+{{- if not .Values.config }}
+{{- fail "config is empty: --set-file config=data-gateway.config.yaml" }}
+{{- end }}
+{{- $labels := dict "app.kubernetes.io/name" "data-gateway" "app.kubernetes.io/instance" .Release.Name }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ .Release.Name }}-config
+  labels: {{- toYaml $labels | nindent 4 }}
+data:
+  data-gateway.config.yaml: |
+{{ .Values.config | indent 4 }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ .Release.Name }}-schemas
+  labels: {{- toYaml $labels | nindent 4 }}
+data:
+{{- range $name, $schema := .Values.schemas }}
+  {{ $name }}.lambdaORM.yaml: |
+{{ $schema | indent 4 }}
+{{- end }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ .Release.Name }}
+  labels: {{- toYaml $labels | nindent 4 }}
+spec:
+  selector: {{- toYaml $labels | nindent 4 }}
+  ports:
+  {{- range $name, $port := .Values.ports }}
+    - { name: {{ $name | lower }}, port: {{ $port }}, targetPort: {{ $port }} }
+  {{- end }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ .Release.Name }}
+  labels: {{- toYaml $labels | nindent 4 }}
+spec:
+  replicas: {{ .Values.replicas }}
+  selector:
+    matchLabels: {{- toYaml $labels | nindent 6 }}
+  template:
+    metadata:
+      labels: {{- toYaml $labels | nindent 8 }}
+      annotations:
+        # a change of the configuration or of a schema restarts the gateway
+        checksum/config: {{ .Values.config | sha256sum }}
+        checksum/schemas: {{ toYaml .Values.schemas | sha256sum }}
+    spec:
+      securityContext: { runAsUser: 1000, runAsGroup: 1000, fsGroup: 1000, runAsNonRoot: true }
+      containers:
+        - name: data-gateway
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag | default .Chart.AppVersion }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          env:
+            - { name: DATA_GATEWAY_HTTP_PORT, value: {{ .Values.ports.http | quote }} }
+            - { name: DATA_GATEWAY_MANAGEMENT_PORT, value: {{ .Values.ports.management | quote }} }
+            - { name: DATA_GATEWAY_MCP_HTTP_PORT, value: {{ .Values.ports.mcpHttp | quote }} }
+            - { name: DATA_GATEWAY_WS_PORT, value: {{ .Values.ports.webSocket | quote }} }
+            {{- range $name, $value := .Values.env }}
+            - { name: {{ $name }}, value: {{ $value | quote }} }
+            {{- end }}
+          envFrom:
+            {{- range .Values.envFromSecrets }}
+            - secretRef: { name: {{ . }} }
+            {{- end }}
+          ports:
+          {{- range $name, $port := .Values.ports }}
+            - { name: {{ $name | lower | trunc 15 }}, containerPort: {{ $port }} }
+          {{- end }}
+          readinessProbe:
+            httpGet: { path: /health, port: {{ .Values.ports.http }} }
+            periodSeconds: 5
+          livenessProbe:
+            httpGet: { path: /ping, port: {{ .Values.ports.http }} }
+            initialDelaySeconds: 20
+            periodSeconds: 10
+          resources: {{- toYaml .Values.resources | nindent 12 }}
+          securityContext: { readOnlyRootFilesystem: true, allowPrivilegeEscalation: false }
+          volumeMounts:
+            - { name: config, mountPath: /config, readOnly: true }
+            - { name: workspace, mountPath: /workspace }
+            {{- range $name, $schema := .Values.schemas }}
+            - { name: schemas, mountPath: /workspace/{{ $name }}/lambdaORM.yaml, subPath: {{ $name }}.lambdaORM.yaml, readOnly: true }
+            {{- end }}
+            - { name: tmp, mountPath: /tmp }
+      volumes:
+        - name: config
+          configMap: { name: {{ .Release.Name }}-config }
+        - name: schemas
+          configMap: { name: {{ .Release.Name }}-schemas }
+        # the state of the gateway (orm_state, logs): not kept, the lab doesn't need it (PLAN.md §2)
+        - name: workspace
+          emptyDir: {}
+        - name: tmp
+          emptyDir: {}
+{{- if .Values.ingress.enabled }}
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ .Release.Name }}
+  labels: {{- toYaml $labels | nindent 4 }}
+spec:
+  {{- with .Values.ingress.className }}
+  ingressClassName: {{ . }}
+  {{- end }}
+  rules:
+    - host: {{ .Values.ingress.host }}
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service: { name: {{ .Release.Name }}, port: { number: {{ .Values.ports.http }} } }
+{{- end }}
+{{- if .Values.serviceMonitor.enabled }}
+---
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: {{ .Release.Name }}
+  labels: {{- toYaml $labels | nindent 4 }}
+spec:
+  selector:
+    matchLabels: {{- toYaml $labels | nindent 6 }}
+  endpoints:
+    - { port: http, path: /metrics, interval: {{ .Values.serviceMonitor.interval }} }
+{{- end }}

@@ -1,0 +1,45 @@
+# The three releases of the lab (helm/): Postgres (it waits for the load of employees, its Job), the gateway with the
+# lab's configuration and schema, and the IDE
+- name: Deploy
+  hosts: localhost
+  gather_facts: false
+  vars_files: [../vars/lab.yaml]
+  tasks:
+    - name: The outputs of Terraform
+      ansible.builtin.import_tasks: ../tasks/terraform-outputs.yaml
+
+    - name: postgres
+      kubernetes.core.helm:
+        kubeconfig: "{{ kubeconfig }}"
+        name: postgres
+        chart_ref: "{{ lab_dir }}/helm/postgres"
+        release_namespace: "{{ namespace }}"
+        values_files: ["{{ lab_dir }}/helm/values/{{ lab_target }}/postgres.yaml"]
+        values:
+          seed: { script: "{{ lookup('file', lab_dir + '/scripts/seed.sh') }}" }
+        wait: true
+        wait_timeout: 15m
+
+    - name: data-gateway
+      kubernetes.core.helm:
+        kubeconfig: "{{ kubeconfig }}"
+        name: data-gateway
+        chart_ref: "{{ lab_dir }}/helm/data-gateway"
+        release_namespace: "{{ namespace }}"
+        values_files: ["{{ lab_dir }}/helm/values/{{ lab_target }}/data-gateway.yaml"]
+        values:
+          config: "{{ lookup('file', lab_dir + '/data-gateway.config.yaml') }}"
+          schemas:
+            employees: "{{ lookup('file', lab_dir + '/workspace/employees/lambdaORM.yaml') }}"
+        wait: true
+        wait_timeout: 5m
+
+    - name: data-gateway-ide
+      kubernetes.core.helm:
+        kubeconfig: "{{ kubeconfig }}"
+        name: data-gateway-ide
+        chart_ref: "{{ lab_dir }}/helm/data-gateway-ide"
+        release_namespace: "{{ namespace }}"
+        values_files: ["{{ lab_dir }}/helm/values/{{ lab_target }}/data-gateway-ide.yaml"]
+        wait: true
+        wait_timeout: 5m

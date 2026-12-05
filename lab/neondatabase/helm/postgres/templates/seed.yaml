@@ -1,0 +1,60 @@
+{{- if .Values.seed.enabled }}
+{{- if not .Values.seed.script }}
+{{- fail "seed.script is empty: --set-file seed.script=scripts/seed.sh (or seed.enabled=false)" }}
+{{- end }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ .Release.Name }}-seed
+data:
+  seed.sh: |
+{{ .Values.seed.script | indent 4 }}
+---
+# the load of employees (PLAN.md §3.5): the dump downloaded by an initContainer, restored by the container; a hook, so
+# that Helm runs it after the install and the upgrades (it does nothing if already loaded), and make seed runs it again
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ .Release.Name }}-seed
+  annotations:
+    helm.sh/hook: post-install,post-upgrade
+    helm.sh/hook-delete-policy: before-hook-creation
+  labels: { app.kubernetes.io/name: postgres-seed, app.kubernetes.io/instance: {{ .Release.Name }} }
+spec:
+  backoffLimit: 1
+  activeDeadlineSeconds: {{ .Values.seed.activeDeadlineSeconds }}
+  template:
+    metadata:
+      labels: { app.kubernetes.io/name: postgres-seed, app.kubernetes.io/instance: {{ .Release.Name }} }
+    spec:
+      restartPolicy: Never
+      initContainers:
+        - name: download
+          image: {{ .Values.seed.downloadImage }}
+          command: [sh, /scripts/seed.sh, download]
+          env:
+            - { name: SEED_URL, value: {{ .Values.seed.url | quote }} }
+            - { name: SEED_SHA256, value: {{ .Values.seed.sha256 | quote }} }
+          volumeMounts:
+            - { name: scripts, mountPath: /scripts, readOnly: true }
+            - { name: seed, mountPath: /seed }
+      containers:
+        - name: restore
+          image: {{ .Values.image }}
+          command: [sh, /scripts/seed.sh, restore]
+          env:
+            - { name: PGHOST, value: {{ .Release.Name }} }
+            - { name: PGDATABASE, value: {{ .Values.database | quote }} }
+            - { name: PGUSER, value: {{ .Values.user | quote }} }
+            - name: PGPASSWORD
+              valueFrom: { secretKeyRef: { name: {{ .Values.existingSecret }}, key: POSTGRES_PASSWORD } }
+            - { name: SEED_SHA256, value: {{ .Values.seed.sha256 | quote }} }
+          volumeMounts:
+            - { name: scripts, mountPath: /scripts, readOnly: true }
+            - { name: seed, mountPath: /seed, readOnly: true }
+      volumes:
+        - name: scripts
+          configMap: { name: {{ .Release.Name }}-seed }
+        - name: seed
+          emptyDir: { sizeLimit: 200Mi }
+{{- end }}
