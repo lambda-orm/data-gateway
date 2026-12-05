@@ -47,7 +47,7 @@ services:
       postgres: { condition: service_healthy }
       seed-download: { condition: service_completed_successfully }
   data-gateway:
-    image: flaviorita/data-gateway:${DATA_GATEWAY_VERSION:-8.1.0}
+    image: flaviorita/data-gateway:${DATA_GATEWAY_VERSION:-8.1.1}
     user: "${LAB_UID:-1000}:${LAB_GID:-1000}"
     environment:
       <<: *postgres-env
