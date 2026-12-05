@@ -9,6 +9,7 @@ import { RequestContext } from '../../../application/ports/input/dataGatewayPort
 import { SchemaDirectoryPort, ServedSchema } from '../../../application/ports/input/schemaDirectoryPort'
 import { AuthenticatorPort, LoggerPort } from '../../../application/ports/output/supportPorts'
 import { RpcDispatcher } from '../../../application/rpc/rpcDispatcher'
+import { HttpServerTuning, tuned } from '../http/serverTuning'
 import { Principal, refusalOf, withActor } from '../../../domain/auth/principal'
 import { closeWhenExpired } from './credentialExpiry'
 import { ConnectionSubscriptions } from '../../../application/subscriptions/subscriptions'
@@ -36,6 +37,8 @@ export interface WebSocketTransportOptions {
 	asyncapiEnabled: boolean
 	/** subscriptions at a time on one connection (docs/SUBSCRIPTIONS.md); default 100 */
 	maxSubscriptions?: number
+	/** server.keepAliveTimeout / headersTimeout; without it, Node's */
+	server?: HttpServerTuning
 }
 
 export interface WebSocketTransportDeps {
@@ -113,7 +116,7 @@ export class WebSocketTransport implements Transport {
 
 	public async start (): Promise<void> {
 		await new Promise<void>((resolve, reject) => {
-			const server = http.createServer((req, res) => this.http(req, res))
+			const server = tuned(http.createServer((req, res) => this.http(req, res)), this.options.server)
 			server.on('upgrade', (req, socket, head) => { this.upgrade(req, socket, head).catch(error => this.deps.logger.error(error)) })
 			server.once('error', reject)
 			server.listen(this.options.port, this.options.host, () => {

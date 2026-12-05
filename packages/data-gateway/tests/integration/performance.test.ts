@@ -1,4 +1,4 @@
-// PERFORMANCE.md PF2: a result the transport only sends travels as the bytes the schema worker serialized, through a
+// PERFORMANCE.md (core) PF2, PF7, PF12. PF2: a result the transport only sends travels as the bytes the schema worker serialized, through a
 // real channel (a MessageChannel, as in thread mode), the schema router and the HTTP and WebSocket transports.
 import { createHash } from 'crypto'
 import httpClient from 'http'
@@ -7,6 +7,7 @@ import { MessageChannel } from 'worker_threads'
 import WebSocket from 'ws'
 import { ChannelDispatcher } from '../../src/lib/application/runtime/channelDispatcher'
 import { SchemaRouter } from '../../src/lib/application/runtime/schemaRouter'
+import { InlineSchemaDirectory } from '../../src/lib/application/runtime/inlineSchemaDirectory'
 import { DataGatewayMcpServer } from '../../src/lib/application/mcp/dataGatewayMcpServer'
 import { gatewayTools } from '../../src/lib/application/mcp/gatewayTools'
 import { ToolCatalog } from '../../src/lib/application/mcp/toolCatalog'
@@ -135,5 +136,42 @@ describe('results the transports only send, as the bytes of the schema worker (P
 		const small = await post('/execute', { query: 'Products' }, { 'accept-encoding': 'br' })
 		expect(small.headers['content-encoding']).toBeUndefined()
 		expect(JSON.parse(small.body.toString())).toEqual([{ id: 1 }])
+	})
+})
+
+describe('PF12: keep-alive and the rate limit by the client behind a proxy', () => {
+	test('the address X-Forwarded-For says, only from a trusted proxy; the keep-alive of the configuration', async () => {
+		const fixture = fakeGateway({ scoped: true })
+		const start = async (trustedProxies: string[]) => {
+			const transport = new HttpTransport({
+				port: 0, host: '127.0.0.1', basePath: '', requestBodySize: '1mb', rateLimit: { windowMs: 60000, max: 2 }, swaggerEnabled: false,
+				server: { keepAliveTimeoutMs: 65000, headersTimeoutMs: 66000 }, trustedProxies
+			}, {
+				directory: withGrants(new InlineSchemaDirectory([{ path: '', gateway: fixture.gateway, mcp: undefined as any, transports: ['http'], authenticators: { http: new BearerAuthenticator(users) } }], new FixedClock(), '9.9.9'), roles),
+				metrics: new NoMetrics(),
+				logger
+			})
+			await transport.start()
+			return transport
+		}
+		const behind = await start(['127.0.0.1'])
+		const direct = await start([])
+		try {
+			expect((behind as any).server.keepAliveTimeout).toBe(65000)
+			expect((behind as any).server.headersTimeout).toBe(66000)
+			const ping = (transport: HttpTransport, client: string) => call(`http://127.0.0.1:${transport.address!.port}`, '/version', { headers: { ...agent, 'X-Forwarded-For': client } })
+			expect((await ping(behind, '1.1.1.1')).status).toBe(200)
+			expect((await ping(behind, '1.1.1.1')).status).toBe(200)
+			expect((await ping(behind, '1.1.1.1')).status).toBe(429)
+			// another client behind the same proxy has its own limit
+			expect((await ping(behind, '2.2.2.2')).status).toBe(200)
+			// without trusted proxies the header is not believed: every request is of 127.0.0.1
+			expect((await ping(direct, '1.1.1.1')).status).toBe(200)
+			expect((await ping(direct, '2.2.2.2')).status).toBe(200)
+			expect((await ping(direct, '3.3.3.3')).status).toBe(429)
+		} finally {
+			await behind.stop()
+			await direct.stop()
+		}
 	})
 })

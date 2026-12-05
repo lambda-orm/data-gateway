@@ -11,16 +11,34 @@ describe('config reader', () => {
 		expect(warnings).toEqual([])
 		expect(config).toMatchObject({
 			orm: { workspacePath: '/workspace', schemas: [] },
-			server: { timeout: 120000, requestBodySize: '14MB', maxConcurrent: 64, maxResponseBytes: 268435456 },
+			server: {
+				timeout: 120000, requestBodySize: '14MB', maxConcurrent: 64, maxResponseBytes: 268435456,
+				compression: { enabled: true, threshold: 8192 }, keepAliveTimeout: 65000, headersTimeout: 66000
+			},
 			logger: { adapter: 'console', level: 'info' },
 			metrics: { enabled: true },
 			audit: { enabled: true, includeData: false },
 			authentication: { adapter: 'none' },
-			rateLimit: { windowMs: 30000, max: 30 },
+			rateLimit: { windowMs: 30000, max: 600 },
 			scripts: { enabled: false, maxLength: 20000, timeoutMs: 30000, maxIterations: 100000 },
 			mcp: { name: 'data-gateway', tools: { include: [], exclude: [] }, pageSize: 50, maxRows: 500 },
-			transports: { http: { port: 8080, host: '0.0.0.0', basePath: '', swagger: { enabled: true } } }
+			transports: { http: { port: 8080, host: '0.0.0.0', basePath: '', swagger: { enabled: true }, trustedProxies: [] } }
 		})
+	})
+
+	test('PF7, PF12: compression, keep-alive and the proxies the rate limit believes', () => {
+		const { config, issues } = read({
+			...base,
+			server: { compression: { enabled: false, threshold: '1KB' }, keepAliveTimeout: '120000' },
+			transports: { http: { port: 8080, trustedProxies: ['10.0.0.0/8'] }, mcpHttp: { port: 8081, trustedProxies: ['127.0.0.1'] } }
+		})
+		expect(issues).toEqual([])
+		expect(config!.server).toMatchObject({ compression: { enabled: false, threshold: 1024 }, keepAliveTimeout: 120000, headersTimeout: 121000 })
+		expect(config!.transports.http!.trustedProxies).toEqual(['10.0.0.0/8'])
+		expect(config!.transports.mcpHttp!.trustedProxies).toEqual(['127.0.0.1'])
+		expect(read({ ...base, server: { keepAliveTimeout: 60000, headersTimeout: 60000 } }).issues)
+			.toContain('server.headersTimeout (60000) must be more than server.keepAliveTimeout (60000)')
+		expect(read({ ...base, server: { compression: { threshold: 'big' } } }).issues).toContain('server.compression.threshold "big" must be a size (bytes, or like 256MB)')
 	})
 
 	test('orm.watch: on by default; false, or its scan and debounce', () => {
@@ -57,7 +75,7 @@ describe('config reader', () => {
 			const { config, warnings } = read({ ...base, transports: { http: { port: 1 }, mcpHttp: { port: 2 }, mcpWebSocket: { port: 3, maxConnections: '5' }, webSocket: { port: 4 } } })
 			expect(Object.keys(config!.transports)).toEqual(['http', 'mcpHttp', 'mcpWebSocket', 'webSocket'])
 			expect(config!.transports.webSocket).toEqual({ port: 4, host: '0.0.0.0', basePath: '', maxConnections: 100, asyncapi: { enabled: true } })
-			expect(config!.transports.mcpHttp).toEqual({ port: 2, host: '0.0.0.0', basePath: '', legacySse: true, stateful: false, maxConnections: 100 })
+			expect(config!.transports.mcpHttp).toEqual({ port: 2, host: '0.0.0.0', basePath: '', legacySse: true, stateful: false, maxConnections: 100, trustedProxies: [] })
 			expect(config!.transports.mcpWebSocket).toEqual({ port: 3, host: '0.0.0.0', basePath: '', maxConnections: 5, asyncapi: { enabled: true } })
 			expect(warnings).toEqual([])
 			expect(read({ ...base, transports: { http: { port: 1 }, mcpHttp: { port: 1 } } }).issues).toContain('transports.mcpHttp and transports.http use the same 0.0.0.0:1')

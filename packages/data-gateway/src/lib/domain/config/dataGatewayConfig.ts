@@ -201,6 +201,10 @@ export interface ServerConfig {
 	maxResponseBytes: number
 	/** The answers of http and management, compressed (br or gzip, as the client accepts) from `threshold` bytes */
 	compression: CompressionConfig
+	/** ms an idle connection of a client stays open (longer than the balancer's) */
+	keepAliveTimeout: number
+	/** ms the headers of a request may take; more than keepAliveTimeout */
+	headersTimeout: number
 }
 
 export interface CompressionConfig {
@@ -245,6 +249,8 @@ export interface TransportConfig {
 
 export interface HttpTransportConfig extends TransportConfig {
 	swagger: { enabled: boolean }
+	/** addresses or CIDR networks whose X-Forwarded-For is read (a balancer, an ingress): the rate limit by the client */
+	trustedProxies: string[]
 }
 
 export interface McpHttpTransportConfig extends TransportConfig {
@@ -254,6 +260,8 @@ export interface McpHttpTransportConfig extends TransportConfig {
 	stateful: boolean
 	/** Open SSE streams / stateful sessions */
 	maxConnections: number
+	/** addresses or CIDR networks whose X-Forwarded-For is read: the rate limit by the client */
+	trustedProxies: string[]
 }
 
 export interface McpWebSocketTransportConfig extends TransportConfig {

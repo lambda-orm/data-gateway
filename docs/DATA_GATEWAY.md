@@ -250,6 +250,7 @@ server:
   maxResponseBytes: 256MB          # 0 = sin límite
   streamThresholdBytes: 8MB        # por encima, REST responde en partes
   compression: { enabled: true, threshold: 8KB }   # br o gzip, como acepte el cliente
+  keepAliveTimeout: 65000          # más que el balanceador de adelante
 
 logger: { adapter: winston, level: info }
 metrics: { enabled: true }
@@ -319,6 +320,7 @@ transports:
 | `server.maxConcurrent` | `64` | operaciones simultáneas por esquema; por encima, `429` (§3.2); `0` = sin límite |
 | `server.requestBodySize` | `14MB` | |
 | `server.maxResponseBytes` | `256MB` | `0` = sin límite; si se supera, error `413` (§3.2) |
+| `server.keepAliveTimeout` / `server.headersTimeout` | `65000` / `keepAliveTimeout + 1000` | ms que vive una conexión ociosa de un cliente y que pueden tardar los headers de un request, en los servidores de todos los transportes: más que el balanceador de adelante (60 s en la mayoría), así es él quien cierra una conexión ociosa |
 | `server.compression.enabled` / `threshold` | `true` / `8KB` | las respuestas de la API de `http` y `management` desde ese tamaño van comprimidas (`br`, si no `gzip`, a nivel rápido, fuera del hilo del transporte) cuando el cliente manda `Accept-Encoding`; sin él, tal cual |
 | `server.streamThresholdBytes` | `8MB` | por encima, la respuesta REST va en partes (pendiente: en 3.0.0 el resultado viaja entero, transferido sin copia) |
 | `logger.adapter` / `logger.level` | `winston` / `info` | |
@@ -327,7 +329,7 @@ transports:
 | `audit.includeData` | `false` | `true` agrega los parámetros (`data`) de la operación; pueden tener datos personales |
 | `authentication` | `{ adapter: none }` | §6 |
 | `transports.<t>.authentication` | hereda `authentication` | reemplaza la global para ese transporte |
-| `rateLimit.windowMs` / `rateLimit.max` | `30000` / `30` | solo `http`; `max: 0` lo desactiva |
+| `rateLimit.windowMs` / `rateLimit.max` | `30000` / `600` | `http` y `mcpHttp`, por dirección del cliente; `max: 0` lo desactiva (hasta 8.1 el default era `30`) |
 | `scripts.*` | `enabled: false`, `20000`, `30000`, `100000` | mismos límites que hoy; el cliente puede pedir menos, nunca más |
 | `mcp.name` | `data-gateway` | |
 | `mcp.tools.include` / `exclude` | `[]` / `[]` | nombres de tools (§5.1) |
@@ -345,6 +347,7 @@ transports:
 | `transports.management.sessions.idleTimeout` / `maxLifetime` | `30m` / `12h` | cuándo vence una sesión: sin pedidos, y desde el login (§12.1) |
 | `transports.management.sessions.maxPerCredential` | `0` | sesiones a la vez por credencial; `0` = sin límite; al superarlo, el login cierra la más vieja |
 | `transports.management.sessions.store` | `auto` | `auto`: `<orm.workspacePath>/.data-gateway/state.sqlite` (compartido por las réplicas); `memory`: solo esta réplica |
+| `transports.http.trustedProxies`, `transports.mcpHttp.trustedProxies` | `[]` | IPs o redes (CIDR) de las que se lee `X-Forwarded-For` para el rate limit (un balanceador, un ingress); sin ellas, todos los clientes detrás de un proxy comparten su límite |
 | `transports.management.trustedProxies` | `[]` | IPs o redes (CIDR) de las que se lee `X-Forwarded-For` (el backend del IDE) |
 | `transports.<ws>.asyncapi.enabled` | `true` | `GET /asyncapi` y `/asyncapi.json` en `webSocket` y `mcpWebSocket` |
 

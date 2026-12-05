@@ -8,7 +8,6 @@ import http from 'http'
 import path from 'path'
 import fs from 'fs'
 import { AddressInfo } from 'net'
-import { rateLimit } from 'express-rate-limit'
 import swaggerUi from 'swagger-ui-express'
 import { DataGatewayPort, RequestContext } from '../../../application/ports/input/dataGatewayPort'
 import { SchemaDirectoryPort, ServedSchema } from '../../../application/ports/input/schemaDirectoryPort'
@@ -30,6 +29,7 @@ import { PersistAdmin } from '../../build/persist'
 import { parseSize } from '../../../domain/config/sizes'
 import { CompressionConfig, ExploreConfig } from '../../../domain/config/dataGatewayConfig'
 import { compress, encodingFor } from './compression'
+import { HttpServerTuning, rateLimitByClient, tuned } from './serverTuning'
 const YAML = require('js-yaml')
 
 export interface HttpTransportOptions {
@@ -47,6 +47,10 @@ export interface HttpTransportOptions {
 	observability?: ObservabilityInfo
 	/** the answers of the API compressed as the client accepts (server.compression); without it, never */
 	compression?: CompressionConfig
+	/** server.keepAliveTimeout / headersTimeout; without it, Node's */
+	server?: HttpServerTuning
+	/** whose X-Forwarded-For the rate limit believes */
+	trustedProxies?: string[]
 }
 
 /** What GET /observability of management tells: where a person sees the traces (observability.explore), or nothing */
@@ -116,7 +120,7 @@ export class HttpTransport implements Transport {
 
 	public async start (): Promise<void> {
 		await new Promise<void>((resolve, reject) => {
-			const server = http.createServer(this.app)
+			const server = tuned(http.createServer(this.app), this.options.server)
 			server.once('error', reject)
 			server.listen(this.options.port, this.options.host, () => {
 				server.off('error', reject)
@@ -184,7 +188,7 @@ export class HttpTransport implements Transport {
 		app.use(express.json({ limit: this.options.requestBodySize }))
 		app.use(express.urlencoded({ extended: true, limit: this.options.requestBodySize }))
 		if (this.options.rateLimit.max > 0) {
-			app.use(rateLimit({ windowMs: this.options.rateLimit.windowMs, max: this.options.rateLimit.max, standardHeaders: true, legacyHeaders: false }))
+			app.use(rateLimitByClient(this.options.rateLimit, this.options.trustedProxies))
 		}
 		app.use(this.beautify)
 		// the documentation is public (it holds no data): its "Authorize" button takes the credential

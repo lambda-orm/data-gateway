@@ -22,6 +22,11 @@ Performance (core `docs/roadmap/PERFORMANCE.md`):
   again for 60 s (by a hash of the user, the password and what is kept: another password is another entry; a wrong one
   always pays scrypt). An API key is found by its hash in an index of the keys (it was a scan of every key of every
   user), rebuilt when the users change. The sessions of `management` prepare each SQL statement once.
+- **PF12, defaults for production**: `server.keepAliveTimeout` (65 s) and `server.headersTimeout` (+1 s) for the
+  servers of every transport (Node's 5 s cut connections a balancer still used). The rate limit goes by the address of
+  the client: `transports.http.trustedProxies` / `transports.mcpHttp.trustedProxies` say whose `X-Forwarded-For` to
+  believe (behind a balancer every client shared its address). **`rateLimit.max` defaults to 600** per 30 s (it was 30:
+  one request a second per address).
 - **The frames of the channel in `process` mode** are joined once when complete, not on each chunk (quadratic with a
   large result).
 

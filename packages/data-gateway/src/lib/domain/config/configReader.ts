@@ -64,7 +64,9 @@ export class ConfigReader {
 				compression: {
 					enabled: this.bool(raw.server?.compression?.enabled, true, 'server.compression.enabled'),
 					threshold: this.size(raw.server?.compression?.threshold, 8 * 1024, 'server.compression.threshold')
-				}
+				},
+				keepAliveTimeout: this.int(raw.server?.keepAliveTimeout, 65000, 'server.keepAliveTimeout', 1000),
+				headersTimeout: 0
 			},
 			logger: this.logger(raw.logger),
 			metrics: { enabled: this.bool(raw.metrics?.enabled, true, 'metrics.enabled') },
@@ -77,7 +79,7 @@ export class ConfigReader {
 			authentication,
 			rateLimit: {
 				windowMs: this.int(raw.rateLimit?.windowMs, 30000, 'rateLimit.windowMs', 1),
-				max: this.int(raw.rateLimit?.max, 30, 'rateLimit.max', 0)
+				max: this.int(raw.rateLimit?.max, 600, 'rateLimit.max', 0)
 			},
 			scripts: {
 				enabled: this.bool(raw.scripts?.enabled, false, 'scripts.enabled'),
@@ -106,6 +108,11 @@ export class ConfigReader {
 			this.issues.push('cluster.valkey (several replicas) with the state of the gateway in SQLite: give state.source another database (PostgreSQL)')
 		}
 		// since 4.0.0 the administration is on when its transport is exposed
+		// the headers of a request may take a little more than an idle connection lives (Node's own rule)
+		config.server.headersTimeout = this.int(raw.server?.headersTimeout, config.server.keepAliveTimeout + 1000, 'server.headersTimeout', 1000)
+		if (config.server.headersTimeout <= config.server.keepAliveTimeout) {
+			this.issues.push(`server.headersTimeout (${config.server.headersTimeout}) must be more than server.keepAliveTimeout (${config.server.keepAliveTimeout})`)
+		}
 		config.admin.enabled = config.transports.management !== undefined
 		if (raw.admin?.enabled !== undefined) {
 			this.warnings.push('admin.enabled was removed in 4.0.0: ignored; the administration is on when transports.management has a port')
@@ -384,7 +391,8 @@ export class ConfigReader {
 			if (name === 'http') {
 				transports.http = {
 					...base,
-					swagger: { enabled: this.bool(section.swagger?.enabled, true, `${key}.swagger.enabled`) }
+					swagger: { enabled: this.bool(section.swagger?.enabled, true, `${key}.swagger.enabled`) },
+					trustedProxies: this.addresses(section.trustedProxies, `${key}.trustedProxies`)
 				}
 				if (section.ui !== undefined) this.warnings.push(`${key}.ui was removed in 4.0.0 (the gateway serves no UI): ignored; the UI is the data-gateway-ide, through transports.management`)
 			} else if (name === 'management') {
@@ -398,7 +406,8 @@ export class ConfigReader {
 					...base,
 					legacySse: this.bool(section.legacySse, true, `${key}.legacySse`),
 					stateful: this.bool(section.stateful, false, `${key}.stateful`),
-					maxConnections: this.int(section.maxConnections, 100, `${key}.maxConnections`, 1)
+					maxConnections: this.int(section.maxConnections, 100, `${key}.maxConnections`, 1),
+					trustedProxies: this.addresses(section.trustedProxies, `${key}.trustedProxies`)
 				}
 			} else if (name === 'webSocket') {
 				transports.webSocket = {
