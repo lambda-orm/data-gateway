@@ -58,4 +58,5 @@ packages/ide-desktop/release
 packages/client-rust/target
 packages/client-csharp/**/bin
 packages/client-csharp/**/obj
+packages/client-csharp/out
 packages/client-java/target

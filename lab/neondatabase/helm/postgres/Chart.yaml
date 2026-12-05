@@ -1,0 +1,6 @@
+apiVersion: v2
+name: postgres
+description: Postgres for the neondatabase lab, with the Job that loads Neon's employees database (PLAN.md §3.4, §3.5)
+type: application
+version: 0.1.0
+appVersion: "17"

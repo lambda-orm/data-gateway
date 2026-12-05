@@ -1,0 +1,41 @@
+# The gateway (flaviorita/data-gateway). Its configuration and its schemas are the lab's files, given with --set-file
+# (the Makefile): config=data-gateway.config.yaml, schemas.<name>=workspace/<name>/lambdaORM.yaml. What changes
+# between targets comes from the environment: the ports here, the database and the keys from existing Secrets.
+image:
+  repository: flaviorita/data-gateway
+  tag: ""                 # the appVersion of the chart
+  pullPolicy: IfNotPresent
+replicas: 1               # more: the sessions of management are not shared (PLAN.md §3.7)
+
+config: ""
+schemas: {}               # <name>: the content of its lambdaORM.yaml, mounted at /workspace/<name>/lambdaORM.yaml
+
+ports:
+  http: 9291
+  management: 9292        # the IDE only: a port of the Service, never of the ingress
+  mcpHttp: 9293
+  webSocket: 9294
+
+# variables of the configuration (data-gateway.config.yaml)
+env:
+  POSTGRES_HOST: postgres
+  POSTGRES_PORT: "5432"
+  POSTGRES_DB: neon
+  POSTGRES_USER: neon
+# Secrets whose keys become variables (POSTGRES_PASSWORD; LAB_ADMIN_KEY, LAB_READER_KEY)
+envFromSecrets: [postgres-credentials, data-gateway-keys]
+
+resources:
+  requests: { cpu: 100m, memory: 384Mi }
+  limits: { memory: 1Gi }
+
+# the REST API, MCP and WebSocket, by host (Traefik in k3s); management never
+ingress:
+  enabled: false
+  className: ""
+  host: api.neondatabase.localhost
+
+# its /metrics (on the http port, open: no key) scraped by Prometheus (Prometheus Operator: kube-prometheus-stack)
+serviceMonitor:
+  enabled: false
+  interval: 15s

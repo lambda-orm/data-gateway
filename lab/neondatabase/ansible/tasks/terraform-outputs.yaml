@@ -1,0 +1,24 @@
+# The contract with Terraform (terraform/envs/<target>/outputs.tf): the kubeconfig of the cluster and the secrets of
+# the lab, read from its state with terraform output -json
+- name: Read the outputs of terraform/envs/{{ lab_target }}
+  ansible.builtin.command: terraform -chdir={{ lab_dir }}/terraform/envs/{{ lab_target }} output -json
+  register: terraform_output
+  changed_when: false
+  no_log: true
+
+- name: Keep them as facts
+  ansible.builtin.set_fact:
+    tf: "{{ dict(outputs.keys() | zip(outputs.values() | map(attribute='value'))) }}"
+  vars:
+    outputs: "{{ terraform_output.stdout | from_json }}"
+  no_log: true
+
+- name: Check that Terraform created the target
+  ansible.builtin.assert:
+    that: tf.kubeconfig_path is defined and tf.admin_key is defined
+    fail_msg: "no outputs in terraform/envs/{{ lab_target }}: make infra TARGET={{ lab_target }} first"
+    quiet: true
+
+- name: The kubeconfig of the cluster for every task
+  ansible.builtin.set_fact:
+    kubeconfig: "{{ tf.kubeconfig_path }}"

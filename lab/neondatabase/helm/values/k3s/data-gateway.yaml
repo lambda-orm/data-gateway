@@ -1,0 +1,4 @@
+# k3s (k3d): Traefik comes with k3s; the REST API at http://api.neondatabase.localhost:8081 (8081: the load balancer
+# of k3d, terraform/envs/k3s; *.localhost is 127.0.0.1); its /metrics for Prometheus
+ingress: { enabled: true, className: traefik, host: api.neondatabase.localhost }
+serviceMonitor: { enabled: true }

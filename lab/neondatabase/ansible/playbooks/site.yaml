@@ -1,0 +1,4 @@
+# Everything after terraform apply: the Secrets, Prometheus and Grafana, and the lab (make deploy TARGET=<target>)
+- ansible.builtin.import_playbook: secrets.yaml
+- ansible.builtin.import_playbook: monitoring.yaml
+- ansible.builtin.import_playbook: deploy.yaml

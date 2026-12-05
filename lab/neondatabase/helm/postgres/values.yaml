@@ -1,0 +1,33 @@
+# Postgres of the lab: the official image, one replica with its volume. The password comes from an existing Secret
+# (created by make secrets / Ansible, never by this chart): key POSTGRES_PASSWORD.
+image: postgres:17
+database: neon
+user: neon
+existingSecret: postgres-credentials
+storage:
+  size: 2Gi
+  storageClass: ""        # the default of the cluster (local-path in k3s)
+resources:
+  requests: { cpu: 100m, memory: 256Mi }
+  limits: { memory: 1Gi }
+
+# postgres_exporter as a sidecar (port 9187) and its ServiceMonitor (Prometheus Operator: kube-prometheus-stack)
+metrics:
+  enabled: false
+  image: quay.io/prometheuscommunity/postgres-exporter:v0.21.1
+  resources:
+    requests: { cpu: 20m, memory: 32Mi }
+    limits: { memory: 128Mi }
+  serviceMonitor:
+    enabled: false
+    interval: 30s
+
+# the load of employees (scripts/seed.sh, given with --set-file seed.script=…): a Job after the install, and again with
+# make seed; it does nothing if public.lab_seed says it is already loaded
+seed:
+  enabled: true
+  script: ""
+  url: https://raw.githubusercontent.com/neondatabase/postgres-sample-dbs/main/employees.sql.gz
+  sha256: bf34eb4aa291bbb64fba291ee54979a40b497cdd749e7f69f9ed037c64af0613
+  downloadImage: curlimages/curl:8.17.0
+  activeDeadlineSeconds: 1800

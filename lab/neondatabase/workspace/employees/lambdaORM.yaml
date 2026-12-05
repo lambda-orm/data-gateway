@@ -1,0 +1,147 @@
+# The employees database of Neon (github.com/neondatabase/postgres-sample-dbs, employees.sql.gz: a pg_dump of the
+# classic MySQL "employees" sample): 300024 employees, 9 departments, 2844047 salaries, 443308 titles. Every table is
+# in the Postgres schema `employees`, reached by the connection's search_path (ORM_EMPLOYEES_CNX); the entities in
+# plural and camelCase, the tables as Neon names them. Read for the lab, so no stage `ddl` and nothing to push: the
+# database is restored from the dump (scripts/seed.sh), never created from this model.
+domain:
+  enums:
+    - name: Gender
+      values:
+        - { name: male, value: M }
+        - { name: female, value: F }
+  entities:
+    - name: Employees
+      primaryKey: [id]
+      properties:
+        - { name: id, type: integer, required: true, autoIncrement: true }   # bigint, sequence id_employee_seq
+        - { name: birthDate, type: date, required: true }
+        - { name: firstName, length: 14, required: true }
+        - { name: lastName, length: 16, required: true }
+        - { name: gender, length: 1, required: true, enum: Gender }         # enum employees.employee_gender
+        - { name: hireDate, type: date, required: true }
+    - name: Departments
+      primaryKey: [id]
+      uniqueKey: [name]
+      properties:
+        - { name: id, length: 4, required: true }                           # d001…d009
+        - { name: name, length: 40, required: true }
+    # who works (worked) in which department, and when: toDate 9999-01-01 is "still"
+    - name: DepartmentEmployees
+      primaryKey: [employeeId, departmentId]
+      properties:
+        - { name: employeeId, type: integer, required: true }
+        - { name: departmentId, length: 4, required: true }
+        - { name: fromDate, type: date, required: true }
+        - { name: toDate, type: date, required: true }
+      relations:
+        - { name: employee, from: employeeId, entity: Employees, to: id, target: departments }
+        - { name: department, from: departmentId, entity: Departments, to: id, target: employees }
+    - name: DepartmentManagers
+      primaryKey: [employeeId, departmentId]
+      properties:
+        - { name: employeeId, type: integer, required: true }
+        - { name: departmentId, length: 4, required: true }
+        - { name: fromDate, type: date, required: true }
+        - { name: toDate, type: date, required: true }
+      relations:
+        - { name: employee, from: employeeId, entity: Employees, to: id, target: managedDepartments }
+        - { name: department, from: departmentId, entity: Departments, to: id, target: managers }
+    - name: Salaries
+      primaryKey: [employeeId, fromDate]
+      properties:
+        - { name: employeeId, type: integer, required: true }
+        - { name: amount, type: integer, required: true }
+        - { name: fromDate, type: date, required: true }
+        - { name: toDate, type: date, required: true }
+      relations:
+        - { name: employee, from: employeeId, entity: Employees, to: id, target: salaries }
+    - name: Titles
+      primaryKey: [employeeId, title, fromDate]
+      properties:
+        - { name: employeeId, type: integer, required: true }
+        - { name: title, length: 50, required: true }
+        - { name: fromDate, type: date, required: true }
+        - { name: toDate, type: date }
+      relations:
+        - { name: employee, from: employeeId, entity: Employees, to: id, target: titles }
+infrastructure:
+  # what each one sees (data-gateway.config.yaml: a user has one role of a view); the role at the root of a view is
+  # employees.<view>.<role>
+  views:
+    # everything: the owner reads and writes, the reader reads
+    - name: default
+      entities:
+        - { name: "*" }
+      roles:
+        - name: owner
+          entities:
+            - { name: "*", read: true, write: true }
+        - name: reader
+          entities:
+            - { name: "*", read: true }
+    # the directory of the company: who works where and as what, without the salaries
+    - name: directory
+      entities:
+        - { name: Employees }
+        - { name: Departments }
+        - { name: DepartmentEmployees }
+        - { name: DepartmentManagers }
+        - { name: Titles }
+      roles:
+        - name: reader
+          entities:
+            - { name: Employees, read: true }
+            - { name: Departments, read: true }
+            - { name: DepartmentEmployees, read: true }
+            - { name: DepartmentManagers, read: true }
+            - { name: Titles, read: true }
+  mappings:
+    - name: employees
+      entities:
+        - name: Employees
+          mapping: employee
+          properties:
+            - { name: id, mapping: id, dbType: bigint }
+            - { name: birthDate, mapping: birth_date }
+            - { name: firstName, mapping: first_name }
+            - { name: lastName, mapping: last_name }
+            - { name: gender, mapping: gender, dbType: employees.employee_gender }
+            - { name: hireDate, mapping: hire_date }
+        - name: Departments
+          mapping: department
+          properties:
+            - { name: id, mapping: id, dbType: char(4) }
+            - { name: name, mapping: dept_name }
+        - name: DepartmentEmployees
+          mapping: department_employee
+          properties:
+            - { name: employeeId, mapping: employee_id, dbType: bigint }
+            - { name: departmentId, mapping: department_id, dbType: char(4) }
+            - { name: fromDate, mapping: from_date }
+            - { name: toDate, mapping: to_date }
+        - name: DepartmentManagers
+          mapping: department_manager
+          properties:
+            - { name: employeeId, mapping: employee_id, dbType: bigint }
+            - { name: departmentId, mapping: department_id, dbType: char(4) }
+            - { name: fromDate, mapping: from_date }
+            - { name: toDate, mapping: to_date }
+        - name: Salaries
+          mapping: salary
+          properties:
+            - { name: employeeId, mapping: employee_id, dbType: bigint }
+            - { name: amount, mapping: amount, dbType: bigint }
+            - { name: fromDate, mapping: from_date }
+            - { name: toDate, mapping: to_date }
+        - name: Titles
+          mapping: title
+          properties:
+            - { name: employeeId, mapping: employee_id, dbType: bigint }
+            - { name: fromDate, mapping: from_date }
+            - { name: toDate, mapping: to_date }
+  sources:
+    - { name: employees, dialect: PostgreSQL, mapping: employees, connection: "${ORM_EMPLOYEES_CNX}" }
+  stages:
+    - name: default
+      sources:
+        - { name: employees }

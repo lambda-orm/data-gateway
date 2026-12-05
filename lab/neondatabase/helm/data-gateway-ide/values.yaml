@@ -1,0 +1,14 @@
+# The IDE (flaviorita/data-gateway-ide): the page and its server, which proxies to the management port of the gateways
+# it may reach (DATA_GATEWAY_IDE_TARGETS). In the IDE, the connection is data-gateway:9292.
+image:
+  repository: flaviorita/data-gateway-ide
+  tag: ""                 # the appVersion of the chart
+  pullPolicy: IfNotPresent
+targets: http://data-gateway:9292
+resources:
+  requests: { cpu: 50m, memory: 64Mi }
+  limits: { memory: 256Mi }
+ingress:
+  enabled: false
+  className: ""
+  host: ide.neondatabase.localhost

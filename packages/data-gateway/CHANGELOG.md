@@ -4,6 +4,12 @@ All notable changes to this project will be documented in this file.
 
 ## Versions
 
+### 8.1.1 (2026-12-05)
+
+- With `@lambdaorm/lib` 7.0.1: the rows of an include go into their parents in linear time (a Map by the parent's
+  keys instead of a scan of every child per parent). A page of 10 000 employees with four includes (15.3 MB) went
+  from 8.4 s to 0.83 s, with the same result (the neondatabase lab).
+
 ### 8.1.0 (2026-12-04)
 
 - **`admin.model`**: the `model.ts` of each workspace (`src/node/domain`, the one of `lambdaorm build`) kept in step
