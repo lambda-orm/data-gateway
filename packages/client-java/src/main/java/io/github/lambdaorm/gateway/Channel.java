@@ -13,6 +13,11 @@ interface Channel extends AutoCloseable {
 	@Override
 	void close();
 
+	/** A transport with reads in streaming (the gateway ≥ 8.2): REST (NDJSON) and WebSocket (query.stream) */
+	interface Streamer {
+		RowStream.Source stream(ObjectNode args);
+	}
+
 	/** A transport with the notifications of the gateway: only the WebSocket (JSON-RPC) one */
 	interface Notifier {
 		AutoCloseable on(String method, Consumer<JsonNode> listener);

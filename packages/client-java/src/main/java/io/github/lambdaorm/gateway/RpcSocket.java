@@ -123,6 +123,34 @@ final class RpcSocket implements WebSocket.Listener {
 		return waiting;
 	}
 
+	/**
+	 * The id of a request to send with {@link #send(long, String, JsonNode)}, and the future of its answer; null when
+	 * the connection is closed (query.stream: its rows come in notifications with this id, listened to before it goes)
+	 */
+	Map.Entry<Long, CompletableFuture<Rpc.Message>> begin() {
+		if (closed || socket == null) return null;
+		long id = next.incrementAndGet();
+		CompletableFuture<Rpc.Message> waiting = new CompletableFuture<>();
+		pending.put(id, waiting);
+		waiting.whenComplete((r, e) -> pending.remove(id));
+		return Map.entry(id, waiting);
+	}
+
+	void send(long id, String method, JsonNode params) {
+		CompletableFuture<Rpc.Message> waiting = pending.get(id);
+		send(Rpc.request(id, method, params)).whenComplete((ws, e) -> {
+			if (e != null && waiting != null) waiting.complete(Rpc.Message.closed("the connection was closed: " + GatewayException.cause(e)));
+		});
+	}
+
+	void forget(long id) {
+		pending.remove(id);
+	}
+
+	CompletableFuture<WebSocket> notify(String method, JsonNode params) {
+		return send(Rpc.notification(method, params));
+	}
+
 	CompletableFuture<WebSocket> notify(String method) {
 		return send(Rpc.notification(method));
 	}

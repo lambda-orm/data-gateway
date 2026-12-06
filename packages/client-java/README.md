@@ -65,6 +65,7 @@ The operations block until the gateway answers (or the timeout): with virtual th
 | | |
 | --- | --- |
 | `execute(query, data, options)` → `JsonNode`, `execute(…, Product.class)`, `execute(…, new TypeReference<List<Product>>() {})` | runs a query: its rows, or what an insert, update or delete answers |
+| `stream(query, data, options)` → `RowStream` | a read in streaming (gateway ≥ 8.2, http(s) and ws(s)): `nextBatch()` / `nextBatch(type)` give its rows a batch at a time as the gateway reads them, `QueryOptions.batchSize(n)` rows each; `close()` (try-with-resources) before its end stops the read in the gateway |
 | `executeScript(script, data, options)`, `executeScript(…, type)` | a script of λORM in one transaction (the gateway needs `scripts.enabled`) |
 | `executeQueued(query, topic, data, chunk, options)` | queues a query to run in the background |
 | `plan(query, options)` | the sentences it would run, without running them |
