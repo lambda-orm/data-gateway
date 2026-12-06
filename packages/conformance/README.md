@@ -77,7 +77,15 @@ the projects of the schema, `[<namespace>.]<query>`; on MCP the tool `query_[<na
 MCP's own `ping`: `{ "message": "pong" }`), `typings` (the declarations of TypeScript of the domain, a text; REST and
 WebSocket), `schemas` (of the gateway: on a connection to its root; REST and WebSocket), `files`, `fileUpload`
 (`entity`, `property`, `name`, `type`, `size`), `fileUrl` (`entity`, `property`, `key`) (the files of a property,
-`docs/FILES_AND_PANELS.md`; REST and WebSocket).
+`docs/FILES_AND_PANELS.md`; REST and WebSocket), `stream` (`query`, `data`, `options`, `take`: below).
+
+**`stream`**, a read in streaming (gateway ≥ 8.2; REST and WebSocket, `unsupported` on MCP): the client's stream of
+batches (REST: `POST /execute` with `Accept: application/x-ndjson`; WebSocket: `query.stream`, its rows in `query.rows`
+notifications), and its result for the expectation is every row of its batches in one list. `options.batchSize` is
+the size of the batches. `take` is not sent: the runner stops iterating once it has that many rows (the client then
+stops the read in the gateway: it aborts the request, or sends `query.cancel`) and the result is the first `take`. An
+error before the first row is the error of `execute`; an error after it (REST: a last line `{"@error":…}`) has the
+same code; a stream that ends without its last line (`{"@end":…}`) is `transport`.
 
 **Expectations** (`expect`; `mcp` replaces it on the three MCP transports):
 

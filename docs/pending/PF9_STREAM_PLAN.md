@@ -48,11 +48,16 @@ tamaño.
 
 ## Clientes y conformidad
 
-1. Node: `client.stream(query, data?, options?)` → `AsyncIterable` de filas, por REST (NDJSON) y WebSocket; por MCP, un
-   error (no lo tiene). Cortar el `for await` cancela.
-2. La suite de conformidad: un caso que lee los 77 productos en lotes de 10 y compara con `execute`; uno de error antes
-   de la primera fila (una escritura).
-3. Go, Rust, C#, Java: el mismo método, en ese orden.
+Hecho:
+
+1. Node: `client.stream()` / `streamBatches()` → `AsyncIterable`; cortar el `for await` cancela.
+2. La suite de conformidad: `cases/10-stream.json` (la operación `stream`, con `take` para cortar del lado del
+   cliente): las mismas filas que `execute`, los 77 productos en lotes, cortar y seguir en la misma conexión, la vista
+   del token, un error antes de la primera fila y otro después (`maxRows`), una escritura, un `batchSize` fuera de
+   rango, MCP `unsupported`. El runner de referencia la pasa.
+3. Go (`Stream`: `Next`/`Batch`/`Decode`/`Err`/`Close`), Rust (`RowStream::next_batch`), C# (`StreamBatchesAsync`,
+   `IAsyncEnumerable`), Java (`RowStream.nextBatch`, `AutoCloseable`) y `dgw stream` (NDJSON por defecto, `--limit`):
+   todos pasan la suite (307 de 307 cada uno).
 
 ## Fuera de esto
 
