@@ -35,6 +35,18 @@ func newFakeGateway(t *testing.T) *fakeGateway {
 			_, _ = io.WriteString(w, `{"error":"AuthenticationError","message":"no credential"}`)
 			return
 		}
+		// a read in streaming: NDJSON, a row per line, its last line {"@end"} (or {"@error"} with "Many" in the query)
+		if r.URL.Path == "/northwind/execute" && strings.Contains(r.Header.Get("Accept"), "ndjson") {
+			query, _ := body["query"].(string)
+			w.Header().Set("Content-Type", "application/x-ndjson; charset=utf-8")
+			_, _ = io.WriteString(w, "{\"name\":\"Chai\",\"price\":18}\n{\"name\":\"Chang\",\"price\":19}\n{\"name\":\"Ikura\",\"price\":31}\n")
+			if strings.Contains(query, "Many") {
+				_, _ = io.WriteString(w, `{"@error":{"error":"TooManyRowsError","message":"more than 3","status":422}}`+"\n")
+				return
+			}
+			_, _ = io.WriteString(w, `{"@end":{"rows":3}}`+"\n")
+			return
+		}
 		switch r.URL.Path {
 		case "/northwind/execute":
 			query, _ := body["query"].(string)
@@ -111,6 +123,30 @@ func TestExecuteFormats(t *testing.T) {
 	_, out, _ = run(t, envOf(f), "", "x", "Products", "-o", "yaml")
 	if !strings.HasPrefix(out, "- name: Chai\n  price: 18\n  tags:\n    - tea\n") {
 		t.Fatalf("yaml: %q", out)
+	}
+}
+
+func TestStream(t *testing.T) {
+	f := newFakeGateway(t)
+	code, out, _ := run(t, envOf(f), "", "stream", "Products.map(p => [p.name, p.price])", "--batch-size", "2")
+	if code != 0 || out != "{\"name\":\"Chai\",\"price\":18}\n{\"name\":\"Chang\",\"price\":19}\n{\"name\":\"Ikura\",\"price\":31}\n" {
+		t.Fatalf("ndjson, its default: %d %q", code, out)
+	}
+	if options := f.bodies[len(f.bodies)-1]["options"].(map[string]any); options["batchSize"] != float64(2) {
+		t.Fatalf("batchSize: %v", options)
+	}
+	_, out, _ = run(t, envOf(f), "", "st", "Products", "--limit", "2", "-o", "raw")
+	if out != "Chai\t18\nChang\t19\n" {
+		t.Fatalf("raw, --limit: %q", out)
+	}
+	_, out, _ = run(t, envOf(f), "", "st", "Products", "-o", "json", "--compact")
+	if out != `[{"name":"Chai","price":18},{"name":"Chang","price":19},{"name":"Ikura","price":31}]`+"\n" {
+		t.Fatalf("json, all of them: %q", out)
+	}
+	// an error after its first rows: those rows, then the error and its exit code
+	code, out, errors := run(t, envOf(f), "", "st", "Many")
+	if code != 1 || strings.Count(out, "\n") != 3 || !strings.Contains(errors, "TooManyRowsError") {
+		t.Fatalf("%d %q %q", code, out, errors)
 	}
 }
 
