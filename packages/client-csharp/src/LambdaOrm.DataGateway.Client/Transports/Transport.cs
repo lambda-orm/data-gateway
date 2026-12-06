@@ -11,6 +11,13 @@ internal interface ITransport : IAsyncDisposable
     Task<JsonNode?> CallAsync(string operation, JsonObject args, CancellationToken cancel);
 }
 
+/// <summary>A transport with reads in streaming (the gateway ≥ 8.2): REST (NDJSON) and WebSocket (query.stream)</summary>
+internal interface IStreamer
+{
+    /// <summary>Its batches as they come; leaving the enumeration before its end stops the read in the gateway</summary>
+    IAsyncEnumerable<JsonArray> StreamAsync(JsonObject args, CancellationToken cancel);
+}
+
 /// <summary>A transport with the notifications of the gateway: only the WebSocket (JSON-RPC) one</summary>
 internal interface INotifier
 {

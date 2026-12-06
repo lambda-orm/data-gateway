@@ -56,6 +56,7 @@ threads. `data` is any object (`new { minPrice = 50 }`, a record, a dictionary, 
 | | |
 | --- | --- |
 | `ExecuteAsync(query, data, options)` → `JsonNode?`, `ExecuteAsync<T>(…)` | runs a query: its rows, or what an insert, update or delete answers |
+| `StreamBatchesAsync(query, data, options)`, `StreamAsync<T>` | a read in streaming (gateway ≥ 8.2, http(s) and ws(s)): an `IAsyncEnumerable` of its batches (or of its rows, decoded) as the gateway reads them, `QueryOptions.BatchSize` rows each; leaving the `await foreach` before its end stops the read in the gateway |
 | `ExecuteScriptAsync(script, data, options)`, `ExecuteScriptAsync<T>` | a script of λORM in one transaction (the gateway needs `scripts.enabled`) |
 | `ExecuteQueuedAsync(query, topic, data, chunk, options)` | queues a query to run in the background |
 | `PlanAsync(query, options)` | the sentences it would run, without running them |

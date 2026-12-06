@@ -151,10 +151,28 @@ internal static class Suite
     /// <summary>A value as JSON sees it, to compare it with what the case expects</summary>
     private static JsonNode? Plain(object? value) => value is null ? null : JsonSerializer.SerializeToNode(value, value.GetType(), GatewayClient.Json);
 
+    /// <summary>stream: its batches in one list; take: stop once it has that many (leaving the loop stops the read)</summary>
+    private static async Task<JsonArray> Collect(GatewayClient c, JsonObject a)
+    {
+        var take = a["take"]?.GetValue<int>();
+        var rows = new JsonArray();
+        await foreach (var batch in c.StreamBatchesAsync(S(a, "query"), a["data"], Options<QueryOptions>(a)))
+        {
+            foreach (var row in batch) rows.Add(row?.DeepClone());
+            if (take is { } t && rows.Count >= t)
+            {
+                while (rows.Count > t) rows.RemoveAt(rows.Count - 1);
+                break;
+            }
+        }
+        return rows;
+    }
+
     /// <summary>Each operation of the cases as the public API of the client does it</summary>
     private static async Task<object?> Run(GatewayClient c, string operation, JsonObject a) => operation switch
     {
         "execute" => await c.ExecuteAsync(S(a, "query"), a["data"], Options<QueryOptions>(a)),
+        "stream" => await Collect(c, a),
         "executeScript" => await c.ExecuteScriptAsync(S(a, "script"), a["data"], Options<ScriptOptions>(a)),
         "plan" => await c.PlanAsync(S(a, "query"), Options<QueryOptions>(a)),
         "metadata" => await c.MetadataAsync(S(a, "query")),

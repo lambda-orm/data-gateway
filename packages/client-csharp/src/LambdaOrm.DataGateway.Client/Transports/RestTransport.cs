@@ -6,7 +6,7 @@ using System.Text.Json.Nodes;
 namespace LambdaOrm.DataGateway.Transports;
 
 /// <summary>The REST API: each operation a request under the route of the schema</summary>
-internal sealed class RestTransport(Target target, HttpClient http) : ITransport
+internal sealed partial class RestTransport(Target target, HttpClient http) : ITransport
 {
     public Task OpenAsync(CancellationToken cancel) => Task.CompletedTask;
 

@@ -131,6 +131,32 @@ internal sealed class RpcSocket(string url) : IAsyncDisposable
         }
     }
 
+    /// <summary>
+    /// The id of a request to send with <see cref="SendRequestAsync"/>, and where its answer will come; null when the
+    /// connection is closed (query.stream: its rows come in notifications with this id, listened to before it goes)
+    /// </summary>
+    public (long Id, TaskCompletionSource<RpcMessage> Answer)? Begin()
+    {
+        if (closed || reader is null) return null;
+        var id = Interlocked.Increment(ref next);
+        var waiting = new TaskCompletionSource<RpcMessage>(TaskCreationOptions.RunContinuationsAsynchronously);
+        pending[id] = waiting;
+        return (id, waiting);
+    }
+
+    public async Task<string?> SendRequestAsync(long id, string method, JsonNode @params, CancellationToken cancel)
+    {
+        var problem = await SendAsync(new JsonObject { ["jsonrpc"] = "2.0", ["id"] = id, ["method"] = method, ["params"] = @params }, cancel)
+            .ConfigureAwait(false);
+        if (problem is not null) Forget(id);
+        return problem;
+    }
+
+    public void Forget(long id) => pending.TryRemove(id, out _);
+
+    public Task<string?> NotifyAsync(string method, JsonNode @params, CancellationToken cancel) =>
+        SendAsync(new JsonObject { ["jsonrpc"] = "2.0", ["method"] = method, ["params"] = @params }, cancel);
+
     public async Task NotifyAsync(string method, CancellationToken cancel)
     {
         var problem = await SendAsync(new JsonObject { ["jsonrpc"] = "2.0", ["method"] = method }, cancel).ConfigureAwait(false);

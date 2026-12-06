@@ -139,6 +139,7 @@ public sealed class GatewayException : Exception
             "unsubscribe" or "on" => "use a ws(s):// connection",
             "typings" or "files" or "fileUpload" or "fileUrl" => "use an http(s):// or ws(s):// connection",
             "schemas" => "use an http(s):// or ws(s):// connection to the root of the gateway",
+            "stream" => "reads in streaming need an http(s):// or ws(s):// connection",
             _ => "not on this transport",
         };
         return new(ErrorCode.Unsupported, $"{operation} is not available on {transport.Text()}: {where}") { Transport = transport, Operation = operation };
