@@ -1,10 +1,11 @@
 // Domain and application of the library without React: actions by permission, results, parameters, history, workbench.
 import { describe, expect, test, vi } from 'vitest'
 import { availability } from '../src/domain/operations'
-import { columnsOf, fromYaml, isTable, measure, toTsv, toYaml } from '../src/domain/results'
+import { columnsOf, formatDuration, fromYaml, isTable, measure, toTsv, toYaml } from '../src/domain/results'
 import { addToHistory, applySuggestion, dataFromParameters, markerFromError, parseObject } from '../src/domain/workspace'
 import { WorkbenchController } from '../src/application/workbench'
-import { HistoryPort } from '../src/application/ports'
+import { FileSink, FileSinkPort, HistoryPort } from '../src/application/ports'
+import { BrowserFileSinks } from '../src/infrastructure/browserFileSinks'
 import { RestQueryApi } from '../src/infrastructure/restQueryApi'
 import { LocalStorageHistory } from '../src/infrastructure/localStorageHistory'
 import { FakeApi, WHO_READS } from './fakes'
@@ -29,14 +30,14 @@ describe('domain', () => {
 		expect(measure('execute', rows, 12)).toMatchObject({ ok: true, rows: 2, bytes: JSON.stringify(rows).length, durationMs: 12 })
 	})
 
-	test('parameters complete the data; history keeps the newest once; markers', () => {
+	test('parameters complete the data; history keeps every execution, newest first; markers', () => {
 		expect(dataFromParameters([{ name: 'minPrice', type: 'decimal' }, { name: 'entity.name', type: 'string' }, { name: 'id', type: 'integer' }], { id: 7 }))
 			.toEqual({ id: 7, minPrice: 0, entity: { name: '' } })
 		expect(() => parseObject('[1]', 'data')).toThrow('data must be a JSON object')
 		expect(() => parseObject('{x', 'data')).toThrow(/data is not valid JSON/)
 		const a = { mode: 'query' as const, text: 'A', data: '{}', options: '{}', at: '1' }
 		const b = { ...a, text: 'B', at: '2' }
-		expect(addToHistory(addToHistory([a], b), { ...a, at: '3' }).map(e => e.text + e.at)).toEqual(['A3', 'B2'])
+		expect(addToHistory(addToHistory([a], b), { ...a, at: '3' }).map(e => e.text + e.at)).toEqual(['A3', 'B2', 'A1'])
 		expect(addToHistory([], a, 1)).toHaveLength(1)
 		expect(markerFromError('error at line 2, column 5', 'x\nOrders.nope')).toMatchObject({ startLineNumber: 2, startColumn: 5, endColumn: 12 })
 		expect(markerFromError('no position', 'a\nbc')).toMatchObject({ startLineNumber: 1, endLineNumber: 2, endColumn: 3 })
@@ -68,7 +69,12 @@ describe('workbench controller', () => {
 		wb.update({ query: 'Products.filter(p => p.price > minPrice)', data: '{"minPrice": 10}', options: '{"stage": "default"}' })
 		expect(await wb.run('execute')).toMatchObject({ ok: true, rows: 3, durationMs: 5, operation: 'execute' })
 		expect(api.calls.at(-1)).toEqual({ operation: 'execute', args: ['northwind/v1', 'Products.filter(p => p.price > minPrice)', { minPrice: 10 }, { stage: 'default' }] })
-		expect(history.saved['northwind/v1']).toEqual([expect.objectContaining({ mode: 'query', text: 'Products.filter(p => p.price > minPrice)' })])
+		expect(history.saved['northwind/v1']).toEqual([expect.objectContaining({
+			mode: 'query', text: 'Products.filter(p => p.price > minPrice)',
+			outcome: { operation: 'execute', ok: true, status: 200, durationMs: 5, rows: 3, bytes: expect.any(Number) }
+		})])
+		// never its rows
+		expect(JSON.stringify(history.saved['northwind/v1'])).not.toContain('Chai')
 		for (const op of ['plan', 'metadata', 'model', 'constraints'] as const) expect((await wb.run(op))!.ok).toBe(true)
 		expect(results).toHaveLength(5)
 		wb.update({ topic: 'jobs', chunk: '50' })
@@ -261,5 +267,178 @@ describe('reads in streaming (gateway ≥ 8.2)', () => {
 		expect(wb.getState().streaming).toBeUndefined()
 		api.stream = async () => { throw Object.assign(new Error('a stream reads'), { name: 'StreamNotSupportedError', status: 422 }) }
 		expect(await wb.run('execute')).toMatchObject({ ok: true, rows: 3 })
+	})
+
+	test('RestQueryApi.stream with lines: the text of each row as it came; the next piece waits for onRows', async () => {
+		const api = new RestQueryApi('http://gw', () => ({}), (async () => ndjson(lines + '{"@end":{"rows":25}}\n')) as any)
+		const got: unknown[] = []
+		let pending = 0
+		let overlapped = false
+		await api.stream('s', 'q', {}, undefined, async batch => {
+			if (pending++ > 0) overlapped = true
+			await new Promise(resolve => setTimeout(resolve, 2))
+			got.push(...batch)
+			pending--
+		}, undefined, true)
+		expect(got).toEqual(rows.map(r => JSON.stringify(r)))
+		expect(overlapped).toBe(false)
+	})
+})
+
+describe('save to file (JSON Lines) and the history of executions', () => {
+	/** a gateway whose stream gives n rows in batches of 10 (as text when lines), waiting for onRows */
+	const gateway = (n: number, failAt?: number) => {
+		const api = new FakeApi() as any
+		api.stream = async (_s: string, _q: string, _d: unknown, _o: unknown, onRows: (rows: unknown[], bytes: number) => unknown, signal?: AbortSignal, asLines?: boolean) => {
+			for (let i = 0; i < n; i += 10) {
+				if (signal?.aborted) throw Object.assign(new Error('aborted'), { name: 'AbortError' })
+				if (failAt !== undefined && i >= failAt) throw Object.assign(new Error('the database left'), { name: 'ConnectionError', status: 500 })
+				const batch = Array.from({ length: Math.min(10, n - i) }, (_, j) => ({ id: i + j }))
+				await onRows(asLines ? batch.map(row => JSON.stringify(row)) : batch, (i + 10) * 10)
+				await new Promise(resolve => setTimeout(resolve, 1))
+			}
+			return { rows: n, bytes: n * 10 }
+		}
+		return api
+	}
+	/** files kept in memory: what was written to each, and whether it was closed or aborted */
+	const disk = (direct = true, cancel = false) => {
+		const files: { name: string, text: string, closed: boolean, aborted: boolean }[] = []
+		const port: FileSinkPort = {
+			direct,
+			open: async (name: string) => {
+				if (cancel) return undefined
+				const file = { name, text: '', closed: false, aborted: false }
+				files.push(file)
+				const sink: FileSink = { name, write: async text => { file.text += text }, close: async () => { file.closed = true }, abort: async () => { file.aborted = true } }
+				return sink
+			}
+		}
+		return { port, files }
+	}
+	const workbench = (api: any, history = memory()) => {
+		let now = 0
+		const wb = new WorkbenchController(api, history, { schema: 'northwind/v1', whoami: WHO_READS, query: 'Products' }, undefined, () => (now += 5))
+		return wb
+	}
+
+	test('every row to the file as a line, nothing kept; the times and the file go to the history', async () => {
+		const history = memory()
+		const wb = workbench(gateway(25), history)
+		const { port, files } = disk()
+		const result = await wb.saveToFile(port, true)
+		expect(result).toMatchObject({ ok: true, rows: 25, saved: { file: expect.stringMatching(/^northwind-v1-.*\.jsonl\.gz$/), gzip: true, complete: true } })
+		expect(result!.value).toBeUndefined()
+		expect(result!.firstRowsMs).toBeGreaterThan(0)
+		expect(result!.durationMs).toBeGreaterThanOrEqual(result!.firstRowsMs!)
+		expect(files[0].closed).toBe(true)
+		expect(files[0].text.split('\n').filter(Boolean).map(line => JSON.parse(line).id)).toEqual(Array.from({ length: 25 }, (_, i) => i))
+		expect(wb.getState()).toMatchObject({ running: undefined, streaming: undefined })
+		expect(wb.getState().history[0]).toMatchObject({ text: 'Products', outcome: { ok: true, rows: 25, file: { name: files[0].name, complete: true } } })
+		expect(history.saved['northwind/v1']).toHaveLength(1)
+	})
+
+	test('without writing to the disk as it comes, it stops at the most the workbench keeps', async () => {
+		const wb = workbench(gateway(95))
+		wb.maxStreamRows = 40
+		const { port, files } = disk(false)
+		expect(await wb.saveToFile(port)).toMatchObject({ ok: true, rows: 40, stopped: 'cut', saved: { complete: false } })
+		expect(files[0].text.split('\n').filter(Boolean)).toHaveLength(40)
+		expect(files[0].closed).toBe(true)
+	})
+
+	test('an error halfway keeps the rows written (incomplete); one before any row discards the file', async () => {
+		const wb = workbench(gateway(100, 30))
+		const { port, files } = disk()
+		const result = await wb.saveToFile(port)
+		expect(result).toMatchObject({ ok: false, rows: 30, error: { name: 'ConnectionError' }, saved: { complete: false } })
+		expect(files[0]).toMatchObject({ closed: true, aborted: false })
+		expect(wb.getState().history[0].outcome).toMatchObject({ ok: false, rows: 30, error: 'ConnectionError: the database left', file: { complete: false } })
+		const early = workbench(gateway(100, 0))
+		const second = disk()
+		expect(await early.saveToFile(second.port)).toMatchObject({ ok: false, error: { name: 'ConnectionError' } })
+		expect(second.files[0]).toMatchObject({ closed: false, aborted: true })
+	})
+
+	test('stop(): the rows written until then; a cancelled dialog runs nothing', async () => {
+		const wb = workbench(gateway(10000))
+		const { port, files } = disk()
+		const running = wb.saveToFile(port)
+		await new Promise(resolve => setTimeout(resolve, 20))
+		expect(wb.getState()).toMatchObject({ running: 'execute', streaming: true, result: { saved: { file: files[0].name } } })
+		wb.stop()
+		const result = await running
+		expect(result).toMatchObject({ ok: true, stopped: 'stopped', saved: { complete: false } })
+		expect(files[0].text.split('\n').filter(Boolean)).toHaveLength(result!.rows!)
+		const cancelled = workbench(gateway(10))
+		expect(await cancelled.saveToFile(disk(true, true).port)).toBeUndefined()
+		expect(cancelled.getState().history).toEqual([])
+	})
+
+	test('a query that can\'t be streamed is saved from execute', async () => {
+		const api = gateway(0)
+		api.stream = async () => { throw Object.assign(new Error('a stream reads'), { name: 'StreamNotSupportedError', status: 422 }) }
+		const { port, files } = disk()
+		expect(await workbench(api).saveToFile(port)).toMatchObject({ ok: true, rows: 3, saved: { complete: true } })
+		expect(files[0].text.split('\n').filter(Boolean)).toHaveLength(3)
+	})
+
+	test('a failed execution goes to the history too, with its error and its time', async () => {
+		const api = new FakeApi() as any
+		api.execute = async () => { throw Object.assign(new Error('Unknown entity Nope'), { name: 'SintaxisError', status: 400 }) }
+		const wb = workbench(api)
+		wb.update({ query: 'Nope' })
+		await wb.run('execute')
+		expect(wb.getState().history[0]).toMatchObject({ text: 'Nope', outcome: { ok: false, status: 400, error: 'SintaxisError: Unknown entity Nope', durationMs: 5 } })
+	})
+
+	test('formatDuration: ms, s, min', () => {
+		expect([formatDuration(850.4), formatDuration(4620), formatDuration(45200), formatDuration(65000)]).toEqual(['850 ms', '4.62 s', '45.2 s', '1 min 05 s'])
+	})
+
+	test('BrowserFileSinks: written as it comes with the File System Access API (gzip too); cancelled; a download without it', async () => {
+		const written: Uint8Array[] = []
+		let closed = false
+		const writable = () => new (class extends WritableStream<Uint8Array> {
+			constructor () { super({ write: chunk => { written.push(typeof chunk === 'string' ? new TextEncoder().encode(chunk) : chunk) }, close: () => { closed = true } }) }
+			async write (data: Uint8Array | string) { const w = this.getWriter(); await w.write(data as any); w.releaseLock() }
+			async close () { await super.close() }
+		})()
+		let cancel = false
+		const browser: any = {
+			showSaveFilePicker: async (options: any) => {
+				if (cancel) throw Object.assign(new Error('cancelled'), { name: 'AbortError' })
+				return { name: options.suggestedName, createWritable: async () => writable() }
+			}
+		}
+		const sinks = new BrowserFileSinks(browser)
+		expect(sinks.direct).toBe(true)
+		const plain = (await sinks.open('a.jsonl', false))!
+		await plain.write('{"id":1}\n')
+		await plain.close()
+		expect(new TextDecoder().decode(written[0])).toBe('{"id":1}\n')
+		expect(closed).toBe(true)
+		written.length = 0
+		const zipped = (await sinks.open('a.jsonl.gz', true))!
+		await zipped.write('{"id":1}\n')
+		await zipped.write('{"id":2}\n')
+		await zipped.close()
+		const all = new Uint8Array(written.reduce((n, c) => n + c.length, 0))
+		written.reduce((at, c) => { all.set(c, at); return at + c.length }, 0)
+		const unzipped = await new Response(new Response(all).body!.pipeThrough(new DecompressionStream('gzip'))).text()
+		expect(unzipped).toBe('{"id":1}\n{"id":2}\n')
+		cancel = true
+		expect(await sinks.open('b.jsonl', false)).toBeUndefined()
+		// without the API: kept until the end, then downloaded
+		const clicked: string[] = []
+		const fallback = new BrowserFileSinks({
+			document: { createElement: () => ({ click () { clicked.push((this as any).download) } }) } as any,
+			URL: { createObjectURL: () => 'blob:x', revokeObjectURL: () => undefined } as any
+		})
+		expect(fallback.direct).toBe(false)
+		const download = (await fallback.open('c.jsonl', false))!
+		await download.write('{"id":1}\n')
+		await download.close()
+		expect(clicked).toEqual(['c.jsonl'])
 	})
 })

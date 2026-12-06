@@ -1,7 +1,7 @@
 import { availability, Operation, WhoAmI } from '../domain/operations'
-import { failure, measure, QueryResult, ResultError } from '../domain/results'
+import { failure, measure, outcomeOf, QueryResult, ResultError } from '../domain/results'
 import { addToHistory, dataFromParameters, EditorMarker, HistoryEntry, markerFromError, parseObject } from '../domain/workspace'
-import { HistoryPort, QueryApiPort, SchemaInfo } from './ports'
+import { FileSink, FileSinkPort, HistoryPort, QueryApiPort, SchemaInfo } from './ports'
 
 export type Mode = 'query' | 'script'
 
@@ -133,23 +133,135 @@ export class WorkbenchController {
 		if (operation === 'execute' && s.mode === 'query' && this.api.stream) {
 			try {
 				result = await this.stream(started)
-				this.remember()
 			} catch (error) {
 				result = failure(operation, errorOf(error), this.clock() - started)
 			}
 			this.set({ running: undefined, streaming: undefined, result, executions: { ...this.state.executions, [s.mode]: result } })
+			this.remember(s, result)
 			this.onResult?.(result)
 			return result
 		}
 		try {
 			const value = await this.call(operation)
 			result = measure(operation, value, this.clock() - started)
-			if (operation === 'execute' || operation === 'executeScript' || operation === 'executeQueued') this.remember()
 		} catch (error) {
 			result = failure(operation, errorOf(error), this.clock() - started)
 		}
 		const executed = operation === 'execute' || operation === 'executeScript' || operation === 'executeQueued'
 		this.set(executed ? { running: undefined, result, executions: { ...this.state.executions, [s.mode]: result } } : { running: undefined, result, inspection: result })
+		if (executed) this.remember(s, result)
+		this.onResult?.(result)
+		return result
+	}
+
+	/**
+	 * Runs the query reading it in streaming into a file the user chooses (JSON Lines: a row per line, as the gateway
+	 * sends them, never kept here). With a file written as it comes (files.direct) it has no limit; else it stops at
+	 * maxStreamRows (the file is in memory until its end). stop() ends it keeping the rows written. A file that failed
+	 * halfway is kept with its rows (the result says it is incomplete); one with no row is discarded. undefined: the
+	 * user cancelled the dialog, or it can't (no schema, running, a script, a gateway without streaming).
+	 */
+	public async saveToFile (files: FileSinkPort, gzip = false): Promise<QueryResult | undefined> {
+		const s = this.state
+		if (s.schema === undefined || s.running || s.mode !== 'query' || !this.api.stream || !this.available('execute').enabled) return undefined
+		// the local time of who saves it: 20261207-003801
+		const at = new Date(this.clock())
+		const two = (n: number) => String(n).padStart(2, '0')
+		const stamp = `${at.getFullYear()}${two(at.getMonth() + 1)}${two(at.getDate())}-${two(at.getHours())}${two(at.getMinutes())}${two(at.getSeconds())}`
+		const suggested = `${(s.schema || 'root').replace(/\//g, '-')}-${stamp}.jsonl${gzip ? '.gz' : ''}`
+		let sink: FileSink | undefined
+		try {
+			sink = await files.open(suggested, gzip)
+		} catch (error) {
+			const result = failure('execute', errorOf(error), 0)
+			this.set({ result, executions: { ...this.state.executions, query: result } })
+			return result
+		}
+		if (!sink) return undefined
+		const file = sink
+		const started = this.clock()
+		const limit = files.direct ? Number.POSITIVE_INFINITY : this.maxStreamRows
+		const options = parseObject(s.options, 'options')
+		const data = parseObject(s.data, 'data')
+		const hasOptions = Object.keys(options).length > 0
+		let rows = 0
+		let bytes = 0
+		let firstRowsMs: number | undefined
+		let stopped: 'stopped' | 'cut' | undefined
+		let shown = 0
+		const controller = new AbortController()
+		this.streamStop = why => {
+			if (stopped) return
+			stopped = why
+			controller.abort()
+		}
+		const progress = (streaming: boolean, complete = false): QueryResult => ({
+			operation: 'execute', ok: true, status: 200, durationMs: this.clock() - started, bytes, rows,
+			...(firstRowsMs !== undefined ? { firstRowsMs } : {}),
+			saved: { file: file.name, gzip, complete: complete && !stopped },
+			...(streaming ? { streaming } : {}), ...(stopped ? { stopped } : {})
+		})
+		const write = async (lines: string[]): Promise<void> => {
+			const taken = lines.length > limit - rows ? lines.slice(0, limit - rows) : lines
+			if (taken.length === 0) return
+			if (firstRowsMs === undefined) firstRowsMs = this.clock() - started
+			await file.write(taken.join('\n') + '\n')
+			rows += taken.length
+			if (rows >= limit) this.streamStop?.('cut')
+		}
+		/** a result the gateway gave whole (an older gateway, or one that can't be streamed): its rows as lines */
+		const writeValue = (value: unknown): Promise<void> => write(Array.isArray(value) ? value.map(row => JSON.stringify(row)) : [JSON.stringify(value ?? null)])
+		this.set({ running: 'execute', streaming: true, result: progress(true), executions: { ...this.state.executions, query: progress(true) } })
+		let result: QueryResult
+		try {
+			const outcome = await this.api.stream(s.schema, s.query, data, hasOptions ? options : undefined, async (lines, received) => {
+				if (stopped) return
+				bytes = received || bytes
+				await write(lines as string[])
+				const now = this.clock()
+				if (now - shown >= STREAM_REFRESH_MS) {
+					shown = now
+					const partial = progress(true)
+					this.set({ result: partial, executions: { ...this.state.executions, query: partial } })
+				}
+			}, controller.signal, true)
+			if (outcome.value !== undefined) {
+				bytes = new TextEncoder().encode(JSON.stringify(outcome.value)).length
+				await writeValue(outcome.value)
+			} else if (!stopped) bytes = outcome.bytes
+			await file.close()
+			result = progress(false, true)
+		} catch (error: any) {
+			if (stopped) {
+				await file.close().catch(() => undefined)
+				result = progress(false)
+			} else {
+				let failed: unknown = error
+				if (error?.name === 'StreamNotSupportedError') {
+					try {
+						const value = await this.call('execute')
+						bytes = new TextEncoder().encode(JSON.stringify(value ?? null)).length
+						await writeValue(value)
+						await file.close()
+						failed = undefined
+					} catch (again) { failed = again }
+				}
+				if (failed === undefined) result = progress(false, true)
+				else if (rows === 0) {
+					await file.abort().catch(() => undefined)
+					result = failure('execute', errorOf(failed), this.clock() - started)
+				} else {
+					// the rows written until the error stay in the file: the result says it is incomplete
+					await file.close().catch(() => undefined)
+					result = { ...failure('execute', errorOf(failed), this.clock() - started), rows, bytes, saved: { file: file.name, gzip, complete: false } }
+				}
+			}
+		} finally {
+			this.streamStop = undefined
+			controller.abort()
+		}
+		this.set({ running: undefined, streaming: undefined, result, executions: { ...this.state.executions, query: result } })
+		this.remember(s, result)
 		this.onResult?.(result)
 		return result
 	}
@@ -179,14 +291,17 @@ export class WorkbenchController {
 			stopped = why
 			controller.abort()
 		}
+		let firstRowsMs: number | undefined
 		const partial = (streaming: boolean): QueryResult => ({
 			operation: 'execute', ok: true, status: 200, durationMs: this.clock() - started, value: rows, bytes, rows: rows.length,
+			...(firstRowsMs !== undefined ? { firstRowsMs } : {}),
 			...(streaming ? { streaming } : {}), ...(stopped ? { stopped } : {})
 		})
 		this.set({ streaming: true })
 		try {
 			const outcome = await this.api.stream!(schema, s.query, data, hasOptions ? options : undefined, (batch, received) => {
 				if (stopped) return
+				if (firstRowsMs === undefined) firstRowsMs = this.clock() - started
 				const room = this.maxStreamRows - rows.length
 				for (let i = 0; i < batch.length && i < room; i++) rows.push(batch[i])
 				bytes = received || bytes
@@ -274,11 +389,14 @@ export class WorkbenchController {
 		return markers
 	}
 
-	private remember (): void {
-		const s = this.state
-		if (s.schema === undefined || !this.history) return
-		const entry: HistoryEntry = { mode: s.mode, text: s.mode === 'query' ? s.query : s.script, data: s.data, options: s.options, at: new Date(this.clock()).toISOString() }
-		const history = addToHistory(s.history, entry)
+	/** an execution to the history: its text, data and options as they were when it started, and how it went (no rows) */
+	private remember (s: WorkbenchState, result: QueryResult): void {
+		if (s.schema === undefined || !this.history || this.state.schema !== s.schema) return
+		const entry: HistoryEntry = {
+			mode: s.mode, text: s.mode === 'query' ? s.query : s.script, data: s.data, options: s.options,
+			at: new Date(this.clock()).toISOString(), outcome: outcomeOf(result)
+		}
+		const history = addToHistory(this.state.history, entry)
 		this.history.save(s.schema, history)
 		this.set({ history })
 	}

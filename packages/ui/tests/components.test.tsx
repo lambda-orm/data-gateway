@@ -44,6 +44,32 @@ describe('QueryWorkbench', () => {
 		await waitFor(() => expect(api.calls.filter(c => c.operation === 'execute')).toHaveLength(2))
 	})
 
+	test('save to file: the rows to a JSON Lines file; the history tab shows the execution with its times and its file', async () => {
+		const api = new FakeApi() as any
+		api.stream = async (_s: string, _q: string, _d: unknown, _o: unknown, onRows: (rows: unknown[], bytes: number) => unknown, _signal?: AbortSignal, asLines?: boolean) => {
+			const rows = [{ id: 1 }, { id: 2 }]
+			await onRows(asLines ? rows.map(r => JSON.stringify(r)) : rows, 20)
+			return { rows: 2, bytes: 20 }
+		}
+		let text = ''
+		const files = { direct: true, open: async (name: string) => ({ name: `picked-${name}`, write: async (t: string) => { text += t }, close: async () => undefined, abort: async () => undefined }) }
+		const saved: Record<string, any> = {}
+		const history = { load: (k: string) => saved[k] ?? [], save: (k: string, e: unknown) => { saved[k] = e }, clear: (k: string) => { delete saved[k] } }
+		render(<QueryWorkbench api={api} schema="northwind/v1" history={history} files={files} />)
+		await screen.findByText(/backend ·/)
+		fireEvent.change(screen.getByRole('textbox', { name: 'query' }), { target: { value: 'Products' } })
+		fireEvent.click(button('save to file…'))
+		await screen.findByText(/^Saved 2 rows to picked-northwind-v1-.*\.jsonl\.$/)
+		expect(text).toBe('{"id":1}\n{"id":2}\n')
+		fireEvent.click(button('history (1)'))
+		const table = screen.getByRole('table')
+		expect(within(table).getByText(/^picked-northwind-v1-/)).toBeTruthy()
+		fireEvent.click(within(table).getByRole('button', { name: 'Products' }))
+		expect((screen.getByRole('textbox', { name: 'query' }) as HTMLTextAreaElement).value).toBe('Products')
+		fireEvent.click(button('clear history'))
+		expect(screen.getByText('No execution yet.')).toBeTruthy()
+	})
+
 	test('actions the credential cannot use are disabled with the reason; parameters shows what λORM says and fills the data', async () => {
 		const api = new FakeApi()
 		api.who = WHO_READS
@@ -180,6 +206,18 @@ describe('ResultViewer', () => {
 		rerender(<ResultViewer result={{ ...measure('execute', rows, 3), stopped: 'cut' }} />)
 		expect(screen.getByText(/Stopped at 2 rows, the most the workbench keeps/)).toBeTruthy()
 		expect(screen.queryByText('stop')).toBeNull()
+	})
+
+	test('saved to a file: where, how many rows and the times, never a view of rows; incomplete after an error', () => {
+		const saved = { operation: 'execute' as const, ok: true, status: 200, durationMs: 4620, firstRowsMs: 54, bytes: 1000, rows: 25, saved: { file: 'e.jsonl', gzip: false, complete: true } }
+		const { rerender } = render(<ResultViewer result={saved} />)
+		expect(screen.getByText('Saved 25 rows to e.jsonl.')).toBeTruthy()
+		expect(screen.getByText('4.62 s')).toBeTruthy()
+		expect(screen.getByText('first rows 54 ms')).toBeTruthy()
+		expect(screen.queryByRole('tab', { name: 'tree' })).toBeNull()
+		rerender(<ResultViewer result={{ ...saved, ok: false, status: 500, error: { name: 'ConnectionError', message: 'gone' }, saved: { ...saved.saved, complete: false } }} />)
+		expect(screen.getByText('Incomplete: 25 rows saved to e.jsonl before the error.')).toBeTruthy()
+		expect(screen.getByRole('alert').textContent).toContain('ConnectionError')
 	})
 
 	test('no result yet; a scalar has no table', () => {

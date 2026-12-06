@@ -10,12 +10,14 @@ import { QUERYABLE_DECLARATIONS } from '../infrastructure/monaco/queryableDeclar
 const LAMBDA_FUNCTIONS = functionsOf(QUERYABLE_DECLARATIONS)
 import { ALL_OPERATIONS, Operation } from '../domain/operations'
 import { QueryResult } from '../domain/results'
-import { HistoryPort, QueryApiPort } from '../application/ports'
+import { FileSinkPort, HistoryPort, QueryApiPort } from '../application/ports'
 import { WorkbenchController } from '../application/workbench'
 import { localize, Locale, messagesOf } from '../domain/i18n'
 import { SavedQueryContent } from '../domain/savedItems'
 import { HeadersProvider, RestQueryApi } from '../infrastructure/restQueryApi'
 import { LocalStorageHistory } from '../infrastructure/localStorageHistory'
+import { BrowserFileSinks } from '../infrastructure/browserFileSinks'
+import { ExecutionHistory } from './ExecutionHistory'
 import { setSchemaTypings } from '../infrastructure/monaco/monacoSetup'
 import { CodeEditor } from './CodeEditor'
 import { OptionsForm, optionsSummary } from './OptionsForm'
@@ -61,6 +63,11 @@ export interface QueryWorkbenchProps {
 	showWho?: boolean
 	/** Language of the labels and messages (default English); the names of the actions stay the API's */
 	locale?: Locale
+	/**
+	 * Where "save to file" writes a query read in streaming (JSON Lines); by default the files of the browser. false: no
+	 * such action
+	 */
+	files?: FileSinkPort | false
 }
 
 const LABELS: Record<Operation, string> = {
@@ -70,7 +77,7 @@ const LABELS: Record<Operation, string> = {
 const NONE = '\u0000none'
 
 /** the tabs under the query: its data, its options, run and its views */
-type DockTab = 'data' | 'options' | 'execute'
+type DockTab = 'data' | 'options' | 'execute' | 'history'
 /** what the tab Execute shows: the rows of the last run, or what plan, metadata, model… answer */
 type View = 'result' | Operation
 
@@ -121,6 +128,8 @@ export const QueryWorkbench: React.FC<QueryWorkbenchProps> = props => {
 	const [dock, setDock] = useState(readDock)
 	useEffect(() => writeDock(dock), [dock])
 	const [dockTab, setDockTab] = useState<DockTab>('execute')
+	const files = useMemo(() => props.files === false ? undefined : props.files ?? new BrowserFileSinks(), [props.files])
+	const [gzip, setGzip] = useState(false)
 	const [view, setView] = useState<View>('result')
 	const root = useRef<HTMLDivElement>(null)
 	const fillHeight = useFillHeight(root)
@@ -253,6 +262,7 @@ export const QueryWorkbench: React.FC<QueryWorkbenchProps> = props => {
 					{dockTabButton('data', m.data, !emptyData(s.data))}
 					{dockTabButton('options', m.options, !summary.invalid && summary.text !== '' && s.options.trim() !== '' && s.options.trim() !== '{}')}
 					{dockTabButton('execute', m.executeTab)}
+					{props.history !== false && dockTabButton('history', `${m.history}${s.history.length > 0 ? ` (${s.history.length})` : ''}`)}
 					<span className="lw-spacer" />
 					{dock.folded && shown && <span className={shown.ok ? 'lw-ok' : 'lw-error'}>{shown.status ?? (shown.ok ? 200 : 'error')}</span>}
 					<button type="button" className="lw-icon" aria-label={dock.folded ? m.dockUnfold : m.dockFold} title={dock.folded ? m.dockUnfold : m.dockFold}
@@ -288,6 +298,17 @@ export const QueryWorkbench: React.FC<QueryWorkbenchProps> = props => {
 											</button>
 										)
 									})}
+									{files && s.mode === 'query' && api.stream && executions.includes('execute') && (() => {
+										const { enabled, reason } = controller.available('execute')
+										const disabled = !enabled || s.schema === undefined || s.running !== undefined
+										return (
+											<span className="lw-save-file">
+												<button disabled={disabled} title={enabled ? m.saveToFileHint : localize(reason, m)}
+													onClick={() => { setView('result'); controller.saveToFile(files, gzip) }}>{m.saveToFile}</button>
+												<label title=".jsonl.gz"><input type="checkbox" checked={gzip} disabled={disabled} onChange={e => setGzip(e.target.checked)} /> gzip</label>
+											</span>
+										)
+									})()}
 									<span className="lw-actions-separator" aria-hidden="true" />
 									<button aria-pressed={view === 'result'} className={view === 'result' ? 'lw-active' : ''} onClick={() => setView('result')}>result</button>
 									{views.map(operation => {
@@ -303,18 +324,11 @@ export const QueryWorkbench: React.FC<QueryWorkbenchProps> = props => {
 								<ResultViewer result={shown} maxRows={maxViewRows} locale={locale} theme={theme} culture={props.culture} fileName={shown ? `${(s.schema || 'root').replace(/\//g, '-')}-${shown.operation}` : undefined}
 									onSuggestion={s.mode === 'query' ? (name, replacement) => { controller.update({ query: applySuggestion(s.query, name, replacement) }); controller.scheduleValidation() } : undefined}
 									onStop={s.streaming ? () => controller.stop() : undefined} />
-								{view === 'result' && s.history.length > 0 && (
-									<details className="lw-history">
-										<summary>{m.history} ({s.history.length})</summary>
-										<ul>
-											{s.history.map((entry, i) => (
-												<li key={i}><button className="lw-link" onClick={() => controller.restore(entry)}>{entry.mode}: {entry.text.slice(0, 120)}</button></li>
-											))}
-										</ul>
-										<button onClick={() => controller.clearHistory()}>{m.clearHistory}</button>
-									</details>
-								)}
 							</>
+						)}
+						{dockTab === 'history' && (
+							<ExecutionHistory entries={s.history} locale={locale} onClear={() => controller.clearHistory()}
+								onRestore={entry => { controller.restore(entry); controller.scheduleValidation() }} />
 						)}
 					</div>
 				)}

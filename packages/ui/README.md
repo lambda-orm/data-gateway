@@ -39,8 +39,15 @@ import '@lambdaorm/ui/styles.css'
 
 - `api={myAdapter}` instead of `baseUrl`: anything that implements `QueryApiPort` (for example through a backend of
   your own). `RestQueryApi` is the adapter for the REST API.
-- `operations={['plan', 'execute']}` limits the actions; `history={false}` keeps no history (by default the last 30
-  queries of each schema go to `localStorage`, never credentials nor results).
+- `operations={['plan', 'execute']}` limits the actions; `history={false}` keeps no history. By default the last 100
+  executions of each schema go to `localStorage` and the **history** tab shows them: the query, data and options (to
+  load them again), when, the status or the error, the rows, the size, the total time, the time until the first rows
+  and the file it was saved to; never credentials nor rows.
+- **save to file…** (with a gateway ≥ 8.2) runs the query in streaming into a JSON Lines file (a row per line, as the
+  gateway sends them; `gzip` gives a `.jsonl.gz`), without keeping the rows. With the File System Access API (Chrome,
+  Edge, the desktop IDE) the user chooses where and the file is written as the rows come, with no limit; without it
+  (Firefox, Safari) the file is downloaded at the end, at most 100 000 rows. `files={myPort}` writes elsewhere (a
+  `FileSinkPort`); `files={false}` hides it. `WorkbenchController.saveToFile(files, gzip)` does it without React.
 - The parts are exported too: `QueryEditor`, `ScriptEditor`, `DataEditor`, `ResultViewer`, `SchemaSelector`,
   `WorkbenchController` (the state and actions, without React).
 - `locale="es"`: the labels and messages in `en`, `es`, `pt`, `fr`, `it`, `de`, `nl`, `ca`, `gl` or `eu` (`LOCALES`

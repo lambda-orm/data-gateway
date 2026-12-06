@@ -40,9 +40,11 @@ export interface QueryApiPort {
 	execute (schema: string, query: string, data?: unknown, options?: Options): Promise<unknown>
 	/**
 	 * A read in streaming (gateway ≥ 8.2, POST /execute with Accept: application/x-ndjson): its rows to onRows as they
-	 * come, with the bytes they took; signal stops it. A gateway that answers it whole (older) gives it in value.
+	 * come, with the bytes they took; signal stops it. A gateway that answers it whole (older) gives it in value. When
+	 * onRows gives a promise, the next batch is read after it (what writes them to a file holds the read). lines: the
+	 * rows as the JSON text of their line, not parsed (to write them as they came)
 	 */
-	stream? (schema: string, query: string, data: unknown, options: Options | undefined, onRows: (rows: unknown[], bytes: number) => void, signal?: AbortSignal): Promise<StreamOutcome>
+	stream? (schema: string, query: string, data: unknown, options: Options | undefined, onRows: (rows: unknown[], bytes: number) => unknown, signal?: AbortSignal, lines?: boolean): Promise<StreamOutcome>
 	executeQueued (schema: string, request: { topic: string, query: string, data?: unknown, chunk?: number, options?: Options }): Promise<unknown>
 	executeScript (schema: string, script: string, data?: unknown, options?: Options): Promise<unknown>
 	/** the queries of the projects (GET /{schema}/queries): with their signature and the entity of their rows */
@@ -509,6 +511,26 @@ export interface SessionStorePort {
 	load (): Promise<unknown>
 	/** keepalive: the page is being left (the request outlives it) */
 	save (session: unknown, options?: { keepalive?: boolean }): Promise<void>
+}
+
+/** A file being written as a result is read ("save to file"): its text in order, then close (or abort, to discard it) */
+export interface FileSink {
+	/** the name of the file, as the user chose it */
+	readonly name: string
+	write (text: string): Promise<void>
+	close (): Promise<void>
+	abort (): Promise<void>
+}
+
+/** Where a result is saved as it is read: a file the user chooses */
+export interface FileSinkPort {
+	/**
+	 * true: the file is written to the disk as the rows come, so it has no limit (the File System Access API: Chrome, Edge,
+	 * the desktop IDE); false: it is kept in memory until its end and then downloaded, so with the workbench's limit
+	 */
+	readonly direct: boolean
+	/** asks the user where (a dialog); undefined when they cancel it. gzip: compressed as it is written */
+	open (suggestedName: string, gzip: boolean): Promise<FileSink | undefined>
 }
 
 /** How a read in streaming ended: its rows and bytes; value when the gateway answered it whole (not NDJSON) */
