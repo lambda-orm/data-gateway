@@ -1,6 +1,6 @@
 # Changelog
 
-### Unreleased
+### 1.12.0 (2026-12-07)
 
 - **Save to file**: next to **run**, **save to file…** runs the query in streaming into a JSON Lines file (`.jsonl`, or
   `.jsonl.gz` with gzip), a row per line, without keeping the rows in the browser. In Chrome, Edge and the desktop IDE
