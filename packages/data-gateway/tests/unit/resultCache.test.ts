@@ -103,14 +103,14 @@ describe('execute through the cache', () => {
 		expect(orm.executed).toHaveLength(3)
 	})
 
-	test('a hit for a transport that only sends it stays JSON (PF2); for a named query, its rows', async () => {
+	test('a hit for a transport that only sends it stays JSON (PF2), a named query too (λORM keeps its maxRows, PF8)', async () => {
 		const { queries } = setup()
 		const serialized = { ...ctx(['read']), serialized: true }
 		expect(await queries.execute(serialized, { query: 'Products' })).toEqual([{ id: 1 }])
 		const hit = await queries.execute(serialized, { query: 'Products' })
 		expect(hit).toBeInstanceOf(SerializedJson)
 		expect(hit.value).toEqual([{ id: 1 }])
-		expect(await queries.execute(serialized, { query: 'Products' }, 'shop.all')).toEqual([{ id: 1 }])
+		expect((await queries.execute(serialized, { query: 'Products' }, 'shop.all')).value).toEqual([{ id: 1 }])
 		expect(await queries.execute(ctx(['read']), { query: 'Products' })).toEqual([{ id: 1 }])
 	})
 })

@@ -67,7 +67,8 @@ export const toHttpError = (error: any): HttpError => {
 	const body: HttpError['body'] = { error: name, code, message }
 	if (Array.isArray(error?.suggestions) && error.suggestions.length > 0) body.suggestions = error.suggestions
 	// what the caller needs to go on: the issues of an invalid schema, what there is now after a conflict (admin)
-	if (error?.details !== undefined && Number.isInteger(error?.status)) body.details = error.details
+	// (a λORM error that crossed the channel of a schema worker brings them already as details)
+	if (error?.details !== undefined && (Number.isInteger(error?.status) || LAMBDAORM_ERRORS[name] !== undefined)) body.details = error.details
 	const known = LAMBDAORM_ERRORS[name]?.details.filter(key => error?.[key] !== undefined)
 	if (known?.length && body.details === undefined) body.details = Object.fromEntries(known.map(key => [key, error[key]]))
 	return { status, body }

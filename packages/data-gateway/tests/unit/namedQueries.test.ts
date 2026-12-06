@@ -45,6 +45,14 @@ describe('named queries', () => {
 		const { gateway, orm } = setup({ 'Shop.productById': { maxRows: 2 }, 'Shop.renameProduct': { timeoutMs: 20 } })
 		orm.executeResult = [{ id: 1 }, { id: 2 }, { id: 3 }]
 		await expect(gateway.query(ctx(['read']), 'Shop.productById', { data: { id: 1 } })).rejects.toMatchObject({ status: 422, name: 'TooManyRowsError' })
+		// its maxRows goes to λORM (PF8), or fewer if the client asks; λORM's error is said of the query
+		expect(orm.executed.at(-1)!.options).toMatchObject({ maxRows: 2 })
+		await gateway.query(ctx(['read']), 'Shop.productById', { data: { id: 1 }, options: { maxRows: 1 } }).catch(() => undefined)
+		expect(orm.executed.at(-1)!.options).toMatchObject({ maxRows: 1 })
+		orm.executeResult = Object.assign(new Error('Products gives more than 2 rows (maxRows): filter it or ask for a page'), { name: 'TooManyRowsError', entity: 'Products', maxRows: 2 })
+		await expect(gateway.query(ctx(['read']), 'Shop.productById', { data: { id: 1 } })).rejects.toMatchObject({
+			status: 422, name: 'TooManyRowsError', message: expect.stringContaining('the query Shop.productById gives more than 2 rows'), details: { query: 'Shop.productById', maxRows: 2 }
+		})
 		orm.executeResult = 1
 		orm.executeDelayMs = 100
 		await expect(gateway.query(ctx(['read', 'write']), 'Shop.renameProduct', { data: { id: 1 } })).rejects.toMatchObject({ status: 504, message: expect.stringContaining('its timeout') })

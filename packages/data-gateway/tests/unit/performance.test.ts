@@ -217,3 +217,53 @@ describe('PF3: the workers of one schema', () => {
 		expect(members.map(m => m.terminated)).toEqual([true, true, true])
 	})
 })
+
+describe('PF8: limits before the whole result', () => {
+	const { serializeWithin } = require('../../src/lib/application/runtime/channelDispatcher')
+	const { withMaxRows } = require('../../src/lib/application/usecases/requestOptions')
+	const { toolError } = require('../../src/lib/application/mcp/resultSerializer')
+	const { toHttpError } = require('../../src/lib/domain/errors/errorStatus')
+	const text = (json: Uint8Array) => new TextDecoder().decode(json)
+
+	test('the rows serialized one by one give the bytes of JSON.stringify, in memory of their own', () => {
+		const rows = [{ id: 1, name: 'ñandú', at: new Date(0) }, undefined, () => 1, null, 'x'.repeat(70000), { deep: [{ a: [1, 2] }] }]
+		for (const value of [rows, [], [1], { not: 'rows' }, 'text', 7, null]) {
+			const json = serializeWithin(value, 10_000_000)
+			expect(text(json)).toBe(JSON.stringify(value))
+			expect(json.byteOffset).toBe(0)
+			expect(json.buffer.byteLength).toBe(json.byteLength)
+		}
+		expect(text(serializeWithin(rows, 0))).toBe(JSON.stringify(rows))
+	})
+
+	test('past maxResponseBytes: 413 where it goes past, without serializing the rest', () => {
+		let serialized = 0
+		const rows = Array.from({ length: 10000 }, (_, id) => ({ id, pad: 'x'.repeat(100), toJSON () { serialized++; return { id, pad: this.pad } } }))
+		expect(() => serializeWithin(rows, 200_000)).toThrow(expect.objectContaining({ status: 413, name: 'ResponseTooLargeError' }))
+		expect(serialized).toBeLessThan(3000)
+		expect(() => serializeWithin({ big: 'x'.repeat(300) }, 100)).toThrow(expect.objectContaining({ status: 413 }))
+	})
+
+	test('withMaxRows: the limit, or fewer if the caller asks', () => {
+		expect(withMaxRows(undefined, 100)).toEqual({ maxRows: 100 })
+		expect(withMaxRows({ stage: 's', maxRows: 10 }, 100)).toEqual({ stage: 's', maxRows: 10 })
+		expect(withMaxRows({ maxRows: 1000 }, 100)).toEqual({ maxRows: 100 })
+		expect(withMaxRows('{"maxRows":"x"}', 100)).toEqual({ maxRows: 100 })
+		const options = { maxRows: 5 }
+		expect(withMaxRows(options, undefined)).toBe(options)
+		expect(withMaxRows(options, 0)).toBe(options)
+	})
+
+	test("λORM's TooManyRowsError crosses the channel with its details, and MCP tells the model how to ask for less", async () => {
+		const tooMany = Object.assign(new Error('Employees gives more than 100 rows (maxRows): filter it or ask for a page'), { name: 'TooManyRowsError', entity: 'Employees', maxRows: 100 })
+		const response = await new ChannelDispatcher({ execute: async () => { throw tooMany } } as any, {} as any, 0, logger)
+			.dispatch({ type: 'request', id: 1, target: 'gateway', op: 'execute', args: [{ query: 'x' }], principal: { name: 'a', permissions: ['read'] }, transport: 'http', deadline: Date.now() + 1000 })
+		expect(response!.error).toMatchObject({ name: 'TooManyRowsError', details: { entity: 'Employees', maxRows: 100 } })
+		// as the edge rebuilds it
+		const edge = Object.assign(new Error(response!.error!.message), { name: response!.error!.name, details: response!.error!.details })
+		expect(toHttpError(edge)).toMatchObject({ status: 422, body: { details: { entity: 'Employees', maxRows: 100 } } })
+		const tool = toolError(tooMany)
+		expect(tool).toMatchObject({ isError: true, structuredContent: { error: 'TooManyRowsError', status: 422, details: { maxRows: 100 } } })
+		expect(tool.content[0].text).toMatch(/\.page\(1, 100\)/)
+	})
+})

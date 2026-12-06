@@ -15,6 +15,7 @@ const fromWire = (wire: WireError): Error => {
 		: Object.assign(new Error(wire.message), { name: wire.name, code: wire.code })
 	if (wire.value) error.value = wire.value
 	if (wire.suggestions) error.suggestions = wire.suggestions
+	if (wire.details !== undefined) error.details = wire.details
 	return error
 }
 

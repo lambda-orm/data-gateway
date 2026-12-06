@@ -95,8 +95,8 @@ export class QueryUseCases {
 		// a write that waits for a person: nothing runs now (docs/MUTATION_APPROVAL.md §3)
 		if (classification.writes && this.approvals?.needs(ctx)) return this.approvals.request(ctx, 'execute', query, request.data, request.options as Record<string, unknown> | undefined, named, options as Record<string, unknown>)
 		const run = () => this.orm.execute(query, request.data, options)
-		// a hit for a transport that only sends it (not a named query: its maxRows reads the rows) stays JSON (PF2)
-		if (!classification.writes) return this.cache ? this.cached(query, request.data, options, classification.entities, run, ctx.serialized === true && !named) : run()
+		// a hit for a transport that only sends it stays JSON (PF2); a named query too: λORM keeps its maxRows (PF8)
+		if (!classification.writes) return this.cache ? this.cached(query, request.data, options, classification.entities, run, ctx.serialized === true) : run()
 		return this.auditor.track(ctx, {
 			operation: 'execute',
 			actions: classification.actions,

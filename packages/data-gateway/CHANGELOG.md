@@ -13,6 +13,13 @@ pools in SQL Server and Oracle), includes in parallel, faster parsers, bulk inse
 - **The `maxRows` of a role holds for every read** (λORM 7.1, PF8; before, only across sources): the database brings at
   most `maxRows + 1` rows and one more is **`422 TooManyRowsError`** (`details: { entity, maxRows }`), never a cut in
   silence. A read of such a role that answered every row now answers 422: ask for a page (`.page(1, n)`).
+- The `maxRows` of a named query goes to λORM (PF8): the database brings at most `maxRows + 1` rows instead of all of
+  them to be counted; its 422 `TooManyRowsError` names the query (`details: { query, maxRows }`). A named query is now
+  sent as the worker's bytes too (PF2).
+- `server.maxResponseBytes` is checked while a result is serialized, row by row: a result too large is 413 where it
+  goes past the limit, before the whole JSON exists (PF8).
+- The `details` of an error of λORM (`AuthorizationError`, `ViewError`, `TooManyRowsError`…) are kept across the
+  channel to the schema worker: before, the answer of a request that ran in a worker lost them.
 - MongoDB: λORM's `stage push` creates the index of the primary key (`<collection>_PK`); a collection created before
   needs it once: `db.<collection>.createIndex({ <key>: 1 }, { name: '<collection>_PK', unique: true })`.
 
