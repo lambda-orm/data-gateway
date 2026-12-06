@@ -3,6 +3,7 @@
 mod mcp;
 mod rest;
 mod socket;
+pub(crate) mod stream;
 
 use std::future::Future;
 use std::sync::Arc;
@@ -106,6 +107,28 @@ impl Channel {
             Channel::WebSocket(t) => t.call(operation, a).await,
             Channel::Mcp(t) => t.call(operation, a).await,
         }
+    }
+
+    /// A read in streaming: REST (NDJSON) and WebSocket (query.stream)
+    pub async fn stream(&self, params: Value) -> Result<stream::Rows> {
+        match self {
+            Channel::Rest(t) => t.stream(params).await,
+            Channel::WebSocket(t) => t.stream(params).await,
+            Channel::Mcp(t) => Err(Error::unsupported(t.transport(), "stream")),
+        }
+    }
+
+    /// Stops a read in streaming of the WebSocket: query.cancel, and its listener off
+    pub async fn cancel_stream(&self, id: i64, key: usize) {
+        if let Channel::WebSocket(t) = self {
+            t.socket.off("query.rows", key);
+            t.socket.forget(id);
+            let _ = t.socket.notify_with("query.cancel", serde_json::json!({ "id": id })).await;
+        }
+    }
+
+    pub fn stream_ended(&self, key: usize) {
+        self.off("query.rows", key)
     }
 
     /// Listens to a notification: only the WebSocket (JSON-RPC) transport has them
