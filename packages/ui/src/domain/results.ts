@@ -28,6 +28,10 @@ export interface QueryResult {
 	bytes: number
 	/** Rows, when the value is a list */
 	rows?: number
+	/** a read in streaming still coming (its rows so far) */
+	streaming?: boolean
+	/** it stopped before its end: by who ran it (stopped), or at the most rows the workbench keeps (cut) */
+	stopped?: 'stopped' | 'cut'
 }
 
 export const toJson = (value: unknown): string => JSON.stringify(value === undefined ? null : value, null, 2)

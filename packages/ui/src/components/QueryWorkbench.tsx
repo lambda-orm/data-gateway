@@ -301,7 +301,8 @@ export const QueryWorkbench: React.FC<QueryWorkbenchProps> = props => {
 									})}
 								</div>
 								<ResultViewer result={shown} maxRows={maxViewRows} locale={locale} theme={theme} culture={props.culture} fileName={shown ? `${(s.schema || 'root').replace(/\//g, '-')}-${shown.operation}` : undefined}
-									onSuggestion={s.mode === 'query' ? (name, replacement) => { controller.update({ query: applySuggestion(s.query, name, replacement) }); controller.scheduleValidation() } : undefined} />
+									onSuggestion={s.mode === 'query' ? (name, replacement) => { controller.update({ query: applySuggestion(s.query, name, replacement) }); controller.scheduleValidation() } : undefined}
+									onStop={s.streaming ? () => controller.stop() : undefined} />
 								{view === 'result' && s.history.length > 0 && (
 									<details className="lw-history">
 										<summary>{m.history} ({s.history.length})</summary>

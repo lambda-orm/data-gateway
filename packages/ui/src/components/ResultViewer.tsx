@@ -8,8 +8,12 @@ export type View = 'tree' | 'table' | 'json' | 'yaml'
 
 export interface ResultViewerProps {
 	result?: QueryResult
-	/** Rows shown in the tree and the table (the download has all of them) */
+	/** Rows shown in the tree (the table shows all of them, drawing only those in sight; the download has all) */
 	maxRows?: number
+	/** the largest result (its bytes) shown as text in the json and yaml views: past it, export it */
+	maxTextBytes?: number
+	/** a read in streaming is running: a button stops it */
+	onStop?: () => void
 	/** File name of the downloads, without extension */
 	fileName?: string
 	/** Language of the labels (default English) */
@@ -72,6 +76,39 @@ const ExportMenu: React.FC<{ label: string, formats: { format: Format, label: st
 	)
 }
 
+/** the height of a row of the table that draws only the rows in sight: one line each */
+const ROW_HEIGHT = 26
+/** the rows drawn above and below those in sight, so a scroll doesn't show them empty */
+const OVERSCAN = 15
+
+/**
+ * A large table (thousands of rows, a read in streaming): all its rows can be scrolled, only those in sight are drawn
+ * (a row before them and one after take the place of the rest). Its columns, those of its first 1 000 rows.
+ */
+const VirtualTable: React.FC<{ rows: Record<string, unknown>[], count: number, culture?: string }> = ({ rows, count, culture }) => {
+	const [top, setTop] = useState(0)
+	const height = Math.max(200, Math.min(600, Math.round((typeof window === 'undefined' ? 800 : window.innerHeight) * 0.6)))
+	// the rows of a stream grow in place: count says when
+	const columns = useMemo(() => columnsOf(rows.slice(0, 1000)), [rows, Math.min(count, 1000)])
+	const first = Math.max(0, Math.floor(top / ROW_HEIGHT) - OVERSCAN)
+	const last = Math.min(count, Math.ceil((top + height) / ROW_HEIGHT) + OVERSCAN)
+	const cell = (value: unknown) => formatValue(value, culture) ?? cellText(value)
+	return (
+		<div className="lw-table-scroll" style={{ maxHeight: height }} onScroll={e => setTop(e.currentTarget.scrollTop)}>
+			<table className="lw-table lw-vtable">
+				<thead><tr>{columns.map(c => <th key={c}>{c}</th>)}</tr></thead>
+				<tbody>
+					{first > 0 && <tr aria-hidden="true" style={{ height: first * ROW_HEIGHT }} />}
+					{rows.slice(first, last).map((row, i) => (
+						<tr key={first + i} style={{ height: ROW_HEIGHT }}>{columns.map(c => <td key={c} title={cellText(row[c])}>{cell(row[c])}</td>)}</tr>
+					))}
+					{last < count && <tr aria-hidden="true" style={{ height: (count - last) * ROW_HEIGHT }} />}
+				</tbody>
+			</table>
+		</div>
+	)
+}
+
 const Tree: React.FC<{ value: unknown, name?: string, depth?: number, culture?: string }> = ({ value, name, depth = 0, culture }) => {
 	const label = name !== undefined ? <span className="lw-key">{name}: </span> : null
 	if (value === null || typeof value !== 'object') {
@@ -90,15 +127,17 @@ const Tree: React.FC<{ value: unknown, name?: string, depth?: number, culture?: 
 }
 
 /** The result of an action: tree, table, JSON and YAML views, copy and download, status / time / rows / size */
-export const ResultViewer: React.FC<ResultViewerProps> = ({ result, maxRows = 200, fileName = 'result', locale, initialView = 'tree', onSuggestion, theme = 'light', culture }) => {
+export const ResultViewer: React.FC<ResultViewerProps> = ({ result, maxRows = 200, maxTextBytes = 10 * 1024 * 1024, fileName = 'result', locale, initialView = 'tree', onSuggestion, theme = 'light', culture, onStop }) => {
 	const m = messagesOf(locale)
 	const [copied, setCopied] = useState(false)
 	useEffect(() => { if (!copied) return; const timer = setTimeout(() => setCopied(false), 1500); return () => clearTimeout(timer) }, [copied])
 	const table = result?.ok && isTable(result.value)
 	const [chosen, setView] = useState<View>(initialView)
 	const view: View = chosen === 'table' && !table ? 'tree' : chosen
-	const json = useMemo(() => result?.ok ? toJson(result.value) : '', [result])
-	const yaml = useMemo(() => result?.ok && view === 'yaml' ? toYaml(result.value) : '', [result, view])
+	// the text of a large result only when it is asked for, and not past maxTextBytes (the views of text would hang)
+	const tooLarge = !!result?.ok && result.bytes > maxTextBytes
+	const json = useMemo(() => result?.ok && view === 'json' && !tooLarge && !result.streaming ? toJson(result.value) : '', [result, view, tooLarge])
+	const yaml = useMemo(() => result?.ok && view === 'yaml' && !tooLarge && !result.streaming ? toYaml(result.value) : '', [result, view, tooLarge])
 	if (!result) return <div className="lw-result lw-empty">{m.runToSee}</div>
 	const meta = (
 		<div className="lw-meta" role="status">
@@ -107,6 +146,8 @@ export const ResultViewer: React.FC<ResultViewerProps> = ({ result, maxRows = 20
 			<span>{Math.round(result.durationMs)} ms</span>
 			{result.rows !== undefined && <span>{format(m.rows, { n: result.rows })}</span>}
 			{result.ok && <span>{formatBytes(result.bytes)}</span>}
+			{result.streaming && <span className="lw-muted">{format(m.reading, { n: result.rows ?? 0 })}</span>}
+			{result.streaming && onStop && <button onClick={onStop}>{m.stop}</button>}
 		</div>
 	)
 	if (!result.ok) {
@@ -152,21 +193,25 @@ export const ResultViewer: React.FC<ResultViewerProps> = ({ result, maxRows = 20
 				))}
 				<span className="lw-spacer" />
 				<button className="lw-icon" aria-label={copied ? m.copied : m.copy} title={copied ? m.copied : m.copy}
-					onClick={() => navigator.clipboard?.writeText(view === 'yaml' ? yaml : view === 'table' ? toTsv(value) : json).then(() => setCopied(true), () => undefined)}>
+					onClick={() => navigator.clipboard?.writeText(view === 'yaml' ? toYaml(value) : view === 'table' ? toTsv(value) : toJson(value)).then(() => setCopied(true), () => undefined)}>
 					{copied ? <CheckIcon /> : <CopyIcon />}
 				</button>
 				<ExportMenu label={m.export}
 					formats={[{ format: 'json', label: 'JSON' }, { format: 'yaml', label: 'YAML' }, { format: 'tsv', label: m.tsv }]}
 					onChoose={format => {
-						if (format === 'json') download(json, `${fileName}.json`, 'application/json')
+						if (format === 'json') download(toJson(value), `${fileName}.json`, 'application/json')
 						else if (format === 'yaml') download(toYaml(value), `${fileName}.yaml`, 'application/yaml')
 						else download(toTsv(value), `${fileName}.txt`, 'text/tab-separated-values')
 					}} />
 			</div>
-			{cut && (view === 'tree' || view === 'table') && <div className="lw-notice">{format(m.showing, { shown: maxRows, total: (value as unknown[]).length })}</div>}
+			{result.stopped === 'stopped' && <div className="lw-notice">{format(m.stoppedAt, { n: result.rows ?? 0 })}</div>}
+			{result.stopped === 'cut' && <div className="lw-notice">{format(m.cutAt, { n: result.rows ?? 0 })}</div>}
+			{cut && view === 'tree' && <div className="lw-notice">{format(m.showing, { shown: maxRows, total: (value as unknown[]).length })}</div>}
+			{tooLarge && (view === 'json' || view === 'yaml') && <div className="lw-notice">{format(m.tooLargeToShow, { size: formatBytes(result.bytes) })}</div>}
 			<div className="lw-view">
 				{view === 'tree' && <Tree value={shown} culture={culture} />}
-				{view === 'table' && table && (
+				{view === 'table' && table && cut && <VirtualTable rows={value as Record<string, unknown>[]} count={(value as unknown[]).length} culture={culture} />}
+				{view === 'table' && table && !cut && (
 					<table className="lw-table">
 						<thead><tr>{columnsOf(shown as Record<string, unknown>[]).map(c => <th key={c}>{c}</th>)}</tr></thead>
 						<tbody>
@@ -176,7 +221,7 @@ export const ResultViewer: React.FC<ResultViewerProps> = ({ result, maxRows = 20
 						</tbody>
 					</table>
 				)}
-				{(view === 'json' || view === 'yaml') && (
+				{(view === 'json' || view === 'yaml') && !tooLarge && !result.streaming && (
 					// in Monaco, read only: colors, folding, search; as tall as the text (up to 600 px)
 					<CodeEditor key={view} ariaLabel={`result ${view}`} language={view} readOnly theme={theme} value={view === 'json' ? json : yaml} onChange={() => undefined}
 						height={Math.max(120, Math.min(Math.round((typeof window === 'undefined' ? 800 : window.innerHeight) * 0.75), (view === 'json' ? json : yaml).split('\n').length * 19 + 12))} />

@@ -38,6 +38,11 @@ export interface QueryApiPort {
 	parameters (schema: string, query: string): Promise<QueryParameter[]>
 	constraints (schema: string, query: string): Promise<unknown>
 	execute (schema: string, query: string, data?: unknown, options?: Options): Promise<unknown>
+	/**
+	 * A read in streaming (gateway ≥ 8.2, POST /execute with Accept: application/x-ndjson): its rows to onRows as they
+	 * come, with the bytes they took; signal stops it. A gateway that answers it whole (older) gives it in value.
+	 */
+	stream? (schema: string, query: string, data: unknown, options: Options | undefined, onRows: (rows: unknown[], bytes: number) => void, signal?: AbortSignal): Promise<StreamOutcome>
 	executeQueued (schema: string, request: { topic: string, query: string, data?: unknown, chunk?: number, options?: Options }): Promise<unknown>
 	executeScript (schema: string, script: string, data?: unknown, options?: Options): Promise<unknown>
 	/** the queries of the projects (GET /{schema}/queries): with their signature and the entity of their rows */
@@ -506,3 +511,9 @@ export interface SessionStorePort {
 	save (session: unknown, options?: { keepalive?: boolean }): Promise<void>
 }
 
+/** How a read in streaming ended: its rows and bytes; value when the gateway answered it whole (not NDJSON) */
+export interface StreamOutcome {
+	rows: number
+	bytes: number
+	value?: unknown
+}
