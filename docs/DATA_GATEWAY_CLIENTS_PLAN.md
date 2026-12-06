@@ -98,6 +98,7 @@ es la misma.
 | Operación | Argumentos | REST | WebSocket (JSON-RPC) | MCP (tool) |
 | --- | --- | --- | --- | --- |
 | `execute` | `query`, `data?`, `options?` | `POST /execute` | `query.execute` | `orm_execute` |
+| `stream` | `query`, `data?`, `options?` (`batchSize`) | `POST /execute` con `Accept: application/x-ndjson` | `query.stream` (filas en `query.rows`), `query.cancel` | no (`unsupported`) |
 | `executeScript` | `script`, `data?`, `options?` | `POST /script` | `query.executeScript` | `orm_execute_script` |
 | `executeQueued` | `query`, `topic`, `data?`, `chunk?`, `options?` | `POST /execute-queued` | `query.executeQueued` | `orm_execute_queued` |
 | `plan` | `query`, `options?` | `POST /plan` | `query.plan` | `orm_plan` |

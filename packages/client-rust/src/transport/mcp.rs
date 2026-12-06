@@ -32,6 +32,12 @@ pub(crate) struct Mcp {
     channel: McpChannel,
 }
 
+impl Mcp {
+    pub fn transport(&self) -> crate::connection::Transport {
+        self.target.transport
+    }
+}
+
 enum McpChannel {
     Http(StreamableHttp),
     Sse(Sse),

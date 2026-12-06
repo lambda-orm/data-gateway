@@ -32,6 +32,9 @@ public record QueryOptions
 
     /// <summary>A read keeps the properties whose value is <c>""</c> or <c>[]</c> (an include without rows).</summary>
     public bool? IncludeEmpty { get; init; }
+
+    /// <summary>Only for a read in streaming: the rows of each batch (1 to 10 000; the gateway's default when null).</summary>
+    public int? BatchSize { get; init; }
 }
 
 /// <summary>The options of a script: those of a query, and its limits.</summary>

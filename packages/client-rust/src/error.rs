@@ -161,6 +161,7 @@ impl Error {
             "unsubscribe" | "on" => "use a ws(s):// connection",
             "typings" | "files" | "fileUpload" | "fileUrl" => "use an http(s):// or ws(s):// connection",
             "schemas" => "use an http(s):// or ws(s):// connection to the root of the gateway",
+            "stream" => "reads in streaming need an http(s):// or ws(s):// connection",
             _ => "not on this transport",
         };
         let mut e = Error::new(ErrorCode::Unsupported, format!("{operation} is not available on {transport}: {where_}")).on(transport);

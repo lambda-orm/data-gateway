@@ -3,7 +3,7 @@
 import { connect, DataGatewayClient, GatewayError } from '../src/lib'
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore the runner of the suite is plain JavaScript
-import { CONNECTIONS, check, credentialOf, expectationOf, loadCases, resolve, rootOf, stepsOf } from '../../conformance/runner/index.mjs'
+import { CONNECTIONS, check, collect, credentialOf, expectationOf, loadCases, resolve, rootOf, stepsOf } from '../../conformance/runner/index.mjs'
 
 type Args = Record<string, any>
 /** each operation of the cases as the public API of the client does it */
@@ -41,7 +41,9 @@ const OPERATIONS: Record<string, (c: DataGatewayClient, a: Args) => Promise<unkn
 	typings: c => c.schema.typings(),
 	files: c => c.files.list(),
 	fileUpload: (c, a) => c.files.upload(a.entity, a.property, { name: a.name, type: a.type, size: a.size }),
-	fileUrl: (c, a) => c.files.url(a.entity, a.property, a.key)
+	fileUrl: (c, a) => c.files.url(a.entity, a.property, a.key),
+	// its batches in one list; take: stop once it has that many (the client stops the read in the gateway)
+	stream: (c, a) => collect(c.streamBatches(a.query, a.data, a.options), a.take)
 }
 
 const main = async (): Promise<void> => {

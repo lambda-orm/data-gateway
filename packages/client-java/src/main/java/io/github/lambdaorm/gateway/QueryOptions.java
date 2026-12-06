@@ -24,6 +24,7 @@ public class QueryOptions {
 	Integer maxRows;
 	Boolean includeNull;
 	Boolean includeEmpty;
+	Integer batchSize;
 
 	/** No options: those of the connection. */
 	public QueryOptions() {
@@ -38,6 +39,7 @@ public class QueryOptions {
 		other.maxRows = maxRows;
 		other.includeNull = includeNull;
 		other.includeEmpty = includeEmpty;
+		other.batchSize = batchSize;
 		return other;
 	}
 
@@ -119,6 +121,16 @@ public class QueryOptions {
 	 */
 	public QueryOptions includeEmpty(boolean includeEmpty) {
 		this.includeEmpty = includeEmpty;
+		return this;
+	}
+
+	/**
+	 * @param batchSize only for {@link GatewayClient#stream}: the rows of each batch (1 to 10 000; the gateway's default
+	 *     when not given)
+	 * @return this
+	 */
+	public QueryOptions batchSize(int batchSize) {
+		this.batchSize = batchSize;
 		return this;
 	}
 }

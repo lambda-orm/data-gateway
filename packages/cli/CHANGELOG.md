@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- `dgw stream <query>` (`st`): a read in streaming (Data Gateway ≥ 8.2, the Go client's `Stream`), its rows written
+  as the gateway reads them, one per line with `-o ndjson` (its default) or `raw`; `json`, `yaml` and `table` wait for
+  all of them. `--batch-size`, `--max-rows`, and `--limit`, which stops the read in the gateway. An error after the
+  first rows comes after them, with its exit code.
+
 ## 0.1.1 (2026-12-04)
 
 - `go install github.com/lambda-orm/data-gateway-cli/cmd/dgw@v0.1.1` works: the `go.sum` has the Go client 0.4.0

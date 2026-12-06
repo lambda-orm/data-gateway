@@ -143,11 +143,29 @@ fn plain(v: impl serde::Serialize) -> Value {
     serde_json::to_value(v).unwrap()
 }
 
+/// stream: its batches in one list; take: stop once it has that many (dropping the stream stops the read)
+async fn collect(c: &Client, query: &str, data: Value, options: Option<QueryOptions>, take: Option<u64>) -> Result<Value, Error> {
+    let mut stream = c.stream(query, data, options.as_ref()).await?;
+    let mut rows = Vec::new();
+    while let Some(batch) = stream.next_batch().await? {
+        rows.extend(batch);
+        if let Some(take) = take {
+            if rows.len() as u64 >= take {
+                rows.truncate(take as usize);
+                stream.close().await;
+                return Ok(Value::Array(rows));
+            }
+        }
+    }
+    Ok(Value::Array(rows))
+}
+
 /// Each operation of the cases as the public API of the client does it
 async fn run(c: &Client, operation: &str, a: &Value) -> Option<Result<Value, Error>> {
     let data = a.get("data").cloned().unwrap_or(Value::Null);
     Some(match operation {
         "execute" => c.execute(s(a, "query"), data, options::<QueryOptions>(a).as_ref()).await,
+        "stream" => collect(c, s(a, "query"), data, options::<QueryOptions>(a), a.get("take").and_then(Value::as_u64)).await,
         "executeScript" => c.execute_script(s(a, "script"), data, options::<ScriptOptions>(a).as_ref()).await,
         "plan" => c.plan(s(a, "query"), options::<QueryOptions>(a).as_ref()).await.map(plain),
         "metadata" => c.metadata(s(a, "query")).await.map(plain),

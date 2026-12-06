@@ -134,11 +134,28 @@ public final class Conformance {
 		return value == null ? NullNode.getInstance() : Json.MAPPER.valueToTree(value);
 	}
 
+	/** stream: its batches in one list; take: stop once it has that many (closing it stops the read in the gateway) */
+	private static JsonNode collect(GatewayClient c, JsonNode a) {
+		int take = a.path("take").asInt(-1);
+		ArrayNode rows = Json.MAPPER.createArrayNode();
+		try (RowStream stream = c.stream(s(a, "query"), a.get("data"), options(a, QueryOptions.class))) {
+			for (ArrayNode batch = stream.nextBatch(); batch != null; batch = stream.nextBatch()) {
+				rows.addAll(batch);
+				if (take >= 0 && rows.size() >= take) {
+					while (rows.size() > take) rows.remove(rows.size() - 1);
+					break;
+				}
+			}
+		}
+		return rows;
+	}
+
 	/** Each operation of the cases as the public API of the client does it */
 	private static Object run(GatewayClient c, String operation, JsonNode a) {
 		JsonNode data = a.get("data");
 		return switch (operation) {
 			case "execute" -> c.execute(s(a, "query"), data, options(a, QueryOptions.class));
+			case "stream" -> collect(c, a);
 			case "executeScript" -> c.executeScript(s(a, "script"), data, options(a, ScriptOptions.class));
 			case "plan" -> c.plan(s(a, "query"), options(a, QueryOptions.class));
 			case "metadata" -> c.metadata(s(a, "query"));

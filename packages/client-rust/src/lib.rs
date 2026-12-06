@@ -41,6 +41,7 @@ mod client;
 mod connection;
 mod error;
 mod operations;
+mod stream;
 mod transport;
 
 pub use client::{
@@ -50,6 +51,7 @@ pub use client::{
 };
 pub use connection::{Options, TokenFn, TokenFuture, Transport, DEFAULT_TIMEOUT};
 pub use error::{Error, ErrorCode, Result, Suggestion};
+pub use stream::RowStream;
 
 /// The version of this client.
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");

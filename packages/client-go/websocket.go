@@ -58,6 +58,17 @@ func (w *webSocketTransport) call(ctx context.Context, operation string, a args)
 		return nil, failed(ctx, w.target, operation, to.method, err)
 	}
 	if message.Error != nil {
+		return nil, rpcFailure(message)
+	}
+	if len(message.Result) == 0 {
+		return json.RawMessage("null"), nil
+	}
+	return message.Result, nil
+}
+
+// rpcFailure is the *Error of an answer of JSON-RPC with an error
+func rpcFailure(message rpcMessage) error {
+	{
 		var data struct {
 			Status      int          `json:"status"`
 			Name        string       `json:"name"`
@@ -68,7 +79,7 @@ func (w *webSocketTransport) call(ctx context.Context, operation string, a args)
 			_ = json.Unmarshal(message.Error.Data, &data)
 		}
 		if message.Error.Code == closedCode && data.Status == 0 {
-			return nil, transportError(TransportWebSocket, message.Error.Message, nil)
+			return transportError(TransportWebSocket, message.Error.Message, nil)
 		}
 		// a JSON-RPC error of its own (an unknown method, invalid params) has no status: the gateway's codes say which
 		status := data.Status
@@ -82,12 +93,8 @@ func (w *webSocketTransport) call(ctx context.Context, operation string, a args)
 				status = 500
 			}
 		}
-		return nil, gatewayError(TransportWebSocket, answer{status: status, name: data.Name, dbCode: data.Code, message: message.Error.Message, suggestions: data.Suggestions})
+		return gatewayError(TransportWebSocket, answer{status: status, name: data.Name, dbCode: data.Code, message: message.Error.Message, suggestions: data.Suggestions})
 	}
-	if len(message.Result) == 0 {
-		return json.RawMessage("null"), nil
-	}
-	return message.Result, nil
 }
 
 func (w *webSocketTransport) on(method string, listener func(json.RawMessage)) func() {

@@ -37,6 +37,9 @@ pub struct QueryOptions {
     /// A read keeps the properties whose value is `""` or `[]` (an include without rows)
     #[serde(skip_serializing_if = "Option::is_none")]
     pub include_empty: Option<bool>,
+    /// Only for [`Client::stream`]: the rows of each batch (1 to 10 000; the gateway's default when none)
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub batch_size: Option<u32>,
 }
 
 /// The options of a script: those of a query, and its limits.
@@ -350,7 +353,11 @@ impl Client {
         options
     }
 
-    fn query_options(&self, options: Option<&QueryOptions>) -> Result<Value> {
+    pub(crate) fn channel(&self) -> &Channel {
+        &self.shared.channel
+    }
+
+    pub(crate) fn query_options(&self, options: Option<&QueryOptions>) -> Result<Value> {
         Ok(self.options(options.map(|o| to_value(o, "the options")).transpose()?))
     }
 

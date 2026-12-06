@@ -14,6 +14,37 @@ pub(crate) struct Rest {
 }
 
 impl Rest {
+    /// POST /execute with Accept: application/x-ndjson: within the timeout of the connection, its headers; then its
+    /// rows as they come
+    pub async fn stream(&self, body: Value) -> Result<super::stream::Rows> {
+        let url = format!("{}/execute", self.target.url);
+        let response = within(&self.target, "stream", async {
+            let mut request = self.http.post(&url).header("Accept", "application/x-ndjson").header("Content-Type", "application/json");
+            for (name, value) in self.target.headers_now().await? {
+                request = request.header(name, value);
+            }
+            request
+                .body(body.to_string())
+                .send()
+                .await
+                .map_err(|e| Error::transport(Transport::Http, format!("POST {url}: {}", cause_of(&e))))
+        })
+        .await?;
+        let status = response.status().as_u16();
+        let ndjson =
+            response.headers().get(reqwest::header::CONTENT_TYPE).and_then(|v| v.to_str().ok()).is_some_and(|v| v.contains("ndjson"));
+        if (200..300).contains(&status) && ndjson {
+            return Ok(super::stream::Rows::Rest(super::stream::NdjsonRows::new(response)));
+        }
+        let text = response.text().await.unwrap_or_default();
+        if (200..300).contains(&status) {
+            return Err(Error::transport(Transport::Http, "POST /execute did not answer NDJSON: a gateway older than 8.2"));
+        }
+        let body: ErrorBody = serde_json::from_str(text.trim()).unwrap_or_default();
+        let message = body.message.filter(|m| !m.is_empty()).unwrap_or_else(|| text.trim().to_string());
+        Err(Error::gateway(Transport::Http, status, body.error, body.code.as_ref(), message, body.suggestions.unwrap_or_default()))
+    }
+
     pub fn new(target: Arc<Target>, http: reqwest::Client) -> Rest {
         Rest { target, http }
     }

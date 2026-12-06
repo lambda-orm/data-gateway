@@ -67,6 +67,7 @@ Every operation is `async`. A `Client` can be cloned and used from several tasks
 | | |
 | --- | --- |
 | `execute(query, data, options)` → `Value`, `execute_as::<T>(…)` | runs a query: its rows, or what an insert, update or delete answers |
+| `stream(query, data, options)` → `RowStream` | a read in streaming (gateway ≥ 8.2, http(s) and ws(s)): `next_batch()` / `next_batch_as::<T>()` give its rows a batch at a time as the gateway reads them, `options.batch_size` rows each; dropping it or `close()` before its end stops the read in the gateway |
 | `execute_script(script, data, options)`, `execute_script_as::<T>` | a script of λORM in one transaction (the gateway needs `scripts.enabled`) |
 | `execute_queued(query, topic, data, chunk, options)` | queues a query to run in the background |
 | `plan(query, options)` | the sentences it would run, without running them |

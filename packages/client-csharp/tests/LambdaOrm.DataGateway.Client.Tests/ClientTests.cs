@@ -173,6 +173,34 @@ public class TransportTests
         Assert.Equal((409, "DbError", "23505"), (e.Status, e.Name, e.DbCode));
     }
 
+    /// <summary>The rows of a stream whose answer is these lines of NDJSON, and how it ended</summary>
+    private static async Task<(int Rows, GatewayException? Error)> Drain(string lines)
+    {
+        var answer = $"HTTP/1.1 200 OK\r\nContent-Type: application/x-ndjson; charset=utf-8\r\nConnection: close\r\n\r\n{lines}";
+        await using var gw = await GatewayClient.ConnectAsync($"http://127.0.0.1:{Serve(answer)}/northwind");
+        var rows = 0;
+        try
+        {
+            await foreach (var batch in gw.StreamBatchesAsync("Products.map(p => p.id)", null, new QueryOptions { BatchSize = 2 }))
+                rows += batch.Count;
+        }
+        catch (GatewayException e)
+        {
+            return (rows, e);
+        }
+        return (rows, null);
+    }
+
+    [Fact]
+    public async Task AStreamGivesItsRowsItsErrorAndACut()
+    {
+        Assert.Equal((3, (GatewayException?)null), await Drain("{\"id\":1}\n{\"id\":2,\"n\":\"a\\nb\"}\n{\"id\":3}\n{\"@end\":{\"rows\":3}}\n"));
+        var (rows, e) = await Drain("{\"id\":1}\n{\"@error\":{\"error\":\"TooManyRowsError\",\"message\":\"more\",\"status\":422}}\n");
+        Assert.Equal((1, ErrorCode.Invalid, "TooManyRowsError", "stream"), (rows, e!.Code, e.Name, e.Operation));
+        (rows, e) = await Drain("{\"id\":1}\n");
+        Assert.Equal((1, ErrorCode.Transport), (rows, e!.Code));
+    }
+
     [Fact]
     public async Task ATextIsAStringOfJson()
     {

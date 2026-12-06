@@ -203,6 +203,10 @@ func queryFlags(a map[string]any) ([]string, error) {
 			flags = append(flags, "--view", value.(string))
 		case "stage":
 			flags = append(flags, "--stage", value.(string))
+		case "batchSize":
+			flags = append(flags, "--batch-size", fmt.Sprint(int(value.(float64))))
+		case "maxRows":
+			flags = append(flags, "--max-rows", fmt.Sprint(int(value.(float64))))
 		case "includeNull":
 			if value == true {
 				flags = append(flags, "--include-null")
@@ -254,6 +258,12 @@ func commandOf(operation string, a map[string]any, temp string) (command, error)
 	switch operation {
 	case "execute":
 		return withData("execute", s(a, "query"))
+	case "stream":
+		cmd, err := withData("stream", s(a, "query"))
+		if take, ok := a["take"].(float64); ok {
+			cmd.args = append(cmd.args, "--limit", fmt.Sprint(int(take)))
+		}
+		return cmd, err
 	case "executeScript":
 		return withData("script", s(a, "script"))
 	case "query":

@@ -153,11 +153,58 @@ export class RestTransport {
 		}
 		return payload
 	}
+
+	/**
+	 * A read in streaming (gateway ≥ 8.2): POST /execute with Accept: application/x-ndjson, a row per line, the last one
+	 * {"@end":…} or {"@error":…} (an error after the first rows). Its batches as they come; stopping the iteration
+	 * aborts the request, which stops the read in the gateway. A stream without its last line was cut: transport.
+	 */
+	async * stream (args) {
+		const abort = new AbortController()
+		const response = await fetch(this.base + '/execute', {
+			method: 'POST',
+			headers: { ...this.headers, 'Content-Type': 'application/json', Accept: 'application/x-ndjson' },
+			body: JSON.stringify(clean({ query: args.query, data: args.data ?? {}, options: args.options })),
+			signal: abort.signal
+		})
+		if (!response.ok) {
+			const text = await response.text()
+			const payload = text === '' ? null : JSON.parse(text)
+			throw fail(this.name, { name: payload?.error, status: response.status, dbCode: payload?.code, message: payload?.message ?? text })
+		}
+		const decoder = new TextDecoder()
+		let pending = ''
+		let ended = false
+		try {
+			for await (const chunk of response.body) {
+				pending += decoder.decode(chunk, { stream: true })
+				const cut = pending.lastIndexOf('\n')
+				if (cut === -1) continue
+				const rows = []
+				for (const line of pending.slice(0, cut).split('\n')) {
+					if (line === '') continue
+					const value = JSON.parse(line)
+					if (line.startsWith('{"@end"')) { ended = true; continue }
+					if (line.startsWith('{"@error"')) {
+						if (rows.length > 0) yield rows
+						const e = value['@error']
+						throw fail(this.name, { name: e.error, status: e.status, dbCode: e.code, message: e.message })
+					}
+					rows.push(value)
+				}
+				pending = pending.slice(cut + 1)
+				if (rows.length > 0) yield rows
+			}
+		} finally {
+			abort.abort()
+		}
+		if (!ended) throw new GatewayError({ code: 'transport', message: 'the stream was cut before its end', transport: this.name })
+	}
 }
 
 // ---------------------------------------------------------------------------------------------- JSON-RPC over a socket
 class RpcSocket {
-	constructor (url, headers) { this.url = url; this.headers = headers; this.next = 1; this.pending = new Map() }
+	constructor (url, headers) { this.url = url; this.headers = headers; this.next = 1; this.pending = new Map(); this.listeners = new Set() }
 	open () {
 		return new Promise((resolve, reject) => {
 			this.ws = new WebSocket(this.url, { headers: this.headers })
@@ -166,7 +213,7 @@ class RpcSocket {
 			this.ws.onmessage = (event) => {
 				const message = JSON.parse(event.data)
 				const waiting = message.id !== undefined && this.pending.get(message.id)
-				if (!waiting) return // a notification
+				if (!waiting) { for (const listener of this.listeners) listener(message); return } // a notification
 				this.pending.delete(message.id)
 				waiting(message)
 			}
@@ -176,12 +223,15 @@ class RpcSocket {
 			}
 		})
 	}
-	request (method, params) {
+	request (method, params) { return this.start(method, params).answer }
+	/** a request whose id is needed before its answer (query.stream: its rows come in notifications with it) */
+	start (method, params) {
 		const id = this.next++
-		return new Promise(resolve => {
+		const answer = new Promise(resolve => {
 			this.pending.set(id, resolve)
 			this.ws.send(JSON.stringify({ jsonrpc: '2.0', id, method, params }))
 		})
+		return { id, answer }
 	}
 	notify (method, params) { this.ws.send(JSON.stringify({ jsonrpc: '2.0', method, params })) }
 	close () { this.ws?.close() }
@@ -201,6 +251,41 @@ export class WebSocketTransport {
 			throw fail(this.name, { name: data.name, status: data.status, dbCode: data.code, message: message.error.message })
 		}
 		return message.result ?? null
+	}
+
+	/**
+	 * A read in streaming: query.stream, its rows in query.rows notifications with the id of the request, then its
+	 * answer { rows }. Stopping the iteration sends query.cancel { id }.
+	 */
+	async * stream (args) {
+		const batches = []
+		let wake
+		const listener = (message) => {
+			if (message.method !== 'query.rows' || message.params?.id !== started.id) return
+			batches.push(message.params.rows)
+			wake?.()
+		}
+		this.socket.listeners.add(listener)
+		const started = this.socket.start('query.stream', clean({ query: args.query, data: args.data ?? {}, options: args.options }))
+		let message
+		started.answer.then(answer => { message = answer; wake?.() })
+		let done = false
+		try {
+			for (;;) {
+				if (batches.length > 0) { yield batches.shift(); continue }
+				if (message) break
+				await new Promise(resolve => { wake = resolve })
+				wake = undefined
+			}
+			done = true
+		} finally {
+			this.socket.listeners.delete(listener)
+			if (!done && !message) this.socket.notify('query.cancel', { id: started.id })
+		}
+		if (message.error) {
+			const data = message.error.data ?? {}
+			throw fail(this.name, { name: data.name, status: data.status, dbCode: data.code, message: message.error.message })
+		}
 	}
 }
 
@@ -223,6 +308,9 @@ const toolResult = (transport, result) => {
 }
 
 class McpBase {
+	// eslint-disable-next-line require-yield
+	async * stream () { throw unsupported(this.name, 'stream') }
+
 	async call (operation, args) {
 		// MCP's own ping: the server answers {}, so the result is the pong of the other transports
 		if (operation === 'ping') {

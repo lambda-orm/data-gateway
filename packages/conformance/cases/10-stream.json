@@ -1,0 +1,78 @@
+[
+	{
+		"name": "stream: the same rows as execute, in batches",
+		"transports": ["http", "ws"],
+		"steps": [
+			{ "operation": "execute", "args": { "query": "Products.map(p => ({ id: p.id, name: p.name, price: p.price })).sort(p => p.id).page(1, 30)" }, "expect": { "length": 30 } },
+			{ "operation": "stream", "args": { "query": "Products.map(p => ({ id: p.id, name: p.name, price: p.price })).sort(p => p.id).page(1, 30)", "options": { "batchSize": 7 } }, "expect": { "result": "$0" } }
+		]
+	},
+	{
+		"name": "stream: every row, more than mcp.maxRows, with its variables",
+		"transports": ["http", "ws"],
+		"steps": [
+			{ "operation": "stream", "args": { "query": "Products.map(p => p.id)", "options": { "batchSize": 10 } }, "expect": { "length": 77 } },
+			{ "operation": "stream", "args": { "query": "Products.filter(p => p.price > minPrice).map(p => p.name).sort(p => p.name)", "data": { "minPrice": 100 } }, "expect": { "result": [ { "name": "Côte de Blaye" }, { "name": "Thüringer Rostbratwurst" } ] } }
+		]
+	},
+	{
+		"name": "stream: stopped by the client after its first rows; the connection goes on",
+		"transports": ["http", "ws"],
+		"steps": [
+			{ "operation": "stream", "args": { "query": "Products.map(p => p.id).sort(p => p.id)", "options": { "batchSize": 2 }, "take": 5 }, "expect": { "result": [ { "id": 1 }, { "id": 2 }, { "id": 3 }, { "id": 4 }, { "id": 5 } ] } },
+			{ "operation": "execute", "args": { "query": "Products.map(p => ({ products: count(1) }))" }, "expect": { "result": [ { "products": 77 } ] } },
+			{ "operation": "stream", "args": { "query": "Products.map(p => p.id)", "options": { "batchSize": 20 } }, "expect": { "length": 77 } }
+		]
+	},
+	{
+		"name": "stream: the rows of the view of the token",
+		"credential": "jwtSales",
+		"transports": ["http", "ws"],
+		"operation": "stream",
+		"args": { "query": "Customers.map(p => p.id)", "options": { "batchSize": 4 } },
+		"expect": { "length": 11 }
+	},
+	{
+		"name": "stream: an error before its first row is the error of execute",
+		"transports": ["http", "ws"],
+		"operation": "stream",
+		"args": { "query": "Nope.map(p => p.name)" },
+		"expect": { "error": { "code": "invalid", "name": "SchemaError" } }
+	},
+	{
+		"name": "stream: an error after its first rows (more than options.maxRows)",
+		"transports": ["http", "ws"],
+		"operation": "stream",
+		"args": { "query": "Products.map(p => p.id).sort(p => p.id)", "options": { "maxRows": 10, "batchSize": 3 } },
+		"expect": { "error": { "code": "invalid", "name": "TooManyRowsError" } }
+	},
+	{
+		"name": "stream: a write is not streamed",
+		"credential": "backend",
+		"transports": ["http", "ws"],
+		"operation": "stream",
+		"args": { "query": "Categories.insert()", "data": { "name": "conformance stream $transport" } },
+		"expect": { "error": { "code": "invalid", "name": "StreamNotSupportedError" } }
+	},
+	{
+		"name": "stream: a write with a read credential is forbidden",
+		"transports": ["http", "ws"],
+		"operation": "stream",
+		"args": { "query": "Categories.insert()", "data": { "name": "conformance stream $transport" } },
+		"expect": { "error": { "code": "forbidden", "name": "ForbiddenError" } }
+	},
+	{
+		"name": "stream: a batch size out of 1..10000",
+		"transports": ["http", "ws"],
+		"operation": "stream",
+		"args": { "query": "Products.map(p => p.id)", "options": { "batchSize": 20000 } },
+		"expect": { "error": { "code": "invalid", "name": "ValidationError" } }
+	},
+	{
+		"name": "stream: not on MCP",
+		"transports": ["mcp+http", "mcp+sse", "mcp+ws"],
+		"operation": "stream",
+		"args": { "query": "Products.map(p => p.id)" },
+		"expect": { "error": { "code": "unsupported" } }
+	}
+]
