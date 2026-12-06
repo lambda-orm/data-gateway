@@ -61,6 +61,7 @@ Every operation takes a `context.Context`. A `*Client` is safe for concurrent us
 | | |
 | --- | --- |
 | `Execute(ctx, query, data, *QueryOptions)`, `ExecuteInto[T](ctx, c, …)` | runs a query: its rows, or what an insert, update or delete answers |
+| `Stream(ctx, query, data, *QueryOptions)` | a read in streaming (gateway ≥ 8.2, http(s) and ws(s)): its rows a batch at a time (`Next`, `Batch`, `Decode`, `Err`, `Close`) as the gateway reads them, `QueryOptions.BatchSize` rows each; `Close` before its end stops the read in the gateway |
 | `ExecuteScript(ctx, script, data, *ScriptOptions)`, `ExecuteScriptInto[T]` | a script of λORM in one transaction (the gateway needs `scripts.enabled`) |
 | `ExecuteQueued(ctx, query, topic, data, chunk, *QueryOptions)` | queues a query to run in the background |
 | `Plan(ctx, query, *QueryOptions)` | the sentences it would run, without running them |

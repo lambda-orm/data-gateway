@@ -200,6 +200,30 @@ func strs(a map[string]any, key string) []string {
 
 // each operation of the cases as the public API of the client does it
 var operations = map[string]operation{
+	// its batches in one list; take: stop once it has that many (Close stops the read in the gateway)
+	"stream": func(ctx context.Context, c *gateway.Client, a map[string]any) (any, error) {
+		stream, err := c.Stream(ctx, s(a, "query"), a["data"], decode[gateway.QueryOptions](a["options"]))
+		if err != nil {
+			return nil, err
+		}
+		defer stream.Close()
+		take := -1
+		if t, ok := a["take"].(float64); ok {
+			take = int(t)
+		}
+		rows := []any{}
+		for stream.Next() {
+			var batch []any
+			if err := stream.Decode(&batch); err != nil {
+				return nil, err
+			}
+			rows = append(rows, batch...)
+			if take >= 0 && len(rows) >= take {
+				return rows[:take], nil
+			}
+		}
+		return rows, stream.Err()
+	},
 	"execute": func(ctx context.Context, c *gateway.Client, a map[string]any) (any, error) {
 		return c.Execute(ctx, s(a, "query"), a["data"], decode[gateway.QueryOptions](a["options"]))
 	},

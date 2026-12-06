@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- `Stream`: a read in streaming (Data Gateway ≥ 8.2), its rows a batch at a time as the gateway reads them, over REST
+  (`POST /execute` with `Accept: application/x-ndjson`) and WebSocket (`query.stream`); `Close` before its end stops
+  the read in the gateway (the request is aborted, or `query.cancel`). `QueryOptions.BatchSize`. On MCP, `unsupported`.
+
 ## 0.4.0 (2026-12-04)
 
 - What the Data Gateway 8 has and the client didn't: `General.Ping` (on MCP, MCP's own `ping`), `General.Schemas` (the
