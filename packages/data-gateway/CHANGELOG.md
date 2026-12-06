@@ -6,9 +6,13 @@ All notable changes to this project will be documented in this file.
 
 ### 8.2.0 (2026-12-06)
 
-With `@lambdaorm/base` 6.1.0 and `@lambdaorm/lib` 7.1.0: a real pool of connections in PostgreSQL (and one MongoClient,
+With `@lambdaorm/base` 6.1.0 and `@lambdaorm/lib` 7.1.1: a real pool of connections in PostgreSQL (and one MongoClient,
 pools in SQL Server and Oracle), includes in parallel, faster parsers, bulk insert and prepared statements (core
 `docs/roadmap/PERFORMANCE.md` PF1, PF4–PF6, PF10, PF13, PF14, PF16–PF18).
+
+- **PostgreSQL connects within 10 s** (lib 7.1.1): `pg.Pool` had no connect timeout, so a connect stalled by the
+  network left every `execute` of the schema waiting forever. `connectionTimeoutMillis` in the `connection` of the
+  source changes it (`0`: no limit).
 
 - **The `maxRows` of a role holds for every read** (λORM 7.1, PF8; before, only across sources): the database brings at
   most `maxRows + 1` rows and one more is **`422 TooManyRowsError`** (`details: { entity, maxRows }`), never a cut in
