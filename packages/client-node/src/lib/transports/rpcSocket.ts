@@ -62,6 +62,17 @@ export class RpcSocket {
 		})
 	}
 
+	/** a request whose id the caller needs (query.stream: its rows come in notifications with it) */
+	public start (method: string, params: any): { id: number, answer: Promise<RpcMessage> } {
+		if (!this.isOpen) return { id: 0, answer: Promise.resolve({ error: { code: -32603, message: 'the connection is closed' } }) }
+		const id = this.next++
+		const answer = new Promise<RpcMessage>(resolve => {
+			this.pending.set(id, resolve)
+			this.socket!.send(JSON.stringify({ jsonrpc: '2.0', id, method, params }))
+		})
+		return { id, answer }
+	}
+
 	public notify (method: string, params?: any): void {
 		if (this.isOpen) this.socket!.send(JSON.stringify({ jsonrpc: '2.0', method, ...(params !== undefined ? { params } : {}) }))
 	}

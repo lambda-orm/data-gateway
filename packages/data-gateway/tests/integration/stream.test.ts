@@ -12,6 +12,7 @@ import { Supervisor } from '../../src/lib/application/runtime/supervisor'
 import { YamlFileConfigSource } from '../../src/lib/infrastructure/output/config/yamlFileConfigSource'
 import { ConsoleLogger } from '../../src/lib/infrastructure/output/logger/loggers'
 import { call, freePort } from '../helpers/net'
+import { connect } from '../../../client-node/src/lib'
 
 const ROWS = 2500
 const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms))
@@ -190,4 +191,23 @@ test('the NDJSON is the same compressed or not (br)', async () => {
 	expect(res.headers.get('content-encoding')).toBe('br')
 	expect(await res.text()).toBe(plain.text)
 	expect(zlib).toBeDefined()
+})
+
+test.each(['http', 'ws'])('the Node client: stream() over %s, and breaking the loop stops it', async scheme => {
+	const client = await connect(`${scheme}://127.0.0.1:${scheme === 'http' ? http : ws}/threads`)
+	try {
+		let n = 0
+		for await (const row of client.stream('Items.sort(p => p.id)', {}, { batchSize: 500 })) {
+			n++
+			if (n === 1) expect(row).toMatchObject({ id: 1, name: 'item 1' })
+		}
+		expect(n).toBe(ROWS)
+		let taken = 0
+		for await (const _row of client.stream('Items', {}, { batchSize: 1 })) if (++taken === 3) break
+		expect(taken).toBe(3)
+		await expect((async () => { for await (const _row of client.stream('Items.delete().filter(p => p.id == 0)')) { /* none */ } })()).rejects.toMatchObject({ status: 422, errorName: 'StreamNotSupportedError' })
+		expect(await client.execute('Items.filter(p => p.id == 2).map(p => p.name)')).toEqual([{ name: 'item 2' }])
+	} finally {
+		await client.close()
+	}
 })
