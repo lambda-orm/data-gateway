@@ -1,3 +1,4 @@
+import { SchemaWorkerIdentity } from './workerControl'
 import { DataChangeSummary } from '../../domain/runtime/channelProtocol'
 import { createHash, randomUUID } from 'crypto'
 import { ResolvedObservability } from '@lambdaorm/base'
@@ -60,6 +61,8 @@ export interface SchemaCompositionInput {
 	admin?: boolean
 	/** the observability of the gateway: λORM's spans and metrics of a schema without infrastructure.observability */
 	observability?: ResolvedObservability
+	/** which of the workers of the schema this is (runtime.workers); none, the only one */
+	worker?: SchemaWorkerIdentity
 }
 
 export interface ComposedSchema {
@@ -67,6 +70,8 @@ export interface ComposedSchema {
 	mcp: McpServerPort
 	/** the commands of its workspace (admin): fetch, push, drop, export, import */
 	commands: CommandUseCases
+	/** the changes of another worker of the schema (runtime.workers): its cache drops what they wrote */
+	siblingChanges (changes: DataChangeSummary[]): void
 	stop (): Promise<void>
 }
 
@@ -80,6 +85,8 @@ export const workspaceFile = (workspace: string): string =>
  */
 export const composeSchema = async (input: SchemaCompositionInput, deps: { logger: LoggerPort, audit: AuditPort, clock: ClockPort, queueEvents?: QueueEventsPort, metrics?: MetricsPort, dataEvents?: (changes: DataChangeSummary[]) => void }): Promise<ComposedSchema> => {
 	const { logger } = deps
+	// the first worker of the schema (or the only one) does what only one may do
+	const primary = (input.worker?.index ?? 0) === 0
 	const file = workspaceFile(input.workspace)
 	if (!fs.existsSync(file)) throw new ConfigError([`schema "${input.path || '/'}": ${file} not found (the workspace must have its lambdaORM.yaml)`])
 	const orm = new LambdaOrmAdapter()
@@ -95,7 +102,7 @@ export const composeSchema = async (input: SchemaCompositionInput, deps: { logge
 		}
 		if (infrastructure.queue) {
 			queue = new KafkaQueueAdapter(orm.orm, logger)
-			await queue.start(infrastructure.queue)
+			await queue.start(infrastructure.queue, { consume: primary })
 		}
 	} catch (error) {
 		await orm.end().catch(() => undefined)
@@ -116,7 +123,7 @@ export const composeSchema = async (input: SchemaCompositionInput, deps: { logge
 		...(c.keys ? { keys: c.keys } : {}),
 		...(c.count !== undefined ? { count: c.count } : {})
 	}))))
-	const cluster = await joinCluster(input, changes, logger, deps.metrics)
+	const cluster = await joinCluster(input, changes, logger, deps.metrics, input.worker?.replica)
 	// the writes that wait for a person (docs/MUTATION_APPROVAL.md): in the SQLite of the volume, or in memory
 	const stateSource: StateSource = settings.state ?? (settings.stateFile ? { kind: 'sqlite', file: settings.stateFile } : { kind: 'memory' })
 	const approvalStore = approvalStoreOf(stateSource)
@@ -126,7 +133,10 @@ export const composeSchema = async (input: SchemaCompositionInput, deps: { logge
 	// to the subscriptions of the edge (docs/SUBSCRIPTIONS.md)
 	if (deps.dataEvents) {
 		const tell = deps.dataEvents
-		changes.on(list => tell(list))
+		// its own; those of the other replicas once (by the first worker); a sibling's the edge already has
+		changes.on((list, _remote, origin) => {
+			if (origin === 'own' || (origin === 'replica' && primary)) tell(list)
+		})
 	}
 	// the queries of the projects with their limits (docs/NAMED_QUERIES.md)
 	const named = new NamedQueryUseCases(orm, queries, settings.queries ?? {}, () => orm.entities() as any)
@@ -147,7 +157,7 @@ export const composeSchema = async (input: SchemaCompositionInput, deps: { logge
 	}, orm, deps.clock, input.version, settings.server.timeout)
 	const outbox = new LambdaOrmOutboxAdapter(orm.orm)
 	const commands = new CommandUseCases(orm, auditor, outbox, approvals)
-	const dispatcher = outboxDispatcher(input, orm, outbox, logger, deps.metrics)
+	const dispatcher = primary ? outboxDispatcher(input, orm, outbox, logger, deps.metrics) : undefined
 	// with a cluster, the replica that holds its lease dispatches (docs/REPLICAS.md §4); without one, this one
 	const leader = dispatcher && cluster ? outboxLeader(input, cluster, dispatcher, logger, deps.metrics) : undefined
 	if (leader) leader.start()
@@ -174,6 +184,7 @@ export const composeSchema = async (input: SchemaCompositionInput, deps: { logge
 		gateway: scopedGateway(gateway, scopes, chosen),
 		mcp: scopedMcp(mcp, scopes, chosen),
 		commands: scopedCommands(commands, scopes),
+		siblingChanges: list => changes.emit(list, true, 'sibling'),
 		stop: async () => {
 			await leader?.stop().catch(error => logger.error(error))
 			await dispatcher?.stop().catch(error => logger.error(error))
@@ -249,13 +260,14 @@ const channelSchema = (input: SchemaCompositionInput) => input.path || '/'
  * With cluster.valkey: the changes of this schema to the other replicas and theirs to it (its cache and its
  * subscriptions hear them); data_gateway_cluster_connected in /metrics. A Valkey down at the start doesn't stop it.
  */
-const joinCluster = async (input: SchemaCompositionInput, changes: SchemaChanges, logger: LoggerPort, metrics?: MetricsPort): Promise<ClusterMembership | undefined> => {
+const joinCluster = async (input: SchemaCompositionInput, changes: SchemaChanges, logger: LoggerPort, metrics?: MetricsPort, replicaId?: string): Promise<ClusterMembership | undefined> => {
 	const valkey = input.settings.valkey
 	if (!valkey) return undefined
 	const schema = channelSchema(input)
 	const bus = new ValkeyClusterBus(valkey.url, logger, `data-gateway ${schema}`)
 	await bus.connect()
-	const replica = randomUUID()
+	// the workers of a schema are one replica: they don't hear each other through the Valkey (the edge tells them)
+	const replica = replicaId ?? randomUUID()
 	const stop = await shareChanges(bus, `${valkey.prefix}:${schema}:changes`, replica, changes, logger)
 	metrics?.gauge('data_gateway_cluster_connected', 'The schema reaches the Valkey of the replicas (1) or not (0)', ['schema'], () => [{ labels: { schema }, value: bus.connected ? 1 : 0 }])
 	logger.info(`schema "${schema}": with the other replicas through the Valkey (${bus.connected ? 'connected' : 'not reached yet'})`)

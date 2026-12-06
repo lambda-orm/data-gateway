@@ -63,6 +63,7 @@ Each setting comes from the first source that has it: the flags, then the profil
 | Command | |
 | --- | --- |
 | `execute <query>` (`exec`, `x`) | runs a query of λORM: its rows, or what a write answers |
+| `stream <query>` (`st`) | reads a query in streaming (gateway ≥ 8.2, http(s) and ws(s)): its rows as the gateway reads them, one per line with `-o ndjson` (its default) or `raw`, without the whole result in memory; `--batch-size`, `--max-rows`, `--limit` (stops the read in the gateway) |
 | `query <name>` (`q`), `queries` | a query of the projects of the schema by its name (`Northwind.customersOf`); the ones the credential can use |
 | `script <script>` | a script of λORM in one transaction (`scripts.enabled`) |
 | `queued <query> --topic <topic>` | queues a query: the gateway runs it in the background |

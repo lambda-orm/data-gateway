@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- `GatewayClient.stream` → `RowStream`: a read in streaming (Data Gateway ≥ 8.2), its rows a batch at a time
+  (`nextBatch`, `nextBatch(type)`) as the gateway reads them, over REST (`POST /execute` with
+  `Accept: application/x-ndjson`) and WebSocket (`query.stream`); `close()` before its end stops the read in the
+  gateway (the body is closed, or `query.cancel`). `QueryOptions.batchSize`. On MCP, `unsupported`.
+- REST asks for its answers compressed (`Accept-Encoding: gzip`; the JDK has no brotli) and uncompresses them: a large
+  result of a gateway with `server.compression` (8.2) travels several times smaller.
+
 ## 0.4.0 (2026-12-04)
 
 - `general().ping()` (`Pong`; on MCP, MCP's own `ping`), `schema().typings()` (the declarations of TypeScript of the

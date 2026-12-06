@@ -95,3 +95,52 @@ async fn a_text_plain_answer_is_a_string() {
     let gw = Client::connect(&format!("http://127.0.0.1:{port}/northwind"), Options::new()).await.unwrap();
     assert_eq!(gw.schema().typings().await.unwrap(), "export interface Category {\n\tname: string\n}\n");
 }
+
+/// A gateway that answers one request with this body as NDJSON, then closes
+async fn ndjson(body: &'static str) -> u16 {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    tokio::spawn(async move {
+        let (mut socket, _) = listener.accept().await.unwrap();
+        let mut buffer = [0; 4096];
+        let n = socket.read(&mut buffer).await.unwrap();
+        assert!(String::from_utf8_lossy(&buffer[..n]).to_lowercase().contains("accept: application/x-ndjson"));
+        let head = "HTTP/1.1 200 OK\r\nContent-Type: application/x-ndjson; charset=utf-8\r\nConnection: close\r\n\r\n";
+        socket.write_all(head.as_bytes()).await.unwrap();
+        // in two pieces, the first one cut inside a line
+        let (a, b) = body.split_at(body.len() / 2);
+        socket.write_all(a.as_bytes()).await.unwrap();
+        tokio::time::sleep(Duration::from_millis(20)).await;
+        socket.write_all(b.as_bytes()).await.unwrap();
+    });
+    port
+}
+
+async fn drain(port: u16) -> (Vec<serde_json::Value>, Option<lambdaorm_gateway::Error>) {
+    let gw = Client::connect(&format!("http://127.0.0.1:{port}/northwind"), Options::new()).await.unwrap();
+    let mut stream = gw.stream("Products.map(p => p.id)", json!({}), None).await.unwrap();
+    let mut rows = Vec::new();
+    loop {
+        match stream.next_batch().await {
+            Ok(Some(batch)) => rows.extend(batch),
+            Ok(None) => return (rows, None),
+            Err(e) => return (rows, Some(e)),
+        }
+    }
+}
+
+#[tokio::test]
+async fn a_stream_gives_its_rows_its_error_and_a_cut() {
+    let (rows, e) = drain(ndjson("{\"id\":1}\n{\"id\":2,\"n\":\"a\\nb\"}\n{\"id\":3}\n{\"@end\":{\"rows\":3}}\n").await).await;
+    assert_eq!((rows.len(), rows[1]["n"].as_str()), (3, Some("a\nb")));
+    assert!(e.is_none());
+    let error_line = "{\"id\":1}\n{\"@error\":{\"error\":\"TooManyRowsError\",\"message\":\"more\",\"status\":422}}\n";
+    let (rows, e) = drain(ndjson(error_line).await).await;
+    let e = e.unwrap();
+    assert_eq!(
+        (rows.len(), e.code, e.name.as_deref(), e.operation.as_deref()),
+        (1, ErrorCode::Invalid, Some("TooManyRowsError"), Some("stream"))
+    );
+    let (rows, e) = drain(ndjson("{\"id\":1}\n").await).await;
+    assert_eq!((rows.len(), e.unwrap().code), (1, ErrorCode::Transport));
+}

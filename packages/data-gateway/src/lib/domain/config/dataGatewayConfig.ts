@@ -149,7 +149,7 @@ export interface SchemaOverrides {
 	/** the limits of its named queries, by name */
 	queries?: Record<string, NamedQueryLimitsConfig>
 	server?: { timeout?: number, maxConcurrent?: number, maxResponseBytes?: number }
-	runtime?: { mode?: RuntimeMode, maxMemoryMb?: number, checkConnections?: boolean }
+	runtime?: { mode?: RuntimeMode, maxMemoryMb?: number, checkConnections?: boolean, workers?: number }
 }
 
 export interface SchemaConfig extends SchemaOverrides {
@@ -164,6 +164,11 @@ export interface RuntimeConfig {
 	transports: 'shared'
 	schemas: RuntimeMode
 	maxMemoryMb: number
+	/**
+	 * Workers of each schema (PERFORMANCE.md PF3): a heavy request doesn't stop the others and a schema uses more than
+	 * one core. The memory (maxMemoryMb) and the pools of the sources are per worker. 1 = one worker, as always.
+	 */
+	workers: number
 	/** Open a connection of each source when a schema starts: a database down leaves it in error (and retried) */
 	checkConnections: boolean
 	/** UV_THREADPOOL_SIZE; undefined = auto */
@@ -199,6 +204,17 @@ export interface ServerConfig {
 	maxConcurrent: number
 	/** Bytes of a serialized result; over it 413. 0 = no limit */
 	maxResponseBytes: number
+	/** The answers of http and management, compressed (br or gzip, as the client accepts) from `threshold` bytes */
+	compression: CompressionConfig
+	/** ms an idle connection of a client stays open (longer than the balancer's) */
+	keepAliveTimeout: number
+	/** ms the headers of a request may take; more than keepAliveTimeout */
+	headersTimeout: number
+}
+
+export interface CompressionConfig {
+	enabled: boolean
+	threshold: number
 }
 
 export interface ScriptsConfig {
@@ -238,6 +254,8 @@ export interface TransportConfig {
 
 export interface HttpTransportConfig extends TransportConfig {
 	swagger: { enabled: boolean }
+	/** addresses or CIDR networks whose X-Forwarded-For is read (a balancer, an ingress): the rate limit by the client */
+	trustedProxies: string[]
 }
 
 export interface McpHttpTransportConfig extends TransportConfig {
@@ -247,6 +265,8 @@ export interface McpHttpTransportConfig extends TransportConfig {
 	stateful: boolean
 	/** Open SSE streams / stateful sessions */
 	maxConnections: number
+	/** addresses or CIDR networks whose X-Forwarded-For is read: the rate limit by the client */
+	trustedProxies: string[]
 }
 
 export interface McpWebSocketTransportConfig extends TransportConfig {

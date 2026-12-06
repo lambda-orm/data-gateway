@@ -24,6 +24,9 @@ describe('http errors', () => {
 		})
 		expect(toHttpError(new CrossSourceError('Orders brings more than 1000 rows'))).toMatchObject({ status: 422, body: { error: 'CrossSourceError' } })
 		expect(toHttpError(new CrossSourceError('x')).body.details).toBeUndefined()
+		// λORM 7.1 (PF8): a read past the maxRows of the role of who calls
+		const tooMany = Object.assign(new Error('Employees gives more than 100 rows (maxRows): filter it or ask for a page'), { name: 'TooManyRowsError', entity: 'Employees', maxRows: 100 })
+		expect(toHttpError(tooMany)).toMatchObject({ status: 422, body: { error: 'TooManyRowsError', details: { entity: 'Employees', maxRows: 100 } } })
 		expect(toHttpError(new DestructiveChangeError(['Products.name: varchar(80) → varchar(40)']))).toMatchObject({
 			status: 409, body: { error: 'DestructiveChangeError', details: { changes: ['Products.name: varchar(80) → varchar(40)'] } }
 		})

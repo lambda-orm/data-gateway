@@ -55,6 +55,44 @@ describe('REST', () => {
 		expect(await error(rest().call('version', {}))).toMatchObject({ code: 'transport', message: expect.stringContaining('ECONNREFUSED') })
 	})
 
+	describe('stream (NDJSON)', () => {
+		/** an NDJSON answer that arrives in pieces cut anywhere, also inside a line and a character */
+		const ndjson = (text: string, pieces = 7) => {
+			const bytes = new TextEncoder().encode(text)
+			const size = Math.ceil(bytes.length / pieces)
+			return new Response(new ReadableStream({
+				start (controller) {
+					for (let i = 0; i < bytes.length; i += size) controller.enqueue(bytes.slice(i, i + size))
+					controller.close()
+				}
+			}), { status: 200, headers: { 'content-type': 'application/x-ndjson' } })
+		}
+		const all = async (iterable: AsyncIterable<any[]>) => { const rows: any[] = []; for await (const batch of iterable) rows.push(...batch); return rows }
+		const rows = [{ id: 1, name: 'ñandú\n"x"' }, { id: 2, name: 'b' }, { id: 3, name: 'c' }]
+
+		test('its rows, whatever the pieces; asked with Accept: application/x-ndjson', async () => {
+			fakeFetch(ndjson(rows.map(r => JSON.stringify(r)).join('\n') + '\n{"@end":{"rows":3}}\n'))
+			expect(await all(rest().stream({ query: 'Products', options: { batchSize: 2 } }))).toEqual(rows)
+			expect((requests[0].init.headers as Record<string, string>).Accept).toBe('application/x-ndjson')
+			expect(JSON.parse(String(requests[0].init.body))).toEqual({ query: 'Products', data: {}, options: { batchSize: 2 } })
+		})
+
+		test('an error in the middle: the rows before it, then the error', async () => {
+			fakeFetch(ndjson(JSON.stringify(rows[0]) + '\n{"@error":{"error":"TooManyRowsError","message":"more than 1 rows","status":422}}\n', 2))
+			const seen: any[] = []
+			const failed = await error((async () => { for await (const batch of rest().stream({ query: 'Products' })) seen.push(...batch) })())
+			expect(seen).toEqual([rows[0]])
+			expect(failed).toMatchObject({ status: 422, errorName: 'TooManyRowsError' })
+		})
+
+		test('an error before any row is the usual answer; a stream cut without its end, transport', async () => {
+			fakeFetch(answer(422, { error: 'StreamNotSupportedError', message: 'a stream reads' }))
+			expect(await error(all(rest().stream({ query: 'Products.delete()' })))).toMatchObject({ status: 422, errorName: 'StreamNotSupportedError' })
+			fakeFetch(ndjson(JSON.stringify(rows[0]) + '\n'))
+			expect(await error(all(rest().stream({ query: 'Products' })))).toMatchObject({ code: 'transport', message: expect.stringContaining('cut') })
+		})
+	})
+
 	test('notifications and unknown operations are not on REST', async () => {
 		expect(await error(rest().call('nope' as any, {}))).toMatchObject({ code: 'unsupported' })
 	})

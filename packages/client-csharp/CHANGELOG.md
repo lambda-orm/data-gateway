@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+- `StreamBatchesAsync` / `StreamAsync<T>`: a read in streaming (Data Gateway ≥ 8.2), an `IAsyncEnumerable` of its
+  batches (or rows) as the gateway reads them, over REST (`POST /execute` with `Accept: application/x-ndjson`) and
+  WebSocket (`query.stream`); leaving the `await foreach` before its end stops the read in the gateway (the request is
+  aborted, or `query.cancel`). `QueryOptions.BatchSize`. On MCP, `unsupported`.
+- REST asks for its answers compressed (`gzip`, `br`: `AutomaticDecompression` of the `HttpClient` the client creates; one
+  given in `GatewayOptions.HttpClient` is used as it is) and gets them uncompressed: a large result of a gateway with
+  `server.compression` (8.2) travels several times smaller.
+
 ## 0.4.0 (2026-12-04)
 
 - `General.PingAsync()` (`GET /ping`, `general.ping`; on MCP, MCP's own `ping`) → `Pong`.

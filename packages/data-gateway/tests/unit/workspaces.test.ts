@@ -185,7 +185,7 @@ describe('the router of the edge', () => {
 		jest.useFakeTimers()
 		try {
 			const router = new SchemaRouter([settings('a')], new FixedClock(), '3')
-			const channel = (answer: unknown) => ({ request: async () => answer, close: jest.fn(), onEvent: jest.fn() })
+			const channel = (answer: unknown) => ({ request: async () => answer, close: jest.fn(), onEvent: jest.fn(), stream: jest.fn() })
 			const [one, two] = [channel(1), channel(2)]
 			router.connect('a', one, { name: 'n', version: '1', instructions: '' })
 			router.setState({ path: 'a', status: 'ready', since: 'now', restarts: 0 })

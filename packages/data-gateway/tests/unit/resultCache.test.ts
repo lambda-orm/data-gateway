@@ -2,6 +2,7 @@
 // on (also those reached through a relation), keyed by who reads (its view, its context), never a write.
 import { createHash } from 'crypto'
 import { ResultCache, ResultCacheSettings } from '../../src/lib/application/cache/resultCache'
+import { SerializedJson } from '../../src/lib/domain/runtime/serializedJson'
 
 const sha = (text: string) => createHash('sha256').update(text).digest('base64url')
 import { readEntities } from '../../src/lib/domain/query/readEntities'
@@ -100,6 +101,17 @@ describe('execute through the cache', () => {
 		await queries.execute(who('support', 't1'), { query: 'Products' })
 		await queries.execute(who(undefined, 't1'), { query: 'Products' })
 		expect(orm.executed).toHaveLength(3)
+	})
+
+	test('a hit for a transport that only sends it stays JSON (PF2), a named query too (λORM keeps its maxRows, PF8)', async () => {
+		const { queries } = setup()
+		const serialized = { ...ctx(['read']), serialized: true }
+		expect(await queries.execute(serialized, { query: 'Products' })).toEqual([{ id: 1 }])
+		const hit = await queries.execute(serialized, { query: 'Products' })
+		expect(hit).toBeInstanceOf(SerializedJson)
+		expect(hit.value).toEqual([{ id: 1 }])
+		expect((await queries.execute(serialized, { query: 'Products' }, 'shop.all')).value).toEqual([{ id: 1 }])
+		expect(await queries.execute(ctx(['read']), { query: 'Products' })).toEqual([{ id: 1 }])
 	})
 })
 

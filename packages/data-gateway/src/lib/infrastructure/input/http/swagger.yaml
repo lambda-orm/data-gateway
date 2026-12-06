@@ -182,6 +182,11 @@ paths:
   /execute:
     post:
       operationId: execute
+      description: >-
+        Runs a λORM query. With `Accept: application/x-ndjson` a read goes in streaming: one row per line as they are
+        read (options.batchSize, 1 to 10 000, the rows of each batch read from the database), and a last line
+        {"@end": {"rows": n}}; an error after the first row is the last line {"@error": {error, message, status}}. A
+        write, or a query λORM solves in memory (across sources), is 422 StreamNotSupportedError: run it as JSON.
       requestBody:
         content:
           application/json:
@@ -193,7 +198,13 @@ paths:
           content:
             application/json:
               schema: {}
+            application/x-ndjson:
+              schema:
+                type: string
+                description: One JSON row per line, then {"@end":{"rows":n}} (or {"@error":{…}})
           description: Ok
+        "422":
+          description: More rows than its maxRows (TooManyRowsError), or a stream of what can't be streamed (StreamNotSupportedError)
       tags:
       - query
       x-eov-operation-handler: controllers/QueryController

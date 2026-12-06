@@ -62,7 +62,8 @@ export const startSupervisor = async (options: MainOptions = {}): Promise<Superv
 	// the configuration in use: where the state is kept may change from the administration (persist.yaml)
 	let config = read.config
 	const schemas = resolveConfiguredSchemas(config, logger)
-	const threads = schemas.filter(s => s.settings.runtime.mode === 'thread').length
+	// every worker of a schema in a thread uses the thread pool of the process
+	const threads = schemas.filter(s => s.settings.runtime.mode === 'thread').reduce((total, s) => total + s.settings.runtime.workers, 0)
 	// before any worker (and anything of this thread) uses the libuv threadpool
 	if (process.env.UV_THREADPOOL_SIZE === undefined) process.env.UV_THREADPOOL_SIZE = String(threadpoolSize(config.runtime.threadpoolSize, threads))
 	const gatewayEnv = options.env ?? process.env

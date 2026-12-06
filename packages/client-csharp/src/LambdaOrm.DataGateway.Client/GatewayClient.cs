@@ -66,7 +66,10 @@ public sealed class GatewayClient : IAsyncDisposable
     public static async Task<GatewayClient> ConnectAsync(string? connection, GatewayOptions? options = null, CancellationToken cancel = default)
     {
         var target = Target.Parse(connection, options);
-        var ownHttp = options?.HttpClient is null ? new HttpClient { Timeout = System.Threading.Timeout.InfiniteTimeSpan } : null;
+        // a large answer comes compressed (the gateway's server.compression): br or gzip, undone by the handler
+        var ownHttp = options?.HttpClient is null
+            ? new HttpClient(new HttpClientHandler { AutomaticDecompression = System.Net.DecompressionMethods.GZip | System.Net.DecompressionMethods.Brotli }) { Timeout = System.Threading.Timeout.InfiniteTimeSpan }
+            : null;
         var http = options?.HttpClient ?? ownHttp!;
         ITransport transport = target.Transport switch
         {
@@ -169,6 +172,45 @@ public sealed class GatewayClient : IAsyncDisposable
     /// <summary>Runs a query and decodes its result into T (a class or a record by its properties, a list of them, …).</summary>
     public Task<T> ExecuteAsync<T>(string query, object? data = null, QueryOptions? options = null, CancellationToken cancel = default) =>
         CallAsync<T>("execute", Args(("query", query), ("data", data), ("options", WithStage(options))), cancel);
+
+    /// <summary>
+    /// A read in streaming (the gateway ≥ 8.2): its rows in batches of <see cref="QueryOptions.BatchSize"/> as the
+    /// gateway reads them, without the whole result in memory on either side. Only reads (a write is
+    /// <see cref="ErrorCode.Invalid"/>, StreamNotSupportedError), over <c>http(s)://</c> (NDJSON) and <c>ws(s)://</c>
+    /// (query.stream); on MCP, <see cref="ErrorCode.Unsupported"/>. Leaving the <c>await foreach</c> before its end
+    /// stops the read in the gateway. An error after the first rows comes with the same code as ExecuteAsync's; a
+    /// stream cut before its end is <see cref="ErrorCode.Transport"/>.
+    /// </summary>
+    public async IAsyncEnumerable<JsonArray> StreamBatchesAsync(string query, object? data = null, QueryOptions? options = null,
+        [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancel = default)
+    {
+        if (transport is not IStreamer streamer) throw GatewayException.Unsupported(Transport, "stream");
+        var args = Args(("query", query), ("data", data ?? new JsonObject()), ("options", WithStage(options)));
+        await using var batches = streamer.StreamAsync(args, cancel).GetAsyncEnumerator(cancel);
+        while (true)
+        {
+            try
+            {
+                if (!await batches.MoveNextAsync().ConfigureAwait(false)) yield break;
+            }
+            catch (GatewayException e)
+            {
+                e.Operation ??= "stream";
+                e.Transport ??= Transport;
+                throw;
+            }
+            yield return batches.Current;
+        }
+    }
+
+    /// <summary><see cref="StreamBatchesAsync"/> a row at a time, decoded into T.</summary>
+    public async IAsyncEnumerable<T> StreamAsync<T>(string query, object? data = null, QueryOptions? options = null,
+        [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancel = default)
+    {
+        await foreach (var batch in StreamBatchesAsync(query, data, options, cancel).ConfigureAwait(false))
+            foreach (var row in batch)
+                yield return typeof(T) == typeof(JsonNode) ? (T)(object)row! : row.Deserialize<T>(Json)!;
+    }
 
     /// <summary>Runs a script of λORM in one transaction (the gateway needs scripts.enabled): the value of its last statement.</summary>
     public Task<JsonNode?> ExecuteScriptAsync(string script, object? data = null, ScriptOptions? options = null, CancellationToken cancel = default) =>

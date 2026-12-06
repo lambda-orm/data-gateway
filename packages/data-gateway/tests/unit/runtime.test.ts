@@ -74,13 +74,13 @@ describe('schemas and their settings', () => {
 			outbox: { dispatch: true, intervalMs: 1000, batch: 100, destinations: [] },
 			files: { storages: {}, properties: {} },
 			server: { timeout: 5000, maxConcurrent: 4, maxResponseBytes: 268435456 },
-			runtime: { mode: 'thread', maxMemoryMb: 512, checkConnections: true },
+			runtime: { mode: 'thread', maxMemoryMb: 512, checkConnections: true, workers: 1 },
 			stateFile: '/w/.data-gateway/state.sqlite',
 			namedViews: [],
 			contextKeys: {}
 		})
 		expect(effectiveSettings(c, iot2).transports).toEqual(['http', 'mcpHttp'])
-		expect(effectiveSettings(c, accounts).runtime).toEqual({ mode: 'process', maxMemoryMb: 256, checkConnections: true })
+		expect(effectiveSettings(c, accounts).runtime).toEqual({ mode: 'process', maxMemoryMb: 256, checkConnections: true, workers: 1 })
 		expect(effectiveAuthentication(c, accounts, 'http')).toMatchObject({ type: 'bearer' })
 		expect(effectiveAuthentication(c, iot2, 'http')).toMatchObject({ type: 'apikey' })
 	})
@@ -159,7 +159,7 @@ describe('schema router (edge side)', () => {
 		{ path: 'iot/v1', transports: ['http'], maxConcurrent, timeout, authenticators: { http: new NoneAuthenticator() } },
 		{ path: 'iot/v2', transports: ['http', 'mcpHttp'], maxConcurrent, timeout, authenticators: { http: new NoneAuthenticator() } }
 	], new FixedClock(), '3.0.0')
-	const channel = (answer: (request: any) => Promise<unknown>) => ({ request: answer, close: jest.fn(), onEvent: jest.fn() })
+	const channel = (answer: (request: any) => Promise<unknown>) => ({ request: answer, close: jest.fn(), onEvent: jest.fn(), stream: jest.fn() })
 	const ready = (path: string) => ({ path, status: 'ready' as const, since: 'now', restarts: 0 })
 	const info = { name: 'n', version: '1', instructions: 'i' }
 

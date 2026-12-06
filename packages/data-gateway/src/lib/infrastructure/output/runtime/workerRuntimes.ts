@@ -3,6 +3,7 @@ import path from 'path'
 import fs from 'fs'
 import os from 'os'
 import { ChildProcess, fork } from 'child_process'
+import { randomUUID } from 'crypto'
 import { MessageChannel, Worker } from 'worker_threads'
 import { McpServerInfo } from '../../../application/ports/input/mcpServerPort'
 import {
@@ -148,6 +149,65 @@ class ProcessHandle extends BaseHandle {
 	}
 }
 
+/**
+ * The workers of one schema (runtime.workers > 1, PERFORMANCE.md PF3) as one worker for the supervisor: ready when all
+ * are, failed or exited when one is (all of them start again together), alive while all answer the heartbeat. The
+ * edge gets a channel to each and spreads the requests among them.
+ */
+export class WorkerGroup implements WorkerHandle {
+	public readonly kind = 'schema' as const
+	public readonly members: (ThreadHandle | ProcessHandle)[] = []
+	private ready = 0
+	private info: McpServerInfo | undefined
+	private ended = false
+	private pings = 0
+	private readonly answered: number[]
+
+	constructor (count: number, start: (index: number, events: WorkerEvents) => ThreadHandle | ProcessHandle, private readonly events: WorkerEvents) {
+		this.answered = new Array(count).fill(0)
+		for (let index = 0; index < count; index++) this.members.push(start(index, this.eventsOf(index)))
+	}
+
+	private eventsOf (index: number): WorkerEvents {
+		return {
+			ready: info => {
+				if (this.ended) return
+				if (index === 0) this.info = info
+				if (++this.ready === this.members.length) this.events.ready(this.info)
+			},
+			failed: reason => this.end(`worker ${index}: ${reason}`, reason => this.events.failed(reason)),
+			exited: reason => this.end(`worker ${index}: ${reason}`, reason => this.events.exited(reason)),
+			pong: () => {
+				this.answered[index] = this.pings
+				if (this.answered.every(seen => seen === this.pings)) this.events.pong()
+			}
+		}
+	}
+
+	/** one ended: the group ends (the others are terminated), and says it once */
+	private end (reason: string, tell: (reason: string) => void): void {
+		if (this.ended) return
+		this.ended = true
+		tell(reason)
+		for (const member of this.members) member.terminate().catch(() => undefined)
+	}
+
+	public ping (): void {
+		this.pings++
+		for (const member of this.members) member.ping()
+	}
+
+	public async stop (graceMs: number): Promise<void> {
+		this.ended = true
+		await Promise.all(this.members.map(member => member.stop(graceMs)))
+	}
+
+	public async terminate (): Promise<void> {
+		this.ended = true
+		await Promise.all(this.members.map(member => member.terminate()))
+	}
+}
+
 export interface WorkerRuntimeSettings {
 	config: DataGatewayConfig
 	version: string
@@ -182,15 +242,25 @@ export class SchemaWorkerRuntime implements SchemaRuntimePort {
 			observability: this.settings.observability
 		}
 		const maxMemoryMb = spec.settings.runtime.maxMemoryMb
-		return spec.settings.runtime.mode === 'process'
-			? new ProcessHandle(SCHEMA_ENTRY, data, events, { env: spec.env, maxMemoryMb })
-			: new ThreadHandle('schema', SCHEMA_ENTRY, data, events, { env: spec.env, maxMemoryMb })
+		const start = (worker: Record<string, unknown>, events: WorkerEvents) => spec.settings.runtime.mode === 'process'
+			? new ProcessHandle(SCHEMA_ENTRY, { ...data, ...worker }, events, { env: spec.env, maxMemoryMb })
+			: new ThreadHandle('schema', SCHEMA_ENTRY, { ...data, ...worker }, events, { env: spec.env, maxMemoryMb })
+		const count = spec.settings.runtime.workers ?? 1
+		if (count <= 1) return start({}, events)
+		// the workers of the schema are one replica for the others
+		const replica = randomUUID()
+		return new WorkerGroup(count, (index, memberEvents) => start({ worker: { index, count, replica } }, memberEvents), events)
 	}
 }
 
 class EdgeThreadHandle extends ThreadHandle implements EdgeHandle {
 	public connect (path: string, worker: WorkerHandle, info: McpServerInfo): void {
-		if (worker instanceof ThreadHandle) {
+		if (worker instanceof WorkerGroup) {
+			// a channel to each worker of the schema: the edge spreads the requests among them
+			const ports = worker.members.filter((m): m is ThreadHandle => m instanceof ThreadHandle).map(m => m.createPort())
+			const socketPaths = worker.members.filter((m): m is ProcessHandle => m instanceof ProcessHandle).map(m => m.socketPath).filter((p): p is string => !!p)
+			this.post({ type: 'connect', path, ports, socketPaths, info }, ports)
+		} else if (worker instanceof ThreadHandle) {
 			const port = worker.createPort()
 			this.post({ type: 'connect', path, port, info }, [port])
 		} else if (worker instanceof ProcessHandle && worker.socketPath) {

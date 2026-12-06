@@ -5,7 +5,7 @@ import {
 } from '@lambdaorm/base'
 import { expressions } from '3xpr'
 import { ConnectOptions, ConnectionTarget, parseConnection } from './connection'
-import { GatewayError, TransportName } from './errors'
+import { GatewayError, TransportName, unsupported } from './errors'
 import { Args, Operation } from './operations'
 import { McpHttpTransport, McpSseTransport, McpWebSocketTransport } from './transports/mcp'
 import { RestTransport } from './transports/rest'
@@ -80,6 +80,27 @@ export class DataGatewayClient {
 
 	private options<T extends QueryOptions> (options?: T): T | undefined {
 		return this.target.stage && !options?.stage ? { ...options, stage: this.target.stage } as T : options
+	}
+
+	/**
+	 * A read in streaming (the gateway ≥ 8.2, over http(s) and ws(s)): its rows as the gateway reads them, without the
+	 * whole result in memory anywhere. options.batchSize (1–10 000) is the rows of each batch the gateway reads. Breaking
+	 * the loop stops the read in the gateway. A write, or a query across sources, fails with StreamNotSupportedError.
+	 * `for await (const row of client.stream('Orders.include(p => p.details)')) { … }`
+	 */
+	public async * stream<T = any> (query: Query, data: any = {}, options?: QueryOptions & { batchSize?: number }): AsyncIterable<T> {
+		for await (const batch of this.streamBatches<T>(query, data, options)) yield * batch
+	}
+
+	/** stream() a batch at a time */
+	public async * streamBatches<T = any> (query: Query, data: any = {}, options?: QueryOptions & { batchSize?: number }): AsyncIterable<T[]> {
+		if (!this.transport.stream) throw unsupported(this.transport.name, 'stream', 'reads in streaming need http(s):// or ws(s)://')
+		try {
+			yield * this.transport.stream({ query: queryText(query), data, options: this.options(options) })
+		} catch (error) {
+			if (error instanceof GatewayError && !error.operation) (error as { operation?: string }).operation = 'stream'
+			throw error
+		}
 	}
 
 	/** runs a query: its rows, or what an insert, update or delete answers */

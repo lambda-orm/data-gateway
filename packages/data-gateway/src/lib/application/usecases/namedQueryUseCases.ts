@@ -4,6 +4,7 @@ import { GatewayError, notFound } from '../../domain/errors/gatewayError'
 import { RequestContext } from '../ports/input/dataGatewayPort'
 import { OrmQueryPort } from '../ports/output/ormPorts'
 import { QueryUseCases } from './queryUseCases'
+import { withMaxRows } from './requestOptions'
 import { readEntities, RelatedEntity } from '../../domain/query/readEntities'
 
 /** A query of the projects ([<namespace>.]<query>) as who calls sees it: never its text (docs/NAMED_QUERIES.md §2) */
@@ -92,15 +93,27 @@ export class NamedQueryUseCases {
 		const query = this.orm.namedQueries().find(q => q.name === name)
 		if (!query) throw notFound(`query ${name} not found (GET /queries lists them)`)
 		const limits = this.limits[name] ?? {}
-		const run = this.queries.execute(ctx, { query: query.query, data: request.data, options: request.options as any }, name)
+		// its maxRows goes to λORM (options.maxRows, PERFORMANCE.md PF8): the database brings at most maxRows + 1 rows
+		// and one more is the error, instead of reading them all to count them here
+		const options = withMaxRows(request.options, limits.maxRows)
+		const run = this.queries.execute(ctx, { query: query.query, data: request.data, options: options as any }, name)
+			.catch(error => { throw tooManyRows(error, name) })
 		const result = limits.timeoutMs
 			? await within(run, limits.timeoutMs, () => new GatewayError(504, 'TimeoutError', `the query ${name} did not finish within ${limits.timeoutMs} ms (its timeout)`))
 			: await run
+		// a write gives no rows to limit; a result λORM didn't limit (an array of a script) is still counted
 		if (limits.maxRows !== undefined && Array.isArray(result) && result.length > limits.maxRows) {
-			throw new GatewayError(422, 'TooManyRowsError', `the query ${name} gives more than ${limits.maxRows} rows (its maxRows): narrow it with its parameters`)
+			throw tooManyRows({ name: 'TooManyRowsError', maxRows: limits.maxRows }, name)
 		}
 		return result
 	}
+}
+
+/** λORM's TooManyRowsError of a named query, said of the query: who calls knows it by its name, not by its entities */
+const tooManyRows = (error: any, name: string): unknown => {
+	if (error?.name !== 'TooManyRowsError') return error
+	const tooMany = new GatewayError(422, 'TooManyRowsError', `the query ${name} gives more than ${error.maxRows} rows (maxRows): narrow it with its parameters`)
+	return Object.assign(tooMany, { details: { query: name, maxRows: error.maxRows } })
 }
 
 const within = <T>(promise: Promise<T>, ms: number, expiredError: () => Error): Promise<T> => {

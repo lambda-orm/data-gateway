@@ -28,6 +28,8 @@ type QueryOptions struct {
 	IncludeNull bool `json:"includeNull,omitempty"`
 	// IncludeEmpty: a read keeps the properties whose value is "" or [] (an include without rows)
 	IncludeEmpty bool `json:"includeEmpty,omitempty"`
+	// BatchSize: only for Stream, the rows of each batch (1 to 10 000; the gateway's default when 0)
+	BatchSize int `json:"batchSize,omitempty"`
 }
 
 // ScriptOptions are the options of a script: those of a query, and its limits.

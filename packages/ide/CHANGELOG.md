@@ -1,5 +1,14 @@
 # Changelog
 
+### 1.11.0 (2026-12-06)
+
+- **Large results**: with a gateway ≥ 8.2, **run** reads the query in streaming (NDJSON) and shows its rows as they
+  come, with **stop** (the rows read until then stay); it keeps at most 100 000 rows and says so when it stops there.
+  The **table** view has all the rows and draws only those in sight; the json and yaml views are built only when chosen,
+  and a result over 10 MB is exported instead of shown as text. With an older gateway, a write or a query that can't
+  be streamed, it runs as before (`@lambdaorm/ui`).
+- The backoffice exports **all** the rows of an entity in one read in streaming instead of page by page (`@lambdaorm/ui`).
+
 ### 1.10.0 (2026-12-04)
 
 - **The query workbench**: its tabs are **Data**, **Options** and **Execute** (it was **Result**). Execute reads

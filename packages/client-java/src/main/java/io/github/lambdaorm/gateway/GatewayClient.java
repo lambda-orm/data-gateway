@@ -193,6 +193,27 @@ public final class GatewayClient implements AutoCloseable {
 	}
 
 	/**
+	 * A read in streaming (the gateway ≥ 8.2): its rows in batches of {@link QueryOptions#batchSize(int)} as the gateway
+	 * reads them. Only reads (a write is {@link ErrorCode#INVALID}, StreamNotSupportedError), over http(s):// (NDJSON)
+	 * and ws(s):// (query.stream); on MCP, {@link ErrorCode#UNSUPPORTED}. Close it (try-with-resources) before its end
+	 * to stop the read in the gateway.
+	 *
+	 * @param query the expression of λORM
+	 * @param data its variables, or null
+	 * @param options the options of the query, or null
+	 * @return the stream of its batches
+	 */
+	public RowStream stream(String query, Object data, QueryOptions options) {
+		if (!(channel instanceof Channel.Streamer streamer)) throw GatewayException.unsupported(target.transport, "stream");
+		try {
+			return new RowStream(streamer.stream(args("query", query, "data", data == null ? Json.object() : data, "options", withStage(options))),
+				target.transport);
+		} catch (GatewayException e) {
+			throw e.at(target.transport, "stream");
+		}
+	}
+
+	/**
 	 * Runs a query and decodes its result into a type.
 	 *
 	 * @param <T> the type

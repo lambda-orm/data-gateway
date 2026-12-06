@@ -70,7 +70,7 @@ export interface SchemaSettings {
 	/** where the state of the gateway lives (docs/GATEWAY_STATE.md): the writes that wait */
 	state?: StateSource
 	server: { timeout: number, maxConcurrent: number, maxResponseBytes: number }
-	runtime: { mode: RuntimeMode, maxMemoryMb: number, checkConnections: boolean }
+	runtime: { mode: RuntimeMode, maxMemoryMb: number, checkConnections: boolean, workers: number }
 	/** the view of a caller without one (orm.schemas[].view) */
 	view?: string
 	/** the stage of a caller without one (orm.schemas[].stage); none, the first of the schema */
@@ -113,7 +113,8 @@ export const effectiveSettings = (config: DataGatewayConfig, schema: SchemaDescr
 		runtime: {
 			mode: o.runtime?.mode ?? config.runtime.schemas,
 			maxMemoryMb: o.runtime?.maxMemoryMb ?? config.runtime.maxMemoryMb,
-			checkConnections: o.runtime?.checkConnections ?? config.runtime.checkConnections
+			checkConnections: o.runtime?.checkConnections ?? config.runtime.checkConnections,
+			workers: o.runtime?.workers ?? config.runtime.workers
 		},
 		...(o.view ? { view: o.view } : {}),
 		...(o.stage ? { stage: o.stage } : {}),

@@ -23,12 +23,16 @@ export interface SchemaActionsPort {
 /** Who comes in with a key or a password, and what a token's roles give before a schema */
 export interface UserLookupPort {
 	byKey (value: string): { name: string, user: UserConfig, key: string } | undefined
-	byPassword (name: string, password: string): { name: string, user: UserConfig } | undefined
+	byPassword (name: string, password: string): Promise<{ name: string, user: UserConfig } | undefined>
 	/** the actions of its roles of the administration */
 	adminActionsOf (roles: readonly string[]): Permission[]
 	/** a role the gateway has (of the administration, or of a schema it has: <schema>.<view>.<role>) */
 	hasRole (role: string): boolean
 }
+
+/** how long a password verified is not verified again, and how many are kept */
+const VERIFIED_TTL_MS = 60000
+const VERIFIED_MAX = 1000
 
 /** default.owner of λORM, the role every schema has (docs/DATA_GATEWAY_AUTHORIZATION.md §3.2): everything, in every stage; it can't be changed */
 export const OWNER_ROLE: RoleConfig = { stages: [EVERY_STAGE], actions: [...SCHEMA_ACTIONS] }
@@ -59,6 +63,10 @@ export class AuthorizationCatalog implements RoleGrantsPort, SchemaActionsPort, 
 	private readonly yaml: Record<AccessKind, Map<string, unknown>>
 	private stored: StoredAccessItem[] = []
 	private current: Record<AccessKind, Map<string, unknown>>
+	/** the keys of the users by their hash, rebuilt when the users change (PERFORMANCE.md PF11) */
+	private keyIndex: { of: Map<string, unknown>, byHash: Map<string, { name: string, user: UserConfig, key: string, value?: string, hash?: string }[]> } | undefined
+	/** the passwords verified a moment ago (by a hash of user, password and what is kept): only the right ones */
+	private readonly verified = new Map<string, number>()
 
 	/**
 	 * the paths of the schemas the gateway serves (those of a workspace too): the longest that is a prefix of a name is
@@ -161,28 +169,56 @@ export class AuthorizationCatalog implements RoleGrantsPort, SchemaActionsPort, 
 	}
 
 	/**
-	 * The user of a key: every key of every user compared (in constant time, matched or not, to keep the time even); a key
-	 * of the YAML by its value, one of the state by its hash
+	 * The user of a key: by the hash of the key, in an index of every key of every user (a key of the YAML by the hash
+	 * of its value, one of the state by its hash); the one found compared in constant time
 	 */
 	public byKey (value: string): { name: string, user: UserConfig, key: string } | undefined {
 		if (!value) return undefined
 		const hash = this.secrets.hashKey(value)
-		let found: { name: string, user: UserConfig, key: string } | undefined
-		for (const [name, raw] of this.current.user) {
-			const user = raw as UserConfig
-			for (const key of user.keys ?? []) {
-				const matches = key.hash ? this.secrets.equals(hash, key.hash) : this.secrets.equals(value, key.value ?? '')
-				if (matches && !found) found = { name, user, key: key.name }
-			}
+		for (const candidate of this.keysByHash().get(hash) ?? []) {
+			const matches = candidate.hash ? this.secrets.equals(hash, candidate.hash) : this.secrets.equals(value, candidate.value ?? '')
+			if (matches) return { name: candidate.name, user: candidate.user, key: candidate.key }
 		}
-		return found
+		return undefined
 	}
 
-	public byPassword (name: string, password: string): { name: string, user: UserConfig } | undefined {
+	private keysByHash () {
+		const users = this.current.user
+		if (this.keyIndex?.of === users) return this.keyIndex.byHash
+		const byHash = new Map<string, { name: string, user: UserConfig, key: string, value?: string, hash?: string }[]>()
+		for (const [name, raw] of users) {
+			const user = raw as UserConfig
+			for (const key of user.keys ?? []) {
+				const indexed = key.hash ?? (key.value ? this.secrets.hashKey(key.value) : undefined)
+				if (!indexed) continue
+				if (!byHash.has(indexed)) byHash.set(indexed, [])
+				byHash.get(indexed)!.push({ name, user, key: key.name, value: key.value, hash: key.hash })
+			}
+		}
+		this.keyIndex = { of: users, byHash }
+		return byHash
+	}
+
+	/**
+	 * A user by its password. scrypt is slow on purpose (~50 ms): a password verified a moment ago (VERIFIED_TTL_MS)
+	 * is not verified again, by a hash of the user, the password and what is kept (a new password is another key).
+	 * A wrong one always pays scrypt.
+	 */
+	public async byPassword (name: string, password: string): Promise<{ name: string, user: UserConfig } | undefined> {
 		const user = this.user(name)
+		const kept = user?.password ?? 'scrypt$AAAA$AAAA'
+		const id = this.secrets.hashKey(`${name}\u0000${password}\u0000${kept}`)
+		const now = Date.now()
+		if (user?.password && (this.verified.get(id) ?? 0) > now) return { name, user }
 		// a user without a password (or that doesn't exist) is still compared: the time doesn't say which
-		const ok = this.secrets.verifyPassword(password, user?.password ?? 'scrypt$AAAA$AAAA')
-		return user?.password && ok ? { name, user } : undefined
+		const ok = await this.secrets.verifyPassword(password, kept)
+		if (!user?.password || !ok) return undefined
+		if (this.verified.size >= VERIFIED_MAX) {
+			for (const [key, expires] of this.verified) if (expires <= now) this.verified.delete(key)
+			if (this.verified.size >= VERIFIED_MAX) this.verified.delete(this.verified.keys().next().value!)
+		}
+		this.verified.set(id, now + VERIFIED_TTL_MS)
+		return { name, user }
 	}
 
 	public adminActionsOf (roles: readonly string[]): Permission[] {

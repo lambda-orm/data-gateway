@@ -2,7 +2,7 @@
 // It runs no queries and no code of the user; if it falls, the supervisor restarts it and the schemas keep running.
 import { MessagePort } from 'worker_threads'
 import { SchemaRouter } from '../../application/runtime/schemaRouter'
-import { MessagePortChannel, SocketChannel } from '../output/channel/channelClients'
+import { MessagePortChannel, PendingChannel, PooledChannel, SocketChannel } from '../output/channel/channelClients'
 import { SystemClock } from '../output/clock/systemClock'
 import { NoMetrics, PromClientMetrics } from '../output/metrics/promClientMetrics'
 import { buildAdmin, buildLogger, measureConnections, schemaAuthenticators } from './dataGatewayBuilder'
@@ -72,9 +72,16 @@ const run = async (): Promise<void> => {
 			break
 		case 'connect':
 			try {
-				const channel = request.port
-					? new MessagePortChannel(request.port as MessagePort)
-					: await SocketChannel.connect(request.socketPath!)
+				// the workers of the schema (runtime.workers): a channel to each, as one
+				const channels: PendingChannel[] = [
+					...(request.ports ?? []).map(port => new MessagePortChannel(port as MessagePort)),
+					...await Promise.all((request.socketPaths ?? []).map(socketPath => SocketChannel.connect(socketPath)))
+				]
+				const channel = request.ports || request.socketPaths
+					? new PooledChannel(channels)
+					: request.port
+						? new MessagePortChannel(request.port as MessagePort)
+						: await SocketChannel.connect(request.socketPath!)
 				router.connect(request.path, channel, request.info)
 			} catch (error: any) {
 				logger.error(`[data-gateway] edge: no channel to schema "${request.path || '/'}": ${error?.message ?? error}`)

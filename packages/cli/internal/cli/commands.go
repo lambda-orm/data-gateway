@@ -103,7 +103,7 @@ func (a *app) addCommands() {
 		&cobra.Group{ID: "gateway", Title: "The gateway:"},
 		&cobra.Group{ID: "config", Title: "Configuration:"},
 	)
-	for _, cmd := range []*cobra.Command{a.executeCommand(), a.queryCommand(), a.queriesCommand(), a.scriptCommand(), a.queuedCommand(), a.planCommand()} {
+	for _, cmd := range []*cobra.Command{a.executeCommand(), a.streamCommand(), a.queryCommand(), a.queriesCommand(), a.scriptCommand(), a.queuedCommand(), a.planCommand()} {
 		cmd.GroupID = "query"
 		a.root.AddCommand(cmd)
 	}
@@ -174,6 +174,93 @@ func (a *app) executeCommand() *cobra.Command {
 			}
 			return a.settled(ctx, c, raw, f)
 		})(cmd, args)
+	}
+	return cmd
+}
+
+func (a *app) streamCommand() *cobra.Command {
+	f := &queryFlags{}
+	var batchSize, maxRows, limit int
+	cmd := &cobra.Command{
+		Use:     "stream <query>",
+		Aliases: []string{"st"},
+		Short:   "Read a query in streaming: its rows as the gateway reads them, one per line (gateway ≥ 8.2)",
+		Long: `Read a query in streaming (http(s):// and ws(s)://, a gateway ≥ 8.2): its rows as the gateway reads them, in
+batches of --batch-size, without the whole result in memory. With -o ndjson (its default) or raw each row is written
+as it comes; json, yaml and table wait for all of them. --limit stops after that many rows (the gateway stops
+reading). Only reads: a write is an error.`,
+		Example: `  dgw stream 'Orders.include(p => p.details)' --batch-size 500 > orders.ndjson
+  dgw stream 'Products.map(p => [p.name, p.price])' -o raw | while IFS=$'\t' read name price; do …; done
+  dgw st 'Customers.map(p => p.id)' --limit 10`,
+		Args: cobra.ExactArgs(1),
+	}
+	f.add(cmd, true, false)
+	cmd.Flags().IntVar(&batchSize, "batch-size", 0, "the rows of each batch (1 to 10 000; the gateway's default when 0)")
+	cmd.Flags().IntVar(&maxRows, "max-rows", 0, "the most rows the query may give: more is an error (the role's maxRows, when lower)")
+	cmd.Flags().IntVar(&limit, "limit", 0, "stop after this many rows")
+	cmd.RunE = func(cmd *cobra.Command, args []string) error {
+		query, data, options, err := a.queryInput(args[0], f)
+		if err != nil {
+			return err
+		}
+		if batchSize != 0 || maxRows != 0 {
+			if options == nil {
+				options = &gateway.QueryOptions{}
+			}
+			options.BatchSize, options.MaxRows = batchSize, maxRows
+		}
+		client, p, err := a.connect(cmd.Context())
+		if err != nil {
+			return err
+		}
+		defer client.Close()
+		if p.format == "" {
+			p.format = "ndjson"
+		}
+		stream, err := client.Stream(cmd.Context(), query, data, options)
+		if err != nil {
+			return err
+		}
+		defer stream.Close()
+		// ndjson and raw: a row per line, as it comes; the others need all of them
+		each := p.format == "ndjson" || p.format == "raw"
+		var all []json.RawMessage
+		rows := 0
+		for stream.Next() {
+			batch := stream.Batch()
+			if limit > 0 && rows+len(batch) > limit {
+				batch = batch[:limit-rows]
+			}
+			rows += len(batch)
+			if each {
+				list, err := json.Marshal(batch)
+				if err != nil {
+					return err
+				}
+				if err := p.print(list); err != nil {
+					return err
+				}
+			} else {
+				all = append(all, batch...)
+			}
+			if limit > 0 && rows >= limit {
+				break
+			}
+		}
+		if err := stream.Err(); err != nil {
+			return err
+		}
+		if each {
+			return nil
+		}
+		if all == nil {
+			all = []json.RawMessage{}
+		}
+		list, err := json.Marshal(all)
+		if err != nil {
+			return err
+		}
+		return p.print(list)
 	}
 	return cmd
 }

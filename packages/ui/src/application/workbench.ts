@@ -29,7 +29,14 @@ export interface WorkbenchState {
 	history: HistoryEntry[]
 	/** A problem loading the schema (credential, gateway down) */
 	notice?: string
+	/** a read in streaming is running: stop() ends it */
+	streaming?: boolean
 }
+
+/** the most rows a read in streaming keeps in the browser: past them it stops and says so */
+export const MAX_STREAM_ROWS = 100000
+/** how often the rows of a read in streaming are shown while they come */
+const STREAM_REFRESH_MS = 250
 
 export const errorOf = (error: any): ResultError => ({
 	name: error?.name ?? 'Error',
@@ -48,6 +55,9 @@ export class WorkbenchController {
 	private state: WorkbenchState
 	private readonly listeners = new Set<() => void>()
 	private validation: ReturnType<typeof setTimeout> | undefined
+	private streamStop: ((why: 'stopped' | 'cut') => void) | undefined
+	/** the most rows a read in streaming keeps (MAX_STREAM_ROWS) */
+	public maxStreamRows = MAX_STREAM_ROWS
 	private validationRun = 0
 
 	constructor (
@@ -119,6 +129,18 @@ export class WorkbenchController {
 		const started = this.clock()
 		this.set({ running: operation })
 		let result: QueryResult
+		// a query read in streaming (gateway ≥ 8.2): its rows shown as they come, never the whole JSON at once
+		if (operation === 'execute' && s.mode === 'query' && this.api.stream) {
+			try {
+				result = await this.stream(started)
+				this.remember()
+			} catch (error) {
+				result = failure(operation, errorOf(error), this.clock() - started)
+			}
+			this.set({ running: undefined, streaming: undefined, result, executions: { ...this.state.executions, [s.mode]: result } })
+			this.onResult?.(result)
+			return result
+		}
 		try {
 			const value = await this.call(operation)
 			result = measure(operation, value, this.clock() - started)
@@ -130,6 +152,63 @@ export class WorkbenchController {
 		this.set(executed ? { running: undefined, result, executions: { ...this.state.executions, [s.mode]: result } } : { running: undefined, result, inspection: result })
 		this.onResult?.(result)
 		return result
+	}
+
+	/** Stops the read in streaming that is running: its rows so far stay as its result */
+	public stop (): void {
+		this.streamStop?.('stopped')
+	}
+
+	/**
+	 * execute as a stream: the rows go to the result as they come (every STREAM_REFRESH_MS), up to maxStreamRows; stop()
+	 * ends it keeping what came. A write, or a query that can't be streamed (across sources), runs as execute.
+	 */
+	private async stream (started: number): Promise<QueryResult> {
+		const s = this.state
+		const schema = s.schema!
+		const options = parseObject(s.options, 'options')
+		const data = parseObject(s.data, 'data')
+		const hasOptions = Object.keys(options).length > 0
+		const rows: unknown[] = []
+		let bytes = 0
+		let stopped: 'stopped' | 'cut' | undefined
+		let shown = 0
+		const controller = new AbortController()
+		this.streamStop = why => {
+			if (stopped) return
+			stopped = why
+			controller.abort()
+		}
+		const partial = (streaming: boolean): QueryResult => ({
+			operation: 'execute', ok: true, status: 200, durationMs: this.clock() - started, value: rows, bytes, rows: rows.length,
+			...(streaming ? { streaming } : {}), ...(stopped ? { stopped } : {})
+		})
+		this.set({ streaming: true })
+		try {
+			const outcome = await this.api.stream!(schema, s.query, data, hasOptions ? options : undefined, (batch, received) => {
+				if (stopped) return
+				const room = this.maxStreamRows - rows.length
+				for (let i = 0; i < batch.length && i < room; i++) rows.push(batch[i])
+				bytes = received || bytes
+				if (rows.length >= this.maxStreamRows) this.streamStop?.('cut')
+				const now = this.clock()
+				if (now - shown >= STREAM_REFRESH_MS) {
+					shown = now
+					const result = partial(true)
+					this.set({ result, executions: { ...this.state.executions, query: result } })
+				}
+			}, controller.signal)
+			// an older gateway: the whole result, as execute
+			if (outcome.value !== undefined) return measure('execute', outcome.value, this.clock() - started)
+			bytes = outcome.bytes
+			return partial(false)
+		} catch (error: any) {
+			if (stopped) return partial(false)
+			if (error?.name === 'StreamNotSupportedError') return measure('execute', await this.call('execute'), this.clock() - started)
+			throw error
+		} finally {
+			this.streamStop = undefined
+		}
 	}
 
 	/** The last execution of the current mode, if there is one */

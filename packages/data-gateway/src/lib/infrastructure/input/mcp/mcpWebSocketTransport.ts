@@ -12,6 +12,7 @@ import { Principal, refusalOf, withActor } from '../../../domain/auth/principal'
 import { closeWhenExpired } from '../websocket/credentialExpiry'
 import { Transport } from '../transport'
 import { createSdkServer } from './sdkMcpServer'
+import { HttpServerTuning, tuned } from '../http/serverTuning'
 import { headersFromProtocols } from '../../../domain/auth/protocolCredential'
 const YAML = require('js-yaml')
 
@@ -23,6 +24,8 @@ export interface McpWebSocketTransportOptions {
 	/** Bytes of a message */
 	maxPayload: number
 	asyncapiEnabled: boolean
+	/** server.keepAliveTimeout / headersTimeout; without it, Node's */
+	server?: HttpServerTuning
 }
 
 export interface McpWebSocketTransportDeps {
@@ -114,7 +117,7 @@ export class McpWebSocketTransport implements Transport {
 
 	public async start (): Promise<void> {
 		await new Promise<void>((resolve, reject) => {
-			const server = http.createServer((req, res) => this.http(req, res))
+			const server = tuned(http.createServer((req, res) => this.http(req, res)), this.options.server)
 			server.on('upgrade', (req, socket, head) => { this.upgrade(req, socket, head).catch(error => this.deps.logger.error(error)) })
 			server.once('error', reject)
 			server.listen(this.options.port, this.options.host, () => {

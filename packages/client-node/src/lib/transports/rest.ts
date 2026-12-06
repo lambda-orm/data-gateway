@@ -12,6 +12,67 @@ export class RestTransport implements Transport {
 	public async open (): Promise<void> { /* stateless */ }
 	public async close (): Promise<void> { /* stateless */ }
 
+	/**
+	 * POST /execute with Accept: application/x-ndjson: a row per line as the gateway reads them, the last line
+	 * {"@end":{"rows":n}} or {"@error":{…}}. The timeout is the wait for the answer (its first row), not for all of it; a
+	 * stream that ends without its last line was cut. Breaking the loop closes the connection: the gateway stops.
+	 */
+	public async * stream (args: Args): AsyncIterable<any[]> {
+		const path = '/execute'
+		const controller = new AbortController()
+		const timer = setTimeout(() => controller.abort(new DOMException('timeout', 'TimeoutError')), this.target.timeout)
+		let response: Response
+		try {
+			response = await fetch(this.target.url + path, {
+				method: 'POST',
+				headers: { ...await headersOf(this.target), 'Content-Type': 'application/json', Accept: 'application/x-ndjson' },
+				body: JSON.stringify(clean({ query: args.query, data: args.data ?? {}, options: args.options })),
+				signal: controller.signal
+			})
+		} catch (error: any) {
+			clearTimeout(timer)
+			if (error?.name === 'TimeoutError' || controller.signal.reason?.name === 'TimeoutError') throw new GatewayError({ code: 'timeout', message: `stream took longer than ${this.target.timeout} ms to answer`, transport: this.name, operation: 'stream' })
+			throw transportError(this.name, `POST ${this.target.url + path}: ${error?.cause?.message ?? error?.message ?? error}`)
+		}
+		clearTimeout(timer)
+		if (!response.ok) {
+			const text = await response.text()
+			let payload: any = null
+			try { payload = JSON.parse(text) } catch { /* not JSON */ }
+			throw gatewayError(this.name, { status: response.status, errorName: payload?.error, dbCode: payload?.code, suggestions: payload?.suggestions, message: payload?.message ?? (text || response.statusText) })
+		}
+		const reader = response.body!.getReader()
+		const decoder = new TextDecoder()
+		let pending = ''
+		let ended = false
+		try {
+			for (;;) {
+				const { done, value } = await reader.read()
+				if (done) break
+				pending += decoder.decode(value, { stream: true })
+				const cut = pending.lastIndexOf('\n')
+				if (cut === -1) continue
+				const rows: any[] = []
+				for (const line of pending.slice(0, cut).split('\n')) {
+					if (!line) continue
+					const row = JSON.parse(line)
+					if (line.startsWith('{"@end"')) { ended = true; continue }
+					if (line.startsWith('{"@error"')) {
+						const e = row['@error']
+						throw gatewayError(this.name, { status: e.status, errorName: e.error, dbCode: e.code, message: e.message })
+					}
+					rows.push(row)
+				}
+				pending = pending.slice(cut + 1)
+				if (rows.length > 0) yield rows
+			}
+			if (!ended) throw transportError(this.name, 'the stream was cut before its end')
+		} finally {
+			if (!ended) controller.abort()
+			reader.releaseLock()
+		}
+	}
+
 	public async call (operation: Operation, args: Args): Promise<unknown> {
 		const route = REST[operation]
 		if (!route) throw unsupported(this.name, operation, WHERE[operation] ?? 'not on this transport')

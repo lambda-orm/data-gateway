@@ -138,6 +138,35 @@ impl RpcSocket {
         waiting.await.unwrap_or_else(|_| RpcMessage::closed("the connection was closed"))
     }
 
+    /// The id of a request to send with [`RpcSocket::send_request`], and where its answer will come; None when the
+    /// connection is closed (query.stream: its rows come in notifications with this id, listened to before it goes)
+    pub fn begin(&self) -> Option<(i64, oneshot::Receiver<RpcMessage>)> {
+        let mut s = self.state.lock().unwrap();
+        if s.closed {
+            return None;
+        }
+        s.next += 1;
+        let (id, (tx, rx)) = (s.next, oneshot::channel());
+        s.pending.insert(id, tx);
+        Some((id, rx))
+    }
+
+    pub async fn send_request(&self, id: i64, method: &str, params: Value) -> std::result::Result<(), String> {
+        let sent = self.send(json!({ "jsonrpc": "2.0", "id": id, "method": method, "params": params })).await;
+        if sent.is_err() {
+            self.forget(id);
+        }
+        sent
+    }
+
+    pub fn forget(&self, id: i64) {
+        self.state.lock().unwrap().pending.remove(&id);
+    }
+
+    pub async fn notify_with(&self, method: &str, params: Value) -> std::result::Result<(), String> {
+        self.send(json!({ "jsonrpc": "2.0", "method": method, "params": params })).await
+    }
+
     pub async fn notify(&self, method: &str) -> std::result::Result<(), String> {
         self.send(json!({ "jsonrpc": "2.0", "method": method })).await
     }
@@ -211,6 +240,30 @@ pub(crate) struct WebSocket {
 }
 
 impl WebSocket {
+    /// query.stream: its rows in query.rows notifications with the id of its request (listened to before it is
+    /// sent), then its answer
+    pub async fn stream(&self, params: Value) -> Result<super::stream::Rows> {
+        let Some((id, answer)) = self.socket.begin() else {
+            return Err(Error::transport(Transport::WebSocket, "the connection is closed"));
+        };
+        let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
+        let key = self.socket.on(
+            "query.rows",
+            Arc::new(move |params: Value| {
+                if params.get("id").and_then(Value::as_i64) == Some(id) {
+                    if let Some(Value::Array(rows)) = params.get("rows") {
+                        let _ = tx.send(rows.clone());
+                    }
+                }
+            }),
+        );
+        if let Err(e) = self.socket.send_request(id, "query.stream", params).await {
+            self.socket.off("query.rows", key);
+            return Err(Error::transport(Transport::WebSocket, format!("the connection was closed: {e}")));
+        }
+        Ok(super::stream::Rows::WebSocket(super::stream::SocketRows { id, key, rows: rx, answer, result: None }))
+    }
+
     pub async fn open(target: Arc<Target>) -> Result<WebSocket> {
         let socket = RpcSocket::new(target.url.clone());
         socket.open(&target).await?;
@@ -221,10 +274,20 @@ impl WebSocket {
         let route = operations::rpc(operation, a).ok_or_else(|| Error::unsupported(Transport::WebSocket, operation))?;
         let message = within(&self.target, operation, async { Ok(self.socket.request(&route.method, route.params).await) }).await?;
         if let Some(error) = message.error {
+            return Err(rpc_error(error));
+        }
+        Ok(message.result.unwrap_or(Value::Null))
+    }
+}
+
+/// The [`Error`] of an answer of JSON-RPC with an error
+pub(crate) fn rpc_error(error: super::RpcError) -> Error {
+    {
+        {
             let data: super::ErrorBody = error.data.and_then(|d| serde_json::from_value(d).ok()).unwrap_or_default();
             let status = data.status.unwrap_or(0);
             if error.code == CLOSED_CODE && status == 0 {
-                return Err(Error::transport(Transport::WebSocket, error.message));
+                return Error::transport(Transport::WebSocket, error.message);
             }
             // a JSON-RPC error of its own (an unknown method, invalid params) has no status: the codes say which
             let status = match (status, error.code) {
@@ -233,15 +296,7 @@ impl WebSocket {
                 (0, _) => 500,
                 (status, _) => status,
             };
-            return Err(Error::gateway(
-                Transport::WebSocket,
-                status,
-                data.name,
-                data.code.as_ref(),
-                error.message,
-                data.suggestions.unwrap_or_default(),
-            ));
+            Error::gateway(Transport::WebSocket, status, data.name, data.code.as_ref(), error.message, data.suggestions.unwrap_or_default())
         }
-        Ok(message.result.unwrap_or(Value::Null))
     }
 }

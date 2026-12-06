@@ -8,7 +8,9 @@ export interface TruncatedRows {
 	rows: unknown[]
 	truncated: true
 	returned: number
+	/** the rows of the result; with atLeast, the rows read before it stopped (it has at least that many) */
 	total: number
+	atLeast?: true
 	hint: string
 }
 
@@ -46,5 +48,11 @@ export const toolError = (error: unknown): ToolResult => {
 	if (body.code !== undefined) structured.code = body.code
 	structured.message = body.message
 	if (body.suggestions) structured.suggestions = body.suggestions
-	return { content: [{ type: 'text', text: `${body.error}: ${body.message}` }], structuredContent: structured, isError: true }
+	if (body.details !== undefined) structured.details = body.details
+	// too many rows for the limit (λORM ≥ 7.1, PF8): how to ask for less
+	const maxRows = (body.details as { maxRows?: number } | undefined)?.maxRows
+	const hint = body.error === 'TooManyRowsError'
+		? ` Use .page(1, ${maxRows ?? 'n'}) (or a smaller page), aggregate with map/count, or filter the query more.`
+		: ''
+	return { content: [{ type: 'text', text: `${body.error}: ${body.message}${hint}` }], structuredContent: structured, isError: true }
 }

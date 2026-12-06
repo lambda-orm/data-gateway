@@ -9,14 +9,20 @@ import { RequestContext } from '../../../application/ports/input/dataGatewayPort
 import { SchemaDirectoryPort, ServedSchema } from '../../../application/ports/input/schemaDirectoryPort'
 import { AuthenticatorPort, LoggerPort } from '../../../application/ports/output/supportPorts'
 import { RpcDispatcher } from '../../../application/rpc/rpcDispatcher'
+import { HttpServerTuning, tuned } from '../http/serverTuning'
 import { Principal, refusalOf, withActor } from '../../../domain/auth/principal'
 import { closeWhenExpired } from './credentialExpiry'
 import { ConnectionSubscriptions } from '../../../application/subscriptions/subscriptions'
+import { SerializedJson } from '../../../domain/runtime/serializedJson'
+import { arrayOfNdjson, RowStream } from '../../../domain/runtime/rowStream'
 
 /** the methods of the subscriptions of a connection (docs/SUBSCRIPTIONS.md) */
 const SUBSCRIPTION_METHODS = ['subscribe.entity', 'subscribe.query', 'unsubscribe']
 /** a subscribed query is run again at most once in this time */
 const SUBSCRIPTION_DEBOUNCE_MS = 200
+/** methods whose result is only sent: it may come as the bytes of the schema worker (PERFORMANCE.md PF2) */
+const SERIALIZED_METHODS = ['query.execute', 'queries.execute']
+const CLOSE_BRACE = Buffer.from('}')
 import { RpcCallError } from '../../../domain/errors/gatewayError'
 import { toHttpError } from '../http/httpErrors'
 import { Transport } from '../transport'
@@ -32,6 +38,8 @@ export interface WebSocketTransportOptions {
 	asyncapiEnabled: boolean
 	/** subscriptions at a time on one connection (docs/SUBSCRIPTIONS.md); default 100 */
 	maxSubscriptions?: number
+	/** server.keepAliveTimeout / headersTimeout; without it, Node's */
+	server?: HttpServerTuning
 }
 
 export interface WebSocketTransportDeps {
@@ -109,7 +117,7 @@ export class WebSocketTransport implements Transport {
 
 	public async start (): Promise<void> {
 		await new Promise<void>((resolve, reject) => {
-			const server = http.createServer((req, res) => this.http(req, res))
+			const server = tuned(http.createServer((req, res) => this.http(req, res)), this.options.server)
 			server.on('upgrade', (req, socket, head) => { this.upgrade(req, socket, head).catch(error => this.deps.logger.error(error)) })
 			server.once('error', reject)
 			server.listen(this.options.port, this.options.host, () => {
@@ -187,7 +195,48 @@ export class WebSocketTransport implements Transport {
 	private connection (ws: WebSocket, ctx: RequestContext, schema: ServedSchema | undefined): void {
 		closeWhenExpired(ws, ctx.principal)
 		const send = (message: unknown) => { if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(message)) }
+		// a result serialized by the schema worker goes inside its answer as it is (PERFORMANCE.md PF2), a text frame
+		const answer = (id: Id, result: unknown) => {
+			if (!(result instanceof SerializedJson)) return send({ jsonrpc: '2.0', id, result })
+			if (ws.readyState !== WebSocket.OPEN) return
+			ws.send(Buffer.concat([Buffer.from(`{"jsonrpc":"2.0","id":${JSON.stringify(id)},"result":`), result.bytes, CLOSE_BRACE]), { binary: false })
+		}
 		const notify = (method: string, params: unknown) => send({ jsonrpc: '2.0', method, params })
+		// its reads in streaming (PF9), by the id of their request: query.rows notifications, then the answer { rows }
+		const streams = new Map<string, RowStream>()
+		const sendRows = (id: Id, batch: Uint8Array) => new Promise<void>(resolve => {
+			if (ws.readyState !== WebSocket.OPEN) return resolve()
+			const frame = Buffer.concat([Buffer.from(`{"jsonrpc":"2.0","method":"query.rows","params":{"id":${JSON.stringify(id)},"rows":`), arrayOfNdjson(batch), Buffer.from('}}')])
+			// the next batch is read when this one left: what the client doesn't take waits in the worker, not here
+			ws.send(frame, { binary: false }, () => resolve())
+		})
+		const stream = async (id: Id, params: unknown): Promise<unknown> => {
+			if (!schema) throw new RpcCallError(-32601, 'query.stream is a method of a schema route')
+			if (id === null) throw new RpcCallError(-32602, 'query.stream needs an id: its rows come in query.rows with it')
+			const key = JSON.stringify(id)
+			if (streams.has(key)) throw new RpcCallError(-32602, `a stream with the id ${key} is running`)
+			const rows = await schema.gateway.stream(ctx, (params ?? {}) as any)
+			streams.set(key, rows)
+			let total = 0
+			try {
+				for (let batch = await rows.next(); batch && streams.get(key) === rows; batch = await rows.next()) {
+					total += batch.rows
+					await sendRows(id, batch.json)
+				}
+				return { rows: total, ...(streams.get(key) === rows ? {} : { cancelled: true }) }
+			} finally {
+				if (streams.get(key) === rows) streams.delete(key)
+				else await rows.cancel().catch(() => undefined)
+			}
+		}
+		const cancel = (params: any): { cancelled: boolean } => {
+			const key = JSON.stringify(params?.id ?? null)
+			const rows = streams.get(key)
+			if (!rows) return { cancelled: false }
+			streams.delete(key)
+			rows.cancel().catch(() => undefined)
+			return { cancelled: true }
+		}
 		const awaited = new Set<string>()
 		// an execution can end before its queueId is answered: the latest ends are kept a while
 		const recent = new Map<string, { queueId: string, ok: boolean }>()
@@ -214,6 +263,10 @@ export class WebSocketTransport implements Transport {
 				if (state.path === schema.path) notify('schema.statusChanged', { path: state.path, status: state.status, reason: state.reason, pending: state.pending })
 			}))
 		}
+		unsubscribe.push(() => {
+			for (const rows of streams.values()) rows.cancel().catch(() => undefined)
+			streams.clear()
+		})
 		ws.on('close', () => { for (const off of unsubscribe) off() })
 		ws.on('message', async (data, isBinary) => {
 			let message: any
@@ -237,9 +290,13 @@ export class WebSocketTransport implements Transport {
 					'rpc.method': String(message.method),
 					'network.transport': 'tcp',
 					'enduser.id': ctx.principal.name
-				}, message.params?._meta, () => subscriptions && SUBSCRIPTION_METHODS.includes(message.method)
-					? this.subscribe(subscriptions, message.method, message.params ?? {})
-					: this.call(ctx, schema, message.method, message.params))
+				}, message.params?._meta, () => message.method === 'query.stream'
+					? stream(isNotification ? null : id, message.params)
+					: message.method === 'query.cancel'
+						? Promise.resolve(cancel(message.params))
+						: subscriptions && SUBSCRIPTION_METHODS.includes(message.method)
+							? this.subscribe(subscriptions, message.method, message.params ?? {})
+							: this.call(ctx, schema, message.method, message.params))
 				const queueId = message.method === 'query.executeQueued' && message.params?.notify ? (result as any)?.queueId : undefined
 				if (queueId) {
 					const ended = recent.get(queueId)
@@ -250,7 +307,7 @@ export class WebSocketTransport implements Transport {
 						awaited.add(queueId)
 					}
 				}
-				if (!isNotification) send({ jsonrpc: '2.0', id, result })
+				if (!isNotification) answer(id, result)
 			} catch (error) {
 				if (!isNotification) send({ jsonrpc: '2.0', id, error: toRpcError(error) })
 			}
@@ -275,7 +332,7 @@ export class WebSocketTransport implements Transport {
 			if (method === 'general.ping') return { message: 'pong', time: new Date().toISOString() }
 			throw new RpcCallError(-32601, `method "${method}" not found at the root: connect to a schema route`)
 		}
-		return this.dispatcher.dispatch(schema.gateway, ctx, method, params)
+		return this.dispatcher.dispatch(schema.gateway, SERIALIZED_METHODS.includes(method) ? { ...ctx, serialized: true } : ctx, method, params)
 	}
 
 	private loadAsyncapi (): unknown {

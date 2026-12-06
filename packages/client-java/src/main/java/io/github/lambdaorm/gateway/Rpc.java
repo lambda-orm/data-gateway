@@ -52,6 +52,12 @@ final class Rpc {
 		return Json.object().put("jsonrpc", "2.0").put("method", method);
 	}
 
+	static ObjectNode notification(String method, JsonNode params) {
+		ObjectNode o = notification(method);
+		o.set("params", params);
+		return o;
+	}
+
 	/** The fields of an error as the gateway gives it, on any transport */
 	record ErrorBody(String error, String name, int status, JsonNode code, String message, List<Suggestion> suggestions) {
 		static ErrorBody of(JsonNode node) {

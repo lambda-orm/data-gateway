@@ -2,7 +2,6 @@ import express from 'express'
 import http from 'http'
 import { randomUUID } from 'crypto'
 import { AddressInfo } from 'net'
-import { rateLimit } from 'express-rate-limit'
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js'
 import { SSEServerTransport } from '@modelcontextprotocol/sdk/server/sse.js'
 import { Server } from '@modelcontextprotocol/sdk/server/index.js'
@@ -11,6 +10,7 @@ import { AuthenticatorPort, LoggerPort, MetricsPort } from '../../../application
 import { Principal, refusalOf, withActor } from '../../../domain/auth/principal'
 import { Transport } from '../transport'
 import { createSdkServer } from './sdkMcpServer'
+import { HttpServerTuning, rateLimitByClient, tuned } from '../http/serverTuning'
 
 export interface McpHttpTransportOptions {
 	port: number
@@ -21,6 +21,10 @@ export interface McpHttpTransportOptions {
 	legacySse: boolean
 	stateful: boolean
 	maxConnections: number
+	/** server.keepAliveTimeout / headersTimeout; without it, Node's */
+	server?: HttpServerTuning
+	/** whose X-Forwarded-For the rate limit believes */
+	trustedProxies?: string[]
 }
 
 export interface McpHttpTransportDeps {
@@ -76,7 +80,7 @@ export class McpHttpTransport implements Transport {
 
 	public async start (): Promise<void> {
 		await new Promise<void>((resolve, reject) => {
-			const server = http.createServer(this.app)
+			const server = tuned(http.createServer(this.app), this.options.server)
 			server.once('error', reject)
 			server.listen(this.options.port, this.options.host, () => {
 				server.off('error', reject)
@@ -127,7 +131,7 @@ export class McpHttpTransport implements Transport {
 			next()
 		})
 		if (this.options.rateLimit.max > 0) {
-			app.use(rateLimit({ windowMs: this.options.rateLimit.windowMs, max: this.options.rateLimit.max, standardHeaders: true, legacyHeaders: false }))
+			app.use(rateLimitByClient(this.options.rateLimit, this.options.trustedProxies))
 		}
 		const base = this.options.basePath
 		app.get(`${base}/status`, (_req, res) => { res.json(this.status()) })

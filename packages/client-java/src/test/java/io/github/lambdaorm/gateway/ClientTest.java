@@ -151,6 +151,33 @@ class ClientTest {
 		}
 	}
 
+	/** The rows of a stream whose answer is these lines of NDJSON, and the error that ended it (or null) */
+	private static Map.Entry<Integer, GatewayException> drain(String lines) throws IOException {
+		String answer = "HTTP/1.1 200 OK\r\nContent-Type: application/x-ndjson; charset=utf-8\r\nConnection: close\r\n\r\n" + lines;
+		int rows = 0;
+		try (GatewayClient gw = GatewayClient.connect("http://127.0.0.1:" + serve(answer) + "/northwind", noEnv().build());
+			RowStream stream = gw.stream("Products.map(p => p.id)", null, new QueryOptions().batchSize(2))) {
+			for (var batch = stream.nextBatch(); batch != null; batch = stream.nextBatch()) rows += batch.size();
+		} catch (GatewayException e) {
+			return new java.util.AbstractMap.SimpleEntry<>(rows, e);
+		}
+		return new java.util.AbstractMap.SimpleEntry<>(rows, null);
+	}
+
+	@Test
+	void aStreamGivesItsRowsItsErrorAndACut() throws IOException {
+		var ok = drain("{\"id\":1}\n{\"id\":2,\"n\":\"a\\nb\"}\n{\"id\":3}\n{\"@end\":{\"rows\":3}}\n");
+		assertEquals(3, ok.getKey());
+		assertEquals(null, ok.getValue());
+		var failed = drain("{\"id\":1}\n{\"@error\":{\"error\":\"TooManyRowsError\",\"message\":\"more\",\"status\":422}}\n");
+		assertEquals(1, failed.getKey());
+		assertTrue(failed.getValue().is(ErrorCode.INVALID));
+		assertEquals("TooManyRowsError", failed.getValue().name());
+		var cut = drain("{\"id\":1}\n");
+		assertEquals(1, cut.getKey());
+		assertTrue(cut.getValue().is(ErrorCode.TRANSPORT));
+	}
+
 	@Test
 	void anErrorOfTheGatewayHasItsCode() throws IOException {
 		String body = "{\"error\":\"DbError\",\"code\":\"23505\",\"message\":\"duplicate key\"}";

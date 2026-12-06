@@ -86,3 +86,30 @@ describe('to a query', () => {
 		expect(subscriptions.size).toBe(0)
 	})
 })
+
+describe('many subscribers (PERFORMANCE.md §5)', () => {
+	test('the same identity and query on several connections: one run per write; another identity runs its own', async () => {
+		const fixture = fakeGateway()
+		const changes = new Listeners<DataChangeSummary[]>()
+		const events: { who: string, event: string, params: any }[] = []
+		const open = (who: string, principal = ctx(['read'], who)) =>
+			new ConnectionSubscriptions(fixture.gateway, principal, listener => changes.subscribe(listener), (event, params) => events.push({ who, event, params }), { max: 10, debounceMs: 10 })
+		const a1 = open('ann')
+		const a2 = open('ann')
+		const b = open('bob')
+		fixture.orm.executeResult = [{ id: 1 }]
+		for (const connection of [a1, a2, b]) await connection.query({ query: 'Products.map(p => p.id)', data: { x: 1 } })
+		const before = fixture.orm.executed.length
+		fixture.orm.executeResult = [{ id: 1 }, { id: 2 }]
+		changes.emit([{ entity: 'Products', action: 'insert' }])
+		await wait(40)
+		// ann's two connections shared a run; bob ran his own
+		expect(fixture.orm.executed.length - before).toBe(2)
+		expect(events.map(e => [e.who, e.event, e.params.result])).toEqual(expect.arrayContaining([
+			['ann', 'query.changed', [{ id: 1 }, { id: 2 }]],
+			['bob', 'query.changed', [{ id: 1 }, { id: 2 }]]
+		]))
+		expect(events).toHaveLength(3)
+		for (const connection of [a1, a2, b]) connection.close()
+	})
+})

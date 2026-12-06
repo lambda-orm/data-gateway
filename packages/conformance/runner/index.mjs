@@ -104,6 +104,19 @@ export const check = (expect, outcome) => {
 	return null
 }
 
+/**
+ * the operation stream (README.md): every row of its batches in one list; with take, it stops the stream once it has
+ * that many (the gateway stops reading) and gives the first take
+ */
+export const collect = async (stream, take) => {
+	const rows = []
+	for await (const batch of stream) {
+		rows.push(...batch)
+		if (take !== undefined && rows.length >= take) break
+	}
+	return take === undefined ? rows : rows.slice(0, take)
+}
+
 // ------------------------------------------------------------------------------------------------------------- the run
 const runCase = async (testCase, transport, connections) => {
 	const results = []
@@ -111,7 +124,10 @@ const runCase = async (testCase, transport, connections) => {
 		const conn = await connections(testCase.credential ?? 'reader', testCase.root === true)
 		const outcome = {}
 		try {
-			outcome.result = await conn.call(step.operation, resolve(step.args ?? {}, results, transport))
+			const args = resolve(step.args ?? {}, results, transport)
+			outcome.result = step.operation === 'stream'
+				? await collect(conn.stream(args), args.take)
+				: await conn.call(step.operation, args)
 		} catch (error) {
 			if (!(error instanceof GatewayError)) throw error
 			outcome.error = error

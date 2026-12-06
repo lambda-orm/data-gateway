@@ -60,7 +60,13 @@ export class ConfigReader {
 				timeout: this.int(raw.server?.timeout, 120000, 'server.timeout', 1),
 				requestBodySize: this.str(raw.server?.requestBodySize, '14MB'),
 				maxConcurrent: this.int(raw.server?.maxConcurrent, 64, 'server.maxConcurrent', 0),
-				maxResponseBytes: this.size(raw.server?.maxResponseBytes, 256 * 1024 ** 2, 'server.maxResponseBytes')
+				maxResponseBytes: this.size(raw.server?.maxResponseBytes, 256 * 1024 ** 2, 'server.maxResponseBytes'),
+				compression: {
+					enabled: this.bool(raw.server?.compression?.enabled, true, 'server.compression.enabled'),
+					threshold: this.size(raw.server?.compression?.threshold, 8 * 1024, 'server.compression.threshold')
+				},
+				keepAliveTimeout: this.int(raw.server?.keepAliveTimeout, 65000, 'server.keepAliveTimeout', 1000),
+				headersTimeout: 0
 			},
 			logger: this.logger(raw.logger),
 			metrics: { enabled: this.bool(raw.metrics?.enabled, true, 'metrics.enabled') },
@@ -73,7 +79,7 @@ export class ConfigReader {
 			authentication,
 			rateLimit: {
 				windowMs: this.int(raw.rateLimit?.windowMs, 30000, 'rateLimit.windowMs', 1),
-				max: this.int(raw.rateLimit?.max, 30, 'rateLimit.max', 0)
+				max: this.int(raw.rateLimit?.max, 600, 'rateLimit.max', 0)
 			},
 			scripts: {
 				enabled: this.bool(raw.scripts?.enabled, false, 'scripts.enabled'),
@@ -102,6 +108,11 @@ export class ConfigReader {
 			this.issues.push('cluster.valkey (several replicas) with the state of the gateway in SQLite: give state.source another database (PostgreSQL)')
 		}
 		// since 4.0.0 the administration is on when its transport is exposed
+		// the headers of a request may take a little more than an idle connection lives (Node's own rule)
+		config.server.headersTimeout = this.int(raw.server?.headersTimeout, config.server.keepAliveTimeout + 1000, 'server.headersTimeout', 1000)
+		if (config.server.headersTimeout <= config.server.keepAliveTimeout) {
+			this.issues.push(`server.headersTimeout (${config.server.headersTimeout}) must be more than server.keepAliveTimeout (${config.server.keepAliveTimeout})`)
+		}
 		config.admin.enabled = config.transports.management !== undefined
 		if (raw.admin?.enabled !== undefined) {
 			this.warnings.push('admin.enabled was removed in 4.0.0: ignored; the administration is on when transports.management has a port')
@@ -239,6 +250,7 @@ export class ConfigReader {
 			if (entry.runtime.mode !== undefined) schema.runtime.mode = this.mode(entry.runtime.mode, `${key}.runtime.mode`)
 			if (entry.runtime.maxMemoryMb !== undefined) schema.runtime.maxMemoryMb = this.int(entry.runtime.maxMemoryMb, 512, `${key}.runtime.maxMemoryMb`, 16)
 			if (entry.runtime.checkConnections !== undefined) schema.runtime.checkConnections = this.bool(entry.runtime.checkConnections, true, `${key}.runtime.checkConnections`)
+			if (entry.runtime.workers !== undefined) schema.runtime.workers = this.workers(entry.runtime.workers, 1, `${key}.runtime.workers`)
 		}
 		return schema
 	}
@@ -276,6 +288,7 @@ export class ConfigReader {
 			transports: 'shared',
 			schemas: this.mode(r.schemas, 'runtime.schemas'),
 			maxMemoryMb: this.int(r.maxMemoryMb, 512, 'runtime.maxMemoryMb', 16),
+			workers: this.workers(r.workers, 1, 'runtime.workers'),
 			checkConnections: this.bool(r.checkConnections, true, 'runtime.checkConnections'),
 			threadpoolSize,
 			heartbeat,
@@ -380,7 +393,8 @@ export class ConfigReader {
 			if (name === 'http') {
 				transports.http = {
 					...base,
-					swagger: { enabled: this.bool(section.swagger?.enabled, true, `${key}.swagger.enabled`) }
+					swagger: { enabled: this.bool(section.swagger?.enabled, true, `${key}.swagger.enabled`) },
+					trustedProxies: this.addresses(section.trustedProxies, `${key}.trustedProxies`)
 				}
 				if (section.ui !== undefined) this.warnings.push(`${key}.ui was removed in 4.0.0 (the gateway serves no UI): ignored; the UI is the data-gateway-ide, through transports.management`)
 			} else if (name === 'management') {
@@ -394,7 +408,8 @@ export class ConfigReader {
 					...base,
 					legacySse: this.bool(section.legacySse, true, `${key}.legacySse`),
 					stateful: this.bool(section.stateful, false, `${key}.stateful`),
-					maxConnections: this.int(section.maxConnections, 100, `${key}.maxConnections`, 1)
+					maxConnections: this.int(section.maxConnections, 100, `${key}.maxConnections`, 1),
+					trustedProxies: this.addresses(section.trustedProxies, `${key}.trustedProxies`)
 				}
 			} else if (name === 'webSocket') {
 				transports.webSocket = {
@@ -786,6 +801,13 @@ export class ConfigReader {
 
 	private str (value: unknown, defaultValue: string): string {
 		return value === undefined || value === null ? defaultValue : String(value)
+	}
+
+	/** workers of a schema: 1 to 64 */
+	private workers (value: unknown, defaultValue: number, key: string): number {
+		const workers = this.int(value, defaultValue, key, 1)
+		if (workers > 64) this.issues.push(`${key} must be at most 64`)
+		return workers
 	}
 
 	private size (value: unknown, defaultValue: number, key: string): number {

@@ -115,27 +115,12 @@ func (s *rpcSocket) read() {
 
 // request sends a request and waits for its answer, until ctx ends
 func (s *rpcSocket) request(ctx context.Context, method string, params any) (rpcMessage, error) {
-	s.mu.Lock()
-	if s.closed || s.conn == nil {
-		s.mu.Unlock()
-		return rpcMessage{Error: &rpcError{Code: closedCode, Message: "the connection is closed"}}, nil
-	}
-	s.next++
-	id := s.next
-	waiting := make(chan rpcMessage, 1)
-	s.pending[id] = waiting
-	s.mu.Unlock()
-	text, err := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": id, "method": method, "params": params})
-	if err != nil {
-		s.forget(id)
-		return rpcMessage{}, err
-	}
-	if err := s.conn.Write(ctx, websocket.MessageText, text); err != nil {
-		s.forget(id)
-		if ctx.Err() != nil {
-			return rpcMessage{}, ctx.Err()
+	id, waiting, early, err := s.start(ctx, method, params)
+	if err != nil || early != nil {
+		if early != nil {
+			return *early, nil
 		}
-		return rpcMessage{Error: &rpcError{Code: closedCode, Message: "the connection was closed: " + err.Error()}}, nil
+		return rpcMessage{}, err
 	}
 	select {
 	case message := <-waiting:
@@ -144,6 +129,40 @@ func (s *rpcSocket) request(ctx context.Context, method string, params any) (rpc
 		s.forget(id)
 		return rpcMessage{}, ctx.Err()
 	}
+}
+
+// start sends a request without waiting for its answer: its id (query.stream: its rows come in notifications with
+// it) and where its answer will come. early is the answer when the connection is closed.
+func (s *rpcSocket) start(ctx context.Context, method string, params any) (id int64, waiting chan rpcMessage, early *rpcMessage, err error) {
+	s.mu.Lock()
+	if s.closed || s.conn == nil {
+		s.mu.Unlock()
+		return 0, nil, &rpcMessage{Error: &rpcError{Code: closedCode, Message: "the connection is closed"}}, nil
+	}
+	s.next++
+	id = s.next
+	waiting = make(chan rpcMessage, 1)
+	s.pending[id] = waiting
+	s.mu.Unlock()
+	text, err := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": id, "method": method, "params": params})
+	if err != nil {
+		s.forget(id)
+		return 0, nil, nil, err
+	}
+	if err := s.conn.Write(ctx, websocket.MessageText, text); err != nil {
+		s.forget(id)
+		if ctx.Err() != nil {
+			return 0, nil, nil, ctx.Err()
+		}
+		return 0, nil, &rpcMessage{Error: &rpcError{Code: closedCode, Message: "the connection was closed: " + err.Error()}}, nil
+	}
+	return id, waiting, nil, nil
+}
+
+// notifyWith sends a notification with its params
+func (s *rpcSocket) notifyWith(ctx context.Context, method string, params any) error {
+	text, _ := json.Marshal(map[string]any{"jsonrpc": "2.0", "method": method, "params": params})
+	return s.conn.Write(ctx, websocket.MessageText, text)
 }
 
 func (s *rpcSocket) forget(id int64) {

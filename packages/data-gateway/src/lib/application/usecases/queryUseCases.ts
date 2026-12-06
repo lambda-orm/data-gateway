@@ -1,9 +1,10 @@
 import { ApprovalGate } from '../approval/approvals'
 import { Metadata, MetadataConstraint, MetadataModel, MetadataParameter, QueryPlan } from '@lambdaorm/base'
 import { authorize, authorizeQuery } from '../../domain/auth/authorizationPolicy'
-import { badRequest } from '../../domain/errors/gatewayError'
+import { badRequest, GatewayError } from '../../domain/errors/gatewayError'
+import { BATCH_SIZE_MAX } from '../../domain/runtime/rowStream'
 import { classifyQuery, QueryClassification } from '../../domain/query/queryClassification'
-import { ExecuteRequest, QueryRequest, RequestContext } from '../ports/input/dataGatewayPort'
+import { ExecuteRequest, QueryRequest, RequestContext, StreamRequest } from '../ports/input/dataGatewayPort'
 import { OrmQueryPort } from '../ports/output/ormPorts'
 import { Auditor } from './auditor'
 import { requestOptions } from './requestOptions'
@@ -95,7 +96,8 @@ export class QueryUseCases {
 		// a write that waits for a person: nothing runs now (docs/MUTATION_APPROVAL.md §3)
 		if (classification.writes && this.approvals?.needs(ctx)) return this.approvals.request(ctx, 'execute', query, request.data, request.options as Record<string, unknown> | undefined, named, options as Record<string, unknown>)
 		const run = () => this.orm.execute(query, request.data, options)
-		if (!classification.writes) return this.cache ? this.cached(query, request.data, options, classification.entities, run) : run()
+		// a hit for a transport that only sends it stays JSON (PF2); a named query too: λORM keeps its maxRows (PF8)
+		if (!classification.writes) return this.cache ? this.cached(query, request.data, options, classification.entities, run, ctx.serialized === true) : run()
 		return this.auditor.track(ctx, {
 			operation: 'execute',
 			actions: classification.actions,
@@ -107,22 +109,53 @@ export class QueryUseCases {
 	}
 
 	/**
+	 * A read in streaming (PERFORMANCE.md PF9): with the permissions, the view and the options of execute, in batches of
+	 * at most options.batchSize rows. Only a read of one source: a write, or what λORM solves in memory (across sources,
+	 * a transformation), is 422 StreamNotSupportedError (run it with execute). Never through the result cache.
+	 */
+	public async stream (ctx: RequestContext, request: StreamRequest): Promise<AsyncIterable<unknown[]>> {
+		const query = requireQuery(request.query)
+		const classification = await this.classify(query, ctx)
+		authorizeQuery(ctx.principal, 'execute', classification)
+		if (classification.writes) throw notStreamable('a stream reads: run a write with execute')
+		const options = requestOptions(request.options, ctx, this.viewOf(ctx)) as StreamRequest['options'] & { actor?: unknown }
+		if (options.batchSize !== undefined) {
+			const size = Number(options.batchSize)
+			if (!Number.isInteger(size) || size < 1 || size > BATCH_SIZE_MAX) throw badRequest('ValidationError', `options.batchSize is a number of rows from 1 to ${BATCH_SIZE_MAX}`)
+			options.batchSize = size
+		}
+		return streamable(this.orm.executeStream(query, request.data, options as any))
+	}
+
+	/**
 	 * A read through the cache: its key is the query, its data and its options (the stage, the view and the context of
 	 * who calls; never the actor), so two identities never share a result. A read of an entity the cache doesn't keep
 	 * goes to the database.
 	 */
-	private async cached (query: string, data: unknown, options: object, sentences: string[], run: () => Promise<unknown>): Promise<unknown> {
+	private async cached (query: string, data: unknown, options: object, sentences: string[], run: () => Promise<unknown>, serialized = false): Promise<unknown> {
 		const cache = this.cache!
 		const entities = readEntities(query, sentences, cache.domain())
 		if (cache.results.ttlFor(entities) === undefined) return run()
 		const relevant: Record<string, unknown> = { ...options }
 		delete relevant.actor
 		const key = cache.results.keyOf({ query, data: data ?? null, options: relevant })
-		const hit = cache.results.get(key)
+		const hit = serialized ? cache.results.getSerialized(key) : cache.results.get(key)
 		if (hit) return hit.value
 		const value = await run()
 		cache.results.set(key, value, entities)
 		return value
 	}
 
+}
+
+const notStreamable = (message: string): GatewayError => new GatewayError(422, 'StreamNotSupportedError', message)
+
+/** λORM's refusals of executeStream (across sources, a transformation…) as 422: the client runs it with execute */
+async function * streamable (batches: AsyncIterable<unknown[]>): AsyncIterable<unknown[]> {
+	try {
+		yield * batches
+	} catch (error: any) {
+		if (error?.name === 'Error' && typeof error.message === 'string' && error.message.startsWith('executeStream')) throw notStreamable(error.message)
+		throw error
+	}
 }

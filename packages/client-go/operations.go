@@ -272,4 +272,5 @@ var where = map[string]string{
 	"files":           "use an http(s):// or ws(s):// connection",
 	"fileUpload":      "use an http(s):// or ws(s):// connection",
 	"fileUrl":         "use an http(s):// or ws(s):// connection",
+	"stream":          "reads in streaming need an http(s):// or ws(s):// connection",
 }

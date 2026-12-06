@@ -4,6 +4,72 @@ All notable changes to this project will be documented in this file.
 
 ## Versions
 
+### 8.2.0 (2026-12-06)
+
+With `@lambdaorm/base` 6.1.0 and `@lambdaorm/lib` 7.1.1: a real pool of connections in PostgreSQL (and one MongoClient,
+pools in SQL Server and Oracle), includes in parallel, faster parsers, bulk insert and prepared statements (core
+`docs/roadmap/PERFORMANCE.md` PF1, PF4–PF6, PF10, PF13, PF14, PF16–PF18).
+
+- **PostgreSQL connects within 10 s** (lib 7.1.1): `pg.Pool` had no connect timeout, so a connect stalled by the
+  network left every `execute` of the schema waiting forever. `connectionTimeoutMillis` in the `connection` of the
+  source changes it (`0`: no limit).
+
+- **The `maxRows` of a role holds for every read** (λORM 7.1, PF8; before, only across sources): the database brings at
+  most `maxRows + 1` rows and one more is **`422 TooManyRowsError`** (`details: { entity, maxRows }`), never a cut in
+  silence. A read of such a role that answered every row now answers 422: ask for a page (`.page(1, n)`).
+- **Reads in streaming** (PF9, λORM's `executeStream`): `POST /execute` with `Accept: application/x-ndjson` sends one
+  row per line as λORM reads them (a cursor of the database in PostgreSQL, MySQL and MongoDB), then
+  `{"@end":{"rows":n}}`; an error after the first row is the last line, `{"@error":{…}}`. `options.batchSize`
+  (1–10 000) is the size of the batches; the next one is read when the client took the one before. A write, or a query
+  λORM solves in memory, is 422 `StreamNotSupportedError`. Compressed batch by batch with `Accept-Encoding`. Over
+  WebSocket, `query.stream` (rows in `query.rows` notifications) and `query.cancel`.
+- MCP: `orm_execute` reads at most `mcp.maxRows + 1` rows (in streaming) and cuts there, without reading the rest: its
+  `total` is then what it read, with `atLeast: true`.
+- The `maxRows` of a named query goes to λORM (PF8): the database brings at most `maxRows + 1` rows instead of all of
+  them to be counted; its 422 `TooManyRowsError` names the query (`details: { query, maxRows }`). A named query is now
+  sent as the worker's bytes too (PF2).
+- `server.maxResponseBytes` is checked while a result is serialized, row by row: a result too large is 413 where it
+  goes past the limit, before the whole JSON exists (PF8).
+- The `details` of an error of λORM (`AuthorizationError`, `ViewError`, `TooManyRowsError`…) are kept across the
+  channel to the schema worker: before, the answer of a request that ran in a worker lost them.
+- MongoDB: λORM's `stage push` creates the index of the primary key (`<collection>_PK`); a collection created before
+  needs it once: `db.<collection>.createIndex({ <key>: 1 }, { name: '<collection>_PK', unique: true })`.
+
+Performance (core `docs/roadmap/PERFORMANCE.md`):
+
+- **PF2, the edge doesn't serialize a result again**: `POST /execute`, `POST /queries/:name` and WebSocket
+  `query.execute` / `queries.execute` send the JSON bytes the schema worker made, as they are; their ETag is the hash of
+  those bytes (the same ETag as before). Before, the edge parsed the result, serialized it for the ETag and again for the
+  answer: for a result of 70 MB, 644 ms of the edge's thread → 30 ms. A hit of the result cache for these goes as its
+  JSON too (no parse in the worker, no stringify again).
+- **PF3, several workers per schema**: `runtime.workers` (and `orm.schemas[].runtime.workers`, 1 to 64; default 1)
+  starts that many workers of a schema, in threads or processes. The edge sends each request to the one with fewer in
+  flight: a heavy query no longer holds back the light ones of the same schema (a plan answered in < 500 ms while a
+  3 s script ran on the other worker; with one worker it waited for the script), and a schema uses more than one core.
+  The first worker does what only one may do (the outbox, the consumers of the queue, the changes of the other replicas
+  to the edge); a write of one worker drops the cached results of the others (the edge forwards it); `/metrics` sums
+  them. The supervisor sees them as one: if one falls or hangs, all start again. Memory and source pools are per
+  worker; λORM's tasks `on: start` / `end` run in each.
+- **PF7, compression**: the answers of the API of `http` and `management` from `server.compression.threshold` (8 KB)
+  go compressed when the client sends `Accept-Encoding`: `br` (else `gzip`) at their fastest level, in libuv's thread
+  pool, not in the thread of the transport. `server.compression.enabled: false` turns it off. JSON with repeated keys
+  shrinks 5–30×.
+- **PF11, cheaper authentication per request**: Basic verifies the password with `scrypt` in libuv's thread pool (it
+  was `scryptSync` in the edge's thread, ~50 ms that stopped every transport) and a password verified is not verified
+  again for 60 s (by a hash of the user, the password and what is kept: another password is another entry; a wrong one
+  always pays scrypt). An API key is found by its hash in an index of the keys (it was a scan of every key of every
+  user), rebuilt when the users change. The sessions of `management` prepare each SQL statement once.
+- **PF12, defaults for production**: `server.keepAliveTimeout` (65 s) and `server.headersTimeout` (+1 s) for the
+  servers of every transport (Node's 5 s cut connections a balancer still used). The rate limit goes by the address of
+  the client: `transports.http.trustedProxies` / `transports.mcpHttp.trustedProxies` say whose `X-Forwarded-For` to
+  believe (behind a balancer every client shared its address). **`rateLimit.max` defaults to 600** per 30 s (it was 30:
+  one request a second per address).
+- **Subscriptions to a query**: a write reaches every subscriber at once; those with the same identity and the same
+  query (with its data) now share one run of it (one per write, not one per connection). Each result is compared with
+  the last one as the JSON bytes of the worker, without serializing it again.
+- **The frames of the channel in `process` mode** are joined once when complete, not on each chunk (quadratic with a
+  large result).
+
 ### 8.1.1 (2026-12-05)
 
 - With `@lambdaorm/lib` 7.0.1: the rows of an include go into their parents in linear time (a Map by the parent's

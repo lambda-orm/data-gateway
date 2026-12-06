@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- `Client::stream` → `RowStream`: a read in streaming (Data Gateway ≥ 8.2), its rows a batch at a time
+  (`next_batch`, `next_batch_as::<T>`) as the gateway reads them, over REST (`POST /execute` with
+  `Accept: application/x-ndjson`) and WebSocket (`query.stream`); dropping it or `close()` before its end stops the
+  read in the gateway (the request is dropped, or `query.cancel`). `QueryOptions::batch_size`. On MCP, `unsupported`.
+- REST asks for its answers compressed (`Accept-Encoding: gzip, br`, the `gzip` and `brotli` features of `reqwest`) and
+  gets them uncompressed: a large result of a gateway with `server.compression` (8.2) travels several times smaller.
+
 ## 0.4.0 (2026-12-04)
 
 - `general().ping()` (on MCP, MCP's own `ping`), `general().schemas()` (the schemas of the gateway and their state, on a

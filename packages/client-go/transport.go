@@ -16,6 +16,11 @@ type transport interface {
 	call(ctx context.Context, operation string, a args) (json.RawMessage, error)
 }
 
+// streamer is a transport with reads in streaming (the gateway ≥ 8.2): REST (NDJSON) and WebSocket (query.stream)
+type streamer interface {
+	stream(ctx context.Context, a args) (batches, error)
+}
+
 // notifier is a transport with the notifications of the gateway: only the WebSocket (JSON-RPC) one
 type notifier interface {
 	on(method string, listener func(params json.RawMessage)) (off func())
