@@ -3,4 +3,4 @@ name: data-gateway
 description: The λORM Data Gateway for the neondatabase lab, with its configuration and its schemas (PLAN.md §3.7)
 type: application
 version: 0.1.0
-appVersion: "8.1.1"
+appVersion: "8.2.0"
