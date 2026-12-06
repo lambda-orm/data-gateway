@@ -170,6 +170,10 @@ test('the stage: only among those of its role; its limit of rows', async () => {
 	expect((await execute('ana-key', 'Customers.update(p => ({ name: n })).filter(p => p.id == 1)', {}, { n: 'x' })).status).toBe(403)
 	expect((await execute('ana-key', 'Customers.map(p => p.name)', { stage: 'default' })).status).toBe(403)
 	expect((await execute('carla-key', 'Orders.map(p => p.id)', { stage: 'reporting' })).status).toBe(403)
+	// λORM ≥ 7.1 (PF8): every read keeps to the maxRows (its role's, or fewer if the client asks): one row more is 422
+	expect((await execute('ana-key', 'Customers.map(p => p.name)', { maxRows: 2 })).status).toBe(200)
+	expect(await execute('ana-key', 'Customers.map(p => p.name)', { maxRows: 1 })).toMatchObject({ status: 422, body: { error: 'TooManyRowsError' } })
+	expect((await execute('ana-key', 'Customers.map(p => p.name).page(1, 1)', { maxRows: 1 })).body).toHaveLength(1)
 	const whoami = await call(base, '/whoami', { headers: key('ana-key') })
 	expect(whoami.body).toMatchObject({ name: 'ana', view: 'shop.reporter', stage: 'reporting', stages: ['reporting'], roles: ['shop.shop.reporter'], permissions: ['read'], access: { Customers: { read: true, write: false } }, maxRows: 5 })
 })

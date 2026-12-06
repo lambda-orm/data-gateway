@@ -123,7 +123,7 @@ authentication:
   | --- | --- | --- |
   | `stages` | los stages que puede usar; el primero, el de quien no elige; `'*'` todos | el stage del schema (`orm.schemas[].stage`, o el primero) |
   | `actions` | las del schema: `script`, `queue`, `stage.export`, `stage.import`, `ddl`, `destructive`, `approve`, `workbench.write`, y las de las secciones del esquema: `config.read`, `config.write`, `domain.read`, `domain.write`, `infrastructure.read`, `infrastructure.write`, `application.read`, `application.write`, `state.read`, `sourceCode.read`, `sourceCode.write` (`.write` incluye `.read`; decisión 19). `'*'` todas, `<prefijo>.*` las que empiezan así (`config.*`, `stage.*`; decisión 22) | ninguna |
-  | `maxRows` | lo más que pide un pedido | sin límite |
+  | `maxRows` | lo más que trae una lectura (`options.maxRows` de λORM; el cliente puede pedir menos, nunca más). Con λORM ≥ 7.1 vale para toda lectura: la base trae a lo sumo `maxRows + 1` y una fila de más es `422 TooManyRowsError` (`details: { entity, maxRows }`), nunca un corte en silencio; para leer más, `.page()` | sin límite |
   | `approval: writes` | sus escrituras esperan aprobación ([`MUTATION_APPROVAL.md`](MUTATION_APPROVAL.md)) | no esperan |
 
 - La entrada puede ser la `vista.rol` (`crm.company`) o la vista (`crm`): la de la vista vale para cada rol suyo que

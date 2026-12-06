@@ -29,14 +29,16 @@ const CLIENT_ERRORS = ['ValidationError', 'SchemaError', 'SintaxisError', 'Langu
  * write out of the filter of its view; AuthorizationError (λORM ≥ 4.0), what the role of the view can't do (an action
  * on an entity, a property, a row out of its filter: its message never says the filter); CrossSourceError, a query
  * across sources too big (or not supported) in memory; DestructiveChangeError, a push that can lose data and is not
- * allowed.
+ * allowed; TooManyRowsError (λORM ≥ 7.1, PF8), a read that gives more rows than its options.maxRows (the maxRows of the
+ * role of who calls): the database brought one more, nothing was cut in silence.
  */
 const LAMBDAORM_ERRORS: { [name: string]: { status: number, details: string[] } } = {
 	ContextError: { status: 400, details: ['variable', 'where'] },
 	ViewError: { status: 403, details: ['view', 'entity'] },
 	AuthorizationError: { status: 403, details: ['view', 'role', 'entity', 'action', 'property'] },
 	CrossSourceError: { status: 422, details: [] },
-	DestructiveChangeError: { status: 409, details: ['changes'] }
+	DestructiveChangeError: { status: 409, details: ['changes'] },
+	TooManyRowsError: { status: 422, details: ['entity', 'maxRows'] }
 }
 
 export const toHttpError = (error: any): HttpError => {

@@ -6,6 +6,16 @@ All notable changes to this project will be documented in this file.
 
 ### Unreleased
 
+With `@lambdaorm/base` 6.1.0 and `@lambdaorm/lib` 7.1.0: a real pool of connections in PostgreSQL (and one MongoClient,
+pools in SQL Server and Oracle), includes in parallel, faster parsers, bulk insert and prepared statements (core
+`docs/roadmap/PERFORMANCE.md` PF1, PF4–PF6, PF10, PF13, PF14, PF16–PF18).
+
+- **The `maxRows` of a role holds for every read** (λORM 7.1, PF8; before, only across sources): the database brings at
+  most `maxRows + 1` rows and one more is **`422 TooManyRowsError`** (`details: { entity, maxRows }`), never a cut in
+  silence. A read of such a role that answered every row now answers 422: ask for a page (`.page(1, n)`).
+- MongoDB: λORM's `stage push` creates the index of the primary key (`<collection>_PK`); a collection created before
+  needs it once: `db.<collection>.createIndex({ <key>: 1 }, { name: '<collection>_PK', unique: true })`.
+
 Performance (core `docs/roadmap/PERFORMANCE.md`):
 
 - **PF2, the edge doesn't serialize a result again**: `POST /execute`, `POST /queries/:name` and WebSocket
