@@ -1,5 +1,6 @@
 import YAML from 'js-yaml'
 import { Operation } from './operations'
+import type { ExecutionOutcome } from './workspace'
 
 /** An error as the gateway answers it */
 export interface ResultError {
@@ -32,7 +33,33 @@ export interface QueryResult {
 	streaming?: boolean
 	/** it stopped before its end: by who ran it (stopped), or at the most rows the workbench keeps (cut) */
 	stopped?: 'stopped' | 'cut'
+	/** a read in streaming: the time until its first rows, in ms (durationMs is until its end) */
+	firstRowsMs?: number
+	/** saved to a file instead of kept (value is undefined): its name, and whether it has every row */
+	saved?: { file: string, gzip: boolean, complete: boolean }
 }
+
+/** A time for people: 850 ms, 4.62 s, 1 min 05 s */
+export const formatDuration = (ms: number): string => {
+	if (ms < 1000) return `${Math.round(ms)} ms`
+	if (ms < 60000) return `${(ms / 1000).toFixed(ms < 10000 ? 2 : 1)} s`
+	const seconds = Math.round(ms / 1000)
+	return `${Math.floor(seconds / 60)} min ${String(seconds % 60).padStart(2, '0')} s`
+}
+
+/** what the history keeps of a result: never its rows */
+export const outcomeOf = (result: QueryResult): ExecutionOutcome => ({
+	operation: result.operation,
+	ok: result.ok,
+	...(result.status !== undefined ? { status: result.status } : {}),
+	durationMs: Math.round(result.durationMs),
+	...(result.firstRowsMs !== undefined ? { firstRowsMs: Math.round(result.firstRowsMs) } : {}),
+	...(result.rows !== undefined ? { rows: result.rows } : {}),
+	...(result.ok || result.bytes > 0 ? { bytes: result.bytes } : {}),
+	...(result.error ? { error: `${result.error.name}: ${result.error.message}`.slice(0, 300) } : {}),
+	...(result.stopped ? { stopped: result.stopped } : {}),
+	...(result.saved ? { file: { name: result.saved.file, gzip: result.saved.gzip, complete: result.saved.complete } } : {})
+})
 
 export const toJson = (value: unknown): string => JSON.stringify(value === undefined ? null : value, null, 2)
 

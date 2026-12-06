@@ -47,19 +47,40 @@ export const parseObject = (text: string, what: string): Record<string, unknown>
 }
 
 /** One query (or script) the workbench ran on a schema: kept in the history, never with credentials or results */
+/** How an execution went, without its data: what the history tab shows of it */
+export interface ExecutionOutcome {
+	operation: string
+	ok: boolean
+	status?: number
+	/** from the request to its last row (or its error), in ms */
+	durationMs: number
+	/** a read in streaming: until its first rows, in ms */
+	firstRowsMs?: number
+	rows?: number
+	/** the bytes that came (of the JSON, or of the stream) */
+	bytes?: number
+	/** the error, as "name: message" */
+	error?: string
+	stopped?: 'stopped' | 'cut'
+	/** saved to a file: its name (a browser doesn't give its folder), and whether it has every row */
+	file?: { name: string, gzip?: boolean, complete: boolean }
+}
+
+/** An execution: its text, data and options (to run it again), when, and how it went */
 export interface HistoryEntry {
 	mode: 'query' | 'script'
 	text: string
 	data: string
 	options: string
 	at: string
+	outcome?: ExecutionOutcome
 }
 
-export const HISTORY_SIZE = 30
+export const HISTORY_SIZE = 100
 
-/** The newest first, the same text once */
+/** The newest first; every execution (the same text again, with its times), up to size */
 export const addToHistory = (history: HistoryEntry[], entry: HistoryEntry, size = HISTORY_SIZE): HistoryEntry[] =>
-	[entry, ...history.filter(e => !(e.mode === entry.mode && e.text === entry.text))].slice(0, size)
+	[entry, ...history].slice(0, size)
 
 /** An error of λORM as an editor marker: where it says (line / column), or the whole first line */
 export interface EditorMarker {

@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { CodeEditor } from './CodeEditor'
 import { format, Locale, messagesOf } from '../domain/i18n'
 import { formatValue } from '../domain/culture'
-import { cellText, columnsOf, formatBytes, isForbidden, isTable, QueryResult, toJson, toTsv, toYaml } from '../domain/results'
+import { cellText, columnsOf, formatBytes, isForbidden, isTable, QueryResult, toJson, toTsv, toYaml, formatDuration } from '../domain/results'
 
 export type View = 'tree' | 'table' | 'json' | 'yaml'
 
@@ -143,10 +143,11 @@ export const ResultViewer: React.FC<ResultViewerProps> = ({ result, maxRows = 20
 		<div className="lw-meta" role="status">
 			<span className={result.ok ? 'lw-ok' : 'lw-error'}>{result.status ?? (result.ok ? 200 : 'error')}</span>
 			<span>{result.operation}</span>
-			<span>{Math.round(result.durationMs)} ms</span>
+			<span title={result.streaming ? undefined : format(m.total, { t: formatDuration(result.durationMs) })}>{formatDuration(result.durationMs)}</span>
+			{result.firstRowsMs !== undefined && <span className="lw-muted">{format(m.firstRows, { t: formatDuration(result.firstRowsMs) })}</span>}
 			{result.rows !== undefined && <span>{format(m.rows, { n: result.rows })}</span>}
-			{result.ok && <span>{formatBytes(result.bytes)}</span>}
-			{result.streaming && <span className="lw-muted">{format(m.reading, { n: result.rows ?? 0 })}</span>}
+			{(result.ok || result.bytes > 0) && <span>{formatBytes(result.bytes)}</span>}
+			{result.streaming && <span className="lw-muted">{format(result.saved ? m.saving : m.reading, { n: result.rows ?? 0 })}</span>}
 			{result.streaming && onStop && <button onClick={onStop}>{m.stop}</button>}
 		</div>
 	)
@@ -166,6 +167,7 @@ export const ResultViewer: React.FC<ResultViewerProps> = ({ result, maxRows = 20
 						. {m.forbiddenHint}
 					</div>
 				)}
+				{result.saved && <div className="lw-notice">{format(m.savedIncomplete, { n: result.rows ?? 0, file: result.saved.file })}</div>}
 				<div className="lw-error-box" role="alert">
 					<strong>{result.error?.name}</strong>{result.error?.code ? ` (${result.error.code})` : ''}: {result.error?.message}
 				</div>
@@ -178,6 +180,17 @@ export const ResultViewer: React.FC<ResultViewerProps> = ({ result, maxRows = 20
 						)))}
 					</div>
 				)}
+			</div>
+		)
+	}
+	// saved to a file: its rows aren't here, only where they went and how it ended
+	if (result.saved) {
+		return (
+			<div className="lw-result">
+				{meta}
+				{result.stopped === 'stopped' && <div className="lw-notice">{format(m.stoppedAt, { n: result.rows ?? 0 })}</div>}
+				{result.stopped === 'cut' && <div className="lw-notice">{format(m.savedCut, { n: result.rows ?? 0 })}</div>}
+				{!result.streaming && <div className="lw-saved" role="note">{format(m.savedTo, { n: result.rows ?? 0, file: result.saved.file })}</div>}
 			</div>
 		)
 	}

@@ -64,9 +64,11 @@ export class RestQueryApi implements QueryApiPort {
 	/**
 	 * POST /execute with Accept: application/x-ndjson (gateway ≥ 8.2): a row per line, the last one {"@end":…} or
 	 * {"@error":…}; the batches go to onRows as they arrive (a whole number of lines each). An answer in JSON (an older
-	 * gateway, or a result that isn't rows) comes whole in value. A stream that ends without its last line was cut.
+	 * gateway, or a result that isn't rows) comes whole in value. A stream that ends without its last line was cut. The
+	 * next piece is read after onRows ends (its promise), so a slow writer holds the read, down to the gateway. lines:
+	 * the rows as the text of their line, not parsed.
 	 */
-	public async stream (schema: string, query: string, data: unknown, options: Options | undefined, onRows: (rows: unknown[], bytes: number) => void, signal?: AbortSignal): Promise<StreamOutcome> {
+	public async stream (schema: string, query: string, data: unknown, options: Options | undefined, onRows: (rows: unknown[], bytes: number) => unknown, signal?: AbortSignal, lines = false): Promise<StreamOutcome> {
 		const headers: Record<string, string> = { ...(await this.headers()), 'content-type': 'application/json', accept: 'application/x-ndjson' }
 		const response = await this.fetcher(this.url(schema, '/execute'), { method: 'POST', headers, body: JSON.stringify({ query, data, options }), signal })
 		if (!response.ok) {
@@ -98,15 +100,15 @@ export class RestQueryApi implements QueryApiPort {
 				if (!line) continue
 				if (line.startsWith('{"@end"')) { ended = true; continue }
 				if (line.startsWith('{"@error"')) {
-					if (batch.length > 0) onRows(batch, 0)
+					if (batch.length > 0) await onRows(batch, 0)
 					const e = JSON.parse(line)['@error']
 					throw new GatewayRequestError(e.status ?? 500, e.error ?? 'Error', e.message ?? '', e.code, e.suggestions, e.details)
 				}
-				batch.push(JSON.parse(line))
+				batch.push(lines ? line : JSON.parse(line))
 			}
 			pending = pending.slice(cut + 1)
 			rows += batch.length
-			if (batch.length > 0) onRows(batch, bytes)
+			if (batch.length > 0) await onRows(batch, bytes)
 		}
 		if (!ended) throw new GatewayRequestError(502, 'StreamCutError', 'the answer was cut before its end')
 		return { rows, bytes }
