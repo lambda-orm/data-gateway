@@ -7,6 +7,7 @@ import {
 	QueryOptions, QueryPlan, Schema, SchemaData, ScriptOptions, Stage
 } from '@lambdaorm/base'
 import { Principal } from '../../../domain/auth/principal'
+import { RowStream } from '../../../domain/runtime/rowStream'
 
 /** Who asks and through which transport: every operation is authorized and audited with it. */
 export interface RequestContext {
@@ -14,6 +15,11 @@ export interface RequestContext {
 	transport: string
 	/** a write a person approved (docs/MUTATION_APPROVAL.md): who; it runs without waiting again */
 	approvedBy?: string
+	/**
+	 * the transport only sends the result: the schema router may answer it as a SerializedJson, the bytes the worker
+	 * serialized (PERFORMANCE.md PF2); the facade itself ignores it
+	 */
+	serialized?: boolean
 }
 
 export interface QueryRequest { query: string, options?: QueryOptions }
@@ -33,6 +39,8 @@ export interface ScopeInfo {
 	maxRows?: number
 }
 export interface ExecuteRequest { query: string, data?: unknown, options?: QueryOptions }
+/** a read in streaming (PF9): options.batchSize, the most rows of each batch (1 to BATCH_SIZE_MAX; λORM's 1 000) */
+export interface StreamRequest { query: string, data?: unknown, options?: QueryOptions & { batchSize?: number } }
 export interface ScriptRequest { script: string, data?: unknown, options?: ScriptOptions }
 /** notify: the WebSocket connection that sends it gets queue.completed / queue.failed */
 export interface QueuedRequest { topic: string, query: string, data?: unknown, chunk?: number, options?: QueryOptions, notify?: boolean }
@@ -52,6 +60,8 @@ export interface DataGatewayPort {
 	parameters (ctx: RequestContext, request: QueryRequest): Promise<MetadataParameter[]>
 	constraints (ctx: RequestContext, request: QueryRequest): Promise<MetadataConstraint>
 	execute (ctx: RequestContext, request: ExecuteRequest): Promise<any>
+	/** a read in streaming (PERFORMANCE.md PF9): its batches as NDJSON, one at a time; a write is 422 */
+	stream (ctx: RequestContext, request: StreamRequest): Promise<RowStream>
 	executeScript (ctx: RequestContext, request: ScriptRequest): Promise<any>
 	executeQueued (ctx: RequestContext, request: QueuedRequest): Promise<{ queueId: string }>
 	/** the queries of the projects that who calls can use (docs/NAMED_QUERIES.md) */

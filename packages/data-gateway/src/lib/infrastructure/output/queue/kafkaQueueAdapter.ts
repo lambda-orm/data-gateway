@@ -31,14 +31,15 @@ export class KafkaQueueAdapter implements QueuePort {
 		return this.kafka !== null
 	}
 
-	public async start (queuedInfo: QueuedInfo): Promise<void> {
+	/** consume: its consumers run here (only in one worker of a schema: runtime.workers) */
+	public async start (queuedInfo: QueuedInfo, options: { consume: boolean } = { consume: true }): Promise<void> {
 		if (h3lp.val.isEmpty(queuedInfo)) throw new Error('queuedInfo undefined')
 		if (h3lp.val.isEmpty(queuedInfo.config)) throw new Error('queuedInfo.config undefined')
 		this.kafka = new Kafka(queuedInfo.config)
 		this.orm.exp.addFunction('queue.send(topic:string,messages:any[]):void', async (topic: string, messages: any[]) => {
 			return this.send(topic, messages)
 		}, { async: true, description: 'Send messages to a queue' })
-		if (queuedInfo.consumers) {
+		if (queuedInfo.consumers && options.consume) {
 			Promise.all(queuedInfo.consumers.map(consumer => this.createConsumer(consumer)))
 				.then(instances => { this.consumers = instances })
 				.catch(error => this.logger.error(error))

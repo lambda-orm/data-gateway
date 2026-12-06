@@ -29,14 +29,16 @@ const CLIENT_ERRORS = ['ValidationError', 'SchemaError', 'SintaxisError', 'Langu
  * write out of the filter of its view; AuthorizationError (λORM ≥ 4.0), what the role of the view can't do (an action
  * on an entity, a property, a row out of its filter: its message never says the filter); CrossSourceError, a query
  * across sources too big (or not supported) in memory; DestructiveChangeError, a push that can lose data and is not
- * allowed.
+ * allowed; TooManyRowsError (λORM ≥ 7.1, PF8), a read that gives more rows than its options.maxRows (the maxRows of the
+ * role of who calls): the database brought one more, nothing was cut in silence.
  */
 const LAMBDAORM_ERRORS: { [name: string]: { status: number, details: string[] } } = {
 	ContextError: { status: 400, details: ['variable', 'where'] },
 	ViewError: { status: 403, details: ['view', 'entity'] },
 	AuthorizationError: { status: 403, details: ['view', 'role', 'entity', 'action', 'property'] },
 	CrossSourceError: { status: 422, details: [] },
-	DestructiveChangeError: { status: 409, details: ['changes'] }
+	DestructiveChangeError: { status: 409, details: ['changes'] },
+	TooManyRowsError: { status: 422, details: ['entity', 'maxRows'] }
 }
 
 export const toHttpError = (error: any): HttpError => {
@@ -65,7 +67,8 @@ export const toHttpError = (error: any): HttpError => {
 	const body: HttpError['body'] = { error: name, code, message }
 	if (Array.isArray(error?.suggestions) && error.suggestions.length > 0) body.suggestions = error.suggestions
 	// what the caller needs to go on: the issues of an invalid schema, what there is now after a conflict (admin)
-	if (error?.details !== undefined && Number.isInteger(error?.status)) body.details = error.details
+	// (a λORM error that crossed the channel of a schema worker brings them already as details)
+	if (error?.details !== undefined && (Number.isInteger(error?.status) || LAMBDAORM_ERRORS[name] !== undefined)) body.details = error.details
 	const known = LAMBDAORM_ERRORS[name]?.details.filter(key => error?.[key] !== undefined)
 	if (known?.length && body.details === undefined) body.details = Object.fromEntries(known.map(key => [key, error[key]]))
 	return { status, body }

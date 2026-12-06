@@ -10,7 +10,7 @@ import { Orm } from '@lambdaorm/lib'
 import { newOrm } from './helpers'
 
 const pgAdmin = { host: '127.0.0.1', port: 55432, user: 'admin', password: 'admin', database: 'ilusor' }
-const mongoUrl = 'mongodb://admin:admin@127.0.0.1:57017/?authMechanism=SCRAM-SHA-256'
+const mongoUrl = `mongodb://admin:admin@127.0.0.1:${process.env.ILUSOR_LAB_FERRETDB_PORT ?? '57017'}/?authMechanism=SCRAM-SHA-256`
 process.env.ORM_DOCS_CNX = JSON.stringify({ ...pgAdmin, options: '-c search_path=lab_docs' })
 process.env.ORM_DOCUMENTS_CNX = JSON.stringify({ url: mongoUrl, database: 'lab', transactions: false, uuid: 'binary', decimal: 'decimal128' })
 // a UUIDv7, as Ilusor's ids (the driver 4 UUID class rejects versions above 5)

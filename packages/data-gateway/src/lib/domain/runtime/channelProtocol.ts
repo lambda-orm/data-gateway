@@ -71,6 +71,27 @@ export interface ChannelRequest {
 	deadline: number
 	/** W3C Trace Context of the request in the edge (traceparent, tracestate): the spans of the worker are its children */
 	trace?: Record<string, string>
+	/** the transport sends the result as it comes: the edge may keep it in bytes (a SerializedJson, PERFORMANCE.md PF2) */
+	serialized?: boolean
+	/**
+	 * a read in streaming (op stream, PF9): the worker answers its batches as chunks, one more each time the edge pulls,
+	 * and at the end the response ({ rows })
+	 */
+	stream?: boolean
+}
+
+/** schema worker → edge: a batch of a stream (NDJSON bytes), sent when the edge pulled (the first one, at once) */
+export interface ChannelChunk {
+	type: 'chunk'
+	id: number
+	json: Uint8Array
+	rows: number
+}
+
+/** edge → schema worker: the next batch of a stream (pull), or no more (cancel: who asked left) */
+export interface ChannelControl {
+	type: 'pull' | 'cancel'
+	id: number
 }
 
 /**
@@ -85,6 +106,8 @@ export interface WireError {
 	value?: { status?: number, message?: string, code?: string }
 	/** names of the query that don't exist, with the closest ones (λORM L41) */
 	suggestions?: { name: string, didYouMean: string[] }[]
+	/** what a client can use of it (toHttpError's details: λORM's view, role, entity, maxRows…), as the edge answers it */
+	details?: unknown
 }
 
 /**
@@ -95,6 +118,8 @@ export interface ChannelResponse {
 	type: 'response'
 	id: number
 	json?: Uint8Array
+	/** the request asked for it (serialized) and `json` can be sent as is: the edge doesn't parse it */
+	serialized?: boolean
 	error?: WireError
 }
 
@@ -113,11 +138,11 @@ export type ChannelEvent =
 	/** the writes of one commit of the schema (a DataChange of λORM each), for the subscriptions of the edge */
 	| { type: 'event', event: 'data', changes: DataChangeSummary[] }
 
-export type ChannelMessage = ChannelRequest | ChannelResponse | ChannelEvent
+export type ChannelMessage = ChannelRequest | ChannelResponse | ChannelEvent | ChannelChunk | ChannelControl
 
 /** Operations a schema worker answers: anything else is refused (the channel is not an eval) */
 export const GATEWAY_OPERATIONS = [
-	'version', 'health', 'ping', 'plan', 'metadata', 'model', 'parameters', 'constraints', 'execute', 'executeScript',
+	'version', 'health', 'ping', 'plan', 'metadata', 'model', 'parameters', 'constraints', 'execute', 'stream', 'executeScript',
 	'executeQueued', 'queries', 'query', 'approval', 'scope', 'files', 'fileUpload', 'fileUrl', 'schema', 'schemaVersion', 'domain', 'sources', 'source', 'entities', 'entity', 'enums', 'enum',
 	'mappings', 'mapping', 'entityMapping', 'stages', 'stage', 'views', 'typings', 'search', 'describe', 'stageExists', 'stageExport', 'stageImport'
 ] as const

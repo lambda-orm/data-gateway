@@ -10,6 +10,11 @@ export interface Transport {
 	open (): Promise<void>
 	close (): Promise<void>
 	call (operation: Operation, args: Args): Promise<unknown>
+	/**
+	 * a read in streaming (the gateway ≥ 8.2): its batches as the gateway reads them; stopping the iteration stops it
+	 * in the gateway. REST (NDJSON) and WebSocket (query.stream); not MCP
+	 */
+	stream? (args: Args): AsyncIterable<any[]>
 	/** notifications of the gateway; only the WebSocket (JSON-RPC) transport has them */
 	on? (event: NotificationEvent, listener: NotificationListener): () => void
 }

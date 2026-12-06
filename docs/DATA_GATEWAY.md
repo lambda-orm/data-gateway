@@ -123,7 +123,7 @@ ajusta a la vez. Qué se puede ajustar:
 | `scripts` | `enabled` y límites de scripts | `scripts` global |
 | `mcp.maxRows`, `mcp.tools` | límite de filas y tools listadas en el MCP de este esquema | `mcp` global |
 | `server.timeout`, `server.maxConcurrent`, `server.maxResponseBytes`, `server.streamThresholdBytes` | timeout, operaciones simultáneas y tamaños de respuesta de este esquema | `server` global |
-| `runtime.mode`, `runtime.maxMemoryMb`, `runtime.checkConnections` | `thread` / `process`, límite de memoria del worker de este esquema y si prueba sus conexiones al arrancar | `runtime.schemas`, `runtime.maxMemoryMb` y `runtime.checkConnections` globales |
+| `runtime.mode`, `runtime.maxMemoryMb`, `runtime.checkConnections`, `runtime.workers` | `thread` / `process`, límite de memoria de cada worker de este esquema, si prueba sus conexiones al arrancar y cuántos workers tiene | `runtime.schemas`, `runtime.maxMemoryMb`, `runtime.checkConnections` y `runtime.workers` globales |
 
 Solo globales o por transporte (son del proceso o del puerto, no del esquema): puertos, `host`, `basePath`,
 `rateLimit`, `logger`, `metrics`, `swagger` / `asyncapi`, `legacySse`, `stateful`, `runtime.transports`,
@@ -249,6 +249,8 @@ server:
   requestBodySize: 14MB
   maxResponseBytes: 256MB          # 0 = sin límite
   streamThresholdBytes: 8MB        # por encima, REST responde en partes
+  compression: { enabled: true, threshold: 8KB }   # br o gzip, como acepte el cliente
+  keepAliveTimeout: 65000          # más que el balanceador de adelante
 
 logger: { adapter: winston, level: info }
 metrics: { enabled: true }
@@ -309,6 +311,7 @@ transports:
 | `runtime.transports` | `shared` | `shared` / `thread` / `process` (§3.1); en 3.0.0 solo `shared` (los otros dos avisan y usan `shared`) |
 | `runtime.schemas` | `thread` | `thread` / `process` |
 | `runtime.maxMemoryMb` | `512` | por worker |
+| `runtime.workers` | `1` | workers de cada esquema (también `orm.schemas[].runtime.workers`, hasta 64): el edge manda cada request al que tiene menos en vuelo, así una consulta pesada no frena a las demás del mismo esquema y un esquema usa más de un núcleo. La memoria (`maxMemoryMb`) y los pools de las fuentes son por worker. El primero hace lo que solo uno puede hacer (el outbox, los consumidores de la cola); una escritura de uno invalida la caché de resultados de los otros. Si uno cae o no contesta, se reinician todos. Las tareas `on: start` / `end` de λORM corren en cada worker |
 | `runtime.checkConnections` | `true` | al arrancar, cada esquema abre y libera una conexión de cada fuente: una base caída lo deja en `error` (y se reintenta) en lugar de fallar en la primera consulta |
 | `runtime.threadpoolSize` | `auto` | `max(4, 2 × esquemas thread)`, tope 64 |
 | `runtime.heartbeat.intervalMs` / `timeoutMs` | `5000` / `30000` | |
@@ -318,6 +321,8 @@ transports:
 | `server.maxConcurrent` | `64` | operaciones simultáneas por esquema; por encima, `429` (§3.2); `0` = sin límite |
 | `server.requestBodySize` | `14MB` | |
 | `server.maxResponseBytes` | `256MB` | `0` = sin límite; si se supera, error `413` (§3.2) |
+| `server.keepAliveTimeout` / `server.headersTimeout` | `65000` / `keepAliveTimeout + 1000` | ms que vive una conexión ociosa de un cliente y que pueden tardar los headers de un request, en los servidores de todos los transportes: más que el balanceador de adelante (60 s en la mayoría), así es él quien cierra una conexión ociosa |
+| `server.compression.enabled` / `threshold` | `true` / `8KB` | las respuestas de la API de `http` y `management` desde ese tamaño van comprimidas (`br`, si no `gzip`, a nivel rápido, fuera del hilo del transporte) cuando el cliente manda `Accept-Encoding`; sin él, tal cual |
 | `server.streamThresholdBytes` | `8MB` | por encima, la respuesta REST va en partes (pendiente: en 3.0.0 el resultado viaja entero, transferido sin copia) |
 | `logger.adapter` / `logger.level` | `winston` / `info` | |
 | `metrics.enabled` | `true` | |
@@ -325,7 +330,7 @@ transports:
 | `audit.includeData` | `false` | `true` agrega los parámetros (`data`) de la operación; pueden tener datos personales |
 | `authentication` | `{ adapter: none }` | §6 |
 | `transports.<t>.authentication` | hereda `authentication` | reemplaza la global para ese transporte |
-| `rateLimit.windowMs` / `rateLimit.max` | `30000` / `30` | solo `http`; `max: 0` lo desactiva |
+| `rateLimit.windowMs` / `rateLimit.max` | `30000` / `600` | `http` y `mcpHttp`, por dirección del cliente; `max: 0` lo desactiva (hasta 8.1 el default era `30`) |
 | `scripts.*` | `enabled: false`, `20000`, `30000`, `100000` | mismos límites que hoy; el cliente puede pedir menos, nunca más |
 | `mcp.name` | `data-gateway` | |
 | `mcp.tools.include` / `exclude` | `[]` / `[]` | nombres de tools (§5.1) |
@@ -343,6 +348,7 @@ transports:
 | `transports.management.sessions.idleTimeout` / `maxLifetime` | `30m` / `12h` | cuándo vence una sesión: sin pedidos, y desde el login (§12.1) |
 | `transports.management.sessions.maxPerCredential` | `0` | sesiones a la vez por credencial; `0` = sin límite; al superarlo, el login cierra la más vieja |
 | `transports.management.sessions.store` | `auto` | `auto`: `<orm.workspacePath>/.data-gateway/state.sqlite` (compartido por las réplicas); `memory`: solo esta réplica |
+| `transports.http.trustedProxies`, `transports.mcpHttp.trustedProxies` | `[]` | IPs o redes (CIDR) de las que se lee `X-Forwarded-For` para el rate limit (un balanceador, un ingress); sin ellas, todos los clientes detrás de un proxy comparten su límite |
 | `transports.management.trustedProxies` | `[]` | IPs o redes (CIDR) de las que se lee `X-Forwarded-For` (el backend del IDE) |
 | `transports.<ws>.asyncapi.enabled` | `true` | `GET /asyncapi` y `/asyncapi.json` en `webSocket` y `mcpWebSocket` |
 
@@ -599,6 +605,15 @@ Cada esquema se alcanza por su ruta en todos los transportes que lo exponen (`{b
   WebSocket y en `structuredContent` de MCP (λORM L41). La UI ofrece reemplazarlo con un clic.
 - **Una ruta que no existe** (3.1.0): `404` en JSON como el resto (`{ error: "NotFoundError", message }`), con las
   rutas más parecidas (`GET /iot/v1/schema/entities is not a route of this gateway; did you mean GET /iot/v1/entities?`).
+- **Lecturas en streaming** (8.2.0, PERFORMANCE.md PF9): `POST /execute` con `Accept: application/x-ndjson` manda las
+  filas a medida que λORM las lee (`executeStream`, un cursor de la base en PostgreSQL, MySQL y MongoDB), sin juntar el
+  resultado en ningún lado: una fila por línea y al final `{"@end":{"rows":n}}`. `options.batchSize` (1–10 000, 1 000
+  por defecto) son las filas de cada lote; el gateway lee el siguiente cuando el cliente tomó el anterior. Un error antes
+  de la primera fila es la respuesta de siempre (status y JSON); después, la última línea es `{"@error":{…}}`, y una
+  respuesta sin `@end` ni `@error` está incompleta. Una escritura, o lo que λORM resuelve en memoria (entre sources), es
+  `422 StreamNotSupportedError`. Con `Accept-Encoding`, comprimido (`br`, `gzip`) lote a lote. El cliente que se va
+  corta la lectura (λORM cierra el cursor). `server.timeout` vale por lote, no para el total. En el WebSocket,
+  `query.stream` y `query.cancel` (§7). Plan: `docs/pending/PF9_STREAM_PLAN.md`.
 - **Una fuente sin su variable de conexión** (3.1.0): con `runtime.checkConnections`, el esquema no arranca y su motivo
   nombra todas las variables que faltan (`source salesDocuments needs ORM_SALES_DOCUMENTS_CNX, which is not set: give it
   in orm.schemas[].env …`), antes de abrir ninguna conexión. Sin la comprobación, la primera consulta a esa fuente
@@ -672,11 +687,13 @@ MCP, pero es una decisión explícita: el agente puede hacer lo mismo que una ap
 - Éxito: `{ content: [{ type: 'text', text: <JSON del resultado> }], isError: false }`, armado en el schema worker.
   `structuredContent` con el mismo resultado se agrega solo si es chico (menos de 1 MB), para no duplicar el payload.
 - **Límite de filas (`mcp.maxRows`, 500 por defecto).** Si `orm_execute` u `orm_execute_script` devuelven un array
-  más largo, se recorta y se avisa al modelo:
+  más largo, se recorta y se avisa al modelo. Una lectura de `orm_execute` va en streaming (8.2.0, PF9): se leen a lo
+  sumo `maxRows + 1` filas y se corta ahí, sin leer el resto; `total` es entonces lo que se leyó y `atLeast: true` dice
+  que hay más. Una escritura o una consulta entre sources se ejecuta entera y se recorta después (`total` exacto):
 
   ```json
-  { "rows": [ …500 filas… ], "truncated": true, "returned": 500, "total": 18234,
-    "hint": "The result was cut to 500 rows. Use .page(1, 500) (or a smaller page), aggregate with map/count, or filter the query more." }
+  { "rows": [ …500 filas… ], "truncated": true, "returned": 500, "total": 501, "atLeast": true,
+    "hint": "The result has more than 500 rows and was cut to 500. Use .page(1, 500) (or a smaller page), aggregate with map/count, or filter the query more." }
   ```
 
   Si no hace falta recortar, el resultado va tal cual (sin envoltorio). Solo aplica a MCP. El recorte es posterior a
@@ -830,8 +847,12 @@ leer sin credencial). Detrás de un proxy sus URLs son otras: el IDE las toma de
 | --- | --- |
 | `general` | `version`, `health`, `ping` |
 | `gateway` | `schemas` (solo en la raíz) |
-| `query` | `execute`, `executeQueued`, `script`, `plan`, `metadata`, `model`, `parameters`, `constraints` |
+| `query` | `execute`, `stream`, `cancel`, `executeQueued`, `script`, `plan`, `metadata`, `model`, `parameters`, `constraints` |
 | `schema` | `schema`, `version`, `domain`, `sources`, `source`, `entities`, `entity`, `enums`, `enum`, `mappings`, `mapping`, `entityMapping`, `stages`, `stage`, `views` |
+
+`query.stream` (8.2.0) lee en streaming (§4): sus filas llegan en notificaciones `query.rows`, `{ id, rows: [...] }`, un
+lote cada una con el `id` del pedido, y después su respuesta `{ rows: n }`. `query.cancel` con `{ id }` la corta (su
+respuesta dice entonces `cancelled: true`); cerrar la conexión corta las suyas.
 | `stage` | `exists`, `export`, `import` |
 
 **Notificaciones del servidor** (lo que WebSocket da y REST no; JSON-RPC sin `id`):

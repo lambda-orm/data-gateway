@@ -19,6 +19,8 @@ export interface NamedQuery {
 /** Queries of one schema: what λORM answers about a query, and its execution. */
 export interface OrmQueryPort {
 	execute (query: string, data?: unknown, options?: QueryOptions): Promise<any>
+	/** a read in batches of at most options.batchSize rows, with a cursor of the database (λORM ≥ 7.1, PF9) */
+	executeStream (query: string, data?: unknown, options?: QueryOptions & { batchSize?: number }): AsyncIterable<any[]>
 	plan (query: string, options?: QueryOptions): Promise<QueryPlan>
 	/** with options.view, the query in the domain of that view (docs/VIEWS_BY_IDENTITY.md) */
 	metadata (query: string, options?: QueryOptions): Promise<Metadata>

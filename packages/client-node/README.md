@@ -52,6 +52,7 @@ credential goes in the options, or in the environment:
 | | |
 | --- | --- |
 | `execute(query, data?, options?)` | runs a query: its rows, or what an insert, update or delete answers |
+| `stream(query, data?, options?)` | a read in streaming (`for await (const row of …)`), its rows as the gateway reads them, never the whole result in memory; `options.batchSize` (1–10 000) the rows of each batch; breaking the loop stops the read in the gateway; `streamBatches()` a batch at a time. Over `http(s)://` and `ws(s)://`, with a gateway ≥ 8.2 |
 | `executeScript(script, data?, options?)` | a script of λORM in one transaction (the gateway needs `scripts.enabled`) |
 | `executeQueued(query, topic, data?, chunk?, options?)` | queues a query to run in the background |
 | `plan(query, options?)` | the sentences it would run, without running them |

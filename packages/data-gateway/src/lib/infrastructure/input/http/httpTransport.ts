@@ -1,4 +1,5 @@
 import { isApprovalPending } from '../../../domain/approval/approval'
+import { SerializedJson, valueOf } from '../../../domain/runtime/serializedJson'
 import { createHash } from 'crypto'
 import { requestTracer } from '../telemetry/requestTracer'
 import { ConnectionSubscriptions } from '../../../application/subscriptions/subscriptions'
@@ -7,7 +8,6 @@ import http from 'http'
 import path from 'path'
 import fs from 'fs'
 import { AddressInfo } from 'net'
-import { rateLimit } from 'express-rate-limit'
 import swaggerUi from 'swagger-ui-express'
 import { DataGatewayPort, RequestContext } from '../../../application/ports/input/dataGatewayPort'
 import { SchemaDirectoryPort, ServedSchema } from '../../../application/ports/input/schemaDirectoryPort'
@@ -27,7 +27,10 @@ import { AccessAdmin } from '../../../application/auth/accessAdmin'
 import { ObservabilityAdmin } from '../../../application/observability/observabilityAdmin'
 import { PersistAdmin } from '../../build/persist'
 import { parseSize } from '../../../domain/config/sizes'
-import { ExploreConfig } from '../../../domain/config/dataGatewayConfig'
+import { CompressionConfig, ExploreConfig } from '../../../domain/config/dataGatewayConfig'
+import { compress, encodingFor } from './compression'
+import { sendNdjson, wantsNdjson } from './ndjsonResponse'
+import { HttpServerTuning, rateLimitByClient, tuned } from './serverTuning'
 const YAML = require('js-yaml')
 
 export interface HttpTransportOptions {
@@ -43,6 +46,12 @@ export interface HttpTransportOptions {
 	transports?: TransportInfo[]
 	/** where the traces of this gateway are seen, told at GET {basePath}/observability (management: the IDE links them) */
 	observability?: ObservabilityInfo
+	/** the answers of the API compressed as the client accepts (server.compression); without it, never */
+	compression?: CompressionConfig
+	/** server.keepAliveTimeout / headersTimeout; without it, Node's */
+	server?: HttpServerTuning
+	/** whose X-Forwarded-For the rate limit believes */
+	trustedProxies?: string[]
 }
 
 /** What GET /observability of management tells: where a person sees the traces (observability.explore), or nothing */
@@ -112,7 +121,7 @@ export class HttpTransport implements Transport {
 
 	public async start (): Promise<void> {
 		await new Promise<void>((resolve, reject) => {
-			const server = http.createServer(this.app)
+			const server = tuned(http.createServer(this.app), this.options.server)
 			server.once('error', reject)
 			server.listen(this.options.port, this.options.host, () => {
 				server.off('error', reject)
@@ -180,7 +189,7 @@ export class HttpTransport implements Transport {
 		app.use(express.json({ limit: this.options.requestBodySize }))
 		app.use(express.urlencoded({ extended: true, limit: this.options.requestBodySize }))
 		if (this.options.rateLimit.max > 0) {
-			app.use(rateLimit({ windowMs: this.options.rateLimit.windowMs, max: this.options.rateLimit.max, standardHeaders: true, legacyHeaders: false }))
+			app.use(rateLimitByClient(this.options.rateLimit, this.options.trustedProxies))
 		}
 		app.use(this.beautify)
 		// the documentation is public (it holds no data): its "Authorize" button takes the credential
@@ -296,6 +305,7 @@ export class HttpTransport implements Transport {
 		const format = req.query.format
 		if (typeof format === 'string' && format.toLowerCase() === 'beautiful') {
 			res.json = (body: unknown) => res.type('application/json').send(JSON.stringify(body, null, 2))
+			res.locals.beautiful = true
 		}
 		next()
 	}
@@ -325,22 +335,29 @@ export class HttpTransport implements Transport {
 	 * validators: the answer carries an ETag (the hash of its JSON) and Cache-Control private, no-cache; a request whose
 	 * If-None-Match is that ETag gets 304 without body (docs/RESULT_CACHE.md §5). Express does it only for GET.
 	 */
-	private handle (handler: Handler, validators = false) {
+	private handle (handler: Handler, validators = false, serialized = false) {
 		return async (req: express.Request, res: express.Response) => {
 			try {
-				const ctx: RequestContext = { principal: res.locals.principal as Principal, transport: this.name }
-				const payload = await handler(req, ctx)
-				if (payload === undefined) {
+				// serialized: the handler only passes the result on, which may come as the bytes the schema worker serialized
+				// and is sent as they are (PERFORMANCE.md PF2)
+				const ctx: RequestContext = { principal: res.locals.principal as Principal, transport: this.name, ...(serialized ? { serialized } : {}) }
+				const result = await handler(req, ctx)
+				if (result === undefined) {
 					res.status(204).end()
 					return
 				}
+				const body = result instanceof SerializedJson
+					? Buffer.from(result.bytes.buffer, result.bytes.byteOffset, result.bytes.byteLength)
+					: undefined
+				const payload = body ? undefined : result
 				// a write that waits for a person (docs/MUTATION_APPROVAL.md): accepted, nothing changed yet
-				if (isApprovalPending(payload)) {
+				if (!body && isApprovalPending(payload)) {
 					res.status(202).json(payload)
 					return
 				}
 				if (validators) {
-					const etag = `W/"${createHash('sha1').update(JSON.stringify(payload)).digest('base64url')}"`
+					// the hash of the same JSON either way: the bytes of the worker are JSON.stringify of the result
+					const etag = `W/"${createHash('sha1').update(body ?? JSON.stringify(payload)).digest('base64url')}"`
 					res.setHeader('ETag', etag)
 					res.setHeader('Cache-Control', 'private, no-cache')
 					const sent = String(req.headers['if-none-match'] ?? '').split(',').map(tag => tag.trim())
@@ -350,7 +367,8 @@ export class HttpTransport implements Transport {
 					}
 				}
 				// JSON for every value, also numbers (affected rows), 0, strings, booleans and null
-				res.status(200).json(payload)
+				if (res.locals.beautiful) await this.sendJson(req, res, Buffer.from(JSON.stringify(valueOf(result), null, 2)))
+				else await this.sendJson(req, res, body ?? Buffer.from(JSON.stringify(payload)))
 			} catch (error: any) {
 				const httpError = toHttpError(error)
 				if (httpError.status >= 500 && httpError.status !== 503) this.deps.logger.error(error)
@@ -358,6 +376,21 @@ export class HttpTransport implements Transport {
 				res.status(httpError.status).json(httpError.body)
 			}
 		}
+	}
+
+	/** A 200 with this JSON, compressed when the client accepts it and it is large enough (PERFORMANCE.md PF7) */
+	private async sendJson (req: express.Request, res: express.Response, body: Buffer): Promise<void> {
+		const compression = this.options.compression
+		if (compression?.enabled) res.vary('Accept-Encoding')
+		const encoding = encodingFor(compression, req.headers['accept-encoding'], body.length)
+		res.status(200).type('application/json')
+		if (!encoding) {
+			res.send(body)
+			return
+		}
+		const compressed = await compress(body, encoding)
+		res.setHeader('Content-Encoding', encoding)
+		res.send(compressed)
 	}
 
 	// ─── routes ──────────────────────────────────────────────────────────────
@@ -408,7 +441,11 @@ export class HttpTransport implements Transport {
 		router.post('/model', this.handle((req, ctx) => gw.model(ctx, body(req))))
 		router.post('/parameters', this.handle((req, ctx) => gw.parameters(ctx, body(req))))
 		router.post('/plan', this.handle((req, ctx) => gw.plan(ctx, body(req))))
-		router.post('/execute', this.handle((req, ctx) => gw.execute(ctx, body(req)), true))
+		const execute = this.handle((req, ctx) => gw.execute(ctx, body(req)), true, true)
+		// Accept: application/x-ndjson: the read in streaming (PERFORMANCE.md PF9)
+		router.post('/execute', (req, res) => wantsNdjson(req)
+			? sendNdjson(req, res, () => gw.stream({ principal: res.locals.principal as Principal, transport: this.name }, body(req)), this.options.compression, error => this.deps.logger.error(error as Error))
+			: execute(req, res))
 		// the queries of the projects, by their full name [<namespace>.]<query> (docs/NAMED_QUERIES.md)
 		router.get('/queries', this.handle((_req, ctx) => gw.queries(ctx)))
 		router.get('/approvals/:id', this.handle((req, ctx) => gw.approval(ctx, String(req.params.id))))
@@ -416,7 +453,7 @@ export class HttpTransport implements Transport {
 		router.get('/files', this.handle((_req, ctx) => gw.files(ctx)))
 		router.post('/files/:entity/:property/upload', this.handle((req, ctx) => gw.fileUpload(ctx, String(req.params.entity), String(req.params.property), body(req))))
 		router.get('/files/:entity/:property/url', this.handle((req, ctx) => gw.fileUrl(ctx, String(req.params.entity), String(req.params.property), String(req.query.key ?? ''))))
-		router.post('/queries/:name', this.handle((req, ctx) => gw.query(ctx, String(req.params.name), { data: body(req).data, options: body(req).options }), true))
+		router.post('/queries/:name', this.handle((req, ctx) => gw.query(ctx, String(req.params.name), { data: body(req).data, options: body(req).options }), true, true))
 		router.post('/script', this.handle((req, ctx) => gw.executeScript(ctx, body(req))))
 		// answers the id of the execution as a string, like the former service
 		router.post('/execute-queued', this.handle(async (req, ctx) => (await gw.executeQueued(ctx, body(req))).queueId))

@@ -214,7 +214,7 @@ describe('webSocket transport with the edge router', () => {
 			const c = await open(`ws://127.0.0.1:${transport.address!.port}/gw/iot/v1`, bearer('agent-token'))
 			expect((await c.request('query.execute', { query: 'Products' })).error).toMatchObject({ code: -32000, data: { name: 'SchemaUnavailableError', status: 503 } })
 			let events: ((e: any) => void) | undefined
-			router.connect('iot/v1', { request: async (r: any) => (fixture.gateway as any)[r.op](...(r.principal ? [{ principal: { name: r.principal.name, permissions: new Set(r.principal.permissions) }, transport: r.transport }] : []), ...r.args), close: () => undefined, onEvent: l => { events = l } }, { name: 'n', version: '1', instructions: '' })
+			router.connect('iot/v1', { request: async (r: any) => (fixture.gateway as any)[r.op](...(r.principal ? [{ principal: { name: r.principal.name, permissions: new Set(r.principal.permissions) }, transport: r.transport }] : []), ...r.args), close: () => undefined, onEvent: l => { events = l }, stream: () => { throw new Error('no streams here') } }, { name: 'n', version: '1', instructions: '' })
 			router.setState({ path: 'iot/v1', status: 'ready', since: 'now', restarts: 0 })
 			expect((await c.next('schema.statusChanged')).params).toEqual({ path: 'iot/v1', status: 'ready' })
 			expect((await c.request('query.execute', { query: 'Products' })).result).toEqual([{ id: 1 }])

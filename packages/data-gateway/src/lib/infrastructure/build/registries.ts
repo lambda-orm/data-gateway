@@ -102,6 +102,9 @@ export const buildSessions = ({ config, logger, metrics, clock, audit, state }: 
 
 type TransportFactory = (deps: TransportDeps) => Transport
 
+/** server.keepAliveTimeout / headersTimeout, for the servers of every transport (PERFORMANCE.md PF12) */
+const tuningOf = (config: TransportDeps['config']) => ({ keepAliveTimeoutMs: config.server.keepAliveTimeout, headersTimeoutMs: config.server.headersTimeout })
+
 /** Transports by their key in `transports:`. */
 export class TransportRegistry {
 	private readonly factories = new Map<string, TransportFactory>()
@@ -117,7 +120,10 @@ export class TransportRegistry {
 				requestBodySize: config.server.requestBodySize,
 				rateLimit: config.rateLimit,
 				swaggerEnabled: http.swagger.enabled,
-				transports: transportsOf(config.transports)
+				transports: transportsOf(config.transports),
+				compression: config.server.compression,
+				server: tuningOf(config),
+				trustedProxies: http.trustedProxies
 			}, { directory, metrics, logger })
 		})
 		// the API of the data-gateway-ide: the routes of http for every schema and the administration (no rate limit, no
@@ -135,7 +141,9 @@ export class TransportRegistry {
 				rateLimit: { windowMs: config.rateLimit.windowMs, max: 0 },
 				swaggerEnabled: false,
 				transports: transportsOf(config.transports),
-				observability: config.explore ? { explore: config.explore } : {}
+				observability: config.explore ? { explore: config.explore } : {},
+				compression: config.server.compression,
+				server: tuningOf(config)
 			}, {
 				directory,
 				metrics,
@@ -154,7 +162,9 @@ export class TransportRegistry {
 				rateLimit: config.rateLimit,
 				legacySse: t.legacySse,
 				stateful: t.stateful,
-				maxConnections: t.maxConnections
+				maxConnections: t.maxConnections,
+				server: tuningOf(config),
+				trustedProxies: t.trustedProxies
 			}, { directory, metrics, logger })
 		})
 		this.register('webSocket', ({ config, directory, logger, state }) => {
@@ -165,7 +175,8 @@ export class TransportRegistry {
 				basePath: t.basePath,
 				maxConnections: t.maxConnections,
 				maxPayload: parseSize(config.server.requestBodySize) ?? 14 * 1024 * 1024,
-				asyncapiEnabled: t.asyncapi.enabled
+				asyncapiEnabled: t.asyncapi.enabled,
+				server: tuningOf(config)
 			}, { directory, logger, rootAuthenticator: new AuthenticatorRegistry(state?.catalog ?? new AuthorizationCatalog(config, new NodeSecrets())).build(t.authentication ?? config.authentication) })
 		})
 		this.register('mcpWebSocket', ({ config, directory, logger }) => {
@@ -176,7 +187,8 @@ export class TransportRegistry {
 				basePath: t.basePath,
 				maxConnections: t.maxConnections,
 				maxPayload: parseSize(config.server.requestBodySize) ?? 14 * 1024 * 1024,
-				asyncapiEnabled: t.asyncapi.enabled
+				asyncapiEnabled: t.asyncapi.enabled,
+				server: tuningOf(config)
 			}, { directory, logger })
 		})
 	}

@@ -21,7 +21,7 @@ services:
       interval: 2s
       retries: 30
   # FerretDB (MongoDB API on Postgres + DocumentDB) as Ilusor's Cloud keeps its documents: no transactions (L35),
-  # UUIDs as binary subtype 4 and money as Decimal128 (L37). Its own Postgres; FerretDB on 127.0.0.1:57017.
+  # UUIDs as binary subtype 4 and money as Decimal128 (L37). Its own Postgres; FerretDB on 127.0.0.1:57017 (ILUSOR_LAB_FERRETDB_PORT).
   documents-postgres:
     container_name: ilusor-cloud-lab-documents-postgres
     image: ghcr.io/ferretdb/postgres-documentdb:17-0.107.0-ferretdb-2.7.0
@@ -45,7 +45,7 @@ services:
       FERRETDB_POSTGRESQL_URL: postgres://admin:admin@documents-postgres:5432/postgres
       FERRETDB_TELEMETRY: disable
     ports:
-      - 127.0.0.1:57017:27017
+      - 127.0.0.1:${ILUSOR_LAB_FERRETDB_PORT:-57017}:27017
   # The Data Gateway from the source of this repository (mounted, run with tsx, not built into an image), as the
   # service of Ilusor's Cloud: its configuration is data-gateway.config.yaml, its workspace this folder (and its .env,
   # the databases on 127.0.0.1: on the network of the host). On 127.0.0.1:59291.

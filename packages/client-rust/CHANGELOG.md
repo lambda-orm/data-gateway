@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- REST asks for its answers compressed (`Accept-Encoding: gzip, br`, the `gzip` and `brotli` features of `reqwest`) and
+  gets them uncompressed: a large result of a gateway with `server.compression` (8.2) travels several times smaller.
+
 ## 0.4.0 (2026-12-04)
 
 - `general().ping()` (on MCP, MCP's own `ping`), `general().schemas()` (the schemas of the gateway and their state, on a

@@ -98,3 +98,11 @@ La 5.0 (rama `feature/credential-context`, sin publicar) no arranca con la confi
   location (y Postgres lee todas las particiones). Es del modelo de Ilusor, no de λORM.
 - `ed3e5ee0` y los 45 commits de `feat/data-gateway` no tienen upstream.
 - La rama tiene muchos cambios sin commitear (`ci/deploy`, `local-*`, `cloud/docker-compose.yml`…), aparte de esto.
+
+## El modelo de Ilusor y las vistas de λORM 7 (2026-12-06)
+
+El lab ilusor-cloud (`packages/lab-ilusor/tests-lab`, `model.spec.ts`) carga también el modelo de Ilusor
+(`~/ilusor/dev/cloud/data-gateway/workspace/ilusor/lambdaORM.yaml`, o `ILUSOR_MODEL`) y no carga: su vista `catalog`
+excluye entidades con `exclude: true`, que λORM rechaza desde `@lambdaorm/base` 6.0.0 (una vista lista las entidades que
+incluye: para excluir una, no se la lista; core `docs/info/VIEWS.md` §11). Hay que cambiarlo en el repo de Ilusor.
+

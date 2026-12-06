@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- REST asks for its answers compressed (`Accept-Encoding: gzip`; the JDK has no brotli) and uncompresses them: a large
+  result of a gateway with `server.compression` (8.2) travels several times smaller.
+
 ## 0.4.0 (2026-12-04)
 
 - `general().ping()` (`Pong`; on MCP, MCP's own `ping`), `schema().typings()` (the declarations of TypeScript of the

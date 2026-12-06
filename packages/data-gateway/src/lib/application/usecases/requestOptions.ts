@@ -33,3 +33,16 @@ export const requestOptions = <T extends object> (options: T | string | undefine
 	for (const name of ['actor', 'context', 'view', 'stage']) if (result[name] === undefined) delete result[name]
 	return result
 }
+
+/**
+ * The options of a read with the most rows it may bring (λORM's options.maxRows): what the caller asked for if it is
+ * fewer, never more. The database brings at most maxRows + 1 rows and one more is TooManyRowsError: nothing big is read
+ * to be cut afterwards.
+ */
+export const withMaxRows = (options: unknown, maxRows: number | undefined): unknown => {
+	if (maxRows === undefined || maxRows <= 0) return options
+	const parsed = typeof options === 'string' ? JSON.parse(options) : { ...(options as object ?? {}) }
+	const asked = Number(parsed.maxRows)
+	parsed.maxRows = Number.isFinite(asked) && asked > 0 ? Math.min(asked, maxRows) : maxRows
+	return parsed
+}

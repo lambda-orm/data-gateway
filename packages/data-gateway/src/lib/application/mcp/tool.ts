@@ -3,6 +3,11 @@ import { Principal } from '../../domain/auth/principal'
 import { JsonSchema, ToolAnnotations, ToolDefinition } from '../../domain/mcp/mcpTypes'
 import { DataGatewayPort, RequestContext } from '../ports/input/dataGatewayPort'
 
+/** The limits of a call of a tool that gives rows: mcp.maxRows (PERFORMANCE.md PF8) */
+export interface ToolLimits {
+	maxRows?: number
+}
+
 /** What a tool's description may use: the domain of the schema, already described for a model */
 export interface ToolContext {
 	domain: string
@@ -16,7 +21,7 @@ export interface Tool {
 	/** A credential sees the tool when it has any of these permissions (the model doesn't see what it can't use) */
 	visibleTo (principal: Principal): boolean
 	definition (principal: Principal, context: ToolContext): ToolDefinition
-	execute (ctx: RequestContext, args: Record<string, unknown>): Promise<unknown>
+	execute (ctx: RequestContext, args: Record<string, unknown>, limits?: ToolLimits): Promise<unknown>
 }
 
 export interface ToolSpec {
@@ -30,7 +35,7 @@ export interface ToolSpec {
 	permissions: Permission[]
 	annotations: ToolAnnotations | ((principal: Principal) => ToolAnnotations)
 	returnsRows?: boolean
-	run: (gateway: DataGatewayPort, ctx: RequestContext, args: Record<string, any>) => Promise<unknown>
+	run: (gateway: DataGatewayPort, ctx: RequestContext, args: Record<string, any>, limits: ToolLimits) => Promise<unknown>
 }
 
 /** A tool described by a ToolSpec, running against the DataGatewayPort (so with the same rules as REST) */
@@ -60,7 +65,7 @@ export class GatewayTool implements Tool {
 		}
 	}
 
-	public execute (ctx: RequestContext, args: Record<string, unknown>): Promise<unknown> {
-		return this.spec.run(this.gateway, ctx, args)
+	public execute (ctx: RequestContext, args: Record<string, unknown>, limits: ToolLimits = {}): Promise<unknown> {
+		return this.spec.run(this.gateway, ctx, args, limits)
 	}
 }

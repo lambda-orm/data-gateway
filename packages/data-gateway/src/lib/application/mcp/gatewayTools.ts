@@ -2,6 +2,7 @@ import { Principal } from '../../domain/auth/principal'
 import { JsonSchema } from '../../domain/mcp/mcpTypes'
 import { DataGatewayPort } from '../ports/input/dataGatewayPort'
 import { GatewayTool, Tool, ToolContext, ToolSpec } from './tool'
+import { readUpTo } from './readUpTo'
 
 const READ_ONLY = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false }
 const DESTRUCTIVE = { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false }
@@ -48,7 +49,9 @@ const SPECS: ToolSpec[] = [
 		permissions: ['read', 'write'],
 		annotations: principal => canWrite(principal) ? DESTRUCTIVE : READ_ONLY,
 		returnsRows: true,
-		run: (gw, ctx, a) => gw.execute(ctx, { query: a.query, data: a.data, options: a.options })
+		run: (gw, ctx, a, limits) => limits.maxRows
+			? readUpTo(gw, ctx, { query: a.query, data: a.data, options: a.options }, limits.maxRows)
+			: gw.execute(ctx, { query: a.query, data: a.data, options: a.options })
 	},
 	{
 		name: 'orm_execute_script',

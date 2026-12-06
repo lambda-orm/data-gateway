@@ -52,8 +52,8 @@ export interface SecretsPort {
 	hashKey (value: string): string
 	/** the hash a password is kept with (scrypt$<salt>$<hash>) */
 	hashPassword (password: string): string
-	/** a password against what is kept: its hash (scrypt$…) or, of the YAML, the password itself */
-	verifyPassword (sent: string, kept: string): boolean
+	/** a password against what is kept: its hash (scrypt$…) or, of the YAML, the password itself; off the caller's thread */
+	verifyPassword (sent: string, kept: string): Promise<boolean>
 	/** a new API key: random, to be shown once */
 	newKey (): string
 }

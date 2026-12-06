@@ -42,6 +42,12 @@ export class FakeOrm implements OrmQueryPort, OrmScriptPort, OrmSchemaPort, OrmS
 	public executeDelayMs = 0
 	public imported: { stage: string, data: unknown }[] = []
 
+	public async * executeStream (query: string, data?: unknown, options?: any): AsyncIterable<any[]> {
+		const rows = await this.execute(query, data, options)
+		const size = options?.batchSize ?? 1000
+		for (let i = 0; i < rows.length; i += size) yield rows.slice(i, i + size)
+	}
+
 	public async execute (query: string, data?: unknown, options?: unknown) {
 		this.executed.push({ query, data, options })
 		if (this.executeDelayMs) await new Promise(resolve => setTimeout(resolve, this.executeDelayMs))

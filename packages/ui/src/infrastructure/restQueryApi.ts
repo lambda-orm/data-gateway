@@ -6,7 +6,7 @@ import { QueryParameter } from '../domain/workspace'
 const namesOf = (list: unknown): string[] => Array.isArray(list)
 	? list.map(item => typeof item === 'string' ? item : (item as { name?: unknown })?.name).filter((name): name is string => typeof name === 'string')
 	: []
-import { Options, QueryApiPort, SchemaInfo, FileProperty, SignedUpload, MappingInfo } from '../application/ports'
+import { Options, QueryApiPort, SchemaInfo, FileProperty, SignedUpload, MappingInfo, StreamOutcome } from '../application/ports'
 
 export type HeadersProvider = () => Record<string, string> | Promise<Record<string, string>>
 
@@ -61,6 +61,57 @@ export class RestQueryApi implements QueryApiPort {
 	public parameters (schema: string, query: string): Promise<QueryParameter[]> { return this.request(this.url(schema, '/parameters'), { query }) }
 	public constraints (schema: string, query: string) { return this.request(this.url(schema, '/constraints'), { query }) }
 	public execute (schema: string, query: string, data?: unknown, options?: Options) { return this.request(this.url(schema, '/execute'), { query, data, options }) }
+	/**
+	 * POST /execute with Accept: application/x-ndjson (gateway ≥ 8.2): a row per line, the last one {"@end":…} or
+	 * {"@error":…}; the batches go to onRows as they arrive (a whole number of lines each). An answer in JSON (an older
+	 * gateway, or a result that isn't rows) comes whole in value. A stream that ends without its last line was cut.
+	 */
+	public async stream (schema: string, query: string, data: unknown, options: Options | undefined, onRows: (rows: unknown[], bytes: number) => void, signal?: AbortSignal): Promise<StreamOutcome> {
+		const headers: Record<string, string> = { ...(await this.headers()), 'content-type': 'application/json', accept: 'application/x-ndjson' }
+		const response = await this.fetcher(this.url(schema, '/execute'), { method: 'POST', headers, body: JSON.stringify({ query, data, options }), signal })
+		if (!response.ok) {
+			const text = await response.text()
+			let error: any = {}
+			try { error = JSON.parse(text) } catch { /* not JSON */ }
+			throw new GatewayRequestError(response.status, error.error ?? `HTTP ${response.status}`, error.message ?? (text || response.statusText), error.code, error.suggestions, error.details)
+		}
+		if (!(response.headers.get('content-type') ?? '').includes('ndjson') || !response.body) {
+			const text = await response.text()
+			const value = text ? JSON.parse(text) : undefined
+			return { rows: Array.isArray(value) ? value.length : 0, bytes: new TextEncoder().encode(text).length, value }
+		}
+		const reader = response.body.getReader()
+		const decoder = new TextDecoder()
+		let pending = ''
+		let rows = 0
+		let bytes = 0
+		let ended = false
+		for (;;) {
+			const { done, value } = await reader.read()
+			if (done) break
+			bytes += value.byteLength
+			pending += decoder.decode(value, { stream: true })
+			const cut = pending.lastIndexOf('\n')
+			if (cut === -1) continue
+			const batch: unknown[] = []
+			for (const line of pending.slice(0, cut).split('\n')) {
+				if (!line) continue
+				if (line.startsWith('{"@end"')) { ended = true; continue }
+				if (line.startsWith('{"@error"')) {
+					if (batch.length > 0) onRows(batch, 0)
+					const e = JSON.parse(line)['@error']
+					throw new GatewayRequestError(e.status ?? 500, e.error ?? 'Error', e.message ?? '', e.code, e.suggestions, e.details)
+				}
+				batch.push(JSON.parse(line))
+			}
+			pending = pending.slice(cut + 1)
+			rows += batch.length
+			if (batch.length > 0) onRows(batch, bytes)
+		}
+		if (!ended) throw new GatewayRequestError(502, 'StreamCutError', 'the answer was cut before its end')
+		return { rows, bytes }
+	}
+
 	public executeQueued (schema: string, request: { topic: string, query: string, data?: unknown, chunk?: number, options?: Options }) {
 		return this.request(this.url(schema, '/execute-queued'), request)
 	}

@@ -115,7 +115,8 @@ export class DataGatewayMcpServer implements McpServerPort {
 		if (!tool) throw new McpRequestError(`unknown tool "${name}"`)
 		const valid = validateArguments(name, tool.definition(ctx.principal, { domain: '' }).inputSchema, args)
 		try {
-			const result = await tool.execute(ctx, valid)
+			// a read brings at most mcp.maxRows + 1 rows (PF9's stream): the cut, without reading the rest
+			const result = await tool.execute(ctx, valid, tool.returnsRows && this.settings.maxRows > 0 ? { maxRows: this.settings.maxRows } : {})
 			return toolSuccess(tool.returnsRows ? limitRows(result, this.settings.maxRows) : result)
 		} catch (error) {
 			return toolError(error)

@@ -193,3 +193,73 @@ describe('apply a suggestion', () => {
 		expect(applySuggestion('A.map(p => `nme ${p.nme}`)', 'nme', 'name')).toBe('A.map(p => `nme ${p.nme}`)')
 	})
 })
+
+describe('reads in streaming (gateway ≥ 8.2)', () => {
+	/** an NDJSON answer in pieces cut anywhere */
+	const ndjson = (text: string, pieces = 5) => {
+		const bytes = new TextEncoder().encode(text)
+		const size = Math.ceil(bytes.length / pieces)
+		return new Response(new ReadableStream({ start (c) { for (let i = 0; i < bytes.length; i += size) c.enqueue(bytes.slice(i, i + size)); c.close() } }), { status: 200, headers: { 'content-type': 'application/x-ndjson' } })
+	}
+	const rows = Array.from({ length: 25 }, (_, id) => ({ id, name: `ñ ${id}\n"x"` }))
+	const lines = rows.map(r => JSON.stringify(r)).join('\n') + '\n'
+
+	test('RestQueryApi.stream: its rows as they come, asked with Accept: application/x-ndjson', async () => {
+		const fetcher = vi.fn(async () => ndjson(lines + '{"@end":{"rows":25}}\n'))
+		const got: unknown[] = []
+		const outcome = await new RestQueryApi('http://gw', () => ({}), fetcher as any).stream('s', 'Products', {}, undefined, batch => got.push(...batch))
+		expect(got).toEqual(rows)
+		expect(outcome).toMatchObject({ rows: 25 })
+		expect((fetcher.mock.calls[0] as any)[1].headers.accept).toBe('application/x-ndjson')
+	})
+
+	test('RestQueryApi.stream: an error in the middle, after its rows; cut without its end; an older gateway, whole', async () => {
+		const api = (answer: Response) => new RestQueryApi('http://gw', () => ({}), (async () => answer) as any)
+		const got: unknown[] = []
+		await expect(api(ndjson(lines + '{"@error":{"error":"TooManyRowsError","message":"more than 25","status":422}}\n')).stream('s', 'q', {}, undefined, b => got.push(...b)))
+			.rejects.toMatchObject({ status: 422, name: 'TooManyRowsError' })
+		expect(got).toHaveLength(25)
+		await expect(api(ndjson(lines)).stream('s', 'q', {}, undefined, () => undefined)).rejects.toMatchObject({ name: 'StreamCutError' })
+		const old = await api(new Response(JSON.stringify(rows), { status: 200, headers: { 'content-type': 'application/json' } })).stream('s', 'q', {}, undefined, () => undefined)
+		expect(old.value).toEqual(rows)
+	})
+
+	/** a fake gateway whose stream gives n rows in batches of 10, waiting for a tick between them */
+	const streaming = (n: number) => {
+		const api = new FakeApi() as any
+		api.stream = async (_s: string, _q: string, _d: unknown, _o: unknown, onRows: (rows: unknown[], bytes: number) => void, signal?: AbortSignal) => {
+			for (let i = 0; i < n; i += 10) {
+				if (signal?.aborted) throw Object.assign(new Error('aborted'), { name: 'AbortError' })
+				onRows(Array.from({ length: Math.min(10, n - i) }, (_, j) => ({ id: i + j })), (i + 10) * 10)
+				await new Promise(resolve => setTimeout(resolve, 1))
+			}
+			return { rows: n, bytes: n * 10 }
+		}
+		return api
+	}
+
+	test('the workbench reads execute as a stream: all its rows, up to the most it keeps', async () => {
+		const wb = new WorkbenchController(streaming(95), undefined, { schema: 's', whoami: WHO_READS, query: 'Products' })
+		const result = await wb.run('execute')
+		expect(result).toMatchObject({ ok: true, rows: 95, bytes: 950 })
+		expect(result!.streaming).toBeUndefined()
+		const capped = new WorkbenchController(streaming(95), undefined, { schema: 's', whoami: WHO_READS, query: 'Products' })
+		capped.maxStreamRows = 40
+		expect(await capped.run('execute')).toMatchObject({ ok: true, rows: 40, stopped: 'cut' })
+	})
+
+	test('stop(): the rows read until then; a write runs as execute', async () => {
+		const api = streaming(10000)
+		const wb = new WorkbenchController(api, undefined, { schema: 's', whoami: WHO_READS, query: 'Products' })
+		const running = wb.run('execute')
+		await new Promise(resolve => setTimeout(resolve, 20))
+		expect(wb.getState().streaming).toBe(true)
+		wb.stop()
+		const result = await running
+		expect(result).toMatchObject({ ok: true, stopped: 'stopped' })
+		expect(result!.rows).toBeLessThan(10000)
+		expect(wb.getState().streaming).toBeUndefined()
+		api.stream = async () => { throw Object.assign(new Error('a stream reads'), { name: 'StreamNotSupportedError', status: 422 }) }
+		expect(await wb.run('execute')).toMatchObject({ ok: true, rows: 3 })
+	})
+})

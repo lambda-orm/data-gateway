@@ -126,9 +126,11 @@ describe('tools/call', () => {
 		const limited = server({ maxRows: 5 })
 		limited.orm.executeResult = rows
 		const body = JSON.parse((await limited.mcp.callTool(ctx(['read']), 'orm_execute', { query: 'Products' })).content[0].text)
-		expect(body).toMatchObject({ truncated: true, returned: 5, total: 12 })
+		// a read in streaming (PF9): batches of maxRows + 1, it stops as soon as it has more (it has at least 6)
+		expect(body).toMatchObject({ truncated: true, returned: 5, total: 6, atLeast: true })
 		expect(body.rows).toEqual(rows.slice(0, 5))
 		expect(body.hint).toMatch(/page\(1, 5\)/)
+		expect(limited.orm.executed.at(-1)!.options).toMatchObject({ batchSize: 6 })
 		const unlimited = server({ maxRows: 0 })
 		unlimited.orm.executeResult = rows
 		expect(JSON.parse((await unlimited.mcp.callTool(ctx(['read']), 'orm_execute', { query: 'Products' })).content[0].text)).toHaveLength(12)

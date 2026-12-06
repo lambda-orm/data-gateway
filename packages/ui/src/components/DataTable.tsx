@@ -184,7 +184,23 @@ export const DataTable: React.FC<DataTableProps> = ({ api, schema, entity, canWr
 		setExporting({ rows: 0 })
 		const size = 1000
 		try {
-			for (let n = 1; collected.length < exportLimit; n++) {
+			// a gateway ≥ 8.2: one read in streaming, its rows as they come (a page of the limit, sorted and filtered)
+			if (api.stream) {
+				const controller = new AbortController()
+				try {
+					const outcome = await api.stream(schema, pageQuery(entity.name, { page: 1, size: exportLimit + 1, sort, filter: applied }), {}, { batchSize: size }, batch => {
+						collected.push(...batch as Row[])
+						setExporting({ rows: collected.length })
+						if (exportCancel.current) controller.abort()
+					}, controller.signal)
+					if (outcome.value !== undefined) collected.push(...outcome.value as Row[])
+				} catch (e: any) {
+					if (exportCancel.current) return undefined
+					throw e
+				}
+				if (exportCancel.current) return undefined
+			}
+			for (let n = 1; !api.stream && collected.length < exportLimit; n++) {
 				const got = await api.execute(schema, pageQuery(entity.name, { page: n, size, sort, filter: applied })) as Row[]
 				collected.push(...got)
 				setExporting({ rows: collected.length })

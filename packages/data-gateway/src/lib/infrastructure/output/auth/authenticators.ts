@@ -75,7 +75,7 @@ export class BasicAuthenticator implements AuthenticatorPort {
 		const separator = decoded.indexOf(':')
 		const username = separator >= 0 ? decoded.substring(0, separator) : ''
 		const password = separator >= 0 ? decoded.substring(separator + 1) : ''
-		const found = authorization.startsWith('Basic ') ? this.users.byPassword(username, password) : undefined
+		const found = authorization.startsWith('Basic ') ? await this.users.byPassword(username, password) : undefined
 		if (found) return { valid: true, principal: principalOfUser(found.name, found.user, this.users, 'basic') }
 		return { valid: false, reason: 'a valid user and password are required (Authorization: Basic)', recognized: authorization.startsWith('Basic ') }
 	}

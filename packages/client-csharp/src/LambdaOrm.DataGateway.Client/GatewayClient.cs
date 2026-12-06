@@ -66,7 +66,10 @@ public sealed class GatewayClient : IAsyncDisposable
     public static async Task<GatewayClient> ConnectAsync(string? connection, GatewayOptions? options = null, CancellationToken cancel = default)
     {
         var target = Target.Parse(connection, options);
-        var ownHttp = options?.HttpClient is null ? new HttpClient { Timeout = System.Threading.Timeout.InfiniteTimeSpan } : null;
+        // a large answer comes compressed (the gateway's server.compression): br or gzip, undone by the handler
+        var ownHttp = options?.HttpClient is null
+            ? new HttpClient(new HttpClientHandler { AutomaticDecompression = System.Net.DecompressionMethods.GZip | System.Net.DecompressionMethods.Brotli }) { Timeout = System.Threading.Timeout.InfiniteTimeSpan }
+            : null;
         var http = options?.HttpClient ?? ownHttp!;
         ITransport transport = target.Transport switch
         {

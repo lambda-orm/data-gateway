@@ -1,4 +1,5 @@
 import { WorkspaceChange } from '../../../domain/runtime/workspaces'
+import { RowStream } from '../../../domain/runtime/rowStream'
 import { ChannelEvent, ChannelRequest } from '../../../domain/runtime/channelProtocol'
 import { SchemaState } from '../../../domain/runtime/policies'
 import { SchemaDescriptor, SchemaSettings } from '../../../domain/runtime/schemas'
@@ -6,8 +7,13 @@ import { McpServerInfo } from '../input/mcpServerPort'
 
 /** The edge's end of the channel to one schema worker */
 export interface SchemaChannelPort {
-	/** Sends one operation; resolves with its result (already parsed) or rejects with a GatewayError */
+	/**
+	 * Sends one operation; resolves with its result (already parsed, or a SerializedJson when the request asked for it
+	 * serialized and the worker could) or rejects with a GatewayError
+	 */
 	request (request: Omit<ChannelRequest, 'type' | 'id'>): Promise<unknown>
+	/** A read in streaming (PF9): its batches, one at a time; cancel() stops it in the worker */
+	stream (request: Omit<ChannelRequest, 'type' | 'id' | 'stream'>): RowStream
 	/** Events the worker sends unasked */
 	onEvent (listener: (event: ChannelEvent) => void): void
 	close (): void

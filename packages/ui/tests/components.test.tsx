@@ -155,6 +155,33 @@ describe('ResultViewer', () => {
 		click.mockRestore()
 	})
 
+	test('a large result: the table has all its rows but draws only those in sight; its text, not past maxTextBytes', () => {
+		const rows = Array.from({ length: 20000 }, (_, id) => ({ id, name: `p${id}` }))
+		render(<ResultViewer result={measure('execute', rows, 3)} maxTextBytes={100000} />)
+		fireEvent.click(screen.getByRole('tab', { name: 'table' }))
+		const drawn = document.querySelectorAll('.lw-vtable tbody tr:not([aria-hidden])')
+		expect(drawn.length).toBeGreaterThan(0)
+		expect(drawn.length).toBeLessThan(100)
+		// the rows out of sight take their place: the scroll is that of all of them
+		const after = document.querySelectorAll('.lw-vtable tbody tr[aria-hidden]')
+		expect(Number.parseInt((after[after.length - 1] as HTMLElement).style.height)).toBeGreaterThan(19000 * 20)
+		fireEvent.click(screen.getByRole('tab', { name: 'json' }))
+		expect(screen.getByText(/too large to show as text here/)).toBeTruthy()
+		expect(screen.queryByLabelText('result json', { selector: 'textarea' })).toBeNull()
+	})
+
+	test('a read in streaming: its rows so far and a button to stop it; how it ended', () => {
+		const rows = [{ id: 1 }, { id: 2 }]
+		const onStop = vi.fn()
+		const { rerender } = render(<ResultViewer result={{ ...measure('execute', rows, 3), streaming: true }} onStop={onStop} />)
+		expect(screen.getByText('reading… 2 rows')).toBeTruthy()
+		fireEvent.click(button('stop'))
+		expect(onStop).toHaveBeenCalled()
+		rerender(<ResultViewer result={{ ...measure('execute', rows, 3), stopped: 'cut' }} />)
+		expect(screen.getByText(/Stopped at 2 rows, the most the workbench keeps/)).toBeTruthy()
+		expect(screen.queryByText('stop')).toBeNull()
+	})
+
 	test('no result yet; a scalar has no table', () => {
 		const { rerender } = render(<ResultViewer />)
 		expect(screen.getByText('Run an action to see its result.')).toBeTruthy()
