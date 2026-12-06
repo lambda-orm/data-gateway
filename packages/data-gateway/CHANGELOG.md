@@ -4,7 +4,7 @@ All notable changes to this project will be documented in this file.
 
 ## Versions
 
-### Unreleased
+### 8.2.0 (2026-12-06)
 
 With `@lambdaorm/base` 6.1.0 and `@lambdaorm/lib` 7.1.0: a real pool of connections in PostgreSQL (and one MongoClient,
 pools in SQL Server and Oracle), includes in parallel, faster parsers, bulk insert and prepared statements (core
