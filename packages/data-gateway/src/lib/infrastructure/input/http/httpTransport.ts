@@ -29,6 +29,7 @@ import { PersistAdmin } from '../../build/persist'
 import { parseSize } from '../../../domain/config/sizes'
 import { CompressionConfig, ExploreConfig } from '../../../domain/config/dataGatewayConfig'
 import { compress, encodingFor } from './compression'
+import { sendNdjson, wantsNdjson } from './ndjsonResponse'
 import { HttpServerTuning, rateLimitByClient, tuned } from './serverTuning'
 const YAML = require('js-yaml')
 
@@ -440,7 +441,11 @@ export class HttpTransport implements Transport {
 		router.post('/model', this.handle((req, ctx) => gw.model(ctx, body(req))))
 		router.post('/parameters', this.handle((req, ctx) => gw.parameters(ctx, body(req))))
 		router.post('/plan', this.handle((req, ctx) => gw.plan(ctx, body(req))))
-		router.post('/execute', this.handle((req, ctx) => gw.execute(ctx, body(req)), true, true))
+		const execute = this.handle((req, ctx) => gw.execute(ctx, body(req)), true, true)
+		// Accept: application/x-ndjson: the read in streaming (PERFORMANCE.md PF9)
+		router.post('/execute', (req, res) => wantsNdjson(req)
+			? sendNdjson(req, res, () => gw.stream({ principal: res.locals.principal as Principal, transport: this.name }, body(req)), this.options.compression, error => this.deps.logger.error(error as Error))
+			: execute(req, res))
 		// the queries of the projects, by their full name [<namespace>.]<query> (docs/NAMED_QUERIES.md)
 		router.get('/queries', this.handle((_req, ctx) => gw.queries(ctx)))
 		router.get('/approvals/:id', this.handle((req, ctx) => gw.approval(ctx, String(req.params.id))))

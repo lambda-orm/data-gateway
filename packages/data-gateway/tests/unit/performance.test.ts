@@ -15,6 +15,7 @@ import { WorkerEvents } from '../../src/lib/application/ports/output/runtimePort
 
 const logger = new ConsoleLogger('error')
 const bytes = (value: unknown) => new TextEncoder().encode(JSON.stringify(value))
+const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms))
 
 describe('SerializedJson', () => {
 	test('the value parsed once, when asked; JSON.stringify of what contains it gives the same JSON', () => {
@@ -265,5 +266,85 @@ describe('PF8: limits before the whole result', () => {
 		const tool = toolError(tooMany)
 		expect(tool).toMatchObject({ isError: true, structuredContent: { error: 'TooManyRowsError', status: 422, details: { maxRows: 100 } } })
 		expect(tool.content[0].text).toMatch(/\.page\(1, 100\)/)
+	})
+})
+
+describe('PF9: reads in streaming', () => {
+	const { MessageChannel } = require('worker_threads')
+	const { ndjsonOf, arrayOfNdjson, rowStreamOf } = require('../../src/lib/domain/runtime/rowStream')
+	const { receiveOnPort } = require('../../src/lib/infrastructure/input/channel/channelReceivers')
+	const { MessagePortChannel } = require('../../src/lib/infrastructure/output/channel/channelClients')
+	const text = (json: Uint8Array) => new TextDecoder().decode(json)
+
+	test('a batch as NDJSON, and as a JSON array (WebSocket), whatever its rows hold', () => {
+		const rows = [{ id: 1, note: 'a\nb "c"' }, null, undefined, 'x', [1, 2]]
+		const json = ndjsonOf(rows)
+		expect(text(json).split('\n').filter(Boolean).map(l => JSON.parse(l))).toEqual(JSON.parse(JSON.stringify(rows)))
+		expect(JSON.parse(text(arrayOfNdjson(json)))).toEqual(JSON.parse(JSON.stringify(rows)))
+		expect(text(arrayOfNdjson(ndjsonOf([])))).toBe('[]')
+	})
+
+	/** a worker and an edge joined by a MessageChannel, the facade's stream counting what it read */
+	const joined = (batches: number, size = 10) => {
+		const read = { batches: 0, closed: false }
+		async function * source () {
+			try {
+				for (let i = 0; i < batches; i++) {
+					read.batches++
+					yield Array.from({ length: size }, (_, j) => ({ id: i * size + j }))
+				}
+			} finally { read.closed = true }
+		}
+		const gateway = { stream: async () => rowStreamOf(source()) }
+		const { port1, port2 } = new MessageChannel()
+		receiveOnPort(port2, new ChannelDispatcher(gateway as any, {} as any, 0, logger))
+		const channel = new MessagePortChannel(port1)
+		const stream = channel.stream({ target: 'gateway', op: 'stream', args: [{ query: 'x' }], principal: { name: 'a', permissions: ['read'] }, transport: 'http', deadline: Date.now() + 5000 })
+		return { read, stream, close: () => { channel.close(); port2.close() } }
+	}
+
+	test('the worker reads at most one batch ahead of what the client took', async () => {
+		const { read, stream, close } = joined(20)
+		const first = await stream.next()
+		expect(first.rows).toBe(10)
+		await sleep(100)
+		// the one sent and the one read ahead, nothing more while the client doesn't take it
+		expect(read.batches).toBeLessThanOrEqual(2)
+		let rows = first.rows
+		for (let batch = await stream.next(); batch; batch = await stream.next()) rows += batch.rows
+		expect(rows).toBe(200)
+		expect(read.closed).toBe(true)
+		close()
+	})
+
+	test('cancel: the worker stops reading and λORM closes its cursor', async () => {
+		const { read, stream, close } = joined(1000)
+		await stream.next()
+		await stream.cancel()
+		await sleep(100)
+		expect(read.closed).toBe(true)
+		expect(read.batches).toBeLessThanOrEqual(2)
+		expect(await stream.next()).toBeUndefined()
+		close()
+	})
+
+	test('the edge goes away: the worker stops its streams', async () => {
+		const { read, stream, close } = joined(1000)
+		await stream.next()
+		close()
+		await sleep(100)
+		expect(read.closed).toBe(true)
+	})
+
+	test('an error in the middle: the stream fails with it, after its rows', async () => {
+		async function * failing () { yield [{ id: 1 }]; throw Object.assign(new Error('Items gives more than 1 rows (maxRows)'), { name: 'TooManyRowsError', maxRows: 1 }) }
+		const { port1, port2 } = new MessageChannel()
+		receiveOnPort(port2, new ChannelDispatcher({ stream: async () => rowStreamOf(failing()) } as any, {} as any, 0, logger))
+		const channel = new MessagePortChannel(port1)
+		const stream = channel.stream({ target: 'gateway', op: 'stream', args: [{ query: 'x' }], principal: { name: 'a', permissions: ['read'] }, transport: 'http', deadline: Date.now() + 5000 })
+		expect((await stream.next()).rows).toBe(1)
+		await expect(stream.next()).rejects.toMatchObject({ name: 'TooManyRowsError', details: { maxRows: 1 } })
+		channel.close()
+		port2.close()
 	})
 })

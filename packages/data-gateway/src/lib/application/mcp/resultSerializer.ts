@@ -8,7 +8,9 @@ export interface TruncatedRows {
 	rows: unknown[]
 	truncated: true
 	returned: number
+	/** the rows of the result; with atLeast, the rows read before it stopped (it has at least that many) */
 	total: number
+	atLeast?: true
 	hint: string
 }
 

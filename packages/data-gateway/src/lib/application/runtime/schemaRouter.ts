@@ -1,6 +1,7 @@
 import { TransportName } from '../../domain/config/dataGatewayConfig'
 import { GatewayError, timeout, unavailable } from '../../domain/errors/gatewayError'
 import { CONTEXT_FREE_OPERATIONS, GATEWAY_OPERATIONS, MCP_OPERATIONS, DataChangeSummary, toWire } from '../../domain/runtime/channelProtocol'
+import { RowStream } from '../../domain/runtime/rowStream'
 import { grantedIn, RoleGrantsPort } from '../auth/authorizationCatalog'
 import { SchemaState } from '../../domain/runtime/policies'
 import { WorkspaceChange } from '../../domain/runtime/workspaces'
@@ -226,6 +227,64 @@ export class SchemaRouter implements SchemaDirectoryPort {
 		}
 	}
 
+	/**
+	 * A read in streaming on a schema worker (PF9), with the state and concurrency rules of call: it counts as one
+	 * operation until it ends. server.timeout is for each batch (the first one, and between one and the next), not for
+	 * the whole stream; past it, the stream is cancelled in the worker.
+	 */
+	public async stream (path: string, ctx: RequestContext, args: unknown[]): Promise<RowStream> {
+		const route = this.route(path)
+		if (route.state.status !== 'ready' || !route.channel) throw schemaUnavailable(route.state)
+		const max = route.settings.maxConcurrent
+		if (max > 0 && route.inFlight >= max) throw tooManyRequests(path, max)
+		route.inFlight++
+		const limit = route.settings.timeout
+		let done = false
+		const finish = () => {
+			if (done) return
+			done = true
+			route.inFlight--
+		}
+		let stream: RowStream
+		try {
+			stream = route.channel.stream({
+				target: 'gateway',
+				op: 'stream',
+				args,
+				principal: toWire(this.grants ? grantedIn(ctx.principal, this.grants.grantsOf(ctx.principal, path), path) : ctx.principal),
+				transport: ctx.transport,
+				deadline: Date.now() + limit + CHANNEL_MARGIN_MS,
+				trace: this.tracing.carrier()
+			})
+		} catch (error) {
+			finish()
+			throw error
+		}
+		return {
+			next: async () => {
+				let timer: ReturnType<typeof setTimeout> | undefined
+				try {
+					const batch = await Promise.race([
+						stream.next(),
+						new Promise<never>((_resolve, reject) => { timer = setTimeout(() => reject(timeout(limit)), limit + CHANNEL_MARGIN_MS) })
+					])
+					if (!batch) finish()
+					return batch
+				} catch (error) {
+					finish()
+					await stream.cancel().catch(() => undefined)
+					throw error
+				} finally {
+					if (timer) clearTimeout(timer)
+				}
+			},
+			cancel: async () => {
+				finish()
+				await stream.cancel()
+			}
+		}
+	}
+
 	private serve (path: string): ServedSchema {
 		const gateway: Record<string, unknown> = {}
 		for (const op of GATEWAY_OPERATIONS) {
@@ -233,6 +292,7 @@ export class SchemaRouter implements SchemaDirectoryPort {
 				? (...args: unknown[]) => this.call(path, 'gateway', op, args, undefined)
 				: (ctx: RequestContext, ...args: unknown[]) => this.call(path, 'gateway', op, args, ctx)
 		}
+		gateway.stream = (ctx: RequestContext, ...args: unknown[]) => this.stream(path, ctx, args)
 		const mcp: Record<string, unknown> = {
 			info: (): McpServerInfo => {
 				const route = this.route(path)

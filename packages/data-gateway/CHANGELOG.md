@@ -13,6 +13,14 @@ pools in SQL Server and Oracle), includes in parallel, faster parsers, bulk inse
 - **The `maxRows` of a role holds for every read** (λORM 7.1, PF8; before, only across sources): the database brings at
   most `maxRows + 1` rows and one more is **`422 TooManyRowsError`** (`details: { entity, maxRows }`), never a cut in
   silence. A read of such a role that answered every row now answers 422: ask for a page (`.page(1, n)`).
+- **Reads in streaming** (PF9, λORM's `executeStream`): `POST /execute` with `Accept: application/x-ndjson` sends one
+  row per line as λORM reads them (a cursor of the database in PostgreSQL, MySQL and MongoDB), then
+  `{"@end":{"rows":n}}`; an error after the first row is the last line, `{"@error":{…}}`. `options.batchSize`
+  (1–10 000) is the size of the batches; the next one is read when the client took the one before. A write, or a query
+  λORM solves in memory, is 422 `StreamNotSupportedError`. Compressed batch by batch with `Accept-Encoding`. Over
+  WebSocket, `query.stream` (rows in `query.rows` notifications) and `query.cancel`.
+- MCP: `orm_execute` reads at most `mcp.maxRows + 1` rows (in streaming) and cuts there, without reading the rest: its
+  `total` is then what it read, with `atLeast: true`.
 - The `maxRows` of a named query goes to λORM (PF8): the database brings at most `maxRows + 1` rows instead of all of
   them to be counted; its 422 `TooManyRowsError` names the query (`details: { query, maxRows }`). A named query is now
   sent as the worker's bytes too (PF2).

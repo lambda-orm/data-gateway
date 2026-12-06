@@ -54,3 +54,19 @@ El edge satura un núcleo en **~10–11 mil req/s** de consultas chicas (~0,1 ms
 más workers casi no suman. **PF15 no se hace ahora:** solo pagaría a más de ~10 mil req/s por instancia, y ahí también
 sirve tener más réplicas del gateway (Kubernetes, `docs/REPLICAS.md`). Hay que volver a medirlo si un caso real se
 acerca a ese número.
+
+## PF9: lecturas en streaming (NDJSON)
+
+La misma consulta del bench, con `Accept: application/x-ndjson` y `batchSize` 1 000 (un cursor de Postgres), contra
+`execute`; 1 worker, `curl`, tres corridas:
+
+| | Primer byte | Total | Bytes | Memoria del proceso (RSS) |
+| --- | --- | --- | --- | --- |
+| `execute`, 50 000 empleados con sus includes | 2 284–2 354 ms | 2,30–2,37 s | 76,6 MB | ~923 MB |
+| NDJSON, los mismos | **53–61 ms** | 2,26–2,36 s | 76,6 MB | ~848 MB |
+| NDJSON, **la tabla entera** (300 024 empleados) | 59 ms | 13,8 s | **461,6 MB** | ~852 MB (no crece) |
+| `execute`, la tabla entera | — | 10,9 s | `413` (`maxResponseBytes`, 256 MiB) | **pico ~2,4 GB** |
+
+- El primer byte llega 40× antes; el total es el mismo (el cuello es leer y armar las filas en λORM).
+- La tabla entera, imposible con `execute` (λORM junta las 300 024 filas antes de que el gateway pueda cortar), sale en
+  streaming con la memoria de un par de lotes.

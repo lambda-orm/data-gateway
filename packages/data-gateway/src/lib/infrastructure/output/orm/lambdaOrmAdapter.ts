@@ -67,6 +67,7 @@ export class LambdaOrmAdapter implements OrmQueryPort, OrmScriptPort, OrmSchemaP
 	// ─── queries ─────────────────────────────────────────────────────────────
 
 	public execute (query: string, data?: unknown, options?: QueryOptions) { return this.orm.execute(query, data, options) }
+	public executeStream (query: string, data?: unknown, options?: QueryOptions & { batchSize?: number }) { return this.orm.executeStream(query, data, options) }
 	public async plan (query: string, options?: QueryOptions) { return this.orm.plan(query, options) }
 	public async metadata (query: string, options?: QueryOptions) { return this.orm.metadata(query, options) }
 	public async model (query: string, options?: QueryOptions) { return this.orm.model(query, options) }

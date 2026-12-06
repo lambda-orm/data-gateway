@@ -4,11 +4,12 @@ import { ApprovalUseCases } from '../approval/approvals'
 import { notFound, timeout } from '../../domain/errors/gatewayError'
 import { NamedQueryRequest, NamedQueryUseCases } from '../usecases/namedQueryUseCases'
 import {
-	DataGatewayPort, ExecuteRequest, QueryRequest, QueuedRequest, RequestContext, ScriptRequest
+	DataGatewayPort, ExecuteRequest, QueryRequest, QueuedRequest, RequestContext, ScriptRequest, StreamRequest
 } from '../ports/input/dataGatewayPort'
 import { ClockPort } from '../ports/output/supportPorts'
 import { OrmSchemaPort } from '../ports/output/ormPorts'
 import { QueryUseCases } from '../usecases/queryUseCases'
+import { rowStreamOf } from '../../domain/runtime/rowStream'
 import { ScriptUseCase } from '../usecases/scriptUseCase'
 import { QueueUseCase } from '../usecases/queueUseCase'
 import { SchemaUseCases, StageUseCases } from '../usecases/schemaUseCases'
@@ -65,6 +66,7 @@ export class DataGateway implements DataGatewayPort {
 	public parameters (ctx: RequestContext, request: QueryRequest) { return this.limit(() => this.useCases.queries.parameters(ctx, request)) }
 	public constraints (ctx: RequestContext, request: QueryRequest) { return this.limit(() => this.useCases.queries.constraints(ctx, request)) }
 	public execute (ctx: RequestContext, request: ExecuteRequest) { return this.limit(() => this.useCases.queries.execute(ctx, request)) }
+	public async stream (ctx: RequestContext, request: StreamRequest) { return rowStreamOf(await this.limit(() => this.useCases.queries.stream(ctx, request))) }
 	public executeScript (ctx: RequestContext, request: ScriptRequest) { return this.limit(() => this.useCases.script.execute(ctx, request)) }
 	public executeQueued (ctx: RequestContext, request: QueuedRequest) { return this.limit(() => this.useCases.queue.execute(ctx, request)) }
 	public async approval (ctx: RequestContext, id: string) {

@@ -14,6 +14,7 @@ import { Principal, refusalOf, withActor } from '../../../domain/auth/principal'
 import { closeWhenExpired } from './credentialExpiry'
 import { ConnectionSubscriptions } from '../../../application/subscriptions/subscriptions'
 import { SerializedJson } from '../../../domain/runtime/serializedJson'
+import { arrayOfNdjson, RowStream } from '../../../domain/runtime/rowStream'
 
 /** the methods of the subscriptions of a connection (docs/SUBSCRIPTIONS.md) */
 const SUBSCRIPTION_METHODS = ['subscribe.entity', 'subscribe.query', 'unsubscribe']
@@ -201,6 +202,41 @@ export class WebSocketTransport implements Transport {
 			ws.send(Buffer.concat([Buffer.from(`{"jsonrpc":"2.0","id":${JSON.stringify(id)},"result":`), result.bytes, CLOSE_BRACE]), { binary: false })
 		}
 		const notify = (method: string, params: unknown) => send({ jsonrpc: '2.0', method, params })
+		// its reads in streaming (PF9), by the id of their request: query.rows notifications, then the answer { rows }
+		const streams = new Map<string, RowStream>()
+		const sendRows = (id: Id, batch: Uint8Array) => new Promise<void>(resolve => {
+			if (ws.readyState !== WebSocket.OPEN) return resolve()
+			const frame = Buffer.concat([Buffer.from(`{"jsonrpc":"2.0","method":"query.rows","params":{"id":${JSON.stringify(id)},"rows":`), arrayOfNdjson(batch), Buffer.from('}}')])
+			// the next batch is read when this one left: what the client doesn't take waits in the worker, not here
+			ws.send(frame, { binary: false }, () => resolve())
+		})
+		const stream = async (id: Id, params: unknown): Promise<unknown> => {
+			if (!schema) throw new RpcCallError(-32601, 'query.stream is a method of a schema route')
+			if (id === null) throw new RpcCallError(-32602, 'query.stream needs an id: its rows come in query.rows with it')
+			const key = JSON.stringify(id)
+			if (streams.has(key)) throw new RpcCallError(-32602, `a stream with the id ${key} is running`)
+			const rows = await schema.gateway.stream(ctx, (params ?? {}) as any)
+			streams.set(key, rows)
+			let total = 0
+			try {
+				for (let batch = await rows.next(); batch && streams.get(key) === rows; batch = await rows.next()) {
+					total += batch.rows
+					await sendRows(id, batch.json)
+				}
+				return { rows: total, ...(streams.get(key) === rows ? {} : { cancelled: true }) }
+			} finally {
+				if (streams.get(key) === rows) streams.delete(key)
+				else await rows.cancel().catch(() => undefined)
+			}
+		}
+		const cancel = (params: any): { cancelled: boolean } => {
+			const key = JSON.stringify(params?.id ?? null)
+			const rows = streams.get(key)
+			if (!rows) return { cancelled: false }
+			streams.delete(key)
+			rows.cancel().catch(() => undefined)
+			return { cancelled: true }
+		}
 		const awaited = new Set<string>()
 		// an execution can end before its queueId is answered: the latest ends are kept a while
 		const recent = new Map<string, { queueId: string, ok: boolean }>()
@@ -227,6 +263,10 @@ export class WebSocketTransport implements Transport {
 				if (state.path === schema.path) notify('schema.statusChanged', { path: state.path, status: state.status, reason: state.reason, pending: state.pending })
 			}))
 		}
+		unsubscribe.push(() => {
+			for (const rows of streams.values()) rows.cancel().catch(() => undefined)
+			streams.clear()
+		})
 		ws.on('close', () => { for (const off of unsubscribe) off() })
 		ws.on('message', async (data, isBinary) => {
 			let message: any
@@ -250,9 +290,13 @@ export class WebSocketTransport implements Transport {
 					'rpc.method': String(message.method),
 					'network.transport': 'tcp',
 					'enduser.id': ctx.principal.name
-				}, message.params?._meta, () => subscriptions && SUBSCRIPTION_METHODS.includes(message.method)
-					? this.subscribe(subscriptions, message.method, message.params ?? {})
-					: this.call(ctx, schema, message.method, message.params))
+				}, message.params?._meta, () => message.method === 'query.stream'
+					? stream(isNotification ? null : id, message.params)
+					: message.method === 'query.cancel'
+						? Promise.resolve(cancel(message.params))
+						: subscriptions && SUBSCRIPTION_METHODS.includes(message.method)
+							? this.subscribe(subscriptions, message.method, message.params ?? {})
+							: this.call(ctx, schema, message.method, message.params))
 				const queueId = message.method === 'query.executeQueued' && message.params?.notify ? (result as any)?.queueId : undefined
 				if (queueId) {
 					const ended = recent.get(queueId)
