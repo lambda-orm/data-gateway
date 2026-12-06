@@ -1,5 +1,17 @@
 # Changelog
 
+### 1.12.0 (2026-12-07)
+
+- **Save to file**: next to **run**, **save to file…** runs the query in streaming into a JSON Lines file (`.jsonl`, or
+  `.jsonl.gz` with gzip), a row per line, without keeping the rows in the browser. In Chrome, Edge and the desktop IDE
+  the file is written to the disk as the rows come, with no limit (100 000 employees with 4 includes: 146 MB, 15 MB
+  gzipped, in about 5 s); in Firefox and Safari it is downloaded at the end, at most 100 000 rows. A file that failed
+  halfway keeps its rows and is shown as incomplete (`@lambdaorm/ui`).
+- **History tab**: every execution of the schema (the last 100), with its status or error, rows, size, total time,
+  time until the first rows and the file it was saved to; a query goes back to the editor with a click. Failed
+  executions are kept too; the rows never are. The result shows the total time in ms, s or min, and the time until the
+  first rows of a read in streaming (`@lambdaorm/ui`).
+
 ### 1.11.0 (2026-12-06)
 
 - **Large results**: with a gateway ≥ 8.2, **run** reads the query in streaming (NDJSON) and shows its rows as they
