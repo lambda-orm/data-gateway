@@ -23,7 +23,8 @@ export const errorLine = (error: unknown): string => {
  * answer (status and JSON); after it, the error is the last line ({"@error": …}), and a stream that ended well ends with
  * {"@end": {"rows": n}}. A batch is written when the client took the one before (the socket drained): with the pull
  * of the channel, neither the edge nor the worker keeps more. Compressed (br, gzip at their fastest level) when the
- * client accepts it, flushed after each batch so the rows arrive as they are read. The client leaving cancels it.
+ * client accepts it, flushed after each batch so the rows arrive as they are read. The client leaving cancels it and
+ * ends every wait at once: a compressor whose reader left never calls back its flush.
  */
 export const sendNdjson = async (
 	req: express.Request,
@@ -51,10 +52,12 @@ export const sendNdjson = async (
 	}
 	let finished = false
 	let gone = false
+	let zip: zlib.BrotliCompress | zlib.Gzip | undefined
 	res.on('close', () => {
 		if (finished) return
 		gone = true
 		stream.cancel().catch(() => undefined)
+		zip?.destroy()
 	})
 	const encoding = compression?.enabled ? chooseEncoding(req.headers['accept-encoding']) : undefined
 	res.status(200)
@@ -62,7 +65,6 @@ export const sendNdjson = async (
 	res.setHeader('Cache-Control', 'no-store')
 	if (compression?.enabled) res.vary('Accept-Encoding')
 	let out: Writable = res
-	let zip: zlib.BrotliCompress | zlib.Gzip | undefined
 	if (encoding) {
 		zip = encoding === 'br'
 			? zlib.createBrotliCompress({ params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 1 } })
@@ -71,14 +73,24 @@ export const sendNdjson = async (
 		zip.pipe(res)
 		out = zip
 	}
+	/** what start(done) waits for, or the client leaving: whichever comes first */
+	const until = (start: (done: () => void) => void): Promise<void> => new Promise<void>(resolve => {
+		if (gone) return resolve()
+		let settled = false
+		const done = () => {
+			if (settled) return
+			settled = true
+			res.off('close', done)
+			resolve()
+		}
+		res.on('close', done)
+		start(done)
+	})
 	const write = async (chunk: Uint8Array | string): Promise<void> => {
 		if (gone) return
-		if (!out.write(chunk)) await new Promise<void>(resolve => {
-			const done = () => { out.off('drain', done); res.off('close', done); resolve() }
-			out.on('drain', done)
-			res.on('close', done)
-		})
-		if (zip && !gone) await new Promise<void>(resolve => zip!.flush(() => resolve()))
+		if (!out.write(chunk)) await until(done => out.once('drain', done))
+		const compressor = zip
+		if (compressor && !gone) await until(done => compressor.flush(() => done()))
 	}
 	let rows = 0
 	try {
@@ -95,5 +107,5 @@ export const sendNdjson = async (
 		await write(errorLine(error))
 	}
 	finished = true
-	out.end()
+	if (!gone) out.end()
 }
