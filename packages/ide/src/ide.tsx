@@ -2,6 +2,7 @@ import { Explore, tracesOfEntity } from './observability'
 import { OidcSettings, OidcTokens, renew, signIn, signOut as oidcSignOut } from './oidc'
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AdministrationNode, BrowserSessionStore, Workspace } from '@lambdaorm/ui'
+import { desktopFiles } from './desktopFiles'
 import { Activity, BarChart3, Cable, Database, FileCode, ClipboardCheck, KeyRound, ListChecks, Lock, Plus, ScrollText, Settings, Shield, User, UserCog, Users, Waypoints, Wrench } from 'lucide-react'
 import { ConnectionPage, ConnectionTools, Credential, CredentialFields, getJson, headersOf, Kind, PermissionsOf, PreferencesPage, usePrefs, Who } from './shared'
 import { AppMenu } from './appMenu'
@@ -44,6 +45,8 @@ export interface IdeConnection {
 	scopes?: string
 }
 
+// the desktop app writes the saved results itself (the whole path); in a browser, undefined: the workbench's own
+const files = desktopFiles()
 const CONNECTIONS = 'data-gateway-ide.connections'
 const SECRETS = 'data-gateway-ide.secrets'
 /** the tokens of the logins of the connections (OpenID Connect): in the tab only */
@@ -476,7 +479,7 @@ export const IdeApp: React.FC<{ dark: boolean }> = ({ dark }) => {
 	}, [])
 	return (
 		<div className="dg-page">
-			<Workspace connections={specs} theme={dark ? 'dark' : 'light'} locale={locale} culture={culture} pages={pages} openPage={openPage} session={session}
+			<Workspace connections={specs} theme={dark ? 'dark' : 'light'} locale={locale} culture={culture} pages={pages} openPage={openPage} session={session} files={files}
 				connectionsHeading={{
 					title: t.connections,
 					lead: <AppMenu onPreferences={() => openOf('preferences')} />,

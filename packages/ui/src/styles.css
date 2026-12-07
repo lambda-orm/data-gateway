@@ -689,3 +689,4 @@ button.lw-badge-link:hover { color: var(--lw-fg); border-color: var(--lw-accent)
 .lw-history { display: flex; flex-direction: column; gap: 6px; min-height: 0; overflow: auto; align-items: flex-start; } .lw-history .lw-table-scroll { align-self: stretch; }
 .lw-history td { vertical-align: top; } .lw-history .lw-link { font-family: var(--lw-mono, monospace); white-space: pre-wrap; word-break: break-word; }
 .lw-num { text-align: right; } .lw-nowrap { white-space: nowrap; } .lw-history-empty { padding: 8px; }
+.lw-file-path { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; } .lw-file-path code { overflow-wrap: anywhere; white-space: normal; }

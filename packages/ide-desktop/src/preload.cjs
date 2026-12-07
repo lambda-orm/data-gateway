@@ -13,5 +13,13 @@ contextBridge.exposeInMainWorld('ideDesktop', Object.freeze({
 	// of the system, and the answer
 	oidcStart: () => ipcRenderer.invoke('ide:oidc-start'),
 	oidcOpen: (url) => ipcRenderer.invoke('ide:oidc-open', String(url)),
-	oidcWait: () => ipcRenderer.invoke('ide:oidc-wait')
+	oidcWait: () => ipcRenderer.invoke('ide:oidc-wait'),
+	// "save to file…" of the workbench (desktopFiles of packages/ide): the native dialog, then the text to the file
+	// opened, by its id; open gives undefined when the user cancels
+	saveFile: Object.freeze({
+		open: (name, gzip) => ipcRenderer.invoke('ide:save-open', String(name), !!gzip),
+		write: (id, text) => ipcRenderer.invoke('ide:save-write', String(id), String(text)),
+		close: (id) => ipcRenderer.invoke('ide:save-close', String(id)),
+		abort: (id) => ipcRenderer.invoke('ide:save-abort', String(id))
+	})
 }))
