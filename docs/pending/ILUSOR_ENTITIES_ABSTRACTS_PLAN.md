@@ -1,6 +1,6 @@
 # Plan: entidades abstractas de valor en el modelo de Ilusor
 
-Las abstractas de los grupos de campos que se repiten en el modelo de Ilusor (`packages/lab-ilusor/workspace/ilusor/
+Las abstractas de los grupos de campos que se repiten en el modelo de Ilusor (`lab/ilusor/workspace/ilusor/
 lambdaORM.yaml`): **Coordinates, Address, PersonName, Contact, Amount, Period, File** (las pedidas) y las que aparecieron
 revisando el modelo, con sus **abstractas de mapping**. Sobre `@lambdaorm/base` 4.5.0 / `@lambdaorm/lib` 5.4.0.
 
@@ -136,7 +136,7 @@ Y las constraints que traen sus abstractas (`site`, `linkedIn`, `currencyCode`).
   modelo). No son de esto y no se aplicaron (§7).
 - `push` falla en este modelo con λORM 5.4 (`key not found in constraints`, P6): para la prueba se sacaron los
   constraints de los mappings en memoria (no hacen DDL).
-- Se aplicaron solo las 20 `ADD COLUMN`: `packages/lab-ilusor/sql/39_entities_abstracts.sql` (README del lab). Después,
+- Se aplicaron solo las 20 `ADD COLUMN`: `lab/ilusor/sql/39_entities_abstracts.sql` (README del lab). Después,
   `push` en seco da solo las 490 de antes.
 
 FerretDB no necesita nada: los campos nuevos (`scheduledTimezone`, `timezone`) aparecen cuando se escriben.
@@ -163,4 +163,4 @@ FerretDB no necesita nada: los campos nuevos (`scheduledTimezone`, `timezone`) a
 | P5 | Una abstracta de mapping es de su mapping: no tomarla de otro | Quitar `Audited` / `Located` / `Schedule` de los mappings de FerretDB |
 | P6 | `push` (`DDLBuilderService.sync` → h3lp `delta`) toma una clave (`id`, `code`, `name`, `key`) de cada arreglo de objetos, y los `constraints` (`message`, `condition`) no la tienen: `key not found in constraints` en todo modelo con constraints en sus entidades. Que el delta ignore los constraints (no hacen DDL) o los compare por `message` | `push` en el modelo de Ilusor sin el rodeo |
 
-Cada uno con su test en `packages/lab-ilusor/tests-lab/tests/extends.spec.ts`, fallando hoy, como L45–L53.
+Cada uno con su test en `lab/ilusor/tests-lab/tests/extends.spec.ts`, fallando hoy, como L45–L53.

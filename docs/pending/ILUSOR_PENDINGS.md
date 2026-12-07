@@ -52,7 +52,7 @@ Los rodeos que quedan en el modelo mientras λORM no los arregle (cada abstracta
 
 ### I3. El mapping de `Audited` una vez, ya
 
-Hoy funciona (`L50 today`, `packages/lab-ilusor/tests/extends.spec.ts`): una entidad abstracta `Audited` en cada
+Hoy funciona (`L50 today`, `lab/ilusor/tests/extends.spec.ts`): una entidad abstracta `Audited` en cada
 mapping con sus columnas, y cada entidad del mapping con `extends: Audited`, toma `created_at`, `created_by`,
 `updated_at`, `updated_by` y su `dbType`. Son 4 líneas por entidad que pasan a 1 (588 → 147, más una abstracta por
 mapping). Lo que falta en λORM (L50) es no tener que repetir `extends` en el mapping. Verificar igual: el schema
@@ -61,7 +61,7 @@ completado antes y después, iguales (también los mappings).
 ## 3. Cuando λORM publique L45–L53
 
 Pasar antes `docs/LAMBDAORM_PENDING.md` de Ilusor a core (como §8 de su `docs/LAMBDAORM_PENDING.md`, renumerando si
-L45–L53 ya están tomados). Sus tests ya están en este repo: `packages/lab-ilusor/tests/extends.spec.ts` (`npm run
+L45–L53 ya están tomados). Sus tests ya están en este repo: `lab/ilusor/tests/extends.spec.ts` (`npm run
 model`, sin Postgres), uno o dos por ítem, todos fallando hoy (`@lambdaorm/lib` 3.15.0, `base` 3.11.1).
 
 | # | Qué cambia en el modelo de Ilusor |
@@ -101,7 +101,7 @@ La 5.0 (rama `feature/credential-context`, sin publicar) no arranca con la confi
 
 ## El modelo de Ilusor y las vistas de λORM 7 (2026-12-06)
 
-El lab ilusor-cloud (`packages/lab-ilusor/tests-lab`, `model.spec.ts`) carga también el modelo de Ilusor
+El lab ilusor-cloud (`lab/ilusor/tests-lab`, `model.spec.ts`) carga también el modelo de Ilusor
 (`~/ilusor/dev/cloud/data-gateway/workspace/ilusor/lambdaORM.yaml`, o `ILUSOR_MODEL`) y no carga: su vista `catalog`
 excluye entidades con `exclude: true`, que λORM rechaza desde `@lambdaorm/base` 6.0.0 (una vista lista las entidades que
 incluye: para excluir una, no se la lista; core `docs/info/VIEWS.md` §11). Hay que cambiarlo en el repo de Ilusor.

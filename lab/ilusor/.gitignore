@@ -4,3 +4,5 @@ workspace/ilusor/orm_state/
 workspace/ilusor/workbench/
 workspace/ilusor/src/
 workspace/ilusor/data/
+# the runs of perf/load.mjs (what is worth keeping goes to perf/RESULT_*.md)
+perf/results/

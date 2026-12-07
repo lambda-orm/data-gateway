@@ -1,0 +1,28 @@
+# What the gateway sends by OTLP (observability.exporter of data-gateway.config.yaml): its traces to Tempo, its logs
+# (the audit and the changes of the schema) to Loki. Its metrics are scraped by Prometheus from /metrics instead.
+receivers:
+  otlp:
+    protocols:
+      http: { endpoint: 127.0.0.1:19318 }
+      grpc: { endpoint: 127.0.0.1:19317 }
+processors:
+  batch: {}
+  # the scrapes of Prometheus (GET /metrics every 5 s) and the health checks are not traced: they would bury the rest
+  filter/scrapes:
+    error_mode: ignore
+    traces:
+      span:
+        - 'attributes["http.route"] == "/metrics" or attributes["url.path"] == "/metrics" or name == "GET /metrics"'
+        - 'name == "GET /health" or name == "GET /ping"'
+exporters:
+  otlp/tempo:
+    endpoint: 127.0.0.1:19322
+    tls: { insecure: true }
+  otlphttp/loki:
+    endpoint: http://127.0.0.1:19310/otlp
+service:
+  telemetry:
+    metrics: { level: none }
+  pipelines:
+    traces: { receivers: [otlp], processors: [filter/scrapes, batch], exporters: [otlp/tempo] }
+    logs: { receivers: [otlp], processors: [batch], exporters: [otlphttp/loki] }

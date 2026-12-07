@@ -4,6 +4,16 @@ All notable changes to this project will be documented in this file.
 
 ## Versions
 
+### 8.2.1 (2026-12-07)
+
+- **A worker that doesn't stop in its grace is named**: the gateway's stop gives each worker `server.timeout` to finish
+  what is in flight and then terminates it; it now says which one didn't stop (the edge, a schema), as an error.
+- **A read in streaming whose client leaves no longer hangs** (NDJSON compressed with br or gzip): after each batch
+  the answer waited for the flush of its compressor, which never comes once the client is gone, so the request hung
+  and with it the stop of the gateway (`server.timeout` of grace, 120 s by default). Every wait of the answer now ends
+  when the client leaves, and the compressor is discarded. It is also why the integration tests failed on GitHub: the
+  stream test couldn't stop its gateway, and the schema process it left alive was counted by the supervisor test.
+
 ### 8.2.0 (2026-12-06)
 
 With `@lambdaorm/base` 6.1.0 and `@lambdaorm/lib` 7.1.1: a real pool of connections in PostgreSQL (and one MongoClient,

@@ -65,6 +65,8 @@ orm:
 logger: { level: error }
 audit: { enabled: false }
 rateLimit: { max: 0 }
+# the grace of the stop (10 s, below the 30 s of afterAll): a worker that doesn't stop is terminated and says so
+server: { timeout: 10000 }
 mcp: { maxRows: 50 }
 runtime: { checkConnections: false }
 transports:

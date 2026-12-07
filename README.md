@@ -15,7 +15,7 @@ workspaces of its schemas, and the tools to work with it.
 | [`packages/client-csharp`](packages/client-csharp/README.md) | NuGet [`LambdaOrm.DataGateway.Client`](https://www.nuget.org/packages/LambdaOrm.DataGateway.Client) | The C# client (.NET 8, no dependencies): the same API |
 | [`packages/client-java`](packages/client-java/README.md) | Maven Central [`io.github.lambda-orm:data-gateway-client`](https://central.sonatype.com/artifact/io.github.lambda-orm/data-gateway-client) | The Java client (Java 17, Jackson): the same API |
 | [`packages/conformance`](packages/conformance/README.md) | — | The conformance suite every client passes, on the five transports |
-| [`packages/lab-ilusor`](packages/lab-ilusor/README.md) | — | The ilusor-cloud lab: λORM and the gateway as Ilusor's Cloud uses them, on Postgres and FerretDB |
+| [`lab/ilusor`](lab/ilusor/README.md) | — | The ilusor-cloud lab: λORM and the gateway as Ilusor's Cloud uses them, on Postgres and FerretDB |
 
 λORM itself (`@lambdaorm/base`, `@lambdaorm/lib`, `@lambdaorm/cli`) lives in [lambda-orm/core](https://github.com/lambda-orm/core)
 and comes from npm. The design of the gateway: [`docs/DATA_GATEWAY.md`](docs/DATA_GATEWAY.md). The user documentation:

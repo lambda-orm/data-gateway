@@ -9,7 +9,7 @@ Rama: `feat/lab-neondatabase`.
 ## 1. Objetivos
 
 1. Un despliegue de la gateway y del IDE **en Kubernetes con Helm**, reproducible, que sirva de referencia para quien
-   los despliegue (hoy solo hay `docker-compose` en `packages/lab-ilusor` y las imágenes de Docker Hub).
+   los despliegue (hoy solo hay `docker-compose` en `lab/ilusor` y las imágenes de Docker Hub).
 2. **La misma infraestructura como código para Azure y para el ensayo local**: Terraform (`azurerm`) contra floci-az
    antes que contra Azure; Ansible que no sabe contra qué corre salvo por su inventario.
 3. Un **dataset real y mediano** (`employees`: ~ 300 mil empleados, ~ 2,8 millones de salarios) para mirar la gateway
@@ -35,7 +35,7 @@ va por su lado), CI que despliegue en Azure.
         cluster:  k3d (Ansible)  |  AKS de floci-az (Terraform → contenedor k3s)  |  AKS (Terraform)
 ```
 
-- **Gateway**: imagen `flaviorita/data-gateway` (la versión publicada, hoy 8.2.0), con su configuración
+- **Gateway**: imagen `flaviorita/data-gateway` (la versión publicada, hoy 8.2.1), con su configuración
   (`data-gateway.config.yaml`) por ConfigMap en `/config` y el schema (`workspace/employees/lambdaORM.yaml`) por
   ConfigMap en `/workspace`; el estado (`orm_state/`) en un `emptyDir` (el lab no lo necesita persistente; §3.7).
   `management` sin Service hacia afuera: solo lo usa el IDE.
