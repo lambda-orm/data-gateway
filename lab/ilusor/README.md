@@ -6,6 +6,7 @@ imagen) sobre las bases de **Ilusor Cloud**, con su schema (sus vistas y sus rol
 
 | Archivo | Qué es |
 | --- | --- |
+| `DEPLOY.md` | **Los accesos**: cada herramienta (IDE, API, MCP, Grafana, Prometheus, Postgres) con sus direcciones, usuarios y keys |
 | `docker-compose.yaml` | La gateway (`src/` con tsx) y el IDE (construido al arrancar), en la red del host |
 | `workspace/ilusor/lambdaORM.yaml` | El schema de Ilusor Cloud, con sus vistas y sus roles (`catalog`, `crm`, `iot`), copia de la de core |
 | `data-gateway.config.yaml` | Las conexiones de Ilusor, lo que la gateway agrega a los roles de λORM (stages, acciones), los usuarios y sus API keys |
