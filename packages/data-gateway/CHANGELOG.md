@@ -6,6 +6,8 @@ All notable changes to this project will be documented in this file.
 
 ### Unreleased
 
+- **A worker that doesn't stop in its grace is named**: the gateway's stop gives each worker `server.timeout` to finish
+  what is in flight and then terminates it; it now says which one didn't stop (the edge, a schema), as an error.
 - **A read in streaming whose client leaves no longer hangs** (NDJSON compressed with br or gzip): after each batch
   the answer waited for the flush of its compressor, which never comes once the client is gone, so the request hung
   and with it the stop of the gateway (`server.timeout` of grace, 120 s by default). Every wait of the answer now ends

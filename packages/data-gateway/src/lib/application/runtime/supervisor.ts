@@ -206,12 +206,24 @@ export class Supervisor {
 		await Promise.all(this.attached.map(s => s.stop().catch(error => this.logger.error(error))))
 		if (this.heartbeatTimer) clearInterval(this.heartbeatTimer)
 		for (const s of [this.edge, ...this.schemas.values()]) if (s.restartTimer) clearTimeout(s.restartTimer)
-		await Promise.all([...this.schemas.values()].map(s => s.candidate?.handle.stop(this.options.graceMs).catch(error => this.logger.error(error))))
-		await this.edge.handle?.stop(this.options.graceMs).catch(error => this.logger.error(error))
+		await Promise.all([...this.schemas.values()].map(s => this.stopWorker(s.candidate?.handle, `the new version of schema "${s.state.path || '/'}"`)))
+		await this.stopWorker(this.edge.handle, 'edge')
 		await Promise.all([...this.schemas.values()].map(async schema => {
-			await schema.handle?.stop(this.options.graceMs).catch(error => this.logger.error(error))
+			await this.stopWorker(schema.handle, `schema "${schema.state.path || '/'}"`)
 			this.setState(schema, 'stopped')
 		}))
+	}
+
+	/**
+	 * A worker stops within its grace (server.timeout: what is in flight finishes), else it is terminated; that one
+	 * didn't is said, with its name: something of it was hung (a request, a read in streaming that holds a connection)
+	 */
+	private async stopWorker (handle: WorkerHandle | undefined, name: string): Promise<void> {
+		if (!handle) return
+		const started = Date.now()
+		await handle.stop(this.options.graceMs).catch(error => this.logger.error(error))
+		const took = Date.now() - started
+		if (took >= this.options.graceMs) this.logger.error(`[data-gateway] ${name} did not stop in its grace (${this.options.graceMs} ms, server.timeout): terminated after ${took} ms`)
 	}
 
 	private now (): string {
