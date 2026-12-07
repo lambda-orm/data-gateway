@@ -42,7 +42,7 @@ export default [
 
   // the labs: scripts and specs against real databases, with the rules of the sources and jest's globals
   {
-    files: ['packages/lab-*/**/*.ts'],
+    files: ['lab/*/**/*.ts'],
     languageOptions: {
       globals: {
         ...globals.node,

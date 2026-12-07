@@ -9,7 +9,7 @@ Rama: `feat/lab-neondatabase`.
 ## 1. Objetivos
 
 1. Un despliegue de la gateway y del IDE **en Kubernetes con Helm**, reproducible, que sirva de referencia para quien
-   los despliegue (hoy solo hay `docker-compose` en `packages/lab-ilusor` y las imágenes de Docker Hub).
+   los despliegue (hoy solo hay `docker-compose` en `lab/ilusor` y las imágenes de Docker Hub).
 2. **La misma infraestructura como código para Azure y para el ensayo local**: Terraform (`azurerm`) contra floci-az
    antes que contra Azure; Ansible que no sabe contra qué corre salvo por su inventario.
 3. Un **dataset real y mediano** (`employees`: ~ 300 mil empleados, ~ 2,8 millones de salarios) para mirar la gateway

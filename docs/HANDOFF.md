@@ -7,7 +7,7 @@ que la Data Gateway se separó de [lambda-orm/core](https://github.com/lambda-or
 
 | Repositorio | Rama | Commits | Qué tiene |
 | --- | --- | --- | --- |
-| `~/personal/lambdaorm/data-gateway` (público) | `feature/monorepo`, desde `develop` | `bcb2122` trae los paquetes con su historia; `12d52dd` arma el monorepo y los workflows; `5db26f6` agrega el `env.d.ts` del IDE; `073ef1d` es este documento; `389fe02` trae el lab ilusor-cloud con su historia; `96b006e` lo convierte en `packages/lab-ilusor` | Todo lo de la Data Gateway |
+| `~/personal/lambdaorm/data-gateway` (público) | `feature/monorepo`, desde `develop` | `bcb2122` trae los paquetes con su historia; `12d52dd` arma el monorepo y los workflows; `5db26f6` agrega el `env.d.ts` del IDE; `073ef1d` es este documento; `389fe02` trae el lab ilusor-cloud con su historia; `96b006e` lo convierte en `lab/ilusor` | Todo lo de la Data Gateway |
 | `~/personal/lambdaorm/data-gateway` | `feature/ide-desktop`, desde `feature/management-sessions` | el IDE de escritorio (`packages/ide-desktop`, Electron), `ide-desktop.yml` y el modo escritorio del proxy (`DATA_GATEWAY_IDE_DESKTOP_PLAN.md`, fases 1 a 4) | |
 | `~/personal/lambdaorm/data-gateway` | `feature/management-sessions`, desde `feature/management` | las sesiones de `management` (fases 1 a 5 de `DATA_GATEWAY_SESSIONS_PLAN.md`) y la depuración en VS Code (`.vscode/launch.json`) | Lo último: es la rama a seguir |
 | `~/personal/lambdaorm/data-gateway` | `feature/management`, desde `feature/monorepo` | desde `a1f2c0d` (el diseño, §12) | La gateway 4.0.0 con `management`, sin `/ui` ni CORS, y el IDE con su backend proxy |
@@ -41,7 +41,7 @@ Lo que dicen [`CLAUDE.md`](../CLAUDE.md), [`README.md`](../README.md) y [`DEPLOY
 | `packages/ui` | `@lambdaorm/ui` 0.5.0, con el changeset pendiente `.changeset/ui-workspace-tree.md` (minor) | npm (`release.yml`, Changesets) |
 | `packages/client-node` | `@lambdaorm/data-gateway-client-node` 0.1.1, nunca publicado | npm (`release.yml`): la primera publicación necesita un token Automation |
 | `packages/conformance` | — | no se publica: los clientes la pasan |
-| `packages/lab-ilusor` | `@lambdaorm/lab-ilusor`, privado | no se publica: es el lab ilusor-cloud que estaba en `packages/lib/src/dev/labs/ilusor-cloud` de core, traído con su historia. Usa λORM de npm, Postgres y FerretDB (`npm run up && npm run setup && npm run lab`, o `scripts/ci-local.sh lab`; el workflow es `lab-ilusor.yml`) |
+| `lab/ilusor` | `@lambdaorm/lab-ilusor`, privado | no se publica: es el lab ilusor-cloud que estaba en `packages/lib/src/dev/labs/ilusor-cloud` de core, traído con su historia. Usa λORM de npm, Postgres y FerretDB (`npm run up && npm run setup && npm run lab`, o `scripts/ci-local.sh lab`; el workflow es `lab-ilusor.yml`) |
 
 - **Dependencias de core:** `@lambdaorm/base`, `lib` y `client` vienen **de npm**. Si la gateway necesita un cambio de
   λORM, primero se libera desde core y después se sube la versión acá.

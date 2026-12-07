@@ -69,6 +69,42 @@ importers:
         specifier: ^5.8.3
         version: 5.8.3
 
+  lab/ilusor:
+    devDependencies:
+      '@lambdaorm/base':
+        specifier: ^6.1.0
+        version: 6.1.0
+      '@lambdaorm/lib':
+        specifier: ^7.1.1
+        version: 7.1.1(@opentelemetry/context-async-hooks@3.1.1(@opentelemetry/api@1.10.0))(@opentelemetry/core@3.1.1(@opentelemetry/api@1.10.0))(@opentelemetry/exporter-logs-otlp-http@0.301.2(@opentelemetry/api@1.10.0))(@opentelemetry/exporter-logs-otlp-proto@0.301.2(@opentelemetry/api@1.10.0))(@opentelemetry/exporter-metrics-otlp-http@0.301.2(@opentelemetry/api@1.10.0))(@opentelemetry/exporter-metrics-otlp-proto@0.301.2(@opentelemetry/api@1.10.0))(@opentelemetry/exporter-prometheus@0.301.2(@opentelemetry/api@1.10.0))(@opentelemetry/exporter-trace-otlp-http@0.301.2(@opentelemetry/api@1.10.0))(@opentelemetry/exporter-trace-otlp-proto@0.301.2(@opentelemetry/api@1.10.0))(@opentelemetry/resources@3.1.1(@opentelemetry/api@1.10.0))(@opentelemetry/sdk-logs@3.1.1(@opentelemetry/api@1.10.0))(@opentelemetry/sdk-metrics@3.1.1(@opentelemetry/api@1.10.0))(@opentelemetry/sdk-trace@3.1.1(@opentelemetry/api@1.10.0))
+      '@types/js-yaml':
+        specifier: 4.0.9
+        version: 4.0.9
+      dotenv:
+        specifier: ^16.5.0
+        version: 16.6.1
+      jest:
+        specifier: ^29.7.0
+        version: 29.7.0(@types/node@24.19.2)(ts-node@10.9.2(@types/node@24.19.2)(typescript@5.8.3))
+      js-yaml:
+        specifier: ^4.1.0
+        version: 4.3.2
+      mongodb:
+        specifier: 4.17.2
+        version: 4.17.2
+      pg:
+        specifier: ^8.16.0
+        version: 8.23.1
+      ts-jest:
+        specifier: ^29.1.4
+        version: 29.4.15(@babel/core@7.29.13)(@jest/transform@29.7.0)(@jest/types@29.6.3)(babel-jest@29.7.0(@babel/core@7.29.13))(jest-util@29.7.0)(jest@29.7.0(@types/node@24.19.2)(ts-node@10.9.2(@types/node@24.19.2)(typescript@5.8.3)))(typescript@5.8.3)
+      tsx:
+        specifier: ^4.21.0
+        version: 4.23.15
+      typescript:
+        specifier: ^5.8.3
+        version: 5.8.3
+
   packages/cli: {}
 
   packages/client-csharp: {}
@@ -345,42 +381,6 @@ importers:
       electron-builder:
         specifier: 26.18.0
         version: 26.18.0(electron-builder-squirrel-windows@26.18.0)
-
-  packages/lab-ilusor:
-    devDependencies:
-      '@lambdaorm/base':
-        specifier: ^6.1.0
-        version: 6.1.0
-      '@lambdaorm/lib':
-        specifier: ^7.1.1
-        version: 7.1.1(@opentelemetry/context-async-hooks@3.1.1(@opentelemetry/api@1.10.0))(@opentelemetry/core@3.1.1(@opentelemetry/api@1.10.0))(@opentelemetry/exporter-logs-otlp-http@0.301.2(@opentelemetry/api@1.10.0))(@opentelemetry/exporter-logs-otlp-proto@0.301.2(@opentelemetry/api@1.10.0))(@opentelemetry/exporter-metrics-otlp-http@0.301.2(@opentelemetry/api@1.10.0))(@opentelemetry/exporter-metrics-otlp-proto@0.301.2(@opentelemetry/api@1.10.0))(@opentelemetry/exporter-prometheus@0.301.2(@opentelemetry/api@1.10.0))(@opentelemetry/exporter-trace-otlp-http@0.301.2(@opentelemetry/api@1.10.0))(@opentelemetry/exporter-trace-otlp-proto@0.301.2(@opentelemetry/api@1.10.0))(@opentelemetry/resources@3.1.1(@opentelemetry/api@1.10.0))(@opentelemetry/sdk-logs@3.1.1(@opentelemetry/api@1.10.0))(@opentelemetry/sdk-metrics@3.1.1(@opentelemetry/api@1.10.0))(@opentelemetry/sdk-trace@3.1.1(@opentelemetry/api@1.10.0))
-      '@types/js-yaml':
-        specifier: 4.0.9
-        version: 4.0.9
-      dotenv:
-        specifier: ^16.5.0
-        version: 16.6.1
-      jest:
-        specifier: ^29.7.0
-        version: 29.7.0(@types/node@24.19.2)(ts-node@10.9.2(@types/node@24.19.2)(typescript@5.8.3))
-      js-yaml:
-        specifier: ^4.1.0
-        version: 4.3.2
-      mongodb:
-        specifier: 4.17.2
-        version: 4.17.2
-      pg:
-        specifier: ^8.16.0
-        version: 8.23.1
-      ts-jest:
-        specifier: ^29.1.4
-        version: 29.4.15(@babel/core@7.29.13)(@jest/transform@29.7.0)(@jest/types@29.6.3)(babel-jest@29.7.0(@babel/core@7.29.13))(jest-util@29.7.0)(jest@29.7.0(@types/node@24.19.2)(ts-node@10.9.2(@types/node@24.19.2)(typescript@5.8.3)))(typescript@5.8.3)
-      tsx:
-        specifier: ^4.21.0
-        version: 4.23.15
-      typescript:
-        specifier: ^5.8.3
-        version: 5.8.3
 
   packages/ui:
     dependencies:

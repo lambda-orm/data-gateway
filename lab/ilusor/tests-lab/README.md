@@ -22,7 +22,7 @@ From the repo root, once:
 corepack pnpm install
 ```
 
-From `packages/lab-ilusor` (the lab of tests lives in `tests-lab/`; its scripts run from the package):
+From `lab/ilusor` (the lab of tests lives in `tests-lab/`; its scripts run from the package):
 
 ```sh
 # Postgres on 127.0.0.1:55432 (tmpfs: every `up` starts empty)

@@ -9,12 +9,12 @@ export default async function (): Promise<void> {
 	try {
 		await client.connect()
 	} catch {
-		throw new Error('the lab\'s Postgres is not up (127.0.0.1:55432): from packages/lab-ilusor run `npm run up && npm run setup`')
+		throw new Error('the lab\'s Postgres is not up (127.0.0.1:55432): from lab/ilusor run `npm run up && npm run setup`')
 	}
 	try {
 		const result = await client.query("SELECT count(*)::int AS n FROM information_schema.tables WHERE table_schema IN ('catalog', 'accounts', 'site')")
 		if (result.rows[0].n === 0) {
-			throw new Error('the lab\'s tables are not created: from packages/lab-ilusor run `npm run setup`')
+			throw new Error('the lab\'s tables are not created: from lab/ilusor run `npm run setup`')
 		}
 	} finally {
 		await client.end()
@@ -35,7 +35,7 @@ async function checkDrift (): Promise<void> {
 		const mappings: any[] = await orm.stage.fetch({ stage: 'ddl' })
 		const drift = mappings.flatMap(m => (m.entities || []).map((e: any) => `${e.name}: ${(e.differences || []).join('; ')}`))
 		if (drift.length > 0) {
-			throw new Error('the lab\'s tables are out of step with its model (an older setup?): from packages/lab-ilusor run ' +
+			throw new Error('the lab\'s tables are out of step with its model (an older setup?): from lab/ilusor run ' +
 				'`npm run reset`\n  ' + drift.join('\n  '))
 		}
 	} finally {

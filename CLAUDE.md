@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Overview
 
-`lambdaorm-data-gateway` is a public **pnpm monorepo** (`packages/*`) for the λORM Data Gateway, split from
+`lambdaorm-data-gateway` is a public **pnpm monorepo** (`packages/*`, `lab/*`) for the λORM Data Gateway, split from
 [lambda-orm/core](https://github.com/lambda-orm/core) with its history. λORM itself (`@lambdaorm/base`, `@lambdaorm/lib`,
 `@lambdaorm/cli`) stays in core and is consumed **from npm**: a change the gateway needs in λORM is released from core
 first, then its version is bumped here. The clients of λORM are the gateway's (`packages/client-*`): `@lambdaorm/client`
@@ -25,7 +25,7 @@ is deprecated, its place is `client-node`.
 | `client-java` | Maven Central `io.github.lambda-orm:data-gateway-client` (package `io.github.lambdaorm.gateway`) | yes | Java client (Java 17, `java.net.http`, Jackson), the same API. Maven; the suite is `exec:java@conformance` (`src/test/java/…/Conformance.java`). `scripts/mvn.sh` runs `mvn`, or Maven in Docker when it is not installed. |
 | `cli` | `dgw`, Go module `github.com/lambda-orm/data-gateway-cli` | yes, by its public read-only mirror (`go install …/cmd/dgw`, binaries in its releases) | The command line of the gateway for terminals, scripts and pipelines, on `client-go` (`packages/go.work` uses `./client-go`): `execute`, `query`, `script`, `schema …`, `stage …`, `files …`, `subscribe`, profiles (`~/.config/dgw/config.yaml`, names of variables, never credentials), `-o json\|yaml\|table\|ndjson\|raw`, exit codes 0/1/2/3. cobra and yaml.v3. Its `package.json` is only for `pnpm -r`; `npm run dist` builds the binaries. |
 | `conformance` | — | no | The conformance suite (cases, compose, reference runner) the clients pass. |
-| `lab-ilusor` | `@lambdaorm/lab-ilusor` | no | The ilusor lab: the gateway and the IDE from the source (`docker-compose.yaml`, `npm start` / `npm stop`) on the databases of Ilusor's Cloud, with its schema and its users (README.md). In `tests-lab/`, the ilusor-cloud lab (from core's `packages/lib/src/dev/labs/ilusor-cloud`): λORM from npm on Postgres and FerretDB as Ilusor's Cloud uses it; specs named after the items `L<n>` of core's `docs/LAMBDAORM_PENDING.md`. No `test` script: `npm run up && npm run setup && npm run lab`. |
+| `lab/ilusor` (not under `packages/`; `lab/*` is in the pnpm workspace) | `@lambdaorm/lab-ilusor` | no | The ilusor lab: the gateway and the IDE from the source (`docker-compose.yaml`, `npm start` / `npm stop`) on the databases of Ilusor's Cloud, with its schema and its users (README.md). Its observability (`observability/`: Prometheus, an OTLP collector, Tempo, Loki, Grafana on 19300 with the dashboard `ilusor lab`) and its performance tests (`perf/`: `npm run perf`, results in `perf/RESULT_*.md`). In `tests-lab/`, the ilusor-cloud lab (from core's `packages/lib/src/dev/labs/ilusor-cloud`): λORM from npm on Postgres and FerretDB as Ilusor's Cloud uses it; specs named after the items `L<n>` of core's `docs/LAMBDAORM_PENDING.md`. No `test` script: `npm run up && npm run setup && npm run lab`. |
 
 ## Commands
 

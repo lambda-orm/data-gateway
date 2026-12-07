@@ -1,0 +1,110 @@
+# The ilusor lab (README.md): the Data Gateway and its IDE from the source of this repository (mounted, not built
+# into an image) on the databases of Ilusor's Cloud, which must be running (cloud-postgres on 127.0.0.1:5432,
+# cloud-ferretdb on 127.0.0.1:27017). On the network of the host, so 127.0.0.1 is the host's.
+#   npm start    (docker compose -p ilusor-lab up -d)
+#   npm stop     (docker compose -p ilusor-lab down)
+# With its observability (README.md, observability/): Prometheus (19390) scrapes the gateway's /metrics and Postgres
+# (postgres_exporter, 19387); the gateway sends its traces and logs by OTLP to a collector (19318) that gives them to
+# Tempo (19320) and Loki (19310); Grafana (19300) shows them, with the dashboard "ilusor lab".
+# The passwords of the databases and DATA_SECRET_KEY: the .env of Ilusor's Cloud (ILUSOR_CLOUD_ENV, by default
+# ~/ilusor/dev/cloud/.env when this repository is ~/personal/lambdaorm/data-gateway), never copied here.
+name: ilusor-lab
+x-source: &source
+  image: node:24-bookworm-slim
+  network_mode: host
+  # as the owner of the source: what it writes (the state, the build of the IDE) stays the user's
+  user: "${LAB_UID:-1000}:${LAB_GID:-1000}"
+  volumes:
+    - ../..:/repo
+  environment: &environment
+    HOME: /tmp
+services:
+  # the gateway from src/ (tsx): its configuration and its workspace in this folder; http 19790, mcpHttp 19791,
+  # webSocket 19793, management (the IDE) 19792
+  data-gateway:
+    <<: *source
+    container_name: ilusor-lab-data-gateway
+    working_dir: /repo/packages/data-gateway
+    command: ["npx", "tsx", "src/lib/index.ts"]
+    env_file:
+      - ${ILUSOR_CLOUD_ENV:-../../../../../ilusor/dev/cloud/.env}
+    environment:
+      <<: *environment
+      DATA_GATEWAY_CONFIG_PATH: /repo/lab/ilusor/data-gateway.config.yaml
+  # the IDE: its library (ui) and the app built from their source when it starts, then its server on 18298, the proxy
+  # to the management of the gateway
+  data-gateway-ide:
+    <<: *source
+    container_name: ilusor-lab-data-gateway-ide
+    working_dir: /repo/packages/ide
+    command: ["sh", "-c", "cd ../ui && npm run build --silent && cd ../ide && npm run build --silent && exec node server/server.mjs"]
+    environment:
+      <<: *environment
+      PORT: "18298"
+      HOST: 127.0.0.1
+      DATA_GATEWAY_IDE_TARGETS: http://127.0.0.1:19792
+  # ─── observability (observability/): on the network of the host, on 127.0.0.1 ───
+  prometheus:
+    image: prom/prometheus:v3.1.0
+    container_name: ilusor-lab-prometheus
+    network_mode: host
+    command: ["--config.file=/etc/prometheus/prometheus.yml", "--web.listen-address=127.0.0.1:19390", "--storage.tsdb.retention.time=7d"]
+    volumes:
+      - ./observability/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus:/prometheus
+  # the metrics of Postgres of Ilusor's Cloud, as its user ilusor (POSTGRES_PASSWORD of its .env)
+  postgres-exporter:
+    image: quay.io/prometheuscommunity/postgres-exporter:v0.21.1
+    container_name: ilusor-lab-postgres-exporter
+    network_mode: host
+    env_file:
+      - ${ILUSOR_CLOUD_ENV:-../../../../../ilusor/dev/cloud/.env}
+    entrypoint: ["/bin/sh", "-c"]
+    command: ["DATA_SOURCE_URI='127.0.0.1:5432/ilusor?sslmode=disable' DATA_SOURCE_USER=ilusor DATA_SOURCE_PASS=\"$$POSTGRES_PASSWORD\" exec /bin/postgres_exporter --web.listen-address=127.0.0.1:19387"]
+  otel-collector:
+    image: otel/opentelemetry-collector-contrib:0.118.0
+    container_name: ilusor-lab-otel-collector
+    network_mode: host
+    command: ["--config=/etc/otelcol/config.yaml"]
+    volumes:
+      - ./observability/otel-collector.yaml:/etc/otelcol/config.yaml:ro
+  tempo:
+    image: grafana/tempo:2.6.1
+    container_name: ilusor-lab-tempo
+    network_mode: host
+    user: "0"
+    command: ["-config.file=/etc/tempo.yaml"]
+    volumes:
+      - ./observability/tempo.yaml:/etc/tempo.yaml:ro
+      - tempo:/var/tempo
+  loki:
+    image: grafana/loki:3.3.2
+    container_name: ilusor-lab-loki
+    network_mode: host
+    user: "0"
+    command: ["-config.file=/etc/loki/config.yaml"]
+    volumes:
+      - ./observability/loki.yaml:/etc/loki/config.yaml:ro
+      - loki:/loki
+  grafana:
+    image: grafana/grafana:11.4.0
+    container_name: ilusor-lab-grafana
+    network_mode: host
+    environment:
+      GF_SERVER_HTTP_ADDR: 127.0.0.1
+      GF_SERVER_HTTP_PORT: "19300"
+      # a lab on 127.0.0.1: no login, everyone admin
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Admin
+      GF_AUTH_DISABLE_LOGIN_FORM: "true"
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/ilusor-lab.json
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+    volumes:
+      - ./observability/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./observability/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana:/var/lib/grafana
+volumes:
+  prometheus:
+  tempo:
+  loki:
+  grafana:

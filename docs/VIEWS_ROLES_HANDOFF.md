@@ -112,7 +112,7 @@ rol no ve.
 - **El schema al día** está en core: `packages/lib/src/dev/labs/ilusor/lambdaORM.yaml` (vistas `catalog`, `crm` e `iot`
   con sus roles, la vista `default` con `owner`, `Customers.companyId`, `installatorId` en `Locations`, `Installations`,
   `Quotes` e `InstallationReports`). Con λORM 4.0.0 carga y resuelve sus 13 `vista.rol`.
-- **La copia de este repo** (`packages/lab-ilusor/workspace/ilusor/lambdaORM.yaml`) tiene cambios tuyos sin commitear
+- **La copia de este repo** (`lab/ilusor/workspace/ilusor/lambdaORM.yaml`) tiene cambios tuyos sin commitear
   (el commit `c0b138c` empezó a trabajar las vistas). Reconciliarla con la de core antes de levantar el lab.
 - **El SQL** de los cambios del modelo está en core: `packages/lib/src/dev/labs/ilusor/38_views_roles.sql`, que renombra
   `crm_customers.managed_by_company_id` a `company_id` y agrega `installator_id` en `crm_locations` y

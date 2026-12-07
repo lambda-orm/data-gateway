@@ -63,8 +63,8 @@ services:
         condition: service_healthy
     environment:
       HOME: /tmp
-      DATA_GATEWAY_CONFIG_PATH: /repo/packages/lab-ilusor/tests-lab/data-gateway.config.yaml
-      WORKSPACE: /repo/packages/lab-ilusor/tests-lab
+      DATA_GATEWAY_CONFIG_PATH: /repo/lab/ilusor/tests-lab/data-gateway.config.yaml
+      WORKSPACE: /repo/lab/ilusor/tests-lab
       PORT: 59291
       REQUEST_BODY_SIZE: 10mb
       RATE_LIMIT_WINDOWS_MS: 60000
