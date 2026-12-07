@@ -35,7 +35,7 @@ va por su lado), CI que despliegue en Azure.
         cluster:  k3d (Ansible)  |  AKS de floci-az (Terraform → contenedor k3s)  |  AKS (Terraform)
 ```
 
-- **Gateway**: imagen `flaviorita/data-gateway` (la versión publicada, hoy 8.2.0), con su configuración
+- **Gateway**: imagen `flaviorita/data-gateway` (la versión publicada, hoy 8.2.1), con su configuración
   (`data-gateway.config.yaml`) por ConfigMap en `/config` y el schema (`workspace/employees/lambdaORM.yaml`) por
   ConfigMap en `/workspace`; el estado (`orm_state/`) en un `emptyDir` (el lab no lo necesita persistente; §3.7).
   `management` sin Service hacia afuera: solo lo usa el IDE.

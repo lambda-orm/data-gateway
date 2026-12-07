@@ -4,7 +4,7 @@ All notable changes to this project will be documented in this file.
 
 ## Versions
 
-### Unreleased
+### 8.2.1 (2026-12-07)
 
 - **A worker that doesn't stop in its grace is named**: the gateway's stop gives each worker `server.timeout` to finish
   what is in flight and then terminates it; it now says which one didn't stop (the edge, a schema), as an error.
