@@ -1,5 +1,7 @@
 packages:
   - "packages/*"
+  # the labs with a package.json (lab/ilusor: its tests and their dependencies)
+  - "lab/*"
 
 # Electron downloads its binary in its install script (packages/ide-desktop)
 onlyBuiltDependencies:

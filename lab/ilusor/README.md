@@ -6,11 +6,14 @@ imagen) sobre las bases de **Ilusor Cloud**, con su schema (sus vistas y sus rol
 
 | Archivo | Qué es |
 | --- | --- |
+| `DEPLOY.md` | **Los accesos**: cada herramienta (IDE, API, MCP, Grafana, Prometheus, Postgres) con sus direcciones, usuarios y keys |
 | `docker-compose.yaml` | La gateway (`src/` con tsx) y el IDE (construido al arrancar), en la red del host |
 | `workspace/ilusor/lambdaORM.yaml` | El schema de Ilusor Cloud, con sus vistas y sus roles (`catalog`, `crm`, `iot`), copia de la de core |
 | `data-gateway.config.yaml` | Las conexiones de Ilusor, lo que la gateway agrega a los roles de λORM (stages, acciones), los usuarios y sus API keys |
 | `sql/38_views_roles.sql` | Las columnas que leen los roles (`company_id`, `installator_id`), para la base de Ilusor Cloud |
 | `sql/39_entities_abstracts.sql` | Las columnas que agregan las entidades abstractas ([`docs/pending/ILUSOR_ENTITIES_ABSTRACTS_PLAN.md`](../../docs/pending/ILUSOR_ENTITIES_ABSTRACTS_PLAN.md)), para la base de Ilusor Cloud |
+| `observability/` | Prometheus, el colector de OpenTelemetry, Tempo, Loki y Grafana (sus configuraciones, el dashboard `ilusor lab`) |
+| `perf/` | Las pruebas de performance: los escenarios (`scenarios.json`), la carga (`load.mjs`) y sus resultados (`RESULT_*.md`) |
 | `tests-lab/` | El lab de pruebas de λORM (los specs L<n> de core): su Postgres, su schema reducido y sus tests |
 
 ## Lo que necesita
@@ -48,11 +51,11 @@ imagen) sobre las bases de **Ilusor Cloud**, con su schema (sus vistas y sus rol
 
 ## Start y stop
 
-Desde esta carpeta (`packages/lab-ilusor`):
+Desde esta carpeta (`lab/ilusor`):
 
 ```bash
-cd ~/personal/lambdaorm/data-gateway && pnpm install && cd packages/lab-ilusor   # la primera vez, o si cambió el lockfile
-npm start          # docker compose -p ilusor-lab up -d: la gateway y el IDE
+cd ~/personal/lambdaorm/data-gateway && pnpm install && cd lab/ilusor   # la primera vez, o si cambió el lockfile
+npm start          # docker compose -p ilusor-lab up -d: la gateway, el IDE y la observabilidad
 npm run logs       # sus logs (Ctrl+C para salir)
 npm stop           # docker compose -p ilusor-lab down
 ```
@@ -118,6 +121,55 @@ claude mcp add --transport http ilusor http://127.0.0.1:19791/ilusor/mcp --heade
 
 **Desde un cliente** (por ejemplo `@lambdaorm/data-gateway-client-node`): la URL de REST o de WebSocket de arriba y
 la API key.
+
+## Observabilidad
+
+`npm start` levanta, además de la gateway y el IDE, su observabilidad (solo ella: `npm run observability`), todo en
+`127.0.0.1`:
+
+| Qué | Dónde | Qué tiene |
+| --- | --- | --- |
+| **Grafana** | **http://127.0.0.1:19300/** (sin login) | El dashboard **ilusor lab** (el inicio): la API (pedidos/s, p50/p95/p99 por método, errores, rechazos), λORM (cada query por entidad, el compilado, filas), los pools (conexiones en uso, la espera por una), cada worker (event loop, heap, GC, CPU y memoria del proceso) y Postgres. En **Explore**, las trazas (Tempo) y los logs (Loki) |
+| Prometheus | http://127.0.0.1:19390/ | `/metrics` de la gateway (cada 5 s, cada muestra con su `worker`) y `postgres_exporter` (19387) |
+| Tempo | `127.0.0.1:19320` | Las trazas: cada pedido (`POST /{schema}/execute`), su `lambdaorm.execute` y cada sentencia SQL con su texto y sus filas |
+| Loki | `127.0.0.1:19310` | Los logs que la gateway manda por OTLP: la auditoría (las escrituras) y los cambios del schema |
+| Colector OTLP | `127.0.0.1:19318` (http), `19317` (gRPC) | Recibe de la gateway (`observability` de `data-gateway.config.yaml`) y da a Tempo y Loki; no traza los scrapes de `/metrics` |
+
+- Una traza desde una métrica: en Grafana, **Explore → Tempo → Search**, `service.name = ilusor-lab-data-gateway`; desde
+  una traza, sus logs (Loki) y sus métricas. El IDE enlaza cada entidad a sus trazas (`observability.explore`).
+- `postgres_exporter` entra como el usuario `ilusor` (`POSTGRES_PASSWORD` del `.env` de Ilusor Cloud).
+- Con `runtime.mode: threads` (el de este lab) la CPU y la memoria son del proceso, iguales en cada worker; cuál está
+  ocupado lo dice su **event loop lag**.
+- Los datos quedan en los volúmenes `ilusor-lab_prometheus`, `_tempo`, `_loki` y `_grafana` (7 días de métricas, 48 h de
+  trazas y logs); `docker compose -p ilusor-lab down -v` los borra.
+
+## Pruebas de performance
+
+`perf/load.mjs` pega a la API REST de la gateway con los escenarios de `perf/scenarios.json` (una query, el usuario y
+la vista con que se pide), con concurrencia en escalones, y dice por escalón pedidos/s, p50, p95, p99, máximo, MB y
+errores. Mientras corre, el dashboard muestra qué se satura.
+
+```bash
+npm run perf -- --mix small                                  # las chicas (catálogo, crm de una empresa, Tasks paginadas) con 1, 5, 10, 25, 50 a la vez
+npm run perf -- --mix small --during tasks-10000             # lo mismo con una lectura grande (10 000 Tasks con sus pasos) a la vez
+npm run perf -- --mix tasks-all --steps 1 --encoding br      # una sola: las 78 000 Tasks, comprimida
+npm run perf -- --mix catalog,crm-company --steps 10,100 --seconds 30 --label "mi cambio"
+```
+
+| Opción | Por defecto | Qué es |
+| --- | --- | --- |
+| `--mix` | `small` | Un mix de `scenarios.json` (`small`, `big`), un escenario o varios separados por comas (cada worker los toma por turno) |
+| `--steps` | `1,5,10,25,50` | Las concurrencias, un escalón cada una |
+| `--seconds` | `20` | Lo que dura cada escalón |
+| `--during` | — | Un escenario que corre a la par de los escalones, de a uno (¿una lectura grande frena a las demás?) |
+| `--encoding` | `identity` | Lo que acepta el cliente (`br`, `gzip`) |
+| `--label` | — | El nombre de la corrida |
+| `--url` | `http://127.0.0.1:19790/ilusor` | La API (o `LAB_URL`) |
+
+Cada corrida queda entera en `perf/results/<fecha>_<label>.json` (no se versiona); lo que vale la pena, en
+`perf/RESULT_<fecha>_<qué>.md`. Para medir un cambio de la gateway: una corrida antes, el cambio en `src/`,
+`docker compose -p ilusor-lab restart data-gateway`, la misma corrida después. Se agrega un escenario en
+`scenarios.json` (`users` son las API keys de [Los usuarios](#los-usuarios)).
 
 ## Los usuarios
 

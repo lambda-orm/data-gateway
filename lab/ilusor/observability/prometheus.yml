@@ -1,0 +1,12 @@
+# The metrics of the ilusor lab: the gateway's /metrics (the edge and each schema worker, label worker) and Postgres
+# (postgres_exporter). All on the network of the host.
+global:
+  scrape_interval: 5s
+  evaluation_interval: 5s
+scrape_configs:
+  - job_name: data-gateway
+    static_configs: [{ targets: ['127.0.0.1:19790'] }]
+  - job_name: postgres
+    static_configs: [{ targets: ['127.0.0.1:19387'] }]
+  - job_name: prometheus
+    static_configs: [{ targets: ['127.0.0.1:19390'] }]

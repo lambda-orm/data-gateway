@@ -1,0 +1,20 @@
+{
+	"_": "The scenarios of perf/load.mjs: a query (REST /execute) as a user of README.md (its API key), with its view. small: lookups (the catalog, a crm of a company), what the IDE and the apps do all the time; big: a read of many rows (Tasks, 78 000), alone or while the small ones run.",
+	"users": {
+		"owner": "5a0731a647d983960e96532c1610daae3fddf68d2efa7959",
+		"company": "0825e56ac97f8e4aac323bd4ac054cdc211e224fa25290f3"
+	},
+	"scenarios": {
+		"catalog": { "user": "owner", "body": { "query": "CountryWorks.filter(p => p.countryCode == 'ESP').include(p => p.requirements)", "options": { "view": "default" } } },
+		"capabilities": { "user": "owner", "body": { "query": "DeviceModelCapabilities.include(p => [p.capability, p.properties]).page(1, 50)", "options": { "view": "default" } } },
+		"crm-company": { "user": "company", "body": { "query": "Customers.include(p => p.locations)", "options": { "view": "crm.company" } } },
+		"companies": { "user": "owner", "body": { "query": "Companies.include(p => [p.country, p.branches, p.works]).page(1, 20)", "options": { "view": "default" } } },
+		"tasks-page": { "user": "owner", "body": { "query": "Tasks.sort(p => desc(p.id)).page(1, 100)", "options": { "view": "default" } } },
+		"tasks-10000": { "user": "owner", "body": { "query": "Tasks.include(p => p.steps).page(1, 10000)", "options": { "view": "default" } } },
+		"tasks-all": { "user": "owner", "body": { "query": "Tasks.include(p => p.steps).page(1, 100000)", "options": { "view": "default" } } }
+	},
+	"mixes": {
+		"small": ["catalog", "capabilities", "crm-company", "companies", "tasks-page"],
+		"big": ["tasks-10000"]
+	}
+}

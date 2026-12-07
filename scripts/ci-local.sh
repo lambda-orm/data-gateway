@@ -3,7 +3,7 @@
 #
 #   scripts/ci-local.sh check             build, lint and test every package in a clean checkout of HEAD, the
 #                                         integration tests of the gateway, and the READMEs' links to the wiki (ci.yml)
-#   scripts/ci-local.sh lab               the ilusor-cloud lab (packages/lab-ilusor) on its Postgres and FerretDB in
+#   scripts/ci-local.sh lab               the ilusor-cloud lab (lab/ilusor) on its Postgres and FerretDB in
 #                                         Docker (lab-ilusor.yml)
 #   scripts/ci-local.sh clients [<image>] the conformance suite (packages/conformance) on its five transports, with the
 #                                         reference runner and the clients (Node, Go, Rust, C#, Java), against the
@@ -53,7 +53,7 @@ check () {
 }
 
 lab () {
-	local dir="$ROOT/packages/lab-ilusor"
+	local dir="$ROOT/lab/ilusor"
 	step 'ilusor-cloud lab: the databases'
 	on_exit "(cd '$dir' && npm run down)"
 	(cd "$dir" && npm run up && npm run setup > /dev/null)

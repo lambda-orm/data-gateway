@@ -3,7 +3,7 @@
 # roles and users (docs/DATA_GATEWAY_AUTHORIZATION.md). The passwords of the databases come from the .env
 # of Ilusor's Cloud (docker-compose.yaml), never written here; the API keys are of development: public.
 orm:
-  workspacePath: /repo/packages/lab-ilusor/workspace
+  workspacePath: /repo/lab/ilusor/workspace
   schemas:
     - path: ilusor
       # each source with the user of its service, as Cloud gives them (only this schema's worker gets them)
@@ -96,6 +96,21 @@ authentication:
 scripts: { enabled: true }
 rateLimit: { max: 0 }
 logger: { level: info }
+# its traces and its logs (the audit, the changes of the schema) by OTLP to the collector of the lab, then Tempo and
+# Loki; its metrics, the /metrics of http (19790) that Prometheus scrapes. Grafana: http://127.0.0.1:19300 (README.md)
+observability:
+  serviceName: ilusor-lab-data-gateway
+  exporter: { type: otlp, endpoint: http://127.0.0.1:19318 }
+  traces:
+    enabled: true
+    sampler: { ratio: 1, parentBased: true }
+  logs:
+    adapters: [{ type: opentelemetry }]
+  explore:
+    grafana: http://127.0.0.1:19300
+    tempo: tempo
+    prometheus: prometheus
+    loki: loki
 transports:
   http: { port: 19790, host: 127.0.0.1 }
   mcpHttp: { port: 19791, host: 127.0.0.1 }
