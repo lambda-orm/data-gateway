@@ -198,7 +198,7 @@ export class WorkbenchController {
 		const progress = (streaming: boolean, complete = false): QueryResult => ({
 			operation: 'execute', ok: true, status: 200, durationMs: this.clock() - started, bytes, rows,
 			...(firstRowsMs !== undefined ? { firstRowsMs } : {}),
-			saved: { file: file.name, gzip, complete: complete && !stopped },
+			saved: { file: file.name, ...(file.path ? { path: file.path } : {}), gzip, complete: complete && !stopped },
 			...(streaming ? { streaming } : {}), ...(stopped ? { stopped } : {})
 		})
 		const write = async (lines: string[]): Promise<void> => {
@@ -253,7 +253,7 @@ export class WorkbenchController {
 				} else {
 					// the rows written until the error stay in the file: the result says it is incomplete
 					await file.close().catch(() => undefined)
-					result = { ...failure('execute', errorOf(failed), this.clock() - started), rows, bytes, saved: { file: file.name, gzip, complete: false } }
+					result = { ...failure('execute', errorOf(failed), this.clock() - started), rows, bytes, saved: { file: file.name, ...(file.path ? { path: file.path } : {}), gzip, complete: false } }
 				}
 			}
 		} finally {

@@ -2,6 +2,12 @@
 
 ### Unreleased
 
+- **The file of a saved result, with its path**: the result and the **history** tab show the file a query was saved to
+  and a button copies it. The desktop IDE saves with the native dialog and writes the file itself, so it keeps the whole
+  path; a browser tells the page only the name of the file (not its folder), and the IDE says so (`@lambdaorm/ui`).
+
+### 1.12.0 (2026-12-07)
+
 - **Save to file**: next to **run**, **save to file…** runs the query in streaming into a JSON Lines file (`.jsonl`, or
   `.jsonl.gz` with gzip), a row per line, without keeping the rows in the browser. In Chrome, Edge and the desktop IDE
   the file is written to the disk as the rows come, with no limit (100 000 employees with 4 includes: 146 MB, 15 MB

@@ -35,11 +35,11 @@ va por su lado), CI que despliegue en Azure.
         cluster:  k3d (Ansible)  |  AKS de floci-az (Terraform → contenedor k3s)  |  AKS (Terraform)
 ```
 
-- **Gateway**: imagen `flaviorita/data-gateway` (la versión publicada, hoy 8.1.1), con su configuración
+- **Gateway**: imagen `flaviorita/data-gateway` (la versión publicada, hoy 8.2.0), con su configuración
   (`data-gateway.config.yaml`) por ConfigMap en `/config` y el schema (`workspace/employees/lambdaORM.yaml`) por
   ConfigMap en `/workspace`; el estado (`orm_state/`) en un `emptyDir` (el lab no lo necesita persistente; §3.7).
   `management` sin Service hacia afuera: solo lo usa el IDE.
-- **IDE**: imagen `flaviorita/data-gateway-ide` (hoy 1.10.0), `DATA_GATEWAY_IDE_TARGETS` con el Service de la gateway.
+- **IDE**: imagen `flaviorita/data-gateway-ide` (hoy 1.12.0), `DATA_GATEWAY_IDE_TARGETS` con el Service de la gateway.
 - **Postgres**: chart propio y mínimo (imagen oficial `postgres:17`), §3.4.
 - **Secretos**: un Secret `postgres-credentials` (usuario de la base y su contraseña), `data-gateway-env`
   (`ORM_EMPLOYEES_CNX`, `DATA_SECRET_KEY`) y `data-gateway-keys` (las API keys de los usuarios). Los crea Ansible a

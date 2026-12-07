@@ -47,7 +47,8 @@ import '@lambdaorm/ui/styles.css'
   gateway sends them; `gzip` gives a `.jsonl.gz`), without keeping the rows. With the File System Access API (Chrome,
   Edge, the desktop IDE) the user chooses where and the file is written as the rows come, with no limit; without it
   (Firefox, Safari) the file is downloaded at the end, at most 100 000 rows. `files={myPort}` writes elsewhere (a
-  `FileSinkPort`); `files={false}` hides it. `WorkbenchController.saveToFile(files, gzip)` does it without React.
+  `FileSinkPort`; a `FileSink` with `path` makes the result and the history show and copy the whole path, as the
+  desktop IDE does: a browser gives only the name); `files={false}` hides it. `WorkbenchController.saveToFile(files, gzip)` does it without React.
 - The parts are exported too: `QueryEditor`, `ScriptEditor`, `DataEditor`, `ResultViewer`, `SchemaSelector`,
   `WorkbenchController` (the state and actions, without React).
 - `locale="es"`: the labels and messages in `en`, `es`, `pt`, `fr`, `it`, `de`, `nl`, `ca`, `gl` or `eu` (`LOCALES`

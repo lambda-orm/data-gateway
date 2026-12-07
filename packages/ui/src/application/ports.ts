@@ -517,6 +517,8 @@ export interface SessionStorePort {
 export interface FileSink {
 	/** the name of the file, as the user chose it */
 	readonly name: string
+	/** its whole path, where the platform tells it (the desktop IDE); a browser gives only the name */
+	readonly path?: string
 	write (text: string): Promise<void>
 	close (): Promise<void>
 	abort (): Promise<void>

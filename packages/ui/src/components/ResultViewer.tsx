@@ -3,6 +3,7 @@ import { CodeEditor } from './CodeEditor'
 import { format, Locale, messagesOf } from '../domain/i18n'
 import { formatValue } from '../domain/culture'
 import { cellText, columnsOf, formatBytes, isForbidden, isTable, QueryResult, toJson, toTsv, toYaml, formatDuration } from '../domain/results'
+import { CheckIcon, CopyIcon, FilePath } from './FilePath'
 
 export type View = 'tree' | 'table' | 'json' | 'yaml'
 
@@ -39,16 +40,6 @@ const download = (text: string, name: string, type: string) => {
 	URL.revokeObjectURL(url)
 }
 
-const CopyIcon: React.FC = () => (
-	<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-		<rect x="9" y="9" width="12" height="12" rx="2" /><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
-	</svg>
-)
-const CheckIcon: React.FC = () => (
-	<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-		<path d="M20 6 9 17l-5-5" />
-	</svg>
-)
 
 type Format = 'json' | 'yaml' | 'tsv'
 
@@ -167,7 +158,11 @@ export const ResultViewer: React.FC<ResultViewerProps> = ({ result, maxRows = 20
 						. {m.forbiddenHint}
 					</div>
 				)}
-				{result.saved && <div className="lw-notice">{format(m.savedIncomplete, { n: result.rows ?? 0, file: result.saved.file })}</div>}
+				{result.saved && (
+					<div className="lw-notice">
+						{format(m.savedIncompleteTo, { n: result.rows ?? 0 })} <FilePath name={result.saved.file} path={result.saved.path} locale={locale} />
+					</div>
+				)}
 				<div className="lw-error-box" role="alert">
 					<strong>{result.error?.name}</strong>{result.error?.code ? ` (${result.error.code})` : ''}: {result.error?.message}
 				</div>
@@ -190,7 +185,7 @@ export const ResultViewer: React.FC<ResultViewerProps> = ({ result, maxRows = 20
 				{meta}
 				{result.stopped === 'stopped' && <div className="lw-notice">{format(m.stoppedAt, { n: result.rows ?? 0 })}</div>}
 				{result.stopped === 'cut' && <div className="lw-notice">{format(m.savedCut, { n: result.rows ?? 0 })}</div>}
-				{!result.streaming && <div className="lw-saved" role="note">{format(m.savedTo, { n: result.rows ?? 0, file: result.saved.file })}</div>}
+				{!result.streaming && <div className="lw-saved" role="note">{format(m.savedRows, { n: result.rows ?? 0 })} <FilePath name={result.saved.file} path={result.saved.path} locale={locale} /></div>}
 			</div>
 		)
 	}
