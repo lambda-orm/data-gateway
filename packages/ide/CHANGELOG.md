@@ -1,6 +1,6 @@
 # Changelog
 
-### Unreleased
+### 1.13.0 (2026-12-07)
 
 - **The file of a saved result, with its path**: the result and the **history** tab show the file a query was saved to
   and a button copies it. The desktop IDE saves with the native dialog and writes the file itself, so it keeps the whole
