@@ -31,6 +31,10 @@ const schemaProcesses = (): number[] => execSync(`ps -o pid=,args= --ppid ${proc
 	.filter(line => line.includes('workerBootstrap.js') && !line.includes('ps -o'))
 	.map(line => Number(line.trim().split(/\s+/)[0]))
 
+/** the children of this test as ps sees them (pid, parent, seconds alive, command): what a failure tells */
+const children = (): string => execSync(`ps -o pid=,ppid=,etimes=,args= --ppid ${process.pid}`).toString()
+	.split('\n').filter(line => line.trim() && !line.includes('ps -o')).map(line => line.trim().slice(0, 160)).join('\n')
+
 const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms))
 
 const until = async <T>(read: () => Promise<T>, done: (value: T) => boolean, timeoutMs = 20000): Promise<T> => {
@@ -178,14 +182,28 @@ transports:
 		expect(answers.every(a => a.status === 200)).toBe(true)
 	}, 60000)
 
+	/** one schema process (ready/b) is what the next tests freeze and kill: when there are more, which and why */
+	const oneSchemaProcess = async (): Promise<number> => {
+		const pids = schemaProcesses()
+		if (pids.length !== 1) {
+			throw new Error(`expected one schema process (ready/b), found ${pids.length}: ${pids.join(', ')}\n` +
+				`children:\n${children()}\nschemas: ${JSON.stringify(await states())}`)
+		}
+		return pids[0]
+	}
+
 	test('a hung worker (it stops answering the heartbeat) is terminated and restarted; the other keeps answering', async () => {
 		const before = (await state('ready/b')).restarts
-		const [child] = schemaProcesses()
+		const child = await oneSchemaProcess()
 		// frozen: it neither answers nor exits, like a synchronous infinite loop
 		process.kill(child, 'SIGSTOP')
 		const pending = call(base, '/ready/b/entities')
 		expect((await call(base, '/ready/a/ping')).status).toBe(200)
 		const answer = await pending
+		if (answer.status !== 503) {
+			throw new Error(`the frozen worker answered ${answer.status}: another process served ready/b\n` +
+				`frozen: ${child}\nchildren:\n${children()}\nschemas: ${JSON.stringify(await states())}`)
+		}
 		expect(answer).toMatchObject({ status: 503, body: { error: 'SchemaUnavailableError' } })
 		const after = await until(() => state('ready/b'), s => s.status === 'ready' && s.restarts > before)
 		expect(after.restarts).toBe(before + 1)
@@ -193,9 +211,7 @@ transports:
 	}, 40000)
 
 	test('a schema process that is killed is restarted alone', async () => {
-		const children = schemaProcesses()
-		expect(children).toHaveLength(1)
-		for (const pid of children) process.kill(pid, 'SIGKILL')
+		process.kill(await oneSchemaProcess(), 'SIGKILL')
 		await until(() => state('ready/b'), s => s.status !== 'ready', 5000)
 		expect((await call(base, '/ready/a/ping')).status).toBe(200)
 		const back = await until(() => state('ready/b'), s => s.status === 'ready')
