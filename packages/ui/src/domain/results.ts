@@ -36,7 +36,7 @@ export interface QueryResult {
 	/** a read in streaming: the time until its first rows, in ms (durationMs is until its end) */
 	firstRowsMs?: number
 	/** saved to a file instead of kept (value is undefined): its name, and whether it has every row */
-	saved?: { file: string, gzip: boolean, complete: boolean }
+	saved?: { file: string, path?: string, gzip: boolean, complete: boolean }
 }
 
 /** A time for people: 850 ms, 4.62 s, 1 min 05 s */
@@ -58,7 +58,7 @@ export const outcomeOf = (result: QueryResult): ExecutionOutcome => ({
 	...(result.ok || result.bytes > 0 ? { bytes: result.bytes } : {}),
 	...(result.error ? { error: `${result.error.name}: ${result.error.message}`.slice(0, 300) } : {}),
 	...(result.stopped ? { stopped: result.stopped } : {}),
-	...(result.saved ? { file: { name: result.saved.file, gzip: result.saved.gzip, complete: result.saved.complete } } : {})
+	...(result.saved ? { file: { name: result.saved.file, ...(result.saved.path ? { path: result.saved.path } : {}), gzip: result.saved.gzip, complete: result.saved.complete } } : {})
 })
 
 export const toJson = (value: unknown): string => JSON.stringify(value === undefined ? null : value, null, 2)

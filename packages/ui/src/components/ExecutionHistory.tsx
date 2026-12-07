@@ -2,6 +2,7 @@ import React from 'react'
 import { formatBytes, formatDuration } from '../domain/results'
 import { HistoryEntry } from '../domain/workspace'
 import { format, Locale, messagesOf } from '../domain/i18n'
+import { FilePath } from './FilePath'
 
 export interface ExecutionHistoryProps {
 	entries: HistoryEntry[]
@@ -54,7 +55,7 @@ export const ExecutionHistory: React.FC<ExecutionHistoryProps> = ({ entries, onR
 									<td className="lw-num lw-nowrap">{o ? formatDuration(o.durationMs) : ''}</td>
 									<td className="lw-num lw-nowrap">{o?.firstRowsMs !== undefined ? formatDuration(o.firstRowsMs) : ''}</td>
 									<td title={file && !file.complete ? format(m.savedIncomplete, { n: o?.rows ?? 0, file: file.name }) : undefined}>
-										{file ? `${file.name}${file.complete ? '' : ' ⚠'}` : ''}
+										{file && <FilePath name={file.name} path={file.path} mark={file.complete ? undefined : '⚠'} locale={locale} />}
 									</td>
 								</tr>
 							)

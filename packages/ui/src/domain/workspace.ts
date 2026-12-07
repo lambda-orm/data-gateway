@@ -62,8 +62,8 @@ export interface ExecutionOutcome {
 	/** the error, as "name: message" */
 	error?: string
 	stopped?: 'stopped' | 'cut'
-	/** saved to a file: its name (a browser doesn't give its folder), and whether it has every row */
-	file?: { name: string, gzip?: boolean, complete: boolean }
+	/** saved to a file: its name, its whole path where the platform gives it (not a browser), whether it has every row */
+	file?: { name: string, path?: string, gzip?: boolean, complete: boolean }
 }
 
 /** An execution: its text, data and options (to run it again), when, and how it went */

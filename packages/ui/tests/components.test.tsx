@@ -52,18 +52,23 @@ describe('QueryWorkbench', () => {
 			return { rows: 2, bytes: 20 }
 		}
 		let text = ''
-		const files = { direct: true, open: async (name: string) => ({ name: `picked-${name}`, write: async (t: string) => { text += t }, close: async () => undefined, abort: async () => undefined }) }
+		const files = { direct: true, open: async (name: string) => ({ name: `picked-${name}`, path: `/data/picked-${name}`, write: async (t: string) => { text += t }, close: async () => undefined, abort: async () => undefined }) }
 		const saved: Record<string, any> = {}
 		const history = { load: (k: string) => saved[k] ?? [], save: (k: string, e: unknown) => { saved[k] = e }, clear: (k: string) => { delete saved[k] } }
 		render(<QueryWorkbench api={api} schema="northwind/v1" history={history} files={files} />)
 		await screen.findByText(/backend ·/)
 		fireEvent.change(screen.getByRole('textbox', { name: 'query' }), { target: { value: 'Products' } })
 		fireEvent.click(button('save to file…'))
-		await screen.findByText(/^Saved 2 rows to picked-northwind-v1-.*\.jsonl\.$/)
+		await screen.findByText(/^\/data\/picked-northwind-v1-.*\.jsonl$/)
 		expect(text).toBe('{"id":1}\n{"id":2}\n')
 		fireEvent.click(button('history (1)'))
 		const table = screen.getByRole('table')
-		expect(within(table).getByText(/^picked-northwind-v1-/)).toBeTruthy()
+		// the whole path, and a button that copies it
+		expect(within(table).getByText(/^\/data\/picked-northwind-v1-.*\.jsonl$/)).toBeTruthy()
+		const writeText = vi.fn(async () => undefined)
+		Object.assign(navigator, { clipboard: { writeText } })
+		fireEvent.click(within(table).getByRole('button', { name: 'copy the path' }))
+		expect(writeText).toHaveBeenCalledWith(expect.stringMatching(/^\/data\/picked-northwind-v1-.*\.jsonl$/))
 		fireEvent.click(within(table).getByRole('button', { name: 'Products' }))
 		expect((screen.getByRole('textbox', { name: 'query' }) as HTMLTextAreaElement).value).toBe('Products')
 		fireEvent.click(button('clear history'))
@@ -211,12 +216,19 @@ describe('ResultViewer', () => {
 	test('saved to a file: where, how many rows and the times, never a view of rows; incomplete after an error', () => {
 		const saved = { operation: 'execute' as const, ok: true, status: 200, durationMs: 4620, firstRowsMs: 54, bytes: 1000, rows: 25, saved: { file: 'e.jsonl', gzip: false, complete: true } }
 		const { rerender } = render(<ResultViewer result={saved} />)
-		expect(screen.getByText('Saved 25 rows to e.jsonl.')).toBeTruthy()
+		expect(screen.getByRole('note').textContent).toBe('Saved 25 rows to e.jsonl')
+		// a browser gives only the name: it says so, and the button copies the name
+		expect(screen.getByText('e.jsonl').getAttribute('title')).toMatch(/only the name of the file/)
+		expect(button('copy the name')).toBeTruthy()
 		expect(screen.getByText('4.62 s')).toBeTruthy()
 		expect(screen.getByText('first rows 54 ms')).toBeTruthy()
 		expect(screen.queryByRole('tab', { name: 'tree' })).toBeNull()
-		rerender(<ResultViewer result={{ ...saved, ok: false, status: 500, error: { name: 'ConnectionError', message: 'gone' }, saved: { ...saved.saved, complete: false } }} />)
-		expect(screen.getByText('Incomplete: 25 rows saved to e.jsonl before the error.')).toBeTruthy()
+		rerender(<ResultViewer result={{ ...saved, ok: false, status: 500, error: { name: 'ConnectionError', message: 'gone' }, saved: { ...saved.saved, path: '/home/me/e.jsonl', complete: false } }} />)
+		expect(screen.getByText(/^Incomplete: 25 rows saved before the error to/).textContent).toContain('/home/me/e.jsonl')
+		const writeText = vi.fn(async () => undefined)
+		Object.assign(navigator, { clipboard: { writeText } })
+		fireEvent.click(button('copy the path'))
+		expect(writeText).toHaveBeenCalledWith('/home/me/e.jsonl')
 		expect(screen.getByRole('alert').textContent).toContain('ConnectionError')
 	})
 

@@ -1,11 +1,12 @@
 // The desktop IDE (docs/DATA_GATEWAY_IDE_DESKTOP_PLAN.md §3): the app of packages/ide in a window, served at app://ide/
 // (a fixed origin: its connections in localStorage stay between runs and versions), and its proxy to the gateways on
 // 127.0.0.1 with a token of this run (server.mjs in its desktop mode). The same code as the web image.
-import { app, BrowserWindow, ipcMain, Menu, net, protocol, shell } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, Menu, net, protocol, shell } from 'electron'
 import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+import { FileSaves } from './fileSaves.mjs'
 import { startLoopback } from './oidcLoopback.mjs'
 import { setupUpdates } from './updates.mjs'
 
@@ -161,6 +162,22 @@ app.whenReady().then(async () => {
 		if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') throw new Error('only an http(s) URL')
 		return shell.openExternal(parsed.toString())
 	})
+	// "save to file…" of the workbench: the native dialog chooses where (so the page knows the whole path), and the
+	// page writes only to the file it opened, by its id
+	const saves = new FileSaves()
+	ipcMain.handle('ide:save-open', async (event, name, gzip) => {
+		const win = BrowserWindow.fromWebContents(event.sender)
+		const suggested = path.basename(String(name))
+		const filters = gzip ? [{ name: 'JSON Lines (gzip)', extensions: ['gz'] }] : [{ name: 'JSON Lines', extensions: ['jsonl', 'ndjson'] }]
+		const options = { defaultPath: path.join(app.getPath('downloads'), suggested), filters }
+		const chosen = win ? await dialog.showSaveDialog(win, options) : await dialog.showSaveDialog(options)
+		if (chosen.canceled || !chosen.filePath) return undefined
+		return { id: saves.open(chosen.filePath, !!gzip), path: chosen.filePath, name: path.basename(chosen.filePath) }
+	})
+	ipcMain.handle('ide:save-write', (_event, id, text) => saves.write(id, text))
+	ipcMain.handle('ide:save-close', (_event, id) => saves.close(id))
+	ipcMain.handle('ide:save-abort', (_event, id) => saves.abort(id))
+	app.on('before-quit', () => { saves.closeAll() })
 	protocol.handle('app', serveApp(proxy.origin))
 	Menu.setApplicationMenu(applicationMenu())
 	const win = createWindow(proxy)

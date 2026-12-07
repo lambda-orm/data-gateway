@@ -335,6 +335,7 @@ describe('save to file (JSON Lines) and the history of executions', () => {
 		expect(files[0].text.split('\n').filter(Boolean).map(line => JSON.parse(line).id)).toEqual(Array.from({ length: 25 }, (_, i) => i))
 		expect(wb.getState()).toMatchObject({ running: undefined, streaming: undefined })
 		expect(wb.getState().history[0]).toMatchObject({ text: 'Products', outcome: { ok: true, rows: 25, file: { name: files[0].name, complete: true } } })
+		expect(wb.getState().history[0].outcome!.file!.path).toBeUndefined()
 		expect(history.saved['northwind/v1']).toHaveLength(1)
 	})
 
