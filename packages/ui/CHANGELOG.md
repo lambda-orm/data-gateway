@@ -1,5 +1,26 @@
 # @lambdaorm/ui
 
+## 0.10.0
+
+### Minor Changes
+
+- 57ad9d3: The file a result was saved to, with a button that copies it, in the result and in the history tab (`FilePath`). A
+  `FileSink` may give its whole `path` (the desktop IDE does; a browser gives only the name, and the workbench says so);
+  the history keeps it in `ExecutionOutcome.file.path`.
+- 9f90311: Large results: the workbench reads `execute` of a query in streaming (gateway ≥ 8.2, NDJSON) and shows its rows as they
+  come, with a button to stop it, up to 100 000 rows (`maxStreamRows`); an older gateway, a write or a query that can't be
+  streamed run as before. The table view draws only the rows in sight (all of them can be scrolled); the json and yaml
+  views are built only when chosen and not past `maxTextBytes` (10 MB). `QueryApiPort.stream` and `RestQueryApi.stream`.
+  The backoffice exports all rows in one read in streaming.
+- d65dd69: Save to file and the history of executions. **save to file…** in the `QueryWorkbench` (and
+  `WorkbenchController.saveToFile(files, gzip)`) runs a query in streaming into a JSON Lines file (`.jsonl` or
+  `.jsonl.gz`), a row per line as the gateway sends them, never kept: written as the rows come with the File System
+  Access API (`BrowserFileSinks`; Chrome, Edge, Electron), else downloaded at the end up to `maxStreamRows`; `files` (a
+  `FileSinkPort`) writes elsewhere, `files={false}` hides it. The history keeps every execution (the last 100, failures
+  too) with its outcome (`ExecutionOutcome`: status or error, rows, bytes, total time, time to the first rows, the file),
+  never its rows, and the new **history** tab (`ExecutionHistory`) shows it. `QueryApiPort.stream` takes `lines` (the
+  rows as their text) and waits for an `onRows` that gives a promise before it reads on. `formatDuration`.
+
 ## 0.9.1
 
 ### Patch Changes
