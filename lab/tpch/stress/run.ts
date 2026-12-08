@@ -23,10 +23,10 @@ function version (pkg: string): string {
 	return JSON.parse(fs.readFileSync(path.join(dir, 'package.json'), 'utf8')).version
 }
 
-function commit (): string {
+function commit (cwd = LAB): string {
 	try {
-		const sha = execFileSync('git', ['rev-parse', '--short', 'HEAD'], { cwd: LAB }).toString().trim()
-		const dirty = execFileSync('git', ['status', '--porcelain', '.'], { cwd: LAB }).toString().trim().length > 0
+		const sha = execFileSync('git', ['rev-parse', '--short', 'HEAD'], { cwd }).toString().trim()
+		const dirty = execFileSync('git', ['status', '--porcelain', '.'], { cwd }).toString().trim().length > 0
 		return dirty ? `${sha}+changes` : sha
 	} catch { return 'unknown' }
 }
@@ -70,7 +70,9 @@ async function main (): Promise<void> {
 		startedAt: new Date().toISOString(),
 		machine: { cpu: os.cpus()[0]?.model, cores: os.cpus().length, memoryGb: Math.round(os.totalmem() / 1024 ** 3), platform: `${os.platform()} ${os.release()}` },
 		node: process.version,
-		lambdaorm: version('@lambdaorm/lib'),
+		lambdaorm: process.env.TPCH_LAMBDAORM_PATH
+			? `${version(process.env.TPCH_LAMBDAORM_PATH)} from ${process.env.TPCH_LAMBDAORM_PATH} (${commit(process.env.TPCH_LAMBDAORM_PATH)})`
+			: `${version('@lambdaorm/lib')} (npm)`,
 		pg: version('pg'),
 		postgres,
 		postgresSettings: Object.fromEntries(settings.map((p: any) => [p.name, `${p.setting}${p.unit ?? ''}`])),

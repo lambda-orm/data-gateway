@@ -5,11 +5,18 @@
 import fs from 'fs'
 import path from 'path'
 import { Client } from 'pg'
-import { Orm } from '@lambdaorm/lib'
+import type { Orm as OrmType } from '@lambdaorm/lib'
 import { APPLICATION_NAME, LAB, PG, database, ormConnection } from '../data/scripts/db'
 import { Telemetry } from './harness/telemetry'
 import { SinkResult, consume } from './harness/sinks'
 import { Job } from './scenarios'
+
+/**
+ * λORM of npm (the version of the gateway), or the package of a checkout of core when TPCH_LAMBDAORM_PATH says
+ * (core/packages/lib after `pnpm build`): the same scenarios before and after a change of λORM, before it is published
+ */
+// eslint-disable-next-line @typescript-eslint/no-var-requires
+const { Orm } = require(process.env.TPCH_LAMBDAORM_PATH ?? '@lambdaorm/lib') as { Orm: typeof OrmType }
 
 /**
  * The read of pg alone, the ceiling of the driver: the same SQL that λORM builds, with a cursor as λORM does (PF9), and

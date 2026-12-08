@@ -12,7 +12,9 @@
   core. F1 (la base, SF=0,1 / 1 / 10) y F4 (S1–S4, telemetría, reporte) están hechos; ver su
   [README](../../lab/tpch/README.md). La primera corrida completa en SF=10 (2026-12-08, lib 7.1.1, 54 min) está en
   [`lab/tpch/reports/RESULT_2026-12-08_lib-7.1.1.md`](../../lab/tpch/reports/RESULT_2026-12-08_lib-7.1.1.md), con su
-  lectura. Falta F6: llevar los hallazgos a core `docs/roadmap/PERFORMANCE.md` como puntos PF.
+  lectura. F6: los hallazgos están en core `docs/roadmap/PERFORMANCE.md` (§2.6, PF19, PF20; rama
+  `bugfix/stream-pool-deadlock`). El lab puede usar λORM del fuente (`TPCH_LAMBDAORM_PATH`) para medir un cambio antes de
+  publicarlo.
 - **Lab 1:** sin empezar; la ubicación de §1 sigue abierta (con el Lab 2 acá, puede ir también en `lab/tpch`, sobre la
   misma base SF=1).
 - **Hallazgos del Lab 2 para core** (detalle en el RESULT):
@@ -20,7 +22,9 @@
      piden otra con un `acquire` que espera. Con 10 streams (el pool por defecto) se bloquean todos hasta el timeout;
      con 8 fallan 6. Afecta a la gateway: unos pocos NDJSON con includes bloquean el pool del schema. Es lo más
      urgente: correr las includes en la conexión del cursor en PostgreSQL, y no esperar una segunda conexión mientras
-     se retiene la del cursor en los otros motores.
+     se retiene la del cursor en los otros motores. **Hecho** en core (PF19, rama `bugfix/stream-pool-deadlock`, sin
+     publicar), medido con el lab (`lab/tpch/reports/RESULT_2026-12-08_s3-stream-pool-fix.md`); lo que le queda a la
+     gateway, en `PENDINGS.md` (E6).
   2. `JSON.stringify` es la mitad del tiempo de un stream; las fechas `date` salen como `Date` (ISO con hora). Que
      salgan como `"YYYY-MM-DD"` sería más barato y más correcto.
   3. Un proceso se satura en ~18 000 pedidos/s con includes a partir de 4 streams (el hilo principal).

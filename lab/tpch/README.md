@@ -35,6 +35,10 @@ Las opciones de `npm run stress --`:
 
 `npm run report -- <corrida> --out reports/RESULT_<fecha>_<qué>.md` escribe el reporte de otra corrida, o a otro archivo.
 
+**λORM desde el fuente:** con `TPCH_LAMBDAORM_PATH=<core>/packages/lib` (después de `pnpm build` en core), las medidas
+usan ese λORM en vez del de npm, y el reporte dice cuál (versión, ruta, commit). Sirve para medir un cambio de λORM antes
+de publicarlo, contra la versión de npm en la misma máquina y la misma hora.
+
 ## Qué mide
 
 Cada medida corre en un **proceso propio** (`stress/worker.ts`, `--max-old-space-size=4096 --expose-gc`): calienta la
@@ -62,9 +66,13 @@ si sube más de 20 MB o 20 %. En medidas de pocos segundos es ruido (el GC): mir
 
 - `.page()` de λORM agrega `ORDER BY` por la clave: las lecturas de S1 son un recorrido del índice de `lineitem`, no
   uno secuencial. Es lo que escribe quien usa λORM; está dicho en el reporte.
-- Un stream de PostgreSQL es un `DECLARE … CURSOR` en una transacción: tiene su conexión mientras dura, y las includes
-  de cada lote corren en paralelo en otras (PF6). Un stream con dos includes usa hasta 3 conexiones; con el pool de 10
-  de λORM, más de 3 streams esperan. S3 lo mide con pool 10 y con 3·N.
+- Un stream de PostgreSQL es un `DECLARE … CURSOR` en una transacción: tiene su conexión mientras dura. Con lib 7.1.1,
+  las includes de cada lote piden otras conexiones al pool y, con tantos streams como conexiones, se bloquean todos
+  ([RESULT_2026-12-08_lib-7.1.1.md](reports/RESULT_2026-12-08_lib-7.1.1.md)). Con el arreglo de core, la primera
+  include corre en la conexión del cursor
+  ([RESULT_2026-12-08_s3-stream-pool-fix.md](reports/RESULT_2026-12-08_s3-stream-pool-fix.md)): con más streams que
+  conexiones, los que sobran esperan y fallan a los 10 s del `connectionTimeoutMillis` del pool. S3 lo mide con pool 10
+  y con 3·N.
 - Las fechas `date` salen como `"1996-03-13T00:00:00.000Z"` y `numeric` como número (los parsers de λORM).
 - Los resultados en crudo (`results/`) y las salidas (`out/`, se borran después de medirlas) no van a git; los CSV de
   DuckDB (`data/csv/`) se borran después de la carga (`--keep-csv` los deja).

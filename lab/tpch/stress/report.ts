@@ -32,7 +32,7 @@ const lines: string[] = []
 lines.push(`# Lab TPC-H: λORM a millones de filas (${run.id})`, '')
 if (run.label) lines.push(`> ${run.label}`, '')
 lines.push(table(['', ''], [
-	['λORM', `@lambdaorm/lib ${run.lambdaorm} (npm), pg ${run.pg}`],
+	['λORM', `@lambdaorm/lib ${run.lambdaorm}, pg ${run.pg}`],
 	['Base', `${run.database.name} (SF=${run.sf}, ${n(run.database.sizeMb)} MB), ${run.postgres.split(' on ')[0]}`],
 	['Postgres', Object.entries(run.postgresSettings).map(([k, v]) => `${k} ${v}`).join(', ')],
 	['Máquina', `${run.machine.cpu}, ${run.machine.cores} hilos, ${run.machine.memoryGb} GB, ${run.machine.platform}`],
@@ -112,7 +112,7 @@ if (s3.length > 0) {
 	}
 	lines.push('## S3. Streams a la vez', '',
 		`N streams de ${n(s3[0].job.size)} pedidos con sus includes (cada uno su página) a \`.jsonl.gz\`, en el mismo proceso. ` +
-		'Cada stream tiene una conexión mientras vive su cursor y sus includes corren en paralelo en otras (PF6): con más de las que da el pool, los demás esperan (o vencen los 10 s de connectionTimeoutMillis).', '',
+		'Cada stream tiene una conexión mientras vive su cursor, y sus includes piden más (con lib 7.1.1, siempre; con el arreglo del pool, solo las que corren en paralelo): con más de las que da el pool, los demás esperan, o vencen los 10 s de connectionTimeoutMillis.', '',
 		table(['N', 'Pool', 'Fallaron', 'Primeras filas p50 / máx ms', 'Total por stream p50 / máx s', 'Pedidos/s (todos)', 'RSS pico MB', 'Event loop p99 máx ms', 'CPU %', 'Conexiones pg'],
 			s3.map(r => {
 				const good = ok(r)
