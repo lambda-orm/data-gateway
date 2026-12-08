@@ -1,0 +1,39 @@
+# The TPC-H lab: Postgres 17 tuned for big reads, with one database per scale factor (tpch_sf1, tpch_sf10) that
+# data/scripts/setup.ts loads once from the CSV of DuckDB (mounted read only at /tpch). From lab/tpch:
+#   npm run up               (Postgres)
+#   npm run setup:tpch       (SF=1; `-- --sf 10` for SF=10: ~11 GB of CSV, ~25 GB in Postgres)
+#   npm run down             (keeps the databases: the volume; `down -v` drops them)
+# 127.0.0.1:55440, user tpch / tpch-lab-postgres (fixed: a local lab). Resources fixed, so that runs compare.
+services:
+  postgres:
+    image: postgres:17
+    environment: { POSTGRES_DB: tpch, POSTGRES_USER: tpch, POSTGRES_PASSWORD: tpch-lab-postgres }
+    command:
+      - postgres
+      - -c
+      - shared_buffers=2GB
+      - -c
+      - work_mem=64MB
+      - -c
+      - maintenance_work_mem=512MB
+      - -c
+      - max_connections=100
+      - -c
+      - effective_cache_size=6GB
+      # the load: fewer checkpoints while COPY writes gigabytes
+      - -c
+      - max_wal_size=8GB
+      - -c
+      - checkpoint_timeout=30min
+      - -c
+      - max_parallel_maintenance_workers=4
+    ports: ["127.0.0.1:55440:5432"]
+    shm_size: 2g
+    cpus: 8
+    mem_limit: 8g
+    volumes:
+      - postgres:/var/lib/postgresql/data
+      - ./data/csv:/tpch:ro
+    healthcheck: { test: "pg_isready -U tpch -d tpch", interval: 2s, retries: 60 }
+volumes:
+  postgres:

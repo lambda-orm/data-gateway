@@ -1,0 +1,25 @@
+{
+	"name": "@lambdaorm/lab-tpch",
+	"version": "1.0.0",
+	"private": true,
+	"description": "The TPC-H lab: λORM (from npm) reading millions of rows with executeStream, on Postgres 17 with TPC-H SF=1 and SF=10 (README.md)",
+	"license": "PolyForm-Noncommercial-1.0.0",
+	"scripts": {
+		"lint": "cd ../.. && npx eslint \"lab/tpch/**/*.ts\"",
+		"typecheck": "tsc -p tsconfig.json",
+		"up": "docker compose -f compose.yaml -p lambdaorm-tpch up -d --wait",
+		"down": "docker compose -f compose.yaml -p lambdaorm-tpch down",
+		"setup:tpch": "npm run up && tsx data/scripts/setup.ts",
+		"verify": "tsx data/scripts/verify.ts",
+		"stress": "tsx stress/run.ts",
+		"report": "tsx stress/report.ts"
+	},
+	"devDependencies": {
+		"@duckdb/node-api": "1.4.5-r.1",
+		"@lambdaorm/lib": "7.1.1",
+		"@types/node": "^22.15.26",
+		"pg": "8.23.1",
+		"tsx": "^4.21.0",
+		"typescript": "^5.8.3"
+	}
+}
