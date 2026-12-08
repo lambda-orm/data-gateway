@@ -7,6 +7,10 @@ revisando el modelo, con sus **abstractas de mapping**. Sobre `@lambdaorm/base` 
 **Estado al 2026-12-03:** hecho en el modelo del lab (§3–§5) y en la base local de Ilusor (§6: las columnas nuevas,
 aplicadas). Pendiente: llevarlo al modelo versionado de Ilusor y a sus servicios (§7), y lo que falta en λORM (§8).
 
+**2026-12-09:** P1, P4, P5 y P6 de §8 están hechos en λORM (`@lambdaorm/base` 6.2.0, `@lambdaorm/lib` 7.1.2,
+`@lambdaorm/cli` 5.0.4; core #300) y aplicados en el modelo del lab (§4), con su test en
+`lab/ilusor/tests-lab/tests/extends.spec.ts`. Quedan P2 y P3, y P7 (encontrado al verificar P6).
+
 ## 1. Qué permite λORM
 
 L45–L53 están publicados (`base` 4.5.0, CHANGELOG `50d8410`):
@@ -17,15 +21,18 @@ L45–L53 están publicados (`base` 4.5.0, CHANGELOG `50d8410`):
 - `domain.abstracts` (L52): no llegan a las entidades completadas.
 - La entidad de un mapping toma las columnas de las abstractas de mapping de lo que extiende, sin decir `extends` (L50).
 
-Y tres cosas que se encontraron haciendo esto (§8):
+Desde `base` 6.2.0 / `lib` 7.1.2 (§8):
 
-- Las abstractas son **planas**: no hay objetos de valor embebidos (P2).
-- La herencia del mapping sigue la cadena del dominio solo si cada abstracta intermedia tiene su entidad en el
-  mapping, aunque esté vacía (P4): por eso `Catalog` y `LocatedCatalog` están en `iotCatalog` / `iotLocation` sin
-  columnas.
-- Si el mapping de la entidad no tiene la abstracta, la toma **de otro mapping** (P5): los mappings de FerretDB
-  declaran `Audited`, `Located` y `Schedule` con los campos con el nombre de la propiedad, para no tomar las columnas de
-  Postgres.
+- Un mapping con `extends` hereda las abstractas del mapping base (P1): las de Postgres están una vez, en el mapping
+  `postgres` (sin source), y los siete mappings de Postgres lo extienden.
+- La herencia del mapping sigue toda la cadena del dominio (P4): `Catalog` y `LocatedCatalog` ya no necesitan una
+  entidad vacía en `iotCatalog` / `iotLocation`.
+- Una abstracta de mapping es de su mapping (P5): si el mapping de la entidad no la tiene, no la toma de otro. Los
+  mappings de FerretDB ya no declaran `Audited`, `Located` ni `Schedule`: sus campos quedan con el nombre de la
+  propiedad.
+- `push` de un modelo con `constraints` en sus entidades anda (P6).
+
+Y lo que sigue faltando: las abstractas son **planas**, no hay objetos de valor embebidos (P2).
 
 ## 2. Las decisiones
 
@@ -76,11 +83,18 @@ los `primaryKey` repetidos) se fueron.
 
 ## 4. Las abstractas de mapping
 
-En cada mapping que tiene hijas: `Audited`, `Named`, `Located`, `PersonName` (`first_name`…), `Contact` (`linked_in`),
-`PhoneVerified`, `Address`, `Coordinates`, `Amount`, `Schedule`, `File`, `Uploaded`, `Trashable`, `Surface`,
-`Dimensions`, `RateThreshold`; `Catalog` y `LocatedCatalog` vacías (P4); en FerretDB, `Snapshot` (`company`, `customer`,
-`location`) y `Audited` / `Located` / `Schedule` con el nombre de la propiedad (P5). Las columnas de auditoría ya no se repiten en
-cada entidad: el modelo pasó de 8356 a 7725 líneas.
+Una vez, en el mapping `postgres` (sin source; P1): `Audited`, `Named`, `Amount`, `Surface`, `RateThreshold`,
+`PersonName` (`first_name`…), `Contact` (`linked_in`), `PhoneVerified`, `Address`, `Coordinates`, `File`, `Uploaded`,
+`Located`, `Schedule`, `Trashable`, `Dimensions`. `common`, `iotCatalog`, `crm`, `iam`, `sales`, `perception` e
+`iotLocation` dicen `extends: postgres`. `Catalog` y `LocatedCatalog` no tienen columnas propias y no están en ningún
+mapping (P4). En FerretDB solo `Snapshot` (`company`, `customer`, `location`: renombra campos); `Audited`, `Located` y
+`Schedule` toman el nombre de la propiedad sin declararlas (P5). Las columnas de auditoría ya no se repiten en cada
+entidad: el modelo pasó de 8356 a 7725 líneas, y a 7613 con P1, P4 y P5.
+
+Verificado (2026-12-09): los mappings del schema completado (`orm.schema.complete`), sin el `postgres`, son los mismos
+antes y después de P1, P4 y P5: mismas entidades, propiedades y columnas. Solo cambia el orden de las propiedades en
+`Quotes`, `InstallationReports` y `Processes` (FerretDB): las de `Audited`, `Located` y `Schedule` ya no van primero,
+porque ahora salen del dominio y no de una copia en el mapping. En MongoDB ese orden no da DDL.
 
 ## 5. Lo que cambió en el modelo
 
@@ -134,8 +148,10 @@ Y las constraints que traen sus abstractas (`site`, `linkedIn`, `currencyCode`).
   `SET DATA TYPE VARCHAR(128)` de `created_by` / `updated_by` en sales) que ya daba con el modelo de antes: diferencias
   previas entre el modelo y esa base (la auditoría de iot_catalog, iam, sales es nullable en la base, requerida en el
   modelo). No son de esto y no se aplicaron (§7).
-- `push` falla en este modelo con λORM 5.4 (`key not found in constraints`, P6): para la prueba se sacaron los
-  constraints de los mappings en memoria (no hacen DDL).
+- `push` fallaba en este modelo con λORM 5.4 (`key not found in constraints`, P6): para la prueba se sacaron los
+  constraints de los mappings en memoria (no hacen DDL). Con `lib` 7.1.2 ya no hace falta: dos `push` (stage `ddl`)
+  seguidos del modelo en un Postgres 17 y un MongoDB 7 vacíos (2026-12-09) dan 789 sentencias el primero y, el segundo,
+  solo las 3 de P7.
 - Se aplicaron solo las 20 `ADD COLUMN`: `lab/ilusor/sql/39_entities_abstracts.sql` (README del lab). Después,
   `push` en seco da solo las 490 de antes.
 
@@ -156,11 +172,14 @@ FerretDB no necesita nada: los campos nuevos (`scheduledTimezone`, `timezone`) a
 
 | # | Qué | Para |
 | --- | --- | --- |
-| P1 | Que un mapping con `extends` herede las abstractas del mapping base (hoy no) | Escribir `Audited`, `Located`… una vez para todos los mappings Postgres, en lugar de una copia por mapping |
-| P2 | Objetos de valor embebidos: una propiedad cuyo tipo es una abstracta (`{name: address, type: Address}`), plana en SQL (`address_street`) y subdocumento en Mongo; en las consultas `address.street` | La forma anidada del pedido; la misma abstracta dos veces (`position` / `proposedPosition`); los pares `xxxAt` / `xxxByIdentityId` (Installations, Locations, Invitations…), el actor tipado de Files (`createdByType` / `Id` / `Name`), `picture*` / `logo*`, las dimensiones con prefijo (DeviceModels, DeviceTypes) |
-| P3 | Cifrado declarativo (`encrypted: true`) en lugar de repetir `writeValue` / `readValue` con `encrypt` / `decrypt` | 64 propiedades |
-| P4 | La herencia del mapping, por toda la cadena del dominio aunque una abstracta intermedia no tenga entidad en el mapping | Quitar `Catalog` / `LocatedCatalog` vacías de los mappings |
-| P5 | Una abstracta de mapping es de su mapping: no tomarla de otro | Quitar `Audited` / `Located` / `Schedule` de los mappings de FerretDB |
-| P6 | `push` (`DDLBuilderService.sync` → h3lp `delta`) toma una clave (`id`, `code`, `name`, `key`) de cada arreglo de objetos, y los `constraints` (`message`, `condition`) no la tienen: `key not found in constraints` en todo modelo con constraints en sus entidades. Que el delta ignore los constraints (no hacen DDL) o los compare por `message` | `push` en el modelo de Ilusor sin el rodeo |
+| P1 | **Hecho** (`base` 6.2.0 y antes, desde IM4; test en core). Que un mapping con `extends` herede las abstractas del mapping base | Escribir `Audited`, `Located`… una vez para todos los mappings Postgres, en lugar de una copia por mapping |
+| P2 | **Pendiente.** Objetos de valor embebidos: una propiedad cuyo tipo es una abstracta (`{name: address, type: Address}`), plana en SQL (`address_street`) y subdocumento en Mongo; en las consultas `address.street` | La forma anidada del pedido; la misma abstracta dos veces (`position` / `proposedPosition`); los pares `xxxAt` / `xxxByIdentityId` (Installations, Locations, Invitations…), el actor tipado de Files (`createdByType` / `Id` / `Name`), `picture*` / `logo*`, las dimensiones con prefijo (DeviceModels, DeviceTypes) |
+| P3 | **Pendiente.** Cifrado declarativo (`encrypted: true`) en lugar de repetir `writeValue` / `readValue` con `encrypt` / `decrypt` | 64 propiedades |
+| P4 | **Hecho** (`base` 6.2.0). La herencia del mapping, por toda la cadena del dominio aunque una abstracta intermedia no tenga entidad en el mapping | Quitar `Catalog` / `LocatedCatalog` vacías de los mappings |
+| P5 | **Hecho** (ya andaba; test en core con `base` 6.2.0). Una abstracta de mapping es de su mapping: no tomarla de otro | Quitar `Audited` / `Located` / `Schedule` de los mappings de FerretDB |
+| P6 | **Hecho** (`lib` 7.1.2: la comparación con el estado ignora los constraints). `push` (`DDLBuilderService.sync` → h3lp `delta`) toma una clave (`id`, `code`, `name`, `key`) de cada arreglo de objetos, y los `constraints` (`message`, `condition`) no la tienen: `key not found in constraints` en todo modelo con constraints en sus entidades. Que el delta ignore los constraints (no hacen DDL) o los compare por `message` | `push` en el modelo de Ilusor sin el rodeo |
 
-Cada uno con su test en `lab/ilusor/tests-lab/tests/extends.spec.ts`, fallando hoy, como L45–L53.
+| P7 | **Pendiente**, encontrado al verificar P6 (2026-12-09). Una propiedad `type: integer, autoIncrement: true` con `dbType: bigint` en el mapping (`ConfigurationChanges`, `EdgeHubConfigurations`, `Notifications` de `iotLocation`): la tabla se crea con `bigint` y su secuencia, pero cada `push` vuelve a dar `ALTER COLUMN id SET DATA TYPE bigint`. Pasa igual sin P1/P4/P5 | Que un segundo `push` sin cambios no genere sentencias |
+
+P1, P4, P5 y P6 tienen su test en `lab/ilusor/tests-lab/tests/extends.spec.ts`, como L45–L53 (en core:
+`packages/base/tests/unit/extends.test.ts` y `packages/lib/tests/unit/stage/pushConstraints.test.ts`).
