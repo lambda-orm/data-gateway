@@ -16,7 +16,7 @@
 	},
 	"devDependencies": {
 		"@duckdb/node-api": "1.4.5-r.1",
-		"@lambdaorm/lib": "7.1.1",
+		"@lambdaorm/lib": "7.1.3",
 		"@types/node": "^22.15.26",
 		"pg": "8.23.1",
 		"tsx": "^4.21.0",
