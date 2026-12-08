@@ -6,7 +6,17 @@ All notable changes to this project will be documented in this file.
 
 ### Unreleased
 
-With `@lambdaorm/base` 6.2.0 and `@lambdaorm/lib` 7.1.2:
+With `@lambdaorm/base` 6.2.0 and `@lambdaorm/lib` 7.1.3:
+
+- **`server.maxStreams`**: the reads in streaming open at once in each worker of a schema (global or per schema; `0`,
+  the default, is no limit). Over it, `429 TooManyRequestsError` with `Retry-After` at once, counted in
+  `data_gateway_throttled_total`. Each stream holds a connection of λORM's pool while it lasts: without a limit, the
+  ones over the pool waited for a connection and failed at its connect timeout (10 s in PostgreSQL). Set it below the
+  `max` of the pool (lab TPC-H, `lab/tpch`, S3).
+- **A few reads in streaming with includes no longer block the pool of their schema** (lib 7.1.3): each stream held
+  the connection of its cursor and waited for another one for its includes, so as many streams as connections waited
+  for each other until the connect timeout. In PostgreSQL the includes of a stream now run on the connection of its
+  cursor (core PERFORMANCE.md PF19).
 
 - **A model with `constraints` in its entities can be pushed again**: a second `push` (or `pull`) failed with
   `key not found in constraints`; constraints make no DDL and the comparison with the state leaves them out.

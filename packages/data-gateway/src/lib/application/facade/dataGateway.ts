@@ -9,7 +9,7 @@ import {
 import { ClockPort } from '../ports/output/supportPorts'
 import { OrmSchemaPort } from '../ports/output/ormPorts'
 import { QueryUseCases } from '../usecases/queryUseCases'
-import { rowStreamOf } from '../../domain/runtime/rowStream'
+import { RowStream, rowStreamOf } from '../../domain/runtime/rowStream'
 import { ScriptUseCase } from '../usecases/scriptUseCase'
 import { QueueUseCase } from '../usecases/queueUseCase'
 import { SchemaUseCases, StageUseCases } from '../usecases/schemaUseCases'
@@ -40,8 +40,13 @@ export class DataGateway implements DataGatewayPort {
 		private readonly orm: OrmSchemaPort,
 		private readonly clock: ClockPort,
 		private readonly packageVersion: string,
-		private readonly timeoutMs: number
+		private readonly timeoutMs: number,
+		/** reads in streaming at once (server.maxStreams); 0 = no limit */
+		private readonly maxStreams = 0
 	) {}
+
+	/** the reads in streaming open now: each holds a connection of λORM's pool until it ends */
+	private streams = 0
 
 	private limit<T> (operation: () => Promise<T>): Promise<T> {
 		let timer: ReturnType<typeof setTimeout> | undefined
@@ -66,7 +71,26 @@ export class DataGateway implements DataGatewayPort {
 	public parameters (ctx: RequestContext, request: QueryRequest) { return this.limit(() => this.useCases.queries.parameters(ctx, request)) }
 	public constraints (ctx: RequestContext, request: QueryRequest) { return this.limit(() => this.useCases.queries.constraints(ctx, request)) }
 	public execute (ctx: RequestContext, request: ExecuteRequest) { return this.limit(() => this.useCases.queries.execute(ctx, request)) }
-	public async stream (ctx: RequestContext, request: StreamRequest) { return rowStreamOf(await this.limit(() => this.useCases.queries.stream(ctx, request))) }
+	/**
+	 * Over server.maxStreams, 429 at once (with Retry-After): a stream over the pool would wait for a connection and fail
+	 * at its connect timeout. Its place is free when it ends, fails or is cancelled.
+	 */
+	public async stream (ctx: RequestContext, request: StreamRequest): Promise<RowStream> {
+		if (this.maxStreams > 0 && this.streams >= this.maxStreams) throw tooManyStreams(this.maxStreams)
+		this.streams++
+		let held = true
+		const release = () => {
+			if (!held) return
+			held = false
+			this.streams--
+		}
+		try {
+			return counted(rowStreamOf(await this.limit(() => this.useCases.queries.stream(ctx, request))), release)
+		} catch (error) {
+			release()
+			throw error
+		}
+	}
 	public executeScript (ctx: RequestContext, request: ScriptRequest) { return this.limit(() => this.useCases.script.execute(ctx, request)) }
 	public executeQueued (ctx: RequestContext, request: QueuedRequest) { return this.limit(() => this.useCases.queue.execute(ctx, request)) }
 	public async approval (ctx: RequestContext, id: string) {
@@ -128,3 +152,24 @@ export class DataGateway implements DataGatewayPort {
 	public stageExport (ctx: RequestContext, stage: string) { return this.limit(() => this.useCases.stages.export(ctx, stage)) }
 	public stageImport (ctx: RequestContext, stage: string, data: unknown) { return this.limit(() => this.useCases.stages.import(ctx, stage, data)) }
 }
+
+const tooManyStreams = (max: number): GatewayError =>
+	new GatewayError(429, 'TooManyRequestsError', `the schema has ${max} reads in streaming open (server.maxStreams): retry later`)
+
+/** a RowStream that calls release once: at its end, its error or its cancel */
+const counted = (stream: RowStream, release: () => void): RowStream => ({
+	next: async () => {
+		try {
+			const batch = await stream.next()
+			if (!batch) release()
+			return batch
+		} catch (error) {
+			release()
+			throw error
+		}
+	},
+	cancel: async () => {
+		release()
+		await stream.cancel()
+	}
+})

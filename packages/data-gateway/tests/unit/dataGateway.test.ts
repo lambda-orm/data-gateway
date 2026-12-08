@@ -137,3 +137,49 @@ describe('schema and stages', () => {
 		expect(await gateway.health()).toMatchObject({ message: 'OK', uptime: 42 })
 	})
 })
+
+describe('stream: server.maxStreams (lab/tpch, PENDINGS.md E6)', () => {
+	const read = { query: 'Products.map(p => p)', options: { batchSize: 1 } }
+	const rows = (n: number) => Array.from({ length: n }, (_v, i) => ({ id: i }))
+
+	test('over maxStreams, 429 at once; a stream that ends, fails or is cancelled frees its place', async () => {
+		const { gateway, orm } = fakeGateway({ maxStreams: 2 })
+		orm.executeResult = rows(3)
+		const a = await gateway.stream(ctx(ALL), read)
+		const b = await gateway.stream(ctx(ALL), read)
+		await expect(gateway.stream(ctx(ALL), read)).rejects.toMatchObject({ status: 429, name: 'TooManyRequestsError' })
+		// a ends: its place is free
+		while (await a.next());
+		const c = await gateway.stream(ctx(ALL), read)
+		await expect(gateway.stream(ctx(ALL), read)).rejects.toMatchObject({ status: 429 })
+		// b is cancelled (the client left); twice frees one place
+		await b.cancel()
+		await b.cancel()
+		const d = await gateway.stream(ctx(ALL), read)
+		await expect(gateway.stream(ctx(ALL), read)).rejects.toMatchObject({ status: 429 })
+		await c.cancel()
+		await d.cancel()
+		// a stream that fails frees it too
+		orm.executeResult = new Error('the database left')
+		const e = await gateway.stream(ctx(ALL), read)
+		await expect(e.next()).rejects.toThrow('the database left')
+		orm.executeResult = rows(1)
+		const f = await gateway.stream(ctx(ALL), read)
+		const g = await gateway.stream(ctx(ALL), read)
+		await f.cancel()
+		await g.cancel()
+	})
+
+	test('a stream refused before it opens (a write) doesn\'t keep its place', async () => {
+		const { gateway } = fakeGateway({ maxStreams: 1 })
+		await expect(gateway.stream(ctx(ALL), { query: 'Products.delete()' })).rejects.toMatchObject({ status: 422 })
+		const a = await gateway.stream(ctx(ALL), read)
+		await a.cancel()
+	})
+
+	test('0, the default, has no limit', async () => {
+		const { gateway } = fakeGateway()
+		const open = await Promise.all(Array.from({ length: 20 }, () => gateway.stream(ctx(ALL), read)))
+		await Promise.all(open.map(s => s.cancel()))
+	})
+})

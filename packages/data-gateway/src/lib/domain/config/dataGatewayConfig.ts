@@ -148,7 +148,7 @@ export interface SchemaOverrides {
 	cache?: CacheConfig
 	/** the limits of its named queries, by name */
 	queries?: Record<string, NamedQueryLimitsConfig>
-	server?: { timeout?: number, maxConcurrent?: number, maxResponseBytes?: number }
+	server?: { timeout?: number, maxConcurrent?: number, maxStreams?: number, maxResponseBytes?: number }
 	runtime?: { mode?: RuntimeMode, maxMemoryMb?: number, checkConnections?: boolean, workers?: number }
 }
 
@@ -202,6 +202,12 @@ export interface ServerConfig {
 	requestBodySize: string
 	/** Operations in flight per schema; over it 429. 0 = no limit */
 	maxConcurrent: number
+	/**
+	 * Reads in streaming at once per λORM of a schema (each worker); over it 429. Each one holds a connection of the pool
+	 * while it lasts (its cursor, and more for its includes): below the pool's max, the ones over it are refused at once
+	 * instead of waiting for a connection and failing at its connect timeout. 0 = no limit
+	 */
+	maxStreams: number
 	/** Bytes of a serialized result; over it 413. 0 = no limit */
 	maxResponseBytes: number
 	/** The answers of http and management, compressed (br or gzip, as the client accepts) from `threshold` bytes */

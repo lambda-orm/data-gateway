@@ -69,7 +69,7 @@ export interface SchemaSettings {
 	stateFile?: string
 	/** where the state of the gateway lives (docs/GATEWAY_STATE.md): the writes that wait */
 	state?: StateSource
-	server: { timeout: number, maxConcurrent: number, maxResponseBytes: number }
+	server: { timeout: number, maxConcurrent: number, maxStreams: number, maxResponseBytes: number }
 	runtime: { mode: RuntimeMode, maxMemoryMb: number, checkConnections: boolean, workers: number }
 	/** the view of a caller without one (orm.schemas[].view) */
 	view?: string
@@ -108,6 +108,7 @@ export const effectiveSettings = (config: DataGatewayConfig, schema: SchemaDescr
 		server: {
 			timeout: o.server?.timeout ?? config.server.timeout,
 			maxConcurrent: o.server?.maxConcurrent ?? config.server.maxConcurrent,
+			maxStreams: o.server?.maxStreams ?? config.server.maxStreams,
 			maxResponseBytes: o.server?.maxResponseBytes ?? config.server.maxResponseBytes
 		},
 		runtime: {

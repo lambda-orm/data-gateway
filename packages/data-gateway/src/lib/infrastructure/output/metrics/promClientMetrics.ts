@@ -62,7 +62,7 @@ export class PromClientMetrics implements MetricsPort {
 		})
 		this.throttledTotal = new promClient.Counter({
 			name: 'data_gateway_throttled_total',
-			help: 'Operations refused with 429 by server.maxConcurrent',
+			help: 'Operations refused with 429 by server.maxConcurrent or server.maxStreams',
 			labelNames: ['schema', 'transport'],
 			registers
 		})

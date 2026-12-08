@@ -60,6 +60,7 @@ export class ConfigReader {
 				timeout: this.int(raw.server?.timeout, 120000, 'server.timeout', 1),
 				requestBodySize: this.str(raw.server?.requestBodySize, '14MB'),
 				maxConcurrent: this.int(raw.server?.maxConcurrent, 64, 'server.maxConcurrent', 0),
+				maxStreams: this.int(raw.server?.maxStreams, 0, 'server.maxStreams', 0),
 				maxResponseBytes: this.size(raw.server?.maxResponseBytes, 256 * 1024 ** 2, 'server.maxResponseBytes'),
 				compression: {
 					enabled: this.bool(raw.server?.compression?.enabled, true, 'server.compression.enabled'),
@@ -243,6 +244,7 @@ export class ConfigReader {
 			schema.server = {}
 			if (entry.server.timeout !== undefined) schema.server.timeout = this.int(entry.server.timeout, 120000, `${key}.server.timeout`, 1)
 			if (entry.server.maxConcurrent !== undefined) schema.server.maxConcurrent = this.int(entry.server.maxConcurrent, 64, `${key}.server.maxConcurrent`, 0)
+			if (entry.server.maxStreams !== undefined) schema.server.maxStreams = this.int(entry.server.maxStreams, 0, `${key}.server.maxStreams`, 0)
 			if (entry.server.maxResponseBytes !== undefined) schema.server.maxResponseBytes = this.size(entry.server.maxResponseBytes, 0, `${key}.server.maxResponseBytes`)
 		}
 		if (isObject(entry.runtime)) {

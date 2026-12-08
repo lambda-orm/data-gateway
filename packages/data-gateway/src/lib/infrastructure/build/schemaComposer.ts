@@ -154,7 +154,7 @@ export const composeSchema = async (input: SchemaCompositionInput, deps: { logge
 		named,
 		approvals,
 		files: filesOf(input, deps.clock, (ctx, entity) => schemaUseCases.entity(ctx, entity).then((e: any) => (e?.properties ?? []).map((p: any) => p.name)), (ctx, query, data) => queries.execute(ctx, { query, data }))
-	}, orm, deps.clock, input.version, settings.server.timeout)
+	}, orm, deps.clock, input.version, settings.server.timeout, settings.server.maxStreams)
 	const outbox = new LambdaOrmOutboxAdapter(orm.orm)
 	const commands = new CommandUseCases(orm, auditor, outbox, approvals)
 	const dispatcher = primary ? outboxDispatcher(input, orm, outbox, logger, deps.metrics) : undefined

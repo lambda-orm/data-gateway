@@ -138,7 +138,7 @@ const DOMAIN_VIEWS = new DomainViews()
  * A facade on a fake λORM. scoped: as a schema serves it, with the scope of each request (its role, its stage, what its
  * role of λORM reads and writes: TEST_ACCESS of the users of ownRoles)
  */
-export const fakeGateway = (options: { scripts?: Partial<ScriptSettings>, timeoutMs?: number, includeData?: boolean, auditEnabled?: boolean, queue?: FakeQueue | null, queryLimits?: Record<string, { maxRows?: number, timeoutMs?: number }>, scoped?: boolean } = {}): GatewayFixture => {
+export const fakeGateway = (options: { scripts?: Partial<ScriptSettings>, timeoutMs?: number, includeData?: boolean, auditEnabled?: boolean, queue?: FakeQueue | null, queryLimits?: Record<string, { maxRows?: number, timeoutMs?: number }>, scoped?: boolean, maxStreams?: number } = {}): GatewayFixture => {
 	const orm = new FakeOrm()
 	const audit = new MemoryAudit()
 	const clock = new FixedClock()
@@ -156,7 +156,7 @@ export const fakeGateway = (options: { scripts?: Partial<ScriptSettings>, timeou
 		schema: new SchemaUseCases(orm, views),
 		stages: new StageUseCases(orm, auditor),
 		named: new NamedQueryUseCases(orm, queries, options.queryLimits ?? {})
-	}, orm, clock, '9.9.9', options.timeoutMs ?? 5000)
+	}, orm, clock, '9.9.9', options.timeoutMs ?? 5000, options.maxStreams ?? 0)
 	const served = options.scoped ? scopedGateway(gateway, new ScopeResolver(() => ({ path: '', stages: ['default'], accessOf: TEST_ACCESS }))) as DataGateway : gateway
 	return { gateway: served, orm, audit, queue: queue ?? new FakeQueue(), queueOutcomes }
 }

@@ -12,7 +12,7 @@ describe('config reader', () => {
 		expect(config).toMatchObject({
 			orm: { workspacePath: '/workspace', schemas: [] },
 			server: {
-				timeout: 120000, requestBodySize: '14MB', maxConcurrent: 64, maxResponseBytes: 268435456,
+				timeout: 120000, requestBodySize: '14MB', maxConcurrent: 64, maxStreams: 0, maxResponseBytes: 268435456,
 				compression: { enabled: true, threshold: 8192 }, keepAliveTimeout: 65000, headersTimeout: 66000
 			},
 			logger: { adapter: 'console', level: 'info' },
@@ -213,14 +213,14 @@ describe('config reader', () => {
 				orm: {
 					workspacePath: '/w',
 					schemas: [
-						{ path: '/iot/v1/', env: { DB: 'x', MISSING: undefined }, transports: ['http'], server: { maxConcurrent: '4', maxResponseBytes: '1MB' }, runtime: { mode: 'process' }, mcp: { maxRows: 10 }, scripts: { enabled: 'true' } },
+						{ path: '/iot/v1/', env: { DB: 'x', MISSING: undefined }, transports: ['http'], server: { maxConcurrent: '4', maxStreams: '6', maxResponseBytes: '1MB' }, runtime: { mode: 'process' }, mcp: { maxRows: 10 }, scripts: { enabled: 'true' } },
 						{ path: 'accounts/v1', workspace: '/mnt/accounts', authentication: { adapter: 'local', type: 'bearer' } }
 					]
 				}
 			})
 			expect(issues).toEqual([])
 			expect(config?.orm.schemas[0]).toEqual({
-				path: 'iot/v1', env: { DB: 'x' }, transports: ['http'], server: { maxConcurrent: 4, maxResponseBytes: 1048576 },
+				path: 'iot/v1', env: { DB: 'x' }, transports: ['http'], server: { maxConcurrent: 4, maxStreams: 6, maxResponseBytes: 1048576 },
 				runtime: { mode: 'process' }, mcp: { maxRows: 10 }, scripts: { enabled: true }
 			})
 			expect(config?.orm.schemas[1]).toMatchObject({ path: 'accounts/v1', workspace: '/mnt/accounts', authentication: { adapter: 'local', type: 'bearer' } })
