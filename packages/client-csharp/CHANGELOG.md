@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.5.0 (2026-12-08)
 
 - `StreamBatchesAsync` / `StreamAsync<T>`: a read in streaming (Data Gateway ≥ 8.2), an `IAsyncEnumerable` of its
   batches (or rows) as the gateway reads them, over REST (`POST /execute` with `Accept: application/x-ndjson`) and

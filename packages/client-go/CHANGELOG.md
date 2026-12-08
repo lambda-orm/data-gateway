@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.5.0 (2026-12-08)
 
 - `Stream`: a read in streaming (Data Gateway ≥ 8.2), its rows a batch at a time as the gateway reads them, over REST
   (`POST /execute` with `Accept: application/x-ndjson`) and WebSocket (`query.stream`); `Close` before its end stops

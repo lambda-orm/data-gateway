@@ -16,7 +16,7 @@ import (
 )
 
 // Version of dgw: set at build time (-ldflags "-X github.com/lambda-orm/data-gateway-cli/internal/cli.Version=…")
-var Version = "0.1.1"
+var Version = "0.2.0"
 
 // app is the state of one run of dgw: its flags, its streams and its connection
 type app struct {

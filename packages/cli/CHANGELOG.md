@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.0 (2026-12-08)
 
 - `dgw stream <query>` (`st`): a read in streaming (Data Gateway ≥ 8.2, the Go client's `Stream`), its rows written
   as the gateway reads them, one per line with `-o ndjson` (its default) or `raw`; `json`, `yaml` and `table` wait for

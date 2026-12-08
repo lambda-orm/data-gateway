@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.5.0 (2026-12-08)
 
 - `Client::stream` → `RowStream`: a read in streaming (Data Gateway ≥ 8.2), its rows a batch at a time
   (`next_batch`, `next_batch_as::<T>`) as the gateway reads them, over REST (`POST /execute` with
