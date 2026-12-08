@@ -4,6 +4,16 @@ All notable changes to this project will be documented in this file.
 
 ## Versions
 
+### Unreleased
+
+With `@lambdaorm/base` 6.2.0 and `@lambdaorm/lib` 7.1.2:
+
+- **A model with `constraints` in its entities can be pushed again**: a second `push` (or `pull`) failed with
+  `key not found in constraints`; constraints make no DDL and the comparison with the state leaves them out.
+- **The mapping of an entity follows the whole chain of the domain**: an abstract in between (`Brands` extends
+  `Catalog`, which extends `Audited`) no longer needs an entity, even an empty one, in the mapping for `Brands` to get
+  the columns of `Audited`.
+
 ### 8.2.1 (2026-12-07)
 
 - **A worker that doesn't stop in its grace is named**: the gateway's stop gives each worker `server.timeout` to finish
