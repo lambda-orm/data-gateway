@@ -1,0 +1,38 @@
+# The Data Gateway on the TPC-H lab (compose.yaml, profile ide): the schema tpch (workspace/tpch/lambdaORM.yaml) on the
+# database of one scale factor (TPCH_SF: 1 by default; 0_1 or 10), read only by habit: it is the lab's data. Without
+# authentication (adapter none): a local lab on 127.0.0.1. With its observability (observability/). http 19890, mcpHttp 19891, management (the IDE) 19892,
+# webSocket 19893.
+orm:
+  workspacePath: /repo/lab/tpch/workspace
+  schemas:
+    - path: tpch
+      env:
+        ORM_TPCH_CNX: '{"host":"127.0.0.1","port":55440,"user":"tpch","password":"tpch-lab-postgres","database":"tpch_sf${TPCH_SF}","max":10,"application_name":"tpch-lab-gateway"}'
+      # a read of orders with their lines is millions of rows: in streaming (Accept: application/x-ndjson), up to
+      # half the pool at once
+      server: { maxStreams: 5 }
+authentication:
+  adapter: none
+rateLimit: { max: 0 }
+logger: { level: info }
+# its traces and its logs by OTLP to the collector of the lab, then Tempo and Loki; its metrics, the /metrics of http
+# (19890) that Prometheus scrapes. Grafana: http://127.0.0.1:19400 (compose.yaml, profile ide)
+observability:
+  serviceName: tpch-lab-data-gateway
+  exporter: { type: otlp, endpoint: http://127.0.0.1:19418 }
+  traces:
+    enabled: true
+    sampler: { ratio: 1, parentBased: true }
+  logs:
+    adapters: [{ type: opentelemetry }]
+  explore:
+    grafana: http://127.0.0.1:19400
+    tempo: tempo
+    prometheus: prometheus
+    loki: loki
+transports:
+  http: { port: 19890, host: 127.0.0.1 }
+  mcpHttp: { port: 19891, host: 127.0.0.1 }
+  webSocket: { port: 19893, host: 127.0.0.1 }
+  # the API of the IDE (data-gateway-ide)
+  management: { port: 19892, host: 127.0.0.1, trustedProxies: [ 127.0.0.1 ] }

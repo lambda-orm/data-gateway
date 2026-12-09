@@ -39,6 +39,30 @@ Las opciones de `npm run stress --`:
 usan ese λORM en vez del de npm, y el reporte dice cuál (versión, ruta, commit). Sirve para medir un cambio de λORM antes
 de publicarlo, contra la versión de npm en la misma máquina y la misma hora.
 
+## El gateway, el IDE y la observabilidad
+
+Para mirar los datos del lab con la Data Gateway y su IDE (desde el fuente de este repositorio, como `lab/ilusor`):
+
+```bash
+npm run ide              # perfil ide de compose.yaml: Postgres, el gateway, el IDE y la observabilidad
+TPCH_SF=10 npm run ide   # sobre tpch_sf10 (por defecto tpch_sf1; también 0_1)
+npm run ide:stop         # baja el gateway y el IDE (Postgres y la observabilidad siguen)
+npm run down             # baja todo (los datos quedan en los volúmenes)
+```
+
+| Qué | Dónde |
+| --- | --- |
+| IDE | http://127.0.0.1:18398 (conexión `http://127.0.0.1:19892`, ya configurada) |
+| Gateway | http `http://127.0.0.1:19890/tpch`, MCP `:19891/tpch/mcp`, WebSocket `ws://127.0.0.1:19893/tpch` |
+| Grafana | http://127.0.0.1:19400, dashboard `tpch lab`: el gateway, λORM, su pool y Postgres; trazas en Tempo y logs en Loki |
+| Prometheus | http://127.0.0.1:19490 (el `/metrics` del gateway y `postgres_exporter` en 19487, todas las bases) |
+
+Sin autenticación (`adapter: none`): es un lab local en 127.0.0.1. El schema `tpch` tiene `server.maxStreams: 5`
+(la mitad del pool): una lectura de pedidos con sus líneas son millones de filas, va en streaming
+(`Accept: application/x-ndjson`). La configuración está en `data-gateway.config.yaml` y la observabilidad en
+`observability/` (la de `lab/ilusor` con otros puertos). No correr `npm run stress` con el gateway en uso: las medidas
+comparan corridas con la máquina quieta.
+
 ## Qué mide
 
 Cada medida corre en un **proceso propio** (`stress/worker.ts`, `--max-old-space-size=4096 --expose-gc`): calienta la
@@ -84,7 +108,8 @@ si sube más de 20 MB o 20 %. En medidas de pocos segundos es ruido (el GC): mir
 
 | Archivo | Qué es |
 | --- | --- |
-| `compose.yaml` | Postgres 17 afinado (`shared_buffers` 2 GB, `work_mem` 64 MB, …), `data/csv` montado en `/tpch` |
+| `compose.yaml` | Postgres 17 afinado (`shared_buffers` 2 GB, `work_mem` 64 MB, …), `data/csv` montado en `/tpch`; con el perfil `ide`, el gateway, el IDE y la observabilidad |
+| `data-gateway.config.yaml`, `observability/` | El gateway sobre el lab y su observabilidad (Prometheus, el collector OTLP, Tempo, Loki, Grafana) |
 | `data/sql/schema.sql`, `indexes.sql` | Las 8 tablas de TPC-H sin claves; las claves, FK e índices después de la carga |
 | `data/scripts/setup.ts` | DuckDB `dbgen` → CSV → `COPY` del servidor → índices → `VACUUM ANALYZE` → verificar → marca `lab_tpch` |
 | `data/scripts/verify.ts` | Las filas de cada tabla contra las de TPC-H (`npm run verify -- --sf 10`) |

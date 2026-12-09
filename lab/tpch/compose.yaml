@@ -3,6 +3,11 @@
 #   npm run up               (Postgres)
 #   npm run setup:tpch       (SF=1; `-- --sf 10` for SF=10: ~11 GB of CSV, ~25 GB in Postgres)
 #   npm run down             (keeps the databases: the volume; `down -v` drops them)
+#   npm run ide              (profile ide: the Data Gateway and its IDE from the source, on TPCH_SF, 1 by default;
+#                            the IDE at http://127.0.0.1:18398, the gateway at http://127.0.0.1:19890/tpch; with
+#                            its observability, observability/: Grafana at http://127.0.0.1:19400, dashboard
+#                            "tpch lab", Prometheus 19490, postgres_exporter 19487, the OTLP collector 19418,
+#                            Tempo 19420, Loki 19410)
 # 127.0.0.1:55440, user tpch / tpch-lab-postgres (fixed: a local lab). Resources fixed, so that runs compare.
 services:
   postgres:
@@ -35,5 +40,100 @@ services:
       - postgres:/var/lib/postgresql/data
       - ./data/csv:/tpch:ro
     healthcheck: { test: "pg_isready -U tpch -d tpch", interval: 2s, retries: 60 }
+  # ─── profile ide: the gateway from src/ (tsx) and its IDE, on the network of the host (127.0.0.1 is the host's) ───
+  data-gateway:
+    profiles: [ide]
+    image: node:24-bookworm-slim
+    network_mode: host
+    # as the owner of the source: what it writes (the state, the build of the IDE) stays the user's
+    user: "${LAB_UID:-1000}:${LAB_GID:-1000}"
+    volumes: ["../..:/repo"]
+    working_dir: /repo/packages/data-gateway
+    command: ["npx", "tsx", "src/lib/index.ts"]
+    environment:
+      HOME: /tmp
+      TPCH_SF: ${TPCH_SF:-1}
+      DATA_GATEWAY_CONFIG_PATH: /repo/lab/tpch/data-gateway.config.yaml
+    depends_on: { postgres: { condition: service_healthy } }
+  # the IDE: ui and the app built from their source when it starts, then its server on 18398, the proxy to the
+  # management of the gateway
+  data-gateway-ide:
+    profiles: [ide]
+    image: node:24-bookworm-slim
+    network_mode: host
+    user: "${LAB_UID:-1000}:${LAB_GID:-1000}"
+    volumes: ["../..:/repo"]
+    working_dir: /repo/packages/ide
+    command: ["sh", "-c", "cd ../ui && npm run build --silent && cd ../ide && npm run build --silent && exec node server/server.mjs"]
+    environment:
+      HOME: /tmp
+      PORT: "18398"
+      HOST: 127.0.0.1
+      DATA_GATEWAY_IDE_TARGETS: http://127.0.0.1:19892
+  # ─── profile ide, observability (observability/): on the network of the host, on 127.0.0.1 ───
+  prometheus:
+    profiles: [ide]
+    image: prom/prometheus:v3.1.0
+    network_mode: host
+    command: ["--config.file=/etc/prometheus/prometheus.yml", "--web.listen-address=127.0.0.1:19490", "--storage.tsdb.retention.time=7d"]
+    volumes:
+      - ./observability/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus:/prometheus
+  # the metrics of the Postgres of the lab (all its databases)
+  postgres-exporter:
+    profiles: [ide]
+    image: quay.io/prometheuscommunity/postgres-exporter:v0.21.1
+    network_mode: host
+    environment:
+      DATA_SOURCE_URI: 127.0.0.1:55440/tpch?sslmode=disable
+      DATA_SOURCE_USER: tpch
+      DATA_SOURCE_PASS: tpch-lab-postgres
+    command: ["--web.listen-address=127.0.0.1:19487", "--auto-discover-databases"]
+  otel-collector:
+    profiles: [ide]
+    image: otel/opentelemetry-collector-contrib:0.118.0
+    network_mode: host
+    command: ["--config=/etc/otelcol/config.yaml"]
+    volumes:
+      - ./observability/otel-collector.yaml:/etc/otelcol/config.yaml:ro
+  tempo:
+    profiles: [ide]
+    image: grafana/tempo:2.6.1
+    network_mode: host
+    user: "0"
+    command: ["-config.file=/etc/tempo.yaml"]
+    volumes:
+      - ./observability/tempo.yaml:/etc/tempo.yaml:ro
+      - tempo:/var/tempo
+  loki:
+    profiles: [ide]
+    image: grafana/loki:3.3.2
+    network_mode: host
+    user: "0"
+    command: ["-config.file=/etc/loki/config.yaml"]
+    volumes:
+      - ./observability/loki.yaml:/etc/loki/config.yaml:ro
+      - loki:/loki
+  grafana:
+    profiles: [ide]
+    image: grafana/grafana:11.4.0
+    network_mode: host
+    environment:
+      GF_SERVER_HTTP_ADDR: 127.0.0.1
+      GF_SERVER_HTTP_PORT: "19400"
+      # a lab on 127.0.0.1: no login, everyone admin
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Admin
+      GF_AUTH_DISABLE_LOGIN_FORM: "true"
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/tpch-lab.json
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+    volumes:
+      - ./observability/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./observability/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana:/var/lib/grafana
 volumes:
   postgres:
+  prometheus:
+  tempo:
+  loki:
+  grafana:
