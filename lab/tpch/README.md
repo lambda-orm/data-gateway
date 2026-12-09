@@ -41,7 +41,7 @@ de publicarlo, contra la versión de npm en la misma máquina y la misma hora.
 
 ## El gateway, el IDE y la observabilidad
 
-Para mirar los datos del lab con la Data Gateway y su IDE (desde el fuente de este repositorio, como `lab/ilusor`):
+Para mirar los datos del lab con la Data Gateway y su IDE (desde el fuente de este repositorio, como `lab/ilusor`). Todos los accesos (direcciones, puertos, la base, Grafana) están en [DEPLOY.md](DEPLOY.md):
 
 ```bash
 npm run ide              # perfil ide de compose.yaml: Postgres, el gateway, el IDE y la observabilidad
