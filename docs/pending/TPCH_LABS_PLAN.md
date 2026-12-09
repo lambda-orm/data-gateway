@@ -12,8 +12,8 @@
   core. F1 (la base, SF=0,1 / 1 / 10) y F4 (S1–S4, telemetría, reporte) están hechos; ver su
   [README](../../lab/tpch/README.md). La primera corrida completa en SF=10 (2026-12-08, lib 7.1.1, 54 min) está en
   [`lab/tpch/reports/RESULT_2026-12-08_lib-7.1.1.md`](../../lab/tpch/reports/RESULT_2026-12-08_lib-7.1.1.md), con su
-  lectura. F6: los hallazgos están en core `docs/roadmap/PERFORMANCE.md` (§2.6, PF19, PF20; rama
-  `bugfix/stream-pool-deadlock`). El lab puede usar λORM del fuente (`TPCH_LAMBDAORM_PATH`) para medir un cambio antes de
+  lectura. F6: los hallazgos están en core `docs/roadmap/PERFORMANCE.md` (§2.6, PF19, PF20); PF19 salió en
+  `@lambdaorm/lib` 7.1.3. El lab puede usar λORM del fuente (`TPCH_LAMBDAORM_PATH`) para medir un cambio antes de
   publicarlo.
 - **Lab 1:** sin empezar; la ubicación de §1 sigue abierta (con el Lab 2 acá, puede ir también en `lab/tpch`, sobre la
   misma base SF=1).
@@ -22,9 +22,9 @@
      piden otra con un `acquire` que espera. Con 10 streams (el pool por defecto) se bloquean todos hasta el timeout;
      con 8 fallan 6. Afecta a la gateway: unos pocos NDJSON con includes bloquean el pool del schema. Es lo más
      urgente: correr las includes en la conexión del cursor en PostgreSQL, y no esperar una segunda conexión mientras
-     se retiene la del cursor en los otros motores. **Hecho** en core (PF19, rama `bugfix/stream-pool-deadlock`, sin
-     publicar), medido con el lab (`lab/tpch/reports/RESULT_2026-12-08_s3-stream-pool-fix.md`); lo que le queda a la
-     gateway, en `PENDINGS.md` (E6).
+     se retiene la del cursor en los otros motores. **Hecho** en core (PF19, `@lambdaorm/lib` 7.1.3), medido con el
+     lab desde el fuente y desde npm (`lab/tpch/reports/RESULT_2026-12-09_lib-7.1.3.md`). En la gateway, lib 7.1.3 y
+     `server.maxStreams` (`PENDINGS.md` E6, hecho).
   2. `JSON.stringify` es la mitad del tiempo de un stream; las fechas `date` salen como `Date` (ISO con hora). Que
      salgan como `"YYYY-MM-DD"` sería más barato y más correcto.
   3. Un proceso se satura en ~18 000 pedidos/s con includes a partir de 4 streams (el hilo principal).

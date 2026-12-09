@@ -72,7 +72,9 @@ si sube más de 20 MB o 20 %. En medidas de pocos segundos es ruido (el GC): mir
   include corre en la conexión del cursor
   ([RESULT_2026-12-08_s3-stream-pool-fix.md](reports/RESULT_2026-12-08_s3-stream-pool-fix.md)): con más streams que
   conexiones, los que sobran esperan y fallan a los 10 s del `connectionTimeoutMillis` del pool. S3 lo mide con pool 10
-  y con 3·N.
+  y con 3·N. El arreglo salió en lib 7.1.3, la del lab
+  ([RESULT_2026-12-09_lib-7.1.3.md](reports/RESULT_2026-12-09_lib-7.1.3.md)); la gateway limita los streams a la vez
+  con `server.maxStreams`.
 - Las fechas `date` salen como `"1996-03-13T00:00:00.000Z"` y `numeric` como número (los parsers de λORM).
 - Los resultados en crudo (`results/`) y las salidas (`out/`, se borran después de medirlas) no van a git; los CSV de
   DuckDB (`data/csv/`) se borran después de la carga (`--keep-csv` los deja).
