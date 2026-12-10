@@ -129,7 +129,15 @@ func (a *app) runStage(spec stageCommandSpec) func(*cobra.Command, []string) err
 			a.warn("saved in " + job.File + " of the workspace")
 		}
 		if job.Status == "failed" && job.Error != nil {
-			return &failedError{fmt.Sprintf("%s failed (%s): %s: %s", job.Command, job.ID, job.Error.Name, job.Error.Message)}
+			return failedJob(job)
+		}
+		// without an output asked for, what it did in words; with one (-o json…), its result as the gateway gave it
+		if text, ok := humanResult(job); ok && p.format == "" {
+			_, err := fmt.Fprint(a.stdout, text)
+			if err == nil && spec.done != nil {
+				return spec.done(job)
+			}
+			return err
 		}
 		if err := p.print(job.Result); err != nil {
 			return err

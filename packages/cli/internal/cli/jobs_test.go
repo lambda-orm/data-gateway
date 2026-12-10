@@ -54,7 +54,8 @@ func newFakeJobs(t *testing.T) *fakeJobs {
 		if r.PathValue("id") == "j-fetch" {
 			result = `[{"name":"dev","entities":[{"name":"B"}]}]`
 		}
-		_, _ = w.Write([]byte(`{"id":"` + r.PathValue("id") + `","status":"done","result":` + result + `}`))
+		command := strings.TrimPrefix(r.PathValue("id"), "j-")
+		_, _ = w.Write([]byte(`{"id":"` + r.PathValue("id") + `","schema":"shop","command":"` + command + `","stage":"dev","status":"done","result":` + result + `}`))
 	})
 	f.Server = httptest.NewServer(mux)
 	t.Cleanup(f.Close)
@@ -73,12 +74,16 @@ func TestStageCommands(t *testing.T) {
 	}
 	// --wait: waits for j0, then runs its preview
 	f.busy = 1
-	code, out, errText := run(t, env, "", "push", "--yes", "--wait", "--allow-destructive", "--stage", "dev", "--compact")
+	code, out, errText := run(t, env, "", "push", "--yes", "--wait", "--allow-destructive", "--stage", "dev", "-o", "json", "--compact")
 	if code != 0 || out != `[{"description":"create table A"}]`+"\n" || !strings.Contains(errText, "waiting for j0") {
 		t.Fatalf("wait: %d %q %s", code, out, errText)
 	}
 	if last := f.runs[len(f.runs)-1]; last["previewId"] != "p-push" || last["allowDestructive"] != true {
 		t.Fatalf("run: %v", last)
+	}
+	// without -o: what it did, in words
+	if code, out, _ := run(t, env, "", "push", "--yes"); code != 0 || out != "✓ pushed on the stage dev of shop: 1 sentence run\n  ✓ create table A\n" {
+		t.Fatalf("push in words: %d %q", code, out)
 	}
 	// without a terminal nor --yes: exit 2, nothing run
 	runs := len(f.runs)
@@ -90,7 +95,7 @@ func TestStageCommands(t *testing.T) {
 		t.Fatalf("dry-run: %d %s", code, out)
 	}
 	// fetch with differences: its result and exit 1
-	if code, out, _ := run(t, env, "", "fetch", "--source", "main"); code != 1 || !strings.Contains(out, `"B"`) {
+	if code, out, _ := run(t, env, "", "fetch", "--source", "main"); code != 1 || !strings.Contains(out, "✗ the databases and the schema differ on the stage dev of shop: 1 entity") || !strings.Contains(out, "  B: ") {
 		t.Fatalf("fetch: %d %s", code, out)
 	}
 	if last := f.runs[len(f.runs)-1]; last["source"] != "main" {
