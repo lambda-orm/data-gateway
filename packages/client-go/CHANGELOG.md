@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- The package `admin` (`github.com/lambda-orm/data-gateway/packages/client-go/admin`): the transport management of a
+  gateway, the API of dgw. Its sessions (`Login` with `Basic`, `APIKey` or `Bearer`, which keeps the token and sends it
+  in `X-Data-Gateway-Session`; `Logout`, `Current`, `Sessions`, `Revoke`, `RevokeCredential`), `Me` (`/admin/me`) and
+  `Do` for the other routes of `/admin`. A failure is a `*gateway.Error`; a route the gateway doesn't have yet (501)
+  is `CodeUnsupported`.
+
 ## 0.6.0 (2026-12-10)
 
 - The module is `github.com/lambda-orm/data-gateway/packages/client-go`, in the monorepo, without a mirror: `go get github.com/lambda-orm/data-gateway/packages/client-go@v0.6.0` (its tags are

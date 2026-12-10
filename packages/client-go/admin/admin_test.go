@@ -1,0 +1,136 @@
+package admin
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+
+	gateway "github.com/lambda-orm/data-gateway/packages/client-go"
+)
+
+// a management with one user (modeler / pass) and its sessions
+func fakeManagement(t *testing.T) *httptest.Server {
+	t.Helper()
+	sessions := map[string]bool{}
+	mux := http.NewServeMux()
+	mux.HandleFunc("POST /sessions", func(w http.ResponseWriter, r *http.Request) {
+		user, pass, ok := r.BasicAuth()
+		if (!ok || user != "modeler" || pass != "pass") && r.Header.Get("X-Api-Key") != "key" {
+			w.WriteHeader(401)
+			_, _ = w.Write([]byte(`{"error":"UnauthorizedError","message":"a valid credential is required"}`))
+			return
+		}
+		var body struct {
+			Client ClientInfo `json:"client"`
+		}
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		if body.Client.App != "test" {
+			t.Errorf("the client: %+v", body.Client)
+		}
+		sessions["tok"] = true
+		w.WriteHeader(201)
+		_, _ = w.Write([]byte(`{"id":"s1","token":"tok","credential":"modeler","permissions":["session.admin"],"idleTimeoutMs":1800000}`))
+	})
+	withSession := func(next http.HandlerFunc) http.HandlerFunc {
+		return func(w http.ResponseWriter, r *http.Request) {
+			if !sessions[r.Header.Get(SessionHeader)] {
+				w.WriteHeader(401)
+				_, _ = w.Write([]byte(`{"error":"SessionRequiredError","message":"management needs a session"}`))
+				return
+			}
+			next(w, r)
+		}
+	}
+	mux.HandleFunc("GET /admin/me", withSession(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(`{"name":"modeler"}`))
+	}))
+	mux.HandleFunc("GET /sessions", withSession(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Query().Get("all") != "true" {
+			t.Errorf("all: %s", r.URL.RawQuery)
+		}
+		_, _ = w.Write([]byte(`[{"id":"s1","current":true}]`))
+	}))
+	mux.HandleFunc("DELETE /sessions", withSession(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Query().Get("credential") != "ana" || r.URL.Query().Get("except") != "current" {
+			t.Errorf("revoke: %s", r.URL.RawQuery)
+		}
+		_, _ = w.Write([]byte(`{"revoked":2}`))
+	}))
+	mux.HandleFunc("DELETE /sessions/current", withSession(func(w http.ResponseWriter, r *http.Request) {
+		delete(sessions, r.Header.Get(SessionHeader))
+		w.WriteHeader(204)
+	}))
+	mux.HandleFunc("GET /admin/workspaces/{path}/commands", withSession(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(501)
+		_, _ = w.Write([]byte(`{"error":"NotImplementedError","message":"not done yet"}`))
+	}))
+	server := httptest.NewServer(mux)
+	t.Cleanup(server.Close)
+	return server
+}
+
+func TestSessions(t *testing.T) {
+	ctx := context.Background()
+	server := fakeManagement(t)
+	c, err := New(server.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.Me(ctx); !gateway.IsCode(err, gateway.CodeUnauthorized) {
+		t.Fatalf("without a session: %v", err)
+	}
+	if _, err := c.Login(ctx, Basic("modeler", "bad"), ClientInfo{App: "test"}); !gateway.IsCode(err, gateway.CodeUnauthorized) {
+		t.Fatalf("a wrong password: %v", err)
+	}
+	login, err := c.Login(ctx, Basic("modeler", "pass"), ClientInfo{App: "test"})
+	if err != nil || login.Token != "tok" || c.Session() != "tok" {
+		t.Fatalf("login: %+v %v", login, err)
+	}
+	me, err := c.Me(ctx)
+	if err != nil || string(me) != `{"name":"modeler"}` {
+		t.Fatalf("me: %s %v", me, err)
+	}
+	if list, err := c.Sessions(ctx, true); err != nil || string(list) != `[{"id":"s1","current":true}]` {
+		t.Fatalf("sessions: %s %v", list, err)
+	}
+	if n, err := c.RevokeCredential(ctx, "ana", true); err != nil || n != 2 {
+		t.Fatalf("revoke: %d %v", n, err)
+	}
+	err = c.Do(ctx, "GET", "/admin/workspaces/northwind/commands", nil, nil)
+	var gw *gateway.Error
+	if !errors.As(err, &gw) || gw.Code != gateway.CodeUnsupported || gw.Name != "NotImplementedError" || gw.Status != 501 {
+		t.Fatalf("a route not done: %v", err)
+	}
+	if err := c.Logout(ctx); err != nil || c.Session() != "" {
+		t.Fatalf("logout: %v", err)
+	}
+	// a session already open, by its token
+	other, _ := New(server.URL, WithSession("tok"))
+	if _, err := other.Me(ctx); !gateway.IsCode(err, gateway.CodeUnauthorized) {
+		t.Fatalf("after logout: %v", err)
+	}
+	if _, err := c.Login(ctx, APIKey("key", ""), ClientInfo{App: "test"}); err != nil {
+		t.Fatalf("login with a key: %v", err)
+	}
+}
+
+func TestURL(t *testing.T) {
+	for _, bad := range []string{"ws://host:1", "host:1", "http://user:pass@host:1", "http://host:1?apiKey=x"} {
+		if _, err := New(bad); !gateway.IsCode(err, gateway.CodeInvalid) {
+			t.Errorf("%s: %v", bad, err)
+		}
+	}
+	if _, err := New("http://localhost:9090/admin-base/"); err != nil {
+		t.Error(err)
+	}
+}
+
+func TestNoConnection(t *testing.T) {
+	c, _ := New("http://127.0.0.1:1")
+	if _, err := c.Login(context.Background(), Bearer("x"), ClientInfo{}); !gateway.IsCode(err, gateway.CodeTransport) {
+		t.Fatalf("refused: %v", err)
+	}
+}
