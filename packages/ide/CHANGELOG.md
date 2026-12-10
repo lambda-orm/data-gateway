@@ -1,5 +1,10 @@
 # Changelog
 
+### Unreleased
+
+- **The healthcheck of the image follows `PORT`**: it asked `127.0.0.1:8080` even when the server listened on another
+  port, so a container with `PORT` set was `unhealthy` while it served (lab two-gateways, `PORT=19560`).
+
 ### 1.13.1 (2026-12-10)
 
 - **A large result no longer weighs down the page**: the tree of a result draws the children of a node only while it
