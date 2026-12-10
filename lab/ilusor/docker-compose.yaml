@@ -24,7 +24,7 @@ services:
   data-gateway:
     <<: *source
     container_name: ilusor-lab-data-gateway
-    working_dir: /repo/packages/data-gateway
+    working_dir: /repo/packages/data-gateway-node
     command: ["npx", "tsx", "src/lib/index.ts"]
     env_file:
       - ${ILUSOR_CLOUD_ENV:-../../../../../ilusor/dev/cloud/.env}

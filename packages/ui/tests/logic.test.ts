@@ -84,6 +84,24 @@ describe('workbench controller', () => {
 		expect((await wb.run('executeScript'))!.value).toBe(7)
 	})
 
+	test('the previous result goes when a run starts; clearResults lets go of every result kept', async () => {
+		const api = new FakeApi()
+		const wb = new WorkbenchController(api, undefined)
+		await wb.selectSchema('northwind/v1')
+		wb.update({ query: 'Products' })
+		await wb.run('execute')
+		expect(wb.lastExecution()).toMatchObject({ ok: true })
+		let during: unknown = 'not seen'
+		const unsubscribe = wb.subscribe(() => { if (wb.getState().running === 'execute') during = wb.lastExecution() })
+		await wb.run('execute')
+		unsubscribe()
+		expect(during).toBeUndefined()
+		expect(wb.hasResults()).toBe(true)
+		wb.clearResults()
+		expect(wb.hasResults()).toBe(false)
+		expect(wb.getState()).toMatchObject({ result: undefined, inspection: undefined, executions: {} })
+	})
+
 	test('errors are results: λORM errors, invalid data, no topic', async () => {
 		const wb = new WorkbenchController(new FakeApi(), undefined)
 		await wb.selectSchema('northwind/v1')

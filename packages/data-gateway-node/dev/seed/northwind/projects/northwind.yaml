@@ -1,0 +1,12 @@
+name: Northwind
+content:
+- name: categoryByName
+  type: query
+  signature: Northwind.categoryByName(name:string)
+  description: a category by its name
+  body: Categories.filter(p => p.name == name).map(p => [p.id, p.name])
+- name: customersOf
+  type: query
+  signature: Northwind.customersOf(country:string)
+  description: the customers of a country, by their id
+  body: Customers.filter(p => p.country == country).map(p => [p.id, p.city]).sort(p => p.id)

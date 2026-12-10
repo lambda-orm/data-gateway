@@ -6,7 +6,8 @@ Everything is published by GitHub Actions from `main`; `main` and `develop` take
 | --- | --- | --- | --- |
 | `@lambdaorm/ui` (`packages/ui`) | npm | `release.yml` (Changesets) | pending changesets reach `main` |
 | `@lambdaorm/data-gateway-client-node` (`packages/client-node`) | npm | `release.yml` (Changesets) | pending changesets reach `main` |
-| `flaviorita/data-gateway` (`packages/data-gateway`) | Docker Hub | `data-gateway-image.yml` | a version of `packages/data-gateway/package.json` not on Docker Hub reaches `main` |
+| `flaviorita/data-gateway` (`packages/data-gateway`, the gateway on λORM in Rust, from 9.0.0) | Docker Hub | `data-gateway-image.yml` | a version of `packages/data-gateway/Cargo.toml` not on Docker Hub reaches `main` |
+| `flaviorita/data-gateway-node` (`packages/data-gateway-node`, the gateway on Node; up to 8.2.1 it was `flaviorita/data-gateway`) | Docker Hub | `data-gateway-node-image.yml` | a version of `packages/data-gateway-node/package.json` not on Docker Hub reaches `main` |
 | `flaviorita/data-gateway-ide` (`packages/ide`) | Docker Hub | `ide-image.yml` | a version of `packages/ide/package.json` not on Docker Hub reaches `main` |
 | The desktop IDE (`packages/ide-desktop`): Linux, Windows, macOS | GitHub release `ide-v<version>` of this repository | `ide-desktop.yml` | a version of `packages/ide/package.json` without its release reaches `main` |
 | The clients of Go, Rust, C# and Java (`packages/client-go`, `client-rust`, `client-csharp`, `client-java`) | the Go mirror, crates.io, NuGet, Maven Central | by hand for now ([below](#the-clients-of-other-languages)) | their version bumped with their CHANGELOG |
@@ -26,6 +27,8 @@ Repository secrets (`Settings → Secrets and variables → Actions`):
 - `CHANGESET_TOKEN`: a GitHub token with write access to the repository (contents and pull requests). The default
   `GITHUB_TOKEN` can't trigger the CI of the pull request Changesets opens.
 - `DOCKERHUB_TOKEN`: a Docker Hub access token (Read & Write) of `flaviorita`.
+- `LAMBDAORM_RUST_TOKEN`: a GitHub token that reads `lambda-orm/lambdaorm-rust` (private, and its crates not on
+  crates.io yet): `data-gateway-image.yml` builds the Rust gateway on a checkout of it.
 
 ## npm packages (Changesets)
 
@@ -36,15 +39,16 @@ aren't on npm from each package's `dist/` (`scripts/publish.mjs`) and merges `ma
 
 ## Images
 
-The gateway and the IDE are not in Changesets (`ignore` in `.changeset/config.json`). To release one, on a
-`release/data-gateway-<version>` or `release/ide-<version>` branch from `develop`: bump the version in its
-`package.json`, move its CHANGELOG's *Unreleased* entries under the version, and merge it to `main` (and back to
-`develop`). The workflow builds the image, tests it (the gateway with the conformance suite on its five transports, the
-IDE with `/health` and its page), pushes `<version>` and `latest` (not for a prerelease such as `3.3.0-rc.1`), and tags
-`data-gateway-v<version>` or `ide-v<version>`. A version already on Docker Hub is skipped; *Run workflow* with
+The gateways and the IDE are not in Changesets (`ignore` in `.changeset/config.json`). To release one, on a
+`release/data-gateway-<version>`, `release/data-gateway-node-<version>` or `release/ide-<version>` branch from
+`develop`: bump the version in its `Cargo.toml` or `package.json`, move its CHANGELOG's *Unreleased* entries under the version, and merge it to `main` (and back to
+`develop`). The workflow builds the image, tests it (the Node gateway with the conformance suite on its five transports,
+the IDE with `/health` and its page; the Rust gateway isn't gated by the suite yet), pushes `<version>` and `latest`
+(not for a prerelease such as `3.3.0-rc.1`), and tags `data-gateway-v<version>`, `data-gateway-node-v<version>` or
+`ide-v<version>`. A version already on Docker Hub is skipped; *Run workflow* with
 `force` publishes it again.
 
-The gateway image installs the latest `@lambdaorm/cli` from npm, and the gateway depends on `@lambdaorm/base` and
+The Node gateway image installs the latest `@lambdaorm/cli` from npm, and the gateway depends on `@lambdaorm/base` and
 `@lambdaorm/lib` from npm: when it needs a change of λORM, that change is released from
 [lambda-orm/core](https://github.com/lambda-orm/core) first and its version bumped here.
 

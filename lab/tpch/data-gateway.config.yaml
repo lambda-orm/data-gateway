@@ -1,0 +1,41 @@
+# The Data Gateway on the TPC-H lab (compose.yaml, profile ide): the schema tpch (workspace/tpch/lambdaORM.yaml) on the
+# database of one scale factor (TPCH_SF: 1 by default; 0_1 or 10), read only by habit: it is the lab's data. Without
+# authentication (adapter none): a local lab on 127.0.0.1. With its observability (observability/).
+# Both gateways of the lab read this file: data-gateway-node (Node) and data-gateway, each with its ports in the
+# variables DATA_GATEWAY_*_PORT of compose.yaml. Node: http 19890, mcpHttp 19891, management (the IDE) 19892, webSocket
+# 19893. Rust: http 19894, mcpHttp 19895, management 19896, webSocket 19897. data-gateway doesn't do
+# observability, rateLimit nor server.maxStreams yet: it warns about them and goes on.
+orm:
+  workspacePath: /repo/lab/tpch/workspace
+  schemas:
+    - path: tpch
+      env:
+        ORM_TPCH_CNX: '{"host":"127.0.0.1","port":55440,"user":"tpch","password":"tpch-lab-postgres","database":"tpch_sf${TPCH_SF}","max":10,"application_name":"tpch-lab-gateway"}'
+      # a read of orders with their lines is millions of rows: in streaming (Accept: application/x-ndjson), up to
+      # half the pool at once
+      server: { maxStreams: 5 }
+authentication:
+  adapter: none
+rateLimit: { max: 0 }
+logger: { level: info }
+# its traces and its logs by OTLP to the collector of the lab, then Tempo and Loki; its metrics, the /metrics of http
+# of Node (19890) that Prometheus scrapes. Grafana: http://127.0.0.1:19400 (compose.yaml, profile ide)
+observability:
+  serviceName: tpch-lab-data-gateway
+  exporter: { type: otlp, endpoint: http://127.0.0.1:19418 }
+  traces:
+    enabled: true
+    sampler: { ratio: 1, parentBased: true }
+  logs:
+    adapters: [{ type: opentelemetry }]
+  explore:
+    grafana: http://127.0.0.1:19400
+    tempo: tempo
+    prometheus: prometheus
+    loki: loki
+transports:
+  http: { port: $DATA_GATEWAY_HTTP_PORT, host: 127.0.0.1 }
+  mcpHttp: { port: $DATA_GATEWAY_MCP_HTTP_PORT, host: 127.0.0.1 }
+  webSocket: { port: $DATA_GATEWAY_WEBSOCKET_PORT, host: 127.0.0.1 }
+  # the API of the IDE (data-gateway-ide)
+  management: { port: $DATA_GATEWAY_MANAGEMENT_PORT, host: 127.0.0.1, trustedProxies: [ 127.0.0.1 ] }

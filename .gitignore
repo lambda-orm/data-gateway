@@ -48,8 +48,8 @@ packages/ide/dist
 # the state the gateway keeps in a workspace (sessions)
 .data-gateway/
 
-# the workspace of the gateway for development (.vscode, packages/data-gateway/dev)
-packages/data-gateway/dev/workspace
+# the workspace of the gateway for development (.vscode, packages/data-gateway-node/dev)
+packages/data-gateway-node/dev/workspace
 .vscode/.chrome-ide
 # the executables of the desktop IDE (electron-builder)
 packages/ide-desktop/release

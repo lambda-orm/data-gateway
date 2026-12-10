@@ -56,7 +56,7 @@ services:
     network_mode: host
     # as the owner of the source: what it writes (orm_state) stays the user's
     user: "${LAB_UID:-1000}:${LAB_GID:-1000}"
-    working_dir: /repo/packages/data-gateway
+    working_dir: /repo/packages/data-gateway-node
     command: ["npx", "tsx", "src/lib/index.ts"]
     depends_on:
       postgres:

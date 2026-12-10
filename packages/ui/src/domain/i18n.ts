@@ -44,6 +44,9 @@ export interface Messages {
 	/** a read in streaming (gateway ≥ 8.2): while it comes, stopping it, and how it ended */
 	reading: string
 	stop: string
+	clearResult: string
+	clearResultHint: string
+	showMore: string
 	stoppedAt: string
 	cutAt: string
 	tooLargeToShow: string
@@ -147,7 +150,7 @@ const en: Messages = {
 	schema: 'schema', choose: 'choose…', mode: 'mode', query: 'query', script: 'script', data: 'data', options: 'options', topic: 'topic', chunk: 'chunk',
 	viewTree: 'tree', viewTable: 'table', runShortcut: 'Ctrl+Enter', history: 'history', clearHistory: 'clear history', runToSee: 'Run an action to see its result.', useName: 'use {name}', didYouMean: 'Did you mean', rows: '{n} rows', copy: 'copy', copied: 'copied', export: 'export', tsv: 'TXT (tab-separated)',
 	showing: 'Showing {shown} of {total} rows: the downloads have all of them.',
-	reading: 'reading… {n} rows', stop: 'stop', stoppedAt: 'Stopped: the {n} rows read until then.',
+	reading: 'reading… {n} rows', stop: 'stop', clearResult: 'clear', clearResultHint: 'Let go of the results kept in the browser: a large read takes hundreds of MB until another replaces it', showMore: 'show {n} more', stoppedAt: 'Stopped: the {n} rows read until then.',
 	cutAt: 'Stopped at {n} rows, the most the workbench keeps: page the query (.page(1, n)) or filter it more.',
 	tooLargeToShow: 'The result is {size}: too large to show as text here. Use the tree or the table, or export it.',
 	saveToFile: 'save to file…', saveToFileHint: 'Runs the query writing its rows to a JSON Lines file (a row per line) as they come, without keeping them here', saving: 'saving… {n} rows',
@@ -168,7 +171,7 @@ const MESSAGES: Record<Locale, Messages> = {
 		schema: 'esquema', choose: 'elegir…', mode: 'modo', query: 'consulta', script: 'script', data: 'datos', options: 'opciones', topic: 'tópico', chunk: 'lote',
 		viewTree: 'árbol', viewTable: 'tabla', runShortcut: 'Ctrl+Enter', history: 'historial', clearHistory: 'borrar historial', runToSee: 'Ejecutá una acción para ver su resultado.', useName: 'usar {name}', didYouMean: '¿Quisiste decir', rows: '{n} filas', copy: 'copiar', copied: 'copiado', export: 'exportar', tsv: 'TXT (separado por tabulaciones)',
 		showing: 'Se muestran {shown} de {total} filas: las descargas tienen todas.',
-		reading: 'leyendo… {n} filas', stop: 'parar', stoppedAt: 'Parado: las {n} filas leídas hasta ahí.',
+		reading: 'leyendo… {n} filas', stop: 'parar', clearResult: 'liberar', clearResultHint: 'Soltar los resultados que guarda el navegador: una lectura grande ocupa cientos de MB hasta que otra la reemplaza', showMore: 'mostrar {n} más', stoppedAt: 'Parado: las {n} filas leídas hasta ahí.',
 		cutAt: 'Se paró en {n} filas, lo más que guarda el área de trabajo: paginá la consulta (.page(1, n)) o filtrala más.',
 		tooLargeToShow: 'El resultado tiene {size}: demasiado grande para mostrarlo como texto acá. Usá el árbol o la tabla, o exportalo.',
 		saveToFile: 'grabar en archivo…', saveToFileHint: 'Ejecuta la consulta grabando sus filas en un archivo JSON Lines (una fila por línea) a medida que llegan, sin guardarlas acá', saving: 'grabando… {n} filas',
@@ -186,7 +189,7 @@ const MESSAGES: Record<Locale, Messages> = {
 		schema: 'esquema', choose: 'escolher…', mode: 'modo', query: 'consulta', script: 'script', data: 'dados', options: 'opções', topic: 'tópico', chunk: 'lote',
 		viewTree: 'árvore', viewTable: 'tabela', runShortcut: 'Ctrl+Enter', history: 'histórico', clearHistory: 'limpar histórico', runToSee: 'Execute uma ação para ver o resultado.', useName: 'usar {name}', didYouMean: 'Você quis dizer', rows: '{n} linhas', copy: 'copiar', copied: 'copiado', export: 'exportar', tsv: 'TXT (separado por tabulações)',
 		showing: 'Mostrando {shown} de {total} linhas: os downloads têm todas.',
-		reading: 'lendo… {n} linhas', stop: 'parar', stoppedAt: 'Parado: as {n} linhas lidas até então.',
+		reading: 'lendo… {n} linhas', stop: 'parar', clearResult: 'liberar', clearResultHint: 'Soltar os resultados guardados no navegador: uma leitura grande ocupa centenas de MB até outra a substituir', showMore: 'mostrar mais {n}', stoppedAt: 'Parado: as {n} linhas lidas até então.',
 		cutAt: 'Parou em {n} linhas, o máximo que a área de trabalho guarda: pagine a consulta (.page(1, n)) ou filtre mais.',
 		tooLargeToShow: 'O resultado tem {size}: grande demais para mostrar como texto aqui. Use a árvore ou a tabela, ou exporte-o.',
 		saveToFile: 'gravar em arquivo…', saveToFileHint: 'Executa a consulta gravando suas linhas num arquivo JSON Lines (uma linha por registro) à medida que chegam, sem guardá-las aqui', saving: 'gravando… {n} linhas',
@@ -204,7 +207,7 @@ const MESSAGES: Record<Locale, Messages> = {
 		schema: 'schéma', choose: 'choisir…', mode: 'mode', query: 'requête', script: 'script', data: 'données', options: 'options', topic: 'topic', chunk: 'lot',
 		viewTree: 'arbre', viewTable: 'tableau', runShortcut: 'Ctrl+Entrée', history: 'historique', clearHistory: "effacer l'historique", runToSee: 'Lancez une action pour voir son résultat.', useName: 'utiliser {name}', didYouMean: 'Vouliez-vous dire', rows: '{n} lignes', copy: 'copier', copied: 'copié', export: 'exporter', tsv: 'TXT (séparé par des tabulations)',
 		showing: 'Affichage de {shown} lignes sur {total} : les téléchargements les contiennent toutes.',
-		reading: 'lecture… {n} lignes', stop: 'arrêter', stoppedAt: 'Arrêté : les {n} lignes lues jusque-là.',
+		reading: 'lecture… {n} lignes', stop: 'arrêter', clearResult: 'libérer', clearResultHint: "Libérer les résultats gardés par le navigateur : une grande lecture occupe des centaines de Mo jusqu'à ce qu'une autre la remplace", showMore: 'afficher {n} de plus', stoppedAt: 'Arrêté : les {n} lignes lues jusque-là.',
 		cutAt: 'Arrêté à {n} lignes, le maximum que garde l\'espace de travail : paginez la requête (.page(1, n)) ou filtrez-la davantage.',
 		tooLargeToShow: 'Le résultat fait {size} : trop grand pour l\'afficher ici en texte. Utilisez l\'arbre ou le tableau, ou exportez-le.',
 		saveToFile: 'enregistrer dans un fichier…', saveToFileHint: 'Exécute la requête en écrivant ses lignes dans un fichier JSON Lines (une ligne par enregistrement) au fur et à mesure, sans les garder ici', saving: 'enregistrement… {n} lignes',
@@ -222,7 +225,7 @@ const MESSAGES: Record<Locale, Messages> = {
 		schema: 'schema', choose: 'scegli…', mode: 'modalità', query: 'query', script: 'script', data: 'dati', options: 'opzioni', topic: 'topic', chunk: 'blocco',
 		viewTree: 'albero', viewTable: 'tabella', runShortcut: 'Ctrl+Invio', history: 'cronologia', clearHistory: 'cancella cronologia', runToSee: "Esegui un'azione per vederne il risultato.", useName: 'usa {name}', didYouMean: 'Intendevi', rows: '{n} righe', copy: 'copia', copied: 'copiato', export: 'esporta', tsv: 'TXT (separato da tabulazioni)',
 		showing: 'Mostrate {shown} di {total} righe: i download le contengono tutte.',
-		reading: 'lettura… {n} righe', stop: 'ferma', stoppedAt: 'Fermato: le {n} righe lette fino ad allora.',
+		reading: 'lettura… {n} righe', stop: 'ferma', clearResult: 'libera', clearResultHint: "Rilascia i risultati tenuti dal browser: una lettura grande occupa centinaia di MB finché un'altra non la sostituisce", showMore: 'mostra altri {n}', stoppedAt: 'Fermato: le {n} righe lette fino ad allora.',
 		cutAt: 'Fermato a {n} righe, il massimo che l\'area di lavoro conserva: pagina la query (.page(1, n)) o filtrala di più.',
 		tooLargeToShow: 'Il risultato è di {size}: troppo grande per mostrarlo qui come testo. Usa l\'albero o la tabella, oppure esportalo.',
 		saveToFile: 'salva su file…', saveToFileHint: 'Esegue la query scrivendo le sue righe in un file JSON Lines (una riga per record) man mano che arrivano, senza tenerle qui', saving: 'salvataggio… {n} righe',
@@ -240,7 +243,7 @@ const MESSAGES: Record<Locale, Messages> = {
 		schema: 'Schema', choose: 'auswählen…', mode: 'Modus', query: 'Abfrage', script: 'Skript', data: 'Daten', options: 'Optionen', topic: 'Topic', chunk: 'Block',
 		viewTree: 'Baum', viewTable: 'Tabelle', runShortcut: 'Strg+Enter', history: 'Verlauf', clearHistory: 'Verlauf löschen', runToSee: 'Führe eine Aktion aus, um ihr Ergebnis zu sehen.', useName: '{name} verwenden', didYouMean: 'Meintest du', rows: '{n} Zeilen', copy: 'kopieren', copied: 'kopiert', export: 'exportieren', tsv: 'TXT (tabulatorgetrennt)',
 		showing: '{shown} von {total} Zeilen angezeigt: die Downloads enthalten alle.',
-		reading: 'lese… {n} Zeilen', stop: 'stoppen', stoppedAt: 'Gestoppt: die {n} bis dahin gelesenen Zeilen.',
+		reading: 'lese… {n} Zeilen', stop: 'stoppen', clearResult: 'freigeben', clearResultHint: 'Die im Browser gehaltenen Ergebnisse freigeben: ein großer Abruf belegt Hunderte MB, bis ein anderer ihn ersetzt', showMore: '{n} weitere anzeigen', stoppedAt: 'Gestoppt: die {n} bis dahin gelesenen Zeilen.',
 		cutAt: 'Bei {n} Zeilen gestoppt, dem Maximum des Arbeitsbereichs: die Abfrage seitenweise lesen (.page(1, n)) oder stärker filtern.',
 		tooLargeToShow: 'Das Ergebnis hat {size}: zu groß, um es hier als Text anzuzeigen. Baum oder Tabelle verwenden oder exportieren.',
 		saveToFile: 'in Datei speichern…', saveToFileHint: 'Führt die Abfrage aus und schreibt ihre Zeilen laufend in eine JSON-Lines-Datei (eine Zeile pro Datensatz), ohne sie hier zu behalten', saving: 'speichere… {n} Zeilen',
@@ -258,7 +261,7 @@ const MESSAGES: Record<Locale, Messages> = {
 		schema: 'schema', choose: 'kies…', mode: 'modus', query: 'query', script: 'script', data: 'gegevens', options: 'opties', topic: 'topic', chunk: 'blok',
 		viewTree: 'boom', viewTable: 'tabel', runShortcut: 'Ctrl+Enter', history: 'geschiedenis', clearHistory: 'geschiedenis wissen', runToSee: 'Voer een actie uit om het resultaat te zien.', useName: '{name} gebruiken', didYouMean: 'Bedoelde je', rows: '{n} rijen', copy: 'kopiëren', copied: 'gekopieerd', export: 'exporteren', tsv: 'TXT (tabgescheiden)',
 		showing: '{shown} van {total} rijen getoond: de downloads bevatten ze allemaal.',
-		reading: 'lezen… {n} rijen', stop: 'stoppen', stoppedAt: 'Gestopt: de {n} rijen die tot dan gelezen waren.',
+		reading: 'lezen… {n} rijen', stop: 'stoppen', clearResult: 'vrijgeven', clearResultHint: 'De resultaten in de browser vrijgeven: een grote lezing neemt honderden MB in tot een andere die vervangt', showMore: '{n} meer tonen', stoppedAt: 'Gestopt: de {n} rijen die tot dan gelezen waren.',
 		cutAt: 'Gestopt bij {n} rijen, het maximum dat de werkruimte bewaart: pagineer de query (.page(1, n)) of filter meer.',
 		tooLargeToShow: 'Het resultaat is {size}: te groot om hier als tekst te tonen. Gebruik de boom of de tabel, of exporteer het.',
 		saveToFile: 'opslaan in bestand…', saveToFileHint: 'Voert de query uit en schrijft de rijen gaandeweg naar een JSON Lines-bestand (een rij per regel), zonder ze hier te bewaren', saving: 'opslaan… {n} rijen',
@@ -276,7 +279,7 @@ const MESSAGES: Record<Locale, Messages> = {
 		schema: 'esquema', choose: 'tria…', mode: 'mode', query: 'consulta', script: 'script', data: 'dades', options: 'opcions', topic: 'tòpic', chunk: 'lot',
 		viewTree: 'arbre', viewTable: 'taula', runShortcut: 'Ctrl+Retorn', history: 'historial', clearHistory: "esborra l'historial", runToSee: "Executa una acció per veure'n el resultat.", useName: 'fes servir {name}', didYouMean: 'Volies dir', rows: '{n} files', copy: 'copia', copied: 'copiat', export: 'exporta', tsv: 'TXT (separat per tabulacions)',
 		showing: 'Es mostren {shown} de {total} files: les baixades les tenen totes.',
-		reading: 'llegint… {n} files', stop: 'atura', stoppedAt: 'Aturat: les {n} files llegides fins aleshores.',
+		reading: 'llegint… {n} files', stop: 'atura', clearResult: 'allibera', clearResultHint: 'Allibera els resultats que guarda el navegador: una lectura gran ocupa centenars de MB fins que una altra la substitueix', showMore: "mostra'n {n} més", stoppedAt: 'Aturat: les {n} files llegides fins aleshores.',
 		cutAt: 'S\'ha aturat a {n} files, el màxim que guarda l\'àrea de treball: pagina la consulta (.page(1, n)) o filtra-la més.',
 		tooLargeToShow: 'El resultat fa {size}: massa gran per mostrar-lo aquí com a text. Fes servir l\'arbre o la taula, o exporta\'l.',
 		saveToFile: 'desa en un fitxer…', saveToFileHint: 'Executa la consulta desant-ne les files en un fitxer JSON Lines (una fila per línia) a mesura que arriben, sense guardar-les aquí', saving: 'desant… {n} files',
@@ -294,7 +297,7 @@ const MESSAGES: Record<Locale, Messages> = {
 		schema: 'esquema', choose: 'escoller…', mode: 'modo', query: 'consulta', script: 'script', data: 'datos', options: 'opcións', topic: 'tópico', chunk: 'lote',
 		viewTree: 'árbore', viewTable: 'táboa', runShortcut: 'Ctrl+Intro', history: 'historial', clearHistory: 'borrar o historial', runToSee: 'Executa unha acción para ver o seu resultado.', useName: 'usar {name}', didYouMean: 'Quixeches dicir', rows: '{n} filas', copy: 'copiar', copied: 'copiado', export: 'exportar', tsv: 'TXT (separado por tabulacións)',
 		showing: 'Móstranse {shown} de {total} filas: as descargas teñen todas.',
-		reading: 'lendo… {n} filas', stop: 'parar', stoppedAt: 'Parado: as {n} filas lidas ata entón.',
+		reading: 'lendo… {n} filas', stop: 'parar', clearResult: 'liberar', clearResultHint: 'Liberar os resultados que garda o navegador: unha lectura grande ocupa centos de MB ata que outra a substitúe', showMore: 'amosar {n} máis', stoppedAt: 'Parado: as {n} filas lidas ata entón.',
 		cutAt: 'Parouse en {n} filas, o máximo que garda a área de traballo: pagina a consulta (.page(1, n)) ou fíltraa máis.',
 		tooLargeToShow: 'O resultado ten {size}: demasiado grande para amosalo aquí como texto. Usa a árbore ou a táboa, ou expórtao.',
 		saveToFile: 'gardar nun ficheiro…', saveToFileHint: 'Executa a consulta gardando as súas filas nun ficheiro JSON Lines (unha fila por liña) a medida que chegan, sen gardalas aquí', saving: 'gardando… {n} filas',
@@ -312,7 +315,7 @@ const MESSAGES: Record<Locale, Messages> = {
 		schema: 'eskema', choose: 'aukeratu…', mode: 'modua', query: 'kontsulta', script: 'scripta', data: 'datuak', options: 'aukerak', topic: 'gaia', chunk: 'sorta',
 		viewTree: 'zuhaitza', viewTable: 'taula', runShortcut: 'Ctrl+Sartu', history: 'historia', clearHistory: 'garbitu historia', runToSee: 'Exekutatu ekintza bat emaitza ikusteko.', useName: 'erabili {name}', didYouMean: 'Hau esan nahi zenuen', rows: '{n} errenkada', copy: 'kopiatu', copied: 'kopiatuta', export: 'esportatu', tsv: 'TXT (tabulazioz bereizia)',
 		showing: '{total} errenkadatik {shown} erakusten dira: deskargek guztiak dituzte.',
-		reading: 'irakurtzen… {n} errenkada', stop: 'gelditu', stoppedAt: 'Geldituta: ordura arte irakurritako {n} errenkadak.',
+		reading: 'irakurtzen… {n} errenkada', stop: 'gelditu', clearResult: 'askatu', clearResultHint: 'Nabigatzaileak gordetzen dituen emaitzak askatu: irakurketa handi batek ehunka MB hartzen ditu beste batek ordeztu arte', showMore: 'erakutsi beste {n}', stoppedAt: 'Geldituta: ordura arte irakurritako {n} errenkadak.',
 		cutAt: '{n} errenkadatan gelditu da, lan-eremuak gordetzen duen gehienekoa: orrikatu kontsulta (.page(1, n)) edo iragazi gehiago.',
 		tooLargeToShow: 'Emaitzak {size} ditu: handiegia hemen testu gisa erakusteko. Erabili zuhaitza edo taula, edo esportatu.',
 		saveToFile: 'gorde fitxategian…', saveToFileHint: 'Kontsulta exekutatzen du eta errenkadak JSON Lines fitxategi batean idazten ditu iritsi ahala (errenkada bat lerroko), hemen gorde gabe', saving: 'gordetzen… {n} errenkada',

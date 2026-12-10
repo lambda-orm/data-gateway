@@ -1,0 +1,8 @@
+# The crates of λORM in Rust are not on crates.io yet: they are taken from a checkout of lambdaorm-rust next to this
+# repository (../lambdaorm-rust from the root of data-gateway). Remove this patch once they are published.
+[patch.crates-io]
+h3lp = { path = "../../../lambdaorm-rust/crates/h3lp" }
+typ3s = { path = "../../../lambdaorm-rust/crates/typ3s" }
+expr3 = { path = "../../../lambdaorm-rust/crates/expr3" }
+lambdaorm-base = { path = "../../../lambdaorm-rust/crates/lambdaorm-base" }
+lambdaorm = { path = "../../../lambdaorm-rust/crates/lambdaorm" }

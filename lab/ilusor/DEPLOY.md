@@ -192,7 +192,7 @@ npm run perf -- --mix catalog,crm-company --steps 10,100 --seconds 30 --label "m
 
 Para medir un cambio:
 1. Correr la prueba y anotar el resultado.
-2. Hacer el cambio en `packages/data-gateway/src/`.
+2. Hacer el cambio en `packages/data-gateway-node/src/`.
 3. `docker compose -p ilusor-lab restart data-gateway`.
 4. Correr la misma prueba.
 5. Comparar, mirando en Grafana qué se saturó: el event loop del worker, la espera del pool, Postgres.
@@ -203,7 +203,7 @@ Para medir un cambio:
 
 | Contenedor | Qué es | Puerto |
 | --- | --- | --- |
-| `ilusor-lab-data-gateway` | La gateway, desde `packages/data-gateway/src` (tsx) | 19790 REST, 19791 MCP, 19792 management, 19793 WebSocket |
+| `ilusor-lab-data-gateway` | La gateway, desde `packages/data-gateway-node/src` (tsx) | 19790 REST, 19791 MCP, 19792 management, 19793 WebSocket |
 | `ilusor-lab-data-gateway-ide` | El IDE, compilado de `packages/ui` y `packages/ide` al arrancar | 18298 |
 | `ilusor-lab-grafana` | Grafana | 19300 |
 | `ilusor-lab-prometheus` | Prometheus | 19390 |

@@ -35,9 +35,9 @@ jobs:
         run: pnpm --filter @lambdaorm/data-gateway-ide run typecheck
       - name: Unit test
         run: pnpm run test
-      # data-gateway: real sockets and @lambdaorm/lib, no database
-      - name: Integration test (data-gateway)
-        run: pnpm --filter @lambdaorm/data-gateway run test:integration
+      # data-gateway-node: real sockets and @lambdaorm/lib, no database
+      - name: Integration test (data-gateway-node)
+        run: pnpm --filter @lambdaorm/data-gateway-node run test:integration
       - name: Links to the wiki
         run: node scripts/check-wiki-links.mjs
 

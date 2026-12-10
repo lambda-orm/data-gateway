@@ -232,6 +232,34 @@ describe('ResultViewer', () => {
 		expect(screen.getByRole('alert').textContent).toContain('ConnectionError')
 	})
 
+	test('the tree draws the children of a node only while it is open, 100 at a time', () => {
+		const rows = Array.from({ length: 3 }, (_, id) => ({ id, orders: Array.from({ length: 250 }, (_, n) => ({ n, lines: [{ deep: `d${id}-${n}` }] })) }))
+		const { container } = render(<ResultViewer result={measure('execute', rows, 3)} />)
+		// depth 0 and 1 open: the rows and their keys; the orders (depth 2) folded and not drawn
+		expect(screen.getAllByText('[250]')).toHaveLength(3)
+		expect(screen.queryByText('"d0-0"')).toBeNull()
+		const orders = screen.getAllByText('[250]')[0].closest('details')!
+		orders.open = true
+		fireEvent(orders, new Event('toggle'))
+		expect(within(orders).getAllByText('{2}')).toHaveLength(100)
+		fireEvent.click(within(orders).getByRole('button', { name: 'show 100 more' }))
+		expect(within(orders).getAllByText('{2}')).toHaveLength(200)
+		fireEvent.click(within(orders).getByRole('button', { name: 'show 50 more' }))
+		expect(within(orders).getAllByText('{2}')).toHaveLength(250)
+		expect(within(orders).queryByRole('button', { name: /more/ })).toBeNull()
+		expect(container.querySelectorAll('details').length).toBeLessThan(300)
+	})
+
+	test('a button lets go of the result, not while it is streaming', () => {
+		const onClear = vi.fn()
+		const rows = [{ id: 1 }]
+		const { rerender } = render(<ResultViewer result={{ ...measure('execute', rows, 3), streaming: true }} onClear={onClear} />)
+		expect(screen.queryByRole('button', { name: 'clear' })).toBeNull()
+		rerender(<ResultViewer result={measure('execute', rows, 3)} onClear={onClear} />)
+		fireEvent.click(screen.getByRole('button', { name: 'clear' }))
+		expect(onClear).toHaveBeenCalledTimes(1)
+	})
+
 	test('no result yet; a scalar has no table', () => {
 		const { rerender } = render(<ResultViewer />)
 		expect(screen.getByText('Run an action to see its result.')).toBeTruthy()
