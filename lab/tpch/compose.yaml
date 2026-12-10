@@ -3,8 +3,9 @@
 #   npm run up               (Postgres)
 #   npm run setup:tpch       (SF=1; `-- --sf 10` for SF=10: ~11 GB of CSV, ~25 GB in Postgres)
 #   npm run down             (keeps the databases: the volume; `down -v` drops them)
-#   npm run ide              (profile ide: the Data Gateway and its IDE from the source, on TPCH_SF, 1 by default;
-#                            the IDE at http://127.0.0.1:18398, the gateway at http://127.0.0.1:19890/tpch; with
+#   npm run ide              (profile ide: the two Data Gateways and the IDE from the source, on TPCH_SF, 1 by
+#                            default; the IDE at http://127.0.0.1:18398, the Node gateway at
+#                            http://127.0.0.1:19890/tpch and data-gateway-rust at http://127.0.0.1:19894/tpch; with
 #                            its observability, observability/: Grafana at http://127.0.0.1:19400, dashboard
 #                            "tpch lab", Prometheus 19490, postgres_exporter 19487, the OTLP collector 19418,
 #                            Tempo 19420, Loki 19410)
@@ -54,9 +55,36 @@ services:
       HOME: /tmp
       TPCH_SF: ${TPCH_SF:-1}
       DATA_GATEWAY_CONFIG_PATH: /repo/lab/tpch/data-gateway.config.yaml
+      DATA_GATEWAY_HTTP_PORT: 19890
+      DATA_GATEWAY_MCP_HTTP_PORT: 19891
+      DATA_GATEWAY_MANAGEMENT_PORT: 19892
+      DATA_GATEWAY_WEBSOCKET_PORT: 19893
+    depends_on: { postgres: { condition: service_healthy } }
+  # the same gateway on λORM in Rust (packages/data-gateway-rust), from its source too, on the same configuration with
+  # its own ports. Its crates come from a checkout of lambdaorm-rust next to this repository (../lambdaorm-rust): its
+  # .cargo/config.toml takes them from there. The first start compiles (some minutes); the build stays in the volumes.
+  data-gateway-rust:
+    profiles: [ide]
+    image: rust:1.99-bookworm
+    network_mode: host
+    volumes:
+      - "../..:/repo:ro"
+      - "../../../lambdaorm-rust:/lambdaorm-rust:ro"
+      - cargo:/usr/local/cargo/registry
+      - rust-target:/target
+    working_dir: /repo/packages/data-gateway-rust
+    command: ["cargo", "run", "--release", "--locked", "--bin", "data-gateway"]
+    environment:
+      CARGO_TARGET_DIR: /target
+      TPCH_SF: ${TPCH_SF:-1}
+      DATA_GATEWAY_CONFIG_PATH: /repo/lab/tpch/data-gateway.config.yaml
+      DATA_GATEWAY_HTTP_PORT: 19894
+      DATA_GATEWAY_MCP_HTTP_PORT: 19895
+      DATA_GATEWAY_MANAGEMENT_PORT: 19896
+      DATA_GATEWAY_WEBSOCKET_PORT: 19897
     depends_on: { postgres: { condition: service_healthy } }
   # the IDE: ui and the app built from their source when it starts, then its server on 18398, the proxy to the
-  # management of the gateway
+  # management of both gateways (a connection to each)
   data-gateway-ide:
     profiles: [ide]
     image: node:24-bookworm-slim
@@ -69,7 +97,7 @@ services:
       HOME: /tmp
       PORT: "18398"
       HOST: 127.0.0.1
-      DATA_GATEWAY_IDE_TARGETS: http://127.0.0.1:19892
+      DATA_GATEWAY_IDE_TARGETS: http://127.0.0.1:19892,http://127.0.0.1:19896
   # ─── profile ide, observability (observability/): on the network of the host, on 127.0.0.1 ───
   prometheus:
     profiles: [ide]
@@ -133,6 +161,9 @@ services:
       - grafana:/var/lib/grafana
 volumes:
   postgres:
+  # the build of data-gateway-rust: its crates and its target
+  cargo:
+  rust-target:
   prometheus:
   tempo:
   loki:

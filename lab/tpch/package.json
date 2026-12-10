@@ -10,7 +10,7 @@
 		"up": "docker compose -f compose.yaml -p lambdaorm-tpch up -d --wait",
 		"down": "docker compose -f compose.yaml -p lambdaorm-tpch --profile ide down",
 		"ide": "docker compose -f compose.yaml -p lambdaorm-tpch --profile ide up -d",
-		"ide:stop": "docker compose -f compose.yaml -p lambdaorm-tpch stop data-gateway data-gateway-ide",
+		"ide:stop": "docker compose -f compose.yaml -p lambdaorm-tpch stop data-gateway data-gateway-rust data-gateway-ide",
 		"setup:tpch": "npm run up && tsx data/scripts/setup.ts",
 		"verify": "tsx data/scripts/verify.ts",
 		"stress": "tsx stress/run.ts",
@@ -18,7 +18,7 @@
 	},
 	"devDependencies": {
 		"@duckdb/node-api": "1.4.5-r.1",
-		"@lambdaorm/lib": "7.1.3",
+		"@lambdaorm/lib": "7.2.0",
 		"@types/node": "^22.15.26",
 		"pg": "8.23.1",
 		"tsx": "^4.21.0",

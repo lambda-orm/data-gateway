@@ -2,7 +2,8 @@
 
 Una sección por herramienta, con todos sus datos de conexión juntos.
 
-**Es un lab local:** Postgres 17 con los datos de TPC-H, y la gateway y el IDE desde el código de este repositorio.
+**Es un lab local:** Postgres 17 con los datos de TPC-H, y las dos gateways (la de Node y `data-gateway-rust`) y el IDE
+desde el código de este repositorio.
 Todo escucha solo en `127.0.0.1`. Las contraseñas de acá son fijas y públicas. La gateway no pide credenciales
 (`authentication: { adapter: none }`).
 
@@ -12,18 +13,22 @@ repositorio. Cargar las bases (una vez) está en [README.md](README.md#correrlo)
 | Para | Comando |
 | --- | --- |
 | Levantar solo Postgres (para las medidas) | `npm run up` |
-| Levantar todo (Postgres, gateway, IDE, observabilidad) sobre `tpch_sf1` | `npm run ide` |
+| Levantar todo (Postgres, las dos gateways, IDE, observabilidad) sobre `tpch_sf1` | `npm run ide` |
 | Lo mismo sobre otra base | `TPCH_SF=10 npm run ide` (o `TPCH_SF=0_1`) |
 | Ver qué está corriendo | `docker compose -p lambdaorm-tpch ps` |
-| Ver los logs de la gateway | `docker logs -f lambdaorm-tpch-data-gateway-1` |
+| Ver los logs de la gateway | `docker logs -f lambdaorm-tpch-data-gateway-1` (Rust: `…-data-gateway-rust-1`) |
 | Reiniciar la gateway (después de cambiar `src/` o `data-gateway.config.yaml`) | `docker compose -p lambdaorm-tpch restart data-gateway` |
+| Reiniciar la gateway Rust (recompila lo que cambió en `packages/data-gateway-rust` o `lambdaorm-rust`) | `docker compose -p lambdaorm-tpch restart data-gateway-rust` |
 | Reiniciar el IDE (después de cambiar `packages/ui` o `packages/ide`) | `docker compose -p lambdaorm-tpch restart data-gateway-ide` |
-| Bajar la gateway y el IDE (Postgres y la observabilidad siguen) | `npm run ide:stop` |
+| Bajar las gateways y el IDE (Postgres y la observabilidad siguen) | `npm run ide:stop` |
 | Bajar todo (los datos, las métricas, las trazas y los logs quedan) | `npm run down` |
 | Bajar todo y borrar también las bases | `docker compose -f compose.yaml -p lambdaorm-tpch --profile ide down -v` |
 
 - **Cuándo está lista la gateway:** cuando sus logs dicen `edge ready` y http://127.0.0.1:19890/schemas muestra
   `tpch` en `ready`.
+- **Cuándo está lista la gateway Rust:** cuando sus logs dicen `management listening`. La primera vez compila
+  (unos minutos); la compilación queda en los volúmenes `cargo` y `rust-target`. Necesita el repositorio
+  `lambdaorm-rust` al lado de este (`../lambdaorm-rust`), de donde toma las crates de λORM.
 - **El IDE:** tarda alrededor de un minuto más, porque compila `packages/ui` y `packages/ide` al arrancar.
 - **Cambiar de base:** para pasar a otra con `TPCH_SF`, hay que volver a correr `TPCH_SF=… npm run ide`; recrea la
   gateway.
@@ -37,13 +42,22 @@ repositorio. Cargar las bases (una vez) está en [README.md](README.md#correrlo)
 | Dato | Valor |
 | --- | --- |
 | **Dirección** | http://127.0.0.1:18398/ |
-| **Name** | `tpch-lab` (cualquier nombre) |
-| **Protocol** | `REST · http` |
-| **Management address** | `127.0.0.1:19892` |
-| **Authentication** | `None` |
 
-Pasos: abrir la dirección → **New connection** → completar los campos de la tabla → **Test** → **Connect**.
-**Management address** va sin `http://`.
+Dos conexiones, una por gateway, sobre la misma base:
+
+| Campo | Gateway Node | Gateway Rust |
+| --- | --- | --- |
+| **Name** | `tpch-lab (node)` | `tpch-lab (rust)` |
+| **Protocol** | `REST · http` | `REST · http` |
+| **Management address** | `127.0.0.1:19892` | `127.0.0.1:19896` |
+| **Authentication** | `None` | `None` |
+
+Pasos, para cada una: abrir la dirección → **New connection** → completar los campos de la tabla → **Test** →
+**Connect**. **Management address** va sin `http://`.
+
+- **La gateway Rust en el IDE:** consultas, modelo, schema y su edición andan igual. Los comandos (push, migrate…), los
+  proyectos y el workbench guardado todavía no: esos paneles muestran el `501` de la gateway
+  ([docs/pending/DATA_GATEWAY_RUST.md](../../docs/pending/DATA_GATEWAY_RUST.md)).
 
 - **Lecturas grandes:** una lectura sin `.page()` de `Orders` o `LineItems` son millones de filas. Para mirar, usar
   `.page(1, 100)`; para bajarlas, **Save to file…**, que las guarda en JSONL.
@@ -65,6 +79,24 @@ Pasos: abrir la dirección → **New connection** → completar los campos de la
 | **Autenticación** | ninguna |
 | **Streams a la vez** | `server.maxStreams: 5` (la mitad del pool de 10); el sexto recibe `429` con `Retry-After` |
 | **Configuración** | `data-gateway.config.yaml` |
+
+### La gateway Rust
+
+La misma gateway sobre λORM en Rust (`packages/data-gateway-rust`), con la misma configuración y sus propios puertos.
+Lo que no hace todavía (la observabilidad, `rateLimit`, `server.maxStreams`) lo avisa al arrancar y sigue.
+
+| Dato | Valor |
+| --- | --- |
+| **API REST** | http://127.0.0.1:19894/tpch/execute |
+| **Swagger** | http://127.0.0.1:19894/doc/ |
+| **MCP** (Streamable HTTP) | http://127.0.0.1:19895/tpch/mcp |
+| **WebSocket** (JSON-RPC, los clientes) | ws://127.0.0.1:19897/tpch |
+| **Management** (solo para el IDE) | `127.0.0.1:19896` |
+| **Métricas** | no tiene todavía: no está en Prometheus ni en Grafana |
+| **Streams a la vez** | sin límite (el pool de 10 de la base es el límite) |
+
+Los puertos de las dos gateways están en `compose.yaml` (`DATA_GATEWAY_*_PORT` de cada servicio): la configuración los
+toma de esas variables.
 
 ### El modelo
 
@@ -224,6 +256,7 @@ Las medidas usan λORM directamente, no la gateway: para medir, `npm run ide:sto
 | --- | --- | --- |
 | `lambdaorm-tpch-postgres-1` | Postgres 17 con las bases de TPC-H | 55440 |
 | `lambdaorm-tpch-data-gateway-1` | La gateway, desde `packages/data-gateway/src` (tsx) | 19890 REST, 19891 MCP, 19892 management, 19893 WebSocket |
+| `lambdaorm-tpch-data-gateway-rust-1` | La gateway Rust, desde `packages/data-gateway-rust` (`cargo run --release`) | 19894 REST, 19895 MCP, 19896 management, 19897 WebSocket |
 | `lambdaorm-tpch-data-gateway-ide-1` | El IDE, compilado de `packages/ui` y `packages/ide` al arrancar | 18398 |
 | `lambdaorm-tpch-grafana-1` | Grafana | 19400 |
 | `lambdaorm-tpch-prometheus-1` | Prometheus | 19490 |

@@ -41,10 +41,12 @@ de publicarlo, contra la versión de npm en la misma máquina y la misma hora.
 
 ## El gateway, el IDE y la observabilidad
 
-Para mirar los datos del lab con la Data Gateway y su IDE (desde el fuente de este repositorio, como `lab/ilusor`). Todos los accesos (direcciones, puertos, la base, Grafana) están en [DEPLOY.md](DEPLOY.md):
+Para mirar los datos del lab con la Data Gateway y su IDE (desde el fuente de este repositorio, como `lab/ilusor`). Hay
+dos gateways sobre la misma configuración, cada una con sus puertos: la de Node y `data-gateway-rust` (λORM en Rust,
+con las crates de `../lambdaorm-rust`; compila la primera vez). Todos los accesos (direcciones, puertos, la base, Grafana) están en [DEPLOY.md](DEPLOY.md):
 
 ```bash
-npm run ide              # perfil ide de compose.yaml: Postgres, el gateway, el IDE y la observabilidad
+npm run ide              # perfil ide de compose.yaml: Postgres, los dos gateways, el IDE y la observabilidad
 TPCH_SF=10 npm run ide   # sobre tpch_sf10 (por defecto tpch_sf1; también 0_1)
 npm run ide:stop         # baja el gateway y el IDE (Postgres y la observabilidad siguen)
 npm run down             # baja todo (los datos quedan en los volúmenes)
@@ -52,8 +54,9 @@ npm run down             # baja todo (los datos quedan en los volúmenes)
 
 | Qué | Dónde |
 | --- | --- |
-| IDE | http://127.0.0.1:18398 (conexión `http://127.0.0.1:19892`, ya configurada) |
-| Gateway | http `http://127.0.0.1:19890/tpch`, MCP `:19891/tpch/mcp`, WebSocket `ws://127.0.0.1:19893/tpch` |
+| IDE | http://127.0.0.1:18398, una conexión a cada gateway: management `127.0.0.1:19892` (Node) y `127.0.0.1:19896` (Rust) |
+| Gateway (Node) | http `http://127.0.0.1:19890/tpch`, MCP `:19891/tpch/mcp`, WebSocket `ws://127.0.0.1:19893/tpch` |
+| Gateway (Rust, `packages/data-gateway-rust`) | http `http://127.0.0.1:19894/tpch`, MCP `:19895/tpch/mcp`, WebSocket `ws://127.0.0.1:19897/tpch` |
 | Grafana | http://127.0.0.1:19400, dashboard `tpch lab`: el gateway, λORM, su pool y Postgres; trazas en Tempo y logs en Loki |
 | Prometheus | http://127.0.0.1:19490 (el `/metrics` del gateway y `postgres_exporter` en 19487, todas las bases) |
 
