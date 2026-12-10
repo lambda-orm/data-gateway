@@ -1,5 +1,21 @@
 # @lambdaorm/data-gateway-client-node
 
+## 0.7.0
+
+### Minor Changes
+
+- 2ec8d52: The administration of a gateway (its management port), the same API as the package admin of the Go client: `createAdmin(url)`,
+  its sessions (`login` with `basic`, `apiKey` or `bearer`, `logout`, `current`, `sessions`, `revoke`, `me`), the workspaces
+  and their lambdaORM.yaml (`workspaces`, `createWorkspace`, `readSchema`, `writeSchema`, `patchSchema`, `references`,
+  `variables`…), the commands of λORM on a stage as jobs (`preview`, `run`, `jobs`, `waitJob`, and `command`: a command from
+  its preview to its result), `build` and `structure`. `GatewayError.details`; a 412 is `conflict`, a 428 `invalid`.
+
+### Patch Changes
+
+- 60a33be: A query written as a lambda that uses a function of λORM (`include`, `bulkInsert`, `deleteAll`…) failed with "function:
+  include not found": its text was parsed by 3xpr, which doesn't know them. Now the client takes its body as it is
+  (`lambdaText`), without the module tsc puts before an import (`model_1.Countries`), and the gateway parses it.
+
 ## 0.6.0
 
 ### Minor Changes
