@@ -8,7 +8,7 @@ import (
 	"os/signal"
 	"syscall"
 
-	"github.com/lambda-orm/data-gateway-cli/internal/cli"
+	"github.com/lambda-orm/data-gateway/packages/cli/internal/cli"
 )
 
 func main() {

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# The binaries of dgw for Linux, macOS and Windows (amd64 and arm64) in dist/, with their checksums: what a release of
-# the public mirror lambda-orm/data-gateway-cli attaches (DEPLOY.md). Static (CGO_ENABLED=0): nothing to install with
+# The binaries of dgw for Linux, macOS and Windows (amd64 and arm64) in dist/, with their checksums: what the release
+# packages/cli/v<version> of this repository attaches (DEPLOY.md). Static (CGO_ENABLED=0): nothing to install with
 # them. The version is the one of package.json.
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
@@ -12,7 +12,7 @@ for target in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64 wi
 	exe=dgw; [ "$os" = windows ] && exe=dgw.exe
 	mkdir -p "dist/$name"
 	CGO_ENABLED=0 GOOS=$os GOARCH=$arch go build -trimpath \
-		-ldflags "-s -w -X github.com/lambda-orm/data-gateway-cli/internal/cli.Version=$version" \
+		-ldflags "-s -w -X github.com/lambda-orm/data-gateway/packages/cli/internal/cli.Version=$version" \
 		-o "dist/$name/$exe" ./cmd/dgw
 	cp README.md LICENSE "dist/$name/"
 	if [ "$os" = windows ]; then

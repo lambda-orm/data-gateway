@@ -12,7 +12,7 @@ import (
 	"strings"
 	"testing"
 
-	gateway "github.com/lambda-orm/data-gateway-client-go"
+	gateway "github.com/lambda-orm/data-gateway/packages/client-go"
 )
 
 // fakeGateway answers the REST API of a schema as the Data Gateway does, and keeps what it received

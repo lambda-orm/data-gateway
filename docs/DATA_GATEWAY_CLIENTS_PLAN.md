@@ -26,8 +26,8 @@ clientes).
 
 | Tema | Decisión |
 | --- | --- |
-| Repo | **todo en este monorepo** (decisión del usuario, 2026-11-20), como paquetes: `packages/client-node`, `packages/client-go`, `packages/data-gateway-client-rust`, `packages/data-gateway-cli` y `packages/conformance` (la suite común, §7). Lo de Go se publica además en espejos públicos de solo lectura (§1.1) |
-| Nombres de paquete | según el ecosistema: npm `@lambdaorm/data-gateway-client-node` (con el sufijo del lenguaje, como `-go`: decisión del usuario, 2026-11-27, antes de su primera publicación), Go `github.com/lambda-orm/data-gateway-client-go` (paquete `gateway`), crates.io `lambdaorm-data-gateway-client` (crate `lambdaorm_gateway`), binario `dgw` |
+| Repo | **todo en este monorepo** (decisión del usuario, 2026-11-20), como paquetes: `packages/client-node`, `packages/client-go`, `packages/data-gateway-client-rust`, `packages/data-gateway-cli` y `packages/conformance` (la suite común, §7). Lo de Go se publica por tags de este repo (§1.1; hasta 2026-12-10, en espejos públicos) |
+| Nombres de paquete | según el ecosistema: npm `@lambdaorm/data-gateway-client-node` (con el sufijo del lenguaje, como `-go`: decisión del usuario, 2026-11-27, antes de su primera publicación), Go `github.com/lambda-orm/data-gateway/packages/client-go` (paquete `gateway`), crates.io `lambdaorm-data-gateway-client` (crate `lambdaorm_gateway`), binario `dgw` |
 | Transporte | el **esquema de la URL** de la cadena de conexión (§2); nunca una opción aparte |
 | Credenciales | aparte de la URL (opciones o variables de entorno), para que no queden en logs ni en el historial |
 | Consulta | siempre **texto** con la expresión de λORM (`"Orders.filter(p => p.id == id)"`) y `data` aparte; Node acepta además una función (como hoy: se envía su texto) |
@@ -42,15 +42,15 @@ clientes).
 | --- | --- | --- | --- |
 | Node | `packages/client-node` (workspace de pnpm, Changesets) | npm | no: npm publica el `dist/`, como `@lambdaorm/lib` |
 | Rust | `packages/data-gateway-client-rust` (`cargo`) | crates.io (`cargo publish` sube el código del crate) | no |
-| Go | `packages/client-go` | **espejo público** `lambda-orm/data-gateway-client-go` | **sí**: Go no tiene registro; `go get` baja el código del repo de la ruta del módulo, y un repo privado no se puede bajar |
-| CLI | `packages/cli` | binarios en las releases del espejo público `lambda-orm/data-gateway-cli`, tap de Homebrew, `go install` | **sí**, por lo mismo (y las releases de un repo privado no se pueden bajar) |
+| Go | `packages/client-go` | este repo (público): el tag `packages/client-go/v<versión>` | no: Go no tiene registro; `go get` baja el código del directorio de la ruta del módulo |
+| CLI | `packages/cli` | `go install` por el tag `packages/cli/v<versión>` y los binarios en la release de ese tag | no, por lo mismo |
 | Conformidad | `packages/conformance` | — (la usan los paquetes de acá) | no |
 
-- **Espejos de Go:** repos públicos que solo reciben lo que publica `scripts/ci-local.sh`: el contenido de
-  `packages/client-go` (o `-cli`) en la raíz (`git subtree split`), su commit y su tag `v<versión>`.
-  Nadie desarrolla en ellos; los issues se reciben en el espejo y se resuelven en el monorepo. El `go.mod` del
-  paquete ya declara la ruta del espejo, así que dentro del monorepo la CLI lo usa con un `replace` local
-  (`go.work`).
+- **Sin espejos (decisión del usuario, 2026-12-10):** el repo es público, así que los módulos de Go son sus
+  directorios (`github.com/lambda-orm/data-gateway/packages/client-go`, `…/packages/cli`) y una versión es un tag con
+  el directorio delante (`packages/client-go/v0.6.0`). Hasta entonces se publicaban en los espejos públicos
+  `lambda-orm/data-gateway-client-go` y `lambda-orm/data-gateway-cli` (`git subtree split`), que no reciben más
+  versiones. Dentro del monorepo la CLI usa el cliente de `packages/client-go` por `packages/go.work`.
 - **CI:** como el resto del monorepo, local: `scripts/ci-local.sh` suma `clients` (build, lint y tests de Node, Go y
   Rust, y la suite de conformidad contra la gateway en Docker por los cinco transportes) y `release-go`,
   `release-cli`, `release-rust`. El build de Node entra en `check`.
@@ -197,7 +197,7 @@ mismo por cualquier vía.
 - `gateway.Connect(url, opts...)` con opciones funcionales (`WithAPIKey`, `WithToken`, `WithTimeout`);
   `context.Context` en cada operación; `ExecuteInto[T]`.
 - Go 1.22 (la del entorno local).
-- Versión por tag (`v0.1.0`) en el espejo público (§1.1): no hay registro que publicar.
+- Versión por tag (`packages/client-go/v0.6.0`) de este repo (§1.1): no hay registro que publicar.
 
 ### CLI — `packages/cli` → `dgw`
 
@@ -214,8 +214,8 @@ mismo por cualquier vía.
 - `--url` (o `DATA_GATEWAY_URL`), perfiles en `~/.config/dgw/config.yaml` (URL y nombre de la variable que tiene la
   credencial, nunca la credencial), salida `json` (por defecto), `yaml` o `table`.
 - Códigos de salida: 0 ok, 1 error de la consulta, 2 uso, 3 conexión.
-- Releases con GoReleaser, corrido local: binarios Linux/macOS/Windows en las releases del espejo público, tap de
-  Homebrew, `go install`.
+- Releases: binarios Linux/macOS/Windows (`npm run dist`) en la release del tag `packages/cli/v<versión>` de este repo,
+  `go install`.
 
 ### Rust — `packages/client-rust` → `lambdaorm-data-gateway-client`
 
@@ -252,10 +252,9 @@ mismo por cualquier vía.
 | 6 | Con la suite en verde en los cuatro: `1.0.0`; página de la wiki "Clients" (en los cuatro idiomas) y README de cada paquete con el mismo ejemplo en cada lenguaje | `1.0.0` de cada uno |
 
 Cada fase es un PR contra `develop` (rama `feature/data-gateway-client-<fase>`); cada publicación (npm, crates.io,
-espejos de Go, Homebrew) con el OK del usuario. Las credenciales, como las de npm y Docker Hub, por variables de
-entorno en `~/.profile` que el usuario define: `LAMBDA_ORM_CRATES_TOKEN` (crates.io) y el acceso SSH a los espejos
-(o `LAMBDA_ORM_GITHUB_TOKEN` para crear sus releases). Los espejos los crea el usuario (o con su OK) al llegar a la
-fase 3.
+tags de Go) con el OK del usuario. Las credenciales, como las de npm y Docker Hub, por variables de
+entorno en `~/.profile` que el usuario define: `LAMBDA_ORM_CRATES_TOKEN` (crates.io) y `gh` para crear las releases de
+`dgw`.
 
 ## 10. Riesgos
 
@@ -264,7 +263,6 @@ fase 3.
 | Los transportes divergen en detalles (formato de errores, resultados cortados) | la suite de conformidad corre cada caso por los cinco; el cliente normaliza (§5, §6) |
 | El HTTP+SSE viejo es obsoleto en la especificación MCP | se soporta porque la gateway lo expone; se documenta como compatibilidad, no como recomendado |
 | MCP por WebSocket no es estándar | igual que en la gateway: documentado como no estándar |
-| Un PR de la comunidad en un espejo de Go se pisaría con la próxima publicación | el README del espejo dice que es de solo lectura y a dónde mandar issues; los PRs se pasan a mano al monorepo |
 | Sin CI en GitHub (core privado, Actions pausado) | `scripts/ci-local.sh clients` antes de cada push, como el resto |
 | Cuatro bases de código que mantener | contrato único (§3), casos compartidos (§7), sin lógica de λORM en los clientes (solo transporte) |
 | La gateway cambia su API | la suite fija la versión de la imagen; un cambio de API es un cambio de la suite |

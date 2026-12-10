@@ -2,7 +2,7 @@
 
 `dgw` runs the queries of λORM and the operations of a [Data Gateway](https://lambda-orm.github.io/wiki/data-gateway/)
 from a terminal, a script or a pipeline. It is one static binary, with nothing to install alongside it (no Node, no
-runtime). It is built on the [Go client](https://github.com/lambda-orm/data-gateway-client-go), so it has the same five transports: the scheme of
+runtime). It is built on the [Go client](../client-go/README.md), so it has the same five transports: the scheme of
 the URL chooses REST, WebSocket or MCP.
 
 ```sh
@@ -20,8 +20,8 @@ Thüringer Rostbratwurst  123.79
 
 | How | |
 | --- | --- |
-| A binary | Linux, macOS and Windows, amd64 and arm64: the releases of [`lambda-orm/data-gateway-cli`](https://github.com/lambda-orm/data-gateway-cli/releases) (`dgw_<version>_<os>_<arch>.tar.gz` / `.zip`, with `checksums.txt`) |
-| Go ≥ 1.22 | `go install github.com/lambda-orm/data-gateway-cli/cmd/dgw@latest` |
+| A binary | Linux, macOS and Windows, amd64 and arm64: the releases `packages/cli/v<version>` of [`lambda-orm/data-gateway`](https://github.com/lambda-orm/data-gateway/releases) (`dgw_<version>_<os>_<arch>.tar.gz` / `.zip`, with `checksums.txt`) |
+| Go ≥ 1.22 | `go install github.com/lambda-orm/data-gateway/packages/cli/cmd/dgw@latest` |
 | From this repository | `cd packages/cli && go build -o dgw ./cmd/dgw` |
 
 Shell completion: `dgw completion bash|zsh|fish|powershell --help`.
@@ -143,7 +143,7 @@ clients' errors (`invalid`, `unauthorized`, `forbidden`, `not_found`, `unique`, 
 
 ## Development
 
-The CLI uses the Go client of this repository (`../client-go`, through `../go.work`, which is not in the mirror), so a change to the client and to
+The CLI uses the Go client of this repository (`../client-go`, through `../go.work`, which `go install` ignores), so a change to the client and to
 the CLI is built and tested together. `npm run build|lint|test` (or `go build|vet|test ./...`); `npm run conformance`
 runs the conformance suite (`packages/conformance`) with dgw, each operation as its command, on the five transports;
 `npm run dist` builds the binaries of a release in `dist/` (DEPLOY.md).
