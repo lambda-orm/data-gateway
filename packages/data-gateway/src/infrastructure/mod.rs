@@ -10,3 +10,4 @@ pub mod mcp_http;
 pub mod state;
 pub mod web;
 pub mod websocket;
+pub mod zip;

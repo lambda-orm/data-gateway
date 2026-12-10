@@ -612,6 +612,33 @@ fn schema_param(raw: &str) -> String {
 }
 
 /// {basePath}/admin of management
+/// build.zip: the files of the code, by their path in the workspace
+fn zip_response(path: &str, built: &crate::application::admin::Built) -> Response {
+    let files: Vec<(String, Vec<u8>)> = built
+        .files
+        .iter()
+        .map(|f| (f.path.clone(), f.content.clone()))
+        .collect();
+    match super::zip::zip_of(&files) {
+        Ok(bytes) => {
+            let name = if path.is_empty() {
+                "root".to_owned()
+            } else {
+                path.replace('/', "_")
+            };
+            let mut response = Response::new(Body::from(bytes));
+            let headers = response.headers_mut();
+            headers.insert(header::CONTENT_TYPE, HeaderValue::from_static("application/zip"));
+            if let Ok(value) = HeaderValue::from_str(&format!("attachment; filename=\"{name}-{}.zip\"", built.language))
+            {
+                headers.insert(header::CONTENT_DISPOSITION, value);
+            }
+            response
+        }
+        Err(e) => error_response(&GatewayError::internal(format!("the .zip could not be made: {e}"))),
+    }
+}
+
 async fn admin(t: &Arc<HttpTransport>, req: &Req, who: &Principal, rest: &str) -> Response {
     let admin = &t.gateway.admin;
     let segments: Vec<String> = rest
@@ -738,6 +765,43 @@ async fn admin(t: &Arc<HttpTransport>, req: &Req, who: &Principal, rest: &str) -
         (Method::GET, ["workspaces", schema, "jobs", id]) => {
             answer(t.gateway.commands.job(who, &schema_param(schema), id), false)
         }
+        (Method::POST, ["workspaces", schema, "build"]) => {
+            let b = body().unwrap_or_else(|_| json!({}));
+            let content = b.get("content").and_then(Value::as_bool) == Some(true);
+            answer(
+                admin
+                    .build(who, &schema_param(schema), &b)
+                    .await
+                    .map(|built| built.to_json(content)),
+                false,
+            )
+        }
+        (Method::GET, ["workspaces", schema, "build.zip"]) => {
+            // model=false, repositories=false: only the other (as -m and -r of lambdaorm build)
+            let asked = |key: &str| Value::Bool(req.query.get(key).is_none_or(|v| v != "false"));
+            let b = json!({
+                "language": req.query.get("language").map_or("node", String::as_str),
+                "model": asked("model"),
+                "repositories": asked("repositories"),
+                "view": req.query.get("view"),
+            });
+            let path = schema_param(schema);
+            match admin.build(who, &path, &b).await {
+                Ok(built) => zip_response(&path, &built),
+                Err(error) => error_response(&error),
+            }
+        }
+        (Method::GET, ["workspaces", schema, "sources", source, "structure"]) => answer(
+            admin
+                .structure(
+                    who,
+                    &schema_param(schema),
+                    source,
+                    req.query.get("stage").map(String::as_str),
+                )
+                .await,
+            false,
+        ),
         (Method::POST, ["validate"]) => answer(
             body().and_then(|b| admin.validate(who, b.get("text").and_then(Value::as_str))),
             false,

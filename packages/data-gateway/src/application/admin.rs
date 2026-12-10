@@ -5,8 +5,10 @@
 //! created and removed. The rest answers 501
 //! (docs/pending/DATA_GATEWAY.md).
 
+mod code;
 mod workspaces;
 
+pub use code::{Built, BuiltFile};
 pub use workspaces::{EMPTY_SCHEMA, SchemaMaker, Workspaces};
 
 use std::collections::{BTreeMap, BTreeSet};
