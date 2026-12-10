@@ -12,6 +12,8 @@
   `SetVariables`).
 - `admin`: the commands of λORM as jobs: `Commands`, `Preview` (`CommandRequest`), `Run` (`RunRequest`), `Jobs`, `Job`,
   `WaitJob`.
+- `admin`: `Build` (`BuildRequest`: the code of a schema, its files and their text) and `Structure` (what λORM reads
+  of the databases of a source or of the stage).
 - `Error.Details`: what the gateway adds to some errors (a 412 brings the version and the text there are now); a 412
   is `CodeConflict`, a 428 `CodeInvalid`.
 

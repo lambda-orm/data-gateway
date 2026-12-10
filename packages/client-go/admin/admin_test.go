@@ -219,3 +219,30 @@ func TestCommands(t *testing.T) {
 		t.Fatalf("version: %+v %v", v, err)
 	}
 }
+
+func TestCode(t *testing.T) {
+	ctx := context.Background()
+	mux := http.NewServeMux()
+	mux.HandleFunc("POST /admin/workspaces/shop/build", func(w http.ResponseWriter, r *http.Request) {
+		var req map[string]any
+		_ = json.NewDecoder(r.Body).Decode(&req)
+		if req["model"] != false || req["content"] != true {
+			t.Errorf("build: %v", req)
+		}
+		_, _ = w.Write([]byte(`{"language":"node","base":"src/node/domain","files":[{"path":"src/node/domain/repositoryA.ts","bytes":3,"content":"x\n"}]}`))
+	})
+	mux.HandleFunc("GET /admin/workspaces/shop/sources/main/structure", func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(`{"stage":"` + r.URL.Query().Get("stage") + `"}`))
+	})
+	server := httptest.NewServer(mux)
+	defer server.Close()
+	c, _ := New(server.URL, WithSession("tok"))
+	no := false
+	built, err := c.Build(ctx, "shop", BuildRequest{Model: &no, Content: true})
+	if err != nil || built.Base != "src/node/domain" || built.Files[0].Content != "x\n" {
+		t.Fatalf("build: %+v %v", built, err)
+	}
+	if out, err := c.Structure(ctx, "shop", "main", "dev"); err != nil || string(out) != `{"stage":"dev"}` {
+		t.Fatalf("structure: %s %v", out, err)
+	}
+}
