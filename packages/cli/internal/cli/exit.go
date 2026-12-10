@@ -6,7 +6,7 @@ import (
 	"io"
 	"strings"
 
-	gateway "github.com/lambda-orm/data-gateway-client-go"
+	gateway "github.com/lambda-orm/data-gateway/packages/client-go"
 )
 
 // The exit codes of dgw, for scripts and pipelines

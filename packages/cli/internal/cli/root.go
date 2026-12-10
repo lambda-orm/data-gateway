@@ -11,11 +11,11 @@ import (
 	"strings"
 	"time"
 
-	gateway "github.com/lambda-orm/data-gateway-client-go"
+	gateway "github.com/lambda-orm/data-gateway/packages/client-go"
 	"github.com/spf13/cobra"
 )
 
-// Version of dgw: set at build time (-ldflags "-X github.com/lambda-orm/data-gateway-cli/internal/cli.Version=…")
+// Version of dgw: set at build time (-ldflags "-X github.com/lambda-orm/data-gateway/packages/cli/internal/cli.Version=…")
 var Version = "0.2.0"
 
 // app is the state of one run of dgw: its flags, its streams and its connection

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.0 (2026-12-10)
+
+- The module is `github.com/lambda-orm/data-gateway/packages/cli`, in the monorepo, without a mirror: `go install github.com/lambda-orm/data-gateway/packages/cli/cmd/dgw@latest`, and the
+  binaries in the release of its tag `packages/cli/v<version>` of `lambda-orm/data-gateway`. On the Go client 0.6.0
+  (its module in the monorepo too). The mirror `github.com/lambda-orm/data-gateway-cli` has no new versions.
+
 ## 0.2.0 (2026-12-08)
 
 - `dgw stream <query>` (`st`): a read in streaming (Data Gateway ≥ 8.2, the Go client's `Stream`), its rows written

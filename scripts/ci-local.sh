@@ -91,7 +91,7 @@ clients () {
 	node "$suite/runner/subscriptions.mjs"
 	step 'Conformance suite: the Node client (@lambdaorm/data-gateway-client-node)'
 	(cd "$ROOT/packages/client-node" && npx tsx conformance/run.ts)
-	step 'Conformance suite: the Go client (github.com/lambda-orm/data-gateway-client-go)'
+	step 'Conformance suite: the Go client (github.com/lambda-orm/data-gateway/packages/client-go)'
 	(cd "$ROOT/packages/client-go" && go run ./conformance)
 	step 'Conformance suite: the Rust client (crate lambdaorm-data-gateway-client)'
 	(cd "$ROOT/packages/client-rust" && cargo run -q --example conformance)
@@ -99,7 +99,7 @@ clients () {
 	(cd "$ROOT/packages/client-csharp" && scripts/dotnet.sh run --project conformance)
 	step 'Conformance suite: the Java client (Maven io.github.lambda-orm:data-gateway-client)'
 	(cd "$ROOT/packages/client-java" && scripts/mvn.sh test-compile org.codehaus.mojo:exec-maven-plugin:3.5.0:java@conformance)
-	step 'Conformance suite: the CLI (dgw, github.com/lambda-orm/data-gateway-cli)'
+	step 'Conformance suite: the CLI (dgw, github.com/lambda-orm/data-gateway/packages/cli)'
 	(cd "$ROOT/packages/cli" && go run ./conformance)
 	ok 'conformance suite passed'
 }

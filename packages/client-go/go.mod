@@ -1,4 +1,4 @@
-module github.com/lambda-orm/data-gateway-client-go
+module github.com/lambda-orm/data-gateway/packages/client-go
 
 go 1.22
 

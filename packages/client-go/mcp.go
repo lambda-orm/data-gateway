@@ -23,7 +23,7 @@ const mcpProtocolVersion = "2025-03-26"
 var initializeParams = map[string]any{
 	"protocolVersion": mcpProtocolVersion,
 	"capabilities":    map[string]any{},
-	"clientInfo":      map[string]any{"name": "github.com/lambda-orm/data-gateway-client-go", "version": Version},
+	"clientInfo":      map[string]any{"name": "github.com/lambda-orm/data-gateway/packages/client-go", "version": Version},
 }
 
 // mcpChannel sends a request of JSON-RPC and gives its answer
