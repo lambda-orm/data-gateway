@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.1 (2026-12-10)
+
+- `dgw version` installed by `go install` says the version of dgw (it said `"dgw": ""`; `dgw --version` was right):
+  without the version of the build, it is the one of the module, from its tag.
+
 ## 0.4.0 (2026-12-10)
 
 On the Go client 0.7.0 and the management transport of data-gateway 9.1.0 (the Rust gateway).
