@@ -1,5 +1,17 @@
 # Changelog
 
+
+## Unreleased
+
+- `Repository<T>` (`new Repository<Country>(client, "Countries")`): the repository of an entity, the methods of λORM's
+  (`InsertAsync`, `BulkInsertAsync`, `UpdateAsync`, `MergeAsync`, `UpsertAsync`, `DeleteAsync`, `BulkDeleteAsync`,
+  `BulkMergeAsync`, `ListAsync`, `ExecuteAsync`), its rows read into `T`, the class `dgw build -l csharp` generates.
+  `Query()` builds a query by its clauses as texts of λORM (`Filter`, `Include`, `Having`, `Map`, `Sort`, `Page`) and
+  runs it with `ExecuteAsync`, `ListAsync`, `FirstAsync`, `DeleteAllAsync`, `UpdateAllAsync` or `BulkInsertAsync`.
+- `AdminClient`: the administration of a gateway (its management port), the API of the Go client's `admin`: a session
+  (`LoginAsync` with `Basic`, `ApiKey` or `Bearer`, `LogoutAsync`, `CurrentAsync`, `MeAsync`), the workspaces and their
+  lambdaORM.yaml, the commands of λORM as jobs (`PreviewAsync`, `RunAsync`, `JobsAsync`, `WaitJobAsync`, and
+  `CommandAsync`: from the preview to the result), `BuildAsync` and `StructureAsync`.
 ## 0.5.0 (2026-12-08)
 
 - `StreamBatchesAsync` / `StreamAsync<T>`: a read in streaming (Data Gateway ≥ 8.2), an `IAsyncEnumerable` of its
