@@ -98,7 +98,7 @@ clients () {
 	step 'Conformance suite: the C# client (NuGet LambdaOrm.DataGateway.Client)'
 	(cd "$ROOT/packages/client-csharp" && scripts/dotnet.sh run --project conformance)
 	step 'Conformance suite: the Java client (Maven io.github.lambda-orm:data-gateway-client)'
-	(cd "$ROOT/packages/client-java" && scripts/mvn.sh test-compile exec:java@conformance)
+	(cd "$ROOT/packages/client-java" && scripts/mvn.sh test-compile org.codehaus.mojo:exec-maven-plugin:3.5.0:java@conformance)
 	step 'Conformance suite: the CLI (dgw, github.com/lambda-orm/data-gateway-cli)'
 	(cd "$ROOT/packages/cli" && go run ./conformance)
 	ok 'conformance suite passed'
