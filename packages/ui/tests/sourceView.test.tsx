@@ -120,14 +120,15 @@ describe('SourceView', () => {
 	test('Diagram: its tables and columns (physical) or its entities (logical); Compare marks what differs', async () => {
 		const { admin, asked } = adminOf()
 		const { container } = render(<Harness admin={admin} initial={{ tab: 'diagram' }} />)
-		await waitFor(() => expect(container.querySelectorAll('.lw-diagram-svg .lw-entity').length).toBe(2))
+		// the layout of the diagram loads lazily: slow on a busy runner, as in diagram.test.tsx
+		await waitFor(() => expect(container.querySelectorAll('.lw-diagram-svg .lw-entity').length).toBe(2), { timeout: 20000 })
 		const orders = () => container.querySelector('.lw-diagram-svg [data-entity="Orders"]')!
 		expect(orders().textContent).toContain('customer_id')
 		expect(container.querySelector('.lw-diagram-svg [data-entity="Customers"]')!.textContent).toContain('varchar(60)')
 		fireEvent.click(screen.getByRole('button', { name: 'Logical' }))
-		await waitFor(() => expect(orders().textContent).toContain('customerId'))
+		await waitFor(() => expect(orders().textContent).toContain('customerId'), { timeout: 5000 })
 		fireEvent.click(screen.getByRole('button', { name: /Compare/ }))
-		await waitFor(() => expect(orders().querySelector('.lw-mark-missing')).toBeTruthy())
+		await waitFor(() => expect(orders().querySelector('.lw-mark-missing')).toBeTruthy(), { timeout: 5000 })
 		expect(asked.find(a => a.op === 'run')).toMatchObject({ command: 'fetch', body: { stage: 'default', source: 'main' } })
 		expect(container.querySelector('.lw-diagram-svg [data-entity="Customers"] .lw-mark-differs')).toBeTruthy()
 		// by property: name differs, with both values on hover
@@ -137,7 +138,7 @@ describe('SourceView', () => {
 		expect(container.querySelector('.lw-diagram-svg [data-entity="Customers"] [data-field="id"] .lw-field-mark')).toBeNull()
 		expect(screen.getByLabelText('Compare').textContent).toMatch(/⊖ 1 · ⊕ 1 · △ 1/)
 		expect(within(screen.getByRole('table', { name: 'Only in the database' })).getByText('legacy_notes')).toBeTruthy()
-	})
+	}, 30000)
 
 	test('push: its sentences by entity; leaving one out previews again only the others, and runs that preview', async () => {
 		const { admin, asked } = adminOf()
