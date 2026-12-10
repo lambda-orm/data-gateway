@@ -19,6 +19,12 @@
   the value JSON or YAML, `@file` or `-`, `--expected`) and `references`; `dgw schema variables [set NAME[=value]…]
   [remove NAME…]` (a name alone takes its value from the environment of dgw). The schema: `--schema`,
   `DATA_GATEWAY_SCHEMA`, or the path of the URL of the data.
+- **The commands of λORM on a stage** (docs/CLI.md §3.2), run by the gateway as jobs: `dgw push [--allow-destructive]`,
+  `pull [--keep]`, `fetch` (exit 1 if the databases and the schema differ), `drop` (`--confirm <stage>` or the stage
+  written), `import -d`, `export [--save]`, `introspect` and `incorporate` (`-d`, `-n`), `migrate --list|--to`,
+  `seed`, `test [-f]`, `jobs [id]`; `--source`, `--entities` where they apply. The preview goes to stderr and dgw
+  asks; `--yes` runs it without asking, `--dry-run` prints it and runs nothing; without a terminal nor `--yes`, exit
+  2; nothing to do, nothing run. `--wait` waits for the command the schema is running.
 
 ## 0.3.1 (2026-12-10)
 

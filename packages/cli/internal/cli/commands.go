@@ -100,6 +100,7 @@ func (a *app) addCommands() {
 	a.root.AddGroup(
 		&cobra.Group{ID: "query", Title: "Queries:"},
 		&cobra.Group{ID: "schema", Title: "The schema and its data:"},
+		&cobra.Group{ID: "commands", Title: "The commands of λORM on a stage (management):"},
 		&cobra.Group{ID: "gateway", Title: "The gateway:"},
 		&cobra.Group{ID: "session", Title: "Sessions of management:"},
 		&cobra.Group{ID: "config", Title: "Configuration:"},
@@ -119,6 +120,10 @@ func (a *app) addCommands() {
 	}
 	for _, cmd := range []*cobra.Command{a.schemaCommand(), a.stageCommand(), a.filesCommand()} {
 		cmd.GroupID = "schema"
+		a.root.AddCommand(cmd)
+	}
+	for _, cmd := range a.stageCommands() {
+		cmd.GroupID = "commands"
 		a.root.AddCommand(cmd)
 	}
 	for _, cmd := range []*cobra.Command{a.versionCommand(), a.healthCommand(), a.pingCommand(), a.schemasCommand(), a.whoamiCommand()} {

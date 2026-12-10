@@ -34,7 +34,10 @@ the Node gateway does and this one doesn't yet, by priority.
   persisted): that goes with the administration of roles.
 - A schema is valid if it is YAML, has the shape of a schema and λORM loads it: λORM in Rust has no validator of the
   whole schema like core's (an unknown type of a property is accepted).
-- `commands` (push, pull, introspect, migrate, drop, seed…) with preview and jobs: `GET commands` answers no command.
+- The commands as jobs: no `job.output` (what a job writes while it runs: only `job.started` and `job.finished`), no
+  audit beyond `orm_state/jobs/` and the log; the jobs are in memory (a restart forgets them, its records stay).
+- `pull` writes the schema as λORM serializes it: what equals a default goes away (`type: string`, the default
+  `length`), also from lines the user wrote; the merge only keeps comments and style.
 - `build` / `build.zip`, `files.zip`, `sources/{source}/structure`, `stages/{stage}/routing`, `history`.
 - `workbench` saving (`PUT`, `remove`): it reads an empty one.
 - Writing files of `data/` and `src/`.
