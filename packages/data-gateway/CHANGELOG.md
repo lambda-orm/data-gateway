@@ -4,6 +4,15 @@ All notable changes to this project will be documented in this file.
 
 ## Versions
 
+### 9.1.1 (2026-12-10)
+
+On λORM in Rust with two fixes the labs of dgw found (lambdaorm-rust #2):
+
+- A query across sources lost the includes of a composite child: the details of an order in MongoDB came without
+  their product, in another database.
+- An import whose listeners write (`orm.execute`, such as the replication of a stage in another) failed with
+  "orm.execute runs inside a script or a transaction": they write in the transaction of the import now.
+
 ### 9.1.0 (2026-12-10)
 
 - **The state of the gateway** (docs/GATEWAY_STATE.md): a schema of λORM of its own, `state.source` (`dialect`:
