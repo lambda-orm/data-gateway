@@ -9,3 +9,4 @@ pub mod operations;
 pub mod rpc;
 pub mod schemas;
 pub mod sessions;
+pub mod yaml_merge;
