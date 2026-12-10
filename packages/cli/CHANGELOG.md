@@ -12,6 +12,13 @@
   pipeline, the API key or the token opens a session for the command and closes it at its end.
 - `dgw whoami` asks management (`/admin/me`: its roles of the administration and, by schema, its roles, stages and
   actions) when there is a URL of management; else REST, as before.
+- **The workspaces in management** (docs/CLI.md §3.1): `dgw schema list`, `create <route>` (`--copy-of`, `--name`,
+  `--description`; with `--dialect --connection-var` a source in the stage default, what `lambdaorm init` did),
+  `delete <route> --confirm <route>`; `dgw schema file get|put|validate` (`put` with the version of the last `get`,
+  `--if-version`, `--force`; a 412 shows the diff and exits 1); `dgw schema set|add|remove|rename <at>` (`at` with dots,
+  the value JSON or YAML, `@file` or `-`, `--expected`) and `references`; `dgw schema variables [set NAME[=value]…]
+  [remove NAME…]` (a name alone takes its value from the environment of dgw). The schema: `--schema`,
+  `DATA_GATEWAY_SCHEMA`, or the path of the URL of the data.
 
 ## 0.3.1 (2026-12-10)
 

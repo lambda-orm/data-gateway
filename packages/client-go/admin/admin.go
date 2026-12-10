@@ -229,8 +229,9 @@ func (c *Client) do(ctx context.Context, operation, method, path string, body an
 		return nil
 	}
 	var payload struct {
-		Error   string `json:"error"`
-		Message string `json:"message"`
+		Error   string          `json:"error"`
+		Message string          `json:"message"`
+		Details json.RawMessage `json:"details"`
 	}
 	_ = json.Unmarshal(text, &payload)
 	message := payload.Message
@@ -250,6 +251,7 @@ func (c *Client) do(ctx context.Context, operation, method, path string, body an
 		Name:      payload.Error,
 		Status:    response.StatusCode,
 		Message:   message,
+		Details:   payload.Details,
 		Transport: gateway.TransportHTTP,
 		Operation: operation,
 	}

@@ -29,7 +29,11 @@ the Node gateway does and this one doesn't yet, by priority.
 
 ## Administration (`/admin`, 501 today)
 
-- Creating and removing workspaces, `projects`, `project-elements`, `project-file`, `references`, `function-tests`.
+- `projects`, `project-elements`, `project-file`, `function-tests`.
+- The creator of a workspace gets the sections of its schema only until a restart (Node gave it the owner role,
+  persisted): that goes with the administration of roles.
+- A schema is valid if it is YAML, has the shape of a schema and λORM loads it: λORM in Rust has no validator of the
+  whole schema like core's (an unknown type of a property is accepted).
 - `commands` (push, pull, introspect, migrate, drop, seed…) with preview and jobs: `GET commands` answers no command.
 - `build` / `build.zip`, `files.zip`, `sources/{source}/structure`, `stages/{stage}/routing`, `history`.
 - `workbench` saving (`PUT`, `remove`): it reads an empty one.

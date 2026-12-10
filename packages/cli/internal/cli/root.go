@@ -34,6 +34,7 @@ func version() string {
 type app struct {
 	url          string
 	adminURL     string
+	schemaName   string
 	session      string
 	apiKey       string
 	apiKeyHeader string
@@ -102,6 +103,7 @@ Exit codes: 0 done, 1 the gateway answered an error (or a check is false), 2 usa
 	flags := root.PersistentFlags()
 	flags.StringVarP(&a.url, "url", "u", "", "the URL of the schema (or of the gateway); default DATA_GATEWAY_URL")
 	flags.StringVar(&a.adminURL, "admin-url", "", "the URL of management (sessions, administration); default DATA_GATEWAY_ADMIN_URL")
+	flags.StringVar(&a.schemaName, "schema", "", "the route of the schema of a command of management; default DATA_GATEWAY_SCHEMA or the path of --url")
 	flags.StringVar(&a.session, "session", "", "the token of a session of management (prefer DATA_GATEWAY_SESSION)")
 	flags.StringVar(&a.apiKey, "api-key", "", "the API key (prefer DATA_GATEWAY_API_KEY: a flag stays in the history)")
 	flags.StringVar(&a.apiKeyHeader, "api-key-header", "", "the header of the API key (default X-Api-Key)")

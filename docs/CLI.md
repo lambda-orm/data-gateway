@@ -189,9 +189,9 @@ Lo que hace falta para usar `dgw`:
 | --- | --- | --- |
 | `login`, `logout`, `session`, `whoami` | `/sessions` (login, `current`, logout, listar, revocar), `/admin/me`; `apikey`, `bearer`, `basic`; las sesiones en el schema de sistema (compartidas por las réplicas) y passwords scrypt (C1) | `expiresAt` de las keys; `jwt` (para OIDC) |
 | `schema list`, `file get\|put\|validate` | `GET /admin/workspaces`, `GET`/`PUT …/schema` con versión, `POST /admin/validate` | — |
-| `schema create\|delete` | — | `POST`/`DELETE /admin/workspaces` |
-| `schema set\|add\|remove\|rename`, `references` | — | `PATCH …/schema` sobre el YAML conservando comentarios, `references` |
-| `schema variables` | `GET …/variables` | `PUT …/variables` |
+| `schema create\|delete` | `POST`/`DELETE /admin/workspaces` (C2) | el rol del creador, persistido (hoy en memoria hasta un reinicio) |
+| `schema set\|add\|remove\|rename`, `references` | `PATCH …/schema` sobre el YAML conservando comentarios, `references` (C2) | — |
+| `schema variables` | `GET`/`PUT …/variables` (C2) | — |
 | `push`, `pull`, `fetch`, `drop`, `import`, `export`, `introspect`, `incorporate`, `migrate`, `seed`, `test` | `GET …/commands` (sin comandos), `GET …/jobs` (vacío) | los jobs, sus vistas previas, sus eventos y cada comando sobre λORM en Rust; `pull`/`introspect` escribiendo el YAML sin perder su formato |
 | `read` | — | `GET …/sources/{source}/structure` (`stage_read` de λORM) |
 | `build` | — | el generador de código (hoy en `lambdaorm-cli` de lambdaorm-rust) en una crate que la gateway use, `POST …/build`, `build.zip` |

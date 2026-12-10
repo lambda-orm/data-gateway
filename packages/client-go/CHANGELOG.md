@@ -7,6 +7,11 @@
   in `X-Data-Gateway-Session`; `Logout`, `Current`, `Sessions`, `Revoke`, `RevokeCredential`), `Me` (`/admin/me`) and
   `Do` for the other routes of `/admin`. A failure is a `*gateway.Error`; a route the gateway doesn't have yet (501)
   is `CodeUnsupported`.
+- `admin`: the workspaces (`Workspaces`, `CreateWorkspace`, `RemoveWorkspace`), the `lambdaORM.yaml` (`ReadSchema`,
+  `WriteSchema` with its version, `Validate`, `PatchSchema`, `References`) and the variables (`Variables`,
+  `SetVariables`).
+- `Error.Details`: what the gateway adds to some errors (a 412 brings the version and the text there are now); a 412
+  is `CodeConflict`, a 428 `CodeInvalid`.
 
 ## 0.6.0 (2026-12-10)
 

@@ -17,6 +17,15 @@ All notable changes to this project will be documented in this file.
   and remembered (Basic sends the password on every request).
 - Fixed: an `authentication` with `methods:` and without `adapter: methods` (as the documentation writes it) was read
   as `adapter: none`, so every request came in as anonymous.
+- **Workspaces in management**: `POST /admin/workspaces` (template `empty` or `copyOf`, `name`, `description`)
+  creates one under `orm.workspacePath` and serves its schema at once; `DELETE /admin/workspaces/{schema}?confirm=`
+  moves it to `.trash` and stops serving it (the action `schema.admin`). Its creator gets the sections of its schema
+  until a restart.
+- **One element at a time**: `PATCH /admin/workspaces/{schema}/schema` (`set`, `add`, `remove`, `rename` with what
+  points to the element, `expected` for two people on one schema), `POST …/references`; the `lambdaORM.yaml` is written
+  only where it changed, keeping its comments, order and style (byte-identical when nothing changes).
+- `PUT /admin/workspaces/{schema}/variables`: sets and removes variables of the `.env` (never answers a value) and
+  reloads the schema.
 
 ### 9.0.1 (2026-12-10)
 

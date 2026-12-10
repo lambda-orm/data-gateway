@@ -20,8 +20,11 @@ import (
 func (a *app) schemaCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "schema",
-		Short: "The schema as the gateway loaded it: its domain, entities, enums, sources, mappings, stages, views",
+		Short: "The schema: as the gateway loaded it (get, entities…), and its workspace in management (list, create, file, set…)",
 		Example: `  dgw schema entities -o table
+  dgw schema create shop --name Shop
+  dgw schema add domain.entities '{name: Products, primaryKey: [id], properties: [{name: id, type: integer}]}' --schema shop
+  dgw schema file get -f lambdaORM.yaml --schema shop
   dgw schema entities Products
   dgw schema search price
   dgw schema typings > model.d.ts`,
@@ -104,6 +107,7 @@ func (a *app) schemaCommand() *cobra.Command {
 		return err
 	}
 	cmd.AddCommand(typings)
+	a.addWorkspaceCommands(cmd)
 	return cmd
 }
 

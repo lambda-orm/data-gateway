@@ -134,3 +134,32 @@ func TestNoConnection(t *testing.T) {
 		t.Fatalf("refused: %v", err)
 	}
 }
+
+func TestWorkspaces(t *testing.T) {
+	ctx := context.Background()
+	mux := http.NewServeMux()
+	mux.HandleFunc("PUT /admin/workspaces/{schema}/schema", func(w http.ResponseWriter, r *http.Request) {
+		if r.PathValue("schema") != "iot/v1" {
+			t.Errorf("the route: %q", r.PathValue("schema"))
+		}
+		w.WriteHeader(412)
+		_, _ = w.Write([]byte(`{"error":"PreconditionFailedError","message":"changed","details":{"version":"v2","text":"a: 2\n"}}`))
+	})
+	mux.HandleFunc("PATCH /admin/workspaces/~/schema", func(w http.ResponseWriter, r *http.Request) {
+		var p Patch
+		_ = json.NewDecoder(r.Body).Decode(&p)
+		_, _ = w.Write([]byte(`{"version":"v3","op":"` + p.Op + `"}`))
+	})
+	server := httptest.NewServer(mux)
+	defer server.Close()
+	c, _ := New(server.URL, WithSession("tok"))
+	_, err := c.WriteSchema(ctx, "iot/v1", "a: 1\n", "v1")
+	var gw *gateway.Error
+	if !errors.As(err, &gw) || gw.Status != 412 || string(gw.Details) != `{"version":"v2","text":"a: 2\n"}` {
+		t.Fatalf("412: %v %s", err, gw.Details)
+	}
+	out, err := c.PatchSchema(ctx, "", Patch{Op: "remove", At: []string{"domain", "entities", "A"}})
+	if err != nil || string(out) != `{"version":"v3","op":"remove"}` {
+		t.Fatalf("patch: %s %v", out, err)
+	}
+}
