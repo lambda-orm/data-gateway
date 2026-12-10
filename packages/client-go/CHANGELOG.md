@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.7.0 (2026-12-10)
 
 - The package `admin` (`github.com/lambda-orm/data-gateway/packages/client-go/admin`): the transport management of a
   gateway, the API of dgw. Its sessions (`Login` with `Basic`, `APIKey` or `Bearer`, which keeps the token and sends it
@@ -16,6 +16,7 @@
   of the databases of a source or of the stage).
 - `Error.Details`: what the gateway adds to some errors (a 412 brings the version and the text there are now); a 412
   is `CodeConflict`, a 428 `CodeInvalid`.
+- `Version` is 0.7.0.
 
 ## 0.6.0 (2026-12-10)
 
