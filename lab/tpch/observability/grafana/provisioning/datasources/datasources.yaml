@@ -1,0 +1,24 @@
+# Prometheus, Tempo and Loki, with the uids observability.explore of data-gateway.config.yaml names (the IDE links an
+# entity to its traces); a trace leads to its logs and its metrics
+apiVersion: 1
+datasources:
+  - name: Prometheus
+    uid: prometheus
+    type: prometheus
+    url: http://127.0.0.1:19490
+    isDefault: true
+  - name: Tempo
+    uid: tempo
+    type: tempo
+    url: http://127.0.0.1:19420
+    jsonData:
+      tracesToLogsV2: { datasourceUid: loki, spanStartTimeShift: '-5m', spanEndTimeShift: '5m', filterByTraceID: true }
+      tracesToMetrics: { datasourceUid: prometheus }
+      nodeGraph: { enabled: true }
+  - name: Loki
+    uid: loki
+    type: loki
+    url: http://127.0.0.1:19410
+    jsonData:
+      derivedFields:
+        - { name: trace, datasourceUid: tempo, matcherType: label, matcherRegex: trace_id, url: '$${__value.raw}' }

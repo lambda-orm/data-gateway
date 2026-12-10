@@ -1,6 +1,6 @@
-# The gateway (flaviorita/data-gateway). Its configuration and its schemas are the lab's files, given with --set-file
-# (the Makefile): config=data-gateway.config.yaml, schemas.<name>=workspace/<name>/lambdaORM.yaml. What changes
-# between targets comes from the environment: the ports here, the database and the keys from existing Secrets.
+# The gateway (flaviorita/data-gateway, on λORM in Rust). Its configuration and its schemas are the lab's files, given
+# with --set-file (the Makefile): config=data-gateway.config.yaml, schemas.<name>=workspace/<name>/lambdaORM.yaml. What
+# changes between targets comes from the environment: the ports here, the database and the keys from existing Secrets.
 image:
   repository: flaviorita/data-gateway
   tag: ""                 # the appVersion of the chart

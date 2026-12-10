@@ -1,0 +1,234 @@
+domain:  
+  enums:
+  entities:
+  - name: Address
+    abstract: true
+    indexes:
+    - name: postalCode
+      fields: ["postalCode"]
+    - name: region
+      fields: ["region", "country"]
+    - name: city
+      fields: ["city"]
+    properties:
+    - name: address
+    - name: city
+    - name: region
+    - name: postalCode
+      length: 20
+    - name: country
+  - name: Categories
+    primaryKey: ["id"]
+    uniqueKey: ["name"]
+    properties:
+    - name: id
+      type: integer
+      required: true
+      autoIncrement: true
+    - name: name
+      required: true
+  - name: Customers
+    extends: Address
+    primaryKey: ["id"]
+    indexes:
+    - name: name
+      fields: ["name"]
+    properties:
+    - name: id
+      length: 5
+      required: true
+    - name: name
+      required: true
+  - name: Products
+    primaryKey: ["id"]
+    uniqueKey: ["name", "supplierId"]
+    properties:
+    - name: id
+      type: integer
+      required: true
+      autoIncrement: true
+    - name: name
+      required: true
+    - name: categoryId
+      type: integer
+    - name: quantity
+    - name: price
+      type: decimal
+      default: 0
+    relations:
+    - name: category
+      from: categoryId
+      entity: Categories
+      to: id
+      target: products
+  - name: Orders
+    primaryKey: ["id"]
+    indexes:
+    - name: orderDate
+      fields: ["orderDate"]
+    properties:
+    - name: id
+      type: integer
+      required: true
+      autoIncrement: true
+    - name: customerId
+      required: true
+      length: 5
+    - name: orderDate
+      type: dateTime 
+    relations:
+    - name: customer
+      from: customerId
+      entity: Customers
+      to: id
+      target: orders
+  - name: Orders.details
+    primaryKey: ["orderId", "productId"]
+    properties:
+    - name: orderId
+      required: true
+      type: integer
+    - name: productId
+      required: true
+      type: integer
+    - name: unitPrice
+      type: decimal
+    - name: quantity
+      type: decimal
+    relations:
+    - name: order
+      from: orderId
+      entity: Orders
+      to: id
+      target: details
+    - name: product
+      from: productId
+      entity: Products
+      to: id
+      target: orderDetails
+infrastructure:
+  views:
+  - name: default
+  # every entity, and what the users and the tokens of the suite may do with them (docs/DATA_GATEWAY_AUTHORIZATION.md):
+  # their role in northwind is shop.<role>
+  - name: shop
+    entities:
+    - { name: "*" }
+    roles:
+    - name: reader
+      entities:
+      - { name: "*", read: true }
+    - name: backend
+      entities:
+      - { name: "*", read: true, write: true }
+    # the customers of its country (the claim country, in the context), which it reads and writes; the orders and the
+    # products, only read; the categories, not there
+    - name: seller
+      entities:
+      - { name: Customers, readExp: 'country == context.country', writeExp: 'country == context.country' }
+      - { name: Products, read: true }
+      - { name: Orders, read: true }
+      - { name: Orders.details, read: true }
+    # one customer, the one the client chooses (context.customerId, checked by the gateway against its country): its
+    # orders and their details
+    - name: customer
+      entities:
+      - { name: Customers, readExp: 'id == context.customerId' }
+      - { name: Orders, readExp: 'customerId == context.customerId' }
+      - { name: Orders.details, read: true }
+      - { name: Products, read: true }
+  # the view of the tokens of the role sales.reader (docs/VIEWS_BY_IDENTITY.md): the customers of its country (the claim
+  # country, in the context), their city masked, and no categories
+  - name: sales
+    entities:
+    - name: Customers
+      filter: 'country == context.country'
+      properties:
+      - { name: "*" }
+      - name: city
+        readExp: 'concat(substring(city, 1, 2), "***")'
+    - { name: Products }
+    - { name: Orders }
+    - { name: Orders.details }
+    roles:
+    - name: reader
+      entities:
+      - { name: "*", read: true }
+  mappings:
+  - name: default
+    entities:
+    - name: Address
+      abstract: true
+      properties:
+      - name: address
+        mapping: Address
+      - name: city
+        mapping: City
+      - name: region
+        mapping: Region
+      - name: postalCode
+        mapping: PostalCode
+      - name: country
+        mapping: Country
+    - name: Categories
+      mapping: Categories
+      properties:
+      - name: id
+        mapping: CategoryID
+      - name: name
+        mapping: CategoryName
+    - name: Customers
+      extends: Address
+      mapping: Customers
+      properties:
+      - name: id
+        mapping: CustomerID
+      - name: name
+        mapping: CompanyName
+    - name: Products
+      mapping: Products
+      properties:
+      - name: id
+        mapping: ProductID
+      - name: name
+        mapping: ProductName
+      - name: categoryId
+        mapping: CategoryID
+      - name: quantity
+        mapping: QuantityPerUnit
+      - name: price
+        mapping: UnitPrice
+    - name: Orders
+      mapping: Orders
+      properties:
+      - name: id
+        mapping: OrderID
+      - name: customerId
+        mapping: CustomerID
+      - name: orderDate
+        mapping: OrderDate
+    - name: Orders.details
+      mapping: Order Details
+      properties:
+      - name: orderId
+        mapping: OrderID
+      - name: productId
+        mapping: ProductID
+      - name: unitPrice
+        mapping: UnitPrice
+      - name: quantity
+        mapping: Quantity
+  sources:
+  - name: Northwind
+    dialect: PostgreSQL
+    mapping: default
+    connection: ${NORTHWIND_DB}
+  stages:
+  - name: default
+    sources:
+    - name: Northwind
+# the queries of the application with a name (docs/NAMED_QUERIES.md): routes, methods and MCP tools of the gateway
+application:
+  projects:
+    - name: Northwind
+      file: projects/northwind.yaml

@@ -7,7 +7,7 @@
 #                                         Docker (lab-ilusor.yml)
 #   scripts/ci-local.sh clients [<image>] the conformance suite (packages/conformance) on its five transports, with the
 #                                         reference runner and the clients (Node, Go, Rust, C#, Java), against the
-#                                         gateway from source, or against <image> (e.g. flaviorita/data-gateway:5.0.0).
+#                                         gateway from source, or against <image> (e.g. flaviorita/data-gateway-node:8.2.1).
 #                                         C# and Java run in Docker when dotnet or mvn is not installed
 #   scripts/ci-local.sh oidc              the tokens of a real Keycloak (packages/conformance/oidc) on the five
 #                                         transports of the gateway from source: roles, the view by a claim, a
@@ -47,7 +47,7 @@ check () {
 	step 'Lint';     pnpm lint
 	step 'Typecheck (IDE)'; pnpm --filter @lambdaorm/data-gateway-ide run typecheck
 	step 'Test';     pnpm test
-	step 'Integration test (data-gateway)'; pnpm --filter @lambdaorm/data-gateway run test:integration
+	step 'Integration test (data-gateway-node)'; pnpm --filter @lambdaorm/data-gateway-node run test:integration
 	step 'Links to the wiki'; node scripts/check-wiki-links.mjs
 	ok 'check passed'
 }
@@ -76,7 +76,7 @@ clients () {
 		"$suite/conformance.sh" up db
 		log=$(mktemp)
 		# in a process group of its own (setsid), so that the exit stops npx, tsx and node together
-		setsid bash -c "cd '$ROOT/packages/data-gateway' && exec env DATA_GATEWAY_CONFIG_PATH='$suite/data-gateway.config.yaml' \
+		setsid bash -c "cd '$ROOT/packages/data-gateway-node' && exec env DATA_GATEWAY_CONFIG_PATH='$suite/data-gateway.config.yaml' \
 			CONFORMANCE_WORKSPACE='$suite/workspace' \
 			NORTHWIND_DB='{\"host\":\"127.0.0.1\",\"port\":19432,\"user\":\"northwind\",\"password\":\"northwind\",\"database\":\"northwind\"}' \
 			CONFORMANCE_HTTP_PORT=19080 CONFORMANCE_MCP_HTTP_PORT=19081 CONFORMANCE_MCP_WS_PORT=19082 CONFORMANCE_WS_PORT=19083 \
@@ -117,7 +117,7 @@ oidc () {
 	pnpm --dir "$ROOT" build
 	"$suite/conformance.sh" up db
 	log=$(mktemp)
-	setsid bash -c "cd '$ROOT/packages/data-gateway' && exec env DATA_GATEWAY_CONFIG_PATH='$suite/oidc/data-gateway.config.yaml' \
+	setsid bash -c "cd '$ROOT/packages/data-gateway-node' && exec env DATA_GATEWAY_CONFIG_PATH='$suite/oidc/data-gateway.config.yaml' \
 		CONFORMANCE_WORKSPACE='$suite/workspace' \
 		NORTHWIND_DB='{\"host\":\"127.0.0.1\",\"port\":19432,\"user\":\"northwind\",\"password\":\"northwind\",\"database\":\"northwind\"}' \
 		CONFORMANCE_HTTP_PORT=19080 CONFORMANCE_MCP_HTTP_PORT=19081 CONFORMANCE_MCP_WS_PORT=19082 CONFORMANCE_WS_PORT=19083 \

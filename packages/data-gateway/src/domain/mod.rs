@@ -1,0 +1,5 @@
+//! What the gateway is, without I/O: its configuration, who calls and what it may do, its errors.
+
+pub mod auth;
+pub mod config;
+pub mod error;

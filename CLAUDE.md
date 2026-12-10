@@ -14,7 +14,8 @@ is deprecated, its place is `client-node`.
 
 | Package | npm name | Published? | Purpose |
 | --- | --- | --- | --- |
-| `data-gateway` | `@lambdaorm/data-gateway` | **no** (image `flaviorita/data-gateway`) | The gateway. Builds with Grunt (`Gruntfile.js`); serves no UI: its `management` port (optional) is the API of the IDE and the administration. No CORS. Depends on `@lambdaorm/base`, `lib` (npm). |
+| `data-gateway` | crate `lambdaorm-data-gateway` | **no** (image `flaviorita/data-gateway`, from 9.0.0) | The gateway on λORM in Rust (`lambdaorm`, `lambdaorm-base`, `expr3` from a checkout of lambdaorm-rust, `.cargo/config.toml`, until they are on crates.io): the configuration, ports and transports of `data-gateway-node`; what it doesn't do yet is in `docs/pending/DATA_GATEWAY.md`. axum, tokio. `cargo fmt`, `clippy -D warnings`, `cargo test`; the image with `scripts/docker-build.sh`, published by `data-gateway-image.yml`. No `package.json` yet (CI has no checkout of lambdaorm-rust). |
+| `data-gateway-node` | `@lambdaorm/data-gateway-node` | **no** (image `flaviorita/data-gateway-node`; up to 8.2.1 it was `flaviorita/data-gateway`) | The gateway on Node. Builds with Grunt (`Gruntfile.js`); serves no UI: its `management` port (optional) is the API of the IDE and the administration. No CORS. Depends on `@lambdaorm/base`, `lib` (npm). |
 | `ide` | `@lambdaorm/data-gateway-ide` | **no** (image `flaviorita/data-gateway-ide`) | Vite app (connections in the browser, no login) and its backend `server/server.mjs` (Node, no dependencies), which serves it and proxies to the gateways' `management` (`/gw/{base64url}/…`, `DATA_GATEWAY_IDE_TARGETS`). Depends on `ui`. |
 | `ide-desktop` | `@lambdaorm/data-gateway-ide-desktop` | **no** (GitHub releases `ide-v<version>`) | The IDE as a desktop app (Electron): `packages/ide/dist` and its `server.mjs` inside, served at `app://ide`, the proxy on 127.0.0.1 with a token per run. electron-builder (`electron-builder.config.cjs`), built by `ide-desktop.yml`. |
 | `ui` | `@lambdaorm/ui` | yes | React components (Vite library mode, Vitest). Reads `@lambdaorm/base`'s `queryable.d.ts` from node_modules at build time. |
@@ -36,7 +37,7 @@ pnpm install
 pnpm build    # ui → tsc -b (data-gateway, client-node) → ide
 pnpm lint
 pnpm test
-pnpm --filter @lambdaorm/data-gateway run test:integration
+pnpm --filter @lambdaorm/data-gateway-node run test:integration
 scripts/ci-local.sh check             # the CI in a clean checkout of HEAD
 scripts/ci-local.sh clients [<image>] # the conformance suite (Docker)
 scripts/ci-local.sh lab               # the ilusor-cloud lab (Docker)
@@ -49,7 +50,8 @@ Per package (`packages/<pkg>`): `npm run lint|build|test|dist` (`client-go`, `cl
 
 See [DEPLOY.md](./DEPLOY.md). `ui` and `client-node` go to npm through **Changesets** (`pnpm changeset` when you touch
 their `src/`). The gateway and the IDE are Docker images published by their workflows when their `package.json` version
-reaches `main` (bump it with its CHANGELOG entry on a `release/data-gateway-<version>` or `release/ide-<version>` branch).
+reaches `main` (bump it with its CHANGELOG entry on a `release/data-gateway-node-<version>` or `release/ide-<version>` branch); the
+Rust gateway when its `Cargo.toml` version reaches `main` (`release/data-gateway-<version>`).
 
 ## Architecture
 

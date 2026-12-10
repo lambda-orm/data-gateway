@@ -1,0 +1,170 @@
+# The TPC-H lab: Postgres 17 tuned for big reads, with one database per scale factor (tpch_sf1, tpch_sf10) that
+# data/scripts/setup.ts loads once from the CSV of DuckDB (mounted read only at /tpch). From lab/tpch:
+#   npm run up               (Postgres)
+#   npm run setup:tpch       (SF=1; `-- --sf 10` for SF=10: ~11 GB of CSV, ~25 GB in Postgres)
+#   npm run down             (keeps the databases: the volume; `down -v` drops them)
+#   npm run ide              (profile ide: the two Data Gateways and the IDE from the source, on TPCH_SF, 1 by
+#                            default; the IDE at http://127.0.0.1:18398, the Node gateway at
+#                            http://127.0.0.1:19890/tpch and data-gateway at http://127.0.0.1:19894/tpch; with
+#                            its observability, observability/: Grafana at http://127.0.0.1:19400, dashboard
+#                            "tpch lab", Prometheus 19490, postgres_exporter 19487, the OTLP collector 19418,
+#                            Tempo 19420, Loki 19410)
+# 127.0.0.1:55440, user tpch / tpch-lab-postgres (fixed: a local lab). Resources fixed, so that runs compare.
+services:
+  postgres:
+    image: postgres:17
+    environment: { POSTGRES_DB: tpch, POSTGRES_USER: tpch, POSTGRES_PASSWORD: tpch-lab-postgres }
+    command:
+      - postgres
+      - -c
+      - shared_buffers=2GB
+      - -c
+      - work_mem=64MB
+      - -c
+      - maintenance_work_mem=512MB
+      - -c
+      - max_connections=100
+      - -c
+      - effective_cache_size=6GB
+      # the load: fewer checkpoints while COPY writes gigabytes
+      - -c
+      - max_wal_size=8GB
+      - -c
+      - checkpoint_timeout=30min
+      - -c
+      - max_parallel_maintenance_workers=4
+    ports: ["127.0.0.1:55440:5432"]
+    shm_size: 2g
+    cpus: 8
+    mem_limit: 8g
+    volumes:
+      - postgres:/var/lib/postgresql/data
+      - ./data/csv:/tpch:ro
+    healthcheck: { test: "pg_isready -U tpch -d tpch", interval: 2s, retries: 60 }
+  # ─── profile ide: the gateway from src/ (tsx) and its IDE, on the network of the host (127.0.0.1 is the host's) ───
+  data-gateway-node:
+    profiles: [ide]
+    image: node:24-bookworm-slim
+    network_mode: host
+    # as the owner of the source: what it writes (the state, the build of the IDE) stays the user's
+    user: "${LAB_UID:-1000}:${LAB_GID:-1000}"
+    volumes: ["../..:/repo"]
+    working_dir: /repo/packages/data-gateway-node
+    command: ["npx", "tsx", "src/lib/index.ts"]
+    environment:
+      HOME: /tmp
+      TPCH_SF: ${TPCH_SF:-1}
+      DATA_GATEWAY_CONFIG_PATH: /repo/lab/tpch/data-gateway.config.yaml
+      DATA_GATEWAY_HTTP_PORT: 19890
+      DATA_GATEWAY_MCP_HTTP_PORT: 19891
+      DATA_GATEWAY_MANAGEMENT_PORT: 19892
+      DATA_GATEWAY_WEBSOCKET_PORT: 19893
+    depends_on: { postgres: { condition: service_healthy } }
+  # the same gateway on λORM in Rust (packages/data-gateway), from its source too, on the same configuration with
+  # its own ports. Its crates come from a checkout of lambdaorm-rust next to this repository (../lambdaorm-rust): its
+  # .cargo/config.toml takes them from there. The first start compiles (some minutes); the build stays in the volumes.
+  data-gateway:
+    profiles: [ide]
+    image: rust:1.99-bookworm
+    network_mode: host
+    volumes:
+      - "../..:/repo:ro"
+      - "../../../lambdaorm-rust:/lambdaorm-rust:ro"
+      - cargo:/usr/local/cargo/registry
+      - rust-target:/target
+    working_dir: /repo/packages/data-gateway
+    command: ["cargo", "run", "--release", "--locked", "--bin", "data-gateway"]
+    environment:
+      CARGO_TARGET_DIR: /target
+      TPCH_SF: ${TPCH_SF:-1}
+      DATA_GATEWAY_CONFIG_PATH: /repo/lab/tpch/data-gateway.config.yaml
+      DATA_GATEWAY_HTTP_PORT: 19894
+      DATA_GATEWAY_MCP_HTTP_PORT: 19895
+      DATA_GATEWAY_MANAGEMENT_PORT: 19896
+      DATA_GATEWAY_WEBSOCKET_PORT: 19897
+    depends_on: { postgres: { condition: service_healthy } }
+  # the IDE: ui and the app built from their source when it starts, then its server on 18398, the proxy to the
+  # management of both gateways (a connection to each)
+  data-gateway-ide:
+    profiles: [ide]
+    image: node:24-bookworm-slim
+    network_mode: host
+    user: "${LAB_UID:-1000}:${LAB_GID:-1000}"
+    volumes: ["../..:/repo"]
+    working_dir: /repo/packages/ide
+    command: ["sh", "-c", "cd ../ui && npm run build --silent && cd ../ide && npm run build --silent && exec node server/server.mjs"]
+    environment:
+      HOME: /tmp
+      PORT: "18398"
+      HOST: 127.0.0.1
+      DATA_GATEWAY_IDE_TARGETS: http://127.0.0.1:19892,http://127.0.0.1:19896
+  # ─── profile ide, observability (observability/): on the network of the host, on 127.0.0.1 ───
+  prometheus:
+    profiles: [ide]
+    image: prom/prometheus:v3.1.0
+    network_mode: host
+    command: ["--config.file=/etc/prometheus/prometheus.yml", "--web.listen-address=127.0.0.1:19490", "--storage.tsdb.retention.time=7d"]
+    volumes:
+      - ./observability/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus:/prometheus
+  # the metrics of the Postgres of the lab (all its databases)
+  postgres-exporter:
+    profiles: [ide]
+    image: quay.io/prometheuscommunity/postgres-exporter:v0.21.1
+    network_mode: host
+    environment:
+      DATA_SOURCE_URI: 127.0.0.1:55440/tpch?sslmode=disable
+      DATA_SOURCE_USER: tpch
+      DATA_SOURCE_PASS: tpch-lab-postgres
+    command: ["--web.listen-address=127.0.0.1:19487", "--auto-discover-databases"]
+  otel-collector:
+    profiles: [ide]
+    image: otel/opentelemetry-collector-contrib:0.118.0
+    network_mode: host
+    command: ["--config=/etc/otelcol/config.yaml"]
+    volumes:
+      - ./observability/otel-collector.yaml:/etc/otelcol/config.yaml:ro
+  tempo:
+    profiles: [ide]
+    image: grafana/tempo:2.6.1
+    network_mode: host
+    user: "0"
+    command: ["-config.file=/etc/tempo.yaml"]
+    volumes:
+      - ./observability/tempo.yaml:/etc/tempo.yaml:ro
+      - tempo:/var/tempo
+  loki:
+    profiles: [ide]
+    image: grafana/loki:3.3.2
+    network_mode: host
+    user: "0"
+    command: ["-config.file=/etc/loki/config.yaml"]
+    volumes:
+      - ./observability/loki.yaml:/etc/loki/config.yaml:ro
+      - loki:/loki
+  grafana:
+    profiles: [ide]
+    image: grafana/grafana:11.4.0
+    network_mode: host
+    environment:
+      GF_SERVER_HTTP_ADDR: 127.0.0.1
+      GF_SERVER_HTTP_PORT: "19400"
+      # a lab on 127.0.0.1: no login, everyone admin
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Admin
+      GF_AUTH_DISABLE_LOGIN_FORM: "true"
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/tpch-lab.json
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+    volumes:
+      - ./observability/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./observability/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana:/var/lib/grafana
+volumes:
+  postgres:
+  # the build of data-gateway: its crates and its target
+  cargo:
+  rust-target:
+  prometheus:
+  tempo:
+  loki:
+  grafana:

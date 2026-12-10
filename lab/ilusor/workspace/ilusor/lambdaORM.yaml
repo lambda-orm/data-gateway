@@ -6052,7 +6052,7 @@ infrastructure:
       - {name: Sequences, write: true}
       - {name: Settings, write: true}
   mappings:
-  - name: common
+  - name: postgres
     entities:
     - name: Audited
       abstract: true
@@ -6065,6 +6065,89 @@ infrastructure:
       abstract: true
       properties:
       - {name: nameNormalized, mapping: name_normalized}
+    - name: Amount
+      abstract: true
+      properties:
+      - {name: amount, mapping: amount, dbType: 'numeric(14,2)'}
+      - {name: currencyCode, mapping: currency_code, dbType: char(3)}
+    - name: Surface
+      abstract: true
+      properties:
+      - {name: widthM, mapping: width_m, dbType: double precision}
+      - {name: lengthM, mapping: length_m, dbType: double precision}
+    - name: RateThreshold
+      abstract: true
+      properties:
+      - {name: periodValue, mapping: period_value}
+      - {name: periodUnit, mapping: period_unit}
+    - name: PersonName
+      abstract: true
+      properties:
+      - {name: firstName, mapping: first_name}
+      - {name: middleName, mapping: middle_name}
+      - {name: lastName, mapping: last_name}
+      - {name: secondLastName, mapping: second_last_name}
+    - name: Contact
+      abstract: true
+      properties:
+      - {name: linkedIn, mapping: linked_in}
+    - name: PhoneVerified
+      abstract: true
+      properties:
+      - {name: phoneVerifiedAt, mapping: phone_verified_at, dbType: timestamptz(3)}
+    - name: Address
+      abstract: true
+      properties:
+      - {name: street, mapping: address_street}
+      - {name: streetNumber, mapping: address_number}
+      - {name: unit, mapping: address_unit}
+      - {name: postalCode, mapping: address_postal_code}
+      - {name: city, mapping: address_city}
+      - {name: state, mapping: address_province}
+      - {name: countryCode, mapping: address_country_code, dbType: char(3)}
+    - name: Coordinates
+      abstract: true
+      properties:
+      - {name: lat, mapping: position_latitude}
+      - {name: lng, mapping: position_longitude}
+      - {name: alt, mapping: position_altitude}
+    - name: File
+      abstract: true
+      properties:
+      - {name: fileName, mapping: file_name}
+      - {name: mimeType, mapping: content_type}
+      - {name: sizeBytes, mapping: size_bytes, dbType: bigint}
+      - {name: objectKey, mapping: object_key}
+    - name: Uploaded
+      abstract: true
+      properties:
+      - {name: uploadedAt, mapping: uploaded_at, dbType: timestamptz(3)}
+      - {name: uploadedByIdentityId, mapping: uploaded_by_identity_id, dbType: uuid}
+    - name: Located
+      abstract: true
+      properties:
+      - {name: locationId, mapping: location_id, dbType: uuid}
+    - name: Schedule
+      abstract: true
+      properties:
+      - {name: scheduledStartDate, mapping: scheduled_start, dbType: timestamptz(3)}
+      - {name: scheduledEndDate, mapping: scheduled_end, dbType: timestamptz(3)}
+      - {name: scheduledTimezone, mapping: scheduled_timezone}
+    - name: Trashable
+      abstract: true
+      properties:
+      - {name: trashedByType, mapping: trashed_by_type}
+      - {name: trashedById, mapping: trashed_by_id}
+      - {name: trashReason, mapping: trash_reason}
+      - {name: trashedAt, mapping: trashed_at, dbType: timestamptz(3)}
+      - {name: removeAfter, mapping: remove_after, dbType: timestamptz(3)}
+    - name: Dimensions
+      abstract: true
+      properties:
+      - {name: heightM, mapping: height_m, dbType: double precision}
+  - name: common
+    extends: postgres
+    entities:
     - name: Countries
       mapping: cmn_countries
       properties:
@@ -6090,35 +6173,8 @@ infrastructure:
       properties:
       - {name: format, mapping: format, dbType: jsonb}
   - name: iotCatalog
+    extends: postgres
     entities:
-    - name: Audited
-      abstract: true
-      properties:
-      - {name: createdAt, mapping: created_at, dbType: timestamptz(3)}
-      - {name: createdBy, mapping: created_by}
-      - {name: updatedAt, mapping: updated_at, dbType: timestamptz(3)}
-      - {name: updatedBy, mapping: updated_by}
-    - name: Named
-      abstract: true
-      properties:
-      - {name: nameNormalized, mapping: name_normalized}
-    - name: Catalog
-      abstract: true
-    - name: Amount
-      abstract: true
-      properties:
-      - {name: amount, mapping: amount, dbType: 'numeric(14,2)'}
-      - {name: currencyCode, mapping: currency_code, dbType: char(3)}
-    - name: Surface
-      abstract: true
-      properties:
-      - {name: widthM, mapping: width_m, dbType: double precision}
-      - {name: lengthM, mapping: length_m, dbType: double precision}
-    - name: RateThreshold
-      abstract: true
-      properties:
-      - {name: periodValue, mapping: period_value}
-      - {name: periodUnit, mapping: period_unit}
     - name: AreaCategories
       mapping: cat_area_categories
       properties:
@@ -6631,66 +6687,8 @@ infrastructure:
       properties:
       - {name: categoryId, mapping: category_id}
   - name: crm
+    extends: postgres
     entities:
-    - name: Audited
-      abstract: true
-      properties:
-      - {name: createdAt, mapping: created_at, dbType: timestamptz(3)}
-      - {name: createdBy, mapping: created_by}
-      - {name: updatedAt, mapping: updated_at, dbType: timestamptz(3)}
-      - {name: updatedBy, mapping: updated_by}
-    - name: Named
-      abstract: true
-      properties:
-      - {name: nameNormalized, mapping: name_normalized}
-    - name: PersonName
-      abstract: true
-      properties:
-      - {name: firstName, mapping: first_name}
-      - {name: middleName, mapping: middle_name}
-      - {name: lastName, mapping: last_name}
-      - {name: secondLastName, mapping: second_last_name}
-    - name: Contact
-      abstract: true
-      properties:
-      - {name: linkedIn, mapping: linked_in}
-    - name: PhoneVerified
-      abstract: true
-      properties:
-      - {name: phoneVerifiedAt, mapping: phone_verified_at, dbType: timestamptz(3)}
-    - name: Address
-      abstract: true
-      properties:
-      - {name: street, mapping: address_street}
-      - {name: streetNumber, mapping: address_number}
-      - {name: unit, mapping: address_unit}
-      - {name: postalCode, mapping: address_postal_code}
-      - {name: city, mapping: address_city}
-      - {name: state, mapping: address_province}
-      - {name: countryCode, mapping: address_country_code, dbType: char(3)}
-    - name: Coordinates
-      abstract: true
-      properties:
-      - {name: lat, mapping: position_latitude}
-      - {name: lng, mapping: position_longitude}
-      - {name: alt, mapping: position_altitude}
-    - name: Amount
-      abstract: true
-      properties:
-      - {name: amount, mapping: amount, dbType: 'numeric(14,2)'}
-      - {name: currencyCode, mapping: currency_code, dbType: char(3)}
-    - name: File
-      abstract: true
-      properties:
-      - {name: fileName, mapping: file_name}
-      - {name: mimeType, mapping: content_type}
-      - {name: sizeBytes, mapping: size_bytes, dbType: bigint}
-      - {name: objectKey, mapping: object_key}
-    - name: Uploaded
-      abstract: true
-      properties:
-      - {name: uploadedAt, mapping: uploaded_at, dbType: timestamptz(3)}
-      - {name: uploadedByIdentityId, mapping: uploaded_by_identity_id, dbType: uuid}
     - name: Companies
       mapping: crm_companies
       properties:
@@ -6872,29 +6870,8 @@ infrastructure:
       - {name: workId, mapping: work_id}
       - {name: partnershipId, mapping: partnership_id, dbType: bigint}
   - name: iam
+    extends: postgres
     entities:
-    - name: Audited
-      abstract: true
-      properties:
-      - {name: createdAt, mapping: created_at, dbType: timestamptz(3)}
-      - {name: createdBy, mapping: created_by}
-      - {name: updatedAt, mapping: updated_at, dbType: timestamptz(3)}
-      - {name: updatedBy, mapping: updated_by}
-    - name: PersonName
-      abstract: true
-      properties:
-      - {name: firstName, mapping: first_name}
-      - {name: middleName, mapping: middle_name}
-      - {name: lastName, mapping: last_name}
-      - {name: secondLastName, mapping: second_last_name}
-    - name: Contact
-      abstract: true
-      properties:
-      - {name: linkedIn, mapping: linked_in}
-    - name: PhoneVerified
-      abstract: true
-      properties:
-      - {name: phoneVerifiedAt, mapping: phone_verified_at, dbType: timestamptz(3)}
     - name: CloudRoleScreens
       mapping: iam_cloud_role_screens
       properties:
@@ -6920,36 +6897,8 @@ infrastructure:
       - {name: windowSends, mapping: window_sends}
       - {name: verifiedAt, mapping: verified_at, dbType: timestamptz(3)}
   - name: sales
+    extends: postgres
     entities:
-    - name: Audited
-      abstract: true
-      properties:
-      - {name: createdAt, mapping: created_at, dbType: timestamptz(3)}
-      - {name: createdBy, mapping: created_by}
-      - {name: updatedAt, mapping: updated_at, dbType: timestamptz(3)}
-      - {name: updatedBy, mapping: updated_by}
-    - name: Located
-      abstract: true
-      properties:
-      - {name: locationId, mapping: location_id, dbType: uuid}
-    - name: Schedule
-      abstract: true
-      properties:
-      - {name: scheduledStartDate, mapping: scheduled_start, dbType: timestamptz(3)}
-      - {name: scheduledEndDate, mapping: scheduled_end, dbType: timestamptz(3)}
-      - {name: scheduledTimezone, mapping: scheduled_timezone}
-    - name: File
-      abstract: true
-      properties:
-      - {name: fileName, mapping: file_name}
-      - {name: mimeType, mapping: content_type}
-      - {name: sizeBytes, mapping: size_bytes, dbType: bigint}
-      - {name: objectKey, mapping: object_key}
-    - name: Uploaded
-      abstract: true
-      properties:
-      - {name: uploadedAt, mapping: uploaded_at, dbType: timestamptz(3)}
-      - {name: uploadedByIdentityId, mapping: uploaded_by_identity_id, dbType: uuid}
     - name: CountryTaxRates
       mapping: sal_country_tax_rates
       properties:
@@ -7015,18 +6964,8 @@ infrastructure:
       - {name: branchId, mapping: branch_id, dbType: bigint}
       - {name: reportId, mapping: report_id, dbType: uuid}
   - name: perception
+    extends: postgres
     entities:
-    - name: Audited
-      abstract: true
-      properties:
-      - {name: createdAt, mapping: created_at, dbType: timestamptz(3)}
-      - {name: createdBy, mapping: created_by}
-      - {name: updatedAt, mapping: updated_at, dbType: timestamptz(3)}
-      - {name: updatedBy, mapping: updated_by}
-    - name: Located
-      abstract: true
-      properties:
-      - {name: locationId, mapping: location_id, dbType: uuid}
     - name: GalleryVectors
       mapping: per_gallery_vectors
       properties:
@@ -7052,48 +6991,8 @@ infrastructure:
       - {name: startedAt, mapping: started_at, dbType: timestamptz(3)}
       - {name: finishedAt, mapping: finished_at, dbType: timestamptz(3)}
   - name: iotLocation
+    extends: postgres
     entities:
-    - name: Audited
-      abstract: true
-      properties:
-      - {name: createdAt, mapping: created_at, dbType: timestamptz(3)}
-      - {name: createdBy, mapping: created_by}
-      - {name: updatedAt, mapping: updated_at, dbType: timestamptz(3)}
-      - {name: updatedBy, mapping: updated_by}
-    - name: Named
-      abstract: true
-      properties:
-      - {name: nameNormalized, mapping: name_normalized}
-    - name: Located
-      abstract: true
-      properties:
-      - {name: locationId, mapping: location_id, dbType: uuid}
-    - name: LocatedCatalog
-      abstract: true
-    - name: File
-      abstract: true
-      properties:
-      - {name: fileName, mapping: file_name}
-      - {name: mimeType, mapping: content_type}
-      - {name: sizeBytes, mapping: size_bytes, dbType: bigint}
-      - {name: objectKey, mapping: object_key}
-    - name: Trashable
-      abstract: true
-      properties:
-      - {name: trashedByType, mapping: trashed_by_type}
-      - {name: trashedById, mapping: trashed_by_id}
-      - {name: trashReason, mapping: trash_reason}
-      - {name: trashedAt, mapping: trashed_at, dbType: timestamptz(3)}
-      - {name: removeAfter, mapping: remove_after, dbType: timestamptz(3)}
-    - name: Surface
-      abstract: true
-      properties:
-      - {name: widthM, mapping: width_m, dbType: double precision}
-      - {name: lengthM, mapping: length_m, dbType: double precision}
-    - name: Dimensions
-      abstract: true
-      properties:
-      - {name: heightM, mapping: height_m, dbType: double precision}
     - name: AreaAutomationSlots
       mapping: loc_area_automation_slots
       properties:
@@ -7649,23 +7548,6 @@ infrastructure:
       - {name: logicalName, mapping: logical_name}
   - name: salesDocuments
     entities:
-    - name: Audited
-      abstract: true
-      properties:
-      - {name: createdAt, mapping: createdAt}
-      - {name: createdBy, mapping: createdBy}
-      - {name: updatedAt, mapping: updatedAt}
-      - {name: updatedBy, mapping: updatedBy}
-    - name: Located
-      abstract: true
-      properties:
-      - {name: locationId, mapping: locationId}
-    - name: Schedule
-      abstract: true
-      properties:
-      - {name: scheduledStartDate, mapping: scheduledStartDate}
-      - {name: scheduledEndDate, mapping: scheduledEndDate}
-      - {name: scheduledTimezone, mapping: scheduledTimezone}
     - name: Snapshot
       abstract: true
       properties:
@@ -7684,10 +7566,6 @@ infrastructure:
       - {name: scheduledEndDate, mapping: scheduledEnd}
   - name: iotLocationDocuments
     entities:
-    - name: Located
-      abstract: true
-      properties:
-      - {name: locationId, mapping: locationId}
     - name: Processes
       mapping: processes
       properties:

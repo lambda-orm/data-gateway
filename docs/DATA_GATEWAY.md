@@ -122,7 +122,7 @@ ajusta a la vez. Qué se puede ajustar:
 | `env` | variables de entorno que recibe el worker del esquema (§2.3) | solo el `.env` del workspace y las variables base |
 | `scripts` | `enabled` y límites de scripts | `scripts` global |
 | `mcp.maxRows`, `mcp.tools` | límite de filas y tools listadas en el MCP de este esquema | `mcp` global |
-| `server.timeout`, `server.maxConcurrent`, `server.maxResponseBytes`, `server.streamThresholdBytes` | timeout, operaciones simultáneas y tamaños de respuesta de este esquema | `server` global |
+| `server.timeout`, `server.maxConcurrent`, `server.maxStreams`, `server.maxResponseBytes`, `server.streamThresholdBytes` | timeout, operaciones simultáneas, lecturas en streaming a la vez y tamaños de respuesta de este esquema | `server` global |
 | `runtime.mode`, `runtime.maxMemoryMb`, `runtime.checkConnections`, `runtime.workers` | `thread` / `process`, límite de memoria de cada worker de este esquema, si prueba sus conexiones al arrancar y cuántos workers tiene | `runtime.schemas`, `runtime.maxMemoryMb`, `runtime.checkConnections` y `runtime.workers` globales |
 
 Solo globales o por transporte (son del proceso o del puerto, no del esquema): puertos, `host`, `basePath`,
@@ -246,6 +246,7 @@ runtime:
 server:
   timeout: 120000                  # ms por request / mensaje / llamada a tool
   maxConcurrent: 64                # operaciones simultáneas por esquema; por encima, 429
+  maxStreams: 0                    # lecturas en streaming a la vez por worker del esquema; por encima, 429. 0 = sin límite
   requestBodySize: 14MB
   maxResponseBytes: 256MB          # 0 = sin límite
   streamThresholdBytes: 8MB        # por encima, REST responde en partes
@@ -319,6 +320,7 @@ transports:
 | `runtime.env.isolate` / `passthrough` | `true` / `[]` | §2.3 |
 | `server.timeout` | `120000` | por request HTTP, mensaje WS y llamada a tool MCP |
 | `server.maxConcurrent` | `64` | operaciones simultáneas por esquema; por encima, `429` (§3.2); `0` = sin límite |
+| `server.maxStreams` | `0` | lecturas en streaming abiertas a la vez en cada worker del esquema (cada uno con su pool); por encima, `429` con `Retry-After` (§3.2, §4); `0` = sin límite |
 | `server.requestBodySize` | `14MB` | |
 | `server.maxResponseBytes` | `256MB` | `0` = sin límite; si se supera, error `413` (§3.2) |
 | `server.keepAliveTimeout` / `server.headersTimeout` | `65000` / `keepAliveTimeout + 1000` | ms que vive una conexión ociosa de un cliente y que pueden tardar los headers de un request, en los servidores de todos los transportes: más que el balanceador de adelante (60 s en la mayoría), así es él quien cierra una conexión ociosa |
@@ -497,6 +499,12 @@ declara `EXPOSE`: los puertos solo existen en la configuración.
   `server.maxConcurrent` responde `429` (con `Retry-After`) en lugar de encolarlas sin límite, así la cola del worker y
   el pool de conexiones no crecen hasta que todo dé timeout. En MCP es `isError: true` con el mismo mensaje; en
   WebSocket, error con `status: 429`.
+- **Muchas lecturas en streaming a la vez:** cada una tiene una conexión del pool de λORM mientras dura (su cursor; sus
+  includes corren en esa conexión y, en paralelo, en otras). Con más streams que conexiones, los que sobran esperan una
+  y fallan cuando vence el `connectionTimeoutMillis` del pool (10 s en PostgreSQL), después de haber ocupado su lugar
+  todo ese tiempo. `server.maxStreams` (por worker, porque cada worker tiene su pool) los rechaza enseguida con `429` y
+  `Retry-After`: conviene un valor por debajo del `max` del pool de la source (por ejemplo, la mitad), para dejar
+  conexiones a las includes y al resto de las operaciones. Lo midió el laboratorio TPC-H (`lab/tpch`, S3).
 - **Una respuesta enorme:** si el resultado serializado supera `server.maxResponseBytes`, el schema worker corta y
   responde `413` ("usá `.page(1, n)` o agregá en la consulta"), en lugar de agotar la memoria.
 - **El proceso nunca muere por un esquema caído.** Solo no arranca por errores de configuración (§2), y termina por
@@ -612,7 +620,8 @@ Cada esquema se alcanza por su ruta en todos los transportes que lo exponen (`{b
   de la primera fila es la respuesta de siempre (status y JSON); después, la última línea es `{"@error":{…}}`, y una
   respuesta sin `@end` ni `@error` está incompleta. Una escritura, o lo que λORM resuelve en memoria (entre sources), es
   `422 StreamNotSupportedError`. Con `Accept-Encoding`, comprimido (`br`, `gzip`) lote a lote. El cliente que se va
-  corta la lectura (λORM cierra el cursor). `server.timeout` vale por lote, no para el total. En el WebSocket,
+  corta la lectura (λORM cierra el cursor). `server.timeout` vale por lote, no para el total. `server.maxStreams`
+  limita las que están abiertas a la vez (`429`, §3.2). En el WebSocket,
   `query.stream` y `query.cancel` (§7). Plan: `docs/pending/PF9_STREAM_PLAN.md`.
 - **Una fuente sin su variable de conexión** (3.1.0): con `runtime.checkConnections`, el esquema no arranca y su motivo
   nombra todas las variables que faltan (`source salesDocuments needs ORM_SALES_DOCUMENTS_CNX, which is not set: give it
@@ -887,7 +896,7 @@ el adaptador WebSocket de `@lambdaorm/client` (§9).
   `GET /iot/v1/metrics` filtra por esquema. Cada muestra lleva `worker` (`edge`, `schema:iot/v1`); los reinicios se
   publican como `data_gateway_schema_restarts{schema}` (lo que el edge sabe de cada esquema).
 - **Health:** §4 (`/health`, `/{esquema}/health`, `/schemas`).
-- **Rechazos por carga:** `data_gateway_throttled_total{schema,transport}` (respuestas `429` por `maxConcurrent`).
+- **Rechazos por carga:** `data_gateway_throttled_total{schema,transport}` (respuestas `429` por `maxConcurrent` o `maxStreams`).
 - **OpenTelemetry:** §8.2 (trazas, métricas de λORM, historial del schema).
 - `http_server_request_duration_seconds{http_request_method,http_route,http_response_status_code}` es la duración de
   las peticiones HTTP con los nombres de la convención de OpenTelemetry (`http_route` es la plantilla:

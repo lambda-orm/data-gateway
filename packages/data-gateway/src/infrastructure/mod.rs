@@ -1,0 +1,11 @@
+//! The I/O of the gateway: its transports (axum), the authentication of requests, the discovery of the workspaces and
+//! the log.
+
+pub mod auth;
+pub mod events;
+pub mod http;
+pub mod loader;
+pub mod log;
+pub mod mcp_http;
+pub mod web;
+pub mod websocket;

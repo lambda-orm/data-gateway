@@ -14,7 +14,7 @@ Lo que se despliega en el cluster (namespace `neondatabase`):
 | Release de Helm | Qué es |
 | --- | --- |
 | `postgres` | Postgres 17 (StatefulSet con su volumen), y un Job que carga `employees.sql.gz` una sola vez |
-| `data-gateway` | La gateway (`flaviorita/data-gateway`), con el schema `employees` de λORM y sus usuarios |
+| `data-gateway` | La gateway (`flaviorita/data-gateway` 9.0.0, sobre λORM en Rust), con el schema `employees` de λORM y sus usuarios |
 | `data-gateway-ide` | El IDE (`flaviorita/data-gateway-ide`), que llega a la gateway por su puerto `management`, dentro del cluster |
 
 Y en el namespace `monitoring`, **Prometheus y Grafana** (`kube-prometheus-stack`): las métricas de la gateway (su

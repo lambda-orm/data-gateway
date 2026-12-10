@@ -60,7 +60,7 @@ and in any order (`--randomize`).
 | `composite.spec.ts` | relations of several fields, `(locationId, x)` as Ilusor's iot_location (schema `lab_composite`, created by push) (L34) |
 | `documents.spec.ts` | FerretDB (MongoDB API) next to Postgres: no transactions, UUIDs and Decimal128 (L35, L37); FerretDB on 127.0.0.1:57017 (`up` starts it) |
 | `model.spec.ts` | the relations of a model, without a database: pairs of existing fields of the same type, the one side a key, `locationId` never dropped, no relation of several fields to MongoDB (L34). The lab's models, and Ilusor's real one when it is on this machine (`ILUSOR_MODEL`, by default `~/ilusor/dev/cloud/data-gateway/workspace/ilusor/lambdaORM.yaml`). `npm run model` runs it alone, without Postgres |
-| `extends.spec.ts` | abstract entities and `extends` as Ilusor's Cloud uses them (Audited → Located → LocatedCatalog): what a child inherits of a relation it says again, its key, constraints, two bases, `properties:` null, the mapping, the order of the columns, `domain.abstracts`, where an inherited one comes from (L45–L53). On the completed schema, without a database: `npm run model` runs it too |
+| `extends.spec.ts` | abstract entities and `extends` as Ilusor's Cloud uses them (Audited → Located → LocatedCatalog): what a child inherits of a relation it says again, its key, constraints, two bases, `properties:` null, the mapping, the order of the columns, `domain.abstracts`, where an inherited one comes from (L45–L53); a mapping that extends a mapping of abstracts (P1), the whole chain without empty abstracts in the mapping (P4), a FerretDB mapping that doesn't take the abstracts of a Postgres one (P5), both also on the model of the lab, and two `push` of entities with constraints on SQLjs (P6). On the completed schema, without a database: `npm run model` runs it too |
 | `uuid.spec.ts` | `uuid` columns, with a model and tables of its own (schema `lab_uuid`, `tests/uuid/lambdaORM.yaml`) so the lab's drift check is untouched (L36, L38) |
 
 ### Adding a test
@@ -82,7 +82,7 @@ and in any order (`--randomize`).
 
 ### Service tests
 
-The service is the Data Gateway from the source of this repository (`packages/data-gateway`, run with tsx in the
+The service is the Data Gateway from the source of this repository (`packages/data-gateway-node`, run with tsx in the
 container `orm`), with `data-gateway.config.yaml`, this folder as its workspace and its `.env`, on 127.0.0.1:59291
 (the network of the host), `SCRIPT_ENABLED=true` and the token `lab-token` (`ORM_SVC_TOKEN` changes it):
 
@@ -90,7 +90,7 @@ container `orm`), with `data-gateway.config.yaml`, this folder as its workspace 
 docker compose -f tests-lab/docker-compose.yaml -p ilusor-cloud-lab --profile svc up -d --wait
 ORM_SVC=1 npx jest -c tests-lab/jest.config.json tests/service.spec.ts
 # without Docker: the gateway from source on another port
-(LAB=$(pwd)/tests-lab && cd ../data-gateway && \
+(LAB=$(pwd)/tests-lab && cd ../data-gateway-node && \
   DATA_GATEWAY_CONFIG_PATH=$LAB/data-gateway.config.yaml WORKSPACE=$LAB PORT=59292 RATE_LIMIT_MAX=0 SCRIPT_ENABLED=true \
   SERVICE_TOKEN=lab-token npx tsx --env-file=$LAB/.env src/lib/index.ts)
 ORM_SVC=1 ORM_URL=http://127.0.0.1:59292 npx jest -c tests-lab/jest.config.json tests/service.spec.ts

@@ -1,0 +1,8 @@
+# the CSV of DuckDB (data/csv/sf<N>/, gigabytes; the folder stays, so that Docker doesn't create it as root), the
+# outputs of the scenarios and the raw results
+data/csv/*
+!data/csv/.gitkeep
+out/
+results/
+# the report of the last run (npm run report): what stays is a copy, RESULT_<date>_<what>.md
+reports/summary.md

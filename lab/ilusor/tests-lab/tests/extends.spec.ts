@@ -1,6 +1,11 @@
-// Abstract entities and `extends` (docs/LAMBDAORM_PENDING.md L45–L53), as Ilusor's Cloud uses them: Audited, and
-// Catalog / Located (extends Audited) / LocatedCatalog (extends Located). Checked on the completed schema
-// (`orm.schema.complete`), without a database: `npm run model` runs it without the lab's Postgres.
+// Abstract entities and `extends` (docs/LAMBDAORM_PENDING.md L45–L53, and P1, P4, P5, P6 of
+// docs/pending/ILUSOR_ENTITIES_ABSTRACTS_PLAN.md), as Ilusor's Cloud uses them: Audited, and Catalog / Located (extends
+// Audited) / LocatedCatalog (extends Located). Checked on the completed schema (`orm.schema.complete`), without a
+// database (P6: two push on SQLjs, a file): `npm run model` runs it without the lab's Postgres.
+import fs from 'fs'
+import os from 'os'
+import path from 'path'
+import yaml from 'js-yaml'
 import { Orm } from '@lambdaorm/lib'
 
 type Json = any
@@ -38,6 +43,15 @@ const infrastructure = (mapping: Json = { name: 'catalog' }): Json => ({
 	stages: [{ name: 'default', sources: [{ name: 'catalog' }] }]
 })
 const domain = (...entities: Json[]): Json => ({ domain: { entities }, infrastructure: infrastructure() })
+/** The entity of a mapping of a completed schema */
+const mappingOf = (schema: Json, mapping: string, entity: string): Json =>
+	schema.infrastructure.mappings.find((m: Json) => m.name === mapping)?.entities?.find((e: Json) => e.name === entity)
+const columns = (schema: Json, mapping: string, entity: string): Record<string, string> =>
+	Object.fromEntries((mappingOf(schema, mapping, entity)?.properties ?? []).map((p: Json) => [p.name, p.mapping]))
+/** The model of the lab (workspace/ilusor/lambdaORM.yaml), completed */
+const ilusor = (): Json => complete(yaml.load(fs.readFileSync(path.join(__dirname, '..', '..', 'workspace', 'ilusor', 'lambdaORM.yaml'), 'utf8')))
+/** Audited of the Postgres mappings: its columns in snake_case */
+const auditedColumns = (): Json => ({ name: 'Audited', abstract: true, properties: [{ name: 'createdAt', mapping: 'created_at' }, { name: 'createdBy', mapping: 'created_by' }] })
 
 describe('extends', () => {
 	test('a chain gives the child the properties and relations of every base (as Ilusor uses it today)', () => {
@@ -215,5 +229,140 @@ describe('extends', () => {
 		expect(propertyOf(schema, 'Areas', 'locationId').inheritedFrom).toBe('Located')
 		expect(propertyOf(schema, 'Areas', 'code').inheritedFrom).toBeUndefined()
 		expect(relationOf(schema, 'Areas', 'location').inheritedFrom).toBe('Located')
+	})
+
+	// P1–P6 of docs/pending/ILUSOR_ENTITIES_ABSTRACTS_PLAN.md §8 (base 6.2.0, lib 7.1.2)
+	test('P1 the mappings that extend a mapping of abstracts get its columns', () => {
+		const schema = complete({
+			domain: {
+				abstracts: [audited()],
+				entities: [
+					{ name: 'Brands', extends: 'Audited', primaryKey: ['code'], properties: [{ name: 'code', length: 64, required: true }] },
+					{ name: 'Docs', extends: 'Audited', primaryKey: ['id'], properties: [{ name: 'id', length: 36, required: true }] }
+				]
+			},
+			infrastructure: {
+				// postgres has no source: only the abstracts the mappings of each Postgres schema extend
+				mappings: [
+					{ name: 'postgres', entities: [auditedColumns()] },
+					{ name: 'iotCatalog', extends: 'postgres', entities: [{ name: 'Brands', mapping: 'brands' }] },
+					{ name: 'crm', extends: 'postgres', entities: [{ name: 'Docs', mapping: 'docs' }] }
+				],
+				sources: [
+					{ name: 'iotCatalog', dialect: 'PostgreSQL', mapping: 'iotCatalog', connection: {} },
+					{ name: 'crm', dialect: 'PostgreSQL', mapping: 'crm', connection: {} }
+				],
+				stages: [{ name: 'default', sources: [{ name: 'iotCatalog', condition: 'entity == "Brands"' }, { name: 'crm' }] }]
+			}
+		})
+		expect(columns(schema, 'iotCatalog', 'Brands')).toEqual({ createdAt: 'created_at', createdBy: 'created_by', code: 'code' })
+		expect(columns(schema, 'crm', 'Docs')).toEqual({ createdAt: 'created_at', createdBy: 'created_by', id: 'id' })
+	})
+
+	test('P1 the model of the lab: every Postgres mapping extends postgres and gets its abstracts', () => {
+		const raw: Json = yaml.load(fs.readFileSync(path.join(__dirname, '..', '..', 'workspace', 'ilusor', 'lambdaORM.yaml'), 'utf8'))
+		const postgres = ['common', 'iotCatalog', 'crm', 'iam', 'sales', 'perception', 'iotLocation']
+		for (const mapping of raw.infrastructure.mappings.filter((m: Json) => postgres.includes(m.name))) {
+			expect({ mapping: mapping.name, extends: mapping.extends }).toEqual({ mapping: mapping.name, extends: 'postgres' })
+			// no copies of the abstracts of postgres
+			expect(mapping.entities.filter((e: Json) => e.abstract).map((e: Json) => e.name)).toEqual([])
+		}
+		expect(raw.infrastructure.sources.map((s: Json) => s.mapping)).not.toContain('postgres')
+		const schema = ilusor()
+		expect(columns(schema, 'crm', 'Companies')).toMatchObject({ createdAt: 'created_at', updatedBy: 'updated_by', nameNormalized: 'name_normalized' })
+		expect(columns(schema, 'iotLocation', 'Areas')).toMatchObject({ createdAt: 'created_at', locationId: 'location_id' })
+	})
+
+	test('P4 the mapping follows the whole domain chain, though an abstract in between has no entity in the mapping', () => {
+		// as Catalog (Named) and LocatedCatalog (Named): no empty entity in iotCatalog / iotLocation for the chain to go on
+		const named = (): Json => ({ name: 'Named', abstract: true, properties: [{ name: 'name', length: 255, required: true }, { name: 'nameNormalized', length: 255 }] })
+		const catalog = (): Json => ({ name: 'Catalog', abstract: true, extends: 'Named', primaryKey: ['code'], properties: [{ name: 'code', length: 255, required: true }] })
+		const schema = complete({
+			domain: {
+				entities: [audited(), named(), catalog(), { name: 'DeviceTypes', extends: ['Audited', 'Catalog'], properties: [{ name: 'icon', length: 64 }] }]
+			},
+			infrastructure: infrastructure({
+				name: 'catalog',
+				entities: [
+					auditedColumns(),
+					{ name: 'Named', abstract: true, properties: [{ name: 'nameNormalized', mapping: 'name_normalized' }] },
+					{ name: 'DeviceTypes', mapping: 'cat_device_types' }
+				]
+			})
+		})
+		expect(columns(schema, 'catalog', 'DeviceTypes')).toMatchObject({ createdAt: 'created_at', nameNormalized: 'name_normalized', code: 'code', icon: 'icon' })
+		const lab = ilusor()
+		expect(mappingOf(lab, 'iotCatalog', 'Catalog')).toBeUndefined()
+		expect(columns(lab, 'iotCatalog', 'DeviceTypes')).toMatchObject({ createdAt: 'created_at', nameNormalized: 'name_normalized' })
+		expect(columns(lab, 'iotLocation', 'Zones')).toMatchObject({ createdAt: 'created_at', locationId: 'location_id', nameNormalized: 'name_normalized' })
+	})
+
+	test('P5 an entity of a mapping without the abstract doesn\'t take it from another mapping (FerretDB)', () => {
+		const schema = complete({
+			domain: {
+				abstracts: [audited()],
+				entities: [{ name: 'Quotes', extends: 'Audited', primaryKey: ['id'], properties: [{ name: 'id', length: 36, required: true }] }]
+			},
+			infrastructure: {
+				mappings: [
+					{ name: 'sales', entities: [auditedColumns(), { name: 'Quotes', mapping: 'quotes' }] },
+					{ name: 'salesDocuments', entities: [{ name: 'Quotes', mapping: 'quotes', properties: [{ name: 'id', mapping: '_id' }] }] }
+				],
+				sources: [
+					{ name: 'sales', dialect: 'PostgreSQL', mapping: 'sales', connection: {} },
+					{ name: 'salesDocuments', dialect: 'MongoDB', mapping: 'salesDocuments', connection: {} }
+				],
+				stages: [{ name: 'default', sources: [{ name: 'sales' }, { name: 'salesDocuments' }] }]
+			}
+		})
+		expect(columns(schema, 'sales', 'Quotes')).toEqual({ createdAt: 'created_at', createdBy: 'created_by', id: 'id' })
+		expect(columns(schema, 'salesDocuments', 'Quotes')).toEqual({ id: '_id', createdAt: 'createdAt', createdBy: 'createdBy' })
+		// the lab: the FerretDB mappings don't declare Audited, Located or Schedule, and keep the names of the properties
+		const lab = ilusor()
+		expect(mappingOf(lab, 'salesDocuments', 'Audited')).toBeUndefined()
+		expect(columns(lab, 'salesDocuments', 'Quotes')).toMatchObject({ createdAt: 'createdAt', updatedBy: 'updatedBy', companySnapshot: 'company' })
+		expect(columns(lab, 'salesDocuments', 'InstallationReports')).toMatchObject({ locationId: 'locationId', scheduledStartDate: 'scheduledStart' })
+		expect(columns(lab, 'iotLocationDocuments', 'Processes')).toMatchObject({ locationId: 'locationId' })
+	})
+
+	describe('P6 push of entities with constraints', () => {
+		// constraints make no DDL: a second push failed with `key not found in constraints`. On SQLjs (a file), no database
+		let dir: string
+		beforeEach(() => { dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ilusor-p6-')) })
+		afterEach(() => { fs.rmSync(dir, { recursive: true, force: true }) })
+		const model = (extra: Json[] = [], constraints: Json[] = [{ message: 'color is #rrggbb', condition: 'isNull(color) || test(color, "^#[0-9a-fA-F]{6}$")' }]): Json => ({
+			domain: {
+				entities: [{
+					name: 'ThresholdBands',
+					primaryKey: ['id'],
+					properties: [{ name: 'id', type: 'integer', required: true }, { name: 'color', length: 7 }, ...extra],
+					constraints
+				}]
+			},
+			infrastructure: {
+				paths: { state: dir },
+				mappings: [{ name: 'main' }],
+				sources: [{ name: 'main', dialect: 'SQLjs', mapping: 'main', connection: JSON.stringify({ file: path.join(dir, 'p6.sqlite') }) }],
+				stages: [{ name: 'default', sources: [{ name: 'main' }] }]
+			}
+		})
+		const push = async (schema: Json, execute = true): Promise<string[]> => {
+			const orm = new Orm()
+			try {
+				await orm.init(schema)
+				const sentences: string[] = await orm.stage.push({ stage: 'default' }).sentence()
+				if (execute) await orm.stage.push({ stage: 'default' }).execute()
+				return sentences
+			} finally { await orm.end() }
+		}
+		test('a second push without changes writes nothing', async () => {
+			await push(model())
+			expect(await push(model(), false)).toEqual([])
+		})
+		test('a second push adds a column; a changed constraint writes nothing', async () => {
+			await push(model())
+			expect((await push(model([{ name: 'label', length: 64 }]), false)).join('\n')).toMatch(/ADD.*label/i)
+			expect(await push(model([], [{ message: 'color of 7', condition: 'isNull(color) || length(color) == 7' }]), false)).toEqual([])
+		})
 	})
 })

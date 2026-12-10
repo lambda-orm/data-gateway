@@ -1,5 +1,11 @@
 # Changelog
 
+### 1.13.1 (2026-12-10)
+
+- **A large result no longer weighs down the page**: the tree of a result draws the children of a node only while it
+  is open, 100 at a time (a result of nested includes was hundreds of thousands of elements in the page, redrawn while
+  streaming); **clear** lets go of the result, and a new run lets go of the previous one (`@lambdaorm/ui`).
+
 ### 1.13.0 (2026-12-07)
 
 - **The file of a saved result, with its path**: the result and the **history** tab show the file a query was saved to

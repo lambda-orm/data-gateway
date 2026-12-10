@@ -1,0 +1,25 @@
+# Tempo in one process, its traces on a volume: OTLP (gRPC) from the collector on 19422, its API on 19420 (Grafana)
+stream_over_http_enabled: true
+server:
+  http_listen_address: 127.0.0.1
+  http_listen_port: 19420
+  grpc_listen_address: 127.0.0.1
+  grpc_listen_port: 19421
+distributor:
+  receivers:
+    otlp:
+      protocols:
+        grpc: { endpoint: 127.0.0.1:19422 }
+ingester:
+  max_block_duration: 5m
+compactor:
+  compaction:
+    block_retention: 48h
+memberlist:
+  bind_addr: [127.0.0.1]
+  bind_port: 19423
+storage:
+  trace:
+    backend: local
+    wal: { path: /var/tempo/wal }
+    local: { path: /var/tempo/blocks }
