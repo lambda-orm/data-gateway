@@ -1,0 +1,90 @@
+# Two implementations of the Data Gateway side by side on the same northwind (Postgres), each on its own ports (.env),
+# and one data-gateway-ide that connects to both (README.md):
+#   data-gateway       (Node)  http ${NODE_HTTP_PORT}, webSocket ${NODE_WEBSOCKET_PORT}, mcpHttp ${NODE_MCP_HTTP_PORT}, management ${NODE_MANAGEMENT_PORT}
+#   data-gateway-rust  (Rust)  http ${RUST_HTTP_PORT}, webSocket ${RUST_WEBSOCKET_PORT}, mcpHttp ${RUST_MCP_HTTP_PORT}, management ${RUST_MANAGEMENT_PORT}
+#   data-gateway-ide           http://127.0.0.1:${IDE_PORT}
+name: two-gateways
+x-gateway: &gateway
+  user: "${LAB_UID:-1000}:${LAB_GID:-1000}"
+  depends_on:
+    setup: { condition: service_completed_successfully }
+  volumes:
+    - ./data-gateway.config.yaml:/config/data-gateway.config.yaml:ro
+    - ./workspace:/workspace
+  restart: unless-stopped
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment: { POSTGRES_USER: northwind, POSTGRES_PASSWORD: northwind, POSTGRES_DB: northwind }
+    ports: ["127.0.0.1:${LAB_POSTGRES_PORT}:5432"]
+    volumes: [postgres:/var/lib/postgresql/data]
+    healthcheck: { test: ["CMD", "pg_isready", "-U", "northwind"], interval: 2s, retries: 30 }
+
+  # once: the tables of northwind (the CLI of λORM of the Node image)
+  setup:
+    image: ${DATA_GATEWAY_IMAGE}
+    user: "${LAB_UID:-1000}:${LAB_GID:-1000}"
+    depends_on:
+      postgres: { condition: service_healthy }
+    environment:
+      HOME: /tmp
+      NORTHWIND_DB: '{"host":"postgres","port":5432,"user":"northwind","password":"northwind","database":"northwind"}'
+    volumes: [./workspace:/workspace]
+    command: [lambdaorm, push, -w, /workspace/northwind, -s, default]
+
+  # its data, when it has none (seed.mjs): through the REST API of the Node gateway
+  seed:
+    image: ${DATA_GATEWAY_IMAGE}
+    depends_on: [data-gateway]
+    environment:
+      SEED_API: http://data-gateway:${NODE_HTTP_PORT}
+      SEED_KEY: lab-modeler-key
+    volumes:
+      - ./seed.mjs:/seed.mjs:ro
+      - ../../packages/conformance/data.json:/data/northwind.json:ro
+    command: [node, /seed.mjs]
+
+  data-gateway:
+    <<: *gateway
+    image: ${DATA_GATEWAY_IMAGE}
+    environment:
+      NORTHWIND_DB: '{"host":"postgres","port":5432,"user":"northwind","password":"northwind","database":"northwind"}'
+      DATA_GATEWAY_HTTP_PORT: ${NODE_HTTP_PORT}
+      DATA_GATEWAY_WEBSOCKET_PORT: ${NODE_WEBSOCKET_PORT}
+      DATA_GATEWAY_MCP_HTTP_PORT: ${NODE_MCP_HTTP_PORT}
+      DATA_GATEWAY_MANAGEMENT_PORT: ${NODE_MANAGEMENT_PORT}
+    ports:
+      - "127.0.0.1:${NODE_HTTP_PORT}:${NODE_HTTP_PORT}"
+      - "127.0.0.1:${NODE_WEBSOCKET_PORT}:${NODE_WEBSOCKET_PORT}"
+      - "127.0.0.1:${NODE_MCP_HTTP_PORT}:${NODE_MCP_HTTP_PORT}"
+      - "127.0.0.1:${NODE_MANAGEMENT_PORT}:${NODE_MANAGEMENT_PORT}"
+
+  data-gateway-rust:
+    <<: *gateway
+    image: ${DATA_GATEWAY_RUST_IMAGE}
+    environment:
+      NORTHWIND_DB: '{"host":"postgres","port":5432,"user":"northwind","password":"northwind","database":"northwind"}'
+      DATA_GATEWAY_HTTP_PORT: ${RUST_HTTP_PORT}
+      DATA_GATEWAY_WEBSOCKET_PORT: ${RUST_WEBSOCKET_PORT}
+      DATA_GATEWAY_MCP_HTTP_PORT: ${RUST_MCP_HTTP_PORT}
+      DATA_GATEWAY_MANAGEMENT_PORT: ${RUST_MANAGEMENT_PORT}
+    ports:
+      - "127.0.0.1:${RUST_HTTP_PORT}:${RUST_HTTP_PORT}"
+      - "127.0.0.1:${RUST_WEBSOCKET_PORT}:${RUST_WEBSOCKET_PORT}"
+      - "127.0.0.1:${RUST_MCP_HTTP_PORT}:${RUST_MCP_HTTP_PORT}"
+      - "127.0.0.1:${RUST_MANAGEMENT_PORT}:${RUST_MANAGEMENT_PORT}"
+
+  data-gateway-ide:
+    image: ${DATA_GATEWAY_IDE_IMAGE}
+    depends_on: [data-gateway, data-gateway-rust]
+    environment:
+      PORT: ${IDE_PORT}
+      # every port of both gateways: management, and the REST, WebSocket and MCP that /transports tells
+      DATA_GATEWAY_IDE_TARGETS: >-
+        http://data-gateway:${NODE_MANAGEMENT_PORT},http://data-gateway:${NODE_HTTP_PORT},http://data-gateway:${NODE_WEBSOCKET_PORT},http://data-gateway:${NODE_MCP_HTTP_PORT},
+        http://data-gateway-rust:${RUST_MANAGEMENT_PORT},http://data-gateway-rust:${RUST_HTTP_PORT},http://data-gateway-rust:${RUST_WEBSOCKET_PORT},http://data-gateway-rust:${RUST_MCP_HTTP_PORT}
+    ports: ["127.0.0.1:${IDE_PORT}:${IDE_PORT}"]
+    restart: unless-stopped
+
+volumes:
+  postgres:
