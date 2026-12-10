@@ -15,6 +15,8 @@ export interface ResultViewerProps {
 	maxTextBytes?: number
 	/** a read in streaming is running: a button stops it */
 	onStop?: () => void
+	/** a button that lets go of the result (and the memory it takes in the browser) */
+	onClear?: () => void
 	/** File name of the downloads, without extension */
 	fileName?: string
 	/** Language of the labels (default English) */
@@ -100,25 +102,38 @@ const VirtualTable: React.FC<{ rows: Record<string, unknown>[], count: number, c
 	)
 }
 
-const Tree: React.FC<{ value: unknown, name?: string, depth?: number, culture?: string }> = ({ value, name, depth = 0, culture }) => {
+/** the children of a node of the tree drawn at a time: a button draws the next ones */
+const TREE_PAGE = 100
+
+/**
+ * A value as a tree. The children of a node are drawn only while it is open, and TREE_PAGE at a time: a result of
+ * hundreds of thousands of nested objects (includes of includes) would be that many elements in the page, folded or not.
+ */
+const Tree: React.FC<{ value: unknown, name?: string, depth?: number, culture?: string, more: (n: number) => string }> = ({ value, name, depth = 0, culture, more }) => {
+	const [open, setOpen] = useState(depth < 2)
+	const [limit, setLimit] = useState(TREE_PAGE)
 	const label = name !== undefined ? <span className="lw-key">{name}: </span> : null
 	if (value === null || typeof value !== 'object') {
 		const kind = value === null ? 'null' : typeof value
 		const shown = formatValue(value, culture)
 		return <div className="lw-leaf">{label}<span className={`lw-${kind}`} title={shown !== undefined ? JSON.stringify(value) : undefined}>{shown ?? JSON.stringify(value)}</span></div>
 	}
-	const entries = Array.isArray(value) ? value.map((v, i) => [String(i), v] as const) : Object.entries(value as object)
-	const summary = Array.isArray(value) ? `[${value.length}]` : `{${entries.length}}`
+	const count = Array.isArray(value) ? value.length : Object.keys(value as object).length
+	const summary = Array.isArray(value) ? `[${count}]` : `{${count}}`
+	const entries = !open ? [] : Array.isArray(value)
+		? value.slice(0, limit).map((v, i) => [String(i), v] as const)
+		: Object.entries(value as object).slice(0, limit)
 	return (
-		<details className="lw-node" open={depth < 2}>
+		<details className="lw-node" open={open} onToggle={e => setOpen((e.currentTarget as HTMLDetailsElement).open)}>
 			<summary>{label}<span className="lw-summary">{summary}</span></summary>
-			{entries.map(([key, child]) => <Tree key={key} name={key} value={child} depth={depth + 1} culture={culture} />)}
+			{entries.map(([key, child]) => <Tree key={key} name={key} value={child} depth={depth + 1} culture={culture} more={more} />)}
+			{open && count > limit && <button className="lw-tree-more" onClick={() => setLimit(limit + TREE_PAGE)}>{more(Math.min(TREE_PAGE, count - limit))}</button>}
 		</details>
 	)
 }
 
 /** The result of an action: tree, table, JSON and YAML views, copy and download, status / time / rows / size */
-export const ResultViewer: React.FC<ResultViewerProps> = ({ result, maxRows = 200, maxTextBytes = 10 * 1024 * 1024, fileName = 'result', locale, initialView = 'tree', onSuggestion, theme = 'light', culture, onStop }) => {
+export const ResultViewer: React.FC<ResultViewerProps> = ({ result, maxRows = 200, maxTextBytes = 10 * 1024 * 1024, fileName = 'result', locale, initialView = 'tree', onSuggestion, theme = 'light', culture, onStop, onClear }) => {
 	const m = messagesOf(locale)
 	const [copied, setCopied] = useState(false)
 	useEffect(() => { if (!copied) return; const timer = setTimeout(() => setCopied(false), 1500); return () => clearTimeout(timer) }, [copied])
@@ -140,6 +155,7 @@ export const ResultViewer: React.FC<ResultViewerProps> = ({ result, maxRows = 20
 			{(result.ok || result.bytes > 0) && <span>{formatBytes(result.bytes)}</span>}
 			{result.streaming && <span className="lw-muted">{format(result.saved ? m.saving : m.reading, { n: result.rows ?? 0 })}</span>}
 			{result.streaming && onStop && <button onClick={onStop}>{m.stop}</button>}
+			{!result.streaming && onClear && <button className="lw-clear-result" title={m.clearResultHint} onClick={onClear}>{m.clearResult}</button>}
 		</div>
 	)
 	if (!result.ok) {
@@ -217,7 +233,7 @@ export const ResultViewer: React.FC<ResultViewerProps> = ({ result, maxRows = 20
 			{cut && view === 'tree' && <div className="lw-notice">{format(m.showing, { shown: maxRows, total: (value as unknown[]).length })}</div>}
 			{tooLarge && (view === 'json' || view === 'yaml') && <div className="lw-notice">{format(m.tooLargeToShow, { size: formatBytes(result.bytes) })}</div>}
 			<div className="lw-view">
-				{view === 'tree' && <Tree value={shown} culture={culture} />}
+				{view === 'tree' && <Tree value={shown} culture={culture} more={n => format(m.showMore, { n })} />}
 				{view === 'table' && table && cut && <VirtualTable rows={value as Record<string, unknown>[]} count={(value as unknown[]).length} culture={culture} />}
 				{view === 'table' && table && !cut && (
 					<table className="lw-table">

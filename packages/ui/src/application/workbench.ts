@@ -127,7 +127,11 @@ export class WorkbenchController {
 		const s = this.state
 		if (s.schema === undefined || s.running) return undefined
 		const started = this.clock()
-		this.set({ running: operation })
+		const executed = operation === 'execute' || operation === 'executeScript' || operation === 'executeQueued'
+		// the previous result of the mode goes before the new one comes: never two large results in memory at once
+		this.set(executed
+			? { running: operation, result: undefined, executions: { ...this.state.executions, [s.mode]: undefined } }
+			: { running: operation })
 		let result: QueryResult
 		// a query read in streaming (gateway ≥ 8.2): its rows shown as they come, never the whole JSON at once
 		if (operation === 'execute' && s.mode === 'query' && this.api.stream) {
@@ -147,7 +151,6 @@ export class WorkbenchController {
 		} catch (error) {
 			result = failure(operation, errorOf(error), this.clock() - started)
 		}
-		const executed = operation === 'execute' || operation === 'executeScript' || operation === 'executeQueued'
 		this.set(executed ? { running: undefined, result, executions: { ...this.state.executions, [s.mode]: result } } : { running: undefined, result, inspection: result })
 		if (executed) this.remember(s, result)
 		this.onResult?.(result)
@@ -405,6 +408,21 @@ export class WorkbenchController {
 		this.set(entry.mode === 'query'
 			? { mode: 'query', query: entry.text, data: entry.data, options: entry.options }
 			: { mode: 'script', script: entry.text, data: entry.data, options: entry.options })
+	}
+
+	/**
+	 * Lets go of the results this workbench keeps (the last execution of each mode and the last inspection): a read of
+	 * many rows takes hundreds of MB in the browser until another replaces it. Not while one is running.
+	 */
+	public clearResults (): void {
+		if (this.state.running) return
+		this.set({ result: undefined, inspection: undefined, executions: {} })
+	}
+
+	/** Whether it keeps a result to let go of */
+	public hasResults (): boolean {
+		const s = this.state
+		return s.result !== undefined || s.inspection !== undefined || Object.values(s.executions).some(r => r !== undefined)
 	}
 
 	public clearHistory (): void {
