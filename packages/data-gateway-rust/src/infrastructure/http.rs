@@ -1,0 +1,705 @@
+//! The REST API on its own port, for every schema exposed on it: under `{basePath}/{schema}` (or at `{basePath}` for the
+//! only schema at the root); `{basePath}/schemas` lists them (orig: `infrastructure/input/http/httpTransport.ts`). As
+//! management, the same routes plus the sessions (`/sessions`), the administration (`/admin`) and the WebSocket of
+//! events (`/events`), for the data-gateway-ide: every request needs a session. No CORS: a browser reaches it through a
+//! backend of its own origin.
+
+use std::sync::Arc;
+
+use axum::Router;
+use axum::body::Body;
+use axum::extract::{FromRequestParts, State, WebSocketUpgrade};
+use axum::http::{HeaderValue, Method, header};
+use axum::response::{IntoResponse, Response};
+use serde_json::{Value, json};
+
+use super::auth::Authenticator;
+use super::events;
+use super::web::{
+    Gateway, Req, answer, answer_rows, empty, error_response, json_response, percent_decode, refusal_response,
+    text_response,
+};
+use crate::application::operations::Ctx;
+use crate::application::schemas::ServedSchema;
+use crate::application::sessions::Authenticated;
+use crate::domain::auth::Principal;
+use crate::domain::config::TransportConfig;
+use crate::domain::error::{GatewayError, GatewayResult};
+
+const SESSION_HEADER: &str = "x-data-gateway-session";
+
+pub struct HttpTransport {
+    /// http (the clients) or management (the data-gateway-ide)
+    pub name: &'static str,
+    pub config: TransportConfig,
+    pub gateway: Arc<Gateway>,
+    openapi: Value,
+}
+
+impl std::fmt::Debug for HttpTransport {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("HttpTransport")
+            .field("name", &self.name)
+            .finish_non_exhaustive()
+    }
+}
+
+/// The transports of this gateway as GET /transports tells them: an IDE finds there its WebSocket and MCP
+pub fn transports_info(gateway: &Gateway) -> Value {
+    let t = &gateway.config.transports;
+    let mut out = Vec::new();
+    if let Some(c) = &t.http {
+        out.push(json!({ "name": "http", "port": c.port, "basePath": c.base_path, "docs": "/openapi.json" }));
+    }
+    if let Some(c) = &t.web_socket {
+        out.push(json!({ "name": "webSocket", "port": c.port, "basePath": c.base_path, "schemaPath": "/{schema}", "docs": "/asyncapi.json" }));
+    }
+    if let Some(c) = &t.mcp_http {
+        out.push(json!({ "name": "mcpHttp", "port": c.port, "basePath": c.base_path, "schemaPath": "/{schema}/mcp" }));
+    }
+    Value::Array(out)
+}
+
+fn openapi_of(gateway: &Gateway, transport: &'static str, config: &TransportConfig) -> Value {
+    let yaml: serde_yaml_ng::Value =
+        serde_yaml_ng::from_str(include_str!("../../assets/openapi.yaml")).unwrap_or(serde_yaml_ng::Value::Null);
+    let mut document = serde_json::to_value(yaml).unwrap_or_default();
+    document["info"]["version"] = Value::from(gateway.directory.version.as_str());
+    let servers: Vec<Value> = gateway
+        .directory
+        .exposed_on(transport)
+        .map(|s| {
+            let url = format!("{}{}", config.base_path, if s.path.is_empty() { String::new() } else { format!("/{}", s.path) });
+            json!({ "description": format!("schema {}", s.label()), "url": if url.is_empty() { "/".to_owned() } else { url } })
+        })
+        .collect();
+    document["servers"] = Value::Array(servers);
+    document
+}
+
+const SWAGGER_UI: &str = r#"<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>λORM data-gateway</title>
+<link rel="stylesheet" href="https://unpkg.com/swagger-ui-dist@5/swagger-ui.css"></head>
+<body><div id="ui"></div><script src="https://unpkg.com/swagger-ui-dist@5/swagger-ui-bundle.js"></script>
+<script>SwaggerUIBundle({ url: 'OPENAPI', dom_id: '#ui' })</script></body></html>"#;
+
+impl HttpTransport {
+    pub fn new(name: &'static str, config: TransportConfig, gateway: Arc<Gateway>) -> Arc<Self> {
+        let openapi = openapi_of(&gateway, name, &config);
+        Arc::new(HttpTransport {
+            name,
+            config,
+            gateway,
+            openapi,
+        })
+    }
+
+    pub fn router(self: &Arc<Self>) -> Router {
+        Router::new().fallback(handle).with_state(Arc::clone(self))
+    }
+
+    fn management(&self) -> bool {
+        self.name == "management"
+    }
+
+    /// Who calls: management, its session; else the credential as the schema's authentication takes it
+    fn authenticate(
+        &self,
+        req: &Req,
+        schema: Option<&ServedSchema>,
+    ) -> Result<(Principal, Option<Authenticated>), Response> {
+        if self.management() {
+            let sessions = self.gateway.sessions.as_ref().expect("the sessions of management");
+            return match sessions.authenticate(
+                req.header(SESSION_HEADER).map(str::trim),
+                req.ip().as_deref(),
+                &self.gateway.catalog,
+            ) {
+                Ok(auth) => {
+                    let client = auth.session.client.as_ref().and_then(|c| {
+                        let app = c.get("app")?.as_str()?;
+                        Some(match c.get("version").and_then(Value::as_str) {
+                            Some(v) => format!("{app} {v}"),
+                            None => app.to_owned(),
+                        })
+                    });
+                    let principal = auth.principal.clone().with_actor(&[
+                        ("session", Some(auth.session.id.clone())),
+                        ("client", client),
+                        ("ip", auth.session.ip.clone().or_else(|| req.ip())),
+                    ]);
+                    Ok((principal, Some(auth)))
+                }
+                Err(error) => Err(error_response(&error)),
+            };
+        }
+        let authenticator: Authenticator = self.gateway.authenticator(schema, &self.config);
+        match authenticator.authenticate(&req.headers) {
+            Ok(principal) => Ok((principal.with_actor(&[("ip", req.ip())]), None)),
+            Err(refusal) => Err(refusal_response(&refusal)),
+        }
+    }
+
+    fn ctx(&self, principal: Principal) -> Ctx {
+        Ctx {
+            principal,
+            transport: self.name,
+        }
+    }
+}
+
+async fn handle(State(t): State<Arc<HttpTransport>>, request: axum::extract::Request) -> Response {
+    // the WebSocket of events of management: before the body is read
+    if t.management()
+        && request.uri().path() == format!("{}/events", t.config.base_path)
+        && request.headers().contains_key(header::UPGRADE)
+    {
+        let (mut parts, _) = request.into_parts();
+        return match WebSocketUpgrade::from_request_parts(&mut parts, &()).await {
+            Ok(ws) => events::upgrade(
+                Arc::clone(&t.gateway),
+                ws,
+                &parts.headers,
+                parts
+                    .extensions
+                    .get::<axum::extract::ConnectInfo<std::net::SocketAddr>>()
+                    .map(|c| c.0),
+            ),
+            Err(rejection) => rejection.into_response(),
+        };
+    }
+    let req = match Req::read(request, t.gateway.config.server.request_body_size).await {
+        Ok(req) => req,
+        Err(response) => return response,
+    };
+    let base = t.config.base_path.as_str();
+    let Some(relative) = req.path.strip_prefix(base).map(str::to_owned) else {
+        return not_a_route(&t, &req);
+    };
+    let relative = if relative.is_empty() { "/".to_owned() } else { relative };
+    if !relative.starts_with('/') {
+        return not_a_route(&t, &req);
+    }
+    if let Some(response) = general(&t, &req, &relative).await {
+        return response;
+    }
+    let Some((schema, rest)) = t.gateway.schema_of(t.name, &relative) else {
+        return not_a_route(&t, &req);
+    };
+    let rest = if rest.is_empty() { "/" } else { rest };
+    schema_route(&t, &req, schema, rest).await
+}
+
+fn not_a_route(t: &HttpTransport, req: &Req) -> Response {
+    json_response(
+        404,
+        &json!({ "error": "NotFoundError", "message": format!("{} {} is not a route of this gateway; the schemas are at {}/schemas", req.method, req.path, t.config.base_path) }),
+        false,
+    )
+}
+
+/// The routes of the gateway itself, at its base path
+async fn general(t: &Arc<HttpTransport>, req: &Req, relative: &str) -> Option<Response> {
+    let g = &t.gateway;
+    let get = req.method == Method::GET;
+    match relative {
+        "/schemas" if get => {
+            return Some(json_response(200, &json!(g.directory.states()), req.beautiful()));
+        }
+        "/transports" if get => {
+            return Some(json_response(200, &transports_info(g), req.beautiful()));
+        }
+        "/observability" if get && t.management() => {
+            let body = match &g.config.explore {
+                Some(explore) => json!({ "explore": explore }),
+                None => json!({}),
+            };
+            return Some(json_response(200, &body, false));
+        }
+        "/metrics" if get => {
+            return Some(text_response(
+                200,
+                "text/plain; version=0.0.4",
+                "# data-gateway-rust: the metrics of Prometheus are pending (docs/pending/DATA_GATEWAY_RUST.md)\n",
+            ));
+        }
+        "/openapi.json" if get => return Some(json_response(200, &t.openapi, req.beautiful())),
+        "/doc" | "/doc/" | "/api-docs" | "/api-docs/" if get => {
+            let url = format!("{}/openapi.json", t.config.base_path);
+            return Some(text_response(
+                200,
+                "text/html; charset=utf-8",
+                SWAGGER_UI.replace("OPENAPI", &url),
+            ));
+        }
+        _ => {}
+    }
+    if t.management() && (relative == "/sessions" || relative.starts_with("/sessions/")) {
+        return Some(sessions(t, req, &relative["/sessions".len()..]));
+    }
+    if t.management() && (relative == "/admin" || relative.starts_with("/admin/")) {
+        let (principal, _) = match t.authenticate(req, None) {
+            Ok(who) => who,
+            Err(response) => return Some(response),
+        };
+        return Some(admin(t, req, &principal, &relative["/admin".len()..]).await);
+    }
+    // several schemas (or one under a route): the general routes at the base
+    let root = g.directory.exposed_on(t.name).any(|s| s.path.is_empty());
+    if !root && get {
+        match relative {
+            "/health" => return Some(json_response(200, &g.directory.health(), req.beautiful())),
+            "/ping" => {
+                return Some(json_response(
+                    200,
+                    &json!({ "message": "pong", "time": crate::application::schemas::now_iso() }),
+                    false,
+                ));
+            }
+            "/version" => return Some(json_response(200, &g.directory.version(), false)),
+            _ => {}
+        }
+    }
+    None
+}
+
+/// The routes of a schema
+async fn schema_route(t: &Arc<HttpTransport>, req: &Req, schema: &Arc<ServedSchema>, rest: &str) -> Response {
+    let beautiful = req.beautiful();
+    let segments: Vec<String> = rest
+        .trim_matches('/')
+        .split('/')
+        .filter(|s| !s.is_empty())
+        .map(percent_decode)
+        .collect();
+    let seg: Vec<&str> = segments.iter().map(String::as_str).collect();
+    let get = req.method == Method::GET;
+    let post = req.method == Method::POST;
+    // the open routes of the schema
+    if get {
+        match seg.as_slice() {
+            ["version"] => return json_response(200, &schema.version(), beautiful),
+            ["health"] => {
+                return json_response(200, &schema.health(t.gateway.directory.uptime()), beautiful);
+            }
+            ["ping"] => return json_response(200, &schema.ping(), beautiful),
+            ["metrics"] => return text_response(200, "text/plain; version=0.0.4", ""),
+            _ => {}
+        }
+    }
+    let (principal, _) = match t.authenticate(req, Some(schema)) {
+        Ok(who) => who,
+        Err(response) => return response,
+    };
+    let ctx = t.ctx(principal);
+    let body = || req.json();
+    match (req.method.clone(), seg.as_slice()) {
+        (Method::GET, ["whoami"]) => {
+            let (scope, refused) = match schema.scope(&ctx) {
+                Ok(scope) => (Some(scope), None),
+                Err(error) => (None, Some(error.message)),
+            };
+            let mut out = json!({
+                "name": ctx.principal.name,
+                "permissions": scope.as_ref().map_or_else(|| json!(ctx.principal.permissions), |s| json!(s.permissions)),
+                "schema": schema.path,
+                "scripts": schema.settings.scripts.enabled
+            });
+            if let Some(scope) = scope {
+                let s = scope.to_json();
+                for key in ["view", "views", "stage", "stages", "roles", "access", "maxRows"] {
+                    if let Some(v) = s.get(key) {
+                        out[key] = v.clone();
+                    }
+                }
+            }
+            if let Some(refused) = refused {
+                out["refused"] = Value::from(refused);
+            }
+            json_response(200, &out, beautiful)
+        }
+        (Method::GET, ["typings"]) => match schema.typings(&ctx) {
+            Ok(text) => text_response(200, "text/plain; charset=utf-8", text),
+            Err(error) => error_response(&error),
+        },
+        (Method::POST, [what @ ("constraints" | "metadata" | "model" | "parameters" | "plan")]) => {
+            answer(body().and_then(|b| schema.describe_query(&ctx, what, &b)), beautiful)
+        }
+        (Method::POST, ["execute"]) => {
+            let b = match body() {
+                Ok(b) => b,
+                Err(e) => return error_response(&e),
+            };
+            if req
+                .header("accept")
+                .is_some_and(|a| a.to_lowercase().contains("application/x-ndjson"))
+            {
+                return ndjson(schema.stream(&ctx, &b)).await;
+            }
+            answer_rows(req, schema.execute_rows(&ctx, &b).await).await
+        }
+        (Method::GET, ["queries"]) => answer(schema.queries(&ctx), beautiful),
+        (Method::POST, ["queries", name]) => {
+            let b = match body() {
+                Ok(b) => b,
+                Err(e) => return error_response(&e),
+            };
+            answer_rows(req, schema.query_rows(&ctx, name, &b).await).await
+        }
+        (Method::POST, ["script"]) => match body() {
+            Ok(b) => answer(schema.script(&ctx, &b).await, beautiful),
+            Err(e) => error_response(&e),
+        },
+        (Method::POST, ["execute-queued"]) => error_response(&GatewayError::not_implemented("execute-queued (queue)")),
+        (Method::GET, ["approvals", _]) => error_response(&GatewayError::not_implemented("approvals")),
+        (Method::GET, ["files"])
+        | (Method::POST, ["files", _, _, "upload"])
+        | (Method::GET, ["files", _, _, "url"]) => error_response(&GatewayError::not_implemented("files")),
+        (Method::GET, ["subscribe"]) => error_response(&GatewayError::not_implemented("subscriptions")),
+        (Method::GET, ["schema"]) => answer(schema.schema(&ctx), beautiful),
+        (Method::GET, ["schema", "version"]) => answer(schema.schema_version(&ctx), beautiful),
+        (Method::GET, ["domain"]) => answer(schema.domain(&ctx), beautiful),
+        (Method::GET, ["sources"]) => answer(schema.sources(&ctx), beautiful),
+        (Method::GET, ["sources", name]) => answer(schema.source(&ctx, name), beautiful),
+        (Method::GET, ["entities"]) => answer(schema.entities(&ctx), beautiful),
+        (Method::GET, ["entities", name]) => answer(schema.entity(&ctx, name), beautiful),
+        (Method::GET, ["search"]) => match req.query.get("q").filter(|q| !q.trim().is_empty()) {
+            Some(q) => answer(schema.search(&ctx, q), beautiful),
+            None => error_response(&GatewayError::bad_request("the query string needs q (?q=…)")),
+        },
+        (Method::GET, ["describe"]) => match req.query.get("entities").filter(|q| !q.trim().is_empty()) {
+            Some(names) => {
+                let names: Vec<String> = names
+                    .split(',')
+                    .map(|p| p.trim().to_owned())
+                    .filter(|p| !p.is_empty())
+                    .collect();
+                answer(schema.describe(&ctx, &names), beautiful)
+            }
+            None => error_response(&GatewayError::bad_request(
+                "the query string needs entities (?entities=…)",
+            )),
+        },
+        (Method::GET, ["enums"]) => answer(schema.enums(&ctx), beautiful),
+        (Method::GET, ["enums", name]) => answer(schema.enum_(&ctx, name), beautiful),
+        (Method::GET, ["mappings"]) => answer(schema.mappings(&ctx), beautiful),
+        (Method::GET, ["mappings", name]) => answer(schema.mapping(&ctx, name), beautiful),
+        (Method::GET, ["mappings", mapping, entity]) => answer(schema.entity_mapping(&ctx, mapping, entity), beautiful),
+        (Method::GET, ["stages"]) => answer(schema.stages(&ctx), beautiful),
+        (Method::GET, ["stages", name]) => answer(schema.stage(&ctx, name), beautiful),
+        (Method::GET, ["views"]) => answer(schema.views(&ctx), beautiful),
+        (Method::GET, ["stages", stage, "exists"]) => answer(schema.stage_exists(&ctx, stage), beautiful),
+        (Method::GET, ["stages", stage, "export"]) => answer(schema.stage_export(&ctx, stage).await, beautiful),
+        (Method::POST, ["stages", stage, "import"]) => {
+            let b = match body() {
+                Ok(b) => b,
+                Err(e) => return error_response(&e),
+            };
+            answer(
+                schema.stage_import(&ctx, stage, &b).await.map(|()| Value::Null),
+                beautiful,
+            )
+        }
+        _ => {
+            let _ = (get, post);
+            json_response(
+                404,
+                &json!({ "error": "NotFoundError", "message": format!("{} {} is not a route of this gateway; the schemas are at {}/schemas", req.method, req.path, t.config.base_path) }),
+                false,
+            )
+        }
+    }
+}
+
+/// A read in streaming as NDJSON: a row a line, then {"@end":{"rows":n}}; an error before the first batch is the usual
+/// answer, after it the last line ({"@error": …})
+async fn ndjson(
+    stream: GatewayResult<tokio::sync::mpsc::Receiver<GatewayResult<crate::application::operations::Batch>>>,
+) -> Response {
+    let mut receiver = match stream {
+        Ok(receiver) => receiver,
+        Err(error) => return error_response(&error),
+    };
+    let first = match receiver.recv().await {
+        Some(Ok(batch)) => Some(batch),
+        Some(Err(error)) => return error_response(&error),
+        None => None,
+    };
+    let stream = futures::stream::unfold(
+        (receiver, first, 0usize, false),
+        move |(mut receiver, pending, total, done)| async move {
+            if done {
+                return None;
+            }
+            let batch = match pending {
+                Some(batch) => Some(Ok(batch)),
+                None => receiver.recv().await,
+            };
+            match batch {
+                Some(Ok(batch)) => Some((
+                    Ok::<_, std::io::Error>(axum::body::Bytes::from(batch.lines)),
+                    (receiver, None, total + batch.rows, false),
+                )),
+                Some(Err(error)) => {
+                    let mut body = error.body();
+                    body["status"] = Value::from(error.status);
+                    let line = format!("{}\n", json!({ "@error": body }));
+                    Some((Ok(axum::body::Bytes::from(line)), (receiver, None, total, true)))
+                }
+                None => {
+                    let line = format!("{{\"@end\":{{\"rows\":{total}}}}}\n");
+                    Some((Ok(axum::body::Bytes::from(line)), (receiver, None, total, true)))
+                }
+            }
+        },
+    );
+    let mut response = Response::new(Body::from_stream(stream));
+    response.headers_mut().insert(
+        header::CONTENT_TYPE,
+        HeaderValue::from_static("application/x-ndjson; charset=utf-8"),
+    );
+    response
+        .headers_mut()
+        .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    response
+}
+
+/// {basePath}/sessions of management: the login with the credential, and with a session its own, its logout, the list
+/// and the revocations
+fn sessions(t: &Arc<HttpTransport>, req: &Req, rest: &str) -> Response {
+    let g = &t.gateway;
+    let service = g.sessions.as_ref().expect("the sessions of management");
+    let segments: Vec<String> = rest
+        .trim_matches('/')
+        .split('/')
+        .filter(|s| !s.is_empty())
+        .map(percent_decode)
+        .collect();
+    let seg: Vec<&str> = segments.iter().map(String::as_str).collect();
+    if req.method == Method::POST && seg.is_empty() {
+        // the login: the credential as every transport takes it, never in the body
+        let authenticator = g.authenticator(None, &t.config);
+        let principal = match authenticator.authenticate(&req.headers) {
+            Ok(p) => p,
+            Err(refusal) => {
+                let name = if refusal.status == 401 {
+                    "UnauthorizedError"
+                } else {
+                    "UnavailableError"
+                };
+                return json_response(
+                    refusal.status,
+                    &json!({ "error": name, "message": refusal.message }),
+                    false,
+                );
+            }
+        };
+        let body = req.json().unwrap_or_default();
+        let mut client = serde_json::Map::new();
+        if let Some(raw) = body.get("client").and_then(Value::as_object) {
+            for key in ["app", "version", "kind"] {
+                if let Some(v) = raw
+                    .get(key)
+                    .and_then(Value::as_str)
+                    .map(str::trim)
+                    .filter(|v| !v.is_empty())
+                {
+                    client.insert(key.into(), Value::from(v.chars().take(100).collect::<String>()));
+                }
+            }
+        }
+        if let Some(agent) = req.header("user-agent") {
+            client.insert(
+                "userAgent".into(),
+                Value::from(agent.chars().take(300).collect::<String>()),
+            );
+        }
+        let client = (!client.is_empty()).then_some(Value::Object(client));
+        let (session, token) = service.login(&principal, client, req.ip());
+        crate::infrastructure::log::info(&format!(
+            "management: \"{}\" logged in (session {}{})",
+            principal.name,
+            session.id,
+            req.ip().map(|ip| format!(", {ip}")).unwrap_or_default()
+        ));
+        return json_response(
+            201,
+            &json!({
+                "id": session.id, "token": token, "credential": session.credential,
+                "permissions": principal.permissions, "createdAt": crate::application::schemas::iso_of_ms(session.created_at),
+                "idleTimeoutMs": service.idle_timeout_ms(), "expiresAt": crate::application::schemas::iso_of_ms(session.expires_at)
+            }),
+            false,
+        );
+    }
+    let auth = match service.authenticate(
+        req.header(SESSION_HEADER).map(str::trim),
+        req.ip().as_deref(),
+        &g.catalog,
+    ) {
+        Ok(auth) => auth,
+        Err(error) => return error_response(&error),
+    };
+    let result: GatewayResult<(u16, Value)> = match (req.method.clone(), seg.as_slice()) {
+        (Method::GET, ["current"]) => Ok((200, service.current(&auth))),
+        (Method::PUT, ["current", "schemas", schema]) => {
+            let schema = if *schema == "~" { "" } else { schema };
+            let roles: Vec<String> = match g.directory.find(schema) {
+                Some(s) => {
+                    let views = s.orm().map(|o| o.state().get_schema_view_roles()).unwrap_or_default();
+                    g.catalog
+                        .grants_of(&auth.principal, schema, s.settings.view.as_deref(), &views)
+                        .into_iter()
+                        .map(|grant| grant.view)
+                        .collect()
+                }
+                None => Vec::new(),
+            };
+            req.json()
+                .and_then(|choice| service.choose(&auth, schema, &choice, &roles))
+                .map(|choices| (200, json!({ "choices": choices })))
+        }
+        (Method::DELETE, ["current"]) => {
+            service.logout(&auth);
+            Ok((204, Value::Null))
+        }
+        (Method::GET, []) => service
+            .list(&auth, req.query.get("all").is_some_and(|a| a == "true"))
+            .map(|list| (200, list)),
+        (Method::DELETE, []) => match req.query.get("credential").filter(|c| !c.is_empty()) {
+            Some(credential) => service
+                .revoke_credential(
+                    &auth,
+                    credential,
+                    req.query.get("except").is_some_and(|e| e == "current"),
+                )
+                .map(|r| (200, r)),
+            None => Err(GatewayError::bad_request(
+                "say whose sessions: ?credential=name (&except=current)",
+            )),
+        },
+        (Method::DELETE, [id]) => service.revoke(&auth, id).map(|()| (204, Value::Null)),
+        _ => Err(GatewayError::not_found(format!(
+            "{} {} is not a route of this gateway",
+            req.method, req.path
+        ))),
+    };
+    match result {
+        Ok((204, _)) => empty(204),
+        Ok((status, body)) => json_response(status, &body, false),
+        Err(error) => error_response(&error),
+    }
+}
+
+/// A route in a URL path segment: iot%2Fv1, and ~ for the schema at the root
+fn schema_param(raw: &str) -> String {
+    if raw == "~" { String::new() } else { raw.to_owned() }
+}
+
+/// {basePath}/admin of management
+async fn admin(t: &Arc<HttpTransport>, req: &Req, who: &Principal, rest: &str) -> Response {
+    let admin = &t.gateway.admin;
+    let segments: Vec<String> = rest
+        .trim_matches('/')
+        .split('/')
+        .filter(|s| !s.is_empty())
+        .map(percent_decode)
+        .collect();
+    let seg: Vec<&str> = segments.iter().map(String::as_str).collect();
+    let body = || req.json();
+    let with_etag = |result: GatewayResult<(String, String)>| match result {
+        Ok((text, version)) => {
+            let mut response = json_response(200, &json!({ "text": text, "version": version }), false);
+            if let Ok(v) = HeaderValue::from_str(&format!("\"{version}\"")) {
+                response.headers_mut().insert(header::ETAG, v);
+            }
+            response
+        }
+        Err(error) => error_response(&error),
+    };
+    match (req.method.clone(), seg.as_slice()) {
+        (Method::GET, []) => json_response(200, &json!({ "enabled": true, "can": admin.can(who, None) }), false),
+        (Method::GET, ["me"]) => json_response(200, &admin.me(who), false),
+        (Method::GET, ["workspaces"]) => answer(admin.workspaces(who), false),
+        (Method::GET, ["workspaces", schema, "schema"]) => with_etag(admin.read_schema(who, &schema_param(schema))),
+        (Method::PUT, ["workspaces", schema, "schema"]) => {
+            let b = body().unwrap_or_default();
+            let if_match = req
+                .if_match()
+                .or_else(|| b.get("version").and_then(Value::as_str).map(str::to_owned));
+            match admin
+                .write_schema(
+                    who,
+                    &schema_param(schema),
+                    b.get("text").and_then(Value::as_str),
+                    if_match.as_deref(),
+                )
+                .await
+            {
+                Ok(result) => {
+                    let mut response = json_response(200, &result, false);
+                    if let Some(v) = result["version"]
+                        .as_str()
+                        .and_then(|v| HeaderValue::from_str(&format!("\"{v}\"")).ok())
+                    {
+                        response.headers_mut().insert(header::ETAG, v);
+                    }
+                    response
+                }
+                Err(error) => error_response(&error),
+            }
+        }
+        (Method::GET, ["workspaces", schema, "files"]) => answer(
+            admin.files(who, &schema_param(schema), req.query.get("dir").map(String::as_str)),
+            false,
+        ),
+        (Method::GET, ["workspaces", schema, "files", "content"]) => answer(
+            admin.file_content(who, &schema_param(schema), req.query.get("path").map(String::as_str)),
+            false,
+        ),
+        (Method::GET, ["workspaces", schema, "variables"]) => {
+            answer(admin.variables(who, &schema_param(schema)), false)
+        }
+        (Method::GET, ["workspaces", schema, "commands"]) => {
+            // no command runs here yet (push, export…): its stages, and nothing it can do
+            let stages: Vec<String> = t
+                .gateway
+                .directory
+                .find(&schema_param(schema))
+                .and_then(|s| s.orm().ok())
+                .map(|o| o.state().get_schema_stages().iter().map(|s| s.name.clone()).collect())
+                .unwrap_or_default();
+            json_response(200, &json!({ "stages": stages, "can": {} }), false)
+        }
+        (Method::GET, ["workspaces", _, "jobs"]) => json_response(200, &json!([]), false),
+        (Method::POST, ["validate"]) => answer(
+            body().and_then(|b| admin.validate(who, b.get("text").and_then(Value::as_str))),
+            false,
+        ),
+        (Method::GET, ["expressions"]) => answer(admin.expression_language(who), false),
+        (Method::POST, ["expressions", "check"]) => answer(body().and_then(|b| admin.check_expression(who, &b)), false),
+        (Method::GET, ["session"]) => json_response(200, &admin.session(who), false),
+        (Method::PUT, ["session"]) => answer(body().and_then(|b| admin.save_session(who, &b)), false),
+        (Method::GET, ["workbench"]) => {
+            let schema = req.query.get("schema").map(|s| schema_param(s));
+            match admin.workbench(who, schema.as_deref()) {
+                Ok(result) => {
+                    let etag = format!("\"{}\"", result["version"].as_str().unwrap_or_default());
+                    if req.header("if-none-match") == Some(etag.as_str()) {
+                        return empty(304);
+                    }
+                    let mut response = json_response(200, &result, false);
+                    if let Ok(v) = HeaderValue::from_str(&etag) {
+                        response.headers_mut().insert(header::ETAG, v);
+                    }
+                    response
+                }
+                Err(error) => error_response(&error),
+            }
+        }
+        (method, path) => error_response(&GatewayError::not_implemented(&format!(
+            "{method} /admin/{}",
+            path.join("/")
+        ))),
+    }
+}

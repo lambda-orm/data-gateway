@@ -1,0 +1,689 @@
+//! Everything the gateway does for one schema (orig: `application/ports/input/dataGatewayPort.ts` and its use cases).
+//! Transports (REST, WebSocket, MCP) only call these; each operation is authorized with who calls: its role of λORM
+//! (`options.view`), its stage, its permissions; what the role reads and writes, entity by entity, λORM checks.
+
+use std::collections::BTreeMap;
+use std::sync::Arc;
+use std::time::Duration;
+
+use lambdaorm::{Orm, QueryOptions, ScriptOptions};
+use lambdaorm_base::{EntityAccess, SentenceType, ViewAccess};
+use serde_json::{Map, Value, json};
+use tokio::sync::mpsc;
+
+use super::domain_text;
+use super::schemas::{ServedSchema, now_iso};
+use crate::domain::auth::{Principal, choose_grant, choose_stage, is_owner, stages_of, with_implied};
+use crate::domain::error::{GatewayError, GatewayResult};
+
+/// Who asks and through which transport
+#[derive(Clone, Debug)]
+pub struct Ctx {
+    pub principal: Principal,
+    pub transport: &'static str,
+}
+
+/// A request resolved in its schema: its λORM, the options λORM runs it with and what who calls may do
+pub struct Resolved {
+    pub orm: Arc<Orm>,
+    pub options: QueryOptions,
+    pub scope: Scope,
+}
+
+/// Where who calls works in a schema, and what it may do there (orig: `ScopeInfo`)
+#[derive(Clone, Debug)]
+pub struct Scope {
+    pub view: String,
+    pub views: Vec<String>,
+    pub stage: String,
+    pub stages: Vec<String>,
+    pub permissions: Vec<String>,
+    /// by entity ('*': every entity), what its role reads and writes
+    pub access: BTreeMap<String, (bool, bool)>,
+    pub roles: Vec<String>,
+    pub max_rows: Option<u64>,
+}
+
+impl Scope {
+    pub fn to_json(&self) -> Value {
+        let access: Map<String, Value> = self
+            .access
+            .iter()
+            .map(|(k, (r, w))| (k.clone(), json!({ "read": r, "write": w })))
+            .collect();
+        let mut out = json!({
+            "view": self.view, "views": self.views, "stage": self.stage, "stages": self.stages,
+            "permissions": self.permissions, "access": access, "roles": self.roles
+        });
+        if let Some(max) = self.max_rows {
+            out["maxRows"] = Value::from(max);
+        }
+        out
+    }
+
+    fn can(&self, entity: &str, write: bool) -> bool {
+        self.access
+            .get(entity)
+            .or_else(|| self.access.get("*"))
+            .is_some_and(|(r, w)| if write { *w } else { *r || *w })
+    }
+}
+
+impl Resolved {
+    pub fn require(&self, ctx: &Ctx, permission: &str) -> GatewayResult<()> {
+        if self.scope.permissions.iter().any(|p| p == permission) {
+            Ok(())
+        } else {
+            Err(GatewayError::lacks(&ctx.principal.name, permission))
+        }
+    }
+}
+
+/// a text of the body, required
+pub fn required_text<'a>(body: &'a Value, name: &str) -> GatewayResult<&'a str> {
+    body.get(name)
+        .and_then(Value::as_str)
+        .filter(|s| !s.trim().is_empty())
+        .ok_or_else(|| GatewayError::bad_request(format!("{name} is required (a string)")))
+}
+
+fn to_h3(value: Option<&Value>) -> GatewayResult<h3lp::Value> {
+    match value {
+        None | Some(Value::Null) => Ok(h3lp::Value::object(h3lp::Map::new())),
+        Some(v) => serde_json::from_value(v.clone()).map_err(|e| GatewayError::bad_request(format!("data: {e}"))),
+    }
+}
+
+/// A batch of a read in streaming, already as text: each row its JSON on a line (NDJSON); serialized and freed off the
+/// threads of the runtime, so a transport only writes it
+#[derive(Debug)]
+pub struct Batch {
+    pub rows: usize,
+    /// a row per line, each line ended by \n (the JSON of a row never has a raw \n)
+    pub lines: Vec<u8>,
+}
+
+impl Batch {
+    async fn of(rows: Vec<h3lp::Value>) -> GatewayResult<Batch> {
+        tokio::task::spawn_blocking(move || {
+            let mut lines = Vec::new();
+            for row in &rows {
+                serde_json::to_writer(&mut lines, row)?;
+                lines.push(b'\n');
+            }
+            Ok::<_, serde_json::Error>(Batch {
+                rows: rows.len(),
+                lines,
+            })
+        })
+        .await
+        .map_err(|e| GatewayError::internal(format!("a batch could not be serialized: {e}")))?
+        .map_err(|e| GatewayError::internal(format!("a batch could not be serialized: {e}")))
+    }
+
+    /// The rows as a JSON array: `[row,row…]`
+    pub fn array(&self) -> String {
+        let mut out = String::with_capacity(self.lines.len() + 2);
+        out.push('[');
+        let text = String::from_utf8_lossy(&self.lines);
+        for (i, line) in text.lines().enumerate() {
+            if i > 0 {
+                out.push(',');
+            }
+            out.push_str(line);
+        }
+        out.push(']');
+        out
+    }
+}
+
+/// A result of λORM as JSON, off the threads of the runtime: converting a large one and freeing it take long
+async fn json_off(value: h3lp::Value) -> GatewayResult<Value> {
+    tokio::task::spawn_blocking(move || json_of(&value))
+        .await
+        .map_err(|e| GatewayError::internal(format!("the answer could not be serialized: {e}")))?
+}
+
+/// A result of λORM as the text of its JSON (pretty: indented), off the threads of the runtime, where it is also freed
+pub async fn rows_to_bytes(value: h3lp::Value, pretty: bool) -> GatewayResult<Vec<u8>> {
+    tokio::task::spawn_blocking(move || {
+        if pretty {
+            serde_json::to_vec_pretty(&value)
+        } else {
+            serde_json::to_vec(&value)
+        }
+    })
+    .await
+    .map_err(|e| GatewayError::internal(format!("the answer could not be serialized: {e}")))?
+    .map_err(|e| GatewayError::internal(format!("the answer could not be serialized: {e}")))
+}
+
+fn json_of<T: serde::Serialize + ?Sized>(value: &T) -> GatewayResult<Value> {
+    serde_json::to_value(value).map_err(|e| GatewayError::internal(format!("the answer could not be serialized: {e}")))
+}
+
+fn full_access() -> BTreeMap<String, (bool, bool)> {
+    BTreeMap::from([("*".to_owned(), (true, true))])
+}
+
+fn access_of(view: Option<&ViewAccess>) -> BTreeMap<String, (bool, bool)> {
+    match view.and_then(|v| v.entities.as_ref()) {
+        None => full_access(),
+        Some(entities) => entities
+            .iter()
+            .map(|(name, e): (&String, &EntityAccess)| (name.clone(), (e.read, e.write)))
+            .collect(),
+    }
+}
+
+impl ServedSchema {
+    /// The role and the stage of a request, and the options λORM runs it with (orig: `resolveScope`)
+    pub fn resolve(&self, ctx: &Ctx, asked: Option<&Value>) -> GatewayResult<Resolved> {
+        let orm = self.orm()?;
+        let mut options: QueryOptions = match asked {
+            None | Some(Value::Null) => QueryOptions::default(),
+            Some(v) => {
+                serde_json::from_value(v.clone()).map_err(|e| GatewayError::bad_request(format!("options: {e}")))?
+            }
+        };
+        let state = orm.state();
+        let views = state.get_schema_view_roles();
+        let grants = self
+            .catalog
+            .grants_of(&ctx.principal, &self.path, self.settings.view.as_deref(), &views);
+        let choice = ctx.principal.choices.get(&self.path);
+        let grant = choose_grant(
+            &ctx.principal.name,
+            &grants,
+            &self.path,
+            options.view.as_deref(),
+            choice.and_then(|c| c.view.as_deref()),
+        )?;
+        let schema_stages: Vec<String> = state.get_schema_stages().iter().map(|s| s.name.clone()).collect();
+        let stages = stages_of(grant, self.settings.stage.as_deref(), &schema_stages);
+        let stage = choose_stage(
+            options.stage.as_deref().or(choice.and_then(|c| c.stage.as_deref())),
+            &stages,
+            &ctx.principal.name,
+        )?;
+        let access = match grant.own {
+            Some((read, write)) => BTreeMap::from([("*".to_owned(), (read, write))]),
+            None if is_owner(&grant.view) => full_access(),
+            None => access_of(state.views().access(Some(&grant.view))?),
+        };
+        let mut permissions = with_implied(&grant.actions);
+        if access.values().any(|(r, _)| *r) {
+            permissions.insert("read".into());
+        }
+        if access.values().any(|(_, w)| *w) {
+            permissions.insert("write".into());
+        }
+        let max_rows = match (options.max_rows, grant.max_rows) {
+            (Some(a), Some(b)) => Some(a.min(b)),
+            (a, b) => a.or(b),
+        };
+        options.view = (!is_owner(&grant.view)).then(|| grant.view.clone());
+        options.stage = Some(stage.clone());
+        // the context is of the identity, never of the request
+        options.context = ctx.principal.context.clone().map(Value::Object);
+        options.actor = Some(Value::Object(ctx.principal.actor.clone()));
+        options.max_rows = max_rows;
+        let scope = Scope {
+            view: grant.view.clone(),
+            views: grants.iter().map(|g| g.view.clone()).collect(),
+            stage,
+            stages,
+            permissions: permissions.into_iter().collect(),
+            access,
+            roles: vec![grant.role.clone()],
+            max_rows: grant.max_rows,
+        };
+        Ok(Resolved { orm, options, scope })
+    }
+
+    fn read(&self, ctx: &Ctx) -> GatewayResult<Resolved> {
+        let r = self.resolve(ctx, None)?;
+        r.require(ctx, "read")?;
+        Ok(r)
+    }
+
+    async fn timed<T>(&self, future: impl std::future::Future<Output = GatewayResult<T>>) -> GatewayResult<T> {
+        let ms = self.settings.timeout_ms;
+        match tokio::time::timeout(Duration::from_millis(ms), future).await {
+            Ok(result) => result,
+            Err(_) => Err(GatewayError::new(
+                504,
+                "TimeoutError",
+                format!("the request took more than server.timeout ({ms} ms)"),
+            )),
+        }
+    }
+
+    pub fn version(&self) -> Value {
+        json!({ "version": env!("CARGO_PKG_VERSION") })
+    }
+
+    pub fn health(&self, uptime: f64) -> Value {
+        let state = self.state();
+        json!({ "message": if state.status == "ready" { "OK" } else { state.status.as_str() }, "time": now_iso(), "uptime": uptime })
+    }
+
+    pub fn ping(&self) -> Value {
+        json!({ "message": "pong", "time": now_iso() })
+    }
+
+    pub fn scope(&self, ctx: &Ctx) -> GatewayResult<Scope> {
+        Ok(self.resolve(ctx, None)?.scope)
+    }
+
+    // ─── queries ─────────────────────────────────────────────────────────────
+
+    /// plan, metadata, model, parameters, constraints: need read
+    pub fn describe_query(&self, ctx: &Ctx, what: &str, body: &Value) -> GatewayResult<Value> {
+        let query = required_text(body, "query")?;
+        let r = self.resolve(ctx, body.get("options"))?;
+        r.require(ctx, "read")?;
+        let orm = &r.orm;
+        match what {
+            "plan" => json_of(&orm.plan(query, &r.options)?),
+            "metadata" => json_of(&orm.metadata(query, &r.options)?),
+            "model" => json_of(&orm.model(query, &r.options)?),
+            "parameters" => json_of(&orm.parameters(query, &r.options)?),
+            "constraints" => json_of(&orm.constraints(query, &r.options)?),
+            other => Err(GatewayError::not_found(format!("no {other} of a query"))),
+        }
+    }
+
+    /// A query: one that only selects needs read; one that writes, write
+    pub async fn execute(&self, ctx: &Ctx, body: &Value) -> GatewayResult<Value> {
+        json_off(self.execute_rows(ctx, body).await?).await
+    }
+
+    /// What execute answers, as λORM gives it: a transport that writes it as text serializes it once
+    /// ([`rows_to_bytes`]), without a tree of serde_json in between
+    pub async fn execute_rows(&self, ctx: &Ctx, body: &Value) -> GatewayResult<h3lp::Value> {
+        let query = required_text(body, "query")?;
+        let r = self.resolve(ctx, body.get("options"))?;
+        let built = r.orm.build(query, &r.options)?;
+        r.require(
+            ctx,
+            if built.kind == SentenceType::Dql {
+                "read"
+            } else {
+                "write"
+            },
+        )?;
+        let data = to_h3(body.get("data"))?;
+        self.timed(async { Ok(Box::pin(r.orm.execute(query, data, &r.options)).await?) })
+            .await
+    }
+
+    /// A read in streaming: its batches in a channel of one (it reads what the transport sends); a write is 422
+    pub fn stream(&self, ctx: &Ctx, body: &Value) -> GatewayResult<mpsc::Receiver<GatewayResult<Batch>>> {
+        let query = required_text(body, "query")?.to_owned();
+        let r = self.resolve(ctx, body.get("options"))?;
+        let built = r.orm.build(&query, &r.options)?;
+        if built.kind != SentenceType::Dql {
+            return Err(GatewayError::new(
+                422,
+                "StreamNotSupportedError",
+                "a read in streaming runs a query that only selects",
+            ));
+        }
+        r.require(ctx, "read")?;
+        let data = to_h3(body.get("data"))?;
+        let batch = body
+            .pointer("/options/batchSize")
+            .and_then(Value::as_u64)
+            .map(|n| n.clamp(1, 10_000) as usize);
+        let (sender, receiver) = mpsc::channel::<GatewayResult<Batch>>(1);
+        // each batch is serialized in a task of its own while λORM reads the next one: STREAM_AHEAD batches in flight
+        // at most, sent in their order
+        let (pending, mut serialized) = mpsc::channel::<tokio::task::JoinHandle<GatewayResult<Batch>>>(STREAM_AHEAD);
+        tokio::spawn(async move {
+            while let Some(task) = serialized.recv().await {
+                let item = task
+                    .await
+                    .unwrap_or_else(|e| Err(GatewayError::new(500, "Error", format!("a batch failed: {e}"))));
+                let failed = item.is_err();
+                if sender.send(item).await.is_err() || failed {
+                    return;
+                }
+            }
+        });
+        let Resolved { orm, options, .. } = r;
+        tokio::spawn(async move {
+            let mut stream = match Box::pin(orm.execute_stream(&query, data, &options, batch)).await {
+                Ok(stream) => stream,
+                Err(error) => {
+                    let mut error: GatewayError = error.into();
+                    if error.message.contains("across sources") {
+                        error.status = 422;
+                        error.name = "StreamNotSupportedError".into();
+                    }
+                    let _ = pending.send(tokio::spawn(async move { Err(error) })).await;
+                    return;
+                }
+            };
+            while let Some(rows) = stream.next().await {
+                let (task, failed) = match rows {
+                    Ok(rows) => (tokio::spawn(Batch::of(rows)), false),
+                    Err(error) => {
+                        let error: GatewayError = error.into();
+                        (tokio::spawn(async move { Err(error) }), true)
+                    }
+                };
+                if pending.send(task).await.is_err() {
+                    let _ = stream.close().await;
+                    return;
+                }
+                if failed {
+                    return;
+                }
+            }
+        });
+        Ok(receiver)
+    }
+
+    /// A 3xpr script with access to orm: needs script, and scripts.enabled
+    pub async fn script(&self, ctx: &Ctx, body: &Value) -> GatewayResult<Value> {
+        let scripts = &self.settings.scripts;
+        if !scripts.enabled {
+            return Err(GatewayError::forbidden(
+                "scripts are disabled in this gateway (scripts.enabled)",
+            ));
+        }
+        let script = required_text(body, "script")?;
+        if script.len() > scripts.max_length {
+            return Err(GatewayError::new(
+                413,
+                "PayloadTooLargeError",
+                format!("the script is longer than scripts.maxLength ({})", scripts.max_length),
+            ));
+        }
+        let r = self.resolve(ctx, body.get("options"))?;
+        r.require(ctx, "script")?;
+        let data = to_h3(body.get("data"))?;
+        let options = ScriptOptions {
+            query: r.options.clone(),
+            timeout: Some(scripts.timeout_ms),
+            max_iterations: Some(scripts.max_iterations),
+            rollback: None,
+        };
+        self.timed(async {
+            let result = Box::pin(r.orm.execute_script(script, data, &options)).await?;
+            json_of(&result)
+        })
+        .await
+    }
+
+    /// The queries of the projects who calls can use
+    pub fn queries(&self, ctx: &Ctx) -> GatewayResult<Value> {
+        let r = self.read(ctx)?;
+        let schema = &r.orm.state().schema;
+        let mut out = Vec::new();
+        for info in lambdaorm_base::app_queries(schema) {
+            let body = info.element.body.clone().unwrap_or_default();
+            let built = r.orm.build(&body, &r.options).ok();
+            let writes = built.as_ref().is_some_and(|q| q.kind != SentenceType::Dql);
+            if built.as_ref().is_some_and(|q| !r.scope.can(&q.entity, writes)) {
+                continue;
+            }
+            let mut item = json!({
+                "name": info.full_name,
+                "parameters": r.orm.parameters(&body, &r.options).ok().map_or(Value::Array(vec![]), |p| json_of(&p).unwrap_or_default()),
+                "model": r.orm.model(&body, &r.options).ok().map_or(Value::Array(vec![]), |m| json_of(&m).unwrap_or_default()),
+                "writes": writes,
+                "reads": built.as_ref().map(|q| vec![q.entity.clone()]).unwrap_or_default(),
+            });
+            if let Some(description) = &info.element.description {
+                item["description"] = Value::from(description.as_str());
+            }
+            if let Some(signature) = &info.element.signature {
+                item["signature"] = Value::from(signature.as_str());
+            }
+            if let Some(q) = &built {
+                item["entity"] = Value::from(q.entity.as_str());
+            }
+            out.push(item);
+        }
+        Ok(Value::Array(out))
+    }
+
+    /// One query of the projects, by its full name `[<namespace>.]<query>`
+    pub async fn query(&self, ctx: &Ctx, name: &str, body: &Value) -> GatewayResult<Value> {
+        json_off(self.query_rows(ctx, name, body).await?).await
+    }
+
+    /// What a named query answers, as λORM gives it (see [`ServedSchema::execute_rows`])
+    pub async fn query_rows(&self, ctx: &Ctx, name: &str, body: &Value) -> GatewayResult<h3lp::Value> {
+        let r = self.resolve(ctx, body.get("options"))?;
+        let schema = Arc::clone(&r.orm.state().schema);
+        let Some(info) = lambdaorm_base::app_queries(&schema)
+            .into_iter()
+            .find(|q| q.full_name == name)
+        else {
+            let names: Vec<String> = lambdaorm_base::app_queries(&schema)
+                .into_iter()
+                .map(|q| q.full_name)
+                .collect();
+            let near = lambdaorm_base::shared::suggest::closest_names(name, &names);
+            let hint = if near.is_empty() {
+                String::new()
+            } else {
+                format!("; did you mean {}?", near.join(", "))
+            };
+            return Err(GatewayError::not_found(format!(
+                "no query \"{name}\" in the projects{hint}"
+            )));
+        };
+        let body_text = info.element.body.clone().unwrap_or_default();
+        let built = r.orm.build(&body_text, &r.options)?;
+        r.require(
+            ctx,
+            if built.kind == SentenceType::Dql {
+                "read"
+            } else {
+                "write"
+            },
+        )?;
+        let data = to_h3(body.get("data"))?;
+        let options = ScriptOptions {
+            query: r.options.clone(),
+            ..ScriptOptions::default()
+        };
+        self.timed(async { Ok(Box::pin(r.orm.execute_query_by_name(name, data, &options)).await?) })
+            .await
+    }
+
+    // ─── the schema ──────────────────────────────────────────────────────────
+
+    fn visible(scope: &Scope, entity: &Value) -> bool {
+        entity.get("abstract").and_then(Value::as_bool).unwrap_or(false)
+            || entity
+                .get("name")
+                .and_then(Value::as_str)
+                .is_some_and(|n| scope.can(n, false))
+    }
+
+    fn view_of(r: &Resolved) -> Option<&str> {
+        r.options.view.as_deref()
+    }
+
+    /// The domain of who calls: of its view, with the entities it may read or write
+    pub fn domain(&self, ctx: &Ctx) -> GatewayResult<Value> {
+        let r = self.read(ctx)?;
+        let mut domain = json_of(&r.orm.state().get_schema_domain(Self::view_of(&r))?)?;
+        if let Some(Value::Array(entities)) = domain.get_mut("entities") {
+            entities.retain(|e| Self::visible(&r.scope, e));
+        }
+        Ok(domain)
+    }
+
+    pub fn schema(&self, ctx: &Ctx) -> GatewayResult<Value> {
+        let domain = self.domain(ctx)?;
+        let orm = self.orm()?;
+        Ok(json!({ "version": orm.state().get_schema_version(), "domain": domain }))
+    }
+
+    pub fn schema_version(&self, ctx: &Ctx) -> GatewayResult<Value> {
+        let r = self.read(ctx)?;
+        Ok(json!({ "version": r.orm.state().get_schema_version() }))
+    }
+
+    pub fn typings(&self, ctx: &Ctx) -> GatewayResult<String> {
+        Ok(domain_text::typings(&self.domain(ctx)?))
+    }
+
+    pub fn search(&self, ctx: &Ctx, text: &str) -> GatewayResult<Value> {
+        Ok(domain_text::search(&self.domain(ctx)?, text, 40))
+    }
+
+    pub fn describe(&self, ctx: &Ctx, names: &[String]) -> GatewayResult<Value> {
+        Ok(domain_text::describe(&self.domain(ctx)?, names))
+    }
+
+    pub fn entities(&self, ctx: &Ctx) -> GatewayResult<Value> {
+        Ok(self
+            .domain(ctx)?
+            .get("entities")
+            .cloned()
+            .unwrap_or(Value::Array(vec![])))
+    }
+
+    pub fn entity(&self, ctx: &Ctx, name: &str) -> GatewayResult<Value> {
+        let entities = self.entities(ctx)?;
+        entities
+            .as_array()
+            .and_then(|all| all.iter().find(|e| e.get("name").and_then(Value::as_str) == Some(name)))
+            .cloned()
+            .ok_or_else(|| GatewayError::not_found(format!("entity {name} not found")))
+    }
+
+    pub fn sources(&self, ctx: &Ctx) -> GatewayResult<Value> {
+        let r = self.read(ctx)?;
+        let sources: Vec<Value> = r
+            .orm
+            .state()
+            .get_schema_sources()
+            .into_iter()
+            .map(|(name, dialect)| json!({ "name": name, "dialect": dialect }))
+            .collect();
+        Ok(Value::Array(sources))
+    }
+
+    pub fn source(&self, ctx: &Ctx, name: &str) -> GatewayResult<Value> {
+        find_named(self.sources(ctx)?, "source", name)
+    }
+
+    pub fn enums(&self, ctx: &Ctx) -> GatewayResult<Value> {
+        let r = self.read(ctx)?;
+        json_of(r.orm.state().get_schema_enums())
+    }
+
+    pub fn enum_(&self, ctx: &Ctx, name: &str) -> GatewayResult<Value> {
+        find_named(self.enums(ctx)?, "enum", name)
+    }
+
+    /// The mappings, with only the entities of the view of who calls
+    pub fn mappings(&self, ctx: &Ctx) -> GatewayResult<Value> {
+        let r = self.read(ctx)?;
+        let mut mappings = json_of(r.orm.state().get_schema_mappings())?;
+        let restricted = Self::view_of(&r).is_some() || !r.scope.access.contains_key("*");
+        if restricted {
+            let entities = self.entities(ctx)?;
+            let names: Vec<&str> = entities
+                .as_array()
+                .map(|all| {
+                    all.iter()
+                        .filter_map(|e| e.get("name").and_then(Value::as_str))
+                        .collect()
+                })
+                .unwrap_or_default();
+            for mapping in mappings.as_array_mut().into_iter().flatten() {
+                if let Some(Value::Array(list)) = mapping.get_mut("entities") {
+                    list.retain(|e| {
+                        e.get("name")
+                            .and_then(Value::as_str)
+                            .is_some_and(|n| names.contains(&n))
+                    });
+                }
+            }
+        }
+        Ok(mappings)
+    }
+
+    pub fn mapping(&self, ctx: &Ctx, name: &str) -> GatewayResult<Value> {
+        find_named(self.mappings(ctx)?, "mapping", name)
+    }
+
+    pub fn entity_mapping(&self, ctx: &Ctx, mapping: &str, entity: &str) -> GatewayResult<Value> {
+        let found = self.mapping(ctx, mapping)?;
+        found
+            .get("entities")
+            .and_then(Value::as_array)
+            .and_then(|all| {
+                all.iter()
+                    .find(|e| e.get("name").and_then(Value::as_str) == Some(entity))
+            })
+            .cloned()
+            .ok_or_else(|| GatewayError::not_found(format!("entity mapping {mapping}.{entity} not found")))
+    }
+
+    pub fn stages(&self, ctx: &Ctx) -> GatewayResult<Value> {
+        let r = self.read(ctx)?;
+        json_of(r.orm.state().get_schema_stages())
+    }
+
+    pub fn stage(&self, ctx: &Ctx, name: &str) -> GatewayResult<Value> {
+        find_named(self.stages(ctx)?, "stage", name)
+    }
+
+    /// who has a view sees only it
+    pub fn views(&self, ctx: &Ctx) -> GatewayResult<Value> {
+        let r = self.read(ctx)?;
+        match Self::view_of(&r) {
+            Some(view) => Ok(json!([view])),
+            None => json_of(&r.orm.state().get_schema_views()),
+        }
+    }
+
+    // ─── stages ──────────────────────────────────────────────────────────────
+
+    fn in_stage(&self, ctx: &Ctx, stage: &str, permission: &str) -> GatewayResult<Resolved> {
+        let r = self.resolve(ctx, Some(&json!({ "stage": stage })))?;
+        r.require(ctx, permission)?;
+        Ok(r)
+    }
+
+    pub fn stage_exists(&self, ctx: &Ctx, stage: &str) -> GatewayResult<Value> {
+        let r = self.in_stage(ctx, stage, "read")?;
+        Ok(json!({ "exists": r.orm.stage_exists(stage) }))
+    }
+
+    pub async fn stage_export(&self, ctx: &Ctx, stage: &str) -> GatewayResult<Value> {
+        let r = self.in_stage(ctx, stage, "stage.export")?;
+        self.timed(async { json_of(&Box::pin(r.orm.stage_export(&r.options)).await?) })
+            .await
+    }
+
+    pub async fn stage_import(&self, ctx: &Ctx, stage: &str, data: &Value) -> GatewayResult<()> {
+        let r = self.in_stage(ctx, stage, "stage.import")?;
+        let data = serde_json::from_value(data.clone()).map_err(|e| GatewayError::bad_request(format!("data: {e}")))?;
+        self.timed(async {
+            Box::pin(r.orm.stage_import(&data, &r.options)).await?;
+            Ok(())
+        })
+        .await
+    }
+}
+
+fn find_named(list: Value, kind: &str, name: &str) -> GatewayResult<Value> {
+    list.as_array()
+        .and_then(|all| all.iter().find(|e| e.get("name").and_then(Value::as_str) == Some(name)))
+        .cloned()
+        .ok_or_else(|| GatewayError::not_found(format!("{kind} {name} not found")))
+}
+
+/// The batches of a read in streaming serialized (or being serialized) ahead of the one being sent.
+const STREAM_AHEAD: usize = 2;
