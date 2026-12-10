@@ -10,6 +10,8 @@
 - `admin`: the workspaces (`Workspaces`, `CreateWorkspace`, `RemoveWorkspace`), the `lambdaORM.yaml` (`ReadSchema`,
   `WriteSchema` with its version, `Validate`, `PatchSchema`, `References`) and the variables (`Variables`,
   `SetVariables`).
+- `admin`: the commands of λORM as jobs: `Commands`, `Preview` (`CommandRequest`), `Run` (`RunRequest`), `Jobs`, `Job`,
+  `WaitJob`.
 - `Error.Details`: what the gateway adds to some errors (a 412 brings the version and the text there are now); a 412
   is `CodeConflict`, a 428 `CodeInvalid`.
 

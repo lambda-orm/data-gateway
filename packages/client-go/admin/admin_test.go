@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	gateway "github.com/lambda-orm/data-gateway/packages/client-go"
 )
@@ -161,5 +162,60 @@ func TestWorkspaces(t *testing.T) {
 	out, err := c.PatchSchema(ctx, "", Patch{Op: "remove", At: []string{"domain", "entities", "A"}})
 	if err != nil || string(out) != `{"version":"v3","op":"remove"}` {
 		t.Fatalf("patch: %s %v", out, err)
+	}
+}
+
+func TestCommands(t *testing.T) {
+	ctx := context.Background()
+	mux := http.NewServeMux()
+	asked := 0
+	mux.HandleFunc("POST /admin/workspaces/shop/commands/push/preview", func(w http.ResponseWriter, r *http.Request) {
+		var req CommandRequest
+		_ = json.NewDecoder(r.Body).Decode(&req)
+		_, _ = w.Write([]byte(`{"previewId":"p1","command":"push","stage":"` + req.Stage + `","sentences":[]}`))
+	})
+	mux.HandleFunc("POST /admin/workspaces/shop/commands/push", func(w http.ResponseWriter, r *http.Request) {
+		var req RunRequest
+		_ = json.NewDecoder(r.Body).Decode(&req)
+		if req.PreviewID != "p1" {
+			w.WriteHeader(409)
+			_, _ = w.Write([]byte(`{"error":"PreviewRequiredError","message":"preview"}`))
+			return
+		}
+		w.WriteHeader(202)
+		_, _ = w.Write([]byte(`{"id":"j1","schema":"shop","command":"push","status":"running"}`))
+	})
+	mux.HandleFunc("POST /admin/workspaces/shop/commands/version", func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(`{"version":"9.1.0","schema":"shop"}`))
+	})
+	mux.HandleFunc("GET /admin/workspaces/shop/jobs/j1", func(w http.ResponseWriter, r *http.Request) {
+		asked++
+		status := "running"
+		if asked > 1 {
+			status = "done"
+		}
+		_, _ = w.Write([]byte(`{"id":"j1","command":"push","status":"` + status + `","result":[1]}`))
+	})
+	server := httptest.NewServer(mux)
+	defer server.Close()
+	c, _ := New(server.URL, WithSession("tok"))
+	if _, err := c.Run(ctx, "shop", "push", RunRequest{}); !gateway.IsCode(err, gateway.CodeConflict) {
+		t.Fatalf("without preview: %v", err)
+	}
+	p, err := c.Preview(ctx, "shop", "push", CommandRequest{Stage: "dev"})
+	if err != nil || p.PreviewID != "p1" || p.Stage != "dev" || len(p.Raw) == 0 {
+		t.Fatalf("preview: %+v %v", p, err)
+	}
+	job, err := c.Run(ctx, "shop", "push", RunRequest{PreviewID: p.PreviewID})
+	if err != nil || job.ID != "j1" || !job.Running() {
+		t.Fatalf("run: %+v %v", job, err)
+	}
+	job, err = c.WaitJob(ctx, "shop", job.ID, time.Millisecond)
+	if err != nil || job.Status != "done" || string(job.Result) != "[1]" || asked != 2 {
+		t.Fatalf("wait: %+v %v", job, err)
+	}
+	v, err := c.Run(ctx, "shop", "version", RunRequest{})
+	if err != nil || v.ID != "" || string(v.Result) != `{"version":"9.1.0","schema":"shop"}` {
+		t.Fatalf("version: %+v %v", v, err)
 	}
 }
