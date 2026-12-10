@@ -93,6 +93,33 @@ if (baseline.length > 0) {
 			})), '')
 }
 
+const dates = of('s1', 'dates')
+if (dates.length > 0) {
+	// the median of the rounds of each sink and each variant
+	const pick = (sink: string, textDates: string): any[] => dates.filter(r => r.job.sink === sink && r.job.vary.textDates === textDates)
+	const med = (rows: any[], value: (r: any) => number): number => median(rows.map(value))
+	const total = (rows: any[]): number => med(rows, r => r.summary.durationMs)
+	const rounds = Math.max(...dates.map(r => Number(r.job.vary.round)))
+	lines.push(`## S1. Las fechas como texto (PF20, ${n(dates[0].job.size)} filas)`, '',
+		'`textDates: true` en la conexión de la fuente (lib 7.2.0): un `DATE` llega como su texto `YYYY-MM-DD` en vez de un `Date`. ' +
+		`\`LineItems\` tiene tres (\`shipDate\`, \`commitDate\`, \`receiptDate\`). La mediana de ${rounds} rondas alternadas, sin y con la opción. ` +
+		'Leer = `count`; serializar = `jsonl` − `count`.', '',
+		table(['Salida', 'Fechas', 'Total s', 'Filas/s', 'Esperando lotes s', 'JSON.stringify s', 'Serializar s', 'RSS pico MB', 'Pausas GC ms', 'Rondas s'],
+			['count', 'jsonl'].flatMap(sink => ['no', 'yes'].map(textDates => {
+				const rows = pick(sink, textDates)
+				const count = pick('count', textDates)
+				return [sink, textDates === 'yes' ? 'texto' : '`Date`', s(total(rows)), n(med(rows, r => r.rowsPerSecond)), s(med(rows, r => first(r).readMs)),
+					sink === 'jsonl' ? s(med(rows, r => first(r).serializeMs)) : '—', sink === 'jsonl' ? s(total(rows) - total(count)) : '—',
+					n(med(rows, r => r.summary.peakRssMb)), n(med(rows, r => r.summary.gc.pauseMs)), rows.map(r => s(r.summary.durationMs)).join(' / ')]
+			}))), '')
+	const gain = (sink: string): string => {
+		const off = total(pick(sink, 'no'))
+		const on = total(pick(sink, 'yes'))
+		return `${sink} ${s(off)} → ${s(on)} s (${n((1 - on / off) * 100)} % menos)`
+	}
+	lines.push(`Con texto: ${gain('count')}; ${gain('jsonl')}.`, '')
+}
+
 const s2 = of('s2')
 if (s2.length > 0) {
 	lines.push('## S2. El grafo en streaming', '',

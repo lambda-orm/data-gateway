@@ -30,9 +30,12 @@ export const database = (sf: number): string => `tpch_sf${String(sf).replace('.'
 /** The name of the connections of λORM in pg_stat_activity: the scenarios watch their state there */
 export const APPLICATION_NAME = 'tpch-lab-lambdaorm'
 
-/** The connection of the source of lambdaORM.yaml (ORM_TPCH_CNX): the pool of λORM with max clients */
-export function ormConnection (sf: number, max = 10): string {
-	return JSON.stringify({ ...PG, database: database(sf), max, application_name: APPLICATION_NAME })
+/**
+ * The connection of the source of lambdaORM.yaml (ORM_TPCH_CNX): the pool of λORM with max clients; textDates (lib
+ * 7.2.0, PF20), a DATE as its text YYYY-MM-DD instead of a Date
+ */
+export function ormConnection (sf: number, max = 10, textDates = false): string {
+	return JSON.stringify({ ...PG, database: database(sf), max, application_name: APPLICATION_NAME, ...(textDates ? { textDates: true } : {}) })
 }
 
 export const TABLES = ['region', 'nation', 'part', 'supplier', 'customer', 'partsupp', 'orders', 'lineitem'] as const

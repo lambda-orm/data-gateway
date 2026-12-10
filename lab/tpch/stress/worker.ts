@@ -42,7 +42,7 @@ async function * pgStream (client: Client, sql: string, batchSize: number): Asyn
 async function main (): Promise<void> {
 	const jobFile = process.argv[2]
 	const job: Job = JSON.parse(fs.readFileSync(jobFile, 'utf8'))
-	process.env.ORM_TPCH_CNX = ormConnection(job.sf, job.poolMax)
+	process.env.ORM_TPCH_CNX = ormConnection(job.sf, job.poolMax, job.textDates === true)
 	const orm = new Orm()
 	await orm.init(path.join(LAB, 'workspace', 'tpch', 'lambdaORM.yaml'))
 	const clients: Client[] = []

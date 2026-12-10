@@ -18,6 +18,8 @@ export interface Job {
 	batchSize: number
 	sink: string
 	poolMax: number
+	/** the source with textDates (lib 7.2.0, PF20): a DATE as its text YYYY-MM-DD */
+	textDates?: boolean
 	sampleMs: number
 	/** what the job varies: the report groups by it */
 	vary: Record<string, string | number>
@@ -30,7 +32,7 @@ const nested = (orders: number, page = 1): string =>
 	`Orders.include(p => [p.customer.include(c => c.nation), p.lineItems.include(l => l.part)]).page(${page}, ${orders})`
 
 interface Profile {
-	s1: { sizes: number[], ablationSize: number, baselineSizes: number[] }
+	s1: { sizes: number[], ablationSize: number, baselineSizes: number[], datesRounds: number }
 	s2: { sizes: number[] }
 	s3: { streams: number[], size: number }
 	s4: { size: number, bytesPerSecond: number }
@@ -38,13 +40,13 @@ interface Profile {
 
 const PROFILES: Record<string, Profile> = {
 	full: {
-		s1: { sizes: [500_000, 1_000_000, 5_000_000, 15_000_000, 59_986_052], ablationSize: 5_000_000, baselineSizes: [5_000_000, 59_986_052] },
+		s1: { sizes: [500_000, 1_000_000, 5_000_000, 15_000_000, 59_986_052], ablationSize: 5_000_000, baselineSizes: [5_000_000, 59_986_052], datesRounds: 3 },
 		s2: { sizes: [100_000, 500_000, 1_500_000, 5_000_000] },
 		s3: { streams: [1, 2, 4, 8, 16], size: 300_000 },
 		s4: { size: 100_000, bytesPerSecond: 5 * 1024 * 1024 }
 	},
 	quick: {
-		s1: { sizes: [50_000, 100_000, 500_000], ablationSize: 500_000, baselineSizes: [500_000] },
+		s1: { sizes: [50_000, 100_000, 500_000], ablationSize: 500_000, baselineSizes: [500_000], datesRounds: 2 },
 		s2: { sizes: [10_000, 50_000] },
 		s3: { streams: [1, 2, 4], size: 20_000 },
 		s4: { size: 10_000, bytesPerSecond: 5 * 1024 * 1024 }
@@ -75,6 +77,16 @@ export function jobs (profileName: string, sf: number): Job[] {
 	for (const size of profile.s1.baselineSizes) {
 		for (const sink of ['count', 'jsonl']) {
 			add({ scenario: 's1', label: `pg alone, ${size} rows, ${sink}`, source: 'pg', queries: [flat(size)], size, sink, vary: { part: 'baseline', size, sink } })
+		}
+	}
+
+	// S1, the dates (PF20): count and jsonl without and with textDates, alternated in rounds (the machine moves ±10 %
+	// between runs). LineItems has three DATE (shipDate, commitDate, receiptDate)
+	for (let round = 1; round <= profile.s1.datesRounds; round++) {
+		for (const sink of ['count', 'jsonl']) {
+			for (const textDates of [false, true]) {
+				add({ scenario: 's1', label: `${a} rows, ${sink}, ${textDates ? 'textDates' : 'Date'} (round ${round})`, queries: [flat(a)], size: a, sink, textDates, vary: { part: 'dates', size: a, sink, textDates: textDates ? 'yes' : 'no', round } })
+			}
 		}
 	}
 

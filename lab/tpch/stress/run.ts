@@ -1,7 +1,7 @@
 // The runner of the lab: the jobs of a profile (scenarios.ts), each one in a process of its own (worker.ts), one after
 // the other; results/<run>/ keeps each job and its result (with its time series) and run.json (the machine, the
 // versions, what ran). Then `npm run report` writes reports/summary.md.
-//   npm run stress -- [--sf 10] [--profile full|quick] [--only s1,s3] [--max-rows 5000000] [--label "lib 7.1.1"]
+//   npm run stress -- [--sf 10] [--profile full|quick] [--only s1,s3] [--part dates] [--max-rows 5000000] [--label "lib 7.1.1"]
 // --max-rows skips the jobs of more rows (or orders) than that: a partial run.
 import fs from 'fs'
 import os from 'os'
@@ -46,12 +46,15 @@ async function main (): Promise<void> {
 	const profile = arg('profile') ?? (sf >= 10 ? 'full' : 'quick')
 	if (!PROFILE_NAMES.includes(profile)) throw new Error(`--profile is ${PROFILE_NAMES.join(' or ')}`)
 	const only = arg('only')?.split(',')
+	// the parts of S1 (curve, stages, batch, baseline, dates): only those jobs of S1, the other scenarios as --only says
+	const parts = arg('part')?.split(',')
 	const maxRows = arg('max-rows') ? Number(arg('max-rows')) : Infinity
 
 	const loaded = await verify(sf).catch(error => { throw new Error(`${database(sf)} isn't loaded (npm run setup:tpch -- --sf ${sf}): ${error.message}`) })
 	if (!loaded.ok) throw new Error(`${database(sf)} doesn't have the rows of TPC-H: npm run setup:tpch -- --sf ${sf} --force`)
 
-	const list = jobs(profile, sf).filter(p => (!only || only.includes(p.scenario)) && p.size <= maxRows)
+	const list = jobs(profile, sf).filter(p => (!only || only.includes(p.scenario)) && p.size <= maxRows &&
+		(!parts || p.scenario !== 's1' || parts.includes(String(p.vary.part))))
 	const runId = `${new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)}_sf${String(sf).replace('.', '_')}_${profile}`
 	const dir = path.join(LAB, 'results', runId)
 	fs.mkdirSync(dir, { recursive: true })
