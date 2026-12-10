@@ -2,6 +2,11 @@
 
 ## 0.4.1 (2026-12-10)
 
+- The commands of a stage say what they did in words when no output is asked for (`-o`, the profile, `DGW_OUTPUT`):
+  `✓ pushed on the stage default of lab: 5 sentences run in 112 ms` and a line for each sentence (`✗` and its error
+  when one failed); the rows `import` and `seed` wrote, the lines `pull`, `introspect` and `incorporate` changed in the
+  `lambdaORM.yaml`, the differences `fetch` found, the migrations, the tests. With `-o json` (yaml, table…) the result
+  of the gateway, as before. `export` still writes its data. A job that failed says which, where and why.
 - `dgw version` installed by `go install` says the version of dgw (it said `"dgw": ""`; `dgw --version` was right):
   without the version of the build, it is the one of the module, from its tag.
 
