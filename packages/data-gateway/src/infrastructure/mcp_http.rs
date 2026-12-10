@@ -65,18 +65,12 @@ async fn handle(State(t): State<Arc<McpHttpTransport>>, request: axum::extract::
             t.gateway
                 .schema_of(NAME, &prefix)
                 .filter(|(_, rest)| rest.is_empty() || *rest == "/")
-                .map(|(s, _)| Arc::clone(s))
+                .map(|(s, _)| Arc::clone(&s))
         })
         .or_else(|| {
             // the only schema at the root: {basePath}/mcp
             (relative == "/mcp")
-                .then(|| {
-                    t.gateway
-                        .directory
-                        .exposed_on(NAME)
-                        .find(|s| s.path.is_empty())
-                        .cloned()
-                })
+                .then(|| t.gateway.directory.exposed_on(NAME).find(|s| s.path.is_empty()))
                 .flatten()
         });
     let Some(schema) = found else {
@@ -106,6 +100,7 @@ async fn handle(State(t): State<Arc<McpHttpTransport>>, request: axum::extract::
         .gateway
         .authenticator(Some(&schema), &t.config)
         .authenticate(&req.headers)
+        .await
     {
         Ok(p) => p.with_actor(&[("ip", req.ip())]),
         Err(refusal) => return refusal_response(&refusal),

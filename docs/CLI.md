@@ -50,7 +50,9 @@ dgw login -p prod
 ### 2.1 `dgw login` / `dgw logout`
 
 `login` abre una sesión en `management` (`POST /sessions`) con una credencial y guarda su **token** (nunca la
-credencial) en `~/.config/dgw/sessions.yaml` (`0600`), por perfil y URL de `management`:
+credencial) en `~/.config/dgw/sessions.yaml` (`0600`), por perfil y URL de `management`. La sesión es de la gateway:
+la guarda en su schema de sistema (`GATEWAY_STATE.md`), así que sobrevive un reinicio y vale en cualquier réplica que
+comparta esa base (un PostgreSQL en `state.source`), y desde el IDE se ve y se revoca.
 
 | Cómo | Comando | Lo que recibe la gateway |
 | --- | --- | --- |
@@ -185,14 +187,14 @@ Lo que hace falta para usar `dgw`:
 
 | Para | Tiene (9.0.1) | Falta |
 | --- | --- | --- |
-| `login`, `logout`, `session`, `whoami` | `/sessions` (login, `current`, logout, listar, revocar), `/admin/me`; `apikey`, `bearer`, `basic` | passwords con hash (solo en claro), `expiresAt` de las keys; `jwt` (para OIDC) |
+| `login`, `logout`, `session`, `whoami` | `/sessions` (login, `current`, logout, listar, revocar), `/admin/me`; `apikey`, `bearer`, `basic`; las sesiones en el schema de sistema (compartidas por las réplicas) y passwords scrypt (C1) | `expiresAt` de las keys; `jwt` (para OIDC) |
 | `schema list`, `file get\|put\|validate` | `GET /admin/workspaces`, `GET`/`PUT …/schema` con versión, `POST /admin/validate` | — |
-| `schema create\|delete` | — | `POST`/`DELETE /admin/workspaces` |
-| `schema set\|add\|remove\|rename`, `references` | — | `PATCH …/schema` sobre el YAML conservando comentarios, `references` |
-| `schema variables` | `GET …/variables` | `PUT …/variables` |
-| `push`, `pull`, `fetch`, `drop`, `import`, `export`, `introspect`, `incorporate`, `migrate`, `seed`, `test` | `GET …/commands` (sin comandos), `GET …/jobs` (vacío) | los jobs, sus vistas previas, sus eventos y cada comando sobre λORM en Rust; `pull`/`introspect` escribiendo el YAML sin perder su formato |
-| `read` | — | `GET …/sources/{source}/structure` (`stage_read` de λORM) |
-| `build` | — | el generador de código (hoy en `lambdaorm-cli` de lambdaorm-rust) en una crate que la gateway use, `POST …/build`, `build.zip` |
+| `schema create\|delete` | `POST`/`DELETE /admin/workspaces` (C2) | el rol del creador, persistido (hoy en memoria hasta un reinicio) |
+| `schema set\|add\|remove\|rename`, `references` | `PATCH …/schema` sobre el YAML conservando comentarios, `references` (C2) | — |
+| `schema variables` | `GET`/`PUT …/variables` (C2) | — |
+| `push`, `pull`, `fetch`, `drop`, `import`, `export`, `introspect`, `incorporate`, `migrate`, `seed`, `test`, `jobs` | `…/commands` (resumen, vista previa, correr), `…/jobs`; uno a la vez por esquema, `job.started`/`job.finished` en los eventos; `pull`/`introspect`/`incorporate` escriben el YAML con lo que cambió (C3) | la salida de un job mientras corre (`job.output`); la auditoría |
+| `read` | `GET …/sources/{source}/structure` y `GET …/structure` (todos los sources del stage), con `stage_read` de λORM (C4) | — |
+| `build` | `POST …/build` (con `content`, `write`), `GET …/build.zip`: el `NodeLanguage` de `lambdaorm-cli` sobre archivos en memoria (C4) | `-l rust` (el metamodelo que `lambdaorm-cli` también genera) |
 
 Todo esto está también en `pending/DATA_GATEWAY.md`; el orden lo da `pending/CLI_PLAN.md`.
 

@@ -100,7 +100,9 @@ func (a *app) addCommands() {
 	a.root.AddGroup(
 		&cobra.Group{ID: "query", Title: "Queries:"},
 		&cobra.Group{ID: "schema", Title: "The schema and its data:"},
+		&cobra.Group{ID: "commands", Title: "The commands of λORM on a stage (management):"},
 		&cobra.Group{ID: "gateway", Title: "The gateway:"},
+		&cobra.Group{ID: "session", Title: "Sessions of management:"},
 		&cobra.Group{ID: "config", Title: "Configuration:"},
 	)
 	for _, cmd := range []*cobra.Command{a.executeCommand(), a.streamCommand(), a.queryCommand(), a.queriesCommand(), a.scriptCommand(), a.queuedCommand(), a.planCommand()} {
@@ -120,8 +122,16 @@ func (a *app) addCommands() {
 		cmd.GroupID = "schema"
 		a.root.AddCommand(cmd)
 	}
+	for _, cmd := range append(a.stageCommands(), a.codeCommands()...) {
+		cmd.GroupID = "commands"
+		a.root.AddCommand(cmd)
+	}
 	for _, cmd := range []*cobra.Command{a.versionCommand(), a.healthCommand(), a.pingCommand(), a.schemasCommand(), a.whoamiCommand()} {
 		cmd.GroupID = "gateway"
+		a.root.AddCommand(cmd)
+	}
+	for _, cmd := range []*cobra.Command{a.loginCommand(), a.logoutCommand(), a.sessionCommand()} {
+		cmd.GroupID = "session"
 		a.root.AddCommand(cmd)
 	}
 	// a command of commands: an unknown one is a mistake (exit 2), not its help

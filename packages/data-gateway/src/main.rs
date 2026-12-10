@@ -5,18 +5,21 @@
 #[global_allocator]
 static GLOBAL: mimalloc::MiMalloc = mimalloc::MiMalloc;
 
+use std::path::PathBuf;
 use std::process::ExitCode;
 use std::sync::Arc;
 
-use lambdaorm_data_gateway::application::admin::AdminService;
+use lambdaorm_data_gateway::application::admin::{AdminService, SchemaMaker, Workspaces};
 use lambdaorm_data_gateway::application::catalog::Catalog;
+use lambdaorm_data_gateway::application::commands::CommandService;
 use lambdaorm_data_gateway::application::schemas::{Directory, ServedSchema};
-use lambdaorm_data_gateway::application::sessions::SessionService;
-use lambdaorm_data_gateway::domain::config::{Config, read_config};
+use lambdaorm_data_gateway::application::sessions::{MemorySessionStore, SessionService, SessionStore};
+use lambdaorm_data_gateway::domain::config::{Config, SchemaConfig, read_config};
 use lambdaorm_data_gateway::infrastructure::http::HttpTransport;
 use lambdaorm_data_gateway::infrastructure::loader::{SchemaDescriptor, environment, resolve, settings_of};
 use lambdaorm_data_gateway::infrastructure::log;
 use lambdaorm_data_gateway::infrastructure::mcp_http::McpHttpTransport;
+use lambdaorm_data_gateway::infrastructure::state::{OrmSessionStore, OrmState};
 use lambdaorm_data_gateway::infrastructure::web::{Gateway, serve};
 use lambdaorm_data_gateway::infrastructure::websocket::WebSocketTransport;
 
@@ -54,6 +57,89 @@ fn prepare() -> Result<(Config, Vec<SchemaDescriptor>), Vec<String>> {
         log::warn(&warning);
     }
     Ok((read.config, schemas))
+}
+
+/// Where the sessions of management are kept: in the state of the gateway (`state.source`, else SQLite in
+/// `<orm.workspacePath>/.data-gateway/state.sqlite`), else in memory. A state that doesn't start stops the gateway:
+/// with several replicas, sessions in memory would not be seen by the others.
+async fn session_store(config: &Config, memory: bool) -> Result<Arc<dyn SessionStore>, String> {
+    if memory {
+        return Ok(Arc::new(MemorySessionStore::default()));
+    }
+    if config.state.source.is_none() && config.orm.workspace_path.is_none() {
+        log::warn(
+            "management: without state.source nor orm.workspacePath, the sessions are in memory: a restart ends them, and another replica doesn't see them",
+        );
+        return Ok(Arc::new(MemorySessionStore::default()));
+    }
+    // the folder of the state: in the volume, else a temporary one of this replica (where λORM keeps the model of
+    // the tables, to know what push has to add)
+    let dir = match &config.orm.workspace_path {
+        Some(path) => std::path::absolute(std::path::Path::new(path).join(".data-gateway")),
+        None => Ok(std::env::temp_dir().join("data-gateway-state")),
+    }
+    .map_err(|e| format!("the folder of the state of the gateway: {e}"))?;
+    std::fs::create_dir_all(&dir).map_err(|e| format!("the state of the gateway in {}: {e}", dir.display()))?;
+    let (dialect, connection, described) = match &config.state.source {
+        Some(source) => (
+            source.dialect.clone(),
+            source.connection.clone(),
+            format!("state.source, {}", source.dialect),
+        ),
+        None => {
+            let file = dir.join("state.sqlite").to_string_lossy().into_owned();
+            (
+                "SQLjs".to_owned(),
+                serde_json::json!({ "file": file }),
+                format!("SQLite, {file}"),
+            )
+        }
+    };
+    let state = OrmState::start(
+        &dialect,
+        connection,
+        &dir.join("orm_state").to_string_lossy(),
+        described,
+    )
+    .await
+    .map_err(|e| format!("the state of the gateway did not start: {}", e.message))?;
+    Ok(Arc::new(OrmSessionStore::new(Arc::new(state))))
+}
+
+/// The administration; with orm.workspacePath, the workspaces it creates go there, served with the settings of the
+/// configuration (an entry of orm.schemas at their route, else the global ones)
+fn admin_service(config: &Arc<Config>, directory: &Arc<Directory>, catalog: &Arc<Catalog>) -> AdminService {
+    let admin = AdminService::new(Arc::clone(directory), Arc::clone(catalog), config.admin.clone());
+    let Some(root) = config.orm.workspace_path.as_deref() else {
+        return admin;
+    };
+    let root = std::path::absolute(root).unwrap_or_else(|_| PathBuf::from(root));
+    let (config, catalog, events) = (Arc::clone(config), Arc::clone(catalog), directory.events.clone());
+    let make: SchemaMaker = Arc::new(move |path: &str, workspace: PathBuf| {
+        let overrides = config
+            .orm
+            .schemas
+            .iter()
+            .find(|s| s.path.trim_matches('/') == path)
+            .cloned()
+            .unwrap_or_else(|| SchemaConfig {
+                path: path.to_owned(),
+                ..SchemaConfig::default()
+            });
+        let descriptor = SchemaDescriptor {
+            path: path.to_owned(),
+            workspace,
+            overrides,
+        };
+        Arc::new(ServedSchema::new(
+            path.to_owned(),
+            descriptor.workspace.clone(),
+            settings_of(&config, &descriptor),
+            Arc::clone(&catalog),
+            events.clone(),
+        ))
+    });
+    admin.with_workspaces(Workspaces { root, make })
 }
 
 fn main() -> ExitCode {
@@ -96,16 +182,16 @@ async fn run(config: Config, descriptors: Vec<SchemaDescriptor>) -> ExitCode {
     log::info(&format!(
         "data-gateway {} serving {} schema(s): {}",
         directory.version,
-        directory.schemas.len(),
+        directory.all().len(),
         directory
-            .schemas
+            .all()
             .iter()
             .map(|s| s.label().to_owned())
             .collect::<Vec<_>>()
             .join(", ")
     ));
     // a schema that doesn't start is "failed": the others are served, and it says why
-    for schema in &directory.schemas {
+    for schema in &directory.all() {
         if let Err(error) = schema.load().await {
             log::error(&format!(
                 "schema \"{}\" did not start: {}",
@@ -114,20 +200,28 @@ async fn run(config: Config, descriptors: Vec<SchemaDescriptor>) -> ExitCode {
             ));
         }
     }
-    let sessions = config
-        .transports
-        .management
-        .as_ref()
-        .map(|(_, s)| Arc::new(SessionService::new(s.clone())));
+    let sessions = match &config.transports.management {
+        Some((_, settings)) => {
+            let store = match session_store(&config, settings.memory).await {
+                Ok(store) => store,
+                Err(message) => {
+                    log::error(&message);
+                    return ExitCode::FAILURE;
+                }
+            };
+            let service = Arc::new(SessionService::new(settings.clone(), store));
+            log::info(&format!("management: the sessions in {}", service.described()));
+            service.spawn_upkeep();
+            Some(service)
+        }
+        None => None,
+    };
     let gateway = Arc::new(Gateway {
         config: Arc::clone(&config),
         directory: Arc::clone(&directory),
         catalog: Arc::clone(&catalog),
-        admin: Arc::new(AdminService::new(
-            Arc::clone(&directory),
-            Arc::clone(&catalog),
-            config.admin.clone(),
-        )),
+        admin: Arc::new(admin_service(&config, &directory, &catalog)),
+        commands: Arc::new(CommandService::new(Arc::clone(&directory))),
         sessions,
     });
     let (stop, stopped) = tokio::sync::watch::channel(false);
@@ -166,7 +260,7 @@ async fn run(config: Config, descriptors: Vec<SchemaDescriptor>) -> ExitCode {
     let _ = stop.send(true);
     let drain = async { while servers.join_next().await.is_some() {} };
     let _ = tokio::time::timeout(std::time::Duration::from_secs(10), drain).await;
-    for schema in &directory.schemas {
+    for schema in &directory.all() {
         schema.stop().await;
     }
     log::info("stopped");

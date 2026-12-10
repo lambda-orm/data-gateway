@@ -54,8 +54,10 @@ pub fn with_implied<'a>(actions: impl IntoIterator<Item = &'a String>) -> BTreeS
 /// In the stages of a role: every stage of the schema.
 pub const EVERY_STAGE: &str = "*";
 
-/// Who is calling: the name of its credential (never its secret), its permissions, its roles and its context.
-#[derive(Clone, Debug, Default)]
+/// Who is calling: the name of its credential (never its secret), its permissions, its roles and its context. A
+/// session keeps it (in the state of the gateway, as JSON).
+#[derive(Clone, Debug, Default, serde::Serialize, serde::Deserialize)]
+#[serde(default, rename_all = "camelCase")]
 pub struct Principal {
     pub name: String,
     pub permissions: BTreeSet<String>,
@@ -72,6 +74,9 @@ pub struct Principal {
     pub actor: Map<String, Value>,
     /// of a session: by schema, the role of λORM and the stage it chose
     pub choices: BTreeMap<String, Choice>,
+    /// when its credential stops being valid (the exp of a JWT, ms): a session doesn't outlive it
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub expires_at: Option<i64>,
 }
 
 /// What a session works with in a schema.

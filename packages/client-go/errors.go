@@ -1,6 +1,7 @@
 package gateway
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strconv"
@@ -61,9 +62,12 @@ type Error struct {
 	Message string
 	// Suggestions: the names of the query that don't exist, with the closest ones
 	Suggestions []Suggestion
-	Transport   Transport
-	Operation   string
-	cause       error
+	// Details: what the gateway adds to some errors (the version and the text of a file that changed, the issues of a
+	// schema that is not valid), as it sent them; nil without
+	Details   json.RawMessage
+	Transport Transport
+	Operation string
+	cause     error
 }
 
 func (e *Error) Error() string {
@@ -109,8 +113,11 @@ func CodeOf(status int, dbCode string) ErrorCode {
 		return CodeConflict
 	}
 	switch status {
-	case 400, 415, 422:
+	case 400, 415, 422, 428:
 		return CodeInvalid
+	case 412:
+		// management: the file changed since it was read
+		return CodeConflict
 	case 401:
 		return CodeUnauthorized
 	case 403:

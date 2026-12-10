@@ -20,6 +20,8 @@ lambdaorm = "0.1.0"
 lambdaorm-base = "0.1.0"
 expr3 = "0.1.0"
 h3lp = "0.1.0"
+# the code of `lambdaorm build` (NodeLanguage), for build and build.zip
+lambdaorm-cli = "0.1.0"
 
 axum = { version = "0.8", features = ["ws"] }
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "signal", "sync", "time", "fs"] }
@@ -33,6 +35,14 @@ uuid = { version = "1", features = ["v4"] }
 thiserror = "2"
 # the allocator: on a big read (270 000 rows) −120 ms and freeing the result 149 → 62 ms
 mimalloc = "0.1"
+scrypt = { version = "0.11", default-features = false }
+saphyr-parser = "0.4.1"
+# build.zip
+crc32fast = "1.5"
+# adapter jwt: the keys of an issuer (its JWKS) and their signatures (both already built for λORM)
+reqwest = { version = "0.13", default-features = false, features = ["rustls"] }
+ring = "0.17"
+flate2 = "1.1"
 
 [dev-dependencies]
 tokio-tungstenite = "0.30"

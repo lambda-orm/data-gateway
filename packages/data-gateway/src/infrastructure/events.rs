@@ -20,7 +20,12 @@ use crate::application::sessions::EXPIRING_NOTICE_MS;
 /// close code of a session that ended: the IDE tells why and doesn't reconnect with it
 pub const SESSION_ENDED: u16 = 4401;
 
-pub fn upgrade(gateway: Arc<Gateway>, ws: WebSocketUpgrade, headers: &HeaderMap, peer: Option<SocketAddr>) -> Response {
+pub async fn upgrade(
+    gateway: Arc<Gateway>,
+    ws: WebSocketUpgrade,
+    headers: &HeaderMap,
+    peer: Option<SocketAddr>,
+) -> Response {
     let Some(sessions) = gateway.sessions.clone() else {
         return error_response(&crate::domain::error::GatewayError::not_found("no events here"));
     };
@@ -30,7 +35,10 @@ pub fn upgrade(gateway: Arc<Gateway>, ws: WebSocketUpgrade, headers: &HeaderMap,
         .map(str::to_owned)
         .or_else(|| session_from_protocols(headers));
     let ip = peer.map(|p| p.ip().to_string());
-    let auth = match sessions.authenticate(token.as_deref(), ip.as_deref(), &gateway.catalog) {
+    let auth = match sessions
+        .authenticate(token.as_deref(), ip.as_deref(), &gateway.catalog)
+        .await
+    {
         Ok(auth) => auth,
         Err(error) => return error_response(&error),
     };
@@ -101,7 +109,7 @@ async fn connected(gateway: Arc<Gateway>, mut socket: WebSocket, id: String, exp
                 if socket.send(Message::Ping(Vec::new().into())).await.is_err() { break; }
             }
             _ = check.tick() => {
-                if let Some((_, error)) = sessions.check(std::slice::from_ref(&id)).into_iter().next() {
+                if let Some((_, error)) = sessions.check(std::slice::from_ref(&id)).await.into_iter().next() {
                     let (notice, frame) = close(&error);
                     let _ = socket.send(notice).await;
                     let _ = socket.send(frame).await;
@@ -120,7 +128,7 @@ async fn connected(gateway: Arc<Gateway>, mut socket: WebSocket, id: String, exp
                             && last_activity.elapsed() >= Duration::from_secs(10)
                         {
                             last_activity = std::time::Instant::now();
-                            sessions.activity(&id, &message["params"]);
+                            sessions.activity(&id, &message["params"]).await;
                         }
                     }
                     // the close answered: the client sees a clean close

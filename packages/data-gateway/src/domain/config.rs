@@ -52,14 +52,51 @@ pub struct AuthorizationConfig {
 
 /// `none`, or `local` with its type (`apikey`, `bearer`, `basic`); `methods`, several in order.
 #[derive(Clone, Debug, Deserialize)]
-#[serde(default)]
+#[serde(default, from = "AuthenticationRaw")]
 pub struct AuthenticationConfig {
     pub adapter: String,
-    #[serde(rename = "type")]
     pub kind: Option<String>,
     pub header: Option<String>,
     pub methods: Vec<AuthenticationConfig>,
     pub jwt: Option<Value>,
+}
+
+/// An authentication as the YAML writes it: without `adapter`, a list of `methods` is `methods` (as the documentation
+/// and @lambdaorm/data-gateway-node write it), and nothing is `none`
+#[derive(Default, Deserialize)]
+#[serde(default)]
+struct AuthenticationRaw {
+    adapter: Option<String>,
+    #[serde(rename = "type")]
+    kind: Option<String>,
+    header: Option<String>,
+    methods: Vec<AuthenticationConfig>,
+    jwt: Option<Value>,
+    /// the fields of `adapter: jwt` written next to it (issuer, audience…), as data-gateway-node reads them
+    #[serde(flatten)]
+    rest: serde_json::Map<String, Value>,
+}
+
+impl From<AuthenticationRaw> for AuthenticationConfig {
+    fn from(raw: AuthenticationRaw) -> Self {
+        let adapter_is_jwt = raw.adapter.as_deref() == Some("jwt");
+        let adapter = raw.adapter.unwrap_or_else(|| {
+            if raw.methods.is_empty() {
+                "none".into()
+            } else {
+                "methods".into()
+            }
+        });
+        AuthenticationConfig {
+            adapter,
+            kind: raw.kind,
+            header: raw.header,
+            methods: raw.methods,
+            jwt: raw
+                .jwt
+                .or_else(|| (adapter_is_jwt && !raw.rest.is_empty()).then_some(Value::Object(raw.rest))),
+        }
+    }
 }
 
 impl Default for AuthenticationConfig {
@@ -161,7 +198,27 @@ pub struct SessionsConfig {
     pub idle_timeout_ms: u64,
     pub max_lifetime_ms: u64,
     pub max_per_credential: usize,
+    /// `sessions.store: memory`: in this replica only, even with a state (`auto`, the default: in the state)
+    pub memory: bool,
 }
+
+/// Where the gateway keeps its state (docs/GATEWAY_STATE.md): `state.source`. Without it, SQLite in
+/// `<orm.workspacePath>/.data-gateway/state.sqlite`; without a workspacePath, memory.
+#[derive(Clone, Debug, Default)]
+pub struct StateConfig {
+    pub source: Option<StateSource>,
+}
+
+#[derive(Clone, Debug)]
+pub struct StateSource {
+    /// as λORM names it: SQLjs (SQLite is taken as SQLjs), PostgreSQL, MySQL, MariaDB, SqlServer, Oracle
+    pub dialect: String,
+    /// a URL, a file (SQLite) or the object of its driver
+    pub connection: Value,
+}
+
+/// The dialects the state can be on (MongoDB is not: the state is relational)
+const STATE_DIALECTS: &[&str] = &["SQLjs", "PostgreSQL", "MySQL", "MariaDB", "SqlServer", "Oracle"];
 
 #[derive(Clone, Debug, Default)]
 pub struct TransportsConfig {
@@ -234,6 +291,7 @@ pub struct Config {
     pub server: ServerConfig,
     pub mcp: McpConfig,
     pub admin: AdminConfig,
+    pub state: StateConfig,
     pub log_level: String,
     pub audit: bool,
     pub explore: Option<Value>,
@@ -249,7 +307,6 @@ pub struct ReadConfig {
 
 /// The sections of `@lambdaorm/data-gateway-node` that data-gateway doesn't do yet: they are read and warned about.
 const PENDING_SECTIONS: &[&str] = &[
-    "state",
     "cluster",
     "cache",
     "outbox",
@@ -511,6 +568,16 @@ pub fn read_config(text: &str, env: &dyn Fn(&str) -> Option<String>) -> Result<R
                     .and_then(|s| s.get("maxPerCredential"))
                     .and_then(Value::as_u64)
                     .unwrap_or(0) as usize,
+                memory: match s.and_then(|s| s.get("store")) {
+                    None => false,
+                    Some(v) if v == "auto" => false,
+                    Some(v) if v == "memory" => true,
+                    Some(_) => {
+                        r.issues
+                            .push("transports.management.sessions.store: auto (the state) or memory".into());
+                        false
+                    }
+                },
             };
             transports.management = Some((transport, sessions));
         }
@@ -589,6 +656,49 @@ pub fn read_config(text: &str, env: &dyn Fn(&str) -> Option<String>) -> Result<R
         .to_owned();
     let audit = raw.pointer("/audit/enabled").and_then(Value::as_bool).unwrap_or(false);
     let explore = raw.pointer("/observability/explore").cloned();
+    let state = StateConfig {
+        source: raw.pointer("/state/source").and_then(|source| {
+            let dialect = match source.get("dialect").and_then(Value::as_str) {
+                Some("SQLite") => "SQLjs",
+                Some(d) => d,
+                None => {
+                    r.issues
+                        .push("state.source.dialect: the dialect of the database of the state".into());
+                    return None;
+                }
+            };
+            if !STATE_DIALECTS.contains(&dialect) {
+                r.issues.push(format!(
+                    "state.source.dialect \"{dialect}\": one of SQLite, {}",
+                    STATE_DIALECTS[1..].join(", ")
+                ));
+                return None;
+            }
+            match source.get("connection") {
+                None | Some(Value::Null) => {
+                    r.issues
+                        .push("state.source.connection: where the database of the state is".into());
+                    None
+                }
+                Some(Value::String(c)) if c.is_empty() => {
+                    r.issues
+                        .push("state.source.connection is empty (a variable not defined?)".into());
+                    None
+                }
+                Some(connection) => Some(StateSource {
+                    dialect: dialect.to_owned(),
+                    connection: match (dialect, connection) {
+                        ("SQLjs", Value::String(file)) => serde_json::json!({ "file": file }),
+                        (_, c) => c.clone(),
+                    },
+                }),
+            }
+        }),
+    };
+    if raw.get("state").is_some_and(|s| s.get("source").is_none()) {
+        r.warnings
+            .push("state: only state.source is read by data-gateway (its mapping and refresh, not yet)".into());
+    }
     Ok(ReadConfig {
         config: Config {
             orm,
@@ -602,6 +712,7 @@ pub fn read_config(text: &str, env: &dyn Fn(&str) -> Option<String>) -> Result<R
             log_level,
             audit,
             explore,
+            state,
         },
         issues: r.issues,
         warnings: r.warnings,
@@ -623,9 +734,9 @@ fn check_authentication(config: &AuthenticationConfig, key: &str, issues: &mut V
                 check_authentication(method, &format!("{key}.methods[{i}]"), issues);
             }
         }
-        "jwt" => issues.push(format!(
-            "{key}.adapter: jwt is not supported by data-gateway yet (docs/pending/DATA_GATEWAY.md)"
-        )),
+        "jwt" => {
+            super::jwt_config::jwt_config(config.jwt.as_ref(), key, issues);
+        }
         other => issues.push(format!("{key}.adapter: none, local or methods, not {other}")),
     }
 }
@@ -633,6 +744,31 @@ fn check_authentication(config: &AuthenticationConfig, key: &str, issues: &mut V
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn jwt_next_to_its_adapter() {
+        // as data-gateway-node and the conformance suite write it: the fields of jwt next to adapter
+        let yaml = "authentication:\n  methods:\n    - { adapter: jwt, issuer: 'http://idp.test', secret: s }\n    - { adapter: local, type: apikey }\ntransports: { http: { port: 1 } }\n";
+        let read = read_config(yaml, &|_| None).unwrap();
+        assert!(read.issues.is_empty(), "{:?}", read.issues);
+        assert_eq!(
+            read.config.authentication.methods[0].jwt.as_ref().unwrap()["issuer"],
+            "http://idp.test"
+        );
+    }
+
+    #[test]
+    fn methods_without_adapter() {
+        let yaml =
+            "authentication:\n  methods:\n    - { adapter: local, type: basic }\ntransports: { http: { port: 1 } }\n";
+        let config = read_config(yaml, &|_| None).unwrap().config;
+        assert_eq!(config.authentication.adapter, "methods");
+        assert_eq!(config.authentication.methods[0].kind.as_deref(), Some("basic"));
+        let config = read_config("transports: { http: { port: 1 } }\n", &|_| None)
+            .unwrap()
+            .config;
+        assert_eq!(config.authentication.adapter, "none");
+    }
 
     fn env(name: &str) -> Option<String> {
         match name {

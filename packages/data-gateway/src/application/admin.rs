@@ -1,8 +1,15 @@
 //! The administration of the workspaces over REST, under `{basePath}/admin` of management (orig:
 //! `application/admin/adminService.ts`, `application/auth/accessAdmin.ts`). What the IDE needs to connect and to edit a
 //! schema: what a credential may do, its roles, the workspaces, the `lambdaORM.yaml` (read, validated and written with
-//! its version), the files of `data/` and `src/`, the variables of the `.env`. The rest answers 501
+//! its version, or one element at a time), the files of `data/` and `src/`, the variables of the `.env`, the workspaces
+//! created and removed. The rest answers 501
 //! (docs/pending/DATA_GATEWAY.md).
+
+mod code;
+mod workspaces;
+
+pub use code::{Built, BuiltFile};
+pub use workspaces::{EMPTY_SCHEMA, SchemaMaker, Workspaces};
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -32,6 +39,11 @@ pub struct AdminService {
     lock: Mutex<()>,
     /// the state of the UI of each credential (its tabs), in memory
     ui: std::sync::Mutex<BTreeMap<String, (Value, String)>>,
+    /// where new workspaces go (orm.workspacePath)
+    workspaces: Option<Workspaces>,
+    /// who created each workspace here: the sections of its schema are theirs until a restart (then a role of the
+    /// configuration, `<route>.default.owner`, gives them; persisting it is the administration of roles, pending)
+    created: std::sync::Mutex<BTreeMap<String, String>>,
 }
 
 impl std::fmt::Debug for AdminService {
@@ -115,10 +127,12 @@ impl AdminService {
             config,
             lock: Mutex::new(()),
             ui: std::sync::Mutex::new(BTreeMap::new()),
+            workspaces: None,
+            created: std::sync::Mutex::new(BTreeMap::new()),
         }
     }
 
-    fn schema(&self, path: &str) -> GatewayResult<&Arc<ServedSchema>> {
+    fn schema(&self, path: &str) -> GatewayResult<Arc<ServedSchema>> {
         self.directory.find(path).ok_or_else(|| {
             GatewayError::not_found(format!("no schema \"{}\"", if path.is_empty() { "/" } else { path }))
         })
@@ -129,11 +143,15 @@ impl AdminService {
     pub fn permissions_in(&self, principal: &Principal, path: Option<&str>) -> BTreeSet<String> {
         let mut out: BTreeSet<String> = principal.permissions.clone();
         let anonymous = principal.roles.is_none();
-        let schemas: Vec<&Arc<ServedSchema>> = match path {
+        let schemas: Vec<Arc<ServedSchema>> = match path {
             Some(p) => self.directory.find(p).into_iter().collect(),
-            None => self.directory.schemas.iter().collect(),
+            None => self.directory.all(),
         };
+        let created = self.created.lock().expect("created").clone();
         for schema in schemas {
+            if !anonymous && created.get(&schema.path) == Some(&principal.name) {
+                out.extend(SECTION_PERMISSIONS.iter().map(|p| (*p).to_owned()));
+            }
             let views = schema
                 .orm()
                 .map(|o| o.state().get_schema_view_roles())
@@ -187,8 +205,10 @@ impl AdminService {
                     .any(|p| p.ends_with(".read") && has.contains(*p)),
             ),
         );
-        // creating and removing workspaces is not done here yet
-        out.insert("schemaAdmin".into(), Value::Bool(false));
+        out.insert(
+            "schemaAdmin".into(),
+            Value::Bool(has.contains("schema.admin") && (path.is_some() || self.workspaces.is_some())),
+        );
         out.insert(
             "workbenchRead".into(),
             Value::Bool(has.contains("read") || has.contains("workbench.write")),
@@ -258,7 +278,7 @@ impl AdminService {
             .collect();
         self.require_any(principal, &reads, None)?;
         let mut out = Vec::new();
-        for schema in &self.directory.schemas {
+        for schema in &self.directory.all() {
             let has = self.permissions_in(principal, Some(&schema.path));
             if !reads.iter().any(|p| has.contains(*p)) {
                 continue;
@@ -696,6 +716,11 @@ fn write_atomic(file: &Path, content: &[u8]) -> GatewayResult<()> {
     std::fs::write(&temp, content)
         .and_then(|()| std::fs::rename(&temp, file))
         .map_err(|e| GatewayError::internal(format!("{} could not be written: {e}", file.display())))
+}
+
+/// A moment as a name of a file: 2026-12-10T12-30-00-000Z
+fn now_stamp() -> String {
+    super::schemas::now_iso().replace([':', '.'], "-")
 }
 
 fn tracing_info(message: &str) {
