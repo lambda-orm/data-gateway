@@ -7,5 +7,5 @@
   "access": "public",
   "baseBranch": "main",
   "updateInternalDependencies": "patch",
-  "ignore": ["@lambdaorm/data-gateway", "@lambdaorm/data-gateway-ide"]
+  "ignore": ["@lambdaorm/data-gateway-node", "@lambdaorm/data-gateway-ide"]
 }

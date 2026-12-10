@@ -2,7 +2,7 @@
 
 Una sección por herramienta, con todos sus datos de conexión juntos.
 
-**Es un lab local:** Postgres 17 con los datos de TPC-H, y las dos gateways (la de Node y `data-gateway-rust`) y el IDE
+**Es un lab local:** Postgres 17 con los datos de TPC-H, y las dos gateways (la de Node y `data-gateway`) y el IDE
 desde el código de este repositorio.
 Todo escucha solo en `127.0.0.1`. Las contraseñas de acá son fijas y públicas. La gateway no pide credenciales
 (`authentication: { adapter: none }`).
@@ -16,9 +16,9 @@ repositorio. Cargar las bases (una vez) está en [README.md](README.md#correrlo)
 | Levantar todo (Postgres, las dos gateways, IDE, observabilidad) sobre `tpch_sf1` | `npm run ide` |
 | Lo mismo sobre otra base | `TPCH_SF=10 npm run ide` (o `TPCH_SF=0_1`) |
 | Ver qué está corriendo | `docker compose -p lambdaorm-tpch ps` |
-| Ver los logs de la gateway | `docker logs -f lambdaorm-tpch-data-gateway-1` (Rust: `…-data-gateway-rust-1`) |
-| Reiniciar la gateway (después de cambiar `src/` o `data-gateway.config.yaml`) | `docker compose -p lambdaorm-tpch restart data-gateway` |
-| Reiniciar la gateway Rust (recompila lo que cambió en `packages/data-gateway-rust` o `lambdaorm-rust`) | `docker compose -p lambdaorm-tpch restart data-gateway-rust` |
+| Ver los logs de la gateway | `docker logs -f lambdaorm-tpch-data-gateway-node-1` (Rust: `…-data-gateway-1`) |
+| Reiniciar la gateway (después de cambiar `src/` o `data-gateway.config.yaml`) | `docker compose -p lambdaorm-tpch restart data-gateway-node` |
+| Reiniciar la gateway Rust (recompila lo que cambió en `packages/data-gateway` o `lambdaorm-rust`) | `docker compose -p lambdaorm-tpch restart data-gateway` |
 | Reiniciar el IDE (después de cambiar `packages/ui` o `packages/ide`) | `docker compose -p lambdaorm-tpch restart data-gateway-ide` |
 | Bajar las gateways y el IDE (Postgres y la observabilidad siguen) | `npm run ide:stop` |
 | Bajar todo (los datos, las métricas, las trazas y los logs quedan) | `npm run down` |
@@ -57,7 +57,7 @@ Pasos, para cada una: abrir la dirección → **New connection** → completar l
 
 - **La gateway Rust en el IDE:** consultas, modelo, schema y su edición andan igual. Los comandos (push, migrate…), los
   proyectos y el workbench guardado todavía no: esos paneles muestran el `501` de la gateway
-  ([docs/pending/DATA_GATEWAY_RUST.md](../../docs/pending/DATA_GATEWAY_RUST.md)).
+  ([docs/pending/DATA_GATEWAY.md](../../docs/pending/DATA_GATEWAY.md)).
 
 - **Lecturas grandes:** una lectura sin `.page()` de `Orders` o `LineItems` son millones de filas. Para mirar, usar
   `.page(1, 100)`; para bajarlas, **Save to file…**, que las guarda en JSONL.
@@ -82,7 +82,7 @@ Pasos, para cada una: abrir la dirección → **New connection** → completar l
 
 ### La gateway Rust
 
-La misma gateway sobre λORM en Rust (`packages/data-gateway-rust`), con la misma configuración y sus propios puertos.
+La misma gateway sobre λORM en Rust (`packages/data-gateway`), con la misma configuración y sus propios puertos.
 Lo que no hace todavía (la observabilidad, `rateLimit`, `server.maxStreams`) lo avisa al arrancar y sigue.
 
 | Dato | Valor |
@@ -178,7 +178,7 @@ Para leerlo:
 | --- | --- |
 | **Dirección** | http://127.0.0.1:19490/ |
 | **Usuario** | sin usuario |
-| **Targets** | `data-gateway` (127.0.0.1:19890), `postgres` (postgres_exporter, 127.0.0.1:19487), `prometheus`. En **Status → Target health** tienen que estar `UP` |
+| **Targets** | `data-gateway` (la gateway de Node, 127.0.0.1:19890), `postgres` (postgres_exporter, 127.0.0.1:19487), `prometheus`. En **Status → Target health** tienen que estar `UP` |
 | **Intervalo** | 5 s; guarda 7 días |
 
 ---
@@ -255,8 +255,8 @@ Las medidas usan λORM directamente, no la gateway: para medir, `npm run ide:sto
 | Contenedor | Qué es | Puerto |
 | --- | --- | --- |
 | `lambdaorm-tpch-postgres-1` | Postgres 17 con las bases de TPC-H | 55440 |
-| `lambdaorm-tpch-data-gateway-1` | La gateway, desde `packages/data-gateway/src` (tsx) | 19890 REST, 19891 MCP, 19892 management, 19893 WebSocket |
-| `lambdaorm-tpch-data-gateway-rust-1` | La gateway Rust, desde `packages/data-gateway-rust` (`cargo run --release`) | 19894 REST, 19895 MCP, 19896 management, 19897 WebSocket |
+| `lambdaorm-tpch-data-gateway-node-1` | La gateway, desde `packages/data-gateway-node/src` (tsx) | 19890 REST, 19891 MCP, 19892 management, 19893 WebSocket |
+| `lambdaorm-tpch-data-gateway-1` | La gateway Rust, desde `packages/data-gateway` (`cargo run --release`) | 19894 REST, 19895 MCP, 19896 management, 19897 WebSocket |
 | `lambdaorm-tpch-data-gateway-ide-1` | El IDE, compilado de `packages/ui` y `packages/ide` al arrancar | 18398 |
 | `lambdaorm-tpch-grafana-1` | Grafana | 19400 |
 | `lambdaorm-tpch-prometheus-1` | Prometheus | 19490 |
@@ -268,13 +268,13 @@ Las medidas usan λORM directamente, no la gateway: para medir, `npm run ide:sto
 Todos menos Postgres están en la red del host (`network_mode: host`), así que `127.0.0.1` es el de esta máquina.
 Postgres publica su puerto en `127.0.0.1:55440`. Un servicio solo:
 `docker compose -f compose.yaml -p lambdaorm-tpch --profile ide up -d <servicio>`, `restart <servicio>` o
-`stop <servicio>`, con el nombre del servicio (`data-gateway`, `grafana`…).
+`stop <servicio>`, con el nombre del servicio (`data-gateway-node`, `grafana`…).
 
 ### Si algo no anda
 
 | Síntoma | Qué revisar |
 | --- | --- |
-| La gateway no arranca | `docker logs lambdaorm-tpch-data-gateway-1`: un `invalid configuration` o un `SchemaError` dice qué línea del YAML. ¿Está `healthy` Postgres? |
+| La gateway no arranca | `docker logs lambdaorm-tpch-data-gateway-node-1` (Rust: `…-data-gateway-1`): un `invalid configuration` o un `SchemaError` dice qué línea del YAML. ¿Está `healthy` Postgres? |
 | `tpch` en `error`, `database "tpch_sfN" does not exist` | Esa base no está cargada: `npm run setup:tpch -- --sf N` ([README.md](README.md#correrlo)) |
 | `address already in use` al levantar un contenedor | Otro proceso tomó ese puerto por un momento (como puerto efímero de un cliente): esperar unos segundos y volver a correr `npm run ide` |
 | `429 TooManyRequestsError` en una lectura | Ya hay 5 streams abiertos (`server.maxStreams`): esperar o subirlo en `data-gateway.config.yaml` (por debajo del `max` del pool) |

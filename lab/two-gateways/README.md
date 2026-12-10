@@ -5,8 +5,8 @@ conformance suite), each on its own ports, and one **data-gateway-ide** with a c
 
 | Service | Image | Ports (`.env`) |
 | --- | --- | --- |
-| `data-gateway` (Node) | `flaviorita/data-gateway:8.2.1` | http 19540, webSocket 19541, mcpHttp 19542, management 19549 |
-| `data-gateway-rust` | `flaviorita/data-gateway-rust:local` | http 19550, webSocket 19551, mcpHttp 19552, management 19559 |
+| `data-gateway-node` (Node) | `flaviorita/data-gateway-node:8.2.1` | http 19540, webSocket 19541, mcpHttp 19542, management 19549 |
+| `data-gateway` (Rust) | `flaviorita/data-gateway:9.0.0` | http 19550, webSocket 19551, mcpHttp 19552, management 19559 |
 | `data-gateway-ide` | `flaviorita/data-gateway-ide:1.13.0` | 19560 |
 | `postgres` | `postgres:16-alpine` | 19532 |
 
@@ -20,8 +20,9 @@ IDE reaches every port of both gateways by service name (`DATA_GATEWAY_IDE_TARGE
 ## Start
 
 ```bash
-# the image of data-gateway-rust (once, and after changing it): needs a checkout of lambdaorm-rust next to this repo
-../../packages/data-gateway-rust/scripts/docker-build.sh
+# the image of data-gateway, until 9.0.0 is on Docker Hub (and to try a change of it): needs a checkout of
+# lambdaorm-rust next to this repo
+../../packages/data-gateway/scripts/docker-build.sh flaviorita/data-gateway:9.0.0
 docker compose up -d
 ```
 
@@ -37,7 +38,7 @@ IDE's backend reaches it, so use the service name, not 127.0.0.1:
 | --- | --- | --- |
 | Name | `northwind (node)` | `northwind (rust)` |
 | Protocol | `http` | `http` |
-| Address | `data-gateway:19549` | `data-gateway-rust:19559` |
+| Address | `data-gateway-node:19549` | `data-gateway:19559` |
 | Authentication | API key, header `X-Api-Key` | API key, header `X-Api-Key` |
 | Key | `lab-modeler-key` | `lab-modeler-key` |
 
@@ -58,6 +59,6 @@ curl -H 'X-Api-Key: lab-reader-key' -H 'Content-Type: application/json' \
   -d '{"query":"Categories.map(p => p.name)"}' http://127.0.0.1:19550/northwind/execute   # rust
 ```
 
-What data-gateway-rust doesn't do yet (approvals, queue, files, the IDE's commands…) is listed in
-[docs/pending/DATA_GATEWAY_RUST.md](../../docs/pending/DATA_GATEWAY_RUST.md). The IDE shows those panels with the
+What data-gateway doesn't do yet (approvals, queue, files, the IDE's commands…) is listed in
+[docs/pending/DATA_GATEWAY.md](../../docs/pending/DATA_GATEWAY.md). The IDE shows those panels with the
 error the gateway answers (501).

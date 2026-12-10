@@ -5,7 +5,7 @@
 #   npm run down             (keeps the databases: the volume; `down -v` drops them)
 #   npm run ide              (profile ide: the two Data Gateways and the IDE from the source, on TPCH_SF, 1 by
 #                            default; the IDE at http://127.0.0.1:18398, the Node gateway at
-#                            http://127.0.0.1:19890/tpch and data-gateway-rust at http://127.0.0.1:19894/tpch; with
+#                            http://127.0.0.1:19890/tpch and data-gateway at http://127.0.0.1:19894/tpch; with
 #                            its observability, observability/: Grafana at http://127.0.0.1:19400, dashboard
 #                            "tpch lab", Prometheus 19490, postgres_exporter 19487, the OTLP collector 19418,
 #                            Tempo 19420, Loki 19410)
@@ -42,14 +42,14 @@ services:
       - ./data/csv:/tpch:ro
     healthcheck: { test: "pg_isready -U tpch -d tpch", interval: 2s, retries: 60 }
   # ─── profile ide: the gateway from src/ (tsx) and its IDE, on the network of the host (127.0.0.1 is the host's) ───
-  data-gateway:
+  data-gateway-node:
     profiles: [ide]
     image: node:24-bookworm-slim
     network_mode: host
     # as the owner of the source: what it writes (the state, the build of the IDE) stays the user's
     user: "${LAB_UID:-1000}:${LAB_GID:-1000}"
     volumes: ["../..:/repo"]
-    working_dir: /repo/packages/data-gateway
+    working_dir: /repo/packages/data-gateway-node
     command: ["npx", "tsx", "src/lib/index.ts"]
     environment:
       HOME: /tmp
@@ -60,10 +60,10 @@ services:
       DATA_GATEWAY_MANAGEMENT_PORT: 19892
       DATA_GATEWAY_WEBSOCKET_PORT: 19893
     depends_on: { postgres: { condition: service_healthy } }
-  # the same gateway on λORM in Rust (packages/data-gateway-rust), from its source too, on the same configuration with
+  # the same gateway on λORM in Rust (packages/data-gateway), from its source too, on the same configuration with
   # its own ports. Its crates come from a checkout of lambdaorm-rust next to this repository (../lambdaorm-rust): its
   # .cargo/config.toml takes them from there. The first start compiles (some minutes); the build stays in the volumes.
-  data-gateway-rust:
+  data-gateway:
     profiles: [ide]
     image: rust:1.99-bookworm
     network_mode: host
@@ -72,7 +72,7 @@ services:
       - "../../../lambdaorm-rust:/lambdaorm-rust:ro"
       - cargo:/usr/local/cargo/registry
       - rust-target:/target
-    working_dir: /repo/packages/data-gateway-rust
+    working_dir: /repo/packages/data-gateway
     command: ["cargo", "run", "--release", "--locked", "--bin", "data-gateway"]
     environment:
       CARGO_TARGET_DIR: /target
@@ -161,7 +161,7 @@ services:
       - grafana:/var/lib/grafana
 volumes:
   postgres:
-  # the build of data-gateway-rust: its crates and its target
+  # the build of data-gateway: its crates and its target
   cargo:
   rust-target:
   prometheus:

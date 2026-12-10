@@ -10,7 +10,7 @@
 		"up": "docker compose -f compose.yaml -p lambdaorm-tpch up -d --wait",
 		"down": "docker compose -f compose.yaml -p lambdaorm-tpch --profile ide down",
 		"ide": "docker compose -f compose.yaml -p lambdaorm-tpch --profile ide up -d",
-		"ide:stop": "docker compose -f compose.yaml -p lambdaorm-tpch stop data-gateway data-gateway-rust data-gateway-ide",
+		"ide:stop": "docker compose -f compose.yaml -p lambdaorm-tpch stop data-gateway-node data-gateway data-gateway-ide",
 		"setup:tpch": "npm run up && tsx data/scripts/setup.ts",
 		"verify": "tsx data/scripts/verify.ts",
 		"stress": "tsx stress/run.ts",

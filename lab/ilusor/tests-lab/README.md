@@ -82,7 +82,7 @@ and in any order (`--randomize`).
 
 ### Service tests
 
-The service is the Data Gateway from the source of this repository (`packages/data-gateway`, run with tsx in the
+The service is the Data Gateway from the source of this repository (`packages/data-gateway-node`, run with tsx in the
 container `orm`), with `data-gateway.config.yaml`, this folder as its workspace and its `.env`, on 127.0.0.1:59291
 (the network of the host), `SCRIPT_ENABLED=true` and the token `lab-token` (`ORM_SVC_TOKEN` changes it):
 
@@ -90,7 +90,7 @@ container `orm`), with `data-gateway.config.yaml`, this folder as its workspace 
 docker compose -f tests-lab/docker-compose.yaml -p ilusor-cloud-lab --profile svc up -d --wait
 ORM_SVC=1 npx jest -c tests-lab/jest.config.json tests/service.spec.ts
 # without Docker: the gateway from source on another port
-(LAB=$(pwd)/tests-lab && cd ../data-gateway && \
+(LAB=$(pwd)/tests-lab && cd ../data-gateway-node && \
   DATA_GATEWAY_CONFIG_PATH=$LAB/data-gateway.config.yaml WORKSPACE=$LAB PORT=59292 RATE_LIMIT_MAX=0 SCRIPT_ENABLED=true \
   SERVICE_TOKEN=lab-token npx tsx --env-file=$LAB/.env src/lib/index.ts)
 ORM_SVC=1 ORM_URL=http://127.0.0.1:59292 npx jest -c tests-lab/jest.config.json tests/service.spec.ts

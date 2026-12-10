@@ -1,9 +1,9 @@
 # The Data Gateway on the TPC-H lab (compose.yaml, profile ide): the schema tpch (workspace/tpch/lambdaORM.yaml) on the
 # database of one scale factor (TPCH_SF: 1 by default; 0_1 or 10), read only by habit: it is the lab's data. Without
 # authentication (adapter none): a local lab on 127.0.0.1. With its observability (observability/).
-# Both gateways of the lab read this file: data-gateway (Node) and data-gateway-rust, each with its ports in the
+# Both gateways of the lab read this file: data-gateway-node (Node) and data-gateway, each with its ports in the
 # variables DATA_GATEWAY_*_PORT of compose.yaml. Node: http 19890, mcpHttp 19891, management (the IDE) 19892, webSocket
-# 19893. Rust: http 19894, mcpHttp 19895, management 19896, webSocket 19897. data-gateway-rust doesn't do
+# 19893. Rust: http 19894, mcpHttp 19895, management 19896, webSocket 19897. data-gateway doesn't do
 # observability, rateLimit nor server.maxStreams yet: it warns about them and goes on.
 orm:
   workspacePath: /repo/lab/tpch/workspace

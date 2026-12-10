@@ -1,6 +1,6 @@
 # Data Gateway conformance suite
 
-The cases every client of the [Data Gateway](../data-gateway/README.md) must pass, the same on each of the five
+The cases every client of the [Data Gateway](../data-gateway-node/README.md) must pass, the same on each of the five
 transports: the same query gives the same result, and the same error the same code, whether it goes by REST, by
 WebSocket or by MCP. The plan of the clients: [`docs/DATA_GATEWAY_CLIENTS_PLAN.md`](../../docs/DATA_GATEWAY_CLIENTS_PLAN.md).
 
@@ -13,8 +13,8 @@ conformance/run.ts`), Go (`packages/client-go`, `go run ./conformance`), Rust (`
 ## Run it
 
 ```sh
-scripts/ci-local.sh clients                                 # against the gateway from source
-scripts/ci-local.sh clients flaviorita/data-gateway:3.2.0   # against an image
+scripts/ci-local.sh clients                                      # against the gateway from source
+scripts/ci-local.sh clients flaviorita/data-gateway-node:8.2.1   # against an image
 ```
 
 or by hand, from this folder:

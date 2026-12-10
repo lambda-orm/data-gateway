@@ -1,7 +1,7 @@
 {
   "files": [],
   "references": [
-    { "path": "./packages/data-gateway" },
+    { "path": "./packages/data-gateway-node" },
     { "path": "./packages/client-node" }
   ]
 }

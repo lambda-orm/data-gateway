@@ -24,7 +24,7 @@ transports:
 ```
 
 ```bash
-cd packages/data-gateway
+cd packages/data-gateway-node
 DATA_GATEWAY_CONFIG_PATH=<config.yaml> npx tsx src/lib/index.ts &
 node ../../lab/neondatabase/bench/bench.mjs http://127.0.0.1:18080 "mi cambio"            # sin compresión
 node ../../lab/neondatabase/bench/bench.mjs http://127.0.0.1:18080 "mi cambio" br         # el cliente acepta br

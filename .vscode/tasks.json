@@ -4,9 +4,9 @@
 	"tasks": [
 		{
 			"label": "data-gateway: dev workspace",
-			"detail": "Seeds packages/data-gateway/dev/workspace once: northwind on SQLite (sql.js) with its data",
+			"detail": "Seeds packages/data-gateway-node/dev/workspace once: northwind on SQLite (sql.js) with its data",
 			"type": "shell",
-			"command": "node packages/data-gateway/dev/seed.mjs",
+			"command": "node packages/data-gateway-node/dev/seed.mjs",
 			"presentation": { "reveal": "silent" },
 			"problemMatcher": []
 		},

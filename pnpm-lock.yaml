@@ -164,7 +164,7 @@ importers:
 
   packages/client-rust: {}
 
-  packages/data-gateway:
+  packages/data-gateway-node:
     dependencies:
       3xpr:
         specifier: ^5.5.0

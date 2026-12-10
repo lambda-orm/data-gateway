@@ -1,0 +1,43 @@
+# data-gateway (Rust): pending
+
+`packages/data-gateway` serves the transports of `packages/data-gateway-node` on λORM in Rust, enough for the
+data-gateway-ide to connect, browse and query a schema, edit its `lambdaORM.yaml`, and for the clients and MCP. What
+the Node gateway does and this one doesn't yet, by priority.
+
+## Build and release
+
+- **The crates of λORM in Rust are not on crates.io**: `.cargo/config.toml` patches them to `../lambdaorm-rust`, and
+  `data-gateway-image.yml` checks it out with `LAMBDAORM_RUST_TOKEN`. Publish `h3lp`, `typ3s`, `expr3`,
+  `lambdaorm-base`, `lambdaorm` and remove the patch and that checkout.
+- Then: a `package.json` (private, scripts with cargo, as `client-rust`) so `pnpm -r` builds, lints and tests it (not
+  added now: CI has no checkout of lambdaorm-rust, and it would change `pnpm-lock.yaml`), and running
+  `packages/conformance` against its image (`scripts/ci-local.sh clients <image>`) in `data-gateway-image.yml` before
+  pushing it, as `data-gateway-node-image.yml` does.
+
+## Transports
+
+- `mcpWebSocket` (warned, not started); the legacy SSE of MCP; stateful MCP (`Mcp-Session-Id`).
+- `subscribe` (REST SSE and `subscribe.*` over WebSocket): 501.
+- `/metrics` (Prometheus) and the traces (OTLP): `/metrics` answers an empty text.
+- `X-Forwarded-For` with `trustedProxies`; `rateLimit`; `server.maxConcurrent` and `server.maxStreams`; compression.
+
+## Authentication and authorization
+
+- `jwt` (an issue: it doesn't start with it), passwords hashed with scrypt (only plain ones), keys with `expiresAt`
+  checked as Node does.
+- The administration of roles and users (`/admin/roles`, `persist`).
+
+## Administration (`/admin`, 501 today)
+
+- Creating and removing workspaces, `projects`, `project-elements`, `project-file`, `references`, `function-tests`.
+- `commands` (push, pull, introspect, migrate, drop, seed…) with preview and jobs: `GET commands` answers no command.
+- `build` / `build.zip`, `files.zip`, `sources/{source}/structure`, `stages/{stage}/routing`, `history`.
+- `workbench` saving (`PUT`, `remove`): it reads an empty one.
+- Writing files of `data/` and `src/`.
+
+## Runtime
+
+- `state` (the database of sessions, UI state, workbench, history), `cluster` / valkey: everything in memory.
+- `queue` (`execute-queued`), `outbox`, `approvals`, `files` (blobs), `cache`: 501 or ignored with a warning.
+- Watching the workspaces (reload when `lambdaORM.yaml` changes on disk): only a write through `/admin` reloads.
+- The variables of each schema in its own environment (one process: they share it).

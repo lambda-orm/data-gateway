@@ -1,4 +1,4 @@
-# One configuration for both gateways of the lab (compose.yaml): data-gateway (Node) and data-gateway-rust read the
+# One configuration for both gateways of the lab (compose.yaml): data-gateway-node (Node) and data-gateway read the
 # same file; each container gives its own ports in the variables DATA_GATEWAY_*_PORT (a transport whose variable isn't
 # defined is not exposed). Only for this lab: the keys are public.
 orm:

@@ -34,7 +34,7 @@ docker run -p 8098:8080 -e DATA_GATEWAY_IDE_TARGETS='*' flaviorita/data-gateway-
 Open http://localhost:8098 and add a connection to the `management` of a gateway.
 
 To debug it with VS Code, `.vscode/launch.json` has "IDE: all": a gateway from its sources
-(`packages/data-gateway/dev`, management on `127.0.0.1:19199`, key `dev-modeler-key`), this backend and the IDE in
+(`packages/data-gateway-node/dev`, management on `127.0.0.1:19199`, key `dev-modeler-key`), this backend and the IDE in
 Chrome through vite. Next to the gateways, in the same
 network, with the management ports published to nobody else:
 
