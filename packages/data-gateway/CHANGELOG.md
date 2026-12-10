@@ -34,6 +34,12 @@ All notable changes to this project will be documented in this file.
   once, 10 minutes, the same file); `allowDestructive` needs the action `destructive`. One at a time per schema (409
   `BusyError`); `job.started` and `job.finished` on the events of management; the record of each one in
   `orm_state/jobs/`. `pull`, `introspect` and `incorporate` write the `lambdaORM.yaml` only where it changed.
+- **The code of a schema**: `POST /admin/workspaces/{schema}/build` (`language: node`, `model`, `repositories`, `view`,
+  `allRoles`; `content`: the text of each file; `write`: in the workspace, the model rewritten and a repository only
+  when it is not there) and `GET …/build.zip`, under `<paths.src>/node/<paths.domain>`, as `lambdaorm build`
+  (`sourceCode.write`). No package is installed.
+- `GET /admin/workspaces/{schema}/sources/{source}/structure` and `GET …/structure` (every source of the stage): what
+  λORM reads of the databases, in a stage (`infrastructure.read`).
 
 ### 9.0.1 (2026-12-10)
 

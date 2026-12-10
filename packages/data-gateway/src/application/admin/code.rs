@@ -20,28 +20,23 @@ use crate::application::schemas::now_iso;
 use crate::domain::auth::Principal;
 use crate::domain::error::{GatewayError, GatewayResult};
 
-/// The files the code builder writes, kept in memory; what is on disk only when it writes in the workspace (then a
-/// repository there is kept)
+/// The files the code builder writes, kept in memory (as if the folder were empty: every repository is made)
 #[derive(Debug)]
 struct Captured {
-    /// the workspace, to see what is there; none: as if nothing were
-    disk: Option<PathBuf>,
     files: Mutex<BTreeMap<PathBuf, Vec<u8>>>,
 }
 
 impl FileStore for Captured {
     fn exists(&self, path: &Path) -> bool {
         self.files.lock().expect("files").contains_key(path)
-            || self.disk.as_ref().is_some_and(|d| d.join(path).exists())
     }
     fn read(&self, path: &Path) -> std::io::Result<Vec<u8>> {
-        if let Some(content) = self.files.lock().expect("files").get(path) {
-            return Ok(content.clone());
-        }
-        match &self.disk {
-            Some(d) => std::fs::read(d.join(path)),
-            None => Err(std::io::Error::from(std::io::ErrorKind::NotFound)),
-        }
+        self.files
+            .lock()
+            .expect("files")
+            .get(path)
+            .cloned()
+            .ok_or_else(|| std::io::Error::from(std::io::ErrorKind::NotFound))
     }
     fn read_to_string(&self, path: &Path) -> std::io::Result<String> {
         String::from_utf8(self.read(path)?).map_err(std::io::Error::other)
@@ -75,7 +70,7 @@ impl PackageManager for NoPackages {
     }
 }
 
-/// A file built: its path in the workspace and its content; written: created, updated (or none)
+/// A file built: its path in the workspace and its content; written: created, updated, kept (or none)
 pub struct BuiltFile {
     pub path: String,
     pub content: Vec<u8>,
@@ -159,7 +154,6 @@ impl AdminService {
             .map(|(_, o)| (*o).to_owned())
             .collect();
         let files = Arc::new(Captured {
-            disk: write.then(|| schema.workspace.clone()),
             files: Mutex::new(BTreeMap::new()),
         });
         let node = NodeLanguage::with(Arc::clone(&files) as Arc<dyn FileStore>, Arc::new(NoPackages));
@@ -198,6 +192,18 @@ impl AdminService {
             let written = if write {
                 let target = schema.workspace.join(&file);
                 let existed = target.exists();
+                // a repository is the user's once written
+                let repository = file
+                    .file_name()
+                    .is_some_and(|n| n.to_string_lossy().starts_with("repository"));
+                if existed && repository {
+                    built.push(BuiltFile {
+                        path: relative,
+                        content,
+                        written: Some("kept"),
+                    });
+                    continue;
+                }
                 if let Some(dir) = target.parent() {
                     std::fs::create_dir_all(dir).map_err(|e| GatewayError::internal(e.to_string()))?;
                 }
@@ -229,13 +235,13 @@ impl AdminService {
         })
     }
 
-    /// The database of a source as λORM reads it (infrastructure.read): its tables, columns, keys and relations, in a
-    /// stage (the first one by default), without writing anything
+    /// The databases of a source (none: every source of the stage) as λORM reads them (infrastructure.read): their
+    /// tables, columns, keys and relations, in a stage (the first one by default), without writing anything
     pub async fn structure(
         &self,
         principal: &Principal,
         path: &str,
-        source: &str,
+        source: Option<&str>,
         stage: Option<&str>,
     ) -> GatewayResult<Value> {
         self.require(principal, "infrastructure.read", path)?;
@@ -255,11 +261,15 @@ impl AdminService {
         };
         let options = QueryOptions {
             stage: Some(stage.clone()),
-            sources: Some(vec![source.to_owned()]),
+            sources: source.map(|s| vec![s.to_owned()]),
             ..QueryOptions::default()
         };
         let mappings = Box::pin(orm.stage_read(&options)).await?;
         let mappings = serde_json::to_value(&mappings).map_err(|e| GatewayError::internal(e.to_string()))?;
-        Ok(json!({ "source": source, "stage": stage, "mappings": mappings, "readAt": now_iso() }))
+        let mut out = json!({ "stage": stage, "mappings": mappings, "readAt": now_iso() });
+        if let Some(source) = source {
+            out["source"] = Value::from(source);
+        }
+        Ok(out)
     }
 }

@@ -796,7 +796,18 @@ async fn admin(t: &Arc<HttpTransport>, req: &Req, who: &Principal, rest: &str) -
                 .structure(
                     who,
                     &schema_param(schema),
-                    source,
+                    Some(source),
+                    req.query.get("stage").map(String::as_str),
+                )
+                .await,
+            false,
+        ),
+        (Method::GET, ["workspaces", schema, "structure"]) => answer(
+            admin
+                .structure(
+                    who,
+                    &schema_param(schema),
+                    None,
                     req.query.get("stage").map(String::as_str),
                 )
                 .await,
