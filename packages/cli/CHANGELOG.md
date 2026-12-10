@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.4.0 (2026-12-10)
+
+On the Go client 0.7.0 and the management transport of data-gateway 9.1.0 (the Rust gateway).
 
 - **Sessions of management** (docs/CLI.md §2.1), on the package `admin` of the Go client: `dgw login` (`--user`, its
   password asked without echo or `--password-stdin`; `--api-key-env`, `--token-env`; or the credential or the user of

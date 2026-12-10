@@ -1,6 +1,6 @@
 {
 	"name": "@lambdaorm/data-gateway-cli",
-	"version": "0.3.1",
+	"version": "0.4.0",
 	"private": true,
 	"description": "dgw, the command line of the λORM Data Gateway (module github.com/lambda-orm/data-gateway/packages/cli); not on npm: these scripts only let pnpm -r build, lint and test it",
 	"license": "MIT",

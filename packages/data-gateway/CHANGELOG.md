@@ -4,7 +4,7 @@ All notable changes to this project will be documented in this file.
 
 ## Versions
 
-### Unreleased
+### 9.1.0 (2026-12-10)
 
 - **The state of the gateway** (docs/GATEWAY_STATE.md): a schema of λORM of its own, `state.source` (`dialect`:
   SQLite, PostgreSQL, MySQL, MariaDB, SqlServer, Oracle; `connection`), by default SQLite in

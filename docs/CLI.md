@@ -185,7 +185,7 @@ Lo que hace falta para usar `dgw`:
 
 ## 5. Lo que tiene la gateway en Rust y lo que le falta
 
-| Para | Tiene (9.0.1) | Falta |
+| Para | Tiene (9.1.0) | Falta |
 | --- | --- | --- |
 | `login`, `logout`, `session`, `whoami` | `/sessions` (login, `current`, logout, listar, revocar), `/admin/me`; `apikey`, `bearer`, `basic`; las sesiones en el schema de sistema (compartidas por las réplicas) y passwords scrypt (C1) | `expiresAt` de las keys; `jwt` (para OIDC) |
 | `schema list`, `file get\|put\|validate` | `GET /admin/workspaces`, `GET`/`PUT …/schema` con versión, `POST /admin/validate` | — |
