@@ -26,6 +26,14 @@ All notable changes to this project will be documented in this file.
   only where it changed, keeping its comments, order and style (byte-identical when nothing changes).
 - `PUT /admin/workspaces/{schema}/variables`: sets and removes variables of the `.env` (never answers a value) and
   reloads the schema.
+- **The commands of λORM as jobs** (docs/CLI.md §3.2): `GET /admin/workspaces/{schema}/commands`, `POST
+  …/commands/{command}/preview`, `POST …/commands/{command}` (202 and the job), `GET …/jobs`, `GET …/jobs/{id}`:
+  `version`, `fetch`, `export` (`save` in `data/`), `import`, `push`, `drop`, `migrations`, `migrate`, `seed`, `test`,
+  `pull` (`keep`, `columns`, `names`, `tablePrefix`), `introspect`, `incorporate`, with `source` and `entities` where
+  they apply. Those that change the databases or the `lambdaORM.yaml` run only what their preview showed (`previewId`,
+  once, 10 minutes, the same file); `allowDestructive` needs the action `destructive`. One at a time per schema (409
+  `BusyError`); `job.started` and `job.finished` on the events of management; the record of each one in
+  `orm_state/jobs/`. `pull`, `introspect` and `incorporate` write the `lambdaORM.yaml` only where it changed.
 
 ### 9.0.1 (2026-12-10)
 

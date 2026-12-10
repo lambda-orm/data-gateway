@@ -143,16 +143,23 @@ struct PullSelection {
     columns: Option<HashMap<String, Vec<String>>>,
     names: Option<HashMap<String, String>>,
     table_prefix: Option<String>,
+    /// keep the entities, properties and relations the databases don't have
+    keep: bool,
 }
 
 fn pull_selection_of(command: &str, body: &Value) -> GatewayResult<Option<PullSelection>> {
     let given = |key: &str| body.get(key).filter(|v| !v.is_null()).cloned();
     let (columns, names, prefix) = (given("columns"), given("names"), given("tablePrefix"));
-    if columns.is_none() && names.is_none() && prefix.is_none() {
+    let keep = match given("keep") {
+        None => false,
+        Some(Value::Bool(keep)) => keep,
+        Some(_) => return Err(validation("keep is true or false")),
+    };
+    if columns.is_none() && names.is_none() && prefix.is_none() && !keep {
         return Ok(None);
     }
     if command != "pull" {
-        return Err(validation("columns, names and tablePrefix are of pull"));
+        return Err(validation("columns, names, tablePrefix and keep are of pull"));
     }
     Ok(Some(PullSelection {
         columns: columns.map(serde_json::from_value).transpose().map_err(|_| {
@@ -170,6 +177,7 @@ fn pull_selection_of(command: &str, body: &Value) -> GatewayResult<Option<PullSe
                 ));
             }
         },
+        keep,
     }))
 }
 
@@ -181,7 +189,9 @@ fn pull_options(query: &QueryOptions, selection: Option<&PullSelection>) -> Pull
         columns: selection.columns,
         names: selection.names,
         table_prefix: selection.table_prefix,
-        ..PullOptions::default()
+        remove_entities: !selection.keep,
+        remove_properties: !selection.keep,
+        remove_relations: !selection.keep,
     }
 }
 
@@ -606,6 +616,10 @@ impl CommandService {
         let mut data = None;
         let mut version = None;
         let mut written = None;
+        // before its preview is used: busy, the preview is still there to run once the other job finishes
+        if let Some(running) = self.running(path) {
+            return Err(busy(&schema, &running));
+        }
         if PREVIEWED.contains(&command) {
             let preview = body
                 .get("previewId")
@@ -657,17 +671,7 @@ impl CommandService {
         let job = {
             let mut jobs = self.jobs.lock().expect("jobs");
             if let Some(running) = jobs.iter().find(|j| j.schema == path && j.status == "running") {
-                return Err(GatewayError::new(
-                    409,
-                    "BusyError",
-                    format!(
-                        "schema \"{}\" is running {} ({}): one command at a time",
-                        schema.label(),
-                        running.command,
-                        running.id
-                    ),
-                )
-                .with_details(json!({ "running": running.without_result() })));
+                return Err(busy(&schema, running));
             }
             let started = now_iso();
             let job = Job {
@@ -928,6 +932,20 @@ impl CommandService {
         }
         json_of(&job)
     }
+}
+
+fn busy(schema: &ServedSchema, running: &Job) -> GatewayError {
+    GatewayError::new(
+        409,
+        "BusyError",
+        format!(
+            "schema \"{}\" is running {} ({}): one command at a time",
+            schema.label(),
+            running.command,
+            running.id
+        ),
+    )
+    .with_details(json!({ "running": running.without_result() }))
 }
 
 fn chrono_now_ms() -> i64 {
