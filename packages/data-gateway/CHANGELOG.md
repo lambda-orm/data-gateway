@@ -4,6 +4,48 @@ All notable changes to this project will be documented in this file.
 
 ## Versions
 
+### Unreleased
+
+- **The state of the gateway** (docs/GATEWAY_STATE.md): a schema of λORM of its own, `state.source` (`dialect`:
+  SQLite, PostgreSQL, MySQL, MariaDB, SqlServer, Oracle; `connection`), by default SQLite in
+  `<orm.workspacePath>/.data-gateway/state.sqlite`; its tables (`dg_…`) created on start by `push`.
+- **The sessions of management in the state**: they survive a restart, and every replica on the same database (a
+  PostgreSQL) shares them: a revocation is seen at once by HTTP in any replica, and by a WebSocket of events within
+  5 s; `connected` is a socket in any replica. `transports.management.sessions.store: memory` keeps them in the
+  replica as before (also without `state.source` nor `orm.workspacePath`).
+- **Passwords as scrypt hashes** (`scrypt$<salt>$<hash>`, the format of `@lambdaorm/data-gateway-node`), verified once
+  and remembered (Basic sends the password on every request).
+- Fixed: an `authentication` with `methods:` and without `adapter: methods` (as the documentation writes it) was read
+  as `adapter: none`, so every request came in as anonymous.
+- **Workspaces in management**: `POST /admin/workspaces` (template `empty` or `copyOf`, `name`, `description`)
+  creates one under `orm.workspacePath` and serves its schema at once; `DELETE /admin/workspaces/{schema}?confirm=`
+  moves it to `.trash` and stops serving it (the action `schema.admin`). Its creator gets the sections of its schema
+  until a restart.
+- **One element at a time**: `PATCH /admin/workspaces/{schema}/schema` (`set`, `add`, `remove`, `rename` with what
+  points to the element, `expected` for two people on one schema), `POST …/references`; the `lambdaORM.yaml` is written
+  only where it changed, keeping its comments, order and style (byte-identical when nothing changes).
+- `PUT /admin/workspaces/{schema}/variables`: sets and removes variables of the `.env` (never answers a value) and
+  reloads the schema.
+- **The commands of λORM as jobs** (docs/CLI.md §3.2): `GET /admin/workspaces/{schema}/commands`, `POST
+  …/commands/{command}/preview`, `POST …/commands/{command}` (202 and the job), `GET …/jobs`, `GET …/jobs/{id}`:
+  `version`, `fetch`, `export` (`save` in `data/`), `import`, `push`, `drop`, `migrations`, `migrate`, `seed`, `test`,
+  `pull` (`keep`, `columns`, `names`, `tablePrefix`), `introspect`, `incorporate`, with `source` and `entities` where
+  they apply. Those that change the databases or the `lambdaORM.yaml` run only what their preview showed (`previewId`,
+  once, 10 minutes, the same file); `allowDestructive` needs the action `destructive`. One at a time per schema (409
+  `BusyError`); `job.started` and `job.finished` on the events of management; the record of each one in
+  `orm_state/jobs/`. `pull`, `introspect` and `incorporate` write the `lambdaORM.yaml` only where it changed.
+- **The code of a schema**: `POST /admin/workspaces/{schema}/build` (`language: node`, `model`, `repositories`, `view`,
+  `allRoles`; `content`: the text of each file; `write`: in the workspace, the model rewritten and a repository only
+  when it is not there) and `GET …/build.zip`, under `<paths.src>/node/<paths.domain>`, as `lambdaorm build`
+  (`sourceCode.write`). No package is installed.
+- **`adapter: jwt`** (also among `methods`): the tokens of an identity provider, as `@lambdaorm/data-gateway-node`
+  (`issuer`, `audience`, `jwksUri` or its discovery, `secret` for HS256, `algorithms`, `clockTolerance`,
+  `principal.name`, `principal.roles.claim`, `context`); RS, PS, ES256/384, HS and EdDSA, the JWKS cached and read
+  again for a new `kid`; an issuer that doesn't answer is a 503. A session opened with a JWT lasts as long as the token;
+  `POST /sessions/current/renew` with a new token of the same user extends it (same id, token and sockets).
+- `GET /admin/workspaces/{schema}/sources/{source}/structure` and `GET …/structure` (every source of the stage): what
+  λORM reads of the databases, in a stage (`infrastructure.read`).
+
 ### 9.0.1 (2026-12-10)
 
 - On lambdaorm-rust after its hexagonal architecture (ports and adapters by context, as `@lambdaorm/lib`): the same

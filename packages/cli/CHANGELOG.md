@@ -1,5 +1,36 @@
 # Changelog
 
+## 0.4.0 (2026-12-10)
+
+On the Go client 0.7.0 and the management transport of data-gateway 9.1.0 (the Rust gateway).
+
+- **Sessions of management** (docs/CLI.md §2.1), on the package `admin` of the Go client: `dgw login` (`--user`, its
+  password asked without echo or `--password-stdin`; `--api-key-env`, `--token-env`; or the credential or the user of
+  the profile) keeps only the token, in `sessions.yaml` next to the profiles (`0600`, `$DGW_SESSIONS`), by the URL of
+  management; `dgw logout [--all]`; `dgw session current|list [--all]|revoke <id>…`. A session the gateway says ended
+  is forgotten.
+- The URL of management: `--admin-url`, `DATA_GATEWAY_ADMIN_URL`, or `adminUrl` of the profile (`dgw profile set …
+  --admin-url … --user …`). `--session` / `DATA_GATEWAY_SESSION` use a session already open; without one, in a
+  pipeline, the API key or the token opens a session for the command and closes it at its end.
+- `dgw whoami` asks management (`/admin/me`: its roles of the administration and, by schema, its roles, stages and
+  actions) when there is a URL of management; else REST, as before.
+- **The workspaces in management** (docs/CLI.md §3.1): `dgw schema list`, `create <route>` (`--copy-of`, `--name`,
+  `--description`; with `--dialect --connection-var` a source in the stage default, what `lambdaorm init` did),
+  `delete <route> --confirm <route>`; `dgw schema file get|put|validate` (`put` with the version of the last `get`,
+  `--if-version`, `--force`; a 412 shows the diff and exits 1); `dgw schema set|add|remove|rename <at>` (`at` with dots,
+  the value JSON or YAML, `@file` or `-`, `--expected`) and `references`; `dgw schema variables [set NAME[=value]…]
+  [remove NAME…]` (a name alone takes its value from the environment of dgw). The schema: `--schema`,
+  `DATA_GATEWAY_SCHEMA`, or the path of the URL of the data.
+- **The commands of λORM on a stage** (docs/CLI.md §3.2), run by the gateway as jobs: `dgw push [--allow-destructive]`,
+  `pull [--keep]`, `fetch` (exit 1 if the databases and the schema differ), `drop` (`--confirm <stage>` or the stage
+  written), `import -d`, `export [--save]`, `introspect` and `incorporate` (`-d`, `-n`), `migrate --list|--to`,
+  `seed`, `test [-f]`, `jobs [id]`; `--source`, `--entities` where they apply. The preview goes to stderr and dgw
+  asks; `--yes` runs it without asking, `--dry-run` prints it and runs nothing; without a terminal nor `--yes`, exit
+  2; nothing to do, nothing run. `--wait` waits for the command the schema is running.
+- `dgw build --out <folder>` (`-m`, `-r`, `--view`, `--all-roles`; `--write` in the workspace too): the code of the
+  domain the gateway generates, as `lambdaorm build -l node`, written only inside `--out`. `dgw read [--source]`: what
+  λORM reads of the databases of the stage.
+
 ## 0.3.1 (2026-12-10)
 
 - `dgw --version` installed by `go install` says its version (0.3.0 said 0.2.0): without the version of the build

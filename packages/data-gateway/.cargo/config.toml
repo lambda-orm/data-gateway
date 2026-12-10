@@ -6,3 +6,4 @@ typ3s = { path = "../../../lambdaorm-rust/crates/typ3s" }
 expr3 = { path = "../../../lambdaorm-rust/crates/expr3" }
 lambdaorm-base = { path = "../../../lambdaorm-rust/crates/lambdaorm-base" }
 lambdaorm = { path = "../../../lambdaorm-rust/crates/lambdaorm" }
+lambdaorm-cli = { path = "../../../lambdaorm-rust/crates/lambdaorm-cli" }

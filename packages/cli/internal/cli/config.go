@@ -14,6 +14,10 @@ import (
 // credentials, never the credentials themselves.
 type Profile struct {
 	URL string `yaml:"url" json:"url"`
+	// AdminURL is the URL of the transport management of the gateway (its sessions and its administration)
+	AdminURL string `yaml:"adminUrl,omitempty" json:"adminUrl,omitempty"`
+	// User is the user of dgw login (its password is asked, never kept)
+	User string `yaml:"user,omitempty" json:"user,omitempty"`
 	// APIKeyEnv is the variable of the environment that has the API key
 	APIKeyEnv string `yaml:"apiKeyEnv,omitempty" json:"apiKeyEnv,omitempty"`
 	// APIKeyHeader is the header of the API key, when the gateway doesn't use X-Api-Key

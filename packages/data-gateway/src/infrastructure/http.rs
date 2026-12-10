@@ -103,18 +103,21 @@ impl HttpTransport {
     }
 
     /// Who calls: management, its session; else the credential as the schema's authentication takes it
-    fn authenticate(
+    async fn authenticate(
         &self,
         req: &Req,
         schema: Option<&ServedSchema>,
     ) -> Result<(Principal, Option<Authenticated>), Response> {
         if self.management() {
             let sessions = self.gateway.sessions.as_ref().expect("the sessions of management");
-            return match sessions.authenticate(
-                req.header(SESSION_HEADER).map(str::trim),
-                req.ip().as_deref(),
-                &self.gateway.catalog,
-            ) {
+            return match sessions
+                .authenticate(
+                    req.header(SESSION_HEADER).map(str::trim),
+                    req.ip().as_deref(),
+                    &self.gateway.catalog,
+                )
+                .await
+            {
                 Ok(auth) => {
                     let client = auth.session.client.as_ref().and_then(|c| {
                         let app = c.get("app")?.as_str()?;
@@ -134,7 +137,7 @@ impl HttpTransport {
             };
         }
         let authenticator: Authenticator = self.gateway.authenticator(schema, &self.config);
-        match authenticator.authenticate(&req.headers) {
+        match authenticator.authenticate(&req.headers).await {
             Ok(principal) => Ok((principal.with_actor(&[("ip", req.ip())]), None)),
             Err(refusal) => Err(refusal_response(&refusal)),
         }
@@ -156,15 +159,18 @@ async fn handle(State(t): State<Arc<HttpTransport>>, request: axum::extract::Req
     {
         let (mut parts, _) = request.into_parts();
         return match WebSocketUpgrade::from_request_parts(&mut parts, &()).await {
-            Ok(ws) => events::upgrade(
-                Arc::clone(&t.gateway),
-                ws,
-                &parts.headers,
-                parts
-                    .extensions
-                    .get::<axum::extract::ConnectInfo<std::net::SocketAddr>>()
-                    .map(|c| c.0),
-            ),
+            Ok(ws) => {
+                events::upgrade(
+                    Arc::clone(&t.gateway),
+                    ws,
+                    &parts.headers,
+                    parts
+                        .extensions
+                        .get::<axum::extract::ConnectInfo<std::net::SocketAddr>>()
+                        .map(|c| c.0),
+                )
+                .await
+            }
             Err(rejection) => rejection.into_response(),
         };
     }
@@ -187,7 +193,7 @@ async fn handle(State(t): State<Arc<HttpTransport>>, request: axum::extract::Req
         return not_a_route(&t, &req);
     };
     let rest = if rest.is_empty() { "/" } else { rest };
-    schema_route(&t, &req, schema, rest).await
+    schema_route(&t, &req, &schema, rest).await
 }
 
 fn not_a_route(t: &HttpTransport, req: &Req) -> Response {
@@ -235,10 +241,10 @@ async fn general(t: &Arc<HttpTransport>, req: &Req, relative: &str) -> Option<Re
         _ => {}
     }
     if t.management() && (relative == "/sessions" || relative.starts_with("/sessions/")) {
-        return Some(sessions(t, req, &relative["/sessions".len()..]));
+        return Some(sessions(t, req, &relative["/sessions".len()..]).await);
     }
     if t.management() && (relative == "/admin" || relative.starts_with("/admin/")) {
-        let (principal, _) = match t.authenticate(req, None) {
+        let (principal, _) = match t.authenticate(req, None).await {
             Ok(who) => who,
             Err(response) => return Some(response),
         };
@@ -287,7 +293,7 @@ async fn schema_route(t: &Arc<HttpTransport>, req: &Req, schema: &Arc<ServedSche
             _ => {}
         }
     }
-    let (principal, _) = match t.authenticate(req, Some(schema)) {
+    let (principal, _) = match t.authenticate(req, Some(schema)).await {
         Ok(who) => who,
         Err(response) => return response,
     };
@@ -466,7 +472,7 @@ async fn ndjson(
 
 /// {basePath}/sessions of management: the login with the credential, and with a session its own, its logout, the list
 /// and the revocations
-fn sessions(t: &Arc<HttpTransport>, req: &Req, rest: &str) -> Response {
+async fn sessions(t: &Arc<HttpTransport>, req: &Req, rest: &str) -> Response {
     let g = &t.gateway;
     let service = g.sessions.as_ref().expect("the sessions of management");
     let segments: Vec<String> = rest
@@ -479,7 +485,7 @@ fn sessions(t: &Arc<HttpTransport>, req: &Req, rest: &str) -> Response {
     if req.method == Method::POST && seg.is_empty() {
         // the login: the credential as every transport takes it, never in the body
         let authenticator = g.authenticator(None, &t.config);
-        let principal = match authenticator.authenticate(&req.headers) {
+        let principal = match authenticator.authenticate(&req.headers).await {
             Ok(p) => p,
             Err(refusal) => {
                 let name = if refusal.status == 401 {
@@ -515,7 +521,10 @@ fn sessions(t: &Arc<HttpTransport>, req: &Req, rest: &str) -> Response {
             );
         }
         let client = (!client.is_empty()).then_some(Value::Object(client));
-        let (session, token) = service.login(&principal, client, req.ip());
+        let (session, token) = match service.login(&principal, client, req.ip()).await {
+            Ok(created) => created,
+            Err(error) => return error_response(&error),
+        };
         crate::infrastructure::log::info(&format!(
             "management: \"{}\" logged in (session {}{})",
             principal.name,
@@ -532,16 +541,34 @@ fn sessions(t: &Arc<HttpTransport>, req: &Req, rest: &str) -> Response {
             false,
         );
     }
-    let auth = match service.authenticate(
-        req.header(SESSION_HEADER).map(str::trim),
-        req.ip().as_deref(),
-        &g.catalog,
-    ) {
+    let auth = match service
+        .authenticate(
+            req.header(SESSION_HEADER).map(str::trim),
+            req.ip().as_deref(),
+            &g.catalog,
+        )
+        .await
+    {
         Ok(auth) => auth,
         Err(error) => return error_response(&error),
     };
     let result: GatewayResult<(u16, Value)> = match (req.method.clone(), seg.as_slice()) {
-        (Method::GET, ["current"]) => Ok((200, service.current(&auth))),
+        (Method::GET, ["current"]) => Ok((200, service.current(&auth).await)),
+        (Method::POST, ["current", "renew"]) => {
+            // the new credential as the login takes it (a JWT refreshed at the identity provider)
+            match g.authenticator(None, &t.config).authenticate(&req.headers).await {
+                Ok(principal) => service.renew(&auth, &principal).await.map(|v| (200, v)),
+                Err(refusal) => Err(GatewayError::new(
+                    refusal.status,
+                    if refusal.status == 401 {
+                        "UnauthorizedError"
+                    } else {
+                        "UnavailableError"
+                    },
+                    refusal.message,
+                )),
+            }
+        }
         (Method::PUT, ["current", "schemas", schema]) => {
             let schema = if *schema == "~" { "" } else { schema };
             let roles: Vec<String> = match g.directory.find(schema) {
@@ -555,16 +582,18 @@ fn sessions(t: &Arc<HttpTransport>, req: &Req, rest: &str) -> Response {
                 }
                 None => Vec::new(),
             };
-            req.json()
-                .and_then(|choice| service.choose(&auth, schema, &choice, &roles))
-                .map(|choices| (200, json!({ "choices": choices })))
+            match req.json() {
+                Ok(choice) => service
+                    .choose(&auth, schema, &choice, &roles)
+                    .await
+                    .map(|choices| (200, json!({ "choices": choices }))),
+                Err(error) => Err(error),
+            }
         }
-        (Method::DELETE, ["current"]) => {
-            service.logout(&auth);
-            Ok((204, Value::Null))
-        }
+        (Method::DELETE, ["current"]) => service.logout(&auth).await.map(|()| (204, Value::Null)),
         (Method::GET, []) => service
             .list(&auth, req.query.get("all").is_some_and(|a| a == "true"))
+            .await
             .map(|list| (200, list)),
         (Method::DELETE, []) => match req.query.get("credential").filter(|c| !c.is_empty()) {
             Some(credential) => service
@@ -573,12 +602,13 @@ fn sessions(t: &Arc<HttpTransport>, req: &Req, rest: &str) -> Response {
                     credential,
                     req.query.get("except").is_some_and(|e| e == "current"),
                 )
+                .await
                 .map(|r| (200, r)),
             None => Err(GatewayError::bad_request(
                 "say whose sessions: ?credential=name (&except=current)",
             )),
         },
-        (Method::DELETE, [id]) => service.revoke(&auth, id).map(|()| (204, Value::Null)),
+        (Method::DELETE, [id]) => service.revoke(&auth, id).await.map(|()| (204, Value::Null)),
         _ => Err(GatewayError::not_found(format!(
             "{} {} is not a route of this gateway",
             req.method, req.path
@@ -597,6 +627,33 @@ fn schema_param(raw: &str) -> String {
 }
 
 /// {basePath}/admin of management
+/// build.zip: the files of the code, by their path in the workspace
+fn zip_response(path: &str, built: &crate::application::admin::Built) -> Response {
+    let files: Vec<(String, Vec<u8>)> = built
+        .files
+        .iter()
+        .map(|f| (f.path.clone(), f.content.clone()))
+        .collect();
+    match super::zip::zip_of(&files) {
+        Ok(bytes) => {
+            let name = if path.is_empty() {
+                "root".to_owned()
+            } else {
+                path.replace('/', "_")
+            };
+            let mut response = Response::new(Body::from(bytes));
+            let headers = response.headers_mut();
+            headers.insert(header::CONTENT_TYPE, HeaderValue::from_static("application/zip"));
+            if let Ok(value) = HeaderValue::from_str(&format!("attachment; filename=\"{name}-{}.zip\"", built.language))
+            {
+                headers.insert(header::CONTENT_DISPOSITION, value);
+            }
+            response
+        }
+        Err(e) => error_response(&GatewayError::internal(format!("the .zip could not be made: {e}"))),
+    }
+}
+
 async fn admin(t: &Arc<HttpTransport>, req: &Req, who: &Principal, rest: &str) -> Response {
     let admin = &t.gateway.admin;
     let segments: Vec<String> = rest
@@ -621,6 +678,43 @@ async fn admin(t: &Arc<HttpTransport>, req: &Req, who: &Principal, rest: &str) -
         (Method::GET, []) => json_response(200, &json!({ "enabled": true, "can": admin.can(who, None) }), false),
         (Method::GET, ["me"]) => json_response(200, &admin.me(who), false),
         (Method::GET, ["workspaces"]) => answer(admin.workspaces(who), false),
+        (Method::POST, ["workspaces"]) => match body() {
+            Ok(b) => match admin.create(who, &b).await {
+                Ok(result) => json_response(201, &result, false),
+                Err(error) => error_response(&error),
+            },
+            Err(error) => error_response(&error),
+        },
+        (Method::DELETE, ["workspaces", schema]) => answer(
+            admin
+                .remove(who, &schema_param(schema), req.query.get("confirm").map(String::as_str))
+                .await,
+            false,
+        ),
+        (Method::PATCH, ["workspaces", schema, "schema"]) => match body() {
+            Ok(b) => match admin.patch_schema(who, &schema_param(schema), &b).await {
+                Ok(result) => {
+                    let mut response = json_response(200, &result, false);
+                    if let Some(v) = result["version"]
+                        .as_str()
+                        .and_then(|v| HeaderValue::from_str(&format!("\"{v}\"")).ok())
+                    {
+                        response.headers_mut().insert(header::ETAG, v);
+                    }
+                    response
+                }
+                Err(error) => error_response(&error),
+            },
+            Err(error) => error_response(&error),
+        },
+        (Method::POST, ["workspaces", schema, "references"]) => answer(
+            body().and_then(|b| admin.references(who, &schema_param(schema), b.get("at"))),
+            false,
+        ),
+        (Method::PUT, ["workspaces", schema, "variables"]) => match body() {
+            Ok(b) => answer(admin.set_variables(who, &schema_param(schema), &b).await, false),
+            Err(error) => error_response(&error),
+        },
         (Method::GET, ["workspaces", schema, "schema"]) => with_etag(admin.read_schema(who, &schema_param(schema))),
         (Method::PUT, ["workspaces", schema, "schema"]) => {
             let b = body().unwrap_or_default();
@@ -661,17 +755,79 @@ async fn admin(t: &Arc<HttpTransport>, req: &Req, who: &Principal, rest: &str) -
             answer(admin.variables(who, &schema_param(schema)), false)
         }
         (Method::GET, ["workspaces", schema, "commands"]) => {
-            // no command runs here yet (push, export…): its stages, and nothing it can do
-            let stages: Vec<String> = t
-                .gateway
-                .directory
-                .find(&schema_param(schema))
-                .and_then(|s| s.orm().ok())
-                .map(|o| o.state().get_schema_stages().iter().map(|s| s.name.clone()).collect())
-                .unwrap_or_default();
-            json_response(200, &json!({ "stages": stages, "can": {} }), false)
+            answer(t.gateway.commands.summary(who, &schema_param(schema)), false)
         }
-        (Method::GET, ["workspaces", _, "jobs"]) => json_response(200, &json!([]), false),
+        (Method::POST, ["workspaces", schema, "commands", command, "preview"]) => match body() {
+            Ok(b) => answer(
+                t.gateway
+                    .commands
+                    .preview(who, &schema_param(schema), command, &b)
+                    .await,
+                false,
+            ),
+            Err(error) => error_response(&error),
+        },
+        (Method::POST, ["workspaces", schema, "commands", command]) => {
+            let b = body().unwrap_or_else(|_| json!({}));
+            match t.gateway.commands.run(who, &schema_param(schema), command, &b).await {
+                Ok((status, result)) => json_response(status, &result, false),
+                Err(error) => error_response(&error),
+            }
+        }
+        (Method::GET, ["workspaces", schema, "jobs"]) => {
+            answer(t.gateway.commands.jobs(who, &schema_param(schema)), false)
+        }
+        (Method::GET, ["workspaces", schema, "jobs", id]) => {
+            answer(t.gateway.commands.job(who, &schema_param(schema), id), false)
+        }
+        (Method::POST, ["workspaces", schema, "build"]) => {
+            let b = body().unwrap_or_else(|_| json!({}));
+            let content = b.get("content").and_then(Value::as_bool) == Some(true);
+            answer(
+                admin
+                    .build(who, &schema_param(schema), &b)
+                    .await
+                    .map(|built| built.to_json(content)),
+                false,
+            )
+        }
+        (Method::GET, ["workspaces", schema, "build.zip"]) => {
+            // model=false, repositories=false: only the other (as -m and -r of lambdaorm build)
+            let asked = |key: &str| Value::Bool(req.query.get(key).is_none_or(|v| v != "false"));
+            let b = json!({
+                "language": req.query.get("language").map_or("node", String::as_str),
+                "model": asked("model"),
+                "repositories": asked("repositories"),
+                "view": req.query.get("view"),
+            });
+            let path = schema_param(schema);
+            match admin.build(who, &path, &b).await {
+                Ok(built) => zip_response(&path, &built),
+                Err(error) => error_response(&error),
+            }
+        }
+        (Method::GET, ["workspaces", schema, "sources", source, "structure"]) => answer(
+            admin
+                .structure(
+                    who,
+                    &schema_param(schema),
+                    Some(source),
+                    req.query.get("stage").map(String::as_str),
+                )
+                .await,
+            false,
+        ),
+        (Method::GET, ["workspaces", schema, "structure"]) => answer(
+            admin
+                .structure(
+                    who,
+                    &schema_param(schema),
+                    None,
+                    req.query.get("stage").map(String::as_str),
+                )
+                .await,
+            false,
+        ),
         (Method::POST, ["validate"]) => answer(
             body().and_then(|b| admin.validate(who, b.get("text").and_then(Value::as_str))),
             false,

@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.7.0 (2026-12-10)
+
+- The package `admin` (`github.com/lambda-orm/data-gateway/packages/client-go/admin`): the transport management of a
+  gateway, the API of dgw. Its sessions (`Login` with `Basic`, `APIKey` or `Bearer`, which keeps the token and sends it
+  in `X-Data-Gateway-Session`; `Logout`, `Current`, `Sessions`, `Revoke`, `RevokeCredential`), `Me` (`/admin/me`) and
+  `Do` for the other routes of `/admin`. A failure is a `*gateway.Error`; a route the gateway doesn't have yet (501)
+  is `CodeUnsupported`.
+- `admin`: the workspaces (`Workspaces`, `CreateWorkspace`, `RemoveWorkspace`), the `lambdaORM.yaml` (`ReadSchema`,
+  `WriteSchema` with its version, `Validate`, `PatchSchema`, `References`) and the variables (`Variables`,
+  `SetVariables`).
+- `admin`: the commands of λORM as jobs: `Commands`, `Preview` (`CommandRequest`), `Run` (`RunRequest`), `Jobs`, `Job`,
+  `WaitJob`.
+- `admin`: `Build` (`BuildRequest`: the code of a schema, its files and their text) and `Structure` (what λORM reads
+  of the databases of a source or of the stage).
+- `Error.Details`: what the gateway adds to some errors (a 412 brings the version and the text there are now); a 412
+  is `CodeConflict`, a 428 `CodeInvalid`.
+- `Version` is 0.7.0.
+
 ## 0.6.0 (2026-12-10)
 
 - The module is `github.com/lambda-orm/data-gateway/packages/client-go`, in the monorepo, without a mirror: `go get github.com/lambda-orm/data-gateway/packages/client-go@v0.6.0` (its tags are

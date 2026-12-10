@@ -1,14 +1,17 @@
 //! The authentication of a request (orig: `infrastructure/output/auth/authenticators.ts`): `none`, or `local` with the
-//! keys and the passwords of the users (an API key in its header, a Bearer token, Basic); `methods`, several in order.
+//! keys and the passwords of the users (an API key in its header, a Bearer token, Basic); `jwt`, the tokens of an
+//! identity provider; `methods`, several in order (the first that recognizes the credential decides).
 
 use std::sync::Arc;
 
 use axum::http::HeaderMap;
 use base64::Engine;
 
+use super::jwt::{JwtVerifier, Verdict};
 use crate::application::catalog::Catalog;
 use crate::domain::auth::Principal;
 use crate::domain::config::AuthenticationConfig;
+use crate::domain::jwt_config::jwt_config;
 
 /// A refused credential: its status, why, and the WWW-Authenticate of the 401
 #[derive(Debug, Clone)]
@@ -25,11 +28,38 @@ enum Outcome {
         reason: String,
         recognized: bool,
     },
+    /// what checks it can't be reached (the keys of an issuer): 503
+    Unavailable(String),
+}
+
+/// An authentication ready to run: a jwt with its verifier (its keys, cached)
+#[derive(Clone, Debug)]
+enum Method {
+    None,
+    Local(AuthenticationConfig),
+    Jwt(Arc<JwtVerifier>),
+    Methods(Vec<Method>),
+}
+
+impl Method {
+    fn of(config: &AuthenticationConfig, catalog: &Arc<Catalog>) -> Method {
+        match config.adapter.as_str() {
+            "none" => Method::None,
+            "methods" => Method::Methods(config.methods.iter().map(|m| Method::of(m, catalog)).collect()),
+            "jwt" => match jwt_config(config.jwt.as_ref(), "authentication", &mut Vec::new()) {
+                Some(jwt) => Method::Jwt(Arc::new(JwtVerifier::new(jwt, Arc::clone(catalog)))),
+                // the configuration was checked on start: a jwt that is not valid lets nobody in
+                None => Method::Methods(Vec::new()),
+            },
+            _ => Method::Local(config.clone()),
+        }
+    }
 }
 
 #[derive(Clone, Debug)]
 pub struct Authenticator {
     config: AuthenticationConfig,
+    method: Method,
     catalog: Arc<Catalog>,
 }
 
@@ -43,7 +73,11 @@ fn header<'a>(headers: &'a HeaderMap, name: &str) -> &'a str {
 
 impl Authenticator {
     pub fn new(config: AuthenticationConfig, catalog: Arc<Catalog>) -> Self {
-        Authenticator { config, catalog }
+        Authenticator {
+            method: Method::of(&config, &catalog),
+            config,
+            catalog,
+        }
     }
 
     pub fn is_none(&self) -> bool {
@@ -52,7 +86,11 @@ impl Authenticator {
 
     /// How a client sends its credential (for the OpenAPI document): apikey and its header, bearer, basic
     pub fn scheme(&self) -> (&str, String) {
-        let kind = self.config.kind.as_deref().unwrap_or("apikey");
+        let kind = if self.config.adapter == "jwt" {
+            "bearer"
+        } else {
+            self.config.kind.as_deref().unwrap_or("apikey")
+        };
         (
             kind,
             self.config
@@ -63,47 +101,76 @@ impl Authenticator {
         )
     }
 
-    pub fn authenticate(&self, headers: &HeaderMap) -> Result<Principal, Refusal> {
-        match self.run(&self.config, headers) {
-            Outcome::Valid(principal) => Ok(*principal),
-            Outcome::Invalid { reason, .. } => Err(Refusal {
-                status: 401,
-                message: reason,
-                challenge: None,
-            }),
-        }
-    }
-
-    fn run(&self, config: &AuthenticationConfig, headers: &HeaderMap) -> Outcome {
-        match config.adapter.as_str() {
-            "none" => Outcome::Valid(Box::new(Principal::anonymous())),
-            "methods" => {
+    pub async fn authenticate(&self, headers: &HeaderMap) -> Result<Principal, Refusal> {
+        let outcome = match &self.method {
+            Method::Methods(methods) => {
                 let mut reasons = Vec::new();
-                for method in &config.methods {
-                    match self.run(method, headers) {
-                        Outcome::Valid(p) => return Outcome::Valid(p),
+                let mut decided = None;
+                for method in methods {
+                    match self.run(method, headers).await {
                         Outcome::Invalid {
                             reason,
-                            recognized: true,
-                        } => {
-                            return Outcome::Invalid {
-                                reason,
-                                recognized: true,
-                            };
+                            recognized: false,
+                        } => reasons.push(reason),
+                        other => {
+                            decided = Some(other);
+                            break;
                         }
-                        Outcome::Invalid { reason, .. } => reasons.push(reason),
                     }
                 }
-                Outcome::Invalid {
+                decided.unwrap_or_else(|| Outcome::Invalid {
                     reason: if reasons.is_empty() {
                         "a valid credential is required".into()
                     } else {
                         reasons.join("; or ")
                     },
                     recognized: false,
+                })
+            }
+            method => self.run(method, headers).await,
+        };
+        match outcome {
+            Outcome::Valid(principal) => Ok(*principal),
+            Outcome::Invalid { reason, .. } => Err(Refusal {
+                status: 401,
+                message: reason,
+                challenge: None,
+            }),
+            Outcome::Unavailable(reason) => Err(Refusal {
+                status: 503,
+                message: reason,
+                challenge: None,
+            }),
+        }
+    }
+
+    /// One method (methods don't nest)
+    async fn run(&self, method: &Method, headers: &HeaderMap) -> Outcome {
+        match method {
+            Method::None => Outcome::Valid(Box::new(Principal::anonymous())),
+            Method::Methods(_) => Outcome::Invalid {
+                reason: "a valid credential is required".into(),
+                recognized: false,
+            },
+            Method::Jwt(verifier) => {
+                let token = header(headers, "authorization")
+                    .strip_prefix("Bearer ")
+                    .unwrap_or_default()
+                    .trim();
+                match verifier.verify(token).await {
+                    Verdict::Valid(principal) => Outcome::Valid(principal),
+                    Verdict::NotMine => Outcome::Invalid {
+                        reason: "a valid token is required (Authorization: Bearer <JWT>)".into(),
+                        recognized: false,
+                    },
+                    Verdict::Invalid(why) => Outcome::Invalid {
+                        reason: format!("the token is not valid: {why}"),
+                        recognized: true,
+                    },
+                    Verdict::Unavailable(why) => Outcome::Unavailable(format!("the token can't be checked now: {why}")),
                 }
             }
-            _ => match config.kind.as_deref().unwrap_or("apikey") {
+            Method::Local(config) => match config.kind.as_deref().unwrap_or("apikey") {
                 "bearer" => {
                     let token = header(headers, "authorization")
                         .strip_prefix("Bearer ")
