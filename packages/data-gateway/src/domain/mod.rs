@@ -3,4 +3,5 @@
 pub mod auth;
 pub mod config;
 pub mod error;
+pub mod line_diff;
 pub mod schema_patch;

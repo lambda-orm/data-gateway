@@ -275,7 +275,7 @@ impl ServedSchema {
     }
 }
 
-async fn load_orm(workspace: &Path) -> GatewayResult<Orm> {
+pub(crate) async fn load_orm(workspace: &Path) -> GatewayResult<Orm> {
     let source = workspace.to_string_lossy().into_owned();
     // loading reads and checks the schema (files, expressions): off the threads of the requests
     let orm = tokio::task::spawn_blocking(move || {

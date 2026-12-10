@@ -12,15 +12,18 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use lambdaorm::{Orm, Query, QueryOptions};
+use lambdaorm::stage::pull::PullOptions;
+use lambdaorm::{AppTestOptions, Orm, Query, QueryOptions};
 use serde::Serialize;
 use serde_json::{Value, json};
 
 use super::admin::version_of;
 use super::operations::{Ctx, Resolved};
-use super::schemas::{Directory, GatewayEvent, SCHEMA_FILE, ServedSchema, now_iso};
+use super::schemas::{Directory, GatewayEvent, SCHEMA_FILE, ServedSchema, load_orm, now_iso};
+use super::yaml_merge;
 use crate::domain::auth::Principal;
 use crate::domain::error::{GatewayError, GatewayResult};
+use crate::domain::line_diff::line_diff;
 
 /// The commands the gateway runs
 pub const COMMANDS: &[&str] = &[
@@ -33,13 +36,29 @@ pub const COMMANDS: &[&str] = &[
     "migrations",
     "migrate",
     "seed",
+    "pull",
+    "introspect",
+    "incorporate",
+    "test",
 ];
 
 /// The ones that change the databases: they run only the preview they were shown
-const PREVIEWED: &[&str] = &["push", "drop", "import", "migrate", "seed"];
+const PREVIEWED: &[&str] = &[
+    "push",
+    "drop",
+    "import",
+    "migrate",
+    "seed",
+    "pull",
+    "introspect",
+    "incorporate",
+];
+
+/// The ones that write the lambdaORM.yaml (only what changed, keeping its comments)
+const CHANGE_THE_SCHEMA: &[&str] = &["pull", "introspect", "incorporate"];
 
 /// The ones that run on one source or some entities of the stage
-const SCOPED: &[&str] = &["fetch", "push", "drop"];
+const SCOPED: &[&str] = &["fetch", "push", "drop", "pull", "introspect", "incorporate"];
 
 /// The action of a role of the schema each one needs
 fn permission(command: &str) -> &'static str {
@@ -47,7 +66,17 @@ fn permission(command: &str) -> &'static str {
         "export" => "stage.export",
         "push" | "drop" | "migrate" => "ddl",
         "import" | "seed" => "stage.import",
+        "pull" | "introspect" | "incorporate" | "test" => "config.write",
         _ => "read",
+    }
+}
+
+/// What else it needs: incorporate also pushes and imports
+fn also(command: &str) -> &'static [&'static str] {
+    if command == "incorporate" {
+        &["ddl", "stage.import"]
+    } else {
+        &[]
     }
 }
 
@@ -99,7 +128,85 @@ struct Preview {
     version: Option<String>,
     source: Option<String>,
     entities: Option<Vec<String>>,
+    /// the lambdaORM.yaml it writes (pull, introspect, incorporate)
+    text: Option<String>,
+    /// the root entity of the data of introspect and incorporate
+    name: Option<String>,
+    /// the columns, names and tablePrefix of a pull
+    pull: Option<PullSelection>,
     expires: Instant,
+}
+
+/// columns, names and tablePrefix of a pull (by the names of the database): only pull takes them
+#[derive(Clone, Default)]
+struct PullSelection {
+    columns: Option<HashMap<String, Vec<String>>>,
+    names: Option<HashMap<String, String>>,
+    table_prefix: Option<String>,
+}
+
+fn pull_selection_of(command: &str, body: &Value) -> GatewayResult<Option<PullSelection>> {
+    let given = |key: &str| body.get(key).filter(|v| !v.is_null()).cloned();
+    let (columns, names, prefix) = (given("columns"), given("names"), given("tablePrefix"));
+    if columns.is_none() && names.is_none() && prefix.is_none() {
+        return Ok(None);
+    }
+    if command != "pull" {
+        return Err(validation("columns, names and tablePrefix are of pull"));
+    }
+    Ok(Some(PullSelection {
+        columns: columns.map(serde_json::from_value).transpose().map_err(|_| {
+            validation("columns is, by table, the list of its columns to take ({ customers: [tax_id] })")
+        })?,
+        names: names.map(serde_json::from_value).transpose().map_err(|_| {
+            validation("names is the name of a new entity (by its table) or property (by table.column)")
+        })?,
+        table_prefix: match prefix {
+            None => None,
+            Some(Value::String(p)) if !p.is_empty() => Some(p),
+            Some(_) => {
+                return Err(validation(
+                    "tablePrefix is the text left out of the name of a new entity",
+                ));
+            }
+        },
+    }))
+}
+
+fn pull_options(query: &QueryOptions, selection: Option<&PullSelection>) -> PullOptions {
+    let selection = selection.cloned().unwrap_or_default();
+    PullOptions {
+        query: query.clone(),
+        write: false,
+        columns: selection.columns,
+        names: selection.names,
+        table_prefix: selection.table_prefix,
+        ..PullOptions::default()
+    }
+}
+
+/// The data introspect and incorporate read the entities from, and the name of its root entity
+fn introspected(body: &Value) -> GatewayResult<(h3lp::Value, String)> {
+    let data = body
+        .get("data")
+        .filter(|d| d.is_object() || d.is_array())
+        .ok_or_else(|| validation("data is what to read the entities from (an object or a list of them)"))?;
+    let name = body
+        .get("name")
+        .and_then(Value::as_str)
+        .filter(|n| !n.is_empty())
+        .ok_or_else(|| validation("name is the name of the entity of the data"))?;
+    let data = h3lp::Value::from_json(&data.to_string()).map_err(|e| validation(format!("data: {e}")))?;
+    Ok((data, name.to_owned()))
+}
+
+/// What a command that writes the lambdaORM.yaml carries from its preview
+struct Written {
+    text: String,
+    /// the version of the file it was made from
+    expected: String,
+    name: Option<String>,
+    pull: Option<PullSelection>,
 }
 
 /// One source and some entities of the stage, as a request names them
@@ -262,11 +369,14 @@ impl CommandService {
         }
     }
 
-    /// Its λORM and its options in a stage (none: the default of its role), if its role there has the action
-    fn resolved(schema: &ServedSchema, ctx: &Ctx, stage: Option<&str>, permission: &str) -> GatewayResult<Resolved> {
+    /// Its λORM and its options in a stage (none: the default of its role), if its role there may run the command
+    fn resolved(schema: &ServedSchema, ctx: &Ctx, stage: Option<&str>, command: &str) -> GatewayResult<Resolved> {
         let asked = stage.map(|s| json!({ "stage": s }));
         let r = schema.resolve(ctx, asked.as_ref())?;
-        r.require(ctx, permission)?;
+        r.require(ctx, permission(command))?;
+        for other in also(command) {
+            r.require(ctx, other)?;
+        }
         Ok(r)
     }
 
@@ -298,7 +408,7 @@ impl CommandService {
         let ctx = Self::ctx(principal);
         let mut can = serde_json::Map::new();
         for command in COMMANDS {
-            let allowed = Self::resolved(&schema, &ctx, None, permission(command)).is_ok();
+            let allowed = Self::resolved(&schema, &ctx, None, command).is_ok();
             can.insert((*command).to_owned(), Value::Bool(allowed));
         }
         let mut out = json!({ "stages": Self::stages(&schema), "can": can });
@@ -334,12 +444,38 @@ impl CommandService {
         let ctx = Self::ctx(principal);
         let scope = scope_of(command, body)?;
         let stage = body.get("stage").and_then(Value::as_str).filter(|s| !s.is_empty());
-        let r = Self::resolved(&schema, &ctx, stage, permission(command))?;
+        let r = Self::resolved(&schema, &ctx, stage, command)?;
         let stage = r.options.stage.clone().unwrap_or_default();
         let options = Self::options(&r, &scope);
+        let pull = pull_selection_of(command, body)?;
         let mut data = None;
         let mut version = None;
+        let mut text = None;
+        let mut name = None;
         let shown = match command {
+            c if CHANGE_THE_SCHEMA.contains(&c) => {
+                let file = schema.workspace.join(SCHEMA_FILE);
+                let current = std::fs::read_to_string(&file).map_err(|_| {
+                    GatewayError::not_found(format!("schema \"{}\" has no {SCHEMA_FILE}", schema.label()))
+                })?;
+                let mut shown = serde_json::Map::new();
+                let new_schema = if command == "pull" {
+                    json_of(&r.orm.pull_preview(&pull_options(&options, pull.as_ref())).await?)?
+                } else {
+                    let (given, root) = introspected(body)?;
+                    let read = r.orm.introspect_preview(&given, &root, &options).await?;
+                    shown.insert("rows".into(), rows_per_entity(&json_of(&read.data)?));
+                    // the sentences of its push (incorporate runs them; introspect leaves them for a push)
+                    shown.insert("sentences".into(), sentences_of(&read.queries));
+                    data = body.get("data").cloned();
+                    name = Some(root);
+                    json_of(&read.schema)?
+                };
+                let merged = yaml_merge::merge(&current, &new_schema);
+                shown.insert("diff".into(), json_of(&line_diff(&current, &merged, 3))?);
+                text = Some(merged);
+                Value::Object(shown)
+            }
             "push" => {
                 let queries = r.orm.push_plan(&options).await?;
                 json!({ "sentences": sentences_of(&queries), "destructive": destructive_of(&queries) })
@@ -399,6 +535,9 @@ impl CommandService {
                     version,
                     source: scope.source.clone(),
                     entities: scope.entities.clone(),
+                    text,
+                    name,
+                    pull,
                     expires,
                 },
             );
@@ -455,7 +594,7 @@ impl CommandService {
         let schema = self.schema(path)?;
         let ctx = Self::ctx(principal);
         if command == "version" {
-            Self::resolved(&schema, &ctx, None, "read")?;
+            Self::resolved(&schema, &ctx, None, "version")?;
             return Ok((200, json!({ "version": self.directory.version, "schema": path })));
         }
         let mut stage = body
@@ -466,6 +605,7 @@ impl CommandService {
         let scope: Scope;
         let mut data = None;
         let mut version = None;
+        let mut written = None;
         if PREVIEWED.contains(&command) {
             let preview = body
                 .get("previewId")
@@ -493,10 +633,19 @@ impl CommandService {
             };
             data = preview.data;
             version = preview.version;
+            written = preview.text.map(|text| Written {
+                text,
+                expected: preview.schema_version,
+                name: preview.name,
+                pull: preview.pull,
+            });
         } else {
             scope = scope_of(command, body)?;
+            if command == "test" {
+                data = body.get("functions").filter(|f| !f.is_null()).cloned();
+            }
         }
-        let r = Self::resolved(&schema, &ctx, stage.as_deref(), permission(command))?;
+        let r = Self::resolved(&schema, &ctx, stage.as_deref(), command)?;
         let allow_destructive = body.get("allowDestructive").and_then(Value::as_bool) == Some(true);
         if allow_destructive && ["push", "migrate"].contains(&command) {
             r.require(&ctx, "destructive")?;
@@ -563,7 +712,12 @@ impl CommandService {
         let service = Arc::clone(self);
         let (orm, id, command_name) = (Arc::clone(&r.orm), job.id.clone(), command.to_owned());
         tokio::spawn(async move {
-            let work = Self::work(&orm, &command_name, &options, data, version);
+            let work = async {
+                match written {
+                    Some(written) => Self::write_schema(&schema, &command_name, &options, data, written).await,
+                    None => Self::work(&orm, &command_name, &options, data, version).await,
+                }
+            };
             let outcome = match tokio::time::timeout(service.timeout, work).await {
                 Ok(outcome) => outcome,
                 Err(_) => Err(GatewayError::new(
@@ -600,8 +754,78 @@ impl CommandService {
                 Box::pin(orm.migrate(&version.unwrap_or_default(), options)).await?
             )),
             "seed" => json_of(&Box::pin(orm.stage_seed(options)).await?),
+            "test" => {
+                let functions = data
+                    .map(serde_json::from_value::<Vec<String>>)
+                    .transpose()
+                    .map_err(|_| validation("functions is a list of names of functions, namespaces or projects"))?;
+                let tests = AppTestOptions {
+                    functions,
+                    stage: options.stage.clone(),
+                };
+                json_of(&Box::pin(orm.execute_tests(&tests)).await?)
+            }
             other => Err(GatewayError::not_found(format!("no command \"{other}\""))),
         }
+    }
+
+    /// pull, introspect, incorporate: λORM runs them on a λORM of its own (pull leaves the stage's state as the model;
+    /// introspect and incorporate push, incorporate imports), then the lambdaORM.yaml of the preview is written (only
+    /// what changed, keeping its comments) if it is still the one it was made from, and the schema is served again
+    async fn write_schema(
+        schema: &ServedSchema,
+        command: &str,
+        options: &QueryOptions,
+        data: Option<Value>,
+        written: Written,
+    ) -> GatewayResult<Value> {
+        let file = schema.workspace.join(SCHEMA_FILE);
+        let before = std::fs::read(&file).unwrap_or_default();
+        let changed = || {
+            GatewayError::new(
+                409,
+                "PreviewRequiredError",
+                format!("{SCHEMA_FILE} changed since the preview: see it again"),
+            )
+        };
+        if version_of(&before) != written.expected {
+            return Err(changed());
+        }
+        let mut orm = load_orm(&schema.workspace).await?;
+        let ran = match command {
+            "pull" => Box::pin(orm.pull(&pull_options(options, written.pull.as_ref()))).await,
+            _ => {
+                let body = json!({ "data": data, "name": written.name });
+                let (given, root) = introspected(&body)?;
+                if command == "introspect" {
+                    Box::pin(orm.introspect(&given, &root, options)).await
+                } else {
+                    Box::pin(orm.incorporate(&given, &root, options)).await
+                }
+            }
+        };
+        let _ = orm.end().await;
+        let restore = |error: GatewayError| {
+            // λORM writes the file itself (introspect): the one there was goes back
+            let _ = std::fs::write(&file, &before);
+            error
+        };
+        let results = ran.map_err(|e| restore(e.into()))?;
+        std::fs::write(&file, written.text.as_bytes()).map_err(|e| restore(GatewayError::internal(e.to_string())))?;
+        if let Err(error) = schema.load().await {
+            let _ = std::fs::write(&file, &before);
+            let _ = schema.load().await;
+            return Err(error);
+        }
+        schema.workspace_changed("schema", &[SCHEMA_FILE.to_owned()]);
+        let diff = line_diff(&String::from_utf8_lossy(&before), &written.text, 3);
+        Ok(json!({
+            "file": SCHEMA_FILE,
+            "version": version_of(written.text.as_bytes()),
+            "added": diff.added,
+            "removed": diff.removed,
+            "results": results_of!(results),
+        }))
     }
 
     fn finish(&self, schema: &ServedSchema, id: &str, outcome: GatewayResult<Value>, save: bool) {
@@ -671,7 +895,7 @@ impl CommandService {
     /// The jobs of a schema, the newest first (without their result)
     pub fn jobs(&self, principal: &Principal, path: &str) -> GatewayResult<Value> {
         let schema = self.schema(path)?;
-        Self::resolved(&schema, &Self::ctx(principal), None, "read")?;
+        Self::resolved(&schema, &Self::ctx(principal), None, "version")?;
         let jobs: Vec<Job> = self
             .jobs
             .lock()
