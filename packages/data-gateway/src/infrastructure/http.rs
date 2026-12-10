@@ -799,6 +799,7 @@ async fn admin(t: &Arc<HttpTransport>, req: &Req, who: &Principal, rest: &str) -
                 "model": asked("model"),
                 "repositories": asked("repositories"),
                 "view": req.query.get("view"),
+                "namespace": req.query.get("namespace"),
             });
             let path = schema_param(schema);
             match admin.build(who, &path, &b).await {

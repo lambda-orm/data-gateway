@@ -17,9 +17,11 @@ type BuildRequest struct {
 	Model        *bool  `json:"model,omitempty"`
 	Repositories *bool  `json:"repositories,omitempty"`
 	View         string `json:"view,omitempty"`
-	AllRoles     bool   `json:"allRoles,omitempty"`
-	Write        bool   `json:"write,omitempty"`
-	Content      bool   `json:"content,omitempty"`
+	// Namespace is the package (Go, Java, Kotlin) or the namespace (C#) of the code: by default, the one of paths.domain
+	Namespace string `json:"namespace,omitempty"`
+	AllRoles  bool   `json:"allRoles,omitempty"`
+	Write     bool   `json:"write,omitempty"`
+	Content   bool   `json:"content,omitempty"`
 }
 
 // BuiltFile is a file of the code: its path in the workspace (under Built.Base), its size, what was written of it

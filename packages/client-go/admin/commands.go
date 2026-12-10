@@ -6,6 +6,8 @@ import (
 	"net/http"
 	"net/url"
 	"time"
+
+	gateway "github.com/lambda-orm/data-gateway/packages/client-go"
 )
 
 // The commands of λORM on a stage, run by the gateway as jobs (docs/CLI.md §3.2): push, pull, migrate… One at a time
@@ -148,4 +150,40 @@ func (c *Client) WaitJob(ctx context.Context, schema, id string, interval time.D
 		case <-time.After(interval):
 		}
 	}
+}
+
+// previewed are the commands that run what their preview showed
+var previewed = map[string]bool{"push": true, "drop": true, "import": true, "migrate": true, "seed": true, "pull": true, "introspect": true, "incorporate": true}
+
+// Command runs a command from its preview to its result: the preview (for those that have one), the run and the wait
+// for its job. A job that failed is an *gateway.Error with its status and message. run gives AllowDestructive, Save
+// and Functions; its PreviewID is the one of the preview.
+func (c *Client) Command(ctx context.Context, schema, command string, request CommandRequest, run RunRequest) (*Job, error) {
+	if previewed[command] {
+		preview, err := c.Preview(ctx, schema, command, request)
+		if err != nil {
+			return nil, err
+		}
+		run.PreviewID = preview.PreviewID
+	} else {
+		run.Stage, run.Source, run.Entities = request.Stage, request.Source, request.Entities
+	}
+	job, err := c.Run(ctx, schema, command, run)
+	if err != nil {
+		return nil, err
+	}
+	if job.Running() {
+		if job, err = c.WaitJob(ctx, schema, job.ID, 0); err != nil {
+			return job, err
+		}
+	}
+	if job.Status == "failed" {
+		e := &gateway.Error{Code: gateway.CodeInternal, Message: command + " failed", Transport: gateway.TransportHTTP, Operation: command}
+		if job.Error != nil {
+			e.Name, e.Status, e.Message = job.Error.Name, job.Error.Status, job.Error.Message
+			e.Code = gateway.CodeOf(job.Error.Status, "")
+		}
+		return job, e
+	}
+	return job, nil
 }
