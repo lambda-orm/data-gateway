@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+- **Sessions of management** (docs/CLI.md §2.1), on the package `admin` of the Go client: `dgw login` (`--user`, its
+  password asked without echo or `--password-stdin`; `--api-key-env`, `--token-env`; or the credential or the user of
+  the profile) keeps only the token, in `sessions.yaml` next to the profiles (`0600`, `$DGW_SESSIONS`), by the URL of
+  management; `dgw logout [--all]`; `dgw session current|list [--all]|revoke <id>…`. A session the gateway says ended
+  is forgotten.
+- The URL of management: `--admin-url`, `DATA_GATEWAY_ADMIN_URL`, or `adminUrl` of the profile (`dgw profile set …
+  --admin-url … --user …`). `--session` / `DATA_GATEWAY_SESSION` use a session already open; without one, in a
+  pipeline, the API key or the token opens a session for the command and closes it at its end.
+- `dgw whoami` asks management (`/admin/me`: its roles of the administration and, by schema, its roles, stages and
+  actions) when there is a URL of management; else REST, as before.
+
 ## 0.3.1 (2026-12-10)
 
 - `dgw --version` installed by `go install` says its version (0.3.0 said 0.2.0): without the version of the build

@@ -33,6 +33,8 @@ func version() string {
 // app is the state of one run of dgw: its flags, its streams and its connection
 type app struct {
 	url          string
+	adminURL     string
+	session      string
 	apiKey       string
 	apiKeyHeader string
 	token        string
@@ -80,6 +82,9 @@ The connection, from the first that says it: the flags; the profile of --profile
 environment (DATA_GATEWAY_URL, DATA_GATEWAY_API_KEY, DATA_GATEWAY_TOKEN); the current profile (dgw profile).
 A credential is never part of the URL, and a profile keeps only the name of the variable that has it.
 
+The administration goes through management (--admin-url, DATA_GATEWAY_ADMIN_URL), with a session: dgw login keeps
+its token; in a pipeline, DATA_GATEWAY_SESSION, or the API key or the token opens one for the run.
+
 Exit codes: 0 done, 1 the gateway answered an error (or a check is false), 2 usage, 3 no connection.`,
 		Example: `  export DATA_GATEWAY_URL=http://localhost:8080/northwind DATA_GATEWAY_API_KEY=…
   dgw execute 'Products.filter(p => p.price > min).map(p => [p.name, p.price])' --var min=50 -o table
@@ -96,6 +101,8 @@ Exit codes: 0 done, 1 the gateway answered an error (or a check is false), 2 usa
 	root.SetFlagErrorFunc(func(_ *cobra.Command, err error) error { return &usageError{err.Error()} })
 	flags := root.PersistentFlags()
 	flags.StringVarP(&a.url, "url", "u", "", "the URL of the schema (or of the gateway); default DATA_GATEWAY_URL")
+	flags.StringVar(&a.adminURL, "admin-url", "", "the URL of management (sessions, administration); default DATA_GATEWAY_ADMIN_URL")
+	flags.StringVar(&a.session, "session", "", "the token of a session of management (prefer DATA_GATEWAY_SESSION)")
 	flags.StringVar(&a.apiKey, "api-key", "", "the API key (prefer DATA_GATEWAY_API_KEY: a flag stays in the history)")
 	flags.StringVar(&a.apiKeyHeader, "api-key-header", "", "the header of the API key (default X-Api-Key)")
 	flags.StringVar(&a.token, "token", "", "the token, sent as Authorization: Bearer (prefer DATA_GATEWAY_TOKEN)")

@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	gateway "github.com/lambda-orm/data-gateway/packages/client-go"
+	"github.com/lambda-orm/data-gateway/packages/client-go/admin"
 	"github.com/spf13/cobra"
 )
 
@@ -360,8 +361,15 @@ func (a *app) schemasCommand() *cobra.Command {
 }
 
 func (a *app) whoamiCommand() *cobra.Command {
-	cmd := &cobra.Command{Use: "whoami", Short: "Who the credential is and what it can do (REST)", Args: cobra.NoArgs}
-	cmd.RunE = a.run(func(ctx context.Context, c *gateway.Client) (any, error) { return c.Whoami(ctx) })
+	cmd := &cobra.Command{Use: "whoami", Short: "Who the credential is and what it can do: in management (/admin/me) when there is one, else REST", Args: cobra.NoArgs}
+	byREST := a.run(func(ctx context.Context, c *gateway.Client) (any, error) { return c.Whoami(ctx) })
+	byAdmin := a.runAdmin(func(ctx context.Context, c *admin.Client) (any, error) { return c.Me(ctx) })
+	cmd.RunE = func(cmd *cobra.Command, args []string) error {
+		if t, err := a.resolveAdmin(); err == nil && t.url != "" {
+			return byAdmin(cmd, args)
+		}
+		return byREST(cmd, args)
+	}
 	return cmd
 }
 
@@ -431,6 +439,8 @@ func (a *app) profileCommand() *cobra.Command {
 	setFlags := setCmd.Flags()
 	// these flags are of the profile, not of the connection of this run: new names, so they don't shadow the global ones
 	setFlags.StringVar(&set.URL, "url", "", "the URL of the schema (or of the root of the gateway)")
+	setFlags.StringVar(&set.AdminURL, "admin-url", "", "the URL of management (dgw login, session, whoami)")
+	setFlags.StringVar(&set.User, "user", "", "the user of dgw login")
 	setFlags.StringVar(&set.APIKeyEnv, "api-key-env", "", "the variable of the environment that has the API key")
 	setFlags.StringVar(&set.APIKeyHeader, "api-key-header", "", "the header of the API key")
 	setFlags.StringVar(&set.TokenEnv, "token-env", "", "the variable of the environment that has the token")
@@ -454,10 +464,10 @@ func (a *app) profileCommand() *cobra.Command {
 			config.Profiles[args[0]] = profile
 		}
 		changed := func(name string) bool { return cmd.Flags().Changed(name) }
-		for name, field := range map[string]*string{"url": &profile.URL, "api-key-env": &profile.APIKeyEnv, "api-key-header": &profile.APIKeyHeader,
+		for name, field := range map[string]*string{"url": &profile.URL, "admin-url": &profile.AdminURL, "user": &profile.User, "api-key-env": &profile.APIKeyEnv, "api-key-header": &profile.APIKeyHeader,
 			"token-env": &profile.TokenEnv, "stage": &profile.Stage, "timeout": &profile.Timeout, "output": &profile.Output} {
 			if changed(name) {
-				*field = map[string]string{"url": set.URL, "api-key-env": set.APIKeyEnv, "api-key-header": set.APIKeyHeader,
+				*field = map[string]string{"url": set.URL, "admin-url": set.AdminURL, "user": set.User, "api-key-env": set.APIKeyEnv, "api-key-header": set.APIKeyHeader,
 					"token-env": set.TokenEnv, "stage": set.Stage, "timeout": set.Timeout, "output": set.Output}[name]
 			}
 		}
