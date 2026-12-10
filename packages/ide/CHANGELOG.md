@@ -1,5 +1,13 @@
 # Changelog
 
+### Unreleased
+
+- **A reload keeps the administration**: after a reload the IDE read the permissions of the session from the whoami of a
+  schema, which has only those of the schema, so Users, Security, Observability and Persist vanished until a new
+  login. It reads them from `/admin/me`, as the login gives them (whoami only for a gateway without users nor roles).
+- **The healthcheck of the image follows `PORT`**: it asked `127.0.0.1:8080` even when the server listened on another
+  port, so a container with `PORT` set was `unhealthy` while it served (lab two-gateways, `PORT=19560`).
+
 ### 1.13.1 (2026-12-10)
 
 - **A large result no longer weighs down the page**: the tree of a result draws the children of a node only while it
