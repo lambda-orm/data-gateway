@@ -6,8 +6,8 @@ name: Data gateway image
 # doesn't move latest. The crates of λORM in Rust are not on crates.io yet: the image is built with
 # scripts/docker-build.sh on a checkout of lambdaorm-rust. The conformance suite doesn't gate it yet (what it doesn't
 # do: docs/pending/DATA_GATEWAY.md).
-# Secrets: DOCKERHUB_TOKEN (a Docker Hub access token, Read & Write, of the user in IMAGE); LAMBDAORM_RUST_TOKEN (a
-# token that reads lambda-orm/lambdaorm-rust, while it is private).
+# Secrets: DOCKERHUB_TOKEN (a Docker Hub access token, Read & Write, of the user in IMAGE); LAMBDAORM_RUST_SSH_KEY (the
+# private key of a read-only deploy key of lambda-orm/lambdaorm-rust, while it is private).
 on:
   push:
     branches: [main]
@@ -47,7 +47,8 @@ jobs:
         if: steps.version.outputs.exists == 'false'
         with:
           repository: lambda-orm/lambdaorm-rust
-          token: ${{ secrets.LAMBDAORM_RUST_TOKEN }}
+          ref: main
+          ssh-key: ${{ secrets.LAMBDAORM_RUST_SSH_KEY }}
           path: lambdaorm-rust
       - name: Docker build
         if: steps.version.outputs.exists == 'false'

@@ -27,8 +27,9 @@ Repository secrets (`Settings → Secrets and variables → Actions`):
 - `CHANGESET_TOKEN`: a GitHub token with write access to the repository (contents and pull requests). The default
   `GITHUB_TOKEN` can't trigger the CI of the pull request Changesets opens.
 - `DOCKERHUB_TOKEN`: a Docker Hub access token (Read & Write) of `flaviorita`.
-- `LAMBDAORM_RUST_TOKEN`: a GitHub token that reads `lambda-orm/lambdaorm-rust` (private, and its crates not on
-  crates.io yet): `data-gateway-image.yml` builds the Rust gateway on a checkout of it.
+- `LAMBDAORM_RUST_SSH_KEY`: the private key of a read-only deploy key of `lambda-orm/lambdaorm-rust` (private, and its
+  crates not on crates.io yet): `data-gateway-image.yml` builds the Rust gateway on a checkout of it. A deploy key, not a
+  token: it reads only that repository, doesn't expire and doesn't depend on a user.
 
 ## npm packages (Changesets)
 
