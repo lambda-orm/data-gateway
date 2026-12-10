@@ -713,17 +713,31 @@ async fn admin(t: &Arc<HttpTransport>, req: &Req, who: &Principal, rest: &str) -
             answer(admin.variables(who, &schema_param(schema)), false)
         }
         (Method::GET, ["workspaces", schema, "commands"]) => {
-            // no command runs here yet (push, export…): its stages, and nothing it can do
-            let stages: Vec<String> = t
-                .gateway
-                .directory
-                .find(&schema_param(schema))
-                .and_then(|s| s.orm().ok())
-                .map(|o| o.state().get_schema_stages().iter().map(|s| s.name.clone()).collect())
-                .unwrap_or_default();
-            json_response(200, &json!({ "stages": stages, "can": {} }), false)
+            answer(t.gateway.commands.summary(who, &schema_param(schema)), false)
         }
-        (Method::GET, ["workspaces", _, "jobs"]) => json_response(200, &json!([]), false),
+        (Method::POST, ["workspaces", schema, "commands", command, "preview"]) => match body() {
+            Ok(b) => answer(
+                t.gateway
+                    .commands
+                    .preview(who, &schema_param(schema), command, &b)
+                    .await,
+                false,
+            ),
+            Err(error) => error_response(&error),
+        },
+        (Method::POST, ["workspaces", schema, "commands", command]) => {
+            let b = body().unwrap_or_else(|_| json!({}));
+            match t.gateway.commands.run(who, &schema_param(schema), command, &b).await {
+                Ok((status, result)) => json_response(status, &result, false),
+                Err(error) => error_response(&error),
+            }
+        }
+        (Method::GET, ["workspaces", schema, "jobs"]) => {
+            answer(t.gateway.commands.jobs(who, &schema_param(schema)), false)
+        }
+        (Method::GET, ["workspaces", schema, "jobs", id]) => {
+            answer(t.gateway.commands.job(who, &schema_param(schema), id), false)
+        }
         (Method::POST, ["validate"]) => answer(
             body().and_then(|b| admin.validate(who, b.get("text").and_then(Value::as_str))),
             false,

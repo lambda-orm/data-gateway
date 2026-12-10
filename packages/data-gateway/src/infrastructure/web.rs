@@ -13,6 +13,7 @@ use serde_json::Value;
 
 use crate::application::admin::AdminService;
 use crate::application::catalog::Catalog;
+use crate::application::commands::CommandService;
 use crate::application::schemas::{Directory, ServedSchema};
 use crate::application::sessions::SessionService;
 use crate::domain::config::{AuthenticationConfig, Config, TransportConfig};
@@ -25,6 +26,8 @@ pub struct Gateway {
     pub directory: Arc<Directory>,
     pub catalog: Arc<Catalog>,
     pub admin: Arc<AdminService>,
+    /// the commands of λORM on a stage, as jobs
+    pub commands: Arc<CommandService>,
     /// of management, when it is exposed
     pub sessions: Option<Arc<SessionService>>,
 }

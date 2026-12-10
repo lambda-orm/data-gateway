@@ -3,6 +3,7 @@
 
 pub mod admin;
 pub mod catalog;
+pub mod commands;
 pub mod domain_text;
 pub mod mcp;
 pub mod operations;

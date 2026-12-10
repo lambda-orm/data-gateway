@@ -11,6 +11,7 @@ use std::sync::Arc;
 
 use lambdaorm_data_gateway::application::admin::{AdminService, SchemaMaker, Workspaces};
 use lambdaorm_data_gateway::application::catalog::Catalog;
+use lambdaorm_data_gateway::application::commands::CommandService;
 use lambdaorm_data_gateway::application::schemas::{Directory, ServedSchema};
 use lambdaorm_data_gateway::application::sessions::{MemorySessionStore, SessionService, SessionStore};
 use lambdaorm_data_gateway::domain::config::{Config, SchemaConfig, read_config};
@@ -220,6 +221,7 @@ async fn run(config: Config, descriptors: Vec<SchemaDescriptor>) -> ExitCode {
         directory: Arc::clone(&directory),
         catalog: Arc::clone(&catalog),
         admin: Arc::new(admin_service(&config, &directory, &catalog)),
+        commands: Arc::new(CommandService::new(Arc::clone(&directory))),
         sessions,
     });
     let (stop, stopped) = tokio::sync::watch::channel(false);
