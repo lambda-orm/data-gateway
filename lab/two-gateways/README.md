@@ -5,9 +5,9 @@ conformance suite), each on its own ports, and one **data-gateway-ide** with a c
 
 | Service | Image | Ports (`.env`) |
 | --- | --- | --- |
-| `data-gateway-node` (Node) | `flaviorita/data-gateway-node:8.2.1` | http 19540, webSocket 19541, mcpHttp 19542, management 19549 |
-| `data-gateway` (Rust) | `flaviorita/data-gateway:9.0.0` | http 19550, webSocket 19551, mcpHttp 19552, management 19559 |
-| `data-gateway-ide` | `flaviorita/data-gateway-ide:1.13.0` | 19560 |
+| `data-gateway-node` (Node) | `flaviorita/data-gateway-node:8.3.0` | http 19540, webSocket 19541, mcpHttp 19542, management 19549 |
+| `data-gateway` (Rust) | `flaviorita/data-gateway:9.0.1` | http 19550, webSocket 19551, mcpHttp 19552, management 19559 |
+| `data-gateway-ide` | `flaviorita/data-gateway-ide:1.13.1` | 19560 |
 | `postgres` | `postgres:16-alpine` | 19532 |
 
 Every port is a variable of [`.env`](.env). Both gateways read the same
@@ -20,10 +20,10 @@ IDE reaches every port of both gateways by service name (`DATA_GATEWAY_IDE_TARGE
 ## Start
 
 ```bash
-# the image of data-gateway, until 9.0.0 is on Docker Hub (and to try a change of it): needs a checkout of
-# lambdaorm-rust next to this repo
-../../packages/data-gateway/scripts/docker-build.sh flaviorita/data-gateway:9.0.0
 docker compose up -d
+# to try a change of data-gateway, its image from the source (needs a checkout of lambdaorm-rust next to this repo)
+../../packages/data-gateway/scripts/docker-build.sh flaviorita/data-gateway:dev
+DATA_GATEWAY_IMAGE=flaviorita/data-gateway:dev docker compose up -d
 ```
 
 On a fresh volume, `setup` creates the tables of northwind (`lambdaorm push`, with the CLI of the Node image), then

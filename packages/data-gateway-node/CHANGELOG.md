@@ -4,14 +4,18 @@ All notable changes to this project will be documented in this file.
 
 ## Versions
 
-### Unreleased
+### 8.3.0 (2026-12-10)
 
 - **Renamed**: `packages/data-gateway` → `packages/data-gateway-node`, `@lambdaorm/data-gateway` →
   `@lambdaorm/data-gateway-node`, its image `flaviorita/data-gateway` → `flaviorita/data-gateway-node` and its tags
   `data-gateway-v<version>` → `data-gateway-node-v<version>`. `flaviorita/data-gateway` is now the gateway on λORM in
   Rust (`packages/data-gateway`), from 9.0.0.
 
-With `@lambdaorm/base` 6.2.0 and `@lambdaorm/lib` 7.1.3:
+With `@lambdaorm/base` 6.2.0 and `@lambdaorm/lib` 7.2.0:
+
+- **`textDates: true`** in the `connection` of a PostgreSQL source (lib 7.2.0): a `DATE` comes as the text Postgres
+  writes, `"1996-03-13"`, instead of a date of its day in UTC; as JSON it is ~7 times cheaper (1 M rows of 3 dates:
+  2.7 → 0.4 s), also in streaming. A `TIMESTAMP` is still a date; without the option nothing changes.
 
 - **`server.maxStreams`**: the reads in streaming open at once in each worker of a schema (global or per schema; `0`,
   the default, is no limit). Over it, `429 TooManyRequestsError` with `Retry-After` at once, counted in

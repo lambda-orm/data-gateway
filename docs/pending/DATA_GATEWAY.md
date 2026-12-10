@@ -7,7 +7,7 @@ the Node gateway does and this one doesn't yet, by priority.
 ## Build and release
 
 - **The crates of λORM in Rust are not on crates.io**: `.cargo/config.toml` patches them to `../lambdaorm-rust`, and
-  `data-gateway-image.yml` checks it out with `LAMBDAORM_RUST_TOKEN`. Publish `h3lp`, `typ3s`, `expr3`,
+  `data-gateway-image.yml` checks it out with the deploy key `LAMBDAORM_RUST_SSH_KEY`. Publish `h3lp`, `typ3s`, `expr3`,
   `lambdaorm-base`, `lambdaorm` and remove the patch and that checkout.
 - Then: a `package.json` (private, scripts with cargo, as `client-rust`) so `pnpm -r` builds, lints and tests it (not
   added now: CI has no checkout of lambdaorm-rust, and it would change `pnpm-lock.yaml`), and running
