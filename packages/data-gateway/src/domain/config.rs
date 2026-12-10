@@ -72,10 +72,14 @@ struct AuthenticationRaw {
     header: Option<String>,
     methods: Vec<AuthenticationConfig>,
     jwt: Option<Value>,
+    /// the fields of `adapter: jwt` written next to it (issuer, audience…), as data-gateway-node reads them
+    #[serde(flatten)]
+    rest: serde_json::Map<String, Value>,
 }
 
 impl From<AuthenticationRaw> for AuthenticationConfig {
     fn from(raw: AuthenticationRaw) -> Self {
+        let adapter_is_jwt = raw.adapter.as_deref() == Some("jwt");
         let adapter = raw.adapter.unwrap_or_else(|| {
             if raw.methods.is_empty() {
                 "none".into()
@@ -88,7 +92,9 @@ impl From<AuthenticationRaw> for AuthenticationConfig {
             kind: raw.kind,
             header: raw.header,
             methods: raw.methods,
-            jwt: raw.jwt,
+            jwt: raw
+                .jwt
+                .or_else(|| (adapter_is_jwt && !raw.rest.is_empty()).then_some(Value::Object(raw.rest))),
         }
     }
 }
@@ -738,6 +744,18 @@ fn check_authentication(config: &AuthenticationConfig, key: &str, issues: &mut V
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn jwt_next_to_its_adapter() {
+        // as data-gateway-node and the conformance suite write it: the fields of jwt next to adapter
+        let yaml = "authentication:\n  methods:\n    - { adapter: jwt, issuer: 'http://idp.test', secret: s }\n    - { adapter: local, type: apikey }\ntransports: { http: { port: 1 } }\n";
+        let read = read_config(yaml, &|_| None).unwrap();
+        assert!(read.issues.is_empty(), "{:?}", read.issues);
+        assert_eq!(
+            read.config.authentication.methods[0].jwt.as_ref().unwrap()["issuer"],
+            "http://idp.test"
+        );
+    }
 
     #[test]
     fn methods_without_adapter() {
