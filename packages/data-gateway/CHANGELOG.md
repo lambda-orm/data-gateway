@@ -10,6 +10,8 @@ All notable changes to this project will be documented in this file.
   java, kotlin): the model of the domain (a struct or a class per entity, with its relations, and the values of the
   enums as constants) and a repository per entity on the `Repository` of the client, in the package or namespace of
   `namespace` (by default, the one of `paths.domain`). Needs lambdaorm-rust with `ClientCodeBuilder`.
+- A script that throws a status (`throw { status: 422, message: "…" }`) answers that status, its message and its
+  `name` (`ScriptError` by default): it was a 500 whose message was the JSON of the value.
 
 ### 9.2.0 (2026-12-10)
 
