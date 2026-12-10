@@ -1,6 +1,6 @@
 # Changelog
 
-### Unreleased
+### 1.13.2 (2026-12-10)
 
 - **A reload keeps the administration**: after a reload the IDE read the permissions of the session from the whoami of a
   schema, which has only those of the schema, so Users, Security, Observability and Persist vanished until a new
