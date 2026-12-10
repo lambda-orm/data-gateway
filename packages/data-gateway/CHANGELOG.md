@@ -4,7 +4,12 @@ All notable changes to this project will be documented in this file.
 
 ## Versions
 
-### Unreleased (9.0.0)
+### 9.0.1 (2026-12-10)
+
+- On lambdaorm-rust after its hexagonal architecture (ports and adapters by context, as `@lambdaorm/lib`): the same
+  behavior and API; the image is now built by `data-gateway-image.yml` from a checkout of lambdaorm-rust's `main`.
+
+### 9.0.0 (2026-12-10)
 
 The λORM Data Gateway on λORM in Rust (`lambdaorm`, `lambdaorm-base`, `expr3` 0.1.0 from a local checkout of
 lambdaorm-rust). It takes the name `data-gateway` (`packages/data-gateway`, image `flaviorita/data-gateway`) and

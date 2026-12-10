@@ -1,6 +1,6 @@
 {
   "name": "@lambdaorm/data-gateway-node",
-  "version": "8.2.1",
+  "version": "8.3.0",
   "description": "Gateway that exposes the functionality of the λORM library, on Node",
   "license": "PolyForm-Noncommercial-1.0.0",
   "engines": {

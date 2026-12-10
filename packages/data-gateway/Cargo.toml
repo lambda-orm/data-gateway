@@ -1,6 +1,6 @@
 [package]
 name = "lambdaorm-data-gateway"
-version = "9.0.0"
+version = "9.0.1"
 description = "The λORM Data Gateway on the Rust port of λORM: the same transports (REST, WebSocket, MCP, management) as @lambdaorm/data-gateway-node"
 license = "PolyForm-Noncommercial-1.0.0"
 edition = "2024"
