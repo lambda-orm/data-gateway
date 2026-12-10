@@ -74,6 +74,9 @@ pub struct Principal {
     pub actor: Map<String, Value>,
     /// of a session: by schema, the role of λORM and the stage it chose
     pub choices: BTreeMap<String, Choice>,
+    /// when its credential stops being valid (the exp of a JWT, ms): a session doesn't outlive it
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub expires_at: Option<i64>,
 }
 
 /// What a session works with in a schema.

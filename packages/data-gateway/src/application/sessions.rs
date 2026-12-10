@@ -68,6 +68,8 @@ pub trait SessionStore: Send + Sync {
         id: &'a str,
         choices: &'a BTreeMap<String, Choice>,
     ) -> BoxFuture<'a, GatewayResult<()>>;
+    /// a session renewed: who it is now (from a new credential) and until when
+    fn renew<'a>(&'a self, id: &'a str, principal: &'a Principal, expires_at: i64) -> BoxFuture<'a, GatewayResult<()>>;
     /// the sessions with a socket open in a replica, now (it replaces what that replica said before)
     fn mark_connected<'a>(&'a self, replica: &'a str, ids: &'a [String], at: i64) -> BoxFuture<'a, GatewayResult<()>>;
     /// the sessions some replica saw connected since then
@@ -269,7 +271,7 @@ impl SessionService {
             principal: principal.clone(),
             created_at: now,
             last_seen_at: now,
-            expires_at: now + self.settings.max_lifetime_ms as i64,
+            expires_at: self.until(now, principal),
             choices: BTreeMap::new(),
             ip,
             client,
@@ -397,6 +399,31 @@ impl SessionService {
         out.insert("current".into(), Value::Bool(session.id == current));
         out.insert("connected".into(), Value::Bool(connected.contains(&session.id)));
         Value::Object(out)
+    }
+
+    /// Until when a session started then lasts: its lifetime, or less when its credential expires before (a JWT)
+    fn until(&self, created_at: i64, principal: &Principal) -> i64 {
+        let lifetime = created_at + i64::try_from(self.settings.max_lifetime_ms).unwrap_or(i64::MAX / 2);
+        principal.expires_at.map_or(lifetime, |at| at.min(lifetime))
+    }
+
+    /// The session renewed with a new credential of the same user (a JWT refreshed at its identity provider): it lasts
+    /// until that one expires, never beyond its lifetime; its roles are those of the new one. Its id, its token and its
+    /// sockets stay.
+    pub async fn renew(&self, auth: &Authenticated, principal: &Principal) -> GatewayResult<Value> {
+        if principal.name != auth.session.credential {
+            return Err(GatewayError::forbidden(format!(
+                "the session is of \"{}\", the credential of \"{}\"",
+                auth.session.credential, principal.name
+            )));
+        }
+        let mut principal = principal.clone();
+        principal.actor = auth.session.principal.actor.clone();
+        let expires_at = self.until(auth.session.created_at, &principal);
+        self.store.renew(&auth.session.id, &principal, expires_at).await?;
+        let mut renewed = auth.clone();
+        renewed.session.expires_at = expires_at;
+        Ok(self.current(&renewed).await)
     }
 
     pub async fn current(&self, auth: &Authenticated) -> Value {
@@ -651,6 +678,15 @@ impl SessionStore for MemorySessionStore {
         });
         ready(())
     }
+    fn renew<'a>(&'a self, id: &'a str, principal: &'a Principal, expires_at: i64) -> BoxFuture<'a, GatewayResult<()>> {
+        self.with(|m| {
+            if let Some(s) = m.sessions.get_mut(id) {
+                s.principal = principal.clone();
+                s.expires_at = expires_at;
+            }
+        });
+        ready(())
+    }
     fn mark_connected<'a>(&'a self, replica: &'a str, ids: &'a [String], at: i64) -> BoxFuture<'a, GatewayResult<()>> {
         self.with(|m| m.connections.insert(replica.to_owned(), (at, ids.to_vec())));
         ready(())
@@ -805,6 +841,28 @@ transports: { http: { port: 1 } }
         one.logout(&third_auth).await.unwrap();
         let err = other.authenticate(Some(&third), None, &catalog).await.unwrap_err();
         assert_eq!(err.name, "SessionRevokedError");
+
+        // a JWT: the session lasts as long as the token, its roles are those of the token; renewed with a new token of
+        // the same user (refreshed at the identity provider), not of another
+        let jwt = |expires_at: i64| Principal {
+            name: "jo".into(),
+            via: Some("jwt".into()),
+            roles: Some(vec!["northwind.default".into()]),
+            expires_at: Some(expires_at),
+            ..Principal::default()
+        };
+        let soon = now_ms() + 60_000;
+        let (jo, jo_token) = one.login(&jwt(soon), None, None).await.unwrap();
+        assert_eq!(jo.expires_at, soon);
+        let jo_auth = other.authenticate(Some(&jo_token), None, &catalog).await.unwrap();
+        assert_eq!(jo_auth.principal.roles.as_deref().unwrap(), ["northwind.default"]);
+        let err = one.renew(&jo_auth, &ana).await.unwrap_err();
+        assert_eq!(err.status, 403);
+        let later = now_ms() + 120_000;
+        one.renew(&jo_auth, &jwt(later)).await.unwrap();
+        let renewed = other.authenticate(Some(&jo_token), None, &catalog).await.unwrap();
+        assert_eq!(renewed.session.expires_at, later);
+        assert_eq!(renewed.session.id, jo.id);
 
         // the ended ones are removed after a while
         store.purge(now_ms() + 1).await.unwrap();

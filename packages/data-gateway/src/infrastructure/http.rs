@@ -137,7 +137,7 @@ impl HttpTransport {
             };
         }
         let authenticator: Authenticator = self.gateway.authenticator(schema, &self.config);
-        match authenticator.authenticate(&req.headers) {
+        match authenticator.authenticate(&req.headers).await {
             Ok(principal) => Ok((principal.with_actor(&[("ip", req.ip())]), None)),
             Err(refusal) => Err(refusal_response(&refusal)),
         }
@@ -485,7 +485,7 @@ async fn sessions(t: &Arc<HttpTransport>, req: &Req, rest: &str) -> Response {
     if req.method == Method::POST && seg.is_empty() {
         // the login: the credential as every transport takes it, never in the body
         let authenticator = g.authenticator(None, &t.config);
-        let principal = match authenticator.authenticate(&req.headers) {
+        let principal = match authenticator.authenticate(&req.headers).await {
             Ok(p) => p,
             Err(refusal) => {
                 let name = if refusal.status == 401 {
@@ -554,6 +554,21 @@ async fn sessions(t: &Arc<HttpTransport>, req: &Req, rest: &str) -> Response {
     };
     let result: GatewayResult<(u16, Value)> = match (req.method.clone(), seg.as_slice()) {
         (Method::GET, ["current"]) => Ok((200, service.current(&auth).await)),
+        (Method::POST, ["current", "renew"]) => {
+            // the new credential as the login takes it (a JWT refreshed at the identity provider)
+            match g.authenticator(None, &t.config).authenticate(&req.headers).await {
+                Ok(principal) => service.renew(&auth, &principal).await.map(|v| (200, v)),
+                Err(refusal) => Err(GatewayError::new(
+                    refusal.status,
+                    if refusal.status == 401 {
+                        "UnauthorizedError"
+                    } else {
+                        "UnavailableError"
+                    },
+                    refusal.message,
+                )),
+            }
+        }
         (Method::PUT, ["current", "schemas", schema]) => {
             let schema = if *schema == "~" { "" } else { schema };
             let roles: Vec<String> = match g.directory.find(schema) {

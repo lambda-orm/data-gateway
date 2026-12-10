@@ -13,7 +13,7 @@ use serde_json::{Value, json};
 
 use crate::application::schemas::{iso_of_ms, ms_of_iso};
 use crate::application::sessions::{Session, SessionStore};
-use crate::domain::auth::Choice;
+use crate::domain::auth::{Choice, Principal};
 use crate::domain::error::{GatewayError, GatewayResult};
 
 /// The stage of the schema of the state
@@ -302,6 +302,17 @@ impl SessionStore for OrmSessionStore {
                 .execute(
                     "Sessions.update(p => ({ choices: choices })).filter(p => p.id == id)",
                     json!({ "id": id, "choices": json_text(choices) }),
+                )
+                .await
+                .map(|_| ())
+        })
+    }
+    fn renew<'a>(&'a self, id: &'a str, principal: &'a Principal, expires_at: i64) -> BoxFuture<'a, GatewayResult<()>> {
+        Box::pin(async move {
+            self.state
+                .execute(
+                    "Sessions.update(p => ({ principal: principal, expiresAt: expiresAt })).filter(p => p.id == id)",
+                    json!({ "id": id, "principal": json_text(principal), "expiresAt": iso_of_ms(expires_at) }),
                 )
                 .await
                 .map(|_| ())

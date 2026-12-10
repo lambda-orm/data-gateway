@@ -142,7 +142,7 @@ async fn handle(State(t): State<Arc<WebSocketTransport>>, request: axum::extract
     let (mut parts, _) = request.into_parts();
     let headers = with_protocol_headers(&parts.headers);
     let authenticator = t.gateway.authenticator(schema.as_deref(), &t.config);
-    let principal = match authenticator.authenticate(&headers) {
+    let principal = match authenticator.authenticate(&headers).await {
         Ok(p) => p,
         Err(refusal) => return refusal_response(&refusal),
     };

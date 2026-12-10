@@ -244,7 +244,8 @@ impl Catalog {
 
     /// Who a principal of a user is now (its roles may have changed); none, the user is no longer there
     pub fn current_of(&self, principal: &Principal) -> Option<Principal> {
-        if principal.roles.is_none() {
+        // anonymous, or a JWT: its roles are those of its token
+        if principal.roles.is_none() || principal.via.as_deref() == Some("jwt") {
             return Some(principal.clone());
         }
         let user = self.users.get(&principal.name)?;

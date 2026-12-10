@@ -100,6 +100,7 @@ async fn handle(State(t): State<Arc<McpHttpTransport>>, request: axum::extract::
         .gateway
         .authenticator(Some(&schema), &t.config)
         .authenticate(&req.headers)
+        .await
     {
         Ok(p) => p.with_actor(&[("ip", req.ip())]),
         Err(refusal) => return refusal_response(&refusal),

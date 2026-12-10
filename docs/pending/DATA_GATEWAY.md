@@ -23,7 +23,7 @@ the Node gateway does and this one doesn't yet, by priority.
 
 ## Authentication and authorization
 
-- `jwt` (an issue: it doesn't start with it), keys with `expiresAt`
+- `jwt`: not yet run against the Keycloak of the conformance suite (`packages/conformance/oidc`); keys with `expiresAt`
   checked as Node does.
 - The administration of roles and users (`/admin/roles`, `persist`).
 

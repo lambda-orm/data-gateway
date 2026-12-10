@@ -728,9 +728,9 @@ fn check_authentication(config: &AuthenticationConfig, key: &str, issues: &mut V
                 check_authentication(method, &format!("{key}.methods[{i}]"), issues);
             }
         }
-        "jwt" => issues.push(format!(
-            "{key}.adapter: jwt is not supported by data-gateway yet (docs/pending/DATA_GATEWAY.md)"
-        )),
+        "jwt" => {
+            super::jwt_config::jwt_config(config.jwt.as_ref(), key, issues);
+        }
         other => issues.push(format!("{key}.adapter: none, local or methods, not {other}")),
     }
 }

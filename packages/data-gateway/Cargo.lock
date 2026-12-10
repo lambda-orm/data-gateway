@@ -1863,6 +1863,8 @@ dependencies = [
  "lambdaorm-base",
  "lambdaorm-cli",
  "mimalloc",
+ "reqwest",
+ "ring",
  "saphyr-parser",
  "scrypt",
  "serde",

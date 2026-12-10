@@ -38,6 +38,11 @@ All notable changes to this project will be documented in this file.
   `allRoles`; `content`: the text of each file; `write`: in the workspace, the model rewritten and a repository only
   when it is not there) and `GET …/build.zip`, under `<paths.src>/node/<paths.domain>`, as `lambdaorm build`
   (`sourceCode.write`). No package is installed.
+- **`adapter: jwt`** (also among `methods`): the tokens of an identity provider, as `@lambdaorm/data-gateway-node`
+  (`issuer`, `audience`, `jwksUri` or its discovery, `secret` for HS256, `algorithms`, `clockTolerance`,
+  `principal.name`, `principal.roles.claim`, `context`); RS, PS, ES256/384, HS and EdDSA, the JWKS cached and read
+  again for a new `kid`; an issuer that doesn't answer is a 503. A session opened with a JWT lasts as long as the token;
+  `POST /sessions/current/renew` with a new token of the same user extends it (same id, token and sockets).
 - `GET /admin/workspaces/{schema}/sources/{source}/structure` and `GET …/structure` (every source of the stage): what
   λORM reads of the databases, in a stage (`infrastructure.read`).
 
