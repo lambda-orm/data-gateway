@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.1 (2026-12-10)
+
+- `dgw --version` installed by `go install` says its version (0.3.0 said 0.2.0): without the version of the build
+  (`-ldflags`, the binaries of a release), it is the one of the module, from its tag.
+
 ## 0.3.0 (2026-12-10)
 
 - The module is `github.com/lambda-orm/data-gateway/packages/cli`, in the monorepo, without a mirror: `go install github.com/lambda-orm/data-gateway/packages/cli/cmd/dgw@latest`, and the
