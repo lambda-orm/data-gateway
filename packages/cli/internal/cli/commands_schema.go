@@ -300,14 +300,14 @@ func (a *app) versionCommand() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			return c.printValue(versions{DGW: Version, Client: gateway.Version})
+			return c.printValue(versions{DGW: version(), Client: gateway.Version})
 		}
 		return a.run(func(ctx context.Context, c *gateway.Client) (any, error) {
 			v, err := c.General.Version(ctx)
 			if err != nil {
 				return nil, err
 			}
-			return versions{DGW: Version, Client: gateway.Version, Gateway: v.Version}, nil
+			return versions{DGW: version(), Client: gateway.Version, Gateway: v.Version}, nil
 		})(cmd, args)
 	}
 	return cmd
