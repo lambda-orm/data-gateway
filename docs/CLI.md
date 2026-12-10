@@ -193,8 +193,8 @@ Lo que hace falta para usar `dgw`:
 | `schema set\|add\|remove\|rename`, `references` | `PATCH …/schema` sobre el YAML conservando comentarios, `references` (C2) | — |
 | `schema variables` | `GET`/`PUT …/variables` (C2) | — |
 | `push`, `pull`, `fetch`, `drop`, `import`, `export`, `introspect`, `incorporate`, `migrate`, `seed`, `test`, `jobs` | `…/commands` (resumen, vista previa, correr), `…/jobs`; uno a la vez por esquema, `job.started`/`job.finished` en los eventos; `pull`/`introspect`/`incorporate` escriben el YAML con lo que cambió (C3) | la salida de un job mientras corre (`job.output`); la auditoría |
-| `read` | — | `GET …/sources/{source}/structure` (`stage_read` de λORM) |
-| `build` | — | el generador de código (hoy en `lambdaorm-cli` de lambdaorm-rust) en una crate que la gateway use, `POST …/build`, `build.zip` |
+| `read` | `GET …/sources/{source}/structure` y `GET …/structure` (todos los sources del stage), con `stage_read` de λORM (C4) | — |
+| `build` | `POST …/build` (con `content`, `write`), `GET …/build.zip`: el `NodeLanguage` de `lambdaorm-cli` sobre archivos en memoria (C4) | `-l rust` (el metamodelo que `lambdaorm-cli` también genera) |
 
 Todo esto está también en `pending/DATA_GATEWAY.md`; el orden lo da `pending/CLI_PLAN.md`.
 

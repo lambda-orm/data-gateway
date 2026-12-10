@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -102,5 +103,45 @@ func TestStageCommands(t *testing.T) {
 	}
 	if code, _, _ := run(t, env, "", "migrate"); code != 2 {
 		t.Fatal("migrate needs --list or --to")
+	}
+}
+
+func TestBuildAndRead(t *testing.T) {
+	mux := http.NewServeMux()
+	var asked map[string]any
+	mux.HandleFunc("POST /admin/workspaces/shop/build", func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewDecoder(r.Body).Decode(&asked)
+		files := `[{"path":"src/node/domain/model.ts","bytes":2,"content":"m\n"},{"path":"src/node/domain/seller/repositoryA.ts","bytes":2,"content":"r\n"}]`
+		if r.URL.Query().Get("evil") != "" || asked["view"] == "evil" {
+			files = `[{"path":"src/node/domain/../../../x.ts","content":"x"}]`
+		}
+		_, _ = w.Write([]byte(`{"language":"node","base":"src/node/domain","files":` + files + `}`))
+	})
+	mux.HandleFunc("GET /admin/workspaces/shop/structure", func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(`{"stage":"` + r.URL.Query().Get("stage") + `","mappings":[]}`))
+	})
+	server := httptest.NewServer(mux)
+	defer server.Close()
+	dir := t.TempDir()
+	env := map[string]string{
+		"DGW_CONFIG": filepath.Join(dir, "config.yaml"), "DATA_GATEWAY_ADMIN_URL": server.URL, "DATA_GATEWAY_SESSION": "tok",
+		"DATA_GATEWAY_SCHEMA": "shop",
+	}
+	out := filepath.Join(dir, "src")
+	code, stdout, errText := run(t, env, "", "build", "-m", "--out", out, "--compact")
+	if code != 0 || strings.Contains(stdout, `"content"`) || asked["model"] != true || asked["repositories"] != false || asked["content"] != true {
+		t.Fatalf("build: %d %s %s %v", code, stdout, errText, asked)
+	}
+	if b, err := os.ReadFile(filepath.Join(out, "seller", "repositoryA.ts")); err != nil || string(b) != "r\n" {
+		t.Fatalf("written: %q %v", b, err)
+	}
+	if code, _, _ := run(t, env, "", "build", "--view", "evil", "--out", out); code != 2 {
+		t.Fatalf("outside --out: %d", code)
+	}
+	if code, _, _ := run(t, env, "", "build"); code != 2 {
+		t.Fatal("build needs --out or --write")
+	}
+	if code, stdout, _ := run(t, env, "", "read", "--stage", "dev", "--compact"); code != 0 || stdout != `{"stage":"dev","mappings":[]}`+"\n" {
+		t.Fatalf("read: %d %s", code, stdout)
 	}
 }

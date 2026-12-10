@@ -122,7 +122,7 @@ func (a *app) addCommands() {
 		cmd.GroupID = "schema"
 		a.root.AddCommand(cmd)
 	}
-	for _, cmd := range a.stageCommands() {
+	for _, cmd := range append(a.stageCommands(), a.codeCommands()...) {
 		cmd.GroupID = "commands"
 		a.root.AddCommand(cmd)
 	}

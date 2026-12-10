@@ -38,7 +38,8 @@ the Node gateway does and this one doesn't yet, by priority.
   audit beyond `orm_state/jobs/` and the log; the jobs are in memory (a restart forgets them, its records stay).
 - `pull` writes the schema as λORM serializes it: what equals a default goes away (`type: string`, the default
   `length`), also from lines the user wrote; the merge only keeps comments and style.
-- `build` / `build.zip`, `files.zip`, `sources/{source}/structure`, `stages/{stage}/routing`, `history`.
+- `files.zip`, `stages/{stage}/routing`, `history`; `build` only for `node` (no `rust`), and the model is not rebuilt by
+  itself when a new version of the schema starts (Node's `refreshModel`).
 - `workbench` saving (`PUT`, `remove`): it reads an empty one.
 - Writing files of `data/` and `src/`.
 

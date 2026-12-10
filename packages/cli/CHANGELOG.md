@@ -25,6 +25,9 @@
   `seed`, `test [-f]`, `jobs [id]`; `--source`, `--entities` where they apply. The preview goes to stderr and dgw
   asks; `--yes` runs it without asking, `--dry-run` prints it and runs nothing; without a terminal nor `--yes`, exit
   2; nothing to do, nothing run. `--wait` waits for the command the schema is running.
+- `dgw build --out <folder>` (`-m`, `-r`, `--view`, `--all-roles`; `--write` in the workspace too): the code of the
+  domain the gateway generates, as `lambdaorm build -l node`, written only inside `--out`. `dgw read [--source]`: what
+  λORM reads of the databases of the stage.
 
 ## 0.3.1 (2026-12-10)
 
