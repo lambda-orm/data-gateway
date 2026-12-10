@@ -1,6 +1,6 @@
 # λORM Data Gateway
 
-The [λORM](https://github.com/lambda-orm/core) Data Gateway: λORM's queries over REST, WebSocket and MCP, the
+The λORM Data Gateway: λORM's queries over REST, WebSocket and MCP, the
 workspaces of its schemas, and the tools to work with it.
 
 | Package | Published as | What it is |
@@ -18,8 +18,11 @@ workspaces of its schemas, and the tools to work with it.
 | [`packages/conformance`](packages/conformance/README.md) | — | The conformance suite every client passes, on the five transports |
 | [`lab/ilusor`](lab/ilusor/README.md) | — | The ilusor-cloud lab: λORM and the gateway as Ilusor's Cloud uses them, on Postgres and FerretDB |
 
-λORM itself (`@lambdaorm/base`, `@lambdaorm/lib`, `@lambdaorm/cli`) lives in [lambda-orm/core](https://github.com/lambda-orm/core)
-and comes from npm. The design of the gateway: [`docs/DATA_GATEWAY.md`](docs/DATA_GATEWAY.md). The user documentation:
+**λORM is used through this gateway.** `packages/data-gateway` runs on λORM in Rust
+([lambda-orm/lambdaorm-rust](https://github.com/lambda-orm/lambdaorm-rust)); its command line is
+[`dgw`](packages/cli/README.md). The TypeScript λORM ([lambda-orm/core](https://github.com/lambda-orm/core):
+`@lambdaorm/lib`, `@lambdaorm/cli`) is frozen and deprecated on npm since 2026-12-10; `@lambdaorm/base` (its types,
+used by `client-node` and `ui`) stays at its last version. `data-gateway-node` is archived. The design of the gateway: [`docs/DATA_GATEWAY.md`](docs/DATA_GATEWAY.md). The user documentation:
 the [wiki](https://lambda-orm.github.io/wiki/data-gateway/).
 
 ## Development

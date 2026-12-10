@@ -5,17 +5,19 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ## Overview
 
 `lambdaorm-data-gateway` is a public **pnpm monorepo** (`packages/*`, `lab/*`) for the λORM Data Gateway, split from
-[lambda-orm/core](https://github.com/lambda-orm/core) with its history. λORM itself (`@lambdaorm/base`, `@lambdaorm/lib`,
-`@lambdaorm/cli`) stays in core and is consumed **from npm**: a change the gateway needs in λORM is released from core
-first, then its version is bumped here. The clients of λORM are the gateway's (`packages/client-*`): `@lambdaorm/client`
-is deprecated, its place is `client-node`.
+[lambda-orm/core](https://github.com/lambda-orm/core) with its history. **λORM is used through this gateway**: the Rust
+gateway (`packages/data-gateway`) runs on λORM in Rust (lambdaorm-rust), its clients are `packages/client-*` and its
+command line is `dgw`; a change the gateway needs in λORM is merged in lambdaorm-rust first. **lambda-orm/core is frozen**
+(2026-12-10): `@lambdaorm/lib`, `@lambdaorm/cli` (and `lambdaorm`, `lambdaorm-cli`, `@lambdaorm/client`) are deprecated
+on npm, never suggested; `@lambdaorm/base` stays at its last version (its types, for `client-node` and `ui`).
+`data-gateway-node` is archived: no new features.
 
 ## Packages
 
 | Package | npm name | Published? | Purpose |
 | --- | --- | --- | --- |
 | `data-gateway` | crate `lambdaorm-data-gateway` | **no** (image `flaviorita/data-gateway`, from 9.0.0) | The gateway on λORM in Rust (`lambdaorm`, `lambdaorm-base`, `expr3` from a checkout of lambdaorm-rust, `.cargo/config.toml`, until they are on crates.io): the configuration, ports and transports of `data-gateway-node`; what it doesn't do yet is in `docs/pending/DATA_GATEWAY.md`. axum, tokio. `cargo fmt`, `clippy -D warnings`, `cargo test`; the image with `scripts/docker-build.sh`, published by `data-gateway-image.yml`. No `package.json` yet (CI has no checkout of lambdaorm-rust). |
-| `data-gateway-node` | `@lambdaorm/data-gateway-node` | **no** (image `flaviorita/data-gateway-node`; up to 8.2.1 it was `flaviorita/data-gateway`) | The gateway on Node. Builds with Grunt (`Gruntfile.js`); serves no UI: its `management` port (optional) is the API of the IDE and the administration. No CORS. Depends on `@lambdaorm/base`, `lib` (npm). |
+| `data-gateway-node` | `@lambdaorm/data-gateway-node` | **no** (image `flaviorita/data-gateway-node`; up to 8.2.1 it was `flaviorita/data-gateway`) | **Archived** (2026-12-10): no new features. The gateway on Node. Builds with Grunt (`Gruntfile.js`); serves no UI: its `management` port (optional) is the API of the IDE and the administration. No CORS. Depends on `@lambdaorm/base`, `lib` (npm). |
 | `ide` | `@lambdaorm/data-gateway-ide` | **no** (image `flaviorita/data-gateway-ide`) | Vite app (connections in the browser, no login) and its backend `server/server.mjs` (Node, no dependencies), which serves it and proxies to the gateways' `management` (`/gw/{base64url}/…`, `DATA_GATEWAY_IDE_TARGETS`). Depends on `ui`. |
 | `ide-desktop` | `@lambdaorm/data-gateway-ide-desktop` | **no** (GitHub releases `ide-v<version>`) | The IDE as a desktop app (Electron): `packages/ide/dist` and its `server.mjs` inside, served at `app://ide`, the proxy on 127.0.0.1 with a token per run. electron-builder (`electron-builder.config.cjs`), built by `ide-desktop.yml`. |
 | `ui` | `@lambdaorm/ui` | yes | React components (Vite library mode, Vitest). Reads `@lambdaorm/base`'s `queryable.d.ts` from node_modules at build time. |
