@@ -68,7 +68,7 @@
         <version>3.5.2</version>
       </plugin>
       <plugin>
-        <!-- mvn exec:java@conformance: the conformance suite (src/test/java/.../Conformance.java) -->
+        <!-- mvn org.codehaus.mojo:exec-maven-plugin:3.5.0:java@conformance (npm run conformance): the conformance suite (src/test/java/.../Conformance.java) -->
         <groupId>org.codehaus.mojo</groupId>
         <artifactId>exec-maven-plugin</artifactId>
         <version>3.5.0</version>
