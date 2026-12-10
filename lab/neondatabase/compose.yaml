@@ -68,7 +68,7 @@ services:
     depends_on:
       seed: { condition: service_completed_successfully }
   data-gateway-ide:
-    image: flaviorita/data-gateway-ide:${DATA_GATEWAY_IDE_VERSION:-1.13.1}
+    image: flaviorita/data-gateway-ide:${DATA_GATEWAY_IDE_VERSION:-1.13.2}
     environment:
       DATA_GATEWAY_IDE_TARGETS: http://data-gateway:9292
     ports:
