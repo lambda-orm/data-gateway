@@ -6,13 +6,13 @@ same error the same code, whichever you use. The same API as the Node client
 ([`@lambdaorm/data-gateway-client-node`](../client-node/README.md)).
 
 ```sh
-go get github.com/lambda-orm/data-gateway-client-go
+go get github.com/lambda-orm/data-gateway/packages/client-go
 ```
 
 Go ≥ 1.22. Its only dependency is [`github.com/coder/websocket`](https://github.com/coder/websocket).
 
 ```go
-import gateway "github.com/lambda-orm/data-gateway-client-go"
+import gateway "github.com/lambda-orm/data-gateway/packages/client-go"
 
 type Product struct {
 	Name  string  `json:"name"`
@@ -120,10 +120,8 @@ gateway (`scripts/ci-local.sh clients` in the repository).
 
 ## Publishing
 
-Go has no registry: `go get` downloads the code of the repository of the module path. This package is developed in
-the monorepo `lambda-orm/data-gateway` and published to the read-only public mirror
-`github.com/lambda-orm/data-gateway-client-go` (its content at the root, a tag `v<version>`). Issues and pull requests
-go to the monorepo.
+Go has no registry: `go get` downloads the code of the repository of the module path. The module is this directory
+of the monorepo `lambda-orm/data-gateway`, and a version is its tag `packages/client-go/v<version>` (DEPLOY.md).
 
 ## License
 

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.6.0 (2026-12-10)
+
+- The module is `github.com/lambda-orm/data-gateway/packages/client-go`, in the monorepo, without a mirror: `go get github.com/lambda-orm/data-gateway/packages/client-go@v0.6.0` (its tags are
+  `packages/client-go/v<version>`). The mirror `github.com/lambda-orm/data-gateway-client-go` has no new versions.
+- `Version` is 0.6.0.
+
 ## 0.5.0 (2026-12-08)
 
 - `Stream`: a read in streaming (Data Gateway ≥ 8.2), its rows a batch at a time as the gateway reads them, over REST

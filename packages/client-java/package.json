@@ -8,6 +8,6 @@
 		"build": "scripts/mvn.sh -DskipTests package",
 		"lint": "scripts/mvn.sh -DskipTests test-compile",
 		"test": "scripts/mvn.sh test",
-		"conformance": "scripts/mvn.sh test-compile exec:java@conformance"
+		"conformance": "scripts/mvn.sh test-compile org.codehaus.mojo:exec-maven-plugin:3.5.0:java@conformance"
 	}
 }

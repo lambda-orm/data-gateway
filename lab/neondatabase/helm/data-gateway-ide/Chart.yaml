@@ -2,5 +2,5 @@ apiVersion: v2
 name: data-gateway-ide
 description: The IDE of the λORM Data Gateway for the neondatabase lab; its server proxies to the gateway's management port
 type: application
-version: 0.1.1
-appVersion: "1.13.1"
+version: 0.1.2
+appVersion: "1.13.2"

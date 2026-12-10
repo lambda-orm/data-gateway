@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"os"
 
-	gateway "github.com/lambda-orm/data-gateway-client-go"
+	gateway "github.com/lambda-orm/data-gateway/packages/client-go"
 )
 
 type Product struct {

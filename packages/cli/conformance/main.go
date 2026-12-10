@@ -23,8 +23,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/lambda-orm/data-gateway-cli/internal/cli"
-	gateway "github.com/lambda-orm/data-gateway-client-go"
+	"github.com/lambda-orm/data-gateway/packages/cli/internal/cli"
+	gateway "github.com/lambda-orm/data-gateway/packages/client-go"
 )
 
 const schema = "northwind"

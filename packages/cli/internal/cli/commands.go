@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"time"
 
-	gateway "github.com/lambda-orm/data-gateway-client-go"
+	gateway "github.com/lambda-orm/data-gateway/packages/client-go"
 	"github.com/spf13/cobra"
 )
 
