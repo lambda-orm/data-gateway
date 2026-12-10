@@ -4,5 +4,6 @@ export { GatewayError, GatewayErrorCode, GatewayErrorInfo, TransportName, errorC
 export { Operation } from './operations'
 export { NotificationEvent, NotificationListener } from './transports/transport'
 export { Repository, ReadRepository, WriteRepository, RepositoryOptions } from './repository'
+export { AdminClient, AdminOptions, createAdmin, SESSION_HEADER, Credential, basic, apiKey, bearer, ClientInfo, Login, NewWorkspace, Created, SchemaFile, Patch, CommandRequest, Preview, RunRequest, Job, BuildRequest, Built } from './admin'
 // what the model of a domain uses (its entities and the clauses of their queries), and the options of a query
 export { Queryable, OneToMany, ManyToOne, OneToOne, QueryOptions, ScriptOptions, QueryPlan, Metadata, MetadataModel, MetadataParameter, MetadataConstraint } from '@lambdaorm/base'
