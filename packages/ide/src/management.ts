@@ -116,7 +116,7 @@ export class ManagementClient {
 				const session = await current.json()
 				this.sessionId = session.id
 				this.set({ who: { name: session.credential, permissions: this.state.who?.permissions ?? [] }, problem: undefined })
-				// its permissions: the login gave them; after a reload, whoami of the session says them
+				// its permissions: the login gave them; after a reload, the gateway says them (readWho)
 				await this.readWho()
 				this.connectEvents()
 				return
@@ -232,7 +232,20 @@ export class ManagementClient {
 		this.changeListeners.clear()
 	}
 
+	/**
+	 * Its permissions after a reload, as the login gave them: those of the gateway (GET /admin/me), not those of one
+	 * schema (its whoami lacks the ones of the administration: users, security, observability, persist…). A gateway
+	 * without /admin/me (no users nor roles) answers with whoami.
+	 */
 	private async readWho (): Promise<void> {
+		const me = await this.fetch(`${this.base}/admin/me`).catch(() => undefined)
+		if (me?.ok) {
+			const who = await me.json().catch(() => undefined)
+			if (who && Array.isArray(who.permissions)) {
+				this.set({ who: { name: who.name ?? this.state.who?.name ?? '', permissions: who.permissions } })
+				return
+			}
+		}
 		const schemas = await fetch(`${this.base}/schemas`).then(r => r.json()).catch(() => [])
 		const ready = Array.isArray(schemas) ? schemas.find((s: any) => s.status === 'ready') : undefined
 		if (!ready) return
