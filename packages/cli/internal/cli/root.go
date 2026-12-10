@@ -8,6 +8,7 @@ import (
 	"errors"
 	"io"
 	"os"
+	"runtime/debug"
 	"strings"
 	"time"
 
@@ -15,8 +16,19 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// Version of dgw: set at build time (-ldflags "-X github.com/lambda-orm/data-gateway/packages/cli/internal/cli.Version=…")
-var Version = "0.2.0"
+// Version of dgw: set at build time (-ldflags "-X github.com/lambda-orm/data-gateway/packages/cli/internal/cli.Version=…",
+// scripts/dist.sh); without it, the version of the module go install built (its tag packages/cli/v<version>), or "dev".
+var Version = ""
+
+func version() string {
+	if Version != "" {
+		return Version
+	}
+	if info, ok := debug.ReadBuildInfo(); ok && strings.HasPrefix(info.Main.Version, "v") {
+		return strings.TrimPrefix(info.Main.Version, "v")
+	}
+	return "dev"
+}
 
 // app is the state of one run of dgw: its flags, its streams and its connection
 type app struct {
@@ -76,7 +88,7 @@ Exit codes: 0 done, 1 the gateway answered an error (or a check is false), 2 usa
   dgw schema entities -o table`,
 		SilenceUsage:  true,
 		SilenceErrors: true,
-		Version:       Version,
+		Version:       version(),
 	}
 	root.SetOut(stdout)
 	root.SetErr(stderr)
