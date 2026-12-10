@@ -67,7 +67,7 @@ impl WebSocketTransport {
             .gateway
             .directory
             .exposed_on(NAME)
-            .map(|s| json!({ "path": s.path, "url": self.route(s) }))
+            .map(|s| json!({ "path": s.path, "url": self.route(&s) }))
             .collect();
         json!({ "transport": NAME, "schemas": schemas,
             "connections": self.connections.load(std::sync::atomic::Ordering::Relaxed), "max": self.config.max_connections })
@@ -84,7 +84,7 @@ impl WebSocketTransport {
             .map(|s| {
                 (
                     if s.path.is_empty() { "root".to_owned() } else { s.path.clone() },
-                    json!({ "host": format!("localhost:{}", self.config.port), "protocol": "ws", "pathname": self.route(s) }),
+                    json!({ "host": format!("localhost:{}", self.config.port), "protocol": "ws", "pathname": self.route(&s) }),
                 )
             })
             .collect();
@@ -123,12 +123,7 @@ async fn handle(State(t): State<Arc<WebSocketTransport>>, request: axum::extract
             false,
         );
     }
-    let schema = t
-        .gateway
-        .directory
-        .exposed_on(NAME)
-        .find(|s| t.route(s) == path)
-        .cloned();
+    let schema = t.gateway.directory.exposed_on(NAME).find(|s| t.route(s) == path);
     let at_root = schema.is_none() && path == if base.is_empty() { "/" } else { base };
     if schema.is_none() && !at_root {
         return json_response(

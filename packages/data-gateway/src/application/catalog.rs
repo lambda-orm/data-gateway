@@ -84,7 +84,7 @@ pub struct Catalog {
     /// what the gateway adds to the roles of λORM, by `<schema>.<view>[.<role>]`
     schema_roles: BTreeMap<String, RoleConfig>,
     /// the paths of the schemas served: they tell the schema of a role
-    schemas: Vec<String>,
+    schemas: std::sync::RwLock<Vec<String>>,
     /// by the hash of a key: its user and its name
     keys: BTreeMap<String, Vec<KeyEntry>>,
     /// the passwords already verified (the hash of user, kept and sent): scrypt takes ~50 ms of CPU, and Basic sends
@@ -122,14 +122,26 @@ impl Catalog {
             admin_roles: config.authorization.roles.clone(),
             users: config.authorization.users.clone(),
             schema_roles,
-            schemas,
+            schemas: std::sync::RwLock::new(schemas),
             keys,
             verified: Mutex::new(HashSet::new()),
         }
     }
 
-    pub fn schemas(&self) -> &[String] {
-        &self.schemas
+    pub fn schemas(&self) -> Vec<String> {
+        self.schemas.read().expect("catalog schemas").clone()
+    }
+
+    /// A schema created in management: its roles are named by its route
+    pub fn add_schema(&self, path: &str) {
+        let mut schemas = self.schemas.write().expect("catalog schemas");
+        if !schemas.iter().any(|s| s == path) {
+            schemas.push(path.to_owned());
+        }
+    }
+
+    pub fn remove_schema(&self, path: &str) {
+        self.schemas.write().expect("catalog schemas").retain(|s| s != path);
     }
 
     pub fn users(&self) -> &BTreeMap<String, UserConfig> {
@@ -148,7 +160,8 @@ impl Catalog {
         if is_admin_role(name) {
             return None;
         }
-        split_role(name, self.schemas.iter().map(String::as_str))
+        let schemas = self.schemas();
+        split_role(name, schemas.iter().map(String::as_str))
     }
 
     /// What the gateway adds to a role of λORM: its entry, else the one of its view, else none; the owner, everything

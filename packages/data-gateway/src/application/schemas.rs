@@ -290,7 +290,8 @@ async fn load_orm(workspace: &Path) -> GatewayResult<Orm> {
 
 /// Every schema served, the version of the gateway and its events
 pub struct Directory {
-    pub schemas: Vec<Arc<ServedSchema>>,
+    /// the schemas served: a workspace created or removed in management changes them
+    schemas: RwLock<Vec<Arc<ServedSchema>>>,
     pub version: String,
     started: Instant,
     pub events: broadcast::Sender<GatewayEvent>,
@@ -304,26 +305,68 @@ impl std::fmt::Debug for Directory {
     }
 }
 
+/// Why a new route can't be served next to the others
+pub fn route_issue<'a>(existing: impl Iterator<Item = &'a str>, path: &str) -> Option<String> {
+    for other in existing {
+        if other == path {
+            return Some(format!("there is a schema at \"{path}\" already"));
+        }
+        if other.is_empty() || path.is_empty() {
+            return Some("a schema at the root is the only one of the gateway".into());
+        }
+        if other.starts_with(&format!("{path}/")) || path.starts_with(&format!("{other}/")) {
+            return Some(format!(
+                "the route \"{path}\" and \"{other}\": one is a prefix of the other"
+            ));
+        }
+    }
+    None
+}
+
 impl Directory {
     pub fn new(schemas: Vec<Arc<ServedSchema>>, events: broadcast::Sender<GatewayEvent>) -> Self {
         Directory {
-            schemas,
+            schemas: RwLock::new(schemas),
             version: env!("CARGO_PKG_VERSION").to_owned(),
             started: Instant::now(),
             events,
         }
     }
 
-    pub fn find(&self, path: &str) -> Option<&Arc<ServedSchema>> {
-        self.schemas.iter().find(|s| s.path == path)
+    pub fn find(&self, path: &str) -> Option<Arc<ServedSchema>> {
+        self.all().into_iter().find(|s| s.path == path)
     }
 
-    pub fn exposed_on<'a>(&'a self, transport: &'a str) -> impl Iterator<Item = &'a Arc<ServedSchema>> + 'a {
-        self.schemas.iter().filter(move |s| s.exposed_on(transport))
+    /// The schemas served now
+    pub fn all(&self) -> Vec<Arc<ServedSchema>> {
+        self.schemas.read().expect("directory").clone()
+    }
+
+    pub fn exposed_on(&self, transport: &str) -> impl Iterator<Item = Arc<ServedSchema>> + use<> {
+        let transport = transport.to_owned();
+        self.all().into_iter().filter(move |s| s.exposed_on(&transport))
     }
 
     pub fn states(&self) -> Vec<SchemaState> {
-        self.schemas.iter().map(|s| s.state()).collect()
+        self.all().iter().map(|s| s.state()).collect()
+    }
+
+    /// A schema more, if its route is free and is not a prefix of another (nor another of it)
+    pub fn add(&self, schema: Arc<ServedSchema>) -> GatewayResult<()> {
+        let mut schemas = self.schemas.write().expect("directory");
+        if let Some(issue) = route_issue(schemas.iter().map(|s| s.path.as_str()), &schema.path) {
+            return Err(GatewayError::new(409, "ConflictError", issue));
+        }
+        schemas.push(schema);
+        schemas.sort_by(|a, b| a.path.cmp(&b.path));
+        Ok(())
+    }
+
+    /// A schema less: no request finds it from now on
+    pub fn remove(&self, path: &str) -> Option<Arc<ServedSchema>> {
+        let mut schemas = self.schemas.write().expect("directory");
+        let index = schemas.iter().position(|s| s.path == path)?;
+        Some(schemas.remove(index))
     }
 
     pub fn version(&self) -> Value {

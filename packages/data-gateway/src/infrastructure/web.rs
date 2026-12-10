@@ -47,8 +47,8 @@ impl Gateway {
 
     /// The schema of a path (relative to the base of the transport) exposed on it: the longest route that is a prefix;
     /// and the rest of the path
-    pub fn schema_of<'a>(&'a self, transport: &'a str, relative: &'a str) -> Option<(&'a Arc<ServedSchema>, &'a str)> {
-        let mut found: Option<(&Arc<ServedSchema>, &str)> = None;
+    pub fn schema_of<'a>(&self, transport: &str, relative: &'a str) -> Option<(Arc<ServedSchema>, &'a str)> {
+        let mut found: Option<(Arc<ServedSchema>, &str)> = None;
         for schema in self.directory.exposed_on(transport) {
             let rest = if schema.path.is_empty() {
                 Some(relative)
@@ -58,7 +58,7 @@ impl Gateway {
                     .filter(|r| r.is_empty() || r.starts_with('/'))
             };
             if let Some(rest) = rest
-                && found.is_none_or(|(f, _)| schema.path.len() > f.path.len())
+                && found.as_ref().is_none_or(|(f, _)| schema.path.len() > f.path.len())
             {
                 found = Some((schema, rest));
             }

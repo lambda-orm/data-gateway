@@ -193,7 +193,7 @@ async fn handle(State(t): State<Arc<HttpTransport>>, request: axum::extract::Req
         return not_a_route(&t, &req);
     };
     let rest = if rest.is_empty() { "/" } else { rest };
-    schema_route(&t, &req, schema, rest).await
+    schema_route(&t, &req, &schema, rest).await
 }
 
 fn not_a_route(t: &HttpTransport, req: &Req) -> Response {
@@ -636,6 +636,43 @@ async fn admin(t: &Arc<HttpTransport>, req: &Req, who: &Principal, rest: &str) -
         (Method::GET, []) => json_response(200, &json!({ "enabled": true, "can": admin.can(who, None) }), false),
         (Method::GET, ["me"]) => json_response(200, &admin.me(who), false),
         (Method::GET, ["workspaces"]) => answer(admin.workspaces(who), false),
+        (Method::POST, ["workspaces"]) => match body() {
+            Ok(b) => match admin.create(who, &b).await {
+                Ok(result) => json_response(201, &result, false),
+                Err(error) => error_response(&error),
+            },
+            Err(error) => error_response(&error),
+        },
+        (Method::DELETE, ["workspaces", schema]) => answer(
+            admin
+                .remove(who, &schema_param(schema), req.query.get("confirm").map(String::as_str))
+                .await,
+            false,
+        ),
+        (Method::PATCH, ["workspaces", schema, "schema"]) => match body() {
+            Ok(b) => match admin.patch_schema(who, &schema_param(schema), &b).await {
+                Ok(result) => {
+                    let mut response = json_response(200, &result, false);
+                    if let Some(v) = result["version"]
+                        .as_str()
+                        .and_then(|v| HeaderValue::from_str(&format!("\"{v}\"")).ok())
+                    {
+                        response.headers_mut().insert(header::ETAG, v);
+                    }
+                    response
+                }
+                Err(error) => error_response(&error),
+            },
+            Err(error) => error_response(&error),
+        },
+        (Method::POST, ["workspaces", schema, "references"]) => answer(
+            body().and_then(|b| admin.references(who, &schema_param(schema), b.get("at"))),
+            false,
+        ),
+        (Method::PUT, ["workspaces", schema, "variables"]) => match body() {
+            Ok(b) => answer(admin.set_variables(who, &schema_param(schema), &b).await, false),
+            Err(error) => error_response(&error),
+        },
         (Method::GET, ["workspaces", schema, "schema"]) => with_etag(admin.read_schema(who, &schema_param(schema))),
         (Method::PUT, ["workspaces", schema, "schema"]) => {
             let b = body().unwrap_or_default();
