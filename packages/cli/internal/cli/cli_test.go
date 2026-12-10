@@ -234,10 +234,10 @@ func TestTypingsSchemasVersion(t *testing.T) {
 	if _, out, _ := run(t, env, "", "schemas", "-o", "raw"); out != "northwind\tready\n" {
 		t.Fatalf("schemas: %q", out)
 	}
-	if _, out, _ := run(t, envOf(f), "", "version", "--compact"); out != `{"dgw":"`+Version+`","client":"`+gateway.Version+`","gateway":"8.0.0"}`+"\n" {
+	if _, out, _ := run(t, envOf(f), "", "version", "--compact"); out != `{"dgw":"`+version()+`","client":"`+gateway.Version+`","gateway":"8.0.0"}`+"\n" || version() == "" {
 		t.Fatalf("version: %q", out)
 	}
-	if _, out, _ := run(t, map[string]string{}, "", "version", "--client", "--compact"); out != `{"dgw":"`+Version+`","client":"`+gateway.Version+`"}`+"\n" {
+	if _, out, _ := run(t, map[string]string{}, "", "version", "--client", "--compact"); out != `{"dgw":"`+version()+`","client":"`+gateway.Version+`"}`+"\n" {
 		t.Fatalf("version --client, without a gateway: %q", out)
 	}
 }
