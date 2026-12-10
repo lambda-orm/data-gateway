@@ -22,6 +22,8 @@ export interface GatewayErrorInfo {
 	suggestions?: { name: string, didYouMean: string[] }[]
 	transport?: TransportName
 	operation?: string
+	/** what the gateway adds to some errors (the version and the text of a file that changed, the issues of a schema) */
+	details?: unknown
 }
 
 /** An operation that failed, on any transport: branch on `code` */
@@ -33,6 +35,7 @@ export class GatewayError extends Error implements GatewayErrorInfo {
 	public readonly suggestions?: { name: string, didYouMean: string[] }[]
 	public readonly transport?: TransportName
 	public readonly operation?: string
+	public readonly details?: unknown
 
 	constructor (info: GatewayErrorInfo) {
 		super(info.message)
@@ -44,6 +47,7 @@ export class GatewayError extends Error implements GatewayErrorInfo {
 		if (info.suggestions && info.suggestions.length > 0) this.suggestions = info.suggestions
 		this.transport = info.transport
 		this.operation = info.operation
+		if (info.details !== undefined) this.details = info.details
 	}
 }
 
@@ -58,7 +62,8 @@ export const errorCode = (status?: number, dbCode?: string): GatewayErrorCode =>
 		return 'conflict'
 	}
 	switch (status) {
-	case 400: case 415: case 422: return 'invalid'
+	case 400: case 415: case 422: case 428: return 'invalid'
+	case 412: return 'conflict'
 	case 401: return 'unauthorized'
 	case 403: return 'forbidden'
 	case 404: return 'not_found'

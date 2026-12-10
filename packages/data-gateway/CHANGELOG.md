@@ -4,6 +4,13 @@ All notable changes to this project will be documented in this file.
 
 ## Versions
 
+### 9.2.0 (2026-12-10)
+
+- `build` (and `dgw build`) generates the code of an application that consumes the gateway: `model.ts` imports from
+  `@lambdaorm/data-gateway-client-node`, the repositories take its `DataGatewayClient`
+  (`new CountryRepository(client)`) and the queries of `queries.ts` run by their name with `client.query`. It was the
+  code of `@lambdaorm/lib`, deprecated (lambdaorm-rust #3).
+
 ### 9.1.1 (2026-12-10)
 
 On λORM in Rust with two fixes the labs of dgw found (lambdaorm-rust #2):

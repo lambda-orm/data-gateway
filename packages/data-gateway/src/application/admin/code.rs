@@ -1,8 +1,9 @@
 //! The code of a schema and the structure of its databases (orig: `adminService.build`, `commandService.structure`;
 //! docs/CLI.md §3.2): what `dgw build` and `dgw read` use, and the IDE.
 //!
-//! `build` is the code of `lambdaorm build -l node` (lambdaorm-cli's `NodeLanguage`): `model.ts`, `queries.ts` and a
-//! repository per entity, under `<paths.src>/node/<paths.domain>` (`src/node/domain`). It answers the files; with
+//! `build` is the code of an application that consumes the gateway with its Node client
+//! (`@lambdaorm/data-gateway-client-node`, lambdaorm-cli's `NodeLanguage::for_client`): `model.ts`, `queries.ts` and a
+//! repository per entity, taking the client, under `<paths.src>/node/<paths.domain>` (`src/node/domain`). It answers the files; with
 //! `write`, in the workspace too: the model and the queries rewritten, a repository only when it is not there (it is
 //! the user's once written). No package is installed: that is for the project that uses the code.
 
@@ -156,7 +157,7 @@ impl AdminService {
         let files = Arc::new(Captured {
             files: Mutex::new(BTreeMap::new()),
         });
-        let node = NodeLanguage::with(Arc::clone(&files) as Arc<dyn FileStore>, Arc::new(NoPackages));
+        let node = NodeLanguage::for_client(Arc::clone(&files) as Arc<dyn FileStore>, Arc::new(NoPackages));
         let invalid = |e: String| GatewayError::new(400, "ValidationError", e);
         let base_dir = PathBuf::from(&base);
         if all_roles {

@@ -3,7 +3,6 @@ import {
 	QueryOptions, ScriptOptions, QueryPlan, Metadata, MetadataModel, MetadataConstraint, MetadataParameter,
 	Entity, EntityMapping, Enum, Mapping, Stage, Schema, DomainSchema, SchemaData
 } from '@lambdaorm/base'
-import { expressions } from '3xpr'
 import { ConnectOptions, ConnectionTarget, parseConnection } from './connection'
 import { GatewayError, TransportName, unsupported } from './errors'
 import { Args, Operation } from './operations'
@@ -44,8 +43,26 @@ const TRANSPORTS: Record<TransportName, (target: ConnectionTarget) => Transport>
 	'mcp+ws': target => new McpWebSocketTransport(target)
 }
 
+/**
+ * The text of a query written as a lambda: `() => Countries.filter(p => p.iso3 == 'ARG').include(p => p.states)`. Its body,
+ * as the function has it; without the name of the module TypeScript puts before an import when it compiles
+ * (`model_1.Countries`). Not parsed here: the gateway parses it, with every function of λORM (include, bulkInsert…).
+ */
+export const lambdaText = (source: string): string => {
+	const text = source.trim()
+	const arrow = /^(?:async\s*)?(?:\(\s*\)|_\w*)\s*=>\s*([\s\S]*)$/.exec(text)
+	const fn = /^(?:async\s*)?function\s*\w*\s*\(\s*\)\s*\{\s*return\s+([\s\S]*?);?\s*\}$/.exec(text)
+	let body = arrow ? arrow[1] : fn ? fn[1] : text
+	body = body.trim()
+	// an arrow whose body is a block: { return … }
+	const block = /^\{\s*return\s+([\s\S]*?);?\s*\}$/.exec(body)
+	if (block) body = block[1].trim()
+	// the module of an import, after tsc (commonjs): model_1.Countries, __model_1.Countries
+	return body.replace(/^(?:__)?[A-Za-z_$][\w$]*_\d+\./, '')
+}
+
 /** the text of a query given as a function */
-export const queryText = (query: Query): string => typeof query === 'string' ? query : expressions.convert(query, 'function')[0]
+export const queryText = (query: Query): string => typeof query === 'string' ? query : lambdaText(query.toString())
 
 /**
  * A connection to one schema of a Data Gateway, by the transport its connection string names. The same API on the

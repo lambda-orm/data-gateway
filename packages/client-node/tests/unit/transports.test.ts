@@ -1,5 +1,5 @@
 // What each transport makes of an answer, with a fake gateway: no network, no Docker.
-import { GatewayError, isApprovalPending, parseConnection, queryText } from '../../src/lib'
+import { GatewayError, isApprovalPending, lambdaText, parseConnection, queryText } from '../../src/lib'
 import { RestTransport } from '../../src/lib/transports/rest'
 import { McpHttpTransport } from '../../src/lib/transports/mcp'
 
@@ -153,5 +153,15 @@ describe('queries as functions', () => {
 		// @ts-ignore Products is a name of the query, not of this program
 		expect(queryText(() => Products.filter(p => p.price > 10).map(p => p.name))).toBe('Products.filter(p => p.price > 10).map(p => p.name)')
 		expect(queryText('Products')).toBe('Products')
+	})
+
+	test('a lambda as tsc leaves it: its body, without the module of the import, not parsed (include is of λORM)', () => {
+		expect(lambdaText("() => model_1.Countries.filter(p => p.iso3 === 'ARG').include(p => p.states)"))
+			.toBe("Countries.filter(p => p.iso3 === 'ARG').include(p => p.states)")
+		expect(lambdaText('() => __model_1.Orders.details.map(p => p)')).toBe('Orders.details.map(p => p)')
+		expect(lambdaText('function () { return model_1.Countries.bulkInsert().include(p => p.states); }')).toBe('Countries.bulkInsert().include(p => p.states)')
+		expect(lambdaText('() => { return Countries.deleteAll() }')).toBe('Countries.deleteAll()')
+		expect(lambdaText('() => Countries\n\t.filter(p => p.name.startsWith("A"))\n\t.map(p => ({ country: p.name }))'))
+			.toBe('Countries\n\t.filter(p => p.name.startsWith("A"))\n\t.map(p => ({ country: p.name }))')
 	})
 })
