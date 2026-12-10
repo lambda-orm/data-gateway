@@ -11,12 +11,13 @@ use std::sync::Arc;
 use lambdaorm_data_gateway::application::admin::AdminService;
 use lambdaorm_data_gateway::application::catalog::Catalog;
 use lambdaorm_data_gateway::application::schemas::{Directory, ServedSchema};
-use lambdaorm_data_gateway::application::sessions::SessionService;
+use lambdaorm_data_gateway::application::sessions::{MemorySessionStore, SessionService, SessionStore};
 use lambdaorm_data_gateway::domain::config::{Config, read_config};
 use lambdaorm_data_gateway::infrastructure::http::HttpTransport;
 use lambdaorm_data_gateway::infrastructure::loader::{SchemaDescriptor, environment, resolve, settings_of};
 use lambdaorm_data_gateway::infrastructure::log;
 use lambdaorm_data_gateway::infrastructure::mcp_http::McpHttpTransport;
+use lambdaorm_data_gateway::infrastructure::state::{OrmSessionStore, OrmState};
 use lambdaorm_data_gateway::infrastructure::web::{Gateway, serve};
 use lambdaorm_data_gateway::infrastructure::websocket::WebSocketTransport;
 
@@ -54,6 +55,53 @@ fn prepare() -> Result<(Config, Vec<SchemaDescriptor>), Vec<String>> {
         log::warn(&warning);
     }
     Ok((read.config, schemas))
+}
+
+/// Where the sessions of management are kept: in the state of the gateway (`state.source`, else SQLite in
+/// `<orm.workspacePath>/.data-gateway/state.sqlite`), else in memory. A state that doesn't start stops the gateway:
+/// with several replicas, sessions in memory would not be seen by the others.
+async fn session_store(config: &Config, memory: bool) -> Result<Arc<dyn SessionStore>, String> {
+    if memory {
+        return Ok(Arc::new(MemorySessionStore::default()));
+    }
+    if config.state.source.is_none() && config.orm.workspace_path.is_none() {
+        log::warn(
+            "management: without state.source nor orm.workspacePath, the sessions are in memory: a restart ends them, and another replica doesn't see them",
+        );
+        return Ok(Arc::new(MemorySessionStore::default()));
+    }
+    // the folder of the state: in the volume, else a temporary one of this replica (where λORM keeps the model of
+    // the tables, to know what push has to add)
+    let dir = match &config.orm.workspace_path {
+        Some(path) => std::path::absolute(std::path::Path::new(path).join(".data-gateway")),
+        None => Ok(std::env::temp_dir().join("data-gateway-state")),
+    }
+    .map_err(|e| format!("the folder of the state of the gateway: {e}"))?;
+    std::fs::create_dir_all(&dir).map_err(|e| format!("the state of the gateway in {}: {e}", dir.display()))?;
+    let (dialect, connection, described) = match &config.state.source {
+        Some(source) => (
+            source.dialect.clone(),
+            source.connection.clone(),
+            format!("state.source, {}", source.dialect),
+        ),
+        None => {
+            let file = dir.join("state.sqlite").to_string_lossy().into_owned();
+            (
+                "SQLjs".to_owned(),
+                serde_json::json!({ "file": file }),
+                format!("SQLite, {file}"),
+            )
+        }
+    };
+    let state = OrmState::start(
+        &dialect,
+        connection,
+        &dir.join("orm_state").to_string_lossy(),
+        described,
+    )
+    .await
+    .map_err(|e| format!("the state of the gateway did not start: {}", e.message))?;
+    Ok(Arc::new(OrmSessionStore::new(Arc::new(state))))
 }
 
 fn main() -> ExitCode {
@@ -114,11 +162,22 @@ async fn run(config: Config, descriptors: Vec<SchemaDescriptor>) -> ExitCode {
             ));
         }
     }
-    let sessions = config
-        .transports
-        .management
-        .as_ref()
-        .map(|(_, s)| Arc::new(SessionService::new(s.clone())));
+    let sessions = match &config.transports.management {
+        Some((_, settings)) => {
+            let store = match session_store(&config, settings.memory).await {
+                Ok(store) => store,
+                Err(message) => {
+                    log::error(&message);
+                    return ExitCode::FAILURE;
+                }
+            };
+            let service = Arc::new(SessionService::new(settings.clone(), store));
+            log::info(&format!("management: the sessions in {}", service.described()));
+            service.spawn_upkeep();
+            Some(service)
+        }
+        None => None,
+    };
     let gateway = Arc::new(Gateway {
         config: Arc::clone(&config),
         directory: Arc::clone(&directory),

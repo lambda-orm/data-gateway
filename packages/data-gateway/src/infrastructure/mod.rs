@@ -7,5 +7,6 @@ pub mod http;
 pub mod loader;
 pub mod log;
 pub mod mcp_http;
+pub mod state;
 pub mod web;
 pub mod websocket;

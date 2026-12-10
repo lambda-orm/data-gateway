@@ -50,7 +50,9 @@ dgw login -p prod
 ### 2.1 `dgw login` / `dgw logout`
 
 `login` abre una sesión en `management` (`POST /sessions`) con una credencial y guarda su **token** (nunca la
-credencial) en `~/.config/dgw/sessions.yaml` (`0600`), por perfil y URL de `management`:
+credencial) en `~/.config/dgw/sessions.yaml` (`0600`), por perfil y URL de `management`. La sesión es de la gateway:
+la guarda en su schema de sistema (`GATEWAY_STATE.md`), así que sobrevive un reinicio y vale en cualquier réplica que
+comparta esa base (un PostgreSQL en `state.source`), y desde el IDE se ve y se revoca.
 
 | Cómo | Comando | Lo que recibe la gateway |
 | --- | --- | --- |
@@ -185,7 +187,7 @@ Lo que hace falta para usar `dgw`:
 
 | Para | Tiene (9.0.1) | Falta |
 | --- | --- | --- |
-| `login`, `logout`, `session`, `whoami` | `/sessions` (login, `current`, logout, listar, revocar), `/admin/me`; `apikey`, `bearer`, `basic` | passwords con hash (solo en claro), `expiresAt` de las keys; `jwt` (para OIDC) |
+| `login`, `logout`, `session`, `whoami` | `/sessions` (login, `current`, logout, listar, revocar), `/admin/me`; `apikey`, `bearer`, `basic`; las sesiones en el schema de sistema (compartidas por las réplicas) y passwords scrypt (C1) | `expiresAt` de las keys; `jwt` (para OIDC) |
 | `schema list`, `file get\|put\|validate` | `GET /admin/workspaces`, `GET`/`PUT …/schema` con versión, `POST /admin/validate` | — |
 | `schema create\|delete` | — | `POST`/`DELETE /admin/workspaces` |
 | `schema set\|add\|remove\|rename`, `references` | — | `PATCH …/schema` sobre el YAML conservando comentarios, `references` |

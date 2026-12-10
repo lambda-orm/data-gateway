@@ -103,18 +103,21 @@ impl HttpTransport {
     }
 
     /// Who calls: management, its session; else the credential as the schema's authentication takes it
-    fn authenticate(
+    async fn authenticate(
         &self,
         req: &Req,
         schema: Option<&ServedSchema>,
     ) -> Result<(Principal, Option<Authenticated>), Response> {
         if self.management() {
             let sessions = self.gateway.sessions.as_ref().expect("the sessions of management");
-            return match sessions.authenticate(
-                req.header(SESSION_HEADER).map(str::trim),
-                req.ip().as_deref(),
-                &self.gateway.catalog,
-            ) {
+            return match sessions
+                .authenticate(
+                    req.header(SESSION_HEADER).map(str::trim),
+                    req.ip().as_deref(),
+                    &self.gateway.catalog,
+                )
+                .await
+            {
                 Ok(auth) => {
                     let client = auth.session.client.as_ref().and_then(|c| {
                         let app = c.get("app")?.as_str()?;
@@ -156,15 +159,18 @@ async fn handle(State(t): State<Arc<HttpTransport>>, request: axum::extract::Req
     {
         let (mut parts, _) = request.into_parts();
         return match WebSocketUpgrade::from_request_parts(&mut parts, &()).await {
-            Ok(ws) => events::upgrade(
-                Arc::clone(&t.gateway),
-                ws,
-                &parts.headers,
-                parts
-                    .extensions
-                    .get::<axum::extract::ConnectInfo<std::net::SocketAddr>>()
-                    .map(|c| c.0),
-            ),
+            Ok(ws) => {
+                events::upgrade(
+                    Arc::clone(&t.gateway),
+                    ws,
+                    &parts.headers,
+                    parts
+                        .extensions
+                        .get::<axum::extract::ConnectInfo<std::net::SocketAddr>>()
+                        .map(|c| c.0),
+                )
+                .await
+            }
             Err(rejection) => rejection.into_response(),
         };
     }
@@ -235,10 +241,10 @@ async fn general(t: &Arc<HttpTransport>, req: &Req, relative: &str) -> Option<Re
         _ => {}
     }
     if t.management() && (relative == "/sessions" || relative.starts_with("/sessions/")) {
-        return Some(sessions(t, req, &relative["/sessions".len()..]));
+        return Some(sessions(t, req, &relative["/sessions".len()..]).await);
     }
     if t.management() && (relative == "/admin" || relative.starts_with("/admin/")) {
-        let (principal, _) = match t.authenticate(req, None) {
+        let (principal, _) = match t.authenticate(req, None).await {
             Ok(who) => who,
             Err(response) => return Some(response),
         };
@@ -287,7 +293,7 @@ async fn schema_route(t: &Arc<HttpTransport>, req: &Req, schema: &Arc<ServedSche
             _ => {}
         }
     }
-    let (principal, _) = match t.authenticate(req, Some(schema)) {
+    let (principal, _) = match t.authenticate(req, Some(schema)).await {
         Ok(who) => who,
         Err(response) => return response,
     };
@@ -466,7 +472,7 @@ async fn ndjson(
 
 /// {basePath}/sessions of management: the login with the credential, and with a session its own, its logout, the list
 /// and the revocations
-fn sessions(t: &Arc<HttpTransport>, req: &Req, rest: &str) -> Response {
+async fn sessions(t: &Arc<HttpTransport>, req: &Req, rest: &str) -> Response {
     let g = &t.gateway;
     let service = g.sessions.as_ref().expect("the sessions of management");
     let segments: Vec<String> = rest
@@ -515,7 +521,10 @@ fn sessions(t: &Arc<HttpTransport>, req: &Req, rest: &str) -> Response {
             );
         }
         let client = (!client.is_empty()).then_some(Value::Object(client));
-        let (session, token) = service.login(&principal, client, req.ip());
+        let (session, token) = match service.login(&principal, client, req.ip()).await {
+            Ok(created) => created,
+            Err(error) => return error_response(&error),
+        };
         crate::infrastructure::log::info(&format!(
             "management: \"{}\" logged in (session {}{})",
             principal.name,
@@ -532,16 +541,19 @@ fn sessions(t: &Arc<HttpTransport>, req: &Req, rest: &str) -> Response {
             false,
         );
     }
-    let auth = match service.authenticate(
-        req.header(SESSION_HEADER).map(str::trim),
-        req.ip().as_deref(),
-        &g.catalog,
-    ) {
+    let auth = match service
+        .authenticate(
+            req.header(SESSION_HEADER).map(str::trim),
+            req.ip().as_deref(),
+            &g.catalog,
+        )
+        .await
+    {
         Ok(auth) => auth,
         Err(error) => return error_response(&error),
     };
     let result: GatewayResult<(u16, Value)> = match (req.method.clone(), seg.as_slice()) {
-        (Method::GET, ["current"]) => Ok((200, service.current(&auth))),
+        (Method::GET, ["current"]) => Ok((200, service.current(&auth).await)),
         (Method::PUT, ["current", "schemas", schema]) => {
             let schema = if *schema == "~" { "" } else { schema };
             let roles: Vec<String> = match g.directory.find(schema) {
@@ -555,16 +567,18 @@ fn sessions(t: &Arc<HttpTransport>, req: &Req, rest: &str) -> Response {
                 }
                 None => Vec::new(),
             };
-            req.json()
-                .and_then(|choice| service.choose(&auth, schema, &choice, &roles))
-                .map(|choices| (200, json!({ "choices": choices })))
+            match req.json() {
+                Ok(choice) => service
+                    .choose(&auth, schema, &choice, &roles)
+                    .await
+                    .map(|choices| (200, json!({ "choices": choices }))),
+                Err(error) => Err(error),
+            }
         }
-        (Method::DELETE, ["current"]) => {
-            service.logout(&auth);
-            Ok((204, Value::Null))
-        }
+        (Method::DELETE, ["current"]) => service.logout(&auth).await.map(|()| (204, Value::Null)),
         (Method::GET, []) => service
             .list(&auth, req.query.get("all").is_some_and(|a| a == "true"))
+            .await
             .map(|list| (200, list)),
         (Method::DELETE, []) => match req.query.get("credential").filter(|c| !c.is_empty()) {
             Some(credential) => service
@@ -573,12 +587,13 @@ fn sessions(t: &Arc<HttpTransport>, req: &Req, rest: &str) -> Response {
                     credential,
                     req.query.get("except").is_some_and(|e| e == "current"),
                 )
+                .await
                 .map(|r| (200, r)),
             None => Err(GatewayError::bad_request(
                 "say whose sessions: ?credential=name (&except=current)",
             )),
         },
-        (Method::DELETE, [id]) => service.revoke(&auth, id).map(|()| (204, Value::Null)),
+        (Method::DELETE, [id]) => service.revoke(&auth, id).await.map(|()| (204, Value::Null)),
         _ => Err(GatewayError::not_found(format!(
             "{} {} is not a route of this gateway",
             req.method, req.path

@@ -4,6 +4,20 @@ All notable changes to this project will be documented in this file.
 
 ## Versions
 
+### Unreleased
+
+- **The state of the gateway** (docs/GATEWAY_STATE.md): a schema of λORM of its own, `state.source` (`dialect`:
+  SQLite, PostgreSQL, MySQL, MariaDB, SqlServer, Oracle; `connection`), by default SQLite in
+  `<orm.workspacePath>/.data-gateway/state.sqlite`; its tables (`dg_…`) created on start by `push`.
+- **The sessions of management in the state**: they survive a restart, and every replica on the same database (a
+  PostgreSQL) shares them: a revocation is seen at once by HTTP in any replica, and by a WebSocket of events within
+  5 s; `connected` is a socket in any replica. `transports.management.sessions.store: memory` keeps them in the
+  replica as before (also without `state.source` nor `orm.workspacePath`).
+- **Passwords as scrypt hashes** (`scrypt$<salt>$<hash>`, the format of `@lambdaorm/data-gateway-node`), verified once
+  and remembered (Basic sends the password on every request).
+- Fixed: an `authentication` with `methods:` and without `adapter: methods` (as the documentation writes it) was read
+  as `adapter: none`, so every request came in as anonymous.
+
 ### 9.0.1 (2026-12-10)
 
 - On lambdaorm-rust after its hexagonal architecture (ports and adapters by context, as `@lambdaorm/lib`): the same

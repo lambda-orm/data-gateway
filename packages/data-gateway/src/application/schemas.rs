@@ -52,6 +52,44 @@ pub fn iso_of_ms(ms: i64) -> String {
     )
 }
 
+/// ISO 8601 (UTC, as iso_of_ms writes it: `YYYY-MM-DDTHH:MM:SS[.mmm]Z`) as epoch ms; another text, None
+pub fn ms_of_iso(iso: &str) -> Option<i64> {
+    let b = iso.as_bytes();
+    if b.len() < 20
+        || b[4] != b'-'
+        || b[7] != b'-'
+        || b[10] != b'T'
+        || b[13] != b':'
+        || b[16] != b':'
+        || !iso.ends_with('Z')
+    {
+        return None;
+    }
+    let num = |from: usize, to: usize| iso.get(from..to)?.parse::<i64>().ok();
+    let (y, m, d) = (num(0, 4)?, num(5, 7)?, num(8, 10)?);
+    let (h, min, sec) = (num(11, 13)?, num(14, 16)?, num(17, 19)?);
+    let millis = match iso.get(19..iso.len() - 1)? {
+        "" => 0,
+        frac if frac.starts_with('.') && frac.len() >= 2 => {
+            let digits = &frac[1..frac.len().min(4)];
+            digits.parse::<i64>().ok()? * 10_i64.pow(3 - digits.len() as u32)
+        }
+        _ => return None,
+    };
+    if !(1..=12).contains(&m) || !(1..=31).contains(&d) || h > 23 || min > 59 || sec > 60 {
+        return None;
+    }
+    // days from civil (Howard Hinnant)
+    let y = if m <= 2 { y - 1 } else { y };
+    let era = y.div_euclid(400);
+    let yoe = y - era * 400;
+    let mp = if m > 2 { m - 3 } else { m + 9 };
+    let doy = (153 * mp + 2) / 5 + d - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    let days = era * 146_097 + doe - 719_468;
+    Some(((days * 86_400 + h * 3600 + min * 60 + sec) * 1000) + millis)
+}
+
 pub fn now_ms() -> i64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -312,5 +350,12 @@ mod tests {
     fn iso_dates() {
         assert_eq!(iso_of_ms(0), "1970-01-01T00:00:00.000Z");
         assert_eq!(iso_of_ms(1_764_000_000_123), "2025-11-24T16:00:00.123Z");
+        assert_eq!(ms_of_iso("2025-11-24T16:00:00.123Z"), Some(1_764_000_000_123));
+        assert_eq!(ms_of_iso("1970-01-01T00:00:00Z"), Some(0));
+        assert_eq!(ms_of_iso("2024-02-29T23:59:59.5Z"), Some(1_709_251_199_500));
+        for ms in [0, 951_782_400_000, 1_709_251_199_999, 4_102_444_800_001] {
+            assert_eq!(ms_of_iso(&iso_of_ms(ms)), Some(ms));
+        }
+        assert_eq!(ms_of_iso("yesterday"), None);
     }
 }

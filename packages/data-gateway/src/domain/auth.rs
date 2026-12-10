@@ -54,8 +54,10 @@ pub fn with_implied<'a>(actions: impl IntoIterator<Item = &'a String>) -> BTreeS
 /// In the stages of a role: every stage of the schema.
 pub const EVERY_STAGE: &str = "*";
 
-/// Who is calling: the name of its credential (never its secret), its permissions, its roles and its context.
-#[derive(Clone, Debug, Default)]
+/// Who is calling: the name of its credential (never its secret), its permissions, its roles and its context. A
+/// session keeps it (in the state of the gateway, as JSON).
+#[derive(Clone, Debug, Default, serde::Serialize, serde::Deserialize)]
+#[serde(default, rename_all = "camelCase")]
 pub struct Principal {
     pub name: String,
     pub permissions: BTreeSet<String>,

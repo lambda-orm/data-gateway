@@ -23,7 +23,7 @@ the Node gateway does and this one doesn't yet, by priority.
 
 ## Authentication and authorization
 
-- `jwt` (an issue: it doesn't start with it), passwords hashed with scrypt (only plain ones), keys with `expiresAt`
+- `jwt` (an issue: it doesn't start with it), keys with `expiresAt`
   checked as Node does.
 - The administration of roles and users (`/admin/roles`, `persist`).
 
@@ -37,7 +37,9 @@ the Node gateway does and this one doesn't yet, by priority.
 
 ## Runtime
 
-- `state` (the database of sessions, UI state, workbench, history), `cluster` / valkey: everything in memory.
+- `state`: only the sessions are in it (`Sessions`, `SessionConnections`); the UI state, the workbench, the history,
+  the roles and the approvals are still in memory, and `state.mapping` / `state.refresh` are not read. `cluster` /
+  valkey: not done (the replicas share the sessions through the database of the state).
 - `queue` (`execute-queued`), `outbox`, `approvals`, `files` (blobs), `cache`: 501 or ignored with a warning.
 - Watching the workspaces (reload when `lambdaORM.yaml` changes on disk): only a write through `/admin` reloads.
 - The variables of each schema in its own environment (one process: they share it).

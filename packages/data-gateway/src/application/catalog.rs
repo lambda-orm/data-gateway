@@ -1,7 +1,8 @@
 //! The users, their keys and the roles of the YAML, and what a principal may do in a schema
 //! (orig: `application/auth/authorizationCatalog.ts`).
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
+use std::sync::Mutex;
 
 use lambdaorm_base::schema::model::ViewRoles;
 use sha2::{Digest, Sha256};
@@ -27,6 +28,52 @@ pub fn equals(a: &str, b: &str) -> bool {
     a.iter().zip(b).fold(0u8, |acc, (x, y)| acc | (x ^ y)) == 0
 }
 
+/// The parameters of a password kept as a hash, the same as @lambdaorm/data-gateway-node: `scrypt$<salt>$<hash>`, both
+/// base64url, N = 16384, r = 8, p = 1, 32 bytes
+const SCRYPT_LOG_N: u8 = 14;
+const SCRYPT_LEN: usize = 32;
+
+fn scrypt_of(password: &str, salt: &[u8], len: usize) -> Vec<u8> {
+    let mut out = vec![0u8; len.clamp(10, 64)];
+    let params = scrypt::Params::new(SCRYPT_LOG_N, 8, 1, out.len()).expect("the parameters of scrypt");
+    scrypt::scrypt(password.as_bytes(), salt, &params, &mut out).expect("a length scrypt takes");
+    out
+}
+
+/// A password as the configuration keeps it: `scrypt$<salt>$<hash>` (what `hash_password` writes)
+pub fn hash_password(password: &str) -> String {
+    use base64::Engine;
+    let b64 = base64::engine::general_purpose::URL_SAFE_NO_PAD;
+    let salt = uuid::Uuid::new_v4().into_bytes();
+    format!(
+        "scrypt${}${}",
+        b64.encode(salt),
+        b64.encode(scrypt_of(password, &salt, SCRYPT_LEN))
+    )
+}
+
+/// Whether a password sent is the one kept: a hash `scrypt$…`, or the text itself (from a variable), compared after
+/// a scrypt anyway, so that its time doesn't tell which one it is
+pub fn verify_password(sent: &str, kept: &str) -> bool {
+    use base64::Engine;
+    let b64 = base64::engine::general_purpose::URL_SAFE_NO_PAD;
+    let hashed = kept.strip_prefix("scrypt$").and_then(|rest| {
+        let (salt, hash) = rest.split_once('$')?;
+        Some((b64.decode(salt).ok()?, b64.decode(hash).ok()?))
+    });
+    match hashed {
+        Some((salt, expected)) => {
+            let got = scrypt_of(sent, &salt, expected.len());
+            got.len() == expected.len() && got.iter().zip(&expected).fold(0u8, |acc, (x, y)| acc | (x ^ y)) == 0
+        }
+        None if kept.starts_with("scrypt$") => false,
+        None => {
+            let _ = scrypt_of(sent, b"data-gateway", SCRYPT_LEN);
+            equals(sent, kept)
+        }
+    }
+}
+
 /// A key of a user: its user, its name and its validity
 type KeyEntry = (String, String, Option<String>, Option<String>);
 
@@ -40,6 +87,9 @@ pub struct Catalog {
     schemas: Vec<String>,
     /// by the hash of a key: its user and its name
     keys: BTreeMap<String, Vec<KeyEntry>>,
+    /// the passwords already verified (the hash of user, kept and sent): scrypt takes ~50 ms of CPU, and Basic sends
+    /// the password on every request
+    verified: Mutex<HashSet<String>>,
 }
 
 impl Catalog {
@@ -74,6 +124,7 @@ impl Catalog {
             schema_roles,
             schemas,
             keys,
+            verified: Mutex::new(HashSet::new()),
         }
     }
 
@@ -135,11 +186,23 @@ impl Catalog {
         None
     }
 
-    /// The user of a name and a password (as it is: a hash `scrypt$…` is not supported yet)
+    /// The user of a name and a password: kept as a hash `scrypt$…` (`hash_password`) or as it is
     pub fn by_password(&self, name: &str, password: &str) -> Option<&UserConfig> {
         let user = self.users.get(name)?;
-        let stored = user.password.as_deref()?;
-        (!stored.starts_with("scrypt$") && equals(stored, password)).then_some(user)
+        let kept = user.password.as_deref()?;
+        let seen = hash_key(&format!("{name}\u{0}{kept}\u{0}{password}"));
+        if self.verified.lock().expect("passwords").contains(&seen) {
+            return Some(user);
+        }
+        if !verify_password(password, kept) {
+            return None;
+        }
+        let mut verified = self.verified.lock().expect("passwords");
+        if verified.len() > 1000 {
+            verified.clear();
+        }
+        verified.insert(seen);
+        Some(user)
     }
 
     /// The actions of the roles of the administration of a list of roles
@@ -273,6 +336,22 @@ fn owner_role() -> RoleConfig {
 mod tests {
     use super::*;
     use crate::domain::config::read_config;
+
+    #[test]
+    fn passwords() {
+        let kept = hash_password("s3cret");
+        assert!(kept.starts_with("scrypt$"));
+        assert!(verify_password("s3cret", &kept));
+        assert!(!verify_password("other", &kept));
+        assert!(verify_password("plain", "plain"));
+        assert!(!verify_password("plain", "Plain"));
+        assert!(!verify_password("x", "scrypt$not-base64!$x"));
+        // what Node writes for it (crypto.scryptSync("s3cret", the bytes 0..15, 32, { N: 16384, r: 8, p: 1 }))
+        assert!(verify_password(
+            "s3cret",
+            "scrypt$AAECAwQFBgcICQoLDA0ODw$sQt2Crs2dAAI-hZ3J_UFLcVWnMr_iKmU3PIVM7cvy3Y"
+        ));
+    }
 
     fn catalog() -> Catalog {
         let yaml = r"
