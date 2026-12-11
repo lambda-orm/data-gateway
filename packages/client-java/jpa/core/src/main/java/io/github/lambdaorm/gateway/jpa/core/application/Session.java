@@ -42,6 +42,10 @@ public final class Session {
 	private final PersistenceContext context = new PersistenceContext();
 	private Scope scope;
 	private boolean open = true;
+	/** closed while its transaction was active: the transaction goes on until it ends */
+	private boolean closing;
+	/** the commit of a session closed while its transaction was active is running */
+	private boolean completing;
 	private boolean active;
 	private boolean rollbackOnly;
 	private Integer timeout;
@@ -69,7 +73,7 @@ public final class Session {
 	}
 
 	private void check() {
-		if (!open) throw new PersistenceError(Kind.STATE, "the session is closed");
+		if (!open && !completing) throw new PersistenceError(Kind.STATE, "the session is closed");
 	}
 
 	// ---- reading
@@ -1081,12 +1085,13 @@ public final class Session {
 	 * @throws PersistenceError of kind ROLLBACK when it fails: nothing was written, and nothing is managed any more
 	 */
 	public void commit() {
-		check();
+		checkTransaction();
 		if (!active) throw new PersistenceError(Kind.STATE, "the transaction is not active");
 		if (rollbackOnly) {
 			rollback();
 			throw new PersistenceError(Kind.ROLLBACK, "the transaction was marked for rollback");
 		}
+		completing = closing;
 		try {
 			write();
 		} catch (PersistenceError e) {
@@ -1098,16 +1103,24 @@ public final class Session {
 			throw new PersistenceError(Kind.ROLLBACK, "the commit failed, nothing was written: " + e, 0, e);
 		} finally {
 			active = false;
+			completing = false;
+			if (closing) closed();
 		}
 	}
 
 	/** Ends the transaction without writing: nothing is managed any more */
 	public void rollback() {
-		check();
+		checkTransaction();
 		if (!active) throw new PersistenceError(Kind.STATE, "the transaction is not active");
 		active = false;
 		rollbackOnly = false;
 		context.clear();
+		if (closing) closed();
+	}
+
+	/** The transaction of a session closed while it was active goes on until it ends (§7.9.1) */
+	private void checkTransaction() {
+		if (!open && !closing) throw new PersistenceError(Kind.STATE, "the session is closed");
 	}
 
 	/** Marks the transaction: its commit is a rollback */
@@ -1757,6 +1770,16 @@ public final class Session {
 	public void close() {
 		check();
 		open = false;
+		// with a transaction active, the context stays managed until it ends (§7.9.1)
+		if (active) {
+			closing = true;
+			return;
+		}
+		closed();
+	}
+
+	private void closed() {
+		closing = false;
 		context.clear();
 		factory.closed(this);
 	}

@@ -3,7 +3,7 @@
 The TCK of Jakarta Persistence 3.2.1 (Java SE, `RESOURCE_LOCAL`) on the provider of the λORM Data Gateway, by
 `jpa/tck/tck.sh`: a measure, not the criterion (§11 of the analysis). Excluded: the exclude list of the TCK.
 
-**1043 of 2130 pass (48%)**; 1087 fail, 1 skipped, 3 excluded.
+**1095 of 2130 pass (51%)**; 1035 fail, 1 skipped, 3 excluded.
 
 | Area | Passed | Failed | Skipped |
 | --- | ---: | ---: | ---: |
@@ -41,7 +41,7 @@ The TCK of Jakarta Persistence 3.2.1 (Java SE, `RESOURCE_LOCAL`) on the provider
 | `jpa22.se` | 1 | 1 | 0 |
 | `se.cache` | 5 | 6 | 0 |
 | `se.descriptor` | 0 | 1 | 0 |
-| `se.entityManager` | 32 | 69 | 0 |
+| `se.entityManager` | 84 | 17 | 0 |
 | `se.entityManagerFactory` | 2 | 0 | 1 |
 | `se.pluggability` | 15 | 0 | 0 |
 | `se.resource_local` | 17 | 0 | 0 |
@@ -64,7 +64,6 @@ The TCK of Jakarta Persistence 3.2.1 (Java SE, `RESOURCE_LOCAL`) on the provider
 | 4 | persistBasicTest3 failed | `ee.jakarta.tck.persistence.core.entitytest.biginteger.Client#persistBasicTest3` |
 | 4 | RuntimeException: Expecting result list: [ListenerA, ListenerB, ListenerC]  , actual: [ListenerC, ListenerB] | `ee.jakarta.tck.persistence.core.callback.listeneroverride.Client#prePersistMultiCascadeTest` |
 | 4 | RuntimeException: Expecting result list: [ListenerA, ListenerB, ListenerC]  , actual: [ListenerB, ListenerC] | `ee.jakarta.tck.persistence.core.callback.listener.Client#prePersistMultiCascadeTest` |
-| 4 | the session is closed | `ee.jakarta.tck.persistence.se.entityManager.Client#queryMethodsAfterClose1Test` |
 | 3 | test_subquery_ALL_EQ failed | `ee.jakarta.tck.persistence.core.query.language.Client1#test_subquery_ALL_EQ` |
 | 3 | test_subquery_ALL_GT failed | `ee.jakarta.tck.persistence.core.query.language.Client1#test_subquery_ALL_GT` |
 | 3 | test_subquery_ALL_LT failed | `ee.jakarta.tck.persistence.core.query.language.Client1#test_subquery_ALL_LT` |
@@ -91,6 +90,7 @@ The TCK of Jakarta Persistence 3.2.1 (Java SE, `RESOURCE_LOCAL`) on the provider
 | 3 | test_subquery_like failed | `ee.jakarta.tck.persistence.core.query.language.Client1#test_subquery_like` |
 | 3 | test_subquery_ALL_NOTEQ failed | `ee.jakarta.tck.persistence.core.query.language.Client1#test_subquery_ALL_NOTEQ` |
 | 3 | ERROR: function mod(unknown, unknown) is not unique SOURCE: default ENTITY: product_table QUERY: "SELECT p.id AS \"id\", p.name AS \"name\", p.price AS \"price\", p.quantity AS \"q | `ee.jakarta.tck.persistence.core.criteriaapi.CriteriaBuilder.Client5#modIntExpTest` |
+| 3 | test_locateHavingClause failed | `ee.jakarta.tck.persistence.core.query.language.Client2#test_locateHavingClause` |
 
 ## What blocks the association of the classes
 

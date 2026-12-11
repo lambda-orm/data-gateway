@@ -27,39 +27,46 @@ final class GatewayQuery32<X> extends GatewayQuery<X> {
 
 	@Override
 	public X getSingleResultOrNull() {
+		open();
 		return singleResultOrNull();
 	}
 
 	@Override
 	public TypedQuery<X> setCacheRetrieveMode(CacheRetrieveMode cacheRetrieveMode) {
+		open();
 		this.retrieve = cacheRetrieveMode;
 		return this;
 	}
 
 	@Override
 	public TypedQuery<X> setCacheStoreMode(CacheStoreMode cacheStoreMode) {
+		open();
 		this.store = cacheStoreMode;
 		return this;
 	}
 
 	@Override
 	public CacheRetrieveMode getCacheRetrieveMode() {
+		open();
 		return retrieve;
 	}
 
 	@Override
 	public CacheStoreMode getCacheStoreMode() {
+		open();
 		return store;
 	}
 
 	@Override
 	public TypedQuery<X> setTimeout(Integer timeout) {
+		open();
 		this.timeout = timeout;
 		return this;
 	}
 
 	@Override
 	public Integer getTimeout() {
+		open();
 		return timeout;
 	}
 }

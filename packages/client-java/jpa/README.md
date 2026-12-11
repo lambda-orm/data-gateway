@@ -210,6 +210,8 @@ What the provider maps (field access):
 - **A runtime exception of an `EntityManager` marks the active transaction for rollback** (but a
   `LockTimeoutException`), and one of a query too (but a `NoResultException`, `NonUniqueResultException`,
   `QueryTimeoutException` or `LockTimeoutException`), as §3.1.1 says.
+- **`close()`**: with a transaction active, the transaction goes on until its `commit` or `rollback` (§7.9.1); after
+  it, the methods of the `EntityManager` and of its queries throw an `IllegalStateException`.
 
 **Property access** (the annotations on the getters: the access of the class where its `@Id` is, or `@Access`; a getter
 with `@Access(PROPERTY)` in a class of field access): an attribute is read and written by its getter and setter (their

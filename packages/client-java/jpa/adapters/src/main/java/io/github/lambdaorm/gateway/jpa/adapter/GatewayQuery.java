@@ -154,6 +154,7 @@ public class GatewayQuery<X> implements TypedQuery<X> {
 	@Override
 	@SuppressWarnings("unchecked")
 	public List<X> getResultList() {
+		open();
 		List<Object> rows = run(first, max == Integer.MAX_VALUE ? -1 : max);
 		List<X> out = new ArrayList<>(rows.size());
 		for (Object row : rows) out.add((X) shape(row));
@@ -202,6 +203,7 @@ public class GatewayQuery<X> implements TypedQuery<X> {
 	@Override
 	@SuppressWarnings("unchecked")
 	public X getSingleResult() {
+		open();
 		List<Object> rows = run(first, max == Integer.MAX_VALUE ? 2 : Math.min(max, 2));
 		if (rows.isEmpty()) throw new NoResultException("the query has no result: " + text);
 		if (rows.size() > 1) throw new NonUniqueResultException("the query has more than one result: " + text);
@@ -221,6 +223,7 @@ public class GatewayQuery<X> implements TypedQuery<X> {
 
 	@Override
 	public int executeUpdate() {
+		open();
 		if (plan == null) {
 			if (!session.active()) throw new jakarta.persistence.TransactionRequiredException("executeUpdate needs a transaction");
 			List<Object> r = JakartaErrors.call(session, true, () -> session.nativeQuery(text, null, values, 0, -1, null));
@@ -234,6 +237,7 @@ public class GatewayQuery<X> implements TypedQuery<X> {
 
 	@Override
 	public TypedQuery<X> setMaxResults(int maxResult) {
+		open();
 		if (maxResult < 0) throw new IllegalArgumentException("maxResults < 0");
 		this.max = maxResult;
 		return this;
@@ -241,11 +245,13 @@ public class GatewayQuery<X> implements TypedQuery<X> {
 
 	@Override
 	public int getMaxResults() {
+		open();
 		return max;
 	}
 
 	@Override
 	public TypedQuery<X> setFirstResult(int startPosition) {
+		open();
 		if (startPosition < 0) throw new IllegalArgumentException("firstResult < 0");
 		this.first = startPosition;
 		return this;
@@ -253,6 +259,7 @@ public class GatewayQuery<X> implements TypedQuery<X> {
 
 	@Override
 	public int getFirstResult() {
+		open();
 		return first;
 	}
 
@@ -260,28 +267,33 @@ public class GatewayQuery<X> implements TypedQuery<X> {
 
 	@Override
 	public TypedQuery<X> setHint(String hintName, Object value) {
+		open();
 		hints.put(hintName, value);
 		return this;
 	}
 
 	@Override
 	public Map<String, Object> getHints() {
+		open();
 		return Collections.unmodifiableMap(hints);
 	}
 
 	@Override
 	public TypedQuery<X> setFlushMode(FlushModeType flushMode) {
+		open();
 		this.flushMode = flushMode;
 		return this;
 	}
 
 	@Override
 	public FlushModeType getFlushMode() {
+		open();
 		return flushMode;
 	}
 
 	@Override
 	public TypedQuery<X> setLockMode(LockModeType lockMode) {
+		open();
 		if (plan == null || plan.kind() != QueryPlan.Kind.ENTITIES) throw new IllegalStateException("a lock mode is of a query of entities");
 		Unsupported.lock(lockMode);
 		this.lockMode = lockMode;
@@ -290,12 +302,14 @@ public class GatewayQuery<X> implements TypedQuery<X> {
 
 	@Override
 	public LockModeType getLockMode() {
+		open();
 		if (plan == null || plan.kind() != QueryPlan.Kind.ENTITIES) throw new IllegalStateException("a lock mode is of a query of entities");
 		return lockMode == null ? LockModeType.NONE : lockMode;
 	}
 
 	@Override
 	public <T> T unwrap(Class<T> cls) {
+		open();
 		if (cls.isInstance(this)) return cls.cast(this);
 		if (cls.isInstance(session)) return cls.cast(session);
 		if (plan != null && cls.isInstance(plan)) return cls.cast(plan);
@@ -315,48 +329,57 @@ public class GatewayQuery<X> implements TypedQuery<X> {
 
 	@Override
 	public TypedQuery<X> setParameter(String name, Object value) {
+		open();
 		values.put(key(name), value);
 		return this;
 	}
 
 	@Override
 	public TypedQuery<X> setParameter(int position, Object value) {
+		open();
 		values.put(key(String.valueOf(position)), value);
 		return this;
 	}
 
 	@Override
 	public <T> TypedQuery<X> setParameter(Parameter<T> param, T value) {
+		open();
 		return param.getName() != null ? setParameter(param.getName(), value) : setParameter(param.getPosition(), value);
 	}
 
 	@Override
 	public TypedQuery<X> setParameter(Parameter<Calendar> param, Calendar value, TemporalType temporalType) {
+		open();
 		return setParameter(param, value);
 	}
 
 	@Override
 	public TypedQuery<X> setParameter(Parameter<Date> param, Date value, TemporalType temporalType) {
+		open();
 		return setParameter(param, value);
 	}
 
 	@Override
 	public TypedQuery<X> setParameter(String name, Calendar value, TemporalType temporalType) {
+		open();
 		return setParameter(name, (Object) value);
 	}
 
 	@Override
 	public TypedQuery<X> setParameter(String name, Date value, TemporalType temporalType) {
+		open();
 		return setParameter(name, (Object) value);
 	}
 
 	@Override
 	public TypedQuery<X> setParameter(int position, Calendar value, TemporalType temporalType) {
+		open();
 		return setParameter(position, (Object) value);
 	}
 
 	@Override
 	public TypedQuery<X> setParameter(int position, Date value, TemporalType temporalType) {
+		open();
 		return setParameter(position, (Object) value);
 	}
 
@@ -385,6 +408,7 @@ public class GatewayQuery<X> implements TypedQuery<X> {
 
 	@Override
 	public Set<Parameter<?>> getParameters() {
+		open();
 		Set<Parameter<?>> set = new LinkedHashSet<>();
 		for (String name : plan == null ? declared : plan.parameters()) set.add(param(name));
 		return Collections.unmodifiableSet(set);
@@ -392,29 +416,34 @@ public class GatewayQuery<X> implements TypedQuery<X> {
 
 	@Override
 	public Parameter<?> getParameter(String name) {
+		open();
 		return param(key(name));
 	}
 
 	@Override
 	@SuppressWarnings("unchecked")
 	public <T> Parameter<T> getParameter(String name, Class<T> type) {
+		open();
 		key(name);
 		return new Param<>(name, null, type);
 	}
 
 	@Override
 	public Parameter<?> getParameter(int position) {
+		open();
 		return param(key(String.valueOf(position)));
 	}
 
 	@Override
 	public <T> Parameter<T> getParameter(int position, Class<T> type) {
+		open();
 		key(String.valueOf(position));
 		return new Param<>(null, position, type);
 	}
 
 	@Override
 	public boolean isBound(Parameter<?> param) {
+		open();
 		String name = param.getName() != null ? param.getName() : String.valueOf(param.getPosition());
 		return values.containsKey(plan == null ? key(name) : name);
 	}
@@ -422,6 +451,7 @@ public class GatewayQuery<X> implements TypedQuery<X> {
 	@Override
 	@SuppressWarnings("unchecked")
 	public <T> T getParameterValue(Parameter<T> param) {
+		open();
 		String name = param.getName() != null ? param.getName() : String.valueOf(param.getPosition());
 		if (!values.containsKey(key(name))) throw new IllegalStateException("the parameter " + name + " has no value");
 		return (T) values.get(key(name));
@@ -429,12 +459,14 @@ public class GatewayQuery<X> implements TypedQuery<X> {
 
 	@Override
 	public Object getParameterValue(String name) {
+		open();
 		if (!values.containsKey(key(name))) throw new IllegalStateException("the parameter " + name + " has no value");
 		return values.get(name);
 	}
 
 	@Override
 	public Object getParameterValue(int position) {
+		open();
 		return getParameterValue(String.valueOf(position));
 	}
 
@@ -508,5 +540,10 @@ public class GatewayQuery<X> implements TypedQuery<X> {
 		public String getAlias() {
 			return alias;
 		}
+	}
+
+	/** A query of a closed EntityManager: an IllegalStateException (§3.11) */
+	protected void open() {
+		if (!session.isOpen()) throw new IllegalStateException("the EntityManager of the query is closed");
 	}
 }

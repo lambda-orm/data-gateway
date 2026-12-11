@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- `close()` with a transaction active: the transaction goes on until it ends (§7.9.1); the methods of a closed
+  `EntityManager` (`getCriteriaBuilder`, `getMetamodel`…) and of its queries throw an `IllegalStateException`.
 - `lambdaorm.gateway.validation=lenient`: a class whose entity is not in the domain is left out (not an error at the
   start), and using it fails with why; `strict`, by default, as before.
 - A runtime exception of an `EntityManager` (but a `LockTimeoutException`) or of a query (but a `NoResult`,

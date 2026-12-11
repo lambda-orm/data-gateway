@@ -246,6 +246,7 @@ public final class GatewayEntityManager implements EntityManager {
 
 	@Override
 	public boolean isJoinedToTransaction() {
+		check();
 		return session.active();
 	}
 
@@ -294,6 +295,7 @@ public final class GatewayEntityManager implements EntityManager {
 
 	@Override
 	public void setProperty(String propertyName, Object value) {
+		check();
 		properties.put(propertyName, value);
 		session.scope(factory.unit().scope(properties));
 	}
@@ -535,16 +537,19 @@ public final class GatewayEntityManager implements EntityManager {
 
 	@Override
 	public EntityManagerFactory getEntityManagerFactory() {
+		check();
 		return factory;
 	}
 
 	@Override
 	public CriteriaBuilder getCriteriaBuilder() {
+		check();
 		return factory.getCriteriaBuilder();
 	}
 
 	@Override
 	public Metamodel getMetamodel() {
+		check();
 		return factory.getMetamodel();
 	}
 
