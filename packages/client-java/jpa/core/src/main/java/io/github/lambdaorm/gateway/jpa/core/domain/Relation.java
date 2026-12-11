@@ -19,6 +19,26 @@ public final class Relation {
 	private final Class<?> targetType;
 	private EntityType target;
 	private Relation inverse;
+	private Link link;
+	private final String mappedBy;
+	private final String linkEntity;
+
+	/**
+	 * How a many-to-many is in the domain: an entity of links E with a relation to each side; A has the list of its
+	 * links ({@code A.list}), each link its entity of B ({@code E.to}).
+	 *
+	 * @param entity the entity of links (E)
+	 * @param list the relation of A to its links
+	 * @param to the relation of a link to its entity of B
+	 * @param ownerKeys the properties of E with the key of A
+	 * @param ownerProperties the properties of A they take, in order
+	 * @param targetKeys the properties of E with the key of B
+	 * @param targetProperties the properties of B they take, in order
+	 * @param owner this side writes the links (the other one has mappedBy)
+	 */
+	public record Link(String entity, String list, String to, List<String> ownerKeys, List<String> ownerProperties, List<String> targetKeys,
+		List<String> targetProperties, boolean owner) {
+	}
 	private final List<String> from;
 	private final List<String> to;
 	private final boolean eager;
@@ -27,6 +47,18 @@ public final class Relation {
 
 	Relation(Accessor access, String name, boolean many, Class<?> targetType, List<String> from, List<String> to, boolean eager, Set<Cascade> cascade,
 		boolean orphanRemoval) {
+		this(access, name, many, targetType, from, to, eager, cascade, orphanRemoval, null, null);
+	}
+
+	/** A many-to-many: its link is found when the model has every class */
+	Relation(Accessor access, String name, Class<?> targetType, boolean eager, Set<Cascade> cascade, String mappedBy, String linkEntity) {
+		this(access, name, true, targetType, List.of(), List.of(), eager, cascade, false, mappedBy, linkEntity == null ? "" : linkEntity);
+	}
+
+	private Relation(Accessor access, String name, boolean many, Class<?> targetType, List<String> from, List<String> to, boolean eager,
+		Set<Cascade> cascade, boolean orphanRemoval, String mappedBy, String linkEntity) {
+		this.mappedBy = mappedBy;
+		this.linkEntity = linkEntity;
 		this.access = access;
 		this.name = name;
 		this.many = many;
@@ -66,6 +98,29 @@ public final class Relation {
 	 */
 	public Relation inverse() {
 		return inverse;
+	}
+
+	/** @return for a many-to-many: how it is in the domain; null for the others */
+	public Link link() {
+		return link;
+	}
+
+	void link(Link link) {
+		this.link = link;
+	}
+
+	/** @return it is a many-to-many (its link is known once the model is made) */
+	boolean manyToMany() {
+		return linkEntity != null;
+	}
+
+	String mappedBy() {
+		return mappedBy;
+	}
+
+	/** @return the entity of links it names, or empty */
+	String linkEntity() {
+		return linkEntity;
 	}
 
 	/** @return the entity of the other side */

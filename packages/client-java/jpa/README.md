@@ -124,8 +124,12 @@ What the provider maps (field access):
 - **Relations**: `@OneToMany`, `@ManyToOne`, `@OneToOne` on relations of λORM, of one property or of several (a
   composite key), with their `cascade`, `orphanRemoval` and `fetch`; when a list is read, the relation of each of its
   entities back to the owner points to it. `@Transient`.
+- **`@ManyToMany`** on the entity of links of the domain (an `intermediate`, as `introspect` creates them; the one of
+  `@JoinTable(name)` when there are several): read through it (`include` of its links and the entity of each), and
+  the side without `mappedBy` writes its links in the script, the inserts after those of both sides (with the ids they
+  generate) and the deletes by the row of each link (all of them, by the key, when the entity is removed).
 
-Not yet: `@ManyToMany` (map the entity of the link), `@ElementCollection`, `@MapsId`, inheritance, `@Version`.
+Not yet: `@ElementCollection`, `@MapsId`, inheritance, `@Version`.
 
 ## The EntityManager
 

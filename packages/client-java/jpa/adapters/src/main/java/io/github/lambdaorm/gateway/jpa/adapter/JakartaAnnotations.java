@@ -22,6 +22,7 @@ import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.Id;
 import jakarta.persistence.IdClass;
+import jakarta.persistence.JoinTable;
 import jakarta.persistence.ManyToMany;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.MapsId;
@@ -99,7 +100,12 @@ public final class JakartaAnnotations implements EntityMetadata {
 		for (Field f : persistent(type)) {
 			String at = in + f.getName() + ": ";
 			if (f.isAnnotationPresent(ManyToMany.class)) {
-				problems.add(at + "@ManyToMany is not supported yet: map the entity of the link, with two @ManyToOne");
+				ManyToMany m = f.getAnnotation(ManyToMany.class);
+				JoinTable join = f.getAnnotation(JoinTable.class);
+				if (!Collection.class.isAssignableFrom(f.getType())) problems.add(at + "@ManyToMany needs a List, a Set or a Collection");
+				fields.add(FieldDescriptor.manyToMany(f, nameOf(f), m.targetEntity() != void.class ? m.targetEntity() : elementOf(f),
+					m.fetch() == FetchType.EAGER, cascade(m.cascade()), m.mappedBy().isEmpty() ? null : m.mappedBy(),
+					join == null || join.name().isEmpty() ? null : join.name()));
 			} else if (f.isAnnotationPresent(ElementCollection.class)) {
 				problems.add(at + "@ElementCollection is not supported yet");
 			} else if (f.isAnnotationPresent(MapsId.class)) {

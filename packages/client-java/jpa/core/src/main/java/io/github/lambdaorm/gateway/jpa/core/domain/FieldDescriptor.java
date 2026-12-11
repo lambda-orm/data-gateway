@@ -24,9 +24,12 @@ import java.util.Set;
  * @param fields for an embedded value: the persistent fields of its class
  * @param overrides for an embedded value: the property of a field inside it, by its path ({@code street},
  *     {@code geo.lat}) ({@code @AttributeOverride})
+ * @param mappedBy for a many-to-many: the field of the other side that owns it, or null (this side owns it)
+ * @param link for a many-to-many: the entity of λORM of its links ({@code @JoinTable(name)}), or null (the one the
+ *     domain has between the two)
  */
 public record FieldDescriptor(Field field, String name, FieldKind kind, String generation, ValueType value, Class<?> target, boolean eager,
-	Set<Cascade> cascade, boolean orphanRemoval, List<FieldDescriptor> fields, Map<String, String> overrides) {
+	Set<Cascade> cascade, boolean orphanRemoval, List<FieldDescriptor> fields, Map<String, String> overrides, String mappedBy, String link) {
 	/** What a field is */
 	public enum FieldKind {
 		/** a part of the id: the id, or one of the fields of an {@code @IdClass} */
@@ -39,7 +42,9 @@ public record FieldDescriptor(Field field, String name, FieldKind kind, String g
 		/** a relation to one entity: @ManyToOne, @OneToOne */
 		ONE,
 		/** a relation to a list of entities: @OneToMany */
-		MANY
+		MANY,
+		/** a list of entities through an entity of links: @ManyToMany */
+		MANY_TO_MANY
 	}
 
 	/**
@@ -49,7 +54,7 @@ public record FieldDescriptor(Field field, String name, FieldKind kind, String g
 	 * @return a basic field
 	 */
 	public static FieldDescriptor basic(Field field, String name, ValueType value) {
-		return new FieldDescriptor(field, name, FieldKind.BASIC, null, value, null, false, Set.of(), false, List.of(), Map.of());
+		return new FieldDescriptor(field, name, FieldKind.BASIC, null, value, null, false, Set.of(), false, List.of(), Map.of(), null, null);
 	}
 
 	/**
@@ -60,7 +65,7 @@ public record FieldDescriptor(Field field, String name, FieldKind kind, String g
 	 * @return an id (or a part of one)
 	 */
 	public static FieldDescriptor id(Field field, String name, String generation, ValueType value) {
-		return new FieldDescriptor(field, name, FieldKind.ID, generation, value, null, false, Set.of(), false, List.of(), Map.of());
+		return new FieldDescriptor(field, name, FieldKind.ID, generation, value, null, false, Set.of(), false, List.of(), Map.of(), null, null);
 	}
 
 	/**
@@ -73,7 +78,7 @@ public record FieldDescriptor(Field field, String name, FieldKind kind, String g
 	 */
 	public static FieldDescriptor embedded(Field field, String name, boolean id, List<FieldDescriptor> fields, Map<String, String> overrides) {
 		return new FieldDescriptor(field, name, id ? FieldKind.EMBEDDED_ID : FieldKind.EMBEDDED, null, null, field.getType(), false, Set.of(), false,
-			List.copyOf(fields), Map.copyOf(overrides));
+			List.copyOf(fields), Map.copyOf(overrides), null, null);
 	}
 
 	/**
@@ -89,6 +94,22 @@ public record FieldDescriptor(Field field, String name, FieldKind kind, String g
 	public static FieldDescriptor relation(Field field, String name, boolean many, Class<?> target, boolean eager, Set<Cascade> cascade,
 		boolean orphanRemoval) {
 		return new FieldDescriptor(field, name, many ? FieldKind.MANY : FieldKind.ONE, null, null, target, eager, Set.copyOf(cascade), orphanRemoval,
-			List.of(), Map.of());
+			List.of(), Map.of(), null, null);
+	}
+
+	/**
+	 * @param field the field
+	 * @param name its name (for {@code isLoaded})
+	 * @param target the entity class of the other side
+	 * @param eager read with the entity
+	 * @param cascade the operations it cascades
+	 * @param mappedBy the field of the other side that owns it, or null
+	 * @param link the entity of its links, or null
+	 * @return a many-to-many
+	 */
+	public static FieldDescriptor manyToMany(Field field, String name, Class<?> target, boolean eager, Set<Cascade> cascade, String mappedBy,
+		String link) {
+		return new FieldDescriptor(field, name, FieldKind.MANY_TO_MANY, null, null, target, eager, Set.copyOf(cascade), false, List.of(), Map.of(),
+			mappedBy, link);
 	}
 }

@@ -18,6 +18,7 @@ import io.github.lambdaorm.gateway.jpa.core.domain.PersistenceError;
 import io.github.lambdaorm.gateway.jpa.core.domain.Scope;
 import io.github.lambdaorm.gateway.jpa.core.domain.Values;
 import jakarta.persistence.AttributeConverter;
+import jakarta.persistence.CascadeType;
 import jakarta.persistence.AttributeOverride;
 import jakarta.persistence.AttributeOverrides;
 import jakarta.persistence.Column;
@@ -27,10 +28,12 @@ import jakarta.persistence.Embeddable;
 import jakarta.persistence.Embedded;
 import jakarta.persistence.EmbeddedId;
 import jakarta.persistence.Entity;
+import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.IdClass;
+import jakarta.persistence.ManyToMany;
 import jakarta.persistence.ManyToOne;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -169,6 +172,26 @@ class MappingTest {
 		OrderLine line;
 	}
 
+	@Entity(name = "Products")
+	public static class Product {
+		@Id
+		@GeneratedValue
+		Long id;
+		String name;
+		@ManyToMany(cascade = CascadeType.PERSIST)
+		List<Category> categories = new ArrayList<>();
+	}
+
+	@Entity(name = "Categories")
+	public static class Category {
+		@Id
+		@GeneratedValue
+		Long id;
+		String name;
+		@ManyToMany(mappedBy = "categories", fetch = FetchType.EAGER)
+		List<Product> products = new ArrayList<>();
+	}
+
 	static final String DOMAIN = """
 		[{"name":"Customers","primaryKey":["id"],"properties":[{"name":"id","type":"uuid"},{"name":"name"},{"name":"status"},{"name":"sku"},
 		   {"name":"vip"},{"name":"addressStreet"},{"name":"addressCity"},{"name":"addressGeoLat","type":"number"},
@@ -179,7 +202,15 @@ class MappingTest {
 		  "relations":[{"name":"shipments","type":"manyToOne","from":["orderId","lineNo"],"entity":"Shipments","to":["orderId","lineNo"]}]},
 		 {"name":"Shipments","primaryKey":["orderId","lineNo","seq"],"properties":[{"name":"orderId","type":"integer"},
 		   {"name":"lineNo","type":"integer"},{"name":"seq","type":"integer"},{"name":"carrier"}],
-		  "relations":[{"name":"line","from":["orderId","lineNo"],"entity":"OrderLines","to":["orderId","lineNo"]}]}]
+		  "relations":[{"name":"line","from":["orderId","lineNo"],"entity":"OrderLines","to":["orderId","lineNo"]}]},
+		 {"name":"Products","primaryKey":["id"],"properties":[{"name":"id","autoIncrement":true},{"name":"name"}],
+		  "relations":[{"name":"productCategories","type":"manyToOne","from":"id","entity":"ProductCategories","to":"productId"}]},
+		 {"name":"Categories","primaryKey":["id"],"properties":[{"name":"id","autoIncrement":true},{"name":"name"}],
+		  "relations":[{"name":"productCategories","type":"manyToOne","from":"id","entity":"ProductCategories","to":"categoryId"}]},
+		 {"name":"ProductCategories","intermediate":true,"primaryKey":["id"],
+		  "properties":[{"name":"id","autoIncrement":true},{"name":"productId"},{"name":"categoryId"}],
+		  "relations":[{"name":"product","from":"productId","entity":"Products","to":"id"},
+		   {"name":"category","from":"categoryId","entity":"Categories","to":"id"}]}]
 		""";
 
 	/** A gateway in memory: what it was asked, and the answers in order */
@@ -226,7 +257,8 @@ class MappingTest {
 	final Memory gateway = new Memory(DOMAIN);
 
 	Session session() {
-		List<Class<?>> classes = List.of(Customer.class, Address.class, SkuConverter.class, OrderLine.class, Shipment.class);
+		List<Class<?>> classes = List.of(Customer.class, Address.class, SkuConverter.class, OrderLine.class, Shipment.class, Product.class,
+			Category.class);
 		return SessionFactory.create(gateway, new JakartaAnnotations(classes), classes, Scope.none()).open();
 	}
 
@@ -346,5 +378,46 @@ class MappingTest {
 		PersistenceError e = assertThrows(PersistenceError.class,
 			() -> SessionFactory.create(wrong, new JakartaAnnotations(classes), classes, Scope.none()));
 		assertTrue(e.getMessage().contains("billLat"), e.getMessage());
+	}
+
+	@Test
+	void aManyToManyWritesItsLinksAfterBothSides() {
+		Session s = session();
+		Product tea = new Product();
+		tea.name = "tea";
+		Category drinks = new Category();
+		drinks.name = "drinks";
+		tea.categories.add(drinks);
+		s.begin();
+		s.persist(tea);
+		gateway.answers.add("[{\"id\":1,\"name\":\"tea\"},{\"id\":5,\"name\":\"drinks\"},{\"id\":9,\"productId\":1,\"categoryId\":5}]");
+		s.commit();
+		String script = gateway.asked.get(0);
+		assertTrue(script.contains("r0 = orm.execute(\"Products.insert()\", w0)"), script);
+		assertTrue(script.contains("r1 = orm.execute(\"Categories.insert()\", w1)"), script);
+		assertTrue(script.contains("w2.productId = r0.id;"), script);
+		assertTrue(script.contains("w2.categoryId = r1.id;"), script);
+		assertTrue(script.contains("r2 = orm.execute(\"ProductCategories.insert()\", w2)"), script);
+		// taken out: the delete of its link, by the row of the link the insert gave
+		s.begin();
+		tea.categories.clear();
+		gateway.answers.add("[1]");
+		s.commit();
+		assertTrue(gateway.asked.get(1).contains("ProductCategories.delete()"), gateway.asked.get(1));
+		assertEquals(9, gateway.data.get(1).get("w0").get("id").asInt());
+	}
+
+	@Test
+	void theInverseSideOfAManyToManyIsReadNotWritten() {
+		gateway.answers.add("[{\"id\":5,\"name\":\"drinks\",\"productCategories\":[{\"id\":9,\"productId\":1,\"categoryId\":5,"
+			+ "\"product\":{\"id\":1,\"name\":\"tea\"}}]}]");
+		Session s = session();
+		Category drinks = s.find(Category.class, 5L);
+		assertEquals("Categories.filter(p => p.id == key).include(p => p.productCategories.include(p1 => p1.product))", gateway.asked.get(0));
+		assertEquals("tea", drinks.products.get(0).name);
+		s.begin();
+		drinks.products.clear();
+		s.commit();
+		assertEquals(1, gateway.asked.size(), "mappedBy: the other side writes the links");
 	}
 }

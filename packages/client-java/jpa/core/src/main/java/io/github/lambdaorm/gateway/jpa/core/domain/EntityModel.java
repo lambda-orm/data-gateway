@@ -45,6 +45,10 @@ public final class EntityModel {
 					errors.add(r + ": " + r.targetType().getName() + " is not an entity of the persistence unit");
 					continue;
 				}
+				if (r.manyToMany()) {
+					link(type, r, target, entities, errors);
+					continue;
+				}
 				String entity = entities.get(type.name()).relations().get(r.name()).entity();
 				if (!target.name().equals(entity)) {
 					errors.add(r + ": the relation " + r.name() + " of " + type.name() + " is of the entity " + entity + ", not of " + target.name());
@@ -53,7 +57,7 @@ public final class EntityModel {
 		}
 		for (EntityType type : model.byType.values()) {
 			for (Relation r : type.relations()) {
-				if (!r.many() || r.target() == null) continue;
+				if (!r.many() || r.target() == null || r.manyToMany()) continue;
 				for (Relation back : r.target().relations()) {
 					if (!back.many() && back.targetType().isAssignableFrom(type.type()) && back.from().equals(r.to()) && back.to().equals(r.from())) {
 						r.inverse(back);
@@ -144,7 +148,7 @@ public final class EntityModel {
 							embeddedId = true;
 						}
 					}
-					case ONE, MANY -> {
+					case ONE, MANY, MANY_TO_MANY -> {
 						// after: the relations need the type
 					}
 				}
@@ -176,6 +180,14 @@ public final class EntityModel {
 			new ArrayList<>(domain.properties().keySet()));
 		type.attributes().addAll(attributes);
 		for (FieldDescriptor f : d.fields()) {
+			if (f.kind() == FieldKind.MANY_TO_MANY) {
+				if (f.target() == null) {
+					errors.add(where + "." + f.field().getName() + ": the class of the entities of the relation is not known (List<…> or targetEntity)");
+				} else {
+					type.relations().add(new Relation(Accessor.of(f.field()), f.name(), f.target(), f.eager(), f.cascade(), f.mappedBy(), f.link()));
+				}
+				continue;
+			}
 			if (f.kind() != FieldKind.ONE && f.kind() != FieldKind.MANY) continue;
 			String at = where + "." + f.field().getName();
 			try {
@@ -185,6 +197,67 @@ public final class EntityModel {
 			}
 		}
 		return type;
+	}
+
+	/**
+	 * The entity of links of a many-to-many between A and B: one with a relation to one A and one to one B (the one of
+	 * {@code @JoinTable(name)}, else the only one, an intermediate first), and the list of A to it (λORM completes it).
+	 * The side with mappedBy takes the relations the other way.
+	 */
+	private static void link(EntityType a, Relation r, EntityType b, Map<String, DomainEntity> entities, List<String> errors) {
+		String at = r + ": @ManyToMany";
+		List<DomainEntity> candidates = new ArrayList<>();
+		for (DomainEntity e : entities.values()) {
+			if (!r.linkEntity().isEmpty() && !e.name().equals(r.linkEntity())) continue;
+			if (toOne(e, a.name()).isEmpty() || toOne(e, b.name()).isEmpty()) continue;
+			candidates.add(e);
+		}
+		if (candidates.size() > 1) {
+			List<DomainEntity> intermediate = candidates.stream().filter(DomainEntity::intermediate).toList();
+			if (!intermediate.isEmpty()) candidates = intermediate;
+		}
+		if (candidates.size() != 1) {
+			errors.add(at + (candidates.isEmpty() ? ": the domain has no entity of links between " + a.name() + " and " + b.name()
+				: ": several entities of links between " + a.name() + " and " + b.name() + " (" + String.join(", ", candidates.stream().map(DomainEntity::name).toList())
+					+ "): @JoinTable(name = \"…\") names one"));
+			return;
+		}
+		DomainEntity e = candidates.get(0);
+		List<DomainRelation> toA = toOne(e, a.name());
+		List<DomainRelation> toB = toOne(e, b.name());
+		DomainRelation ra;
+		DomainRelation rb;
+		if (a.name().equals(b.name())) {
+			// to itself: the owner takes the first relation as its own, the other side the second one
+			if (toA.size() < 2) {
+				errors.add(at + ": " + e.name() + " needs two relations to " + a.name());
+				return;
+			}
+			boolean owner = r.mappedBy() == null;
+			ra = toA.get(owner ? 0 : 1);
+			rb = toA.get(owner ? 1 : 0);
+		} else {
+			if (toA.size() != 1 || toB.size() != 1) {
+				errors.add(at + ": " + e.name() + " has several relations to " + a.name() + " or to " + b.name());
+				return;
+			}
+			ra = toA.get(0);
+			rb = toB.get(0);
+		}
+		DomainRelation list = null;
+		for (DomainRelation x : entities.get(a.name()).relations().values()) {
+			if (x.many() && x.entity().equals(e.name()) && x.from().equals(ra.to()) && x.to().equals(ra.from())) list = x;
+		}
+		if (list == null) {
+			errors.add(at + ": " + a.name() + " has no relation to the list of its " + e.name());
+			return;
+		}
+		r.link(new Relation.Link(e.name(), list.name(), rb.name(), ra.from(), ra.to(), rb.from(), rb.to(), r.mappedBy() == null));
+	}
+
+	/** The relations to one of an entity to another one */
+	private static List<DomainRelation> toOne(DomainEntity e, String other) {
+		return e.relations().values().stream().filter(x -> !x.many() && x.entity().equals(other) && !x.from().isEmpty()).toList();
 	}
 
 	private static Attribute basic(FieldDescriptor f, DomainEntity domain, String at, List<String> errors) {

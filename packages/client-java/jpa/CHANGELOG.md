@@ -15,6 +15,9 @@
 - `@GeneratedValue`: `UUID` (and `AUTO` of a `UUID`) given by the provider at `persist`; `SEQUENCE`, `TABLE` and `AUTO`
   are the `autoIncrement` of λORM, as `IDENTITY`.
 - When a list is read, the relation to one of its entities back to the owner points to it (the inverse side).
+- `@ManyToMany` on the entity of links of the domain (`@JoinTable(name)` names it when there are several): read with
+  its links, written by the side without `mappedBy` (its links inserted after both sides, deleted by their rows, or by
+  the key of a removed entity).
 
 ## 0.1.0 (2026-12-11)
 
