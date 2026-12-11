@@ -37,8 +37,14 @@ import java.util.Set;
 final class JpqlPlanner {
 	private static final JsonNodeFactory NODES = JsonNodeFactory.instance;
 
-	/** A variable of JPQL: its entity, its path in λORM, the relation it is reached by (null for the root) */
-	private record Alias(EntityType type, String prefix, Relation via) {
+	/**
+	 * A variable of JPQL: its entity, its path in λORM, the relation it is reached by (null for the root), the path and
+	 * the entity that have that relation (its key is there), and whether it is of a LEFT JOIN (or of a join from one)
+	 */
+	private record Alias(EntityType type, String prefix, Relation via, String owner, EntityType ownerType, boolean outer) {
+		Alias(EntityType type, String prefix, Relation via) {
+			this(type, prefix, via, null, null, false);
+		}
 	}
 
 	/**
@@ -58,6 +64,13 @@ final class JpqlPlanner {
 	private final List<Binding> bindings = new ArrayList<>();
 	private final Set<String> parameters = new LinkedHashSet<>();
 	private final Set<Relation> fetched = new LinkedHashSet<>();
+	/**
+	 * A path is in a condition of WHERE that rejects nulls (a comparison, LIKE, IN, BETWEEN) joined to the others by AND:
+	 * there a LEFT JOIN and an inner join give the same rows
+	 */
+	private boolean rejectsNulls;
+	/** the paths of the joins are being resolved */
+	private boolean joining;
 	private final Map<String, Text> itemAliases = new LinkedHashMap<>();
 	private String rootVariable;
 
@@ -100,12 +113,19 @@ final class JpqlPlanner {
 	}
 
 	private void joins(List<Jpql.Join> joins) {
+		joining = true;
+		try {
+			joinAll(joins);
+		} finally {
+			joining = false;
+		}
+	}
+
+	private void joinAll(List<Jpql.Join> joins) {
 		for (Jpql.Join j : joins) {
 			Resolved r = resolve(j.path());
 			if (r == null || r.entity() == null && r.value() == null) throw error(j.path() + " is not a relation to join");
-			if (j.left() && !j.fetch()) {
-				throw unsupported("LEFT JOIN " + j.path() + ": λORM joins its relations as an inner join (L9 of the analysis); a JOIN FETCH reads it");
-			}
+
 			if (j.fetch()) {
 				// the relations on the way, read with the entities
 				Alias a = aliases.get(j.path().variable());
@@ -118,7 +138,12 @@ final class JpqlPlanner {
 				}
 			}
 			if (j.variable() != null) {
-				aliases.put(j.variable(), new Alias(r.entity(), r.text(), r.relation()));
+				// a LEFT JOIN: λORM joins as an inner join (L9 of the analysis), so its variable is only where both give the
+				// same rows (a condition that rejects nulls, the key of its relation)
+				Alias from = aliases.get(j.path().variable());
+				boolean outer = j.left() && !j.fetch() || from != null && from.outer();
+				EntityType ownerType = from != null && j.path().fields().size() == 1 ? from.type() : null;
+				aliases.put(j.variable(), new Alias(r.entity(), r.text(), r.relation(), r.owner(), ownerType, outer));
 			}
 		}
 	}
@@ -149,6 +174,16 @@ final class JpqlPlanner {
 		EntityType type = a.type();
 		String prefix = a.prefix();
 		Relation via = a.via();
+		// the id of the entity of a join of a relation to one: its key, in the entity that has it (no join)
+		if (via != null && !via.many() && via.link() == null && via.elements() == null && a.owner() != null && fields.size() == 1
+			&& via.to().size() == 1 && type != null && type.id() != null && type.id().fieldPath().equals(fields.get(0)) && type.id().name().equals(via.to().get(0))) {
+			Attribute fk = a.ownerType() == null ? null : a.ownerType().attribute(via.from().get(0));
+			Attribute id = fk != null ? fk : type.id();
+			return new Resolved(a.owner() + "." + via.from().get(0), id, id.value(), null, null, a.owner());
+		}
+		if (a.outer() && !joining && !rejectsNulls) {
+			throw unsupported(path + ": a variable of a LEFT JOIN out of a condition of WHERE that rejects nulls (joined by AND): λORM joins its relations as an inner join (L9 of the analysis)");
+		}
 		if (via != null && via.elements() != null) {
 			// a variable of a collection of values: the value, or a field of an embeddable one
 			Relation.Elements e = via.elements();
@@ -312,8 +347,15 @@ final class JpqlPlanner {
 		switch (name) {
 			case "COUNT", "SUM", "AVG", "MIN", "MAX" -> {
 				if (args.size() != 1) throw error(name + " takes one argument");
-				if (c.distinct()) throw unsupported(name + "(DISTINCT …) is not there yet");
+				if (c.distinct() && !name.equals("COUNT")) throw unsupported(name + "(DISTINCT …) is not there yet");
 				Text arg = aggregated(args.get(0));
+				if (c.distinct()) {
+					// COUNT(DISTINCT x): count(distinct(x)) of λORM; of an entity of a composite key, its rows (λORM filters
+					// by the relations to many as an EXISTS: they don't repeat)
+					Resolved r = args.get(0) instanceof Path p ? resolve(p) : null;
+					boolean composite = r != null && r.entity() != null && r.attribute() == null && r.entity().ids().size() > 1;
+					return new Text(composite ? "count(1)" : "count(distinct(" + arg.text() + "))", null, Long.class);
+				}
 				Class<?> java = switch (name) {
 					case "COUNT" -> Long.class;
 					case "AVG" -> Double.class;
@@ -400,6 +442,19 @@ final class JpqlPlanner {
 	}
 
 	// ---- conditions
+
+	/** The condition of WHERE: its paths of a LEFT JOIN, where it rejects nulls */
+	private String where(Expr e) {
+		if (e instanceof Jpql.And a) return "(" + where(a.left()) + " && " + where(a.right()) + ")";
+		boolean strict = e instanceof Jpql.Compare || e instanceof Jpql.Between b && !b.not() || e instanceof Jpql.Like l && !l.not()
+			|| e instanceof Jpql.In in && !in.not();
+		rejectsNulls = strict;
+		try {
+			return condition(e);
+		} finally {
+			rejectsNulls = false;
+		}
+	}
 
 	private String condition(Expr e) {
 		if (e instanceof Jpql.And a) return "(" + condition(a.left()) + " && " + condition(a.right()) + ")";
@@ -521,7 +576,7 @@ final class JpqlPlanner {
 	private QueryPlan select(Jpql.Select s) {
 		EntityType root = from(s.from());
 		joins(s.joins());
-		String filter = s.where() == null ? null : condition(s.where());
+		String filter = s.where() == null ? null : where(s.where());
 		filter = withDiscriminator(root, filter);
 		// what it selects: the entity of FROM, or values
 		boolean entities = s.items().size() == 1 && s.items().get(0).expr() instanceof Path p && p.fields().isEmpty()

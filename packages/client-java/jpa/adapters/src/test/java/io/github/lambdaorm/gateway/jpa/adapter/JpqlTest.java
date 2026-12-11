@@ -80,7 +80,15 @@ class JpqlTest {
 	void whatLambdaOrmCantDoYetSaysWhy() {
 		PersistenceError e = assertThrows(PersistenceError.class, () -> factory.plan("SELECT c FROM Customers c WHERE EXISTS (SELECT 1 FROM Products p)"));
 		assertTrue(e.getMessage().contains("L1"), e.getMessage());
-		assertTrue(assertThrows(PersistenceError.class, () -> factory.plan("SELECT s FROM Shipments s LEFT JOIN s.line l WHERE l.product = 'x'"))
+		assertEquals("Orders.filter(p => p.id == id && p.a == p1 && p.b == \":no\").map(p => {n: p.n})",
+			GatewayQuery.variables("Orders.filter(p => p.id == :id && p.a == ?1 && p.b == \":no\").map(p => {n: p.n})"));
+		assertEquals("{c0: count(distinct(p.status))}", factory.plan("SELECT COUNT(DISTINCT c.status) FROM Customers c").map());
+		// a LEFT JOIN where it gives the rows of an inner join (Spring Data writes them): a condition that rejects nulls
+		// joined by AND; out of there, L9
+		assertEquals("(p.line.product == l0)", factory.plan("SELECT s FROM Shipments s LEFT JOIN s.line l WHERE l.product = 'x'").filter());
+		assertTrue(assertThrows(PersistenceError.class, () -> factory.plan("SELECT s FROM Shipments s LEFT JOIN s.line l ORDER BY l.product"))
+			.getMessage().contains("L9"));
+		assertTrue(assertThrows(PersistenceError.class, () -> factory.plan("SELECT s FROM Shipments s LEFT JOIN s.line l WHERE l.product = 'x' OR s.seq = 1"))
 			.getMessage().contains("L9"));
 		assertEquals(PersistenceError.Kind.ARGUMENT, assertThrows(PersistenceError.class, () -> factory.plan("SELECT c FROM Nothing c")).kind());
 		assertEquals(PersistenceError.Kind.ARGUMENT, assertThrows(PersistenceError.class, () -> factory.plan("SELECT c FROM Customers c WHERE c.nothing = 1")).kind());

@@ -1339,7 +1339,7 @@ public final class Session {
 				ObjectNode data = Values.object();
 				List<String> parts = new ArrayList<>();
 				for (int k = 0; k < e.ownerKeys().size(); k++) {
-					Object v = context.linkValue(m.entity, e.ownerProperties().get(k));
+					Object v = context.linkValue(m.entity, e.ownerProperties().get(k), m.type);
 					data.set("k" + k, v instanceof JsonNode n ? n : com.fasterxml.jackson.databind.node.NullNode.getInstance());
 					parts.add("p." + e.ownerKeys().get(k) + " == k" + k);
 				}
@@ -1351,7 +1351,7 @@ public final class Session {
 				if (r.orderColumn() != null) data.put(r.orderColumn(), position);
 				Map<String, PersistenceContext.Reference> references = new LinkedHashMap<>();
 				for (int k = 0; k < e.ownerKeys().size(); k++) {
-					PersistenceContext.set(data, references, e.ownerKeys().get(k), context.linkValue(m.entity, e.ownerProperties().get(k)));
+					PersistenceContext.set(data, references, e.ownerKeys().get(k), context.linkValue(m.entity, e.ownerProperties().get(k), m.type));
 				}
 				if (e.property() != null) {
 					data.set(e.property(), value);
@@ -1407,7 +1407,7 @@ public final class Session {
 			Map<String, Object> next = new LinkedHashMap<>();
 			for (int i = 0; i < part.keys().size(); i++) {
 				String parentKey = part.parentKeys().get(i);
-				Object value = keys.isEmpty() ? context.linkValue(m.entity, parentKey) : keys.get(parentKey);
+				Object value = keys.isEmpty() ? context.linkValue(m.entity, parentKey, m.type) : keys.get(parentKey);
 				next.put(part.keys().get(i), value);
 				PersistenceContext.set(partData, refs, part.keys().get(i), value);
 			}
@@ -1566,14 +1566,14 @@ public final class Session {
 			}
 			for (Object target : now) {
 				if (before.containsKey(target)) continue;
-				if (context.of(target) == null) throw new PersistenceError(Kind.STATE, r + " has an entity that is not managed: " + target);
+				if (context.of(target) == null && r.target().keyOf(target) == null) throw new PersistenceError(Kind.STATE, r + " has an entity that is not managed: " + target);
 				ObjectNode data = Values.object();
 				Map<String, PersistenceContext.Reference> references = new LinkedHashMap<>();
 				for (int k = 0; k < link.ownerKeys().size(); k++) {
-					PersistenceContext.set(data, references, link.ownerKeys().get(k), context.linkValue(m.entity, link.ownerProperties().get(k)));
+					PersistenceContext.set(data, references, link.ownerKeys().get(k), context.linkValue(m.entity, link.ownerProperties().get(k), m.type));
 				}
 				for (int k = 0; k < link.targetKeys().size(); k++) {
-					PersistenceContext.set(data, references, link.targetKeys().get(k), context.linkValue(target, link.targetProperties().get(k)));
+					PersistenceContext.set(data, references, link.targetKeys().get(k), context.linkValue(target, link.targetProperties().get(k), r.target()));
 				}
 				added.add(new Op(link.entity() + ".insert()", data, references, null, row -> {
 					if (row != null && row.isObject()) kept.put(target, (ObjectNode) row);

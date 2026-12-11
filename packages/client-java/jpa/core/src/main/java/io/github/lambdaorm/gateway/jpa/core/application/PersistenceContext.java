@@ -137,8 +137,13 @@ final class PersistenceContext {
 	 * The value of a property of an entity: its field, or the row it was read in; a reference when it is the id the
 	 * source generates for it, not there yet
 	 */
-	private Object valueOf(Object entity, String property) {
+	private Object valueOf(Object entity, String property, EntityType of) {
 		Managed m = of(entity);
+		if (m == null) {
+			// a detached entity (one with its id, not in this context): its fields
+			Attribute a = of.attribute(property);
+			return a == null ? NullNode.getInstance() : a.json(entity);
+		}
 		EntityType type = m.type;
 		Attribute a = type.attribute(property);
 		if (a != null) {
@@ -164,7 +169,7 @@ final class PersistenceContext {
 			for (int i = 0; i < r.from().size(); i++) {
 				String from = r.from().get(i);
 				if (target != null) {
-					put(data, references, from, valueOf(target, r.to().get(i)));
+					put(data, references, from, valueOf(target, r.to().get(i), r.target()));
 				} else if (m.loaded.contains(r.name()) && m.type.attribute(from) == null) {
 					data.set(from, NullNode.getInstance());
 				}
@@ -199,7 +204,7 @@ final class PersistenceContext {
 					Managed c = of(child);
 					if (c == null) continue;
 					Map<String, Object> keys = parents.computeIfAbsent(c, k -> new LinkedHashMap<>());
-					for (int i = 0; i < r.from().size(); i++) keys.put(r.to().get(i), valueOf(p.entity, r.from().get(i)));
+					for (int i = 0; i < r.from().size(); i++) keys.put(r.to().get(i), valueOf(p.entity, r.from().get(i), p.type));
 					// its position in the list (@OrderColumn)
 					if (r.orderColumn() != null) keys.put(r.orderColumn(), com.fasterxml.jackson.databind.node.IntNode.valueOf(position));
 					position++;
@@ -213,8 +218,8 @@ final class PersistenceContext {
 	 * The value of a property of an entity for the row of a link: its field, or a reference to the id its insert
 	 * generates.
 	 */
-	Object linkValue(Object entity, String property) {
-		return valueOf(entity, property);
+	Object linkValue(Object entity, String property, EntityType type) {
+		return valueOf(entity, property, type);
 	}
 
 	/**
@@ -265,6 +270,9 @@ final class PersistenceContext {
 				if (!r.ofEntities()) continue;
 				for (Object target : r.targets(m.entity)) {
 					if (of(target) != null) continue;
+					// a detached entity (it has its id) without a cascade: the relation keeps its key, as JPA says for the
+					// side that owns it (Hibernate does the same)
+					if (!r.cascades(Cascade.PERSIST) && r.target().keyOf(target) != null) continue;
 					if (!r.cascades(Cascade.PERSIST)) {
 						throw new PersistenceError(PersistenceError.Kind.STATE,
 							r + " has an entity that is not managed (persist it, or cascade PERSIST): " + target);

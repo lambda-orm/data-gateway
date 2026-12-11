@@ -37,6 +37,52 @@ public class GatewayQuery<X> implements TypedQuery<X> {
 	public static final String STAGE = "lambdaorm.gateway.stage";
 
 	/**
+	 * The parameters of JPQL in a query of λORM (what Spring Data finds to bind): {@code :name} is the variable name,
+	 * {@code ?n} the variable pn; out of its strings, and a colon after a name or a value is that of an object
+	 * ({@code {n: x}}).
+	 */
+	static String variables(String text) {
+		return variables(text, new LinkedHashSet<>());
+	}
+
+	/** @param declared the parameters it finds: their names, or their positions */
+	private static String variables(String text, Set<String> declared) {
+		StringBuilder out = new StringBuilder();
+		char quote = 0;
+		for (int i = 0; i < text.length(); i++) {
+			char ch = text.charAt(i);
+			if (quote != 0) {
+				out.append(ch);
+				if (ch == '\\' && i + 1 < text.length()) out.append(text.charAt(++i));
+				else if (ch == quote) quote = 0;
+				continue;
+			}
+			if (ch == '"' || ch == '\'' || ch == '`') {
+				quote = ch;
+				out.append(ch);
+				continue;
+			}
+			char before = out.length() == 0 ? ' ' : out.charAt(out.length() - 1);
+			boolean free = !Character.isLetterOrDigit(before) && before != '_' && before != ')' && before != ']' && before != '}';
+			if (free && ch == ':' && i + 1 < text.length() && Character.isJavaIdentifierStart(text.charAt(i + 1))) {
+				int end = i + 1;
+				while (end < text.length() && Character.isJavaIdentifierPart(text.charAt(end))) end++;
+				declared.add(text.substring(i + 1, end));
+				continue;
+			}
+			if (free && ch == '?' && i + 1 < text.length() && Character.isDigit(text.charAt(i + 1))) {
+				int end = i + 1;
+				while (end < text.length() && Character.isDigit(text.charAt(end))) end++;
+				declared.add(text.substring(i + 1, end));
+				out.append('p');
+				continue;
+			}
+			out.append(ch);
+		}
+		return out.toString();
+	}
+
+	/**
 	 * A native query: a query of λORM (§5.4 of the analysis); a text of SQL is an UnsupportedOperationException.
 	 *
 	 * @param <X> the class of its results
@@ -57,6 +103,8 @@ public class GatewayQuery<X> implements TypedQuery<X> {
 	private final String text;
 	private final Class<X> resultClass;
 	private final Map<String, Object> values = new LinkedHashMap<>();
+	/** the parameters of JPQL of a native query (:name, ?n): its names and positions */
+	private final Set<String> declared = new LinkedHashSet<>();
 	private final Map<String, Object> hints = new LinkedHashMap<>();
 	private int first;
 	private int max = Integer.MAX_VALUE;
@@ -81,7 +129,7 @@ public class GatewayQuery<X> implements TypedQuery<X> {
 	 */
 	protected GatewayQuery(Session session, String text, Class<X> resultClass, boolean lambda) {
 		this.session = session;
-		this.text = text;
+		this.text = lambda ? variables(text, declared) : text;
 		this.resultClass = resultClass;
 		if (lambda) {
 			if (SQL.matcher(text).find()) {
@@ -338,7 +386,7 @@ public class GatewayQuery<X> implements TypedQuery<X> {
 	@Override
 	public Set<Parameter<?>> getParameters() {
 		Set<Parameter<?>> set = new LinkedHashSet<>();
-		for (String name : plan == null ? values.keySet() : plan.parameters()) set.add(param(name));
+		for (String name : plan == null ? declared : plan.parameters()) set.add(param(name));
 		return Collections.unmodifiableSet(set);
 	}
 
@@ -367,7 +415,8 @@ public class GatewayQuery<X> implements TypedQuery<X> {
 
 	@Override
 	public boolean isBound(Parameter<?> param) {
-		return values.containsKey(param.getName() != null ? param.getName() : String.valueOf(param.getPosition()));
+		String name = param.getName() != null ? param.getName() : String.valueOf(param.getPosition());
+		return values.containsKey(plan == null ? key(name) : name);
 	}
 
 	@Override
@@ -375,7 +424,7 @@ public class GatewayQuery<X> implements TypedQuery<X> {
 	public <T> T getParameterValue(Parameter<T> param) {
 		String name = param.getName() != null ? param.getName() : String.valueOf(param.getPosition());
 		if (!values.containsKey(key(name))) throw new IllegalStateException("the parameter " + name + " has no value");
-		return (T) values.get(name);
+		return (T) values.get(key(name));
 	}
 
 	@Override

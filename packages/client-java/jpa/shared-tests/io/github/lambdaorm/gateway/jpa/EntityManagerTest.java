@@ -168,8 +168,8 @@ class EntityManagerTest extends GatewayTestBase {
 	void anEntityNotManagedInARelationIsAnError() {
 		EntityManager em = em();
 		State state = new State();
+		// a new entity (without its id): a detached one (with its id) is written by its key
 		state.country = new Country();
-		state.country.iso3 = "URY";
 		em.getTransaction().begin();
 		em.persist(state);
 		RollbackException e = assertThrows(RollbackException.class, () -> em.getTransaction().commit());
