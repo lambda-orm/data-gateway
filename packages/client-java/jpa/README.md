@@ -178,6 +178,12 @@ What the provider maps (field access):
   timeout). Inside the script of the commit the gateway doesn't give the class of the error of the source yet (it
   answers `internal`): the provider reads it from the text of PostgreSQL, MySQL, Oracle, SQL Server, MongoDB and SQLite.
 
+- **Views**: an EntityManager in a view (`lambdaorm.gateway.view`, of the unit or of the EntityManager) reads the domain
+  of that view from the gateway (≥ 9.5, `GET /entities?view=`) and leaves out of its includes the relations to the
+  entities the view doesn't have; λORM doesn't write the properties a view hides (an update keeps them, an insert
+  writes their defaults). The role of the view needs the action `script` (the commit) in the configuration of the
+  gateway: `authorization.roles: { public.writer: { actions: [script] } }`.
+
 Not yet: `@MapsId`, property access (both in the technical debt), CDI for the listeners, `orm.xml`.
 
 ## The EntityManager

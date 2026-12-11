@@ -39,6 +39,15 @@ public final class ClientGateway implements Gateway {
 	}
 
 	@Override
+	public List<DomainEntity> entities(String view) {
+		return call(() -> {
+			List<DomainEntity> entities = new ArrayList<>();
+			for (JsonNode e : client.schema().entities(view)) entities.add(DomainEntity.of(e));
+			return entities;
+		});
+	}
+
+	@Override
 	public JsonNode query(String query, Map<String, ?> data, Scope scope) {
 		QueryOptions options = null;
 		if (scope != null && (scope.stage() != null || scope.view() != null)) {

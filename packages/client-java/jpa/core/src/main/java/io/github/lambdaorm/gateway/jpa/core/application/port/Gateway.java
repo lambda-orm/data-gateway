@@ -16,6 +16,15 @@ public interface Gateway {
 	List<DomainEntity> entities();
 
 	/**
+	 * @param view a view (a {@code view.role})
+	 * @return the entities of the domain of the view: those it has, with the properties it shows; by default, those of
+	 *     the connection
+	 */
+	default List<DomainEntity> entities(String view) {
+		return entities();
+	}
+
+	/**
 	 * @param query a query of λORM
 	 * @param data its variables
 	 * @param scope its stage and view

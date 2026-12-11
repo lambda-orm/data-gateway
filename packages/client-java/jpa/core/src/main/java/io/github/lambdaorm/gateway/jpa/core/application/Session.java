@@ -97,7 +97,16 @@ public final class Session {
 	 * @return the query of λORM that reads it by its id (the variable {@code key}), with its relations EAGER
 	 */
 	public static String findQuery(EntityType type) {
-		String include = include(type, new LinkedHashSet<>(List.of(type)), 0);
+		return findQuery(type, entity -> true);
+	}
+
+	/**
+	 * @param type an entity
+	 * @param has the entities of the domain of the view the session works in (its include leaves the others out)
+	 * @return the query of λORM that reads it by its id
+	 */
+	static String findQuery(EntityType type, java.util.function.Predicate<String> has) {
+		String include = include(type, new LinkedHashSet<>(List.of(type)), 0, has);
 		return type.name() + ".filter(p => " + keyFilter(type) + ")" + (include.isEmpty() ? "" : ".include(p => " + include + ")");
 	}
 
@@ -119,7 +128,7 @@ public final class Session {
 	}
 
 	/** The include of the relations EAGER of an entity, and theirs, without going back to an entity of the path */
-	private static String include(EntityType type, Set<EntityType> path, int depth) {
+	private static String include(EntityType type, Set<EntityType> path, int depth, java.util.function.Predicate<String> has) {
 		// the relations of the class, of those above it and of its subclasses (a row may be of any of them), each in the
 		// entity it is in: the root, or a child entity of JOINED
 		Node top = new Node(depth);
@@ -128,12 +137,27 @@ public final class Session {
 		classes.addAll(type.subtree());
 		for (EntityType t : classes) {
 			Node node = top;
-			for (EntityType.Part part : t.parts()) node = node.children.computeIfAbsent(part.list(), k -> new Node(0));
+			boolean in = true;
+			for (EntityType.Part part : t.parts()) {
+				// a child entity of JOINED the view doesn't have: its class can't be read there
+				if (!has.test(part.entity())) in = false;
+				if (in) node = node.children.computeIfAbsent(part.list(), k -> new Node(0));
+			}
+			if (!in) continue;
 			for (Relation r : t.declared()) {
+				if (!inView(r, has)) continue;
 				if (r.eager() && (!r.ofEntities() || r.target() != null && !path.contains(r.target()))) node.relations.add(r);
 			}
 		}
-		return top.render(path);
+		return top.render(path, has);
+	}
+
+	/** The entities of λORM a relation reads are in the view */
+	private static boolean inView(Relation r, java.util.function.Predicate<String> has) {
+		if (r.elements() != null) return has.test(r.elements().entity());
+		if (r.target() == null) return true;
+		if (r.link() != null && !has.test(r.link().entity())) return false;
+		return has.test(r.target().name());
 	}
 
 	/** A level of an include: the relations of an entity, and its child entities of JOINED */
@@ -146,17 +170,17 @@ public final class Session {
 			this.depth = depth;
 		}
 
-		String render(Set<EntityType> path) {
+		String render(Set<EntityType> path, java.util.function.Predicate<String> has) {
 			String v = depth == 0 ? "p" : "p" + depth;
 			List<String> items = new ArrayList<>();
 			for (Relation r : relations) {
-				String item = relationInclude(r, path, this);
+				String item = relationInclude(r, path, this, has);
 				if (item != null) items.add(item);
 			}
 			for (Map.Entry<String, Node> child : children.entrySet()) {
 				Node c = child.getValue();
 				c.depth = depth + 1;
-				String inner = c.render(path);
+				String inner = c.render(path, has);
 				items.add(v + "." + child.getKey() + (inner.isEmpty() ? "" : ".include(p" + c.depth + " => " + inner + ")"));
 			}
 			if (items.isEmpty()) return "";
@@ -165,7 +189,7 @@ public final class Session {
 	}
 
 	/** The include of a relation read with its entity (EAGER), at the level of a node; null when it is not read */
-	private static String relationInclude(Relation r, Set<EntityType> path, Node node) {
+	private static String relationInclude(Relation r, Set<EntityType> path, Node node, java.util.function.Predicate<String> has) {
 		int depth = node.depth;
 		String v = depth == 0 ? "p" : "p" + depth;
 		if (!r.eager()) return null;
@@ -176,11 +200,11 @@ public final class Session {
 		if (r.link() != null) {
 			// a many-to-many: its links, and the entity of each
 			String w = "p" + (depth + 1);
-			String inner = include(r.target(), next, depth + 2);
+			String inner = include(r.target(), next, depth + 2, has);
 			return v + "." + r.link().list() + ".include(" + w + " => " + w + "." + r.link().to()
 				+ (inner.isEmpty() ? "" : ".include(p" + (depth + 2) + " => " + inner + ")") + ")";
 		}
-		String inner = include(r.target(), next, depth + 1);
+		String inner = include(r.target(), next, depth + 1, has);
 		return v + "." + r.name() + (inner.isEmpty() ? "" : ".include(p" + (depth + 1) + " => " + inner + ")");
 	}
 
@@ -389,7 +413,7 @@ public final class Session {
 		JsonNode id = entity.keyOfId(key);
 		Managed m = context.find(entity, id);
 		if (m != null) return m.state == State.REMOVED ? null : type.cast(m.entity);
-		JsonNode result = read(findQuery(entity), keyData(id), scope);
+		JsonNode result = read(findQuery(entity, factory.view(scope.view())), keyData(id), scope);
 		if (result == null || !result.isArray() || result.isEmpty()) return null;
 		Object found = load(entity, result.get(0), false);
 		// a row of the hierarchy that is not of the class (another subclass)
@@ -404,7 +428,7 @@ public final class Session {
 	public void refresh(Object entity) {
 		Managed m = managed(entity);
 		if (m.state == State.NEW) throw new PersistenceError(Kind.ARGUMENT, "the entity is new: there is nothing to read it from");
-		JsonNode result = read(findQuery(m.type), keyData(m.key()), scope);
+		JsonNode result = read(findQuery(m.type, factory.view(scope.view())), keyData(m.key()), scope);
 		if (result == null || !result.isArray() || result.isEmpty()) {
 			context.evict(m);
 			throw new PersistenceError(Kind.NOT_FOUND, m.type.name() + " " + m.id() + " is not there any more");

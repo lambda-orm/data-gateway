@@ -31,6 +31,8 @@
 - The errors as the exceptions of JPA: `EntityExistsException` (a duplicate of the primary key), `QueryTimeoutException`,
   `PersistenceException` with the `GatewayException` as their cause; a read that fails marks the transaction for
   rollback; the class of an error of the script read from the text of the source.
+- Views: an EntityManager in a view leaves out of its includes the relations to entities the view doesn't have (the
+  domain of the view, from the gateway).
 - The script of the commit ends with `result = [...]; result` (a line that starts with `[` after an `if` is read as an
   index).
 - The Metamodel (`getMetamodel()`): entities, mapped superclasses, embeddables and their attributes, one

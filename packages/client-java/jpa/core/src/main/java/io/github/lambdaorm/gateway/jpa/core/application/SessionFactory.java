@@ -26,6 +26,8 @@ public final class SessionFactory {
 	private final Set<Session> sessions = Collections.newSetFromMap(new WeakHashMap<>());
 	private final ReentrantLock lock = new ReentrantLock();
 	private volatile boolean open = true;
+	/** the entities of the domain of each view sessions work in, read from the gateway the first time */
+	private final java.util.concurrent.ConcurrentHashMap<String, java.util.Set<String>> views = new java.util.concurrent.ConcurrentHashMap<>();
 
 	private SessionFactory(Gateway gateway, EntityModel model, Scope scope) {
 		this.gateway = gateway;
@@ -55,6 +57,20 @@ public final class SessionFactory {
 
 	Gateway gateway() {
 		return gateway;
+	}
+
+	/**
+	 * @param view a view (a {@code view.role}), or null: the one of the connection
+	 * @return which entities of λORM its domain has (every one for null)
+	 */
+	java.util.function.Predicate<String> view(String view) {
+		if (view == null || view.equals(scope.view())) return entity -> true;
+		java.util.Set<String> entities = views.computeIfAbsent(view, v -> {
+			java.util.Set<String> names = new java.util.HashSet<>();
+			for (io.github.lambdaorm.gateway.jpa.core.domain.DomainEntity e : gateway.entities(v)) names.add(e.name());
+			return names;
+		});
+		return entities::contains;
 	}
 
 	/** @return the entity model */

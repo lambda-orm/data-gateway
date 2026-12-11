@@ -769,6 +769,8 @@ P19). **Fase**: la de §13; **Deuda**: en [`CLIENT_JAVA_JPA_TECHNICAL_DEBT.md`](
 | G4 | Gateway | Exponer el mapping de cada entidad (tabla, columnas) a un rol con `infrastructure.read` | — | 3 |
 | G5 | Gateway | Las capacidades de la fuente de cada entidad (transacciones, bloqueos, joins, secuencias) | — | 3 |
 | G6 | Gateway | Las suscripciones de entidades (`subscribe.*`) en la gateway de Rust (hoy 501); para JPA solo la caché L2 | — | Deuda |
+| G8 | Gateway | El dominio de una vista: `GET /entities?view=` (y `/domain`, `schema.entities` por WebSocket) | — | **Hecho** (adelantado de la fase 3 para P11) |
+| G9 | Gateway | Propagar `traceparent` (la gateway y los clientes): hoy ninguno lo hace | — | 3 |
 | G7 | Gateway | Idempotencia del script del commit (`Idempotency-Key`, resultado recordado en el estado compartido) | — | Deuda |
 | C1 | Cliente de Java | `ReentrantLock` en lugar de `synchronized` (`RpcSocket`, `GatewayClient`); nombre de módulo estable | — | **Hecho** (fase 1) |
 | L1 | λORM (lambdaorm-rust) | Subconsultas (`exists`, `in` con consulta, `all/any`) | — | 4 |
@@ -800,7 +802,7 @@ P19). **Fase**: la de §13; **Deuda**: en [`CLIENT_JAVA_JPA_TECHNICAL_DEBT.md`](
 | P7 | Proveedor | Callbacks y listeners (§8) en sus momentos, dirty checking recalculado tras `@PreUpdate`, orden de la especificación; Bean Validation opcional (modos, grupos); CDI, deuda | — | **Hecho** (fase 1; CDI, deuda) |
 | P9 | Proveedor | Traducción de errores (§9) con lo que el cliente ya clasifica (unicidad, FK, conflicto, timeout, 403) y 0 filas como `OptimisticLockException`; completa con G2 en la fase 3 | G2 (fase 3) | **Hecho** (fase 1, con la clasificación por el texto; completo con G2 o L16) |
 | P10 | Proveedor | Validaciones al arrancar (§3.4): niveles 1 (reglas de JPA) y 2 (esquema de λORM) en la fase 1; nivel 3 (permisos por `/admin/me`) en la fase 3; `persistence.xml` validado | G4 (nivel 3) | 1 |
-| P11 | Proveedor | Vistas (§3.5): no escribir las propiedades ocultas; el snapshot desde la fila devuelta; *hints* de vista y stage; propagar `traceparent` | — | 1 |
+| P11 | Proveedor | Vistas (§3.5): no escribir las propiedades ocultas; el snapshot desde la fila devuelta; *hints* de vista y stage; propagar `traceparent` | — | **Hecho** (fase 1: el dominio de la vista por G8; los *hints* por consulta en la fase 2; `traceparent` con la gateway, fase 3) |
 | P12 | Proveedor | `orm.xml` (§3.6): adapter `OrmXml` compuesto con las anotaciones, 2.2–3.2 | P2 | Deuda |
 | P13 | Proveedor | Contexto (§4): marca de colección no cargada, clave por la raíz de la jerarquía, cascadas completas (`REFRESH`), vínculos en el orden de escritura; con G1 (fase 5): flush que escribe, `AUTO` por entidades tocadas, IDENTITY en `persist` | G1 (fase 5) | 1 |
 | P14 | Proveedor | `createNativeQuery` con consultas de λORM, `resultClass`/`Tuple`/`Object[]` (fase 2); `StoredProcedureQuery`, `@NamedStoredProcedureQuery`, `FUNCTION()` sobre lo declarado (fase 4); `@SqlResultSetMapping`, deuda | G3, L10 (fase 4) | 2 |
