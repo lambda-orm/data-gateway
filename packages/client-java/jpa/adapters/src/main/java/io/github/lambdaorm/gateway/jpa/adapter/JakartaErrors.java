@@ -24,6 +24,10 @@ public final class JakartaErrors {
 			// the commit failed: a RollbackException, its cause the exception of what failed (an OptimisticLockException…)
 			return new RollbackException(message, of(cause));
 		}
+		if (error.kind() == PersistenceError.Kind.ROLLBACK && error.getCause() instanceof RuntimeException cause) {
+			// a callback failed (a ConstraintViolationException of a validation…): the cause as it is
+			return new RollbackException(message, cause);
+		}
 		if (error.kind() == PersistenceError.Kind.OPTIMISTIC_LOCK) return new OptimisticLockException(message, error, error.entity());
 		RuntimeException e = switch (error.kind()) {
 			case ARGUMENT -> new IllegalArgumentException(message);

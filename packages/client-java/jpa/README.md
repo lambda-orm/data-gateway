@@ -159,7 +159,20 @@ What the provider maps (field access):
   `OPTIMISTIC_FORCE_INCREMENT` (`WRITE`) increases it; in `lock`, `find` and `refresh`. The pessimistic ones need the
   interactive transactions of the gateway: `UnsupportedOperationException`.
 
-Not yet: `@MapsId`, property access (both in the technical debt).
+- **Callbacks** (`@PrePersist`, `@PostPersist`, `@PreUpdate`, `@PostUpdate`, `@PreRemove`, `@PostRemove`,
+  `@PostLoad`), on the entity, its mapped superclasses and its `@EntityListeners`, in the order of the specification
+  (the listeners first, the most general class first; `@ExcludeSuperclassListeners`; an overridden method once).
+  `Pre*Persist` and `PreRemove` at `persist`/`remove`; `PreUpdate` at the commit, before the script (what it changes is
+  written); the `Post*` after a commit that wrote; `PostLoad` when an entity is read. A listener is one instance per
+  unit, by its constructor, or by `lambdaorm.gateway.listeners` (a `Function<Class<?>, Object>`: the beans of Spring).
+  A callback that fails marks the transaction for rollback (at the commit: the cause of the `RollbackException`).
+- **Bean Validation**, when `jakarta.validation` and a provider are in the classpath
+  (`jakarta.persistence.validation.mode`, or `<validation-mode>`: `AUTO`, `CALLBACK`, `NONE`; the factory of
+  `jakarta.persistence.validation.factory`; the groups of `jakarta.persistence.validation.group.pre-persist`, `…pre-update`,
+  `…pre-remove`): after the callbacks of `PrePersist` and `PreUpdate` (`Default`) and `PreRemove` (none), a
+  `ConstraintViolationException`.
+
+Not yet: `@MapsId`, property access (both in the technical debt), CDI for the listeners, `orm.xml`.
 
 ## The EntityManager
 

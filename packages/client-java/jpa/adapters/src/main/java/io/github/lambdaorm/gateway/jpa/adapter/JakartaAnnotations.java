@@ -67,8 +67,47 @@ public final class JakartaAnnotations implements EntityMetadata {
 		this(List.of());
 	}
 
+	private JakartaCallbacks callbacks = new JakartaCallbacks(null, Map.of());
+
 	/** @param classes the classes of the unit: its converters with {@code autoApply} apply to their type */
 	public JakartaAnnotations(Collection<Class<?>> classes) {
+		this(classes, Map.of());
+	}
+
+	/**
+	 * @param classes the classes of the unit: its converters with {@code autoApply} apply to their type
+	 * @param properties the properties of the unit: the validation ({@code jakarta.persistence.validation.*}) and the
+	 *     factory of the listeners ({@code lambdaorm.gateway.listeners})
+	 */
+	@SuppressWarnings("unchecked")
+	public JakartaAnnotations(Collection<Class<?>> classes, Map<String, ?> properties) {
+		this(classes, true);
+		Object factory = properties.get(JakartaCallbacks.LISTENERS);
+		callbacks = new JakartaCallbacks(factory instanceof java.util.function.Function<?, ?> f ? (java.util.function.Function<Class<?>, Object>) f : null,
+			validation(properties));
+	}
+
+	/** The validation of the unit, when Bean Validation is in the classpath */
+	private static Map<io.github.lambdaorm.gateway.jpa.core.domain.Callback.Event, io.github.lambdaorm.gateway.jpa.core.domain.Callback> validation(
+		Map<String, ?> properties) {
+		try {
+			Class.forName("jakarta.validation.Validation", false, JakartaAnnotations.class.getClassLoader());
+		} catch (ClassNotFoundException | LinkageError e) {
+			if ("CALLBACK".equalsIgnoreCase(String.valueOf(properties.get(BeanValidation.MODE)))) {
+				throw new IllegalStateException("validation mode CALLBACK, but jakarta.validation is not in the classpath");
+			}
+			return Map.of();
+		}
+		return BeanValidation.of(properties);
+	}
+
+	@Override
+	public Map<io.github.lambdaorm.gateway.jpa.core.domain.Callback.Event, List<io.github.lambdaorm.gateway.jpa.core.domain.Callback>> callbacks(
+		Class<?> type) {
+		return callbacks.of(type);
+	}
+
+	private JakartaAnnotations(Collection<Class<?>> classes, boolean converters) {
 		for (Class<?> c : classes) {
 			Converter converter = c.getAnnotation(Converter.class);
 			if (converter == null || !converter.autoApply()) continue;

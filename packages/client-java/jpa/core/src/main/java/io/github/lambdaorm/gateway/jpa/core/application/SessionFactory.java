@@ -44,7 +44,9 @@ public final class SessionFactory {
 	public static SessionFactory create(Gateway gateway, EntityMetadata metadata, Collection<Class<?>> classes, Scope scope) {
 		List<EntityDescriptor> descriptors = new ArrayList<>();
 		for (Class<?> type : classes) descriptors.add(metadata.describe(type));
-		return new SessionFactory(gateway, EntityModel.of(descriptors, gateway.entities()), scope == null ? Scope.none() : scope);
+		EntityModel model = EntityModel.of(descriptors, gateway.entities());
+		for (io.github.lambdaorm.gateway.jpa.core.domain.EntityType t : model.entities()) t.callbacks(metadata.callbacks(t.type()));
+		return new SessionFactory(gateway, model, scope == null ? Scope.none() : scope);
 	}
 
 	EntityModel model() {

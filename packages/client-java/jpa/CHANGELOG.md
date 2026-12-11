@@ -26,6 +26,8 @@
 - `@Version`: checked and increased in the script of the commit; a write that writes no row fails with an
   `OptimisticLockException` (the cause of the `RollbackException`), versioned or not. The lock modes `OPTIMISTIC` and
   `OPTIMISTIC_FORCE_INCREMENT` (`READ`, `WRITE`) in `lock`, `find` and `refresh`.
+- Callbacks and `@EntityListeners` in the order and at the moments of the specification; Bean Validation, optional
+  (`jakarta.validation` provided), its modes and groups.
 - The script of the commit ends with `result = [...]; result` (a line that starts with `[` after an `if` is read as an
   index).
 - The Metamodel (`getMetamodel()`): entities, mapped superclasses, embeddables and their attributes, one

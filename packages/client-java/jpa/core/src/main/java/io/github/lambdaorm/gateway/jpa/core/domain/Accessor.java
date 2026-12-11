@@ -74,6 +74,21 @@ public final class Accessor {
 		}
 	}
 
+	/**
+	 * @param method a method of an entity class or of a listener (a callback): private ones too
+	 * @return a handle that calls it on an instance with its arguments, every one an Object, its result dropped:
+	 *     {@code (Object, Object…) -> void}
+	 * @throws PersistenceError (MODEL) when its package is not open to the provider
+	 */
+	public static MethodHandle method(java.lang.reflect.Method method) {
+		try {
+			MethodType type = MethodType.genericMethodType(method.getParameterCount() + 1).changeReturnType(void.class);
+			return lookup(method.getDeclaringClass()).unreflect(method).asType(type);
+		} catch (IllegalAccessException | InaccessibleObjectException e) {
+			throw notOpen(method.getDeclaringClass(), e);
+		}
+	}
+
 	private static MethodHandles.Lookup lookup(Class<?> type) throws IllegalAccessException {
 		Accessor.class.getModule().addReads(type.getModule());
 		return MethodHandles.privateLookupIn(type, MethodHandles.lookup());

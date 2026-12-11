@@ -7,6 +7,7 @@ import io.github.lambdaorm.gateway.jpa.core.application.PersistenceContext.Manag
 import io.github.lambdaorm.gateway.jpa.core.application.PersistenceContext.State;
 import io.github.lambdaorm.gateway.jpa.core.application.port.Gateway;
 import io.github.lambdaorm.gateway.jpa.core.domain.Attribute;
+import io.github.lambdaorm.gateway.jpa.core.domain.Callback.Event;
 import io.github.lambdaorm.gateway.jpa.core.domain.Cascade;
 import io.github.lambdaorm.gateway.jpa.core.domain.EntityModel;
 import io.github.lambdaorm.gateway.jpa.core.domain.EntityType;
@@ -236,6 +237,7 @@ public final class Session {
 		});
 		m.row = properties;
 		context.settle(m, Map.of());
+		fire(type, Event.POST_LOAD, entity);
 		return entity;
 	}
 
@@ -291,6 +293,16 @@ public final class Session {
 	private static long position(Managed m, String column) {
 		JsonNode v = m == null || m.row == null ? null : m.row.get(column);
 		return v == null || !v.canConvertToLong() ? Long.MAX_VALUE : v.asLong();
+	}
+
+	/** Runs the callbacks of an event on an entity; when one fails, the transaction is marked for rollback */
+	private void fire(EntityType type, Event event, Object entity) {
+		try {
+			type.fire(event, entity);
+		} catch (RuntimeException e) {
+			if (active) rollbackOnly = true;
+			throw e;
+		}
 	}
 
 	/** A collection of values read: the value of each row of its child entity */
@@ -419,6 +431,7 @@ public final class Session {
 		if (m != null) {
 			if (m.state == State.REMOVED) m.state = m.row == null ? State.NEW : State.MANAGED;
 		} else {
+			fire(type, Event.PRE_PERSIST, entity);
 			type.generate(entity);
 			JsonNode key = type.keyOf(entity);
 			Managed other = context.find(type, key);
@@ -473,6 +486,7 @@ public final class Session {
 		merged.put(entity, target);
 		for (Attribute a : type.attributes()) a.set(target, a.json(entity));
 		if (isNew) {
+			fire(type, Event.PRE_PERSIST, target);
 			type.generate(target);
 			context.add(type, target, State.NEW);
 		}
@@ -518,6 +532,7 @@ public final class Session {
 	public void remove(Object entity) {
 		Managed m = managed(entity);
 		if (m.state == State.REMOVED) return;
+		fire(m.type, Event.PRE_REMOVE, entity);
 		if (m.state == State.NEW) {
 			context.evict(m);
 		} else {
@@ -602,6 +617,10 @@ public final class Session {
 		} catch (PersistenceError e) {
 			context.clear();
 			throw new PersistenceError(Kind.ROLLBACK, "the commit failed, nothing was written: " + e.getMessage(), e.status(), e);
+		} catch (RuntimeException e) {
+			// a callback (a validation) failed before the script
+			context.clear();
+			throw new PersistenceError(Kind.ROLLBACK, "the commit failed, nothing was written: " + e, 0, e);
 		} finally {
 			active = false;
 		}
@@ -680,6 +699,17 @@ public final class Session {
 					// a versioned entity whose collections changed, or with OPTIMISTIC_FORCE_INCREMENT: its version goes up
 					if (context.changed(m, parents) || m.type.version() != null && (m.lock == 2 || collectionsChanged(m))) updates.add(m);
 				}
+			}
+		}
+		// @PreUpdate: on the entities to update; what it changes is written too (and an entity it changes is updated)
+		Set<Managed> preUpdated = Collections.newSetFromMap(new IdentityHashMap<>());
+		for (int round = 0; round < 3 && !preUpdated.containsAll(updates); round++) {
+			for (Managed m : List.copyOf(updates)) {
+				if (preUpdated.add(m)) fire(m.type, Event.PRE_UPDATE, m.entity);
+			}
+			parents = context.parents();
+			for (Managed m : context.all()) {
+				if (m.state == State.MANAGED && !updates.contains(m) && context.changed(m, parents)) updates.add(m);
 			}
 		}
 		for (Managed m : inserts) {
@@ -764,6 +794,9 @@ public final class Session {
 			}
 		}
 		for (Managed m : context.all()) m.lock = 0;
+		for (Managed m : inserts) m.type.fire(Event.POST_PERSIST, m.entity);
+		for (Managed m : updates) m.type.fire(Event.POST_UPDATE, m.entity);
+		for (Managed m : deletes) m.type.fire(Event.POST_REMOVE, m.entity);
 		links.forEach((m, byRelation) -> m.links.putAll(byRelation));
 		values.forEach((m, byRelation) -> m.elements.putAll(byRelation));
 	}

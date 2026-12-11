@@ -796,7 +796,7 @@ P19). **Fase**: la de §13; **Deuda**: en [`CLIENT_JAVA_JPA_TECHNICAL_DEBT.md`](
 | P5b | Proveedor | Proxies de entidad con ByteBuddy *shaded* | P5 | Deuda |
 | P5c | Proveedor | Módulo de Jackson para colecciones no cargadas | P5 | Deuda |
 | P6 | Proveedor | Bloqueos pesimistas (§7.4): `lock`, `find`/`refresh`/consultas con modo, verificación de versión, `PESSIMISTIC_FORCE_INCREMENT`, `lock.timeout` | L6, G1, P18 | 5 |
-| P7 | Proveedor | Callbacks y listeners (§8) en sus momentos, dirty checking recalculado tras `@PreUpdate`, orden de la especificación; Bean Validation opcional (modos, grupos); CDI, deuda | — | 1 |
+| P7 | Proveedor | Callbacks y listeners (§8) en sus momentos, dirty checking recalculado tras `@PreUpdate`, orden de la especificación; Bean Validation opcional (modos, grupos); CDI, deuda | — | **Hecho** (fase 1; CDI, deuda) |
 | P9 | Proveedor | Traducción de errores (§9) con lo que el cliente ya clasifica (unicidad, FK, conflicto, timeout, 403) y 0 filas como `OptimisticLockException`; completa con G2 en la fase 3 | G2 (fase 3) | 1 |
 | P10 | Proveedor | Validaciones al arrancar (§3.4): niveles 1 (reglas de JPA) y 2 (esquema de λORM) en la fase 1; nivel 3 (permisos por `/admin/me`) en la fase 3; `persistence.xml` validado | G4 (nivel 3) | 1 |
 | P11 | Proveedor | Vistas (§3.5): no escribir las propiedades ocultas; el snapshot desde la fila devuelta; *hints* de vista y stage; propagar `traceparent` | — | 1 |

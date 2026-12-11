@@ -59,6 +59,7 @@ public final class EntityType {
 	private List<Part> parts = List.of();
 	private final List<Relation> declared = new ArrayList<>();
 	private Attribute version;
+	private java.util.Map<Callback.Event, List<Callback>> callbacks = java.util.Map.of();
 
 	/** The strategy of a hierarchy of entity classes */
 	public enum Inheritance {
@@ -302,6 +303,23 @@ public final class EntityType {
 		t.relations.addAll(parent.relations);
 		parent.subTypes.add(t);
 		return t;
+	}
+
+	/**
+	 * @param callbacks what runs on its entities at each event, in order
+	 */
+	public void callbacks(java.util.Map<Callback.Event, List<Callback>> callbacks) {
+		this.callbacks = callbacks == null ? java.util.Map.of() : java.util.Map.copyOf(callbacks);
+	}
+
+	/**
+	 * Runs the callbacks of an event on an entity.
+	 *
+	 * @param event the event
+	 * @param entity the entity
+	 */
+	public void fire(Callback.Event event, Object entity) {
+		for (Callback c : callbacks.getOrDefault(event, List.of())) c.invoke(entity);
 	}
 
 	/** @return the attribute of its version ({@code @Version}), or null */
