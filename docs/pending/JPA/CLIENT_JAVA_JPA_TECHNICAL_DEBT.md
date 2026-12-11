@@ -31,4 +31,6 @@
 | L12 | Una propiedad `version` en el esquema, verificada por λORM | El proveedor ya la verifica en el script (P18) | Otros clientes (Node, Go…) que quieran bloqueo optimista | lambdaorm-rust |
 | G7, P9 (parte) | Idempotencia del commit (`Idempotency-Key`) y su reintento | Caso raro (la conexión se corta durante el commit); con JDBC tampoco se resuelve | Errores de red frecuentes medidos en producción | — |
 | L6 (parte) | `PessimisticLockScope.EXTENDED` | Poco uso | Pedido de proyectos | L6 |
+| P2 (parte) | Acceso por propiedad (`@Access(PROPERTY)`, anotaciones en los getters) | Poco uso (las anotaciones van en los campos; Lombok y Kotlin también); exige que el acceso deje de ser por campo en todo el núcleo | Proyectos con las anotaciones en los getters | — |
+| P2 (parte) | `@MapsId` (id derivado de una relación) | Poco uso; se mapea la clave de la relación como un campo del id (`@IdClass` o `@EmbeddedId`) más la relación, que ya funciona | Proyectos migrados que lo usen | — |
 | T2 (parte) | El TCK al 100% y la certificación de la Eclipse Foundation | El criterio es lo que usan los proyectos (§14.1); el TCK es la medida | Decisión de certificar | todo lo anterior |

@@ -770,7 +770,7 @@ P19). **Fase**: la de §13; **Deuda**: en [`CLIENT_JAVA_JPA_TECHNICAL_DEBT.md`](
 | G5 | Gateway | Las capacidades de la fuente de cada entidad (transacciones, bloqueos, joins, secuencias) | — | 3 |
 | G6 | Gateway | Las suscripciones de entidades (`subscribe.*`) en la gateway de Rust (hoy 501); para JPA solo la caché L2 | — | Deuda |
 | G7 | Gateway | Idempotencia del script del commit (`Idempotency-Key`, resultado recordado en el estado compartido) | — | Deuda |
-| C1 | Cliente de Java | `ReentrantLock` en lugar de `synchronized` (`RpcSocket`, `GatewayClient`); nombre de módulo estable | — | 1 |
+| C1 | Cliente de Java | `ReentrantLock` en lugar de `synchronized` (`RpcSocket`, `GatewayClient`); nombre de módulo estable | — | **Hecho** (fase 1) |
 | L1 | λORM (lambdaorm-rust) | Subconsultas (`exists`, `in` con consulta, `all/any`) | — | 4 |
 | L2 | λORM (lambdaorm-rust) | Operaciones de conjuntos (`union`, `intersect`, `except`) | — | Deuda |
 | L4 | λORM (lambdaorm-rust) | ~~Clasificar errores en categorías~~ **En G2** (la gateway clasifica por los códigos que λORM ya pasa) | — | — |
@@ -779,6 +779,7 @@ P19). **Fase**: la de §13; **Deuda**: en [`CLIENT_JAVA_JPA_TECHNICAL_DEBT.md`](
 | L7 | λORM (lambdaorm-rust) | `ESCAPE` en `like` (Spring Data lo usa en `Containing`/`StartingWith`; SQL Server y Oracle no tienen escape por defecto) y paginado por desplazamiento; el resto (`LOCATE`, `SQRT`, `CAST`…), deuda | — | 4 |
 | L8 | λORM (lambdaorm-rust) | Un tipo binario (`@Lob byte[]`): existe `buffer` (`BLOB`, `BYTEA`); falta verificar cómo viajan sus valores (¿base64?) | — | 4 |
 | L13 | λORM (lambdaorm-rust) | `uuid` y `number` sin tipo de columna en los dialectos SQL: `push` falla (`Undefined type`); un bug | — | 4 |
+| L14 | λORM (lambdaorm-rust) | `drop` falla por el orden de las claves foráneas (`cannot drop table … other objects depend on it`) y `push` no quita una clave foránea que el esquema ya no tiene; bugs | — | 4 |
 | L9 | λORM (lambdaorm-rust) | `LEFT JOIN` en filtros, proyecciones y orden (Spring Data ordena por asociaciones opcionales con `LEFT JOIN`); `JOIN … ON` con condición propia | — | 4 |
 | L10 | λORM (lambdaorm-rust) | Procedimientos y funciones de la base **declarados en el esquema** (`IN`/`OUT`/`INOUT`, `REF_CURSOR`), desde la plantilla `callStoredProcedure`; funciones escalares declaradas usables en consultas | — | 4 |
 | L11 | λORM (lambdaorm-rust) | Una transacción propia (`'static`, sobre `Arc<Orm>`) usable entre requests | — | 5 |
@@ -786,8 +787,8 @@ P19). **Fase**: la de §13; **Deuda**: en [`CLIENT_JAVA_JPA_TECHNICAL_DEBT.md`](
 | P1a | Proveedor | Asociar las clases por el mapping (`@Table`, `@Column`), además de por el dominio (migrar proyectos JPA existentes) | G4 | 3 |
 | P1b | Proveedor | Generar el `lambdaORM.yaml` desde las anotaciones, revisable (Maven o `dgw`) | P2 | 3 |
 | P1c | Proveedor | `database.action` / `scripts.action` con una credencial de management (`domain.write`, `infrastructure.write`, `ddl`, `destructive`) | P1b | Deuda |
-| P2 | Proveedor | Mapeo (§3.2): generación de ids, claves compuestas, embebidos aplanados (records en 3.2), converters y enums, element collections, many-to-many sobre `intermediate`, colecciones ordenadas, herencia `SINGLE_TABLE` y `JOINED`, acceso por propiedad; `@Lob byte[]` en la fase 4 | L8 (byte[]) | 1 |
-| P3 | Proveedor | Metamodel compartido en `adapters` (Spring Data lo usa: tipo del id, versión), la interfaz `Metamodel` por versión, completar las `@StaticMetamodel` | P2 | 1 |
+| P2 | Proveedor | Mapeo (§3.2): generación de ids, claves compuestas, embebidos aplanados (records en 3.2), converters y enums, element collections, many-to-many sobre `intermediate`, colecciones ordenadas, herencia `SINGLE_TABLE` y `JOINED`, acceso por propiedad; `@Lob byte[]` en la fase 4 | L8 (byte[]) | **Hecho** (fase 1; acceso por propiedad y `@MapsId`, deuda) |
+| P3 | Proveedor | Metamodel compartido en `adapters` (Spring Data lo usa: tipo del id, versión), la interfaz `Metamodel` por versión, completar las `@StaticMetamodel` | P2 | **Hecho** (fase 1) |
 | P3b | Proveedor | `dgw build --jpa` genera también el metamodelo estático (`Order_`) | P3 | Deuda |
 | P4 | Proveedor | Parser de JPQL a mano, árbol semántico, plan, caché LRU de planes, consultas nombradas compiladas al arrancar, la API `Query`/`TypedQuery` (§5.5); paginado por desplazamiento resuelto en el proveedor hasta L7; subconsultas y `LEFT JOIN` en la fase 4 (error claro hasta entonces) | L1, L7, L9 (fase 4) | 2 |
 | P5 | Proveedor | Colecciones persistentes con marca de carga, carga por lote (`batchSize`), `LazyInitializationException`, `isLoaded`/`load`, entity graphs como `include`; sin proxies de entidad | — | 2 |
