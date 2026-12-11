@@ -106,7 +106,7 @@ public final class Session {
 	 * @return the query of λORM that reads it by its id
 	 */
 	static String findQuery(EntityType type, java.util.function.Predicate<String> has) {
-		String include = include(type, new LinkedHashSet<>(List.of(type)), 0, has);
+		String include = include(type, new LinkedHashSet<>(List.of(type)), 0, has, Relation::eager);
 		return type.name() + ".filter(p => " + keyFilter(type) + ")" + (include.isEmpty() ? "" : ".include(p => " + include + ")");
 	}
 
@@ -128,7 +128,18 @@ public final class Session {
 	}
 
 	/** The include of the relations EAGER of an entity, and theirs, without going back to an entity of the path */
-	private static String include(EntityType type, Set<EntityType> path, int depth, java.util.function.Predicate<String> has) {
+	/**
+	 * @param type an entity
+	 * @param has the entities of the view
+	 * @param wanted the relations to read (the EAGER ones, and those of a JOIN FETCH)
+	 * @return the include of λORM that reads them, without {@code .include(p => …)}; empty when none
+	 */
+	static String include(EntityType type, java.util.function.Predicate<String> has, java.util.function.Predicate<Relation> wanted) {
+		return include(type, new LinkedHashSet<>(List.of(type)), 0, has, wanted);
+	}
+
+	private static String include(EntityType type, Set<EntityType> path, int depth, java.util.function.Predicate<String> has,
+		java.util.function.Predicate<Relation> wanted) {
 		// the relations of the class, of those above it and of its subclasses (a row may be of any of them), each in the
 		// entity it is in: the root, or a child entity of JOINED
 		Node top = new Node(depth);
@@ -146,10 +157,10 @@ public final class Session {
 			if (!in) continue;
 			for (Relation r : t.declared()) {
 				if (!inView(r, has)) continue;
-				if (r.eager() && (!r.ofEntities() || r.target() != null && !path.contains(r.target()))) node.relations.add(r);
+				if (wanted.test(r) && (!r.ofEntities() || r.target() != null && !path.contains(r.target()))) node.relations.add(r);
 			}
 		}
-		return top.render(path, has);
+		return top.render(path, has, wanted);
 	}
 
 	/** The entities of λORM a relation reads are in the view */
@@ -170,17 +181,17 @@ public final class Session {
 			this.depth = depth;
 		}
 
-		String render(Set<EntityType> path, java.util.function.Predicate<String> has) {
+		String render(Set<EntityType> path, java.util.function.Predicate<String> has, java.util.function.Predicate<Relation> wanted) {
 			String v = depth == 0 ? "p" : "p" + depth;
 			List<String> items = new ArrayList<>();
 			for (Relation r : relations) {
-				String item = relationInclude(r, path, this, has);
+				String item = relationInclude(r, path, this, has, wanted);
 				if (item != null) items.add(item);
 			}
 			for (Map.Entry<String, Node> child : children.entrySet()) {
 				Node c = child.getValue();
 				c.depth = depth + 1;
-				String inner = c.render(path, has);
+				String inner = c.render(path, has, wanted);
 				items.add(v + "." + child.getKey() + (inner.isEmpty() ? "" : ".include(p" + c.depth + " => " + inner + ")"));
 			}
 			if (items.isEmpty()) return "";
@@ -189,10 +200,11 @@ public final class Session {
 	}
 
 	/** The include of a relation read with its entity (EAGER), at the level of a node; null when it is not read */
-	private static String relationInclude(Relation r, Set<EntityType> path, Node node, java.util.function.Predicate<String> has) {
+	private static String relationInclude(Relation r, Set<EntityType> path, Node node, java.util.function.Predicate<String> has,
+		java.util.function.Predicate<Relation> wanted) {
 		int depth = node.depth;
 		String v = depth == 0 ? "p" : "p" + depth;
-		if (!r.eager()) return null;
+		if (!wanted.test(r)) return null;
 		if (!r.ofEntities()) return v + "." + r.name();
 		if (r.target() == null || path.contains(r.target())) return null;
 		Set<EntityType> next = new LinkedHashSet<>(path);
@@ -200,11 +212,11 @@ public final class Session {
 		if (r.link() != null) {
 			// a many-to-many: its links, and the entity of each
 			String w = "p" + (depth + 1);
-			String inner = include(r.target(), next, depth + 2, has);
+			String inner = include(r.target(), next, depth + 2, has, wanted);
 			return v + "." + r.link().list() + ".include(" + w + " => " + w + "." + r.link().to()
 				+ (inner.isEmpty() ? "" : ".include(p" + (depth + 2) + " => " + inner + ")") + ")";
 		}
-		String inner = include(r.target(), next, depth + 1, has);
+		String inner = include(r.target(), next, depth + 1, has, wanted);
 		return v + "." + r.name() + (inner.isEmpty() ? "" : ".include(p" + (depth + 1) + " => " + inner + ")");
 	}
 
@@ -330,6 +342,177 @@ public final class Session {
 			if (active && !"timeout".equals(e.code())) rollbackOnly = true;
 			throw e;
 		}
+	}
+
+	// ---- the queries of JPQL
+
+	/**
+	 * Runs a SELECT of JPQL (its plan, from the factory).
+	 *
+	 * @param plan the plan
+	 * @param parameters the values of its parameters, by name (or position, as a text)
+	 * @param first the first result (0: from the start)
+	 * @param max the most results, or -1 for all
+	 * @return the entities (managed), or the values of each row (a value, an Object[], an instance of NEW)
+	 */
+	public List<Object> select(QueryPlan plan, Map<String, Object> parameters, int first, int max) {
+		check();
+		if (plan.kind() != QueryPlan.Kind.ENTITIES && plan.kind() != QueryPlan.Kind.SCALARS) {
+			throw new PersistenceError(Kind.STATE, "an UPDATE or a DELETE runs with executeUpdate");
+		}
+		if (max == 0) return new ArrayList<>();
+		EntityType root = plan.root();
+		StringBuilder q = new StringBuilder(root.name());
+		if (plan.filter() != null) q.append(".filter(p => ").append(plan.filter()).append(')');
+		if (plan.kind() == QueryPlan.Kind.ENTITIES) {
+			String include = include(root, factory.view(scope.view()), r -> r.eager() || plan.fetched().contains(r));
+			if (!include.isEmpty()) q.append(".include(p => ").append(include).append(')');
+		}
+		if (plan.sort() != null) q.append(".sort(p => ").append(plan.sort()).append(')');
+		if (plan.map() != null) q.append(".map(p => ").append(plan.map()).append(')');
+		if (plan.having() != null) q.append(".having(p => ").append(plan.having()).append(')');
+		// the page: by its number when the first result is at the start of one; else from the start, the first ones dropped
+		int drop = Math.max(first, 0);
+		if (max > 0) {
+			if (drop % max == 0) {
+				q.append(".page(").append(drop / max + 1).append(", ").append(max).append(')');
+				drop = 0;
+			} else {
+				q.append(".page(1, ").append(drop + max).append(')');
+			}
+		}
+		JsonNode result = read(q.toString(), data(plan, parameters), scope);
+		List<Object> out = new ArrayList<>();
+		if (result == null || !result.isArray()) return out;
+		if (plan.kind() == QueryPlan.Kind.ENTITIES) {
+			Set<Object> seen = Collections.newSetFromMap(new IdentityHashMap<>());
+			for (JsonNode row : result) {
+				Object entity = load(root, row, false);
+				// a row of another class of the hierarchy (JOINED), or the same entity again (DISTINCT, a join of a list)
+				if (!root.type().isInstance(entity)) continue;
+				if (plan.distinct() && !seen.add(entity)) continue;
+				out.add(entity);
+			}
+		} else {
+			Set<List<Object>> seen = new java.util.HashSet<>();
+			for (JsonNode row : result) {
+				Object value = scalars(plan, row);
+				if (plan.distinct() && !seen.add(value instanceof Object[] a ? java.util.Arrays.asList(a) : java.util.Collections.singletonList(value))) continue;
+				out.add(value);
+			}
+		}
+		return drop == 0 ? out : new ArrayList<>(out.subList(Math.min(drop, out.size()), out.size()));
+	}
+
+	/**
+	 * Runs an UPDATE or a DELETE of JPQL: on the source, now (not in the script of the commit); the managed entities of
+	 * its type without changes are detached (their rows may have changed).
+	 *
+	 * @param plan the plan
+	 * @param parameters the values of its parameters
+	 * @return the rows it wrote
+	 */
+	public int update(QueryPlan plan, Map<String, Object> parameters) {
+		check();
+		if (plan.kind() != QueryPlan.Kind.UPDATE && plan.kind() != QueryPlan.Kind.DELETE) throw new PersistenceError(Kind.STATE, "a SELECT runs with getResultList");
+		if (!active) throw new PersistenceError(Kind.TRANSACTION_REQUIRED, "executeUpdate needs a transaction");
+		JsonNode result = read(plan.statement(), data(plan, parameters), scope);
+		Map<Managed, Map<String, Object>> parents = context.parents();
+		for (Managed m : context.all()) {
+			if (m.state == State.MANAGED && plan.root().type().isInstance(m.entity) && !context.changed(m, parents)) context.evict(m);
+		}
+		return result == null ? 0 : result.asInt();
+	}
+
+	/** The variables of a plan: its literals, and the values of its parameters */
+	private static Map<String, Object> data(QueryPlan plan, Map<String, Object> parameters) {
+		Map<String, Object> data = new LinkedHashMap<>();
+		for (QueryPlan.Binding b : plan.bindings()) {
+			if (b.parameter() == null) {
+				data.put(b.variable(), b.value());
+				continue;
+			}
+			if (!parameters.containsKey(b.parameter())) throw new PersistenceError(Kind.STATE, "the parameter " + b.parameter() + " has no value");
+			Object value = parameters.get(b.parameter());
+			data.put(b.variable(), bind(b, value));
+		}
+		return data;
+	}
+
+	private static JsonNode bind(QueryPlan.Binding b, Object value) {
+		if (value == null) return com.fasterxml.jackson.databind.node.NullNode.getInstance();
+		if (b.entity() != null) {
+			// a part of the key of an entity: of the entity, or of the id given
+			EntityType t = b.entity();
+			if (t.type().isInstance(value)) {
+				Attribute a = t.attribute(b.property());
+				return a == null ? com.fasterxml.jackson.databind.node.NullNode.getInstance() : a.json(value);
+			}
+			JsonNode key = t.keyOfId(value);
+			for (int k = 0; k < t.ids().size(); k++) {
+				if (t.ids().get(k).name().equals(b.property())) return key.get(k);
+			}
+			return com.fasterxml.jackson.databind.node.NullNode.getInstance();
+		}
+		if (b.many()) {
+			com.fasterxml.jackson.databind.node.ArrayNode list = Values.MAPPER.createArrayNode();
+			Iterable<?> items = value instanceof Iterable<?> it ? it : value.getClass().isArray() ? arrayList(value) : List.of(value);
+			for (Object item : items) list.add(b.type() != null ? b.type().normalize(item) : Values.toJson(item, false));
+			return list;
+		}
+		return b.type() != null ? b.type().normalize(value) : Values.toJson(value, false);
+	}
+
+	private static List<Object> arrayList(Object array) {
+		List<Object> list = new ArrayList<>();
+		for (int k = 0; k < java.lang.reflect.Array.getLength(array); k++) list.add(java.lang.reflect.Array.get(array, k));
+		return list;
+	}
+
+	/** The values of a row of SCALARS: one, an Object[], or an instance of the class of NEW */
+	private static Object scalars(QueryPlan plan, JsonNode row) {
+		List<QueryPlan.Column> columns = plan.columns();
+		if (plan.constructor() != null) return construct(plan.constructor(), columns, row);
+		Object[] values = new Object[columns.size()];
+		for (int k = 0; k < values.length; k++) values[k] = value(columns.get(k), row.get(columns.get(k).key()), null);
+		return values.length == 1 ? values[0] : values;
+	}
+
+	private static Object value(QueryPlan.Column c, JsonNode node, Class<?> wanted) {
+		if (node == null || node.isNull()) return null;
+		if (wanted != null && (c.type() == null || !wanted.isAssignableFrom(c.type().type()))) return Values.fromJson(node, wanted);
+		if (c.type() != null) return c.type().fromJson(node);
+		if (c.java() != null) return Values.fromJson(node, c.java());
+		try {
+			return Values.MAPPER.treeToValue(node, Object.class);
+		} catch (com.fasterxml.jackson.core.JsonProcessingException e) {
+			return node.toString();
+		}
+	}
+
+	private static Object construct(String className, List<QueryPlan.Column> columns, JsonNode row) {
+		Class<?> type;
+		try {
+			type = Class.forName(className, true, Thread.currentThread().getContextClassLoader());
+		} catch (ClassNotFoundException e) {
+			throw new PersistenceError(Kind.ARGUMENT, "NEW " + className + ": the class is not there");
+		}
+		PersistenceError last = null;
+		for (java.lang.reflect.Constructor<?> c : type.getConstructors()) {
+			if (c.getParameterCount() != columns.size()) continue;
+			try {
+				Object[] args = new Object[columns.size()];
+				for (int k = 0; k < args.length; k++) {
+					Class<?> p = c.getParameterTypes()[k];
+					Object v = value(columns.get(k), row.get(columns.get(k).key()), p.isPrimitive() ? null : p);
+					args[k] = v == null && p.isPrimitive() ? Values.zero(p) : v;
+				}
+				return c.newInstance(args);
+			} catch (ReflectiveOperationException | RuntimeException e) {
+				last = new PersistenceError(Kind.ARGUMENT, "NEW " + className + ": " + e);
+			}
+		}
+		throw last != null ? last : new PersistenceError(Kind.ARGUMENT, "NEW " + className + ": no public constructor of " + columns.size() + " parameters");
 	}
 
 	/** Runs the callbacks of an event on an entity; when one fails, the transaction is marked for rollback */

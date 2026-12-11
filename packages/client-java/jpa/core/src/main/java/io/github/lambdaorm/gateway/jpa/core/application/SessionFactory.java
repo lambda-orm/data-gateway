@@ -10,6 +10,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.WeakHashMap;
 import java.util.concurrent.locks.ReentrantLock;
@@ -26,6 +27,15 @@ public final class SessionFactory {
 	private final Set<Session> sessions = Collections.newSetFromMap(new WeakHashMap<>());
 	private final ReentrantLock lock = new ReentrantLock();
 	private volatile boolean open = true;
+	/** the plans of the statements of JPQL, the last used ones (an LRU) */
+	private final Map<String, QueryPlan> plans = new java.util.LinkedHashMap<>(64, 0.75f, true) {
+		private static final long serialVersionUID = 1L;
+
+		@Override
+		protected boolean removeEldestEntry(Map.Entry<String, QueryPlan> eldest) {
+			return size() > 500;
+		}
+	};
 	/** the entities of the domain of each view sessions work in, read from the gateway the first time */
 	private final java.util.concurrent.ConcurrentHashMap<String, java.util.Set<String>> views = new java.util.concurrent.ConcurrentHashMap<>();
 
@@ -73,6 +83,29 @@ public final class SessionFactory {
 			return names;
 		});
 		return entities::contains;
+	}
+
+	/**
+	 * @param jpql a statement of JPQL
+	 * @return its plan: made once, kept (the last 500)
+	 * @throws PersistenceError ARGUMENT when it is not valid, UNSUPPORTED when λORM can't do it yet
+	 */
+	public QueryPlan plan(String jpql) {
+		lock.lock();
+		try {
+			QueryPlan plan = plans.get(jpql);
+			if (plan != null) return plan;
+		} finally {
+			lock.unlock();
+		}
+		QueryPlan plan = JpqlPlanner.plan(model, jpql);
+		lock.lock();
+		try {
+			plans.put(jpql, plan);
+		} finally {
+			lock.unlock();
+		}
+		return plan;
 	}
 
 	/** @return the entity model */

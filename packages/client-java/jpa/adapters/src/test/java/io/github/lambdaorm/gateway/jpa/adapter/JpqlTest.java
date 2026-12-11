@@ -1,0 +1,115 @@
+package io.github.lambdaorm.gateway.jpa.adapter;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import io.github.lambdaorm.gateway.jpa.core.application.QueryPlan;
+import io.github.lambdaorm.gateway.jpa.core.application.Session;
+import io.github.lambdaorm.gateway.jpa.core.application.SessionFactory;
+import io.github.lambdaorm.gateway.jpa.core.domain.PersistenceError;
+import io.github.lambdaorm.gateway.jpa.core.domain.Scope;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import org.junit.jupiter.api.Test;
+
+/** JPQL to λORM (§5.1, §5.2 of the analysis): a table of cases, and their runs on a gateway in memory */
+class JpqlTest {
+	final MappingTest.Memory gateway = new MappingTest.Memory(MappingTest.DOMAIN);
+	final SessionFactory factory;
+
+	JpqlTest() {
+		List<Class<?>> classes = List.of(MappingTest.Customer.class, MappingTest.Address.class, MappingTest.SkuConverter.class, MappingTest.OrderLine.class,
+			MappingTest.Shipment.class, MappingTest.Product.class, MappingTest.Category.class);
+		factory = SessionFactory.create(gateway, new JakartaAnnotations(classes), classes, Scope.none());
+	}
+
+	/** filter | sort | map | having of a plan */
+	String parts(String jpql) {
+		QueryPlan p = factory.plan(jpql);
+		return p.filter() + " | " + p.sort() + " | " + p.map() + " | " + p.having();
+	}
+
+	@Test
+	void conditionsAndPaths() {
+		assertEquals("(p.name == a0) | null | null | null", parts("SELECT c FROM Customers c WHERE c.name = :name"));
+		assertEquals("(p.name == a0) | null | null | null", parts("FROM Customers c WHERE c.name = ?1"));
+		assertEquals("((p.addressCity == l0) && !isNull(p.status)) | null | null | null",
+			parts("SELECT c FROM Customers c WHERE c.address.city = 'Cordoba' AND c.status IS NOT NULL"));
+		assertEquals("(like(upper(p.name), a0) || in(p.status, [l1, l2])) | desc(p.name) | null | null",
+			parts("SELECT c FROM Customers c WHERE UPPER(c.name) LIKE :n OR c.status IN ('ACTIVE', 'BLOCKED') ORDER BY c.name DESC"));
+		assertEquals("!between(p.version, a0, a1) | [p.addressCity, desc(p.name)] | null | null",
+			parts("SELECT c FROM Customers c WHERE c.version NOT BETWEEN :a AND :b ORDER BY c.address.city, c.name DESC"));
+		assertEquals("in(p.lineNo, a0) | null | null | null", parts("SELECT s FROM Shipments s WHERE s.lineNo IN :nums"));
+	}
+
+	@Test
+	void relationsAndJoins() {
+		assertEquals("(p.line.product == a0) | null | null | null", parts("SELECT s FROM Shipments s WHERE s.line.product = :p"));
+		assertEquals("(p.orderId == a0 && p.lineNo == a1) | null | null | null", parts("SELECT s FROM Shipments s WHERE s.line = :line"),
+			"an entity is compared by its key");
+		assertEquals("isNull(p.orderId) | null | null | null", parts("SELECT s FROM Shipments s WHERE s.line IS NULL"));
+		assertEquals("(p.productCategories.category.name == a0) | null | null | null",
+			parts("SELECT p FROM Products p JOIN p.categories c WHERE c.name = :n"), "a join of a many-to-many: its links and their entity");
+		QueryPlan fetch = factory.plan("SELECT p FROM Products p JOIN FETCH p.categories");
+		assertEquals(1, fetch.fetched().size());
+	}
+
+	@Test
+	void valuesAggregatesAndGroups() {
+		assertEquals("null | null | {c0: count(p.id)} | null", parts("SELECT COUNT(c) FROM Customers c"));
+		assertEquals("null | null | {c0: p.status, c1: count(p.id)} | (count(p.id) > l0)",
+			parts("SELECT c.status, COUNT(c) FROM Customers c GROUP BY c.status HAVING COUNT(c) > 1"));
+		assertEquals("null | desc(p.name) | {c0: p.name, c1: nvl(p.addressCity, l0)} | null",
+			parts("SELECT c.name AS n, COALESCE(c.address.city, 'none') FROM Customers c ORDER BY n DESC"));
+		QueryPlan dto = factory.plan("SELECT NEW java.util.AbstractMap.SimpleEntry(c.name, c.status) FROM Customers c");
+		assertEquals("java.util.AbstractMap.SimpleEntry", dto.constructor());
+	}
+
+	@Test
+	void updatesAndDeletes() {
+		assertEquals("Customers.update(p => {name: a0}).filter(p => (p.status == l1))",
+			factory.plan("UPDATE Customers c SET c.name = :n WHERE c.status = 'BLOCKED'").statement());
+		assertEquals("Customers.deleteAll()", factory.plan("DELETE FROM Customers c").statement());
+		assertEquals("Shipments.delete().filter(p => (p.orderId == a0 && p.lineNo == a1))",
+			factory.plan("DELETE FROM Shipments s WHERE s.line = :l").statement());
+	}
+
+	@Test
+	void whatLambdaOrmCantDoYetSaysWhy() {
+		PersistenceError e = assertThrows(PersistenceError.class, () -> factory.plan("SELECT c FROM Customers c WHERE EXISTS (SELECT 1 FROM Products p)"));
+		assertTrue(e.getMessage().contains("L1"), e.getMessage());
+		assertTrue(assertThrows(PersistenceError.class, () -> factory.plan("SELECT s FROM Shipments s LEFT JOIN s.line l WHERE l.product = 'x'"))
+			.getMessage().contains("L9"));
+		assertEquals(PersistenceError.Kind.ARGUMENT, assertThrows(PersistenceError.class, () -> factory.plan("SELECT c FROM Nothing c")).kind());
+		assertEquals(PersistenceError.Kind.ARGUMENT, assertThrows(PersistenceError.class, () -> factory.plan("SELECT c FROM Customers c WHERE c.nothing = 1")).kind());
+		assertEquals(PersistenceError.Kind.ARGUMENT, assertThrows(PersistenceError.class, () -> factory.plan("SELECT FROM WHERE")).kind());
+	}
+
+	@Test
+	void aRunConvertsTheParametersAndReadsTheEntities() {
+		UUID id = UUID.randomUUID();
+		gateway.answers.add("[{\"id\":\"" + id + "\",\"name\":\"Ada\",\"status\":\"ACTIVE\",\"sku\":\"SKU-1\"}]");
+		Session s = factory.open();
+		QueryPlan plan = factory.plan("SELECT c FROM Customers c WHERE c.sku = :sku AND c.status = :st ORDER BY c.name");
+		List<Object> found = s.select(plan, Map.of("sku", new MappingTest.Sku("1"), "st", MappingTest.Status.ACTIVE), 20, 10);
+		assertEquals("Customers.filter(p => ((p.sku == a0) && (p.status == a1))).sort(p => p.name).page(3, 10)", gateway.asked.get(0));
+		assertEquals("SKU-1", gateway.data.get(0).get("a0").asText(), "the parameter by the converter of the attribute");
+		assertEquals("ACTIVE", gateway.data.get(0).get("a1").asText());
+		assertEquals(id, ((MappingTest.Customer) found.get(0)).id);
+		assertEquals(found.get(0), s.find(MappingTest.Customer.class, id), "managed");
+	}
+
+	@Test
+	void aRunOfValuesAndAnOffsetThatIsNotAPage() {
+		gateway.answers.add("[{\"c0\":\"a\",\"c1\":3},{\"c0\":\"b\",\"c1\":4},{\"c0\":\"c\",\"c1\":5}]");
+		Session s = factory.open();
+		List<Object> rows = s.select(factory.plan("SELECT c.name, COUNT(c) FROM Customers c GROUP BY c.name"), Map.of(), 1, 2);
+		assertEquals("Customers.map(p => {c0: p.name, c1: count(p.id)}).page(1, 3)", gateway.asked.get(0));
+		assertEquals(2, rows.size());
+		Object[] first = (Object[]) rows.get(0);
+		assertEquals("b", first[0]);
+		assertEquals(4L, first[1]);
+	}
+}

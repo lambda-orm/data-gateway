@@ -59,6 +59,7 @@ public final class EntityType {
 	private List<Part> parts = List.of();
 	private final List<Relation> declared = new ArrayList<>();
 	private Attribute version;
+	private String entityName;
 	private java.util.Map<Callback.Event, List<Callback>> callbacks = java.util.Map.of();
 
 	/** The strategy of a hierarchy of entity classes */
@@ -320,6 +321,15 @@ public final class EntityType {
 	 */
 	public void fire(Callback.Event event, Object entity) {
 		for (Callback c : callbacks.getOrDefault(event, List.of())) c.invoke(entity);
+	}
+
+	/** @return its name in JPA ({@code @Entity(name)}, the one of JPQL): the entity of λORM but for a subclass of JOINED */
+	public String entityName() {
+		return entityName == null ? name : entityName;
+	}
+
+	void entityName(String entityName) {
+		this.entityName = entityName;
 	}
 
 	/** @return the attribute of its version ({@code @Version}), or null */

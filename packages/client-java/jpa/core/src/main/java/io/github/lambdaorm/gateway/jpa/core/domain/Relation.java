@@ -91,6 +91,11 @@ public final class Relation {
 		this.orphanRemoval = orphanRemoval;
 	}
 
+	/** @return the name of its field (the one of JPQL) */
+	public String fieldName() {
+		return access.field().getName();
+	}
+
 	/** @return its name in the domain */
 	public String name() {
 		return name;

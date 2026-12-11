@@ -1,0 +1,651 @@
+package io.github.lambdaorm.gateway.jpa.core.application;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.JsonNodeFactory;
+import io.github.lambdaorm.gateway.jpa.core.application.QueryPlan.Binding;
+import io.github.lambdaorm.gateway.jpa.core.application.QueryPlan.Column;
+import io.github.lambdaorm.gateway.jpa.core.domain.Attribute;
+import io.github.lambdaorm.gateway.jpa.core.domain.EntityModel;
+import io.github.lambdaorm.gateway.jpa.core.domain.EntityType;
+import io.github.lambdaorm.gateway.jpa.core.domain.PersistenceError;
+import io.github.lambdaorm.gateway.jpa.core.domain.PersistenceError.Kind;
+import io.github.lambdaorm.gateway.jpa.core.domain.Relation;
+import io.github.lambdaorm.gateway.jpa.core.domain.ValueType;
+import io.github.lambdaorm.gateway.jpa.core.domain.Values;
+import io.github.lambdaorm.gateway.jpa.core.domain.jpql.Jpql;
+import io.github.lambdaorm.gateway.jpa.core.domain.jpql.Jpql.Expr;
+import io.github.lambdaorm.gateway.jpa.core.domain.jpql.Jpql.Path;
+import io.github.lambdaorm.gateway.jpa.core.domain.jpql.JpqlParser;
+import java.math.BigDecimal;
+import java.math.BigInteger;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+
+/**
+ * A statement of JPQL to a plan of λORM (§5.1, §5.2 of the analysis). The variables of JPQL are paths of {@code p},
+ * the variable of the query of λORM: {@code o.customer.name} is {@code p.customer.name}, a field of an embedded value its
+ * property ({@code p.addressCity}), the id of a relation to one its key ({@code p.customerId}), a join of a list the
+ * path of the list ({@code p.lines.product}). Literals and parameters are variables of the query (nothing to escape);
+ * a parameter compared with an attribute is converted as its value (an enum, a converter), one compared with an
+ * entity is its key. What λORM can't do yet is an error that says what it needs.
+ */
+final class JpqlPlanner {
+	private static final JsonNodeFactory NODES = JsonNodeFactory.instance;
+
+	/** A variable of JPQL: its entity, its path in λORM, the relation it is reached by (null for the root) */
+	private record Alias(EntityType type, String prefix, Relation via) {
+	}
+
+	/**
+	 * What a path is: an attribute (its text and its value type), an entity (its prefix, and the relation to one it
+	 * ends on, or null for a variable), or a value of a collection of values.
+	 */
+	private record Resolved(String text, Attribute attribute, ValueType value, EntityType entity, Relation relation, String owner) {
+	}
+
+	/** An expression of λORM, and how its value is read */
+	private record Text(String text, ValueType type, Class<?> java) {
+	}
+
+	private final EntityModel model;
+	private final String source;
+	private final Map<String, Alias> aliases = new LinkedHashMap<>();
+	private final List<Binding> bindings = new ArrayList<>();
+	private final Set<String> parameters = new LinkedHashSet<>();
+	private final Set<Relation> fetched = new LinkedHashSet<>();
+	private final Map<String, Text> itemAliases = new LinkedHashMap<>();
+	private String rootVariable;
+
+	private JpqlPlanner(EntityModel model, String source) {
+		this.model = model;
+		this.source = source;
+	}
+
+	/**
+	 * @param model the entity model
+	 * @param jpql a statement of JPQL
+	 * @return its plan
+	 * @throws PersistenceError ARGUMENT when it is not valid JPQL or doesn't match the model, UNSUPPORTED when λORM
+	 *     can't do it yet
+	 */
+	static QueryPlan plan(EntityModel model, String jpql) {
+		Jpql.Statement statement = JpqlParser.parse(jpql);
+		JpqlPlanner p = new JpqlPlanner(model, jpql);
+		if (statement instanceof Jpql.Select s) return p.select(s);
+		if (statement instanceof Jpql.Update u) return p.update(u);
+		return p.delete((Jpql.Delete) statement);
+	}
+
+	private PersistenceError error(String what) {
+		return new PersistenceError(Kind.ARGUMENT, "JPQL: " + what + ": " + source);
+	}
+
+	private PersistenceError unsupported(String what) {
+		return new PersistenceError(Kind.UNSUPPORTED, "JPQL: " + what + ": " + source);
+	}
+
+	// ---- FROM and JOIN
+
+	private EntityType from(Jpql.From from) {
+		EntityType type = model.byName(from.entity());
+		if (type == null) throw error(from.entity() + " is not an entity of the persistence unit");
+		rootVariable = from.variable();
+		aliases.put(from.variable(), new Alias(type, "p", null));
+		return type;
+	}
+
+	private void joins(List<Jpql.Join> joins) {
+		for (Jpql.Join j : joins) {
+			Resolved r = resolve(j.path());
+			if (r == null || r.entity() == null && r.value() == null) throw error(j.path() + " is not a relation to join");
+			if (j.left() && !j.fetch()) {
+				throw unsupported("LEFT JOIN " + j.path() + ": λORM joins its relations as an inner join (L9 of the analysis); a JOIN FETCH reads it");
+			}
+			if (j.fetch()) {
+				// the relations on the way, read with the entities
+				Alias a = aliases.get(j.path().variable());
+				EntityType t = a == null ? null : a.type();
+				for (String field : j.path().fields()) {
+					Relation rel = t == null ? null : relation(t, field);
+					if (rel == null) break;
+					fetched.add(rel);
+					t = rel.target();
+				}
+			}
+			if (j.variable() != null) {
+				aliases.put(j.variable(), new Alias(r.entity(), r.text(), r.relation()));
+			}
+		}
+	}
+
+	private static Relation relation(EntityType type, String field) {
+		for (Relation r : type.relations()) {
+			if (r.fieldName().equals(field)) return r;
+		}
+		return null;
+	}
+
+	// ---- paths
+
+	/** A path of JPQL in λORM; null when its first name is not a variable (a constant, a result variable) */
+	private Resolved resolve(Path path) {
+		Alias a = aliases.get(path.variable());
+		List<String> fields = path.fields();
+		if (a == null) {
+			// 3.2: a field of the entity of FROM without its variable (FROM Order: this)
+			Alias self = aliases.get("this");
+			if (self == null || !"this".equals(rootVariable)) return null;
+			a = self;
+			List<String> all = new ArrayList<>();
+			all.add(path.variable());
+			all.addAll(fields);
+			fields = all;
+		}
+		EntityType type = a.type();
+		String prefix = a.prefix();
+		Relation via = a.via();
+		if (via != null && via.elements() != null) {
+			// a variable of a collection of values: the value, or a field of an embeddable one
+			Relation.Elements e = via.elements();
+			if (fields.isEmpty()) {
+				if (e.property() == null) throw unsupported(path + ": a value of an embeddable collection alone (its fields are)");
+				return new Resolved(prefix + "." + e.property(), null, e.value(), null, null, prefix);
+			}
+			String name = String.join(".", fields);
+			for (Attribute f : e.fields()) {
+				if (f.fieldPath().equals(name)) return new Resolved(prefix + "." + f.name(), f, f.value(), null, null, prefix);
+			}
+			throw error(path + ": the values of " + via + " have no field " + name);
+		}
+		if (fields.isEmpty()) return new Resolved(prefix, null, null, type, null, prefix);
+		// the path of the entity that has the last relation (its key is there)
+		String lastOwner = prefix;
+		int i = 0;
+		while (i < fields.size()) {
+			Attribute found = null;
+			int end = -1;
+			for (Attribute at : type.attributes()) {
+				String fp = at.fieldPath();
+				for (int j = i; j < fields.size(); j++) {
+					if (fp.equals(String.join(".", fields.subList(i, j + 1)))) {
+						found = at;
+						end = j;
+					}
+				}
+			}
+			if (found != null) {
+				if (end != fields.size() - 1) throw error(path + ": " + fields.get(end) + " is a value, it has no fields");
+				return new Resolved(partPrefix(type, prefix, found.name()) + "." + found.name(), found, found.value(), null, null, prefix);
+			}
+			Relation r = relation(type, fields.get(i));
+			if (r == null) throw error(path + ": " + type.entityName() + " has no attribute nor relation " + fields.get(i));
+			String owner = partPrefix(type, prefix, r.name());
+			if (r.elements() != null) {
+				if (i != fields.size() - 1) throw unsupported(path + ": a field of a collection of values needs a JOIN of it");
+				return new Resolved(owner + "." + r.name(), null, null, null, r, owner);
+			}
+			// the id of a relation to one: its key, in the entity that has it (no join)
+			if (!r.many() && r.link() == null && i + 1 == fields.size() - 1 && r.to().size() == 1 && r.target() != null) {
+				Attribute id = r.target().id();
+				if (id != null && id.fieldPath().equals(fields.get(i + 1)) && id.name().equals(r.to().get(0))) {
+					Attribute fk = type.attribute(r.from().get(0));
+					return new Resolved(owner + "." + r.from().get(0), fk != null ? fk : id, (fk != null ? fk : id).value(), null, null, owner);
+				}
+			}
+			lastOwner = owner;
+			prefix = owner + "." + (r.link() != null ? r.link().list() + "." + r.link().to() : r.name());
+			type = r.target();
+			via = r;
+			i++;
+		}
+		return new Resolved(prefix, null, null, type, via, lastOwner);
+	}
+
+	/** The path of a property of a class of JOINED: its child entity (p.dog.barks), or the entity itself */
+	private static String partPrefix(EntityType type, String prefix, String property) {
+		String text = prefix;
+		for (EntityType.Part part : type.parts()) {
+			text = text + "." + part.list();
+			if (part.properties().contains(property) && !part.keys().contains(property)) return text;
+		}
+		return prefix;
+	}
+
+	// ---- variables of the query
+
+	private String literal(Object value, ValueType type) {
+		if (value == null) return "null";
+		String name = "l" + bindings.size();
+		JsonNode json = type != null ? type.normalize(value) : Values.toJson(value, false);
+		bindings.add(new Binding(name, json, null, null, null, null, false));
+		return name;
+	}
+
+	private String parameter(Jpql.Param p, ValueType type, boolean many) {
+		parameters.add(p.name());
+		String name = "a" + bindings.size();
+		bindings.add(new Binding(name, null, p.name(), type, null, null, many));
+		return name;
+	}
+
+	// ---- expressions
+
+	private Text expr(Expr e, ValueType expected) {
+		if (e instanceof Jpql.Literal l) return new Text(literal(l.value(), expected), expected, null);
+		if (e instanceof Jpql.Param p) return new Text(parameter(p, expected, false), expected, null);
+		if (e instanceof Path p) return path(p, expected);
+		if (e instanceof Jpql.Binary b) {
+			Text l = expr(b.left(), null);
+			Text r = expr(b.right(), l.type());
+			return new Text("(" + l.text() + " " + b.op() + " " + r.text() + ")", null, numeric(l, r));
+		}
+		if (e instanceof Jpql.Unary u) {
+			Text t = expr(u.expr(), expected);
+			return new Text("(0 - " + t.text() + ")", t.type(), t.java());
+		}
+		if (e instanceof Jpql.Call c) return call(c);
+		if (e instanceof Jpql.New) throw error("NEW is only a selected item");
+		if (e instanceof Jpql.Unsupported u) throw unsupported(u.what() + ": " + u.why());
+		return new Text(condition(e), null, Boolean.class);
+	}
+
+	private static Class<?> numeric(Text l, Text r) {
+		Class<?> a = javaOf(l);
+		Class<?> b = javaOf(r);
+		if (a == BigDecimal.class || b == BigDecimal.class) return BigDecimal.class;
+		if (a == Double.class || b == Double.class || a == double.class || b == double.class) return Double.class;
+		return null;
+	}
+
+	private static Class<?> javaOf(Text t) {
+		if (t.java() != null) return t.java();
+		return t.type() == null ? null : t.type().type();
+	}
+
+	private Text path(Path p, ValueType expected) {
+		Resolved r = resolve(p);
+		if (r == null) {
+			Text item = itemAliases.get(p.toString());
+			if (item != null) return item;
+			Object constant = constant(p);
+			return new Text(literal(constant, expected), expected, null);
+		}
+		if (r.attribute() == null && r.value() == null) {
+			throw error(p + " is an entity: compare it (=, IS NULL) or take an attribute of it");
+		}
+		return new Text(r.text(), r.value(), null);
+	}
+
+	/** A constant of an enum by its name: com.acme.Status.ACTIVE */
+	private Object constant(Path p) {
+		List<String> all = new ArrayList<>();
+		all.add(p.variable());
+		all.addAll(p.fields());
+		if (all.size() < 2) throw error(p + " is not a variable");
+		String type = String.join(".", all.subList(0, all.size() - 1));
+		String name = all.get(all.size() - 1);
+		for (ClassLoader loader : new ClassLoader[] { Thread.currentThread().getContextClassLoader(), JpqlPlanner.class.getClassLoader() }) {
+			try {
+				Class<?> c = Class.forName(type, false, loader);
+				if (c.isEnum()) {
+					for (Object constant : c.getEnumConstants()) {
+						if (((Enum<?>) constant).name().equals(name)) return constant;
+					}
+				}
+				Object value = c.getField(name).get(null);
+				return value;
+			} catch (ReflectiveOperationException | RuntimeException | LinkageError e) {
+				// the next loader
+			}
+		}
+		throw error(p + " is not a variable nor a constant");
+	}
+
+	private Text call(Jpql.Call c) {
+		List<Expr> args = c.args();
+		String name = c.name();
+		switch (name) {
+			case "COUNT", "SUM", "AVG", "MIN", "MAX" -> {
+				if (args.size() != 1) throw error(name + " takes one argument");
+				if (c.distinct()) throw unsupported(name + "(DISTINCT …) is not there yet");
+				Text arg = aggregated(args.get(0));
+				Class<?> java = switch (name) {
+					case "COUNT" -> Long.class;
+					case "AVG" -> Double.class;
+					case "SUM" -> sumType(javaOf(arg));
+					default -> null;
+				};
+				return new Text(name.toLowerCase(Locale.ROOT) + "(" + arg.text() + ")", name.equals("MIN") || name.equals("MAX") ? arg.type() : null, java);
+			}
+			case "UPPER", "LOWER", "TRIM" -> {
+				return new Text(name.toLowerCase(Locale.ROOT) + "(" + one(c).text() + ")", null, String.class);
+			}
+			case "LENGTH" -> {
+				return new Text("length(" + one(c).text() + ")", null, Integer.class);
+			}
+			case "ABS" -> {
+				Text t = one(c);
+				return new Text("abs(" + t.text() + ")", t.type(), t.java());
+			}
+			case "CONCAT" -> {
+				List<String> parts = new ArrayList<>();
+				for (Expr a : args) parts.add(expr(a, null).text());
+				return new Text("concat(" + String.join(", ", parts) + ")", null, String.class);
+			}
+			case "SUBSTRING" -> {
+				if (args.size() < 2 || args.size() > 3) throw error("SUBSTRING takes two or three arguments");
+				Text s = expr(args.get(0), null);
+				Text from = expr(args.get(1), null);
+				String length = args.size() == 3 ? expr(args.get(2), null).text() : "length(" + s.text() + ")";
+				return new Text("substring(" + s.text() + ", " + from.text() + ", " + length + ")", null, String.class);
+			}
+			case "MOD" -> {
+				if (args.size() != 2) throw error("MOD takes two arguments");
+				return new Text("(" + expr(args.get(0), null).text() + " % " + expr(args.get(1), null).text() + ")", null, Integer.class);
+			}
+			case "COALESCE" -> {
+				if (args.size() < 2) throw error("COALESCE takes two arguments or more");
+				Text first = expr(args.get(0), null);
+				String text = expr(args.get(args.size() - 1), first.type()).text();
+				for (int k = args.size() - 2; k >= 1; k--) text = "nvl(" + expr(args.get(k), first.type()).text() + ", " + text + ")";
+				return new Text("nvl(" + first.text() + ", " + text + ")", first.type(), first.java());
+			}
+			case "CURRENT_DATE", "LOCAL_DATE" -> {
+				return new Text("today()", null, java.time.LocalDate.class);
+			}
+			case "CURRENT_TIMESTAMP", "LOCAL_DATETIME" -> {
+				return new Text("now()", null, name.equals("LOCAL_DATETIME") ? java.time.LocalDateTime.class : java.sql.Timestamp.class);
+			}
+			case "CURRENT_TIME", "LOCAL_TIME" -> throw unsupported(name + ": the time() of λORM fails on PostgreSQL (L17 of the analysis)");
+			case "YEAR", "MONTH", "DAY", "HOUR", "MINUTE", "SECOND" -> {
+				return new Text(name.toLowerCase(Locale.ROOT) + "(" + one(c).text() + ")", null, Integer.class);
+			}
+			case "SIZE" -> throw unsupported("SIZE: λORM has no subqueries (L1 of the analysis)");
+			case "NULLIF", "LOCATE", "SQRT", "CAST", "LEFT", "RIGHT", "REPLACE", "EXP", "LN", "POWER", "SIGN", "ROUND", "FLOOR", "CEILING" ->
+				throw unsupported(name + " is not there yet in λORM (L7 of the analysis)");
+			case "FUNCTION" -> throw unsupported("FUNCTION: the functions of the database are the ones the schema declares (L10 of the analysis)");
+			default -> throw error(name + " is not a function of JPQL");
+		}
+	}
+
+	private Text one(Jpql.Call c) {
+		if (c.args().size() != 1) throw error(c.name() + " takes one argument");
+		return expr(c.args().get(0), null);
+	}
+
+	/** The argument of an aggregate: an entity is its id */
+	private Text aggregated(Expr e) {
+		if (e instanceof Path p) {
+			Resolved r = resolve(p);
+			if (r != null && r.entity() != null && r.attribute() == null) {
+				Attribute id = r.entity().ids().get(0);
+				return new Text(r.text() + "." + id.name(), id.value(), null);
+			}
+		}
+		if (e instanceof Jpql.Literal) return new Text("1", null, Long.class);
+		return expr(e, null);
+	}
+
+	private static Class<?> sumType(Class<?> arg) {
+		if (arg == null) return null;
+		if (arg == BigDecimal.class) return BigDecimal.class;
+		if (arg == BigInteger.class) return BigInteger.class;
+		if (arg == Double.class || arg == double.class || arg == Float.class || arg == float.class) return Double.class;
+		return Long.class;
+	}
+
+	// ---- conditions
+
+	private String condition(Expr e) {
+		if (e instanceof Jpql.And a) return "(" + condition(a.left()) + " && " + condition(a.right()) + ")";
+		if (e instanceof Jpql.Or o) return "(" + condition(o.left()) + " || " + condition(o.right()) + ")";
+		if (e instanceof Jpql.Not n) return "!(" + condition(n.expr()) + ")";
+		if (e instanceof Jpql.Compare c) return compare(c);
+		if (e instanceof Jpql.Between b) {
+			Text x = expr(b.expr(), null);
+			String t = "between(" + x.text() + ", " + expr(b.low(), x.type()).text() + ", " + expr(b.high(), x.type()).text() + ")";
+			return b.not() ? "!" + t : t;
+		}
+		if (e instanceof Jpql.Like l) {
+			if (l.escape() != null && !(l.escape() instanceof Jpql.Literal lit && "\\".equals(lit.value()))) {
+				throw unsupported("LIKE … ESCAPE other than '\\\\': λORM has no ESCAPE (L7 of the analysis)");
+			}
+			Text x = expr(l.expr(), null);
+			String t = "like(" + x.text() + ", " + expr(l.pattern(), null).text() + ")";
+			return l.not() ? "!" + t : t;
+		}
+		if (e instanceof Jpql.In in) {
+			Text x = expr(in.expr(), null);
+			String list;
+			if (in.items().size() == 1 && in.items().get(0) instanceof Jpql.Param p) {
+				list = parameter(p, x.type(), true);
+			} else {
+				List<String> items = new ArrayList<>();
+				for (Expr item : in.items()) items.add(expr(item, x.type()).text());
+				list = "[" + String.join(", ", items) + "]";
+			}
+			String t = "in(" + x.text() + ", " + list + ")";
+			return in.not() ? "!" + t : t;
+		}
+		if (e instanceof Jpql.IsNull n) {
+			String t;
+			Resolved r = n.expr() instanceof Path p ? resolve(p) : null;
+			if (r != null && r.entity() != null && r.attribute() == null) {
+				if (r.relation() == null || r.relation().many()) throw unsupported(n.expr() + " IS NULL: an entity that is not a relation to one");
+				t = "isNull(" + r.owner() + "." + r.relation().from().get(0) + ")";
+			} else {
+				t = "isNull(" + expr(n.expr(), null).text() + ")";
+			}
+			return n.not() ? "!" + t : t;
+		}
+		if (e instanceof Jpql.Unsupported u) throw unsupported(u.what() + ": " + u.why());
+		return expr(e, null).text();
+	}
+
+	private String compare(Jpql.Compare c) {
+		String op = switch (c.op()) {
+			case "=" -> "==";
+			case "<>" -> "!=";
+			default -> c.op();
+		};
+		Resolved left = c.left() instanceof Path p ? resolve(p) : null;
+		Resolved right = c.right() instanceof Path p ? resolve(p) : null;
+		if (left != null && left.entity() != null && left.attribute() == null) return entityCompare(left, c.right(), op);
+		if (right != null && right.entity() != null && right.attribute() == null) return entityCompare(right, c.left(), op);
+		Text l;
+		Text r;
+		if (c.left() instanceof Jpql.Literal || c.left() instanceof Jpql.Param) {
+			// a parameter (or a literal) on the left: typed by the right one
+			r = expr(c.right(), null);
+			l = expr(c.left(), r.type());
+		} else {
+			l = expr(c.left(), null);
+			r = expr(c.right(), l.type());
+		}
+		return "(" + l.text() + " " + op + " " + r.text() + ")";
+	}
+
+	/**
+	 * An entity compared with another one (a parameter: its key; null): {@code o.customer = :c} is the key of the
+	 * relation in the entity (p.customerId == …), {@code o = :o} the id of the entity.
+	 */
+	private String entityCompare(Resolved entity, Expr other, String op) {
+		if (!op.equals("==") && !op.equals("!=")) throw error("an entity is compared with = or <>");
+		List<String> mine = new ArrayList<>();
+		List<String> theirs = new ArrayList<>();
+		EntityType target = entity.entity();
+		if (entity.relation() != null && !entity.relation().many() && entity.relation().link() == null) {
+			for (String f : entity.relation().from()) mine.add(entity.owner() + "." + f);
+			theirs.addAll(entity.relation().to());
+		} else if (entity.relation() == null || entity.relation().link() != null || entity.relation().many()) {
+			for (Attribute id : target.ids()) {
+				mine.add(entity.text() + "." + id.name());
+				theirs.add(id.name());
+			}
+		}
+		List<String> parts = new ArrayList<>();
+		if (other instanceof Jpql.Literal l && l.value() == null) {
+			for (String m : mine) parts.add("isNull(" + m + ")");
+		} else if (other instanceof Jpql.Param p) {
+			parameters.add(p.name());
+			for (int k = 0; k < mine.size(); k++) {
+				String name = "a" + bindings.size();
+				Attribute a = target.attribute(theirs.get(k));
+				bindings.add(new Binding(name, null, p.name(), a == null ? null : a.value(), target, theirs.get(k), false));
+				parts.add(mine.get(k) + " == " + name);
+			}
+		} else if (other instanceof Path p && resolve(p) != null && resolve(p).entity() != null && resolve(p).attribute() == null) {
+			Resolved o = resolve(p);
+			List<String> others = new ArrayList<>();
+			if (o.relation() != null && !o.relation().many() && o.relation().link() == null) {
+				for (String f : o.relation().from()) others.add(o.owner() + "." + f);
+			} else {
+				for (Attribute id : o.entity().ids()) others.add(o.text() + "." + id.name());
+			}
+			if (others.size() != mine.size()) throw error("two entities of different keys compared");
+			for (int k = 0; k < mine.size(); k++) parts.add(mine.get(k) + " == " + others.get(k));
+		} else {
+			throw unsupported("an entity compared with " + other + " (with a parameter, another entity or NULL it is)");
+		}
+		String all = parts.size() == 1 ? parts.get(0) : "(" + String.join(" && ", parts) + ")";
+		return op.equals("==") ? all : "!" + all;
+	}
+
+	// ---- statements
+
+	private QueryPlan select(Jpql.Select s) {
+		EntityType root = from(s.from());
+		joins(s.joins());
+		String filter = s.where() == null ? null : condition(s.where());
+		filter = withDiscriminator(root, filter);
+		// what it selects: the entity of FROM, or values
+		boolean entities = s.items().size() == 1 && s.items().get(0).expr() instanceof Path p && p.fields().isEmpty()
+			&& p.variable().equals(rootVariable);
+		if (entities) {
+			if (!s.groupBy().isEmpty() || s.having() != null) throw error("GROUP BY with the entities of FROM: select values");
+			String sort = order(s.orderBy());
+			return new QueryPlan(QueryPlan.Kind.ENTITIES, root, null, filter, sort, null, null, Set.copyOf(fetched), List.copyOf(bindings), List.of(), null,
+				s.distinct(), Set.copyOf(parameters));
+		}
+		if (s.items().size() == 1 && s.items().get(0).expr() instanceof Path p && p.fields().isEmpty() && aliases.containsKey(p.variable())) {
+			throw unsupported("selecting the entities of a JOIN (" + p + ") is not there yet: select those of FROM, with a JOIN FETCH");
+		}
+		List<Column> columns = new ArrayList<>();
+		List<String> map = new ArrayList<>();
+		String constructor = null;
+		List<Expr> selected = new ArrayList<>();
+		for (Jpql.Item item : s.items()) {
+			if (item.expr() instanceof Jpql.New n) {
+				if (s.items().size() != 1) throw error("NEW is the only selected item");
+				constructor = n.type();
+				selected.addAll(n.args());
+			} else {
+				selected.add(item.expr());
+			}
+		}
+		for (int k = 0; k < selected.size(); k++) {
+			Expr e = selected.get(k);
+			Resolved selectedPath = e instanceof Path p ? resolve(p) : null;
+			if (selectedPath != null && selectedPath.entity() != null && selectedPath.attribute() == null && selectedPath.value() == null) {
+				throw unsupported("selecting an entity (" + e + ") with values is not there yet");
+			}
+			Text t = expr(e, null);
+			String key = "c" + k;
+			map.add(key + ": " + t.text());
+			columns.add(new Column(key, t.type(), t.java(), null));
+			Jpql.Item item = k < s.items().size() ? s.items().get(k) : null;
+			if (constructor == null && item != null && item.alias() != null) itemAliases.put(item.alias(), t);
+		}
+		for (int k = 0; k < s.groupBy().size(); k++) {
+			Text g = expr(s.groupBy().get(k), null);
+			boolean there = false;
+			for (String m : map) {
+				if (m.endsWith(": " + g.text())) there = true;
+			}
+			if (!there) map.add("g" + k + ": " + g.text());
+		}
+		String having = s.having() == null ? null : condition(s.having());
+		String sort = order(s.orderBy());
+		return new QueryPlan(QueryPlan.Kind.SCALARS, root, null, filter, sort, "{" + String.join(", ", map) + "}", having, Set.of(), List.copyOf(bindings),
+			List.copyOf(columns), constructor, s.distinct(), Set.copyOf(parameters));
+	}
+
+	private String order(List<Jpql.Order> orders) {
+		if (orders.isEmpty()) return null;
+		List<String> items = new ArrayList<>();
+		for (Jpql.Order o : orders) {
+			String t = expr(o.expr(), null).text();
+			items.add(o.descending() ? "desc(" + t + ")" : t);
+		}
+		return items.size() == 1 ? items.get(0) : "[" + String.join(", ", items) + "]";
+	}
+
+	/** A subclass of SINGLE_TABLE on the entity of its root: only the rows of its classes */
+	private String withDiscriminator(EntityType type, String filter) {
+		if (type.superType() == null || type.inheritance() != EntityType.Inheritance.SINGLE_TABLE || type.discriminator() == null
+			|| !type.name().equals(type.root().name())) {
+			return filter;
+		}
+		var values = NODES.arrayNode();
+		for (EntityType t : type.subtree()) {
+			if (t.discriminatorValue() != null) values.add(t.discriminatorValue());
+		}
+		String name = "l" + bindings.size();
+		bindings.add(new Binding(name, values, null, null, null, null, true));
+		String in = "in(p." + type.discriminator() + ", " + name + ")";
+		return filter == null ? in : "(" + filter + " && " + in + ")";
+	}
+
+	private QueryPlan update(Jpql.Update u) {
+		EntityType root = from(u.from());
+		if (!root.parts().isEmpty()) throw unsupported("UPDATE of a subclass of JOINED (its rows are in several entities)");
+		List<String> sets = new ArrayList<>();
+		for (Jpql.Set set : u.sets()) {
+			Resolved r = resolve(set.path());
+			if (r == null) throw error(set.path() + " is not an attribute");
+			if (r.attribute() != null) {
+				if (!r.text().startsWith("p.") || r.text().indexOf('.', 2) >= 0) throw unsupported("SET " + set.path() + ": an attribute of another entity");
+				sets.add(r.text().substring(2) + ": " + expr(set.value(), r.value()).text());
+			} else if (r.relation() != null && !r.relation().many() && r.relation().link() == null && r.owner().equals("p")) {
+				// a relation to one: its key
+				Expr v = set.value();
+				for (int k = 0; k < r.relation().from().size(); k++) {
+					String prop = r.relation().to().get(k);
+					String value;
+					if (v instanceof Jpql.Literal l && l.value() == null) {
+						value = "null";
+					} else if (v instanceof Jpql.Param p) {
+						parameters.add(p.name());
+						value = "a" + bindings.size();
+						Attribute a = r.entity().attribute(prop);
+						bindings.add(new Binding(value, null, p.name(), a == null ? null : a.value(), r.entity(), prop, false));
+					} else {
+						throw unsupported("SET " + set.path() + " = " + v + " (a parameter or NULL it is)");
+					}
+					sets.add(r.relation().from().get(k) + ": " + value);
+				}
+			} else {
+				throw unsupported("SET " + set.path());
+			}
+		}
+		String filter = withDiscriminator(root, u.where() == null ? null : condition(u.where()));
+		String statement = root.name() + (filter == null ? ".updateAll(p => {" + String.join(", ", sets) + "})"
+			: ".update(p => {" + String.join(", ", sets) + "}).filter(p => " + filter + ")");
+		return new QueryPlan(QueryPlan.Kind.UPDATE, root, statement, null, null, null, null, Set.of(), List.copyOf(bindings), List.of(), null, false,
+			Set.copyOf(parameters));
+	}
+
+	private QueryPlan delete(Jpql.Delete d) {
+		EntityType root = from(d.from());
+		if (!root.parts().isEmpty()) throw unsupported("DELETE of a subclass of JOINED (its rows are in several entities)");
+		String filter = withDiscriminator(root, d.where() == null ? null : condition(d.where()));
+		String statement = root.name() + (filter == null ? ".deleteAll()" : ".delete().filter(p => " + filter + ")");
+		return new QueryPlan(QueryPlan.Kind.DELETE, root, statement, null, null, null, null, Set.of(), List.copyOf(bindings), List.of(), null, false,
+			Set.copyOf(parameters));
+	}
+}
