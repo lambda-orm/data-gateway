@@ -4,11 +4,16 @@ All notable changes to this project will be documented in this file.
 
 ## Versions
 
-### Unreleased
+### 9.4.0 (2026-12-11)
 
 - `build` with `jpa` (`dgw build -l java --jpa`, java and kotlin): the classes carry the annotations of JPA that
-  the provider `data-gateway-jpa` reads (`@Entity(name)`, `@Id`, `@GeneratedValue`, `@OneToMany`, `@ManyToOne`,
-  `@OneToOne`). Needs lambdaorm-rust with `ClientCodeOptions.jpa`.
+  the providers `data-gateway-jpa-3.1` and `-3.2` read (`@Entity(name)`, `@Id`, `@GeneratedValue`, `@OneToMany`,
+  `@ManyToOne`, `@OneToOne`; a relation `composite` with `cascade = ALL` and `orphanRemoval`, EAGER if it is a list).
+  On lambdaorm-rust #5.
+- The wildcards of the actions of a role (`['*']`, `['stage.*']`) are expanded among the actions of its kind of role
+  (of the administration or of a schema): a role with `*` had none of them. `/admin/me` shows the actions they give.
+- A session of management opened by the anonymous (when management had no authentication) is revoked when it asks
+  for a credential: it kept working, with none of the actions of the administration.
 
 ### 9.3.0 (2026-12-11)
 

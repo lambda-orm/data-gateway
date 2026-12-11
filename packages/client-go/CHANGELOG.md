@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.9.0 (2026-12-11)
 
 - `admin.BuildRequest.Jpa`: the classes of java and kotlin with the annotations of JPA.
 
