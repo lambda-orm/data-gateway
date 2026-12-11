@@ -20,7 +20,7 @@ namespace LambdaOrm.DataGateway;
 public sealed class GatewayClient : IAsyncDisposable
 {
     /// <summary>The version of this client.</summary>
-    public const string Version = "0.5.0";
+    public const string Version = "0.6.0";
 
     /// <summary>How the client writes the data and the options, and reads the results into a type: camelCase, as the gateway.</summary>
     public static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)

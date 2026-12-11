@@ -1,7 +1,7 @@
 # Changelog
 
 
-## Unreleased
+## 0.6.0 (2026-12-11)
 
 - `Repository<T>` (`new Repository<Country>(client, "Countries")`): the repository of an entity, the methods of λORM's
   (`InsertAsync`, `BulkInsertAsync`, `UpdateAsync`, `MergeAsync`, `UpsertAsync`, `DeleteAsync`, `BulkDeleteAsync`,

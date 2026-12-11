@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.8.0 (2026-12-11)
 
 - `Repository[T]` (`NewRepository[T](client, "Countries", RepositoryOptions{})`): the repository of an entity, the
   methods of λORM's (`Insert`, `BulkInsert`, `Update`, `Merge`, `Upsert`, `Delete`, `BulkDelete`, `BulkMerge`, `List`,
