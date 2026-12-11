@@ -44,19 +44,22 @@ func (a *app) codeCommands() []*cobra.Command {
 		Long: `The gateway generates the code of the domain for the client of a language: node (model.ts, queries.ts and a
 repository per entity, for @lambdaorm/data-gateway-client-node), go, csharp, java or kotlin (the model, a struct or a
 class per entity, and a repository per entity on the Repository of the client, in the package or namespace of
---namespace: by default the one of paths.domain). --out writes it in a folder of this machine (what is under
+--namespace: by default the one of paths.domain; with --jpa, the classes of java and kotlin carry the annotations of
+JPA, for the provider data-gateway-jpa). --out writes it in a folder of this machine (what is under
 src/<language>/domain of the workspace);
 --write leaves it in the workspace too (the model rewritten, a repository only when it is not there). -m and -r take
 only the model or only the repositories; both when neither is given.`,
 		Example: `  dgw build --out ./src/domain
   dgw build -l go --out ./domain
   dgw build -l java --namespace com.acme.shop --out ./src/main/java/com/acme/shop
+  dgw build -l java --jpa -m --out ./src/main/java/countries/domain
   dgw build -m --out ./src/domain --view shop.seller
   dgw build --write`,
 		Args: cobra.NoArgs,
 	}
 	build.Flags().StringVarP(&request.Language, "language", "l", "node", "the language of the code: node, go, csharp, java, kotlin")
 	build.Flags().StringVar(&request.Namespace, "namespace", "", "the package or namespace of the code (go, csharp, java, kotlin)")
+	build.Flags().BoolVar(&request.Jpa, "jpa", false, "the classes of java or kotlin with the annotations of JPA (data-gateway-jpa)")
 	build.Flags().BoolVarP(&model, "model", "m", false, "the model (model.ts, queries.ts)")
 	build.Flags().BoolVarP(&repositories, "repositories", "r", false, "the repositories")
 	build.Flags().StringVar(&request.View, "view", "", "a view.role: the domain of that role")

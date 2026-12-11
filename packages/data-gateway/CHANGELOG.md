@@ -4,6 +4,12 @@ All notable changes to this project will be documented in this file.
 
 ## Versions
 
+### Unreleased
+
+- `build` with `jpa` (`dgw build -l java --jpa`, java and kotlin): the classes carry the annotations of JPA that
+  the provider `data-gateway-jpa` reads (`@Entity(name)`, `@Id`, `@GeneratedValue`, `@OneToMany`, `@ManyToOne`,
+  `@OneToOne`). Needs lambdaorm-rust with `ClientCodeOptions.jpa`.
+
 ### 9.3.0 (2026-12-11)
 
 - `build` (and `dgw build -l`) generates the code for the clients of Go, C#, Java and Kotlin (`language` go, csharp,

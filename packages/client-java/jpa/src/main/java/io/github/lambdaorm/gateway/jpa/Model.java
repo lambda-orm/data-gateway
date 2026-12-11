@@ -1,5 +1,6 @@
 package io.github.lambdaorm.gateway.jpa;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.databind.JsonNode;
 import jakarta.persistence.Embedded;
 import jakarta.persistence.EmbeddedId;
@@ -30,7 +31,8 @@ import java.util.Map;
  * The entity classes of a persistence unit, read from their annotations of JPA and checked against the domain of the
  * gateway: an entity, a property or a relation the domain doesn't have is an error when the factory is created, not in
  * the first query. The names are those of the domain: {@code @Entity(name)} is the entity of λORM (the simple name of
- * the class by default) and the name of a field is its property or relation; {@code @Table}, {@code @Column} and
+ * the class by default) and the name of a field is its property or relation (or the one of its {@code @JsonProperty},
+ * as {@code dgw build -l java --jpa} writes them); {@code @Table}, {@code @Column} and
  * {@code @JoinColumn} are not needed (λORM maps the domain to the sources) and are ignored.
  */
 final class Model {
@@ -157,10 +159,10 @@ final class Model {
 				if (p.path("primaryKey").asBoolean(false)) primaryKey = p.path("name").asText();
 			}
 		}
-		if (primaryKey != null && !primaryKey.equals(idField.getName())) {
+		if (primaryKey != null && !primaryKey.equals(nameOf(idField))) {
 			errors.add(type.getName() + "." + idField.getName() + ": the @Id is not the primary key of " + name + " (" + primaryKey + ")");
 		}
-		JsonNode idProperty = propertyOf(domain, idField.getName());
+		JsonNode idProperty = propertyOf(domain, nameOf(idField));
 		boolean identity = false;
 		GeneratedValue generated = idField.getAnnotation(GeneratedValue.class);
 		if (generated != null) {
@@ -168,12 +170,12 @@ final class Model {
 				errors.add(type.getName() + "." + idField.getName() + ": @GeneratedValue(strategy = " + generated.strategy()
 					+ ") is not supported: IDENTITY, the autoIncrement of λORM");
 			} else if (idProperty != null && !idProperty.path("autoIncrement").asBoolean(false)) {
-				errors.add(type.getName() + "." + idField.getName() + ": @GeneratedValue, but " + name + "." + idField.getName()
+				errors.add(type.getName() + "." + idField.getName() + ": @GeneratedValue, but " + name + "." + nameOf(idField)
 					+ " is not autoIncrement in the domain");
 			}
 			identity = true;
 		}
-		EntityInfo info = new EntityInfo(type, name, new EntityInfo.Attribute(idField, idField.getName()), identity, constructor);
+		EntityInfo info = new EntityInfo(type, name, new EntityInfo.Attribute(idField, nameOf(idField)), identity, constructor);
 		for (JsonNode p : domain.path("properties")) info.properties.add(p.path("name").asText());
 		for (Field f : fields) {
 			String where = type.getName() + "." + f.getName();
@@ -189,27 +191,27 @@ final class Model {
 			ManyToOne manyToOne = f.getAnnotation(ManyToOne.class);
 			OneToOne oneToOne = f.getAnnotation(OneToOne.class);
 			if (oneToMany == null && manyToOne == null && oneToOne == null) {
-				if (propertyOf(domain, f.getName()) == null) {
-					errors.add(where + ": " + name + " has no property " + f.getName() + " (@Transient if it is not one)");
+				if (propertyOf(domain, nameOf(f)) == null) {
+					errors.add(where + ": " + name + " has no property " + nameOf(f) + " (@Transient if it is not one)");
 				} else {
-					info.attributes.add(new EntityInfo.Attribute(f, f.getName()));
+					info.attributes.add(new EntityInfo.Attribute(f, nameOf(f)));
 				}
 				continue;
 			}
-			JsonNode relation = relationOf(domain, f.getName());
+			JsonNode relation = relationOf(domain, nameOf(f));
 			if (relation == null) {
-				errors.add(where + ": " + name + " has no relation " + f.getName());
+				errors.add(where + ": " + name + " has no relation " + nameOf(f));
 				continue;
 			}
 			boolean many = "manyToOne".equals(relation.path("type").asText());
 			String from = single(relation.get("from"));
 			String to = single(relation.get("to"));
 			if (from == null || to == null) {
-				errors.add(where + ": the relation " + f.getName() + " has a composite key, not supported yet");
+				errors.add(where + ": the relation " + nameOf(f) + " has a composite key, not supported yet");
 				continue;
 			}
 			if (oneToMany != null) {
-				if (!many) errors.add(where + ": @OneToMany, but the relation " + f.getName() + " of " + name + " is to one entity (@ManyToOne or @OneToOne)");
+				if (!many) errors.add(where + ": @OneToMany, but the relation " + nameOf(f) + " of " + name + " is to one entity (@ManyToOne or @OneToOne)");
 				if (!Collection.class.isAssignableFrom(f.getType())) errors.add(where + ": @OneToMany needs a List, a Set or a Collection");
 				Class<?> target = oneToMany.targetEntity() != void.class ? oneToMany.targetEntity() : elementOf(f);
 				if (target == null) {
@@ -219,7 +221,7 @@ final class Model {
 				info.relations.add(new RelationInfo(f, true, target, from, to, oneToMany.fetch() == FetchType.EAGER, oneToMany.cascade(),
 					oneToMany.orphanRemoval()));
 			} else {
-				if (many) errors.add(where + ": the relation " + f.getName() + " of " + name + " is a list (@OneToMany)");
+				if (many) errors.add(where + ": the relation " + nameOf(f) + " of " + name + " is a list (@OneToMany)");
 				boolean eager = manyToOne != null ? manyToOne.fetch() == FetchType.EAGER : oneToOne.fetch() == FetchType.EAGER;
 				Class<?> declared = manyToOne != null ? manyToOne.targetEntity() : oneToOne.targetEntity();
 				info.relations.add(new RelationInfo(f, false, declared != void.class ? declared : f.getType(), from, to, eager,
@@ -227,6 +229,12 @@ final class Model {
 			}
 		}
 		return info;
+	}
+
+	/** The name of a field in the domain: the one of its {@code @JsonProperty}, or its own */
+	static String nameOf(Field field) {
+		JsonProperty json = field.getAnnotation(JsonProperty.class);
+		return json != null && !json.value().isEmpty() ? json.value() : field.getName();
 	}
 
 	/** The persistent fields of a class and its superclasses: not static, not transient, not @Transient */

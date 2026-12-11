@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- `dgw build --namespace`: the package or namespace of the code of go, csharp, java and kotlin. `--jpa`: the
+  classes of java and kotlin with the annotations of JPA, for the provider `data-gateway-jpa`.
+
 ## 0.4.1 (2026-12-10)
 
 - The commands of a stage say what they did in words when no output is asked for (`-o`, the profile, `DGW_OUTPUT`):

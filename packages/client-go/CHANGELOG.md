@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- `admin.BuildRequest.Jpa`: the classes of java and kotlin with the annotations of JPA.
+
 ## 0.8.0 (2026-12-11)
 
 - `Repository[T]` (`NewRepository[T](client, "Countries", RepositoryOptions{})`): the repository of an entity, the

@@ -31,7 +31,7 @@ final class RelationInfo {
 	RelationInfo(Field field, boolean many, Class<?> targetType, String from, String to, boolean eager, CascadeType[] cascade,
 		boolean orphanRemoval) {
 		this.field = field;
-		this.name = field.getName();
+		this.name = Model.nameOf(field);
 		this.many = many;
 		this.targetType = targetType;
 		this.from = from;
