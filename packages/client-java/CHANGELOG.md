@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- The WebSocket transport and the subscriptions lock with `ReentrantLock` instead of `synchronized`: a virtual thread
+  waiting on one doesn't pin its carrier on Java 21.
+- The jar has a stable name of module, `io.github.lambdaorm.gateway` (`Automatic-Module-Name`), not taken from the
+  name of the file.
 
 ## 0.6.0 (2026-12-11)
 
