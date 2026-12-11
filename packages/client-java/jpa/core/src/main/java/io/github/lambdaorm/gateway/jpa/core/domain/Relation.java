@@ -21,6 +21,19 @@ public final class Relation {
 	private Relation inverse;
 	private Link link;
 	private Elements elements;
+	private String orderBy;
+	private String orderColumn;
+	private List<Sort> sort = List.of();
+
+	/**
+	 * A key of the order of a collection: an attribute of its items (null: the item itself, a basic value), ascending or
+	 * descending.
+	 *
+	 * @param attribute the attribute, or null
+	 * @param descending descending
+	 */
+	public record Sort(Attribute attribute, boolean descending) {
+	}
 	private final String mappedBy;
 	private final String linkEntity;
 
@@ -127,6 +140,45 @@ public final class Relation {
 	/** @return for a collection of values: how it is in the domain; null for the others */
 	public Elements elements() {
 		return elements;
+	}
+
+	void order(String orderBy, String orderColumn) {
+		this.orderBy = orderBy;
+		this.orderColumn = orderColumn;
+	}
+
+	/** @return the order of {@code @OrderBy} as JPA writes it, or null */
+	String orderBy() {
+		return orderBy;
+	}
+
+	void sort(List<Sort> sort) {
+		this.sort = List.copyOf(sort);
+	}
+
+	/** @return the property of the child with the position of each item ({@code @OrderColumn}), or null */
+	public String orderColumn() {
+		return orderColumn;
+	}
+
+	/**
+	 * @param items the items of the collection, as they were read
+	 * @return them in the order of its {@code @OrderBy} (nulls first), or as they were
+	 */
+	@SuppressWarnings({ "unchecked", "rawtypes" })
+	public List<Object> ordered(List<Object> items) {
+		if (sort.isEmpty()) return items;
+		List<Object> sorted = new ArrayList<>(items);
+		sorted.sort((x, y) -> {
+			for (Sort k : sort) {
+				Object a = k.attribute() == null ? x : k.attribute().get(x);
+				Object b = k.attribute() == null ? y : k.attribute().get(y);
+				int c = a == null ? (b == null ? 0 : -1) : b == null ? 1 : ((Comparable) a).compareTo(b);
+				if (c != 0) return k.descending() ? -c : c;
+			}
+			return 0;
+		});
+		return sorted;
 	}
 
 	/** @return its items are entities (not a collection of values) */

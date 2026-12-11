@@ -188,11 +188,15 @@ final class PersistenceContext {
 			if (p.state == State.REMOVED) continue;
 			for (Relation r : p.type.relations()) {
 				if (!r.many() || r.link() != null || !r.ofEntities()) continue;
+				int position = 0;
 				for (Object child : r.targets(p.entity)) {
 					Managed c = of(child);
 					if (c == null) continue;
 					Map<String, Object> keys = parents.computeIfAbsent(c, k -> new LinkedHashMap<>());
 					for (int i = 0; i < r.from().size(); i++) keys.put(r.to().get(i), valueOf(p.entity, r.from().get(i)));
+					// its position in the list (@OrderColumn)
+					if (r.orderColumn() != null) keys.put(r.orderColumn(), com.fasterxml.jackson.databind.node.IntNode.valueOf(position));
+					position++;
 				}
 			}
 		}

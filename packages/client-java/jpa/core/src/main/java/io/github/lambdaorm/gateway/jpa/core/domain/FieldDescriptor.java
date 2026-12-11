@@ -27,9 +27,13 @@ import java.util.Set;
  * @param mappedBy for a many-to-many: the field of the other side that owns it, or null (this side owns it)
  * @param link for a many-to-many: the entity of λORM of its links ({@code @JoinTable(name)}), or null (the one the
  *     domain has between the two)
+ * @param orderBy for a collection: the order of its items when it is read ({@code @OrderBy}: {@code "name desc, id"};
+ *     empty: by their id, or by the value), or null
+ * @param orderColumn for a list: the property of the child with its position ({@code @OrderColumn}), or null
  */
 public record FieldDescriptor(Field field, String name, FieldKind kind, String generation, ValueType value, Class<?> target, boolean eager,
-	Set<Cascade> cascade, boolean orphanRemoval, List<FieldDescriptor> fields, Map<String, String> overrides, String mappedBy, String link) {
+	Set<Cascade> cascade, boolean orphanRemoval, List<FieldDescriptor> fields, Map<String, String> overrides, String mappedBy, String link,
+	String orderBy, String orderColumn) {
 	/** What a field is */
 	public enum FieldKind {
 		/** a part of the id: the id, or one of the fields of an {@code @IdClass} */
@@ -56,7 +60,7 @@ public record FieldDescriptor(Field field, String name, FieldKind kind, String g
 	 * @return a basic field
 	 */
 	public static FieldDescriptor basic(Field field, String name, ValueType value) {
-		return new FieldDescriptor(field, name, FieldKind.BASIC, null, value, null, false, Set.of(), false, List.of(), Map.of(), null, null);
+		return new FieldDescriptor(field, name, FieldKind.BASIC, null, value, null, false, Set.of(), false, List.of(), Map.of(), null, null, null, null);
 	}
 
 	/**
@@ -67,7 +71,7 @@ public record FieldDescriptor(Field field, String name, FieldKind kind, String g
 	 * @return an id (or a part of one)
 	 */
 	public static FieldDescriptor id(Field field, String name, String generation, ValueType value) {
-		return new FieldDescriptor(field, name, FieldKind.ID, generation, value, null, false, Set.of(), false, List.of(), Map.of(), null, null);
+		return new FieldDescriptor(field, name, FieldKind.ID, generation, value, null, false, Set.of(), false, List.of(), Map.of(), null, null, null, null);
 	}
 
 	/**
@@ -80,7 +84,7 @@ public record FieldDescriptor(Field field, String name, FieldKind kind, String g
 	 */
 	public static FieldDescriptor embedded(Field field, String name, boolean id, List<FieldDescriptor> fields, Map<String, String> overrides) {
 		return new FieldDescriptor(field, name, id ? FieldKind.EMBEDDED_ID : FieldKind.EMBEDDED, null, null, field.getType(), false, Set.of(), false,
-			List.copyOf(fields), Map.copyOf(overrides), null, null);
+			List.copyOf(fields), Map.copyOf(overrides), null, null, null, null);
 	}
 
 	/**
@@ -96,7 +100,7 @@ public record FieldDescriptor(Field field, String name, FieldKind kind, String g
 	public static FieldDescriptor relation(Field field, String name, boolean many, Class<?> target, boolean eager, Set<Cascade> cascade,
 		boolean orphanRemoval) {
 		return new FieldDescriptor(field, name, many ? FieldKind.MANY : FieldKind.ONE, null, null, target, eager, Set.copyOf(cascade), orphanRemoval,
-			List.of(), Map.of(), null, null);
+			List.of(), Map.of(), null, null, null, null);
 	}
 
 	/**
@@ -112,7 +116,7 @@ public record FieldDescriptor(Field field, String name, FieldKind kind, String g
 	public static FieldDescriptor manyToMany(Field field, String name, Class<?> target, boolean eager, Set<Cascade> cascade, String mappedBy,
 		String link) {
 		return new FieldDescriptor(field, name, FieldKind.MANY_TO_MANY, null, null, target, eager, Set.copyOf(cascade), false, List.of(), Map.of(),
-			mappedBy, link);
+			mappedBy, link, null, null);
 	}
 
 	/**
@@ -129,6 +133,16 @@ public record FieldDescriptor(Field field, String name, FieldKind kind, String g
 	public static FieldDescriptor elements(Field field, String name, Class<?> element, boolean eager, ValueType value, List<FieldDescriptor> fields,
 		Map<String, String> overrides) {
 		return new FieldDescriptor(field, name, FieldKind.ELEMENTS, null, value, element, eager, Set.of(), false, List.copyOf(fields),
-			Map.copyOf(overrides), null, null);
+			Map.copyOf(overrides), null, null, null, null);
+	}
+
+	/**
+	 * @param orderBy the order of the items when it is read, or null
+	 * @param orderColumn the property of the child with its position, or null
+	 * @return this collection, ordered
+	 */
+	public FieldDescriptor ordered(String orderBy, String orderColumn) {
+		return new FieldDescriptor(field, name, kind, generation, value, target, eager, cascade, orphanRemoval, fields, overrides, mappedBy, link, orderBy,
+			orderColumn);
 	}
 }

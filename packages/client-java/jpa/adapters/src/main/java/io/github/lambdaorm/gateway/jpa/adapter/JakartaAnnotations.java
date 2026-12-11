@@ -30,6 +30,8 @@ import jakarta.persistence.MapsId;
 import jakarta.persistence.MappedSuperclass;
 import jakarta.persistence.OneToMany;
 import jakarta.persistence.OneToOne;
+import jakarta.persistence.OrderBy;
+import jakarta.persistence.OrderColumn;
 import jakarta.persistence.Transient;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
@@ -119,7 +121,19 @@ public final class JakartaAnnotations implements EntityMetadata {
 				fields.add(describe(f, problems, at));
 			}
 		}
-		return fields;
+		// the order of the collections: @OrderBy, @OrderColumn
+		List<FieldDescriptor> ordered = new ArrayList<>();
+		for (FieldDescriptor d : fields) {
+			OrderBy orderBy = d.field().getAnnotation(OrderBy.class);
+			OrderColumn orderColumn = d.field().getAnnotation(OrderColumn.class);
+			if (orderBy == null && orderColumn == null) {
+				ordered.add(d);
+				continue;
+			}
+			String column = orderColumn == null ? null : orderColumn.name().isEmpty() ? d.field().getName() + "Order" : orderColumn.name();
+			ordered.add(d.ordered(orderBy == null ? null : orderBy.value(), column));
+		}
+		return ordered;
 	}
 
 	/** A collection of values: basic ones (with the value type of the field), or of an embeddable class */

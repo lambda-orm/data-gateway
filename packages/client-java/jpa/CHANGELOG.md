@@ -20,6 +20,7 @@
   the key of a removed entity).
 - `@ElementCollection` of basic values or of an embeddable: a child entity of λORM, read with its entity, its rows
   replaced in the script when the values change.
+- `@OrderBy` (in memory, when a collection is read) and `@OrderColumn` (the position in a property of the child).
 
 ## 0.1.0 (2026-12-11)
 

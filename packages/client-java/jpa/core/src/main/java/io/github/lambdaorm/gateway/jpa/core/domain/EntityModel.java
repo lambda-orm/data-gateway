@@ -46,6 +46,10 @@ public final class EntityModel {
 					errors.add(r + ": " + r.targetType().getName() + " is not an entity of the persistence unit");
 					continue;
 				}
+				if (r.orderBy() != null) {
+					List<Attribute> by = r.orderBy().isBlank() ? target.ids() : target.attributes();
+					r.sort(sort(r.orderBy(), by, r.toString(), errors));
+				}
 				if (r.manyToMany()) {
 					link(type, r, target, entities, errors);
 					continue;
@@ -193,14 +197,17 @@ public final class EntityModel {
 				if (f.target() == null) {
 					errors.add(where + "." + f.field().getName() + ": the class of the entities of the relation is not known (List<…> or targetEntity)");
 				} else {
-					type.relations().add(new Relation(Accessor.of(f.field()), f.name(), f.target(), f.eager(), f.cascade(), f.mappedBy(), f.link()));
+					Relation r = new Relation(Accessor.of(f.field()), f.name(), f.target(), f.eager(), f.cascade(), f.mappedBy(), f.link());
+					r.order(f.orderBy(), null);
+					if (f.orderColumn() != null) errors.add(where + "." + f.field().getName() + ": @OrderColumn of a @ManyToMany is not supported (@OrderBy is)");
+					type.relations().add(r);
 				}
 				continue;
 			}
 			if (f.kind() != FieldKind.ONE && f.kind() != FieldKind.MANY) continue;
 			String at = where + "." + f.field().getName();
 			try {
-				relation(type, domain, f, at, errors);
+				relation(type, domain, f, entities, at, errors);
 			} catch (PersistenceError e) {
 				errors.add(at + ": " + e.getMessage());
 			}
@@ -314,7 +321,47 @@ public final class EntityModel {
 			}
 			elements = new Relation.Elements(child.name(), relation.to(), relation.from(), null, null, embeddable, fields);
 		}
-		type.relations().add(new Relation(Accessor.of(f.field()), f.name(), elements, f.eager()));
+		Relation r = new Relation(Accessor.of(f.field()), f.name(), elements, f.eager());
+		r.order(f.orderBy(), f.orderColumn());
+		if (f.orderColumn() != null && !child.properties().containsKey(f.orderColumn())) {
+			errors.add(at + ": " + child.name() + " has no property " + f.orderColumn() + " (@OrderColumn)");
+		}
+		if (f.orderBy() != null) r.sort(sort(f.orderBy(), elements.property() != null ? null : elements.fields(), at, errors));
+		type.relations().add(r);
+	}
+
+	/**
+	 * The keys of an {@code @OrderBy}: {@code "name desc, address.city"}, the attributes by the names of their fields (a
+	 * path for one inside an embedded value); empty: the id (or the value itself).
+	 */
+	private static List<Relation.Sort> sort(String orderBy, List<Attribute> attributes, String at, List<String> errors) {
+		List<Relation.Sort> sort = new ArrayList<>();
+		if (orderBy.isBlank()) {
+			if (attributes == null) return List.of(new Relation.Sort(null, false));
+			for (Attribute a : attributes) sort.add(new Relation.Sort(a, false));
+			return sort;
+		}
+		for (String part : orderBy.split(",")) {
+			String[] words = part.trim().split("\\s+");
+			boolean desc = words.length > 1 && words[1].equalsIgnoreCase("desc");
+			Attribute found = null;
+			if (attributes != null) {
+				for (Attribute a : attributes) {
+					if (fieldPath(a).equals(words[0])) found = a;
+				}
+			}
+			if (found == null) {
+				errors.add(at + ": @OrderBy(\"" + orderBy + "\"): no field " + words[0]);
+				continue;
+			}
+			sort.add(new Relation.Sort(found, desc));
+		}
+		return sort;
+	}
+
+	/** The names of the fields of the path of an attribute: {@code name}, {@code address.city} */
+	private static String fieldPath(Attribute a) {
+		return a.fieldPath();
 	}
 
 	/** The relations to one of an entity to another one */
@@ -439,7 +486,8 @@ public final class EntityModel {
 		return EntityType.Generation.SOURCE;
 	}
 
-	private static void relation(EntityType type, DomainEntity domain, FieldDescriptor f, String at, List<String> errors) {
+	private static void relation(EntityType type, DomainEntity domain, FieldDescriptor f, Map<String, DomainEntity> entities, String at,
+		List<String> errors) {
 		DomainRelation relation = domain.relations().get(f.name());
 		if (relation == null) {
 			errors.add(at + ": " + type.name() + " has no relation " + f.name());
@@ -451,8 +499,13 @@ public final class EntityModel {
 		} else if (f.target() == null) {
 			errors.add(at + ": the class of the entities of the relation is not known (List<…> or targetEntity)");
 		} else {
-			type.relations().add(new Relation(Accessor.of(f.field()), f.name(), relation.many(), f.target(), relation.from(), relation.to(), f.eager(),
-				f.cascade(), f.orphanRemoval()));
+			Relation r = new Relation(Accessor.of(f.field()), f.name(), relation.many(), f.target(), relation.from(), relation.to(), f.eager(),
+				f.cascade(), f.orphanRemoval());
+			r.order(f.orderBy(), f.orderColumn());
+			if (f.orderColumn() != null && !entities.get(relation.entity()).properties().containsKey(f.orderColumn())) {
+				errors.add(at + ": " + relation.entity() + " has no property " + f.orderColumn() + " (@OrderColumn)");
+			}
+			type.relations().add(r);
 		}
 	}
 }

@@ -134,7 +134,11 @@ What the provider maps (field access):
   not the key of the owner nor generated). When the values change, the script deletes the rows of the owner and inserts
   those of the values now (as JPA providers do).
 
-Not yet: `@MapsId`, `@OrderColumn`, inheritance, `@Version`.
+- **The order of a collection**: `@OrderBy` (`"name desc, address.city"`; empty, by the id or the value) sorts it in
+  memory when it is read; `@OrderColumn` keeps the position of each item in a property of its child (a list of
+  entities or of values; its name, else `<field>Order`), written in the script and read back.
+
+Not yet: `@MapsId`, inheritance, `@Version`.
 
 ## The EntityManager
 

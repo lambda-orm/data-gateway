@@ -48,6 +48,11 @@ public final class Attribute {
 		return path.get(path.size() - 1).field();
 	}
 
+	/** @return the names of the fields of its path: {@code name}, {@code address.city} */
+	public String fieldPath() {
+		return String.join(".", path.stream().map(a -> a.field().getName()).toList());
+	}
+
 	/** @return the field of the entity it starts in */
 	public Accessor root() {
 		return path.get(0);

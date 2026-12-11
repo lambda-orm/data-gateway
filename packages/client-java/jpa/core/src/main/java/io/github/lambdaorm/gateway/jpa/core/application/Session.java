@@ -181,6 +181,8 @@ public final class Session {
 						}
 					}
 				}
+				if (r.orderColumn() != null) items.sort(java.util.Comparator.comparingLong(x -> position(context.of(x), r.orderColumn())));
+				items = r.ordered(items);
 				r.set(entity, r.collection(items));
 			} else {
 				r.set(entity, value == null || value.isNull() ? null : load(r.target(), value, false));
@@ -196,12 +198,21 @@ public final class Session {
 		return entity;
 	}
 
+	/** The position an entity of a list keeps in its row ({@code @OrderColumn}); the last when it has none */
+	private static long position(Managed m, String column) {
+		JsonNode v = m == null || m.row == null ? null : m.row.get(column);
+		return v == null || !v.canConvertToLong() ? Long.MAX_VALUE : v.asLong();
+	}
+
 	/** A collection of values read: the value of each row of its child entity */
 	private void loadElements(Managed m, Relation r, JsonNode rows) {
 		Relation.Elements e = r.elements();
 		List<Object> items = new ArrayList<>();
 		if (rows != null && rows.isArray()) {
-			for (JsonNode row : rows) {
+			List<JsonNode> list = new ArrayList<>();
+			rows.forEach(list::add);
+			if (r.orderColumn() != null) list.sort(java.util.Comparator.comparingLong(x -> x.path(r.orderColumn()).asLong(Long.MAX_VALUE)));
+			for (JsonNode row : list) {
 				if (e.property() != null) {
 					items.add(e.value().fromJson(row.get(e.property())));
 				} else {
@@ -211,7 +222,7 @@ public final class Session {
 				}
 			}
 		}
-		r.set(m.entity, r.collection(items));
+		r.set(m.entity, r.collection(r.ordered(items)));
 		m.elements.put(r.name(), elementsJson(r, m.entity));
 		m.loaded.add(r.name());
 	}
@@ -247,7 +258,7 @@ public final class Session {
 				rows.put(target, row);
 			}
 		}
-		r.set(m.entity, r.collection(items));
+		r.set(m.entity, r.collection(r.ordered(items)));
 		m.links.put(r.name(), rows);
 		m.loaded.add(r.name());
 	}
@@ -641,7 +652,8 @@ public final class Session {
 			if (m.state == State.MANAGED && !m.loaded.contains(r.name())) continue;
 			List<JsonNode> now = m.state == State.REMOVED ? List.of() : elementsJson(r, m.entity);
 			List<JsonNode> before = m.elements.getOrDefault(r.name(), List.of());
-			if (m.state != State.NEW && sameValues(before, now) && m.state != State.REMOVED) continue;
+			boolean same = r.orderColumn() != null ? before.equals(now) : sameValues(before, now);
+			if (m.state != State.NEW && same && m.state != State.REMOVED) continue;
 			if (m.state != State.NEW) {
 				ObjectNode data = Values.object();
 				List<String> parts = new ArrayList<>();
@@ -652,8 +664,10 @@ public final class Session {
 				}
 				ops.add(new Op(e.entity() + ".delete().filter(p => " + String.join(" && ", parts) + ")", data, Map.of(), null, null));
 			}
-			for (JsonNode value : now) {
+			for (int position = 0; position < now.size(); position++) {
+				JsonNode value = now.get(position);
 				ObjectNode data = Values.object();
+				if (r.orderColumn() != null) data.put(r.orderColumn(), position);
 				Map<String, PersistenceContext.Reference> references = new LinkedHashMap<>();
 				for (int k = 0; k < e.ownerKeys().size(); k++) {
 					PersistenceContext.set(data, references, e.ownerKeys().get(k), context.linkValue(m.entity, e.ownerProperties().get(k)));
