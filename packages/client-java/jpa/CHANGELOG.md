@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- LAZY collections read when they are used, in a batch with those of the other entities of the context
+  (`lambdaorm.gateway.batchSize`); `LazyInitializationException`; relations to one read with their entity.
+
 - Criteria: a CriteriaBuilder whose queries are written as JPQL and planned as JPQL; 3.1 and 3.2.
 
 - JPQL: a parser of its own and a planner to the queries of λORM; `createQuery`, `@NamedQuery` (checked when the

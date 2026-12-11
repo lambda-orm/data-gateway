@@ -30,6 +30,7 @@ public final class JakartaErrors {
 			return new RollbackException(message, cause);
 		}
 		if (error.kind() == PersistenceError.Kind.OPTIMISTIC_LOCK) return new OptimisticLockException(message, error, error.entity());
+		if (error.kind() == PersistenceError.Kind.LAZY) return new LazyInitializationException(message, error);
 		if (error.kind() == PersistenceError.Kind.GATEWAY) {
 			// §9 of the analysis: a duplicate of the primary key, a timeout; the others, a PersistenceException
 			if ("unique".equals(error.code()) && SourceErrors.primaryKey(message)) return new EntityExistsException(message, error);
@@ -46,6 +47,7 @@ public final class JakartaErrors {
 			case UNSUPPORTED -> new UnsupportedOperationException(message);
 			case MODEL, GATEWAY -> new PersistenceException(message);
 			case OPTIMISTIC_LOCK -> new OptimisticLockException(message);
+			case LAZY -> new LazyInitializationException(message, null);
 		};
 		e.initCause(error);
 		return e;

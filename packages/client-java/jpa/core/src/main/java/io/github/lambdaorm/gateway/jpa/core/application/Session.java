@@ -11,6 +11,7 @@ import io.github.lambdaorm.gateway.jpa.core.domain.Callback.Event;
 import io.github.lambdaorm.gateway.jpa.core.domain.Cascade;
 import io.github.lambdaorm.gateway.jpa.core.domain.EntityModel;
 import io.github.lambdaorm.gateway.jpa.core.domain.EntityType;
+import io.github.lambdaorm.gateway.jpa.core.domain.Lazy;
 import io.github.lambdaorm.gateway.jpa.core.domain.PersistenceError;
 import io.github.lambdaorm.gateway.jpa.core.domain.PersistenceError.Kind;
 import io.github.lambdaorm.gateway.jpa.core.domain.Relation;
@@ -106,7 +107,7 @@ public final class Session {
 	 * @return the query of λORM that reads it by its id
 	 */
 	static String findQuery(EntityType type, java.util.function.Predicate<String> has) {
-		String include = include(type, new LinkedHashSet<>(List.of(type)), 0, has, Relation::eager);
+		String include = include(type, new LinkedHashSet<>(List.of(type)), 0, has, Relation::readWith);
 		return type.name() + ".filter(p => " + keyFilter(type) + ")" + (include.isEmpty() ? "" : ".include(p => " + include + ")");
 	}
 
@@ -228,44 +229,18 @@ public final class Session {
 		if (key == null) throw new PersistenceError(Kind.GATEWAY, "a row of " + type.name() + " without its key: " + row);
 		Managed m = context.find(type.root(), key);
 		if (m != null && (m.state == State.REMOVED || !overwrite)) return m.entity;
+		boolean fresh = m == null;
 		Object entity = m != null ? m.entity : type.newInstance();
 		if (m == null) m = context.add(type, entity, State.MANAGED);
 		for (Attribute a : type.attributes()) {
 			if (row.has(a.name())) a.set(entity, row.get(a.name()));
 		}
 		for (Relation r : type.relations()) {
-			if (r.link() != null) {
-				if (row.has(r.link().list())) loadLinks(m, r, row.get(r.link().list()));
-				continue;
+			if (!apply(m, r, row) && fresh && r.many() && !m.loaded.contains(r.name())) {
+				// a collection the query didn't read: read the first time it is used
+				Managed owner = m;
+				r.set(entity, r.lazy(() -> initialize(owner, r)));
 			}
-			if (!r.ofEntities()) {
-				if (row.has(r.name())) loadElements(m, r, row.get(r.name()));
-				continue;
-			}
-			if (!row.has(r.name())) continue;
-			JsonNode value = row.get(r.name());
-			if (r.many()) {
-				List<Object> items = new ArrayList<>();
-				if (value != null && value.isArray()) {
-					for (JsonNode item : value) {
-						Object child = load(r.target(), item, false);
-						items.add(child);
-						// the relation of the child back to this one: this one (as JPA providers do with the inverse side)
-						Relation back = r.inverse();
-						Managed c = context.of(child);
-						if (back != null && c != null && !c.loaded.contains(back.name())) {
-							back.set(child, entity);
-							c.loaded.add(back.name());
-						}
-					}
-				}
-				if (r.orderColumn() != null) items.sort(java.util.Comparator.comparingLong(x -> position(context.of(x), r.orderColumn())));
-				items = r.ordered(items);
-				r.set(entity, r.collection(items));
-			} else {
-				r.set(entity, value == null || value.isNull() ? null : load(r.target(), value, false));
-			}
-			m.loaded.add(r.name());
 		}
 		ObjectNode properties = Values.object();
 		row.fields().forEachRemaining(e -> {
@@ -380,7 +355,7 @@ public final class Session {
 		StringBuilder q = new StringBuilder(root.name());
 		if (plan.filter() != null) q.append(".filter(p => ").append(plan.filter()).append(')');
 		if (plan.kind() == QueryPlan.Kind.ENTITIES) {
-			String include = include(root, factory.view(scope.view()), r -> r.eager() || plan.fetched().contains(r));
+			String include = include(root, factory.view(scope.view()), r -> r.readWith() || plan.fetched().contains(r));
 			if (!include.isEmpty()) q.append(".include(p => ").append(include).append(')');
 		}
 		if (plan.sort() != null) q.append(".sort(p => ").append(plan.sort()).append(')');
@@ -555,7 +530,7 @@ public final class Session {
 				}
 			}
 		}
-		r.set(m.entity, r.collection(r.ordered(items)));
+		setCollection(r, m.entity, r.ordered(items));
 		m.elements.put(r.name(), elementsJson(r, m.entity));
 		m.loaded.add(r.name());
 	}
@@ -576,6 +551,136 @@ public final class Session {
 		return values;
 	}
 
+	/**
+	 * The relation of an entity from its row: the entities (or links, or values) the row has of it.
+	 *
+	 * @return the row had it
+	 */
+	private boolean apply(Managed m, Relation r, JsonNode row) {
+		Object entity = m.entity;
+		if (r.link() != null) {
+			if (!row.has(r.link().list())) return false;
+			loadLinks(m, r, row.get(r.link().list()));
+			return true;
+		}
+		if (!r.ofEntities()) {
+			if (!row.has(r.name())) return false;
+			loadElements(m, r, row.get(r.name()));
+			return true;
+		}
+		if (!row.has(r.name())) return false;
+		JsonNode value = row.get(r.name());
+		if (r.many()) {
+			List<Object> items = new ArrayList<>();
+			if (value != null && value.isArray()) {
+				for (JsonNode item : value) {
+					Object child = load(r.target(), item, false);
+					items.add(child);
+					// the relation of the child back to this one: this one (as JPA providers do with the inverse side)
+					Relation back = r.inverse();
+					Managed c = context.of(child);
+					if (back != null && c != null && !c.loaded.contains(back.name())) {
+						back.set(child, entity);
+						c.loaded.add(back.name());
+					}
+				}
+			}
+			if (r.orderColumn() != null) items.sort(java.util.Comparator.comparingLong(x -> position(context.of(x), r.orderColumn())));
+			setCollection(r, entity, r.ordered(items));
+			m.children.put(r.name(), r.targets(entity));
+		} else {
+			r.set(entity, value == null || value.isNull() ? null : load(r.target(), value, false));
+		}
+		m.loaded.add(r.name());
+		return true;
+	}
+
+	/** The items of a collection: in the one not read (the application may have it), or in a new one */
+	private static void setCollection(Relation r, Object entity, List<Object> items) {
+		if (r.get(entity) instanceof Lazy l && !l.initialized()) {
+			l.fill(items);
+		} else {
+			r.set(entity, r.collection(items));
+		}
+	}
+
+	/**
+	 * Reads a collection not read yet of an entity, and the same of the other entities of the context that have it to
+	 * read (up to the batch size of the factory): one query.
+	 */
+	private void initialize(Managed m, Relation r) {
+		try {
+			if (!open) throw new PersistenceError(Kind.LAZY, r + " was not read and the EntityManager is closed");
+			if (context.of(m.entity) != m) throw new PersistenceError(Kind.LAZY, r + " was not read and its entity is not managed any more (detached)");
+			if (!r.unread(m.entity)) return;
+			EntityType type = m.type;
+			List<Managed> owners = new ArrayList<>();
+			owners.add(m);
+			for (Managed o : context.all()) {
+				if (owners.size() >= factory.batchSize()) break;
+				if (o != m && o.state == State.MANAGED && o.type.relations().contains(r) && r.unread(o.entity)) owners.add(o);
+			}
+			Map<String, Object> data = new LinkedHashMap<>();
+			String filter;
+			if (type.ids().size() == 1) {
+				com.fasterxml.jackson.databind.node.ArrayNode keys = Values.MAPPER.createArrayNode();
+				for (Managed o : owners) keys.add(o.key().get(0));
+				data.put("keys", keys);
+				filter = "in(p." + type.ids().get(0).name() + ", keys)";
+			} else {
+				List<String> parts = new ArrayList<>();
+				for (int k = 0; k < owners.size(); k++) {
+					List<String> and = new ArrayList<>();
+					for (int i = 0; i < type.ids().size(); i++) {
+						data.put("k" + k + "_" + i, owners.get(k).key().get(i));
+						and.add("p." + type.ids().get(i).name() + " == k" + k + "_" + i);
+					}
+					parts.add("(" + String.join(" && ", and) + ")");
+				}
+				filter = String.join(" || ", parts);
+			}
+			// only this relation of the owners, and what its entities read with them
+			String include = include(type, factory.view(scope.view()), x -> x == r || !type.relations().contains(x) && x.readWith());
+			JsonNode result = read(type.name() + ".filter(p => " + filter + ").include(p => " + include + ")", data, scope);
+			if (result != null && result.isArray()) {
+				for (JsonNode read : result) {
+					EntityType t = concrete(type, read);
+					JsonNode row = flatten(t, read);
+					Managed o = context.find(t.root(), t.keyOfRow(row));
+					if (o != null && owners.contains(o) && r.unread(o.entity)) apply(o, r, row);
+				}
+			}
+			// an owner without its row (deleted by another one): its collection, empty
+			for (Managed o : owners) {
+				if (r.unread(o.entity)) {
+					((Lazy) r.get(o.entity)).fill(List.of());
+					o.loaded.add(r.name());
+					if (r.link() != null) o.links.put(r.name(), new IdentityHashMap<>());
+					if (r.elements() != null) o.elements.put(r.name(), List.of());
+					if (r.ofEntities() && r.link() == null) o.children.put(r.name(), List.of());
+				}
+			}
+		} catch (PersistenceError e) {
+			throw factory.translate(e);
+		}
+	}
+
+	/**
+	 * Reads a relation of a managed entity not read yet (3.2 PersistenceUnitUtil.load); a collection read, nothing.
+	 *
+	 * @param entity the entity
+	 * @param relation the name of its field
+	 */
+	public void load(Object entity, String relation) {
+		Managed m = managed(entity);
+		for (Relation r : m.type.relations()) {
+			if (r.fieldName().equals(relation) || r.name().equals(relation)) {
+				if (r.unread(entity)) initialize(m, r);
+				return;
+			}
+		}
+	}
+
 	/** A many-to-many read: the entities of its links, and the row of each link */
 	private void loadLinks(Managed m, Relation r, JsonNode links) {
 		List<Object> items = new ArrayList<>();
@@ -591,7 +696,7 @@ public final class Session {
 				rows.put(target, row);
 			}
 		}
-		r.set(m.entity, r.collection(r.ordered(items)));
+		setCollection(r, m.entity, r.ordered(items));
 		m.links.put(r.name(), rows);
 		m.loaded.add(r.name());
 	}
@@ -1321,7 +1426,10 @@ public final class Session {
 		Managed m = context.of(entity);
 		if (m == null) return false;
 		if (relation == null) return true;
-		return m.type.relation(relation) == null || m.loaded.contains(relation);
+		for (Relation r : m.type.relations()) {
+			if (r.fieldName().equals(relation) || r.name().equals(relation)) return m.loaded.contains(r.name()) && !r.unread(entity);
+		}
+		return true;
 	}
 
 	/**

@@ -1,6 +1,7 @@
 package io.github.lambdaorm.gateway.jpa;
 
 import static io.github.lambdaorm.gateway.jpa.adapter.JakartaErrors.call;
+import static io.github.lambdaorm.gateway.jpa.adapter.JakartaErrors.run;
 
 import io.github.lambdaorm.gateway.GatewayClient;
 import io.github.lambdaorm.gateway.jpa.adapter.Bootstrap;
@@ -225,7 +226,7 @@ public final class GatewayEntityManagerFactory implements EntityManagerFactory {
 
 			@Override
 			public void load(Object entity, String attributeName) {
-				if (!isLoaded(entity, attributeName)) throw Unsupported.notYet("loading a relation LAZY");
+				if (!isLoaded(entity, attributeName)) run(() -> unit.sessions().load(entity, attributeName));
 			}
 
 			@Override

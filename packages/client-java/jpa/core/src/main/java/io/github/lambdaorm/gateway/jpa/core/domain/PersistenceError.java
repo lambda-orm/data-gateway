@@ -27,7 +27,9 @@ public final class PersistenceError extends RuntimeException {
 		/** what is not there (yet) */
 		UNSUPPORTED,
 		/** another transaction changed or deleted an entity since it was read (its version, or its row) */
-		OPTIMISTIC_LOCK
+		OPTIMISTIC_LOCK,
+		/** a collection not read yet, of an entity the session doesn't manage any more (or a closed session) */
+		LAZY
 	}
 
 	private final Kind kind;

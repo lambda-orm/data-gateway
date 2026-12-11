@@ -270,13 +270,39 @@ public final class Relation {
 	public List<Object> targets(Object entity) {
 		Object value = get(entity);
 		List<Object> targets = new ArrayList<>();
-		if (value == null) return targets;
+		// a collection not read: none (reading it here would read every collection of the context)
+		if (value == null || value instanceof Lazy l && !l.initialized()) return targets;
 		if (many) {
 			targets.addAll((Collection<?>) value);
 		} else {
 			targets.add(value);
 		}
 		return targets;
+	}
+
+	/**
+	 * @param reader what reads it
+	 * @return a collection of the type of the field (a Set, or a List) to read the first time it is used
+	 */
+	public Collection<Object> lazy(Runnable reader) {
+		if (Set.class.isAssignableFrom(access.field().getType())) return new Lazy.LazySet<>(reader);
+		return new Lazy.LazyList<>(reader);
+	}
+
+	/**
+	 * @param entity an entity
+	 * @return its collection of this relation is there and not read
+	 */
+	public boolean unread(Object entity) {
+		return get(entity) instanceof Lazy l && !l.initialized();
+	}
+
+	/**
+	 * @return its entities are read with the entity, by default: EAGER, or a relation to one (without proxies, a
+	 *     relation to one is read with its entity)
+	 */
+	public boolean readWith() {
+		return eager || !many && elements == null && link == null;
 	}
 
 	/**

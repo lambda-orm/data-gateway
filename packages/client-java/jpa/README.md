@@ -253,7 +253,13 @@ What is different from a provider on JDBC (the gateway has no interactive transa
   is a join, as Spring Data takes it), paths, predicates, aggregates, `tuple`, `array`, `construct`, parameter
   expressions; 3.2 too (`and(List)`, `equalTo`, `left`, `replace`…). Not there: subqueries, `JOIN … ON`, a join of a Map,
   `TREAT`, set operations; what λORM has not (`sqrt`, `CASE`…) fails as in JPQL.
-- Entity graphs are not there yet: `query` with a query of λORM.
+- **LAZY**, without proxies of entities: a collection LAZY a query didn't read (a list, a many-to-many, a collection
+  of values) is read the first time it is used, with the same collection of the other entities of the context that
+  have it to read, in one query (up to `lambdaorm.gateway.batchSize`, 50: no N+1); until then it is not written (no
+  orphans, no links). A relation to one is read with its entity (without proxies it can't wait). Used when its
+  EntityManager is closed, or its entity detached: `LazyInitializationException` (a `PersistenceException`).
+  `PersistenceUnitUtil.isLoaded` says it, `load` (3.2) reads it.
+- Entity graphs are not there yet: a `JOIN FETCH` reads a relation with its entity.
   Native queries are not: the gateway runs no SQL.
 
 The plan: [docs/pending/JPA_PLAN.md](../../../docs/pending/JPA_PLAN.md).

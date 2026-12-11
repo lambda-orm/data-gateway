@@ -309,12 +309,16 @@ class SessionTest {
 		gateway.answers.add("[{\"id\":7,\"name\":\"Cordoba\",\"countryCode\":\"ARG\",\"country\":{\"iso3\":\"ARG\",\"name\":\"Argentina\"}}]");
 		Session s = session();
 		State cordoba = s.find(State.class, 7L);
-		cordoba.country.states.add(cordoba);
+		// its states, not read (LAZY): read the first time they are used
+		gateway.answers.add("[{\"iso3\":\"ARG\",\"name\":\"Argentina\",\"states\":[{\"id\":7,\"name\":\"Cordoba\",\"countryCode\":\"ARG\"}]}]");
+		assertEquals(1, cordoba.country.states.size());
+		assertSame(cordoba, cordoba.country.states.get(0));
+		assertEquals("Countries.filter(p => in(p.iso3, keys)).include(p => p.states)", gateway.asked.get(1));
 		// the country (and its states, by its cascade ALL), then the state (and its country, by REFRESH: already read)
 		gateway.answers.add("[{\"iso3\":\"ARG\",\"name\":\"Argentina!\"}]");
 		gateway.answers.add("[{\"id\":7,\"name\":\"Córdoba\",\"countryCode\":\"ARG\",\"country\":{\"iso3\":\"ARG\",\"name\":\"Argentina!\"}}]");
 		s.refresh(cordoba.country);
-		assertEquals(3, gateway.asked.size(), "each entity read once: " + gateway.asked);
+		assertEquals(4, gateway.asked.size(), "each entity read once: " + gateway.asked);
 		assertEquals("Argentina!", cordoba.country.name);
 		assertEquals("Córdoba", cordoba.name);
 	}
