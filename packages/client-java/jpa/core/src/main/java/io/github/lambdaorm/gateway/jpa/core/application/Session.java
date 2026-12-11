@@ -1,0 +1,546 @@
+package io.github.lambdaorm.gateway.jpa.core.application;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ArrayNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import io.github.lambdaorm.gateway.jpa.core.application.PersistenceContext.Managed;
+import io.github.lambdaorm.gateway.jpa.core.application.PersistenceContext.State;
+import io.github.lambdaorm.gateway.jpa.core.application.port.Gateway;
+import io.github.lambdaorm.gateway.jpa.core.domain.Attribute;
+import io.github.lambdaorm.gateway.jpa.core.domain.Cascade;
+import io.github.lambdaorm.gateway.jpa.core.domain.EntityModel;
+import io.github.lambdaorm.gateway.jpa.core.domain.EntityType;
+import io.github.lambdaorm.gateway.jpa.core.domain.PersistenceError;
+import io.github.lambdaorm.gateway.jpa.core.domain.PersistenceError.Kind;
+import io.github.lambdaorm.gateway.jpa.core.domain.Relation;
+import io.github.lambdaorm.gateway.jpa.core.domain.Scope;
+import io.github.lambdaorm.gateway.jpa.core.domain.Values;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Collections;
+import java.util.IdentityHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.function.Consumer;
+
+/**
+ * A session on the gateway: what an EntityManager does, without the API of Jakarta Persistence. Each read is a query of
+ * λORM; the writes of a transaction go at its commit in <b>one script of λORM</b>, which the gateway runs in one
+ * transaction of the source: all of them are written, or none. Not for several threads at once, as an EntityManager.
+ */
+public final class Session {
+	private final SessionFactory factory;
+	private final EntityModel model;
+	private final Gateway gateway;
+	private final PersistenceContext context = new PersistenceContext();
+	private Scope scope;
+	private boolean open = true;
+	private boolean active;
+	private boolean rollbackOnly;
+	private Integer timeout;
+
+	Session(SessionFactory factory, Scope scope) {
+		this.factory = factory;
+		this.model = factory.model();
+		this.gateway = factory.gateway();
+		this.scope = scope;
+	}
+
+	/** @return the factory */
+	public SessionFactory factory() {
+		return factory;
+	}
+
+	/** @return the stage and view its queries run with */
+	public Scope scope() {
+		return scope;
+	}
+
+	/** @param scope the stage and view its queries run with, from now on */
+	public void scope(Scope scope) {
+		this.scope = scope;
+	}
+
+	private void check() {
+		if (!open) throw new PersistenceError(Kind.STATE, "the session is closed");
+	}
+
+	// ---- reading
+
+	/**
+	 * The entities of a query of λORM, managed. The relations in its {@code include} are read; an entity that is already
+	 * in the context is that one, as it is.
+	 *
+	 * @param <T> the class of the entity
+	 * @param type the entity class of the entity the query reads
+	 * @param query the query of λORM
+	 * @param data its variables, or null
+	 * @return the entities
+	 */
+	public <T> List<T> query(Class<T> type, String query, Map<String, ?> data) {
+		check();
+		EntityType entity = model.require(type);
+		JsonNode result = gateway.query(query, data == null ? Map.of() : data, scope);
+		List<T> list = new ArrayList<>();
+		if (result == null || !result.isArray()) return list;
+		for (JsonNode row : result) list.add(type.cast(load(entity, row, false)));
+		return list;
+	}
+
+	/**
+	 * @param type an entity
+	 * @return the query of λORM that reads it by its id (the variable {@code key}), with its relations EAGER
+	 */
+	public static String findQuery(EntityType type) {
+		String include = include(type, new LinkedHashSet<>(List.of(type)), 0);
+		return type.name() + ".filter(p => p." + type.id().name() + " == key)" + (include.isEmpty() ? "" : ".include(p => " + include + ")");
+	}
+
+	/** The include of the relations EAGER of an entity, and theirs, without going back to an entity of the path */
+	private static String include(EntityType type, Set<EntityType> path, int depth) {
+		String v = depth == 0 ? "p" : "p" + depth;
+		List<String> items = new ArrayList<>();
+		for (Relation r : type.relations()) {
+			if (!r.eager() || r.target() == null || path.contains(r.target())) continue;
+			Set<EntityType> next = new LinkedHashSet<>(path);
+			next.add(r.target());
+			String inner = include(r.target(), next, depth + 1);
+			items.add(v + "." + r.name() + (inner.isEmpty() ? "" : ".include(p" + (depth + 1) + " => " + inner + ")"));
+		}
+		if (items.isEmpty()) return "";
+		return items.size() == 1 ? items.get(0) : "[" + String.join(", ", items) + "]";
+	}
+
+	/** An entity of a row: the one of the context when it is there, else a new one, managed, with the relations of the row */
+	private Object load(EntityType type, JsonNode row, boolean overwrite) {
+		Object id = Values.fromJson(row.get(type.id().name()), type.id().field().getType());
+		Managed m = context.find(type, id);
+		if (m != null && (m.state == State.REMOVED || !overwrite)) return m.entity;
+		Object entity = m != null ? m.entity : type.newInstance();
+		if (m == null) m = context.add(type, entity, State.MANAGED);
+		for (Attribute a : type.attributes()) {
+			if (row.has(a.name())) a.set(entity, row.get(a.name()));
+		}
+		for (Relation r : type.relations()) {
+			if (!row.has(r.name())) continue;
+			JsonNode value = row.get(r.name());
+			if (r.many()) {
+				List<Object> items = new ArrayList<>();
+				if (value != null && value.isArray()) {
+					for (JsonNode item : value) items.add(load(r.target(), item, false));
+				}
+				r.set(entity, r.collection(items));
+			} else {
+				r.set(entity, value == null || value.isNull() ? null : load(r.target(), value, false));
+			}
+			m.loaded.add(r.name());
+		}
+		ObjectNode properties = Values.object();
+		row.fields().forEachRemaining(e -> {
+			if (type.properties().contains(e.getKey())) properties.set(e.getKey(), e.getValue());
+		});
+		m.row = properties;
+		context.settle(m, Map.of());
+		return entity;
+	}
+
+	/**
+	 * @param <T> the class of the entity
+	 * @param type the entity class
+	 * @param key its id
+	 * @return the entity, from the context or read with its relations EAGER; null when it is not there
+	 */
+	public <T> T find(Class<T> type, Object key) {
+		check();
+		EntityType entity = model.require(type);
+		if (key == null) throw new PersistenceError(Kind.ARGUMENT, "the id is null");
+		Object id = Values.fromJson(Values.toJson(key, false), entity.id().field().getType());
+		Managed m = context.find(entity, id);
+		if (m != null) return m.state == State.REMOVED ? null : type.cast(m.entity);
+		JsonNode result = gateway.query(findQuery(entity), Map.of("key", Values.toJson(id, entity.id().ordinal())), scope);
+		if (result == null || !result.isArray() || result.isEmpty()) return null;
+		return type.cast(load(entity, result.get(0), false));
+	}
+
+	/**
+	 * Reads a managed entity again: its fields and its relations EAGER, and those of the relations that cascade REFRESH.
+	 *
+	 * @param entity the entity
+	 */
+	public void refresh(Object entity) {
+		Managed m = managed(entity);
+		if (m.state == State.NEW) throw new PersistenceError(Kind.ARGUMENT, "the entity is new: there is nothing to read it from");
+		JsonNode result = gateway.query(findQuery(m.type), Map.of("key", m.type.id().json(entity)), scope);
+		if (result == null || !result.isArray() || result.isEmpty()) {
+			context.evict(m);
+			throw new PersistenceError(Kind.NOT_FOUND, m.type.name() + " " + m.id() + " is not there any more");
+		}
+		load(m.type, result.get(0), true);
+		cascade(m, Cascade.REFRESH, this::refresh);
+	}
+
+	// ---- writing
+
+	private Managed managed(Object entity) {
+		check();
+		if (entity == null) throw new PersistenceError(Kind.ARGUMENT, "the entity is null");
+		model.require(entity.getClass());
+		Managed m = context.of(entity);
+		if (m == null) throw new PersistenceError(Kind.ARGUMENT, "the entity is not managed by this session: " + entity);
+		return m;
+	}
+
+	private void cascade(Managed m, Cascade operation, Consumer<Object> action) {
+		for (Relation r : m.type.relations()) {
+			if (!r.cascades(operation)) continue;
+			for (Object target : r.targets(m.entity)) action.accept(target);
+		}
+	}
+
+	/**
+	 * Makes a new entity managed (and those of its relations with cascade PERSIST): it is inserted at the commit.
+	 *
+	 * @param entity the entity
+	 */
+	public void persist(Object entity) {
+		check();
+		if (entity == null) throw new PersistenceError(Kind.ARGUMENT, "the entity is null");
+		EntityType type = model.require(entity.getClass());
+		Managed m = context.of(entity);
+		if (m != null) {
+			if (m.state == State.REMOVED) m.state = m.row == null ? State.NEW : State.MANAGED;
+		} else {
+			Object id = type.idOf(entity);
+			Managed other = context.find(type, id);
+			if (other != null && other.state != State.REMOVED) {
+				throw new PersistenceError(Kind.EXISTS, type.name() + " " + id + " is already in the context, as another object");
+			}
+			m = context.add(type, entity, State.NEW);
+		}
+		cascade(m, Cascade.PERSIST, target -> {
+			Managed t = context.of(target);
+			if (t == null || t.state == State.REMOVED) persist(target);
+		});
+	}
+
+	/**
+	 * The state of an entity on the managed one with its id (read when it is not in the context, new when it is not
+	 * there), and on those of its relations with cascade MERGE.
+	 *
+	 * @param <T> the class of the entity
+	 * @param entity the entity
+	 * @return the managed entity
+	 */
+	public <T> T merge(T entity) {
+		check();
+		if (entity == null) throw new PersistenceError(Kind.ARGUMENT, "the entity is null");
+		return merge(entity, new IdentityHashMap<>());
+	}
+
+	@SuppressWarnings("unchecked")
+	private <T> T merge(T entity, Map<Object, Object> merged) {
+		Object done = merged.get(entity);
+		if (done != null) return (T) done;
+		EntityType type = model.require(entity.getClass());
+		Managed m = context.of(entity);
+		if (m != null) {
+			if (m.state == State.REMOVED) throw new PersistenceError(Kind.ARGUMENT, "the entity was removed");
+			merged.put(entity, entity);
+			for (Relation r : m.type.relations()) {
+				if (!r.cascades(Cascade.MERGE)) continue;
+				for (Object target : r.targets(entity)) merge(target, merged);
+			}
+			return entity;
+		}
+		Object id = type.idOf(entity);
+		Object target = null;
+		if (id != null) {
+			Managed known = context.find(type, id);
+			target = known != null ? known.entity : find(type.type(), id);
+		}
+		boolean isNew = target == null;
+		if (isNew) target = type.newInstance();
+		merged.put(entity, target);
+		for (Attribute a : type.attributes()) a.set(target, a.json(entity));
+		if (isNew) context.add(type, target, State.NEW);
+		Managed t = context.of(target);
+		for (Relation r : type.relations()) {
+			Object value = r.get(entity);
+			if (value == null) {
+				if (!r.many()) r.set(target, null);
+				continue;
+			}
+			if (r.many()) {
+				List<Object> items = new ArrayList<>();
+				for (Object item : (Collection<?>) value) items.add(r.cascades(Cascade.MERGE) ? merge(item, merged) : known(item));
+				r.set(target, r.collection(items));
+			} else {
+				r.set(target, r.cascades(Cascade.MERGE) ? merge(value, merged) : known(value));
+			}
+			t.loaded.add(r.name());
+		}
+		return (T) target;
+	}
+
+	/** An entity of a relation that is not merged: the managed one with its id */
+	private Object known(Object entity) {
+		if (context.of(entity) != null) return entity;
+		EntityType type = model.require(entity.getClass());
+		Object id = type.idOf(entity);
+		Object found = id == null ? null : find(type.type(), id);
+		if (found == null) throw new PersistenceError(Kind.STATE, type.name() + " " + id + " is not managed and is not there (cascade MERGE?)");
+		return found;
+	}
+
+	/**
+	 * Removes a managed entity (and those of its relations with cascade REMOVE): it is deleted at the commit.
+	 *
+	 * @param entity the entity
+	 */
+	public void remove(Object entity) {
+		Managed m = managed(entity);
+		if (m.state == State.REMOVED) return;
+		if (m.state == State.NEW) {
+			context.evict(m);
+		} else {
+			m.state = State.REMOVED;
+		}
+		cascade(m, Cascade.REMOVE, target -> {
+			Managed t = context.of(target);
+			if (t != null && t.state != State.REMOVED) remove(target);
+		});
+	}
+
+	/**
+	 * @param entity an entity
+	 * @return it is managed (and not removed)
+	 */
+	public boolean contains(Object entity) {
+		check();
+		if (entity == null) throw new PersistenceError(Kind.ARGUMENT, "the entity is null");
+		model.require(entity.getClass());
+		Managed m = context.of(entity);
+		return m != null && m.state != State.REMOVED;
+	}
+
+	/**
+	 * Takes an entity out of the context (and those of its relations with cascade DETACH): its changes are not written.
+	 *
+	 * @param entity the entity
+	 */
+	public void detach(Object entity) {
+		check();
+		Managed m = context.of(entity);
+		if (m == null) return;
+		context.evict(m);
+		cascade(m, Cascade.DETACH, this::detach);
+	}
+
+	/** Nothing is managed any more: the changes not committed are lost */
+	public void clear() {
+		check();
+		context.clear();
+	}
+
+	/**
+	 * Checks the unit of work (the cascades of PERSIST, the orphans, the entities not managed) without writing: the
+	 * writes go at the commit, in one script.
+	 */
+	public void flush() {
+		check();
+		if (!active) throw new PersistenceError(Kind.TRANSACTION_REQUIRED, "flush needs a transaction");
+		prepare();
+	}
+
+	private void prepare() {
+		context.cascadePersist(this::persist);
+		for (Managed orphan : context.orphans()) remove(orphan.entity);
+	}
+
+	// ---- the transaction
+
+	/** Begins a transaction */
+	public void begin() {
+		check();
+		if (active) throw new PersistenceError(Kind.STATE, "the transaction is already active");
+		active = true;
+		rollbackOnly = false;
+	}
+
+	/**
+	 * Writes the unit of work in one script of λORM, run by the gateway in one transaction.
+	 *
+	 * @throws PersistenceError of kind ROLLBACK when it fails: nothing was written, and nothing is managed any more
+	 */
+	public void commit() {
+		check();
+		if (!active) throw new PersistenceError(Kind.STATE, "the transaction is not active");
+		if (rollbackOnly) {
+			rollback();
+			throw new PersistenceError(Kind.ROLLBACK, "the transaction was marked for rollback");
+		}
+		try {
+			write();
+		} catch (PersistenceError e) {
+			context.clear();
+			throw new PersistenceError(Kind.ROLLBACK, "the commit failed, nothing was written: " + e.getMessage(), e.status(), e);
+		} finally {
+			active = false;
+		}
+	}
+
+	/** Ends the transaction without writing: nothing is managed any more */
+	public void rollback() {
+		check();
+		if (!active) throw new PersistenceError(Kind.STATE, "the transaction is not active");
+		active = false;
+		rollbackOnly = false;
+		context.clear();
+	}
+
+	/** Marks the transaction: its commit is a rollback */
+	public void setRollbackOnly() {
+		if (!active) throw new PersistenceError(Kind.STATE, "the transaction is not active");
+		rollbackOnly = true;
+	}
+
+	/** @return the transaction is marked for rollback */
+	public boolean rollbackOnly() {
+		if (!active) throw new PersistenceError(Kind.STATE, "the transaction is not active");
+		return rollbackOnly;
+	}
+
+	/**
+	 * @param timeout ms the commit has, or null: the default of the gateway
+	 */
+	public void timeout(Integer timeout) {
+		this.timeout = timeout;
+	}
+
+	/** @return ms the commit has, or null */
+	public Integer timeout() {
+		return timeout;
+	}
+
+	/** @return a transaction is active */
+	public boolean active() {
+		return active;
+	}
+
+	/** The unit of work in one script of λORM; the entities, written */
+	private void write() {
+		prepare();
+		Map<Managed, Map<String, Object>> parents = context.parents();
+		List<Managed> inserts = new ArrayList<>();
+		List<Managed> updates = new ArrayList<>();
+		List<Managed> deletes = new ArrayList<>();
+		for (Managed m : context.all()) {
+			switch (m.state) {
+				case NEW -> inserts.add(m);
+				case REMOVED -> deletes.add(m);
+				case MANAGED -> {
+					if (context.changed(m, parents)) updates.add(m);
+				}
+			}
+		}
+		List<Managed> deleteOrder = context.sorted(deletes);
+		Collections.reverse(deleteOrder);
+		List<Managed> ops = new ArrayList<>(context.sorted(inserts));
+		ops.addAll(updates);
+		ops.addAll(deleteOrder);
+		if (ops.isEmpty()) return;
+
+		Map<Managed, Integer> index = new IdentityHashMap<>();
+		ObjectNode data = Values.object();
+		StringBuilder script = new StringBuilder();
+		List<String> results = new ArrayList<>();
+		for (int i = 0; i < ops.size(); i++) {
+			Managed m = ops.get(i);
+			String action = m.state == State.NEW ? "insert" : m.state == State.REMOVED ? "delete" : "update";
+			PersistenceContext.Written w = context.written(m, parents);
+			ObjectNode row = w.data();
+			if (m.state == State.NEW) {
+				List<String> nulls = new ArrayList<>();
+				row.fields().forEachRemaining(e -> {
+					if (e.getValue().isNull()) nulls.add(e.getKey());
+				});
+				nulls.forEach(row::remove);
+			}
+			data.set("w" + i, row);
+			for (Map.Entry<String, Managed> reference : w.references().entrySet()) {
+				Integer k = index.get(reference.getValue());
+				if (k == null) throw new PersistenceError(Kind.STATE, m.type + "." + reference.getKey() + " takes the id of an entity that is not written before");
+				// the insert gives the row written, with the id the source generated
+				script.append('w').append(i).append('.').append(reference.getKey()).append(" = r").append(k).append('.')
+					.append(reference.getValue().type.id().name()).append(";\n");
+			}
+			script.append('r').append(i).append(" = orm.execute(\"").append(m.type.name()).append('.').append(action).append("()\", w").append(i).append(");\n");
+			results.add("r" + i);
+			index.put(m, i);
+		}
+		script.append('[').append(String.join(", ", results)).append(']');
+		JsonNode result = gateway.script(script.toString(), data, scope, timeout);
+		for (int i = 0; i < ops.size(); i++) {
+			Managed m = ops.get(i);
+			if (m.state == State.NEW && m.type.identity() && m.id() == null) {
+				JsonNode id = result instanceof ArrayNode list && i < list.size() ? list.get(i) : null;
+				if (id != null && id.isObject()) id = id.get(m.type.id().name());
+				if (id == null || id.isNull()) throw new PersistenceError(Kind.GATEWAY, "the insert of " + m.type.name() + " gave no id");
+				m.type.id().set(m.entity, id);
+			}
+		}
+		Map<Managed, Map<String, Object>> written = context.parents();
+		for (Managed m : ops) {
+			if (m.state == State.REMOVED) {
+				context.evict(m);
+			} else {
+				context.settle(m, written);
+			}
+		}
+	}
+
+	// ---- the rest
+
+	/**
+	 * @param entity an entity
+	 * @param relation a relation, or null for the entity
+	 * @return the entity is managed by this session and the relation was read (or set)
+	 */
+	public boolean isLoaded(Object entity, String relation) {
+		Managed m = context.of(entity);
+		if (m == null) return false;
+		if (relation == null) return true;
+		return m.type.relation(relation) == null || m.loaded.contains(relation);
+	}
+
+	/**
+	 * @param entity an entity
+	 * @return this session manages it
+	 */
+	public boolean manages(Object entity) {
+		return context.of(entity) != null;
+	}
+
+	/** @return it is open */
+	public boolean isOpen() {
+		return open;
+	}
+
+	/** Closes it: nothing is managed any more */
+	public void close() {
+		check();
+		open = false;
+		context.clear();
+		factory.closed(this);
+	}
+
+	/**
+	 * @param entity an entity
+	 * @return its id
+	 */
+	public Object idOf(Object entity) {
+		return model.require(entity.getClass()).idOf(entity);
+	}
+}

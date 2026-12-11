@@ -2,8 +2,8 @@
 
 > 2026-12-11. Pedido del usuario: ver cómo hacer una implementación de JPA para el cliente de Java (y Kotlin). Este
 > documento es el análisis y la propuesta. Decidido por el usuario: el camino A, en un **módulo aparte dentro de
-> `packages/client-java`** (`jpa/`, el artefacto `data-gateway-jpa`). **Hecho: el proveedor de J1** (§7); falta de J1
-> `dgw build -l java --jpa`. Lo que ya hay: el cliente de Java
+> `packages/client-java`** (`jpa/`), con **arquitectura limpia y adapters**, para **Java 21 y 25** (dos versiones si
+> hace falta: una por versión de la API de JPA). **Hecho: J1** (§7). Lo que ya hay: el cliente de Java
 > (`packages/client-java`) con `Repository<T>`, su `Query<T>` de textos de λORM y `AdminClient`, y `dgw build -l java`
 > (`ClientCodeBuilder` de lambdaorm-base), que genera una clase por entidad y un repositorio por entidad.
 
@@ -24,7 +24,7 @@ los del `lambdaORM.yaml`) y le da a la aplicación el API que ya conoce: `@Entit
 
 ## 2. El diseño (camino A)
 
-Un artefacto nuevo, `io.github.lambda-orm:data-gateway-jpa` (`packages/client-java/jpa`), que depende del cliente de
+Los artefactos `io.github.lambda-orm:data-gateway-jpa-3.1` y `-3.2` (`packages/client-java/jpa`, §7), que dependen del cliente de
 Java y de `jakarta.persistence-api` 3.1.
 
 ### 2.1 Las entidades: `dgw build -l java --jpa`
@@ -192,11 +192,29 @@ Cada fase con sus tests unitarios (una gateway falsa, como los del cliente de Ja
    completo (Hibernate tiene cientos de miles de líneas); el plan apunta a lo que usan las aplicaciones y Spring Data.
 2. ¿Las transacciones interactivas en la gateway (G1) entran ahora o después de J1–J2? Sin ellas JPA funciona con la
    diferencia de §3.
-3. ¿El nombre del artefacto (`data-gateway-jpa`) y si el starter de Spring va en este repo.
+3. ¿El nombre de los artefactos (`data-gateway-jpa-3.1`, `data-gateway-jpa-3.2`) y si el starter de Spring va en este
+   repo.
 
 ## 7. J1: lo hecho (2026-12-11)
 
-`packages/client-java/jpa` (`data-gateway-jpa` 0.1.0, sin publicar), rama `feature/client-java-jpa`:
+`packages/client-java/jpa` (0.1.0, sin publicar), rama `feature/client-java-jpa`. **La arquitectura**: un proyecto de
+Maven con cuatro módulos.
+
+| Módulo (artefacto) | Capa |
+| --- | --- |
+| `core` (`data-gateway-jpa-core`) | Dominio (`EntityDescriptor`, `DomainEntity`, `EntityModel`, `PersistenceError`) y aplicación (`SessionFactory`, `Session`, el contexto de persistencia, la unidad de trabajo como un script), con los puertos `Gateway` y `EntityMetadata`. Sin Jakarta Persistence ni el cliente: solo Jackson |
+| `adapters` (`data-gateway-jpa-adapters`) | Los adapters de salida: `ClientGateway` (el cliente de Java), `JakartaAnnotations` (las anotaciones, iguales en 3.1 y 3.2), `Bootstrap` (propiedades, `persistence.xml`, conexión), `JakartaErrors` |
+| `jakarta31` (`data-gateway-jpa-3.1`) | El adapter de entrada para Jakarta Persistence 3.1 (Jakarta EE 10, Spring Boot 3) |
+| `jakarta32` (`data-gateway-jpa-3.2`) | El adapter de entrada para 3.2 (Jakarta EE 11, Spring Boot 4): `runInTransaction`, `PersistenceConfiguration`, las opciones de `find`, el timeout de la transacción (el del script)… |
+
+**Por qué dos versiones, y no por Java**: 3.2 agrega ~40 métodos abstractos a `EntityManager`, `EntityManagerFactory`,
+`PersistenceProvider`, `PersistenceUnitUtil` y `EntityTransaction`; una clase compilada contra 3.1 no los tiene
+(`AbstractMethodError` en una aplicación de 3.2). Java 21 y 25 no necesitan versiones distintas: el bytecode es de Java
+17, y lo que importa de 21/25 está en el código (`ReentrantLock` y no `synchronized`, para los hilos virtuales;
+`Automatic-Module-Name` en cada jar y el mensaje de `opens` para JPMS). `jpa/scripts/test-jdks.sh` corre los tests en
+21 y 25.
+
+Lo que hace:
 
 - `GatewayPersistenceProvider` (por el ServiceLoader: `Persistence.createEntityManagerFactory("unidad")`, y
   `createContainerEntityManagerFactory` para Spring), `persistence.xml` con `${env.NOMBRE}`, y `GatewayPersistence`
@@ -209,7 +227,8 @@ Cada fase con sus tests unitarios (una gateway falsa, como los del cliente de Ja
   dependencia, los updates solo de lo que cambió y los deletes en orden inverso, en **un script**. Un id `IDENTITY`
   pasa a las entidades que lo referencian dentro del script (`w1.orderId = r0.id;`).
 - `GatewayEntityManager.query(Clase, "consulta de λORM", datos)`: entidades gestionadas de una consulta de λORM.
-- 8 tests con una gateway falsa, y una prueba de punta a punta contra la imagen 9.3.0 con Postgres (inserts con
+- 24 tests: 6 del núcleo sobre puertos en memoria, 8 del adapter 3.1 y 10 del 3.2 sobre una gateway HTTP falsa; en
+  Java 21 y 25. Y una prueba de punta a punta contra la imagen 9.3.0 con Postgres, con 3.1 y 3.2, en Java 21 y 25 (inserts con
   cascada, ids generados, lectura `EAGER` y `LAZY`, updates, huérfanos, un commit que falla y no deja nada escrito,
   deletes en cascada): pasa entera.
 
@@ -220,5 +239,8 @@ Lo que se aprendió en la prueba real:
 - `orm.execute("X.insert()", fila)` en un script devuelve **la fila escrita con su id**, no el id solo.
 - Las asignaciones a una propiedad (`w1.orderId = r0.id;`) funcionan en los scripts de 3xpr.
 
-Pendiente de J1: `dgw build -l java --jpa` (y `-l kotlin --jpa`), las clases con las anotaciones de §2.1. Pendiente de
-lo que sigue: J2 (JPQL, `@Version`), J3 (Criteria, entity graphs, colecciones LAZY), J4 (Spring Data), G1.
+- `dgw build -l java --jpa` y `-l kotlin --jpa` (lambdaorm-rust `ClientCodeOptions.jpa`, rama
+  `feature/client-code-jpa`): las clases con las anotaciones de §2.1; el nombre de un campo en el dominio es su
+  `@JsonProperty`. En Kotlin, una clase (no `data`) con las anotaciones en el campo (`@field:`).
+
+Pendiente de lo que sigue: J2 (JPQL, `@Version`), J3 (Criteria, entity graphs, colecciones LAZY), J4 (Spring Data), G1.

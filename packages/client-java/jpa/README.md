@@ -1,19 +1,47 @@
 # λORM Data Gateway JPA
 
-A provider of Jakarta Persistence (JPA 3.1) on the λORM Data Gateway: the `EntityManager` of an application runs
-queries and scripts of λORM through the [Java client](../README.md). The gateway knows nothing of JPA: the schema, its
-sources, views and permissions stay those of its `lambdaORM.yaml`.
+A provider of Jakarta Persistence (JPA) on the λORM Data Gateway: the `EntityManager` of an application runs queries
+and scripts of λORM through the [Java client](../README.md). The gateway knows nothing of JPA: the schema, its sources,
+views and permissions stay those of its `lambdaORM.yaml`.
+
+One artifact for each version of Jakarta Persistence; the same code inside, the same configuration:
+
+| Artifact | Jakarta Persistence | For |
+| --- | --- | --- |
+| `io.github.lambda-orm:data-gateway-jpa-3.1` | 3.1 | Jakarta EE 10, Spring Boot 3, the applications of Hibernate 6 |
+| `io.github.lambda-orm:data-gateway-jpa-3.2` | 3.2 | Jakarta EE 11, Spring Boot 4, the applications of Hibernate 7 |
 
 ```xml
 <dependency>
   <groupId>io.github.lambda-orm</groupId>
-  <artifactId>data-gateway-jpa</artifactId>
+  <artifactId>data-gateway-jpa-3.2</artifactId>
   <version>0.1.0</version>
 </dependency>
 ```
 
-Java 17 or later. It needs a gateway with **scripts enabled** (`scripts: { enabled: true }` in its
-`data-gateway.config.yaml`): the writes of a transaction go in one script.
+**Java 21 and 25** (17 too: the bytecode is of Java 17); `scripts/test-jdks.sh` runs the tests on 21 and 25. No
+monitor is held while waiting on the gateway (virtual threads are not pinned). On the module path each jar has its
+name (`io.github.lambdaorm.gateway.jpa`, `…jpa.core`, `…jpa.adapter`), and the packages of the entities have to be
+open to the provider (`opens com.acme.shop.domain;` in `module-info.java`): it reads and writes their fields.
+
+It needs a gateway with **scripts enabled** (`scripts: { enabled: true }` in its `data-gateway.config.yaml`): the
+writes of a transaction go in one script.
+
+## The architecture
+
+Clean: a core without Jakarta Persistence and without the client, its ports, and adapters around it.
+
+```text
+jakarta31 ─┐  (in: the API of JPA 3.1)           ┌─ ClientGateway       (out: port Gateway, the Java client)
+           ├──> adapters ──> core <── ports ─────┤
+jakarta32 ─┘  (in: the API of JPA 3.2)           └─ JakartaAnnotations  (out: port EntityMetadata)
+```
+
+| Module (artifact) | What |
+| --- | --- |
+| `core` (`data-gateway-jpa-core`) | The domain: the entity classes as the core sees them (`EntityDescriptor`), the domain of λORM (`DomainEntity`), the model checked against it (`EntityModel`), the errors (`PersistenceError`). The application: `SessionFactory` and `Session` (find, persist, merge, remove, refresh, detach, the transaction), the persistence context and the unit of work as one script of λORM. Its ports: `Gateway` (the domain, the queries and scripts) and `EntityMetadata` (what a class is). Only Jackson. |
+| `adapters` (`data-gateway-jpa-adapters`) | The adapters of the ports: `ClientGateway` (the Java client), `JakartaAnnotations` (the annotations of Jakarta Persistence, the same in 3.1 and 3.2); `Bootstrap` (the properties, `persistence.xml`, the connection) and `JakartaErrors` (the errors of the core as the exceptions of JPA). |
+| `jakarta31` (`data-gateway-jpa-3.1`), `jakarta32` (`data-gateway-jpa-3.2`) | The adapters of the API: `GatewayPersistenceProvider`, `GatewayEntityManagerFactory`, `GatewayEntityManager`, its `EntityTransaction`, `GatewayPersistence`, thin over the `Session`. The same class names in both: changing the version is changing the dependency. 3.2 adds `runInTransaction` and `callInTransaction`, `PersistenceConfiguration`, the options of `find`, `refresh` and `lock`, `getReference(entity)`, `callWithConnection` (the connection is the `GatewayClient`), and the timeout of a transaction (that of its script). |
 
 ## The persistence unit
 
@@ -76,6 +104,9 @@ public class State {
 }
 ```
 
+`dgw build -l java --jpa` (or `-l kotlin --jpa`) writes these classes from the domain of the gateway: the name of a
+field in the domain is its `@JsonProperty`, or its own.
+
 Field access, a single `@Id` (`IDENTITY` is the `autoIncrement` of λORM), `@OneToMany`, `@ManyToOne`, `@OneToOne`,
 their `cascade`, `orphanRemoval` and `fetch`, `@Transient`, enums (`@Enumerated`), and the types Jackson reads (the
 dates of `java.time` too). Not yet: `@EmbeddedId`, `@IdClass`, `@Embedded`, `@ManyToMany` (map the entity of the
@@ -116,7 +147,7 @@ What is different from a provider on JDBC (the gateway has no interactive transa
   a query until the commit.
 - A relation `LAZY` that was not read stays as it was: null, or the collection the class creates. Read it with
   `EAGER` or with `query` and its `include`.
-- Locks (`LockModeType` other than `NONE`) are not there.
+- Locks (`LockModeType` other than `NONE`) are not there. The timeout of a transaction (3.2) is the one of its script.
 - JPQL, Criteria, `@NamedQuery`, the Metamodel and entity graphs are not there yet: `query` with a query of λORM.
   Native queries are not: the gateway runs no SQL.
 
@@ -124,5 +155,7 @@ The plan: [docs/pending/JPA_PLAN.md](../../../docs/pending/JPA_PLAN.md).
 
 ## Developing
 
-From `packages/client-java`: `npm test` installs the client in the local repository of Maven and tests this module
-(`scripts/mvn.sh -f jpa/pom.xml test`, Maven in Docker when it is not installed).
+From `packages/client-java`: `npm test` installs the client in the local repository of Maven and builds and tests the
+modules (`scripts/mvn.sh -f jpa/pom.xml install`, Maven in Docker when it is not installed); `jpa/scripts/test-jdks.sh`
+tests them on Java 21 and 25. The core is tested on ports in memory (`SessionTest`), each provider on a gateway over
+HTTP that answers what it is told (`EntityManagerTest`).

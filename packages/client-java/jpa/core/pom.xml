@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+
+  <parent>
+    <groupId>io.github.lambda-orm</groupId>
+    <artifactId>data-gateway-jpa-parent</artifactId>
+    <version>0.1.0</version>
+  </parent>
+
+  <artifactId>data-gateway-jpa-core</artifactId>
+  <packaging>jar</packaging>
+
+  <name>λORM Data Gateway JPA core</name>
+  <description>The core of the provider of JPA on the λORM Data Gateway: its domain (the entity classes checked against the domain of λORM) and its application (the session, the persistence context, the unit of work as a script of λORM), with its ports. No Jakarta Persistence, no client.</description>
+  <url>https://github.com/lambda-orm/data-gateway/tree/main/packages/client-java/jpa</url>
+  <licenses>
+    <license>
+      <name>MIT</name>
+      <url>https://opensource.org/licenses/MIT</url>
+    </license>
+  </licenses>
+  <developers>
+    <developer>
+      <name>lambda-orm</name>
+      <url>https://github.com/lambda-orm</url>
+    </developer>
+  </developers>
+  <scm>
+    <url>https://github.com/lambda-orm/data-gateway</url>
+    <connection>scm:git:https://github.com/lambda-orm/data-gateway.git</connection>
+  </scm>
+
+  <properties>
+    <module.name>io.github.lambdaorm.gateway.jpa.core</module.name>
+  </properties>
+
+  <dependencies>
+    <dependency>
+      <groupId>com.fasterxml.jackson.core</groupId>
+      <artifactId>jackson-databind</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.fasterxml.jackson.datatype</groupId>
+      <artifactId>jackson-datatype-jsr310</artifactId>
+    </dependency>
+  </dependencies>
+</project>

@@ -115,8 +115,9 @@ try {
 
 ## JPA
 
-[`data-gateway-jpa`](jpa/README.md) (in `jpa/`, an artifact of its own) is a provider of Jakarta Persistence on this
-client: the `EntityManager` of an application runs queries and scripts of λORM, and the commit writes in one script.
+[`data-gateway-jpa-3.1` and `data-gateway-jpa-3.2`](jpa/README.md) (in `jpa/`, artifacts of their own) are providers of
+Jakarta Persistence on this client: the `EntityManager` of an application runs queries and scripts of λORM, and the
+commit writes in one script.
 
 ## Tests
 

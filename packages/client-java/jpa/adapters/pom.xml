@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+
+  <parent>
+    <groupId>io.github.lambda-orm</groupId>
+    <artifactId>data-gateway-jpa-parent</artifactId>
+    <version>0.1.0</version>
+  </parent>
+
+  <artifactId>data-gateway-jpa-adapters</artifactId>
+  <packaging>jar</packaging>
+
+  <name>λORM Data Gateway JPA adapters</name>
+  <description>The adapters of the core of the provider of JPA: the gateway on the Java client, the annotations of Jakarta Persistence, persistence.xml, the configuration and the errors.</description>
+  <url>https://github.com/lambda-orm/data-gateway/tree/main/packages/client-java/jpa</url>
+  <licenses>
+    <license>
+      <name>MIT</name>
+      <url>https://opensource.org/licenses/MIT</url>
+    </license>
+  </licenses>
+  <developers>
+    <developer>
+      <name>lambda-orm</name>
+      <url>https://github.com/lambda-orm</url>
+    </developer>
+  </developers>
+  <scm>
+    <url>https://github.com/lambda-orm/data-gateway</url>
+    <connection>scm:git:https://github.com/lambda-orm/data-gateway.git</connection>
+  </scm>
+
+  <properties>
+    <module.name>io.github.lambdaorm.gateway.jpa.adapter</module.name>
+  </properties>
+
+  <dependencies>
+    <dependency>
+      <groupId>io.github.lambda-orm</groupId>
+      <artifactId>data-gateway-jpa-core</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>io.github.lambda-orm</groupId>
+      <artifactId>data-gateway-client</artifactId>
+    </dependency>
+    <!-- its annotations and exceptions are the same in 3.1 and 3.2: the provider brings the version -->
+    <dependency>
+      <groupId>jakarta.persistence</groupId>
+      <artifactId>jakarta.persistence-api</artifactId>
+      <version>3.1.0</version>
+      <scope>provided</scope>
+    </dependency>
+  </dependencies>
+</project>

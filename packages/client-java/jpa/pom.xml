@@ -4,12 +4,12 @@
   <modelVersion>4.0.0</modelVersion>
 
   <groupId>io.github.lambda-orm</groupId>
-  <artifactId>data-gateway-jpa</artifactId>
+  <artifactId>data-gateway-jpa-parent</artifactId>
   <version>0.1.0</version>
-  <packaging>jar</packaging>
+  <packaging>pom</packaging>
 
-  <name>λORM Data Gateway JPA</name>
-  <description>A provider of Jakarta Persistence (JPA) on the λORM Data Gateway: the EntityManager runs queries and scripts of λORM through the Java client.</description>
+  <name>λORM Data Gateway JPA (parent)</name>
+  <description>A provider of Jakarta Persistence (JPA) on the λORM Data Gateway: its core, its adapters and one provider for each version of Jakarta Persistence.</description>
   <url>https://github.com/lambda-orm/data-gateway/tree/main/packages/client-java/jpa</url>
   <licenses>
     <license>
@@ -28,7 +28,15 @@
     <connection>scm:git:https://github.com/lambda-orm/data-gateway.git</connection>
   </scm>
 
+  <modules>
+    <module>core</module>
+    <module>adapters</module>
+    <module>jakarta31</module>
+    <module>jakarta32</module>
+  </modules>
+
   <properties>
+    <!-- bytecode of Java 17: the same jars run on Java 17, 21 and 25 (scripts/test-jdks.sh tests them on 21 and 25) -->
     <maven.compiler.release>17</maven.compiler.release>
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
     <jackson.version>2.18.2</jackson.version>
@@ -36,22 +44,37 @@
     <client.version>0.6.0</client.version>
   </properties>
 
+  <dependencyManagement>
+    <dependencies>
+      <dependency>
+        <groupId>io.github.lambda-orm</groupId>
+        <artifactId>data-gateway-jpa-core</artifactId>
+        <version>${project.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>io.github.lambda-orm</groupId>
+        <artifactId>data-gateway-jpa-adapters</artifactId>
+        <version>${project.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>io.github.lambda-orm</groupId>
+        <artifactId>data-gateway-client</artifactId>
+        <version>${client.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>com.fasterxml.jackson.core</groupId>
+        <artifactId>jackson-databind</artifactId>
+        <version>${jackson.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>com.fasterxml.jackson.datatype</groupId>
+        <artifactId>jackson-datatype-jsr310</artifactId>
+        <version>${jackson.version}</version>
+      </dependency>
+    </dependencies>
+  </dependencyManagement>
+
   <dependencies>
-    <dependency>
-      <groupId>io.github.lambda-orm</groupId>
-      <artifactId>data-gateway-client</artifactId>
-      <version>${client.version}</version>
-    </dependency>
-    <dependency>
-      <groupId>jakarta.persistence</groupId>
-      <artifactId>jakarta.persistence-api</artifactId>
-      <version>3.1.0</version>
-    </dependency>
-    <dependency>
-      <groupId>com.fasterxml.jackson.datatype</groupId>
-      <artifactId>jackson-datatype-jsr310</artifactId>
-      <version>${jackson.version}</version>
-    </dependency>
     <dependency>
       <groupId>org.junit.jupiter</groupId>
       <artifactId>junit-jupiter</artifactId>
@@ -77,6 +100,19 @@
         <groupId>org.apache.maven.plugins</groupId>
         <artifactId>maven-surefire-plugin</artifactId>
         <version>3.5.2</version>
+      </plugin>
+      <plugin>
+        <!-- the name of the module of each jar, for the applications on the module path (JPMS) -->
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-jar-plugin</artifactId>
+        <version>3.4.2</version>
+        <configuration>
+          <archive>
+            <manifestEntries>
+              <Automatic-Module-Name>${module.name}</Automatic-Module-Name>
+            </manifestEntries>
+          </archive>
+        </configuration>
       </plugin>
     </plugins>
   </build>

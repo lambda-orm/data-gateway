@@ -60,4 +60,4 @@ packages/client-csharp/**/bin
 packages/client-csharp/**/obj
 packages/client-csharp/out
 packages/client-java/target
-packages/client-java/jpa/target
+packages/client-java/jpa/*/target

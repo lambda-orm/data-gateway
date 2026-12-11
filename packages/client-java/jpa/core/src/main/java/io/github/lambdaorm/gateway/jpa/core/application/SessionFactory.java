@@ -1,0 +1,125 @@
+package io.github.lambdaorm.gateway.jpa.core.application;
+
+import io.github.lambdaorm.gateway.jpa.core.application.port.EntityMetadata;
+import io.github.lambdaorm.gateway.jpa.core.application.port.Gateway;
+import io.github.lambdaorm.gateway.jpa.core.domain.EntityDescriptor;
+import io.github.lambdaorm.gateway.jpa.core.domain.EntityModel;
+import io.github.lambdaorm.gateway.jpa.core.domain.PersistenceError;
+import io.github.lambdaorm.gateway.jpa.core.domain.Scope;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Collections;
+import java.util.List;
+import java.util.Set;
+import java.util.WeakHashMap;
+import java.util.concurrent.locks.ReentrantLock;
+
+/**
+ * The sessions of a persistence unit: its entity classes, checked against the domain of the gateway when it is created,
+ * and the ports it runs on. Its methods can be called from several threads (virtual ones too: no monitor is held while
+ * waiting).
+ */
+public final class SessionFactory {
+	private final Gateway gateway;
+	private final EntityModel model;
+	private final Scope scope;
+	private final Set<Session> sessions = Collections.newSetFromMap(new WeakHashMap<>());
+	private final ReentrantLock lock = new ReentrantLock();
+	private volatile boolean open = true;
+
+	private SessionFactory(Gateway gateway, EntityModel model, Scope scope) {
+		this.gateway = gateway;
+		this.model = model;
+		this.scope = scope;
+	}
+
+	/**
+	 * @param gateway the port to the gateway
+	 * @param metadata the port to the metadata of the classes
+	 * @param classes the entity classes
+	 * @param scope the stage and view of its sessions
+	 * @return the factory
+	 * @throws PersistenceError of kind MODEL when the classes are not the domain of the gateway
+	 */
+	public static SessionFactory create(Gateway gateway, EntityMetadata metadata, Collection<Class<?>> classes, Scope scope) {
+		List<EntityDescriptor> descriptors = new ArrayList<>();
+		for (Class<?> type : classes) descriptors.add(metadata.describe(type));
+		return new SessionFactory(gateway, EntityModel.of(descriptors, gateway.entities()), scope == null ? Scope.none() : scope);
+	}
+
+	EntityModel model() {
+		return model;
+	}
+
+	Gateway gateway() {
+		return gateway;
+	}
+
+	/** @return the entity model */
+	public EntityModel entityModel() {
+		return model;
+	}
+
+	/** @return the stage and view of its sessions */
+	public Scope scope() {
+		return scope;
+	}
+
+	/** @return a new session, on its scope */
+	public Session open() {
+		return open(scope);
+	}
+
+	/**
+	 * @param scope the stage and view of the session
+	 * @return a new session
+	 */
+	public Session open(Scope scope) {
+		if (!open) throw new PersistenceError(PersistenceError.Kind.STATE, "the factory is closed");
+		Session session = new Session(this, scope);
+		lock.lock();
+		try {
+			sessions.add(session);
+		} finally {
+			lock.unlock();
+		}
+		return session;
+	}
+
+	void closed(Session session) {
+		lock.lock();
+		try {
+			sessions.remove(session);
+		} finally {
+			lock.unlock();
+		}
+	}
+
+	/**
+	 * @param entity an entity
+	 * @param relation a relation, or null for the entity
+	 * @return a session of the factory manages the entity and has read the relation
+	 */
+	public boolean isLoaded(Object entity, String relation) {
+		lock.lock();
+		try {
+			for (Session s : sessions) {
+				if (s.isOpen() && s.manages(entity)) return s.isLoaded(entity, relation);
+			}
+			return false;
+		} finally {
+			lock.unlock();
+		}
+	}
+
+	/** @return it is open */
+	public boolean isOpen() {
+		return open;
+	}
+
+	/** Closes it: no more sessions */
+	public void close() {
+		if (!open) throw new PersistenceError(PersistenceError.Kind.STATE, "the factory is closed");
+		open = false;
+	}
+}

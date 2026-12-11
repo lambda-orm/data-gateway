@@ -1,0 +1,168 @@
+package io.github.lambdaorm.gateway.jpa.adapter;
+
+import io.github.lambdaorm.gateway.GatewayClient;
+import io.github.lambdaorm.gateway.GatewayOptions;
+import io.github.lambdaorm.gateway.jpa.core.application.SessionFactory;
+import io.github.lambdaorm.gateway.jpa.core.domain.PersistenceError;
+import io.github.lambdaorm.gateway.jpa.core.domain.Scope;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+/**
+ * A persistence unit of the gateway, from its properties and its entity classes: the connection (the Java client), the
+ * adapters of the ports of the core, and its SessionFactory. What the providers of each version of Jakarta Persistence
+ * share.
+ */
+public final class Bootstrap {
+	/** the connection of the gateway: {@code http://host:port/schema} (or ws://, a MCP url…, as the Java client takes it) */
+	public static final String URL = "lambdaorm.gateway.url";
+	/** an API key of the schema */
+	public static final String API_KEY = "lambdaorm.gateway.apiKey";
+	/** a bearer token */
+	public static final String TOKEN = "lambdaorm.gateway.token";
+	/** the view of the schema (a view.role) the queries run with */
+	public static final String VIEW = "lambdaorm.gateway.view";
+	/** the stage of the schema the queries run on */
+	public static final String STAGE = "lambdaorm.gateway.stage";
+	/** a {@link GatewayClient} already connected, instead of {@link #URL}: the factory doesn't close it */
+	public static final String CLIENT = "lambdaorm.gateway.client";
+
+	private static final Pattern ENV = Pattern.compile("\\$\\{env\\.([A-Za-z_][A-Za-z0-9_]*)}");
+
+	/**
+	 * A persistence unit, created.
+	 *
+	 * @param sessions its sessions
+	 * @param client its connection
+	 * @param ownsClient the factory closes the connection
+	 * @param properties its properties, without the credentials
+	 */
+	public record Unit(SessionFactory sessions, GatewayClient client, boolean ownsClient, Map<String, Object> properties) {
+		/** Closes its sessions, and the connection when it is its own */
+		public void close() {
+			sessions.close();
+			if (ownsClient) client.close();
+		}
+
+		/**
+		 * @param properties the properties of a session (an EntityManager)
+		 * @return its stage and view: those of the properties, else those of the unit
+		 */
+		public Scope scope(Map<String, ?> properties) {
+			Object stage = properties == null ? null : properties.get(STAGE);
+			Object view = properties == null ? null : properties.get(VIEW);
+			Scope scope = sessions.scope();
+			return new Scope(stage != null ? stage.toString() : scope.stage(), view != null ? view.toString() : scope.view());
+		}
+	}
+
+	private Bootstrap() {
+	}
+
+	/**
+	 * @param given the properties of the unit: {@link #URL} (or {@link #CLIENT}), {@link #API_KEY}, {@link #TOKEN},
+	 *     {@link #VIEW}, {@link #STAGE}; a text {@code ${env.NAME}} is the variable of the environment
+	 * @param classes the entity classes
+	 * @return the unit, its classes checked against the domain of the gateway
+	 */
+	public static Unit create(Map<String, ?> given, Collection<Class<?>> classes) {
+		Map<String, Object> properties = new LinkedHashMap<>();
+		given.forEach((key, value) -> properties.put(key, value instanceof String text ? expand(text) : value));
+		Object supplied = properties.get(CLIENT);
+		GatewayClient client;
+		boolean owns;
+		if (supplied instanceof GatewayClient c) {
+			client = c;
+			owns = false;
+		} else {
+			Object url = properties.get(URL);
+			if (url == null || url.toString().isBlank()) throw new PersistenceError(PersistenceError.Kind.MODEL, "the persistence unit has no " + URL);
+			GatewayOptions.Builder options = GatewayOptions.builder();
+			if (properties.get(API_KEY) != null) options.apiKey(properties.get(API_KEY).toString());
+			if (properties.get(TOKEN) != null) options.token(properties.get(TOKEN).toString());
+			client = GatewayClient.connect(url.toString(), options.build());
+			owns = true;
+		}
+		try {
+			Object stage = properties.get(STAGE);
+			Object view = properties.get(VIEW);
+			Scope scope = new Scope(stage == null ? null : stage.toString(), view == null ? null : view.toString());
+			SessionFactory sessions = SessionFactory.create(new ClientGateway(client), new JakartaAnnotations(), classes, scope);
+			properties.remove(CLIENT);
+			properties.remove(API_KEY);
+			properties.remove(TOKEN);
+			return new Unit(sessions, client, owns, properties);
+		} catch (RuntimeException e) {
+			if (owns) client.close();
+			throw e;
+		}
+	}
+
+	/**
+	 * A persistence unit of the META-INF/persistence.xml of the class path, when it is of this provider.
+	 *
+	 * @param name its name
+	 * @param overrides the properties given to createEntityManagerFactory, or null
+	 * @param provider the class name of the provider that asks
+	 * @return the unit, or null when it is not there or is of another provider
+	 */
+	public static Unit fromPersistenceXml(String name, Map<?, ?> overrides, String provider) {
+		ClassLoader loader = Thread.currentThread().getContextClassLoader();
+		if (loader == null) loader = Bootstrap.class.getClassLoader();
+		PersistenceXml.Unit unit = PersistenceXml.find(name, loader);
+		if (unit == null) return null;
+		Map<String, Object> properties = new LinkedHashMap<>(unit.properties());
+		putAll(properties, overrides);
+		Object declared = properties.getOrDefault("jakarta.persistence.provider", unit.provider());
+		if (declared != null && !declared.toString().isBlank()) {
+			if (!provider.equals(declared.toString())) return null;
+		} else if (!properties.containsKey(URL) && !properties.containsKey(CLIENT)) {
+			return null;
+		}
+		return create(properties, load(unit.classes(), loader));
+	}
+
+	/**
+	 * @param properties where to put them
+	 * @param map properties with keys of any type, or null
+	 */
+	public static void putAll(Map<String, Object> properties, Map<?, ?> map) {
+		if (map == null) return;
+		map.forEach((key, value) -> properties.put(String.valueOf(key), value));
+	}
+
+	/**
+	 * @param names class names
+	 * @param loader their class loader
+	 * @return the classes
+	 */
+	public static List<Class<?>> load(Collection<String> names, ClassLoader loader) {
+		List<Class<?>> classes = new ArrayList<>();
+		for (String name : names) {
+			try {
+				classes.add(Class.forName(name, true, loader));
+			} catch (ClassNotFoundException e) {
+				throw new PersistenceError(PersistenceError.Kind.MODEL, "the class " + name + " of the persistence unit is not there", 0, e);
+			}
+		}
+		return classes;
+	}
+
+	/** {@code ${env.NAME}} in a text: the variable of the environment */
+	static String expand(String text) {
+		Matcher m = ENV.matcher(text);
+		StringBuilder out = new StringBuilder();
+		while (m.find()) {
+			String value = System.getenv(m.group(1));
+			if (value == null) throw new PersistenceError(PersistenceError.Kind.MODEL, "the variable of the environment " + m.group(1) + " is not set");
+			m.appendReplacement(out, Matcher.quoteReplacement(value));
+		}
+		m.appendTail(out);
+		return out.toString();
+	}
+}
