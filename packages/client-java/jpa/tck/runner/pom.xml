@@ -118,7 +118,6 @@
             <TCK_JDBC_URL>${jdbc}</TCK_JDBC_URL>
             <TCK_API_KEY>${apiKey}</TCK_API_KEY>
           </environmentVariables>
-          <configurationParameters>junit.jupiter.extensions.autodetection.enabled = true</configurationParameters>
           <systemPropertyVariables>
             <platform.mode>standalone</platform.mode>
             <vehicle>standalone</vehicle>

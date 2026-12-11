@@ -12,8 +12,9 @@ import org.junit.jupiter.api.extension.ExtensionContext;
 
 /**
  * Empties every table of the database of the TCK before each test (registered for all of them by the autodetection of
- * JUnit). The TCK cleans what a test leaves with SQL ({@code createNativeQuery("DELETE FROM …")}), which the gateway
- * doesn't run (§5.4 of the analysis): the runner does it, by JDBC, outside the provider.
+ * JUnit, enabled in junit-platform.properties: surefire's configurationParameters doesn't reach the tests). The TCK
+ * cleans what a test leaves with SQL ({@code createNativeQuery("DELETE FROM …")}), which the gateway doesn't run (§5.4
+ * of the analysis): the runner does it, by JDBC, outside the provider.
  */
 public class CleanTables implements BeforeEachCallback {
 	private static String truncate;
