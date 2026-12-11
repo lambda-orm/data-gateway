@@ -12,7 +12,24 @@ import java.util.List;
  * @param idClass the class of its id when it has several {@code @Id} fields ({@code @IdClass}), or null
  * @param fields its persistent fields
  * @param problems what the adapter found that the core can't do
+ * @param inheritance the strategy of its hierarchy ({@code SINGLE_TABLE}, {@code JOINED}, {@code TABLE_PER_CLASS}), from
+ *     its {@code @Inheritance} or the one of an entity above it; null when none says it
+ * @param discriminatorColumn the property of the discriminator ({@code @DiscriminatorColumn(name)}), or null
+ * @param discriminatorValue its value for this class ({@code @DiscriminatorValue}), or null (its entity name)
  */
 public record EntityDescriptor(Class<?> type, String name, Constructor<?> constructor, Class<?> idClass, List<FieldDescriptor> fields,
-	List<String> problems) {
+	List<String> problems, String inheritance, String discriminatorColumn, String discriminatorValue) {
+	/**
+	 * An entity class without a hierarchy of its own.
+	 *
+	 * @param type the class
+	 * @param name its entity, or null
+	 * @param constructor its constructor without arguments, or null
+	 * @param idClass the class of its id, or null
+	 * @param fields its persistent fields
+	 * @param problems what the adapter found that the core can't do
+	 */
+	public EntityDescriptor(Class<?> type, String name, Constructor<?> constructor, Class<?> idClass, List<FieldDescriptor> fields, List<String> problems) {
+		this(type, name, constructor, idClass, fields, problems, null, null, null);
+	}
 }

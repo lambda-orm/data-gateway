@@ -119,36 +119,77 @@ public final class Session {
 
 	/** The include of the relations EAGER of an entity, and theirs, without going back to an entity of the path */
 	private static String include(EntityType type, Set<EntityType> path, int depth) {
-		String v = depth == 0 ? "p" : "p" + depth;
-		List<String> items = new ArrayList<>();
-		for (Relation r : type.relations()) {
-			if (r.eager() && !r.ofEntities()) {
-				items.add(v + "." + r.name());
-				continue;
+		// the relations of the class, of those above it and of its subclasses (a row may be of any of them), each in the
+		// entity it is in: the root, or a child entity of JOINED
+		Node top = new Node(depth);
+		List<EntityType> classes = new ArrayList<>();
+		for (EntityType t = type.superType(); t != null; t = t.superType()) classes.add(t);
+		classes.addAll(type.subtree());
+		for (EntityType t : classes) {
+			Node node = top;
+			for (EntityType.Part part : t.parts()) node = node.children.computeIfAbsent(part.list(), k -> new Node(0));
+			for (Relation r : t.declared()) {
+				if (r.eager() && (!r.ofEntities() || r.target() != null && !path.contains(r.target()))) node.relations.add(r);
 			}
-			if (!r.eager() || r.target() == null || path.contains(r.target())) continue;
-			Set<EntityType> next = new LinkedHashSet<>(path);
-			next.add(r.target());
-			if (r.link() != null) {
-				// a many-to-many: its links, and the entity of each
-				String w = "p" + (depth + 1);
-				String inner = include(r.target(), next, depth + 2);
-				items.add(v + "." + r.link().list() + ".include(" + w + " => " + w + "." + r.link().to()
-					+ (inner.isEmpty() ? "" : ".include(p" + (depth + 2) + " => " + inner + ")") + ")");
-				continue;
-			}
-			String inner = include(r.target(), next, depth + 1);
-			items.add(v + "." + r.name() + (inner.isEmpty() ? "" : ".include(p" + (depth + 1) + " => " + inner + ")"));
 		}
-		if (items.isEmpty()) return "";
-		return items.size() == 1 ? items.get(0) : "[" + String.join(", ", items) + "]";
+		return top.render(path);
+	}
+
+	/** A level of an include: the relations of an entity, and its child entities of JOINED */
+	private static final class Node {
+		int depth;
+		final List<Relation> relations = new ArrayList<>();
+		final Map<String, Node> children = new LinkedHashMap<>();
+
+		Node(int depth) {
+			this.depth = depth;
+		}
+
+		String render(Set<EntityType> path) {
+			String v = depth == 0 ? "p" : "p" + depth;
+			List<String> items = new ArrayList<>();
+			for (Relation r : relations) {
+				String item = relationInclude(r, path, this);
+				if (item != null) items.add(item);
+			}
+			for (Map.Entry<String, Node> child : children.entrySet()) {
+				Node c = child.getValue();
+				c.depth = depth + 1;
+				String inner = c.render(path);
+				items.add(v + "." + child.getKey() + (inner.isEmpty() ? "" : ".include(p" + c.depth + " => " + inner + ")"));
+			}
+			if (items.isEmpty()) return "";
+			return items.size() == 1 ? items.get(0) : "[" + String.join(", ", items) + "]";
+		}
+	}
+
+	/** The include of a relation read with its entity (EAGER), at the level of a node; null when it is not read */
+	private static String relationInclude(Relation r, Set<EntityType> path, Node node) {
+		int depth = node.depth;
+		String v = depth == 0 ? "p" : "p" + depth;
+		if (!r.eager()) return null;
+		if (!r.ofEntities()) return v + "." + r.name();
+		if (r.target() == null || path.contains(r.target())) return null;
+		Set<EntityType> next = new LinkedHashSet<>(path);
+		next.add(r.target());
+		if (r.link() != null) {
+			// a many-to-many: its links, and the entity of each
+			String w = "p" + (depth + 1);
+			String inner = include(r.target(), next, depth + 2);
+			return v + "." + r.link().list() + ".include(" + w + " => " + w + "." + r.link().to()
+				+ (inner.isEmpty() ? "" : ".include(p" + (depth + 2) + " => " + inner + ")") + ")";
+		}
+		String inner = include(r.target(), next, depth + 1);
+		return v + "." + r.name() + (inner.isEmpty() ? "" : ".include(p" + (depth + 1) + " => " + inner + ")");
 	}
 
 	/** An entity of a row: the one of the context when it is there, else a new one, managed, with the relations of the row */
-	private Object load(EntityType type, JsonNode row, boolean overwrite) {
+	private Object load(EntityType declared, JsonNode read, boolean overwrite) {
+		EntityType type = concrete(declared, read);
+		JsonNode row = flatten(type, read);
 		JsonNode key = type.keyOfRow(row);
 		if (key == null) throw new PersistenceError(Kind.GATEWAY, "a row of " + type.name() + " without its key: " + row);
-		Managed m = context.find(type, key);
+		Managed m = context.find(type.root(), key);
 		if (m != null && (m.state == State.REMOVED || !overwrite)) return m.entity;
 		Object entity = m != null ? m.entity : type.newInstance();
 		if (m == null) m = context.add(type, entity, State.MANAGED);
@@ -196,6 +237,54 @@ public final class Session {
 		m.row = properties;
 		context.settle(m, Map.of());
 		return entity;
+	}
+
+	/**
+	 * The class of a row of a type: the one of its discriminator; for {@code JOINED} without one, the deepest subclass
+	 * whose child entities the row has; else the type.
+	 */
+	private static EntityType concrete(EntityType type, JsonNode row) {
+		String discriminator = type.discriminator();
+		if (discriminator != null && row.hasNonNull(discriminator)) {
+			EntityType t = type.byDiscriminator(row.get(discriminator).asText());
+			if (t != null && type.type().isAssignableFrom(t.type())) return t;
+		}
+		if (type.inheritance() == EntityType.Inheritance.JOINED) {
+			for (EntityType sub : type.subTypes()) {
+				if (part(sub, row) != null) return concrete(sub, row);
+			}
+		}
+		return type;
+	}
+
+	/** The row of the last child entity of a {@code JOINED} class in a row of its root, or null when it is not there */
+	private static JsonNode part(EntityType type, JsonNode row) {
+		JsonNode node = row;
+		for (EntityType.Part part : type.parts()) {
+			JsonNode next = node.get(part.list());
+			if (next != null && next.isArray()) next = next.isEmpty() ? null : next.get(0);
+			if (next == null || !next.isObject()) return null;
+			node = next;
+		}
+		return node;
+	}
+
+	/** A row of a {@code JOINED} class: the one of its root with the properties of each child entity on the way */
+	private static JsonNode flatten(EntityType type, JsonNode row) {
+		if (type.parts().isEmpty() || !row.isObject()) return row;
+		ObjectNode flat = ((ObjectNode) row).deepCopy();
+		JsonNode node = row;
+		for (EntityType.Part part : type.parts()) {
+			flat.remove(part.list());
+			JsonNode next = node.get(part.list());
+			if (next != null && next.isArray()) next = next.isEmpty() ? null : next.get(0);
+			if (next == null || !next.isObject()) break;
+			next.fields().forEachRemaining(e -> {
+				if (!flat.has(e.getKey()) || part.properties().contains(e.getKey())) flat.set(e.getKey(), e.getValue());
+			});
+			node = next;
+		}
+		return flat;
 	}
 
 	/** The position an entity of a list keeps in its row ({@code @OrderColumn}); the last when it has none */
@@ -277,7 +366,9 @@ public final class Session {
 		if (m != null) return m.state == State.REMOVED ? null : type.cast(m.entity);
 		JsonNode result = gateway.query(findQuery(entity), keyData(id), scope);
 		if (result == null || !result.isArray() || result.isEmpty()) return null;
-		return type.cast(load(entity, result.get(0), false));
+		Object found = load(entity, result.get(0), false);
+		// a row of the hierarchy that is not of the class (another subclass)
+		return type.isInstance(found) ? type.cast(found) : null;
 	}
 
 	/**
@@ -581,8 +672,8 @@ public final class Session {
 		List<Managed> deleteOrder = context.sorted(deletes);
 		Collections.reverse(deleteOrder);
 		List<Op> ops = new ArrayList<>();
-		for (Managed m : context.sorted(inserts)) ops.add(entityOp(m, "insert", parents));
-		for (Managed m : updates) ops.add(entityOp(m, "update", parents));
+		for (Managed m : context.sorted(inserts)) ops.addAll(entityOps(m, "insert", parents));
+		for (Managed m : updates) ops.addAll(entityOps(m, "update", parents));
 		// the links of the many-to-many: those taken out, then the new ones (after the inserts of both sides)
 		Map<Managed, Map<String, Map<Object, ObjectNode>>> links = new IdentityHashMap<>();
 		List<Op> added = new ArrayList<>();
@@ -590,7 +681,7 @@ public final class Session {
 		Map<Managed, Map<String, List<JsonNode>>> values = new IdentityHashMap<>();
 		for (Managed m : context.all()) elementOps(m, ops, added, values);
 		ops.addAll(added);
-		for (Managed m : deleteOrder) ops.add(entityOp(m, "delete", parents));
+		for (Managed m : deleteOrder) ops.addAll(entityOps(m, "delete", parents));
 		if (ops.isEmpty()) return;
 
 		Map<Managed, Integer> index = new IdentityHashMap<>();
@@ -628,9 +719,10 @@ public final class Session {
 			if (op.done() != null) op.done().accept(result instanceof ArrayNode list && i < list.size() ? list.get(i) : null);
 		}
 		Map<Managed, Map<String, Object>> written = context.parents();
-		for (Op op : ops) {
-			Managed m = op.entity();
-			if (m == null) continue;
+		List<Managed> touched = new ArrayList<>(inserts);
+		touched.addAll(updates);
+		touched.addAll(deletes);
+		for (Managed m : touched) {
 			if (m.state == State.REMOVED) {
 				context.evict(m);
 			} else {
@@ -696,6 +788,58 @@ public final class Session {
 	}
 
 	/** The insert, update or delete of an entity */
+	/**
+	 * The writes of an entity: one; for a {@code JOINED} class, one per entity of its hierarchy (the root first, the
+	 * child entities with its key; deleted the other way; updated only those that changed).
+	 */
+	private List<Op> entityOps(Managed m, String action, Map<Managed, Map<String, Object>> parents) {
+		Op whole = entityOp(m, action, parents);
+		List<EntityType.Part> parts = m.type.parts();
+		if (parts.isEmpty()) return List.of(whole);
+		ObjectNode data = whole.data();
+		List<Op> ops = new ArrayList<>();
+		EntityType root = m.type.root();
+		boolean update = "update".equals(action);
+		ObjectNode rootData = slice(data, root.properties());
+		Map<String, PersistenceContext.Reference> rootRefs = new LinkedHashMap<>();
+		whole.references().forEach((k, v) -> {
+			if (root.properties().contains(k)) rootRefs.put(k, v);
+		});
+		if (!update || !rootRefs.isEmpty() || !rootData.equals(slice(m.snapshot, root.properties()))) {
+			ops.add(new Op(root.name() + "." + action + "()", rootData, rootRefs, "insert".equals(action) ? m : null, null));
+		}
+		Map<String, Object> keys = new LinkedHashMap<>();
+		for (EntityType.Part part : parts) {
+			ObjectNode partData = slice(data, part.properties());
+			Map<String, PersistenceContext.Reference> refs = new LinkedHashMap<>();
+			whole.references().forEach((k, v) -> {
+				if (part.properties().contains(k)) refs.put(k, v);
+			});
+			Map<String, Object> next = new LinkedHashMap<>();
+			for (int i = 0; i < part.keys().size(); i++) {
+				String parentKey = part.parentKeys().get(i);
+				Object value = keys.isEmpty() ? context.linkValue(m.entity, parentKey) : keys.get(parentKey);
+				next.put(part.keys().get(i), value);
+				PersistenceContext.set(partData, refs, part.keys().get(i), value);
+			}
+			keys = next;
+			if (update && refs.isEmpty() && partData.equals(slice(m.snapshot, part.properties()))) continue;
+			ops.add(new Op(part.entity() + "." + action + "()", partData, refs, null, null));
+		}
+		if ("delete".equals(action)) java.util.Collections.reverse(ops);
+		return ops;
+	}
+
+	/** The properties of a row that are of an entity */
+	private static ObjectNode slice(ObjectNode row, List<String> properties) {
+		ObjectNode slice = Values.object();
+		if (row == null) return slice;
+		row.fields().forEachRemaining(e -> {
+			if (properties.contains(e.getKey())) slice.set(e.getKey(), e.getValue());
+		});
+		return slice;
+	}
+
 	private Op entityOp(Managed m, String action, Map<Managed, Map<String, Object>> parents) {
 		PersistenceContext.Written w = context.written(m, parents);
 		ObjectNode row = w.data();

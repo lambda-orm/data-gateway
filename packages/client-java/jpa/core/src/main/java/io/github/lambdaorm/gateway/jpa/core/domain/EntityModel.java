@@ -31,14 +31,21 @@ public final class EntityModel {
 		for (DomainEntity e : domain) entities.put(e.name(), e);
 		EntityModel model = new EntityModel();
 		List<String> errors = new ArrayList<>();
+		// the superclasses first: a subclass reads on its parent
+		List<EntityDescriptor> sorted = new ArrayList<>();
 		for (EntityDescriptor descriptor : classes) {
 			// null: a class of the unit that is not an entity (an embeddable, a converter…)
-			if (descriptor == null) continue;
-			EntityType type = read(descriptor, entities, errors);
+			if (descriptor != null) sorted.add(descriptor);
+		}
+		sorted.sort(java.util.Comparator.comparingInt(x -> depth(x.type())));
+		for (EntityDescriptor descriptor : sorted) {
+			EntityType parent = descriptor.name() == null ? null : model.get(descriptor.type().getSuperclass());
+			EntityType type = parent != null ? readSub(descriptor, parent, entities, errors) : read(descriptor, entities, errors);
 			if (type != null) model.byType.put(descriptor.type(), type);
 		}
+		hierarchies(model, entities, errors);
 		for (EntityType type : model.byType.values()) {
-			for (Relation r : type.relations()) {
+			for (Relation r : type.declared()) {
 				if (!r.ofEntities()) continue;
 				EntityType target = model.byType.get(r.targetType());
 				r.target(target);
@@ -54,14 +61,14 @@ public final class EntityModel {
 					link(type, r, target, entities, errors);
 					continue;
 				}
-				String entity = entities.get(type.name()).relations().get(r.name()).entity();
-				if (!target.name().equals(entity)) {
+				String entity = entities.get(home(type)).relations().get(r.name()).entity();
+				if (!target.name().equals(entity) && !home(target).equals(entity)) {
 					errors.add(r + ": the relation " + r.name() + " of " + type.name() + " is of the entity " + entity + ", not of " + target.name());
 				}
 			}
 		}
 		for (EntityType type : model.byType.values()) {
-			for (Relation r : type.relations()) {
+			for (Relation r : type.declared()) {
 				if (!r.many() || !r.ofEntities() || r.target() == null || r.manyToMany()) continue;
 				for (Relation back : r.target().relations()) {
 					if (!back.many() && back.targetType().isAssignableFrom(type.type()) && back.from().equals(r.to()) && back.to().equals(r.from())) {
@@ -99,6 +106,12 @@ public final class EntityModel {
 			throw new PersistenceError(PersistenceError.Kind.ARGUMENT, (type == null ? "null" : type.getName()) + " is not an entity of the persistence unit");
 		}
 		return entity;
+	}
+
+	private static int depth(Class<?> type) {
+		int depth = 0;
+		for (Class<?> c = type; c != null; c = c.getSuperclass()) depth++;
+		return depth;
 	}
 
 	/** @return the entities */
@@ -184,7 +197,24 @@ public final class EntityModel {
 		EntityType type = new EntityType(d.type(), d.name(), ids, shape, idClass, idClassFields, generation, d.constructor(),
 			new ArrayList<>(domain.properties().keySet()));
 		type.attributes().addAll(attributes);
-		for (FieldDescriptor f : d.fields()) {
+		type.inheritance(inheritance(d.inheritance(), where, errors));
+		type.discriminator(d.discriminatorColumn());
+		type.discriminatorValue(d.discriminatorValue() != null ? d.discriminatorValue() : d.name());
+		relations(type, domain, d.fields(), entities, where, errors);
+		return type;
+	}
+
+	private static EntityType.Inheritance inheritance(String strategy, String where, List<String> errors) {
+		if (strategy == null) return EntityType.Inheritance.NONE;
+		if ("JOINED".equals(strategy)) return EntityType.Inheritance.JOINED;
+		if ("TABLE_PER_CLASS".equals(strategy)) errors.add(where + ": @Inheritance(TABLE_PER_CLASS) is not supported (SINGLE_TABLE and JOINED are)");
+		return EntityType.Inheritance.SINGLE_TABLE;
+	}
+
+	/** The relations (and collections of values) of the fields of a class, on the entity of the domain they are in */
+	private static void relations(EntityType type, DomainEntity domain, List<FieldDescriptor> fields, Map<String, DomainEntity> entities, String where,
+		List<String> errors) {
+		for (FieldDescriptor f : fields) {
 			if (f.kind() == FieldKind.ELEMENTS) {
 				try {
 					elements(type, domain, f, entities, where + "." + f.field().getName(), errors);
@@ -201,6 +231,7 @@ public final class EntityModel {
 					r.order(f.orderBy(), null);
 					if (f.orderColumn() != null) errors.add(where + "." + f.field().getName() + ": @OrderColumn of a @ManyToMany is not supported (@OrderBy is)");
 					type.relations().add(r);
+					type.declared().add(r);
 				}
 				continue;
 			}
@@ -212,8 +243,131 @@ public final class EntityModel {
 				errors.add(at + ": " + e.getMessage());
 			}
 		}
-		return type;
 	}
+
+	/**
+	 * A subclass of an entity class: its id is the one of the root; its own fields are properties of its entity
+	 * ({@code SINGLE_TABLE}: its own if the domain has it, else the one of the root) or of its child entity
+	 * ({@code JOINED}: the one of its name, with a relation to one to its parent's entity).
+	 */
+	private static EntityType readSub(EntityDescriptor d, EntityType parent, Map<String, DomainEntity> entities, List<String> errors) {
+		String where = d.type().getName();
+		EntityType root = parent.root();
+		if (d.constructor() == null && !java.lang.reflect.Modifier.isAbstract(d.type().getModifiers())) {
+			errors.add(where + " has no constructor without arguments");
+			return null;
+		}
+		List<FieldDescriptor> own = d.fields().stream().filter(f -> !f.field().getDeclaringClass().isAssignableFrom(parent.type())).toList();
+		for (FieldDescriptor f : own) {
+			if (f.kind() == FieldKind.ID || f.kind() == FieldKind.EMBEDDED_ID) errors.add(where + "." + f.field().getName() + ": the id of a subclass is the one of its root");
+		}
+		String name;
+		DomainEntity domain;
+		List<String> properties = new ArrayList<>();
+		List<EntityType.Part> parts = new ArrayList<>(parent.parts());
+		if (root.inheritance() == EntityType.Inheritance.JOINED) {
+			domain = entities.get(d.name());
+			if (domain == null) {
+				errors.add(where + ": JOINED: the domain has no entity " + d.name() + " (the child entity of the subclass)");
+				return null;
+			}
+			String parentEntity = parts.isEmpty() ? root.name() : parts.get(parts.size() - 1).entity();
+			DomainRelation up = null;
+			for (DomainRelation r : domain.relations().values()) {
+				if (!r.many() && r.entity().equals(parentEntity) && !r.from().isEmpty()) up = r;
+			}
+			DomainRelation down = null;
+			if (up != null) {
+				for (DomainRelation r : entities.get(parentEntity).relations().values()) {
+					if (r.entity().equals(domain.name()) && r.from().equals(up.to()) && r.to().equals(up.from())) down = r;
+				}
+			}
+			if (up == null || down == null) {
+				errors.add(where + ": JOINED: " + domain.name() + " needs a relation to one to " + parentEntity + " by its key (and " + parentEntity
+					+ " the one back, that λORM completes)");
+				return null;
+			}
+			parts.add(new EntityType.Part(domain.name(), down.name(), up.from(), up.to(), List.copyOf(domain.properties().keySet())));
+			name = root.name();
+			properties.addAll(parent.properties());
+			for (String prop : domain.properties().keySet()) {
+				if (!properties.contains(prop)) properties.add(prop);
+			}
+		} else {
+			name = entities.containsKey(d.name()) ? d.name() : root.name();
+			domain = entities.get(name);
+			properties.addAll(domain.properties().keySet());
+		}
+		int before = errors.size();
+		EntityType t = EntityType.sub(parent, d.type(), name, d.constructor(), properties);
+		t.parts(parts);
+		t.discriminatorValue(d.discriminatorValue() != null ? d.discriminatorValue() : d.name());
+		for (FieldDescriptor f : own) {
+			String at = where + "." + f.field().getName();
+			try {
+				switch (f.kind()) {
+					case BASIC -> {
+						Attribute a = basic(f, domain, at, errors);
+						if (a != null) t.attributes().add(a);
+					}
+					case EMBEDDED -> flatten(f, List.of(), List.of(), f.name(), "", f.overrides(), false, domain, at, t.attributes(), errors);
+					default -> {
+						// the relations, after
+					}
+				}
+			} catch (PersistenceError e) {
+				errors.add(at + ": " + e.getMessage());
+			}
+		}
+		relations(t, domain, own, entities, where, errors);
+		return errors.size() > before ? null : t;
+	}
+
+	/**
+	 * The hierarchies, once every class is read: one without a strategy is {@code SINGLE_TABLE}; its discriminator is
+	 * the property of its {@code @DiscriminatorColumn}, else {@code dtype} if the domain has it (needed when classes
+	 * share an entity); each class registers its value.
+	 */
+	private static void hierarchies(EntityModel model, Map<String, DomainEntity> entities, List<String> errors) {
+		for (EntityType root : model.byType.values()) {
+			if (root.superType() != null || root.subTypes().isEmpty()) continue;
+			if (root.inheritance() == EntityType.Inheritance.NONE) {
+				for (EntityType t : root.subtree()) t.inheritance(EntityType.Inheritance.SINGLE_TABLE);
+			}
+			DomainEntity domain = entities.get(root.name());
+			String column = root.discriminator();
+			if (column != null && !domain.properties().containsKey(column)) {
+				// DTYPE, the default of @DiscriminatorColumn, as the domain writes it (dtype)
+				for (String prop : domain.properties().keySet()) {
+					if (prop.equalsIgnoreCase(column)) column = prop;
+				}
+			}
+			if (column != null && !domain.properties().containsKey(column)) {
+				errors.add(root + ": @DiscriminatorColumn(name = \"" + column + "\"): " + root.name() + " has no property " + column);
+				column = null;
+			}
+			if (column == null) {
+				for (String prop : domain.properties().keySet()) {
+					if (prop.equalsIgnoreCase("dtype")) column = prop;
+				}
+			}
+			root.discriminator(column);
+			boolean shared = root.inheritance() == EntityType.Inheritance.SINGLE_TABLE
+				&& root.subtree().stream().anyMatch(t -> t != root && t.name().equals(root.name()));
+			if (column == null && shared) {
+				errors.add(root + ": SINGLE_TABLE: the classes share the entity " + root.name() + ": @DiscriminatorColumn(name = \"…\") names the property that says the class");
+			}
+			for (EntityType t : root.subtree()) {
+				if (t.discriminatorValue() != null) root.register(t.discriminatorValue(), t);
+			}
+		}
+	}
+
+	/** @return the entity of the domain a class keeps its own properties and relations in */
+	static String home(EntityType type) {
+		return type.parts().isEmpty() ? type.name() : type.parts().get(type.parts().size() - 1).entity();
+	}
+
 
 	/**
 	 * The entity of links of a many-to-many between A and B: one with a relation to one A and one to one B (the one of
@@ -328,6 +482,7 @@ public final class EntityModel {
 		}
 		if (f.orderBy() != null) r.sort(sort(f.orderBy(), elements.property() != null ? null : elements.fields(), at, errors));
 		type.relations().add(r);
+		type.declared().add(r);
 	}
 
 	/**
@@ -506,6 +661,7 @@ public final class EntityModel {
 				errors.add(at + ": " + relation.entity() + " has no property " + f.orderColumn() + " (@OrderColumn)");
 			}
 			type.relations().add(r);
+			type.declared().add(r);
 		}
 	}
 }

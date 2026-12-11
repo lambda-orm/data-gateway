@@ -50,6 +50,36 @@ public final class EntityType {
 	private final List<Relation> relations = new ArrayList<>();
 	private final List<String> properties;
 	private final MethodHandle creator;
+	private EntityType superType;
+	private final List<EntityType> subTypes = new ArrayList<>();
+	private Inheritance inheritance = Inheritance.NONE;
+	private String discriminator;
+	private String discriminatorValue;
+	private final Map<String, EntityType> byDiscriminator = new java.util.LinkedHashMap<>();
+	private List<Part> parts = List.of();
+	private final List<Relation> declared = new ArrayList<>();
+
+	/** The strategy of a hierarchy of entity classes */
+	public enum Inheritance {
+		/** no hierarchy */
+		NONE,
+		/** every class on the entity of the root (or on its own, with the filter of its mapping); a discriminator says the class */
+		SINGLE_TABLE,
+		/** the root on its entity, each subclass on a child entity (one to one) with its own properties */
+		JOINED
+	}
+
+	/**
+	 * A child entity of {@code JOINED}: the properties of a subclass, its key the one of its parent's entity.
+	 *
+	 * @param entity the child entity
+	 * @param list the relation of the parent's entity to it (λORM completes it: a list of none or one)
+	 * @param keys its properties with the key
+	 * @param parentKeys the properties of the parent's entity they take, in order
+	 * @param properties its properties
+	 */
+	public record Part(String entity, String list, List<String> keys, List<String> parentKeys, List<String> properties) {
+	}
 
 	EntityType(Class<?> type, String name, List<Attribute> ids, IdShape shape, Embeddable idClass, Map<String, Accessor> idClassFields,
 		Generation generation, Constructor<?> constructor, List<String> properties) {
@@ -60,7 +90,7 @@ public final class EntityType {
 		this.idClass = idClass;
 		this.idClassFields = idClassFields == null ? Map.of() : Map.copyOf(idClassFields);
 		this.generation = generation;
-		this.creator = Accessor.creator(constructor);
+		this.creator = java.lang.reflect.Modifier.isAbstract(type.getModifiers()) ? null : Accessor.creator(constructor);
 		this.properties = List.copyOf(properties);
 	}
 
@@ -125,6 +155,7 @@ public final class EntityType {
 
 	/** @return a new instance, by the constructor without arguments */
 	public Object newInstance() {
+		if (creator == null) throw new PersistenceError(PersistenceError.Kind.STATE, type.getName() + " is abstract: a row of it needs the class of a subclass");
 		try {
 			return (Object) creator.invokeExact();
 		} catch (RuntimeException | Error e) {
@@ -249,6 +280,104 @@ public final class EntityType {
 			if (r.name().equals(name)) return r;
 		}
 		return null;
+	}
+
+	/**
+	 * A subclass of an entity class: its id, generation and attributes are those of its parent, and then its own.
+	 *
+	 * @param parent the parent
+	 * @param type the class
+	 * @param name its entity in the domain (the one its queries go to)
+	 * @param constructor its constructor without arguments
+	 * @param properties the properties of a row of it
+	 * @return it
+	 */
+	static EntityType sub(EntityType parent, Class<?> type, String name, Constructor<?> constructor, List<String> properties) {
+		EntityType t = new EntityType(type, name, parent.ids, parent.shape, parent.idClass, parent.idClassFields, parent.generation, constructor, properties);
+		t.superType = parent;
+		t.inheritance = parent.root().inheritance;
+		t.attributes.addAll(parent.attributes);
+		t.relations.addAll(parent.relations);
+		parent.subTypes.add(t);
+		return t;
+	}
+
+	/** @return the entity class it extends, or null */
+	public EntityType superType() {
+		return superType;
+	}
+
+	/** @return the entity classes that extend it directly */
+	public List<EntityType> subTypes() {
+		return subTypes;
+	}
+
+	/** @return the root of its hierarchy (itself when it has none) */
+	public EntityType root() {
+		EntityType t = this;
+		while (t.superType != null) t = t.superType;
+		return t;
+	}
+
+	/** @return the strategy of its hierarchy */
+	public Inheritance inheritance() {
+		return inheritance;
+	}
+
+	void inheritance(Inheritance inheritance) {
+		this.inheritance = inheritance;
+	}
+
+	/** @return the property of the discriminator of its hierarchy, or null */
+	public String discriminator() {
+		return root().discriminator;
+	}
+
+	void discriminator(String property) {
+		this.discriminator = property;
+	}
+
+	/** @return its value of the discriminator, or null */
+	public String discriminatorValue() {
+		return discriminatorValue;
+	}
+
+	void discriminatorValue(String value) {
+		this.discriminatorValue = value;
+	}
+
+	/**
+	 * @param value a value of the discriminator (of the root)
+	 * @return the class of the hierarchy it says, or null
+	 */
+	public EntityType byDiscriminator(String value) {
+		return root().byDiscriminator.get(value);
+	}
+
+	void register(String value, EntityType type) {
+		byDiscriminator.put(value, type);
+	}
+
+	/** @return for {@code JOINED}: the child entities from the root to it, in order; empty for the others */
+	public List<Part> parts() {
+		return parts;
+	}
+
+	void parts(List<Part> parts) {
+		this.parts = List.copyOf(parts);
+	}
+
+	/** @return the relations of its own class (not those of its parent) */
+	public List<Relation> declared() {
+		return declared;
+	}
+
+	/** @return it and the entity classes that extend it, at any depth */
+	public List<EntityType> subtree() {
+		List<EntityType> all = new ArrayList<>();
+		all.add(this);
+		for (EntityType s : subTypes) all.addAll(s.subtree());
+		return all;
 	}
 
 	@Override

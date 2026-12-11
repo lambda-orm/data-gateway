@@ -93,8 +93,10 @@ final class PersistenceContext {
 		return entity == null ? null : byEntity.get(entity);
 	}
 
+	/** The entity of a key in the hierarchy of a type (known by its root); null when it is not there or not of the type */
 	Managed find(EntityType type, JsonNode key) {
-		return key == null ? null : byKey.get(new Key(type, key));
+		Managed m = key == null ? null : byKey.get(new Key(type.root(), key));
+		return m == null || type.type().isInstance(m.entity) ? m : null;
 	}
 
 	Managed add(EntityType type, Object entity, State state) {
@@ -107,14 +109,14 @@ final class PersistenceContext {
 
 	private void key(Managed m) {
 		ArrayNode key = m.key();
-		if (key != null) byKey.put(new Key(m.type, key), m);
+		if (key != null) byKey.put(new Key(m.type.root(), key), m);
 	}
 
 	void evict(Managed m) {
 		byEntity.remove(m.entity);
 		order.remove(m);
 		ArrayNode key = m.key();
-		if (key != null) byKey.remove(new Key(m.type, key), m);
+		if (key != null) byKey.remove(new Key(m.type.root(), key), m);
 	}
 
 	void clear() {
@@ -168,6 +170,8 @@ final class PersistenceContext {
 		}
 		Map<String, Object> keys = parents.get(m);
 		if (keys != null) keys.forEach((property, value) -> put(data, references, property, value));
+		// the class, in the discriminator of its hierarchy
+		if (m.type.discriminator() != null && m.type.discriminatorValue() != null) data.put(m.type.discriminator(), m.type.discriminatorValue());
 		return new Written(data, references);
 	}
 

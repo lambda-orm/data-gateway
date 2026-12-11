@@ -11,6 +11,8 @@ import jakarta.persistence.AttributeOverrides;
 import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Convert;
+import jakarta.persistence.DiscriminatorColumn;
+import jakarta.persistence.DiscriminatorValue;
 import jakarta.persistence.Converter;
 import jakarta.persistence.ElementCollection;
 import jakarta.persistence.Embeddable;
@@ -23,6 +25,7 @@ import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.Id;
 import jakarta.persistence.IdClass;
+import jakarta.persistence.Inheritance;
 import jakarta.persistence.JoinTable;
 import jakarta.persistence.ManyToMany;
 import jakarta.persistence.ManyToOne;
@@ -94,7 +97,16 @@ public final class JakartaAnnotations implements EntityMetadata {
 		} catch (NoSuchMethodException e) {
 			// the core says it
 		}
-		return new EntityDescriptor(type, name, constructor, idClass == null ? null : idClass.value(), fields(type, problems, ""), problems);
+		// the hierarchy: the @Inheritance and @DiscriminatorColumn of this class or of the entity above that has them
+		String inheritance = null;
+		String column = null;
+		for (Class<?> c = type; c != null && c != Object.class; c = c.getSuperclass()) {
+			if (inheritance == null && c.isAnnotationPresent(Inheritance.class)) inheritance = c.getAnnotation(Inheritance.class).strategy().name();
+			if (column == null && c.isAnnotationPresent(DiscriminatorColumn.class)) column = c.getAnnotation(DiscriminatorColumn.class).name();
+		}
+		DiscriminatorValue value = type.getAnnotation(DiscriminatorValue.class);
+		return new EntityDescriptor(type, name, constructor, idClass == null ? null : idClass.value(), fields(type, problems, ""), problems, inheritance,
+			column == null || column.isEmpty() ? null : column, value == null ? null : value.value());
 	}
 
 	/** The persistent fields of a class (an entity, or an embeddable) and its superclasses */

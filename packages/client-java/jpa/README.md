@@ -138,7 +138,18 @@ What the provider maps (field access):
   memory when it is read; `@OrderColumn` keeps the position of each item in a property of its child (a list of
   entities or of values; its name, else `<field>Order`), written in the script and read back.
 
-Not yet: `@MapsId`, inheritance, `@Version`.
+- **Inheritance**, without changes in λORM (`@MappedSuperclass` too: its fields are those of the class):
+  - `SINGLE_TABLE` (the default): a subclass is on its own entity if the domain has it (with the `filter` of its
+    mapping), else on the one of the root; the property of `@DiscriminatorColumn` (or `dtype`) says the class of a
+    row, its `@DiscriminatorValue` (or its entity name) is written on insert.
+  - `JOINED`: the root on its entity, each subclass on the child entity of its name, with a relation to one to its
+    parent's entity by the key (λORM completes the one back, read with `include`); the script writes a row per entity
+    (the child ones with the id the root generates), updates only those that changed, deletes the child rows first.
+  - A row is of the class its discriminator says (or, for `JOINED`, the deepest whose child row it has); `find` of a
+    class gives null for a row of another one; the context knows the entities by the root.
+  - `TABLE_PER_CLASS` is not supported (optional in the specification).
+
+Not yet: `@MapsId`, `@Version`, property access.
 
 ## The EntityManager
 

@@ -21,6 +21,8 @@
 - `@ElementCollection` of basic values or of an embeddable: a child entity of λORM, read with its entity, its rows
   replaced in the script when the values change.
 - `@OrderBy` (in memory, when a collection is read) and `@OrderColumn` (the position in a property of the child).
+- Inheritance: `SINGLE_TABLE` (the entity of the subclass or of the root, a discriminator) and `JOINED` (a child entity
+  per subclass, a row per entity in the script); polymorphic reads, the context by the root.
 
 ## 0.1.0 (2026-12-11)
 
