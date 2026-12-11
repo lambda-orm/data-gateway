@@ -317,6 +317,7 @@ public final class Session {
 	 * specification says of a PersistenceException), unless it is a timeout
 	 */
 	private JsonNode read(String query, Map<String, ?> data, Scope scope) {
+		log(query, data);
 		try {
 			return gateway.query(query, data, scope);
 		} catch (PersistenceError e) {
@@ -521,6 +522,69 @@ public final class Session {
 			}
 		}
 		throw last != null ? last : new PersistenceError(Kind.ARGUMENT, "NEW " + className + ": no public constructor of " + columns.size() + " parameters");
+	}
+
+	/** the queries and scripts of λORM the sessions run (DEBUG): the show_sql of other providers */
+	private static final System.Logger LOG = System.getLogger("io.github.lambdaorm.gateway.jpa.query");
+
+	/** A query or a script, in the log: its variables masked unless lambdaorm.gateway.logValues */
+	private void log(String query, Object data) {
+		if (!LOG.isLoggable(System.Logger.Level.DEBUG)) return;
+		Object values = data;
+		if (!factory.logValues()) {
+			JsonNode tree = Values.MAPPER.valueToTree(data);
+			List<String> names = new ArrayList<>();
+			tree.fieldNames().forEachRemaining(names::add);
+			values = names;
+		}
+		LOG.log(System.Logger.Level.DEBUG, "λORM: " + query.replace("\n", " ") + " " + values);
+	}
+
+	/**
+	 * Runs a query of λORM as a native query (createNativeQuery, §5.4 of the analysis: the native language of this
+	 * gateway is λORM; SQL from the client is not run).
+	 *
+	 * @param query the query of λORM
+	 * @param entity the entity class of its rows (resultClass), or null: its rows as maps
+	 * @param parameters the values of its variables
+	 * @param first the first result
+	 * @param max the most results, or -1
+	 * @param in its stage and view, or null
+	 * @return the entities (managed), or the rows (a map each, in the order of its properties)
+	 */
+	public List<Object> nativeQuery(String query, Class<?> entity, Map<String, Object> parameters, int first, int max, Scope in) {
+		check();
+		if (max == 0) return new ArrayList<>();
+		Scope scope = in == null ? this.scope : new Scope(in.stage() != null ? in.stage() : this.scope.stage(), in.view() != null ? in.view() : this.scope.view());
+		StringBuilder q = new StringBuilder(query.strip());
+		int drop = Math.max(first, 0);
+		if (max > 0) {
+			if (drop % max == 0) {
+				q.append(".page(").append(drop / max + 1).append(", ").append(max).append(')');
+				drop = 0;
+			} else {
+				q.append(".page(1, ").append(drop + max).append(')');
+			}
+		}
+		Map<String, Object> data = new LinkedHashMap<>();
+		parameters.forEach((k, v) -> data.put(k, Values.toJson(v, false)));
+		JsonNode result = read(q.toString(), data, scope);
+		List<Object> out = new ArrayList<>();
+		if (result == null) return out;
+		if (!result.isArray()) {
+			// a write: what it gives (the rows it wrote, a count)
+			out.add(Values.MAPPER.convertValue(result, Object.class));
+			return out;
+		}
+		EntityType type = entity == null ? null : model.get(entity);
+		for (JsonNode row : result) {
+			if (type != null) {
+				out.add(load(type, row, false));
+			} else {
+				out.add(Values.MAPPER.convertValue(row, Object.class));
+			}
+		}
+		return drop == 0 ? out : new ArrayList<>(out.subList(Math.min(drop, out.size()), out.size()));
 	}
 
 	/** Runs the callbacks of an event on an entity; when one fails, the transaction is marked for rollback */
@@ -1048,16 +1112,89 @@ public final class Session {
 	 * A write of the script: a query of λORM on its data, the properties that take an id generated before, and what to
 	 * do with its result once the commit is done.
 	 */
-	private record Op(String query, ObjectNode data, Map<String, PersistenceContext.Reference> references, Managed entity,
-		java.util.function.Consumer<JsonNode> done, Managed of, boolean checked) {
-		Op(String query, ObjectNode data, Map<String, PersistenceContext.Reference> references, Managed entity,
+	private record Op(String query, JsonNode data, Map<String, PersistenceContext.Reference> references, Managed entity,
+		java.util.function.Consumer<JsonNode> done, Managed of, boolean checked, List<Managed> batch, int expected) {
+		Op(String query, JsonNode data, Map<String, PersistenceContext.Reference> references, Managed entity,
 			java.util.function.Consumer<JsonNode> done) {
-			this(query, data, references, entity, done, null, false);
+			this(query, data, references, entity, done, null, false, null, 1);
+		}
+
+		Op(String query, JsonNode data, Map<String, PersistenceContext.Reference> references, Managed entity,
+			java.util.function.Consumer<JsonNode> done, Managed of, boolean checked) {
+			this(query, data, references, entity, done, of, checked, null, 1);
 		}
 
 		/** @return this write, checked: when it writes no row, another transaction changed or deleted the entity */
 		Op checked(Managed of, String query, java.util.function.Consumer<JsonNode> done) {
-			return new Op(query, data, references, entity, done, of, true);
+			return new Op(query, data, references, entity, done, of, true, null, 1);
+		}
+	}
+
+	/**
+	 * The writes in batches (P15 of the analysis): the inserts in a row of the same entity without references to ids
+	 * of the same commit, one bulkInsert (each entity takes its id from its row of the result); the deletes in a row of
+	 * the same entity without a version and of a simple key, one delete by their keys (it has to delete them all).
+	 */
+	private static List<Op> batched(List<Op> ops) {
+		List<Op> out = new ArrayList<>();
+		int i = 0;
+		while (i < ops.size()) {
+			Op op = ops.get(i);
+			int j = i + 1;
+			if (bulkInsert(op)) {
+				while (j < ops.size() && bulkInsert(ops.get(j)) && ops.get(j).query().equals(op.query())) j++;
+				if (j - i > 1) {
+					ArrayNode rows = Values.MAPPER.createArrayNode();
+					List<Managed> batch = new ArrayList<>();
+					for (Op x : ops.subList(i, j)) {
+						rows.add(x.data());
+						batch.add(x.entity());
+					}
+					out.add(new Op(op.query().replace(".insert()", ".bulkInsert()"), rows, Map.of(), null, null, null, false, batch, 1));
+					i = j;
+					continue;
+				}
+			} else if (bulkDelete(op)) {
+				while (j < ops.size() && bulkDelete(ops.get(j)) && ops.get(j).query().equals(op.query())) j++;
+				if (j - i > 1) {
+					String id = op.of().type.ids().get(0).name();
+					ArrayNode keys = Values.MAPPER.createArrayNode();
+					for (Op x : ops.subList(i, j)) keys.add(x.data().get(id));
+					ObjectNode data = Values.object();
+					data.set("keys", keys);
+					String entity = op.query().substring(0, op.query().length() - ".delete()".length());
+					out.add(new Op(entity + ".delete().filter(p => in(p." + id + ", keys))", data, Map.of(), null, null, op.of(), true, null, j - i));
+					i = j;
+					continue;
+				}
+			}
+			out.add(op);
+			i++;
+		}
+		return out;
+	}
+
+	private static boolean bulkInsert(Op op) {
+		return op.entity() != null && op.query().endsWith(".insert()") && op.references().isEmpty() && op.done() == null && op.batch() == null;
+	}
+
+	private static boolean bulkDelete(Op op) {
+		return op.checked() && op.of() != null && op.query().endsWith(".delete()") && op.of().type.ids().size() == 1 && op.of().type.version() == null
+			&& op.data() != null && op.data().has(op.of().type.ids().get(0).name());
+	}
+
+	/** An entity inserted: its id the source generated, and what λORM gave a property it left null (the default of the schema) */
+	private static void inserted(Managed m, JsonNode r) {
+		if (m.state == State.NEW && m.type.identity() && m.key() == null) {
+			JsonNode id = r != null && r.isObject() ? r.get(m.type.id().name()) : r;
+			if (id == null || id.isNull()) throw new PersistenceError(Kind.GATEWAY, "the insert of " + m.type.name() + " gave no id");
+			m.type.id().set(m.entity, id);
+		}
+		if (m.state == State.NEW && r != null && r.isObject()) {
+			for (Attribute a : m.type.attributes()) {
+				JsonNode written = r.get(a.name());
+				if (written != null && !written.isNull() && a.get(m.entity) == null) a.set(m.entity, written);
+			}
 		}
 	}
 
@@ -1115,7 +1252,8 @@ public final class Session {
 		for (Managed m : deleteOrder) ops.addAll(checked(m, "delete", entityOps(m, "delete", parents)));
 		if (ops.isEmpty()) return;
 
-		Map<Managed, Integer> index = new IdentityHashMap<>();
+		ops = batched(ops);
+		Map<Managed, String> index = new IdentityHashMap<>();
 		ObjectNode data = Values.object();
 		StringBuilder script = new StringBuilder();
 		List<String> results = new ArrayList<>();
@@ -1123,23 +1261,28 @@ public final class Session {
 			Op op = ops.get(i);
 			data.set("w" + i, op.data());
 			for (Map.Entry<String, PersistenceContext.Reference> reference : op.references().entrySet()) {
-				Integer k = index.get(reference.getValue().entity());
+				String k = index.get(reference.getValue().entity());
 				if (k == null) throw new PersistenceError(Kind.STATE, op.query() + ": " + reference.getKey() + " takes the id of an entity that is not written before");
 				// the insert gives the row written, with the id the source generated
-				script.append('w').append(i).append('.').append(reference.getKey()).append(" = r").append(k).append('.')
+				script.append('w').append(i).append('.').append(reference.getKey()).append(" = ").append(k).append('.')
 					.append(reference.getValue().property()).append(";\n");
 			}
 			script.append('r').append(i).append(" = orm.execute(\"").append(op.query()).append("\", w").append(i).append(");\n");
 			if (op.checked()) {
-				script.append("if (r").append(i).append(" == 0) { throw {status: 409, name: \"OptimisticLockError\", index: ").append(i).append("}; }\n");
+				script.append("if (r").append(i).append(op.expected() == 1 ? " == 0" : " != " + op.expected())
+					.append(") { throw {status: 409, name: \"OptimisticLockError\", index: ").append(i).append("}; }\n");
 			}
 			results.add("r" + i);
-			if (op.entity() != null) index.put(op.entity(), i);
+			if (op.entity() != null) index.put(op.entity(), "r" + i);
+			if (op.batch() != null) {
+				for (int j = 0; j < op.batch().size(); j++) index.put(op.batch().get(j), "r" + i + "[" + j + "]");
+			}
 		}
 		// the result in a variable: a line that starts with [ after the } of an if would be read as an index of it
 		script.append("result = [").append(String.join(", ", results)).append("];\nresult");
 		JsonNode result;
 		try {
+			log(script.toString(), data);
 			result = gateway.script(script.toString(), data, scope, timeout);
 		} catch (PersistenceError e) {
 			if (!"OptimisticLockError".equals(e.name())) throw e;
@@ -1151,18 +1294,9 @@ public final class Session {
 		for (int i = 0; i < ops.size(); i++) {
 			Op op = ops.get(i);
 			JsonNode r = result instanceof ArrayNode list && i < list.size() ? list.get(i) : null;
-			Managed m = op.entity();
-			if (m != null && m.state == State.NEW && m.type.identity() && m.key() == null) {
-				JsonNode id = r != null && r.isObject() ? r.get(m.type.id().name()) : r;
-				if (id == null || id.isNull()) throw new PersistenceError(Kind.GATEWAY, "the insert of " + m.type.name() + " gave no id");
-				m.type.id().set(m.entity, id);
-			}
-			// the row the insert wrote: what λORM gave a property the entity left null (the default of the schema)
-			if (m != null && m.state == State.NEW && r != null && r.isObject()) {
-				for (Attribute a : m.type.attributes()) {
-					JsonNode written = r.get(a.name());
-					if (written != null && !written.isNull() && a.get(m.entity) == null) a.set(m.entity, written);
-				}
+			if (op.entity() != null) inserted(op.entity(), r);
+			if (op.batch() != null) {
+				for (int j = 0; j < op.batch().size(); j++) inserted(op.batch().get(j), r != null && r.isArray() ? r.get(j) : null);
 			}
 		}
 		for (int i = 0; i < ops.size(); i++) {
@@ -1251,7 +1385,7 @@ public final class Session {
 		Op whole = entityOp(m, action, parents);
 		List<EntityType.Part> parts = m.type.parts();
 		if (parts.isEmpty()) return List.of(whole);
-		ObjectNode data = whole.data();
+		ObjectNode data = (ObjectNode) whole.data();
 		List<Op> ops = new ArrayList<>();
 		EntityType root = m.type.root();
 		boolean update = "update".equals(action);
@@ -1300,7 +1434,7 @@ public final class Session {
 		for (Op op : ops) {
 			if (versioned && !found && op.query().equals(rootWrite)) {
 				found = true;
-				out.add(versionedOp(m, action, op.data()));
+				out.add(versionedOp(m, action, (ObjectNode) op.data()));
 			} else {
 				out.add(op.checked(m, op.query(), op.done()));
 			}

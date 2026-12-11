@@ -137,6 +137,22 @@ final class Queries {
 		em.getTransaction().commit();
 		check(criteriaUpdated == 1 && client.execute("OrderLines.filter(p => p.product == 'espresso')").size() == 1, "Criteria: an UPDATE");
 
+		// native queries: of λORM
+		@SuppressWarnings("unchecked")
+		List<OrderLine> nativeLines = em.createNativeQuery("OrderLines.filter(p => p.product == product).sort(p => p.lineNo)", OrderLine.class)
+			.setParameter("product", "tea").getResultList();
+		check(nativeLines.size() == 2 && nativeLines.get(0) == em.find(OrderLine.class, new LineId(100L, 2)), "a native query of λORM: managed entities");
+		@SuppressWarnings("unchecked")
+		List<Tuple> nativeRows = em.createNativeQuery("OrderLines.map(p => {product: p.product, n: count(1)}).sort(p => p.product)", Tuple.class)
+			.getResultList();
+		check(nativeRows.size() == 3 && "coffee".equals(nativeRows.get(0).get("product")) && Long.valueOf(2).equals(((Number) nativeRows.get(0).get("n")).longValue()), "a native query of λORM: a Tuple by its properties");
+		try {
+			em.createNativeQuery("SELECT * FROM OrderLines");
+			check(false, "SQL is not run");
+		} catch (UnsupportedOperationException e) {
+			check(e.getMessage().contains("no SQL"), "a native query of SQL: the gateway runs no SQL");
+		}
+
 		em.getTransaction().begin();
 		int updated = em.createQuery("UPDATE OrderLines l SET l.product = :p WHERE l.product = 'tea'").setParameter("p", "green tea").executeUpdate();
 		em.getTransaction().commit();

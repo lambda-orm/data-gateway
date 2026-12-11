@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Native queries of λORM (`createNativeQuery`); a text of SQL is refused.
+- The script of the commit in batches (`bulkInsert`, deletes by their keys); the log of the queries and scripts
+  (`io.github.lambdaorm.gateway.jpa.query`, `lambdaorm.gateway.logValues`).
+
 - Entity graphs: named and dynamic, as hints of a query or a find; their relations read with the entities.
 
 - LAZY collections read when they are used, in a batch with those of the other entities of the context

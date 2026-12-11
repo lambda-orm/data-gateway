@@ -67,7 +67,7 @@ class EntityManagerTest extends GatewayTestBase {
 
 	@Test
 	void theWritesOfATransactionGoInOneScriptAtTheCommit() {
-		answers.add("[null, 10, 11]");
+		answers.add("[null, [{\"id\":10}, {\"id\":11}]]");
 		EntityManager em = em();
 		Country argentina = new Country();
 		argentina.iso3 = "ARG";
@@ -85,13 +85,12 @@ class EntityManagerTest extends GatewayTestBase {
 		em.getTransaction().commit();
 		assertEquals("""
 			r0 = orm.execute("Countries.insert()", w0);
-			r1 = orm.execute("States.insert()", w1);
-			r2 = orm.execute("States.insert()", w2);
-			result = [r0, r1, r2];
+			r1 = orm.execute("States.bulkInsert()", w1);
+			result = [r0, r1];
 			result""", script(0));
 		JsonNode data = seen.get(0).body().path("data");
 		assertEquals("{\"iso3\":\"ARG\",\"name\":\"Argentina\"}", data.path("w0").toString());
-		assertEquals("{\"name\":\"Cordoba\",\"countryCode\":\"ARG\"}", data.path("w1").toString());
+		assertEquals("{\"name\":\"Cordoba\",\"countryCode\":\"ARG\"}", data.path("w1").get(0).toString());
 		assertEquals(10L, argentina.states.get(0).id);
 		assertEquals(11L, argentina.states.get(1).id);
 		assertEquals("lab", seen.get(0).path().split("/")[1]);

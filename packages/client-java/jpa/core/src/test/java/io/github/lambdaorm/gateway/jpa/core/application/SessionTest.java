@@ -181,7 +181,7 @@ class SessionTest {
 
 	@Test
 	void theCommitIsOneScript() {
-		gateway.answers.add("[{\"iso3\":\"ARG\"}, {\"id\":10}, {\"id\":11}]");
+		gateway.answers.add("[{\"iso3\":\"ARG\"}, [{\"id\":10}, {\"id\":11}]]");
 		Session s = session();
 		Country argentina = new Country();
 		argentina.iso3 = "ARG";
@@ -199,11 +199,10 @@ class SessionTest {
 		s.commit();
 		assertEquals("""
 			r0 = orm.execute("Countries.insert()", w0);
-			r1 = orm.execute("States.insert()", w1);
-			r2 = orm.execute("States.insert()", w2);
-			result = [r0, r1, r2];
+			r1 = orm.execute("States.bulkInsert()", w1);
+			result = [r0, r1];
 			result""", gateway.asked.get(0));
-		assertEquals("{\"name\":\"Cordoba\",\"countryCode\":\"ARG\"}", gateway.data.get(0).path("w1").toString());
+		assertEquals("{\"name\":\"Cordoba\",\"countryCode\":\"ARG\"}", gateway.data.get(0).path("w1").get(0).toString());
 		assertEquals(11L, argentina.states.get(1).id);
 
 		s.begin();

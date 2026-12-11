@@ -36,8 +36,24 @@ public class GatewayQuery<X> implements TypedQuery<X> {
 	/** the hint of the stage of λORM of a query */
 	public static final String STAGE = "lambdaorm.gateway.stage";
 
+	/**
+	 * A native query: a query of λORM (§5.4 of the analysis); a text of SQL is an UnsupportedOperationException.
+	 *
+	 * @param <X> the class of its results
+	 * @param session the session
+	 * @param text the query of λORM
+	 * @param resultClass an entity class (its rows, managed entities), Tuple, Map, or null (a value or an Object[] each)
+	 * @return the query
+	 */
+	public static <X> GatewayQuery<X> lambda(Session session, String text, Class<X> resultClass) {
+		return new GatewayQuery<>(session, text, resultClass, true);
+	}
+
 	private final Session session;
 	private final QueryPlan plan;
+	/** a text of SQL: what a native query of this gateway is not */
+	private static final java.util.regex.Pattern SQL = java.util.regex.Pattern.compile(
+		"^\\s*(select|with|insert|update|delete|call|merge|create|drop|alter|truncate)\\b", java.util.regex.Pattern.CASE_INSENSITIVE);
 	private final String text;
 	private final Class<X> resultClass;
 	private final Map<String, Object> values = new LinkedHashMap<>();
@@ -54,10 +70,27 @@ public class GatewayQuery<X> implements TypedQuery<X> {
 	 * @throws IllegalArgumentException when it is not valid JPQL, or its results are not of the class
 	 */
 	public GatewayQuery(Session session, String text, Class<X> resultClass) {
+		this(session, text, resultClass, false);
+	}
+
+	/**
+	 * @param session the session of the EntityManager
+	 * @param text the statement of JPQL, or the query of λORM of a native query
+	 * @param resultClass the class of its results, or null
+	 * @param lambda a native query: a query of λORM (§5.4 of the analysis), not JPQL
+	 */
+	protected GatewayQuery(Session session, String text, Class<X> resultClass, boolean lambda) {
 		this.session = session;
 		this.text = text;
-		this.plan = JakartaErrors.call(() -> session.factory().plan(text));
 		this.resultClass = resultClass;
+		if (lambda) {
+			if (SQL.matcher(text).find()) {
+				throw new UnsupportedOperationException("the gateway runs no SQL: a native query is a query of λORM (Orders.filter(p => p.id == id)): " + text);
+			}
+			this.plan = null;
+			return;
+		}
+		this.plan = JakartaErrors.call(() -> session.factory().plan(text));
 		if (resultClass != null && plan.kind() == QueryPlan.Kind.ENTITIES && !resultClass.isAssignableFrom(plan.root().type())) {
 			throw new IllegalArgumentException("the query gives " + plan.root().type().getSimpleName() + ", not " + resultClass.getSimpleName() + ": " + text);
 		}
@@ -83,6 +116,10 @@ public class GatewayQuery<X> implements TypedQuery<X> {
 		Scope scope = hints.containsKey(VIEW) || hints.containsKey(STAGE)
 			? new Scope(text(hints.get(STAGE)), text(hints.get(VIEW))) : null;
 		var fetch = GraphNode.fetch(session.factory().entityModel(), hints);
+		if (plan == null) {
+			Class<?> entity = resultClass != null && session.factory().entityModel().get(resultClass) != null ? resultClass : null;
+			return JakartaErrors.call(() -> session.nativeQuery(text, entity, values, from, most, scope));
+		}
 		List<Object> rows = JakartaErrors.call(() -> session.select(plan, values, from, most, scope, fetch));
 		Boolean increment = Unsupported.lock(lockMode);
 		if (increment != null && plan.kind() == QueryPlan.Kind.ENTITIES) {
@@ -97,6 +134,15 @@ public class GatewayQuery<X> implements TypedQuery<X> {
 
 	/** A row as the class asked: a Tuple, or what it is */
 	private Object shape(Object row) {
+		if (plan == null && row instanceof Map<?, ?> map) {
+			// a row of a native query: a value, an Object[], or a Tuple by its properties
+			List<QueryPlan.Column> columns = new ArrayList<>();
+			for (Object k : map.keySet()) columns.add(new QueryPlan.Column(k.toString(), null, null, null, k.toString()));
+			Object[] values = map.values().toArray();
+			if (resultClass == Tuple.class) return new GatewayTuple(values, columns);
+			if (resultClass != null && Map.class.isAssignableFrom(resultClass)) return map;
+			return values.length == 1 ? values[0] : values;
+		}
 		if (resultClass == Tuple.class) return new GatewayTuple(row instanceof Object[] a ? a : new Object[] { row }, plan.columns());
 		if (resultClass != null && resultClass != Object.class && resultClass != Object[].class && row != null && !resultClass.isInstance(row)
 			&& !(resultClass.isPrimitive())) {
@@ -127,6 +173,12 @@ public class GatewayQuery<X> implements TypedQuery<X> {
 
 	@Override
 	public int executeUpdate() {
+		if (plan == null) {
+			if (!session.active()) throw new jakarta.persistence.TransactionRequiredException("executeUpdate needs a transaction");
+			List<Object> r = JakartaErrors.call(() -> session.nativeQuery(text, null, values, 0, -1, null));
+			Object v = r.isEmpty() ? null : r.get(0);
+			return v instanceof Number n ? n.intValue() : v instanceof List<?> l ? l.size() : v == null ? 0 : 1;
+		}
 		return JakartaErrors.call(() -> session.update(plan, values));
 	}
 
@@ -182,7 +234,7 @@ public class GatewayQuery<X> implements TypedQuery<X> {
 
 	@Override
 	public TypedQuery<X> setLockMode(LockModeType lockMode) {
-		if (plan.kind() != QueryPlan.Kind.ENTITIES) throw new IllegalStateException("a lock mode is of a query of entities");
+		if (plan == null || plan.kind() != QueryPlan.Kind.ENTITIES) throw new IllegalStateException("a lock mode is of a query of entities");
 		Unsupported.lock(lockMode);
 		this.lockMode = lockMode;
 		return this;
@@ -190,7 +242,7 @@ public class GatewayQuery<X> implements TypedQuery<X> {
 
 	@Override
 	public LockModeType getLockMode() {
-		if (plan.kind() != QueryPlan.Kind.ENTITIES) throw new IllegalStateException("a lock mode is of a query of entities");
+		if (plan == null || plan.kind() != QueryPlan.Kind.ENTITIES) throw new IllegalStateException("a lock mode is of a query of entities");
 		return lockMode == null ? LockModeType.NONE : lockMode;
 	}
 
@@ -198,13 +250,15 @@ public class GatewayQuery<X> implements TypedQuery<X> {
 	public <T> T unwrap(Class<T> cls) {
 		if (cls.isInstance(this)) return cls.cast(this);
 		if (cls.isInstance(session)) return cls.cast(session);
-		if (cls.isInstance(plan)) return cls.cast(plan);
+		if (plan != null && cls.isInstance(plan)) return cls.cast(plan);
 		throw new jakarta.persistence.PersistenceException("the query is not a " + cls.getName());
 	}
 
 	// ---- parameters
 
 	private String key(String name) {
+		// a native query: the variables of λORM, by their names (a position n is the variable pn)
+		if (plan == null) return name.chars().allMatch(Character::isDigit) ? "p" + name : name;
 		if (!plan.parameters().contains(name)) {
 			throw new IllegalArgumentException("the query has no parameter " + name + " (it has " + plan.parameters() + "): " + text);
 		}
@@ -284,7 +338,7 @@ public class GatewayQuery<X> implements TypedQuery<X> {
 	@Override
 	public Set<Parameter<?>> getParameters() {
 		Set<Parameter<?>> set = new LinkedHashSet<>();
-		for (String name : plan.parameters()) set.add(param(name));
+		for (String name : plan == null ? values.keySet() : plan.parameters()) set.add(param(name));
 		return Collections.unmodifiableSet(set);
 	}
 

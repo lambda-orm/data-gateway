@@ -31,6 +31,8 @@ public final class Bootstrap {
 	public static final String STAGE = "lambdaorm.gateway.stage";
 	/** how many collections not read (LAZY) a read reads at once: 50 by default */
 	public static final String BATCH_SIZE = "lambdaorm.gateway.batchSize";
+	/** the log of the queries (DEBUG of io.github.lambdaorm.gateway.jpa.query) shows their values: false by default */
+	public static final String LOG_VALUES = "lambdaorm.gateway.logValues";
 	/** a {@link GatewayClient} already connected, instead of {@link #URL}: the factory doesn't close it */
 	public static final String CLIENT = "lambdaorm.gateway.client";
 
@@ -111,6 +113,7 @@ public final class Bootstrap {
 			sessions.translator(JakartaErrors::of);
 			Object batch = properties.get(BATCH_SIZE);
 			if (batch != null) sessions.batchSize(Integer.parseInt(batch.toString()));
+			sessions.logValues(Boolean.parseBoolean(String.valueOf(properties.get(LOG_VALUES))));
 			return new Unit(sessions, client, owns, properties, new NamedQueryRegistry(classes, sessions));
 		} catch (RuntimeException e) {
 			if (owns) client.close();

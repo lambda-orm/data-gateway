@@ -21,6 +21,10 @@ final class GatewayQuery32<X> extends GatewayQuery<X> {
 		super(session, text, resultClass);
 	}
 
+	GatewayQuery32(Session session, String text, Class<X> resultClass, boolean lambda) {
+		super(session, text, resultClass, lambda);
+	}
+
 	@Override
 	public X getSingleResultOrNull() {
 		return singleResultOrNull();

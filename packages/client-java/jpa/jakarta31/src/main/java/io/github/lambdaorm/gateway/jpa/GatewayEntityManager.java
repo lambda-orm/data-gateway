@@ -288,17 +288,21 @@ public final class GatewayEntityManager implements EntityManager {
 
 	@Override
 	public Query createNativeQuery(String sqlString) {
-		throw Unsupported.sql();
+		check();
+		return GatewayQuery.lambda(session, sqlString, null);
 	}
 
 	@Override
 	public Query createNativeQuery(String sqlString, @SuppressWarnings("rawtypes") Class resultClass) {
-		throw Unsupported.sql();
+		check();
+		@SuppressWarnings("unchecked")
+		Class<Object> type = (Class<Object>) resultClass;
+		return GatewayQuery.lambda(session, sqlString, type);
 	}
 
 	@Override
 	public Query createNativeQuery(String sqlString, String resultSetMapping) {
-		throw Unsupported.sql();
+		throw new UnsupportedOperationException("@SqlResultSetMapping is not supported: a native query (of λORM) gives entities (resultClass), a Tuple, a Map, values");
 	}
 
 	@Override

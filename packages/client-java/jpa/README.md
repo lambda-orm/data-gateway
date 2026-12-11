@@ -259,6 +259,15 @@ What is different from a provider on JDBC (the gateway has no interactive transa
   orphans, no links). A relation to one is read with its entity (without proxies it can't wait). Used when its
   EntityManager is closed, or its entity detached: `LazyInitializationException` (a `PersistenceException`).
   `PersistenceUnitUtil.isLoaded` says it, `load` (3.2) reads it.
+- **Native queries are of λORM** (`createNativeQuery`; `@Query(nativeQuery = true)` of Spring Data): the native
+  language of this gateway; their variables by name (a position n is the variable `pn`), their page, entities
+  (`resultClass`, managed), a `Tuple` or a `Map` by their properties, values. A text of SQL is an
+  `UnsupportedOperationException`: the gateway runs no SQL from a client. `@SqlResultSetMapping` is not there.
+- **The script of the commit in batches**: the inserts in a row of an entity (without references to ids of the same
+  commit) are one `bulkInsert`, each entity its id from its row; the deletes in a row of an entity without a version
+  and of a simple key, one delete by their keys (it has to delete them all).
+- **The log**: each query and script of λORM, at DEBUG of `io.github.lambdaorm.gateway.jpa.query` (`System.Logger`: to
+  SLF4J, JUL…), its values masked unless `lambdaorm.gateway.logValues=true`.
 - **Entity graphs** (`@NamedEntityGraph`, `createEntityGraph`, `getEntityGraph`, `addNamedEntityGraph`; the methods of
   `Graph` of 3.2): the hints `jakarta.persistence.fetchgraph` and `loadgraph` of a query or a `find` read their
   relations (and those of their subgraphs) with the entities, in the same query, as a `JOIN FETCH` (the EAGER ones too:

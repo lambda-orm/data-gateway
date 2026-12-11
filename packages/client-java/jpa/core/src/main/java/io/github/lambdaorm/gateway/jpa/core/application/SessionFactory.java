@@ -28,6 +28,7 @@ public final class SessionFactory {
 	private final ReentrantLock lock = new ReentrantLock();
 	private volatile boolean open = true;
 	private volatile int batchSize = 50;
+	private volatile boolean logValues;
 	private volatile java.util.function.Function<PersistenceError, RuntimeException> translator = e -> e;
 	/** the plans of the statements of JPQL, the last used ones (an LRU) */
 	private final Map<String, QueryPlan> plans = new java.util.LinkedHashMap<>(64, 0.75f, true) {
@@ -108,6 +109,16 @@ public final class SessionFactory {
 			lock.unlock();
 		}
 		return plan;
+	}
+
+	/** @return the log of the queries shows their values (lambdaorm.gateway.logValues; masked by default) */
+	public boolean logValues() {
+		return logValues;
+	}
+
+	/** @param logValues the log of the queries shows their values */
+	public void logValues(boolean logValues) {
+		this.logValues = logValues;
 	}
 
 	/** @return how many collections not read a read reads at once (lambdaorm.gateway.batchSize) */
