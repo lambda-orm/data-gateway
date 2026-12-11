@@ -4,7 +4,9 @@
 set -euo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$here"
-if command -v mvn > /dev/null 2>&1; then
+# MVN_IN_DOCKER=1: Maven in Docker though one is installed (its repository is the one of jpa/scripts/test-jdks.sh and
+# jpa/e2e/e2e.sh, which run in Docker too)
+if [ -z "${MVN_IN_DOCKER:-}" ] && command -v mvn > /dev/null 2>&1; then
 	exec mvn -B -q "$@"
 fi
 root="$(cd "$here/../.." && pwd)"

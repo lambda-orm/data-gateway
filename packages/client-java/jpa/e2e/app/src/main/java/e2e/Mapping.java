@@ -403,28 +403,34 @@ final class Mapping {
 		client.execute("OrderLines.delete().filter(p => p.orderId == 500)");
 
 		// 14. a view that hides properties: an EntityManager on it reads them null and never writes them
-		client.execute("CustomerPhones.deleteAll()");
-		client.execute("CustomerContacts.deleteAll()");
-		client.execute("Customers.deleteAll()");
-		client.execute("Customers.insert()", java.util.Map.of("id", "11111111-1111-1111-1111-111111111111", "name", "Ada", "status", "ACTIVE", "sku", "SKU-1",
-			"vip", "Y", "addressCity", "Cordoba"), null);
-		EntityManager pv = emf.createEntityManager(java.util.Map.of("lambdaorm.gateway.view", "public.writer"));
-		Customer seen = pv.find(Customer.class, UUID.fromString("11111111-1111-1111-1111-111111111111"));
-		check(seen != null && "Ada".equals(seen.name) && seen.sku == null && seen.address == null, "a view: the hidden properties are not read");
-		pv.getTransaction().begin();
-		seen.name = "Ada L.";
-		pv.getTransaction().commit();
-		var stored = client.execute("Customers").get(0);
-		check("Ada L.".equals(stored.path("name").asText()) && "SKU-1".equals(stored.path("sku").asText()) && "Cordoba".equals(stored.path("addressCity").asText()),
-			"a view: an update keeps the hidden properties " + stored);
-		Customer viaView = new Customer();
-		viaView.name = "Bob";
-		viaView.sku = new Sku("9");
-		pv.getTransaction().begin();
-		pv.persist(viaView);
-		pv.getTransaction().commit();
-		var bob = client.execute("Customers.filter(p => p.name == 'Bob')").get(0);
-		check(!bob.has("sku") || bob.path("sku").isNull(), "a view: an insert doesn't write a hidden property " + bob);
+		// (a gateway < 9.5 gives no domain of a view: it would answer every entity)
+		if (client.schema().entities("public.writer").size() > 1) {
+			System.out.println("skip a view: the gateway gives no domain of a view (< 9.5)");
+		} else {
+			client.execute("CustomerPhones.deleteAll()");
+			client.execute("CustomerContacts.deleteAll()");
+			client.execute("Customers.deleteAll()");
+			client.execute("Customers.insert()", java.util.Map.of("id", "11111111-1111-1111-1111-111111111111", "name", "Ada", "status", "ACTIVE", "sku", "SKU-1",
+				"vip", "Y", "addressCity", "Cordoba"), null);
+			EntityManager pv = emf.createEntityManager(java.util.Map.of("lambdaorm.gateway.view", "public.writer"));
+			Customer seen = pv.find(Customer.class, UUID.fromString("11111111-1111-1111-1111-111111111111"));
+			check(seen != null && "Ada".equals(seen.name) && seen.sku == null && seen.address == null, "a view: the hidden properties are not read");
+			pv.getTransaction().begin();
+			seen.name = "Ada L.";
+			pv.getTransaction().commit();
+			var stored = client.execute("Customers").get(0);
+			check("Ada L.".equals(stored.path("name").asText()) && "SKU-1".equals(stored.path("sku").asText()) && "Cordoba".equals(stored.path("addressCity").asText()),
+				"a view: an update keeps the hidden properties " + stored);
+			Customer viaView = new Customer();
+			viaView.name = "Bob";
+			viaView.sku = new Sku("9");
+			pv.getTransaction().begin();
+			pv.persist(viaView);
+			pv.getTransaction().commit();
+			var bob = client.execute("Customers.filter(p => p.name == 'Bob')").get(0);
+			check(!bob.has("sku") || bob.path("sku").isNull(), "a view: an insert doesn't write a hidden property " + bob);
+
+		}
 
 		// 15. what the insert gives: the default of the schema (brand: "unknown"), in the entity
 		EntityManager df = emf.createEntityManager();
