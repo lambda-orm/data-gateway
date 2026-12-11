@@ -149,7 +149,17 @@ What the provider maps (field access):
     class gives null for a row of another one; the context knows the entities by the root.
   - `TABLE_PER_CLASS` is not supported (optional in the specification).
 
-Not yet: `@MapsId`, `@Version`, property access.
+- **`@Version`** (an `int`, `long`, `short` or their classes, a `Timestamp`, an `Instant`, a `LocalDateTime`; the one of
+  the root of a hierarchy): 0 (or now) at the insert; each update and delete of the entity in the script is filtered
+  by its key and the version read, and writes the next one; its collections that change (`@ManyToMany` it owns,
+  `@ElementCollection`) increase it too. A write of an entity that writes no row (another transaction changed or
+  deleted it, versioned or not) fails the commit: a `RollbackException` whose cause is an `OptimisticLockException`
+  with the entity.
+- **Locks**: `OPTIMISTIC` (`READ`) checks at the commit the version of an entity read and not changed;
+  `OPTIMISTIC_FORCE_INCREMENT` (`WRITE`) increases it; in `lock`, `find` and `refresh`. The pessimistic ones need the
+  interactive transactions of the gateway: `UnsupportedOperationException`.
+
+Not yet: `@MapsId`, property access (both in the technical debt).
 
 ## The EntityManager
 

@@ -140,12 +140,24 @@ public final class EntityModel {
 		List<Attribute> attributes = new ArrayList<>();
 		List<Attribute> ids = new ArrayList<>();
 		FieldDescriptor generated = null;
+		Attribute version = null;
 		int idFields = 0;
 		boolean embeddedId = false;
 		for (FieldDescriptor f : d.fields()) {
 			String at = where + "." + f.field().getName();
 			try {
 				switch (f.kind()) {
+					case VERSION -> {
+						Attribute a = basic(f, domain, at, errors);
+						if (a == null) continue;
+						if (!EntityType.versionType(f.field().getType())) {
+							errors.add(at + ": a @Version is an int, a long, a short (or their classes), a Timestamp, an Instant or a LocalDateTime");
+							continue;
+						}
+						if (version != null) errors.add(at + ": a second @Version");
+						version = a;
+						attributes.add(a);
+					}
 					case ID, BASIC -> {
 						Attribute a = basic(f, domain, at, errors);
 						if (a == null) continue;
@@ -197,6 +209,7 @@ public final class EntityModel {
 		EntityType type = new EntityType(d.type(), d.name(), ids, shape, idClass, idClassFields, generation, d.constructor(),
 			new ArrayList<>(domain.properties().keySet()));
 		type.attributes().addAll(attributes);
+		type.version(version);
 		type.inheritance(inheritance(d.inheritance(), where, errors));
 		type.discriminator(d.discriminatorColumn());
 		type.discriminatorValue(d.discriminatorValue() != null ? d.discriminatorValue() : d.name());
@@ -260,6 +273,7 @@ public final class EntityModel {
 		List<FieldDescriptor> own = d.fields().stream().filter(f -> !f.field().getDeclaringClass().isAssignableFrom(parent.type())).toList();
 		for (FieldDescriptor f : own) {
 			if (f.kind() == FieldKind.ID || f.kind() == FieldKind.EMBEDDED_ID) errors.add(where + "." + f.field().getName() + ": the id of a subclass is the one of its root");
+			if (f.kind() == FieldKind.VERSION) errors.add(where + "." + f.field().getName() + ": the @Version of a hierarchy is the one of its root");
 		}
 		String name;
 		DomainEntity domain;

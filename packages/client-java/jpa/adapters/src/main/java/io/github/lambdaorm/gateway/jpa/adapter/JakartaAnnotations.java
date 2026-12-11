@@ -36,6 +36,7 @@ import jakarta.persistence.OneToOne;
 import jakarta.persistence.OrderBy;
 import jakarta.persistence.OrderColumn;
 import jakarta.persistence.Transient;
+import jakarta.persistence.Version;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
@@ -185,6 +186,7 @@ public final class JakartaAnnotations implements EntityMetadata {
 				cascade(manyToOne != null ? manyToOne.cascade() : oneToOne.cascade()), oneToOne != null && oneToOne.orphanRemoval());
 		}
 		ValueType value = value(f, problems, at);
+		if (f.isAnnotationPresent(Version.class)) return FieldDescriptor.version(f, name, value);
 		if (f.isAnnotationPresent(Id.class)) {
 			GeneratedValue generated = f.getAnnotation(GeneratedValue.class);
 			return FieldDescriptor.id(f, name, generated == null ? null : generated.strategy().name(), value);

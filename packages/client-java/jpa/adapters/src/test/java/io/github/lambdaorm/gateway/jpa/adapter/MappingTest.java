@@ -104,6 +104,8 @@ class MappingTest {
 		Sku sku;
 		@Convert(converter = YesNo.class)
 		Boolean vip;
+		@jakarta.persistence.Version
+		Long version;
 		@Embedded
 		Address address;
 		@Embedded
@@ -202,7 +204,7 @@ class MappingTest {
 
 	static final String DOMAIN = """
 		[{"name":"Customers","primaryKey":["id"],"properties":[{"name":"id","type":"uuid"},{"name":"name"},{"name":"status"},{"name":"sku"},
-		   {"name":"vip"},{"name":"addressStreet"},{"name":"addressCity"},{"name":"addressGeoLat","type":"number"},
+		   {"name":"vip"},{"name":"version","type":"integer"},{"name":"addressStreet"},{"name":"addressCity"},{"name":"addressGeoLat","type":"number"},
 		   {"name":"addressGeoLng","type":"number"},{"name":"billStreet"},{"name":"billingCity"},{"name":"billLat","type":"number"},
 		   {"name":"billingGeoLng","type":"number"}]},
 		 {"name":"OrderLines","primaryKey":["orderId","lineNo"],"properties":[{"name":"orderId","type":"integer"},{"name":"lineNo","type":"integer"},
@@ -427,5 +429,35 @@ class MappingTest {
 		drinks.products.clear();
 		s.commit();
 		assertEquals(1, gateway.asked.size(), "mappedBy: the other side writes the links");
+	}
+
+	@Test
+	void aVersionIsGivenAtTheInsertAndCheckedAtEachWrite() {
+		Session s = session();
+		Customer c = new Customer();
+		c.name = "Ada";
+		s.begin();
+		s.persist(c);
+		gateway.answers.add("[{}]");
+		s.commit();
+		assertEquals(0L, c.version);
+		assertEquals(0, gateway.data.get(0).get("w0").get("version").asInt());
+		s.begin();
+		c.name = "Ada L.";
+		gateway.answers.add("[1]");
+		s.commit();
+		String script = gateway.asked.get(1);
+		assertTrue(script.contains("r0 = orm.execute(\"Customers.update().filter(p => p.id == id && p.version == readVersion)\", w0);"), script);
+		assertTrue(script.contains("if (r0 == 0) { throw {status: 409, name: \"OptimisticLockError\", index: 0}; }"), script);
+		assertEquals(0, gateway.data.get(1).get("w0").get("readVersion").asInt());
+		assertEquals(1, gateway.data.get(1).get("w0").get("version").asInt());
+		assertEquals(1L, c.version, "the version written, in the entity");
+		s.begin();
+		s.lock(c, true);
+		gateway.answers.add("[1]");
+		s.commit();
+		assertTrue(gateway.asked.get(2).contains("Customers.update().filter(p => p.id == id && p.version == readVersion)"), gateway.asked.get(2));
+		assertEquals(2, gateway.data.get(2).get("w0").get("version").asInt());
+		assertEquals(2L, c.version, "OPTIMISTIC_FORCE_INCREMENT");
 	}
 }

@@ -55,6 +55,8 @@ final class PersistenceContext {
 		final Map<String, Map<Object, ObjectNode>> links = new HashMap<>();
 		/** the values of each collection of values read or written last, as JSON */
 		final Map<String, List<JsonNode>> elements = new HashMap<>();
+		/** a lock of the transaction on it: 0 none, 1 its version checked at the commit (OPTIMISTIC), 2 also increased (OPTIMISTIC_FORCE_INCREMENT) */
+		int lock;
 
 		Managed(EntityType type, Object entity, State state) {
 			this.type = type;

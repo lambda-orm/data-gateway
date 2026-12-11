@@ -37,7 +37,8 @@ class MetamodelTest {
 		assertEquals(UUID.class, customer.getIdType().getJavaType());
 		SingularAttribute<? super MappingTest.Customer, UUID> id = customer.getId(UUID.class);
 		assertTrue(id.isId());
-		assertFalse(customer.hasVersionAttribute());
+		assertTrue(customer.hasVersionAttribute());
+		assertTrue(customer.getVersion(Long.class).isVersion());
 
 		EntityType<MappingTest.OrderLine> line = m.entity(MappingTest.OrderLine.class);
 		assertTrue(line.hasSingleIdAttribute(), "an @EmbeddedId is one attribute");

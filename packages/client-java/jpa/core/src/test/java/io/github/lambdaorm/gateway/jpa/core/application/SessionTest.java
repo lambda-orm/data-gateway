@@ -201,7 +201,8 @@ class SessionTest {
 			r0 = orm.execute("Countries.insert()", w0);
 			r1 = orm.execute("States.insert()", w1);
 			r2 = orm.execute("States.insert()", w2);
-			[r0, r1, r2]""", gateway.asked.get(0));
+			result = [r0, r1, r2];
+			result""", gateway.asked.get(0));
 		assertEquals("{\"name\":\"Cordoba\",\"countryCode\":\"ARG\"}", gateway.data.get(0).path("w1").toString());
 		assertEquals(11L, argentina.states.get(1).id);
 
@@ -216,8 +217,11 @@ class SessionTest {
 		s.commit();
 		assertEquals("""
 			r0 = orm.execute("Countries.update()", w0);
+			if (r0 == 0) { throw {status: 409, name: "OptimisticLockError", index: 0}; }
 			r1 = orm.execute("States.delete()", w1);
-			[r0, r1]""", gateway.asked.get(1));
+			if (r1 == 0) { throw {status: 409, name: "OptimisticLockError", index: 1}; }
+			result = [r0, r1];
+			result""", gateway.asked.get(1));
 	}
 
 	@Test
@@ -235,7 +239,8 @@ class SessionTest {
 			r0 = orm.execute("Orders.insert()", w0);
 			w1.orderId = r0.id;
 			r1 = orm.execute("Details.insert()", w1);
-			[r0, r1]""", gateway.asked.get(0));
+			result = [r0, r1];
+			result""", gateway.asked.get(0));
 		assertEquals(5L, order.id);
 		assertEquals(5L, detail.orderId);
 
@@ -245,8 +250,11 @@ class SessionTest {
 		s.commit();
 		assertEquals("""
 			r0 = orm.execute("Details.delete()", w0);
+			if (r0 == 0) { throw {status: 409, name: "OptimisticLockError", index: 0}; }
 			r1 = orm.execute("Orders.delete()", w1);
-			[r0, r1]""", gateway.asked.get(1));
+			if (r1 == 0) { throw {status: 409, name: "OptimisticLockError", index: 1}; }
+			result = [r0, r1];
+			result""", gateway.asked.get(1));
 		assertFalse(s.contains(order));
 	}
 

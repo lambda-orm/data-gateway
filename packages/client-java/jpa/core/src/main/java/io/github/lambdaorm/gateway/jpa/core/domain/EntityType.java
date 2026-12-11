@@ -58,6 +58,7 @@ public final class EntityType {
 	private final Map<String, EntityType> byDiscriminator = new java.util.LinkedHashMap<>();
 	private List<Part> parts = List.of();
 	private final List<Relation> declared = new ArrayList<>();
+	private Attribute version;
 
 	/** The strategy of a hierarchy of entity classes */
 	public enum Inheritance {
@@ -294,12 +295,46 @@ public final class EntityType {
 	 */
 	static EntityType sub(EntityType parent, Class<?> type, String name, Constructor<?> constructor, List<String> properties) {
 		EntityType t = new EntityType(type, name, parent.ids, parent.shape, parent.idClass, parent.idClassFields, parent.generation, constructor, properties);
+		t.version = parent.version;
 		t.superType = parent;
 		t.inheritance = parent.root().inheritance;
 		t.attributes.addAll(parent.attributes);
 		t.relations.addAll(parent.relations);
 		parent.subTypes.add(t);
 		return t;
+	}
+
+	/** @return the attribute of its version ({@code @Version}), or null */
+	public Attribute version() {
+		return version;
+	}
+
+	void version(Attribute version) {
+		this.version = version;
+	}
+
+	/**
+	 * @param type the type of a field
+	 * @return it can be a version: a number (int, long, short) or a time (Timestamp, Instant, LocalDateTime)
+	 */
+	static boolean versionType(Class<?> type) {
+		return type == int.class || type == Integer.class || type == long.class || type == Long.class || type == short.class || type == Short.class
+			|| type == java.sql.Timestamp.class || type == java.time.Instant.class || type == java.time.LocalDateTime.class;
+	}
+
+	/**
+	 * @param current the version now, or null (a new entity)
+	 * @return the next one: a number plus one (0 the first), or the time now
+	 */
+	public Object nextVersion(Object current) {
+		Class<?> t = version.field().getType();
+		if (t == java.sql.Timestamp.class) return new java.sql.Timestamp(System.currentTimeMillis());
+		if (t == java.time.Instant.class) return java.time.Instant.now();
+		if (t == java.time.LocalDateTime.class) return java.time.LocalDateTime.now();
+		long next = current == null ? 0 : ((Number) current).longValue() + 1;
+		if (t == int.class || t == Integer.class) return (int) next;
+		if (t == short.class || t == Short.class) return (short) next;
+		return next;
 	}
 
 	/** @return the entity class it extends, or null */

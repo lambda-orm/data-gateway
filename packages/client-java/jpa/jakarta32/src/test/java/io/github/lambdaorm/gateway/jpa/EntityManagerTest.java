@@ -195,7 +195,8 @@ class EntityManagerTest {
 			r0 = orm.execute("Countries.insert()", w0);
 			r1 = orm.execute("States.insert()", w1);
 			r2 = orm.execute("States.insert()", w2);
-			[r0, r1, r2]""", script(0));
+			result = [r0, r1, r2];
+			result""", script(0));
 		JsonNode data = seen.get(0).body().path("data");
 		assertEquals("{\"iso3\":\"ARG\",\"name\":\"Argentina\"}", data.path("w0").toString());
 		assertEquals("{\"name\":\"Cordoba\",\"countryCode\":\"ARG\"}", data.path("w1").toString());
@@ -216,8 +217,11 @@ class EntityManagerTest {
 		em.getTransaction().commit();
 		assertEquals("""
 			r0 = orm.execute("Countries.update()", w0);
+			if (r0 == 0) { throw {status: 409, name: "OptimisticLockError", index: 0}; }
 			r1 = orm.execute("States.delete()", w1);
-			[r0, r1]""", script(1));
+			if (r1 == 0) { throw {status: 409, name: "OptimisticLockError", index: 1}; }
+			result = [r0, r1];
+			result""", script(1));
 		assertEquals("Argentina!", seen.get(1).body().path("data").path("w0").path("name").asText());
 		assertEquals(11, seen.get(1).body().path("data").path("w1").path("id").asInt());
 		assertNull(em.find(State.class, 11L));
@@ -239,7 +243,8 @@ class EntityManagerTest {
 			r0 = orm.execute("Orders.insert()", w0);
 			w1.orderId = r0.id;
 			r1 = orm.execute("Details.insert()", w1);
-			[r0, r1]""", script(0));
+			result = [r0, r1];
+			result""", script(0));
 		assertEquals(5L, order.id);
 		assertEquals(50L, detail.id);
 		assertEquals(5L, detail.orderId);
@@ -314,7 +319,8 @@ class EntityManagerTest {
 		});
 		assertEquals("""
 			r0 = orm.execute("Countries.insert()", w0);
-			[r0]""", script(0));
+			result = [r0];
+			result""", script(0));
 		assertEquals(5000, seen.get(0).body().path("options").path("timeout").asInt());
 
 		RuntimeException e = assertThrows(IllegalStateException.class, () -> emf.callInTransaction(em -> {

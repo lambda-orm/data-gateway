@@ -3,6 +3,7 @@ package io.github.lambdaorm.gateway.jpa.adapter;
 import io.github.lambdaorm.gateway.jpa.core.domain.PersistenceError;
 import jakarta.persistence.EntityExistsException;
 import jakarta.persistence.EntityNotFoundException;
+import jakarta.persistence.OptimisticLockException;
 import jakarta.persistence.PersistenceException;
 import jakarta.persistence.RollbackException;
 import jakarta.persistence.TransactionRequiredException;
@@ -19,6 +20,11 @@ public final class JakartaErrors {
 	 */
 	public static RuntimeException of(PersistenceError error) {
 		String message = error.getMessage();
+		if (error.kind() == PersistenceError.Kind.ROLLBACK && error.getCause() instanceof PersistenceError cause) {
+			// the commit failed: a RollbackException, its cause the exception of what failed (an OptimisticLockException…)
+			return new RollbackException(message, of(cause));
+		}
+		if (error.kind() == PersistenceError.Kind.OPTIMISTIC_LOCK) return new OptimisticLockException(message, error, error.entity());
 		RuntimeException e = switch (error.kind()) {
 			case ARGUMENT -> new IllegalArgumentException(message);
 			case STATE -> new IllegalStateException(message);
@@ -28,6 +34,7 @@ public final class JakartaErrors {
 			case ROLLBACK -> new RollbackException(message);
 			case UNSUPPORTED -> new UnsupportedOperationException(message);
 			case MODEL, GATEWAY -> new PersistenceException(message);
+			case OPTIMISTIC_LOCK -> new OptimisticLockException(message);
 		};
 		e.initCause(error);
 		return e;

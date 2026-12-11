@@ -99,22 +99,32 @@ public final class GatewayEntityManager implements EntityManager {
 	@Override
 	public <T> T find(Class<T> entityClass, Object primaryKey, LockModeType lockMode) {
 		Unsupported.lock(lockMode);
-		return find(entityClass, primaryKey);
+		T found = find(entityClass, primaryKey);
+		optimistic(found, lockMode);
+		return found;
 	}
 
 	@Override
 	public <T> T find(Class<T> entityClass, Object primaryKey, LockModeType lockMode, Map<String, Object> properties) {
 		Unsupported.lock(lockMode);
-		return find(entityClass, primaryKey);
+		T found = find(entityClass, primaryKey);
+		optimistic(found, lockMode);
+		return found;
 	}
 
 	/** The options of a find: a lock other than NONE is not there; the cache and the timeout don't apply */
 	@Override
 	public <T> T find(Class<T> entityClass, Object primaryKey, FindOption... options) {
+		LockModeType lock = null;
 		for (FindOption option : options) {
-			if (option instanceof LockModeType lockMode) Unsupported.lock(lockMode);
+			if (option instanceof LockModeType lockMode) {
+				Unsupported.lock(lockMode);
+				lock = lockMode;
+			}
 		}
-		return find(entityClass, primaryKey);
+		T found = find(entityClass, primaryKey);
+		optimistic(found, lock);
+		return found;
 	}
 
 	@Override
@@ -150,20 +160,27 @@ public final class GatewayEntityManager implements EntityManager {
 	public void refresh(Object entity, LockModeType lockMode) {
 		Unsupported.lock(lockMode);
 		refresh(entity);
+		optimistic(entity, lockMode);
 	}
 
 	@Override
 	public void refresh(Object entity, LockModeType lockMode, Map<String, Object> properties) {
 		Unsupported.lock(lockMode);
 		refresh(entity);
+		optimistic(entity, lockMode);
 	}
 
 	@Override
 	public void refresh(Object entity, RefreshOption... options) {
+		LockModeType lock = null;
 		for (RefreshOption option : options) {
-			if (option instanceof LockModeType lockMode) Unsupported.lock(lockMode);
+			if (option instanceof LockModeType lockMode) {
+				Unsupported.lock(lockMode);
+				lock = lockMode;
+			}
 		}
 		refresh(entity);
+		optimistic(entity, lock);
 	}
 
 	@Override
@@ -231,6 +248,13 @@ public final class GatewayEntityManager implements EntityManager {
 	public void lock(Object entity, LockModeType lockMode) {
 		contains(entity);
 		Unsupported.lock(lockMode);
+		optimistic(entity, lockMode);
+	}
+
+	/** An optimistic lock on an entity (null: none): its version checked, or increased, at the commit */
+	private void optimistic(Object entity, LockModeType lockMode) {
+		Boolean increment = Unsupported.lock(lockMode);
+		if (entity != null && increment != null) run(() -> session.lock(entity, increment));
 	}
 
 	@Override
@@ -246,7 +270,11 @@ public final class GatewayEntityManager implements EntityManager {
 	@Override
 	public LockModeType getLockMode(Object entity) {
 		contains(entity);
-		return LockModeType.NONE;
+		return switch (call(() -> session.lockOf(entity))) {
+			case 1 -> LockModeType.OPTIMISTIC;
+			case 2 -> LockModeType.OPTIMISTIC_FORCE_INCREMENT;
+			default -> LockModeType.NONE;
+		};
 	}
 
 	@Override

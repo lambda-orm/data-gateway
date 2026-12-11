@@ -779,6 +779,7 @@ P19). **Fase**: la de §13; **Deuda**: en [`CLIENT_JAVA_JPA_TECHNICAL_DEBT.md`](
 | L7 | λORM (lambdaorm-rust) | `ESCAPE` en `like` (Spring Data lo usa en `Containing`/`StartingWith`; SQL Server y Oracle no tienen escape por defecto) y paginado por desplazamiento; el resto (`LOCATE`, `SQRT`, `CAST`…), deuda | — | 4 |
 | L8 | λORM (lambdaorm-rust) | Un tipo binario (`@Lob byte[]`): existe `buffer` (`BLOB`, `BYTEA`); falta verificar cómo viajan sus valores (¿base64?) | — | 4 |
 | L13 | λORM (lambdaorm-rust) | `uuid` y `number` sin tipo de columna en los dialectos SQL: `push` falla (`Undefined type`); un bug | — | 4 |
+| L15 | λORM (lambdaorm-rust) | Con `filter`, `update()`/`delete()` **reemplazan** el filtro por la clave del dato (un filtro sin la clave escribe todas las filas que lo cumplen); `update()` escribe todas las propiedades (null las que el dato no tiene). El proveedor lo tiene en cuenta (la clave en el filtro, `update(p => {version: version})`); para documentar en λORM | — | 4 |
 | L14 | λORM (lambdaorm-rust) | `drop` falla por el orden de las claves foráneas (`cannot drop table … other objects depend on it`) y `push` no quita una clave foránea que el esquema ya no tiene; bugs | — | 4 |
 | L9 | λORM (lambdaorm-rust) | `LEFT JOIN` en filtros, proyecciones y orden (Spring Data ordena por asociaciones opcionales con `LEFT JOIN`); `JOIN … ON` con condición propia | — | 4 |
 | L10 | λORM (lambdaorm-rust) | Procedimientos y funciones de la base **declarados en el esquema** (`IN`/`OUT`/`INOUT`, `REF_CURSOR`), desde la plantilla `callStoredProcedure`; funciones escalares declaradas usables en consultas | — | 4 |
@@ -805,7 +806,7 @@ P19). **Fase**: la de §13; **Deuda**: en [`CLIENT_JAVA_JPA_TECHNICAL_DEBT.md`](
 | P15 | Proveedor | Batching en el script (`bulkInsert`, `bulkDelete`); registro de consultas y scripts por `System.Logger` | — | 2 |
 | P16 | Proveedor | `SchemaManager` (3.2): `create`, `drop`, `validate`, `truncate` por management | P1c | Deuda |
 | P17 | Proveedor | JTA (§7.2): `Synchronization` sobre G1, `SynchronizationType`, `joinTransaction` | G1 | Deuda |
-| P18 | Proveedor | `@Version` (§7.3) en el script: filtro por versión, `throw` 409, `OptimisticLockException`; `lock(OPTIMISTIC)` y `OPTIMISTIC_FORCE_INCREMENT` sin G1 | — | 1 |
+| P18 | Proveedor | `@Version` (§7.3) en el script: filtro por versión, `throw` 409, `OptimisticLockException`; `lock(OPTIMISTIC)` y `OPTIMISTIC_FORCE_INCREMENT` sin G1 | — | **Hecho** (fase 1) |
 | P19 | Proveedor | Caché L2 (§7.5): puerto `SecondLevelCache`, en memoria, JCache, clave con stage y vista, invalidación por suscripciones o TTL | G6 | Deuda |
 | P20 | Proveedor | `MethodHandle`/`VarHandle`, matriz 17/21/25 (fase 1); `module-info` por jar y GraalVM native image, deuda | C1 | 1 |
 | P21 | Proveedor | Criteria API (`CriteriaBuilder`, `CriteriaQuery`, `CriteriaUpdate`/`Delete`) sobre el árbol de P4; lo de 3.2 en su adapter (sin `union`/`intersect`: deuda con L2). Spring Data arma sus consultas derivadas con Criteria | P3, P4 | 2 |

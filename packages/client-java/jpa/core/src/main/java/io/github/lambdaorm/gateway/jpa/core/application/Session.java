@@ -650,8 +650,20 @@ public final class Session {
 	 * do with its result once the commit is done.
 	 */
 	private record Op(String query, ObjectNode data, Map<String, PersistenceContext.Reference> references, Managed entity,
-		java.util.function.Consumer<JsonNode> done) {
+		java.util.function.Consumer<JsonNode> done, Managed of, boolean checked) {
+		Op(String query, ObjectNode data, Map<String, PersistenceContext.Reference> references, Managed entity,
+			java.util.function.Consumer<JsonNode> done) {
+			this(query, data, references, entity, done, null, false);
+		}
+
+		/** @return this write, checked: when it writes no row, another transaction changed or deleted the entity */
+		Op checked(Managed of, String query, java.util.function.Consumer<JsonNode> done) {
+			return new Op(query, data, references, entity, done, of, true);
+		}
 	}
+
+	/** the variable of the data of a write with the version that was read */
+	private static final String READ_VERSION = "readVersion";
 
 	/** The unit of work in one script of λORM; the entities, written */
 	private void write() {
@@ -665,15 +677,24 @@ public final class Session {
 				case NEW -> inserts.add(m);
 				case REMOVED -> deletes.add(m);
 				case MANAGED -> {
-					if (context.changed(m, parents)) updates.add(m);
+					// a versioned entity whose collections changed, or with OPTIMISTIC_FORCE_INCREMENT: its version goes up
+					if (context.changed(m, parents) || m.type.version() != null && (m.lock == 2 || collectionsChanged(m))) updates.add(m);
 				}
 			}
+		}
+		for (Managed m : inserts) {
+			Attribute version = m.type.version();
+			if (version != null && version.get(m.entity) == null) version.setValue(m.entity, m.type.nextVersion(null));
 		}
 		List<Managed> deleteOrder = context.sorted(deletes);
 		Collections.reverse(deleteOrder);
 		List<Op> ops = new ArrayList<>();
 		for (Managed m : context.sorted(inserts)) ops.addAll(entityOps(m, "insert", parents));
-		for (Managed m : updates) ops.addAll(entityOps(m, "update", parents));
+		for (Managed m : updates) ops.addAll(checked(m, "update", entityOps(m, "update", parents)));
+		// OPTIMISTIC: the version of an entity read and not changed, checked
+		for (Managed m : context.all()) {
+			if (m.state == State.MANAGED && m.lock == 1 && !updates.contains(m)) ops.addAll(checked(m, "check", List.of()));
+		}
 		// the links of the many-to-many: those taken out, then the new ones (after the inserts of both sides)
 		Map<Managed, Map<String, Map<Object, ObjectNode>>> links = new IdentityHashMap<>();
 		List<Op> added = new ArrayList<>();
@@ -681,7 +702,7 @@ public final class Session {
 		Map<Managed, Map<String, List<JsonNode>>> values = new IdentityHashMap<>();
 		for (Managed m : context.all()) elementOps(m, ops, added, values);
 		ops.addAll(added);
-		for (Managed m : deleteOrder) ops.addAll(entityOps(m, "delete", parents));
+		for (Managed m : deleteOrder) ops.addAll(checked(m, "delete", entityOps(m, "delete", parents)));
 		if (ops.isEmpty()) return;
 
 		Map<Managed, Integer> index = new IdentityHashMap<>();
@@ -699,11 +720,24 @@ public final class Session {
 					.append(reference.getValue().property()).append(";\n");
 			}
 			script.append('r').append(i).append(" = orm.execute(\"").append(op.query()).append("\", w").append(i).append(");\n");
+			if (op.checked()) {
+				script.append("if (r").append(i).append(" == 0) { throw {status: 409, name: \"OptimisticLockError\", index: ").append(i).append("}; }\n");
+			}
 			results.add("r" + i);
 			if (op.entity() != null) index.put(op.entity(), i);
 		}
-		script.append('[').append(String.join(", ", results)).append(']');
-		JsonNode result = gateway.script(script.toString(), data, scope, timeout);
+		// the result in a variable: a line that starts with [ after the } of an if would be read as an index of it
+		script.append("result = [").append(String.join(", ", results)).append("];\nresult");
+		JsonNode result;
+		try {
+			result = gateway.script(script.toString(), data, scope, timeout);
+		} catch (PersistenceError e) {
+			if (!"OptimisticLockError".equals(e.name())) throw e;
+			java.util.regex.Matcher at = java.util.regex.Pattern.compile("\"index\"\\s*:\\s*(\\d+)").matcher(String.valueOf(e.getMessage()));
+			Managed of = at.find() && Integer.parseInt(at.group(1)) < ops.size() ? ops.get(Integer.parseInt(at.group(1))).of() : null;
+			throw new PersistenceError(Kind.OPTIMISTIC_LOCK, (of == null ? "an entity" : of.type.name() + " " + of.key())
+				+ " was changed or deleted by another transaction", 409, e).entity(of == null ? null : of.entity);
+		}
 		for (int i = 0; i < ops.size(); i++) {
 			Op op = ops.get(i);
 			JsonNode r = result instanceof ArrayNode list && i < list.size() ? list.get(i) : null;
@@ -729,6 +763,7 @@ public final class Session {
 				context.settle(m, written);
 			}
 		}
+		for (Managed m : context.all()) m.lock = 0;
 		links.forEach((m, byRelation) -> m.links.putAll(byRelation));
 		values.forEach((m, byRelation) -> m.elements.putAll(byRelation));
 	}
@@ -828,6 +863,95 @@ public final class Session {
 		}
 		if ("delete".equals(action)) java.util.Collections.reverse(ops);
 		return ops;
+	}
+
+	/**
+	 * The writes of an entity, checked: each one has to write a row (else another transaction changed or deleted it);
+	 * for a versioned entity, the one of the entity with its version (the root of its hierarchy) is filtered by its key
+	 * and the version read, and writes the next one ({@code check}: only that, for OPTIMISTIC).
+	 */
+	private List<Op> checked(Managed m, String action, List<Op> ops) {
+		List<Op> out = new ArrayList<>();
+		Attribute version = m.type.version();
+		EntityType root = m.type.root();
+		String rootWrite = root.name() + "." + ("check".equals(action) ? "update" : action) + "()";
+		boolean versioned = version != null && m.snapshot != null && m.snapshot.hasNonNull(version.name());
+		boolean found = false;
+		for (Op op : ops) {
+			if (versioned && !found && op.query().equals(rootWrite)) {
+				found = true;
+				out.add(versionedOp(m, action, op.data()));
+			} else {
+				out.add(op.checked(m, op.query(), op.done()));
+			}
+		}
+		if (versioned && !found && !"delete".equals(action)) {
+			// a change only in a child entity of JOINED or in a collection, or a check: the version of the root, alone
+			ObjectNode keys = Values.object();
+			for (Attribute a : m.type.ids()) keys.set(a.name(), a.json(m.entity));
+			out.add(0, versionedOp(m, "check".equals(action) ? "check" : "version", keys));
+		}
+		return out;
+	}
+
+	/** The write of a versioned entity: by its key and the version read, with the next one */
+	private Op versionedOp(Managed m, String action, ObjectNode data) {
+		Attribute version = m.type.version();
+		JsonNode read = m.snapshot.get(version.name());
+		List<String> filter = new ArrayList<>();
+		for (Attribute a : m.type.ids()) filter.add("p." + a.name() + " == " + a.name());
+		filter.add("p." + version.name() + " == " + READ_VERSION);
+		data.set(READ_VERSION, read);
+		// update() writes every property of the entity (null when the data doesn't have it): the version alone, by name
+		String write = "delete".equals(action) ? "delete()" : "version".equals(action) || "check".equals(action)
+			? "update(p => {" + version.name() + ": " + version.name() + "})" : "update()";
+		String query = m.type.root().name() + "." + write + ".filter(p => " + String.join(" && ", filter) + ")";
+		if ("delete".equals(action)) return new Op(query, data, Map.of(), null, null, m, true);
+		// OPTIMISTIC: the version read, written again (the write checks it); else the next one
+		Object next = "check".equals(action) ? version.value().fromJson(read) : m.type.nextVersion(version.value().fromJson(read));
+		data.set(version.name(), version.value().toJson(next));
+		return new Op(query, data, Map.of(), null, r -> version.setValue(m.entity, next), m, true);
+	}
+
+	/** A versioned entity whose many-to-many it owns, or whose collections of values, changed */
+	private boolean collectionsChanged(Managed m) {
+		for (Relation r : m.type.relations()) {
+			if (!m.loaded.contains(r.name())) continue;
+			if (r.link() != null && r.link().owner()) {
+				Map<Object, ObjectNode> before = m.links.getOrDefault(r.name(), Map.of());
+				List<Object> now = r.targets(m.entity);
+				if (now.size() != before.size() || !now.stream().allMatch(before::containsKey)) return true;
+			} else if (r.elements() != null) {
+				List<JsonNode> before = m.elements.getOrDefault(r.name(), List.of());
+				List<JsonNode> now = elementsJson(r, m.entity);
+				if (r.orderColumn() != null ? !before.equals(now) : !sameValues(before, now)) return true;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * Locks an entity in the transaction (only the optimistic modes: the pessimistic ones need the interactive
+	 * transactions of the gateway).
+	 *
+	 * @param entity a managed entity
+	 * @param increment its version goes up at the commit, though it doesn't change (OPTIMISTIC_FORCE_INCREMENT); else
+	 *     it is only checked (OPTIMISTIC)
+	 */
+	public void lock(Object entity, boolean increment) {
+		Managed m = managed(entity);
+		if (!active) throw new PersistenceError(Kind.TRANSACTION_REQUIRED, "a lock needs a transaction");
+		if (m.type.version() == null) throw new PersistenceError(Kind.MODEL, m.type.name() + " has no @Version: it can't be locked optimistically");
+		if (m.state == State.NEW) return;
+		m.lock = Math.max(m.lock, increment ? 2 : 1);
+	}
+
+	/**
+	 * @param entity a managed entity
+	 * @return its lock in the transaction: 0 none, 1 OPTIMISTIC, 2 OPTIMISTIC_FORCE_INCREMENT
+	 */
+	public int lockOf(Object entity) {
+		return managed(entity).lock;
 	}
 
 	/** The properties of a row that are of an entity */

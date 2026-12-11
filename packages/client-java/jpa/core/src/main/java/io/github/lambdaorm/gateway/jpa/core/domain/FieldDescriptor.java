@@ -39,6 +39,8 @@ public record FieldDescriptor(Field field, String name, FieldKind kind, String g
 		/** a part of the id: the id, or one of the fields of an {@code @IdClass} */
 		ID,
 		BASIC,
+		/** the version of the entity: a basic field, checked and increased on each write ({@code @Version}) */
+		VERSION,
 		/** an embedded value: its fields are properties of the entity ({@code @Embedded}) */
 		EMBEDDED,
 		/** the id as an embedded value ({@code @EmbeddedId}) */
@@ -144,5 +146,15 @@ public record FieldDescriptor(Field field, String name, FieldKind kind, String g
 	public FieldDescriptor ordered(String orderBy, String orderColumn) {
 		return new FieldDescriptor(field, name, kind, generation, value, target, eager, cascade, orphanRemoval, fields, overrides, mappedBy, link, orderBy,
 			orderColumn);
+	}
+
+	/**
+	 * @param field the field
+	 * @param name its name in the domain
+	 * @param value its value type
+	 * @return the version of the entity
+	 */
+	public static FieldDescriptor version(Field field, String name, ValueType value) {
+		return new FieldDescriptor(field, name, FieldKind.VERSION, null, value, null, false, Set.of(), false, List.of(), Map.of(), null, null, null, null);
 	}
 }
