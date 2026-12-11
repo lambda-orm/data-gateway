@@ -3,7 +3,7 @@
 The TCK of Jakarta Persistence 3.2.1 (Java SE, `RESOURCE_LOCAL`) on the provider of the λORM Data Gateway, by
 `jpa/tck/tck.sh`: a measure, not the criterion (§11 of the analysis). Excluded: the exclude list of the TCK.
 
-**1009 of 2130 pass (47%)**; 1121 fail, 1 skipped, 3 excluded.
+**1043 of 2130 pass (48%)**; 1087 fail, 1 skipped, 3 excluded.
 
 | Area | Passed | Failed | Skipped |
 | --- | ---: | ---: | ---: |
@@ -16,7 +16,7 @@ The TCK of Jakarta Persistence 3.2.1 (Java SE, `RESOURCE_LOCAL`) on the provider
 | `core.criteriaapi` | 399 | 251 | 0 |
 | `core.derivedid` | 0 | 12 | 0 |
 | `core.entityManager` | 20 | 15 | 0 |
-| `core.entityManager2` | 0 | 41 | 0 |
+| `core.entityManager2` | 33 | 8 | 0 |
 | `core.entityManagerFactory` | 7 | 3 | 0 |
 | `core.entityManagerFactoryCloseExceptions` | 0 | 1 | 0 |
 | `core.entityTransaction` | 5 | 0 | 0 |
@@ -44,20 +44,23 @@ The TCK of Jakarta Persistence 3.2.1 (Java SE, `RESOURCE_LOCAL`) on the provider
 | `se.entityManager` | 32 | 69 | 0 |
 | `se.entityManagerFactory` | 2 | 0 | 1 |
 | `se.pluggability` | 15 | 0 | 0 |
-| `se.resource_local` | 16 | 1 | 0 |
+| `se.resource_local` | 17 | 0 | 0 |
 | `se.schemaGeneration` | 0 | 25 | 0 |
 
 ## The most frequent reasons of the failures
 
 | Tests | Reason | One of them |
 | ---: | --- | --- |
-| 385 | the classes are not associated (below) | `ee.jakarta.tck.persistence.core.annotations.mapkeycolumn.Client#mapKeyColumnUpdatableFalseTest` |
+| 314 | the classes are not associated (below) | `ee.jakarta.tck.persistence.core.annotations.mapkeycolumn.Client#mapKeyColumnUpdatableFalseTest` |
+| 22 | No Persistence provider to generate schema named JPATCK | `ee.jakarta.tck.persistence.se.schemaGeneration.annotations.index.Client#indexTest` |
 | 13 | subqueries are not there yet: λORM has none (L1 of the analysis) | `ee.jakarta.tck.persistence.core.criteriaapi.CriteriaBuilder.Client5#subqueryFromEntityTypeTest` |
 | 11 | IllegalArgumentException: Product is not an entity of the persistence unit | `ee.jakarta.tck.persistence.core.callback.xml.Client#preRemoveCascadeTest` |
 | 10 | IllegalArgumentException: the entity is new: there is nothing to read it from | `ee.jakarta.tck.persistence.core.callback.inheritance.Client#postLoadTest2` |
+| 9 | the transaction was marked for rollback | `ee.jakarta.tck.persistence.jpa22.repeatable.namedstoredprocedurequery.Client#createStoredProcedureQueryStringTest` |
 | 8 | EXTRACT is not there yet | `ee.jakarta.tck.persistence.core.criteriaapi.CriteriaBuilder.Client9#testExtractMonthFromDate` |
 | 6 | Setup failed: | `ee.jakarta.tck.persistence.se.cache.xml.all.Client#containsTest` |
 | 5 | queryTest61 failed | `ee.jakarta.tck.persistence.core.query.language.Client2#queryTest61` |
+| 4 | the named queries: | `ee.jakarta.tck.persistence.core.override.entity.Client#testNoEntityAnnotation` |
 | 4 | persistBasicTest3 failed | `ee.jakarta.tck.persistence.core.entitytest.biginteger.Client#persistBasicTest3` |
 | 4 | RuntimeException: Expecting result list: [ListenerA, ListenerB, ListenerC]  , actual: [ListenerC, ListenerB] | `ee.jakarta.tck.persistence.core.callback.listeneroverride.Client#prePersistMultiCascadeTest` |
 | 4 | RuntimeException: Expecting result list: [ListenerA, ListenerB, ListenerC]  , actual: [ListenerB, ListenerC] | `ee.jakarta.tck.persistence.core.callback.listener.Client#prePersistMultiCascadeTest` |
@@ -88,9 +91,6 @@ The TCK of Jakarta Persistence 3.2.1 (Java SE, `RESOURCE_LOCAL`) on the provider
 | 3 | test_subquery_like failed | `ee.jakarta.tck.persistence.core.query.language.Client1#test_subquery_like` |
 | 3 | test_subquery_ALL_NOTEQ failed | `ee.jakarta.tck.persistence.core.query.language.Client1#test_subquery_ALL_NOTEQ` |
 | 3 | ERROR: function mod(unknown, unknown) is not unique SOURCE: default ENTITY: product_table QUERY: "SELECT p.id AS \"id\", p.name AS \"name\", p.price AS \"price\", p.quantity AS \"q | `ee.jakarta.tck.persistence.core.criteriaapi.CriteriaBuilder.Client5#modIntExpTest` |
-| 3 | test_locateHavingClause failed | `ee.jakarta.tck.persistence.core.query.language.Client2#test_locateHavingClause` |
-| 3 | test_fetchjoin_1x1 failed | `ee.jakarta.tck.persistence.core.query.language.Client2#test_fetchjoin_1x1` |
-| 3 | queryTest17 failed | `ee.jakarta.tck.persistence.core.query.language.Client2#queryTest17` |
 
 ## What blocks the association of the classes
 
@@ -108,12 +108,10 @@ have several):
 | 51 | <class>: coltab has no <name> addressCity nor city (…) | `ee.jakarta.tck.persistence.core.metamodelapi.embeddabletype.Client#getDeclaredMapString` |
 | 51 | <class>: coltab has no <name> addressState nor state (…) | `ee.jakarta.tck.persistence.core.metamodelapi.embeddabletype.Client#getDeclaredMapString` |
 | 51 | <class>: coltab has no <name> addressStreet nor street (…) | `ee.jakarta.tck.persistence.core.metamodelapi.embeddabletype.Client#getDeclaredMapString` |
-| 41 | ee.jakarta.tck.persistence.core.entityManager2.DoesNotExist: the domain has no <name> DoesNotExist (…) is the name of the entity <name> λORM) | `ee.jakarta.tck.persistence.core.entityManager2.Client3#runWithConnectionTest` |
 | 35 | <class>: @ElementCollection is a list relation <name> cust_table to the entity <name> its values | `ee.jakarta.tck.persistence.core.annotations.orderby.Client3#propertyElementCollectionBasicType` |
 | 26 | <class>: employee has no <name> firstName (…) | `ee.jakarta.tck.persistence.jpa22.repeatable.attroverride.Client#test1` |
 | 26 | <class>: employee has no <name> lastName (…) | `ee.jakarta.tck.persistence.jpa22.repeatable.attroverride.Client#test1` |
 | 23 | <class>: employee has no <name> version (…) | `ee.jakarta.tck.persistence.core.metamodelapi.mappedsuperclasstype.Client#getIdClassAttributes` |
-| 19 | ee.jakarta.tck.persistence.se.schemaGeneration.<class>: the domain has no <name> Simple (…) is the name of the entity <name> λORM) | `ee.jakarta.tck.persistence.se.schemaGeneration.annotations.index.Client#indexTest` |
 | 16 | <class>: employee has no <name> hireDate (…) | `ee.jakarta.tck.persistence.jpa22.repeatable.attroverride.Client#test1` |
 | 13 | <class>: lastNameEmployees: a Map by a column of keys of its own (…) is not supported: @MapKey (…) | `ee.jakarta.tck.persistence.core.annotations.mapkeycolumn.Client#mapKeyColumnUpdatableFalseTest` |
 | 13 | <class> has no @Id | `ee.jakarta.tck.persistence.core.derivedid.ex4a.Client#DIDTest` |
@@ -126,7 +124,6 @@ have several):
 | 6 | <class>: @ElementCollection is a list relation <name> a_basic to the entity <name> its values | `ee.jakarta.tck.persistence.core.annotations.temporal.Client#basicFieldTest` |
 | 5 | <class>: course_2 has no <name> students (…) | `ee.jakarta.tck.persistence.core.override.manytomany.Client#testNoManyToManyAnnotation` |
 | 5 | <class>: student_2 has no <name> courses (…) | `ee.jakarta.tck.persistence.core.override.manytomany.Client#testNoManyToManyAnnotation` |
-| 4 | <class>: the domain has no <name> NAMEOVERRIDE_ANN (…) is the name of the entity <name> λORM) | `ee.jakarta.tck.persistence.core.override.entity.Client#testNoEntityAnnotation` |
 | 4 | <class>: emp: @MapsId is not supported yet: map the key of the relation <name> a field | `ee.jakarta.tck.persistence.core.annotations.mapsid.Client#persistMX1Test1` |
 | 4 | <class>: cubicle has no <name> equipment | `ee.jakarta.tck.persistence.core.override.joincolumn.Client#testOverrideJoinColumns` |
 | 4 | <class>: customer1 has no <name> orders | `ee.jakarta.tck.persistence.core.override.joincolumn.Client#testOverrideJoinColumns` |
@@ -139,3 +136,6 @@ have several):
 | 4 | Consumer.orders: @ManyToMany(…): RetailOrder has no @ManyToMany customers of Consumer that owns the link (…) | `ee.jakarta.tck.persistence.core.override.mapkey.Client#testOverrideMapKey` |
 | 4 | Customers.store: <class> is not an entity <name> the persistence unit | `ee.jakarta.tck.persistence.core.override.mapkey.Client#testOverrideMapKey` |
 | 4 | TheatreCompany.locations: @ManyToMany: the domain has no <name> of links between theatrecompany and theatrelocation | `ee.jakarta.tck.persistence.core.override.mapkey.Client#testOverrideMapKey` |
+| 4 | TheatreLocation.companies: @ManyToMany: the domain has no <name> of links between theatrelocation and theatrecompany | `ee.jakarta.tck.persistence.core.override.mapkey.Client#testOverrideMapKey` |
+| 4 | <class>: complaint has no <name> applicant (…) | `ee.jakarta.tck.persistence.core.override.embeddable.Client#testMetadataCompleteness` |
+| 3 | <class>: @OrderColumn of a @ManyToMany is not supported (…) | `ee.jakarta.tck.persistence.core.annotations.ordercolumn.Client1#orderColumn` |

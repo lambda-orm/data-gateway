@@ -75,6 +75,7 @@ EntityManagerFactory emf = Persistence.createEntityManagerFactory("lab");
 | `lambdaorm.gateway.view` | The view (a `view.role`) the queries run with |
 | `lambdaorm.gateway.stage` | The stage the queries run on |
 | `lambdaorm.gateway.client` | A `GatewayClient` already connected, instead of the url (in the map of `createEntityManagerFactory`) |
+| `lambdaorm.gateway.validation` | `strict` (by default) or `lenient`: a class whose entity is not in the domain of λORM is left out instead of an error at the start, and using it (a `persist`, a query of it) fails with why |
 
 A value `${env.NAME}` is the variable of the environment `NAME`. Without `persistence.xml`:
 `GatewayPersistence.createEntityManagerFactory(Map.of(GatewayPersistence.URL, "…"), Country.class, State.class)`, or
@@ -204,6 +205,11 @@ What the provider maps (field access):
   a converter of another type; warnings (`System.Logger` `io.github.lambdaorm.gateway.jpa`) for what may — a final
   class or method, a constructor that is not public nor protected, a class of the id without `equals`/`hashCode`, a
   type of Java that doesn't fit the type of the property of λORM, a primitive on a property that may be null.
+  With `lambdaorm.gateway.validation=lenient`, a class whose entity is not in the domain is not an error: it is left
+  out, and using it fails.
+- **A runtime exception of an `EntityManager` marks the active transaction for rollback** (but a
+  `LockTimeoutException`), and one of a query too (but a `NoResultException`, `NonUniqueResultException`,
+  `QueryTimeoutException` or `LockTimeoutException`), as §3.1.1 says.
 
 **Property access** (the annotations on the getters: the access of the class where its `@Id` is, or `@Access`; a getter
 with `@Access(PROPERTY)` in a class of field access): an attribute is read and written by its getter and setter (their

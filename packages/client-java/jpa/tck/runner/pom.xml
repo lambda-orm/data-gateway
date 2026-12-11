@@ -129,7 +129,7 @@
             <jakarta.persistence.jdbc.user>cts1</jakarta.persistence.jdbc.user>
             <jakarta.persistence.jdbc.password>cts1</jakarta.persistence.jdbc.password>
             <!-- key=value:… (the TCK splits them by ':'): the url by a variable, which has its ':' -->
-            <jpa.provider.implementation.specific.properties>lambdaorm.gateway.url=${env.TCK_GATEWAY_URL}:lambdaorm.gateway.apiKey=${env.TCK_API_KEY}</jpa.provider.implementation.specific.properties>
+            <jpa.provider.implementation.specific.properties>lambdaorm.gateway.url=${env.TCK_GATEWAY_URL}:lambdaorm.gateway.apiKey=${env.TCK_API_KEY}:lambdaorm.gateway.validation=lenient</jpa.provider.implementation.specific.properties>
             <persistence.second.level.caching.supported>false</persistence.second.level.caching.supported>
             <db.supports.sequence>true</db.supports.sequence>
             <jdbc.db>postgresql</jdbc.db>

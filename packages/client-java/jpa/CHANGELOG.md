@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- `lambdaorm.gateway.validation=lenient`: a class whose entity is not in the domain is left out (not an error at the
+  start), and using it fails with why; `strict`, by default, as before.
+- A runtime exception of an `EntityManager` (but a `LockTimeoutException`) or of a query (but a `NoResult`,
+  `NonUniqueResult`, `QueryTimeout` or `LockTimeout` one) marks the active transaction for rollback (§3.1.1).
 - An `@Id` on both the field and its getter: the access of the side with more annotations of mapping.
 - The state of a superclass that is not an entity, a mapped superclass nor an embeddable is not persistent (§2.11.3).
 - A `@OneToMany` without `mappedBy` nor `@JoinColumn` whose entity has no list of its name: by a table of links, the

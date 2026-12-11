@@ -1,7 +1,5 @@
 package io.github.lambdaorm.gateway.jpa;
 
-import static io.github.lambdaorm.gateway.jpa.adapter.JakartaErrors.call;
-import static io.github.lambdaorm.gateway.jpa.adapter.JakartaErrors.run;
 
 import io.github.lambdaorm.gateway.GatewayClient;
 import io.github.lambdaorm.gateway.jpa.adapter.GatewayQuery;
@@ -55,6 +53,15 @@ public final class GatewayEntityManager implements EntityManager {
 		this.transaction = new GatewayTransaction(session);
 		this.properties = new HashMap<>(factory.getProperties());
 		this.properties.putAll(properties);
+	}
+
+	/** An operation of the session: its errors as exceptions of Jakarta Persistence, which mark the transaction (§3.1.1) */
+	private <T> T call(java.util.function.Supplier<T> operation) {
+		return io.github.lambdaorm.gateway.jpa.adapter.JakartaErrors.call(session, false, operation);
+	}
+
+	private void run(Runnable operation) {
+		io.github.lambdaorm.gateway.jpa.adapter.JakartaErrors.run(session, false, operation);
 	}
 
 	/** @return the session of the core it adapts */
@@ -241,88 +248,116 @@ public final class GatewayEntityManager implements EntityManager {
 
 	@Override
 	public Query createQuery(String qlString) {
-		check();
-		return new GatewayQuery<Object>(session, qlString, null);
+		return call(() -> {
+			check();
+			return new GatewayQuery<Object>(session, qlString, null);
+		});
 	}
 
 	@Override
 	public <T> TypedQuery<T> createQuery(CriteriaQuery<T> criteriaQuery) {
-		check();
-		QueryNode.Written written = node(criteriaQuery).jpql();
-		return values(new GatewayQuery<>(session, written.text(), criteriaQuery.getResultType()), written);
+		return call(() -> {
+			check();
+			QueryNode.Written written = node(criteriaQuery).jpql();
+			return values(new GatewayQuery<>(session, written.text(), criteriaQuery.getResultType()), written);
+		});
 	}
 
 	@Override
 	public Query createQuery(@SuppressWarnings("rawtypes") CriteriaUpdate updateQuery) {
-		check();
-		QueryNode.Written written = ((WriteNode<?>) updateQuery).jpql();
-		return values(new GatewayQuery<Object>(session, written.text(), null), written);
+		return call(() -> {
+			check();
+			QueryNode.Written written = ((WriteNode<?>) updateQuery).jpql();
+			return values(new GatewayQuery<Object>(session, written.text(), null), written);
+		});
 	}
 
 	@Override
 	public Query createQuery(@SuppressWarnings("rawtypes") CriteriaDelete deleteQuery) {
-		check();
-		QueryNode.Written written = ((WriteNode<?>) deleteQuery).jpql();
-		return values(new GatewayQuery<Object>(session, written.text(), null), written);
+		return call(() -> {
+			check();
+			QueryNode.Written written = ((WriteNode<?>) deleteQuery).jpql();
+			return values(new GatewayQuery<Object>(session, written.text(), null), written);
+		});
 	}
 
 	@Override
 	public <T> TypedQuery<T> createQuery(String qlString, Class<T> resultClass) {
-		check();
-		return new GatewayQuery<>(session, qlString, resultClass);
+		return call(() -> {
+			check();
+			return new GatewayQuery<>(session, qlString, resultClass);
+		});
 	}
 
 	@Override
 	public Query createNamedQuery(String name) {
-		check();
-		NamedQueryRegistry.Named named = factory.unit().named().get(name);
-		return NamedQueryRegistry.apply(new GatewayQuery<Object>(session, named.query(), null), named);
+		return call(() -> {
+			check();
+			NamedQueryRegistry.Named named = factory.unit().named().get(name);
+			return NamedQueryRegistry.apply(new GatewayQuery<Object>(session, named.query(), null), named);
+		});
 	}
 
 	@Override
 	public <T> TypedQuery<T> createNamedQuery(String name, Class<T> resultClass) {
-		check();
-		NamedQueryRegistry.Named named = factory.unit().named().get(name);
-		return NamedQueryRegistry.apply(new GatewayQuery<>(session, named.query(), resultClass), named);
+		return call(() -> {
+			check();
+			NamedQueryRegistry.Named named = factory.unit().named().get(name);
+			return NamedQueryRegistry.apply(new GatewayQuery<>(session, named.query(), resultClass), named);
+		});
 	}
 
 	@Override
 	public Query createNativeQuery(String sqlString) {
-		check();
-		return GatewayQuery.lambda(session, sqlString, null);
+		return call(() -> {
+			check();
+			return GatewayQuery.lambda(session, sqlString, null);
+		});
 	}
 
 	@Override
 	public Query createNativeQuery(String sqlString, @SuppressWarnings("rawtypes") Class resultClass) {
-		check();
-		@SuppressWarnings("unchecked")
-		Class<Object> type = (Class<Object>) resultClass;
-		return GatewayQuery.lambda(session, sqlString, type);
+		return call(() -> {
+			check();
+			@SuppressWarnings("unchecked")
+			Class<Object> type = (Class<Object>) resultClass;
+			return GatewayQuery.lambda(session, sqlString, type);
+		});
 	}
 
 	@Override
 	public Query createNativeQuery(String sqlString, String resultSetMapping) {
-		throw new UnsupportedOperationException("@SqlResultSetMapping is not supported: a native query (of λORM) gives entities (resultClass), a Tuple, a Map, values");
+		return call(() -> {
+			throw new UnsupportedOperationException("@SqlResultSetMapping is not supported: a native query (of λORM) gives entities (resultClass), a Tuple, a Map, values");
+		});
 	}
 
 	@Override
 	public StoredProcedureQuery createNamedStoredProcedureQuery(String name) {
-		throw Unsupported.procedures();
+		return call(() -> {
+			throw Unsupported.procedures();
+		});
 	}
 
 	@Override
 	public StoredProcedureQuery createStoredProcedureQuery(String procedureName) {
-		throw Unsupported.procedures();
+		return call(() -> {
+			throw Unsupported.procedures();
+		});
 	}
 
 	@Override
 	public StoredProcedureQuery createStoredProcedureQuery(String procedureName, @SuppressWarnings("rawtypes") Class... resultClasses) {
-		throw Unsupported.procedures();
+		return call(() -> {
+			throw Unsupported.procedures();
+		});
 	}
 
 	@Override
 	public StoredProcedureQuery createStoredProcedureQuery(String procedureName, String... resultSetMappings) {
-		throw Unsupported.procedures();
+		return call(() -> {
+			throw Unsupported.procedures();
+		});
 	}
 
 	@Override

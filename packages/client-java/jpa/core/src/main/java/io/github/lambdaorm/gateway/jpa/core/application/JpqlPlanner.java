@@ -106,6 +106,7 @@ final class JpqlPlanner {
 
 	private EntityType from(Jpql.From from) {
 		EntityType type = model.byName(from.entity());
+		if (type == null && model.unassociated(from.entity()) != null) throw new PersistenceError(Kind.MODEL, model.unassociated(from.entity()));
 		if (type == null) throw error(from.entity() + " is not an entity of the persistence unit");
 		rootVariable = from.variable();
 		aliases.put(from.variable(), new Alias(type, "p", null));

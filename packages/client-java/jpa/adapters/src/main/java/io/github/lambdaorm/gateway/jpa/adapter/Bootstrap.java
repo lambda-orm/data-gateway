@@ -33,6 +33,11 @@ public final class Bootstrap {
 	public static final String BATCH_SIZE = "lambdaorm.gateway.batchSize";
 	/** the log of the queries (DEBUG of io.github.lambdaorm.gateway.jpa.query) shows their values: false by default */
 	public static final String LOG_VALUES = "lambdaorm.gateway.logValues";
+	/**
+	 * how the classes are checked against the domain of the gateway: {@code strict} (by default: any difference is an
+	 * error at the start) or {@code lenient} (a class whose entity is not in the domain is left out, and using it fails)
+	 */
+	public static final String VALIDATION = "lambdaorm.gateway.validation";
 	/** a {@link GatewayClient} already connected, instead of {@link #URL}: the factory doesn't close it */
 	public static final String CLIENT = "lambdaorm.gateway.client";
 
@@ -106,7 +111,12 @@ public final class Bootstrap {
 			Object stage = properties.get(STAGE);
 			Object view = properties.get(VIEW);
 			Scope scope = new Scope(stage == null ? null : stage.toString(), view == null ? null : view.toString());
-			SessionFactory sessions = SessionFactory.create(new ClientGateway(client), new JakartaAnnotations(classes, properties), classes, scope);
+			Object validation = properties.get(VALIDATION);
+			boolean lenient = validation != null && "lenient".equalsIgnoreCase(validation.toString().trim());
+			if (validation != null && !lenient && !"strict".equalsIgnoreCase(validation.toString().trim())) {
+				throw new PersistenceError(PersistenceError.Kind.MODEL, VALIDATION + " is strict or lenient, not " + validation);
+			}
+			SessionFactory sessions = SessionFactory.create(new ClientGateway(client), new JakartaAnnotations(classes, properties), classes, scope, lenient);
 			properties.remove(CLIENT);
 			properties.remove(API_KEY);
 			properties.remove(TOKEN);

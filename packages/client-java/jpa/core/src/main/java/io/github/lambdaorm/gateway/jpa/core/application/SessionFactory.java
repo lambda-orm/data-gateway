@@ -57,6 +57,19 @@ public final class SessionFactory {
 	 * @throws PersistenceError of kind MODEL when the classes are not the domain of the gateway
 	 */
 	public static SessionFactory create(Gateway gateway, EntityMetadata metadata, Collection<Class<?>> classes, Scope scope) {
+		return create(gateway, metadata, classes, scope, false);
+	}
+
+	/**
+	 * @param gateway the port to the gateway
+	 * @param metadata the port to the metadata of the classes
+	 * @param classes the entity classes
+	 * @param scope the stage and view of its sessions
+	 * @param lenient a class whose entity is not in the domain is left out, not an error: using it fails
+	 * @return the factory
+	 * @throws PersistenceError of kind MODEL when the classes are not the domain of the gateway
+	 */
+	public static SessionFactory create(Gateway gateway, EntityMetadata metadata, Collection<Class<?>> classes, Scope scope, boolean lenient) {
 		List<EntityDescriptor> descriptors = new ArrayList<>();
 		for (Class<?> type : classes) descriptors.add(metadata.describe(type));
 		List<io.github.lambdaorm.gateway.jpa.core.domain.DomainEntity> domain = gateway.entities();
@@ -64,7 +77,7 @@ public final class SessionFactory {
 		if (MappingResolver.needed(descriptors, domain)) {
 			descriptors = MappingResolver.resolve(descriptors, domain, gateway.mappings(scope == null ? null : scope.stage()));
 		}
-		EntityModel model = EntityModel.of(descriptors, domain);
+		EntityModel model = EntityModel.of(descriptors, domain, lenient);
 		System.Logger log = System.getLogger("io.github.lambdaorm.gateway.jpa");
 		for (String warning : model.warnings()) log.log(System.Logger.Level.WARNING, warning);
 		for (io.github.lambdaorm.gateway.jpa.core.domain.EntityType t : model.entities()) t.callbacks(metadata.callbacks(t.type()));

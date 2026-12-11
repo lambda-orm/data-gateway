@@ -138,7 +138,7 @@ public class GatewayQuery<X> implements TypedQuery<X> {
 			this.plan = null;
 			return;
 		}
-		this.plan = JakartaErrors.call(() -> session.factory().plan(text));
+		this.plan = JakartaErrors.call(session, true, () -> session.factory().plan(text));
 		if (resultClass != null && plan.kind() == QueryPlan.Kind.ENTITIES && !resultClass.isAssignableFrom(plan.root().type())) {
 			throw new IllegalArgumentException("the query gives " + plan.root().type().getSimpleName() + ", not " + resultClass.getSimpleName() + ": " + text);
 		}
@@ -166,12 +166,12 @@ public class GatewayQuery<X> implements TypedQuery<X> {
 		var fetch = GraphNode.fetch(session.factory().entityModel(), hints);
 		if (plan == null) {
 			Class<?> entity = resultClass != null && session.factory().entityModel().get(resultClass) != null ? resultClass : null;
-			return JakartaErrors.call(() -> session.nativeQuery(text, entity, values, from, most, scope));
+			return JakartaErrors.call(session, true, () -> session.nativeQuery(text, entity, values, from, most, scope));
 		}
-		List<Object> rows = JakartaErrors.call(() -> session.select(plan, values, from, most, scope, fetch));
+		List<Object> rows = JakartaErrors.call(session, true, () -> session.select(plan, values, from, most, scope, fetch));
 		Boolean increment = Unsupported.lock(lockMode);
 		if (increment != null && plan.kind() == QueryPlan.Kind.ENTITIES) {
-			for (Object e : rows) JakartaErrors.run(() -> session.lock(e, increment));
+			for (Object e : rows) JakartaErrors.run(session, true, () -> session.lock(e, increment));
 		}
 		return rows;
 	}
@@ -223,11 +223,11 @@ public class GatewayQuery<X> implements TypedQuery<X> {
 	public int executeUpdate() {
 		if (plan == null) {
 			if (!session.active()) throw new jakarta.persistence.TransactionRequiredException("executeUpdate needs a transaction");
-			List<Object> r = JakartaErrors.call(() -> session.nativeQuery(text, null, values, 0, -1, null));
+			List<Object> r = JakartaErrors.call(session, true, () -> session.nativeQuery(text, null, values, 0, -1, null));
 			Object v = r.isEmpty() ? null : r.get(0);
 			return v instanceof Number n ? n.intValue() : v instanceof List<?> l ? l.size() : v == null ? 0 : 1;
 		}
-		return JakartaErrors.call(() -> session.update(plan, values));
+		return JakartaErrors.call(session, true, () -> session.update(plan, values));
 	}
 
 	// ---- the page

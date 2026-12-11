@@ -16,6 +16,7 @@ import java.util.Map;
  */
 public final class EntityModel {
 	private final Map<Class<?>, EntityType> byType = new LinkedHashMap<>();
+	private final Map<Class<?>, Unassociated> unassociated = new LinkedHashMap<>();
 	private final List<String> warnings = new ArrayList<>();
 
 	private EntityModel() {
@@ -28,6 +29,18 @@ public final class EntityModel {
 	 * @throws PersistenceError of kind MODEL, with every problem found
 	 */
 	public static EntityModel of(Collection<EntityDescriptor> classes, Collection<DomainEntity> domain) {
+		return of(classes, domain, false);
+	}
+
+	/**
+	 * @param classes the entity classes
+	 * @param domain the entities of the domain of λORM
+	 * @param lenient a class whose entity is not in the domain is left out (not associated) instead of an error: using
+	 *        it fails, with why
+	 * @return the model
+	 * @throws PersistenceError of kind MODEL when the classes are not the domain
+	 */
+	public static EntityModel of(Collection<EntityDescriptor> classes, Collection<DomainEntity> domain, boolean lenient) {
 		Map<String, DomainEntity> entities = new LinkedHashMap<>();
 		for (DomainEntity e : domain) entities.put(e.name(), e);
 		EntityModel model = new EntityModel();
@@ -41,6 +54,11 @@ public final class EntityModel {
 		sorted.sort(java.util.Comparator.comparingInt(x -> depth(x.type())));
 		for (EntityDescriptor descriptor : sorted) {
 			EntityType parent = descriptor.name() == null ? null : model.get(descriptor.type().getSuperclass());
+			if (lenient && parent == null && descriptor.name() != null && !entities.containsKey(descriptor.name())) {
+				model.unassociated.put(descriptor.type(), new Unassociated(descriptor.name(), descriptor.type().getName() + " is not associated: the domain of the gateway has no entity "
+					+ descriptor.name() + " (lambdaorm.gateway.validation is lenient)"));
+				continue;
+			}
 			EntityType type = parent != null ? readSub(descriptor, parent, entities, errors) : read(descriptor, entities, errors);
 			if (type != null) {
 				type.entityName(descriptor.name());
@@ -108,6 +126,11 @@ public final class EntityModel {
 	 */
 	public EntityType require(Class<?> type) {
 		EntityType entity = type == null ? null : get(type);
+		if (entity == null && type != null) {
+			for (Class<?> c = type; c != null && c != Object.class; c = c.getSuperclass()) {
+				if (unassociated.containsKey(c)) throw new PersistenceError(PersistenceError.Kind.MODEL, unassociated.get(c).why());
+			}
+		}
 		if (entity == null) {
 			throw new PersistenceError(PersistenceError.Kind.ARGUMENT, (type == null ? "null" : type.getName()) + " is not an entity of the persistence unit");
 		}
@@ -173,6 +196,21 @@ public final class EntityModel {
 			if (t.type().getSimpleName().equals(entityName)) return t;
 		}
 		return null;
+	}
+
+	/**
+	 * @param entityName the name of an entity class (its {@code @Entity(name)} or its simple name)
+	 * @return why it is not associated (lenient validation), or null
+	 */
+	public String unassociated(String entityName) {
+		for (Map.Entry<Class<?>, Unassociated> e : unassociated.entrySet()) {
+			if (e.getValue().name().equals(entityName) || e.getKey().getSimpleName().equals(entityName)) return e.getValue().why();
+		}
+		return null;
+	}
+
+	/** A class left out by the lenient validation: its entity name, and why */
+	private record Unassociated(String name, String why) {
 	}
 
 	/** @return the entities */
