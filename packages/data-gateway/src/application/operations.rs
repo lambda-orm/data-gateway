@@ -512,7 +512,21 @@ impl ServedSchema {
 
     /// The domain of who calls: of its view, with the entities it may read or write
     pub fn domain(&self, ctx: &Ctx) -> GatewayResult<Value> {
-        let r = self.read(ctx)?;
+        self.domain_in(ctx, None)
+    }
+
+    /// The domain of who calls in a view it may use (`?view=` of `GET /entities`, a `view.role` or a view): the
+    /// entities and properties it has, with those its role may read or write; None, the view of the connection. A
+    /// client that works in a view (an EntityManager of JPA) reads by it what it can include.
+    pub fn domain_in(&self, ctx: &Ctx, view: Option<&str>) -> GatewayResult<Value> {
+        let r = match view {
+            None => self.read(ctx)?,
+            Some(view) => {
+                let r = self.resolve(ctx, Some(&json!({ "view": view })))?;
+                r.require(ctx, "read")?;
+                r
+            }
+        };
         let mut domain = json_of(&r.orm.state().get_schema_domain(Self::view_of(&r))?)?;
         if let Some(Value::Array(entities)) = domain.get_mut("entities") {
             entities.retain(|e| Self::visible(&r.scope, e));
@@ -544,15 +558,25 @@ impl ServedSchema {
     }
 
     pub fn entities(&self, ctx: &Ctx) -> GatewayResult<Value> {
+        self.entities_in(ctx, None)
+    }
+
+    /// The entities of the domain of a view (`domain_in`)
+    pub fn entities_in(&self, ctx: &Ctx, view: Option<&str>) -> GatewayResult<Value> {
         Ok(self
-            .domain(ctx)?
+            .domain_in(ctx, view)?
             .get("entities")
             .cloned()
             .unwrap_or(Value::Array(vec![])))
     }
 
     pub fn entity(&self, ctx: &Ctx, name: &str) -> GatewayResult<Value> {
-        let entities = self.entities(ctx)?;
+        self.entity_in(ctx, name, None)
+    }
+
+    /// An entity of the domain of a view (`domain_in`)
+    pub fn entity_in(&self, ctx: &Ctx, name: &str, view: Option<&str>) -> GatewayResult<Value> {
+        let entities = self.entities_in(ctx, view)?;
         entities
             .as_array()
             .and_then(|all| all.iter().find(|e| e.get("name").and_then(Value::as_str) == Some(name)))

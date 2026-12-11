@@ -2,6 +2,48 @@
 
 ## Unreleased
 
+- The fields and the constructor of the entities by method handles (a private lookup in the class), not by
+  `Field.get`/`set`: faster, and what the module system expects. On the module path the packages of the entities are
+  open to `io.github.lambdaorm.gateway.jpa.core` (the module that reads them); a final field still works.
+- Tested on Java 17, 21 and 25 (`scripts/test-jdks.sh`).
+- Composite ids: an `@EmbeddedId`, or several `@Id` with an `@IdClass`; the persistence context knows an entity by the
+  values of its primary key, and `find`, the script of the commit and the relations take keys of several properties
+  (the `keys` of a relation of λORM).
+- Embedded values (`@Embedded`, `@Embeddable`, records too), flattened into properties: their `@AttributeOverride`,
+  else the prefix and the name (`addressStreet`) or the name, the one the domain has.
+- Converters: `@Convert` and `@Converter(autoApply = true)`.
+- `@GeneratedValue`: `UUID` (and `AUTO` of a `UUID`) given by the provider at `persist`; `SEQUENCE`, `TABLE` and `AUTO`
+  are the `autoIncrement` of λORM, as `IDENTITY`.
+- When a list is read, the relation to one of its entities back to the owner points to it (the inverse side).
+- `@ManyToMany` on the entity of links of the domain (`@JoinTable(name)` names it when there are several): read with
+  its links, written by the side without `mappedBy` (its links inserted after both sides, deleted by their rows, or by
+  the key of a removed entity).
+- `@ElementCollection` of basic values or of an embeddable: a child entity of λORM, read with its entity, its rows
+  replaced in the script when the values change.
+- `@OrderBy` (in memory, when a collection is read) and `@OrderColumn` (the position in a property of the child).
+- Inheritance: `SINGLE_TABLE` (the entity of the subclass or of the root, a discriminator) and `JOINED` (a child entity
+  per subclass, a row per entity in the script); polymorphic reads, the context by the root.
+- `@Version`: checked and increased in the script of the commit; a write that writes no row fails with an
+  `OptimisticLockException` (the cause of the `RollbackException`), versioned or not. The lock modes `OPTIMISTIC` and
+  `OPTIMISTIC_FORCE_INCREMENT` (`READ`, `WRITE`) in `lock`, `find` and `refresh`.
+- Callbacks and `@EntityListeners` in the order and at the moments of the specification; Bean Validation, optional
+  (`jakarta.validation` provided), its modes and groups.
+- The errors as the exceptions of JPA: `EntityExistsException` (a duplicate of the primary key), `QueryTimeoutException`,
+  `PersistenceException` with the `GatewayException` as their cause; a read that fails marks the transaction for
+  rollback; the class of an error of the script read from the text of the source.
+- Views: an EntityManager in a view leaves out of its includes the relations to entities the view doesn't have (the
+  domain of the view, from the gateway).
+- `refresh` with a cascade REFRESH both ways reads each entity once (it went round forever), and in a cascade only the
+  entities read; what an insert gives (the defaults of the schema) fills what the entity left null.
+- Checks at the start: the rules of JPA (errors and warnings) and the types and nullability against the domain of λORM
+  (warnings, by `System.Logger`).
+- The script of the commit ends with `result = [...]; result` (a line that starts with `[` after an `if` is read as an
+  index).
+- The Metamodel (`getMetamodel()`): entities, mapped superclasses, embeddables and their attributes, one
+  implementation for 3.1 and 3.2 (`entity(String)`); the static metamodel filled.
+
+## 0.1.0 (2026-12-11)
+
 - The first version (phase J1 of `docs/pending/JPA_PLAN.md`): a `PersistenceProvider` of JPA 3.1 on the λORM Data
   Gateway, with its `EntityManagerFactory` (from `persistence.xml` or `GatewayPersistence`), the entity classes checked
   against the domain of the gateway, `find` with the relations `EAGER`, `persist`, `merge`, `remove`, `refresh`,

@@ -1,9 +1,13 @@
 # Changelog
 
-## Unreleased
+## 0.5.0 (2026-12-11)
 
-- `dgw build --namespace`: the package or namespace of the code of go, csharp, java and kotlin. `--jpa`: the
-  classes of java and kotlin with the annotations of JPA, for the provider `data-gateway-jpa`.
+On the Go client 0.9.0 and data-gateway 9.4.0.
+
+- `dgw build -l go|csharp|java|kotlin`: the model of the domain and a repository per entity for the clients of Go,
+  C#, Java and Kotlin (data-gateway 9.3.0). `--namespace`: their package or namespace.
+- `dgw build -l java --jpa` (and `-l kotlin`): the classes with the annotations of JPA, for the providers
+  `data-gateway-jpa-3.1` and `data-gateway-jpa-3.2`.
 
 ## 0.4.1 (2026-12-10)
 

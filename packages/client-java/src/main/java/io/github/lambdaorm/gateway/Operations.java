@@ -43,6 +43,12 @@ final class Operations {
 		return text == null ? "" : text;
 	}
 
+	/** The query of the view of the domain to read ({@code ?view=…}), or nothing */
+	private static String view(ObjectNode a) {
+		String view = Json.text(a, "view");
+		return view == null ? "" : "?view=" + enc(view);
+	}
+
 	/** A segment of a path, or a value of a query: everything but the unreserved characters escaped */
 	private static String enc(String text) {
 		return URLEncoder.encode(text, StandardCharsets.UTF_8).replace("+", "%20");
@@ -72,8 +78,8 @@ final class Operations {
 			case "schema" -> get("/schema");
 			case "schemaVersion" -> get("/schema/version");
 			case "domain" -> get("/domain");
-			case "entities" -> get("/entities");
-			case "entity" -> get("/entities/" + enc(s(a, "entity")));
+			case "entities" -> get("/entities" + view(a));
+			case "entity" -> get("/entities/" + enc(s(a, "entity")) + view(a));
 			case "search" -> get("/search?q=" + queryValue(s(a, "text")));
 			case "describe" -> {
 				List<String> names = new ArrayList<>();
@@ -141,8 +147,8 @@ final class Operations {
 			case "schema" -> fixed("schema.schema");
 			case "schemaVersion" -> fixed("schema.version");
 			case "domain" -> fixed("schema.domain");
-			case "entities" -> fixed("schema.entities");
-			case "entity" -> with("schema.entity", a, "entity");
+			case "entities" -> with("schema.entities", a, "view");
+			case "entity" -> with("schema.entity", a, "entity", "view");
 			case "search" -> with("schema.search", a, "text");
 			case "describe" -> with("schema.describe", a, "entities");
 			case "enums" -> fixed("schema.enums");

@@ -25,11 +25,16 @@ public final class PersistenceError extends RuntimeException {
 		/** what the gateway answered: an error of the query, of the source… */
 		GATEWAY,
 		/** what is not there (yet) */
-		UNSUPPORTED
+		UNSUPPORTED,
+		/** another transaction changed or deleted an entity since it was read (its version, or its row) */
+		OPTIMISTIC_LOCK
 	}
 
 	private final Kind kind;
 	private final int status;
+	private String name;
+	private String code;
+	private transient Object entity;
 
 	/**
 	 * @param kind the kind
@@ -59,5 +64,50 @@ public final class PersistenceError extends RuntimeException {
 	/** @return for GATEWAY, the status of the answer of the gateway; else 0 */
 	public int status() {
 		return status;
+	}
+
+	/** @return for GATEWAY: the name of the error the gateway answered ({@code OptimisticLockError}…), or null */
+	public String name() {
+		return name;
+	}
+
+	/**
+	 * @param name the name of the error the gateway answered
+	 * @return this error
+	 */
+	public PersistenceError name(String name) {
+		this.name = name;
+		return this;
+	}
+
+	/**
+	 * @return for GATEWAY: the class of the error ({@code unique}, {@code foreign_key}, {@code not_null}, {@code check},
+	 *     {@code timeout}, {@code forbidden}…), or null
+	 */
+	public String code() {
+		return code;
+	}
+
+	/**
+	 * @param code the class of the error
+	 * @return this error
+	 */
+	public PersistenceError code(String code) {
+		this.code = code;
+		return this;
+	}
+
+	/** @return for OPTIMISTIC_LOCK: the entity, or null */
+	public Object entity() {
+		return entity;
+	}
+
+	/**
+	 * @param entity the entity of the error
+	 * @return this error
+	 */
+	public PersistenceError entity(Object entity) {
+		this.entity = entity;
+		return this;
 	}
 }

@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- The program of e2e.sh: the provider of JPA (3.1 or 3.2, -Djpa) as an application uses it, from the repository of
+     Maven where npm test installs it (-Dprovider: its version) -->
+<project xmlns="http://maven.apache.org/POM/4.0.0">
+  <modelVersion>4.0.0</modelVersion>
+  <groupId>e2e</groupId>
+  <artifactId>data-gateway-jpa-e2e</artifactId>
+  <version>1.0</version>
+  <properties>
+    <maven.compiler.release>17</maven.compiler.release>
+    <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+    <exec.mainClass>e2e.Main</exec.mainClass>
+    <jpa>3.1</jpa>
+    <provider>0.1.0</provider>
+  </properties>
+  <dependencies>
+    <dependency>
+      <groupId>io.github.lambda-orm</groupId>
+      <artifactId>data-gateway-jpa-${jpa}</artifactId>
+      <version>${provider}</version>
+    </dependency>
+    <!-- Bean Validation: its provider and EL -->
+    <dependency>
+      <groupId>org.hibernate.validator</groupId>
+      <artifactId>hibernate-validator</artifactId>
+      <version>8.0.1.Final</version>
+    </dependency>
+    <dependency>
+      <groupId>org.glassfish.expressly</groupId>
+      <artifactId>expressly</artifactId>
+      <version>5.0.0</version>
+    </dependency>
+  </dependencies>
+  <build>
+    <plugins>
+      <plugin>
+        <groupId>org.codehaus.mojo</groupId>
+        <artifactId>exec-maven-plugin</artifactId>
+        <version>3.5.0</version>
+      </plugin>
+    </plugins>
+  </build>
+</project>

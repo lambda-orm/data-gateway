@@ -1,5 +1,9 @@
 # Plan: una implementación de JPA sobre la Data Gateway
 
+> **Superado (2026-12-11)**: el plan vigente es [`JPA/CLIENT_JAVA_JPA_ANALISYS.md`](./JPA/CLIENT_JAVA_JPA_ANALISYS.md)
+> (fases en su §13) y la deuda técnica en [`JPA/CLIENT_JAVA_JPA_TECHNICAL_DEBT.md`](./JPA/CLIENT_JAVA_JPA_TECHNICAL_DEBT.md).
+> De este documento sigue valiendo el §7 (lo hecho en J1); sus fases (§5) y decisiones (§6) ya no.
+
 > 2026-12-11. Pedido del usuario: ver cómo hacer una implementación de JPA para el cliente de Java (y Kotlin). Este
 > documento es el análisis y la propuesta. Decidido por el usuario: el camino A, en un **módulo aparte dentro de
 > `packages/client-java`** (`jpa/`), con **arquitectura limpia y adapters**, para **Java 21 y 25** (dos versiones si

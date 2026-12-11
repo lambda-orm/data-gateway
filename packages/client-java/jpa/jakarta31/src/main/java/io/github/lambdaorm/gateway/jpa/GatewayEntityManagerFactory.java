@@ -4,6 +4,7 @@ import static io.github.lambdaorm.gateway.jpa.adapter.JakartaErrors.call;
 
 import io.github.lambdaorm.gateway.GatewayClient;
 import io.github.lambdaorm.gateway.jpa.adapter.Bootstrap;
+import io.github.lambdaorm.gateway.jpa.adapter.GatewayMetamodel;
 import io.github.lambdaorm.gateway.jpa.adapter.Unsupported;
 import io.github.lambdaorm.gateway.jpa.core.application.SessionFactory;
 import jakarta.persistence.Cache;
@@ -26,9 +27,11 @@ import java.util.Map;
  */
 public final class GatewayEntityManagerFactory implements EntityManagerFactory {
 	private final Bootstrap.Unit unit;
+	private final GatewayMetamodel metamodel;
 
 	GatewayEntityManagerFactory(Bootstrap.Unit unit) {
 		this.unit = unit;
+		this.metamodel = unit.metamodel(GatewayMetamodel::new);
 	}
 
 	Bootstrap.Unit unit() {
@@ -79,7 +82,8 @@ public final class GatewayEntityManagerFactory implements EntityManagerFactory {
 
 	@Override
 	public Metamodel getMetamodel() {
-		throw Unsupported.notYet("the Metamodel");
+		check();
+		return metamodel;
 	}
 
 	@Override

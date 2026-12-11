@@ -40,6 +40,14 @@ public final class SchemaOperations {
 	}
 
 	/**
+	 * @param view a view the credential may use ({@code view.role}), or null: the one of the connection
+	 * @return the entities of the domain of the view: those it has, with the properties it shows (gateway ≥ 9.5)
+	 */
+	public List<ObjectNode> entities(String view) {
+		return c.call("entities", view == null ? GatewayClient.args() : GatewayClient.args("view", view), OBJECTS);
+	}
+
+	/**
 	 * @param entity its name
 	 * @return an entity of the domain
 	 */

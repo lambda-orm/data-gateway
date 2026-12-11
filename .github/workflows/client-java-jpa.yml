@@ -1,0 +1,38 @@
+name: Java client and JPA
+# A push or a pull request that changes packages/client-java: the tests of the client and of the providers of JPA on
+# Java 17, 21 and 25 (jpa/scripts/test-jdks.sh), and the end-to-end test of JPA (jpa/e2e/e2e.sh: PostgreSQL and the
+# gateway published, 3.1 on Java 21 and 3.2 on Java 25; the parts that need a newer gateway are skipped). Maven runs
+# in Docker (MVN_IN_DOCKER), with one repository for every step.
+on:
+  push:
+    branches: [develop, main]
+    paths: [packages/client-java/**, .github/workflows/client-java-jpa.yml]
+  pull_request:
+    branches: [develop, main]
+    paths: [packages/client-java/**, .github/workflows/client-java-jpa.yml]
+  workflow_dispatch:
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  jpa:
+    name: JDK 17, 21, 25 and end to end
+    runs-on: ubuntu-latest
+    env:
+      MVN_IN_DOCKER: "1"
+    steps:
+      - uses: actions/checkout@v7
+      # the repository of Maven of scripts/mvn.sh in Docker: downloaded only when a pom changes
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/lambdaorm-data-gateway/maven
+          key: maven-jpa-${{ runner.os }}-${{ hashFiles('packages/client-java/**/pom.xml') }}
+          restore-keys: maven-jpa-${{ runner.os }}-
+      - name: The client and the providers on Java 17, 21 and 25
+        working-directory: packages/client-java
+        run: npm run test:jdks
+      - name: End to end (PostgreSQL and the gateway)
+        working-directory: packages/client-java
+        run: npm run test:e2e

@@ -88,13 +88,17 @@ public final class GatewayEntityManager implements EntityManager {
 	@Override
 	public <T> T find(Class<T> entityClass, Object primaryKey, LockModeType lockMode) {
 		Unsupported.lock(lockMode);
-		return find(entityClass, primaryKey);
+		T found = find(entityClass, primaryKey);
+		optimistic(found, lockMode);
+		return found;
 	}
 
 	@Override
 	public <T> T find(Class<T> entityClass, Object primaryKey, LockModeType lockMode, Map<String, Object> properties) {
 		Unsupported.lock(lockMode);
-		return find(entityClass, primaryKey);
+		T found = find(entityClass, primaryKey);
+		optimistic(found, lockMode);
+		return found;
 	}
 
 	@Override
@@ -118,12 +122,14 @@ public final class GatewayEntityManager implements EntityManager {
 	public void refresh(Object entity, LockModeType lockMode) {
 		Unsupported.lock(lockMode);
 		refresh(entity);
+		optimistic(entity, lockMode);
 	}
 
 	@Override
 	public void refresh(Object entity, LockModeType lockMode, Map<String, Object> properties) {
 		Unsupported.lock(lockMode);
 		refresh(entity);
+		optimistic(entity, lockMode);
 	}
 
 	@Override
@@ -191,6 +197,13 @@ public final class GatewayEntityManager implements EntityManager {
 	public void lock(Object entity, LockModeType lockMode) {
 		contains(entity);
 		Unsupported.lock(lockMode);
+		optimistic(entity, lockMode);
+	}
+
+	/** An optimistic lock on an entity (null: none): its version checked, or increased, at the commit */
+	private void optimistic(Object entity, LockModeType lockMode) {
+		Boolean increment = Unsupported.lock(lockMode);
+		if (entity != null && increment != null) run(() -> session.lock(entity, increment));
 	}
 
 	@Override
@@ -201,7 +214,11 @@ public final class GatewayEntityManager implements EntityManager {
 	@Override
 	public LockModeType getLockMode(Object entity) {
 		contains(entity);
-		return LockModeType.NONE;
+		return switch (call(() -> session.lockOf(entity))) {
+			case 1 -> LockModeType.OPTIMISTIC;
+			case 2 -> LockModeType.OPTIMISTIC_FORCE_INCREMENT;
+			default -> LockModeType.NONE;
+		};
 	}
 
 	@Override
@@ -320,7 +337,7 @@ public final class GatewayEntityManager implements EntityManager {
 
 	@Override
 	public Metamodel getMetamodel() {
-		throw Unsupported.notYet("the Metamodel");
+		return factory.getMetamodel();
 	}
 
 	@Override

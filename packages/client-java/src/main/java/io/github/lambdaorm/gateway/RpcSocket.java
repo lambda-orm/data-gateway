@@ -14,6 +14,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Consumer;
 
 /**
@@ -26,6 +27,9 @@ final class RpcSocket implements WebSocket.Listener {
 	private final Map<String, List<Consumer<JsonNode>>> listeners = new ConcurrentHashMap<>();
 	private final AtomicLong next = new AtomicLong();
 	private final StringBuilder partial = new StringBuilder();
+	// locks, not synchronized: a virtual thread waiting on one does not pin its carrier (Java 21)
+	private final ReentrantLock reading = new ReentrantLock();
+	private final ReentrantLock writing = new ReentrantLock();
 	private final CompletableFuture<Void> done = new CompletableFuture<>();
 	private volatile boolean closed;
 	private volatile WebSocket socket;
@@ -55,12 +59,15 @@ final class RpcSocket implements WebSocket.Listener {
 	@Override
 	public CompletionStage<?> onText(WebSocket webSocket, CharSequence data, boolean last) {
 		String text = null;
-		synchronized (partial) {
+		reading.lock();
+		try {
 			partial.append(data);
 			if (last) {
 				text = partial.toString();
 				partial.setLength(0);
 			}
+		} finally {
+			reading.unlock();
 		}
 		if (text != null) receive(text);
 		webSocket.request(1);
@@ -103,10 +110,13 @@ final class RpcSocket implements WebSocket.Listener {
 
 	/** Sends a text: one at a time (a WebSocket of java.net.http takes a send only when the previous one ended) */
 	private CompletableFuture<WebSocket> send(ObjectNode message) {
-		synchronized (this) {
+		writing.lock();
+		try {
 			WebSocket ws = socket;
 			sending = sending.handle((r, e) -> null).thenCompose(x -> ws.sendText(message.toString(), true));
 			return sending;
+		} finally {
+			writing.unlock();
 		}
 	}
 

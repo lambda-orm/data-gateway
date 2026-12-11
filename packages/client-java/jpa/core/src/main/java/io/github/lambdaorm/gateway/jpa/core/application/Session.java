@@ -7,6 +7,7 @@ import io.github.lambdaorm.gateway.jpa.core.application.PersistenceContext.Manag
 import io.github.lambdaorm.gateway.jpa.core.application.PersistenceContext.State;
 import io.github.lambdaorm.gateway.jpa.core.application.port.Gateway;
 import io.github.lambdaorm.gateway.jpa.core.domain.Attribute;
+import io.github.lambdaorm.gateway.jpa.core.domain.Callback.Event;
 import io.github.lambdaorm.gateway.jpa.core.domain.Cascade;
 import io.github.lambdaorm.gateway.jpa.core.domain.EntityModel;
 import io.github.lambdaorm.gateway.jpa.core.domain.EntityType;
@@ -18,7 +19,9 @@ import io.github.lambdaorm.gateway.jpa.core.domain.Values;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.IdentityHashMap;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -82,7 +85,7 @@ public final class Session {
 	public <T> List<T> query(Class<T> type, String query, Map<String, ?> data) {
 		check();
 		EntityType entity = model.require(type);
-		JsonNode result = gateway.query(query, data == null ? Map.of() : data, scope);
+		JsonNode result = read(query, data == null ? Map.of() : data, scope);
 		List<T> list = new ArrayList<>();
 		if (result == null || !result.isArray()) return list;
 		for (JsonNode row : result) list.add(type.cast(load(entity, row, false)));
@@ -94,29 +97,124 @@ public final class Session {
 	 * @return the query of λORM that reads it by its id (the variable {@code key}), with its relations EAGER
 	 */
 	public static String findQuery(EntityType type) {
-		String include = include(type, new LinkedHashSet<>(List.of(type)), 0);
-		return type.name() + ".filter(p => p." + type.id().name() + " == key)" + (include.isEmpty() ? "" : ".include(p => " + include + ")");
+		return findQuery(type, entity -> true);
+	}
+
+	/**
+	 * @param type an entity
+	 * @param has the entities of the domain of the view the session works in (its include leaves the others out)
+	 * @return the query of λORM that reads it by its id
+	 */
+	static String findQuery(EntityType type, java.util.function.Predicate<String> has) {
+		String include = include(type, new LinkedHashSet<>(List.of(type)), 0, has);
+		return type.name() + ".filter(p => " + keyFilter(type) + ")" + (include.isEmpty() ? "" : ".include(p => " + include + ")");
+	}
+
+	/** The filter by the key: {@code p.id == key}, or {@code p.a == key0 && p.b == key1} for a composite one */
+	private static String keyFilter(EntityType type) {
+		List<Attribute> ids = type.ids();
+		if (ids.size() == 1) return "p." + ids.get(0).name() + " == key";
+		List<String> parts = new ArrayList<>();
+		for (int i = 0; i < ids.size(); i++) parts.add("p." + ids.get(i).name() + " == key" + i);
+		return String.join(" && ", parts);
+	}
+
+	/** The variables of the filter by the key */
+	private static Map<String, Object> keyData(JsonNode key) {
+		if (key.size() == 1) return Map.of("key", key.get(0));
+		Map<String, Object> data = new LinkedHashMap<>();
+		for (int i = 0; i < key.size(); i++) data.put("key" + i, key.get(i));
+		return data;
 	}
 
 	/** The include of the relations EAGER of an entity, and theirs, without going back to an entity of the path */
-	private static String include(EntityType type, Set<EntityType> path, int depth) {
-		String v = depth == 0 ? "p" : "p" + depth;
-		List<String> items = new ArrayList<>();
-		for (Relation r : type.relations()) {
-			if (!r.eager() || r.target() == null || path.contains(r.target())) continue;
-			Set<EntityType> next = new LinkedHashSet<>(path);
-			next.add(r.target());
-			String inner = include(r.target(), next, depth + 1);
-			items.add(v + "." + r.name() + (inner.isEmpty() ? "" : ".include(p" + (depth + 1) + " => " + inner + ")"));
+	private static String include(EntityType type, Set<EntityType> path, int depth, java.util.function.Predicate<String> has) {
+		// the relations of the class, of those above it and of its subclasses (a row may be of any of them), each in the
+		// entity it is in: the root, or a child entity of JOINED
+		Node top = new Node(depth);
+		List<EntityType> classes = new ArrayList<>();
+		for (EntityType t = type.superType(); t != null; t = t.superType()) classes.add(t);
+		classes.addAll(type.subtree());
+		for (EntityType t : classes) {
+			Node node = top;
+			boolean in = true;
+			for (EntityType.Part part : t.parts()) {
+				// a child entity of JOINED the view doesn't have: its class can't be read there
+				if (!has.test(part.entity())) in = false;
+				if (in) node = node.children.computeIfAbsent(part.list(), k -> new Node(0));
+			}
+			if (!in) continue;
+			for (Relation r : t.declared()) {
+				if (!inView(r, has)) continue;
+				if (r.eager() && (!r.ofEntities() || r.target() != null && !path.contains(r.target()))) node.relations.add(r);
+			}
 		}
-		if (items.isEmpty()) return "";
-		return items.size() == 1 ? items.get(0) : "[" + String.join(", ", items) + "]";
+		return top.render(path, has);
+	}
+
+	/** The entities of λORM a relation reads are in the view */
+	private static boolean inView(Relation r, java.util.function.Predicate<String> has) {
+		if (r.elements() != null) return has.test(r.elements().entity());
+		if (r.target() == null) return true;
+		if (r.link() != null && !has.test(r.link().entity())) return false;
+		return has.test(r.target().name());
+	}
+
+	/** A level of an include: the relations of an entity, and its child entities of JOINED */
+	private static final class Node {
+		int depth;
+		final List<Relation> relations = new ArrayList<>();
+		final Map<String, Node> children = new LinkedHashMap<>();
+
+		Node(int depth) {
+			this.depth = depth;
+		}
+
+		String render(Set<EntityType> path, java.util.function.Predicate<String> has) {
+			String v = depth == 0 ? "p" : "p" + depth;
+			List<String> items = new ArrayList<>();
+			for (Relation r : relations) {
+				String item = relationInclude(r, path, this, has);
+				if (item != null) items.add(item);
+			}
+			for (Map.Entry<String, Node> child : children.entrySet()) {
+				Node c = child.getValue();
+				c.depth = depth + 1;
+				String inner = c.render(path, has);
+				items.add(v + "." + child.getKey() + (inner.isEmpty() ? "" : ".include(p" + c.depth + " => " + inner + ")"));
+			}
+			if (items.isEmpty()) return "";
+			return items.size() == 1 ? items.get(0) : "[" + String.join(", ", items) + "]";
+		}
+	}
+
+	/** The include of a relation read with its entity (EAGER), at the level of a node; null when it is not read */
+	private static String relationInclude(Relation r, Set<EntityType> path, Node node, java.util.function.Predicate<String> has) {
+		int depth = node.depth;
+		String v = depth == 0 ? "p" : "p" + depth;
+		if (!r.eager()) return null;
+		if (!r.ofEntities()) return v + "." + r.name();
+		if (r.target() == null || path.contains(r.target())) return null;
+		Set<EntityType> next = new LinkedHashSet<>(path);
+		next.add(r.target());
+		if (r.link() != null) {
+			// a many-to-many: its links, and the entity of each
+			String w = "p" + (depth + 1);
+			String inner = include(r.target(), next, depth + 2, has);
+			return v + "." + r.link().list() + ".include(" + w + " => " + w + "." + r.link().to()
+				+ (inner.isEmpty() ? "" : ".include(p" + (depth + 2) + " => " + inner + ")") + ")";
+		}
+		String inner = include(r.target(), next, depth + 1, has);
+		return v + "." + r.name() + (inner.isEmpty() ? "" : ".include(p" + (depth + 1) + " => " + inner + ")");
 	}
 
 	/** An entity of a row: the one of the context when it is there, else a new one, managed, with the relations of the row */
-	private Object load(EntityType type, JsonNode row, boolean overwrite) {
-		Object id = Values.fromJson(row.get(type.id().name()), type.id().field().getType());
-		Managed m = context.find(type, id);
+	private Object load(EntityType declared, JsonNode read, boolean overwrite) {
+		EntityType type = concrete(declared, read);
+		JsonNode row = flatten(type, read);
+		JsonNode key = type.keyOfRow(row);
+		if (key == null) throw new PersistenceError(Kind.GATEWAY, "a row of " + type.name() + " without its key: " + row);
+		Managed m = context.find(type.root(), key);
 		if (m != null && (m.state == State.REMOVED || !overwrite)) return m.entity;
 		Object entity = m != null ? m.entity : type.newInstance();
 		if (m == null) m = context.add(type, entity, State.MANAGED);
@@ -124,13 +222,33 @@ public final class Session {
 			if (row.has(a.name())) a.set(entity, row.get(a.name()));
 		}
 		for (Relation r : type.relations()) {
+			if (r.link() != null) {
+				if (row.has(r.link().list())) loadLinks(m, r, row.get(r.link().list()));
+				continue;
+			}
+			if (!r.ofEntities()) {
+				if (row.has(r.name())) loadElements(m, r, row.get(r.name()));
+				continue;
+			}
 			if (!row.has(r.name())) continue;
 			JsonNode value = row.get(r.name());
 			if (r.many()) {
 				List<Object> items = new ArrayList<>();
 				if (value != null && value.isArray()) {
-					for (JsonNode item : value) items.add(load(r.target(), item, false));
+					for (JsonNode item : value) {
+						Object child = load(r.target(), item, false);
+						items.add(child);
+						// the relation of the child back to this one: this one (as JPA providers do with the inverse side)
+						Relation back = r.inverse();
+						Managed c = context.of(child);
+						if (back != null && c != null && !c.loaded.contains(back.name())) {
+							back.set(child, entity);
+							c.loaded.add(back.name());
+						}
+					}
 				}
+				if (r.orderColumn() != null) items.sort(java.util.Comparator.comparingLong(x -> position(context.of(x), r.orderColumn())));
+				items = r.ordered(items);
 				r.set(entity, r.collection(items));
 			} else {
 				r.set(entity, value == null || value.isNull() ? null : load(r.target(), value, false));
@@ -143,7 +261,144 @@ public final class Session {
 		});
 		m.row = properties;
 		context.settle(m, Map.of());
+		fire(type, Event.POST_LOAD, entity);
 		return entity;
+	}
+
+	/**
+	 * The class of a row of a type: the one of its discriminator; for {@code JOINED} without one, the deepest subclass
+	 * whose child entities the row has; else the type.
+	 */
+	private static EntityType concrete(EntityType type, JsonNode row) {
+		String discriminator = type.discriminator();
+		if (discriminator != null && row.hasNonNull(discriminator)) {
+			EntityType t = type.byDiscriminator(row.get(discriminator).asText());
+			if (t != null && type.type().isAssignableFrom(t.type())) return t;
+		}
+		if (type.inheritance() == EntityType.Inheritance.JOINED) {
+			for (EntityType sub : type.subTypes()) {
+				if (part(sub, row) != null) return concrete(sub, row);
+			}
+		}
+		return type;
+	}
+
+	/** The row of the last child entity of a {@code JOINED} class in a row of its root, or null when it is not there */
+	private static JsonNode part(EntityType type, JsonNode row) {
+		JsonNode node = row;
+		for (EntityType.Part part : type.parts()) {
+			JsonNode next = node.get(part.list());
+			if (next != null && next.isArray()) next = next.isEmpty() ? null : next.get(0);
+			if (next == null || !next.isObject()) return null;
+			node = next;
+		}
+		return node;
+	}
+
+	/** A row of a {@code JOINED} class: the one of its root with the properties of each child entity on the way */
+	private static JsonNode flatten(EntityType type, JsonNode row) {
+		if (type.parts().isEmpty() || !row.isObject()) return row;
+		ObjectNode flat = ((ObjectNode) row).deepCopy();
+		JsonNode node = row;
+		for (EntityType.Part part : type.parts()) {
+			flat.remove(part.list());
+			JsonNode next = node.get(part.list());
+			if (next != null && next.isArray()) next = next.isEmpty() ? null : next.get(0);
+			if (next == null || !next.isObject()) break;
+			next.fields().forEachRemaining(e -> {
+				if (!flat.has(e.getKey()) || part.properties().contains(e.getKey())) flat.set(e.getKey(), e.getValue());
+			});
+			node = next;
+		}
+		return flat;
+	}
+
+	/** The position an entity of a list keeps in its row ({@code @OrderColumn}); the last when it has none */
+	private static long position(Managed m, String column) {
+		JsonNode v = m == null || m.row == null ? null : m.row.get(column);
+		return v == null || !v.canConvertToLong() ? Long.MAX_VALUE : v.asLong();
+	}
+
+	/**
+	 * A read of the gateway: when it fails in a transaction, the transaction is marked for rollback (as the
+	 * specification says of a PersistenceException), unless it is a timeout
+	 */
+	private JsonNode read(String query, Map<String, ?> data, Scope scope) {
+		try {
+			return gateway.query(query, data, scope);
+		} catch (PersistenceError e) {
+			if (active && !"timeout".equals(e.code())) rollbackOnly = true;
+			throw e;
+		}
+	}
+
+	/** Runs the callbacks of an event on an entity; when one fails, the transaction is marked for rollback */
+	private void fire(EntityType type, Event event, Object entity) {
+		try {
+			type.fire(event, entity);
+		} catch (RuntimeException e) {
+			if (active) rollbackOnly = true;
+			throw e;
+		}
+	}
+
+	/** A collection of values read: the value of each row of its child entity */
+	private void loadElements(Managed m, Relation r, JsonNode rows) {
+		Relation.Elements e = r.elements();
+		List<Object> items = new ArrayList<>();
+		if (rows != null && rows.isArray()) {
+			List<JsonNode> list = new ArrayList<>();
+			rows.forEach(list::add);
+			if (r.orderColumn() != null) list.sort(java.util.Comparator.comparingLong(x -> x.path(r.orderColumn()).asLong(Long.MAX_VALUE)));
+			for (JsonNode row : list) {
+				if (e.property() != null) {
+					items.add(e.value().fromJson(row.get(e.property())));
+				} else {
+					Object value = e.embeddable().empty();
+					for (Attribute a : e.fields()) value = e.embeddable().with(value, a.root(), a.value().fromJson(row.get(a.name())));
+					items.add(value);
+				}
+			}
+		}
+		r.set(m.entity, r.collection(r.ordered(items)));
+		m.elements.put(r.name(), elementsJson(r, m.entity));
+		m.loaded.add(r.name());
+	}
+
+	/** The values of a collection of values of an entity, as JSON */
+	private static List<JsonNode> elementsJson(Relation r, Object entity) {
+		Relation.Elements e = r.elements();
+		List<JsonNode> values = new ArrayList<>();
+		for (Object item : r.targets(entity)) {
+			if (e.property() != null) {
+				values.add(e.value().toJson(item));
+			} else {
+				ObjectNode row = Values.object();
+				for (Attribute a : e.fields()) row.set(a.name(), item == null ? com.fasterxml.jackson.databind.node.NullNode.getInstance() : a.json(item));
+				values.add(row);
+			}
+		}
+		return values;
+	}
+
+	/** A many-to-many read: the entities of its links, and the row of each link */
+	private void loadLinks(Managed m, Relation r, JsonNode links) {
+		List<Object> items = new ArrayList<>();
+		Map<Object, ObjectNode> rows = new IdentityHashMap<>();
+		if (links != null && links.isArray()) {
+			for (JsonNode link : links) {
+				JsonNode other = link.get(r.link().to());
+				if (other == null || other.isNull()) continue;
+				Object target = load(r.target(), other, false);
+				items.add(target);
+				ObjectNode row = link.deepCopy();
+				row.remove(r.link().to());
+				rows.put(target, row);
+			}
+		}
+		r.set(m.entity, r.collection(r.ordered(items)));
+		m.links.put(r.name(), rows);
+		m.loaded.add(r.name());
 	}
 
 	/**
@@ -155,13 +410,14 @@ public final class Session {
 	public <T> T find(Class<T> type, Object key) {
 		check();
 		EntityType entity = model.require(type);
-		if (key == null) throw new PersistenceError(Kind.ARGUMENT, "the id is null");
-		Object id = Values.fromJson(Values.toJson(key, false), entity.id().field().getType());
+		JsonNode id = entity.keyOfId(key);
 		Managed m = context.find(entity, id);
 		if (m != null) return m.state == State.REMOVED ? null : type.cast(m.entity);
-		JsonNode result = gateway.query(findQuery(entity), Map.of("key", Values.toJson(id, entity.id().ordinal())), scope);
+		JsonNode result = read(findQuery(entity, factory.view(scope.view())), keyData(id), scope);
 		if (result == null || !result.isArray() || result.isEmpty()) return null;
-		return type.cast(load(entity, result.get(0), false));
+		Object found = load(entity, result.get(0), false);
+		// a row of the hierarchy that is not of the class (another subclass)
+		return type.isInstance(found) ? type.cast(found) : null;
 	}
 
 	/**
@@ -170,15 +426,24 @@ public final class Session {
 	 * @param entity the entity
 	 */
 	public void refresh(Object entity) {
+		refresh(entity, Collections.newSetFromMap(new IdentityHashMap<>()));
+	}
+
+	/** A refresh, and those of its cascade: each entity once (two relations with REFRESH both ways are a cycle) */
+	private void refresh(Object entity, Set<Object> refreshed) {
+		if (!refreshed.add(entity)) return;
+		Managed known = context.of(entity);
+		// in a cascade: only the entities read (a new one has nothing to read it from)
+		if (refreshed.size() > 1 && (known == null || known.state != State.MANAGED)) return;
 		Managed m = managed(entity);
 		if (m.state == State.NEW) throw new PersistenceError(Kind.ARGUMENT, "the entity is new: there is nothing to read it from");
-		JsonNode result = gateway.query(findQuery(m.type), Map.of("key", m.type.id().json(entity)), scope);
+		JsonNode result = read(findQuery(m.type, factory.view(scope.view())), keyData(m.key()), scope);
 		if (result == null || !result.isArray() || result.isEmpty()) {
 			context.evict(m);
 			throw new PersistenceError(Kind.NOT_FOUND, m.type.name() + " " + m.id() + " is not there any more");
 		}
 		load(m.type, result.get(0), true);
-		cascade(m, Cascade.REFRESH, this::refresh);
+		cascade(m, Cascade.REFRESH, target -> refresh(target, refreshed));
 	}
 
 	// ---- writing
@@ -212,10 +477,12 @@ public final class Session {
 		if (m != null) {
 			if (m.state == State.REMOVED) m.state = m.row == null ? State.NEW : State.MANAGED;
 		} else {
-			Object id = type.idOf(entity);
-			Managed other = context.find(type, id);
+			fire(type, Event.PRE_PERSIST, entity);
+			type.generate(entity);
+			JsonNode key = type.keyOf(entity);
+			Managed other = context.find(type, key);
 			if (other != null && other.state != State.REMOVED) {
-				throw new PersistenceError(Kind.EXISTS, type.name() + " " + id + " is already in the context, as another object");
+				throw new PersistenceError(Kind.EXISTS, type.name() + " " + key + " is already in the context, as another object");
 			}
 			m = context.add(type, entity, State.NEW);
 		}
@@ -254,22 +521,31 @@ public final class Session {
 			}
 			return entity;
 		}
-		Object id = type.idOf(entity);
+		JsonNode key = type.keyOf(entity);
 		Object target = null;
-		if (id != null) {
-			Managed known = context.find(type, id);
-			target = known != null ? known.entity : find(type.type(), id);
+		if (key != null) {
+			Managed known = context.find(type, key);
+			target = known != null ? known.entity : find(type.type(), type.idOf(entity));
 		}
 		boolean isNew = target == null;
 		if (isNew) target = type.newInstance();
 		merged.put(entity, target);
 		for (Attribute a : type.attributes()) a.set(target, a.json(entity));
-		if (isNew) context.add(type, target, State.NEW);
+		if (isNew) {
+			fire(type, Event.PRE_PERSIST, target);
+			type.generate(target);
+			context.add(type, target, State.NEW);
+		}
 		Managed t = context.of(target);
 		for (Relation r : type.relations()) {
 			Object value = r.get(entity);
 			if (value == null) {
 				if (!r.many()) r.set(target, null);
+				continue;
+			}
+			if (!r.ofEntities()) {
+				r.set(target, r.collection(new ArrayList<>((Collection<?>) value)));
+				t.loaded.add(r.name());
 				continue;
 			}
 			if (r.many()) {
@@ -290,7 +566,7 @@ public final class Session {
 		EntityType type = model.require(entity.getClass());
 		Object id = type.idOf(entity);
 		Object found = id == null ? null : find(type.type(), id);
-		if (found == null) throw new PersistenceError(Kind.STATE, type.name() + " " + id + " is not managed and is not there (cascade MERGE?)");
+		if (found == null) throw new PersistenceError(Kind.STATE, type.name() + " " + type.keyOf(entity) + " is not managed and is not there (cascade MERGE?)");
 		return found;
 	}
 
@@ -302,6 +578,7 @@ public final class Session {
 	public void remove(Object entity) {
 		Managed m = managed(entity);
 		if (m.state == State.REMOVED) return;
+		fire(m.type, Event.PRE_REMOVE, entity);
 		if (m.state == State.NEW) {
 			context.evict(m);
 		} else {
@@ -386,6 +663,10 @@ public final class Session {
 		} catch (PersistenceError e) {
 			context.clear();
 			throw new PersistenceError(Kind.ROLLBACK, "the commit failed, nothing was written: " + e.getMessage(), e.status(), e);
+		} catch (RuntimeException e) {
+			// a callback (a validation) failed before the script
+			context.clear();
+			throw new PersistenceError(Kind.ROLLBACK, "the commit failed, nothing was written: " + e, 0, e);
 		} finally {
 			active = false;
 		}
@@ -429,6 +710,26 @@ public final class Session {
 		return active;
 	}
 
+	/**
+	 * A write of the script: a query of λORM on its data, the properties that take an id generated before, and what to
+	 * do with its result once the commit is done.
+	 */
+	private record Op(String query, ObjectNode data, Map<String, PersistenceContext.Reference> references, Managed entity,
+		java.util.function.Consumer<JsonNode> done, Managed of, boolean checked) {
+		Op(String query, ObjectNode data, Map<String, PersistenceContext.Reference> references, Managed entity,
+			java.util.function.Consumer<JsonNode> done) {
+			this(query, data, references, entity, done, null, false);
+		}
+
+		/** @return this write, checked: when it writes no row, another transaction changed or deleted the entity */
+		Op checked(Managed of, String query, java.util.function.Consumer<JsonNode> done) {
+			return new Op(query, data, references, entity, done, of, true);
+		}
+	}
+
+	/** the variable of the data of a write with the version that was read */
+	private static final String READ_VERSION = "readVersion";
+
 	/** The unit of work in one script of λORM; the entities, written */
 	private void write() {
 		prepare();
@@ -441,15 +742,43 @@ public final class Session {
 				case NEW -> inserts.add(m);
 				case REMOVED -> deletes.add(m);
 				case MANAGED -> {
-					if (context.changed(m, parents)) updates.add(m);
+					// a versioned entity whose collections changed, or with OPTIMISTIC_FORCE_INCREMENT: its version goes up
+					if (context.changed(m, parents) || m.type.version() != null && (m.lock == 2 || collectionsChanged(m))) updates.add(m);
 				}
 			}
 		}
+		// @PreUpdate: on the entities to update; what it changes is written too (and an entity it changes is updated)
+		Set<Managed> preUpdated = Collections.newSetFromMap(new IdentityHashMap<>());
+		for (int round = 0; round < 3 && !preUpdated.containsAll(updates); round++) {
+			for (Managed m : List.copyOf(updates)) {
+				if (preUpdated.add(m)) fire(m.type, Event.PRE_UPDATE, m.entity);
+			}
+			parents = context.parents();
+			for (Managed m : context.all()) {
+				if (m.state == State.MANAGED && !updates.contains(m) && context.changed(m, parents)) updates.add(m);
+			}
+		}
+		for (Managed m : inserts) {
+			Attribute version = m.type.version();
+			if (version != null && version.get(m.entity) == null) version.setValue(m.entity, m.type.nextVersion(null));
+		}
 		List<Managed> deleteOrder = context.sorted(deletes);
 		Collections.reverse(deleteOrder);
-		List<Managed> ops = new ArrayList<>(context.sorted(inserts));
-		ops.addAll(updates);
-		ops.addAll(deleteOrder);
+		List<Op> ops = new ArrayList<>();
+		for (Managed m : context.sorted(inserts)) ops.addAll(entityOps(m, "insert", parents));
+		for (Managed m : updates) ops.addAll(checked(m, "update", entityOps(m, "update", parents)));
+		// OPTIMISTIC: the version of an entity read and not changed, checked
+		for (Managed m : context.all()) {
+			if (m.state == State.MANAGED && m.lock == 1 && !updates.contains(m)) ops.addAll(checked(m, "check", List.of()));
+		}
+		// the links of the many-to-many: those taken out, then the new ones (after the inserts of both sides)
+		Map<Managed, Map<String, Map<Object, ObjectNode>>> links = new IdentityHashMap<>();
+		List<Op> added = new ArrayList<>();
+		for (Managed m : context.all()) linkOps(m, ops, added, links);
+		Map<Managed, Map<String, List<JsonNode>>> values = new IdentityHashMap<>();
+		for (Managed m : context.all()) elementOps(m, ops, added, values);
+		ops.addAll(added);
+		for (Managed m : deleteOrder) ops.addAll(checked(m, "delete", entityOps(m, "delete", parents)));
 		if (ops.isEmpty()) return;
 
 		Map<Managed, Integer> index = new IdentityHashMap<>();
@@ -457,47 +786,332 @@ public final class Session {
 		StringBuilder script = new StringBuilder();
 		List<String> results = new ArrayList<>();
 		for (int i = 0; i < ops.size(); i++) {
-			Managed m = ops.get(i);
-			String action = m.state == State.NEW ? "insert" : m.state == State.REMOVED ? "delete" : "update";
-			PersistenceContext.Written w = context.written(m, parents);
-			ObjectNode row = w.data();
-			if (m.state == State.NEW) {
-				List<String> nulls = new ArrayList<>();
-				row.fields().forEachRemaining(e -> {
-					if (e.getValue().isNull()) nulls.add(e.getKey());
-				});
-				nulls.forEach(row::remove);
-			}
-			data.set("w" + i, row);
-			for (Map.Entry<String, Managed> reference : w.references().entrySet()) {
-				Integer k = index.get(reference.getValue());
-				if (k == null) throw new PersistenceError(Kind.STATE, m.type + "." + reference.getKey() + " takes the id of an entity that is not written before");
+			Op op = ops.get(i);
+			data.set("w" + i, op.data());
+			for (Map.Entry<String, PersistenceContext.Reference> reference : op.references().entrySet()) {
+				Integer k = index.get(reference.getValue().entity());
+				if (k == null) throw new PersistenceError(Kind.STATE, op.query() + ": " + reference.getKey() + " takes the id of an entity that is not written before");
 				// the insert gives the row written, with the id the source generated
 				script.append('w').append(i).append('.').append(reference.getKey()).append(" = r").append(k).append('.')
-					.append(reference.getValue().type.id().name()).append(";\n");
+					.append(reference.getValue().property()).append(";\n");
 			}
-			script.append('r').append(i).append(" = orm.execute(\"").append(m.type.name()).append('.').append(action).append("()\", w").append(i).append(");\n");
+			script.append('r').append(i).append(" = orm.execute(\"").append(op.query()).append("\", w").append(i).append(");\n");
+			if (op.checked()) {
+				script.append("if (r").append(i).append(" == 0) { throw {status: 409, name: \"OptimisticLockError\", index: ").append(i).append("}; }\n");
+			}
 			results.add("r" + i);
-			index.put(m, i);
+			if (op.entity() != null) index.put(op.entity(), i);
 		}
-		script.append('[').append(String.join(", ", results)).append(']');
-		JsonNode result = gateway.script(script.toString(), data, scope, timeout);
+		// the result in a variable: a line that starts with [ after the } of an if would be read as an index of it
+		script.append("result = [").append(String.join(", ", results)).append("];\nresult");
+		JsonNode result;
+		try {
+			result = gateway.script(script.toString(), data, scope, timeout);
+		} catch (PersistenceError e) {
+			if (!"OptimisticLockError".equals(e.name())) throw e;
+			java.util.regex.Matcher at = java.util.regex.Pattern.compile("\"index\"\\s*:\\s*(\\d+)").matcher(String.valueOf(e.getMessage()));
+			Managed of = at.find() && Integer.parseInt(at.group(1)) < ops.size() ? ops.get(Integer.parseInt(at.group(1))).of() : null;
+			throw new PersistenceError(Kind.OPTIMISTIC_LOCK, (of == null ? "an entity" : of.type.name() + " " + of.key())
+				+ " was changed or deleted by another transaction", 409, e).entity(of == null ? null : of.entity);
+		}
 		for (int i = 0; i < ops.size(); i++) {
-			Managed m = ops.get(i);
-			if (m.state == State.NEW && m.type.identity() && m.id() == null) {
-				JsonNode id = result instanceof ArrayNode list && i < list.size() ? list.get(i) : null;
-				if (id != null && id.isObject()) id = id.get(m.type.id().name());
+			Op op = ops.get(i);
+			JsonNode r = result instanceof ArrayNode list && i < list.size() ? list.get(i) : null;
+			Managed m = op.entity();
+			if (m != null && m.state == State.NEW && m.type.identity() && m.key() == null) {
+				JsonNode id = r != null && r.isObject() ? r.get(m.type.id().name()) : r;
 				if (id == null || id.isNull()) throw new PersistenceError(Kind.GATEWAY, "the insert of " + m.type.name() + " gave no id");
 				m.type.id().set(m.entity, id);
 			}
+			// the row the insert wrote: what λORM gave a property the entity left null (the default of the schema)
+			if (m != null && m.state == State.NEW && r != null && r.isObject()) {
+				for (Attribute a : m.type.attributes()) {
+					JsonNode written = r.get(a.name());
+					if (written != null && !written.isNull() && a.get(m.entity) == null) a.set(m.entity, written);
+				}
+			}
+		}
+		for (int i = 0; i < ops.size(); i++) {
+			Op op = ops.get(i);
+			if (op.done() != null) op.done().accept(result instanceof ArrayNode list && i < list.size() ? list.get(i) : null);
 		}
 		Map<Managed, Map<String, Object>> written = context.parents();
-		for (Managed m : ops) {
+		List<Managed> touched = new ArrayList<>(inserts);
+		touched.addAll(updates);
+		touched.addAll(deletes);
+		for (Managed m : touched) {
 			if (m.state == State.REMOVED) {
 				context.evict(m);
 			} else {
 				context.settle(m, written);
 			}
+		}
+		for (Managed m : context.all()) m.lock = 0;
+		for (Managed m : inserts) m.type.fire(Event.POST_PERSIST, m.entity);
+		for (Managed m : updates) m.type.fire(Event.POST_UPDATE, m.entity);
+		for (Managed m : deletes) m.type.fire(Event.POST_REMOVE, m.entity);
+		links.forEach((m, byRelation) -> m.links.putAll(byRelation));
+		values.forEach((m, byRelation) -> m.elements.putAll(byRelation));
+	}
+
+	/**
+	 * The writes of the collections of values of an entity that changed: the delete of its rows (by the key of the
+	 * entity) goes to {@code ops}, the inserts of the values now to {@code added}; all of them deleted when it is removed.
+	 */
+	private void elementOps(Managed m, List<Op> ops, List<Op> added, Map<Managed, Map<String, List<JsonNode>>> after) {
+		for (Relation r : m.type.relations()) {
+			Relation.Elements e = r.elements();
+			if (e == null) continue;
+			if (m.state == State.MANAGED && !m.loaded.contains(r.name())) continue;
+			List<JsonNode> now = m.state == State.REMOVED ? List.of() : elementsJson(r, m.entity);
+			List<JsonNode> before = m.elements.getOrDefault(r.name(), List.of());
+			boolean same = r.orderColumn() != null ? before.equals(now) : sameValues(before, now);
+			if (m.state != State.NEW && same && m.state != State.REMOVED) continue;
+			if (m.state != State.NEW) {
+				ObjectNode data = Values.object();
+				List<String> parts = new ArrayList<>();
+				for (int k = 0; k < e.ownerKeys().size(); k++) {
+					Object v = context.linkValue(m.entity, e.ownerProperties().get(k));
+					data.set("k" + k, v instanceof JsonNode n ? n : com.fasterxml.jackson.databind.node.NullNode.getInstance());
+					parts.add("p." + e.ownerKeys().get(k) + " == k" + k);
+				}
+				ops.add(new Op(e.entity() + ".delete().filter(p => " + String.join(" && ", parts) + ")", data, Map.of(), null, null));
+			}
+			for (int position = 0; position < now.size(); position++) {
+				JsonNode value = now.get(position);
+				ObjectNode data = Values.object();
+				if (r.orderColumn() != null) data.put(r.orderColumn(), position);
+				Map<String, PersistenceContext.Reference> references = new LinkedHashMap<>();
+				for (int k = 0; k < e.ownerKeys().size(); k++) {
+					PersistenceContext.set(data, references, e.ownerKeys().get(k), context.linkValue(m.entity, e.ownerProperties().get(k)));
+				}
+				if (e.property() != null) {
+					data.set(e.property(), value);
+				} else {
+					value.fields().forEachRemaining(f -> {
+						if (!f.getValue().isNull()) data.set(f.getKey(), f.getValue());
+					});
+				}
+				added.add(new Op(e.entity() + ".insert()", data, references, null, null));
+			}
+			if (m.state != State.REMOVED) after.computeIfAbsent(m, x -> new HashMap<>()).put(r.name(), now);
+		}
+	}
+
+	/** The same values, in any order */
+	private static boolean sameValues(List<JsonNode> a, List<JsonNode> b) {
+		if (a.size() != b.size()) return false;
+		List<String> x = new ArrayList<>(a.stream().map(JsonNode::toString).toList());
+		List<String> y = new ArrayList<>(b.stream().map(JsonNode::toString).toList());
+		Collections.sort(x);
+		Collections.sort(y);
+		return x.equals(y);
+	}
+
+	/** The insert, update or delete of an entity */
+	/**
+	 * The writes of an entity: one; for a {@code JOINED} class, one per entity of its hierarchy (the root first, the
+	 * child entities with its key; deleted the other way; updated only those that changed).
+	 */
+	private List<Op> entityOps(Managed m, String action, Map<Managed, Map<String, Object>> parents) {
+		Op whole = entityOp(m, action, parents);
+		List<EntityType.Part> parts = m.type.parts();
+		if (parts.isEmpty()) return List.of(whole);
+		ObjectNode data = whole.data();
+		List<Op> ops = new ArrayList<>();
+		EntityType root = m.type.root();
+		boolean update = "update".equals(action);
+		ObjectNode rootData = slice(data, root.properties());
+		Map<String, PersistenceContext.Reference> rootRefs = new LinkedHashMap<>();
+		whole.references().forEach((k, v) -> {
+			if (root.properties().contains(k)) rootRefs.put(k, v);
+		});
+		if (!update || !rootRefs.isEmpty() || !rootData.equals(slice(m.snapshot, root.properties()))) {
+			ops.add(new Op(root.name() + "." + action + "()", rootData, rootRefs, "insert".equals(action) ? m : null, null));
+		}
+		Map<String, Object> keys = new LinkedHashMap<>();
+		for (EntityType.Part part : parts) {
+			ObjectNode partData = slice(data, part.properties());
+			Map<String, PersistenceContext.Reference> refs = new LinkedHashMap<>();
+			whole.references().forEach((k, v) -> {
+				if (part.properties().contains(k)) refs.put(k, v);
+			});
+			Map<String, Object> next = new LinkedHashMap<>();
+			for (int i = 0; i < part.keys().size(); i++) {
+				String parentKey = part.parentKeys().get(i);
+				Object value = keys.isEmpty() ? context.linkValue(m.entity, parentKey) : keys.get(parentKey);
+				next.put(part.keys().get(i), value);
+				PersistenceContext.set(partData, refs, part.keys().get(i), value);
+			}
+			keys = next;
+			if (update && refs.isEmpty() && partData.equals(slice(m.snapshot, part.properties()))) continue;
+			ops.add(new Op(part.entity() + "." + action + "()", partData, refs, null, null));
+		}
+		if ("delete".equals(action)) java.util.Collections.reverse(ops);
+		return ops;
+	}
+
+	/**
+	 * The writes of an entity, checked: each one has to write a row (else another transaction changed or deleted it);
+	 * for a versioned entity, the one of the entity with its version (the root of its hierarchy) is filtered by its key
+	 * and the version read, and writes the next one ({@code check}: only that, for OPTIMISTIC).
+	 */
+	private List<Op> checked(Managed m, String action, List<Op> ops) {
+		List<Op> out = new ArrayList<>();
+		Attribute version = m.type.version();
+		EntityType root = m.type.root();
+		String rootWrite = root.name() + "." + ("check".equals(action) ? "update" : action) + "()";
+		boolean versioned = version != null && m.snapshot != null && m.snapshot.hasNonNull(version.name());
+		boolean found = false;
+		for (Op op : ops) {
+			if (versioned && !found && op.query().equals(rootWrite)) {
+				found = true;
+				out.add(versionedOp(m, action, op.data()));
+			} else {
+				out.add(op.checked(m, op.query(), op.done()));
+			}
+		}
+		if (versioned && !found && !"delete".equals(action)) {
+			// a change only in a child entity of JOINED or in a collection, or a check: the version of the root, alone
+			ObjectNode keys = Values.object();
+			for (Attribute a : m.type.ids()) keys.set(a.name(), a.json(m.entity));
+			out.add(0, versionedOp(m, "check".equals(action) ? "check" : "version", keys));
+		}
+		return out;
+	}
+
+	/** The write of a versioned entity: by its key and the version read, with the next one */
+	private Op versionedOp(Managed m, String action, ObjectNode data) {
+		Attribute version = m.type.version();
+		JsonNode read = m.snapshot.get(version.name());
+		List<String> filter = new ArrayList<>();
+		for (Attribute a : m.type.ids()) filter.add("p." + a.name() + " == " + a.name());
+		filter.add("p." + version.name() + " == " + READ_VERSION);
+		data.set(READ_VERSION, read);
+		// update() writes every property of the entity (null when the data doesn't have it): the version alone, by name
+		String write = "delete".equals(action) ? "delete()" : "version".equals(action) || "check".equals(action)
+			? "update(p => {" + version.name() + ": " + version.name() + "})" : "update()";
+		String query = m.type.root().name() + "." + write + ".filter(p => " + String.join(" && ", filter) + ")";
+		if ("delete".equals(action)) return new Op(query, data, Map.of(), null, null, m, true);
+		// OPTIMISTIC: the version read, written again (the write checks it); else the next one
+		Object next = "check".equals(action) ? version.value().fromJson(read) : m.type.nextVersion(version.value().fromJson(read));
+		data.set(version.name(), version.value().toJson(next));
+		return new Op(query, data, Map.of(), null, r -> version.setValue(m.entity, next), m, true);
+	}
+
+	/** A versioned entity whose many-to-many it owns, or whose collections of values, changed */
+	private boolean collectionsChanged(Managed m) {
+		for (Relation r : m.type.relations()) {
+			if (!m.loaded.contains(r.name())) continue;
+			if (r.link() != null && r.link().owner()) {
+				Map<Object, ObjectNode> before = m.links.getOrDefault(r.name(), Map.of());
+				List<Object> now = r.targets(m.entity);
+				if (now.size() != before.size() || !now.stream().allMatch(before::containsKey)) return true;
+			} else if (r.elements() != null) {
+				List<JsonNode> before = m.elements.getOrDefault(r.name(), List.of());
+				List<JsonNode> now = elementsJson(r, m.entity);
+				if (r.orderColumn() != null ? !before.equals(now) : !sameValues(before, now)) return true;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * Locks an entity in the transaction (only the optimistic modes: the pessimistic ones need the interactive
+	 * transactions of the gateway).
+	 *
+	 * @param entity a managed entity
+	 * @param increment its version goes up at the commit, though it doesn't change (OPTIMISTIC_FORCE_INCREMENT); else
+	 *     it is only checked (OPTIMISTIC)
+	 */
+	public void lock(Object entity, boolean increment) {
+		Managed m = managed(entity);
+		if (!active) throw new PersistenceError(Kind.TRANSACTION_REQUIRED, "a lock needs a transaction");
+		if (m.type.version() == null) throw new PersistenceError(Kind.MODEL, m.type.name() + " has no @Version: it can't be locked optimistically");
+		if (m.state == State.NEW) return;
+		m.lock = Math.max(m.lock, increment ? 2 : 1);
+	}
+
+	/**
+	 * @param entity a managed entity
+	 * @return its lock in the transaction: 0 none, 1 OPTIMISTIC, 2 OPTIMISTIC_FORCE_INCREMENT
+	 */
+	public int lockOf(Object entity) {
+		return managed(entity).lock;
+	}
+
+	/** The properties of a row that are of an entity */
+	private static ObjectNode slice(ObjectNode row, List<String> properties) {
+		ObjectNode slice = Values.object();
+		if (row == null) return slice;
+		row.fields().forEachRemaining(e -> {
+			if (properties.contains(e.getKey())) slice.set(e.getKey(), e.getValue());
+		});
+		return slice;
+	}
+
+	private Op entityOp(Managed m, String action, Map<Managed, Map<String, Object>> parents) {
+		PersistenceContext.Written w = context.written(m, parents);
+		ObjectNode row = w.data();
+		if (m.state == State.NEW) {
+			List<String> nulls = new ArrayList<>();
+			row.fields().forEachRemaining(e -> {
+				if (e.getValue().isNull()) nulls.add(e.getKey());
+			});
+			nulls.forEach(row::remove);
+		}
+		return new Op(m.type.name() + "." + action + "()", row, w.references(), m, null);
+	}
+
+	/**
+	 * The writes of the links of the many-to-many an entity owns: the deletes of those taken out (all of them when the
+	 * entity is removed) go to {@code ops}, the inserts of the new ones to {@code added}; the links after the commit go
+	 * to {@code after}.
+	 */
+	private void linkOps(Managed m, List<Op> ops, List<Op> added, Map<Managed, Map<String, Map<Object, ObjectNode>>> after) {
+		for (Relation r : m.type.relations()) {
+			Relation.Link link = r.link();
+			if (link == null || !link.owner()) continue;
+			if (m.state == State.REMOVED) {
+				// every link of the entity, read or not: by the key of the entity
+				ObjectNode data = Values.object();
+				List<String> parts = new ArrayList<>();
+				for (int k = 0; k < link.ownerKeys().size(); k++) {
+					data.set("k" + k, m.type.attribute(link.ownerProperties().get(k)) != null
+						? m.type.attribute(link.ownerProperties().get(k)).json(m.entity) : m.row.get(link.ownerProperties().get(k)));
+					parts.add("p." + link.ownerKeys().get(k) + " == k" + k);
+				}
+				ops.add(new Op(link.entity() + ".delete().filter(p => " + String.join(" && ", parts) + ")", data, Map.of(), null, null));
+				continue;
+			}
+			if (m.state == State.MANAGED && !m.loaded.contains(r.name())) continue;
+			Map<Object, ObjectNode> before = m.links.getOrDefault(r.name(), Map.of());
+			Set<Object> now = Collections.newSetFromMap(new IdentityHashMap<>());
+			now.addAll(r.targets(m.entity));
+			Map<Object, ObjectNode> kept = new IdentityHashMap<>();
+			for (Map.Entry<Object, ObjectNode> e : before.entrySet()) {
+				if (now.contains(e.getKey())) {
+					kept.put(e.getKey(), e.getValue());
+				} else {
+					ops.add(new Op(link.entity() + ".delete()", e.getValue().deepCopy(), Map.of(), null, null));
+				}
+			}
+			for (Object target : now) {
+				if (before.containsKey(target)) continue;
+				if (context.of(target) == null) throw new PersistenceError(Kind.STATE, r + " has an entity that is not managed: " + target);
+				ObjectNode data = Values.object();
+				Map<String, PersistenceContext.Reference> references = new LinkedHashMap<>();
+				for (int k = 0; k < link.ownerKeys().size(); k++) {
+					PersistenceContext.set(data, references, link.ownerKeys().get(k), context.linkValue(m.entity, link.ownerProperties().get(k)));
+				}
+				for (int k = 0; k < link.targetKeys().size(); k++) {
+					PersistenceContext.set(data, references, link.targetKeys().get(k), context.linkValue(target, link.targetProperties().get(k)));
+				}
+				added.add(new Op(link.entity() + ".insert()", data, references, null, row -> {
+					if (row != null && row.isObject()) kept.put(target, (ObjectNode) row);
+				}));
+			}
+			after.computeIfAbsent(m, x -> new HashMap<>()).put(r.name(), kept);
 		}
 	}
 

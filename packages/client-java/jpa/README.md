@@ -19,10 +19,11 @@ One artifact for each version of Jakarta Persistence; the same code inside, the 
 </dependency>
 ```
 
-**Java 21 and 25** (17 too: the bytecode is of Java 17); `scripts/test-jdks.sh` runs the tests on 21 and 25. No
-monitor is held while waiting on the gateway (virtual threads are not pinned). On the module path each jar has its
-name (`io.github.lambdaorm.gateway.jpa`, `…jpa.core`, `…jpa.adapter`), and the packages of the entities have to be
-open to the provider (`opens com.acme.shop.domain;` in `module-info.java`): it reads and writes their fields.
+**Java 17, 21 and 25** (the bytecode is of Java 17); `scripts/test-jdks.sh` runs the tests on the three. No monitor
+is held while waiting on the gateway (virtual threads are not pinned). On the module path each jar has its name
+(`io.github.lambdaorm.gateway.jpa`, `…jpa.core`, `…jpa.adapter`), and the packages of the entities have to be open to
+the core, which reads and writes their fields by method handles (`opens com.acme.shop.domain to
+io.github.lambdaorm.gateway.jpa.core;` in `module-info.java`).
 
 It needs a gateway with **scripts enabled** (`scripts: { enabled: true }` in its `data-gateway.config.yaml`): the
 writes of a transaction go in one script.
@@ -108,10 +109,88 @@ public class State {
 field in the domain is its `@JsonProperty`, or its own. A relation `composite` of λORM goes with `cascade = ALL` and
 `orphanRemoval = true`, and a list `composite` is `EAGER`: it is read with its entity.
 
-Field access, a single `@Id` (`IDENTITY` is the `autoIncrement` of λORM), `@OneToMany`, `@ManyToOne`, `@OneToOne`,
-their `cascade`, `orphanRemoval` and `fetch`, `@Transient`, enums (`@Enumerated`), and the types Jackson reads (the
-dates of `java.time` too). Not yet: `@EmbeddedId`, `@IdClass`, `@Embedded`, `@ManyToMany` (map the entity of the
-link), inheritance, `@Version`.
+What the provider maps (field access):
+
+- **The id**: one `@Id`, an `@EmbeddedId` or several `@Id` with an `@IdClass` (a primary key of several properties).
+  `@GeneratedValue`: `IDENTITY`, `SEQUENCE`, `TABLE` and `AUTO` are the `autoIncrement` of λORM (the id comes back
+  from the insert, at the commit); `UUID` (and `AUTO` of a `UUID`) the provider gives at `persist`, in a `UUID` or a
+  `String`.
+- **Embedded values** (`@Embedded`, `@Embeddable`, records too): flattened, each field is a property of the entity,
+  the one its `@AttributeOverride` names (its `@Column`), else the prefix and its name (`address.street` is
+  `addressStreet`) or its name (`street`), the one the domain has. An embedded value whose properties are all null is
+  read as null.
+- **Converters**: `@Convert` and the `@Converter(autoApply = true)` of the unit, in memory; enums by their name
+  (`@Enumerated(ORDINAL)`, by their ordinal); the types Jackson reads (the dates of `java.time` too).
+- **Relations**: `@OneToMany`, `@ManyToOne`, `@OneToOne` on relations of λORM, of one property or of several (a
+  composite key), with their `cascade`, `orphanRemoval` and `fetch`; when a list is read, the relation of each of its
+  entities back to the owner points to it. `@Transient`.
+- **`@ManyToMany`** on the entity of links of the domain (an `intermediate`, as `introspect` creates them; the one of
+  `@JoinTable(name)` when there are several): read through it (`include` of its links and the entity of each), and
+  the side without `mappedBy` writes its links in the script, the inserts after those of both sides (with the ids they
+  generate) and the deletes by the row of each link (all of them, by the key, when the entity is removed).
+
+- **`@ElementCollection`** of basic values or of an embeddable (records too): the list relation of the entity with its
+  name, to a child entity with a row per value (the value is the property of its `@Column`, else the only one that is
+  not the key of the owner nor generated). When the values change, the script deletes the rows of the owner and inserts
+  those of the values now (as JPA providers do).
+
+- **The order of a collection**: `@OrderBy` (`"name desc, address.city"`; empty, by the id or the value) sorts it in
+  memory when it is read; `@OrderColumn` keeps the position of each item in a property of its child (a list of
+  entities or of values; its name, else `<field>Order`), written in the script and read back.
+
+- **Inheritance**, without changes in λORM (`@MappedSuperclass` too: its fields are those of the class):
+  - `SINGLE_TABLE` (the default): a subclass is on its own entity if the domain has it (with the `filter` of its
+    mapping), else on the one of the root; the property of `@DiscriminatorColumn` (or `dtype`) says the class of a
+    row, its `@DiscriminatorValue` (or its entity name) is written on insert.
+  - `JOINED`: the root on its entity, each subclass on the child entity of its name, with a relation to one to its
+    parent's entity by the key (λORM completes the one back, read with `include`); the script writes a row per entity
+    (the child ones with the id the root generates), updates only those that changed, deletes the child rows first.
+  - A row is of the class its discriminator says (or, for `JOINED`, the deepest whose child row it has); `find` of a
+    class gives null for a row of another one; the context knows the entities by the root.
+  - `TABLE_PER_CLASS` is not supported (optional in the specification).
+
+- **`@Version`** (an `int`, `long`, `short` or their classes, a `Timestamp`, an `Instant`, a `LocalDateTime`; the one of
+  the root of a hierarchy): 0 (or now) at the insert; each update and delete of the entity in the script is filtered
+  by its key and the version read, and writes the next one; its collections that change (`@ManyToMany` it owns,
+  `@ElementCollection`) increase it too. A write of an entity that writes no row (another transaction changed or
+  deleted it, versioned or not) fails the commit: a `RollbackException` whose cause is an `OptimisticLockException`
+  with the entity.
+- **Locks**: `OPTIMISTIC` (`READ`) checks at the commit the version of an entity read and not changed;
+  `OPTIMISTIC_FORCE_INCREMENT` (`WRITE`) increases it; in `lock`, `find` and `refresh`. The pessimistic ones need the
+  interactive transactions of the gateway: `UnsupportedOperationException`.
+
+- **Callbacks** (`@PrePersist`, `@PostPersist`, `@PreUpdate`, `@PostUpdate`, `@PreRemove`, `@PostRemove`,
+  `@PostLoad`), on the entity, its mapped superclasses and its `@EntityListeners`, in the order of the specification
+  (the listeners first, the most general class first; `@ExcludeSuperclassListeners`; an overridden method once).
+  `Pre*Persist` and `PreRemove` at `persist`/`remove`; `PreUpdate` at the commit, before the script (what it changes is
+  written); the `Post*` after a commit that wrote; `PostLoad` when an entity is read. A listener is one instance per
+  unit, by its constructor, or by `lambdaorm.gateway.listeners` (a `Function<Class<?>, Object>`: the beans of Spring).
+  A callback that fails marks the transaction for rollback (at the commit: the cause of the `RollbackException`).
+- **Bean Validation**, when `jakarta.validation` and a provider are in the classpath
+  (`jakarta.persistence.validation.mode`, or `<validation-mode>`: `AUTO`, `CALLBACK`, `NONE`; the factory of
+  `jakarta.persistence.validation.factory`; the groups of `jakarta.persistence.validation.group.pre-persist`, `…pre-update`,
+  `…pre-remove`): after the callbacks of `PrePersist` and `PreUpdate` (`Default`) and `PreRemove` (none), a
+  `ConstraintViolationException`.
+
+- **Errors**: a duplicate of the primary key is an `EntityExistsException`, a timeout a `QueryTimeoutException`, the
+  others (a foreign key, a null, a unique key…) a `PersistenceException`, the `GatewayException` as their cause; at the
+  commit, the cause of the `RollbackException`. A read that fails in a transaction marks it for rollback (not a
+  timeout). Inside the script of the commit the gateway doesn't give the class of the error of the source yet (it
+  answers `internal`): the provider reads it from the text of PostgreSQL, MySQL, Oracle, SQL Server, MongoDB and SQLite.
+
+- **Views**: an EntityManager in a view (`lambdaorm.gateway.view`, of the unit or of the EntityManager) reads the domain
+  of that view from the gateway (≥ 9.5, `GET /entities?view=`) and leaves out of its includes the relations to the
+  entities the view doesn't have; λORM doesn't write the properties a view hides (an update keeps them, an insert
+  writes their defaults). The role of the view needs the action `script` (the commit) in the configuration of the
+  gateway: `authorization.roles: { public.writer: { actions: [script] } }`.
+
+- **Checks at the start**, all together: errors (a `PersistenceException` with the list) for what can't work — the
+  domain of λORM, the ids, a `mappedBy` without its owner, a discriminator value twice, two strategies in a hierarchy,
+  a converter of another type; warnings (`System.Logger` `io.github.lambdaorm.gateway.jpa`) for what may — a final
+  class or method, a constructor that is not public nor protected, a class of the id without `equals`/`hashCode`, a
+  type of Java that doesn't fit the type of the property of λORM, a primitive on a property that may be null.
+
+Not yet: `@MapsId`, property access (both in the technical debt), CDI for the listeners, `orm.xml`.
 
 ## The EntityManager
 
@@ -149,7 +228,11 @@ What is different from a provider on JDBC (the gateway has no interactive transa
 - A relation `LAZY` that was not read stays as it was: null, or the collection the class creates. Read it with
   `EAGER` or with `query` and its `include`.
 - Locks (`LockModeType` other than `NONE`) are not there. The timeout of a transaction (3.2) is the one of its script.
-- JPQL, Criteria, `@NamedQuery`, the Metamodel and entity graphs are not there yet: `query` with a query of λORM.
+- `getMetamodel()`: the model of JPA of the unit (its entities, mapped superclasses and embeddables, their attributes
+  and kinds, ids, `@IdClass`, supertypes), as Spring Data and Criteria read it; the entities λORM has for links, values
+  or JOINED are not in it. `entity(String)` in 3.2. The classes of the static metamodel (`X_`, `@StaticMetamodel`) are
+  filled when the factory is created.
+- JPQL, Criteria, `@NamedQuery` and entity graphs are not there yet: `query` with a query of λORM.
   Native queries are not: the gateway runs no SQL.
 
 The plan: [docs/pending/JPA_PLAN.md](../../../docs/pending/JPA_PLAN.md).
@@ -158,5 +241,10 @@ The plan: [docs/pending/JPA_PLAN.md](../../../docs/pending/JPA_PLAN.md).
 
 From `packages/client-java`: `npm test` installs the client in the local repository of Maven and builds and tests the
 modules (`scripts/mvn.sh -f jpa/pom.xml install`, Maven in Docker when it is not installed); `jpa/scripts/test-jdks.sh`
-tests them on Java 21 and 25. The core is tested on ports in memory (`SessionTest`), each provider on a gateway over
-HTTP that answers what it is told (`EntityManagerTest`).
+tests them on Java 17, 21 and 25. `npm run test:e2e` runs the end-to-end test (`jpa/e2e`): PostgreSQL and a gateway in
+Docker, and a program that uses each provider (3.1 on Java 21, 3.2 on Java 25) as an application does, against the
+schema of `jpa/e2e/workspace` (it brings the database to it first); `DATA_GATEWAY_IMAGE` chooses the image of the
+gateway (by default the one published; the views need ≥ 9.5). The core is tested on ports in memory (`SessionTest`), the adapters on the annotations
+(`MappingTest`, `MetamodelTest`, `CallbacksTest`, `ChecksTest`, `ErrorsTest`), and both providers on a gateway over
+HTTP that answers what it is told with the same tests (`jpa/shared-tests`, a test source of each; the ones of what 3.2
+adds, in `jakarta32`).

@@ -364,11 +364,20 @@ async fn schema_route(t: &Arc<HttpTransport>, req: &Req, schema: &Arc<ServedSche
         (Method::GET, ["subscribe"]) => error_response(&GatewayError::not_implemented("subscriptions")),
         (Method::GET, ["schema"]) => answer(schema.schema(&ctx), beautiful),
         (Method::GET, ["schema", "version"]) => answer(schema.schema_version(&ctx), beautiful),
-        (Method::GET, ["domain"]) => answer(schema.domain(&ctx), beautiful),
+        (Method::GET, ["domain"]) => answer(
+            schema.domain_in(&ctx, req.query.get("view").map(String::as_str)),
+            beautiful,
+        ),
         (Method::GET, ["sources"]) => answer(schema.sources(&ctx), beautiful),
         (Method::GET, ["sources", name]) => answer(schema.source(&ctx, name), beautiful),
-        (Method::GET, ["entities"]) => answer(schema.entities(&ctx), beautiful),
-        (Method::GET, ["entities", name]) => answer(schema.entity(&ctx, name), beautiful),
+        (Method::GET, ["entities"]) => answer(
+            schema.entities_in(&ctx, req.query.get("view").map(String::as_str)),
+            beautiful,
+        ),
+        (Method::GET, ["entities", name]) => answer(
+            schema.entity_in(&ctx, name, req.query.get("view").map(String::as_str)),
+            beautiful,
+        ),
         (Method::GET, ["search"]) => match req.query.get("q").filter(|q| !q.trim().is_empty()) {
             Some(q) => answer(schema.search(&ctx, q), beautiful),
             None => error_response(&GatewayError::bad_request("the query string needs q (?q=…)")),

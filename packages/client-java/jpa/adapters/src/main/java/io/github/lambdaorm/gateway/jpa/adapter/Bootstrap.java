@@ -43,6 +43,16 @@ public final class Bootstrap {
 	 * @param properties its properties, without the credentials
 	 */
 	public record Unit(SessionFactory sessions, GatewayClient client, boolean ownsClient, Map<String, Object> properties) {
+		/**
+		 * @param metamodel the Metamodel to give: a new one of this class (the one of 3.1), or of its subclass (3.2)
+		 * @return it, with the static metamodel of the classes filled
+		 */
+		public <M extends GatewayMetamodel> M metamodel(java.util.function.Function<io.github.lambdaorm.gateway.jpa.core.domain.EntityModel, M> metamodel) {
+			M m = metamodel.apply(sessions.entityModel());
+			m.populateStatic();
+			return m;
+		}
+
 		/** Closes its sessions, and the connection when it is its own */
 		public void close() {
 			sessions.close();
@@ -92,7 +102,7 @@ public final class Bootstrap {
 			Object stage = properties.get(STAGE);
 			Object view = properties.get(VIEW);
 			Scope scope = new Scope(stage == null ? null : stage.toString(), view == null ? null : view.toString());
-			SessionFactory sessions = SessionFactory.create(new ClientGateway(client), new JakartaAnnotations(), classes, scope);
+			SessionFactory sessions = SessionFactory.create(new ClientGateway(client), new JakartaAnnotations(classes, properties), classes, scope);
 			properties.remove(CLIENT);
 			properties.remove(API_KEY);
 			properties.remove(TOKEN);

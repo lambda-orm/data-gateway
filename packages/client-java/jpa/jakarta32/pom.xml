@@ -47,4 +47,36 @@
       <version>3.2.0</version>
     </dependency>
   </dependencies>
+  <build>
+    <!-- the tests of both providers: jpa/shared-tests (the others of this version, in src/test) -->
+    <testResources>
+      <testResource>
+        <directory>../shared-tests</directory>
+        <includes>
+          <include>META-INF/**</include>
+        </includes>
+      </testResource>
+    </testResources>
+    <plugins>
+      <plugin>
+        <groupId>org.codehaus.mojo</groupId>
+        <artifactId>build-helper-maven-plugin</artifactId>
+        <version>3.6.0</version>
+        <executions>
+          <execution>
+            <id>shared-tests</id>
+            <phase>generate-test-sources</phase>
+            <goals>
+              <goal>add-test-source</goal>
+            </goals>
+            <configuration>
+              <sources>
+                <source>../shared-tests</source>
+              </sources>
+            </configuration>
+          </execution>
+        </executions>
+      </plugin>
+    </plugins>
+  </build>
 </project>

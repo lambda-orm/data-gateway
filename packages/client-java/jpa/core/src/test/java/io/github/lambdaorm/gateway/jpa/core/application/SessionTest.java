@@ -16,9 +16,9 @@ import io.github.lambdaorm.gateway.jpa.core.domain.Cascade;
 import io.github.lambdaorm.gateway.jpa.core.domain.DomainEntity;
 import io.github.lambdaorm.gateway.jpa.core.domain.EntityDescriptor;
 import io.github.lambdaorm.gateway.jpa.core.domain.FieldDescriptor;
-import io.github.lambdaorm.gateway.jpa.core.domain.FieldDescriptor.FieldKind;
 import io.github.lambdaorm.gateway.jpa.core.domain.PersistenceError;
 import io.github.lambdaorm.gateway.jpa.core.domain.Scope;
+import io.github.lambdaorm.gateway.jpa.core.domain.ValueType;
 import io.github.lambdaorm.gateway.jpa.core.domain.Values;
 import java.lang.reflect.Field;
 import java.util.ArrayDeque;
@@ -119,15 +119,17 @@ class SessionTest {
 	}
 
 	static FieldDescriptor id(Class<?> type, String name, boolean generated) {
-		return new FieldDescriptor(field(type, name), name, FieldKind.ID, generated ? "IDENTITY" : null, false, null, false, false, Set.of(), false);
+		Field f = field(type, name);
+		return FieldDescriptor.id(f, name, generated ? "IDENTITY" : null, ValueType.of(f.getType()));
 	}
 
 	static FieldDescriptor basic(Class<?> type, String name) {
-		return FieldDescriptor.basic(field(type, name), name, false);
+		Field f = field(type, name);
+		return FieldDescriptor.basic(f, name, ValueType.of(f.getType()));
 	}
 
 	static FieldDescriptor relation(Class<?> type, String name, boolean many, Class<?> target, boolean eager, Set<Cascade> cascade, boolean orphans) {
-		return new FieldDescriptor(field(type, name), name, many ? FieldKind.MANY : FieldKind.ONE, null, false, target, false, eager, cascade, orphans);
+		return FieldDescriptor.relation(field(type, name), name, many, target, eager, cascade, orphans);
 	}
 
 	/** The metadata of the classes of the test, as an adapter would read them */
@@ -140,7 +142,7 @@ class SessionTest {
 				relation(type, "states", true, State.class, false, EnumSet.allOf(Cascade.class), true));
 		} else if (type == State.class) {
 			name = "States";
-			fields = List.of(id(type, "id", true), basic(type, "name"), relation(type, "country", false, Country.class, true, Set.of(), false));
+			fields = List.of(id(type, "id", true), basic(type, "name"), relation(type, "country", false, Country.class, true, Set.of(Cascade.REFRESH), false));
 		} else if (type == Order.class) {
 			name = "Orders";
 			fields = List.of(id(type, "id", true), basic(type, "customer"),
@@ -152,7 +154,7 @@ class SessionTest {
 		try {
 			var constructor = type.getDeclaredConstructor();
 			constructor.setAccessible(true);
-			return new EntityDescriptor(type, name, constructor, fields, List.of());
+			return new EntityDescriptor(type, name, constructor, null, fields, List.of());
 		} catch (NoSuchMethodException e) {
 			throw new IllegalArgumentException(e);
 		}
@@ -199,7 +201,8 @@ class SessionTest {
 			r0 = orm.execute("Countries.insert()", w0);
 			r1 = orm.execute("States.insert()", w1);
 			r2 = orm.execute("States.insert()", w2);
-			[r0, r1, r2]""", gateway.asked.get(0));
+			result = [r0, r1, r2];
+			result""", gateway.asked.get(0));
 		assertEquals("{\"name\":\"Cordoba\",\"countryCode\":\"ARG\"}", gateway.data.get(0).path("w1").toString());
 		assertEquals(11L, argentina.states.get(1).id);
 
@@ -214,8 +217,11 @@ class SessionTest {
 		s.commit();
 		assertEquals("""
 			r0 = orm.execute("Countries.update()", w0);
+			if (r0 == 0) { throw {status: 409, name: "OptimisticLockError", index: 0}; }
 			r1 = orm.execute("States.delete()", w1);
-			[r0, r1]""", gateway.asked.get(1));
+			if (r1 == 0) { throw {status: 409, name: "OptimisticLockError", index: 1}; }
+			result = [r0, r1];
+			result""", gateway.asked.get(1));
 	}
 
 	@Test
@@ -233,7 +239,8 @@ class SessionTest {
 			r0 = orm.execute("Orders.insert()", w0);
 			w1.orderId = r0.id;
 			r1 = orm.execute("Details.insert()", w1);
-			[r0, r1]""", gateway.asked.get(0));
+			result = [r0, r1];
+			result""", gateway.asked.get(0));
 		assertEquals(5L, order.id);
 		assertEquals(5L, detail.orderId);
 
@@ -243,8 +250,11 @@ class SessionTest {
 		s.commit();
 		assertEquals("""
 			r0 = orm.execute("Details.delete()", w0);
+			if (r0 == 0) { throw {status: 409, name: "OptimisticLockError", index: 0}; }
 			r1 = orm.execute("Orders.delete()", w1);
-			[r0, r1]""", gateway.asked.get(1));
+			if (r1 == 0) { throw {status: 409, name: "OptimisticLockError", index: 1}; }
+			result = [r0, r1];
+			result""", gateway.asked.get(1));
 		assertFalse(s.contains(order));
 	}
 
@@ -277,10 +287,11 @@ class SessionTest {
 
 	@Test
 	void theClassesAreCheckedAgainstTheDomain() {
-		EntityMetadata wrong = type -> new EntityDescriptor(type, "Countries", null, List.of(basic(Country.class, "name")), List.of("@Embedded is not supported yet"));
+		EntityMetadata wrong = type -> new EntityDescriptor(type, "Countries", null, null, List.of(basic(Country.class, "name")),
+			List.of("@ManyToMany is not supported yet"));
 		PersistenceError e = assertThrows(PersistenceError.class, () -> SessionFactory.create(gateway, wrong, List.of(Country.class), null));
 		assertEquals(PersistenceError.Kind.MODEL, e.kind());
-		assertTrue(e.getMessage().contains("@Embedded is not supported yet"), e.getMessage());
+		assertTrue(e.getMessage().contains("@ManyToMany is not supported yet"), e.getMessage());
 		assertTrue(e.getMessage().contains("has no constructor without arguments"), e.getMessage());
 	}
 
@@ -291,5 +302,20 @@ class SessionTest {
 		List<Country> countries = s.query(Country.class, "Countries.include(p => p.states)", null);
 		assertSame(countries.get(0).states.get(0), s.find(State.class, 1L));
 		assertNull(s.find(Country.class, "XXX"));
+	}
+
+	@Test
+	void aRefreshWithACascadeBothWaysReadsEachEntityOnce() {
+		gateway.answers.add("[{\"id\":7,\"name\":\"Cordoba\",\"countryCode\":\"ARG\",\"country\":{\"iso3\":\"ARG\",\"name\":\"Argentina\"}}]");
+		Session s = session();
+		State cordoba = s.find(State.class, 7L);
+		cordoba.country.states.add(cordoba);
+		// the country (and its states, by its cascade ALL), then the state (and its country, by REFRESH: already read)
+		gateway.answers.add("[{\"iso3\":\"ARG\",\"name\":\"Argentina!\"}]");
+		gateway.answers.add("[{\"id\":7,\"name\":\"Córdoba\",\"countryCode\":\"ARG\",\"country\":{\"iso3\":\"ARG\",\"name\":\"Argentina!\"}}]");
+		s.refresh(cordoba.country);
+		assertEquals(3, gateway.asked.size(), "each entity read once: " + gateway.asked);
+		assertEquals("Argentina!", cordoba.country.name);
+		assertEquals("Córdoba", cordoba.name);
 	}
 }

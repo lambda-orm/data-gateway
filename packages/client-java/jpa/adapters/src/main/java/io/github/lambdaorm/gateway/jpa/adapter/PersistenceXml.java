@@ -77,6 +77,8 @@ public final class PersistenceXml {
 				switch (e.getLocalName()) {
 					case "provider" -> provider = e.getTextContent().trim();
 					case "class" -> classes.add(e.getTextContent().trim());
+					// the mode of Bean Validation; a property of the same name wins
+					case "validation-mode" -> properties.putIfAbsent("jakarta.persistence.validation.mode", e.getTextContent().trim());
 					case "properties" -> {
 						NodeList list = e.getElementsByTagNameNS("*", "property");
 						for (int j = 0; j < list.getLength(); j++) {

@@ -33,6 +33,8 @@ public final class GatewayPersistenceProvider implements PersistenceProvider {
 		Map<String, Object> properties = new LinkedHashMap<>();
 		Bootstrap.putAll(properties, info.getProperties());
 		Bootstrap.putAll(properties, map);
+		// the validation of the container (Spring gives its ValidatorFactory in the map)
+		if (info.getValidationMode() != null) properties.putIfAbsent("jakarta.persistence.validation.mode", info.getValidationMode().name());
 		ClassLoader loader = info.getClassLoader() != null ? info.getClassLoader() : Thread.currentThread().getContextClassLoader();
 		return new GatewayEntityManagerFactory(call(() -> Bootstrap.create(properties, Bootstrap.load(info.getManagedClassNames(), loader))));
 	}
