@@ -460,4 +460,19 @@ class MappingTest {
 		assertEquals(2, gateway.data.get(2).get("w0").get("version").asInt());
 		assertEquals(2L, c.version, "OPTIMISTIC_FORCE_INCREMENT");
 	}
+
+	@Test
+	void whatTheInsertGivesFillsWhatTheEntityLeftNull() {
+		Session s = session();
+		Customer c = new Customer();
+		c.name = "Ada";
+		s.begin();
+		s.persist(c);
+		gateway.answers.add("[{\"id\":\"" + c.id + "\",\"name\":\"Ada\",\"status\":\"ACTIVE\",\"version\":0}]");
+		s.commit();
+		assertEquals(Status.ACTIVE, c.status, "the default of the schema, in the entity");
+		s.begin();
+		s.commit();
+		assertEquals(1, gateway.asked.size(), "and in its snapshot: nothing to update");
+	}
 }

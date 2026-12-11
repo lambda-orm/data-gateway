@@ -269,7 +269,7 @@ Verificado en `Session` y `PersistenceContext` (2026-12-11):
 | Operación | Especificación | Hoy |
 | --- | --- | --- |
 | `persist` | New → Managed; Managed: no-op con cascada; Removed → Managed | ✓ |
-| `persist` de una Detached | `EntityExistsException` en `persist` **o** una excepción en el flush/commit (las dos valen) | ✓ falla en el commit; el error de clave duplicada no llega aún como `EntityExistsException` (G2) |
+| `persist` de una Detached | `EntityExistsException` en `persist` **o** una excepción en el flush/commit (las dos valen) | ✓ falla en el commit con `RollbackException` de causa `EntityExistsException` (P9) |
 | `merge` | Detached: copia sobre la Managed (leída si no está); New: copia nueva; Removed: `IllegalArgumentException` | ✓ |
 | `remove` | Managed → Removed; New: se ignora; Detached: `IllegalArgumentException` | ✓ |
 | `refresh` de una fila que ya no está | `EntityNotFoundException` | ✓ (`NOT_FOUND`) |
@@ -804,7 +804,7 @@ P19). **Fase**: la de §13; **Deuda**: en [`CLIENT_JAVA_JPA_TECHNICAL_DEBT.md`](
 | P10 | Proveedor | Validaciones al arrancar (§3.4): niveles 1 (reglas de JPA) y 2 (esquema de λORM) en la fase 1; nivel 3 (permisos por `/admin/me`) en la fase 3; `persistence.xml` validado | G4 (nivel 3) | 1 |
 | P11 | Proveedor | Vistas (§3.5): no escribir las propiedades ocultas; el snapshot desde la fila devuelta; *hints* de vista y stage; propagar `traceparent` | — | **Hecho** (fase 1: el dominio de la vista por G8; los *hints* por consulta en la fase 2; `traceparent` con la gateway, fase 3) |
 | P12 | Proveedor | `orm.xml` (§3.6): adapter `OrmXml` compuesto con las anotaciones, 2.2–3.2 | P2 | Deuda |
-| P13 | Proveedor | Contexto (§4): marca de colección no cargada, clave por la raíz de la jerarquía, cascadas completas (`REFRESH`), vínculos en el orden de escritura; con G1 (fase 5): flush que escribe, `AUTO` por entidades tocadas, IDENTITY en `persist` | G1 (fase 5) | 1 |
+| P13 | Proveedor | Contexto (§4): marca de colección no cargada, clave por la raíz de la jerarquía, cascadas completas (`REFRESH`), vínculos en el orden de escritura; con G1 (fase 5): flush que escribe, `AUTO` por entidades tocadas, IDENTITY en `persist` | G1 (fase 5) | **Hecho** (fase 1 sin G1; el flush que escribe, con G1 en la fase 5; las colecciones persistentes, P5) |
 | P14 | Proveedor | `createNativeQuery` con consultas de λORM, `resultClass`/`Tuple`/`Object[]` (fase 2); `StoredProcedureQuery`, `@NamedStoredProcedureQuery`, `FUNCTION()` sobre lo declarado (fase 4); `@SqlResultSetMapping`, deuda | G3, L10 (fase 4) | 2 |
 | P15 | Proveedor | Batching en el script (`bulkInsert`, `bulkDelete`); registro de consultas y scripts por `System.Logger` | — | 2 |
 | P16 | Proveedor | `SchemaManager` (3.2): `create`, `drop`, `validate`, `truncate` por management | P1c | Deuda |

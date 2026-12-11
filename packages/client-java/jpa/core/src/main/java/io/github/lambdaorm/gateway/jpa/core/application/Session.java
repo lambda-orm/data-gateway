@@ -426,6 +426,15 @@ public final class Session {
 	 * @param entity the entity
 	 */
 	public void refresh(Object entity) {
+		refresh(entity, Collections.newSetFromMap(new IdentityHashMap<>()));
+	}
+
+	/** A refresh, and those of its cascade: each entity once (two relations with REFRESH both ways are a cycle) */
+	private void refresh(Object entity, Set<Object> refreshed) {
+		if (!refreshed.add(entity)) return;
+		Managed known = context.of(entity);
+		// in a cascade: only the entities read (a new one has nothing to read it from)
+		if (refreshed.size() > 1 && (known == null || known.state != State.MANAGED)) return;
 		Managed m = managed(entity);
 		if (m.state == State.NEW) throw new PersistenceError(Kind.ARGUMENT, "the entity is new: there is nothing to read it from");
 		JsonNode result = read(findQuery(m.type, factory.view(scope.view())), keyData(m.key()), scope);
@@ -434,7 +443,7 @@ public final class Session {
 			throw new PersistenceError(Kind.NOT_FOUND, m.type.name() + " " + m.id() + " is not there any more");
 		}
 		load(m.type, result.get(0), true);
-		cascade(m, Cascade.REFRESH, this::refresh);
+		cascade(m, Cascade.REFRESH, target -> refresh(target, refreshed));
 	}
 
 	// ---- writing
@@ -813,6 +822,13 @@ public final class Session {
 				JsonNode id = r != null && r.isObject() ? r.get(m.type.id().name()) : r;
 				if (id == null || id.isNull()) throw new PersistenceError(Kind.GATEWAY, "the insert of " + m.type.name() + " gave no id");
 				m.type.id().set(m.entity, id);
+			}
+			// the row the insert wrote: what λORM gave a property the entity left null (the default of the schema)
+			if (m != null && m.state == State.NEW && r != null && r.isObject()) {
+				for (Attribute a : m.type.attributes()) {
+					JsonNode written = r.get(a.name());
+					if (written != null && !written.isNull() && a.get(m.entity) == null) a.set(m.entity, written);
+				}
 			}
 		}
 		for (int i = 0; i < ops.size(); i++) {

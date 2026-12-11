@@ -142,7 +142,7 @@ class SessionTest {
 				relation(type, "states", true, State.class, false, EnumSet.allOf(Cascade.class), true));
 		} else if (type == State.class) {
 			name = "States";
-			fields = List.of(id(type, "id", true), basic(type, "name"), relation(type, "country", false, Country.class, true, Set.of(), false));
+			fields = List.of(id(type, "id", true), basic(type, "name"), relation(type, "country", false, Country.class, true, Set.of(Cascade.REFRESH), false));
 		} else if (type == Order.class) {
 			name = "Orders";
 			fields = List.of(id(type, "id", true), basic(type, "customer"),
@@ -302,5 +302,20 @@ class SessionTest {
 		List<Country> countries = s.query(Country.class, "Countries.include(p => p.states)", null);
 		assertSame(countries.get(0).states.get(0), s.find(State.class, 1L));
 		assertNull(s.find(Country.class, "XXX"));
+	}
+
+	@Test
+	void aRefreshWithACascadeBothWaysReadsEachEntityOnce() {
+		gateway.answers.add("[{\"id\":7,\"name\":\"Cordoba\",\"countryCode\":\"ARG\",\"country\":{\"iso3\":\"ARG\",\"name\":\"Argentina\"}}]");
+		Session s = session();
+		State cordoba = s.find(State.class, 7L);
+		cordoba.country.states.add(cordoba);
+		// the country (and its states, by its cascade ALL), then the state (and its country, by REFRESH: already read)
+		gateway.answers.add("[{\"iso3\":\"ARG\",\"name\":\"Argentina!\"}]");
+		gateway.answers.add("[{\"id\":7,\"name\":\"Córdoba\",\"countryCode\":\"ARG\",\"country\":{\"iso3\":\"ARG\",\"name\":\"Argentina!\"}}]");
+		s.refresh(cordoba.country);
+		assertEquals(3, gateway.asked.size(), "each entity read once: " + gateway.asked);
+		assertEquals("Argentina!", cordoba.country.name);
+		assertEquals("Córdoba", cordoba.name);
 	}
 }
