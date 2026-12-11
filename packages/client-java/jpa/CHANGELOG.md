@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Property access: the annotations of the getters (`@Id` on a getter, `@Access(PROPERTY)`), the attributes read and
+  written by their getters and setters.
+
 - Associated by the mapping: the classes of `@Table` and `@Column` on the entities of λORM that map their tables and
   columns, whatever their names (a schema of `dgw introspect`).
 - A remove reaches a collection with `cascade = REMOVE` that was not read (LAZY): it is read first.

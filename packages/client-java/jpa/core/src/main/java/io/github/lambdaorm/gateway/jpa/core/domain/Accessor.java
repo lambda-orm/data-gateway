@@ -47,6 +47,25 @@ public final class Accessor {
 	}
 
 	/**
+	 * The accessor of a property (property access of JPA): read by its getter and written by its setter; its field gives
+	 * its name and type.
+	 *
+	 * @param field the field of the property (its name and type)
+	 * @param getter its getter
+	 * @param setter its setter
+	 * @return the accessor
+	 */
+	public static Accessor of(Field field, java.lang.reflect.Method getter, java.lang.reflect.Method setter) {
+		try {
+			MethodHandle get = lookup(getter.getDeclaringClass()).unreflect(getter).asType(GETTER);
+			MethodHandle set = setter == null ? null : lookup(setter.getDeclaringClass()).unreflect(setter).asType(SETTER);
+			return new Accessor(field, get, set);
+		} catch (IllegalAccessException | InaccessibleObjectException e) {
+			throw notOpen(getter.getDeclaringClass(), e);
+		}
+	}
+
+	/**
 	 * @param constructor the constructor without arguments of an entity class
 	 * @return a handle that creates an instance: {@code () -> Object}
 	 * @throws PersistenceError (MODEL) when its package is not open to the provider

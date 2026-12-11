@@ -300,7 +300,7 @@ public final class EntityModel {
 				if (f.target() == null) {
 					errors.add(where + "." + f.field().getName() + ": the class of the entities of the relation is not known (List<…> or targetEntity)");
 				} else {
-					Relation r = new Relation(Accessor.of(f.field()), f.name(), f.target(), f.eager(), f.cascade(), f.mappedBy(), f.link());
+					Relation r = new Relation(f.accessor(), f.name(), f.target(), f.eager(), f.cascade(), f.mappedBy(), f.link());
 					r.order(f.orderBy(), null);
 					if (f.orderColumn() != null) errors.add(where + "." + f.field().getName() + ": @OrderColumn of a @ManyToMany is not supported (@OrderBy is)");
 					type.relations().add(r);
@@ -564,11 +564,11 @@ public final class EntityModel {
 					errors.add(at + "." + g.field().getName() + ": " + child.name() + " has no property " + g.name());
 					continue;
 				}
-				fields.add(Attribute.of(property, Accessor.of(g.field()), g.value()));
+				fields.add(Attribute.of(property, g.accessor(), g.value()));
 			}
 			elements = new Relation.Elements(child.name(), relation.to(), relation.from(), null, null, embeddable, fields);
 		}
-		Relation r = new Relation(Accessor.of(f.field()), f.name(), elements, f.eager());
+		Relation r = new Relation(f.accessor(), f.name(), elements, f.eager());
 		r.order(f.orderBy(), f.orderColumn());
 		if (f.orderColumn() != null && !child.properties().containsKey(f.orderColumn())) {
 			errors.add(at + ": " + child.name() + " has no property " + f.orderColumn() + " (@OrderColumn)");
@@ -622,7 +622,7 @@ public final class EntityModel {
 			errors.add(at + ": " + domain.name() + " has no property " + f.name() + " (@Transient if it is not one)");
 			return null;
 		}
-		return Attribute.of(f.name(), Accessor.of(f.field()), f.value());
+		return Attribute.of(f.name(), f.accessor(), f.value());
 	}
 
 	/**
@@ -633,7 +633,7 @@ public final class EntityModel {
 	private static void flatten(FieldDescriptor f, List<Accessor> path, List<Embeddable> holders, String prefix, String inner,
 		Map<String, String> overrides, boolean id, DomainEntity domain, String at, List<Attribute> out, List<String> errors) {
 		List<Accessor> to = new ArrayList<>(path);
-		to.add(Accessor.of(f.field()));
+		to.add(f.accessor());
 		List<Embeddable> through = new ArrayList<>(holders);
 		through.add(Embeddable.of(f.field().getType()));
 		for (FieldDescriptor g : f.fields()) {
@@ -653,7 +653,7 @@ public final class EntityModel {
 						continue;
 					}
 					List<Accessor> leaf = new ArrayList<>(to);
-					leaf.add(Accessor.of(g.field()));
+					leaf.add(g.accessor());
 					out.add(new Attribute(property, leaf, through, g.value()));
 				}
 				default -> errors.add(here + ": a relation inside an embeddable is not supported");
@@ -747,7 +747,7 @@ public final class EntityModel {
 		} else if (f.target() == null) {
 			errors.add(at + ": the class of the entities of the relation is not known (List<…> or targetEntity)");
 		} else {
-			Relation r = new Relation(Accessor.of(f.field()), f.name(), relation.many(), f.target(), relation.from(), relation.to(), f.eager(),
+			Relation r = new Relation(f.accessor(), f.name(), relation.many(), f.target(), relation.from(), relation.to(), f.eager(),
 				f.cascade(), f.orphanRemoval());
 			r.order(f.orderBy(), f.orderColumn());
 			if (f.orderColumn() != null && !entities.get(relation.entity()).properties().containsKey(f.orderColumn())) {

@@ -192,7 +192,10 @@ What the provider maps (field access):
   class or method, a constructor that is not public nor protected, a class of the id without `equals`/`hashCode`, a
   type of Java that doesn't fit the type of the property of λORM, a primitive on a property that may be null.
 
-Not yet: `@MapsId`, property access (both in the technical debt), CDI for the listeners, `orm.xml`.
+**Property access** (the annotations on the getters: the access of the class where its `@Id` is, or `@Access`; a getter
+with `@Access(PROPERTY)` in a class of field access): an attribute is read and written by its getter and setter (their
+logic runs), its name and type by the field of its name. Not yet: `@MapsId` (in the technical debt), CDI for the
+listeners, `orm.xml`.
 
 ## The EntityManager
 
