@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- The Spring program of e2e.sh: Spring Boot (3 or 4, -Dboot) with Spring Data JPA on the starter of the provider, from
+     the repository of scripts/mvn.sh (where npm test installs it), without Hibernate nor a DataSource -->
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+  <groupId>e2e</groupId>
+  <artifactId>data-gateway-jpa-e2e-spring</artifactId>
+  <version>0.0.0</version>
+
+  <properties>
+    <maven.compiler.release>17</maven.compiler.release>
+    <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+    <exec.mainClass>e2e.spring.App</exec.mainClass>
+    <boot>3</boot>
+    <provider>0.1.0</provider>
+    <spring-boot.version>3.5.16</spring-boot.version>
+  </properties>
+
+  <profiles>
+    <profile>
+      <id>boot4</id>
+      <activation>
+        <property>
+          <name>boot</name>
+          <value>4</value>
+        </property>
+      </activation>
+      <properties>
+        <spring-boot.version>4.2.0</spring-boot.version>
+      </properties>
+    </profile>
+  </profiles>
+
+  <dependencyManagement>
+    <dependencies>
+      <dependency>
+        <groupId>org.springframework.boot</groupId>
+        <artifactId>spring-boot-dependencies</artifactId>
+        <version>${spring-boot.version}</version>
+        <type>pom</type>
+        <scope>import</scope>
+      </dependency>
+    </dependencies>
+  </dependencyManagement>
+
+  <dependencies>
+    <dependency>
+      <groupId>io.github.lambda-orm</groupId>
+      <artifactId>data-gateway-jpa-spring-boot-${boot}-starter</artifactId>
+      <version>${provider}</version>
+    </dependency>
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter</artifactId>
+    </dependency>
+  </dependencies>
+
+  <build>
+    <plugins>
+      <plugin>
+        <groupId>org.codehaus.mojo</groupId>
+        <artifactId>exec-maven-plugin</artifactId>
+        <version>3.5.0</version>
+      </plugin>
+    </plugins>
+  </build>
+</project>

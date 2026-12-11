@@ -1,0 +1,6 @@
+io/github/lambdaorm/gateway/jpa/spring/GatewayJpaDialect.class
+io/github/lambdaorm/gateway/jpa/spring/GatewayJpaAutoConfiguration.class
+io/github/lambdaorm/gateway/jpa/spring/GatewayJpaAutoConfiguration$OpenInView.class
+io/github/lambdaorm/gateway/jpa/spring/GatewayJpaProperties.class
+io/github/lambdaorm/gateway/jpa/spring/GatewayJpaAutoConfiguration$OpenInView$1.class
+io/github/lambdaorm/gateway/jpa/spring/GatewayJpaVendorAdapter.class

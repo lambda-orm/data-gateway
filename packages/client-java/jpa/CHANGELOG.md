@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- The starters of Spring Boot 3 and 4 (`data-gateway-jpa-spring-boot-3-starter`, `…-4-starter`): the
+  EntityManagerFactory, its transactions, Spring Data JPA, listeners as beans, open in view.
+- `LEFT JOIN` where it gives the rows of an inner join, `COUNT(DISTINCT …)`, the parameters of JPQL (`:name`, `?1`) in
+  native queries of λORM; a detached entity in a relation is written by its key.
+
 - Native queries of λORM (`createNativeQuery`); a text of SQL is refused.
 - The script of the commit in batches (`bulkInsert`, deletes by their keys); the log of the queries and scripts
   (`io.github.lambdaorm.gateway.jpa.query`, `lambdaorm.gateway.logValues`).
