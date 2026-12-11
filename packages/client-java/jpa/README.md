@@ -244,5 +244,7 @@ modules (`scripts/mvn.sh -f jpa/pom.xml install`, Maven in Docker when it is not
 tests them on Java 17, 21 and 25. `npm run test:e2e` runs the end-to-end test (`jpa/e2e`): PostgreSQL and a gateway in
 Docker, and a program that uses each provider (3.1 on Java 21, 3.2 on Java 25) as an application does, against the
 schema of `jpa/e2e/workspace` (it brings the database to it first); `DATA_GATEWAY_IMAGE` chooses the image of the
-gateway (by default the one published; the views need ≥ 9.5). The core is tested on ports in memory (`SessionTest`), each provider on a gateway over
-HTTP that answers what it is told (`EntityManagerTest`).
+gateway (by default the one published; the views need ≥ 9.5). The core is tested on ports in memory (`SessionTest`), the adapters on the annotations
+(`MappingTest`, `MetamodelTest`, `CallbacksTest`, `ChecksTest`, `ErrorsTest`), and both providers on a gateway over
+HTTP that answers what it is told with the same tests (`jpa/shared-tests`, a test source of each; the ones of what 3.2
+adds, in `jakarta32`).
