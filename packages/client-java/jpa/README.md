@@ -241,5 +241,8 @@ The plan: [docs/pending/JPA_PLAN.md](../../../docs/pending/JPA_PLAN.md).
 
 From `packages/client-java`: `npm test` installs the client in the local repository of Maven and builds and tests the
 modules (`scripts/mvn.sh -f jpa/pom.xml install`, Maven in Docker when it is not installed); `jpa/scripts/test-jdks.sh`
-tests them on Java 17, 21 and 25. The core is tested on ports in memory (`SessionTest`), each provider on a gateway over
+tests them on Java 17, 21 and 25. `npm run test:e2e` runs the end-to-end test (`jpa/e2e`): PostgreSQL and a gateway in
+Docker, and a program that uses each provider (3.1 on Java 21, 3.2 on Java 25) as an application does, against the
+schema of `jpa/e2e/workspace` (it brings the database to it first); `DATA_GATEWAY_IMAGE` chooses the image of the
+gateway (by default the one published; the views need ≥ 9.5). The core is tested on ports in memory (`SessionTest`), each provider on a gateway over
 HTTP that answers what it is told (`EntityManagerTest`).

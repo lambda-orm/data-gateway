@@ -1,0 +1,23 @@
+# The gateway of the end-to-end test of the provider of JPA: the schema lab (workspace/lambdaORM.yaml), the user lab
+# with its API key (public: only for this test), the data port (http) and the administration (management), where the
+# program brings the database to the schema (push).
+orm:
+  schemas:
+    - path: lab
+      workspace: /workspace/lab
+      # the role of the view public: the script of the commit of JPA
+      authorization:
+        roles:
+          public.writer: { stages: [ '*' ], actions: [ script ] }
+authorization:
+  users:
+    # lab.default.owner: the whole schema; lab.public.writer: the view that hides properties
+    lab: { roles: [lab.default.owner, lab.public.writer], keys: [{ name: lab, value: $LAB_API_KEY }] }
+authentication:
+  adapter: local
+  type: apikey
+# the commit of JPA is a script
+scripts: { enabled: true }
+transports:
+  http: { port: 9291 }
+  management: { port: 9292 }

@@ -814,7 +814,7 @@ P19). **Fase**: la de §13; **Deuda**: en [`CLIENT_JAVA_JPA_TECHNICAL_DEBT.md`](
 | P20 | Proveedor | `MethodHandle`/`VarHandle`, matriz 17/21/25 (fase 1); `module-info` por jar y GraalVM native image, deuda | C1 | 1 |
 | P21 | Proveedor | Criteria API (`CriteriaBuilder`, `CriteriaQuery`, `CriteriaUpdate`/`Delete`) sobre el árbol de P4; lo de 3.2 en su adapter (sin `union`/`intersect`: deuda con L2). Spring Data arma sus consultas derivadas con Criteria | P3, P4 | 2 |
 | S1 | Spring | Starter `data-gateway-jpa-spring-boot-starter` (Boot 3 con 3.1, Boot 4 con 3.2), en este repo junto a `jpa/`: autoconfiguración por `spring.lambdaorm.gateway.*`, `JpaVendorAdapter` y `JpaDialect` propios, listeners creados por Spring (`AuditingEntityListener`), Spring Data JPA sin tocar nada | P3, P4, P21 | 2 |
-| T1 | Pruebas | Unitarias con un juego compartido 3.1/3.2; `jpa/e2e` en el repo; matriz de fuentes (Postgres por PR, todas antes de release) | — | 1 |
+| T1 | Pruebas | Unitarias con un juego compartido 3.1/3.2; `jpa/e2e` en el repo; matriz de fuentes (Postgres por PR, todas antes de release) | — | **Hecho en parte** (`jpa/e2e` en el repo con PostgreSQL; falta el juego compartido 3.1/3.2 y la matriz de fuentes) |
 | T2 | Pruebas | TCK 3.1 y 3.2 como medida: línea base al terminar la fase 2, `TCK_STATUS.md`, exclusiones (descartado y deuda) | P1a | 2 |
 | T3 | Pruebas | Labs de JPA (Java, Kotlin), Spring Boot 3 y 4 con Spring Data JPA; uno por fase | S1 | 2 |
 | T4 | Pruebas | Lab de rendimiento de JPA sobre TPC-H, contra Hibernate | — | 3 |

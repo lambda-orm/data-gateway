@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<persistence xmlns="https://jakarta.ee/xml/ns/persistence" version="3.0">
+  <persistence-unit name="lab">
+    <provider>io.github.lambdaorm.gateway.jpa.GatewayPersistenceProvider</provider>
+    <class>e2e.Country</class>
+    <class>e2e.State</class>
+    <class>e2e.Order</class>
+    <class>e2e.Detail</class>
+    <class>e2e.Customer</class>
+    <class>e2e.Address</class>
+    <class>e2e.SkuConverter</class>
+    <class>e2e.OrderLine</class>
+    <class>e2e.Shipment</class>
+    <class>e2e.Product</class>
+    <class>e2e.Category</class>
+    <class>e2e.Vehicle</class>
+    <class>e2e.Car</class>
+    <class>e2e.Truck</class>
+    <class>e2e.Animal</class>
+    <class>e2e.Dog</class>
+    <class>e2e.Cat</class>
+    <properties>
+      <!-- the url: Main gives it (DATA_GATEWAY_URL) -->
+      <property name="lambdaorm.gateway.apiKey" value="${env.LAB_API_KEY}"/>
+    </properties>
+  </persistence-unit>
+</persistence>
