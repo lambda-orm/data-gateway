@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- A `@OneToMany` without `mappedBy` nor `@JoinColumn` whose entity has no list of its name: by a table of links, the
+  default of JPA (as the owner of a `@ManyToMany`).
+- `persistence.xml` is read without the cache of jar files: one rewritten at the same path was read from the closed one
+  (`invalid LOC header`).
 - An `@Embedded` inside the embeddable value of an `@ElementCollection`: flattened in the entity of the values.
 - An id the class assigns on a property `autoIncrement` in the domain is written (the insert names its properties):
   before, λORM left it out and the row got another id.

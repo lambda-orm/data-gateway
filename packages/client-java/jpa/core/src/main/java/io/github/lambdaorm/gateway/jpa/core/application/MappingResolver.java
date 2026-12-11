@@ -160,7 +160,14 @@ public final class MappingResolver {
 				return toOne(e, f);
 			}
 			case MANY -> {
-				return inverse(e, f);
+				FieldDescriptor list = inverse(e, f);
+				DomainRelation mine = e.relations().get(list.name());
+				if (f.mayBeViaLinks() && (mine == null || !mine.many())) {
+					// by a table of links (the default of JPA) when the entity has no list to the target
+					FieldDescriptor links = manyToMany(e, f.viaLinks());
+					if (links.link() != null) return links;
+				}
+				return list;
 			}
 			case MANY_TO_MANY -> {
 				return manyToMany(e, f);

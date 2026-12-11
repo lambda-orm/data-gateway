@@ -309,7 +309,12 @@ public final class EntityModel {
 	/** The relations (and collections of values) of the fields of a class, on the entity of the domain they are in */
 	private static void relations(EntityType type, DomainEntity domain, List<FieldDescriptor> fields, Map<String, DomainEntity> entities, String where,
 		List<String> errors) {
-		for (FieldDescriptor f : fields) {
+		for (FieldDescriptor given : fields) {
+			FieldDescriptor f = given;
+			if (f.mayBeViaLinks() && (domain.relations().get(f.name()) == null || !domain.relations().get(f.name()).many())) {
+				// a @OneToMany by a table of links (the default of JPA): the entity has no list of its name
+				f = f.viaLinks();
+			}
 			if (f.kind() == FieldKind.ELEMENTS) {
 				try {
 					elements(type, domain, f, entities, where + "." + f.field().getName(), errors);
