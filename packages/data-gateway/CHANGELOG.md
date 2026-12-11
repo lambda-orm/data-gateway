@@ -4,6 +4,13 @@ All notable changes to this project will be documented in this file.
 
 ## Versions
 
+### Unreleased
+
+- `GET /entities`, `/entities/{entity}` and `/domain` (and `schema.entities`, `schema.entity`, `schema.domain` over
+  WebSocket) take a `view` (`?view=public.writer`): the domain of that view, if the credential may use it (the
+  entities it has, the properties it shows), not only the one of the connection. A client that works in a view (an
+  EntityManager of JPA) reads by it what it can include.
+
 ### 9.4.0 (2026-12-11)
 
 - `build` with `jpa` (`dgw build -l java --jpa`, java and kotlin): the classes carry the annotations of JPA that
