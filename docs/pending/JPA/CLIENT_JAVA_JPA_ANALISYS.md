@@ -748,8 +748,25 @@ cliente **no tiene nombre de módulo** (ni `module-info` ni `Automatic-Module-Na
    fallas reales. **`TCK_STATUS.md`**: lo que pasa por área (entity, query, criteria, lock…) y su evolución.
    Exclusiones documentadas: `TABLE_PER_CLASS` (opcional), lo de SQL nativo (descartado) y lo que esté en la deuda técnica. Montaje: el TCK crea sus tablas con
    sus scripts de DDL, `dgw introspect` genera el esquema, el proveedor asocia por el mapping (P1a); modo **Java SE**
-   (`RESOURCE_LOCAL`); los detalles del *runner* de 3.1 y 3.2 **(a verificar)**. "Compatible" solo al 100%; la
+   (`RESOURCE_LOCAL`); los detalles del *runner* de 3.1 y 3.2: **verificado 2026-12-11** (abajo). "Compatible" solo al 100%; la
    certificación formal de la Eclipse Foundation es otro trámite y no hace falta.
+   **El TCK 3.2, verificado (2026-12-11)**: se publica como `jakarta-persistence-tck-3.2.1.zip` en
+   download.eclipse.org (no en Maven Central; `jakarta.tck:persistence-platform-tck-*` 11.0.x son los de la plataforma,
+   del estilo viejo con `main`). Trae los jars (`persistence-tck-spec-tests`, `-common`, `dbprocedures`, con fuentes, a
+   instalar en el repositorio local), el DDL de cada base (`sql/postgresql/postgresql.ddl.persistence.sql`), un
+   `bin/pom.xml` de *runner* (failsafe, JUnit 5) y la lista de exclusiones. Cada prueba arma un jar con sus clases y un
+   `persistence.xml` de la unidad `JPATCK` que las lista, y lo pone en el class loader del hilo; las propiedades del
+   proveedor van en `jpa.provider.implementation.specific.properties` (`clave=valor:…`). Lo que eso pide de este
+   proveedor:
+   - **El mapping primero** (P1a, P1b, G4): 408 entidades en 833 clases, con 159 nombres, **47 repetidos en paquetes
+     distintos** con otra forma, sobre solo 56 tablas (`@Table`): un único esquema de λORM no las sirve; hace falta uno
+     por paquete, generado de las anotaciones (P1b) y asociado por tabla y columnas (P1a).
+   - **La limpieza es SQL del cliente**: 163 archivos (≈350 `DELETE FROM`, 20 `DROP TABLE`) limpian con
+     `createNativeQuery(…).executeUpdate()`, dentro de un `try` que lo registra y sigue. El proveedor no ejecuta SQL
+     (§5.4): el *runner* limpia las tablas por JDBC entre prueba y prueba (una extensión de JUnit autodetectada), y las
+     pocas pruebas de consultas nativas de SQL quedan excluidas (descartado).
+   - El TCK 3.1 (`jakarta-persistence-tck-3.1.0.zip`) es del estilo viejo (JavaTest); el 3.2 es la medida.
+
 5. **Rendimiento** (T4): un lab de JPA sobre el **lab TPC-H** (con su observabilidad): carga por lote contra N+1, el
    commit como script, la caché L2, contra Hibernate sobre la misma base. La medida clave: **los viajes a la gateway**.
 6. **CI** (T5): en cada PR que toca `client-java`, las unitarias en 17, 21 y 25 y la punta a punta sobre Postgres; la
@@ -816,7 +833,7 @@ P19). **Fase**: la de §13; **Deuda**: en [`CLIENT_JAVA_JPA_TECHNICAL_DEBT.md`](
 | P21 | Proveedor | Criteria API (`CriteriaBuilder`, `CriteriaQuery`, `CriteriaUpdate`/`Delete`) sobre el árbol de P4; lo de 3.2 en su adapter (sin `union`/`intersect`: deuda con L2). Spring Data arma sus consultas derivadas con Criteria | P3, P4 | **Hecho** (fase 2: escrito como JPQL y planificado igual) |
 | S1 | Spring | Starter `data-gateway-jpa-spring-boot-starter` (Boot 3 con 3.1, Boot 4 con 3.2), en este repo junto a `jpa/`: autoconfiguración por `spring.lambdaorm.gateway.*`, `JpaVendorAdapter` y `JpaDialect` propios, listeners creados por Spring (`AuditingEntityListener`), Spring Data JPA sin tocar nada | P3, P4, P21 | **Hecho** (fase 2; `jpa/spring`, lab `jpa/e2e/spring`; el orden por una relación opcional espera L9) |
 | T1 | Pruebas | Unitarias con un juego compartido 3.1/3.2; `jpa/e2e` en el repo; matriz de fuentes (Postgres por PR, todas antes de release) | — | **Hecho en parte** (`jpa/e2e` en el repo con PostgreSQL y el juego compartido 3.1/3.2; falta la matriz de fuentes, antes del release) |
-| T2 | Pruebas | TCK 3.1 y 3.2 como medida: línea base al terminar la fase 2, `TCK_STATUS.md`, exclusiones (descartado y deuda) | P1a | 2 |
+| T2 | Pruebas | TCK 3.2 como medida (el 3.1 es del estilo viejo): línea base después de P1b, P1a y G4 (§11.4: un esquema por paquete, la limpieza por JDBC en el *runner*), `TCK_STATUS.md`, exclusiones (descartado y deuda) | P1a, P1b, G4 | 3 (movido de la fase 2 el 2026-12-11) |
 | T3 | Pruebas | Labs de JPA (Java, Kotlin), Spring Boot 3 y 4 con Spring Data JPA; uno por fase | S1 | **Hecho** para Spring (`jpa/e2e/spring`, Boot 3 y 4); Kotlin sigue en su lab |
 | T4 | Pruebas | Lab de rendimiento de JPA sobre TPC-H, contra Hibernate | — | 3 |
 | T5 | Pruebas | Workflow por PR: unitarias 17/21/25 + e2e Postgres; matriz completa antes de release | T1 | 1 |
@@ -831,12 +848,12 @@ Por capa: **primero el cliente de Java** (proveedor y cliente), **después la ga
 1. **Fase 1 — El núcleo correcto** (solo Java): C1, P2, P3, P7, P9 (con lo que el cliente ya clasifica), P10 (niveles
    1 y 2), P11, P13 (sin flush), P18, P20 (`MethodHandle`, matriz 17/21/25), T1, T5. Mapeo completo, Metamodel,
    `@Version`, callbacks y Bean Validation, errores, vistas.
-2. **Fase 2 — Consultas y Spring** (solo Java): P4, P21, P5, P14 (λORM), P15, S1, T3, T2 (línea base del TCK). JPQL,
+2. **Fase 2 — Consultas y Spring** (solo Java): P4, P21, P5, P14 (λORM), P15, S1, T3 (**hecha**, 2026-12-11; T2 pasó a la fase 3). JPQL,
    Criteria, la API `Query`, colecciones LAZY con carga por lote, el starter. **Al terminarla corre una aplicación
    Spring Boot con Spring Data JPA** (repositorios, consultas derivadas y `@Query`, paginación, auditoría,
    `@Transactional`).
 3. **Fase 3 — La gateway**: G2 (+ P9 completo), G4 + P1a + P1b (migrar proyectos JPA existentes: asociar por el
-   mapping, generar el yaml), G5, P10 nivel 3, T4.
+   mapping, generar el yaml), T2 (la línea base del TCK, en cuanto estén P1b, P1a y G4), G5, P10 nivel 3, T4.
 4. **Fase 4 — λORM, consultas y tipos**: L9 y L1 (+ el resto de P4), L7 (`ESCAPE`, desplazamiento), L8 (+ `byte[]` en
    P2), L10 + G3 + P14 (procedimientos y funciones declarados).
 5. **Fase 5 — λORM y la gateway, transacciones interactivas**: L11, G1, P13 (flush), L6, P6. Lo más complejo y lo
