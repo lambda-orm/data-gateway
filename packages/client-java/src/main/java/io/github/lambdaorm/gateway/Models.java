@@ -54,12 +54,21 @@ public final class Models {
 	}
 
 	/**
-	 * A source of the schema: its name and its dialect.
+	 * A source of the schema: its name, its dialect and the mapping of its entities.
 	 *
 	 * @param name its name
 	 * @param dialect its dialect: PostgreSQL, MySQL, MongoDB, …
+	 * @param mapping the mapping of its entities (their tables and columns: {@code schema().mapping(mapping)}), or null
+	 *     from a gateway before 9.5
 	 */
-	public record Source(String name, String dialect) {
+	public record Source(String name, String dialect, String mapping) {
+		/**
+		 * @param name its name
+		 * @param dialect its dialect
+		 */
+		public Source(String name, String dialect) {
+			this(name, dialect, null);
+		}
 	}
 
 	/**

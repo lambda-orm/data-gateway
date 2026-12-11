@@ -21,6 +21,13 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 class ClientTest {
+	@Test
+	void aSourceWithItsMappingOrWithout() throws IOException {
+		Models.Source s = Json.MAPPER.readValue("{\"name\":\"main\",\"dialect\":\"PostgreSQL\",\"mapping\":\"default\"}", Models.Source.class);
+		assertEquals(new Models.Source("main", "PostgreSQL", "default"), s);
+		assertNull(Json.MAPPER.readValue("{\"name\":\"main\",\"dialect\":\"PostgreSQL\"}", Models.Source.class).mapping());
+	}
+
 	private static GatewayOptions.Builder noEnv() {
 		return GatewayOptions.builder().env(name -> null);
 	}
