@@ -105,7 +105,8 @@ public class State {
 ```
 
 `dgw build -l java --jpa` (or `-l kotlin --jpa`) writes these classes from the domain of the gateway: the name of a
-field in the domain is its `@JsonProperty`, or its own.
+field in the domain is its `@JsonProperty`, or its own. A relation `composite` of λORM goes with `cascade = ALL` and
+`orphanRemoval = true`, and a list `composite` is `EAGER`: it is read with its entity.
 
 Field access, a single `@Id` (`IDENTITY` is the `autoIncrement` of λORM), `@OneToMany`, `@ManyToOne`, `@OneToOne`,
 their `cascade`, `orphanRemoval` and `fetch`, `@Transient`, enums (`@Enumerated`), and the types Jackson reads (the
