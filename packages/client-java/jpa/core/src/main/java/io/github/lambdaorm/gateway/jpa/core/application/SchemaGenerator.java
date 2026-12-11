@@ -91,6 +91,8 @@ public final class SchemaGenerator {
 	private final Map<String, Ent> entities = new LinkedHashMap<>();
 	/** the entity each class keeps its own fields in */
 	private final Map<Class<?>, Ent> home = new LinkedHashMap<>();
+	/** the entities of the secondary tables of each class, by their tables (in lower case) */
+	private final Map<Class<?>, Map<String, Ent>> secondaries = new LinkedHashMap<>();
 	/** the properties of the key of the relations to one that own it: by class and field */
 	private final Map<String, List<String>> keys = new LinkedHashMap<>();
 	private final List<String> notes = new ArrayList<>();
@@ -172,8 +174,10 @@ public final class SchemaGenerator {
 			}
 			if (e == null) continue;
 			home.put(d.type(), e);
+			secondaryEntities(d, e);
 			boolean optional = parent != null && !joined(d);
 			for (FieldDescriptor f : own(d)) basic(d, e, f, optional);
+			secondaryKeys(d, e);
 			if (parent == null && hasSubclasses(d) && !joined(d)) discriminator(d, e);
 			unique(d, e);
 		}
@@ -181,6 +185,7 @@ public final class SchemaGenerator {
 		for (EntityDescriptor d : ordered) {
 			Ent e = home.get(d.type());
 			if (e == null) continue;
+			secondaryRelations(d, e);
 			for (FieldDescriptor f : own(d)) {
 				if (f.kind() == FieldKind.ONE && f.mapping().mappedBy() == null) toOne(d, e, f, parent(d) != null && !joined(d));
 			}
@@ -217,8 +222,75 @@ public final class SchemaGenerator {
 
 	// ---- properties
 
+	/**
+	 * The entities of the secondary tables of a class ({@code @SecondaryTable}): each one named as its table, its key
+	 * the one of the entity (in the columns of its {@code pkJoinColumns}), with the properties of the fields in it
+	 */
+	private void secondaryEntities(EntityDescriptor d, Ent e) {
+		if (d.table().secondaryTables().isEmpty()) return;
+		Map<String, Ent> byTable = new LinkedHashMap<>();
+		for (io.github.lambdaorm.gateway.jpa.core.domain.TableMapping.Secondary s : d.table().secondaryTables()) {
+			byTable.put(s.table().toLowerCase(Locale.ROOT), entity(s.table(), s.table()));
+		}
+		secondaries.put(d.type(), byTable);
+	}
+
+	/** The keys of the entities of the secondary tables of a class: those of its entity, once it has them */
+	private void secondaryKeys(EntityDescriptor d, Ent e) {
+		Map<String, Ent> byTable = secondaries.get(d.type());
+		if (byTable == null) return;
+		for (io.github.lambdaorm.gateway.jpa.core.domain.TableMapping.Secondary s : d.table().secondaryTables()) {
+			Ent sec = byTable.get(s.table().toLowerCase(Locale.ROOT));
+			int i = 0;
+			for (String k : e.primaryKey) {
+				Prop id = e.props.get(k);
+				Prop p = new Prop();
+				p.name = id.name;
+				p.type = id.type;
+				p.length = id.length;
+				p.required = true;
+				p.column = i < s.primaryKeyJoinColumns().size() && !s.primaryKeyJoinColumns().get(i).isEmpty() ? s.primaryKeyJoinColumns().get(i) : id.column;
+				if (sec.props.containsKey(p.name)) notes.add(d.type().getName() + ": @SecondaryTable " + s.table() + " has the property " + p.name + " twice");
+				sec.props.put(p.name, p);
+				sec.primaryKey.add(p.name);
+				i++;
+			}
+		}
+	}
+
+	/** The relation of the entity of a secondary table to the entity of its class: a one-to-one by their keys */
+	private void secondaryRelations(EntityDescriptor d, Ent e) {
+		Map<String, Ent> byTable = secondaries.get(d.type());
+		if (byTable == null) return;
+		for (Ent sec : byTable.values()) {
+			Rel r = new Rel();
+			r.name = uncapitalize(d.type().getSimpleName());
+			r.from = List.copyOf(sec.primaryKey);
+			r.entity = e.name;
+			r.to = List.copyOf(e.primaryKey);
+			r.target = camel(sec.table.toLowerCase(Locale.ROOT));
+			r.oneToOne = true;
+			sec.relations.add(r);
+		}
+	}
+
+	/** The entity of the secondary table of a basic field ({@code @Column(table)}), or null */
+	private Ent secondaryOf(EntityDescriptor d, FieldDescriptor f) {
+		Map<String, Ent> byTable = secondaries.get(d.type());
+		String table = f.mapping().table();
+		if (byTable == null || table == null) return null;
+		return byTable.get(table.toLowerCase(Locale.ROOT));
+	}
+
 	private void basic(EntityDescriptor d, Ent e, FieldDescriptor f, boolean optional) {
 		String at = d.type().getName() + "." + f.field().getName();
+		if (f.kind() == FieldKind.BASIC && secondaryOf(d, f) != null) {
+			// a field of a secondary table: a property of its entity
+			Ent sec = secondaryOf(d, f);
+			Prop p = prop(sec, f.name(), f.value(), f.field().getType(), f.mapping(), f.mapping().column() != null ? f.mapping().column() : f.field().getName(), at);
+			p.required = !optional && (f.field().getType().isPrimitive() || !f.mapping().nullable());
+			return;
+		}
 		switch (f.kind()) {
 			case ID, BASIC, VERSION -> {
 				Prop p = prop(e, f.name(), f.value(), f.field().getType(), f.mapping(), f.mapping().column() != null ? f.mapping().column() : f.field().getName(), at);

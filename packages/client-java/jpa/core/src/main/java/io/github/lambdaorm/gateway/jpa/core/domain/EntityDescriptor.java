@@ -61,4 +61,12 @@ public record EntityDescriptor(Class<?> type, String name, Constructor<?> constr
 		return new EntityDescriptor(type, name, constructor, idClass, List.copyOf(fields), problems, inheritance, discriminatorColumn,
 			discriminatorValue != null ? discriminatorValue : this.name, table);
 	}
+
+	/**
+	 * @param table how it is mapped, its secondary tables associated with their entities
+	 * @return this class with it
+	 */
+	public EntityDescriptor withTable(TableMapping table) {
+		return new EntityDescriptor(type, name, constructor, idClass, fields, problems, inheritance, discriminatorColumn, discriminatorValue, table);
+	}
 }

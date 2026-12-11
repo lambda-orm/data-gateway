@@ -296,7 +296,8 @@ class SchemaGenerationTest {
 					ArrayNode rels = other.has("relations") ? (ArrayNode) other.get("relations") : ((ObjectNode) other).putArray("relations");
 					ObjectNode back = rels.addObject();
 					back.put("name", r.path("target").asText());
-					back.put("type", "manyToOne");
+					// as λORM completes it: the inverse of a oneToOne is one too, else a list
+					back.put("type", "oneToOne".equals(r.path("type").asText()) ? "oneToOne" : "manyToOne");
 					back.set("from", r.get("to"));
 					back.put("entity", e.path("name").asText());
 					back.set("to", r.get("from"));

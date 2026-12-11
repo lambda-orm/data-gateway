@@ -4,6 +4,8 @@
 
 - Property access: the annotations of the getters (`@Id` on a getter, `@Access(PROPERTY)`), the attributes read and
   written by their getters and setters.
+- `@SecondaryTable`: the fields of `@Column(table)` in the entity of that table, read with the entity and written
+  after it; the generated schema has its entity, with a `oneToOne` to the entity.
 - A Map of entities (`@OneToMany`, `@ManyToMany`) by `@MapKey` (a field of theirs, or their id).
 - The side of `mappedBy` of a `@OneToOne`: read with its entity, not written; the owner takes its key from it. The
   generated schema writes a one-to-one as `oneToOne` (its inverse is to one).

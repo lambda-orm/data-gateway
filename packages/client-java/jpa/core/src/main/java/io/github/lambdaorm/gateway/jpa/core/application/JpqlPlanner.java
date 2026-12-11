@@ -241,8 +241,15 @@ final class JpqlPlanner {
 		return new Resolved(prefix, null, null, type, via, lastOwner);
 	}
 
-	/** The path of a property of a class of JOINED: its child entity (p.dog.barks), or the entity itself */
+	/**
+	 * The path of a property of a class of JOINED: its child entity (p.dog.barks), or the entity itself; of a secondary
+	 * table: its entity
+	 */
 	private static String partPrefix(EntityType type, String prefix, String property) {
+		// a property of a secondary table: by the relation to it (p.details.whouse)
+		for (EntityType.Secondary secondary : type.secondaries()) {
+			if (secondary.properties().contains(property)) return prefix + "." + secondary.list();
+		}
 		String text = prefix;
 		for (EntityType.Part part : type.parts()) {
 			text = text + "." + part.list();

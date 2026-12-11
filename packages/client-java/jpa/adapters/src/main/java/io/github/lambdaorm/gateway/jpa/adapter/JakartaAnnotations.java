@@ -47,6 +47,8 @@ import jakarta.persistence.OrderBy;
 import jakarta.persistence.OrderColumn;
 import jakarta.persistence.PrimaryKeyJoinColumn;
 import jakarta.persistence.PrimaryKeyJoinColumns;
+import jakarta.persistence.SecondaryTable;
+import jakarta.persistence.SecondaryTables;
 import jakarta.persistence.SequenceGenerator;
 import jakarta.persistence.Table;
 import jakarta.persistence.Transient;
@@ -510,8 +512,17 @@ public final class JakartaAnnotations implements EntityMetadata {
 		if (many != null) {
 			for (PrimaryKeyJoinColumn c : many.value()) pk.add(c.name());
 		}
+		List<io.github.lambdaorm.gateway.jpa.core.domain.TableMapping.Secondary> secondaries = new ArrayList<>();
+		List<SecondaryTable> declared = new ArrayList<>();
+		if (type.getAnnotation(SecondaryTable.class) != null) declared.add(type.getAnnotation(SecondaryTable.class));
+		if (type.getAnnotation(SecondaryTables.class) != null) declared.addAll(List.of(type.getAnnotation(SecondaryTables.class).value()));
+		for (SecondaryTable st : declared) {
+			List<String> keys = new ArrayList<>();
+			for (PrimaryKeyJoinColumn c : st.pkJoinColumns()) keys.add(c.name());
+			secondaries.add(new io.github.lambdaorm.gateway.jpa.core.domain.TableMapping.Secondary(st.name(), List.copyOf(keys), null));
+		}
 		return new io.github.lambdaorm.gateway.jpa.core.domain.TableMapping(t == null || t.name().isEmpty() ? null : t.name(), List.copyOf(unique),
-			List.copyOf(pk));
+			List.copyOf(pk), List.copyOf(secondaries));
 	}
 
 	/** How a field is mapped: its {@code @Column}, the columns of its relation, its join or collection table, its sequence */
@@ -544,6 +555,9 @@ public final class JakartaAnnotations implements EntityMetadata {
 		} else if (collection != null) {
 			table = collection.name().isEmpty() ? null : collection.name();
 			joinColumns.addAll(List.of(collection.joinColumns()));
+		} else if (c != null && !c.table().isEmpty()) {
+			// a basic field of a secondary table
+			table = c.table();
 		}
 		for (JoinColumn j : joinColumns) {
 			joins.add(j.name());

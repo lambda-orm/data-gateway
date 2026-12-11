@@ -204,6 +204,7 @@ public final class EntityModel {
 		Attribute version = null;
 		int idFields = 0;
 		boolean embeddedId = false;
+		Map<TableMapping.Secondary, List<String>> inSecondary = new LinkedHashMap<>();
 		for (FieldDescriptor f : d.fields()) {
 			String at = where + "." + f.field().getName();
 			try {
@@ -220,6 +221,21 @@ public final class EntityModel {
 						attributes.add(a);
 					}
 					case ID, BASIC -> {
+						TableMapping.Secondary secondary = secondaryOf(f, d.table(), at, errors);
+						if (secondary != null) {
+							// a field of a secondary table: a property of its entity
+							if (f.kind() == FieldKind.ID) errors.add(at + ": an id in a secondary table (@Column(table)) is not supported");
+							DomainEntity in = entities.get(secondary.entityName());
+							if (in == null) {
+								errors.add(at + ": the domain has no entity " + secondary.entityName() + " (of the @SecondaryTable " + secondary.table() + ")");
+								continue;
+							}
+							Attribute a = basic(f, in, at, errors);
+							if (a == null) continue;
+							attributes.add(a);
+							inSecondary.computeIfAbsent(secondary, k -> new ArrayList<>()).add(a.name());
+							continue;
+						}
 						Attribute a = basic(f, domain, at, errors);
 						if (a == null) continue;
 						attributes.add(a);
@@ -274,6 +290,7 @@ public final class EntityModel {
 		type.inheritance(inheritance(d.inheritance(), where, errors));
 		type.discriminator(d.discriminatorColumn());
 		type.discriminatorValue(d.discriminatorValue() != null ? d.discriminatorValue() : d.name());
+		type.secondaries(secondaries(domain, inSecondary, entities, where, errors));
 		relations(type, domain, d.fields(), entities, where, errors);
 		return type;
 	}
@@ -377,12 +394,17 @@ public final class EntityModel {
 		int before = errors.size();
 		EntityType t = EntityType.sub(parent, d.type(), name, d.constructor(), properties);
 		t.parts(parts);
+		t.secondaries(parent.secondaries());
 		t.discriminatorValue(d.discriminatorValue() != null ? d.discriminatorValue() : d.name());
 		for (FieldDescriptor f : own) {
 			String at = where + "." + f.field().getName();
 			try {
 				switch (f.kind()) {
 					case BASIC -> {
+						if (f.mapping().table() != null && (d.table().table() == null || !f.mapping().table().equalsIgnoreCase(d.table().table()))) {
+							errors.add(at + ": a field of a subclass in a secondary table (@Column(table)) is not supported");
+							continue;
+						}
 						Attribute a = basic(f, domain, at, errors);
 						if (a != null) t.attributes().add(a);
 					}
@@ -636,6 +658,49 @@ public final class EntityModel {
 	/** The relations to one of an entity to another one */
 	private static List<DomainRelation> toOne(DomainEntity e, String other) {
 		return e.relations().values().stream().filter(x -> !x.many() && x.entity().equals(other) && !x.from().isEmpty()).toList();
+	}
+
+	/**
+	 * The secondary table of a basic field ({@code @Column(table)}): null for one of the primary table (without a table,
+	 * or the one of its {@code @Table})
+	 */
+	private static TableMapping.Secondary secondaryOf(FieldDescriptor f, TableMapping table, String at, List<String> errors) {
+		String name = f.mapping().table();
+		if (name == null || table.table() != null && name.equalsIgnoreCase(table.table())) return null;
+		TableMapping.Secondary secondary = table.secondary(name);
+		if (secondary == null && table.table() == null && table.secondaryTables().isEmpty()) return null;
+		if (secondary == null) errors.add(at + ": @Column(table = \"" + name + "\") is not a @SecondaryTable of the class");
+		return secondary;
+	}
+
+	/**
+	 * The secondary tables of an entity class with fields in them: each one by the relation of the entity to its
+	 * entity (the one back of λORM, of the key of the secondary one to the key of the entity)
+	 */
+	private static List<EntityType.Secondary> secondaries(DomainEntity domain, Map<TableMapping.Secondary, List<String>> inSecondary,
+		Map<String, DomainEntity> entities, String where, List<String> errors) {
+		List<EntityType.Secondary> out = new ArrayList<>();
+		java.util.Set<String> seen = new java.util.HashSet<>(domain.properties().keySet());
+		for (Map.Entry<TableMapping.Secondary, List<String>> e : inSecondary.entrySet()) {
+			String entity = e.getKey().entityName();
+			DomainRelation found = null;
+			for (DomainRelation r : domain.relations().values()) {
+				if (r.entity().equals(entity) && !r.from().isEmpty() && r.from().equals(domain.primaryKey())) found = r;
+			}
+			if (found == null) {
+				errors.add(where + ": @SecondaryTable " + e.getKey().table() + ": " + domain.name() + " needs a relation to " + entity
+					+ " by its key (the one back of a relation of " + entity + " to it, that λORM completes)");
+				continue;
+			}
+			for (String property : e.getValue()) {
+				if (!seen.add(property)) {
+					errors.add(where + ": @SecondaryTable " + e.getKey().table() + ": the property " + property + " of " + entity + " is one of "
+						+ domain.name() + " or of another secondary table too");
+				}
+			}
+			out.add(new EntityType.Secondary(e.getKey().table(), entity, found.name(), found.to(), found.from(), List.copyOf(e.getValue())));
+		}
+		return out;
 	}
 
 	private static Attribute basic(FieldDescriptor f, DomainEntity domain, String at, List<String> errors) {

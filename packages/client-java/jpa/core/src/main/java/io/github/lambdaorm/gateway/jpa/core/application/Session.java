@@ -162,6 +162,12 @@ public final class Session {
 				if (in) node = node.children.computeIfAbsent(part.list(), k -> new Node(0));
 			}
 			if (!in) continue;
+			// its secondary tables, by their relations (the class that declares them)
+			for (EntityType.Secondary secondary : t.secondaries()) {
+				if ((t.superType() == null || !t.superType().secondaries().contains(secondary)) && has.test(secondary.entity())) {
+					top.children.computeIfAbsent(secondary.list(), k -> new Node(0));
+				}
+			}
 			for (Relation r : t.declared()) {
 				if (!inView(r, has)) continue;
 				if (wanted.test(r) && (!r.ofEntities() || r.target() != null && !path.contains(r.target()))) node.relations.add(r);
@@ -288,10 +294,22 @@ public final class Session {
 		return node;
 	}
 
-	/** A row of a {@code JOINED} class: the one of its root with the properties of each child entity on the way */
+	/**
+	 * A row of a {@code JOINED} class: the one of its root with the properties of each child entity on the way; and
+	 * those of its secondary tables
+	 */
 	private static JsonNode flatten(EntityType type, JsonNode row) {
-		if (type.parts().isEmpty() || !row.isObject()) return row;
+		if (type.parts().isEmpty() && type.secondaries().isEmpty() || !row.isObject()) return row;
 		ObjectNode flat = ((ObjectNode) row).deepCopy();
+		for (EntityType.Secondary secondary : type.secondaries()) {
+			JsonNode next = flat.remove(secondary.list());
+			if (next != null && next.isArray()) next = next.isEmpty() ? null : next.get(0);
+			if (next == null || !next.isObject()) continue;
+			for (String property : secondary.properties()) {
+				if (next.has(property)) flat.set(property, next.get(property));
+			}
+		}
+		if (type.parts().isEmpty()) return flat;
 		JsonNode node = row;
 		for (EntityType.Part part : type.parts()) {
 			flat.remove(part.list());
@@ -1248,8 +1266,14 @@ public final class Session {
 		List<Managed> deleteOrder = context.sorted(deletes);
 		Collections.reverse(deleteOrder);
 		List<Op> ops = new ArrayList<>();
-		for (Managed m : context.sorted(inserts)) ops.addAll(entityOps(m, "insert", parents));
-		for (Managed m : updates) ops.addAll(checked(m, "update", entityOps(m, "update", parents)));
+		for (Managed m : context.sorted(inserts)) {
+			ops.addAll(entityOps(m, "insert", parents));
+			ops.addAll(secondaryOps(m, "insert", parents));
+		}
+		for (Managed m : updates) {
+			ops.addAll(checked(m, "update", entityOps(m, "update", parents)));
+			ops.addAll(secondaryOps(m, "update", parents));
+		}
 		// OPTIMISTIC: the version of an entity read and not changed, checked
 		for (Managed m : context.all()) {
 			if (m.state == State.MANAGED && m.lock == 1 && !updates.contains(m)) ops.addAll(checked(m, "check", List.of()));
@@ -1261,7 +1285,10 @@ public final class Session {
 		Map<Managed, Map<String, List<JsonNode>>> values = new IdentityHashMap<>();
 		for (Managed m : context.all()) elementOps(m, ops, added, values);
 		ops.addAll(added);
-		for (Managed m : deleteOrder) ops.addAll(checked(m, "delete", entityOps(m, "delete", parents)));
+		for (Managed m : deleteOrder) {
+			ops.addAll(secondaryOps(m, "delete", parents));
+			ops.addAll(checked(m, "delete", entityOps(m, "delete", parents)));
+		}
 		if (ops.isEmpty()) return;
 
 		ops = batched(ops);
@@ -1533,6 +1560,8 @@ public final class Session {
 	private Op entityOp(Managed m, String action, Map<Managed, Map<String, Object>> parents) {
 		PersistenceContext.Written w = context.written(m, parents);
 		ObjectNode row = w.data();
+		// the properties of its secondary tables are written in their entities
+		for (EntityType.Secondary secondary : m.type.secondaries()) secondary.properties().forEach(row::remove);
 		if (m.state == State.NEW) {
 			List<String> nulls = new ArrayList<>();
 			row.fields().forEachRemaining(e -> {
@@ -1541,6 +1570,44 @@ public final class Session {
 			nulls.forEach(row::remove);
 		}
 		return new Op(m.type.name() + "." + action + "()", row, w.references(), m, null);
+	}
+
+	/**
+	 * The writes of the secondary tables of an entity ({@code @SecondaryTable}): a row in each one with a value, after
+	 * the insert of the entity (with its key); when one changes, its row deleted and inserted again (it may have none);
+	 * deleted before the entity. Not checked: a row of none of its values may not be there.
+	 */
+	private List<Op> secondaryOps(Managed m, String action, Map<Managed, Map<String, Object>> parents) {
+		List<Op> ops = new ArrayList<>();
+		if (m.type.secondaries().isEmpty()) return ops;
+		ObjectNode data = "delete".equals(action) ? Values.object() : context.written(m, parents).data();
+		for (EntityType.Secondary secondary : m.type.secondaries()) {
+			ObjectNode values = slice(data, secondary.properties());
+			if ("update".equals(action) && values.equals(slice(m.snapshot, secondary.properties()))) continue;
+			if (!"insert".equals(action)) {
+				ObjectNode key = Values.object();
+				List<String> filter = new ArrayList<>();
+				for (int k = 0; k < secondary.keys().size(); k++) {
+					Object v = context.linkValue(m.entity, secondary.ownerKeys().get(k), m.type);
+					key.set("k" + k, v instanceof JsonNode n ? n : com.fasterxml.jackson.databind.node.NullNode.getInstance());
+					filter.add("p." + secondary.keys().get(k) + " == k" + k);
+				}
+				ops.add(new Op(secondary.entity() + ".delete().filter(p => " + String.join(" && ", filter) + ")", key, Map.of(), null, null));
+			}
+			if ("delete".equals(action)) continue;
+			List<String> nulls = new ArrayList<>();
+			values.fields().forEachRemaining(e -> {
+				if (e.getValue().isNull()) nulls.add(e.getKey());
+			});
+			nulls.forEach(values::remove);
+			if (values.isEmpty()) continue;
+			Map<String, PersistenceContext.Reference> references = new LinkedHashMap<>();
+			for (int k = 0; k < secondary.keys().size(); k++) {
+				PersistenceContext.set(values, references, secondary.keys().get(k), context.linkValue(m.entity, secondary.ownerKeys().get(k), m.type));
+			}
+			ops.add(new Op(secondary.entity() + ".insert()", values, references, null, null));
+		}
+		return ops;
 	}
 
 	/**

@@ -7,6 +7,7 @@ import io.github.lambdaorm.gateway.jpa.core.domain.EntityMapping;
 import io.github.lambdaorm.gateway.jpa.core.domain.FieldDescriptor;
 import io.github.lambdaorm.gateway.jpa.core.domain.FieldDescriptor.FieldKind;
 import io.github.lambdaorm.gateway.jpa.core.domain.FieldMapping;
+import io.github.lambdaorm.gateway.jpa.core.domain.TableMapping;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.LinkedHashMap;
@@ -109,12 +110,24 @@ public final class MappingResolver {
 		if (e == null) return d;
 		List<FieldDescriptor> fields = new ArrayList<>();
 		for (FieldDescriptor f : d.fields()) {
-			// a field the class inherits is kept in the entity of the class that declares it
+			// a field the class inherits is kept in the entity of the class that declares it; one of a secondary table, in
+			// the entity of that table
 			DomainEntity in = domain.get(home(declaring(f, d)));
+			TableMapping.Secondary secondary = f.mapping().table() == null || f.kind() == FieldKind.MANY_TO_MANY || f.kind() == FieldKind.ELEMENTS ? null
+				: byClass.get(declaring(f, d)).table().secondary(f.mapping().table());
+			if (secondary != null && domain.get(secondaryEntity(secondary)) != null) in = domain.get(secondaryEntity(secondary));
 			fields.add(field(in != null ? in : e, f));
 		}
 		String discriminator = d.discriminatorColumn() == null ? null : propertyOf(e, d.discriminatorColumn(), d.discriminatorColumn());
-		return d.associated(name, fields, discriminator);
+		List<TableMapping.Secondary> secondaries = new ArrayList<>();
+		for (TableMapping.Secondary s : d.table().secondaryTables()) secondaries.add(new TableMapping.Secondary(s.table(), s.primaryKeyJoinColumns(), secondaryEntity(s)));
+		return d.associated(name, fields, discriminator).withTable(d.table().withSecondaryTables(secondaries));
+	}
+
+	/** The entity of a secondary table: the one that maps it, else the one of its name */
+	private String secondaryEntity(TableMapping.Secondary s) {
+		String e = byTable.get(s.table().toLowerCase(Locale.ROOT));
+		return e != null ? e : s.table();
 	}
 
 	/** The entity class that declares a field: the class, or an entity class above it */

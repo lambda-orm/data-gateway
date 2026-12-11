@@ -128,6 +128,10 @@ What the provider maps (field access):
   entities back to the owner points to it. `@Transient`. The side of `mappedBy` of a `@OneToOne` is a relation to one
   of λORM whose key is in the other entity (a `oneToOne`, the inverse of the one of the owner): it is read, not written,
   and the other side takes its key from it (as the items of a list do).
+- **`@SecondaryTable`**: the fields of `@Column(table = "…")` are properties of the entity of λORM of that table, its
+  key the one of the entity (a relation `oneToOne` of it to the entity, whose one back is read with `include`); its row
+  is inserted after the one of the entity (when a value is not null), deleted and inserted again when one changes, and
+  deleted before the entity. Not on a subclass.
 - **A Map of entities** (`@OneToMany`, `@ManyToMany`): by a field of theirs (`@MapKey(name = "lastName")`), or by their
   id (`@MapKey`, or none); read and written as a list. Not supported: a key in a column of its own (`@MapKeyColumn`,
   `@MapKeyJoinColumn`), a Map of an `@ElementCollection`.

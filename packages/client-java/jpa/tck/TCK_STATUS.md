@@ -3,7 +3,7 @@
 The TCK of Jakarta Persistence 3.2.1 (Java SE, `RESOURCE_LOCAL`) on the provider of the λORM Data Gateway, by
 `jpa/tck/tck.sh`: a measure, not the criterion (§11 of the analysis). Excluded: the exclude list of the TCK.
 
-**383 of 2130 pass (17%)**; 1747 fail, 1 skipped, 3 excluded.
+**426 of 2130 pass (20%)**; 1704 fail, 1 skipped, 3 excluded.
 
 | Area | Passed | Failed | Skipped |
 | --- | ---: | ---: | ---: |
@@ -13,7 +13,7 @@ The TCK of Jakarta Persistence 3.2.1 (Java SE, `RESOURCE_LOCAL`) on the provider
 | `core.basic` | 2 | 0 | 0 |
 | `core.cache` | 4 | 0 | 0 |
 | `core.callback` | 0 | 66 | 0 |
-| `core.criteriaapi` | 1 | 649 | 0 |
+| `core.criteriaapi` | 44 | 606 | 0 |
 | `core.derivedid` | 0 | 12 | 0 |
 | `core.entityManager` | 20 | 15 | 0 |
 | `core.entityManager2` | 0 | 41 | 0 |
@@ -51,13 +51,20 @@ The TCK of Jakarta Persistence 3.2.1 (Java SE, `RESOURCE_LOCAL`) on the provider
 
 | Tests | Reason | One of them |
 | ---: | --- | --- |
-| 1266 | the classes are not associated (below) | `ee.jakarta.tck.persistence.core.criteriaapi.metamodelquery.Client6#queryTest55` |
+| 468 | setupCustomerData failed: | `ee.jakarta.tck.persistence.core.criteriaapi.metamodelquery.Client6#queryTest55` |
+| 463 | the classes are not associated (below) | `ee.jakarta.tck.persistence.core.annotations.mapkeycolumn.Client#mapKeyColumnUpdatableFalseTest` |
+| 101 | setupProductData failed: | `ee.jakarta.tck.persistence.core.criteriaapi.CriteriaBuilder.Client5#subqueryFromEntityTypeTest` |
+| 90 | setupAliasData failed: | `ee.jakarta.tck.persistence.core.criteriaapi.metamodelquery.Client3#likeExpExpCharTest` |
 | 78 | Setup failed: | `ee.jakarta.tck.persistence.core.query.parameter.Client2#parameterCaseTest` |
+| 44 | setupCustAliasProductData failed: | `ee.jakarta.tck.persistence.core.criteriaapi.CriteriaBuilder.Client7#tupleGetTupleElementIllegalArgumentExceptionTest` |
+| 28 | setupCriteriaEntityData failed: | `ee.jakarta.tck.persistence.core.criteriaapi.CriteriaBuilder.Client9#testReplaceExprStr` |
+| 16 | setupDepartmentEmployeeData failed: | `ee.jakarta.tck.persistence.core.criteriaapi.Root.Client4#joinMapStringJoinTypeTest` |
 | 4 | persistBasicTest3 failed | `ee.jakarta.tck.persistence.core.entitytest.biginteger.Client#persistBasicTest3` |
 | 4 | the session is closed | `ee.jakarta.tck.persistence.se.entityManager.Client#queryMethodsAfterClose1Test` |
 | 3 | persistBasicTest5 failed | `ee.jakarta.tck.persistence.core.entitytest.biginteger.Client#persistBasicTest5` |
 | 3 | executeUpdateTransactionRequiredExceptionTest failed | `ee.jakarta.tck.persistence.core.StoredProcedureQuery.Client1#executeUpdateTransactionRequiredExceptionTest` |
 | 3 | getSingleResultTest failed | `ee.jakarta.tck.persistence.core.StoredProcedureQuery.Client1#getSingleResultTest` |
+| 3 | joinMapIllegalArgumentExceptionTest failed | `ee.jakarta.tck.persistence.core.criteriaapi.Join.Client1#joinMapIllegalArgumentExceptionTest` |
 | 2 | persist1XMTest3 failed | `ee.jakarta.tck.persistence.entitytest.persist.oneXmanyFetchEager.Client#persist1XMTest3` |
 | 2 | persist1XMTest4 failed | `ee.jakarta.tck.persistence.entitytest.persist.oneXmanyFetchEager.Client#persist1XMTest4` |
 | 2 | persist1XMTest5 failed | `ee.jakarta.tck.persistence.entitytest.persist.oneXmanyFetchEager.Client#persist1XMTest5` |
@@ -67,6 +74,10 @@ The TCK of Jakarta Persistence 3.2.1 (Java SE, `RESOURCE_LOCAL`) on the provider
 | 2 | annotationEntityTest1 failed | `ee.jakarta.tck.persistence.core.annotations.entity.Client#annotationEntityTest1` |
 | 2 | Unexpected result count:N | `ee.jakarta.tck.persistence.jpa22.query.stream.Client#getResultStreamTest` |
 | 2 | persistBasicTest4 failed | `ee.jakarta.tck.persistence.core.entitytest.biginteger.Client#persistBasicTest4` |
+| 2 | DoubleOperandResultTypeTests failed | `ee.jakarta.tck.persistence.core.criteriaapi.CriteriaQuery.Client5#DoubleOperandResultTypeTests` |
+| 2 | FloatOperandResultTypeTests failed | `ee.jakarta.tck.persistence.core.criteriaapi.CriteriaQuery.Client5#FloatOperandResultTypeTests` |
+| 2 | LongOperandResultTypeTests failed | `ee.jakarta.tck.persistence.core.criteriaapi.CriteriaQuery.Client5#LongOperandResultTypeTests` |
+| 2 | BigIntegerOperandResultTypeTests failed | `ee.jakarta.tck.persistence.core.criteriaapi.CriteriaQuery.Client5#BigIntegerOperandResultTypeTests` |
 | 2 | the commit failed, nothing was written: ERROR: duplicate key value violates unique constraint "aejb_1x1_bi_btob_pkey" SOURCE: default ENTITY: aejb_1x1_bi_btob QUERY: "INSERT INTO a | `ee.jakarta.tck.persistence.core.entitytest.remove.basic.Client#removeBasicTest2` |
 | 2 | transientTest failed | `ee.jakarta.tck.persistence.core.annotations.access.field.Client3#transientTest` |
 | 2 | createStoredProcedureQueryStringTest failed | `ee.jakarta.tck.persistence.jpa22.repeatable.namedstoredprocedurequery.Client#createStoredProcedureQueryStringTest` |
@@ -80,17 +91,6 @@ The TCK of Jakarta Persistence 3.2.1 (Java SE, `RESOURCE_LOCAL`) on the provider
 | 2 | setParameterIntCalendarTemporalTypeTest failed | `ee.jakarta.tck.persistence.core.StoredProcedureQuery.Client2#setParameterIntCalendarTemporalTypeTest` |
 | 2 | setParameterParameterCalendarTemporalTypeTest failed | `ee.jakarta.tck.persistence.core.StoredProcedureQuery.Client2#setParameterParameterCalendarTemporalTypeTest` |
 | 2 | test1 failed | `ee.jakarta.tck.persistence.core.inheritance.mappedsc.descriptors.Client#test1` |
-| 2 | fieldTypeTest1 failed | `ee.jakarta.tck.persistence.core.types.field.Client#fieldTypeTest1` |
-| 2 | fieldTypeTest2 failed | `ee.jakarta.tck.persistence.core.types.field.Client#fieldTypeTest2` |
-| 2 | fieldTypeTest3 failed | `ee.jakarta.tck.persistence.core.types.field.Client#fieldTypeTest3` |
-| 2 | fieldTypeTest4 failed | `ee.jakarta.tck.persistence.core.types.field.Client#fieldTypeTest4` |
-| 2 | fieldTypeTest5 failed | `ee.jakarta.tck.persistence.core.types.field.Client#fieldTypeTest5` |
-| 2 | fieldTypeTest6 failed | `ee.jakarta.tck.persistence.core.types.field.Client#fieldTypeTest6` |
-| 2 | fieldTypeTest7 failed | `ee.jakarta.tck.persistence.core.types.field.Client#fieldTypeTest7` |
-| 2 | fieldTypeTest8 failed | `ee.jakarta.tck.persistence.core.types.field.Client#fieldTypeTest8` |
-| 2 | fieldTypeTest9 failed | `ee.jakarta.tck.persistence.core.types.field.Client#fieldTypeTest9` |
-| 2 | fieldTypeTest11 failed | `ee.jakarta.tck.persistence.core.types.field.Client#fieldTypeTest11` |
-| 2 | fieldTypeTest12 failed | `ee.jakarta.tck.persistence.core.types.field.Client#fieldTypeTest12` |
 
 ## What blocks the association of the classes
 
@@ -99,10 +99,6 @@ have several):
 
 | Tests | Problem | One of them |
 | ---: | --- | --- |
-| 803 | <class>: product_table has no <name> wareHouse (…) | `ee.jakarta.tck.persistence.core.criteriaapi.metamodelquery.Client6#queryTest55` |
-| 803 | <class>: the domain has no <name> HardwareProduct (…) is the name of the entity <name> λORM) | `ee.jakarta.tck.persistence.core.criteriaapi.metamodelquery.Client6#queryTest55` |
-| 803 | <class>: the domain has no <name> SoftwareProduct (…) is the name of the entity <name> λORM) | `ee.jakarta.tck.persistence.core.criteriaapi.metamodelquery.Client6#queryTest55` |
-| 803 | LineItem.product: <class> is not an entity <name> the persistence unit | `ee.jakarta.tck.persistence.core.criteriaapi.metamodelquery.Client6#queryTest55` |
 | 145 | <class>: only basic fields in the values of an @ElementCollection | `ee.jakarta.tck.persistence.core.annotations.orderby.Client3#propertyElementCollectionBasicType` |
 | 65 | <class>: the id is generated (…), but uni1xmperson.id is not autoIncrement in the domain | `ee.jakarta.tck.persistence.core.metamodelapi.collectionattribute.Client#getCollectionType` |
 | 65 | <class>: the id is generated (…), but uni1xmproject.id is not autoIncrement in the domain | `ee.jakarta.tck.persistence.core.metamodelapi.collectionattribute.Client#getCollectionType` |
@@ -139,3 +135,7 @@ have several):
 | 33 | <class>: lineitem_table has no <name> postPersistCalled (…) | `ee.jakarta.tck.persistence.core.callback.methodoverride.Client#preRemoveCascadeTest` |
 | 33 | <class>: lineitem_table has no <name> postPersistCalls (…) | `ee.jakarta.tck.persistence.core.callback.methodoverride.Client#preRemoveCascadeTest` |
 | 33 | <class>: lineitem_table has no <name> postRemoveCalled (…) | `ee.jakarta.tck.persistence.core.callback.methodoverride.Client#preRemoveCascadeTest` |
+| 33 | <class>: lineitem_table has no <name> postRemoveCalls (…) | `ee.jakarta.tck.persistence.core.callback.methodoverride.Client#preRemoveCascadeTest` |
+| 33 | <class>: lineitem_table has no <name> postUpdateCalled (…) | `ee.jakarta.tck.persistence.core.callback.methodoverride.Client#preRemoveCascadeTest` |
+| 33 | <class>: lineitem_table has no <name> postUpdateCalls (…) | `ee.jakarta.tck.persistence.core.callback.methodoverride.Client#preRemoveCascadeTest` |
+| 33 | <class>: lineitem_table has no <name> prePersistCalled (…) | `ee.jakarta.tck.persistence.core.callback.methodoverride.Client#preRemoveCascadeTest` |

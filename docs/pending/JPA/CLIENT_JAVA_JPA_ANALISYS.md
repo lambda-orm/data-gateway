@@ -153,6 +153,7 @@ en el esquema, no herencia polimórfica, pero el mapping de una entidad tiene `f
 | `@OrderColumn`, `@MapKey`, `@OrderBy` | Propiedades de la entidad hija o intermedia; `sort` en el `include` | Hecho (`@MapKey`: un Map de entidades; `@MapKeyColumn` no) |
 | `@Inheritance(SINGLE_TABLE)` | **Sin cambios en λORM**: una entidad de λORM por clase, todas sobre la misma tabla, cada subclase con el `filter` de su discriminador; el proveedor elige la clase Java por el discriminador y lo escribe al insertar | Proveedor |
 | `@Inheritance(JOINED)` | **Sin cambios en λORM**: la subclase es la entidad base más una entidad hija `oneToOne` composite (su tabla); se lee con `include`, se escriben dos filas en el script; una consulta sobre la raíz incluye las hijas de cada subclase | Proveedor |
+| `@SecondaryTable`, `@Column(table)` | Una entidad de λORM por tabla secundaria, su clave la de la entidad (`oneToOne`); se lee con `include` de la relación a ella, se escribe su fila tras la de la entidad (borrada y escrita otra vez si cambia) | Hecho |
 | `@Inheritance(TABLE_PER_CLASS)` | **No soportado** al principio (opcional en la especificación); si hiciera falta, necesita `union` en λORM (L2) | — |
 | `@MappedSuperclass` | Propiedades heredadas en la clase; `extends` + `abstract` en el yaml generado (P1b) | Proveedor |
 | `@Access(PROPERTY)` | Getters y setters por `MethodHandle` | Proveedor |
