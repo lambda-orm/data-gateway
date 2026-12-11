@@ -3,8 +3,8 @@ github.com/coder/websocket v1.8.12/go.mod h1:LNVeNrXQZfe5qhS9ALED3uA+l5pPqvwXg3C
 github.com/cpuguy83/go-md2man/v2 v2.0.4/go.mod h1:tgQtvFlXSQOSOSIRvRPT7W67SCa46tRHOmNcaadrF8o=
 github.com/inconshreveable/mousetrap v1.1.0 h1:wN+x4NVGpMsO7ErUn/mUI3vEoE6Jt13X2s0bqwp9tc8=
 github.com/inconshreveable/mousetrap v1.1.0/go.mod h1:vpF70FUmC8bwa3OWnCshd2FqLfsEA9PFc4w1p2J65bw=
-github.com/lambda-orm/data-gateway/packages/client-go v0.7.0 h1:VOGoreTEJiPvAzvNhKS3yrWWA/OfU/bj1vK8U25Kr5Q=
-github.com/lambda-orm/data-gateway/packages/client-go v0.7.0/go.mod h1:fp+V3GYEW76U8xseVjV39M6HuEMA5BmoqIUVR37xP20=
+github.com/lambda-orm/data-gateway/packages/client-go v0.9.0 h1:wbKb/e7j65IBVYkvNfZxEGA6e/xdA0gzGQmK6NpYrng=
+github.com/lambda-orm/data-gateway/packages/client-go v0.9.0/go.mod h1:fp+V3GYEW76U8xseVjV39M6HuEMA5BmoqIUVR37xP20=
 github.com/russross/blackfriday/v2 v2.1.0/go.mod h1:+Rmxgy9KzJVeS9/2gXHxylqXiyQDYRxCVz55jmeOWTM=
 github.com/spf13/cobra v1.8.1 h1:e5/vxKd/rZsfSJMUX1agtjeTDf+qv1/JdBF8gg5k9ZM=
 github.com/spf13/cobra v1.8.1/go.mod h1:wHxEcudfqmLYa8iTfL+OuZPbBZkmvliBWKIezN3kD9Y=
