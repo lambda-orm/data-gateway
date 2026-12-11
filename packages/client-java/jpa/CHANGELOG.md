@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- New entities that reference each other (a cycle of keys): one is inserted without the key of the other, and updated
+  with it after the inserts (an error only when that key is part of its id).
 - Property access: the annotations of the getters (`@Id` on a getter, `@Access(PROPERTY)`), the attributes read and
   written by their getters and setters.
 - `@SecondaryTable`: the fields of `@Column(table)` in the entity of that table, read with the entity and written

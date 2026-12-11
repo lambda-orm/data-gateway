@@ -228,7 +228,8 @@ List<Country> countries = em.unwrap(GatewayEntityManager.class).query(Country.cl
   an entity already in the context is that one (the map of identity).
 - `persist`, `merge`, `remove`, `refresh`, `detach`, `contains`, `getReference`, `clear`, and the cascades.
 - The commit writes the unit of work in **one script of λORM**, which the gateway runs in one transaction: the inserts
-  (an entity after the ones it references), the updates (only the entities that changed, compared with what was read)
+  (an entity after the ones it references; when two new ones reference each other, one is inserted without the key of
+  the other and updated with it after the inserts, unless that key is part of its id), the updates (only the entities that changed, compared with what was read)
   and the deletes (the orphans too). The id an `IDENTITY` generates goes to the entities that reference it in the
   same script, and is in the entities after the commit.
 - `GatewayEntityManager.query` runs a query of λORM and gives its entities, managed, with the relations of its

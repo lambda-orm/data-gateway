@@ -21,6 +21,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -1266,10 +1267,20 @@ public final class Session {
 		List<Managed> deleteOrder = context.sorted(deletes);
 		Collections.reverse(deleteOrder);
 		List<Op> ops = new ArrayList<>();
-		for (Managed m : context.sorted(inserts)) {
-			ops.addAll(entityOps(m, "insert", parents));
-			ops.addAll(secondaryOps(m, "insert", parents));
+		// a cycle of keys between new entities: one inserted without the key of the other, then updated with it
+		List<PersistenceContext.Deferred> deferred = new ArrayList<>();
+		List<Managed> insertOrder = context.sorted(inserts, deferred);
+		deferredKeys.clear();
+		for (PersistenceContext.Deferred d : deferred) deferredKeys.computeIfAbsent(d.entity(), k -> new HashSet<>()).addAll(d.relation().from());
+		try {
+			for (Managed m : insertOrder) {
+				ops.addAll(entityOps(m, "insert", parents));
+				ops.addAll(secondaryOps(m, "insert", parents));
+			}
+		} finally {
+			deferredKeys.clear();
 		}
+		for (PersistenceContext.Deferred d : deferred) ops.add(deferredOp(d));
 		for (Managed m : updates) {
 			ops.addAll(checked(m, "update", entityOps(m, "update", parents)));
 			ops.addAll(secondaryOps(m, "update", parents));
@@ -1557,9 +1568,46 @@ public final class Session {
 		return slice;
 	}
 
+	/** While the inserts of a commit are written: the keys each entity is inserted without (a cycle) */
+	private final Map<Managed, Set<String>> deferredKeys = new IdentityHashMap<>();
+
+	/**
+	 * The update of the key of a relation to one deferred (a cycle of keys): by the id of the entity, only that key
+	 */
+	private Op deferredOp(PersistenceContext.Deferred d) {
+		Managed m = d.entity();
+		Relation r = d.relation();
+		ObjectNode data = Values.object();
+		Map<String, PersistenceContext.Reference> references = new LinkedHashMap<>();
+		List<String> sets = new ArrayList<>();
+		List<String> filter = new ArrayList<>();
+		String entity = m.type.name();
+		for (int i = 0; i < r.from().size(); i++) {
+			String from = r.from().get(i);
+			PersistenceContext.set(data, references, from, context.linkValue(d.target().entity, r.to().get(i), d.target().type));
+			sets.add(from + ": " + from);
+			for (EntityType.Part part : m.type.parts()) {
+				if (part.properties().contains(from)) entity = part.entity();
+			}
+		}
+		List<Attribute> ids = m.type.ids();
+		for (int k = 0; k < ids.size(); k++) {
+			PersistenceContext.set(data, references, "k" + k, context.linkValue(m.entity, ids.get(k).name(), m.type));
+			filter.add("p." + ids.get(k).name() + " == k" + k);
+		}
+		return new Op(entity + ".update(p => {" + String.join(", ", sets) + "}).filter(p => " + String.join(" && ", filter) + ")", data, references,
+			null, null);
+	}
+
 	private Op entityOp(Managed m, String action, Map<Managed, Map<String, Object>> parents) {
 		PersistenceContext.Written w = context.written(m, parents);
 		ObjectNode row = w.data();
+		// the keys of relations deferred (a cycle): written by an update after the inserts
+		Set<String> later = "insert".equals(action) ? deferredKeys.get(m) : null;
+		if (later != null) {
+			later.forEach(row::remove);
+			later.forEach(w.references()::remove);
+		}
 		// the properties of its secondary tables are written in their entities
 		for (EntityType.Secondary secondary : m.type.secondaries()) secondary.properties().forEach(row::remove);
 		if (m.state == State.NEW) {
