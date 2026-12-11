@@ -44,7 +44,9 @@ public record FieldDescriptor(Field field, String name, FieldKind kind, String g
 		/** a relation to a list of entities: @OneToMany */
 		MANY,
 		/** a list of entities through an entity of links: @ManyToMany */
-		MANY_TO_MANY
+		MANY_TO_MANY,
+		/** a collection of values (basic, or embeddable) in a child entity: @ElementCollection */
+		ELEMENTS
 	}
 
 	/**
@@ -111,5 +113,22 @@ public record FieldDescriptor(Field field, String name, FieldKind kind, String g
 		String link) {
 		return new FieldDescriptor(field, name, FieldKind.MANY_TO_MANY, null, null, target, eager, Set.copyOf(cascade), false, List.of(), Map.of(),
 			mappedBy, link);
+	}
+
+	/**
+	 * @param field the field (a collection)
+	 * @param name its relation in the domain, to the entity of its values
+	 * @param element the class of its values
+	 * @param eager read with the entity
+	 * @param value for basic values: their value type; null for embeddable ones
+	 * @param fields for embeddable values: the persistent fields of their class
+	 * @param overrides the property of a basic value (key {@code ""}, its {@code @Column}) or of the fields of an
+	 *     embeddable one
+	 * @return a collection of values
+	 */
+	public static FieldDescriptor elements(Field field, String name, Class<?> element, boolean eager, ValueType value, List<FieldDescriptor> fields,
+		Map<String, String> overrides) {
+		return new FieldDescriptor(field, name, FieldKind.ELEMENTS, null, value, element, eager, Set.of(), false, List.copyOf(fields),
+			Map.copyOf(overrides), null, null);
 	}
 }

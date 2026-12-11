@@ -129,7 +129,12 @@ What the provider maps (field access):
   the side without `mappedBy` writes its links in the script, the inserts after those of both sides (with the ids they
   generate) and the deletes by the row of each link (all of them, by the key, when the entity is removed).
 
-Not yet: `@ElementCollection`, `@MapsId`, inheritance, `@Version`.
+- **`@ElementCollection`** of basic values or of an embeddable (records too): the list relation of the entity with its
+  name, to a child entity with a row per value (the value is the property of its `@Column`, else the only one that is
+  not the key of the owner nor generated). When the values change, the script deletes the rows of the owner and inserts
+  those of the values now (as JPA providers do).
+
+Not yet: `@MapsId`, `@OrderColumn`, inheritance, `@Version`.
 
 ## The EntityManager
 

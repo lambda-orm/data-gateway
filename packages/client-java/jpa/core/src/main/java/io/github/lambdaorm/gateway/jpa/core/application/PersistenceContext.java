@@ -53,6 +53,8 @@ final class PersistenceContext {
 		final Map<String, List<Object>> children = new HashMap<>();
 		/** the links of each many-to-many read or written last: the row of its entity of links, by the entity of the other side */
 		final Map<String, Map<Object, ObjectNode>> links = new HashMap<>();
+		/** the values of each collection of values read or written last, as JSON */
+		final Map<String, List<JsonNode>> elements = new HashMap<>();
 
 		Managed(EntityType type, Object entity, State state) {
 			this.type = type;
@@ -185,7 +187,7 @@ final class PersistenceContext {
 		for (Managed p : order) {
 			if (p.state == State.REMOVED) continue;
 			for (Relation r : p.type.relations()) {
-				if (!r.many() || r.link() != null) continue;
+				if (!r.many() || r.link() != null || !r.ofEntities()) continue;
 				for (Object child : r.targets(p.entity)) {
 					Managed c = of(child);
 					if (c == null) continue;
@@ -231,7 +233,7 @@ final class PersistenceContext {
 		m.snapshot = w.data();
 		for (Relation r : m.type.relations()) {
 			if (m.state == State.NEW) m.loaded.add(r.name());
-			if (r.many() && r.link() == null && m.loaded.contains(r.name())) m.children.put(r.name(), r.targets(m.entity));
+			if (r.many() && r.link() == null && r.ofEntities() && m.loaded.contains(r.name())) m.children.put(r.name(), r.targets(m.entity));
 		}
 		m.state = State.MANAGED;
 		key(m);
@@ -250,6 +252,7 @@ final class PersistenceContext {
 			Managed m = order.get(i);
 			if (m.state == State.REMOVED) continue;
 			for (Relation r : m.type.relations()) {
+				if (!r.ofEntities()) continue;
 				for (Object target : r.targets(m.entity)) {
 					if (of(target) != null) continue;
 					if (!r.cascades(Cascade.PERSIST)) {
@@ -268,7 +271,7 @@ final class PersistenceContext {
 		for (Managed m : order) {
 			if (m.state != State.MANAGED) continue;
 			for (Relation r : m.type.relations()) {
-				if (!r.many() || !r.orphanRemoval() || r.link() != null) continue;
+				if (!r.many() || !r.orphanRemoval() || r.link() != null || !r.ofEntities()) continue;
 				List<Object> before = m.children.get(r.name());
 				if (before == null) continue;
 				Set<Object> now = Collections.newSetFromMap(new IdentityHashMap<>());
@@ -301,7 +304,7 @@ final class PersistenceContext {
 		}
 		for (Managed p : entities) {
 			for (Relation r : p.type.relations()) {
-				if (!r.many() || r.link() != null) continue;
+				if (!r.many() || r.link() != null || !r.ofEntities()) continue;
 				for (Object child : r.targets(p.entity)) {
 					Managed c = of(child);
 					if (c != null && c != p && set.contains(c)) before.get(c).add(p);

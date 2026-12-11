@@ -9,6 +9,7 @@ import io.github.lambdaorm.gateway.jpa.core.domain.ValueType;
 import jakarta.persistence.AttributeOverride;
 import jakarta.persistence.AttributeOverrides;
 import jakarta.persistence.CascadeType;
+import jakarta.persistence.Column;
 import jakarta.persistence.Convert;
 import jakarta.persistence.Converter;
 import jakarta.persistence.ElementCollection;
@@ -107,7 +108,7 @@ public final class JakartaAnnotations implements EntityMetadata {
 					m.fetch() == FetchType.EAGER, cascade(m.cascade()), m.mappedBy().isEmpty() ? null : m.mappedBy(),
 					join == null || join.name().isEmpty() ? null : join.name()));
 			} else if (f.isAnnotationPresent(ElementCollection.class)) {
-				problems.add(at + "@ElementCollection is not supported yet");
+				fields.add(elements(f, problems, at, in));
 			} else if (f.isAnnotationPresent(MapsId.class)) {
 				problems.add(at + "@MapsId is not supported yet: map the key of the relation as a field");
 			} else if (f.isAnnotationPresent(EmbeddedId.class) || f.isAnnotationPresent(Embedded.class)
@@ -119,6 +120,25 @@ public final class JakartaAnnotations implements EntityMetadata {
 			}
 		}
 		return fields;
+	}
+
+	/** A collection of values: basic ones (with the value type of the field), or of an embeddable class */
+	private FieldDescriptor elements(Field f, List<String> problems, String at, String in) {
+		ElementCollection ec = f.getAnnotation(ElementCollection.class);
+		Class<?> element = ec.targetClass() != void.class ? ec.targetClass() : elementOf(f);
+		if (!Collection.class.isAssignableFrom(f.getType())) problems.add(at + "@ElementCollection needs a List, a Set or a Collection");
+		if (element == null) {
+			problems.add(at + "the class of the values is not known (List<…> or targetClass)");
+			element = Object.class;
+		}
+		boolean eager = ec.fetch() == FetchType.EAGER;
+		if (element.isAnnotationPresent(Embeddable.class)) {
+			return FieldDescriptor.elements(f, nameOf(f), element, eager, null, fields(element, problems, in + f.getName() + "."), overrides(f));
+		}
+		Map<String, String> overrides = new LinkedHashMap<>();
+		Column column = f.getAnnotation(Column.class);
+		if (column != null && !column.name().isEmpty()) overrides.put("", column.name());
+		return FieldDescriptor.elements(f, nameOf(f), element, eager, value(f, element, problems, at), List.of(), overrides);
 	}
 
 	private FieldDescriptor describe(Field f, List<String> problems, String at) {
@@ -148,6 +168,11 @@ public final class JakartaAnnotations implements EntityMetadata {
 
 	/** Its type, an enum by its ordinal, its converter: its own {@code @Convert}, or one with autoApply for its type */
 	private ValueType value(Field f, List<String> problems, String at) {
+		return value(f, f.getType(), problems, at);
+	}
+
+	/** The value type of a field whose values are of a type (its own, or the one of the values of its collection) */
+	private ValueType value(Field f, Class<?> type, List<String> problems, String at) {
 		Enumerated enumerated = f.getAnnotation(Enumerated.class);
 		// an enum by its name unless @Enumerated(ORDINAL): the domain of λORM keeps them as texts
 		boolean ordinal = enumerated != null && enumerated.value() == EnumType.ORDINAL;
@@ -156,14 +181,14 @@ public final class JakartaAnnotations implements EntityMetadata {
 		if (convert != null && !convert.disableConversion() && convert.converter() != void.class) {
 			converter = convert.converter();
 		} else if ((convert == null || !convert.disableConversion()) && !f.isAnnotationPresent(Id.class) && enumerated == null) {
-			converter = autoApply.get(boxed(f.getType()));
+			converter = autoApply.get(boxed(type));
 		}
-		if (converter == null) return new ValueType(f.getType(), ordinal, null);
+		if (converter == null) return new ValueType(type, ordinal, null);
 		try {
-			return new ValueType(f.getType(), false, JakartaConverter.of(converter));
+			return new ValueType(type, false, JakartaConverter.of(converter));
 		} catch (IllegalArgumentException e) {
 			problems.add(at + e.getMessage());
-			return new ValueType(f.getType(), ordinal, null);
+			return new ValueType(type, ordinal, null);
 		}
 	}
 

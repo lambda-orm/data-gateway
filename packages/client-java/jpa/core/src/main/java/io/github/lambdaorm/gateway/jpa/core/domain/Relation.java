@@ -20,6 +20,7 @@ public final class Relation {
 	private EntityType target;
 	private Relation inverse;
 	private Link link;
+	private Elements elements;
 	private final String mappedBy;
 	private final String linkEntity;
 
@@ -48,6 +49,13 @@ public final class Relation {
 	Relation(Accessor access, String name, boolean many, Class<?> targetType, List<String> from, List<String> to, boolean eager, Set<Cascade> cascade,
 		boolean orphanRemoval) {
 		this(access, name, many, targetType, from, to, eager, cascade, orphanRemoval, null, null);
+	}
+
+	/** A collection of values */
+	Relation(Accessor access, String name, Elements elements, boolean eager) {
+		this(access, name, true, elements.embeddable() == null ? null : elements.embeddable().type(), elements.ownerProperties(), elements.ownerKeys(),
+			eager, Set.of(), false, null, null);
+		this.elements = elements;
 	}
 
 	/** A many-to-many: its link is found when the model has every class */
@@ -98,6 +106,32 @@ public final class Relation {
 	 */
 	public Relation inverse() {
 		return inverse;
+	}
+
+	/**
+	 * A collection of values ({@code @ElementCollection}) in a child entity of λORM: a row of it per value, with the key
+	 * of the owner.
+	 *
+	 * @param entity the child entity
+	 * @param ownerKeys its properties with the key of the owner
+	 * @param ownerProperties the properties of the owner they take, in order
+	 * @param property for basic values: the property of the value
+	 * @param value for basic values: how a value is its property
+	 * @param embeddable for embeddable values: their class
+	 * @param fields for embeddable values: their fields (a path from the value) and their properties
+	 */
+	public record Elements(String entity, List<String> ownerKeys, List<String> ownerProperties, String property, ValueType value,
+		Embeddable embeddable, List<Attribute> fields) {
+	}
+
+	/** @return for a collection of values: how it is in the domain; null for the others */
+	public Elements elements() {
+		return elements;
+	}
+
+	/** @return its items are entities (not a collection of values) */
+	public boolean ofEntities() {
+		return elements == null;
 	}
 
 	/** @return for a many-to-many: how it is in the domain; null for the others */

@@ -122,6 +122,10 @@ public final class Session {
 		String v = depth == 0 ? "p" : "p" + depth;
 		List<String> items = new ArrayList<>();
 		for (Relation r : type.relations()) {
+			if (r.eager() && !r.ofEntities()) {
+				items.add(v + "." + r.name());
+				continue;
+			}
 			if (!r.eager() || r.target() == null || path.contains(r.target())) continue;
 			Set<EntityType> next = new LinkedHashSet<>(path);
 			next.add(r.target());
@@ -156,6 +160,10 @@ public final class Session {
 				if (row.has(r.link().list())) loadLinks(m, r, row.get(r.link().list()));
 				continue;
 			}
+			if (!r.ofEntities()) {
+				if (row.has(r.name())) loadElements(m, r, row.get(r.name()));
+				continue;
+			}
 			if (!row.has(r.name())) continue;
 			JsonNode value = row.get(r.name());
 			if (r.many()) {
@@ -186,6 +194,42 @@ public final class Session {
 		m.row = properties;
 		context.settle(m, Map.of());
 		return entity;
+	}
+
+	/** A collection of values read: the value of each row of its child entity */
+	private void loadElements(Managed m, Relation r, JsonNode rows) {
+		Relation.Elements e = r.elements();
+		List<Object> items = new ArrayList<>();
+		if (rows != null && rows.isArray()) {
+			for (JsonNode row : rows) {
+				if (e.property() != null) {
+					items.add(e.value().fromJson(row.get(e.property())));
+				} else {
+					Object value = e.embeddable().empty();
+					for (Attribute a : e.fields()) value = e.embeddable().with(value, a.root(), a.value().fromJson(row.get(a.name())));
+					items.add(value);
+				}
+			}
+		}
+		r.set(m.entity, r.collection(items));
+		m.elements.put(r.name(), elementsJson(r, m.entity));
+		m.loaded.add(r.name());
+	}
+
+	/** The values of a collection of values of an entity, as JSON */
+	private static List<JsonNode> elementsJson(Relation r, Object entity) {
+		Relation.Elements e = r.elements();
+		List<JsonNode> values = new ArrayList<>();
+		for (Object item : r.targets(entity)) {
+			if (e.property() != null) {
+				values.add(e.value().toJson(item));
+			} else {
+				ObjectNode row = Values.object();
+				for (Attribute a : e.fields()) row.set(a.name(), item == null ? com.fasterxml.jackson.databind.node.NullNode.getInstance() : a.json(item));
+				values.add(row);
+			}
+		}
+		return values;
 	}
 
 	/** A many-to-many read: the entities of its links, and the row of each link */
@@ -335,6 +379,11 @@ public final class Session {
 			Object value = r.get(entity);
 			if (value == null) {
 				if (!r.many()) r.set(target, null);
+				continue;
+			}
+			if (!r.ofEntities()) {
+				r.set(target, r.collection(new ArrayList<>((Collection<?>) value)));
+				t.loaded.add(r.name());
 				continue;
 			}
 			if (r.many()) {
@@ -527,6 +576,8 @@ public final class Session {
 		Map<Managed, Map<String, Map<Object, ObjectNode>>> links = new IdentityHashMap<>();
 		List<Op> added = new ArrayList<>();
 		for (Managed m : context.all()) linkOps(m, ops, added, links);
+		Map<Managed, Map<String, List<JsonNode>>> values = new IdentityHashMap<>();
+		for (Managed m : context.all()) elementOps(m, ops, added, values);
 		ops.addAll(added);
 		for (Managed m : deleteOrder) ops.add(entityOp(m, "delete", parents));
 		if (ops.isEmpty()) return;
@@ -576,6 +627,58 @@ public final class Session {
 			}
 		}
 		links.forEach((m, byRelation) -> m.links.putAll(byRelation));
+		values.forEach((m, byRelation) -> m.elements.putAll(byRelation));
+	}
+
+	/**
+	 * The writes of the collections of values of an entity that changed: the delete of its rows (by the key of the
+	 * entity) goes to {@code ops}, the inserts of the values now to {@code added}; all of them deleted when it is removed.
+	 */
+	private void elementOps(Managed m, List<Op> ops, List<Op> added, Map<Managed, Map<String, List<JsonNode>>> after) {
+		for (Relation r : m.type.relations()) {
+			Relation.Elements e = r.elements();
+			if (e == null) continue;
+			if (m.state == State.MANAGED && !m.loaded.contains(r.name())) continue;
+			List<JsonNode> now = m.state == State.REMOVED ? List.of() : elementsJson(r, m.entity);
+			List<JsonNode> before = m.elements.getOrDefault(r.name(), List.of());
+			if (m.state != State.NEW && sameValues(before, now) && m.state != State.REMOVED) continue;
+			if (m.state != State.NEW) {
+				ObjectNode data = Values.object();
+				List<String> parts = new ArrayList<>();
+				for (int k = 0; k < e.ownerKeys().size(); k++) {
+					Object v = context.linkValue(m.entity, e.ownerProperties().get(k));
+					data.set("k" + k, v instanceof JsonNode n ? n : com.fasterxml.jackson.databind.node.NullNode.getInstance());
+					parts.add("p." + e.ownerKeys().get(k) + " == k" + k);
+				}
+				ops.add(new Op(e.entity() + ".delete().filter(p => " + String.join(" && ", parts) + ")", data, Map.of(), null, null));
+			}
+			for (JsonNode value : now) {
+				ObjectNode data = Values.object();
+				Map<String, PersistenceContext.Reference> references = new LinkedHashMap<>();
+				for (int k = 0; k < e.ownerKeys().size(); k++) {
+					PersistenceContext.set(data, references, e.ownerKeys().get(k), context.linkValue(m.entity, e.ownerProperties().get(k)));
+				}
+				if (e.property() != null) {
+					data.set(e.property(), value);
+				} else {
+					value.fields().forEachRemaining(f -> {
+						if (!f.getValue().isNull()) data.set(f.getKey(), f.getValue());
+					});
+				}
+				added.add(new Op(e.entity() + ".insert()", data, references, null, null));
+			}
+			if (m.state != State.REMOVED) after.computeIfAbsent(m, x -> new HashMap<>()).put(r.name(), now);
+		}
+	}
+
+	/** The same values, in any order */
+	private static boolean sameValues(List<JsonNode> a, List<JsonNode> b) {
+		if (a.size() != b.size()) return false;
+		List<String> x = new ArrayList<>(a.stream().map(JsonNode::toString).toList());
+		List<String> y = new ArrayList<>(b.stream().map(JsonNode::toString).toList());
+		Collections.sort(x);
+		Collections.sort(y);
+		return x.equals(y);
 	}
 
 	/** The insert, update or delete of an entity */

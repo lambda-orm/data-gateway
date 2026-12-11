@@ -39,6 +39,7 @@ public final class EntityModel {
 		}
 		for (EntityType type : model.byType.values()) {
 			for (Relation r : type.relations()) {
+				if (!r.ofEntities()) continue;
 				EntityType target = model.byType.get(r.targetType());
 				r.target(target);
 				if (target == null) {
@@ -57,7 +58,7 @@ public final class EntityModel {
 		}
 		for (EntityType type : model.byType.values()) {
 			for (Relation r : type.relations()) {
-				if (!r.many() || r.target() == null || r.manyToMany()) continue;
+				if (!r.many() || !r.ofEntities() || r.target() == null || r.manyToMany()) continue;
 				for (Relation back : r.target().relations()) {
 					if (!back.many() && back.targetType().isAssignableFrom(type.type()) && back.from().equals(r.to()) && back.to().equals(r.from())) {
 						r.inverse(back);
@@ -148,7 +149,7 @@ public final class EntityModel {
 							embeddedId = true;
 						}
 					}
-					case ONE, MANY, MANY_TO_MANY -> {
+					case ONE, MANY, MANY_TO_MANY, ELEMENTS -> {
 						// after: the relations need the type
 					}
 				}
@@ -180,6 +181,14 @@ public final class EntityModel {
 			new ArrayList<>(domain.properties().keySet()));
 		type.attributes().addAll(attributes);
 		for (FieldDescriptor f : d.fields()) {
+			if (f.kind() == FieldKind.ELEMENTS) {
+				try {
+					elements(type, domain, f, entities, where + "." + f.field().getName(), errors);
+				} catch (PersistenceError e) {
+					errors.add(where + "." + f.field().getName() + ": " + e.getMessage());
+				}
+				continue;
+			}
 			if (f.kind() == FieldKind.MANY_TO_MANY) {
 				if (f.target() == null) {
 					errors.add(where + "." + f.field().getName() + ": the class of the entities of the relation is not known (List<…> or targetEntity)");
@@ -253,6 +262,59 @@ public final class EntityModel {
 			return;
 		}
 		r.link(new Relation.Link(e.name(), list.name(), rb.name(), ra.from(), ra.to(), rb.from(), rb.to(), r.mappedBy() == null));
+	}
+
+	/**
+	 * A collection of values: the relation of the domain with its name, a list to a child entity; a basic value is the
+	 * property of its {@code @Column}, else the only property of the child that is not the key of the owner nor
+	 * generated; the fields of an embeddable one are the properties of their names (or of their overrides).
+	 */
+	private static void elements(EntityType type, DomainEntity domain, FieldDescriptor f, Map<String, DomainEntity> entities, String at,
+		List<String> errors) {
+		DomainRelation relation = domain.relations().get(f.name());
+		if (relation == null || !relation.many()) {
+			errors.add(at + ": @ElementCollection is a list relation of " + type.name() + " to the entity of its values; it has no " + f.name());
+			return;
+		}
+		DomainEntity child = entities.get(relation.entity());
+		if (child == null) {
+			errors.add(at + ": the domain has no entity " + relation.entity());
+			return;
+		}
+		Relation.Elements elements;
+		if (f.value() != null) {
+			String property = f.overrides().get("");
+			if (property == null) {
+				List<String> candidates = child.properties().values().stream()
+					.filter(p -> !relation.to().contains(p.name()) && !p.autoIncrement()).map(DomainEntity.DomainProperty::name).toList();
+				if (candidates.size() != 1) {
+					errors.add(at + ": which property of " + child.name() + " is the value? " + candidates + " (@Column(name = \"…\"))");
+					return;
+				}
+				property = candidates.get(0);
+			} else if (!child.properties().containsKey(property)) {
+				errors.add(at + ": " + child.name() + " has no property " + property);
+				return;
+			}
+			elements = new Relation.Elements(child.name(), relation.to(), relation.from(), property, f.value(), null, List.of());
+		} else {
+			Embeddable embeddable = Embeddable.of(f.target());
+			List<Attribute> fields = new ArrayList<>();
+			for (FieldDescriptor g : f.fields()) {
+				if (g.kind() != FieldKind.BASIC && g.kind() != FieldKind.ID) {
+					errors.add(at + "." + g.field().getName() + ": only basic fields in the values of an @ElementCollection");
+					continue;
+				}
+				String property = property(f.overrides().get(g.field().getName()), g.name(), g.name(), true, child);
+				if (property == null) {
+					errors.add(at + "." + g.field().getName() + ": " + child.name() + " has no property " + g.name());
+					continue;
+				}
+				fields.add(Attribute.of(property, Accessor.of(g.field()), g.value()));
+			}
+			elements = new Relation.Elements(child.name(), relation.to(), relation.from(), null, null, embeddable, fields);
+		}
+		type.relations().add(new Relation(Accessor.of(f.field()), f.name(), elements, f.eager()));
 	}
 
 	/** The relations to one of an entity to another one */

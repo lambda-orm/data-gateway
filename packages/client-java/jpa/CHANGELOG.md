@@ -18,6 +18,8 @@
 - `@ManyToMany` on the entity of links of the domain (`@JoinTable(name)` names it when there are several): read with
   its links, written by the side without `mappedBy` (its links inserted after both sides, deleted by their rows, or by
   the key of a removed entity).
+- `@ElementCollection` of basic values or of an embeddable: a child entity of λORM, read with its entity, its rows
+  replaced in the script when the values change.
 
 ## 0.1.0 (2026-12-11)
 
