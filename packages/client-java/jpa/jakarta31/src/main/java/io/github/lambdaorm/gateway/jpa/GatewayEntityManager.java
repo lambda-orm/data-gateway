@@ -1,0 +1,345 @@
+package io.github.lambdaorm.gateway.jpa;
+
+import static io.github.lambdaorm.gateway.jpa.adapter.JakartaErrors.call;
+import static io.github.lambdaorm.gateway.jpa.adapter.JakartaErrors.run;
+
+import io.github.lambdaorm.gateway.GatewayClient;
+import io.github.lambdaorm.gateway.jpa.adapter.Unsupported;
+import io.github.lambdaorm.gateway.jpa.core.application.Session;
+import jakarta.persistence.EntityGraph;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.EntityManagerFactory;
+import jakarta.persistence.EntityNotFoundException;
+import jakarta.persistence.EntityTransaction;
+import jakarta.persistence.FlushModeType;
+import jakarta.persistence.LockModeType;
+import jakarta.persistence.PersistenceException;
+import jakarta.persistence.Query;
+import jakarta.persistence.StoredProcedureQuery;
+import jakarta.persistence.TransactionRequiredException;
+import jakarta.persistence.TypedQuery;
+import jakarta.persistence.criteria.CriteriaBuilder;
+import jakarta.persistence.criteria.CriteriaDelete;
+import jakarta.persistence.criteria.CriteriaQuery;
+import jakarta.persistence.criteria.CriteriaUpdate;
+import jakarta.persistence.metamodel.Metamodel;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * The EntityManager of the gateway for Jakarta Persistence 3.1: the adapter of a {@link Session} of the core. Each read is
+ * a query of λORM; the writes of a transaction go at its commit in <b>one script of λORM</b>, which the gateway runs in
+ * one transaction of the source.
+ *
+ * <p>What is different from a provider on JDBC: {@link #flush()} checks the unit of work but writes nothing (the
+ * writes go at the commit, a rollback leaves nothing written); the queries read what is committed; a relation LAZY that
+ * was not read stays as it was; JPQL, Criteria and locks are not there yet: {@link #query} runs a query of λORM.
+ */
+public final class GatewayEntityManager implements EntityManager {
+	private final GatewayEntityManagerFactory factory;
+	private final Session session;
+	private final GatewayTransaction transaction;
+	private final Map<String, Object> properties;
+	private FlushModeType flushMode = FlushModeType.AUTO;
+
+	GatewayEntityManager(GatewayEntityManagerFactory factory, Session session, Map<String, Object> properties) {
+		this.factory = factory;
+		this.session = session;
+		this.transaction = new GatewayTransaction(session);
+		this.properties = new HashMap<>(factory.getProperties());
+		this.properties.putAll(properties);
+	}
+
+	/** @return the session of the core it adapts */
+	public Session session() {
+		return session;
+	}
+
+	/** @return the connection to the gateway */
+	public GatewayClient client() {
+		return factory.client();
+	}
+
+	/**
+	 * The entities of a query of λORM, managed: {@code em.query(Country.class, "Countries.filter(p => p.region ==
+	 * region).include(p => p.states)", Map.of("region", "Europe"))}.
+	 *
+	 * @param <T> the class of the entity
+	 * @param type the entity class of the entity the query reads
+	 * @param query the query of λORM
+	 * @param data its variables, or null
+	 * @return the entities
+	 */
+	public <T> List<T> query(Class<T> type, String query, Map<String, ?> data) {
+		return call(() -> session.query(type, query, data));
+	}
+
+	@Override
+	public <T> T find(Class<T> entityClass, Object primaryKey) {
+		return call(() -> session.find(entityClass, primaryKey));
+	}
+
+	@Override
+	public <T> T find(Class<T> entityClass, Object primaryKey, Map<String, Object> properties) {
+		return find(entityClass, primaryKey);
+	}
+
+	@Override
+	public <T> T find(Class<T> entityClass, Object primaryKey, LockModeType lockMode) {
+		Unsupported.lock(lockMode);
+		return find(entityClass, primaryKey);
+	}
+
+	@Override
+	public <T> T find(Class<T> entityClass, Object primaryKey, LockModeType lockMode, Map<String, Object> properties) {
+		Unsupported.lock(lockMode);
+		return find(entityClass, primaryKey);
+	}
+
+	@Override
+	public <T> T getReference(Class<T> entityClass, Object primaryKey) {
+		T entity = find(entityClass, primaryKey);
+		if (entity == null) throw new EntityNotFoundException(entityClass.getSimpleName() + " " + primaryKey + " is not there");
+		return entity;
+	}
+
+	@Override
+	public void refresh(Object entity) {
+		run(() -> session.refresh(entity));
+	}
+
+	@Override
+	public void refresh(Object entity, Map<String, Object> properties) {
+		refresh(entity);
+	}
+
+	@Override
+	public void refresh(Object entity, LockModeType lockMode) {
+		Unsupported.lock(lockMode);
+		refresh(entity);
+	}
+
+	@Override
+	public void refresh(Object entity, LockModeType lockMode, Map<String, Object> properties) {
+		Unsupported.lock(lockMode);
+		refresh(entity);
+	}
+
+	@Override
+	public void persist(Object entity) {
+		run(() -> session.persist(entity));
+	}
+
+	@Override
+	public <T> T merge(T entity) {
+		return call(() -> session.merge(entity));
+	}
+
+	@Override
+	public void remove(Object entity) {
+		run(() -> session.remove(entity));
+	}
+
+	@Override
+	public boolean contains(Object entity) {
+		return call(() -> session.contains(entity));
+	}
+
+	@Override
+	public void detach(Object entity) {
+		run(() -> session.detach(entity));
+	}
+
+	@Override
+	public void clear() {
+		run(session::clear);
+	}
+
+	/** Checks the unit of work without writing: the writes go at the commit, in one script */
+	@Override
+	public void flush() {
+		run(session::flush);
+	}
+
+	@Override
+	public EntityTransaction getTransaction() {
+		return transaction;
+	}
+
+	@Override
+	public void joinTransaction() {
+		throw new TransactionRequiredException("the gateway has no JTA: use getTransaction()");
+	}
+
+	@Override
+	public boolean isJoinedToTransaction() {
+		return session.active();
+	}
+
+	@Override
+	public void setFlushMode(FlushModeType flushMode) {
+		this.flushMode = flushMode;
+	}
+
+	@Override
+	public FlushModeType getFlushMode() {
+		return flushMode;
+	}
+
+	@Override
+	public void lock(Object entity, LockModeType lockMode) {
+		contains(entity);
+		Unsupported.lock(lockMode);
+	}
+
+	@Override
+	public void lock(Object entity, LockModeType lockMode, Map<String, Object> properties) {
+		lock(entity, lockMode);
+	}
+
+	@Override
+	public LockModeType getLockMode(Object entity) {
+		contains(entity);
+		return LockModeType.NONE;
+	}
+
+	@Override
+	public void setProperty(String propertyName, Object value) {
+		properties.put(propertyName, value);
+		session.scope(factory.unit().scope(properties));
+	}
+
+	@Override
+	public Map<String, Object> getProperties() {
+		return properties;
+	}
+
+	@Override
+	public Query createQuery(String qlString) {
+		throw Unsupported.notYet("JPQL");
+	}
+
+	@Override
+	public <T> TypedQuery<T> createQuery(CriteriaQuery<T> criteriaQuery) {
+		throw Unsupported.notYet("the Criteria API");
+	}
+
+	@Override
+	public Query createQuery(@SuppressWarnings("rawtypes") CriteriaUpdate updateQuery) {
+		throw Unsupported.notYet("the Criteria API");
+	}
+
+	@Override
+	public Query createQuery(@SuppressWarnings("rawtypes") CriteriaDelete deleteQuery) {
+		throw Unsupported.notYet("the Criteria API");
+	}
+
+	@Override
+	public <T> TypedQuery<T> createQuery(String qlString, Class<T> resultClass) {
+		throw Unsupported.notYet("JPQL");
+	}
+
+	@Override
+	public Query createNamedQuery(String name) {
+		throw Unsupported.notYet("@NamedQuery");
+	}
+
+	@Override
+	public <T> TypedQuery<T> createNamedQuery(String name, Class<T> resultClass) {
+		throw Unsupported.notYet("@NamedQuery");
+	}
+
+	@Override
+	public Query createNativeQuery(String sqlString) {
+		throw Unsupported.sql();
+	}
+
+	@Override
+	public Query createNativeQuery(String sqlString, @SuppressWarnings("rawtypes") Class resultClass) {
+		throw Unsupported.sql();
+	}
+
+	@Override
+	public Query createNativeQuery(String sqlString, String resultSetMapping) {
+		throw Unsupported.sql();
+	}
+
+	@Override
+	public StoredProcedureQuery createNamedStoredProcedureQuery(String name) {
+		throw Unsupported.procedures();
+	}
+
+	@Override
+	public StoredProcedureQuery createStoredProcedureQuery(String procedureName) {
+		throw Unsupported.procedures();
+	}
+
+	@Override
+	public StoredProcedureQuery createStoredProcedureQuery(String procedureName, @SuppressWarnings("rawtypes") Class... resultClasses) {
+		throw Unsupported.procedures();
+	}
+
+	@Override
+	public StoredProcedureQuery createStoredProcedureQuery(String procedureName, String... resultSetMappings) {
+		throw Unsupported.procedures();
+	}
+
+	@Override
+	public <T> T unwrap(Class<T> cls) {
+		if (cls.isInstance(this)) return cls.cast(this);
+		if (cls.isInstance(session)) return cls.cast(session);
+		if (cls.isInstance(client())) return cls.cast(client());
+		throw new PersistenceException("the EntityManager is not a " + cls.getName());
+	}
+
+	@Override
+	public Object getDelegate() {
+		return session;
+	}
+
+	@Override
+	public void close() {
+		run(session::close);
+	}
+
+	@Override
+	public boolean isOpen() {
+		return session.isOpen();
+	}
+
+	@Override
+	public EntityManagerFactory getEntityManagerFactory() {
+		return factory;
+	}
+
+	@Override
+	public CriteriaBuilder getCriteriaBuilder() {
+		throw Unsupported.notYet("the Criteria API");
+	}
+
+	@Override
+	public Metamodel getMetamodel() {
+		throw Unsupported.notYet("the Metamodel");
+	}
+
+	@Override
+	public <T> EntityGraph<T> createEntityGraph(Class<T> rootType) {
+		throw Unsupported.notYet("EntityGraph");
+	}
+
+	@Override
+	public EntityGraph<?> createEntityGraph(String graphName) {
+		throw Unsupported.notYet("EntityGraph");
+	}
+
+	@Override
+	public EntityGraph<?> getEntityGraph(String graphName) {
+		throw Unsupported.notYet("EntityGraph");
+	}
+
+	@Override
+	public <T> List<EntityGraph<? super T>> getEntityGraphs(Class<T> entityClass) {
+		throw Unsupported.notYet("EntityGraph");
+	}
+}

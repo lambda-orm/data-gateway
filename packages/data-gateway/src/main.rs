@@ -201,7 +201,7 @@ async fn run(config: Config, descriptors: Vec<SchemaDescriptor>) -> ExitCode {
         }
     }
     let sessions = match &config.transports.management {
-        Some((_, settings)) => {
+        Some((transport, settings)) => {
             let store = match session_store(&config, settings.memory).await {
                 Ok(store) => store,
                 Err(message) => {
@@ -209,7 +209,10 @@ async fn run(config: Config, descriptors: Vec<SchemaDescriptor>) -> ExitCode {
                     return ExitCode::FAILURE;
                 }
             };
-            let service = Arc::new(SessionService::new(settings.clone(), store));
+            let authentication = transport.authentication.as_ref().unwrap_or(&config.authentication);
+            let service = Arc::new(
+                SessionService::new(settings.clone(), store).admitting_anonymous(authentication.admits_anonymous()),
+            );
             log::info(&format!("management: the sessions in {}", service.described()));
             service.spawn_upkeep();
             Some(service)

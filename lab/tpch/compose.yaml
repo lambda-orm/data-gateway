@@ -72,6 +72,9 @@ services:
       - "../../../lambdaorm-rust:/lambdaorm-rust:ro"
       - cargo:/usr/local/cargo/registry
       - rust-target:/target
+      # its own state (the sessions of management): /repo is read only, and the state.sqlite of the workspace is the
+      # one of data-gateway-node
+      - rust-state:/repo/lab/tpch/workspace/.data-gateway
     working_dir: /repo/packages/data-gateway
     command: ["cargo", "run", "--release", "--locked", "--bin", "data-gateway"]
     environment:
@@ -164,6 +167,8 @@ volumes:
   # the build of data-gateway: its crates and its target
   cargo:
   rust-target:
+  # the state of data-gateway (its sessions)
+  rust-state:
   prometheus:
   tempo:
   loki:

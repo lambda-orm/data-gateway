@@ -1,0 +1,287 @@
+package io.github.lambdaorm.gateway.jpa.core.application;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.NullNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import io.github.lambdaorm.gateway.jpa.core.domain.Attribute;
+import io.github.lambdaorm.gateway.jpa.core.domain.Cascade;
+import io.github.lambdaorm.gateway.jpa.core.domain.EntityType;
+import io.github.lambdaorm.gateway.jpa.core.domain.PersistenceError;
+import io.github.lambdaorm.gateway.jpa.core.domain.Relation;
+import io.github.lambdaorm.gateway.jpa.core.domain.Values;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.IdentityHashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.function.Consumer;
+
+/**
+ * The persistence context of a session: a map of identity (a row is one object) and the unit of work. The entities read
+ * keep the row they came in and the state written last (the snapshot); the commit compares each one with its snapshot,
+ * without bytecode.
+ */
+final class PersistenceContext {
+	enum State {
+		/** persisted, not written yet */
+		NEW,
+		/** read, or written */
+		MANAGED,
+		/** removed, not deleted yet */
+		REMOVED
+	}
+
+	/** An entity of the context */
+	static final class Managed {
+		final EntityType type;
+		final Object entity;
+		State state;
+		/** the row it was read in (its properties), or the one written last; null for a new one */
+		ObjectNode row;
+		/** the state written last: what the commit compares with */
+		ObjectNode snapshot;
+		/** the relations read (or set by the application): the others were not, a null is not "none" */
+		final Set<String> loaded = new HashSet<>();
+		/** the entities of each collection read or written last: the orphans are those missing */
+		final Map<String, List<Object>> children = new HashMap<>();
+
+		Managed(EntityType type, Object entity, State state) {
+			this.type = type;
+			this.entity = entity;
+			this.state = state;
+		}
+
+		Object id() {
+			return type.idOf(entity);
+		}
+	}
+
+	record Key(EntityType type, Object id) {
+	}
+
+	/** What to write of an entity: its data, and the properties that take the id an insert before generates */
+	record Written(ObjectNode data, Map<String, Managed> references) {
+	}
+
+	private final Map<Object, Managed> byEntity = new IdentityHashMap<>();
+	private final Map<Key, Managed> byKey = new HashMap<>();
+	/** in the order they entered: the inserts keep the order of persist */
+	private final List<Managed> order = new ArrayList<>();
+
+	Managed of(Object entity) {
+		return entity == null ? null : byEntity.get(entity);
+	}
+
+	Managed find(EntityType type, Object id) {
+		return id == null ? null : byKey.get(new Key(type, id));
+	}
+
+	Managed add(EntityType type, Object entity, State state) {
+		Managed m = new Managed(type, entity, state);
+		byEntity.put(entity, m);
+		order.add(m);
+		key(m);
+		return m;
+	}
+
+	private void key(Managed m) {
+		Object id = m.id();
+		if (id != null) byKey.put(new Key(m.type, id), m);
+	}
+
+	void evict(Managed m) {
+		byEntity.remove(m.entity);
+		order.remove(m);
+		Object id = m.id();
+		if (id != null) byKey.remove(new Key(m.type, id), m);
+	}
+
+	void clear() {
+		byEntity.clear();
+		byKey.clear();
+		order.clear();
+	}
+
+	List<Managed> all() {
+		return new ArrayList<>(order);
+	}
+
+	// ---- the state of an entity: what is written
+
+	/** The value of a property of an entity: its field, or the row it was read in; the entity itself when it is an id to generate */
+	private Object valueOf(Object entity, String property) {
+		Managed m = of(entity);
+		EntityType type = m.type;
+		Attribute a = type.attribute(property);
+		if (a != null) {
+			Object value = a.get(entity);
+			if (value == null && type.identity() && a.field().equals(type.id().field()) && m.state == State.NEW) return m;
+			return a.json(entity);
+		}
+		JsonNode fromRow = m.row == null ? null : m.row.get(property);
+		return fromRow == null ? NullNode.getInstance() : fromRow;
+	}
+
+	/**
+	 * The state of an entity: the properties of its row, its fields, the keys of the entities of its relations to one, and
+	 * the keys of the parents whose collections it is in.
+	 */
+	Written written(Managed m, Map<Managed, Map<String, Object>> parents) {
+		ObjectNode data = m.row == null ? Values.object() : m.row.deepCopy();
+		Map<String, Managed> references = new LinkedHashMap<>();
+		for (Attribute a : m.type.attributes()) data.set(a.name(), a.json(m.entity));
+		for (Relation r : m.type.relations()) {
+			if (r.many()) continue;
+			Object target = r.get(m.entity);
+			if (target != null) {
+				put(data, references, r.from(), valueOf(target, r.to()));
+			} else if (m.loaded.contains(r.name()) && m.type.attribute(r.from()) == null) {
+				data.set(r.from(), NullNode.getInstance());
+			}
+		}
+		Map<String, Object> keys = parents.get(m);
+		if (keys != null) keys.forEach((property, value) -> put(data, references, property, value));
+		return new Written(data, references);
+	}
+
+	private static void put(ObjectNode data, Map<String, Managed> references, String property, Object value) {
+		if (value instanceof Managed target) {
+			data.remove(property);
+			references.put(property, target);
+		} else {
+			data.set(property, (JsonNode) value);
+			references.remove(property);
+		}
+	}
+
+	/** For each entity in a collection of another one, the keys it takes from its parent */
+	Map<Managed, Map<String, Object>> parents() {
+		Map<Managed, Map<String, Object>> parents = new IdentityHashMap<>();
+		for (Managed p : order) {
+			if (p.state == State.REMOVED) continue;
+			for (Relation r : p.type.relations()) {
+				if (!r.many()) continue;
+				for (Object child : r.targets(p.entity)) {
+					Managed c = of(child);
+					if (c != null) parents.computeIfAbsent(c, k -> new LinkedHashMap<>()).put(r.to(), valueOf(p.entity, r.from()));
+				}
+			}
+		}
+		return parents;
+	}
+
+	/** After a write or a read: the snapshot is the state now, the keys taken from relations are in their fields */
+	void settle(Managed m, Map<Managed, Map<String, Object>> parents) {
+		Written w = written(m, parents);
+		for (Attribute a : m.type.attributes()) {
+			JsonNode value = w.data().get(a.name());
+			if (a.get(m.entity) == null && value != null && !value.isNull()) a.set(m.entity, value);
+		}
+		m.row = Values.object();
+		w.data().fields().forEachRemaining(e -> {
+			if (m.type.properties().contains(e.getKey())) m.row.set(e.getKey(), e.getValue());
+		});
+		m.snapshot = w.data();
+		for (Relation r : m.type.relations()) {
+			if (m.state == State.NEW) m.loaded.add(r.name());
+			if (r.many() && m.loaded.contains(r.name())) m.children.put(r.name(), r.targets(m.entity));
+		}
+		m.state = State.MANAGED;
+		key(m);
+	}
+
+	boolean changed(Managed m, Map<Managed, Map<String, Object>> parents) {
+		Written w = written(m, parents);
+		return !w.references().isEmpty() || !Objects.equals(w.data(), m.snapshot);
+	}
+
+	// ---- the unit of work
+
+	/** The new entities the relations of the context reach by a cascade of PERSIST; another one is an error */
+	void cascadePersist(Consumer<Object> persist) {
+		for (int i = 0; i < order.size(); i++) {
+			Managed m = order.get(i);
+			if (m.state == State.REMOVED) continue;
+			for (Relation r : m.type.relations()) {
+				for (Object target : r.targets(m.entity)) {
+					if (of(target) != null) continue;
+					if (!r.cascades(Cascade.PERSIST)) {
+						throw new PersistenceError(PersistenceError.Kind.STATE,
+							r + " has an entity that is not managed (persist it, or cascade PERSIST): " + target);
+					}
+					persist.accept(target);
+				}
+			}
+		}
+	}
+
+	/** The entities taken out of the collections with orphanRemoval */
+	List<Managed> orphans() {
+		List<Managed> orphans = new ArrayList<>();
+		for (Managed m : order) {
+			if (m.state != State.MANAGED) continue;
+			for (Relation r : m.type.relations()) {
+				if (!r.many() || !r.orphanRemoval()) continue;
+				List<Object> before = m.children.get(r.name());
+				if (before == null) continue;
+				Set<Object> now = Collections.newSetFromMap(new IdentityHashMap<>());
+				now.addAll(r.targets(m.entity));
+				for (Object child : before) {
+					Managed c = of(child);
+					if (!now.contains(child) && c != null && c.state != State.REMOVED) orphans.add(c);
+				}
+			}
+		}
+		return orphans;
+	}
+
+	/**
+	 * The entities in the order they can be written: one that keeps the key of another (a relation to one, or a
+	 * collection of the other) after it. Reversed, the order to delete them.
+	 */
+	List<Managed> sorted(Collection<Managed> entities) {
+		Set<Managed> set = Collections.newSetFromMap(new IdentityHashMap<>());
+		set.addAll(entities);
+		Map<Managed, Set<Managed>> before = new IdentityHashMap<>();
+		for (Managed m : entities) {
+			Set<Managed> deps = Collections.newSetFromMap(new IdentityHashMap<>());
+			for (Relation r : m.type.relations()) {
+				if (r.many()) continue;
+				Managed t = of(r.get(m.entity));
+				if (t != null && t != m && set.contains(t)) deps.add(t);
+			}
+			before.put(m, deps);
+		}
+		for (Managed p : entities) {
+			for (Relation r : p.type.relations()) {
+				if (!r.many()) continue;
+				for (Object child : r.targets(p.entity)) {
+					Managed c = of(child);
+					if (c != null && c != p && set.contains(c)) before.get(c).add(p);
+				}
+			}
+		}
+		List<Managed> sorted = new ArrayList<>();
+		Set<Managed> done = Collections.newSetFromMap(new IdentityHashMap<>());
+		Set<Managed> visiting = Collections.newSetFromMap(new IdentityHashMap<>());
+		for (Managed m : entities) visit(m, before, done, visiting, sorted);
+		return sorted;
+	}
+
+	private static void visit(Managed m, Map<Managed, Set<Managed>> before, Set<Managed> done, Set<Managed> visiting, List<Managed> sorted) {
+		if (done.contains(m)) return;
+		if (!visiting.add(m)) {
+			throw new PersistenceError(PersistenceError.Kind.STATE, "the entities " + m.type + " reference each other in a cycle: they can't be written in one order");
+		}
+		for (Managed d : before.get(m)) visit(d, before, done, visiting, sorted);
+		visiting.remove(m);
+		done.add(m);
+		sorted.add(m);
+	}
+}

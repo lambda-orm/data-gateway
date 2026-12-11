@@ -6,3 +6,7 @@ out/
 results/
 # the report of the last run (npm run report): what stays is a copy, RESULT_<date>_<what>.md
 reports/summary.md
+# the state of data-gateway-node (data-gateway's is a volume mounted here: the folder stays for it)
+!workspace/.data-gateway/
+workspace/.data-gateway/*
+!workspace/.data-gateway/.gitkeep

@@ -5,9 +5,10 @@
 	"description": "Java client of the λORM Data Gateway (Maven io.github.lambda-orm:data-gateway-client); not on npm: these scripts only let pnpm -r build, lint and test it. scripts/mvn.sh uses Maven in Docker when mvn is not installed",
 	"license": "MIT",
 	"scripts": {
-		"build": "scripts/mvn.sh -DskipTests package",
-		"lint": "scripts/mvn.sh -DskipTests test-compile",
-		"test": "scripts/mvn.sh test",
+		"build": "scripts/mvn.sh -DskipTests install && scripts/mvn.sh -f jpa/pom.xml -DskipTests install",
+		"lint": "scripts/mvn.sh -DskipTests install && scripts/mvn.sh -f jpa/pom.xml -DskipTests test-compile",
+		"test": "scripts/mvn.sh install && scripts/mvn.sh -f jpa/pom.xml install",
+		"test:jdks": "scripts/mvn.sh -DskipTests install && jpa/scripts/test-jdks.sh",
 		"conformance": "scripts/mvn.sh test-compile org.codehaus.mojo:exec-maven-plugin:3.5.0:java@conformance"
 	}
 }
