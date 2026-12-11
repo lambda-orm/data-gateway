@@ -21,7 +21,10 @@ use tokio::sync::Mutex;
 
 use super::catalog::Catalog;
 use super::schemas::{Directory, SCHEMA_FILE, ServedSchema, iso_of_ms};
-use crate::domain::auth::{Principal, SECTION_PERMISSIONS, is_admin_role, is_wildcard, with_implied};
+use crate::domain::auth::{
+    Principal, SECTION_PERMISSIONS, expand_actions, gateway_actions, is_admin_role, is_wildcard, schema_actions,
+    with_implied,
+};
 use crate::domain::config::AdminConfig;
 use crate::domain::error::{GatewayError, GatewayResult};
 
@@ -224,7 +227,7 @@ impl AdminService {
         for name in principal.roles.iter().flatten() {
             if is_admin_role(name) {
                 admin.push(match self.catalog.admin_role(name) {
-                    Some(role) => json!({ "name": name, "actions": role.actions }),
+                    Some(role) => json!({ "name": name, "actions": expand_actions(&role.actions, &gateway_actions()) }),
                     None => json!({ "name": name, "actions": [], "unknown": true }),
                 });
                 continue;
@@ -237,7 +240,7 @@ impl AdminService {
             };
             match (split, role) {
                 (Some((schema, local)), Some(role)) => {
-                    let mut item = json!({ "name": local, "stages": role.stages, "actions": role.actions });
+                    let mut item = json!({ "name": local, "stages": role.stages, "actions": expand_actions(&role.actions, &schema_actions()) });
                     if let Some(max) = role.max_rows {
                         item["maxRows"] = Value::from(max);
                     }
