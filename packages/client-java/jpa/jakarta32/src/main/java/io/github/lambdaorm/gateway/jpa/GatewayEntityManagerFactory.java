@@ -1,0 +1,269 @@
+package io.github.lambdaorm.gateway.jpa;
+
+import static io.github.lambdaorm.gateway.jpa.adapter.JakartaErrors.call;
+
+import io.github.lambdaorm.gateway.GatewayClient;
+import io.github.lambdaorm.gateway.jpa.adapter.Bootstrap;
+import io.github.lambdaorm.gateway.jpa.adapter.Unsupported;
+import io.github.lambdaorm.gateway.jpa.core.application.SessionFactory;
+import jakarta.persistence.Cache;
+import jakarta.persistence.EntityGraph;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.EntityManagerFactory;
+import jakarta.persistence.EntityTransaction;
+import jakarta.persistence.PersistenceException;
+import jakarta.persistence.PersistenceUnitTransactionType;
+import jakarta.persistence.PersistenceUnitUtil;
+import jakarta.persistence.Query;
+import jakarta.persistence.SchemaManager;
+import jakarta.persistence.SynchronizationType;
+import jakarta.persistence.TypedQueryReference;
+import jakarta.persistence.criteria.CriteriaBuilder;
+import jakarta.persistence.metamodel.Attribute;
+import jakarta.persistence.metamodel.Metamodel;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.function.Consumer;
+import java.util.function.Function;
+
+/**
+ * The EntityManagerFactory of the gateway for Jakarta Persistence 3.2: the adapter of a {@link SessionFactory} of the
+ * core, on a connection to the gateway.
+ */
+public final class GatewayEntityManagerFactory implements EntityManagerFactory {
+	private final String name;
+	private final Bootstrap.Unit unit;
+
+	GatewayEntityManagerFactory(String name, Bootstrap.Unit unit) {
+		this.name = name;
+		this.unit = unit;
+	}
+
+	Bootstrap.Unit unit() {
+		return unit;
+	}
+
+	/** @return the connection to the gateway */
+	public GatewayClient client() {
+		return unit.client();
+	}
+
+	/** @return the factory of sessions of the core it adapts */
+	public SessionFactory sessions() {
+		return unit.sessions();
+	}
+
+	private void check() {
+		if (!isOpen()) throw new IllegalStateException("the EntityManagerFactory is closed");
+	}
+
+	@Override
+	public EntityManager createEntityManager() {
+		return createEntityManager(Map.of());
+	}
+
+	@Override
+	public EntityManager createEntityManager(Map<?, ?> map) {
+		check();
+		Map<String, Object> properties = new LinkedHashMap<>();
+		Bootstrap.putAll(properties, map);
+		return call(() -> new GatewayEntityManager(this, unit.sessions().open(unit.scope(properties)), properties));
+	}
+
+	@Override
+	public EntityManager createEntityManager(SynchronizationType synchronizationType) {
+		throw new IllegalStateException("the gateway has no JTA: createEntityManager()");
+	}
+
+	@Override
+	public EntityManager createEntityManager(SynchronizationType synchronizationType, Map<?, ?> map) {
+		throw new IllegalStateException("the gateway has no JTA: createEntityManager()");
+	}
+
+	@Override
+	public CriteriaBuilder getCriteriaBuilder() {
+		throw Unsupported.notYet("the Criteria API");
+	}
+
+	@Override
+	public Metamodel getMetamodel() {
+		throw Unsupported.notYet("the Metamodel");
+	}
+
+	@Override
+	public boolean isOpen() {
+		return unit.sessions().isOpen();
+	}
+
+	@Override
+	public void close() {
+		check();
+		unit.close();
+	}
+
+	@Override
+	public String getName() {
+		return name;
+	}
+
+	@Override
+	public PersistenceUnitTransactionType getTransactionType() {
+		return PersistenceUnitTransactionType.RESOURCE_LOCAL;
+	}
+
+	/** The schema of the sources is the one of the lambdaORM.yaml of the gateway: dgw push, drop and fetch */
+	@Override
+	public SchemaManager getSchemaManager() {
+		throw new UnsupportedOperationException("the schema is the one of the lambdaORM.yaml of the gateway: dgw push, dgw drop, dgw fetch");
+	}
+
+	@Override
+	public <R> Map<String, TypedQueryReference<R>> getNamedQueries(Class<R> resultType) {
+		return Map.of();
+	}
+
+	@Override
+	public <E> Map<String, EntityGraph<? extends E>> getNamedEntityGraphs(Class<E> entityType) {
+		return Map.of();
+	}
+
+	@Override
+	public void runInTransaction(Consumer<EntityManager> work) {
+		callInTransaction(em -> {
+			work.accept(em);
+			return null;
+		});
+	}
+
+	/** A new EntityManager in a transaction: committed when the function ends, rolled back when it throws; then closed */
+	@Override
+	public <R> R callInTransaction(Function<EntityManager, R> work) {
+		EntityManager em = createEntityManager();
+		try {
+			EntityTransaction transaction = em.getTransaction();
+			transaction.begin();
+			try {
+				R result = work.apply(em);
+				transaction.commit();
+				return result;
+			} catch (RuntimeException e) {
+				if (transaction.isActive()) transaction.rollback();
+				throw e;
+			}
+		} finally {
+			if (em.isOpen()) em.close();
+		}
+	}
+
+	@Override
+	public Map<String, Object> getProperties() {
+		return Collections.unmodifiableMap(unit.properties());
+	}
+
+	@Override
+	public Cache getCache() {
+		return new NoCache();
+	}
+
+	@Override
+	public PersistenceUnitUtil getPersistenceUnitUtil() {
+		return new PersistenceUnitUtil() {
+			@Override
+			public boolean isLoaded(Object entity, String attributeName) {
+				return unit.sessions().isLoaded(entity, attributeName);
+			}
+
+			@Override
+			public boolean isLoaded(Object entity) {
+				return unit.sessions().isLoaded(entity, null);
+			}
+
+			@Override
+			public <E> boolean isLoaded(E entity, Attribute<? super E, ?> attribute) {
+				return isLoaded(entity, attribute.getName());
+			}
+
+			/** An entity is what it is: there are no proxies */
+			@Override
+			public void load(Object entity) {
+			}
+
+			@Override
+			public void load(Object entity, String attributeName) {
+				if (!isLoaded(entity, attributeName)) throw Unsupported.notYet("loading a relation LAZY");
+			}
+
+			@Override
+			public <E> void load(E entity, Attribute<? super E, ?> attribute) {
+				load(entity, attribute.getName());
+			}
+
+			@Override
+			public boolean isInstance(Object entity, Class<?> entityClass) {
+				return entityClass.isInstance(entity);
+			}
+
+			@Override
+			public <T> Class<? extends T> getClass(T entity) {
+				@SuppressWarnings("unchecked")
+				Class<? extends T> type = (Class<? extends T>) entity.getClass();
+				return type;
+			}
+
+			/** @Version is not there yet */
+			@Override
+			public Object getVersion(Object entity) {
+				return null;
+			}
+
+			@Override
+			public Object getIdentifier(Object entity) {
+				return call(() -> unit.sessions().entityModel().require(entity.getClass()).idOf(entity));
+			}
+		};
+	}
+
+	@Override
+	public void addNamedQuery(String name, Query query) {
+		throw Unsupported.notYet("@NamedQuery");
+	}
+
+	@Override
+	public <T> T unwrap(Class<T> cls) {
+		if (cls.isInstance(this)) return cls.cast(this);
+		if (cls.isInstance(unit.sessions())) return cls.cast(unit.sessions());
+		if (cls.isInstance(unit.client())) return cls.cast(unit.client());
+		throw new PersistenceException("the EntityManagerFactory is not a " + cls.getName());
+	}
+
+	@Override
+	public <T> void addNamedEntityGraph(String graphName, EntityGraph<T> entityGraph) {
+		throw Unsupported.notYet("EntityGraph");
+	}
+
+	/** There is no second level cache */
+	static final class NoCache implements Cache {
+		@Override
+		public boolean contains(@SuppressWarnings("rawtypes") Class cls, Object primaryKey) {
+			return false;
+		}
+
+		@Override
+		public void evict(@SuppressWarnings("rawtypes") Class cls, Object primaryKey) {
+		}
+
+		@Override
+		public void evict(@SuppressWarnings("rawtypes") Class cls) {
+		}
+
+		@Override
+		public void evictAll() {
+		}
+
+		@Override
+		public <T> T unwrap(Class<T> cls) {
+			throw new PersistenceException("there is no second level cache");
+		}
+	}
+}

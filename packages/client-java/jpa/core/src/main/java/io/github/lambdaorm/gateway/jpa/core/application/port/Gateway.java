@@ -1,0 +1,34 @@
+package io.github.lambdaorm.gateway.jpa.core.application.port;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import io.github.lambdaorm.gateway.jpa.core.domain.DomainEntity;
+import io.github.lambdaorm.gateway.jpa.core.domain.Scope;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * The port of the core to the gateway: its domain, and the queries and scripts of λORM it runs. An adapter gives it on
+ * a connection (the Java client); a test, on memory. Its errors are {@code PersistenceError} of kind GATEWAY.
+ */
+public interface Gateway {
+	/** @return the entities of the domain of the schema */
+	List<DomainEntity> entities();
+
+	/**
+	 * @param query a query of λORM
+	 * @param data its variables
+	 * @param scope its stage and view
+	 * @return its result
+	 */
+	JsonNode query(String query, Map<String, ?> data, Scope scope);
+
+	/**
+	 * @param script a script of λORM: the gateway runs it in one transaction
+	 * @param data its variables
+	 * @param scope its stage and view
+	 * @param timeout ms: when they pass, the gateway rolls the transaction back and the script fails; null: its default
+	 * @return the value of its last statement
+	 */
+	JsonNode script(String script, ObjectNode data, Scope scope, Integer timeout);
+}

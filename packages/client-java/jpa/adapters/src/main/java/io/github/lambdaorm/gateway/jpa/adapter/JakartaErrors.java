@@ -1,0 +1,63 @@
+package io.github.lambdaorm.gateway.jpa.adapter;
+
+import io.github.lambdaorm.gateway.jpa.core.domain.PersistenceError;
+import jakarta.persistence.EntityExistsException;
+import jakarta.persistence.EntityNotFoundException;
+import jakarta.persistence.PersistenceException;
+import jakarta.persistence.RollbackException;
+import jakarta.persistence.TransactionRequiredException;
+import java.util.function.Supplier;
+
+/** The errors of the core as the exceptions of Jakarta Persistence (the same in 3.1 and 3.2) */
+public final class JakartaErrors {
+	private JakartaErrors() {
+	}
+
+	/**
+	 * @param error an error of the core
+	 * @return its exception of Jakarta Persistence (or IllegalArgument, IllegalState, UnsupportedOperation)
+	 */
+	public static RuntimeException of(PersistenceError error) {
+		String message = error.getMessage();
+		RuntimeException e = switch (error.kind()) {
+			case ARGUMENT -> new IllegalArgumentException(message);
+			case STATE -> new IllegalStateException(message);
+			case NOT_FOUND -> new EntityNotFoundException(message);
+			case EXISTS -> new EntityExistsException(message);
+			case TRANSACTION_REQUIRED -> new TransactionRequiredException(message);
+			case ROLLBACK -> new RollbackException(message);
+			case UNSUPPORTED -> new UnsupportedOperationException(message);
+			case MODEL, GATEWAY -> new PersistenceException(message);
+		};
+		e.initCause(error);
+		return e;
+	}
+
+	/**
+	 * Runs an operation of the core, its errors as exceptions of Jakarta Persistence.
+	 *
+	 * @param <T> what it gives
+	 * @param operation the operation
+	 * @return what it gives
+	 */
+	public static <T> T call(Supplier<T> operation) {
+		try {
+			return operation.get();
+		} catch (PersistenceError e) {
+			throw of(e);
+		}
+	}
+
+	/**
+	 * Runs an operation of the core, its errors as exceptions of Jakarta Persistence.
+	 *
+	 * @param operation the operation
+	 */
+	public static void run(Runnable operation) {
+		try {
+			operation.run();
+		} catch (PersistenceError e) {
+			throw of(e);
+		}
+	}
+}

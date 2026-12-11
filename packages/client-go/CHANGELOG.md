@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- `admin.BuildRequest.Jpa`: the classes of java and kotlin with the annotations of JPA.
+
+## 0.8.0 (2026-12-11)
+
 - `Repository[T]` (`NewRepository[T](client, "Countries", RepositoryOptions{})`): the repository of an entity, the
   methods of λORM's (`Insert`, `BulkInsert`, `Update`, `Merge`, `Upsert`, `Delete`, `BulkDelete`, `BulkMerge`, `List`,
   `Execute`), with its results read into `T`, the type `dgw build -l go` generates. `Query()` builds a query by its

@@ -1,0 +1,295 @@
+package io.github.lambdaorm.gateway.jpa.core.application;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import io.github.lambdaorm.gateway.jpa.core.application.port.EntityMetadata;
+import io.github.lambdaorm.gateway.jpa.core.application.port.Gateway;
+import io.github.lambdaorm.gateway.jpa.core.domain.Cascade;
+import io.github.lambdaorm.gateway.jpa.core.domain.DomainEntity;
+import io.github.lambdaorm.gateway.jpa.core.domain.EntityDescriptor;
+import io.github.lambdaorm.gateway.jpa.core.domain.FieldDescriptor;
+import io.github.lambdaorm.gateway.jpa.core.domain.FieldDescriptor.FieldKind;
+import io.github.lambdaorm.gateway.jpa.core.domain.PersistenceError;
+import io.github.lambdaorm.gateway.jpa.core.domain.Scope;
+import io.github.lambdaorm.gateway.jpa.core.domain.Values;
+import java.lang.reflect.Field;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Deque;
+import java.util.EnumSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import org.junit.jupiter.api.Test;
+
+/** The session on ports in memory: a gateway that answers what it is told, and metadata written here, without JPA */
+class SessionTest {
+	static class Country {
+		String iso3;
+		String name;
+		List<State> states = new ArrayList<>();
+	}
+
+	static class State {
+		Long id;
+		String name;
+		Country country;
+	}
+
+	static class Order {
+		Long id;
+		String customer;
+		List<Detail> details = new ArrayList<>();
+	}
+
+	static class Detail {
+		Long id;
+		Long orderId;
+		Integer quantity;
+	}
+
+	static final String DOMAIN = """
+		[{"name":"Countries","primaryKey":["iso3"],"properties":[{"name":"iso3"},{"name":"name"}],
+		  "relations":[{"name":"states","type":"manyToOne","from":"iso3","entity":"States","to":"countryCode"}]},
+		 {"name":"States","primaryKey":["id"],"properties":[{"name":"id","autoIncrement":true},{"name":"name"},{"name":"countryCode"}],
+		  "relations":[{"name":"country","from":"countryCode","entity":"Countries","to":"iso3"}]},
+		 {"name":"Orders","primaryKey":["id"],"properties":[{"name":"id","autoIncrement":true},{"name":"customer"}],
+		  "relations":[{"name":"details","type":"manyToOne","from":"id","entity":"Details","to":"orderId"}]},
+		 {"name":"Details","primaryKey":["id"],"properties":[{"name":"id","autoIncrement":true},{"name":"orderId"},{"name":"quantity"}]}]
+		""";
+
+	/** A gateway in memory: what it was asked, and the answers in order */
+	static final class Memory implements Gateway {
+		final List<String> asked = new ArrayList<>();
+		final List<JsonNode> data = new ArrayList<>();
+		final Deque<String> answers = new ArrayDeque<>();
+
+		@Override
+		public List<DomainEntity> entities() {
+			List<DomainEntity> list = new ArrayList<>();
+			json(DOMAIN).forEach(e -> list.add(DomainEntity.of(e)));
+			return list;
+		}
+
+		@Override
+		public JsonNode query(String query, Map<String, ?> data, Scope scope) {
+			asked.add(query);
+			this.data.add(Values.MAPPER.valueToTree(data));
+			return answer();
+		}
+
+		@Override
+		public JsonNode script(String script, ObjectNode data, Scope scope, Integer timeout) {
+			asked.add(script);
+			this.data.add(data);
+			return answer();
+		}
+
+		private JsonNode answer() {
+			String a = answers.isEmpty() ? "[]" : answers.removeFirst();
+			if (a.startsWith("!")) throw new PersistenceError(PersistenceError.Kind.GATEWAY, a.substring(1), 409, null);
+			return json(a);
+		}
+	}
+
+	static JsonNode json(String text) {
+		try {
+			return Values.MAPPER.readTree(text);
+		} catch (JsonProcessingException e) {
+			throw new IllegalArgumentException(e);
+		}
+	}
+
+	static Field field(Class<?> type, String name) {
+		try {
+			Field f = type.getDeclaredField(name);
+			f.setAccessible(true);
+			return f;
+		} catch (NoSuchFieldException e) {
+			throw new IllegalArgumentException(e);
+		}
+	}
+
+	static FieldDescriptor id(Class<?> type, String name, boolean generated) {
+		return new FieldDescriptor(field(type, name), name, FieldKind.ID, generated ? "IDENTITY" : null, false, null, false, false, Set.of(), false);
+	}
+
+	static FieldDescriptor basic(Class<?> type, String name) {
+		return FieldDescriptor.basic(field(type, name), name, false);
+	}
+
+	static FieldDescriptor relation(Class<?> type, String name, boolean many, Class<?> target, boolean eager, Set<Cascade> cascade, boolean orphans) {
+		return new FieldDescriptor(field(type, name), name, many ? FieldKind.MANY : FieldKind.ONE, null, false, target, false, eager, cascade, orphans);
+	}
+
+	/** The metadata of the classes of the test, as an adapter would read them */
+	static final EntityMetadata METADATA = type -> {
+		List<FieldDescriptor> fields;
+		String name;
+		if (type == Country.class) {
+			name = "Countries";
+			fields = List.of(id(type, "iso3", false), basic(type, "name"),
+				relation(type, "states", true, State.class, false, EnumSet.allOf(Cascade.class), true));
+		} else if (type == State.class) {
+			name = "States";
+			fields = List.of(id(type, "id", true), basic(type, "name"), relation(type, "country", false, Country.class, true, Set.of(), false));
+		} else if (type == Order.class) {
+			name = "Orders";
+			fields = List.of(id(type, "id", true), basic(type, "customer"),
+				relation(type, "details", true, Detail.class, true, Set.of(Cascade.PERSIST, Cascade.REMOVE), false));
+		} else {
+			name = "Details";
+			fields = List.of(id(type, "id", true), basic(type, "orderId"), basic(type, "quantity"));
+		}
+		try {
+			var constructor = type.getDeclaredConstructor();
+			constructor.setAccessible(true);
+			return new EntityDescriptor(type, name, constructor, fields, List.of());
+		} catch (NoSuchMethodException e) {
+			throw new IllegalArgumentException(e);
+		}
+	};
+
+	final Memory gateway = new Memory();
+
+	Session session() {
+		return SessionFactory.create(gateway, METADATA, List.of(Country.class, State.class, Order.class, Detail.class), Scope.none()).open();
+	}
+
+	@Test
+	void findReadsWithTheRelationsEagerOnce() {
+		gateway.answers.add("[{\"id\":7,\"name\":\"Cordoba\",\"countryCode\":\"ARG\",\"country\":{\"iso3\":\"ARG\",\"name\":\"Argentina\"}}]");
+		Session s = session();
+		State cordoba = s.find(State.class, 7);
+		assertEquals("Argentina", cordoba.country.name);
+		assertSame(cordoba, s.find(State.class, 7L));
+		assertSame(cordoba.country, s.find(Country.class, "ARG"));
+		assertEquals(List.of("States.filter(p => p.id == key).include(p => p.country)"), gateway.asked);
+		assertTrue(s.isLoaded(cordoba, "country"));
+		assertFalse(s.isLoaded(cordoba.country, "states"));
+	}
+
+	@Test
+	void theCommitIsOneScript() {
+		gateway.answers.add("[{\"iso3\":\"ARG\"}, {\"id\":10}, {\"id\":11}]");
+		Session s = session();
+		Country argentina = new Country();
+		argentina.iso3 = "ARG";
+		argentina.name = "Argentina";
+		for (String name : List.of("Cordoba", "Chaco")) {
+			State state = new State();
+			state.name = name;
+			state.country = argentina;
+			argentina.states.add(state);
+		}
+		s.begin();
+		s.persist(argentina);
+		s.flush();
+		assertTrue(gateway.asked.isEmpty());
+		s.commit();
+		assertEquals("""
+			r0 = orm.execute("Countries.insert()", w0);
+			r1 = orm.execute("States.insert()", w1);
+			r2 = orm.execute("States.insert()", w2);
+			[r0, r1, r2]""", gateway.asked.get(0));
+		assertEquals("{\"name\":\"Cordoba\",\"countryCode\":\"ARG\"}", gateway.data.get(0).path("w1").toString());
+		assertEquals(11L, argentina.states.get(1).id);
+
+		s.begin();
+		s.commit();
+		assertEquals(1, gateway.asked.size());
+
+		gateway.answers.add("[1, 1]");
+		s.begin();
+		argentina.name = "Argentina!";
+		argentina.states.remove(1);
+		s.commit();
+		assertEquals("""
+			r0 = orm.execute("Countries.update()", w0);
+			r1 = orm.execute("States.delete()", w1);
+			[r0, r1]""", gateway.asked.get(1));
+	}
+
+	@Test
+	void anIdTheSourceGeneratesGoesToTheEntitiesThatReferenceIt() {
+		gateway.answers.add("[{\"id\":5}, {\"id\":50}]");
+		Session s = session();
+		Order order = new Order();
+		Detail detail = new Detail();
+		detail.quantity = 3;
+		order.details.add(detail);
+		s.begin();
+		s.persist(order);
+		s.commit();
+		assertEquals("""
+			r0 = orm.execute("Orders.insert()", w0);
+			w1.orderId = r0.id;
+			r1 = orm.execute("Details.insert()", w1);
+			[r0, r1]""", gateway.asked.get(0));
+		assertEquals(5L, order.id);
+		assertEquals(5L, detail.orderId);
+
+		gateway.answers.add("[1, 1]");
+		s.begin();
+		s.remove(order);
+		s.commit();
+		assertEquals("""
+			r0 = orm.execute("Details.delete()", w0);
+			r1 = orm.execute("Orders.delete()", w1);
+			[r0, r1]""", gateway.asked.get(1));
+		assertFalse(s.contains(order));
+	}
+
+	@Test
+	void aCommitThatFailsWritesNothingAndManagesNothing() {
+		Session s = session();
+		assertEquals(PersistenceError.Kind.TRANSACTION_REQUIRED, assertThrows(PersistenceError.class, s::flush).kind());
+		Country c = new Country();
+		c.iso3 = "BRA";
+		s.begin();
+		s.persist(c);
+		s.rollback();
+		assertFalse(s.contains(c));
+
+		gateway.answers.add("!duplicate");
+		s.begin();
+		s.persist(c);
+		PersistenceError e = assertThrows(PersistenceError.class, s::commit);
+		assertEquals(PersistenceError.Kind.ROLLBACK, e.kind());
+		assertEquals(409, e.status());
+		assertFalse(s.contains(c));
+		assertFalse(s.active());
+
+		State state = new State();
+		state.country = new Country();
+		s.begin();
+		s.persist(state);
+		assertEquals(PersistenceError.Kind.ROLLBACK, assertThrows(PersistenceError.class, s::commit).kind());
+	}
+
+	@Test
+	void theClassesAreCheckedAgainstTheDomain() {
+		EntityMetadata wrong = type -> new EntityDescriptor(type, "Countries", null, List.of(basic(Country.class, "name")), List.of("@Embedded is not supported yet"));
+		PersistenceError e = assertThrows(PersistenceError.class, () -> SessionFactory.create(gateway, wrong, List.of(Country.class), null));
+		assertEquals(PersistenceError.Kind.MODEL, e.kind());
+		assertTrue(e.getMessage().contains("@Embedded is not supported yet"), e.getMessage());
+		assertTrue(e.getMessage().contains("has no constructor without arguments"), e.getMessage());
+	}
+
+	@Test
+	void aQueryOfLambdaOrmGivesManagedEntities() {
+		gateway.answers.add("[{\"iso3\":\"ARG\",\"name\":\"Argentina\",\"states\":[{\"id\":1,\"name\":\"Cordoba\",\"countryCode\":\"ARG\"}]}]");
+		Session s = session();
+		List<Country> countries = s.query(Country.class, "Countries.include(p => p.states)", null);
+		assertSame(countries.get(0).states.get(0), s.find(State.class, 1L));
+		assertNull(s.find(Country.class, "XXX"));
+	}
+}

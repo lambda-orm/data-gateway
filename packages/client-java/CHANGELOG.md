@@ -1,7 +1,7 @@
 # Changelog
 
 
-## Unreleased
+## 0.6.0 (2026-12-11)
 
 - `Repository<T>` (`new Repository<>(client, "Countries", Country.class, RepositoryOptions.none())`): the repository of
   an entity, the methods of λORM's (`insert`, `bulkInsert`, `update`, `merge`, `upsert`, `delete`, `bulkDelete`,

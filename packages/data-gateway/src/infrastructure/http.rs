@@ -800,6 +800,7 @@ async fn admin(t: &Arc<HttpTransport>, req: &Req, who: &Principal, rest: &str) -
                 "repositories": asked("repositories"),
                 "view": req.query.get("view"),
                 "namespace": req.query.get("namespace"),
+                "jpa": req.query.get("jpa").is_some_and(|v| v == "true"),
             });
             let path = schema_param(schema);
             match admin.build(who, &path, &b).await {

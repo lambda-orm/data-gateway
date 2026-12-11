@@ -122,6 +122,11 @@ fn session_error(end: &End) -> GatewayError {
     }
 }
 
+/// The principal of `adapter: none` (`Principal::anonymous`): no roles, not from a token
+fn is_anonymous(principal: &Principal) -> bool {
+    principal.roles.is_none() && principal.via.as_deref() != Some("jwt") && principal.name == "anonymous"
+}
+
 pub fn session_required() -> GatewayError {
     GatewayError::new(
         401,
@@ -147,6 +152,9 @@ pub struct SessionService {
     /// a session that can't be used any more (logout, revoked, limit): its WebSocket of events closes (in this
     /// replica; the others see it in their check)
     pub ended: broadcast::Sender<(String, GatewayError)>,
+    /// the authentication of management lets in who brings no credential (`none`): else a session of the anonymous,
+    /// kept from when it did, is not valid any more
+    anonymous: bool,
 }
 
 impl std::fmt::Debug for SessionService {
@@ -174,7 +182,14 @@ impl SessionService {
             replica: uuid::Uuid::new_v4().simple().to_string(),
             connected: Mutex::new(HashMap::new()),
             ended: broadcast::channel(64).0,
+            anonymous: true,
         }
+    }
+
+    /// Whether the authentication of management lets the anonymous in (`none`): its sessions are valid only then
+    pub fn admitting_anonymous(mut self, admitted: bool) -> Self {
+        self.anonymous = admitted;
+        self
     }
 
     /// Where the sessions are kept
@@ -298,6 +313,13 @@ impl SessionService {
             .by_token_hash(&token_hash(token))
             .await?
             .ok_or_else(session_required)?;
+        if !self.anonymous && is_anonymous(&session.principal) {
+            // logged in when management had no authentication: now it asks for a credential
+            if session.revoked_at.is_none() {
+                self.store.revoke(&session.id, "authentication", now).await?;
+            }
+            return Err(session_required());
+        }
         if let Some(end) = self.end_of(&session, now) {
             if session.revoked_at.is_none() {
                 let reason = if matches!(end, End::Idle(_)) {
@@ -924,5 +946,22 @@ transports: { http: { port: 1 } }
         // the reason stays
         let err = service.authenticate(Some(&token), None, &catalog).await.unwrap_err();
         assert!(err.message.contains("idleTimeout"), "{}", err.message);
+    }
+
+    #[tokio::test]
+    async fn sessions_of_the_anonymous_end_when_management_asks_for_a_credential() {
+        let catalog = catalog();
+        let store: Arc<dyn SessionStore> = Arc::new(MemorySessionStore::default());
+        let open = SessionService::new(settings(0), Arc::clone(&store));
+        let (_, anonymous) = open.login(&Principal::anonymous(), None, None).await.unwrap();
+        let (_, ana) = open.login(&principal(&catalog, "ana"), None, None).await.unwrap();
+        assert!(open.authenticate(Some(&anonymous), None, &catalog).await.is_ok());
+        // a restart with an authentication in management: the same store
+        let closed = SessionService::new(settings(0), Arc::clone(&store)).admitting_anonymous(false);
+        let err = closed.authenticate(Some(&anonymous), None, &catalog).await.unwrap_err();
+        assert_eq!(err.name, "SessionRequiredError");
+        assert!(closed.authenticate(Some(&ana), None, &catalog).await.is_ok());
+        // revoked: not even a gateway that admits it again takes it
+        assert!(open.authenticate(Some(&anonymous), None, &catalog).await.is_err());
     }
 }

@@ -11,7 +11,8 @@
 //! `ClientCodeBuilder`): the model (a struct or a class per entity, the values of the enums as constants) and a repository
 //! per entity on the `Repository` of the client, in the package (Go, Java, Kotlin) or namespace (C#) of `namespace`, by
 //! default the one of `paths.domain` (`countries/domain`: `domain` in Go, `countries.domain` in Java and Kotlin,
-//! `Countries.Domain` in C#).
+//! `Countries.Domain` in C#). With `jpa` (java, kotlin), the classes carry the annotations of JPA the provider of the
+//! gateway (`data-gateway-jpa`) reads: `@Entity(name)`, `@Id`, `@GeneratedValue`, `@OneToMany`, `@ManyToOne`.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -143,6 +144,10 @@ impl AdminService {
         let namespace = body.get("namespace").and_then(Value::as_str).filter(|n| !n.is_empty());
         let (model, repositories) = (flag(body, "model", true)?, flag(body, "repositories", true)?);
         let write = flag(body, "write", false)?;
+        let jpa = flag(body, "jpa", false)?;
+        if jpa && !matches!(client, Some(ClientLanguage::Java | ClientLanguage::Kotlin)) {
+            return Err(GatewayError::new(400, "ValidationError", "jpa is for java and kotlin"));
+        }
         let all_roles = flag(body, "allRoles", false)?;
         let view = body.get("view").and_then(Value::as_str).filter(|v| !v.is_empty());
         let schema = self.schema(path)?;
@@ -181,6 +186,7 @@ impl AdminService {
                         repositories,
                         namespace: &namespace,
                         view,
+                        jpa,
                     },
                 )
                 .map_err(|e| invalid(e.to_string()))?;

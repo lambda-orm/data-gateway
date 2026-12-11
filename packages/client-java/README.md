@@ -8,11 +8,11 @@ result, and the same error the same code, whichever you use. The same API as the
 <dependency>
   <groupId>io.github.lambda-orm</groupId>
   <artifactId>data-gateway-client</artifactId>
-  <version>0.5.0</version>
+  <version>0.6.0</version>
 </dependency>
 ```
 
-or with Gradle, `implementation("io.github.lambda-orm:data-gateway-client:0.5.0")`. Java 17 or later; HTTP and
+or with Gradle, `implementation("io.github.lambda-orm:data-gateway-client:0.6.0")`. Java 17 or later; HTTP and
 WebSocket by `java.net.http`, JSON by [Jackson](https://github.com/FasterXML/jackson-databind) (its only dependency).
 
 ```java
@@ -112,6 +112,12 @@ try {
 | `TRANSPORT` | the connection failed |
 
 `code().text()` is the code as the other clients write it (`not_found`, `foreign_key`, …).
+
+## JPA
+
+[`data-gateway-jpa-3.1` and `data-gateway-jpa-3.2`](jpa/README.md) (in `jpa/`, artifacts of their own) are providers of
+Jakarta Persistence on this client: the `EntityManager` of an application runs queries and scripts of λORM, and the
+commit writes in one script.
 
 ## Tests
 

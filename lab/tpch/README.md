@@ -60,7 +60,7 @@ npm run down             # baja todo (los datos quedan en los volúmenes)
 | Grafana | http://127.0.0.1:19400, dashboard `tpch lab`: el gateway, λORM, su pool y Postgres; trazas en Tempo y logs en Loki |
 | Prometheus | http://127.0.0.1:19490 (el `/metrics` del gateway y `postgres_exporter` en 19487, todas las bases) |
 
-Sin autenticación (`adapter: none`): es un lab local en 127.0.0.1. El schema `tpch` tiene `server.maxStreams: 5`
+Sin autenticación (`adapter: none`), salvo `management` (el IDE): usuario `lab`, password `tpch-lab` (Basic), con todo; es un lab local en 127.0.0.1. El schema `tpch` tiene `server.maxStreams: 5`
 (la mitad del pool): una lectura de pedidos con sus líneas son millones de filas, va en streaming
 (`Accept: application/x-ndjson`). La configuración está en `data-gateway.config.yaml` y la observabilidad en
 `observability/` (la de `lab/ilusor` con otros puertos). No correr `npm run stress` con el gateway en uso: las medidas
