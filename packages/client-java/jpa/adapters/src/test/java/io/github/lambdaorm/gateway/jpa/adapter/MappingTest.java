@@ -33,6 +33,7 @@ import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.IdClass;
+import jakarta.persistence.JoinTable;
 import jakarta.persistence.ManyToMany;
 import jakarta.persistence.ManyToOne;
 import java.util.ArrayDeque;
@@ -200,6 +201,33 @@ class MappingTest {
 		String name;
 		@ManyToMany(mappedBy = "categories", fetch = FetchType.EAGER)
 		List<Product> products = new ArrayList<>();
+	}
+
+	/** Two entities of links between the same entities: the owner names its own, the side of mappedBy takes it */
+	@Entity(name = "Products")
+	public static class FeaturedProduct {
+		@Id
+		@GeneratedValue
+		Long id;
+		String name;
+		@ManyToMany
+		@JoinTable(name = "FeaturedCategories")
+		List<FeaturedCategory> categories = new ArrayList<>();
+	}
+
+	@Entity(name = "Categories")
+	public static class FeaturedCategory {
+		@Id
+		@GeneratedValue
+		Long id;
+		String name;
+		@ManyToMany(mappedBy = "categories")
+		List<FeaturedProduct> products = new ArrayList<>();
+	}
+
+	/** A class a persistence unit lists that is not an entity: not one of the model */
+	public static class NotAnEntity {
+		String name;
 	}
 
 	static final String DOMAIN = """
@@ -429,6 +457,28 @@ class MappingTest {
 		drinks.products.clear();
 		s.commit();
 		assertEquals(1, gateway.asked.size(), "mappedBy: the other side writes the links");
+	}
+
+	@Test
+	void theSideOfMappedByTakesTheEntityOfLinksOfItsOwner() {
+		Memory featured = new Memory(DOMAIN.replace("{\"name\":\"category\",\"from\":\"categoryId\",\"entity\":\"Categories\",\"to\":\"id\"}]}]",
+			"{\"name\":\"category\",\"from\":\"categoryId\",\"entity\":\"Categories\",\"to\":\"id\"}]},"
+				+ "{\"name\":\"FeaturedCategories\",\"intermediate\":true,\"primaryKey\":[\"id\"],"
+				+ "\"properties\":[{\"name\":\"id\",\"autoIncrement\":true},{\"name\":\"productId\"},{\"name\":\"categoryId\"}],"
+				+ "\"relations\":[{\"name\":\"product\",\"from\":\"productId\",\"entity\":\"Products\",\"to\":\"id\"},"
+				+ "{\"name\":\"category\",\"from\":\"categoryId\",\"entity\":\"Categories\",\"to\":\"id\"}]}]")
+			.replace("\"to\":\"categoryId\"}]}", "\"to\":\"categoryId\"},{\"name\":\"featuredCategories\",\"type\":\"manyToOne\",\"from\":\"id\","
+				+ "\"entity\":\"FeaturedCategories\",\"to\":\"categoryId\"}]}")
+			.replace("\"to\":\"productId\"}]}", "\"to\":\"productId\"},{\"name\":\"featuredCategories\",\"type\":\"manyToOne\",\"from\":\"id\","
+				+ "\"entity\":\"FeaturedCategories\",\"to\":\"productId\"}]}"));
+		List<Class<?>> classes = List.of(FeaturedProduct.class, FeaturedCategory.class, NotAnEntity.class);
+		Session s = SessionFactory.create(featured, new JakartaAnnotations(classes), classes, Scope.none()).open();
+		featured.answers.add("[{\"id\":5,\"name\":\"drinks\"}]");
+		featured.answers.add("[{\"id\":5,\"featuredCategories\":[{\"id\":9,\"productId\":1,\"categoryId\":5,"
+			+ "\"product\":{\"id\":1,\"name\":\"tea\"}}]}]");
+		FeaturedCategory drinks = s.find(FeaturedCategory.class, 5L);
+		assertEquals("tea", drinks.products.get(0).name);
+		assertTrue(featured.asked.get(1).contains("featuredCategories"), featured.asked.toString());
 	}
 
 	@Test

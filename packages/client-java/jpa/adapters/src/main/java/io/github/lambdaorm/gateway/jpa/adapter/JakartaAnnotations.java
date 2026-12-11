@@ -132,11 +132,9 @@ public final class JakartaAnnotations implements EntityMetadata {
 
 	@Override
 	public EntityDescriptor describe(Class<?> type) {
-		// a class of the unit that is not an entity: the entities that use it describe it
-		if (type.getAnnotation(Entity.class) == null
-			&& (type.isAnnotationPresent(Embeddable.class) || type.isAnnotationPresent(Converter.class) || type.isAnnotationPresent(MappedSuperclass.class))) {
-			return null;
-		}
+		// a class of the unit that is not an entity (an embeddable, a converter, a mapped superclass, or another class a
+		// persistence.xml lists): not one of the model, as other providers take it
+		if (type.getAnnotation(Entity.class) == null) return null;
 		List<String> problems = new ArrayList<>(this.problems);
 		Entity entity = type.getAnnotation(Entity.class);
 		String name = entity == null ? null : entity.name().isEmpty() ? type.getSimpleName() : entity.name();

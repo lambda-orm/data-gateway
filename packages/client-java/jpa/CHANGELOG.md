@@ -4,6 +4,8 @@
 
 - Property access: the annotations of the getters (`@Id` on a getter, `@Access(PROPERTY)`), the attributes read and
   written by their getters and setters.
+- A class of the unit that is not an entity is left out of the model (as other providers do); the side of `mappedBy` of
+  a `@ManyToMany` takes the entity of links its owner names with `@JoinTable`.
 
 - Associated by the mapping: the classes of `@Table` and `@Column` on the entities of λORM that map their tables and
   columns, whatever their names (a schema of `dgw introspect`).

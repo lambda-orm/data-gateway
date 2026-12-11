@@ -455,9 +455,16 @@ public final class EntityModel {
 	 */
 	private static void link(EntityType a, Relation r, EntityType b, Map<String, DomainEntity> entities, List<String> errors) {
 		String at = r + ": @ManyToMany";
+		// the side of mappedBy: the entity of links of the side that owns it (its @JoinTable)
+		String linkEntity = r.linkEntity();
+		if (linkEntity.isEmpty() && r.mappedBy() != null) {
+			for (Relation x : b.relations()) {
+				if ((x.toString().endsWith("." + r.mappedBy()) || x.name().equals(r.mappedBy())) && x.manyToMany()) linkEntity = x.linkEntity();
+			}
+		}
 		List<DomainEntity> candidates = new ArrayList<>();
 		for (DomainEntity e : entities.values()) {
-			if (!r.linkEntity().isEmpty() && !e.name().equals(r.linkEntity())) continue;
+			if (!linkEntity.isEmpty() && !e.name().equals(linkEntity)) continue;
 			if (toOne(e, a.name()).isEmpty() || toOne(e, b.name()).isEmpty()) continue;
 			// to itself: an entity with two relations to it
 			if (a.name().equals(b.name()) && toOne(e, a.name()).size() < 2) continue;
