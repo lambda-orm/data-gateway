@@ -20,6 +20,9 @@ How it runs:
   table, named as it, its columns, its keys, a relation for each foreign key), what `pull` of λORM would do (L18: it
   names the target of a relation twice). Each test associates its classes with it by their `@Table` and `@Column` (P1a):
   the 408 entities of the TCK share 56 tables, with names and shapes of their own.
+- **The relations the database doesn't declare**: its DDL has no foreign key for many columns of keys (`EMPLOYEE.FK_DEPT`);
+  `tck.Relations` generates the schema of the classes of each package (P1b) and writes their relations by table and
+  column, which `catalog.py` adds (what someone who reviews the schema of a database without foreign keys adds).
 - **The cleaning**: the TCK cleans what a test leaves with SQL (`createNativeQuery("DELETE FROM …")`), which the gateway
   doesn't run; `CleanTables` (an extension of JUnit, autodetected) empties every table by JDBC before each test.
 - **The runner**: `runner/pom.xml`, the system properties of `bin/pom.xml` of the TCK with this provider; the url of the

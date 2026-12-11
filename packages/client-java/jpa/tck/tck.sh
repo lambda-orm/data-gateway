@@ -47,7 +47,11 @@ docker compose up -d --wait postgres > /dev/null
 # the DDL of the TCK: it drops each object before creating it (those that are not there fail, as expected)
 docker compose exec -T postgres psql -q -U cts1 -d tck < "$tck/sql/postgresql/postgresql.ddl.persistence.sql" > /dev/null 2>&1 || true
 docker compose exec -T postgres psql -qtA -U cts1 -d tck < catalog.sql > workspace/catalog.json
-python3 catalog.py workspace/catalog.json workspace/lambdaORM.yaml
+# the relations of the classes of the TCK that the database doesn't declare (tck.Relations, with P1b)
+mvn "${maven[@]}" -w "$here/runner" maven:3.9-eclipse-temurin-21 \
+	mvn -B -q -Duser.home=/cache -Dmaven.repo.local=/cache/repository -Dprovider="$provider" test-compile exec:java \
+	-Dexec.classpathScope=test -Dexec.mainClass=tck.Relations -Dexec.args="$here/workspace/relations.json"
+python3 catalog.py workspace/catalog.json workspace/lambdaORM.yaml workspace/relations.json
 docker compose up -d data-gateway > /dev/null
 for _ in $(seq 1 60); do
 	curl -sf http://127.0.0.1:19591/health > /dev/null && break

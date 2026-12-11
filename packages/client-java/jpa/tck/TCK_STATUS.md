@@ -3,64 +3,84 @@
 The TCK of Jakarta Persistence 3.2.1 (Java SE, `RESOURCE_LOCAL`) on the provider of the λORM Data Gateway, by
 `jpa/tck/tck.sh`: a measure, not the criterion (§11 of the analysis). Excluded: the exclude list of the TCK.
 
-**96 of 2130 pass (4%)**; 2034 fail, 1 skipped, 3 excluded.
+**358 of 2130 pass (16%)**; 1772 fail, 1 skipped, 3 excluded.
 
 | Area | Passed | Failed | Skipped |
 | --- | ---: | ---: | ---: |
 | `core.EntityGraph` | 0 | 13 | 0 |
 | `core.StoredProcedureQuery` | 0 | 40 | 0 |
-| `core.annotations` | 7 | 159 | 0 |
-| `core.basic` | 0 | 2 | 0 |
-| `core.cache` | 0 | 4 | 0 |
+| `core.annotations` | 17 | 149 | 0 |
+| `core.basic` | 2 | 0 | 0 |
+| `core.cache` | 4 | 0 | 0 |
 | `core.callback` | 0 | 66 | 0 |
-| `core.criteriaapi` | 0 | 650 | 0 |
+| `core.criteriaapi` | 5 | 645 | 0 |
 | `core.derivedid` | 0 | 12 | 0 |
-| `core.entityManager` | 0 | 35 | 0 |
+| `core.entityManager` | 20 | 15 | 0 |
 | `core.entityManager2` | 0 | 41 | 0 |
 | `core.entityManagerFactory` | 0 | 10 | 0 |
 | `core.entityManagerFactoryCloseExceptions` | 0 | 1 | 0 |
 | `core.entityTransaction` | 5 | 0 | 0 |
-| `core.entitytest` | 43 | 113 | 0 |
-| `core.enums` | 0 | 53 | 0 |
-| `core.exceptions` | 0 | 17 | 0 |
+| `core.entitytest` | 71 | 85 | 0 |
+| `core.enums` | 53 | 0 | 0 |
+| `core.exceptions` | 16 | 1 | 0 |
 | `core.inheritance` | 0 | 10 | 0 |
-| `core.lock` | 0 | 18 | 0 |
-| `core.metamodelapi` | 13 | 245 | 0 |
+| `core.lock` | 2 | 16 | 0 |
+| `core.metamodelapi` | 24 | 234 | 0 |
 | `core.nestedembedding` | 1 | 2 | 0 |
 | `core.override` | 0 | 26 | 0 |
-| `core.persistenceUnitUtil` | 0 | 7 | 0 |
-| `core.persistenceUtil` | 0 | 1 | 0 |
-| `core.query` | 0 | 244 | 0 |
-| `core.relationship` | 5 | 28 | 0 |
-| `core.types` | 1 | 51 | 0 |
+| `core.persistenceUnitUtil` | 5 | 2 | 0 |
+| `core.persistenceUtil` | 1 | 0 | 0 |
+| `core.query` | 51 | 193 | 0 |
+| `core.relationship` | 6 | 27 | 0 |
+| `core.types` | 4 | 48 | 0 |
 | `core.versioning` | 0 | 1 | 0 |
 | `entitytest.persist` | 5 | 11 | 0 |
 | `jpa22.generators` | 0 | 1 | 0 |
 | `jpa22.query` | 0 | 2 | 0 |
 | `jpa22.repeatable` | 0 | 13 | 0 |
-| `jpa22.se` | 0 | 2 | 0 |
-| `se.cache` | 0 | 11 | 0 |
+| `jpa22.se` | 1 | 1 | 0 |
+| `se.cache` | 3 | 8 | 0 |
 | `se.descriptor` | 0 | 1 | 0 |
-| `se.entityManager` | 0 | 101 | 0 |
+| `se.entityManager` | 32 | 69 | 0 |
 | `se.entityManagerFactory` | 1 | 1 | 1 |
 | `se.pluggability` | 15 | 0 | 0 |
-| `se.resource_local` | 0 | 17 | 0 |
+| `se.resource_local` | 14 | 3 | 0 |
 | `se.schemaGeneration` | 0 | 25 | 0 |
 
 ## The most frequent reasons of the failures
 
 | Tests | Reason | One of them |
 | ---: | --- | --- |
-| 1872 | the classes are not associated (below) | `ee.jakarta.tck.persistence.core.criteriaapi.metamodelquery.Client6#queryTest55` |
-| 75 | Setup failed: | `ee.jakarta.tck.persistence.core.entitytest.remove.oneXmany.Client#remove1XMTest1` |
+| 1379 | the classes are not associated (below) | `ee.jakarta.tck.persistence.core.criteriaapi.metamodelquery.Client6#queryTest55` |
+| 79 | Setup failed: | `ee.jakarta.tck.persistence.core.query.parameter.Client2#parameterNamedParameterTwiceTest` |
 | 4 | persistBasicTest3 failed | `ee.jakarta.tck.persistence.core.entitytest.biginteger.Client#persistBasicTest3` |
+| 4 | the session is closed | `ee.jakarta.tck.persistence.se.entityManager.Client#queryMethodsAfterClose1Test` |
 | 3 | persistBasicTest5 failed | `ee.jakarta.tck.persistence.core.entitytest.biginteger.Client#persistBasicTest5` |
 | 2 | persist1XMTest3 failed | `ee.jakarta.tck.persistence.entitytest.persist.oneXmanyFetchEager.Client#persist1XMTest3` |
 | 2 | persist1XMTest4 failed | `ee.jakarta.tck.persistence.entitytest.persist.oneXmanyFetchEager.Client#persist1XMTest4` |
 | 2 | persist1XMTest5 failed | `ee.jakarta.tck.persistence.entitytest.persist.oneXmanyFetchEager.Client#persist1XMTest5` |
 | 2 | persist1XMTest6 failed | `ee.jakarta.tck.persistence.entitytest.persist.oneXmanyFetchEager.Client#persist1XMTest6` |
 | 2 | persist1XMTest7IllegalStateException failed | `ee.jakarta.tck.persistence.entitytest.persist.oneXmanyFetchEager.Client#persist1XMTest7IllegalStateException` |
+| 2 | the entity is new: there is nothing to read it from | `ee.jakarta.tck.persistence.core.override.callbacklistener.Client#postLoad` |
+| 2 | annotationEntityTest1 failed | `ee.jakarta.tck.persistence.core.annotations.entity.Client#annotationEntityTest1` |
+| 2 | Unexpected result count:N | `ee.jakarta.tck.persistence.jpa22.query.stream.Client#getResultStreamTest` |
 | 2 | persistBasicTest4 failed | `ee.jakarta.tck.persistence.core.entitytest.biginteger.Client#persistBasicTest4` |
+| 2 | the commit failed, nothing was written: ERROR: duplicate key value violates unique constraint "aejb_1x1_bi_btob_pkey" SOURCE: default ENTITY: aejb_1x1_bi_btob QUERY: "INSERT INTO a | `ee.jakarta.tck.persistence.core.entitytest.remove.basic.Client#removeBasicTest2` |
+| 2 | createStoredProcedureQueryStringTest failed | `ee.jakarta.tck.persistence.jpa22.repeatable.namedstoredprocedurequery.Client#createStoredProcedureQueryStringTest` |
+| 2 | createStoredProcedureQueryStringClassArrayTest failed | `ee.jakarta.tck.persistence.jpa22.repeatable.namedstoredprocedurequery.Client#createStoredProcedureQueryStringClassArrayTest` |
+| 2 | createStoredProcedureQueryStringStringArrayTest failed | `ee.jakarta.tck.persistence.jpa22.repeatable.namedstoredprocedurequery.Client#createStoredProcedureQueryStringStringArrayTest` |
+| 2 | createNamedStoredProcedureQueryStringTest failed | `ee.jakarta.tck.persistence.jpa22.repeatable.namedstoredprocedurequery.Client#createNamedStoredProcedureQueryStringTest` |
+| 2 | executeUpdateTransactionRequiredExceptionTest failed | `ee.jakarta.tck.persistence.core.StoredProcedureQuery.Client1#executeUpdateTransactionRequiredExceptionTest` |
+| 2 | setParameterIntDateTemporalTypeTest failed | `ee.jakarta.tck.persistence.core.StoredProcedureQuery.Client1#setParameterIntDateTemporalTypeTest` |
+| 2 | setParameterIntObjectIllegalArgumentExceptionTest failed | `ee.jakarta.tck.persistence.core.StoredProcedureQuery.Client1#setParameterIntObjectIllegalArgumentExceptionTest` |
+| 2 | getSingleResultTest failed | `ee.jakarta.tck.persistence.core.StoredProcedureQuery.Client1#getSingleResultTest` |
+| 2 | findTest1 failed | `ee.jakarta.tck.persistence.jpa22.repeatable.namednativequery.Client#findTest` |
+| 2 | setParameterIntCalendarTemporalTypeTest failed | `ee.jakarta.tck.persistence.core.StoredProcedureQuery.Client2#setParameterIntCalendarTemporalTypeTest` |
+| 2 | setParameterParameterCalendarTemporalTypeTest failed | `ee.jakarta.tck.persistence.core.StoredProcedureQuery.Client2#setParameterParameterCalendarTemporalTypeTest` |
+| 2 | shortClassPropertyTest failed | `ee.jakarta.tck.persistence.core.annotations.version.Client3#longClassPropertyTest` |
+| 2 | shortPropertyTest failed | `ee.jakarta.tck.persistence.core.annotations.version.Client3#longPropertyTest` |
+| 2 | shortFieldTest failed | `ee.jakarta.tck.persistence.core.annotations.version.Client3#longFieldTest` |
+| 2 | shortClassFieldTest failed | `ee.jakarta.tck.persistence.core.annotations.version.Client3#longClassFieldTest` |
 | 1 | ! Jakarta Persistence Java N date and time types test setup failed | `ee.jakarta.tck.persistence.core.types.datetime.Client#dateTimeTest` |
 | 1 | persist1XMTest2 failed | `ee.jakarta.tck.persistence.entitytest.persist.oneXmanyFetchEager.Client#persist1XMTest2` |
 | 1 | persist1XMTest10 failed | `ee.jakarta.tck.persistence.entitytest.persist.oneXmanyFetchEager.Client#persist1XMTest10` |
@@ -69,28 +89,8 @@ The TCK of Jakarta Persistence 3.2.1 (Java SE, `RESOURCE_LOCAL`) on the provider
 | 1 | persist1XMTest13 failed | `ee.jakarta.tck.persistence.entitytest.persist.oneXmanyFetchEager.Client#persist1XMTest13` |
 | 1 | persist1XMTest15 failed | `ee.jakarta.tck.persistence.entitytest.persist.oneXmanyFetchEager.Client#persist1XMTest15` |
 | 1 | EM1XMTest failed | `ee.jakarta.tck.persistence.core.annotations.embeddable.Client#EM1XMTest` |
-| 1 | detachBasicTest2 failed | `ee.jakarta.tck.persistence.core.entitytest.detach.basic.Client#detachBasicTest2` |
-| 1 | detachMX1Test1 failed | `ee.jakarta.tck.persistence.core.entitytest.detach.manyXone.Client#detachMX1Test1` |
-| 1 | getMetamodelIllegalStateExceptionTest failed | `ee.jakarta.tck.persistence.se.entityManagerFactory.Client1#getMetamodelIllegalStateExceptionTest` |
-| 1 | NE1XMTest2 failed | `ee.jakarta.tck.persistence.core.nestedembedding.Client#NE1XMTest2` |
-| 1 | NE1XMTest3 failed | `ee.jakarta.tck.persistence.core.nestedembedding.Client#NE1XMTest3` |
-| 1 | getCriteriaBuilderTest failed | `ee.jakarta.tck.persistence.core.entityManagerFactory.Client2#getCriteriaBuilderTest` |
-| 1 | getMetamodelTest failed | `ee.jakarta.tck.persistence.core.entityManagerFactory.Client2#getMetamodelTest` |
-| 1 | getPersistenceUnitUtil failed | `ee.jakarta.tck.persistence.core.entityManagerFactory.Client2#getPersistenceUnitUtil` |
-| 1 | removeBasicTest1 failed | `ee.jakarta.tck.persistence.core.entitytest.remove.basic.Client#removeBasicTest1` |
-| 1 | removeBasicTest3 failed | `ee.jakarta.tck.persistence.core.entitytest.remove.basic.Client#removeBasicTest3` |
-| 1 | removeMergeBasicTest failed, reason: Entity with id N was found: A@….  It means the previous commit unexpectedly succeeded. | `ee.jakarta.tck.persistence.core.entitytest.remove.basic.Client#removeMergeBasicTest` |
-| 1 | cascadeAll1XMTest2 failed | `ee.jakarta.tck.persistence.core.entitytest.cascadeall.oneXmany.Client#cascadeAll1XMTest2` |
-| 1 | lobTest failed | `ee.jakarta.tck.persistence.core.annotations.lob.Client#lobTest` |
-| 1 | getParameterIntIllegalArgumentException2Test failed | `ee.jakarta.tck.persistence.core.query.apitests.Client2#getParameterIntIllegalArgumentException2Test` |
-| 1 | getDeclaredList2 Test  failed | `ee.jakarta.tck.persistence.core.metamodelapi.listattribute.Client#getDeclaredList2` |
-| 1 | getDeclaredList Test  failed | `ee.jakarta.tck.persistence.core.metamodelapi.listattribute.Client#getDeclaredList` |
-| 1 | getList Test  failed | `ee.jakarta.tck.persistence.core.metamodelapi.listattribute.Client#getList` |
-| 1 | getCollectionType Test failed | `ee.jakarta.tck.persistence.core.metamodelapi.listattribute.Client#getCollectionType` |
-| 1 | getList2 Test  failed | `ee.jakarta.tck.persistence.core.metamodelapi.listattribute.Client#getList2` |
-| 1 | persistMX1Test10 failed | `ee.jakarta.tck.persistence.core.entitytest.persist.manyXone.Client#persistMX1Test10` |
-| 1 | persistMX1Test1 failed | `ee.jakarta.tck.persistence.core.entitytest.persist.manyXone.Client#persistMX1Test1` |
-| 1 | persistMX1Test2 failed | `ee.jakarta.tck.persistence.core.entitytest.persist.manyXone.Client#persistMX1Test2` |
+| 1 | Exception thrown while testing preAndPostRemovejava.Exception: Test failed while testing preremove and postremove methods | `ee.jakarta.tck.persistence.core.override.callbacklistener.Client#preAndPostRemove` |
+| 1 | Exception thrown while testing preAndPostPersistjava.Exception: Test failed while testing prepersist and postpersist methods | `ee.jakarta.tck.persistence.core.override.callbacklistener.Client#preAndPostPersist` |
 
 ## What blocks the association of the classes
 
@@ -99,43 +99,43 @@ have several):
 
 | Tests | Problem | One of them |
 | ---: | --- | --- |
-| 1432 | <class> has no @Id | `ee.jakarta.tck.persistence.core.criteriaapi.metamodelquery.Client6#queryTest55` |
 | 1073 | <class> is not an entity (…) | `ee.jakarta.tck.persistence.core.criteriaapi.metamodelquery.Client6#queryTest55` |
-| 983 | <class>: employee has no <name> department (…) | `ee.jakarta.tck.persistence.core.criteriaapi.metamodelquery.Client6#queryTest55` |
-| 891 | <class>: department has no <name> lastNameEmployees (…) | `ee.jakarta.tck.persistence.core.criteriaapi.metamodelquery.Client6#queryTest55` |
-| 836 | <class>: lineitem_table has no <name> order (…) | `ee.jakarta.tck.persistence.core.criteriaapi.metamodelquery.Client6#queryTest55` |
-| 836 | <class>: lineitem_table has no <name> product (…) | `ee.jakarta.tck.persistence.core.criteriaapi.metamodelquery.Client6#queryTest55` |
-| 836 | <class>: order_table has no <name> lineItemsCollection (…) | `ee.jakarta.tck.persistence.core.criteriaapi.metamodelquery.Client6#queryTest55` |
-| 836 | <class>: order_table has no <name> sampleLineItem (…) | `ee.jakarta.tck.persistence.core.criteriaapi.metamodelquery.Client6#queryTest55` |
-| 836 | <class>: product_table has no <name> partNumber (…) | `ee.jakarta.tck.persistence.core.criteriaapi.metamodelquery.Client6#queryTest55` |
-| 806 | <class>: the domain has no <name> HardwareProduct (…) is the name of the entity <name> λORM) | `ee.jakarta.tck.persistence.core.criteriaapi.metamodelquery.Client6#queryTest55` |
-| 806 | <class>: the domain has no <name> SoftwareProduct (…) is the name of the entity <name> λORM) | `ee.jakarta.tck.persistence.core.criteriaapi.metamodelquery.Client6#queryTest55` |
-| 803 | <class>: address has no <name> phones (…) | `ee.jakarta.tck.persistence.core.criteriaapi.metamodelquery.Client6#queryTest55` |
-| 803 | <class>: alias_table has no <name> customerNoop (…) | `ee.jakarta.tck.persistence.core.criteriaapi.metamodelquery.Client6#queryTest55` |
-| 803 | <class>: alias_table has no <name> customers (…) | `ee.jakarta.tck.persistence.core.criteriaapi.metamodelquery.Client6#queryTest55` |
-| 803 | <class>: alias_table has no <name> customersNoop (…) | `ee.jakarta.tck.persistence.core.criteriaapi.metamodelquery.Client6#queryTest55` |
-| 803 | <class>: creditcard_table has no <name> customer (…) | `ee.jakarta.tck.persistence.core.criteriaapi.metamodelquery.Client6#queryTest55` |
-| 803 | <class>: creditcard_table has no <name> number (…) | `ee.jakarta.tck.persistence.core.criteriaapi.metamodelquery.Client6#queryTest55` |
-| 803 | <class>: creditcard_table has no <name> order (…) | `ee.jakarta.tck.persistence.core.criteriaapi.metamodelquery.Client6#queryTest55` |
-| 803 | <class>: customer_table has no <name> aliases (…) | `ee.jakarta.tck.persistence.core.criteriaapi.metamodelquery.Client6#queryTest55` |
-| 803 | <class>: customer_table has no <name> aliasesNoop (…) | `ee.jakarta.tck.persistence.core.criteriaapi.metamodelquery.Client6#queryTest55` |
-| 803 | <class>: customer_table has no <name> creditCards (…) | `ee.jakarta.tck.persistence.core.criteriaapi.metamodelquery.Client6#queryTest55` |
-| 803 | <class>: customer_table has no <name> home (…) | `ee.jakarta.tck.persistence.core.criteriaapi.metamodelquery.Client6#queryTest55` |
-| 803 | <class>: customer_table has no <name> orders (…) | `ee.jakarta.tck.persistence.core.criteriaapi.metamodelquery.Client6#queryTest55` |
-| 803 | <class>: customer_table has no <name> orders2 (…) | `ee.jakarta.tck.persistence.core.criteriaapi.metamodelquery.Client6#queryTest55` |
-| 803 | <class>: customer_table has no <name> orders3 (…) | `ee.jakarta.tck.persistence.core.criteriaapi.metamodelquery.Client6#queryTest55` |
-| 803 | <class>: customer_table has no <name> spouse (…) | `ee.jakarta.tck.persistence.core.criteriaapi.metamodelquery.Client6#queryTest55` |
-| 803 | <class>: customer_table has no <name> work (…) | `ee.jakarta.tck.persistence.core.criteriaapi.metamodelquery.Client6#queryTest55` |
-| 803 | <class>: info_table has no <name> city (…) | `ee.jakarta.tck.persistence.core.criteriaapi.metamodelquery.Client6#queryTest55` |
-| 803 | <class>: info_table has no <name> spouse (…) | `ee.jakarta.tck.persistence.core.criteriaapi.metamodelquery.Client6#queryTest55` |
-| 803 | <class>: info_table has no <name> state (…) | `ee.jakarta.tck.persistence.core.criteriaapi.metamodelquery.Client6#queryTest55` |
-| 803 | <class>: info_table has no <name> street (…) | `ee.jakarta.tck.persistence.core.criteriaapi.metamodelquery.Client6#queryTest55` |
-| 803 | <class>: info_table has no <name> zip (…) | `ee.jakarta.tck.persistence.core.criteriaapi.metamodelquery.Client6#queryTest55` |
-| 803 | <class>: order_table has no <name> creditCard (…) | `ee.jakarta.tck.persistence.core.criteriaapi.metamodelquery.Client6#queryTest55` |
-| 803 | <class>: order_table has no <name> customer (…) | `ee.jakarta.tck.persistence.core.criteriaapi.metamodelquery.Client6#queryTest55` |
-| 803 | <class>: order_table has no <name> lineItemsList (…) | `ee.jakarta.tck.persistence.core.criteriaapi.metamodelquery.Client6#queryTest55` |
-| 803 | <class>: order_table has no <name> lineItemsSet (…) | `ee.jakarta.tck.persistence.core.criteriaapi.metamodelquery.Client6#queryTest55` |
-| 803 | <class>: phone_table has no <name> address (…) | `ee.jakarta.tck.persistence.core.criteriaapi.metamodelquery.Client6#queryTest55` |
-| 803 | <class>: phone_table has no <name> number (…) | `ee.jakarta.tck.persistence.core.criteriaapi.metamodelquery.Client6#queryTest55` |
-| 803 | <class>: product_table has no <name> shelfLifeInceptionDate nor inceptionDate (…) | `ee.jakarta.tck.persistence.core.criteriaapi.metamodelquery.Client6#queryTest55` |
-| 803 | <class>: product_table has no <name> shelfLifeSoldDate nor soldDate (…) | `ee.jakarta.tck.persistence.core.criteriaapi.metamodelquery.Client6#queryTest55` |
+| 894 | <class>: lastNameEmployees: @OneToMany needs a List, a Set or a Collection | `ee.jakarta.tck.persistence.core.criteriaapi.metamodelquery.Client6#queryTest55` |
+| 891 | <class>: department has no <name> lastNameEmployees | `ee.jakarta.tck.persistence.core.criteriaapi.metamodelquery.Client6#queryTest55` |
+| 803 | <class>: customer_table has no <name> spouse | `ee.jakarta.tck.persistence.core.criteriaapi.metamodelquery.Client6#queryTest55` |
+| 803 | <class>: firstName: a property <name> a field of its name (…) | `ee.jakarta.tck.persistence.core.criteriaapi.metamodelquery.Client6#queryTest55` |
+| 803 | <class>: lastName: a property <name> a field of its name (…) | `ee.jakarta.tck.persistence.core.criteriaapi.metamodelquery.Client6#queryTest55` |
+| 803 | <class>: maidenName: a property <name> a field of its name (…) | `ee.jakarta.tck.persistence.core.criteriaapi.metamodelquery.Client6#queryTest55` |
+| 803 | <class>: order_table has no <name> creditCard | `ee.jakarta.tck.persistence.core.criteriaapi.metamodelquery.Client6#queryTest55` |
+| 803 | <class>: product_table has no <name> wareHouse (…) | `ee.jakarta.tck.persistence.core.criteriaapi.metamodelquery.Client6#queryTest55` |
+| 803 | <class>: socialSecurityNumber: a property <name> a field of its name (…) | `ee.jakarta.tck.persistence.core.criteriaapi.metamodelquery.Client6#queryTest55` |
+| 803 | <class>: the domain has no <name> HardwareProduct (…) is the name of the entity <name> λORM) | `ee.jakarta.tck.persistence.core.criteriaapi.metamodelquery.Client6#queryTest55` |
+| 803 | <class>: the domain has no <name> SoftwareProduct (…) is the name of the entity <name> λORM) | `ee.jakarta.tck.persistence.core.criteriaapi.metamodelquery.Client6#queryTest55` |
+| 803 | Customer.aliases: @ManyToMany: several entities of links between customer_table and alias_table (…): @JoinTable(…) names one | `ee.jakarta.tck.persistence.core.criteriaapi.metamodelquery.Client6#queryTest55` |
+| 803 | Customer.aliasesNoop: @ManyToMany: several entities of links between customer_table and alias_table (…): @JoinTable(…) names one | `ee.jakarta.tck.persistence.core.criteriaapi.metamodelquery.Client6#queryTest55` |
+| 803 | LineItem.product: <class> is not an entity <name> the persistence unit | `ee.jakarta.tck.persistence.core.criteriaapi.metamodelquery.Client6#queryTest55` |
+| 145 | <class>: only basic fields in the values of an @ElementCollection | `ee.jakarta.tck.persistence.core.annotations.orderby.Client3#propertyElementCollectionBasicType` |
+| 65 | <class>: the id is generated (…), but uni1xmperson.id is not autoIncrement in the domain | `ee.jakarta.tck.persistence.core.metamodelapi.collectionattribute.Client#getCollectionType` |
+| 65 | <class>: the id is generated (…), but uni1xmproject.id is not autoIncrement in the domain | `ee.jakarta.tck.persistence.core.metamodelapi.collectionattribute.Client#getCollectionType` |
+| 63 | <class>: mAddress: @ElementCollection needs a List, a Set or a Collection | `ee.jakarta.tck.persistence.core.metamodelapi.identifiabletype.Client#getDeclaredMapString` |
+| 63 | <class>: mAddress: the class of the values is not known (…) | `ee.jakarta.tck.persistence.core.metamodelapi.identifiabletype.Client#getDeclaredMapString` |
+| 63 | <class>: mAddress_inherited: @ElementCollection needs a List, a Set or a Collection | `ee.jakarta.tck.persistence.core.metamodelapi.identifiabletype.Client#getDeclaredMapString` |
+| 63 | <class>: mAddress_inherited: the class of the values is not known (…) | `ee.jakarta.tck.persistence.core.metamodelapi.identifiabletype.Client#getDeclaredMapString` |
+| 63 | <class>: which property <name> coltab_address is the value? [street, city, state, zip] (…)) | `ee.jakarta.tck.persistence.core.metamodelapi.identifiabletype.Client#getDeclaredMapString` |
+| 55 | <class>: entityName: a property <name> a field of its name (…) | `ee.jakarta.tck.persistence.core.callback.inheritance.Client#prePersistTest2` |
+| 52 | <class>: the id is generated (…), but bidirmx1person.id is not autoIncrement in the domain | `ee.jakarta.tck.persistence.core.metamodelapi.managedtype.Client#getSetStringClassIllegalArgumentExceptionTest` |
+| 52 | <class>: the id is generated (…), but bidirmx1project.id is not autoIncrement in the domain | `ee.jakarta.tck.persistence.core.metamodelapi.managedtype.Client#getSetStringClassIllegalArgumentExceptionTest` |
+| 51 | <class>: a relation <name> an embeddable is not supported | `ee.jakarta.tck.persistence.core.metamodelapi.embeddabletype.Client#getDeclaredMapString` |
+| 51 | <class>: address.mZipcode: @ElementCollection needs a List, a Set or a Collection | `ee.jakarta.tck.persistence.core.metamodelapi.embeddabletype.Client#getDeclaredMapString` |
+| 51 | <class>: address.mZipcode: the class of the values is not known (…) | `ee.jakarta.tck.persistence.core.metamodelapi.embeddabletype.Client#getDeclaredMapString` |
+| 51 | <class>: coltab has no <name> addressCity nor city (…) | `ee.jakarta.tck.persistence.core.metamodelapi.embeddabletype.Client#getDeclaredMapString` |
+| 51 | <class>: coltab has no <name> addressState nor state (…) | `ee.jakarta.tck.persistence.core.metamodelapi.embeddabletype.Client#getDeclaredMapString` |
+| 51 | <class>: coltab has no <name> addressStreet nor street (…) | `ee.jakarta.tck.persistence.core.metamodelapi.embeddabletype.Client#getDeclaredMapString` |
+| 42 | <class>: product_table has no <name> postLoadCalled (…) | `ee.jakarta.tck.persistence.core.callback.inheritance.Client#prePersistTest2` |
+| 42 | <class>: product_table has no <name> postLoadCalls (…) | `ee.jakarta.tck.persistence.core.callback.inheritance.Client#prePersistTest2` |
+| 42 | <class>: product_table has no <name> postPersistCalled (…) | `ee.jakarta.tck.persistence.core.callback.inheritance.Client#prePersistTest2` |
+| 42 | <class>: product_table has no <name> postPersistCalls (…) | `ee.jakarta.tck.persistence.core.callback.inheritance.Client#prePersistTest2` |
+| 42 | <class>: product_table has no <name> postRemoveCalled (…) | `ee.jakarta.tck.persistence.core.callback.inheritance.Client#prePersistTest2` |
+| 42 | <class>: product_table has no <name> postRemoveCalls (…) | `ee.jakarta.tck.persistence.core.callback.inheritance.Client#prePersistTest2` |
+| 42 | <class>: product_table has no <name> postUpdateCalled (…) | `ee.jakarta.tck.persistence.core.callback.inheritance.Client#prePersistTest2` |
+| 42 | <class>: product_table has no <name> postUpdateCalls (…) | `ee.jakarta.tck.persistence.core.callback.inheritance.Client#prePersistTest2` |
