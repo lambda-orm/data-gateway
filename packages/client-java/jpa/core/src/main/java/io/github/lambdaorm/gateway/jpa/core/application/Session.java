@@ -629,7 +629,7 @@ public final class Session {
 					items.add(e.value().fromJson(row.get(e.property())));
 				} else {
 					Object value = e.embeddable().empty();
-					for (Attribute a : e.fields()) value = e.embeddable().with(value, a.root(), a.value().fromJson(row.get(a.name())));
+					for (Attribute a : e.fields()) value = a.with(e.embeddable(), value, a.value().fromJson(row.get(a.name())));
 					items.add(value);
 				}
 			}
@@ -1445,7 +1445,8 @@ public final class Session {
 			if (root.properties().contains(k)) rootRefs.put(k, v);
 		});
 		if (!update || !rootRefs.isEmpty() || !rootData.equals(slice(m.snapshot, root.properties()))) {
-			ops.add(new Op(root.name() + "." + action + "()", rootData, rootRefs, "insert".equals(action) ? m : null, null));
+			ops.add(new Op(root.name() + "." + action + insertArgs(root, action, rootData, rootRefs), rootData, rootRefs, "insert".equals(action) ? m : null,
+				null));
 		}
 		Map<String, Object> keys = new LinkedHashMap<>();
 		for (EntityType.Part part : parts) {
@@ -1617,7 +1618,19 @@ public final class Session {
 			});
 			nulls.forEach(row::remove);
 		}
-		return new Op(m.type.name() + "." + action + "()", row, w.references(), m, null);
+		return new Op(m.type.name() + "." + action + insertArgs(m.type, action, row, w.references()), row, w.references(), m, null);
+	}
+
+	/**
+	 * The arguments of a write: none, or for the insert of a class that assigns a property autoIncrement in the domain,
+	 * the properties it writes ({@code ({id: id, name: name})}): an insert of λORM without them leaves that one out
+	 */
+	private static String insertArgs(EntityType type, String action, ObjectNode row, Map<String, PersistenceContext.Reference> references) {
+		if (!"insert".equals(action) || type.assigned().isEmpty()) return "()";
+		Set<String> names = new LinkedHashSet<>();
+		row.fieldNames().forEachRemaining(names::add);
+		names.addAll(references.keySet());
+		return "({" + String.join(", ", names.stream().map(n -> n + ": " + n).toList()) + "})";
 	}
 
 	/**

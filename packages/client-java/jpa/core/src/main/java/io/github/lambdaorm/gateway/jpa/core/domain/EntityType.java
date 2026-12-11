@@ -58,6 +58,7 @@ public final class EntityType {
 	private final Map<String, EntityType> byDiscriminator = new java.util.LinkedHashMap<>();
 	private List<Part> parts = List.of();
 	private List<Secondary> secondaries = List.of();
+	private List<String> assigned = List.of();
 	private final List<Relation> declared = new ArrayList<>();
 	private Attribute version;
 	private String entityName;
@@ -440,6 +441,19 @@ public final class EntityType {
 	/** @return its secondary tables, those of the classes above it too; empty for most */
 	public List<Secondary> secondaries() {
 		return secondaries;
+	}
+
+	/**
+	 * @return the properties of the domain that are autoIncrement but the class assigns (its id is not generated): the
+	 *         insert names them, since an insert of λORM without its properties leaves an autoIncrement one out
+	 */
+	public List<String> assigned() {
+		return assigned;
+	}
+
+	/** @param assigned the properties autoIncrement in the domain that the class assigns */
+	public void assigned(List<String> assigned) {
+		this.assigned = List.copyOf(assigned);
 	}
 
 	void secondaries(List<Secondary> secondaries) {

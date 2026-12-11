@@ -291,6 +291,10 @@ public final class EntityModel {
 		type.discriminator(d.discriminatorColumn());
 		type.discriminatorValue(d.discriminatorValue() != null ? d.discriminatorValue() : d.name());
 		type.secondaries(secondaries(domain, inSecondary, entities, where, errors));
+		if (generation != EntityType.Generation.SOURCE) {
+			type.assigned(type.attributes().stream().map(Attribute::name)
+				.filter(n -> domain.properties().containsKey(n) && domain.properties().get(n).autoIncrement()).toList());
+		}
 		relations(type, domain, d.fields(), entities, where, errors);
 		return type;
 	}
@@ -395,6 +399,7 @@ public final class EntityModel {
 		EntityType t = EntityType.sub(parent, d.type(), name, d.constructor(), properties);
 		t.parts(parts);
 		t.secondaries(parent.secondaries());
+		t.assigned(parent.assigned());
 		t.discriminatorValue(d.discriminatorValue() != null ? d.discriminatorValue() : d.name());
 		for (FieldDescriptor f : own) {
 			String at = where + "." + f.field().getName();
@@ -551,7 +556,8 @@ public final class EntityModel {
 	/**
 	 * A collection of values: the relation of the domain with its name, a list to a child entity; a basic value is the
 	 * property of its {@code @Column}, else the only property of the child that is not the key of the owner nor
-	 * generated; the fields of an embeddable one are the properties of their names (or of their overrides).
+	 * generated; the fields of an embeddable one are the properties of their names (or of their overrides), those of an
+	 * embedded value inside it flattened as in an entity.
 	 */
 	private static void elements(EntityType type, DomainEntity domain, FieldDescriptor f, Map<String, DomainEntity> entities, String at,
 		List<String> errors) {
@@ -586,8 +592,15 @@ public final class EntityModel {
 			Embeddable embeddable = Embeddable.of(f.target());
 			List<Attribute> fields = new ArrayList<>();
 			for (FieldDescriptor g : f.fields()) {
+				if (g.kind() == FieldKind.EMBEDDED) {
+					// an embedded value inside the value: its fields flattened, by a path from the value
+					Map<String, String> all = new LinkedHashMap<>(f.overrides());
+					g.overrides().forEach((k, v) -> all.putIfAbsent(g.field().getName() + "." + k, v));
+					flatten(g, List.of(), List.of(), g.name(), g.field().getName(), all, false, child, at + "." + g.field().getName(), fields, errors);
+					continue;
+				}
 				if (g.kind() != FieldKind.BASIC && g.kind() != FieldKind.ID) {
-					errors.add(at + "." + g.field().getName() + ": only basic fields in the values of an @ElementCollection");
+					errors.add(at + "." + g.field().getName() + ": only basic and embedded fields in the values of an @ElementCollection");
 					continue;
 				}
 				String property = property(f.overrides().get(g.field().getName()), g.name(), g.name(), true, child);

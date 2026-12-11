@@ -611,8 +611,14 @@ public final class SchemaGenerator {
 			p.required = false;
 		} else {
 			for (FieldDescriptor g : f.fields()) {
+				if (g.kind() == FieldKind.EMBEDDED) {
+					Map<String, String> all = new LinkedHashMap<>(f.overrides());
+					g.overrides().forEach((k, v) -> all.putIfAbsent(g.field().getName() + "." + k, v));
+					flatten(child, g, g.name(), g.field().getName(), all, false, true, at + "." + g.field().getName());
+					continue;
+				}
 				if (g.kind() != FieldKind.BASIC && g.kind() != FieldKind.ID) {
-					notes.add(at + "." + g.field().getName() + ": only basic fields in the values of an @ElementCollection: not generated");
+					notes.add(at + "." + g.field().getName() + ": only basic and embedded fields in the values of an @ElementCollection: not generated");
 					continue;
 				}
 				String override = f.overrides().get(g.field().getName());

@@ -116,7 +116,8 @@ What the provider maps (field access):
 - **The id**: one `@Id`, an `@EmbeddedId` or several `@Id` with an `@IdClass` (a primary key of several properties).
   `@GeneratedValue`: `IDENTITY`, `SEQUENCE`, `TABLE` and `AUTO` are the `autoIncrement` of λORM (the id comes back
   from the insert, at the commit); `UUID` (and `AUTO` of a `UUID`) the provider gives at `persist`, in a `UUID` or a
-  `String`.
+  `String`. An id the class assigns on a property `autoIncrement` in the domain (another class of the table generates
+  it) is written: the insert names its properties.
 - **Embedded values** (`@Embedded`, `@Embeddable`, records too): flattened, each field is a property of the entity,
   the one its `@AttributeOverride` names (its `@Column`), else the prefix and its name (`address.street` is
   `addressStreet`) or its name (`street`), the one the domain has. An embedded value whose properties are all null is
@@ -142,7 +143,8 @@ What the provider maps (field access):
 
 - **`@ElementCollection`** of basic values or of an embeddable (records too): the list relation of the entity with its
   name, to a child entity with a row per value (the value is the property of its `@Column`, else the only one that is
-  not the key of the owner nor generated). When the values change, the script deletes the rows of the owner and inserts
+  not the key of the owner nor generated); an `@Embedded` inside an embeddable value is flattened as in an entity. When
+  the values change, the script deletes the rows of the owner and inserts
   those of the values now (as JPA providers do).
 
 - **The order of a collection**: `@OrderBy` (`"name desc, address.city"`; empty, by the id or the value) sorts it in
