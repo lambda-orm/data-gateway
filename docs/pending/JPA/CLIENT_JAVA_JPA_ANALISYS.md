@@ -127,7 +127,9 @@ mapping. Hay un solo camino de cambios del esquema (yaml → push con preview, c
 Verificado en lambdaorm-rust (2026-12-11): many-to-many es una entidad `intermediate` (la crea `introspect` al ver
 una tabla de unión); las secuencias las asigna λORM desde la `sequence` del mapping y las pide por bloques
 (`next_sequence(sequence, count)` en los adaptadores); los tipos son `string`, `integer`, `number`, `decimal`,
-`boolean`, `date`, `time`, `dateTime`, `uuid`, `json` — **no hay binario**; `extends` es reutilización de propiedades
+`boolean`, `date`, `time`, `dateTime`, `uuid`, `json` — **no hay binario** (corregido el 2026-12-11, con la gateway
+real: hay un tipo `buffer` con tipo de columna, `BLOB` en SQL y `BYTEA` en PostgreSQL; y `uuid` y `number` **no tienen
+tipo de columna**: `push` falla con `Undefined type`, L13); `extends` es reutilización de propiedades
 en el esquema, no herencia polimórfica, pero el mapping de una entidad tiene `filter`. La especificación declara
 **opcional** `TABLE_PER_CLASS`.
 
@@ -775,7 +777,8 @@ P19). **Fase**: la de §13; **Deuda**: en [`CLIENT_JAVA_JPA_TECHNICAL_DEBT.md`](
 | L5 | λORM (lambdaorm-rust) | ~~Filas afectadas de un `update`/`delete` en el script~~ **Hecho** (verificado, §7.3) | — | — |
 | L6 | λORM (lambdaorm-rust) | El modificador `lock` (`write`/`read`, `nowait`, `skipLocked`, timeout) por dialecto; solo la raíz; `SAVEPOINT` en PostgreSQL | L11 | 5 |
 | L7 | λORM (lambdaorm-rust) | `ESCAPE` en `like` (Spring Data lo usa en `Containing`/`StartingWith`; SQL Server y Oracle no tienen escape por defecto) y paginado por desplazamiento; el resto (`LOCATE`, `SQRT`, `CAST`…), deuda | — | 4 |
-| L8 | λORM (lambdaorm-rust) | Un tipo binario (`@Lob byte[]`) | — | 4 |
+| L8 | λORM (lambdaorm-rust) | Un tipo binario (`@Lob byte[]`): existe `buffer` (`BLOB`, `BYTEA`); falta verificar cómo viajan sus valores (¿base64?) | — | 4 |
+| L13 | λORM (lambdaorm-rust) | `uuid` y `number` sin tipo de columna en los dialectos SQL: `push` falla (`Undefined type`); un bug | — | 4 |
 | L9 | λORM (lambdaorm-rust) | `LEFT JOIN` en filtros, proyecciones y orden (Spring Data ordena por asociaciones opcionales con `LEFT JOIN`); `JOIN … ON` con condición propia | — | 4 |
 | L10 | λORM (lambdaorm-rust) | Procedimientos y funciones de la base **declarados en el esquema** (`IN`/`OUT`/`INOUT`, `REF_CURSOR`), desde la plantilla `callStoredProcedure`; funciones escalares declaradas usables en consultas | — | 4 |
 | L11 | λORM (lambdaorm-rust) | Una transacción propia (`'static`, sobre `Arc<Orm>`) usable entre requests | — | 5 |
