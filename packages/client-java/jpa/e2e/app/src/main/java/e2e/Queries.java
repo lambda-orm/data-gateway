@@ -111,6 +111,32 @@ final class Queries {
 		List<OrderLine> named = em.createNamedQuery("OrderLine.byProduct", OrderLine.class).setParameter("p", "tea").getResultList();
 		check(named.size() == 2, "JPQL: a @NamedQuery");
 
+		// Criteria, as Spring Data builds its derived queries
+		jakarta.persistence.criteria.CriteriaBuilder cb = em.getCriteriaBuilder();
+		jakarta.persistence.criteria.CriteriaQuery<OrderLine> cq = cb.createQuery(OrderLine.class);
+		jakarta.persistence.criteria.Root<OrderLine> l = cq.from(OrderLine.class);
+		jakarta.persistence.criteria.ParameterExpression<String> product = cb.parameter(String.class);
+		cq.select(l).where(cb.and(cb.equal(l.get("product"), product), cb.greaterThan(l.get("id").get("lineNo"), 1))).orderBy(cb.asc(l.get("id").get("lineNo")));
+		List<OrderLine> criteria = em.createQuery(cq).setParameter(product, "coffee").getResultList();
+		check(criteria.size() == 2 && criteria.get(0).id.lineNo == 3, "Criteria: a derived query, a parameter expression, an embedded id, an order");
+		jakarta.persistence.criteria.CriteriaQuery<Long> cc = cb.createQuery(Long.class);
+		jakarta.persistence.criteria.Root<Shipment> s = cc.from(Shipment.class);
+		cc.select(cb.count(s)).where(cb.like(s.get("line").get("product"), "c%"));
+		check(em.createQuery(cc).getSingleResult() == 3L, "Criteria: a count through a relation, a LIKE with a value");
+		jakarta.persistence.criteria.CriteriaQuery<Tuple> ct = cb.createTupleQuery();
+		jakarta.persistence.criteria.Root<OrderLine> g = ct.from(OrderLine.class);
+		ct.multiselect(g.get("product").alias("p"), cb.count(g).alias("n")).groupBy(g.get("product")).orderBy(cb.desc(cb.count(g)));
+		List<Tuple> byProduct2 = em.createQuery(ct).getResultList();
+		check(byProduct2.size() == 2 && "coffee".equals(byProduct2.get(0).get("p")) && Long.valueOf(3).equals(byProduct2.get(0).get("n")),
+			"Criteria: a tuple, GROUP BY, ORDER BY an aggregate");
+		em.getTransaction().begin();
+		jakarta.persistence.criteria.CriteriaUpdate<OrderLine> cu = cb.createCriteriaUpdate(OrderLine.class);
+		jakarta.persistence.criteria.Root<OrderLine> ur = cu.from(OrderLine.class);
+		cu.set(ur.get("product"), "espresso").where(cb.equal(ur.get("id").get("lineNo"), 5));
+		int criteriaUpdated = em.createQuery(cu).executeUpdate();
+		em.getTransaction().commit();
+		check(criteriaUpdated == 1 && client.execute("OrderLines.filter(p => p.product == 'espresso')").size() == 1, "Criteria: an UPDATE");
+
 		em.getTransaction().begin();
 		int updated = em.createQuery("UPDATE OrderLines l SET l.product = :p WHERE l.product = 'tea'").setParameter("p", "green tea").executeUpdate();
 		em.getTransaction().commit();

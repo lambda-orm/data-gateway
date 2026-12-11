@@ -39,11 +39,13 @@ public final class GatewayEntityManagerFactory implements EntityManagerFactory {
 	private final String name;
 	private final Bootstrap.Unit unit;
 	private final GatewayMetamodel metamodel;
+	private final CriteriaBuilder builder;
 
 	GatewayEntityManagerFactory(String name, Bootstrap.Unit unit) {
 		this.name = name;
 		this.unit = unit;
 		this.metamodel = unit.metamodel(GatewayMetamodel32::new);
+		this.builder = new Builder32(metamodel);
 	}
 
 	Bootstrap.Unit unit() {
@@ -89,7 +91,8 @@ public final class GatewayEntityManagerFactory implements EntityManagerFactory {
 
 	@Override
 	public CriteriaBuilder getCriteriaBuilder() {
-		throw Unsupported.notYet("the Criteria API");
+		check();
+		return builder;
 	}
 
 	@Override

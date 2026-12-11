@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Criteria: a CriteriaBuilder whose queries are written as JPQL and planned as JPQL; 3.1 and 3.2.
+
 - JPQL: a parser of its own and a planner to the queries of λORM; `createQuery`, `@NamedQuery` (checked when the
   factory is created), `TypedQuery`, `Tuple`, `NEW`, pages, `executeUpdate`, the hints of the view and the stage.
 

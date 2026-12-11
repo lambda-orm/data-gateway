@@ -248,7 +248,12 @@ What is different from a provider on JDBC (the gateway has no interactive transa
   - Not yet, with an error that says what it needs: subqueries (`EXISTS`, `IN (SELECT …)`, `SIZE`, `IS EMPTY`,
     `MEMBER OF`), `LEFT JOIN` without `FETCH`, `CASE`, `NULLIF`, `LOCATE`, `CAST`, `CURRENT_TIME`, `UNION`; selecting
     the entities of a `JOIN`.
-- Criteria and entity graphs are not there yet: `query` with a query of λORM.
+- **Criteria** (`getCriteriaBuilder`, `CriteriaQuery`, `CriteriaUpdate`, `CriteriaDelete`): written as JPQL and
+  planned as JPQL (the same translation, the same plans); its values are parameters. Roots, joins and fetches (a fetch
+  is a join, as Spring Data takes it), paths, predicates, aggregates, `tuple`, `array`, `construct`, parameter
+  expressions; 3.2 too (`and(List)`, `equalTo`, `left`, `replace`…). Not there: subqueries, `JOIN … ON`, a join of a Map,
+  `TREAT`, set operations; what λORM has not (`sqrt`, `CASE`…) fails as in JPQL.
+- Entity graphs are not there yet: `query` with a query of λORM.
   Native queries are not: the gateway runs no SQL.
 
 The plan: [docs/pending/JPA_PLAN.md](../../../docs/pending/JPA_PLAN.md).

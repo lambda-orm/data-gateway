@@ -5,6 +5,7 @@ import static io.github.lambdaorm.gateway.jpa.adapter.JakartaErrors.call;
 import io.github.lambdaorm.gateway.GatewayClient;
 import io.github.lambdaorm.gateway.jpa.adapter.Bootstrap;
 import io.github.lambdaorm.gateway.jpa.adapter.GatewayMetamodel;
+import io.github.lambdaorm.gateway.jpa.adapter.criteria.Builder;
 import io.github.lambdaorm.gateway.jpa.adapter.GatewayQuery;
 import io.github.lambdaorm.gateway.jpa.adapter.NamedQueryRegistry;
 import io.github.lambdaorm.gateway.jpa.adapter.Unsupported;
@@ -31,10 +32,12 @@ import java.util.Map;
 public final class GatewayEntityManagerFactory implements EntityManagerFactory {
 	private final Bootstrap.Unit unit;
 	private final GatewayMetamodel metamodel;
+	private final CriteriaBuilder builder;
 
 	GatewayEntityManagerFactory(Bootstrap.Unit unit) {
 		this.unit = unit;
 		this.metamodel = unit.metamodel(GatewayMetamodel::new);
+		this.builder = new Builder(metamodel);
 	}
 
 	Bootstrap.Unit unit() {
@@ -80,7 +83,8 @@ public final class GatewayEntityManagerFactory implements EntityManagerFactory {
 
 	@Override
 	public CriteriaBuilder getCriteriaBuilder() {
-		throw Unsupported.notYet("the Criteria API");
+		check();
+		return builder;
 	}
 
 	@Override

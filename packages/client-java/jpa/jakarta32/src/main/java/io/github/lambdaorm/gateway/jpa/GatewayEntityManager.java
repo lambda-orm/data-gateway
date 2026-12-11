@@ -4,8 +4,11 @@ import static io.github.lambdaorm.gateway.jpa.adapter.JakartaErrors.call;
 import static io.github.lambdaorm.gateway.jpa.adapter.JakartaErrors.run;
 
 import io.github.lambdaorm.gateway.GatewayClient;
+import io.github.lambdaorm.gateway.jpa.adapter.GatewayQuery;
 import io.github.lambdaorm.gateway.jpa.adapter.NamedQueryRegistry;
 import io.github.lambdaorm.gateway.jpa.adapter.Unsupported;
+import io.github.lambdaorm.gateway.jpa.adapter.criteria.QueryNode;
+import io.github.lambdaorm.gateway.jpa.adapter.criteria.WriteNode;
 import io.github.lambdaorm.gateway.jpa.core.application.Session;
 import jakarta.persistence.CacheRetrieveMode;
 import jakarta.persistence.CacheStoreMode;
@@ -357,17 +360,23 @@ public final class GatewayEntityManager implements EntityManager {
 
 	@Override
 	public <T> TypedQuery<T> createQuery(CriteriaQuery<T> criteriaQuery) {
-		throw Unsupported.notYet("the Criteria API");
+		check();
+		QueryNode.Written written = node(criteriaQuery).jpql();
+		return values(new GatewayQuery32<>(session, written.text(), criteriaQuery.getResultType()), written);
 	}
 
 	@Override
 	public Query createQuery(CriteriaUpdate<?> updateQuery) {
-		throw Unsupported.notYet("the Criteria API");
+		check();
+		QueryNode.Written written = ((WriteNode<?>) updateQuery).jpql();
+		return values(new GatewayQuery32<Object>(session, written.text(), null), written);
 	}
 
 	@Override
 	public Query createQuery(CriteriaDelete<?> deleteQuery) {
-		throw Unsupported.notYet("the Criteria API");
+		check();
+		QueryNode.Written written = ((WriteNode<?>) deleteQuery).jpql();
+		return values(new GatewayQuery32<Object>(session, written.text(), null), written);
 	}
 
 	@Override
@@ -378,7 +387,8 @@ public final class GatewayEntityManager implements EntityManager {
 
 	@Override
 	public <T> TypedQuery<T> createQuery(CriteriaSelect<T> selectQuery) {
-		throw Unsupported.notYet("the Criteria API");
+		if (selectQuery instanceof CriteriaQuery<T> q) return createQuery(q);
+		throw new UnsupportedOperationException("a set operation of Criteria: λORM has none (L2 of the analysis)");
 	}
 
 	@Override
@@ -455,6 +465,17 @@ public final class GatewayEntityManager implements EntityManager {
 		run(session::close);
 	}
 
+	private static QueryNode<?> node(CriteriaQuery<?> query) {
+		if (query instanceof QueryNode<?> q) return q;
+		throw new IllegalArgumentException("a query of Criteria of another provider: " + query);
+	}
+
+	/** A query of Criteria with the values it has as parameters */
+	private static <X> TypedQuery<X> values(GatewayQuery<X> query, QueryNode.Written written) {
+		written.values().forEach(query::setParameter);
+		return query;
+	}
+
 	/** An operation of an EntityManager closed: IllegalStateException */
 	private void check() {
 		if (!session.isOpen()) throw new IllegalStateException("the EntityManager is closed");
@@ -472,7 +493,7 @@ public final class GatewayEntityManager implements EntityManager {
 
 	@Override
 	public CriteriaBuilder getCriteriaBuilder() {
-		throw Unsupported.notYet("the Criteria API");
+		return factory.getCriteriaBuilder();
 	}
 
 	@Override
