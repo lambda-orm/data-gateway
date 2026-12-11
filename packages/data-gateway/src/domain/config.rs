@@ -99,6 +99,17 @@ impl From<AuthenticationRaw> for AuthenticationConfig {
     }
 }
 
+impl AuthenticationConfig {
+    /// Lets in who brings no credential: `none`, or `methods` with `none` among them
+    pub fn admits_anonymous(&self) -> bool {
+        match self.adapter.as_str() {
+            "none" => true,
+            "methods" => self.methods.iter().any(AuthenticationConfig::admits_anonymous),
+            _ => false,
+        }
+    }
+}
+
 impl Default for AuthenticationConfig {
     fn default() -> Self {
         AuthenticationConfig {
@@ -764,6 +775,8 @@ mod tests {
         let config = read_config(yaml, &|_| None).unwrap().config;
         assert_eq!(config.authentication.adapter, "methods");
         assert_eq!(config.authentication.methods[0].kind.as_deref(), Some("basic"));
+        assert!(!config.authentication.admits_anonymous());
+        assert!(AuthenticationConfig::default().admits_anonymous());
         let config = read_config("transports: { http: { port: 1 } }\n", &|_| None)
             .unwrap()
             .config;
