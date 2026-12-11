@@ -8,8 +8,8 @@ use lambdaorm_base::schema::model::ViewRoles;
 use sha2::{Digest, Sha256};
 
 use crate::domain::auth::{
-    Principal, RoleGrant, is_admin_role, is_owner, is_wildcard, qualify, schema_actions, split_role, wildcard_matches,
-    with_implied,
+    Principal, RoleGrant, expand_actions, gateway_actions, is_admin_role, is_owner, is_wildcard, qualify,
+    schema_actions, split_role, wildcard_matches, with_implied,
 };
 use crate::domain::config::{AdminRoleConfig, Config, RoleConfig, UserConfig};
 
@@ -223,7 +223,7 @@ impl Catalog {
         let mut actions: Vec<String> = Vec::new();
         for role in roles {
             if let Some(config) = self.admin_role(role) {
-                actions.extend(config.actions.iter().cloned());
+                actions.extend(expand_actions(&config.actions, &gateway_actions()));
             }
         }
         with_implied(&actions).into_iter().collect()
@@ -331,7 +331,7 @@ fn grant(role: &str, view: &str, config: &RoleConfig) -> RoleGrant {
         role: role.to_owned(),
         view: view.to_owned(),
         stages: config.stages.clone(),
-        actions: config.actions.clone(),
+        actions: expand_actions(&config.actions, &schema_actions()),
         max_rows: config.max_rows,
         own: None,
     }
@@ -372,10 +372,11 @@ mod tests {
 orm:
   schemas:
     - path: northwind
-      authorization: { roles: { shop: { stages: ['*'], actions: [script] } } }
+      authorization: { roles: { shop: { stages: ['*'], actions: [script] }, crm: { actions: ['stage.*'] } } }
 authorization:
-  roles: { admin: { actions: [roles, schema.admin] } }
+  roles: { admin: { actions: [roles, schema.admin] }, root: { actions: ['*'] } }
   users:
+    root: { roles: [root, northwind.crm.agent], keys: [{ name: root, value: dev-root-key }] }
     modeler: { roles: [admin, northwind.default], keys: [{ name: modeler, value: dev-modeler-key }] }
     reader: { roles: [northwind.shop.reader], keys: [{ name: reader, value: dev-reader-key }] }
 transports: { http: { port: 1 } }
@@ -408,5 +409,21 @@ transports: { http: { port: 1 } }
         assert_eq!(grants[0].view, "default");
         assert!(grants[0].actions.contains(&"stage.import".to_owned()));
         assert!(catalog.grants_of(&modeler, "other", None, &[]).is_empty());
+    }
+
+    #[test]
+    fn expands_the_wildcards_of_the_actions_of_the_roles() {
+        let catalog = catalog();
+        let (_, user, _) = catalog.by_key("dev-root-key").unwrap();
+        let root = catalog.principal_of("root", user, "apikey", None);
+        for action in crate::domain::auth::GATEWAY_ACTIONS {
+            assert!(root.has(action), "{action}");
+        }
+        assert!(!root.has("*"));
+        let grants = catalog.grants_of(&root, "northwind", None, &[]);
+        assert_eq!(
+            grants[0].actions,
+            vec!["stage.export".to_owned(), "stage.import".to_owned()]
+        );
     }
 }

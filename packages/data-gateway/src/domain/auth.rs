@@ -39,6 +39,32 @@ pub fn schema_actions() -> Vec<String> {
     all.into_iter().map(str::to_owned).collect()
 }
 
+/// The actions a role names, with its wildcards (decision 22 of docs/DATA_GATEWAY_AUTHORIZATION.md) expanded among
+/// `all`, those of its kind of role: `*` every one, `<prefix>.*` those that start so (`config.*`, `stage.*`).
+pub fn expand_actions<'a>(actions: impl IntoIterator<Item = &'a String>, all: &[String]) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    let mut add = |action: &String| {
+        if !out.contains(action) {
+            out.push(action.clone());
+        }
+    };
+    for action in actions {
+        if action == "*" {
+            all.iter().for_each(&mut add);
+        } else if let Some(prefix) = action.strip_suffix('*').filter(|p| p.ends_with('.')) {
+            all.iter().filter(|a| a.starts_with(prefix)).for_each(&mut add);
+        } else {
+            add(action);
+        }
+    }
+    out
+}
+
+/// Every action of a role of the administration.
+pub fn gateway_actions() -> Vec<String> {
+    GATEWAY_ACTIONS.iter().map(|a| (*a).to_owned()).collect()
+}
+
 /// What some actions give: each one, and the read of each write of a section.
 pub fn with_implied<'a>(actions: impl IntoIterator<Item = &'a String>) -> BTreeSet<String> {
     let mut all = BTreeSet::new();
@@ -269,6 +295,21 @@ pub fn choose_stage(asked: Option<&str>, allowed: &[String], principal: &str) ->
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn expands_the_wildcards_of_the_actions() {
+        let names = |v: &[&str]| v.iter().map(|a| (*a).to_owned()).collect::<Vec<_>>();
+        assert_eq!(expand_actions(&names(&["*"]), &gateway_actions()), gateway_actions());
+        assert_eq!(
+            expand_actions(&names(&["config.*", "ddl", "config.read"]), &schema_actions()),
+            names(&["config.read", "config.write", "ddl"])
+        );
+        assert_eq!(
+            expand_actions(&names(&["stage.*"]), &schema_actions()),
+            names(&["stage.export", "stage.import"])
+        );
+        assert!(expand_actions(&names(&["nothing.*"]), &schema_actions()).is_empty());
+    }
 
     #[test]
     fn splits_the_longest_schema() {
