@@ -113,6 +113,11 @@ try {
 
 `code().text()` is the code as the other clients write it (`not_found`, `foreign_key`, …).
 
+## JPA
+
+[`data-gateway-jpa`](jpa/README.md) (in `jpa/`, an artifact of its own) is a provider of Jakarta Persistence on this
+client: the `EntityManager` of an application runs queries and scripts of λORM, and the commit writes in one script.
+
 ## Tests
 
 ```sh

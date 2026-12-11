@@ -1,7 +1,9 @@
 # Plan: una implementación de JPA sobre la Data Gateway
 
 > 2026-12-11. Pedido del usuario: ver cómo hacer una implementación de JPA para el cliente de Java (y Kotlin). Este
-> documento es el análisis y la propuesta; nada de esto está hecho. Lo que ya hay: el cliente de Java
+> documento es el análisis y la propuesta. Decidido por el usuario: el camino A, en un **módulo aparte dentro de
+> `packages/client-java`** (`jpa/`, el artefacto `data-gateway-jpa`). **Hecho: el proveedor de J1** (§7); falta de J1
+> `dgw build -l java --jpa`. Lo que ya hay: el cliente de Java
 > (`packages/client-java`) con `Repository<T>`, su `Query<T>` de textos de λORM y `AdminClient`, y `dgw build -l java`
 > (`ClientCodeBuilder` de lambdaorm-base), que genera una clase por entidad y un repositorio por entidad.
 
@@ -22,7 +24,7 @@ los del `lambdaORM.yaml`) y le da a la aplicación el API que ya conoce: `@Entit
 
 ## 2. El diseño (camino A)
 
-Un artefacto nuevo, `io.github.lambda-orm:data-gateway-jpa` (`packages/client-java-jpa`), que depende del cliente de
+Un artefacto nuevo, `io.github.lambda-orm:data-gateway-jpa` (`packages/client-java/jpa`), que depende del cliente de
 Java y de `jakarta.persistence-api` 3.1.
 
 ### 2.1 Las entidades: `dgw build -l java --jpa`
@@ -86,7 +88,7 @@ o propiedad que la gateway no tiene es un error al arrancar, no en la primera co
 | `persist(e)` | queda en la unidad de trabajo; al hacer flush, `Countries.insert()` (con `include` de las relaciones en cascada); las claves `IDENTITY` vuelven del insert |
 | `merge(e)` | `Countries.update()` (o `merge()` si no está en el contexto) |
 | `remove(e)` | `Countries.delete()` |
-| `flush()` / `commit()` | todas las escrituras pendientes, **en un solo script de λORM** (`executeScript`): o se escriben todas, o ninguna |
+| `commit()` | todas las escrituras pendientes, **en un solo script de λORM** (`executeScript`): o se escriben todas, o ninguna. `flush()` revisa la unidad de trabajo (cascadas, huérfanos, entidades no gestionadas) pero no escribe: si escribiera, un rollback posterior no podría deshacerlo (§7) |
 | `createQuery(jpql)` | la traducción de JPQL a una consulta de λORM (§2.4) |
 | `getReference`, `detach`, `clear`, `contains`, `refresh` | sobre el contexto de persistencia (un mapa de identidad por clave primaria) |
 
@@ -191,3 +193,32 @@ Cada fase con sus tests unitarios (una gateway falsa, como los del cliente de Ja
 2. ¿Las transacciones interactivas en la gateway (G1) entran ahora o después de J1–J2? Sin ellas JPA funciona con la
    diferencia de §3.
 3. ¿El nombre del artefacto (`data-gateway-jpa`) y si el starter de Spring va en este repo.
+
+## 7. J1: lo hecho (2026-12-11)
+
+`packages/client-java/jpa` (`data-gateway-jpa` 0.1.0, sin publicar), rama `feature/client-java-jpa`:
+
+- `GatewayPersistenceProvider` (por el ServiceLoader: `Persistence.createEntityManagerFactory("unidad")`, y
+  `createContainerEntityManagerFactory` para Spring), `persistence.xml` con `${env.NOMBRE}`, y `GatewayPersistence`
+  sin `persistence.xml` (con una url o con un `GatewayClient`).
+- El modelo de las anotaciones validado contra `GET /entities` al crear la fábrica: entidades, propiedades, relaciones
+  (su tipo y su entidad), la clave primaria, `@GeneratedValue` solo sobre un `autoIncrement`. Los errores, todos juntos.
+- `find` (con `include` de las relaciones `EAGER`, anidadas, sin volver a una entidad del camino), `getReference`,
+  `persist`, `merge`, `remove`, `refresh`, `detach`, `contains`, `clear`, las cascadas y `orphanRemoval`.
+- El contexto de persistencia: mapa de identidad, la fila leída y una instantánea; al commit, los inserts ordenados por
+  dependencia, los updates solo de lo que cambió y los deletes en orden inverso, en **un script**. Un id `IDENTITY`
+  pasa a las entidades que lo referencian dentro del script (`w1.orderId = r0.id;`).
+- `GatewayEntityManager.query(Clase, "consulta de λORM", datos)`: entidades gestionadas de una consulta de λORM.
+- 8 tests con una gateway falsa, y una prueba de punta a punta contra la imagen 9.3.0 con Postgres (inserts con
+  cascada, ids generados, lectura `EAGER` y `LAZY`, updates, huérfanos, un commit que falla y no deja nada escrito,
+  deletes en cascada): pasa entera.
+
+Lo que se aprendió en la prueba real:
+
+- La gateway necesita **`scripts: { enabled: true }`**: el commit es un script. Sin eso, el commit falla con
+  `scripts are disabled in this gateway`.
+- `orm.execute("X.insert()", fila)` en un script devuelve **la fila escrita con su id**, no el id solo.
+- Las asignaciones a una propiedad (`w1.orderId = r0.id;`) funcionan en los scripts de 3xpr.
+
+Pendiente de J1: `dgw build -l java --jpa` (y `-l kotlin --jpa`), las clases con las anotaciones de §2.1. Pendiente de
+lo que sigue: J2 (JPQL, `@Version`), J3 (Criteria, entity graphs, colecciones LAZY), J4 (Spring Data), G1.

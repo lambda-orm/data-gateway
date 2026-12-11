@@ -1,0 +1,82 @@
+package io.github.lambdaorm.gateway.jpa;
+
+import jakarta.persistence.PersistenceException;
+import java.io.InputStream;
+import java.net.URL;
+import java.util.ArrayList;
+import java.util.Enumeration;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import javax.xml.XMLConstants;
+import javax.xml.parsers.DocumentBuilder;
+import javax.xml.parsers.DocumentBuilderFactory;
+import org.w3c.dom.Document;
+import org.w3c.dom.Element;
+import org.w3c.dom.Node;
+import org.w3c.dom.NodeList;
+
+/** The persistence units of the META-INF/persistence.xml of the class path */
+final class PersistenceXml {
+	record Unit(String name, String provider, List<String> classes, Map<String, Object> properties) {
+	}
+
+	private PersistenceXml() {
+	}
+
+	static Unit find(String name, ClassLoader loader) {
+		try {
+			Enumeration<URL> files = loader.getResources("META-INF/persistence.xml");
+			while (files.hasMoreElements()) {
+				URL file = files.nextElement();
+				for (Unit unit : read(file)) {
+					if (unit.name().equals(name)) return unit;
+				}
+			}
+			return null;
+		} catch (PersistenceException e) {
+			throw e;
+		} catch (Exception e) {
+			throw new PersistenceException("META-INF/persistence.xml can't be read: " + e.getMessage(), e);
+		}
+	}
+
+	static List<Unit> read(URL file) throws Exception {
+		DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
+		factory.setNamespaceAware(true);
+		factory.setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true);
+		factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
+		factory.setExpandEntityReferences(false);
+		DocumentBuilder builder = factory.newDocumentBuilder();
+		Document document;
+		try (InputStream in = file.openStream()) {
+			document = builder.parse(in);
+		}
+		List<Unit> units = new ArrayList<>();
+		NodeList nodes = document.getElementsByTagNameNS("*", "persistence-unit");
+		for (int i = 0; i < nodes.getLength(); i++) {
+			Element unit = (Element) nodes.item(i);
+			String provider = null;
+			List<String> classes = new ArrayList<>();
+			Map<String, Object> properties = new LinkedHashMap<>();
+			for (Node child = unit.getFirstChild(); child != null; child = child.getNextSibling()) {
+				if (!(child instanceof Element e)) continue;
+				switch (e.getLocalName()) {
+					case "provider" -> provider = e.getTextContent().trim();
+					case "class" -> classes.add(e.getTextContent().trim());
+					case "properties" -> {
+						NodeList list = e.getElementsByTagNameNS("*", "property");
+						for (int j = 0; j < list.getLength(); j++) {
+							Element p = (Element) list.item(j);
+							properties.put(p.getAttribute("name"), p.getAttribute("value"));
+						}
+					}
+					default -> {
+					}
+				}
+			}
+			units.add(new Unit(unit.getAttribute("name"), provider, classes, properties));
+		}
+		return units;
+	}
+}
