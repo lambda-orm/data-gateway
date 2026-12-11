@@ -50,13 +50,18 @@ Dos conexiones, una por gateway, sobre la misma base:
 | **Name** | `tpch-lab (node)` | `tpch-lab (rust)` |
 | **Protocol** | `REST · http` | `REST · http` |
 | **Management address** | `127.0.0.1:19892` | `127.0.0.1:19896` |
-| **Authentication** | `None` | `None` |
+| **Authentication** | `Basic`: usuario `lab`, password `tpch-lab` | `Basic`: usuario `lab`, password `tpch-lab` |
 
 Pasos, para cada una: abrir la dirección → **New connection** → completar los campos de la tabla → **Test** →
 **Connect**. **Management address** va sin `http://`.
 
+- **El usuario `lab`** (`authorization.users` de `data-gateway.config.yaml`) tiene todo: el rol de Administración
+  `admin` (todas las acciones de la gateway: usuarios, seguridad, sesiones, schemas…) y `tpch.default` (el schema
+  entero, todos sus stages y acciones). Solo `management` pide usuario; http, MCP y WebSocket siguen sin
+  autenticación.
 - **La gateway Rust en el IDE:** consultas, modelo, schema y su edición andan igual. Los comandos (push, migrate…), los
-  proyectos y el workbench guardado todavía no: esos paneles muestran el `501` de la gateway
+  proyectos, el workbench guardado y la administración de usuarios y roles todavía no: esos paneles muestran el `501`
+  de la gateway
   ([docs/pending/DATA_GATEWAY.md](../../docs/pending/DATA_GATEWAY.md)).
 
 - **Lecturas grandes:** una lectura sin `.page()` de `Orders` o `LineItems` son millones de filas. Para mirar, usar
