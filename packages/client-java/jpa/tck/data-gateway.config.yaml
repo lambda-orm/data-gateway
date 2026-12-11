@@ -1,0 +1,14 @@
+# The gateway of the run of the TCK: one schema, tck, the database of the DDL of the TCK as catalog.py reads it.
+orm:
+  schemas:
+    - path: tck
+      workspace: /workspace/tck
+authorization:
+  users:
+    tck: { roles: [tck.default.owner], keys: [{ name: tck, value: $TCK_API_KEY }] }
+authentication:
+  adapter: local
+  type: apikey
+scripts: { enabled: true }
+transports:
+  http: { port: 9291 }
