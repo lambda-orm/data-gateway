@@ -61,6 +61,8 @@ public final class SchemaGenerator {
 	private static final class Rel {
 		String name;
 		boolean many;
+		/** a relation to one of a one-to-one (its key unique): oneToOne of λORM, whose inverse is to one too */
+		boolean oneToOne;
 		boolean composite;
 		List<String> from;
 		String entity;
@@ -400,6 +402,7 @@ public final class SchemaGenerator {
 		r.from = from;
 		r.entity = t.name;
 		r.to = ids.stream().map(p -> p.name).toList();
+		r.oneToOne = f.mapping().unique();
 		e.relations.add(r);
 	}
 
@@ -445,6 +448,7 @@ public final class SchemaGenerator {
 		r.from = ids.stream().map(p -> p.name).toList();
 		r.entity = t.name;
 		r.to = to;
+		r.oneToOne = !r.many;
 		e.relations.add(r);
 	}
 
@@ -599,6 +603,7 @@ public final class SchemaGenerator {
 					ObjectNode x = rels.addObject();
 					x.put("name", r.name);
 					if (r.many) x.put("type", "manyToOne");
+					else if (r.oneToOne) x.put("type", "oneToOne");
 					if (r.composite) x.put("composite", true);
 					key(x, "from", r.from);
 					x.put("entity", r.entity);

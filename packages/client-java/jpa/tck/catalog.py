@@ -4,7 +4,8 @@ the table, with a property for each column, its primary key, a relation for each
 λORM completes), and the mapping to the tables and columns. The provider associates the classes of each test by their
 @Table and @Column (P1a). It does what pull of λORM would do: L18 (pull pluralizes the target of a relation twice).
 The relations the classes of the TCK declare and the database doesn't (no foreign key for them: tck.Relations writes
-them) are added: a relation for each, and its table of links is intermediate.
+them) are added: a relation for each, and its table of links is intermediate; one of a one-to-one (every class that
+declares it, a @OneToOne) is oneToOne, whose inverse λORM makes to one.
     catalog.py <catalog.json> <lambdaORM.yaml> [relations.json]"""
 import json
 import sys
@@ -33,6 +34,7 @@ def main(source, target, declared=None):
     # catalog of PostgreSQL has them)
     columns_of = {name: {c['c'] for c in t['columns']} for name, t in tables.items()}
     intermediate = set()
+    one_to_one = {}
     added = 0
     for r in extra:
         table = r['table'].lower()
@@ -46,6 +48,10 @@ def main(source, target, declared=None):
         rcols = [c.lower() for c in r['to']]
         if target_table not in tables or not set(cols) <= columns_of[table] or not set(rcols) <= columns_of[target_table]:
             continue
+        # a one-to-one when every class that declares it says so (several packages share the tables): its inverse is
+        # to one
+        votes = one_to_one.setdefault((table, tuple(cols), target_table), set())
+        votes.add(bool(r.get('oneToOne')))
         if any(f['cols'] == cols and f['rt'] == target_table for f in tables[table]['fks']):
             continue
         tables[table]['fks'].append({'name': 'rel_' + '_'.join(cols), 't': table, 'rt': target_table, 'cols': cols, 'rcols': rcols})
@@ -72,8 +78,11 @@ def main(source, target, declared=None):
         relations = []
         for f in t['fks']:
             one = lambda keys: keys[0] if len(keys) == 1 else keys
-            relations.append({'name': f['name'], 'from': one(f['cols']), 'entity': f['rt'], 'to': one(f['rcols']),
-                              'target': name + '_' + f['name']})
+            relation = {'name': f['name'], 'from': one(f['cols']), 'entity': f['rt'], 'to': one(f['rcols']),
+                        'target': name + '_' + f['name']}
+            if one_to_one.get((name, tuple(f['cols']), f['rt'])) == {True}:
+                relation['type'] = 'oneToOne'
+            relations.append(relation)
         if relations:
             e['relations'] = relations
         entities.append(e)

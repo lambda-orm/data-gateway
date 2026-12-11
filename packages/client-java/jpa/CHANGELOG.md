@@ -4,6 +4,9 @@
 
 - Property access: the annotations of the getters (`@Id` on a getter, `@Access(PROPERTY)`), the attributes read and
   written by their getters and setters.
+- A Map of entities (`@OneToMany`, `@ManyToMany`) by `@MapKey` (a field of theirs, or their id).
+- The side of `mappedBy` of a `@OneToOne`: read with its entity, not written; the owner takes its key from it. The
+  generated schema writes a one-to-one as `oneToOne` (its inverse is to one).
 - A property needs no field of its name: its name and type are its getter's; the Metamodel has the attributes of the
   properties, their member the getter.
 - A class of the unit that is not an entity is left out of the model (as other providers do); the side of `mappedBy` of

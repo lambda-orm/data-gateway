@@ -674,7 +674,17 @@ public final class Session {
 			setCollection(r, entity, r.ordered(items));
 			m.children.put(r.name(), r.targets(entity));
 		} else {
-			r.set(entity, value == null || value.isNull() ? null : load(r.target(), value, false));
+			Object target = value == null || value.isNull() ? null : load(r.target(), value, false);
+			r.set(entity, target);
+			// a one-to-one read from the side of mappedBy: the owner back to this one
+			Relation back = r.inverse();
+			Managed t = target == null ? null : context.of(target);
+			if (back != null && t != null && !t.loaded.contains(back.name())) {
+				back.set(target, entity);
+				t.loaded.add(back.name());
+				// its key as the relation gives it (the row read had it already)
+				if (t.snapshot != null) t.snapshot = context.written(t, Map.of()).data();
+			}
 		}
 		m.loaded.add(r.name());
 		return true;
@@ -950,7 +960,7 @@ public final class Session {
 			}
 			if (r.many()) {
 				List<Object> items = new ArrayList<>();
-				for (Object item : (Collection<?>) value) items.add(r.cascades(Cascade.MERGE) ? merge(item, merged) : known(item));
+				for (Object item : Relation.items(value)) items.add(r.cascades(Cascade.MERGE) ? merge(item, merged) : known(item));
 				r.set(target, r.collection(items));
 			} else {
 				r.set(target, r.cascades(Cascade.MERGE) ? merge(value, merged) : known(value));

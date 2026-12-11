@@ -2,8 +2,10 @@ package io.github.lambdaorm.gateway.jpa.core.domain;
 
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 /**
@@ -24,6 +26,9 @@ public final class Relation {
 	private String orderBy;
 	private String orderColumn;
 	private List<Sort> sort = List.of();
+	private String mapKey;
+	private boolean mappedOne;
+	private Attribute keyAttribute;
 
 	/**
 	 * A key of the order of a collection: an attribute of its items (null: the item itself, a basic value), ascending or
@@ -119,8 +124,8 @@ public final class Relation {
 	}
 
 	/**
-	 * @return for a list: the relation to one of its entities back to this one (the same keys, the other way), or null;
-	 *     it points to the owner of the list when the list is read
+	 * @return for a list (or a relation to one of mappedBy): the relation to one of its entities back to this one (the
+	 *     same keys, the other way), or null; it points to the owner of the list when the list is read
 	 */
 	public Relation inverse() {
 		return inverse;
@@ -150,6 +155,65 @@ public final class Relation {
 	void order(String orderBy, String orderColumn) {
 		this.orderBy = orderBy;
 		this.orderColumn = orderColumn;
+	}
+
+	/**
+	 * @param mapKey for a Map: the field of the target that is the key of its entities ({@code @MapKey(name)}), empty
+	 *     for its id; null: not a Map
+	 */
+	void mapKey(String mapKey) {
+		this.mapKey = mapKey;
+	}
+
+	/** @return for a Map: the field of the target that is its key, empty for its id; null for the others */
+	String mapKey() {
+		return mapKey;
+	}
+
+	void keyAttribute(Attribute keyAttribute) {
+		this.keyAttribute = keyAttribute;
+	}
+
+	void mappedOne(boolean mappedOne) {
+		this.mappedOne = mappedOne;
+	}
+
+	/**
+	 * @return a relation to one whose key is in the other entity ({@code @OneToOne(mappedBy)}): this side reads it and
+	 *     doesn't write it; the other one takes its key from this one, as an item of a collection does
+	 */
+	public boolean mappedOne() {
+		return mappedOne;
+	}
+
+	/**
+	 * @return the entities of the relation keep the key of this one: a collection (not of links, not of values), or a
+	 *     relation to one of {@code mappedBy}
+	 */
+	public boolean holdsChildren() {
+		return mappedOne || many && link == null && elements == null;
+	}
+
+	/** @return its field is a Map of entities by their key ({@code @MapKey}) */
+	public boolean keyed() {
+		return mapKey != null;
+	}
+
+	/**
+	 * @param item an entity of the Map
+	 * @return its key in the Map: the value of the field of {@code @MapKey}, or its id
+	 */
+	public Object keyOf(Object item) {
+		return keyAttribute != null ? keyAttribute.get(item) : target.idOf(item);
+	}
+
+	/**
+	 * @param value the value of the field: a collection, or a Map
+	 * @return its items: those of the collection, the values of the Map
+	 */
+	@SuppressWarnings("unchecked")
+	public static Collection<Object> items(Object value) {
+		return value instanceof Map<?, ?> m ? (Collection<Object>) m.values() : (Collection<Object>) value;
 	}
 
 	/** @return the order of {@code @OrderBy} as JPA writes it, or null */
@@ -273,7 +337,7 @@ public final class Relation {
 		// a collection not read: none (reading it here would read every collection of the context)
 		if (value == null || value instanceof Lazy l && !l.initialized()) return targets;
 		if (many) {
-			targets.addAll((Collection<?>) value);
+			targets.addAll(items(value));
 		} else {
 			targets.add(value);
 		}
@@ -282,9 +346,10 @@ public final class Relation {
 
 	/**
 	 * @param reader what reads it
-	 * @return a collection of the type of the field (a Set, or a List) to read the first time it is used
+	 * @return a collection of the type of the field (a Set, a List, a Map) to read the first time it is used
 	 */
-	public Collection<Object> lazy(Runnable reader) {
+	public Object lazy(Runnable reader) {
+		if (keyed()) return new Lazy.LazyMap<>(reader, this::keyOf);
 		if (Set.class.isAssignableFrom(access.field().getType())) return new Lazy.LazySet<>(reader);
 		return new Lazy.LazyList<>(reader);
 	}
@@ -307,9 +372,14 @@ public final class Relation {
 
 	/**
 	 * @param items entities
-	 * @return a collection of the type of the field (a Set, or a List)
+	 * @return a collection of the type of the field (a Set, a List, or a Map by their keys)
 	 */
-	public Collection<Object> collection(List<Object> items) {
+	public Object collection(List<Object> items) {
+		if (keyed()) {
+			Map<Object, Object> map = new LinkedHashMap<>();
+			for (Object item : items) map.put(keyOf(item), item);
+			return map;
+		}
 		if (Set.class.isAssignableFrom(access.field().getType())) return new LinkedHashSet<>(items);
 		return new ArrayList<>(items);
 	}

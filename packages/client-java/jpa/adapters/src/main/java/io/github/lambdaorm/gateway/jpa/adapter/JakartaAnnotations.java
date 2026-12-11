@@ -35,6 +35,10 @@ import jakarta.persistence.JoinColumns;
 import jakarta.persistence.JoinTable;
 import jakarta.persistence.ManyToMany;
 import jakarta.persistence.ManyToOne;
+import jakarta.persistence.MapKey;
+import jakarta.persistence.MapKeyColumn;
+import jakarta.persistence.MapKeyJoinColumn;
+import jakarta.persistence.MapKeyJoinColumns;
 import jakarta.persistence.MappedSuperclass;
 import jakarta.persistence.MapsId;
 import jakarta.persistence.OneToMany;
@@ -174,7 +178,7 @@ public final class JakartaAnnotations implements EntityMetadata {
 			if (has(f, ManyToMany.class)) {
 				ManyToMany m = ann(f, ManyToMany.class);
 				JoinTable join = ann(f, JoinTable.class);
-				if (!Collection.class.isAssignableFrom(f.getType())) problems.add(at + "@ManyToMany needs a List, a Set or a Collection");
+				if (!many(f)) problems.add(at + "@ManyToMany needs a List, a Set, a Collection or a Map");
 				fields.add(FieldDescriptor.manyToMany(f, nameOf(f), m.targetEntity() != void.class ? m.targetEntity() : elementOf(f),
 					m.fetch() == FetchType.EAGER, cascade(m.cascade()), m.mappedBy().isEmpty() ? null : m.mappedBy(),
 					join == null || join.name().isEmpty() ? null : join.name()));
@@ -194,6 +198,9 @@ public final class JakartaAnnotations implements EntityMetadata {
 		List<FieldDescriptor> ordered = new ArrayList<>();
 		for (FieldDescriptor m : fields) {
 			FieldDescriptor d = m.mapped(mapping(m.field(), type));
+			if ((d.kind() == FieldDescriptor.FieldKind.MANY || d.kind() == FieldDescriptor.FieldKind.MANY_TO_MANY) && Map.class.isAssignableFrom(d.field().getType())) {
+				d = keyed(d, problems, in + d.field().getName() + ": ");
+			}
 			OrderBy orderBy = ann(d.field(), OrderBy.class);
 			OrderColumn orderColumn = ann(d.field(), OrderColumn.class);
 			if (orderBy == null && orderColumn == null) {
@@ -232,7 +239,7 @@ public final class JakartaAnnotations implements EntityMetadata {
 		OneToOne oneToOne = ann(f, OneToOne.class);
 		if (oneToMany != null) {
 			Class<?> target = oneToMany.targetEntity() != void.class ? oneToMany.targetEntity() : elementOf(f);
-			if (!Collection.class.isAssignableFrom(f.getType())) problems.add(at + "@OneToMany needs a List, a Set or a Collection");
+			if (!many(f)) problems.add(at + "@OneToMany needs a List, a Set, a Collection or a Map");
 			return FieldDescriptor.relation(f, name, true, target, oneToMany.fetch() == FetchType.EAGER, cascade(oneToMany.cascade()),
 				oneToMany.orphanRemoval());
 		}
@@ -458,13 +465,33 @@ public final class JakartaAnnotations implements EntityMetadata {
 		return null;
 	}
 
+	/** The class of the items of a collection: of a List, a Set, a Collection; of the values of a Map */
 	private static Class<?> elementOf(JavaMember field) {
 		Type generic = field.getGenericType();
-		if (generic instanceof ParameterizedType p && p.getActualTypeArguments().length == 1
-			&& p.getActualTypeArguments()[0] instanceof Class<?> c) {
+		int i = Map.class.isAssignableFrom(field.getType()) ? 1 : 0;
+		if (generic instanceof ParameterizedType p && p.getActualTypeArguments().length == i + 1
+			&& p.getActualTypeArguments()[i] instanceof Class<?> c) {
 			return c;
 		}
 		return null;
+	}
+
+	/** A field of a relation to many: a List, a Set, a Collection, or a Map */
+	private static boolean many(JavaMember f) {
+		return Collection.class.isAssignableFrom(f.getType()) || Map.class.isAssignableFrom(f.getType());
+	}
+
+	/**
+	 * A relation that is a Map: of its entities by a field of theirs ({@code @MapKey(name)}), or by their id. A key that
+	 * is not one of their fields (a column of its own: {@code @MapKeyColumn}, {@code @MapKeyJoinColumn}) is not
+	 * supported.
+	 */
+	private static FieldDescriptor keyed(FieldDescriptor d, List<String> problems, String at) {
+		if (has(d.field(), MapKeyColumn.class) || has(d.field(), MapKeyJoinColumn.class) || has(d.field(), MapKeyJoinColumns.class)) {
+			problems.add(at + "a Map by a column of keys of its own (@MapKeyColumn, @MapKeyJoinColumn) is not supported: @MapKey (a field of its entities)");
+		}
+		MapKey key = ann(d.field(), MapKey.class);
+		return d.keyed(key == null ? "" : key.name());
 	}
 
 	// ---- the mapping (@Table, @Column, @JoinColumn, @JoinTable, @CollectionTable): P1b, P1a
@@ -525,7 +552,10 @@ public final class JakartaAnnotations implements EntityMetadata {
 		}
 		String mappedBy = oneToMany != null && !oneToMany.mappedBy().isEmpty() ? oneToMany.mappedBy()
 			: oneToOne != null && !oneToOne.mappedBy().isEmpty() ? oneToOne.mappedBy() : null;
-		return new io.github.lambdaorm.gateway.jpa.core.domain.FieldMapping(column, length, precision, scale, nullable, c != null && c.unique(),
+		// the key of a one-to-one is unique: the owner of a @OneToOne, a @JoinColumn(unique = true)
+		boolean unique = c != null && c.unique() || oneToOne != null && oneToOne.mappedBy().isEmpty() && joinTable == null
+			|| joinColumns.stream().anyMatch(JoinColumn::unique);
+		return new io.github.lambdaorm.gateway.jpa.core.domain.FieldMapping(column, length, precision, scale, nullable, unique,
 			List.copyOf(joins), List.copyOf(referenced), table, List.copyOf(inverse), mappedBy, sequence(f, owner));
 	}
 

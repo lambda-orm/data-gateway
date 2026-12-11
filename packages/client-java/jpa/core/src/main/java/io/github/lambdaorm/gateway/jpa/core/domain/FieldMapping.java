@@ -12,7 +12,8 @@ import java.util.List;
  * @param precision the precision of a decimal, or 0
  * @param scale the scale of a decimal, or 0
  * @param nullable its column takes nulls ({@code @Column(nullable)}, {@code optional} of its relation)
- * @param unique its column is unique ({@code @Column(unique)})
+ * @param unique its column is unique ({@code @Column(unique)}), or the key of a relation to one is (the owner of a
+ *     {@code @OneToOne}, {@code @JoinColumn(unique)}): a one-to-one
  * @param joinColumns the columns of the key of a relation, of a {@code @JoinTable} or of a {@code @CollectionTable}
  *     (their names, or empty: the default)
  * @param referenced the columns of the other side each join column takes ({@code referencedColumnName}), or empty

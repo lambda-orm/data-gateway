@@ -57,6 +57,7 @@ public final class EntityModel {
 					errors.add(r + ": " + r.targetType().getName() + " is not an entity of the persistence unit");
 					continue;
 				}
+				if (r.mapKey() != null) key(r, target, errors);
 				if (r.orderBy() != null) {
 					List<Attribute> by = r.orderBy().isBlank() ? target.ids() : target.attributes();
 					r.sort(sort(r.orderBy(), by, r.toString(), errors));
@@ -73,9 +74,9 @@ public final class EntityModel {
 		}
 		for (EntityType type : model.byType.values()) {
 			for (Relation r : type.declared()) {
-				if (!r.many() || !r.ofEntities() || r.target() == null || r.manyToMany()) continue;
+				if (!r.many() && !r.mappedOne() || !r.ofEntities() || r.target() == null || r.manyToMany()) continue;
 				for (Relation back : r.target().relations()) {
-					if (!back.many() && back.targetType().isAssignableFrom(type.type()) && back.from().equals(r.to()) && back.to().equals(r.from())) {
+					if (!back.many() && !back.mappedOne() && back.targetType().isAssignableFrom(type.type()) && back.from().equals(r.to()) && back.to().equals(r.from())) {
 						r.inverse(back);
 					}
 				}
@@ -302,6 +303,7 @@ public final class EntityModel {
 				} else {
 					Relation r = new Relation(f.accessor(), f.name(), f.target(), f.eager(), f.cascade(), f.mappedBy(), f.link());
 					r.order(f.orderBy(), null);
+					r.mapKey(f.mapKey());
 					if (f.orderColumn() != null) errors.add(where + "." + f.field().getName() + ": @OrderColumn of a @ManyToMany is not supported (@OrderBy is)");
 					type.relations().add(r);
 					type.declared().add(r);
@@ -614,6 +616,18 @@ public final class EntityModel {
 		return sort;
 	}
 
+	/** The key of the entities of a Map: the attribute of {@code @MapKey(name)}, or else their id */
+	private static void key(Relation r, EntityType target, List<String> errors) {
+		if (r.mapKey().isEmpty()) return;
+		for (Attribute a : target.attributes()) {
+			if (fieldPath(a).equals(r.mapKey())) {
+				r.keyAttribute(a);
+				return;
+			}
+		}
+		errors.add(r + ": @MapKey(name = \"" + r.mapKey() + "\"): " + target.type().getSimpleName() + " has no field " + r.mapKey());
+	}
+
 	/** The names of the fields of the path of an attribute: {@code name}, {@code address.city} */
 	private static String fieldPath(Attribute a) {
 		return a.fieldPath();
@@ -757,6 +771,8 @@ public final class EntityModel {
 			Relation r = new Relation(f.accessor(), f.name(), relation.many(), f.target(), relation.from(), relation.to(), f.eager(),
 				f.cascade(), f.orphanRemoval());
 			r.order(f.orderBy(), f.orderColumn());
+			r.mapKey(f.mapKey());
+			r.mappedOne(!relation.many() && f.mapping().mappedBy() != null);
 			if (f.orderColumn() != null && !entities.get(relation.entity()).properties().containsKey(f.orderColumn())) {
 				errors.add(at + ": " + relation.entity() + " has no property " + f.orderColumn() + " (@OrderColumn)");
 			}

@@ -125,7 +125,12 @@ What the provider maps (field access):
   (`@Enumerated(ORDINAL)`, by their ordinal); the types Jackson reads (the dates of `java.time` too).
 - **Relations**: `@OneToMany`, `@ManyToOne`, `@OneToOne` on relations of λORM, of one property or of several (a
   composite key), with their `cascade`, `orphanRemoval` and `fetch`; when a list is read, the relation of each of its
-  entities back to the owner points to it. `@Transient`.
+  entities back to the owner points to it. `@Transient`. The side of `mappedBy` of a `@OneToOne` is a relation to one
+  of λORM whose key is in the other entity (a `oneToOne`, the inverse of the one of the owner): it is read, not written,
+  and the other side takes its key from it (as the items of a list do).
+- **A Map of entities** (`@OneToMany`, `@ManyToMany`): by a field of theirs (`@MapKey(name = "lastName")`), or by their
+  id (`@MapKey`, or none); read and written as a list. Not supported: a key in a column of its own (`@MapKeyColumn`,
+  `@MapKeyJoinColumn`), a Map of an `@ElementCollection`.
 - **`@ManyToMany`** on the entity of links of the domain (an `intermediate`, as `introspect` creates them; the one of
   `@JoinTable(name)` when there are several): read through it (`include` of its links and the entity of each), and
   the side without `mappedBy` writes its links in the script, the inserts after those of both sides (with the ids they

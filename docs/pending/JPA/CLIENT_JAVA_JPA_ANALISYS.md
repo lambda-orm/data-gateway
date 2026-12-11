@@ -150,7 +150,7 @@ en el esquema, no herencia polimórfica, pero el mapping de una entidad tiene `f
 | `@ManyToOne`, `@OneToOne`, `@OneToMany` | Relaciones de λORM (A[from] == B[to]) | Hecho |
 | `mappedBy` | El proveedor sabe cuál es el lado dueño (el que escribe la FK); λORM tiene las dos relaciones | Proveedor |
 | `@ManyToMany`, `@JoinTable` | La entidad `intermediate` de λORM: el script inserta y borra sus filas | Proveedor |
-| `@OrderColumn`, `@MapKey`, `@OrderBy` | Propiedades de la entidad hija o intermedia; `sort` en el `include` | Proveedor |
+| `@OrderColumn`, `@MapKey`, `@OrderBy` | Propiedades de la entidad hija o intermedia; `sort` en el `include` | Hecho (`@MapKey`: un Map de entidades; `@MapKeyColumn` no) |
 | `@Inheritance(SINGLE_TABLE)` | **Sin cambios en λORM**: una entidad de λORM por clase, todas sobre la misma tabla, cada subclase con el `filter` de su discriminador; el proveedor elige la clase Java por el discriminador y lo escribe al insertar | Proveedor |
 | `@Inheritance(JOINED)` | **Sin cambios en λORM**: la subclase es la entidad base más una entidad hija `oneToOne` composite (su tabla); se lee con `include`, se escriben dos filas en el script; una consulta sobre la raíz incluye las hijas de cada subclase | Proveedor |
 | `@Inheritance(TABLE_PER_CLASS)` | **No soportado** al principio (opcional en la especificación); si hiciera falta, necesita `union` en λORM (L2) | — |

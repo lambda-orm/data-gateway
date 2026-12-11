@@ -164,7 +164,7 @@ final class PersistenceContext {
 		Map<String, Reference> references = new LinkedHashMap<>();
 		for (Attribute a : m.type.attributes()) data.set(a.name(), a.json(m.entity));
 		for (Relation r : m.type.relations()) {
-			if (r.many()) continue;
+			if (r.many() || r.mappedOne()) continue;
 			Object target = r.get(m.entity);
 			for (int i = 0; i < r.from().size(); i++) {
 				String from = r.from().get(i);
@@ -198,7 +198,7 @@ final class PersistenceContext {
 		for (Managed p : order) {
 			if (p.state == State.REMOVED) continue;
 			for (Relation r : p.type.relations()) {
-				if (!r.many() || r.link() != null || !r.ofEntities()) continue;
+				if (!r.holdsChildren()) continue;
 				int position = 0;
 				for (Object child : r.targets(p.entity)) {
 					Managed c = of(child);
@@ -314,7 +314,7 @@ final class PersistenceContext {
 		for (Managed m : entities) {
 			Set<Managed> deps = Collections.newSetFromMap(new IdentityHashMap<>());
 			for (Relation r : m.type.relations()) {
-				if (r.many()) continue;
+				if (r.many() || r.mappedOne()) continue;
 				Managed t = of(r.get(m.entity));
 				if (t != null && t != m && set.contains(t)) deps.add(t);
 			}
@@ -322,7 +322,7 @@ final class PersistenceContext {
 		}
 		for (Managed p : entities) {
 			for (Relation r : p.type.relations()) {
-				if (!r.many() || r.link() != null || !r.ofEntities()) continue;
+				if (!r.holdsChildren()) continue;
 				for (Object child : r.targets(p.entity)) {
 					Managed c = of(child);
 					if (c != null && c != p && set.contains(c)) before.get(c).add(p);
