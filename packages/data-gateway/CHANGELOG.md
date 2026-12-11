@@ -6,6 +6,10 @@ All notable changes to this project will be documented in this file.
 
 ### Unreleased
 
+- `GET /sources` (and `schema.sources`, `schema_sources`) gives the `mapping` of each source with its name and dialect
+  (never its connection): with `/mappings/{mapping}/{entity}`, a client knows the tables and columns of the entities of
+  its stage (the provider of JPA maps classes of `@Table` and `@Column` to them).
+
 - `GET /entities`, `/entities/{entity}` and `/domain` (and `schema.entities`, `schema.entity`, `schema.domain` over
   WebSocket) take a `view` (`?view=public.writer`): the domain of that view, if the credential may use it (the
   entities it has, the properties it shows), not only the one of the connection. A client that works in a view (an

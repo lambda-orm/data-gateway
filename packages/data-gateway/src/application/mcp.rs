@@ -207,7 +207,7 @@ fn specs(can_write: bool, domain: &str) -> Vec<ToolSpec> {
             ..plain("schema_describe", "Describe entities", "Describes some entities compactly, two lines each: properties (type, pk, required, enum) and relations (`relation → Target[]` when it is a list). What to read before writing a query over them.", json!({ "entities": { "type": "array", "items": { "type": "string" }, "minItems": 1, "maxItems": 30, "description": "Names of the entities" } }))
         },
         plain("schema_enums", "Enums", "Returns the enums, or one enum with its values.", json!({ "enum": name_schema("enum", false) })),
-        plain("schema_sources", "Sources", "Returns the data sources (name and dialect), or one of them.", json!({ "source": name_schema("source", false) })),
+        plain("schema_sources", "Sources", "Returns the data sources (name, dialect and the mapping of their entities), or one of them.", json!({ "source": name_schema("source", false) })),
         plain("schema_mappings", "Mappings", "Returns the mappings (entity → table / collection), a mapping, or the mapping of one entity.", json!({ "mapping": name_schema("mapping", false), "entity": { "type": "string", "description": "Name of the entity (with mapping)" } })),
         plain("schema_views", "Views", "Returns the names of the views.", json!({})),
         plain("schema_stages", "Stages", "Returns the stages (which source serves each entity), or one stage.", json!({ "stage": name_schema("stage", false) })),

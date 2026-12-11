@@ -584,14 +584,23 @@ impl ServedSchema {
             .ok_or_else(|| GatewayError::not_found(format!("entity {name} not found")))
     }
 
+    /// The sources: their name, dialect and the mapping of their entities (what a client maps its classes by, as the
+    /// provider of JPA does with `/mappings/{mapping}/{entity}`); never their connection
     pub fn sources(&self, ctx: &Ctx) -> GatewayResult<Value> {
         let r = self.read(ctx)?;
-        let sources: Vec<Value> = r
-            .orm
-            .state()
+        let state = r.orm.state();
+        let model = state.model();
+        let sources: Vec<Value> = state
             .get_schema_sources()
             .into_iter()
-            .map(|(name, dialect)| json!({ "name": name, "dialect": dialect }))
+            .map(|(name, dialect)| {
+                let mapping = model
+                    .sources
+                    .iter()
+                    .find(|s| s.name == name)
+                    .and_then(|s| s.mapping.clone());
+                json!({ "name": name, "dialect": dialect, "mapping": mapping })
+            })
             .collect();
         Ok(Value::Array(sources))
     }

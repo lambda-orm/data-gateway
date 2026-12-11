@@ -783,7 +783,7 @@ P19). **Fase**: la de §13; **Deuda**: en [`CLIENT_JAVA_JPA_TECHNICAL_DEBT.md`](
 | G1 | Gateway | Transacciones interactivas (§7.1): API por HTTP y WebSocket, doble opt-in (`transactions.enabled` y la acción `transaction`), dueño, scope fijo, una sentencia por vez, limpieza, afinidad por réplica; `client.begin` en Java | L11, G5 | 5 |
 | G2 | Gateway | El error con `category` (`unique`, `foreign_key`, `not_null`, `check`, `lock_timeout`, `deadlock`, `serialization`, `query_timeout`), `entity` y `action`; la categoría sale de los códigos de la base que λORM ya pasa (absorbe L4) | — | 3 |
 | G3 | Gateway | Llamar los procedimientos y funciones declarados en el esquema (acción `call`); **sin SQL del cliente** (§5.4) | L10 | 4 |
-| G4 | Gateway | Exponer el mapping de cada entidad (tabla, columnas) a un rol con `infrastructure.read` | — | 3 |
+| G4 | Gateway | Exponer el mapping de cada entidad (tabla, columnas) a un rol con `infrastructure.read` | — | **Hecho** (fase 3, gateway 9.5): la API de datos ya daba `/mappings/{mapping}/{entity}` con `read`, solo las entidades de la vista; faltaba qué mapping usa cada fuente: `/sources` lo da (nunca la conexión). Con `read`, no `infrastructure.read`: la credencial de datos alcanza |
 | G5 | Gateway | Las capacidades de la fuente de cada entidad (transacciones, bloqueos, joins, secuencias) | — | 3 |
 | G6 | Gateway | Las suscripciones de entidades (`subscribe.*`) en la gateway de Rust (hoy 501); para JPA solo la caché L2 | — | Deuda |
 | G8 | Gateway | El dominio de una vista: `GET /entities?view=` (y `/domain`, `schema.entities` por WebSocket) | — | **Hecho** (adelantado de la fase 3 para P11) |
