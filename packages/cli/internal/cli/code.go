@@ -41,16 +41,22 @@ func (a *app) codeCommands() []*cobra.Command {
 	build := &cobra.Command{
 		Use:   "build",
 		Short: "The code of the domain of the schema, as lambdaorm build (sourceCode.write): to --out, or --write in the workspace",
-		Long: `The gateway generates the code of the domain (node: model.ts, queries.ts and a repository per entity, for
-@lambdaorm/lib). --out writes it in a folder of this machine (what is under src/node/domain of the workspace);
+		Long: `The gateway generates the code of the domain for the client of a language: node (model.ts, queries.ts and a
+repository per entity, for @lambdaorm/data-gateway-client-node), go, csharp, java or kotlin (the model, a struct or a
+class per entity, and a repository per entity on the Repository of the client, in the package or namespace of
+--namespace: by default the one of paths.domain). --out writes it in a folder of this machine (what is under
+src/<language>/domain of the workspace);
 --write leaves it in the workspace too (the model rewritten, a repository only when it is not there). -m and -r take
 only the model or only the repositories; both when neither is given.`,
 		Example: `  dgw build --out ./src/domain
+  dgw build -l go --out ./domain
+  dgw build -l java --namespace com.acme.shop --out ./src/main/java/com/acme/shop
   dgw build -m --out ./src/domain --view shop.seller
   dgw build --write`,
 		Args: cobra.NoArgs,
 	}
-	build.Flags().StringVarP(&request.Language, "language", "l", "node", "the language of the code (node)")
+	build.Flags().StringVarP(&request.Language, "language", "l", "node", "the language of the code: node, go, csharp, java, kotlin")
+	build.Flags().StringVar(&request.Namespace, "namespace", "", "the package or namespace of the code (go, csharp, java, kotlin)")
 	build.Flags().BoolVarP(&model, "model", "m", false, "the model (model.ts, queries.ts)")
 	build.Flags().BoolVarP(&repositories, "repositories", "r", false, "the repositories")
 	build.Flags().StringVar(&request.View, "view", "", "a view.role: the domain of that role")

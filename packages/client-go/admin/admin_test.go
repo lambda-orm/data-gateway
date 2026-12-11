@@ -218,6 +218,18 @@ func TestCommands(t *testing.T) {
 	if err != nil || v.ID != "" || string(v.Result) != `{"version":"9.1.0","schema":"shop"}` {
 		t.Fatalf("version: %+v %v", v, err)
 	}
+	// Command: the preview, the run and the wait in one call
+	asked = 0
+	job, err = c.Command(ctx, "shop", "push", CommandRequest{Stage: "dev"}, RunRequest{})
+	if err != nil || job.Status != "done" || asked != 2 {
+		t.Fatalf("command: %+v %v", job, err)
+	}
+	mux.HandleFunc("POST /admin/workspaces/shop/commands/fetch", func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(`{"id":"j2","schema":"shop","command":"fetch","status":"failed","error":{"name":"SchemaError","message":"no source","status":400}}`))
+	})
+	if _, err := c.Command(ctx, "shop", "fetch", CommandRequest{}, RunRequest{}); !gateway.IsCode(err, gateway.CodeInvalid) || err.Error() == "" {
+		t.Fatalf("failed: %v", err)
+	}
 }
 
 func TestCode(t *testing.T) {

@@ -6,12 +6,19 @@
 //! repository per entity, taking the client, under `<paths.src>/node/<paths.domain>` (`src/node/domain`). It answers the files; with
 //! `write`, in the workspace too: the model and the queries rewritten, a repository only when it is not there (it is
 //! the user's once written). No package is installed: that is for the project that uses the code.
+//!
+//! With `language` go, csharp, java or kotlin, the code for the client of that language (lambdaorm-base's
+//! `ClientCodeBuilder`): the model (a struct or a class per entity, the values of the enums as constants) and a repository
+//! per entity on the `Repository` of the client, in the package (Go, Java, Kotlin) or namespace (C#) of `namespace`, by
+//! default the one of `paths.domain` (`countries/domain`: `domain` in Go, `countries.domain` in Java and Kotlin,
+//! `Countries.Domain` in C#).
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use lambdaorm::{FileStore, QueryOptions};
+use lambdaorm_base::{ClientCodeBuilder, ClientCodeOptions, ClientLanguage};
 use lambdaorm_cli::domain::ports::PackageManager;
 use lambdaorm_cli::languages::node::NodeLanguage;
 use serde_json::{Value, json};
@@ -125,9 +132,15 @@ impl AdminService {
     pub async fn build(&self, principal: &Principal, path: &str, body: &Value) -> GatewayResult<Built> {
         self.require(principal, "sourceCode.write", path)?;
         let language = body.get("language").and_then(Value::as_str).unwrap_or("node");
-        if language != "node" {
-            return Err(GatewayError::new(400, "ValidationError", "language is node"));
-        }
+        let client = if language == "node" {
+            None
+        } else {
+            Some(ClientLanguage::parse(language).ok_or_else(|| {
+                GatewayError::new(400, "ValidationError", "language is node, go, csharp, java or kotlin")
+            })?)
+        };
+        let language = client.map_or("node", ClientLanguage::name);
+        let namespace = body.get("namespace").and_then(Value::as_str).filter(|n| !n.is_empty());
         let (model, repositories) = (flag(body, "model", true)?, flag(body, "repositories", true)?);
         let write = flag(body, "write", false)?;
         let all_roles = flag(body, "allRoles", false)?;
@@ -143,12 +156,8 @@ impl AdminService {
                 .filter(|p| !p.is_empty())
                 .unwrap_or_else(|| default.to_owned())
         };
-        let base = format!(
-            "{}/{language}/{}",
-            pick(paths.map(|p| &p.src), "src"),
-            pick(paths.map(|p| &p.domain), "domain")
-        )
-        .replace("//", "/");
+        let domain_path = pick(paths.map(|p| &p.domain), "domain");
+        let base = format!("{}/{language}/{domain_path}", pick(paths.map(|p| &p.src), "src")).replace("//", "/");
         let options: Vec<String> = [(model, "model"), (repositories, "repositories")]
             .iter()
             .filter(|(on, _)| *on)
@@ -160,6 +169,27 @@ impl AdminService {
         let node = NodeLanguage::for_client(Arc::clone(&files) as Arc<dyn FileStore>, Arc::new(NoPackages));
         let invalid = |e: String| GatewayError::new(400, "ValidationError", e);
         let base_dir = PathBuf::from(&base);
+        // the code of a client of another language, in a folder: the model and the repositories of a view.role
+        let generate = |language: ClientLanguage, dir: &Path, folder: &str, view: Option<&str>| -> GatewayResult<()> {
+            let domain = state.get_schema_domain(view).map_err(|e| invalid(e.to_string()))?;
+            let namespace = namespace.map_or_else(|| language.namespace_of(folder), str::to_owned);
+            let generated = ClientCodeBuilder::new(language)
+                .files(
+                    &domain,
+                    &ClientCodeOptions {
+                        model,
+                        repositories,
+                        namespace: &namespace,
+                        view,
+                    },
+                )
+                .map_err(|e| invalid(e.to_string()))?;
+            let mut captured = files.files.lock().expect("files");
+            for file in generated {
+                captured.insert(dir.join(file.file), file.content.into_bytes());
+            }
+            Ok(())
+        };
         if all_roles {
             let view = view.ok_or_else(|| invalid("allRoles needs a view (a view with roles)".into()))?;
             let roles: Vec<String> = state
@@ -173,6 +203,16 @@ impl AdminService {
                 return Err(invalid(format!("the view {view} has no roles")));
             }
             for role in &roles {
+                if let Some(language) = client {
+                    let name = &role[view.len() + 1..];
+                    generate(
+                        language,
+                        &base_dir.join(name),
+                        &format!("{domain_path}/{name}"),
+                        Some(role),
+                    )?;
+                    continue;
+                }
                 node.build_domain(
                     state,
                     &base_dir.join(&role[view.len() + 1..]),
@@ -182,6 +222,8 @@ impl AdminService {
                 )
                 .map_err(invalid)?;
             }
+        } else if let Some(language) = client {
+            generate(language, &base_dir, &domain_path, view)?;
         } else {
             node.build_domain(state, &base_dir, &state.schema, &options, view)
                 .map_err(invalid)?;
@@ -194,9 +236,7 @@ impl AdminService {
                 let target = schema.workspace.join(&file);
                 let existed = target.exists();
                 // a repository is the user's once written
-                let repository = file
-                    .file_name()
-                    .is_some_and(|n| n.to_string_lossy().starts_with("repository"));
+                let repository = ClientCodeBuilder::is_repository(&relative);
                 if existed && repository {
                     built.push(BuiltFile {
                         path: relative,

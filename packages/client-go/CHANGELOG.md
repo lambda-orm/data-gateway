@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+- `Repository[T]` (`NewRepository[T](client, "Countries", RepositoryOptions{})`): the repository of an entity, the
+  methods of λORM's (`Insert`, `BulkInsert`, `Update`, `Merge`, `Upsert`, `Delete`, `BulkDelete`, `BulkMerge`, `List`,
+  `Execute`), with its results read into `T`, the type `dgw build -l go` generates. `Query()` builds a query by its
+  clauses as texts of λORM (`Filter`, `Include`, `Having`, `Map`, `Sort`, `Page`) and runs it with `Execute`, `List`,
+  `First`, `DeleteAll`, `UpdateAll`, `Insert` or `BulkInsert`. `Ptr` for the optional fields of a model.
+- `admin`: `Command`, a command from its preview to its result (the preview, the run and the wait for its job; a job
+  that failed is a `*gateway.Error`), and `BuildRequest.Namespace`.
+
 ## 0.7.0 (2026-12-10)
 
 - The package `admin` (`github.com/lambda-orm/data-gateway/packages/client-go/admin`): the transport management of a

@@ -1,5 +1,16 @@
 # Changelog
 
+
+## Unreleased
+
+- `Repository<T>` (`new Repository<>(client, "Countries", Country.class, RepositoryOptions.none())`): the repository of
+  an entity, the methods of λORM's (`insert`, `bulkInsert`, `update`, `merge`, `upsert`, `delete`, `bulkDelete`,
+  `bulkMerge`, `list`, `execute`), its rows read into `T`, the class `dgw build -l java` (or `kotlin`) generates.
+  `query()` builds a query by its clauses as texts of λORM (`filter`, `include`, `having`, `map`, `sort`, `page`) and
+  runs it with `execute`, `list`, `first`, `deleteAll`, `updateAll`, `insert` or `bulkInsert`.
+- `AdminClient`: the administration of a gateway (its management port), the API of the Go client's `admin`: a session
+  (`login` with `basic`, `apiKey` or `bearer`, `logout`, `me`), the workspaces, the commands of λORM as jobs
+  (`preview`, `run`, `job`, `waitJob`, and `command`: from the preview to the result), `build` and `structure`.
 ## 0.5.0 (2026-12-08)
 
 - `GatewayClient.stream` → `RowStream`: a read in streaming (Data Gateway ≥ 8.2), its rows a batch at a time
