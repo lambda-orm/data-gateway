@@ -16,9 +16,9 @@ import io.github.lambdaorm.gateway.jpa.core.domain.Cascade;
 import io.github.lambdaorm.gateway.jpa.core.domain.DomainEntity;
 import io.github.lambdaorm.gateway.jpa.core.domain.EntityDescriptor;
 import io.github.lambdaorm.gateway.jpa.core.domain.FieldDescriptor;
-import io.github.lambdaorm.gateway.jpa.core.domain.FieldDescriptor.FieldKind;
 import io.github.lambdaorm.gateway.jpa.core.domain.PersistenceError;
 import io.github.lambdaorm.gateway.jpa.core.domain.Scope;
+import io.github.lambdaorm.gateway.jpa.core.domain.ValueType;
 import io.github.lambdaorm.gateway.jpa.core.domain.Values;
 import java.lang.reflect.Field;
 import java.util.ArrayDeque;
@@ -119,15 +119,17 @@ class SessionTest {
 	}
 
 	static FieldDescriptor id(Class<?> type, String name, boolean generated) {
-		return new FieldDescriptor(field(type, name), name, FieldKind.ID, generated ? "IDENTITY" : null, false, null, false, false, Set.of(), false);
+		Field f = field(type, name);
+		return FieldDescriptor.id(f, name, generated ? "IDENTITY" : null, ValueType.of(f.getType()));
 	}
 
 	static FieldDescriptor basic(Class<?> type, String name) {
-		return FieldDescriptor.basic(field(type, name), name, false);
+		Field f = field(type, name);
+		return FieldDescriptor.basic(f, name, ValueType.of(f.getType()));
 	}
 
 	static FieldDescriptor relation(Class<?> type, String name, boolean many, Class<?> target, boolean eager, Set<Cascade> cascade, boolean orphans) {
-		return new FieldDescriptor(field(type, name), name, many ? FieldKind.MANY : FieldKind.ONE, null, false, target, false, eager, cascade, orphans);
+		return FieldDescriptor.relation(field(type, name), name, many, target, eager, cascade, orphans);
 	}
 
 	/** The metadata of the classes of the test, as an adapter would read them */
@@ -152,7 +154,7 @@ class SessionTest {
 		try {
 			var constructor = type.getDeclaredConstructor();
 			constructor.setAccessible(true);
-			return new EntityDescriptor(type, name, constructor, fields, List.of());
+			return new EntityDescriptor(type, name, constructor, null, fields, List.of());
 		} catch (NoSuchMethodException e) {
 			throw new IllegalArgumentException(e);
 		}
@@ -277,10 +279,11 @@ class SessionTest {
 
 	@Test
 	void theClassesAreCheckedAgainstTheDomain() {
-		EntityMetadata wrong = type -> new EntityDescriptor(type, "Countries", null, List.of(basic(Country.class, "name")), List.of("@Embedded is not supported yet"));
+		EntityMetadata wrong = type -> new EntityDescriptor(type, "Countries", null, null, List.of(basic(Country.class, "name")),
+			List.of("@ManyToMany is not supported yet"));
 		PersistenceError e = assertThrows(PersistenceError.class, () -> SessionFactory.create(gateway, wrong, List.of(Country.class), null));
 		assertEquals(PersistenceError.Kind.MODEL, e.kind());
-		assertTrue(e.getMessage().contains("@Embedded is not supported yet"), e.getMessage());
+		assertTrue(e.getMessage().contains("@ManyToMany is not supported yet"), e.getMessage());
 		assertTrue(e.getMessage().contains("has no constructor without arguments"), e.getMessage());
 	}
 

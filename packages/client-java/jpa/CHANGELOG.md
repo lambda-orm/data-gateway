@@ -6,6 +6,15 @@
   `Field.get`/`set`: faster, and what the module system expects. On the module path the packages of the entities are
   open to `io.github.lambdaorm.gateway.jpa.core` (the module that reads them); a final field still works.
 - Tested on Java 17, 21 and 25 (`scripts/test-jdks.sh`).
+- Composite ids: an `@EmbeddedId`, or several `@Id` with an `@IdClass`; the persistence context knows an entity by the
+  values of its primary key, and `find`, the script of the commit and the relations take keys of several properties
+  (the `keys` of a relation of λORM).
+- Embedded values (`@Embedded`, `@Embeddable`, records too), flattened into properties: their `@AttributeOverride`,
+  else the prefix and the name (`addressStreet`) or the name, the one the domain has.
+- Converters: `@Convert` and `@Converter(autoApply = true)`.
+- `@GeneratedValue`: `UUID` (and `AUTO` of a `UUID`) given by the provider at `persist`; `SEQUENCE`, `TABLE` and `AUTO`
+  are the `autoIncrement` of λORM, as `IDENTITY`.
+- When a list is read, the relation to one of its entities back to the owner points to it (the inverse side).
 
 ## 0.1.0 (2026-12-11)
 

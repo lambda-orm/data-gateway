@@ -109,10 +109,23 @@ public class State {
 field in the domain is its `@JsonProperty`, or its own. A relation `composite` of λORM goes with `cascade = ALL` and
 `orphanRemoval = true`, and a list `composite` is `EAGER`: it is read with its entity.
 
-Field access, a single `@Id` (`IDENTITY` is the `autoIncrement` of λORM), `@OneToMany`, `@ManyToOne`, `@OneToOne`,
-their `cascade`, `orphanRemoval` and `fetch`, `@Transient`, enums (`@Enumerated`), and the types Jackson reads (the
-dates of `java.time` too). Not yet: `@EmbeddedId`, `@IdClass`, `@Embedded`, `@ManyToMany` (map the entity of the
-link), inheritance, `@Version`.
+What the provider maps (field access):
+
+- **The id**: one `@Id`, an `@EmbeddedId` or several `@Id` with an `@IdClass` (a primary key of several properties).
+  `@GeneratedValue`: `IDENTITY`, `SEQUENCE`, `TABLE` and `AUTO` are the `autoIncrement` of λORM (the id comes back
+  from the insert, at the commit); `UUID` (and `AUTO` of a `UUID`) the provider gives at `persist`, in a `UUID` or a
+  `String`.
+- **Embedded values** (`@Embedded`, `@Embeddable`, records too): flattened, each field is a property of the entity,
+  the one its `@AttributeOverride` names (its `@Column`), else the prefix and its name (`address.street` is
+  `addressStreet`) or its name (`street`), the one the domain has. An embedded value whose properties are all null is
+  read as null.
+- **Converters**: `@Convert` and the `@Converter(autoApply = true)` of the unit, in memory; enums by their name
+  (`@Enumerated(ORDINAL)`, by their ordinal); the types Jackson reads (the dates of `java.time` too).
+- **Relations**: `@OneToMany`, `@ManyToOne`, `@OneToOne` on relations of λORM, of one property or of several (a
+  composite key), with their `cascade`, `orphanRemoval` and `fetch`; when a list is read, the relation of each of its
+  entities back to the owner points to it. `@Transient`.
+
+Not yet: `@ManyToMany` (map the entity of the link), `@ElementCollection`, `@MapsId`, inheritance, `@Version`.
 
 ## The EntityManager
 

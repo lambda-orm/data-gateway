@@ -32,6 +32,8 @@ public final class EntityModel {
 		EntityModel model = new EntityModel();
 		List<String> errors = new ArrayList<>();
 		for (EntityDescriptor descriptor : classes) {
+			// null: a class of the unit that is not an entity (an embeddable, a converter…)
+			if (descriptor == null) continue;
 			EntityType type = read(descriptor, entities, errors);
 			if (type != null) model.byType.put(descriptor.type(), type);
 		}
@@ -46,6 +48,16 @@ public final class EntityModel {
 				String entity = entities.get(type.name()).relations().get(r.name()).entity();
 				if (!target.name().equals(entity)) {
 					errors.add(r + ": the relation " + r.name() + " of " + type.name() + " is of the entity " + entity + ", not of " + target.name());
+				}
+			}
+		}
+		for (EntityType type : model.byType.values()) {
+			for (Relation r : type.relations()) {
+				if (!r.many() || r.target() == null) continue;
+				for (Relation back : r.target().relations()) {
+					if (!back.many() && back.targetType().isAssignableFrom(type.type()) && back.from().equals(r.to()) && back.to().equals(r.from())) {
+						r.inverse(back);
+					}
 				}
 			}
 		}
@@ -102,37 +114,72 @@ public final class EntityModel {
 			errors.add(where + " has no constructor without arguments");
 			return null;
 		}
-		List<FieldDescriptor> ids = d.fields().stream().filter(f -> f.kind() == FieldKind.ID).toList();
-		if (ids.size() != 1) {
-			errors.add(where + (ids.isEmpty() ? " has no @Id" : ": more than one @Id is not supported yet"));
-			return null;
-		}
-		FieldDescriptor id = ids.get(0);
-		String field = where + "." + id.field().getName();
-		if (domain.primaryKey() != null && !domain.primaryKey().equals(id.name())) {
-			errors.add(field + ": the @Id is not the primary key of " + d.name() + " (" + domain.primaryKey() + ")");
-		}
-		boolean identity = id.generation() != null;
-		if (identity) {
-			if (!"IDENTITY".equals(id.generation()) && !"AUTO".equals(id.generation())) {
-				errors.add(field + ": the generation " + id.generation() + " is not supported: IDENTITY, the autoIncrement of λORM");
-			} else if (!Boolean.TRUE.equals(domain.properties().get(id.name()))) {
-				errors.add(field + ": the id is generated, but " + d.name() + "." + id.name() + " is not autoIncrement in the domain");
-			}
-		}
-		Attribute idAttribute;
-		EntityType type;
-		try {
-			idAttribute = new Attribute(Accessor.of(id.field()), id.name(), id.ordinal());
-			type = new EntityType(d.type(), d.name(), idAttribute, identity, d.constructor(), new ArrayList<>(domain.properties().keySet()));
-		} catch (PersistenceError e) {
-			errors.add(where + ": " + e.getMessage());
-			return null;
-		}
+		int before = errors.size();
+		List<Attribute> attributes = new ArrayList<>();
+		List<Attribute> ids = new ArrayList<>();
+		FieldDescriptor generated = null;
+		int idFields = 0;
+		boolean embeddedId = false;
 		for (FieldDescriptor f : d.fields()) {
 			String at = where + "." + f.field().getName();
 			try {
-				add(type, domain, f, at, idAttribute, errors);
+				switch (f.kind()) {
+					case ID, BASIC -> {
+						Attribute a = basic(f, domain, at, errors);
+						if (a == null) continue;
+						attributes.add(a);
+						if (f.kind() == FieldKind.ID) {
+							ids.add(a);
+							idFields++;
+							if (f.generation() != null) generated = f;
+						}
+					}
+					case EMBEDDED, EMBEDDED_ID -> {
+						List<Attribute> flat = new ArrayList<>();
+						boolean id = f.kind() == FieldKind.EMBEDDED_ID;
+						flatten(f, List.of(), List.of(), f.name(), "", f.overrides(), id, domain, at, flat, errors);
+						attributes.addAll(flat);
+						if (id) {
+							ids.addAll(flat);
+							embeddedId = true;
+						}
+					}
+					case ONE, MANY -> {
+						// after: the relations need the type
+					}
+				}
+			} catch (PersistenceError e) {
+				errors.add(at + ": " + e.getMessage());
+			}
+		}
+		EntityType.IdShape shape = shape(d, idFields, embeddedId, where, errors);
+		if (shape == null || errors.size() > before) return null;
+		ids = ordered(ids, domain, where, errors);
+		if (ids == null) return null;
+		EntityType.Generation generation = generation(generated, shape, domain, where, errors);
+		Embeddable idClass = null;
+		Map<String, Accessor> idClassFields = new LinkedHashMap<>();
+		if (shape == EntityType.IdShape.ID_CLASS) {
+			idClass = Embeddable.of(d.idClass());
+			for (Attribute a : ids) {
+				String field = a.root().field().getName();
+				Accessor in = idClass.field(field);
+				if (in == null || in.field().getType() != a.field().getType()) {
+					errors.add(where + ": the @IdClass " + d.idClass().getSimpleName() + " has no field " + field + " of type " + a.field().getType().getSimpleName());
+				} else {
+					idClassFields.put(field, in);
+				}
+			}
+		}
+		if (generation == null || errors.size() > before) return null;
+		EntityType type = new EntityType(d.type(), d.name(), ids, shape, idClass, idClassFields, generation, d.constructor(),
+			new ArrayList<>(domain.properties().keySet()));
+		type.attributes().addAll(attributes);
+		for (FieldDescriptor f : d.fields()) {
+			if (f.kind() != FieldKind.ONE && f.kind() != FieldKind.MANY) continue;
+			String at = where + "." + f.field().getName();
+			try {
+				relation(type, domain, f, at, errors);
 			} catch (PersistenceError e) {
 				errors.add(at + ": " + e.getMessage());
 			}
@@ -140,31 +187,137 @@ public final class EntityModel {
 		return type;
 	}
 
-	private static void add(EntityType type, DomainEntity domain, FieldDescriptor f, String at, Attribute idAttribute, List<String> errors) {
-		switch (f.kind()) {
-			case ID, BASIC -> {
-				if (!domain.properties().containsKey(f.name())) {
-					errors.add(at + ": " + type.name() + " has no property " + f.name() + " (@Transient if it is not one)");
-				} else {
-					type.attributes().add(f.kind() == FieldKind.ID ? idAttribute : new Attribute(Accessor.of(f.field()), f.name(), f.ordinal()));
+	private static Attribute basic(FieldDescriptor f, DomainEntity domain, String at, List<String> errors) {
+		if (!domain.properties().containsKey(f.name())) {
+			errors.add(at + ": " + domain.name() + " has no property " + f.name() + " (@Transient if it is not one)");
+			return null;
+		}
+		return Attribute.of(f.name(), Accessor.of(f.field()), f.value());
+	}
+
+	/**
+	 * The fields of an embedded value as attributes of the entity: the property of each is the one of its
+	 * {@code @AttributeOverride}, else the prefix and its name ({@code addressStreet}) or its name ({@code street}), the
+	 * one the domain has (its name first for an id).
+	 */
+	private static void flatten(FieldDescriptor f, List<Accessor> path, List<Embeddable> holders, String prefix, String inner,
+		Map<String, String> overrides, boolean id, DomainEntity domain, String at, List<Attribute> out, List<String> errors) {
+		List<Accessor> to = new ArrayList<>(path);
+		to.add(Accessor.of(f.field()));
+		List<Embeddable> through = new ArrayList<>(holders);
+		through.add(Embeddable.of(f.field().getType()));
+		for (FieldDescriptor g : f.fields()) {
+			String in = inner.isEmpty() ? g.field().getName() : inner + "." + g.field().getName();
+			String here = at + "." + g.field().getName();
+			switch (g.kind()) {
+				case EMBEDDED -> {
+					Map<String, String> all = new LinkedHashMap<>(overrides);
+					g.overrides().forEach((k, v) -> all.putIfAbsent(g.field().getName() + "." + k, v));
+					flatten(g, to, through, prefix + capitalize(g.name()), in, all, id, domain, here, out, errors);
 				}
-			}
-			case ONE, MANY -> {
-				DomainRelation relation = domain.relations().get(f.name());
-				if (relation == null) {
-					errors.add(at + ": " + type.name() + " has no relation " + f.name());
-				} else if (relation.from() == null || relation.to() == null) {
-					errors.add(at + ": the relation " + f.name() + " has a composite key, not supported yet");
-				} else if (relation.many() != (f.kind() == FieldKind.MANY)) {
-					errors.add(at + ": the relation " + f.name() + " of " + type.name()
-						+ (relation.many() ? " is a list (@OneToMany)" : " is to one entity (@ManyToOne or @OneToOne)"));
-				} else if (f.target() == null) {
-					errors.add(at + ": the class of the entities of the relation is not known (List<…> or targetEntity)");
-				} else {
-					type.relations().add(new Relation(Accessor.of(f.field()), f.name(), relation.many(), f.target(), relation.from(), relation.to(), f.eager(),
-						f.cascade(), f.orphanRemoval()));
+				case BASIC, ID -> {
+					String property = property(overrides.get(in), prefix + capitalize(g.name()), g.name(), id, domain);
+					if (property == null) {
+						errors.add(here + ": " + domain.name() + " has no property " + (overrides.containsKey(in) ? overrides.get(in)
+							: prefix + capitalize(g.name()) + " nor " + g.name()) + " (@AttributeOverride names it)");
+						continue;
+					}
+					List<Accessor> leaf = new ArrayList<>(to);
+					leaf.add(Accessor.of(g.field()));
+					out.add(new Attribute(property, leaf, through, g.value()));
 				}
+				default -> errors.add(here + ": a relation inside an embeddable is not supported");
 			}
+		}
+	}
+
+	private static String property(String override, String prefixed, String bare, boolean id, DomainEntity domain) {
+		if (override != null) return domain.properties().containsKey(override) ? override : null;
+		String first = id ? bare : prefixed;
+		String second = id ? prefixed : bare;
+		if (domain.properties().containsKey(first)) return first;
+		if (domain.properties().containsKey(second)) return second;
+		return null;
+	}
+
+	private static String capitalize(String name) {
+		return name.isEmpty() ? name : Character.toUpperCase(name.charAt(0)) + name.substring(1);
+	}
+
+	private static EntityType.IdShape shape(EntityDescriptor d, int idFields, boolean embeddedId, String where, List<String> errors) {
+		if (embeddedId) {
+			if (idFields > 0) {
+				errors.add(where + ": an @EmbeddedId and an @Id together");
+				return null;
+			}
+			return EntityType.IdShape.EMBEDDED;
+		}
+		if (idFields == 0) {
+			errors.add(where + " has no @Id");
+			return null;
+		}
+		if (d.idClass() != null) return EntityType.IdShape.ID_CLASS;
+		if (idFields > 1) {
+			errors.add(where + ": several @Id need an @IdClass (or an @EmbeddedId)");
+			return null;
+		}
+		return EntityType.IdShape.SIMPLE;
+	}
+
+	/** The attributes of the id in the order of the primary key of the domain, which they have to be */
+	private static List<Attribute> ordered(List<Attribute> ids, DomainEntity domain, String where, List<String> errors) {
+		List<String> names = ids.stream().map(Attribute::name).toList();
+		if (domain.primaryKey().isEmpty()) return ids;
+		if (!new java.util.HashSet<>(names).equals(new java.util.HashSet<>(domain.primaryKey()))) {
+			errors.add(where + ": the id (" + String.join(", ", names) + ") is not the primary key of " + domain.name() + " ("
+				+ String.join(", ", domain.primaryKey()) + ")");
+			return null;
+		}
+		List<Attribute> sorted = new ArrayList<>();
+		for (String p : domain.primaryKey()) sorted.add(ids.get(names.indexOf(p)));
+		return sorted;
+	}
+
+	private static EntityType.Generation generation(FieldDescriptor generated, EntityType.IdShape shape, DomainEntity domain, String where,
+		List<String> errors) {
+		if (generated == null) return EntityType.Generation.NONE;
+		String field = where + "." + generated.field().getName();
+		if (shape != EntityType.IdShape.SIMPLE) {
+			errors.add(field + ": a part of a composite id can't be generated");
+			return null;
+		}
+		Class<?> type = generated.field().getType();
+		boolean uuid = type == java.util.UUID.class;
+		String strategy = generated.generation();
+		if ("UUID".equals(strategy) || ("AUTO".equals(strategy) && uuid)) {
+			if (!uuid && type != String.class) {
+				errors.add(field + ": a UUID is generated in a UUID or a String, not a " + type.getSimpleName());
+				return null;
+			}
+			return EntityType.Generation.UUID;
+		}
+		// IDENTITY, SEQUENCE, TABLE, AUTO: λORM generates it (autoIncrement, or the sequence of the mapping)
+		if (!domain.properties().get(generated.name()).autoIncrement()) {
+			errors.add(field + ": the id is generated (" + strategy + "), but " + domain.name() + "." + generated.name() + " is not autoIncrement in the domain");
+			return null;
+		}
+		return EntityType.Generation.SOURCE;
+	}
+
+	private static void relation(EntityType type, DomainEntity domain, FieldDescriptor f, String at, List<String> errors) {
+		DomainRelation relation = domain.relations().get(f.name());
+		if (relation == null) {
+			errors.add(at + ": " + type.name() + " has no relation " + f.name());
+		} else if (relation.from().isEmpty() || relation.from().size() != relation.to().size()) {
+			errors.add(at + ": the relation " + f.name() + " has no key (from and to)");
+		} else if (relation.many() != (f.kind() == FieldKind.MANY)) {
+			errors.add(at + ": the relation " + f.name() + " of " + type.name()
+				+ (relation.many() ? " is a list (@OneToMany)" : " is to one entity (@ManyToOne or @OneToOne)"));
+		} else if (f.target() == null) {
+			errors.add(at + ": the class of the entities of the relation is not known (List<…> or targetEntity)");
+		} else {
+			type.relations().add(new Relation(Accessor.of(f.field()), f.name(), relation.many(), f.target(), relation.from(), relation.to(), f.eager(),
+				f.cascade(), f.orphanRemoval()));
 		}
 	}
 }

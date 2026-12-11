@@ -92,7 +92,7 @@ public final class Bootstrap {
 			Object stage = properties.get(STAGE);
 			Object view = properties.get(VIEW);
 			Scope scope = new Scope(stage == null ? null : stage.toString(), view == null ? null : view.toString());
-			SessionFactory sessions = SessionFactory.create(new ClientGateway(client), new JakartaAnnotations(), classes, scope);
+			SessionFactory sessions = SessionFactory.create(new ClientGateway(client), new JakartaAnnotations(classes), classes, scope);
 			properties.remove(CLIENT);
 			properties.remove(API_KEY);
 			properties.remove(TOKEN);

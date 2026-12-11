@@ -1,6 +1,7 @@
 package io.github.lambdaorm.gateway.jpa.core.application;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.NullNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.github.lambdaorm.gateway.jpa.core.domain.Attribute;
@@ -57,16 +58,26 @@ final class PersistenceContext {
 			this.state = state;
 		}
 
+		/** @return its key, or null when its id is not there yet */
+		ArrayNode key() {
+			return type.keyOf(entity);
+		}
+
 		Object id() {
 			return type.idOf(entity);
 		}
 	}
 
-	record Key(EntityType type, Object id) {
+	/** An entity is known by its type and its key (the values of its primary key, as JSON) */
+	record Key(EntityType type, JsonNode key) {
+	}
+
+	/** A property that takes the id the insert of another entity generates: {@code property = r<i>.<id>} */
+	record Reference(Managed entity, String property) {
 	}
 
 	/** What to write of an entity: its data, and the properties that take the id an insert before generates */
-	record Written(ObjectNode data, Map<String, Managed> references) {
+	record Written(ObjectNode data, Map<String, Reference> references) {
 	}
 
 	private final Map<Object, Managed> byEntity = new IdentityHashMap<>();
@@ -78,8 +89,8 @@ final class PersistenceContext {
 		return entity == null ? null : byEntity.get(entity);
 	}
 
-	Managed find(EntityType type, Object id) {
-		return id == null ? null : byKey.get(new Key(type, id));
+	Managed find(EntityType type, JsonNode key) {
+		return key == null ? null : byKey.get(new Key(type, key));
 	}
 
 	Managed add(EntityType type, Object entity, State state) {
@@ -91,15 +102,15 @@ final class PersistenceContext {
 	}
 
 	private void key(Managed m) {
-		Object id = m.id();
-		if (id != null) byKey.put(new Key(m.type, id), m);
+		ArrayNode key = m.key();
+		if (key != null) byKey.put(new Key(m.type, key), m);
 	}
 
 	void evict(Managed m) {
 		byEntity.remove(m.entity);
 		order.remove(m);
-		Object id = m.id();
-		if (id != null) byKey.remove(new Key(m.type, id), m);
+		ArrayNode key = m.key();
+		if (key != null) byKey.remove(new Key(m.type, key), m);
 	}
 
 	void clear() {
@@ -114,14 +125,17 @@ final class PersistenceContext {
 
 	// ---- the state of an entity: what is written
 
-	/** The value of a property of an entity: its field, or the row it was read in; the entity itself when it is an id to generate */
+	/**
+	 * The value of a property of an entity: its field, or the row it was read in; a reference when it is the id the
+	 * source generates for it, not there yet
+	 */
 	private Object valueOf(Object entity, String property) {
 		Managed m = of(entity);
 		EntityType type = m.type;
 		Attribute a = type.attribute(property);
 		if (a != null) {
 			Object value = a.get(entity);
-			if (value == null && type.identity() && a.field().equals(type.id().field()) && m.state == State.NEW) return m;
+			if (value == null && type.generated(a) && m.state == State.NEW) return new Reference(m, property);
 			return a.json(entity);
 		}
 		JsonNode fromRow = m.row == null ? null : m.row.get(property);
@@ -134,15 +148,18 @@ final class PersistenceContext {
 	 */
 	Written written(Managed m, Map<Managed, Map<String, Object>> parents) {
 		ObjectNode data = m.row == null ? Values.object() : m.row.deepCopy();
-		Map<String, Managed> references = new LinkedHashMap<>();
+		Map<String, Reference> references = new LinkedHashMap<>();
 		for (Attribute a : m.type.attributes()) data.set(a.name(), a.json(m.entity));
 		for (Relation r : m.type.relations()) {
 			if (r.many()) continue;
 			Object target = r.get(m.entity);
-			if (target != null) {
-				put(data, references, r.from(), valueOf(target, r.to()));
-			} else if (m.loaded.contains(r.name()) && m.type.attribute(r.from()) == null) {
-				data.set(r.from(), NullNode.getInstance());
+			for (int i = 0; i < r.from().size(); i++) {
+				String from = r.from().get(i);
+				if (target != null) {
+					put(data, references, from, valueOf(target, r.to().get(i)));
+				} else if (m.loaded.contains(r.name()) && m.type.attribute(from) == null) {
+					data.set(from, NullNode.getInstance());
+				}
 			}
 		}
 		Map<String, Object> keys = parents.get(m);
@@ -150,8 +167,8 @@ final class PersistenceContext {
 		return new Written(data, references);
 	}
 
-	private static void put(ObjectNode data, Map<String, Managed> references, String property, Object value) {
-		if (value instanceof Managed target) {
+	private static void put(ObjectNode data, Map<String, Reference> references, String property, Object value) {
+		if (value instanceof Reference target) {
 			data.remove(property);
 			references.put(property, target);
 		} else {
@@ -169,7 +186,9 @@ final class PersistenceContext {
 				if (!r.many()) continue;
 				for (Object child : r.targets(p.entity)) {
 					Managed c = of(child);
-					if (c != null) parents.computeIfAbsent(c, k -> new LinkedHashMap<>()).put(r.to(), valueOf(p.entity, r.from()));
+					if (c == null) continue;
+					Map<String, Object> keys = parents.computeIfAbsent(c, k -> new LinkedHashMap<>());
+					for (int i = 0; i < r.from().size(); i++) keys.put(r.to().get(i), valueOf(p.entity, r.from().get(i)));
 				}
 			}
 		}

@@ -9,8 +9,10 @@ import java.util.List;
  * @param type the class
  * @param name the name of its entity in the domain of λORM, or null when the class is not an entity
  * @param constructor its constructor without arguments, or null when it has none
+ * @param idClass the class of its id when it has several {@code @Id} fields ({@code @IdClass}), or null
  * @param fields its persistent fields
- * @param problems what the adapter found that the core can't do (an @Embedded, a @ManyToMany…)
+ * @param problems what the adapter found that the core can't do
  */
-public record EntityDescriptor(Class<?> type, String name, Constructor<?> constructor, List<FieldDescriptor> fields, List<String> problems) {
+public record EntityDescriptor(Class<?> type, String name, Constructor<?> constructor, Class<?> idClass, List<FieldDescriptor> fields,
+	List<String> problems) {
 }

@@ -5,8 +5,14 @@ import io.github.lambdaorm.gateway.jpa.core.application.port.EntityMetadata;
 import io.github.lambdaorm.gateway.jpa.core.domain.Cascade;
 import io.github.lambdaorm.gateway.jpa.core.domain.EntityDescriptor;
 import io.github.lambdaorm.gateway.jpa.core.domain.FieldDescriptor;
-import io.github.lambdaorm.gateway.jpa.core.domain.FieldDescriptor.FieldKind;
+import io.github.lambdaorm.gateway.jpa.core.domain.ValueType;
+import jakarta.persistence.AttributeOverride;
+import jakarta.persistence.AttributeOverrides;
 import jakarta.persistence.CascadeType;
+import jakarta.persistence.Convert;
+import jakarta.persistence.Converter;
+import jakarta.persistence.ElementCollection;
+import jakarta.persistence.Embeddable;
 import jakarta.persistence.Embedded;
 import jakarta.persistence.EmbeddedId;
 import jakarta.persistence.Entity;
@@ -18,6 +24,8 @@ import jakarta.persistence.Id;
 import jakarta.persistence.IdClass;
 import jakarta.persistence.ManyToMany;
 import jakarta.persistence.ManyToOne;
+import jakarta.persistence.MapsId;
+import jakarta.persistence.MappedSuperclass;
 import jakarta.persistence.OneToMany;
 import jakarta.persistence.OneToOne;
 import jakarta.persistence.Transient;
@@ -27,24 +35,54 @@ import java.lang.reflect.Modifier;
 import java.lang.reflect.ParameterizedType;
 import java.lang.reflect.Type;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.EnumSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 /**
  * The port {@code EntityMetadata} on the annotations of Jakarta Persistence (the same in 3.1 and 3.2). The names are
  * those of the domain of λORM: {@code @Entity(name)} is the entity (the simple name of the class by default) and a
  * field is the property or relation of its {@code @JsonProperty} (as {@code dgw build --jpa} writes them) or of its
- * own name. {@code @Table}, {@code @Column} and {@code @JoinColumn} are not needed: λORM maps the domain to the sources.
- * Field access.
+ * own name. {@code @Table}, {@code @Column} and {@code @JoinColumn} are not needed: λORM maps the domain to the sources;
+ * the {@code @Column} of an {@code @AttributeOverride} names the property of a field of an embedded value. Field access.
  */
 public final class JakartaAnnotations implements EntityMetadata {
+	/** the converters with autoApply of the unit, by the type they convert */
+	private final Map<Class<?>, Class<?>> autoApply = new LinkedHashMap<>();
+	private final List<String> problems = new ArrayList<>();
+
+	/** Without the classes of the unit: no converter applies by itself */
+	public JakartaAnnotations() {
+		this(List.of());
+	}
+
+	/** @param classes the classes of the unit: its converters with {@code autoApply} apply to their type */
+	public JakartaAnnotations(Collection<Class<?>> classes) {
+		for (Class<?> c : classes) {
+			Converter converter = c.getAnnotation(Converter.class);
+			if (converter == null || !converter.autoApply()) continue;
+			try {
+				autoApply.put(JakartaConverter.of(c).entityType(), c);
+			} catch (IllegalArgumentException e) {
+				problems.add(e.getMessage());
+			}
+		}
+	}
+
 	@Override
 	public EntityDescriptor describe(Class<?> type) {
-		List<String> problems = new ArrayList<>();
+		// a class of the unit that is not an entity: the entities that use it describe it
+		if (type.getAnnotation(Entity.class) == null
+			&& (type.isAnnotationPresent(Embeddable.class) || type.isAnnotationPresent(Converter.class) || type.isAnnotationPresent(MappedSuperclass.class))) {
+			return null;
+		}
+		List<String> problems = new ArrayList<>(this.problems);
 		Entity entity = type.getAnnotation(Entity.class);
 		String name = entity == null ? null : entity.name().isEmpty() ? type.getSimpleName() : entity.name();
-		if (type.isAnnotationPresent(IdClass.class)) problems.add("@IdClass is not supported yet (a single @Id)");
+		IdClass idClass = type.getAnnotation(IdClass.class);
 		Constructor<?> constructor = null;
 		try {
 			// the core reaches it by a private lookup (its package open to the core on the module path)
@@ -52,44 +90,101 @@ public final class JakartaAnnotations implements EntityMetadata {
 		} catch (NoSuchMethodException e) {
 			// the core says it
 		}
-		List<FieldDescriptor> fields = new ArrayList<>();
-		for (Field f : fields(type, problems)) {
-			String at = f.getName() + ": ";
-			if (f.isAnnotationPresent(EmbeddedId.class)) problems.add(at + "@EmbeddedId is not supported yet (a single @Id)");
-			if (f.isAnnotationPresent(Embedded.class)) problems.add(at + "@Embedded is not supported yet");
-			if (f.isAnnotationPresent(ManyToMany.class)) problems.add(at + "@ManyToMany is not supported: map the entity of the link, with two @ManyToOne");
-			if (f.isAnnotationPresent(EmbeddedId.class) || f.isAnnotationPresent(Embedded.class) || f.isAnnotationPresent(ManyToMany.class)) continue;
-			fields.add(describe(f, problems));
-		}
-		return new EntityDescriptor(type, name, constructor, fields, problems);
+		return new EntityDescriptor(type, name, constructor, idClass == null ? null : idClass.value(), fields(type, problems, ""), problems);
 	}
 
-	private static FieldDescriptor describe(Field f, List<String> problems) {
+	/** The persistent fields of a class (an entity, or an embeddable) and its superclasses */
+	private List<FieldDescriptor> fields(Class<?> type, List<String> problems, String in) {
+		List<FieldDescriptor> fields = new ArrayList<>();
+		for (Field f : persistent(type)) {
+			String at = in + f.getName() + ": ";
+			if (f.isAnnotationPresent(ManyToMany.class)) {
+				problems.add(at + "@ManyToMany is not supported yet: map the entity of the link, with two @ManyToOne");
+			} else if (f.isAnnotationPresent(ElementCollection.class)) {
+				problems.add(at + "@ElementCollection is not supported yet");
+			} else if (f.isAnnotationPresent(MapsId.class)) {
+				problems.add(at + "@MapsId is not supported yet: map the key of the relation as a field");
+			} else if (f.isAnnotationPresent(EmbeddedId.class) || f.isAnnotationPresent(Embedded.class)
+				|| f.getType().isAnnotationPresent(Embeddable.class)) {
+				fields.add(FieldDescriptor.embedded(f, nameOf(f), f.isAnnotationPresent(EmbeddedId.class), fields(f.getType(), problems, in + f.getName() + "."),
+					overrides(f)));
+			} else {
+				fields.add(describe(f, problems, at));
+			}
+		}
+		return fields;
+	}
+
+	private FieldDescriptor describe(Field f, List<String> problems, String at) {
 		String name = nameOf(f);
-		Enumerated enumerated = f.getAnnotation(Enumerated.class);
-		boolean ordinal = enumerated != null && enumerated.value() == EnumType.ORDINAL;
 		OneToMany oneToMany = f.getAnnotation(OneToMany.class);
 		ManyToOne manyToOne = f.getAnnotation(ManyToOne.class);
 		OneToOne oneToOne = f.getAnnotation(OneToOne.class);
 		if (oneToMany != null) {
 			Class<?> target = oneToMany.targetEntity() != void.class ? oneToMany.targetEntity() : elementOf(f);
-			if (!java.util.Collection.class.isAssignableFrom(f.getType())) problems.add(f.getName() + ": @OneToMany needs a List, a Set or a Collection");
-			return new FieldDescriptor(f, name, FieldKind.MANY, null, false, target, false, oneToMany.fetch() == FetchType.EAGER,
-				cascade(oneToMany.cascade()), oneToMany.orphanRemoval());
+			if (!Collection.class.isAssignableFrom(f.getType())) problems.add(at + "@OneToMany needs a List, a Set or a Collection");
+			return FieldDescriptor.relation(f, name, true, target, oneToMany.fetch() == FetchType.EAGER, cascade(oneToMany.cascade()),
+				oneToMany.orphanRemoval());
 		}
 		if (manyToOne != null || oneToOne != null) {
 			Class<?> declared = manyToOne != null ? manyToOne.targetEntity() : oneToOne.targetEntity();
 			FetchType fetch = manyToOne != null ? manyToOne.fetch() : oneToOne.fetch();
-			return new FieldDescriptor(f, name, FieldKind.ONE, null, false, declared != void.class ? declared : f.getType(), oneToOne != null,
-				fetch == FetchType.EAGER, cascade(manyToOne != null ? manyToOne.cascade() : oneToOne.cascade()),
-				oneToOne != null && oneToOne.orphanRemoval());
+			return FieldDescriptor.relation(f, name, false, declared != void.class ? declared : f.getType(), fetch == FetchType.EAGER,
+				cascade(manyToOne != null ? manyToOne.cascade() : oneToOne.cascade()), oneToOne != null && oneToOne.orphanRemoval());
 		}
+		ValueType value = value(f, problems, at);
 		if (f.isAnnotationPresent(Id.class)) {
 			GeneratedValue generated = f.getAnnotation(GeneratedValue.class);
-			return new FieldDescriptor(f, name, FieldKind.ID, generated == null ? null : generated.strategy().name(), ordinal, null, false, false,
-				Set.of(), false);
+			return FieldDescriptor.id(f, name, generated == null ? null : generated.strategy().name(), value);
 		}
-		return FieldDescriptor.basic(f, name, ordinal);
+		return FieldDescriptor.basic(f, name, value);
+	}
+
+	/** Its type, an enum by its ordinal, its converter: its own {@code @Convert}, or one with autoApply for its type */
+	private ValueType value(Field f, List<String> problems, String at) {
+		Enumerated enumerated = f.getAnnotation(Enumerated.class);
+		// an enum by its name unless @Enumerated(ORDINAL): the domain of λORM keeps them as texts
+		boolean ordinal = enumerated != null && enumerated.value() == EnumType.ORDINAL;
+		Convert convert = f.getAnnotation(Convert.class);
+		Class<?> converter = null;
+		if (convert != null && !convert.disableConversion() && convert.converter() != void.class) {
+			converter = convert.converter();
+		} else if ((convert == null || !convert.disableConversion()) && !f.isAnnotationPresent(Id.class) && enumerated == null) {
+			converter = autoApply.get(boxed(f.getType()));
+		}
+		if (converter == null) return new ValueType(f.getType(), ordinal, null);
+		try {
+			return new ValueType(f.getType(), false, JakartaConverter.of(converter));
+		} catch (IllegalArgumentException e) {
+			problems.add(at + e.getMessage());
+			return new ValueType(f.getType(), ordinal, null);
+		}
+	}
+
+	private static Class<?> boxed(Class<?> type) {
+		if (!type.isPrimitive()) return type;
+		if (type == int.class) return Integer.class;
+		if (type == long.class) return Long.class;
+		if (type == boolean.class) return Boolean.class;
+		if (type == double.class) return Double.class;
+		if (type == float.class) return Float.class;
+		if (type == short.class) return Short.class;
+		if (type == byte.class) return Byte.class;
+		return Character.class;
+	}
+
+	/** The properties of the fields of an embedded value, by their path: the {@code @Column} of its {@code @AttributeOverride} */
+	private static Map<String, String> overrides(Field f) {
+		Map<String, String> overrides = new LinkedHashMap<>();
+		List<AttributeOverride> all = new ArrayList<>();
+		AttributeOverride one = f.getAnnotation(AttributeOverride.class);
+		if (one != null) all.add(one);
+		AttributeOverrides many = f.getAnnotation(AttributeOverrides.class);
+		if (many != null) all.addAll(List.of(many.value()));
+		for (AttributeOverride o : all) {
+			if (!o.column().name().isEmpty()) overrides.put(o.name(), o.column().name());
+		}
+		return overrides;
 	}
 
 	private static Set<Cascade> cascade(CascadeType[] types) {
@@ -117,7 +212,7 @@ public final class JakartaAnnotations implements EntityMetadata {
 	}
 
 	/** The persistent fields of a class and its superclasses: not static, not transient, not @Transient */
-	private static List<Field> fields(Class<?> type, List<String> problems) {
+	private static List<Field> persistent(Class<?> type) {
 		List<Class<?>> chain = new ArrayList<>();
 		for (Class<?> c = type; c != null && c != Object.class; c = c.getSuperclass()) chain.add(0, c);
 		List<Field> fields = new ArrayList<>();

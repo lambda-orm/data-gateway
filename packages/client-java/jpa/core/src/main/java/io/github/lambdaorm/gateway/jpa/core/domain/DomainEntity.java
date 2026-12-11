@@ -1,20 +1,35 @@
 package io.github.lambdaorm.gateway.jpa.core.domain;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 /**
  * An entity of the domain of λORM, as the gateway gives it: its properties, its primary key and its relations. The
- * relation {@code name} of an entity A to an entity B links {@code A[from] == B[to]}; its type {@code manyToOne} is a
- * list of B, the others ({@code oneToMany}, the default, and {@code oneToOne}) one B.
+ * relation {@code name} of an entity A to an entity B links {@code A[from] == B[to]} (one property each, or several: a
+ * composite key); its type {@code manyToOne} is a list of B, the others ({@code oneToMany}, the default, and
+ * {@code oneToOne}) one B.
  *
  * @param name the name
- * @param primaryKey the property of its primary key, or null (none, or composite)
- * @param properties its properties by name: true when the source generates its value (autoIncrement)
+ * @param primaryKey the properties of its primary key, in order (empty: none)
+ * @param properties its properties by name
  * @param relations its relations by name
+ * @param intermediate the link of a many-to-many (a table of two keys): not an entity of JPA
  */
-public record DomainEntity(String name, String primaryKey, Map<String, Boolean> properties, Map<String, DomainRelation> relations) {
+public record DomainEntity(String name, List<String> primaryKey, Map<String, DomainProperty> properties, Map<String, DomainRelation> relations,
+	boolean intermediate) {
+	/**
+	 * A property of an entity of the domain.
+	 *
+	 * @param name its name
+	 * @param type its type in λORM ({@code string}, {@code integer}, {@code decimal}, {@code uuid}…), or null (string)
+	 * @param required it can't be null
+	 * @param autoIncrement the source generates its value
+	 */
+	public record DomainProperty(String name, String type, boolean required, boolean autoIncrement) {
+	}
 
 	/**
 	 * A relation of an entity of the domain.
@@ -22,10 +37,11 @@ public record DomainEntity(String name, String primaryKey, Map<String, Boolean> 
 	 * @param name its name
 	 * @param entity the entity on the other side
 	 * @param many a list (manyToOne of λORM) or one entity
-	 * @param from the property of this entity (null: a composite key)
-	 * @param to the property of the other entity (null: a composite key)
+	 * @param from the properties of this entity
+	 * @param to the properties of the other entity, in the order of {@code from}
+	 * @param composite the entities of the other side are parts of this one
 	 */
-	public record DomainRelation(String name, String entity, boolean many, String from, String to) {
+	public record DomainRelation(String name, String entity, boolean many, List<String> from, List<String> to, boolean composite) {
 	}
 
 	/**
@@ -33,27 +49,45 @@ public record DomainEntity(String name, String primaryKey, Map<String, Boolean> 
 	 * @return the entity
 	 */
 	public static DomainEntity of(JsonNode entity) {
-		Map<String, Boolean> properties = new LinkedHashMap<>();
-		String primaryKey = single(entity.get("primaryKey"));
+		Map<String, DomainProperty> properties = new LinkedHashMap<>();
+		List<String> primaryKey = new ArrayList<>(keys(entity.get("primaryKey")));
 		for (JsonNode p : entity.path("properties")) {
 			String name = p.path("name").asText();
-			properties.put(name, p.path("autoIncrement").asBoolean(false));
-			if (primaryKey == null && p.path("primaryKey").asBoolean(false)) primaryKey = name;
+			String type = p.hasNonNull("type") ? p.get("type").asText() : null;
+			properties.put(name, new DomainProperty(name, type, p.path("required").asBoolean(false) || p.path("primaryKey").asBoolean(false),
+				p.path("autoIncrement").asBoolean(false)));
+			if (p.path("primaryKey").asBoolean(false) && !primaryKey.contains(name)) primaryKey.add(name);
 		}
 		Map<String, DomainRelation> relations = new LinkedHashMap<>();
 		for (JsonNode r : entity.path("relations")) {
 			String name = r.path("name").asText();
-			relations.put(name, new DomainRelation(name, r.path("entity").asText(), "manyToOne".equals(r.path("type").asText()),
-				single(r.get("from")), single(r.get("to"))));
+			List<String> from = keys(r.get("from"));
+			List<String> to = keys(r.get("to"));
+			// a composite key, as λORM completes it: its pairs in keys (from and to keep only the last one)
+			if (r.path("keys").isArray() && !r.path("keys").isEmpty()) {
+				from = new ArrayList<>();
+				to = new ArrayList<>();
+				for (JsonNode k : r.path("keys")) {
+					from.add(k.path("from").asText());
+					to.add(k.path("to").asText());
+				}
+			}
+			relations.put(name, new DomainRelation(name, r.path("entity").asText(), "manyToOne".equals(r.path("type").asText()), from, to,
+				r.path("composite").asBoolean(false)));
 		}
-		return new DomainEntity(entity.path("name").asText(), primaryKey, properties, relations);
+		return new DomainEntity(entity.path("name").asText(), List.copyOf(primaryKey), properties, relations,
+			entity.path("intermediate").asBoolean(false));
 	}
 
-	/** A key of λORM: a text, or a list of one text; a composite key is null */
-	private static String single(JsonNode key) {
-		if (key == null) return null;
-		if (key.isTextual()) return key.asText();
-		if (key.isArray() && key.size() == 1) return key.get(0).asText();
-		return null;
+	/** A key of λORM: a text, or a list of them */
+	private static List<String> keys(JsonNode key) {
+		List<String> keys = new ArrayList<>();
+		if (key == null || key.isNull()) return keys;
+		if (key.isTextual()) {
+			keys.add(key.asText());
+		} else if (key.isArray()) {
+			key.forEach(k -> keys.add(k.asText()));
+		}
+		return keys;
 	}
 }

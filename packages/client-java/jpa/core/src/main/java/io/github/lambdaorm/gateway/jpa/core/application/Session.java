@@ -19,6 +19,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.IdentityHashMap;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -95,7 +96,24 @@ public final class Session {
 	 */
 	public static String findQuery(EntityType type) {
 		String include = include(type, new LinkedHashSet<>(List.of(type)), 0);
-		return type.name() + ".filter(p => p." + type.id().name() + " == key)" + (include.isEmpty() ? "" : ".include(p => " + include + ")");
+		return type.name() + ".filter(p => " + keyFilter(type) + ")" + (include.isEmpty() ? "" : ".include(p => " + include + ")");
+	}
+
+	/** The filter by the key: {@code p.id == key}, or {@code p.a == key0 && p.b == key1} for a composite one */
+	private static String keyFilter(EntityType type) {
+		List<Attribute> ids = type.ids();
+		if (ids.size() == 1) return "p." + ids.get(0).name() + " == key";
+		List<String> parts = new ArrayList<>();
+		for (int i = 0; i < ids.size(); i++) parts.add("p." + ids.get(i).name() + " == key" + i);
+		return String.join(" && ", parts);
+	}
+
+	/** The variables of the filter by the key */
+	private static Map<String, Object> keyData(JsonNode key) {
+		if (key.size() == 1) return Map.of("key", key.get(0));
+		Map<String, Object> data = new LinkedHashMap<>();
+		for (int i = 0; i < key.size(); i++) data.put("key" + i, key.get(i));
+		return data;
 	}
 
 	/** The include of the relations EAGER of an entity, and theirs, without going back to an entity of the path */
@@ -115,8 +133,9 @@ public final class Session {
 
 	/** An entity of a row: the one of the context when it is there, else a new one, managed, with the relations of the row */
 	private Object load(EntityType type, JsonNode row, boolean overwrite) {
-		Object id = Values.fromJson(row.get(type.id().name()), type.id().field().getType());
-		Managed m = context.find(type, id);
+		JsonNode key = type.keyOfRow(row);
+		if (key == null) throw new PersistenceError(Kind.GATEWAY, "a row of " + type.name() + " without its key: " + row);
+		Managed m = context.find(type, key);
 		if (m != null && (m.state == State.REMOVED || !overwrite)) return m.entity;
 		Object entity = m != null ? m.entity : type.newInstance();
 		if (m == null) m = context.add(type, entity, State.MANAGED);
@@ -129,7 +148,17 @@ public final class Session {
 			if (r.many()) {
 				List<Object> items = new ArrayList<>();
 				if (value != null && value.isArray()) {
-					for (JsonNode item : value) items.add(load(r.target(), item, false));
+					for (JsonNode item : value) {
+						Object child = load(r.target(), item, false);
+						items.add(child);
+						// the relation of the child back to this one: this one (as JPA providers do with the inverse side)
+						Relation back = r.inverse();
+						Managed c = context.of(child);
+						if (back != null && c != null && !c.loaded.contains(back.name())) {
+							back.set(child, entity);
+							c.loaded.add(back.name());
+						}
+					}
 				}
 				r.set(entity, r.collection(items));
 			} else {
@@ -155,11 +184,10 @@ public final class Session {
 	public <T> T find(Class<T> type, Object key) {
 		check();
 		EntityType entity = model.require(type);
-		if (key == null) throw new PersistenceError(Kind.ARGUMENT, "the id is null");
-		Object id = Values.fromJson(Values.toJson(key, false), entity.id().field().getType());
+		JsonNode id = entity.keyOfId(key);
 		Managed m = context.find(entity, id);
 		if (m != null) return m.state == State.REMOVED ? null : type.cast(m.entity);
-		JsonNode result = gateway.query(findQuery(entity), Map.of("key", Values.toJson(id, entity.id().ordinal())), scope);
+		JsonNode result = gateway.query(findQuery(entity), keyData(id), scope);
 		if (result == null || !result.isArray() || result.isEmpty()) return null;
 		return type.cast(load(entity, result.get(0), false));
 	}
@@ -172,7 +200,7 @@ public final class Session {
 	public void refresh(Object entity) {
 		Managed m = managed(entity);
 		if (m.state == State.NEW) throw new PersistenceError(Kind.ARGUMENT, "the entity is new: there is nothing to read it from");
-		JsonNode result = gateway.query(findQuery(m.type), Map.of("key", m.type.id().json(entity)), scope);
+		JsonNode result = gateway.query(findQuery(m.type), keyData(m.key()), scope);
 		if (result == null || !result.isArray() || result.isEmpty()) {
 			context.evict(m);
 			throw new PersistenceError(Kind.NOT_FOUND, m.type.name() + " " + m.id() + " is not there any more");
@@ -212,10 +240,11 @@ public final class Session {
 		if (m != null) {
 			if (m.state == State.REMOVED) m.state = m.row == null ? State.NEW : State.MANAGED;
 		} else {
-			Object id = type.idOf(entity);
-			Managed other = context.find(type, id);
+			type.generate(entity);
+			JsonNode key = type.keyOf(entity);
+			Managed other = context.find(type, key);
 			if (other != null && other.state != State.REMOVED) {
-				throw new PersistenceError(Kind.EXISTS, type.name() + " " + id + " is already in the context, as another object");
+				throw new PersistenceError(Kind.EXISTS, type.name() + " " + key + " is already in the context, as another object");
 			}
 			m = context.add(type, entity, State.NEW);
 		}
@@ -254,17 +283,20 @@ public final class Session {
 			}
 			return entity;
 		}
-		Object id = type.idOf(entity);
+		JsonNode key = type.keyOf(entity);
 		Object target = null;
-		if (id != null) {
-			Managed known = context.find(type, id);
-			target = known != null ? known.entity : find(type.type(), id);
+		if (key != null) {
+			Managed known = context.find(type, key);
+			target = known != null ? known.entity : find(type.type(), type.idOf(entity));
 		}
 		boolean isNew = target == null;
 		if (isNew) target = type.newInstance();
 		merged.put(entity, target);
 		for (Attribute a : type.attributes()) a.set(target, a.json(entity));
-		if (isNew) context.add(type, target, State.NEW);
+		if (isNew) {
+			type.generate(target);
+			context.add(type, target, State.NEW);
+		}
 		Managed t = context.of(target);
 		for (Relation r : type.relations()) {
 			Object value = r.get(entity);
@@ -290,7 +322,7 @@ public final class Session {
 		EntityType type = model.require(entity.getClass());
 		Object id = type.idOf(entity);
 		Object found = id == null ? null : find(type.type(), id);
-		if (found == null) throw new PersistenceError(Kind.STATE, type.name() + " " + id + " is not managed and is not there (cascade MERGE?)");
+		if (found == null) throw new PersistenceError(Kind.STATE, type.name() + " " + type.keyOf(entity) + " is not managed and is not there (cascade MERGE?)");
 		return found;
 	}
 
@@ -469,12 +501,12 @@ public final class Session {
 				nulls.forEach(row::remove);
 			}
 			data.set("w" + i, row);
-			for (Map.Entry<String, Managed> reference : w.references().entrySet()) {
-				Integer k = index.get(reference.getValue());
+			for (Map.Entry<String, PersistenceContext.Reference> reference : w.references().entrySet()) {
+				Integer k = index.get(reference.getValue().entity());
 				if (k == null) throw new PersistenceError(Kind.STATE, m.type + "." + reference.getKey() + " takes the id of an entity that is not written before");
 				// the insert gives the row written, with the id the source generated
 				script.append('w').append(i).append('.').append(reference.getKey()).append(" = r").append(k).append('.')
-					.append(reference.getValue().type.id().name()).append(";\n");
+					.append(reference.getValue().property()).append(";\n");
 			}
 			script.append('r').append(i).append(" = orm.execute(\"").append(m.type.name()).append('.').append(action).append("()\", w").append(i).append(");\n");
 			results.add("r" + i);
@@ -484,7 +516,7 @@ public final class Session {
 		JsonNode result = gateway.script(script.toString(), data, scope, timeout);
 		for (int i = 0; i < ops.size(); i++) {
 			Managed m = ops.get(i);
-			if (m.state == State.NEW && m.type.identity() && m.id() == null) {
+			if (m.state == State.NEW && m.type.identity() && m.key() == null) {
 				JsonNode id = result instanceof ArrayNode list && i < list.size() ? list.get(i) : null;
 				if (id != null && id.isObject()) id = id.get(m.type.id().name());
 				if (id == null || id.isNull()) throw new PersistenceError(Kind.GATEWAY, "the insert of " + m.type.name() + " gave no id");

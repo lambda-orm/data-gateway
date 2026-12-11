@@ -7,7 +7,8 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * A relation field of an entity class and the relation of the domain of λORM it is: {@code A[from] == B[to]}. One to
+ * A relation field of an entity class and the relation of the domain of λORM it is: {@code A[from] == B[to]}, one
+ * property each or several (a composite key). One to
  * one entity ({@code @ManyToOne}, {@code @OneToOne}) keeps the key of B in {@code from}; a list ({@code @OneToMany},
  * the {@code manyToOne} of λORM) is the entities of B whose {@code to} is the {@code from} of A.
  */
@@ -17,20 +18,21 @@ public final class Relation {
 	private final boolean many;
 	private final Class<?> targetType;
 	private EntityType target;
-	private final String from;
-	private final String to;
+	private Relation inverse;
+	private final List<String> from;
+	private final List<String> to;
 	private final boolean eager;
 	private final Set<Cascade> cascade;
 	private final boolean orphanRemoval;
 
-	Relation(Accessor access, String name, boolean many, Class<?> targetType, String from, String to, boolean eager, Set<Cascade> cascade,
+	Relation(Accessor access, String name, boolean many, Class<?> targetType, List<String> from, List<String> to, boolean eager, Set<Cascade> cascade,
 		boolean orphanRemoval) {
 		this.access = access;
 		this.name = name;
 		this.many = many;
 		this.targetType = targetType;
-		this.from = from;
-		this.to = to;
+		this.from = List.copyOf(from);
+		this.to = List.copyOf(to);
 		this.eager = eager;
 		this.cascade = Set.copyOf(cascade);
 		this.orphanRemoval = orphanRemoval;
@@ -54,18 +56,30 @@ public final class Relation {
 		this.target = target;
 	}
 
+	void inverse(Relation inverse) {
+		this.inverse = inverse;
+	}
+
+	/**
+	 * @return for a list: the relation to one of its entities back to this one (the same keys, the other way), or null;
+	 *     it points to the owner of the list when the list is read
+	 */
+	public Relation inverse() {
+		return inverse;
+	}
+
 	/** @return the entity of the other side */
 	public EntityType target() {
 		return target;
 	}
 
-	/** @return the property of this entity */
-	public String from() {
+	/** @return the properties of this entity (several: a composite key) */
+	public List<String> from() {
 		return from;
 	}
 
-	/** @return the property of the other entity */
-	public String to() {
+	/** @return the properties of the other entity, in the order of {@code from} */
+	public List<String> to() {
 		return to;
 	}
 

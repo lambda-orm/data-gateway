@@ -37,6 +37,8 @@ public final class Accessor {
 		try {
 			MethodHandles.Lookup lookup = lookup(field.getDeclaringClass());
 			// a final field: JPA says it shouldn't be, but it can be written once it is accessible (not static)
+			// the component of a record can't be written: the record is created again (Embeddable)
+			if (field.getDeclaringClass().isRecord()) return new Accessor(field, lookup.unreflectGetter(field).asType(GETTER), null);
 			if (Modifier.isFinal(field.getModifiers())) field.setAccessible(true);
 			return new Accessor(field, lookup.unreflectGetter(field).asType(GETTER), lookup.unreflectSetter(field).asType(SETTER));
 		} catch (IllegalAccessException | InaccessibleObjectException e) {
@@ -52,6 +54,21 @@ public final class Accessor {
 	public static MethodHandle creator(Constructor<?> constructor) {
 		try {
 			return lookup(constructor.getDeclaringClass()).unreflectConstructor(constructor).asType(CREATOR);
+		} catch (IllegalAccessException | InaccessibleObjectException e) {
+			throw notOpen(constructor.getDeclaringClass(), e);
+		}
+	}
+
+	/**
+	 * @param constructor a constructor of a class
+	 * @param count its number of parameters
+	 * @return a handle that creates an instance from its arguments: {@code (Object[]) -> Object}
+	 * @throws PersistenceError (MODEL) when its package is not open to the provider
+	 */
+	public static MethodHandle spreader(Constructor<?> constructor, int count) {
+		try {
+			return lookup(constructor.getDeclaringClass()).unreflectConstructor(constructor)
+				.asType(MethodType.genericMethodType(count)).asSpreader(Object[].class, count);
 		} catch (IllegalAccessException | InaccessibleObjectException e) {
 			throw notOpen(constructor.getDeclaringClass(), e);
 		}
@@ -91,6 +108,7 @@ public final class Accessor {
 	 * @param value its value
 	 */
 	public void set(Object entity, Object value) {
+		if (setter == null) throw new PersistenceError(PersistenceError.Kind.STATE, "the field " + field.getName() + " of a record can't be written");
 		try {
 			setter.invokeExact(entity, value);
 		} catch (ClassCastException e) {
