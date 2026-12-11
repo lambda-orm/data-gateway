@@ -165,9 +165,19 @@ impl From<lambdaorm::Error> for GatewayError {
             }
             _ => None,
         };
+        let mut name = name.to_owned();
+        let mut message = message;
+        // a script's `throw { status: 422, message: "…" }` (λORM gives its JSON as the message): that status and message
+        if status == 500
+            && let Some((thrown_status, thrown_name, thrown_message)) = thrown(&message)
+        {
+            status = thrown_status;
+            name = thrown_name;
+            message = thrown_message;
+        }
         GatewayError {
             status,
-            name: name.to_owned(),
+            name,
             message,
             code,
             details,
@@ -176,8 +186,47 @@ impl From<lambdaorm::Error> for GatewayError {
     }
 }
 
+/// The status, name and message of a value a script throws (`throw { status, message, name? }`), from the JSON λORM
+/// gives as the message of the error: None for anything else, or a status that is not of an error (400 to 599).
+fn thrown(message: &str) -> Option<(u16, String, String)> {
+    let text = message.trim();
+    if !text.starts_with('{') {
+        return None;
+    }
+    let value: Value = serde_json::from_str(text).ok()?;
+    let status = value.get("status")?.as_u64().filter(|s| (400..600).contains(s))?;
+    let text_of = |key: &str| value.get(key).and_then(Value::as_str).map(str::to_owned);
+    Some((
+        u16::try_from(status).ok()?,
+        text_of("name").unwrap_or_else(|| "ScriptError".to_owned()),
+        text_of("message").unwrap_or_else(|| text.to_owned()),
+    ))
+}
+
 impl From<lambdaorm_base::Error> for GatewayError {
     fn from(error: lambdaorm_base::Error) -> Self {
         lambdaorm::Error::Base(error).into()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_script_that_throws_a_status_answers_it() {
+        let thrown = r#"{"status":422,"message":"something went wrong"}"#;
+        let e: GatewayError = lambdaorm::Error::Other(thrown.into()).into();
+        assert_eq!(
+            (e.status, e.name.as_str(), e.message.as_str()),
+            (422, "ScriptError", "something went wrong")
+        );
+        let named = r#"{"status":404,"name":"NotFoundError","message":"no order"}"#;
+        let e: GatewayError = lambdaorm::Error::Other(named.into()).into();
+        assert_eq!((e.status, e.name.as_str()), (404, "NotFoundError"));
+        for other in ["{not json", r#"{"status":200}"#, "a plain error"] {
+            let e: GatewayError = lambdaorm::Error::Other(other.into()).into();
+            assert_eq!((e.status, e.message.as_str()), (500, other));
+        }
     }
 }
