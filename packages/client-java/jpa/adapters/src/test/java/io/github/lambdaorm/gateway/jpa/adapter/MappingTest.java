@@ -112,6 +112,14 @@ class MappingTest {
 		Address billing;
 	}
 
+	/** The static metamodel of Customer, as an annotation processor writes it (its class X_) */
+	@jakarta.persistence.metamodel.StaticMetamodel(Customer.class)
+	public static class Customer_ {
+		public static volatile jakarta.persistence.metamodel.SingularAttribute<Customer, UUID> id;
+		public static volatile jakarta.persistence.metamodel.SingularAttribute<Customer, Address> address;
+		public static final String NAME = "name";
+	}
+
 	@Embeddable
 	public static class LineId {
 		Long orderId;

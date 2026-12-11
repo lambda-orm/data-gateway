@@ -187,7 +187,11 @@ What is different from a provider on JDBC (the gateway has no interactive transa
 - A relation `LAZY` that was not read stays as it was: null, or the collection the class creates. Read it with
   `EAGER` or with `query` and its `include`.
 - Locks (`LockModeType` other than `NONE`) are not there. The timeout of a transaction (3.2) is the one of its script.
-- JPQL, Criteria, `@NamedQuery`, the Metamodel and entity graphs are not there yet: `query` with a query of λORM.
+- `getMetamodel()`: the model of JPA of the unit (its entities, mapped superclasses and embeddables, their attributes
+  and kinds, ids, `@IdClass`, supertypes), as Spring Data and Criteria read it; the entities λORM has for links, values
+  or JOINED are not in it. `entity(String)` in 3.2. The classes of the static metamodel (`X_`, `@StaticMetamodel`) are
+  filled when the factory is created.
+- JPQL, Criteria, `@NamedQuery` and entity graphs are not there yet: `query` with a query of λORM.
   Native queries are not: the gateway runs no SQL.
 
 The plan: [docs/pending/JPA_PLAN.md](../../../docs/pending/JPA_PLAN.md).

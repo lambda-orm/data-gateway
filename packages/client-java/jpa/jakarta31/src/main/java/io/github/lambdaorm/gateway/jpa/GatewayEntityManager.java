@@ -320,7 +320,7 @@ public final class GatewayEntityManager implements EntityManager {
 
 	@Override
 	public Metamodel getMetamodel() {
-		throw Unsupported.notYet("the Metamodel");
+		return factory.getMetamodel();
 	}
 
 	@Override
