@@ -232,7 +232,23 @@ What is different from a provider on JDBC (the gateway has no interactive transa
   and kinds, ids, `@IdClass`, supertypes), as Spring Data and Criteria read it; the entities λORM has for links, values
   or JOINED are not in it. `entity(String)` in 3.2. The classes of the static metamodel (`X_`, `@StaticMetamodel`) are
   filled when the factory is created.
-- JPQL, Criteria, `@NamedQuery` and entity graphs are not there yet: `query` with a query of λORM.
+- **JPQL** (`createQuery`, `@NamedQuery`, `createNamedQuery`, 3.2 `TypedQueryReference`), translated to a query of
+  λORM by a parser of its own (the plans of the last 500 statements are kept):
+  - `SELECT` of the entities of `FROM` (managed, with their EAGER relations and those of `JOIN FETCH`; `DISTINCT`),
+    or of values (one, `Object[]`, `Tuple` by the aliases, `NEW`); `WHERE`, `GROUP BY`, `HAVING`, `ORDER BY`;
+    `UPDATE` and `DELETE` in bulk (`executeUpdate`, in a transaction; the context doesn't follow them).
+  - Paths of fields, embedded values and relations (`o.customer.name`; the id of a relation is its key, no join);
+    `JOIN` of a relation, a list, a many-to-many; an entity compared with a parameter, another one or `NULL` by its
+    key. `= <> < <= > >=`, `BETWEEN`, `LIKE` (`ESCAPE '\'`), `IN` (a list, a collection), `IS NULL`, `AND OR NOT`,
+    `+ - * /`; `UPPER LOWER TRIM LENGTH CONCAT SUBSTRING ABS MOD COALESCE`, `CURRENT_DATE CURRENT_TIMESTAMP`, `COUNT SUM
+    AVG MIN MAX`. A parameter (`:name`, `?1`) is converted as the attribute it is compared with (an enum, a converter).
+  - The page: by its number when the first result is at the start of one; else from the start, the first rows
+    dropped. `getSingleResult` reads two rows at most. The hints `lambdaorm.gateway.view` and `lambdaorm.gateway.stage`;
+    the optimistic lock modes.
+  - Not yet, with an error that says what it needs: subqueries (`EXISTS`, `IN (SELECT …)`, `SIZE`, `IS EMPTY`,
+    `MEMBER OF`), `LEFT JOIN` without `FETCH`, `CASE`, `NULLIF`, `LOCATE`, `CAST`, `CURRENT_TIME`, `UNION`; selecting
+    the entities of a `JOIN`.
+- Criteria and entity graphs are not there yet: `query` with a query of λORM.
   Native queries are not: the gateway runs no SQL.
 
 The plan: [docs/pending/JPA_PLAN.md](../../../docs/pending/JPA_PLAN.md).

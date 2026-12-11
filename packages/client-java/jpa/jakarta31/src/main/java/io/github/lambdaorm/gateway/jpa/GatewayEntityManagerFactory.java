@@ -5,6 +5,8 @@ import static io.github.lambdaorm.gateway.jpa.adapter.JakartaErrors.call;
 import io.github.lambdaorm.gateway.GatewayClient;
 import io.github.lambdaorm.gateway.jpa.adapter.Bootstrap;
 import io.github.lambdaorm.gateway.jpa.adapter.GatewayMetamodel;
+import io.github.lambdaorm.gateway.jpa.adapter.GatewayQuery;
+import io.github.lambdaorm.gateway.jpa.adapter.NamedQueryRegistry;
 import io.github.lambdaorm.gateway.jpa.adapter.Unsupported;
 import io.github.lambdaorm.gateway.jpa.core.application.SessionFactory;
 import jakarta.persistence.Cache;
@@ -13,6 +15,7 @@ import jakarta.persistence.EntityManager;
 import jakarta.persistence.EntityManagerFactory;
 import jakarta.persistence.PersistenceException;
 import jakarta.persistence.PersistenceUnitUtil;
+import jakarta.persistence.LockModeType;
 import jakarta.persistence.Query;
 import jakarta.persistence.SynchronizationType;
 import jakarta.persistence.criteria.CriteriaBuilder;
@@ -129,7 +132,15 @@ public final class GatewayEntityManagerFactory implements EntityManagerFactory {
 
 	@Override
 	public void addNamedQuery(String name, Query query) {
-		throw Unsupported.notYet("@NamedQuery");
+		check();
+		GatewayQuery<?> q = query.unwrap(GatewayQuery.class);
+		LockModeType lock = null;
+		try {
+			lock = q.getLockMode() == LockModeType.NONE ? null : q.getLockMode();
+		} catch (IllegalStateException e) {
+			// a query of values: no lock mode
+		}
+		unit.named().add(new NamedQueryRegistry.Named(name, q.text(), Map.copyOf(q.getHints()), lock, null));
 	}
 
 	@Override

@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- JPQL: a parser of its own and a planner to the queries of λORM; `createQuery`, `@NamedQuery` (checked when the
+  factory is created), `TypedQuery`, `Tuple`, `NEW`, pages, `executeUpdate`, the hints of the view and the stage.
+
 - The fields and the constructor of the entities by method handles (a private lookup in the class), not by
   `Field.get`/`set`: faster, and what the module system expects. On the module path the packages of the entities are
   open to `io.github.lambdaorm.gateway.jpa.core` (the module that reads them); a final field still works.

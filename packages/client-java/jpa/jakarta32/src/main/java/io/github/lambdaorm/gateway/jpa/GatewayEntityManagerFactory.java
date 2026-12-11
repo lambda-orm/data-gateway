@@ -5,6 +5,8 @@ import static io.github.lambdaorm.gateway.jpa.adapter.JakartaErrors.call;
 import io.github.lambdaorm.gateway.GatewayClient;
 import io.github.lambdaorm.gateway.jpa.adapter.Bootstrap;
 import io.github.lambdaorm.gateway.jpa.adapter.GatewayMetamodel;
+import io.github.lambdaorm.gateway.jpa.adapter.GatewayQuery;
+import io.github.lambdaorm.gateway.jpa.adapter.NamedQueryRegistry;
 import io.github.lambdaorm.gateway.jpa.adapter.Unsupported;
 import io.github.lambdaorm.gateway.jpa.core.application.SessionFactory;
 import jakarta.persistence.Cache;
@@ -15,6 +17,7 @@ import jakarta.persistence.EntityTransaction;
 import jakarta.persistence.PersistenceException;
 import jakarta.persistence.PersistenceUnitTransactionType;
 import jakarta.persistence.PersistenceUnitUtil;
+import jakarta.persistence.LockModeType;
 import jakarta.persistence.Query;
 import jakarta.persistence.SchemaManager;
 import jakarta.persistence.SynchronizationType;
@@ -124,7 +127,31 @@ public final class GatewayEntityManagerFactory implements EntityManagerFactory {
 
 	@Override
 	public <R> Map<String, TypedQueryReference<R>> getNamedQueries(Class<R> resultType) {
-		return Map.of();
+		Map<String, TypedQueryReference<R>> refs = new java.util.LinkedHashMap<>();
+		for (NamedQueryRegistry.Named n : unit.named().all()) {
+			Class<?> type = n.resultClass() != null ? n.resultClass() : Object.class;
+			if (!resultType.isAssignableFrom(type) && resultType != Object.class) continue;
+			refs.put(n.name(), new Reference<>(n.name(), resultType, n.hints()));
+		}
+		return refs;
+	}
+
+	/** A reference of a named query (3.2) */
+	private record Reference<R>(String name, Class<R> type, Map<String, Object> hints) implements TypedQueryReference<R> {
+		@Override
+		public String getName() {
+			return name;
+		}
+
+		@Override
+		public Class<? extends R> getResultType() {
+			return type;
+		}
+
+		@Override
+		public Map<String, Object> getHints() {
+			return hints;
+		}
 	}
 
 	@Override
@@ -230,7 +257,15 @@ public final class GatewayEntityManagerFactory implements EntityManagerFactory {
 
 	@Override
 	public void addNamedQuery(String name, Query query) {
-		throw Unsupported.notYet("@NamedQuery");
+		check();
+		GatewayQuery<?> q = query.unwrap(GatewayQuery.class);
+		LockModeType lock = null;
+		try {
+			lock = q.getLockMode() == LockModeType.NONE ? null : q.getLockMode();
+		} catch (IllegalStateException e) {
+			// a query of values: no lock mode
+		}
+		unit.named().add(new NamedQueryRegistry.Named(name, q.text(), Map.copyOf(q.getHints()), lock, null));
 	}
 
 	@Override

@@ -36,6 +36,8 @@ public final class Main {
 		Basics.run(emf, client);
 		System.out.println("== the mapping");
 		Mapping.run(emf, client);
+		System.out.println("== the queries");
+		Queries.run(emf, client);
 		if (emf.isOpen()) emf.close();
 		System.out.println(failed == 0 ? "ALL OK" : failed + " FAILED");
 		System.exit(failed == 0 ? 0 : 1);

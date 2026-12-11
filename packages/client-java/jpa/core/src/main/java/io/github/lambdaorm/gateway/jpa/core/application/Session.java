@@ -356,7 +356,22 @@ public final class Session {
 	 * @return the entities (managed), or the values of each row (a value, an Object[], an instance of NEW)
 	 */
 	public List<Object> select(QueryPlan plan, Map<String, Object> parameters, int first, int max) {
+		return select(plan, parameters, first, max, null);
+	}
+
+	/**
+	 * Runs a SELECT of JPQL in a stage and a view of its own (the hints of a query).
+	 *
+	 * @param plan the plan
+	 * @param parameters the values of its parameters
+	 * @param first the first result
+	 * @param max the most results, or -1
+	 * @param in its stage and view (a null in them: those of the session), or null
+	 * @return what it gives
+	 */
+	public List<Object> select(QueryPlan plan, Map<String, Object> parameters, int first, int max, Scope in) {
 		check();
+		Scope scope = in == null ? this.scope : new Scope(in.stage() != null ? in.stage() : this.scope.stage(), in.view() != null ? in.view() : this.scope.view());
 		if (plan.kind() != QueryPlan.Kind.ENTITIES && plan.kind() != QueryPlan.Kind.SCALARS) {
 			throw new PersistenceError(Kind.STATE, "an UPDATE or a DELETE runs with executeUpdate");
 		}
@@ -405,8 +420,8 @@ public final class Session {
 	}
 
 	/**
-	 * Runs an UPDATE or a DELETE of JPQL: on the source, now (not in the script of the commit); the managed entities of
-	 * its type without changes are detached (their rows may have changed).
+	 * Runs an UPDATE or a DELETE of JPQL: on the source, now (not in the script of the commit); the persistence context
+	 * doesn't follow it (as the specification says: the entities it changed are refreshed by the application).
 	 *
 	 * @param plan the plan
 	 * @param parameters the values of its parameters
@@ -417,10 +432,7 @@ public final class Session {
 		if (plan.kind() != QueryPlan.Kind.UPDATE && plan.kind() != QueryPlan.Kind.DELETE) throw new PersistenceError(Kind.STATE, "a SELECT runs with getResultList");
 		if (!active) throw new PersistenceError(Kind.TRANSACTION_REQUIRED, "executeUpdate needs a transaction");
 		JsonNode result = read(plan.statement(), data(plan, parameters), scope);
-		Map<Managed, Map<String, Object>> parents = context.parents();
-		for (Managed m : context.all()) {
-			if (m.state == State.MANAGED && plan.root().type().isInstance(m.entity) && !context.changed(m, parents)) context.evict(m);
-		}
+		// as the specification says: the persistence context doesn't follow it (refresh what it changed)
 		return result == null ? 0 : result.asInt();
 	}
 

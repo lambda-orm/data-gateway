@@ -557,8 +557,8 @@ final class JpqlPlanner {
 			Text t = expr(e, null);
 			String key = "c" + k;
 			map.add(key + ": " + t.text());
-			columns.add(new Column(key, t.type(), t.java(), null));
-			Jpql.Item item = k < s.items().size() ? s.items().get(k) : null;
+			Jpql.Item item = constructor == null && k < s.items().size() ? s.items().get(k) : null;
+			columns.add(new Column(key, t.type(), t.java(), null, item == null ? null : item.alias()));
 			if (constructor == null && item != null && item.alias() != null) itemAliases.put(item.alias(), t);
 		}
 		for (int k = 0; k < s.groupBy().size(); k++) {

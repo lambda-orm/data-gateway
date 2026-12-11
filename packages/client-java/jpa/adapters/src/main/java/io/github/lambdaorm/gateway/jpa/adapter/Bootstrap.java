@@ -42,7 +42,7 @@ public final class Bootstrap {
 	 * @param ownsClient the factory closes the connection
 	 * @param properties its properties, without the credentials
 	 */
-	public record Unit(SessionFactory sessions, GatewayClient client, boolean ownsClient, Map<String, Object> properties) {
+	public record Unit(SessionFactory sessions, GatewayClient client, boolean ownsClient, Map<String, Object> properties, NamedQueryRegistry named) {
 		/**
 		 * @param metamodel the Metamodel to give: a new one of this class (the one of 3.1), or of its subclass (3.2)
 		 * @return it, with the static metamodel of the classes filled
@@ -106,7 +106,7 @@ public final class Bootstrap {
 			properties.remove(CLIENT);
 			properties.remove(API_KEY);
 			properties.remove(TOKEN);
-			return new Unit(sessions, client, owns, properties);
+			return new Unit(sessions, client, owns, properties, new NamedQueryRegistry(classes, sessions));
 		} catch (RuntimeException e) {
 			if (owns) client.close();
 			throw e;

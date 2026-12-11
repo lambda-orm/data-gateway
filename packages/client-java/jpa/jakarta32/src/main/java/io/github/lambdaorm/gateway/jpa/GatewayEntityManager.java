@@ -4,6 +4,7 @@ import static io.github.lambdaorm.gateway.jpa.adapter.JakartaErrors.call;
 import static io.github.lambdaorm.gateway.jpa.adapter.JakartaErrors.run;
 
 import io.github.lambdaorm.gateway.GatewayClient;
+import io.github.lambdaorm.gateway.jpa.adapter.NamedQueryRegistry;
 import io.github.lambdaorm.gateway.jpa.adapter.Unsupported;
 import io.github.lambdaorm.gateway.jpa.core.application.Session;
 import jakarta.persistence.CacheRetrieveMode;
@@ -350,7 +351,8 @@ public final class GatewayEntityManager implements EntityManager {
 
 	@Override
 	public Query createQuery(String qlString) {
-		throw Unsupported.notYet("JPQL");
+		check();
+		return new GatewayQuery32<Object>(session, qlString, null);
 	}
 
 	@Override
@@ -370,7 +372,8 @@ public final class GatewayEntityManager implements EntityManager {
 
 	@Override
 	public <T> TypedQuery<T> createQuery(String qlString, Class<T> resultClass) {
-		throw Unsupported.notYet("JPQL");
+		check();
+		return new GatewayQuery32<>(session, qlString, resultClass);
 	}
 
 	@Override
@@ -380,17 +383,23 @@ public final class GatewayEntityManager implements EntityManager {
 
 	@Override
 	public <T> TypedQuery<T> createQuery(TypedQueryReference<T> reference) {
-		throw Unsupported.notYet("@NamedQuery");
+		@SuppressWarnings("unchecked")
+		Class<T> type = (Class<T>) reference.getResultType();
+		return createNamedQuery(reference.getName(), type);
 	}
 
 	@Override
 	public Query createNamedQuery(String name) {
-		throw Unsupported.notYet("@NamedQuery");
+		check();
+		NamedQueryRegistry.Named named = factory.unit().named().get(name);
+		return NamedQueryRegistry.apply(new GatewayQuery32<Object>(session, named.query(), null), named);
 	}
 
 	@Override
 	public <T> TypedQuery<T> createNamedQuery(String name, Class<T> resultClass) {
-		throw Unsupported.notYet("@NamedQuery");
+		check();
+		NamedQueryRegistry.Named named = factory.unit().named().get(name);
+		return NamedQueryRegistry.apply(new GatewayQuery32<>(session, named.query(), resultClass), named);
 	}
 
 	@Override
@@ -444,6 +453,11 @@ public final class GatewayEntityManager implements EntityManager {
 	@Override
 	public void close() {
 		run(session::close);
+	}
+
+	/** An operation of an EntityManager closed: IllegalStateException */
+	private void check() {
+		if (!session.isOpen()) throw new IllegalStateException("the EntityManager is closed");
 	}
 
 	@Override

@@ -63,7 +63,8 @@ public record QueryPlan(Kind kind, EntityType root, String statement, String fil
 	 * @param java the class it is read as when it is not an attribute (Long for COUNT, Double for AVG…), or null (as
 	 *     JSON gives it)
 	 * @param entity the entity it is (a variable of a joined entity), or null
+	 * @param alias its alias in the statement ({@code AS n}), or null
 	 */
-	public record Column(String key, ValueType type, Class<?> java, EntityType entity) {
+	public record Column(String key, ValueType type, Class<?> java, EntityType entity, String alias) {
 	}
 }
