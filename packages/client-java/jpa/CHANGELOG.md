@@ -35,6 +35,8 @@
   domain of the view, from the gateway).
 - `refresh` with a cascade REFRESH both ways reads each entity once (it went round forever), and in a cascade only the
   entities read; what an insert gives (the defaults of the schema) fills what the entity left null.
+- Checks at the start: the rules of JPA (errors and warnings) and the types and nullability against the domain of λORM
+  (warnings, by `System.Logger`).
 - The script of the commit ends with `result = [...]; result` (a line that starts with `[` after an `if` is read as an
   index).
 - The Metamodel (`getMetamodel()`): entities, mapped superclasses, embeddables and their attributes, one

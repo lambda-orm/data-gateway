@@ -16,6 +16,7 @@ import java.util.Map;
  */
 public final class EntityModel {
 	private final Map<Class<?>, EntityType> byType = new LinkedHashMap<>();
+	private final List<String> warnings = new ArrayList<>();
 
 	private EntityModel() {
 	}
@@ -77,6 +78,7 @@ public final class EntityModel {
 				}
 			}
 		}
+		check(model, sorted, entities);
 		if (!errors.isEmpty()) {
 			throw new PersistenceError(PersistenceError.Kind.MODEL, "the entity classes are not the domain of the gateway:\n  " + String.join("\n  ", errors));
 		}
@@ -106,6 +108,47 @@ public final class EntityModel {
 			throw new PersistenceError(PersistenceError.Kind.ARGUMENT, (type == null ? "null" : type.getName()) + " is not an entity of the persistence unit");
 		}
 		return entity;
+	}
+
+	/** @return what the checks found that is not an error: rules of JPA, types and nullability (§3.4) */
+	public List<String> warnings() {
+		return Collections.unmodifiableList(warnings);
+	}
+
+	/**
+	 * The warnings: the rules of JPA this provider doesn't need (final, the constructor, equals of the id), the types of
+	 * the fields against those of the properties of λORM, a primitive on a property that may be null.
+	 */
+	private static void check(EntityModel model, List<EntityDescriptor> descriptors, Map<String, DomainEntity> entities) {
+		for (EntityDescriptor d : descriptors) {
+			EntityType type = model.byType.get(d.type());
+			if (type == null) continue;
+			Checks.rules(type, d.constructor(), model.warnings);
+		}
+		for (EntityType type : model.byType.values()) {
+			List<String> homes = new ArrayList<>();
+			homes.add(type.name());
+			for (EntityType.Part part : type.parts()) homes.add(part.entity());
+			for (Attribute a : type.attributes()) {
+				// an inherited attribute is checked on the class that declares it
+				if (type.superType() != null && type.superType().attributes().contains(a)) continue;
+				DomainEntity.DomainProperty property = null;
+				for (String home : homes) {
+					DomainEntity e = entities.get(home);
+					if (e != null && e.properties().containsKey(a.name())) property = e.properties().get(a.name());
+				}
+				if (property == null) continue;
+				String at = a.root().field().getDeclaringClass().getName() + "." + a.fieldPath();
+				if (!Checks.compatible(property.type(), a.value())) {
+					Class<?> java = a.value().converter() != null ? a.value().converter().sourceType() : a.value().type();
+					model.warnings.add(at + ": a " + java.getSimpleName() + " on the property " + a.name() + " of λORM, of type "
+						+ (property.type() == null ? "string" : property.type()));
+				}
+				if (a.field().getType().isPrimitive() && !property.required() && !type.ids().contains(a) && a != type.version()) {
+					model.warnings.add(at + ": a " + a.field().getType() + " on the property " + a.name() + " that may be null (a null is read as its zero)");
+				}
+			}
+		}
 	}
 
 	private static int depth(Class<?> type) {
@@ -372,7 +415,12 @@ public final class EntityModel {
 				errors.add(root + ": SINGLE_TABLE: the classes share the entity " + root.name() + ": @DiscriminatorColumn(name = \"…\") names the property that says the class");
 			}
 			for (EntityType t : root.subtree()) {
-				if (t.discriminatorValue() != null) root.register(t.discriminatorValue(), t);
+				if (t.discriminatorValue() == null) continue;
+				EntityType other = root.byDiscriminator(t.discriminatorValue());
+				if (other != null && other != t) {
+					errors.add(t + ": the value of the discriminator " + t.discriminatorValue() + " is the one of " + other + " too (@DiscriminatorValue)");
+				}
+				root.register(t.discriminatorValue(), t);
 			}
 		}
 	}
@@ -405,6 +453,17 @@ public final class EntityModel {
 				: ": several entities of links between " + a.name() + " and " + b.name() + " (" + String.join(", ", candidates.stream().map(DomainEntity::name).toList())
 					+ "): @JoinTable(name = \"…\") names one"));
 			return;
+		}
+		if (r.mappedBy() != null) {
+			Relation owner = null;
+			for (Relation x : b.relations()) {
+				if (x.toString().endsWith("." + r.mappedBy()) || x.name().equals(r.mappedBy())) owner = x;
+			}
+			if (owner == null || !owner.manyToMany() || owner.mappedBy() != null || !owner.targetType().isAssignableFrom(a.type())) {
+				errors.add(at + "(mappedBy = \"" + r.mappedBy() + "\"): " + b.type().getSimpleName()
+					+ " has no @ManyToMany " + r.mappedBy() + " of " + a.type().getSimpleName() + " that owns the link (without mappedBy)");
+				return;
+			}
 		}
 		DomainEntity e = candidates.get(0);
 		List<DomainRelation> toA = toOne(e, a.name());

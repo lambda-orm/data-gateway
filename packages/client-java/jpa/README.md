@@ -184,6 +184,12 @@ What the provider maps (field access):
   writes their defaults). The role of the view needs the action `script` (the commit) in the configuration of the
   gateway: `authorization.roles: { public.writer: { actions: [script] } }`.
 
+- **Checks at the start**, all together: errors (a `PersistenceException` with the list) for what can't work — the
+  domain of λORM, the ids, a `mappedBy` without its owner, a discriminator value twice, two strategies in a hierarchy,
+  a converter of another type; warnings (`System.Logger` `io.github.lambdaorm.gateway.jpa`) for what may — a final
+  class or method, a constructor that is not public nor protected, a class of the id without `equals`/`hashCode`, a
+  type of Java that doesn't fit the type of the property of λORM, a primitive on a property that may be null.
+
 Not yet: `@MapsId`, property access (both in the technical debt), CDI for the listeners, `orm.xml`.
 
 ## The EntityManager

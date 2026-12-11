@@ -141,7 +141,14 @@ public final class JakartaAnnotations implements EntityMetadata {
 		String inheritance = null;
 		String column = null;
 		for (Class<?> c = type; c != null && c != Object.class; c = c.getSuperclass()) {
-			if (inheritance == null && c.isAnnotationPresent(Inheritance.class)) inheritance = c.getAnnotation(Inheritance.class).strategy().name();
+			if (c.isAnnotationPresent(Inheritance.class)) {
+				String strategy = c.getAnnotation(Inheritance.class).strategy().name();
+				// one strategy per hierarchy: the one of its root
+				if (inheritance != null && !inheritance.equals(strategy)) {
+					problems.add("@Inheritance(" + inheritance + ") in a hierarchy of " + strategy + " (" + c.getSimpleName() + "): one strategy per hierarchy");
+				}
+				inheritance = strategy;
+			}
 			if (column == null && c.isAnnotationPresent(DiscriminatorColumn.class)) column = c.getAnnotation(DiscriminatorColumn.class).name();
 		}
 		DiscriminatorValue value = type.getAnnotation(DiscriminatorValue.class);
@@ -252,7 +259,11 @@ public final class JakartaAnnotations implements EntityMetadata {
 		}
 		if (converter == null) return new ValueType(type, ordinal, null);
 		try {
-			return new ValueType(type, false, JakartaConverter.of(converter));
+			JakartaConverter c = JakartaConverter.of(converter);
+			if (!c.entityType().isAssignableFrom(boxed(type))) {
+				problems.add(at + "the converter " + converter.getSimpleName() + " is of " + c.entityType().getSimpleName() + ", not of " + type.getSimpleName());
+			}
+			return new ValueType(type, false, c);
 		} catch (IllegalArgumentException e) {
 			problems.add(at + e.getMessage());
 			return new ValueType(type, ordinal, null);

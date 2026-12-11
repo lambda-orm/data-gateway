@@ -47,6 +47,8 @@ public final class SessionFactory {
 		List<EntityDescriptor> descriptors = new ArrayList<>();
 		for (Class<?> type : classes) descriptors.add(metadata.describe(type));
 		EntityModel model = EntityModel.of(descriptors, gateway.entities());
+		System.Logger log = System.getLogger("io.github.lambdaorm.gateway.jpa");
+		for (String warning : model.warnings()) log.log(System.Logger.Level.WARNING, warning);
 		for (io.github.lambdaorm.gateway.jpa.core.domain.EntityType t : model.entities()) t.callbacks(metadata.callbacks(t.type()));
 		return new SessionFactory(gateway, model, scope == null ? Scope.none() : scope);
 	}
