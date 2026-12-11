@@ -25,7 +25,8 @@ import org.junit.jupiter.api.Test;
 
 /**
  * Property access: the annotations of a getter, the attribute read and written by its getter and setter (their logic
- * runs); its name and type by the field of its name. Field access with a getter of @Access(PROPERTY) too.
+ * runs); its name and type by its getter, with a field of its name or without one. Field access with a getter of
+ * {@code @Access(PROPERTY)} too.
  */
 class PropertyAccessTest {
 	@Embeddable
@@ -56,6 +57,7 @@ class PropertyAccessTest {
 		private String owner;
 		private Amount balance;
 		private List<Movement> movements = new ArrayList<>();
+		private String nick;
 		int reads;
 
 		@Id
@@ -99,6 +101,15 @@ class PropertyAccessTest {
 		@Transient
 		public String getLabel() {
 			return owner + "!";
+		}
+
+		/** A property without a field of its name: its name and type are those of its getter */
+		public String getNickname() {
+			return nick;
+		}
+
+		public void setNickname(String nickname) {
+			this.nick = nickname;
 		}
 	}
 
@@ -148,6 +159,15 @@ class PropertyAccessTest {
 		assertEquals("Ada", owner.get(a));
 		assertEquals(1, a.reads);
 		assertTrue(account.attributes().stream().anyMatch(x -> x.name().equals("balanceCents")));
+		Attribute nickname = account.attributes().stream().filter(x -> x.name().equals("nickname")).findFirst().orElseThrow();
+		nickname.set(a, com.fasterxml.jackson.databind.node.TextNode.valueOf("ada"));
+		assertEquals("ada", a.nick);
+		// the Metamodel: the attributes of the properties, their member the getter
+		var metamodel = new GatewayMetamodel(model);
+		var nick = metamodel.entity(Account.class).getAttribute("nickname");
+		assertEquals(String.class, nick.getJavaType());
+		assertEquals("getNickname", nick.getJavaMember().getName());
+		assertFalse(metamodel.entity(Account.class).getAttributes().stream().anyMatch(x -> x.getName().equals("nick")));
 		EntityType movement = model.get(Movement.class);
 		Attribute upper = movement.attributes().stream().filter(x -> x.name().equals("upper")).findFirst().orElseThrow();
 		Movement m = new Movement();

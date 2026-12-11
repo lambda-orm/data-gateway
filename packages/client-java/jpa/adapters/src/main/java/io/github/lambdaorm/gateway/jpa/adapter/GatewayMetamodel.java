@@ -1,6 +1,7 @@
 package io.github.lambdaorm.gateway.jpa.adapter;
 
 import io.github.lambdaorm.gateway.jpa.core.domain.EntityModel;
+import io.github.lambdaorm.gateway.jpa.core.domain.JavaMember;
 import jakarta.persistence.Basic;
 import jakarta.persistence.ElementCollection;
 import jakarta.persistence.Embeddable;
@@ -14,7 +15,6 @@ import jakarta.persistence.ManyToOne;
 import jakarta.persistence.MappedSuperclass;
 import jakarta.persistence.OneToMany;
 import jakarta.persistence.OneToOne;
-import jakarta.persistence.Transient;
 import jakarta.persistence.Version;
 import jakarta.persistence.metamodel.Attribute;
 import jakarta.persistence.metamodel.BasicType;
@@ -87,11 +87,8 @@ public class GatewayMetamodel implements Metamodel {
 			&& (superclass.isAnnotationPresent(Entity.class) || superclass.isAnnotationPresent(MappedSuperclass.class))) {
 			i.supertype = (Identifiable<?>) managed(superclass);
 		}
-		for (Field f : type.getDeclaredFields()) {
-			int mod = f.getModifiers();
-			if (Modifier.isStatic(mod) || Modifier.isTransient(mod) || f.isSynthetic() || f.isAnnotationPresent(Transient.class)) continue;
-			m.declare(attribute(m, f));
-		}
+		// its fields, or its properties (property access)
+		for (JavaMember f : JakartaAnnotations.declared(type)) m.declare(attribute(m, f));
 		return m;
 	}
 
@@ -101,7 +98,7 @@ public class GatewayMetamodel implements Metamodel {
 	}
 
 	@SuppressWarnings({ "unchecked", "rawtypes" })
-	private Attr<?, ?> attribute(Managed<?> owner, Field f) {
+	private Attr<?, ?> attribute(Managed<?> owner, JavaMember f) {
 		Class<?> type = f.getType();
 		if (f.isAnnotationPresent(OneToMany.class) || f.isAnnotationPresent(ManyToMany.class) || f.isAnnotationPresent(ElementCollection.class)) {
 			Attribute.PersistentAttributeType kind = f.isAnnotationPresent(OneToMany.class) ? Attribute.PersistentAttributeType.ONE_TO_MANY
@@ -139,7 +136,7 @@ public class GatewayMetamodel implements Metamodel {
 		return new Singular(owner, f, kind, id, f.isAnnotationPresent(Version.class), optional);
 	}
 
-	private static Class<?> argument(Field f, int i) {
+	private static Class<?> argument(JavaMember f, int i) {
 		if (f.getGenericType() instanceof ParameterizedType p && p.getActualTypeArguments().length > i
 			&& p.getActualTypeArguments()[i] instanceof Class<?> c) {
 			return c;
@@ -673,14 +670,14 @@ public class GatewayMetamodel implements Metamodel {
 
 	// ---- the attributes
 
-	/** An attribute: a field of a managed type */
+	/** An attribute: a field or a property of a managed type */
 	abstract static class Attr<X, Y> implements Attribute<X, Y> {
 		final Managed<X> owner;
-		final Field field;
+		final JavaMember field;
 		final PersistentAttributeType kind;
 
 		@SuppressWarnings("unchecked")
-		Attr(Managed<?> owner, Field field, PersistentAttributeType kind) {
+		Attr(Managed<?> owner, JavaMember field, PersistentAttributeType kind) {
 			this.owner = (Managed<X>) owner;
 			this.field = field;
 			this.kind = kind;
@@ -705,7 +702,7 @@ public class GatewayMetamodel implements Metamodel {
 
 		@Override
 		public Member getJavaMember() {
-			return field;
+			return field.member();
 		}
 
 		@Override
@@ -727,7 +724,7 @@ public class GatewayMetamodel implements Metamodel {
 		private final boolean optional;
 		private Type<T> type;
 
-		Singular(Managed<?> owner, Field field, PersistentAttributeType kind, boolean id, boolean version, boolean optional) {
+		Singular(Managed<?> owner, JavaMember field, PersistentAttributeType kind, boolean id, boolean version, boolean optional) {
 			super(owner, field, kind);
 			this.id = id;
 			this.version = version;
@@ -788,7 +785,7 @@ public class GatewayMetamodel implements Metamodel {
 		private Type<E> elementType;
 
 		@SuppressWarnings("unchecked")
-		Plural(Managed<?> owner, Field field, PersistentAttributeType kind, Class<?> element) {
+		Plural(Managed<?> owner, JavaMember field, PersistentAttributeType kind, Class<?> element) {
 			super(owner, field, kind);
 			this.element = (Class<E>) element;
 		}
@@ -827,7 +824,7 @@ public class GatewayMetamodel implements Metamodel {
 	}
 
 	static final class CollectionAttr<X, E> extends Plural<X, Collection<E>, E> implements CollectionAttribute<X, E> {
-		CollectionAttr(Managed<?> owner, Field field, PersistentAttributeType kind, Class<?> element) {
+		CollectionAttr(Managed<?> owner, JavaMember field, PersistentAttributeType kind, Class<?> element) {
 			super(owner, field, kind, element);
 		}
 
@@ -838,7 +835,7 @@ public class GatewayMetamodel implements Metamodel {
 	}
 
 	static final class SetAttr<X, E> extends Plural<X, Set<E>, E> implements SetAttribute<X, E> {
-		SetAttr(Managed<?> owner, Field field, PersistentAttributeType kind, Class<?> element) {
+		SetAttr(Managed<?> owner, JavaMember field, PersistentAttributeType kind, Class<?> element) {
 			super(owner, field, kind, element);
 		}
 
@@ -849,7 +846,7 @@ public class GatewayMetamodel implements Metamodel {
 	}
 
 	static final class ListAttr<X, E> extends Plural<X, List<E>, E> implements ListAttribute<X, E> {
-		ListAttr(Managed<?> owner, Field field, PersistentAttributeType kind, Class<?> element) {
+		ListAttr(Managed<?> owner, JavaMember field, PersistentAttributeType kind, Class<?> element) {
 			super(owner, field, kind, element);
 		}
 
@@ -863,7 +860,7 @@ public class GatewayMetamodel implements Metamodel {
 		private final Class<K> key;
 
 		@SuppressWarnings("unchecked")
-		MapAttr(Managed<?> owner, Field field, PersistentAttributeType kind, Class<?> element, Class<?> key) {
+		MapAttr(Managed<?> owner, JavaMember field, PersistentAttributeType kind, Class<?> element, Class<?> key) {
 			super(owner, field, kind, element);
 			this.key = (Class<K>) key;
 		}

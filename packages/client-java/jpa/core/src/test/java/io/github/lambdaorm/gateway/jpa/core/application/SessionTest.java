@@ -16,6 +16,7 @@ import io.github.lambdaorm.gateway.jpa.core.domain.Cascade;
 import io.github.lambdaorm.gateway.jpa.core.domain.DomainEntity;
 import io.github.lambdaorm.gateway.jpa.core.domain.EntityDescriptor;
 import io.github.lambdaorm.gateway.jpa.core.domain.FieldDescriptor;
+import io.github.lambdaorm.gateway.jpa.core.domain.JavaMember;
 import io.github.lambdaorm.gateway.jpa.core.domain.PersistenceError;
 import io.github.lambdaorm.gateway.jpa.core.domain.Scope;
 import io.github.lambdaorm.gateway.jpa.core.domain.ValueType;
@@ -120,16 +121,16 @@ class SessionTest {
 
 	static FieldDescriptor id(Class<?> type, String name, boolean generated) {
 		Field f = field(type, name);
-		return FieldDescriptor.id(f, name, generated ? "IDENTITY" : null, ValueType.of(f.getType()));
+		return FieldDescriptor.id(JavaMember.of(f), name, generated ? "IDENTITY" : null, ValueType.of(f.getType()));
 	}
 
 	static FieldDescriptor basic(Class<?> type, String name) {
 		Field f = field(type, name);
-		return FieldDescriptor.basic(f, name, ValueType.of(f.getType()));
+		return FieldDescriptor.basic(JavaMember.of(f), name, ValueType.of(f.getType()));
 	}
 
 	static FieldDescriptor relation(Class<?> type, String name, boolean many, Class<?> target, boolean eager, Set<Cascade> cascade, boolean orphans) {
-		return FieldDescriptor.relation(field(type, name), name, many, target, eager, cascade, orphans);
+		return FieldDescriptor.relation(JavaMember.of(field(type, name)), name, many, target, eager, cascade, orphans);
 	}
 
 	/** The metadata of the classes of the test, as an adapter would read them */

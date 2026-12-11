@@ -1,7 +1,6 @@
 package io.github.lambdaorm.gateway.jpa.core.domain;
 
 import com.fasterxml.jackson.databind.JsonNode;
-import java.lang.reflect.Field;
 import java.util.List;
 
 /**
@@ -44,7 +43,7 @@ public final class Attribute {
 	}
 
 	/** @return the field of the value (the last of the path) */
-	public Field field() {
+	public JavaMember field() {
 		return path.get(path.size() - 1).field();
 	}
 
@@ -135,7 +134,7 @@ public final class Attribute {
 
 	@Override
 	public String toString() {
-		Field f = root().field();
+		JavaMember f = root().field();
 		return f.getDeclaringClass().getSimpleName() + "." + f.getName() + (embedded() ? "…" + field().getName() : "") + " (" + name + ")";
 	}
 }

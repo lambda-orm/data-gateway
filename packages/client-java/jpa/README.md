@@ -194,7 +194,8 @@ What the provider maps (field access):
 
 **Property access** (the annotations on the getters: the access of the class where its `@Id` is, or `@Access`; a getter
 with `@Access(PROPERTY)` in a class of field access): an attribute is read and written by its getter and setter (their
-logic runs), its name and type by the field of its name. Not yet: `@MapsId` (in the technical debt), CDI for the
+logic runs), its name and type by the getter (`getFullName()` is `fullName`, with a field of that name or without one);
+the Metamodel gives its getter as its member. Not yet: `@MapsId` (in the technical debt), CDI for the
 listeners, `orm.xml`.
 
 ## The EntityManager

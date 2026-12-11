@@ -4,6 +4,8 @@
 
 - Property access: the annotations of the getters (`@Id` on a getter, `@Access(PROPERTY)`), the attributes read and
   written by their getters and setters.
+- A property needs no field of its name: its name and type are its getter's; the Metamodel has the attributes of the
+  properties, their member the getter.
 - A class of the unit that is not an entity is left out of the model (as other providers do); the side of `mappedBy` of
   a `@ManyToMany` takes the entity of links its owner names with `@JoinTable`.
 

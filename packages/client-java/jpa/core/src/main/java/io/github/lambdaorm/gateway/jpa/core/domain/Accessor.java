@@ -18,11 +18,11 @@ public final class Accessor {
 	private static final MethodType SETTER = MethodType.methodType(void.class, Object.class, Object.class);
 	private static final MethodType CREATOR = MethodType.methodType(Object.class);
 
-	private final Field field;
+	private final JavaMember field;
 	private final MethodHandle getter;
 	private final MethodHandle setter;
 
-	private Accessor(Field field, MethodHandle getter, MethodHandle setter) {
+	private Accessor(JavaMember field, MethodHandle getter, MethodHandle setter) {
 		this.field = field;
 		this.getter = getter;
 		this.setter = setter;
@@ -34,34 +34,38 @@ public final class Accessor {
 	 * @throws PersistenceError (MODEL) when its package is not open to the provider
 	 */
 	public static Accessor of(Field field) {
+		return of(JavaMember.of(field));
+	}
+
+	/**
+	 * The accessor of a field, or of a property (property access of JPA): read by its getter and written by its setter.
+	 *
+	 * @param member a field or a property of an entity class (not static)
+	 * @return its accessor
+	 * @throws PersistenceError (MODEL) when its package is not open to the provider
+	 */
+	public static Accessor of(JavaMember member) {
+		java.lang.reflect.Method getter = member.getter();
+		if (getter != null) {
+			java.lang.reflect.Method setter = member.setter();
+			try {
+				MethodHandle get = lookup(getter.getDeclaringClass()).unreflect(getter).asType(GETTER);
+				MethodHandle set = setter == null ? null : lookup(setter.getDeclaringClass()).unreflect(setter).asType(SETTER);
+				return new Accessor(member, get, set);
+			} catch (IllegalAccessException | InaccessibleObjectException e) {
+				throw notOpen(getter.getDeclaringClass(), e);
+			}
+		}
+		Field field = member.field();
 		try {
 			MethodHandles.Lookup lookup = lookup(field.getDeclaringClass());
 			// a final field: JPA says it shouldn't be, but it can be written once it is accessible (not static)
 			// the component of a record can't be written: the record is created again (Embeddable)
-			if (field.getDeclaringClass().isRecord()) return new Accessor(field, lookup.unreflectGetter(field).asType(GETTER), null);
+			if (field.getDeclaringClass().isRecord()) return new Accessor(member, lookup.unreflectGetter(field).asType(GETTER), null);
 			if (Modifier.isFinal(field.getModifiers())) field.setAccessible(true);
-			return new Accessor(field, lookup.unreflectGetter(field).asType(GETTER), lookup.unreflectSetter(field).asType(SETTER));
+			return new Accessor(member, lookup.unreflectGetter(field).asType(GETTER), lookup.unreflectSetter(field).asType(SETTER));
 		} catch (IllegalAccessException | InaccessibleObjectException e) {
 			throw notOpen(field.getDeclaringClass(), e);
-		}
-	}
-
-	/**
-	 * The accessor of a property (property access of JPA): read by its getter and written by its setter; its field gives
-	 * its name and type.
-	 *
-	 * @param field the field of the property (its name and type)
-	 * @param getter its getter
-	 * @param setter its setter
-	 * @return the accessor
-	 */
-	public static Accessor of(Field field, java.lang.reflect.Method getter, java.lang.reflect.Method setter) {
-		try {
-			MethodHandle get = lookup(getter.getDeclaringClass()).unreflect(getter).asType(GETTER);
-			MethodHandle set = setter == null ? null : lookup(setter.getDeclaringClass()).unreflect(setter).asType(SETTER);
-			return new Accessor(field, get, set);
-		} catch (IllegalAccessException | InaccessibleObjectException e) {
-			throw notOpen(getter.getDeclaringClass(), e);
 		}
 	}
 
@@ -118,8 +122,8 @@ public final class Accessor {
 			+ type.getPackageName() + " to " + Accessor.class.getModule().getName() + " in module-info.java): " + e.getMessage());
 	}
 
-	/** @return the field */
-	public Field field() {
+	/** @return the field, or the property */
+	public JavaMember field() {
 		return field;
 	}
 
@@ -142,7 +146,7 @@ public final class Accessor {
 	 * @param value its value
 	 */
 	public void set(Object entity, Object value) {
-		if (setter == null) throw new PersistenceError(PersistenceError.Kind.STATE, "the field " + field.getName() + " of a record can't be written");
+		if (setter == null) throw new PersistenceError(PersistenceError.Kind.STATE, "the field " + field.getName() + " can't be written: a component of a record, or a property without a setter");
 		try {
 			setter.invokeExact(entity, value);
 		} catch (ClassCastException e) {

@@ -5,6 +5,7 @@ import io.github.lambdaorm.gateway.jpa.core.application.port.EntityMetadata;
 import io.github.lambdaorm.gateway.jpa.core.domain.Cascade;
 import io.github.lambdaorm.gateway.jpa.core.domain.EntityDescriptor;
 import io.github.lambdaorm.gateway.jpa.core.domain.FieldDescriptor;
+import io.github.lambdaorm.gateway.jpa.core.domain.JavaMember;
 import io.github.lambdaorm.gateway.jpa.core.domain.ValueType;
 import jakarta.persistence.AttributeOverride;
 import jakarta.persistence.AttributeOverrides;
@@ -168,7 +169,7 @@ public final class JakartaAnnotations implements EntityMetadata {
 	/** The persistent fields of a class (an entity, or an embeddable) and its superclasses */
 	private List<FieldDescriptor> fields(Class<?> type, List<String> problems, String in) {
 		List<FieldDescriptor> fields = new ArrayList<>();
-		for (Field f : persistent(type, problems)) {
+		for (JavaMember f : persistent(type)) {
 			String at = in + f.getName() + ": ";
 			if (has(f, ManyToMany.class)) {
 				ManyToMany m = ann(f, ManyToMany.class);
@@ -193,8 +194,6 @@ public final class JakartaAnnotations implements EntityMetadata {
 		List<FieldDescriptor> ordered = new ArrayList<>();
 		for (FieldDescriptor m : fields) {
 			FieldDescriptor d = m.mapped(mapping(m.field(), type));
-			java.lang.reflect.Method[] property = PROPERTIES.get(m.field());
-			if (property != null) d = d.accessed(property[0], property[1]);
 			OrderBy orderBy = ann(d.field(), OrderBy.class);
 			OrderColumn orderColumn = ann(d.field(), OrderColumn.class);
 			if (orderBy == null && orderColumn == null) {
@@ -208,7 +207,7 @@ public final class JakartaAnnotations implements EntityMetadata {
 	}
 
 	/** A collection of values: basic ones (with the value type of the field), or of an embeddable class */
-	private FieldDescriptor elements(Field f, List<String> problems, String at, String in) {
+	private FieldDescriptor elements(JavaMember f, List<String> problems, String at, String in) {
 		ElementCollection ec = ann(f, ElementCollection.class);
 		Class<?> element = ec.targetClass() != void.class ? ec.targetClass() : elementOf(f);
 		if (!Collection.class.isAssignableFrom(f.getType())) problems.add(at + "@ElementCollection needs a List, a Set or a Collection");
@@ -226,7 +225,7 @@ public final class JakartaAnnotations implements EntityMetadata {
 		return FieldDescriptor.elements(f, nameOf(f), element, eager, value(f, element, problems, at), List.of(), overrides);
 	}
 
-	private FieldDescriptor describe(Field f, List<String> problems, String at) {
+	private FieldDescriptor describe(JavaMember f, List<String> problems, String at) {
 		String name = nameOf(f);
 		OneToMany oneToMany = ann(f, OneToMany.class);
 		ManyToOne manyToOne = ann(f, ManyToOne.class);
@@ -253,12 +252,12 @@ public final class JakartaAnnotations implements EntityMetadata {
 	}
 
 	/** Its type, an enum by its ordinal, its converter: its own {@code @Convert}, or one with autoApply for its type */
-	private ValueType value(Field f, List<String> problems, String at) {
+	private ValueType value(JavaMember f, List<String> problems, String at) {
 		return value(f, f.getType(), problems, at);
 	}
 
 	/** The value type of a field whose values are of a type (its own, or the one of the values of its collection) */
-	private ValueType value(Field f, Class<?> type, List<String> problems, String at) {
+	private ValueType value(JavaMember f, Class<?> type, List<String> problems, String at) {
 		Enumerated enumerated = ann(f, Enumerated.class);
 		// an enum by its name unless @Enumerated(ORDINAL): the domain of λORM keeps them as texts
 		boolean ordinal = enumerated != null && enumerated.value() == EnumType.ORDINAL;
@@ -295,7 +294,7 @@ public final class JakartaAnnotations implements EntityMetadata {
 	}
 
 	/** The properties of the fields of an embedded value, by their path: the {@code @Column} of its {@code @AttributeOverride} */
-	private static Map<String, String> overrides(Field f) {
+	private static Map<String, String> overrides(JavaMember f) {
 		Map<String, String> overrides = new LinkedHashMap<>();
 		List<AttributeOverride> all = new ArrayList<>();
 		AttributeOverride one = ann(f, AttributeOverride.class);
@@ -327,29 +326,17 @@ public final class JakartaAnnotations implements EntityMetadata {
 	 * @param field a field
 	 * @return its name in the domain: the one of its {@code @JsonProperty}, or its own
 	 */
-	static String nameOf(Field field) {
+	static String nameOf(JavaMember field) {
 		JsonProperty json = ann(field, JsonProperty.class);
 		return json != null && !json.value().isEmpty() ? json.value() : field.getName();
 	}
 
-	/**
-	 * The getter and setter of the fields of properties (property access of JPA): the annotations of the property are
-	 * those of its getter, and it is read and written by them. By the field of the property (its name and type).
-	 */
-	private static final Map<Field, java.lang.reflect.Method[]> PROPERTIES = new java.util.concurrent.ConcurrentHashMap<>();
-
-	/** The element of a field whose annotations are read: its getter when it is a property, else the field */
-	private static java.lang.reflect.AnnotatedElement source(Field f) {
-		java.lang.reflect.Method[] property = PROPERTIES.get(f);
-		return property != null ? property[0] : f;
+	private static <A extends java.lang.annotation.Annotation> A ann(JavaMember f, Class<A> annotation) {
+		return f.getAnnotation(annotation);
 	}
 
-	private static <A extends java.lang.annotation.Annotation> A ann(Field f, Class<A> annotation) {
-		return source(f).getAnnotation(annotation);
-	}
-
-	private static boolean has(Field f, Class<? extends java.lang.annotation.Annotation> annotation) {
-		return source(f).isAnnotationPresent(annotation);
+	private static boolean has(JavaMember f, Class<? extends java.lang.annotation.Annotation> annotation) {
+		return f.isAnnotationPresent(annotation);
 	}
 
 	/**
@@ -392,39 +379,47 @@ public final class JakartaAnnotations implements EntityMetadata {
 	}
 
 	/**
-	 * The persistent fields of a class and its superclasses: with field access, not static, not transient, not
-	 * {@code @Transient} (and the getters with {@code @Access(PROPERTY)}); with property access, the properties: a getter
-	 * ({@code getX}, {@code isX}) and its setter, not {@code @Transient}, by the field of their name.
+	 * The persistent attributes of a class and its superclasses: with field access, the fields not static, not transient,
+	 * not {@code @Transient} (and the getters with {@code @Access(PROPERTY)}); with property access, the properties: a
+	 * getter ({@code getX}, {@code isX}) and its setter, not {@code @Transient}, with a field of their name or without one.
 	 */
-	private List<Field> persistent(Class<?> type, List<String> problems) {
+	private static List<JavaMember> persistent(Class<?> type) {
 		List<Class<?>> chain = new ArrayList<>();
 		for (Class<?> c = type; c != null && c != Object.class; c = c.getSuperclass()) chain.add(0, c);
-		List<Field> fields = new ArrayList<>();
 		boolean property = propertyAccess(type);
 		java.util.Set<String> seen = new java.util.HashSet<>();
-		for (Class<?> c : chain) {
-			for (java.lang.reflect.Method getter : c.getDeclaredMethods()) {
-				String name = propertyName(getter);
-				if (name == null || getter.isAnnotationPresent(Transient.class)) continue;
-				jakarta.persistence.Access access = getter.getAnnotation(jakarta.persistence.Access.class);
-				boolean wanted = property || access != null && access.value() == jakarta.persistence.AccessType.PROPERTY;
-				if (!wanted || !seen.add(name)) continue;
-				Field field = fieldOf(type, name);
-				if (field == null) {
-					problems.add(name + ": a property needs a field of its name (its type and name are read from it)");
-					continue;
-				}
-				PROPERTIES.put(field, new java.lang.reflect.Method[] { getter, setterOf(type, name, getter.getReturnType()) });
-				fields.add(field);
-			}
-			if (property) continue;
-			for (Field f : c.getDeclaredFields()) {
-				int m = f.getModifiers();
-				if (Modifier.isStatic(m) || Modifier.isTransient(m) || f.isSynthetic() || f.isAnnotationPresent(Transient.class) || seen.contains(f.getName())) continue;
-				fields.add(f);
-			}
+		List<JavaMember> members = new ArrayList<>();
+		for (Class<?> c : chain) members.addAll(declared(c, property, seen));
+		return members;
+	}
+
+	/**
+	 * The persistent attributes a class declares (those of a managed type of the Metamodel).
+	 *
+	 * @param type a class
+	 * @return its attributes, by the access of its hierarchy
+	 */
+	static List<JavaMember> declared(Class<?> type) {
+		return declared(type, propertyAccess(type), new java.util.HashSet<>());
+	}
+
+	private static List<JavaMember> declared(Class<?> c, boolean property, java.util.Set<String> seen) {
+		List<JavaMember> members = new ArrayList<>();
+		for (java.lang.reflect.Method getter : c.getDeclaredMethods()) {
+			String name = propertyName(getter);
+			if (name == null || getter.isAnnotationPresent(Transient.class)) continue;
+			jakarta.persistence.Access access = getter.getAnnotation(jakarta.persistence.Access.class);
+			boolean wanted = property || access != null && access.value() == jakarta.persistence.AccessType.PROPERTY;
+			if (!wanted || !seen.add(name)) continue;
+			members.add(JavaMember.property(name, getter, setterOf(c, name, getter.getReturnType()), fieldOf(c, name)));
 		}
-		return fields;
+		if (property) return members;
+		for (Field f : c.getDeclaredFields()) {
+			int m = f.getModifiers();
+			if (Modifier.isStatic(m) || Modifier.isTransient(m) || f.isSynthetic() || f.isAnnotationPresent(Transient.class) || seen.contains(f.getName())) continue;
+			members.add(JavaMember.of(f));
+		}
+		return members;
 	}
 
 	/** The name of the property of a getter: getX, isX (a boolean), without parameters, not static */
@@ -463,7 +458,7 @@ public final class JakartaAnnotations implements EntityMetadata {
 		return null;
 	}
 
-	private static Class<?> elementOf(Field field) {
+	private static Class<?> elementOf(JavaMember field) {
 		Type generic = field.getGenericType();
 		if (generic instanceof ParameterizedType p && p.getActualTypeArguments().length == 1
 			&& p.getActualTypeArguments()[0] instanceof Class<?> c) {
@@ -493,7 +488,7 @@ public final class JakartaAnnotations implements EntityMetadata {
 	}
 
 	/** How a field is mapped: its {@code @Column}, the columns of its relation, its join or collection table, its sequence */
-	private static io.github.lambdaorm.gateway.jpa.core.domain.FieldMapping mapping(Field f, Class<?> owner) {
+	private static io.github.lambdaorm.gateway.jpa.core.domain.FieldMapping mapping(JavaMember f, Class<?> owner) {
 		Column c = ann(f, Column.class);
 		String column = c == null || c.name().isEmpty() ? null : c.name();
 		int length = c == null ? 255 : c.length();
@@ -535,7 +530,7 @@ public final class JakartaAnnotations implements EntityMetadata {
 	}
 
 	/** The sequence of a generated id: the {@code sequenceName} of the {@code @SequenceGenerator} its {@code @GeneratedValue} names */
-	private static String sequence(Field f, Class<?> owner) {
+	private static String sequence(JavaMember f, Class<?> owner) {
 		GeneratedValue generated = ann(f, GeneratedValue.class);
 		if (generated == null || generated.strategy() != GenerationType.SEQUENCE && generated.strategy() != GenerationType.AUTO) return null;
 		List<SequenceGenerator> all = new ArrayList<>();
