@@ -259,7 +259,10 @@ What is different from a provider on JDBC (the gateway has no interactive transa
   orphans, no links). A relation to one is read with its entity (without proxies it can't wait). Used when its
   EntityManager is closed, or its entity detached: `LazyInitializationException` (a `PersistenceException`).
   `PersistenceUnitUtil.isLoaded` says it, `load` (3.2) reads it.
-- Entity graphs are not there yet: a `JOIN FETCH` reads a relation with its entity.
+- **Entity graphs** (`@NamedEntityGraph`, `createEntityGraph`, `getEntityGraph`, `addNamedEntityGraph`; the methods of
+  `Graph` of 3.2): the hints `jakarta.persistence.fetchgraph` and `loadgraph` of a query or a `find` read their
+  relations (and those of their subgraphs) with the entities, in the same query, as a `JOIN FETCH` (the EAGER ones too:
+  both hints alike). Spring Data's `@EntityGraph` goes this way.
   Native queries are not: the gateway runs no SQL.
 
 The plan: [docs/pending/JPA_PLAN.md](../../../docs/pending/JPA_PLAN.md).

@@ -7,6 +7,7 @@ import io.github.lambdaorm.gateway.GatewayClient;
 import io.github.lambdaorm.gateway.jpa.adapter.Bootstrap;
 import io.github.lambdaorm.gateway.jpa.adapter.GatewayMetamodel;
 import io.github.lambdaorm.gateway.jpa.adapter.GatewayQuery;
+import io.github.lambdaorm.gateway.jpa.adapter.GraphNode;
 import io.github.lambdaorm.gateway.jpa.adapter.NamedQueryRegistry;
 import io.github.lambdaorm.gateway.jpa.adapter.Unsupported;
 import io.github.lambdaorm.gateway.jpa.core.application.SessionFactory;
@@ -160,7 +161,14 @@ public final class GatewayEntityManagerFactory implements EntityManagerFactory {
 
 	@Override
 	public <E> Map<String, EntityGraph<? extends E>> getNamedEntityGraphs(Class<E> entityType) {
-		return Map.of();
+		Map<String, EntityGraph<? extends E>> map = new java.util.LinkedHashMap<>();
+		for (GraphNode<?> g : unit.named().allGraphs()) {
+			if (!entityType.isAssignableFrom(g.getClassType())) continue;
+			@SuppressWarnings("unchecked")
+			EntityGraph<? extends E> e = (EntityGraph<? extends E>) g;
+			map.put(g.getName(), e);
+		}
+		return map;
 	}
 
 	@Override
@@ -282,7 +290,9 @@ public final class GatewayEntityManagerFactory implements EntityManagerFactory {
 
 	@Override
 	public <T> void addNamedEntityGraph(String graphName, EntityGraph<T> entityGraph) {
-		throw Unsupported.notYet("EntityGraph");
+		check();
+		if (!(entityGraph instanceof GraphNode<?> g)) throw new IllegalArgumentException("an entity graph of another provider");
+		unit.named().addGraph(graphName, g);
 	}
 
 	/** There is no second level cache */

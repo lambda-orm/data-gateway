@@ -110,6 +110,16 @@ final class Basics {
 		check(both.get(0).states.size() == 1, "LAZY: read when used");
 		check(emf.getPersistenceUnitUtil().isLoaded(both.get(1), "states") && "Montevideo".equals(both.get(1).states.get(0).name),
 			"LAZY: the states of the other country of the context, read in the same query");
+		EntityManager graphs = emf.createEntityManager();
+		Country graphed = graphs.find(Country.class, "URY", Map.of("jakarta.persistence.fetchgraph", graphs.getEntityGraph("Country.withStates")));
+		check(emf.getPersistenceUnitUtil().isLoaded(graphed, "states"), "an entity graph (@NamedEntityGraph) in find: the states read with the country");
+		EntityManager graphs2 = emf.createEntityManager();
+		jakarta.persistence.EntityGraph<Country> dynamic = graphs2.createEntityGraph(Country.class);
+		dynamic.addAttributeNodes("states");
+		List<Country> queried = graphs2.createQuery("SELECT c FROM Countries c WHERE c.iso3 = 'URY'", Country.class)
+			.setHint("jakarta.persistence.loadgraph", dynamic).getResultList();
+		check(emf.getPersistenceUnitUtil().isLoaded(queried.get(0), "states") && queried.get(0).states.size() == 1,
+			"an entity graph (createEntityGraph) in a query: the states read with the country");
 		EntityManager closed = emf.createEntityManager();
 		Country notRead = closed.find(Country.class, "URY");
 		closed.close();

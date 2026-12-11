@@ -82,7 +82,8 @@ public class GatewayQuery<X> implements TypedQuery<X> {
 	private List<Object> run(int from, int most) {
 		Scope scope = hints.containsKey(VIEW) || hints.containsKey(STAGE)
 			? new Scope(text(hints.get(STAGE)), text(hints.get(VIEW))) : null;
-		List<Object> rows = JakartaErrors.call(() -> session.select(plan, values, from, most, scope));
+		var fetch = GraphNode.fetch(session.factory().entityModel(), hints);
+		List<Object> rows = JakartaErrors.call(() -> session.select(plan, values, from, most, scope, fetch));
 		Boolean increment = Unsupported.lock(lockMode);
 		if (increment != null && plan.kind() == QueryPlan.Kind.ENTITIES) {
 			for (Object e : rows) JakartaErrors.run(() -> session.lock(e, increment));

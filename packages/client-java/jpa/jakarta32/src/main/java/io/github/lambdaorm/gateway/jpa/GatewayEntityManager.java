@@ -5,6 +5,7 @@ import static io.github.lambdaorm.gateway.jpa.adapter.JakartaErrors.run;
 
 import io.github.lambdaorm.gateway.GatewayClient;
 import io.github.lambdaorm.gateway.jpa.adapter.GatewayQuery;
+import io.github.lambdaorm.gateway.jpa.adapter.GraphNode;
 import io.github.lambdaorm.gateway.jpa.adapter.NamedQueryRegistry;
 import io.github.lambdaorm.gateway.jpa.adapter.Unsupported;
 import io.github.lambdaorm.gateway.jpa.adapter.criteria.QueryNode;
@@ -39,6 +40,7 @@ import jakarta.persistence.metamodel.Metamodel;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * The EntityManager of the gateway for Jakarta Persistence 3.2: the adapter of a {@link Session} of the core. Each read is
@@ -97,7 +99,8 @@ public final class GatewayEntityManager implements EntityManager {
 
 	@Override
 	public <T> T find(Class<T> entityClass, Object primaryKey, Map<String, Object> properties) {
-		return find(entityClass, primaryKey);
+		Set<io.github.lambdaorm.gateway.jpa.core.domain.Relation> fetch = GraphNode.fetch(session.factory().entityModel(), properties);
+		return call(() -> session.find(entityClass, primaryKey, fetch));
 	}
 
 	@Override
@@ -133,7 +136,8 @@ public final class GatewayEntityManager implements EntityManager {
 
 	@Override
 	public <T> T find(EntityGraph<T> entityGraph, Object primaryKey, FindOption... options) {
-		throw Unsupported.notYet("EntityGraph");
+		if (!(entityGraph instanceof GraphNode<T> g)) throw new IllegalArgumentException("an entity graph of another provider");
+		return find(g.getClassType(), primaryKey, Map.<String, Object>of("jakarta.persistence.fetchgraph", g));
 	}
 
 	@Override
@@ -503,21 +507,34 @@ public final class GatewayEntityManager implements EntityManager {
 
 	@Override
 	public <T> EntityGraph<T> createEntityGraph(Class<T> rootType) {
-		throw Unsupported.notYet("EntityGraph");
+		check();
+		return new GraphNode<>(null, rootType);
 	}
 
 	@Override
 	public EntityGraph<?> createEntityGraph(String graphName) {
-		throw Unsupported.notYet("EntityGraph");
+		check();
+		GraphNode<?> g = factory.unit().named().graph(graphName);
+		return g == null ? null : g.copy();
 	}
 
 	@Override
 	public EntityGraph<?> getEntityGraph(String graphName) {
-		throw Unsupported.notYet("EntityGraph");
+		check();
+		GraphNode<?> g = factory.unit().named().graph(graphName);
+		if (g == null) throw new IllegalArgumentException("the persistence unit has no entity graph " + graphName);
+		return g;
 	}
 
 	@Override
 	public <T> List<EntityGraph<? super T>> getEntityGraphs(Class<T> entityClass) {
-		throw Unsupported.notYet("EntityGraph");
+		check();
+		List<EntityGraph<? super T>> list = new java.util.ArrayList<>();
+		for (GraphNode<?> g : factory.unit().named().graphs(entityClass)) {
+			@SuppressWarnings("unchecked")
+			EntityGraph<? super T> e = (EntityGraph<? super T>) g;
+			list.add(e);
+		}
+		return list;
 	}
 }

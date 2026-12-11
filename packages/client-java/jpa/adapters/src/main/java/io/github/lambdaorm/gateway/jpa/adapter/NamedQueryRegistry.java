@@ -16,7 +16,7 @@ import java.util.concurrent.ConcurrentHashMap;
 /**
  * The named queries of a unit (§5.5 of the analysis): the {@code @NamedQuery} of its classes, each planned when the
  * factory is created (a query that is not valid fails there, not in its first run; two with a name, too), and those
- * {@code addNamedQuery} adds.
+ * {@code addNamedQuery} adds. Its named entity graphs too ({@code @NamedEntityGraph}, {@code addNamedEntityGraph}).
  */
 public final class NamedQueryRegistry {
 	/**
@@ -32,6 +32,7 @@ public final class NamedQueryRegistry {
 	}
 
 	private final Map<String, Named> byName = new ConcurrentHashMap<>();
+	private final Map<String, GraphNode<?>> graphs = new ConcurrentHashMap<>();
 
 	/**
 	 * @param classes the classes of the unit
@@ -60,6 +61,7 @@ public final class NamedQueryRegistry {
 				byName.put(q.name(), new Named(q.name(), q.query(), Map.copyOf(hints), q.lockMode() == LockModeType.NONE ? null : q.lockMode(), resultClass(q)));
 			}
 		}
+		for (Class<?> c : classes) graphs(c, problems);
 		if (!problems.isEmpty()) throw new PersistenceError(PersistenceError.Kind.MODEL, "the named queries:\n  " + String.join("\n  ", problems));
 	}
 
@@ -108,5 +110,79 @@ public final class NamedQueryRegistry {
 		named.hints().forEach(query::setHint);
 		if (named.lockMode() != null) query.setLockMode(named.lockMode());
 		return query;
+	}
+
+	// ---- entity graphs
+
+	@SuppressWarnings({ "unchecked", "rawtypes" })
+	private void graphs(Class<?> c, List<String> problems) {
+		List<jakarta.persistence.NamedEntityGraph> all = new ArrayList<>();
+		if (c.isAnnotationPresent(jakarta.persistence.NamedEntityGraph.class)) all.add(c.getAnnotation(jakarta.persistence.NamedEntityGraph.class));
+		if (c.isAnnotationPresent(jakarta.persistence.NamedEntityGraphs.class)) {
+			all.addAll(List.of(c.getAnnotation(jakarta.persistence.NamedEntityGraphs.class).value()));
+		}
+		for (jakarta.persistence.NamedEntityGraph g : all) {
+			jakarta.persistence.Entity entity = c.getAnnotation(jakarta.persistence.Entity.class);
+			String name = !g.name().isEmpty() ? g.name() : entity != null && !entity.name().isEmpty() ? entity.name() : c.getSimpleName();
+			GraphNode graph = new GraphNode(name, c);
+			Map<String, jakarta.persistence.NamedSubgraph> subgraphs = new LinkedHashMap<>();
+			for (jakarta.persistence.NamedSubgraph sg : g.subgraphs()) subgraphs.put(sg.name(), sg);
+			try {
+				nodes(graph, g.attributeNodes(), subgraphs, 0);
+			} catch (IllegalArgumentException e) {
+				problems.add(c.getName() + ": @NamedEntityGraph " + name + ": " + e.getMessage());
+				continue;
+			}
+			graphs.put(name, graph);
+		}
+	}
+
+	@SuppressWarnings({ "unchecked", "rawtypes" })
+	private static void nodes(jakarta.persistence.Subgraph graph, jakarta.persistence.NamedAttributeNode[] nodes,
+		Map<String, jakarta.persistence.NamedSubgraph> subgraphs, int depth) {
+		if (depth > 10) throw new IllegalArgumentException("subgraphs in a cycle");
+		for (jakarta.persistence.NamedAttributeNode n : nodes) {
+			if (n.subgraph().isEmpty()) {
+				graph.addAttributeNodes(n.value());
+				continue;
+			}
+			jakarta.persistence.NamedSubgraph sg = subgraphs.get(n.subgraph());
+			if (sg == null) throw new IllegalArgumentException("no @NamedSubgraph " + n.subgraph());
+			jakarta.persistence.Subgraph sub = sg.type() == void.class ? graph.addSubgraph(n.value()) : graph.addSubgraph(n.value(), sg.type());
+			nodes(sub, sg.attributeNodes(), subgraphs, depth + 1);
+		}
+	}
+
+	/**
+	 * @param name the name of an entity graph
+	 * @return the named entity graph, or null
+	 */
+	public GraphNode<?> graph(String name) {
+		return graphs.get(name);
+	}
+
+	/**
+	 * @param type an entity class
+	 * @return its named entity graphs (and those of its superclasses)
+	 */
+	public List<GraphNode<?>> graphs(Class<?> type) {
+		List<GraphNode<?>> list = new ArrayList<>();
+		for (GraphNode<?> g : graphs.values()) {
+			if (g.getClassType().isAssignableFrom(type)) list.add(g);
+		}
+		return list;
+	}
+
+	/** @return every named entity graph */
+	public java.util.Collection<GraphNode<?>> allGraphs() {
+		return graphs.values();
+	}
+
+	/**
+	 * @param name its name
+	 * @param graph an entity graph to add (a copy of it)
+	 */
+	public void addGraph(String name, GraphNode<?> graph) {
+		graphs.put(name, graph.copy());
 	}
 }

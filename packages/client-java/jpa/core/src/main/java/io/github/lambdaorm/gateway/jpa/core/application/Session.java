@@ -111,6 +111,12 @@ public final class Session {
 		return type.name() + ".filter(p => " + keyFilter(type) + ")" + (include.isEmpty() ? "" : ".include(p => " + include + ")");
 	}
 
+	/** {@code .include(p => …)} of the relations wanted, in the view of the session; empty when none */
+	private String includeOf(EntityType type, java.util.function.Predicate<Relation> wanted) {
+		String include = include(type, factory.view(scope.view()), wanted);
+		return include.isEmpty() ? "" : ".include(p => " + include + ")";
+	}
+
 	/** The filter by the key: {@code p.id == key}, or {@code p.a == key0 && p.b == key1} for a composite one */
 	private static String keyFilter(EntityType type) {
 		List<Attribute> ids = type.ids();
@@ -345,6 +351,21 @@ public final class Session {
 	 * @return what it gives
 	 */
 	public List<Object> select(QueryPlan plan, Map<String, Object> parameters, int first, int max, Scope in) {
+		return select(plan, parameters, first, max, in, Set.of());
+	}
+
+	/**
+	 * Runs a SELECT of JPQL with relations read with its entities besides those of the plan (an entity graph).
+	 *
+	 * @param plan the plan
+	 * @param parameters the values of its parameters
+	 * @param first the first result
+	 * @param max the most results, or -1
+	 * @param in its stage and view, or null
+	 * @param fetch the relations to read with the entities too
+	 * @return what it gives
+	 */
+	public List<Object> select(QueryPlan plan, Map<String, Object> parameters, int first, int max, Scope in, Set<Relation> fetch) {
 		check();
 		Scope scope = in == null ? this.scope : new Scope(in.stage() != null ? in.stage() : this.scope.stage(), in.view() != null ? in.view() : this.scope.view());
 		if (plan.kind() != QueryPlan.Kind.ENTITIES && plan.kind() != QueryPlan.Kind.SCALARS) {
@@ -355,7 +376,7 @@ public final class Session {
 		StringBuilder q = new StringBuilder(root.name());
 		if (plan.filter() != null) q.append(".filter(p => ").append(plan.filter()).append(')');
 		if (plan.kind() == QueryPlan.Kind.ENTITIES) {
-			String include = include(root, factory.view(scope.view()), r -> r.readWith() || plan.fetched().contains(r));
+			String include = include(root, factory.view(scope.view()), r -> r.readWith() || plan.fetched().contains(r) || fetch.contains(r));
 			if (!include.isEmpty()) q.append(".include(p => ").append(include).append(')');
 		}
 		if (plan.sort() != null) q.append(".sort(p => ").append(plan.sort()).append(')');
@@ -708,12 +729,25 @@ public final class Session {
 	 * @return the entity, from the context or read with its relations EAGER; null when it is not there
 	 */
 	public <T> T find(Class<T> type, Object key) {
+		return find(type, key, Set.of());
+	}
+
+	/**
+	 * @param <T> the class of the entity
+	 * @param type the entity class
+	 * @param key its id
+	 * @param fetch the relations to read with it too (an entity graph)
+	 * @return the entity, from the context or read; null when it is not there
+	 */
+	public <T> T find(Class<T> type, Object key, Set<Relation> fetch) {
 		check();
 		EntityType entity = model.require(type);
 		JsonNode id = entity.keyOfId(key);
 		Managed m = context.find(entity, id);
 		if (m != null) return m.state == State.REMOVED ? null : type.cast(m.entity);
-		JsonNode result = read(findQuery(entity, factory.view(scope.view())), keyData(id), scope);
+		String query = fetch.isEmpty() ? findQuery(entity, factory.view(scope.view()))
+			: entity.name() + ".filter(p => " + keyFilter(entity) + ")" + includeOf(entity, r -> r.readWith() || fetch.contains(r));
+		JsonNode result = read(query, keyData(id), scope);
 		if (result == null || !result.isArray() || result.isEmpty()) return null;
 		Object found = load(entity, result.get(0), false);
 		// a row of the hierarchy that is not of the class (another subclass)

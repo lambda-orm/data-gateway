@@ -796,7 +796,7 @@ P19). **Fase**: la de §13; **Deuda**: en [`CLIENT_JAVA_JPA_TECHNICAL_DEBT.md`](
 | P3 | Proveedor | Metamodel compartido en `adapters` (Spring Data lo usa: tipo del id, versión), la interfaz `Metamodel` por versión, completar las `@StaticMetamodel` | P2 | **Hecho** (fase 1) |
 | P3b | Proveedor | `dgw build --jpa` genera también el metamodelo estático (`Order_`) | P3 | Deuda |
 | P4 | Proveedor | Parser de JPQL a mano, árbol semántico, plan, caché LRU de planes, consultas nombradas compiladas al arrancar, la API `Query`/`TypedQuery` (§5.5); paginado por desplazamiento resuelto en el proveedor hasta L7; subconsultas y `LEFT JOIN` en la fase 4 (error claro hasta entonces) | L1, L7, L9 (fase 4) | **Hecho** (fase 2; subconsultas, `LEFT JOIN`, `CASE`, `NULLIF`, `LOCATE` esperan a λORM) |
-| P5 | Proveedor | Colecciones persistentes con marca de carga, carga por lote (`batchSize`), `LazyInitializationException`, `isLoaded`/`load`, entity graphs como `include`; sin proxies de entidad | — | 2 |
+| P5 | Proveedor | Colecciones persistentes con marca de carga, carga por lote (`batchSize`), `LazyInitializationException`, `isLoaded`/`load`, entity graphs como `include`; sin proxies de entidad | — | **Hecho** (fase 2) |
 | P5b | Proveedor | Proxies de entidad con ByteBuddy *shaded* | P5 | Deuda |
 | P5c | Proveedor | Módulo de Jackson para colecciones no cargadas | P5 | Deuda |
 | P6 | Proveedor | Bloqueos pesimistas (§7.4): `lock`, `find`/`refresh`/consultas con modo, verificación de versión, `PESSIMISTIC_FORCE_INCREMENT`, `lock.timeout` | L6, G1, P18 | 5 |

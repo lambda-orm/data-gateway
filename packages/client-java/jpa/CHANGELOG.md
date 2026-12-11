@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Entity graphs: named and dynamic, as hints of a query or a find; their relations read with the entities.
+
 - LAZY collections read when they are used, in a batch with those of the other entities of the context
   (`lambdaorm.gateway.batchSize`); `LazyInitializationException`; relations to one read with their entity.
 
