@@ -858,6 +858,8 @@ public final class Session {
 	private void cascade(Managed m, Cascade operation, Consumer<Object> action) {
 		for (Relation r : m.type.relations()) {
 			if (!r.cascades(operation)) continue;
+			// a remove reaches every entity of the relation: a collection not read is read first
+			if (operation == Cascade.REMOVE && r.unread(m.entity)) initialize(m, r);
 			for (Object target : r.targets(m.entity)) action.accept(target);
 		}
 	}

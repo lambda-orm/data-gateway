@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Associated by the mapping: the classes of `@Table` and `@Column` on the entities of λORM that map their tables and
+  columns, whatever their names (a schema of `dgw introspect`).
+- A remove reaches a collection with `cascade = REMOVE` that was not read (LAZY): it is read first.
+
 - JPA first: the `lambdaORM.yaml` (domain and mapping) generated from the annotations of the entities
   (`SchemaGeneration`, `generateSchema` with `lambdaorm.gateway.schemaTarget`).
 

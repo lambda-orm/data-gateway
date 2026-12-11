@@ -1,0 +1,107 @@
+# The schema intro of the end-to-end test: the tables of the schema gen (its push creates them) with other names of
+# λORM (entities, properties, relations), as another lambdaORM.yaml of the same database has them (one of
+# dgw introspect). The classes of e2e.gen are associated with it by their tables and columns (P1a).
+domain:
+  entities:
+    - name: GenAuthors
+      primaryKey: [authorId]
+      properties:
+        - { name: authorId, type: integer, required: true, autoIncrement: true }
+        - { name: fullName, type: string, length: 100, required: true }
+      relations:
+        - { name: writtenBooks, type: manyToOne, composite: true, from: authorId, entity: GenBooks, to: writerId }
+    - name: GenBooks
+      primaryKey: [bookId]
+      properties:
+        - { name: bookId, type: integer, required: true, autoIncrement: true }
+        - { name: bookTitle, type: string, length: 255 }
+        - { name: bookPrice, type: decimal }
+        - { name: writerId, type: integer, required: true }
+      relations:
+        - { name: writer, from: writerId, entity: GenAuthors, to: authorId }
+        - { name: labels, type: manyToOne, composite: true, from: bookId, entity: GenBookTags, to: ownerBookId }
+    - name: GenGenres
+      primaryKey: [genreCode]
+      properties:
+        - { name: genreCode, type: string, length: 255, required: true }
+        - { name: genreLabel, type: string, length: 255 }
+    - name: GenBookTags
+      primaryKey: [tagId]
+      properties:
+        - { name: tagId, type: integer, required: true, autoIncrement: true }
+        - { name: ownerBookId, type: integer, required: true }
+        - { name: tagText, type: string, length: 255 }
+      relations:
+        - { name: ownerBook, from: ownerBookId, entity: GenBooks, to: bookId }
+    - name: GenBookGenres
+      intermediate: true
+      primaryKey: [linkBookId, linkGenreCode]
+      properties:
+        - { name: linkBookId, type: integer, required: true }
+        - { name: linkGenreCode, type: string, length: 255, required: true }
+      relations:
+        - { name: linkedBook, from: linkBookId, entity: GenBooks, to: bookId, target: bookGenreLinks }
+        - { name: linkedGenre, from: linkGenreCode, entity: GenGenres, to: genreCode, target: bookGenreLinks }
+    - name: GenItems
+      primaryKey: [itemId]
+      properties:
+        - { name: itemId, type: integer, required: true, autoIncrement: true }
+        - { name: itemName, type: string, length: 255 }
+    - name: GenEbooks
+      primaryKey: [ebookId]
+      properties:
+        - { name: ebookId, type: integer, required: true }
+        - { name: pageCount, type: integer, required: true }
+      relations:
+        - { name: parentItem, from: ebookId, entity: GenItems, to: itemId, target: childEbook }
+infrastructure:
+  mappings:
+    - name: default
+      entities:
+        - name: GenAuthors
+          mapping: GEN_AUTHORS
+          properties:
+            - { name: authorId, mapping: AUTHOR_ID }
+            - { name: fullName, mapping: FULL_NAME }
+        - name: GenBooks
+          mapping: GEN_BOOKS
+          properties:
+            - { name: bookId, mapping: id }
+            - { name: bookTitle, mapping: title }
+            - { name: bookPrice, mapping: price, dbType: "decimal(10,2)" }
+            - { name: writerId, mapping: AUTHOR_ID }
+        - name: GenGenres
+          mapping: GEN_GENRES
+          properties:
+            - { name: genreCode, mapping: code }
+            - { name: genreLabel, mapping: label }
+        - name: GenBookTags
+          mapping: GEN_BOOK_TAGS
+          properties:
+            - { name: tagId, mapping: id }
+            - { name: ownerBookId, mapping: BOOK_ID }
+            - { name: tagText, mapping: TAG }
+        - name: GenBookGenres
+          mapping: GEN_BOOK_GENRES
+          properties:
+            - { name: linkBookId, mapping: BOOK_ID }
+            - { name: linkGenreCode, mapping: GENRE_CODE }
+        - name: GenItems
+          mapping: GEN_ITEMS
+          properties:
+            - { name: itemId, mapping: id }
+            - { name: itemName, mapping: name }
+        - name: GenEbooks
+          mapping: GEN_EBOOKS
+          properties:
+            - { name: ebookId, mapping: id }
+            - { name: pageCount, mapping: pages }
+  sources:
+    - name: default
+      dialect: PostgreSQL
+      mapping: default
+      connection: ${CNN_POSTGRES}
+  stages:
+    - name: default
+      sources:
+        - name: default

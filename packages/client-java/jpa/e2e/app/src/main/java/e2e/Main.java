@@ -43,6 +43,10 @@ public final class Main {
 		System.out.println("== the generated schema");
 		EntityManagerFactory gen = Persistence.createEntityManagerFactory("gen", Map.of("lambdaorm.gateway.url", url + "/gen"));
 		Generated.run(gen);
+		System.out.println("== associated by the mapping");
+		EntityManagerFactory intro = Persistence.createEntityManagerFactory("intro", Map.of("lambdaorm.gateway.url", url + "/intro"));
+		Generated.byMapping(intro, gen);
+		intro.close();
 		gen.close();
 		System.out.println(failed == 0 ? "ALL OK" : failed + " FAILED");
 		System.exit(failed == 0 ? 0 : 1);

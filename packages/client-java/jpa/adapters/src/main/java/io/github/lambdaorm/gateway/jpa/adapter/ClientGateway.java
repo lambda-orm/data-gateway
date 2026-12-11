@@ -47,6 +47,45 @@ public final class ClientGateway implements Gateway {
 		});
 	}
 
+	/**
+	 * The mapping of the entities of a stage: the mappings of its sources ({@code /sources}, gateway ≥ 9.5; before,
+	 * the only mapping of the schema), the table and columns of each entity ({@code /mappings/{mapping}}).
+	 */
+	@Override
+	public Map<String, io.github.lambdaorm.gateway.jpa.core.domain.EntityMapping> mappings(String stage) {
+		return call(() -> {
+			List<String> names = new ArrayList<>();
+			java.util.Set<String> sources = new java.util.LinkedHashSet<>();
+			for (JsonNode s : client.schema().stages()) {
+				if (stage != null && !stage.equals(s.path("name").asText())) continue;
+				s.path("sources").forEach(x -> sources.add(x.path("name").asText()));
+				if (stage == null) break;
+			}
+			for (io.github.lambdaorm.gateway.Models.Source s : client.schema().sources()) {
+				if (sources.contains(s.name()) && s.mapping() != null && !names.contains(s.mapping())) names.add(s.mapping());
+			}
+			if (names.isEmpty()) {
+				// a gateway before 9.5: the only mapping of the schema
+				List<com.fasterxml.jackson.databind.node.ObjectNode> all = client.schema().mappings();
+				if (all.size() == 1) names.add(all.get(0).path("name").asText());
+			}
+			Map<String, io.github.lambdaorm.gateway.jpa.core.domain.EntityMapping> out = new java.util.LinkedHashMap<>();
+			for (String name : names) {
+				for (JsonNode e : client.schema().mapping(name).path("entities")) {
+					String entity = e.path("name").asText();
+					Map<String, String> columns = new java.util.LinkedHashMap<>();
+					for (JsonNode p : e.path("properties")) {
+						String property = p.path("name").asText();
+						columns.put(property, p.hasNonNull("mapping") ? p.get("mapping").asText() : property);
+					}
+					String table = e.hasNonNull("mapping") ? e.get("mapping").asText() : entity;
+					out.putIfAbsent(entity, new io.github.lambdaorm.gateway.jpa.core.domain.EntityMapping(entity, table, columns));
+				}
+			}
+			return out;
+		});
+	}
+
 	@Override
 	public JsonNode query(String query, Map<String, ?> data, Scope scope) {
 		QueryOptions options = null;

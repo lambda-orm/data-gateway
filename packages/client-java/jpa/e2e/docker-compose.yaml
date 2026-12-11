@@ -26,9 +26,12 @@ services:
       - ./.env:/workspace/lab/.env:ro
       - ./workspace-gen/lambdaORM.yaml:/workspace/gen/lambdaORM.yaml:ro
       - ./.env:/workspace/gen/.env:ro
+      - ./workspace-intro/lambdaORM.yaml:/workspace/intro/lambdaORM.yaml:ro
+      - ./.env:/workspace/intro/.env:ro
     tmpfs:
       - /workspace/lab/orm_state:mode=1777
       - /workspace/gen/orm_state:mode=1777
+      - /workspace/intro/orm_state:mode=1777
     ports:
       - 127.0.0.1:19491:9291
       - 127.0.0.1:19492:9292

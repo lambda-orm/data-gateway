@@ -59,7 +59,12 @@ public final class SessionFactory {
 	public static SessionFactory create(Gateway gateway, EntityMetadata metadata, Collection<Class<?>> classes, Scope scope) {
 		List<EntityDescriptor> descriptors = new ArrayList<>();
 		for (Class<?> type : classes) descriptors.add(metadata.describe(type));
-		EntityModel model = EntityModel.of(descriptors, gateway.entities());
+		List<io.github.lambdaorm.gateway.jpa.core.domain.DomainEntity> domain = gateway.entities();
+		// a class that names its table, or whose entity is not in the domain: associated by the mapping (P1a)
+		if (MappingResolver.needed(descriptors, domain)) {
+			descriptors = MappingResolver.resolve(descriptors, domain, gateway.mappings(scope == null ? null : scope.stage()));
+		}
+		EntityModel model = EntityModel.of(descriptors, domain);
 		System.Logger log = System.getLogger("io.github.lambdaorm.gateway.jpa");
 		for (String warning : model.warnings()) log.log(System.Logger.Level.WARNING, warning);
 		for (io.github.lambdaorm.gateway.jpa.core.domain.EntityType t : model.entities()) t.callbacks(metadata.callbacks(t.type()));

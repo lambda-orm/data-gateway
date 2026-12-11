@@ -167,4 +167,31 @@ public record FieldDescriptor(Field field, String name, FieldKind kind, String g
 		return new FieldDescriptor(field, name, kind, generation, value, target, eager, cascade, orphanRemoval, fields, overrides, mappedBy, link, orderBy,
 			orderColumn, mapping);
 	}
+
+	/**
+	 * @param name the name of its property or relation in the domain of λORM
+	 * @return this field, by that name
+	 */
+	public FieldDescriptor named(String name) {
+		return new FieldDescriptor(field, name, kind, generation, value, target, eager, cascade, orphanRemoval, fields, overrides, mappedBy, link, orderBy,
+			orderColumn, mapping);
+	}
+
+	/**
+	 * @param overrides the properties of the fields of its embedded value (or of its values), by their path
+	 * @return this field, with them
+	 */
+	public FieldDescriptor overridden(Map<String, String> overrides) {
+		return new FieldDescriptor(field, name, kind, generation, value, target, eager, cascade, orphanRemoval, fields, Map.copyOf(overrides), mappedBy, link,
+			orderBy, orderColumn, mapping);
+	}
+
+	/**
+	 * @param link the entity of the links of a many-to-many
+	 * @return this field, with it
+	 */
+	public FieldDescriptor linked(String link) {
+		return new FieldDescriptor(field, name, kind, generation, value, target, eager, cascade, orphanRemoval, fields, overrides, mappedBy, link, orderBy,
+			orderColumn, mapping);
+	}
 }

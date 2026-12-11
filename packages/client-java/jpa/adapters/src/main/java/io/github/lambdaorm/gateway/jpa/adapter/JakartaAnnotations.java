@@ -64,8 +64,9 @@ import java.util.Set;
  * The port {@code EntityMetadata} on the annotations of Jakarta Persistence (the same in 3.1 and 3.2). The names are
  * those of the domain of λORM: {@code @Entity(name)} is the entity (the simple name of the class by default) and a
  * field is the property or relation of its {@code @JsonProperty} (as {@code dgw build --jpa} writes them) or of its
- * own name. {@code @Table}, {@code @Column} and {@code @JoinColumn} are not needed: λORM maps the domain to the sources;
- * the {@code @Column} of an {@code @AttributeOverride} names the property of a field of an embedded value. Field access.
+ * own name. {@code @Table}, {@code @Column}, {@code @JoinColumn}, {@code @JoinTable} and {@code @CollectionTable} are
+ * read as the mapping of each class and field: the association by the mapping (P1a) and the generation of the schema
+ * (P1b) take them. Field access.
  */
 public final class JakartaAnnotations implements EntityMetadata {
 	/** the converters with autoApply of the unit, by the type they convert */

@@ -300,6 +300,15 @@ its fields in the entity of its root (with the discriminator), one of `JOINED` h
 it can't write (a `@OneToMany` without `mappedBy` nor `@JoinColumn`, `TABLE_PER_CLASS`, a second unique constraint) goes
 to the comments at its head. `jpa/e2e` generates the schema of `e2e/gen` and runs on it.
 
+**Associated by the mapping.** A class that names its table (`@Table`), or whose entity name is not one of the
+domain, is associated with the entity of λORM that maps that table, and each field with the property that maps its
+column (`@Column`, the default of JPA otherwise), whatever their names in the domain: a JPA application runs on the
+schema of its database as `dgw introspect` (or another application) left it. Its relations by their join columns (or the
+only one to their target), a many-to-many by its join table, a collection of values by its collection table. The gateway
+gives the mapping of the entities of the stage (`/sources`, `/mappings`, ≥ 9.5; before, when the schema has one
+mapping). A class whose entity is in the domain and names no table stays associated by its names. `jpa/e2e` runs the
+classes of `e2e/gen` on the schema `intro` (the same tables, other names).
+
 ## Spring Boot
 
 The starter of each version (Boot 3: JPA 3.1; Boot 4: JPA 3.2) brings the provider, Spring Data JPA and

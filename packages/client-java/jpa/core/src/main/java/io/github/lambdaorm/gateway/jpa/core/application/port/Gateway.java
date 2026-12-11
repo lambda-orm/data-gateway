@@ -25,6 +25,17 @@ public interface Gateway {
 	}
 
 	/**
+	 * The mapping of the entities of a stage (P1a): the table and columns of each one, by the mapping of the sources of
+	 * the stage. Empty when the gateway does not say it.
+	 *
+	 * @param stage a stage, or null: the default one
+	 * @return the mapping of each entity, by its name
+	 */
+	default Map<String, io.github.lambdaorm.gateway.jpa.core.domain.EntityMapping> mappings(String stage) {
+		return Map.of();
+	}
+
+	/**
 	 * @param query a query of λORM
 	 * @param data its variables
 	 * @param scope its stage and view

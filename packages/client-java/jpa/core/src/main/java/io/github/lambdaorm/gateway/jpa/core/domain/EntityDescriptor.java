@@ -49,4 +49,16 @@ public record EntityDescriptor(Class<?> type, String name, Constructor<?> constr
 		String inheritance, String discriminatorColumn, String discriminatorValue) {
 		this(type, name, constructor, idClass, fields, problems, inheritance, discriminatorColumn, discriminatorValue, TableMapping.DEFAULT);
 	}
+
+	/**
+	 * @param name the name of its entity in the domain of λORM
+	 * @param fields its fields, by the names of the domain
+	 * @param discriminatorColumn the property of its discriminator, or null
+	 * @return this class, associated by those names
+	 */
+	public EntityDescriptor associated(String name, List<FieldDescriptor> fields, String discriminatorColumn) {
+		// the value of its discriminator stays the one of JPA (its entity name), the one the application wrote
+		return new EntityDescriptor(type, name, constructor, idClass, List.copyOf(fields), problems, inheritance, discriminatorColumn,
+			discriminatorValue != null ? discriminatorValue : this.name, table);
+	}
 }

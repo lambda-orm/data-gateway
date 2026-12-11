@@ -66,4 +66,47 @@ final class Generated {
 		check(after.find(Author.class, author.id) == null && after.createQuery("SELECT b FROM Book b", Book.class).getResultList().isEmpty(),
 			"generated schema: remove with its cascade");
 	}
+
+	/**
+	 * P1a: the classes of e2e.gen on the schema intro (the tables of gen, other names of λORM), associated by their
+	 * tables and columns; what one writes the other reads.
+	 */
+	static void byMapping(EntityManagerFactory intro, EntityManagerFactory gen) {
+		EntityManager em = intro.createEntityManager();
+		em.getTransaction().begin();
+		Genre poetry = new Genre("POE", "Poetry");
+		em.persist(poetry);
+		Author author = new Author();
+		author.name = "Alfonsina Storni";
+		Book book = new Book();
+		book.title = "Ocre";
+		book.price = new BigDecimal("9.90");
+		book.author = author;
+		book.tags.add("1925");
+		book.genres.add(poetry);
+		author.books.add(book);
+		em.persist(author);
+		Ebook ebook = new Ebook();
+		ebook.name = "Mundo de siete pozos";
+		ebook.pages = 120;
+		em.persist(ebook);
+		em.getTransaction().commit();
+		check(author.id != null && book.id != null && ebook.id != null, "by the mapping: written on the schema intro, the ids generated");
+
+		EntityManager other = gen.createEntityManager();
+		Author read = other.find(Author.class, author.id);
+		check(read != null && "Alfonsina Storni".equals(read.name) && read.books.size() == 1 && read.books.get(0).tags.equals(List.of("1925"))
+			&& read.books.get(0).genres.iterator().next().code.equals("POE"), "by the mapping: the schema gen reads it (the same tables and columns)");
+		EntityManager back = intro.createEntityManager();
+		List<Book> books = back.createQuery("SELECT b FROM Book b WHERE b.author.name = :name AND b.price > 5", Book.class)
+			.setParameter("name", "Alfonsina Storni").getResultList();
+		check(books.size() == 1 && books.get(0).genres.size() == 1, "by the mapping: JPQL on the schema intro (its relations of other names)");
+		check(back.find(Item.class, ebook.id) instanceof Ebook e && e.pages == 120, "by the mapping: JOINED");
+		back.getTransaction().begin();
+		back.remove(back.find(Ebook.class, ebook.id));
+		back.remove(back.find(Author.class, author.id));
+		back.remove(back.find(Genre.class, "POE"));
+		back.getTransaction().commit();
+		check(gen.createEntityManager().find(Author.class, author.id) == null, "by the mapping: removed with its cascade");
+	}
 }
