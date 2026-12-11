@@ -5,6 +5,7 @@ import jakarta.persistence.EntityExistsException;
 import jakarta.persistence.EntityNotFoundException;
 import jakarta.persistence.OptimisticLockException;
 import jakarta.persistence.PersistenceException;
+import jakarta.persistence.QueryTimeoutException;
 import jakarta.persistence.RollbackException;
 import jakarta.persistence.TransactionRequiredException;
 import java.util.function.Supplier;
@@ -29,6 +30,12 @@ public final class JakartaErrors {
 			return new RollbackException(message, cause);
 		}
 		if (error.kind() == PersistenceError.Kind.OPTIMISTIC_LOCK) return new OptimisticLockException(message, error, error.entity());
+		if (error.kind() == PersistenceError.Kind.GATEWAY) {
+			// §9 of the analysis: a duplicate of the primary key, a timeout; the others, a PersistenceException
+			if ("unique".equals(error.code()) && SourceErrors.primaryKey(message)) return new EntityExistsException(message, error);
+			if ("timeout".equals(error.code())) return new QueryTimeoutException(message, error, null);
+			return new PersistenceException(message, error);
+		}
 		RuntimeException e = switch (error.kind()) {
 			case ARGUMENT -> new IllegalArgumentException(message);
 			case STATE -> new IllegalStateException(message);

@@ -172,6 +172,12 @@ What the provider maps (field access):
   `…pre-remove`): after the callbacks of `PrePersist` and `PreUpdate` (`Default`) and `PreRemove` (none), a
   `ConstraintViolationException`.
 
+- **Errors**: a duplicate of the primary key is an `EntityExistsException`, a timeout a `QueryTimeoutException`, the
+  others (a foreign key, a null, a unique key…) a `PersistenceException`, the `GatewayException` as their cause; at the
+  commit, the cause of the `RollbackException`. A read that fails in a transaction marks it for rollback (not a
+  timeout). Inside the script of the commit the gateway doesn't give the class of the error of the source yet (it
+  answers `internal`): the provider reads it from the text of PostgreSQL, MySQL, Oracle, SQL Server, MongoDB and SQLite.
+
 Not yet: `@MapsId`, property access (both in the technical debt), CDI for the listeners, `orm.xml`.
 
 ## The EntityManager

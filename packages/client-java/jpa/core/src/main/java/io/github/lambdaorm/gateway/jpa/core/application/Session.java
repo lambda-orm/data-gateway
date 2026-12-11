@@ -85,7 +85,7 @@ public final class Session {
 	public <T> List<T> query(Class<T> type, String query, Map<String, ?> data) {
 		check();
 		EntityType entity = model.require(type);
-		JsonNode result = gateway.query(query, data == null ? Map.of() : data, scope);
+		JsonNode result = read(query, data == null ? Map.of() : data, scope);
 		List<T> list = new ArrayList<>();
 		if (result == null || !result.isArray()) return list;
 		for (JsonNode row : result) list.add(type.cast(load(entity, row, false)));
@@ -295,6 +295,19 @@ public final class Session {
 		return v == null || !v.canConvertToLong() ? Long.MAX_VALUE : v.asLong();
 	}
 
+	/**
+	 * A read of the gateway: when it fails in a transaction, the transaction is marked for rollback (as the
+	 * specification says of a PersistenceException), unless it is a timeout
+	 */
+	private JsonNode read(String query, Map<String, ?> data, Scope scope) {
+		try {
+			return gateway.query(query, data, scope);
+		} catch (PersistenceError e) {
+			if (active && !"timeout".equals(e.code())) rollbackOnly = true;
+			throw e;
+		}
+	}
+
 	/** Runs the callbacks of an event on an entity; when one fails, the transaction is marked for rollback */
 	private void fire(EntityType type, Event event, Object entity) {
 		try {
@@ -376,7 +389,7 @@ public final class Session {
 		JsonNode id = entity.keyOfId(key);
 		Managed m = context.find(entity, id);
 		if (m != null) return m.state == State.REMOVED ? null : type.cast(m.entity);
-		JsonNode result = gateway.query(findQuery(entity), keyData(id), scope);
+		JsonNode result = read(findQuery(entity), keyData(id), scope);
 		if (result == null || !result.isArray() || result.isEmpty()) return null;
 		Object found = load(entity, result.get(0), false);
 		// a row of the hierarchy that is not of the class (another subclass)
@@ -391,7 +404,7 @@ public final class Session {
 	public void refresh(Object entity) {
 		Managed m = managed(entity);
 		if (m.state == State.NEW) throw new PersistenceError(Kind.ARGUMENT, "the entity is new: there is nothing to read it from");
-		JsonNode result = gateway.query(findQuery(m.type), keyData(m.key()), scope);
+		JsonNode result = read(findQuery(m.type), keyData(m.key()), scope);
 		if (result == null || !result.isArray() || result.isEmpty()) {
 			context.evict(m);
 			throw new PersistenceError(Kind.NOT_FOUND, m.type.name() + " " + m.id() + " is not there any more");

@@ -63,7 +63,8 @@ public final class ClientGateway implements Gateway {
 		try {
 			return call.get();
 		} catch (GatewayException e) {
-			throw new PersistenceError(PersistenceError.Kind.GATEWAY, e.getMessage(), e.status(), e).name(e.name());
+			throw new PersistenceError(PersistenceError.Kind.GATEWAY, e.getMessage(), e.status(), e).name(e.name())
+				.code(SourceErrors.classify(e.code() == null ? null : e.code().text(), e.getMessage()));
 		}
 	}
 }

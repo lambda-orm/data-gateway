@@ -33,6 +33,7 @@ public final class PersistenceError extends RuntimeException {
 	private final Kind kind;
 	private final int status;
 	private String name;
+	private String code;
 	private transient Object entity;
 
 	/**
@@ -76,6 +77,23 @@ public final class PersistenceError extends RuntimeException {
 	 */
 	public PersistenceError name(String name) {
 		this.name = name;
+		return this;
+	}
+
+	/**
+	 * @return for GATEWAY: the class of the error ({@code unique}, {@code foreign_key}, {@code not_null}, {@code check},
+	 *     {@code timeout}, {@code forbidden}…), or null
+	 */
+	public String code() {
+		return code;
+	}
+
+	/**
+	 * @param code the class of the error
+	 * @return this error
+	 */
+	public PersistenceError code(String code) {
+		this.code = code;
 		return this;
 	}
 
