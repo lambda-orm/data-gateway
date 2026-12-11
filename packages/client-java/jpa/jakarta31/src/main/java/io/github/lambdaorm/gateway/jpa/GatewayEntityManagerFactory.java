@@ -5,6 +5,10 @@ import static io.github.lambdaorm.gateway.jpa.adapter.JakartaErrors.call;
 import io.github.lambdaorm.gateway.GatewayClient;
 import io.github.lambdaorm.gateway.jpa.adapter.Bootstrap;
 import io.github.lambdaorm.gateway.jpa.adapter.GatewayMetamodel;
+import io.github.lambdaorm.gateway.jpa.adapter.criteria.Builder;
+import io.github.lambdaorm.gateway.jpa.adapter.GatewayQuery;
+import io.github.lambdaorm.gateway.jpa.adapter.GraphNode;
+import io.github.lambdaorm.gateway.jpa.adapter.NamedQueryRegistry;
 import io.github.lambdaorm.gateway.jpa.adapter.Unsupported;
 import io.github.lambdaorm.gateway.jpa.core.application.SessionFactory;
 import jakarta.persistence.Cache;
@@ -13,6 +17,7 @@ import jakarta.persistence.EntityManager;
 import jakarta.persistence.EntityManagerFactory;
 import jakarta.persistence.PersistenceException;
 import jakarta.persistence.PersistenceUnitUtil;
+import jakarta.persistence.LockModeType;
 import jakarta.persistence.Query;
 import jakarta.persistence.SynchronizationType;
 import jakarta.persistence.criteria.CriteriaBuilder;
@@ -28,10 +33,12 @@ import java.util.Map;
 public final class GatewayEntityManagerFactory implements EntityManagerFactory {
 	private final Bootstrap.Unit unit;
 	private final GatewayMetamodel metamodel;
+	private final CriteriaBuilder builder;
 
 	GatewayEntityManagerFactory(Bootstrap.Unit unit) {
 		this.unit = unit;
 		this.metamodel = unit.metamodel(GatewayMetamodel::new);
+		this.builder = new Builder(metamodel);
 	}
 
 	Bootstrap.Unit unit() {
@@ -77,7 +84,8 @@ public final class GatewayEntityManagerFactory implements EntityManagerFactory {
 
 	@Override
 	public CriteriaBuilder getCriteriaBuilder() {
-		throw Unsupported.notYet("the Criteria API");
+		check();
+		return builder;
 	}
 
 	@Override
@@ -129,7 +137,15 @@ public final class GatewayEntityManagerFactory implements EntityManagerFactory {
 
 	@Override
 	public void addNamedQuery(String name, Query query) {
-		throw Unsupported.notYet("@NamedQuery");
+		check();
+		GatewayQuery<?> q = query.unwrap(GatewayQuery.class);
+		LockModeType lock = null;
+		try {
+			lock = q.getLockMode() == LockModeType.NONE ? null : q.getLockMode();
+		} catch (IllegalStateException e) {
+			// a query of values: no lock mode
+		}
+		unit.named().add(new NamedQueryRegistry.Named(name, q.text(), Map.copyOf(q.getHints()), lock, null));
 	}
 
 	@Override
@@ -142,7 +158,9 @@ public final class GatewayEntityManagerFactory implements EntityManagerFactory {
 
 	@Override
 	public <T> void addNamedEntityGraph(String graphName, EntityGraph<T> entityGraph) {
-		throw Unsupported.notYet("EntityGraph");
+		check();
+		if (!(entityGraph instanceof GraphNode<?> g)) throw new IllegalArgumentException("an entity graph of another provider");
+		unit.named().addGraph(graphName, g);
 	}
 
 	/** There is no second level cache */

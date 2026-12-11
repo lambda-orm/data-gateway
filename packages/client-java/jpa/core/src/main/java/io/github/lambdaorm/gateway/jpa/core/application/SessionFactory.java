@@ -10,6 +10,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.WeakHashMap;
 import java.util.concurrent.locks.ReentrantLock;
@@ -26,6 +27,18 @@ public final class SessionFactory {
 	private final Set<Session> sessions = Collections.newSetFromMap(new WeakHashMap<>());
 	private final ReentrantLock lock = new ReentrantLock();
 	private volatile boolean open = true;
+	private volatile int batchSize = 50;
+	private volatile boolean logValues;
+	private volatile java.util.function.Function<PersistenceError, RuntimeException> translator = e -> e;
+	/** the plans of the statements of JPQL, the last used ones (an LRU) */
+	private final Map<String, QueryPlan> plans = new java.util.LinkedHashMap<>(64, 0.75f, true) {
+		private static final long serialVersionUID = 1L;
+
+		@Override
+		protected boolean removeEldestEntry(Map.Entry<String, QueryPlan> eldest) {
+			return size() > 500;
+		}
+	};
 	/** the entities of the domain of each view sessions work in, read from the gateway the first time */
 	private final java.util.concurrent.ConcurrentHashMap<String, java.util.Set<String>> views = new java.util.concurrent.ConcurrentHashMap<>();
 
@@ -73,6 +86,61 @@ public final class SessionFactory {
 			return names;
 		});
 		return entities::contains;
+	}
+
+	/**
+	 * @param jpql a statement of JPQL
+	 * @return its plan: made once, kept (the last 500)
+	 * @throws PersistenceError ARGUMENT when it is not valid, UNSUPPORTED when λORM can't do it yet
+	 */
+	public QueryPlan plan(String jpql) {
+		lock.lock();
+		try {
+			QueryPlan plan = plans.get(jpql);
+			if (plan != null) return plan;
+		} finally {
+			lock.unlock();
+		}
+		QueryPlan plan = JpqlPlanner.plan(model, jpql);
+		lock.lock();
+		try {
+			plans.put(jpql, plan);
+		} finally {
+			lock.unlock();
+		}
+		return plan;
+	}
+
+	/** @return the log of the queries shows their values (lambdaorm.gateway.logValues; masked by default) */
+	public boolean logValues() {
+		return logValues;
+	}
+
+	/** @param logValues the log of the queries shows their values */
+	public void logValues(boolean logValues) {
+		this.logValues = logValues;
+	}
+
+	/** @return how many collections not read a read reads at once (lambdaorm.gateway.batchSize) */
+	public int batchSize() {
+		return batchSize;
+	}
+
+	/** @param batchSize how many collections not read a read reads at once (1: one at a time) */
+	public void batchSize(int batchSize) {
+		this.batchSize = Math.max(1, batchSize);
+	}
+
+	/**
+	 * @param translator the errors of the core as the application expects them (the exceptions of JPA): those the
+	 *     collections not read throw, outside of a call of the adapter
+	 */
+	public void translator(java.util.function.Function<PersistenceError, RuntimeException> translator) {
+		this.translator = translator;
+	}
+
+	RuntimeException translate(PersistenceError e) {
+		return translator.apply(e);
 	}
 
 	/** @return the entity model */
@@ -130,6 +198,27 @@ public final class SessionFactory {
 		} finally {
 			lock.unlock();
 		}
+	}
+
+	/**
+	 * Reads a relation not read yet of an entity of an open session of the factory (3.2 PersistenceUnitUtil.load).
+	 *
+	 * @param entity the entity
+	 * @param relation the name of its field
+	 * @throws PersistenceError (LAZY) when no open session manages the entity
+	 */
+	public void load(Object entity, String relation) {
+		Session owner = null;
+		lock.lock();
+		try {
+			for (Session s : sessions) {
+				if (s.isOpen() && s.manages(entity)) owner = s;
+			}
+		} finally {
+			lock.unlock();
+		}
+		if (owner == null) throw new PersistenceError(PersistenceError.Kind.LAZY, "no open EntityManager manages the entity: " + entity);
+		owner.load(entity, relation);
 	}
 
 	/** @return it is open */

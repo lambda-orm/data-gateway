@@ -38,7 +38,7 @@ final class Basics {
 		EntityManager em2 = emf.createEntityManager();
 		Country read = em2.find(Country.class, "ARG");
 		check(read != null && "Argentina".equals(read.name), "find a country");
-		check(read.states == null || read.states.isEmpty(), "its states LAZY are not read: " + read.states);
+		check(!emf.getPersistenceUnitUtil().isLoaded(read, "states"), "its states LAZY are not read: " + read.states);
 		State cordoba = em2.find(State.class, 1L);
 		check(cordoba.country == read, "find a state: its country EAGER is the one of the context");
 		List<Country> withStates = em2.unwrap(GatewayEntityManager.class).query(Country.class,
@@ -94,6 +94,44 @@ final class Basics {
 		em4.remove(toRemove);
 		em4.getTransaction().commit();
 		check(client.execute("Details").size() == 0 && client.execute("Orders").size() == 0, "the order and its details, deleted");
+
+		// LAZY: a collection read the first time it is used, with those of the other entities of the context (a batch)
+		EntityManager seed = emf.createEntityManager();
+		Country uruguay = new Country();
+		uruguay.iso3 = "URY";
+		uruguay.name = "Uruguay";
+		uruguay.states.add(new State(10, "Montevideo", uruguay));
+		seed.getTransaction().begin();
+		seed.persist(uruguay);
+		seed.getTransaction().commit();
+		EntityManager lazy = emf.createEntityManager();
+		List<Country> both = lazy.unwrap(GatewayEntityManager.class).query(Country.class, "Countries.sort(p => p.iso3)", Map.of());
+		check(both.size() == 2 && !emf.getPersistenceUnitUtil().isLoaded(both.get(1), "states"), "LAZY: the states not read");
+		check(both.get(0).states.size() == 1, "LAZY: read when used");
+		check(emf.getPersistenceUnitUtil().isLoaded(both.get(1), "states") && "Montevideo".equals(both.get(1).states.get(0).name),
+			"LAZY: the states of the other country of the context, read in the same query");
+		EntityManager graphs = emf.createEntityManager();
+		Country graphed = graphs.find(Country.class, "URY", Map.of("jakarta.persistence.fetchgraph", graphs.getEntityGraph("Country.withStates")));
+		check(emf.getPersistenceUnitUtil().isLoaded(graphed, "states"), "an entity graph (@NamedEntityGraph) in find: the states read with the country");
+		EntityManager graphs2 = emf.createEntityManager();
+		jakarta.persistence.EntityGraph<Country> dynamic = graphs2.createEntityGraph(Country.class);
+		dynamic.addAttributeNodes("states");
+		List<Country> queried = graphs2.createQuery("SELECT c FROM Countries c WHERE c.iso3 = 'URY'", Country.class)
+			.setHint("jakarta.persistence.loadgraph", dynamic).getResultList();
+		check(emf.getPersistenceUnitUtil().isLoaded(queried.get(0), "states") && queried.get(0).states.size() == 1,
+			"an entity graph (createEntityGraph) in a query: the states read with the country");
+		EntityManager closed = emf.createEntityManager();
+		Country notRead = closed.find(Country.class, "URY");
+		closed.close();
+		try {
+			notRead.states.size();
+			check(false, "LAZY: a collection not read of a closed EntityManager");
+		} catch (jakarta.persistence.PersistenceException e) {
+			check(e.getClass().getSimpleName().equals("LazyInitializationException"), "LAZY: a closed EntityManager: " + e.getClass().getSimpleName());
+		}
+		seed.getTransaction().begin();
+		seed.remove(seed.find(Country.class, "URY"));
+		seed.getTransaction().commit();
 
 		// clean
 		em.getTransaction().begin();

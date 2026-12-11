@@ -42,7 +42,10 @@ public final class EntityModel {
 		for (EntityDescriptor descriptor : sorted) {
 			EntityType parent = descriptor.name() == null ? null : model.get(descriptor.type().getSuperclass());
 			EntityType type = parent != null ? readSub(descriptor, parent, entities, errors) : read(descriptor, entities, errors);
-			if (type != null) model.byType.put(descriptor.type(), type);
+			if (type != null) {
+				type.entityName(descriptor.name());
+				model.byType.put(descriptor.type(), type);
+			}
 		}
 		hierarchies(model, entities, errors);
 		for (EntityType type : model.byType.values()) {
@@ -155,6 +158,20 @@ public final class EntityModel {
 		int depth = 0;
 		for (Class<?> c = type; c != null; c = c.getSuperclass()) depth++;
 		return depth;
+	}
+
+	/**
+	 * @param entityName the name of an entity in JPA (its {@code @Entity(name)}), or the simple name of its class
+	 * @return its entity, or null
+	 */
+	public EntityType byName(String entityName) {
+		for (EntityType t : byType.values()) {
+			if (t.entityName().equals(entityName)) return t;
+		}
+		for (EntityType t : byType.values()) {
+			if (t.type().getSimpleName().equals(entityName)) return t;
+		}
+		return null;
 	}
 
 	/** @return the entities */

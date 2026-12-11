@@ -1,10 +1,14 @@
 package io.github.lambdaorm.gateway.jpa;
 
 import static io.github.lambdaorm.gateway.jpa.adapter.JakartaErrors.call;
+import static io.github.lambdaorm.gateway.jpa.adapter.JakartaErrors.run;
 
 import io.github.lambdaorm.gateway.GatewayClient;
 import io.github.lambdaorm.gateway.jpa.adapter.Bootstrap;
 import io.github.lambdaorm.gateway.jpa.adapter.GatewayMetamodel;
+import io.github.lambdaorm.gateway.jpa.adapter.GatewayQuery;
+import io.github.lambdaorm.gateway.jpa.adapter.GraphNode;
+import io.github.lambdaorm.gateway.jpa.adapter.NamedQueryRegistry;
 import io.github.lambdaorm.gateway.jpa.adapter.Unsupported;
 import io.github.lambdaorm.gateway.jpa.core.application.SessionFactory;
 import jakarta.persistence.Cache;
@@ -15,6 +19,7 @@ import jakarta.persistence.EntityTransaction;
 import jakarta.persistence.PersistenceException;
 import jakarta.persistence.PersistenceUnitTransactionType;
 import jakarta.persistence.PersistenceUnitUtil;
+import jakarta.persistence.LockModeType;
 import jakarta.persistence.Query;
 import jakarta.persistence.SchemaManager;
 import jakarta.persistence.SynchronizationType;
@@ -36,11 +41,13 @@ public final class GatewayEntityManagerFactory implements EntityManagerFactory {
 	private final String name;
 	private final Bootstrap.Unit unit;
 	private final GatewayMetamodel metamodel;
+	private final CriteriaBuilder builder;
 
 	GatewayEntityManagerFactory(String name, Bootstrap.Unit unit) {
 		this.name = name;
 		this.unit = unit;
 		this.metamodel = unit.metamodel(GatewayMetamodel32::new);
+		this.builder = new Builder32(metamodel);
 	}
 
 	Bootstrap.Unit unit() {
@@ -86,7 +93,8 @@ public final class GatewayEntityManagerFactory implements EntityManagerFactory {
 
 	@Override
 	public CriteriaBuilder getCriteriaBuilder() {
-		throw Unsupported.notYet("the Criteria API");
+		check();
+		return builder;
 	}
 
 	@Override
@@ -124,12 +132,43 @@ public final class GatewayEntityManagerFactory implements EntityManagerFactory {
 
 	@Override
 	public <R> Map<String, TypedQueryReference<R>> getNamedQueries(Class<R> resultType) {
-		return Map.of();
+		Map<String, TypedQueryReference<R>> refs = new java.util.LinkedHashMap<>();
+		for (NamedQueryRegistry.Named n : unit.named().all()) {
+			Class<?> type = n.resultClass() != null ? n.resultClass() : Object.class;
+			if (!resultType.isAssignableFrom(type) && resultType != Object.class) continue;
+			refs.put(n.name(), new Reference<>(n.name(), resultType, n.hints()));
+		}
+		return refs;
+	}
+
+	/** A reference of a named query (3.2) */
+	private record Reference<R>(String name, Class<R> type, Map<String, Object> hints) implements TypedQueryReference<R> {
+		@Override
+		public String getName() {
+			return name;
+		}
+
+		@Override
+		public Class<? extends R> getResultType() {
+			return type;
+		}
+
+		@Override
+		public Map<String, Object> getHints() {
+			return hints;
+		}
 	}
 
 	@Override
 	public <E> Map<String, EntityGraph<? extends E>> getNamedEntityGraphs(Class<E> entityType) {
-		return Map.of();
+		Map<String, EntityGraph<? extends E>> map = new java.util.LinkedHashMap<>();
+		for (GraphNode<?> g : unit.named().allGraphs()) {
+			if (!entityType.isAssignableFrom(g.getClassType())) continue;
+			@SuppressWarnings("unchecked")
+			EntityGraph<? extends E> e = (EntityGraph<? extends E>) g;
+			map.put(g.getName(), e);
+		}
+		return map;
 	}
 
 	@Override
@@ -195,7 +234,7 @@ public final class GatewayEntityManagerFactory implements EntityManagerFactory {
 
 			@Override
 			public void load(Object entity, String attributeName) {
-				if (!isLoaded(entity, attributeName)) throw Unsupported.notYet("loading a relation LAZY");
+				if (!isLoaded(entity, attributeName)) run(() -> unit.sessions().load(entity, attributeName));
 			}
 
 			@Override
@@ -230,7 +269,15 @@ public final class GatewayEntityManagerFactory implements EntityManagerFactory {
 
 	@Override
 	public void addNamedQuery(String name, Query query) {
-		throw Unsupported.notYet("@NamedQuery");
+		check();
+		GatewayQuery<?> q = query.unwrap(GatewayQuery.class);
+		LockModeType lock = null;
+		try {
+			lock = q.getLockMode() == LockModeType.NONE ? null : q.getLockMode();
+		} catch (IllegalStateException e) {
+			// a query of values: no lock mode
+		}
+		unit.named().add(new NamedQueryRegistry.Named(name, q.text(), Map.copyOf(q.getHints()), lock, null));
 	}
 
 	@Override
@@ -243,7 +290,9 @@ public final class GatewayEntityManagerFactory implements EntityManagerFactory {
 
 	@Override
 	public <T> void addNamedEntityGraph(String graphName, EntityGraph<T> entityGraph) {
-		throw Unsupported.notYet("EntityGraph");
+		check();
+		if (!(entityGraph instanceof GraphNode<?> g)) throw new IllegalArgumentException("an entity graph of another provider");
+		unit.named().addGraph(graphName, g);
 	}
 
 	/** There is no second level cache */

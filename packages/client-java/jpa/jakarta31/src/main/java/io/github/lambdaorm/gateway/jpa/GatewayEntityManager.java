@@ -4,7 +4,12 @@ import static io.github.lambdaorm.gateway.jpa.adapter.JakartaErrors.call;
 import static io.github.lambdaorm.gateway.jpa.adapter.JakartaErrors.run;
 
 import io.github.lambdaorm.gateway.GatewayClient;
+import io.github.lambdaorm.gateway.jpa.adapter.GatewayQuery;
+import io.github.lambdaorm.gateway.jpa.adapter.GraphNode;
+import io.github.lambdaorm.gateway.jpa.adapter.NamedQueryRegistry;
 import io.github.lambdaorm.gateway.jpa.adapter.Unsupported;
+import io.github.lambdaorm.gateway.jpa.adapter.criteria.QueryNode;
+import io.github.lambdaorm.gateway.jpa.adapter.criteria.WriteNode;
 import io.github.lambdaorm.gateway.jpa.core.application.Session;
 import jakarta.persistence.EntityGraph;
 import jakarta.persistence.EntityManager;
@@ -26,6 +31,7 @@ import jakarta.persistence.metamodel.Metamodel;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * The EntityManager of the gateway for Jakarta Persistence 3.1: the adapter of a {@link Session} of the core. Each read is
@@ -82,7 +88,8 @@ public final class GatewayEntityManager implements EntityManager {
 
 	@Override
 	public <T> T find(Class<T> entityClass, Object primaryKey, Map<String, Object> properties) {
-		return find(entityClass, primaryKey);
+		Set<io.github.lambdaorm.gateway.jpa.core.domain.Relation> fetch = GraphNode.fetch(session.factory().entityModel(), properties);
+		return call(() -> session.find(entityClass, primaryKey, fetch));
 	}
 
 	@Override
@@ -234,52 +241,68 @@ public final class GatewayEntityManager implements EntityManager {
 
 	@Override
 	public Query createQuery(String qlString) {
-		throw Unsupported.notYet("JPQL");
+		check();
+		return new GatewayQuery<Object>(session, qlString, null);
 	}
 
 	@Override
 	public <T> TypedQuery<T> createQuery(CriteriaQuery<T> criteriaQuery) {
-		throw Unsupported.notYet("the Criteria API");
+		check();
+		QueryNode.Written written = node(criteriaQuery).jpql();
+		return values(new GatewayQuery<>(session, written.text(), criteriaQuery.getResultType()), written);
 	}
 
 	@Override
 	public Query createQuery(@SuppressWarnings("rawtypes") CriteriaUpdate updateQuery) {
-		throw Unsupported.notYet("the Criteria API");
+		check();
+		QueryNode.Written written = ((WriteNode<?>) updateQuery).jpql();
+		return values(new GatewayQuery<Object>(session, written.text(), null), written);
 	}
 
 	@Override
 	public Query createQuery(@SuppressWarnings("rawtypes") CriteriaDelete deleteQuery) {
-		throw Unsupported.notYet("the Criteria API");
+		check();
+		QueryNode.Written written = ((WriteNode<?>) deleteQuery).jpql();
+		return values(new GatewayQuery<Object>(session, written.text(), null), written);
 	}
 
 	@Override
 	public <T> TypedQuery<T> createQuery(String qlString, Class<T> resultClass) {
-		throw Unsupported.notYet("JPQL");
+		check();
+		return new GatewayQuery<>(session, qlString, resultClass);
 	}
 
 	@Override
 	public Query createNamedQuery(String name) {
-		throw Unsupported.notYet("@NamedQuery");
+		check();
+		NamedQueryRegistry.Named named = factory.unit().named().get(name);
+		return NamedQueryRegistry.apply(new GatewayQuery<Object>(session, named.query(), null), named);
 	}
 
 	@Override
 	public <T> TypedQuery<T> createNamedQuery(String name, Class<T> resultClass) {
-		throw Unsupported.notYet("@NamedQuery");
+		check();
+		NamedQueryRegistry.Named named = factory.unit().named().get(name);
+		return NamedQueryRegistry.apply(new GatewayQuery<>(session, named.query(), resultClass), named);
 	}
 
 	@Override
 	public Query createNativeQuery(String sqlString) {
-		throw Unsupported.sql();
+		check();
+		return GatewayQuery.lambda(session, sqlString, null);
 	}
 
 	@Override
 	public Query createNativeQuery(String sqlString, @SuppressWarnings("rawtypes") Class resultClass) {
-		throw Unsupported.sql();
+		check();
+		@SuppressWarnings("unchecked")
+		Class<Object> type = (Class<Object>) resultClass;
+		return GatewayQuery.lambda(session, sqlString, type);
 	}
 
 	@Override
 	public Query createNativeQuery(String sqlString, String resultSetMapping) {
-		throw Unsupported.sql();
+		throw new UnsupportedOperationException("@SqlResultSetMapping is not supported: a native query (of λORM) gives entities (resultClass), a Tuple, a Map, values");
 	}
 
 	@Override
@@ -320,6 +343,22 @@ public final class GatewayEntityManager implements EntityManager {
 		run(session::close);
 	}
 
+	private static QueryNode<?> node(CriteriaQuery<?> query) {
+		if (query instanceof QueryNode<?> q) return q;
+		throw new IllegalArgumentException("a query of Criteria of another provider: " + query);
+	}
+
+	/** A query of Criteria with the values it has as parameters */
+	private static <X> TypedQuery<X> values(GatewayQuery<X> query, QueryNode.Written written) {
+		written.values().forEach(query::setParameter);
+		return query;
+	}
+
+	/** An operation of an EntityManager closed: IllegalStateException */
+	private void check() {
+		if (!session.isOpen()) throw new IllegalStateException("the EntityManager is closed");
+	}
+
 	@Override
 	public boolean isOpen() {
 		return session.isOpen();
@@ -332,7 +371,7 @@ public final class GatewayEntityManager implements EntityManager {
 
 	@Override
 	public CriteriaBuilder getCriteriaBuilder() {
-		throw Unsupported.notYet("the Criteria API");
+		return factory.getCriteriaBuilder();
 	}
 
 	@Override
@@ -342,21 +381,34 @@ public final class GatewayEntityManager implements EntityManager {
 
 	@Override
 	public <T> EntityGraph<T> createEntityGraph(Class<T> rootType) {
-		throw Unsupported.notYet("EntityGraph");
+		check();
+		return new GraphNode<>(null, rootType);
 	}
 
 	@Override
 	public EntityGraph<?> createEntityGraph(String graphName) {
-		throw Unsupported.notYet("EntityGraph");
+		check();
+		GraphNode<?> g = factory.unit().named().graph(graphName);
+		return g == null ? null : g.copy();
 	}
 
 	@Override
 	public EntityGraph<?> getEntityGraph(String graphName) {
-		throw Unsupported.notYet("EntityGraph");
+		check();
+		GraphNode<?> g = factory.unit().named().graph(graphName);
+		if (g == null) throw new IllegalArgumentException("the persistence unit has no entity graph " + graphName);
+		return g;
 	}
 
 	@Override
 	public <T> List<EntityGraph<? super T>> getEntityGraphs(Class<T> entityClass) {
-		throw Unsupported.notYet("EntityGraph");
+		check();
+		List<EntityGraph<? super T>> list = new java.util.ArrayList<>();
+		for (GraphNode<?> g : factory.unit().named().graphs(entityClass)) {
+			@SuppressWarnings("unchecked")
+			EntityGraph<? super T> e = (EntityGraph<? super T>) g;
+			list.add(e);
+		}
+		return list;
 	}
 }

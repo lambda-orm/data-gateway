@@ -9,6 +9,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 @Entity(name = "OrderLines")
+@jakarta.persistence.NamedQuery(name = "OrderLine.byProduct", query = "SELECT l FROM OrderLines l WHERE l.product = :p")
 public class OrderLine {
 	@EmbeddedId
 	public LineId id;

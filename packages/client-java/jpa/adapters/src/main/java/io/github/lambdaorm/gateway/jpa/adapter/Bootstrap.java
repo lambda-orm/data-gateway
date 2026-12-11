@@ -29,6 +29,10 @@ public final class Bootstrap {
 	public static final String VIEW = "lambdaorm.gateway.view";
 	/** the stage of the schema the queries run on */
 	public static final String STAGE = "lambdaorm.gateway.stage";
+	/** how many collections not read (LAZY) a read reads at once: 50 by default */
+	public static final String BATCH_SIZE = "lambdaorm.gateway.batchSize";
+	/** the log of the queries (DEBUG of io.github.lambdaorm.gateway.jpa.query) shows their values: false by default */
+	public static final String LOG_VALUES = "lambdaorm.gateway.logValues";
 	/** a {@link GatewayClient} already connected, instead of {@link #URL}: the factory doesn't close it */
 	public static final String CLIENT = "lambdaorm.gateway.client";
 
@@ -42,7 +46,7 @@ public final class Bootstrap {
 	 * @param ownsClient the factory closes the connection
 	 * @param properties its properties, without the credentials
 	 */
-	public record Unit(SessionFactory sessions, GatewayClient client, boolean ownsClient, Map<String, Object> properties) {
+	public record Unit(SessionFactory sessions, GatewayClient client, boolean ownsClient, Map<String, Object> properties, NamedQueryRegistry named) {
 		/**
 		 * @param metamodel the Metamodel to give: a new one of this class (the one of 3.1), or of its subclass (3.2)
 		 * @return it, with the static metamodel of the classes filled
@@ -106,7 +110,11 @@ public final class Bootstrap {
 			properties.remove(CLIENT);
 			properties.remove(API_KEY);
 			properties.remove(TOKEN);
-			return new Unit(sessions, client, owns, properties);
+			sessions.translator(JakartaErrors::of);
+			Object batch = properties.get(BATCH_SIZE);
+			if (batch != null) sessions.batchSize(Integer.parseInt(batch.toString()));
+			sessions.logValues(Boolean.parseBoolean(String.valueOf(properties.get(LOG_VALUES))));
+			return new Unit(sessions, client, owns, properties, new NamedQueryRegistry(classes, sessions));
 		} catch (RuntimeException e) {
 			if (owns) client.close();
 			throw e;

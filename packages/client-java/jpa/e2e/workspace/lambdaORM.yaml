@@ -1,5 +1,5 @@
 # The schema of the end-to-end test of the provider of JPA (e2e.sh): the entities of each part of the program
-# (Basics: countries, states, orders; Mapping: composite ids, embedded values, links, values, hierarchies…), a
+# (Basics: countries, states, orders; Spring: notes; Mapping: composite ids, embedded values, links, values, hierarchies…), a
 # view that hides properties, on PostgreSQL.
 domain:
   entities:
@@ -164,6 +164,17 @@ domain:
         - { name: lives, type: integer }
       relations:
         - { name: animal, from: id, entity: Animals, to: id, target: cat }
+    - name: Notes
+      primaryKey: ["id"]
+      properties:
+        - { name: id, type: integer, autoIncrement: true, required: true }
+        - { name: title, required: true }
+        - { name: countryCode, length: 3 }
+        - { name: createdAt, type: dateTime }
+        - { name: modifiedAt, type: dateTime }
+        - { name: createdBy }
+      relations:
+        - { name: country, from: countryCode, entity: Countries, to: iso3, target: notes }
 infrastructure:
   views:
     - name: default

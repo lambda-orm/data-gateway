@@ -748,8 +748,25 @@ cliente **no tiene nombre de módulo** (ni `module-info` ni `Automatic-Module-Na
    fallas reales. **`TCK_STATUS.md`**: lo que pasa por área (entity, query, criteria, lock…) y su evolución.
    Exclusiones documentadas: `TABLE_PER_CLASS` (opcional), lo de SQL nativo (descartado) y lo que esté en la deuda técnica. Montaje: el TCK crea sus tablas con
    sus scripts de DDL, `dgw introspect` genera el esquema, el proveedor asocia por el mapping (P1a); modo **Java SE**
-   (`RESOURCE_LOCAL`); los detalles del *runner* de 3.1 y 3.2 **(a verificar)**. "Compatible" solo al 100%; la
+   (`RESOURCE_LOCAL`); los detalles del *runner* de 3.1 y 3.2: **verificado 2026-12-11** (abajo). "Compatible" solo al 100%; la
    certificación formal de la Eclipse Foundation es otro trámite y no hace falta.
+   **El TCK 3.2, verificado (2026-12-11)**: se publica como `jakarta-persistence-tck-3.2.1.zip` en
+   download.eclipse.org (no en Maven Central; `jakarta.tck:persistence-platform-tck-*` 11.0.x son los de la plataforma,
+   del estilo viejo con `main`). Trae los jars (`persistence-tck-spec-tests`, `-common`, `dbprocedures`, con fuentes, a
+   instalar en el repositorio local), el DDL de cada base (`sql/postgresql/postgresql.ddl.persistence.sql`), un
+   `bin/pom.xml` de *runner* (failsafe, JUnit 5) y la lista de exclusiones. Cada prueba arma un jar con sus clases y un
+   `persistence.xml` de la unidad `JPATCK` que las lista, y lo pone en el class loader del hilo; las propiedades del
+   proveedor van en `jpa.provider.implementation.specific.properties` (`clave=valor:…`). Lo que eso pide de este
+   proveedor:
+   - **El mapping primero** (P1a, P1b, G4): 408 entidades en 833 clases, con 159 nombres, **47 repetidos en paquetes
+     distintos** con otra forma, sobre solo 56 tablas (`@Table`): un único esquema de λORM no las sirve; hace falta uno
+     por paquete, generado de las anotaciones (P1b) y asociado por tabla y columnas (P1a).
+   - **La limpieza es SQL del cliente**: 163 archivos (≈350 `DELETE FROM`, 20 `DROP TABLE`) limpian con
+     `createNativeQuery(…).executeUpdate()`, dentro de un `try` que lo registra y sigue. El proveedor no ejecuta SQL
+     (§5.4): el *runner* limpia las tablas por JDBC entre prueba y prueba (una extensión de JUnit autodetectada), y las
+     pocas pruebas de consultas nativas de SQL quedan excluidas (descartado).
+   - El TCK 3.1 (`jakarta-persistence-tck-3.1.0.zip`) es del estilo viejo (JavaTest); el 3.2 es la medida.
+
 5. **Rendimiento** (T4): un lab de JPA sobre el **lab TPC-H** (con su observabilidad): carga por lote contra N+1, el
    commit como script, la caché L2, contra Hibernate sobre la misma base. La medida clave: **los viajes a la gateway**.
 6. **CI** (T5): en cada PR que toca `client-java`, las unitarias en 17, 21 y 25 y la punta a punta sobre Postgres; la
@@ -783,8 +800,9 @@ P19). **Fase**: la de §13; **Deuda**: en [`CLIENT_JAVA_JPA_TECHNICAL_DEBT.md`](
 | L13 | λORM (lambdaorm-rust) | `uuid` y `number` sin tipo de columna en los dialectos SQL: `push` falla (`Undefined type`); un bug | — | 4 |
 | L15 | λORM (lambdaorm-rust) | Con `filter`, `update()`/`delete()` **reemplazan** el filtro por la clave del dato (un filtro sin la clave escribe todas las filas que lo cumplen); `update()` escribe todas las propiedades (null las que el dato no tiene). El proveedor lo tiene en cuenta (la clave en el filtro, `update(p => {version: version})`); para documentar en λORM | — | 4 |
 | L16 | λORM (lambdaorm-rust) | En un script, el error de un `orm.execute` se vuelve texto (`ambient.rs`: `expr3::Error::new(e.to_string())`): la gateway pierde el código de la base y responde 500 `internal` (fuera de un script, 409 `unique` con 23505). Conservar el `Error::Execution` (el último error de la transacción) y devolverlo cuando el script falla por él; el proveedor clasifica por el texto mientras tanto | — | 4 |
+| L17 | λORM (lambdaorm-rust) | `time()` falla en PostgreSQL (el SQL sale con `{0}`); `sqrt`, `coalesce`, `nullif`, `locate` y el ternario no se traducen a SQL; `.map(...).distinct()` no quita repetidos (`distinct(p => …)` sí); en un mismo `map`, `count(1)` junto a `count(distinct(x))` da el valor del segundo (por separado andan). Verificado 2026-12-11 con la gateway: sí andan los filtros por rutas de relaciones a uno **y a listas** (un `JOIN` de JPQL), `in` con una lista (vacía también), `now()`, `today()`, `year()`, `round`, `nvl2`, `update(...).filter(...)`, `updateAll` | — | 4 |
 | L14 | λORM (lambdaorm-rust) | `drop` falla por el orden de las claves foráneas (`cannot drop table … other objects depend on it`) y `push` no quita una clave foránea que el esquema ya no tiene; bugs | — | 4 |
-| L9 | λORM (lambdaorm-rust) | `LEFT JOIN` en filtros, proyecciones y orden (Spring Data ordena por asociaciones opcionales con `LEFT JOIN`); `JOIN … ON` con condición propia | — | 4 |
+| L9 | λORM (lambdaorm-rust) | `LEFT JOIN` en filtros, proyecciones y orden (Spring Data ordena por asociaciones opcionales con `LEFT JOIN`); `JOIN … ON` con condición propia. Verificado 2026-12-11: λORM recorre una relación a uno en `filter`, `sort` y `map` como un inner join (las filas sin la relación se pierden), y una a listas como un `EXISTS` (no repite filas). El proveedor ya acepta el `LEFT JOIN` donde da las filas de un inner join (una condición de `WHERE` que rechaza nulos unida por `AND`; el id de la relación); falta el resto (orden, `OR`, `IS NULL`, `SELECT`) | — | 4 |
 | L10 | λORM (lambdaorm-rust) | Procedimientos y funciones de la base **declarados en el esquema** (`IN`/`OUT`/`INOUT`, `REF_CURSOR`), desde la plantilla `callStoredProcedure`; funciones escalares declaradas usables en consultas | — | 4 |
 | L11 | λORM (lambdaorm-rust) | Una transacción propia (`'static`, sobre `Arc<Orm>`) usable entre requests | — | 5 |
 | L12 | λORM (lambdaorm-rust) | Una propiedad `version` en el esquema, verificada por λORM | — | Deuda |
@@ -794,8 +812,8 @@ P19). **Fase**: la de §13; **Deuda**: en [`CLIENT_JAVA_JPA_TECHNICAL_DEBT.md`](
 | P2 | Proveedor | Mapeo (§3.2): generación de ids, claves compuestas, embebidos aplanados (records en 3.2), converters y enums, element collections, many-to-many sobre `intermediate`, colecciones ordenadas, herencia `SINGLE_TABLE` y `JOINED`, acceso por propiedad; `@Lob byte[]` en la fase 4 | L8 (byte[]) | **Hecho** (fase 1; acceso por propiedad y `@MapsId`, deuda) |
 | P3 | Proveedor | Metamodel compartido en `adapters` (Spring Data lo usa: tipo del id, versión), la interfaz `Metamodel` por versión, completar las `@StaticMetamodel` | P2 | **Hecho** (fase 1) |
 | P3b | Proveedor | `dgw build --jpa` genera también el metamodelo estático (`Order_`) | P3 | Deuda |
-| P4 | Proveedor | Parser de JPQL a mano, árbol semántico, plan, caché LRU de planes, consultas nombradas compiladas al arrancar, la API `Query`/`TypedQuery` (§5.5); paginado por desplazamiento resuelto en el proveedor hasta L7; subconsultas y `LEFT JOIN` en la fase 4 (error claro hasta entonces) | L1, L7, L9 (fase 4) | 2 |
-| P5 | Proveedor | Colecciones persistentes con marca de carga, carga por lote (`batchSize`), `LazyInitializationException`, `isLoaded`/`load`, entity graphs como `include`; sin proxies de entidad | — | 2 |
+| P4 | Proveedor | Parser de JPQL a mano, árbol semántico, plan, caché LRU de planes, consultas nombradas compiladas al arrancar, la API `Query`/`TypedQuery` (§5.5); paginado por desplazamiento resuelto en el proveedor hasta L7; subconsultas y `LEFT JOIN` en la fase 4 (error claro hasta entonces) | L1, L7, L9 (fase 4) | **Hecho** (fase 2; subconsultas, `LEFT JOIN`, `CASE`, `NULLIF`, `LOCATE` esperan a λORM) |
+| P5 | Proveedor | Colecciones persistentes con marca de carga, carga por lote (`batchSize`), `LazyInitializationException`, `isLoaded`/`load`, entity graphs como `include`; sin proxies de entidad | — | **Hecho** (fase 2) |
 | P5b | Proveedor | Proxies de entidad con ByteBuddy *shaded* | P5 | Deuda |
 | P5c | Proveedor | Módulo de Jackson para colecciones no cargadas | P5 | Deuda |
 | P6 | Proveedor | Bloqueos pesimistas (§7.4): `lock`, `find`/`refresh`/consultas con modo, verificación de versión, `PESSIMISTIC_FORCE_INCREMENT`, `lock.timeout` | L6, G1, P18 | 5 |
@@ -805,18 +823,18 @@ P19). **Fase**: la de §13; **Deuda**: en [`CLIENT_JAVA_JPA_TECHNICAL_DEBT.md`](
 | P11 | Proveedor | Vistas (§3.5): no escribir las propiedades ocultas; el snapshot desde la fila devuelta; *hints* de vista y stage; propagar `traceparent` | — | **Hecho** (fase 1: el dominio de la vista por G8; los *hints* por consulta en la fase 2; `traceparent` con la gateway, fase 3) |
 | P12 | Proveedor | `orm.xml` (§3.6): adapter `OrmXml` compuesto con las anotaciones, 2.2–3.2 | P2 | Deuda |
 | P13 | Proveedor | Contexto (§4): marca de colección no cargada, clave por la raíz de la jerarquía, cascadas completas (`REFRESH`), vínculos en el orden de escritura; con G1 (fase 5): flush que escribe, `AUTO` por entidades tocadas, IDENTITY en `persist` | G1 (fase 5) | **Hecho** (fase 1 sin G1; el flush que escribe, con G1 en la fase 5; las colecciones persistentes, P5) |
-| P14 | Proveedor | `createNativeQuery` con consultas de λORM, `resultClass`/`Tuple`/`Object[]` (fase 2); `StoredProcedureQuery`, `@NamedStoredProcedureQuery`, `FUNCTION()` sobre lo declarado (fase 4); `@SqlResultSetMapping`, deuda | G3, L10 (fase 4) | 2 |
-| P15 | Proveedor | Batching en el script (`bulkInsert`, `bulkDelete`); registro de consultas y scripts por `System.Logger` | — | 2 |
+| P14 | Proveedor | `createNativeQuery` con consultas de λORM, `resultClass`/`Tuple`/`Object[]` (fase 2); `StoredProcedureQuery`, `@NamedStoredProcedureQuery`, `FUNCTION()` sobre lo declarado (fase 4); `@SqlResultSetMapping`, deuda | G3, L10 (fase 4) | **Hecho** (la parte de λORM; `StoredProcedureQuery` en la fase 4) |
+| P15 | Proveedor | Batching en el script (`bulkInsert`, `bulkDelete`); registro de consultas y scripts por `System.Logger` | — | **Hecho** (λORM no tiene `bulkDelete`: un `delete().filter(in(…))`) |
 | P16 | Proveedor | `SchemaManager` (3.2): `create`, `drop`, `validate`, `truncate` por management | P1c | Deuda |
 | P17 | Proveedor | JTA (§7.2): `Synchronization` sobre G1, `SynchronizationType`, `joinTransaction` | G1 | Deuda |
 | P18 | Proveedor | `@Version` (§7.3) en el script: filtro por versión, `throw` 409, `OptimisticLockException`; `lock(OPTIMISTIC)` y `OPTIMISTIC_FORCE_INCREMENT` sin G1 | — | **Hecho** (fase 1) |
 | P19 | Proveedor | Caché L2 (§7.5): puerto `SecondLevelCache`, en memoria, JCache, clave con stage y vista, invalidación por suscripciones o TTL | G6 | Deuda |
 | P20 | Proveedor | `MethodHandle`/`VarHandle`, matriz 17/21/25 (fase 1); `module-info` por jar y GraalVM native image, deuda | C1 | 1 |
-| P21 | Proveedor | Criteria API (`CriteriaBuilder`, `CriteriaQuery`, `CriteriaUpdate`/`Delete`) sobre el árbol de P4; lo de 3.2 en su adapter (sin `union`/`intersect`: deuda con L2). Spring Data arma sus consultas derivadas con Criteria | P3, P4 | 2 |
-| S1 | Spring | Starter `data-gateway-jpa-spring-boot-starter` (Boot 3 con 3.1, Boot 4 con 3.2), en este repo junto a `jpa/`: autoconfiguración por `spring.lambdaorm.gateway.*`, `JpaVendorAdapter` y `JpaDialect` propios, listeners creados por Spring (`AuditingEntityListener`), Spring Data JPA sin tocar nada | P3, P4, P21 | 2 |
+| P21 | Proveedor | Criteria API (`CriteriaBuilder`, `CriteriaQuery`, `CriteriaUpdate`/`Delete`) sobre el árbol de P4; lo de 3.2 en su adapter (sin `union`/`intersect`: deuda con L2). Spring Data arma sus consultas derivadas con Criteria | P3, P4 | **Hecho** (fase 2: escrito como JPQL y planificado igual) |
+| S1 | Spring | Starter `data-gateway-jpa-spring-boot-starter` (Boot 3 con 3.1, Boot 4 con 3.2), en este repo junto a `jpa/`: autoconfiguración por `spring.lambdaorm.gateway.*`, `JpaVendorAdapter` y `JpaDialect` propios, listeners creados por Spring (`AuditingEntityListener`), Spring Data JPA sin tocar nada | P3, P4, P21 | **Hecho** (fase 2; `jpa/spring`, lab `jpa/e2e/spring`; el orden por una relación opcional espera L9) |
 | T1 | Pruebas | Unitarias con un juego compartido 3.1/3.2; `jpa/e2e` en el repo; matriz de fuentes (Postgres por PR, todas antes de release) | — | **Hecho en parte** (`jpa/e2e` en el repo con PostgreSQL y el juego compartido 3.1/3.2; falta la matriz de fuentes, antes del release) |
-| T2 | Pruebas | TCK 3.1 y 3.2 como medida: línea base al terminar la fase 2, `TCK_STATUS.md`, exclusiones (descartado y deuda) | P1a | 2 |
-| T3 | Pruebas | Labs de JPA (Java, Kotlin), Spring Boot 3 y 4 con Spring Data JPA; uno por fase | S1 | 2 |
+| T2 | Pruebas | TCK 3.2 como medida (el 3.1 es del estilo viejo): línea base después de P1b, P1a y G4 (§11.4: un esquema por paquete, la limpieza por JDBC en el *runner*), `TCK_STATUS.md`, exclusiones (descartado y deuda) | P1a, P1b, G4 | 3 (movido de la fase 2 el 2026-12-11) |
+| T3 | Pruebas | Labs de JPA (Java, Kotlin), Spring Boot 3 y 4 con Spring Data JPA; uno por fase | S1 | **Hecho** para Spring (`jpa/e2e/spring`, Boot 3 y 4); Kotlin sigue en su lab |
 | T4 | Pruebas | Lab de rendimiento de JPA sobre TPC-H, contra Hibernate | — | 3 |
 | T5 | Pruebas | Workflow por PR: unitarias 17/21/25 + e2e Postgres; matriz completa antes de release | T1 | 1 |
 
@@ -830,12 +848,12 @@ Por capa: **primero el cliente de Java** (proveedor y cliente), **después la ga
 1. **Fase 1 — El núcleo correcto** (solo Java): C1, P2, P3, P7, P9 (con lo que el cliente ya clasifica), P10 (niveles
    1 y 2), P11, P13 (sin flush), P18, P20 (`MethodHandle`, matriz 17/21/25), T1, T5. Mapeo completo, Metamodel,
    `@Version`, callbacks y Bean Validation, errores, vistas.
-2. **Fase 2 — Consultas y Spring** (solo Java): P4, P21, P5, P14 (λORM), P15, S1, T3, T2 (línea base del TCK). JPQL,
+2. **Fase 2 — Consultas y Spring** (solo Java): P4, P21, P5, P14 (λORM), P15, S1, T3 (**hecha**, 2026-12-11; T2 pasó a la fase 3). JPQL,
    Criteria, la API `Query`, colecciones LAZY con carga por lote, el starter. **Al terminarla corre una aplicación
    Spring Boot con Spring Data JPA** (repositorios, consultas derivadas y `@Query`, paginación, auditoría,
    `@Transactional`).
 3. **Fase 3 — La gateway**: G2 (+ P9 completo), G4 + P1a + P1b (migrar proyectos JPA existentes: asociar por el
-   mapping, generar el yaml), G5, P10 nivel 3, T4.
+   mapping, generar el yaml), T2 (la línea base del TCK, en cuanto estén P1b, P1a y G4), G5, P10 nivel 3, T4.
 4. **Fase 4 — λORM, consultas y tipos**: L9 y L1 (+ el resto de P4), L7 (`ESCAPE`, desplazamiento), L8 (+ `byte[]` en
    P2), L10 + G3 + P14 (procedimientos y funciones declarados).
 5. **Fase 5 — λORM y la gateway, transacciones interactivas**: L11, G1, P13 (flush), L6, P6. Lo más complejo y lo

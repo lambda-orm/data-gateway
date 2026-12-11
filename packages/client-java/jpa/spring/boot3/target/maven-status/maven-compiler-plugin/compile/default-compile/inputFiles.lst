@@ -1,0 +1,4 @@
+/home/flavio/personal/lambdaorm/data-gateway/packages/client-java/jpa/spring/src/main/java/io/github/lambdaorm/gateway/jpa/spring/GatewayJpaAutoConfiguration.java
+/home/flavio/personal/lambdaorm/data-gateway/packages/client-java/jpa/spring/src/main/java/io/github/lambdaorm/gateway/jpa/spring/GatewayJpaDialect.java
+/home/flavio/personal/lambdaorm/data-gateway/packages/client-java/jpa/spring/src/main/java/io/github/lambdaorm/gateway/jpa/spring/GatewayJpaProperties.java
+/home/flavio/personal/lambdaorm/data-gateway/packages/client-java/jpa/spring/src/main/java/io/github/lambdaorm/gateway/jpa/spring/GatewayJpaVendorAdapter.java

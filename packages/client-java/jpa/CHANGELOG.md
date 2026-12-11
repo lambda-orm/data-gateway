@@ -2,6 +2,25 @@
 
 ## Unreleased
 
+- The starters of Spring Boot 3 and 4 (`data-gateway-jpa-spring-boot-3-starter`, `…-4-starter`): the
+  EntityManagerFactory, its transactions, Spring Data JPA, listeners as beans, open in view.
+- `LEFT JOIN` where it gives the rows of an inner join, `COUNT(DISTINCT …)`, the parameters of JPQL (`:name`, `?1`) in
+  native queries of λORM; a detached entity in a relation is written by its key.
+
+- Native queries of λORM (`createNativeQuery`); a text of SQL is refused.
+- The script of the commit in batches (`bulkInsert`, deletes by their keys); the log of the queries and scripts
+  (`io.github.lambdaorm.gateway.jpa.query`, `lambdaorm.gateway.logValues`).
+
+- Entity graphs: named and dynamic, as hints of a query or a find; their relations read with the entities.
+
+- LAZY collections read when they are used, in a batch with those of the other entities of the context
+  (`lambdaorm.gateway.batchSize`); `LazyInitializationException`; relations to one read with their entity.
+
+- Criteria: a CriteriaBuilder whose queries are written as JPQL and planned as JPQL; 3.1 and 3.2.
+
+- JPQL: a parser of its own and a planner to the queries of λORM; `createQuery`, `@NamedQuery` (checked when the
+  factory is created), `TypedQuery`, `Tuple`, `NEW`, pages, `executeUpdate`, the hints of the view and the stage.
+
 - The fields and the constructor of the entities by method handles (a private lookup in the class), not by
   `Field.get`/`set`: faster, and what the module system expects. On the module path the packages of the entities are
   open to `io.github.lambdaorm.gateway.jpa.core` (the module that reads them); a final field still works.

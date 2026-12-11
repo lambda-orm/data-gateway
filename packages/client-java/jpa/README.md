@@ -10,6 +10,8 @@ One artifact for each version of Jakarta Persistence; the same code inside, the 
 | --- | --- | --- |
 | `io.github.lambda-orm:data-gateway-jpa-3.1` | 3.1 | Jakarta EE 10, Spring Boot 3, the applications of Hibernate 6 |
 | `io.github.lambda-orm:data-gateway-jpa-3.2` | 3.2 | Jakarta EE 11, Spring Boot 4, the applications of Hibernate 7 |
+| `io.github.lambda-orm:data-gateway-jpa-spring-boot-3-starter` | 3.1 | Spring Boot 3 and Spring Data JPA ([below](#spring-boot)) |
+| `io.github.lambda-orm:data-gateway-jpa-spring-boot-4-starter` | 3.2 | Spring Boot 4 and Spring Data JPA |
 
 ```xml
 <dependency>
@@ -221,8 +223,8 @@ List<Country> countries = em.unwrap(GatewayEntityManager.class).query(Country.cl
 
 What is different from a provider on JDBC (the gateway has no interactive transactions yet):
 
-- `flush()` checks the unit of work (the cascades, the orphans, an entity not managed in a relation) but writes
-  nothing: the writes go at the commit, so a rollback leaves nothing written.
+- `flush()` checks the unit of work (the cascades, the orphans, a new entity not managed in a relation: a detached one,
+  with its id, is written by its key, as JPA says for the side that owns the relation) but writes nothing: the writes go at the commit, so a rollback leaves nothing written.
 - The queries read what is committed: what the transaction persisted is in the context (`find`), not in the results of
   a query until the commit.
 - A relation `LAZY` that was not read stays as it was: null, or the collection the class creates. Read it with
@@ -232,17 +234,94 @@ What is different from a provider on JDBC (the gateway has no interactive transa
   and kinds, ids, `@IdClass`, supertypes), as Spring Data and Criteria read it; the entities λORM has for links, values
   or JOINED are not in it. `entity(String)` in 3.2. The classes of the static metamodel (`X_`, `@StaticMetamodel`) are
   filled when the factory is created.
-- JPQL, Criteria, `@NamedQuery` and entity graphs are not there yet: `query` with a query of λORM.
-  Native queries are not: the gateway runs no SQL.
+- **JPQL** (`createQuery`, `@NamedQuery`, `createNamedQuery`, 3.2 `TypedQueryReference`), translated to a query of
+  λORM by a parser of its own (the plans of the last 500 statements are kept):
+  - `SELECT` of the entities of `FROM` (managed, with their EAGER relations and those of `JOIN FETCH`; `DISTINCT`),
+    or of values (one, `Object[]`, `Tuple` by the aliases, `NEW`); `WHERE`, `GROUP BY`, `HAVING`, `ORDER BY`;
+    `UPDATE` and `DELETE` in bulk (`executeUpdate`, in a transaction; the context doesn't follow them).
+  - Paths of fields, embedded values and relations (`o.customer.name`; the id of a relation is its key, no join);
+    `JOIN` of a relation, a list, a many-to-many; an entity compared with a parameter, another one or `NULL` by its
+    key. `= <> < <= > >=`, `BETWEEN`, `LIKE` (`ESCAPE '\'`), `IN` (a list, a collection), `IS NULL`, `AND OR NOT`,
+    `+ - * /`; `UPPER LOWER TRIM LENGTH CONCAT SUBSTRING ABS MOD COALESCE`, `CURRENT_DATE CURRENT_TIMESTAMP`, `COUNT SUM
+    AVG MIN MAX`, `COUNT(DISTINCT …)`. A `LEFT JOIN` (Spring Data writes one for each optional relation) where it gives
+    the rows of an inner join: its variable in a condition of `WHERE` that rejects nulls (a comparison, `LIKE`, `IN`,
+    `BETWEEN`) joined to the others by `AND`, and the id of its entity (its key, no join). A parameter (`:name`, `?1`) is converted as the attribute it is compared with (an enum, a converter).
+  - The page: by its number when the first result is at the start of one; else from the start, the first rows
+    dropped. `getSingleResult` reads two rows at most. The hints `lambdaorm.gateway.view` and `lambdaorm.gateway.stage`;
+    the optimistic lock modes.
+  - Not yet, with an error that says what it needs: subqueries (`EXISTS`, `IN (SELECT …)`, `SIZE`, `IS EMPTY`,
+    `MEMBER OF`), the variable of a `LEFT JOIN` elsewhere (an `ORDER BY`, an `OR`, `IS NULL`, the `SELECT`: λORM joins
+    as an inner join, L9), `CASE`, `NULLIF`, `LOCATE`, `CAST`, `CURRENT_TIME`, `UNION`; selecting
+    the entities of a `JOIN`.
+- **Criteria** (`getCriteriaBuilder`, `CriteriaQuery`, `CriteriaUpdate`, `CriteriaDelete`): written as JPQL and
+  planned as JPQL (the same translation, the same plans); its values are parameters. Roots, joins and fetches (a fetch
+  is a join, as Spring Data takes it), paths, predicates, aggregates, `tuple`, `array`, `construct`, parameter
+  expressions; 3.2 too (`and(List)`, `equalTo`, `left`, `replace`…). Not there: subqueries, `JOIN … ON`, a join of a Map,
+  `TREAT`, set operations; what λORM has not (`sqrt`, `CASE`…) fails as in JPQL.
+- **LAZY**, without proxies of entities: a collection LAZY a query didn't read (a list, a many-to-many, a collection
+  of values) is read the first time it is used, with the same collection of the other entities of the context that
+  have it to read, in one query (up to `lambdaorm.gateway.batchSize`, 50: no N+1); until then it is not written (no
+  orphans, no links). A relation to one is read with its entity (without proxies it can't wait). Used when its
+  EntityManager is closed, or its entity detached: `LazyInitializationException` (a `PersistenceException`).
+  `PersistenceUnitUtil.isLoaded` says it, `load` (3.2) reads it.
+- **Native queries are of λORM** (`createNativeQuery`; `@Query(nativeQuery = true)` of Spring Data): the native
+  language of this gateway; their variables by name (a position n is the variable `pn`), their page, entities
+  (`resultClass`, managed), a `Tuple` or a `Map` by their properties, values. A text of SQL is an
+  `UnsupportedOperationException`: the gateway runs no SQL from a client. `@SqlResultSetMapping` is not there.
+- **The script of the commit in batches**: the inserts in a row of an entity (without references to ids of the same
+  commit) are one `bulkInsert`, each entity its id from its row; the deletes in a row of an entity without a version
+  and of a simple key, one delete by their keys (it has to delete them all).
+- **The log**: each query and script of λORM, at DEBUG of `io.github.lambdaorm.gateway.jpa.query` (`System.Logger`: to
+  SLF4J, JUL…), its values masked unless `lambdaorm.gateway.logValues=true`.
+- **Entity graphs** (`@NamedEntityGraph`, `createEntityGraph`, `getEntityGraph`, `addNamedEntityGraph`; the methods of
+  `Graph` of 3.2): the hints `jakarta.persistence.fetchgraph` and `loadgraph` of a query or a `find` read their
+  relations (and those of their subgraphs) with the entities, in the same query, as a `JOIN FETCH` (the EAGER ones too:
+  both hints alike). Spring Data's `@EntityGraph` goes this way.
 
-The plan: [docs/pending/JPA_PLAN.md](../../../docs/pending/JPA_PLAN.md).
+The plan: [docs/pending/JPA/CLIENT_JAVA_JPA_ANALISYS.md](../../../docs/pending/JPA/CLIENT_JAVA_JPA_ANALISYS.md).
+
+## Spring Boot
+
+The starter of each version (Boot 3: JPA 3.1; Boot 4: JPA 3.2) brings the provider, Spring Data JPA and
+`spring-aspects` (its auditing), without Hibernate nor JDBC, in the place of `spring-boot-starter-data-jpa`:
+
+```xml
+<dependency>
+  <groupId>io.github.lambda-orm</groupId>
+  <artifactId>data-gateway-jpa-spring-boot-4-starter</artifactId>
+  <version>0.1.0</version>
+</dependency>
+```
+
+```yaml
+spring:
+  lambdaorm:
+    gateway:
+      url: http://localhost:9291/shop   # the gateway, with its schema
+      api-key: ${SHOP_API_KEY}          # or token
+      # stage, view, batch-size, log-values, open-in-view (true), properties: {…} (of the unit)
+```
+
+With `spring.lambdaorm.gateway.url` it configures the `EntityManagerFactory` of the entities of the packages of the
+application (those of `@SpringBootApplication`), its `JpaTransactionManager` (a `@Transactional` is one script at its
+commit), the listeners of the entities as beans of Spring (the `AuditingEntityListener` of `@EnableJpaAuditing` gets
+its handler), the `ValidatorFactory` of the application, and an `EntityManager` for each web request (open in view, as
+Spring Boot does). The repositories: `@EnableJpaRepositories` in the application (the auto-configuration of Spring Boot
+asks for a `DataSource`).
+
+Spring Data JPA works on it as on Hibernate: `JpaRepository`, derived queries, `@Query` of JPQL, `@Query(nativeQuery =
+true)` of λORM (its variables as `:name`, which Spring Data binds: `Orders.filter(p => p.customerId == :customer)`),
+`Pageable` and `Sort`, specifications, projections, `@EntityGraph`, `@Modifying`, auditing. `jpa/e2e/spring` tests it
+on Boot 3 and 4. Not yet: a sort by a property of an optional relation (`Sort.by("country.name")`, a `LEFT JOIN` in the
+`ORDER BY`: L9 of λORM), with an error that says so.
 
 ## Developing
 
 From `packages/client-java`: `npm test` installs the client in the local repository of Maven and builds and tests the
 modules (`scripts/mvn.sh -f jpa/pom.xml install`, Maven in Docker when it is not installed); `jpa/scripts/test-jdks.sh`
 tests them on Java 17, 21 and 25. `npm run test:e2e` runs the end-to-end test (`jpa/e2e`): PostgreSQL and a gateway in
-Docker, and a program that uses each provider (3.1 on Java 21, 3.2 on Java 25) as an application does, against the
+Docker, a program that uses each provider (3.1 on Java 21, 3.2 on Java 25) as an application does, and one of Spring
+Data JPA on each starter (`jpa/e2e/spring`: Boot 3 on Java 21, Boot 4 on Java 25), against the
 schema of `jpa/e2e/workspace` (it brings the database to it first); `DATA_GATEWAY_IMAGE` chooses the image of the
 gateway (by default the one published; the views need ≥ 9.5). The core is tested on ports in memory (`SessionTest`), the adapters on the annotations
 (`MappingTest`, `MetamodelTest`, `CallbacksTest`, `ChecksTest`, `ErrorsTest`), and both providers on a gateway over

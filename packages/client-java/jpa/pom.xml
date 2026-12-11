@@ -33,6 +33,8 @@
     <module>adapters</module>
     <module>jakarta31</module>
     <module>jakarta32</module>
+    <module>spring/boot3</module>
+    <module>spring/boot4</module>
   </modules>
 
   <properties>
