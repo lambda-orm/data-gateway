@@ -3,7 +3,7 @@
 The TCK of Jakarta Persistence 3.2.1 (Java SE, `RESOURCE_LOCAL`) on the provider of the λORM Data Gateway, by
 `jpa/tck/tck.sh`: a measure, not the criterion (§11 of the analysis). Excluded: the exclude list of the TCK.
 
-**971 of 2130 pass (45%)**; 1159 fail, 1 skipped, 3 excluded.
+**996 of 2130 pass (46%)**; 1134 fail, 1 skipped, 3 excluded.
 
 | Area | Passed | Failed | Skipped |
 | --- | ---: | ---: | ---: |
@@ -12,7 +12,7 @@ The TCK of Jakarta Persistence 3.2.1 (Java SE, `RESOURCE_LOCAL`) on the provider
 | `core.annotations` | 58 | 108 | 0 |
 | `core.basic` | 2 | 0 | 0 |
 | `core.cache` | 4 | 0 | 0 |
-| `core.callback` | 0 | 66 | 0 |
+| `core.callback` | 23 | 43 | 0 |
 | `core.criteriaapi` | 399 | 251 | 0 |
 | `core.derivedid` | 0 | 12 | 0 |
 | `core.entityManager` | 20 | 15 | 0 |
@@ -23,7 +23,7 @@ The TCK of Jakarta Persistence 3.2.1 (Java SE, `RESOURCE_LOCAL`) on the provider
 | `core.entitytest` | 122 | 34 | 0 |
 | `core.enums` | 53 | 0 | 0 |
 | `core.exceptions` | 16 | 1 | 0 |
-| `core.inheritance` | 0 | 10 | 0 |
+| `core.inheritance` | 2 | 8 | 0 |
 | `core.lock` | 3 | 15 | 0 |
 | `core.metamodelapi` | 47 | 211 | 0 |
 | `core.nestedembedding` | 1 | 2 | 0 |
@@ -51,12 +51,16 @@ The TCK of Jakarta Persistence 3.2.1 (Java SE, `RESOURCE_LOCAL`) on the provider
 
 | Tests | Reason | One of them |
 | ---: | --- | --- |
-| 474 | the classes are not associated (below) | `ee.jakarta.tck.persistence.core.annotations.mapkeycolumn.Client#mapKeyColumnUpdatableFalseTest` |
+| 401 | the classes are not associated (below) | `ee.jakarta.tck.persistence.core.annotations.mapkeycolumn.Client#mapKeyColumnUpdatableFalseTest` |
 | 13 | subqueries are not there yet: λORM has none (L1 of the analysis) | `ee.jakarta.tck.persistence.core.criteriaapi.CriteriaBuilder.Client5#subqueryFromEntityTypeTest` |
+| 11 | IllegalArgumentException: Product is not an entity of the persistence unit | `ee.jakarta.tck.persistence.core.callback.xml.Client#preRemoveCascadeTest` |
+| 10 | IllegalArgumentException: the entity is new: there is nothing to read it from | `ee.jakarta.tck.persistence.core.callback.inheritance.Client#postLoadTest2` |
 | 8 | EXTRACT is not there yet | `ee.jakarta.tck.persistence.core.criteriaapi.CriteriaBuilder.Client9#testExtractMonthFromDate` |
 | 6 | Setup failed: | `ee.jakarta.tck.persistence.se.cache.xml.all.Client#containsTest` |
 | 5 | queryTest61 failed | `ee.jakarta.tck.persistence.core.query.language.Client2#queryTest61` |
 | 4 | persistBasicTest3 failed | `ee.jakarta.tck.persistence.core.entitytest.biginteger.Client#persistBasicTest3` |
+| 4 | RuntimeException: Expecting result list: [ListenerA, ListenerB, ListenerC]  , actual: [ListenerC, ListenerB] | `ee.jakarta.tck.persistence.core.callback.listeneroverride.Client#prePersistMultiCascadeTest` |
+| 4 | RuntimeException: Expecting result list: [ListenerA, ListenerB, ListenerC]  , actual: [ListenerB, ListenerC] | `ee.jakarta.tck.persistence.core.callback.listener.Client#prePersistMultiCascadeTest` |
 | 4 | the session is closed | `ee.jakarta.tck.persistence.se.entityManager.Client#queryMethodsAfterClose1Test` |
 | 3 | test_subquery_ALL_EQ failed | `ee.jakarta.tck.persistence.core.query.language.Client1#test_subquery_ALL_EQ` |
 | 3 | test_subquery_ALL_GT failed | `ee.jakarta.tck.persistence.core.query.language.Client1#test_subquery_ALL_GT` |
@@ -87,10 +91,6 @@ The TCK of Jakarta Persistence 3.2.1 (Java SE, `RESOURCE_LOCAL`) on the provider
 | 3 | test_locateHavingClause failed | `ee.jakarta.tck.persistence.core.query.language.Client2#test_locateHavingClause` |
 | 3 | test_fetchjoin_1x1 failed | `ee.jakarta.tck.persistence.core.query.language.Client2#test_fetchjoin_1x1` |
 | 3 | queryTest17 failed | `ee.jakarta.tck.persistence.core.query.language.Client2#queryTest17` |
-| 3 | queryTest45 failed | `ee.jakarta.tck.persistence.core.query.language.Client2#queryTest45` |
-| 3 | queryTest71 failed | `ee.jakarta.tck.persistence.core.query.language.Client2#queryTest71` |
-| 3 | test_groupBy failed | `ee.jakarta.tck.persistence.core.query.language.Client2#test_groupBy` |
-| 3 | test_innerjoin_1x1 failed | `ee.jakarta.tck.persistence.core.query.language.Client2#test_innerjoin_1x1` |
 
 ## What blocks the association of the classes
 
@@ -103,39 +103,39 @@ have several):
 | 63 | <class>: mAddress: @ElementCollection needs a List, a Set or a Collection | `ee.jakarta.tck.persistence.core.metamodelapi.identifiabletype.Client#getDeclaredMapString` |
 | 63 | <class>: mAddress_inherited: @ElementCollection needs a List, a Set or a Collection | `ee.jakarta.tck.persistence.core.metamodelapi.identifiabletype.Client#getDeclaredMapString` |
 | 63 | <class>: which property <name> coltab_address is the value? [street, city, state, zip] (…)) | `ee.jakarta.tck.persistence.core.metamodelapi.identifiabletype.Client#getDeclaredMapString` |
-| 53 | <class>: product_table has no <name> entityName (…) | `ee.jakarta.tck.persistence.core.callback.inheritance.Client#prePersistTest2` |
-| 53 | <class>: product_table has no <name> postLoadCalled (…) | `ee.jakarta.tck.persistence.core.callback.inheritance.Client#prePersistTest2` |
-| 53 | <class>: product_table has no <name> postLoadCalls (…) | `ee.jakarta.tck.persistence.core.callback.inheritance.Client#prePersistTest2` |
-| 53 | <class>: product_table has no <name> postPersistCalled (…) | `ee.jakarta.tck.persistence.core.callback.inheritance.Client#prePersistTest2` |
-| 53 | <class>: product_table has no <name> postPersistCalls (…) | `ee.jakarta.tck.persistence.core.callback.inheritance.Client#prePersistTest2` |
-| 53 | <class>: product_table has no <name> postRemoveCalled (…) | `ee.jakarta.tck.persistence.core.callback.inheritance.Client#prePersistTest2` |
-| 53 | <class>: product_table has no <name> postRemoveCalls (…) | `ee.jakarta.tck.persistence.core.callback.inheritance.Client#prePersistTest2` |
-| 53 | <class>: product_table has no <name> postUpdateCalled (…) | `ee.jakarta.tck.persistence.core.callback.inheritance.Client#prePersistTest2` |
-| 53 | <class>: product_table has no <name> postUpdateCalls (…) | `ee.jakarta.tck.persistence.core.callback.inheritance.Client#prePersistTest2` |
-| 53 | <class>: product_table has no <name> prePersistCalled (…) | `ee.jakarta.tck.persistence.core.callback.inheritance.Client#prePersistTest2` |
-| 53 | <class>: product_table has no <name> prePersistCalls (…) | `ee.jakarta.tck.persistence.core.callback.inheritance.Client#prePersistTest2` |
-| 53 | <class>: product_table has no <name> preRemoveCalled (…) | `ee.jakarta.tck.persistence.core.callback.inheritance.Client#prePersistTest2` |
-| 53 | <class>: product_table has no <name> preRemoveCalls (…) | `ee.jakarta.tck.persistence.core.callback.inheritance.Client#prePersistTest2` |
-| 53 | <class>: product_table has no <name> preUpdateCalled (…) | `ee.jakarta.tck.persistence.core.callback.inheritance.Client#prePersistTest2` |
-| 53 | <class>: product_table has no <name> preUpdateCalls (…) | `ee.jakarta.tck.persistence.core.callback.inheritance.Client#prePersistTest2` |
-| 53 | <class>: product_table has no <name> testName (…) | `ee.jakarta.tck.persistence.core.callback.inheritance.Client#prePersistTest2` |
 | 51 | <class>: a relation <name> an embeddable is not supported | `ee.jakarta.tck.persistence.core.metamodelapi.embeddabletype.Client#getDeclaredMapString` |
 | 51 | <class>: address.mZipcode: @ElementCollection needs a List, a Set or a Collection | `ee.jakarta.tck.persistence.core.metamodelapi.embeddabletype.Client#getDeclaredMapString` |
 | 51 | <class>: coltab has no <name> addressCity nor city (…) | `ee.jakarta.tck.persistence.core.metamodelapi.embeddabletype.Client#getDeclaredMapString` |
 | 51 | <class>: coltab has no <name> addressState nor state (…) | `ee.jakarta.tck.persistence.core.metamodelapi.embeddabletype.Client#getDeclaredMapString` |
 | 51 | <class>: coltab has no <name> addressStreet nor street (…) | `ee.jakarta.tck.persistence.core.metamodelapi.embeddabletype.Client#getDeclaredMapString` |
-| 44 | <class>: lineitem_table has no <name> entityName (…) | `ee.jakarta.tck.persistence.core.callback.methodoverride.Client#preRemoveCascadeTest` |
-| 44 | <class>: lineitem_table has no <name> postLoadCalled (…) | `ee.jakarta.tck.persistence.core.callback.methodoverride.Client#preRemoveCascadeTest` |
-| 44 | <class>: lineitem_table has no <name> postLoadCalls (…) | `ee.jakarta.tck.persistence.core.callback.methodoverride.Client#preRemoveCascadeTest` |
-| 44 | <class>: lineitem_table has no <name> postPersistCalled (…) | `ee.jakarta.tck.persistence.core.callback.methodoverride.Client#preRemoveCascadeTest` |
-| 44 | <class>: lineitem_table has no <name> postPersistCalls (…) | `ee.jakarta.tck.persistence.core.callback.methodoverride.Client#preRemoveCascadeTest` |
-| 44 | <class>: lineitem_table has no <name> postRemoveCalled (…) | `ee.jakarta.tck.persistence.core.callback.methodoverride.Client#preRemoveCascadeTest` |
-| 44 | <class>: lineitem_table has no <name> postRemoveCalls (…) | `ee.jakarta.tck.persistence.core.callback.methodoverride.Client#preRemoveCascadeTest` |
-| 44 | <class>: lineitem_table has no <name> postUpdateCalled (…) | `ee.jakarta.tck.persistence.core.callback.methodoverride.Client#preRemoveCascadeTest` |
-| 44 | <class>: lineitem_table has no <name> postUpdateCalls (…) | `ee.jakarta.tck.persistence.core.callback.methodoverride.Client#preRemoveCascadeTest` |
-| 44 | <class>: lineitem_table has no <name> prePersistCalled (…) | `ee.jakarta.tck.persistence.core.callback.methodoverride.Client#preRemoveCascadeTest` |
-| 44 | <class>: lineitem_table has no <name> prePersistCalls (…) | `ee.jakarta.tck.persistence.core.callback.methodoverride.Client#preRemoveCascadeTest` |
-| 44 | <class>: lineitem_table has no <name> preRemoveCalled (…) | `ee.jakarta.tck.persistence.core.callback.methodoverride.Client#preRemoveCascadeTest` |
-| 44 | <class>: lineitem_table has no <name> preRemoveCalls (…) | `ee.jakarta.tck.persistence.core.callback.methodoverride.Client#preRemoveCascadeTest` |
-| 44 | <class>: lineitem_table has no <name> preUpdateCalled (…) | `ee.jakarta.tck.persistence.core.callback.methodoverride.Client#preRemoveCascadeTest` |
-| 44 | <class>: lineitem_table has no <name> preUpdateCalls (…) | `ee.jakarta.tck.persistence.core.callback.methodoverride.Client#preRemoveCascadeTest` |
+| 41 | ee.jakarta.tck.persistence.core.entityManager2.DoesNotExist: the domain has no <name> DoesNotExist (…) is the name of the entity <name> λORM) | `ee.jakarta.tck.persistence.core.entityManager2.Client3#runWithConnectionTest` |
+| 35 | <class>: @ElementCollection is a list relation <name> cust_table to the entity <name> its values | `ee.jakarta.tck.persistence.core.annotations.orderby.Client3#propertyElementCollectionBasicType` |
+| 26 | <class>: employee has no <name> firstName (…) | `ee.jakarta.tck.persistence.jpa22.repeatable.attroverride.Client#test1` |
+| 26 | <class>: employee has no <name> lastName (…) | `ee.jakarta.tck.persistence.jpa22.repeatable.attroverride.Client#test1` |
+| 23 | <class>: employee has no <name> version (…) | `ee.jakarta.tck.persistence.core.metamodelapi.mappedsuperclasstype.Client#getIdClassAttributes` |
+| 19 | ee.jakarta.tck.persistence.se.schemaGeneration.<class>: the domain has no <name> Simple (…) is the name of the entity <name> λORM) | `ee.jakarta.tck.persistence.se.schemaGeneration.annotations.index.Client#indexTest` |
+| 16 | <class>: employee has no <name> department (…) | `ee.jakarta.tck.persistence.core.EntityGraph.Client#getEntityGraphStringIllegalArgumentExceptionTest` |
+| 16 | Department.lastNameEmployees: <class> is not an entity <name> the persistence unit | `ee.jakarta.tck.persistence.core.EntityGraph.Client#getEntityGraphStringIllegalArgumentExceptionTest` |
+| 16 | <class>: employee has no <name> hireDate (…) | `ee.jakarta.tck.persistence.jpa22.repeatable.attroverride.Client#test1` |
+| 13 | <class>: lastNameEmployees: a Map by a column of keys of its own (…) is not supported: @MapKey (…) | `ee.jakarta.tck.persistence.core.annotations.mapkeycolumn.Client#mapKeyColumnUpdatableFalseTest` |
+| 13 | <class> has no @Id | `ee.jakarta.tck.persistence.core.derivedid.ex4a.Client#DIDTest` |
+| 10 | <class>: department has no <name> lastNameEmployees | `ee.jakarta.tck.persistence.core.annotations.mapkeycolumn.Client#mapKeyColumnUpdatableFalseTest` |
+| 9 | <class>: person has no <name> annualReviews | `ee.jakarta.tck.persistence.core.relationship.annotations.Client#annotationMappingPersistTest1` |
+| 8 | <class>: @OrderBy(…): no <name> zipcode.zip | `ee.jakarta.tck.persistence.core.annotations.orderby.Client3#propertyElementCollectionBasicType` |
+| 6 | <class>: parttimeemployee has no <name> firstName (…) | `ee.jakarta.tck.persistence.jpa22.repeatable.attroverride.Client#test1` |
+| 6 | <class>: parttimeemployee has no <name> hireDate (…) | `ee.jakarta.tck.persistence.jpa22.repeatable.attroverride.Client#test1` |
+| 6 | <class>: parttimeemployee has no <name> lastName (…) | `ee.jakarta.tck.persistence.jpa22.repeatable.attroverride.Client#test1` |
+| 6 | <class>: @ElementCollection is a list relation <name> a_basic to the entity <name> its values | `ee.jakarta.tck.persistence.core.annotations.temporal.Client#basicFieldTest` |
+| 5 | <class>: course_2 has no <name> students (…) | `ee.jakarta.tck.persistence.core.override.manytomany.Client#testNoManyToManyAnnotation` |
+| 5 | <class>: student_2 has no <name> courses (…) | `ee.jakarta.tck.persistence.core.override.manytomany.Client#testNoManyToManyAnnotation` |
+| 4 | <class>: the domain has no <name> NAMEOVERRIDE_ANN (…) is the name of the entity <name> λORM) | `ee.jakarta.tck.persistence.core.override.entity.Client#testNoEntityAnnotation` |
+| 4 | <class>: emp: @MapsId is not supported yet: map the key of the relation <name> a field | `ee.jakarta.tck.persistence.core.annotations.mapsid.Client#persistMX1Test1` |
+| 4 | <class>: cubicle has no <name> equipment | `ee.jakarta.tck.persistence.core.override.joincolumn.Client#testOverrideJoinColumns` |
+| 4 | <class>: customer1 has no <name> orders | `ee.jakarta.tck.persistence.core.override.joincolumn.Client#testOverrideJoinColumns` |
+| 4 | <class>: hardware has no <name> cubicle | `ee.jakarta.tck.persistence.core.override.joincolumn.Client#testOverrideJoinColumns` |
+| 4 | <class>: theatrecompany1 has no <name> locations (…) | `ee.jakarta.tck.persistence.core.override.joincolumn.Client#testOverrideJoinColumns` |
+| 4 | <class>: theatrelocation1 has no <name> company (…) | `ee.jakarta.tck.persistence.core.override.joincolumn.Client#testOverrideJoinColumns` |
+| 4 | <class>: department_2 has no <name> employees (…) | `ee.jakarta.tck.persistence.core.override.mapkey.Client#testOverrideMapKey` |
+| 4 | <class>: employee_2 has no <name> department (…) | `ee.jakarta.tck.persistence.core.override.mapkey.Client#testOverrideMapKey` |
+| 4 | <class>: store has no <name> customers (…) | `ee.jakarta.tck.persistence.core.override.mapkey.Client#testOverrideMapKey` |
+| 4 | Consumer.orders: @ManyToMany(…): RetailOrder has no @ManyToMany customers of Consumer that owns the link (…) | `ee.jakarta.tck.persistence.core.override.mapkey.Client#testOverrideMapKey` |

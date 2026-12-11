@@ -359,7 +359,11 @@ public final class JakartaAnnotations implements EntityMetadata {
 			if (access != null) return access.value() == jakarta.persistence.AccessType.PROPERTY;
 		}
 		List<Class<?>> chain = new ArrayList<>();
-		for (Class<?> c = type; c != null && c != Object.class; c = c.getSuperclass()) chain.add(0, c);
+		// the class and its managed superclasses: the state of one that is not an entity, a mapped superclass nor an
+		// embeddable is not persistent (§2.11.3)
+		for (Class<?> c = type; c != null && c != Object.class; c = c.getSuperclass()) {
+			if (c == type || managed(c)) chain.add(0, c);
+		}
 		for (Class<?> c : chain) {
 			for (Field f : c.getDeclaredFields()) {
 				if (f.isAnnotationPresent(Id.class) || f.isAnnotationPresent(EmbeddedId.class)) return false;
@@ -394,12 +398,20 @@ public final class JakartaAnnotations implements EntityMetadata {
 	 */
 	private static List<JavaMember> persistent(Class<?> type) {
 		List<Class<?>> chain = new ArrayList<>();
-		for (Class<?> c = type; c != null && c != Object.class; c = c.getSuperclass()) chain.add(0, c);
+		// the class and its managed superclasses: the state of one that is not an entity, a mapped superclass nor an
+		// embeddable is not persistent (§2.11.3)
+		for (Class<?> c = type; c != null && c != Object.class; c = c.getSuperclass()) {
+			if (c == type || managed(c)) chain.add(0, c);
+		}
 		boolean property = propertyAccess(type);
 		java.util.Set<String> seen = new java.util.HashSet<>();
 		List<JavaMember> members = new ArrayList<>();
 		for (Class<?> c : chain) members.addAll(declared(c, property, seen));
 		return members;
+	}
+
+	private static boolean managed(Class<?> c) {
+		return c.isAnnotationPresent(Entity.class) || c.isAnnotationPresent(MappedSuperclass.class) || c.isAnnotationPresent(Embeddable.class);
 	}
 
 	/**
