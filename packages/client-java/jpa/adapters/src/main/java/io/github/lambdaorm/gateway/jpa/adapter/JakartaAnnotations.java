@@ -350,8 +350,8 @@ public final class JakartaAnnotations implements EntityMetadata {
 
 	/**
 	 * The access of a class (§2.3 of the specification): its {@code @Access}, or the one of a class above it; else where
-	 * the {@code @Id} (or {@code @EmbeddedId}) of its hierarchy is, a field or a getter; an embeddable without them,
-	 * where its annotations are.
+	 * the {@code @Id} (or {@code @EmbeddedId}) of its hierarchy is, a field or a getter (on both, the side with more
+	 * annotations of mapping); an embeddable without them, where its annotations are.
 	 */
 	static boolean propertyAccess(Class<?> type) {
 		for (Class<?> c = type; c != null && c != Object.class; c = c.getSuperclass()) {
@@ -365,12 +365,17 @@ public final class JakartaAnnotations implements EntityMetadata {
 			if (c == type || managed(c)) chain.add(0, c);
 		}
 		for (Class<?> c : chain) {
+			boolean onField = false;
+			boolean onGetter = false;
 			for (Field f : c.getDeclaredFields()) {
-				if (f.isAnnotationPresent(Id.class) || f.isAnnotationPresent(EmbeddedId.class)) return false;
+				if (f.isAnnotationPresent(Id.class) || f.isAnnotationPresent(EmbeddedId.class)) onField = true;
 			}
 			for (java.lang.reflect.Method m : c.getDeclaredMethods()) {
-				if (m.isAnnotationPresent(Id.class) || m.isAnnotationPresent(EmbeddedId.class)) return true;
+				if (m.isAnnotationPresent(Id.class) || m.isAnnotationPresent(EmbeddedId.class)) onGetter = true;
 			}
+			// on both (ambiguous): the side with more annotations of mapping
+			if (onField && onGetter) return mappedCount(c.getDeclaredMethods()) > mappedCount(c.getDeclaredFields());
+			if (onField || onGetter) return onGetter;
 		}
 		// an embeddable (or a class without an id): where its annotations of mapping are
 		for (Class<?> c : chain) {
@@ -382,6 +387,14 @@ public final class JakartaAnnotations implements EntityMetadata {
 			}
 		}
 		return false;
+	}
+
+	private static int mappedCount(java.lang.reflect.AnnotatedElement[] elements) {
+		int n = 0;
+		for (java.lang.reflect.AnnotatedElement e : elements) {
+			if (mapped(e)) n++;
+		}
+		return n;
 	}
 
 	private static boolean mapped(java.lang.reflect.AnnotatedElement e) {

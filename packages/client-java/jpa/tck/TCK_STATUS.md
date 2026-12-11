@@ -3,11 +3,11 @@
 The TCK of Jakarta Persistence 3.2.1 (Java SE, `RESOURCE_LOCAL`) on the provider of the λORM Data Gateway, by
 `jpa/tck/tck.sh`: a measure, not the criterion (§11 of the analysis). Excluded: the exclude list of the TCK.
 
-**996 of 2130 pass (46%)**; 1134 fail, 1 skipped, 3 excluded.
+**1009 of 2130 pass (47%)**; 1121 fail, 1 skipped, 3 excluded.
 
 | Area | Passed | Failed | Skipped |
 | --- | ---: | ---: | ---: |
-| `core.EntityGraph` | 0 | 13 | 0 |
+| `core.EntityGraph` | 10 | 3 | 0 |
 | `core.StoredProcedureQuery` | 0 | 40 | 0 |
 | `core.annotations` | 58 | 108 | 0 |
 | `core.basic` | 2 | 0 | 0 |
@@ -37,7 +37,7 @@ The TCK of Jakarta Persistence 3.2.1 (Java SE, `RESOURCE_LOCAL`) on the provider
 | `entitytest.persist` | 14 | 2 | 0 |
 | `jpa22.generators` | 1 | 0 | 0 |
 | `jpa22.query` | 2 | 0 | 0 |
-| `jpa22.repeatable` | 1 | 12 | 0 |
+| `jpa22.repeatable` | 4 | 9 | 0 |
 | `jpa22.se` | 1 | 1 | 0 |
 | `se.cache` | 5 | 6 | 0 |
 | `se.descriptor` | 0 | 1 | 0 |
@@ -51,7 +51,7 @@ The TCK of Jakarta Persistence 3.2.1 (Java SE, `RESOURCE_LOCAL`) on the provider
 
 | Tests | Reason | One of them |
 | ---: | --- | --- |
-| 401 | the classes are not associated (below) | `ee.jakarta.tck.persistence.core.annotations.mapkeycolumn.Client#mapKeyColumnUpdatableFalseTest` |
+| 385 | the classes are not associated (below) | `ee.jakarta.tck.persistence.core.annotations.mapkeycolumn.Client#mapKeyColumnUpdatableFalseTest` |
 | 13 | subqueries are not there yet: λORM has none (L1 of the analysis) | `ee.jakarta.tck.persistence.core.criteriaapi.CriteriaBuilder.Client5#subqueryFromEntityTypeTest` |
 | 11 | IllegalArgumentException: Product is not an entity of the persistence unit | `ee.jakarta.tck.persistence.core.callback.xml.Client#preRemoveCascadeTest` |
 | 10 | IllegalArgumentException: the entity is new: there is nothing to read it from | `ee.jakarta.tck.persistence.core.callback.inheritance.Client#postLoadTest2` |
@@ -114,8 +114,6 @@ have several):
 | 26 | <class>: employee has no <name> lastName (…) | `ee.jakarta.tck.persistence.jpa22.repeatable.attroverride.Client#test1` |
 | 23 | <class>: employee has no <name> version (…) | `ee.jakarta.tck.persistence.core.metamodelapi.mappedsuperclasstype.Client#getIdClassAttributes` |
 | 19 | ee.jakarta.tck.persistence.se.schemaGeneration.<class>: the domain has no <name> Simple (…) is the name of the entity <name> λORM) | `ee.jakarta.tck.persistence.se.schemaGeneration.annotations.index.Client#indexTest` |
-| 16 | <class>: employee has no <name> department (…) | `ee.jakarta.tck.persistence.core.EntityGraph.Client#getEntityGraphStringIllegalArgumentExceptionTest` |
-| 16 | Department.lastNameEmployees: <class> is not an entity <name> the persistence unit | `ee.jakarta.tck.persistence.core.EntityGraph.Client#getEntityGraphStringIllegalArgumentExceptionTest` |
 | 16 | <class>: employee has no <name> hireDate (…) | `ee.jakarta.tck.persistence.jpa22.repeatable.attroverride.Client#test1` |
 | 13 | <class>: lastNameEmployees: a Map by a column of keys of its own (…) is not supported: @MapKey (…) | `ee.jakarta.tck.persistence.core.annotations.mapkeycolumn.Client#mapKeyColumnUpdatableFalseTest` |
 | 13 | <class> has no @Id | `ee.jakarta.tck.persistence.core.derivedid.ex4a.Client#DIDTest` |
@@ -139,3 +137,5 @@ have several):
 | 4 | <class>: employee_2 has no <name> department (…) | `ee.jakarta.tck.persistence.core.override.mapkey.Client#testOverrideMapKey` |
 | 4 | <class>: store has no <name> customers (…) | `ee.jakarta.tck.persistence.core.override.mapkey.Client#testOverrideMapKey` |
 | 4 | Consumer.orders: @ManyToMany(…): RetailOrder has no @ManyToMany customers of Consumer that owns the link (…) | `ee.jakarta.tck.persistence.core.override.mapkey.Client#testOverrideMapKey` |
+| 4 | Customers.store: <class> is not an entity <name> the persistence unit | `ee.jakarta.tck.persistence.core.override.mapkey.Client#testOverrideMapKey` |
+| 4 | TheatreCompany.locations: @ManyToMany: the domain has no <name> of links between theatrecompany and theatrelocation | `ee.jakarta.tck.persistence.core.override.mapkey.Client#testOverrideMapKey` |

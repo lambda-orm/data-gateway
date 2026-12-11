@@ -174,4 +174,35 @@ class PropertyAccessTest {
 		upper.set(m, com.fasterxml.jackson.databind.node.TextNode.valueOf("rent"));
 		assertEquals("RENT", upper.get(m));
 	}
+
+	@Entity
+	public static class Twice {
+		@Id
+		int id;
+		String name;
+
+		@Id
+		@Column(name = "ID")
+		public int getId() {
+			return id;
+		}
+
+		public void setId(int id) {
+			this.id = id;
+		}
+
+		@Column(name = "NAME")
+		public String getName() {
+			return name;
+		}
+
+		public void setName(String name) {
+			this.name = name;
+		}
+	}
+
+	@org.junit.jupiter.api.Test
+	void anIdOnTheFieldAndTheGetterTakesTheSideWithMoreMappings() {
+		assertTrue(JakartaAnnotations.propertyAccess(Twice.class));
+	}
 }

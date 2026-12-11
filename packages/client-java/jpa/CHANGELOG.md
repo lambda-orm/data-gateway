@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- An `@Id` on both the field and its getter: the access of the side with more annotations of mapping.
 - The state of a superclass that is not an entity, a mapped superclass nor an embeddable is not persistent (§2.11.3).
 - A `@OneToMany` without `mappedBy` nor `@JoinColumn` whose entity has no list of its name: by a table of links, the
   default of JPA (as the owner of a `@ManyToMany`).
