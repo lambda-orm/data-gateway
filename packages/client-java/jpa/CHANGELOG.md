@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- The fields and the constructor of the entities by method handles (a private lookup in the class), not by
+  `Field.get`/`set`: faster, and what the module system expects. On the module path the packages of the entities are
+  open to `io.github.lambdaorm.gateway.jpa.core` (the module that reads them); a final field still works.
+- Tested on Java 17, 21 and 25 (`scripts/test-jdks.sh`).
+
+## 0.1.0 (2026-12-11)
+
 - The first version (phase J1 of `docs/pending/JPA_PLAN.md`): a `PersistenceProvider` of JPA 3.1 on the λORM Data
   Gateway, with its `EntityManagerFactory` (from `persistence.xml` or `GatewayPersistence`), the entity classes checked
   against the domain of the gateway, `find` with the relations `EAGER`, `persist`, `merge`, `remove`, `refresh`,

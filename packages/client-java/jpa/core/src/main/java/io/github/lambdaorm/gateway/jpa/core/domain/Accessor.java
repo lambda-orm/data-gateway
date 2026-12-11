@@ -1,0 +1,104 @@
+package io.github.lambdaorm.gateway.jpa.core.domain;
+
+import java.lang.invoke.MethodHandle;
+import java.lang.invoke.MethodHandles;
+import java.lang.invoke.MethodType;
+import java.lang.reflect.Constructor;
+import java.lang.reflect.Field;
+import java.lang.reflect.InaccessibleObjectException;
+import java.lang.reflect.Modifier;
+
+/**
+ * Reads and writes a field of an entity class by method handles (not {@code Field.get}/{@code set}): faster, and what
+ * the module system expects. The handles come from a private lookup in the class, so on the module path its package
+ * has to be open to this module ({@code opens com.acme.domain to io.github.lambdaorm.gateway.jpa.core}).
+ */
+public final class Accessor {
+	private static final MethodType GETTER = MethodType.methodType(Object.class, Object.class);
+	private static final MethodType SETTER = MethodType.methodType(void.class, Object.class, Object.class);
+	private static final MethodType CREATOR = MethodType.methodType(Object.class);
+
+	private final Field field;
+	private final MethodHandle getter;
+	private final MethodHandle setter;
+
+	private Accessor(Field field, MethodHandle getter, MethodHandle setter) {
+		this.field = field;
+		this.getter = getter;
+		this.setter = setter;
+	}
+
+	/**
+	 * @param field a field of an entity class (not static)
+	 * @return its accessor
+	 * @throws PersistenceError (MODEL) when its package is not open to the provider
+	 */
+	public static Accessor of(Field field) {
+		try {
+			MethodHandles.Lookup lookup = lookup(field.getDeclaringClass());
+			// a final field: JPA says it shouldn't be, but it can be written once it is accessible (not static)
+			if (Modifier.isFinal(field.getModifiers())) field.setAccessible(true);
+			return new Accessor(field, lookup.unreflectGetter(field).asType(GETTER), lookup.unreflectSetter(field).asType(SETTER));
+		} catch (IllegalAccessException | InaccessibleObjectException e) {
+			throw notOpen(field.getDeclaringClass(), e);
+		}
+	}
+
+	/**
+	 * @param constructor the constructor without arguments of an entity class
+	 * @return a handle that creates an instance: {@code () -> Object}
+	 * @throws PersistenceError (MODEL) when its package is not open to the provider
+	 */
+	public static MethodHandle creator(Constructor<?> constructor) {
+		try {
+			return lookup(constructor.getDeclaringClass()).unreflectConstructor(constructor).asType(CREATOR);
+		} catch (IllegalAccessException | InaccessibleObjectException e) {
+			throw notOpen(constructor.getDeclaringClass(), e);
+		}
+	}
+
+	private static MethodHandles.Lookup lookup(Class<?> type) throws IllegalAccessException {
+		Accessor.class.getModule().addReads(type.getModule());
+		return MethodHandles.privateLookupIn(type, MethodHandles.lookup());
+	}
+
+	private static PersistenceError notOpen(Class<?> type, Exception e) {
+		return new PersistenceError(PersistenceError.Kind.MODEL, type.getName() + ": its package is not open to the provider (opens "
+			+ type.getPackageName() + " to " + Accessor.class.getModule().getName() + " in module-info.java): " + e.getMessage());
+	}
+
+	/** @return the field */
+	public Field field() {
+		return field;
+	}
+
+	/**
+	 * @param entity an entity
+	 * @return the value of the field
+	 */
+	public Object get(Object entity) {
+		try {
+			return (Object) getter.invokeExact(entity);
+		} catch (RuntimeException | Error e) {
+			throw e;
+		} catch (Throwable e) {
+			throw new PersistenceError(PersistenceError.Kind.STATE, "the field " + field.getName() + " can't be read: " + e.getMessage());
+		}
+	}
+
+	/**
+	 * @param entity an entity
+	 * @param value its value
+	 */
+	public void set(Object entity, Object value) {
+		try {
+			setter.invokeExact(entity, value);
+		} catch (ClassCastException e) {
+			throw new PersistenceError(PersistenceError.Kind.STATE, "the field " + field.getName() + " can't take a " + value.getClass().getName());
+		} catch (RuntimeException | Error e) {
+			throw e;
+		} catch (Throwable e) {
+			throw new PersistenceError(PersistenceError.Kind.STATE, "the field " + field.getName() + " can't be written: " + e.getMessage());
+		}
+	}
+}

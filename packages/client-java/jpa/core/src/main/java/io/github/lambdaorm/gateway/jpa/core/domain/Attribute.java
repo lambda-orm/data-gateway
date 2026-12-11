@@ -6,17 +6,22 @@ import java.lang.reflect.Field;
 /**
  * A basic field of an entity class: a property of its entity in the domain.
  *
- * @param field the field
+ * @param access its accessor (the field)
  * @param name the property
  * @param ordinal an enum written by its ordinal
  */
-public record Attribute(Field field, String name, boolean ordinal) {
+public record Attribute(Accessor access, String name, boolean ordinal) {
+	/** @return the field */
+	public Field field() {
+		return access.field();
+	}
+
 	/**
 	 * @param entity an entity
 	 * @return the value of the field
 	 */
 	public Object get(Object entity) {
-		return Values.get(field, entity);
+		return access.get(entity);
 	}
 
 	/**
@@ -32,6 +37,6 @@ public record Attribute(Field field, String name, boolean ordinal) {
 	 * @param value its value as JSON
 	 */
 	public void set(Object entity, JsonNode value) {
-		Values.set(field, entity, Values.fromJson(value, field.getType()));
+		access.set(entity, Values.fromJson(value, field().getType()));
 	}
 }

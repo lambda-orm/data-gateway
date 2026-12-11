@@ -1,6 +1,5 @@
 package io.github.lambdaorm.gateway.jpa.core.domain;
 
-import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.LinkedHashSet;
@@ -13,7 +12,7 @@ import java.util.Set;
  * the {@code manyToOne} of λORM) is the entities of B whose {@code to} is the {@code from} of A.
  */
 public final class Relation {
-	private final Field field;
+	private final Accessor access;
 	private final String name;
 	private final boolean many;
 	private final Class<?> targetType;
@@ -24,9 +23,9 @@ public final class Relation {
 	private final Set<Cascade> cascade;
 	private final boolean orphanRemoval;
 
-	Relation(Field field, String name, boolean many, Class<?> targetType, String from, String to, boolean eager, Set<Cascade> cascade,
+	Relation(Accessor access, String name, boolean many, Class<?> targetType, String from, String to, boolean eager, Set<Cascade> cascade,
 		boolean orphanRemoval) {
-		this.field = field;
+		this.access = access;
 		this.name = name;
 		this.many = many;
 		this.targetType = targetType;
@@ -93,7 +92,7 @@ public final class Relation {
 	 * @return the value of the field
 	 */
 	public Object get(Object entity) {
-		return Values.get(field, entity);
+		return access.get(entity);
 	}
 
 	/**
@@ -101,7 +100,7 @@ public final class Relation {
 	 * @param value the value of the field
 	 */
 	public void set(Object entity, Object value) {
-		Values.set(field, entity, value);
+		access.set(entity, value);
 	}
 
 	/**
@@ -125,12 +124,12 @@ public final class Relation {
 	 * @return a collection of the type of the field (a Set, or a List)
 	 */
 	public Collection<Object> collection(List<Object> items) {
-		if (Set.class.isAssignableFrom(field.getType())) return new LinkedHashSet<>(items);
+		if (Set.class.isAssignableFrom(access.field().getType())) return new LinkedHashSet<>(items);
 		return new ArrayList<>(items);
 	}
 
 	@Override
 	public String toString() {
-		return field.getDeclaringClass().getSimpleName() + "." + field.getName();
+		return access.field().getDeclaringClass().getSimpleName() + "." + access.field().getName();
 	}
 }

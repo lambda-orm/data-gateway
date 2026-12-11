@@ -23,7 +23,6 @@ import jakarta.persistence.OneToOne;
 import jakarta.persistence.Transient;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
-import java.lang.reflect.InaccessibleObjectException;
 import java.lang.reflect.Modifier;
 import java.lang.reflect.ParameterizedType;
 import java.lang.reflect.Type;
@@ -48,12 +47,10 @@ public final class JakartaAnnotations implements EntityMetadata {
 		if (type.isAnnotationPresent(IdClass.class)) problems.add("@IdClass is not supported yet (a single @Id)");
 		Constructor<?> constructor = null;
 		try {
+			// the core reaches it by a private lookup (its package open to the core on the module path)
 			constructor = type.getDeclaredConstructor();
-			constructor.setAccessible(true);
 		} catch (NoSuchMethodException e) {
 			// the core says it
-		} catch (InaccessibleObjectException e) {
-			problems.add("its package is not open to io.github.lambdaorm.gateway.jpa.core (opens … in module-info.java)");
 		}
 		List<FieldDescriptor> fields = new ArrayList<>();
 		for (Field f : fields(type, problems)) {
@@ -128,12 +125,6 @@ public final class JakartaAnnotations implements EntityMetadata {
 			for (Field f : c.getDeclaredFields()) {
 				int m = f.getModifiers();
 				if (Modifier.isStatic(m) || Modifier.isTransient(m) || f.isSynthetic() || f.isAnnotationPresent(Transient.class)) continue;
-				try {
-					f.setAccessible(true);
-				} catch (InaccessibleObjectException e) {
-					problems.add(f.getName() + ": its package is not open to the provider (opens … in module-info.java)");
-					continue;
-				}
 				fields.add(f);
 			}
 		}

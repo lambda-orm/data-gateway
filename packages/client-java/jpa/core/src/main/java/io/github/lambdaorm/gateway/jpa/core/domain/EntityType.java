@@ -1,7 +1,7 @@
 package io.github.lambdaorm.gateway.jpa.core.domain;
 
+import java.lang.invoke.MethodHandle;
 import java.lang.reflect.Constructor;
-import java.lang.reflect.InvocationTargetException;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -14,14 +14,14 @@ public final class EntityType {
 	private final List<Attribute> attributes = new ArrayList<>();
 	private final List<Relation> relations = new ArrayList<>();
 	private final List<String> properties;
-	private final Constructor<?> constructor;
+	private final MethodHandle creator;
 
 	EntityType(Class<?> type, String name, Attribute id, boolean identity, Constructor<?> constructor, List<String> properties) {
 		this.type = type;
 		this.name = name;
 		this.id = id;
 		this.identity = identity;
-		this.constructor = constructor;
+		this.creator = Accessor.creator(constructor);
 		this.properties = List.copyOf(properties);
 	}
 
@@ -63,8 +63,10 @@ public final class EntityType {
 	/** @return a new instance, by the constructor without arguments */
 	public Object newInstance() {
 		try {
-			return constructor.newInstance();
-		} catch (InstantiationException | IllegalAccessException | InvocationTargetException e) {
+			return (Object) creator.invokeExact();
+		} catch (RuntimeException | Error e) {
+			throw e;
+		} catch (Throwable e) {
 			throw new PersistenceError(PersistenceError.Kind.STATE, "the entity " + type.getName() + " can't be created: " + e.getMessage());
 		}
 	}

@@ -120,36 +120,51 @@ public final class EntityModel {
 				errors.add(field + ": the id is generated, but " + d.name() + "." + id.name() + " is not autoIncrement in the domain");
 			}
 		}
-		Attribute idAttribute = new Attribute(id.field(), id.name(), id.ordinal());
-		EntityType type = new EntityType(d.type(), d.name(), idAttribute, identity, d.constructor(), new ArrayList<>(domain.properties().keySet()));
+		Attribute idAttribute;
+		EntityType type;
+		try {
+			idAttribute = new Attribute(Accessor.of(id.field()), id.name(), id.ordinal());
+			type = new EntityType(d.type(), d.name(), idAttribute, identity, d.constructor(), new ArrayList<>(domain.properties().keySet()));
+		} catch (PersistenceError e) {
+			errors.add(where + ": " + e.getMessage());
+			return null;
+		}
 		for (FieldDescriptor f : d.fields()) {
 			String at = where + "." + f.field().getName();
-			switch (f.kind()) {
-				case ID, BASIC -> {
-					if (!domain.properties().containsKey(f.name())) {
-						errors.add(at + ": " + d.name() + " has no property " + f.name() + " (@Transient if it is not one)");
-					} else {
-						type.attributes().add(f.kind() == FieldKind.ID ? idAttribute : new Attribute(f.field(), f.name(), f.ordinal()));
-					}
-				}
-				case ONE, MANY -> {
-					DomainRelation relation = domain.relations().get(f.name());
-					if (relation == null) {
-						errors.add(at + ": " + d.name() + " has no relation " + f.name());
-					} else if (relation.from() == null || relation.to() == null) {
-						errors.add(at + ": the relation " + f.name() + " has a composite key, not supported yet");
-					} else if (relation.many() != (f.kind() == FieldKind.MANY)) {
-						errors.add(at + ": the relation " + f.name() + " of " + d.name()
-							+ (relation.many() ? " is a list (@OneToMany)" : " is to one entity (@ManyToOne or @OneToOne)"));
-					} else if (f.target() == null) {
-						errors.add(at + ": the class of the entities of the relation is not known (List<…> or targetEntity)");
-					} else {
-						type.relations().add(new Relation(f.field(), f.name(), relation.many(), f.target(), relation.from(), relation.to(), f.eager(),
-							f.cascade(), f.orphanRemoval()));
-					}
-				}
+			try {
+				add(type, domain, f, at, idAttribute, errors);
+			} catch (PersistenceError e) {
+				errors.add(at + ": " + e.getMessage());
 			}
 		}
 		return type;
+	}
+
+	private static void add(EntityType type, DomainEntity domain, FieldDescriptor f, String at, Attribute idAttribute, List<String> errors) {
+		switch (f.kind()) {
+			case ID, BASIC -> {
+				if (!domain.properties().containsKey(f.name())) {
+					errors.add(at + ": " + type.name() + " has no property " + f.name() + " (@Transient if it is not one)");
+				} else {
+					type.attributes().add(f.kind() == FieldKind.ID ? idAttribute : new Attribute(Accessor.of(f.field()), f.name(), f.ordinal()));
+				}
+			}
+			case ONE, MANY -> {
+				DomainRelation relation = domain.relations().get(f.name());
+				if (relation == null) {
+					errors.add(at + ": " + type.name() + " has no relation " + f.name());
+				} else if (relation.from() == null || relation.to() == null) {
+					errors.add(at + ": the relation " + f.name() + " has a composite key, not supported yet");
+				} else if (relation.many() != (f.kind() == FieldKind.MANY)) {
+					errors.add(at + ": the relation " + f.name() + " of " + type.name()
+						+ (relation.many() ? " is a list (@OneToMany)" : " is to one entity (@ManyToOne or @OneToOne)"));
+				} else if (f.target() == null) {
+					errors.add(at + ": the class of the entities of the relation is not known (List<…> or targetEntity)");
+				} else {
+					type.relations().add(new Relation(Accessor.of(f.field()), f.name(), relation.many(), f.target(), relation.from(), relation.to(), f.eager(),
+						f.cascade(), f.orphanRemoval()));
+				}
+			}
+		}
 	}
 }

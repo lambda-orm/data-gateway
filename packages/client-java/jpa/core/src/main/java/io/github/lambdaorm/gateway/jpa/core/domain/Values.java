@@ -8,7 +8,6 @@ import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.fasterxml.jackson.databind.node.NullNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
-import java.lang.reflect.Field;
 
 /** The values of the fields of an entity as JSON, and back: Jackson, with the dates as ISO texts */
 public final class Values {
@@ -69,21 +68,5 @@ public final class Values {
 			if (((Enum<?>) constant).name().equals(node.asText())) return constant;
 		}
 		throw new PersistenceError(PersistenceError.Kind.ARGUMENT, "the value " + node + " is not one of " + type.getSimpleName());
-	}
-
-	static Object get(Field field, Object entity) {
-		try {
-			return field.get(entity);
-		} catch (IllegalAccessException e) {
-			throw new PersistenceError(PersistenceError.Kind.STATE, "the field " + field.getName() + " can't be read (opens its package?): " + e.getMessage());
-		}
-	}
-
-	static void set(Field field, Object entity, Object value) {
-		try {
-			field.set(entity, value);
-		} catch (IllegalAccessException e) {
-			throw new PersistenceError(PersistenceError.Kind.STATE, "the field " + field.getName() + " can't be written (opens its package?): " + e.getMessage());
-		}
 	}
 }

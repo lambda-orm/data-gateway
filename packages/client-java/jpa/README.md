@@ -19,10 +19,11 @@ One artifact for each version of Jakarta Persistence; the same code inside, the 
 </dependency>
 ```
 
-**Java 21 and 25** (17 too: the bytecode is of Java 17); `scripts/test-jdks.sh` runs the tests on 21 and 25. No
-monitor is held while waiting on the gateway (virtual threads are not pinned). On the module path each jar has its
-name (`io.github.lambdaorm.gateway.jpa`, `…jpa.core`, `…jpa.adapter`), and the packages of the entities have to be
-open to the provider (`opens com.acme.shop.domain;` in `module-info.java`): it reads and writes their fields.
+**Java 17, 21 and 25** (the bytecode is of Java 17); `scripts/test-jdks.sh` runs the tests on the three. No monitor
+is held while waiting on the gateway (virtual threads are not pinned). On the module path each jar has its name
+(`io.github.lambdaorm.gateway.jpa`, `…jpa.core`, `…jpa.adapter`), and the packages of the entities have to be open to
+the core, which reads and writes their fields by method handles (`opens com.acme.shop.domain to
+io.github.lambdaorm.gateway.jpa.core;` in `module-info.java`).
 
 It needs a gateway with **scripts enabled** (`scripts: { enabled: true }` in its `data-gateway.config.yaml`): the
 writes of a transaction go in one script.
@@ -158,5 +159,5 @@ The plan: [docs/pending/JPA_PLAN.md](../../../docs/pending/JPA_PLAN.md).
 
 From `packages/client-java`: `npm test` installs the client in the local repository of Maven and builds and tests the
 modules (`scripts/mvn.sh -f jpa/pom.xml install`, Maven in Docker when it is not installed); `jpa/scripts/test-jdks.sh`
-tests them on Java 21 and 25. The core is tested on ports in memory (`SessionTest`), each provider on a gateway over
+tests them on Java 17, 21 and 25. The core is tested on ports in memory (`SessionTest`), each provider on a gateway over
 HTTP that answers what it is told (`EntityManagerTest`).
