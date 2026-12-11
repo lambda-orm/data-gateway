@@ -52,6 +52,8 @@ mvn "${maven[@]}" -w "$here/runner" maven:3.9-eclipse-temurin-21 \
 	mvn -B -q -Duser.home=/cache -Dmaven.repo.local=/cache/repository -Dprovider="$provider" test-compile exec:java \
 	-Dexec.classpathScope=test -Dexec.mainClass=tck.Relations -Dexec.args="$here/workspace/relations.json"
 python3 catalog.py workspace/catalog.json workspace/lambdaORM.yaml workspace/relations.json
+# the ids the classes generate and the DDL leaves to the provider (a table of generators): identities of the database
+docker compose exec -T postgres psql -q -U cts1 -d tck < workspace/identity.sql > /dev/null
 docker compose up -d data-gateway > /dev/null
 for _ in $(seq 1 60); do
 	curl -sf http://127.0.0.1:19591/health > /dev/null && break
