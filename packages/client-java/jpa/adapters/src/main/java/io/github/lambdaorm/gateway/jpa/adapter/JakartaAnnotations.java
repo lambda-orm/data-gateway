@@ -8,12 +8,14 @@ import io.github.lambdaorm.gateway.jpa.core.domain.FieldDescriptor;
 import io.github.lambdaorm.gateway.jpa.core.domain.ValueType;
 import jakarta.persistence.AttributeOverride;
 import jakarta.persistence.AttributeOverrides;
+import jakarta.persistence.Basic;
 import jakarta.persistence.CascadeType;
+import jakarta.persistence.CollectionTable;
 import jakarta.persistence.Column;
 import jakarta.persistence.Convert;
+import jakarta.persistence.Converter;
 import jakarta.persistence.DiscriminatorColumn;
 import jakarta.persistence.DiscriminatorValue;
-import jakarta.persistence.Converter;
 import jakarta.persistence.ElementCollection;
 import jakarta.persistence.Embeddable;
 import jakarta.persistence.Embedded;
@@ -23,19 +25,27 @@ import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.IdClass;
 import jakarta.persistence.Inheritance;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.JoinColumns;
 import jakarta.persistence.JoinTable;
 import jakarta.persistence.ManyToMany;
 import jakarta.persistence.ManyToOne;
-import jakarta.persistence.MapsId;
 import jakarta.persistence.MappedSuperclass;
+import jakarta.persistence.MapsId;
 import jakarta.persistence.OneToMany;
 import jakarta.persistence.OneToOne;
 import jakarta.persistence.OrderBy;
 import jakarta.persistence.OrderColumn;
+import jakarta.persistence.PrimaryKeyJoinColumn;
+import jakarta.persistence.PrimaryKeyJoinColumns;
+import jakarta.persistence.SequenceGenerator;
+import jakarta.persistence.Table;
 import jakarta.persistence.Transient;
+import jakarta.persistence.UniqueConstraint;
 import jakarta.persistence.Version;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
@@ -153,7 +163,7 @@ public final class JakartaAnnotations implements EntityMetadata {
 		}
 		DiscriminatorValue value = type.getAnnotation(DiscriminatorValue.class);
 		return new EntityDescriptor(type, name, constructor, idClass == null ? null : idClass.value(), fields(type, problems, ""), problems, inheritance,
-			column == null || column.isEmpty() ? null : column, value == null ? null : value.value());
+			column == null || column.isEmpty() ? null : column, value == null ? null : value.value(), table(type));
 	}
 
 	/** The persistent fields of a class (an entity, or an embeddable) and its superclasses */
@@ -180,9 +190,10 @@ public final class JakartaAnnotations implements EntityMetadata {
 				fields.add(describe(f, problems, at));
 			}
 		}
-		// the order of the collections: @OrderBy, @OrderColumn
+		// the order of the collections: @OrderBy, @OrderColumn; the mapping of each field
 		List<FieldDescriptor> ordered = new ArrayList<>();
-		for (FieldDescriptor d : fields) {
+		for (FieldDescriptor m : fields) {
+			FieldDescriptor d = m.mapped(mapping(m.field(), type));
 			OrderBy orderBy = d.field().getAnnotation(OrderBy.class);
 			OrderColumn orderColumn = d.field().getAnnotation(OrderColumn.class);
 			if (orderBy == null && orderColumn == null) {
@@ -342,5 +353,84 @@ public final class JakartaAnnotations implements EntityMetadata {
 			return c;
 		}
 		return null;
+	}
+
+	// ---- the mapping (@Table, @Column, @JoinColumn, @JoinTable, @CollectionTable): P1b, P1a
+
+	/** The table of an entity class: its {@code @Table}, its unique constraints, the key of the table of a subclass of JOINED */
+	private static io.github.lambdaorm.gateway.jpa.core.domain.TableMapping table(Class<?> type) {
+		Table t = type.getAnnotation(Table.class);
+		List<List<String>> unique = new ArrayList<>();
+		if (t != null) {
+			for (UniqueConstraint u : t.uniqueConstraints()) unique.add(List.of(u.columnNames()));
+		}
+		List<String> pk = new ArrayList<>();
+		PrimaryKeyJoinColumn one = type.getAnnotation(PrimaryKeyJoinColumn.class);
+		if (one != null) pk.add(one.name());
+		PrimaryKeyJoinColumns many = type.getAnnotation(PrimaryKeyJoinColumns.class);
+		if (many != null) {
+			for (PrimaryKeyJoinColumn c : many.value()) pk.add(c.name());
+		}
+		return new io.github.lambdaorm.gateway.jpa.core.domain.TableMapping(t == null || t.name().isEmpty() ? null : t.name(), List.copyOf(unique),
+			List.copyOf(pk));
+	}
+
+	/** How a field is mapped: its {@code @Column}, the columns of its relation, its join or collection table, its sequence */
+	private static io.github.lambdaorm.gateway.jpa.core.domain.FieldMapping mapping(Field f, Class<?> owner) {
+		Column c = f.getAnnotation(Column.class);
+		String column = c == null || c.name().isEmpty() ? null : c.name();
+		int length = c == null ? 255 : c.length();
+		int precision = c == null ? 0 : c.precision();
+		int scale = c == null ? 0 : c.scale();
+		boolean nullable = c == null || c.nullable();
+		Basic basic = f.getAnnotation(Basic.class);
+		if (basic != null && !basic.optional()) nullable = false;
+		ManyToOne manyToOne = f.getAnnotation(ManyToOne.class);
+		OneToOne oneToOne = f.getAnnotation(OneToOne.class);
+		OneToMany oneToMany = f.getAnnotation(OneToMany.class);
+		if (manyToOne != null && !manyToOne.optional() || oneToOne != null && !oneToOne.optional()) nullable = false;
+		List<String> joins = new ArrayList<>();
+		List<String> referenced = new ArrayList<>();
+		List<JoinColumn> joinColumns = new ArrayList<>();
+		if (f.isAnnotationPresent(JoinColumn.class)) joinColumns.add(f.getAnnotation(JoinColumn.class));
+		if (f.isAnnotationPresent(JoinColumns.class)) joinColumns.addAll(List.of(f.getAnnotation(JoinColumns.class).value()));
+		String table = null;
+		List<String> inverse = new ArrayList<>();
+		JoinTable joinTable = f.getAnnotation(JoinTable.class);
+		CollectionTable collection = f.getAnnotation(CollectionTable.class);
+		if (joinTable != null) {
+			table = joinTable.name().isEmpty() ? null : joinTable.name();
+			joinColumns.addAll(List.of(joinTable.joinColumns()));
+			for (JoinColumn j : joinTable.inverseJoinColumns()) inverse.add(j.name());
+		} else if (collection != null) {
+			table = collection.name().isEmpty() ? null : collection.name();
+			joinColumns.addAll(List.of(collection.joinColumns()));
+		}
+		for (JoinColumn j : joinColumns) {
+			joins.add(j.name());
+			referenced.add(j.referencedColumnName());
+			if (!j.nullable() && joinTable == null && collection == null) nullable = false;
+		}
+		String mappedBy = oneToMany != null && !oneToMany.mappedBy().isEmpty() ? oneToMany.mappedBy()
+			: oneToOne != null && !oneToOne.mappedBy().isEmpty() ? oneToOne.mappedBy() : null;
+		return new io.github.lambdaorm.gateway.jpa.core.domain.FieldMapping(column, length, precision, scale, nullable, c != null && c.unique(),
+			List.copyOf(joins), List.copyOf(referenced), table, List.copyOf(inverse), mappedBy, sequence(f, owner));
+	}
+
+	/** The sequence of a generated id: the {@code sequenceName} of the {@code @SequenceGenerator} its {@code @GeneratedValue} names */
+	private static String sequence(Field f, Class<?> owner) {
+		GeneratedValue generated = f.getAnnotation(GeneratedValue.class);
+		if (generated == null || generated.strategy() != GenerationType.SEQUENCE && generated.strategy() != GenerationType.AUTO) return null;
+		List<SequenceGenerator> all = new ArrayList<>();
+		if (f.isAnnotationPresent(SequenceGenerator.class)) all.add(f.getAnnotation(SequenceGenerator.class));
+		for (Class<?> c = owner; c != null && c != Object.class; c = c.getSuperclass()) {
+			if (c.isAnnotationPresent(SequenceGenerator.class)) all.add(c.getAnnotation(SequenceGenerator.class));
+		}
+		for (SequenceGenerator g : all) {
+			if (generated.generator().isEmpty() || g.name().equals(generated.generator())) {
+				return g.sequenceName().isEmpty() ? g.name() : g.sequenceName();
+			}
+		}
+		return generated.strategy() == GenerationType.SEQUENCE ? "" : null;
 	}
 }

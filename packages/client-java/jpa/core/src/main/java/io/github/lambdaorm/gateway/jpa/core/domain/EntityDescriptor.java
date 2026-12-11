@@ -16,9 +16,10 @@ import java.util.List;
  *     its {@code @Inheritance} or the one of an entity above it; null when none says it
  * @param discriminatorColumn the property of the discriminator ({@code @DiscriminatorColumn(name)}), or null
  * @param discriminatorValue its value for this class ({@code @DiscriminatorValue}), or null (its entity name)
+ * @param table how it is mapped to the source (its table)
  */
 public record EntityDescriptor(Class<?> type, String name, Constructor<?> constructor, Class<?> idClass, List<FieldDescriptor> fields,
-	List<String> problems, String inheritance, String discriminatorColumn, String discriminatorValue) {
+	List<String> problems, String inheritance, String discriminatorColumn, String discriminatorValue, TableMapping table) {
 	/**
 	 * An entity class without a hierarchy of its own.
 	 *
@@ -30,6 +31,22 @@ public record EntityDescriptor(Class<?> type, String name, Constructor<?> constr
 	 * @param problems what the adapter found that the core can't do
 	 */
 	public EntityDescriptor(Class<?> type, String name, Constructor<?> constructor, Class<?> idClass, List<FieldDescriptor> fields, List<String> problems) {
-		this(type, name, constructor, idClass, fields, problems, null, null, null);
+		this(type, name, constructor, idClass, fields, problems, null, null, null, TableMapping.DEFAULT);
+	}
+
+	/**
+	 * @param type the class
+	 * @param name the name of its entity, or null when it is not one
+	 * @param constructor its constructor without arguments, or null
+	 * @param idClass the class of its {@code @IdClass}, or null
+	 * @param fields its persistent fields
+	 * @param problems what is wrong in its annotations
+	 * @param inheritance the strategy of its hierarchy, or null
+	 * @param discriminatorColumn the column of the discriminator, or null
+	 * @param discriminatorValue its value of the discriminator, or null
+	 */
+	public EntityDescriptor(Class<?> type, String name, Constructor<?> constructor, Class<?> idClass, List<FieldDescriptor> fields, List<String> problems,
+		String inheritance, String discriminatorColumn, String discriminatorValue) {
+		this(type, name, constructor, idClass, fields, problems, inheritance, discriminatorColumn, discriminatorValue, TableMapping.DEFAULT);
 	}
 }

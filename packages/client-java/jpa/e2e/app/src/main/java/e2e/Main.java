@@ -29,6 +29,7 @@ public final class Main {
 		AdminClient management = new AdminClient(admin);
 		management.login(AdminClient.apiKey(key));
 		management.command("lab", "push", Map.of("stage", "default"));
+		management.command("gen", "push", Map.of("stage", "default"));
 		management.logout();
 		EntityManagerFactory emf = Persistence.createEntityManagerFactory("lab", Map.of("lambdaorm.gateway.url", url + "/lab"));
 		GatewayClient client = emf.unwrap(GatewayClient.class);
@@ -39,6 +40,10 @@ public final class Main {
 		System.out.println("== the queries");
 		Queries.run(emf, client);
 		if (emf.isOpen()) emf.close();
+		System.out.println("== the generated schema");
+		EntityManagerFactory gen = Persistence.createEntityManagerFactory("gen", Map.of("lambdaorm.gateway.url", url + "/gen"));
+		Generated.run(gen);
+		gen.close();
 		System.out.println(failed == 0 ? "ALL OK" : failed + " FAILED");
 		System.exit(failed == 0 ? 0 : 1);
 	}

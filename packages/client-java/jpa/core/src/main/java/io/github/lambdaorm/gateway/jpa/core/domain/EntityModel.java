@@ -459,6 +459,8 @@ public final class EntityModel {
 		for (DomainEntity e : entities.values()) {
 			if (!r.linkEntity().isEmpty() && !e.name().equals(r.linkEntity())) continue;
 			if (toOne(e, a.name()).isEmpty() || toOne(e, b.name()).isEmpty()) continue;
+			// to itself: an entity with two relations to it
+			if (a.name().equals(b.name()) && toOne(e, a.name()).size() < 2) continue;
 			candidates.add(e);
 		}
 		if (candidates.size() > 1) {
@@ -537,7 +539,8 @@ public final class EntityModel {
 			String property = f.overrides().get("");
 			if (property == null) {
 				List<String> candidates = child.properties().values().stream()
-					.filter(p -> !relation.to().contains(p.name()) && !p.autoIncrement()).map(DomainEntity.DomainProperty::name).toList();
+					.filter(p -> !relation.to().contains(p.name()) && !p.autoIncrement() && !p.name().equals(f.orderColumn()))
+					.map(DomainEntity.DomainProperty::name).toList();
 				if (candidates.size() != 1) {
 					errors.add(at + ": which property of " + child.name() + " is the value? " + candidates + " (@Column(name = \"…\"))");
 					return;

@@ -24,4 +24,16 @@
       <property name="lambdaorm.gateway.apiKey" value="${env.LAB_API_KEY}"/>
     </properties>
   </persistence-unit>
+  <!-- JPA first: its schema of λORM (gen) is generated from these classes by e2e.sh (SchemaGeneration) -->
+  <persistence-unit name="gen">
+    <provider>io.github.lambdaorm.gateway.jpa.GatewayPersistenceProvider</provider>
+    <class>e2e.gen.Author</class>
+    <class>e2e.gen.Book</class>
+    <class>e2e.gen.Genre</class>
+    <class>e2e.gen.Item</class>
+    <class>e2e.gen.Ebook</class>
+    <properties>
+      <property name="lambdaorm.gateway.apiKey" value="${env.LAB_API_KEY}"/>
+    </properties>
+  </persistence-unit>
 </persistence>

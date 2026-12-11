@@ -280,6 +280,26 @@ What is different from a provider on JDBC (the gateway has no interactive transa
 
 The plan: [docs/pending/JPA/CLIENT_JAVA_JPA_ANALISYS.md](../../../docs/pending/JPA/CLIENT_JAVA_JPA_ANALISYS.md).
 
+## JPA first: the schema from the annotations
+
+An application with its entities annotated for JPA (`@Table`, `@Column`, `@JoinColumn`, `@JoinTable`,
+`@CollectionTable`…) gets its `lambdaORM.yaml` from them: its domain (an entity for each class, with the names the
+provider associates) and its mapping (the tables and columns of the annotations, the defaults of JPA otherwise), to
+review and push as any change of the schema (`dgw schema push`, with its preview). The gateway is not touched.
+
+```bash
+java -cp <the application and the provider> io.github.lambdaorm.gateway.jpa.adapter.SchemaGeneration <unit> lambdaORM.yaml
+```
+
+or `Persistence.generateSchema(unit, Map.of("lambdaorm.gateway.schemaTarget", "lambdaORM.yaml"))` (the name of the
+mapping: `lambdaorm.gateway.schemaMapping`, `default`). Add its sources and stages before the push. What JPA maps
+without a column of its own becomes one: the key of a relation to one is a property (`country` → `countryIso3`, its
+column `country_iso3` or the one of its `@JoinColumn`); a `@ManyToMany` an `intermediate` entity (its join table); an
+`@ElementCollection` a child entity (its collection table, with a generated `id`); a subclass of `SINGLE_TABLE` keeps
+its fields in the entity of its root (with the discriminator), one of `JOINED` has its own with the key of the root. What
+it can't write (a `@OneToMany` without `mappedBy` nor `@JoinColumn`, `TABLE_PER_CLASS`, a second unique constraint) goes
+to the comments at its head. `jpa/e2e` generates the schema of `e2e/gen` and runs on it.
+
 ## Spring Boot
 
 The starter of each version (Boot 3: JPA 3.1; Boot 4: JPA 3.2) brings the provider, Spring Data JPA and

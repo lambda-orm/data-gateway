@@ -807,7 +807,7 @@ P19). **Fase**: la de §13; **Deuda**: en [`CLIENT_JAVA_JPA_TECHNICAL_DEBT.md`](
 | L11 | λORM (lambdaorm-rust) | Una transacción propia (`'static`, sobre `Arc<Orm>`) usable entre requests | — | 5 |
 | L12 | λORM (lambdaorm-rust) | Una propiedad `version` en el esquema, verificada por λORM | — | Deuda |
 | P1a | Proveedor | Asociar las clases por el mapping (`@Table`, `@Column`), además de por el dominio (migrar proyectos JPA existentes) | G4 | 3 |
-| P1b | Proveedor | Generar el `lambdaORM.yaml` desde las anotaciones, revisable (Maven o `dgw`) | P2 | 3 |
+| P1b | Proveedor | Generar el `lambdaORM.yaml` desde las anotaciones, revisable (Maven o `dgw`) | P2 | **Hecho** (fase 3: `SchemaGeneration` con su `main` y `generateSchema`; el goal de Maven y `dgw` cuando hagan falta; `@MappedSuperclass` se aplana, sin `extends`) |
 | P1c | Proveedor | `database.action` / `scripts.action` con una credencial de management (`domain.write`, `infrastructure.write`, `ddl`, `destructive`) | P1b | Deuda |
 | P2 | Proveedor | Mapeo (§3.2): generación de ids, claves compuestas, embebidos aplanados (records en 3.2), converters y enums, element collections, many-to-many sobre `intermediate`, colecciones ordenadas, herencia `SINGLE_TABLE` y `JOINED`, acceso por propiedad; `@Lob byte[]` en la fase 4 | L8 (byte[]) | **Hecho** (fase 1; acceso por propiedad y `@MapsId`, deuda) |
 | P3 | Proveedor | Metamodel compartido en `adapters` (Spring Data lo usa: tipo del id, versión), la interfaz `Metamodel` por versión, completar las `@StaticMetamodel` | P2 | **Hecho** (fase 1) |

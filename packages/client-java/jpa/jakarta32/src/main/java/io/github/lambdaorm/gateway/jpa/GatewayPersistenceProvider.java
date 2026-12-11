@@ -52,12 +52,28 @@ public final class GatewayPersistenceProvider implements PersistenceProvider {
 
 	@Override
 	public void generateSchema(PersistenceUnitInfo info, Map<?, ?> map) {
-		// the schema of the sources is the one of the lambdaORM.yaml: dgw push creates it
+		// the schema of the sources is the one of the lambdaORM.yaml (dgw schema push creates it): with
+		// lambdaorm.gateway.schemaTarget, its domain and mapping generated from the annotations (P1b)
+		java.util.Map<String, Object> all = new java.util.LinkedHashMap<>();
+		info.getProperties().forEach((k, v) -> all.put(String.valueOf(k), v));
+		io.github.lambdaorm.gateway.jpa.adapter.Bootstrap.putAll(all, map);
+		Object target = all.get(io.github.lambdaorm.gateway.jpa.adapter.SchemaGeneration.TARGET);
+		if (target == null || target.toString().isBlank()) return;
+		ClassLoader loader = info.getClassLoader() != null ? info.getClassLoader() : Thread.currentThread().getContextClassLoader();
+		var generated = io.github.lambdaorm.gateway.jpa.adapter.SchemaGeneration.generate(
+			io.github.lambdaorm.gateway.jpa.adapter.Bootstrap.load(info.getManagedClassNames(), loader),
+			String.valueOf(all.getOrDefault(io.github.lambdaorm.gateway.jpa.adapter.SchemaGeneration.MAPPING, "default")));
+		try {
+			java.nio.file.Files.writeString(java.nio.file.Path.of(target.toString()), generated.yaml());
+		} catch (java.io.IOException e) {
+			throw new jakarta.persistence.PersistenceException("the schema can't be written to " + target + ": " + e.getMessage(), e);
+		}
 	}
 
 	@Override
 	public boolean generateSchema(String persistenceUnitName, Map<?, ?> map) {
-		return false;
+		// with lambdaorm.gateway.schemaTarget: the lambdaORM.yaml of the unit (P1b); the gateway is not touched
+		return io.github.lambdaorm.gateway.jpa.adapter.SchemaGeneration.toTarget(persistenceUnitName, map);
 	}
 
 	@Override

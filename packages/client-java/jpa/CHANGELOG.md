@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- JPA first: the `lambdaORM.yaml` (domain and mapping) generated from the annotations of the entities
+  (`SchemaGeneration`, `generateSchema` with `lambdaorm.gateway.schemaTarget`).
+
 - The starters of Spring Boot 3 and 4 (`data-gateway-jpa-spring-boot-3-starter`, `…-4-starter`): the
   EntityManagerFactory, its transactions, Spring Data JPA, listeners as beans, open in view.
 - `LEFT JOIN` where it gives the rows of an inner join, `COUNT(DISTINCT …)`, the parameters of JPQL (`:name`, `?1`) in
