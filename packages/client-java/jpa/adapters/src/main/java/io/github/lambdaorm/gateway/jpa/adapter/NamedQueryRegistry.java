@@ -39,9 +39,10 @@ public final class NamedQueryRegistry {
 	 * @param parameters its parameters, in order
 	 * @param resultClass the class of the entities of its rows, or null
 	 * @param hints its hints
+	 * @param unsupported what of it is not supported (its use fails, not the unit), or null
 	 */
 	public record NamedProcedure(String name, String procedure, List<jakarta.persistence.StoredProcedureParameter> parameters, Class<?> resultClass,
-		Map<String, Object> hints) {
+		Map<String, Object> hints, String unsupported) {
 	}
 
 	private final Map<String, Named> byName = new ConcurrentHashMap<>();
@@ -87,14 +88,12 @@ public final class NamedQueryRegistry {
 					problems.add(c.getName() + ": @NamedStoredProcedureQuery " + q.name() + " twice");
 					continue;
 				}
-				if (q.resultSetMappings().length > 0) {
-					problems.add(c.getName() + ": @NamedStoredProcedureQuery " + q.name() + ": resultSetMappings are not supported (resultClasses are)");
-					continue;
-				}
+				// resultSetMappings (@SqlResultSetMapping) are not supported: its use fails, not the unit
+				String unsupported = q.resultSetMappings().length > 0 ? "@NamedStoredProcedureQuery " + q.name() + ": resultSetMappings are not supported (resultClasses are)" : null;
 				Map<String, Object> hints = new LinkedHashMap<>();
 				for (QueryHint h : q.hints()) hints.put(h.name(), h.value());
 				Class<?> result = q.resultClasses().length > 0 ? q.resultClasses()[0] : null;
-				procedures.put(q.name(), new NamedProcedure(q.name(), q.procedureName(), List.of(q.parameters()), result, Map.copyOf(hints)));
+				procedures.put(q.name(), new NamedProcedure(q.name(), q.procedureName(), List.of(q.parameters()), result, Map.copyOf(hints), unsupported));
 			}
 		}
 		if (!problems.isEmpty()) throw new PersistenceError(PersistenceError.Kind.MODEL, "the named queries:\n  " + String.join("\n  ", problems));

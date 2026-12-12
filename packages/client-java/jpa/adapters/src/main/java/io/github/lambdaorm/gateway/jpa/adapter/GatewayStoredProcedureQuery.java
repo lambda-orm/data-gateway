@@ -79,6 +79,10 @@ public class GatewayStoredProcedureQuery implements StoredProcedureQuery {
 	 * @return the query
 	 */
 	public static <Q extends GatewayStoredProcedureQuery> Q apply(Q query, NamedQueryRegistry.NamedProcedure named) {
+		if (named.unsupported() != null) {
+			throw new io.github.lambdaorm.gateway.jpa.core.domain.PersistenceError(io.github.lambdaorm.gateway.jpa.core.domain.PersistenceError.Kind.UNSUPPORTED,
+				named.unsupported());
+		}
 		int position = 0;
 		for (jakarta.persistence.StoredProcedureParameter p : named.parameters()) {
 			position++;
@@ -113,6 +117,17 @@ public class GatewayStoredProcedureQuery implements StoredProcedureQuery {
 		return this;
 	}
 
+	/** @return the parameter at a position is a REF_CURSOR (its rows) */
+	private boolean cursor(int position) {
+		return registered.stream().anyMatch(r -> Integer.valueOf(position).equals(r.position()) && r.mode() == ParameterMode.REF_CURSOR);
+	}
+
+	/** @return the parameter is one of this query (another's, an IllegalArgumentException as JPA says) */
+	private Object keyOf(Parameter<?> param) {
+		if (param == null || !registered.contains(param)) throw new IllegalArgumentException("the parameter " + param + " is not one of this call of " + procedure);
+		return param.getName() != null ? param.getName() : param.getPosition();
+	}
+
 	private Registered find(Object key) {
 		for (Registered r : registered) {
 			if (key instanceof String n && n.equals(r.name()) || key instanceof Integer p && p.equals(r.position())) return r;
@@ -125,23 +140,34 @@ public class GatewayStoredProcedureQuery implements StoredProcedureQuery {
 		if (r.mode() == ParameterMode.OUT || r.mode() == ParameterMode.REF_CURSOR) {
 			throw new IllegalArgumentException("the parameter " + key + " of " + procedure + " is " + r.mode() + ": it has no value to give");
 		}
+		if (value != null && r.type() != null && r.type() != void.class && r.type() != Object.class && !compatible(r.type(), value)) {
+			throw new IllegalArgumentException("the parameter " + key + " of " + procedure + " is a " + r.type().getSimpleName() + ", not a "
+				+ value.getClass().getSimpleName());
+		}
 		values.put(key, value);
 		return this;
 	}
 
+	/** a value of the type of a parameter: an instance of it (boxed), or a number for a number */
+	private static boolean compatible(Class<?> type, Object value) {
+		Class<?> boxed = type.isPrimitive() ? java.lang.invoke.MethodType.methodType(type).wrap().returnType() : type;
+		if (boxed.isInstance(value)) return true;
+		return Number.class.isAssignableFrom(boxed) && value instanceof Number;
+	}
+
 	@Override
 	public <T> StoredProcedureQuery setParameter(Parameter<T> param, T value) {
-		return bind(param.getName() != null ? param.getName() : param.getPosition(), value);
+		return bind(keyOf(param), value);
 	}
 
 	@Override
 	public StoredProcedureQuery setParameter(Parameter<Calendar> param, Calendar value, TemporalType temporalType) {
-		return bind(param.getName() != null ? param.getName() : param.getPosition(), value);
+		return bind(keyOf(param), value);
 	}
 
 	@Override
 	public StoredProcedureQuery setParameter(Parameter<Date> param, Date value, TemporalType temporalType) {
-		return bind(param.getName() != null ? param.getName() : param.getPosition(), value);
+		return bind(keyOf(param), value);
 	}
 
 	@Override
@@ -179,9 +205,12 @@ public class GatewayStoredProcedureQuery implements StoredProcedureQuery {
 		if (called != null) return called;
 		Object parameters;
 		if (registered.stream().anyMatch(r -> r.position() != null)) {
+			// a REF_CURSOR is no parameter of the schema: its rows are those of the call
 			int size = registered.stream().mapToInt(r -> r.position() == null ? 0 : r.position()).max().orElse(0);
 			List<Object> list = new ArrayList<>();
-			for (int i = 1; i <= size; i++) list.add(values.get(i));
+			for (int i = 1; i <= size; i++) {
+				if (!cursor(i)) list.add(values.get(i));
+			}
 			parameters = list;
 		} else {
 			Map<String, Object> map = new LinkedHashMap<>();
@@ -201,6 +230,7 @@ public class GatewayStoredProcedureQuery implements StoredProcedureQuery {
 
 	@Override
 	public int executeUpdate() {
+		if (!session.active()) throw new jakarta.persistence.TransactionRequiredException("executeUpdate of a call needs a transaction");
 		called();
 		return 0;
 	}
@@ -234,8 +264,13 @@ public class GatewayStoredProcedureQuery implements StoredProcedureQuery {
 	@Override
 	public Object getOutputParameterValue(int position) {
 		Registered r = find(position);
+		// its index in the parameters of the schema: without the REF_CURSOR before it
+		int index = position - 1;
+		for (int i = 1; i < position; i++) {
+			if (cursor(i)) index--;
+		}
 		List<JsonNode> list = called().outList();
-		JsonNode node = position - 1 < list.size() ? list.get(position - 1) : null;
+		JsonNode node = index >= 0 && index < list.size() ? list.get(index) : null;
 		return value(node, r);
 	}
 
@@ -328,13 +363,13 @@ public class GatewayStoredProcedureQuery implements StoredProcedureQuery {
 
 	@Override
 	public boolean isBound(Parameter<?> param) {
-		return values.containsKey(param.getName() != null ? param.getName() : param.getPosition());
+		return values.containsKey(keyOf(param));
 	}
 
 	@Override
 	@SuppressWarnings("unchecked")
 	public <T> T getParameterValue(Parameter<T> param) {
-		Object key = param.getName() != null ? param.getName() : param.getPosition();
+		Object key = keyOf(param);
 		if (!values.containsKey(key)) throw new IllegalStateException("the parameter " + key + " is not bound");
 		return (T) values.get(key);
 	}

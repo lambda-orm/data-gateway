@@ -9,6 +9,7 @@ declares it, a @OneToOne) is oneToOne, whose inverse λORM makes to one. An id t
 (@GeneratedValue) is autoIncrement, its column an identity (identity.sql, next to the schema).
     catalog.py <catalog.json> <lambdaORM.yaml> [relations.json]"""
 import json
+import re
 import os
 import sys
 
@@ -21,7 +22,44 @@ TYPES = {
 }
 
 
-def main(source, target, declared=None):
+PROCEDURE_TYPES = {'int': 'integer', 'integer': 'integer', 'bigint': 'integer', 'smallint': 'integer', 'text': 'string',
+                   'varchar': 'string', 'date': 'date', 'timestamp': 'dateTime', 'numeric': 'decimal', 'real': 'number',
+                   'double': 'number', 'boolean': 'boolean'}
+
+
+def procedures(sprocs, tables):
+    """The procedures of the TCK (its sprocs file for PostgreSQL), declared in the domain as the TCK names them (the
+    database keeps them in lower case, their mapping): a last out refcursor is no parameter, its rows are the entity of
+    the table its body reads (L10)."""
+    if not sprocs or not os.path.exists(sprocs):
+        return [], []
+    text = open(sprocs).read()
+    declared, mapped = [], []
+    for m in re.finditer(r"CREATE OR REPLACE PROCEDURE\s+(\w+)\s*\(([^)]*)\)(.*?);\s*$", text, re.I | re.M | re.S):
+        name, signature, body = m.group(1), m.group(2), m.group(3)
+        parameters, rows = [], False
+        for part in [p.strip() for p in signature.split(',') if p.strip()]:
+            words = part.split()
+            mode = words[0].lower() if words[0].lower() in ('in', 'out', 'inout') else 'in'
+            if words[0].lower() in ('in', 'out', 'inout'):
+                words = words[1:]
+            pname, ptype = words[0], (words[1] if len(words) > 1 else 'text').lower()
+            if ptype == 'refcursor':
+                rows = True
+                continue
+            parameters.append({'name': pname, 'type': PROCEDURE_TYPES.get(ptype, 'string'), 'mode': mode})
+        procedure = {'name': name, 'parameters': parameters}
+        if rows:
+            read = re.search(r'\bfrom\s+(\w+)', body, re.I)
+            if read and read.group(1).lower() in tables:
+                procedure['result'] = read.group(1).lower()
+        declared.append(procedure)
+        mapped.append({'name': name, 'mapping': name.lower(),
+                       'parameters': [{'name': p['name'], 'mapping': p['name'].lower()} for p in parameters]})
+    return declared, mapped
+
+
+def main(source, target, declared=None, sprocs=None):
     catalog = json.load(open(source))
     extra = json.load(open(declared)) if declared else []
     tables = {}
@@ -98,10 +136,11 @@ def main(source, target, declared=None):
         entities.append(e)
         mapped.append({'name': name, 'mapping': name,
                        'properties': [{'name': c['c'], 'mapping': c['c']} for c in t['columns']]})
+    declared_procedures, mapped_procedures = procedures(sprocs, tables)
     schema = {
-        'domain': {'entities': entities},
+        'domain': {'entities': entities, 'procedures': declared_procedures},
         'infrastructure': {
-            'mappings': [{'name': 'default', 'entities': mapped}],
+            'mappings': [{'name': 'default', 'entities': mapped, 'procedures': mapped_procedures}],
             'sources': [{'name': 'default', 'dialect': 'PostgreSQL', 'mapping': 'default', 'connection': '${CNN_POSTGRES}'}],
             'stages': [{'name': 'default', 'sources': [{'name': 'default'}]}],
         },
@@ -118,4 +157,4 @@ def main(source, target, declared=None):
 
 
 if __name__ == '__main__':
-    main(*sys.argv[1:4])
+    main(*sys.argv[1:5])

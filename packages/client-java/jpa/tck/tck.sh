@@ -46,6 +46,8 @@ mkdir -p workspace
 docker compose up -d --wait postgres > /dev/null
 # the DDL of the TCK: it drops each object before creating it (those that are not there fail, as expected)
 docker compose exec -T postgres psql -q -U cts1 -d tck < "$tck/sql/postgresql/postgresql.ddl.persistence.sql" > /dev/null 2>&1 || true
+# its procedures (StoredProcedureQuery): the schema declares them (catalog.py, from the same file)
+docker compose exec -T postgres psql -q -U cts1 -d tck < "$tck/sql/postgresql/postgresql.ddl.persistence.sprocs.sql" > /dev/null 2>&1 || true
 # what the run changes in that DDL (deviations.sql: a byte[] as BYTEA, not as a large object)
 docker compose exec -T postgres psql -q -U cts1 -d tck < deviations.sql > /dev/null
 docker compose exec -T postgres psql -qtA -U cts1 -d tck < catalog.sql > workspace/catalog.json
@@ -53,7 +55,8 @@ docker compose exec -T postgres psql -qtA -U cts1 -d tck < catalog.sql > workspa
 mvn "${maven[@]}" -w "$here/runner" maven:3.9-eclipse-temurin-21 \
 	mvn -B -q -Duser.home=/cache -Dmaven.repo.local=/cache/repository -Dprovider="$provider" test-compile exec:java \
 	-Dexec.classpathScope=test -Dexec.mainClass=tck.Relations -Dexec.args="$here/workspace/relations.json"
-python3 catalog.py workspace/catalog.json workspace/lambdaORM.yaml workspace/relations.json
+python3 catalog.py workspace/catalog.json workspace/lambdaORM.yaml workspace/relations.json \
+	"$tck/sql/postgresql/postgresql.ddl.persistence.sprocs.sql"
 # the ids the classes generate and the DDL leaves to the provider (a table of generators): identities of the database
 docker compose exec -T postgres psql -q -U cts1 -d tck < workspace/identity.sql > /dev/null
 docker compose up -d data-gateway > /dev/null
