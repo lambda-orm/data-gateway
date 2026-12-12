@@ -46,9 +46,17 @@ public final class GatewayPersistenceProvider implements PersistenceProvider {
 		java.util.Map<String, Object> all = new java.util.LinkedHashMap<>();
 		info.getProperties().forEach((k, v) -> all.put(String.valueOf(k), v));
 		io.github.lambdaorm.gateway.jpa.adapter.Bootstrap.putAll(all, map);
+		ClassLoader loader = info.getClassLoader() != null ? info.getClassLoader() : Thread.currentThread().getContextClassLoader();
+		// the schema generation of JPA through the gateway, when the unit asks for it (P1c, G10)
+		if (io.github.lambdaorm.gateway.jpa.adapter.GatewaySchemaGeneration.requested(all)) {
+			call(() -> {
+				io.github.lambdaorm.gateway.jpa.adapter.GatewaySchemaGeneration.run(all,
+					io.github.lambdaorm.gateway.jpa.adapter.Bootstrap.load(info.getManagedClassNames(), loader));
+				return null;
+			});
+		}
 		Object target = all.get(io.github.lambdaorm.gateway.jpa.adapter.SchemaGeneration.TARGET);
 		if (target == null || target.toString().isBlank()) return;
-		ClassLoader loader = info.getClassLoader() != null ? info.getClassLoader() : Thread.currentThread().getContextClassLoader();
 		var generated = io.github.lambdaorm.gateway.jpa.adapter.SchemaGeneration.generate(
 			io.github.lambdaorm.gateway.jpa.adapter.Bootstrap.load(info.getManagedClassNames(), loader),
 			String.valueOf(all.getOrDefault(io.github.lambdaorm.gateway.jpa.adapter.SchemaGeneration.MAPPING, "default")));
@@ -62,7 +70,10 @@ public final class GatewayPersistenceProvider implements PersistenceProvider {
 	@Override
 	public boolean generateSchema(String persistenceUnitName, @SuppressWarnings("rawtypes") Map map) {
 		// with lambdaorm.gateway.schemaTarget: the lambdaORM.yaml of the unit (P1b); the gateway is not touched
-		return io.github.lambdaorm.gateway.jpa.adapter.SchemaGeneration.toTarget(persistenceUnitName, map);
+		// and the schema generation of JPA through the gateway, when the unit asks for it (P1c, G10)
+		boolean target = io.github.lambdaorm.gateway.jpa.adapter.SchemaGeneration.toTarget(persistenceUnitName, map);
+		boolean generated = call(() -> io.github.lambdaorm.gateway.jpa.adapter.GatewaySchemaGeneration.forUnit(persistenceUnitName, map));
+		return target || generated;
 	}
 
 	@Override

@@ -104,6 +104,8 @@ public final class Bootstrap {
 	public static Unit create(Map<String, ?> given, Collection<Class<?>> classes) {
 		Map<String, Object> properties = new LinkedHashMap<>();
 		given.forEach((key, value) -> properties.put(key, value instanceof String text ? expand(text) : value));
+		// the schema generation of JPA, when the unit asks for it (P1c, G10): before the classes are checked
+		GatewaySchemaGeneration.run(properties, classes);
 		Object supplied = properties.get(CLIENT);
 		GatewayClient client;
 		boolean owns;

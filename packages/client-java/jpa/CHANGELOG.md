@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- The schema generation of Jakarta Persistence (P1c): with `jakarta.persistence.schema-generation.database.action` or
+  `scripts.action` other than `none`, the domain and the mapping of the classes (their annotations) go to the gateway
+  by its command `generate` (`lambdaorm.gateway.admin.url` and `lambdaorm.gateway.admin.apiKey` / `.token` / `.user`,
+  the owner role of the schema), with the stage and the view of the unit: the gateway adds the entities and their
+  mappings to the sources of the stage and applies their DDL; the scripts (`create-target`, `drop-target`, a file or
+  a `Writer`) get its SQL. A script as a source (`create-script-source`, `drop-script-source`,
+  `sql-load-script-source`) is SQL of the client: an error. Without those properties nothing changes;
+  `lambdaorm.gateway.schemaTarget` still writes the `lambdaORM.yaml`.
 - A variable of a `LEFT JOIN` out of a condition that rejects nulls (an `ORDER BY`, a select, an `OR`, `IS NULL`) is
   its path when the relation has `join: left` in the schema of λORM (it joins it with `LEFT JOIN`, gateway ≥ 9.6);
   without it, the error says to declare it (L9). Spring Data's sort by a property of an optional relation needs it.
