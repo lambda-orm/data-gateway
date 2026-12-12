@@ -66,6 +66,12 @@ class JpqlTest {
 			parts("SELECT c.status, COUNT(c) FROM Customers c GROUP BY c.status HAVING COUNT(c) > 1"));
 		assertEquals("null | desc(p.name) | {c0: p.name, c1: nvl(p.addressCity, l0)} | null",
 			parts("SELECT c.name AS n, COALESCE(c.address.city, 'none') FROM Customers c ORDER BY n DESC"));
+		// CASE, NULLIF, LOCATE, the numeric ones and CURRENT_TIME by the functions of λORM (L17)
+		assertEquals("{c0: iif((p.status == l4), l0, iif((p.version > l3), l2, l1))}",
+			factory.plan("SELECT CASE WHEN c.status = 'ACTIVE' THEN 'active' WHEN c.version > 1 THEN 'old' ELSE 'other' END FROM Customers c").map());
+		assertEquals("{c0: iif((p.status == l1), l0, null)}", factory.plan("SELECT CASE c.status WHEN 'ACTIVE' THEN 'active' END FROM Customers c").map());
+		assertEquals("{c0: nullif(p.name, l0), c1: positionOf(l1, p.name, l2), c2: sqrt(p.version), c3: curTime()}",
+			factory.plan("SELECT NULLIF(c.name, 'x'), LOCATE('a', c.name, 2), SQRT(c.version), CURRENT_TIME FROM Customers c").map());
 		QueryPlan dto = factory.plan("SELECT NEW java.util.AbstractMap.SimpleEntry(c.name, c.status) FROM Customers c");
 		assertEquals("java.util.AbstractMap.SimpleEntry", dto.constructor());
 	}

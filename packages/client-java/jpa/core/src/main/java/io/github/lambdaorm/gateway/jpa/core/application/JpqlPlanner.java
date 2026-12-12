@@ -415,13 +415,53 @@ final class JpqlPlanner {
 			case "CURRENT_TIMESTAMP", "LOCAL_DATETIME" -> {
 				return new Text("now()", null, name.equals("LOCAL_DATETIME") ? java.time.LocalDateTime.class : java.sql.Timestamp.class);
 			}
-			case "CURRENT_TIME", "LOCAL_TIME" -> throw unsupported(name + ": the time() of λORM fails on PostgreSQL (L17 of the analysis)");
+			case "CURRENT_TIME", "LOCAL_TIME" -> {
+				return new Text("curTime()", null, name.equals("LOCAL_TIME") ? java.time.LocalTime.class : java.sql.Time.class);
+			}
+			case "CASE_WHEN" -> {
+				// iif of λORM, nested from the ELSE (L17, gateway ≥ 9.6)
+				Text first = expr(args.get(1), null);
+				String text = expr(args.get(args.size() - 1), first.type()).text();
+				for (int k = args.size() - 3; k >= 0; k -= 2) {
+					String value = k == 0 ? first.text() : expr(args.get(k + 1), first.type()).text();
+					text = "iif(" + condition(args.get(k)) + ", " + value + ", " + text + ")";
+				}
+				return new Text(text, first.type(), first.java());
+			}
+			case "NULLIF" -> {
+				if (args.size() != 2) throw error("NULLIF takes two arguments");
+				Text first = expr(args.get(0), null);
+				return new Text("nullif(" + first.text() + ", " + expr(args.get(1), first.type()).text() + ")", first.type(), first.java());
+			}
+			case "SQRT", "EXP", "LN", "SIGN", "FLOOR", "CEILING" -> {
+				String f = name.equals("CEILING") ? "ceil" : name.toLowerCase(Locale.ROOT);
+				return new Text(f + "(" + one(c).text() + ")", null, name.equals("SIGN") || name.equals("FLOOR") || name.equals("CEILING") ? Integer.class : Double.class);
+			}
+			case "ROUND" -> {
+				if (args.size() != 2) throw error("ROUND takes two arguments");
+				return new Text("round(" + expr(args.get(0), null).text() + ", " + expr(args.get(1), null).text() + ")", null, java.math.BigDecimal.class);
+			}
+			case "LOCATE" -> {
+				// LOCATE(sub, value[, start]): positionOf of λORM, from 1 (L17)
+				if (args.size() < 2 || args.size() > 3) throw error("LOCATE takes two or three arguments");
+				StringBuilder t = new StringBuilder("positionOf(").append(expr(args.get(0), null).text()).append(", ").append(expr(args.get(1), null).text());
+				if (args.size() == 3) t.append(", ").append(expr(args.get(2), null).text());
+				return new Text(t.append(')').toString(), null, Integer.class);
+			}
+			case "LEFT", "RIGHT" -> {
+				if (args.size() != 2) throw error(name + " takes two arguments");
+				return new Text(name.toLowerCase(Locale.ROOT) + "(" + expr(args.get(0), null).text() + ", " + expr(args.get(1), null).text() + ")", null, String.class);
+			}
+			case "REPLACE" -> {
+				if (args.size() != 3) throw error("REPLACE takes three arguments");
+				return new Text("replace(" + expr(args.get(0), null).text() + ", " + expr(args.get(1), null).text() + ", " + expr(args.get(2), null).text() + ")",
+					null, String.class);
+			}
 			case "YEAR", "MONTH", "DAY", "HOUR", "MINUTE", "SECOND" -> {
 				return new Text(name.toLowerCase(Locale.ROOT) + "(" + one(c).text() + ")", null, Integer.class);
 			}
 			case "SIZE" -> throw unsupported("SIZE: λORM has no subqueries (L1 of the analysis)");
-			case "NULLIF", "LOCATE", "SQRT", "CAST", "LEFT", "RIGHT", "REPLACE", "EXP", "LN", "POWER", "SIGN", "ROUND", "FLOOR", "CEILING" ->
-				throw unsupported(name + " is not there yet in λORM (L7 of the analysis)");
+			case "CAST", "POWER" -> throw unsupported(name + " is not there yet in λORM (L7 of the analysis)");
 			case "FUNCTION" -> throw unsupported("FUNCTION: the functions of the database are the ones the schema declares (L10 of the analysis)");
 			default -> throw error(name + " is not a function of JPQL");
 		}

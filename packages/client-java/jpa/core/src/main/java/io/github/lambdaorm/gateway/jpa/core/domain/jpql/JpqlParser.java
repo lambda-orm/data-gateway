@@ -529,15 +529,21 @@ public final class JpqlParser {
 				return new Call("LOCAL_" + identifier().toUpperCase(Locale.ROOT), List.of(), false);
 			}
 			case "CASE" -> {
+				// CASE WHEN c THEN v … ELSE e END, or CASE x WHEN a THEN v … ELSE e END (each WHEN, x = a): a call CASE_WHEN
+				// of its conditions and values in turn, the ELSE last (null without one); the planner writes iif of λORM
 				i++;
-				int depth = 1;
-				while (depth > 0) {
-					Token x = next();
-					if (x.kind() == Kind.END) throw error("END of CASE");
-					if (x.is("CASE")) depth++;
-					if (x.is("END")) depth--;
+				Expr operand = peek().is("WHEN") ? null : additive();
+				List<Expr> args = new ArrayList<>();
+				while (accept("WHEN")) {
+					Expr when = operand == null ? condition() : new Compare("=", operand, additive());
+					expect("THEN");
+					args.add(when);
+					args.add(additive());
 				}
-				return new Unsupported("CASE", "λORM has no conditional expression in SQL (L7 of the analysis)");
+				if (args.isEmpty()) throw error("CASE without WHEN");
+				args.add(accept("ELSE") ? additive() : new Literal(null));
+				expect("END");
+				return new Call("CASE_WHEN", args, false);
 			}
 			default -> {
 				// a function or a path

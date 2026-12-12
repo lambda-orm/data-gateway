@@ -118,7 +118,7 @@ class CriteriaTest {
 		CriteriaQuery<MappingTest.Customer> q = cb.createQuery(MappingTest.Customer.class);
 		assertThrows(UnsupportedOperationException.class, () -> q.subquery(MappingTest.Product.class));
 		Root<MappingTest.Customer> c = q.from(MappingTest.Customer.class);
-		q.where(cb.equal(cb.sqrt(c.get("version")), 2));
-		assertThrows(io.github.lambdaorm.gateway.jpa.core.domain.PersistenceError.class, () -> jpql(q), "SQRT: the planner says what it needs");
+		q.where(cb.equal(cb.function("ltree_depth", Integer.class, c.get("version")), 2));
+		assertThrows(io.github.lambdaorm.gateway.jpa.core.domain.PersistenceError.class, () -> jpql(q), "FUNCTION: the planner says what it needs");
 	}
 }
