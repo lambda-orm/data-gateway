@@ -684,9 +684,28 @@ final class JpqlPlanner {
 		Jpql.Select s = q.select();
 		if (!s.groupBy().isEmpty() || s.having() != null) throw unsupported("GROUP BY in a subquery");
 		JpqlPlanner child = new JpqlPlanner(this);
-		EntityType root = child.from(s.from());
+		EntityType root;
+		String correlation = null;
+		if (s.from().entity().contains(".")) {
+			// FROM c.orders o: the entity of the collection, with the keys of its owner (a correlated subquery)
+			List<String> parts = List.of(s.from().entity().split("\\."));
+			Resolved r = resolveCollection(new Path(parts.get(0), parts.subList(1, parts.size())));
+			Relation rel = r.relation();
+			if (rel.link() != null || rel.elements() != null || rel.target() == null) {
+				throw unsupported("a subquery FROM " + s.from().entity() + " (a collection of links or of values) is not there yet");
+			}
+			root = rel.target();
+			child.rootVariable = s.from().variable();
+			child.aliases.put(s.from().variable(), new Alias(root, child.var, null));
+			List<String> keys = new ArrayList<>();
+			for (int k = 0; k < rel.to().size(); k++) keys.add(child.var + "." + rel.to().get(k) + " == " + r.owner() + "." + rel.from().get(k));
+			correlation = String.join(" && ", keys);
+		} else {
+			root = child.from(s.from());
+		}
 		child.joins(s.joins());
 		String filter = s.where() == null ? null : child.where(s.where());
+		if (correlation != null) filter = filter == null ? correlation : "(" + correlation + " && " + filter + ")";
 		filter = child.withDiscriminator(root, filter);
 		StringBuilder text = new StringBuilder(root.name());
 		if (filter != null) text.append(".filter(").append(child.var).append(" => ").append(filter).append(')');

@@ -241,6 +241,13 @@ class SessionTest {
 	}
 
 	@Test
+	void aSubqueryFromACollectionOfTheEnclosingQuery() {
+		SessionFactory factory = SessionFactory.create(gateway, METADATA, List.of(Country.class, State.class, Order.class, Detail.class), Scope.none());
+		assertEquals("exists(States.filter(s1 => (s1.countryCode == p.iso3 && (s1.name == l0))))",
+			factory.plan("SELECT c FROM Countries c WHERE EXISTS (SELECT s FROM c.states s WHERE s.name = 'x')").filter());
+	}
+
+	@Test
 	void aSelectWithAPessimisticLock() {
 		SessionFactory factory = SessionFactory.create(gateway, METADATA, List.of(Country.class, State.class, Order.class, Detail.class), Scope.none());
 		factory.transactions(SessionFactory.TransactionMode.AUTO);

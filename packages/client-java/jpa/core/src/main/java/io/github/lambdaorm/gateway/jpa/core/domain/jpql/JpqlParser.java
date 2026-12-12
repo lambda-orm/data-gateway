@@ -277,6 +277,8 @@ public final class JpqlParser {
 
 	private From from() {
 		String entity = identifier();
+		// a subquery from a collection of a variable of the enclosing query: FROM c.orders o
+		while (acceptOp(".")) entity = entity + "." + identifier();
 		accept("AS");
 		String variable = variable();
 		// 3.2: an entity without a variable is "this"
