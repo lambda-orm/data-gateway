@@ -114,16 +114,46 @@ final class PersistenceContext {
 		if (key != null) byKey.put(new Key(m.type.root(), key), m);
 	}
 
-	/** the entities that were managed (read or written) and are not any more: detached (weakly, as JPA forgets them) */
-	private final Map<Object, Boolean> detached = Collections.synchronizedMap(new java.util.WeakHashMap<>());
+	/**
+	 * the entities that were managed (read or written) and are not any more: detached; by identity (an entity's
+	 * equals and hashCode are its own, they may fail on its fields) and weakly, as JPA forgets them
+	 */
+	private final Set<Identity> detached = new HashSet<>();
+	private final java.lang.ref.ReferenceQueue<Object> gone = new java.lang.ref.ReferenceQueue<>();
+
+	/** a weak reference compared by the identity of what it refers to */
+	private static final class Identity extends java.lang.ref.WeakReference<Object> {
+		private final int hash;
+
+		Identity(Object entity, java.lang.ref.ReferenceQueue<Object> queue) {
+			super(entity, queue);
+			this.hash = System.identityHashCode(entity);
+		}
+
+		@Override
+		public int hashCode() {
+			return hash;
+		}
+
+		@Override
+		public boolean equals(Object other) {
+			if (this == other) return true;
+			return other instanceof Identity i && hash == i.hash && get() != null && get() == i.get();
+		}
+	}
+
+	private synchronized void detach(Object entity) {
+		for (java.lang.ref.Reference<?> r; (r = gone.poll()) != null;) detached.remove(r);
+		detached.add(new Identity(entity, gone));
+	}
 
 	/** @return whether an entity not managed was managed once (detached), not a new one */
-	boolean detached(Object entity) {
-		return detached.containsKey(entity);
+	synchronized boolean detached(Object entity) {
+		return detached.contains(new Identity(entity, null));
 	}
 
 	void evict(Managed m) {
-		if (m.state != State.NEW) detached.put(m.entity, Boolean.TRUE);
+		if (m.state != State.NEW) detach(m.entity);
 		byEntity.remove(m.entity);
 		order.remove(m);
 		ArrayNode key = m.key();
@@ -131,7 +161,7 @@ final class PersistenceContext {
 	}
 
 	void clear() {
-		for (Managed m : order) if (m.state != State.NEW) detached.put(m.entity, Boolean.TRUE);
+		for (Managed m : order) if (m.state != State.NEW) detach(m.entity);
 		byEntity.clear();
 		byKey.clear();
 		order.clear();
