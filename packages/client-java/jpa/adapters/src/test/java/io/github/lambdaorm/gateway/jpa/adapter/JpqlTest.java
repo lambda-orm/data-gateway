@@ -73,6 +73,9 @@ class JpqlTest {
 		assertEquals("{c0: when((p.name == l0), null, p.name), c1: positionOf(l1, p.name, l2), c2: sqrt(p.version), c3: curTime()}",
 			factory.plan("SELECT NULLIF(c.name, 'x'), LOCATE('a', c.name, 2), SQRT(c.version), CURRENT_TIME FROM Customers c").map());
 		assertEquals("{c0: year(p.version)}", factory.plan("SELECT EXTRACT(YEAR FROM c.version) FROM Customers c").map());
+		// TRIM of a character, LEADING and TRAILING by ltrim and rtrim
+		assertEquals("{c0: trim(p.name), c1: ltrim(p.name, l0), c2: rtrim(p.name), c3: trim(p.name, a1)}",
+			factory.plan("SELECT TRIM(c.name), TRIM(LEADING 'x' FROM c.name), TRIM(TRAILING FROM c.name), TRIM(:t FROM c.name) FROM Customers c").map());
 		// the parts of a time by hourOfTime…, the quarter and the ISO week, POWER by **
 		assertEquals("{c0: minuteOfTime(curTime()), c1: quarter(p.version), c2: week(p.version), c3: (p.version ** l0)}",
 			factory.plan("SELECT EXTRACT(MINUTE FROM CURRENT_TIME), EXTRACT(QUARTER FROM c.version), EXTRACT(WEEK FROM c.version), POWER(c.version, 2) FROM Customers c").map());

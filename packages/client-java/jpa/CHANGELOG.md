@@ -8,6 +8,8 @@
 - `EXTRACT(YEAR | QUARTER | MONTH | WEEK | DAY | HOUR | MINUTE | SECOND FROM …)` of JPQL and `extract` of Criteria
   (3.2), by the date functions of λORM (`quarter`, the ISO `week`; `hourOfTime`, `minuteOfTime`, `secondOfTime` for a
   time of the day). `POWER(x, y)` and `cb.power` by `**`.
+- `TRIM([LEADING | TRAILING | BOTH] [c] FROM s)` of JPQL and `cb.trim` of Criteria, by `trim`, `ltrim`, `rtrim` of λORM
+  (with the character as their second argument).
 - `lambdaorm.gateway.validation=lenient` leaves out a class with any problem against the domain (a column it doesn't
   have, a mapping not supported…), and those whose relations go to one left out, instead of failing the unit; using
   one fails with why. The Metamodel has them too (it is of the classes).

@@ -587,15 +587,15 @@ public final class JpqlParser {
 		List<Expr> args = new ArrayList<>();
 		boolean distinct = false;
 		if (name.equals("TRIM")) {
-			// TRIM([LEADING | TRAILING | BOTH] [char] FROM] s): only the plain one
-			if (peek().is("LEADING") || peek().is("TRAILING")) {
-				throw new PersistenceError(PersistenceError.Kind.UNSUPPORTED, "JPQL: TRIM(" + peek().text() + " …) is not supported (TRIM(s) is): " + text);
-			}
+			// TRIM([[LEADING | TRAILING | BOTH] [char] FROM] s): TRIM, LTRIM or RTRIM, of the character or of spaces
+			String function = accept("LEADING") ? "LTRIM" : accept("TRAILING") ? "RTRIM" : "TRIM";
 			accept("BOTH");
-			if (peek().kind() == Kind.STRING && peek(1).is("FROM")) {
-				throw new PersistenceError(PersistenceError.Kind.UNSUPPORTED, "JPQL: TRIM of a character is not supported (TRIM(s) is): " + text);
-			}
+			Expr character = null;
+			if (!peek().is("FROM") && peek(1).is("FROM")) character = condition();
 			accept("FROM");
+			Expr of = condition();
+			expectOp(")");
+			return new Call(function, character == null ? List.of(of) : List.of(of, character), false);
 		}
 		if (name.equals("EXTRACT") && peek(1).is("FROM")) {
 			// EXTRACT(YEAR FROM d): the function of its field (YEAR, QUARTER, MONTH, WEEK, DAY, HOUR, MINUTE, SECOND; 3.2)

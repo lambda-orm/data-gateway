@@ -400,8 +400,15 @@ final class JpqlPlanner {
 				};
 				return new Text(name.toLowerCase(Locale.ROOT) + "(" + arg.text() + ")", name.equals("MIN") || name.equals("MAX") ? arg.type() : null, java);
 			}
-			case "UPPER", "LOWER", "TRIM" -> {
+			case "UPPER", "LOWER" -> {
 				return new Text(name.toLowerCase(Locale.ROOT) + "(" + one(c).text() + ")", null, String.class);
+			}
+			case "TRIM", "LTRIM", "RTRIM" -> {
+				// of spaces, or of the character given: trim(s, c) of λORM
+				if (args.isEmpty() || args.size() > 2) throw error(name + " takes one argument or two");
+				String of = expr(args.get(0), null).text();
+				String text = args.size() == 1 ? of : of + ", " + expr(args.get(1), null).text();
+				return new Text(name.toLowerCase(Locale.ROOT) + "(" + text + ")", null, String.class);
 			}
 			case "LENGTH" -> {
 				return new Text("length(" + one(c).text() + ")", null, Integer.class);
