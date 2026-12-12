@@ -209,26 +209,30 @@ public class Builder implements CriteriaBuilder {
 		return new Text<>(Long.class, r -> "COUNT(DISTINCT " + val(x, r) + ")");
 	}
 
-	// ---- subqueries: not there
+	// ---- subqueries (L1 of the analysis: those of λORM)
 
 	@Override
 	public Predicate exists(Subquery<?> subquery) {
-		throw new UnsupportedOperationException("subqueries are not there yet: λORM has none (L1 of the analysis)");
+		return Pred.of(r -> "EXISTS " + Node.jpql(subquery, r));
 	}
 
 	@Override
 	public <Y> Expression<Y> all(Subquery<Y> subquery) {
-		return exists(subquery) == null ? null : null;
+		return quantified("ALL", subquery);
 	}
 
 	@Override
 	public <Y> Expression<Y> some(Subquery<Y> subquery) {
-		return all(subquery);
+		return quantified("SOME", subquery);
 	}
 
 	@Override
 	public <Y> Expression<Y> any(Subquery<Y> subquery) {
-		return all(subquery);
+		return quantified("ANY", subquery);
+	}
+
+	private static <Y> Expression<Y> quantified(String quantifier, Subquery<Y> subquery) {
+		return new Text<>(subquery.getJavaType(), r -> quantifier + " " + Node.jpql(subquery, r));
 	}
 
 	// ---- predicates

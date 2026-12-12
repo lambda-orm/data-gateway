@@ -573,6 +573,10 @@ final class JpqlPlanner {
 			t += ")";
 			return l.not() ? "!" + t : t;
 		}
+		if (e instanceof Jpql.In in && in.items().size() == 1 && in.items().get(0) instanceof Jpql.Subquery q) {
+			// x IN ((SELECT …)), as Criteria writes it: a subquery
+			return condition(new Jpql.InSubquery(in.expr(), q, in.not()));
+		}
 		if (e instanceof Jpql.In in) {
 			Text x = expr(in.expr(), null);
 			String list;

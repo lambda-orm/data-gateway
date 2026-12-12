@@ -791,7 +791,7 @@ P19). **Fase**: la de §13; **Deuda**: en [`CLIENT_JAVA_JPA_TECHNICAL_DEBT.md`](
 | G9 | Gateway | Propagar `traceparent` (la gateway y los clientes): hoy ninguno lo hace | — | **Hecho** (gateway 9.6: continúa la traza, `traceresponse`, `trace=` en el log; cliente de Java `traceparent(Supplier)`; JPA `lambdaorm.gateway.traceparent`, también `opentelemetry`; los otros clientes y exportar los spans, en `docs/pending/DATA_GATEWAY.md`) |
 | G7 | Gateway | Idempotencia del script del commit (`Idempotency-Key`, resultado recordado en el estado compartido) | — | Deuda |
 | C1 | Cliente de Java | `ReentrantLock` en lugar de `synchronized` (`RpcSocket`, `GatewayClient`); nombre de módulo estable | — | **Hecho** (fase 1) |
-| L1 | λORM (lambdaorm-rust) | Subconsultas (`exists`, `in` con consulta, `all/any`) | — | **Hecho** (lambdaorm-rust `ce5a827`: `exists`, `in`, `all`, `some` y valor, correlacionadas, en la fuente de su consulta; el proveedor traduce EXISTS, IN, ALL/ANY/SOME, IS EMPTY, MEMBER OF, SIZE; las de Criteria, deuda) |
+| L1 | λORM (lambdaorm-rust) | Subconsultas (`exists`, `in` con consulta, `all/any`) | — | **Hecho** (lambdaorm-rust `ce5a827`: `exists`, `in`, `all`, `some` y valor, correlacionadas, en la fuente de su consulta; el proveedor traduce EXISTS, IN, ALL/ANY/SOME, IS EMPTY, MEMBER OF, SIZE, también las de Criteria) |
 | L2 | λORM (lambdaorm-rust) | Operaciones de conjuntos (`union`, `intersect`, `except`) | — | Deuda |
 | L4 | λORM (lambdaorm-rust) | ~~Clasificar errores en categorías~~ **En G2** (la gateway clasifica por los códigos que λORM ya pasa) | — | — |
 | L5 | λORM (lambdaorm-rust) | ~~Filas afectadas de un `update`/`delete` en el script~~ **Hecho** (verificado, §7.3) | — | — |

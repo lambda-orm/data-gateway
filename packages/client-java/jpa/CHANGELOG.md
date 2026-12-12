@@ -4,7 +4,8 @@
 
 - The subqueries of JPQL by those of λORM (L1, gateway ≥ 9.6): `EXISTS`, `[NOT] IN (SELECT …)`, `ALL`, `ANY`/`SOME`, a
   subquery as a value, correlated by the variables of the enclosing query; and `IS [NOT] EMPTY`, `[NOT] MEMBER OF` and
-  `SIZE` of a collection, by its entity (or its entity of links). A subquery of Criteria, not yet.
+  `SIZE` of a collection, by its entity (or its entity of links). Those of Criteria too (`subquery`, `exists`, `all`,
+  `some`/`any`, `in(…).value(subquery)`, `correlate`); a predicate of its own (`in`) is no longer compared with `TRUE`.
 - JPQL `CASE` (general and simple), `NULLIF`, `LOCATE`, `SQRT`, `EXP`, `LN`, `SIGN`, `FLOOR`, `CEILING`, `ROUND`,
   `LEFT`, `RIGHT`, `REPLACE` and `CURRENT_TIME` / `LOCAL TIME` by the functions of λORM (`iif`, `nullif`,
   `positionOf`, `curTime()`…; L17, gateway ≥ 9.6) instead of an error. `CAST` and `POWER`, not yet.

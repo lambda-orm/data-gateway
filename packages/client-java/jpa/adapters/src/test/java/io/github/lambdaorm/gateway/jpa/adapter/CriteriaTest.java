@@ -114,9 +114,27 @@ class CriteriaTest {
 	}
 
 	@Test
+	void subqueries() {
+		CriteriaQuery<MappingTest.Customer> q = cb.createQuery(MappingTest.Customer.class);
+		Root<MappingTest.Customer> c = q.from(MappingTest.Customer.class);
+		jakarta.persistence.criteria.Subquery<MappingTest.Product> sub = q.subquery(MappingTest.Product.class);
+		Root<MappingTest.Product> p = sub.from(MappingTest.Product.class);
+		sub.select(p).where(cb.equal(p.get("name"), c.get("name")));
+		q.where(cb.exists(sub));
+		assertEquals("exists(Products.filter(s1 => (s1.name == p.name)))", factory.plan(jpql(q)).filter());
+
+		CriteriaQuery<MappingTest.Product> q2 = cb.createQuery(MappingTest.Product.class);
+		Root<MappingTest.Product> pr = q2.from(MappingTest.Product.class);
+		jakarta.persistence.criteria.Subquery<Long> ids = q2.subquery(Long.class);
+		Root<MappingTest.Category> cat = ids.from(MappingTest.Category.class);
+		ids.select(cat.get("id"));
+		q2.where(cb.in(pr.get("id")).value(ids), cb.greaterThan(pr.get("id"), cb.all(ids)));
+		assertEquals("(in(p.id, Categories.map(s1 => s1.id)) && (p.id > all(Categories.map(s2 => s2.id))))", factory.plan(jpql(q2)).filter());
+	}
+
+	@Test
 	void whatIsNotThere() {
 		CriteriaQuery<MappingTest.Customer> q = cb.createQuery(MappingTest.Customer.class);
-		assertThrows(UnsupportedOperationException.class, () -> q.subquery(MappingTest.Product.class));
 		Root<MappingTest.Customer> c = q.from(MappingTest.Customer.class);
 		q.where(cb.equal(cb.function("ltree_depth", Integer.class, c.get("version")), 2));
 		assertThrows(io.github.lambdaorm.gateway.jpa.core.domain.PersistenceError.class, () -> jpql(q), "FUNCTION: the planner says what it needs");
