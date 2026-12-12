@@ -28,6 +28,8 @@ public final class Relation {
 	private List<Sort> sort = List.of();
 	private String mapKey;
 	private boolean mappedOne;
+	/** {@code join: left} in the schema: λORM joins it with LEFT JOIN where a query navigates it */
+	private boolean left;
 	private Attribute keyAttribute;
 
 	/**
@@ -182,6 +184,15 @@ public final class Relation {
 	 * @return a relation to one whose key is in the other entity ({@code @OneToOne(mappedBy)}): this side reads it and
 	 *     doesn't write it; the other one takes its key from this one, as an item of a collection does
 	 */
+	/** @return whether λORM joins it with LEFT JOIN ({@code join: left} in the schema) */
+	public boolean left() {
+		return left;
+	}
+
+	void left(boolean left) {
+		this.left = left;
+	}
+
 	public boolean mappedOne() {
 		return mappedOne;
 	}

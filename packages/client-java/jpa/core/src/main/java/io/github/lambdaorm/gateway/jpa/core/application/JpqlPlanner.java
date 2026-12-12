@@ -202,8 +202,11 @@ final class JpqlPlanner {
 			Attribute id = fk != null ? fk : type.id();
 			return new Resolved(a.owner() + "." + via.from().get(0), id, id.value(), null, null, a.owner());
 		}
-		if (a.outer() && !joining && !rejectsNulls) {
-			throw unsupported(path + ": a variable of a LEFT JOIN out of a condition of WHERE that rejects nulls (joined by AND): λORM joins its relations as an inner join (L9 of the analysis)");
+		// a variable of a LEFT JOIN out of a condition of WHERE that rejects nulls: where λORM joins its relation with LEFT
+		// JOIN too (join: left in the schema), its path; else an inner join would lose rows
+		if (a.outer() && !joining && !rejectsNulls && !leftAll(a)) {
+			throw unsupported(path + ": a variable of a LEFT JOIN out of a condition of WHERE that rejects nulls (joined by AND): λORM joins the relation "
+				+ (via == null ? "" : via.name() + " ") + "as an inner join; declare join: left in the relation of the schema (L9 of the analysis)");
 		}
 		if (via != null && via.elements() != null) {
 			// a variable of a collection of values: the value, or a field of an embeddable one
@@ -723,6 +726,11 @@ final class JpqlPlanner {
 			text.append(".map(").append(child.var).append(" => ").append(s.distinct() ? "distinct(" + selected + ")" : selected).append(')');
 		}
 		return text.toString();
+	}
+
+	/** Whether λORM joins with LEFT JOIN the relation of a variable of a LEFT JOIN (join: left in the schema) */
+	private static boolean leftAll(Alias a) {
+		return a.via() != null && !a.via().many() && a.via().link() == null && a.via().elements() == null && a.via().left();
 	}
 
 	/** Whether a node of JPQL (or one inside it) is an aggregate: COUNT, SUM, AVG, MIN, MAX */

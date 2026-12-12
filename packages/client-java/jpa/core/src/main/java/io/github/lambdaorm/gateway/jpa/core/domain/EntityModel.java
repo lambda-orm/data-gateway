@@ -130,7 +130,9 @@ public final class EntityModel {
 					link(type, r, target, entities, errors);
 					continue;
 				}
-				String entity = entities.get(home(type)).relations().get(r.name()).entity();
+				DomainEntity.DomainRelation domainRelation = entities.get(home(type)).relations().get(r.name());
+				r.left(domainRelation.left());
+				String entity = domainRelation.entity();
 				if (!target.name().equals(entity) && !home(target).equals(entity)) {
 					errors.add(r + ": the relation " + r.name() + " of " + type.name() + " is of the entity " + entity + ", not of " + target.name());
 				}

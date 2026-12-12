@@ -135,6 +135,12 @@ class JpqlTest {
 			.getMessage().contains("L9"));
 		assertTrue(assertThrows(PersistenceError.class, () -> factory.plan("SELECT s FROM Shipments s LEFT JOIN s.line l WHERE l.product = 'x' OR s.seq = 1"))
 			.getMessage().contains("L9"));
+		// with join: left in the relation of the schema, λORM joins it with LEFT JOIN: its path
+		List<Class<?>> classes = List.of(MappingTest.Customer.class, MappingTest.Address.class, MappingTest.SkuConverter.class, MappingTest.OrderLine.class,
+			MappingTest.Shipment.class, MappingTest.Product.class, MappingTest.Category.class);
+		String leftDomain = MappingTest.DOMAIN.replace("\"entity\":\"OrderLines\",\"to\":[\"orderId\",\"lineNo\"]}", "\"entity\":\"OrderLines\",\"to\":[\"orderId\",\"lineNo\"],\"join\":\"left\"}");
+		SessionFactory left = SessionFactory.create(new MappingTest.Memory(leftDomain), new JakartaAnnotations(classes), classes, Scope.none());
+		assertEquals("p.line.product", left.plan("SELECT s FROM Shipments s LEFT JOIN s.line l ORDER BY l.product").sort());
 		assertEquals(PersistenceError.Kind.ARGUMENT, assertThrows(PersistenceError.class, () -> factory.plan("SELECT c FROM Nothing c")).kind());
 		assertEquals(PersistenceError.Kind.ARGUMENT, assertThrows(PersistenceError.class, () -> factory.plan("SELECT c FROM Customers c WHERE c.nothing = 1")).kind());
 		assertEquals(PersistenceError.Kind.ARGUMENT, assertThrows(PersistenceError.class, () -> factory.plan("SELECT FROM WHERE")).kind());

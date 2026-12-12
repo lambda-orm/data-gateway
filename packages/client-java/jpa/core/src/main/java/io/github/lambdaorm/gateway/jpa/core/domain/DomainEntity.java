@@ -40,8 +40,13 @@ public record DomainEntity(String name, List<String> primaryKey, Map<String, Dom
 	 * @param from the properties of this entity
 	 * @param to the properties of the other entity, in the order of {@code from}
 	 * @param composite the entities of the other side are parts of this one
+	 * @param left {@code join: left} in the schema: a query that navigates it joins it with LEFT JOIN
 	 */
-	public record DomainRelation(String name, String entity, boolean many, List<String> from, List<String> to, boolean composite) {
+	public record DomainRelation(String name, String entity, boolean many, List<String> from, List<String> to, boolean composite, boolean left) {
+		/** A relation joined as by default (INNER JOIN) */
+		public DomainRelation(String name, String entity, boolean many, List<String> from, List<String> to, boolean composite) {
+			this(name, entity, many, from, to, composite, false);
+		}
 	}
 
 	/**
@@ -73,7 +78,7 @@ public record DomainEntity(String name, List<String> primaryKey, Map<String, Dom
 				}
 			}
 			relations.put(name, new DomainRelation(name, r.path("entity").asText(), "manyToOne".equals(r.path("type").asText()), from, to,
-				r.path("composite").asBoolean(false)));
+				r.path("composite").asBoolean(false), "left".equals(r.path("join").asText())));
 		}
 		return new DomainEntity(entity.path("name").asText(), List.copyOf(primaryKey), properties, relations,
 			entity.path("intermediate").asBoolean(false));

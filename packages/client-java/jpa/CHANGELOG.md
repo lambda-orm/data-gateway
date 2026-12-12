@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- A variable of a `LEFT JOIN` out of a condition that rejects nulls (an `ORDER BY`, a select, an `OR`, `IS NULL`) is
+  its path when the relation has `join: left` in the schema of λORM (it joins it with `LEFT JOIN`, gateway ≥ 9.6);
+  without it, the error says to declare it (L9). Spring Data's sort by a property of an optional relation needs it.
 - `EXTRACT(YEAR | MONTH | DAY | HOUR | MINUTE | SECOND FROM …)` of JPQL and `extract` of Criteria (3.2), by the date
   functions of λORM.
 - `lambdaorm.gateway.validation=lenient` leaves out a class with any problem against the domain (a column it doesn't
