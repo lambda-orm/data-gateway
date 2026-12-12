@@ -258,6 +258,11 @@ public final class Conformance {
 			if (!e.code().text().equals(code)) return "expected the error code " + code + ", got " + e.code() + " (" + e.name() + " " + e.status() + ": " + e.getMessage() + ")";
 			String name = s(expected, "name");
 			if (!name.isEmpty() && !name.equals(e.name())) return "expected the error " + name + ", got " + e.name();
+			String[][] fault = { { "category", e.category() }, { "entity", e.entity() }, { "action", e.action() } };
+			for (String[] f : fault) {
+				String want = s(expected, f[0]);
+				if (!want.isEmpty() && !want.equals(f[1])) return "expected the error " + f[0] + " " + want + ", got " + f[1];
+			}
 			return null;
 		}
 		if (e != null) return "unexpected error " + e.code() + " (" + e.name() + " " + e.status() + "): " + e.getMessage();

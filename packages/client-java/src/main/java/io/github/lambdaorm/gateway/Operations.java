@@ -43,6 +43,12 @@ final class Operations {
 		return text == null ? "" : text;
 	}
 
+	/** The query of the view of the domain to read ({@code ?view=…}), or nothing */
+	private static String view(ObjectNode a) {
+		String view = Json.text(a, "view");
+		return view == null ? "" : "?view=" + enc(view);
+	}
+
 	/** A segment of a path, or a value of a query: everything but the unreserved characters escaped */
 	private static String enc(String text) {
 		return URLEncoder.encode(text, StandardCharsets.UTF_8).replace("+", "%20");
@@ -72,8 +78,8 @@ final class Operations {
 			case "schema" -> get("/schema");
 			case "schemaVersion" -> get("/schema/version");
 			case "domain" -> get("/domain");
-			case "entities" -> get("/entities");
-			case "entity" -> get("/entities/" + enc(s(a, "entity")));
+			case "entities" -> get("/entities" + view(a));
+			case "entity" -> get("/entities/" + enc(s(a, "entity")) + view(a));
 			case "search" -> get("/search?q=" + queryValue(s(a, "text")));
 			case "describe" -> {
 				List<String> names = new ArrayList<>();
@@ -101,6 +107,10 @@ final class Operations {
 			case "query" -> post("/queries/" + enc(s(a, "name")), obj("data", data(a), "options", a.get("options")));
 			case "approval" -> get("/approvals/" + enc(s(a, "id")));
 			case "ping" -> get("/ping");
+			// the interactive transactions (G1); execute and executeScript in one go with its header (RestChannel)
+			case "transactionBegin" -> post("/transactions", obj("stage", a.get("stage"), "view", a.get("view")));
+			case "transactionCommit" -> post("/transactions/" + enc(s(a, "id")) + "/commit", null);
+			case "transactionRollback" -> post("/transactions/" + enc(s(a, "id")) + "/rollback", null);
 			// text/plain: the declarations of TypeScript of the domain
 			case "typings" -> get("/typings");
 			// of the gateway: on a connection to its root (a URL without a schema)
@@ -129,8 +139,13 @@ final class Operations {
 	/** The method of the JSON-RPC API (WebSocket) of an operation */
 	static RpcRoute rpc(String operation, ObjectNode a) {
 		return switch (operation) {
-			case "execute" -> new RpcRoute("query.execute", obj("query", a.get("query"), "data", data(a), "options", a.get("options")));
-			case "executeScript" -> new RpcRoute("query.script", obj("script", a.get("script"), "data", data(a), "options", a.get("options")));
+			case "execute" -> new RpcRoute("query.execute",
+				obj("query", a.get("query"), "data", data(a), "options", a.get("options"), "transaction", a.get("transaction")));
+			case "executeScript" -> new RpcRoute("query.script",
+				obj("script", a.get("script"), "data", data(a), "options", a.get("options"), "transaction", a.get("transaction")));
+			case "transactionBegin" -> with("transaction.begin", a, "stage", "view");
+			case "transactionCommit" -> with("transaction.commit", a, "id");
+			case "transactionRollback" -> with("transaction.rollback", a, "id");
 			case "executeQueued" -> new RpcRoute("query.executeQueued", obj("topic", a.get("topic"), "query", a.get("query"), "data", data(a),
 				"chunk", a.get("chunk"), "options", a.get("options"), "notify", BooleanNode.TRUE));
 			case "plan" -> with("query.plan", a, "query", "options");
@@ -141,8 +156,8 @@ final class Operations {
 			case "schema" -> fixed("schema.schema");
 			case "schemaVersion" -> fixed("schema.version");
 			case "domain" -> fixed("schema.domain");
-			case "entities" -> fixed("schema.entities");
-			case "entity" -> with("schema.entity", a, "entity");
+			case "entities" -> with("schema.entities", a, "view");
+			case "entity" -> with("schema.entity", a, "entity", "view");
 			case "search" -> with("schema.search", a, "text");
 			case "describe" -> with("schema.describe", a, "entities");
 			case "enums" -> fixed("schema.enums");

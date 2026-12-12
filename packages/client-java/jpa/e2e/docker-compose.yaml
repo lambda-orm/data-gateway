@@ -1,0 +1,37 @@
+# The end-to-end test of the provider of JPA (e2e.sh): PostgreSQL (no port of its own) and the gateway, its image
+# from DATA_GATEWAY_IMAGE (by default the one published; scripts/docker-build.sh of packages/data-gateway builds one
+# from the source). Its state of λORM in memory (a tmpfs): nothing stays.
+name: data-gateway-jpa-e2e
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "${POSTGRES_USER}", "-d", "${POSTGRES_DB}"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+  data-gateway:
+    image: ${DATA_GATEWAY_IMAGE:-flaviorita/data-gateway:latest}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    env_file: .env
+    volumes:
+      - ./data-gateway.config.yaml:/config/data-gateway.config.yaml:ro
+      - ./workspace/lambdaORM.yaml:/workspace/lab/lambdaORM.yaml:ro
+      - ./.env:/workspace/lab/.env:ro
+      - ./workspace-gen/lambdaORM.yaml:/workspace/gen/lambdaORM.yaml:ro
+      - ./.env:/workspace/gen/.env:ro
+      - ./workspace-intro/lambdaORM.yaml:/workspace/intro/lambdaORM.yaml:ro
+      - ./.env:/workspace/intro/.env:ro
+    tmpfs:
+      - /workspace/lab/orm_state:mode=1777
+      - /workspace/gen/orm_state:mode=1777
+      - /workspace/intro/orm_state:mode=1777
+    ports:
+      - 127.0.0.1:19491:9291
+      - 127.0.0.1:19492:9292

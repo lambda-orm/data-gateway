@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- `Error::category`, `entity` and `action`: what kind of failure of the database it is, the same for every dialect
+  (`unique`, `foreign_key`, `not_null`, `check`, `lock_timeout`, `deadlock`, `serialization`, `query_timeout`), and
+  the entity and action of the sentence that failed (gateway ≥ 9.6). The code `unique` / `foreign_key` comes from the
+  category when there is one; the codes of the database are the fallback.
+
 ## 0.5.0 (2026-12-08)
 
 - `Client::stream` → `RowStream`: a read in streaming (Data Gateway ≥ 8.2), its rows a batch at a time

@@ -1,5 +1,25 @@
 # Changelog
 
+## Unreleased
+
+- `client.begin(options)`: an interactive transaction of the gateway (G1, gateway ≥ 9.6), a `Transaction` with
+  `execute`, `executeScript`, `commit`, `rollback` (and `close`, which rolls back one not ended), over HTTP (its header)
+  and WebSocket.
+- `GatewayOptions.traceparent(Supplier<String>)`: the context of the trace (W3C) of each request, asked on the thread
+  that calls; over HTTP in the header `traceparent` (and the handshake of a WebSocket), over a WebSocket in the
+  `params._meta.traceparent` of each message. The gateway (≥ 9.6) continues it.
+- `GatewayException.category()`, `entity()` and `action()`: what kind of failure of the database it is, the same for
+  every dialect (`unique`, `foreign_key`, `not_null`, `check`, `lock_timeout`, `deadlock`, `serialization`,
+  `query_timeout`), and the entity and action of the sentence that failed (gateway ≥ 9.6; null before). The code
+  `unique` / `foreign_key` comes from the category when there is one, the codes of the database are the fallback.
+- The WebSocket transport and the subscriptions lock with `ReentrantLock` instead of `synchronized`: a virtual thread
+  waiting on one doesn't pin its carrier on Java 21.
+- `schema().entities(view)`: the entities of the domain of a view (gateway ≥ 9.5).
+- `Source` has the `mapping` of its entities (gateway ≥ 9.5; null before), with its constructor of two arguments; and
+  its `capabilities` (transactions, locks, joins, sequences) and the `entities` the stage reads from it (gateway ≥ 9.6;
+  null before).
+- The jar has a stable name of module, `io.github.lambdaorm.gateway` (`Automatic-Module-Name`), not taken from the
+  name of the file.
 
 ## 0.6.0 (2026-12-11)
 

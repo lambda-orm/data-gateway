@@ -4,6 +4,51 @@ All notable changes to this project will be documented in this file.
 
 ## Versions
 
+### Unreleased
+
+- The schema a client generates (G10, for the schema generation of JPA): the command `generate`
+  (`POST /admin/workspaces/{schema}/commands/generate/preview` with `{ stage, view?, schema: { entities, mappings },
+  action }`, then its run with the `previewId`) puts the entities in the domain of the `lambdaORM.yaml` and their
+  mappings in the mapping of each source of the stage, and applies their DDL there (`create` push, `drop`,
+  `drop-and-create`); its preview gives the diff and the SQL (`create`, `drop`: the whole DDL of the entities; `push`,
+  `dropExisting`: what running it does). `action: none` only shows. Only the owner role of the schema
+  (`<schema>.default.owner`) runs it. A command added: the others don't change.
+
+- Interactive transactions (G1): with `transactions: { enabled: true }` (off by default; `idleTimeout` 30s,
+  `maxLifetime` 5m, `maxPerCredential` 5, `maxTotal` 100) and the action `transaction` of a role, `POST /transactions`
+  (`{ stage?, view? }` → `{ id, stage, view, expiresAt }`) opens one; `execute` and `script` run in it with the header
+  `X-Data-Gateway-Transaction` (on WebSocket, `params.transaction`; `transaction.begin`, `.commit`, `.rollback`), and
+  `POST /transactions/{id}/commit` or `/rollback` end it. Only the credential that opened it sees it (another: 404);
+  its stage and view are those of its begin (another: 400); one statement at a time (another meanwhile: 409); idle
+  or too old, rolled back. Not on MCP. On λORM's own transaction (L11).
+
+- The context of a trace of W3C (G9): each request is a span under the `traceparent` of who calls (the HTTP header,
+  also of the handshake of a WebSocket, or the `params._meta.traceparent` of a JSON-RPC or MCP message) or of a new
+  trace; HTTP answers it in `traceresponse`, and the log lines of the request end with `trace=<trace id>`. With
+  `logger.level: debug`, each HTTP request is a line with its method, path, status and time.
+
+- `GET /sources` (and `schema.sources`, `schema_sources`) gives what the engine of each source can do,
+  `capabilities: { transactions, locks, joins, sequences }` (from its dialect), and the `entities` the stage of who
+  calls reads from it: a client checks an operation the source can't do before sending it (the provider of JPA, a
+  pessimistic lock on MongoDB) and says why, instead of the opaque error of the source.
+
+- An error of the database has its `category`, the same for every dialect (`unique`, `foreign_key`, `not_null`,
+  `check`, `lock_timeout`, `deadlock`, `serialization`, `query_timeout`), and the `entity` and `action` (`insert`,
+  `update`, `delete`, `select`) of the sentence that failed: in the body of REST, the `data` of JSON-RPC and the
+  `structuredContent` of MCP. The category comes from the code of the database, or from its message when the code
+  doesn't say it (MySQL `23000`, SQLite) or there is none: an error inside a script, which λORM gives as text (L16),
+  is classified too, with the status of its category (409, 400 for `not_null` and `check`, 504 for `query_timeout`)
+  instead of 500.
+
+- `GET /sources` (and `schema.sources`, `schema_sources`) gives the `mapping` of each source with its name and dialect
+  (never its connection): with `/mappings/{mapping}/{entity}`, a client knows the tables and columns of the entities of
+  its stage (the provider of JPA maps classes of `@Table` and `@Column` to them).
+
+- `GET /entities`, `/entities/{entity}` and `/domain` (and `schema.entities`, `schema.entity`, `schema.domain` over
+  WebSocket) take a `view` (`?view=public.writer`): the domain of that view, if the credential may use it (the
+  entities it has, the properties it shows), not only the one of the connection. A client that works in a view (an
+  EntityManager of JPA) reads by it what it can include.
+
 ### 9.4.0 (2026-12-11)
 
 - `build` with `jpa` (`dgw build -l java --jpa`, java and kotlin): the classes carry the annotations of JPA that

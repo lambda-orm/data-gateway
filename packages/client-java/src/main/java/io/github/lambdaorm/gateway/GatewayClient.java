@@ -12,6 +12,7 @@ import io.github.lambdaorm.gateway.Models.Whoami;
 import java.net.http.HttpClient;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Consumer;
 
 /**
@@ -268,6 +269,18 @@ public final class GatewayClient implements AutoCloseable {
 	}
 
 	/**
+	 * Begins an interactive transaction (G1, gateway ≥ 9.6): see {@link Transaction}.
+	 *
+	 * @param options its stage and view, or null for those of the connection
+	 * @return the transaction
+	 */
+	public Transaction begin(QueryOptions options) {
+		QueryOptions o = withStage(options);
+		JsonNode begun = call("transactionBegin", args("stage", o == null ? null : o.stage(), "view", o == null ? null : o.view));
+		return new Transaction(this, begun);
+	}
+
+	/**
 	 * Queues a query to the topic: the gateway runs it in the background (on ws, the notifications queue.completed and
 	 * queue.failed tell when).
 	 *
@@ -410,9 +423,10 @@ public final class GatewayClient implements AutoCloseable {
 	public Subscription subscribe(SubscribeTarget to, Consumer<GatewayEvent> listener) {
 		if (!(channel instanceof Channel.Notifier notifier)) throw GatewayException.unsupported(target.transport, "subscribeEntity");
 		// the listeners go first: an event may arrive right behind the answer that says the id of the subscription
-		Object gate = new Object();
+		// locks, not synchronized: a listener may block, and a virtual thread waiting on one does not pin (Java 21)
+		ReentrantLock gate = new ReentrantLock();
 		// keeps the order: the early events before the later ones (a listener takes gate, then deliver; never both)
-		Object deliver = new Object();
+		ReentrantLock deliver = new ReentrantLock();
 		String[] known = { null };
 		List<GatewayEvent> early = new ArrayList<>();
 		List<AutoCloseable> offs = new ArrayList<>();
@@ -422,16 +436,22 @@ public final class GatewayClient implements AutoCloseable {
 				String id = Json.text(params, "subscription");
 				GatewayEvent e = new GatewayEvent(kind, id == null ? "" : id, params);
 				boolean mine;
-				synchronized (gate) {
+				gate.lock();
+				try {
 					if (known[0] == null) {
 						early.add(e);
 						return;
 					}
 					mine = known[0].equals(e.subscription());
+				} finally {
+					gate.unlock();
 				}
 				if (mine) {
-					synchronized (deliver) {
+					deliver.lock();
+					try {
 						listener.accept(e);
+					} finally {
+						deliver.unlock();
 					}
 				}
 			}));
@@ -448,16 +468,22 @@ public final class GatewayClient implements AutoCloseable {
 			throw e;
 		}
 		String id = Json.text(started, "subscription");
-		synchronized (deliver) {
+		deliver.lock();
+		try {
 			List<GatewayEvent> pending;
-			synchronized (gate) {
+			gate.lock();
+			try {
 				known[0] = id == null ? "" : id;
 				pending = new ArrayList<>(early);
 				early.clear();
+			} finally {
+				gate.unlock();
 			}
 			for (GatewayEvent e : pending) {
 				if (e.subscription().equals(known[0])) listener.accept(e);
 			}
+		} finally {
+			deliver.unlock();
 		}
 		return new Subscription(this, known[0], started == null ? null : started.get("result"), offs);
 	}

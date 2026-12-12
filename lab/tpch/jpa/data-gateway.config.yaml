@@ -1,0 +1,17 @@
+# The gateway of T4 (run.sh): the schema tpch of the lab (a copy of workspace/tpch) on the database of TPCH_SF, with
+# scripts on: the commit of JPA is a script. Its own port (19994), so the gateway of the lab (read only, 19894) is not
+# touched. Without authentication: a local lab on 127.0.0.1.
+orm:
+  workspacePath: /workspace
+  schemas:
+    - path: tpch
+      env:
+        ORM_TPCH_CNX: '{"host":"127.0.0.1","port":55440,"user":"tpch","password":"tpch-lab-postgres","database":"tpch_sf${TPCH_SF}","max":10,"application_name":"tpch-jpa-lab"}'
+authentication:
+  adapter: none
+scripts:
+  enabled: true
+logger: { level: warn }
+transports:
+  http: { port: 19994, host: 127.0.0.1 }
+  webSocket: { port: 19997, host: 127.0.0.1 }

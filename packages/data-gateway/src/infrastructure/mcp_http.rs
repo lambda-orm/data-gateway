@@ -33,7 +33,10 @@ impl McpHttpTransport {
     }
 
     pub fn router(self: &Arc<Self>) -> Router {
-        Router::new().fallback(handle).with_state(Arc::clone(self))
+        Router::new()
+            .fallback(handle)
+            .layer(axum::middleware::from_fn(crate::infrastructure::web::traced))
+            .with_state(Arc::clone(self))
     }
 }
 
@@ -130,7 +133,16 @@ async fn handle(State(t): State<Arc<McpHttpTransport>>, request: axum::extract::
     };
     let mut answers = Vec::new();
     for message in &messages {
-        if let Some(answer) = server.handle(&ctx, message).await {
+        let answer = match crate::infrastructure::web::meta_traceparent(message) {
+            Some(traceparent) => {
+                let trace = crate::domain::trace::TraceContext::under(Some(traceparent));
+                crate::infrastructure::log::TRACE
+                    .scope(trace, server.handle(&ctx, message))
+                    .await
+            }
+            None => server.handle(&ctx, message).await,
+        };
+        if let Some(answer) = answer {
             answers.push(answer);
         }
     }

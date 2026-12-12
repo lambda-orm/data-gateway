@@ -29,6 +29,27 @@ public final class Bootstrap {
 	public static final String VIEW = "lambdaorm.gateway.view";
 	/** the stage of the schema the queries run on */
 	public static final String STAGE = "lambdaorm.gateway.stage";
+	/** how many collections not read (LAZY) a read reads at once: 50 by default */
+	public static final String BATCH_SIZE = "lambdaorm.gateway.batchSize";
+	/** the log of the queries (DEBUG of io.github.lambdaorm.gateway.jpa.query) shows their values: false by default */
+	public static final String LOG_VALUES = "lambdaorm.gateway.logValues";
+	/**
+	 * how the classes are checked against the domain of the gateway: {@code strict} (by default: any difference is an
+	 * error at the start) or {@code lenient} (a class whose entity is not in the domain is left out, and using it fails)
+	 */
+	public static final String VALIDATION = "lambdaorm.gateway.validation";
+	/**
+	 * the context of the trace of each request (W3C {@code traceparent}, G9): a {@code Supplier<String>}, or
+	 * {@code opentelemetry} for the current span of OpenTelemetry
+	 */
+	public static final String TRACEPARENT = "lambdaorm.gateway.traceparent";
+	/**
+	 * how a transaction runs on the gateway: {@code script} (by default: its writes in one script at the commit),
+	 * {@code interactive} (an interactive transaction of the gateway from its begin: flush writes, queries see what it
+	 * wrote; gateway ≥ 9.6 with transactions.enabled and the action transaction) or {@code auto} (a script, until a flush or
+	 * a query with changes pending opens an interactive one)
+	 */
+	public static final String TRANSACTIONS = "lambdaorm.gateway.transactions";
 	/** a {@link GatewayClient} already connected, instead of {@link #URL}: the factory doesn't close it */
 	public static final String CLIENT = "lambdaorm.gateway.client";
 
@@ -42,7 +63,17 @@ public final class Bootstrap {
 	 * @param ownsClient the factory closes the connection
 	 * @param properties its properties, without the credentials
 	 */
-	public record Unit(SessionFactory sessions, GatewayClient client, boolean ownsClient, Map<String, Object> properties) {
+	public record Unit(SessionFactory sessions, GatewayClient client, boolean ownsClient, Map<String, Object> properties, NamedQueryRegistry named) {
+		/**
+		 * @param metamodel the Metamodel to give: a new one of this class (the one of 3.1), or of its subclass (3.2)
+		 * @return it, with the static metamodel of the classes filled
+		 */
+		public <M extends GatewayMetamodel> M metamodel(java.util.function.Function<io.github.lambdaorm.gateway.jpa.core.domain.EntityModel, M> metamodel) {
+			M m = metamodel.apply(sessions.entityModel());
+			m.populateStatic();
+			return m;
+		}
+
 		/** Closes its sessions, and the connection when it is its own */
 		public void close() {
 			sessions.close();
@@ -73,6 +104,8 @@ public final class Bootstrap {
 	public static Unit create(Map<String, ?> given, Collection<Class<?>> classes) {
 		Map<String, Object> properties = new LinkedHashMap<>();
 		given.forEach((key, value) -> properties.put(key, value instanceof String text ? expand(text) : value));
+		// the schema generation of JPA, when the unit asks for it (P1c, G10): before the classes are checked
+		GatewaySchemaGeneration.run(properties, classes);
 		Object supplied = properties.get(CLIENT);
 		GatewayClient client;
 		boolean owns;
@@ -85,6 +118,11 @@ public final class Bootstrap {
 			GatewayOptions.Builder options = GatewayOptions.builder();
 			if (properties.get(API_KEY) != null) options.apiKey(properties.get(API_KEY).toString());
 			if (properties.get(TOKEN) != null) options.token(properties.get(TOKEN).toString());
+			try {
+				options.traceparent(Traceparents.of(properties.get(TRACEPARENT)));
+			} catch (IllegalArgumentException e) {
+				throw new PersistenceError(PersistenceError.Kind.MODEL, e.getMessage());
+			}
 			client = GatewayClient.connect(url.toString(), options.build());
 			owns = true;
 		}
@@ -92,11 +130,28 @@ public final class Bootstrap {
 			Object stage = properties.get(STAGE);
 			Object view = properties.get(VIEW);
 			Scope scope = new Scope(stage == null ? null : stage.toString(), view == null ? null : view.toString());
-			SessionFactory sessions = SessionFactory.create(new ClientGateway(client), new JakartaAnnotations(), classes, scope);
+			Object validation = properties.get(VALIDATION);
+			boolean lenient = validation != null && "lenient".equalsIgnoreCase(validation.toString().trim());
+			if (validation != null && !lenient && !"strict".equalsIgnoreCase(validation.toString().trim())) {
+				throw new PersistenceError(PersistenceError.Kind.MODEL, VALIDATION + " is strict or lenient, not " + validation);
+			}
+			SessionFactory sessions = SessionFactory.create(new ClientGateway(client), new JakartaAnnotations(classes, properties), classes, scope, lenient);
+			Object transactions = properties.get(TRANSACTIONS);
+			if (transactions != null) {
+				try {
+					sessions.transactions(SessionFactory.TransactionMode.valueOf(transactions.toString().trim().toUpperCase(java.util.Locale.ROOT)));
+				} catch (IllegalArgumentException e) {
+					throw new PersistenceError(PersistenceError.Kind.MODEL, TRANSACTIONS + " is script, interactive or auto, not " + transactions);
+				}
+			}
 			properties.remove(CLIENT);
 			properties.remove(API_KEY);
 			properties.remove(TOKEN);
-			return new Unit(sessions, client, owns, properties);
+			sessions.translator(JakartaErrors::of);
+			Object batch = properties.get(BATCH_SIZE);
+			if (batch != null) sessions.batchSize(Integer.parseInt(batch.toString()));
+			sessions.logValues(Boolean.parseBoolean(String.valueOf(properties.get(LOG_VALUES))));
+			return new Unit(sessions, client, owns, properties, new NamedQueryRegistry(classes, sessions));
 		} catch (RuntimeException e) {
 			if (owns) client.close();
 			throw e;

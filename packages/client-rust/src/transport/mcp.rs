@@ -150,10 +150,12 @@ impl Mcp {
             let mut message = text.clone().unwrap_or_else(|| "error".into());
             let mut name = text.as_ref().and_then(|t| t.find(':').filter(|i| *i > 0).map(|i| t[..i].to_string()));
             let (mut status, mut code, mut suggestions) = (0, None, vec![]);
+            let mut fault = (None, None, None);
             if let Some(s) = result.structured {
                 status = s.status.unwrap_or(0);
                 code = s.code;
                 suggestions = s.suggestions.unwrap_or_default();
+                fault = (s.category, s.entity, s.action);
                 if let Some(error) = s.error.filter(|e| !e.is_empty()) {
                     name = Some(error);
                 }
@@ -161,7 +163,7 @@ impl Mcp {
                     message = m;
                 }
             }
-            return Err(Error::gateway(transport, status, name, code.as_ref(), message, suggestions));
+            return Err(Error::gateway(transport, status, name, code.as_ref(), message, suggestions).with_fault(fault.0, fault.1, fault.2));
         }
         let Some(text) = text.filter(|t| !t.is_empty()) else { return Ok(Value::Null) };
         let value: Value =

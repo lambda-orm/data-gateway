@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<persistence xmlns="https://jakarta.ee/xml/ns/persistence" version="3.0">
+  <persistence-unit name="lab">
+    <provider>io.github.lambdaorm.gateway.jpa.GatewayPersistenceProvider</provider>
+    <class>e2e.Country</class>
+    <class>e2e.State</class>
+    <class>e2e.Order</class>
+    <class>e2e.Detail</class>
+    <class>e2e.Customer</class>
+    <class>e2e.Address</class>
+    <class>e2e.SkuConverter</class>
+    <class>e2e.OrderLine</class>
+    <class>e2e.Shipment</class>
+    <class>e2e.Product</class>
+    <class>e2e.Category</class>
+    <class>e2e.Vehicle</class>
+    <class>e2e.Car</class>
+    <class>e2e.Truck</class>
+    <class>e2e.Animal</class>
+    <class>e2e.Dog</class>
+    <class>e2e.Cat</class>
+    <properties>
+      <!-- the url: Main gives it (DATA_GATEWAY_URL) -->
+      <property name="lambdaorm.gateway.apiKey" value="${env.LAB_API_KEY}"/>
+    </properties>
+  </persistence-unit>
+  <!-- JPA first: its schema of λORM (gen) is generated from these classes by e2e.sh (SchemaGeneration) -->
+  <persistence-unit name="gen">
+    <provider>io.github.lambdaorm.gateway.jpa.GatewayPersistenceProvider</provider>
+    <class>e2e.gen.Author</class>
+    <class>e2e.gen.Book</class>
+    <class>e2e.gen.Genre</class>
+    <class>e2e.gen.Item</class>
+    <class>e2e.gen.Ebook</class>
+    <properties>
+      <property name="lambdaorm.gateway.apiKey" value="${env.LAB_API_KEY}"/>
+    </properties>
+  </persistence-unit>
+  <!-- the same classes on the schema intro, of other names of λORM: associated by their tables and columns (P1a) -->
+  <persistence-unit name="intro">
+    <provider>io.github.lambdaorm.gateway.jpa.GatewayPersistenceProvider</provider>
+    <class>e2e.gen.Author</class>
+    <class>e2e.gen.Book</class>
+    <class>e2e.gen.Genre</class>
+    <class>e2e.gen.Item</class>
+    <class>e2e.gen.Ebook</class>
+    <properties>
+      <property name="lambdaorm.gateway.apiKey" value="${env.LAB_API_KEY}"/>
+    </properties>
+  </persistence-unit>
+</persistence>

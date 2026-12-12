@@ -1,0 +1,146 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- The runner of the TCK of Jakarta Persistence 3.2 (tck.sh) on the provider of the λORM Data Gateway: the tests of
+     persistence-tck-spec-tests in Java SE (standalone, RESOURCE_LOCAL), as bin/pom.xml of the TCK runs them, with this
+     provider instead of EclipseLink, against the gateway of docker-compose.yaml. A test that fails doesn't stop the
+     run: status.py counts them (TCK_STATUS.md). -->
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+  <groupId>tck</groupId>
+  <artifactId>data-gateway-jpa-tck-runner</artifactId>
+  <version>0.0.0</version>
+
+  <properties>
+    <maven.compiler.release>17</maven.compiler.release>
+    <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+    <provider>0.1.0</provider>
+    <tck.version>3.2.1</tck.version>
+    <gateway>http://data-gateway:9291/tck</gateway>
+    <admin>http://data-gateway:9292</admin>
+    <jdbc>jdbc:postgresql://postgres:5432/tck</jdbc>
+    <apiKey>tck-api-key</apiKey>
+  </properties>
+
+  <dependencies>
+    <dependency>
+      <groupId>io.github.lambda-orm</groupId>
+      <artifactId>data-gateway-jpa-3.2</artifactId>
+      <version>${provider}</version>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>jakarta.tck</groupId>
+      <artifactId>persistence-tck-spec-tests</artifactId>
+      <version>${tck.version}</version>
+      <scope>test</scope>
+      <exclusions>
+        <exclusion>
+          <groupId>*</groupId>
+          <artifactId>*</artifactId>
+        </exclusion>
+      </exclusions>
+    </dependency>
+    <dependency>
+      <groupId>jakarta.tck</groupId>
+      <artifactId>persistence-tck-common</artifactId>
+      <version>${tck.version}</version>
+      <scope>test</scope>
+      <exclusions>
+        <exclusion>
+          <groupId>jakarta.persistence</groupId>
+          <artifactId>jakarta.persistence-api</artifactId>
+        </exclusion>
+      </exclusions>
+    </dependency>
+    <dependency>
+      <groupId>jakarta.tck</groupId>
+      <artifactId>dbprocedures</artifactId>
+      <version>${tck.version}</version>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.jboss.shrinkwrap</groupId>
+      <artifactId>shrinkwrap-impl-base</artifactId>
+      <version>1.2.6</version>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.junit.jupiter</groupId>
+      <artifactId>junit-jupiter</artifactId>
+      <version>5.10.2</version>
+      <scope>test</scope>
+    </dependency>
+    <!-- Bean Validation (the tests of validation): its provider and EL -->
+    <dependency>
+      <groupId>org.hibernate.validator</groupId>
+      <artifactId>hibernate-validator</artifactId>
+      <version>8.0.1.Final</version>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.glassfish.expressly</groupId>
+      <artifactId>expressly</artifactId>
+      <version>5.0.0</version>
+      <scope>test</scope>
+    </dependency>
+    <!-- the cleaning of the tables between the tests (CleanTables): the TCK cleans with SQL, which the gateway doesn't run -->
+    <dependency>
+      <groupId>org.postgresql</groupId>
+      <artifactId>postgresql</artifactId>
+      <version>42.7.4</version>
+      <scope>test</scope>
+    </dependency>
+  </dependencies>
+
+  <build>
+    <plugins>
+      <plugin>
+        <groupId>org.codehaus.mojo</groupId>
+        <artifactId>exec-maven-plugin</artifactId>
+        <version>3.5.0</version>
+      </plugin>
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-surefire-plugin</artifactId>
+        <version>3.5.2</version>
+        <configuration>
+          <dependenciesToScan>jakarta.tck:persistence-tck-spec-tests</dependenciesToScan>
+          <includes>
+            <include>**/*Client*.*</include>
+          </includes>
+          <excludes>
+            <exclude>**/*$*</exclude>
+          </excludes>
+          <testFailureIgnore>true</testFailureIgnore>
+          <trimStackTrace>true</trimStackTrace>
+          <redirectTestOutputToFile>true</redirectTestOutputToFile>
+          <environmentVariables>
+            <TCK_GATEWAY_URL>${gateway}</TCK_GATEWAY_URL>
+            <TCK_ADMIN_URL>${admin}</TCK_ADMIN_URL>
+            <TCK_JDBC_URL>${jdbc}</TCK_JDBC_URL>
+            <TCK_API_KEY>${apiKey}</TCK_API_KEY>
+          </environmentVariables>
+          <systemPropertyVariables>
+            <platform.mode>standalone</platform.mode>
+            <vehicle>standalone</vehicle>
+            <persistence.unit.name>JPATCK</persistence.unit.name>
+            <persistence.unit.name.2>JPATCK2</persistence.unit.name.2>
+            <jakarta.persistence.provider>io.github.lambdaorm.gateway.jpa.GatewayPersistenceProvider</jakarta.persistence.provider>
+            <jakarta.persistence.jdbc.driver>org.postgresql.Driver</jakarta.persistence.jdbc.driver>
+            <jakarta.persistence.jdbc.url>${jdbc}</jakarta.persistence.jdbc.url>
+            <jakarta.persistence.jdbc.user>cts1</jakarta.persistence.jdbc.user>
+            <jakarta.persistence.jdbc.password>cts1</jakarta.persistence.jdbc.password>
+            <!-- key=value:… (the TCK splits them by ':'): the url by a variable, which has its ':' -->
+            <jpa.provider.implementation.specific.properties>lambdaorm.gateway.url=${env.TCK_GATEWAY_URL}:lambdaorm.gateway.apiKey=${env.TCK_API_KEY}:lambdaorm.gateway.admin.url=${env.TCK_ADMIN_URL}:lambdaorm.gateway.admin.apiKey=${env.TCK_API_KEY}:lambdaorm.gateway.scripts.ifNotExists=false:lambdaorm.gateway.validation=lenient:lambdaorm.gateway.transactions=auto</jpa.provider.implementation.specific.properties>
+            <!-- as the TCK by default: its clearCache() also clears the EntityManager (our Cache keeps nothing) -->
+            <persistence.second.level.caching.supported>true</persistence.second.level.caching.supported>
+            <db.supports.sequence>true</db.supports.sequence>
+            <jdbc.db>postgresql</jdbc.db>
+            <user.dir>/tmp</user.dir>
+            <log.file.location>/tmp</log.file.location>
+          </systemPropertyVariables>
+        </configuration>
+      </plugin>
+    </plugins>
+  </build>
+</project>

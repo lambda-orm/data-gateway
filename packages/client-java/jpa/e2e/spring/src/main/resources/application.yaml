@@ -1,0 +1,10 @@
+spring:
+  main:
+    banner-mode: off
+  lambdaorm:
+    gateway:
+      url: ${DATA_GATEWAY_URL:http://127.0.0.1:19491}/lab
+      api-key: ${LAB_API_KEY}
+logging:
+  level:
+    root: warn

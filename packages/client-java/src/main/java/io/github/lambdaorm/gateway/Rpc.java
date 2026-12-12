@@ -59,9 +59,10 @@ final class Rpc {
 	}
 
 	/** The fields of an error as the gateway gives it, on any transport */
-	record ErrorBody(String error, String name, int status, JsonNode code, String message, List<Suggestion> suggestions) {
+	record ErrorBody(String error, String name, int status, JsonNode code, String message, List<Suggestion> suggestions, String category,
+		String entity, String action) {
 		static ErrorBody of(JsonNode node) {
-			if (!(node instanceof ObjectNode o)) return new ErrorBody(null, null, 0, null, null, null);
+			if (!(node instanceof ObjectNode o)) return new ErrorBody(null, null, 0, null, null, null, null, null, null);
 			List<Suggestion> suggestions = null;
 			JsonNode s = o.get("suggestions");
 			if (s != null && s.isArray()) {
@@ -73,7 +74,7 @@ final class Rpc {
 				}
 			}
 			return new ErrorBody(Json.text(o, "error"), Json.text(o, "name"), o.path("status").asInt(0), o.get("code"), Json.text(o, "message"),
-				suggestions);
+				suggestions, Json.text(o, "category"), Json.text(o, "entity"), Json.text(o, "action"));
 		}
 	}
 }

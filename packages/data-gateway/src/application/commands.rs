@@ -40,6 +40,7 @@ pub const COMMANDS: &[&str] = &[
     "introspect",
     "incorporate",
     "test",
+    "generate",
 ];
 
 /// The ones that change the databases: they run only the preview they were shown
@@ -52,6 +53,7 @@ const PREVIEWED: &[&str] = &[
     "pull",
     "introspect",
     "incorporate",
+    "generate",
 ];
 
 /// The ones that write the lambdaORM.yaml (only what changed, keeping its comments)
@@ -66,7 +68,7 @@ fn permission(command: &str) -> &'static str {
         "export" => "stage.export",
         "push" | "drop" | "migrate" => "ddl",
         "import" | "seed" => "stage.import",
-        "pull" | "introspect" | "incorporate" | "test" => "config.write",
+        "pull" | "introspect" | "incorporate" | "test" | "generate" => "config.write",
         _ => "read",
     }
 }
@@ -75,6 +77,9 @@ fn permission(command: &str) -> &'static str {
 fn also(command: &str) -> &'static [&'static str] {
     if command == "incorporate" {
         &["ddl", "stage.import"]
+    } else if command == "generate" {
+        // the schema a client generated (G10): its DDL too; only the owner role runs it (generate::require_owner)
+        &["ddl"]
     } else {
         &[]
     }
@@ -462,6 +467,7 @@ impl CommandService {
         let mut version = None;
         let mut text = None;
         let mut name = None;
+        let mut generated_entities = None;
         let shown = match command {
             c if CHANGE_THE_SCHEMA.contains(&c) => {
                 let file = schema.workspace.join(SCHEMA_FILE);
@@ -491,6 +497,17 @@ impl CommandService {
                 json!({ "sentences": sentences_of(&queries), "destructive": destructive_of(&queries) })
             }
             "drop" => json!({ "sentences": sentences_of(&r.orm.drop_plan(&options).await?) }),
+            "generate" => {
+                super::generate::require_owner(&schema, principal)?;
+                let current = std::fs::read_to_string(schema.workspace.join(SCHEMA_FILE)).map_err(|_| {
+                    GatewayError::not_found(format!("schema \"{}\" has no {SCHEMA_FILE}", schema.label()))
+                })?;
+                let generated = super::generate::preview(&r.orm, &current, body, &options).await?;
+                text = Some(generated.text);
+                data = Some(json!({ "action": generated.action }));
+                generated_entities = Some(generated.entities);
+                generated.shown
+            }
             "migrate" => {
                 let to = body
                     .get("version")
@@ -544,7 +561,7 @@ impl CommandService {
                     data,
                     version,
                     source: scope.source.clone(),
-                    entities: scope.entities.clone(),
+                    entities: generated_entities.or_else(|| scope.entities.clone()),
                     text,
                     name,
                     pull,
@@ -660,6 +677,9 @@ impl CommandService {
             }
         }
         let r = Self::resolved(&schema, &ctx, stage.as_deref(), command)?;
+        if command == "generate" {
+            super::generate::require_owner(&schema, principal)?;
+        }
         let allow_destructive = body.get("allowDestructive").and_then(Value::as_bool) == Some(true);
         if allow_destructive && ["push", "migrate"].contains(&command) {
             r.require(&ctx, "destructive")?;
@@ -718,6 +738,17 @@ impl CommandService {
         tokio::spawn(async move {
             let work = async {
                 match written {
+                    // the schema a client generated (G10): its lambdaORM.yaml, then its drop and/or push
+                    Some(written) if command_name == "generate" => {
+                        let action = data
+                            .as_ref()
+                            .and_then(|d| d["action"].as_str())
+                            .unwrap_or("none")
+                            .to_owned();
+                        let entities = options.entities.clone().unwrap_or_default();
+                        super::generate::run(&schema, &options, &action, &written.text, &written.expected, entities)
+                            .await
+                    }
                     Some(written) => Self::write_schema(&schema, &command_name, &options, data, written).await,
                     None => Self::work(&orm, &command_name, &options, data, version).await,
                 }

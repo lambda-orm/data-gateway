@@ -76,6 +76,9 @@ internal sealed class ErrorBody
     public JsonNode? Code { get; private init; }
     public string? Message { get; private init; }
     public IReadOnlyList<Suggestion>? Suggestions { get; private init; }
+    public string? Category { get; private init; }
+    public string? Entity { get; private init; }
+    public string? Action { get; private init; }
 
     public static ErrorBody Of(JsonNode? node)
     {
@@ -92,6 +95,9 @@ internal sealed class ErrorBody
             Code = o["code"],
             Message = Text("message"),
             Suggestions = suggestions,
+            Category = Text("category"),
+            Entity = Text("entity"),
+            Action = Text("action"),
         };
     }
 }

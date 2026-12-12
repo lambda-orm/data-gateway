@@ -83,8 +83,18 @@ pub async fn dispatch(
         "general.version" => schema.version(),
         "general.health" => schema.health(uptime),
         "general.ping" => schema.ping(),
-        "query.execute" => schema.execute(ctx, p).await?,
-        "query.script" => schema.script(ctx, p).await?,
+        // in an interactive transaction (G1): params.transaction, its id
+        "query.execute" => match p.get("transaction").and_then(Value::as_str) {
+            Some(id) => schema.execute_in(ctx, id, p).await?,
+            None => schema.execute(ctx, p).await?,
+        },
+        "query.script" => match p.get("transaction").and_then(Value::as_str) {
+            Some(id) => schema.script_in(ctx, id, p).await?,
+            None => schema.script(ctx, p).await?,
+        },
+        "transaction.begin" => schema.begin(ctx, p).await?,
+        "transaction.commit" => schema.commit(ctx, text(p, "id")?).await?,
+        "transaction.rollback" => schema.rollback(ctx, text(p, "id")?).await?,
         "query.plan" | "query.metadata" | "query.model" | "query.parameters" | "query.constraints" => {
             schema.describe_query(ctx, &method["query.".len()..], p)?
         }
@@ -102,11 +112,11 @@ pub async fn dispatch(
         }
         "schema.schema" => schema.schema(ctx)?,
         "schema.version" => schema.schema_version(ctx)?,
-        "schema.domain" => schema.domain(ctx)?,
+        "schema.domain" => schema.domain_in(ctx, p.get("view").and_then(Value::as_str))?,
         "schema.sources" => schema.sources(ctx)?,
         "schema.source" => schema.source(ctx, text(p, "source")?)?,
-        "schema.entities" => schema.entities(ctx)?,
-        "schema.entity" => schema.entity(ctx, text(p, "entity")?)?,
+        "schema.entities" => schema.entities_in(ctx, p.get("view").and_then(Value::as_str))?,
+        "schema.entity" => schema.entity_in(ctx, text(p, "entity")?, p.get("view").and_then(Value::as_str))?,
         "schema.search" => schema.search(ctx, text(p, "text")?)?,
         "schema.describe" => schema.describe(ctx, &names(p, "entities")?)?,
         "schema.enums" => schema.enums(ctx)?,

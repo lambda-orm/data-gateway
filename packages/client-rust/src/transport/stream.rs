@@ -74,7 +74,8 @@ impl NdjsonRows {
                         body.code.as_ref(),
                         body.message.unwrap_or_default(),
                         body.suggestions.unwrap_or_default(),
-                    );
+                    )
+                    .with_fault(body.category, body.entity, body.action);
                     if rows.is_empty() {
                         self.finished = true;
                         return Err(error);

@@ -68,6 +68,19 @@
         <version>3.5.2</version>
       </plugin>
       <plugin>
+        <!-- a stable name of the module, for the applications on the module path (JPMS); not taken from the file name -->
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-jar-plugin</artifactId>
+        <version>3.4.2</version>
+        <configuration>
+          <archive>
+            <manifestEntries>
+              <Automatic-Module-Name>io.github.lambdaorm.gateway</Automatic-Module-Name>
+            </manifestEntries>
+          </archive>
+        </configuration>
+      </plugin>
+      <plugin>
         <!-- mvn org.codehaus.mojo:exec-maven-plugin:3.5.0:java@conformance (npm run conformance): the conformance suite (src/test/java/.../Conformance.java) -->
         <groupId>org.codehaus.mojo</groupId>
         <artifactId>exec-maven-plugin</artifactId>

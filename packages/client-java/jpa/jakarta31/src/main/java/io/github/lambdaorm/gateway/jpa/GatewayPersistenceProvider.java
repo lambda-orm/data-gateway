@@ -33,18 +33,47 @@ public final class GatewayPersistenceProvider implements PersistenceProvider {
 		Map<String, Object> properties = new LinkedHashMap<>();
 		Bootstrap.putAll(properties, info.getProperties());
 		Bootstrap.putAll(properties, map);
+		// the validation of the container (Spring gives its ValidatorFactory in the map)
+		if (info.getValidationMode() != null) properties.putIfAbsent("jakarta.persistence.validation.mode", info.getValidationMode().name());
 		ClassLoader loader = info.getClassLoader() != null ? info.getClassLoader() : Thread.currentThread().getContextClassLoader();
 		return new GatewayEntityManagerFactory(call(() -> Bootstrap.create(properties, Bootstrap.load(info.getManagedClassNames(), loader))));
 	}
 
 	@Override
 	public void generateSchema(PersistenceUnitInfo info, @SuppressWarnings("rawtypes") Map map) {
-		// the schema of the sources is the one of the lambdaORM.yaml: dgw push creates it
+		// the schema of the sources is the one of the lambdaORM.yaml (dgw schema push creates it): with
+		// lambdaorm.gateway.schemaTarget, its domain and mapping generated from the annotations (P1b)
+		java.util.Map<String, Object> all = new java.util.LinkedHashMap<>();
+		info.getProperties().forEach((k, v) -> all.put(String.valueOf(k), v));
+		io.github.lambdaorm.gateway.jpa.adapter.Bootstrap.putAll(all, map);
+		ClassLoader loader = info.getClassLoader() != null ? info.getClassLoader() : Thread.currentThread().getContextClassLoader();
+		// the schema generation of JPA through the gateway, when the unit asks for it (P1c, G10)
+		if (io.github.lambdaorm.gateway.jpa.adapter.GatewaySchemaGeneration.requested(all)) {
+			call(() -> {
+				io.github.lambdaorm.gateway.jpa.adapter.GatewaySchemaGeneration.run(all,
+					io.github.lambdaorm.gateway.jpa.adapter.Bootstrap.load(info.getManagedClassNames(), loader));
+				return null;
+			});
+		}
+		Object target = all.get(io.github.lambdaorm.gateway.jpa.adapter.SchemaGeneration.TARGET);
+		if (target == null || target.toString().isBlank()) return;
+		var generated = io.github.lambdaorm.gateway.jpa.adapter.SchemaGeneration.generate(
+			io.github.lambdaorm.gateway.jpa.adapter.Bootstrap.load(info.getManagedClassNames(), loader),
+			String.valueOf(all.getOrDefault(io.github.lambdaorm.gateway.jpa.adapter.SchemaGeneration.MAPPING, "default")));
+		try {
+			java.nio.file.Files.writeString(java.nio.file.Path.of(target.toString()), generated.yaml());
+		} catch (java.io.IOException e) {
+			throw new jakarta.persistence.PersistenceException("the schema can't be written to " + target + ": " + e.getMessage(), e);
+		}
 	}
 
 	@Override
 	public boolean generateSchema(String persistenceUnitName, @SuppressWarnings("rawtypes") Map map) {
-		return false;
+		// with lambdaorm.gateway.schemaTarget: the lambdaORM.yaml of the unit (P1b); the gateway is not touched
+		// and the schema generation of JPA through the gateway, when the unit asks for it (P1c, G10)
+		boolean target = io.github.lambdaorm.gateway.jpa.adapter.SchemaGeneration.toTarget(persistenceUnitName, map);
+		boolean generated = call(() -> io.github.lambdaorm.gateway.jpa.adapter.GatewaySchemaGeneration.forUnit(persistenceUnitName, map));
+		return target || generated;
 	}
 
 	@Override

@@ -108,8 +108,8 @@ Every client gives an error with the same `code` on every transport, from what t
 | `unauthorized` | 401: no credential, or a wrong one |
 | `forbidden` | 403: the credential lacks the permission |
 | `not_found` | 404: a name that doesn't exist in the schema (an entity, an enum, a source, a mapping, a stage), or a script's `throw { status: 404 }` |
-| `unique` | 409 with the database's code of a unique key (Postgres `23505`, MySQL `ER_DUP_ENTRY` / `1062`, Oracle `ORA-00001`, SQL Server `2627` / `2601`, MongoDB `11000`) |
-| `foreign_key` | 409 with the database's code of a foreign key (Postgres `23503`, MySQL `ER_NO_REFERENCED_ROW_2` / `ER_ROW_IS_REFERENCED_2` / `1451` / `1452`, Oracle `ORA-02291` / `ORA-02292`, SQL Server `547`) |
+| `unique` | 409 with the `category` `unique` (or, from a gateway without it, the database's code of a unique key: Postgres `23505`, MySQL `ER_DUP_ENTRY` / `1062`, Oracle `ORA-00001`, SQL Server `2627` / `2601`, MongoDB `11000`) |
+| `foreign_key` | 409 with the `category` `foreign_key` (or the database's code of a foreign key: Postgres `23503`, MySQL `ER_NO_REFERENCED_ROW_2` / `ER_ROW_IS_REFERENCED_2` / `1451` / `1452`, Oracle `ORA-02291` / `ORA-02292`, SQL Server `547`) |
 | `conflict` | any other 409 |
 | `timeout` | 408 or 504 (`server.timeout`) |
 | `too_large` | 413 (`SCRIPT_MAX_LENGTH`, `maxResponseBytes`) |
@@ -120,13 +120,23 @@ Every client gives an error with the same `code` on every transport, from what t
 | `unsupported` | the operation doesn't exist on that transport |
 | `transport` | the connection failed (refused, closed, a handshake rejected) |
 
-Where the gateway puts the status, the name and the database's code:
+A failure of the database has, besides the database's code, what kind it is the same for every dialect, and the
+sentence that failed (the gateway classifies it by the code, or by the message when the code doesn't say it or there
+is none: an error inside a script), which every client gives with the error:
 
-| Transport | Status | Name | Database code |
-| --- | --- | --- | --- |
-| REST | HTTP status | `error` of the body | `code` of the body |
-| WebSocket | `error.data.status` | `error.data.name` | `error.data.code` |
-| MCP | `structuredContent.status` of an `isError` result | `structuredContent.error` | `structuredContent.code` |
+| Field | Values |
+| --- | --- |
+| `category` | `unique`, `foreign_key`, `not_null`, `check`, `lock_timeout`, `deadlock`, `serialization`, `query_timeout` |
+| `entity` | the entity of the sentence that failed |
+| `action` | `insert`, `update`, `delete`, `select` |
+
+Where the gateway puts the status, the name, the database's code and those three:
+
+| Transport | Status | Name | Database code | `category`, `entity`, `action` |
+| --- | --- | --- | --- | --- |
+| REST | HTTP status | `error` of the body | `code` of the body | of the body |
+| WebSocket | `error.data.status` | `error.data.name` | `error.data.code` | of `error.data` |
+| MCP | `structuredContent.status` of an `isError` result | `structuredContent.error` | `structuredContent.code` | of `structuredContent` |
 
 ## The reference runner
 

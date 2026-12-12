@@ -26,13 +26,27 @@ public final class Unsupported {
 	}
 
 	/**
-	 * Locks need the interactive transactions of the gateway: only NONE.
+	 * The optimistic lock modes are there (checked in the script of the commit); the pessimistic ones need the
+	 * interactive transactions of the gateway.
 	 *
 	 * @param lockMode a lock mode, or null
+	 * @return whether it is a pessimistic one (PESSIMISTIC_READ, PESSIMISTIC_WRITE, PESSIMISTIC_FORCE_INCREMENT)
 	 */
-	public static void lock(LockModeType lockMode) {
-		if (lockMode != null && lockMode != LockModeType.NONE) {
-			throw new UnsupportedOperationException("locks need the interactive transactions of the gateway, not there yet (" + lockMode + ")");
-		}
+	public static boolean isPessimistic(LockModeType lockMode) {
+		return lockMode == LockModeType.PESSIMISTIC_READ || lockMode == LockModeType.PESSIMISTIC_WRITE || lockMode == LockModeType.PESSIMISTIC_FORCE_INCREMENT;
+	}
+
+	/**
+	 * The optimistic lock modes are there (checked in the script of the commit); the pessimistic ones need the
+	 * interactive transactions of the gateway.
+	 *
+	 * @param lockMode a lock mode, or null
+	 * @return null for none (NONE, null), false for OPTIMISTIC (READ), true for OPTIMISTIC_FORCE_INCREMENT (WRITE)
+	 */
+	public static Boolean lock(LockModeType lockMode) {
+		if (lockMode == null || lockMode == LockModeType.NONE) return null;
+		if (lockMode == LockModeType.OPTIMISTIC || lockMode == LockModeType.READ) return false;
+		if (lockMode == LockModeType.OPTIMISTIC_FORCE_INCREMENT || lockMode == LockModeType.WRITE) return true;
+		throw new UnsupportedOperationException("pessimistic locks need the interactive transactions of the gateway, not there yet (" + lockMode + ")");
 	}
 }

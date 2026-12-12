@@ -27,8 +27,8 @@
 	{
 		"name": "schema: sources, stages, views and enums",
 		"steps": [
-			{ "operation": "sources", "expect": { "result": [ { "name": "Northwind", "dialect": "PostgreSQL" } ] } },
-			{ "operation": "source", "args": { "source": "Northwind" }, "expect": { "result": { "name": "Northwind", "dialect": "PostgreSQL" } } },
+			{ "operation": "sources", "expect": { "match": [ { "name": "Northwind", "dialect": "PostgreSQL" } ] } },
+			{ "operation": "source", "args": { "source": "Northwind" }, "expect": { "match": { "name": "Northwind", "dialect": "PostgreSQL" } } },
 			{ "operation": "stages", "expect": { "result": [ { "name": "default", "sources": [ { "name": "Northwind" } ] } ] } },
 			{ "operation": "stage", "args": { "stage": "default" }, "expect": { "result": { "name": "default", "sources": [ { "name": "Northwind" } ] } } },
 			{ "operation": "views", "expect": { "result": [ "shop.reader" ] } },

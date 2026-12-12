@@ -57,7 +57,7 @@ final class WebSocketChannel implements Channel, Channel.Notifier, Channel.Strea
 			case -32602 -> 400;
 			default -> 500;
 		};
-		return GatewayException.gateway(Transport.WEBSOCKET, status, data.name(), data.code(), error.message(), data.suggestions());
+		return GatewayException.gateway(Transport.WEBSOCKET, status, data.name(), data.code(), error.message(), data.suggestions(), data);
 	}
 
 	/** query.stream: its rows in query.rows notifications with the id of its request, then its answer */

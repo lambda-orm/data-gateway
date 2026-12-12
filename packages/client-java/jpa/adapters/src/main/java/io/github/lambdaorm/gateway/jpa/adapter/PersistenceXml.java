@@ -3,6 +3,7 @@ package io.github.lambdaorm.gateway.jpa.adapter;
 import io.github.lambdaorm.gateway.jpa.core.domain.PersistenceError;
 import java.io.InputStream;
 import java.net.URL;
+import java.net.URLConnection;
 import java.util.ArrayList;
 import java.util.Enumeration;
 import java.util.LinkedHashMap;
@@ -62,7 +63,11 @@ public final class PersistenceXml {
 		factory.setExpandEntityReferences(false);
 		DocumentBuilder builder = factory.newDocumentBuilder();
 		Document document;
-		try (InputStream in = file.openStream()) {
+		// without the cache of jar files: a jar rewritten at the same path (a test, a redeploy) would be read from the one
+		// closed before ("invalid LOC header")
+		URLConnection connection = file.openConnection();
+		connection.setUseCaches(false);
+		try (InputStream in = connection.getInputStream()) {
 			document = builder.parse(in);
 		}
 		List<Unit> units = new ArrayList<>();
@@ -77,6 +82,8 @@ public final class PersistenceXml {
 				switch (e.getLocalName()) {
 					case "provider" -> provider = e.getTextContent().trim();
 					case "class" -> classes.add(e.getTextContent().trim());
+					// the mode of Bean Validation; a property of the same name wins
+					case "validation-mode" -> properties.putIfAbsent("jakarta.persistence.validation.mode", e.getTextContent().trim());
 					case "properties" -> {
 						NodeList list = e.getElementsByTagNameNS("*", "property");
 						for (int j = 0; j < list.getLength(); j++) {

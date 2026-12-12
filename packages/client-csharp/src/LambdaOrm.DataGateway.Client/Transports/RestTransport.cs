@@ -55,7 +55,7 @@ internal sealed partial class RestTransport(Target target, HttpClient http) : IT
                 var message = !string.IsNullOrEmpty(body.Message) ? body.Message
                     : trimmed.Length > 0 ? trimmed
                     : response.ReasonPhrase ?? "error";
-                throw GatewayException.OfGateway(Transport.Http, status, body.Error, body.Code, message, body.Suggestions);
+                throw GatewayException.OfGateway(Transport.Http, status, body.Error, body.Code, message, body.Suggestions, body);
             }
         });
     }

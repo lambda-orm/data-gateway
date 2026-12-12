@@ -7,7 +7,15 @@ use serde_json::{Map, Value};
 use super::error::GatewayError;
 
 /// The permissions of the data: read and write come from the role of λORM, the rest are actions of a role.
-pub const DATA_PERMISSIONS: &[&str] = &["read", "write", "script", "queue", "stage.export", "stage.import"];
+pub const DATA_PERMISSIONS: &[&str] = &[
+    "read",
+    "write",
+    "script",
+    "queue",
+    "stage.export",
+    "stage.import",
+    "transaction",
+];
 
 /// The sections of a schema, to read and to write.
 pub const SECTION_PERMISSIONS: &[&str] = &[

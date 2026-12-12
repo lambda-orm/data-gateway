@@ -1,0 +1,201 @@
+# The schema of the end-to-end test of the provider of JPA (e2e.sh): the entities of each part of the program
+# (Basics: countries, states, orders; Spring: notes; Mapping: composite ids, embedded values, links, values, hierarchies…), a
+# view that hides properties, on PostgreSQL.
+domain:
+  entities:
+    - name: Countries
+      primaryKey: ["iso3"]
+      uniqueKey: ["name"]
+      properties:
+        - name: name
+          required: true
+        - name: iso3
+          required: true
+          length: 3
+      relations:
+        - name: states
+          type: manyToOne
+          composite: true
+          from: iso3
+          entity: States
+          to: countryCode
+    - name: States
+      primaryKey: ["id"]
+      uniqueKey: ["countryCode", "name"]
+      properties:
+        - name: id
+          type: integer
+          required: true
+        - name: name
+          required: true
+        - name: countryCode
+          required: true
+          length: 3
+      relations:
+        - name: country
+          from: countryCode
+          entity: Countries
+          to: iso3
+    - name: Orders
+      primaryKey: ["id"]
+      properties:
+        - name: id
+          type: integer
+          autoIncrement: true
+        - name: customer
+          required: true
+        - name: total
+          type: decimal
+      relations:
+        - name: details
+          type: manyToOne
+          composite: true
+          from: id
+          entity: Details
+          to: orderId
+    - name: Details
+      primaryKey: ["id"]
+      properties:
+        - name: id
+          type: integer
+          autoIncrement: true
+        - name: orderId
+          type: integer
+          required: true
+        - name: product
+          required: true
+        - name: quantity
+          type: integer
+    - name: Customers
+      primaryKey: ["id"]
+      properties:
+        - { name: id, length: 36, required: true }
+        - { name: name, required: true }
+        - { name: status }
+        - { name: sku }
+        - { name: vip }
+        - { name: addressStreet }
+        - { name: addressCity }
+        - { name: addressGeoLat, type: decimal }
+        - { name: addressGeoLng, type: decimal }
+      relations:
+        - { name: phones, type: manyToOne, composite: true, from: id, entity: CustomerPhones, to: customerId }
+        - { name: contacts, type: manyToOne, composite: true, from: id, entity: CustomerContacts, to: customerId }
+    - name: CustomerPhones
+      primaryKey: ["id"]
+      properties:
+        - { name: id, type: integer, autoIncrement: true, required: true }
+        - { name: customerId, length: 36, required: true }
+        - { name: number, required: true }
+      relations:
+        - { name: customer, from: customerId, entity: Customers, to: id }
+    - name: CustomerContacts
+      primaryKey: ["customerId", "kind"]
+      properties:
+        - { name: customerId, length: 36, required: true }
+        - { name: kind, required: true }
+        - { name: value }
+        - { name: position, type: integer }
+      relations:
+        - { name: customer, from: customerId, entity: Customers, to: id }
+    - name: OrderLines
+      primaryKey: ["orderId", "lineNo"]
+      properties:
+        - { name: orderId, type: integer, required: true }
+        - { name: lineNo, type: integer, required: true }
+        - { name: product, required: true }
+      relations:
+        - { name: shipments, type: manyToOne, composite: true, from: ["orderId", "lineNo"], entity: Shipments, to: ["orderId", "lineNo"] }
+    - name: Shipments
+      primaryKey: ["orderId", "lineNo", "seq"]
+      properties:
+        - { name: orderId, type: integer, required: true }
+        - { name: lineNo, type: integer, required: true }
+        - { name: seq, type: integer, required: true }
+        - { name: carrier }
+      relations:
+        - { name: line, from: ["orderId", "lineNo"], entity: OrderLines, to: ["orderId", "lineNo"] }
+    - name: Products
+      primaryKey: ["id"]
+      properties:
+        - { name: id, type: integer, autoIncrement: true, required: true }
+        - { name: name, required: true }
+    - name: Categories
+      primaryKey: ["id"]
+      properties:
+        - { name: id, type: integer, autoIncrement: true, required: true }
+        - { name: name, required: true }
+    - name: ProductCategories
+      intermediate: true
+      primaryKey: ["id"]
+      uniqueKey: ["productId", "categoryId"]
+      properties:
+        - { name: id, type: integer, autoIncrement: true, required: true }
+        - { name: productId, type: integer, required: true }
+        - { name: categoryId, type: integer, required: true }
+      relations:
+        - { name: product, from: productId, entity: Products, to: id, target: productCategories }
+        - { name: category, from: categoryId, entity: Categories, to: id, target: productCategories }
+    - name: Vehicles
+      primaryKey: ["id"]
+      properties:
+        - { name: id, type: integer, autoIncrement: true, required: true }
+        - { name: kind, required: true }
+        - { name: brand, default: '"unknown"' }
+        - { name: doors, type: integer }
+        - { name: load, type: decimal }
+        - { name: version, type: integer }
+    - name: Animals
+      primaryKey: ["id"]
+      properties:
+        - { name: id, type: integer, autoIncrement: true, required: true }
+        - { name: name, required: true }
+    - name: Dogs
+      primaryKey: ["id"]
+      properties:
+        - { name: id, type: integer, required: true }
+        - { name: barks, type: boolean }
+      relations:
+        - { name: animal, from: id, entity: Animals, to: id, target: dog }
+    - name: Cats
+      primaryKey: ["id"]
+      properties:
+        - { name: id, type: integer, required: true }
+        - { name: lives, type: integer }
+      relations:
+        - { name: animal, from: id, entity: Animals, to: id, target: cat }
+    - name: Notes
+      primaryKey: ["id"]
+      properties:
+        - { name: id, type: integer, autoIncrement: true, required: true }
+        - { name: title, required: true }
+        - { name: countryCode, length: 3 }
+        - { name: createdAt, type: dateTime }
+        - { name: modifiedAt, type: dateTime }
+        - { name: createdBy }
+      relations:
+        # a note may have no country: the queries that navigate it keep the notes without one (Spring Data sorts by it)
+        - { name: country, from: countryCode, entity: Countries, to: iso3, target: notes, join: left }
+infrastructure:
+  views:
+    - name: default
+    - name: public
+      entities:
+        - name: Customers
+          properties:
+            - { name: id }
+            - { name: name }
+            - { name: status }
+      roles:
+        - name: writer
+          entities:
+            - { name: Customers, read: true, write: true }
+  sources:
+    - name: default
+      dialect: PostgreSQL
+      mapping: default
+      connection: ${CNN_POSTGRES}
+  stages:
+    - name: default
+      sources:
+        - name: default

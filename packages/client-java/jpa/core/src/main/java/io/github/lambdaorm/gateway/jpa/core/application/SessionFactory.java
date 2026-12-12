@@ -10,6 +10,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.WeakHashMap;
 import java.util.concurrent.locks.ReentrantLock;
@@ -23,14 +24,32 @@ public final class SessionFactory {
 	private final Gateway gateway;
 	private final EntityModel model;
 	private final Scope scope;
+	/** what the source of each entity can do, by its name (empty: the gateway doesn't say it) */
+	private final Map<String, io.github.lambdaorm.gateway.jpa.core.domain.SourceCapabilities> capabilities;
 	private final Set<Session> sessions = Collections.newSetFromMap(new WeakHashMap<>());
 	private final ReentrantLock lock = new ReentrantLock();
 	private volatile boolean open = true;
+	private volatile int batchSize = 50;
+	private volatile boolean logValues;
+	private volatile java.util.function.Function<PersistenceError, RuntimeException> translator = e -> e;
+	/** the plans of the statements of JPQL, the last used ones (an LRU) */
+	private final Map<String, QueryPlan> plans = new java.util.LinkedHashMap<>(64, 0.75f, true) {
+		private static final long serialVersionUID = 1L;
 
-	private SessionFactory(Gateway gateway, EntityModel model, Scope scope) {
+		@Override
+		protected boolean removeEldestEntry(Map.Entry<String, QueryPlan> eldest) {
+			return size() > 500;
+		}
+	};
+	/** the entities of the domain of each view sessions work in, read from the gateway the first time */
+	private final java.util.concurrent.ConcurrentHashMap<String, java.util.Set<String>> views = new java.util.concurrent.ConcurrentHashMap<>();
+
+	private SessionFactory(Gateway gateway, EntityModel model, Scope scope,
+			Map<String, io.github.lambdaorm.gateway.jpa.core.domain.SourceCapabilities> capabilities) {
 		this.gateway = gateway;
 		this.model = model;
 		this.scope = scope;
+		this.capabilities = capabilities;
 	}
 
 	/**
@@ -42,9 +61,129 @@ public final class SessionFactory {
 	 * @throws PersistenceError of kind MODEL when the classes are not the domain of the gateway
 	 */
 	public static SessionFactory create(Gateway gateway, EntityMetadata metadata, Collection<Class<?>> classes, Scope scope) {
+		return create(gateway, metadata, classes, scope, false);
+	}
+
+	/**
+	 * @param gateway the port to the gateway
+	 * @param metadata the port to the metadata of the classes
+	 * @param classes the entity classes
+	 * @param scope the stage and view of its sessions
+	 * @param lenient a class whose entity is not in the domain is left out, not an error: using it fails
+	 * @return the factory
+	 * @throws PersistenceError of kind MODEL when the classes are not the domain of the gateway
+	 */
+	public static SessionFactory create(Gateway gateway, EntityMetadata metadata, Collection<Class<?>> classes, Scope scope, boolean lenient) {
 		List<EntityDescriptor> descriptors = new ArrayList<>();
 		for (Class<?> type : classes) descriptors.add(metadata.describe(type));
-		return new SessionFactory(gateway, EntityModel.of(descriptors, gateway.entities()), scope == null ? Scope.none() : scope);
+		List<io.github.lambdaorm.gateway.jpa.core.domain.DomainEntity> domain = gateway.entities();
+		// a class that names its table, or whose entity is not in the domain: associated by the mapping (P1a)
+		if (MappingResolver.needed(descriptors, domain)) {
+			descriptors = MappingResolver.resolve(descriptors, domain, gateway.mappings(scope == null ? null : scope.stage()));
+		}
+		EntityModel model = EntityModel.of(descriptors, domain, lenient);
+		System.Logger log = System.getLogger("io.github.lambdaorm.gateway.jpa");
+		for (String warning : model.warnings()) log.log(System.Logger.Level.WARNING, warning);
+		for (io.github.lambdaorm.gateway.jpa.core.domain.EntityType t : model.entities()) t.callbacks(metadata.callbacks(t.type()));
+		Map<String, io.github.lambdaorm.gateway.jpa.core.domain.SourceCapabilities> capabilities = capabilities(gateway);
+		for (String warning : capabilityWarnings(model, capabilities)) log.log(System.Logger.Level.WARNING, warning);
+		for (String warning : permissionWarnings(gateway, model, scope == null ? null : scope.view())) log.log(System.Logger.Level.WARNING, warning);
+		return new SessionFactory(gateway, model, scope == null ? Scope.none() : scope, capabilities);
+	}
+
+	/** What the sources can do; a gateway that doesn't say it (or fails to) leaves it empty: nothing is checked */
+	private static Map<String, io.github.lambdaorm.gateway.jpa.core.domain.SourceCapabilities> capabilities(Gateway gateway) {
+		try {
+			return Map.copyOf(gateway.capabilities());
+		} catch (RuntimeException e) {
+			return Map.of();
+		}
+	}
+
+	/**
+	 * The entities of the model on a source without transactions: a commit that writes them in several statements is
+	 * not atomic (a warning: an application may only read them, or write one row at a time).
+	 *
+	 * @param model the entities
+	 * @param capabilities what the source of each one can do
+	 * @return a warning for each such entity
+	 */
+	static List<String> capabilityWarnings(EntityModel model, Map<String, io.github.lambdaorm.gateway.jpa.core.domain.SourceCapabilities> capabilities) {
+		List<String> warnings = new ArrayList<>();
+		for (io.github.lambdaorm.gateway.jpa.core.domain.EntityType t : model.entities()) {
+			io.github.lambdaorm.gateway.jpa.core.domain.SourceCapabilities c = capabilities.get(t.name());
+			if (c != null && !c.transactions()) {
+				warnings.add(t.name() + " is on " + c.where() + ", without transactions: a commit that writes it in several statements is not atomic");
+			}
+		}
+		return warnings;
+	}
+
+	/**
+	 * The checks against the permissions of the credential (P10, level 3), warnings and not errors (an application may
+	 * use an entity only to read it): what gateway doesn't say (or fails to) is not checked.
+	 */
+	private static List<String> permissionWarnings(Gateway gateway, EntityModel model, String view) {
+		Map<String, io.github.lambdaorm.gateway.jpa.core.domain.EntityAccess> access;
+		List<io.github.lambdaorm.gateway.jpa.core.domain.DomainEntity> domain = null;
+		try {
+			access = gateway.access();
+		} catch (RuntimeException e) {
+			access = Map.of();
+		}
+		if (view != null) {
+			try {
+				domain = gateway.entities(view);
+			} catch (RuntimeException e) {
+				domain = null;
+			}
+		}
+		return permissionWarnings(model, access, view, domain);
+	}
+
+	/**
+	 * @param model the entities
+	 * @param access what the credential may do with each entity ({@code *}: every one); empty: not checked
+	 * @param view the view of the unit, or null
+	 * @param domain the entities of its domain, with the properties it shows; null: not checked
+	 * @return a warning for an entity the credential can't write (or read), and for a mapped property the view hides
+	 */
+	static List<String> permissionWarnings(EntityModel model, Map<String, io.github.lambdaorm.gateway.jpa.core.domain.EntityAccess> access, String view,
+			List<io.github.lambdaorm.gateway.jpa.core.domain.DomainEntity> domain) {
+		List<String> warnings = new ArrayList<>();
+		Map<String, io.github.lambdaorm.gateway.jpa.core.domain.DomainEntity> shown = new java.util.HashMap<>();
+		if (domain != null) for (io.github.lambdaorm.gateway.jpa.core.domain.DomainEntity e : domain) shown.put(e.name(), e);
+		for (io.github.lambdaorm.gateway.jpa.core.domain.EntityType t : model.entities()) {
+			if (!access.isEmpty()) {
+				io.github.lambdaorm.gateway.jpa.core.domain.EntityAccess a = access.getOrDefault(t.name(), access.get("*"));
+				if (a == null || !a.read() && !a.write()) {
+					warnings.add(t.name() + ": the credential of the connection can't read nor write it");
+				} else if (!a.write()) {
+					warnings.add(t.name() + " is read-only for the credential of the connection: a persist, merge or remove of it fails at the commit");
+				}
+			}
+			if (domain != null) {
+				io.github.lambdaorm.gateway.jpa.core.domain.DomainEntity e = shown.get(t.name());
+				if (e == null) {
+					warnings.add(t.name() + " is not in the view " + view + ": using it there fails");
+					continue;
+				}
+				for (io.github.lambdaorm.gateway.jpa.core.domain.Attribute attribute : t.attributes()) {
+					if (!e.properties().containsKey(attribute.name())) {
+						warnings.add(t.name() + "." + attribute.name() + " is hidden by the view " + view + ": it is read as null and never written");
+					}
+				}
+			}
+		}
+		return warnings;
+	}
+
+	/**
+	 * @param entity an entity of λORM
+	 * @return what its source can do, or null when the gateway doesn't say it
+	 */
+	io.github.lambdaorm.gateway.jpa.core.domain.SourceCapabilities capabilities(String entity) {
+		return capabilities.get(entity);
 	}
 
 	EntityModel model() {
@@ -53,6 +192,97 @@ public final class SessionFactory {
 
 	Gateway gateway() {
 		return gateway;
+	}
+
+	/**
+	 * @param view a view (a {@code view.role}), or null: the one of the connection
+	 * @return which entities of λORM its domain has (every one for null)
+	 */
+	java.util.function.Predicate<String> view(String view) {
+		if (view == null || view.equals(scope.view())) return entity -> true;
+		java.util.Set<String> entities = views.computeIfAbsent(view, v -> {
+			java.util.Set<String> names = new java.util.HashSet<>();
+			for (io.github.lambdaorm.gateway.jpa.core.domain.DomainEntity e : gateway.entities(v)) names.add(e.name());
+			return names;
+		});
+		return entities::contains;
+	}
+
+	/**
+	 * @param jpql a statement of JPQL
+	 * @return its plan: made once, kept (the last 500)
+	 * @throws PersistenceError ARGUMENT when it is not valid, UNSUPPORTED when λORM can't do it yet
+	 */
+	public QueryPlan plan(String jpql) {
+		lock.lock();
+		try {
+			QueryPlan plan = plans.get(jpql);
+			if (plan != null) return plan;
+		} finally {
+			lock.unlock();
+		}
+		QueryPlan plan = JpqlPlanner.plan(model, jpql);
+		lock.lock();
+		try {
+			plans.put(jpql, plan);
+		} finally {
+			lock.unlock();
+		}
+		return plan;
+	}
+
+	/** @return the log of the queries shows their values (lambdaorm.gateway.logValues; masked by default) */
+	public boolean logValues() {
+		return logValues;
+	}
+
+	/** @param logValues the log of the queries shows their values */
+	public void logValues(boolean logValues) {
+		this.logValues = logValues;
+	}
+
+	/** How a transaction of a session runs on the gateway (lambdaorm.gateway.transactions) */
+	public enum TransactionMode {
+		/** its writes in one script at the commit, without opening anything in the gateway (by default) */
+		SCRIPT,
+		/** an interactive transaction of the gateway (G1) from its begin: flush writes, queries see what it wrote */
+		INTERACTIVE,
+		/** as SCRIPT, until the semantics needs more: a flush, or a query with changes pending, opens an interactive one */
+		AUTO
+	}
+
+	private volatile TransactionMode transactions = TransactionMode.SCRIPT;
+
+	/** @return how the transactions of its sessions run on the gateway */
+	public TransactionMode transactions() {
+		return transactions;
+	}
+
+	/** @param mode how the transactions of its sessions run on the gateway */
+	public void transactions(TransactionMode mode) {
+		this.transactions = mode == null ? TransactionMode.SCRIPT : mode;
+	}
+
+	/** @return how many collections not read a read reads at once (lambdaorm.gateway.batchSize) */
+	public int batchSize() {
+		return batchSize;
+	}
+
+	/** @param batchSize how many collections not read a read reads at once (1: one at a time) */
+	public void batchSize(int batchSize) {
+		this.batchSize = Math.max(1, batchSize);
+	}
+
+	/**
+	 * @param translator the errors of the core as the application expects them (the exceptions of JPA): those the
+	 *     collections not read throw, outside of a call of the adapter
+	 */
+	public void translator(java.util.function.Function<PersistenceError, RuntimeException> translator) {
+		this.translator = translator;
+	}
+
+	RuntimeException translate(PersistenceError e) {
+		return translator.apply(e);
 	}
 
 	/** @return the entity model */
@@ -110,6 +340,27 @@ public final class SessionFactory {
 		} finally {
 			lock.unlock();
 		}
+	}
+
+	/**
+	 * Reads a relation not read yet of an entity of an open session of the factory (3.2 PersistenceUnitUtil.load).
+	 *
+	 * @param entity the entity
+	 * @param relation the name of its field
+	 * @throws PersistenceError (LAZY) when no open session manages the entity
+	 */
+	public void load(Object entity, String relation) {
+		Session owner = null;
+		lock.lock();
+		try {
+			for (Session s : sessions) {
+				if (s.isOpen() && s.manages(entity)) owner = s;
+			}
+		} finally {
+			lock.unlock();
+		}
+		if (owner == null) throw new PersistenceError(PersistenceError.Kind.LAZY, "no open EntityManager manages the entity: " + entity);
+		owner.load(entity, relation);
 	}
 
 	/** @return it is open */

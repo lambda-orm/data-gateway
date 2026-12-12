@@ -74,6 +74,7 @@ func rpcFailure(message rpcMessage) error {
 			Name        string       `json:"name"`
 			Code        any          `json:"code"`
 			Suggestions []Suggestion `json:"suggestions"`
+			Fault
 		}
 		if len(message.Error.Data) > 0 {
 			_ = json.Unmarshal(message.Error.Data, &data)
@@ -93,7 +94,7 @@ func rpcFailure(message rpcMessage) error {
 				status = 500
 			}
 		}
-		return gatewayError(TransportWebSocket, answer{status: status, name: data.Name, dbCode: data.Code, message: message.Error.Message, suggestions: data.Suggestions})
+		return gatewayError(TransportWebSocket, answer{status: status, name: data.Name, dbCode: data.Code, message: message.Error.Message, suggestions: data.Suggestions, fault: data.Fault})
 	}
 }
 
