@@ -37,7 +37,30 @@ public final class SchemaGeneration {
 	 * @return the schema and what was not generated
 	 */
 	public static SchemaGenerator.Generated generate(Collection<Class<?>> classes, String mapping) {
-		JakartaAnnotations annotations = new JakartaAnnotations(classes);
+		return generate(classes, mapping, (OrmXml) null);
+	}
+
+	/**
+	 * The schema of some classes and their orm.xml (P12).
+	 *
+	 * @param classes the classes of the unit
+	 * @param mapping the name of the mapping
+	 * @param ormXml its orm.xml files (META-INF/orm.xml, its mapping files)
+	 * @return the schema and what was not generated
+	 */
+	public static SchemaGenerator.Generated generate(Collection<Class<?>> classes, String mapping, List<java.net.URL> ormXml) {
+		OrmXml xml = ormXml == null || ormXml.isEmpty() ? null : OrmXml.read(ormXml);
+		List<Class<?>> all = new ArrayList<>(classes);
+		if (xml != null) {
+			for (String name : xml.classNames()) {
+				if (all.stream().noneMatch(c -> c.getName().equals(name))) all.addAll(Bootstrap.load(List.of(name), Thread.currentThread().getContextClassLoader()));
+			}
+		}
+		return generate(all, mapping, xml);
+	}
+
+	static SchemaGenerator.Generated generate(Collection<Class<?>> classes, String mapping, OrmXml xml) {
+		JakartaAnnotations annotations = new JakartaAnnotations(classes).xml(xml);
 		List<EntityDescriptor> descriptors = new ArrayList<>();
 		for (Class<?> c : classes) descriptors.add(annotations.describe(c));
 		return SchemaGenerator.generate(descriptors, mapping);

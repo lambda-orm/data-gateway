@@ -91,6 +91,12 @@ def main(source, target, declared=None, sprocs=None):
         if r.get('intermediate'):
             intermediate.add(table)
             continue
+        # the key of a class: the primary key of a table the DDL declares without one (its columns, if it has them)
+        if 'primaryKey' in r:
+            pk = [c.lower() for c in r['primaryKey']]
+            if not tables[table]['pk'] and pk and set(pk) <= columns_of[table]:
+                tables[table]['pk'] = pk
+            continue
         target_table = r['targetTable'].lower()
         cols = [c.lower() for c in r['from']]
         rcols = [c.lower() for c in r['to']]

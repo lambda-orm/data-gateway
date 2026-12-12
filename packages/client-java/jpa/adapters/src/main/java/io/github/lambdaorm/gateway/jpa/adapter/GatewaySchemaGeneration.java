@@ -104,7 +104,9 @@ public final class GatewaySchemaGeneration {
 			throw error("it writes the schema of the gateway by its management port: the unit has no " + ADMIN_URL);
 		AdminClient.Credential credential = credential(properties);
 		String schema = schemaOf(properties);
-		SchemaGenerator.Generated generated = SchemaGeneration.generate(classes, "default");
+		// with the orm.xml of the unit, when it has one (P12)
+		OrmXml xml = properties.get(Bootstrap.ORM_XML) instanceof OrmXml x ? x : null;
+		SchemaGenerator.Generated generated = SchemaGeneration.generate(classes, "default", xml);
 		Map<String, Object> request = new LinkedHashMap<>();
 		Object stage = properties.get(Bootstrap.STAGE);
 		Object view = properties.get(Bootstrap.VIEW);
