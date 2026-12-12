@@ -475,11 +475,13 @@ final class JpqlPlanner {
 			return b.not() ? "!" + t : t;
 		}
 		if (e instanceof Jpql.Like l) {
-			if (l.escape() != null && !(l.escape() instanceof Jpql.Literal lit && "\\".equals(lit.value()))) {
-				throw unsupported("LIKE … ESCAPE other than '\\\\': λORM has no ESCAPE (L7 of the analysis)");
-			}
 			Text x = expr(l.expr(), null);
-			String t = "like(" + x.text() + ", " + expr(l.pattern(), null).text() + ")";
+			String t = "like(" + x.text() + ", " + expr(l.pattern(), null).text();
+			// ESCAPE '\\' is the default of PostgreSQL and MySQL, and a gateway before 9.6 has no like with an escape:
+			// written only for another character (or a parameter): like(value, pattern, escape), L7
+			boolean backslash = l.escape() instanceof Jpql.Literal lit && "\\".equals(lit.value());
+			if (l.escape() != null && !backslash) t += ", " + expr(l.escape(), null).text();
+			t += ")";
 			return l.not() ? "!" + t : t;
 		}
 		if (e instanceof Jpql.In in) {

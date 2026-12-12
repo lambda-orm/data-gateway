@@ -42,6 +42,9 @@ class JpqlTest {
 		assertEquals("!between(p.version, a0, a1) | [p.addressCity, desc(p.name)] | null | null",
 			parts("SELECT c FROM Customers c WHERE c.version NOT BETWEEN :a AND :b ORDER BY c.address.city, c.name DESC"));
 		assertEquals("in(p.lineNo, a0) | null | null | null", parts("SELECT s FROM Shipments s WHERE s.lineNo IN :nums"));
+		// ESCAPE: '\\' is the default (two arguments); another character goes to λORM (L7)
+		assertEquals("like(p.name, a0) | null | null | null", parts("SELECT c FROM Customers c WHERE c.name LIKE :n ESCAPE '\\'"));
+		assertEquals("!like(p.name, a0, l1) | null | null | null", parts("SELECT c FROM Customers c WHERE c.name NOT LIKE :n ESCAPE '!'"));
 	}
 
 	@Test

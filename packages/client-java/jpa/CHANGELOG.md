@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- `LIKE … ESCAPE` with a character other than `'\'` (or a parameter) is `like(value, pattern, escape)` of λORM (L7,
+  gateway ≥ 9.6) instead of an error; `ESCAPE '\'` stays as before, the default of PostgreSQL and MySQL.
 - The commit writes the entities of a class together as far as their dependencies let (as Hibernate's
   `order_inserts`), so they go in one `bulkInsert`; and three or more writes in a row of the same statement (the
   updates and deletes of managed entities, the links…) go in a loop of the script, one statement in its text for all
