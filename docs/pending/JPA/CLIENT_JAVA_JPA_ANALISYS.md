@@ -508,6 +508,10 @@ el proveedor):
   `drop` → `drop` de esas entidades, `drop-and-create` → los dos. Con `scripts.action`, da el SQL del preview sin
   aplicar nada ni guardar el yaml.
 - Otro rol: error de autorización, aunque tenga `config.write` y `ddl`.
+- **Fuera del alcance** (decidido 2026-12-12): un script como fuente (`create-script-source`, `drop-script-source`,
+  `sql-load-script-source`), aunque sea el que generó el proveedor: ejecutar SQL se sale de la definición de λORM.
+  Da error al crear la fábrica; las 17 pruebas del TCK que lo piden (las de anotaciones de `se.schemaGeneration` y
+  `execute*Script*`) quedan fuera.
 - **Se suma, no cambia lo existente**: una ruta nueva de la gateway; `generateSchema` con `lambdaorm.gateway.schemaTarget`,
   los comandos `push`/`drop` y las rutas de hoy quedan como están; sin las propiedades de `schema-generation`, nada
   cambia.
