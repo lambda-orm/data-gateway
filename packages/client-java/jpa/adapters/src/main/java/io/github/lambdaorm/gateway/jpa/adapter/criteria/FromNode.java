@@ -262,7 +262,13 @@ abstract class FromNode<Z, X> extends PathNode<X> implements From<Z, X> {
 
 	@SuppressWarnings({ "unchecked", "rawtypes" })
 	<A, Y> Fetch<A, Y> fetchOf(String name, JoinType jt) {
-		Attribute<?, ?> a = attribute(name);
+		return fetchOf(attribute(name), jt);
+	}
+
+	/** A fetch of an attribute of the metamodel: the one given (its query checks it is of the class) */
+	@SuppressWarnings({ "unchecked", "rawtypes" })
+	<A, Y> Fetch<A, Y> fetchOf(Attribute<?, ?> a, JoinType jt) {
+		String name = a.getName();
 		Class<?> type = a instanceof PluralAttribute<?, ?, ?> p ? p.getElementType().getJavaType() : a.getJavaType();
 		FetchNode f = new FetchNode(metamodel, this, name, a, type, jt);
 		fetches.add(f);
@@ -271,22 +277,22 @@ abstract class FromNode<Z, X> extends PathNode<X> implements From<Z, X> {
 
 	@Override
 	public <Y> Fetch<X, Y> fetch(SingularAttribute<? super X, Y> attribute) {
-		return fetchOf(attribute.getName(), JoinType.INNER);
+		return fetchOf(attribute, JoinType.INNER);
 	}
 
 	@Override
 	public <Y> Fetch<X, Y> fetch(SingularAttribute<? super X, Y> attribute, JoinType jt) {
-		return fetchOf(attribute.getName(), jt);
+		return fetchOf(attribute, jt);
 	}
 
 	@Override
 	public <Y> Fetch<X, Y> fetch(PluralAttribute<? super X, ?, Y> attribute) {
-		return fetchOf(attribute.getName(), JoinType.INNER);
+		return fetchOf(attribute, JoinType.INNER);
 	}
 
 	@Override
 	public <Y> Fetch<X, Y> fetch(PluralAttribute<? super X, ?, Y> attribute, JoinType jt) {
-		return fetchOf(attribute.getName(), jt);
+		return fetchOf(attribute, jt);
 	}
 
 	@Override

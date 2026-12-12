@@ -147,6 +147,9 @@ class JpqlTest {
 		// the operations of numbers: their value (a source can't tell the type of parameters)
 		assertEquals(factory.plan("SELECT c FROM Customers c WHERE c.version < 103").filter(),
 			factory.plan("SELECT c FROM Customers c WHERE c.version < (3 + 54 * 2 + -8)").filter());
+		// a JDBC escape of a date
+		assertEquals("(p.name == l0)", factory.plan("SELECT c FROM Customers c WHERE c.name = {d '2000-02-14'}").filter());
+		assertThrows(PersistenceError.class, () -> factory.plan("SELECT c FROM Customers c WHERE c.name = {ts 'x'}"));
 		// an entity in ORDER BY: by its key
 		assertEquals(factory.plan("SELECT s FROM Shipments s ORDER BY s.orderId, s.lineNo, s.seq").sort(), factory.plan("SELECT s FROM Shipments s ORDER BY s").sort());
 	}

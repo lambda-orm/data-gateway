@@ -14,7 +14,9 @@
 - JPQL: `ID()` and `VERSION()` (3.2), `||`, `TYPE(e) = Entity` and `TYPE(e) IN (…)` (by the discriminator of
   SINGLE_TABLE), `TREAT(e AS Sub).field` (the field of a subclass), `MEMBER OF` with an entity of the query, an
   entity in `ORDER BY` (by its key); identification variables are not case sensitive; the operations of number
-  literals are written as their value.
+  literals are written as their value; the JDBC escapes of dates (`{d '…'}`, `{t '…'}`, `{ts '…'}`).
+- Criteria: a fetch of an attribute of the metamodel takes it as given; a number of a query as the class of its
+  result (a sum of `Integer`: an `Integer`).
 - Derived identities: `@Id` on a `@ManyToOne` or `@OneToOne`, with an `@IdClass` whose field of the relation is the
   id of the other entity, or alone (the id of the entity is the one of the other: its class too); `@MapsId` (the
   relation gives a part of the `@EmbeddedId`, or the `@Id`: copied from the id of its entity on persist).

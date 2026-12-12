@@ -571,6 +571,24 @@ public final class JpqlParser {
 				return param(t);
 			}
 			case OP -> {
+				if (t.op("{")) {
+					// a JDBC escape: {d '2000-02-14'}, {t '10:00:00'}, {ts '2000-02-14 10:00:00'}
+					i++;
+					String kind = identifier().toLowerCase(Locale.ROOT);
+					Token value = next();
+					expectOp("}");
+					if (value.kind() != Kind.STRING) throw error("a text in {" + kind + " …}");
+					try {
+						return new Literal(switch (kind) {
+							case "d" -> java.sql.Date.valueOf(value.text());
+							case "t" -> java.sql.Time.valueOf(value.text());
+							case "ts" -> java.sql.Timestamp.valueOf(value.text());
+							default -> throw error("{d …}, {t …} or {ts …}");
+						});
+					} catch (IllegalArgumentException e) {
+						throw new PersistenceError(PersistenceError.Kind.ARGUMENT, "JPQL: {" + kind + " '" + value.text() + "'} is not a date: " + text);
+					}
+				}
 				if (t.op("(")) {
 					i++;
 					if (peek().is("SELECT")) return subquery();

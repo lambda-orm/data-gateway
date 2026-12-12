@@ -192,6 +192,23 @@ public class GatewayQuery<X> implements TypedQuery<X> {
 		return value == null ? null : value.toString();
 	}
 
+	/** A number as another class of numbers, when it is one (without losing its value); else null */
+	private static Object number(Number n, Class<?> type) {
+		try {
+			java.math.BigDecimal d = new java.math.BigDecimal(n.toString());
+			if (type == Integer.class) return d.intValueExact();
+			if (type == Long.class) return d.longValueExact();
+			if (type == Short.class) return d.shortValueExact();
+			if (type == Double.class) return n.doubleValue();
+			if (type == Float.class) return n.floatValue();
+			if (type == java.math.BigDecimal.class) return d;
+			if (type == java.math.BigInteger.class) return d.toBigIntegerExact();
+		} catch (ArithmeticException | NumberFormatException e) {
+			return null;
+		}
+		return null;
+	}
+
 	/** A row as the class asked: a Tuple, or what it is */
 	private Object shape(Object row) {
 		if (plan == null && row instanceof Map<?, ?> map) {
@@ -204,6 +221,11 @@ public class GatewayQuery<X> implements TypedQuery<X> {
 			return values.length == 1 ? values[0] : values;
 		}
 		if (resultClass == Tuple.class) return new GatewayTuple(row instanceof Object[] a ? a : new Object[] { row }, plan.columns());
+		// a number of an aggregate as the class asked (sum of Integer in Criteria: an Integer)
+		if (row instanceof Number n && resultClass != null && !resultClass.isInstance(row)) {
+			Object converted = number(n, resultClass);
+			if (converted != null) return converted;
+		}
 		if (resultClass != null && resultClass != Object.class && resultClass != Object[].class && row != null && !resultClass.isInstance(row)
 			&& !(resultClass.isPrimitive())) {
 			throw new IllegalArgumentException("a result of the query is a " + row.getClass().getSimpleName() + ", not a " + resultClass.getSimpleName() + ": " + text);
