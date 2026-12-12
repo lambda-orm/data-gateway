@@ -189,6 +189,7 @@ public final class GatewayEntityManager implements EntityManager {
 
 	@Override
 	public void joinTransaction() {
+		check();
 		throw new TransactionRequiredException("the gateway has no JTA: use getTransaction()");
 	}
 
@@ -200,11 +201,13 @@ public final class GatewayEntityManager implements EntityManager {
 
 	@Override
 	public void setFlushMode(FlushModeType flushMode) {
+		check();
 		this.flushMode = flushMode;
 	}
 
 	@Override
 	public FlushModeType getFlushMode() {
+		check();
 		return flushMode;
 	}
 
@@ -363,6 +366,7 @@ public final class GatewayEntityManager implements EntityManager {
 	@Override
 	public Query createNativeQuery(String sqlString, String resultSetMapping) {
 		return call(() -> {
+			check();
 			throw new UnsupportedOperationException("@SqlResultSetMapping is not supported: a native query (of λORM) gives entities (resultClass), a Tuple, a Map, values");
 		});
 	}
@@ -370,6 +374,7 @@ public final class GatewayEntityManager implements EntityManager {
 	@Override
 	public StoredProcedureQuery createNamedStoredProcedureQuery(String name) {
 		return call(() -> {
+			check();
 			throw Unsupported.procedures();
 		});
 	}
@@ -377,6 +382,7 @@ public final class GatewayEntityManager implements EntityManager {
 	@Override
 	public StoredProcedureQuery createStoredProcedureQuery(String procedureName) {
 		return call(() -> {
+			check();
 			throw Unsupported.procedures();
 		});
 	}
@@ -384,6 +390,7 @@ public final class GatewayEntityManager implements EntityManager {
 	@Override
 	public StoredProcedureQuery createStoredProcedureQuery(String procedureName, @SuppressWarnings("rawtypes") Class... resultClasses) {
 		return call(() -> {
+			check();
 			throw Unsupported.procedures();
 		});
 	}
@@ -391,6 +398,7 @@ public final class GatewayEntityManager implements EntityManager {
 	@Override
 	public StoredProcedureQuery createStoredProcedureQuery(String procedureName, String... resultSetMappings) {
 		return call(() -> {
+			check();
 			throw Unsupported.procedures();
 		});
 	}
@@ -405,6 +413,7 @@ public final class GatewayEntityManager implements EntityManager {
 
 	@Override
 	public Object getDelegate() {
+		check();
 		return session;
 	}
 
@@ -426,7 +435,10 @@ public final class GatewayEntityManager implements EntityManager {
 
 	/** An operation of an EntityManager closed: IllegalStateException */
 	private void check() {
-		if (!session.isOpen()) throw new IllegalStateException("the EntityManager is closed");
+		if (!session.isOpen()) {
+			// with a transaction active (close waits for it), the exception marks it for rollback (§3.1.1)
+			throw io.github.lambdaorm.gateway.jpa.adapter.JakartaErrors.marked(session, false, new IllegalStateException("the EntityManager is closed"));
+		}
 	}
 
 	@Override
