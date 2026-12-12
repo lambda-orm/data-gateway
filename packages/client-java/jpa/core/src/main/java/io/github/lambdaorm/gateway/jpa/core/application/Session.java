@@ -1892,6 +1892,17 @@ public final class Session {
 		}
 		// the properties of its secondary tables are written in their entities
 		for (EntityType.Secondary secondary : m.type.secondaries()) secondary.properties().forEach(row::remove);
+		// those not insertable, left to the source; those not updatable, with the value read
+		if ("insert".equals(action)) {
+			m.type.notInserted().forEach(row::remove);
+			m.type.notInserted().forEach(w.references()::remove);
+		} else if ("update".equals(action)) {
+			for (String p : m.type.notUpdated()) {
+				w.references().remove(p);
+				if (m.row != null && m.row.has(p)) row.set(p, m.row.get(p));
+				else row.remove(p);
+			}
+		}
 		if (m.state == State.NEW) {
 			List<String> nulls = new ArrayList<>();
 			row.fields().forEachRemaining(e -> {

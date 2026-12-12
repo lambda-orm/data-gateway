@@ -29,19 +29,24 @@ class JoinNode<Z, X> extends FromNode<Z, X> implements Join<Z, X> {
 		this.type = type;
 	}
 
+	/** its ON, or null: of an inner join, a condition of the WHERE (λORM joins by the relation) */
+	Predicate on;
+
 	@Override
 	public Join<Z, X> on(Expression<Boolean> restriction) {
-		throw new UnsupportedOperationException("JOIN … ON is not supported: λORM joins by the relation (L9 of the analysis)");
+		on = restriction == null ? null : restriction instanceof Predicate p ? p : Pred.of(Predicate.BooleanOperator.AND, java.util.List.of(restriction));
+		return this;
 	}
 
 	@Override
 	public Join<Z, X> on(Predicate... restrictions) {
-		throw new UnsupportedOperationException("JOIN … ON is not supported: λORM joins by the relation (L9 of the analysis)");
+		on = restrictions.length == 0 ? null : Pred.of(Predicate.BooleanOperator.AND, java.util.List.of(restrictions));
+		return this;
 	}
 
 	@Override
 	public Predicate getOn() {
-		return null;
+		return on;
 	}
 
 	@Override

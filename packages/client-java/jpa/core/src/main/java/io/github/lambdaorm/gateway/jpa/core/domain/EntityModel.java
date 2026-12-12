@@ -372,7 +372,16 @@ public final class EntityModel {
 				.filter(n -> domain.properties().containsKey(n) && domain.properties().get(n).autoIncrement()).toList());
 		}
 		relations(type, domain, d.fields(), entities, where, errors);
+		for (FieldDescriptor f : d.fields()) {
+			if (f.kind() == FieldKind.BASIC || f.kind() == FieldKind.ID || f.kind() == FieldKind.VERSION) written(type, f, List.of(f.name()));
+		}
 		return type;
+	}
+
+	/** The properties of a field an insert or an update doesn't write ({@code insertable}, {@code updatable}) */
+	private static void written(EntityType type, FieldDescriptor f, List<String> properties) {
+		if (!f.mapping().insertable()) type.notInserted().addAll(properties);
+		if (!f.mapping().updatable()) type.notUpdated().addAll(properties);
 	}
 
 	private static EntityType.Inheritance inheritance(String strategy, String where, List<String> errors) {
@@ -933,6 +942,7 @@ public final class EntityModel {
 			r.mapKey(f.mapKey());
 			r.mapKeyColumn(f.mapKeyColumn(), f.mapKeyWrites());
 			r.mappedOne(!relation.many() && f.mapping().mappedBy() != null);
+			if (!relation.many() && !r.mappedOne()) written(type, f, relation.from());
 			if (f.orderColumn() != null && !entities.get(relation.entity()).properties().containsKey(f.orderColumn())) {
 				errors.add(at + ": " + relation.entity() + " has no property " + f.orderColumn() + " (@OrderColumn)");
 			}

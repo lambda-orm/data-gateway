@@ -129,6 +129,13 @@ class JpqlTest {
 		assertEquals("!isNull(p.orderId) && !isNull(p.lineNo)", factory.plan("SELECT s FROM Shipments s JOIN s.line l").filter());
 		assertTrue(factory.plan("SELECT p FROM Products p JOIN FETCH p.categories").filter().startsWith("exists(ProductCategories.filter("));
 		assertEquals(null, factory.plan("SELECT s FROM Shipments s LEFT JOIN s.line l").filter());
+		// the ON of an inner join: a condition of the WHERE; VALUE(c) of a Map: its variable
+		assertEquals(factory.plan("SELECT p FROM Products p JOIN p.categories c WHERE c.name = :n AND p.id > 1").filter(),
+			factory.plan("SELECT p FROM Products p JOIN p.categories c ON c.name = :n WHERE p.id > 1").filter());
+		assertEquals(factory.plan("SELECT p FROM Products p JOIN p.categories c WHERE c = :c").filter(),
+			factory.plan("SELECT p FROM Products p JOIN p.categories c WHERE VALUE(c) = :c").filter());
+		assertTrue(assertThrows(PersistenceError.class, () -> factory.plan("SELECT s FROM Shipments s LEFT JOIN s.line l ON l.product = 'x'"))
+			.getMessage().contains("L9"));
 	}
 
 	@Test

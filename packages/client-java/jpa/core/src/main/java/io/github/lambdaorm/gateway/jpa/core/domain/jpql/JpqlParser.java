@@ -254,6 +254,9 @@ public final class JpqlParser {
 		// 3.2: FROM Order o (the variable), without SELECT
 		if (items.isEmpty()) items.add(new Item(new Path(from.variable(), List.of()), null));
 		Expr where = accept("WHERE") ? condition() : null;
+		// the ON of an inner join of a relation: a condition of the WHERE (λORM joins by the relation)
+		for (Expr on : ons) where = where == null ? on : new And(on, where);
+		ons.clear();
 		List<Expr> groupBy = new ArrayList<>();
 		if (accept("GROUP")) {
 			expect("BY");
@@ -296,6 +299,9 @@ public final class JpqlParser {
 		return new From(entity, variable == null ? "this" : variable);
 	}
 
+	/** the conditions of the ON of the inner joins of the query being read */
+	private final List<Expr> ons = new ArrayList<>();
+
 	private Join join() {
 		int start = i;
 		boolean left = false;
@@ -317,7 +323,12 @@ public final class JpqlParser {
 		}
 		accept("AS");
 		String variable = variable();
-		if (accept("ON")) throw new PersistenceError(PersistenceError.Kind.UNSUPPORTED, "JPQL: JOIN … ON is not supported: λORM joins by the relation (L9 of the analysis): " + text);
+		if (accept("ON")) {
+			if (left || fetch) {
+				throw new PersistenceError(PersistenceError.Kind.UNSUPPORTED, "JPQL: LEFT JOIN … ON is not supported: λORM joins by the relation (L9 of the analysis): " + text);
+			}
+			ons.add(condition());
+		}
 		return new Join(left, fetch, path, variable);
 	}
 
@@ -607,6 +618,12 @@ public final class JpqlParser {
 				return new Unsupported("EXTRACT(" + field + ")", "not supported by the provider yet (YEAR, QUARTER, MONTH, WEEK, DAY, HOUR, MINUTE and SECOND are)");
 			}
 			return new Call(field, List.of(of), false);
+		}
+		if (name.equals("VALUE") && peek(1).op(")")) {
+			// VALUE(e) of a join of a Map of entities: its variable
+			String variable = identifier();
+			expectOp(")");
+			return new Path(variable, List.of());
 		}
 		if (name.equals("CAST") || name.equals("EXTRACT") || name.equals("TREAT") || name.equals("TYPE") || name.equals("KEY") || name.equals("VALUE")
 			|| name.equals("ENTRY") || name.equals("INDEX")) {

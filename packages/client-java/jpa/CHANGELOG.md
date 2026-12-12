@@ -11,6 +11,11 @@
   defaults of the unit: its access and its default listeners; its named queries and named calls of procedures
   (`named-stored-procedure-query`); its converters (`converter`, `auto-apply`) and `convert` of an attribute; its
   sequence and table generators (of the unit, a class or an attribute).
+- `@Column(insertable, updatable)` and `@JoinColumn(insertable, updatable)`: an insert leaves the column to the source,
+  an update writes the value read.
+- Criteria: the joins of a `Map` (`join(MapAttribute)`, `joinMap`; `value()`, not `key()` nor `entry()` yet) and the
+  `ON` of an inner join (`on`, `getOn`); JPQL: `INNER JOIN … ON` (a condition of the `WHERE`: λORM joins by the
+  relation; `LEFT JOIN … ON` is not supported) and `VALUE(v)`.
 - A `@OneToMany` with a `@JoinTable` (or without `mappedBy` nor `@JoinColumn`) goes by its table of links, also in
   the schema generation.
 - The procedures and functions of a database the schema of λORM declares (P14; gateway ≥ 9.6, `domain.procedures`):

@@ -59,6 +59,8 @@ public final class EntityType {
 	private List<Part> parts = List.of();
 	private List<Secondary> secondaries = List.of();
 	private List<String> assigned = List.of();
+	private final java.util.Set<String> notInserted = new java.util.LinkedHashSet<>();
+	private final java.util.Set<String> notUpdated = new java.util.LinkedHashSet<>();
 	private final List<Relation> declared = new ArrayList<>();
 	private Attribute version;
 	private String entityName;
@@ -454,6 +456,22 @@ public final class EntityType {
 	/** @param assigned the properties autoIncrement in the domain that the class assigns */
 	public void assigned(List<String> assigned) {
 		this.assigned = List.copyOf(assigned);
+	}
+
+	/**
+	 * @return the properties an insert doesn't write ({@code @Column(insertable = false)}, the key of a relation with
+	 *         {@code @JoinColumn(insertable = false)}): the source gives them
+	 */
+	public java.util.Set<String> notInserted() {
+		return notInserted;
+	}
+
+	/**
+	 * @return the properties an update doesn't change ({@code @Column(updatable = false)}, the key of a relation with
+	 *         {@code @JoinColumn(updatable = false)}): the update writes the value read
+	 */
+	public java.util.Set<String> notUpdated() {
+		return notUpdated;
 	}
 
 	void secondaries(List<Secondary> secondaries) {

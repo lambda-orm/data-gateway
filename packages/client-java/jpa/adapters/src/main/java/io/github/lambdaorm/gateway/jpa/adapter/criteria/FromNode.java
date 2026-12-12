@@ -46,6 +46,7 @@ abstract class FromNode<Z, X> extends PathNode<X> implements From<Z, X> {
 		for (JoinNode<X, ?> j : joins) {
 			out.append(j.type == JoinType.LEFT ? " LEFT JOIN " : " JOIN ").append(r.variable(this)).append('.').append(j.name).append(' ')
 				.append(r.variable(j));
+			if (j.on != null) out.append(" ON (").append(Node.jpql(j.on, r)).append(')');
 			j.joins(r, out);
 		}
 	}
@@ -59,8 +60,8 @@ abstract class FromNode<Z, X> extends PathNode<X> implements From<Z, X> {
 			join = new ListJoinNode(metamodel, this, name, l, l.getElementType().getJavaType(), type);
 		} else if (a instanceof SetAttribute<?, ?> s) {
 			join = new SetJoinNode(metamodel, this, name, s, s.getElementType().getJavaType(), type);
-		} else if (a instanceof MapAttribute<?, ?, ?>) {
-			throw new UnsupportedOperationException("a join of a Map is not supported");
+		} else if (a instanceof MapAttribute<?, ?, ?> m) {
+			join = new MapJoinNode(metamodel, this, name, m, m.getElementType().getJavaType(), type);
 		} else if (a instanceof PluralAttribute<?, ?, ?> c) {
 			join = new CollectionJoinNode(metamodel, this, name, (CollectionAttribute) c, c.getElementType().getJavaType(), type);
 		} else {
@@ -124,8 +125,9 @@ abstract class FromNode<Z, X> extends PathNode<X> implements From<Z, X> {
 	}
 
 	@Override
+	@SuppressWarnings("unchecked")
 	public <K, V> MapJoin<X, K, V> join(MapAttribute<? super X, K, V> map) {
-		throw new UnsupportedOperationException("a join of a Map is not supported");
+		return (MapJoin<X, K, V>) (Object) joinOf(map.getName(), JoinType.INNER);
 	}
 
 	@Override
@@ -147,8 +149,9 @@ abstract class FromNode<Z, X> extends PathNode<X> implements From<Z, X> {
 	}
 
 	@Override
+	@SuppressWarnings("unchecked")
 	public <K, V> MapJoin<X, K, V> join(MapAttribute<? super X, K, V> map, JoinType jt) {
-		throw new UnsupportedOperationException("a join of a Map is not supported");
+		return (MapJoin<X, K, V>) (Object) joinOf(map.getName(), jt);
 	}
 
 	@Override
@@ -176,8 +179,9 @@ abstract class FromNode<Z, X> extends PathNode<X> implements From<Z, X> {
 	}
 
 	@Override
+	@SuppressWarnings("unchecked")
 	public <A, K, V> MapJoin<A, K, V> joinMap(String attributeName) {
-		throw new UnsupportedOperationException("a join of a Map is not supported");
+		return (MapJoin<A, K, V>) (Object) joinOf(attributeName, JoinType.INNER);
 	}
 
 	@Override
@@ -205,8 +209,9 @@ abstract class FromNode<Z, X> extends PathNode<X> implements From<Z, X> {
 	}
 
 	@Override
+	@SuppressWarnings("unchecked")
 	public <A, K, V> MapJoin<A, K, V> joinMap(String attributeName, JoinType jt) {
-		throw new UnsupportedOperationException("a join of a Map is not supported");
+		return (MapJoin<A, K, V>) (Object) joinOf(attributeName, jt);
 	}
 
 	/**

@@ -643,8 +643,17 @@ public final class JakartaAnnotations implements EntityMetadata {
 		// the key of a one-to-one is unique: the owner of a @OneToOne, a @JoinColumn(unique = true)
 		boolean unique = c != null && c.unique() || oneToOne != null && oneToOne.mappedBy().isEmpty() && joinTable == null
 			|| joinColumns.stream().anyMatch(JoinColumn::unique);
+		// written on insert and update: its column, and the columns of the key of its relation (not those of a table)
+		boolean insertable = c == null || c.insertable();
+		boolean updatable = c == null || c.updatable();
+		if (joinTable == null && collection == null) {
+			for (JoinColumn j : joinColumns) {
+				insertable &= j.insertable();
+				updatable &= j.updatable();
+			}
+		}
 		return new io.github.lambdaorm.gateway.jpa.core.domain.FieldMapping(column, length, precision, scale, nullable, unique,
-			List.copyOf(joins), List.copyOf(referenced), table, List.copyOf(inverse), mappedBy, sequence(f, owner));
+			List.copyOf(joins), List.copyOf(referenced), table, List.copyOf(inverse), mappedBy, sequence(f, owner), insertable, updatable);
 	}
 
 	/** The sequence of a generated id: the {@code sequenceName} of the {@code @SequenceGenerator} its {@code @GeneratedValue} names */
