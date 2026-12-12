@@ -8,6 +8,7 @@ import jakarta.persistence.LockTimeoutException;
 import jakarta.persistence.NoResultException;
 import jakarta.persistence.NonUniqueResultException;
 import jakarta.persistence.OptimisticLockException;
+import jakarta.persistence.PessimisticLockException;
 import jakarta.persistence.PersistenceException;
 import jakarta.persistence.QueryTimeoutException;
 import jakarta.persistence.RollbackException;
@@ -38,7 +39,11 @@ public final class JakartaErrors {
 		if (error.kind() == PersistenceError.Kind.GATEWAY) {
 			// §9 of the analysis: a duplicate of the primary key, a timeout; the others, a PersistenceException
 			if ("unique".equals(error.code()) && SourceErrors.primaryKey(message)) return new EntityExistsException(message, error);
-			if ("timeout".equals(error.code())) return new QueryTimeoutException(message, error, null);
+			if ("timeout".equals(error.code()) || "query_timeout".equals(error.code())) return new QueryTimeoutException(message, error, null);
+			// the category of the gateway (G2): a lock not obtained in time leaves the transaction; a deadlock or a
+			// failure of serialization ends it
+			if ("lock_timeout".equals(error.code())) return new LockTimeoutException(message, error, null);
+			if ("deadlock".equals(error.code()) || "serialization".equals(error.code())) return new PessimisticLockException(message, error, null);
 			return new PersistenceException(message, error);
 		}
 		RuntimeException e = switch (error.kind()) {

@@ -4,9 +4,9 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * The class of an error of a source from its text, when the gateway doesn't give it: inside a script (the commit) λORM
- * gives the error of an {@code orm.execute} as a text and the gateway answers {@code internal} (L16 of the analysis;
- * G2 gives the class). The texts of PostgreSQL, MySQL, Oracle, SQL Server, MongoDB and SQLite.
+ * The class of an error of a source from its text, when the gateway doesn't give its category (G2, gateway ≥ 9.6):
+ * inside a script (the commit) λORM gives the error of an {@code orm.execute} as a text and a gateway before G2
+ * answers {@code internal} (L16 of the analysis). The texts of PostgreSQL, MySQL, Oracle, SQL Server, MongoDB and SQLite.
  */
 final class SourceErrors {
 	private static final List<String> UNIQUE = List.of("duplicate key value violates unique constraint", "duplicate entry", "ora-00001",
@@ -42,6 +42,6 @@ final class SourceErrors {
 	 */
 	static boolean primaryKey(String message) {
 		String text = message == null ? "" : message.toLowerCase(Locale.ROOT);
-		return text.contains("_pk\"") || text.contains("_pk'") || text.contains("_pk)") || text.contains("primary key") || text.contains("_id_ dup key");
+		return text.contains("_pk\"") || text.contains("_pkey\"") || text.contains("_pk'") || text.contains("_pk)") || text.contains("primary key") || text.contains("_id_ dup key");
 	}
 }

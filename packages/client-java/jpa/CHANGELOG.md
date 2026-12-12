@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- The category of a failure of the database the gateway gives (G2, gateway ≥ 9.6), its text the fallback:
+  `lock_timeout` is a `LockTimeoutException`, `deadlock` and `serialization` a `PessimisticLockException`,
+  `query_timeout` a `QueryTimeoutException`; a duplicate of a primary key of PostgreSQL by its default name
+  (`<table>_pkey`) an `EntityExistsException`.
 - `close()` with a transaction active: the transaction goes on until it ends (§7.9.1); the methods of a closed
   `EntityManager` (`getCriteriaBuilder`, `getMetamodel`…) and of its queries throw an `IllegalStateException`.
 - `lambdaorm.gateway.validation=lenient`: a class whose entity is not in the domain is left out (not an error at the

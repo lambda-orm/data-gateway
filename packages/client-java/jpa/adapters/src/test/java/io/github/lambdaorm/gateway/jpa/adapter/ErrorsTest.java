@@ -46,4 +46,18 @@ class ErrorsTest {
 		RuntimeException lock = JakartaErrors.of(new PersistenceError(PersistenceError.Kind.OPTIMISTIC_LOCK, "changed", 409, null).entity(entity));
 		assertTrue(lock instanceof OptimisticLockException o && o.getEntity() == entity);
 	}
+
+	@Test
+	void theCategoriesOfTheGateway() {
+		java.util.function.Function<String, RuntimeException> of = category -> JakartaErrors
+			.of(new PersistenceError(PersistenceError.Kind.GATEWAY, category, 409, null).code(category));
+		assertTrue(of.apply("lock_timeout") instanceof jakarta.persistence.LockTimeoutException);
+		assertTrue(of.apply("deadlock") instanceof jakarta.persistence.PessimisticLockException);
+		assertTrue(of.apply("serialization") instanceof jakarta.persistence.PessimisticLockException);
+		assertTrue(of.apply("query_timeout") instanceof QueryTimeoutException);
+		assertEquals(PersistenceException.class, of.apply("not_null").getClass());
+		PersistenceError pkey = new PersistenceError(PersistenceError.Kind.GATEWAY, "duplicate key value violates unique constraint \"address_pkey\"", 409,
+			null).code("unique");
+		assertTrue(JakartaErrors.of(pkey) instanceof EntityExistsException, "the default name of a primary key of PostgreSQL");
+	}
 }
