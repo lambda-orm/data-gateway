@@ -8,7 +8,11 @@
   basic, version, transient, embedded, the relations with their join columns and tables, element collections, columns,
   temporal, enumerated, order-by, map-key, attribute overrides) over its annotations; `metadata-complete` (and
   `xml-mapping-metadata-complete`) instead of them. The classes it declares are of the unit (without `@Entity`); the
-  defaults of the unit: its access and its default listeners; its named queries.
+  defaults of the unit: its access and its default listeners; its named queries and named calls of procedures
+  (`named-stored-procedure-query`); its converters (`converter`, `auto-apply`) and `convert` of an attribute; its
+  sequence and table generators (of the unit, a class or an attribute).
+- A `@OneToMany` with a `@JoinTable` (or without `mappedBy` nor `@JoinColumn`) goes by its table of links, also in
+  the schema generation.
 - The procedures and functions of a database the schema of λORM declares (P14; gateway ≥ 9.6, `domain.procedures`):
   `createStoredProcedureQuery(name[, resultClasses])` and `@NamedStoredProcedureQuery` by the name of the domain, its
   parameters by name or by position (`IN`, `OUT`, `INOUT`), `getOutputParameterValue`, its rows as entities of the

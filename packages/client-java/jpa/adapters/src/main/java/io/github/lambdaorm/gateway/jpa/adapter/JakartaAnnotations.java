@@ -78,6 +78,8 @@ import java.util.Set;
 public final class JakartaAnnotations implements EntityMetadata {
 	/** the converters with autoApply of the unit, by the type they convert */
 	private final Map<Class<?>, Class<?>> autoApply = new LinkedHashMap<>();
+	/** the classes of the unit */
+	private List<Class<?>> classes = List.of();
 	private final List<String> problems = new ArrayList<>();
 
 	/** Without the classes of the unit: no converter applies by itself */
@@ -96,6 +98,12 @@ public final class JakartaAnnotations implements EntityMetadata {
 	JakartaAnnotations xml(OrmXml xml) {
 		this.xml = xml == null || xml.empty() ? null : xml;
 		callbacks.xml(this.xml);
+		// the converters the XML declares (<converter auto-apply>), and those it says are not auto-apply any more
+		if (this.xml != null) Meta.with(this.xml, () -> {
+			autoApply.clear();
+			converters(classes);
+			return null;
+		});
 		return this;
 	}
 
@@ -138,6 +146,12 @@ public final class JakartaAnnotations implements EntityMetadata {
 	}
 
 	private JakartaAnnotations(Collection<Class<?>> classes, boolean converters) {
+		this.classes = List.copyOf(classes);
+		converters(classes);
+	}
+
+	/** The converters with autoApply of the classes of the unit, by the type they convert */
+	private void converters(Collection<Class<?>> classes) {
 		for (Class<?> c : classes) {
 			Converter converter = Meta.get(c, Converter.class);
 			if (converter == null || !converter.autoApply()) continue;
@@ -642,6 +656,8 @@ public final class JakartaAnnotations implements EntityMetadata {
 		for (Class<?> c = owner; c != null && c != Object.class; c = c.getSuperclass()) {
 			if (Meta.has(c, SequenceGenerator.class)) all.add(Meta.get(c, SequenceGenerator.class));
 		}
+		// those of the unit, in its orm.xml
+		if (Meta.xml() != null) all.addAll(Meta.xml().sequenceGenerators);
 		for (SequenceGenerator g : all) {
 			if (generated.generator().isEmpty() || g.name().equals(generated.generator())) {
 				return g.sequenceName().isEmpty() ? g.name() : g.sequenceName();
