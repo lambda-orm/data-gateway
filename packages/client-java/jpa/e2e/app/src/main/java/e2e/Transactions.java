@@ -54,8 +54,23 @@ final class Transactions {
 		em.getTransaction().commit();
 		check(client.execute("Countries.filter(p => p.iso3 == 'TXI').map(p => p.name)").path(0).path("name").asText().equals("Interactive!"),
 			"transactions interactive: the flush and the commit wrote");
+		// a pessimistic lock (P6, L6): another transaction that doesn't wait can't take the row
+		EntityManager other = interactive.createEntityManager();
+		other.setProperty("jakarta.persistence.lock.timeout", 0);
 		em.getTransaction().begin();
-		em.remove(em.find(Country.class, "TXI"));
+		Country locked = em.find(Country.class, "TXI", jakarta.persistence.LockModeType.PESSIMISTIC_WRITE);
+		check(locked != null, "pessimistic lock: find with PESSIMISTIC_WRITE");
+		other.getTransaction().begin();
+		Country theirs = other.find(Country.class, "TXI");
+		try {
+			other.lock(theirs, jakarta.persistence.LockModeType.PESSIMISTIC_WRITE);
+			check(false, "pessimistic lock: another transaction waits for it");
+		} catch (jakarta.persistence.LockTimeoutException | jakarta.persistence.PessimisticLockException e) {
+			check(true, "pessimistic lock: another transaction with NOWAIT can't take it (" + e.getClass().getSimpleName() + ")");
+		}
+		other.getTransaction().rollback();
+		other.close();
+		em.remove(locked);
 		em.getTransaction().commit();
 		em.close();
 		auto.close();

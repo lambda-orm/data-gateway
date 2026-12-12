@@ -30,6 +30,17 @@ public final class Unsupported {
 	 * interactive transactions of the gateway.
 	 *
 	 * @param lockMode a lock mode, or null
+	 * @return whether it is a pessimistic one (PESSIMISTIC_READ, PESSIMISTIC_WRITE, PESSIMISTIC_FORCE_INCREMENT)
+	 */
+	public static boolean isPessimistic(LockModeType lockMode) {
+		return lockMode == LockModeType.PESSIMISTIC_READ || lockMode == LockModeType.PESSIMISTIC_WRITE || lockMode == LockModeType.PESSIMISTIC_FORCE_INCREMENT;
+	}
+
+	/**
+	 * The optimistic lock modes are there (checked in the script of the commit); the pessimistic ones need the
+	 * interactive transactions of the gateway.
+	 *
+	 * @param lockMode a lock mode, or null
 	 * @return null for none (NONE, null), false for OPTIMISTIC (READ), true for OPTIMISTIC_FORCE_INCREMENT (WRITE)
 	 */
 	public static Boolean lock(LockModeType lockMode) {

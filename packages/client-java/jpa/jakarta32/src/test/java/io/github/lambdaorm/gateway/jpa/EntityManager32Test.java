@@ -81,7 +81,7 @@ class EntityManager32Test extends GatewayTestBase {
 		EntityManager em = emf.createEntityManager();
 		assertNull(em.find(Country.class, "XXX"));
 		assertEquals("lab.reader", seen.get(0).body().path("options").path("view").asText());
-		assertThrows(UnsupportedOperationException.class, () -> em.find(Country.class, "ARG", LockModeType.PESSIMISTIC_WRITE));
+		assertThrows(jakarta.persistence.TransactionRequiredException.class, () -> em.find(Country.class, "ARG", LockModeType.PESSIMISTIC_WRITE));
 		assertSame(client, em.callWithConnection((GatewayClient c) -> c));
 		assertTrue(emf.getPersistenceUnitUtil().isInstance(new Country(), Country.class));
 	}

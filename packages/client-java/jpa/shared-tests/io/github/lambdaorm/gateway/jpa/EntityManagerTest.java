@@ -57,8 +57,11 @@ class EntityManagerTest extends GatewayTestBase {
 		UnsupportedOperationException e = assertThrows(UnsupportedOperationException.class,
 				() -> em.find(State.class, 7, jakarta.persistence.LockModeType.PESSIMISTIC_WRITE));
 		assertEquals("States is on the source docs (MongoDB): it has no pessimistic locks", e.getMessage());
+		// in a transaction of scripts (the default): it says it needs an interactive one
+		answers.add("[{\"iso3\":\"ARG\",\"name\":\"Argentina\"}]");
+		em.getTransaction().begin();
 		e = assertThrows(UnsupportedOperationException.class, () -> em.find(Country.class, "ARG", jakarta.persistence.LockModeType.PESSIMISTIC_READ));
-		assertTrue(e.getMessage().contains("interactive transactions"), e.getMessage());
+		assertTrue(e.getMessage().contains("interactive transaction"), e.getMessage());
 	}
 
 	@Test

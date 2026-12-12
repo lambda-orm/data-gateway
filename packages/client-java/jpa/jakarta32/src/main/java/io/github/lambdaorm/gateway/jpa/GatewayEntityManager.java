@@ -132,7 +132,7 @@ public final class GatewayEntityManager implements EntityManager {
 		LockModeType lock = null;
 		for (FindOption option : options) {
 			if (option instanceof LockModeType lockMode) {
-				Unsupported.lock(lockMode);
+				if (!Unsupported.isPessimistic(lockMode)) Unsupported.lock(lockMode);
 				lock = lockMode;
 			}
 		}
@@ -190,7 +190,7 @@ public final class GatewayEntityManager implements EntityManager {
 		LockModeType lock = null;
 		for (RefreshOption option : options) {
 			if (option instanceof LockModeType lockMode) {
-				Unsupported.lock(lockMode);
+				if (!Unsupported.isPessimistic(lockMode)) Unsupported.lock(lockMode);
 				lock = lockMode;
 			}
 		}
@@ -263,7 +263,7 @@ public final class GatewayEntityManager implements EntityManager {
 	@Override
 	public void lock(Object entity, LockModeType lockMode) {
 		contains(entity);
-		Unsupported.lock(lockMode);
+		pessimistic(entity.getClass(), lockMode);
 		optimistic(entity, lockMode);
 	}
 
@@ -275,12 +275,33 @@ public final class GatewayEntityManager implements EntityManager {
 		if (lockMode != null && lockMode.name().startsWith("PESSIMISTIC")) {
 			String reason = session.lockless(type);
 			if (reason != null) throw new UnsupportedOperationException(reason);
+			if (!session.active()) throw new jakarta.persistence.TransactionRequiredException("a pessimistic lock needs a transaction");
+			return;
 		}
 		Unsupported.lock(lockMode);
 	}
 
+	/** @return ms of jakarta.persistence.lock.timeout of the EntityManager, or null */
+	private Integer lockTimeout() {
+		Object t = getProperties().get("jakarta.persistence.lock.timeout");
+		if (t == null) return null;
+		try {
+			return Integer.valueOf(t.toString().trim());
+		} catch (NumberFormatException e) {
+			return null;
+		}
+	}
+
 	/** An optimistic lock on an entity (null: none): its version checked, or increased, at the commit */
 	private void optimistic(Object entity, LockModeType lockMode) {
+		if (Unsupported.isPessimistic(lockMode)) {
+			// its row locked in the interactive transaction of the gateway (P6)
+			if (entity != null) {
+				run(() -> session.lockPessimistic(entity, lockMode != LockModeType.PESSIMISTIC_READ, lockMode == LockModeType.PESSIMISTIC_FORCE_INCREMENT,
+					lockTimeout()));
+			}
+			return;
+		}
 		Boolean increment = Unsupported.lock(lockMode);
 		if (entity != null && increment != null) run(() -> session.lock(entity, increment));
 	}

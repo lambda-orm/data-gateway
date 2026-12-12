@@ -1647,8 +1647,47 @@ public final class Session {
 	}
 
 	/**
+	 * Locks the row of an entity in the interactive transaction of the gateway (P6, with L6 of λORM): opened here in
+	 * AUTO; its version checked (another transaction changed it: an optimistic lock error).
+	 *
+	 * @param entity a managed entity
+	 * @param write PESSIMISTIC_WRITE, else PESSIMISTIC_READ
+	 * @param increment PESSIMISTIC_FORCE_INCREMENT: its version goes up at the commit
+	 * @param timeout ms of jakarta.persistence.lock.timeout: 0 doesn't wait (NOWAIT); null or another, the database's
+	 */
+	public void lockPessimistic(Object entity, boolean write, boolean increment, Integer timeout) {
+		Managed m = managed(entity);
+		if (!active) throw new PersistenceError(Kind.TRANSACTION_REQUIRED, "a lock needs a transaction");
+		String reason = lockless(entity.getClass());
+		if (reason != null) throw new PersistenceError(Kind.UNSUPPORTED, reason);
+		if (factory.transactions() == SessionFactory.TransactionMode.SCRIPT) {
+			throw new PersistenceError(Kind.UNSUPPORTED,
+				"pessimistic locks need an interactive transaction of the gateway: lambdaorm.gateway.transactions=auto or interactive (G1)");
+		}
+		if (m.state == State.NEW) return;
+		if (tx == null) tx = gateway.begin(scope);
+		String wait = timeout != null && timeout == 0 ? ", 'nowait'" : "";
+		String query = m.type.name() + ".filter(p => " + keyFilter(m.type) + ").lock('" + (write ? "write" : "read") + "'" + wait + ")";
+		log(query, keyData(m.key()));
+		JsonNode result = tx.query(query, keyData(m.key()));
+		if (result == null || !result.isArray() || result.isEmpty()) {
+			throw new PersistenceError(Kind.OPTIMISTIC_LOCK, m.type.name() + " " + m.id() + " was deleted by another transaction").entity(m.entity);
+		}
+		// its version: the one read, else another transaction changed it
+		Attribute version = m.type.version();
+		if (version != null && m.snapshot != null && m.snapshot.hasNonNull(version.name())
+			&& !m.snapshot.get(version.name()).equals(result.get(0).get(version.name()))) {
+			throw new PersistenceError(Kind.OPTIMISTIC_LOCK, m.type.name() + " " + m.id() + " was changed by another transaction").entity(m.entity);
+		}
+		if (increment) {
+			if (version == null) throw new PersistenceError(Kind.MODEL, m.type.name() + " has no @Version: PESSIMISTIC_FORCE_INCREMENT needs one");
+			m.lock = 2;
+		}
+	}
+
+	/**
 	 * Locks an entity in the transaction (only the optimistic modes: the pessimistic ones need the interactive
-	 * transactions of the gateway).
+	 * transactions of the gateway, {@link #lockPessimistic}).
 	 *
 	 * @param entity a managed entity
 	 * @param increment its version goes up at the commit, though it doesn't change (OPTIMISTIC_FORCE_INCREMENT); else
