@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- The checks against the permissions of the credential at the start (P10, level 3), as warnings: an entity its role
+  can only read (its `persist`, `merge` or `remove` would fail at the commit) or can't read, and, with
+  `lambdaorm.gateway.view`, an entity the view doesn't have and a mapped property it hides (read as null, never
+  written). From the `access` of `/whoami` (HTTP) and the domain of the view.
 - `lambdaorm.gateway.traceparent` (G9): the context of the trace sent with each request to the gateway, a
   `Supplier<String>` or `opentelemetry` (the current span of OpenTelemetry, its API on the class path; no dependency):
   the log of the gateway (≥ 9.6) shows which operation of JPA each query and script came from.

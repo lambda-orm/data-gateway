@@ -87,6 +87,7 @@ public final class SessionFactory {
 		for (io.github.lambdaorm.gateway.jpa.core.domain.EntityType t : model.entities()) t.callbacks(metadata.callbacks(t.type()));
 		Map<String, io.github.lambdaorm.gateway.jpa.core.domain.SourceCapabilities> capabilities = capabilities(gateway);
 		for (String warning : capabilityWarnings(model, capabilities)) log.log(System.Logger.Level.WARNING, warning);
+		for (String warning : permissionWarnings(gateway, model, scope == null ? null : scope.view())) log.log(System.Logger.Level.WARNING, warning);
 		return new SessionFactory(gateway, model, scope == null ? Scope.none() : scope, capabilities);
 	}
 
@@ -113,6 +114,65 @@ public final class SessionFactory {
 			io.github.lambdaorm.gateway.jpa.core.domain.SourceCapabilities c = capabilities.get(t.name());
 			if (c != null && !c.transactions()) {
 				warnings.add(t.name() + " is on " + c.where() + ", without transactions: a commit that writes it in several statements is not atomic");
+			}
+		}
+		return warnings;
+	}
+
+	/**
+	 * The checks against the permissions of the credential (P10, level 3), warnings and not errors (an application may
+	 * use an entity only to read it): what gateway doesn't say (or fails to) is not checked.
+	 */
+	private static List<String> permissionWarnings(Gateway gateway, EntityModel model, String view) {
+		Map<String, io.github.lambdaorm.gateway.jpa.core.domain.EntityAccess> access;
+		List<io.github.lambdaorm.gateway.jpa.core.domain.DomainEntity> domain = null;
+		try {
+			access = gateway.access();
+		} catch (RuntimeException e) {
+			access = Map.of();
+		}
+		if (view != null) {
+			try {
+				domain = gateway.entities(view);
+			} catch (RuntimeException e) {
+				domain = null;
+			}
+		}
+		return permissionWarnings(model, access, view, domain);
+	}
+
+	/**
+	 * @param model the entities
+	 * @param access what the credential may do with each entity ({@code *}: every one); empty: not checked
+	 * @param view the view of the unit, or null
+	 * @param domain the entities of its domain, with the properties it shows; null: not checked
+	 * @return a warning for an entity the credential can't write (or read), and for a mapped property the view hides
+	 */
+	static List<String> permissionWarnings(EntityModel model, Map<String, io.github.lambdaorm.gateway.jpa.core.domain.EntityAccess> access, String view,
+			List<io.github.lambdaorm.gateway.jpa.core.domain.DomainEntity> domain) {
+		List<String> warnings = new ArrayList<>();
+		Map<String, io.github.lambdaorm.gateway.jpa.core.domain.DomainEntity> shown = new java.util.HashMap<>();
+		if (domain != null) for (io.github.lambdaorm.gateway.jpa.core.domain.DomainEntity e : domain) shown.put(e.name(), e);
+		for (io.github.lambdaorm.gateway.jpa.core.domain.EntityType t : model.entities()) {
+			if (!access.isEmpty()) {
+				io.github.lambdaorm.gateway.jpa.core.domain.EntityAccess a = access.getOrDefault(t.name(), access.get("*"));
+				if (a == null || !a.read() && !a.write()) {
+					warnings.add(t.name() + ": the credential of the connection can't read nor write it");
+				} else if (!a.write()) {
+					warnings.add(t.name() + " is read-only for the credential of the connection: a persist, merge or remove of it fails at the commit");
+				}
+			}
+			if (domain != null) {
+				io.github.lambdaorm.gateway.jpa.core.domain.DomainEntity e = shown.get(t.name());
+				if (e == null) {
+					warnings.add(t.name() + " is not in the view " + view + ": using it there fails");
+					continue;
+				}
+				for (io.github.lambdaorm.gateway.jpa.core.domain.Attribute attribute : t.attributes()) {
+					if (!e.properties().containsKey(attribute.name())) {
+						warnings.add(t.name() + "." + attribute.name() + " is hidden by the view " + view + ": it is read as null and never written");
+					}
+				}
 			}
 		}
 		return warnings;

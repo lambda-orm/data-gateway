@@ -46,6 +46,16 @@ public interface Gateway {
 	}
 
 	/**
+	 * What the credential of the connection may do with each entity (P10, level 3). Empty when the gateway does not
+	 * say it (a transport other than HTTP, or a gateway before 9.0).
+	 *
+	 * @return its access to each entity, by its name; {@code *} for every entity
+	 */
+	default Map<String, io.github.lambdaorm.gateway.jpa.core.domain.EntityAccess> access() {
+		return Map.of();
+	}
+
+	/**
 	 * @param query a query of λORM
 	 * @param data its variables
 	 * @param scope its stage and view

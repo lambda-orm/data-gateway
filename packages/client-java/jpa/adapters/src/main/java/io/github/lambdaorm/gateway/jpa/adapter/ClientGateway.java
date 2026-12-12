@@ -103,6 +103,24 @@ public final class ClientGateway implements Gateway {
 		});
 	}
 
+	/** What the credential may do with each entity: the {@code access} of {@code /whoami} (HTTP only; else nothing) */
+	@Override
+	public Map<String, io.github.lambdaorm.gateway.jpa.core.domain.EntityAccess> access() {
+		return call(() -> {
+			Map<String, io.github.lambdaorm.gateway.jpa.core.domain.EntityAccess> out = new java.util.LinkedHashMap<>();
+			Object access = client.whoami().other().get("access");
+			if (access instanceof Map<?, ?> all) {
+				all.forEach((entity, rights) -> {
+					if (rights instanceof Map<?, ?> r) {
+						out.put(entity.toString(),
+								new io.github.lambdaorm.gateway.jpa.core.domain.EntityAccess(Boolean.TRUE.equals(r.get("read")), Boolean.TRUE.equals(r.get("write"))));
+					}
+				});
+			}
+			return out;
+		});
+	}
+
 	@Override
 	public JsonNode query(String query, Map<String, ?> data, Scope scope) {
 		QueryOptions options = null;

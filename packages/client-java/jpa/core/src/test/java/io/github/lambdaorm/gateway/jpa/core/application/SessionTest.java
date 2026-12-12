@@ -174,6 +174,26 @@ class SessionTest {
 	}
 
 	@Test
+	void thePermissionsOfTheCredentialAreWarned() {
+		var model = SessionFactory.create(gateway, METADATA, List.of(Country.class, State.class, Order.class, Detail.class), Scope.none()).model();
+		var access = Map.of("Countries", new io.github.lambdaorm.gateway.jpa.core.domain.EntityAccess(true, false), "*",
+				new io.github.lambdaorm.gateway.jpa.core.domain.EntityAccess(true, true), "States", new io.github.lambdaorm.gateway.jpa.core.domain.EntityAccess(false, false));
+		List<DomainEntity> view = new ArrayList<>();
+		for (DomainEntity e : gateway.entities()) {
+			if (e.name().equals("Orders")) continue;
+			Map<String, DomainEntity.DomainProperty> shown = new java.util.LinkedHashMap<>(e.properties());
+			if (e.name().equals("Countries")) shown.remove("name");
+			view.add(new DomainEntity(e.name(), e.primaryKey(), shown, e.relations(), e.intermediate()));
+		}
+		assertEquals(List.of("Countries is read-only for the credential of the connection: a persist, merge or remove of it fails at the commit",
+				"Countries.name is hidden by the view sales: it is read as null and never written",
+				"States: the credential of the connection can't read nor write it",
+				"Orders is not in the view sales: using it there fails"),
+				SessionFactory.permissionWarnings(model, access, "sales", view));
+		assertEquals(List.of(), SessionFactory.permissionWarnings(model, Map.of(), null, null));
+	}
+
+	@Test
 	void theCapabilitiesOfTheSourceOfAnEntity() {
 		var mongo = new io.github.lambdaorm.gateway.jpa.core.domain.SourceCapabilities("docs", "MongoDB", false, false, false, false);
 		var pg = new io.github.lambdaorm.gateway.jpa.core.domain.SourceCapabilities("main", "PostgreSQL", true, true, true, true);
