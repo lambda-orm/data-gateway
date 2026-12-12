@@ -388,7 +388,8 @@ impl ServedSchema {
     }
 
     /// Calls a procedure or a function of a database the schema declares (G3, L10 of λORM), in the source its stage
-    /// says: `{ parameters: { name: value }, options: { stage, view } }` → `{ out, rows, value }`; needs call
+    /// says: `{ parameters: { name: value } | [values], options: { stage, view } }` → `{ out, outList, rows, value }`;
+    /// needs call
     pub async fn call(&self, ctx: &Ctx, name: &str, body: &Value) -> GatewayResult<Value> {
         let r = self.resolve(ctx, body.get("options"))?;
         r.require(ctx, "call")?;
@@ -396,12 +397,14 @@ impl ServedSchema {
             .get("parameters")
             .cloned()
             .unwrap_or(Value::Object(serde_json::Map::new()));
-        if !parameters.is_object() {
-            return Err(GatewayError::bad_request("parameters is an object: { name: value }"));
+        if !parameters.is_object() && !parameters.is_array() {
+            return Err(GatewayError::bad_request(
+                "parameters is an object ({ name: value }) or a list (in the order the schema declares them)",
+            ));
         }
         self.timed(async {
             let called = r.orm.call(name, &parameters, &r.options).await?;
-            let mut out = json!({ "out": called.out, "rows": called.rows });
+            let mut out = json!({ "out": called.out, "outList": called.out_list, "rows": called.rows });
             if let Some(value) = called.value {
                 out["value"] = value;
             }

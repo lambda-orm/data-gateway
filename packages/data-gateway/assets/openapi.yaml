@@ -259,8 +259,7 @@ paths:
               type: object
               properties:
                 parameters:
-                  type: object
-                  description: its parameters by their names in the domain (the out ones need not be given)
+                  description: its parameters by their names in the domain (the out ones need not be given), or a list in the order the schema declares them
                 options:
                   type: object
                   description: stage and view
@@ -275,6 +274,9 @@ paths:
                   out:
                     type: object
                     description: its out and inout parameters
+                  outList:
+                    type: array
+                    description: the same by position, one by parameter declared (null the in ones)
                   rows:
                     type: array
                     description: the rows it answers, with the properties of the entity of its result
