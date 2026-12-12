@@ -3,17 +3,17 @@
 The TCK of Jakarta Persistence 3.2.1 (Java SE, `RESOURCE_LOCAL`) on the provider of the λORM Data Gateway, by
 `jpa/tck/tck.sh`: a measure, not the criterion (§11 of the analysis). Excluded: the exclude list of the TCK.
 
-**1454 of 2130 pass (68%)**; 676 fail, 1 skipped, 3 excluded.
+**1474 of 2130 pass (69%)**; 656 fail, 1 skipped, 3 excluded.
 
 | Area | Passed | Failed | Skipped |
 | --- | ---: | ---: | ---: |
 | `core.EntityGraph` | 10 | 3 | 0 |
 | `core.StoredProcedureQuery` | 0 | 40 | 0 |
-| `core.annotations` | 63 | 103 | 0 |
+| `core.annotations` | 72 | 94 | 0 |
 | `core.basic` | 2 | 0 | 0 |
 | `core.cache` | 4 | 0 | 0 |
 | `core.callback` | 28 | 38 | 0 |
-| `core.criteriaapi` | 491 | 159 | 0 |
+| `core.criteriaapi` | 499 | 151 | 0 |
 | `core.derivedid` | 0 | 12 | 0 |
 | `core.entityManager` | 20 | 15 | 0 |
 | `core.entityManager2` | 36 | 5 | 0 |
@@ -30,7 +30,7 @@ The TCK of Jakarta Persistence 3.2.1 (Java SE, `RESOURCE_LOCAL`) on the provider
 | `core.override` | 2 | 24 | 0 |
 | `core.persistenceUnitUtil` | 6 | 1 | 0 |
 | `core.persistenceUtil` | 1 | 0 | 0 |
-| `core.query` | 119 | 125 | 0 |
+| `core.query` | 122 | 122 | 0 |
 | `core.relationship` | 19 | 14 | 0 |
 | `core.types` | 23 | 29 | 0 |
 | `core.versioning` | 1 | 0 | 0 |
@@ -55,7 +55,6 @@ The TCK of Jakarta Persistence 3.2.1 (Java SE, `RESOURCE_LOCAL`) on the provider
 | 11 | IllegalArgumentException: Product is not an entity of the persistence unit | `ee.jakarta.tck.persistence.core.callback.xml.Client#preRemoveCascadeTest` |
 | 9 | the transaction was marked for rollback | `ee.jakarta.tck.persistence.jpa22.repeatable.namedstoredprocedurequery.Client#createStoredProcedureQueryStringTest` |
 | 8 | DIDTest failed | `ee.jakarta.tck.persistence.jpa22.repeatable.joincolumn.Client#didTest` |
-| 8 | EXTRACT is not there yet | `ee.jakarta.tck.persistence.core.criteriaapi.CriteriaBuilder.Client9#testExtractMonthFromDate` |
 | 6 | Setup failed: | `ee.jakarta.tck.persistence.se.cache.xml.all.Client#containsTest` |
 | 5 | test1 failed | `ee.jakarta.tck.persistence.jpa22.repeatable.attroverride.Client#test1` |
 | 5 | DTDTest failed | `ee.jakarta.tck.persistence.core.derivedid.ex4a.Client#DIDTest` |
@@ -68,11 +67,8 @@ The TCK of Jakarta Persistence 3.2.1 (Java SE, `RESOURCE_LOCAL`) on the provider
 | 3 | queryTest32 failed | `ee.jakarta.tck.persistence.core.query.language.Client1#queryTest32` |
 | 3 | queryTest34 failed | `ee.jakarta.tck.persistence.core.query.language.Client1#queryTest34` |
 | 3 | queryTest60 failed | `ee.jakarta.tck.persistence.core.query.language.Client1#queryTest60` |
-| 3 | test_subquery_between failed | `ee.jakarta.tck.persistence.core.query.language.Client1#test_subquery_between` |
-| 3 | test_subquery_exists_02 failed | `ee.jakarta.tck.persistence.core.query.language.Client1#test_subquery_exists_02` |
 | 3 | test_subquery_join failed | `ee.jakarta.tck.persistence.core.query.language.Client1#test_subquery_join` |
 | 3 | test_subquery_like failed | `ee.jakarta.tck.persistence.core.query.language.Client1#test_subquery_like` |
-| 3 | ERROR: function mod(unknown, unknown) is not unique SOURCE: default ENTITY: product_table QUERY: "SELECT p.id AS \"id\", p.name AS \"name\", p.price AS \"price\", p.quantity AS \"q | `ee.jakarta.tck.persistence.core.criteriaapi.CriteriaBuilder.Client5#modIntExpTest` |
 | 3 | test_locateHavingClause failed | `ee.jakarta.tck.persistence.core.query.language.Client2#test_locateHavingClause` |
 | 3 | test_fetchjoin_1x1 failed | `ee.jakarta.tck.persistence.core.query.language.Client2#test_fetchjoin_1x1` |
 | 3 | queryTest71 failed | `ee.jakarta.tck.persistence.core.query.language.Client2#queryTest71` |
@@ -89,8 +85,12 @@ The TCK of Jakarta Persistence 3.2.1 (Java SE, `RESOURCE_LOCAL`) on the provider
 | 3 | joinMapStringTest failed | `ee.jakarta.tck.persistence.core.criteriaapi.Root.Client4#joinMapStringTest` |
 | 3 | joinMapAttributeJoinTypeTest failed | `ee.jakarta.tck.persistence.core.criteriaapi.Root.Client4#joinMapAttributeJoinTypeTest` |
 | 3 | RuntimeException: Expecting result list: [ListenerA, ListenerB, ListenerC, Product]  , actual: [] | `ee.jakarta.tck.persistence.core.callback.methodoverride.Client#preRemoveMultiTest` |
-| 3 | queryTest38 failed | `ee.jakarta.tck.persistence.core.criteriaapi.strquery.Client4#queryTest38` |
 | 3 | queryTest43 failed | `ee.jakarta.tck.persistence.core.criteriaapi.strquery.Client4#queryTest43` |
+| 3 | queryTest52 failed | `ee.jakarta.tck.persistence.core.query.language.Client3#queryTest52` |
+| 3 | joinMapIllegalArgumentExceptionTest failed | `ee.jakarta.tck.persistence.core.criteriaapi.Join.Client1#joinMapIllegalArgumentExceptionTest` |
+| 3 | ERROR: cannot cast type time without time zone to timestamp without time zone SOURCE: default ENTITY: criteria_test_table QUERY: "SELECT c.id AS \"id\", c.date_val AS \"date_val\", | `ee.jakarta.tck.persistence.core.criteriaapi.CriteriaBuilder.Client9#testExtractMinuteFromTime` |
+| 3 | RuntimeException: Expecting result list: [ListenerA, ListenerB, ListenerC, Product]  , actual: [Product] | `ee.jakarta.tck.persistence.core.callback.method.Client#preRemoveMultiTest` |
+| 2 | persist1XMTest7IllegalStateException failed | `ee.jakarta.tck.persistence.entitytest.persist.oneXmanyFetchEager.Client#persist1XMTest7IllegalStateException` |
 
 ## What blocks the association of the classes
 
