@@ -95,7 +95,10 @@ impl HttpTransport {
     }
 
     pub fn router(self: &Arc<Self>) -> Router {
-        Router::new().fallback(handle).with_state(Arc::clone(self))
+        Router::new()
+            .fallback(handle)
+            .layer(axum::middleware::from_fn(crate::infrastructure::web::traced))
+            .with_state(Arc::clone(self))
     }
 
     fn management(&self) -> bool {

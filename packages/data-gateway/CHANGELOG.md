@@ -6,6 +6,11 @@ All notable changes to this project will be documented in this file.
 
 ### Unreleased
 
+- The context of a trace of W3C (G9): each request is a span under the `traceparent` of who calls (the HTTP header,
+  also of the handshake of a WebSocket, or the `params._meta.traceparent` of a JSON-RPC or MCP message) or of a new
+  trace; HTTP answers it in `traceresponse`, and the log lines of the request end with `trace=<trace id>`. With
+  `logger.level: debug`, each HTTP request is a line with its method, path, status and time.
+
 - `GET /sources` (and `schema.sources`, `schema_sources`) gives what the engine of each source can do,
   `capabilities: { transactions, locks, joins, sequences }` (from its dialect), and the `entities` the stage of who
   calls reads from it: a client checks an operation the source can't do before sending it (the provider of JPA, a
