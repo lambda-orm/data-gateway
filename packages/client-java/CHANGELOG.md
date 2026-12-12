@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- `client.begin(options)`: an interactive transaction of the gateway (G1, gateway ≥ 9.6), a `Transaction` with
+  `execute`, `executeScript`, `commit`, `rollback` (and `close`, which rolls back one not ended), over HTTP (its header)
+  and WebSocket.
 - `GatewayOptions.traceparent(Supplier<String>)`: the context of the trace (W3C) of each request, asked on the thread
   that calls; over HTTP in the header `traceparent` (and the handshake of a WebSocket), over a WebSocket in the
   `params._meta.traceparent` of each message. The gateway (≥ 9.6) continues it.

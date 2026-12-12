@@ -43,6 +43,9 @@ final class RestChannel implements Channel, Channel.Streamer {
 		// a large answer comes compressed (the gateway's server.compression); the JDK has gzip, not br
 		HttpRequest.Builder request = HttpRequest.newBuilder(URI.create(url)).header("Accept", "application/json").header("Accept-Encoding", "gzip");
 		target.headersNow().forEach(request::header);
+		// in an interactive transaction (G1): its id
+		JsonNode transaction = args == null ? null : args.get("transaction");
+		if (transaction != null && transaction.isTextual()) request.header("X-Data-Gateway-Transaction", transaction.asText());
 		if (route.body() != null) {
 			request.header("Content-Type", "application/json").method(route.method(), HttpRequest.BodyPublishers.ofString(route.body().toString()));
 		} else {

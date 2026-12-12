@@ -269,6 +269,18 @@ public final class GatewayClient implements AutoCloseable {
 	}
 
 	/**
+	 * Begins an interactive transaction (G1, gateway ≥ 9.6): see {@link Transaction}.
+	 *
+	 * @param options its stage and view, or null for those of the connection
+	 * @return the transaction
+	 */
+	public Transaction begin(QueryOptions options) {
+		QueryOptions o = withStage(options);
+		JsonNode begun = call("transactionBegin", args("stage", o == null ? null : o.stage(), "view", o == null ? null : o.view));
+		return new Transaction(this, begun);
+	}
+
+	/**
 	 * Queues a query to the topic: the gateway runs it in the background (on ws, the notifications queue.completed and
 	 * queue.failed tell when).
 	 *
