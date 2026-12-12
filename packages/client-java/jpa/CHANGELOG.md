@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- What the source of each entity can do (G5, gateway ≥ 9.6): a pessimistic lock on an entity whose source has no locks
+  of rows fails with why (`States is on the source docs (MongoDB): it has no pessimistic locks`), and an entity on a
+  source without transactions is warned at the start (a commit that writes it in several statements is not atomic).
 - The category of a failure of the database the gateway gives (G2, gateway ≥ 9.6), its text the fallback:
   `lock_timeout` is a `LockTimeoutException`, `deadlock` and `serialization` a `PessimisticLockException`,
   `query_timeout` a `QueryTimeoutException`; a duplicate of a primary key of PostgreSQL by its default name

@@ -101,7 +101,7 @@ public final class GatewayEntityManager implements EntityManager {
 
 	@Override
 	public <T> T find(Class<T> entityClass, Object primaryKey, LockModeType lockMode) {
-		Unsupported.lock(lockMode);
+		pessimistic(entityClass, lockMode);
 		T found = find(entityClass, primaryKey);
 		optimistic(found, lockMode);
 		return found;
@@ -109,7 +109,7 @@ public final class GatewayEntityManager implements EntityManager {
 
 	@Override
 	public <T> T find(Class<T> entityClass, Object primaryKey, LockModeType lockMode, Map<String, Object> properties) {
-		Unsupported.lock(lockMode);
+		pessimistic(entityClass, lockMode);
 		T found = find(entityClass, primaryKey);
 		optimistic(found, lockMode);
 		return found;
@@ -134,14 +134,14 @@ public final class GatewayEntityManager implements EntityManager {
 
 	@Override
 	public void refresh(Object entity, LockModeType lockMode) {
-		Unsupported.lock(lockMode);
+		pessimistic(entity == null ? null : entity.getClass(), lockMode);
 		refresh(entity);
 		optimistic(entity, lockMode);
 	}
 
 	@Override
 	public void refresh(Object entity, LockModeType lockMode, Map<String, Object> properties) {
-		Unsupported.lock(lockMode);
+		pessimistic(entity == null ? null : entity.getClass(), lockMode);
 		refresh(entity);
 		optimistic(entity, lockMode);
 	}
@@ -213,6 +213,18 @@ public final class GatewayEntityManager implements EntityManager {
 		contains(entity);
 		Unsupported.lock(lockMode);
 		optimistic(entity, lockMode);
+	}
+
+	/**
+	 * A lock mode that is there: a pessimistic one on an entity whose source has no locks of rows fails with the reason
+	 * (G5); the other pessimistic ones need the interactive transactions of the gateway.
+	 */
+	private void pessimistic(Class<?> type, LockModeType lockMode) {
+		if (lockMode != null && lockMode.name().startsWith("PESSIMISTIC")) {
+			String reason = session.lockless(type);
+			if (reason != null) throw new UnsupportedOperationException(reason);
+		}
+		Unsupported.lock(lockMode);
 	}
 
 	/** An optimistic lock on an entity (null: none): its version checked, or increased, at the commit */

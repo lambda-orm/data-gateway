@@ -1565,6 +1565,20 @@ public final class Session {
 	}
 
 	/**
+	 * Why the entities of a class can't be locked pessimistically, when the gateway says their source has no locks of
+	 * rows (G5).
+	 *
+	 * @param type an entity class
+	 * @return the reason, or null when its source has them or the gateway doesn't say it
+	 */
+	public String lockless(Class<?> type) {
+		io.github.lambdaorm.gateway.jpa.core.domain.EntityType t = type == null ? null : model.get(type);
+		io.github.lambdaorm.gateway.jpa.core.domain.SourceCapabilities c = t == null ? null : factory.capabilities(t.name());
+		if (c == null || c.locks()) return null;
+		return t.name() + " is on " + c.where() + ": it has no pessimistic locks";
+	}
+
+	/**
 	 * @param entity a managed entity
 	 * @return its lock in the transaction: 0 none, 1 OPTIMISTIC, 2 OPTIMISTIC_FORCE_INCREMENT
 	 */

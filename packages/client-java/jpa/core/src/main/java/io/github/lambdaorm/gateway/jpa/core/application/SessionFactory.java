@@ -24,6 +24,8 @@ public final class SessionFactory {
 	private final Gateway gateway;
 	private final EntityModel model;
 	private final Scope scope;
+	/** what the source of each entity can do, by its name (empty: the gateway doesn't say it) */
+	private final Map<String, io.github.lambdaorm.gateway.jpa.core.domain.SourceCapabilities> capabilities;
 	private final Set<Session> sessions = Collections.newSetFromMap(new WeakHashMap<>());
 	private final ReentrantLock lock = new ReentrantLock();
 	private volatile boolean open = true;
@@ -42,10 +44,12 @@ public final class SessionFactory {
 	/** the entities of the domain of each view sessions work in, read from the gateway the first time */
 	private final java.util.concurrent.ConcurrentHashMap<String, java.util.Set<String>> views = new java.util.concurrent.ConcurrentHashMap<>();
 
-	private SessionFactory(Gateway gateway, EntityModel model, Scope scope) {
+	private SessionFactory(Gateway gateway, EntityModel model, Scope scope,
+			Map<String, io.github.lambdaorm.gateway.jpa.core.domain.SourceCapabilities> capabilities) {
 		this.gateway = gateway;
 		this.model = model;
 		this.scope = scope;
+		this.capabilities = capabilities;
 	}
 
 	/**
@@ -81,7 +85,45 @@ public final class SessionFactory {
 		System.Logger log = System.getLogger("io.github.lambdaorm.gateway.jpa");
 		for (String warning : model.warnings()) log.log(System.Logger.Level.WARNING, warning);
 		for (io.github.lambdaorm.gateway.jpa.core.domain.EntityType t : model.entities()) t.callbacks(metadata.callbacks(t.type()));
-		return new SessionFactory(gateway, model, scope == null ? Scope.none() : scope);
+		Map<String, io.github.lambdaorm.gateway.jpa.core.domain.SourceCapabilities> capabilities = capabilities(gateway);
+		for (String warning : capabilityWarnings(model, capabilities)) log.log(System.Logger.Level.WARNING, warning);
+		return new SessionFactory(gateway, model, scope == null ? Scope.none() : scope, capabilities);
+	}
+
+	/** What the sources can do; a gateway that doesn't say it (or fails to) leaves it empty: nothing is checked */
+	private static Map<String, io.github.lambdaorm.gateway.jpa.core.domain.SourceCapabilities> capabilities(Gateway gateway) {
+		try {
+			return Map.copyOf(gateway.capabilities());
+		} catch (RuntimeException e) {
+			return Map.of();
+		}
+	}
+
+	/**
+	 * The entities of the model on a source without transactions: a commit that writes them in several statements is
+	 * not atomic (a warning: an application may only read them, or write one row at a time).
+	 *
+	 * @param model the entities
+	 * @param capabilities what the source of each one can do
+	 * @return a warning for each such entity
+	 */
+	static List<String> capabilityWarnings(EntityModel model, Map<String, io.github.lambdaorm.gateway.jpa.core.domain.SourceCapabilities> capabilities) {
+		List<String> warnings = new ArrayList<>();
+		for (io.github.lambdaorm.gateway.jpa.core.domain.EntityType t : model.entities()) {
+			io.github.lambdaorm.gateway.jpa.core.domain.SourceCapabilities c = capabilities.get(t.name());
+			if (c != null && !c.transactions()) {
+				warnings.add(t.name() + " is on " + c.where() + ", without transactions: a commit that writes it in several statements is not atomic");
+			}
+		}
+		return warnings;
+	}
+
+	/**
+	 * @param entity an entity of λORM
+	 * @return what its source can do, or null when the gateway doesn't say it
+	 */
+	io.github.lambdaorm.gateway.jpa.core.domain.SourceCapabilities capabilities(String entity) {
+		return capabilities.get(entity);
 	}
 
 	EntityModel model() {

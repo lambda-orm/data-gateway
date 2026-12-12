@@ -54,14 +54,17 @@ public final class Models {
 	}
 
 	/**
-	 * A source of the schema: its name, its dialect and the mapping of its entities.
+	 * A source of the schema: its name, its dialect, the mapping of its entities, what its engine can do and the
+	 * entities the stage reads from it.
 	 *
 	 * @param name its name
 	 * @param dialect its dialect: PostgreSQL, MySQL, MongoDB, …
 	 * @param mapping the mapping of its entities (their tables and columns: {@code schema().mapping(mapping)}), or null
 	 *     from a gateway before 9.5
+	 * @param capabilities what its engine can do, or null from a gateway before 9.6
+	 * @param entities the entities the stage of who calls reads from it, or null from a gateway before 9.6
 	 */
-	public record Source(String name, String dialect, String mapping) {
+	public record Source(String name, String dialect, String mapping, Capabilities capabilities, List<String> entities) {
 		/**
 		 * @param name its name
 		 * @param dialect its dialect
@@ -69,6 +72,26 @@ public final class Models {
 		public Source(String name, String dialect) {
 			this(name, dialect, null);
 		}
+
+		/**
+		 * @param name its name
+		 * @param dialect its dialect
+		 * @param mapping the mapping of its entities
+		 */
+		public Source(String name, String dialect, String mapping) {
+			this(name, dialect, mapping, null, null);
+		}
+	}
+
+	/**
+	 * What the engine of a source can do.
+	 *
+	 * @param transactions the writes of a script commit or roll back together
+	 * @param locks rows can be locked for update
+	 * @param joins an include or a navigation is solved by the database in one query
+	 * @param sequences the database has sequences, besides auto-increment columns
+	 */
+	public record Capabilities(boolean transactions, boolean locks, boolean joins, boolean sequences) {
 	}
 
 	/**

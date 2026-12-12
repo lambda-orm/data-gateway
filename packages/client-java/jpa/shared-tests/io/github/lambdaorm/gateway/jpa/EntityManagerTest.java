@@ -50,6 +50,18 @@ class EntityManagerTest extends GatewayTestBase {
 	}
 
 	@Test
+	void aPessimisticLockOnASourceWithoutLocksSaysWhy() {
+		sources = "[{\"name\":\"docs\",\"dialect\":\"MongoDB\",\"capabilities\":{\"transactions\":false,\"locks\":false,"
+				+ "\"joins\":false,\"sequences\":false},\"entities\":[\"States\"]}]";
+		EntityManager em = em();
+		UnsupportedOperationException e = assertThrows(UnsupportedOperationException.class,
+				() -> em.find(State.class, 7, jakarta.persistence.LockModeType.PESSIMISTIC_WRITE));
+		assertEquals("States is on the source docs (MongoDB): it has no pessimistic locks", e.getMessage());
+		e = assertThrows(UnsupportedOperationException.class, () -> em.find(Country.class, "ARG", jakarta.persistence.LockModeType.PESSIMISTIC_READ));
+		assertTrue(e.getMessage().contains("interactive transactions"), e.getMessage());
+	}
+
+	@Test
 	void findReadsAnEntityWithItsRelationsEagerOnce() {
 		answers.add("[{\"id\":7,\"name\":\"Cordoba\",\"countryCode\":\"ARG\",\"country\":{\"iso3\":\"ARG\",\"name\":\"Argentina\"}}]");
 		EntityManager em = em();

@@ -72,6 +72,12 @@ class SessionTest {
 		final List<String> asked = new ArrayList<>();
 		final List<JsonNode> data = new ArrayList<>();
 		final Deque<String> answers = new ArrayDeque<>();
+		Map<String, io.github.lambdaorm.gateway.jpa.core.domain.SourceCapabilities> capabilities = Map.of();
+
+		@Override
+		public Map<String, io.github.lambdaorm.gateway.jpa.core.domain.SourceCapabilities> capabilities() {
+			return capabilities;
+		}
 
 		@Override
 		public List<DomainEntity> entities() {
@@ -165,6 +171,20 @@ class SessionTest {
 
 	Session session() {
 		return SessionFactory.create(gateway, METADATA, List.of(Country.class, State.class, Order.class, Detail.class), Scope.none()).open();
+	}
+
+	@Test
+	void theCapabilitiesOfTheSourceOfAnEntity() {
+		var mongo = new io.github.lambdaorm.gateway.jpa.core.domain.SourceCapabilities("docs", "MongoDB", false, false, false, false);
+		var pg = new io.github.lambdaorm.gateway.jpa.core.domain.SourceCapabilities("main", "PostgreSQL", true, true, true, true);
+		gateway.capabilities = Map.of("Countries", mongo, "States", pg);
+		Session s = session();
+		assertEquals("Countries is on the source docs (MongoDB): it has no pessimistic locks", s.lockless(Country.class));
+		assertNull(s.lockless(State.class));
+		assertNull(s.lockless(Order.class));
+		var model = SessionFactory.create(gateway, METADATA, List.of(Country.class, State.class), Scope.none()).model();
+		assertEquals(List.of("Countries is on the source docs (MongoDB), without transactions: a commit that writes it in several statements is not atomic"),
+				SessionFactory.capabilityWarnings(model, gateway.capabilities));
 	}
 
 	@Test

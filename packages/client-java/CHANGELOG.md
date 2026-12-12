@@ -9,7 +9,9 @@
 - The WebSocket transport and the subscriptions lock with `ReentrantLock` instead of `synchronized`: a virtual thread
   waiting on one doesn't pin its carrier on Java 21.
 - `schema().entities(view)`: the entities of the domain of a view (gateway ≥ 9.5).
-- `Source` has the `mapping` of its entities (gateway ≥ 9.5; null before), with its constructor of two arguments.
+- `Source` has the `mapping` of its entities (gateway ≥ 9.5; null before), with its constructor of two arguments; and
+  its `capabilities` (transactions, locks, joins, sequences) and the `entities` the stage reads from it (gateway ≥ 9.6;
+  null before).
 - The jar has a stable name of module, `io.github.lambdaorm.gateway` (`Automatic-Module-Name`), not taken from the
   name of the file.
 

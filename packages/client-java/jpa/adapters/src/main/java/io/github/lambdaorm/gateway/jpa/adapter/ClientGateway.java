@@ -86,6 +86,23 @@ public final class ClientGateway implements Gateway {
 		});
 	}
 
+	/** What the source of each entity can do: {@code /sources} (gateway ≥ 9.6; before, nothing) */
+	@Override
+	public Map<String, io.github.lambdaorm.gateway.jpa.core.domain.SourceCapabilities> capabilities() {
+		return call(() -> {
+			Map<String, io.github.lambdaorm.gateway.jpa.core.domain.SourceCapabilities> out = new java.util.LinkedHashMap<>();
+			for (io.github.lambdaorm.gateway.Models.Source s : client.schema().sources()) {
+				io.github.lambdaorm.gateway.Models.Capabilities c = s.capabilities();
+				if (c == null || s.entities() == null) continue;
+				for (String entity : s.entities()) {
+					out.putIfAbsent(entity, new io.github.lambdaorm.gateway.jpa.core.domain.SourceCapabilities(s.name(), s.dialect(), c.transactions(), c.locks(),
+							c.joins(), c.sequences()));
+				}
+			}
+			return out;
+		});
+	}
+
 	@Override
 	public JsonNode query(String query, Map<String, ?> data, Scope scope) {
 		QueryOptions options = null;

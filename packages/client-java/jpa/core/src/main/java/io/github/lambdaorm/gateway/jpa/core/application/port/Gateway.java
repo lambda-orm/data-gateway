@@ -36,6 +36,16 @@ public interface Gateway {
 	}
 
 	/**
+	 * What the source of each entity can do (G5), for the stage of the connection. Empty when the gateway does not say
+	 * it (before 9.6).
+	 *
+	 * @return the capabilities of the source of each entity, by its name
+	 */
+	default Map<String, io.github.lambdaorm.gateway.jpa.core.domain.SourceCapabilities> capabilities() {
+		return Map.of();
+	}
+
+	/**
 	 * @param query a query of λORM
 	 * @param data its variables
 	 * @param scope its stage and view
