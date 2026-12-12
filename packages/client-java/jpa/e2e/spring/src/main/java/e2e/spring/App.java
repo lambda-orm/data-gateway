@@ -83,7 +83,7 @@ public class App {
 				List<Note> byCountry = notes.findAll(Sort.by("country.name", "title"));
 				check(byCountry.size() == 5, "a sort by a property of an optional relation");
 			} catch (RuntimeException e) {
-				// λORM joins its relations as an inner join: the notes without a country would be lost (L9)
+				// a gateway before 9.6: λORM joined its relations as an inner join, the notes without a country would be lost (L9)
 				check(String.valueOf(e.getMessage()).contains("L9"), "a sort by a property of an optional relation: not yet, it says why (L9 of λORM)");
 			}
 			try {

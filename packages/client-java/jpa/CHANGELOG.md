@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- A variable of a `LEFT JOIN` to one out of a condition that rejects nulls (an `ORDER BY`, a select, an `OR`, `IS
+  NULL`) is `optional(...)` of λORM, a `LEFT JOIN` there (L9, gateway ≥ 9.6), instead of an error: Spring Data's sort
+  by a property of an optional relation keeps the rows without it. A `LEFT JOIN` of a collection there, not yet.
 - `LIKE … ESCAPE` with a character other than `'\'` (or a parameter) is `like(value, pattern, escape)` of λORM (L7,
   gateway ≥ 9.6) instead of an error; `ESCAPE '\'` stays as before, the default of PostgreSQL and MySQL.
 - The commit writes the entities of a class together as far as their dependencies let (as Hibernate's

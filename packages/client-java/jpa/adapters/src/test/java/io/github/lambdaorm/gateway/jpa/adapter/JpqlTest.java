@@ -89,10 +89,10 @@ class JpqlTest {
 		// a LEFT JOIN where it gives the rows of an inner join (Spring Data writes them): a condition that rejects nulls
 		// joined by AND; out of there, L9
 		assertEquals("(p.line.product == l0)", factory.plan("SELECT s FROM Shipments s LEFT JOIN s.line l WHERE l.product = 'x'").filter());
-		assertTrue(assertThrows(PersistenceError.class, () -> factory.plan("SELECT s FROM Shipments s LEFT JOIN s.line l ORDER BY l.product"))
-			.getMessage().contains("L9"));
-		assertTrue(assertThrows(PersistenceError.class, () -> factory.plan("SELECT s FROM Shipments s LEFT JOIN s.line l WHERE l.product = 'x' OR s.seq = 1"))
-			.getMessage().contains("L9"));
+		// elsewhere, its values by optional(...) of λORM: a LEFT JOIN there (L9)
+		assertEquals("optional(p.line.product)", factory.plan("SELECT s FROM Shipments s LEFT JOIN s.line l ORDER BY l.product").sort());
+		assertEquals("((optional(p.line.product) == l0) || (p.seq == l1))",
+			factory.plan("SELECT s FROM Shipments s LEFT JOIN s.line l WHERE l.product = 'x' OR s.seq = 1").filter());
 		assertEquals(PersistenceError.Kind.ARGUMENT, assertThrows(PersistenceError.class, () -> factory.plan("SELECT c FROM Nothing c")).kind());
 		assertEquals(PersistenceError.Kind.ARGUMENT, assertThrows(PersistenceError.class, () -> factory.plan("SELECT c FROM Customers c WHERE c.nothing = 1")).kind());
 		assertEquals(PersistenceError.Kind.ARGUMENT, assertThrows(PersistenceError.class, () -> factory.plan("SELECT FROM WHERE")).kind());

@@ -139,7 +139,7 @@ final class JpqlPlanner {
 				}
 			}
 			if (j.variable() != null) {
-				// a LEFT JOIN: λORM joins as an inner join (L9 of the analysis), so its variable is only where both give the
+				// a LEFT JOIN: its values by optional(...) of λORM (a LEFT JOIN there, L9), but where an inner join gives the
 				// same rows (a condition that rejects nulls, the key of its relation)
 				Alias from = aliases.get(j.path().variable());
 				boolean outer = j.left() && !j.fetch() || from != null && from.outer();
@@ -182,8 +182,11 @@ final class JpqlPlanner {
 			Attribute id = fk != null ? fk : type.id();
 			return new Resolved(a.owner() + "." + via.from().get(0), id, id.value(), null, null, a.owner());
 		}
-		if (a.outer() && !joining && !rejectsNulls) {
-			throw unsupported(path + ": a variable of a LEFT JOIN out of a condition of WHERE that rejects nulls (joined by AND): λORM joins its relations as an inner join (L9 of the analysis)");
+		// a variable of a LEFT JOIN out of a condition of WHERE that rejects nulls: its value by optional(...) of λORM, a
+		// LEFT JOIN there (L9, gateway ≥ 9.6), when its relations are to one; of a collection, not yet
+		boolean optional = a.outer() && !joining && !rejectsNulls;
+		if (optional && (via == null || via.many() || via.link() != null || via.elements() != null)) {
+			throw unsupported(path + ": a variable of a LEFT JOIN of a collection out of a condition of WHERE that rejects nulls (joined by AND): λORM joins it as an inner join (L9 of the analysis)");
 		}
 		if (via != null && via.elements() != null) {
 			// a variable of a collection of values: the value, or a field of an embeddable one
@@ -216,7 +219,8 @@ final class JpqlPlanner {
 			}
 			if (found != null) {
 				if (end != fields.size() - 1) throw error(path + ": " + fields.get(end) + " is a value, it has no fields");
-				return new Resolved(partPrefix(type, prefix, found.name()) + "." + found.name(), found, found.value(), null, null, prefix);
+				String text = partPrefix(type, prefix, found.name()) + "." + found.name();
+				return new Resolved(optional ? "optional(" + text + ")" : text, found, found.value(), null, null, prefix);
 			}
 			Relation r = relation(type, fields.get(i));
 			if (r == null) throw error(path + ": " + type.entityName() + " has no attribute nor relation " + fields.get(i));
