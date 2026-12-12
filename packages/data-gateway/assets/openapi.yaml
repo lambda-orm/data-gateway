@@ -238,6 +238,59 @@ paths:
       tags:
       - query
       x-eov-operation-handler: controllers/QueryController
+  /call/{name}:
+    post:
+      operationId: call
+      description: >-
+        Calls a procedure or a function of a database the schema declares (domain.procedures, G3): in the source the
+        stage says (the rules of its sources, with procedure and action == 'call'), with the names of the mapping of
+        that source. Only what the schema declares: no SQL of the client. The credential needs the call permission.
+      parameters:
+      - name: name
+        in: path
+        required: true
+        description: the name of the procedure or function in the domain
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                parameters:
+                  type: object
+                  description: its parameters by their names in the domain (the out ones need not be given)
+                options:
+                  type: object
+                  description: stage and view
+        required: false
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  out:
+                    type: object
+                    description: its out and inout parameters
+                  rows:
+                    type: array
+                    description: the rows it answers, with the properties of the entity of its result
+                    items:
+                      type: object
+                  value:
+                    description: the value of a function
+          description: What it answered
+        "400":
+          description: A parameter it doesn't have, or a procedure not declared
+        "403":
+          description: The credential lacks the call permission
+        "501":
+          description: The source of the procedure has none (SQLite, MongoDB, an API)
+      tags:
+      - query
   /execute-queued:
     post:
       operationId: executeQueued

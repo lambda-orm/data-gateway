@@ -15,6 +15,8 @@ pub const DATA_PERMISSIONS: &[&str] = &[
     "stage.export",
     "stage.import",
     "transaction",
+    // the procedures and functions of the databases the schema declares (G3)
+    "call",
 ];
 
 /// The sections of a schema, to read and to write.

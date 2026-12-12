@@ -15,6 +15,7 @@ pub const METHODS: &[&str] = &[
     "query.execute",
     "query.executeQueued",
     "query.script",
+    "procedure.call",
     "query.plan",
     "query.metadata",
     "query.model",
@@ -88,6 +89,7 @@ pub async fn dispatch(
             Some(id) => schema.execute_in(ctx, id, p).await?,
             None => schema.execute(ctx, p).await?,
         },
+        "procedure.call" => schema.call(ctx, text(p, "name")?, p).await?,
         "query.script" => match p.get("transaction").and_then(Value::as_str) {
             Some(id) => schema.script_in(ctx, id, p).await?,
             None => schema.script(ctx, p).await?,

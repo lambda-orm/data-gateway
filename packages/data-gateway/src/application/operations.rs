@@ -387,6 +387,29 @@ impl ServedSchema {
         Ok(receiver)
     }
 
+    /// Calls a procedure or a function of a database the schema declares (G3, L10 of λORM), in the source its stage
+    /// says: `{ parameters: { name: value }, options: { stage, view } }` → `{ out, rows, value }`; needs call
+    pub async fn call(&self, ctx: &Ctx, name: &str, body: &Value) -> GatewayResult<Value> {
+        let r = self.resolve(ctx, body.get("options"))?;
+        r.require(ctx, "call")?;
+        let parameters = body
+            .get("parameters")
+            .cloned()
+            .unwrap_or(Value::Object(serde_json::Map::new()));
+        if !parameters.is_object() {
+            return Err(GatewayError::bad_request("parameters is an object: { name: value }"));
+        }
+        self.timed(async {
+            let called = r.orm.call(name, &parameters, &r.options).await?;
+            let mut out = json!({ "out": called.out, "rows": called.rows });
+            if let Some(value) = called.value {
+                out["value"] = value;
+            }
+            Ok(out)
+        })
+        .await
+    }
+
     /// A 3xpr script with access to orm: needs script, and scripts.enabled
     pub async fn script(&self, ctx: &Ctx, body: &Value) -> GatewayResult<Value> {
         let scripts = &self.settings.scripts;

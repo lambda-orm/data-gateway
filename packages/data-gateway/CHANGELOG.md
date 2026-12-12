@@ -6,6 +6,11 @@ All notable changes to this project will be documented in this file.
 
 ### Unreleased
 
+- The procedures and functions of the databases the schema declares (G3, L10 of λORM): `POST /call/{name}`
+  (`{ parameters, options }` → `{ out, rows, value }`) and `procedure.call` over WebSocket, with the action `call` of a
+  role (a new one: the others don't change), on the source the stage says, by the names of its mapping. A declared
+  function is also usable in a query, by its name. No SQL of the client: only what the schema declares.
+
 - The schema a client generates (G10, for the schema generation of JPA): the command `generate`
   (`POST /admin/workspaces/{schema}/commands/generate/preview` with `{ stage, view?, schema: { entities, mappings },
   action }`, then its run with the `previewId`) puts the entities in the domain of the `lambdaORM.yaml` and their

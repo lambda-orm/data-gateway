@@ -362,6 +362,11 @@ async fn schema_route(t: &Arc<HttpTransport>, req: &Req, schema: &Arc<ServedSche
             };
             answer_rows(req, schema.query_rows(&ctx, name, &b).await).await
         }
+        // a procedure or a function the schema declares (G3)
+        (Method::POST, ["call", name]) => match body() {
+            Ok(b) => answer(schema.call(&ctx, name, &b).await, beautiful),
+            Err(e) => error_response(&e),
+        },
         (Method::POST, ["script"]) => match body() {
             Ok(b) => match req.header(TRANSACTION_HEADER) {
                 Some(id) => answer(schema.script_in(&ctx, id, &b).await, beautiful),
