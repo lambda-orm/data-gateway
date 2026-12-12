@@ -209,6 +209,19 @@ public class Builder implements CriteriaBuilder {
 		return new Text<>(Long.class, r -> "COUNT(DISTINCT " + val(x, r) + ")");
 	}
 
+	/**
+	 * EXTRACT(field FROM temporal) of JPQL (3.2: {@code extract(TemporalField, …)})
+	 *
+	 * @param <N> the class of its value
+	 * @param field the field: YEAR, MONTH, DAY, HOUR, MINUTE, SECOND…
+	 * @param type the class of its value
+	 * @param temporal a date, a time or a timestamp
+	 * @return the expression
+	 */
+	public <N> Expression<N> extract(String field, Class<N> type, Expression<?> temporal) {
+		return new Text<>(type, r -> "EXTRACT(" + field + " FROM " + val(temporal, r) + ")");
+	}
+
 	// ---- subqueries (L1 of the analysis: those of λORM)
 
 	@Override

@@ -72,6 +72,7 @@ class JpqlTest {
 		assertEquals("{c0: iif((p.status == l1), l0, null)}", factory.plan("SELECT CASE c.status WHEN 'ACTIVE' THEN 'active' END FROM Customers c").map());
 		assertEquals("{c0: nullif(p.name, l0), c1: positionOf(l1, p.name, l2), c2: sqrt(p.version), c3: curTime()}",
 			factory.plan("SELECT NULLIF(c.name, 'x'), LOCATE('a', c.name, 2), SQRT(c.version), CURRENT_TIME FROM Customers c").map());
+		assertEquals("{c0: year(p.version)}", factory.plan("SELECT EXTRACT(YEAR FROM c.version) FROM Customers c").map());
 		QueryPlan dto = factory.plan("SELECT NEW java.util.AbstractMap.SimpleEntry(c.name, c.status) FROM Customers c");
 		assertEquals("java.util.AbstractMap.SimpleEntry", dto.constructor());
 	}

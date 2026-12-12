@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- `EXTRACT(YEAR | MONTH | DAY | HOUR | MINUTE | SECOND FROM …)` of JPQL and `extract` of Criteria (3.2), by the date
+  functions of λORM.
 - `lambdaorm.gateway.validation=lenient` leaves out a class with any problem against the domain (a column it doesn't
   have, a mapping not supported…), and those whose relations go to one left out, instead of failing the unit; using
   one fails with why. The Metamodel has them too (it is of the classes).

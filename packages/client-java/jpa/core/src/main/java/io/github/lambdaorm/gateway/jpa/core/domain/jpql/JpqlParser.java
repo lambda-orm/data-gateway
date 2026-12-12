@@ -576,6 +576,17 @@ public final class JpqlParser {
 			}
 			accept("FROM");
 		}
+		if (name.equals("EXTRACT") && peek(1).is("FROM")) {
+			// EXTRACT(YEAR FROM d): the function of its field (YEAR, MONTH, DAY, HOUR, MINUTE, SECOND; 3.2)
+			String field = next().text().toUpperCase(Locale.ROOT);
+			expect("FROM");
+			Expr of = condition();
+			expectOp(")");
+			if (!List.of("YEAR", "MONTH", "DAY", "HOUR", "MINUTE", "SECOND").contains(field)) {
+				return new Unsupported("EXTRACT(" + field + ")", "not supported by the provider yet (YEAR, MONTH, DAY, HOUR, MINUTE and SECOND are)");
+			}
+			return new Call(field, List.of(of), false);
+		}
 		if (name.equals("CAST") || name.equals("EXTRACT") || name.equals("TREAT") || name.equals("TYPE") || name.equals("KEY") || name.equals("VALUE")
 			|| name.equals("ENTRY") || name.equals("INDEX")) {
 			skipUntilClose();
