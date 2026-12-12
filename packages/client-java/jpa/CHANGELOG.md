@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- `orm.xml` (P12): `META-INF/orm.xml` of the unit and its `<mapping-file>` (also `PersistenceUnitInfo.getMappingFileNames`),
+  read as the annotations of the classes: what it declares of a class (entity, mapped-superclass, embeddable; its name,
+  table, id-class, inheritance, discriminator, access, listeners and callback methods) and of each attribute (id,
+  basic, version, transient, embedded, the relations with their join columns and tables, element collections, columns,
+  temporal, enumerated, order-by, map-key, attribute overrides) over its annotations; `metadata-complete` (and
+  `xml-mapping-metadata-complete`) instead of them. The classes it declares are of the unit (without `@Entity`); the
+  defaults of the unit: its access and its default listeners; its named queries.
 - The procedures and functions of a database the schema of λORM declares (P14; gateway ≥ 9.6, `domain.procedures`):
   `createStoredProcedureQuery(name[, resultClasses])` and `@NamedStoredProcedureQuery` by the name of the domain, its
   parameters by name or by position (`IN`, `OUT`, `INOUT`), `getOutputParameterValue`, its rows as entities of the

@@ -227,4 +227,28 @@ public final class NamedQueryRegistry {
 	public NamedProcedure procedure(String name) {
 		return procedures.get(name);
 	}
+
+	/**
+	 * The named queries of the orm.xml of the unit (P12): planned now; one of the name of an annotated one takes its place.
+	 *
+	 * @param xml the orm.xml, or null
+	 * @param sessions the factory of sessions: it plans them
+	 * @return this
+	 */
+	NamedQueryRegistry xml(OrmXml xml, SessionFactory sessions) {
+		if (xml == null) return this;
+		List<String> problems = new ArrayList<>();
+		for (OrmXml.Query q : xml.queries) {
+			try {
+				sessions.plan(q.query());
+			} catch (PersistenceError e) {
+				problems.add("orm.xml: named-query " + q.name() + ": " + e.getMessage());
+				continue;
+			}
+			LockModeType lock = q.lockMode() == null || q.lockMode().isBlank() ? null : LockModeType.valueOf(q.lockMode().trim());
+			byName.put(q.name(), new Named(q.name(), q.query(), Map.copyOf(q.hints()), lock == LockModeType.NONE ? null : lock, null));
+		}
+		if (!problems.isEmpty()) throw new PersistenceError(PersistenceError.Kind.MODEL, "the named queries:\n  " + String.join("\n  ", problems));
+		return this;
+	}
 }

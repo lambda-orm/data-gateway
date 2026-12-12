@@ -86,6 +86,18 @@ public final class JakartaAnnotations implements EntityMetadata {
 	}
 
 	private JakartaCallbacks callbacks = new JakartaCallbacks(null, Map.of());
+	/** the orm.xml of the unit, or null (P12) */
+	private OrmXml xml;
+
+	/**
+	 * @param xml the orm.xml of the unit, or null
+	 * @return this, reading it over the annotations
+	 */
+	JakartaAnnotations xml(OrmXml xml) {
+		this.xml = xml == null || xml.empty() ? null : xml;
+		callbacks.xml(this.xml);
+		return this;
+	}
 
 	/** @param classes the classes of the unit: its converters with {@code autoApply} apply to their type */
 	public JakartaAnnotations(Collection<Class<?>> classes) {
@@ -122,12 +134,12 @@ public final class JakartaAnnotations implements EntityMetadata {
 	@Override
 	public Map<io.github.lambdaorm.gateway.jpa.core.domain.Callback.Event, List<io.github.lambdaorm.gateway.jpa.core.domain.Callback>> callbacks(
 		Class<?> type) {
-		return callbacks.of(type);
+		return Meta.with(xml, () -> callbacks.of(type));
 	}
 
 	private JakartaAnnotations(Collection<Class<?>> classes, boolean converters) {
 		for (Class<?> c : classes) {
-			Converter converter = c.getAnnotation(Converter.class);
+			Converter converter = Meta.get(c, Converter.class);
 			if (converter == null || !converter.autoApply()) continue;
 			try {
 				autoApply.put(JakartaConverter.of(c).entityType(), c);
@@ -139,13 +151,17 @@ public final class JakartaAnnotations implements EntityMetadata {
 
 	@Override
 	public EntityDescriptor describe(Class<?> type) {
+		return Meta.with(xml, () -> describeIt(type));
+	}
+
+	private EntityDescriptor describeIt(Class<?> type) {
 		// a class of the unit that is not an entity (an embeddable, a converter, a mapped superclass, or another class a
 		// persistence.xml lists): not one of the model, as other providers take it
-		if (type.getAnnotation(Entity.class) == null) return null;
+		if (Meta.get(type, Entity.class) == null) return null;
 		List<String> problems = new ArrayList<>(this.problems);
-		Entity entity = type.getAnnotation(Entity.class);
+		Entity entity = Meta.get(type, Entity.class);
 		String name = entity == null ? null : entity.name().isEmpty() ? type.getSimpleName() : entity.name();
-		IdClass idClass = type.getAnnotation(IdClass.class);
+		IdClass idClass = Meta.get(type, IdClass.class);
 		Constructor<?> constructor = null;
 		try {
 			// the core reaches it by a private lookup (its package open to the core on the module path)
@@ -157,17 +173,17 @@ public final class JakartaAnnotations implements EntityMetadata {
 		String inheritance = null;
 		String column = null;
 		for (Class<?> c = type; c != null && c != Object.class; c = c.getSuperclass()) {
-			if (c.isAnnotationPresent(Inheritance.class)) {
-				String strategy = c.getAnnotation(Inheritance.class).strategy().name();
+			if (Meta.has(c, Inheritance.class)) {
+				String strategy = Meta.get(c, Inheritance.class).strategy().name();
 				// one strategy per hierarchy: the one of its root
 				if (inheritance != null && !inheritance.equals(strategy)) {
 					problems.add("@Inheritance(" + inheritance + ") in a hierarchy of " + strategy + " (" + c.getSimpleName() + "): one strategy per hierarchy");
 				}
 				inheritance = strategy;
 			}
-			if (column == null && c.isAnnotationPresent(DiscriminatorColumn.class)) column = c.getAnnotation(DiscriminatorColumn.class).name();
+			if (column == null && Meta.has(c, DiscriminatorColumn.class)) column = Meta.get(c, DiscriminatorColumn.class).name();
 		}
-		DiscriminatorValue value = type.getAnnotation(DiscriminatorValue.class);
+		DiscriminatorValue value = Meta.get(type, DiscriminatorValue.class);
 		return new EntityDescriptor(type, name, constructor, idClass == null ? null : idClass.value(), fields(type, problems, ""), problems, inheritance,
 			column == null || column.isEmpty() ? null : column, value == null ? null : value.value(), table(type));
 	}
@@ -189,7 +205,7 @@ public final class JakartaAnnotations implements EntityMetadata {
 			} else if (has(f, MapsId.class)) {
 				problems.add(at + "@MapsId is not supported yet: map the key of the relation as a field");
 			} else if (has(f, EmbeddedId.class) || has(f, Embedded.class)
-				|| f.getType().isAnnotationPresent(Embeddable.class)) {
+				|| Meta.has(f.getType(), Embeddable.class)) {
 				fields.add(FieldDescriptor.embedded(f, nameOf(f), has(f, EmbeddedId.class), fields(f.getType(), problems, in + f.getName() + "."),
 					overrides(f)));
 			} else {
@@ -225,7 +241,7 @@ public final class JakartaAnnotations implements EntityMetadata {
 			element = Object.class;
 		}
 		boolean eager = ec.fetch() == FetchType.EAGER;
-		if (element.isAnnotationPresent(Embeddable.class)) {
+		if (Meta.has(element, Embeddable.class)) {
 			return FieldDescriptor.elements(f, nameOf(f), element, eager, null, fields(element, problems, in + f.getName() + "."), overrides(f));
 		}
 		Map<String, String> overrides = new LinkedHashMap<>();
@@ -341,11 +357,11 @@ public final class JakartaAnnotations implements EntityMetadata {
 	}
 
 	private static <A extends java.lang.annotation.Annotation> A ann(JavaMember f, Class<A> annotation) {
-		return f.getAnnotation(annotation);
+		return Meta.get(f, annotation);
 	}
 
 	private static boolean has(JavaMember f, Class<? extends java.lang.annotation.Annotation> annotation) {
-		return f.isAnnotationPresent(annotation);
+		return Meta.has(f, annotation);
 	}
 
 	/**
@@ -355,9 +371,12 @@ public final class JakartaAnnotations implements EntityMetadata {
 	 */
 	static boolean propertyAccess(Class<?> type) {
 		for (Class<?> c = type; c != null && c != Object.class; c = c.getSuperclass()) {
-			jakarta.persistence.Access access = c.getAnnotation(jakarta.persistence.Access.class);
+			jakarta.persistence.Access access = Meta.get(c, jakarta.persistence.Access.class);
 			if (access != null) return access.value() == jakarta.persistence.AccessType.PROPERTY;
 		}
+		// the access of the unit its orm.xml says (persistence-unit-defaults), for a class it declares
+		OrmXml xml = Meta.xml();
+		if (xml != null && xml.access != null && Meta.declared(type) != null) return "PROPERTY".equalsIgnoreCase(xml.access);
 		List<Class<?>> chain = new ArrayList<>();
 		// the class and its managed superclasses: the state of one that is not an entity, a mapped superclass nor an
 		// embeddable is not persistent (§2.11.3)
@@ -368,10 +387,11 @@ public final class JakartaAnnotations implements EntityMetadata {
 			boolean onField = false;
 			boolean onGetter = false;
 			for (Field f : c.getDeclaredFields()) {
-				if (f.isAnnotationPresent(Id.class) || f.isAnnotationPresent(EmbeddedId.class)) onField = true;
+				if (Meta.has(f, Id.class) || Meta.has(f, EmbeddedId.class)) onField = true;
 			}
 			for (java.lang.reflect.Method m : c.getDeclaredMethods()) {
-				if (m.isAnnotationPresent(Id.class) || m.isAnnotationPresent(EmbeddedId.class)) onGetter = true;
+				String property = propertyName(m);
+				if (property != null && (Meta.get(m, property, Id.class) != null || Meta.get(m, property, EmbeddedId.class) != null)) onGetter = true;
 			}
 			// on both (ambiguous): the side with more annotations of mapping
 			if (onField && onGetter) return mappedCount(c.getDeclaredMethods()) > mappedCount(c.getDeclaredFields());
@@ -398,6 +418,12 @@ public final class JakartaAnnotations implements EntityMetadata {
 	}
 
 	private static boolean mapped(java.lang.reflect.AnnotatedElement e) {
+		if (e instanceof java.lang.reflect.Member m) {
+			OrmXml.Declared d = Meta.declared(m.getDeclaringClass());
+			String name = e instanceof java.lang.reflect.Method method ? propertyName(method) : m.getName();
+			if (d != null && name != null && d.attributes.containsKey(name)) return true;
+			if (d != null && Meta.complete(m.getDeclaringClass())) return false;
+		}
 		for (java.lang.annotation.Annotation a : e.getAnnotations()) {
 			if (a.annotationType().getPackageName().equals("jakarta.persistence")) return true;
 		}
@@ -424,7 +450,7 @@ public final class JakartaAnnotations implements EntityMetadata {
 	}
 
 	private static boolean managed(Class<?> c) {
-		return c.isAnnotationPresent(Entity.class) || c.isAnnotationPresent(MappedSuperclass.class) || c.isAnnotationPresent(Embeddable.class);
+		return Meta.has(c, Entity.class) || Meta.has(c, MappedSuperclass.class) || Meta.has(c, Embeddable.class);
 	}
 
 	/**
@@ -441,8 +467,8 @@ public final class JakartaAnnotations implements EntityMetadata {
 		List<JavaMember> members = new ArrayList<>();
 		for (java.lang.reflect.Method getter : c.getDeclaredMethods()) {
 			String name = propertyName(getter);
-			if (name == null || getter.isAnnotationPresent(Transient.class)) continue;
-			jakarta.persistence.Access access = getter.getAnnotation(jakarta.persistence.Access.class);
+			if (name == null || Meta.get(getter, name, Transient.class) != null) continue;
+			jakarta.persistence.Access access = Meta.get(getter, name, jakarta.persistence.Access.class);
 			boolean wanted = property || access != null && access.value() == jakarta.persistence.AccessType.PROPERTY;
 			if (!wanted || !seen.add(name)) continue;
 			members.add(JavaMember.property(name, getter, setterOf(c, name, getter.getReturnType()), fieldOf(c, name)));
@@ -450,7 +476,7 @@ public final class JakartaAnnotations implements EntityMetadata {
 		if (property) return members;
 		for (Field f : c.getDeclaredFields()) {
 			int m = f.getModifiers();
-			if (Modifier.isStatic(m) || Modifier.isTransient(m) || f.isSynthetic() || f.isAnnotationPresent(Transient.class) || seen.contains(f.getName())) continue;
+			if (Modifier.isStatic(m) || Modifier.isTransient(m) || f.isSynthetic() || Meta.has(f, Transient.class) || seen.contains(f.getName())) continue;
 			members.add(JavaMember.of(f));
 		}
 		return members;
@@ -534,22 +560,22 @@ public final class JakartaAnnotations implements EntityMetadata {
 
 	/** The table of an entity class: its {@code @Table}, its unique constraints, the key of the table of a subclass of JOINED */
 	private static io.github.lambdaorm.gateway.jpa.core.domain.TableMapping table(Class<?> type) {
-		Table t = type.getAnnotation(Table.class);
+		Table t = Meta.get(type, Table.class);
 		List<List<String>> unique = new ArrayList<>();
 		if (t != null) {
 			for (UniqueConstraint u : t.uniqueConstraints()) unique.add(List.of(u.columnNames()));
 		}
 		List<String> pk = new ArrayList<>();
-		PrimaryKeyJoinColumn one = type.getAnnotation(PrimaryKeyJoinColumn.class);
+		PrimaryKeyJoinColumn one = Meta.get(type, PrimaryKeyJoinColumn.class);
 		if (one != null) pk.add(one.name());
-		PrimaryKeyJoinColumns many = type.getAnnotation(PrimaryKeyJoinColumns.class);
+		PrimaryKeyJoinColumns many = Meta.get(type, PrimaryKeyJoinColumns.class);
 		if (many != null) {
 			for (PrimaryKeyJoinColumn c : many.value()) pk.add(c.name());
 		}
 		List<io.github.lambdaorm.gateway.jpa.core.domain.TableMapping.Secondary> secondaries = new ArrayList<>();
 		List<SecondaryTable> declared = new ArrayList<>();
-		if (type.getAnnotation(SecondaryTable.class) != null) declared.add(type.getAnnotation(SecondaryTable.class));
-		if (type.getAnnotation(SecondaryTables.class) != null) declared.addAll(List.of(type.getAnnotation(SecondaryTables.class).value()));
+		if (Meta.get(type, SecondaryTable.class) != null) declared.add(Meta.get(type, SecondaryTable.class));
+		if (Meta.get(type, SecondaryTables.class) != null) declared.addAll(List.of(Meta.get(type, SecondaryTables.class).value()));
 		for (SecondaryTable st : declared) {
 			List<String> keys = new ArrayList<>();
 			for (PrimaryKeyJoinColumn c : st.pkJoinColumns()) keys.add(c.name());
@@ -614,7 +640,7 @@ public final class JakartaAnnotations implements EntityMetadata {
 		List<SequenceGenerator> all = new ArrayList<>();
 		if (has(f, SequenceGenerator.class)) all.add(ann(f, SequenceGenerator.class));
 		for (Class<?> c = owner; c != null && c != Object.class; c = c.getSuperclass()) {
-			if (c.isAnnotationPresent(SequenceGenerator.class)) all.add(c.getAnnotation(SequenceGenerator.class));
+			if (Meta.has(c, SequenceGenerator.class)) all.add(Meta.get(c, SequenceGenerator.class));
 		}
 		for (SequenceGenerator g : all) {
 			if (generated.generator().isEmpty() || g.name().equals(generated.generator())) {
