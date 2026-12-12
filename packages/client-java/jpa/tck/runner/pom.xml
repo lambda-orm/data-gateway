@@ -132,7 +132,8 @@
             <jakarta.persistence.jdbc.password>cts1</jakarta.persistence.jdbc.password>
             <!-- key=value:… (the TCK splits them by ':'): the url by a variable, which has its ':' -->
             <jpa.provider.implementation.specific.properties>lambdaorm.gateway.url=${env.TCK_GATEWAY_URL}:lambdaorm.gateway.apiKey=${env.TCK_API_KEY}:lambdaorm.gateway.admin.url=${env.TCK_ADMIN_URL}:lambdaorm.gateway.admin.apiKey=${env.TCK_API_KEY}:lambdaorm.gateway.scripts.ifNotExists=false:lambdaorm.gateway.validation=lenient:lambdaorm.gateway.transactions=auto</jpa.provider.implementation.specific.properties>
-            <persistence.second.level.caching.supported>false</persistence.second.level.caching.supported>
+            <!-- as the TCK by default: its clearCache() also clears the EntityManager (our Cache keeps nothing) -->
+            <persistence.second.level.caching.supported>true</persistence.second.level.caching.supported>
             <db.supports.sequence>true</db.supports.sequence>
             <jdbc.db>postgresql</jdbc.db>
             <user.dir>/tmp</user.dir>
