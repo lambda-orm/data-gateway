@@ -12,7 +12,9 @@ import java.util.Set;
  * @param name its name in the domain of λORM: a property or a relation (for an embedded value: the prefix of its
  *     properties)
  * @param kind what it is
- * @param generation for an id: null (the application gives it), or the strategy that generates it: {@code IDENTITY},
+ * @param generation for a relation to one: {@link #DERIVED} when it is (a part of) the id of its entity ({@code @Id}
+ *     on it: a derived identity), else null; for an id: null (the application gives it), or the strategy that generates
+ *     it: {@code IDENTITY},
  *     {@code SEQUENCE}, {@code TABLE}, {@code AUTO} (the source; {@code AUTO} of a UUID, the provider), {@code UUID}
  *     (the provider)
  * @param value for a basic field: its value type (an enum by its ordinal, a converter)
@@ -40,6 +42,20 @@ import java.util.Set;
 public record FieldDescriptor(JavaMember field, String name, FieldKind kind, String generation, ValueType value, Class<?> target, boolean eager,
 	Set<Cascade> cascade, boolean orphanRemoval, List<FieldDescriptor> fields, Map<String, String> overrides, String mappedBy, String link,
 	String orderBy, String orderColumn, FieldMapping mapping, String mapKey, String mapKeyColumn, Set<String> mapKeyWrites) {
+	/** the generation of a relation to one that is (a part of) the id: a derived identity */
+	public static final String DERIVED = "DERIVED";
+
+	/** @return this relation to one, (a part of) the id of its entity ({@code @Id} on it: a derived identity) */
+	public FieldDescriptor derivedId() {
+		return new FieldDescriptor(field, name, kind, DERIVED, value, target, eager, cascade, orphanRemoval, fields, overrides, mappedBy, link, orderBy,
+			orderColumn, mapping, mapKey, mapKeyColumn, mapKeyWrites);
+	}
+
+	/** @return it is a relation to one that is (a part of) the id of its entity */
+	public boolean derived() {
+		return kind == FieldKind.ONE && DERIVED.equals(generation);
+	}
+
 	/** What a field is */
 	public enum FieldKind {
 		/** a part of the id: the id, or one of the fields of an {@code @IdClass} */

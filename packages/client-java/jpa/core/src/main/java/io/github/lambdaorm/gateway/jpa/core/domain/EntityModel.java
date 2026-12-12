@@ -6,8 +6,10 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * The entity classes of a persistence unit, checked against the domain of the gateway: an entity, a property or a
@@ -93,6 +95,15 @@ public final class EntityModel {
 			if (!removed) break;
 		}
 		for (EntityType type : model.byType.values()) relations(model, type, entities, errors);
+		// the derived identities: the id of the other entity
+		for (EntityType type : model.byType.values()) {
+			for (Attribute a : type.ids()) {
+				if (!(a instanceof DerivedAttribute d) || d.target() != null) continue;
+				EntityType target = model.byType.get(d.targetType());
+				String problem = target == null ? null : d.target(target);
+				if (problem != null) errors.add(problem);
+			}
+		}
 		for (EntityType type : model.byType.values()) {
 			for (Relation r : type.declared()) {
 				if (!r.many() && !r.mappedOne() || !r.ofEntities() || r.target() == null || r.manyToMany()) continue;
@@ -280,6 +291,7 @@ public final class EntityModel {
 		Attribute version = null;
 		int idFields = 0;
 		boolean embeddedId = false;
+		Set<String> derivedFrom = new LinkedHashSet<>();
 		Map<TableMapping.Secondary, List<String>> inSecondary = new LinkedHashMap<>();
 		for (FieldDescriptor f : d.fields()) {
 			String at = where + "." + f.field().getName();
@@ -331,7 +343,18 @@ public final class EntityModel {
 							embeddedId = true;
 						}
 					}
-					case ONE, MANY, MANY_TO_MANY, ELEMENTS -> {
+					case ONE -> {
+						// a relation of the id (a derived identity): its key, a part of the id (the relation is read after)
+						if (!f.derived()) continue;
+						DomainEntity.DomainRelation relation = domain.relations().get(f.name());
+						if (relation == null || relation.many() || relation.from().size() != relation.to().size()) continue;
+						for (int i = 0; i < relation.from().size(); i++) {
+							ids.add(new DerivedAttribute(relation.from().get(i), f.accessor(), f.target(), relation.to().get(i)));
+						}
+						derivedFrom.add(f.name());
+						idFields++;
+					}
+					case MANY, MANY_TO_MANY, ELEMENTS -> {
 						// after: the relations need the type
 					}
 				}
@@ -339,7 +362,8 @@ public final class EntityModel {
 				errors.add(at + ": " + e.getMessage());
 			}
 		}
-		EntityType.IdShape shape = shape(d, idFields, embeddedId, where, errors);
+		// the id of the entity of one relation, alone: its id (the class of its id is the one of that entity)
+		EntityType.IdShape shape = derivedFrom.size() == 1 && idFields == 1 ? EntityType.IdShape.DERIVED : shape(d, idFields, embeddedId, where, errors);
 		if (shape == null || errors.size() > before) return null;
 		ids = ordered(ids, domain, where, errors);
 		if (ids == null) return null;
@@ -351,7 +375,10 @@ public final class EntityModel {
 			for (Attribute a : ids) {
 				String field = a.root().field().getName();
 				Accessor in = idClass.field(field);
-				if (in == null || in.field().getType() != a.field().getType()) {
+				if (a instanceof DerivedAttribute && in != null) {
+					// its type: the one of the id of the other entity
+					idClassFields.put(field, in);
+				} else if (in == null || in.field().getType() != a.field().getType()) {
 					errors.add(where + ": the @IdClass " + d.idClass().getSimpleName() + " has no field " + field + " of type " + a.field().getType().getSimpleName());
 				} else {
 					idClassFields.put(field, in);

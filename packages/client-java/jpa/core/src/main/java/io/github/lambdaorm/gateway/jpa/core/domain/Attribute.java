@@ -7,7 +7,7 @@ import java.util.List;
  * A property of the domain of λORM and where its value is in an entity class: a basic field, or a field inside one or
  * more embedded values ({@code @Embedded}, {@code @EmbeddedId}): a path of fields from the entity.
  */
-public final class Attribute {
+public class Attribute {
 	private final String name;
 	private final List<Accessor> path;
 	private final List<Embeddable> holders;

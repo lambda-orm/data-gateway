@@ -11,6 +11,9 @@
   defaults of the unit: its access and its default listeners; its named queries and named calls of procedures
   (`named-stored-procedure-query`); its converters (`converter`, `auto-apply`) and `convert` of an attribute; its
   sequence and table generators (of the unit, a class or an attribute).
+- Derived identities: `@Id` on a `@ManyToOne` or `@OneToOne`, with an `@IdClass` whose field of the relation is the
+  id of the other entity, or alone (the id of the entity is the one of the other: its class too). `@MapsId` is not
+  supported yet.
 - `@Column(insertable, updatable)` and `@JoinColumn(insertable, updatable)`: an insert leaves the column to the source,
   an update writes the value read.
 - Criteria: the joins of a `Map` (`join(MapAttribute)`, `joinMap`; `value()`, not `key()` nor `entry()` yet) and the

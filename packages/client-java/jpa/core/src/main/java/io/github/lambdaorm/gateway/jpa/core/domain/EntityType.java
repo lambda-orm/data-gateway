@@ -26,7 +26,12 @@ public final class EntityType {
 		/** an embedded value: the class of the id is its class */
 		EMBEDDED,
 		/** several fields, and a class of the id with the same fields */
-		ID_CLASS
+		ID_CLASS,
+		/**
+		 * the id of the other entity of a relation to one ({@code @Id} on it, alone: a derived identity): the class of the
+		 * id is the one of the id of that entity
+		 */
+		DERIVED
 	}
 
 	/** Who generates the id */
@@ -157,6 +162,7 @@ public final class EntityType {
 			case SIMPLE -> ids.get(0).field().getType();
 			case EMBEDDED -> ids.get(0).root().field().getType();
 			case ID_CLASS -> idClass.type();
+			case DERIVED -> ((DerivedAttribute) ids.get(0)).target().idType();
 		};
 	}
 
@@ -196,10 +202,12 @@ public final class EntityType {
 		return switch (shape) {
 			case SIMPLE -> ids.get(0).get(entity);
 			case EMBEDDED -> ids.get(0).root().get(entity);
+			case DERIVED -> ((DerivedAttribute) ids.get(0)).idPart(entity);
 			case ID_CLASS -> {
 				Object id = null;
 				for (Attribute a : ids) {
-					Object v = a.get(entity);
+					// a relation of the id: the id of its entity
+					Object v = a instanceof DerivedAttribute d ? d.idPart(entity) : a.get(entity);
 					if (v == null) continue;
 					if (id == null) id = idClass.empty();
 					id = idClass.with(id, idClassFields.get(a.root().field().getName()), v);
@@ -236,13 +244,14 @@ public final class EntityType {
 			key.add(ids.get(0).value().normalize(id));
 			return key;
 		}
-		if (!idType().isInstance(id)) {
+		if (shape != IdShape.DERIVED && !idType().isInstance(id)) {
 			throw new PersistenceError(PersistenceError.Kind.ARGUMENT, "the id of " + name + " is a " + idType().getName() + ", not a " + id.getClass().getName());
 		}
 		for (Attribute a : ids) {
-			Object v = shape == IdShape.EMBEDDED ? a.getFrom(id, 1) : idClassFields.get(a.root().field().getName()).get(id);
+			Object v = shape == IdShape.DERIVED ? id : shape == IdShape.EMBEDDED ? a.getFrom(id, 1) : idClassFields.get(a.root().field().getName()).get(id);
 			if (v == null) throw new PersistenceError(PersistenceError.Kind.ARGUMENT, "the id of " + name + " has no " + a.name());
-			key.add(a.value().toJson(v));
+			// a relation of the id: its part of the id of the other entity
+			key.add(a instanceof DerivedAttribute d ? d.keyPart(v) : a.value().toJson(v));
 		}
 		return key;
 	}

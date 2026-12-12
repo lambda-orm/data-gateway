@@ -278,8 +278,10 @@ public final class JakartaAnnotations implements EntityMetadata {
 		if (manyToOne != null || oneToOne != null) {
 			Class<?> declared = manyToOne != null ? manyToOne.targetEntity() : oneToOne.targetEntity();
 			FetchType fetch = manyToOne != null ? manyToOne.fetch() : oneToOne.fetch();
-			return FieldDescriptor.relation(f, name, false, declared != void.class ? declared : f.getType(), fetch == FetchType.EAGER,
+			FieldDescriptor one = FieldDescriptor.relation(f, name, false, declared != void.class ? declared : f.getType(), fetch == FetchType.EAGER,
 				cascade(manyToOne != null ? manyToOne.cascade() : oneToOne.cascade()), oneToOne != null && oneToOne.orphanRemoval());
+			// @Id on it: a derived identity (the id of the other entity is a part of the id of this one)
+			return has(f, Id.class) ? one.derivedId() : one;
 		}
 		ValueType value = value(f, problems, at);
 		if (has(f, Version.class)) return FieldDescriptor.version(f, name, value);
