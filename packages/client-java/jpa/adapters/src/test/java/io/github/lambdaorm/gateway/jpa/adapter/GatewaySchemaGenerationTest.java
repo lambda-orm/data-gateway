@@ -37,6 +37,15 @@ class GatewaySchemaGenerationTest {
 	}
 
 	@Test
+	void theScriptsKeepIfNotExistsUnlessTheUnitSaysNot() {
+		String create = "CREATE TABLE IF NOT EXISTS SCHEMAGENSIMPLE (ID INTEGER NOT NULL)";
+		assertEquals(create, GatewaySchemaGeneration.script(create, true));
+		assertEquals("CREATE TABLE SCHEMAGENSIMPLE (ID INTEGER NOT NULL)", GatewaySchemaGeneration.script(create, false));
+		assertEquals("create unique index I ON T (a)", GatewaySchemaGeneration.script("create unique index if not exists I ON T (a)", false));
+		assertEquals("DROP TABLE IF EXISTS T", GatewaySchemaGeneration.script("DROP TABLE IF EXISTS T", false));
+	}
+
+	@Test
 	void theSchemaIsThePathOfTheUrl() {
 		assertEquals("tck", GatewaySchemaGeneration.schemaOf(Map.of(Bootstrap.URL, "http://gateway:9291/tck")));
 		assertEquals("", GatewaySchemaGeneration.schemaOf(Map.of(Bootstrap.URL, "http://gateway:9291")));

@@ -48,6 +48,12 @@ public final class GatewaySchemaGeneration {
 	public static final String ADMIN_TOKEN = "lambdaorm.gateway.admin.token";
 	public static final String ADMIN_USER = "lambdaorm.gateway.admin.user";
 	public static final String ADMIN_PASSWORD = "lambdaorm.gateway.admin.password";
+	/**
+	 * whether the scripts keep {@code IF NOT EXISTS} of the DDL of λORM ({@code CREATE TABLE IF NOT EXISTS …}); default
+	 * true, as λORM writes it; false: a script to create from scratch, {@code CREATE TABLE …}. What runs on the databases
+	 * doesn't change.
+	 */
+	public static final String SCRIPTS_IF_NOT_EXISTS = "lambdaorm.gateway.scripts.ifNotExists";
 	/** the route of the schema in the gateway (default: the path of {@code lambdaorm.gateway.url}) */
 	public static final String ADMIN_SCHEMA = "lambdaorm.gateway.admin.schema";
 
@@ -114,9 +120,11 @@ public final class GatewaySchemaGeneration {
 			admin.login(credential);
 			ObjectNode preview = admin.preview(schema, "generate", request);
 			if (!"none".equals(scripts)) {
-				if (scripts.equals("drop") || scripts.equals("drop-and-create")) write(properties.get(DROP_TARGET), DROP_TARGET, preview.path("drop"));
+				boolean ifNotExists = !"false".equalsIgnoreCase(String.valueOf(properties.get(SCRIPTS_IF_NOT_EXISTS)).trim());
+				if (scripts.equals("drop") || scripts.equals("drop-and-create"))
+					write(properties.get(DROP_TARGET), DROP_TARGET, preview.path("drop"), ifNotExists);
 				if (scripts.equals("create") || scripts.equals("drop-and-create"))
-					write(properties.get(CREATE_TARGET), CREATE_TARGET, preview.path("create"));
+					write(properties.get(CREATE_TARGET), CREATE_TARGET, preview.path("create"), ifNotExists);
 			}
 			if (!"none".equals(database)) {
 				AdminClient.Job job = admin.run(schema, "generate", Map.of("previewId", preview.path("previewId").asText()));
@@ -176,11 +184,20 @@ public final class GatewaySchemaGeneration {
 		return path == null ? "" : path.replaceAll("^/+|/+$", "");
 	}
 
+	/**
+	 * A sentence of the DDL as the script writes it: without {@code IF NOT EXISTS} after {@code CREATE TABLE} or {@code
+	 * CREATE [UNIQUE] INDEX} when the unit asks so ({@link #SCRIPTS_IF_NOT_EXISTS} false)
+	 */
+	static String script(String sentence, boolean ifNotExists) {
+		if (ifNotExists) return sentence;
+		return sentence.replaceFirst("(?i)^(\\s*CREATE\\s+(?:UNIQUE\\s+)?(?:TABLE|INDEX))\\s+IF\\s+NOT\\s+EXISTS\\b", "$1");
+	}
+
 	/** the sentences of a preview ([{ source, entity, sentence }]) as SQL, one by line, to a file or a Writer */
-	private static void write(Object target, String key, JsonNode sentences) {
+	private static void write(Object target, String key, JsonNode sentences, boolean ifNotExists) {
 		if (target == null) throw error("the scripts need " + key);
 		List<String> lines = new ArrayList<>();
-		for (JsonNode s : sentences) lines.add(s.path("sentence").asText() + ";");
+		for (JsonNode s : sentences) lines.add(script(s.path("sentence").asText(), ifNotExists) + ";");
 		String text = String.join(System.lineSeparator(), lines) + (lines.isEmpty() ? "" : System.lineSeparator());
 		try {
 			if (target instanceof Writer writer) {

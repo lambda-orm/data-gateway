@@ -9,7 +9,8 @@
   mappings to the sources of the stage and applies their DDL; the scripts (`create-target`, `drop-target`, a file or
   a `Writer`) get its SQL. A script as a source (`create-script-source`, `drop-script-source`,
   `sql-load-script-source`) is SQL of the client: an error. Without those properties nothing changes;
-  `lambdaorm.gateway.schemaTarget` still writes the `lambdaORM.yaml`.
+  `lambdaorm.gateway.schemaTarget` still writes the `lambdaORM.yaml`. `lambdaorm.gateway.scripts.ifNotExists=false` writes the scripts
+  without `IF NOT EXISTS` (`CREATE TABLE …`, a script to create from scratch); by default as λORM writes them.
 - A variable of a `LEFT JOIN` out of a condition that rejects nulls (an `ORDER BY`, a select, an `OR`, `IS NULL`) is
   its path when the relation has `join: left` in the schema of λORM (it joins it with `LEFT JOIN`, gateway ≥ 9.6);
   without it, the error says to declare it (L9). Spring Data's sort by a property of an optional relation needs it.
