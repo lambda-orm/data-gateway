@@ -359,7 +359,7 @@ final class PersistenceContext {
 			List<Managed> path = new ArrayList<>();
 			try {
 				for (Managed m : entities) visit(m, before, done, path, sorted);
-				return sorted;
+				return grouped(sorted, before);
 			} catch (Cycle cycle) {
 				if (deferred == null || !breakCycle(cycle.path, before, deferred)) {
 					throw new PersistenceError(PersistenceError.Kind.STATE, "the entities " + cycle.path.get(0).type
@@ -367,6 +367,55 @@ final class PersistenceContext {
 				}
 			}
 		}
+	}
+
+	/**
+	 * The same order, with the entities of a class together as far as their dependencies let (as Hibernate's
+	 * {@code order_inserts}): the writes in a row of a class go in one statement of the script (a bulkInsert, a delete by
+	 * their keys), not one per entity. Each entity still goes after those it depends on: among the ready ones, the next
+	 * is of the class of the last one while there is one, else the first ready one in the given order.
+	 *
+	 * @param sorted the entities in an order they can be written
+	 * @param before for each entity, those it is written after
+	 * @return them grouped by class
+	 */
+	static List<Managed> grouped(List<Managed> sorted, Map<Managed, Map<Managed, List<Relation>>> before) {
+		if (sorted.size() < 3) return sorted;
+		Map<Managed, Integer> rank = new IdentityHashMap<>();
+		Map<Managed, Integer> pending = new IdentityHashMap<>();
+		Map<Managed, List<Managed>> after = new IdentityHashMap<>();
+		for (int i = 0; i < sorted.size(); i++) {
+			Managed m = sorted.get(i);
+			rank.put(m, i);
+			Map<Managed, List<Relation>> deps = before.get(m);
+			pending.put(m, deps == null ? 0 : deps.size());
+			if (deps != null) for (Managed d : deps.keySet()) after.computeIfAbsent(d, k -> new ArrayList<>()).add(m);
+		}
+		Map<Object, java.util.ArrayDeque<Managed>> ready = new java.util.LinkedHashMap<>();
+		for (Managed m : sorted) if (pending.get(m) == 0) ready.computeIfAbsent(m.type, k -> new java.util.ArrayDeque<>()).add(m);
+		List<Managed> out = new ArrayList<>(sorted.size());
+		Object type = null;
+		while (out.size() < sorted.size()) {
+			java.util.ArrayDeque<Managed> queue = type == null ? null : ready.get(type);
+			if (queue == null || queue.isEmpty()) {
+				queue = null;
+				for (Map.Entry<Object, java.util.ArrayDeque<Managed>> e : ready.entrySet()) {
+					if (e.getValue().isEmpty()) continue;
+					if (queue == null || rank.get(e.getValue().peek()) < rank.get(queue.peek())) {
+						queue = e.getValue();
+						type = e.getKey();
+					}
+				}
+				// a dependency outside the given entities: the given order as it was
+				if (queue == null) return sorted;
+			}
+			Managed m = queue.poll();
+			out.add(m);
+			for (Managed a : after.getOrDefault(m, List.of())) {
+				if (pending.merge(a, -1, Integer::sum) == 0) ready.computeIfAbsent(a.type, k -> new java.util.ArrayDeque<>()).add(a);
+			}
+		}
+		return out;
 	}
 
 	/** Breaks a cycle at a relation to one (A after B because A keeps the key of B) whose key is not the id of A */

@@ -265,6 +265,46 @@ class SessionTest {
 	}
 
 	@Test
+	void theWritesOfAClassGoTogetherAndALoopRepeatsThem() {
+		gateway.answers.add("[[{\"iso3\":\"A1\"}, {\"iso3\":\"A2\"}, {\"iso3\":\"A3\"}], [{\"id\":1}, {\"id\":2}, {\"id\":3}]]");
+		Session s = session();
+		List<Country> countries = new ArrayList<>();
+		s.begin();
+		for (int i = 1; i <= 3; i++) {
+			Country c = new Country();
+			c.iso3 = "A" + i;
+			c.name = "Country " + i;
+			State state = new State();
+			state.name = "State " + i;
+			state.country = c;
+			c.states.add(state);
+			// persisted one after the other: a country, its state, the next country…
+			s.persist(c);
+			s.persist(state);
+			countries.add(c);
+		}
+		s.commit();
+		assertEquals("""
+			r0 = orm.execute("Countries.bulkInsert()", w0);
+			r1 = orm.execute("States.bulkInsert()", w1);
+			result = [r0, r1];
+			result""", gateway.asked.get(0));
+		assertEquals(3L, countries.get(2).states.get(0).id);
+
+		gateway.answers.add("[3]");
+		s.begin();
+		for (Country c : countries) c.name = c.name + "!";
+		s.commit();
+		assertEquals("""
+			r0 = 0;
+			for (x in w0) { n = orm.execute("Countries.update()", x); if (n == 0) { throw {status: 409, name: "OptimisticLockError", index: 0, row: r0}; } r0 = r0 + 1; }
+			result = [r0];
+			result""", gateway.asked.get(1));
+		assertEquals(3, gateway.data.get(1).path("w0").size());
+		assertEquals("Country 3!", gateway.data.get(1).path("w0").get(2).path("name").asText());
+	}
+
+	@Test
 	void anIdTheSourceGeneratesGoesToTheEntitiesThatReferenceIt() {
 		gateway.answers.add("[{\"id\":5}, {\"id\":50}]");
 		Session s = session();

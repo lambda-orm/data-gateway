@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- The commit writes the entities of a class together as far as their dependencies let (as Hibernate's
+  `order_inserts`), so they go in one `bulkInsert`; and three or more writes in a row of the same statement (the
+  updates and deletes of managed entities, the links…) go in a loop of the script, one statement in its text for all
+  of them: its length no longer grows with the rows (a commit of a few hundred updates passed the `scripts.maxLength`
+  of the gateway, 20 000 by default). An optimistic failure inside the loop names its entity. Found by the TPC-H lab
+  (T4).
 - The checks against the permissions of the credential at the start (P10, level 3), as warnings: an entity its role
   can only read (its `persist`, `merge` or `remove` would fail at the commit) or can't read, and, with
   `lambdaorm.gateway.view`, an entity the view doesn't have and a mapped property it hides (read as null, never

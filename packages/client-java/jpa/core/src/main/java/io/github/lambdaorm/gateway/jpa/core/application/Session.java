@@ -1157,7 +1157,12 @@ public final class Session {
 	 * do with its result once the commit is done.
 	 */
 	private record Op(String query, JsonNode data, Map<String, PersistenceContext.Reference> references, Managed entity,
-		java.util.function.Consumer<JsonNode> done, Managed of, boolean checked, List<Managed> batch, int expected) {
+		java.util.function.Consumer<JsonNode> done, Managed of, boolean checked, List<Managed> batch, int expected, List<Managed> each) {
+		Op(String query, JsonNode data, Map<String, PersistenceContext.Reference> references, Managed entity,
+			java.util.function.Consumer<JsonNode> done, Managed of, boolean checked, List<Managed> batch, int expected) {
+			this(query, data, references, entity, done, of, checked, batch, expected, null);
+		}
+
 		Op(String query, JsonNode data, Map<String, PersistenceContext.Reference> references, Managed entity,
 			java.util.function.Consumer<JsonNode> done) {
 			this(query, data, references, entity, done, null, false, null, 1);
@@ -1212,10 +1217,34 @@ public final class Session {
 					continue;
 				}
 			}
+			if (repeatable(op)) {
+				while (j < ops.size() && repeatable(ops.get(j)) && ops.get(j).query().equals(op.query()) && ops.get(j).checked() == op.checked()) j++;
+				if (j - i > 2) {
+					ArrayNode rows = Values.MAPPER.createArrayNode();
+					List<Managed> each = new ArrayList<>();
+					for (Op x : ops.subList(i, j)) {
+						rows.add(x.data() == null ? Values.object() : x.data());
+						each.add(x.of());
+					}
+					out.add(new Op(op.query(), rows, Map.of(), null, null, null, op.checked(), null, 1, each));
+					i = j;
+					continue;
+				}
+			}
 			out.add(op);
 			i++;
 		}
 		return out;
+	}
+
+	/**
+	 * A write that can go in a loop of the script with others of the same query (one statement in the text for all of
+	 * them, so its length doesn't grow with the rows): one that takes no id of the commit, gives nothing back to an entity
+	 * (not the write of a new one) and, when it is checked, expects one row
+	 */
+	private static boolean repeatable(Op op) {
+		return (op.entity() == null || op.entity().state != State.NEW) && op.references().isEmpty() && op.done() == null && op.batch() == null && op.each() == null && op.expected() == 1
+			&& (op.data() == null || op.data().isObject());
 	}
 
 	private static boolean bulkInsert(Op op) {
@@ -1330,6 +1359,16 @@ public final class Session {
 				script.append('w').append(i).append('.').append(reference.getKey()).append(" = ").append(k).append('.')
 					.append(reference.getValue().property()).append(";\n");
 			}
+			if (op.each() != null) {
+				// a loop: each row of w<i>, counted in r<i> (the row of a check that fails, in the error)
+				script.append('r').append(i).append(" = 0;\nfor (x in w").append(i).append(") { n = orm.execute(\"").append(op.query()).append("\", x);");
+				if (op.checked()) {
+					script.append(" if (n == 0) { throw {status: 409, name: \"OptimisticLockError\", index: ").append(i).append(", row: r").append(i).append("}; }");
+				}
+				script.append(" r").append(i).append(" = r").append(i).append(" + 1; }\n");
+				results.add("r" + i);
+				continue;
+			}
 			script.append('r').append(i).append(" = orm.execute(\"").append(op.query()).append("\", w").append(i).append(");\n");
 			if (op.checked()) {
 				script.append("if (r").append(i).append(op.expected() == 1 ? " == 0" : " != " + op.expected())
@@ -1350,7 +1389,12 @@ public final class Session {
 		} catch (PersistenceError e) {
 			if (!"OptimisticLockError".equals(e.name())) throw e;
 			java.util.regex.Matcher at = java.util.regex.Pattern.compile("\"index\"\\s*:\\s*(\\d+)").matcher(String.valueOf(e.getMessage()));
-			Managed of = at.find() && Integer.parseInt(at.group(1)) < ops.size() ? ops.get(Integer.parseInt(at.group(1))).of() : null;
+			Op failed = at.find() && Integer.parseInt(at.group(1)) < ops.size() ? ops.get(Integer.parseInt(at.group(1))) : null;
+			Managed of = failed == null ? null : failed.of();
+			if (failed != null && failed.each() != null) {
+				java.util.regex.Matcher row = java.util.regex.Pattern.compile("\"row\"\\s*:\\s*(\\d+)").matcher(String.valueOf(e.getMessage()));
+				of = row.find() && Integer.parseInt(row.group(1)) < failed.each().size() ? failed.each().get(Integer.parseInt(row.group(1))) : null;
+			}
 			throw new PersistenceError(Kind.OPTIMISTIC_LOCK, (of == null ? "an entity" : of.type.name() + " " + of.key())
 				+ " was changed or deleted by another transaction", 409, e).entity(of == null ? null : of.entity);
 		}
