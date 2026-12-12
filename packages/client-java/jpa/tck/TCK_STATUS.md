@@ -3,7 +3,7 @@
 The TCK of Jakarta Persistence 3.2.1 (Java SE, `RESOURCE_LOCAL`) on the provider of the λORM Data Gateway, by
 `jpa/tck/tck.sh`: a measure, not the criterion (§11 of the analysis). Excluded: the exclude list of the TCK.
 
-**1553 of 2130 pass (72%)**; 577 fail, 1 skipped, 3 excluded.
+**1557 of 2130 pass (73%)**; 573 fail, 1 skipped, 3 excluded.
 
 | Area | Passed | Failed | Skipped |
 | --- | ---: | ---: | ---: |
@@ -30,7 +30,7 @@ The TCK of Jakarta Persistence 3.2.1 (Java SE, `RESOURCE_LOCAL`) on the provider
 | `core.override` | 2 | 24 | 0 |
 | `core.persistenceUnitUtil` | 6 | 1 | 0 |
 | `core.persistenceUtil` | 1 | 0 | 0 |
-| `core.query` | 192 | 52 | 0 |
+| `core.query` | 196 | 48 | 0 |
 | `core.relationship` | 19 | 14 | 0 |
 | `core.types` | 23 | 29 | 0 |
 | `core.versioning` | 1 | 0 | 0 |
@@ -56,21 +56,19 @@ The TCK of Jakarta Persistence 3.2.1 (Java SE, `RESOURCE_LOCAL`) on the provider
 | 9 | the transaction was marked for rollback | `ee.jakarta.tck.persistence.jpa22.repeatable.namedstoredprocedurequery.Client#createStoredProcedureQueryStringTest` |
 | 8 | DIDTest failed | `ee.jakarta.tck.persistence.jpa22.repeatable.joincolumn.Client#didTest` |
 | 6 | Setup failed: | `ee.jakarta.tck.persistence.se.cache.xml.all.Client#containsTest` |
+| 5 | queryTest61 failed | `ee.jakarta.tck.persistence.core.query.language.Client2#queryTest61` |
 | 5 | test1 failed | `ee.jakarta.tck.persistence.jpa22.repeatable.attroverride.Client#test1` |
 | 5 | DTDTest failed | `ee.jakarta.tck.persistence.core.derivedid.ex4a.Client#DIDTest` |
 | 5 | RuntimeException: Expecting result list: [ListenerA, ListenerB, ListenerC]  , actual: [ListenerC, ListenerB] | `ee.jakarta.tck.persistence.core.callback.listeneroverride.Client#prePersistMultiCascadeTest` |
 | 5 | RuntimeException: Expecting result list: [ListenerA, ListenerB, ListenerC]  , actual: [ListenerB, ListenerC] | `ee.jakarta.tck.persistence.core.callback.listener.Client#prePersistMultiCascadeTest` |
 | 4 | the named queries: | `ee.jakarta.tck.persistence.core.override.entity.Client#testNoEntityAnnotation` |
 | 4 | test2 failed | `ee.jakarta.tck.persistence.jpa22.repeatable.attroverride.Client#test2` |
-| 3 | test_groupBy_1 failed | `ee.jakarta.tck.persistence.core.query.language.Client1#test_groupBy_1` |
 | 3 | queryTest10 failed | `ee.jakarta.tck.persistence.core.query.language.Client1#queryTest10` |
 | 3 | queryTest32 failed | `ee.jakarta.tck.persistence.core.query.language.Client1#queryTest32` |
 | 3 | queryTest34 failed | `ee.jakarta.tck.persistence.core.query.language.Client1#queryTest34` |
 | 3 | test_subquery_join failed | `ee.jakarta.tck.persistence.core.query.language.Client1#test_subquery_join` |
-| 3 | test_locateHavingClause failed | `ee.jakarta.tck.persistence.core.query.language.Client2#test_locateHavingClause` |
+| 3 | queryTest17 failed | `ee.jakarta.tck.persistence.core.query.language.Client2#queryTest17` |
 | 3 | queryTest71 failed | `ee.jakarta.tck.persistence.core.query.language.Client2#queryTest71` |
-| 3 | test_groupBy failed | `ee.jakarta.tck.persistence.core.query.language.Client2#test_groupBy` |
-| 3 | test_lengthHavingClause failed | `ee.jakarta.tck.persistence.core.query.language.Client2#test_lengthHavingClause` |
 | 3 | test_concatHavingClause failed | `ee.jakarta.tck.persistence.core.query.language.Client2#test_concatHavingClause` |
 | 3 | elementCollectionTest failed | `ee.jakarta.tck.persistence.core.annotations.mapkeyenumerated.Client#elementCollectionTest` |
 | 3 | test_leftouterjoin_MxM failed | `ee.jakarta.tck.persistence.core.criteriaapi.metamodelquery.Client3#test_leftouterjoin_MxM` |
@@ -91,6 +89,8 @@ The TCK of Jakarta Persistence 3.2.1 (Java SE, `RESOURCE_LOCAL`) on the provider
 | 2 | LongOperandResultTypeTests failed | `ee.jakarta.tck.persistence.core.criteriaapi.CriteriaQuery.Client5#LongOperandResultTypeTests` |
 | 2 | BigIntegerOperandResultTypeTests failed | `ee.jakarta.tck.persistence.core.criteriaapi.CriteriaQuery.Client5#BigIntegerOperandResultTypeTests` |
 | 2 | subqueries are not there yet: λORM has none (L1 of the analysis) | `ee.jakarta.tck.persistence.core.criteriaapi.CriteriaDelete.Client#subquery` |
+| 2 | wherePredicateArrayTest failed | `ee.jakarta.tck.persistence.core.criteriaapi.CriteriaDelete.Client#wherePredicateArrayTest` |
+| 2 | whereExpressionTest failed | `ee.jakarta.tck.persistence.core.criteriaapi.CriteriaDelete.Client#whereExpressionTest` |
 
 ## What blocks the association of the classes
 
