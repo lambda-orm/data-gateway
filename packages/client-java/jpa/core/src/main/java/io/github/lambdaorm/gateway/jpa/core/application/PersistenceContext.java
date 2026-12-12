@@ -7,6 +7,7 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.github.lambdaorm.gateway.jpa.core.domain.Attribute;
 import io.github.lambdaorm.gateway.jpa.core.domain.Cascade;
 import io.github.lambdaorm.gateway.jpa.core.domain.EntityType;
+import io.github.lambdaorm.gateway.jpa.core.domain.Lazy;
 import io.github.lambdaorm.gateway.jpa.core.domain.PersistenceError;
 import io.github.lambdaorm.gateway.jpa.core.domain.Relation;
 import io.github.lambdaorm.gateway.jpa.core.domain.Values;
@@ -242,7 +243,8 @@ final class PersistenceContext {
 				int position = 0;
 				// a Map by a column of keys of its own (@MapKeyColumn): the key of each child goes to its row
 				Map<Object, Object> keysOf = new IdentityHashMap<>();
-				if (r.mapKeyColumn() != null && r.get(p.entity) instanceof Map<?, ?> map) {
+				// (a Map not read has none: reading it here would read it again, to write before)
+				if (r.mapKeyColumn() != null && r.get(p.entity) instanceof Map<?, ?> map && !(map instanceof Lazy l && !l.initialized())) {
 					for (Map.Entry<?, ?> entry : map.entrySet()) {
 						if (entry.getValue() != null) keysOf.put(entry.getValue(), entry.getKey());
 					}
