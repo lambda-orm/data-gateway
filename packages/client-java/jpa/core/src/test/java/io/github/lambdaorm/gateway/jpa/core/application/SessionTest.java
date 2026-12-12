@@ -130,6 +130,13 @@ class SessionTest {
 			return answer();
 		}
 
+		@Override
+		public JsonNode call(String name, JsonNode parameters, Scope scope) {
+			asked.add("call " + name);
+			this.data.add(parameters);
+			return answer();
+		}
+
 		private JsonNode answer() {
 			String a = answers.isEmpty() ? "[]" : answers.removeFirst();
 			if (a.startsWith("!")) throw new PersistenceError(PersistenceError.Kind.GATEWAY, a.substring(1), 409, null);
@@ -238,6 +245,24 @@ class SessionTest {
 		assertEquals(List.of("begin", "script"), gateway.tx);
 		s.commit();
 		assertEquals(List.of("begin", "script", "commit"), gateway.tx);
+	}
+
+	@Test
+	void aCallOfAProcedureItsOutParametersAndItsRowsAsEntities() {
+		Session s = session();
+		gateway.answers.add("{\"out\":{\"count\":3},\"outList\":[null,3],\"rows\":[{\"iso3\":\"ARG\",\"name\":\"Argentina\"}]}");
+		Session.Called called = s.call("countriesOf", List.of("x"), Country.class);
+		assertEquals("call countriesOf", gateway.asked.get(gateway.asked.size() - 1));
+		assertEquals("[\"x\"]", gateway.data.get(gateway.data.size() - 1).toString());
+		assertEquals(3, called.out().get("count").asInt());
+		assertEquals(3, called.outList().get(1).asInt());
+		Country arg = (Country) called.results().get(0);
+		assertEquals("Argentina", arg.name);
+		// managed: the same instance a find gives
+		assertSame(arg, s.find(Country.class, "ARG"));
+		gateway.answers.add("{\"out\":{},\"rows\":[],\"value\":42}");
+		assertEquals(42, s.call("answer", Map.of("q", 1), null).value().asInt());
+		assertEquals("{\"q\":1}", gateway.data.get(gateway.data.size() - 1).toString());
 	}
 
 	@Test

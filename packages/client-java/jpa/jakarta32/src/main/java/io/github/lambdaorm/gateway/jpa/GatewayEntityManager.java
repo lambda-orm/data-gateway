@@ -509,7 +509,9 @@ public final class GatewayEntityManager implements EntityManager {
 	public StoredProcedureQuery createNamedStoredProcedureQuery(String name) {
 		return call(() -> {
 			check();
-			throw Unsupported.procedures();
+			NamedQueryRegistry.NamedProcedure named = factory.unit().named().procedure(name);
+			if (named == null) throw new IllegalArgumentException("no @NamedStoredProcedureQuery " + name);
+			return io.github.lambdaorm.gateway.jpa.adapter.GatewayStoredProcedureQuery.apply(new GatewayStoredProcedureQuery32(session, named.procedure(), named.resultClass()), named);
 		});
 	}
 
@@ -517,7 +519,8 @@ public final class GatewayEntityManager implements EntityManager {
 	public StoredProcedureQuery createStoredProcedureQuery(String procedureName) {
 		return call(() -> {
 			check();
-			throw Unsupported.procedures();
+			// the name of the procedure in the domain of λORM (domain.procedures)
+			return new GatewayStoredProcedureQuery32(session, procedureName, null);
 		});
 	}
 
@@ -525,7 +528,8 @@ public final class GatewayEntityManager implements EntityManager {
 	public StoredProcedureQuery createStoredProcedureQuery(String procedureName, Class<?>... resultClasses) {
 		return call(() -> {
 			check();
-			throw Unsupported.procedures();
+			// one result set: the entities of the first class
+			return new GatewayStoredProcedureQuery32(session, procedureName, resultClasses.length == 0 ? null : resultClasses[0]);
 		});
 	}
 

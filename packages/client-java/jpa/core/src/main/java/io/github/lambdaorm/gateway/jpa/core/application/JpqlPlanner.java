@@ -509,7 +509,15 @@ final class JpqlPlanner {
 				return new Text("(" + expr(args.get(0), null).text() + " ** " + expr(args.get(1), null).text() + ")", null, Double.class);
 			}
 			case "CAST" -> throw unsupported(name + " is not there yet in λORM (L7 of the analysis)");
-			case "FUNCTION" -> throw unsupported("FUNCTION: the functions of the database are the ones the schema declares (L10 of the analysis)");
+			case "FUNCTION" -> {
+				// a function of the database the schema of λORM declares (domain.procedures, L10): by its name there
+				if (args.isEmpty() || !(args.get(0) instanceof Jpql.Literal l) || !(l.value() instanceof String fn) || !fn.matches("[A-Za-z_][A-Za-z0-9_]*")) {
+					throw error("FUNCTION takes the name of a function the schema declares, then its arguments");
+				}
+				List<String> parts = new ArrayList<>();
+				for (Expr a : args.subList(1, args.size())) parts.add(expr(a, null).text());
+				return new Text(fn + "(" + String.join(", ", parts) + ")", null, Object.class);
+			}
 			default -> throw error(name + " is not a function of JPQL");
 		}
 	}

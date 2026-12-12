@@ -143,10 +143,10 @@ class CriteriaTest {
 	}
 
 	@Test
-	void whatIsNotThere() {
+	void aFunctionOfTheDatabaseTheSchemaDeclares() {
 		CriteriaQuery<MappingTest.Customer> q = cb.createQuery(MappingTest.Customer.class);
 		Root<MappingTest.Customer> c = q.from(MappingTest.Customer.class);
 		q.where(cb.equal(cb.function("ltree_depth", Integer.class, c.get("version")), 2));
-		assertThrows(io.github.lambdaorm.gateway.jpa.core.domain.PersistenceError.class, () -> jpql(q), "FUNCTION: the planner says what it needs");
+		assertEquals("(ltree_depth(p.version) == a0)", factory.plan(jpql(q)).filter());
 	}
 }

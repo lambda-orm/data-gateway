@@ -344,6 +344,59 @@ public final class Session {
 	}
 
 	/**
+	 * What a procedure or a function of the database answered (P14): its out parameters (by their names in the domain),
+	 * its rows (entities of the result class, or the rows as JSON), the value of a function.
+	 *
+	 * @param out the out and inout parameters
+	 * @param outList the same by position, one by parameter declared (null the in ones)
+	 * @param results the entities of its rows, or the rows
+	 * @param value the value of a function, or null
+	 */
+	public record Called(Map<String, JsonNode> out, List<JsonNode> outList, List<Object> results, JsonNode value) {
+	}
+
+	/**
+	 * Calls a procedure or a function of a database the schema declares (P14, G3): on its own connection of the gateway,
+	 * not in the transaction of the EntityManager (the changes not written yet are written first, in an interactive
+	 * transaction; with scripts they are not seen).
+	 *
+	 * @param name its name in the domain of λORM
+	 * @param parameters its parameters by their names (a Map), or a List in the order the schema declares them
+	 * @param resultClass the class of the entities of its rows, or null: the rows as JSON
+	 * @return what it answered
+	 */
+	public Called call(String name, Object parameters, Class<?> resultClass) {
+		check();
+		if (active && tx != null && !writing && pending()) flush();
+		JsonNode data;
+		if (parameters instanceof List<?> list) {
+			com.fasterxml.jackson.databind.node.ArrayNode array = Values.object().arrayNode();
+			for (Object v : list) array.add(Values.toJson(v, false));
+			data = array;
+		} else {
+			ObjectNode object = Values.object();
+			if (parameters instanceof Map<?, ?> map) map.forEach((k, v) -> object.set(String.valueOf(k), Values.toJson(v, false)));
+			data = object;
+		}
+		JsonNode answer;
+		try {
+			answer = gateway.call(name, data, scope);
+		} catch (PersistenceError e) {
+			if (active && !"timeout".equals(e.code())) rollbackOnly = true;
+			throw e;
+		}
+		Map<String, JsonNode> out = new LinkedHashMap<>();
+		answer.path("out").fields().forEachRemaining(e -> out.put(e.getKey(), e.getValue()));
+		List<Object> results = new ArrayList<>();
+		EntityType type = resultClass == null ? null : model.require(resultClass);
+		for (JsonNode row : answer.path("rows")) results.add(type == null ? row : load(type, row, false));
+		List<JsonNode> outList = new ArrayList<>();
+		answer.path("outList").forEach(outList::add);
+		JsonNode value = answer.get("value");
+		return new Called(out, outList, results, value == null || value.isNull() ? null : value);
+	}
+
+	/**
 	 * A read of the gateway: when it fails in a transaction, the transaction is marked for rollback (as the
 	 * specification says of a PersistenceException), unless it is a timeout
 	 */

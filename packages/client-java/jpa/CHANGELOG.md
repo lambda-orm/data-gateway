@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- The procedures and functions of a database the schema of λORM declares (P14; gateway ≥ 9.6, `domain.procedures`):
+  `createStoredProcedureQuery(name[, resultClasses])` and `@NamedStoredProcedureQuery` by the name of the domain, its
+  parameters by name or by position (`IN`, `OUT`, `INOUT`), `getOutputParameterValue`, its rows as entities of the
+  result class (one result set); `FUNCTION('name', …)` of JPQL and `cb.function` call a declared function in a query.
+  A call runs on its own connection of the gateway, not in the transaction of the `EntityManager`.
+  `resultSetMappings` (`@SqlResultSetMapping`) are not supported.
 - A Map by a column of keys of its own (`@MapKeyColumn`) of a `@OneToMany` by a foreign key: the key is a property of
   the child in the schema of λORM (a column its class has no field of), read with the child and written with it
   (`insertable`, `updatable`). Of a table of links or of values, and `@MapKeyJoinColumn`, still not. A `null` in a
