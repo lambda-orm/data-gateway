@@ -59,14 +59,60 @@ public final class EntityModel {
 					+ descriptor.name() + " (lambdaorm.gateway.validation is lenient)"));
 				continue;
 			}
-			EntityType type = parent != null ? readSub(descriptor, parent, entities, errors) : read(descriptor, entities, errors);
+			if (lenient && descriptor.type().getSuperclass() != null && model.unassociated.containsKey(descriptor.type().getSuperclass())) {
+				model.unassociated.put(descriptor.type(), new Unassociated(descriptor.name(), descriptor.type().getName() + " is not associated: its superclass is not"));
+				continue;
+			}
+			// lenient: a class with problems is left out with them, not an error of the unit
+			List<String> own = lenient ? new ArrayList<>() : errors;
+			EntityType type = parent != null ? readSub(descriptor, parent, entities, own) : read(descriptor, entities, own);
+			if (lenient && !own.isEmpty()) {
+				model.unassociated.put(descriptor.type(), new Unassociated(descriptor.name(), descriptor.type().getName() + " is not associated: "
+					+ String.join("; ", own) + " (lambdaorm.gateway.validation is lenient)"));
+				continue;
+			}
 			if (type != null) {
 				type.entityName(descriptor.name());
 				model.byType.put(descriptor.type(), type);
 			}
 		}
 		hierarchies(model, entities, errors);
+		// lenient: a class whose relations have problems (its target left out…) is left out too, until none has
+		while (lenient) {
+			boolean removed = false;
+			for (EntityType type : List.copyOf(model.byType.values())) {
+				List<String> own = new ArrayList<>();
+				relations(model, type, entities, own);
+				if (!own.isEmpty()) {
+					model.byType.remove(type.type());
+					model.unassociated.put(type.type(), new Unassociated(type.entityName(), type.type().getName() + " is not associated: "
+						+ String.join("; ", own) + " (lambdaorm.gateway.validation is lenient)"));
+					removed = true;
+				}
+			}
+			if (!removed) break;
+		}
+		for (EntityType type : model.byType.values()) relations(model, type, entities, errors);
 		for (EntityType type : model.byType.values()) {
+			for (Relation r : type.declared()) {
+				if (!r.many() && !r.mappedOne() || !r.ofEntities() || r.target() == null || r.manyToMany()) continue;
+				for (Relation back : r.target().relations()) {
+					if (!back.many() && !back.mappedOne() && back.targetType().isAssignableFrom(type.type()) && back.from().equals(r.to()) && back.to().equals(r.from())) {
+						r.inverse(back);
+					}
+				}
+			}
+		}
+		check(model, sorted, entities);
+		if (!errors.isEmpty()) {
+			throw new PersistenceError(PersistenceError.Kind.MODEL, "the entity classes are not the domain of the gateway:\n  " + String.join("\n  ", errors));
+		}
+		return model;
+	}
+
+	/** The relations of an entity class resolved on the model: their targets, keys, order, links; their problems */
+	private static void relations(EntityModel model, EntityType type, Map<String, DomainEntity> entities, List<String> errors) {
+		{
 			for (Relation r : type.declared()) {
 				if (!r.ofEntities()) continue;
 				EntityType target = model.byType.get(r.targetType());
@@ -90,21 +136,6 @@ public final class EntityModel {
 				}
 			}
 		}
-		for (EntityType type : model.byType.values()) {
-			for (Relation r : type.declared()) {
-				if (!r.many() && !r.mappedOne() || !r.ofEntities() || r.target() == null || r.manyToMany()) continue;
-				for (Relation back : r.target().relations()) {
-					if (!back.many() && !back.mappedOne() && back.targetType().isAssignableFrom(type.type()) && back.from().equals(r.to()) && back.to().equals(r.from())) {
-						r.inverse(back);
-					}
-				}
-			}
-		}
-		check(model, sorted, entities);
-		if (!errors.isEmpty()) {
-			throw new PersistenceError(PersistenceError.Kind.MODEL, "the entity classes are not the domain of the gateway:\n  " + String.join("\n  ", errors));
-		}
-		return model;
 	}
 
 	/**
@@ -196,6 +227,11 @@ public final class EntityModel {
 			if (t.type().getSimpleName().equals(entityName)) return t;
 		}
 		return null;
+	}
+
+	/** @return the entity classes left out (lenient), for the metamodel: it is of the classes, not of the domain */
+	public java.util.Set<Class<?>> unassociatedTypes() {
+		return java.util.Collections.unmodifiableSet(unassociated.keySet());
 	}
 
 	/**

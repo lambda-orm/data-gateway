@@ -27,6 +27,23 @@ class LenientValidationTest {
 		Long id;
 	}
 
+	/** in the domain, with a property it doesn't have */
+	@Entity(name = "Things")
+	public static class Odd {
+		@Id
+		Long id;
+		String nothing;
+	}
+
+	/** with a relation to the one left out */
+	@Entity(name = "Things")
+	public static class Holder {
+		@Id
+		Long id;
+		@jakarta.persistence.ManyToOne
+		Odd odd;
+	}
+
 	static final String DOMAIN = """
 		[{"name":"Things","primaryKey":["id"],"properties":[{"name":"id","type":"integer"}]}]
 		""";
@@ -60,6 +77,23 @@ class LenientValidationTest {
 		gateway.answers.add("[1]");
 		s.commit();
 		assertTrue(gateway.asked.get(0).contains("Things.insert()"), gateway.asked.toString());
+	}
+
+	@Test
+	void lenientLeavesOutAClassWithProblemsAndThoseThatReferToIt() {
+		MappingTest.Memory gateway = new MappingTest.Memory(DOMAIN);
+		List<Class<?>> classes = List.of(Odd.class, Holder.class);
+		SessionFactory factory = SessionFactory.create(gateway, new JakartaAnnotations(classes), classes, Scope.none(), true);
+		assertTrue(factory.entityModel().unassociatedTypes().containsAll(classes), factory.entityModel().unassociatedTypes().toString());
+		// the metamodel has them: it is of the classes
+		GatewayMetamodel metamodel = new GatewayMetamodel(factory.entityModel());
+		assertEquals("nothing", metamodel.entity(Odd.class).getAttribute("nothing").getName());
+		Session s = factory.open();
+		s.begin();
+		Odd o = new Odd();
+		o.id = 1L;
+		PersistenceError e = assertThrows(PersistenceError.class, () -> s.persist(o));
+		assertTrue(e.getMessage().contains("nothing"), e.getMessage());
 	}
 
 	@Test

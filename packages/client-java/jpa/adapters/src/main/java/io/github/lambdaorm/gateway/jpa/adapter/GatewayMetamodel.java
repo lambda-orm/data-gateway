@@ -59,6 +59,8 @@ public class GatewayMetamodel implements Metamodel {
 	 */
 	public GatewayMetamodel(EntityModel model) {
 		for (io.github.lambdaorm.gateway.jpa.core.domain.EntityType t : model.entities()) managed(t.type());
+		// the classes left out (lenient): the metamodel is of the classes, their use fails with why
+		for (Class<?> c : model.unassociatedTypes()) managed(c);
 		// the types of the attributes: an embeddable found there is a managed type too, resolved in its turn
 		Set<Managed<?>> resolved = new java.util.HashSet<>();
 		while (resolved.size() < types.size()) {

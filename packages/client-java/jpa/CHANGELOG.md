@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- `lambdaorm.gateway.validation=lenient` leaves out a class with any problem against the domain (a column it doesn't
+  have, a mapping not supported…), and those whose relations go to one left out, instead of failing the unit; using
+  one fails with why. The Metamodel has them too (it is of the classes).
 - Pessimistic locks (P6): `lock`, `find` and `refresh` with `PESSIMISTIC_READ`, `PESSIMISTIC_WRITE` or
   `PESSIMISTIC_FORCE_INCREMENT` lock the row in the interactive transaction (`lambdaorm.gateway.transactions` `auto`
   opens it, `interactive` has it; `script` says it needs one), by `lock(…)` of λORM (L6, gateway ≥ 9.6), checking its
