@@ -109,6 +109,17 @@ class JpqlTest {
 	}
 
 	@Test
+	void theOldSyntaxAndInnerJoins() {
+		// OBJECT(o) and IN(collection) v of EJB QL
+		assertEquals(factory.plan("SELECT s FROM Shipments s").filter(), factory.plan("SELECT OBJECT(s) FROM Shipments s").filter());
+		assertEquals("(p.productCategories.category.name == a0)", factory.plan("SELECT p FROM Products p, IN(p.categories) c WHERE c.name = :n").filter());
+		// an inner join whose variable the condition doesn't use: only the rows that have the relation
+		assertEquals("!isNull(p.orderId) && !isNull(p.lineNo)", factory.plan("SELECT s FROM Shipments s JOIN s.line l").filter());
+		assertTrue(factory.plan("SELECT p FROM Products p JOIN FETCH p.categories").filter().startsWith("exists(ProductCategories.filter("));
+		assertEquals(null, factory.plan("SELECT s FROM Shipments s LEFT JOIN s.line l").filter());
+	}
+
+	@Test
 	void whatLambdaOrmCantDoYetSaysWhy() {
 		assertEquals("Orders.filter(p => p.id == id && p.a == p1 && p.b == \":no\").map(p => {n: p.n})",
 			GatewayQuery.variables("Orders.filter(p => p.id == :id && p.a == ?1 && p.b == \":no\").map(p => {n: p.n})"));

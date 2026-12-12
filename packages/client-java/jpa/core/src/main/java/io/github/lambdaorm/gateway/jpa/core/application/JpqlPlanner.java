@@ -689,7 +689,9 @@ final class JpqlPlanner {
 		if (s.from().entity().contains(".")) {
 			// FROM c.orders o: the entity of the collection, with the keys of its owner (a correlated subquery)
 			List<String> parts = List.of(s.from().entity().split("\\."));
-			Resolved r = resolveCollection(new Path(parts.get(0), parts.subList(1, parts.size())));
+			Path fromPath = new Path(parts.get(0), parts.subList(1, parts.size()));
+			Resolved r = resolve(fromPath);
+			if (r == null || r.relation() == null) throw error(fromPath + " is not a relation");
 			Relation rel = r.relation();
 			if (rel.link() != null || rel.elements() != null || rel.target() == null) {
 				throw unsupported("a subquery FROM " + s.from().entity() + " (a collection of links or of values) is not there yet");
@@ -725,6 +727,26 @@ final class JpqlPlanner {
 		return text.toString();
 	}
 
+	/** Whether a node of JPQL (or one inside it) is a path of a variable */
+	private static boolean uses(Object node, String variable) {
+		if (node == null) return false;
+		if (node instanceof Path p) return p.variable().equals(variable);
+		if (node instanceof java.util.Collection<?> list) {
+			for (Object o : list) if (uses(o, variable)) return true;
+			return false;
+		}
+		if (node instanceof Record r) {
+			for (java.lang.reflect.RecordComponent c : r.getClass().getRecordComponents()) {
+				try {
+					if (uses(c.getAccessor().invoke(r), variable)) return true;
+				} catch (ReflectiveOperationException e) {
+					return true;
+				}
+			}
+		}
+		return false;
+	}
+
 	/** The path of a collection of an entity (a relation to many, a collection of values) */
 	private Resolved resolveCollection(Expr e) {
 		Resolved r = e instanceof Path p ? resolve(p) : null;
@@ -732,6 +754,34 @@ final class JpqlPlanner {
 			throw error(e + " is not a collection");
 		}
 		return r;
+	}
+
+	/**
+	 * An inner JOIN (also FETCH) of a relation of the root gives only the rows that have it: a relation to one, its key
+	 * not null; a collection, it has a row (a subquery of λORM)
+	 */
+	private String innerJoins(List<Jpql.Join> joins, Expr where) {
+		List<String> parts = new ArrayList<>();
+		for (Jpql.Join j : joins) {
+			if (j.left() || !j.path().variable().equals(rootVariable) || j.path().fields().size() != 1) continue;
+			// its variable in the condition: the navigation there already needs the relation
+			if (j.variable() != null && uses(where, j.variable())) continue;
+			Resolved r;
+			joining = true;
+			try {
+				r = resolve(j.path());
+			} finally {
+				joining = false;
+			}
+			if (r == null || r.relation() == null) continue;
+			Relation rel = r.relation();
+			if (rel.many() || rel.link() != null || rel.elements() != null || rel.mappedOne()) {
+				parts.add("exists(" + collection(r, null) + ")");
+			} else {
+				for (String f : rel.from()) parts.add("!isNull(" + r.owner() + "." + f + ")");
+			}
+		}
+		return parts.isEmpty() ? null : String.join(" && ", parts);
 	}
 
 	/**
@@ -801,6 +851,8 @@ final class JpqlPlanner {
 		EntityType root = from(s.from());
 		joins(s.joins());
 		String filter = s.where() == null ? null : where(s.where());
+		String inner = innerJoins(s.joins(), s.where());
+		if (inner != null) filter = filter == null ? inner : "(" + inner + " && " + filter + ")";
 		filter = withDiscriminator(root, filter);
 		// what it selects: the entity of FROM, or values
 		boolean entities = s.items().size() == 1 && s.items().get(0).expr() instanceof Path p && p.fields().isEmpty()

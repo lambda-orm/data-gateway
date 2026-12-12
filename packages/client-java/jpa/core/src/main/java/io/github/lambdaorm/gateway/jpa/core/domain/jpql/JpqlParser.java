@@ -234,6 +234,17 @@ public final class JpqlParser {
 		List<Join> joins = new ArrayList<>();
 		while (true) {
 			if (acceptOp(",")) {
+				// IN(c.orders) o: a collection member declaration, a JOIN of the collection
+				if (accept("IN")) {
+					expectOp("(");
+					Expr p = path();
+					expectOp(")");
+					accept("AS");
+					String variable = variable();
+					if (!(p instanceof Path path) || path.fields().isEmpty() || variable == null) throw error("IN(a collection) and its variable");
+					joins.add(new Join(false, false, path, variable));
+					continue;
+				}
 				throw new PersistenceError(PersistenceError.Kind.ARGUMENT, "JPQL: a second entity in FROM (a cross join) is not supported: use a JOIN of a relation: " + text);
 			}
 			Join j = join();
@@ -321,6 +332,14 @@ public final class JpqlParser {
 			} while (acceptOp(","));
 			expectOp(")");
 			return new Item(new New(type.toString(), List.copyOf(args)), null);
+		}
+		// OBJECT(o): the variable o (the syntax of EJB QL, still JPQL)
+		if (peek().is("OBJECT") && peek(1).op("(")) {
+			next();
+			next();
+			Expr o = path();
+			expectOp(")");
+			return new Item(o, null);
 		}
 		Expr e = additive();
 		String alias = null;
