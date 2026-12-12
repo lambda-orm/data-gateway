@@ -440,19 +440,21 @@ final class JpqlPlanner {
 				return new Text("curTime()", null, name.equals("LOCAL_TIME") ? java.time.LocalTime.class : java.sql.Time.class);
 			}
 			case "CASE_WHEN" -> {
-				// iif of λORM, nested from the ELSE (L17, gateway ≥ 9.6)
+				// when(condition, then, otherwise) of λORM, nested from the ELSE
 				Text first = expr(args.get(1), null);
 				String text = expr(args.get(args.size() - 1), first.type()).text();
 				for (int k = args.size() - 3; k >= 0; k -= 2) {
 					String value = k == 0 ? first.text() : expr(args.get(k + 1), first.type()).text();
-					text = "iif(" + condition(args.get(k)) + ", " + value + ", " + text + ")";
+					text = "when(" + condition(args.get(k)) + ", " + value + ", " + text + ")";
 				}
 				return new Text(text, first.type(), first.java());
 			}
 			case "NULLIF" -> {
 				if (args.size() != 2) throw error("NULLIF takes two arguments");
+				// NULLIF(a, b): when(a == b, null, a) of λORM
 				Text first = expr(args.get(0), null);
-				return new Text("nullif(" + first.text() + ", " + expr(args.get(1), first.type()).text() + ")", first.type(), first.java());
+				return new Text("when((" + first.text() + " == " + expr(args.get(1), first.type()).text() + "), null, " + first.text() + ")", first.type(),
+					first.java());
 			}
 			case "SQRT", "EXP", "LN", "SIGN", "FLOOR", "CEILING" -> {
 				String f = name.equals("CEILING") ? "ceil" : name.toLowerCase(Locale.ROOT);

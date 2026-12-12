@@ -67,10 +67,10 @@ class JpqlTest {
 		assertEquals("null | desc(p.name) | {c0: p.name, c1: nvl(p.addressCity, l0)} | null",
 			parts("SELECT c.name AS n, COALESCE(c.address.city, 'none') FROM Customers c ORDER BY n DESC"));
 		// CASE, NULLIF, LOCATE, the numeric ones and CURRENT_TIME by the functions of λORM (L17)
-		assertEquals("{c0: iif((p.status == l4), l0, iif((p.version > l3), l2, l1))}",
+		assertEquals("{c0: when((p.status == l4), l0, when((p.version > l3), l2, l1))}",
 			factory.plan("SELECT CASE WHEN c.status = 'ACTIVE' THEN 'active' WHEN c.version > 1 THEN 'old' ELSE 'other' END FROM Customers c").map());
-		assertEquals("{c0: iif((p.status == l1), l0, null)}", factory.plan("SELECT CASE c.status WHEN 'ACTIVE' THEN 'active' END FROM Customers c").map());
-		assertEquals("{c0: nullif(p.name, l0), c1: positionOf(l1, p.name, l2), c2: sqrt(p.version), c3: curTime()}",
+		assertEquals("{c0: when((p.status == l1), l0, null)}", factory.plan("SELECT CASE c.status WHEN 'ACTIVE' THEN 'active' END FROM Customers c").map());
+		assertEquals("{c0: when((p.name == l0), null, p.name), c1: positionOf(l1, p.name, l2), c2: sqrt(p.version), c3: curTime()}",
 			factory.plan("SELECT NULLIF(c.name, 'x'), LOCATE('a', c.name, 2), SQRT(c.version), CURRENT_TIME FROM Customers c").map());
 		assertEquals("{c0: year(p.version)}", factory.plan("SELECT EXTRACT(YEAR FROM c.version) FROM Customers c").map());
 		// GROUP BY without aggregates: a DISTINCT, its HAVING a condition of the rows (λORM groups by a map with aggregates)
