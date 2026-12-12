@@ -17,6 +17,8 @@
   literals are written as their value; the JDBC escapes of dates (`{d '…'}`, `{t '…'}`, `{ts '…'}`).
 - Criteria: a fetch of an attribute of the metamodel takes it as given; a number of a query as the class of its
   result (a sum of `Integer`: an `Integer`).
+- `@ElementCollection`: the generated key of its table doesn't take the name of a join column `ID`; on a schema with
+  a foreign key of the database too, the relation is the one of its `@CollectionTable(joinColumns)`.
 - Derived identities: `@Id` on a `@ManyToOne` or `@OneToOne`, with an `@IdClass` whose field of the relation is the
   id of the other entity, or alone (the id of the entity is the one of the other: its class too); `@MapsId` (the
   relation gives a part of the `@EmbeddedId`, or the `@Id`: copied from the id of its entity on persist).

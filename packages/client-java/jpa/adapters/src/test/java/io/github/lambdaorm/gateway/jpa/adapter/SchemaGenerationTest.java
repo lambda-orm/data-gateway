@@ -219,6 +219,25 @@ class SchemaGenerationTest {
 	static final List<Class<?>> CLASSES = List.of(Address.class, Country.class, State.class, Customer.class, Card.class, Visit.class, LineId.class,
 		OrderLine.class, Shipment.class, Product.class, Tag.class, Vehicle.class, Car.class, Animal.class, Dog.class, Puppy.class);
 
+	/** a collection of values whose join column is named ID */
+	@Entity(name = "Phoned")
+	public static class Phoned {
+		@Id
+		String code;
+		@ElementCollection
+		@CollectionTable(name = "PHONES", joinColumns = @JoinColumn(name = "ID"))
+		List<String> phones;
+	}
+
+	@Test
+	void theKeyOfACollectionTableIsNotItsJoinColumn() {
+		var g = SchemaGeneration.generate(List.of(Phoned.class), "default");
+		assertTrue(g.notes().isEmpty(), String.join("\n", g.notes()));
+		String yaml = g.yaml();
+		assertTrue(yaml.contains("element_id"), yaml);
+		assertTrue(yaml.contains("mapping: ID"), yaml);
+	}
+
 	@Test
 	void whatItGeneratesAssociatesWithTheClasses() {
 		SchemaGenerator.Generated g = SchemaGeneration.generate(CLASSES, "default");

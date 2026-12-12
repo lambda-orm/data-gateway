@@ -326,6 +326,12 @@ public final class MappingResolver {
 		FieldDescriptor out = f;
 		if (mine == null || !mine.many() || !mine.entity().equals(child)) {
 			List<DomainRelation> lists = e.relations().values().stream().filter(r -> r.many() && r.entity().equals(child)).toList();
+			if (lists.size() > 1 && !f.mapping().joinColumns().isEmpty()) {
+				// several (a foreign key of the database too): the one by the join columns of its @CollectionTable
+				List<String> keys = new ArrayList<>();
+				for (String column : f.mapping().joinColumns()) keys.add(propertyOf(domain.get(child), column, null));
+				lists = lists.stream().filter(r -> r.to().equals(keys)).toList();
+			}
 			if (lists.size() == 1) out = out.named(lists.get(0).name());
 		}
 		DomainEntity c = domain.get(child);
