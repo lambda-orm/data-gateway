@@ -497,6 +497,21 @@ pide por bloques), `FOR UPDATE` (§7.4).
 | `create-database-schemas` | Se ignora (los esquemas de la base son de λORM) |
 | `generateSchema(…)` del `PersistenceProvider` | El mismo camino, sin crear la fábrica |
 
+**Decidido (2026-12-12)** (P1c, G10): `create-source=metadata` (el default) **genera el esquema desde las anotaciones y
+lo sube a la gateway**, solo con el **rol dueño del esquema** (`<esquema>.default.owner`; la gateway lo exige, no solo
+el proveedor):
+
+- El proveedor genera el dominio y el mapping de sus clases (P1b) y los manda a la gateway con **el `stage` y la
+  `view`** de la unidad.
+- La gateway **crea (o reemplaza) las entidades en el dominio** y **sus mappings en el mapping de cada fuente del
+  stage** (las fuentes afectadas), guarda el `lambdaORM.yaml` y aplica el DDL de ese stage: `create` → `push`,
+  `drop` → `drop` de esas entidades, `drop-and-create` → los dos. Con `scripts.action`, da el SQL del preview sin
+  aplicar nada ni guardar el yaml.
+- Otro rol: error de autorización, aunque tenga `config.write` y `ddl`.
+- **Se suma, no cambia lo existente**: una ruta nueva de la gateway; `generateSchema` con `lambdaorm.gateway.schemaTarget`,
+  los comandos `push`/`drop` y las rutas de hoy quedan como están; sin las propiedades de `schema-generation`, nada
+  cambia.
+
 4. **`SchemaManager` (3.2)** (P16; hoy lanza `UnsupportedOperationException`), con la credencial de management:
    `create` → `push` (`ddl`); `drop` → `drop` (`destructive`); `validate` → los niveles 1 y 2 de §3.4 más la
    diferencia de `fetch` de la gateway entre el esquema y la base (`SchemaValidationException`); `truncate` → borrar
@@ -824,7 +839,8 @@ P19). **Fase**: la de §13; **Deuda**: en [`CLIENT_JAVA_JPA_TECHNICAL_DEBT.md`](
 | L12 | λORM (lambdaorm-rust) | Una propiedad `version` en el esquema, verificada por λORM | — | Deuda |
 | P1a | Proveedor | Asociar las clases por el mapping (`@Table`, `@Column`), además de por el dominio (migrar proyectos JPA existentes) | G4 | **Hecho** (fase 3: `MappingResolver`; e2e: las clases de `gen` sobre el esquema `intro`, de otros nombres) |
 | P1b | Proveedor | Generar el `lambdaORM.yaml` desde las anotaciones, revisable (Maven o `dgw`) | P2 | **Hecho** (fase 3: `SchemaGeneration` con su `main` y `generateSchema`; el goal de Maven y `dgw` cuando hagan falta; `@MappedSuperclass` se aplana, sin `extends`) |
-| P1c | Proveedor | `database.action` / `scripts.action` con una credencial de management (`domain.write`, `infrastructure.write`, `ddl`, `destructive`) | P1b | Deuda |
+| P1c | Proveedor | `database.action` / `scripts.action`: el esquema de las anotaciones subido a la gateway con el `stage` y la `view`, solo con el rol dueño (decidido 2026-12-12) | P1b, G10 | Deuda |
+| G10 | Gateway | Recibir entidades del dominio y sus mappings, ponerlos en el dominio y en el mapping de cada fuente del stage, y aplicar su DDL (`push`/`drop`) o dar su SQL; solo el rol dueño del esquema | — | Deuda |
 | P2 | Proveedor | Mapeo (§3.2): generación de ids, claves compuestas, embebidos aplanados (records en 3.2), converters y enums, element collections, many-to-many sobre `intermediate`, colecciones ordenadas, herencia `SINGLE_TABLE` y `JOINED`, acceso por propiedad; `@Lob byte[]` en la fase 4 | L8 (byte[]) | **Hecho** (fase 1; `@MapsId`, deuda; el acceso por propiedad, hecho en la fase 3 por el TCK) |
 | P3 | Proveedor | Metamodel compartido en `adapters` (Spring Data lo usa: tipo del id, versión), la interfaz `Metamodel` por versión, completar las `@StaticMetamodel` | P2 | **Hecho** (fase 1) |
 | P3b | Proveedor | `dgw build --jpa` genera también el metamodelo estático (`Order_`) | P3 | Deuda |
