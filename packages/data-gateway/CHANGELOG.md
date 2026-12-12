@@ -6,6 +6,14 @@ All notable changes to this project will be documented in this file.
 
 ### Unreleased
 
+- The schema a client generates (G10, for the schema generation of JPA): the command `generate`
+  (`POST /admin/workspaces/{schema}/commands/generate/preview` with `{ stage, view?, schema: { entities, mappings },
+  action }`, then its run with the `previewId`) puts the entities in the domain of the `lambdaORM.yaml` and their
+  mappings in the mapping of each source of the stage, and applies their DDL there (`create` push, `drop`,
+  `drop-and-create`); its preview gives the diff and the SQL (`create`, `drop`: the whole DDL of the entities; `push`,
+  `dropExisting`: what running it does). `action: none` only shows. Only the owner role of the schema
+  (`<schema>.default.owner`) runs it. A command added: the others don't change.
+
 - Interactive transactions (G1): with `transactions: { enabled: true }` (off by default; `idleTimeout` 30s,
   `maxLifetime` 5m, `maxPerCredential` 5, `maxTotal` 100) and the action `transaction` of a role, `POST /transactions`
   (`{ stage?, view? }` → `{ id, stage, view, expiresAt }`) opens one; `execute` and `script` run in it with the header
