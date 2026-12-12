@@ -216,10 +216,11 @@ public final class JakartaAnnotations implements EntityMetadata {
 					join == null || join.name().isEmpty() ? null : join.name()));
 			} else if (has(f, ElementCollection.class)) {
 				fields.add(elements(f, problems, at, in));
-			} else if (has(f, MapsId.class)) {
-				problems.add(at + "@MapsId is not supported yet: map the key of the relation as a field");
+			} else if (has(f, MapsId.class) && (has(f, ManyToOne.class) || has(f, OneToOne.class))) {
+				// the relation gives (a part of) the id: the attribute of the embedded id, or the whole id
+				fields.add(describe(f, problems, at).mapsId(ann(f, MapsId.class).value()));
 			} else if (has(f, EmbeddedId.class) || has(f, Embedded.class)
-				|| Meta.has(f.getType(), Embeddable.class)) {
+				|| Meta.has(f.getType(), Embeddable.class) || !in.isEmpty() && idClassOf(f)) {
 				fields.add(FieldDescriptor.embedded(f, nameOf(f), has(f, EmbeddedId.class), fields(f.getType(), problems, in + f.getName() + "."),
 					overrides(f)));
 			} else {
@@ -243,6 +244,21 @@ public final class JakartaAnnotations implements EntityMetadata {
 			ordered.add(d.ordered(orderBy == null ? null : orderBy.value(), column));
 		}
 		return ordered;
+	}
+
+	/**
+	 * A field of an embeddable whose class is the class of the id of another entity (not an embeddable): the part of an
+	 * embedded id a relation gives ({@code @MapsId}), an embedded value of its fields
+	 */
+	private boolean idClassOf(JavaMember f) {
+		Class<?> type = f.getType();
+		if (type.isPrimitive() || type.isEnum() || type.isArray() || type.getName().startsWith("java") || has(f, Convert.class) || autoApply.containsKey(type)) {
+			return false;
+		}
+		for (Class<?> c : classes) {
+			if (Meta.has(c, IdClass.class) && Meta.get(c, IdClass.class).value() == type) return true;
+		}
+		return false;
 	}
 
 	/** A collection of values: basic ones (with the value type of the field), or of an embeddable class */

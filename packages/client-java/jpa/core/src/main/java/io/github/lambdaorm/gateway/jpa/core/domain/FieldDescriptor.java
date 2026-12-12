@@ -51,6 +51,23 @@ public record FieldDescriptor(JavaMember field, String name, FieldKind kind, Str
 			orderColumn, mapping, mapKey, mapKeyColumn, mapKeyWrites);
 	}
 
+	/** the generation of a relation to one that gives (a part of) the id ({@code @MapsId}): this, and the attribute */
+	public static final String MAPS_ID = "MAPS_ID:";
+
+	/**
+	 * @param attribute the attribute of the embedded id it gives ({@code @MapsId(value)}), or empty: the whole id
+	 * @return this relation to one, the one that gives (a part of) the id
+	 */
+	public FieldDescriptor mapsId(String attribute) {
+		return new FieldDescriptor(field, name, kind, MAPS_ID + attribute, value, target, eager, cascade, orphanRemoval, fields, overrides, mappedBy, link,
+			orderBy, orderColumn, mapping, mapKey, mapKeyColumn, mapKeyWrites);
+	}
+
+	/** @return for a relation that gives (a part of) the id ({@code @MapsId}): the attribute of the embedded id, or empty (the whole id); else null */
+	public String mapsId() {
+		return kind == FieldKind.ONE && generation != null && generation.startsWith(MAPS_ID) ? generation.substring(MAPS_ID.length()) : null;
+	}
+
 	/** @return it is a relation to one that is (a part of) the id of its entity */
 	public boolean derived() {
 		return kind == FieldKind.ONE && DERIVED.equals(generation);

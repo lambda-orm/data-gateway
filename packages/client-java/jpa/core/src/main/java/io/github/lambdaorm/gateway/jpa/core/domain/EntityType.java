@@ -270,12 +270,33 @@ public final class EntityType {
 		return key;
 	}
 
+	/** The parts of the id a relation gives ({@code @MapsId}): the attribute, and the key of the relation it takes */
+	private final List<Attribute[]> mapsIds = new ArrayList<>();
+
+	/** @return the parts of the id a relation gives ({@code @MapsId}): {id attribute, its derived attribute} */
+	List<Attribute[]> mapsIds() {
+		return mapsIds;
+	}
+
+	/**
+	 * The parts of the id a relation gives ({@code @MapsId}): the id of the other entity, copied (when it has one).
+	 *
+	 * @param entity the entity
+	 */
+	public void mapIds(Object entity) {
+		for (Attribute[] pair : mapsIds) {
+			Object v = pair[1].get(entity);
+			if (v != null) pair[0].setValue(entity, v);
+		}
+	}
+
 	/**
 	 * Gives a new entity the id the provider generates (a UUID), when it has none.
 	 *
 	 * @param entity the entity
 	 */
 	public void generate(Object entity) {
+		mapIds(entity);
 		if (generation != Generation.UUID) return;
 		Attribute a = ids.get(0);
 		if (a.get(entity) != null) return;

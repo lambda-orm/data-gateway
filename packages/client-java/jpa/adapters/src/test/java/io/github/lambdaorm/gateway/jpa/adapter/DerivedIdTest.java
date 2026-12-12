@@ -7,10 +7,13 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import io.github.lambdaorm.gateway.jpa.core.application.Session;
 import io.github.lambdaorm.gateway.jpa.core.application.SessionFactory;
 import io.github.lambdaorm.gateway.jpa.core.domain.Scope;
+import jakarta.persistence.Embeddable;
+import jakarta.persistence.EmbeddedId;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.IdClass;
 import jakarta.persistence.ManyToOne;
+import jakarta.persistence.MapsId;
 import jakarta.persistence.OneToOne;
 import java.util.List;
 import java.util.Objects;
@@ -74,19 +77,47 @@ class DerivedIdTest {
 		String doctor;
 	}
 
+	/** the embedded id: a part the relation gives */
+	@Embeddable
+	public static class ChildId {
+		String name;
+		long empPK;
+
+		@Override
+		public boolean equals(Object o) {
+			return o instanceof ChildId c && Objects.equals(c.name, name) && c.empPK == empPK;
+		}
+
+		@Override
+		public int hashCode() {
+			return Objects.hash(name, empPK);
+		}
+	}
+
+	@Entity(name = "Children")
+	public static class Child {
+		@EmbeddedId
+		ChildId id;
+		@MapsId("empPK")
+		@ManyToOne
+		Employee emp;
+	}
+
 	static final String DOMAIN = """
 		[{"name":"Employees","primaryKey":["id"],"properties":[{"name":"id","type":"integer"},{"name":"name"}]},
 		 {"name":"Dependents","primaryKey":["name","empId"],"properties":[{"name":"name"},{"name":"empId","type":"integer"}],
 		  "relations":[{"name":"emp","from":"empId","entity":"Employees","to":"id"}]},
 		 {"name":"People","primaryKey":["ssn"],"properties":[{"name":"ssn"}]},
 		 {"name":"Histories","primaryKey":["patientSsn"],"properties":[{"name":"patientSsn"},{"name":"doctor"}],
-		  "relations":[{"name":"patient","from":"patientSsn","entity":"People","to":"ssn"}]}]
+		  "relations":[{"name":"patient","from":"patientSsn","entity":"People","to":"ssn"}]},
+		 {"name":"Children","primaryKey":["name","empId"],"properties":[{"name":"name"},{"name":"empId","type":"integer"}],
+		  "relations":[{"name":"emp","from":"empId","entity":"Employees","to":"id"}]}]
 		""";
 
 	final MappingTest.Memory gateway = new MappingTest.Memory(DOMAIN);
 
 	Session session() {
-		List<Class<?>> classes = List.of(Employee.class, Dependent.class, Person.class, History.class);
+		List<Class<?>> classes = List.of(Employee.class, Dependent.class, Person.class, History.class, Child.class);
 		return SessionFactory.create(gateway, new JakartaAnnotations(classes), classes, Scope.none()).open();
 	}
 
@@ -123,6 +154,25 @@ class DerivedIdTest {
 		s.begin();
 		s.persist(e);
 		s.persist(d);
+		gateway.answers.add("[{\"id\":7},{\"name\":\"ann\",\"empId\":7}]");
+		s.commit();
+		String data = gateway.data.get(0).toString();
+		assertTrue(data.contains("\"empId\":7"), data);
+	}
+
+	@Test
+	void mapsIdCopiesTheIdOfTheRelation() {
+		Session s = session();
+		Employee e = new Employee();
+		e.id = 7;
+		Child c = new Child();
+		c.id = new ChildId();
+		c.id.name = "ann";
+		c.emp = e;
+		s.begin();
+		s.persist(e);
+		s.persist(c);
+		assertEquals(7, c.id.empPK, "persist gives the part of the id of the relation");
 		gateway.answers.add("[{\"id\":7},{\"name\":\"ann\",\"empId\":7}]");
 		s.commit();
 		String data = gateway.data.get(0).toString();

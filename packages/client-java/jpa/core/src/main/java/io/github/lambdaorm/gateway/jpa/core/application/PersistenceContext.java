@@ -203,6 +203,8 @@ final class PersistenceContext {
 	Written written(Managed m, Map<Managed, Map<String, Object>> parents) {
 		ObjectNode data = m.row == null ? Values.object() : m.row.deepCopy();
 		Map<String, Reference> references = new LinkedHashMap<>();
+		// the parts of the id its relations give (@MapsId), now that their entities have theirs
+		if (m.state == State.NEW) m.type.mapIds(m.entity);
 		for (Attribute a : m.type.attributes()) data.set(a.name(), a.json(m.entity));
 		for (Relation r : m.type.relations()) {
 			if (r.many() || r.mappedOne()) continue;
