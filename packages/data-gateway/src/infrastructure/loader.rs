@@ -171,6 +171,7 @@ pub fn settings_of(config: &Config, schema: &SchemaDescriptor) -> SchemaSettings
     SchemaSettings {
         transports,
         scripts,
+        transactions: config.transactions.clone(),
         view: o.view.clone(),
         stage: o.stage.clone(),
         authentication: o.authentication.clone(),

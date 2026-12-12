@@ -273,6 +273,9 @@ async fn general(t: &Arc<HttpTransport>, req: &Req, relative: &str) -> Option<Re
 }
 
 /// The routes of a schema
+/// The header of a request in an interactive transaction (G1): its id
+const TRANSACTION_HEADER: &str = "x-data-gateway-transaction";
+
 async fn schema_route(t: &Arc<HttpTransport>, req: &Req, schema: &Arc<ServedSchema>, rest: &str) -> Response {
     let beautiful = req.beautiful();
     let segments: Vec<String> = rest
@@ -339,6 +342,10 @@ async fn schema_route(t: &Arc<HttpTransport>, req: &Req, schema: &Arc<ServedSche
                 Ok(b) => b,
                 Err(e) => return error_response(&e),
             };
+            // in an interactive transaction (G1): by its header
+            if let Some(id) = req.header(TRANSACTION_HEADER) {
+                return answer(schema.execute_in(&ctx, id, &b).await, beautiful);
+            }
             if req
                 .header("accept")
                 .is_some_and(|a| a.to_lowercase().contains("application/x-ndjson"))
@@ -356,9 +363,22 @@ async fn schema_route(t: &Arc<HttpTransport>, req: &Req, schema: &Arc<ServedSche
             answer_rows(req, schema.query_rows(&ctx, name, &b).await).await
         }
         (Method::POST, ["script"]) => match body() {
-            Ok(b) => answer(schema.script(&ctx, &b).await, beautiful),
+            Ok(b) => match req.header(TRANSACTION_HEADER) {
+                Some(id) => answer(schema.script_in(&ctx, id, &b).await, beautiful),
+                None => answer(schema.script(&ctx, &b).await, beautiful),
+            },
             Err(e) => error_response(&e),
         },
+        // the interactive transactions (G1)
+        (Method::POST, ["transactions"]) => {
+            let b = if req.body.is_empty() { Ok(json!({})) } else { body() };
+            match b {
+                Ok(b) => answer(schema.begin(&ctx, &b).await, beautiful),
+                Err(e) => error_response(&e),
+            }
+        }
+        (Method::POST, ["transactions", id, "commit"]) => answer(schema.commit(&ctx, id).await, beautiful),
+        (Method::POST, ["transactions", id, "rollback"]) => answer(schema.rollback(&ctx, id).await, beautiful),
         (Method::POST, ["execute-queued"]) => error_response(&GatewayError::not_implemented("execute-queued (queue)")),
         (Method::GET, ["approvals", _]) => error_response(&GatewayError::not_implemented("approvals")),
         (Method::GET, ["files"])

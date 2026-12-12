@@ -83,8 +83,18 @@ pub async fn dispatch(
         "general.version" => schema.version(),
         "general.health" => schema.health(uptime),
         "general.ping" => schema.ping(),
-        "query.execute" => schema.execute(ctx, p).await?,
-        "query.script" => schema.script(ctx, p).await?,
+        // in an interactive transaction (G1): params.transaction, its id
+        "query.execute" => match p.get("transaction").and_then(Value::as_str) {
+            Some(id) => schema.execute_in(ctx, id, p).await?,
+            None => schema.execute(ctx, p).await?,
+        },
+        "query.script" => match p.get("transaction").and_then(Value::as_str) {
+            Some(id) => schema.script_in(ctx, id, p).await?,
+            None => schema.script(ctx, p).await?,
+        },
+        "transaction.begin" => schema.begin(ctx, p).await?,
+        "transaction.commit" => schema.commit(ctx, text(p, "id")?).await?,
+        "transaction.rollback" => schema.rollback(ctx, text(p, "id")?).await?,
         "query.plan" | "query.metadata" | "query.model" | "query.parameters" | "query.constraints" => {
             schema.describe_query(ctx, &method["query.".len()..], p)?
         }

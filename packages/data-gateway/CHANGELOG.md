@@ -6,6 +6,14 @@ All notable changes to this project will be documented in this file.
 
 ### Unreleased
 
+- Interactive transactions (G1): with `transactions: { enabled: true }` (off by default; `idleTimeout` 30s,
+  `maxLifetime` 5m, `maxPerCredential` 5, `maxTotal` 100) and the action `transaction` of a role, `POST /transactions`
+  (`{ stage?, view? }` → `{ id, stage, view, expiresAt }`) opens one; `execute` and `script` run in it with the header
+  `X-Data-Gateway-Transaction` (on WebSocket, `params.transaction`; `transaction.begin`, `.commit`, `.rollback`), and
+  `POST /transactions/{id}/commit` or `/rollback` end it. Only the credential that opened it sees it (another: 404);
+  its stage and view are those of its begin (another: 400); one statement at a time (another meanwhile: 409); idle
+  or too old, rolled back. Not on MCP. On λORM's own transaction (L11).
+
 - The context of a trace of W3C (G9): each request is a span under the `traceparent` of who calls (the HTTP header,
   also of the handshake of a WebSocket, or the `params._meta.traceparent` of a JSON-RPC or MCP message) or of a new
   trace; HTTP answers it in `traceresponse`, and the log lines of the request end with `trace=<trace id>`. With

@@ -103,6 +103,7 @@ pub struct SchemaSettings {
     /// the transports that expose it (management always)
     pub transports: Vec<String>,
     pub scripts: ScriptsConfig,
+    pub transactions: crate::domain::config::TransactionsConfig,
     /// the role of λORM of a caller without roles; none, default (the domain)
     pub view: Option<String>,
     /// the stage of a caller without one; none, the first of the schema
@@ -144,6 +145,8 @@ pub struct ServedSchema {
     state: RwLock<SchemaState>,
     orm: RwLock<Option<Arc<Orm>>>,
     events: broadcast::Sender<GatewayEvent>,
+    /// the interactive transactions open in it (G1)
+    pub transactions: Arc<super::transactions::Transactions>,
 }
 
 impl std::fmt::Debug for ServedSchema {
@@ -178,6 +181,7 @@ impl ServedSchema {
             state: RwLock::new(state),
             orm: RwLock::new(None),
             events,
+            transactions: Arc::default(),
         }
     }
 
