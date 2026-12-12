@@ -55,6 +55,25 @@ public sealed record GatewayOptions
     /// <summary>Any other header of every request (and of the handshake of a WebSocket).</summary>
     public IReadOnlyDictionary<string, string>? Headers { get; init; }
 
+    /// <summary>
+    /// The context of the trace of each request (W3C Trace Context): the gateway continues it, and its log and its
+    /// <c>traceresponse</c> carry its trace id. It is asked on every request, on the caller's flow: over HTTP (REST and
+    /// MCP) it goes in the header <c>traceparent</c> (and in the handshake of a WebSocket), over a WebSocket in the
+    /// <c>params._meta.traceparent</c> of each request. Null or empty sends none, and one that throws too: a trace never
+    /// fails a request.
+    /// </summary>
+    /// <example>
+    /// With <see cref="System.Diagnostics.Activity"/> (no dependency: with the W3C id format, the default since .NET 5,
+    /// <c>Activity.Id</c> already is a <c>traceparent</c>; OpenTelemetry .NET is on Activity too):
+    /// <code>
+    /// var options = new GatewayOptions
+    /// {
+    ///     Traceparent = () => Activity.Current is { IdFormat: ActivityIdFormat.W3C } a ? a.Id : null,
+    /// };
+    /// </code>
+    /// </example>
+    public Func<string?>? Traceparent { get; init; }
+
     /// <summary>How long each operation can take before it fails with <see cref="ErrorCode.Timeout"/>. Default 30 s, or <c>?timeout=&lt;ms&gt;</c>.</summary>
     public TimeSpan? Timeout { get; init; }
 
@@ -84,6 +103,8 @@ internal sealed class Target
 
     public Dictionary<string, string> Headers { get; } = new(StringComparer.OrdinalIgnoreCase);
     public Func<CancellationToken, Task<string>>? TokenProvider { get; init; }
+    /// <summary>The traceparent of the moment (W3C Trace Context), or null</summary>
+    public Func<string?>? Traceparent { get; init; }
     public TimeSpan Timeout { get; init; }
     public bool TruncatedRows { get; init; }
     public string? Stage { get; init; }
@@ -152,6 +173,7 @@ internal sealed class Target
             Transport = transport,
             Url = $"{protocol}://{uri.Authority}{uri.AbsolutePath.TrimEnd('/')}",
             TokenProvider = options.TokenProvider,
+            Traceparent = options.Traceparent,
             Timeout = timeout,
             TruncatedRows = options.TruncatedRows,
             Stage = !string.IsNullOrEmpty(options.Stage) ? options.Stage : string.IsNullOrEmpty(stageParam) ? null : stageParam,
@@ -164,16 +186,37 @@ internal sealed class Target
         return target;
     }
 
-    /// <summary>The headers of a request: the fixed ones, and the token of the moment when a provider gives it</summary>
+    /// <summary>
+    /// The headers of a request: the fixed ones, the token of the moment when a provider gives it, and the traceparent
+    /// of the moment
+    /// </summary>
     public async Task<Dictionary<string, string>> HeadersNowAsync(CancellationToken cancel)
     {
         var headers = new Dictionary<string, string>(Headers, StringComparer.OrdinalIgnoreCase);
-        if (TokenProvider is null) return headers;
-        string token;
-        try { token = await TokenProvider(cancel).ConfigureAwait(false); }
-        catch (Exception e) when (e is not OperationCanceledException) { throw GatewayException.OfTransport(Transport, $"the token: {e.Message}", e); }
-        if (!string.IsNullOrEmpty(token)) headers["Authorization"] = $"Bearer {token}";
+        if (TokenProvider is not null)
+        {
+            string token;
+            try { token = await TokenProvider(cancel).ConfigureAwait(false); }
+            catch (Exception e) when (e is not OperationCanceledException) { throw GatewayException.OfTransport(Transport, $"the token: {e.Message}", e); }
+            if (!string.IsNullOrEmpty(token)) headers["Authorization"] = $"Bearer {token}";
+        }
+        if (TraceparentNow() is { } trace) headers["traceparent"] = trace;
         return headers;
+    }
+
+    /// <summary>The traceparent of the moment, or null: none, or its function failed (a trace never fails a request)</summary>
+    public string? TraceparentNow()
+    {
+        if (Traceparent is null) return null;
+        try
+        {
+            var trace = Traceparent();
+            return string.IsNullOrEmpty(trace) ? null : trace;
+        }
+        catch (Exception)
+        {
+            return null;
+        }
     }
 
     /// <summary>

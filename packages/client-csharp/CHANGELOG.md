@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- `GatewayOptions.Traceparent` (`Func<string?>`): the context of the trace (W3C) of each request, asked on every
+  request; over HTTP (REST and MCP) in the header `traceparent` (and the handshake of a WebSocket), over a WebSocket in
+  the `params._meta.traceparent` of each message. With `System.Diagnostics.Activity`, no dependency:
+  `Traceparent = () => Activity.Current?.Id` (a `traceparent` with the W3C id format). Null, empty or an exception sends
+  none. The gateway (≥ 9.6) continues it.
 - `GatewayException.Category`, `Entity` and `Action`: what kind of failure of the database it is, the same for every
   dialect (`unique`, `foreign_key`, `not_null`, `check`, `lock_timeout`, `deadlock`, `serialization`,
   `query_timeout`), and the entity and action of the sentence that failed (gateway ≥ 9.6). The code `unique` /

@@ -23,10 +23,12 @@ internal sealed class RpcSocket(string url) : IAsyncDisposable
     private volatile bool closed;
     private Task? reader;
     private readonly CancellationTokenSource stop = new();
+    private volatile Target? target;
 
     /// <summary>Opens the socket with the headers of the moment, within the timeout of the connection</summary>
     public Task OpenAsync(Target target, CancellationToken cancel) => target.WithinAsync("connect", cancel, async token =>
     {
+        this.target = target;
         foreach (var (name, value) in await target.HeadersNowAsync(token).ConfigureAwait(false))
             socket.Options.SetRequestHeader(name, value);
         socket.Options.CollectHttpResponseDetails = true;
@@ -111,6 +113,22 @@ internal sealed class RpcSocket(string url) : IAsyncDisposable
         }
     }
 
+    /// <summary>The params of a request with the traceparent of the moment in its <c>_meta</c>, when there is one</summary>
+    private JsonNode? Traced(JsonNode? @params) => Traced(@params, target?.TraceparentNow());
+
+    /// <summary>
+    /// The params with the traceparent in <c>_meta.traceparent</c>: a copy (the caller's params are never changed),
+    /// only when they are an object or absent; as they are without a traceparent
+    /// </summary>
+    internal static JsonNode? Traced(JsonNode? @params, string? trace)
+    {
+        if (trace is null || @params is not (null or JsonObject)) return @params;
+        var copy = @params is null ? new JsonObject() : (JsonObject)@params.DeepClone();
+        if (copy["_meta"] is not JsonObject meta) copy["_meta"] = meta = new JsonObject();
+        meta["traceparent"] = trace;
+        return copy;
+    }
+
     /// <summary>Sends a request and waits for its answer, until the token ends</summary>
     public async Task<RpcMessage> RequestAsync(string method, JsonNode @params, CancellationToken cancel)
     {
@@ -120,7 +138,7 @@ internal sealed class RpcSocket(string url) : IAsyncDisposable
         pending[id] = waiting;
         try
         {
-            var problem = await SendAsync(new JsonObject { ["jsonrpc"] = "2.0", ["id"] = id, ["method"] = method, ["params"] = @params }, cancel)
+            var problem = await SendAsync(new JsonObject { ["jsonrpc"] = "2.0", ["id"] = id, ["method"] = method, ["params"] = Traced(@params) }, cancel)
                 .ConfigureAwait(false);
             if (problem is not null) return RpcMessage.Closed($"the connection was closed: {problem}");
             return await waiting.Task.WaitAsync(cancel).ConfigureAwait(false);
@@ -146,7 +164,7 @@ internal sealed class RpcSocket(string url) : IAsyncDisposable
 
     public async Task<string?> SendRequestAsync(long id, string method, JsonNode @params, CancellationToken cancel)
     {
-        var problem = await SendAsync(new JsonObject { ["jsonrpc"] = "2.0", ["id"] = id, ["method"] = method, ["params"] = @params }, cancel)
+        var problem = await SendAsync(new JsonObject { ["jsonrpc"] = "2.0", ["id"] = id, ["method"] = method, ["params"] = Traced(@params) }, cancel)
             .ConfigureAwait(false);
         if (problem is not null) Forget(id);
         return problem;
@@ -155,7 +173,7 @@ internal sealed class RpcSocket(string url) : IAsyncDisposable
     public void Forget(long id) => pending.TryRemove(id, out _);
 
     public Task<string?> NotifyAsync(string method, JsonNode @params, CancellationToken cancel) =>
-        SendAsync(new JsonObject { ["jsonrpc"] = "2.0", ["method"] = method, ["params"] = @params }, cancel);
+        SendAsync(new JsonObject { ["jsonrpc"] = "2.0", ["method"] = method, ["params"] = Traced(@params) }, cancel);
 
     public async Task NotifyAsync(string method, CancellationToken cancel)
     {
