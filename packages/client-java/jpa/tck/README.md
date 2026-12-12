@@ -15,7 +15,9 @@ How it runs:
 - **The TCK**: `jakarta-persistence-tck-3.2.1.zip` of download.eclipse.org (its sha256 checked), kept in
   `~/.cache/lambdaorm-data-gateway/tck`; its jars installed in the repository of Maven of `scripts/mvn.sh`. The 3.1 one
   is of the old harness (JavaTest): the 3.2 is the measure.
-- **The database**: PostgreSQL with the DDL of the TCK (`sql/postgresql/postgresql.ddl.persistence.sql`).
+- **The database**: PostgreSQL with the DDL of the TCK (`sql/postgresql/postgresql.ddl.persistence.sql`), changed by
+  `deviations.sql` where its types are not those λORM writes: the `byte[]` of `DATATYPES` is an `OID` (a large
+  object), λORM writes binaries as `BYTEA`.
 - **The schema**: one, `tck`, of that database: `catalog.py` writes it from `information_schema` (an entity for each
   table, named as it, its columns, its keys, a relation for each foreign key), what `pull` of λORM would do (L18: it
   names the target of a relation twice). Each test associates its classes with it by their `@Table` and `@Column` (P1a):

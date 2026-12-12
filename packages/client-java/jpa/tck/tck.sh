@@ -46,6 +46,8 @@ mkdir -p workspace
 docker compose up -d --wait postgres > /dev/null
 # the DDL of the TCK: it drops each object before creating it (those that are not there fail, as expected)
 docker compose exec -T postgres psql -q -U cts1 -d tck < "$tck/sql/postgresql/postgresql.ddl.persistence.sql" > /dev/null 2>&1 || true
+# what the run changes in that DDL (deviations.sql: a byte[] as BYTEA, not as a large object)
+docker compose exec -T postgres psql -q -U cts1 -d tck < deviations.sql > /dev/null
 docker compose exec -T postgres psql -qtA -U cts1 -d tck < catalog.sql > workspace/catalog.json
 # the relations of the classes of the TCK that the database doesn't declare (tck.Relations, with P1b)
 mvn "${maven[@]}" -w "$here/runner" maven:3.9-eclipse-temurin-21 \
