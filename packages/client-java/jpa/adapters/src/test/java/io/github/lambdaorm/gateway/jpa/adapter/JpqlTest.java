@@ -73,6 +73,9 @@ class JpqlTest {
 		assertEquals("{c0: when((p.name == l0), null, p.name), c1: positionOf(l1, p.name, l2), c2: sqrt(p.version), c3: curTime()}",
 			factory.plan("SELECT NULLIF(c.name, 'x'), LOCATE('a', c.name, 2), SQRT(c.version), CURRENT_TIME FROM Customers c").map());
 		assertEquals("{c0: year(p.version)}", factory.plan("SELECT EXTRACT(YEAR FROM c.version) FROM Customers c").map());
+		// the parts of a time by hourOfTime…, the quarter and the ISO week, POWER by **
+		assertEquals("{c0: minuteOfTime(curTime()), c1: quarter(p.version), c2: week(p.version), c3: (p.version ** l0)}",
+			factory.plan("SELECT EXTRACT(MINUTE FROM CURRENT_TIME), EXTRACT(QUARTER FROM c.version), EXTRACT(WEEK FROM c.version), POWER(c.version, 2) FROM Customers c").map());
 		// GROUP BY without aggregates: a DISTINCT, its HAVING a condition of the rows (λORM groups by a map with aggregates)
 		QueryPlan grouped = factory.plan("SELECT c.name FROM Customers c GROUP BY c.name HAVING c.name = :n");
 		assertEquals("(p.name == a0) | null | {c0: p.name} | null", parts("SELECT c.name FROM Customers c GROUP BY c.name HAVING c.name = :n"));

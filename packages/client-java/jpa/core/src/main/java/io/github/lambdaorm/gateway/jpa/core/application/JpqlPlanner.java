@@ -483,8 +483,12 @@ final class JpqlPlanner {
 				return new Text("replace(" + expr(args.get(0), null).text() + ", " + expr(args.get(1), null).text() + ", " + expr(args.get(2), null).text() + ")",
 					null, String.class);
 			}
-			case "YEAR", "MONTH", "DAY", "HOUR", "MINUTE", "SECOND" -> {
-				return new Text(name.toLowerCase(Locale.ROOT) + "(" + one(c).text() + ")", null, Integer.class);
+			case "YEAR", "QUARTER", "MONTH", "WEEK", "DAY", "HOUR", "MINUTE", "SECOND" -> {
+				Text of = one(c);
+				String function = name.toLowerCase(Locale.ROOT);
+				// the parts of a time (a TIME column): hourOfTime…, hour… take a date in λORM
+				if (isTime(of.java()) && List.of("HOUR", "MINUTE", "SECOND").contains(name)) function += "OfTime";
+				return new Text(function + "(" + of.text() + ")", null, Integer.class);
 			}
 			case "SIZE" -> {
 				// the rows of the collection, counted by a subquery of λORM (L1)
@@ -493,10 +497,19 @@ final class JpqlPlanner {
 				String v = rows.substring(rows.indexOf(".filter(") + 8, rows.indexOf(" =>"));
 				return new Text(rows + ".map(" + v + " => count(1))", null, Integer.class);
 			}
-			case "CAST", "POWER" -> throw unsupported(name + " is not there yet in λORM (L7 of the analysis)");
+			case "POWER" -> {
+				if (args.size() != 2) throw error("POWER takes two arguments");
+				return new Text("(" + expr(args.get(0), null).text() + " ** " + expr(args.get(1), null).text() + ")", null, Double.class);
+			}
+			case "CAST" -> throw unsupported(name + " is not there yet in λORM (L7 of the analysis)");
 			case "FUNCTION" -> throw unsupported("FUNCTION: the functions of the database are the ones the schema declares (L10 of the analysis)");
 			default -> throw error(name + " is not a function of JPQL");
 		}
+	}
+
+	/** @return whether a type of Java is a time of the day (a TIME column), not a date */
+	private static boolean isTime(Class<?> type) {
+		return type == java.time.LocalTime.class || type == java.time.OffsetTime.class || type == java.sql.Time.class;
 	}
 
 	private Text one(Jpql.Call c) {
