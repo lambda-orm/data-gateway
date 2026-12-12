@@ -3,36 +3,36 @@
 The TCK of Jakarta Persistence 3.2.1 (Java SE, `RESOURCE_LOCAL`) on the provider of the λORM Data Gateway, by
 `jpa/tck/tck.sh`: a measure, not the criterion (§11 of the analysis). Excluded: the exclude list of the TCK.
 
-**1095 of 2130 pass (51%)**; 1035 fail, 1 skipped, 3 excluded.
+**1222 of 2130 pass (57%)**; 908 fail, 1 skipped, 3 excluded.
 
 | Area | Passed | Failed | Skipped |
 | --- | ---: | ---: | ---: |
 | `core.EntityGraph` | 10 | 3 | 0 |
 | `core.StoredProcedureQuery` | 0 | 40 | 0 |
-| `core.annotations` | 58 | 108 | 0 |
+| `core.annotations` | 60 | 106 | 0 |
 | `core.basic` | 2 | 0 | 0 |
 | `core.cache` | 4 | 0 | 0 |
-| `core.callback` | 23 | 43 | 0 |
-| `core.criteriaapi` | 399 | 251 | 0 |
+| `core.callback` | 28 | 38 | 0 |
+| `core.criteriaapi` | 491 | 159 | 0 |
 | `core.derivedid` | 0 | 12 | 0 |
 | `core.entityManager` | 20 | 15 | 0 |
-| `core.entityManager2` | 33 | 8 | 0 |
+| `core.entityManager2` | 35 | 6 | 0 |
 | `core.entityManagerFactory` | 7 | 3 | 0 |
 | `core.entityManagerFactoryCloseExceptions` | 0 | 1 | 0 |
 | `core.entityTransaction` | 5 | 0 | 0 |
-| `core.entitytest` | 122 | 34 | 0 |
+| `core.entitytest` | 127 | 29 | 0 |
 | `core.enums` | 53 | 0 | 0 |
 | `core.exceptions` | 16 | 1 | 0 |
 | `core.inheritance` | 2 | 8 | 0 |
-| `core.lock` | 3 | 15 | 0 |
+| `core.lock` | 11 | 7 | 0 |
 | `core.metamodelapi` | 47 | 211 | 0 |
-| `core.nestedembedding` | 1 | 2 | 0 |
-| `core.override` | 0 | 26 | 0 |
+| `core.nestedembedding` | 3 | 0 | 0 |
+| `core.override` | 2 | 24 | 0 |
 | `core.persistenceUnitUtil` | 6 | 1 | 0 |
 | `core.persistenceUtil` | 1 | 0 | 0 |
-| `core.query` | 105 | 139 | 0 |
+| `core.query` | 119 | 125 | 0 |
 | `core.relationship` | 16 | 17 | 0 |
-| `core.types` | 16 | 36 | 0 |
+| `core.types` | 11 | 41 | 0 |
 | `core.versioning` | 1 | 0 | 0 |
 | `entitytest.persist` | 14 | 2 | 0 |
 | `jpa22.generators` | 1 | 0 | 0 |
@@ -53,44 +53,44 @@ The TCK of Jakarta Persistence 3.2.1 (Java SE, `RESOURCE_LOCAL`) on the provider
 | ---: | --- | --- |
 | 314 | the classes are not associated (below) | `ee.jakarta.tck.persistence.core.annotations.mapkeycolumn.Client#mapKeyColumnUpdatableFalseTest` |
 | 22 | No Persistence provider to generate schema named JPATCK | `ee.jakarta.tck.persistence.se.schemaGeneration.annotations.index.Client#indexTest` |
-| 13 | subqueries are not there yet: λORM has none (L1 of the analysis) | `ee.jakarta.tck.persistence.core.criteriaapi.CriteriaBuilder.Client5#subqueryFromEntityTypeTest` |
 | 11 | IllegalArgumentException: Product is not an entity of the persistence unit | `ee.jakarta.tck.persistence.core.callback.xml.Client#preRemoveCascadeTest` |
-| 10 | IllegalArgumentException: the entity is new: there is nothing to read it from | `ee.jakarta.tck.persistence.core.callback.inheritance.Client#postLoadTest2` |
 | 9 | the transaction was marked for rollback | `ee.jakarta.tck.persistence.jpa22.repeatable.namedstoredprocedurequery.Client#createStoredProcedureQueryStringTest` |
 | 8 | EXTRACT is not there yet | `ee.jakarta.tck.persistence.core.criteriaapi.CriteriaBuilder.Client9#testExtractMonthFromDate` |
 | 6 | Setup failed: | `ee.jakarta.tck.persistence.se.cache.xml.all.Client#containsTest` |
-| 5 | queryTest61 failed | `ee.jakarta.tck.persistence.core.query.language.Client2#queryTest61` |
+| 5 | RuntimeException: Expecting result list: [ListenerA, ListenerB, ListenerC]  , actual: [ListenerC, ListenerB] | `ee.jakarta.tck.persistence.core.callback.listeneroverride.Client#prePersistMultiCascadeTest` |
+| 5 | RuntimeException: Expecting result list: [ListenerA, ListenerB, ListenerC]  , actual: [ListenerB, ListenerC] | `ee.jakarta.tck.persistence.core.callback.listener.Client#prePersistMultiCascadeTest` |
 | 4 | the named queries: | `ee.jakarta.tck.persistence.core.override.entity.Client#testNoEntityAnnotation` |
-| 4 | persistBasicTest3 failed | `ee.jakarta.tck.persistence.core.entitytest.biginteger.Client#persistBasicTest3` |
-| 4 | RuntimeException: Expecting result list: [ListenerA, ListenerB, ListenerC]  , actual: [ListenerC, ListenerB] | `ee.jakarta.tck.persistence.core.callback.listeneroverride.Client#prePersistMultiCascadeTest` |
-| 4 | RuntimeException: Expecting result list: [ListenerA, ListenerB, ListenerC]  , actual: [ListenerB, ListenerC] | `ee.jakarta.tck.persistence.core.callback.listener.Client#prePersistMultiCascadeTest` |
-| 3 | test_subquery_ALL_EQ failed | `ee.jakarta.tck.persistence.core.query.language.Client1#test_subquery_ALL_EQ` |
-| 3 | test_subquery_ALL_GT failed | `ee.jakarta.tck.persistence.core.query.language.Client1#test_subquery_ALL_GT` |
-| 3 | test_subquery_ALL_LT failed | `ee.jakarta.tck.persistence.core.query.language.Client1#test_subquery_ALL_LT` |
-| 3 | test_subquery_ANY_EQ failed | `ee.jakarta.tck.persistence.core.query.language.Client1#test_subquery_ANY_EQ` |
-| 3 | test_subquery_ANY_GT failed | `ee.jakarta.tck.persistence.core.query.language.Client1#test_subquery_ANY_GT` |
-| 3 | test_subquery_ANY_LT failed | `ee.jakarta.tck.persistence.core.query.language.Client1#test_subquery_ANY_LT` |
 | 3 | test_groupBy_1 failed | `ee.jakarta.tck.persistence.core.query.language.Client1#test_groupBy_1` |
 | 3 | queryTest10 failed | `ee.jakarta.tck.persistence.core.query.language.Client1#queryTest10` |
 | 3 | queryTest32 failed | `ee.jakarta.tck.persistence.core.query.language.Client1#queryTest32` |
-| 3 | queryTest33 failed | `ee.jakarta.tck.persistence.core.query.language.Client1#queryTest33` |
 | 3 | queryTest34 failed | `ee.jakarta.tck.persistence.core.query.language.Client1#queryTest34` |
-| 3 | queryTest39 failed | `ee.jakarta.tck.persistence.core.query.language.Client1#queryTest39` |
 | 3 | queryTest60 failed | `ee.jakarta.tck.persistence.core.query.language.Client1#queryTest60` |
-| 3 | queryTest62 failed | `ee.jakarta.tck.persistence.core.query.language.Client1#queryTest62` |
-| 3 | queryTest63 failed | `ee.jakarta.tck.persistence.core.query.language.Client1#queryTest63` |
-| 3 | test_subquery_ALL_GTEQ failed | `ee.jakarta.tck.persistence.core.query.language.Client1#test_subquery_ALL_GTEQ` |
-| 3 | test_subquery_ALL_LTEQ failed | `ee.jakarta.tck.persistence.core.query.language.Client1#test_subquery_ALL_LTEQ` |
-| 3 | test_subquery_SOME_GTEQ failed | `ee.jakarta.tck.persistence.core.query.language.Client1#test_subquery_SOME_GTEQ` |
-| 3 | test_subquery_SOME_LTEQ failed | `ee.jakarta.tck.persistence.core.query.language.Client1#test_subquery_SOME_LTEQ` |
-| 3 | test_SQRTWhereClause failed | `ee.jakarta.tck.persistence.core.query.language.Client1#test_SQRTWhereClause` |
 | 3 | test_subquery_between failed | `ee.jakarta.tck.persistence.core.query.language.Client1#test_subquery_between` |
 | 3 | test_subquery_exists_02 failed | `ee.jakarta.tck.persistence.core.query.language.Client1#test_subquery_exists_02` |
 | 3 | test_subquery_join failed | `ee.jakarta.tck.persistence.core.query.language.Client1#test_subquery_join` |
 | 3 | test_subquery_like failed | `ee.jakarta.tck.persistence.core.query.language.Client1#test_subquery_like` |
-| 3 | test_subquery_ALL_NOTEQ failed | `ee.jakarta.tck.persistence.core.query.language.Client1#test_subquery_ALL_NOTEQ` |
 | 3 | ERROR: function mod(unknown, unknown) is not unique SOURCE: default ENTITY: product_table QUERY: "SELECT p.id AS \"id\", p.name AS \"name\", p.price AS \"price\", p.quantity AS \"q | `ee.jakarta.tck.persistence.core.criteriaapi.CriteriaBuilder.Client5#modIntExpTest` |
 | 3 | test_locateHavingClause failed | `ee.jakarta.tck.persistence.core.query.language.Client2#test_locateHavingClause` |
+| 3 | test_fetchjoin_1x1 failed | `ee.jakarta.tck.persistence.core.query.language.Client2#test_fetchjoin_1x1` |
+| 3 | queryTest71 failed | `ee.jakarta.tck.persistence.core.query.language.Client2#queryTest71` |
+| 3 | test_groupBy failed | `ee.jakarta.tck.persistence.core.query.language.Client2#test_groupBy` |
+| 3 | test_innerjoin_1x1 failed | `ee.jakarta.tck.persistence.core.query.language.Client2#test_innerjoin_1x1` |
+| 3 | test_subquery_in failed | `ee.jakarta.tck.persistence.core.query.language.Client2#test_subquery_in` |
+| 3 | test_lengthHavingClause failed | `ee.jakarta.tck.persistence.core.query.language.Client2#test_lengthHavingClause` |
+| 3 | test_concatHavingClause failed | `ee.jakarta.tck.persistence.core.query.language.Client2#test_concatHavingClause` |
+| 3 | test_leftouterjoin_MxM failed | `ee.jakarta.tck.persistence.core.criteriaapi.metamodelquery.Client3#test_leftouterjoin_MxM` |
+| 3 | getSingleResultTest failed | `ee.jakarta.tck.persistence.core.StoredProcedureQuery.Client1#getSingleResultTest` |
+| 3 | joinMapStringJoinTypeTest failed | `ee.jakarta.tck.persistence.core.criteriaapi.Root.Client4#joinMapStringJoinTypeTest` |
+| 3 | joinMapAttributeTest failed | `ee.jakarta.tck.persistence.core.criteriaapi.Root.Client4#joinMapAttributeTest` |
+| 3 | joinMapStringTest failed | `ee.jakarta.tck.persistence.core.criteriaapi.Root.Client4#joinMapStringTest` |
+| 3 | joinMapAttributeJoinTypeTest failed | `ee.jakarta.tck.persistence.core.criteriaapi.Root.Client4#joinMapAttributeJoinTypeTest` |
+| 3 | RuntimeException: Expecting result list: [ListenerA, ListenerB, ListenerC, Product]  , actual: [] | `ee.jakarta.tck.persistence.core.callback.methodoverride.Client#preRemoveMultiTest` |
+| 3 | queryTest38 failed | `ee.jakarta.tck.persistence.core.criteriaapi.strquery.Client4#queryTest38` |
+| 3 | queryTest43 failed | `ee.jakarta.tck.persistence.core.criteriaapi.strquery.Client4#queryTest43` |
+| 3 | queryTest52 failed | `ee.jakarta.tck.persistence.core.query.language.Client3#queryTest52` |
+| 3 | joinMapIllegalArgumentExceptionTest failed | `ee.jakarta.tck.persistence.core.criteriaapi.Join.Client1#joinMapIllegalArgumentExceptionTest` |
+| 3 | RuntimeException: Expecting result list: [ListenerA, ListenerB, ListenerC, Product]  , actual: [Product] | `ee.jakarta.tck.persistence.core.callback.method.Client#preRemoveMultiTest` |
+| 2 | test_subquery_exists_01 failed | `ee.jakarta.tck.persistence.core.query.language.Client1#test_subquery_exists_01` |
 
 ## What blocks the association of the classes
 
