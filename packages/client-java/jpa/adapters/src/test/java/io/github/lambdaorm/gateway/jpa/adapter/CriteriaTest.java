@@ -130,6 +130,16 @@ class CriteriaTest {
 		ids.select(cat.get("id"));
 		q2.where(cb.in(pr.get("id")).value(ids), cb.greaterThan(pr.get("id"), cb.all(ids)));
 		assertEquals("(in(p.id, Categories.map(s1 => s1.id)) && (p.id > all(Categories.map(s2 => s2.id))))", factory.plan(jpql(q2)).filter());
+
+		// correlate: a root of the subquery equal to the one of the enclosing query
+		CriteriaQuery<MappingTest.Product> q3 = cb.createQuery(MappingTest.Product.class);
+		Root<MappingTest.Product> outer = q3.from(MappingTest.Product.class);
+		jakarta.persistence.criteria.Subquery<String> names = q3.subquery(String.class);
+		Root<MappingTest.Product> same = names.correlate(outer);
+		names.select(same.get("name")).where(cb.like(same.get("name"), "t%"));
+		q3.where(cb.exists(names));
+		assertEquals("exists(Products.filter(s1 => (s1.id == p.id && like(s1.name, a0))))", factory.plan(jpql(q3)).filter());
+		assertTrue(same.isCorrelated());
 	}
 
 	@Test

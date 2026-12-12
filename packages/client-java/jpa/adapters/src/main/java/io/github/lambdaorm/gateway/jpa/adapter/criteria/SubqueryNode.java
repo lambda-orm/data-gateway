@@ -50,7 +50,11 @@ final class SubqueryNode<T> extends Node<T> implements Subquery<T> {
 		q.append(selection == null ? r.variable(root) : Node.jpql(selection, r));
 		q.append(" FROM ").append(root.entity()).append(' ').append(r.variable(root));
 		root.joins(r, q);
-		if (where != null) q.append(" WHERE ").append(Node.jpql(where, r));
+		// a correlated root: the same entity as the one of the enclosing query (c2 = c)
+		List<String> conditions = new ArrayList<>();
+		if (root.isCorrelated()) conditions.add(r.variable(root) + " = " + r.variable(root.getCorrelationParent()));
+		if (where != null) conditions.add(Node.jpql(where, r));
+		if (!conditions.isEmpty()) q.append(" WHERE ").append(String.join(" AND ", conditions));
 		if (!groupBy.isEmpty()) {
 			List<String> g = new ArrayList<>();
 			for (Expression<?> e : groupBy) g.add(Node.jpql(e, r));
@@ -124,11 +128,16 @@ final class SubqueryNode<T> extends Node<T> implements Subquery<T> {
 		return this;
 	}
 
-	// a root or a join of the enclosing query, correlated: its paths are written with its variable there
+	// a root of the enclosing query, correlated: a root of the subquery of the same entity, equal to it (JPA 6.3.11);
+	// a join of the enclosing query: its paths are written with its variable there
 
 	@Override
+	@SuppressWarnings("unchecked")
 	public <Y> Root<Y> correlate(Root<Y> parentRoot) {
-		return parentRoot;
+		RootNode<Y> root = new RootNode<>(metamodel, (Class<Y>) parentRoot.getJavaType());
+		root.correlate(parentRoot);
+		roots.add(root);
+		return root;
 	}
 
 	@Override
