@@ -6,7 +6,8 @@
   `PESSIMISTIC_FORCE_INCREMENT` lock the row in the interactive transaction (`lambdaorm.gateway.transactions` `auto`
   opens it, `interactive` has it; `script` says it needs one), by `lock(…)` of λORM (L6, gateway ≥ 9.6), checking its
   version; `jakarta.persistence.lock.timeout` 0 doesn't wait (a `LockTimeoutException` when another holds it). Without
-  a transaction, `TransactionRequiredException`. A lock mode of a query, not yet.
+  a transaction, `TransactionRequiredException`. The lock mode of a query of entities too (`setLockMode`, the hint
+  `jakarta.persistence.lock.timeout` 0: NOWAIT).
 - `lambdaorm.gateway.transactions`: `script` (by default, as before: the writes in one script at the commit),
   `interactive` (an interactive transaction of the gateway from `begin()`: `flush()` writes, queries and `refresh` see
   what the transaction wrote) or `auto` (a script, until a `flush()` or a query with changes pending opens an

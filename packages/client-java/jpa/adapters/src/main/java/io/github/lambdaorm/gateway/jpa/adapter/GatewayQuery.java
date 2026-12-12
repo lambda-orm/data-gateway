@@ -169,6 +169,17 @@ public class GatewayQuery<X> implements TypedQuery<X> {
 			Class<?> entity = resultClass != null && session.factory().entityModel().get(resultClass) != null ? resultClass : null;
 			return JakartaErrors.call(session, true, () -> session.nativeQuery(text, entity, values, from, most, scope));
 		}
+		if (Unsupported.isPessimistic(lockMode)) {
+			// its rows locked in the interactive transaction (P6, L6)
+			Object timeout = hints.get("jakarta.persistence.lock.timeout");
+			boolean nowait = timeout != null && "0".equals(timeout.toString().trim());
+			JakartaErrors.run(session, true, () -> session.lockNextSelect(lockMode != LockModeType.PESSIMISTIC_READ, nowait));
+			List<Object> rows = JakartaErrors.call(session, true, () -> session.select(plan, values, from, most, scope, fetch));
+			if (lockMode == LockModeType.PESSIMISTIC_FORCE_INCREMENT) {
+				for (Object e : rows) JakartaErrors.run(session, true, () -> session.lock(e, true));
+			}
+			return rows;
+		}
 		List<Object> rows = JakartaErrors.call(session, true, () -> session.select(plan, values, from, most, scope, fetch));
 		Boolean increment = Unsupported.lock(lockMode);
 		if (increment != null && plan.kind() == QueryPlan.Kind.ENTITIES) {
@@ -295,7 +306,7 @@ public class GatewayQuery<X> implements TypedQuery<X> {
 	public TypedQuery<X> setLockMode(LockModeType lockMode) {
 		open();
 		if (plan == null || plan.kind() != QueryPlan.Kind.ENTITIES) throw new IllegalStateException("a lock mode is of a query of entities");
-		Unsupported.lock(lockMode);
+		if (!Unsupported.isPessimistic(lockMode)) Unsupported.lock(lockMode);
 		this.lockMode = lockMode;
 		return this;
 	}

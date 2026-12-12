@@ -53,6 +53,8 @@ public final class Session {
 	private boolean writing;
 	/** how deep a persist is (its cascades): only the first one inserts an IDENTITY in INTERACTIVE */
 	private int persisting;
+	/** the lock of the next select, {@code .lock(…)} of λORM (a query with a pessimistic lock mode), or null */
+	private String nextLock;
 	private boolean rollbackOnly;
 	private Integer timeout;
 
@@ -398,8 +400,27 @@ public final class Session {
 	 * @param fetch the relations to read with the entities too
 	 * @return what it gives
 	 */
+	/**
+	 * Locks the rows the next select reads, in the interactive transaction of the gateway (opened here in AUTO; P6).
+	 *
+	 * @param write PESSIMISTIC_WRITE, else PESSIMISTIC_READ
+	 * @param nowait it doesn't wait for a row another transaction holds
+	 */
+	public void lockNextSelect(boolean write, boolean nowait) {
+		check();
+		if (!active) throw new PersistenceError(Kind.TRANSACTION_REQUIRED, "a lock needs a transaction");
+		if (factory.transactions() == SessionFactory.TransactionMode.SCRIPT) {
+			throw new PersistenceError(Kind.UNSUPPORTED,
+				"pessimistic locks need an interactive transaction of the gateway: lambdaorm.gateway.transactions=auto or interactive (G1)");
+		}
+		if (tx == null) tx = gateway.begin(scope);
+		nextLock = ".lock('" + (write ? "write" : "read") + "'" + (nowait ? ", 'nowait'" : "") + ")";
+	}
+
 	public List<Object> select(QueryPlan plan, Map<String, Object> parameters, int first, int max, Scope in, Set<Relation> fetch) {
 		check();
+		String lock = nextLock;
+		nextLock = null;
 		Scope scope = in == null ? this.scope : new Scope(in.stage() != null ? in.stage() : this.scope.stage(), in.view() != null ? in.view() : this.scope.view());
 		if (plan.kind() != QueryPlan.Kind.ENTITIES && plan.kind() != QueryPlan.Kind.SCALARS) {
 			throw new PersistenceError(Kind.STATE, "an UPDATE or a DELETE runs with executeUpdate");
@@ -425,6 +446,7 @@ public final class Session {
 				q.append(".page(1, ").append(drop + max).append(')');
 			}
 		}
+		if (lock != null) q.append(lock);
 		JsonNode result = read(q.toString(), data(plan, parameters), scope);
 		List<Object> out = new ArrayList<>();
 		if (result == null || !result.isArray()) return out;

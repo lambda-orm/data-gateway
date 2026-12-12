@@ -241,6 +241,19 @@ class SessionTest {
 	}
 
 	@Test
+	void aSelectWithAPessimisticLock() {
+		SessionFactory factory = SessionFactory.create(gateway, METADATA, List.of(Country.class, State.class, Order.class, Detail.class), Scope.none());
+		factory.transactions(SessionFactory.TransactionMode.AUTO);
+		Session s = factory.open();
+		s.begin();
+		s.lockNextSelect(true, true);
+		s.select(factory.plan("SELECT c FROM Countries c WHERE c.name = :n"), Map.of("n", "x"), 0, -1);
+		assertEquals(List.of("begin", "query"), gateway.tx);
+		assertTrue(gateway.asked.get(gateway.asked.size() - 1).endsWith(".lock('write', 'nowait')"), gateway.asked.toString());
+		s.rollback();
+	}
+
+	@Test
 	void autoOpensOneWhenAQueryHasChangesPending() {
 		SessionFactory factory = SessionFactory.create(gateway, METADATA, List.of(Country.class, State.class, Order.class, Detail.class), Scope.none());
 		factory.transactions(SessionFactory.TransactionMode.AUTO);
