@@ -33,7 +33,12 @@ const DefaultTimeout = 30 * time.Second
 // the token of an identity provider, refreshed.
 type TokenFunc func(ctx context.Context) (string, error)
 
+// TraceparentFunc gives the context of the trace (W3C Trace Context) of a request, read from the ctx of the operation:
+// its traceparent ("00-<trace id>-<span id>-<flags>"), or "" for none.
+type TraceparentFunc func(ctx context.Context) string
+
 type settings struct {
+	traceparent   TraceparentFunc
 	apiKey        string
 	apiKeySet     bool
 	apiKeyHeader  string
@@ -66,6 +71,23 @@ func WithToken(token string) Option {
 // WithTokenFunc asks for the token on every request (and on opening a WebSocket), instead of a fixed one.
 func WithTokenFunc(token TokenFunc) Option { return func(s *settings) { s.tokenFunc = token } }
 
+// WithTraceparent sends the context of the trace (W3C Trace Context) of each request: the gateway (≥ 9.6) continues
+// it, and its log and its traceresponse carry its trace id. It is asked on every request with the ctx of the operation
+// (and with the ctx of Connect for the handshake of a WebSocket): over HTTP (REST, MCP) it goes in the header
+// traceparent (and in the handshake of a WebSocket), over a WebSocket (JSON-RPC, MCP) in the params._meta.traceparent
+// of each message. "" is none; a trace never fails a request (a panic of trace is ignored). With OpenTelemetry:
+//
+//	gateway.WithTraceparent(func(ctx context.Context) string {
+//		c := trace.SpanContextFromContext(ctx)
+//		if !c.IsValid() {
+//			return ""
+//		}
+//		return "00-" + c.TraceID().String() + "-" + c.SpanID().String() + "-" + c.TraceFlags().String()
+//	})
+func WithTraceparent(trace TraceparentFunc) Option {
+	return func(s *settings) { s.traceparent = trace }
+}
+
 // WithHeader adds any other header to every request (and to the handshake of a WebSocket).
 func WithHeader(name, value string) Option {
 	return func(s *settings) {
@@ -96,6 +118,7 @@ type target struct {
 	url           string
 	headers       map[string]string
 	tokenFunc     TokenFunc
+	traceparent   TraceparentFunc
 	timeout       time.Duration
 	truncatedRows bool
 	stage         string
@@ -160,6 +183,7 @@ func parse(connection string, options ...Option) (*target, error) {
 		url:           scheme.protocol + "://" + u.Host + strings.TrimRight(u.EscapedPath(), "/"),
 		headers:       map[string]string{},
 		tokenFunc:     s.tokenFunc,
+		traceparent:   s.traceparent,
 		timeout:       s.timeout,
 		truncatedRows: s.truncatedRows,
 		stage:         s.stage,
@@ -197,9 +221,23 @@ func parse(connection string, options ...Option) (*target, error) {
 	return t, nil
 }
 
-// headersOf are the headers of a request: the fixed ones, and the token of the moment when a TokenFunc gives it
+// traceparentOf is the traceparent of the moment, or "": none, or its function panicked (a trace never fails a request)
+func (t *target) traceparentOf(ctx context.Context) (trace string) {
+	if t.traceparent == nil {
+		return ""
+	}
+	defer func() {
+		if recover() != nil {
+			trace = ""
+		}
+	}()
+	return t.traceparent(ctx)
+}
+
+// headersOf are the headers of a request: the fixed ones, the token of the moment when a TokenFunc gives it, and the
+// traceparent of the moment when a TraceparentFunc gives it
 func (t *target) headersOf(ctx context.Context) (map[string]string, error) {
-	headers := make(map[string]string, len(t.headers)+1)
+	headers := make(map[string]string, len(t.headers)+2)
 	for name, value := range t.headers {
 		headers[name] = value
 	}
@@ -211,6 +249,9 @@ func (t *target) headersOf(ctx context.Context) (map[string]string, error) {
 		if token != "" {
 			headers["Authorization"] = "Bearer " + token
 		}
+	}
+	if trace := t.traceparentOf(ctx); trace != "" {
+		headers["traceparent"] = trace
 	}
 	return headers, nil
 }

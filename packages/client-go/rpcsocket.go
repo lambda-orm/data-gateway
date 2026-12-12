@@ -1,6 +1,7 @@
 package gateway
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"net/http"
@@ -43,10 +44,12 @@ type rpcSocket struct {
 	nextOff   int
 	closed    bool
 	done      chan struct{}
+	// trace is the traceparent of the moment for the ctx of a message, or "" (the target's traceparentOf)
+	trace func(ctx context.Context) string
 }
 
-func newRPCSocket(url string) *rpcSocket {
-	return &rpcSocket{url: url, pending: map[int64]chan rpcMessage{}, listeners: map[string]map[int]func(json.RawMessage){}, done: make(chan struct{})}
+func newRPCSocket(url string, trace func(ctx context.Context) string) *rpcSocket {
+	return &rpcSocket{url: url, trace: trace, pending: map[int64]chan rpcMessage{}, listeners: map[string]map[int]func(json.RawMessage){}, done: make(chan struct{})}
 }
 
 func (s *rpcSocket) open(ctx context.Context, headers map[string]string, client *http.Client) error {
@@ -144,7 +147,7 @@ func (s *rpcSocket) start(ctx context.Context, method string, params any) (id in
 	waiting = make(chan rpcMessage, 1)
 	s.pending[id] = waiting
 	s.mu.Unlock()
-	text, err := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": id, "method": method, "params": params})
+	text, err := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": id, "method": method, "params": s.traced(ctx, params)})
 	if err != nil {
 		s.forget(id)
 		return 0, nil, nil, err
@@ -161,8 +164,48 @@ func (s *rpcSocket) start(ctx context.Context, method string, params any) (id in
 
 // notifyWith sends a notification with its params
 func (s *rpcSocket) notifyWith(ctx context.Context, method string, params any) error {
-	text, _ := json.Marshal(map[string]any{"jsonrpc": "2.0", "method": method, "params": params})
+	text, _ := json.Marshal(map[string]any{"jsonrpc": "2.0", "method": method, "params": s.traced(ctx, params)})
 	return s.conn.Write(ctx, websocket.MessageText, text)
+}
+
+// traced is the params of a message with the traceparent of the moment in its _meta, when there is one and the params
+// are an object or absent; a copy, never the caller's value
+func (s *rpcSocket) traced(ctx context.Context, params any) any {
+	if s.trace == nil {
+		return params
+	}
+	trace := s.trace(ctx)
+	if trace == "" {
+		return params
+	}
+	return withTraceparent(params, trace)
+}
+
+// withTraceparent is params (an object or absent) with _meta.traceparent; params as they are when they are another
+// thing or are not JSON
+func withTraceparent(params any, trace string) any {
+	object := map[string]json.RawMessage{}
+	if params != nil {
+		text, err := json.Marshal(params)
+		if err != nil {
+			return params
+		}
+		trimmed := bytes.TrimSpace(text)
+		if string(trimmed) != "null" {
+			if len(trimmed) == 0 || trimmed[0] != '{' || json.Unmarshal(trimmed, &object) != nil {
+				return params
+			}
+		}
+	}
+	meta := map[string]json.RawMessage{}
+	if raw, ok := object["_meta"]; ok {
+		if json.Unmarshal(raw, &meta) != nil || meta == nil {
+			meta = map[string]json.RawMessage{}
+		}
+	}
+	meta["traceparent"], _ = json.Marshal(trace)
+	object["_meta"], _ = json.Marshal(meta)
+	return object
 }
 
 func (s *rpcSocket) forget(id int64) {
