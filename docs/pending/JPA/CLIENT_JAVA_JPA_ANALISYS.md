@@ -428,6 +428,24 @@ crudo en ninguna capa.
    - **Mapping** (`mappings[].procedures`): el nombre en la base (`mapping`, por defecto el del dominio) y el de sus
      parámetros, como las entidades y sus propiedades.
    - **Stage**: en qué fuente está cada procedimiento o función, como las reglas de las fuentes eligen las entidades.
+   **Diseño (2026-12-12)**, en este orden, cada paso con sus pruebas:
+   1. **λORM, el modelo**: `domain.procedures` (`name`, `kind`: `procedure` | `function`, `parameters` con `name`,
+      `type`, `mode` `in`/`out`/`inout`, `result` una entidad o `returns` un tipo); `mappings[].procedures` (`name`,
+      `mapping`, `parameters` con su `mapping`); el stage elige la fuente con la regla de sus fuentes, con las
+      variables `procedure` (el nombre) y `action == 'call'` (una regla sin condición toma todo). Validado al cargar.
+   2. **λORM, la llamada**: `orm.call(nombre, parámetros, opciones)` → `{ out, rows }`; cada adapter de conexión
+      implementa `call` (por defecto: "la fuente X no tiene procedimientos"). PostgreSQL (`CALL` con `INOUT`/`OUT`
+      en su fila; una función: `SELECT * FROM f(…)` o `SELECT f(…) AS value`), MySQL/MariaDB (`CALL` y los `OUT`
+      por variables de sesión; las filas de su result set), SQL Server (`EXEC` con `OUTPUT`), Oracle (`BEGIN … END`
+      con binds de salida; `SYS_REFCURSOR`); SQLite, MongoDB, HTTP y gRPC: error claro. Con la base de cada motor de
+      `tools/engines`.
+   3. **λORM, las funciones en las consultas**: una función declarada se usa por su nombre (`nombre(args)` en el SQL
+      con su nombre de la base).
+   4. **El λORM de Node**: lo mismo (regla del espejo).
+   5. **La gateway (G3)**: `POST /{schema}/call/{nombre}` y por WebSocket/MCP, la acción `call` del rol, el stage y la
+      vista de la sesión.
+   6. **El cliente de Java y el proveedor (P14)**: `client.call(…)`; `StoredProcedureQuery`,
+      `@NamedStoredProcedureQuery`, `FUNCTION()` de JPQL y `cb.function`.
    - Los roles, con una acción `call` sobre el procedimiento en la vista; la gateway, `POST /{schema}/call/{name}`
      (los `in`; da los `out` y las filas); una función declarada se usa en una consulta por su nombre.
    - **Cada adapter de conexión de λORM** (Postgres, MySQL/MariaDB, SQL Server, Oracle, SQLite, MongoDB, HTTP, gRPC)
