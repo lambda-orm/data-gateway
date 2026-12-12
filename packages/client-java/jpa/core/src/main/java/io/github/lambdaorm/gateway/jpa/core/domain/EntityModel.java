@@ -239,6 +239,9 @@ public final class EntityModel {
 			if (t.entityName().equals(entityName)) return t;
 		}
 		for (EntityType t : byType.values()) {
+			if (entityName.equals(t.jpaName())) return t;
+		}
+		for (EntityType t : byType.values()) {
 			if (t.type().getSimpleName().equals(entityName)) return t;
 		}
 		return null;

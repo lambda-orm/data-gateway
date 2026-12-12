@@ -22,6 +22,8 @@
 - `@AttributeOverride` on an entity class for the fields of its mapped superclass; `@OrderBy("DESC")` of a
   collection of basic values, and a path of an embedded value in any case (`zipcode.zip` of `getZipCode`);
   `@OrderColumn` of a relation by its column (and JPA's default, `employees_ORDER`) on a mapping.
+- JPQL finds an entity by its `@Entity(name)` when the mapping associates it with an entity of another name; the
+  type of an arithmetic operation is the one of JPA (`BigInteger + 1` is a `BigInteger`, `Float * 1` a `Float`).
 - A `Character[]` field is a text, as a `char[]` is.
 - Derived identities: `@Id` on a `@ManyToOne` or `@OneToOne`, with an `@IdClass` whose field of the relation is the
   id of the other entity, or alone (the id of the entity is the one of the other: its class too); `@MapsId` (the

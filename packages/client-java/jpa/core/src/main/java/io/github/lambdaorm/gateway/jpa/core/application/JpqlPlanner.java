@@ -340,8 +340,13 @@ final class JpqlPlanner {
 	private static Class<?> numeric(Text l, Text r) {
 		Class<?> a = javaOf(l);
 		Class<?> b = javaOf(r);
-		if (a == BigDecimal.class || b == BigDecimal.class) return BigDecimal.class;
+		// the type of an arithmetic operation (4.8.6): Double, Float, BigDecimal, BigInteger, Long, Integer
 		if (a == Double.class || b == Double.class || a == double.class || b == double.class) return Double.class;
+		if (a == Float.class || b == Float.class || a == float.class || b == float.class) return Float.class;
+		if (a == BigDecimal.class || b == BigDecimal.class) return BigDecimal.class;
+		if (a == java.math.BigInteger.class || b == java.math.BigInteger.class) return java.math.BigInteger.class;
+		if (a == Long.class || b == Long.class || a == long.class || b == long.class) return Long.class;
+		if (a == Integer.class || b == Integer.class || a == int.class || b == int.class) return Integer.class;
 		return null;
 	}
 

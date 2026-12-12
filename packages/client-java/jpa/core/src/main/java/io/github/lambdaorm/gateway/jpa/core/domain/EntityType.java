@@ -377,6 +377,18 @@ public final class EntityType {
 		return entityName == null ? name : entityName;
 	}
 
+	private String jpaName;
+
+	/** @return the entity name of JPA ({@code @Entity(name)}), when the association named it as another of the domain; or null */
+	public String jpaName() {
+		return jpaName;
+	}
+
+	/** @param jpaName the entity name of JPA */
+	public void jpaName(String jpaName) {
+		this.jpaName = jpaName;
+	}
+
 	void entityName(String entityName) {
 		this.entityName = entityName;
 	}
