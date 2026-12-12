@@ -3,7 +3,7 @@
 The TCK of Jakarta Persistence 3.2.1 (Java SE, `RESOURCE_LOCAL`) on the provider of the λORM Data Gateway, by
 `jpa/tck/tck.sh`: a measure, not the criterion (§11 of the analysis). Excluded: the exclude list of the TCK.
 
-**1641 of 2130 pass (77%)**; 489 fail, 1 skipped, 3 excluded.
+**1642 of 2130 pass (77%)**; 488 fail, 1 skipped, 3 excluded.
 
 | Area | Passed | Failed | Skipped |
 | --- | ---: | ---: | ---: |
@@ -13,7 +13,7 @@ The TCK of Jakarta Persistence 3.2.1 (Java SE, `RESOURCE_LOCAL`) on the provider
 | `core.basic` | 2 | 0 | 0 |
 | `core.cache` | 4 | 0 | 0 |
 | `core.callback` | 28 | 38 | 0 |
-| `core.criteriaapi` | 528 | 122 | 0 |
+| `core.criteriaapi` | 529 | 121 | 0 |
 | `core.derivedid` | 0 | 12 | 0 |
 | `core.entityManager` | 20 | 15 | 0 |
 | `core.entityManager2` | 36 | 5 | 0 |
