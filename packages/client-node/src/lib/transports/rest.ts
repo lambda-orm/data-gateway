@@ -39,7 +39,7 @@ export class RestTransport implements Transport {
 			const text = await response.text()
 			let payload: any = null
 			try { payload = JSON.parse(text) } catch { /* not JSON */ }
-			throw gatewayError(this.name, { status: response.status, errorName: payload?.error, dbCode: payload?.code, suggestions: payload?.suggestions, message: payload?.message ?? (text || response.statusText) })
+			throw gatewayError(this.name, { status: response.status, errorName: payload?.error, dbCode: payload?.code, fault: payload, suggestions: payload?.suggestions, message: payload?.message ?? (text || response.statusText) })
 		}
 		const reader = response.body!.getReader()
 		const decoder = new TextDecoder()
@@ -59,7 +59,7 @@ export class RestTransport implements Transport {
 					if (line.startsWith('{"@end"')) { ended = true; continue }
 					if (line.startsWith('{"@error"')) {
 						const e = row['@error']
-						throw gatewayError(this.name, { status: e.status, errorName: e.error, dbCode: e.code, message: e.message })
+						throw gatewayError(this.name, { status: e.status, errorName: e.error, dbCode: e.code, fault: e, message: e.message })
 					}
 					rows.push(row)
 				}
@@ -104,6 +104,7 @@ export class RestTransport implements Transport {
 				status: response.status,
 				errorName: payload?.error,
 				dbCode: payload?.code,
+				fault: payload,
 				suggestions: payload?.suggestions,
 				message: payload?.message ?? (text || response.statusText)
 			})

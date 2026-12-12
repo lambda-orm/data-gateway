@@ -112,6 +112,13 @@ pub struct Error {
     pub status: u16,
     /// The code of the database, for an error of the database (Postgres 23505, MySQL ER_DUP_ENTRY, …)
     pub db_code: Option<String>,
+    /// What kind of failure of the database it is, the same for every dialect (gateway ≥ 9.6): unique, foreign_key,
+    /// not_null, check, lock_timeout, deadlock, serialization, query_timeout
+    pub category: Option<String>,
+    /// The entity of the sentence that failed in the database
+    pub entity: Option<String>,
+    /// What the sentence that failed did: insert, update, delete, select
+    pub action: Option<String>,
     pub message: String,
     /// The names of the query that don't exist, with the closest ones
     pub suggestions: Vec<Suggestion>,
@@ -131,6 +138,9 @@ impl Error {
             name: None,
             status: 0,
             db_code: None,
+            category: None,
+            entity: None,
+            action: None,
             message: message.into(),
             suggestions: Vec::new(),
             transport: None,
@@ -188,11 +198,30 @@ impl Error {
             name: name.filter(|n| !n.is_empty()),
             status,
             db_code,
+            category: None,
+            entity: None,
+            action: None,
             message,
             suggestions,
             transport: Some(transport),
             operation: None,
         }
+    }
+
+    /// The category, entity and action of a failure of the database the body of the error has: the category says
+    /// `unique` or `foreign_key` (the codes of the database are the fallback)
+    pub(crate) fn with_fault(mut self, category: Option<String>, entity: Option<String>, action: Option<String>) -> Error {
+        if self.status == 409 {
+            match category.as_deref() {
+                Some("unique") => self.code = ErrorCode::Unique,
+                Some("foreign_key") => self.code = ErrorCode::ForeignKey,
+                _ => {}
+            }
+        }
+        self.category = category.filter(|c| !c.is_empty());
+        self.entity = entity.filter(|e| !e.is_empty());
+        self.action = action.filter(|a| !a.is_empty());
+        self
     }
 }
 

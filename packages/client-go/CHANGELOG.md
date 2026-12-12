@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- `Error.Category`, `Entity` and `Action`: what kind of failure of the database it is, the same for every dialect
+  (`unique`, `foreign_key`, `not_null`, `check`, `lock_timeout`, `deadlock`, `serialization`, `query_timeout`), and
+  the entity and action of the sentence that failed (gateway ≥ 9.6). The code `unique` / `foreign_key` comes from the
+  category when there is one; the codes of the database are the fallback.
+
 ## 0.9.0 (2026-12-11)
 
 - `admin.BuildRequest.Jpa`: the classes of java and kotlin with the annotations of JPA.

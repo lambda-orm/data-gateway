@@ -42,7 +42,8 @@ impl Rest {
         }
         let body: ErrorBody = serde_json::from_str(text.trim()).unwrap_or_default();
         let message = body.message.filter(|m| !m.is_empty()).unwrap_or_else(|| text.trim().to_string());
-        Err(Error::gateway(Transport::Http, status, body.error, body.code.as_ref(), message, body.suggestions.unwrap_or_default()))
+        Err(Error::gateway(Transport::Http, status, body.error, body.code.as_ref(), message, body.suggestions.unwrap_or_default())
+            .with_fault(body.category, body.entity, body.action))
     }
 
     pub fn new(target: Arc<Target>, http: reqwest::Client) -> Rest {
@@ -91,7 +92,8 @@ impl Rest {
                 body.message.filter(|m| !m.is_empty()).or_else(|| (!trimmed.is_empty()).then(|| trimmed.to_string())).unwrap_or_else(
                     || reqwest::StatusCode::from_u16(status).ok().and_then(|s| s.canonical_reason()).unwrap_or("error").to_string(),
                 );
-            Err(Error::gateway(Transport::Http, status, body.error, body.code.as_ref(), message, body.suggestions.unwrap_or_default()))
+            Err(Error::gateway(Transport::Http, status, body.error, body.code.as_ref(), message, body.suggestions.unwrap_or_default())
+                .with_fault(body.category, body.entity, body.action))
         })
         .await
     }

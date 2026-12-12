@@ -106,6 +106,7 @@ func (m *mcpBase) toolResult(raw json.RawMessage) (json.RawMessage, error) {
 			Code        any          `json:"code"`
 			Message     string       `json:"message"`
 			Suggestions []Suggestion `json:"suggestions"`
+			Fault
 		} `json:"structuredContent"`
 		IsError bool `json:"isError"`
 	}
@@ -128,7 +129,7 @@ func (m *mcpBase) toolResult(raw json.RawMessage) (json.RawMessage, error) {
 			}
 		}
 		if s := result.StructuredContent; s != nil {
-			a.status, a.dbCode, a.suggestions = s.Status, s.Code, s.Suggestions
+			a.status, a.dbCode, a.suggestions, a.fault = s.Status, s.Code, s.Suggestions, s.Fault
 			if s.Error != "" {
 				a.name = s.Error
 			}

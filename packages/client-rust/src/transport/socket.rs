@@ -297,6 +297,7 @@ pub(crate) fn rpc_error(error: super::RpcError) -> Error {
                 (status, _) => status,
             };
             Error::gateway(Transport::WebSocket, status, data.name, data.code.as_ref(), error.message, data.suggestions.unwrap_or_default())
+                .with_fault(data.category, data.entity, data.action)
         }
     }
 }
