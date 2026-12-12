@@ -22,6 +22,24 @@ export interface ConnectOptions {
 	onTruncated?: 'error' | 'return'
 	/** the stage of every query, unless its options say another one */
 	stage?: string
+	/**
+	 * The context of the trace of each request (W3C Trace Context): the gateway (≥ 9.6) continues it, and its log
+	 * carries its trace id. Asked on every request, in the context of the caller: over HTTP (REST, MCP) it goes in the
+	 * header `traceparent` (also in the handshake of a WebSocket), over a WebSocket (JSON-RPC, MCP) in the
+	 * `params._meta.traceparent` of each message. Null, undefined or empty sends nothing; if it throws, nothing is sent
+	 * (a trace never fails a request). With OpenTelemetry:
+	 *
+	 * ```ts
+	 * import { trace, context } from '@opentelemetry/api'
+	 * connect(url, {
+	 *   traceparent: () => {
+	 *     const c = trace.getSpan(context.active())?.spanContext()
+	 *     return c && trace.isSpanContextValid(c) ? `00-${c.traceId}-${c.spanId}-${c.traceFlags.toString(16).padStart(2, '0')}` : undefined
+	 *   }
+	 * })
+	 * ```
+	 */
+	traceparent?: () => string | undefined | null
 }
 
 export interface ConnectionTarget {
@@ -31,6 +49,8 @@ export interface ConnectionTarget {
 	headers: Record<string, string>
 	/** the token, when it is given by a function: asked for on every request (headersOf) */
 	token?: () => Promise<string>
+	/** the traceparent of the moment, or undefined: never throws (traceOf) */
+	traceparent?: () => string | undefined
 	timeout: number
 	onTruncated: 'error' | 'return'
 	stage?: string
@@ -79,20 +99,53 @@ export const parseConnection = (connection: string | undefined, options: Connect
 		...options.headers
 	}
 	const given = typeof token === 'function' ? token : undefined
+	const trace = options.traceparent
 	return {
 		transport: scheme.transport,
 		url: `${scheme.protocol}://${url.host}${url.pathname.replace(/\/+$/, '')}`,
 		headers,
 		...(given ? { token: async () => given() } : {}),
+		...(trace ? { traceparent: () => traceOf(trace) } : {}),
 		timeout: options.timeout ?? (Number.isFinite(fromUrl) && fromUrl > 0 ? fromUrl : 30000),
 		onTruncated: options.onTruncated ?? 'error',
 		stage: options.stage ?? url.searchParams.get('stage') ?? undefined
 	}
 }
 
-/** The headers of a request: the fixed ones, and the token of the moment when it is given by a function */
-export const headersOf = async (target: Pick<ConnectionTarget, 'headers' | 'token'>): Promise<Record<string, string>> => {
-	if (!target.token) return target.headers
-	const token = await target.token()
-	return token ? { ...target.headers, Authorization: `Bearer ${token}` } : target.headers
+/** The value of a traceparent function, or undefined when it gives none or throws: a trace never fails a request */
+const traceOf = (traceparent: () => string | undefined | null): string | undefined => {
+	try {
+		const value = traceparent()
+		return typeof value === 'string' && value.trim() !== '' ? value.trim() : undefined
+	} catch {
+		return undefined
+	}
+}
+
+/**
+ * The headers of a request: the fixed ones, the token of the moment when it is given by a function, and the
+ * traceparent of the moment when there is one
+ */
+export const headersOf = async (target: Pick<ConnectionTarget, 'headers' | 'token' | 'traceparent'>): Promise<Record<string, string>> => {
+	// asked before any await: the context of the caller (its active span) is the one of the request
+	const trace = target.traceparent?.()
+	let headers = target.headers
+	if (target.token) {
+		const token = await target.token()
+		if (token) headers = { ...headers, Authorization: `Bearer ${token}` }
+	}
+	return trace ? { ...headers, traceparent: trace } : headers
+}
+
+/**
+ * The params of a JSON-RPC message with the traceparent of the moment in its `_meta`: a copy, never the caller's
+ * object; only when the params are an object or absent
+ */
+export const tracedParams = (params: any, traceparent: (() => string | undefined) | undefined): any => {
+	const trace = traceparent?.()
+	if (!trace) return params
+	if (params === undefined || params === null) return { _meta: { traceparent: trace } }
+	if (typeof params !== 'object' || Array.isArray(params)) return params
+	const meta = params._meta !== null && typeof params._meta === 'object' && !Array.isArray(params._meta) ? params._meta : {}
+	return { ...params, _meta: { ...meta, traceparent: trace } }
 }

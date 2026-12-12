@@ -223,7 +223,7 @@ export class McpWebSocketTransport extends McpTransport {
 
 	constructor (target: ConnectionTarget) {
 		super(target)
-		this.socket = new RpcSocket(target.url + '/mcp', () => headersOf(target))
+		this.socket = new RpcSocket(target.url + '/mcp', () => headersOf(target), target.traceparent)
 	}
 
 	public async open (): Promise<void> {

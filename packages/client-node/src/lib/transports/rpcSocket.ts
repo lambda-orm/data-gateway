@@ -1,3 +1,4 @@
+import { tracedParams } from '../connection'
 import { NotificationListener } from './transport'
 
 export interface RpcMessage {
@@ -20,8 +21,12 @@ export class RpcSocket {
 	private readonly listeners = new Map<string, Set<NotificationListener>>()
 
 	// eslint-disable-next-line no-useless-constructor
-	/** headers: those of the handshake, asked for on every opening (a token given by a function may have changed) */
-	constructor (private readonly url: string, private readonly headers: () => Promise<Record<string, string>>) {}
+	/**
+	 * headers: those of the handshake, asked for on every opening (a token given by a function may have changed);
+	 * traceparent: the one of the moment, put in the params._meta of each request
+	 */
+	constructor (private readonly url: string, private readonly headers: () => Promise<Record<string, string>>,
+		private readonly traceparent?: () => string | undefined) {}
 
 	public async open (): Promise<void> {
 		const headers = await this.headers()
@@ -58,7 +63,7 @@ export class RpcSocket {
 		const id = this.next++
 		return new Promise(resolve => {
 			this.pending.set(id, resolve)
-			this.socket!.send(JSON.stringify({ jsonrpc: '2.0', id, method, params }))
+			this.socket!.send(JSON.stringify({ jsonrpc: '2.0', id, method, params: tracedParams(params, this.traceparent) }))
 		})
 	}
 
@@ -68,7 +73,7 @@ export class RpcSocket {
 		const id = this.next++
 		const answer = new Promise<RpcMessage>(resolve => {
 			this.pending.set(id, resolve)
-			this.socket!.send(JSON.stringify({ jsonrpc: '2.0', id, method, params }))
+			this.socket!.send(JSON.stringify({ jsonrpc: '2.0', id, method, params: tracedParams(params, this.traceparent) }))
 		})
 		return { id, answer }
 	}
