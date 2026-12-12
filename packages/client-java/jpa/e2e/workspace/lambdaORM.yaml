@@ -174,7 +174,8 @@ domain:
         - { name: modifiedAt, type: dateTime }
         - { name: createdBy }
       relations:
-        - { name: country, from: countryCode, entity: Countries, to: iso3, target: notes }
+        # a note may have no country: the queries that navigate it keep the notes without one (Spring Data sorts by it)
+        - { name: country, from: countryCode, entity: Countries, to: iso3, target: notes, join: left }
 infrastructure:
   views:
     - name: default

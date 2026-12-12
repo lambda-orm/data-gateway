@@ -75,6 +75,9 @@ EntityManagerFactory emf = Persistence.createEntityManagerFactory("lab");
 | `lambdaorm.gateway.view` | The view (a `view.role`) the queries run with |
 | `lambdaorm.gateway.stage` | The stage the queries run on |
 | `lambdaorm.gateway.client` | A `GatewayClient` already connected, instead of the url (in the map of `createEntityManagerFactory`) |
+| `lambdaorm.gateway.validation` | `strict` (by default) or `lenient`: a class whose entity is not in the domain of λORM is left out instead of an error at the start, and using it (a `persist`, a query of it) fails with why |
+| `lambdaorm.gateway.transactions` | `script` (by default: the writes in one script at the commit), `interactive` (an interactive transaction of the gateway from `begin()`: `flush()` writes, queries see what it wrote) or `auto` (a script until a `flush()` or a query with changes pending; then interactive); `interactive` and `auto` need a gateway ≥ 9.6 with `transactions.enabled` and the action `transaction` |
+| `lambdaorm.gateway.traceparent` | the context of the trace (W3C) sent with each request: a `Supplier<String>` (in the map of properties), or `opentelemetry` for the current span of OpenTelemetry (its API on the class path); the gateway continues it and writes its trace id in its log |
 
 A value `${env.NAME}` is the variable of the environment `NAME`. Without `persistence.xml`:
 `GatewayPersistence.createEntityManagerFactory(Map.of(GatewayPersistence.URL, "…"), Country.class, State.class)`, or
@@ -116,7 +119,8 @@ What the provider maps (field access):
 - **The id**: one `@Id`, an `@EmbeddedId` or several `@Id` with an `@IdClass` (a primary key of several properties).
   `@GeneratedValue`: `IDENTITY`, `SEQUENCE`, `TABLE` and `AUTO` are the `autoIncrement` of λORM (the id comes back
   from the insert, at the commit); `UUID` (and `AUTO` of a `UUID`) the provider gives at `persist`, in a `UUID` or a
-  `String`.
+  `String`. An id the class assigns on a property `autoIncrement` in the domain (another class of the table generates
+  it) is written: the insert names its properties.
 - **Embedded values** (`@Embedded`, `@Embeddable`, records too): flattened, each field is a property of the entity,
   the one its `@AttributeOverride` names (its `@Column`), else the prefix and its name (`address.street` is
   `addressStreet`) or its name (`street`), the one the domain has. An embedded value whose properties are all null is
@@ -125,7 +129,18 @@ What the provider maps (field access):
   (`@Enumerated(ORDINAL)`, by their ordinal); the types Jackson reads (the dates of `java.time` too).
 - **Relations**: `@OneToMany`, `@ManyToOne`, `@OneToOne` on relations of λORM, of one property or of several (a
   composite key), with their `cascade`, `orphanRemoval` and `fetch`; when a list is read, the relation of each of its
-  entities back to the owner points to it. `@Transient`.
+  entities back to the owner points to it. `@Transient`. The side of `mappedBy` of a `@OneToOne` is a relation to one
+  of λORM whose key is in the other entity (a `oneToOne`, the inverse of the one of the owner): it is read, not written,
+  and the other side takes its key from it (as the items of a list do). A `@OneToMany` without `mappedBy` nor
+  `@JoinColumn` whose entity has no list of its name is by a table of links, as JPA maps it by default (as the owner of
+  a `@ManyToMany`).
+- **`@SecondaryTable`**: the fields of `@Column(table = "…")` are properties of the entity of λORM of that table, its
+  key the one of the entity (a relation `oneToOne` of it to the entity, whose one back is read with `include`); its row
+  is inserted after the one of the entity (when a value is not null), deleted and inserted again when one changes, and
+  deleted before the entity. Not on a subclass.
+- **A Map of entities** (`@OneToMany`, `@ManyToMany`): by a field of theirs (`@MapKey(name = "lastName")`), or by their
+  id (`@MapKey`, or none); read and written as a list. Not supported: a key in a column of its own (`@MapKeyColumn`,
+  `@MapKeyJoinColumn`), a Map of an `@ElementCollection`.
 - **`@ManyToMany`** on the entity of links of the domain (an `intermediate`, as `introspect` creates them; the one of
   `@JoinTable(name)` when there are several): read through it (`include` of its links and the entity of each), and
   the side without `mappedBy` writes its links in the script, the inserts after those of both sides (with the ids they
@@ -133,7 +148,8 @@ What the provider maps (field access):
 
 - **`@ElementCollection`** of basic values or of an embeddable (records too): the list relation of the entity with its
   name, to a child entity with a row per value (the value is the property of its `@Column`, else the only one that is
-  not the key of the owner nor generated). When the values change, the script deletes the rows of the owner and inserts
+  not the key of the owner nor generated); an `@Embedded` inside an embeddable value is flattened as in an entity. When
+  the values change, the script deletes the rows of the owner and inserts
   those of the values now (as JPA providers do).
 
 - **The order of a collection**: `@OrderBy` (`"name desc, address.city"`; empty, by the id or the value) sorts it in
@@ -191,8 +207,19 @@ What the provider maps (field access):
   a converter of another type; warnings (`System.Logger` `io.github.lambdaorm.gateway.jpa`) for what may — a final
   class or method, a constructor that is not public nor protected, a class of the id without `equals`/`hashCode`, a
   type of Java that doesn't fit the type of the property of λORM, a primitive on a property that may be null.
+  With `lambdaorm.gateway.validation=lenient`, a class whose entity is not in the domain is not an error: it is left
+  out, and using it fails.
+- **A runtime exception of an `EntityManager` marks the active transaction for rollback** (but a
+  `LockTimeoutException`), and one of a query too (but a `NoResultException`, `NonUniqueResultException`,
+  `QueryTimeoutException` or `LockTimeoutException`), as §3.1.1 says.
+- **`close()`**: with a transaction active, the transaction goes on until its `commit` or `rollback` (§7.9.1); after
+  it, the methods of the `EntityManager` and of its queries throw an `IllegalStateException`.
 
-Not yet: `@MapsId`, property access (both in the technical debt), CDI for the listeners, `orm.xml`.
+**Property access** (the annotations on the getters: the access of the class where its `@Id` is, or `@Access`; a getter
+with `@Access(PROPERTY)` in a class of field access): an attribute is read and written by its getter and setter (their
+logic runs), its name and type by the getter (`getFullName()` is `fullName`, with a field of that name or without one);
+the Metamodel gives its getter as its member. Not yet: `@MapsId` (in the technical debt), CDI for the
+listeners, `orm.xml`.
 
 ## The EntityManager
 
@@ -215,7 +242,8 @@ List<Country> countries = em.unwrap(GatewayEntityManager.class).query(Country.cl
   an entity already in the context is that one (the map of identity).
 - `persist`, `merge`, `remove`, `refresh`, `detach`, `contains`, `getReference`, `clear`, and the cascades.
 - The commit writes the unit of work in **one script of λORM**, which the gateway runs in one transaction: the inserts
-  (an entity after the ones it references), the updates (only the entities that changed, compared with what was read)
+  (an entity after the ones it references; when two new ones reference each other, one is inserted without the key of
+  the other and updated with it after the inserts, unless that key is part of its id), the updates (only the entities that changed, compared with what was read)
   and the deletes (the orphans too). The id an `IDENTITY` generates goes to the entities that reference it in the
   same script, and is in the entities after the commit.
 - `GatewayEntityManager.query` runs a query of λORM and gives its entities, managed, with the relations of its
@@ -279,6 +307,35 @@ What is different from a provider on JDBC (the gateway has no interactive transa
   both hints alike). Spring Data's `@EntityGraph` goes this way.
 
 The plan: [docs/pending/JPA/CLIENT_JAVA_JPA_ANALISYS.md](../../../docs/pending/JPA/CLIENT_JAVA_JPA_ANALISYS.md).
+
+## JPA first: the schema from the annotations
+
+An application with its entities annotated for JPA (`@Table`, `@Column`, `@JoinColumn`, `@JoinTable`,
+`@CollectionTable`…) gets its `lambdaORM.yaml` from them: its domain (an entity for each class, with the names the
+provider associates) and its mapping (the tables and columns of the annotations, the defaults of JPA otherwise), to
+review and push as any change of the schema (`dgw schema push`, with its preview). The gateway is not touched.
+
+```bash
+java -cp <the application and the provider> io.github.lambdaorm.gateway.jpa.adapter.SchemaGeneration <unit> lambdaORM.yaml
+```
+
+or `Persistence.generateSchema(unit, Map.of("lambdaorm.gateway.schemaTarget", "lambdaORM.yaml"))` (the name of the
+mapping: `lambdaorm.gateway.schemaMapping`, `default`). Add its sources and stages before the push. What JPA maps
+without a column of its own becomes one: the key of a relation to one is a property (`country` → `countryIso3`, its
+column `country_iso3` or the one of its `@JoinColumn`); a `@ManyToMany` an `intermediate` entity (its join table); an
+`@ElementCollection` a child entity (its collection table, with a generated `id`); a subclass of `SINGLE_TABLE` keeps
+its fields in the entity of its root (with the discriminator), one of `JOINED` has its own with the key of the root. What
+it can't write (a `@OneToMany` without `mappedBy` nor `@JoinColumn`, `TABLE_PER_CLASS`, a second unique constraint) goes
+to the comments at its head. `jpa/e2e` generates the schema of `e2e/gen` and runs on it.
+
+**Associated by the mapping.** A class that names its table (`@Table`), or whose entity name is not one of the
+domain, is associated with the entity of λORM that maps that table, and each field with the property that maps its
+column (`@Column`, the default of JPA otherwise), whatever their names in the domain: a JPA application runs on the
+schema of its database as `dgw introspect` (or another application) left it. Its relations by their join columns (or the
+only one to their target), a many-to-many by its join table, a collection of values by its collection table. The gateway
+gives the mapping of the entities of the stage (`/sources`, `/mappings`, ≥ 9.5; before, when the schema has one
+mapping). A class whose entity is in the domain and names no table stays associated by its names. `jpa/e2e` runs the
+classes of `e2e/gen` on the schema `intro` (the same tables, other names).
 
 ## Spring Boot
 

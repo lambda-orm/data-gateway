@@ -49,7 +49,7 @@ pub use client::{
     FileUpload, FileUploadRequest, FileUrl, GeneralOperations, Health, NamedQuery, Object, Off, Pong, QueryOptions, SchemaOperations,
     SchemaState, ScriptOptions, Source, StageOperations, SubscribeTarget, Subscription, VersionInfo, Whoami,
 };
-pub use connection::{Options, TokenFn, TokenFuture, Transport, DEFAULT_TIMEOUT};
+pub use connection::{Options, TokenFn, TokenFuture, TraceparentFn, Transport, DEFAULT_TIMEOUT};
 pub use error::{Error, ErrorCode, Result, Suggestion};
 pub use stream::RowStream;
 

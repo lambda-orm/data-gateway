@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+- `WithTraceparent(func(ctx context.Context) string)` (`TraceparentFunc`): the context of the trace (W3C) of each
+  request, read from the ctx of the operation (with OpenTelemetry, `trace.SpanContextFromContext(ctx)`); over HTTP in
+  the header `traceparent` (and the handshake of a WebSocket), over a WebSocket (JSON-RPC, MCP) in the
+  `params._meta.traceparent` of each message. `""` is none; a trace never fails a request. The gateway (≥ 9.6)
+  continues it.
+- `Error.Category`, `Entity` and `Action`: what kind of failure of the database it is, the same for every dialect
+  (`unique`, `foreign_key`, `not_null`, `check`, `lock_timeout`, `deadlock`, `serialization`, `query_timeout`), and
+  the entity and action of the sentence that failed (gateway ≥ 9.6). The code `unique` / `foreign_key` comes from the
+  category when there is one; the codes of the database are the fallback.
+
 ## 0.9.0 (2026-12-11)
 
 - `admin.BuildRequest.Jpa`: the classes of java and kotlin with the annotations of JPA.

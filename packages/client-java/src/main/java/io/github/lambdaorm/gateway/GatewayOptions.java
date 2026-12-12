@@ -23,6 +23,7 @@ public final class GatewayOptions {
 	final String apiKeyHeader;
 	final String token;
 	final Supplier<String> tokenSupplier;
+	final Supplier<String> traceparent;
 	final Map<String, String> headers;
 	final Duration timeout;
 	final String stage;
@@ -35,6 +36,7 @@ public final class GatewayOptions {
 		apiKeyHeader = b.apiKeyHeader;
 		token = b.token;
 		tokenSupplier = b.tokenSupplier;
+		traceparent = b.traceparent;
 		headers = Map.copyOf(b.headers);
 		timeout = b.timeout;
 		stage = b.stage;
@@ -59,6 +61,7 @@ public final class GatewayOptions {
 		private String apiKeyHeader;
 		private String token;
 		private Supplier<String> tokenSupplier;
+		private Supplier<String> traceparent;
 		private final Map<String, String> headers = new LinkedHashMap<>();
 		private Duration timeout;
 		private String stage;
@@ -103,6 +106,27 @@ public final class GatewayOptions {
 		 */
 		public Builder tokenSupplier(Supplier<String> supplier) {
 			tokenSupplier = supplier;
+			return this;
+		}
+
+		/**
+		 * The context of the trace of each request (W3C Trace Context): the gateway continues it, and its log and its
+		 * {@code traceresponse} carry its trace id. It is asked on the thread that calls, on every request: over HTTP it
+		 * goes in the header {@code traceparent} (and in the handshake of a WebSocket), over a WebSocket in the
+		 * {@code params._meta.traceparent} of each message. With OpenTelemetry:
+		 *
+		 * <pre>{@code
+		 * .traceparent(() -> {
+		 *     SpanContext c = Span.current().getSpanContext();
+		 *     return c.isValid() ? "00-" + c.getTraceId() + "-" + c.getSpanId() + "-" + c.getTraceFlags().asHex() : null;
+		 * })
+		 * }</pre>
+		 *
+		 * @param supplier the {@code traceparent} of the moment, or null / empty for none
+		 * @return this
+		 */
+		public Builder traceparent(Supplier<String> supplier) {
+			traceparent = supplier;
 			return this;
 		}
 

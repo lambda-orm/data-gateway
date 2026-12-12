@@ -4,6 +4,7 @@ import io.github.lambdaorm.gateway.jpa.core.domain.Accessor;
 import io.github.lambdaorm.gateway.jpa.core.domain.Callback;
 import io.github.lambdaorm.gateway.jpa.core.domain.Callback.Event;
 import jakarta.persistence.EntityListeners;
+import jakarta.persistence.ExcludeDefaultListeners;
 import jakarta.persistence.ExcludeSuperclassListeners;
 import jakarta.persistence.PostLoad;
 import jakarta.persistence.PostPersist;
@@ -53,30 +54,57 @@ final class JakartaCallbacks {
 		this.validation = validation;
 	}
 
+	/** the orm.xml of the unit, or null (P12) */
+	private OrmXml xml;
+
+	void xml(OrmXml xml) {
+		this.xml = xml;
+	}
+
+	/** A listener and the methods its orm.xml names for its events (the others, by their annotations) */
+	private record Listener(Class<?> type, Map<Event, String> methods) {
+	}
+
 	Map<Event, List<Callback>> of(Class<?> type) {
 		List<Class<?>> chain = new ArrayList<>();
 		for (Class<?> c = type; c != null && c != Object.class; c = c.getSuperclass()) chain.add(0, c);
-		// the listeners: from the most general class; one that excludes those of its superclasses starts again
-		List<Class<?>> listenerClasses = new ArrayList<>();
+		// the default listeners of the orm.xml, unless a class of the hierarchy excludes them
+		List<Listener> listenerClasses = new ArrayList<>();
+		boolean excludeDefaults = chain.stream().anyMatch(c -> Meta.has(c, ExcludeDefaultListeners.class));
+		if (xml != null && !excludeDefaults) {
+			for (OrmXml.Listener l : xml.defaultListeners) listenerClasses.add(new Listener(l.type(), l.methods()));
+		}
+		int defaults = listenerClasses.size();
+		// the listeners: from the most general class; one that excludes those of its superclasses starts again (the
+		// default ones stay); those an orm.xml declares for a class instead of its @EntityListeners
 		for (Class<?> c : chain) {
-			if (c.isAnnotationPresent(ExcludeSuperclassListeners.class)) listenerClasses.clear();
-			EntityListeners el = c.getAnnotation(EntityListeners.class);
+			if (Meta.has(c, ExcludeSuperclassListeners.class)) listenerClasses.subList(defaults, listenerClasses.size()).clear();
+			OrmXml.Declared d = Meta.declared(c);
+			if (d != null && d.listeners != null) {
+				for (OrmXml.Listener l : d.listeners) {
+					if (listenerClasses.stream().noneMatch(x -> x.type() == l.type())) listenerClasses.add(new Listener(l.type(), l.methods()));
+				}
+				continue;
+			}
+			EntityListeners el = Meta.get(c, EntityListeners.class);
 			if (el != null) {
 				for (Class<?> l : el.value()) {
-					if (!listenerClasses.contains(l)) listenerClasses.add(l);
+					if (listenerClasses.stream().noneMatch(x -> x.type() == l)) listenerClasses.add(new Listener(l, Map.of()));
 				}
 			}
 		}
 		Map<Event, List<Callback>> callbacks = new EnumMap<>(Event.class);
 		for (Event event : Event.values()) {
 			List<Callback> list = new ArrayList<>();
-			for (Class<?> l : listenerClasses) {
-				for (Method m : methods(l, ANNOTATIONS.get(event), 1)) {
+			for (Listener l : listenerClasses) {
+				String named = l.methods().get(event);
+				List<Method> found = named != null ? named(l.type(), named, 1) : methods(l.type(), ANNOTATIONS.get(event), 1);
+				for (Method m : found) {
 					MethodHandle h = Accessor.method(m);
-					list.add(entity -> invoke(h, listener(l), entity, m));
+					list.add(entity -> invoke(h, listener(l.type()), entity, m));
 				}
 			}
-			for (Method m : methods(type, ANNOTATIONS.get(event), 0)) {
+			for (Method m : entityMethods(chain, event)) {
 				MethodHandle h = Accessor.method(m);
 				list.add(entity -> invoke(h, entity, null, m));
 			}
@@ -85,6 +113,35 @@ final class JakartaCallbacks {
 			if (!list.isEmpty()) callbacks.put(event, List.copyOf(list));
 		}
 		return callbacks;
+	}
+
+	/** A method of a class or its superclasses by its name and its number of parameters (the one the orm.xml names) */
+	private static List<Method> named(Class<?> type, String name, int parameters) {
+		for (Class<?> c = type; c != null && c != Object.class; c = c.getSuperclass()) {
+			for (Method m : c.getDeclaredMethods()) {
+				if (m.getName().equals(name) && m.getParameterCount() == parameters && !Modifier.isStatic(m.getModifiers())) return List.of(m);
+			}
+		}
+		throw new IllegalStateException("orm.xml: " + type.getName() + " has no method " + name + " with " + parameters + " parameters");
+	}
+
+	/**
+	 * The callback methods of an entity for an event, the most general class first, an override once: those the orm.xml
+	 * names for a class, else those with the annotation (unless the XML says the class is complete)
+	 */
+	private static List<Method> entityMethods(List<Class<?>> chain, Event event) {
+		Map<String, Method> found = new LinkedHashMap<>();
+		for (Class<?> c : chain) {
+			OrmXml.Declared d = Meta.declared(c);
+			String named = d == null ? null : d.callbacks.get(event);
+			for (Method m : c.getDeclaredMethods()) {
+				if (Modifier.isStatic(m.getModifiers()) || m.isSynthetic() || m.getParameterCount() != 0) continue;
+				String key = Modifier.isPrivate(m.getModifiers()) ? c.getName() + "#" + m.getName() : m.getName();
+				boolean wanted = named != null ? m.getName().equals(named) : !Meta.complete(c) && m.isAnnotationPresent(ANNOTATIONS.get(event));
+				if (wanted && !found.containsKey(key)) found.put(key, m);
+			}
+		}
+		return new ArrayList<>(found.values());
 	}
 
 	/** The methods of a class and its superclasses with an annotation, the most general first, an override once */

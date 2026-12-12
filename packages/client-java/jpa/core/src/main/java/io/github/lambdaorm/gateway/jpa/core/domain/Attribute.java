@@ -1,7 +1,6 @@
 package io.github.lambdaorm.gateway.jpa.core.domain;
 
 import com.fasterxml.jackson.databind.JsonNode;
-import java.lang.reflect.Field;
 import java.util.List;
 
 /**
@@ -44,7 +43,7 @@ public final class Attribute {
 	}
 
 	/** @return the field of the value (the last of the path) */
-	public Field field() {
+	public JavaMember field() {
 		return path.get(path.size() - 1).field();
 	}
 
@@ -113,8 +112,25 @@ public final class Attribute {
 		setIn(entity, 0, v);
 	}
 
-	/** The holder of the field {@code i} with the value: the same, or a new record */
+	/**
+	 * Writes the value of the field in a value of an embeddable (the one of an {@code @ElementCollection}), its path
+	 * from that value.
+	 *
+	 * @param root the embeddable of the value
+	 * @param holder the value
+	 * @param v the value of the field
+	 * @return the value: the same, or a new record
+	 */
+	public Object with(Embeddable root, Object holder, Object v) {
+		return setIn(holder, 0, v, root);
+	}
+
 	private Object setIn(Object holder, int i, Object v) {
+		return setIn(holder, i, v, null);
+	}
+
+	/** The holder of the field {@code i} with the value: the same, or a new record (root: the embeddable of the first holder) */
+	private Object setIn(Object holder, int i, Object v, Embeddable root) {
 		Accessor step = path.get(i);
 		// a null in a primitive field is its zero
 		Object next = v == null && i == path.size() - 1 ? Values.zero(step.field().getType()) : v;
@@ -124,9 +140,10 @@ public final class Attribute {
 				if (v == null) return holder;
 				child = holders.get(i).empty();
 			}
-			next = setIn(child, i + 1, v);
+			next = setIn(child, i + 1, v, null);
 		}
 		if (i == 0) {
+			if (root != null) return root.with(holder, step, next);
 			step.set(holder, next);
 			return holder;
 		}
@@ -135,7 +152,7 @@ public final class Attribute {
 
 	@Override
 	public String toString() {
-		Field f = root().field();
+		JavaMember f = root().field();
 		return f.getDeclaringClass().getSimpleName() + "." + f.getName() + (embedded() ? "…" + field().getName() : "") + " (" + name + ")";
 	}
 }

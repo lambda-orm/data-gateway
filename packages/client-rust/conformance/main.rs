@@ -263,6 +263,12 @@ fn check(expect: &Value, result: &Value, error: Option<&Error>) -> Option<String
         if !name.is_empty() && e.name.as_deref() != Some(name) {
             return Some(format!("expected the error {name}, got {:?}", e.name));
         }
+        for (key, got) in [("category", &e.category), ("entity", &e.entity), ("action", &e.action)] {
+            let want = s(expected, key);
+            if !want.is_empty() && got.as_deref() != Some(want) {
+                return Some(format!("expected the error {key} {want}, got {got:?}"));
+            }
+        }
         return None;
     }
     if let Some(e) = error {

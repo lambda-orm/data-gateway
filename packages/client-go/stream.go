@@ -173,13 +173,14 @@ func (r *restTransport) stream(ctx context.Context, a args) (batches, error) {
 			Error   string `json:"error"`
 			Code    any    `json:"code"`
 			Message string `json:"message"`
+			Fault
 		}
 		_ = json.Unmarshal(body, &payload)
 		message := payload.Message
 		if message == "" {
 			message = http.StatusText(response.StatusCode)
 		}
-		return nil, gatewayError(TransportHTTP, answer{status: response.StatusCode, name: payload.Error, dbCode: payload.Code, message: message})
+		return nil, gatewayError(TransportHTTP, answer{status: response.StatusCode, name: payload.Error, dbCode: payload.Code, message: message, fault: payload.Fault})
 	}
 	return &ndjson{transport: TransportHTTP, reader: bufio.NewReaderSize(response.Body, 64*1024), body: response.Body, cancel: cancel}, nil
 }
@@ -204,6 +205,7 @@ func (n *ndjson) next(context.Context) ([]json.RawMessage, error) {
 						Code    any    `json:"code"`
 						Message string `json:"message"`
 						Status  int    `json:"status"`
+						Fault
 					} `json:"@error"`
 				}
 				_ = json.Unmarshal(line, &e)
@@ -211,7 +213,7 @@ func (n *ndjson) next(context.Context) ([]json.RawMessage, error) {
 				if status == 0 {
 					status = 500
 				}
-				n.pending = gatewayError(n.transport, answer{status: status, name: e.Error.Error, dbCode: e.Error.Code, message: e.Error.Message})
+				n.pending = gatewayError(n.transport, answer{status: status, name: e.Error.Error, dbCode: e.Error.Code, message: e.Error.Message, fault: e.Error.Fault})
 				if len(rows) > 0 {
 					return rows, nil
 				}

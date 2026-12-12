@@ -7,22 +7,28 @@ import io.github.lambdaorm.gateway.jpa.core.domain.jpql.Jpql.Binary;
 import io.github.lambdaorm.gateway.jpa.core.domain.jpql.Jpql.Call;
 import io.github.lambdaorm.gateway.jpa.core.domain.jpql.Jpql.Compare;
 import io.github.lambdaorm.gateway.jpa.core.domain.jpql.Jpql.Delete;
+import io.github.lambdaorm.gateway.jpa.core.domain.jpql.Jpql.Empty;
+import io.github.lambdaorm.gateway.jpa.core.domain.jpql.Jpql.Exists;
 import io.github.lambdaorm.gateway.jpa.core.domain.jpql.Jpql.Expr;
 import io.github.lambdaorm.gateway.jpa.core.domain.jpql.Jpql.From;
 import io.github.lambdaorm.gateway.jpa.core.domain.jpql.Jpql.In;
+import io.github.lambdaorm.gateway.jpa.core.domain.jpql.Jpql.InSubquery;
 import io.github.lambdaorm.gateway.jpa.core.domain.jpql.Jpql.IsNull;
 import io.github.lambdaorm.gateway.jpa.core.domain.jpql.Jpql.Item;
 import io.github.lambdaorm.gateway.jpa.core.domain.jpql.Jpql.Join;
 import io.github.lambdaorm.gateway.jpa.core.domain.jpql.Jpql.Like;
 import io.github.lambdaorm.gateway.jpa.core.domain.jpql.Jpql.Literal;
+import io.github.lambdaorm.gateway.jpa.core.domain.jpql.Jpql.MemberOf;
 import io.github.lambdaorm.gateway.jpa.core.domain.jpql.Jpql.New;
 import io.github.lambdaorm.gateway.jpa.core.domain.jpql.Jpql.Not;
 import io.github.lambdaorm.gateway.jpa.core.domain.jpql.Jpql.Or;
 import io.github.lambdaorm.gateway.jpa.core.domain.jpql.Jpql.Order;
 import io.github.lambdaorm.gateway.jpa.core.domain.jpql.Jpql.Param;
 import io.github.lambdaorm.gateway.jpa.core.domain.jpql.Jpql.Path;
+import io.github.lambdaorm.gateway.jpa.core.domain.jpql.Jpql.Quantified;
 import io.github.lambdaorm.gateway.jpa.core.domain.jpql.Jpql.Select;
 import io.github.lambdaorm.gateway.jpa.core.domain.jpql.Jpql.Statement;
+import io.github.lambdaorm.gateway.jpa.core.domain.jpql.Jpql.Subquery;
 import io.github.lambdaorm.gateway.jpa.core.domain.jpql.Jpql.Unary;
 import io.github.lambdaorm.gateway.jpa.core.domain.jpql.Jpql.Unsupported;
 import io.github.lambdaorm.gateway.jpa.core.domain.jpql.Jpql.Update;
@@ -228,6 +234,17 @@ public final class JpqlParser {
 		List<Join> joins = new ArrayList<>();
 		while (true) {
 			if (acceptOp(",")) {
+				// IN(c.orders) o: a collection member declaration, a JOIN of the collection
+				if (accept("IN")) {
+					expectOp("(");
+					Expr p = path();
+					expectOp(")");
+					accept("AS");
+					String variable = variable();
+					if (!(p instanceof Path path) || path.fields().isEmpty() || variable == null) throw error("IN(a collection) and its variable");
+					joins.add(new Join(false, false, path, variable));
+					continue;
+				}
 				throw new PersistenceError(PersistenceError.Kind.ARGUMENT, "JPQL: a second entity in FROM (a cross join) is not supported: use a JOIN of a relation: " + text);
 			}
 			Join j = join();
@@ -271,6 +288,8 @@ public final class JpqlParser {
 
 	private From from() {
 		String entity = identifier();
+		// a subquery from a collection of a variable of the enclosing query: FROM c.orders o
+		while (acceptOp(".")) entity = entity + "." + identifier();
 		accept("AS");
 		String variable = variable();
 		// 3.2: an entity without a variable is "this"
@@ -313,6 +332,14 @@ public final class JpqlParser {
 			} while (acceptOp(","));
 			expectOp(")");
 			return new Item(new New(type.toString(), List.copyOf(args)), null);
+		}
+		// OBJECT(o): the variable o (the syntax of EJB QL, still JPQL)
+		if (peek().is("OBJECT") && peek(1).op("(")) {
+			next();
+			next();
+			Expr o = path();
+			expectOp(")");
+			return new Item(o, null);
 		}
 		Expr e = additive();
 		String alias = null;
@@ -366,20 +393,20 @@ public final class JpqlParser {
 
 	private Expr predicate() {
 		if (accept("EXISTS")) {
-			skipParenthesis();
-			return new Unsupported("EXISTS (a subquery)", "λORM has no subqueries (L1 of the analysis)");
+			expectOp("(");
+			return new Exists(subquery());
 		}
 		Expr left = additive();
 		Token t = peek();
 		if (t.kind() == Kind.OP && (t.text().equals("=") || t.text().equals("<>") || t.text().equals("!=") || t.text().equals("<") || t.text().equals("<=")
 			|| t.text().equals(">") || t.text().equals(">="))) {
 			i++;
-			if (peek().is("ALL") || peek().is("ANY") || peek().is("SOME")) {
-				next();
-				skipParenthesis();
-				return new Unsupported("ALL/ANY/SOME (a subquery)", "λORM has no subqueries (L1 of the analysis)");
-			}
 			String op = t.text().equals("!=") ? "<>" : t.text();
+			if (peek().is("ALL") || peek().is("ANY") || peek().is("SOME")) {
+				String quantifier = next().text().toUpperCase(Locale.ROOT);
+				expectOp("(");
+				return new Compare(op, left, new Quantified(quantifier, subquery()));
+			}
 			return new Compare(op, left, additive());
 		}
 		boolean not = accept("NOT");
@@ -396,10 +423,7 @@ public final class JpqlParser {
 		if (accept("IN")) {
 			if (peek().kind() == Kind.PARAM) return new In(left, List.of(param(next())), not);
 			expectOp("(");
-			if (peek().is("SELECT")) {
-				skipUntilClose();
-				return new Unsupported("IN (a subquery)", "λORM has no subqueries (L1 of the analysis)");
-			}
+			if (peek().is("SELECT")) return new InSubquery(left, subquery(), not);
 			List<Expr> items = new ArrayList<>();
 			do {
 				items.add(additive());
@@ -409,17 +433,24 @@ public final class JpqlParser {
 		}
 		if (accept("MEMBER")) {
 			accept("OF");
-			additive();
-			return new Unsupported("MEMBER OF", "λORM has no subqueries (L1 of the analysis)");
+			return new MemberOf(left, additive(), not);
 		}
 		if (not) throw error("BETWEEN, LIKE, IN or MEMBER after NOT");
 		if (accept("IS")) {
 			boolean isNot = accept("NOT");
 			if (accept("NULL")) return new IsNull(left, isNot);
-			if (accept("EMPTY")) return new Unsupported("IS EMPTY", "λORM has no subqueries (L1 of the analysis)");
+			if (accept("EMPTY")) return new Empty(left, isNot);
 			throw error("NULL or EMPTY");
 		}
 		return left;
+	}
+
+	/** A subquery, after its "(": SELECT … ) */
+	private Subquery subquery() {
+		expect("SELECT");
+		Select select = select(true);
+		expectOp(")");
+		return new Subquery(select);
 	}
 
 	/** Skips a parenthesis and what it has: a subquery */
@@ -490,10 +521,7 @@ public final class JpqlParser {
 			case OP -> {
 				if (t.op("(")) {
 					i++;
-					if (peek().is("SELECT")) {
-						skipUntilClose();
-						return new Unsupported("a subquery", "λORM has no subqueries (L1 of the analysis)");
-					}
+					if (peek().is("SELECT")) return subquery();
 					Expr e = condition();
 					expectOp(")");
 					return e;
@@ -529,15 +557,21 @@ public final class JpqlParser {
 				return new Call("LOCAL_" + identifier().toUpperCase(Locale.ROOT), List.of(), false);
 			}
 			case "CASE" -> {
+				// CASE WHEN c THEN v … ELSE e END, or CASE x WHEN a THEN v … ELSE e END (each WHEN, x = a): a call CASE_WHEN
+				// of its conditions and values in turn, the ELSE last (null without one); the planner writes iif of λORM
 				i++;
-				int depth = 1;
-				while (depth > 0) {
-					Token x = next();
-					if (x.kind() == Kind.END) throw error("END of CASE");
-					if (x.is("CASE")) depth++;
-					if (x.is("END")) depth--;
+				Expr operand = peek().is("WHEN") ? null : additive();
+				List<Expr> args = new ArrayList<>();
+				while (accept("WHEN")) {
+					Expr when = operand == null ? condition() : new Compare("=", operand, additive());
+					expect("THEN");
+					args.add(when);
+					args.add(additive());
 				}
-				return new Unsupported("CASE", "λORM has no conditional expression in SQL (L7 of the analysis)");
+				if (args.isEmpty()) throw error("CASE without WHEN");
+				args.add(accept("ELSE") ? additive() : new Literal(null));
+				expect("END");
+				return new Call("CASE_WHEN", args, false);
 			}
 			default -> {
 				// a function or a path
@@ -553,15 +587,26 @@ public final class JpqlParser {
 		List<Expr> args = new ArrayList<>();
 		boolean distinct = false;
 		if (name.equals("TRIM")) {
-			// TRIM([LEADING | TRAILING | BOTH] [char] FROM] s): only the plain one
-			if (peek().is("LEADING") || peek().is("TRAILING")) {
-				throw new PersistenceError(PersistenceError.Kind.UNSUPPORTED, "JPQL: TRIM(" + peek().text() + " …) is not supported (TRIM(s) is): " + text);
-			}
+			// TRIM([[LEADING | TRAILING | BOTH] [char] FROM] s): TRIM, LTRIM or RTRIM, of the character or of spaces
+			String function = accept("LEADING") ? "LTRIM" : accept("TRAILING") ? "RTRIM" : "TRIM";
 			accept("BOTH");
-			if (peek().kind() == Kind.STRING && peek(1).is("FROM")) {
-				throw new PersistenceError(PersistenceError.Kind.UNSUPPORTED, "JPQL: TRIM of a character is not supported (TRIM(s) is): " + text);
-			}
+			Expr character = null;
+			if (!peek().is("FROM") && peek(1).is("FROM")) character = condition();
 			accept("FROM");
+			Expr of = condition();
+			expectOp(")");
+			return new Call(function, character == null ? List.of(of) : List.of(of, character), false);
+		}
+		if (name.equals("EXTRACT") && peek(1).is("FROM")) {
+			// EXTRACT(YEAR FROM d): the function of its field (YEAR, QUARTER, MONTH, WEEK, DAY, HOUR, MINUTE, SECOND; 3.2)
+			String field = next().text().toUpperCase(Locale.ROOT);
+			expect("FROM");
+			Expr of = condition();
+			expectOp(")");
+			if (!List.of("YEAR", "QUARTER", "MONTH", "WEEK", "DAY", "HOUR", "MINUTE", "SECOND").contains(field)) {
+				return new Unsupported("EXTRACT(" + field + ")", "not supported by the provider yet (YEAR, QUARTER, MONTH, WEEK, DAY, HOUR, MINUTE and SECOND are)");
+			}
+			return new Call(field, List.of(of), false);
 		}
 		if (name.equals("CAST") || name.equals("EXTRACT") || name.equals("TREAT") || name.equals("TYPE") || name.equals("KEY") || name.equals("VALUE")
 			|| name.equals("ENTRY") || name.equals("INDEX")) {

@@ -254,6 +254,11 @@ internal static class Suite
             if (e.Code.Text() != code) return $"expected the error code {code}, got {e.Code.Text()} ({e.Name} {e.Status}: {e.Message})";
             var name = S(expected, "name");
             if (name.Length > 0 && e.Name != name) return $"expected the error {name}, got {e.Name}";
+            foreach (var (key, got) in new[] { ("category", e.Category), ("entity", e.Entity), ("action", e.Action) })
+            {
+                var wanted = S(expected, key);
+                if (wanted.Length > 0 && got != wanted) return $"expected the error {key} {wanted}, got {got}";
+            }
             return null;
         }
         if (e is not null) return $"unexpected error {e.Code.Text()} ({e.Name} {e.Status}): {e.Message}";

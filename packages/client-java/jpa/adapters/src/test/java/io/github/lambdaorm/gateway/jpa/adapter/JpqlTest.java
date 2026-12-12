@@ -42,6 +42,9 @@ class JpqlTest {
 		assertEquals("!between(p.version, a0, a1) | [p.addressCity, desc(p.name)] | null | null",
 			parts("SELECT c FROM Customers c WHERE c.version NOT BETWEEN :a AND :b ORDER BY c.address.city, c.name DESC"));
 		assertEquals("in(p.lineNo, a0) | null | null | null", parts("SELECT s FROM Shipments s WHERE s.lineNo IN :nums"));
+		// ESCAPE: '\\' is the default (two arguments); another character goes to λORM (L7)
+		assertEquals("like(p.name, a0) | null | null | null", parts("SELECT c FROM Customers c WHERE c.name LIKE :n ESCAPE '\\'"));
+		assertEquals("!like(p.name, a0, l1) | null | null | null", parts("SELECT c FROM Customers c WHERE c.name NOT LIKE :n ESCAPE '!'"));
 	}
 
 	@Test
@@ -63,6 +66,25 @@ class JpqlTest {
 			parts("SELECT c.status, COUNT(c) FROM Customers c GROUP BY c.status HAVING COUNT(c) > 1"));
 		assertEquals("null | desc(p.name) | {c0: p.name, c1: nvl(p.addressCity, l0)} | null",
 			parts("SELECT c.name AS n, COALESCE(c.address.city, 'none') FROM Customers c ORDER BY n DESC"));
+		// CASE, NULLIF, LOCATE, the numeric ones and CURRENT_TIME by the functions of λORM (L17)
+		assertEquals("{c0: when((p.status == l4), l0, when((p.version > l3), l2, l1))}",
+			factory.plan("SELECT CASE WHEN c.status = 'ACTIVE' THEN 'active' WHEN c.version > 1 THEN 'old' ELSE 'other' END FROM Customers c").map());
+		assertEquals("{c0: when((p.status == l1), l0, null)}", factory.plan("SELECT CASE c.status WHEN 'ACTIVE' THEN 'active' END FROM Customers c").map());
+		assertEquals("{c0: when((p.name == l0), null, p.name), c1: positionOf(l1, p.name, l2), c2: sqrt(p.version), c3: curTime()}",
+			factory.plan("SELECT NULLIF(c.name, 'x'), LOCATE('a', c.name, 2), SQRT(c.version), CURRENT_TIME FROM Customers c").map());
+		assertEquals("{c0: year(p.version)}", factory.plan("SELECT EXTRACT(YEAR FROM c.version) FROM Customers c").map());
+		// FUNCTION: a function of the database the schema declares, by its name
+		assertEquals("{c0: orderTotal(p.name, l0)}", factory.plan("SELECT FUNCTION('orderTotal', c.name, 2) FROM Customers c").map());
+		// TRIM of a character, LEADING and TRAILING by ltrim and rtrim
+		assertEquals("{c0: trim(p.name), c1: ltrim(p.name, l0), c2: rtrim(p.name), c3: trim(p.name, a1)}",
+			factory.plan("SELECT TRIM(c.name), TRIM(LEADING 'x' FROM c.name), TRIM(TRAILING FROM c.name), TRIM(:t FROM c.name) FROM Customers c").map());
+		// the parts of a time by hourOfTime…, the quarter and the ISO week, POWER by **
+		assertEquals("{c0: minuteOfTime(curTime()), c1: quarter(p.version), c2: week(p.version), c3: (p.version ** l0)}",
+			factory.plan("SELECT EXTRACT(MINUTE FROM CURRENT_TIME), EXTRACT(QUARTER FROM c.version), EXTRACT(WEEK FROM c.version), POWER(c.version, 2) FROM Customers c").map());
+		// GROUP BY without aggregates: a DISTINCT, its HAVING a condition of the rows (λORM groups by a map with aggregates)
+		QueryPlan grouped = factory.plan("SELECT c.name FROM Customers c GROUP BY c.name HAVING c.name = :n");
+		assertEquals("(p.name == a0) | null | {c0: p.name} | null", parts("SELECT c.name FROM Customers c GROUP BY c.name HAVING c.name = :n"));
+		assertTrue(grouped.distinct());
 		QueryPlan dto = factory.plan("SELECT NEW java.util.AbstractMap.SimpleEntry(c.name, c.status) FROM Customers c");
 		assertEquals("java.util.AbstractMap.SimpleEntry", dto.constructor());
 	}
@@ -77,9 +99,40 @@ class JpqlTest {
 	}
 
 	@Test
+	void subqueries() {
+		// by the subqueries of λORM (L1): correlated by the variables of the enclosing query
+		assertEquals("exists(Products.filter(s1 => (s1.name == p.name)))",
+			factory.plan("SELECT c FROM Customers c WHERE EXISTS (SELECT p FROM Products p WHERE p.name = c.name)").filter());
+		assertEquals("in(p.id, Categories.filter(s1 => (s1.name == a0)).map(s1 => s1.id))",
+			factory.plan("SELECT p FROM Products p WHERE p.id IN (SELECT c FROM Categories c WHERE c.name = :n)").filter());
+		assertEquals("!in(p.id, Categories.map(s1 => s1.id))", factory.plan("SELECT p FROM Products p WHERE p.id NOT IN (SELECT c.id FROM Categories c)").filter());
+		assertEquals("(p.id > all(Categories.map(s1 => s1.id)))", factory.plan("SELECT p FROM Products p WHERE p.id > ALL (SELECT c.id FROM Categories c)").filter());
+		assertEquals("(p.id == some(Categories.map(s1 => max(s1.id))))",
+			factory.plan("SELECT p FROM Products p WHERE p.id = ANY (SELECT MAX(c.id) FROM Categories c)").filter());
+		assertEquals("(p.id == Categories.map(s1 => max(s1.id)))", factory.plan("SELECT p FROM Products p WHERE p.id = (SELECT MAX(c.id) FROM Categories c)").filter());
+		// a collection: IS EMPTY, MEMBER OF, SIZE, by its entity of links
+		String empty = factory.plan("SELECT p FROM Products p WHERE p.categories IS EMPTY").filter();
+		assertTrue(empty.startsWith("!exists(") && empty.contains(".filter(s1 => s1.") && empty.endsWith(" == p.id))"), empty);
+		assertEquals(empty.substring(1), factory.plan("SELECT p FROM Products p WHERE p.categories IS NOT EMPTY").filter());
+		String member = factory.plan("SELECT p FROM Products p WHERE :c MEMBER OF p.categories").filter();
+		assertTrue(member.startsWith("exists(") && member.contains(" == a0)"), member);
+		String size = factory.plan("SELECT p FROM Products p WHERE SIZE(p.categories) > 1").filter();
+		assertTrue(size.contains(".map(s1 => count(1)) > l0"), size);
+	}
+
+	@Test
+	void theOldSyntaxAndInnerJoins() {
+		// OBJECT(o) and IN(collection) v of EJB QL
+		assertEquals(factory.plan("SELECT s FROM Shipments s").filter(), factory.plan("SELECT OBJECT(s) FROM Shipments s").filter());
+		assertEquals("(p.productCategories.category.name == a0)", factory.plan("SELECT p FROM Products p, IN(p.categories) c WHERE c.name = :n").filter());
+		// an inner join whose variable the condition doesn't use: only the rows that have the relation
+		assertEquals("!isNull(p.orderId) && !isNull(p.lineNo)", factory.plan("SELECT s FROM Shipments s JOIN s.line l").filter());
+		assertTrue(factory.plan("SELECT p FROM Products p JOIN FETCH p.categories").filter().startsWith("exists(ProductCategories.filter("));
+		assertEquals(null, factory.plan("SELECT s FROM Shipments s LEFT JOIN s.line l").filter());
+	}
+
+	@Test
 	void whatLambdaOrmCantDoYetSaysWhy() {
-		PersistenceError e = assertThrows(PersistenceError.class, () -> factory.plan("SELECT c FROM Customers c WHERE EXISTS (SELECT 1 FROM Products p)"));
-		assertTrue(e.getMessage().contains("L1"), e.getMessage());
 		assertEquals("Orders.filter(p => p.id == id && p.a == p1 && p.b == \":no\").map(p => {n: p.n})",
 			GatewayQuery.variables("Orders.filter(p => p.id == :id && p.a == ?1 && p.b == \":no\").map(p => {n: p.n})"));
 		assertEquals("{c0: count(distinct(p.status))}", factory.plan("SELECT COUNT(DISTINCT c.status) FROM Customers c").map());
@@ -90,6 +143,12 @@ class JpqlTest {
 			.getMessage().contains("L9"));
 		assertTrue(assertThrows(PersistenceError.class, () -> factory.plan("SELECT s FROM Shipments s LEFT JOIN s.line l WHERE l.product = 'x' OR s.seq = 1"))
 			.getMessage().contains("L9"));
+		// with join: left in the relation of the schema, λORM joins it with LEFT JOIN: its path
+		List<Class<?>> classes = List.of(MappingTest.Customer.class, MappingTest.Address.class, MappingTest.SkuConverter.class, MappingTest.OrderLine.class,
+			MappingTest.Shipment.class, MappingTest.Product.class, MappingTest.Category.class);
+		String leftDomain = MappingTest.DOMAIN.replace("\"entity\":\"OrderLines\",\"to\":[\"orderId\",\"lineNo\"]}", "\"entity\":\"OrderLines\",\"to\":[\"orderId\",\"lineNo\"],\"join\":\"left\"}");
+		SessionFactory left = SessionFactory.create(new MappingTest.Memory(leftDomain), new JakartaAnnotations(classes), classes, Scope.none());
+		assertEquals("p.line.product", left.plan("SELECT s FROM Shipments s LEFT JOIN s.line l ORDER BY l.product").sort());
 		assertEquals(PersistenceError.Kind.ARGUMENT, assertThrows(PersistenceError.class, () -> factory.plan("SELECT c FROM Nothing c")).kind());
 		assertEquals(PersistenceError.Kind.ARGUMENT, assertThrows(PersistenceError.class, () -> factory.plan("SELECT c FROM Customers c WHERE c.nothing = 1")).kind());
 		assertEquals(PersistenceError.Kind.ARGUMENT, assertThrows(PersistenceError.class, () -> factory.plan("SELECT FROM WHERE")).kind());

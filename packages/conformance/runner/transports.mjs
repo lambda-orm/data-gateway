@@ -4,15 +4,18 @@
 import { errorCode } from './errors.mjs'
 
 export class GatewayError extends Error {
-	constructor ({ code, name, status, dbCode, message, transport }) {
+	constructor ({ code, name, status, dbCode, category, entity, action, message, transport }) {
 		super(message)
 		this.name = 'GatewayError'
-		Object.assign(this, { code, errorName: name, status, dbCode, transport })
+		Object.assign(this, { code, errorName: name, status, dbCode, category, entity, action, transport })
 	}
 }
 
-const fail = (transport, { name, status, dbCode, message }) =>
-	new GatewayError({ code: errorCode({ name, status, dbCode }), name, status, dbCode, message, transport })
+/** the category, entity and action of a failure of the database, of the body (or data) of an error that has them */
+const fault = from => ({ category: from?.category, entity: from?.entity, action: from?.action })
+
+const fail = (transport, { name, status, dbCode, category, entity, action, message }) =>
+	new GatewayError({ code: errorCode({ name, status, dbCode, category }), name, status, dbCode, category, entity, action, message, transport })
 
 /** operation → [method, path, body] of the REST API, under the route of the schema */
 const REST = {
@@ -149,7 +152,7 @@ export class RestTransport {
 		if (response.ok && (response.headers.get('content-type') ?? '').startsWith('text/plain')) return text
 		const payload = text === '' ? null : JSON.parse(text)
 		if (!response.ok) {
-			throw fail(this.name, { name: payload?.error, status: response.status, dbCode: payload?.code, message: payload?.message ?? text })
+			throw fail(this.name, { name: payload?.error, status: response.status, dbCode: payload?.code, ...fault(payload), message: payload?.message ?? text })
 		}
 		return payload
 	}
@@ -170,7 +173,7 @@ export class RestTransport {
 		if (!response.ok) {
 			const text = await response.text()
 			const payload = text === '' ? null : JSON.parse(text)
-			throw fail(this.name, { name: payload?.error, status: response.status, dbCode: payload?.code, message: payload?.message ?? text })
+			throw fail(this.name, { name: payload?.error, status: response.status, dbCode: payload?.code, ...fault(payload), message: payload?.message ?? text })
 		}
 		const decoder = new TextDecoder()
 		let pending = ''
@@ -188,7 +191,7 @@ export class RestTransport {
 					if (line.startsWith('{"@error"')) {
 						if (rows.length > 0) yield rows
 						const e = value['@error']
-						throw fail(this.name, { name: e.error, status: e.status, dbCode: e.code, message: e.message })
+						throw fail(this.name, { name: e.error, status: e.status, dbCode: e.code, ...fault(e), message: e.message })
 					}
 					rows.push(value)
 				}
@@ -248,7 +251,7 @@ export class WebSocketTransport {
 		const message = await this.socket.request(method, clean(params))
 		if (message.error) {
 			const data = message.error.data ?? {}
-			throw fail(this.name, { name: data.name, status: data.status, dbCode: data.code, message: message.error.message })
+			throw fail(this.name, { name: data.name, status: data.status, dbCode: data.code, ...fault(data), message: message.error.message })
 		}
 		return message.result ?? null
 	}
@@ -284,7 +287,7 @@ export class WebSocketTransport {
 		}
 		if (message.error) {
 			const data = message.error.data ?? {}
-			throw fail(this.name, { name: data.name, status: data.status, dbCode: data.code, message: message.error.message })
+			throw fail(this.name, { name: data.name, status: data.status, dbCode: data.code, ...fault(data), message: message.error.message })
 		}
 	}
 }
@@ -298,7 +301,7 @@ const toolResult = (transport, result) => {
 	if (result.isError) {
 		const structured = result.structuredContent ?? {}
 		const name = structured.error ?? text?.slice(0, text.indexOf(':'))
-		throw fail(transport, { name, status: structured.status, dbCode: structured.code, message: structured.message ?? text })
+		throw fail(transport, { name, status: structured.status, dbCode: structured.code, ...fault(structured), message: structured.message ?? text })
 	}
 	const value = text === undefined || text === '' ? null : JSON.parse(text)
 	if (value && typeof value === 'object' && value.truncated === true && Array.isArray(value.rows)) {

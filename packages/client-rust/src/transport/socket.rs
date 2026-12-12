@@ -15,7 +15,7 @@ use tokio_tungstenite::tungstenite::{self, Message};
 use tokio_tungstenite::{MaybeTlsStream, WebSocketStream};
 
 use super::{cause_of, within, RpcMessage, CLOSED_CODE};
-use crate::connection::{Target, Transport};
+use crate::connection::{traceparent_now, Target, TraceparentFn, Transport};
 use crate::error::{Error, Result};
 use crate::operations::{self, Args};
 
@@ -43,16 +43,32 @@ pub(crate) struct RpcSocket {
     state: Arc<Mutex<State>>,
     sink: tokio::sync::Mutex<Option<Sink>>,
     reader: Mutex<Option<JoinHandle<()>>>,
+    /// The traceparent of each message, from the target it was opened for
+    traceparent: Mutex<Option<TraceparentFn>>,
 }
 
 impl RpcSocket {
     pub fn new(url: String) -> RpcSocket {
-        RpcSocket { url, state: Arc::default(), sink: tokio::sync::Mutex::new(None), reader: Mutex::new(None) }
+        RpcSocket {
+            url,
+            state: Arc::default(),
+            sink: tokio::sync::Mutex::new(None),
+            reader: Mutex::new(None),
+            traceparent: Mutex::new(None),
+        }
+    }
+
+    /// The params of a request with the traceparent of the moment in its `_meta`, when there is one (only params that
+    /// are an object or absent; the caller's value is moved in, never shared)
+    fn traced(&self, params: Value) -> Value {
+        let trace = self.traceparent.lock().unwrap().as_ref().and_then(traceparent_now);
+        with_trace(params, trace)
     }
 
     /// Opens the socket with the headers of the moment, within the timeout of the connection
     pub async fn open(&self, target: &Target) -> Result<()> {
         let transport = target.transport;
+        *self.traceparent.lock().unwrap() = target.traceparent.clone();
         within(target, "connect", async {
             let mut request =
                 self.url.as_str().into_client_request().map_err(|e| Error::transport(transport, format!("{}: {e}", self.url)))?;
@@ -132,6 +148,7 @@ impl RpcSocket {
         };
         // the id is forgotten if the answer never comes (the caller's timeout drops this future)
         let _forget = Forget { state: &self.state, id };
+        let params = self.traced(params);
         if let Err(e) = self.send(json!({ "jsonrpc": "2.0", "id": id, "method": method, "params": params })).await {
             return RpcMessage::closed(&format!("the connection was closed: {e}"));
         }
@@ -152,6 +169,7 @@ impl RpcSocket {
     }
 
     pub async fn send_request(&self, id: i64, method: &str, params: Value) -> std::result::Result<(), String> {
+        let params = self.traced(params);
         let sent = self.send(json!({ "jsonrpc": "2.0", "id": id, "method": method, "params": params })).await;
         if sent.is_err() {
             self.forget(id);
@@ -212,6 +230,23 @@ impl Drop for Forget<'_> {
             s.pending.remove(&self.id);
         }
     }
+}
+
+/// Params with this traceparent in their `_meta`: only params that are an object (its other `_meta` kept) or absent
+fn with_trace(params: Value, trace: Option<String>) -> Value {
+    let Some(trace) = trace else { return params };
+    let mut params = match params {
+        Value::Null => Value::Object(Default::default()),
+        Value::Object(_) => params,
+        other => return other,
+    };
+    let object = params.as_object_mut().expect("an object");
+    let meta = object.entry("_meta").or_insert_with(|| Value::Object(Default::default()));
+    if !meta.is_object() {
+        *meta = Value::Object(Default::default());
+    }
+    meta.as_object_mut().expect("an object").insert("traceparent".into(), Value::String(trace));
+    params
 }
 
 fn receive(state: &Arc<Mutex<State>>, text: &str) {
@@ -297,6 +332,27 @@ pub(crate) fn rpc_error(error: super::RpcError) -> Error {
                 (status, _) => status,
             };
             Error::gateway(Transport::WebSocket, status, data.name, data.code.as_ref(), error.message, data.suggestions.unwrap_or_default())
+                .with_fault(data.category, data.entity, data.action)
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::with_trace;
+    use serde_json::json;
+
+    #[test]
+    fn the_traceparent_goes_in_the_meta_of_the_params() {
+        let t = || Some("00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01".to_string());
+        let trace = "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01";
+        assert_eq!(with_trace(json!({ "a": 1 }), t()), json!({ "a": 1, "_meta": { "traceparent": trace } }));
+        assert_eq!(with_trace(json!(null), t()), json!({ "_meta": { "traceparent": trace } }));
+        assert_eq!(
+            with_trace(json!({ "_meta": { "progressToken": 1 } }), t()),
+            json!({ "_meta": { "progressToken": 1, "traceparent": trace } })
+        );
+        assert_eq!(with_trace(json!([1, 2]), t()), json!([1, 2]));
+        assert_eq!(with_trace(json!({ "a": 1 }), None), json!({ "a": 1 }));
     }
 }

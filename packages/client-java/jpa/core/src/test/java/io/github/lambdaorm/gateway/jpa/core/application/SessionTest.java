@@ -16,6 +16,7 @@ import io.github.lambdaorm.gateway.jpa.core.domain.Cascade;
 import io.github.lambdaorm.gateway.jpa.core.domain.DomainEntity;
 import io.github.lambdaorm.gateway.jpa.core.domain.EntityDescriptor;
 import io.github.lambdaorm.gateway.jpa.core.domain.FieldDescriptor;
+import io.github.lambdaorm.gateway.jpa.core.domain.JavaMember;
 import io.github.lambdaorm.gateway.jpa.core.domain.PersistenceError;
 import io.github.lambdaorm.gateway.jpa.core.domain.Scope;
 import io.github.lambdaorm.gateway.jpa.core.domain.ValueType;
@@ -71,6 +72,42 @@ class SessionTest {
 		final List<String> asked = new ArrayList<>();
 		final List<JsonNode> data = new ArrayList<>();
 		final Deque<String> answers = new ArrayDeque<>();
+		Map<String, io.github.lambdaorm.gateway.jpa.core.domain.SourceCapabilities> capabilities = Map.of();
+		/** what the interactive transactions did: begin, query, script, commit, rollback */
+		final List<String> tx = new ArrayList<>();
+
+		@Override
+		public Gateway.Transaction begin(Scope scope) {
+			tx.add("begin");
+			return new Gateway.Transaction() {
+				@Override
+				public JsonNode query(String query, Map<String, ?> data) {
+					tx.add("query");
+					return Memory.this.query(query, data, scope);
+				}
+
+				@Override
+				public JsonNode script(String script, ObjectNode data) {
+					tx.add("script");
+					return Memory.this.script(script, data, scope, null);
+				}
+
+				@Override
+				public void commit() {
+					tx.add("commit");
+				}
+
+				@Override
+				public void rollback() {
+					tx.add("rollback");
+				}
+			};
+		}
+
+		@Override
+		public Map<String, io.github.lambdaorm.gateway.jpa.core.domain.SourceCapabilities> capabilities() {
+			return capabilities;
+		}
 
 		@Override
 		public List<DomainEntity> entities() {
@@ -90,6 +127,13 @@ class SessionTest {
 		public JsonNode script(String script, ObjectNode data, Scope scope, Integer timeout) {
 			asked.add(script);
 			this.data.add(data);
+			return answer();
+		}
+
+		@Override
+		public JsonNode call(String name, JsonNode parameters, Scope scope) {
+			asked.add("call " + name);
+			this.data.add(parameters);
 			return answer();
 		}
 
@@ -120,16 +164,16 @@ class SessionTest {
 
 	static FieldDescriptor id(Class<?> type, String name, boolean generated) {
 		Field f = field(type, name);
-		return FieldDescriptor.id(f, name, generated ? "IDENTITY" : null, ValueType.of(f.getType()));
+		return FieldDescriptor.id(JavaMember.of(f), name, generated ? "IDENTITY" : null, ValueType.of(f.getType()));
 	}
 
 	static FieldDescriptor basic(Class<?> type, String name) {
 		Field f = field(type, name);
-		return FieldDescriptor.basic(f, name, ValueType.of(f.getType()));
+		return FieldDescriptor.basic(JavaMember.of(f), name, ValueType.of(f.getType()));
 	}
 
 	static FieldDescriptor relation(Class<?> type, String name, boolean many, Class<?> target, boolean eager, Set<Cascade> cascade, boolean orphans) {
-		return FieldDescriptor.relation(field(type, name), name, many, target, eager, cascade, orphans);
+		return FieldDescriptor.relation(JavaMember.of(field(type, name)), name, many, target, eager, cascade, orphans);
 	}
 
 	/** The metadata of the classes of the test, as an adapter would read them */
@@ -164,6 +208,148 @@ class SessionTest {
 
 	Session session() {
 		return SessionFactory.create(gateway, METADATA, List.of(Country.class, State.class, Order.class, Detail.class), Scope.none()).open();
+	}
+
+	@Test
+	void anInteractiveTransactionWritesAtTheFlushAndReadsInIt() {
+		SessionFactory factory = SessionFactory.create(gateway, METADATA, List.of(Country.class, State.class, Order.class, Detail.class), Scope.none());
+		factory.transactions(SessionFactory.TransactionMode.INTERACTIVE);
+		Session s = factory.open();
+		gateway.answers.add("[{\"iso3\":\"ARG\"}]");
+		gateway.answers.add("[{\"iso3\":\"ARG\",\"name\":\"Argentina\"}]");
+		s.begin();
+		Country c = new Country();
+		c.iso3 = "ARG";
+		c.name = "Argentina";
+		s.persist(c);
+		s.flush();
+		assertEquals(List.of("begin", "script"), gateway.tx);
+		assertTrue(s.interactive());
+		s.query(Country.class, "Countries", Map.of());
+		s.commit();
+		assertEquals(List.of("begin", "script", "query", "commit"), gateway.tx);
+		assertFalse(s.interactive());
+	}
+
+	@Test
+	void anIdentityIsInsertedAtThePersistInInteractive() {
+		SessionFactory factory = SessionFactory.create(gateway, METADATA, List.of(Country.class, State.class, Order.class, Detail.class), Scope.none());
+		factory.transactions(SessionFactory.TransactionMode.INTERACTIVE);
+		Session s = factory.open();
+		gateway.answers.add("[{\"id\":42}]");
+		s.begin();
+		Order o = new Order();
+		o.customer = "Ana";
+		s.persist(o);
+		assertEquals(42L, o.id);
+		assertEquals(List.of("begin", "script"), gateway.tx);
+		s.commit();
+		assertEquals(List.of("begin", "script", "commit"), gateway.tx);
+	}
+
+	@Test
+	void aCallOfAProcedureItsOutParametersAndItsRowsAsEntities() {
+		Session s = session();
+		gateway.answers.add("{\"out\":{\"count\":3},\"outList\":[null,3],\"rows\":[{\"iso3\":\"ARG\",\"name\":\"Argentina\"}]}");
+		Session.Called called = s.call("countriesOf", List.of("x"), Country.class);
+		assertEquals("call countriesOf", gateway.asked.get(gateway.asked.size() - 1));
+		assertEquals("[\"x\"]", gateway.data.get(gateway.data.size() - 1).toString());
+		assertEquals(3, called.out().get("count").asInt());
+		assertEquals(3, called.outList().get(1).asInt());
+		Country arg = (Country) called.results().get(0);
+		assertEquals("Argentina", arg.name);
+		// managed: the same instance a find gives
+		assertSame(arg, s.find(Country.class, "ARG"));
+		gateway.answers.add("{\"out\":{},\"rows\":[],\"value\":42}");
+		assertEquals(42, s.call("answer", Map.of("q", 1), null).value().asInt());
+		assertEquals("{\"q\":1}", gateway.data.get(gateway.data.size() - 1).toString());
+	}
+
+	@Test
+	void removingANewEntityIsIgnoredAndADetachedOneIsAnError() {
+		Session s = session();
+		s.begin();
+		Country fresh = new Country();
+		fresh.iso3 = "NEW";
+		s.remove(fresh);
+		assertFalse(s.contains(fresh));
+		gateway.answers.add("[{\"iso3\":\"ARG\",\"name\":\"Argentina\"}]");
+		Country arg = s.find(Country.class, "ARG");
+		s.detach(arg);
+		assertEquals(PersistenceError.Kind.ARGUMENT, assertThrows(PersistenceError.class, () -> s.remove(arg)).kind());
+	}
+
+	@Test
+	void aSubqueryFromACollectionOfTheEnclosingQuery() {
+		SessionFactory factory = SessionFactory.create(gateway, METADATA, List.of(Country.class, State.class, Order.class, Detail.class), Scope.none());
+		assertEquals("exists(States.filter(s1 => (s1.countryCode == p.iso3 && (s1.name == l0))))",
+			factory.plan("SELECT c FROM Countries c WHERE EXISTS (SELECT s FROM c.states s WHERE s.name = 'x')").filter());
+	}
+
+	@Test
+	void aSelectWithAPessimisticLock() {
+		SessionFactory factory = SessionFactory.create(gateway, METADATA, List.of(Country.class, State.class, Order.class, Detail.class), Scope.none());
+		factory.transactions(SessionFactory.TransactionMode.AUTO);
+		Session s = factory.open();
+		s.begin();
+		s.lockNextSelect(true, true);
+		s.select(factory.plan("SELECT c FROM Countries c WHERE c.name = :n"), Map.of("n", "x"), 0, -1);
+		assertEquals(List.of("begin", "query"), gateway.tx);
+		assertTrue(gateway.asked.get(gateway.asked.size() - 1).endsWith(".lock('write', 'nowait')"), gateway.asked.toString());
+		s.rollback();
+	}
+
+	@Test
+	void autoOpensOneWhenAQueryHasChangesPending() {
+		SessionFactory factory = SessionFactory.create(gateway, METADATA, List.of(Country.class, State.class, Order.class, Detail.class), Scope.none());
+		factory.transactions(SessionFactory.TransactionMode.AUTO);
+		Session s = factory.open();
+		s.begin();
+		s.query(Country.class, "Countries", Map.of());
+		assertEquals(List.of(), gateway.tx);
+		Country c = new Country();
+		c.iso3 = "URY";
+		c.name = "Uruguay";
+		s.persist(c);
+		gateway.answers.add("[{\"iso3\":\"URY\"}]");
+		s.query(Country.class, "Countries", Map.of());
+		assertEquals(List.of("begin", "script", "query"), gateway.tx);
+		s.rollback();
+		assertEquals(List.of("begin", "script", "query", "rollback"), gateway.tx);
+	}
+
+	@Test
+	void thePermissionsOfTheCredentialAreWarned() {
+		var model = SessionFactory.create(gateway, METADATA, List.of(Country.class, State.class, Order.class, Detail.class), Scope.none()).model();
+		var access = Map.of("Countries", new io.github.lambdaorm.gateway.jpa.core.domain.EntityAccess(true, false), "*",
+				new io.github.lambdaorm.gateway.jpa.core.domain.EntityAccess(true, true), "States", new io.github.lambdaorm.gateway.jpa.core.domain.EntityAccess(false, false));
+		List<DomainEntity> view = new ArrayList<>();
+		for (DomainEntity e : gateway.entities()) {
+			if (e.name().equals("Orders")) continue;
+			Map<String, DomainEntity.DomainProperty> shown = new java.util.LinkedHashMap<>(e.properties());
+			if (e.name().equals("Countries")) shown.remove("name");
+			view.add(new DomainEntity(e.name(), e.primaryKey(), shown, e.relations(), e.intermediate()));
+		}
+		assertEquals(List.of("Countries is read-only for the credential of the connection: a persist, merge or remove of it fails at the commit",
+				"Countries.name is hidden by the view sales: it is read as null and never written",
+				"States: the credential of the connection can't read nor write it",
+				"Orders is not in the view sales: using it there fails"),
+				SessionFactory.permissionWarnings(model, access, "sales", view));
+		assertEquals(List.of(), SessionFactory.permissionWarnings(model, Map.of(), null, null));
+	}
+
+	@Test
+	void theCapabilitiesOfTheSourceOfAnEntity() {
+		var mongo = new io.github.lambdaorm.gateway.jpa.core.domain.SourceCapabilities("docs", "MongoDB", false, false, false, false);
+		var pg = new io.github.lambdaorm.gateway.jpa.core.domain.SourceCapabilities("main", "PostgreSQL", true, true, true, true);
+		gateway.capabilities = Map.of("Countries", mongo, "States", pg);
+		Session s = session();
+		assertEquals("Countries is on the source docs (MongoDB): it has no pessimistic locks", s.lockless(Country.class));
+		assertNull(s.lockless(State.class));
+		assertNull(s.lockless(Order.class));
+		var model = SessionFactory.create(gateway, METADATA, List.of(Country.class, State.class), Scope.none()).model();
+		assertEquals(List.of("Countries is on the source docs (MongoDB), without transactions: a commit that writes it in several statements is not atomic"),
+				SessionFactory.capabilityWarnings(model, gateway.capabilities));
 	}
 
 	@Test
@@ -221,6 +407,46 @@ class SessionTest {
 			if (r1 == 0) { throw {status: 409, name: "OptimisticLockError", index: 1}; }
 			result = [r0, r1];
 			result""", gateway.asked.get(1));
+	}
+
+	@Test
+	void theWritesOfAClassGoTogetherAndALoopRepeatsThem() {
+		gateway.answers.add("[[{\"iso3\":\"A1\"}, {\"iso3\":\"A2\"}, {\"iso3\":\"A3\"}], [{\"id\":1}, {\"id\":2}, {\"id\":3}]]");
+		Session s = session();
+		List<Country> countries = new ArrayList<>();
+		s.begin();
+		for (int i = 1; i <= 3; i++) {
+			Country c = new Country();
+			c.iso3 = "A" + i;
+			c.name = "Country " + i;
+			State state = new State();
+			state.name = "State " + i;
+			state.country = c;
+			c.states.add(state);
+			// persisted one after the other: a country, its state, the next country…
+			s.persist(c);
+			s.persist(state);
+			countries.add(c);
+		}
+		s.commit();
+		assertEquals("""
+			r0 = orm.execute("Countries.bulkInsert()", w0);
+			r1 = orm.execute("States.bulkInsert()", w1);
+			result = [r0, r1];
+			result""", gateway.asked.get(0));
+		assertEquals(3L, countries.get(2).states.get(0).id);
+
+		gateway.answers.add("[3]");
+		s.begin();
+		for (Country c : countries) c.name = c.name + "!";
+		s.commit();
+		assertEquals("""
+			r0 = 0;
+			for (x in w0) { n = orm.execute("Countries.update()", x); if (n == 0) { throw {status: 409, name: "OptimisticLockError", index: 0, row: r0}; } r0 = r0 + 1; }
+			result = [r0];
+			result""", gateway.asked.get(1));
+		assertEquals(3, gateway.data.get(1).path("w0").size());
+		assertEquals("Country 3!", gateway.data.get(1).path("w0").get(2).path("name").asText());
 	}
 
 	@Test

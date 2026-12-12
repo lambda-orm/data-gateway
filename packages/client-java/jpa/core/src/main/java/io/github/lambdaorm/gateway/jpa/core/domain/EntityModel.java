@@ -16,6 +16,7 @@ import java.util.Map;
  */
 public final class EntityModel {
 	private final Map<Class<?>, EntityType> byType = new LinkedHashMap<>();
+	private final Map<Class<?>, Unassociated> unassociated = new LinkedHashMap<>();
 	private final List<String> warnings = new ArrayList<>();
 
 	private EntityModel() {
@@ -28,6 +29,18 @@ public final class EntityModel {
 	 * @throws PersistenceError of kind MODEL, with every problem found
 	 */
 	public static EntityModel of(Collection<EntityDescriptor> classes, Collection<DomainEntity> domain) {
+		return of(classes, domain, false);
+	}
+
+	/**
+	 * @param classes the entity classes
+	 * @param domain the entities of the domain of λORM
+	 * @param lenient a class whose entity is not in the domain is left out (not associated) instead of an error: using
+	 *        it fails, with why
+	 * @return the model
+	 * @throws PersistenceError of kind MODEL when the classes are not the domain
+	 */
+	public static EntityModel of(Collection<EntityDescriptor> classes, Collection<DomainEntity> domain, boolean lenient) {
 		Map<String, DomainEntity> entities = new LinkedHashMap<>();
 		for (DomainEntity e : domain) entities.put(e.name(), e);
 		EntityModel model = new EntityModel();
@@ -41,41 +54,50 @@ public final class EntityModel {
 		sorted.sort(java.util.Comparator.comparingInt(x -> depth(x.type())));
 		for (EntityDescriptor descriptor : sorted) {
 			EntityType parent = descriptor.name() == null ? null : model.get(descriptor.type().getSuperclass());
-			EntityType type = parent != null ? readSub(descriptor, parent, entities, errors) : read(descriptor, entities, errors);
+			if (lenient && parent == null && descriptor.name() != null && !entities.containsKey(descriptor.name())) {
+				model.unassociated.put(descriptor.type(), new Unassociated(descriptor.name(), descriptor.type().getName() + " is not associated: the domain of the gateway has no entity "
+					+ descriptor.name() + " (lambdaorm.gateway.validation is lenient)"));
+				continue;
+			}
+			if (lenient && descriptor.type().getSuperclass() != null && model.unassociated.containsKey(descriptor.type().getSuperclass())) {
+				model.unassociated.put(descriptor.type(), new Unassociated(descriptor.name(), descriptor.type().getName() + " is not associated: its superclass is not"));
+				continue;
+			}
+			// lenient: a class with problems is left out with them, not an error of the unit
+			List<String> own = lenient ? new ArrayList<>() : errors;
+			EntityType type = parent != null ? readSub(descriptor, parent, entities, own) : read(descriptor, entities, own);
+			if (lenient && !own.isEmpty()) {
+				model.unassociated.put(descriptor.type(), new Unassociated(descriptor.name(), descriptor.type().getName() + " is not associated: "
+					+ String.join("; ", own) + " (lambdaorm.gateway.validation is lenient)"));
+				continue;
+			}
 			if (type != null) {
 				type.entityName(descriptor.name());
 				model.byType.put(descriptor.type(), type);
 			}
 		}
 		hierarchies(model, entities, errors);
-		for (EntityType type : model.byType.values()) {
-			for (Relation r : type.declared()) {
-				if (!r.ofEntities()) continue;
-				EntityType target = model.byType.get(r.targetType());
-				r.target(target);
-				if (target == null) {
-					errors.add(r + ": " + r.targetType().getName() + " is not an entity of the persistence unit");
-					continue;
-				}
-				if (r.orderBy() != null) {
-					List<Attribute> by = r.orderBy().isBlank() ? target.ids() : target.attributes();
-					r.sort(sort(r.orderBy(), by, r.toString(), errors));
-				}
-				if (r.manyToMany()) {
-					link(type, r, target, entities, errors);
-					continue;
-				}
-				String entity = entities.get(home(type)).relations().get(r.name()).entity();
-				if (!target.name().equals(entity) && !home(target).equals(entity)) {
-					errors.add(r + ": the relation " + r.name() + " of " + type.name() + " is of the entity " + entity + ", not of " + target.name());
+		// lenient: a class whose relations have problems (its target left out…) is left out too, until none has
+		while (lenient) {
+			boolean removed = false;
+			for (EntityType type : List.copyOf(model.byType.values())) {
+				List<String> own = new ArrayList<>();
+				relations(model, type, entities, own);
+				if (!own.isEmpty()) {
+					model.byType.remove(type.type());
+					model.unassociated.put(type.type(), new Unassociated(type.entityName(), type.type().getName() + " is not associated: "
+						+ String.join("; ", own) + " (lambdaorm.gateway.validation is lenient)"));
+					removed = true;
 				}
 			}
+			if (!removed) break;
 		}
+		for (EntityType type : model.byType.values()) relations(model, type, entities, errors);
 		for (EntityType type : model.byType.values()) {
 			for (Relation r : type.declared()) {
-				if (!r.many() || !r.ofEntities() || r.target() == null || r.manyToMany()) continue;
+				if (!r.many() && !r.mappedOne() || !r.ofEntities() || r.target() == null || r.manyToMany()) continue;
 				for (Relation back : r.target().relations()) {
-					if (!back.many() && back.targetType().isAssignableFrom(type.type()) && back.from().equals(r.to()) && back.to().equals(r.from())) {
+					if (!back.many() && !back.mappedOne() && back.targetType().isAssignableFrom(type.type()) && back.from().equals(r.to()) && back.to().equals(r.from())) {
 						r.inverse(back);
 					}
 				}
@@ -86,6 +108,36 @@ public final class EntityModel {
 			throw new PersistenceError(PersistenceError.Kind.MODEL, "the entity classes are not the domain of the gateway:\n  " + String.join("\n  ", errors));
 		}
 		return model;
+	}
+
+	/** The relations of an entity class resolved on the model: their targets, keys, order, links; their problems */
+	private static void relations(EntityModel model, EntityType type, Map<String, DomainEntity> entities, List<String> errors) {
+		{
+			for (Relation r : type.declared()) {
+				if (!r.ofEntities()) continue;
+				EntityType target = model.byType.get(r.targetType());
+				r.target(target);
+				if (target == null) {
+					errors.add(r + ": " + r.targetType().getName() + " is not an entity of the persistence unit");
+					continue;
+				}
+				if (r.mapKey() != null) key(r, target, errors);
+				if (r.orderBy() != null) {
+					List<Attribute> by = r.orderBy().isBlank() ? target.ids() : target.attributes();
+					r.sort(sort(r.orderBy(), by, r.toString(), errors));
+				}
+				if (r.manyToMany()) {
+					link(type, r, target, entities, errors);
+					continue;
+				}
+				DomainEntity.DomainRelation domainRelation = entities.get(home(type)).relations().get(r.name());
+				r.left(domainRelation.left());
+				String entity = domainRelation.entity();
+				if (!target.name().equals(entity) && !home(target).equals(entity)) {
+					errors.add(r + ": the relation " + r.name() + " of " + type.name() + " is of the entity " + entity + ", not of " + target.name());
+				}
+			}
+		}
 	}
 
 	/**
@@ -107,6 +159,11 @@ public final class EntityModel {
 	 */
 	public EntityType require(Class<?> type) {
 		EntityType entity = type == null ? null : get(type);
+		if (entity == null && type != null) {
+			for (Class<?> c = type; c != null && c != Object.class; c = c.getSuperclass()) {
+				if (unassociated.containsKey(c)) throw new PersistenceError(PersistenceError.Kind.MODEL, unassociated.get(c).why());
+			}
+		}
 		if (entity == null) {
 			throw new PersistenceError(PersistenceError.Kind.ARGUMENT, (type == null ? "null" : type.getName()) + " is not an entity of the persistence unit");
 		}
@@ -174,6 +231,26 @@ public final class EntityModel {
 		return null;
 	}
 
+	/** @return the entity classes left out (lenient), for the metamodel: it is of the classes, not of the domain */
+	public java.util.Set<Class<?>> unassociatedTypes() {
+		return java.util.Collections.unmodifiableSet(unassociated.keySet());
+	}
+
+	/**
+	 * @param entityName the name of an entity class (its {@code @Entity(name)} or its simple name)
+	 * @return why it is not associated (lenient validation), or null
+	 */
+	public String unassociated(String entityName) {
+		for (Map.Entry<Class<?>, Unassociated> e : unassociated.entrySet()) {
+			if (e.getValue().name().equals(entityName) || e.getKey().getSimpleName().equals(entityName)) return e.getValue().why();
+		}
+		return null;
+	}
+
+	/** A class left out by the lenient validation: its entity name, and why */
+	private record Unassociated(String name, String why) {
+	}
+
 	/** @return the entities */
 	public Collection<EntityType> entities() {
 		return Collections.unmodifiableCollection(byType.values());
@@ -203,6 +280,7 @@ public final class EntityModel {
 		Attribute version = null;
 		int idFields = 0;
 		boolean embeddedId = false;
+		Map<TableMapping.Secondary, List<String>> inSecondary = new LinkedHashMap<>();
 		for (FieldDescriptor f : d.fields()) {
 			String at = where + "." + f.field().getName();
 			try {
@@ -219,6 +297,21 @@ public final class EntityModel {
 						attributes.add(a);
 					}
 					case ID, BASIC -> {
+						TableMapping.Secondary secondary = secondaryOf(f, d.table(), at, errors);
+						if (secondary != null) {
+							// a field of a secondary table: a property of its entity
+							if (f.kind() == FieldKind.ID) errors.add(at + ": an id in a secondary table (@Column(table)) is not supported");
+							DomainEntity in = entities.get(secondary.entityName());
+							if (in == null) {
+								errors.add(at + ": the domain has no entity " + secondary.entityName() + " (of the @SecondaryTable " + secondary.table() + ")");
+								continue;
+							}
+							Attribute a = basic(f, in, at, errors);
+							if (a == null) continue;
+							attributes.add(a);
+							inSecondary.computeIfAbsent(secondary, k -> new ArrayList<>()).add(a.name());
+							continue;
+						}
 						Attribute a = basic(f, domain, at, errors);
 						if (a == null) continue;
 						attributes.add(a);
@@ -273,6 +366,11 @@ public final class EntityModel {
 		type.inheritance(inheritance(d.inheritance(), where, errors));
 		type.discriminator(d.discriminatorColumn());
 		type.discriminatorValue(d.discriminatorValue() != null ? d.discriminatorValue() : d.name());
+		type.secondaries(secondaries(domain, inSecondary, entities, where, errors));
+		if (generation != EntityType.Generation.SOURCE) {
+			type.assigned(type.attributes().stream().map(Attribute::name)
+				.filter(n -> domain.properties().containsKey(n) && domain.properties().get(n).autoIncrement()).toList());
+		}
 		relations(type, domain, d.fields(), entities, where, errors);
 		return type;
 	}
@@ -287,7 +385,12 @@ public final class EntityModel {
 	/** The relations (and collections of values) of the fields of a class, on the entity of the domain they are in */
 	private static void relations(EntityType type, DomainEntity domain, List<FieldDescriptor> fields, Map<String, DomainEntity> entities, String where,
 		List<String> errors) {
-		for (FieldDescriptor f : fields) {
+		for (FieldDescriptor given : fields) {
+			FieldDescriptor f = given;
+			if (f.mayBeViaLinks() && (domain.relations().get(f.name()) == null || !domain.relations().get(f.name()).many())) {
+				// a @OneToMany by a table of links (the default of JPA): the entity has no list of its name
+				f = f.viaLinks();
+			}
 			if (f.kind() == FieldKind.ELEMENTS) {
 				try {
 					elements(type, domain, f, entities, where + "." + f.field().getName(), errors);
@@ -300,8 +403,9 @@ public final class EntityModel {
 				if (f.target() == null) {
 					errors.add(where + "." + f.field().getName() + ": the class of the entities of the relation is not known (List<…> or targetEntity)");
 				} else {
-					Relation r = new Relation(Accessor.of(f.field()), f.name(), f.target(), f.eager(), f.cascade(), f.mappedBy(), f.link());
+					Relation r = new Relation(f.accessor(), f.name(), f.target(), f.eager(), f.cascade(), f.mappedBy(), f.link());
 					r.order(f.orderBy(), null);
+					r.mapKey(f.mapKey());
 					if (f.orderColumn() != null) errors.add(where + "." + f.field().getName() + ": @OrderColumn of a @ManyToMany is not supported (@OrderBy is)");
 					type.relations().add(r);
 					type.declared().add(r);
@@ -375,12 +479,18 @@ public final class EntityModel {
 		int before = errors.size();
 		EntityType t = EntityType.sub(parent, d.type(), name, d.constructor(), properties);
 		t.parts(parts);
+		t.secondaries(parent.secondaries());
+		t.assigned(parent.assigned());
 		t.discriminatorValue(d.discriminatorValue() != null ? d.discriminatorValue() : d.name());
 		for (FieldDescriptor f : own) {
 			String at = where + "." + f.field().getName();
 			try {
 				switch (f.kind()) {
 					case BASIC -> {
+						if (f.mapping().table() != null && (d.table().table() == null || !f.mapping().table().equalsIgnoreCase(d.table().table()))) {
+							errors.add(at + ": a field of a subclass in a secondary table (@Column(table)) is not supported");
+							continue;
+						}
 						Attribute a = basic(f, domain, at, errors);
 						if (a != null) t.attributes().add(a);
 					}
@@ -455,10 +565,19 @@ public final class EntityModel {
 	 */
 	private static void link(EntityType a, Relation r, EntityType b, Map<String, DomainEntity> entities, List<String> errors) {
 		String at = r + ": @ManyToMany";
+		// the side of mappedBy: the entity of links of the side that owns it (its @JoinTable)
+		String linkEntity = r.linkEntity();
+		if (linkEntity.isEmpty() && r.mappedBy() != null) {
+			for (Relation x : b.relations()) {
+				if ((x.toString().endsWith("." + r.mappedBy()) || x.name().equals(r.mappedBy())) && x.manyToMany()) linkEntity = x.linkEntity();
+			}
+		}
 		List<DomainEntity> candidates = new ArrayList<>();
 		for (DomainEntity e : entities.values()) {
-			if (!r.linkEntity().isEmpty() && !e.name().equals(r.linkEntity())) continue;
+			if (!linkEntity.isEmpty() && !e.name().equals(linkEntity)) continue;
 			if (toOne(e, a.name()).isEmpty() || toOne(e, b.name()).isEmpty()) continue;
+			// to itself: an entity with two relations to it
+			if (a.name().equals(b.name()) && toOne(e, a.name()).size() < 2) continue;
 			candidates.add(e);
 		}
 		if (candidates.size() > 1) {
@@ -518,7 +637,8 @@ public final class EntityModel {
 	/**
 	 * A collection of values: the relation of the domain with its name, a list to a child entity; a basic value is the
 	 * property of its {@code @Column}, else the only property of the child that is not the key of the owner nor
-	 * generated; the fields of an embeddable one are the properties of their names (or of their overrides).
+	 * generated; the fields of an embeddable one are the properties of their names (or of their overrides), those of an
+	 * embedded value inside it flattened as in an entity.
 	 */
 	private static void elements(EntityType type, DomainEntity domain, FieldDescriptor f, Map<String, DomainEntity> entities, String at,
 		List<String> errors) {
@@ -537,7 +657,8 @@ public final class EntityModel {
 			String property = f.overrides().get("");
 			if (property == null) {
 				List<String> candidates = child.properties().values().stream()
-					.filter(p -> !relation.to().contains(p.name()) && !p.autoIncrement()).map(DomainEntity.DomainProperty::name).toList();
+					.filter(p -> !relation.to().contains(p.name()) && !p.autoIncrement() && !p.name().equals(f.orderColumn()))
+					.map(DomainEntity.DomainProperty::name).toList();
 				if (candidates.size() != 1) {
 					errors.add(at + ": which property of " + child.name() + " is the value? " + candidates + " (@Column(name = \"…\"))");
 					return;
@@ -552,8 +673,15 @@ public final class EntityModel {
 			Embeddable embeddable = Embeddable.of(f.target());
 			List<Attribute> fields = new ArrayList<>();
 			for (FieldDescriptor g : f.fields()) {
+				if (g.kind() == FieldKind.EMBEDDED) {
+					// an embedded value inside the value: its fields flattened, by a path from the value
+					Map<String, String> all = new LinkedHashMap<>(f.overrides());
+					g.overrides().forEach((k, v) -> all.putIfAbsent(g.field().getName() + "." + k, v));
+					flatten(g, List.of(), List.of(), g.name(), g.field().getName(), all, false, child, at + "." + g.field().getName(), fields, errors);
+					continue;
+				}
 				if (g.kind() != FieldKind.BASIC && g.kind() != FieldKind.ID) {
-					errors.add(at + "." + g.field().getName() + ": only basic fields in the values of an @ElementCollection");
+					errors.add(at + "." + g.field().getName() + ": only basic and embedded fields in the values of an @ElementCollection");
 					continue;
 				}
 				String property = property(f.overrides().get(g.field().getName()), g.name(), g.name(), true, child);
@@ -561,11 +689,11 @@ public final class EntityModel {
 					errors.add(at + "." + g.field().getName() + ": " + child.name() + " has no property " + g.name());
 					continue;
 				}
-				fields.add(Attribute.of(property, Accessor.of(g.field()), g.value()));
+				fields.add(Attribute.of(property, g.accessor(), g.value()));
 			}
 			elements = new Relation.Elements(child.name(), relation.to(), relation.from(), null, null, embeddable, fields);
 		}
-		Relation r = new Relation(Accessor.of(f.field()), f.name(), elements, f.eager());
+		Relation r = new Relation(f.accessor(), f.name(), elements, f.eager());
 		r.order(f.orderBy(), f.orderColumn());
 		if (f.orderColumn() != null && !child.properties().containsKey(f.orderColumn())) {
 			errors.add(at + ": " + child.name() + " has no property " + f.orderColumn() + " (@OrderColumn)");
@@ -604,6 +732,18 @@ public final class EntityModel {
 		return sort;
 	}
 
+	/** The key of the entities of a Map: the attribute of {@code @MapKey(name)}, or else their id */
+	private static void key(Relation r, EntityType target, List<String> errors) {
+		if (r.mapKey().isEmpty()) return;
+		for (Attribute a : target.attributes()) {
+			if (fieldPath(a).equals(r.mapKey())) {
+				r.keyAttribute(a);
+				return;
+			}
+		}
+		errors.add(r + ": @MapKey(name = \"" + r.mapKey() + "\"): " + target.type().getSimpleName() + " has no field " + r.mapKey());
+	}
+
 	/** The names of the fields of the path of an attribute: {@code name}, {@code address.city} */
 	private static String fieldPath(Attribute a) {
 		return a.fieldPath();
@@ -614,12 +754,55 @@ public final class EntityModel {
 		return e.relations().values().stream().filter(x -> !x.many() && x.entity().equals(other) && !x.from().isEmpty()).toList();
 	}
 
+	/**
+	 * The secondary table of a basic field ({@code @Column(table)}): null for one of the primary table (without a table,
+	 * or the one of its {@code @Table})
+	 */
+	private static TableMapping.Secondary secondaryOf(FieldDescriptor f, TableMapping table, String at, List<String> errors) {
+		String name = f.mapping().table();
+		if (name == null || table.table() != null && name.equalsIgnoreCase(table.table())) return null;
+		TableMapping.Secondary secondary = table.secondary(name);
+		if (secondary == null && table.table() == null && table.secondaryTables().isEmpty()) return null;
+		if (secondary == null) errors.add(at + ": @Column(table = \"" + name + "\") is not a @SecondaryTable of the class");
+		return secondary;
+	}
+
+	/**
+	 * The secondary tables of an entity class with fields in them: each one by the relation of the entity to its
+	 * entity (the one back of λORM, of the key of the secondary one to the key of the entity)
+	 */
+	private static List<EntityType.Secondary> secondaries(DomainEntity domain, Map<TableMapping.Secondary, List<String>> inSecondary,
+		Map<String, DomainEntity> entities, String where, List<String> errors) {
+		List<EntityType.Secondary> out = new ArrayList<>();
+		java.util.Set<String> seen = new java.util.HashSet<>(domain.properties().keySet());
+		for (Map.Entry<TableMapping.Secondary, List<String>> e : inSecondary.entrySet()) {
+			String entity = e.getKey().entityName();
+			DomainRelation found = null;
+			for (DomainRelation r : domain.relations().values()) {
+				if (r.entity().equals(entity) && !r.from().isEmpty() && r.from().equals(domain.primaryKey())) found = r;
+			}
+			if (found == null) {
+				errors.add(where + ": @SecondaryTable " + e.getKey().table() + ": " + domain.name() + " needs a relation to " + entity
+					+ " by its key (the one back of a relation of " + entity + " to it, that λORM completes)");
+				continue;
+			}
+			for (String property : e.getValue()) {
+				if (!seen.add(property)) {
+					errors.add(where + ": @SecondaryTable " + e.getKey().table() + ": the property " + property + " of " + entity + " is one of "
+						+ domain.name() + " or of another secondary table too");
+				}
+			}
+			out.add(new EntityType.Secondary(e.getKey().table(), entity, found.name(), found.to(), found.from(), List.copyOf(e.getValue())));
+		}
+		return out;
+	}
+
 	private static Attribute basic(FieldDescriptor f, DomainEntity domain, String at, List<String> errors) {
 		if (!domain.properties().containsKey(f.name())) {
 			errors.add(at + ": " + domain.name() + " has no property " + f.name() + " (@Transient if it is not one)");
 			return null;
 		}
-		return Attribute.of(f.name(), Accessor.of(f.field()), f.value());
+		return Attribute.of(f.name(), f.accessor(), f.value());
 	}
 
 	/**
@@ -630,7 +813,7 @@ public final class EntityModel {
 	private static void flatten(FieldDescriptor f, List<Accessor> path, List<Embeddable> holders, String prefix, String inner,
 		Map<String, String> overrides, boolean id, DomainEntity domain, String at, List<Attribute> out, List<String> errors) {
 		List<Accessor> to = new ArrayList<>(path);
-		to.add(Accessor.of(f.field()));
+		to.add(f.accessor());
 		List<Embeddable> through = new ArrayList<>(holders);
 		through.add(Embeddable.of(f.field().getType()));
 		for (FieldDescriptor g : f.fields()) {
@@ -650,7 +833,7 @@ public final class EntityModel {
 						continue;
 					}
 					List<Accessor> leaf = new ArrayList<>(to);
-					leaf.add(Accessor.of(g.field()));
+					leaf.add(g.accessor());
 					out.add(new Attribute(property, leaf, through, g.value()));
 				}
 				default -> errors.add(here + ": a relation inside an embeddable is not supported");
@@ -744,11 +927,17 @@ public final class EntityModel {
 		} else if (f.target() == null) {
 			errors.add(at + ": the class of the entities of the relation is not known (List<…> or targetEntity)");
 		} else {
-			Relation r = new Relation(Accessor.of(f.field()), f.name(), relation.many(), f.target(), relation.from(), relation.to(), f.eager(),
+			Relation r = new Relation(f.accessor(), f.name(), relation.many(), f.target(), relation.from(), relation.to(), f.eager(),
 				f.cascade(), f.orphanRemoval());
 			r.order(f.orderBy(), f.orderColumn());
+			r.mapKey(f.mapKey());
+			r.mapKeyColumn(f.mapKeyColumn(), f.mapKeyWrites());
+			r.mappedOne(!relation.many() && f.mapping().mappedBy() != null);
 			if (f.orderColumn() != null && !entities.get(relation.entity()).properties().containsKey(f.orderColumn())) {
 				errors.add(at + ": " + relation.entity() + " has no property " + f.orderColumn() + " (@OrderColumn)");
+			}
+			if (f.mapKeyColumn() != null && !entities.get(relation.entity()).properties().containsKey(f.mapKeyColumn())) {
+				errors.add(at + ": " + relation.entity() + " has no property " + f.mapKeyColumn() + " (@MapKeyColumn)");
 			}
 			type.relations().add(r);
 			type.declared().add(r);

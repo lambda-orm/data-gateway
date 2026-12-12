@@ -150,9 +150,10 @@ en el esquema, no herencia polimórfica, pero el mapping de una entidad tiene `f
 | `@ManyToOne`, `@OneToOne`, `@OneToMany` | Relaciones de λORM (A[from] == B[to]) | Hecho |
 | `mappedBy` | El proveedor sabe cuál es el lado dueño (el que escribe la FK); λORM tiene las dos relaciones | Proveedor |
 | `@ManyToMany`, `@JoinTable` | La entidad `intermediate` de λORM: el script inserta y borra sus filas | Proveedor |
-| `@OrderColumn`, `@MapKey`, `@OrderBy` | Propiedades de la entidad hija o intermedia; `sort` en el `include` | Proveedor |
+| `@OrderColumn`, `@MapKey`, `@OrderBy` | Propiedades de la entidad hija o intermedia; `sort` en el `include` | Hecho (`@MapKey`: un Map de entidades; `@MapKeyColumn` no) |
 | `@Inheritance(SINGLE_TABLE)` | **Sin cambios en λORM**: una entidad de λORM por clase, todas sobre la misma tabla, cada subclase con el `filter` de su discriminador; el proveedor elige la clase Java por el discriminador y lo escribe al insertar | Proveedor |
 | `@Inheritance(JOINED)` | **Sin cambios en λORM**: la subclase es la entidad base más una entidad hija `oneToOne` composite (su tabla); se lee con `include`, se escriben dos filas en el script; una consulta sobre la raíz incluye las hijas de cada subclase | Proveedor |
+| `@SecondaryTable`, `@Column(table)` | Una entidad de λORM por tabla secundaria, su clave la de la entidad (`oneToOne`); se lee con `include` de la relación a ella, se escribe su fila tras la de la entidad (borrada y escrita otra vez si cambia) | Hecho |
 | `@Inheritance(TABLE_PER_CLASS)` | **No soportado** al principio (opcional en la especificación); si hiciera falta, necesita `union` en λORM (L2) | — |
 | `@MappedSuperclass` | Propiedades heredadas en la clase; `extends` + `abstract` en el yaml generado (P1b) | Proveedor |
 | `@Access(PROPERTY)` | Getters y setters por `MethodHandle` | Proveedor |
@@ -420,6 +421,38 @@ crudo en ninguna capa.
    `@NamedStoredProcedureQuery` y `FUNCTION('nombre', …)` en JPQL (`cb.function` en Criteria) para las funciones
    declaradas.
 
+   **Decidido (2026-12-12)**, el formato, como el de las entidades en sus tres niveles:
+   - **Dominio** (`domain.procedures`): lo lógico. `name`, `kind` (`procedure` | `function`), `parameters` (`name`,
+     `type`, `mode`: `in` por defecto, `out`, `inout`), `result` (opcional: filas de una entidad, `REF_CURSOR` en
+     Postgres y Oracle) y `returns` (el escalar de una función).
+   - **Mapping** (`mappings[].procedures`): el nombre en la base (`mapping`, por defecto el del dominio) y el de sus
+     parámetros, como las entidades y sus propiedades.
+   - **Stage**: en qué fuente está cada procedimiento o función, como las reglas de las fuentes eligen las entidades.
+   **Diseño (2026-12-12)**, en este orden, cada paso con sus pruebas:
+   1. **λORM, el modelo**: `domain.procedures` (`name`, `kind`: `procedure` | `function`, `parameters` con `name`,
+      `type`, `mode` `in`/`out`/`inout`, `result` una entidad o `returns` un tipo); `mappings[].procedures` (`name`,
+      `mapping`, `parameters` con su `mapping`); el stage elige la fuente con la regla de sus fuentes, con las
+      variables `procedure` (el nombre) y `action == 'call'` (una regla sin condición toma todo). Validado al cargar.
+   2. **λORM, la llamada**: `orm.call(nombre, parámetros, opciones)` → `{ out, rows }`; cada adapter de conexión
+      implementa `call` (por defecto: "la fuente X no tiene procedimientos"). PostgreSQL (`CALL` con `INOUT`/`OUT`
+      en su fila; una función: `SELECT * FROM f(…)` o `SELECT f(…) AS value`), MySQL/MariaDB (`CALL` y los `OUT`
+      por variables de sesión; las filas de su result set), SQL Server (`EXEC` con `OUTPUT`), Oracle (`BEGIN … END`
+      con binds de salida; `SYS_REFCURSOR`); SQLite, MongoDB, HTTP y gRPC: error claro. Con la base de cada motor de
+      `tools/engines`.
+   3. **λORM, las funciones en las consultas**: una función declarada se usa por su nombre (`nombre(args)` en el SQL
+      con su nombre de la base).
+   4. **El λORM de Node**: lo mismo (regla del espejo).
+   5. **La gateway (G3)**: `POST /{schema}/call/{nombre}` y por WebSocket/MCP, la acción `call` del rol, el stage y la
+      vista de la sesión.
+   6. **El cliente de Java y el proveedor (P14)**: `client.call(…)`; `StoredProcedureQuery`,
+      `@NamedStoredProcedureQuery`, `FUNCTION()` de JPQL y `cb.function`.
+   - Los roles, con una acción `call` sobre el procedimiento en la vista; la gateway, `POST /{schema}/call/{name}`
+     (los `in`; da los `out` y las filas); una función declarada se usa en una consulta por su nombre.
+   - **Cada adapter de conexión de λORM** (Postgres, MySQL/MariaDB, SQL Server, Oracle, SQLite, MongoDB, HTTP, gRPC)
+     dice cómo se ejecutan los procedimientos y las funciones en su base: la llamada (la plantilla del dialecto), los
+     parámetros `out`/`inout`, las filas que devuelven (`REF_CURSOR` en Postgres y Oracle, result sets en MySQL y SQL
+     Server) y, donde la base no los tiene (SQLite), un error claro.
+
 ### 5.5 Consultas nombradas y la API `Query`
 
 Verificado (2026-12-11): λORM pagina por **número de página** (`page(página, filas)`, desplazamiento `(página - 1) ×
@@ -481,6 +514,25 @@ pide por bloques), `FOR UPDATE` (§7.4).
 | `sql-load-script-source` | Solo un script de λORM, por `executeScript` (credencial de datos); SQL, error claro |
 | `create-database-schemas` | Se ignora (los esquemas de la base son de λORM) |
 | `generateSchema(…)` del `PersistenceProvider` | El mismo camino, sin crear la fábrica |
+
+**Decidido (2026-12-12)** (P1c, G10): `create-source=metadata` (el default) **genera el esquema desde las anotaciones y
+lo sube a la gateway**, solo con el **rol dueño del esquema** (`<esquema>.default.owner`; la gateway lo exige, no solo
+el proveedor):
+
+- El proveedor genera el dominio y el mapping de sus clases (P1b) y los manda a la gateway con **el `stage` y la
+  `view`** de la unidad.
+- La gateway **crea (o reemplaza) las entidades en el dominio** y **sus mappings en el mapping de cada fuente del
+  stage** (las fuentes afectadas), guarda el `lambdaORM.yaml` y aplica el DDL de ese stage: `create` → `push`,
+  `drop` → `drop` de esas entidades, `drop-and-create` → los dos. Con `scripts.action`, da el SQL del preview sin
+  aplicar nada ni guardar el yaml.
+- Otro rol: error de autorización, aunque tenga `config.write` y `ddl`.
+- **Fuera del alcance** (decidido 2026-12-12): un script como fuente (`create-script-source`, `drop-script-source`,
+  `sql-load-script-source`), aunque sea el que generó el proveedor: ejecutar SQL se sale de la definición de λORM.
+  Da error al crear la fábrica; las 17 pruebas del TCK que lo piden (las de anotaciones de `se.schemaGeneration` y
+  `execute*Script*`) quedan fuera.
+- **Se suma, no cambia lo existente**: una ruta nueva de la gateway; `generateSchema` con `lambdaorm.gateway.schemaTarget`,
+  los comandos `push`/`drop` y las rutas de hoy quedan como están; sin las propiedades de `schema-generation`, nada
+  cambia.
 
 4. **`SchemaManager` (3.2)** (P16; hoy lanza `UnsupportedOperationException`), con la credencial de management:
    `create` → `push` (`ddl`); `drop` → `drop` (`destructive`); `validate` → los niveles 1 y 2 de §3.4 más la
@@ -780,50 +832,52 @@ P19). **Fase**: la de §13; **Deuda**: en [`CLIENT_JAVA_JPA_TECHNICAL_DEBT.md`](
 
 | Id | Capa | Qué | Depende de | Fase |
 | --- | --- | --- | --- | --- |
-| G1 | Gateway | Transacciones interactivas (§7.1): API por HTTP y WebSocket, doble opt-in (`transactions.enabled` y la acción `transaction`), dueño, scope fijo, una sentencia por vez, limpieza, afinidad por réplica; `client.begin` en Java | L11, G5 | 5 |
-| G2 | Gateway | El error con `category` (`unique`, `foreign_key`, `not_null`, `check`, `lock_timeout`, `deadlock`, `serialization`, `query_timeout`), `entity` y `action`; la categoría sale de los códigos de la base que λORM ya pasa (absorbe L4) | — | 3 |
-| G3 | Gateway | Llamar los procedimientos y funciones declarados en el esquema (acción `call`); **sin SQL del cliente** (§5.4) | L10 | 4 |
-| G4 | Gateway | Exponer el mapping de cada entidad (tabla, columnas) a un rol con `infrastructure.read` | — | 3 |
-| G5 | Gateway | Las capacidades de la fuente de cada entidad (transacciones, bloqueos, joins, secuencias) | — | 3 |
+| G1 | Gateway | Transacciones interactivas (§7.1): API por HTTP y WebSocket, doble opt-in (`transactions.enabled` y la acción `transaction`), dueño, scope fijo, una sentencia por vez, limpieza, afinidad por réplica; `client.begin` en Java | L11, G5 | **Hecho** lo básico (gateway: `transactions` + acción `transaction`, HTTP y WebSocket, dueño, scope fijo, una por vez, vencimiento; cliente de Java `begin`); faltan métricas, 421 entre réplicas, el error de fuentes sin transacciones (G5) en el begin |
+| G2 | Gateway | El error con `category` (`unique`, `foreign_key`, `not_null`, `check`, `lock_timeout`, `deadlock`, `serialization`, `query_timeout`), `entity` y `action`; la categoría sale de los códigos de la base que λORM ya pasa (absorbe L4) | — | **Hecho** (fase 3, gateway 9.6: por el código de la base o su texto, también dentro de un script; los clientes la dan con `entity` y `action`; el proveedor traduce `lock_timeout`, `deadlock`, `serialization`, `query_timeout`) |
+| G3 | Gateway | Llamar los procedimientos y funciones declarados en el esquema (acción `call`); **sin SQL del cliente** (§5.4) | L10 | **Hecho** (2026-12-12: `POST /call/{name}`, `procedure.call`, la acción `call`) |
+| G4 | Gateway | Exponer el mapping de cada entidad (tabla, columnas) a un rol con `infrastructure.read` | — | **Hecho** (fase 3, gateway 9.5): la API de datos ya daba `/mappings/{mapping}/{entity}` con `read`, solo las entidades de la vista; faltaba qué mapping usa cada fuente: `/sources` lo da (nunca la conexión). Con `read`, no `infrastructure.read`: la credencial de datos alcanza |
+| G5 | Gateway | Las capacidades de la fuente de cada entidad (transacciones, bloqueos, joins, secuencias) | — | **Hecho** (gateway 9.6: `/sources` con `capabilities` y `entities`; el proveedor advierte sin transacciones y explica el bloqueo pesimista sin bloqueos) |
 | G6 | Gateway | Las suscripciones de entidades (`subscribe.*`) en la gateway de Rust (hoy 501); para JPA solo la caché L2 | — | Deuda |
 | G8 | Gateway | El dominio de una vista: `GET /entities?view=` (y `/domain`, `schema.entities` por WebSocket) | — | **Hecho** (adelantado de la fase 3 para P11) |
-| G9 | Gateway | Propagar `traceparent` (la gateway y los clientes): hoy ninguno lo hace | — | 3 |
+| G9 | Gateway | Propagar `traceparent` (la gateway y los clientes): hoy ninguno lo hace | — | **Hecho** (gateway 9.6: continúa la traza, `traceresponse`, `trace=` en el log; cliente de Java `traceparent(Supplier)`; JPA `lambdaorm.gateway.traceparent`, también `opentelemetry`; los otros clientes y exportar los spans, en `docs/pending/DATA_GATEWAY.md`) |
 | G7 | Gateway | Idempotencia del script del commit (`Idempotency-Key`, resultado recordado en el estado compartido) | — | Deuda |
 | C1 | Cliente de Java | `ReentrantLock` en lugar de `synchronized` (`RpcSocket`, `GatewayClient`); nombre de módulo estable | — | **Hecho** (fase 1) |
-| L1 | λORM (lambdaorm-rust) | Subconsultas (`exists`, `in` con consulta, `all/any`) | — | 4 |
+| L1 | λORM (lambdaorm-rust) | Subconsultas (`exists`, `in` con consulta, `all/any`) | — | **Hecho** (lambdaorm-rust `ce5a827`: `exists`, `in`, `all`, `some` y valor, correlacionadas, en la fuente de su consulta; el proveedor traduce EXISTS, IN, ALL/ANY/SOME, IS EMPTY, MEMBER OF, SIZE, también las de Criteria) |
 | L2 | λORM (lambdaorm-rust) | Operaciones de conjuntos (`union`, `intersect`, `except`) | — | Deuda |
 | L4 | λORM (lambdaorm-rust) | ~~Clasificar errores en categorías~~ **En G2** (la gateway clasifica por los códigos que λORM ya pasa) | — | — |
 | L5 | λORM (lambdaorm-rust) | ~~Filas afectadas de un `update`/`delete` en el script~~ **Hecho** (verificado, §7.3) | — | — |
-| L6 | λORM (lambdaorm-rust) | El modificador `lock` (`write`/`read`, `nowait`, `skipLocked`, timeout) por dialecto; solo la raíz; `SAVEPOINT` en PostgreSQL | L11 | 5 |
-| L7 | λORM (lambdaorm-rust) | `ESCAPE` en `like` (Spring Data lo usa en `Containing`/`StartingWith`; SQL Server y Oracle no tienen escape por defecto) y paginado por desplazamiento; el resto (`LOCATE`, `SQRT`, `CAST`…), deuda | — | 4 |
-| L8 | λORM (lambdaorm-rust) | Un tipo binario (`@Lob byte[]`): existe `buffer` (`BLOB`, `BYTEA`); falta verificar cómo viajan sus valores (¿base64?) | — | 4 |
-| L13 | λORM (lambdaorm-rust) | `uuid` y `number` sin tipo de columna en los dialectos SQL: `push` falla (`Undefined type`); un bug | — | 4 |
-| L15 | λORM (lambdaorm-rust) | Con `filter`, `update()`/`delete()` **reemplazan** el filtro por la clave del dato (un filtro sin la clave escribe todas las filas que lo cumplen); `update()` escribe todas las propiedades (null las que el dato no tiene). El proveedor lo tiene en cuenta (la clave en el filtro, `update(p => {version: version})`); para documentar en λORM | — | 4 |
-| L16 | λORM (lambdaorm-rust) | En un script, el error de un `orm.execute` se vuelve texto (`ambient.rs`: `expr3::Error::new(e.to_string())`): la gateway pierde el código de la base y responde 500 `internal` (fuera de un script, 409 `unique` con 23505). Conservar el `Error::Execution` (el último error de la transacción) y devolverlo cuando el script falla por él; el proveedor clasifica por el texto mientras tanto | — | 4 |
-| L17 | λORM (lambdaorm-rust) | `time()` falla en PostgreSQL (el SQL sale con `{0}`); `sqrt`, `coalesce`, `nullif`, `locate` y el ternario no se traducen a SQL; `.map(...).distinct()` no quita repetidos (`distinct(p => …)` sí); en un mismo `map`, `count(1)` junto a `count(distinct(x))` da el valor del segundo (por separado andan). Verificado 2026-12-11 con la gateway: sí andan los filtros por rutas de relaciones a uno **y a listas** (un `JOIN` de JPQL), `in` con una lista (vacía también), `now()`, `today()`, `year()`, `round`, `nvl2`, `update(...).filter(...)`, `updateAll` | — | 4 |
-| L14 | λORM (lambdaorm-rust) | `drop` falla por el orden de las claves foráneas (`cannot drop table … other objects depend on it`) y `push` no quita una clave foránea que el esquema ya no tiene; bugs | — | 4 |
+| L6 | λORM (lambdaorm-rust) | El modificador `lock` (`write`/`read`, `nowait`, `skipLocked`, timeout) por dialecto; solo la raíz; `SAVEPOINT` en PostgreSQL | L11 | **Hecho** (lambdaorm-rust `859eeb8`: `.lock('write'|'read', 'nowait'|'skipLocked')`, `FOR UPDATE/SHARE OF`; SQL Server y MongoDB, error; sin `SAVEPOINT` en PostgreSQL) |
+| L7 | λORM (lambdaorm-rust) | `ESCAPE` en `like` (Spring Data lo usa en `Containing`/`StartingWith`; SQL Server y Oracle no tienen escape por defecto) y paginado por desplazamiento; el resto (`LOCATE`, `SQRT`, `CAST`…), deuda | — | **Hecho** el escape (lambdaorm-rust `33b97b4`: `like(v, p, escape)`; el proveedor lo usa salvo `'\\'`); el paginado por desplazamiento no alineado, deuda (el proveedor lee de más y descarta) |
+| L8 | λORM (lambdaorm-rust) | Un tipo binario (`@Lob byte[]`): existe `buffer` (`BLOB`, `BYTEA`); falta verificar cómo viajan sus valores (¿base64?) | — | **Hecho** (lambdaorm-rust `0a45f56`: se escriben desde base64, lista de bytes o Buffer de Node; se leen como base64) |
+| L13 | λORM (lambdaorm-rust) | `uuid` y `number` sin tipo de columna en los dialectos SQL: `push` falla (`Undefined type`); un bug | — | **Hecho** (lambdaorm-rust `bbdfc9e`: `number` DOUBLE PRECISION, `uuid` VARCHAR(36), UUID en PostgreSQL, UNIQUEIDENTIFIER en SQL Server) |
+| L15 | λORM (lambdaorm-rust) | No es un bug: con `filter`, `update()`/`delete()` usan ese filtro **en lugar** del de la clave (no los combinan), como en Node; `update()` escribe todas las propiedades del dato. El proveedor lo tiene en cuenta (la clave en el filtro, `update(p => {version: version})`). Documentarlo en la wiki cuando se retome (en pausa) | Hecho | 4 |
+| L16 | λORM (lambdaorm-rust) | Hecho en lambdaorm-rust `7723835`: el script que falla por el error de un `orm.execute` da ese error como es (`Error::Execution` con el código de la base); uno que lo atrapa sigue. La gateway responde entonces 409 `unique` como fuera de un script | Hecho | 4 |
+| L17 | λORM (lambdaorm-rust) | `time()` falla en PostgreSQL (el SQL sale con `{0}`); `sqrt`, `coalesce`, `nullif`, `locate` y el ternario no se traducen a SQL; `.map(...).distinct()` no quita repetidos (`distinct(p => …)` sí); en un mismo `map`, `count(1)` junto a `count(distinct(x))` da el valor del segundo (por separado andan). Verificado 2026-12-11 con la gateway: sí andan los filtros por rutas de relaciones a uno **y a listas** (un `JOIN` de JPQL), `in` con una lista (vacía también), `now()`, `today()`, `year()`, `round`, `nvl2`, `update(...).filter(...)`, `updateAll` | — | **Hecho** (lambdaorm-rust `ff1f82a`: `sqrt`, `coalesce`, `nullif`, `iif` y el ternario como CASE WHEN, `positionOf`, `.map().distinct()`; `time()` del proveedor era `curTime()`; los dos `count` en un `map` dan bien en el SQL) |
+| L18 | λORM (lambdaorm-rust) | `pull` (y `introspect` sobre una base) arma la relación de cada FK con el nombre de la entidad leída y al fusionar el esquema lo vuelve a pasar por el pluralizador (`matching.rs`: `entity_name(&relation.entity)`): `People` → `Peoples`; con `names`, la entidad toma el nombre dado y sus relaciones no. El esquema queda con relaciones a entidades que no existen (`Entity Peoples not found`). Verificado 2026-12-11 con la base del TCK; el *runner* del TCK arma el esquema desde el catálogo (`jpa/tck/catalog.py`) mientras tanto | — | **Hecho** (lambdaorm-rust `9cf80ea`: la relación leída conserva el nombre de su entidad) |
+| L14 | λORM (lambdaorm-rust) | `drop` quitaba las FKs del modelo pero no las que solo tiene la base (una relación que el esquema ya no tiene, o una del DDL del TCK): la tabla a la que apuntan no se podía borrar. Hecho en lambdaorm-rust `cddbb0a`: se quitan por su nombre en la base antes que las tablas. `push` no borra lo que solo tiene la base (tampoco columnas): por diseño, no un bug | Hecho | 4 |
 | L9 | λORM (lambdaorm-rust) | `LEFT JOIN` en filtros, proyecciones y orden (Spring Data ordena por asociaciones opcionales con `LEFT JOIN`); `JOIN … ON` con condición propia. Verificado 2026-12-11: λORM recorre una relación a uno en `filter`, `sort` y `map` como un inner join (las filas sin la relación se pierden), y una a listas como un `EXISTS` (no repite filas). El proveedor ya acepta el `LEFT JOIN` donde da las filas de un inner join (una condición de `WHERE` que rechaza nulos unida por `AND`; el id de la relación); falta el resto (orden, `OR`, `IS NULL`, `SELECT`) | — | 4 |
-| L10 | λORM (lambdaorm-rust) | Procedimientos y funciones de la base **declarados en el esquema** (`IN`/`OUT`/`INOUT`, `REF_CURSOR`), desde la plantilla `callStoredProcedure`; funciones escalares declaradas usables en consultas | — | 4 |
-| L11 | λORM (lambdaorm-rust) | Una transacción propia (`'static`, sobre `Arc<Orm>`) usable entre requests | — | 5 |
+| L10 | λORM (lambdaorm-rust) | Procedimientos y funciones de la base **declarados en el esquema** (`IN`/`OUT`/`INOUT`, `REF_CURSOR`), desde la plantilla `callStoredProcedure`; funciones escalares declaradas usables en consultas | — | **Hecho** (2026-12-12: el modelo, la llamada en PostgreSQL, MySQL, MariaDB, SQL Server y Oracle, las funciones en las consultas; falta el espejo en Node) |
+| L11 | λORM (lambdaorm-rust) | Una transacción propia (`'static`, sobre `Arc<Orm>`) usable entre requests | — | **Hecho** (lambdaorm-rust `62dac09`: `OwnedTransaction`, `Orm::begin_owned`) |
 | L12 | λORM (lambdaorm-rust) | Una propiedad `version` en el esquema, verificada por λORM | — | Deuda |
-| P1a | Proveedor | Asociar las clases por el mapping (`@Table`, `@Column`), además de por el dominio (migrar proyectos JPA existentes) | G4 | 3 |
-| P1b | Proveedor | Generar el `lambdaORM.yaml` desde las anotaciones, revisable (Maven o `dgw`) | P2 | 3 |
-| P1c | Proveedor | `database.action` / `scripts.action` con una credencial de management (`domain.write`, `infrastructure.write`, `ddl`, `destructive`) | P1b | Deuda |
-| P2 | Proveedor | Mapeo (§3.2): generación de ids, claves compuestas, embebidos aplanados (records en 3.2), converters y enums, element collections, many-to-many sobre `intermediate`, colecciones ordenadas, herencia `SINGLE_TABLE` y `JOINED`, acceso por propiedad; `@Lob byte[]` en la fase 4 | L8 (byte[]) | **Hecho** (fase 1; acceso por propiedad y `@MapsId`, deuda) |
+| P1a | Proveedor | Asociar las clases por el mapping (`@Table`, `@Column`), además de por el dominio (migrar proyectos JPA existentes) | G4 | **Hecho** (fase 3: `MappingResolver`; e2e: las clases de `gen` sobre el esquema `intro`, de otros nombres) |
+| P1b | Proveedor | Generar el `lambdaORM.yaml` desde las anotaciones, revisable (Maven o `dgw`) | P2 | **Hecho** (fase 3: `SchemaGeneration` con su `main` y `generateSchema`; el goal de Maven y `dgw` cuando hagan falta; `@MappedSuperclass` se aplana, sin `extends`) |
+| P1c | Proveedor | `database.action` / `scripts.action`: el esquema de las anotaciones subido a la gateway con el `stage` y la `view`, solo con el rol dueño (decidido 2026-12-12) | P1b, G10 | Deuda |
+| G10 | Gateway | Recibir entidades del dominio y sus mappings, ponerlos en el dominio y en el mapping de cada fuente del stage, y aplicar su DDL (`push`/`drop`) o dar su SQL; solo el rol dueño del esquema | — | Deuda |
+| P2 | Proveedor | Mapeo (§3.2): generación de ids, claves compuestas, embebidos aplanados (records en 3.2), converters y enums, element collections, many-to-many sobre `intermediate`, colecciones ordenadas, herencia `SINGLE_TABLE` y `JOINED`, acceso por propiedad; `@Lob byte[]` en la fase 4 | L8 (byte[]) | **Hecho** (fase 1; `@MapsId`, deuda; el acceso por propiedad, hecho en la fase 3 por el TCK) |
 | P3 | Proveedor | Metamodel compartido en `adapters` (Spring Data lo usa: tipo del id, versión), la interfaz `Metamodel` por versión, completar las `@StaticMetamodel` | P2 | **Hecho** (fase 1) |
 | P3b | Proveedor | `dgw build --jpa` genera también el metamodelo estático (`Order_`) | P3 | Deuda |
 | P4 | Proveedor | Parser de JPQL a mano, árbol semántico, plan, caché LRU de planes, consultas nombradas compiladas al arrancar, la API `Query`/`TypedQuery` (§5.5); paginado por desplazamiento resuelto en el proveedor hasta L7; subconsultas y `LEFT JOIN` en la fase 4 (error claro hasta entonces) | L1, L7, L9 (fase 4) | **Hecho** (fase 2; subconsultas, `LEFT JOIN`, `CASE`, `NULLIF`, `LOCATE` esperan a λORM) |
 | P5 | Proveedor | Colecciones persistentes con marca de carga, carga por lote (`batchSize`), `LazyInitializationException`, `isLoaded`/`load`, entity graphs como `include`; sin proxies de entidad | — | **Hecho** (fase 2) |
 | P5b | Proveedor | Proxies de entidad con ByteBuddy *shaded* | P5 | Deuda |
 | P5c | Proveedor | Módulo de Jackson para colecciones no cargadas | P5 | Deuda |
-| P6 | Proveedor | Bloqueos pesimistas (§7.4): `lock`, `find`/`refresh`/consultas con modo, verificación de versión, `PESSIMISTIC_FORCE_INCREMENT`, `lock.timeout` | L6, G1, P18 | 5 |
+| P6 | Proveedor | Bloqueos pesimistas (§7.4): `lock`, `find`/`refresh`/consultas con modo, verificación de versión, `PESSIMISTIC_FORCE_INCREMENT`, `lock.timeout` | L6, G1, P18 | **Hecho** `lock`/`find`/`refresh` con modo pesimista, versión, FORCE_INCREMENT, `lock.timeout` 0 = NOWAIT; también `setLockMode` de una consulta de entidades |
 | P7 | Proveedor | Callbacks y listeners (§8) en sus momentos, dirty checking recalculado tras `@PreUpdate`, orden de la especificación; Bean Validation opcional (modos, grupos); CDI, deuda | — | **Hecho** (fase 1; CDI, deuda) |
 | P9 | Proveedor | Traducción de errores (§9) con lo que el cliente ya clasifica (unicidad, FK, conflicto, timeout, 403) y 0 filas como `OptimisticLockException`; completa con G2 en la fase 3 | G2 (fase 3) | **Hecho** (fase 1, con la clasificación por el texto; completo con G2 o L16) |
-| P10 | Proveedor | Validaciones al arrancar (§3.4): niveles 1 (reglas de JPA) y 2 (esquema de λORM) en la fase 1; nivel 3 (permisos por `/admin/me`) en la fase 3; `persistence.xml` validado | G4 (nivel 3) | **Hecho** (niveles 1 y 2; el 3, permisos por `/admin/me`, en la fase 3) |
+| P10 | Proveedor | Validaciones al arrancar (§3.4): niveles 1 (reglas de JPA) y 2 (esquema de λORM) en la fase 1; nivel 3 (permisos por `/admin/me`) en la fase 3; `persistence.xml` validado | G4 (nivel 3) | **Hecho** (niveles 1 y 2 en la fase 1; el 3 en la fase 3, por el `access` de `/whoami` —el `/admin/me` es del `management`— y el dominio de la vista) |
 | P11 | Proveedor | Vistas (§3.5): no escribir las propiedades ocultas; el snapshot desde la fila devuelta; *hints* de vista y stage; propagar `traceparent` | — | **Hecho** (fase 1: el dominio de la vista por G8; los *hints* por consulta en la fase 2; `traceparent` con la gateway, fase 3) |
-| P12 | Proveedor | `orm.xml` (§3.6): adapter `OrmXml` compuesto con las anotaciones, 2.2–3.2 | P2 | Deuda |
-| P13 | Proveedor | Contexto (§4): marca de colección no cargada, clave por la raíz de la jerarquía, cascadas completas (`REFRESH`), vínculos en el orden de escritura; con G1 (fase 5): flush que escribe, `AUTO` por entidades tocadas, IDENTITY en `persist` | G1 (fase 5) | **Hecho** (fase 1 sin G1; el flush que escribe, con G1 en la fase 5; las colecciones persistentes, P5) |
-| P14 | Proveedor | `createNativeQuery` con consultas de λORM, `resultClass`/`Tuple`/`Object[]` (fase 2); `StoredProcedureQuery`, `@NamedStoredProcedureQuery`, `FUNCTION()` sobre lo declarado (fase 4); `@SqlResultSetMapping`, deuda | G3, L10 (fase 4) | **Hecho** (la parte de λORM; `StoredProcedureQuery` en la fase 4) |
+| P12 | Proveedor | `orm.xml` (§3.6): adapter `OrmXml` compuesto con las anotaciones, 2.2–3.2 | P2 | **Hecho** (2026-12-12: lo que declara se lee como las anotaciones (`Meta`), `metadata-complete`, clases sin `@Entity`, listeners por defecto y callbacks, consultas nombradas; sin validar contra el XSD, converters ni generadores del XML) |
+| P13 | Proveedor | Contexto (§4): marca de colección no cargada, clave por la raíz de la jerarquía, cascadas completas (`REFRESH`), vínculos en el orden de escritura; con G1 (fase 5): flush que escribe, `AUTO` por entidades tocadas, IDENTITY en `persist` | G1 (fase 5) | **Hecho** (fase 1 sin G1; el flush que escribe con G1 en la fase 5: **hecho**, `lambdaorm.gateway.transactions` `interactive`/`auto`; las colecciones persistentes, P5) |
+| P14 | Proveedor | `createNativeQuery` con consultas de λORM, `resultClass`/`Tuple`/`Object[]` (fase 2); `StoredProcedureQuery`, `@NamedStoredProcedureQuery`, `FUNCTION()` sobre lo declarado (fase 4); `@SqlResultSetMapping`, deuda | G3, L10 (fase 4) | **Hecho** (2026-12-12: `StoredProcedureQuery` y `@NamedStoredProcedureQuery` por el nombre del dominio, parámetros por nombre o posición, `FUNCTION()`/`cb.function`; la llamada en su propia conexión de la gateway) |
 | P15 | Proveedor | Batching en el script (`bulkInsert`, `bulkDelete`); registro de consultas y scripts por `System.Logger` | — | **Hecho** (λORM no tiene `bulkDelete`: un `delete().filter(in(…))`) |
 | P16 | Proveedor | `SchemaManager` (3.2): `create`, `drop`, `validate`, `truncate` por management | P1c | Deuda |
 | P17 | Proveedor | JTA (§7.2): `Synchronization` sobre G1, `SynchronizationType`, `joinTransaction` | G1 | Deuda |
@@ -833,9 +887,9 @@ P19). **Fase**: la de §13; **Deuda**: en [`CLIENT_JAVA_JPA_TECHNICAL_DEBT.md`](
 | P21 | Proveedor | Criteria API (`CriteriaBuilder`, `CriteriaQuery`, `CriteriaUpdate`/`Delete`) sobre el árbol de P4; lo de 3.2 en su adapter (sin `union`/`intersect`: deuda con L2). Spring Data arma sus consultas derivadas con Criteria | P3, P4 | **Hecho** (fase 2: escrito como JPQL y planificado igual) |
 | S1 | Spring | Starter `data-gateway-jpa-spring-boot-starter` (Boot 3 con 3.1, Boot 4 con 3.2), en este repo junto a `jpa/`: autoconfiguración por `spring.lambdaorm.gateway.*`, `JpaVendorAdapter` y `JpaDialect` propios, listeners creados por Spring (`AuditingEntityListener`), Spring Data JPA sin tocar nada | P3, P4, P21 | **Hecho** (fase 2; `jpa/spring`, lab `jpa/e2e/spring`; el orden por una relación opcional espera L9) |
 | T1 | Pruebas | Unitarias con un juego compartido 3.1/3.2; `jpa/e2e` en el repo; matriz de fuentes (Postgres por PR, todas antes de release) | — | **Hecho en parte** (`jpa/e2e` en el repo con PostgreSQL y el juego compartido 3.1/3.2; falta la matriz de fuentes, antes del release) |
-| T2 | Pruebas | TCK 3.2 como medida (el 3.1 es del estilo viejo): línea base después de P1b, P1a y G4 (§11.4: un esquema por paquete, la limpieza por JDBC en el *runner*), `TCK_STATUS.md`, exclusiones (descartado y deuda) | P1a, P1b, G4 | 3 (movido de la fase 2 el 2026-12-11) |
+| T2 | Pruebas | TCK 3.2 como medida (el 3.1 es del estilo viejo): línea base después de P1b, P1a y G4 (§11.4: un esquema por paquete, la limpieza por JDBC en el *runner*), `TCK_STATUS.md`, exclusiones (descartado y deuda) | P1a, P1b, G4 | **Línea base** (2026-12-11, `jpa/tck/TCK_STATUS.md`): 96 de 2130 (4%); con el acceso por propiedad y las relaciones de las clases en el esquema del *runner*, 358 (16%). Lo que bloquea: el acceso por propiedad (1432 pruebas, la mitad de las entidades: está en la deuda) y las relaciones que la base no declara (el DDL del TCK no tiene FK para muchas columnas de clave: el esquema leído de la base no tiene esas relaciones) |
 | T3 | Pruebas | Labs de JPA (Java, Kotlin), Spring Boot 3 y 4 con Spring Data JPA; uno por fase | S1 | **Hecho** para Spring (`jpa/e2e/spring`, Boot 3 y 4); Kotlin sigue en su lab |
-| T4 | Pruebas | Lab de rendimiento de JPA sobre TPC-H, contra Hibernate | — | 3 |
+| T4 | Pruebas | Lab de rendimiento de JPA sobre TPC-H, contra Hibernate | — | **Hecho** (`lab/tpch/jpa`, `RESULT_2026-12-12.md`: el proveedor gana en viajes —LAZY a uno en la consulta, colecciones por lote, el commit en una petición—; un request cuesta más que una sentencia; encontró el límite de `scripts.maxLength` en commits grandes, arreglado) |
 | T5 | Pruebas | Workflow por PR: unitarias 17/21/25 + e2e Postgres; matriz completa antes de release | T1 | 1 |
 
 ## 13. Fases

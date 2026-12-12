@@ -33,6 +33,23 @@ public final class Bootstrap {
 	public static final String BATCH_SIZE = "lambdaorm.gateway.batchSize";
 	/** the log of the queries (DEBUG of io.github.lambdaorm.gateway.jpa.query) shows their values: false by default */
 	public static final String LOG_VALUES = "lambdaorm.gateway.logValues";
+	/**
+	 * how the classes are checked against the domain of the gateway: {@code strict} (by default: any difference is an
+	 * error at the start) or {@code lenient} (a class whose entity is not in the domain is left out, and using it fails)
+	 */
+	public static final String VALIDATION = "lambdaorm.gateway.validation";
+	/**
+	 * the context of the trace of each request (W3C {@code traceparent}, G9): a {@code Supplier<String>}, or
+	 * {@code opentelemetry} for the current span of OpenTelemetry
+	 */
+	public static final String TRACEPARENT = "lambdaorm.gateway.traceparent";
+	/**
+	 * how a transaction runs on the gateway: {@code script} (by default: its writes in one script at the commit),
+	 * {@code interactive} (an interactive transaction of the gateway from its begin: flush writes, queries see what it
+	 * wrote; gateway ≥ 9.6 with transactions.enabled and the action transaction) or {@code auto} (a script, until a flush or
+	 * a query with changes pending opens an interactive one)
+	 */
+	public static final String TRANSACTIONS = "lambdaorm.gateway.transactions";
 	/** a {@link GatewayClient} already connected, instead of {@link #URL}: the factory doesn't close it */
 	public static final String CLIENT = "lambdaorm.gateway.client";
 
@@ -87,6 +104,8 @@ public final class Bootstrap {
 	public static Unit create(Map<String, ?> given, Collection<Class<?>> classes) {
 		Map<String, Object> properties = new LinkedHashMap<>();
 		given.forEach((key, value) -> properties.put(key, value instanceof String text ? expand(text) : value));
+		// the schema generation of JPA, when the unit asks for it (P1c, G10): before the classes are checked
+		GatewaySchemaGeneration.run(properties, classes);
 		Object supplied = properties.get(CLIENT);
 		GatewayClient client;
 		boolean owns;
@@ -99,6 +118,11 @@ public final class Bootstrap {
 			GatewayOptions.Builder options = GatewayOptions.builder();
 			if (properties.get(API_KEY) != null) options.apiKey(properties.get(API_KEY).toString());
 			if (properties.get(TOKEN) != null) options.token(properties.get(TOKEN).toString());
+			try {
+				options.traceparent(Traceparents.of(properties.get(TRACEPARENT)));
+			} catch (IllegalArgumentException e) {
+				throw new PersistenceError(PersistenceError.Kind.MODEL, e.getMessage());
+			}
 			client = GatewayClient.connect(url.toString(), options.build());
 			owns = true;
 		}
@@ -106,7 +130,22 @@ public final class Bootstrap {
 			Object stage = properties.get(STAGE);
 			Object view = properties.get(VIEW);
 			Scope scope = new Scope(stage == null ? null : stage.toString(), view == null ? null : view.toString());
-			SessionFactory sessions = SessionFactory.create(new ClientGateway(client), new JakartaAnnotations(classes, properties), classes, scope);
+			Object validation = properties.get(VALIDATION);
+			boolean lenient = validation != null && "lenient".equalsIgnoreCase(validation.toString().trim());
+			if (validation != null && !lenient && !"strict".equalsIgnoreCase(validation.toString().trim())) {
+				throw new PersistenceError(PersistenceError.Kind.MODEL, VALIDATION + " is strict or lenient, not " + validation);
+			}
+			OrmXml xml = properties.get(ORM_XML) instanceof OrmXml x ? x : null;
+			SessionFactory sessions = SessionFactory.create(new ClientGateway(client), new JakartaAnnotations(classes, properties).xml(xml), classes, scope,
+				lenient);
+			Object transactions = properties.get(TRANSACTIONS);
+			if (transactions != null) {
+				try {
+					sessions.transactions(SessionFactory.TransactionMode.valueOf(transactions.toString().trim().toUpperCase(java.util.Locale.ROOT)));
+				} catch (IllegalArgumentException e) {
+					throw new PersistenceError(PersistenceError.Kind.MODEL, TRANSACTIONS + " is script, interactive or auto, not " + transactions);
+				}
+			}
 			properties.remove(CLIENT);
 			properties.remove(API_KEY);
 			properties.remove(TOKEN);
@@ -114,7 +153,7 @@ public final class Bootstrap {
 			Object batch = properties.get(BATCH_SIZE);
 			if (batch != null) sessions.batchSize(Integer.parseInt(batch.toString()));
 			sessions.logValues(Boolean.parseBoolean(String.valueOf(properties.get(LOG_VALUES))));
-			return new Unit(sessions, client, owns, properties, new NamedQueryRegistry(classes, sessions));
+			return new Unit(sessions, client, owns, properties, new NamedQueryRegistry(classes, sessions).xml(xml, sessions));
 		} catch (RuntimeException e) {
 			if (owns) client.close();
 			throw e;
@@ -142,7 +181,32 @@ public final class Bootstrap {
 		} else if (!properties.containsKey(URL) && !properties.containsKey(CLIENT)) {
 			return null;
 		}
-		return create(properties, load(unit.classes(), loader));
+		// its orm.xml (P12): over the annotations; the classes it declares are of the unit too
+		List<String> names = new ArrayList<>(unit.classes());
+		ormXml(properties, OrmXml.root(unit.file()), unit.mappingFiles(), loader, names);
+		return create(properties, load(names, loader));
+	}
+
+	/** the property with the orm.xml of a unit, read (internal) */
+	static final String ORM_XML = "lambdaorm.gateway.ormXml";
+
+	/**
+	 * Reads the orm.xml of a unit into its properties, and adds the classes it declares.
+	 *
+	 * @param properties the properties of the unit
+	 * @param root the root of the unit, or null
+	 * @param mappingFiles its mapping files
+	 * @param loader its class loader
+	 * @param classes its classes, to which those the XML declares are added
+	 */
+	public static void ormXml(Map<String, Object> properties, java.net.URL root, List<String> mappingFiles, ClassLoader loader, List<String> classes) {
+		List<java.net.URL> files = OrmXml.files(root, mappingFiles == null ? List.of() : mappingFiles, loader);
+		if (files.isEmpty()) return;
+		OrmXml xml = OrmXml.read(files);
+		for (String c : xml.classNames()) {
+			if (!classes.contains(c)) classes.add(c);
+		}
+		properties.put(ORM_XML, xml);
 	}
 
 	/**

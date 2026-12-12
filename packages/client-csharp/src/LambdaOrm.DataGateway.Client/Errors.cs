@@ -69,8 +69,16 @@ public static class ErrorCodes
     };
 
     /// <summary>The code of an error from the status the gateway answers and, for a conflict, the code of the database.</summary>
-    public static ErrorCode Of(int status, string? dbCode) => status switch
+    public static ErrorCode Of(int status, string? dbCode) => Of(status, dbCode, null);
+
+    /// <summary>
+    /// The code of an error from the status the gateway answers and, for a conflict, the category of the failure of the
+    /// database (or, from a gateway without it, the code of the database).
+    /// </summary>
+    public static ErrorCode Of(int status, string? dbCode, string? category) => status switch
     {
+        409 when category == "unique" => ErrorCode.Unique,
+        409 when category == "foreign_key" => ErrorCode.ForeignKey,
         409 when dbCode is not null && Unique.Contains(dbCode) => ErrorCode.Unique,
         409 when dbCode is not null && ForeignKey.Contains(dbCode) => ErrorCode.ForeignKey,
         409 => ErrorCode.Conflict,
@@ -105,6 +113,18 @@ public sealed class GatewayException : Exception
 
     /// <summary>The code of the database, for an error of the database (Postgres 23505, MySQL ER_DUP_ENTRY, …).</summary>
     public string? DbCode { get; init; }
+
+    /// <summary>
+    /// What kind of failure of the database it is, the same for every dialect (gateway ≥ 9.6): unique, foreign_key,
+    /// not_null, check, lock_timeout, deadlock, serialization, query_timeout.
+    /// </summary>
+    public string? Category { get; init; }
+
+    /// <summary>The entity of the sentence that failed in the database.</summary>
+    public string? Entity { get; init; }
+
+    /// <summary>What the sentence that failed did: insert, update, delete, select.</summary>
+    public string? Action { get; init; }
 
     /// <summary>The names of the query that don't exist, with the closest ones.</summary>
     public IReadOnlyList<Suggestion> Suggestions { get; init; } = [];
@@ -146,7 +166,8 @@ public sealed class GatewayException : Exception
     }
 
     /// <summary>An error as the gateway answered it, on any transport</summary>
-    internal static GatewayException OfGateway(Transport transport, int status, string? name, JsonNode? dbCode, string message, IReadOnlyList<Suggestion>? suggestions)
+    internal static GatewayException OfGateway(Transport transport, int status, string? name, JsonNode? dbCode, string message, IReadOnlyList<Suggestion>? suggestions,
+        Transports.ErrorBody? body = null)
     {
         var code = dbCode switch
         {
@@ -154,11 +175,14 @@ public sealed class GatewayException : Exception
             JsonValue v when v.TryGetValue(out string? text) => text,
             _ => dbCode.ToJsonString(),
         };
-        return new(ErrorCodes.Of(status, code), message)
+        return new(ErrorCodes.Of(status, code, body?.Category), message)
         {
             Name = string.IsNullOrEmpty(name) ? null : name,
             Status = status,
             DbCode = code,
+            Category = body?.Category,
+            Entity = body?.Entity,
+            Action = body?.Action,
             Suggestions = suggestions ?? [],
             Transport = transport,
         };

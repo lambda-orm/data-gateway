@@ -10,7 +10,7 @@ export class WebSocketTransport implements Transport {
 	private readonly socket: RpcSocket
 
 	constructor (private readonly target: ConnectionTarget) {
-		this.socket = new RpcSocket(target.url, () => headersOf(target))
+		this.socket = new RpcSocket(target.url, () => headersOf(target), target.traceparent)
 	}
 
 	public async open (): Promise<void> {
@@ -34,7 +34,7 @@ export class WebSocketTransport implements Transport {
 			if (message.error.code === -32603 && data.status === undefined) throw transportError(this.name, message.error.message)
 			// a JSON-RPC error of its own (an unknown method, invalid params) has no status: the gateway's codes say which
 			const status = data.status ?? (message.error.code === -32601 ? 404 : message.error.code === -32602 ? 400 : 500)
-			throw gatewayError(this.name, { status, errorName: data.name, dbCode: data.code, suggestions: data.suggestions, message: message.error.message })
+			throw gatewayError(this.name, { status, errorName: data.name, dbCode: data.code, fault: data, suggestions: data.suggestions, message: message.error.message })
 		}
 		return message.result ?? null
 	}
@@ -77,7 +77,7 @@ export class WebSocketTransport implements Transport {
 		const data = message.error!.data ?? {}
 		if (message.error!.code === -32603 && data.status === undefined) throw transportError(this.name, message.error!.message)
 		const status = data.status ?? (message.error!.code === -32601 ? 404 : message.error!.code === -32602 ? 400 : 500)
-		throw gatewayError(this.name, { status, errorName: data.name, dbCode: data.code, suggestions: data.suggestions, message: message.error!.message })
+		throw gatewayError(this.name, { status, errorName: data.name, dbCode: data.code, fault: data, suggestions: data.suggestions, message: message.error!.message })
 	}
 
 	public on (event: NotificationEvent, listener: NotificationListener): () => void {

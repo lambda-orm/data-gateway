@@ -17,6 +17,15 @@ export interface GatewayErrorInfo {
 	status?: number
 	/** the code of the database, for an error of the database (Postgres 23505, MySQL ER_DUP_ENTRY, …) */
 	dbCode?: string
+	/**
+	 * what kind of failure of the database it is, the same for every dialect (gateway ≥ 9.6): unique, foreign_key,
+	 * not_null, check, lock_timeout, deadlock, serialization, query_timeout
+	 */
+	category?: string
+	/** the entity of the sentence that failed in the database */
+	entity?: string
+	/** what the sentence that failed did: insert, update, delete, select */
+	action?: string
 	message: string
 	/** names of the query that don't exist, with the closest ones: `[{ name: 'nme', didYouMean: ['name'] }]` */
 	suggestions?: { name: string, didYouMean: string[] }[]
@@ -32,6 +41,9 @@ export class GatewayError extends Error implements GatewayErrorInfo {
 	public readonly errorName?: string
 	public readonly status?: number
 	public readonly dbCode?: string
+	public readonly category?: string
+	public readonly entity?: string
+	public readonly action?: string
 	public readonly suggestions?: { name: string, didYouMean: string[] }[]
 	public readonly transport?: TransportName
 	public readonly operation?: string
@@ -44,6 +56,9 @@ export class GatewayError extends Error implements GatewayErrorInfo {
 		this.errorName = info.errorName
 		this.status = info.status
 		this.dbCode = info.dbCode
+		if (info.category !== undefined) this.category = info.category
+		if (info.entity !== undefined) this.entity = info.entity
+		if (info.action !== undefined) this.action = info.action
 		if (info.suggestions && info.suggestions.length > 0) this.suggestions = info.suggestions
 		this.transport = info.transport
 		this.operation = info.operation
@@ -54,9 +69,13 @@ export class GatewayError extends Error implements GatewayErrorInfo {
 const UNIQUE = ['23505', 'ER_DUP_ENTRY', '1062', 'ORA-00001', '2627', '2601', '11000']
 const FOREIGN_KEY = ['23503', 'ER_NO_REFERENCED_ROW_2', 'ER_ROW_IS_REFERENCED_2', '1451', '1452', 'ORA-02291', 'ORA-02292', '547']
 
-/** The code of an error from the status the gateway answers and, for a conflict, the code of the database */
-export const errorCode = (status?: number, dbCode?: string): GatewayErrorCode => {
+/**
+ * The code of an error from the status the gateway answers and, for a conflict, the category of the failure of the
+ * database (or, from a gateway without it, the code of the database)
+ */
+export const errorCode = (status?: number, dbCode?: string, category?: string): GatewayErrorCode => {
 	if (status === 409) {
+		if (category === 'unique' || category === 'foreign_key') return category
 		if (dbCode !== undefined && UNIQUE.includes(dbCode)) return 'unique'
 		if (dbCode !== undefined && FOREIGN_KEY.includes(dbCode)) return 'foreign_key'
 		return 'conflict'
@@ -78,14 +97,23 @@ export const errorCode = (status?: number, dbCode?: string): GatewayErrorCode =>
 /** An error the gateway answered, with its status, name and database code */
 export const gatewayError = (
 	transport: TransportName,
-	answer: { status?: number, errorName?: string, dbCode?: unknown, message: string, suggestions?: { name: string, didYouMean: string[] }[] }
+	answer: {
+		status?: number, errorName?: string, dbCode?: unknown, message: string, suggestions?: { name: string, didYouMean: string[] }[],
+		/** the body (or data) of the error: its category, entity and action */
+		fault?: { category?: unknown, entity?: unknown, action?: unknown }
+	}
 ): GatewayError => {
 	const dbCode = answer.dbCode === undefined || answer.dbCode === null ? undefined : String(answer.dbCode)
+	const text = (value: unknown): string | undefined => typeof value === 'string' ? value : undefined
+	const category = text(answer.fault?.category)
 	return new GatewayError({
-		code: errorCode(answer.status, dbCode),
+		code: errorCode(answer.status, dbCode, category),
 		errorName: answer.errorName,
 		status: answer.status,
 		dbCode,
+		category,
+		entity: text(answer.fault?.entity),
+		action: text(answer.fault?.action),
 		message: answer.message,
 		suggestions: Array.isArray(answer.suggestions) ? answer.suggestions : undefined,
 		transport

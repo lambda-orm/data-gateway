@@ -18,7 +18,11 @@ the Node gateway does and this one doesn't yet, by priority.
 
 - `mcpWebSocket` (warned, not started); the legacy SSE of MCP; stateful MCP (`Mcp-Session-Id`).
 - `subscribe` (REST SSE and `subscribe.*` over WebSocket): 501.
-- `/metrics` (Prometheus) and the traces (OTLP): `/metrics` answers an empty text.
+- `/metrics` (Prometheus) and the traces (OTLP): `/metrics` answers an empty text. The context of a trace is already
+  continued (9.6, G9): a `traceparent` (HTTP header, or `params._meta` of a JSON-RPC/MCP message) or a new trace, the
+  `traceresponse` of each HTTP answer and `trace=<id>` in the log lines of the request; its spans are not exported yet.
+- ~~`traceparent` in the clients other than Java~~: done (Node `connect({ traceparent })`, Go `WithTraceparent`,
+  Rust `Options::traceparent`, C# `GatewayOptions.Traceparent`); the `admin` package of Go has its own client, without it.
 - `X-Forwarded-For` with `trustedProxies`; `rateLimit`; `server.maxConcurrent` and `server.maxStreams`; compression.
 
 ## Authentication and authorization

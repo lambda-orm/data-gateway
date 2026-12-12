@@ -89,7 +89,7 @@ internal abstract class McpTransport(Target target) : ITransport
             var body = ErrorBody.Of(result["structuredContent"]);
             if (!string.IsNullOrEmpty(body.Error)) name = body.Error;
             if (!string.IsNullOrEmpty(body.Message)) message = body.Message;
-            throw GatewayException.OfGateway(Target.Transport, body.Status, name, body.Code, message, body.Suggestions);
+            throw GatewayException.OfGateway(Target.Transport, body.Status, name, body.Code, message, body.Suggestions, body);
         }
         if (string.IsNullOrEmpty(text)) return null;
         JsonNode? value;

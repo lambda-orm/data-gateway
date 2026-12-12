@@ -402,6 +402,11 @@ func check(expect map[string]any, result any, err *gateway.Error) string {
 		if name, _ := expected["name"].(string); name != "" && err.Name != name {
 			return fmt.Sprintf("expected the error %s, got %s", name, err.Name)
 		}
+		for key, got := range map[string]string{"category": err.Category, "entity": err.Entity, "action": err.Action} {
+			if want, _ := expected[key].(string); want != "" && got != want {
+				return fmt.Sprintf("expected the error %s %s, got %s", key, want, got)
+			}
+		}
 		return ""
 	}
 	if err != nil {

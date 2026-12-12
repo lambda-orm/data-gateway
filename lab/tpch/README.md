@@ -89,6 +89,26 @@ estado de las conexiones de λORM en `pg_stat_activity` (`application_name` `tpc
 "Memoria plana": la mediana del heap del último cuarto de la medida menos la del segundo cuarto; el reporte marca ⚠
 si sube más de 20 MB o 20 %. En medidas de pocos segundos es ruido (el GC): mirar las grandes.
 
+## JPA contra Hibernate (T4)
+
+En `jpa/`: el proveedor de JPA de la Data Gateway (`packages/client-java/jpa`) contra Hibernate, con **las mismas
+clases** (`@Table`/`@Column` sobre las tablas de TPC-H: el proveedor las asocia por el mapping de λORM) y la misma base.
+`jpa/run.sh` levanta su propia gateway (la de Rust, `DATA_GATEWAY_IMAGE`; `jpa/data-gateway.config.yaml`, con scripts,
+en 19994: la del lab es de solo lectura) sobre una copia de `workspace/tpch`, corre `tpch.Main` con Maven en Docker y
+la borra al final. Necesita el Postgres del lab (`npm run up`) y el proveedor instalado (`npm test` de `client-java`).
+
+```bash
+TPCH_SF=1 DATA_GATEWAY_IMAGE=flaviorita/data-gateway:latest jpa/run.sh --runs 5   # la tabla, y jpa/results/RESULT_<hora>.md
+jpa/run.sh --transport ws --only find,toOne                                     # por WebSocket, solo esas
+```
+
+Cada operación en un `EntityManager` nuevo, después de un calentamiento: `find` uno por uno, una consulta de JPQL, la
+relación a uno y la colección LAZY de cada resultado (el N+1), `JOIN FETCH`, y las escrituras (200 pedidos con 4 líneas
+en una transacción, su update por dirty checking y su delete; quedan en claves más allá de las de TPC-H y se borran).
+La medida clave son **los viajes**: las peticiones a la gateway (las cuenta el `traceparent` que el proveedor pide en
+cada una) contra las sentencias que Hibernate prepara (sus estadísticas). La lectura de la corrida que se guarda:
+[jpa/RESULT_2026-12-12.md](jpa/RESULT_2026-12-12.md).
+
 ## Lo que hay que saber
 
 - `.page()` de λORM agrega `ORDER BY` por la clave: las lecturas de S1 son un recorrido del índice de `lineitem`, no
@@ -122,4 +142,5 @@ si sube más de 20 MB o 20 %. En medidas de pocos segundos es ruido (el GC): mir
 | `stress/run.ts`, `worker.ts` | El runner (un proceso por job) y la medida |
 | `stress/harness/` | La telemetría y las salidas (JSONL, gzip, consumidor lento) |
 | `stress/report.ts` | `reports/summary.md` |
+| `jpa/` | T4: el proveedor de JPA contra Hibernate (`run.sh`, `src/main/java/tpch/`, `RESULT_<fecha>.md`) |
 | `reports/` | Los `RESULT_<fecha>_<qué>.md` que se guardan (con su lectura); `summary.md`, el de la última corrida, no va a git |

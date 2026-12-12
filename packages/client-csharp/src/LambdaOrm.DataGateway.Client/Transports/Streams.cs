@@ -43,7 +43,7 @@ internal sealed partial class RestTransport : IStreamer
                 catch (JsonException) { }
                 var body = ErrorBody.Of(node);
                 var message = !string.IsNullOrEmpty(body.Message) ? body.Message : text.Length > 0 ? text : response.ReasonPhrase ?? "error";
-                throw GatewayException.OfGateway(Transport.Http, (int)response.StatusCode, body.Error, body.Code, message, body.Suggestions);
+                throw GatewayException.OfGateway(Transport.Http, (int)response.StatusCode, body.Error, body.Code, message, body.Suggestions, body);
             }
             await using var stream = await response.Content.ReadAsStreamAsync(cancel).ConfigureAwait(false);
             var buffer = new byte[64 * 1024];
@@ -72,7 +72,7 @@ internal sealed partial class RestTransport : IStreamer
                     if (trimmed.StartsWith("{\"@error\"", StringComparison.Ordinal))
                     {
                         var body = ErrorBody.Of(JsonNode.Parse(trimmed)?["@error"]);
-                        failure = GatewayException.OfGateway(Transport.Http, body.Status != 0 ? body.Status : 500, body.Error, body.Code, body.Message ?? "", body.Suggestions);
+                        failure = GatewayException.OfGateway(Transport.Http, body.Status != 0 ? body.Status : 500, body.Error, body.Code, body.Message ?? "", body.Suggestions, body);
                         break;
                     }
                     rows.Add(JsonNode.Parse(trimmed));

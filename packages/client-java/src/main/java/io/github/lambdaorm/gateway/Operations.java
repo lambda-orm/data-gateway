@@ -71,6 +71,7 @@ final class Operations {
 		return switch (operation) {
 			case "execute" -> post("/execute", obj("query", a.get("query"), "data", data(a), "options", a.get("options")));
 			case "executeScript" -> post("/script", obj("script", a.get("script"), "data", data(a), "options", a.get("options")));
+			case "callProcedure" -> post("/call/" + enc(a.path("name").asText()), obj("parameters", a.get("parameters"), "options", a.get("options")));
 			case "executeQueued" -> post("/execute-queued",
 				obj("topic", a.get("topic"), "query", a.get("query"), "data", data(a), "chunk", a.get("chunk"), "options", a.get("options")));
 			case "plan" -> post("/plan", obj("query", a.get("query"), "options", a.get("options")));
@@ -107,6 +108,10 @@ final class Operations {
 			case "query" -> post("/queries/" + enc(s(a, "name")), obj("data", data(a), "options", a.get("options")));
 			case "approval" -> get("/approvals/" + enc(s(a, "id")));
 			case "ping" -> get("/ping");
+			// the interactive transactions (G1); execute and executeScript in one go with its header (RestChannel)
+			case "transactionBegin" -> post("/transactions", obj("stage", a.get("stage"), "view", a.get("view")));
+			case "transactionCommit" -> post("/transactions/" + enc(s(a, "id")) + "/commit", null);
+			case "transactionRollback" -> post("/transactions/" + enc(s(a, "id")) + "/rollback", null);
 			// text/plain: the declarations of TypeScript of the domain
 			case "typings" -> get("/typings");
 			// of the gateway: on a connection to its root (a URL without a schema)
@@ -135,8 +140,14 @@ final class Operations {
 	/** The method of the JSON-RPC API (WebSocket) of an operation */
 	static RpcRoute rpc(String operation, ObjectNode a) {
 		return switch (operation) {
-			case "execute" -> new RpcRoute("query.execute", obj("query", a.get("query"), "data", data(a), "options", a.get("options")));
-			case "executeScript" -> new RpcRoute("query.script", obj("script", a.get("script"), "data", data(a), "options", a.get("options")));
+			case "execute" -> new RpcRoute("query.execute",
+				obj("query", a.get("query"), "data", data(a), "options", a.get("options"), "transaction", a.get("transaction")));
+			case "executeScript" -> new RpcRoute("query.script",
+				obj("script", a.get("script"), "data", data(a), "options", a.get("options"), "transaction", a.get("transaction")));
+			case "callProcedure" -> with("procedure.call", a, "name", "parameters", "options");
+			case "transactionBegin" -> with("transaction.begin", a, "stage", "view");
+			case "transactionCommit" -> with("transaction.commit", a, "id");
+			case "transactionRollback" -> with("transaction.rollback", a, "id");
 			case "executeQueued" -> new RpcRoute("query.executeQueued", obj("topic", a.get("topic"), "query", a.get("query"), "data", data(a),
 				"chunk", a.get("chunk"), "options", a.get("options"), "notify", BooleanNode.TRUE));
 			case "plan" -> with("query.plan", a, "query", "options");

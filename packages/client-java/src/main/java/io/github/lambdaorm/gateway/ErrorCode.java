@@ -66,7 +66,22 @@ public enum ErrorCode {
 	 * @return its code
 	 */
 	public static ErrorCode of(int status, String dbCode) {
+		return of(status, dbCode, null);
+	}
+
+	/**
+	 * The code of an error from the status the gateway answers and, for a conflict, the category of the failure of the
+	 * database (or, from a gateway without it, the code of the database).
+	 *
+	 * @param status the HTTP status
+	 * @param dbCode the code of the database, or null
+	 * @param category the category the gateway gives ({@code unique}, {@code foreign_key}…), or null
+	 * @return its code
+	 */
+	public static ErrorCode of(int status, String dbCode, String category) {
 		if (status == 409) {
+			if ("unique".equals(category)) return UNIQUE;
+			if ("foreign_key".equals(category)) return FOREIGN_KEY;
 			if (dbCode != null && UNIQUE_CODES.contains(dbCode)) return UNIQUE;
 			if (dbCode != null && FOREIGN_KEY_CODES.contains(dbCode)) return FOREIGN_KEY;
 			return CONFLICT;

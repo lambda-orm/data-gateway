@@ -46,7 +46,10 @@ impl WebSocketTransport {
     }
 
     pub fn router(self: &Arc<Self>) -> Router {
-        Router::new().fallback(handle).with_state(Arc::clone(self))
+        Router::new()
+            .fallback(handle)
+            .layer(axum::middleware::from_fn(crate::infrastructure::web::traced))
+            .with_state(Arc::clone(self))
     }
 
     fn route(&self, schema: &ServedSchema) -> String {
@@ -227,11 +230,20 @@ async fn connection(t: Arc<WebSocketTransport>, socket: WebSocket, ctx: Ctx, sch
                 let out = out.clone();
                 let streams = Arc::clone(&streams);
                 // each request runs on its own: a slow one doesn't hold the others
-                tokio::spawn(async move {
+                // its span (G9): under the traceparent of the message, else a trace of its own
+                let traceparent = if text.contains("traceparent") {
+                    serde_json::from_str::<Value>(&text)
+                        .ok()
+                        .and_then(|m| crate::infrastructure::web::meta_traceparent(&m).map(str::to_string))
+                } else {
+                    None
+                };
+                let trace = crate::domain::trace::TraceContext::under(traceparent.as_deref());
+                tokio::spawn(crate::infrastructure::log::TRACE.scope(trace, async move {
                     if let Some(answer) = request(&t, &ctx, schema, &text, &out, &streams).await {
                         let _ = out.send(Message::Text(answer.to_string().into())).await;
                     }
-                });
+                }));
             }
         }
     }

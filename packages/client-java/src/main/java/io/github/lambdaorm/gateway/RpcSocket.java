@@ -34,6 +34,7 @@ final class RpcSocket implements WebSocket.Listener {
 	private volatile boolean closed;
 	private volatile WebSocket socket;
 	private CompletableFuture<WebSocket> sending = CompletableFuture.completedFuture(null);
+	private volatile Target target;
 
 	RpcSocket(String url) {
 		this.url = url;
@@ -41,6 +42,7 @@ final class RpcSocket implements WebSocket.Listener {
 
 	/** Opens the socket with the headers of the moment, within the timeout of the connection */
 	void open(Target target, HttpClient http) {
+		this.target = target;
 		WebSocket.Builder builder = http.newWebSocketBuilder();
 		target.headersNow().forEach(builder::header);
 		CompletableFuture<WebSocket> opening = builder.buildAsync(URI.create(url), this).exceptionally(e -> {
@@ -120,6 +122,18 @@ final class RpcSocket implements WebSocket.Listener {
 		}
 	}
 
+	/** The params of a message with the traceparent of the moment in its {@code _meta}, when there is one */
+	private JsonNode traced(JsonNode params) {
+		Target t = target;
+		String trace = t == null ? null : t.traceparent();
+		if (trace == null || !(params == null || params.isObject())) return params;
+		ObjectNode copy = params == null ? Json.object() : ((ObjectNode) params).deepCopy();
+		JsonNode meta = copy.get("_meta");
+		ObjectNode m = meta != null && meta.isObject() ? (ObjectNode) meta : copy.putObject("_meta");
+		m.put("traceparent", trace);
+		return copy;
+	}
+
 	/** Sends a request: the future of its answer (the caller bounds it with the timeout) */
 	CompletableFuture<Rpc.Message> request(String method, JsonNode params) {
 		if (closed || socket == null) return CompletableFuture.completedFuture(Rpc.Message.closed("the connection is closed"));
@@ -127,7 +141,7 @@ final class RpcSocket implements WebSocket.Listener {
 		CompletableFuture<Rpc.Message> waiting = new CompletableFuture<>();
 		pending.put(id, waiting);
 		waiting.whenComplete((r, e) -> pending.remove(id));
-		send(Rpc.request(id, method, params)).whenComplete((ws, e) -> {
+		send(Rpc.request(id, method, traced(params))).whenComplete((ws, e) -> {
 			if (e != null) waiting.complete(Rpc.Message.closed("the connection was closed: " + GatewayException.cause(e)));
 		});
 		return waiting;
@@ -148,7 +162,7 @@ final class RpcSocket implements WebSocket.Listener {
 
 	void send(long id, String method, JsonNode params) {
 		CompletableFuture<Rpc.Message> waiting = pending.get(id);
-		send(Rpc.request(id, method, params)).whenComplete((ws, e) -> {
+		send(Rpc.request(id, method, traced(params))).whenComplete((ws, e) -> {
 			if (e != null && waiting != null) waiting.complete(Rpc.Message.closed("the connection was closed: " + GatewayException.cause(e)));
 		});
 	}

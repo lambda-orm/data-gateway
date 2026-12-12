@@ -5,7 +5,8 @@
 #   ./conformance.sh up db      only Postgres, fresh: then start a gateway from source on the same ports (see
 #                               scripts/ci-local.sh clients) and run `data`
 #   ./conformance.sh data       wait for the gateway, create the tables of northwind (lambdaorm push, with the CLI of
-#                               the image) and import its data through the REST API
+#                               the image, or of CONFORMANCE_CLI_IMAGE: the image of data-gateway, in Rust, has no
+#                               lambdaorm) and import its data through the REST API
 #   ./conformance.sh down       stop and remove everything
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")"
@@ -44,7 +45,7 @@ data)
 	# the tables: the CLI of the image, against the published Postgres
 	docker run --rm --network host --user "$CONFORMANCE_UID:$CONFORMANCE_GID" -v "$PWD/workspace:/workspace" \
 		-e NORTHWIND_DB='{"host":"127.0.0.1","port":19432,"user":"northwind","password":"northwind","database":"northwind"}' \
-		"$IMAGE" lambdaorm push -w /workspace/northwind -s default > /dev/null
+		"${CONFORMANCE_CLI_IMAGE:-$IMAGE}" lambdaorm push -w /workspace/northwind -s default > /dev/null
 	status=$(curl -s -o "${TMPDIR:-/tmp}/conformance-import.json" -w '%{http_code}' -X POST "$HTTP/northwind/stages/default/import" \
 		-H "X-Api-Key: $BACKEND_KEY" -H 'Content-Type: application/json' -d @data.json)
 	[ "$status" = 204 ] || { echo "the import of northwind answered $status: $(head -c 600 "${TMPDIR:-/tmp}/conformance-import.json")" >&2; exit 1; }

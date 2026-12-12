@@ -3,6 +3,7 @@ package io.github.lambdaorm.gateway.jpa.adapter;
 import io.github.lambdaorm.gateway.jpa.core.domain.PersistenceError;
 import java.io.InputStream;
 import java.net.URL;
+import java.net.URLConnection;
 import java.util.ArrayList;
 import java.util.Enumeration;
 import java.util.LinkedHashMap;
@@ -25,8 +26,10 @@ public final class PersistenceXml {
 	 * @param provider the class of its provider, or null
 	 * @param classes its entity classes
 	 * @param properties its properties
+	 * @param mappingFiles its {@code <mapping-file>} (orm.xml, P12)
+	 * @param file the persistence.xml it is in: its META-INF/orm.xml is next to it
 	 */
-	public record Unit(String name, String provider, List<String> classes, Map<String, Object> properties) {
+	public record Unit(String name, String provider, List<String> classes, Map<String, Object> properties, List<String> mappingFiles, URL file) {
 	}
 
 	private PersistenceXml() {
@@ -62,7 +65,11 @@ public final class PersistenceXml {
 		factory.setExpandEntityReferences(false);
 		DocumentBuilder builder = factory.newDocumentBuilder();
 		Document document;
-		try (InputStream in = file.openStream()) {
+		// without the cache of jar files: a jar rewritten at the same path (a test, a redeploy) would be read from the one
+		// closed before ("invalid LOC header")
+		URLConnection connection = file.openConnection();
+		connection.setUseCaches(false);
+		try (InputStream in = connection.getInputStream()) {
 			document = builder.parse(in);
 		}
 		List<Unit> units = new ArrayList<>();
@@ -71,12 +78,14 @@ public final class PersistenceXml {
 			Element unit = (Element) nodes.item(i);
 			String provider = null;
 			List<String> classes = new ArrayList<>();
+			List<String> mappingFiles = new ArrayList<>();
 			Map<String, Object> properties = new LinkedHashMap<>();
 			for (Node child = unit.getFirstChild(); child != null; child = child.getNextSibling()) {
 				if (!(child instanceof Element e)) continue;
 				switch (e.getLocalName()) {
 					case "provider" -> provider = e.getTextContent().trim();
 					case "class" -> classes.add(e.getTextContent().trim());
+					case "mapping-file" -> mappingFiles.add(e.getTextContent().trim());
 					// the mode of Bean Validation; a property of the same name wins
 					case "validation-mode" -> properties.putIfAbsent("jakarta.persistence.validation.mode", e.getTextContent().trim());
 					case "properties" -> {
@@ -90,7 +99,7 @@ public final class PersistenceXml {
 					}
 				}
 			}
-			units.add(new Unit(unit.getAttribute("name"), provider, classes, properties));
+			units.add(new Unit(unit.getAttribute("name"), provider, classes, properties, mappingFiles, file));
 		}
 		return units;
 	}

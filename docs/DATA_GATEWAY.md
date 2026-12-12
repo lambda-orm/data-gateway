@@ -662,7 +662,7 @@ MCP, pero es una decisión explícita: el agente puede hacer lo mismo que una ap
 | `schema_search` | `text` | — (para un modelo: texto compacto) | `read` | `readOnlyHint: true` |
 | `schema_describe` | `entities` | — (para un modelo: texto compacto) | `read` | `readOnlyHint: true` |
 | `schema_enums` | `enum?` | `GET /enums`, `GET /enums/:enum` | `read` | `readOnlyHint: true` |
-| `schema_sources` | `source?` | `GET /sources`, `GET /sources/:source` | `read` | `readOnlyHint: true` |
+| `schema_sources` | `source?` | `GET /sources`, `GET /sources/:source`: `{ name, dialect, mapping, capabilities, entities }` (the mapping of its entities, for `/mappings/{mapping}/{entity}`; what its engine can do, `{ transactions, locks, joins, sequences }`; the entities the stage of who calls reads from it; never the connection) | `read` | `readOnlyHint: true` |
 | `schema_mappings` | `mapping?`, `entity?` | `GET /mappings…` | `read` | `readOnlyHint: true` |
 | `schema_views` | — | `GET /views` | `read` | `readOnlyHint: true` |
 | `schema_stages` | `stage?` | `GET /stages`, `GET /stages/:stage` | `read` | `readOnlyHint: true` |
@@ -803,6 +803,7 @@ quedan como lo que tiene un pedido cuando puede leer (o escribir) alguna entidad
 | `write` | `execute` con escrituras (`insert`, `update`, `delete`, `upsert`, `merge`, `bulk*`, …) |
 | `script` | `executeScript` / `POST /script` (un script de 3xpr puede hacer cualquier cosa adentro: no se clasifica, es un permiso aparte) |
 | `queue` | `executeQueued` (y además `write` si la consulta escribe) |
+| `transaction` | las transacciones interactivas (G1, con `transactions.enabled`): `POST /transactions` (`{ stage?, view? }` → `{ id, stage, view, expiresAt }`), `execute` y `script` con el header `X-Data-Gateway-Transaction` (en WebSocket `params.transaction`, y `transaction.begin`, `.commit`, `.rollback`), `POST /transactions/:id/commit` y `/rollback`. Solo la credencial que la abrió la ve (otra: 404); su stage y vista son los del begin (otro: 400); una sentencia por vez (otra a la vez: 409); inactiva (`idleTimeout`, 30s) o vieja (`maxLifetime`, 5m), rollback; `maxPerCredential` 5, `maxTotal` 100 (429). No en MCP |
 | `stage.import` | `stage_import` / `POST /stages/:stage/import` |
 | `config.read` / `config.write` | administración (§11): el `lambdaORM.yaml` entero, su validación, su historia y las herramientas `admin_*` del MCP / reemplazarlo, `pull`, `introspect`, `incorporate`, y el nombre y la descripción del esquema |
 | `domain.read` / `domain.write` | la sección `domain` del `lambdaORM.yaml` (entidades, enums) / cambiarla |

@@ -103,7 +103,7 @@ abstract class McpChannel implements Channel {
 			Rpc.ErrorBody body = Rpc.ErrorBody.of(result.get("structuredContent"));
 			if (body.error() != null && !body.error().isEmpty()) name = body.error();
 			if (body.message() != null && !body.message().isEmpty()) message = body.message();
-			throw GatewayException.gateway(target.transport, body.status(), name, body.code(), message, body.suggestions());
+			throw GatewayException.gateway(target.transport, body.status(), name, body.code(), message, body.suggestions(), body);
 		}
 		if (text == null || text.isEmpty()) return NullNode.getInstance();
 		JsonNode value = Json.parse(text);

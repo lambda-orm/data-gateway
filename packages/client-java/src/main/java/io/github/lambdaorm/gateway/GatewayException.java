@@ -15,6 +15,9 @@ public final class GatewayException extends RuntimeException {
 	private final transient List<Suggestion> suggestions;
 	private Transport transport;
 	private String operation;
+	private String category;
+	private String entity;
+	private String action;
 
 	GatewayException(ErrorCode code, String message, String name, int status, String dbCode, List<Suggestion> suggestions, Transport transport,
 		Throwable cause) {
@@ -57,6 +60,25 @@ public final class GatewayException extends RuntimeException {
 	}
 
 	/** @return the names of the query that don't exist, with the closest ones */
+	/**
+	 * @return what kind of failure of the database it is, the same for every dialect: {@code unique}, {@code foreign_key},
+	 *         {@code not_null}, {@code check}, {@code lock_timeout}, {@code deadlock}, {@code serialization},
+	 *         {@code query_timeout}; null when it is not one (or the gateway doesn't classify it)
+	 */
+	public String category() {
+		return category;
+	}
+
+	/** @return the entity of the sentence that failed in the database, or null */
+	public String entity() {
+		return entity;
+	}
+
+	/** @return what the sentence that failed did ({@code insert}, {@code update}, {@code delete}, {@code select}), or null */
+	public String action() {
+		return action;
+	}
+
 	public List<Suggestion> suggestions() {
 		return suggestions;
 	}
@@ -108,8 +130,21 @@ public final class GatewayException extends RuntimeException {
 
 	/** An error as the gateway answered it, on any transport */
 	static GatewayException gateway(Transport transport, int status, String name, JsonNode dbCode, String message, List<Suggestion> suggestions) {
+		return gateway(transport, status, name, dbCode, message, suggestions, null);
+	}
+
+	/** An error as the gateway answered it, on any transport, with the category, entity and action of its body */
+	static GatewayException gateway(Transport transport, int status, String name, JsonNode dbCode, String message, List<Suggestion> suggestions,
+		Rpc.ErrorBody body) {
 		String code = dbCode == null || dbCode.isNull() || dbCode.isMissingNode() ? null : dbCode.isTextual() ? dbCode.asText() : dbCode.toString();
-		return new GatewayException(ErrorCode.of(status, code), message, name, status, code, suggestions, transport, null);
+		String category = body == null ? null : body.category();
+		GatewayException e = new GatewayException(ErrorCode.of(status, code, category), message, name, status, code, suggestions, transport, null);
+		if (body != null) {
+			e.category = category;
+			e.entity = body.entity();
+			e.action = body.action();
+		}
+		return e;
 	}
 
 	/** The innermost message of an exception: what happened, without the repetition of the wrappers */

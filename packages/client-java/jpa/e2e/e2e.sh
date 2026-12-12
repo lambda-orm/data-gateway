@@ -15,6 +15,24 @@ provider="$(sed -n 's#^  <version>\(.*\)</version>#\1#p' "$here/../pom.xml" | he
 runs=("$@")
 [ ${#runs[@]} -eq 0 ] && runs=(3.1:21 3.2:25 boot3:21 boot4:25)
 cd "$here"
+# JPA first (P1b): the schema gen, generated from the annotations of app/src/main/java/e2e/gen by the provider
+# (SchemaGeneration, unit gen), with the source and stage of this test
+mkdir -p "$here/workspace-gen"
+docker run --rm --network host --user "$(id -u):$(id -g)" -e HOME=/cache -e MAVEN_CONFIG=/cache/.m2 \
+	-v "$cache:/cache" -v "$root:$root" -w "$here/app" "maven:3.9-eclipse-temurin-21" \
+	mvn -B -q -Duser.home=/cache -Dmaven.repo.local=/cache/repository -Djpa=3.1 -Dprovider="$provider" clean compile exec:java \
+	-Dexec.mainClass=io.github.lambdaorm.gateway.jpa.adapter.SchemaGeneration -Dexec.args="gen $here/workspace-gen/lambdaORM.yaml"
+cat >> "$here/workspace-gen/lambdaORM.yaml" <<'YAML'
+  sources:
+    - name: default
+      dialect: PostgreSQL
+      mapping: default
+      connection: ${CNN_POSTGRES}
+  stages:
+    - name: default
+      sources:
+        - name: default
+YAML
 [ "${KEEP:-}" = 1 ] || trap 'docker compose down -v > /dev/null 2>&1' EXIT
 docker compose up -d --wait postgres > /dev/null
 docker compose up -d data-gateway > /dev/null

@@ -76,14 +76,23 @@ abstract class FromNode<Z, X> extends PathNode<X> implements From<Z, X> {
 		return new LinkedHashSet(joins);
 	}
 
-	@Override
-	public boolean isCorrelated() {
-		return false;
+	/** the root (or join) of the enclosing query this one stands for in a subquery ({@code correlate}), or null */
+	private From<?, ?> correlationParent;
+
+	void correlate(From<?, ?> parent) {
+		this.correlationParent = parent;
 	}
 
 	@Override
+	public boolean isCorrelated() {
+		return correlationParent != null;
+	}
+
+	@Override
+	@SuppressWarnings("unchecked")
 	public From<Z, X> getCorrelationParent() {
-		throw new IllegalStateException("not correlated");
+		if (correlationParent == null) throw new IllegalStateException("not correlated");
+		return (From<Z, X>) correlationParent;
 	}
 
 	@Override

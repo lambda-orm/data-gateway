@@ -66,6 +66,12 @@ pub(crate) struct ErrorBody {
     pub message: Option<String>,
     #[serde(default)]
     pub suggestions: Option<Vec<Suggestion>>,
+    #[serde(default)]
+    pub category: Option<String>,
+    #[serde(default)]
+    pub entity: Option<String>,
+    #[serde(default)]
+    pub action: Option<String>,
 }
 
 /// The text of an error and the errors behind it, without the repetition of reqwest ("error sending request for

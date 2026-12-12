@@ -142,6 +142,33 @@ impl Default for ScriptsConfig {
     }
 }
 
+/// The interactive transactions (G1): off by default; on, a role needs the action `transaction` too (they hold
+/// connections and locks of the database between requests)
+#[derive(Clone, Debug)]
+pub struct TransactionsConfig {
+    pub enabled: bool,
+    /// without a request, it is rolled back
+    pub idle_timeout_ms: u64,
+    /// its whole life: then it is rolled back
+    pub max_lifetime_ms: u64,
+    /// open at once by a credential
+    pub max_per_credential: usize,
+    /// open at once in the schema
+    pub max_total: usize,
+}
+
+impl Default for TransactionsConfig {
+    fn default() -> Self {
+        TransactionsConfig {
+            enabled: false,
+            idle_timeout_ms: 30_000,
+            max_lifetime_ms: 300_000,
+            max_per_credential: 5,
+            max_total: 100,
+        }
+    }
+}
+
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct ScriptsOverride {
@@ -299,6 +326,7 @@ pub struct Config {
     pub authentication: AuthenticationConfig,
     pub transports: TransportsConfig,
     pub scripts: ScriptsConfig,
+    pub transactions: TransactionsConfig,
     pub server: ServerConfig,
     pub mcp: McpConfig,
     pub admin: AdminConfig,
@@ -553,6 +581,34 @@ pub fn read_config(text: &str, env: &dyn Fn(&str) -> Option<String>) -> Result<R
     let authentication: AuthenticationConfig = r.parse(raw.get("authentication"), "authentication");
     check_authentication(&authentication, "authentication", &mut r.issues);
     let scripts: ScriptsConfig = r.parse(raw.get("scripts"), "scripts");
+    let t = raw.get("transactions");
+    let defaults = TransactionsConfig::default();
+    let transactions = TransactionsConfig {
+        enabled: t
+            .and_then(|t| t.get("enabled"))
+            .and_then(Value::as_bool)
+            .unwrap_or(false),
+        idle_timeout_ms: r.duration(
+            t.and_then(|t| t.get("idleTimeout")),
+            defaults.idle_timeout_ms,
+            "transactions.idleTimeout",
+        ),
+        max_lifetime_ms: r.duration(
+            t.and_then(|t| t.get("maxLifetime")),
+            defaults.max_lifetime_ms,
+            "transactions.maxLifetime",
+        ),
+        max_per_credential: t
+            .and_then(|t| t.get("maxPerCredential"))
+            .and_then(Value::as_u64)
+            .map_or(defaults.max_per_credential, |n| {
+                usize::try_from(n).unwrap_or(usize::MAX)
+            }),
+        max_total: t
+            .and_then(|t| t.get("maxTotal"))
+            .and_then(Value::as_u64)
+            .map_or(defaults.max_total, |n| usize::try_from(n).unwrap_or(usize::MAX)),
+    };
 
     let mut transports = TransportsConfig::default();
     if let Some(t) = raw.get("transports") {
@@ -717,6 +773,7 @@ pub fn read_config(text: &str, env: &dyn Fn(&str) -> Option<String>) -> Result<R
             authentication,
             transports,
             scripts,
+            transactions,
             server,
             mcp,
             admin,

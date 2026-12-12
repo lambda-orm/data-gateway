@@ -107,6 +107,10 @@ abstract class GatewayTestBase {
 	HttpServer server;
 	final List<Seen> seen = new ArrayList<>();
 	final Deque<String> answers = new ArrayDeque<>();
+	/** what {@code /sources} answers: the capabilities of the source of each entity */
+	String sources = "[]";
+	/** what {@code /whoami} answers: the access of the credential to each entity */
+	String whoami = "{\"name\":\"test\"}";
 	GatewayClient client;
 
 	@BeforeEach
@@ -119,6 +123,10 @@ abstract class GatewayTestBase {
 			int status = 200;
 			if (path.endsWith("/entities")) {
 				answer = DOMAIN;
+			} else if (path.endsWith("/sources")) {
+				answer = sources;
+			} else if (path.endsWith("/whoami")) {
+				answer = whoami;
 			} else {
 				seen.add(new Seen(path, text.isEmpty() ? null : Values.MAPPER.readTree(text)));
 				answer = answers.isEmpty() ? "[]" : answers.removeFirst();

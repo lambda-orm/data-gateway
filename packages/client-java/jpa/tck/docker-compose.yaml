@@ -1,0 +1,30 @@
+# The run of the TCK of Jakarta Persistence (tck.sh): PostgreSQL with the DDL of the TCK and a gateway with its schema;
+# the runner joins this network (postgres, data-gateway by their names); the database publishes no port.
+name: data-gateway-jpa-tck
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "${POSTGRES_USER}", "-d", "${POSTGRES_DB}"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+  data-gateway:
+    image: ${DATA_GATEWAY_IMAGE:-flaviorita/data-gateway:latest}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    env_file: .env
+    volumes:
+      - ./data-gateway.config.yaml:/config/data-gateway.config.yaml:ro
+      # writable: the schema generation of JPA (generate, only the owner role) writes it
+      - ./workspace/lambdaORM.yaml:/workspace/tck/lambdaORM.yaml
+      - ./.env:/workspace/tck/.env:ro
+    tmpfs:
+      - /workspace/tck/orm_state:mode=1777
+    ports:
+      - 127.0.0.1:19591:9291

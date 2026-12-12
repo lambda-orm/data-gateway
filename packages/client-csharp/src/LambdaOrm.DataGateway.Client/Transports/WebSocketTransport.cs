@@ -29,6 +29,6 @@ internal sealed partial class WebSocketTransport(Target target) : ITransport, IN
             return GatewayException.OfTransport(Transport.WebSocket, error.Message);
         // a JSON-RPC error of its own (an unknown method, invalid params) has no status: the codes say which
         var status = data.Status != 0 ? data.Status : error.Code switch { -32601 => 404, -32602 => 400, _ => 500 };
-        return GatewayException.OfGateway(Transport.WebSocket, status, data.Name, data.Code, error.Message, data.Suggestions);
+        return GatewayException.OfGateway(Transport.WebSocket, status, data.Name, data.Code, error.Message, data.Suggestions, data);
     }
 }

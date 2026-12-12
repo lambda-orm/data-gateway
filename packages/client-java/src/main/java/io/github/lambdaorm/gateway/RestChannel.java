@@ -43,6 +43,9 @@ final class RestChannel implements Channel, Channel.Streamer {
 		// a large answer comes compressed (the gateway's server.compression); the JDK has gzip, not br
 		HttpRequest.Builder request = HttpRequest.newBuilder(URI.create(url)).header("Accept", "application/json").header("Accept-Encoding", "gzip");
 		target.headersNow().forEach(request::header);
+		// in an interactive transaction (G1): its id
+		JsonNode transaction = args == null ? null : args.get("transaction");
+		if (transaction != null && transaction.isTextual()) request.header("X-Data-Gateway-Transaction", transaction.asText());
 		if (route.body() != null) {
 			request.header("Content-Type", "application/json").method(route.method(), HttpRequest.BodyPublishers.ofString(route.body().toString()));
 		} else {
@@ -69,7 +72,7 @@ final class RestChannel implements Channel, Channel.Streamer {
 		}
 		Rpc.ErrorBody error = Rpc.ErrorBody.of(text.isEmpty() ? null : Json.parse(text));
 		String message = error.message() != null && !error.message().isEmpty() ? error.message() : !text.isEmpty() ? text : "HTTP " + status;
-		throw GatewayException.gateway(Transport.HTTP, status, error.error(), error.code(), message, error.suggestions());
+		throw GatewayException.gateway(Transport.HTTP, status, error.error(), error.code(), message, error.suggestions(), error);
 	}
 
 	/**
@@ -99,7 +102,7 @@ final class RestChannel implements Channel, Channel.Streamer {
 			if (status >= 200 && status < 300) throw GatewayException.transport(Transport.HTTP, "POST /execute did not answer NDJSON: a gateway older than 8.2", null);
 			Rpc.ErrorBody error = Rpc.ErrorBody.of(text.isEmpty() ? null : Json.parse(text));
 			String message = error.message() != null && !error.message().isEmpty() ? error.message() : !text.isEmpty() ? text : "HTTP " + status;
-			throw GatewayException.gateway(Transport.HTTP, status, error.error(), error.code(), message, error.suggestions());
+			throw GatewayException.gateway(Transport.HTTP, status, error.error(), error.code(), message, error.suggestions(), error);
 		}
 		return new Ndjson(response.body());
 	}
@@ -156,7 +159,7 @@ final class RestChannel implements Channel, Channel.Streamer {
 					if (trimmed.startsWith("{\"@error\"")) {
 						Rpc.ErrorBody error = Rpc.ErrorBody.of(Json.parse(trimmed).get("@error"));
 						GatewayException e = GatewayException.gateway(Transport.HTTP, error.status() != 0 ? error.status() : 500, error.error(), error.code(),
-							error.message() == null ? "" : error.message(), error.suggestions());
+							error.message() == null ? "" : error.message(), error.suggestions(), error);
 						if (rows.isEmpty()) {
 							finished = true;
 							throw e;

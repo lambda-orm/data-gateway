@@ -57,6 +57,8 @@ public final class EntityType {
 	private String discriminatorValue;
 	private final Map<String, EntityType> byDiscriminator = new java.util.LinkedHashMap<>();
 	private List<Part> parts = List.of();
+	private List<Secondary> secondaries = List.of();
+	private List<String> assigned = List.of();
 	private final List<Relation> declared = new ArrayList<>();
 	private Attribute version;
 	private String entityName;
@@ -82,6 +84,21 @@ public final class EntityType {
 	 * @param properties its properties
 	 */
 	public record Part(String entity, String list, List<String> keys, List<String> parentKeys, List<String> properties) {
+	}
+
+	/**
+	 * A secondary table of the class ({@code @SecondaryTable}): an entity of λORM with some of its properties, a row
+	 * per entity by its key, read by a relation to it.
+	 *
+	 * @param table the table
+	 * @param entity its entity of λORM
+	 * @param list the relation of the entity to it (λORM completes it from the one back: to one, or a list of none or
+	 *     one)
+	 * @param keys its properties with the key of the entity
+	 * @param ownerKeys the properties of the entity they take, in order
+	 * @param properties the properties of the fields in it
+	 */
+	public record Secondary(String table, String entity, String list, List<String> keys, List<String> ownerKeys, List<String> properties) {
 	}
 
 	EntityType(Class<?> type, String name, List<Attribute> ids, IdShape shape, Embeddable idClass, Map<String, Accessor> idClassFields,
@@ -419,6 +436,28 @@ public final class EntityType {
 
 	void register(String value, EntityType type) {
 		byDiscriminator.put(value, type);
+	}
+
+	/** @return its secondary tables, those of the classes above it too; empty for most */
+	public List<Secondary> secondaries() {
+		return secondaries;
+	}
+
+	/**
+	 * @return the properties of the domain that are autoIncrement but the class assigns (its id is not generated): the
+	 *         insert names them, since an insert of λORM without its properties leaves an autoIncrement one out
+	 */
+	public List<String> assigned() {
+		return assigned;
+	}
+
+	/** @param assigned the properties autoIncrement in the domain that the class assigns */
+	public void assigned(List<String> assigned) {
+		this.assigned = List.copyOf(assigned);
+	}
+
+	void secondaries(List<Secondary> secondaries) {
+		this.secondaries = List.copyOf(secondaries);
 	}
 
 	/** @return for {@code JOINED}: the child entities from the root to it, in order; empty for the others */

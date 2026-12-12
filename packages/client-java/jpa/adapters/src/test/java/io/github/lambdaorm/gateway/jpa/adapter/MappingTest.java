@@ -33,11 +33,15 @@ import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.IdClass;
+import jakarta.persistence.JoinTable;
 import jakarta.persistence.ManyToMany;
 import jakarta.persistence.ManyToOne;
+import jakarta.persistence.MapKey;
+import jakarta.persistence.OneToMany;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -200,6 +204,74 @@ class MappingTest {
 		String name;
 		@ManyToMany(mappedBy = "categories", fetch = FetchType.EAGER)
 		List<Product> products = new ArrayList<>();
+	}
+
+	/** Two entities of links between the same entities: the owner names its own, the side of mappedBy takes it */
+	@Entity(name = "Products")
+	public static class FeaturedProduct {
+		@Id
+		@GeneratedValue
+		Long id;
+		String name;
+		@ManyToMany
+		@JoinTable(name = "FeaturedCategories")
+		List<FeaturedCategory> categories = new ArrayList<>();
+	}
+
+	@Entity(name = "Categories")
+	public static class FeaturedCategory {
+		@Id
+		@GeneratedValue
+		Long id;
+		String name;
+		@ManyToMany(mappedBy = "categories")
+		List<FeaturedProduct> products = new ArrayList<>();
+	}
+
+	/** A Map of the entities of a many-to-many by a field of theirs (@MapKey(name)) */
+	@Entity(name = "Products")
+	public static class Shelf {
+		@Id
+		@GeneratedValue
+		Long id;
+		String name;
+		@ManyToMany
+		@MapKey(name = "name")
+		Map<String, ShelfCategory> categories = new HashMap<>();
+	}
+
+	@Entity(name = "Categories")
+	public static class ShelfCategory {
+		@Id
+		@GeneratedValue
+		Long id;
+		String name;
+	}
+
+	/** A Map of the entities of a one-to-many by their id (@MapKey) */
+	@Entity(name = "Products")
+	public static class Rack {
+		@Id
+		@GeneratedValue
+		Long id;
+		String name;
+		@OneToMany
+		@MapKey
+		Map<Long, RackLink> productCategories = new HashMap<>();
+	}
+
+	@Entity(name = "ProductCategories")
+	public static class RackLink {
+		@Id
+		@GeneratedValue
+		Long id;
+		Long productId;
+		Long categoryId;
+	}
+
+	/** A class a persistence unit lists that is not an entity: not one of the model */
+	public static class NotAnEntity {
+		String name;
 	}
 
 	static final String DOMAIN = """
@@ -429,6 +501,66 @@ class MappingTest {
 		drinks.products.clear();
 		s.commit();
 		assertEquals(1, gateway.asked.size(), "mappedBy: the other side writes the links");
+	}
+
+	@Test
+	void theSideOfMappedByTakesTheEntityOfLinksOfItsOwner() {
+		Memory featured = new Memory(DOMAIN.replace("{\"name\":\"category\",\"from\":\"categoryId\",\"entity\":\"Categories\",\"to\":\"id\"}]}]",
+			"{\"name\":\"category\",\"from\":\"categoryId\",\"entity\":\"Categories\",\"to\":\"id\"}]},"
+				+ "{\"name\":\"FeaturedCategories\",\"intermediate\":true,\"primaryKey\":[\"id\"],"
+				+ "\"properties\":[{\"name\":\"id\",\"autoIncrement\":true},{\"name\":\"productId\"},{\"name\":\"categoryId\"}],"
+				+ "\"relations\":[{\"name\":\"product\",\"from\":\"productId\",\"entity\":\"Products\",\"to\":\"id\"},"
+				+ "{\"name\":\"category\",\"from\":\"categoryId\",\"entity\":\"Categories\",\"to\":\"id\"}]}]")
+			.replace("\"to\":\"categoryId\"}]}", "\"to\":\"categoryId\"},{\"name\":\"featuredCategories\",\"type\":\"manyToOne\",\"from\":\"id\","
+				+ "\"entity\":\"FeaturedCategories\",\"to\":\"categoryId\"}]}")
+			.replace("\"to\":\"productId\"}]}", "\"to\":\"productId\"},{\"name\":\"featuredCategories\",\"type\":\"manyToOne\",\"from\":\"id\","
+				+ "\"entity\":\"FeaturedCategories\",\"to\":\"productId\"}]}"));
+		List<Class<?>> classes = List.of(FeaturedProduct.class, FeaturedCategory.class, NotAnEntity.class);
+		Session s = SessionFactory.create(featured, new JakartaAnnotations(classes), classes, Scope.none()).open();
+		featured.answers.add("[{\"id\":5,\"name\":\"drinks\"}]");
+		featured.answers.add("[{\"id\":5,\"featuredCategories\":[{\"id\":9,\"productId\":1,\"categoryId\":5,"
+			+ "\"product\":{\"id\":1,\"name\":\"tea\"}}]}]");
+		FeaturedCategory drinks = s.find(FeaturedCategory.class, 5L);
+		assertEquals("tea", drinks.products.get(0).name);
+		assertTrue(featured.asked.get(1).contains("featuredCategories"), featured.asked.toString());
+	}
+
+	@Test
+	void aManyToManyMapIsOfItsEntitiesByTheFieldOfItsMapKey() {
+		List<Class<?>> classes = List.of(Shelf.class, ShelfCategory.class);
+		Session s = SessionFactory.create(gateway, new JakartaAnnotations(classes), classes, Scope.none()).open();
+		gateway.answers.add("[{\"id\":1,\"name\":\"tea\"}]");
+		gateway.answers.add("[{\"id\":1,\"productCategories\":[{\"id\":9,\"productId\":1,\"categoryId\":5,"
+			+ "\"category\":{\"id\":5,\"name\":\"drinks\"}}]}]");
+		Shelf tea = s.find(Shelf.class, 1L);
+		assertEquals(1, gateway.asked.size(), "LAZY: not read yet");
+		assertEquals(5L, tea.categories.get("drinks").id);
+		assertTrue(gateway.asked.get(1).contains("productCategories"), gateway.asked.get(1));
+		// a new entity put in it: its link written; one taken out: its link deleted
+		ShelfCategory hot = new ShelfCategory();
+		hot.name = "hot";
+		s.begin();
+		s.persist(hot);
+		tea.categories.put(hot.name, hot);
+		tea.categories.remove("drinks");
+		gateway.answers.add("[{\"id\":6,\"name\":\"hot\"},{\"id\":10,\"productId\":1,\"categoryId\":6},1]");
+		s.commit();
+		String script = gateway.asked.get(2);
+		assertTrue(script.contains("ProductCategories.insert()"), script);
+		assertTrue(script.contains("ProductCategories.delete()"), script);
+	}
+
+	@Test
+	void aOneToManyMapIsOfItsEntitiesByTheirId() {
+		List<Class<?>> classes = List.of(Rack.class, RackLink.class);
+		Session s = SessionFactory.create(gateway, new JakartaAnnotations(classes), classes, Scope.none()).open();
+		gateway.answers.add("[{\"id\":1,\"name\":\"tea\"}]");
+		gateway.answers.add("[{\"id\":1,\"productCategories\":[{\"id\":9,\"productId\":1,\"categoryId\":5},"
+			+ "{\"id\":11,\"productId\":1,\"categoryId\":7}]}]");
+		Rack tea = s.find(Rack.class, 1L);
+		assertEquals(java.util.Set.of(9L, 11L), tea.productCategories.keySet());
+		assertEquals(7L, tea.productCategories.get(11L).categoryId);
+		assertSame(tea.productCategories.get(9L), s.find(RackLink.class, 9L), "the entities of the Map are those of the context");
 	}
 
 	@Test

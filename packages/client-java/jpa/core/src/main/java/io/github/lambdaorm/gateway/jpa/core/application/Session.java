@@ -21,6 +21,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -41,7 +42,19 @@ public final class Session {
 	private final PersistenceContext context = new PersistenceContext();
 	private Scope scope;
 	private boolean open = true;
+	/** closed while its transaction was active: the transaction goes on until it ends */
+	private boolean closing;
+	/** the commit of a session closed while its transaction was active is running */
+	private boolean completing;
 	private boolean active;
+	/** the interactive transaction of the gateway the transaction runs in (G1), or null: the commit is a script */
+	private Gateway.Transaction tx;
+	/** the unit of work is being written (a flush): its reads don't flush again */
+	private boolean writing;
+	/** how deep a persist is (its cascades): only the first one inserts an IDENTITY in INTERACTIVE */
+	private int persisting;
+	/** the lock of the next select, {@code .lock(…)} of λORM (a query with a pessimistic lock mode), or null */
+	private String nextLock;
 	private boolean rollbackOnly;
 	private Integer timeout;
 
@@ -68,7 +81,7 @@ public final class Session {
 	}
 
 	private void check() {
-		if (!open) throw new PersistenceError(Kind.STATE, "the session is closed");
+		if (!open && !completing) throw new PersistenceError(Kind.STATE, "the session is closed");
 	}
 
 	// ---- reading
@@ -162,6 +175,12 @@ public final class Session {
 				if (in) node = node.children.computeIfAbsent(part.list(), k -> new Node(0));
 			}
 			if (!in) continue;
+			// its secondary tables, by their relations (the class that declares them)
+			for (EntityType.Secondary secondary : t.secondaries()) {
+				if ((t.superType() == null || !t.superType().secondaries().contains(secondary)) && has.test(secondary.entity())) {
+					top.children.computeIfAbsent(secondary.list(), k -> new Node(0));
+				}
+			}
 			for (Relation r : t.declared()) {
 				if (!inView(r, has)) continue;
 				if (wanted.test(r) && (!r.ofEntities() || r.target() != null && !path.contains(r.target()))) node.relations.add(r);
@@ -288,10 +307,22 @@ public final class Session {
 		return node;
 	}
 
-	/** A row of a {@code JOINED} class: the one of its root with the properties of each child entity on the way */
+	/**
+	 * A row of a {@code JOINED} class: the one of its root with the properties of each child entity on the way; and
+	 * those of its secondary tables
+	 */
 	private static JsonNode flatten(EntityType type, JsonNode row) {
-		if (type.parts().isEmpty() || !row.isObject()) return row;
+		if (type.parts().isEmpty() && type.secondaries().isEmpty() || !row.isObject()) return row;
 		ObjectNode flat = ((ObjectNode) row).deepCopy();
+		for (EntityType.Secondary secondary : type.secondaries()) {
+			JsonNode next = flat.remove(secondary.list());
+			if (next != null && next.isArray()) next = next.isEmpty() ? null : next.get(0);
+			if (next == null || !next.isObject()) continue;
+			for (String property : secondary.properties()) {
+				if (next.has(property)) flat.set(property, next.get(property));
+			}
+		}
+		if (type.parts().isEmpty()) return flat;
 		JsonNode node = row;
 		for (EntityType.Part part : type.parts()) {
 			flat.remove(part.list());
@@ -313,12 +344,68 @@ public final class Session {
 	}
 
 	/**
+	 * What a procedure or a function of the database answered (P14): its out parameters (by their names in the domain),
+	 * its rows (entities of the result class, or the rows as JSON), the value of a function.
+	 *
+	 * @param out the out and inout parameters
+	 * @param outList the same by position, one by parameter declared (null the in ones)
+	 * @param results the entities of its rows, or the rows
+	 * @param value the value of a function, or null
+	 */
+	public record Called(Map<String, JsonNode> out, List<JsonNode> outList, List<Object> results, JsonNode value) {
+	}
+
+	/**
+	 * Calls a procedure or a function of a database the schema declares (P14, G3): on its own connection of the gateway,
+	 * not in the transaction of the EntityManager (the changes not written yet are written first, in an interactive
+	 * transaction; with scripts they are not seen).
+	 *
+	 * @param name its name in the domain of λORM
+	 * @param parameters its parameters by their names (a Map), or a List in the order the schema declares them
+	 * @param resultClass the class of the entities of its rows, or null: the rows as JSON
+	 * @return what it answered
+	 */
+	public Called call(String name, Object parameters, Class<?> resultClass) {
+		check();
+		if (active && tx != null && !writing && pending()) flush();
+		JsonNode data;
+		if (parameters instanceof List<?> list) {
+			com.fasterxml.jackson.databind.node.ArrayNode array = Values.object().arrayNode();
+			for (Object v : list) array.add(Values.toJson(v, false));
+			data = array;
+		} else {
+			ObjectNode object = Values.object();
+			if (parameters instanceof Map<?, ?> map) map.forEach((k, v) -> object.set(String.valueOf(k), Values.toJson(v, false)));
+			data = object;
+		}
+		JsonNode answer;
+		try {
+			answer = gateway.call(name, data, scope);
+		} catch (PersistenceError e) {
+			if (active && !"timeout".equals(e.code())) rollbackOnly = true;
+			throw e;
+		}
+		Map<String, JsonNode> out = new LinkedHashMap<>();
+		answer.path("out").fields().forEachRemaining(e -> out.put(e.getKey(), e.getValue()));
+		List<Object> results = new ArrayList<>();
+		EntityType type = resultClass == null ? null : model.require(resultClass);
+		for (JsonNode row : answer.path("rows")) results.add(type == null ? row : load(type, row, false));
+		List<JsonNode> outList = new ArrayList<>();
+		answer.path("outList").forEach(outList::add);
+		JsonNode value = answer.get("value");
+		return new Called(out, outList, results, value == null || value.isNull() ? null : value);
+	}
+
+	/**
 	 * A read of the gateway: when it fails in a transaction, the transaction is marked for rollback (as the
 	 * specification says of a PersistenceException), unless it is a timeout
 	 */
 	private JsonNode read(String query, Map<String, ?> data, Scope scope) {
+		// AUTO: a query with changes pending sees them, in an interactive transaction (FlushModeType.AUTO)
+		if (active && tx == null && !writing && factory.transactions() == SessionFactory.TransactionMode.AUTO && pending()) flush();
 		log(query, data);
 		try {
+			if (tx != null && (scope == null || scope.equals(this.scope))) return tx.query(query, data);
 			return gateway.query(query, data, scope);
 		} catch (PersistenceError e) {
 			if (active && !"timeout".equals(e.code())) rollbackOnly = true;
@@ -366,8 +453,27 @@ public final class Session {
 	 * @param fetch the relations to read with the entities too
 	 * @return what it gives
 	 */
+	/**
+	 * Locks the rows the next select reads, in the interactive transaction of the gateway (opened here in AUTO; P6).
+	 *
+	 * @param write PESSIMISTIC_WRITE, else PESSIMISTIC_READ
+	 * @param nowait it doesn't wait for a row another transaction holds
+	 */
+	public void lockNextSelect(boolean write, boolean nowait) {
+		check();
+		if (!active) throw new PersistenceError(Kind.TRANSACTION_REQUIRED, "a lock needs a transaction");
+		if (factory.transactions() == SessionFactory.TransactionMode.SCRIPT) {
+			throw new PersistenceError(Kind.UNSUPPORTED,
+				"pessimistic locks need an interactive transaction of the gateway: lambdaorm.gateway.transactions=auto or interactive (G1)");
+		}
+		if (tx == null) tx = gateway.begin(scope);
+		nextLock = ".lock('" + (write ? "write" : "read") + "'" + (nowait ? ", 'nowait'" : "") + ")";
+	}
+
 	public List<Object> select(QueryPlan plan, Map<String, Object> parameters, int first, int max, Scope in, Set<Relation> fetch) {
 		check();
+		String lock = nextLock;
+		nextLock = null;
 		Scope scope = in == null ? this.scope : new Scope(in.stage() != null ? in.stage() : this.scope.stage(), in.view() != null ? in.view() : this.scope.view());
 		if (plan.kind() != QueryPlan.Kind.ENTITIES && plan.kind() != QueryPlan.Kind.SCALARS) {
 			throw new PersistenceError(Kind.STATE, "an UPDATE or a DELETE runs with executeUpdate");
@@ -381,7 +487,8 @@ public final class Session {
 			if (!include.isEmpty()) q.append(".include(p => ").append(include).append(')');
 		}
 		if (plan.sort() != null) q.append(".sort(p => ").append(plan.sort()).append(')');
-		if (plan.map() != null) q.append(".map(p => ").append(plan.map()).append(')');
+		// DISTINCT of values: distinct(p => …) of λORM (in the database, also with a page)
+		if (plan.map() != null) q.append(plan.distinct() && plan.kind() == QueryPlan.Kind.SCALARS ? ".distinct(p => " : ".map(p => ").append(plan.map()).append(')');
 		if (plan.having() != null) q.append(".having(p => ").append(plan.having()).append(')');
 		// the page: by its number when the first result is at the start of one; else from the start, the first ones dropped
 		int drop = Math.max(first, 0);
@@ -393,6 +500,7 @@ public final class Session {
 				q.append(".page(1, ").append(drop + max).append(')');
 			}
 		}
+		if (lock != null) q.append(lock);
 		JsonNode result = read(q.toString(), data(plan, parameters), scope);
 		List<Object> out = new ArrayList<>();
 		if (result == null || !result.isArray()) return out;
@@ -610,7 +718,7 @@ public final class Session {
 					items.add(e.value().fromJson(row.get(e.property())));
 				} else {
 					Object value = e.embeddable().empty();
-					for (Attribute a : e.fields()) value = e.embeddable().with(value, a.root(), a.value().fromJson(row.get(a.name())));
+					for (Attribute a : e.fields()) value = a.with(e.embeddable(), value, a.value().fromJson(row.get(a.name())));
 					items.add(value);
 				}
 			}
@@ -671,16 +779,49 @@ public final class Session {
 				}
 			}
 			if (r.orderColumn() != null) items.sort(java.util.Comparator.comparingLong(x -> position(context.of(x), r.orderColumn())));
-			setCollection(r, entity, r.ordered(items));
+			if (r.mapKeyColumn() != null) {
+				setKeyedCollection(r, entity, items);
+			} else {
+				setCollection(r, entity, r.ordered(items));
+			}
 			m.children.put(r.name(), r.targets(entity));
 		} else {
-			r.set(entity, value == null || value.isNull() ? null : load(r.target(), value, false));
+			Object target = value == null || value.isNull() ? null : load(r.target(), value, false);
+			r.set(entity, target);
+			// a one-to-one read from the side of mappedBy: the owner back to this one
+			Relation back = r.inverse();
+			Managed t = target == null ? null : context.of(target);
+			if (back != null && t != null && !t.loaded.contains(back.name())) {
+				back.set(target, entity);
+				t.loaded.add(back.name());
+				// its key as the relation gives it (the row read had it already)
+				if (t.snapshot != null) t.snapshot = context.written(t, Map.of()).data();
+			}
 		}
 		m.loaded.add(r.name());
 		return true;
 	}
 
 	/** The items of a collection: in the one not read (the application may have it), or in a new one */
+	/**
+	 * A Map by a column of keys of its own ({@code @MapKeyColumn}): its entities by the key each one has in its row (the
+	 * class of the child has no field of it)
+	 */
+	private void setKeyedCollection(Relation r, Object entity, List<Object> items) {
+		List<Object> keys = new ArrayList<>();
+		for (Object item : items) {
+			Managed c = context.of(item);
+			JsonNode value = c == null || c.row == null ? null : c.row.get(r.mapKeyColumn());
+			keys.add(value == null || value.isNull() ? null : Values.fromJson(value, r.mapKeyType()));
+		}
+		java.util.Map<Object, Object> map = r.collectionByKeys(items, keys);
+		if (r.get(entity) instanceof io.github.lambdaorm.gateway.jpa.core.domain.Lazy.LazyMap<?, ?> lazy && !lazy.initialized()) {
+			lazy.fillMap(map);
+		} else {
+			r.set(entity, map);
+		}
+	}
+
 	private static void setCollection(Relation r, Object entity, List<Object> items) {
 		if (r.get(entity) instanceof Lazy l && !l.initialized()) {
 			l.fill(items);
@@ -858,6 +999,8 @@ public final class Session {
 	private void cascade(Managed m, Cascade operation, Consumer<Object> action) {
 		for (Relation r : m.type.relations()) {
 			if (!r.cascades(operation)) continue;
+			// a remove reaches every entity of the relation: a collection not read is read first
+			if (operation == Cascade.REMOVE && r.unread(m.entity)) initialize(m, r);
 			for (Object target : r.targets(m.entity)) action.accept(target);
 		}
 	}
@@ -884,10 +1027,20 @@ public final class Session {
 			}
 			m = context.add(type, entity, State.NEW);
 		}
-		cascade(m, Cascade.PERSIST, target -> {
-			Managed t = context.of(target);
-			if (t == null || t.state == State.REMOVED) persist(target);
-		});
+		persisting++;
+		try {
+			cascade(m, Cascade.PERSIST, target -> {
+				Managed t = context.of(target);
+				if (t == null || t.state == State.REMOVED) persist(target);
+			});
+		} finally {
+			persisting--;
+		}
+		// INTERACTIVE: an id the source generates is there after persist, as with Hibernate (an insert now, P13)
+		if (persisting == 0 && active && !writing && m.state == State.NEW && type.identity()
+			&& factory.transactions() == SessionFactory.TransactionMode.INTERACTIVE) {
+			flush();
+		}
 	}
 
 	/**
@@ -948,7 +1101,7 @@ public final class Session {
 			}
 			if (r.many()) {
 				List<Object> items = new ArrayList<>();
-				for (Object item : (Collection<?>) value) items.add(r.cascades(Cascade.MERGE) ? merge(item, merged) : known(item));
+				for (Object item : Relation.items(value)) items.add(r.cascades(Cascade.MERGE) ? merge(item, merged) : known(item));
 				r.set(target, r.collection(items));
 			} else {
 				r.set(target, r.cascades(Cascade.MERGE) ? merge(value, merged) : known(value));
@@ -974,6 +1127,12 @@ public final class Session {
 	 * @param entity the entity
 	 */
 	public void remove(Object entity) {
+		check();
+		if (entity != null && context.of(entity) == null) {
+			model.require(entity.getClass());
+			// a new entity is ignored (JPA 3.2.3); a detached one is an error
+			if (!context.detached(entity)) return;
+		}
 		Managed m = managed(entity);
 		if (m.state == State.REMOVED) return;
 		fire(m.type, Event.PRE_REMOVE, entity);
@@ -1027,6 +1186,33 @@ public final class Session {
 		check();
 		if (!active) throw new PersistenceError(Kind.TRANSACTION_REQUIRED, "flush needs a transaction");
 		prepare();
+		if (factory.transactions() == SessionFactory.TransactionMode.SCRIPT) return;
+		// INTERACTIVE, AUTO: written now, in the interactive transaction (opened here in AUTO); a failure marks it
+		if (tx == null) tx = gateway.begin(scope);
+		writing = true;
+		try {
+			write();
+		} catch (RuntimeException e) {
+			rollbackOnly = true;
+			throw e;
+		} finally {
+			writing = false;
+		}
+	}
+
+	/** @return whether the unit of work has something to write */
+	private boolean pending() {
+		Map<Managed, Map<String, Object>> parents = context.parents();
+		for (Managed m : context.all()) {
+			if (m.state == State.NEW || m.state == State.REMOVED) return true;
+			if (m.state == State.MANAGED && (context.changed(m, parents) || m.lock == 2)) return true;
+		}
+		return false;
+	}
+
+	/** @return whether the transaction runs in an interactive transaction of the gateway */
+	public boolean interactive() {
+		return tx != null;
 	}
 
 	private void prepare() {
@@ -1042,6 +1228,7 @@ public final class Session {
 		if (active) throw new PersistenceError(Kind.STATE, "the transaction is already active");
 		active = true;
 		rollbackOnly = false;
+		if (factory.transactions() == SessionFactory.TransactionMode.INTERACTIVE) tx = gateway.begin(scope);
 	}
 
 	/**
@@ -1050,33 +1237,61 @@ public final class Session {
 	 * @throws PersistenceError of kind ROLLBACK when it fails: nothing was written, and nothing is managed any more
 	 */
 	public void commit() {
-		check();
+		checkTransaction();
 		if (!active) throw new PersistenceError(Kind.STATE, "the transaction is not active");
 		if (rollbackOnly) {
 			rollback();
 			throw new PersistenceError(Kind.ROLLBACK, "the transaction was marked for rollback");
 		}
+		completing = closing;
 		try {
+			writing = true;
 			write();
+			if (tx != null) tx.commit();
 		} catch (PersistenceError e) {
+			rollbackGateway();
 			context.clear();
 			throw new PersistenceError(Kind.ROLLBACK, "the commit failed, nothing was written: " + e.getMessage(), e.status(), e);
 		} catch (RuntimeException e) {
 			// a callback (a validation) failed before the script
+			rollbackGateway();
 			context.clear();
 			throw new PersistenceError(Kind.ROLLBACK, "the commit failed, nothing was written: " + e, 0, e);
 		} finally {
+			tx = null;
+			writing = false;
 			active = false;
+			completing = false;
+			if (closing) closed();
+		}
+	}
+
+	/** The interactive transaction undone (what a flush wrote), if there is one; its failure doesn't hide the cause */
+	private void rollbackGateway() {
+		Gateway.Transaction open = tx;
+		tx = null;
+		if (open == null) return;
+		try {
+			open.rollback();
+		} catch (RuntimeException e) {
+			// the gateway rolls it back when it expires
 		}
 	}
 
 	/** Ends the transaction without writing: nothing is managed any more */
 	public void rollback() {
-		check();
+		checkTransaction();
 		if (!active) throw new PersistenceError(Kind.STATE, "the transaction is not active");
 		active = false;
 		rollbackOnly = false;
+		rollbackGateway();
 		context.clear();
+		if (closing) closed();
+	}
+
+	/** The transaction of a session closed while it was active goes on until it ends (§7.9.1) */
+	private void checkTransaction() {
+		if (!open && !closing) throw new PersistenceError(Kind.STATE, "the session is closed");
 	}
 
 	/** Marks the transaction: its commit is a rollback */
@@ -1113,7 +1328,12 @@ public final class Session {
 	 * do with its result once the commit is done.
 	 */
 	private record Op(String query, JsonNode data, Map<String, PersistenceContext.Reference> references, Managed entity,
-		java.util.function.Consumer<JsonNode> done, Managed of, boolean checked, List<Managed> batch, int expected) {
+		java.util.function.Consumer<JsonNode> done, Managed of, boolean checked, List<Managed> batch, int expected, List<Managed> each) {
+		Op(String query, JsonNode data, Map<String, PersistenceContext.Reference> references, Managed entity,
+			java.util.function.Consumer<JsonNode> done, Managed of, boolean checked, List<Managed> batch, int expected) {
+			this(query, data, references, entity, done, of, checked, batch, expected, null);
+		}
+
 		Op(String query, JsonNode data, Map<String, PersistenceContext.Reference> references, Managed entity,
 			java.util.function.Consumer<JsonNode> done) {
 			this(query, data, references, entity, done, null, false, null, 1);
@@ -1168,10 +1388,34 @@ public final class Session {
 					continue;
 				}
 			}
+			if (repeatable(op)) {
+				while (j < ops.size() && repeatable(ops.get(j)) && ops.get(j).query().equals(op.query()) && ops.get(j).checked() == op.checked()) j++;
+				if (j - i > 2) {
+					ArrayNode rows = Values.MAPPER.createArrayNode();
+					List<Managed> each = new ArrayList<>();
+					for (Op x : ops.subList(i, j)) {
+						rows.add(x.data() == null ? Values.object() : x.data());
+						each.add(x.of());
+					}
+					out.add(new Op(op.query(), rows, Map.of(), null, null, null, op.checked(), null, 1, each));
+					i = j;
+					continue;
+				}
+			}
 			out.add(op);
 			i++;
 		}
 		return out;
+	}
+
+	/**
+	 * A write that can go in a loop of the script with others of the same query (one statement in the text for all of
+	 * them, so its length doesn't grow with the rows): one that takes no id of the commit, gives nothing back to an entity
+	 * (not the write of a new one) and, when it is checked, expects one row
+	 */
+	private static boolean repeatable(Op op) {
+		return (op.entity() == null || op.entity().state != State.NEW) && op.references().isEmpty() && op.done() == null && op.batch() == null && op.each() == null && op.expected() == 1
+			&& (op.data() == null || op.data().isObject());
 	}
 
 	private static boolean bulkInsert(Op op) {
@@ -1236,8 +1480,24 @@ public final class Session {
 		List<Managed> deleteOrder = context.sorted(deletes);
 		Collections.reverse(deleteOrder);
 		List<Op> ops = new ArrayList<>();
-		for (Managed m : context.sorted(inserts)) ops.addAll(entityOps(m, "insert", parents));
-		for (Managed m : updates) ops.addAll(checked(m, "update", entityOps(m, "update", parents)));
+		// a cycle of keys between new entities: one inserted without the key of the other, then updated with it
+		List<PersistenceContext.Deferred> deferred = new ArrayList<>();
+		List<Managed> insertOrder = context.sorted(inserts, deferred);
+		deferredKeys.clear();
+		for (PersistenceContext.Deferred d : deferred) deferredKeys.computeIfAbsent(d.entity(), k -> new HashSet<>()).addAll(d.relation().from());
+		try {
+			for (Managed m : insertOrder) {
+				ops.addAll(entityOps(m, "insert", parents));
+				ops.addAll(secondaryOps(m, "insert", parents));
+			}
+		} finally {
+			deferredKeys.clear();
+		}
+		for (PersistenceContext.Deferred d : deferred) ops.add(deferredOp(d));
+		for (Managed m : updates) {
+			ops.addAll(checked(m, "update", entityOps(m, "update", parents)));
+			ops.addAll(secondaryOps(m, "update", parents));
+		}
 		// OPTIMISTIC: the version of an entity read and not changed, checked
 		for (Managed m : context.all()) {
 			if (m.state == State.MANAGED && m.lock == 1 && !updates.contains(m)) ops.addAll(checked(m, "check", List.of()));
@@ -1249,7 +1509,10 @@ public final class Session {
 		Map<Managed, Map<String, List<JsonNode>>> values = new IdentityHashMap<>();
 		for (Managed m : context.all()) elementOps(m, ops, added, values);
 		ops.addAll(added);
-		for (Managed m : deleteOrder) ops.addAll(checked(m, "delete", entityOps(m, "delete", parents)));
+		for (Managed m : deleteOrder) {
+			ops.addAll(secondaryOps(m, "delete", parents));
+			ops.addAll(checked(m, "delete", entityOps(m, "delete", parents)));
+		}
 		if (ops.isEmpty()) return;
 
 		ops = batched(ops);
@@ -1267,6 +1530,16 @@ public final class Session {
 				script.append('w').append(i).append('.').append(reference.getKey()).append(" = ").append(k).append('.')
 					.append(reference.getValue().property()).append(";\n");
 			}
+			if (op.each() != null) {
+				// a loop: each row of w<i>, counted in r<i> (the row of a check that fails, in the error)
+				script.append('r').append(i).append(" = 0;\nfor (x in w").append(i).append(") { n = orm.execute(\"").append(op.query()).append("\", x);");
+				if (op.checked()) {
+					script.append(" if (n == 0) { throw {status: 409, name: \"OptimisticLockError\", index: ").append(i).append(", row: r").append(i).append("}; }");
+				}
+				script.append(" r").append(i).append(" = r").append(i).append(" + 1; }\n");
+				results.add("r" + i);
+				continue;
+			}
 			script.append('r').append(i).append(" = orm.execute(\"").append(op.query()).append("\", w").append(i).append(");\n");
 			if (op.checked()) {
 				script.append("if (r").append(i).append(op.expected() == 1 ? " == 0" : " != " + op.expected())
@@ -1283,11 +1556,16 @@ public final class Session {
 		JsonNode result;
 		try {
 			log(script.toString(), data);
-			result = gateway.script(script.toString(), data, scope, timeout);
+			result = tx != null ? tx.script(script.toString(), data) : gateway.script(script.toString(), data, scope, timeout);
 		} catch (PersistenceError e) {
 			if (!"OptimisticLockError".equals(e.name())) throw e;
 			java.util.regex.Matcher at = java.util.regex.Pattern.compile("\"index\"\\s*:\\s*(\\d+)").matcher(String.valueOf(e.getMessage()));
-			Managed of = at.find() && Integer.parseInt(at.group(1)) < ops.size() ? ops.get(Integer.parseInt(at.group(1))).of() : null;
+			Op failed = at.find() && Integer.parseInt(at.group(1)) < ops.size() ? ops.get(Integer.parseInt(at.group(1))) : null;
+			Managed of = failed == null ? null : failed.of();
+			if (failed != null && failed.each() != null) {
+				java.util.regex.Matcher row = java.util.regex.Pattern.compile("\"row\"\\s*:\\s*(\\d+)").matcher(String.valueOf(e.getMessage()));
+				of = row.find() && Integer.parseInt(row.group(1)) < failed.each().size() ? failed.each().get(Integer.parseInt(row.group(1))) : null;
+			}
 			throw new PersistenceError(Kind.OPTIMISTIC_LOCK, (of == null ? "an entity" : of.type.name() + " " + of.key())
 				+ " was changed or deleted by another transaction", 409, e).entity(of == null ? null : of.entity);
 		}
@@ -1395,7 +1673,8 @@ public final class Session {
 			if (root.properties().contains(k)) rootRefs.put(k, v);
 		});
 		if (!update || !rootRefs.isEmpty() || !rootData.equals(slice(m.snapshot, root.properties()))) {
-			ops.add(new Op(root.name() + "." + action + "()", rootData, rootRefs, "insert".equals(action) ? m : null, null));
+			ops.add(new Op(root.name() + "." + action + insertArgs(root, action, rootData, rootRefs), rootData, rootRefs, "insert".equals(action) ? m : null,
+				null));
 		}
 		Map<String, Object> keys = new LinkedHashMap<>();
 		for (EntityType.Part part : parts) {
@@ -1485,8 +1764,47 @@ public final class Session {
 	}
 
 	/**
+	 * Locks the row of an entity in the interactive transaction of the gateway (P6, with L6 of λORM): opened here in
+	 * AUTO; its version checked (another transaction changed it: an optimistic lock error).
+	 *
+	 * @param entity a managed entity
+	 * @param write PESSIMISTIC_WRITE, else PESSIMISTIC_READ
+	 * @param increment PESSIMISTIC_FORCE_INCREMENT: its version goes up at the commit
+	 * @param timeout ms of jakarta.persistence.lock.timeout: 0 doesn't wait (NOWAIT); null or another, the database's
+	 */
+	public void lockPessimistic(Object entity, boolean write, boolean increment, Integer timeout) {
+		Managed m = managed(entity);
+		if (!active) throw new PersistenceError(Kind.TRANSACTION_REQUIRED, "a lock needs a transaction");
+		String reason = lockless(entity.getClass());
+		if (reason != null) throw new PersistenceError(Kind.UNSUPPORTED, reason);
+		if (factory.transactions() == SessionFactory.TransactionMode.SCRIPT) {
+			throw new PersistenceError(Kind.UNSUPPORTED,
+				"pessimistic locks need an interactive transaction of the gateway: lambdaorm.gateway.transactions=auto or interactive (G1)");
+		}
+		if (m.state == State.NEW) return;
+		if (tx == null) tx = gateway.begin(scope);
+		String wait = timeout != null && timeout == 0 ? ", 'nowait'" : "";
+		String query = m.type.name() + ".filter(p => " + keyFilter(m.type) + ").lock('" + (write ? "write" : "read") + "'" + wait + ")";
+		log(query, keyData(m.key()));
+		JsonNode result = tx.query(query, keyData(m.key()));
+		if (result == null || !result.isArray() || result.isEmpty()) {
+			throw new PersistenceError(Kind.OPTIMISTIC_LOCK, m.type.name() + " " + m.id() + " was deleted by another transaction").entity(m.entity);
+		}
+		// its version: the one read, else another transaction changed it
+		Attribute version = m.type.version();
+		if (version != null && m.snapshot != null && m.snapshot.hasNonNull(version.name())
+			&& !m.snapshot.get(version.name()).equals(result.get(0).get(version.name()))) {
+			throw new PersistenceError(Kind.OPTIMISTIC_LOCK, m.type.name() + " " + m.id() + " was changed by another transaction").entity(m.entity);
+		}
+		if (increment) {
+			if (version == null) throw new PersistenceError(Kind.MODEL, m.type.name() + " has no @Version: PESSIMISTIC_FORCE_INCREMENT needs one");
+			m.lock = 2;
+		}
+	}
+
+	/**
 	 * Locks an entity in the transaction (only the optimistic modes: the pessimistic ones need the interactive
-	 * transactions of the gateway).
+	 * transactions of the gateway, {@link #lockPessimistic}).
 	 *
 	 * @param entity a managed entity
 	 * @param increment its version goes up at the commit, though it doesn't change (OPTIMISTIC_FORCE_INCREMENT); else
@@ -1498,6 +1816,20 @@ public final class Session {
 		if (m.type.version() == null) throw new PersistenceError(Kind.MODEL, m.type.name() + " has no @Version: it can't be locked optimistically");
 		if (m.state == State.NEW) return;
 		m.lock = Math.max(m.lock, increment ? 2 : 1);
+	}
+
+	/**
+	 * Why the entities of a class can't be locked pessimistically, when the gateway says their source has no locks of
+	 * rows (G5).
+	 *
+	 * @param type an entity class
+	 * @return the reason, or null when its source has them or the gateway doesn't say it
+	 */
+	public String lockless(Class<?> type) {
+		io.github.lambdaorm.gateway.jpa.core.domain.EntityType t = type == null ? null : model.get(type);
+		io.github.lambdaorm.gateway.jpa.core.domain.SourceCapabilities c = t == null ? null : factory.capabilities(t.name());
+		if (c == null || c.locks()) return null;
+		return t.name() + " is on " + c.where() + ": it has no pessimistic locks";
 	}
 
 	/**
@@ -1518,9 +1850,48 @@ public final class Session {
 		return slice;
 	}
 
+	/** While the inserts of a commit are written: the keys each entity is inserted without (a cycle) */
+	private final Map<Managed, Set<String>> deferredKeys = new IdentityHashMap<>();
+
+	/**
+	 * The update of the key of a relation to one deferred (a cycle of keys): by the id of the entity, only that key
+	 */
+	private Op deferredOp(PersistenceContext.Deferred d) {
+		Managed m = d.entity();
+		Relation r = d.relation();
+		ObjectNode data = Values.object();
+		Map<String, PersistenceContext.Reference> references = new LinkedHashMap<>();
+		List<String> sets = new ArrayList<>();
+		List<String> filter = new ArrayList<>();
+		String entity = m.type.name();
+		for (int i = 0; i < r.from().size(); i++) {
+			String from = r.from().get(i);
+			PersistenceContext.set(data, references, from, context.linkValue(d.target().entity, r.to().get(i), d.target().type));
+			sets.add(from + ": " + from);
+			for (EntityType.Part part : m.type.parts()) {
+				if (part.properties().contains(from)) entity = part.entity();
+			}
+		}
+		List<Attribute> ids = m.type.ids();
+		for (int k = 0; k < ids.size(); k++) {
+			PersistenceContext.set(data, references, "k" + k, context.linkValue(m.entity, ids.get(k).name(), m.type));
+			filter.add("p." + ids.get(k).name() + " == k" + k);
+		}
+		return new Op(entity + ".update(p => {" + String.join(", ", sets) + "}).filter(p => " + String.join(" && ", filter) + ")", data, references,
+			null, null);
+	}
+
 	private Op entityOp(Managed m, String action, Map<Managed, Map<String, Object>> parents) {
 		PersistenceContext.Written w = context.written(m, parents);
 		ObjectNode row = w.data();
+		// the keys of relations deferred (a cycle): written by an update after the inserts
+		Set<String> later = "insert".equals(action) ? deferredKeys.get(m) : null;
+		if (later != null) {
+			later.forEach(row::remove);
+			later.forEach(w.references()::remove);
+		}
+		// the properties of its secondary tables are written in their entities
+		for (EntityType.Secondary secondary : m.type.secondaries()) secondary.properties().forEach(row::remove);
 		if (m.state == State.NEW) {
 			List<String> nulls = new ArrayList<>();
 			row.fields().forEachRemaining(e -> {
@@ -1528,7 +1899,57 @@ public final class Session {
 			});
 			nulls.forEach(row::remove);
 		}
-		return new Op(m.type.name() + "." + action + "()", row, w.references(), m, null);
+		return new Op(m.type.name() + "." + action + insertArgs(m.type, action, row, w.references()), row, w.references(), m, null);
+	}
+
+	/**
+	 * The arguments of a write: none, or for the insert of a class that assigns a property autoIncrement in the domain,
+	 * the properties it writes ({@code ({id: id, name: name})}): an insert of λORM without them leaves that one out
+	 */
+	private static String insertArgs(EntityType type, String action, ObjectNode row, Map<String, PersistenceContext.Reference> references) {
+		if (!"insert".equals(action) || type.assigned().isEmpty()) return "()";
+		Set<String> names = new LinkedHashSet<>();
+		row.fieldNames().forEachRemaining(names::add);
+		names.addAll(references.keySet());
+		return "({" + String.join(", ", names.stream().map(n -> n + ": " + n).toList()) + "})";
+	}
+
+	/**
+	 * The writes of the secondary tables of an entity ({@code @SecondaryTable}): a row in each one with a value, after
+	 * the insert of the entity (with its key); when one changes, its row deleted and inserted again (it may have none);
+	 * deleted before the entity. Not checked: a row of none of its values may not be there.
+	 */
+	private List<Op> secondaryOps(Managed m, String action, Map<Managed, Map<String, Object>> parents) {
+		List<Op> ops = new ArrayList<>();
+		if (m.type.secondaries().isEmpty()) return ops;
+		ObjectNode data = "delete".equals(action) ? Values.object() : context.written(m, parents).data();
+		for (EntityType.Secondary secondary : m.type.secondaries()) {
+			ObjectNode values = slice(data, secondary.properties());
+			if ("update".equals(action) && values.equals(slice(m.snapshot, secondary.properties()))) continue;
+			if (!"insert".equals(action)) {
+				ObjectNode key = Values.object();
+				List<String> filter = new ArrayList<>();
+				for (int k = 0; k < secondary.keys().size(); k++) {
+					Object v = context.linkValue(m.entity, secondary.ownerKeys().get(k), m.type);
+					key.set("k" + k, v instanceof JsonNode n ? n : com.fasterxml.jackson.databind.node.NullNode.getInstance());
+					filter.add("p." + secondary.keys().get(k) + " == k" + k);
+				}
+				ops.add(new Op(secondary.entity() + ".delete().filter(p => " + String.join(" && ", filter) + ")", key, Map.of(), null, null));
+			}
+			if ("delete".equals(action)) continue;
+			List<String> nulls = new ArrayList<>();
+			values.fields().forEachRemaining(e -> {
+				if (e.getValue().isNull()) nulls.add(e.getKey());
+			});
+			nulls.forEach(values::remove);
+			if (values.isEmpty()) continue;
+			Map<String, PersistenceContext.Reference> references = new LinkedHashMap<>();
+			for (int k = 0; k < secondary.keys().size(); k++) {
+				PersistenceContext.set(values, references, secondary.keys().get(k), context.linkValue(m.entity, secondary.ownerKeys().get(k), m.type));
+			}
+			ops.add(new Op(secondary.entity() + ".insert()", values, references, null, null));
+		}
+		return ops;
 	}
 
 	/**
@@ -1617,6 +2038,16 @@ public final class Session {
 	public void close() {
 		check();
 		open = false;
+		// with a transaction active, the context stays managed until it ends (§7.9.1)
+		if (active) {
+			closing = true;
+			return;
+		}
+		closed();
+	}
+
+	private void closed() {
+		closing = false;
 		context.clear();
 		factory.closed(this);
 	}

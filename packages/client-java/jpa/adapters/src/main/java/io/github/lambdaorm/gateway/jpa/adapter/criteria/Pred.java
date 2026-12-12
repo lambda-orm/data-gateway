@@ -35,6 +35,8 @@ final class Pred extends Node<Boolean> implements Predicate {
 	/** An expression of Boolean as a predicate */
 	static Pred of(Expression<Boolean> e) {
 		if (e instanceof Pred p) return p;
+		// a predicate of its own (x IN (…)): as it writes itself; another boolean expression, compared with TRUE
+		if (e instanceof Predicate && e instanceof Node<?>) return of(r -> jpql(e, r));
 		return of(r -> jpql(e, r) + " = TRUE");
 	}
 

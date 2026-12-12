@@ -241,13 +241,13 @@ public class QueryNode<T> implements CriteriaQuery<T> {
 
 	@Override
 	public <U> Subquery<U> subquery(Class<U> type) {
-		throw new UnsupportedOperationException("subqueries are not there yet: λORM has none (L1 of the analysis)");
+		return new SubqueryNode<>(metamodel, type, this);
 	}
 
 	/**
 	 * @param <U> the class
 	 * @param type an entity type (3.2)
-	 * @return never
+	 * @return a subquery of this query
 	 */
 	public <U> Subquery<U> subquery(EntityType<U> type) {
 		return subquery(type.getJavaType());

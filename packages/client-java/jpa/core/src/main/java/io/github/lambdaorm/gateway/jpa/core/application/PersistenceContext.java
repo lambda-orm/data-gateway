@@ -114,7 +114,46 @@ final class PersistenceContext {
 		if (key != null) byKey.put(new Key(m.type.root(), key), m);
 	}
 
+	/**
+	 * the entities that were managed (read or written) and are not any more: detached; by identity (an entity's
+	 * equals and hashCode are its own, they may fail on its fields) and weakly, as JPA forgets them
+	 */
+	private final Set<Identity> detached = new HashSet<>();
+	private final java.lang.ref.ReferenceQueue<Object> gone = new java.lang.ref.ReferenceQueue<>();
+
+	/** a weak reference compared by the identity of what it refers to */
+	private static final class Identity extends java.lang.ref.WeakReference<Object> {
+		private final int hash;
+
+		Identity(Object entity, java.lang.ref.ReferenceQueue<Object> queue) {
+			super(entity, queue);
+			this.hash = System.identityHashCode(entity);
+		}
+
+		@Override
+		public int hashCode() {
+			return hash;
+		}
+
+		@Override
+		public boolean equals(Object other) {
+			if (this == other) return true;
+			return other instanceof Identity i && hash == i.hash && get() != null && get() == i.get();
+		}
+	}
+
+	private synchronized void detach(Object entity) {
+		for (java.lang.ref.Reference<?> r; (r = gone.poll()) != null;) detached.remove(r);
+		detached.add(new Identity(entity, gone));
+	}
+
+	/** @return whether an entity not managed was managed once (detached), not a new one */
+	synchronized boolean detached(Object entity) {
+		return detached.contains(new Identity(entity, null));
+	}
+
 	void evict(Managed m) {
+		if (m.state != State.NEW) detach(m.entity);
 		byEntity.remove(m.entity);
 		order.remove(m);
 		ArrayNode key = m.key();
@@ -122,6 +161,7 @@ final class PersistenceContext {
 	}
 
 	void clear() {
+		for (Managed m : order) if (m.state != State.NEW) detach(m.entity);
 		byEntity.clear();
 		byKey.clear();
 		order.clear();
@@ -164,7 +204,7 @@ final class PersistenceContext {
 		Map<String, Reference> references = new LinkedHashMap<>();
 		for (Attribute a : m.type.attributes()) data.set(a.name(), a.json(m.entity));
 		for (Relation r : m.type.relations()) {
-			if (r.many()) continue;
+			if (r.many() || r.mappedOne()) continue;
 			Object target = r.get(m.entity);
 			for (int i = 0; i < r.from().size(); i++) {
 				String from = r.from().get(i);
@@ -198,8 +238,15 @@ final class PersistenceContext {
 		for (Managed p : order) {
 			if (p.state == State.REMOVED) continue;
 			for (Relation r : p.type.relations()) {
-				if (!r.many() || r.link() != null || !r.ofEntities()) continue;
+				if (!r.holdsChildren()) continue;
 				int position = 0;
+				// a Map by a column of keys of its own (@MapKeyColumn): the key of each child goes to its row
+				Map<Object, Object> keysOf = new IdentityHashMap<>();
+				if (r.mapKeyColumn() != null && r.get(p.entity) instanceof Map<?, ?> map) {
+					for (Map.Entry<?, ?> entry : map.entrySet()) {
+						if (entry.getValue() != null) keysOf.put(entry.getValue(), entry.getKey());
+					}
+				}
 				for (Object child : r.targets(p.entity)) {
 					Managed c = of(child);
 					if (c == null) continue;
@@ -207,6 +254,7 @@ final class PersistenceContext {
 					for (int i = 0; i < r.from().size(); i++) keys.put(r.to().get(i), valueOf(p.entity, r.from().get(i), p.type));
 					// its position in the list (@OrderColumn)
 					if (r.orderColumn() != null) keys.put(r.orderColumn(), com.fasterxml.jackson.databind.node.IntNode.valueOf(position));
+					if (r.writesMapKey(c.state == State.NEW)) keys.put(r.mapKeyColumn(), Values.toJson(keysOf.get(child), false));
 					position++;
 				}
 			}
@@ -304,45 +352,158 @@ final class PersistenceContext {
 	}
 
 	/**
+	 * A relation to one an entity is inserted without, to break a cycle of keys between new entities (A keeps the key
+	 * of B, B the one of A): its key is written by an update after the inserts, as JPA providers do.
+	 *
+	 * @param entity the entity
+	 * @param relation its relation to one
+	 * @param target the entity of the relation
+	 */
+	record Deferred(Managed entity, Relation relation, Managed target) {
+	}
+
+	/**
 	 * The entities in the order they can be written: one that keeps the key of another (a relation to one, or a
-	 * collection of the other) after it. Reversed, the order to delete them.
+	 * collection of the other) after it. Reversed, the order to delete them. A cycle is an error.
 	 */
 	List<Managed> sorted(Collection<Managed> entities) {
+		return sorted(entities, null);
+	}
+
+	/**
+	 * The entities in the order they can be written; a cycle is broken at a relation to one whose key is not the id of
+	 * its entity, which is then deferred.
+	 *
+	 * @param entities the entities
+	 * @param deferred where the relations deferred go; null: a cycle is an error
+	 * @return them in order
+	 */
+	List<Managed> sorted(Collection<Managed> entities, List<Deferred> deferred) {
 		Set<Managed> set = Collections.newSetFromMap(new IdentityHashMap<>());
 		set.addAll(entities);
-		Map<Managed, Set<Managed>> before = new IdentityHashMap<>();
+		// for each entity, those it is written after, and the relations to one that say so (null: a collection)
+		Map<Managed, Map<Managed, List<Relation>>> before = new IdentityHashMap<>();
 		for (Managed m : entities) {
-			Set<Managed> deps = Collections.newSetFromMap(new IdentityHashMap<>());
+			Map<Managed, List<Relation>> deps = new IdentityHashMap<>();
 			for (Relation r : m.type.relations()) {
-				if (r.many()) continue;
+				if (r.many() || r.mappedOne()) continue;
 				Managed t = of(r.get(m.entity));
-				if (t != null && t != m && set.contains(t)) deps.add(t);
+				if (t != null && t != m && set.contains(t)) deps.computeIfAbsent(t, k -> new ArrayList<>()).add(r);
 			}
 			before.put(m, deps);
 		}
 		for (Managed p : entities) {
 			for (Relation r : p.type.relations()) {
-				if (!r.many() || r.link() != null || !r.ofEntities()) continue;
+				if (!r.holdsChildren()) continue;
 				for (Object child : r.targets(p.entity)) {
 					Managed c = of(child);
-					if (c != null && c != p && set.contains(c)) before.get(c).add(p);
+					if (c != null && c != p && set.contains(c)) before.get(c).computeIfAbsent(p, k -> new ArrayList<>()).add(null);
 				}
 			}
 		}
-		List<Managed> sorted = new ArrayList<>();
-		Set<Managed> done = Collections.newSetFromMap(new IdentityHashMap<>());
-		Set<Managed> visiting = Collections.newSetFromMap(new IdentityHashMap<>());
-		for (Managed m : entities) visit(m, before, done, visiting, sorted);
-		return sorted;
+		while (true) {
+			List<Managed> sorted = new ArrayList<>();
+			Set<Managed> done = Collections.newSetFromMap(new IdentityHashMap<>());
+			List<Managed> path = new ArrayList<>();
+			try {
+				for (Managed m : entities) visit(m, before, done, path, sorted);
+				return grouped(sorted, before);
+			} catch (Cycle cycle) {
+				if (deferred == null || !breakCycle(cycle.path, before, deferred)) {
+					throw new PersistenceError(PersistenceError.Kind.STATE, "the entities " + cycle.path.get(0).type
+						+ " reference each other in a cycle: they can't be written in one order");
+				}
+			}
+		}
 	}
 
-	private static void visit(Managed m, Map<Managed, Set<Managed>> before, Set<Managed> done, Set<Managed> visiting, List<Managed> sorted) {
-		if (done.contains(m)) return;
-		if (!visiting.add(m)) {
-			throw new PersistenceError(PersistenceError.Kind.STATE, "the entities " + m.type + " reference each other in a cycle: they can't be written in one order");
+	/**
+	 * The same order, with the entities of a class together as far as their dependencies let (as Hibernate's
+	 * {@code order_inserts}): the writes in a row of a class go in one statement of the script (a bulkInsert, a delete by
+	 * their keys), not one per entity. Each entity still goes after those it depends on: among the ready ones, the next
+	 * is of the class of the last one while there is one, else the first ready one in the given order.
+	 *
+	 * @param sorted the entities in an order they can be written
+	 * @param before for each entity, those it is written after
+	 * @return them grouped by class
+	 */
+	static List<Managed> grouped(List<Managed> sorted, Map<Managed, Map<Managed, List<Relation>>> before) {
+		if (sorted.size() < 3) return sorted;
+		Map<Managed, Integer> rank = new IdentityHashMap<>();
+		Map<Managed, Integer> pending = new IdentityHashMap<>();
+		Map<Managed, List<Managed>> after = new IdentityHashMap<>();
+		for (int i = 0; i < sorted.size(); i++) {
+			Managed m = sorted.get(i);
+			rank.put(m, i);
+			Map<Managed, List<Relation>> deps = before.get(m);
+			pending.put(m, deps == null ? 0 : deps.size());
+			if (deps != null) for (Managed d : deps.keySet()) after.computeIfAbsent(d, k -> new ArrayList<>()).add(m);
 		}
-		for (Managed d : before.get(m)) visit(d, before, done, visiting, sorted);
-		visiting.remove(m);
+		Map<Object, java.util.ArrayDeque<Managed>> ready = new java.util.LinkedHashMap<>();
+		for (Managed m : sorted) if (pending.get(m) == 0) ready.computeIfAbsent(m.type, k -> new java.util.ArrayDeque<>()).add(m);
+		List<Managed> out = new ArrayList<>(sorted.size());
+		Object type = null;
+		while (out.size() < sorted.size()) {
+			java.util.ArrayDeque<Managed> queue = type == null ? null : ready.get(type);
+			if (queue == null || queue.isEmpty()) {
+				queue = null;
+				for (Map.Entry<Object, java.util.ArrayDeque<Managed>> e : ready.entrySet()) {
+					if (e.getValue().isEmpty()) continue;
+					if (queue == null || rank.get(e.getValue().peek()) < rank.get(queue.peek())) {
+						queue = e.getValue();
+						type = e.getKey();
+					}
+				}
+				// a dependency outside the given entities: the given order as it was
+				if (queue == null) return sorted;
+			}
+			Managed m = queue.poll();
+			out.add(m);
+			for (Managed a : after.getOrDefault(m, List.of())) {
+				if (pending.merge(a, -1, Integer::sum) == 0) ready.computeIfAbsent(a.type, k -> new java.util.ArrayDeque<>()).add(a);
+			}
+		}
+		return out;
+	}
+
+	/** Breaks a cycle at a relation to one (A after B because A keeps the key of B) whose key is not the id of A */
+	private static boolean breakCycle(List<Managed> cycle, Map<Managed, Map<Managed, List<Relation>>> before, List<Deferred> deferred) {
+		for (int i = 0; i < cycle.size(); i++) {
+			Managed a = cycle.get(i);
+			Managed b = cycle.get((i + 1) % cycle.size());
+			List<Relation> relations = before.get(a).get(b);
+			if (relations == null || relations.contains(null)) continue;
+			boolean ofId = false;
+			for (Relation r : relations) {
+				for (Attribute id : a.type.ids()) ofId |= r.from().contains(id.name());
+			}
+			if (ofId) continue;
+			before.get(a).remove(b);
+			for (Relation r : relations) deferred.add(new Deferred(a, r, b));
+			return true;
+		}
+		return false;
+	}
+
+	/** A cycle found: the entities on the way, each one written after the next (and the last after the first) */
+	private static final class Cycle extends RuntimeException {
+		private static final long serialVersionUID = 1L;
+		final transient List<Managed> path;
+
+		Cycle(List<Managed> path) {
+			super(null, null, false, false);
+			this.path = path;
+		}
+	}
+
+	private static void visit(Managed m, Map<Managed, Map<Managed, List<Relation>>> before, Set<Managed> done, List<Managed> path,
+		List<Managed> sorted) {
+		if (done.contains(m)) return;
+		int at = path.indexOf(m);
+		if (at >= 0) throw new Cycle(new ArrayList<>(path.subList(at, path.size())));
+		path.add(m);
+		for (Managed d : before.get(m).keySet()) visit(d, before, done, path, sorted);
+		path.remove(path.size() - 1);
 		done.add(m);
 		sorted.add(m);
 	}

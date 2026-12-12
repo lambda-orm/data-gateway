@@ -31,7 +31,22 @@ public final class NamedQueryRegistry {
 	public record Named(String name, String query, Map<String, Object> hints, LockModeType lockMode, Class<?> resultClass) {
 	}
 
+	/**
+	 * A named call of a procedure ({@code @NamedStoredProcedureQuery}, P14).
+	 *
+	 * @param name its name
+	 * @param procedure the name of the procedure in the domain of λORM
+	 * @param parameters its parameters, in order
+	 * @param resultClass the class of the entities of its rows, or null
+	 * @param hints its hints
+	 * @param unsupported what of it is not supported (its use fails, not the unit), or null
+	 */
+	public record NamedProcedure(String name, String procedure, List<jakarta.persistence.StoredProcedureParameter> parameters, Class<?> resultClass,
+		Map<String, Object> hints, String unsupported) {
+	}
+
 	private final Map<String, Named> byName = new ConcurrentHashMap<>();
+	private final Map<String, NamedProcedure> procedures = new ConcurrentHashMap<>();
 	private final Map<String, GraphNode<?>> graphs = new ConcurrentHashMap<>();
 
 	/**
@@ -62,6 +77,25 @@ public final class NamedQueryRegistry {
 			}
 		}
 		for (Class<?> c : classes) graphs(c, problems);
+		for (Class<?> c : classes) {
+			List<jakarta.persistence.NamedStoredProcedureQuery> all = new ArrayList<>();
+			if (c.isAnnotationPresent(jakarta.persistence.NamedStoredProcedureQuery.class)) all.add(c.getAnnotation(jakarta.persistence.NamedStoredProcedureQuery.class));
+			if (c.isAnnotationPresent(jakarta.persistence.NamedStoredProcedureQueries.class)) {
+				all.addAll(List.of(c.getAnnotation(jakarta.persistence.NamedStoredProcedureQueries.class).value()));
+			}
+			for (jakarta.persistence.NamedStoredProcedureQuery q : all) {
+				if (procedures.containsKey(q.name())) {
+					problems.add(c.getName() + ": @NamedStoredProcedureQuery " + q.name() + " twice");
+					continue;
+				}
+				// resultSetMappings (@SqlResultSetMapping) are not supported: its use fails, not the unit
+				String unsupported = q.resultSetMappings().length > 0 ? "@NamedStoredProcedureQuery " + q.name() + ": resultSetMappings are not supported (resultClasses are)" : null;
+				Map<String, Object> hints = new LinkedHashMap<>();
+				for (QueryHint h : q.hints()) hints.put(h.name(), h.value());
+				Class<?> result = q.resultClasses().length > 0 ? q.resultClasses()[0] : null;
+				procedures.put(q.name(), new NamedProcedure(q.name(), q.procedureName(), List.of(q.parameters()), result, Map.copyOf(hints), unsupported));
+			}
+		}
 		if (!problems.isEmpty()) throw new PersistenceError(PersistenceError.Kind.MODEL, "the named queries:\n  " + String.join("\n  ", problems));
 	}
 
@@ -184,5 +218,37 @@ public final class NamedQueryRegistry {
 	 */
 	public void addGraph(String name, GraphNode<?> graph) {
 		graphs.put(name, graph.copy());
+	}
+
+	/**
+	 * @param name the name of a {@code @NamedStoredProcedureQuery}
+	 * @return it, or null
+	 */
+	public NamedProcedure procedure(String name) {
+		return procedures.get(name);
+	}
+
+	/**
+	 * The named queries of the orm.xml of the unit (P12): planned now; one of the name of an annotated one takes its place.
+	 *
+	 * @param xml the orm.xml, or null
+	 * @param sessions the factory of sessions: it plans them
+	 * @return this
+	 */
+	NamedQueryRegistry xml(OrmXml xml, SessionFactory sessions) {
+		if (xml == null) return this;
+		List<String> problems = new ArrayList<>();
+		for (OrmXml.Query q : xml.queries) {
+			try {
+				sessions.plan(q.query());
+			} catch (PersistenceError e) {
+				problems.add("orm.xml: named-query " + q.name() + ": " + e.getMessage());
+				continue;
+			}
+			LockModeType lock = q.lockMode() == null || q.lockMode().isBlank() ? null : LockModeType.valueOf(q.lockMode().trim());
+			byName.put(q.name(), new Named(q.name(), q.query(), Map.copyOf(q.hints()), lock == LockModeType.NONE ? null : lock, null));
+		}
+		if (!problems.isEmpty()) throw new PersistenceError(PersistenceError.Kind.MODEL, "the named queries:\n  " + String.join("\n  ", problems));
+		return this;
 	}
 }

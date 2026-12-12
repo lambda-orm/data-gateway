@@ -84,6 +84,7 @@ func (r *restTransport) call(ctx context.Context, operation string, a args) (jso
 		Code        any          `json:"code"`
 		Message     string       `json:"message"`
 		Suggestions []Suggestion `json:"suggestions"`
+		Fault
 	}
 	_ = json.Unmarshal(trimmed, &payload)
 	message := payload.Message
@@ -93,5 +94,5 @@ func (r *restTransport) call(ctx context.Context, operation string, a args) (jso
 	if message == "" {
 		message = http.StatusText(response.StatusCode)
 	}
-	return nil, gatewayError(TransportHTTP, answer{status: response.StatusCode, name: payload.Error, dbCode: payload.Code, message: message, suggestions: payload.Suggestions})
+	return nil, gatewayError(TransportHTTP, answer{status: response.StatusCode, name: payload.Error, dbCode: payload.Code, message: message, suggestions: payload.Suggestions, fault: payload.Fault})
 }

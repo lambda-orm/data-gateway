@@ -182,6 +182,40 @@ pub fn parse_query(query: &str) -> BTreeMap<String, String> {
         .collect()
 }
 
+/// The span of a request (G9): under its `traceparent`, or a new trace; it is in the log lines of the request, it is
+/// answered in `traceresponse`, and with `logger.level: debug` each request is a line with its status and time
+pub async fn traced(request: axum::extract::Request, next: axum::middleware::Next) -> Response {
+    let trace =
+        crate::domain::trace::TraceContext::under(request.headers().get("traceparent").and_then(|v| v.to_str().ok()));
+    let header = HeaderValue::from_str(&trace.header()).ok();
+    let line =
+        crate::infrastructure::log::debugging().then(|| format!("{} {}", request.method(), request.uri().path()));
+    let started = std::time::Instant::now();
+    let mut response = crate::infrastructure::log::TRACE
+        .scope(trace.clone(), async move {
+            let response = next.run(request).await;
+            if let Some(line) = line {
+                crate::infrastructure::log::debug(&format!(
+                    "{line} {} {} ms",
+                    response.status().as_u16(),
+                    started.elapsed().as_millis()
+                ));
+            }
+            response
+        })
+        .await;
+    if let Some(header) = header {
+        response.headers_mut().insert("traceresponse", header);
+    }
+    response
+}
+
+/// The `traceparent` of a JSON-RPC message, in `params._meta` (as MCP carries it): its span is under it, not under
+/// the one of the connection
+pub fn meta_traceparent(message: &Value) -> Option<&str> {
+    message.pointer("/params/_meta/traceparent").and_then(Value::as_str)
+}
+
 /// A JSON answer: indented with ?format=beautiful
 pub fn json_response(status: u16, body: &Value, beautiful: bool) -> Response {
     let bytes = if beautiful {

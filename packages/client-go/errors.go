@@ -58,7 +58,14 @@ type Error struct {
 	// Status is the HTTP status the gateway answers it with (also on WebSocket and MCP); 0 when there is none
 	Status int
 	// DBCode is the code of the database, for an error of the database (Postgres 23505, MySQL ER_DUP_ENTRY, …)
-	DBCode  string
+	DBCode string
+	// Category is what kind of failure of the database it is, the same for every dialect (gateway ≥ 9.6): unique,
+	// foreign_key, not_null, check, lock_timeout, deadlock, serialization, query_timeout; "" when it is not one
+	Category string
+	// Entity is the entity of the sentence that failed in the database; "" when there is none
+	Entity string
+	// Action is what the sentence that failed did: insert, update, delete, select; "" when there is none
+	Action  string
 	Message string
 	// Suggestions: the names of the query that don't exist, with the closest ones
 	Suggestions []Suggestion
@@ -136,6 +143,13 @@ func CodeOf(status int, dbCode string) ErrorCode {
 	return CodeInternal
 }
 
+// Fault is the category, entity and action of a failure of the database, as the body (or the data) of an error has them
+type Fault struct {
+	Category string `json:"category"`
+	Entity   string `json:"entity"`
+	Action   string `json:"action"`
+}
+
 // answer is an error as the gateway answered it, on any transport
 type answer struct {
 	status      int
@@ -143,6 +157,7 @@ type answer struct {
 	dbCode      any
 	message     string
 	suggestions []Suggestion
+	fault       Fault
 }
 
 func gatewayError(transport Transport, a answer) *Error {
@@ -160,7 +175,15 @@ func gatewayError(transport Transport, a answer) *Error {
 	if len(a.suggestions) > 0 {
 		suggestions = a.suggestions
 	}
-	return &Error{Code: CodeOf(a.status, dbCode), Name: a.name, Status: a.status, DBCode: dbCode, Message: a.message, Suggestions: suggestions, Transport: transport}
+	code := CodeOf(a.status, dbCode)
+	// the category of the gateway says it; the codes of the database are the fallback
+	if a.status == 409 && a.fault.Category == "unique" {
+		code = CodeUnique
+	} else if a.status == 409 && a.fault.Category == "foreign_key" {
+		code = CodeForeignKey
+	}
+	return &Error{Code: code, Name: a.name, Status: a.status, DBCode: dbCode, Category: a.fault.Category, Entity: a.fault.Entity, Action: a.fault.Action,
+		Message: a.message, Suggestions: suggestions, Transport: transport}
 }
 
 func transportError(transport Transport, message string, cause error) *Error {

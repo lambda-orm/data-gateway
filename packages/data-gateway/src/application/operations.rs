@@ -7,6 +7,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use lambdaorm::{Orm, QueryOptions, ScriptOptions};
+use lambdaorm_base::domain::model::{SentenceAction, SentenceCategory, SentenceInfo};
 use lambdaorm_base::{EntityAccess, SentenceType, ViewAccess};
 use serde_json::{Map, Value, json};
 use tokio::sync::mpsc;
@@ -14,6 +15,7 @@ use tokio::sync::mpsc;
 use super::domain_text;
 use super::schemas::{ServedSchema, now_iso};
 use crate::domain::auth::{Principal, choose_grant, choose_stage, is_owner, stages_of, with_implied};
+use crate::domain::capabilities;
 use crate::domain::error::{GatewayError, GatewayResult};
 
 /// Who asks and through which transport
@@ -385,6 +387,32 @@ impl ServedSchema {
         Ok(receiver)
     }
 
+    /// Calls a procedure or a function of a database the schema declares (G3, L10 of λORM), in the source its stage
+    /// says: `{ parameters: { name: value } | [values], options: { stage, view } }` → `{ out, outList, rows, value }`;
+    /// needs call
+    pub async fn call(&self, ctx: &Ctx, name: &str, body: &Value) -> GatewayResult<Value> {
+        let r = self.resolve(ctx, body.get("options"))?;
+        r.require(ctx, "call")?;
+        let parameters = body
+            .get("parameters")
+            .cloned()
+            .unwrap_or(Value::Object(serde_json::Map::new()));
+        if !parameters.is_object() && !parameters.is_array() {
+            return Err(GatewayError::bad_request(
+                "parameters is an object ({ name: value }) or a list (in the order the schema declares them)",
+            ));
+        }
+        self.timed(async {
+            let called = r.orm.call(name, &parameters, &r.options).await?;
+            let mut out = json!({ "out": called.out, "outList": called.out_list, "rows": called.rows });
+            if let Some(value) = called.value {
+                out["value"] = value;
+            }
+            Ok(out)
+        })
+        .await
+    }
+
     /// A 3xpr script with access to orm: needs script, and scripts.enabled
     pub async fn script(&self, ctx: &Ctx, body: &Value) -> GatewayResult<Value> {
         let scripts = &self.settings.scripts;
@@ -415,6 +443,163 @@ impl ServedSchema {
             json_of(&result)
         })
         .await
+    }
+
+    // ─── interactive transactions (G1) ──────────────────────────────────────────────────────────────────────────
+
+    /// Begins an interactive transaction in the stage and view of `body` (as the options of a query): needs
+    /// `transactions.enabled` and the action `transaction`; `{ id, expiresAt }`
+    pub async fn begin(&self, ctx: &Ctx, body: &Value) -> GatewayResult<Value> {
+        let config = &self.settings.transactions;
+        if !config.enabled {
+            return Err(GatewayError::forbidden(
+                "interactive transactions are disabled in this gateway (transactions.enabled)",
+            ));
+        }
+        let r = self.resolve(ctx, Some(body.get("options").unwrap_or(body)))?;
+        r.require(ctx, "transaction")?;
+        let owner = ctx.principal.name.clone();
+        let (total, mine) = self.transactions.counts(&owner);
+        if total >= config.max_total || mine >= config.max_per_credential {
+            return Err(GatewayError::new(
+                429,
+                "TooManyTransactionsError",
+                format!(
+                    "too many interactive transactions open (transactions.maxTotal {}, maxPerCredential {})",
+                    config.max_total, config.max_per_credential
+                ),
+            ));
+        }
+        let id = uuid::Uuid::new_v4().to_string();
+        let tx = r.orm.begin_owned(&r.options);
+        let open = Arc::new(super::transactions::OpenTransaction::new(
+            id.clone(),
+            tx,
+            owner,
+            r.scope.stage.clone(),
+            r.scope.view.clone(),
+        ));
+        self.transactions.insert(open);
+        let idle = Duration::from_millis(config.idle_timeout_ms);
+        let life = Duration::from_millis(config.max_lifetime_ms);
+        self.transactions.sweep(idle, life);
+        let expires = std::time::SystemTime::now() + life;
+        let expires_ms = expires
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| i64::try_from(d.as_millis()).unwrap_or(i64::MAX))
+            .unwrap_or_default();
+        Ok(
+            json!({ "id": id, "stage": r.scope.stage, "view": r.scope.view, "expiresAt": super::schemas::iso_of_ms(expires_ms) }),
+        )
+    }
+
+    /// An open transaction of who calls (for another credential it doesn't exist); with options, of its stage and view
+    fn transaction_of(
+        &self,
+        ctx: &Ctx,
+        id: &str,
+        body: Option<&Value>,
+    ) -> GatewayResult<Arc<super::transactions::OpenTransaction>> {
+        let open = self
+            .transactions
+            .get(id)
+            .filter(|t| t.owner == ctx.principal.name)
+            .ok_or_else(|| {
+                GatewayError::not_found(format!(
+                    "transaction {id} not found (it ended, expired or is not yours)"
+                ))
+            })?;
+        if let Some(options) = body.and_then(|b| b.get("options")) {
+            for (key, fixed) in [("stage", &open.stage), ("view", &open.view)] {
+                if let Some(other) = options.get(key).and_then(Value::as_str)
+                    && other != fixed
+                {
+                    return Err(GatewayError::bad_request(format!(
+                        "the transaction {id} is in the {key} {fixed}, not {other}: its stage and view are those of its begin"
+                    )));
+                }
+            }
+        }
+        open.touch();
+        Ok(open)
+    }
+
+    /// A query in an open transaction: one at a time (a second one meanwhile, 409)
+    pub async fn execute_in(&self, ctx: &Ctx, id: &str, body: &Value) -> GatewayResult<Value> {
+        let open = self.transaction_of(ctx, id, Some(body))?;
+        let _busy = open.busy.try_lock().map_err(|_| {
+            GatewayError::new(
+                409,
+                "TransactionBusyError",
+                format!("the transaction {id} is running another statement"),
+            )
+        })?;
+        let query = required_text(body, "query")?;
+        let data = to_h3(body.get("data"))?;
+        let result = self
+            .timed(async { Ok(Box::pin(open.tx.execute(query, data, None)).await?) })
+            .await?;
+        open.touch();
+        json_of(&result)
+    }
+
+    /// A script in an open transaction: it needs scripts.enabled and the action script too
+    pub async fn script_in(&self, ctx: &Ctx, id: &str, body: &Value) -> GatewayResult<Value> {
+        let scripts = &self.settings.scripts;
+        if !scripts.enabled {
+            return Err(GatewayError::forbidden(
+                "scripts are disabled in this gateway (scripts.enabled)",
+            ));
+        }
+        let open = self.transaction_of(ctx, id, Some(body))?;
+        let script = required_text(body, "script")?;
+        if script.len() > scripts.max_length {
+            return Err(GatewayError::new(
+                413,
+                "PayloadTooLargeError",
+                format!("the script is longer than scripts.maxLength ({})", scripts.max_length),
+            ));
+        }
+        let r = self.resolve(ctx, Some(&json!({ "stage": open.stage, "view": open.view })))?;
+        r.require(ctx, "script")?;
+        let _busy = open.busy.try_lock().map_err(|_| {
+            GatewayError::new(
+                409,
+                "TransactionBusyError",
+                format!("the transaction {id} is running another statement"),
+            )
+        })?;
+        let data = to_h3(body.get("data"))?;
+        let options = ScriptOptions {
+            query: open.tx.options().clone(),
+            timeout: Some(scripts.timeout_ms),
+            max_iterations: Some(scripts.max_iterations),
+            rollback: None,
+        };
+        let result = Box::pin(open.tx.execute_script(script, data, &options)).await?;
+        open.touch();
+        json_of(&result)
+    }
+
+    /// Confirms an open transaction (it ends: also when the commit fails, then rolled back)
+    pub async fn commit(&self, ctx: &Ctx, id: &str) -> GatewayResult<Value> {
+        let open = self.transaction_of(ctx, id, None)?;
+        self.transactions.remove(id);
+        let _busy = open.busy.lock().await;
+        if let Err(error) = open.tx.commit().await {
+            let _ = open.tx.rollback().await;
+            return Err(error.into());
+        }
+        Ok(json!({ "id": id, "committed": true }))
+    }
+
+    /// Rolls back an open transaction (it ends)
+    pub async fn rollback(&self, ctx: &Ctx, id: &str) -> GatewayResult<Value> {
+        let open = self.transaction_of(ctx, id, None)?;
+        self.transactions.remove(id);
+        let _busy = open.busy.lock().await;
+        open.tx.rollback().await?;
+        Ok(json!({ "id": id, "rolledBack": true }))
     }
 
     /// The queries of the projects who calls can use
@@ -584,16 +769,61 @@ impl ServedSchema {
             .ok_or_else(|| GatewayError::not_found(format!("entity {name} not found")))
     }
 
+    /// The sources: their name, dialect and the mapping of their entities (what a client maps its classes by, as the
+    /// provider of JPA does with `/mappings/{mapping}/{entity}`), what their engine can do (G5) and the entities the
+    /// stage of who calls reads from each; never their connection
     pub fn sources(&self, ctx: &Ctx) -> GatewayResult<Value> {
         let r = self.read(ctx)?;
-        let sources: Vec<Value> = r
-            .orm
-            .state()
+        let state = r.orm.state();
+        let model = state.model();
+        let names = self.entity_names(ctx)?;
+        let mut read_from: BTreeMap<String, Vec<String>> = BTreeMap::new();
+        for entity in names {
+            let info = SentenceInfo {
+                entity: entity.clone(),
+                action: SentenceAction::Select,
+                category: SentenceCategory::Select,
+                kind: SentenceType::Dql,
+                read: true,
+                write: false,
+                ddl: false,
+                dml: false,
+            };
+            if let Ok(source) = state.get_source(&info, Some(&r.scope.stage)) {
+                read_from.entry(source).or_default().push(entity);
+            }
+        }
+        let sources: Vec<Value> = state
             .get_schema_sources()
             .into_iter()
-            .map(|(name, dialect)| json!({ "name": name, "dialect": dialect }))
+            .map(|(name, dialect)| {
+                let mapping = model
+                    .sources
+                    .iter()
+                    .find(|s| s.name == name)
+                    .and_then(|s| s.mapping.clone());
+                let capabilities = capabilities::of(dialect.as_ref().map(|d| d.as_str()));
+                let entities = read_from.remove(&name).unwrap_or_default();
+                json!({
+                    "name": name, "dialect": dialect, "mapping": mapping,
+                    "capabilities": capabilities, "entities": entities
+                })
+            })
             .collect();
         Ok(Value::Array(sources))
+    }
+
+    /// The names of the entities of the domain of who calls
+    fn entity_names(&self, ctx: &Ctx) -> GatewayResult<Vec<String>> {
+        Ok(self
+            .entities(ctx)?
+            .as_array()
+            .map(|all| {
+                all.iter()
+                    .filter_map(|e| e.get("name").and_then(Value::as_str).map(str::to_string))
+                    .collect()
+            })
+            .unwrap_or_default())
     }
 
     pub fn source(&self, ctx: &Ctx, name: &str) -> GatewayResult<Value> {

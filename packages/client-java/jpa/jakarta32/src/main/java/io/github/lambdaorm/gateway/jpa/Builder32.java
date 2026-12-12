@@ -69,6 +69,9 @@ final class Builder32 extends Builder {
 
 	@Override
 	public <N, T extends Temporal> Expression<N> extract(TemporalField<N, T> field, Expression<T> temporal) {
-		throw new UnsupportedOperationException("EXTRACT is not there yet");
+		// EXTRACT(field FROM x) of JPQL: the planner reads it as the function of its field
+		@SuppressWarnings("unchecked")
+		Class<N> type = (Class<N>) (Class<?>) Integer.class;
+		return extract(field.toString().toUpperCase(java.util.Locale.ROOT), type, temporal);
 	}
 }

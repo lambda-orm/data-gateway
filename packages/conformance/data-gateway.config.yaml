@@ -11,7 +11,7 @@ orm:
       authorization:
         roles:
           shop: { stages: [ '*' ] }
-          shop.backend: { stages: [ '*' ], actions: [ script, queue, stage.export, stage.import ] }
+          shop.backend: { stages: [ '*' ], actions: [ script, queue, stage.export, stage.import, transaction ] }
           sales: { stages: [ '*' ] }
         # the client chooses the customer it works on, one of its country (docs/DATA_GATEWAY_AUTHORIZATION.md §3.6)
         context:
@@ -59,6 +59,10 @@ cache: { enabled: true, ttl: 60s }
 rateLimit: { windowMs: 30000, max: 0 }
 scripts:
   enabled: true
+# the interactive transactions (G1): the role needs the action transaction too (shop.backend)
+transactions:
+  enabled: true
+  idleTimeout: 10s
 mcp:
   maxRows: 50
 transports:

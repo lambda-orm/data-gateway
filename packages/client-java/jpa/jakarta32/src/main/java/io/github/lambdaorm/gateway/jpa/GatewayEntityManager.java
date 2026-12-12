@@ -1,7 +1,5 @@
 package io.github.lambdaorm.gateway.jpa;
 
-import static io.github.lambdaorm.gateway.jpa.adapter.JakartaErrors.call;
-import static io.github.lambdaorm.gateway.jpa.adapter.JakartaErrors.run;
 
 import io.github.lambdaorm.gateway.GatewayClient;
 import io.github.lambdaorm.gateway.jpa.adapter.GatewayQuery;
@@ -68,6 +66,15 @@ public final class GatewayEntityManager implements EntityManager {
 		this.properties.putAll(properties);
 	}
 
+	/** An operation of the session: its errors as exceptions of Jakarta Persistence, which mark the transaction (§3.1.1) */
+	private <T> T call(java.util.function.Supplier<T> operation) {
+		return io.github.lambdaorm.gateway.jpa.adapter.JakartaErrors.call(session, false, operation);
+	}
+
+	private void run(Runnable operation) {
+		io.github.lambdaorm.gateway.jpa.adapter.JakartaErrors.run(session, false, operation);
+	}
+
 	/** @return the session of the core it adapts */
 	public Session session() {
 		return session;
@@ -105,7 +112,7 @@ public final class GatewayEntityManager implements EntityManager {
 
 	@Override
 	public <T> T find(Class<T> entityClass, Object primaryKey, LockModeType lockMode) {
-		Unsupported.lock(lockMode);
+		pessimistic(entityClass, lockMode);
 		T found = find(entityClass, primaryKey);
 		optimistic(found, lockMode);
 		return found;
@@ -113,7 +120,7 @@ public final class GatewayEntityManager implements EntityManager {
 
 	@Override
 	public <T> T find(Class<T> entityClass, Object primaryKey, LockModeType lockMode, Map<String, Object> properties) {
-		Unsupported.lock(lockMode);
+		pessimistic(entityClass, lockMode);
 		T found = find(entityClass, primaryKey);
 		optimistic(found, lockMode);
 		return found;
@@ -125,7 +132,7 @@ public final class GatewayEntityManager implements EntityManager {
 		LockModeType lock = null;
 		for (FindOption option : options) {
 			if (option instanceof LockModeType lockMode) {
-				Unsupported.lock(lockMode);
+				if (!Unsupported.isPessimistic(lockMode)) Unsupported.lock(lockMode);
 				lock = lockMode;
 			}
 		}
@@ -166,14 +173,14 @@ public final class GatewayEntityManager implements EntityManager {
 
 	@Override
 	public void refresh(Object entity, LockModeType lockMode) {
-		Unsupported.lock(lockMode);
+		pessimistic(entity == null ? null : entity.getClass(), lockMode);
 		refresh(entity);
 		optimistic(entity, lockMode);
 	}
 
 	@Override
 	public void refresh(Object entity, LockModeType lockMode, Map<String, Object> properties) {
-		Unsupported.lock(lockMode);
+		pessimistic(entity == null ? null : entity.getClass(), lockMode);
 		refresh(entity);
 		optimistic(entity, lockMode);
 	}
@@ -183,7 +190,7 @@ public final class GatewayEntityManager implements EntityManager {
 		LockModeType lock = null;
 		for (RefreshOption option : options) {
 			if (option instanceof LockModeType lockMode) {
-				Unsupported.lock(lockMode);
+				if (!Unsupported.isPessimistic(lockMode)) Unsupported.lock(lockMode);
 				lock = lockMode;
 			}
 		}
@@ -234,33 +241,70 @@ public final class GatewayEntityManager implements EntityManager {
 
 	@Override
 	public void joinTransaction() {
+		check();
 		throw new TransactionRequiredException("the gateway has no JTA: use getTransaction()");
 	}
 
 	@Override
 	public boolean isJoinedToTransaction() {
+		check();
 		return session.active();
 	}
 
 	@Override
 	public void setFlushMode(FlushModeType flushMode) {
+		check();
 		this.flushMode = flushMode;
 	}
 
 	@Override
 	public FlushModeType getFlushMode() {
+		check();
 		return flushMode;
 	}
 
 	@Override
 	public void lock(Object entity, LockModeType lockMode) {
 		contains(entity);
-		Unsupported.lock(lockMode);
+		pessimistic(entity.getClass(), lockMode);
 		optimistic(entity, lockMode);
+	}
+
+	/**
+	 * A lock mode that is there: a pessimistic one on an entity whose source has no locks of rows fails with the reason
+	 * (G5); the other pessimistic ones need the interactive transactions of the gateway.
+	 */
+	private void pessimistic(Class<?> type, LockModeType lockMode) {
+		if (lockMode != null && lockMode.name().startsWith("PESSIMISTIC")) {
+			String reason = session.lockless(type);
+			if (reason != null) throw new UnsupportedOperationException(reason);
+			if (!session.active()) throw new jakarta.persistence.TransactionRequiredException("a pessimistic lock needs a transaction");
+			return;
+		}
+		Unsupported.lock(lockMode);
+	}
+
+	/** @return ms of jakarta.persistence.lock.timeout of the EntityManager, or null */
+	private Integer lockTimeout() {
+		Object t = getProperties().get("jakarta.persistence.lock.timeout");
+		if (t == null) return null;
+		try {
+			return Integer.valueOf(t.toString().trim());
+		} catch (NumberFormatException e) {
+			return null;
+		}
 	}
 
 	/** An optimistic lock on an entity (null: none): its version checked, or increased, at the commit */
 	private void optimistic(Object entity, LockModeType lockMode) {
+		if (Unsupported.isPessimistic(lockMode)) {
+			// its row locked in the interactive transaction of the gateway (P6)
+			if (entity != null) {
+				run(() -> session.lockPessimistic(entity, lockMode != LockModeType.PESSIMISTIC_READ, lockMode == LockModeType.PESSIMISTIC_FORCE_INCREMENT,
+					lockTimeout()));
+			}
+			return;
+		}
 		Boolean increment = Unsupported.lock(lockMode);
 		if (entity != null && increment != null) run(() -> session.lock(entity, increment));
 	}
@@ -287,6 +331,7 @@ public final class GatewayEntityManager implements EntityManager {
 
 	@Override
 	public void setProperty(String propertyName, Object value) {
+		check();
 		properties.put(propertyName, value);
 		session.scope(factory.unit().scope(properties));
 	}
@@ -358,101 +403,142 @@ public final class GatewayEntityManager implements EntityManager {
 
 	@Override
 	public Query createQuery(String qlString) {
-		check();
-		return new GatewayQuery32<Object>(session, qlString, null);
+		return call(() -> {
+			check();
+			return new GatewayQuery32<Object>(session, qlString, null);
+		});
 	}
 
 	@Override
 	public <T> TypedQuery<T> createQuery(CriteriaQuery<T> criteriaQuery) {
-		check();
-		QueryNode.Written written = node(criteriaQuery).jpql();
-		return values(new GatewayQuery32<>(session, written.text(), criteriaQuery.getResultType()), written);
+		return call(() -> {
+			check();
+			QueryNode.Written written = node(criteriaQuery).jpql();
+			return values(new GatewayQuery32<>(session, written.text(), criteriaQuery.getResultType()), written);
+		});
 	}
 
 	@Override
 	public Query createQuery(CriteriaUpdate<?> updateQuery) {
-		check();
-		QueryNode.Written written = ((WriteNode<?>) updateQuery).jpql();
-		return values(new GatewayQuery32<Object>(session, written.text(), null), written);
+		return call(() -> {
+			check();
+			QueryNode.Written written = ((WriteNode<?>) updateQuery).jpql();
+			return values(new GatewayQuery32<Object>(session, written.text(), null), written);
+		});
 	}
 
 	@Override
 	public Query createQuery(CriteriaDelete<?> deleteQuery) {
-		check();
-		QueryNode.Written written = ((WriteNode<?>) deleteQuery).jpql();
-		return values(new GatewayQuery32<Object>(session, written.text(), null), written);
+		return call(() -> {
+			check();
+			QueryNode.Written written = ((WriteNode<?>) deleteQuery).jpql();
+			return values(new GatewayQuery32<Object>(session, written.text(), null), written);
+		});
 	}
 
 	@Override
 	public <T> TypedQuery<T> createQuery(String qlString, Class<T> resultClass) {
-		check();
-		return new GatewayQuery32<>(session, qlString, resultClass);
+		return call(() -> {
+			check();
+			return new GatewayQuery32<>(session, qlString, resultClass);
+		});
 	}
 
 	@Override
 	public <T> TypedQuery<T> createQuery(CriteriaSelect<T> selectQuery) {
-		if (selectQuery instanceof CriteriaQuery<T> q) return createQuery(q);
-		throw new UnsupportedOperationException("a set operation of Criteria: λORM has none (L2 of the analysis)");
+		return call(() -> {
+			if (selectQuery instanceof CriteriaQuery<T> q) return createQuery(q);
+			throw new UnsupportedOperationException("a set operation of Criteria: λORM has none (L2 of the analysis)");
+		});
 	}
 
 	@Override
 	public <T> TypedQuery<T> createQuery(TypedQueryReference<T> reference) {
-		@SuppressWarnings("unchecked")
-		Class<T> type = (Class<T>) reference.getResultType();
-		return createNamedQuery(reference.getName(), type);
+		return call(() -> {
+			@SuppressWarnings("unchecked")
+			Class<T> type = (Class<T>) reference.getResultType();
+			return createNamedQuery(reference.getName(), type);
+		});
 	}
 
 	@Override
 	public Query createNamedQuery(String name) {
-		check();
-		NamedQueryRegistry.Named named = factory.unit().named().get(name);
-		return NamedQueryRegistry.apply(new GatewayQuery32<Object>(session, named.query(), null), named);
+		return call(() -> {
+			check();
+			NamedQueryRegistry.Named named = factory.unit().named().get(name);
+			return NamedQueryRegistry.apply(new GatewayQuery32<Object>(session, named.query(), null), named);
+		});
 	}
 
 	@Override
 	public <T> TypedQuery<T> createNamedQuery(String name, Class<T> resultClass) {
-		check();
-		NamedQueryRegistry.Named named = factory.unit().named().get(name);
-		return NamedQueryRegistry.apply(new GatewayQuery32<>(session, named.query(), resultClass), named);
+		return call(() -> {
+			check();
+			NamedQueryRegistry.Named named = factory.unit().named().get(name);
+			return NamedQueryRegistry.apply(new GatewayQuery32<>(session, named.query(), resultClass), named);
+		});
 	}
 
 	@Override
 	public Query createNativeQuery(String sqlString) {
-		check();
-		return new GatewayQuery32<Object>(session, sqlString, null, true);
+		return call(() -> {
+			check();
+			return new GatewayQuery32<Object>(session, sqlString, null, true);
+		});
 	}
 
 	@Override
 	public <T> Query createNativeQuery(String sqlString, Class<T> resultClass) {
-		check();
-		@SuppressWarnings("unchecked")
-		Class<Object> type = (Class<Object>) resultClass;
-		return new GatewayQuery32<>(session, sqlString, type, true);
+		return call(() -> {
+			check();
+			@SuppressWarnings("unchecked")
+			Class<Object> type = (Class<Object>) resultClass;
+			return new GatewayQuery32<>(session, sqlString, type, true);
+		});
 	}
 
 	@Override
 	public Query createNativeQuery(String sqlString, String resultSetMapping) {
-		throw new UnsupportedOperationException("@SqlResultSetMapping is not supported: a native query (of λORM) gives entities (resultClass), a Tuple, a Map, values");
+		return call(() -> {
+			check();
+			throw new UnsupportedOperationException("@SqlResultSetMapping is not supported: a native query (of λORM) gives entities (resultClass), a Tuple, a Map, values");
+		});
 	}
 
 	@Override
 	public StoredProcedureQuery createNamedStoredProcedureQuery(String name) {
-		throw Unsupported.procedures();
+		return call(() -> {
+			check();
+			NamedQueryRegistry.NamedProcedure named = factory.unit().named().procedure(name);
+			if (named == null) throw new IllegalArgumentException("no @NamedStoredProcedureQuery " + name);
+			return io.github.lambdaorm.gateway.jpa.adapter.GatewayStoredProcedureQuery.apply(new GatewayStoredProcedureQuery32(session, named.procedure(), named.resultClass()), named);
+		});
 	}
 
 	@Override
 	public StoredProcedureQuery createStoredProcedureQuery(String procedureName) {
-		throw Unsupported.procedures();
+		return call(() -> {
+			check();
+			// the name of the procedure in the domain of λORM (domain.procedures)
+			return new GatewayStoredProcedureQuery32(session, procedureName, null);
+		});
 	}
 
 	@Override
 	public StoredProcedureQuery createStoredProcedureQuery(String procedureName, Class<?>... resultClasses) {
-		throw Unsupported.procedures();
+		return call(() -> {
+			check();
+			// one result set: the entities of the first class
+			return new GatewayStoredProcedureQuery32(session, procedureName, resultClasses.length == 0 ? null : resultClasses[0]);
+		});
 	}
 
 	@Override
 	public StoredProcedureQuery createStoredProcedureQuery(String procedureName, String... resultSetMappings) {
-		throw Unsupported.procedures();
+		return call(() -> {
+			check();
+			throw Unsupported.procedures();
+		});
 	}
 
 	@Override
@@ -465,6 +551,7 @@ public final class GatewayEntityManager implements EntityManager {
 
 	@Override
 	public Object getDelegate() {
+		check();
 		return session;
 	}
 
@@ -486,7 +573,10 @@ public final class GatewayEntityManager implements EntityManager {
 
 	/** An operation of an EntityManager closed: IllegalStateException */
 	private void check() {
-		if (!session.isOpen()) throw new IllegalStateException("the EntityManager is closed");
+		if (!session.isOpen()) {
+			// with a transaction active (close waits for it), the exception marks it for rollback (§3.1.1)
+			throw io.github.lambdaorm.gateway.jpa.adapter.JakartaErrors.marked(session, false, new IllegalStateException("the EntityManager is closed"));
+		}
 	}
 
 	@Override
@@ -496,16 +586,19 @@ public final class GatewayEntityManager implements EntityManager {
 
 	@Override
 	public EntityManagerFactory getEntityManagerFactory() {
+		check();
 		return factory;
 	}
 
 	@Override
 	public CriteriaBuilder getCriteriaBuilder() {
+		check();
 		return factory.getCriteriaBuilder();
 	}
 
 	@Override
 	public Metamodel getMetamodel() {
+		check();
 		return factory.getMetamodel();
 	}
 

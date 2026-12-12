@@ -161,11 +161,12 @@ final class Queries {
 		int deleted = em.createQuery("DELETE FROM Shipments s WHERE s.lineNo > 3").executeUpdate();
 		em.getTransaction().commit();
 		check(deleted == 2 && client.execute("Shipments").size() == 3, "JPQL: DELETE in bulk");
-		try {
-			em.createQuery("SELECT l FROM OrderLines l WHERE EXISTS (SELECT s FROM Shipments s)");
-			check(false, "JPQL: a subquery is not there yet");
-		} catch (UnsupportedOperationException e) {
-			check(e.getMessage().contains("L1"), "JPQL: a subquery says what it needs: " + e.getMessage().substring(0, 60));
-		}
+		// the subqueries, by those of λORM (L1)
+		List<?> inTea = em.createQuery("SELECT l FROM OrderLines l WHERE l.product IN (SELECT o.product FROM OrderLines o WHERE o.product = 'green tea')")
+			.getResultList();
+		check(inTea.size() == 2, "JPQL: a subquery (IN)");
+		long none = em.createQuery("SELECT COUNT(l) FROM OrderLines l WHERE NOT EXISTS (SELECT o FROM OrderLines o WHERE o.product = l.product)", Long.class)
+			.getSingleResult();
+		check(none == 0, "JPQL: a correlated subquery (NOT EXISTS)");
 	}
 }
