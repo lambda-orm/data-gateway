@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- `Options::traceparent(|| …)` (`TraceparentFn`): the context of the trace (W3C) of each request, asked on every
+  request; over HTTP (REST, MCP) in the header `traceparent` (and the handshake of a WebSocket), over a WebSocket in the
+  `params._meta.traceparent` of each message. None, empty or a function that panics sends nothing: a trace never fails
+  a request. The gateway (≥ 9.6) continues it.
 - `Error::category`, `entity` and `action`: what kind of failure of the database it is, the same for every dialect
   (`unique`, `foreign_key`, `not_null`, `check`, `lock_timeout`, `deadlock`, `serialization`, `query_timeout`), and
   the entity and action of the sentence that failed (gateway ≥ 9.6). The code `unique` / `foreign_key` comes from the

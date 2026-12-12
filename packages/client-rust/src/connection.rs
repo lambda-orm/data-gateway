@@ -51,6 +51,9 @@ pub type TokenFuture = Pin<Box<dyn Future<Output = std::result::Result<String, S
 /// of an identity provider, refreshed.
 pub type TokenFn = Arc<dyn Fn() -> TokenFuture + Send + Sync>;
 
+/// Gives the context of the trace (W3C `traceparent`) of the moment, on every request; None or empty for none.
+pub type TraceparentFn = Arc<dyn Fn() -> Option<String> + Send + Sync>;
+
 /// Reads a variable of the environment (std::env::var, or another one in the tests)
 type EnvFn = Arc<dyn Fn(&str) -> Option<String> + Send + Sync>;
 
@@ -61,6 +64,7 @@ pub struct Options {
     api_key_header: Option<String>,
     token: Option<String>,
     token_fn: Option<TokenFn>,
+    traceparent: Option<TraceparentFn>,
     headers: Vec<(String, String)>,
     timeout: Option<Duration>,
     stage: Option<String>,
@@ -73,6 +77,7 @@ impl fmt::Debug for Options {
         f.debug_struct("Options")
             .field("api_key", &self.api_key.as_ref().map(|_| "…"))
             .field("token", &self.token.as_ref().map(|_| "…"))
+            .field("traceparent", &self.traceparent.as_ref().map(|_| "fn"))
             .field("timeout", &self.timeout)
             .field("stage", &self.stage)
             .field("truncated_rows", &self.truncated_rows)
@@ -119,6 +124,24 @@ impl Options {
         self
     }
 
+    /// The context of the trace of each request (W3C Trace Context): the gateway (≥ 9.6) continues it, and its log
+    /// carries its trace id. It is asked on every request: over HTTP (REST, MCP) it goes in the header `traceparent`
+    /// (and in the handshake of a WebSocket), over a WebSocket in the `params._meta.traceparent` of each message.
+    /// None, an empty value or one that is not a valid header sends nothing, and a function that panics too: a trace
+    /// never fails a request.
+    ///
+    /// ```no_run
+    /// # use lambdaorm_gateway::Options;
+    /// let options = Options::new().traceparent(|| std::env::var("TRACEPARENT").ok());
+    /// ```
+    pub fn traceparent<F>(mut self, traceparent: F) -> Options
+    where
+        F: Fn() -> Option<String> + Send + Sync + 'static,
+    {
+        self.traceparent = Some(Arc::new(traceparent));
+        self
+    }
+
     /// Adds any other header to every request (and to the handshake of a WebSocket).
     pub fn header(mut self, name: impl Into<String>, value: impl Into<String>) -> Options {
         self.headers.push((name.into(), value.into()));
@@ -161,6 +184,7 @@ pub(crate) struct Target {
     pub url: String,
     pub headers: HashMap<String, String>,
     pub token_fn: Option<TokenFn>,
+    pub traceparent: Option<TraceparentFn>,
     pub timeout: Duration,
     pub truncated_rows: bool,
     pub stage: Option<String>,
@@ -232,6 +256,7 @@ pub(crate) fn parse(connection: &str, options: Options) -> Result<Target> {
         url: format!("{protocol}://{authority}{}", url.path().trim_end_matches('/')),
         headers: HashMap::new(),
         token_fn: options.token_fn.clone(),
+        traceparent: options.traceparent.clone(),
         timeout: options.timeout.filter(|t| !t.is_zero()).unwrap_or_else(|| {
             timeout_param.and_then(|ms| ms.parse::<u64>().ok()).filter(|ms| *ms > 0).map(Duration::from_millis).unwrap_or(DEFAULT_TIMEOUT)
         }),
@@ -262,8 +287,24 @@ impl Target {
                 headers.insert("Authorization".into(), format!("Bearer {token}"));
             }
         }
+        if let Some(trace) = self.traceparent() {
+            headers.insert("traceparent".into(), trace);
+        }
         Ok(headers)
     }
+
+    /// The traceparent of the moment, or None: none, empty, not a valid header, or its function panicked (a trace
+    /// never fails a request)
+    pub fn traceparent(&self) -> Option<String> {
+        traceparent_now(self.traceparent.as_ref()?)
+    }
+}
+
+/// What a [`TraceparentFn`] gives now, or None: none, empty, not a valid header, or it panicked
+pub(crate) fn traceparent_now(traceparent: &TraceparentFn) -> Option<String> {
+    let trace = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| traceparent())).ok().flatten()?;
+    let trace = trace.trim();
+    (!trace.is_empty() && reqwest::header::HeaderValue::from_str(trace).is_ok()).then(|| trace.to_string())
 }
 
 #[cfg(test)]
