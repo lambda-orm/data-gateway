@@ -421,6 +421,16 @@ crudo en ninguna capa.
    `@NamedStoredProcedureQuery` y `FUNCTION('nombre', …)` en JPQL (`cb.function` en Criteria) para las funciones
    declaradas.
 
+   **Decidido (2026-12-12)**, el formato, como el de las entidades en sus tres niveles:
+   - **Dominio** (`domain.procedures`): lo lógico. `name`, `kind` (`procedure` | `function`), `parameters` (`name`,
+     `type`, `mode`: `in` por defecto, `out`, `inout`), `result` (opcional: filas de una entidad, `REF_CURSOR` en
+     Postgres y Oracle) y `returns` (el escalar de una función).
+   - **Mapping** (`mappings[].procedures`): el nombre en la base (`mapping`, por defecto el del dominio) y el de sus
+     parámetros, como las entidades y sus propiedades.
+   - **Stage**: en qué fuente está cada procedimiento o función, como las reglas de las fuentes eligen las entidades.
+   - Los roles, con una acción `call` sobre el procedimiento en la vista; la gateway, `POST /{schema}/call/{name}`
+     (los `in`; da los `out` y las filas); una función declarada se usa en una consulta por su nombre.
+
 ### 5.5 Consultas nombradas y la API `Query`
 
 Verificado (2026-12-11): λORM pagina por **número de página** (`page(página, filas)`, desplazamiento `(página - 1) ×
