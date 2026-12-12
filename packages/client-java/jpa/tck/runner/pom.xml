@@ -16,6 +16,7 @@
     <provider>0.1.0</provider>
     <tck.version>3.2.1</tck.version>
     <gateway>http://data-gateway:9291/tck</gateway>
+    <admin>http://data-gateway:9292</admin>
     <jdbc>jdbc:postgresql://postgres:5432/tck</jdbc>
     <apiKey>tck-api-key</apiKey>
   </properties>
@@ -115,6 +116,7 @@
           <redirectTestOutputToFile>true</redirectTestOutputToFile>
           <environmentVariables>
             <TCK_GATEWAY_URL>${gateway}</TCK_GATEWAY_URL>
+            <TCK_ADMIN_URL>${admin}</TCK_ADMIN_URL>
             <TCK_JDBC_URL>${jdbc}</TCK_JDBC_URL>
             <TCK_API_KEY>${apiKey}</TCK_API_KEY>
           </environmentVariables>
@@ -129,7 +131,7 @@
             <jakarta.persistence.jdbc.user>cts1</jakarta.persistence.jdbc.user>
             <jakarta.persistence.jdbc.password>cts1</jakarta.persistence.jdbc.password>
             <!-- key=value:… (the TCK splits them by ':'): the url by a variable, which has its ':' -->
-            <jpa.provider.implementation.specific.properties>lambdaorm.gateway.url=${env.TCK_GATEWAY_URL}:lambdaorm.gateway.apiKey=${env.TCK_API_KEY}:lambdaorm.gateway.validation=lenient:lambdaorm.gateway.transactions=auto</jpa.provider.implementation.specific.properties>
+            <jpa.provider.implementation.specific.properties>lambdaorm.gateway.url=${env.TCK_GATEWAY_URL}:lambdaorm.gateway.apiKey=${env.TCK_API_KEY}:lambdaorm.gateway.admin.url=${env.TCK_ADMIN_URL}:lambdaorm.gateway.admin.apiKey=${env.TCK_API_KEY}:lambdaorm.gateway.validation=lenient:lambdaorm.gateway.transactions=auto</jpa.provider.implementation.specific.properties>
             <persistence.second.level.caching.supported>false</persistence.second.level.caching.supported>
             <db.supports.sequence>true</db.supports.sequence>
             <jdbc.db>postgresql</jdbc.db>

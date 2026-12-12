@@ -15,3 +15,5 @@ scripts: { enabled: true }
 transactions: { enabled: true, idleTimeout: 20s, maxPerCredential: 1000, maxTotal: 1000 }
 transports:
   http: { port: 9291 }
+  # the schema generation of JPA (se.schemaGeneration): the command generate, by management, the owner role (G10)
+  management: { port: 9292 }

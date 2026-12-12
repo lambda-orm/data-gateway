@@ -21,7 +21,8 @@ services:
     env_file: .env
     volumes:
       - ./data-gateway.config.yaml:/config/data-gateway.config.yaml:ro
-      - ./workspace/lambdaORM.yaml:/workspace/tck/lambdaORM.yaml:ro
+      # writable: the schema generation of JPA (generate, only the owner role) writes it
+      - ./workspace/lambdaORM.yaml:/workspace/tck/lambdaORM.yaml
       - ./.env:/workspace/tck/.env:ro
     tmpfs:
       - /workspace/tck/orm_state:mode=1777
