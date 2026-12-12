@@ -3,7 +3,7 @@
 The TCK of Jakarta Persistence 3.2.1 (Java SE, `RESOURCE_LOCAL`) on the provider of the λORM Data Gateway, by
 `jpa/tck/tck.sh`: a measure, not the criterion (§11 of the analysis). Excluded: the exclude list of the TCK.
 
-**1780 of 2130 pass (83%)**; 350 fail, 1 skipped, 3 excluded.
+**1792 of 2130 pass (84%)**; 338 fail, 1 skipped, 3 excluded.
 
 | Area | Passed | Failed | Skipped |
 | --- | ---: | ---: | ---: |
@@ -27,11 +27,11 @@ The TCK of Jakarta Persistence 3.2.1 (Java SE, `RESOURCE_LOCAL`) on the provider
 | `core.lock` | 12 | 6 | 0 |
 | `core.metamodelapi` | 258 | 0 | 0 |
 | `core.nestedembedding` | 3 | 0 | 0 |
-| `core.override` | 20 | 6 | 0 |
+| `core.override` | 21 | 5 | 0 |
 | `core.persistenceUnitUtil` | 6 | 1 | 0 |
 | `core.persistenceUtil` | 1 | 0 | 0 |
 | `core.query` | 201 | 43 | 0 |
-| `core.relationship` | 22 | 11 | 0 |
+| `core.relationship` | 33 | 0 | 0 |
 | `core.types` | 42 | 10 | 0 |
 | `core.versioning` | 1 | 0 | 0 |
 | `entitytest.persist` | 14 | 2 | 0 |
@@ -51,7 +51,7 @@ The TCK of Jakarta Persistence 3.2.1 (Java SE, `RESOURCE_LOCAL`) on the provider
 
 | Tests | Reason | One of them |
 | ---: | --- | --- |
-| 15 | the schema generation: jakarta.persistence.schema-generation.create-script-source is SQL of the client, which the gateway doesn't run | `ee.jakarta.tck.persistence.se.schemaGeneration.annotations.index.Client#indexTest` |
+| 14 | the schema generation: jakarta.persistence.schema-generation.create-script-source is SQL of the client, which the gateway doesn't run | `ee.jakarta.tck.persistence.se.schemaGeneration.annotations.index.Client#indexTest` |
 | 8 | DIDTest failed | `ee.jakarta.tck.persistence.jpa22.repeatable.joincolumn.Client#didTest` |
 | 6 | Setup failed: | `ee.jakarta.tck.persistence.se.cache.xml.all.Client#containsTest` |
 | 5 | queryTest61 failed | `ee.jakarta.tck.persistence.core.query.language.Client2#queryTest61` |
