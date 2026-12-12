@@ -662,7 +662,7 @@ MCP, pero es una decisión explícita: el agente puede hacer lo mismo que una ap
 | `schema_search` | `text` | — (para un modelo: texto compacto) | `read` | `readOnlyHint: true` |
 | `schema_describe` | `entities` | — (para un modelo: texto compacto) | `read` | `readOnlyHint: true` |
 | `schema_enums` | `enum?` | `GET /enums`, `GET /enums/:enum` | `read` | `readOnlyHint: true` |
-| `schema_sources` | `source?` | `GET /sources`, `GET /sources/:source`: `{ name, dialect, mapping }` (the mapping of its entities, for `/mappings/{mapping}/{entity}`; never the connection) | `read` | `readOnlyHint: true` |
+| `schema_sources` | `source?` | `GET /sources`, `GET /sources/:source`: `{ name, dialect, mapping, capabilities, entities }` (the mapping of its entities, for `/mappings/{mapping}/{entity}`; what its engine can do, `{ transactions, locks, joins, sequences }`; the entities the stage of who calls reads from it; never the connection) | `read` | `readOnlyHint: true` |
 | `schema_mappings` | `mapping?`, `entity?` | `GET /mappings…` | `read` | `readOnlyHint: true` |
 | `schema_views` | — | `GET /views` | `read` | `readOnlyHint: true` |
 | `schema_stages` | `stage?` | `GET /stages`, `GET /stages/:stage` | `read` | `readOnlyHint: true` |

@@ -6,6 +6,11 @@ All notable changes to this project will be documented in this file.
 
 ### Unreleased
 
+- `GET /sources` (and `schema.sources`, `schema_sources`) gives what the engine of each source can do,
+  `capabilities: { transactions, locks, joins, sequences }` (from its dialect), and the `entities` the stage of who
+  calls reads from it: a client checks an operation the source can't do before sending it (the provider of JPA, a
+  pessimistic lock on MongoDB) and says why, instead of the opaque error of the source.
+
 - An error of the database has its `category`, the same for every dialect (`unique`, `foreign_key`, `not_null`,
   `check`, `lock_timeout`, `deadlock`, `serialization`, `query_timeout`), and the `entity` and `action` (`insert`,
   `update`, `delete`, `select`) of the sentence that failed: in the body of REST, the `data` of JSON-RPC and the

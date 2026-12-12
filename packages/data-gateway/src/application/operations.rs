@@ -7,6 +7,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use lambdaorm::{Orm, QueryOptions, ScriptOptions};
+use lambdaorm_base::domain::model::{SentenceAction, SentenceCategory, SentenceInfo};
 use lambdaorm_base::{EntityAccess, SentenceType, ViewAccess};
 use serde_json::{Map, Value, json};
 use tokio::sync::mpsc;
@@ -14,6 +15,7 @@ use tokio::sync::mpsc;
 use super::domain_text;
 use super::schemas::{ServedSchema, now_iso};
 use crate::domain::auth::{Principal, choose_grant, choose_stage, is_owner, stages_of, with_implied};
+use crate::domain::capabilities;
 use crate::domain::error::{GatewayError, GatewayResult};
 
 /// Who asks and through which transport
@@ -585,11 +587,29 @@ impl ServedSchema {
     }
 
     /// The sources: their name, dialect and the mapping of their entities (what a client maps its classes by, as the
-    /// provider of JPA does with `/mappings/{mapping}/{entity}`); never their connection
+    /// provider of JPA does with `/mappings/{mapping}/{entity}`), what their engine can do (G5) and the entities the
+    /// stage of who calls reads from each; never their connection
     pub fn sources(&self, ctx: &Ctx) -> GatewayResult<Value> {
         let r = self.read(ctx)?;
         let state = r.orm.state();
         let model = state.model();
+        let names = self.entity_names(ctx)?;
+        let mut read_from: BTreeMap<String, Vec<String>> = BTreeMap::new();
+        for entity in names {
+            let info = SentenceInfo {
+                entity: entity.clone(),
+                action: SentenceAction::Select,
+                category: SentenceCategory::Select,
+                kind: SentenceType::Dql,
+                read: true,
+                write: false,
+                ddl: false,
+                dml: false,
+            };
+            if let Ok(source) = state.get_source(&info, Some(&r.scope.stage)) {
+                read_from.entry(source).or_default().push(entity);
+            }
+        }
         let sources: Vec<Value> = state
             .get_schema_sources()
             .into_iter()
@@ -599,10 +619,28 @@ impl ServedSchema {
                     .iter()
                     .find(|s| s.name == name)
                     .and_then(|s| s.mapping.clone());
-                json!({ "name": name, "dialect": dialect, "mapping": mapping })
+                let capabilities = capabilities::of(dialect.as_ref().map(|d| d.as_str()));
+                let entities = read_from.remove(&name).unwrap_or_default();
+                json!({
+                    "name": name, "dialect": dialect, "mapping": mapping,
+                    "capabilities": capabilities, "entities": entities
+                })
             })
             .collect();
         Ok(Value::Array(sources))
+    }
+
+    /// The names of the entities of the domain of who calls
+    fn entity_names(&self, ctx: &Ctx) -> GatewayResult<Vec<String>> {
+        Ok(self
+            .entities(ctx)?
+            .as_array()
+            .map(|all| {
+                all.iter()
+                    .filter_map(|e| e.get("name").and_then(Value::as_str).map(str::to_string))
+                    .collect()
+            })
+            .unwrap_or_default())
     }
 
     pub fn source(&self, ctx: &Ctx, name: &str) -> GatewayResult<Value> {
