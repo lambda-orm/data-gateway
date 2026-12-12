@@ -38,6 +38,12 @@ public final class Values {
 	public static JsonNode toJson(Object value, boolean ordinal) {
 		if (value == null) return NullNode.getInstance();
 		if (value instanceof Enum<?> e) return ordinal ? NODES.numberNode(e.ordinal()) : NODES.textNode(e.name());
+		// a Character[] is a text, as a char[] is
+		if (value instanceof Character[] chars) {
+			StringBuilder b = new StringBuilder(chars.length);
+			for (Character c : chars) b.append(c == null ? '\0' : c);
+			return NODES.textNode(b.toString());
+		}
 		return MAPPER.valueToTree(value);
 	}
 
@@ -51,6 +57,12 @@ public final class Values {
 	public static Object fromJson(JsonNode node, Class<?> type) {
 		if (node == null || node.isNull() || node.isMissingNode()) return null;
 		if (type.isEnum()) return enumOf(node, type);
+		if (type == Character[].class && node.isTextual()) {
+			String text = node.asText();
+			Character[] chars = new Character[text.length()];
+			for (int i = 0; i < chars.length; i++) chars[i] = text.charAt(i);
+			return chars;
+		}
 		try {
 			return MAPPER.treeToValue(node, type);
 		} catch (Exception e) {
