@@ -3,18 +3,18 @@
 The TCK of Jakarta Persistence 3.2.1 (Java SE, `RESOURCE_LOCAL`) on the provider of the λORM Data Gateway, by
 `jpa/tck/tck.sh`: a measure, not the criterion (§11 of the analysis). Excluded: the exclude list of the TCK.
 
-**1825 of 2130 pass (85%)**; 305 fail, 1 skipped, 3 excluded.
+**1839 of 2130 pass (86%)**; 291 fail, 1 skipped, 3 excluded.
 
 | Area | Passed | Failed | Skipped |
 | --- | ---: | ---: | ---: |
 | `core.EntityGraph` | 10 | 3 | 0 |
 | `core.StoredProcedureQuery` | 35 | 5 | 0 |
-| `core.annotations` | 104 | 62 | 0 |
+| `core.annotations` | 105 | 61 | 0 |
 | `core.basic` | 2 | 0 | 0 |
 | `core.cache` | 2 | 2 | 0 |
 | `core.callback` | 66 | 0 | 0 |
 | `core.criteriaapi` | 571 | 79 | 0 |
-| `core.derivedid` | 0 | 12 | 0 |
+| `core.derivedid` | 12 | 0 | 0 |
 | `core.entityManager` | 25 | 10 | 0 |
 | `core.entityManager2` | 36 | 5 | 0 |
 | `core.entityManagerFactory` | 7 | 3 | 0 |
@@ -37,7 +37,7 @@ The TCK of Jakarta Persistence 3.2.1 (Java SE, `RESOURCE_LOCAL`) on the provider
 | `entitytest.persist` | 14 | 2 | 0 |
 | `jpa22.generators` | 1 | 0 | 0 |
 | `jpa22.query` | 2 | 0 | 0 |
-| `jpa22.repeatable` | 6 | 7 | 0 |
+| `jpa22.repeatable` | 7 | 6 | 0 |
 | `jpa22.se` | 0 | 2 | 0 |
 | `se.cache` | 1 | 10 | 0 |
 | `se.descriptor` | 1 | 0 | 0 |
@@ -52,9 +52,7 @@ The TCK of Jakarta Persistence 3.2.1 (Java SE, `RESOURCE_LOCAL`) on the provider
 | Tests | Reason | One of them |
 | ---: | --- | --- |
 | 14 | the schema generation: jakarta.persistence.schema-generation.create-script-source is SQL of the client, which the gateway doesn't run | `ee.jakarta.tck.persistence.se.schemaGeneration.annotations.index.Client#indexTest` |
-| 8 | DIDTest failed | `ee.jakarta.tck.persistence.jpa22.repeatable.joincolumn.Client#didTest` |
 | 6 | Setup failed: | `ee.jakarta.tck.persistence.se.cache.xml.all.Client#containsTest` |
-| 5 | DTDTest failed | `ee.jakarta.tck.persistence.core.derivedid.ex4a.Client#DIDTest` |
 | 4 | the named queries: | `ee.jakarta.tck.persistence.core.override.entity.Client#testNoEntityAnnotation` |
 | 4 | test1 failed | `ee.jakarta.tck.persistence.jpa22.repeatable.attroverride.Client#test1` |
 | 4 | test2 failed | `ee.jakarta.tck.persistence.jpa22.repeatable.attroverride.Client#test2` |
@@ -91,6 +89,8 @@ The TCK of Jakarta Persistence 3.2.1 (Java SE, `RESOURCE_LOCAL`) on the provider
 | 2 | ERROR: operator does not exist: integer + text SOURCE: default ENTITY: alias_table QUERY: "SELECT a.id AS \"id\", a.alias AS \"alias\", a.fk1_for_customer_table AS \"fk1_for_custom | `ee.jakarta.tck.persistence.core.criteriaapi.CriteriaBuilder.Client4#locateExpressionStringIntTest` |
 | 2 | convertsTest failed | `ee.jakarta.tck.persistence.core.annotations.convert.Client#convertsTest` |
 | 2 | propertyDotNotationTest failed | `ee.jakarta.tck.persistence.core.annotations.orderby.Client2#fieldDotNotationTest` |
+| 2 | the schema generation: jakarta.persistence.schema-generation.drop-script-source is SQL of the client, which the gateway doesn't run | `ee.jakarta.tck.persistence.se.schemaGeneration.scripts.Client#executeDropScriptReaderTest` |
+| 1 | appropriateSuffixesTest failed | `ee.jakarta.tck.persistence.core.query.language.Client1#appropriateSuffixesTest` |
 
 ## What blocks the association of the classes
 
