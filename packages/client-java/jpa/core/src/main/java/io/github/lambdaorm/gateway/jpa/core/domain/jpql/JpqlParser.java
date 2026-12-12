@@ -7,22 +7,28 @@ import io.github.lambdaorm.gateway.jpa.core.domain.jpql.Jpql.Binary;
 import io.github.lambdaorm.gateway.jpa.core.domain.jpql.Jpql.Call;
 import io.github.lambdaorm.gateway.jpa.core.domain.jpql.Jpql.Compare;
 import io.github.lambdaorm.gateway.jpa.core.domain.jpql.Jpql.Delete;
+import io.github.lambdaorm.gateway.jpa.core.domain.jpql.Jpql.Empty;
+import io.github.lambdaorm.gateway.jpa.core.domain.jpql.Jpql.Exists;
 import io.github.lambdaorm.gateway.jpa.core.domain.jpql.Jpql.Expr;
 import io.github.lambdaorm.gateway.jpa.core.domain.jpql.Jpql.From;
 import io.github.lambdaorm.gateway.jpa.core.domain.jpql.Jpql.In;
+import io.github.lambdaorm.gateway.jpa.core.domain.jpql.Jpql.InSubquery;
 import io.github.lambdaorm.gateway.jpa.core.domain.jpql.Jpql.IsNull;
 import io.github.lambdaorm.gateway.jpa.core.domain.jpql.Jpql.Item;
 import io.github.lambdaorm.gateway.jpa.core.domain.jpql.Jpql.Join;
 import io.github.lambdaorm.gateway.jpa.core.domain.jpql.Jpql.Like;
 import io.github.lambdaorm.gateway.jpa.core.domain.jpql.Jpql.Literal;
+import io.github.lambdaorm.gateway.jpa.core.domain.jpql.Jpql.MemberOf;
 import io.github.lambdaorm.gateway.jpa.core.domain.jpql.Jpql.New;
 import io.github.lambdaorm.gateway.jpa.core.domain.jpql.Jpql.Not;
 import io.github.lambdaorm.gateway.jpa.core.domain.jpql.Jpql.Or;
 import io.github.lambdaorm.gateway.jpa.core.domain.jpql.Jpql.Order;
 import io.github.lambdaorm.gateway.jpa.core.domain.jpql.Jpql.Param;
 import io.github.lambdaorm.gateway.jpa.core.domain.jpql.Jpql.Path;
+import io.github.lambdaorm.gateway.jpa.core.domain.jpql.Jpql.Quantified;
 import io.github.lambdaorm.gateway.jpa.core.domain.jpql.Jpql.Select;
 import io.github.lambdaorm.gateway.jpa.core.domain.jpql.Jpql.Statement;
+import io.github.lambdaorm.gateway.jpa.core.domain.jpql.Jpql.Subquery;
 import io.github.lambdaorm.gateway.jpa.core.domain.jpql.Jpql.Unary;
 import io.github.lambdaorm.gateway.jpa.core.domain.jpql.Jpql.Unsupported;
 import io.github.lambdaorm.gateway.jpa.core.domain.jpql.Jpql.Update;
@@ -366,20 +372,20 @@ public final class JpqlParser {
 
 	private Expr predicate() {
 		if (accept("EXISTS")) {
-			skipParenthesis();
-			return new Unsupported("EXISTS (a subquery)", "λORM has no subqueries (L1 of the analysis)");
+			expectOp("(");
+			return new Exists(subquery());
 		}
 		Expr left = additive();
 		Token t = peek();
 		if (t.kind() == Kind.OP && (t.text().equals("=") || t.text().equals("<>") || t.text().equals("!=") || t.text().equals("<") || t.text().equals("<=")
 			|| t.text().equals(">") || t.text().equals(">="))) {
 			i++;
-			if (peek().is("ALL") || peek().is("ANY") || peek().is("SOME")) {
-				next();
-				skipParenthesis();
-				return new Unsupported("ALL/ANY/SOME (a subquery)", "λORM has no subqueries (L1 of the analysis)");
-			}
 			String op = t.text().equals("!=") ? "<>" : t.text();
+			if (peek().is("ALL") || peek().is("ANY") || peek().is("SOME")) {
+				String quantifier = next().text().toUpperCase(Locale.ROOT);
+				expectOp("(");
+				return new Compare(op, left, new Quantified(quantifier, subquery()));
+			}
 			return new Compare(op, left, additive());
 		}
 		boolean not = accept("NOT");
@@ -396,10 +402,7 @@ public final class JpqlParser {
 		if (accept("IN")) {
 			if (peek().kind() == Kind.PARAM) return new In(left, List.of(param(next())), not);
 			expectOp("(");
-			if (peek().is("SELECT")) {
-				skipUntilClose();
-				return new Unsupported("IN (a subquery)", "λORM has no subqueries (L1 of the analysis)");
-			}
+			if (peek().is("SELECT")) return new InSubquery(left, subquery(), not);
 			List<Expr> items = new ArrayList<>();
 			do {
 				items.add(additive());
@@ -409,17 +412,24 @@ public final class JpqlParser {
 		}
 		if (accept("MEMBER")) {
 			accept("OF");
-			additive();
-			return new Unsupported("MEMBER OF", "λORM has no subqueries (L1 of the analysis)");
+			return new MemberOf(left, additive(), not);
 		}
 		if (not) throw error("BETWEEN, LIKE, IN or MEMBER after NOT");
 		if (accept("IS")) {
 			boolean isNot = accept("NOT");
 			if (accept("NULL")) return new IsNull(left, isNot);
-			if (accept("EMPTY")) return new Unsupported("IS EMPTY", "λORM has no subqueries (L1 of the analysis)");
+			if (accept("EMPTY")) return new Empty(left, isNot);
 			throw error("NULL or EMPTY");
 		}
 		return left;
+	}
+
+	/** A subquery, after its "(": SELECT … ) */
+	private Subquery subquery() {
+		expect("SELECT");
+		Select select = select(true);
+		expectOp(")");
+		return new Subquery(select);
 	}
 
 	/** Skips a parenthesis and what it has: a subquery */
@@ -490,10 +500,7 @@ public final class JpqlParser {
 			case OP -> {
 				if (t.op("(")) {
 					i++;
-					if (peek().is("SELECT")) {
-						skipUntilClose();
-						return new Unsupported("a subquery", "λORM has no subqueries (L1 of the analysis)");
-					}
+					if (peek().is("SELECT")) return subquery();
 					Expr e = condition();
 					expectOp(")");
 					return e;

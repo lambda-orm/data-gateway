@@ -86,9 +86,29 @@ class JpqlTest {
 	}
 
 	@Test
+	void subqueries() {
+		// by the subqueries of λORM (L1): correlated by the variables of the enclosing query
+		assertEquals("exists(Products.filter(s1 => (s1.name == p.name)))",
+			factory.plan("SELECT c FROM Customers c WHERE EXISTS (SELECT p FROM Products p WHERE p.name = c.name)").filter());
+		assertEquals("in(p.id, Categories.filter(s1 => (s1.name == a0)).map(s1 => s1.id))",
+			factory.plan("SELECT p FROM Products p WHERE p.id IN (SELECT c FROM Categories c WHERE c.name = :n)").filter());
+		assertEquals("!in(p.id, Categories.map(s1 => s1.id))", factory.plan("SELECT p FROM Products p WHERE p.id NOT IN (SELECT c.id FROM Categories c)").filter());
+		assertEquals("(p.id > all(Categories.map(s1 => s1.id)))", factory.plan("SELECT p FROM Products p WHERE p.id > ALL (SELECT c.id FROM Categories c)").filter());
+		assertEquals("(p.id == some(Categories.map(s1 => max(s1.id))))",
+			factory.plan("SELECT p FROM Products p WHERE p.id = ANY (SELECT MAX(c.id) FROM Categories c)").filter());
+		assertEquals("(p.id == Categories.map(s1 => max(s1.id)))", factory.plan("SELECT p FROM Products p WHERE p.id = (SELECT MAX(c.id) FROM Categories c)").filter());
+		// a collection: IS EMPTY, MEMBER OF, SIZE, by its entity of links
+		String empty = factory.plan("SELECT p FROM Products p WHERE p.categories IS EMPTY").filter();
+		assertTrue(empty.startsWith("!exists(") && empty.contains(".filter(s1 => s1.") && empty.endsWith(" == p.id))"), empty);
+		assertEquals(empty.substring(1), factory.plan("SELECT p FROM Products p WHERE p.categories IS NOT EMPTY").filter());
+		String member = factory.plan("SELECT p FROM Products p WHERE :c MEMBER OF p.categories").filter();
+		assertTrue(member.startsWith("exists(") && member.contains(" == a0)"), member);
+		String size = factory.plan("SELECT p FROM Products p WHERE SIZE(p.categories) > 1").filter();
+		assertTrue(size.contains(".map(s1 => count(1)) > l0"), size);
+	}
+
+	@Test
 	void whatLambdaOrmCantDoYetSaysWhy() {
-		PersistenceError e = assertThrows(PersistenceError.class, () -> factory.plan("SELECT c FROM Customers c WHERE EXISTS (SELECT 1 FROM Products p)"));
-		assertTrue(e.getMessage().contains("L1"), e.getMessage());
 		assertEquals("Orders.filter(p => p.id == id && p.a == p1 && p.b == \":no\").map(p => {n: p.n})",
 			GatewayQuery.variables("Orders.filter(p => p.id == :id && p.a == ?1 && p.b == \":no\").map(p => {n: p.n})"));
 		assertEquals("{c0: count(distinct(p.status))}", factory.plan("SELECT COUNT(DISTINCT c.status) FROM Customers c").map());

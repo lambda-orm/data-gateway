@@ -61,8 +61,13 @@ final class JpqlPlanner {
 	private final EntityModel model;
 	private final String source;
 	private final Map<String, Alias> aliases = new LinkedHashMap<>();
-	private final List<Binding> bindings = new ArrayList<>();
-	private final Set<String> parameters = new LinkedHashSet<>();
+	/** the variables of the query: those of its subqueries too (they are written in the same text) */
+	private final List<Binding> bindings;
+	private final Set<String> parameters;
+	/** the variable of the arrows of this query: p, and s1, s2… in its subqueries */
+	private final String var;
+	/** how many subqueries the whole query has, for the variables of their arrows */
+	private final int[] subqueries;
 	private final Set<Relation> fetched = new LinkedHashSet<>();
 	/**
 	 * A path is in a condition of WHERE that rejects nulls (a comparison, LIKE, IN, BETWEEN) joined to the others by AND:
@@ -77,6 +82,21 @@ final class JpqlPlanner {
 	private JpqlPlanner(EntityModel model, String source) {
 		this.model = model;
 		this.source = source;
+		this.bindings = new ArrayList<>();
+		this.parameters = new LinkedHashSet<>();
+		this.var = "p";
+		this.subqueries = new int[1];
+	}
+
+	/** The planner of a subquery: it sees the variables of JPQL of the enclosing ones, and shares their bindings */
+	private JpqlPlanner(JpqlPlanner parent) {
+		this.model = parent.model;
+		this.source = parent.source;
+		this.bindings = parent.bindings;
+		this.parameters = parent.parameters;
+		this.subqueries = parent.subqueries;
+		this.var = "s" + ++subqueries[0];
+		this.aliases.putAll(parent.aliases);
 	}
 
 	/**
@@ -109,7 +129,7 @@ final class JpqlPlanner {
 		if (type == null && model.unassociated(from.entity()) != null) throw new PersistenceError(Kind.MODEL, model.unassociated(from.entity()));
 		if (type == null) throw error(from.entity() + " is not an entity of the persistence unit");
 		rootVariable = from.variable();
-		aliases.put(from.variable(), new Alias(type, "p", null));
+		aliases.put(from.variable(), new Alias(type, var, null));
 		return type;
 	}
 
@@ -296,6 +316,11 @@ final class JpqlPlanner {
 			return new Text("(0 - " + t.text() + ")", t.type(), t.java());
 		}
 		if (e instanceof Jpql.Call c) return call(c);
+		if (e instanceof Jpql.Subquery q) return new Text(subquery(q, true), expected, null);
+		if (e instanceof Jpql.Quantified q) {
+			String f = q.quantifier().equals("ALL") ? "all" : "some";
+			return new Text(f + "(" + subquery(q.query(), true) + ")", expected, null);
+		}
 		if (e instanceof Jpql.New) throw error("NEW is only a selected item");
 		if (e instanceof Jpql.Unsupported u) throw unsupported(u.what() + ": " + u.why());
 		return new Text(condition(e), null, Boolean.class);
@@ -460,7 +485,13 @@ final class JpqlPlanner {
 			case "YEAR", "MONTH", "DAY", "HOUR", "MINUTE", "SECOND" -> {
 				return new Text(name.toLowerCase(Locale.ROOT) + "(" + one(c).text() + ")", null, Integer.class);
 			}
-			case "SIZE" -> throw unsupported("SIZE: λORM has no subqueries (L1 of the analysis)");
+			case "SIZE" -> {
+				// the rows of the collection, counted by a subquery of λORM (L1)
+				if (c.args().size() != 1) throw error("SIZE takes one argument");
+				String rows = collection(resolveCollection(c.args().get(0)), null);
+				String v = rows.substring(rows.indexOf(".filter(") + 8, rows.indexOf(" =>"));
+				return new Text(rows + ".map(" + v + " => count(1))", null, Integer.class);
+			}
 			case "CAST", "POWER" -> throw unsupported(name + " is not there yet in λORM (L7 of the analysis)");
 			case "FUNCTION" -> throw unsupported("FUNCTION: the functions of the database are the ones the schema declares (L10 of the analysis)");
 			default -> throw error(name + " is not a function of JPQL");
@@ -513,6 +544,20 @@ final class JpqlPlanner {
 		if (e instanceof Jpql.Or o) return "(" + condition(o.left()) + " || " + condition(o.right()) + ")";
 		if (e instanceof Jpql.Not n) return "!(" + condition(n.expr()) + ")";
 		if (e instanceof Jpql.Compare c) return compare(c);
+		if (e instanceof Jpql.Exists x) return "exists(" + subquery(x.query(), false) + ")";
+		if (e instanceof Jpql.InSubquery in) {
+			Text x = expr(in.expr(), null);
+			String t = "in(" + x.text() + ", " + subquery(in.query(), true) + ")";
+			return in.not() ? "!" + t : t;
+		}
+		if (e instanceof Jpql.Empty empty) {
+			String t = "exists(" + collection(resolveCollection(empty.collection()), null) + ")";
+			return empty.not() ? t : "!" + t;
+		}
+		if (e instanceof Jpql.MemberOf m) {
+			String t = "exists(" + collection(resolveCollection(m.collection()), m.value()) + ")";
+			return m.not() ? "!" + t : t;
+		}
 		if (e instanceof Jpql.Between b) {
 			Text x = expr(b.expr(), null);
 			String t = "between(" + x.text() + ", " + expr(b.low(), x.type()).text() + ", " + expr(b.high(), x.type()).text() + ")";
@@ -625,6 +670,108 @@ final class JpqlPlanner {
 		return op.equals("==") ? all : "!" + all;
 	}
 
+	// ---- subqueries (L1 of λORM, gateway ≥ 9.6)
+
+	/**
+	 * A SELECT inside an expression as a query of λORM: its entity filtered, and its value when it has to give one (IN,
+	 * a comparison); the variables of JPQL of the enclosing queries are those of their arrows (a correlated subquery)
+	 */
+	private String subquery(Jpql.Subquery q, boolean value) {
+		Jpql.Select s = q.select();
+		if (!s.groupBy().isEmpty() || s.having() != null) throw unsupported("GROUP BY in a subquery");
+		JpqlPlanner child = new JpqlPlanner(this);
+		EntityType root = child.from(s.from());
+		child.joins(s.joins());
+		String filter = s.where() == null ? null : child.where(s.where());
+		filter = child.withDiscriminator(root, filter);
+		StringBuilder text = new StringBuilder(root.name());
+		if (filter != null) text.append(".filter(").append(child.var).append(" => ").append(filter).append(')');
+		if (value) {
+			if (s.items().size() != 1) throw error("a subquery gives one value");
+			Expr item = s.items().get(0).expr();
+			String selected;
+			if (item instanceof Path p && p.fields().isEmpty() && p.variable().equals(child.rootVariable)) {
+				// the entity of its FROM: its id
+				if (root.ids().size() != 1) throw unsupported("a subquery that selects an entity of a composite id");
+				selected = child.var + "." + root.ids().get(0).name();
+			} else {
+				selected = child.expr(item, null).text();
+			}
+			text.append(".map(").append(child.var).append(" => ").append(s.distinct() ? "distinct(" + selected + ")" : selected).append(')');
+		}
+		return text.toString();
+	}
+
+	/** The path of a collection of an entity (a relation to many, a collection of values) */
+	private Resolved resolveCollection(Expr e) {
+		Resolved r = e instanceof Path p ? resolve(p) : null;
+		if (r == null || r.relation() == null || !(r.relation().many() || r.relation().link() != null || r.relation().elements() != null)) {
+			throw error(e + " is not a collection");
+		}
+		return r;
+	}
+
+	/**
+	 * The rows of a collection of an entity as a query of λORM: those of its entity (or of its table of links, or of its
+	 * values) whose keys are those of the owner; with a value, also the one that is it (MEMBER OF)
+	 */
+	private String collection(Resolved r, Expr member) {
+		Relation rel = r.relation();
+		String v = "s" + ++subqueries[0];
+		String entity;
+		List<String> keys;
+		List<String> owner;
+		List<String> memberKeys;
+		EntityType memberType;
+		List<String> memberProperties;
+		if (rel.elements() != null) {
+			entity = rel.elements().entity();
+			keys = rel.elements().ownerKeys();
+			owner = rel.elements().ownerProperties();
+			memberKeys = rel.elements().property() == null ? List.of() : List.of(rel.elements().property());
+			memberType = null;
+			memberProperties = List.of();
+		} else if (rel.link() != null) {
+			entity = rel.link().entity();
+			keys = rel.link().ownerKeys();
+			owner = rel.link().ownerProperties();
+			memberKeys = rel.link().targetKeys();
+			memberType = rel.target();
+			memberProperties = rel.link().targetProperties();
+		} else {
+			entity = rel.target().name();
+			keys = rel.to();
+			owner = rel.from();
+			memberType = rel.target();
+			memberKeys = new ArrayList<>();
+			memberProperties = new ArrayList<>();
+			for (Attribute id : rel.target().ids()) {
+				memberKeys.add(id.name());
+				memberProperties.add(id.name());
+			}
+		}
+		List<String> parts = new ArrayList<>();
+		for (int k = 0; k < keys.size(); k++) parts.add(v + "." + keys.get(k) + " == " + r.owner() + "." + owner.get(k));
+		if (member != null) {
+			if (member instanceof Jpql.Param p && memberType != null) {
+				// an entity: its key
+				parameters.add(p.name());
+				for (int k = 0; k < memberKeys.size(); k++) {
+					String name = "a" + bindings.size();
+					Attribute a = memberType.attribute(memberProperties.get(k));
+					bindings.add(new Binding(name, null, p.name(), a == null ? null : a.value(), memberType, memberProperties.get(k), false));
+					parts.add(v + "." + memberKeys.get(k) + " == " + name);
+				}
+			} else if (memberKeys.size() == 1 && memberType == null) {
+				// a value of a collection of values
+				parts.add(v + "." + memberKeys.get(0) + " == " + expr(member, rel.elements().value()).text());
+			} else {
+				throw unsupported("MEMBER OF with " + member + " (a parameter of the entity it is)");
+			}
+		}
+		return entity + ".filter(" + v + " => " + String.join(" && ", parts) + ")";
+	}
+
 	// ---- statements
 
 	private QueryPlan select(Jpql.Select s) {
@@ -706,7 +853,7 @@ final class JpqlPlanner {
 		}
 		String name = "l" + bindings.size();
 		bindings.add(new Binding(name, values, null, null, null, null, true));
-		String in = "in(p." + type.discriminator() + ", " + name + ")";
+		String in = "in(" + var + "." + type.discriminator() + ", " + name + ")";
 		return filter == null ? in : "(" + filter + " && " + in + ")";
 	}
 

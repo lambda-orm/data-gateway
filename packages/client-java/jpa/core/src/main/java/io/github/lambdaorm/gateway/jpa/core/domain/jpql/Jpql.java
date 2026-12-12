@@ -81,7 +81,8 @@ public final class Jpql {
 	}
 
 	/** An expression (a condition too) */
-	public sealed interface Expr permits Path, Param, Literal, Binary, Unary, Call, Compare, Between, Like, In, IsNull, And, Or, Not, New, Unsupported {
+	public sealed interface Expr permits Path, Param, Literal, Binary, Unary, Call, Compare, Between, Like, In, IsNull, And, Or, Not, New, Subquery, Exists,
+		Quantified, InSubquery, Empty, MemberOf, Unsupported {
 	}
 
 	/**
@@ -209,7 +210,61 @@ public final class Jpql {
 	}
 
 	/**
-	 * What the parser reads but λORM can't do yet: a subquery, CASE, IS EMPTY, MEMBER OF, SIZE…
+	 * A subquery: a SELECT inside an expression (L1 of λORM)
+	 *
+	 * @param select its SELECT
+	 */
+	public record Subquery(Select select) implements Expr {
+	}
+
+	/**
+	 * EXISTS (SELECT …)
+	 *
+	 * @param query the subquery
+	 */
+	public record Exists(Subquery query) implements Expr {
+	}
+
+	/**
+	 * ALL, ANY or SOME (SELECT …), the right side of a comparison
+	 *
+	 * @param quantifier ALL, ANY or SOME
+	 * @param query the subquery
+	 */
+	public record Quantified(String quantifier, Subquery query) implements Expr {
+	}
+
+	/**
+	 * x [NOT] IN (SELECT …)
+	 *
+	 * @param expr the value
+	 * @param query the subquery
+	 * @param not NOT IN
+	 */
+	public record InSubquery(Expr expr, Subquery query, boolean not) implements Expr {
+	}
+
+	/**
+	 * a collection IS [NOT] EMPTY
+	 *
+	 * @param collection the path of the collection
+	 * @param not IS NOT EMPTY
+	 */
+	public record Empty(Expr collection, boolean not) implements Expr {
+	}
+
+	/**
+	 * x [NOT] MEMBER [OF] a collection
+	 *
+	 * @param value the value (an entity, a parameter)
+	 * @param collection the path of the collection
+	 * @param not NOT MEMBER
+	 */
+	public record MemberOf(Expr value, Expr collection, boolean not) implements Expr {
+	}
+
+	/**
+	 * What the parser reads but λORM can't do yet: a construct of JPQL without a translation yet
 	 *
 	 * @param what what it is
 	 * @param why what it needs
