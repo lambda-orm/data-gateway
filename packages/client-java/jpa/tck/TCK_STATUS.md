@@ -3,13 +3,13 @@
 The TCK of Jakarta Persistence 3.2.1 (Java SE, `RESOURCE_LOCAL`) on the provider of the λORM Data Gateway, by
 `jpa/tck/tck.sh`: a measure, not the criterion (§11 of the analysis). Excluded: the exclude list of the TCK.
 
-**1606 of 2130 pass (75%)**; 524 fail, 1 skipped, 3 excluded.
+**1637 of 2130 pass (76%)**; 493 fail, 1 skipped, 3 excluded.
 
 | Area | Passed | Failed | Skipped |
 | --- | ---: | ---: | ---: |
 | `core.EntityGraph` | 10 | 3 | 0 |
 | `core.StoredProcedureQuery` | 0 | 40 | 0 |
-| `core.annotations` | 78 | 88 | 0 |
+| `core.annotations` | 92 | 74 | 0 |
 | `core.basic` | 2 | 0 | 0 |
 | `core.cache` | 4 | 0 | 0 |
 | `core.callback` | 28 | 38 | 0 |
@@ -41,7 +41,7 @@ The TCK of Jakarta Persistence 3.2.1 (Java SE, `RESOURCE_LOCAL`) on the provider
 | `jpa22.se` | 1 | 1 | 0 |
 | `se.cache` | 5 | 6 | 0 |
 | `se.descriptor` | 0 | 1 | 0 |
-| `se.entityManager` | 84 | 17 | 0 |
+| `se.entityManager` | 101 | 0 | 0 |
 | `se.entityManagerFactory` | 2 | 0 | 1 |
 | `se.pluggability` | 15 | 0 | 0 |
 | `se.resource_local` | 17 | 0 | 0 |
@@ -52,7 +52,6 @@ The TCK of Jakarta Persistence 3.2.1 (Java SE, `RESOURCE_LOCAL`) on the provider
 | Tests | Reason | One of them |
 | ---: | --- | --- |
 | 22 | No Persistence provider to generate schema named JPATCK | `ee.jakarta.tck.persistence.se.schemaGeneration.annotations.index.Client#indexTest` |
-| 14 | Cannot invoke "String.hashCode()" because "this.name" is null | `ee.jakarta.tck.persistence.core.annotations.version.Client4#timestampPropertyTest` |
 | 11 | IllegalArgumentException: Product is not an entity of the persistence unit | `ee.jakarta.tck.persistence.core.callback.xml.Client#preRemoveCascadeTest` |
 | 9 | the transaction was marked for rollback | `ee.jakarta.tck.persistence.jpa22.repeatable.namedstoredprocedurequery.Client#createStoredProcedureQueryStringTest` |
 | 8 | DIDTest failed | `ee.jakarta.tck.persistence.jpa22.repeatable.joincolumn.Client#didTest` |
@@ -91,6 +90,7 @@ The TCK of Jakarta Persistence 3.2.1 (Java SE, `RESOURCE_LOCAL`) on the provider
 | 2 | subqueries are not there yet: λORM has none (L1 of the analysis) | `ee.jakarta.tck.persistence.core.criteriaapi.CriteriaDelete.Client#subquery` |
 | 2 | wherePredicateArrayTest failed | `ee.jakarta.tck.persistence.core.criteriaapi.CriteriaDelete.Client#wherePredicateArrayTest` |
 | 2 | whereExpressionTest failed | `ee.jakarta.tck.persistence.core.criteriaapi.CriteriaDelete.Client#whereExpressionTest` |
+| 2 | modifiedQueryTest failed | `ee.jakarta.tck.persistence.core.criteriaapi.CriteriaDelete.Client#modifiedQueryTest` |
 
 ## What blocks the association of the classes
 
