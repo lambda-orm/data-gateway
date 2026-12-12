@@ -434,7 +434,8 @@ public final class Session {
 			if (!include.isEmpty()) q.append(".include(p => ").append(include).append(')');
 		}
 		if (plan.sort() != null) q.append(".sort(p => ").append(plan.sort()).append(')');
-		if (plan.map() != null) q.append(".map(p => ").append(plan.map()).append(')');
+		// DISTINCT of values: distinct(p => …) of λORM (in the database, also with a page)
+		if (plan.map() != null) q.append(plan.distinct() && plan.kind() == QueryPlan.Kind.SCALARS ? ".distinct(p => " : ".map(p => ").append(plan.map()).append(')');
 		if (plan.having() != null) q.append(".having(p => ").append(plan.having()).append(')');
 		// the page: by its number when the first result is at the start of one; else from the start, the first ones dropped
 		int drop = Math.max(first, 0);

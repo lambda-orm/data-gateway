@@ -727,6 +727,27 @@ final class JpqlPlanner {
 		return text.toString();
 	}
 
+	/** Whether a node of JPQL (or one inside it) is an aggregate: COUNT, SUM, AVG, MIN, MAX */
+	private static boolean aggregates(Object node) {
+		if (node == null) return false;
+		if (node instanceof Jpql.Call c && List.of("COUNT", "SUM", "AVG", "MIN", "MAX").contains(c.name())) return true;
+		if (node instanceof Jpql.Subquery) return false;
+		if (node instanceof java.util.Collection<?> list) {
+			for (Object o : list) if (aggregates(o)) return true;
+			return false;
+		}
+		if (node instanceof Record r) {
+			for (java.lang.reflect.RecordComponent c : r.getClass().getRecordComponents()) {
+				try {
+					if (aggregates(c.getAccessor().invoke(r))) return true;
+				} catch (ReflectiveOperationException e) {
+					return true;
+				}
+			}
+		}
+		return false;
+	}
+
 	/** Whether a node of JPQL (or one inside it) is a path of a variable */
 	private static boolean uses(Object node, String variable) {
 		if (node == null) return false;
@@ -891,6 +912,14 @@ final class JpqlPlanner {
 			Jpql.Item item = constructor == null && k < s.items().size() ? s.items().get(k) : null;
 			columns.add(new Column(key, t.type(), t.java(), null, item == null ? null : item.alias()));
 			if (constructor == null && item != null && item.alias() != null) itemAliases.put(item.alias(), t);
+		}
+		// GROUP BY without an aggregate (in SELECT or HAVING) is a DISTINCT of what it selects, and its HAVING a
+		// condition of the rows: λORM groups by the map when it has aggregates, so it is written so
+		if (!s.groupBy().isEmpty() && !aggregates(s.items()) && !aggregates(s.having())) {
+			String rows = s.having() == null ? filter : filter == null ? condition(s.having()) : "(" + filter + " && " + condition(s.having()) + ")";
+			String sort = order(s.orderBy());
+			return new QueryPlan(QueryPlan.Kind.SCALARS, root, null, rows, sort, "{" + String.join(", ", map) + "}", null, Set.of(), List.copyOf(bindings),
+				List.copyOf(columns), constructor, true, Set.copyOf(parameters));
 		}
 		for (int k = 0; k < s.groupBy().size(); k++) {
 			Text g = expr(s.groupBy().get(k), null);
