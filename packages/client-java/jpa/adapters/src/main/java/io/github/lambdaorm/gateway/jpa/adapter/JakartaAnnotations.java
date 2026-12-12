@@ -617,10 +617,26 @@ public final class JakartaAnnotations implements EntityMetadata {
 			List.copyOf(pk), List.copyOf(secondaries));
 	}
 
+	/** The column of a field of a superclass that a class from {@code owner} up overrides ({@code @AttributeOverride}), or null */
+	private static Column classOverride(JavaMember f, Class<?> owner) {
+		for (Class<?> k = owner; k != null && k != f.getDeclaringClass() && k != Object.class; k = k.getSuperclass()) {
+			List<AttributeOverride> all = new ArrayList<>();
+			if (Meta.has(k, AttributeOverride.class)) all.add(Meta.get(k, AttributeOverride.class));
+			if (Meta.has(k, AttributeOverrides.class)) all.addAll(List.of(Meta.get(k, AttributeOverrides.class).value()));
+			for (AttributeOverride o : all) {
+				if (o.name().equals(f.getName())) return o.column();
+			}
+		}
+		return null;
+	}
+
 	/** How a field is mapped: its {@code @Column}, the columns of its relation, its join or collection table, its sequence */
 	private static io.github.lambdaorm.gateway.jpa.core.domain.FieldMapping mapping(JavaMember f, Class<?> owner) {
 		Column c = ann(f, Column.class);
 		String column = c == null || c.name().isEmpty() ? null : c.name();
+		// a field of a superclass whose column the entity overrides (@AttributeOverride on the class)
+		Column over = classOverride(f, owner);
+		if (over != null && !over.name().isEmpty()) column = over.name();
 		int length = c == null ? 255 : c.length();
 		int precision = c == null ? 0 : c.precision();
 		int scale = c == null ? 0 : c.scale();

@@ -162,6 +162,14 @@ public final class MappingResolver {
 			case MANY -> {
 				FieldDescriptor list = inverse(e, f);
 				DomainRelation mine = e.relations().get(list.name());
+				if (f.orderColumn() != null && mine != null && mine.many() && domain.containsKey(mine.entity())) {
+					// the column of its positions (@OrderColumn), a property of the target: by its name, or the default of
+					// JPA (employees_ORDER)
+					DomainEntity target = domain.get(mine.entity());
+					String order = propertyOf(target, f.orderColumn(), null);
+					if (order == null && f.orderColumn().equals(f.field().getName() + "Order")) order = propertyOf(target, f.field().getName() + "_ORDER", null);
+					if (order != null) list = list.ordered(f.orderBy(), order);
+				}
 				if (f.mayBeViaLinks() && (mine == null || !mine.many())) {
 					// by a table of links (the default of JPA) when the entity has no list to the target
 					FieldDescriptor links = manyToMany(e, f.viaLinks());

@@ -19,6 +19,9 @@
   result (a sum of `Integer`: an `Integer`).
 - `@ElementCollection`: the generated key of its table doesn't take the name of a join column `ID`; on a schema with
   a foreign key of the database too, the relation is the one of its `@CollectionTable(joinColumns)`.
+- `@AttributeOverride` on an entity class for the fields of its mapped superclass; `@OrderBy("DESC")` of a
+  collection of basic values, and a path of an embedded value in any case (`zipcode.zip` of `getZipCode`);
+  `@OrderColumn` of a relation by its column (and JPA's default, `employees_ORDER`) on a mapping.
 - Derived identities: `@Id` on a `@ManyToOne` or `@OneToOne`, with an `@IdClass` whose field of the relation is the
   id of the other entity, or alone (the id of the entity is the one of the other: its class too); `@MapsId` (the
   relation gives a part of the `@EmbeddedId`, or the `@Id`: copied from the id of its entity on persist).

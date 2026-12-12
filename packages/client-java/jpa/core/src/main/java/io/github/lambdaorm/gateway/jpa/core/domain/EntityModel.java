@@ -790,15 +790,25 @@ public final class EntityModel {
 		}
 		for (String part : orderBy.split(",")) {
 			String[] words = part.trim().split("\\s+");
+			// @OrderBy("DESC") of a collection of basic values: by the value
+			if (attributes == null && words.length == 1 && (words[0].equalsIgnoreCase("asc") || words[0].equalsIgnoreCase("desc"))) {
+				sort.add(new Relation.Sort(null, words[0].equalsIgnoreCase("desc")));
+				continue;
+			}
 			boolean desc = words.length > 1 && words[1].equalsIgnoreCase("desc");
 			Attribute found = null;
 			if (attributes != null) {
 				for (Attribute a : attributes) {
-					if (fieldPath(a).equals(words[0])) found = a;
+					// a field of an embedded value of the values: its path (zipcode.zip); a property of a getter (getZipCode):
+					// its name, in any case
+					String path = fieldPath(a).toLowerCase(java.util.Locale.ROOT);
+					String wanted = words[0].toLowerCase(java.util.Locale.ROOT);
+					if (path.equals(wanted) || path.endsWith("." + wanted)) found = a;
 				}
 			}
 			if (found == null) {
-				errors.add(at + ": @OrderBy(\"" + orderBy + "\"): no field " + words[0]);
+				errors.add(at + ": @OrderBy(\"" + orderBy + "\"): no field " + words[0]
+					+ (attributes == null ? "" : " (" + String.join(", ", attributes.stream().map(EntityModel::fieldPath).toList()) + ")"));
 				continue;
 			}
 			sort.add(new Relation.Sort(found, desc));
