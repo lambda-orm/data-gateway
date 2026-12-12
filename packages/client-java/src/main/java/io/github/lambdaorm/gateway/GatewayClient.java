@@ -243,6 +243,21 @@ public final class GatewayClient implements AutoCloseable {
 	}
 
 	/**
+	 * Calls a procedure or a function of a database the schema declares (domain.procedures; the role needs the action
+	 * call): {@code { out: {…}, rows: […], value }}, its out parameters, its rows and the value of a function. Not over
+	 * MCP.
+	 *
+	 * @param name its name in the domain
+	 * @param parameters its parameters by their names, or null
+	 * @param options the stage and the view, or null
+	 * @return what it answered
+	 */
+	public JsonNode callProcedure(String name, Object parameters, QueryOptions options) {
+		return call("callProcedure", args("name", name, "parameters", parameters == null ? Json.object() : parameters, "options", withStage(options)),
+			JsonNode.class);
+	}
+
+	/**
 	 * Runs a script of λORM in one transaction (the gateway needs scripts.enabled): the value of its last statement.
 	 *
 	 * @param script the script

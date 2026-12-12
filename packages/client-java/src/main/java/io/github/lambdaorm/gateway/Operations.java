@@ -71,6 +71,7 @@ final class Operations {
 		return switch (operation) {
 			case "execute" -> post("/execute", obj("query", a.get("query"), "data", data(a), "options", a.get("options")));
 			case "executeScript" -> post("/script", obj("script", a.get("script"), "data", data(a), "options", a.get("options")));
+			case "callProcedure" -> post("/call/" + enc(a.path("name").asText()), obj("parameters", a.get("parameters"), "options", a.get("options")));
 			case "executeQueued" -> post("/execute-queued",
 				obj("topic", a.get("topic"), "query", a.get("query"), "data", data(a), "chunk", a.get("chunk"), "options", a.get("options")));
 			case "plan" -> post("/plan", obj("query", a.get("query"), "options", a.get("options")));
@@ -143,6 +144,7 @@ final class Operations {
 				obj("query", a.get("query"), "data", data(a), "options", a.get("options"), "transaction", a.get("transaction")));
 			case "executeScript" -> new RpcRoute("query.script",
 				obj("script", a.get("script"), "data", data(a), "options", a.get("options"), "transaction", a.get("transaction")));
+			case "callProcedure" -> with("procedure.call", a, "name", "parameters", "options");
 			case "transactionBegin" -> with("transaction.begin", a, "stage", "view");
 			case "transactionCommit" -> with("transaction.commit", a, "id");
 			case "transactionRollback" -> with("transaction.rollback", a, "id");

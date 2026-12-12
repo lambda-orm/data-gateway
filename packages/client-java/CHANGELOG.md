@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- `callProcedure(name, parameters, options)`: a procedure or a function of a database the schema declares (G3 of the
+  gateway), by REST (`POST /call/{name}`) and WebSocket (`procedure.call`): `{ out, rows, value }`. Not over MCP.
 - `client.begin(options)`: an interactive transaction of the gateway (G1, gateway ≥ 9.6), a `Transaction` with
   `execute`, `executeScript`, `commit`, `rollback` (and `close`, which rolls back one not ended), over HTTP (its header)
   and WebSocket.
