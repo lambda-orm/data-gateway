@@ -136,7 +136,7 @@ public final class JpqlParser {
 			} else {
 				int start = k;
 				String two = k + 1 < n ? text.substring(k, k + 2) : "";
-				if (two.equals("<>") || two.equals("<=") || two.equals(">=") || two.equals("!=")) {
+				if (two.equals("<>") || two.equals("<=") || two.equals(">=") || two.equals("!=") || two.equals("||")) {
 					tokens.add(new Token(Kind.OP, two, start));
 					k += 2;
 				} else if ("=<>+-*/(),.{}".indexOf(c) >= 0) {
@@ -486,22 +486,56 @@ public final class JpqlParser {
 		Expr e = multiplicative();
 		while (true) {
 			if (acceptOp("+")) {
-				e = new Binary("+", e, multiplicative());
+				e = fold("+", e, multiplicative());
 			} else if (acceptOp("-")) {
-				e = new Binary("-", e, multiplicative());
+				e = fold("-", e, multiplicative());
+			} else if (acceptOp("||")) {
+				// a || b (3.2): CONCAT
+				e = new Call("CONCAT", List.of(e, multiplicative()), false);
 			} else {
 				return e;
 			}
 		}
 	}
 
+	/**
+	 * An operation of two numbers: its value (a source can't tell the type of {@code 3 + 54 * 2} of parameters); else
+	 * the operation
+	 */
+	private static Expr fold(String op, Expr left, Expr right) {
+		if (left instanceof Literal a && right instanceof Literal b && a.value() instanceof Number x && b.value() instanceof Number y
+			&& !(x instanceof Double) && !(y instanceof Double)) {
+			if (x instanceof Long m && y instanceof Long n && op.equals("/")) {
+				// integer division: its value when exact, else the source divides
+				return n != 0 && m % n == 0 ? new Literal(m / n) : new Binary(op, left, right);
+			}
+			if (x instanceof Long m && y instanceof Long n) {
+				return new Literal(switch (op) {
+					case "+" -> m + n;
+					case "-" -> m - n;
+					default -> m * n;
+				});
+			}
+			BigDecimal m = new BigDecimal(x.toString());
+			BigDecimal n = new BigDecimal(y.toString());
+			if (op.equals("/") && n.signum() == 0) return new Binary(op, left, right);
+			return new Literal(switch (op) {
+				case "+" -> m.add(n);
+				case "-" -> m.subtract(n);
+				case "*" -> m.multiply(n);
+				default -> m.divide(n, java.math.MathContext.DECIMAL64);
+			});
+		}
+		return new Binary(op, left, right);
+	}
+
 	private Expr multiplicative() {
 		Expr e = unary();
 		while (true) {
 			if (acceptOp("*")) {
-				e = new Binary("*", e, unary());
+				e = fold("*", e, unary());
 			} else if (acceptOp("/")) {
-				e = new Binary("/", e, unary());
+				e = fold("/", e, unary());
 			} else {
 				return e;
 			}
@@ -509,7 +543,14 @@ public final class JpqlParser {
 	}
 
 	private Expr unary() {
-		if (acceptOp("-")) return new Unary("-", unary());
+		if (acceptOp("-")) {
+			Expr e = unary();
+			// a negative number: its literal
+			if (e instanceof Literal l && l.value() instanceof Long n) return new Literal(-n);
+			if (e instanceof Literal l && l.value() instanceof Double n) return new Literal(-n);
+			if (e instanceof Literal l && l.value() instanceof BigDecimal n) return new Literal(n.negate());
+			return new Unary("-", e);
+		}
 		if (acceptOp("+")) return unary();
 		return primary();
 	}
@@ -624,6 +665,24 @@ public final class JpqlParser {
 			String variable = identifier();
 			expectOp(")");
 			return new Path(variable, List.of());
+		}
+		if (name.equals("TYPE") && peek(1).op(")")) {
+			// TYPE(e): the class of the entity, compared with entity names (its discriminator)
+			Expr of = path();
+			expectOp(")");
+			return new Call("TYPE", List.of(of), false);
+		}
+		if (name.equals("TREAT") && peek(1).is("AS")) {
+			// TREAT(e AS Sub).field: the field of the subclass, a property of the entity of the hierarchy (its rows of
+			// other classes have it null)
+			Expr of = path();
+			expect("AS");
+			identifier();
+			expectOp(")");
+			if (!(of instanceof Path p)) throw error("TREAT of a variable");
+			List<String> fields = new ArrayList<>(p.fields());
+			while (acceptOp(".")) fields.add(identifier());
+			return new Path(p.variable(), List.copyOf(fields));
 		}
 		if (name.equals("CAST") || name.equals("EXTRACT") || name.equals("TREAT") || name.equals("TYPE") || name.equals("KEY") || name.equals("VALUE")
 			|| name.equals("ENTRY") || name.equals("INDEX")) {

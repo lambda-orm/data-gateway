@@ -139,6 +139,19 @@ class JpqlTest {
 	}
 
 	@Test
+	void functionsOfThreeTwoAndWhatTheProviderWritesForTheSource() {
+		// ID(), VERSION(): the path of the id, of the version; a || b: concat; variables are not case sensitive
+		assertEquals(factory.plan("SELECT c.id FROM Customers c WHERE c.id = :i").map(), factory.plan("SELECT ID(C) FROM Customers c WHERE ID(c) = :i").map());
+		assertEquals(factory.plan("SELECT c.version FROM Customers c").map(), factory.plan("SELECT VERSION(c) FROM Customers c").map());
+		assertEquals(factory.plan("SELECT CONCAT(c.name, c.status) FROM Customers c").map(), factory.plan("SELECT c.name || c.status FROM Customers c").map());
+		// the operations of numbers: their value (a source can't tell the type of parameters)
+		assertEquals(factory.plan("SELECT c FROM Customers c WHERE c.version < 103").filter(),
+			factory.plan("SELECT c FROM Customers c WHERE c.version < (3 + 54 * 2 + -8)").filter());
+		// an entity in ORDER BY: by its key
+		assertEquals(factory.plan("SELECT s FROM Shipments s ORDER BY s.orderId, s.lineNo, s.seq").sort(), factory.plan("SELECT s FROM Shipments s ORDER BY s").sort());
+	}
+
+	@Test
 	void whatLambdaOrmCantDoYetSaysWhy() {
 		assertEquals("Orders.filter(p => p.id == id && p.a == p1 && p.b == \":no\").map(p => {n: p.n})",
 			GatewayQuery.variables("Orders.filter(p => p.id == :id && p.a == ?1 && p.b == \":no\").map(p => {n: p.n})"));

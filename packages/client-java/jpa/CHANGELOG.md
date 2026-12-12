@@ -11,6 +11,10 @@
   defaults of the unit: its access and its default listeners; its named queries and named calls of procedures
   (`named-stored-procedure-query`); its converters (`converter`, `auto-apply`) and `convert` of an attribute; its
   sequence and table generators (of the unit, a class or an attribute).
+- JPQL: `ID()` and `VERSION()` (3.2), `||`, `TYPE(e) = Entity` and `TYPE(e) IN (…)` (by the discriminator of
+  SINGLE_TABLE), `TREAT(e AS Sub).field` (the field of a subclass), `MEMBER OF` with an entity of the query, an
+  entity in `ORDER BY` (by its key); identification variables are not case sensitive; the operations of number
+  literals are written as their value.
 - Derived identities: `@Id` on a `@ManyToOne` or `@OneToOne`, with an `@IdClass` whose field of the relation is the
   id of the other entity, or alone (the id of the entity is the one of the other: its class too); `@MapsId` (the
   relation gives a part of the `@EmbeddedId`, or the `@Id`: copied from the id of its entity on persist).
