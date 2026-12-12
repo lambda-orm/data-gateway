@@ -24,6 +24,8 @@ final class Target {
 	final String url;
 	final Map<String, String> headers = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
 	final Supplier<String> tokenSupplier;
+	/** the traceparent of the moment (W3C Trace Context), or null */
+	Supplier<String> traceparent;
 	final Duration timeout;
 	final boolean truncatedRows;
 	final String stage;
@@ -121,6 +123,7 @@ final class Target {
 		String token = options.token != null ? options.token : options.env.apply("DATA_GATEWAY_TOKEN");
 		if (!empty(token) && options.tokenSupplier == null) target.headers.put("Authorization", "Bearer " + token);
 		target.headers.putAll(options.headers);
+		target.traceparent = options.traceparent;
 		return target;
 	}
 
@@ -137,7 +140,20 @@ final class Target {
 			}
 			if (!empty(token)) now.put("Authorization", "Bearer " + token);
 		}
+		String trace = traceparent();
+		if (trace != null) now.put("traceparent", trace);
 		return now;
+	}
+
+	/** @return the traceparent of the moment, or null: none, or its supplier failed (a trace never fails a request) */
+	String traceparent() {
+		if (traceparent == null) return null;
+		try {
+			String trace = traceparent.get();
+			return empty(trace) ? null : trace;
+		} catch (RuntimeException e) {
+			return null;
+		}
 	}
 
 	/**

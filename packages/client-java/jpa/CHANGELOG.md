@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- `lambdaorm.gateway.traceparent` (G9): the context of the trace sent with each request to the gateway, a
+  `Supplier<String>` or `opentelemetry` (the current span of OpenTelemetry, its API on the class path; no dependency):
+  the log of the gateway (≥ 9.6) shows which operation of JPA each query and script came from.
 - What the source of each entity can do (G5, gateway ≥ 9.6): a pessimistic lock on an entity whose source has no locks
   of rows fails with why (`States is on the source docs (MongoDB): it has no pessimistic locks`), and an entity on a
   source without transactions is warned at the start (a commit that writes it in several statements is not atomic).

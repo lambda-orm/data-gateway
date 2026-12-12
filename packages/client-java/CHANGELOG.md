@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- `GatewayOptions.traceparent(Supplier<String>)`: the context of the trace (W3C) of each request, asked on the thread
+  that calls; over HTTP in the header `traceparent` (and the handshake of a WebSocket), over a WebSocket in the
+  `params._meta.traceparent` of each message. The gateway (≥ 9.6) continues it.
 - `GatewayException.category()`, `entity()` and `action()`: what kind of failure of the database it is, the same for
   every dialect (`unique`, `foreign_key`, `not_null`, `check`, `lock_timeout`, `deadlock`, `serialization`,
   `query_timeout`), and the entity and action of the sentence that failed (gateway ≥ 9.6; null before). The code

@@ -38,6 +38,11 @@ public final class Bootstrap {
 	 * error at the start) or {@code lenient} (a class whose entity is not in the domain is left out, and using it fails)
 	 */
 	public static final String VALIDATION = "lambdaorm.gateway.validation";
+	/**
+	 * the context of the trace of each request (W3C {@code traceparent}, G9): a {@code Supplier<String>}, or
+	 * {@code opentelemetry} for the current span of OpenTelemetry
+	 */
+	public static final String TRACEPARENT = "lambdaorm.gateway.traceparent";
 	/** a {@link GatewayClient} already connected, instead of {@link #URL}: the factory doesn't close it */
 	public static final String CLIENT = "lambdaorm.gateway.client";
 
@@ -104,6 +109,11 @@ public final class Bootstrap {
 			GatewayOptions.Builder options = GatewayOptions.builder();
 			if (properties.get(API_KEY) != null) options.apiKey(properties.get(API_KEY).toString());
 			if (properties.get(TOKEN) != null) options.token(properties.get(TOKEN).toString());
+			try {
+				options.traceparent(Traceparents.of(properties.get(TRACEPARENT)));
+			} catch (IllegalArgumentException e) {
+				throw new PersistenceError(PersistenceError.Kind.MODEL, e.getMessage());
+			}
 			client = GatewayClient.connect(url.toString(), options.build());
 			owns = true;
 		}

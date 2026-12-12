@@ -788,7 +788,7 @@ P19). **Fase**: la de §13; **Deuda**: en [`CLIENT_JAVA_JPA_TECHNICAL_DEBT.md`](
 | G5 | Gateway | Las capacidades de la fuente de cada entidad (transacciones, bloqueos, joins, secuencias) | — | **Hecho** (gateway 9.6: `/sources` con `capabilities` y `entities`; el proveedor advierte sin transacciones y explica el bloqueo pesimista sin bloqueos) |
 | G6 | Gateway | Las suscripciones de entidades (`subscribe.*`) en la gateway de Rust (hoy 501); para JPA solo la caché L2 | — | Deuda |
 | G8 | Gateway | El dominio de una vista: `GET /entities?view=` (y `/domain`, `schema.entities` por WebSocket) | — | **Hecho** (adelantado de la fase 3 para P11) |
-| G9 | Gateway | Propagar `traceparent` (la gateway y los clientes): hoy ninguno lo hace | — | 3 |
+| G9 | Gateway | Propagar `traceparent` (la gateway y los clientes): hoy ninguno lo hace | — | **Hecho** (gateway 9.6: continúa la traza, `traceresponse`, `trace=` en el log; cliente de Java `traceparent(Supplier)`; JPA `lambdaorm.gateway.traceparent`, también `opentelemetry`; los otros clientes y exportar los spans, en `docs/pending/DATA_GATEWAY.md`) |
 | G7 | Gateway | Idempotencia del script del commit (`Idempotency-Key`, resultado recordado en el estado compartido) | — | Deuda |
 | C1 | Cliente de Java | `ReentrantLock` en lugar de `synchronized` (`RpcSocket`, `GatewayClient`); nombre de módulo estable | — | **Hecho** (fase 1) |
 | L1 | λORM (lambdaorm-rust) | Subconsultas (`exists`, `in` con consulta, `all/any`) | — | 4 |
