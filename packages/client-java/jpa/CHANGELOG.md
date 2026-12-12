@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- `lambdaorm.gateway.transactions`: `script` (by default, as before: the writes in one script at the commit),
+  `interactive` (an interactive transaction of the gateway from `begin()`: `flush()` writes, queries and `refresh` see
+  what the transaction wrote) or `auto` (a script, until a `flush()` or a query with changes pending opens an
+  interactive one: `FlushModeType.AUTO`). Needs a gateway ≥ 9.6 with `transactions.enabled` and the action
+  `transaction` (G1, P13).
 - The subqueries of JPQL by those of λORM (L1, gateway ≥ 9.6): `EXISTS`, `[NOT] IN (SELECT …)`, `ALL`, `ANY`/`SOME`, a
   subquery as a value, correlated by the variables of the enclosing query; and `IS [NOT] EMPTY`, `[NOT] MEMBER OF` and
   `SIZE` of a collection, by its entity (or its entity of links). Those of Criteria too (`subquery`, `exists`, `all`,

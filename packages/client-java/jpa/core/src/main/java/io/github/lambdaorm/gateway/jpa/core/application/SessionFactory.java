@@ -241,6 +241,28 @@ public final class SessionFactory {
 		this.logValues = logValues;
 	}
 
+	/** How a transaction of a session runs on the gateway (lambdaorm.gateway.transactions) */
+	public enum TransactionMode {
+		/** its writes in one script at the commit, without opening anything in the gateway (by default) */
+		SCRIPT,
+		/** an interactive transaction of the gateway (G1) from its begin: flush writes, queries see what it wrote */
+		INTERACTIVE,
+		/** as SCRIPT, until the semantics needs more: a flush, or a query with changes pending, opens an interactive one */
+		AUTO
+	}
+
+	private volatile TransactionMode transactions = TransactionMode.SCRIPT;
+
+	/** @return how the transactions of its sessions run on the gateway */
+	public TransactionMode transactions() {
+		return transactions;
+	}
+
+	/** @param mode how the transactions of its sessions run on the gateway */
+	public void transactions(TransactionMode mode) {
+		this.transactions = mode == null ? TransactionMode.SCRIPT : mode;
+	}
+
 	/** @return how many collections not read a read reads at once (lambdaorm.gateway.batchSize) */
 	public int batchSize() {
 		return batchSize;

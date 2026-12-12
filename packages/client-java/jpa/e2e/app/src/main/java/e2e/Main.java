@@ -40,6 +40,8 @@ public final class Main {
 		System.out.println("== the queries");
 		Queries.run(emf, client);
 		if (emf.isOpen()) emf.close();
+		System.out.println("== interactive transactions");
+		Transactions.run(url, client);
 		System.out.println("== the generated schema");
 		EntityManagerFactory gen = Persistence.createEntityManagerFactory("gen", Map.of("lambdaorm.gateway.url", url + "/gen"));
 		Generated.run(gen);

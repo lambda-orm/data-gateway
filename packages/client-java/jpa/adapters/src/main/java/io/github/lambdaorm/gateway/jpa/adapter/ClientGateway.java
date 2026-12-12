@@ -121,6 +121,42 @@ public final class ClientGateway implements Gateway {
 		});
 	}
 
+	/** An interactive transaction of the gateway (G1): client.begin in the stage and view of the scope */
+	@Override
+	public Transaction begin(Scope scope) {
+		QueryOptions options = new QueryOptions();
+		if (scope != null && scope.stage() != null) options.stage(scope.stage());
+		if (scope != null && scope.view() != null) options.view(scope.view());
+		io.github.lambdaorm.gateway.Transaction tx = call(() -> client.begin(options));
+		return new Transaction() {
+			@Override
+			public JsonNode query(String query, Map<String, ?> data) {
+				return call(() -> tx.execute(query, data));
+			}
+
+			@Override
+			public JsonNode script(String script, ObjectNode data) {
+				return call(() -> tx.executeScript(script, data));
+			}
+
+			@Override
+			public void commit() {
+				call(() -> {
+					tx.commit();
+					return null;
+				});
+			}
+
+			@Override
+			public void rollback() {
+				call(() -> {
+					tx.rollback();
+					return null;
+				});
+			}
+		};
+	}
+
 	@Override
 	public JsonNode query(String query, Map<String, ?> data, Scope scope) {
 		QueryOptions options = null;

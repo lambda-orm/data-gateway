@@ -76,6 +76,7 @@ EntityManagerFactory emf = Persistence.createEntityManagerFactory("lab");
 | `lambdaorm.gateway.stage` | The stage the queries run on |
 | `lambdaorm.gateway.client` | A `GatewayClient` already connected, instead of the url (in the map of `createEntityManagerFactory`) |
 | `lambdaorm.gateway.validation` | `strict` (by default) or `lenient`: a class whose entity is not in the domain of λORM is left out instead of an error at the start, and using it (a `persist`, a query of it) fails with why |
+| `lambdaorm.gateway.transactions` | `script` (by default: the writes in one script at the commit), `interactive` (an interactive transaction of the gateway from `begin()`: `flush()` writes, queries see what it wrote) or `auto` (a script until a `flush()` or a query with changes pending; then interactive); `interactive` and `auto` need a gateway ≥ 9.6 with `transactions.enabled` and the action `transaction` |
 | `lambdaorm.gateway.traceparent` | the context of the trace (W3C) sent with each request: a `Supplier<String>` (in the map of properties), or `opentelemetry` for the current span of OpenTelemetry (its API on the class path); the gateway continues it and writes its trace id in its log |
 
 A value `${env.NAME}` is the variable of the environment `NAME`. Without `persistence.xml`:

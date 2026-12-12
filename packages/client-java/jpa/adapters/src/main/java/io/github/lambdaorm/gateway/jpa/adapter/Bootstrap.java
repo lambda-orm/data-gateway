@@ -43,6 +43,13 @@ public final class Bootstrap {
 	 * {@code opentelemetry} for the current span of OpenTelemetry
 	 */
 	public static final String TRACEPARENT = "lambdaorm.gateway.traceparent";
+	/**
+	 * how a transaction runs on the gateway: {@code script} (by default: its writes in one script at the commit),
+	 * {@code interactive} (an interactive transaction of the gateway from its begin: flush writes, queries see what it
+	 * wrote; gateway ≥ 9.6 with transactions.enabled and the action transaction) or {@code auto} (a script, until a flush or
+	 * a query with changes pending opens an interactive one)
+	 */
+	public static final String TRANSACTIONS = "lambdaorm.gateway.transactions";
 	/** a {@link GatewayClient} already connected, instead of {@link #URL}: the factory doesn't close it */
 	public static final String CLIENT = "lambdaorm.gateway.client";
 
@@ -127,6 +134,14 @@ public final class Bootstrap {
 				throw new PersistenceError(PersistenceError.Kind.MODEL, VALIDATION + " is strict or lenient, not " + validation);
 			}
 			SessionFactory sessions = SessionFactory.create(new ClientGateway(client), new JakartaAnnotations(classes, properties), classes, scope, lenient);
+			Object transactions = properties.get(TRANSACTIONS);
+			if (transactions != null) {
+				try {
+					sessions.transactions(SessionFactory.TransactionMode.valueOf(transactions.toString().trim().toUpperCase(java.util.Locale.ROOT)));
+				} catch (IllegalArgumentException e) {
+					throw new PersistenceError(PersistenceError.Kind.MODEL, TRANSACTIONS + " is script, interactive or auto, not " + transactions);
+				}
+			}
 			properties.remove(CLIENT);
 			properties.remove(API_KEY);
 			properties.remove(TOKEN);

@@ -73,6 +73,36 @@ class SessionTest {
 		final List<JsonNode> data = new ArrayList<>();
 		final Deque<String> answers = new ArrayDeque<>();
 		Map<String, io.github.lambdaorm.gateway.jpa.core.domain.SourceCapabilities> capabilities = Map.of();
+		/** what the interactive transactions did: begin, query, script, commit, rollback */
+		final List<String> tx = new ArrayList<>();
+
+		@Override
+		public Gateway.Transaction begin(Scope scope) {
+			tx.add("begin");
+			return new Gateway.Transaction() {
+				@Override
+				public JsonNode query(String query, Map<String, ?> data) {
+					tx.add("query");
+					return Memory.this.query(query, data, scope);
+				}
+
+				@Override
+				public JsonNode script(String script, ObjectNode data) {
+					tx.add("script");
+					return Memory.this.script(script, data, scope, null);
+				}
+
+				@Override
+				public void commit() {
+					tx.add("commit");
+				}
+
+				@Override
+				public void rollback() {
+					tx.add("rollback");
+				}
+			};
+		}
 
 		@Override
 		public Map<String, io.github.lambdaorm.gateway.jpa.core.domain.SourceCapabilities> capabilities() {
@@ -171,6 +201,46 @@ class SessionTest {
 
 	Session session() {
 		return SessionFactory.create(gateway, METADATA, List.of(Country.class, State.class, Order.class, Detail.class), Scope.none()).open();
+	}
+
+	@Test
+	void anInteractiveTransactionWritesAtTheFlushAndReadsInIt() {
+		SessionFactory factory = SessionFactory.create(gateway, METADATA, List.of(Country.class, State.class, Order.class, Detail.class), Scope.none());
+		factory.transactions(SessionFactory.TransactionMode.INTERACTIVE);
+		Session s = factory.open();
+		gateway.answers.add("[{\"iso3\":\"ARG\"}]");
+		gateway.answers.add("[{\"iso3\":\"ARG\",\"name\":\"Argentina\"}]");
+		s.begin();
+		Country c = new Country();
+		c.iso3 = "ARG";
+		c.name = "Argentina";
+		s.persist(c);
+		s.flush();
+		assertEquals(List.of("begin", "script"), gateway.tx);
+		assertTrue(s.interactive());
+		s.query(Country.class, "Countries", Map.of());
+		s.commit();
+		assertEquals(List.of("begin", "script", "query", "commit"), gateway.tx);
+		assertFalse(s.interactive());
+	}
+
+	@Test
+	void autoOpensOneWhenAQueryHasChangesPending() {
+		SessionFactory factory = SessionFactory.create(gateway, METADATA, List.of(Country.class, State.class, Order.class, Detail.class), Scope.none());
+		factory.transactions(SessionFactory.TransactionMode.AUTO);
+		Session s = factory.open();
+		s.begin();
+		s.query(Country.class, "Countries", Map.of());
+		assertEquals(List.of(), gateway.tx);
+		Country c = new Country();
+		c.iso3 = "URY";
+		c.name = "Uruguay";
+		s.persist(c);
+		gateway.answers.add("[{\"iso3\":\"URY\"}]");
+		s.query(Country.class, "Countries", Map.of());
+		assertEquals(List.of("begin", "script", "query"), gateway.tx);
+		s.rollback();
+		assertEquals(List.of("begin", "script", "query", "rollback"), gateway.tx);
 	}
 
 	@Test

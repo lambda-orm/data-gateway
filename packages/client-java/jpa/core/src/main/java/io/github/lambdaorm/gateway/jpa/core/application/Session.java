@@ -47,6 +47,10 @@ public final class Session {
 	/** the commit of a session closed while its transaction was active is running */
 	private boolean completing;
 	private boolean active;
+	/** the interactive transaction of the gateway the transaction runs in (G1), or null: the commit is a script */
+	private Gateway.Transaction tx;
+	/** the unit of work is being written (a flush): its reads don't flush again */
+	private boolean writing;
 	private boolean rollbackOnly;
 	private Integer timeout;
 
@@ -340,8 +344,11 @@ public final class Session {
 	 * specification says of a PersistenceException), unless it is a timeout
 	 */
 	private JsonNode read(String query, Map<String, ?> data, Scope scope) {
+		// AUTO: a query with changes pending sees them, in an interactive transaction (FlushModeType.AUTO)
+		if (active && tx == null && !writing && factory.transactions() == SessionFactory.TransactionMode.AUTO && pending()) flush();
 		log(query, data);
 		try {
+			if (tx != null && (scope == null || scope.equals(this.scope))) return tx.query(query, data);
 			return gateway.query(query, data, scope);
 		} catch (PersistenceError e) {
 			if (active && !"timeout".equals(e.code())) rollbackOnly = true;
@@ -1062,6 +1069,33 @@ public final class Session {
 		check();
 		if (!active) throw new PersistenceError(Kind.TRANSACTION_REQUIRED, "flush needs a transaction");
 		prepare();
+		if (factory.transactions() == SessionFactory.TransactionMode.SCRIPT) return;
+		// INTERACTIVE, AUTO: written now, in the interactive transaction (opened here in AUTO); a failure marks it
+		if (tx == null) tx = gateway.begin(scope);
+		writing = true;
+		try {
+			write();
+		} catch (RuntimeException e) {
+			rollbackOnly = true;
+			throw e;
+		} finally {
+			writing = false;
+		}
+	}
+
+	/** @return whether the unit of work has something to write */
+	private boolean pending() {
+		Map<Managed, Map<String, Object>> parents = context.parents();
+		for (Managed m : context.all()) {
+			if (m.state == State.NEW || m.state == State.REMOVED) return true;
+			if (m.state == State.MANAGED && (context.changed(m, parents) || m.lock == 2)) return true;
+		}
+		return false;
+	}
+
+	/** @return whether the transaction runs in an interactive transaction of the gateway */
+	public boolean interactive() {
+		return tx != null;
 	}
 
 	private void prepare() {
@@ -1077,6 +1111,7 @@ public final class Session {
 		if (active) throw new PersistenceError(Kind.STATE, "the transaction is already active");
 		active = true;
 		rollbackOnly = false;
+		if (factory.transactions() == SessionFactory.TransactionMode.INTERACTIVE) tx = gateway.begin(scope);
 	}
 
 	/**
@@ -1093,18 +1128,36 @@ public final class Session {
 		}
 		completing = closing;
 		try {
+			writing = true;
 			write();
+			if (tx != null) tx.commit();
 		} catch (PersistenceError e) {
+			rollbackGateway();
 			context.clear();
 			throw new PersistenceError(Kind.ROLLBACK, "the commit failed, nothing was written: " + e.getMessage(), e.status(), e);
 		} catch (RuntimeException e) {
 			// a callback (a validation) failed before the script
+			rollbackGateway();
 			context.clear();
 			throw new PersistenceError(Kind.ROLLBACK, "the commit failed, nothing was written: " + e, 0, e);
 		} finally {
+			tx = null;
+			writing = false;
 			active = false;
 			completing = false;
 			if (closing) closed();
+		}
+	}
+
+	/** The interactive transaction undone (what a flush wrote), if there is one; its failure doesn't hide the cause */
+	private void rollbackGateway() {
+		Gateway.Transaction open = tx;
+		tx = null;
+		if (open == null) return;
+		try {
+			open.rollback();
+		} catch (RuntimeException e) {
+			// the gateway rolls it back when it expires
 		}
 	}
 
@@ -1114,6 +1167,7 @@ public final class Session {
 		if (!active) throw new PersistenceError(Kind.STATE, "the transaction is not active");
 		active = false;
 		rollbackOnly = false;
+		rollbackGateway();
 		context.clear();
 		if (closing) closed();
 	}
@@ -1385,7 +1439,7 @@ public final class Session {
 		JsonNode result;
 		try {
 			log(script.toString(), data);
-			result = gateway.script(script.toString(), data, scope, timeout);
+			result = tx != null ? tx.script(script.toString(), data) : gateway.script(script.toString(), data, scope, timeout);
 		} catch (PersistenceError e) {
 			if (!"OptimisticLockError".equals(e.name())) throw e;
 			java.util.regex.Matcher at = java.util.regex.Pattern.compile("\"index\"\\s*:\\s*(\\d+)").matcher(String.valueOf(e.getMessage()));

@@ -56,6 +56,43 @@ public interface Gateway {
 	}
 
 	/**
+	 * An interactive transaction of the gateway (G1): what runs in it sees what it wrote, until its commit or rollback.
+	 */
+	interface Transaction {
+		/**
+		 * @param query a query of λORM
+		 * @param data its variables
+		 * @return its result
+		 */
+		JsonNode query(String query, Map<String, ?> data);
+
+		/**
+		 * @param script a script of λORM
+		 * @param data its variables
+		 * @return the value of its last statement
+		 */
+		JsonNode script(String script, ObjectNode data);
+
+		/** Confirms what was done */
+		void commit();
+
+		/** Undoes what was done */
+		void rollback();
+	}
+
+	/**
+	 * Begins an interactive transaction (G1, gateway ≥ 9.6, with transactions.enabled and the action transaction).
+	 *
+	 * @param scope its stage and view
+	 * @return the transaction
+	 * @throws io.github.lambdaorm.gateway.jpa.core.domain.PersistenceError of kind UNSUPPORTED when this port has none
+	 */
+	default Transaction begin(Scope scope) {
+		throw new io.github.lambdaorm.gateway.jpa.core.domain.PersistenceError(io.github.lambdaorm.gateway.jpa.core.domain.PersistenceError.Kind.UNSUPPORTED,
+			"this gateway has no interactive transactions");
+	}
+
+	/**
 	 * @param query a query of λORM
 	 * @param data its variables
 	 * @param scope its stage and view

@@ -24,6 +24,8 @@ authentication:
   type: apikey
 # the commit of JPA is a script
 scripts: { enabled: true }
+# FlushModeType.AUTO and a flush that writes: interactive transactions (G1; lab.default.owner has the action)
+transactions: { enabled: true }
 transports:
   http: { port: 9291 }
   management: { port: 9292 }
