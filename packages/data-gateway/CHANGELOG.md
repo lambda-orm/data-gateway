@@ -6,6 +6,14 @@ All notable changes to this project will be documented in this file.
 
 ### Unreleased
 
+- An error of the database has its `category`, the same for every dialect (`unique`, `foreign_key`, `not_null`,
+  `check`, `lock_timeout`, `deadlock`, `serialization`, `query_timeout`), and the `entity` and `action` (`insert`,
+  `update`, `delete`, `select`) of the sentence that failed: in the body of REST, the `data` of JSON-RPC and the
+  `structuredContent` of MCP. The category comes from the code of the database, or from its message when the code
+  doesn't say it (MySQL `23000`, SQLite) or there is none: an error inside a script, which λORM gives as text (L16),
+  is classified too, with the status of its category (409, 400 for `not_null` and `check`, 504 for `query_timeout`)
+  instead of 500.
+
 - `GET /sources` (and `schema.sources`, `schema_sources`) gives the `mapping` of each source with its name and dialect
   (never its connection): with `/mappings/{mapping}/{entity}`, a client knows the tables and columns of the entities of
   its stage (the provider of JPA maps classes of `@Table` and `@Column` to them).

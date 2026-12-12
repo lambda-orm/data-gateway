@@ -29,14 +29,21 @@
 		"credential": "backend",
 		"operation": "execute",
 		"args": { "query": "Categories.insert()", "data": { "name": "Beverages" } },
-		"expect": { "error": { "code": "unique" } }
+		"expect": { "error": { "code": "unique", "category": "unique", "entity": "Categories", "action": "insert" } }
+	},
+	{
+		"name": "error unique: inside a script",
+		"credential": "backend",
+		"operation": "executeScript",
+		"args": { "script": "orm.execute(\"Categories.insert()\", { name: \"Beverages\" })" },
+		"expect": { "error": { "code": "unique", "category": "unique", "entity": "Categories", "action": "insert" } }
 	},
 	{
 		"name": "error foreign_key: a row others refer to",
 		"credential": "backend",
 		"operation": "execute",
 		"args": { "query": "Categories.delete().filter(p => p.id == 1)" },
-		"expect": { "error": { "code": "foreign_key" } }
+		"expect": { "error": { "code": "foreign_key", "category": "foreign_key", "entity": "Categories", "action": "delete" } }
 	},
 	{
 		"name": "error not_found: the status a script throws",

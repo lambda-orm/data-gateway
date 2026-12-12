@@ -92,6 +92,9 @@ export const check = (expect, outcome) => {
 		const e = outcome.error
 		if (e.code !== expect.error.code) return `expected the error code ${expect.error.code}, got ${e.code} (${e.errorName ?? '?'} ${e.status ?? ''}: ${e.message})`
 		if (expect.error.name && e.errorName !== expect.error.name) return `expected the error ${expect.error.name}, got ${e.errorName}`
+		for (const key of ['category', 'entity', 'action']) {
+			if (expect.error[key] && e[key] !== expect.error[key]) return `expected the error ${key} ${expect.error[key]}, got ${e[key]}`
+		}
 		return null
 	}
 	if (outcome.error) return `unexpected error ${outcome.error.code} (${outcome.error.errorName ?? '?'} ${outcome.error.status ?? ''}): ${outcome.error.message}`

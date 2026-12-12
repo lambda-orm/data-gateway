@@ -284,6 +284,7 @@ fn failure(error: &GatewayError) -> Value {
     if let Some(code) = &error.code {
         structured.insert("code".into(), Value::from(code.as_str()));
     }
+    error.classification(&mut structured);
     structured.insert("message".into(), Value::from(error.message.as_str()));
     if let Some(details) = &error.details {
         structured.insert("details".into(), details.clone());

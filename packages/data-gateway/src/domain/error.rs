@@ -11,6 +11,13 @@ pub struct GatewayError {
     pub name: String,
     pub message: String,
     pub code: Option<String>,
+    /// What kind of failure of the database it is, the same for every dialect (G2): `unique`, `foreign_key`,
+    /// `not_null`, `check`, `lock_timeout`, `deadlock`, `serialization`, `query_timeout`
+    pub category: Option<String>,
+    /// The entity of the sentence that failed
+    pub entity: Option<String>,
+    /// What the sentence that failed did: `insert`, `update`, `delete`, `select`
+    pub action: Option<String>,
     pub details: Option<Value>,
     pub rpc_code: Option<i64>,
 }
@@ -32,6 +39,9 @@ impl GatewayError {
             name: name.to_owned(),
             message: message.into(),
             code: None,
+            category: None,
+            entity: None,
+            action: None,
             details: None,
             rpc_code: None,
         }
@@ -100,11 +110,25 @@ impl GatewayError {
         if let Some(code) = &self.code {
             body.insert("code".into(), Value::String(code.clone()));
         }
+        self.classification(&mut body);
         body.insert("message".into(), Value::String(self.message.clone()));
         if let Some(details) = &self.details {
             body.insert("details".into(), details.clone());
         }
         Value::Object(body)
+    }
+
+    /// Its `category`, `entity` and `action`, those it has, into a body
+    pub fn classification(&self, into: &mut Map<String, Value>) {
+        for (key, value) in [
+            ("category", &self.category),
+            ("entity", &self.entity),
+            ("action", &self.action),
+        ] {
+            if let Some(value) = value {
+                into.insert(key.into(), Value::String(value.clone()));
+            }
+        }
     }
 
     /// The error of a JSON-RPC answer: a routing problem with its code; the rest -32000 with the name and the status
@@ -119,6 +143,7 @@ impl GatewayError {
         if let Some(code) = &self.code {
             data.insert("code".into(), Value::String(code.clone()));
         }
+        self.classification(&mut data);
         json!({ "code": -32000, "message": self.message, "data": Value::Object(data) })
     }
 }
@@ -132,6 +157,122 @@ fn db_status(code: &str) -> Option<u16> {
         // the data_exception class of Postgres (invalid text, value too long…)
         c if c.len() == 5 && c.starts_with("22") => Some(400),
         _ => None,
+    }
+}
+
+/// The category of a failure of the database (G2), from its code and its message: the code when it says it alone, the
+/// message when it doesn't (MySQL gives `23000` for every integrity constraint, SQLite `ConstraintViolation`, SQL
+/// Server `547` for a foreign key and a check) or there is none (an error inside a script loses it, L16 of λORM).
+fn category(code: Option<&str>, message: &str) -> Option<&'static str> {
+    let by_code = match code.unwrap_or("") {
+        // PostgreSQL
+        "23505" => Some("unique"),
+        "23503" => Some("foreign_key"),
+        "23502" => Some("not_null"),
+        "23514" => Some("check"),
+        "55P03" => Some("lock_timeout"),
+        "40P01" => Some("deadlock"),
+        "40001" => Some("serialization"),
+        "57014" => Some("query_timeout"),
+        // Oracle
+        "ORA-00001" => Some("unique"),
+        "ORA-02291" | "ORA-02292" => Some("foreign_key"),
+        "ORA-01400" | "ORA-01407" => Some("not_null"),
+        "ORA-02290" => Some("check"),
+        "ORA-00054" | "ORA-30006" => Some("lock_timeout"),
+        "ORA-00060" => Some("deadlock"),
+        "ORA-08177" => Some("serialization"),
+        "ORA-01013" => Some("query_timeout"),
+        // SQL Server
+        "2627" | "2601" => Some("unique"),
+        "515" => Some("not_null"),
+        "1222" => Some("lock_timeout"),
+        "1205" => Some("deadlock"),
+        "3960" => Some("serialization"),
+        // MongoDB
+        "11000" | "11001" => Some("unique"),
+        "112" => Some("serialization"),
+        "50" => Some("query_timeout"),
+        _ => None,
+    };
+    if by_code.is_some() {
+        return by_code;
+    }
+    let text = message.to_lowercase();
+    let has = |words: &[&str]| words.iter().any(|w| text.contains(w));
+    if has(&[
+        "duplicate key",
+        "duplicate entry",
+        "unique constraint",
+        "unique key constraint",
+        "e11000",
+    ]) {
+        Some("unique")
+    } else if has(&["foreign key"]) {
+        Some("foreign_key")
+    } else if has(&[
+        "not-null constraint",
+        "not null constraint",
+        "cannot be null",
+        "cannot insert null",
+        "cannot insert the value null",
+    ]) {
+        Some("not_null")
+    } else if has(&["check constraint"]) {
+        Some("check")
+    } else if has(&["deadlock"]) {
+        Some("deadlock")
+    } else if has(&["could not serialize", "serialization failure", "snapshot isolation"]) {
+        Some("serialization")
+    } else if has(&[
+        "lock wait timeout",
+        "lock timeout",
+        "could not obtain lock",
+        "lock request time out",
+        "database is locked",
+        "resource busy",
+    ]) {
+        Some("lock_timeout")
+    } else if has(&[
+        "statement timeout",
+        "maximum statement execution time",
+        "canceling statement",
+        "operation exceeded time limit",
+    ]) {
+        Some("query_timeout")
+    } else {
+        None
+    }
+}
+
+/// The entity and the action of the sentence that failed, from the message of λORM
+/// (`ERROR: … SOURCE: … ENTITY: <entity> QUERY: "<sentence>"  DATA:…`)
+fn sentence(message: &str) -> (Option<String>, Option<String>) {
+    let entity = message
+        .split_once(" ENTITY: ")
+        .and_then(|(_, rest)| rest.split_whitespace().next())
+        .map(str::to_owned);
+    let action = message.split_once(" QUERY: ").and_then(|(_, rest)| {
+        let verb = rest
+            .trim_start_matches(['"', ' ', '('])
+            .split_whitespace()
+            .next()?
+            .to_lowercase();
+        match verb.as_str() {
+            "insert" | "update" | "delete" | "select" => Some(verb),
+            "merge" => Some("update".to_owned()),
+            _ => None,
+        }
+    });
+    (entity, action)
+}
+
+/// The status of a category, for an error the code of the database didn't give one to (an error inside a script)
+fn category_status(category: &str) -> u16 {
+    match category {
+        "not_null" | "check" => 400,
+        "query_timeout" => 504,
+        _ => 409,
     }
 }
 
@@ -175,11 +316,29 @@ impl From<lambdaorm::Error> for GatewayError {
             name = thrown_name;
             message = thrown_message;
         }
+        // what kind of failure of the database it is (G2): of a sentence (its code), or inside a script (its text, L16)
+        let classified = matches!(&error, lambdaorm::Error::Execution { .. })
+            || (status == 500 && message.contains(" ENTITY: ") && message.contains(" QUERY: "));
+        let (category, entity, action) = if classified {
+            let category = category(code.as_deref(), &message).map(str::to_owned);
+            let (entity, action) = sentence(&message);
+            (category, entity, action)
+        } else {
+            (None, None, None)
+        };
+        if status == 500
+            && let Some(c) = &category
+        {
+            status = category_status(c);
+        }
         GatewayError {
             status,
             name,
             message,
             code,
+            category,
+            entity,
+            action,
             details,
             rpc_code: None,
         }
@@ -228,5 +387,82 @@ mod tests {
             let e: GatewayError = lambdaorm::Error::Other(other.into()).into();
             assert_eq!((e.status, e.message.as_str()), (500, other));
         }
+    }
+
+    #[test]
+    fn a_failure_of_the_database_has_its_category_entity_and_action() {
+        let e: GatewayError = lambdaorm::Error::execution(
+            "default",
+            "Orders",
+            "INSERT INTO orders(id) VALUES($1)",
+            "duplicate key value violates unique constraint \"orders_pkey\"",
+            &h3lp::Value::Null,
+            Some("23505".into()),
+        )
+        .into();
+        assert_eq!(
+            (
+                e.status,
+                e.category.as_deref(),
+                e.entity.as_deref(),
+                e.action.as_deref()
+            ),
+            (409, Some("unique"), Some("Orders"), Some("insert"))
+        );
+        let body = e.body();
+        assert_eq!(body["category"], "unique");
+        assert_eq!(body["entity"], "Orders");
+        assert_eq!(body["action"], "insert");
+        assert_eq!(e.rpc_error()["data"]["category"], "unique");
+    }
+
+    #[test]
+    fn the_category_is_by_the_code_or_by_the_message() {
+        assert_eq!(category(Some("40P01"), ""), Some("deadlock"));
+        assert_eq!(category(Some("ORA-02291"), ""), Some("foreign_key"));
+        assert_eq!(category(Some("1205"), ""), Some("deadlock"));
+        // MySQL: one SQLSTATE for the constraints; SQL Server: 547 for a foreign key and a check
+        assert_eq!(
+            category(Some("23000"), "Duplicate entry '1' for key 'PRIMARY'"),
+            Some("unique")
+        );
+        assert_eq!(
+            category(
+                Some("23000"),
+                "Cannot add or update a child row: a foreign key constraint fails"
+            ),
+            Some("foreign_key")
+        );
+        assert_eq!(
+            category(Some("547"), "The INSERT statement conflicted with the CHECK constraint"),
+            Some("check")
+        );
+        assert_eq!(
+            category(Some("HY000"), "Lock wait timeout exceeded; try restarting transaction"),
+            Some("lock_timeout")
+        );
+        assert_eq!(
+            category(Some("ConstraintViolation"), "NOT NULL constraint failed: orders.name"),
+            Some("not_null")
+        );
+        assert_eq!(category(None, "something else"), None);
+    }
+
+    #[test]
+    fn a_failure_inside_a_script_is_classified_by_its_text() {
+        // λORM gives the error of an orm.execute of a script as text, without the code (L16)
+        let text = "ERROR: duplicate key value violates unique constraint \"address_pkey\" SOURCE: default ENTITY: address QUERY: \"INSERT INTO address(id) VALUES\"  DATA:[]";
+        let e: GatewayError = lambdaorm::Error::Other(text.into()).into();
+        assert_eq!(
+            (
+                e.status,
+                e.category.as_deref(),
+                e.entity.as_deref(),
+                e.action.as_deref()
+            ),
+            (409, Some("unique"), Some("address"), Some("insert"))
+        );
+        let other: GatewayError = lambdaorm::Error::Other("a plain error".into()).into();
+        assert_eq!((other.status, other.category), (500, None));
     }
 }
