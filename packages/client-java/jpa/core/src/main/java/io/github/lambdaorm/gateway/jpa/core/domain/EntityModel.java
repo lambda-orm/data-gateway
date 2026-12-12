@@ -931,9 +931,13 @@ public final class EntityModel {
 				f.cascade(), f.orphanRemoval());
 			r.order(f.orderBy(), f.orderColumn());
 			r.mapKey(f.mapKey());
+			r.mapKeyColumn(f.mapKeyColumn(), f.mapKeyWrites());
 			r.mappedOne(!relation.many() && f.mapping().mappedBy() != null);
 			if (f.orderColumn() != null && !entities.get(relation.entity()).properties().containsKey(f.orderColumn())) {
 				errors.add(at + ": " + relation.entity() + " has no property " + f.orderColumn() + " (@OrderColumn)");
+			}
+			if (f.mapKeyColumn() != null && !entities.get(relation.entity()).properties().containsKey(f.mapKeyColumn())) {
+				errors.add(at + ": " + relation.entity() + " has no property " + f.mapKeyColumn() + " (@MapKeyColumn)");
 			}
 			type.relations().add(r);
 			type.declared().add(r);

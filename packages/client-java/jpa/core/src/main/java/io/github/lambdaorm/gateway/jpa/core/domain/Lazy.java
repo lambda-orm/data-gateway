@@ -193,6 +193,15 @@ public interface Lazy {
 			items = map;
 		}
 
+		/**
+		 * @param map its entities by their keys, already known (a Map by a column of keys of its own,
+		 *     {@code @MapKeyColumn})
+		 */
+		@SuppressWarnings("unchecked")
+		public void fillMap(Map<?, ?> map) {
+			items = new LinkedHashMap<>((Map<K, V>) map);
+		}
+
 		@Override
 		public Set<Map.Entry<K, V>> entrySet() {
 			return items().entrySet();

@@ -237,6 +237,16 @@ public final class MappingResolver {
 	 * owns it ({@code mappedBy}), or of its join columns
 	 */
 	private FieldDescriptor inverse(DomainEntity e, FieldDescriptor f) {
+		FieldDescriptor out = inverseOf(e, f);
+		DomainEntity t = domain.get(target(f));
+		if (f.mapKeyColumn() != null && t != null) {
+			// the column of the keys of a Map (@MapKeyColumn): the property of the child that maps it
+			out = out.keyedByColumn(propertyOf(t, f.mapKeyColumn(), f.mapKeyColumn()));
+		}
+		return out;
+	}
+
+	private FieldDescriptor inverseOf(DomainEntity e, FieldDescriptor f) {
 		String target = target(f);
 		boolean many = f.kind() == FieldKind.MANY;
 		DomainRelation mine = e.relations().get(f.name());
@@ -256,6 +266,10 @@ public final class MappingResolver {
 		} else if (candidates.size() > 1 && !f.mapping().joinColumns().isEmpty()) {
 			DomainRelation found = pick(domain.get(target), candidates, f.mapping().joinColumns(), false);
 			return found == null ? f : f.named(found.name());
+		}
+		// relations with the same keys are the same one (a database with two foreign keys of the same columns)
+		if (candidates.size() > 1 && candidates.stream().map(r -> r.from() + "→" + r.to()).distinct().count() == 1) {
+			return f.named(candidates.get(0).name());
 		}
 		return candidates.size() == 1 ? f.named(candidates.get(0).name()) : f;
 	}

@@ -514,8 +514,17 @@ public final class JakartaAnnotations implements EntityMetadata {
 	 * supported.
 	 */
 	private static FieldDescriptor keyed(FieldDescriptor d, List<String> problems, String at) {
-		if (has(d.field(), MapKeyColumn.class) || has(d.field(), MapKeyJoinColumn.class) || has(d.field(), MapKeyJoinColumns.class)) {
-			problems.add(at + "a Map by a column of keys of its own (@MapKeyColumn, @MapKeyJoinColumn) is not supported: @MapKey (a field of its entities)");
+		if (has(d.field(), MapKeyJoinColumn.class) || has(d.field(), MapKeyJoinColumns.class)) {
+			problems.add(at + "a Map by an entity as its key (@MapKeyJoinColumn) is not supported: @MapKey (a field of its entities) or @MapKeyColumn");
+		}
+		MapKeyColumn column = ann(d.field(), MapKeyColumn.class);
+		if (column != null) {
+			// the key in a column of the table of its entities (a @OneToMany by a foreign key): a property of the child
+			if (d.kind() != FieldDescriptor.FieldKind.MANY || has(d.field(), JoinTable.class)) {
+				problems.add(at + "@MapKeyColumn of a table of links or of values is not supported: only of a @OneToMany by a foreign key");
+				return d;
+			}
+			return d.keyedByColumn(column.name().isEmpty() ? d.field().getName() + "_KEY" : column.name(), column.insertable(), column.updatable());
 		}
 		MapKey key = ann(d.field(), MapKey.class);
 		return d.keyed(key == null ? "" : key.name());

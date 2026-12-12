@@ -726,7 +726,11 @@ public final class Session {
 				}
 			}
 			if (r.orderColumn() != null) items.sort(java.util.Comparator.comparingLong(x -> position(context.of(x), r.orderColumn())));
-			setCollection(r, entity, r.ordered(items));
+			if (r.mapKeyColumn() != null) {
+				setKeyedCollection(r, entity, items);
+			} else {
+				setCollection(r, entity, r.ordered(items));
+			}
 			m.children.put(r.name(), r.targets(entity));
 		} else {
 			Object target = value == null || value.isNull() ? null : load(r.target(), value, false);
@@ -746,6 +750,25 @@ public final class Session {
 	}
 
 	/** The items of a collection: in the one not read (the application may have it), or in a new one */
+	/**
+	 * A Map by a column of keys of its own ({@code @MapKeyColumn}): its entities by the key each one has in its row (the
+	 * class of the child has no field of it)
+	 */
+	private void setKeyedCollection(Relation r, Object entity, List<Object> items) {
+		List<Object> keys = new ArrayList<>();
+		for (Object item : items) {
+			Managed c = context.of(item);
+			JsonNode value = c == null || c.row == null ? null : c.row.get(r.mapKeyColumn());
+			keys.add(value == null || value.isNull() ? null : Values.fromJson(value, r.mapKeyType()));
+		}
+		java.util.Map<Object, Object> map = r.collectionByKeys(items, keys);
+		if (r.get(entity) instanceof io.github.lambdaorm.gateway.jpa.core.domain.Lazy.LazyMap<?, ?> lazy && !lazy.initialized()) {
+			lazy.fillMap(map);
+		} else {
+			r.set(entity, map);
+		}
+	}
+
 	private static void setCollection(Relation r, Object entity, List<Object> items) {
 		if (r.get(entity) instanceof Lazy l && !l.initialized()) {
 			l.fill(items);

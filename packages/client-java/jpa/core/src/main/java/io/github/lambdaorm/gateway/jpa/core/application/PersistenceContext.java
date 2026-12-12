@@ -240,6 +240,13 @@ final class PersistenceContext {
 			for (Relation r : p.type.relations()) {
 				if (!r.holdsChildren()) continue;
 				int position = 0;
+				// a Map by a column of keys of its own (@MapKeyColumn): the key of each child goes to its row
+				Map<Object, Object> keysOf = new IdentityHashMap<>();
+				if (r.mapKeyColumn() != null && r.get(p.entity) instanceof Map<?, ?> map) {
+					for (Map.Entry<?, ?> entry : map.entrySet()) {
+						if (entry.getValue() != null) keysOf.put(entry.getValue(), entry.getKey());
+					}
+				}
 				for (Object child : r.targets(p.entity)) {
 					Managed c = of(child);
 					if (c == null) continue;
@@ -247,6 +254,7 @@ final class PersistenceContext {
 					for (int i = 0; i < r.from().size(); i++) keys.put(r.to().get(i), valueOf(p.entity, r.from().get(i), p.type));
 					// its position in the list (@OrderColumn)
 					if (r.orderColumn() != null) keys.put(r.orderColumn(), com.fasterxml.jackson.databind.node.IntNode.valueOf(position));
+					if (r.writesMapKey(c.state == State.NEW)) keys.put(r.mapKeyColumn(), Values.toJson(keysOf.get(child), false));
 					position++;
 				}
 			}

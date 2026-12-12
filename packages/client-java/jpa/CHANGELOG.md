@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- A Map by a column of keys of its own (`@MapKeyColumn`) of a `@OneToMany` by a foreign key: the key is a property of
+  the child in the schema of λORM (a column its class has no field of), read with the child and written with it
+  (`insertable`, `updatable`). Of a table of links or of values, and `@MapKeyJoinColumn`, still not. A `null` in a
+  collection (a Map with a `null` value) is no entity: nothing to write nor to cascade. Two relations with the same
+  keys (two foreign keys of the same columns) are one.
 - The schema generation of Jakarta Persistence (P1c): with `jakarta.persistence.schema-generation.database.action` or
   `scripts.action` other than `none`, the domain and the mapping of the classes (their annotations) go to the gateway
   by its command `generate` (`lambdaorm.gateway.admin.url` and `lambdaorm.gateway.admin.apiKey` / `.token` / `.user`,

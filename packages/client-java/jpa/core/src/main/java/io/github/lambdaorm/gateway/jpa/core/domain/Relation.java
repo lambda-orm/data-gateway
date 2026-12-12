@@ -27,6 +27,10 @@ public final class Relation {
 	private String orderColumn;
 	private List<Sort> sort = List.of();
 	private String mapKey;
+	/** for a Map by a column of keys of its own ({@code @MapKeyColumn}): the property of the child with its key */
+	private String mapKeyColumn;
+	/** when that key is written: insert, update; null: both */
+	private Set<String> mapKeyWrites;
 	private boolean mappedOne;
 	/** {@code join: left} in the schema: λORM joins it with LEFT JOIN where a query navigates it */
 	private boolean left;
@@ -165,6 +169,55 @@ public final class Relation {
 	 */
 	void mapKey(String mapKey) {
 		this.mapKey = mapKey;
+	}
+
+	/**
+	 * @param mapKeyColumn for a Map by a column of keys of its own ({@code @MapKeyColumn}): the property of the child
+	 *     with its key
+	 */
+	void mapKeyColumn(String mapKeyColumn, Set<String> writes) {
+		this.mapKeyColumn = mapKeyColumn;
+		this.mapKeyWrites = writes;
+	}
+
+	/**
+	 * @param inserted the child is inserted (else updated)
+	 * @return whether the key of a Map by a column of its own is written then ({@code @MapKeyColumn(insertable,
+	 *     updatable)})
+	 */
+	public boolean writesMapKey(boolean inserted) {
+		return mapKeyColumn != null && (mapKeyWrites == null || mapKeyWrites.contains(inserted ? "insert" : "update"));
+	}
+
+	/**
+	 * @return for a Map by a column of keys of its own ({@code @MapKeyColumn}): the property of the child with its key
+	 *     (the class of the child has no field of it), else null
+	 */
+	public String mapKeyColumn() {
+		return mapKeyColumn;
+	}
+
+	/** @return the class of the keys of a Map ({@code Map<K, V>}), Object when it is not known */
+	public Class<?> mapKeyType() {
+		java.lang.reflect.Type type = access.field().getGenericType();
+		if (type instanceof java.lang.reflect.ParameterizedType p && p.getActualTypeArguments().length == 2
+			&& p.getActualTypeArguments()[0] instanceof Class<?> c) {
+			return c;
+		}
+		return Object.class;
+	}
+
+	/**
+	 * A Map by a column of keys of its own: its entities by the key each one has in its row.
+	 *
+	 * @param items the entities
+	 * @param keys the key of each one (the value of {@link #mapKeyColumn()} in its row)
+	 * @return the Map
+	 */
+	public Map<Object, Object> collectionByKeys(List<Object> items, List<Object> keys) {
+		Map<Object, Object> map = new LinkedHashMap<>();
+		for (int i = 0; i < items.size(); i++) map.put(keys.get(i), items.get(i));
+		return map;
 	}
 
 	/** @return for a Map: the field of the target that is its key, empty for its id; null for the others */
@@ -348,7 +401,10 @@ public final class Relation {
 		// a collection not read: none (reading it here would read every collection of the context)
 		if (value == null || value instanceof Lazy l && !l.initialized()) return targets;
 		if (many) {
-			targets.addAll(items(value));
+			// a null in a collection (a Map with a null value) is no entity: nothing to write nor to cascade
+			for (Object item : items(value)) {
+				if (item != null) targets.add(item);
+			}
 		} else {
 			targets.add(value);
 		}
