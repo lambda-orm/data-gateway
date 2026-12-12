@@ -430,6 +430,10 @@ crudo en ninguna capa.
    - **Stage**: en qué fuente está cada procedimiento o función, como las reglas de las fuentes eligen las entidades.
    - Los roles, con una acción `call` sobre el procedimiento en la vista; la gateway, `POST /{schema}/call/{name}`
      (los `in`; da los `out` y las filas); una función declarada se usa en una consulta por su nombre.
+   - **Cada adapter de conexión de λORM** (Postgres, MySQL/MariaDB, SQL Server, Oracle, SQLite, MongoDB, HTTP, gRPC)
+     dice cómo se ejecutan los procedimientos y las funciones en su base: la llamada (la plantilla del dialecto), los
+     parámetros `out`/`inout`, las filas que devuelven (`REF_CURSOR` en Postgres y Oracle, result sets en MySQL y SQL
+     Server) y, donde la base no los tiene (SQLite), un error claro.
 
 ### 5.5 Consultas nombradas y la API `Query`
 
