@@ -241,6 +241,20 @@ class SessionTest {
 	}
 
 	@Test
+	void removingANewEntityIsIgnoredAndADetachedOneIsAnError() {
+		Session s = session();
+		s.begin();
+		Country fresh = new Country();
+		fresh.iso3 = "NEW";
+		s.remove(fresh);
+		assertFalse(s.contains(fresh));
+		gateway.answers.add("[{\"iso3\":\"ARG\",\"name\":\"Argentina\"}]");
+		Country arg = s.find(Country.class, "ARG");
+		s.detach(arg);
+		assertEquals(PersistenceError.Kind.ARGUMENT, assertThrows(PersistenceError.class, () -> s.remove(arg)).kind());
+	}
+
+	@Test
 	void aSubqueryFromACollectionOfTheEnclosingQuery() {
 		SessionFactory factory = SessionFactory.create(gateway, METADATA, List.of(Country.class, State.class, Order.class, Detail.class), Scope.none());
 		assertEquals("exists(States.filter(s1 => (s1.countryCode == p.iso3 && (s1.name == l0))))",

@@ -114,7 +114,16 @@ final class PersistenceContext {
 		if (key != null) byKey.put(new Key(m.type.root(), key), m);
 	}
 
+	/** the entities that were managed (read or written) and are not any more: detached (weakly, as JPA forgets them) */
+	private final Map<Object, Boolean> detached = Collections.synchronizedMap(new java.util.WeakHashMap<>());
+
+	/** @return whether an entity not managed was managed once (detached), not a new one */
+	boolean detached(Object entity) {
+		return detached.containsKey(entity);
+	}
+
 	void evict(Managed m) {
+		if (m.state != State.NEW) detached.put(m.entity, Boolean.TRUE);
 		byEntity.remove(m.entity);
 		order.remove(m);
 		ArrayNode key = m.key();
@@ -122,6 +131,7 @@ final class PersistenceContext {
 	}
 
 	void clear() {
+		for (Managed m : order) if (m.state != State.NEW) detached.put(m.entity, Boolean.TRUE);
 		byEntity.clear();
 		byKey.clear();
 		order.clear();

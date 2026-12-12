@@ -1051,6 +1051,12 @@ public final class Session {
 	 * @param entity the entity
 	 */
 	public void remove(Object entity) {
+		check();
+		if (entity != null && context.of(entity) == null) {
+			model.require(entity.getClass());
+			// a new entity is ignored (JPA 3.2.3); a detached one is an error
+			if (!context.detached(entity)) return;
+		}
 		Managed m = managed(entity);
 		if (m.state == State.REMOVED) return;
 		fire(m.type, Event.PRE_REMOVE, entity);
