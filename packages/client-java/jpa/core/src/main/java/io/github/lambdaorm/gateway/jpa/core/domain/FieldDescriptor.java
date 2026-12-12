@@ -210,7 +210,8 @@ public record FieldDescriptor(JavaMember field, String name, FieldKind kind, Str
 	 * @return a {@code @OneToMany} that may be by a table of links: without {@code mappedBy} nor {@code @JoinColumn}
 	 */
 	public boolean mayBeViaLinks() {
-		return kind == FieldKind.MANY && mapping.mappedBy() == null && mapping.joinColumns().isEmpty();
+		// its @JoinColumn are those of its @JoinTable when it has one
+		return kind == FieldKind.MANY && mapping.mappedBy() == null && (mapping.joinColumns().isEmpty() || mapping.table() != null);
 	}
 
 	public FieldDescriptor linked(String link) {

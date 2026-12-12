@@ -268,6 +268,38 @@ class SchemaGenerationTest {
 		assertTrue(yaml.contains("{ name: dog, from: id, entity: Dog, to: id, target: puppy }"), yaml);
 	}
 
+	@Entity
+	public static class Reviewer {
+		@Id
+		Integer id;
+		@jakarta.persistence.OneToMany
+		@JoinTable(name = "REVIEWER_REVIEW", joinColumns = @JoinColumn(name = "REVIEWER_ID"), inverseJoinColumns = @JoinColumn(name = "REVIEW_ID"))
+		List<Review> reviews;
+	}
+
+	@Entity
+	public static class Review {
+		@Id
+		Integer id;
+		String text;
+	}
+
+	/** A @OneToMany without mappedBy nor @JoinColumn: by its join table (JPA's default), an entity of links */
+	@Test
+	void aOneToManyByItsJoinTable() {
+		List<Class<?>> classes = List.of(Reviewer.class, Review.class);
+		SchemaGenerator.Generated g = SchemaGeneration.generate(classes, "default");
+		assertTrue(g.notes().isEmpty(), String.join("\n", g.notes()));
+		String yaml = g.yaml();
+		assertTrue(yaml.contains("REVIEWER_REVIEW"), yaml);
+		assertTrue(yaml.contains("intermediate: true"), yaml);
+		JakartaAnnotations annotations = new JakartaAnnotations(classes);
+		List<EntityDescriptor> descriptors = new ArrayList<>();
+		for (Class<?> c : classes) descriptors.add(annotations.describe(c));
+		EntityModel model = EntityModel.of(descriptors, domain(g.schema()));
+		assertTrue(model.warnings().stream().noneMatch(w -> w.contains("reviews")), String.join("\n", model.warnings()));
+	}
+
 	@Test
 	void namesOfColumns() {
 		assertEquals("countryIso3", camelOf("country_iso3"));
