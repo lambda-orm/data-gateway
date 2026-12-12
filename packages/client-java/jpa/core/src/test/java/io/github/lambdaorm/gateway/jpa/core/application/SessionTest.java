@@ -225,6 +225,22 @@ class SessionTest {
 	}
 
 	@Test
+	void anIdentityIsInsertedAtThePersistInInteractive() {
+		SessionFactory factory = SessionFactory.create(gateway, METADATA, List.of(Country.class, State.class, Order.class, Detail.class), Scope.none());
+		factory.transactions(SessionFactory.TransactionMode.INTERACTIVE);
+		Session s = factory.open();
+		gateway.answers.add("[{\"id\":42}]");
+		s.begin();
+		Order o = new Order();
+		o.customer = "Ana";
+		s.persist(o);
+		assertEquals(42L, o.id);
+		assertEquals(List.of("begin", "script"), gateway.tx);
+		s.commit();
+		assertEquals(List.of("begin", "script", "commit"), gateway.tx);
+	}
+
+	@Test
 	void autoOpensOneWhenAQueryHasChangesPending() {
 		SessionFactory factory = SessionFactory.create(gateway, METADATA, List.of(Country.class, State.class, Order.class, Detail.class), Scope.none());
 		factory.transactions(SessionFactory.TransactionMode.AUTO);

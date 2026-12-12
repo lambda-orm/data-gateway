@@ -10,5 +10,8 @@ authentication:
   adapter: local
   type: apikey
 scripts: { enabled: true }
+# FlushModeType.AUTO, a flush that writes, pessimistic locks: interactive transactions (G1), many at once (the TCK
+# leaves EntityManagers open: the idle ones are rolled back)
+transactions: { enabled: true, idleTimeout: 20s, maxPerCredential: 1000, maxTotal: 1000 }
 transports:
   http: { port: 9291 }
