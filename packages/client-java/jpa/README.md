@@ -76,7 +76,7 @@ EntityManagerFactory emf = Persistence.createEntityManagerFactory("lab");
 | `lambdaorm.gateway.stage` | The stage the queries run on |
 | `lambdaorm.gateway.client` | A `GatewayClient` already connected, instead of the url (in the map of `createEntityManagerFactory`) |
 | `lambdaorm.gateway.validation` | `strict` (by default) or `lenient`: a class whose entity is not in the domain of λORM is left out instead of an error at the start, and using it (a `persist`, a query of it) fails with why |
-| `lambdaorm.gateway.transactions` | `script` (by default: the writes in one script at the commit), `interactive` (an interactive transaction of the gateway from `begin()`: `flush()` writes, queries see what it wrote) or `auto` (a script until a `flush()` or a query with changes pending; then interactive); `interactive` and `auto` need a gateway ≥ 9.6 with `transactions.enabled` and the action `transaction` |
+| `lambdaorm.gateway.transactions` | `auto` (by default: a script until a `flush()`, a query with changes pending or a `persist` of an entity whose id the source generates, `IDENTITY`, so that its id is there after the `persist`; then interactive), `script` (the writes in one script at the commit: an `IDENTITY` id is there at the commit) or `interactive` (an interactive transaction of the gateway from `begin()`: `flush()` writes, queries see what it wrote); `interactive` and `auto` need a gateway ≥ 9.6 with `transactions.enabled` and the action `transaction` (and `transactions.maxPerCredential` at least the threads that open one at once); `auto` on a gateway without them is `script`, with a warning |
 | `lambdaorm.gateway.traceparent` | the context of the trace (W3C) sent with each request: a `Supplier<String>` (in the map of properties), or `opentelemetry` for the current span of OpenTelemetry (its API on the class path); the gateway continues it and writes its trace id in its log |
 
 A value `${env.NAME}` is the variable of the environment `NAME`. Without `persistence.xml`:
@@ -249,7 +249,8 @@ List<Country> countries = em.unwrap(GatewayEntityManager.class).query(Country.cl
 - `GatewayEntityManager.query` runs a query of λORM and gives its entities, managed, with the relations of its
   `include`.
 
-What is different from a provider on JDBC (the gateway has no interactive transactions yet):
+What is different from a provider on JDBC, in a transaction that is a script (`script`, or `auto` until it needs an
+interactive one):
 
 - `flush()` checks the unit of work (the cascades, the orphans, a new entity not managed in a relation: a detached one,
   with its id, is written by its key, as JPA says for the side that owns the relation) but writes nothing: the writes go at the commit, so a rollback leaves nothing written.

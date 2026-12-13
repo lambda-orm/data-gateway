@@ -170,6 +170,18 @@ public final class ClientGateway implements Gateway {
 	}
 
 	@Override
+	public JsonNode call(String name, JsonNode parameters, Scope scope) {
+		QueryOptions options = null;
+		if (scope != null && (scope.stage() != null || scope.view() != null)) {
+			options = new QueryOptions();
+			if (scope.stage() != null) options.stage(scope.stage());
+			if (scope.view() != null) options.view(scope.view());
+		}
+		QueryOptions o = options;
+		return call(() -> client.callProcedure(name, parameters, o));
+	}
+
+	@Override
 	public JsonNode script(String script, ObjectNode data, Scope scope, Integer timeout) {
 		ScriptOptions options = new ScriptOptions();
 		if (timeout != null) options.timeout(timeout);

@@ -365,7 +365,7 @@ func (a *app) schemasCommand() *cobra.Command {
 }
 
 func (a *app) whoamiCommand() *cobra.Command {
-	cmd := &cobra.Command{Use: "whoami", Short: "Who the credential is and what it can do: in management (/admin/me) when there is one, else REST", Args: cobra.NoArgs}
+	cmd := &cobra.Command{Use: "whoami", Short: "Who the credential is and what it can do: in management (/admin/me) when there is one, else the gateway", Args: cobra.NoArgs}
 	byREST := a.run(func(ctx context.Context, c *gateway.Client) (any, error) { return c.Whoami(ctx) })
 	byAdmin := a.runAdmin(func(ctx context.Context, c *admin.Client) (any, error) { return c.Me(ctx) })
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {

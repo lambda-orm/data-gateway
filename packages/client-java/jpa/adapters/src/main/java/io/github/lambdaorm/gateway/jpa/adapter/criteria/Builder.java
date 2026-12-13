@@ -308,6 +308,8 @@ public class Builder implements CriteriaBuilder {
 
 	@Override
 	public Predicate isFalse(Expression<Boolean> x) {
+		// a condition: its negation (a condition compared with false is not SQL); a boolean value: compared
+		if (x instanceof Predicate p) return p.not();
 		return cmp(x, "=", Boolean.FALSE);
 	}
 

@@ -77,11 +77,17 @@ public final class SessionFactory {
 		List<EntityDescriptor> descriptors = new ArrayList<>();
 		for (Class<?> type : classes) descriptors.add(metadata.describe(type));
 		List<io.github.lambdaorm.gateway.jpa.core.domain.DomainEntity> domain = gateway.entities();
+		// the entity names of JPA (@Entity(name)), which JPQL uses, before the association names them as the domain
+		Map<Class<?>, String> jpaNames = new java.util.HashMap<>();
+		for (EntityDescriptor d : descriptors) {
+			if (d != null && d.name() != null) jpaNames.put(d.type(), d.name());
+		}
 		// a class that names its table, or whose entity is not in the domain: associated by the mapping (P1a)
 		if (MappingResolver.needed(descriptors, domain)) {
 			descriptors = MappingResolver.resolve(descriptors, domain, gateway.mappings(scope == null ? null : scope.stage()));
 		}
 		EntityModel model = EntityModel.of(descriptors, domain, lenient);
+		for (io.github.lambdaorm.gateway.jpa.core.domain.EntityType t : model.entities()) t.jpaName(jpaNames.get(t.type()));
 		System.Logger log = System.getLogger("io.github.lambdaorm.gateway.jpa");
 		for (String warning : model.warnings()) log.log(System.Logger.Level.WARNING, warning);
 		for (io.github.lambdaorm.gateway.jpa.core.domain.EntityType t : model.entities()) t.callbacks(metadata.callbacks(t.type()));
@@ -243,15 +249,19 @@ public final class SessionFactory {
 
 	/** How a transaction of a session runs on the gateway (lambdaorm.gateway.transactions) */
 	public enum TransactionMode {
-		/** its writes in one script at the commit, without opening anything in the gateway (by default) */
+		/** its writes in one script at the commit, without opening anything in the gateway */
 		SCRIPT,
 		/** an interactive transaction of the gateway (G1) from its begin: flush writes, queries see what it wrote */
 		INTERACTIVE,
-		/** as SCRIPT, until the semantics needs more: a flush, or a query with changes pending, opens an interactive one */
+		/**
+		 * as SCRIPT, until the semantics needs more: a flush, a query with changes pending, or a persist of an entity whose
+		 * id the source generates (IDENTITY: the id is there after persist, as on JDBC) opens an interactive one (by
+		 * default; on a gateway without interactive transactions, SCRIPT)
+		 */
 		AUTO
 	}
 
-	private volatile TransactionMode transactions = TransactionMode.SCRIPT;
+	private volatile TransactionMode transactions = TransactionMode.AUTO;
 
 	/** @return how the transactions of its sessions run on the gateway */
 	public TransactionMode transactions() {
@@ -260,7 +270,21 @@ public final class SessionFactory {
 
 	/** @param mode how the transactions of its sessions run on the gateway */
 	public void transactions(TransactionMode mode) {
-		this.transactions = mode == null ? TransactionMode.SCRIPT : mode;
+		this.transactions = mode == null ? TransactionMode.AUTO : mode;
+	}
+
+	/**
+	 * AUTO on a gateway that has no interactive transactions (disabled, older than 9.6, or the credential without the
+	 * action transaction): its sessions go on as SCRIPT, with a warning
+	 *
+	 * @param why the error of the gateway
+	 */
+	void interactiveUnavailable(String why) {
+		if (transactions != TransactionMode.AUTO) return;
+		transactions = TransactionMode.SCRIPT;
+		System.getLogger("io.github.lambdaorm.gateway.jpa").log(System.Logger.Level.WARNING, "lambdaorm.gateway.transactions=auto: the gateway opens no interactive "
+			+ "transaction (" + why + "): the transactions are scripts (an IDENTITY id is there at the commit; a query doesn't see what the transaction "
+			+ "wrote)");
 	}
 
 	/** @return how many collections not read a read reads at once (lambdaorm.gateway.batchSize) */

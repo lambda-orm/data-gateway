@@ -614,7 +614,8 @@ fn expression_contexts() -> Value {
         { "name": "read", "type": "boolean", "description": "a select" },
         { "name": "write", "type": "boolean", "description": "not a select" },
         { "name": "dml", "type": "boolean", "description": "a sentence of data (dml or dql)" },
-        { "name": "ddl", "type": "boolean", "description": "a sentence of structure (push, drop)" }
+        { "name": "ddl", "type": "boolean", "description": "a sentence of structure (push, drop)" },
+        { "name": "procedure", "type": "string", "description": "the procedure or function called (action: call)" }
     ] })
 }
 

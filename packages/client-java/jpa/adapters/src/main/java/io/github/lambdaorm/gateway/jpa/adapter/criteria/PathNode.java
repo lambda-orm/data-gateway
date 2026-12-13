@@ -44,7 +44,8 @@ class PathNode<X> extends Node<X> implements Path<X> {
 		try {
 			type = metamodel.managedType(getJavaType());
 		} catch (IllegalArgumentException e) {
-			throw new IllegalArgumentException(this + " is a " + getJavaType().getSimpleName() + ": it has no attribute " + attributeName);
+			// a path of a basic value has no attributes (JPA: IllegalStateException)
+			throw new IllegalStateException(this + " is a " + getJavaType().getSimpleName() + ": it has no attribute " + attributeName);
 		}
 		return type.getAttribute(attributeName);
 	}

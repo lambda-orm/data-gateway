@@ -49,6 +49,7 @@ credential goes in the options, or in the environment:
 | — | `DATA_GATEWAY_URL` | the connection string when `connect` gets `null` |
 | `.apiKey(key)` | `DATA_GATEWAY_API_KEY` | sent as `X-Api-Key` (or the header of `.apiKeyHeader`) |
 | `.token(token)` | `DATA_GATEWAY_TOKEN` | sent as `Authorization: Bearer <token>` |
+| `.basic(user, password)` | `DATA_GATEWAY_USER`, `DATA_GATEWAY_PASSWORD` | a user of the gateway and its password, sent as `Authorization: Basic`; a token goes before them |
 | `.tokenSupplier(() -> …)` | | the token asked for on every request (and on opening a WebSocket): one of an identity provider, refreshed |
 | `.header(name, value)` | | any other header |
 | `.timeout(duration)` | | how long each operation can take (default 30 s) |
@@ -79,12 +80,40 @@ The operations block until the gateway answers (or the timeout): with virtual th
 | `general().version()`, `general().health()`, `general().ping()` | the gateway (`ping` on MCP is MCP's own) |
 | `general().schemas()` | the schemas of the gateway and their state, on a connection to its root (`http://host:8080`; REST and WebSocket) |
 | `files().list()`, `.upload(entity, property, new FileUploadRequest(name, type, size))`, `.url(entity, property, key)` | the files of some properties: URLs signed by the gateway to upload and read them (REST and WebSocket) |
-| `whoami()` | the credential and its permissions (REST) |
+| `whoami()` | the credential and its permissions (REST; WebSocket and MCP with a gateway ≥ 9.6) |
 | `subscribe(SubscribeTarget.entity(…) \| .query(…, data) \| .named(…, data), listener)` | the writes of an entity, or the result of a query when it changes (WebSocket) |
 | `on(event, listener)` | `queue.completed`, `queue.failed`, `schema.statusChanged` (WebSocket); close what it answers to stop |
 | `close()` | closes the connection |
 
 The listeners of `on` and `subscribe` run on the thread that reads the socket: they must not block.
+
+## Typed queries
+
+`repository.query(QProduct::new)` builds a query with the metamodel of the entity, checked by the compiler. It writes
+the same text of λORM as `query()`, and every value it meets goes to the data of the query as a variable, never
+into the text:
+
+```java
+var expensive = products.query(QProduct::new)
+	.filter(p -> p.price.gt(minPrice).and(p.category().name.eq("Beverages")))
+	.include(p -> p.category())
+	.sort(p -> Many.of(p.category().name, p.price.desc()))
+	.page(1, 20)
+	.list();
+// Products.filter(p => p.price > _v1 && p.category.name == _v2).include(p => p.category)…
+
+var byCategory = products.query(QProduct::new)
+	.having(p -> Fn.count().gt(5))
+	.map(p -> Projection.of("category", p.category().name).and("products", Fn.count()).and("avg", p.price.avg()))
+	.list(Row.class);
+```
+
+The expressions (`io.github.lambdaorm.gateway.query`) are the ones of λORM only: comparisons, `and`, `or`, `not`,
+`in`, `between`, `isNull`, `like`, `startsWith`, `includes`, the functions of texts, numbers and dates, and the
+aggregates. `Var.of("name")` is a variable of the data given to `execute(data)`. A relation to many takes its own
+clauses in an include: `p -> p.details().filter(d -> d.quantity.ge(10)).include(d -> d.product())`.
+
+`dgw build -l java` (gateway ≥ 9.6) writes the metamodel of each entity next to its class: `QProduct.java`.
 
 ## Errors
 
@@ -108,7 +137,7 @@ try {
 | `UNIQUE`, `FOREIGN_KEY`, `CONFLICT` | the database refused it: a unique key, a foreign key, another conflict |
 | `TIMEOUT`, `TOO_LARGE`, `RATE_LIMITED`, `UNAVAILABLE`, `INTERNAL` | the gateway couldn't do it (`TIMEOUT` also when the timeout of the connection ran out) |
 | `TRUNCATED` | MCP: the list was cut at `mcp.maxRows` |
-| `UNSUPPORTED` | the operation is not on that transport (`on` and `subscribe` outside WebSocket, `whoami` outside REST, `typings`, `schemas` and `files()` on MCP) |
+| `UNSUPPORTED` | the operation is not on that transport (`on` and `subscribe` outside WebSocket, `schemas` and `files()` on MCP) |
 | `TRANSPORT` | the connection failed |
 
 `code().text()` is the code as the other clients write it (`not_found`, `foreign_key`, …).

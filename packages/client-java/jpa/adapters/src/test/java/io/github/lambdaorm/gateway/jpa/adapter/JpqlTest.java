@@ -55,6 +55,9 @@ class JpqlTest {
 		assertEquals("isNull(p.orderId) | null | null | null", parts("SELECT s FROM Shipments s WHERE s.line IS NULL"));
 		assertEquals("(p.productCategories.category.name == a0) | null | null | null",
 			parts("SELECT p FROM Products p JOIN p.categories c WHERE c.name = :n"), "a join of a many-to-many: its links and their entity");
+		// a JOIN of an embedded value (Spring Data writes one for a derived query by one of its fields): its path
+		assertEquals(parts("SELECT c FROM Customers c WHERE c.address.city = :c ORDER BY c.address.city"),
+			parts("SELECT c FROM Customers c JOIN c.address a WHERE a.city = :c ORDER BY a.city"));
 		QueryPlan fetch = factory.plan("SELECT p FROM Products p JOIN FETCH p.categories");
 		assertEquals(1, fetch.fetched().size());
 	}
@@ -73,6 +76,8 @@ class JpqlTest {
 		assertEquals("{c0: when((p.name == l0), null, p.name), c1: positionOf(l1, p.name, l2), c2: sqrt(p.version), c3: curTime()}",
 			factory.plan("SELECT NULLIF(c.name, 'x'), LOCATE('a', c.name, 2), SQRT(c.version), CURRENT_TIME FROM Customers c").map());
 		assertEquals("{c0: year(p.version)}", factory.plan("SELECT EXTRACT(YEAR FROM c.version) FROM Customers c").map());
+		// FUNCTION: a function of the database the schema declares, by its name
+		assertEquals("{c0: orderTotal(p.name, l0)}", factory.plan("SELECT FUNCTION('orderTotal', c.name, 2) FROM Customers c").map());
 		// TRIM of a character, LEADING and TRAILING by ltrim and rtrim
 		assertEquals("{c0: trim(p.name), c1: ltrim(p.name, l0), c2: rtrim(p.name), c3: trim(p.name, a1)}",
 			factory.plan("SELECT TRIM(c.name), TRIM(LEADING 'x' FROM c.name), TRIM(TRAILING FROM c.name), TRIM(:t FROM c.name) FROM Customers c").map());
@@ -116,6 +121,16 @@ class JpqlTest {
 		assertTrue(member.startsWith("exists(") && member.contains(" == a0)"), member);
 		String size = factory.plan("SELECT p FROM Products p WHERE SIZE(p.categories) > 1").filter();
 		assertTrue(size.contains(".map(s1 => count(1)) > l0"), size);
+		// an EXISTS of a join variable (a correlated join of Criteria, a FROM of its collection): its join
+		String join = factory.plan("SELECT DISTINCT p FROM Products p JOIN p.categories c WHERE c.name = 'x'").filter();
+		assertEquals(join, factory.plan("SELECT DISTINCT p FROM Products p JOIN p.categories c WHERE EXISTS "
+			+ "(SELECT c2 FROM Categories c2 WHERE c2 = c AND c2.name = 'x')").filter());
+		assertEquals(join, factory.plan("SELECT DISTINCT p FROM Products p WHERE EXISTS (SELECT x FROM p.categories x WHERE x.name = 'x')").filter());
+		assertEquals("(p.line.product == l0)",
+			factory.plan("SELECT s FROM Shipments s JOIN s.line l WHERE EXISTS (SELECT l2 FROM OrderLines l2 WHERE l2 = l AND l2.product = 'x')").filter());
+		// under NOT: a subquery
+		assertTrue(factory.plan("SELECT p FROM Products p JOIN p.categories c WHERE NOT EXISTS (SELECT c2 FROM Categories c2 WHERE c2 = c AND c2.name = 'x')")
+			.filter().startsWith("!(exists(Categories.filter("));
 	}
 
 	@Test
@@ -127,6 +142,29 @@ class JpqlTest {
 		assertEquals("!isNull(p.orderId) && !isNull(p.lineNo)", factory.plan("SELECT s FROM Shipments s JOIN s.line l").filter());
 		assertTrue(factory.plan("SELECT p FROM Products p JOIN FETCH p.categories").filter().startsWith("exists(ProductCategories.filter("));
 		assertEquals(null, factory.plan("SELECT s FROM Shipments s LEFT JOIN s.line l").filter());
+		// the ON of an inner join: a condition of the WHERE; VALUE(c) of a Map: its variable
+		assertEquals(factory.plan("SELECT p FROM Products p JOIN p.categories c WHERE c.name = :n AND p.id > 1").filter(),
+			factory.plan("SELECT p FROM Products p JOIN p.categories c ON c.name = :n WHERE p.id > 1").filter());
+		assertEquals(factory.plan("SELECT p FROM Products p JOIN p.categories c WHERE c = :c").filter(),
+			factory.plan("SELECT p FROM Products p JOIN p.categories c WHERE VALUE(c) = :c").filter());
+		assertTrue(assertThrows(PersistenceError.class, () -> factory.plan("SELECT s FROM Shipments s LEFT JOIN s.line l ON l.product = 'x'"))
+			.getMessage().contains("L9"));
+	}
+
+	@Test
+	void functionsOfThreeTwoAndWhatTheProviderWritesForTheSource() {
+		// ID(), VERSION(): the path of the id, of the version; a || b: concat; variables are not case sensitive
+		assertEquals(factory.plan("SELECT c.id FROM Customers c WHERE c.id = :i").map(), factory.plan("SELECT ID(C) FROM Customers c WHERE ID(c) = :i").map());
+		assertEquals(factory.plan("SELECT c.version FROM Customers c").map(), factory.plan("SELECT VERSION(c) FROM Customers c").map());
+		assertEquals(factory.plan("SELECT CONCAT(c.name, c.status) FROM Customers c").map(), factory.plan("SELECT c.name || c.status FROM Customers c").map());
+		// the operations of numbers: their value (a source can't tell the type of parameters)
+		assertEquals(factory.plan("SELECT c FROM Customers c WHERE c.version < 103").filter(),
+			factory.plan("SELECT c FROM Customers c WHERE c.version < (3 + 54 * 2 + -8)").filter());
+		// a JDBC escape of a date
+		assertEquals("(p.name == l0)", factory.plan("SELECT c FROM Customers c WHERE c.name = {d '2000-02-14'}").filter());
+		assertThrows(PersistenceError.class, () -> factory.plan("SELECT c FROM Customers c WHERE c.name = {ts 'x'}"));
+		// an entity in ORDER BY: by its key
+		assertEquals(factory.plan("SELECT s FROM Shipments s ORDER BY s.orderId, s.lineNo, s.seq").sort(), factory.plan("SELECT s FROM Shipments s ORDER BY s").sort());
 	}
 
 	@Test

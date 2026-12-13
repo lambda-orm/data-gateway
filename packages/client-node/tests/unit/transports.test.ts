@@ -1,5 +1,5 @@
 // What each transport makes of an answer, with a fake gateway: no network, no Docker.
-import { GatewayError, isApprovalPending, lambdaText, parseConnection, queryText } from '../../src/lib'
+import { connect, GatewayError, isApprovalPending, lambdaText, parseConnection, queryText, Transaction } from '../../src/lib'
 import { RestTransport } from '../../src/lib/transports/rest'
 import { McpHttpTransport } from '../../src/lib/transports/mcp'
 
@@ -163,5 +163,28 @@ describe('queries as functions', () => {
 		expect(lambdaText('() => { return Countries.deleteAll() }')).toBe('Countries.deleteAll()')
 		expect(lambdaText('() => Countries\n\t.filter(p => p.name.startsWith("A"))\n\t.map(p => ({ country: p.name }))'))
 			.toBe('Countries\n\t.filter(p => p.name.startsWith("A"))\n\t.map(p => ({ country: p.name }))')
+	})
+})
+
+describe('interactive transactions', () => {
+	const client = () => connect('http://gw/northwind', { apiKey: 'k' })
+
+	test('transaction(work): begin, its executes with the header of the transaction, commit', async () => {
+		fakeFetch(answer(200, { id: 'tx1', expiresAt: 'later' }), answer(200, [{ id: 1 }]), answer(200, { committed: true }))
+		const rows = await (await client()).transaction(async tx => tx.execute('Categories.map(p => p.id)'))
+		expect(rows).toEqual([{ id: 1 }])
+		expect(requests.map(r => `${r.init.method} ${r.url}`)).toEqual([
+			'POST http://gw/northwind/transactions', 'POST http://gw/northwind/execute', 'POST http://gw/northwind/transactions/tx1/commit'])
+		expect((requests[1].init.headers as Record<string, string>)['X-Data-Gateway-Transaction']).toBe('tx1')
+		expect((requests[0].init.headers as Record<string, string>)['X-Data-Gateway-Transaction']).toBeUndefined()
+	})
+
+	test('a work that throws: rollback, and the error thrown again; an ended transaction refuses more', async () => {
+		fakeFetch(answer(200, { id: 'tx2' }), answer(200, { rolledBack: true }))
+		let kept: Transaction | undefined
+		await expect((await client()).transaction(async tx => { kept = tx; throw new Error('no stock') })).rejects.toThrow('no stock')
+		expect(requests.map(r => r.url)).toEqual(['http://gw/northwind/transactions', 'http://gw/northwind/transactions/tx2/rollback'])
+		expect(kept!.ended).toBe(true)
+		expect(() => kept!.execute('Categories')).toThrow('already ended')
 	})
 })

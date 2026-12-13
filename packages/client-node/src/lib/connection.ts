@@ -1,5 +1,14 @@
 import { TransportName } from './errors'
 
+/** The credential of `Authorization: Basic`: user:password in base64 (UTF-8) */
+export const basicOf = (user: string, password: string): string => {
+	if (user.includes(':')) throw new Error('the user of Authorization: Basic has no colon')
+	const bytes = new TextEncoder().encode(`${user}:${password}`)
+	let binary = ''
+	for (const b of bytes) binary += String.fromCharCode(b)
+	return btoa(binary)
+}
+
 /** How to connect: the credential and the rest, never in the URL */
 export interface ConnectOptions {
 	/** sent as the `X-Api-Key` header (or the one in `apiKeyHeader`); default: DATA_GATEWAY_API_KEY */
@@ -11,6 +20,13 @@ export interface ConnectOptions {
 	 * every request of REST and MCP over HTTP, on opening a WebSocket): the token of an identity provider, refreshed
 	 */
 	token?: string | (() => string | Promise<string>)
+	/**
+	 * a user of the gateway and its password, sent as `Authorization: Basic` (a gateway with the authentication
+	 * `local` of `type: basic`); default: DATA_GATEWAY_USER and DATA_GATEWAY_PASSWORD. A token goes before them
+	 */
+	user?: string
+	/** the password of `user` */
+	password?: string
 	/** any other header */
 	headers?: Record<string, string>
 	/** milliseconds an operation can take before it fails with the code timeout; default 30000 */
@@ -22,6 +38,24 @@ export interface ConnectOptions {
 	onTruncated?: 'error' | 'return'
 	/** the stage of every query, unless its options say another one */
 	stage?: string
+	/**
+	 * The context of the trace of each request (W3C Trace Context): the gateway (≥ 9.6) continues it, and its log
+	 * carries its trace id. Asked on every request, in the context of the caller: over HTTP (REST, MCP) it goes in the
+	 * header `traceparent` (also in the handshake of a WebSocket), over a WebSocket (JSON-RPC, MCP) in the
+	 * `params._meta.traceparent` of each message. Null, undefined or empty sends nothing; if it throws, nothing is sent
+	 * (a trace never fails a request). With OpenTelemetry:
+	 *
+	 * ```ts
+	 * import { trace, context } from '@opentelemetry/api'
+	 * connect(url, {
+	 *   traceparent: () => {
+	 *     const c = trace.getSpan(context.active())?.spanContext()
+	 *     return c && trace.isSpanContextValid(c) ? `00-${c.traceId}-${c.spanId}-${c.traceFlags.toString(16).padStart(2, '0')}` : undefined
+	 *   }
+	 * })
+	 * ```
+	 */
+	traceparent?: () => string | undefined | null
 }
 
 export interface ConnectionTarget {
@@ -31,6 +65,8 @@ export interface ConnectionTarget {
 	headers: Record<string, string>
 	/** the token, when it is given by a function: asked for on every request (headersOf) */
 	token?: () => Promise<string>
+	/** the traceparent of the moment, or undefined: never throws (traceOf) */
+	traceparent?: () => string | undefined
 	timeout: number
 	onTruncated: 'error' | 'return'
 	stage?: string
@@ -65,7 +101,7 @@ export const parseConnection = (connection: string | undefined, options: Connect
 	}
 	const scheme = SCHEMES[url.protocol]
 	if (!scheme) throw new Error(`unknown transport ${url.protocol.slice(0, -1)} (http, https, ws, wss, mcp+http, mcp+https, mcp+sse, mcp+sses, mcp+ws, mcp+wss)`)
-	if (url.username || url.password) throw new Error('the connection string has a credential (user:password@): pass it as apiKey or token, or by DATA_GATEWAY_API_KEY / DATA_GATEWAY_TOKEN')
+	if (url.username || url.password) throw new Error('the connection string has a credential (user:password@): pass it as apiKey, token or user and password, or by DATA_GATEWAY_API_KEY / DATA_GATEWAY_TOKEN / DATA_GATEWAY_USER')
 	for (const name of url.searchParams.keys()) {
 		if (CREDENTIAL_PARAMS.includes(name.toLowerCase())) throw new Error(`the connection string has a credential (${name}=): pass it as apiKey or token, or by DATA_GATEWAY_API_KEY / DATA_GATEWAY_TOKEN`)
 		if (!['timeout', 'stage'].includes(name)) throw new Error(`unknown option of the connection string: ${name} (timeout, stage)`)
@@ -73,26 +109,63 @@ export const parseConnection = (connection: string | undefined, options: Connect
 	const fromUrl = Number(url.searchParams.get('timeout') ?? NaN)
 	const apiKey = options.apiKey ?? env.DATA_GATEWAY_API_KEY
 	const token = options.token ?? env.DATA_GATEWAY_TOKEN
+	const user = options.user ?? env.DATA_GATEWAY_USER
+	const password = options.password ?? env.DATA_GATEWAY_PASSWORD
+	if (user && password === undefined) throw new Error('a user without its password: pass password, or DATA_GATEWAY_PASSWORD')
 	const headers: Record<string, string> = {
 		...(apiKey ? { [options.apiKeyHeader ?? 'X-Api-Key']: apiKey } : {}),
+		...(user && !token ? { Authorization: `Basic ${basicOf(user, password!)}` } : {}),
 		...(typeof token === 'string' && token ? { Authorization: `Bearer ${token}` } : {}),
 		...options.headers
 	}
 	const given = typeof token === 'function' ? token : undefined
+	const trace = options.traceparent
 	return {
 		transport: scheme.transport,
 		url: `${scheme.protocol}://${url.host}${url.pathname.replace(/\/+$/, '')}`,
 		headers,
 		...(given ? { token: async () => given() } : {}),
+		...(trace ? { traceparent: () => traceOf(trace) } : {}),
 		timeout: options.timeout ?? (Number.isFinite(fromUrl) && fromUrl > 0 ? fromUrl : 30000),
 		onTruncated: options.onTruncated ?? 'error',
 		stage: options.stage ?? url.searchParams.get('stage') ?? undefined
 	}
 }
 
-/** The headers of a request: the fixed ones, and the token of the moment when it is given by a function */
-export const headersOf = async (target: Pick<ConnectionTarget, 'headers' | 'token'>): Promise<Record<string, string>> => {
-	if (!target.token) return target.headers
-	const token = await target.token()
-	return token ? { ...target.headers, Authorization: `Bearer ${token}` } : target.headers
+/** The value of a traceparent function, or undefined when it gives none or throws: a trace never fails a request */
+const traceOf = (traceparent: () => string | undefined | null): string | undefined => {
+	try {
+		const value = traceparent()
+		return typeof value === 'string' && value.trim() !== '' ? value.trim() : undefined
+	} catch {
+		return undefined
+	}
+}
+
+/**
+ * The headers of a request: the fixed ones, the token of the moment when it is given by a function, and the
+ * traceparent of the moment when there is one
+ */
+export const headersOf = async (target: Pick<ConnectionTarget, 'headers' | 'token' | 'traceparent'>): Promise<Record<string, string>> => {
+	// asked before any await: the context of the caller (its active span) is the one of the request
+	const trace = target.traceparent?.()
+	let headers = target.headers
+	if (target.token) {
+		const token = await target.token()
+		if (token) headers = { ...headers, Authorization: `Bearer ${token}` }
+	}
+	return trace ? { ...headers, traceparent: trace } : headers
+}
+
+/**
+ * The params of a JSON-RPC message with the traceparent of the moment in its `_meta`: a copy, never the caller's
+ * object; only when the params are an object or absent
+ */
+export const tracedParams = (params: any, traceparent: (() => string | undefined) | undefined): any => {
+	const trace = traceparent?.()
+	if (!trace) return params
+	if (params === undefined || params === null) return { _meta: { traceparent: trace } }
+	if (typeof params !== 'object' || Array.isArray(params)) return params
+	const meta = params._meta !== null && typeof params._meta === 'object' && !Array.isArray(params._meta) ? params._meta : {}
+	return { ...params, _meta: { ...meta, traceparent: trace } }
 }

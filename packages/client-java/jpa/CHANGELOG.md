@@ -2,6 +2,88 @@
 
 ## Unreleased
 
+- **`lambdaorm.gateway.transactions` is `auto` by default** (it was `script`), and `auto` also opens the interactive
+  transaction at a `persist` of an entity whose id the source generates (`IDENTITY`): its id is there after the
+  `persist`, as on JDBC (`save(order).getId()` of Spring Data in a transaction). A transaction that persists none
+  stays one script at the commit. On a gateway without interactive transactions (disabled, older than 9.6, a
+  credential without the action `transaction`), `auto` is `script`, with a warning. `script` keeps the writes of a
+  commit in one round trip.
+- Found by the Spring lab (`lab/spring-jpa`): the inserts of a commit that take ids generated in it (the rows of a
+  collection of values, the children of new parents) go in one `bulkInsert`, their ids taken in a loop of the script
+  (its text no longer grows with the rows: `saveAll` of 500 products with tags was longer than `scripts.maxLength`).
+  JPQL: a `JOIN` of an embedded value (Spring Data writes one for a derived query by one of its fields) and of a
+  collection of values (`JOIN p.tags t WHERE t = :t`). `merge` of a detached copy of another version is an
+  `OptimisticLockException` (Spring's `ObjectOptimisticLockingFailureException`); a LAZY collection the copy never read
+  keeps the one of the managed entity. A detached entity a relation references without a cascade is checked once in a
+  transaction, not at each flush (`saveAll` in `interactive`: from 343 s to 5 s). The Spring starter translates the
+  constraints the gateway names: `DuplicateKeyException` (a unique key) and `DataIntegrityViolationException` (a
+  foreign key, a not null, a check), as on JDBC.
+- `@Convert(attributeName)` (and `@Converts`) on an embedded field and on an entity class (of the fields of its mapped
+  superclass, over their own `@Convert`); an exception of a converter is a `PersistenceException`. An `<entity>` of
+  `orm.xml` without a name keeps the one of its `@Entity`. The default collection table of an `@ElementCollection` by
+  the entity name (`A_address` of an entity of the table `AEC`). A refresh reads the collections it doesn't cascade to
+  again, in their order.
+- Entity graphs: one added by `addNamedEntityGraph` has its name; an attribute the class doesn't have and a class that
+  is not an entity are an `IllegalArgumentException`. A query of Criteria added by `addNamedQuery` keeps its literals.
+  `PersistenceUnitUtil.getVersion`; `getProperties`, `getCache` and `getPersistenceUnitUtil` of a closed
+  EntityManagerFactory are an `IllegalStateException`.
+
+- `orm.xml` (P12): `META-INF/orm.xml` of the unit and its `<mapping-file>` (also `PersistenceUnitInfo.getMappingFileNames`),
+  read as the annotations of the classes: what it declares of a class (entity, mapped-superclass, embeddable; its name,
+  table, id-class, inheritance, discriminator, access, listeners and callback methods) and of each attribute (id,
+  basic, version, transient, embedded, the relations with their join columns and tables, element collections, columns,
+  temporal, enumerated, order-by, map-key, attribute overrides) over its annotations; `metadata-complete` (and
+  `xml-mapping-metadata-complete`) instead of them. The classes it declares are of the unit (without `@Entity`); the
+  defaults of the unit: its access and its default listeners; its named queries and named calls of procedures
+  (`named-stored-procedure-query`); its converters (`converter`, `auto-apply`) and `convert` of an attribute; its
+  sequence and table generators (of the unit, a class or an attribute).
+- JPQL: `ID()` and `VERSION()` (3.2), `||`, `TYPE(e) = Entity` and `TYPE(e) IN (…)` (by the discriminator of
+  SINGLE_TABLE), `TREAT(e AS Sub).field` (the field of a subclass), `MEMBER OF` with an entity of the query, an
+  entity in `ORDER BY` (by its key); identification variables are not case sensitive; the operations of number
+  literals are written as their value; the JDBC escapes of dates (`{d '…'}`, `{t '…'}`, `{ts '…'}`).
+- Criteria: a fetch of an attribute of the metamodel takes it as given; a number of a query as the class of its
+  result (a sum of `Integer`: an `Integer`).
+- `@ElementCollection`: the generated key of its table doesn't take the name of a join column `ID`; on a schema with
+  a foreign key of the database too, the relation is the one of its `@CollectionTable(joinColumns)`.
+- `@AttributeOverride` on an entity class for the fields of its mapped superclass; `@OrderBy("DESC")` of a
+  collection of basic values, and a path of an embedded value in any case (`zipcode.zip` of `getZipCode`);
+  `@OrderColumn` of a relation by its column (and JPA's default, `employees_ORDER`) on a mapping.
+- JPQL: an `EXISTS` of the WHERE whose subquery stands for a join variable that goes through a list (a join
+  correlated by Criteria, `FROM o.lines l`) is that join, when the query is DISTINCT or the subquery joins nothing
+  else; Criteria: `isFalse` of a condition is its negation; a date or a time of a result as the class of JDBC asked
+  (`CURRENT_DATE` as a `java.sql.Date`); a number that doesn't fit the type of the other side of an arithmetic is
+  sent as it is.
+- The parameters of a query have the type of what they are compared with (`getParameterType()`); `setParameter` with
+  a value of another kind and `getParameter(…, type)` of another type are `IllegalArgumentException` (the literals
+  of Criteria are converted, as Hibernate does). Criteria: a tuple or an array inside a selection, two items with
+  one alias, `get` on a path of a basic value (`IllegalStateException`); `correlate` of a join gives a join of the
+  subquery, not the one of the enclosing query.
+- The checks of JPA on the entity manager: `find`/`getReference` with an id of another class, `detach` of what is not
+  an entity and `persist` of a class that extends an entity without being one are `IllegalArgumentException`; a new
+  entity with its id in a relation without cascade PERSIST fails the flush (its row is looked for in the database,
+  as Hibernate does); `remove` of a new entity reaches the entities of its relations with cascade REMOVE.
+- The zero of a primitive id the source generates is an id not there yet; `find` keeps the id object it was given;
+  a subclass of a hierarchy in one table without `@Table` is mapped to the table of its root; a setter of a getter
+  not in camel case (`setdescription`); a query of Criteria without a root is an `IllegalArgumentException`.
+- JPQL finds an entity by its `@Entity(name)` when the mapping associates it with an entity of another name; the
+  type of an arithmetic operation is the one of JPA (`BigInteger + 1` is a `BigInteger`, `Float * 1` a `Float`).
+- A `Character[]` field is a text, as a `char[]` is.
+- Derived identities: `@Id` on a `@ManyToOne` or `@OneToOne`, with an `@IdClass` whose field of the relation is the
+  id of the other entity, or alone (the id of the entity is the one of the other: its class too); `@MapsId` (the
+  relation gives a part of the `@EmbeddedId`, or the `@Id`: copied from the id of its entity on persist).
+- `@Column(insertable, updatable)` and `@JoinColumn(insertable, updatable)`: an insert leaves the column to the source,
+  an update writes the value read.
+- Criteria: the joins of a `Map` (`join(MapAttribute)`, `joinMap`; `value()`, not `key()` nor `entry()` yet) and the
+  `ON` of an inner join (`on`, `getOn`); JPQL: `INNER JOIN … ON` (a condition of the `WHERE`: λORM joins by the
+  relation; `LEFT JOIN … ON` is not supported) and `VALUE(v)`.
+- A `@OneToMany` with a `@JoinTable` (or without `mappedBy` nor `@JoinColumn`) goes by its table of links, also in
+  the schema generation.
+- The procedures and functions of a database the schema of λORM declares (P14; gateway ≥ 9.6, `domain.procedures`):
+  `createStoredProcedureQuery(name[, resultClasses])` and `@NamedStoredProcedureQuery` by the name of the domain, its
+  parameters by name or by position (`IN`, `OUT`, `INOUT`), `getOutputParameterValue`, its rows as entities of the
+  result class (one result set); `FUNCTION('name', …)` of JPQL and `cb.function` call a declared function in a query.
+  A call runs on its own connection of the gateway, not in the transaction of the `EntityManager`.
+  `resultSetMappings` (`@SqlResultSetMapping`) are not supported.
 - A Map by a column of keys of its own (`@MapKeyColumn`) of a `@OneToMany` by a foreign key: the key is a property of
   the child in the schema of λORM (a column its class has no field of), read with the child and written with it
   (`insertable`, `updatable`). Of a table of links or of values, and `@MapKeyJoinColumn`, still not. A `null` in a

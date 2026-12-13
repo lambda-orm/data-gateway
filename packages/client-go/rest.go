@@ -50,6 +50,9 @@ func (r *restTransport) call(ctx context.Context, operation string, a args) (jso
 	if body != nil {
 		request.Header.Set("Content-Type", "application/json")
 	}
+	if id := str(a, "transaction"); id != "" {
+		request.Header.Set(TransactionHeader, id)
+	}
 	request.Header.Set("Accept", "application/json")
 	response, err := r.client.Do(request)
 	if err != nil {

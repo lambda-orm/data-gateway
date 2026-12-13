@@ -525,7 +525,7 @@ type mcpWebSocketTransport struct {
 }
 
 func newMCPWebSocketTransport(t *target, client *http.Client) *mcpWebSocketTransport {
-	m := &mcpWebSocketTransport{client: client, socket: newRPCSocket(t.url + "/mcp")}
+	m := &mcpWebSocketTransport{client: client, socket: newRPCSocket(t.url+"/mcp", t.traceparentOf)}
 	m.mcpBase = mcpBase{target: t, channel: m.socket}
 	return m
 }

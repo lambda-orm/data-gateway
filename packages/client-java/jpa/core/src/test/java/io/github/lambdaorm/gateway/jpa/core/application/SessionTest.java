@@ -130,6 +130,13 @@ class SessionTest {
 			return answer();
 		}
 
+		@Override
+		public JsonNode call(String name, JsonNode parameters, Scope scope) {
+			asked.add("call " + name);
+			this.data.add(parameters);
+			return answer();
+		}
+
 		private JsonNode answer() {
 			String a = answers.isEmpty() ? "[]" : answers.removeFirst();
 			if (a.startsWith("!")) throw new PersistenceError(PersistenceError.Kind.GATEWAY, a.substring(1), 409, null);
@@ -199,8 +206,11 @@ class SessionTest {
 
 	final Memory gateway = new Memory();
 
+	/** A session whose transactions are scripts (the writes of a commit in one script) */
 	Session session() {
-		return SessionFactory.create(gateway, METADATA, List.of(Country.class, State.class, Order.class, Detail.class), Scope.none()).open();
+		SessionFactory factory = SessionFactory.create(gateway, METADATA, List.of(Country.class, State.class, Order.class, Detail.class), Scope.none());
+		factory.transactions(SessionFactory.TransactionMode.SCRIPT);
+		return factory.open();
 	}
 
 	@Test
@@ -238,6 +248,113 @@ class SessionTest {
 		assertEquals(List.of("begin", "script"), gateway.tx);
 		s.commit();
 		assertEquals(List.of("begin", "script", "commit"), gateway.tx);
+	}
+
+	@Test
+	void autoIsTheDefaultAndInsertsAnIdentityAtThePersist() {
+		SessionFactory factory = SessionFactory.create(gateway, METADATA, List.of(Country.class, State.class, Order.class, Detail.class), Scope.none());
+		assertEquals(SessionFactory.TransactionMode.AUTO, factory.transactions());
+		Session s = factory.open();
+		gateway.answers.add("[{\"id\":42}]");
+		s.begin();
+		Order o = new Order();
+		o.customer = "Ana";
+		s.persist(o);
+		// the id after persist, as on JDBC (Spring Data: save(order).getId() in a transaction)
+		assertEquals(42L, o.id);
+		assertEquals(List.of("begin", "script"), gateway.tx);
+		s.commit();
+		assertEquals(List.of("begin", "script", "commit"), gateway.tx);
+		// an entity with its id: no interactive transaction, one script at the commit
+		gateway.tx.clear();
+		gateway.answers.add("[{\"iso3\":\"URY\"}]");
+		s.begin();
+		Country c = new Country();
+		c.iso3 = "URY";
+		s.persist(c);
+		s.commit();
+		assertEquals(List.of(), gateway.tx);
+	}
+
+	@Test
+	void autoOnAGatewayWithoutInteractiveTransactionsIsScript() {
+		Gateway none = new Gateway() {
+			@Override
+			public List<io.github.lambdaorm.gateway.jpa.core.domain.DomainEntity> entities() {
+				return gateway.entities();
+			}
+
+			@Override
+			public com.fasterxml.jackson.databind.JsonNode query(String query, Map<String, ?> data, Scope scope) {
+				return gateway.query(query, data, scope);
+			}
+
+			@Override
+			public com.fasterxml.jackson.databind.JsonNode script(String script, com.fasterxml.jackson.databind.node.ObjectNode data, Scope scope, Integer timeout) {
+				return gateway.script(script, data, scope, timeout);
+			}
+		};
+		SessionFactory factory = SessionFactory.create(none, METADATA, List.of(Country.class, State.class, Order.class, Detail.class), Scope.none());
+		Session s = factory.open();
+		s.begin();
+		Order o = new Order();
+		s.persist(o);
+		assertEquals(null, o.id);
+		assertEquals(SessionFactory.TransactionMode.SCRIPT, factory.transactions());
+		gateway.answers.add("[{\"id\":7}]");
+		s.commit();
+		assertEquals(7L, o.id);
+	}
+
+	@Test
+	void aCallOfAProcedureItsOutParametersAndItsRowsAsEntities() {
+		Session s = session();
+		gateway.answers.add("{\"out\":{\"count\":3},\"outList\":[null,3],\"rows\":[{\"iso3\":\"ARG\",\"name\":\"Argentina\"}]}");
+		Session.Called called = s.call("countriesOf", List.of("x"), Country.class);
+		assertEquals("call countriesOf", gateway.asked.get(gateway.asked.size() - 1));
+		assertEquals("[\"x\"]", gateway.data.get(gateway.data.size() - 1).toString());
+		assertEquals(3, called.out().get("count").asInt());
+		assertEquals(3, called.outList().get(1).asInt());
+		Country arg = (Country) called.results().get(0);
+		assertEquals("Argentina", arg.name);
+		// managed: the same instance a find gives
+		assertSame(arg, s.find(Country.class, "ARG"));
+		gateway.answers.add("{\"out\":{},\"rows\":[],\"value\":42}");
+		assertEquals(42, s.call("answer", Map.of("q", 1), null).value().asInt());
+		assertEquals("{\"q\":1}", gateway.data.get(gateway.data.size() - 1).toString());
+	}
+
+	static class Special extends Country {
+	}
+
+	@Test
+	void anIdOfAnotherClassAndWhatIsNotAnEntityAreErrorsOfTheArgument() {
+		Session s = session();
+		// find, getReference: the id is of the class of the id (a Long, not an Integer)
+		assertEquals(PersistenceError.Kind.ARGUMENT, assertThrows(PersistenceError.class, () -> s.find(State.class, 7)).kind());
+		assertEquals(PersistenceError.Kind.ARGUMENT, assertThrows(PersistenceError.class, () -> s.detach("not an entity")).kind());
+		s.begin();
+		// a class that extends an entity without being one
+		Special special = new Special();
+		special.iso3 = "SPC";
+		assertEquals(PersistenceError.Kind.ARGUMENT, assertThrows(PersistenceError.class, () -> s.persist(special)).kind());
+	}
+
+	@Test
+	void aNewEntityWithItsIdInARelationWithoutCascadeIsAnError() {
+		Session s = session();
+		s.begin();
+		State state = new State();
+		state.name = "Nowhere";
+		Country country = new Country();
+		country.iso3 = "XYZ";
+		state.country = country;
+		s.persist(state);
+		// the country, never managed, is not in the database: a new one, not a detached one
+		gateway.answers.add("[]");
+		PersistenceError e = assertThrows(PersistenceError.class, s::commit);
+		assertTrue(String.valueOf(e.getMessage()).contains("not managed") || e.getCause() != null && e.getCause().getMessage().contains("not managed"), e.toString());
+		assertTrue(gateway.asked.get(gateway.asked.size() - 1).startsWith("Countries.filter"), gateway.asked.toString());
 	}
 
 	@Test
@@ -331,7 +448,7 @@ class SessionTest {
 	void findReadsWithTheRelationsEagerOnce() {
 		gateway.answers.add("[{\"id\":7,\"name\":\"Cordoba\",\"countryCode\":\"ARG\",\"country\":{\"iso3\":\"ARG\",\"name\":\"Argentina\"}}]");
 		Session s = session();
-		State cordoba = s.find(State.class, 7);
+		State cordoba = s.find(State.class, 7L);
 		assertEquals("Argentina", cordoba.country.name);
 		assertSame(cordoba, s.find(State.class, 7L));
 		assertSame(cordoba.country, s.find(Country.class, "ARG"));
@@ -422,6 +539,55 @@ class SessionTest {
 			result""", gateway.asked.get(1));
 		assertEquals(3, gateway.data.get(1).path("w0").size());
 		assertEquals("Country 3!", gateway.data.get(1).path("w0").get(2).path("name").asText());
+	}
+
+	@Test
+	void aMergeKeepsTheCollectionADetachedEntityNeverRead() {
+		gateway.answers.add("[{\"iso3\":\"ARG\",\"name\":\"Argentina\"}]");
+		Session s = session();
+		Country detached = s.find(Country.class, "ARG");
+		s.clear();
+		detached.name = "Argentina!";
+		// its states (LAZY) were never read: the merge doesn't read them, nor fails because the session that read it is gone
+		gateway.answers.add("[{\"iso3\":\"ARG\",\"name\":\"Argentina\"}]");
+		s.begin();
+		Country merged = s.merge(detached);
+		assertEquals("Argentina!", merged.name);
+		gateway.answers.add("[1]");
+		s.commit();
+		assertTrue(gateway.asked.get(2).contains("Countries.update()"), gateway.asked.get(2));
+		assertEquals(3, gateway.asked.size());
+	}
+
+	@Test
+	void theInsertsThatTakeIdsOfTheCommitGoTogetherInALoop() {
+		gateway.answers.add("[[{\"id\":5}, {\"id\":6}, {\"id\":7}], [{\"id\":50}, {\"id\":51}, {\"id\":52}]]");
+		Session s = session();
+		List<Order> orders = new ArrayList<>();
+		s.begin();
+		for (int i = 1; i <= 3; i++) {
+			Order order = new Order();
+			order.customer = "c" + i;
+			Detail detail = new Detail();
+			detail.quantity = i;
+			order.details.add(detail);
+			s.persist(order);
+			orders.add(order);
+		}
+		s.commit();
+		// the text doesn't grow with the rows: each one says which id it takes (the write b0, its row j0)
+		assertEquals("""
+			r0 = orm.execute("Orders.bulkInsert()", w0);
+			b1 = [r0];
+			x1 = [];
+			for (x in w1) { y = x.row; if (x.j0 < 0) { y.orderId = b1[x.b0].id; } if (x.j0 >= 0) { y.orderId = b1[x.b0][x.j0].id; } x1.push(y); }
+			r1 = orm.execute("Details.bulkInsert()", x1);
+			result = [r0, r1];
+			result""", gateway.asked.get(0));
+		assertEquals("{\"row\":{\"quantity\":3},\"b0\":0,\"j0\":2}", gateway.data.get(0).path("w1").get(2).toString());
+		assertEquals(7L, orders.get(2).id);
+		assertEquals(52L, orders.get(2).details.get(0).id);
+		assertEquals(7L, orders.get(2).details.get(0).orderId);
 	}
 
 	@Test

@@ -76,6 +76,17 @@ class ClientTest {
 		assertEquals("prod", target.stage);
 	}
 
+	@Test
+	void aUserAndItsPasswordAreBasic() {
+		Target target = Target.parse("http://gw/n", noEnv().basic("ana", "sécret").build());
+		assertEquals("Basic YW5hOnPDqWNyZXQ=", target.headers.get("Authorization"));
+		Map<String, String> env = Map.of("DATA_GATEWAY_USER", "bob", "DATA_GATEWAY_PASSWORD", "p");
+		assertEquals("Basic Ym9iOnA=", Target.parse("http://gw/n", GatewayOptions.builder().env(env::get).build()).headers.get("Authorization"));
+		// a token goes before them
+		assertEquals("Bearer t", Target.parse("http://gw/n", GatewayOptions.builder().env(env::get).token("t").build()).headers.get("Authorization"));
+		assertThrows(GatewayException.class, () -> Target.parse("http://gw/n", noEnv().basic("a:b", "p").build()));
+	}
+
 	@ParameterizedTest
 	@CsvSource({ "400,, INVALID", "415,, INVALID", "422,, INVALID", "401,, UNAUTHORIZED", "403,, FORBIDDEN", "404,, NOT_FOUND", "409, 23505, UNIQUE",
 		"409, ER_DUP_ENTRY, UNIQUE", "409, 23503, FOREIGN_KEY", "409, 547, FOREIGN_KEY", "409,, CONFLICT", "504,, TIMEOUT", "413,, TOO_LARGE",
@@ -234,7 +245,14 @@ class ClientTest {
 		assertEquals("files.upload", rpc.method());
 		assertEquals("{\"entity\":\"Categories\",\"property\":\"name\",\"name\":\"a.png\",\"size\":5}", rpc.params().toString());
 		assertEquals("files.url", Operations.rpc("fileUrl", GatewayClient.args("entity", "E", "property", "p", "key", "k")).method());
-		for (String op : List.of("typings", "schemas", "files", "fileUpload", "fileUrl")) assertNull(Operations.mcp(op, GatewayClient.args()), op);
+		for (String op : List.of("schemas", "files", "fileUpload", "fileUrl")) assertNull(Operations.mcp(op, GatewayClient.args()), op);
+		// every operation of a schema is a tool (the gateway ≥ 9.6)
+		assertEquals("schema_typings", Operations.mcp("typings", GatewayClient.args()).method());
+		assertEquals("gateway_whoami", Operations.mcp("whoami", GatewayClient.args()).method());
+		assertEquals("general.whoami", Operations.rpc("whoami", GatewayClient.args()).method());
+		assertEquals("queries_list", Operations.mcp("queries", GatewayClient.args()).method());
+		assertEquals("orm_call", Operations.mcp("callProcedure", GatewayClient.args("name", "p")).method());
+		assertEquals("t1", Operations.mcp("execute", GatewayClient.args("query", "Orders", "transaction", "t1")).params().get("transaction").asText());
 		assertTrue(GatewayException.unsupported(Transport.MCP_HTTP, "schemas").getMessage().endsWith("to the root of the gateway"));
 	}
 

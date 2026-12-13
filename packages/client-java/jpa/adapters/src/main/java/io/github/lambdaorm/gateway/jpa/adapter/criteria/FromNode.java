@@ -46,6 +46,7 @@ abstract class FromNode<Z, X> extends PathNode<X> implements From<Z, X> {
 		for (JoinNode<X, ?> j : joins) {
 			out.append(j.type == JoinType.LEFT ? " LEFT JOIN " : " JOIN ").append(r.variable(this)).append('.').append(j.name).append(' ')
 				.append(r.variable(j));
+			if (j.on != null) out.append(" ON (").append(Node.jpql(j.on, r)).append(')');
 			j.joins(r, out);
 		}
 	}
@@ -59,8 +60,8 @@ abstract class FromNode<Z, X> extends PathNode<X> implements From<Z, X> {
 			join = new ListJoinNode(metamodel, this, name, l, l.getElementType().getJavaType(), type);
 		} else if (a instanceof SetAttribute<?, ?> s) {
 			join = new SetJoinNode(metamodel, this, name, s, s.getElementType().getJavaType(), type);
-		} else if (a instanceof MapAttribute<?, ?, ?>) {
-			throw new UnsupportedOperationException("a join of a Map is not supported");
+		} else if (a instanceof MapAttribute<?, ?, ?> m) {
+			join = new MapJoinNode(metamodel, this, name, m, m.getElementType().getJavaType(), type);
 		} else if (a instanceof PluralAttribute<?, ?, ?> c) {
 			join = new CollectionJoinNode(metamodel, this, name, (CollectionAttribute) c, c.getElementType().getJavaType(), type);
 		} else {
@@ -124,8 +125,9 @@ abstract class FromNode<Z, X> extends PathNode<X> implements From<Z, X> {
 	}
 
 	@Override
+	@SuppressWarnings("unchecked")
 	public <K, V> MapJoin<X, K, V> join(MapAttribute<? super X, K, V> map) {
-		throw new UnsupportedOperationException("a join of a Map is not supported");
+		return (MapJoin<X, K, V>) (Object) joinOf(map.getName(), JoinType.INNER);
 	}
 
 	@Override
@@ -147,8 +149,9 @@ abstract class FromNode<Z, X> extends PathNode<X> implements From<Z, X> {
 	}
 
 	@Override
+	@SuppressWarnings("unchecked")
 	public <K, V> MapJoin<X, K, V> join(MapAttribute<? super X, K, V> map, JoinType jt) {
-		throw new UnsupportedOperationException("a join of a Map is not supported");
+		return (MapJoin<X, K, V>) (Object) joinOf(map.getName(), jt);
 	}
 
 	@Override
@@ -176,8 +179,9 @@ abstract class FromNode<Z, X> extends PathNode<X> implements From<Z, X> {
 	}
 
 	@Override
+	@SuppressWarnings("unchecked")
 	public <A, K, V> MapJoin<A, K, V> joinMap(String attributeName) {
-		throw new UnsupportedOperationException("a join of a Map is not supported");
+		return (MapJoin<A, K, V>) (Object) joinOf(attributeName, JoinType.INNER);
 	}
 
 	@Override
@@ -205,8 +209,9 @@ abstract class FromNode<Z, X> extends PathNode<X> implements From<Z, X> {
 	}
 
 	@Override
+	@SuppressWarnings("unchecked")
 	public <A, K, V> MapJoin<A, K, V> joinMap(String attributeName, JoinType jt) {
-		throw new UnsupportedOperationException("a join of a Map is not supported");
+		return (MapJoin<A, K, V>) (Object) joinOf(attributeName, jt);
 	}
 
 	/**
@@ -257,7 +262,13 @@ abstract class FromNode<Z, X> extends PathNode<X> implements From<Z, X> {
 
 	@SuppressWarnings({ "unchecked", "rawtypes" })
 	<A, Y> Fetch<A, Y> fetchOf(String name, JoinType jt) {
-		Attribute<?, ?> a = attribute(name);
+		return fetchOf(attribute(name), jt);
+	}
+
+	/** A fetch of an attribute of the metamodel: the one given (its query checks it is of the class) */
+	@SuppressWarnings({ "unchecked", "rawtypes" })
+	<A, Y> Fetch<A, Y> fetchOf(Attribute<?, ?> a, JoinType jt) {
+		String name = a.getName();
 		Class<?> type = a instanceof PluralAttribute<?, ?, ?> p ? p.getElementType().getJavaType() : a.getJavaType();
 		FetchNode f = new FetchNode(metamodel, this, name, a, type, jt);
 		fetches.add(f);
@@ -266,22 +277,22 @@ abstract class FromNode<Z, X> extends PathNode<X> implements From<Z, X> {
 
 	@Override
 	public <Y> Fetch<X, Y> fetch(SingularAttribute<? super X, Y> attribute) {
-		return fetchOf(attribute.getName(), JoinType.INNER);
+		return fetchOf(attribute, JoinType.INNER);
 	}
 
 	@Override
 	public <Y> Fetch<X, Y> fetch(SingularAttribute<? super X, Y> attribute, JoinType jt) {
-		return fetchOf(attribute.getName(), jt);
+		return fetchOf(attribute, jt);
 	}
 
 	@Override
 	public <Y> Fetch<X, Y> fetch(PluralAttribute<? super X, ?, Y> attribute) {
-		return fetchOf(attribute.getName(), JoinType.INNER);
+		return fetchOf(attribute, JoinType.INNER);
 	}
 
 	@Override
 	public <Y> Fetch<X, Y> fetch(PluralAttribute<? super X, ?, Y> attribute, JoinType jt) {
-		return fetchOf(attribute.getName(), jt);
+		return fetchOf(attribute, jt);
 	}
 
 	@Override

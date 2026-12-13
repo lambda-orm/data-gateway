@@ -13,7 +13,7 @@ root="$(cd "$here/../.." && pwd)"
 cache="${XDG_CACHE_HOME:-$HOME/.cache}/lambdaorm-data-gateway/maven"
 mkdir -p "$cache"
 exec docker run --rm --network host --user "$(id -u):$(id -g)" \
-	-e HOME=/cache -e MAVEN_CONFIG=/cache/.m2 -e CONFORMANCE_HOST \
+	-e HOME=/cache -e MAVEN_CONFIG=/cache/.m2 -e CONFORMANCE_HOST -e CONFORMANCE_SKIP \
 	-v "$cache:/cache" -v "$root:$root" -w "$here" \
 	"${MAVEN_IMAGE:-maven:3.9-eclipse-temurin-21}" \
 	mvn -B -q -Duser.home=/cache -Dmaven.repo.local=/cache/repository "$@"

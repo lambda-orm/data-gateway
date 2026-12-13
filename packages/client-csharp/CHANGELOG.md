@@ -2,6 +2,24 @@
 
 ## Unreleased
 
+- Typed queries: `repository.Query(p => new QProduct(p))` with the metamodel of the entity (`dgw build -l csharp`
+  writes it in `Metamodel.cs`, gateway ≥ 9.6), its clauses `Filter`, `Include`, `Having`, `Map`, `Sort`, `Page`, and
+  `ListAsync`, `FirstAsync`, `ExecuteAsync`, `DeleteAllAsync`, `UpdateAllAsync`; the expressions of λORM in
+  `LambdaOrm.DataGateway.Typed`, with operators. The values go to the data of the query as variables, never into its
+  text.
+- `WhoamiAsync`, `QueriesAsync` and `Schema.TypingsAsync` over WebSocket and MCP, and the interactive transactions over
+  MCP (the gateway ≥ 9.6, where every operation of a schema is a tool).
+- `GatewayOptions.User` and `Password` (or `DATA_GATEWAY_USER` and `DATA_GATEWAY_PASSWORD`): a user of the gateway and
+  its password, sent as `Authorization: Basic`; a token goes before them.
+- The interactive transactions of the gateway (≥ 9.6, over http(s), ws(s) and MCP): `client.TransactionAsync(async tx => …)`
+  commits when the work ends and rolls back when it throws, as `orm.transaction` of @lambdaorm/lib;
+  `client.BeginAsync()` gives the `Transaction` (`ExecuteAsync`, `ExecuteScriptAsync`, `CommitAsync`,
+  `RollbackAsync`; disposing it rolls back one not ended).
+- `GatewayOptions.Traceparent` (`Func<string?>`): the context of the trace (W3C) of each request, asked on every
+  request; over HTTP (REST and MCP) in the header `traceparent` (and the handshake of a WebSocket), over a WebSocket in
+  the `params._meta.traceparent` of each message. With `System.Diagnostics.Activity`, no dependency:
+  `Traceparent = () => Activity.Current?.Id` (a `traceparent` with the W3C id format). Null, empty or an exception sends
+  none. The gateway (≥ 9.6) continues it.
 - `GatewayException.Category`, `Entity` and `Action`: what kind of failure of the database it is, the same for every
   dialect (`unique`, `foreign_key`, `not_null`, `check`, `lock_timeout`, `deadlock`, `serialization`,
   `query_timeout`), and the entity and action of the sentence that failed (gateway ≥ 9.6). The code `unique` /

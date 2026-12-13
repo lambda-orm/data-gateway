@@ -26,6 +26,7 @@
 	},
 	{
 		"name": "error unique: a value that already exists",
+		"requires": ["error-category"],
 		"credential": "backend",
 		"operation": "execute",
 		"args": { "query": "Categories.insert()", "data": { "name": "Beverages" } },
@@ -33,6 +34,7 @@
 	},
 	{
 		"name": "error unique: inside a script",
+		"requires": ["error-category"],
 		"credential": "backend",
 		"operation": "executeScript",
 		"args": { "script": "orm.execute(\"Categories.insert()\", { name: \"Beverages\" })" },
@@ -40,6 +42,7 @@
 	},
 	{
 		"name": "error foreign_key: a row others refer to",
+		"requires": ["error-category"],
 		"credential": "backend",
 		"operation": "execute",
 		"args": { "query": "Categories.delete().filter(p => p.id == 1)" },

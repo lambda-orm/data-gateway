@@ -103,6 +103,8 @@ public class GatewayQuery<X> implements TypedQuery<X> {
 	private final String text;
 	private final Class<X> resultClass;
 	private final Map<String, Object> values = new LinkedHashMap<>();
+	/** the parameters of the literals of Criteria */
+	private final Set<String> literals = new LinkedHashSet<>();
 	/** the parameters of JPQL of a native query (:name, ?n): its names and positions */
 	private final Set<String> declared = new LinkedHashSet<>();
 	private final Map<String, Object> hints = new LinkedHashMap<>();
@@ -192,6 +194,35 @@ public class GatewayQuery<X> implements TypedQuery<X> {
 		return value == null ? null : value.toString();
 	}
 
+	/** A number as another class of numbers, when it is one (without losing its value); else null */
+	private static Object number(Number n, Class<?> type) {
+		try {
+			java.math.BigDecimal d = new java.math.BigDecimal(n.toString());
+			if (type == Integer.class) return d.intValueExact();
+			if (type == Long.class) return d.longValueExact();
+			if (type == Short.class) return d.shortValueExact();
+			if (type == Double.class) return n.doubleValue();
+			if (type == Float.class) return n.floatValue();
+			if (type == java.math.BigDecimal.class) return d;
+			if (type == java.math.BigInteger.class) return d.toBigIntegerExact();
+		} catch (ArithmeticException | NumberFormatException e) {
+			return null;
+		}
+		return null;
+	}
+
+	/** A value of java.time as the class of JDBC (or of java.util) asked, or null */
+	private static Object temporal(Object value, Class<?> type) {
+		if (value instanceof java.time.LocalDate d) {
+			if (type == java.sql.Date.class || type == java.util.Date.class) return java.sql.Date.valueOf(d);
+		} else if (value instanceof java.time.LocalTime t) {
+			if (type == java.sql.Time.class) return java.sql.Time.valueOf(t);
+		} else if (value instanceof java.time.LocalDateTime t) {
+			if (type == java.sql.Timestamp.class || type == java.util.Date.class) return java.sql.Timestamp.valueOf(t);
+		}
+		return null;
+	}
+
 	/** A row as the class asked: a Tuple, or what it is */
 	private Object shape(Object row) {
 		if (plan == null && row instanceof Map<?, ?> map) {
@@ -204,6 +235,14 @@ public class GatewayQuery<X> implements TypedQuery<X> {
 			return values.length == 1 ? values[0] : values;
 		}
 		if (resultClass == Tuple.class) return new GatewayTuple(row instanceof Object[] a ? a : new Object[] { row }, plan.columns());
+		// a number of an aggregate as the class asked (sum of Integer in Criteria: an Integer)
+		if (row instanceof Number n && resultClass != null && !resultClass.isInstance(row)) {
+			Object converted = number(n, resultClass);
+			if (converted != null) return converted;
+		}
+		// a date or a time of java.time as the one of JDBC asked (CURRENT_DATE in Criteria: a java.sql.Date)
+		Object temporal = row == null || resultClass == null ? null : temporal(row, resultClass);
+		if (temporal != null) return temporal;
 		if (resultClass != null && resultClass != Object.class && resultClass != Object[].class && row != null && !resultClass.isInstance(row)
 			&& !(resultClass.isPrimitive())) {
 			throw new IllegalArgumentException("a result of the query is a " + row.getClass().getSimpleName() + ", not a " + resultClass.getSimpleName() + ": " + text);
@@ -338,17 +377,47 @@ public class GatewayQuery<X> implements TypedQuery<X> {
 		return name;
 	}
 
+	/**
+	 * A value of a query of Criteria (a literal it writes as a parameter): as given, converted to the type of what it
+	 * is compared with when the query runs (Hibernate converts a literal too)
+	 *
+	 * @param name its parameter
+	 * @param value the value
+	 */
+	public void literal(String name, Object value) {
+		open();
+		values.put(key(name), value);
+		literals.add(key(name));
+	}
+
+	/** @return the values of the literals of Criteria (a named query of it keeps them) */
+	public Map<String, Object> literals() {
+		Map<String, Object> map = new LinkedHashMap<>();
+		for (String k : literals) map.put(k, values.get(k));
+		return map;
+	}
+
 	@Override
 	public TypedQuery<X> setParameter(String name, Object value) {
 		open();
-		values.put(key(name), value);
+		String key = key(name);
+		if (plan != null && !plan.accepts(key, value)) {
+			throw new IllegalArgumentException("the parameter " + key + " is a " + plan.parameterType(key).getName() + ", not a "
+				+ value.getClass().getName() + ": " + text);
+		}
+		values.put(key, value);
 		return this;
 	}
 
 	@Override
 	public TypedQuery<X> setParameter(int position, Object value) {
 		open();
-		values.put(key(String.valueOf(position)), value);
+		String key = key(String.valueOf(position));
+		if (plan != null && !plan.accepts(key, value)) {
+			throw new IllegalArgumentException("the parameter " + key + " is a " + plan.parameterType(key).getName() + ", not a "
+				+ value.getClass().getName() + ": " + text);
+		}
+		values.put(key, value);
 		return this;
 	}
 
@@ -412,9 +481,20 @@ public class GatewayQuery<X> implements TypedQuery<X> {
 		}
 	}
 
-	private static Param<Object> param(String name) {
+	@SuppressWarnings("unchecked")
+	private Param<Object> param(String name) {
 		boolean positional = !name.isEmpty() && name.chars().allMatch(Character::isDigit);
-		return positional ? new Param<>(null, Integer.valueOf(name), Object.class) : new Param<>(name, null, Object.class);
+		// its type, the one of what the query compares it with
+		Class<Object> type = (Class<Object>) (plan == null ? Object.class : plan.parameterType(name));
+		return positional ? new Param<>(null, Integer.valueOf(name), type) : new Param<>(name, null, type);
+	}
+
+	/** A parameter asked for with a type: the type of the query, when it has one, is of that type */
+	private <T> void typed(String name, Class<T> type) {
+		Class<?> known = plan == null ? Object.class : plan.parameterType(name);
+		if (known != Object.class && type != null && !io.github.lambdaorm.gateway.jpa.core.domain.Values.boxed(type).isAssignableFrom(known)) {
+			throw new IllegalArgumentException("the parameter " + name + " is a " + known.getName() + ", not a " + type.getName() + ": " + text);
+		}
 	}
 
 	@Override
@@ -435,7 +515,7 @@ public class GatewayQuery<X> implements TypedQuery<X> {
 	@SuppressWarnings("unchecked")
 	public <T> Parameter<T> getParameter(String name, Class<T> type) {
 		open();
-		key(name);
+		typed(key(name), type);
 		return new Param<>(name, null, type);
 	}
 
@@ -448,7 +528,7 @@ public class GatewayQuery<X> implements TypedQuery<X> {
 	@Override
 	public <T> Parameter<T> getParameter(int position, Class<T> type) {
 		open();
-		key(String.valueOf(position));
+		typed(key(String.valueOf(position)), type);
 		return new Param<>(null, position, type);
 	}
 

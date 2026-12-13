@@ -7,7 +7,8 @@ import com.fasterxml.jackson.databind.JsonNode;
  * {@code transaction}): what runs in it sees what it wrote, and is confirmed or undone together at {@link #commit} or
  * {@link #rollback}. Its stage and view are those of its begin; one statement at a time; idle or too old, the gateway
  * rolls it back. Over HTTP each request carries its id (a gateway of several replicas needs affinity by it); over a
- * WebSocket, one connection. Not on MCP.
+ * WebSocket, one connection; over MCP (a gateway ≥ 9.6) the tools transaction_begin, transaction_commit and
+ * transaction_rollback, and its id in orm_execute.
  *
  * <pre>{@code
  * try (Transaction tx = client.begin(null)) {

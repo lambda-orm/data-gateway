@@ -38,6 +38,12 @@ public final class Values {
 	public static JsonNode toJson(Object value, boolean ordinal) {
 		if (value == null) return NullNode.getInstance();
 		if (value instanceof Enum<?> e) return ordinal ? NODES.numberNode(e.ordinal()) : NODES.textNode(e.name());
+		// a Character[] is a text, as a char[] is
+		if (value instanceof Character[] chars) {
+			StringBuilder b = new StringBuilder(chars.length);
+			for (Character c : chars) b.append(c == null ? '\0' : c);
+			return NODES.textNode(b.toString());
+		}
 		return MAPPER.valueToTree(value);
 	}
 
@@ -51,6 +57,12 @@ public final class Values {
 	public static Object fromJson(JsonNode node, Class<?> type) {
 		if (node == null || node.isNull() || node.isMissingNode()) return null;
 		if (type.isEnum()) return enumOf(node, type);
+		if (type == Character[].class && node.isTextual()) {
+			String text = node.asText();
+			Character[] chars = new Character[text.length()];
+			for (int i = 0; i < chars.length; i++) chars[i] = text.charAt(i);
+			return chars;
+		}
 		try {
 			return MAPPER.treeToValue(node, type);
 		} catch (Exception e) {
@@ -68,6 +80,22 @@ public final class Values {
 			if (((Enum<?>) constant).name().equals(node.asText())) return constant;
 		}
 		throw new PersistenceError(PersistenceError.Kind.ARGUMENT, "the value " + node + " is not one of " + type.getSimpleName());
+	}
+
+	/**
+	 * @param type a type
+	 * @return its class of objects: Integer for int; itself when it is not primitive
+	 */
+	public static Class<?> boxed(Class<?> type) {
+		if (!type.isPrimitive()) return type;
+		if (type == boolean.class) return Boolean.class;
+		if (type == char.class) return Character.class;
+		if (type == long.class) return Long.class;
+		if (type == double.class) return Double.class;
+		if (type == float.class) return Float.class;
+		if (type == short.class) return Short.class;
+		if (type == byte.class) return Byte.class;
+		return Integer.class;
 	}
 
 	/**

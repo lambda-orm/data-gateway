@@ -50,17 +50,22 @@ const REST = {
 	ping: () => ['GET', '/ping'],
 	// text/plain: the declarations of TypeScript of the domain
 	typings: () => ['GET', '/typings'],
+	whoami: () => ['GET', '/whoami'],
 	// of the gateway: a connection to its root (no schema in the URL)
 	schemas: () => ['GET', '/schemas'],
 	files: () => ['GET', '/files'],
 	fileUpload: a => ['POST', `/files/${encodeURIComponent(a.entity)}/${encodeURIComponent(a.property)}/upload`, { name: a.name, type: a.type, size: a.size }],
-	fileUrl: a => ['GET', `/files/${encodeURIComponent(a.entity)}/${encodeURIComponent(a.property)}/url?key=${encodeURIComponent(a.key)}`]
+	fileUrl: a => ['GET', `/files/${encodeURIComponent(a.entity)}/${encodeURIComponent(a.property)}/url?key=${encodeURIComponent(a.key)}`],
+	// the interactive transactions (G1): an execute or a script in one has its header (X-Data-Gateway-Transaction)
+	transactionBegin: a => ['POST', '/transactions', { stage: a.stage, view: a.view }],
+	transactionCommit: a => ['POST', `/transactions/${encodeURIComponent(a.id)}/commit`],
+	transactionRollback: a => ['POST', `/transactions/${encodeURIComponent(a.id)}/rollback`]
 }
 
 /** operation → [method, params] of the JSON-RPC API (webSocket) */
 const RPC = {
-	execute: a => ['query.execute', { query: a.query, data: a.data ?? {}, options: a.options }],
-	executeScript: a => ['query.script', { script: a.script, data: a.data ?? {}, options: a.options }],
+	execute: a => ['query.execute', { query: a.query, data: a.data ?? {}, options: a.options, transaction: a.transaction }],
+	executeScript: a => ['query.script', { script: a.script, data: a.data ?? {}, options: a.options, transaction: a.transaction }],
 	plan: a => ['query.plan', { query: a.query, options: a.options }],
 	metadata: a => ['query.metadata', { query: a.query }],
 	model: a => ['query.model', { query: a.query }],
@@ -89,16 +94,26 @@ const RPC = {
 	query: a => ['queries.execute', { name: a.name, data: a.data ?? {}, options: a.options }],
 	ping: () => ['general.ping', {}],
 	typings: () => ['schema.typings', {}],
+	whoami: () => ['general.whoami', {}],
 	schemas: () => ['gateway.schemas', {}],
 	files: () => ['files.list', {}],
 	fileUpload: a => ['files.upload', { entity: a.entity, property: a.property, name: a.name, type: a.type, size: a.size }],
-	fileUrl: a => ['files.url', { entity: a.entity, property: a.property, key: a.key }]
+	fileUrl: a => ['files.url', { entity: a.entity, property: a.property, key: a.key }],
+	transactionBegin: a => ['transaction.begin', { stage: a.stage, view: a.view }],
+	transactionCommit: a => ['transaction.commit', { id: a.id }],
+	transactionRollback: a => ['transaction.rollback', { id: a.id }]
 }
 
 /** operation → [tool, arguments] of the MCP server of the schema */
 const MCP = {
-	execute: a => ['orm_execute', { query: a.query, data: a.data ?? {}, options: a.options }],
-	executeScript: a => ['orm_execute_script', { script: a.script, data: a.data ?? {}, options: a.options }],
+	execute: a => ['orm_execute', { query: a.query, data: a.data ?? {}, options: a.options, transaction: a.transaction }],
+	executeScript: a => ['orm_execute_script', { script: a.script, data: a.data ?? {}, options: a.options, transaction: a.transaction }],
+	transactionBegin: a => ['transaction_begin', { stage: a.stage, view: a.view }],
+	transactionCommit: a => ['transaction_commit', { id: a.id }],
+	transactionRollback: a => ['transaction_rollback', { id: a.id }],
+	whoami: () => ['gateway_whoami', {}],
+	typings: () => ['schema_typings', {}],
+	queries: () => ['queries_list', {}],
 	plan: a => ['orm_plan', { query: a.query, options: a.options }],
 	metadata: a => ['orm_metadata', { query: a.query }],
 	model: a => ['orm_model', { query: a.query }],
@@ -123,8 +138,7 @@ const MCP = {
 	stageExport: a => ['stage_export', { stage: a.stage }],
 	version: () => ['gateway_version', {}],
 	health: () => ['gateway_health', {}],
-	// a named query is the tool query_[<namespace>__]<query> (a tool name has no dot; MCP has no list of them: they are in
-	// tools/list)
+	// a named query is the tool query_[<namespace>__]<query> (a tool name has no dot; queries_list lists them)
 	query: a => [`query_${String(a.name).replace(/\./g, '__')}`, a.data ?? {}]
 }
 
@@ -144,7 +158,11 @@ export class RestTransport {
 		const [method, path, body] = route(args)
 		const response = await fetch(this.base + path, {
 			method,
-			headers: { ...this.headers, ...(body ? { 'Content-Type': 'application/json' } : {}) },
+			headers: {
+				...this.headers,
+				...(body ? { 'Content-Type': 'application/json' } : {}),
+				...(typeof args.transaction === 'string' ? { 'X-Data-Gateway-Transaction': args.transaction } : {})
+			},
 			body: body ? JSON.stringify(clean(body)) : undefined
 		})
 		if (response.status === 204) return null

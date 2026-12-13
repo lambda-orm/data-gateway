@@ -132,7 +132,20 @@ var rest = map[string]func(a args) restRoute{
 	"fileUrl": func(a args) restRoute {
 		return restRoute{"GET", "/files/" + enc(str(a, "entity")) + "/" + enc(str(a, "property")) + "/url?key=" + url.QueryEscape(str(a, "key")), nil}
 	},
+	// the interactive transactions (G1): an execute or a script in one has its header (TransactionHeader)
+	"transactionBegin": func(a args) restRoute {
+		return restRoute{"POST", "/transactions", obj("stage", a["stage"], "view", a["view"])}
+	},
+	"transactionCommit": func(a args) restRoute {
+		return restRoute{"POST", "/transactions/" + enc(str(a, "id")) + "/commit", nil}
+	},
+	"transactionRollback": func(a args) restRoute {
+		return restRoute{"POST", "/transactions/" + enc(str(a, "id")) + "/rollback", nil}
+	},
 }
+
+// TransactionHeader is the header of REST that runs an execute or a script in an interactive transaction.
+const TransactionHeader = "X-Data-Gateway-Transaction"
 
 // [method or tool, params]
 type rpcRoute struct {
@@ -158,11 +171,14 @@ func with(method string, keys ...string) func(args) rpcRoute {
 
 var rpc = map[string]func(a args) rpcRoute{
 	"execute": func(a args) rpcRoute {
-		return rpcRoute{"query.execute", obj("query", a["query"], "data", dataOf(a), "options", a["options"])}
+		return rpcRoute{"query.execute", obj("query", a["query"], "data", dataOf(a), "options", a["options"], "transaction", a["transaction"])}
 	},
 	"executeScript": func(a args) rpcRoute {
-		return rpcRoute{"query.script", obj("script", a["script"], "data", dataOf(a), "options", a["options"])}
+		return rpcRoute{"query.script", obj("script", a["script"], "data", dataOf(a), "options", a["options"], "transaction", a["transaction"])}
 	},
+	"transactionBegin":    with("transaction.begin", "stage", "view"),
+	"transactionCommit":   with("transaction.commit", "id"),
+	"transactionRollback": with("transaction.rollback", "id"),
 	"executeQueued": func(a args) rpcRoute {
 		return rpcRoute{"query.executeQueued", obj("topic", a["topic"], "query", a["query"], "data", dataOf(a), "chunk", a["chunk"], "options", a["options"], "notify", true)}
 	},
@@ -200,6 +216,7 @@ var rpc = map[string]func(a args) rpcRoute{
 	"approval":        with("approvals.status", "id"),
 	"ping":            fixed("general.ping"),
 	"typings":         fixed("schema.typings"),
+	"whoami":          fixed("general.whoami"),
 	"schemas":         fixed("gateway.schemas"),
 	"files":           fixed("files.list"),
 	"fileUpload":      with("files.upload", "entity", "property", "name", "type", "size"),
@@ -216,11 +233,18 @@ var rpc = map[string]func(a args) rpcRoute{
 
 var mcp = map[string]func(a args) rpcRoute{
 	"execute": func(a args) rpcRoute {
-		return rpcRoute{"orm_execute", obj("query", a["query"], "data", dataOf(a), "options", a["options"])}
+		return rpcRoute{"orm_execute", obj("query", a["query"], "data", dataOf(a), "options", a["options"], "transaction", a["transaction"])}
 	},
 	"executeScript": func(a args) rpcRoute {
-		return rpcRoute{"orm_execute_script", obj("script", a["script"], "data", dataOf(a), "options", a["options"])}
+		return rpcRoute{"orm_execute_script", obj("script", a["script"], "data", dataOf(a), "options", a["options"], "transaction", a["transaction"])}
 	},
+	// the gateway ≥ 9.6: every operation of a schema is a tool
+	"transactionBegin":    with("transaction_begin", "stage", "view"),
+	"transactionCommit":   with("transaction_commit", "id"),
+	"transactionRollback": with("transaction_rollback", "id"),
+	"whoami":              fixed("gateway_whoami"),
+	"typings":             fixed("schema_typings"),
+	"queries":             fixed("queries_list"),
 	"executeQueued": func(a args) rpcRoute {
 		return rpcRoute{"orm_execute_queued", obj("topic", a["topic"], "query", a["query"], "data", dataOf(a), "chunk", a["chunk"], "options", a["options"])}
 	},
@@ -261,13 +285,10 @@ var mcp = map[string]func(a args) rpcRoute{
 
 // where an operation that a transport doesn't have can be found
 var where = map[string]string{
-	"whoami":          "use an http(s):// connection",
-	"queries":         "use an http(s):// or ws(s):// connection (on MCP they are the tools query_<name> of tools/list)",
 	"subscribeEntity": "use a ws(s):// connection (or the SSE of GET /subscribe)",
 	"subscribeQuery":  "use a ws(s):// connection (or the SSE of GET /subscribe)",
 	"unsubscribe":     "use a ws(s):// connection",
 	"on":              "use a ws(s):// connection",
-	"typings":         "use an http(s):// or ws(s):// connection",
 	"schemas":         "use an http(s):// or ws(s):// connection to the root of the gateway",
 	"files":           "use an http(s):// or ws(s):// connection",
 	"fileUpload":      "use an http(s):// or ws(s):// connection",

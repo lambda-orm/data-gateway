@@ -97,7 +97,15 @@ public final class GraphNode<T> implements EntityGraph<T>, Subgraph<T> {
 
 	/** @return a copy (mutable) */
 	public GraphNode<T> copy() {
-		GraphNode<T> g = new GraphNode<>(name, type);
+		return copy(name);
+	}
+
+	/**
+	 * @param newName the name of the copy
+	 * @return a copy (mutable) with that name
+	 */
+	public GraphNode<T> copy(String newName) {
+		GraphNode<T> g = new GraphNode<>(newName, type);
 		for (Node<?> n : nodes.values()) {
 			Node<?> c = new Node<>(n.name);
 			n.subgraphs.forEach((k, v) -> c.subgraphs.put(k, v.copy()));
@@ -118,7 +126,23 @@ public final class GraphNode<T> implements EntityGraph<T>, Subgraph<T> {
 
 	@SuppressWarnings("unchecked")
 	private <Y> Node<Y> node(String attribute) {
+		if (!nodes.containsKey(attribute) && !hasAttribute(type, attribute)) {
+			throw new IllegalArgumentException(type.getName() + " has no attribute " + attribute);
+		}
 		return (Node<Y>) nodes.computeIfAbsent(attribute, Node::new);
+	}
+
+	/** The class (or a superclass) has a field or a property of the name; any name when the class isn't known */
+	private static boolean hasAttribute(Class<?> type, String attribute) {
+		if (type == null || type == Object.class || attribute == null || attribute.isEmpty()) return true;
+		String cap = Character.toUpperCase(attribute.charAt(0)) + attribute.substring(1);
+		for (Class<?> c = type; c != null && c != Object.class; c = c.getSuperclass()) {
+			for (java.lang.reflect.Field f : c.getDeclaredFields()) if (f.getName().equals(attribute)) return true;
+			for (java.lang.reflect.Method m : c.getDeclaredMethods()) {
+				if (m.getParameterCount() == 0 && (m.getName().equals("get" + cap) || m.getName().equals("is" + cap))) return true;
+			}
+		}
+		return false;
 	}
 
 	@SuppressWarnings("unchecked")

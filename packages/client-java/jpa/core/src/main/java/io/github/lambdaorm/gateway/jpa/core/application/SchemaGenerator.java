@@ -492,7 +492,7 @@ public final class SchemaGenerator {
 				notes.add(at + ": mappedBy = \"" + mappedBy + "\": " + f.target().getSimpleName() + " has no relation to one " + mappedBy + " that owns the key: not generated");
 				return;
 			}
-		} else if (f.kind() == FieldKind.MANY && !f.mapping().joinColumns().isEmpty()) {
+		} else if (f.kind() == FieldKind.MANY && !f.mayBeViaLinks()) {
 			// a @OneToMany with its @JoinColumn: the key in the table of the target
 			to = new ArrayList<>();
 			List<String> joins = f.mapping().joinColumns();
@@ -510,7 +510,8 @@ public final class SchemaGenerator {
 				to.add(p.name);
 			}
 		} else {
-			notes.add(at + ": a @OneToMany without mappedBy nor @JoinColumn: JPA maps it with a join table, not generated (mappedBy, or @JoinColumn)");
+			// a @OneToMany without mappedBy nor @JoinColumn: by a join table, the default of JPA, as a many-to-many
+			manyToMany(d, e, f.viaLinks(), at);
 			return;
 		}
 		Rel r = new Rel();
@@ -582,17 +583,23 @@ public final class SchemaGenerator {
 		FieldMapping m = f.mapping();
 		String table = m.table() != null ? m.table() : e.name + "_" + f.field().getName();
 		Ent child = entity(table, table);
-		Prop id = new Prop();
-		id.name = "id";
-		id.column = "id";
-		id.type = "integer";
-		id.required = true;
-		id.autoIncrement = true;
-		child.props.put("id", id);
-		child.primaryKey.add("id");
 		List<Prop> ids = ids(d.type());
 		List<String> fk = new ArrayList<>();
 		List<String> joins = m.joinColumns();
+		// its own key: id, or elementId when a column of the owner's key is named id (@JoinColumn(name = "ID"))
+		boolean taken = false;
+		for (int i = 0; i < ids.size(); i++) {
+			String column = i < joins.size() && !joins.get(i).isEmpty() ? joins.get(i) : e.name + "_" + ids.get(i).column;
+			taken |= camel(column).equalsIgnoreCase("id");
+		}
+		Prop id = new Prop();
+		id.name = taken ? "elementId" : "id";
+		id.column = taken ? "element_id" : "id";
+		id.type = "integer";
+		id.required = true;
+		id.autoIncrement = true;
+		child.props.put(id.name, id);
+		child.primaryKey.add(id.name);
 		for (int i = 0; i < ids.size(); i++) {
 			String column = i < joins.size() && !joins.get(i).isEmpty() ? joins.get(i) : e.name + "_" + ids.get(i).column;
 			Prop p = new Prop();

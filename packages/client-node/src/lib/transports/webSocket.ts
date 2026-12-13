@@ -10,7 +10,7 @@ export class WebSocketTransport implements Transport {
 	private readonly socket: RpcSocket
 
 	constructor (private readonly target: ConnectionTarget) {
-		this.socket = new RpcSocket(target.url, () => headersOf(target))
+		this.socket = new RpcSocket(target.url, () => headersOf(target), target.traceparent)
 	}
 
 	public async open (): Promise<void> {

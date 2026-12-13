@@ -393,7 +393,11 @@ class MappingTest {
 		assertEquals("Main 1", c.address.street);
 		assertEquals(new Geo(-31.4, -64.2), c.address.geo);
 		assertNull(c.billing, "all its properties are null: the embedded value is null");
-		assertSame(c, s.find(Customer.class, id.toString()), "the same key, whatever the class of the id given");
+		assertSame(c, s.find(Customer.class, id), "the same key");
+		// an id of another class is not the id (JPA: IllegalArgumentException)
+		var e = org.junit.jupiter.api.Assertions.assertThrows(io.github.lambdaorm.gateway.jpa.core.domain.PersistenceError.class,
+			() -> s.find(Customer.class, id.toString()));
+		assertEquals(io.github.lambdaorm.gateway.jpa.core.domain.PersistenceError.Kind.ARGUMENT, e.kind());
 		assertEquals("Customers.filter(p => p.id == key)", gateway.asked.get(0));
 	}
 
@@ -591,6 +595,26 @@ class MappingTest {
 		assertTrue(gateway.asked.get(2).contains("Customers.update().filter(p => p.id == id && p.version == readVersion)"), gateway.asked.get(2));
 		assertEquals(2, gateway.data.get(2).get("w0").get("version").asInt());
 		assertEquals(2L, c.version, "OPTIMISTIC_FORCE_INCREMENT");
+	}
+
+	@Test
+	void aMergeOfACopyOfAnotherVersionIsAConflict() {
+		Session s = session();
+		Customer stale = new Customer();
+		stale.id = java.util.UUID.fromString("00000000-0000-0000-0000-000000000001");
+		stale.name = "Ada";
+		stale.version = 3L;
+		// the entity is at the version 4: another transaction changed it after the copy was read
+		gateway.answers.add("[{\"id\":\"00000000-0000-0000-0000-000000000001\",\"name\":\"Ada\",\"version\":4}]");
+		s.begin();
+		PersistenceError e = assertThrows(PersistenceError.class, () -> s.merge(stale));
+		assertEquals(PersistenceError.Kind.OPTIMISTIC_LOCK, e.kind());
+		s.rollback();
+		stale.version = 4L;
+		gateway.answers.add("[{\"id\":\"00000000-0000-0000-0000-000000000001\",\"name\":\"Ada\",\"version\":4}]");
+		s.begin();
+		assertEquals(4L, s.merge(stale).version);
+		s.rollback();
 	}
 
 	@Test

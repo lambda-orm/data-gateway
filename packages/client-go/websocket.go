@@ -15,7 +15,7 @@ type webSocketTransport struct {
 }
 
 func newWebSocketTransport(t *target, client *http.Client) *webSocketTransport {
-	return &webSocketTransport{target: t, client: client, socket: newRPCSocket(t.url)}
+	return &webSocketTransport{target: t, client: client, socket: newRPCSocket(t.url, t.traceparentOf)}
 }
 
 func (w *webSocketTransport) name() Transport { return TransportWebSocket }

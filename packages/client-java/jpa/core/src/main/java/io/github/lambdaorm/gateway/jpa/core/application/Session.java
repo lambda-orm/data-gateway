@@ -261,7 +261,11 @@ public final class Session {
 			if (row.has(a.name())) a.set(entity, row.get(a.name()));
 		}
 		for (Relation r : type.relations()) {
-			if (!apply(m, r, row) && fresh && r.many() && !m.loaded.contains(r.name())) {
+			// a refresh reads its collections again (in their order) the first time they are used; those it cascades
+			// to keep their entities, each refreshed
+			boolean reread = overwrite && !fresh && r.many() && !r.cascades(Cascade.REFRESH);
+			if (reread) m.loaded.remove(r.name());
+			if (!apply(m, r, row) && (fresh || reread) && r.many() && !m.loaded.contains(r.name())) {
 				// a collection the query didn't read: read the first time it is used
 				Managed owner = m;
 				r.set(entity, r.lazy(() -> initialize(owner, r)));
@@ -341,6 +345,59 @@ public final class Session {
 	private static long position(Managed m, String column) {
 		JsonNode v = m == null || m.row == null ? null : m.row.get(column);
 		return v == null || !v.canConvertToLong() ? Long.MAX_VALUE : v.asLong();
+	}
+
+	/**
+	 * What a procedure or a function of the database answered (P14): its out parameters (by their names in the domain),
+	 * its rows (entities of the result class, or the rows as JSON), the value of a function.
+	 *
+	 * @param out the out and inout parameters
+	 * @param outList the same by position, one by parameter declared (null the in ones)
+	 * @param results the entities of its rows, or the rows
+	 * @param value the value of a function, or null
+	 */
+	public record Called(Map<String, JsonNode> out, List<JsonNode> outList, List<Object> results, JsonNode value) {
+	}
+
+	/**
+	 * Calls a procedure or a function of a database the schema declares (P14, G3): on its own connection of the gateway,
+	 * not in the transaction of the EntityManager (the changes not written yet are written first, in an interactive
+	 * transaction; with scripts they are not seen).
+	 *
+	 * @param name its name in the domain of λORM
+	 * @param parameters its parameters by their names (a Map), or a List in the order the schema declares them
+	 * @param resultClass the class of the entities of its rows, or null: the rows as JSON
+	 * @return what it answered
+	 */
+	public Called call(String name, Object parameters, Class<?> resultClass) {
+		check();
+		if (active && tx != null && !writing && pending()) flush();
+		JsonNode data;
+		if (parameters instanceof List<?> list) {
+			com.fasterxml.jackson.databind.node.ArrayNode array = Values.object().arrayNode();
+			for (Object v : list) array.add(Values.toJson(v, false));
+			data = array;
+		} else {
+			ObjectNode object = Values.object();
+			if (parameters instanceof Map<?, ?> map) map.forEach((k, v) -> object.set(String.valueOf(k), Values.toJson(v, false)));
+			data = object;
+		}
+		JsonNode answer;
+		try {
+			answer = gateway.call(name, data, scope);
+		} catch (PersistenceError e) {
+			if (active && !"timeout".equals(e.code())) rollbackOnly = true;
+			throw e;
+		}
+		Map<String, JsonNode> out = new LinkedHashMap<>();
+		answer.path("out").fields().forEachRemaining(e -> out.put(e.getKey(), e.getValue()));
+		List<Object> results = new ArrayList<>();
+		EntityType type = resultClass == null ? null : model.require(resultClass);
+		for (JsonNode row : answer.path("rows")) results.add(type == null ? row : load(type, row, false));
+		List<JsonNode> outList = new ArrayList<>();
+		answer.path("outList").forEach(outList::add);
+		JsonNode value = answer.get("value");
+		return new Called(out, outList, results, value == null || value.isNull() ? null : value);
 	}
 
 	/**
@@ -894,7 +951,7 @@ public final class Session {
 	public <T> T find(Class<T> type, Object key, Set<Relation> fetch) {
 		check();
 		EntityType entity = model.require(type);
-		JsonNode id = entity.keyOfId(key);
+		JsonNode id = entity.keyOfId(key, true);
 		Managed m = context.find(entity, id);
 		if (m != null) return m.state == State.REMOVED ? null : type.cast(m.entity);
 		String query = fetch.isEmpty() ? findQuery(entity, factory.view(scope.view()))
@@ -902,6 +959,12 @@ public final class Session {
 		JsonNode result = read(query, keyData(id), scope);
 		if (result == null || !result.isArray() || result.isEmpty()) return null;
 		Object found = load(entity, result.get(0), false);
+		// its id is the one given (as Hibernate does): the same instance, not an equal one read
+		if (entity.ids().size() == 1 && entity.ids().get(0).getClass() == Attribute.class && entity.ids().get(0).value().converter() == null) {
+			Attribute a = entity.ids().get(0);
+			Object v = a.get(found);
+			if (v != key && key.equals(v)) a.setValue(found, key);
+		}
 		// a row of the hierarchy that is not of the class (another subclass)
 		return type.isInstance(found) ? type.cast(found) : null;
 	}
@@ -961,6 +1024,10 @@ public final class Session {
 		check();
 		if (entity == null) throw new PersistenceError(Kind.ARGUMENT, "the entity is null");
 		EntityType type = model.require(entity.getClass());
+		// a class that extends an entity without being one (no @Entity) is not an entity (JPA: IllegalArgumentException)
+		if (!model.isEntity(entity.getClass()) && !entity.getClass().isAnonymousClass() && !entity.getClass().isSynthetic()) {
+			throw new PersistenceError(Kind.ARGUMENT, entity.getClass().getName() + " is not an entity: it extends " + type.type().getName());
+		}
 		Managed m = context.of(entity);
 		if (m != null) {
 			if (m.state == State.REMOVED) m.state = m.row == null ? State.NEW : State.MANAGED;
@@ -983,9 +1050,9 @@ public final class Session {
 		} finally {
 			persisting--;
 		}
-		// INTERACTIVE: an id the source generates is there after persist, as with Hibernate (an insert now, P13)
+		// INTERACTIVE and AUTO: an id the source generates is there after persist, as with Hibernate (an insert now, P13)
 		if (persisting == 0 && active && !writing && m.state == State.NEW && type.identity()
-			&& factory.transactions() == SessionFactory.TransactionMode.INTERACTIVE) {
+			&& factory.transactions() != SessionFactory.TransactionMode.SCRIPT) {
 			flush();
 		}
 	}
@@ -1027,6 +1094,16 @@ public final class Session {
 		}
 		boolean isNew = target == null;
 		if (isNew) target = type.newInstance();
+		// a detached copy of another version: another transaction changed the entity after it was read (JPA 3.2.8)
+		Attribute version = type.version();
+		if (!isNew && version != null) {
+			JsonNode mine = version.json(entity);
+			JsonNode now = version.json(target);
+			if (mine != null && !mine.isNull() && !sameVersion(mine, now)) {
+				throw new PersistenceError(Kind.OPTIMISTIC_LOCK, type.name() + " " + key + " was changed by another transaction (version " + mine.asText()
+					+ ", now " + (now == null ? "null" : now.asText()) + ")").entity(entity);
+			}
+		}
 		merged.put(entity, target);
 		for (Attribute a : type.attributes()) a.set(target, a.json(entity));
 		if (isNew) {
@@ -1041,6 +1118,9 @@ public final class Session {
 				if (!r.many()) r.set(target, null);
 				continue;
 			}
+			// a collection LAZY the detached entity never read: it says nothing of the collection, so the one of the
+			// managed entity stays (as Hibernate merges it)
+			if (r.many() && r.unread(entity)) continue;
 			if (!r.ofEntities()) {
 				r.set(target, r.collection(new ArrayList<>((Collection<?>) value)));
 				t.loaded.add(r.name());
@@ -1056,6 +1136,11 @@ public final class Session {
 			t.loaded.add(r.name());
 		}
 		return (T) target;
+	}
+
+	private static boolean sameVersion(JsonNode a, JsonNode b) {
+		if (b == null || b.isNull()) return false;
+		return a.isNumber() && b.isNumber() ? a.decimalValue().compareTo(b.decimalValue()) == 0 : a.asText().equals(b.asText());
 	}
 
 	/** An entity of a relation that is not merged: the managed one with its id */
@@ -1076,9 +1161,19 @@ public final class Session {
 	public void remove(Object entity) {
 		check();
 		if (entity != null && context.of(entity) == null) {
-			model.require(entity.getClass());
-			// a new entity is ignored (JPA 3.2.3); a detached one is an error
-			if (!context.detached(entity)) return;
+			EntityType type = model.require(entity.getClass());
+			// a new entity is ignored (JPA 3.2.3), but the remove reaches the entities of its relations with cascade
+			// REMOVE; a detached one is an error
+			if (!context.detached(entity)) {
+				for (Relation r : type.relations()) {
+					if (!r.cascades(Cascade.REMOVE)) continue;
+					for (Object target : r.targets(entity)) {
+						Managed t = context.of(target);
+						if (t != null && t.state != State.REMOVED) remove(target);
+					}
+				}
+				return;
+			}
 		}
 		Managed m = managed(entity);
 		if (m.state == State.REMOVED) return;
@@ -1113,6 +1208,9 @@ public final class Session {
 	 */
 	public void detach(Object entity) {
 		check();
+		// what is not an entity is an error (JPA: IllegalArgumentException)
+		if (entity == null) throw new PersistenceError(Kind.ARGUMENT, "the entity is null");
+		model.require(entity.getClass());
 		Managed m = context.of(entity);
 		if (m == null) return;
 		context.evict(m);
@@ -1135,7 +1233,17 @@ public final class Session {
 		prepare();
 		if (factory.transactions() == SessionFactory.TransactionMode.SCRIPT) return;
 		// INTERACTIVE, AUTO: written now, in the interactive transaction (opened here in AUTO); a failure marks it
-		if (tx == null) tx = gateway.begin(scope);
+		if (tx == null) {
+			try {
+				tx = gateway.begin(scope);
+			} catch (PersistenceError e) {
+				// AUTO on a gateway without them: the transactions are scripts from now on
+				boolean none = e.kind() == Kind.UNSUPPORTED || e.kind() == Kind.GATEWAY && (e.status() == 403 || e.status() == 404);
+				if (factory.transactions() != SessionFactory.TransactionMode.AUTO || !none) throw e;
+				factory.interactiveUnavailable(e.getMessage());
+				return;
+			}
+		}
 		writing = true;
 		try {
 			write();
@@ -1163,11 +1271,29 @@ public final class Session {
 	}
 
 	private void prepare() {
-		context.cascadePersist(this::persist);
+		context.cascadePersist(this::persist, (t, key) -> {
+			// read once in the transaction: each flush (one a persist in INTERACTIVE) would read it again
+			Set<JsonNode> known = stored.computeIfAbsent(t, x -> new HashSet<>());
+			if (known.contains(key)) return true;
+			// a read within the flush: it doesn't flush (AUTO) again
+			boolean was = writing;
+			writing = true;
+			try {
+				JsonNode result = read(findQuery(t, factory.view(scope.view())), keyData(key), scope);
+				boolean there = result != null && result.isArray() && !result.isEmpty();
+				if (there) known.add(key);
+				return there;
+			} finally {
+				writing = was;
+			}
+		});
 		for (Managed orphan : context.orphans()) remove(orphan.entity);
 	}
 
 	// ---- the transaction
+
+	/** The keys of the entities a relation references without a cascade that the transaction found stored */
+	private final Map<EntityType, Set<JsonNode>> stored = new HashMap<>();
 
 	/** Begins a transaction */
 	public void begin() {
@@ -1175,6 +1301,7 @@ public final class Session {
 		if (active) throw new PersistenceError(Kind.STATE, "the transaction is already active");
 		active = true;
 		rollbackOnly = false;
+		stored.clear();
 		if (factory.transactions() == SessionFactory.TransactionMode.INTERACTIVE) tx = gateway.begin(scope);
 	}
 
@@ -1275,10 +1402,16 @@ public final class Session {
 	 * do with its result once the commit is done.
 	 */
 	private record Op(String query, JsonNode data, Map<String, PersistenceContext.Reference> references, Managed entity,
-		java.util.function.Consumer<JsonNode> done, Managed of, boolean checked, List<Managed> batch, int expected, List<Managed> each) {
+		java.util.function.Consumer<JsonNode> done, Managed of, boolean checked, List<Managed> batch, int expected, List<Managed> each,
+		List<Map<String, PersistenceContext.Reference>> rowReferences) {
+		Op(String query, JsonNode data, Map<String, PersistenceContext.Reference> references, Managed entity,
+			java.util.function.Consumer<JsonNode> done, Managed of, boolean checked, List<Managed> batch, int expected, List<Managed> each) {
+			this(query, data, references, entity, done, of, checked, batch, expected, each, null);
+		}
+
 		Op(String query, JsonNode data, Map<String, PersistenceContext.Reference> references, Managed entity,
 			java.util.function.Consumer<JsonNode> done, Managed of, boolean checked, List<Managed> batch, int expected) {
-			this(query, data, references, entity, done, of, checked, batch, expected, null);
+			this(query, data, references, entity, done, of, checked, batch, expected, null, null);
 		}
 
 		Op(String query, JsonNode data, Map<String, PersistenceContext.Reference> references, Managed entity,
@@ -1308,6 +1441,26 @@ public final class Session {
 		while (i < ops.size()) {
 			Op op = ops.get(i);
 			int j = i + 1;
+			if (referencingInsert(op)) {
+				// inserts of the same entity that take ids of the same commit (the rows of a collection of values, the
+				// children of new parents): one bulkInsert, its ids taken in a loop of the script (its text doesn't grow
+				// with the rows)
+				while (j < ops.size() && referencingInsert(ops.get(j)) && ops.get(j).query().equals(op.query()) && sameReferences(op, ops.get(j))) j++;
+				if (j - i > 2) {
+					ArrayNode rows = Values.MAPPER.createArrayNode();
+					List<Managed> batch = op.entity() == null ? null : new ArrayList<>();
+					List<Map<String, PersistenceContext.Reference>> references = new ArrayList<>();
+					for (Op x : ops.subList(i, j)) {
+						rows.add(x.data());
+						if (batch != null) batch.add(x.entity());
+						references.add(x.references());
+					}
+					out.add(new Op(op.query().replace(".insert()", ".bulkInsert()"), rows, Map.of(), null, null, null, false, batch, 1, null, references));
+					i = j;
+					continue;
+				}
+				j = i + 1;
+			}
 			if (bulkInsert(op)) {
 				while (j < ops.size() && bulkInsert(ops.get(j)) && ops.get(j).query().equals(op.query())) j++;
 				if (j - i > 1) {
@@ -1363,6 +1516,20 @@ public final class Session {
 	private static boolean repeatable(Op op) {
 		return (op.entity() == null || op.entity().state != State.NEW) && op.references().isEmpty() && op.done() == null && op.batch() == null && op.each() == null && op.expected() == 1
 			&& (op.data() == null || op.data().isObject());
+	}
+
+	private static boolean referencingInsert(Op op) {
+		return op.query().endsWith(".insert()") && !op.references().isEmpty() && op.done() == null && op.batch() == null && op.each() == null
+			&& op.data() != null && op.data().isObject();
+	}
+
+	/** Two inserts take the same properties from the same properties of other entities, both of entities or of neither */
+	private static boolean sameReferences(Op a, Op b) {
+		if ((a.entity() == null) != (b.entity() == null) || !a.references().keySet().equals(b.references().keySet())) return false;
+		for (Map.Entry<String, PersistenceContext.Reference> e : a.references().entrySet()) {
+			if (!e.getValue().property().equals(b.references().get(e.getKey()).property())) return false;
+		}
+		return true;
 	}
 
 	private static boolean bulkInsert(Op op) {
@@ -1476,6 +1643,43 @@ public final class Session {
 				// the insert gives the row written, with the id the source generated
 				script.append('w').append(i).append('.').append(reference.getKey()).append(" = ").append(k).append('.')
 					.append(reference.getValue().property()).append(";\n");
+			}
+			if (op.rowReferences() != null) {
+				// a bulkInsert whose rows take ids of the writes before: each row of w<i> is {row, b<k>, j<k>}, the result
+				// of the write (b<i>[b<k>]) and its row in it (j<k>, or -1 when it wrote one entity) of each reference k
+				List<String> keys = new ArrayList<>(op.rowReferences().get(0).keySet());
+				List<String> bases = new ArrayList<>();
+				ArrayNode rows = Values.MAPPER.createArrayNode();
+				for (int r = 0; r < op.rowReferences().size(); r++) {
+					ObjectNode row = Values.object();
+					row.set("row", op.data().get(r));
+					for (int k = 0; k < keys.size(); k++) {
+						PersistenceContext.Reference ref = op.rowReferences().get(r).get(keys.get(k));
+						String at = index.get(ref.entity());
+						if (at == null) throw new PersistenceError(Kind.STATE, op.query() + ": " + keys.get(k) + " takes the id of an entity that is not written before");
+						int bracket = at.indexOf('[');
+						String base = bracket < 0 ? at : at.substring(0, bracket);
+						if (!bases.contains(base)) bases.add(base);
+						row.put("b" + k, bases.indexOf(base));
+						row.put("j" + k, bracket < 0 ? -1 : Integer.parseInt(at.substring(bracket + 1, at.length() - 1)));
+					}
+					rows.add(row);
+				}
+				data.set("w" + i, rows);
+				script.append('b').append(i).append(" = [").append(String.join(", ", bases)).append("];\nx").append(i).append(" = [];\nfor (x in w")
+					.append(i).append(") { y = x.row;");
+				for (int k = 0; k < keys.size(); k++) {
+					String property = op.rowReferences().get(0).get(keys.get(k)).property();
+					script.append(" if (x.j").append(k).append(" < 0) { y.").append(keys.get(k)).append(" = b").append(i).append("[x.b").append(k).append("].")
+						.append(property).append("; } if (x.j").append(k).append(" >= 0) { y.").append(keys.get(k)).append(" = b").append(i).append("[x.b")
+						.append(k).append("][x.j").append(k).append("].").append(property).append("; }");
+				}
+				script.append(" x").append(i).append(".push(y); }\nr").append(i).append(" = orm.execute(\"").append(op.query()).append("\", x").append(i).append(");\n");
+				results.add("r" + i);
+				if (op.batch() != null) {
+					for (int j = 0; j < op.batch().size(); j++) index.put(op.batch().get(j), "r" + i + "[" + j + "]");
+				}
+				continue;
 			}
 			if (op.each() != null) {
 				// a loop: each row of w<i>, counted in r<i> (the row of a check that fails, in the error)
@@ -1839,6 +2043,17 @@ public final class Session {
 		}
 		// the properties of its secondary tables are written in their entities
 		for (EntityType.Secondary secondary : m.type.secondaries()) secondary.properties().forEach(row::remove);
+		// those not insertable, left to the source; those not updatable, with the value read
+		if ("insert".equals(action)) {
+			m.type.notInserted().forEach(row::remove);
+			m.type.notInserted().forEach(w.references()::remove);
+		} else if ("update".equals(action)) {
+			for (String p : m.type.notUpdated()) {
+				w.references().remove(p);
+				if (m.row != null && m.row.has(p)) row.set(p, m.row.get(p));
+				else row.remove(p);
+			}
+		}
 		if (m.state == State.NEW) {
 			List<String> nulls = new ArrayList<>();
 			row.fields().forEachRemaining(e -> {

@@ -647,14 +647,20 @@ MCP, pero es una decisión explícita: el agente puede hacer lo mismo que una ap
 
 | Tool | Argumentos | Endpoint REST equivalente | Permiso | Anotaciones MCP |
 | --- | --- | --- | --- | --- |
-| `orm_execute` | `query`, `data?`, `options?` | `POST /execute` | `read` (solo `select`) o `write` | `destructiveHint: true` (con `write`) / `readOnlyHint: true` (solo `read`) |
-| `orm_execute_script` | `script`, `data?`, `options?` | `POST /script` | `script` | `destructiveHint: true` |
+| `orm_execute` | `query`, `data?`, `options?`, `transaction?` | `POST /execute` | `read` (solo `select`) o `write` | `destructiveHint: true` (con `write`) / `readOnlyHint: true` (solo `read`) |
+| `orm_execute_script` | `script`, `data?`, `options?`, `transaction?` | `POST /script` | `script` | `destructiveHint: true` |
+| `orm_call` | `name`, `parameters?`, `options?` | `POST /call/{name}` | `call` | `destructiveHint: true` |
+| `transaction_begin` | `stage?`, `view?` | `POST /transactions` | `transaction` (con `transactions.enabled`; si no, no aparece) | — |
+| `transaction_commit` | `id` | `POST /transactions/{id}/commit` | `transaction` | `destructiveHint: true` |
+| `transaction_rollback` | `id` | `POST /transactions/{id}/rollback` | `transaction` | `idempotentHint: true` |
 | `orm_execute_queued` | `topic`, `query`, `data?`, `chunk?`, `options?` | `POST /execute-queued` | `queue` | `destructiveHint: true` |
 | `orm_plan` | `query`, `options?` | `POST /plan` | `read` | `readOnlyHint: true` |
 | `orm_metadata` | `query` | `POST /metadata` | `read` | `readOnlyHint: true` |
 | `orm_model` | `query` | `POST /model` | `read` | `readOnlyHint: true` |
 | `orm_parameters` | `query` | `POST /parameters` | `read` | `readOnlyHint: true` |
 | `orm_constraints` | `query` | `POST /constraints` | `read` | `readOnlyHint: true` |
+| `queries_list` | — | `GET /queries` | `read` | `readOnlyHint: true` |
+| `schema_typings` | — | `GET /typings` | `read` | `readOnlyHint: true` |
 | `schema_get` | — | `GET /schema` | `read` | `readOnlyHint: true` |
 | `schema_version` | — | `GET /schema/version` | `read` | `readOnlyHint: true` |
 | `schema_domain` | — | `GET /domain` | `read` | `readOnlyHint: true` |
@@ -669,6 +675,8 @@ MCP, pero es una decisión explícita: el agente puede hacer lo mismo que una ap
 | `stage_exists` | `stage` | `GET /stages/:stage/exists` | `read` | `readOnlyHint: true` |
 | `stage_export` | `stage` | `GET /stages/:stage/export` | `read` | `readOnlyHint: true` |
 | `stage_import` | `stage`, `data` | `POST /stages/:stage/import` | `stage.import` | `destructiveHint: true` |
+| `gateway_whoami` | — | `GET /whoami` (y `general.whoami` por WebSocket) | `read` | `readOnlyHint: true` |
+| `gateway_ping` | — | `GET /ping` | `read` | `readOnlyHint: true` |
 | `gateway_version` | — | `GET /version` | `read` | `readOnlyHint: true` |
 | `gateway_health` | — | `GET /health` | `read` | `readOnlyHint: true` |
 | `admin_schema_get` | — | `GET /admin/workspaces/{ruta}/schema` | `config.read` (con `management`) | `readOnlyHint: true` |
@@ -683,6 +691,10 @@ MCP, pero es una decisión explícita: el agente puede hacer lo mismo que una ap
 - Mismas reglas que REST: `orm_execute_script` responde error si `scripts.enabled` es `false`; `orm_execute_queued`
   responde error si el esquema no tiene cola.
 - `mcp.tools.include` / `exclude` (global o por esquema) restringen además la lista.
+- **Transacciones interactivas por MCP (gateway en Rust ≥ 9.6).** `transaction_begin` devuelve `{ id, expiresAt }`;
+  `orm_execute` y `orm_execute_script` con `transaction: <id>` corren en ella, hasta `transaction_commit` o
+  `transaction_rollback`. Como el resto de las transacciones, son de la credencial que la empezó y el gateway la
+  deshace cuando queda inactiva. Sin consultas libres (`freeQueries: false`) no aparecen.
 - **Un esquema grande (desde 3.1.0).** Si el dominio descrito no entra en la descripción de `orm_execute` (12.000
   caracteres), esta lleva solo los nombres de las entidades y apunta a `schema_search` y `schema_describe`, en vez de
   cortar el dominio y mandar a leerlo entero. Con el modelo de Ilusor (192 entidades): el dominio en JSON pesa 389 KB;
@@ -1281,6 +1293,18 @@ comentarios; las conexiones como `${VARIABLES}`), `admin_schema_validate` (un ca
 `admin_stage_fetch` (las diferencias entre las bases y el modelo), solo para credenciales con `config.read`. Escribir
 (el esquema, `push`, `drop`, …) no se ofrece por MCP: un modelo lo haría sin la vista previa ni la confirmación de la
 UI. Un agente propone el cambio; una persona lo aplica.
+
+**El MCP de management (gateway en Rust ≥ 9.6).** En el puerto `management`, `POST {basePath}/admin/mcp` (Streamable
+HTTP sin estado, con la sesión de `POST /sessions` en `X-Data-Gateway-Session`, como el resto de `/admin`) es un servidor
+MCP cuyas tools son los endpoints de `/admin`, con los mismos permisos: `admin_me`, `admin_workspaces`,
+`admin_schema_get`, `admin_references`, `admin_variables`, `admin_files`, `admin_file_content`, `admin_commands`,
+`admin_command_preview` (lo que correría un comando: sus sentencias y su `previewId`), `admin_jobs`, `admin_job`,
+`admin_build` (el código, con su texto), `admin_structure`, `admin_validate`, `admin_expressions`,
+`admin_expression_check`. Las que escriben (`admin_workspace_create`, `admin_workspace_remove`, `admin_schema_put`,
+`admin_schema_patch`, `admin_variables_set`, `admin_command_run`, y `admin_build` con `write`) solo aparecen con
+`mcp.adminWrites: true`: por defecto se mantiene lo de arriba, un agente propone el cambio y una persona lo aplica; con
+ellas, un comando que cambia las bases igual corre solo lo que mostró su vista previa (`previewId`). `session` y
+`workbench` (el estado de la UI) no son tools.
 
 La administración es una API REST para la UI: los clientes de la gateway (`@lambdaorm/data-gateway-client-node` y los que
 vienen) no la cubren, y por eso no entra en la suite de conformidad de los clientes; la prueban las pruebas de

@@ -57,7 +57,7 @@ final class Target {
 	private static final Set<String> CREDENTIAL_PARAMS = Set.of("apikey", "api_key", "api-key", "key", "token", "access_token", "password", "secret");
 
 	private static final String CREDENTIAL_HINT =
-		"pass it with GatewayOptions.builder().apiKey() or token(), or by DATA_GATEWAY_API_KEY / DATA_GATEWAY_TOKEN";
+		"pass it with GatewayOptions.builder().apiKey(), token() or basic(), or by DATA_GATEWAY_API_KEY / DATA_GATEWAY_TOKEN / DATA_GATEWAY_USER";
 
 	private static GatewayException invalid(String message) {
 		return new GatewayException(ErrorCode.INVALID, message);
@@ -121,6 +121,13 @@ final class Target {
 		String apiKey = options.apiKey != null ? options.apiKey : options.env.apply("DATA_GATEWAY_API_KEY");
 		if (!empty(apiKey)) target.headers.put(empty(options.apiKeyHeader) ? "X-Api-Key" : options.apiKeyHeader, apiKey);
 		String token = options.token != null ? options.token : options.env.apply("DATA_GATEWAY_TOKEN");
+		String user = options.user != null ? options.user : options.env.apply("DATA_GATEWAY_USER");
+		if (!empty(user) && empty(token) && options.tokenSupplier == null) {
+			if (user.contains(":")) throw invalid("the user of Authorization: Basic has no colon");
+			String password = options.user != null ? options.password : options.env.apply("DATA_GATEWAY_PASSWORD");
+			String pair = user + ":" + (password == null ? "" : password);
+			target.headers.put("Authorization", "Basic " + java.util.Base64.getEncoder().encodeToString(pair.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+		}
 		if (!empty(token) && options.tokenSupplier == null) target.headers.put("Authorization", "Bearer " + token);
 		target.headers.putAll(options.headers);
 		target.traceparent = options.traceparent;

@@ -153,11 +153,9 @@ public sealed class GatewayException : Exception
     {
         var where = operation switch
         {
-            "whoami" => "use an http(s):// connection",
-            "queries" => "use an http(s):// or ws(s):// connection (on MCP they are the tools query_[<namespace>__]<query> of tools/list)",
             "subscribeEntity" or "subscribeQuery" => "use a ws(s):// connection (or the SSE of GET /subscribe)",
             "unsubscribe" or "on" => "use a ws(s):// connection",
-            "typings" or "files" or "fileUpload" or "fileUrl" => "use an http(s):// or ws(s):// connection",
+            "files" or "fileUpload" or "fileUrl" => "use an http(s):// or ws(s):// connection",
             "schemas" => "use an http(s):// or ws(s):// connection to the root of the gateway",
             "stream" => "reads in streaming need an http(s):// or ws(s):// connection",
             _ => "not on this transport",

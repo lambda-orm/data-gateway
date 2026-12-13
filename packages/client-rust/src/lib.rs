@@ -37,21 +37,27 @@
 // the fields of Error are public, to match on them: it is not boxed
 #![allow(clippy::result_large_err)]
 
+pub mod admin;
 mod client;
 mod connection;
 mod error;
 mod operations;
+mod repository;
 mod stream;
+mod transaction;
 mod transport;
+pub mod typed;
 
 pub use client::{
     events, is_approval_pending, Approval, ApprovalPending, Client, DescribedEntities, DomainSearch, Event, FileOperations, FileProperty,
     FileUpload, FileUploadRequest, FileUrl, GeneralOperations, Health, NamedQuery, Object, Off, Pong, QueryOptions, SchemaOperations,
     SchemaState, ScriptOptions, Source, StageOperations, SubscribeTarget, Subscription, VersionInfo, Whoami,
 };
-pub use connection::{Options, TokenFn, TokenFuture, Transport, DEFAULT_TIMEOUT};
+pub use connection::{Options, TokenFn, TokenFuture, TraceparentFn, Transport, DEFAULT_TIMEOUT};
 pub use error::{Error, ErrorCode, Result, Suggestion};
+pub use repository::{Query, Repository, RepositoryOptions};
 pub use stream::RowStream;
+pub use transaction::{Transaction, TransactionOptions};
 
 /// The version of this client.
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");

@@ -2,6 +2,23 @@
 
 ## Unreleased
 
+- Typed queries: `gateway.Typed(repository, NewQProduct)` with the metamodel of the entity (`dgw build -l go` writes
+  it in `metamodel.go`, gateway ≥ 9.6), its clauses `Filter`, `Include`, `Having`, `Map`, `Sort`, `Page`, and `List`,
+  `First`, `Execute`, `DeleteAll`, `UpdateAll`, `TypedList[R]`; the expressions of λORM in the package `query`. The
+  values go to the data of the query as variables, never into its text.
+- `Whoami`, `Queries` and `Schema.Typings` over WebSocket and MCP, and the interactive transactions over MCP (the
+  gateway ≥ 9.6, where every operation of a schema is a tool).
+- `WithBasic(user, password)` (or `DATA_GATEWAY_USER` and `DATA_GATEWAY_PASSWORD`): a user of the gateway and its
+  password, sent as `Authorization: Basic`; a token goes before them.
+- The interactive transactions of the gateway (≥ 9.6, over http(s) and ws(s)): `client.Transaction(ctx, options,
+  func(tx) error)` commits when the work returns nil and rolls back when it returns an error or panics, as
+  `orm.transaction` of @lambdaorm/lib; `client.Begin` gives the `Transaction` (`Execute`, `ExecuteInTx[T]`,
+  `ExecuteScript`, `Commit`, `Rollback`).
+- `WithTraceparent(func(ctx context.Context) string)` (`TraceparentFunc`): the context of the trace (W3C) of each
+  request, read from the ctx of the operation (with OpenTelemetry, `trace.SpanContextFromContext(ctx)`); over HTTP in
+  the header `traceparent` (and the handshake of a WebSocket), over a WebSocket (JSON-RPC, MCP) in the
+  `params._meta.traceparent` of each message. `""` is none; a trace never fails a request. The gateway (≥ 9.6)
+  continues it.
 - `Error.Category`, `Entity` and `Action`: what kind of failure of the database it is, the same for every dialect
   (`unique`, `foreign_key`, `not_null`, `check`, `lock_timeout`, `deadlock`, `serialization`, `query_timeout`), and
   the entity and action of the sentence that failed (gateway ≥ 9.6). The code `unique` / `foreign_key` comes from the

@@ -6,7 +6,7 @@
 #   scripts/ci-local.sh lab               the ilusor-cloud lab (lab/ilusor) on its Postgres and FerretDB in
 #                                         Docker (lab-ilusor.yml)
 #   scripts/ci-local.sh clients [<image>] the conformance suite (packages/conformance) on its five transports, with the
-#                                         reference runner and the clients (Node, Go, Rust, C#, Java), against the
+#                                         reference runner and the clients (Node, Go, Rust, C#, Java, Python), against the
 #                                         gateway from source, or against <image> (e.g. flaviorita/data-gateway-node:8.3.0).
 #                                         C# and Java run in Docker when dotnet or mvn is not installed
 #   scripts/ci-local.sh oidc              the tokens of a real Keycloak (packages/conformance/oidc) on the five
@@ -75,8 +75,13 @@ clients () {
 		pnpm --dir "$ROOT" build
 		"$suite/conformance.sh" up db
 		log=$(mktemp)
+		# the gateway on Node (archived) has no interactive transactions: its configuration is the suite's without
+		# the section transactions and the action transaction, which it refuses
+		sed -e 's/, transaction \]/ ]/' -e '/^# the interactive transactions/,/^mcp:/{/^mcp:/!d;}' \
+			"$suite/data-gateway.config.yaml" > "$suite/data-gateway.node.config.yaml"
+		on_exit "rm -f '$suite/data-gateway.node.config.yaml'"
 		# in a process group of its own (setsid), so that the exit stops npx, tsx and node together
-		setsid bash -c "cd '$ROOT/packages/data-gateway-node' && exec env DATA_GATEWAY_CONFIG_PATH='$suite/data-gateway.config.yaml' \
+		setsid bash -c "cd '$ROOT/packages/data-gateway-node' && exec env DATA_GATEWAY_CONFIG_PATH='$suite/data-gateway.node.config.yaml' \
 			CONFORMANCE_WORKSPACE='$suite/workspace' \
 			NORTHWIND_DB='{\"host\":\"127.0.0.1\",\"port\":19432,\"user\":\"northwind\",\"password\":\"northwind\",\"database\":\"northwind\"}' \
 			CONFORMANCE_HTTP_PORT=19080 CONFORMANCE_MCP_HTTP_PORT=19081 CONFORMANCE_MCP_WS_PORT=19082 CONFORMANCE_WS_PORT=19083 \
@@ -84,6 +89,8 @@ clients () {
 		svc=$!
 		on_exit "kill -- -$svc"
 		"$suite/conformance.sh" data || { cat "$log"; fail 'the gateway from source did not start'; }
+		# nor what only the gateway in Rust does: the cases that require it are left out
+		export CONFORMANCE_SKIP=transactions,every-transport,error-category
 	fi
 	step 'Conformance suite: the reference runner (runner/index.mjs)'
 	node "$suite/runner/index.mjs"
@@ -99,6 +106,8 @@ clients () {
 	(cd "$ROOT/packages/client-csharp" && scripts/dotnet.sh run --project conformance)
 	step 'Conformance suite: the Java client (Maven io.github.lambda-orm:data-gateway-client)'
 	(cd "$ROOT/packages/client-java" && scripts/mvn.sh test-compile org.codehaus.mojo:exec-maven-plugin:3.5.0:java@conformance)
+	step 'Conformance suite: the Python client (PyPI lambdaorm-data-gateway-client)'
+	(cd "$ROOT/packages/client-python" && scripts/python.sh conformance/run.py)
 	step 'Conformance suite: the CLI (dgw, github.com/lambda-orm/data-gateway/packages/cli)'
 	(cd "$ROOT/packages/cli" && go run ./conformance)
 	ok 'conformance suite passed'

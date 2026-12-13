@@ -50,11 +50,9 @@
 		]
 	},
 	{
-		"name": "error unsupported: typings and files are not on MCP",
+		"name": "error unsupported: files are not on MCP",
 		"transports": [ "mcp+http", "mcp+sse", "mcp+ws" ],
-		"steps": [
-			{ "operation": "typings", "expect": { "error": { "code": "unsupported" } } },
-			{ "operation": "files", "expect": { "error": { "code": "unsupported" } } }
-		]
+		"operation": "files",
+		"expect": { "error": { "code": "unsupported" } }
 	}
 ]

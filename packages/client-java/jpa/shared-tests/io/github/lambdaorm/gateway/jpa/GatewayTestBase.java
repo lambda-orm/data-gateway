@@ -153,8 +153,10 @@ abstract class GatewayTestBase {
 		server.stop(0);
 	}
 
+	/** An EntityManager whose transactions are scripts (the writes of a commit in one script) */
 	EntityManager em() {
-		return GatewayPersistence.createEntityManagerFactory(client, Country.class, State.class, Order.class, Detail.class).createEntityManager();
+		return GatewayPersistence.createEntityManagerFactory(java.util.Map.of(GatewayPersistence.CLIENT, client, "lambdaorm.gateway.transactions", "script"),
+			Country.class, State.class, Order.class, Detail.class).createEntityManager();
 	}
 
 	String script(int i) {

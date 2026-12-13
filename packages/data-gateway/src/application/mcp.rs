@@ -12,7 +12,7 @@ use crate::domain::error::GatewayError;
 
 pub const EXPRESSIONS_GUIDE: &str = include_str!("../../assets/expressions-guide.md");
 
-const PROTOCOL_VERSIONS: &[&str] = &["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
+pub(crate) const PROTOCOL_VERSIONS: &[&str] = &["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
 /// structuredContent duplicates the payload: only for small results
 const STRUCTURED_CONTENT_MAX_BYTES: usize = 1024 * 1024;
 /// Size of the description of the domain inside a tool description
@@ -32,11 +32,11 @@ const WRITE_SUMMARY: &str = "- Writes (need the write permission): Entity.insert
   Entity.update(p => ({ field: value })).filter(p => p.id == id); Entity.delete().filter(p => p.id == id); Entity.upsert().
   Writes answer the inserted id / affected rows.";
 
-fn read_only() -> Value {
+pub(crate) fn read_only() -> Value {
     json!({ "readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": false })
 }
 
-fn destructive() -> Value {
+pub(crate) fn destructive() -> Value {
     json!({ "readOnlyHint": false, "destructiveHint": true, "idempotentHint": false, "openWorldHint": false })
 }
 
@@ -135,6 +135,10 @@ fn describe_domain(domain: &Value) -> String {
     )
 }
 
+fn transaction_schema() -> Value {
+    json!({ "type": "string", "description": "The id of an interactive transaction (transaction_begin): the query sees what it wrote, and is undone with it" })
+}
+
 fn specs(can_write: bool, domain: &str) -> Vec<ToolSpec> {
     let execute_description = [
         if can_write {
@@ -175,7 +179,7 @@ fn specs(can_write: bool, domain: &str) -> Vec<ToolSpec> {
             name: "orm_execute",
             title: "Execute query",
             description: execute_description,
-            properties: json!({ "query": query_schema(), "data": data_schema(), "options": options_schema() }),
+            properties: json!({ "query": query_schema(), "data": data_schema(), "options": options_schema(), "transaction": transaction_schema() }),
             required: &["query"],
             permissions: &["read", "write"],
             annotations: if can_write { destructive() } else { read_only() },
@@ -184,16 +188,58 @@ fn specs(can_write: bool, domain: &str) -> Vec<ToolSpec> {
             name: "orm_execute_script",
             title: "Execute script",
             description: "Runs a 3xpr script on the server with access to orm (e.g. several queries and logic between them). The last expression is the result. Disabled unless scripts.enabled; limited in length, time and iterations.".into(),
-            properties: json!({ "script": { "type": "string", "minLength": 1, "description": "The script" }, "data": { "type": "object", "description": "Variables of the script" }, "options": options_schema() }),
+            properties: json!({ "script": { "type": "string", "minLength": 1, "description": "The script" }, "data": { "type": "object", "description": "Variables of the script" }, "options": options_schema(), "transaction": transaction_schema() }),
             required: &["script"],
             permissions: &["script"],
             annotations: destructive(),
+        },
+        ToolSpec {
+            name: "orm_call",
+            title: "Call a procedure",
+            description: "Calls a procedure or a function of a database that the schema declares (its procedures), in the source of the stage: { out, outList, rows, value }.".into(),
+            properties: json!({
+                "name": { "type": "string", "minLength": 1, "description": "The name of the procedure in the schema" },
+                "parameters": { "type": ["object", "array"], "description": "Its parameters: { name: value }, or a list in the order the schema declares them" },
+                "options": options_schema()
+            }),
+            required: &["name"],
+            permissions: &["call"],
+            annotations: destructive(),
+        },
+        ToolSpec {
+            name: "transaction_begin",
+            title: "Begin a transaction",
+            description: "Begins an interactive transaction: orm_execute and orm_execute_script with its id (transaction) see what it wrote, until transaction_commit or transaction_rollback. The gateway rolls it back when it is idle (expiresAt). Disabled unless transactions.enabled.".into(),
+            properties: json!({ "stage": name_schema("stage", false), "view": name_schema("view", false) }),
+            required: &[],
+            permissions: &["transaction"],
+            annotations: json!({ "readOnlyHint": false, "destructiveHint": false, "idempotentHint": false, "openWorldHint": false }),
+        },
+        ToolSpec {
+            name: "transaction_commit",
+            title: "Commit a transaction",
+            description: "Makes what an interactive transaction wrote durable, and ends it.".into(),
+            properties: json!({ "id": transaction_schema() }),
+            required: &["id"],
+            permissions: &["transaction"],
+            annotations: destructive(),
+        },
+        ToolSpec {
+            name: "transaction_rollback",
+            title: "Roll back a transaction",
+            description: "Undoes what an interactive transaction wrote, and ends it.".into(),
+            properties: json!({ "id": transaction_schema() }),
+            required: &["id"],
+            permissions: &["transaction"],
+            annotations: json!({ "readOnlyHint": false, "destructiveHint": false, "idempotentHint": true, "openWorldHint": false }),
         },
         describe("orm_plan", "Query plan", "Returns the sentences (SQL or the database equivalent) a query would run, without running it: use it to check a query."),
         describe("orm_metadata", "Query metadata", "Returns the metadata of a query: its model (fields and types), parameters and constraints."),
         describe("orm_model", "Query model", "Returns the fields (and their types) a query returns."),
         describe("orm_parameters", "Query parameters", "Returns the parameters (variables) a query needs, with their types."),
         describe("orm_constraints", "Query constraints", "Returns the constraints a write query checks."),
+        plain("queries_list", "Named queries", "Returns the named queries of the projects this credential can run (each is also a tool query_<name>), with their parameters.", json!({})),
+        plain("schema_typings", "Typings", "Returns the TypeScript declarations of the domain (its entities and enums): a compact model of the schema.", json!({})),
         plain("schema_get", "Schema", "Returns the schema: version and domain.", json!({})),
         plain("schema_version", "Schema version", "Returns the version of the schema.", json!({})),
         plain("schema_domain", "Domain", "Returns the domain as JSON: entities (properties, relations, keys, constraints) and enums. Large for a big schema: to write a query, schema_search and schema_describe give the part it needs.", json!({})),
@@ -230,13 +276,23 @@ fn specs(can_write: bool, domain: &str) -> Vec<ToolSpec> {
             permissions: &["stage.import"],
             annotations: destructive(),
         },
+        plain("gateway_whoami", "Who am I", "Returns who this credential is in the schema: its name, permissions, roles, view and stage.", json!({})),
+        plain("gateway_ping", "Ping", "Answers pong: the gateway and the schema are up.", json!({})),
         plain("gateway_version", "Gateway version", "Returns the version of the data-gateway.", json!({})),
         plain("gateway_health", "Gateway health", "Returns the health of the data-gateway (uptime).", json!({})),
     ]
 }
 
 /// The tools without free queries: an agent has only the named queries and the tools of the schema
-const FREE_QUERY_TOOLS: &[&str] = &["orm_execute", "orm_execute_script", "orm_execute_queued", "orm_plan"];
+const FREE_QUERY_TOOLS: &[&str] = &[
+    "orm_execute",
+    "orm_execute_script",
+    "orm_execute_queued",
+    "orm_plan",
+    "transaction_begin",
+    "transaction_commit",
+    "transaction_rollback",
+];
 
 fn allowed(config: &McpConfig, free_queries: bool, name: &str) -> bool {
     let matches = |pattern: &String| match pattern.strip_suffix('*') {
@@ -268,7 +324,7 @@ fn json_type(kind: &str) -> &'static str {
     }
 }
 
-fn success(result: Value) -> Value {
+pub(crate) fn success(result: Value) -> Value {
     let text = result.to_string();
     let mut out = json!({ "content": [{ "type": "text", "text": text }], "isError": false });
     if result.is_object() && text.len() < STRUCTURED_CONTENT_MAX_BYTES {
@@ -277,7 +333,7 @@ fn success(result: Value) -> Value {
     out
 }
 
-fn failure(error: &GatewayError) -> Value {
+pub(crate) fn failure(error: &GatewayError) -> Value {
     let mut structured = Map::new();
     structured.insert("error".into(), Value::from(error.name.as_str()));
     structured.insert("status".into(), Value::from(error.status));
@@ -315,7 +371,7 @@ fn limit_rows(result: Value, max_rows: u64) -> Value {
     }
 }
 
-fn rpc_result(id: &Value, result: Value) -> Value {
+pub(crate) fn rpc_result(id: &Value, result: Value) -> Value {
     json!({ "jsonrpc": "2.0", "id": id, "result": result })
 }
 
@@ -343,6 +399,7 @@ impl McpServer<'_> {
         let mut tools: Vec<Value> = specs(has("write"), &domain)
             .into_iter()
             .filter(|s| s.permissions.iter().any(|p| has(p)) && allowed(self.config, free, s.name))
+            .filter(|s| !s.name.starts_with("transaction_") || self.schema.settings.transactions.enabled)
             .map(|s| {
                 let mut annotations = s.annotations;
                 annotations["title"] = Value::from(s.title);
@@ -403,8 +460,23 @@ impl McpServer<'_> {
         }
         let max_rows = s.settings.mcp_max_rows;
         Ok(match name {
-            "orm_execute" => limit_rows(s.execute(ctx, args).await?, max_rows),
-            "orm_execute_script" => limit_rows(s.script(ctx, args).await?, max_rows),
+            // in an interactive transaction: args.transaction, its id
+            "orm_execute" => match text("transaction").filter(|t| !t.is_empty()) {
+                Some(id) => limit_rows(s.execute_in(ctx, id, args).await?, max_rows),
+                None => limit_rows(s.execute(ctx, args).await?, max_rows),
+            },
+            "orm_execute_script" => match text("transaction").filter(|t| !t.is_empty()) {
+                Some(id) => limit_rows(s.script_in(ctx, id, args).await?, max_rows),
+                None => limit_rows(s.script(ctx, args).await?, max_rows),
+            },
+            "orm_call" => s.call(ctx, required("name")?, args).await?,
+            "transaction_begin" => s.begin(ctx, args).await?,
+            "transaction_commit" => s.commit(ctx, required("id")?).await?,
+            "transaction_rollback" => s.rollback(ctx, required("id")?).await?,
+            "queries_list" => s.queries(ctx)?,
+            "schema_typings" => Value::String(s.typings(ctx)?),
+            "gateway_whoami" => s.whoami(ctx),
+            "gateway_ping" => s.ping(),
             "orm_plan" | "orm_metadata" | "orm_model" | "orm_parameters" | "orm_constraints" => {
                 s.describe_query(ctx, &name["orm_".len()..], args)?
             }
@@ -563,11 +635,37 @@ mod tests {
             },
             max_rows: 0,
             free_queries: true,
+            admin_writes: false,
         };
         assert!(allowed(&config, true, "orm_execute"));
         assert!(!allowed(&config, false, "orm_execute"));
         assert!(!allowed(&config, true, "stage_import"));
         assert_eq!(tool_of_query("crm.customerByName"), "query_crm__customerByName");
+    }
+
+    #[test]
+    fn every_operation_of_a_schema_is_a_tool() {
+        let names: Vec<&str> = specs(true, "").iter().map(|s| s.name).collect();
+        for tool in [
+            "orm_execute",
+            "orm_execute_script",
+            "orm_call",
+            "transaction_begin",
+            "transaction_commit",
+            "transaction_rollback",
+            "orm_plan",
+            "queries_list",
+            "schema_typings",
+            "gateway_whoami",
+            "gateway_ping",
+            "stage_import",
+        ] {
+            assert!(names.contains(&tool), "{tool}");
+        }
+        let execute = specs(true, "").into_iter().find(|s| s.name == "orm_execute").unwrap();
+        assert!(execute.properties.get("transaction").is_some());
+        let call = specs(true, "").into_iter().find(|s| s.name == "orm_call").unwrap();
+        assert_eq!(call.permissions, &["call"]);
     }
 
     #[test]

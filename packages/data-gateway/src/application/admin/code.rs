@@ -11,7 +11,11 @@
 //! `ClientCodeBuilder`): the model (a struct or a class per entity, the values of the enums as constants) and a repository
 //! per entity on the `Repository` of the client, in the package (Go, Java, Kotlin) or namespace (C#) of `namespace`, by
 //! default the one of `paths.domain` (`countries/domain`: `domain` in Go, `countries.domain` in Java and Kotlin,
-//! `Countries.Domain` in C#). With `jpa` (java, kotlin), the classes carry the annotations of JPA the provider of the
+//! `Countries.Domain` in C#). With `rust`, `model.rs` (a serde struct per entity and its metamodel for the typed
+//! queries of the client, the one of `lambdaorm build -l rust`), a `<entity>_repository.rs` per entity and `mod.rs`.
+//! With `python`, `model.py` (a dataclass per entity and its metamodel for the typed queries of the client), a
+//! `<entity>_repository.py` per entity and `__init__.py`.
+//! With `jpa` (java, kotlin), the classes carry the annotations of JPA the provider of the
 //! gateway (`data-gateway-jpa`) reads: `@Entity(name)`, `@Id`, `@GeneratedValue`, `@OneToMany`, `@ManyToOne`.
 
 use std::collections::BTreeMap;
@@ -137,7 +141,11 @@ impl AdminService {
             None
         } else {
             Some(ClientLanguage::parse(language).ok_or_else(|| {
-                GatewayError::new(400, "ValidationError", "language is node, go, csharp, java or kotlin")
+                GatewayError::new(
+                    400,
+                    "ValidationError",
+                    "language is node, go, csharp, java, kotlin, rust or python",
+                )
             })?)
         };
         let language = client.map_or("node", ClientLanguage::name);

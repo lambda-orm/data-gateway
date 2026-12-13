@@ -195,6 +195,39 @@ export class DataGatewayClient {
 	public whoami (): Promise<Whoami> { return this.call('whoami') }
 
 	/**
+	 * Begins an interactive transaction of the gateway (≥ 9.6, with transactions.enabled and the action transaction;
+	 * over http(s) and ws(s)): its executes and scripts see what it wrote, until its commit or rollback. Each one holds a
+	 * connection of the source in the gateway: end it (transaction() does).
+	 */
+	public async begin (options?: { stage?: string, view?: string }): Promise<Transaction> {
+		const o = this.options(options)
+		const begun = await this.call<{ id: string, stage?: string, view?: string, expiresAt?: string }>('transactionBegin', { stage: o?.stage, view: o?.view })
+		return new Transaction(this, begun)
+	}
+
+	/**
+	 * Runs work in an interactive transaction, as orm.transaction of @lambdaorm/lib: committed when it ends, rolled back
+	 * when it throws (and the error thrown again). `await client.transaction(async tx => { await tx.execute(…) })`
+	 */
+	public async transaction<T> (
+		first: ((tx: Transaction) => Promise<T>) | { stage?: string, view?: string },
+		second?: (tx: Transaction) => Promise<T>
+	): Promise<T> {
+		const [options, work] = typeof first === 'function' ? [undefined, first] : [first, second]
+		if (!work) throw new Error('transaction(options, work): the work is missing')
+		const tx = await this.begin(options)
+		let result: T
+		try {
+			result = await work(tx)
+		} catch (error) {
+			await tx.rollback().catch(() => undefined)
+			throw error
+		}
+		if (!tx.ended) await tx.commit()
+		return result
+	}
+
+	/**
 	 * Notifications of the gateway (ws only): 'queue.completed' / 'queue.failed' when an executeQueued of this
 	 * connection ends, 'schema.statusChanged'. Answers how to stop listening.
 	 */
@@ -209,6 +242,55 @@ export class DataGatewayClient {
 }
 
 /** The schema as the gateway loaded it. A name that doesn't exist fails with the code not_found. */
+/** An interactive transaction of the gateway (begin(), transaction()) */
+export class Transaction {
+	public readonly id: string
+	public readonly stage?: string
+	public readonly view?: string
+	public readonly expiresAt?: string
+	private done = false
+
+	constructor (private readonly client: DataGatewayClient, begun: { id: string, stage?: string, view?: string, expiresAt?: string }) {
+		this.id = begun.id
+		this.stage = begun.stage
+		this.view = begun.view
+		this.expiresAt = begun.expiresAt
+	}
+
+	/** it was committed or rolled back */
+	public get ended (): boolean { return this.done }
+
+	private open (): void {
+		if (this.done) throw new GatewayError({ code: 'invalid', message: `the transaction ${this.id} already ended` })
+	}
+
+	/** runs a query in the transaction */
+	public execute<T = any> (query: Query, data: any = {}, options?: QueryOptions): Promise<T> {
+		this.open()
+		return this.client.call('execute', { query: queryText(query), data, options, transaction: this.id })
+	}
+
+	/** runs a script in the transaction (the gateway needs scripts.enabled) */
+	public executeScript<T = any> (script: string, data: any = {}, options?: ScriptOptions): Promise<T> {
+		this.open()
+		return this.client.call('executeScript', { script, data, options, transaction: this.id })
+	}
+
+	/** makes what it wrote durable, and ends it */
+	public async commit (): Promise<void> {
+		this.open()
+		this.done = true
+		await this.client.call('transactionCommit', { id: this.id })
+	}
+
+	/** undoes what it wrote, and ends it (nothing when it already ended) */
+	public async rollback (): Promise<void> {
+		if (this.done) return
+		this.done = true
+		await this.client.call('transactionRollback', { id: this.id })
+	}
+}
+
 export class SchemaOperations {
 	// eslint-disable-next-line no-useless-constructor
 	constructor (private readonly client: DataGatewayClient) {}

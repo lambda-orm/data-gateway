@@ -135,7 +135,9 @@ public final class Bootstrap {
 			if (validation != null && !lenient && !"strict".equalsIgnoreCase(validation.toString().trim())) {
 				throw new PersistenceError(PersistenceError.Kind.MODEL, VALIDATION + " is strict or lenient, not " + validation);
 			}
-			SessionFactory sessions = SessionFactory.create(new ClientGateway(client), new JakartaAnnotations(classes, properties), classes, scope, lenient);
+			OrmXml xml = properties.get(ORM_XML) instanceof OrmXml x ? x : null;
+			SessionFactory sessions = SessionFactory.create(new ClientGateway(client), new JakartaAnnotations(classes, properties).xml(xml), classes, scope,
+				lenient);
 			Object transactions = properties.get(TRANSACTIONS);
 			if (transactions != null) {
 				try {
@@ -151,7 +153,7 @@ public final class Bootstrap {
 			Object batch = properties.get(BATCH_SIZE);
 			if (batch != null) sessions.batchSize(Integer.parseInt(batch.toString()));
 			sessions.logValues(Boolean.parseBoolean(String.valueOf(properties.get(LOG_VALUES))));
-			return new Unit(sessions, client, owns, properties, new NamedQueryRegistry(classes, sessions));
+			return new Unit(sessions, client, owns, properties, new NamedQueryRegistry(classes, sessions).xml(xml, sessions));
 		} catch (RuntimeException e) {
 			if (owns) client.close();
 			throw e;
@@ -179,7 +181,32 @@ public final class Bootstrap {
 		} else if (!properties.containsKey(URL) && !properties.containsKey(CLIENT)) {
 			return null;
 		}
-		return create(properties, load(unit.classes(), loader));
+		// its orm.xml (P12): over the annotations; the classes it declares are of the unit too
+		List<String> names = new ArrayList<>(unit.classes());
+		ormXml(properties, OrmXml.root(unit.file()), unit.mappingFiles(), loader, names);
+		return create(properties, load(names, loader));
+	}
+
+	/** the property with the orm.xml of a unit, read (internal) */
+	static final String ORM_XML = "lambdaorm.gateway.ormXml";
+
+	/**
+	 * Reads the orm.xml of a unit into its properties, and adds the classes it declares.
+	 *
+	 * @param properties the properties of the unit
+	 * @param root the root of the unit, or null
+	 * @param mappingFiles its mapping files
+	 * @param loader its class loader
+	 * @param classes its classes, to which those the XML declares are added
+	 */
+	public static void ormXml(Map<String, Object> properties, java.net.URL root, List<String> mappingFiles, ClassLoader loader, List<String> classes) {
+		List<java.net.URL> files = OrmXml.files(root, mappingFiles == null ? List.of() : mappingFiles, loader);
+		if (files.isEmpty()) return;
+		OrmXml xml = OrmXml.read(files);
+		for (String c : xml.classNames()) {
+			if (!classes.contains(c)) classes.add(c);
+		}
+		properties.put(ORM_XML, xml);
 	}
 
 	/**

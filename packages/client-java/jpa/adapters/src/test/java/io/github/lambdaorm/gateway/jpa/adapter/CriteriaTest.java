@@ -79,6 +79,18 @@ class CriteriaTest {
 		q.select(p).distinct(true).where(cb.equal(cat.get("name"), "drinks"));
 		assertEquals("SELECT DISTINCT generatedAlias0 FROM Products generatedAlias0 LEFT JOIN FETCH generatedAlias0.categories generatedAlias1 "
 			+ "JOIN generatedAlias0.categories generatedAlias2 WHERE (generatedAlias2.name = :cbp0)", jpql(q));
+		// the ON of a join
+		CriteriaQuery<MappingTest.Product> on = cb.createQuery(MappingTest.Product.class);
+		Root<MappingTest.Product> op = on.from(MappingTest.Product.class);
+		Join<MappingTest.Product, MappingTest.Category> oc = op.join("categories");
+		assertEquals(null, oc.getOn());
+		oc.on(cb.equal(oc.get("name"), "drinks"));
+		assertTrue(oc.getOn() != null);
+		on.select(op);
+		String withOn = jpql(on);
+		assertEquals("SELECT generatedAlias0 FROM Products generatedAlias0 JOIN generatedAlias0.categories generatedAlias1 ON ((generatedAlias1.name = :cbp0))",
+			withOn);
+		factory.plan(((QueryNode<?>) on).jpql().text());
 
 		CriteriaQuery<Long> count = cb.createQuery(Long.class);
 		Root<MappingTest.Customer> c = count.from(MappingTest.Customer.class);
@@ -143,10 +155,10 @@ class CriteriaTest {
 	}
 
 	@Test
-	void whatIsNotThere() {
+	void aFunctionOfTheDatabaseTheSchemaDeclares() {
 		CriteriaQuery<MappingTest.Customer> q = cb.createQuery(MappingTest.Customer.class);
 		Root<MappingTest.Customer> c = q.from(MappingTest.Customer.class);
 		q.where(cb.equal(cb.function("ltree_depth", Integer.class, c.get("version")), 2));
-		assertThrows(io.github.lambdaorm.gateway.jpa.core.domain.PersistenceError.class, () -> jpql(q), "FUNCTION: the planner says what it needs");
+		assertEquals("(ltree_depth(p.version) == a0)", factory.plan(jpql(q)).filter());
 	}
 }

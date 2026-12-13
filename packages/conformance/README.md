@@ -6,8 +6,9 @@ WebSocket or by MCP. The plan of the clients: [`docs/DATA_GATEWAY_CLIENTS_PLAN.m
 
 Not published: the clients of this repository run it from here: Node (`packages/client-node`, `npx tsx
 conformance/run.ts`), Go (`packages/client-go`, `go run ./conformance`), Rust (`packages/client-rust`, `cargo run
---example conformance`), C# (`packages/client-csharp`, `scripts/dotnet.sh run --project conformance`) and Java
-(`packages/client-java`, `scripts/mvn.sh test-compile exec:java@conformance`) and the CLI (`packages/cli`, `go run
+--example conformance`), C# (`packages/client-csharp`, `scripts/dotnet.sh run --project conformance`), Java
+(`packages/client-java`, `scripts/mvn.sh test-compile exec:java@conformance`), Python (`packages/client-python`,
+`scripts/python.sh conformance/run.py`) and the CLI (`packages/cli`, `go run
 ./conformance`: each operation as its command of `dgw`).
 
 ## Run it
@@ -34,6 +35,7 @@ node runner/index.mjs         # every case on every transport (--transport http,
 | `mcpWebSocket` | `mcp+ws://127.0.0.1:19082/northwind` |
 | `webSocket` (JSON-RPC) | `ws://127.0.0.1:19083/northwind` |
 | credentials (header `X-Api-Key`) | `conformance-reader-key` (role `northwind.shop.reader`: reads), `conformance-backend-key` (`northwind.shop.backend`: reads and writes; `script, queue, stage.export, stage.import`) |
+| users (`Authorization: Basic`) | `basic-reader` with the password `conformance-basic-password` (`northwind.shop.reader`) |
 | tokens (`Authorization: Bearer`, JWT HS256) | issuer `https://conformance.lambdaorm`, audience `data-gateway`, the role in the claim `roles`: a role of λORM of `workspace/northwind/lambdaORM.yaml` (`northwind.<view>.<role>`) |
 
 The gateway has `mcp.maxRows: 50`, so a longer list is cut on MCP (the case of 77 products checks it).
@@ -60,12 +62,18 @@ credential:
   `sales.reader`, `jwtSeller` `shop.seller` (the customers of its country, by its `readExp`/`writeExp`) and
   `jwtCustomer` `shop.customer` (the customer it chooses in `options.context.customerId`, checked by the gateway),
   the three with the claim `country: Germany`), signed by the runner with the secret of the suite (HS256,
-  `data-gateway.config.yaml`); a client's runner takes them from `credentialOf` of `runner/index.mjs`.
+  `data-gateway.config.yaml`); a client's runner takes them from `credentialOf` of `runner/index.mjs`. Or
+  `basicReader` (the user `basic-reader` and its password: `Authorization: Basic`) and `basicWrong` (a wrong one).
 - `root`: `true` connects to the root of the gateway (its URL without the schema: `http://127.0.0.1:19080`), for the
   operations of the gateway (`schemas`).
 - `transports`: only on these (default: the five: `http`, `ws`, `mcp+http`, `mcp+sse`, `mcp+ws`).
 - A case of one step can leave out `steps` and have `operation`, `args`, `expect` (and `mcp`) itself.
-- In `args` and in the expectations, `"$0"`, `"$1"`… is the result of that step, and `$transport` (also inside a
+- `requires`: the features of the gateway the case needs (`transactions`: its interactive transactions;
+  `every-transport`: whoami over WebSocket and MCP, the typings, the named queries and the transactions over MCP;
+  `error-category`: the category, the entity and the action of an error of the database); a run with
+  `CONFORMANCE_SKIP=<feature>,…` leaves those cases out (the gateway on Node, which has none of them, runs with
+  `CONFORMANCE_SKIP=transactions,every-transport,error-category`). Every runner does the same.
+- In `args` and in the expectations, `"$0"`, `"$1"`… is the result of that step (`"$0.id"` a field of it), and `$transport` (also inside a
   text) is the name of the transport, for values that must not collide between transports.
 
 **Operations** (the common API of the clients, `docs/DATA_GATEWAY_CLIENTS_PLAN.md` §3), with their arguments:

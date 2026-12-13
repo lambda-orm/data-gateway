@@ -201,16 +201,19 @@ public final class GatewayEntityManagerFactory implements EntityManagerFactory {
 
 	@Override
 	public Map<String, Object> getProperties() {
+		check();
 		return Collections.unmodifiableMap(unit.properties());
 	}
 
 	@Override
 	public Cache getCache() {
+		check();
 		return new NoCache();
 	}
 
 	@Override
 	public PersistenceUnitUtil getPersistenceUnitUtil() {
+		check();
 		return new PersistenceUnitUtil() {
 			@Override
 			public boolean isLoaded(Object entity, String attributeName) {
@@ -254,10 +257,12 @@ public final class GatewayEntityManagerFactory implements EntityManagerFactory {
 				return type;
 			}
 
-			/** @Version is not there yet */
 			@Override
 			public Object getVersion(Object entity) {
-				return null;
+				return call(() -> {
+					io.github.lambdaorm.gateway.jpa.core.domain.Attribute v = unit.sessions().entityModel().require(entity.getClass()).version();
+					return v == null ? null : v.get(entity);
+				});
 			}
 
 			@Override
@@ -277,7 +282,8 @@ public final class GatewayEntityManagerFactory implements EntityManagerFactory {
 		} catch (IllegalStateException e) {
 			// a query of values: no lock mode
 		}
-		unit.named().add(new NamedQueryRegistry.Named(name, q.text(), Map.copyOf(q.getHints()), lock, null));
+		unit.named().add(new NamedQueryRegistry.Named(name, q.text(), Map.copyOf(q.getHints()), lock, null,
+			java.util.Collections.unmodifiableMap(q.literals())));
 	}
 
 	@Override

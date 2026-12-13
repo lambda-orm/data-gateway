@@ -2,6 +2,8 @@ package gateway
 
 import (
 	"context"
+	"encoding/base64"
+	"errors"
 	"fmt"
 	"net/url"
 	"os"
@@ -33,13 +35,21 @@ const DefaultTimeout = 30 * time.Second
 // the token of an identity provider, refreshed.
 type TokenFunc func(ctx context.Context) (string, error)
 
+// TraceparentFunc gives the context of the trace (W3C Trace Context) of a request, read from the ctx of the operation:
+// its traceparent ("00-<trace id>-<span id>-<flags>"), or "" for none.
+type TraceparentFunc func(ctx context.Context) string
+
 type settings struct {
+	traceparent   TraceparentFunc
 	apiKey        string
 	apiKeySet     bool
 	apiKeyHeader  string
 	token         string
 	tokenSet      bool
 	tokenFunc     TokenFunc
+	user          string
+	password      string
+	userSet       bool
 	headers       map[string]string
 	timeout       time.Duration
 	truncatedRows bool
@@ -63,8 +73,31 @@ func WithToken(token string) Option {
 	return func(s *settings) { s.token, s.tokenSet = token, true }
 }
 
+// WithBasic sends a user of the gateway and its password as Authorization: Basic (a gateway with the authentication
+// local of type basic). Default: DATA_GATEWAY_USER and DATA_GATEWAY_PASSWORD. A token goes before them.
+func WithBasic(user, password string) Option {
+	return func(s *settings) { s.user, s.password, s.userSet = user, password, true }
+}
+
 // WithTokenFunc asks for the token on every request (and on opening a WebSocket), instead of a fixed one.
 func WithTokenFunc(token TokenFunc) Option { return func(s *settings) { s.tokenFunc = token } }
+
+// WithTraceparent sends the context of the trace (W3C Trace Context) of each request: the gateway (≥ 9.6) continues
+// it, and its log and its traceresponse carry its trace id. It is asked on every request with the ctx of the operation
+// (and with the ctx of Connect for the handshake of a WebSocket): over HTTP (REST, MCP) it goes in the header
+// traceparent (and in the handshake of a WebSocket), over a WebSocket (JSON-RPC, MCP) in the params._meta.traceparent
+// of each message. "" is none; a trace never fails a request (a panic of trace is ignored). With OpenTelemetry:
+//
+//	gateway.WithTraceparent(func(ctx context.Context) string {
+//		c := trace.SpanContextFromContext(ctx)
+//		if !c.IsValid() {
+//			return ""
+//		}
+//		return "00-" + c.TraceID().String() + "-" + c.SpanID().String() + "-" + c.TraceFlags().String()
+//	})
+func WithTraceparent(trace TraceparentFunc) Option {
+	return func(s *settings) { s.traceparent = trace }
+}
 
 // WithHeader adds any other header to every request (and to the handshake of a WebSocket).
 func WithHeader(name, value string) Option {
@@ -96,6 +129,7 @@ type target struct {
 	url           string
 	headers       map[string]string
 	tokenFunc     TokenFunc
+	traceparent   TraceparentFunc
 	timeout       time.Duration
 	truncatedRows bool
 	stage         string
@@ -119,7 +153,7 @@ var schemes = map[string]struct {
 
 var credentialParams = []string{"apikey", "api_key", "api-key", "key", "token", "access_token", "password", "secret"}
 
-const credentialHint = "pass it with WithAPIKey or WithToken, or by DATA_GATEWAY_API_KEY / DATA_GATEWAY_TOKEN"
+const credentialHint = "pass it with WithAPIKey, WithToken or WithBasic, or by DATA_GATEWAY_API_KEY / DATA_GATEWAY_TOKEN / DATA_GATEWAY_USER"
 
 // parse resolves a connection string (docs/DATA_GATEWAY_CLIENTS_PLAN.md §2):
 // <scheme>://host[:port][/basePath]/<schema>[?timeout=<ms>&stage=<stage>]. A credential in the URL is an error.
@@ -160,6 +194,7 @@ func parse(connection string, options ...Option) (*target, error) {
 		url:           scheme.protocol + "://" + u.Host + strings.TrimRight(u.EscapedPath(), "/"),
 		headers:       map[string]string{},
 		tokenFunc:     s.tokenFunc,
+		traceparent:   s.traceparent,
 		timeout:       s.timeout,
 		truncatedRows: s.truncatedRows,
 		stage:         s.stage,
@@ -188,6 +223,16 @@ func parse(connection string, options ...Option) (*target, error) {
 	if !s.tokenSet {
 		token = s.env("DATA_GATEWAY_TOKEN")
 	}
+	user, password := s.user, s.password
+	if !s.userSet {
+		user, password = s.env("DATA_GATEWAY_USER"), s.env("DATA_GATEWAY_PASSWORD")
+	}
+	if user != "" && token == "" && s.tokenFunc == nil {
+		if strings.Contains(user, ":") {
+			return nil, errors.New("the user of Authorization: Basic has no colon")
+		}
+		t.headers["Authorization"] = "Basic " + base64.StdEncoding.EncodeToString([]byte(user+":"+password))
+	}
 	if token != "" && s.tokenFunc == nil {
 		t.headers["Authorization"] = "Bearer " + token
 	}
@@ -197,9 +242,23 @@ func parse(connection string, options ...Option) (*target, error) {
 	return t, nil
 }
 
-// headersOf are the headers of a request: the fixed ones, and the token of the moment when a TokenFunc gives it
+// traceparentOf is the traceparent of the moment, or "": none, or its function panicked (a trace never fails a request)
+func (t *target) traceparentOf(ctx context.Context) (trace string) {
+	if t.traceparent == nil {
+		return ""
+	}
+	defer func() {
+		if recover() != nil {
+			trace = ""
+		}
+	}()
+	return t.traceparent(ctx)
+}
+
+// headersOf are the headers of a request: the fixed ones, the token of the moment when a TokenFunc gives it, and the
+// traceparent of the moment when a TraceparentFunc gives it
 func (t *target) headersOf(ctx context.Context) (map[string]string, error) {
-	headers := make(map[string]string, len(t.headers)+1)
+	headers := make(map[string]string, len(t.headers)+2)
 	for name, value := range t.headers {
 		headers[name] = value
 	}
@@ -211,6 +270,9 @@ func (t *target) headersOf(ctx context.Context) (map[string]string, error) {
 		if token != "" {
 			headers["Authorization"] = "Bearer " + token
 		}
+	}
+	if trace := t.traceparentOf(ctx); trace != "" {
+		headers["traceparent"] = trace
 	}
 	return headers, nil
 }

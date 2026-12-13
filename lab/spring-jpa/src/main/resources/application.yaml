@@ -1,0 +1,18 @@
+spring:
+  main:
+    banner-mode: off
+  jpa:
+    open-in-view: true
+server:
+  port: 0
+logging:
+  level:
+    root: warn
+# the size of the lab
+lab:
+  categories: 20
+  products: 2000
+  customers: 500
+  threads: 8
+  orders-per-thread: 25
+  web-requests: 200

@@ -123,21 +123,32 @@ internal static class Suite
         "jwtSeller" => new() { Token = Jwt("jwt-seller", ["northwind.shop.seller"], 600, new JsonObject { ["country"] = "Germany" }) },
         "jwtCustomer" => new() { Token = Jwt("jwt-customer", ["northwind.shop.customer"], 600, new JsonObject { ["country"] = "Germany" }) },
         "backend" => new() { ApiKey = "conformance-backend-key" },
+        "basicReader" => new() { User = "basic-reader", Password = "conformance-basic-password" },
+        "basicWrong" => new() { User = "basic-reader", Password = "not-its-password" },
         _ => new() { ApiKey = "conformance-reader-key" },
     };
 
     private static string CasesDir([System.Runtime.CompilerServices.CallerFilePath] string file = "") =>
         Path.Combine(Path.GetDirectoryName(file)!, "..", "..", "conformance", "cases");
 
+    /// <summary>the features of the gateway CONFORMANCE_SKIP leaves out: the cases that require one of them</summary>
+    private static readonly string[] Skipped =
+        (Environment.GetEnvironmentVariable("CONFORMANCE_SKIP") ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+
     public static List<JsonObject> LoadCases() =>
         [.. Directory.GetFiles(CasesDir(), "*.json").Order(StringComparer.Ordinal)
-            .SelectMany(f => JsonNode.Parse(File.ReadAllText(f))!.AsArray().Select(c => c!.AsObject()))];
+            .SelectMany(f => JsonNode.Parse(File.ReadAllText(f))!.AsArray().Select(c => c!.AsObject()))
+            .Where(c => !(c["requires"]?.AsArray() ?? []).Any(r => Skipped.Contains(r?.GetValue<string>())))];
 
-    /// <summary>"$0", "$1"… is the result of that step; "$transport" the name of the transport</summary>
+    /// <summary>"$0", "$1"… is the result of that step ("$0.id" a field of it); "$transport" the name of the transport</summary>
     private static JsonNode? Resolve(JsonNode? value, List<JsonNode?> results, string transport) => value switch
     {
         JsonValue v when v.TryGetValue(out string? s) => s == "$transport" ? transport
-            : s.Length > 1 && s[0] == '$' && s[1..].All(char.IsAsciiDigit) ? (int.Parse(s[1..]) < results.Count ? results[int.Parse(s[1..])]?.DeepClone() : null)
+            : System.Text.RegularExpressions.Regex.Match(s, @"^\$(\d+)((?:\.\w+)*)$") is { Success: true } m
+                ? (int.Parse(m.Groups[1].Value) < results.Count
+                    ? m.Groups[2].Value.Split('.', StringSplitOptions.RemoveEmptyEntries)
+                        .Aggregate(results[int.Parse(m.Groups[1].Value)], (node, key) => node?[key])?.DeepClone()
+                    : null)
             : s.Replace("$transport", transport),
         JsonArray a => new JsonArray([.. a.Select(e => Resolve(e, results, transport))]),
         JsonObject o => new JsonObject(o.Select(p => KeyValuePair.Create(p.Key, Resolve(p.Value, results, transport)))),
@@ -168,9 +179,24 @@ internal static class Suite
         return rows;
     }
 
+    /// <summary>the transactions the cases began, by their id</summary>
+    private static readonly Dictionary<string, Transaction> Transactions = [];
+
+    private static async Task<object?> Begin(GatewayClient c)
+    {
+        var tx = await c.BeginAsync();
+        Transactions[tx.Id] = tx;
+        return new JsonObject { ["id"] = tx.Id };
+    }
+
     /// <summary>Each operation of the cases as the public API of the client does it</summary>
     private static async Task<object?> Run(GatewayClient c, string operation, JsonObject a) => operation switch
     {
+        "execute" when S(a, "transaction").Length > 0 => await Transactions[S(a, "transaction")].ExecuteAsync(S(a, "query"), a["data"], Options<QueryOptions>(a)),
+        "executeScript" when S(a, "transaction").Length > 0 => await Transactions[S(a, "transaction")].ExecuteScriptAsync(S(a, "script"), a["data"], Options<ScriptOptions>(a)),
+        "transactionBegin" => await Begin(c),
+        "transactionCommit" => await Transactions[S(a, "id")].CommitAsync().ContinueWith(t => { t.GetAwaiter().GetResult(); return (object?)null; }),
+        "transactionRollback" => await Transactions[S(a, "id")].RollbackAsync().ContinueWith(t => { t.GetAwaiter().GetResult(); return (object?)null; }),
         "execute" => await c.ExecuteAsync(S(a, "query"), a["data"], Options<QueryOptions>(a)),
         "stream" => await Collect(c, a),
         "executeScript" => await c.ExecuteScriptAsync(S(a, "script"), a["data"], Options<ScriptOptions>(a)),
@@ -203,6 +229,7 @@ internal static class Suite
         "ping" => await c.General.PingAsync(),
         "schemas" => await c.General.SchemasAsync(),
         "typings" => await c.Schema.TypingsAsync(),
+        "whoami" => await c.WhoamiAsync(),
         "files" => await c.Files.ListAsync(),
         "fileUpload" => await c.Files.UploadAsync(S(a, "entity"), S(a, "property"),
             new FileUploadRequest { Name = S(a, "name"), Type = S(a, "type"), Size = a["size"]?.GetValue<long>() ?? 0 }),

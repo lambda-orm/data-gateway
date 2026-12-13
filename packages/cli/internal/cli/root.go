@@ -80,7 +80,7 @@ mcp+http(s):// MCP Streamable HTTP, mcp+sse(s):// MCP HTTP+SSE, mcp+ws(s):// MCP
 The URL names the schema (http://localhost:8080/northwind); without one, the root of the gateway (schemas).
 
 The connection, from the first that says it: the flags; the profile of --profile or DGW_PROFILE; the
-environment (DATA_GATEWAY_URL, DATA_GATEWAY_API_KEY, DATA_GATEWAY_TOKEN); the current profile (dgw profile).
+environment (DATA_GATEWAY_URL, DATA_GATEWAY_API_KEY, DATA_GATEWAY_TOKEN, DATA_GATEWAY_USER and DATA_GATEWAY_PASSWORD); the current profile (dgw profile).
 A credential is never part of the URL, and a profile keeps only the name of the variable that has it.
 
 The administration goes through management (--admin-url, DATA_GATEWAY_ADMIN_URL), with a session: dgw login keeps
@@ -181,6 +181,13 @@ func (a *app) resolve() (*connection, error) {
 		a.warn("the variable " + profile.APIKeyEnv + " of the profile " + name + " is empty")
 	}
 	c.options = append(c.options, gateway.WithAPIKey(apiKey), gateway.WithToken(token))
+	// a user of the gateway and its password (Authorization: Basic): the password only from the environment, never
+	// from a profile
+	if password := a.getenv("DATA_GATEWAY_PASSWORD"); password != "" && token == "" {
+		if user := pick("", profile.User, a.getenv("DATA_GATEWAY_USER")); user != "" {
+			c.options = append(c.options, gateway.WithBasic(user, password))
+		}
+	}
 	if header := pick(a.apiKeyHeader, profile.APIKeyHeader, ""); header != "" {
 		c.options = append(c.options, gateway.WithAPIKeyHeader(header))
 	}

@@ -375,7 +375,9 @@ public final class GatewayEntityManager implements EntityManager {
 	public StoredProcedureQuery createNamedStoredProcedureQuery(String name) {
 		return call(() -> {
 			check();
-			throw Unsupported.procedures();
+			NamedQueryRegistry.NamedProcedure named = factory.unit().named().procedure(name);
+			if (named == null) throw new IllegalArgumentException("no @NamedStoredProcedureQuery " + name);
+			return io.github.lambdaorm.gateway.jpa.adapter.GatewayStoredProcedureQuery.apply(new io.github.lambdaorm.gateway.jpa.adapter.GatewayStoredProcedureQuery(session, named.procedure(), named.resultClass()), named);
 		});
 	}
 
@@ -383,7 +385,8 @@ public final class GatewayEntityManager implements EntityManager {
 	public StoredProcedureQuery createStoredProcedureQuery(String procedureName) {
 		return call(() -> {
 			check();
-			throw Unsupported.procedures();
+			// the name of the procedure in the domain of λORM (domain.procedures)
+			return new io.github.lambdaorm.gateway.jpa.adapter.GatewayStoredProcedureQuery(session, procedureName, null);
 		});
 	}
 
@@ -391,7 +394,8 @@ public final class GatewayEntityManager implements EntityManager {
 	public StoredProcedureQuery createStoredProcedureQuery(String procedureName, @SuppressWarnings("rawtypes") Class... resultClasses) {
 		return call(() -> {
 			check();
-			throw Unsupported.procedures();
+			// one result set: the entities of the first class
+			return new io.github.lambdaorm.gateway.jpa.adapter.GatewayStoredProcedureQuery(session, procedureName, resultClasses.length == 0 ? null : resultClasses[0]);
 		});
 	}
 
@@ -429,7 +433,7 @@ public final class GatewayEntityManager implements EntityManager {
 
 	/** A query of Criteria with the values it has as parameters */
 	private static <X> TypedQuery<X> values(GatewayQuery<X> query, QueryNode.Written written) {
-		written.values().forEach(query::setParameter);
+		written.values().forEach(query::literal);
 		return query;
 	}
 
@@ -488,6 +492,7 @@ public final class GatewayEntityManager implements EntityManager {
 	@Override
 	public <T> List<EntityGraph<? super T>> getEntityGraphs(Class<T> entityClass) {
 		check();
+		factory.getMetamodel().entity(entityClass);
 		List<EntityGraph<? super T>> list = new java.util.ArrayList<>();
 		for (GraphNode<?> g : factory.unit().named().graphs(entityClass)) {
 			@SuppressWarnings("unchecked")

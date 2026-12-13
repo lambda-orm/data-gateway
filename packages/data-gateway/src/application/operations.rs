@@ -270,6 +270,33 @@ impl ServedSchema {
         json!({ "message": if state.status == "ready" { "OK" } else { state.status.as_str() }, "time": now_iso(), "uptime": uptime })
     }
 
+    /// Who the caller is in this schema: its name, its permissions, the view and the stage of its scope (or why it
+    /// has none: refused)
+    pub fn whoami(&self, ctx: &Ctx) -> Value {
+        let (scope, refused) = match self.scope(ctx) {
+            Ok(scope) => (Some(scope), None),
+            Err(error) => (None, Some(error.message)),
+        };
+        let mut out = json!({
+            "name": ctx.principal.name,
+            "permissions": scope.as_ref().map_or_else(|| json!(ctx.principal.permissions), |s| json!(s.permissions)),
+            "schema": self.path,
+            "scripts": self.settings.scripts.enabled
+        });
+        if let Some(scope) = scope {
+            let s = scope.to_json();
+            for key in ["view", "views", "stage", "stages", "roles", "access", "maxRows"] {
+                if let Some(v) = s.get(key) {
+                    out[key] = v.clone();
+                }
+            }
+        }
+        if let Some(refused) = refused {
+            out["refused"] = Value::from(refused);
+        }
+        out
+    }
+
     pub fn ping(&self) -> Value {
         json!({ "message": "pong", "time": now_iso() })
     }
@@ -385,6 +412,32 @@ impl ServedSchema {
             }
         });
         Ok(receiver)
+    }
+
+    /// Calls a procedure or a function of a database the schema declares (G3, L10 of λORM), in the source its stage
+    /// says: `{ parameters: { name: value } | [values], options: { stage, view } }` → `{ out, outList, rows, value }`;
+    /// needs call
+    pub async fn call(&self, ctx: &Ctx, name: &str, body: &Value) -> GatewayResult<Value> {
+        let r = self.resolve(ctx, body.get("options"))?;
+        r.require(ctx, "call")?;
+        let parameters = body
+            .get("parameters")
+            .cloned()
+            .unwrap_or(Value::Object(serde_json::Map::new()));
+        if !parameters.is_object() && !parameters.is_array() {
+            return Err(GatewayError::bad_request(
+                "parameters is an object ({ name: value }) or a list (in the order the schema declares them)",
+            ));
+        }
+        self.timed(async {
+            let called = r.orm.call(name, &parameters, &r.options).await?;
+            let mut out = json!({ "out": called.out, "outList": called.out_list, "rows": called.rows });
+            if let Some(value) = called.value {
+                out["value"] = value;
+            }
+            Ok(out)
+        })
+        .await
     }
 
     /// A 3xpr script with access to orm: needs script, and scripts.enabled

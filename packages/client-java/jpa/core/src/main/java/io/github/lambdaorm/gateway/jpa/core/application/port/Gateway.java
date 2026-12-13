@@ -108,4 +108,17 @@ public interface Gateway {
 	 * @return the value of its last statement
 	 */
 	JsonNode script(String script, ObjectNode data, Scope scope, Integer timeout);
+
+	/**
+	 * Calls a procedure or a function of a database the schema declares (G3, L10).
+	 *
+	 * @param name its name in the domain
+	 * @param parameters its parameters by their names (an object), or a list in the order the schema declares them
+	 * @param scope its stage and view
+	 * @return {@code { out: {…}, outList: […], rows: […], value }}
+	 */
+	default JsonNode call(String name, JsonNode parameters, Scope scope) {
+		throw new io.github.lambdaorm.gateway.jpa.core.domain.PersistenceError(io.github.lambdaorm.gateway.jpa.core.domain.PersistenceError.Kind.UNSUPPORTED,
+			"this gateway calls no procedures");
+	}
 }

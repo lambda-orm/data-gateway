@@ -136,7 +136,7 @@ public final class JpqlParser {
 			} else {
 				int start = k;
 				String two = k + 1 < n ? text.substring(k, k + 2) : "";
-				if (two.equals("<>") || two.equals("<=") || two.equals(">=") || two.equals("!=")) {
+				if (two.equals("<>") || two.equals("<=") || two.equals(">=") || two.equals("!=") || two.equals("||")) {
 					tokens.add(new Token(Kind.OP, two, start));
 					k += 2;
 				} else if ("=<>+-*/(),.{}".indexOf(c) >= 0) {
@@ -254,6 +254,9 @@ public final class JpqlParser {
 		// 3.2: FROM Order o (the variable), without SELECT
 		if (items.isEmpty()) items.add(new Item(new Path(from.variable(), List.of()), null));
 		Expr where = accept("WHERE") ? condition() : null;
+		// the ON of an inner join of a relation: a condition of the WHERE (λORM joins by the relation)
+		for (Expr on : ons) where = where == null ? on : new And(on, where);
+		ons.clear();
 		List<Expr> groupBy = new ArrayList<>();
 		if (accept("GROUP")) {
 			expect("BY");
@@ -296,6 +299,9 @@ public final class JpqlParser {
 		return new From(entity, variable == null ? "this" : variable);
 	}
 
+	/** the conditions of the ON of the inner joins of the query being read */
+	private final List<Expr> ons = new ArrayList<>();
+
 	private Join join() {
 		int start = i;
 		boolean left = false;
@@ -317,7 +323,12 @@ public final class JpqlParser {
 		}
 		accept("AS");
 		String variable = variable();
-		if (accept("ON")) throw new PersistenceError(PersistenceError.Kind.UNSUPPORTED, "JPQL: JOIN … ON is not supported: λORM joins by the relation (L9 of the analysis): " + text);
+		if (accept("ON")) {
+			if (left || fetch) {
+				throw new PersistenceError(PersistenceError.Kind.UNSUPPORTED, "JPQL: LEFT JOIN … ON is not supported: λORM joins by the relation (L9 of the analysis): " + text);
+			}
+			ons.add(condition());
+		}
 		return new Join(left, fetch, path, variable);
 	}
 
@@ -475,22 +486,56 @@ public final class JpqlParser {
 		Expr e = multiplicative();
 		while (true) {
 			if (acceptOp("+")) {
-				e = new Binary("+", e, multiplicative());
+				e = fold("+", e, multiplicative());
 			} else if (acceptOp("-")) {
-				e = new Binary("-", e, multiplicative());
+				e = fold("-", e, multiplicative());
+			} else if (acceptOp("||")) {
+				// a || b (3.2): CONCAT
+				e = new Call("CONCAT", List.of(e, multiplicative()), false);
 			} else {
 				return e;
 			}
 		}
 	}
 
+	/**
+	 * An operation of two numbers: its value (a source can't tell the type of {@code 3 + 54 * 2} of parameters); else
+	 * the operation
+	 */
+	private static Expr fold(String op, Expr left, Expr right) {
+		if (left instanceof Literal a && right instanceof Literal b && a.value() instanceof Number x && b.value() instanceof Number y
+			&& !(x instanceof Double) && !(y instanceof Double)) {
+			if (x instanceof Long m && y instanceof Long n && op.equals("/")) {
+				// integer division: its value when exact, else the source divides
+				return n != 0 && m % n == 0 ? new Literal(m / n) : new Binary(op, left, right);
+			}
+			if (x instanceof Long m && y instanceof Long n) {
+				return new Literal(switch (op) {
+					case "+" -> m + n;
+					case "-" -> m - n;
+					default -> m * n;
+				});
+			}
+			BigDecimal m = new BigDecimal(x.toString());
+			BigDecimal n = new BigDecimal(y.toString());
+			if (op.equals("/") && n.signum() == 0) return new Binary(op, left, right);
+			return new Literal(switch (op) {
+				case "+" -> m.add(n);
+				case "-" -> m.subtract(n);
+				case "*" -> m.multiply(n);
+				default -> m.divide(n, java.math.MathContext.DECIMAL64);
+			});
+		}
+		return new Binary(op, left, right);
+	}
+
 	private Expr multiplicative() {
 		Expr e = unary();
 		while (true) {
 			if (acceptOp("*")) {
-				e = new Binary("*", e, unary());
+				e = fold("*", e, unary());
 			} else if (acceptOp("/")) {
-				e = new Binary("/", e, unary());
+				e = fold("/", e, unary());
 			} else {
 				return e;
 			}
@@ -498,7 +543,14 @@ public final class JpqlParser {
 	}
 
 	private Expr unary() {
-		if (acceptOp("-")) return new Unary("-", unary());
+		if (acceptOp("-")) {
+			Expr e = unary();
+			// a negative number: its literal
+			if (e instanceof Literal l && l.value() instanceof Long n) return new Literal(-n);
+			if (e instanceof Literal l && l.value() instanceof Double n) return new Literal(-n);
+			if (e instanceof Literal l && l.value() instanceof BigDecimal n) return new Literal(n.negate());
+			return new Unary("-", e);
+		}
 		if (acceptOp("+")) return unary();
 		return primary();
 	}
@@ -519,6 +571,24 @@ public final class JpqlParser {
 				return param(t);
 			}
 			case OP -> {
+				if (t.op("{")) {
+					// a JDBC escape: {d '2000-02-14'}, {t '10:00:00'}, {ts '2000-02-14 10:00:00'}
+					i++;
+					String kind = identifier().toLowerCase(Locale.ROOT);
+					Token value = next();
+					expectOp("}");
+					if (value.kind() != Kind.STRING) throw error("a text in {" + kind + " …}");
+					try {
+						return new Literal(switch (kind) {
+							case "d" -> java.sql.Date.valueOf(value.text());
+							case "t" -> java.sql.Time.valueOf(value.text());
+							case "ts" -> java.sql.Timestamp.valueOf(value.text());
+							default -> throw error("{d …}, {t …} or {ts …}");
+						});
+					} catch (IllegalArgumentException e) {
+						throw new PersistenceError(PersistenceError.Kind.ARGUMENT, "JPQL: {" + kind + " '" + value.text() + "'} is not a date: " + text);
+					}
+				}
 				if (t.op("(")) {
 					i++;
 					if (peek().is("SELECT")) return subquery();
@@ -607,6 +677,30 @@ public final class JpqlParser {
 				return new Unsupported("EXTRACT(" + field + ")", "not supported by the provider yet (YEAR, QUARTER, MONTH, WEEK, DAY, HOUR, MINUTE and SECOND are)");
 			}
 			return new Call(field, List.of(of), false);
+		}
+		if (name.equals("VALUE") && peek(1).op(")")) {
+			// VALUE(e) of a join of a Map of entities: its variable
+			String variable = identifier();
+			expectOp(")");
+			return new Path(variable, List.of());
+		}
+		if (name.equals("TYPE") && peek(1).op(")")) {
+			// TYPE(e): the class of the entity, compared with entity names (its discriminator)
+			Expr of = path();
+			expectOp(")");
+			return new Call("TYPE", List.of(of), false);
+		}
+		if (name.equals("TREAT") && peek(1).is("AS")) {
+			// TREAT(e AS Sub).field: the field of the subclass, a property of the entity of the hierarchy (its rows of
+			// other classes have it null)
+			Expr of = path();
+			expect("AS");
+			identifier();
+			expectOp(")");
+			if (!(of instanceof Path p)) throw error("TREAT of a variable");
+			List<String> fields = new ArrayList<>(p.fields());
+			while (acceptOp(".")) fields.add(identifier());
+			return new Path(p.variable(), List.copyOf(fields));
 		}
 		if (name.equals("CAST") || name.equals("EXTRACT") || name.equals("TREAT") || name.equals("TYPE") || name.equals("KEY") || name.equals("VALUE")
 			|| name.equals("ENTRY") || name.equals("INDEX")) {
