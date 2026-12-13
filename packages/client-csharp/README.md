@@ -79,6 +79,43 @@ threads. `data` is any object (`new { minPrice = 50 }`, a record, a dictionary, 
 
 The listeners of `On` and `SubscribeAsync` run on the thread that reads the socket: they must not block.
 
+## The administration
+
+`AdminClient` is the management port of a gateway (`http(s)://host:port[/basePath]`): the API of dgw and the IDE.
+`LoginAsync(AdminClient.Basic(user, password))` opens a session (or `AdminOptions.Session`, one already opened); then
+the workspaces, their lambdaORM.yaml, the commands of λORM as jobs (`CommandAsync`: from the preview to the result), the
+code of a schema (`BuildAsync`) and the structure of its databases (`StructureAsync`).
+
+By default it uses the REST API of `/admin`. With `new AdminOptions { Transport = AdminTransport.Mcp }` the methods go
+through the tools of the MCP of management (`POST {basePath}/admin/mcp`, gateway ≥ 9.6) and answer the same types:
+
+```csharp
+using var admin = new AdminClient("http://localhost:9292", new AdminOptions { Transport = AdminTransport.Mcp });
+await admin.LoginAsync(AdminClient.Basic("admin", password));   // the session: always REST
+var schema = await admin.ReadSchemaAsync("northwind");           // admin_schema_get
+var tools = await admin.ToolsAsync();                             // the tools the session can call
+var valid = await admin.CallToolAsync("admin_validate", new { text = schema.Text });
+```
+
+| Method | Over MCP |
+| --- | --- |
+| `MeAsync` | `admin_me` |
+| `WorkspacesAsync`, `CreateWorkspaceAsync` | `admin_workspaces`, `admin_workspace_create` |
+| `ReadSchemaAsync`, `WriteSchemaAsync` | `admin_schema_get`, `admin_schema_put` |
+| `VariablesAsync` | `admin_variables` |
+| `PreviewAsync`, `RunAsync` | `admin_command_preview`, `admin_command_run` |
+| `JobsAsync`, `JobAsync` (and `WaitJobAsync`, `CommandAsync`, on them) | `admin_jobs`, `admin_job` |
+| `BuildAsync` | `admin_build` (the text of the files only with `Content`, as REST) |
+| `StructureAsync` | `admin_structure` |
+| `LoginAsync`, `LogoutAsync`, `CurrentAsync` | REST (`/sessions`): the session the tools run with |
+| `RequestAsync` | `Unsupported`: a route of REST; over MCP, `CallToolAsync` |
+| `ToolsAsync`, `CallToolAsync(name, args)` | `tools/list`, `tools/call` of any tool, on either transport |
+
+The tools that write (`admin_workspace_create`, `admin_schema_put`, `admin_schema_patch`, `admin_variables_set`,
+`admin_command_run`, `admin_connection_test`, …, and `admin_build` with `Write`) exist only when the gateway has
+`mcp.adminWrites: true` (false by default): without it they are `ErrorCode.Forbidden`, with a message naming
+`mcp.adminWrites`.
+
 ## Typed queries
 
 `repository.Query(p => new QProduct(p))` builds a query with the metamodel of the entity, checked by the compiler.

@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- `AdminClient` over the MCP of management (gateway ≥ 9.6): `new AdminOptions { Transport = AdminTransport.Mcp }`
+  calls the tool of each method (`admin_me`, `admin_workspaces`, `admin_schema_get`, `admin_command_preview`, …) on
+  `POST {basePath}/admin/mcp` and answers the same types as REST (the default, unchanged). The session stays on REST
+  (`LoginAsync`, `LogoutAsync`, `CurrentAsync`); `RequestAsync` is `Unsupported` over MCP. A tool that writes without
+  `mcp.adminWrites` in the gateway is `Forbidden`, its message naming it. `ToolsAsync()` and `CallToolAsync(name, args)`
+  list and call the tools of the MCP of management on either transport.
+
 ## 0.7.0 (2026-12-13)
 
 - Typed queries: `repository.Query(p => new QProduct(p))` with the metamodel of the entity (`dgw build -l csharp`
