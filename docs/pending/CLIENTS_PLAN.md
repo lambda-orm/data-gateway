@@ -58,7 +58,7 @@ What the roadmap asks of the clients, what is there (2026-12-13), and the phases
   - Rust (done): `model.rs` (serde structs, all fields `Option`, relations to one boxed; the metamodels, named as the
     entity, `<Name>Meta` when it is the name of its type), `<entity>_repository.rs` (a newtype on `Repository<T>` with
     `Deref`, the user's once written) and `mod.rs` (rewritten). Checked against the conformance gateway: northwind's
-    code compiles (`Orders.details` → `OrdersDetails`) and its typed queries run.
+    code compiles (`Orders.details` → `OrdersDetails`) and its typed queries run. Lab `labs/rust/06-typed-query`.
 - **R7. Labs** (data-gateway-labs): every language; Java with JPA and with the query builder.
 
 ## Decisions to confirm
