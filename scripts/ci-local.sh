@@ -84,6 +84,8 @@ clients () {
 		svc=$!
 		on_exit "kill -- -$svc"
 		"$suite/conformance.sh" data || { cat "$log"; fail 'the gateway from source did not start'; }
+		# the gateway on Node has no interactive transactions (the cases that require them are of the gateway in Rust)
+		export CONFORMANCE_SKIP=transactions
 	fi
 	step 'Conformance suite: the reference runner (runner/index.mjs)'
 	node "$suite/runner/index.mjs"

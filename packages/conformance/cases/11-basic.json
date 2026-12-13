@@ -1,0 +1,24 @@
+[
+	{
+		"name": "basic: a user and its password read with the permissions of its role",
+		"credential": "basicReader",
+		"operation": "execute",
+		"args": { "query": "Categories.map(p => p.name).sort(p => p.name).page(1, 1)" },
+		"expect": { "length": 1 }
+	},
+	{
+		"name": "basic: its role doesn't write",
+		"credential": "basicReader",
+		"operation": "execute",
+		"args": { "query": "Categories.insert()", "data": { "name": "conformance basic forbidden" } },
+		"expect": { "error": { "code": "forbidden" } }
+	},
+	{
+		"name": "basic: a wrong password is unauthorized",
+		"credential": "basicWrong",
+		"transports": ["http"],
+		"operation": "execute",
+		"args": { "query": "Categories.map(p => p.name)" },
+		"expect": { "error": { "code": "unauthorized" } }
+	}
+]

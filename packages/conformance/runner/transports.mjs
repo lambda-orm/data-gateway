@@ -54,13 +54,17 @@ const REST = {
 	schemas: () => ['GET', '/schemas'],
 	files: () => ['GET', '/files'],
 	fileUpload: a => ['POST', `/files/${encodeURIComponent(a.entity)}/${encodeURIComponent(a.property)}/upload`, { name: a.name, type: a.type, size: a.size }],
-	fileUrl: a => ['GET', `/files/${encodeURIComponent(a.entity)}/${encodeURIComponent(a.property)}/url?key=${encodeURIComponent(a.key)}`]
+	fileUrl: a => ['GET', `/files/${encodeURIComponent(a.entity)}/${encodeURIComponent(a.property)}/url?key=${encodeURIComponent(a.key)}`],
+	// the interactive transactions (G1): an execute or a script in one has its header (X-Data-Gateway-Transaction)
+	transactionBegin: a => ['POST', '/transactions', { stage: a.stage, view: a.view }],
+	transactionCommit: a => ['POST', `/transactions/${encodeURIComponent(a.id)}/commit`],
+	transactionRollback: a => ['POST', `/transactions/${encodeURIComponent(a.id)}/rollback`]
 }
 
 /** operation → [method, params] of the JSON-RPC API (webSocket) */
 const RPC = {
-	execute: a => ['query.execute', { query: a.query, data: a.data ?? {}, options: a.options }],
-	executeScript: a => ['query.script', { script: a.script, data: a.data ?? {}, options: a.options }],
+	execute: a => ['query.execute', { query: a.query, data: a.data ?? {}, options: a.options, transaction: a.transaction }],
+	executeScript: a => ['query.script', { script: a.script, data: a.data ?? {}, options: a.options, transaction: a.transaction }],
 	plan: a => ['query.plan', { query: a.query, options: a.options }],
 	metadata: a => ['query.metadata', { query: a.query }],
 	model: a => ['query.model', { query: a.query }],
@@ -92,7 +96,10 @@ const RPC = {
 	schemas: () => ['gateway.schemas', {}],
 	files: () => ['files.list', {}],
 	fileUpload: a => ['files.upload', { entity: a.entity, property: a.property, name: a.name, type: a.type, size: a.size }],
-	fileUrl: a => ['files.url', { entity: a.entity, property: a.property, key: a.key }]
+	fileUrl: a => ['files.url', { entity: a.entity, property: a.property, key: a.key }],
+	transactionBegin: a => ['transaction.begin', { stage: a.stage, view: a.view }],
+	transactionCommit: a => ['transaction.commit', { id: a.id }],
+	transactionRollback: a => ['transaction.rollback', { id: a.id }]
 }
 
 /** operation → [tool, arguments] of the MCP server of the schema */
@@ -144,7 +151,11 @@ export class RestTransport {
 		const [method, path, body] = route(args)
 		const response = await fetch(this.base + path, {
 			method,
-			headers: { ...this.headers, ...(body ? { 'Content-Type': 'application/json' } : {}) },
+			headers: {
+				...this.headers,
+				...(body ? { 'Content-Type': 'application/json' } : {}),
+				...(typeof args.transaction === 'string' ? { 'X-Data-Gateway-Transaction': args.transaction } : {})
+			},
 			body: body ? JSON.stringify(clean(body)) : undefined
 		})
 		if (response.status === 204) return null
