@@ -2,6 +2,7 @@
 //! the log.
 
 pub mod auth;
+pub mod connection_test;
 pub mod events;
 pub mod http;
 pub mod jwt;

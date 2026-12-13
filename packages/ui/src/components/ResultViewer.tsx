@@ -4,13 +4,19 @@ import { format, Locale, messagesOf } from '../domain/i18n'
 import { formatValue } from '../domain/culture'
 import { cellText, columnsOf, formatBytes, isForbidden, isTable, QueryResult, toJson, toTsv, toYaml, formatDuration } from '../domain/results'
 import { CheckIcon, CopyIcon, FilePath } from './FilePath'
+import { FIRST_ROWS, firstRows } from '../domain/resultFiles'
 
 export type View = 'tree' | 'table' | 'json' | 'yaml'
 
 export interface ResultViewerProps {
 	result?: QueryResult
-	/** Rows shown in the tree (the table shows all of them, drawing only those in sight; the download has all) */
+	/**
+	 * The first rows every view (tree, table, JSON, YAML) shows of a larger result (FIRST_ROWS by default), with a banner
+	 * that says how many of how many and offers them all: the downloads (and onSaveAll) have every row
+	 */
 	maxRows?: number
+	/** "save to file(s)…" in the banner of a result larger than maxRows: runs the query again into files */
+	onSaveAll?: () => void
 	/** the largest result (its bytes) shown as text in the json and yaml views: past it, export it */
 	maxTextBytes?: number
 	/** a read in streaming is running: a button stops it */
@@ -68,6 +74,9 @@ const ExportMenu: React.FC<{ label: string, formats: { format: Format, label: st
 		</div>
 	)
 }
+
+/** a table of more rows than these draws only those in sight */
+const PLAIN_TABLE_ROWS = 200
 
 /** the height of a row of the table that draws only the rows in sight: one line each */
 const ROW_HEIGHT = 26
@@ -133,17 +142,21 @@ const Tree: React.FC<{ value: unknown, name?: string, depth?: number, culture?: 
 }
 
 /** The result of an action: tree, table, JSON and YAML views, copy and download, status / time / rows / size */
-export const ResultViewer: React.FC<ResultViewerProps> = ({ result, maxRows = 200, maxTextBytes = 10 * 1024 * 1024, fileName = 'result', locale, initialView = 'tree', onSuggestion, theme = 'light', culture, onStop, onClear }) => {
+export const ResultViewer: React.FC<ResultViewerProps> = ({ result, maxRows = FIRST_ROWS, maxTextBytes = 10 * 1024 * 1024, fileName = 'result', locale, initialView = 'tree', onSuggestion, theme = 'light', culture, onStop, onClear, onSaveAll }) => {
 	const m = messagesOf(locale)
 	const [copied, setCopied] = useState(false)
 	useEffect(() => { if (!copied) return; const timer = setTimeout(() => setCopied(false), 1500); return () => clearTimeout(timer) }, [copied])
 	const table = result?.ok && isTable(result.value)
 	const [chosen, setView] = useState<View>(initialView)
 	const view: View = chosen === 'table' && !table ? 'tree' : chosen
-	// the text of a large result only when it is asked for, and not past maxTextBytes (the views of text would hang)
-	const tooLarge = !!result?.ok && result.bytes > maxTextBytes
-	const json = useMemo(() => result?.ok && view === 'json' && !tooLarge && !result.streaming ? toJson(result.value) : '', [result, view, tooLarge])
-	const yaml = useMemo(() => result?.ok && view === 'yaml' && !tooLarge && !result.streaming ? toYaml(result.value) : '', [result, view, tooLarge])
+	// the views show the first rows of a larger result (the rows of a stream grow in place: result changes with them)
+	const first = useMemo(() => firstRows(result?.ok ? result.value : undefined, maxRows), [result, maxRows])
+	// the text only when it is asked for, and not past maxTextBytes (the views of text would hang): of the first rows,
+	// or of the whole result when it has no more
+	const wholeTooLarge = !!result?.ok && !first.cut && result.bytes > maxTextBytes
+	const json = useMemo(() => result?.ok && view === 'json' && !wholeTooLarge && !result.streaming ? toJson(first.shown) : '', [result, first, view, wholeTooLarge])
+	const yaml = useMemo(() => result?.ok && view === 'yaml' && !wholeTooLarge && !result.streaming ? toYaml(first.shown) : '', [result, first, view, wholeTooLarge])
+	const tooLarge = wholeTooLarge || json.length > maxTextBytes || yaml.length > maxTextBytes
 	if (!result) return <div className="lw-result lw-empty">{m.runToSee}</div>
 	const meta = (
 		<div className="lw-meta" role="status">
@@ -201,13 +214,19 @@ export const ResultViewer: React.FC<ResultViewerProps> = ({ result, maxRows = 20
 				{meta}
 				{result.stopped === 'stopped' && <div className="lw-notice">{format(m.stoppedAt, { n: result.rows ?? 0 })}</div>}
 				{result.stopped === 'cut' && <div className="lw-notice">{format(m.savedCut, { n: result.rows ?? 0 })}</div>}
-				{!result.streaming && <div className="lw-saved" role="note">{format(m.savedRows, { n: result.rows ?? 0 })} <FilePath name={result.saved.file} path={result.saved.path} locale={locale} /></div>}
+				{!result.streaming && <div className="lw-saved" role="note">{result.saved.parts && result.saved.parts > 1 ? format(m.savedRowsParts, { n: result.rows ?? 0, parts: result.saved.parts }) : format(m.savedRows, { n: result.rows ?? 0 })} <FilePath name={result.saved.file} path={result.saved.path} locale={locale} /></div>}
 			</div>
 		)
 	}
 	const value = result.value
-	const cut = Array.isArray(value) && value.length > maxRows
-	const shown = cut ? (value as unknown[]).slice(0, maxRows) : value
+	const { shown, cut, total } = first
+	const count = (n: number) => { try { return new Intl.NumberFormat(culture ?? locale ?? 'en').format(n) } catch { return String(n) } }
+	const exportAll = (format: Format) => {
+		if (format === 'json') download(toJson(value), `${fileName}.json`, 'application/json')
+		else if (format === 'yaml') download(toYaml(value), `${fileName}.yaml`, 'application/yaml')
+		else download(toTsv(value), `${fileName}.txt`, 'text/tab-separated-values')
+	}
+	const formats: { format: Format, label: string }[] = [{ format: 'json', label: 'JSON' }, { format: 'yaml', label: 'YAML' }, { format: 'tsv', label: m.tsv }]
 	return (
 		<div className="lw-result">
 			{meta}
@@ -220,22 +239,24 @@ export const ResultViewer: React.FC<ResultViewerProps> = ({ result, maxRows = 20
 					onClick={() => navigator.clipboard?.writeText(view === 'yaml' ? toYaml(value) : view === 'table' ? toTsv(value) : toJson(value)).then(() => setCopied(true), () => undefined)}>
 					{copied ? <CheckIcon /> : <CopyIcon />}
 				</button>
-				<ExportMenu label={m.export}
-					formats={[{ format: 'json', label: 'JSON' }, { format: 'yaml', label: 'YAML' }, { format: 'tsv', label: m.tsv }]}
-					onChoose={format => {
-						if (format === 'json') download(toJson(value), `${fileName}.json`, 'application/json')
-						else if (format === 'yaml') download(toYaml(value), `${fileName}.yaml`, 'application/yaml')
-						else download(toTsv(value), `${fileName}.txt`, 'text/tab-separated-values')
-					}} />
+				<ExportMenu label={m.export} formats={formats} onChoose={exportAll} />
 			</div>
 			{result.stopped === 'stopped' && <div className="lw-notice">{format(m.stoppedAt, { n: result.rows ?? 0 })}</div>}
 			{result.stopped === 'cut' && <div className="lw-notice">{format(m.cutAt, { n: result.rows ?? 0 })}</div>}
-			{cut && view === 'tree' && <div className="lw-notice">{format(m.showing, { shown: maxRows, total: (value as unknown[]).length })}</div>}
+			{cut && (
+				// every view shows the first rows: how many of how many, and how to have them all
+				<div className="lw-notice lw-first-rows" aria-label={format(m.showing, { shown: count(maxRows), total: count(total!) })}>
+					<strong>{format(m.showing, { shown: count(maxRows), total: count(total!) })}</strong>
+					<span className="lw-muted">{m.firstRowsHint}</span>
+					<ExportMenu label={m.downloadAll} formats={formats} onChoose={exportAll} />
+					{onSaveAll && !result.streaming && <button title={m.saveToFileHint} onClick={onSaveAll}>{m.saveAllToFiles}</button>}
+				</div>
+			)}
 			{tooLarge && (view === 'json' || view === 'yaml') && <div className="lw-notice">{format(m.tooLargeToShow, { size: formatBytes(result.bytes) })}</div>}
 			<div className="lw-view">
 				{view === 'tree' && <Tree value={shown} culture={culture} more={n => format(m.showMore, { n })} />}
-				{view === 'table' && table && cut && <VirtualTable rows={value as Record<string, unknown>[]} count={(value as unknown[]).length} culture={culture} />}
-				{view === 'table' && table && !cut && (
+				{view === 'table' && table && (shown as unknown[]).length > PLAIN_TABLE_ROWS && <VirtualTable rows={shown as Record<string, unknown>[]} count={(shown as unknown[]).length} culture={culture} />}
+				{view === 'table' && table && (shown as unknown[]).length <= PLAIN_TABLE_ROWS && (
 					<table className="lw-table">
 						<thead><tr>{columnsOf(shown as Record<string, unknown>[]).map(c => <th key={c}>{c}</th>)}</tr></thead>
 						<tbody>

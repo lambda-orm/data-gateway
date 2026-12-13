@@ -6,6 +6,7 @@
 //! (docs/pending/DATA_GATEWAY.md).
 
 mod code;
+mod connections;
 mod workspaces;
 
 pub use code::{Built, BuiltFile};

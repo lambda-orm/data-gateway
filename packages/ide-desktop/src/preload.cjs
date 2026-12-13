@@ -18,6 +18,9 @@ contextBridge.exposeInMainWorld('ideDesktop', Object.freeze({
 	// opened, by its id; open gives undefined when the user cancels
 	saveFile: Object.freeze({
 		open: (name, gzip) => ipcRenderer.invoke('ide:save-open', String(name), !!gzip),
+		// a save in several files: the native dialog chooses a folder once, then each file is opened in it by its name
+		openFolder: () => ipcRenderer.invoke('ide:save-folder'),
+		openIn: (folder, name, gzip) => ipcRenderer.invoke('ide:save-open-in', String(folder), String(name), !!gzip),
 		write: (id, text) => ipcRenderer.invoke('ide:save-write', String(id), String(text)),
 		close: (id) => ipcRenderer.invoke('ide:save-close', String(id)),
 		abort: (id) => ipcRenderer.invoke('ide:save-abort', String(id))

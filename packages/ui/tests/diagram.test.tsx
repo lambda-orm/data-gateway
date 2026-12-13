@@ -1,6 +1,6 @@
 import React from 'react'
 import { afterEach, describe, expect, test, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { DomainInfo, edgesOf, foreignKeysOf, hubOf, neighbourhood, typeText, boxSize, routeOrthogonal } from '../src/domain/diagram'
 import { elkLayout, LayoutPort } from '../src/infrastructure/elkLayout'
 import { DomainDiagram } from '../src/components/DomainDiagram'
@@ -169,7 +169,11 @@ describe('DomainDiagram', () => {
 		const shown = () => [...container.querySelectorAll('.lw-diagram-svg [data-entity]')].map(e => e.getAttribute('data-entity')).sort()
 		// at first: the entity and the entities it extends, up its chain (not the other entities of the same base: Zones)
 		await waitFor(() => expect(shown()).toEqual(['Areas', 'Audited', 'Located']))
-		// one list of choices, several at once; the check of the names is in it
+		// the icon of the options opens its form: what the boxes show, and the choices, several at once (the names too)
+		const optionsButton = screen.getByRole('button', { name: 'Options' })
+		expect(optionsButton.getAttribute('title')).toBe('Options')
+		fireEvent.click(optionsButton)
+		expect(within(screen.getByRole('dialog', { name: 'Options' })).getByRole('combobox', { name: 'show' })).toBeTruthy()
 		const group = screen.getByRole('group', { name: 'options' })
 		const option = (name: string) => screen.getByRole('checkbox', { name }) as HTMLInputElement
 		expect([...group.querySelectorAll('label')].map(l => l.textContent?.trim())).toEqual(['relation names', 'related entities', 'extended entities'])
@@ -193,12 +197,83 @@ describe('DomainDiagram', () => {
 		fireEvent.click(option('extended entities'))
 		fireEvent.click(option('relation names'))
 		await waitFor(() => expect(container.querySelector('.lw-line-name')?.textContent).toBe('location'))
-		expect(screen.getByText('(3)')).toBeTruthy()
 		// open, it closes on a click outside it
-		const list = container.querySelector('details.lw-multi-select') as HTMLDetailsElement
-		list.open = true
 		fireEvent.pointerDown(document.body)
-		expect(list.open).toBe(false)
+		expect(screen.queryByRole('dialog', { name: 'Options' })).toBeNull()
+		expect(optionsButton.getAttribute('aria-expanded')).toBe('false')
+	})
+
+	test('each row: the icon of the kind of its type, its whole type on hover, not as text', async () => {
+		const { container } = render(<DomainDiagram api={new DomainApi()} schema="northwind/v1" layout={rowLayout} entities={['Customers', 'Orders', 'Lonely']} />)
+		await waitFor(() => expect(container.querySelectorAll('.lw-diagram-svg .lw-entity').length).toBe(3))
+		const icon = (entity: string, field: string) => container.querySelector(`.lw-diagram-svg [data-entity=${entity}] [data-field=${field}] [data-type-kind]`)!
+		expect(icon('Customers', 'name').getAttribute('data-type-kind')).toBe('string')
+		expect(icon('Customers', 'name').querySelector('title')!.textContent).toBe('string(80)')
+		expect(icon('Orders', 'id').getAttribute('data-type-kind')).toBe('key')
+		expect(icon('Orders', 'id').querySelector('title')!.textContent).toBe('integer · auto')
+		expect(icon('Lonely', 'x').getAttribute('data-type-kind')).toBe('boolean')
+		// the type is not written in the row: only its tooltip says it
+		const texts = [...container.querySelectorAll('.lw-diagram-svg [data-entity=Customers] text')].map(t => t.textContent)
+		expect(texts.some(t => t?.includes('string'))).toBe(false)
+	})
+
+	test('a box selected opens its fields on the right: the ones unchecked leave the box, by entity; Esc or × closes it', async () => {
+		const changes: unknown[] = []
+		const api = new DomainApi()
+		const Harness = () => {
+			const [hidden, setHidden] = React.useState<Record<string, string[]> | undefined>({ Orders: ['customerId'] })
+			return <DomainDiagram api={api} schema="northwind/v1" layout={rowLayout} entities={['Customers', 'Orders']} onPositionsChange={() => undefined}
+				hiddenFields={hidden} onHiddenFieldsChange={h => { changes.push(h); setHidden(h) }} />
+		}
+		const { container } = render(<Harness />)
+		const row = (entity: string, field: string) => container.querySelector(`.lw-diagram-svg [data-entity=${entity}] [data-field=${field}]`)
+		await waitFor(() => expect(container.querySelectorAll('.lw-diagram-svg .lw-entity').length).toBe(2))
+		// a saved diagram that hides a field: its box without it; an older one (no map) shows them all
+		expect(row('Orders', 'customerId')).toBeNull()
+		expect(row('Orders', 'id')).toBeTruthy()
+		expect(screen.queryByRole('complementary')).toBeNull()
+		fireEvent.click(container.querySelector('.lw-diagram-svg [data-entity=Customers]')!)
+		const panel = screen.getByRole('complementary', { name: 'Fields of Customers' })
+		expect(within(panel).getAllByRole('checkbox').map(c => (c as HTMLInputElement).checked)).toEqual([true, true, true])
+		fireEvent.click(within(panel).getByRole('checkbox', { name: /name/ }))
+		await waitFor(() => expect(row('Customers', 'name')).toBeNull())
+		expect(changes.at(-1)).toEqual({ Orders: ['customerId'], Customers: ['name'] })
+		// the same panel: the focus stays on its checks
+		expect(panel.isConnected).toBe(true)
+		// the other box: its own fields
+		fireEvent.click(container.querySelector('.lw-diagram-svg [data-entity=Orders]')!)
+		const orders = screen.getByRole('complementary', { name: 'Fields of Orders' })
+		expect((within(orders).getByRole('checkbox', { name: /customerId/ }) as HTMLInputElement).checked).toBe(false)
+		fireEvent.click(within(orders).getByRole('checkbox', { name: 'all / none' }))
+		await waitFor(() => expect(row('Orders', 'customerId')).toBeTruthy())
+		expect(changes.at(-1)).toEqual({ Customers: ['name'] })
+		fireEvent.keyDown(within(orders).getByRole('checkbox', { name: 'all / none' }), { key: 'Escape' })
+		expect(screen.queryByRole('complementary')).toBeNull()
+		fireEvent.click(container.querySelector('.lw-diagram-svg [data-entity=Orders]')!)
+		fireEvent.click(screen.getByRole('button', { name: 'Close' }))
+		expect(screen.queryByRole('complementary')).toBeNull()
+	})
+
+	test('the bar: filter and options as icons with their tooltips; the filter applies with Apply and marks its icon', async () => {
+		const { container } = render(<DomainDiagram api={new DomainApi()} schema="northwind/v1" layout={rowLayout} entities={['Customers', 'Orders', 'Products']} />)
+		await waitFor(() => expect(container.querySelectorAll('.lw-diagram-svg .lw-entity').length).toBe(3))
+		const filter = screen.getByRole('button', { name: 'Filter' })
+		expect(filter.getAttribute('title')).toBe('Filter')
+		expect(filter.querySelector('.lw-tool-dot')).toBeNull()
+		fireEvent.click(filter)
+		const form = screen.getByRole('dialog', { name: 'Filter' })
+		fireEvent.change(within(form).getByLabelText('Filter entities'), { target: { value: 'ord' } })
+		fireEvent.change(within(form).getByLabelText('Filter properties'), { target: { value: '*id' } })
+		// not yet: only Apply applies it
+		expect(container.querySelectorAll('.lw-diagram-svg .lw-entity').length).toBe(3)
+		fireEvent.click(within(form).getByRole('button', { name: 'Apply' }))
+		await waitFor(() => expect([...container.querySelectorAll('.lw-diagram-svg [data-entity]')].map(e => e.getAttribute('data-entity'))).toEqual(['Orders']))
+		expect([...container.querySelectorAll('.lw-diagram-svg [data-entity=Orders] [data-field]')].map(e => e.getAttribute('data-field'))).toEqual(['id', 'customerId'])
+		expect(filter.querySelector('.lw-tool-dot')).toBeTruthy()
+		// open again: what is applied
+		fireEvent.click(filter)
+		expect((screen.getByLabelText('Filter entities') as HTMLInputElement).value).toBe('ord')
+		expect(screen.getByRole('button', { name: 'Options' }).getAttribute('title')).toBe('Options')
 	})
 
 	test('in Spanish; an api without domain says so', async () => {

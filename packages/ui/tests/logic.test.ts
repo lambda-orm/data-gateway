@@ -345,7 +345,7 @@ describe('save to file (JSON Lines) and the history of executions', () => {
 		const wb = workbench(gateway(25), history)
 		const { port, files } = disk()
 		const result = await wb.saveToFile(port, true)
-		expect(result).toMatchObject({ ok: true, rows: 25, saved: { file: expect.stringMatching(/^northwind-v1-.*\.jsonl\.gz$/), gzip: true, complete: true } })
+		expect(result).toMatchObject({ ok: true, rows: 25, saved: { file: expect.stringMatching(/^Products_\d{8}-\d{6}\.jsonl\.gz$/), gzip: true, complete: true } })
 		expect(result!.value).toBeUndefined()
 		expect(result!.firstRowsMs).toBeGreaterThan(0)
 		expect(result!.durationMs).toBeGreaterThanOrEqual(result!.firstRowsMs!)
@@ -394,12 +394,114 @@ describe('save to file (JSON Lines) and the history of executions', () => {
 		expect(cancelled.getState().history).toEqual([])
 	})
 
+	/** files in a folder chosen once (or not: a dialog each), kept in memory */
+	const folderDisk = (direct = true, cancelFolder = false) => {
+		const files: { name: string, text: string, closed: boolean, aborted: boolean }[] = []
+		let folders = 0
+		const sink = (name: string): FileSink => {
+			const file = { name, text: '', closed: false, aborted: false }
+			files.push(file)
+			return { name, write: async text => { file.text += text }, close: async () => { file.closed = true }, abort: async () => { file.aborted = true } }
+		}
+		const port: FileSinkPort = {
+			direct,
+			open: async (name: string) => sink(name),
+			openFolder: async () => {
+				folders++
+				return cancelFolder ? undefined : { name: 'exports', path: '/home/me/exports', create: async (name: string) => sink(name) }
+			}
+		}
+		return { port, files, folders: () => folders }
+	}
+	const lines = (text: string) => text.split('\n').filter(Boolean).map(line => JSON.parse(line).id)
+
+	test('in several files by rows: a folder chosen once, the files named after the entity and the date with their number', async () => {
+		const history = memory()
+		const wb = workbench(gateway(25), history)
+		wb.update({ query: '// the products\nProducts.filter(p => p.id > 0)' })
+		const { port, files, folders } = folderDisk()
+		const result = await wb.saveToFile(port, { gzip: false, split: { by: 'rows', rows: 10 } })
+		expect(folders()).toBe(1)
+		expect(files.map(f => f.name)).toEqual([1, 2, 3].map(n => expect.stringMatching(new RegExp(`^Products_\\d{8}-\\d{6}_${n}\\.jsonl$`))))
+		expect(files.map(f => lines(f.text).length)).toEqual([10, 10, 5])
+		expect(files.flatMap(f => lines(f.text))).toEqual(Array.from({ length: 25 }, (_, i) => i))
+		expect(files.every(f => f.closed && !f.aborted)).toBe(true)
+		expect(result).toMatchObject({ ok: true, rows: 25, saved: { file: expect.stringMatching(/^exports\/Products_\d{8}-\d{6}_\[1-3\]\.jsonl$/), path: expect.stringMatching(/^\/home\/me\/exports\/Products_.*_\[1-3\]\.jsonl$/), parts: 3, complete: true } })
+		expect(wb.getState().history[0].outcome!.file).toMatchObject({ parts: 3, complete: true })
+	})
+
+	test('in several files by size (before gzip); a cancelled folder runs nothing; without folders, a dialog per file', async () => {
+		// each row {"id":n} and its line break: 9 bytes (n < 10), 10 bytes (n < 100)
+		const wb = workbench(gateway(25))
+		const { port, files } = folderDisk()
+		await wb.saveToFile(port, { gzip: true, split: { by: 'size', bytes: 100 } })
+		expect(files.every(f => new TextEncoder().encode(f.text).length <= 100)).toBe(true)
+		expect(files.flatMap(f => lines(f.text))).toHaveLength(25)
+		expect(files[0].name).toMatch(/_1\.jsonl\.gz$/)
+		expect(files.length).toBe(3)
+		const cancelled = folderDisk(true, true)
+		expect(await workbench(gateway(25)).saveToFile(cancelled.port, { gzip: false, split: { by: 'rows', rows: 10 } })).toBeUndefined()
+		expect(cancelled.files).toHaveLength(0)
+		// a port without folders: each file opened with open
+		const opened: string[] = []
+		const plain = disk()
+		const port2: FileSinkPort = { direct: true, open: async (name, gzip) => { opened.push(name); return plain.port.open(name, gzip) } }
+		await workbench(gateway(25)).saveToFile(port2, { gzip: false, split: { by: 'rows', rows: 20 } })
+		expect(opened).toHaveLength(2)
+		expect(plain.files.map(f => lines(f.text).length)).toEqual([20, 5])
+	})
+
+	test('several files kept in memory (downloads): no total limit, each one holds the most the workbench keeps', async () => {
+		const wb = workbench(gateway(95))
+		wb.maxStreamRows = 40
+		const { port, files } = folderDisk(false)
+		expect(await wb.saveToFile(port, { gzip: false, split: { by: 'rows', rows: 1000 } })).toMatchObject({ ok: true, rows: 95, saved: { complete: true, parts: 3 } })
+		expect(files.map(f => lines(f.text).length)).toEqual([40, 40, 15])
+	})
+
 	test('a query that can\'t be streamed is saved from execute', async () => {
 		const api = gateway(0)
 		api.stream = async () => { throw Object.assign(new Error('a stream reads'), { name: 'StreamNotSupportedError', status: 422 }) }
 		const { port, files } = disk()
 		expect(await workbench(api).saveToFile(port)).toMatchObject({ ok: true, rows: 3, saved: { complete: true } })
 		expect(files[0].text.split('\n').filter(Boolean)).toHaveLength(3)
+	})
+
+	test('BrowserFileSinks for several files: a folder chosen once; downloads without the API; none without folders', async () => {
+		const texts: Record<string, string> = {}
+		const handle = (name: string) => ({
+			name,
+			createWritable: async () => ({ write: async (t: string) => { texts[name] = (texts[name] ?? '') + t }, close: async () => undefined, abort: async () => undefined })
+		})
+		let picked = 0
+		const sinks = new BrowserFileSinks({
+			showSaveFilePicker: async () => { throw new Error('one dialog per file') },
+			showDirectoryPicker: async () => { picked++; return { name: 'exports', getFileHandle: async (name: string) => handle(name) } }
+		} as any)
+		const folder = (await sinks.openFolder!(false))!
+		expect(folder.name).toBe('exports')
+		for (const name of ['a_1.jsonl', 'a_2.jsonl']) {
+			const file = await folder.create(name, false)
+			await file.write(`${name}\n`)
+			await file.close()
+		}
+		expect(picked).toBe(1)
+		expect(texts).toEqual({ 'a_1.jsonl': 'a_1.jsonl\n', 'a_2.jsonl': 'a_2.jsonl\n' })
+		const cancelled = new BrowserFileSinks({ showSaveFilePicker: async () => undefined, showDirectoryPicker: async () => { throw Object.assign(new Error('no'), { name: 'AbortError' }) } } as any)
+		expect(await cancelled.openFolder!(false)).toBeUndefined()
+		expect(new BrowserFileSinks({ showSaveFilePicker: async () => undefined } as any).openFolder).toBeUndefined()
+		const clicked: string[] = []
+		const downloads = new BrowserFileSinks({
+			document: { createElement: () => ({ click () { clicked.push((this as any).download) } }) } as any,
+			URL: { createObjectURL: () => 'blob:x', revokeObjectURL: () => undefined } as any
+		})
+		const each = (await downloads.openFolder!(false))!
+		for (const name of ['b_1.jsonl', 'b_2.jsonl']) {
+			const file = await each.create(name, false)
+			await file.write('{}\n')
+			await file.close()
+		}
+		expect(clicked).toEqual(['b_1.jsonl', 'b_2.jsonl'])
 	})
 
 	test('a failed execution goes to the history too, with its error and its time', async () => {

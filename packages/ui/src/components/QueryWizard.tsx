@@ -1,14 +1,19 @@
 import React, { useCallback, useMemo, useState } from 'react'
 import { QueryApiPort } from '../application/ports'
-import { DomainInfo } from '../domain/diagram'
+import { DomainInfo, typeText } from '../domain/diagram'
 import { functionsOf, lambdaCompletions } from '../domain/lambdaCompletion'
 import { QUERYABLE_DECLARATIONS } from '../infrastructure/monaco/queryableDeclarations.generated'
-import { columnsOf, emptyWizard, filterExample, joinOf, queryOf, WizardReading, WizardState, withoutTable } from '../domain/queryWizard'
+import {
+	emptyWizard, filterExample, isIncluded, isLabel, joinOf, outputsOf, pathOf, queryOf, tidy, variableOf, WizardEntity, wizardBoxesOf,
+	WizardReading, WizardSort, WizardState, withAllFields, withEntity, withField, withoutTable
+} from '../domain/queryWizard'
+import { typeKind } from '../domain/typeKind'
 import { wizardMessagesOf } from '../domain/wizardI18n'
 import { format, Locale } from '../domain/i18n'
 import { CodeEditor } from './CodeEditor'
 import { DomainDiagram } from './DomainDiagram'
-import { Modal } from './dialogs'
+import { Icons, Modal } from './dialogs'
+import { TypeIcon } from './typeIcon'
 import type { LayoutPort } from '../infrastructure/elkLayout'
 
 const LAMBDA_FUNCTIONS = functionsOf(QUERYABLE_DECLARATIONS)
@@ -36,9 +41,10 @@ export interface QueryWizardProps {
 }
 
 /**
- * The query wizard: the tables as in a diagram, each field with a check; the + of a table adds its related ones, the ×
- * takes one out (not the one it starts from). A filter on the entity it starts from (with its suggestions), the order
- * by the columns of the result and the page; what is left empty is not applied. The query is shown as it is written.
+ * The query wizard: the tables as in a diagram, each box with only what its table reads (its fields, their labels, its
+ * columns, its filter and order; the page in the root); the + of a table adds its related ones, the × takes one out
+ * (not the one it starts from). A click on a box chooses it: the form at its side sets what that table reads; the
+ * page, only of the root. The query as it is written, with the button Query of the bar.
  */
 export const QueryWizard: React.FC<QueryWizardProps> = ({ api, schema, domain, initial, start, reading, current, theme = 'light', locale, onClose, onAccept, layout, inline }) => {
 	const m = wizardMessagesOf(locale)
@@ -47,47 +53,26 @@ export const QueryWizard: React.FC<QueryWizardProps> = ({ api, schema, domain, i
 	const [notice, setNotice] = useState<string>()
 	// what of the query of the tab the wizard can't show: told until the wizard starts from another entity
 	const [unread, setUnread] = useState<string[]>(() => reading?.unread ?? [])
+	// the table whose form is at the side (the root at first), and the query shown under the diagram
+	const [selected, setSelected] = useState<string>()
+	const [showQuery, setShowQuery] = useState(false)
 	const query = useMemo(() => state.root ? queryOf(state, domain) : '', [state, domain])
-	const columns = useMemo(() => columnsOf(state, domain), [state, domain])
+	const boxes = useMemo(() => wizardBoxesOf(state, domain), [state, domain])
 	// read again from the tab, the edits are in the wizard: only what it couldn't read is told (unread)
 	const edited = !reading && !!initial && current !== undefined && current.trim() !== queryOf(initial, domain).trim()
 
-	/** the order only by columns the result still has */
-	const tidy = (next: WizardState): WizardState => {
-		const valid = new Set(columnsOf(next, domain).map(c => c.alias))
-		return { ...next, sort: next.sort.filter(s => valid.has(s.column)) }
-	}
-	const propertiesOf = (entity: string) => domain.entities.find(e => e.name === entity)?.properties?.map(p => p.name) ?? []
-	/**
-	 * A field ticked or unticked. No field chosen means every field (no map), all of them ticked: unticking one leaves
-	 * the others; ticking them all again is no map. The last field ticked stays (a table without fields reads nothing).
-	 */
-	const toggle = (entity: string, field: string) => setState(s => {
-		const order = propertiesOf(entity)
-		const chosen = s.fields[entity]?.length ? s.fields[entity] : order
-		const next = chosen.includes(field) ? chosen.filter(f => f !== field) : order.filter(f => f === field || chosen.includes(f))
-		if (!next.length) return s
-		const fields = { ...s.fields, [entity]: next }
-		if (next.length === order.length) delete fields[entity]
-		return tidy({ ...s, fields })
-	})
-	/** The check of the title: every field (no map), or else only its primary key (its first field without one) */
-	const toggleAll = (entity: string) => setState(s => {
-		const fields = { ...s.fields }
-		if (s.fields[entity]?.length) delete fields[entity]
-		else {
-			const order = propertiesOf(entity)
-			const keys = (domain.entities.find(e => e.name === entity)?.primaryKey ?? []).filter(k => order.includes(k))
-			const only = keys.length ? keys : order.slice(0, 1)
-			if (!only.length || only.length === order.length) return s
-			fields[entity] = only
-		}
-		return tidy({ ...s, fields })
-	})
-	const addEntities = (entities: string[], from?: string) => {
+	const entities = [state.root, ...state.tables.map(t => t.entity)]
+	const chosen = selected && entities.includes(selected) ? selected : state.root
+	const entityInfo = domain.entities.find(e => e.name === chosen)
+	const spec: WizardEntity = state.entities[chosen] ?? {}
+	const v = variableOf(state, chosen)
+	const outputs = useMemo(() => outputsOf(state, domain, chosen), [state, domain, chosen])
+	const keys = new Set(entityInfo?.primaryKey ?? [])
+
+	const addEntities = (added: string[], from?: string) => {
 		let next = state
 		const refused: string[] = []
-		for (const entity of entities) {
+		for (const entity of added) {
 			const join = joinOf(domain, next, entity, from)
 			if (join) next = { ...next, tables: [...next.tables, join] }
 			else if (entity !== next.root && !next.tables.some(t => t.entity === entity)) refused.push(entity)
@@ -95,25 +80,53 @@ export const QueryWizard: React.FC<QueryWizardProps> = ({ api, schema, domain, i
 		setState(next)
 		setNotice(refused.length ? format(m.cantJoin, { entity: refused.join(', ') }) : undefined)
 	}
-	const remove = (entity: string) => removeAll([entity])
 	// several boxes selected and removed at once: each one, and those reached from it
 	const removeAll = (gone: string[]) => setState(s => {
 		const next = gone.reduce(withoutTable, s)
 		const positions = next.positions && Object.fromEntries(Object.entries(next.positions).filter(([name]) => name === next.root || next.tables.some(t => t.entity === name)))
 		return { ...next, positions }
 	})
+	const patch = (change: Partial<WizardEntity>) => setState(s => tidy(withEntity(s, chosen, change), domain))
 
-	// the filter is the body of a lambda on the root: its suggestions as if it were written in the query
+	// an expression of the chosen table is the body of a lambda on its variable: its suggestions as if it were its filter
 	const suggest = useCallback((text: string, line: number, column: number) => {
 		const lines = text.split('\n')
 		const before = [...lines.slice(0, line - 1), (lines[line - 1] ?? '').slice(0, column - 1)].join('\n')
-		return lambdaCompletions(`${state.root}.filter(p => ${before}`, domain, LAMBDA_FUNCTIONS)
-	}, [state.root, domain])
+		return lambdaCompletions(`${chosen}.filter(${v} => ${before}`, domain, LAMBDA_FUNCTIONS)
+	}, [chosen, v, domain])
 
-	const entities = [state.root, ...state.tables.map(t => t.entity)]
-	const setSort = (index: number, patch: Partial<WizardState['sort'][number]>) =>
-		setState(s => ({ ...s, sort: s.sort.map((item, i) => i === index ? { ...item, ...patch } : item) }))
-	const unsorted = columns.filter(c => !state.sort.some(s => s.column === c.alias))
+	// the labels: a name the result can have, that no other field or column of the table has
+	const labelCount = new Map<string, number>()
+	for (const o of outputs) labelCount.set(o.label, (labelCount.get(o.label) ?? 0) + 1)
+	for (const c of spec.columns ?? []) {
+		const label = c.label.trim()
+		if (!outputs.some(o => o.kind === 'column' && o.label === label)) labelCount.set(label, (labelCount.get(label) ?? 0) + 1)
+	}
+	const badLabel = (label: string) => !!label.trim() && (!isLabel(label.trim()) || (labelCount.get(label.trim()) ?? 0) > 1)
+
+	const setLabel = (field: string, label: string) => {
+		const labels = { ...spec.labels }
+		if (label.trim() && label.trim() !== field) labels[field] = label
+		else delete labels[field]
+		patch({ labels: Object.keys(labels).length ? labels : undefined })
+	}
+	const columns = spec.columns ?? []
+	const setColumn = (index: number, change: Partial<{ label: string, expression: string }>) => {
+		const before = columns[index]
+		const next = columns.map((c, i) => i === index ? { ...c, ...change } : c)
+		// an order by the column follows its label (not to a field that has it: that order goes)
+		const to = change.label?.trim()
+		const follows = to !== undefined && !outputs.some(o => o.kind === 'field' && (o.key === to || o.label === to))
+		const sort = follows && spec.sort ? spec.sort.map(s => s.column === before.label.trim() ? { ...s, column: to } : s) : spec.sort
+		patch({ columns: next, sort })
+	}
+	const sorts = spec.sort ?? []
+	const setSort = (index: number, change: Partial<WizardSort>) => patch({ sort: sorts.map((item, i) => i === index ? { ...item, ...change } : item) })
+	const unsorted = outputs.filter(o => !sorts.some(s => s.column === o.key))
+
+	const queryButton = (
+		<button type="button" aria-pressed={showQuery} title={m.query} onClick={() => setShowQuery(s => !s)}><Icons.query /> {m.queryButton}</button>
+	)
 
 	const body = (
 		<>
@@ -121,7 +134,7 @@ export const QueryWizard: React.FC<QueryWizardProps> = ({ api, schema, domain, i
 				<div className="lw-wizard-start">
 					<label className="lw-wizard-field">
 						<span>{m.startFrom}</span>
-						<select aria-label={m.startFrom} value={state.root} onChange={e => { setState(emptyWizard(e.target.value)); setNotice(undefined); setUnread([]) }}>
+						<select aria-label={m.startFrom} value={state.root} onChange={e => { setState(emptyWizard(e.target.value)); setSelected(undefined); setNotice(undefined); setUnread([]) }}>
 							{names.map(name => <option key={name} value={name}>{name}</option>)}
 						</select>
 					</label>
@@ -132,18 +145,18 @@ export const QueryWizard: React.FC<QueryWizardProps> = ({ api, schema, domain, i
 				<div className="lw-wizard-diagram">
 					{state.root && (
 						<DomainDiagram key={state.root} api={api} schema={schema} theme={theme} locale={locale as Locale | undefined} entities={entities} keep={state.root}
-							positions={state.positions} onPositionsChange={positions => setState(s => ({ ...s, positions }))}
-							fieldSelection={{ chosen: state.fields, onToggle: toggle, onToggleAll: toggleAll }} onAddEntities={addEntities} onRemoveEntity={remove} onRemoveEntities={removeAll} detail="all" height="100%" layout={layout} />
+							positions={state.positions} onPositionsChange={positions => setState(s => ({ ...s, positions }))} boxes={boxes} toolbar={queryButton}
+							onSelectEntity={setSelected} selection={{ entity: chosen }}
+							onAddEntities={addEntities} onRemoveEntity={entity => removeAll([entity])} onRemoveEntities={removeAll} detail="all" height="100%" layout={layout} />
 					)}
 					{notice && <div className="lw-hint lw-error-text" role="status">{notice}</div>}
-				</div>
-				<div className="lw-wizard-side">
-					<div className="lw-wizard-field lw-wizard-grow">
-						<span>{m.query}</span>
+					{showQuery && (
 						<div className="lw-wizard-query">
 							<CodeEditor ariaLabel={m.query} language="typescript" theme={theme} value={query} readOnly lambda compact onChange={() => undefined} height="100%" />
 						</div>
-					</div>
+					)}
+				</div>
+				<div className="lw-wizard-side">
 					{edited && <div className="lw-hint lw-warning-text" role="alert">{m.edited}</div>}
 					{unread.length > 0 && (
 						<div className="lw-hint lw-warning-text lw-wizard-unread" role="status">
@@ -151,40 +164,88 @@ export const QueryWizard: React.FC<QueryWizardProps> = ({ api, schema, domain, i
 							<ul>{unread.map((part, i) => <li key={i}><code>{part}</code></li>)}</ul>
 						</div>
 					)}
+					<div className="lw-wizard-entity">
+						<strong>{chosen}</strong>{chosen !== state.root && <code> {pathOf(state, chosen)}</code>}
+						<div className="lw-hint">{m.selectHint}</div>
+					</div>
+					<div className="lw-wizard-field">
+						<span>{m.fields}</span>
+						<label className="lw-check"><input type="checkbox" aria-label={`${chosen}: ${m.allFields}`} checked={!spec.fields}
+							onChange={e => setState(s => withAllFields(s, domain, chosen, e.target.checked))} /> {m.allFields}</label>
+						<div className="lw-wizard-fields">
+							{(entityInfo?.properties ?? []).map(property => {
+								const on = isIncluded(spec, property.name)
+								const label = spec.labels?.[property.name] ?? ''
+								const bad = on && badLabel(label)
+								return (
+									<div key={property.name} className="lw-wizard-field-row">
+										<input type="checkbox" aria-label={`${chosen}.${property.name}`} checked={on} onChange={e => setState(s => withField(s, domain, chosen, property.name, e.target.checked))} />
+										<span className="lw-wizard-type"><TypeIcon kind={typeKind(property.type, { enum: property.enum, key: keys.has(property.name) })} title={typeText({ ...property, note: undefined })} /></span>
+										<span className="lw-wizard-name" title={property.name}>{property.name}</span>
+										<input aria-label={`${m.fieldLabel} ${chosen}.${property.name}`} placeholder={property.name} value={label} disabled={!on}
+											aria-invalid={bad || undefined} title={bad ? m.badLabel : undefined} onChange={e => setLabel(property.name, e.target.value)} />
+									</div>
+								)
+							})}
+						</div>
+						<div className="lw-hint">{m.fieldsHint}</div>
+					</div>
+					<div className="lw-wizard-field">
+						<span>{m.columns}</span>
+						{columns.map((column, index) => (
+							<div key={`${chosen}:${index}`} className="lw-wizard-column">
+								<div className="lw-option-pair">
+									<input aria-label={`${m.columnLabel} ${index + 1}`} placeholder={m.columnLabel} value={column.label}
+										aria-invalid={badLabel(column.label) || undefined} title={badLabel(column.label) ? m.badLabel : undefined} onChange={e => setColumn(index, { label: e.target.value })} />
+									<button type="button" className="lw-icon" aria-label={`${m.removeColumn} ${index + 1}`} title={m.removeColumn} onClick={() => patch({ columns: columns.filter((_, i) => i !== index) })}>×</button>
+								</div>
+								<div className="lw-wizard-filter">
+									<CodeEditor ariaLabel={`${m.columnExpression} ${index + 1}`} language="typescript" theme={theme} value={column.expression} lambda compact completion={suggest} triggerCharacters={['.']}
+										onChange={expression => setColumn(index, { expression })} height={40} />
+								</div>
+							</div>
+						))}
+						<button type="button" onClick={() => patch({ columns: [...columns, { label: '', expression: '' }] })}>+ {m.addColumn}</button>
+						<div className="lw-hint">{format(m.columnsHint, { v })}</div>
+					</div>
 					<div className="lw-wizard-field">
 						<span>{m.filter}</span>
 						<div className="lw-wizard-filter">
-							<code aria-hidden="true">{state.root}.filter(p =&gt;</code>
-							<CodeEditor ariaLabel={m.filter} language="typescript" theme={theme} value={state.filter} lambda compact completion={suggest} triggerCharacters={['.']}
-								onChange={filter => setState(s => ({ ...s, filter }))} height={80} />
+							<code aria-hidden="true">{pathOf(state, chosen)}.filter({v} =&gt;</code>
+							<CodeEditor key={chosen} ariaLabel={m.filter} language="typescript" theme={theme} value={spec.filter ?? ''} lambda compact completion={suggest} triggerCharacters={['.']}
+								onChange={filter => patch({ filter: filter || undefined })} height={80} />
 						</div>
-						<div className="lw-hint">{format(m.filterHint, { entity: state.root, example: filterExample(domain, state.root) ?? 'p.id == id' })}</div>
+						<div className="lw-hint">{chosen === state.root
+							? format(m.filterHint, { entity: chosen, example: filterExample(domain, chosen) ?? 'p.id == id' })
+							: format(m.includeFilterHint, { v, entity: chosen, example: filterExample(domain, chosen, v) ?? `${v}.id == id` })}</div>
 					</div>
 					<div className="lw-wizard-field">
 						<span>{m.sort}</span>
-						{state.sort.map((item, index) => (
+						{sorts.map((item, index) => (
 							<div key={index} className="lw-option-pair">
 								<select aria-label={`${m.sort} ${index + 1}`} value={item.column} onChange={e => setSort(index, { column: e.target.value })}>
-									{columns.filter(c => c.alias === item.column || !state.sort.some(s => s.column === c.alias)).map(c => <option key={c.alias} value={c.alias}>{c.alias}</option>)}
+									{outputs.filter(o => o.key === item.column || !sorts.some(s => s.column === o.key)).map(o => <option key={o.key} value={o.key}>{o.label}</option>)}
 								</select>
 								<select aria-label={`${m.sort} ${index + 1} · ${m.descending}`} value={item.desc ? 'desc' : 'asc'} onChange={e => setSort(index, { desc: e.target.value === 'desc' })}>
 									<option value="asc">{m.ascending}</option>
 									<option value="desc">{m.descending}</option>
 								</select>
-								<button type="button" className="lw-icon" aria-label={m.removeSort} title={m.removeSort} onClick={() => setState(s => ({ ...s, sort: s.sort.filter((_, i) => i !== index) }))}>×</button>
+								<button type="button" className="lw-icon" aria-label={m.removeSort} title={m.removeSort} onClick={() => patch({ sort: sorts.filter((_, i) => i !== index) })}>×</button>
 							</div>
 						))}
-						<button type="button" disabled={!unsorted.length} onClick={() => setState(s => ({ ...s, sort: [...s.sort, { column: unsorted[0].alias, desc: false }] }))}>+ {m.addSort}</button>
+						<button type="button" disabled={!unsorted.length} onClick={() => patch({ sort: [...sorts, { column: unsorted[0].key, desc: false }] })}>+ {m.addSort}</button>
 						<div className="lw-hint">{m.sortHint}</div>
 					</div>
-					<div className="lw-wizard-field">
-						<span>{m.page}</span>
-						<div className="lw-option-pair">
-							<input aria-label={m.pageNumber} placeholder={m.pageNumber} inputMode="numeric" value={state.page.number} onChange={e => setState(s => ({ ...s, page: { ...s.page, number: e.target.value } }))} />
-							<input aria-label={m.pageSize} placeholder={m.pageSize} inputMode="numeric" value={state.page.size} onChange={e => setState(s => ({ ...s, page: { ...s.page, size: e.target.value } }))} />
+					{chosen === state.root && (
+						<div className="lw-wizard-field">
+							<span>{m.page}</span>
+							<div className="lw-option-pair">
+								<input aria-label={m.pageNumber} placeholder={m.pageNumber} inputMode="numeric" value={state.page.number} onChange={e => setState(s => ({ ...s, page: { ...s.page, number: e.target.value } }))} />
+								<input aria-label={m.pageSize} placeholder={m.pageSize} inputMode="numeric" value={state.page.size} onChange={e => setState(s => ({ ...s, page: { ...s.page, size: e.target.value } }))} />
+							</div>
+							<div className="lw-hint">{m.pageHint}</div>
 						</div>
-						<div className="lw-hint">{m.pageHint}</div>
-					</div>
+					)}
 				</div>
 			</div>
 			<div className="lw-form-actions lw-wizard-actions">

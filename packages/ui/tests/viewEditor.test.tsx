@@ -160,26 +160,37 @@ describe('the form of a view', () => {
 		await screen.findByRole('button', { name: 'LineTaxes: header' })
 		const boxes = () => [...document.querySelectorAll('[data-entity]')].map(b => b.getAttribute('data-entity')).sort()
 		expect(boxes()).toEqual(['Customers', 'LineTaxes', 'Lines', 'Orders'])
-		const search = screen.getByRole('combobox', { name: 'Find an entity' })
-		fireEvent.change(search, { target: { value: 'line*' } })
+		// the icon of the filter opens its form: what is typed applies with Apply
+		const filter = (entities: string, properties = '') => {
+			fireEvent.click(screen.getByRole('button', { name: 'Filter' }))
+			fireEvent.change(screen.getByLabelText('Filter entities'), { target: { value: entities } })
+			fireEvent.change(screen.getByLabelText('Filter properties'), { target: { value: properties } })
+			fireEvent.click(screen.getByRole('button', { name: 'Apply' }))
+		}
+		filter('line*')
 		await waitFor(() => expect(boxes()).toEqual(['LineTaxes', 'Lines']))
-		fireEvent.keyDown(search, { key: 'Enter' })
-		expect(boxes()).toEqual(['LineTaxes', 'Lines'])
+		expect(screen.queryByRole('dialog', { name: 'Filter' })).toBeNull()
+		expect(screen.getByRole('button', { name: 'Filter' }).getAttribute('title')).toBe('Filter (a filter is applied)')
 		// + : one more case
-		fireEvent.change(search, { target: { value: 'line*+cust*' } })
+		filter('line*+cust*')
 		await waitFor(() => expect(boxes()).toEqual(['Customers', 'LineTaxes', 'Lines']))
-		fireEvent.change(search, { target: { value: 'line*' } })
-		await waitFor(() => expect(boxes()).toEqual(['LineTaxes', 'Lines']))
+		// typed, not applied: Esc closes the form, nothing changes
+		fireEvent.click(screen.getByRole('button', { name: 'Filter' }))
+		fireEvent.change(screen.getByLabelText('Filter entities'), { target: { value: 'line*' } })
+		fireEvent.keyDown(screen.getByLabelText('Filter entities'), { key: 'Escape' })
+		expect(screen.queryByRole('dialog', { name: 'Filter' })).toBeNull()
+		expect(boxes()).toEqual(['Customers', 'LineTaxes', 'Lines'])
 		// the properties: those that end with id
-		fireEvent.change(screen.getByLabelText('Filter properties'), { target: { value: 'name+*id' } })
+		filter('line*', 'name+*id')
 		await waitFor(() => expect(document.querySelector('[data-entity="Lines"]')!.textContent).toContain('orderId'))
-		fireEvent.change(screen.getByLabelText('Filter properties'), { target: { value: '*id' } })
+		filter('line*', '*id')
 		await waitFor(() => expect(document.querySelector('[data-entity="Lines"]')!.textContent).toContain('orderId'))
 		expect(screen.queryByRole('button', { name: 'LineTaxes.lineId' })).toBeTruthy()
 		expect([...document.querySelectorAll('[data-entity="Lines"] [aria-label^="Lines."]')].map(r => r.getAttribute('aria-label')).filter(l => !l!.endsWith('✓'))).toEqual(['Lines.id', 'Lines.orderId'])
-		// Esc: every entity again
-		fireEvent.keyDown(search, { key: 'Escape' })
+		// both emptied and applied: every entity again, no filter on the icon
+		filter('')
 		await waitFor(() => expect(boxes()).toEqual(['Customers', 'LineTaxes', 'Lines', 'Orders']))
+		expect(screen.getByRole('button', { name: 'Filter' }).getAttribute('title')).toBe('Filter')
 	})
 
 	test('the diagram fills the height down to the bottom of the window, and follows it', async () => {
@@ -249,14 +260,18 @@ describe('the zoom of the diagram', () => {
 })
 
 describe('the filters in the diagram of the model', () => {
-	test('a pattern finds in the whole domain, not only around the entity; Esc, its neighbours again', async () => {
+	test('a pattern finds in the whole domain, not only around the entity; emptied, its neighbours again', async () => {
 		render(<DomainDiagram api={new DomainApi()} schema="shop" focus="Customers" layout={rowLayout} locale="en" />)
 		const boxes = () => [...document.querySelectorAll('[data-entity]')].map(b => b.getAttribute('data-entity')).sort()
 		await waitFor(() => expect(boxes()).toEqual(['Customers', 'Orders']))
-		const search = screen.getByRole('combobox', { name: 'Find an entity' })
-		fireEvent.change(search, { target: { value: 'line*' } })
+		const filter = (entities: string) => {
+			fireEvent.click(screen.getByRole('button', { name: 'Filter' }))
+			fireEvent.change(screen.getByLabelText('Filter entities'), { target: { value: entities } })
+			fireEvent.click(screen.getByRole('button', { name: 'Apply' }))
+		}
+		filter('line*')
 		await waitFor(() => expect(boxes()).toEqual(['LineTaxes', 'Lines']))
-		fireEvent.keyDown(search, { key: 'Escape' })
+		filter('')
 		await waitFor(() => expect(boxes()).toEqual(['Customers', 'Orders']))
 	})
 })

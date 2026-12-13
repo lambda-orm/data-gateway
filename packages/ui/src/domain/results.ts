@@ -35,8 +35,11 @@ export interface QueryResult {
 	stopped?: 'stopped' | 'cut'
 	/** a read in streaming: the time until its first rows, in ms (durationMs is until its end) */
 	firstRowsMs?: number
-	/** saved to a file instead of kept (value is undefined): its name, and whether it has every row */
-	saved?: { file: string, path?: string, gzip: boolean, complete: boolean }
+	/**
+	 * saved to a file instead of kept (value is undefined): its name, and whether it has every row; saved in several files
+	 * (parts): their names as one (Orders_20261213-093005_[1-3].jsonl)
+	 */
+	saved?: { file: string, path?: string, gzip: boolean, complete: boolean, parts?: number }
 }
 
 /** A time for people: 850 ms, 4.62 s, 1 min 05 s */
@@ -58,7 +61,7 @@ export const outcomeOf = (result: QueryResult): ExecutionOutcome => ({
 	...(result.ok || result.bytes > 0 ? { bytes: result.bytes } : {}),
 	...(result.error ? { error: `${result.error.name}: ${result.error.message}`.slice(0, 300) } : {}),
 	...(result.stopped ? { stopped: result.stopped } : {}),
-	...(result.saved ? { file: { name: result.saved.file, ...(result.saved.path ? { path: result.saved.path } : {}), gzip: result.saved.gzip, complete: result.saved.complete } } : {})
+	...(result.saved ? { file: { name: result.saved.file, ...(result.saved.path ? { path: result.saved.path } : {}), gzip: result.saved.gzip, complete: result.saved.complete, ...(result.saved.parts ? { parts: result.saved.parts } : {}) } } : {})
 })
 
 export const toJson = (value: unknown): string => JSON.stringify(value === undefined ? null : value, null, 2)

@@ -1,4 +1,4 @@
-import { FunctionTestReport, ProjectElementSaved, AdminApiPort, AdminCapabilities, SchemaChange, SchemaHistoryQuery, CommandName, CommandPreview, CommandsSummary, ExpressionCheck, ExpressionLanguage, Job, SchemaIssue, SchemaPatch, SchemaVariable, StageRouting, WorkbenchProblem, CommandScope, SourceStructure, CodeParts, SchemaScope } from '../application/ports'
+import { FunctionTestReport, ProjectElementSaved, AdminApiPort, AdminCapabilities, SchemaChange, SchemaHistoryQuery, CommandName, CommandPreview, CommandsSummary, ExpressionCheck, ExpressionLanguage, Job, SchemaIssue, SchemaPatch, SchemaVariable, StageRouting, WorkbenchProblem, CommandScope, SourceStructure, CodeParts, SchemaScope, ConnectionCheck, ConnectionTest } from '../application/ports'
 import { SavedItem } from '../domain/savedItems'
 import { GatewayRequestError, HeadersProvider } from './restQueryApi'
 
@@ -183,6 +183,14 @@ export class RestAdminApi implements AdminApiPort {
 	public async sourceStructure (schema: string, source: string, stage?: string) {
 		const query = stage ? `?stage=${encodeURIComponent(stage)}` : ''
 		return (await this.request(`/workspaces/${schemaSegment(schema)}/sources/${encodeURIComponent(source)}/structure${query}`)).body as SourceStructure
+	}
+
+	public async checkSources (schema: string, request: { stage?: string, sources?: string[], timeout?: number } = {}) {
+		return (await this.request(`/workspaces/${schemaSegment(schema)}/sources/check`, { body: request })).body as { checks: ConnectionCheck[] }
+	}
+
+	public async testConnection (schema: string, request: { dialect: string, connection: unknown, name?: string, timeout?: number }) {
+		return (await this.request(`/workspaces/${schemaSegment(schema)}/sources/test`, { body: request })).body as ConnectionTest
 	}
 
 	public async createWorkspace (path: string, copyOf?: string, about: { name?: string, description?: string } = {}) {

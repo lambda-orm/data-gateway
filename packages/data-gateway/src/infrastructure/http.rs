@@ -855,6 +855,15 @@ async fn admin(t: &Arc<HttpTransport>, req: &Req, who: &Principal, rest: &str) -
                 Err(error) => error_response(&error),
             }
         }
+        // the Test of the connections: those of the sources of the schema, and one that is not saved yet
+        (Method::POST, ["workspaces", schema, "sources", "check"]) => {
+            let b = body().unwrap_or_else(|_| json!({}));
+            answer(admin.check_sources(who, &schema_param(schema), &b).await, false)
+        }
+        (Method::POST, ["workspaces", schema, "sources", "test"]) => match body() {
+            Ok(b) => answer(admin.test_connection(who, &schema_param(schema), &b).await, false),
+            Err(error) => error_response(&error),
+        },
         (Method::GET, ["workspaces", schema, "sources", source, "structure"]) => answer(
             admin
                 .structure(
