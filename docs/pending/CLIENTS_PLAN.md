@@ -2,6 +2,15 @@
 
 What the roadmap asks of the clients, what is there (2026-12-13), and the phases to get the rest. Ticket #132.
 
+**Released (2026-12-13)**: data-gateway 9.6.0 (Docker Hub), client-node 0.8.0 (npm), client-go 0.10.0 (tag),
+client-rust 0.6.0 (crates.io), client-csharp 0.7.0 (NuGet), client-java 0.7.0 and the JPA providers 0.2.0 (Maven
+Central), client-python 0.1.0 (PyPI), dgw 0.6.0 (tag and binaries). Labs on them in data-gateway-labs `main`.
+
+**What is left**: a JPA lab in data-gateway-labs (Spring Data JPA on `data-gateway-jpa-spring-boot-*-starter` 0.2.0);
+the labs 10–13 (fetch, pull, introspect, incorporate) in Rust and Python, and 06-typed-query in Node; a type for the
+results of the text queries in Rust (`Query::execute_as`) and Python (a factory in `execute`), to decide; the admin
+clients over the MCP of management (none reaches it); whether the writes of that MCP go on by default.
+
 ## Where each item is
 
 | Item of the roadmap | There | Missing |
@@ -10,11 +19,11 @@ What the roadmap asks of the clients, what is there (2026-12-13), and the phases
 | api / cli: login, logout, queries, scripts direct or from files | dgw: `login`, `logout`, `execute`, `query <name>`, `script`, `@file` and `-` for queries, scripts and data | (done; OIDC of dgw on hold by decision) |
 | api / generate code for the languages | `gateway build -l node\|go\|csharp\|java\|kotlin\|rust\|python` (+ `--jpa`), `dgw build`, with the metamodels of the typed queries (R4, R6) | — |
 | nodejs: lambdas or text, all of what @lambdaorm/lib did | client-node: queries as text or as a lambda (`queryText`), plan, metadata, model, parameters, constraints, scripts, streams, named queries, subscriptions, stages, files, repositories | (R1 done: `transaction(async tx => …)` and `basic`) |
-| java / JPA provider | `client-java/jpa`: TCK 1984/2130, the Spring lab (`lab/spring-jpa`) | release (Maven Central) |
+| java / JPA provider | `client-java/jpa` 0.2.0 on Maven Central: TCK 1984/2130, the Spring lab (`lab/spring-jpa`) | a lab in data-gateway-labs |
 | java, csharp, go / queryBuilder | `Repository<T>` and `Query<T>` whose clauses are text (`filter("p => p.price > min")`); typed queries with the metamodels of `build -l java\|csharp\|go` (R4): `repository.query(QProduct::new)`, `repository.Query(p => new QProduct(p))`, `gateway.Typed(repository, NewQProduct)` | (done) |
 | java, csharp, go / management | `AdminClient` (Java, C#), `admin` (Go): login, workspaces, schema, variables, commands, jobs, build, structure | (done; the MCP of management below) |
-| rust / queryBuilder, management | client-rust: execute, script, streams, metadata, schema, stages, transactions, `Repository<T>` and `Query<T>`, `admin::AdminClient` (R3), typed queries with the API of `lambdaorm::builder` (R4) | the metamodels by `-l rust` (R6) |
-| python / queryBuilder (like SQLAlchemy, with the functions of λORM), management | `packages/client-python` 0.1.0 (R5), lab `labs/python/06-typed-query` | publishing on PyPI (the user) |
+| rust / queryBuilder, management | client-rust: execute, script, streams, metadata, schema, stages, transactions, `Repository<T>` and `Query<T>`, `admin::AdminClient` (R3), typed queries with the API of `lambdaorm::builder` (R4), its code by `-l rust` (R6), labs 01–06 | labs 10–13 |
+| python / queryBuilder (like SQLAlchemy, with the functions of λORM), management | `packages/client-python` 0.1.0 on PyPI (R5), its code by `-l python` (R6), labs 01–06 | labs 10–13 |
 | mcp / every endpoint a tool | data: `orm_*` (execute, script, call, plan, metadata, model, parameters, constraints), `transaction_*`, `queries_list`, `query_<name>`, `schema_*` (with typings), `stage_*`, `gateway_whoami`, `gateway_ping`, `gateway_version`, `gateway_health` (R2); the clients reach them | (done: the MCP of management at `/admin/mcp`, its writes behind `mcp.adminWrites`); the admin clients don't reach it |
 
 ## Phases
