@@ -75,8 +75,13 @@ clients () {
 		pnpm --dir "$ROOT" build
 		"$suite/conformance.sh" up db
 		log=$(mktemp)
+		# the gateway on Node (archived) has no interactive transactions: its configuration is the suite's without
+		# the section transactions and the action transaction, which it refuses
+		sed -e 's/, transaction \]/ ]/' -e '/^# the interactive transactions/,/^mcp:/{/^mcp:/!d;}' \
+			"$suite/data-gateway.config.yaml" > "$suite/data-gateway.node.config.yaml"
+		on_exit "rm -f '$suite/data-gateway.node.config.yaml'"
 		# in a process group of its own (setsid), so that the exit stops npx, tsx and node together
-		setsid bash -c "cd '$ROOT/packages/data-gateway-node' && exec env DATA_GATEWAY_CONFIG_PATH='$suite/data-gateway.config.yaml' \
+		setsid bash -c "cd '$ROOT/packages/data-gateway-node' && exec env DATA_GATEWAY_CONFIG_PATH='$suite/data-gateway.node.config.yaml' \
 			CONFORMANCE_WORKSPACE='$suite/workspace' \
 			NORTHWIND_DB='{\"host\":\"127.0.0.1\",\"port\":19432,\"user\":\"northwind\",\"password\":\"northwind\",\"database\":\"northwind\"}' \
 			CONFORMANCE_HTTP_PORT=19080 CONFORMANCE_MCP_HTTP_PORT=19081 CONFORMANCE_MCP_WS_PORT=19082 CONFORMANCE_WS_PORT=19083 \
@@ -84,8 +89,8 @@ clients () {
 		svc=$!
 		on_exit "kill -- -$svc"
 		"$suite/conformance.sh" data || { cat "$log"; fail 'the gateway from source did not start'; }
-		# the gateway on Node has no interactive transactions (the cases that require them are of the gateway in Rust)
-		export CONFORMANCE_SKIP=transactions
+		# nor what only the gateway in Rust does: the cases that require it are left out
+		export CONFORMANCE_SKIP=transactions,every-transport,error-category
 	fi
 	step 'Conformance suite: the reference runner (runner/index.mjs)'
 	node "$suite/runner/index.mjs"
