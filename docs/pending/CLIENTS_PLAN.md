@@ -14,7 +14,7 @@ What the roadmap asks of the clients, what is there (2026-12-13), and the phases
 | java, csharp, go / queryBuilder | `Repository<T>` and `Query<T>` whose clauses are text (`filter("p => p.price > min")`); typed queries with the metamodels of `build -l java\|csharp\|go` (R4): `repository.query(QProduct::new)`, `repository.Query(p => new QProduct(p))`, `gateway.Typed(repository, NewQProduct)` | (done) |
 | java, csharp, go / management | `AdminClient` (Java, C#), `admin` (Go): login, workspaces, schema, variables, commands, jobs, build, structure | (done; the MCP of management below) |
 | rust / queryBuilder, management | client-rust: execute, script, streams, metadata, schema, stages, transactions, `Repository<T>` and `Query<T>`, `admin::AdminClient` (R3), typed queries with the API of `lambdaorm::builder` (R4) | the metamodels by `-l rust` (R6) |
-| python / queryBuilder (like SQLAlchemy, with the functions of λORM), management | `packages/client-python` 0.1.0 (R5) | publishing on PyPI (the user); a lab |
+| python / queryBuilder (like SQLAlchemy, with the functions of λORM), management | `packages/client-python` 0.1.0 (R5), lab `labs/python/06-typed-query` | publishing on PyPI (the user) |
 | mcp / every endpoint a tool | data: `orm_*` (execute, script, call, plan, metadata, model, parameters, constraints), `transaction_*`, `queries_list`, `query_<name>`, `schema_*` (with typings), `stage_*`, `gateway_whoami`, `gateway_ping`, `gateway_version`, `gateway_health` (R2); the clients reach them | (done: the MCP of management at `/admin/mcp`, its writes behind `mcp.adminWrites`); the admin clients don't reach it |
 
 ## Phases
