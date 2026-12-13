@@ -75,6 +75,11 @@ What the roadmap asks of the clients, what is there (2026-12-13), and the phases
     `Deref`, the user's once written) and `mod.rs` (rewritten). Checked against the conformance gateway: northwind's
     code compiles (`Orders.details` → `OrdersDetails`) and its typed queries run. Lab `labs/rust/06-typed-query`.
 - **R7. Labs** (data-gateway-labs): every language; Java with JPA and with the query builder.
+  - Done: 06-typed-query in Java, C#, Go, Rust, Kotlin and Python; 01–05 in Rust and Python (the values of their
+    queries in variables, where the Go labs still write them in the text). Pending: a JPA lab (it needs
+    data-gateway-jpa on Maven Central).
+  - Found by the labs, to decide: neither the Rust `Query::execute` (text clauses) nor the Python `client.execute` /
+    `execute_script` answer a type (`execute_as` in Rust, a factory in Python), as Go's `ExecuteInto` does.
 
 ## Decisions to confirm
 
