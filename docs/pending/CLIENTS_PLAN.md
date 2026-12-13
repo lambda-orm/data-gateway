@@ -39,6 +39,9 @@ What the roadmap asks of the clients, what is there (2026-12-13), and the phases
     `Q<Entity>.java` (not with `jpa`: JPA has its own metamodel). Values go to the data as variables (`_v1`…), never
     into the text. Lab `labs/java/06-typed-query` (data-gateway-labs branch `feature/typed-queries`), run with the
     gateway built from this branch and lambdaorm-rust `feature/client-metamodels`.
+  - Kotlin (done): it uses the Java client; `build -l kotlin` writes `Metamodel.kt` (Kotlin classes on `EntityPath`,
+    relations as functions: `countries.query(::QCountry).filter { it.name.startsWith("A") }`). Lab
+    `labs/kotlin/06-typed-query`.
   - C# (done): the same design in its idiom, `LambdaOrm.DataGateway.Typed` with operators (`p.Price > 10 &
     !p.Discontinued`; `==` is `Eq`, so as not to change the equality of objects) and relations as properties
     (`p.Category.Name`); `build -l csharp` writes `Metamodel.cs`. Lab `labs/csharp/06-typed-query`. LINQ
