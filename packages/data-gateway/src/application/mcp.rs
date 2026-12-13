@@ -12,7 +12,7 @@ use crate::domain::error::GatewayError;
 
 pub const EXPRESSIONS_GUIDE: &str = include_str!("../../assets/expressions-guide.md");
 
-const PROTOCOL_VERSIONS: &[&str] = &["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
+pub(crate) const PROTOCOL_VERSIONS: &[&str] = &["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
 /// structuredContent duplicates the payload: only for small results
 const STRUCTURED_CONTENT_MAX_BYTES: usize = 1024 * 1024;
 /// Size of the description of the domain inside a tool description
@@ -32,11 +32,11 @@ const WRITE_SUMMARY: &str = "- Writes (need the write permission): Entity.insert
   Entity.update(p => ({ field: value })).filter(p => p.id == id); Entity.delete().filter(p => p.id == id); Entity.upsert().
   Writes answer the inserted id / affected rows.";
 
-fn read_only() -> Value {
+pub(crate) fn read_only() -> Value {
     json!({ "readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": false })
 }
 
-fn destructive() -> Value {
+pub(crate) fn destructive() -> Value {
     json!({ "readOnlyHint": false, "destructiveHint": true, "idempotentHint": false, "openWorldHint": false })
 }
 
@@ -324,7 +324,7 @@ fn json_type(kind: &str) -> &'static str {
     }
 }
 
-fn success(result: Value) -> Value {
+pub(crate) fn success(result: Value) -> Value {
     let text = result.to_string();
     let mut out = json!({ "content": [{ "type": "text", "text": text }], "isError": false });
     if result.is_object() && text.len() < STRUCTURED_CONTENT_MAX_BYTES {
@@ -333,7 +333,7 @@ fn success(result: Value) -> Value {
     out
 }
 
-fn failure(error: &GatewayError) -> Value {
+pub(crate) fn failure(error: &GatewayError) -> Value {
     let mut structured = Map::new();
     structured.insert("error".into(), Value::from(error.name.as_str()));
     structured.insert("status".into(), Value::from(error.status));
@@ -371,7 +371,7 @@ fn limit_rows(result: Value, max_rows: u64) -> Value {
     }
 }
 
-fn rpc_result(id: &Value, result: Value) -> Value {
+pub(crate) fn rpc_result(id: &Value, result: Value) -> Value {
     json!({ "jsonrpc": "2.0", "id": id, "result": result })
 }
 
@@ -635,6 +635,7 @@ mod tests {
             },
             max_rows: 0,
             free_queries: true,
+            admin_writes: false,
         };
         assert!(allowed(&config, true, "orm_execute"));
         assert!(!allowed(&config, false, "orm_execute"));

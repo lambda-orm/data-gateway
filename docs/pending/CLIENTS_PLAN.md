@@ -15,14 +15,14 @@ What the roadmap asks of the clients, what is there (2026-12-13), and the phases
 | java, csharp, go / management | `AdminClient` (Java, C#), `admin` (Go): login, workspaces, schema, variables, commands, jobs, build, structure | (done; the MCP of management below) |
 | rust / queryBuilder, management | client-rust: execute, script, streams, metadata, schema, stages | repositories, query builder, admin client |
 | python / queryBuilder (like SQLAlchemy, with the functions of λORM), management | nothing | the whole client: transports, conformance suite, repositories, builder, admin, PyPI |
-| mcp / every endpoint a tool | data: `orm_*` (execute, script, call, plan, metadata, model, parameters, constraints), `transaction_*`, `queries_list`, `query_<name>`, `schema_*` (with typings), `stage_*`, `gateway_whoami`, `gateway_ping`, `gateway_version`, `gateway_health` (R2); the clients reach them | management (workspaces, schema, variables, commands, jobs, build, structure, validate, expressions) has no MCP |
+| mcp / every endpoint a tool | data: `orm_*` (execute, script, call, plan, metadata, model, parameters, constraints), `transaction_*`, `queries_list`, `query_<name>`, `schema_*` (with typings), `stage_*`, `gateway_whoami`, `gateway_ping`, `gateway_version`, `gateway_health` (R2); the clients reach them | (done: the MCP of management at `/admin/mcp`, its writes behind `mcp.adminWrites`); the admin clients don't reach it |
 
 ## Phases
 
 - **R1. Authentication and transactions in every client of data** (done): `basic(user, password)` beside the API key and the
   token (Node, Go, C#, Java, Rust); interactive transactions (`/transactions`) where they are not (Node:
   `client.transaction(async tx => …)` as the lib; Go, C#, Rust), in the conformance suite.
-- **R2. MCP: every endpoint a tool**: the data tools missing (done: whoami, typings, queries, call, transactions)
+- **R2. MCP: every endpoint a tool** (done): the data tools missing (whoami, typings, queries, call, transactions)
   and an MCP of management on the `management` port (`/admin/mcp`: its tools are the endpoints of `/admin`, by the
   permissions of the credential). The clients' MCP transport takes the new tools.
 - **R3. Rust: repositories and management**: `Repository<T>` and `Query<T>` as the other clients, and `AdminClient`.
@@ -41,6 +41,9 @@ What the roadmap asks of the clients, what is there (2026-12-13), and the phases
 
 ## Decisions to confirm
 
+- The writes of the MCP of management (`admin_schema_put`, `admin_command_run`, …) are off unless
+  `mcp.adminWrites: true`, keeping DATA_GATEWAY.md §11.6 ("an agent proposes the change; a person applies it"). The
+  roadmap asks for every endpoint as a tool: whether they should be on by default.
 - The form of the builder in each language (R4), seen in its first lab.
 - Transactions are tools of MCP (decided for "every endpoint a tool"): an agent that opens one and doesn't close it
   holds it until it is idle for `transactions.idleTimeout`, within `maxPerCredential`; `mcp.tools.exclude:

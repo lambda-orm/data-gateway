@@ -1294,6 +1294,18 @@ comentarios; las conexiones como `${VARIABLES}`), `admin_schema_validate` (un ca
 (el esquema, `push`, `drop`, …) no se ofrece por MCP: un modelo lo haría sin la vista previa ni la confirmación de la
 UI. Un agente propone el cambio; una persona lo aplica.
 
+**El MCP de management (gateway en Rust ≥ 9.6).** En el puerto `management`, `POST {basePath}/admin/mcp` (Streamable
+HTTP sin estado, con la sesión de `POST /sessions` en `X-Data-Gateway-Session`, como el resto de `/admin`) es un servidor
+MCP cuyas tools son los endpoints de `/admin`, con los mismos permisos: `admin_me`, `admin_workspaces`,
+`admin_schema_get`, `admin_references`, `admin_variables`, `admin_files`, `admin_file_content`, `admin_commands`,
+`admin_command_preview` (lo que correría un comando: sus sentencias y su `previewId`), `admin_jobs`, `admin_job`,
+`admin_build` (el código, con su texto), `admin_structure`, `admin_validate`, `admin_expressions`,
+`admin_expression_check`. Las que escriben (`admin_workspace_create`, `admin_workspace_remove`, `admin_schema_put`,
+`admin_schema_patch`, `admin_variables_set`, `admin_command_run`, y `admin_build` con `write`) solo aparecen con
+`mcp.adminWrites: true`: por defecto se mantiene lo de arriba, un agente propone el cambio y una persona lo aplica; con
+ellas, un comando que cambia las bases igual corre solo lo que mostró su vista previa (`previewId`). `session` y
+`workbench` (el estado de la UI) no son tools.
+
 La administración es una API REST para la UI: los clientes de la gateway (`@lambdaorm/data-gateway-client-node` y los que
 vienen) no la cubren, y por eso no entra en la suite de conformidad de los clientes; la prueban las pruebas de
 integración de la gateway.

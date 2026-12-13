@@ -6,6 +6,12 @@ All notable changes to this project will be documented in this file.
 
 ### Unreleased
 
+- The MCP of management: `POST {basePath}/admin/mcp` on the `management` port (with the session of `/sessions`), each
+  endpoint of `/admin` a tool with the same permissions (`admin_workspaces`, `admin_schema_get`, `admin_commands`,
+  `admin_command_preview`, `admin_build`, `admin_structure`, `admin_validate`, …). The tools that write
+  (`admin_schema_put`, `admin_schema_patch`, `admin_variables_set`, `admin_command_run`, the workspaces) only with
+  `mcp.adminWrites: true`: by default an agent proposes a change and a person applies it.
+
 - Every operation of a schema is a tool of its MCP: `orm_call` (the procedures), `transaction_begin`,
   `transaction_commit`, `transaction_rollback` (and `transaction` in `orm_execute` and `orm_execute_script`, with
   `transactions.enabled`), `queries_list`, `schema_typings`, `gateway_whoami`, `gateway_ping`. `general.whoami` over
