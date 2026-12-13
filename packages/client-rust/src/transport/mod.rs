@@ -15,6 +15,7 @@ use crate::connection::{Target, Transport};
 use crate::error::{Error, Result, Suggestion};
 use crate::operations::Args;
 
+pub(crate) use mcp::{rpc_error, streamed_answer, tool_result};
 pub(crate) use socket::Listener;
 
 /// A message of JSON-RPC 2.0

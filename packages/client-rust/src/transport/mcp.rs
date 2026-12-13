@@ -13,7 +13,7 @@ use tokio::task::JoinHandle;
 
 use super::socket::RpcSocket;
 use super::{cause_of, within, ErrorBody, RpcError, RpcMessage, CLOSED_CODE};
-use crate::connection::Target;
+use crate::connection::{Target, Transport};
 use crate::error::{Error, ErrorCode, Result};
 use crate::operations::{self, Args};
 
@@ -33,7 +33,7 @@ pub(crate) struct Mcp {
 }
 
 impl Mcp {
-    pub fn transport(&self) -> crate::connection::Transport {
+    pub fn transport(&self) -> Transport {
         self.target.transport
     }
 }
@@ -46,7 +46,7 @@ enum McpChannel {
 
 impl Mcp {
     pub async fn open(target: Arc<Target>, http: reqwest::Client) -> Result<Mcp> {
-        use crate::connection::Transport::*;
+        use Transport::*;
         let channel = match target.transport {
             McpHttp => McpChannel::Http(StreamableHttp { target: target.clone(), http, next: Mutex::new(0), session: Mutex::new(None) }),
             McpSse => McpChannel::Sse(Sse::open(target.clone(), http).await?),
@@ -114,74 +114,12 @@ impl Mcp {
         .await
     }
 
-    /// A JSON-RPC error of the MCP server: not authenticated (-32001), an unknown tool, invalid arguments
     fn rpc_error(&self, e: RpcError) -> Error {
-        if e.code == CLOSED_CODE && e.message.contains("closed") {
-            return Error::transport(self.target.transport, e.message);
-        }
-        let status = if e.code == -32001 { 401 } else { 400 };
-        Error::gateway(self.target.transport, status, Some("McpError".into()), None, e.message, vec![])
+        rpc_error(self.target.transport, e)
     }
 
-    /// The JSON of the text, or the error of an isError result with the name, status and code of its
-    /// structuredContent
     fn tool_result(&self, raw: Value) -> Result<Value> {
-        #[derive(Deserialize)]
-        struct Content {
-            #[serde(rename = "type", default)]
-            kind: String,
-            #[serde(default)]
-            text: Option<String>,
-        }
-        #[derive(Deserialize)]
-        struct ToolResult {
-            #[serde(default)]
-            content: Vec<Content>,
-            #[serde(rename = "structuredContent", default)]
-            structured: Option<ErrorBody>,
-            #[serde(rename = "isError", default)]
-            is_error: bool,
-        }
-        let transport = self.target.transport;
-        let result: ToolResult =
-            serde_json::from_value(raw).map_err(|_| Error::transport(transport, "the answer of tools/call is not a result of a tool"))?;
-        let text = result.content.into_iter().find(|c| c.kind == "text").and_then(|c| c.text);
-        if result.is_error {
-            let mut message = text.clone().unwrap_or_else(|| "error".into());
-            let mut name = text.as_ref().and_then(|t| t.find(':').filter(|i| *i > 0).map(|i| t[..i].to_string()));
-            let (mut status, mut code, mut suggestions) = (0, None, vec![]);
-            let mut fault = (None, None, None);
-            if let Some(s) = result.structured {
-                status = s.status.unwrap_or(0);
-                code = s.code;
-                suggestions = s.suggestions.unwrap_or_default();
-                fault = (s.category, s.entity, s.action);
-                if let Some(error) = s.error.filter(|e| !e.is_empty()) {
-                    name = Some(error);
-                }
-                if let Some(m) = s.message.filter(|m| !m.is_empty()) {
-                    message = m;
-                }
-            }
-            return Err(Error::gateway(transport, status, name, code.as_ref(), message, suggestions).with_fault(fault.0, fault.1, fault.2));
-        }
-        let Some(text) = text.filter(|t| !t.is_empty()) else { return Ok(Value::Null) };
-        let value: Value =
-            serde_json::from_str(&text).map_err(|_| Error::transport(transport, "the text of the result of the tool is not JSON"))?;
-        if !self.target.truncated_rows {
-            if let Some(cut) = value.as_object() {
-                if cut.get("truncated").and_then(Value::as_bool) == Some(true) && cut.get("rows").is_some_and(Value::is_array) {
-                    let hint = cut.get("hint").and_then(Value::as_str).filter(|h| !h.is_empty()).unwrap_or("ask for less with page()");
-                    let show = |key: &str| cut.get(key).map(Value::to_string).unwrap_or_else(|| "?".into());
-                    return Err(Error::new(
-                        ErrorCode::Truncated,
-                        format!("{} of {} rows (mcp.maxRows of the gateway): {hint}", show("returned"), show("total")),
-                    )
-                    .on(transport));
-                }
-            }
-        }
-        Ok(value)
+        tool_result(self.target.transport, self.target.truncated_rows, raw)
     }
 
     pub async fn close(&self) {
@@ -191,6 +129,93 @@ impl Mcp {
             McpChannel::WebSocket(w) => w.close().await,
         }
     }
+}
+
+/// A JSON-RPC error of an MCP server: not authenticated (-32001), an unknown tool, invalid arguments
+pub(crate) fn rpc_error(transport: Transport, e: RpcError) -> Error {
+    if e.code == CLOSED_CODE && e.message.contains("closed") {
+        return Error::transport(transport, e.message);
+    }
+    let status = if e.code == -32001 { 401 } else { 400 };
+    Error::gateway(transport, status, Some("McpError".into()), None, e.message, vec![])
+}
+
+/// The answer of a POST of Streamable HTTP as one JSON-RPC message: a stream (text/event-stream) answers with its
+/// last data
+pub(crate) fn streamed_answer(payload: String, stream: bool) -> String {
+    if !stream {
+        return payload;
+    }
+    let mut last = String::new();
+    for line in payload.replace("\r\n", "\n").lines() {
+        if let Some(data) = line.strip_prefix("data:") {
+            let data = data.trim();
+            if !data.is_empty() {
+                last = data.to_string();
+            }
+        }
+    }
+    last
+}
+
+/// The JSON of the text, or the error of an isError result with the name, status and code of its
+/// structuredContent
+pub(crate) fn tool_result(transport: Transport, truncated_rows: bool, raw: Value) -> Result<Value> {
+    #[derive(Deserialize)]
+    struct Content {
+        #[serde(rename = "type", default)]
+        kind: String,
+        #[serde(default)]
+        text: Option<String>,
+    }
+    #[derive(Deserialize)]
+    struct ToolResult {
+        #[serde(default)]
+        content: Vec<Content>,
+        #[serde(rename = "structuredContent", default)]
+        structured: Option<ErrorBody>,
+        #[serde(rename = "isError", default)]
+        is_error: bool,
+    }
+    let result: ToolResult =
+        serde_json::from_value(raw).map_err(|_| Error::transport(transport, "the answer of tools/call is not a result of a tool"))?;
+    let text = result.content.into_iter().find(|c| c.kind == "text").and_then(|c| c.text);
+    if result.is_error {
+        let mut message = text.clone().unwrap_or_else(|| "error".into());
+        let mut name = text.as_ref().and_then(|t| t.find(':').filter(|i| *i > 0).map(|i| t[..i].to_string()));
+        let (mut status, mut code, mut suggestions) = (0, None, vec![]);
+        let mut fault = (None, None, None);
+        if let Some(s) = result.structured {
+            status = s.status.unwrap_or(0);
+            code = s.code;
+            suggestions = s.suggestions.unwrap_or_default();
+            fault = (s.category, s.entity, s.action);
+            if let Some(error) = s.error.filter(|e| !e.is_empty()) {
+                name = Some(error);
+            }
+            if let Some(m) = s.message.filter(|m| !m.is_empty()) {
+                message = m;
+            }
+        }
+        return Err(Error::gateway(transport, status, name, code.as_ref(), message, suggestions).with_fault(fault.0, fault.1, fault.2));
+    }
+    let Some(text) = text.filter(|t| !t.is_empty()) else { return Ok(Value::Null) };
+    let value: Value =
+        serde_json::from_str(&text).map_err(|_| Error::transport(transport, "the text of the result of the tool is not JSON"))?;
+    if !truncated_rows {
+        if let Some(cut) = value.as_object() {
+            if cut.get("truncated").and_then(Value::as_bool) == Some(true) && cut.get("rows").is_some_and(Value::is_array) {
+                let hint = cut.get("hint").and_then(Value::as_str).filter(|h| !h.is_empty()).unwrap_or("ask for less with page()");
+                let show = |key: &str| cut.get(key).map(Value::to_string).unwrap_or_else(|| "?".into());
+                return Err(Error::new(
+                    ErrorCode::Truncated,
+                    format!("{} of {} rows (mcp.maxRows of the gateway): {hint}", show("returned"), show("total")),
+                )
+                .on(transport));
+            }
+        }
+    }
+    Ok(value)
 }
 
 // ------------------------------------------------------------------------------------------------- Streamable HTTP
@@ -241,19 +266,7 @@ impl StreamableHttp {
         if !is_request {
             return Ok(None);
         }
-        if stream {
-            // the last data of the stream is the answer
-            let mut last = String::new();
-            for line in payload.replace("\r\n", "\n").lines() {
-                if let Some(data) = line.strip_prefix("data:") {
-                    let data = data.trim();
-                    if !data.is_empty() {
-                        last = data.to_string();
-                    }
-                }
-            }
-            payload = last;
-        }
+        payload = streamed_answer(payload, stream);
         if payload.trim().is_empty() {
             return Err(Error::gateway(
                 transport,

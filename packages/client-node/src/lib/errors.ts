@@ -101,6 +101,8 @@ export const gatewayError = (
 		status?: number, errorName?: string, dbCode?: unknown, message: string, suggestions?: { name: string, didYouMean: string[] }[],
 		/** the body (or data) of the error: its category, entity and action */
 		fault?: { category?: unknown, entity?: unknown, action?: unknown }
+		/** what the gateway adds to the error (the version and the text of a file that changed, …) */
+		details?: unknown
 	}
 ): GatewayError => {
 	const dbCode = answer.dbCode === undefined || answer.dbCode === null ? undefined : String(answer.dbCode)
@@ -116,6 +118,7 @@ export const gatewayError = (
 		action: text(answer.fault?.action),
 		message: answer.message,
 		suggestions: Array.isArray(answer.suggestions) ? answer.suggestions : undefined,
+		details: answer.details ?? undefined,
 		transport
 	})
 }

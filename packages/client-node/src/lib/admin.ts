@@ -10,8 +10,13 @@
  * const job = await admin.waitJob('lab', (await admin.run('lab', 'push', { previewId: preview.previewId })).id)
  * await admin.logout()
  * ```
+ *
+ * With `{ transport: 'mcp' }` its methods go through the tools of the MCP of management (`POST {basePath}/admin/mcp`)
+ * and answer what they answer over REST; the sessions (login, logout, …) stay on REST, `request` is not on MCP, and the
+ * tools that write are there only when the gateway has `mcp.adminWrites: true`.
  */
-import { GatewayError, errorCode } from './errors'
+import { GatewayError, GatewayErrorInfo, TransportName, errorCode } from './errors'
+import { rpcBody, rpcError, ToolResult, toolValue } from './transports/mcp'
 
 /** The header of a session of management */
 export const SESSION_HEADER = 'X-Data-Gateway-Session'
@@ -37,7 +42,21 @@ export interface Login {
 	idleTimeoutMs: number
 }
 
+/** How the admin client reaches management: its REST API (by default) or its MCP (the tools of /admin/mcp) */
+export type AdminTransport = 'rest' | 'mcp'
+
+/** A tool of the MCP of management, as tools/list gives it */
+export interface AdminTool {
+	name: string
+	title?: string
+	description?: string
+	inputSchema: { type: 'object', properties?: Record<string, unknown>, required?: string[] }
+	annotations?: Record<string, unknown>
+}
+
 export interface AdminOptions {
+	/** 'rest' (by default) or 'mcp': the methods that have a tool go through the MCP of management */
+	transport?: AdminTransport
 	/** a session already open (its token) */
 	session?: string
 	/** ms each request may take; 30 000 by default */
@@ -121,19 +140,30 @@ export interface Built {
 
 const workspace = (schema: string): string => schema === '' ? '/admin/workspaces/~' : `/admin/workspaces/${encodeURIComponent(schema)}`
 
+/** the answer of a tool missing because the gateway doesn't offer the tools that write */
+const WRITES_OFF = /mcp\.adminWrites/
+
 export class AdminClient {
 	private session?: string
 	private readonly timeoutMs: number
 	private readonly headers: Record<string, string>
+	private readonly mcp: boolean
+	private next = 1
 
 	constructor (private readonly base: string, options: AdminOptions = {}) {
 		this.session = options.session
 		this.timeoutMs = options.timeoutMs ?? 30000
 		this.headers = options.headers ?? {}
+		this.mcp = options.transport === 'mcp'
 	}
 
 	/** the token of the session open, if any */
 	public get token (): string | undefined { return this.session }
+
+	/** how its methods reach management: 'rest' or 'mcp' */
+	public get transport (): AdminTransport { return this.mcp ? 'mcp' : 'rest' }
+
+	private get transportName (): TransportName { return this.mcp ? 'mcp+http' : 'http' }
 
 	// ─── sessions ──────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -158,51 +188,88 @@ export class AdminClient {
 	}
 
 	/** who the session is: its roles of the administration and, by schema, its roles, stages and actions */
-	public me (): Promise<any> { return this.call('me', 'GET', '/admin/me') }
+	public me (): Promise<any> { return this.via('me', 'admin_me', {}, () => this.call('me', 'GET', '/admin/me')) }
 
-	/** another route of /admin */
-	public request<T = any> (method: string, path: string, body?: unknown): Promise<T> { return this.call(`${method} ${path}`, method, path, body) }
+	/** another route of /admin (REST: not on mcp, where callTool calls any tool) */
+	public request<T = any> (method: string, path: string, body?: unknown): Promise<T> {
+		if (this.mcp) return Promise.reject(this.notOnMcp('request'))
+		return this.call(`${method} ${path}`, method, path, body)
+	}
+
+	// ─── the MCP of management (on both transports) ────────────────────────────────────────────────────────────────
+
+	/** the tools of the MCP of management (those that write only with mcp.adminWrites) */
+	public async tools (): Promise<AdminTool[]> {
+		const result = await this.rpc<{ tools?: AdminTool[] }>('tools', 'tools/list', {})
+		return result?.tools ?? []
+	}
+
+	/** calls a tool of the MCP of management by its name: its value, or a GatewayError */
+	public callTool<T = any> (name: string, args: Record<string, unknown> = {}): Promise<T> { return this.tool<T>(name, name, args) }
 
 	// ─── workspaces and their lambdaORM.yaml ───────────────────────────────────────────────────────────────────────
 
-	public workspaces (): Promise<any[]> { return this.call('workspaces', 'GET', '/admin/workspaces') }
-	public createWorkspace (w: NewWorkspace): Promise<Created> { return this.call('createWorkspace', 'POST', '/admin/workspaces', w) }
-	public async removeWorkspace (schema: string, confirm: string): Promise<string> {
-		return (await this.call<{ trash: string }>('removeWorkspace', 'DELETE', `${workspace(schema)}?confirm=${encodeURIComponent(confirm)}`)).trash
+	public workspaces (): Promise<any[]> { return this.via('workspaces', 'admin_workspaces', {}, () => this.call('workspaces', 'GET', '/admin/workspaces')) }
+	public createWorkspace (w: NewWorkspace): Promise<Created> {
+		return this.via('createWorkspace', 'admin_workspace_create', { ...w }, () => this.call('createWorkspace', 'POST', '/admin/workspaces', w))
 	}
 
-	public readSchema (schema: string): Promise<SchemaFile> { return this.call('readSchema', 'GET', `${workspace(schema)}/schema`) }
+	public async removeWorkspace (schema: string, confirm: string): Promise<string> {
+		return (await this.via<{ trash: string }>('removeWorkspace', 'admin_workspace_remove', { schema, confirm },
+			() => this.call('removeWorkspace', 'DELETE', `${workspace(schema)}?confirm=${encodeURIComponent(confirm)}`))).trash
+	}
+
+	public readSchema (schema: string): Promise<SchemaFile> {
+		return this.via('readSchema', 'admin_schema_get', { schema }, () => this.call('readSchema', 'GET', `${workspace(schema)}/schema`))
+	}
+
 	/** writes the lambdaORM.yaml if it is still the version read; a 412 brings in details the version and the text there */
 	public async writeSchema (schema: string, text: string, ifVersion: string): Promise<string> {
-		return (await this.call<{ version: string }>('writeSchema', 'PUT', `${workspace(schema)}/schema`, { text, version: ifVersion })).version
+		return (await this.via<{ version: string }>('writeSchema', 'admin_schema_put', { schema, text, version: ifVersion },
+			() => this.call('writeSchema', 'PUT', `${workspace(schema)}/schema`, { text, version: ifVersion }))).version
 	}
 
-	public validate (text: string): Promise<any> { return this.call('validate', 'POST', '/admin/validate', { text }) }
-	public patchSchema (schema: string, patch: Patch): Promise<any> { return this.call('patchSchema', 'PATCH', `${workspace(schema)}/schema`, patch) }
-	public references (schema: string, at: string[]): Promise<any> { return this.call('references', 'POST', `${workspace(schema)}/references`, { at }) }
-	public variables (schema: string): Promise<any> { return this.call('variables', 'GET', `${workspace(schema)}/variables`) }
+	public validate (text: string): Promise<any> { return this.via('validate', 'admin_validate', { text }, () => this.call('validate', 'POST', '/admin/validate', { text })) }
+	public patchSchema (schema: string, patch: Patch): Promise<any> {
+		return this.via('patchSchema', 'admin_schema_patch', { schema, ...patch }, () => this.call('patchSchema', 'PATCH', `${workspace(schema)}/schema`, patch))
+	}
+
+	public references (schema: string, at: string[]): Promise<any> {
+		return this.via('references', 'admin_references', { schema, at }, () => this.call('references', 'POST', `${workspace(schema)}/references`, { at }))
+	}
+
+	public variables (schema: string): Promise<any> {
+		return this.via('variables', 'admin_variables', { schema }, () => this.call('variables', 'GET', `${workspace(schema)}/variables`))
+	}
+
 	public setVariables (schema: string, set: Record<string, string> = {}, remove: string[] = []): Promise<any> {
-		return this.call('setVariables', 'PUT', `${workspace(schema)}/variables`, { set, remove })
+		return this.via('setVariables', 'admin_variables_set', { schema, set, remove }, () => this.call('setVariables', 'PUT', `${workspace(schema)}/variables`, { set, remove }))
 	}
 
 	// ─── the commands of λORM on a stage, as jobs ──────────────────────────────────────────────────────────────────
 
 	/** the stages, what this session may run and the job running */
-	public commands (schema: string): Promise<any> { return this.call('commands', 'GET', `${workspace(schema)}/commands`) }
+	public commands (schema: string): Promise<any> {
+		return this.via('commands', 'admin_commands', { schema }, () => this.call('commands', 'GET', `${workspace(schema)}/commands`))
+	}
 
 	/** what push, drop, import, migrate, seed, pull, introspect or incorporate would do, and the id to run exactly that */
 	public preview (schema: string, command: string, request: CommandRequest = {}): Promise<Preview> {
-		return this.call('preview', 'POST', `${workspace(schema)}/commands/${encodeURIComponent(command)}/preview`, request)
+		return this.via('preview', 'admin_command_preview', { ...request, schema, command },
+			() => this.call('preview', 'POST', `${workspace(schema)}/commands/${encodeURIComponent(command)}/preview`, request))
 	}
 
 	/** starts a command: the job started (version answers at once: its result is the answer) */
 	public async run (schema: string, command: string, request: RunRequest = {}): Promise<Job> {
-		const answer = await this.call<any>('run', 'POST', `${workspace(schema)}/commands/${encodeURIComponent(command)}`, request)
+		const answer = await this.via<any>('run', 'admin_command_run', { ...request, schema, command },
+			() => this.call('run', 'POST', `${workspace(schema)}/commands/${encodeURIComponent(command)}`, request))
 		return answer?.id ? answer : { id: '', schema, command, status: 'done', credential: '', startedAt: '', result: answer }
 	}
 
-	public jobs (schema: string): Promise<Job[]> { return this.call('jobs', 'GET', `${workspace(schema)}/jobs`) }
-	public job (schema: string, id: string): Promise<Job> { return this.call('job', 'GET', `${workspace(schema)}/jobs/${encodeURIComponent(id)}`) }
+	public jobs (schema: string): Promise<Job[]> { return this.via('jobs', 'admin_jobs', { schema }, () => this.call('jobs', 'GET', `${workspace(schema)}/jobs`)) }
+	public job (schema: string, id: string): Promise<Job> {
+		return this.via('job', 'admin_job', { schema, id }, () => this.call('job', 'GET', `${workspace(schema)}/jobs/${encodeURIComponent(id)}`))
+	}
 
 	/** asks for a job until it finishes, every intervalMs (500 by default) */
 	public async waitJob (schema: string, id: string, intervalMs = 500): Promise<Job> {
@@ -226,22 +293,106 @@ export class AdminClient {
 		let job = await this.run(schema, command, run)
 		if (job.status === 'running') job = await this.waitJob(schema, job.id)
 		if (job.status === 'failed') {
-			throw new GatewayError({ code: errorCode(job.error?.status), errorName: job.error?.name, status: job.error?.status, message: job.error?.message ?? `${command} failed`, transport: 'http', operation: command, details: { job: job.id } })
+			throw new GatewayError({ code: errorCode(job.error?.status), errorName: job.error?.name, status: job.error?.status, message: job.error?.message ?? `${command} failed`, transport: this.transportName, operation: command, details: { job: job.id } })
 		}
 		return job
 	}
 
 	// ─── the code of a schema, and what its databases have ─────────────────────────────────────────────────────────
 
-	public build (schema: string, request: BuildRequest = {}): Promise<Built> { return this.call('build', 'POST', `${workspace(schema)}/build`, request) }
+	public async build (schema: string, request: BuildRequest = {}): Promise<Built> {
+		if (!this.mcp) return this.call('build', 'POST', `${workspace(schema)}/build`, request)
+		// the tool always gives the text of the files: without content they go as over REST, without it
+		const { content, ...asked } = request
+		const built = await this.tool<Built>('build', 'admin_build', { ...asked, schema })
+		if (!content && Array.isArray(built?.files)) built.files = built.files.map(file => { const rest = { ...file }; delete rest.content; return rest })
+		return built
+	}
 
 	/** what λORM reads of the databases of a source (none: every source of the stage) in a stage (none: the first) */
 	public structure (schema: string, source?: string, stage?: string): Promise<any> {
 		const route = source ? `${workspace(schema)}/sources/${encodeURIComponent(source)}/structure` : `${workspace(schema)}/structure`
-		return this.call('structure', 'GET', stage ? `${route}?stage=${encodeURIComponent(stage)}` : route)
+		return this.via('structure', 'admin_structure', { schema, source, stage }, () => this.call('structure', 'GET', stage ? `${route}?stage=${encodeURIComponent(stage)}` : route))
 	}
 
 	// ─── the request ───────────────────────────────────────────────────────────────────────────────────────────────
+
+	/** over MCP the tool with its arguments, over REST the route */
+	private via<T> (operation: string, tool: string, args: Record<string, unknown>, rest: () => Promise<T>): Promise<T> {
+		return this.mcp ? this.tool<T>(operation, tool, args) : rest()
+	}
+
+	private notOnMcp (operation: string): GatewayError {
+		return new GatewayError({ code: 'unsupported', message: `${operation} is not available on mcp: the MCP of management has no tool for it`, transport: 'mcp+http', operation })
+	}
+
+	private async tool<T> (operation: string, name: string, args: Record<string, unknown>): Promise<T> {
+		const result = await this.rpc<ToolResult>(operation, 'tools/call', { name, arguments: JSON.parse(JSON.stringify(args)) })
+		try {
+			return toolValue('mcp+http', result, true) as T
+		} catch (error) {
+			throw error instanceof GatewayError ? this.named(error, operation) : error
+		}
+	}
+
+	/** a GatewayError of a tool with the operation of the client (and a 501 unsupported, as over REST) */
+	private named (error: GatewayError, operation: string): GatewayError {
+		const info: GatewayErrorInfo = { ...error, message: error.message, operation }
+		if (error.status === 501) info.code = 'unsupported'
+		return new GatewayError(info)
+	}
+
+	/** one JSON-RPC request to the MCP of management (stateless: no initialize needed) */
+	private async rpc<T> (operation: string, method: string, params: unknown): Promise<T> {
+		const path = '/admin/mcp'
+		const transport: TransportName = 'mcp+http'
+		const headers: Record<string, string> = { ...this.headers, 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream' }
+		if (this.session) headers[SESSION_HEADER] = this.session
+		let response: Response
+		try {
+			response = await fetch(this.base + path, { method: 'POST', headers, body: JSON.stringify({ jsonrpc: '2.0', id: this.next++, method, params }), signal: AbortSignal.timeout(this.timeoutMs) })
+		} catch (error: any) {
+			const timeout = error?.name === 'TimeoutError'
+			throw new GatewayError({ code: timeout ? 'timeout' : 'transport', message: `POST ${this.base}${path}: ${error?.message ?? error}`, transport, operation })
+		}
+		const text = await response.text()
+		let message: any
+		try { message = JSON.parse(rpcBody(text, response.headers.get('content-type') ?? '') ?? '') } catch { /* not JSON-RPC */ }
+		if (message?.jsonrpc !== '2.0') {
+			// rejected before the MCP server (no session, a credential that is not valid): an error as over REST
+			if (!response.ok) throw this.httpError(response, text, operation, transport)
+			throw new GatewayError({ code: 'transport', message: `POST ${path} answered something that is not JSON-RPC`, transport, operation })
+		}
+		if (message.error) {
+			const error = message.error as { code: number, message: string }
+			if (/^unknown tool/.test(error.message)) {
+				const writesOff = WRITES_OFF.test(error.message)
+				throw new GatewayError({
+					code: writesOff ? 'forbidden' : 'not_found',
+					errorName: 'McpError',
+					message: writesOff ? `${error.message}: the gateway offers the tools that write only with mcp.adminWrites: true` : error.message,
+					transport,
+					operation
+				})
+			}
+			throw this.named(rpcError(transport, error), operation)
+		}
+		return message.result as T
+	}
+
+	private httpError (response: Response, text: string, operation: string, transport: TransportName): GatewayError {
+		let payload: { error?: string, message?: string, details?: unknown } = {}
+		try { payload = JSON.parse(text) } catch { /* a text */ }
+		return new GatewayError({
+			code: response.status === 501 ? 'unsupported' : errorCode(response.status),
+			errorName: payload.error,
+			status: response.status,
+			message: payload.message || text.trim() || response.statusText,
+			details: payload.details,
+			transport,
+			operation
+		})
+	}
 
 	private async call<T = any> (operation: string, method: string, path: string, body?: unknown, credential?: Credential): Promise<T> {
 		const headers: Record<string, string> = { ...this.headers, Accept: 'application/json' }
@@ -262,17 +413,7 @@ export class AdminClient {
 				throw new GatewayError({ code: 'transport', message: `${method} ${path} answered something that is not JSON`, transport: 'http', operation })
 			}
 		}
-		let payload: { error?: string, message?: string, details?: unknown } = {}
-		try { payload = JSON.parse(text) } catch { /* a text */ }
-		throw new GatewayError({
-			code: response.status === 501 ? 'unsupported' : errorCode(response.status),
-			errorName: payload.error,
-			status: response.status,
-			message: payload.message || text.trim() || response.statusText,
-			details: payload.details,
-			transport: 'http',
-			operation
-		})
+		throw this.httpError(response, text, operation, 'http')
 	}
 }
 
