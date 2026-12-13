@@ -219,11 +219,11 @@ describe('Workspace', () => {
 
 		// a property: the entity with the property under it, without opening it
 		fireEvent.change(filter, { target: { value: 'customerid' } })
-		expect(from('Orders', 2)).toEqual(['Orders', 'customerIdstring'])
+		expect(from('Orders', 2)).toEqual(['Orders', 'FKstringcustomerId'])
 		expect(labels()).not.toContain('Customers')
 
 		fireEvent.change(filter, { target: { value: 'Orders.cust' } })
-		expect(from('Orders', 3)).toEqual(['Orders', 'customerIdstring', 'customer→ Customers · N — 1'])
+		expect(from('Orders', 3)).toEqual(['Orders', 'FKstringcustomerId', 'customer→ Customers · N — 1'])
 
 		fireEvent.change(filter, { target: { value: 'zzz' } })
 		expect(labels()).toContain('Nada coincide')

@@ -1,5 +1,5 @@
 import React from 'react'
-import { Braces, Calendar, CaseSensitive, Hash, KeyRound, List, LucideIcon, ToggleLeft } from 'lucide-react'
+import { Braces, Calendar, CaseSensitive, Hash, KeyRound, List, LucideIcon, SquareFunction, ToggleLeft } from 'lucide-react'
 import { TypeKind } from '../domain/typeKind'
 
 const GLYPHS: Record<TypeKind, LucideIcon> = {
@@ -9,7 +9,8 @@ const GLYPHS: Record<TypeKind, LucideIcon> = {
 	date: Calendar,
 	json: Braces,
 	enum: List,
-	key: KeyRound
+	key: KeyRound,
+	expression: SquareFunction
 }
 
 export interface TypeIconProps {

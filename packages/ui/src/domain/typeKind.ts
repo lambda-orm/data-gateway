@@ -1,5 +1,6 @@
 /** What kind of value a property holds, for the icon of its type (a diagram shows the icon, its whole type on hover) */
-export type TypeKind = 'string' | 'number' | 'boolean' | 'date' | 'json' | 'enum' | 'key'
+/** expression: a column of the query wizard, an expression of its own (not a property) */
+export type TypeKind = 'string' | 'number' | 'boolean' | 'date' | 'json' | 'enum' | 'key' | 'expression'
 
 export const TYPE_KINDS: TypeKind[] = ['string', 'number', 'boolean', 'date', 'json', 'enum', 'key']
 
@@ -16,6 +17,7 @@ export const typeKind = (type: string | undefined, of: { enum?: string | boolean
 	if (of.key) return 'key'
 	if (of.enum) return 'enum'
 	const raw = (type ?? 'string').trim().toLowerCase()
+	if (raw === 'expression') return 'expression'
 	if (raw.endsWith('[]')) return 'json'
 	const name = raw.replace(/\(.*$/, '').trim()
 	if (name === 'boolean' || name === 'bool' || name === 'bit') return 'boolean'
