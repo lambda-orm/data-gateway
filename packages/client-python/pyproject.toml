@@ -1,0 +1,36 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "lambdaorm-data-gateway-client"
+version = "0.1.0"
+description = "Python client of the λORM Data Gateway: one API over REST, WebSocket and MCP"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.10"
+authors = [{ name = "Flavio Lionel Rita" }]
+keywords = ["lambdaorm", "orm", "data-gateway", "mcp", "websocket", "rest"]
+classifiers = [
+	"Programming Language :: Python :: 3",
+	"Programming Language :: Python :: 3 :: Only",
+	"Operating System :: OS Independent",
+	"Topic :: Database",
+	"Typing :: Typed",
+]
+dependencies = ["websockets>=12"]
+
+[project.optional-dependencies]
+dev = ["build"]
+
+[project.urls]
+Homepage = "https://lambda-orm.github.io/wiki/data-gateway/"
+Repository = "https://github.com/lambda-orm/data-gateway"
+Source = "https://github.com/lambda-orm/data-gateway/tree/main/packages/client-python"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/lambdaorm_gateway"]
+
+[tool.hatch.build.targets.sdist]
+include = ["src/lambdaorm_gateway", "tests", "README.md", "CHANGELOG.md", "LICENSE"]

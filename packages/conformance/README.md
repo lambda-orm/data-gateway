@@ -6,8 +6,9 @@ WebSocket or by MCP. The plan of the clients: [`docs/DATA_GATEWAY_CLIENTS_PLAN.m
 
 Not published: the clients of this repository run it from here: Node (`packages/client-node`, `npx tsx
 conformance/run.ts`), Go (`packages/client-go`, `go run ./conformance`), Rust (`packages/client-rust`, `cargo run
---example conformance`), C# (`packages/client-csharp`, `scripts/dotnet.sh run --project conformance`) and Java
-(`packages/client-java`, `scripts/mvn.sh test-compile exec:java@conformance`) and the CLI (`packages/cli`, `go run
+--example conformance`), C# (`packages/client-csharp`, `scripts/dotnet.sh run --project conformance`), Java
+(`packages/client-java`, `scripts/mvn.sh test-compile exec:java@conformance`), Python (`packages/client-python`,
+`scripts/python.sh conformance/run.py`) and the CLI (`packages/cli`, `go run
 ./conformance`: each operation as its command of `dgw`).
 
 ## Run it

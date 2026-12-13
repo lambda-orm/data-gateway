@@ -6,7 +6,7 @@
 #   scripts/ci-local.sh lab               the ilusor-cloud lab (lab/ilusor) on its Postgres and FerretDB in
 #                                         Docker (lab-ilusor.yml)
 #   scripts/ci-local.sh clients [<image>] the conformance suite (packages/conformance) on its five transports, with the
-#                                         reference runner and the clients (Node, Go, Rust, C#, Java), against the
+#                                         reference runner and the clients (Node, Go, Rust, C#, Java, Python), against the
 #                                         gateway from source, or against <image> (e.g. flaviorita/data-gateway-node:8.3.0).
 #                                         C# and Java run in Docker when dotnet or mvn is not installed
 #   scripts/ci-local.sh oidc              the tokens of a real Keycloak (packages/conformance/oidc) on the five
@@ -106,6 +106,8 @@ clients () {
 	(cd "$ROOT/packages/client-csharp" && scripts/dotnet.sh run --project conformance)
 	step 'Conformance suite: the Java client (Maven io.github.lambda-orm:data-gateway-client)'
 	(cd "$ROOT/packages/client-java" && scripts/mvn.sh test-compile org.codehaus.mojo:exec-maven-plugin:3.5.0:java@conformance)
+	step 'Conformance suite: the Python client (PyPI lambdaorm-data-gateway-client)'
+	(cd "$ROOT/packages/client-python" && scripts/python.sh conformance/run.py)
 	step 'Conformance suite: the CLI (dgw, github.com/lambda-orm/data-gateway/packages/cli)'
 	(cd "$ROOT/packages/cli" && go run ./conformance)
 	ok 'conformance suite passed'
