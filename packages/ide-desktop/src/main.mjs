@@ -174,6 +174,23 @@ app.whenReady().then(async () => {
 		if (chosen.canceled || !chosen.filePath) return undefined
 		return { id: saves.open(chosen.filePath, !!gzip), path: chosen.filePath, name: path.basename(chosen.filePath) }
 	})
+	// a save in several files: a folder chosen once (the page knows it by its id), each file in it by its name alone
+	const folders = new Map()
+	ipcMain.handle('ide:save-folder', async event => {
+		const win = BrowserWindow.fromWebContents(event.sender)
+		const options = { defaultPath: app.getPath('downloads'), properties: ['openDirectory', 'createDirectory'] }
+		const chosen = win ? await dialog.showOpenDialog(win, options) : await dialog.showOpenDialog(options)
+		if (chosen.canceled || !chosen.filePaths[0]) return undefined
+		const id = crypto.randomUUID()
+		folders.set(id, chosen.filePaths[0])
+		return { id, path: chosen.filePaths[0], name: path.basename(chosen.filePaths[0]) }
+	})
+	ipcMain.handle('ide:save-open-in', (_event, folder, name, gzip) => {
+		const dir = folders.get(String(folder))
+		if (!dir) throw new Error('no such folder chosen')
+		const file = path.join(dir, path.basename(String(name)))
+		return { id: saves.open(file, !!gzip), path: file, name: path.basename(file) }
+	})
 	ipcMain.handle('ide:save-write', (_event, id, text) => saves.write(id, text))
 	ipcMain.handle('ide:save-close', (_event, id) => saves.close(id))
 	ipcMain.handle('ide:save-abort', (_event, id) => saves.abort(id))

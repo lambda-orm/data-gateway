@@ -1,11 +1,14 @@
-import { FileSink, FileSinkPort } from '../application/ports'
+import { FileFolder, FileSink, FileSinkPort } from '../application/ports'
 
 /** what the browser lends: the File System Access API where there is (Chrome, Edge, Electron), else a download */
 interface Browser {
-	showSaveFilePicker?: (options: unknown) => Promise<{ name: string, createWritable: () => Promise<WritableFile> }>
+	showSaveFilePicker?: (options: unknown) => Promise<FileHandle>
+	showDirectoryPicker?: (options: unknown) => Promise<{ name: string, getFileHandle: (name: string, options: { create: boolean }) => Promise<FileHandle> }>
 	document?: Document
 	URL?: typeof URL
 }
+
+interface FileHandle { name: string, createWritable: () => Promise<WritableFile> }
 
 /** the writable of a file handle (FileSystemWritableFileStream): close() writes it, abort() leaves the file as it was */
 interface WritableFile extends WritableStream<Uint8Array> {
@@ -39,6 +42,13 @@ const gzipped = (name: string, file: WritableFile): FileSink => {
 			await piped.catch(() => undefined)
 		}
 	}
+}
+
+/** a file handle written as it comes (gzipped when asked) */
+const writing = async (handle: FileHandle, gzip: boolean): Promise<FileSink> => {
+	const file = await handle.createWritable()
+	if (gzip) return gzipped(handle.name, file)
+	return { name: handle.name, write: text => file.write(text), close: () => file.close(), abort: () => file.abort() }
 }
 
 /** a download at the end: the text kept in memory (a browser without the File System Access API) */
@@ -84,8 +94,29 @@ export class BrowserFileSinks implements FileSinkPort {
 			if (error?.name === 'AbortError') return undefined
 			throw error
 		}
-		const file = await handle.createWritable()
-		if (gzip) return gzipped(handle.name, file)
-		return { name: handle.name, write: text => file.write(text), close: () => file.close(), abort: () => file.abort() }
+		return writing(handle, gzip)
+	}
+
+	/**
+	 * The files of a save in several: a folder chosen once where the browser lets choose one (Chrome, Edge), each file
+	 * written in it as it comes; else each one downloaded when it ends (the browser may ask once whether the page can
+	 * download several files). undefined with the File System Access API but no folders: each file asks where.
+	 */
+	public get openFolder (): FileSinkPort['openFolder'] {
+		if (!this.direct) return async gzip => ({ create: async name => downloaded(name, gzip, this.browser) })
+		if (typeof this.browser.showDirectoryPicker !== 'function') return undefined
+		return gzip => this.folder(gzip)
+	}
+
+	private async folder (gzip: boolean): Promise<FileFolder | undefined> {
+		let directory
+		try {
+			directory = await this.browser.showDirectoryPicker!({ mode: 'readwrite', id: 'lambdaorm-save' })
+		} catch (error: any) {
+			if (error?.name === 'AbortError') return undefined
+			throw error
+		}
+		const folder = directory
+		return { name: folder.name, create: async name => writing(await folder.getFileHandle(name, { create: true }), gzip) }
 	}
 }

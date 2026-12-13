@@ -1850,7 +1850,7 @@ dependencies = [
 
 [[package]]
 name = "lambdaorm-data-gateway"
-version = "9.6.0"
+version = "9.7.0"
 dependencies = [
  "axum",
  "base64 0.22.1",
@@ -1863,6 +1863,7 @@ dependencies = [
  "lambdaorm-base",
  "lambdaorm-cli",
  "mimalloc",
+ "mongodb",
  "reqwest",
  "ring",
  "saphyr-parser",

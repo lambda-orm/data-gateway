@@ -10,6 +10,7 @@ import { explorerMessagesOf } from '../domain/explorerI18n'
 import { Locale, messagesOf } from '../domain/i18n'
 import { toYaml } from '../domain/results'
 import { DiagramDetail, SavedDiagram, SavedItem, SavedQuery, SavedQueryContent, folderPaths, toExport } from '../domain/savedItems'
+import { HiddenFields, hiddenFieldsIn } from '../domain/diagramFields'
 import { HeadersProvider, RestQueryApi } from '../infrastructure/restQueryApi'
 import { IndexedDbWorkspaceStore } from '../infrastructure/workspaceStores'
 import { CodeEditor } from './CodeEditor'
@@ -29,7 +30,7 @@ import { QueryWizard } from './QueryWizard'
 import { MappingView } from './MappingView'
 import { StageDiagram, StageView } from './StageDiagram'
 import { SourceView, SourceViewState } from './SourceView'
-import { queryOf, WizardReading, WizardState, wizardFromQuery } from '../domain/queryWizard'
+import { queryOf, WizardReading, WizardState, wizardFromQuery, wizardOf } from '../domain/queryWizard'
 import { wizardMessagesOf } from '../domain/wizardI18n'
 import { fromYaml } from '../domain/results'
 import { problemsOfElement, schemaProblemsOf } from '../domain/schemaProblems'
@@ -129,7 +130,7 @@ const revisionOf = (schemas: SchemaInfo[]): string => schemas.map(s => `${s.path
 
 type TabKind = 'query' | 'domain' | 'entity' | 'diagram' | 'schemaFile' | 'projectFile' | 'appElement' | 'schema' | 'element' | 'file' | 'page' | 'stageDiagram' | 'panel' | 'mapping' | 'wizard'
 
-interface DiagramDraft { entities: string[], positions?: Record<string, { x: number, y: number }>, bends?: Record<string, number>, compact: boolean, detail?: DiagramDetail, relationNames: boolean }
+interface DiagramDraft { entities: string[], positions?: Record<string, { x: number, y: number }>, bends?: Record<string, number>, compact: boolean, detail?: DiagramDetail, relationNames: boolean, hiddenFields?: HiddenFields }
 
 interface Tab {
 	id: number
@@ -180,9 +181,10 @@ const viewKey = (v: StageView | undefined) => ({ orientation: v?.orientation ?? 
 
 const SAME = (a: SavedQueryContent, b: SavedQueryContent) => a.mode === b.mode && a.query === b.query && a.script === b.script && a.data === b.data && a.options === b.options
 const contentOf = (q: SavedQuery): SavedQueryContent => ({ mode: q.mode, query: q.query, script: q.script, data: q.data, options: q.options })
-const draftOf = (d: SavedDiagram): DiagramDraft => ({ entities: d.entities, positions: d.positions, bends: d.bends, compact: d.compact ?? false, detail: d.detail ?? (d.compact ? 'name' : 'all'), relationNames: d.relationNames ?? false })
+const draftOf = (d: SavedDiagram): DiagramDraft => ({ entities: d.entities, positions: d.positions, bends: d.bends, compact: d.compact ?? false, detail: d.detail ?? (d.compact ? 'name' : 'all'), relationNames: d.relationNames ?? false, hiddenFields: d.hiddenFields })
 const sameDraft = (a: DiagramDraft, b: DiagramDraft) => a.compact === b.compact && (a.detail ?? 'all') === (b.detail ?? 'all') && a.relationNames === b.relationNames && a.entities.join('\n') === b.entities.join('\n') &&
-	JSON.stringify(a.positions ?? null) === JSON.stringify(b.positions ?? null) && JSON.stringify(a.bends ?? null) === JSON.stringify(b.bends ?? null)
+	JSON.stringify(a.positions ?? null) === JSON.stringify(b.positions ?? null) && JSON.stringify(a.bends ?? null) === JSON.stringify(b.bends ?? null) &&
+	JSON.stringify(a.hiddenFields ?? null) === JSON.stringify(b.hiddenFields ?? null)
 
 /**
  * The domain of a schema, read only, in two tabs: Config (its YAML, the editor down to the bottom of the window) and
@@ -601,7 +603,8 @@ export const Workspace: React.FC<WorkspaceProps> = ({ store, workspaceKey, maxTa
 			for (const id of tabsNow.current.map(tab => tab.id)) contents.current.delete(id)
 			const back = kept.tabs
 				.filter(tab => (tab.kind !== 'page' || !!pages?.[tab.page ?? '']) && known((tab as any).connection))
-				.map((tab, i) => ({ ...tab, id: base + i }) as Tab)
+				// a wizard kept in the shape before (one filter and one order, of the root) is read as the same query
+				.map((tab, i) => ({ ...tab, ...((tab as any).wizard !== undefined ? { wizard: wizardOf((tab as any).wizard) } : {}), id: base + i }) as Tab)
 			setTabs(back)
 			setActive(back[kept.active]?.id ?? back[0]?.id ?? -1)
 			setNext(base + back.length)
@@ -844,7 +847,8 @@ export const Workspace: React.FC<WorkspaceProps> = ({ store, workspaceKey, maxTa
 		if (!draft || draft.entities.filter(e => !out.has(e)).length < 1) return
 		const positions = draft.positions ? Object.fromEntries(Object.entries(draft.positions).filter(([name]) => !out.has(name))) : undefined
 		const bends = draft.bends ? Object.fromEntries(Object.entries(draft.bends).filter(([id]) => !id.split(/[>=:]/).some(part => out.has(part.split('.')[0])))) : undefined
-		setDraft(tab.id, { entities: draft.entities.filter(e => !out.has(e)), positions, bends: bends && Object.keys(bends).length ? bends : undefined })
+		const entities = draft.entities.filter(e => !out.has(e))
+		setDraft(tab.id, { entities, positions, bends: bends && Object.keys(bends).length ? bends : undefined, hiddenFields: hiddenFieldsIn(draft.hiddenFields, entities) })
 	}
 	const setDraft = (id: number, patch: Partial<DiagramDraft>) => setTabs(t => t.map(tab => tab.id === id && tab.draft ? { ...tab, draft: { ...tab.draft, ...patch } } : tab))
 
@@ -863,7 +867,7 @@ export const Workspace: React.FC<WorkspaceProps> = ({ store, workspaceKey, maxTa
 		}
 		if (tab.kind === 'diagram') {
 			if (saved?.kind !== 'diagram' || !tab.draft) return
-			try { await controller.update(saved.id, { entities: tab.draft.entities, positions: tab.draft.positions, bends: tab.draft.bends, compact: tab.draft.compact, detail: tab.draft.detail, relationNames: tab.draft.relationNames }) } catch (e) { setNotice(problemText(e, x)) }
+			try { await controller.update(saved.id, { entities: tab.draft.entities, positions: tab.draft.positions, bends: tab.draft.bends, compact: tab.draft.compact, detail: tab.draft.detail, relationNames: tab.draft.relationNames, hiddenFields: tab.draft.hiddenFields }) } catch (e) { setNotice(problemText(e, x)) }
 			return
 		}
 		const content = contents.current.get(tab.id)
@@ -1164,14 +1168,15 @@ export const Workspace: React.FC<WorkspaceProps> = ({ store, workspaceKey, maxTa
 											positions={tab.draft.positions} onPositionsChange={positions => setDraft(tab.id, { positions })}
 											bends={tab.draft.bends} onBendsChange={bends => setDraft(tab.id, { bends })}
 											relationNames={tab.draft.relationNames} onRelationNamesChange={relationNames => setDraft(tab.id, { relationNames })}
+											hiddenFields={tab.draft.hiddenFields} onHiddenFieldsChange={hiddenFields => setDraft(tab.id, { hiddenFields })}
 											detail={tab.draft.detail ?? (tab.draft.compact ? 'name' : 'all')} onDetailChange={detail => setDraft(tab.id, { detail, compact: detail === 'name' })}
 											onAddEntities={entities => setDraft(tab.id, { entities: [...new Set([...(tab.draft?.entities ?? []), ...entities])] })}
 											onOpenEntity={(schema, entity) => openEntity(conn, schema, entity)} exportName={saved?.name ?? tab.title}
 											onRemoveEntity={entity => removeFromDiagram(tab, entity)} onRemoveEntities={entities => removeFromDiagram(tab, entities)}
 											toolbar={(
 												<span className="lw-save">
-													<button onClick={() => save(tab)} disabled={!dirty(tab)} title="Ctrl+S">{x.save}</button>
-													<button onClick={() => setChoosingEntities(tab)}>{x.editEntities}</button>
+													<button className="lw-tool" onClick={() => save(tab)} disabled={!dirty(tab)} aria-label={x.save} title={`${x.save} (Ctrl+S)`}><Icons.save size={18} /></button>
+													<button className="lw-tool" onClick={() => setChoosingEntities(tab)} aria-label={x.editEntities} title={x.editEntities}><Icons.entity size={18} /></button>
 													{!dirty(tab) && <span className="lw-muted">{x.saved}</span>}
 												</span>
 											)} />
@@ -1253,7 +1258,7 @@ export const Workspace: React.FC<WorkspaceProps> = ({ store, workspaceKey, maxTa
 					onClose={() => setChoosingEntities(undefined)}
 					onSubmit={async v => {
 						const kept = Object.fromEntries(Object.entries(choosingEntities.draft?.positions ?? {}).filter(([name]) => v.entities.includes(name)))
-						setDraft(choosingEntities.id, { entities: v.entities, positions: Object.keys(kept).length ? kept : undefined })
+						setDraft(choosingEntities.id, { entities: v.entities, positions: Object.keys(kept).length ? kept : undefined, hiddenFields: hiddenFieldsIn(choosingEntities.draft?.hiddenFields, v.entities) })
 					}} />
 			)}
 		</div>

@@ -435,3 +435,43 @@ GET /admin/workspaces/:schema/sources/:source/structure?stage=<T>
 | P15 | ¿Fetch también en el árbol de Importar tablas (marcar columnas que difieren), o solo en el diagrama? | **Decidido:** el stepper muestra los estados por sí mismo: es la misma comparación. |
 | P21 | Tablas de otro schema de la base: ¿dónde se guarda el schema? | **Decidido:** en la conexión del source. Un source no mezcla schemas: otro schema es otro source. |
 | P16 | ¿El IDE de escritorio y el MCP (`admin_source_structure`) se suman ahora o después? | **Decidido:** el escritorio viene solo; el MCP, después. |
+
+## 10. El formulario de conexión y Test
+
+Crear o editar un source ofrece un formulario por dialecto, como el de DBeaver, que escribe la `connection` que λORM
+espera, con un botón **Test**.
+
+- **Modos:** *formulario* (los campos del dialecto), *variable* (`${NOMBRE}`, el valor en el `.env` del schema) y
+  *JSON* (el valor tal cual). Lo que el formulario no conoce queda en **parámetros extra** (JSON) y no se pierde.
+- **Campos** (los que leen los adapters de λORM en Rust): PostgreSQL `host`, `port` (5432), `database`, `user`,
+  `password`, `max`, `connectionTimeoutMillis`, `options`; MySQL y MariaDB `host`, `port` (3306), `database`, `user`,
+  `password`, `connectionLimit`; SqlServer `server`, `options.port` (1433), `options.database`,
+  `authentication.options.userName` y `password`, `options.encrypt`, `options.trustServerCertificate`,
+  `options.connectTimeout`, `max`; Oracle `connectString` armado con host, port (1521) y servicio, `user`, `password`,
+  `poolMax`; MongoDB la `url` armada (host, port 27017, usuario, contraseña, `authSource`, `tls`, `replicaSet`,
+  `mongodb+srv`, otros parámetros) y `database`; SQLjs `file`; Http `url`, `headers`, `timeout`; Grpc `url`, `proto`,
+  `service`, `tls`, `timeout`, `includeDirs`. SSL de PostgreSQL y MySQL: los adapters de Rust no lo leen todavía.
+- **Secretos:** una contraseña escrita en el formulario va al `lambdaORM.yaml`; el formulario lo advierte y ofrece
+  **guardar la conexión en una variable**: escribe el JSON en el `.env` (`PUT …/variables`, `infrastructure.write`) y
+  deja `connection: ${NOMBRE}`. Un campo puede ser también una variable (`password: ${PG_PASSWORD}`).
+- **Test:** con el source guardado y sin editar, prueba el del schema; con lo que se está editando, la conexión sin
+  guardar.
+
+```
+POST /admin/workspaces/:schema/sources/check   { stage?, sources?, timeout? }
+→ { checks: [{ source, ok, ms, error? }] }                           infrastructure.read
+POST /admin/workspaces/:schema/sources/test    { dialect, connection, name?, timeout? }
+→ { ok, ms, dialect, error?, note? }                                 infrastructure.write
+```
+
+- `check` es `check_connections` de λORM con los pools del schema: toma una conexión de cada source (todos los que
+  tienen conexión, los de un stage, o los dados).
+- `test` abre una vez una conexión que no está guardada y la cierra: las variables se resuelven como λORM resuelve
+  las del schema (el entorno de la gateway) y, si no están, del `.env` del schema tal como está ahora, con una nota: la
+  gateway toma el `.env` al arrancar. Después de tomar la conexión le pregunta algo al servidor: `SELECT 1` (Oracle
+  `FROM DUAL`), `ping` de MongoDB (su cliente no conecta hasta usarse), una conexión TCP al host de una API (Http,
+  Grpc). Un archivo de SQLite que no existe no se crea (la nota lo dice). Un error de la conexión (una variable que
+  no está, un texto que no es JSON) es su respuesta (`ok: false`), sin repetir el valor.
+- Seguridad: `test` hace que la gateway abra una conexión adonde se le dice, por eso pide `infrastructure.write` (el
+  permiso de cambiar los sources) y tiene timeout (10 s por defecto, 60 s como máximo). En el MCP de management es
+  `admin_connection_test`, solo con `mcp.adminWrites`; `check` es `admin_sources_check`.

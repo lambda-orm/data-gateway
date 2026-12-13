@@ -28,6 +28,8 @@ const WRITES: &[&str] = &[
     "admin_schema_patch",
     "admin_variables_set",
     "admin_command_run",
+    // it doesn't write, but it opens a connection to where it is told
+    "admin_connection_test",
 ];
 
 struct AdminTool {
@@ -255,6 +257,33 @@ fn tools() -> Vec<AdminTool> {
             annotations: read_only(),
         },
         AdminTool {
+            name: "admin_sources_check",
+            title: "Check the connections",
+            description: "Opens a connection of the sources of a schema (all those with a connection, those of a stage, or the ones given) with the pools it serves with: which opened, in how many ms, and why not (infrastructure.read).",
+            properties: json!({
+                "schema": schema_arg(),
+                "stage": { "type": "string" },
+                "sources": { "type": "array", "items": { "type": "string" } },
+                "timeout": { "type": "integer", "description": "ms (10 000 by default, 60 000 at most)" }
+            }),
+            required: &[],
+            annotations: json!({ "readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": true }),
+        },
+        AdminTool {
+            name: "admin_connection_test",
+            title: "Test a connection",
+            description: "Opens once a connection that is not saved (a dialect and its connection, ${VARIABLES} solved as in the schema) and closes it: { ok, ms, error?, note? } (infrastructure.write).",
+            properties: json!({
+                "schema": schema_arg(),
+                "dialect": { "type": "string", "enum": ["PostgreSQL", "MySQL", "MariaDB", "SqlServer", "Oracle", "MongoDB", "SQLjs", "Http", "Grpc"] },
+                "connection": { "description": "As in the source: an object, or \"${VARIABLE}\" (SQLjs: the path of its file)" },
+                "name": { "type": "string", "description": "The name of the source (for the messages)" },
+                "timeout": { "type": "integer", "description": "ms (10 000 by default, 60 000 at most)" }
+            }),
+            required: &["dialect", "connection"],
+            annotations: json!({ "readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": true }),
+        },
+        AdminTool {
             name: "admin_validate",
             title: "Validate a schema",
             description: "Validates the text of a lambdaORM.yaml without writing it: its errors and warnings.",
@@ -328,6 +357,8 @@ impl AdminMcpServer<'_> {
             "admin_job" => self.commands.job(who, &schema, required("id")?)?,
             "admin_build" => a.build(who, &schema, args).await?.to_json(true),
             "admin_structure" => a.structure(who, &schema, text("source"), text("stage")).await?,
+            "admin_sources_check" => a.check_sources(who, &schema, args).await?,
+            "admin_connection_test" => a.test_connection(who, &schema, args).await?,
             "admin_validate" => a.validate(who, text("text"))?,
             "admin_expressions" => a.expression_language(who)?,
             "admin_expression_check" => a.check_expression(who, args)?,
@@ -401,7 +432,7 @@ mod tests {
     #[test]
     fn every_endpoint_of_management_is_a_tool() {
         let names: Vec<&str> = tools().iter().map(|t| t.name).collect();
-        assert_eq!(names.len(), 22);
+        assert_eq!(names.len(), 24);
         for name in [
             "admin_schema_patch",
             "admin_command_preview",

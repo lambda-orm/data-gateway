@@ -1,5 +1,35 @@
 # Changelog
 
+### 1.14.0 (2026-12-13)
+
+- **The bar of the diagrams, as icons**: Save and Entities are icons with their tooltips; the filters of entities and
+  of properties are in the form of a **Filter** icon, applied by its **Apply** (the icon is marked while one is
+  applied); **show** and the names of the relations are in the form of an **Options** icon (`@lambdaorm/ui`).
+- **The fields of each box**: a box selected in a saved diagram opens a panel on its right to choose the fields it
+  shows; Save keeps that choice with the diagram, by entity (the diagrams saved before show every field).
+- **The type of a field as an icon**: the boxes of the diagrams show an icon of the kind of each type (text, number,
+  boolean, date, json, enum, key), the whole type (`string(80)`) as its tooltip, instead of the type with its length.
+- **The query wizard, table by table**: a click on a box of its diagram opens the form of that table (the entity it
+  starts from or one it includes): its fields with a check (all of them at first) and the label each one has in the
+  result, columns of its own (a label and an expression), its filter and its order; the page, only of the entity it
+  starts from. The boxes show only what each table reads, its filter, order and page. The button **query** of the bar
+  shows the query as it is written. Wizards saved before open as the same query (`@lambdaorm/ui`).
+- **Save to file in several files**: **save to file…** opens a dialog with gzip and **split into several files**, by
+  rows per file or by MB per file (before gzip). The files are named after the entity the query starts from and the
+  date, `Orders_20261213-093005.jsonl`, or `Orders_20261213-093005_1.jsonl`, `_2`… when split. Chrome, Edge and the
+  desktop IDE ask for a folder once and write every file in it as the rows come; Firefox and Safari download each file
+  when it ends, so in several files they have no total limit (`@lambdaorm/ui`).
+- **The first rows of a large result**: the tree, the table, JSON and YAML (Monaco) show the first 1 000 rows of a larger
+  result, with a banner above, "First 1,000 rows of 25,340", and **download all** (JSON, YAML, TXT) and **save to
+  file(s)…** to have every row (`@lambdaorm/ui`).
+- **The connection of a source like DBeaver's**: creating or editing a source offers a form by dialect (host, port with
+  the default of the dialect, database, user, password, its options; the url of MongoDB built from its parts; the file
+  of SQLite; the url, proto and service of Http and Grpc), a variable of the `.env` (`${NAME}`) or its JSON as it is.
+  A password written in the form is noticed (it would go to `lambdaORM.yaml` as it is) and **Keep in a variable** writes
+  the connection in the `.env` and leaves `${NAME}` in the source. **Test** asks the gateway to open it and says in how
+  many ms, or why not: the source saved as the schema serves it, or the connection being edited without saving it
+  (data-gateway ≥ 9.7, `infrastructure.write`) (`@lambdaorm/ui`).
+
 ### 1.13.2 (2026-12-10)
 
 - **A reload keeps the administration**: after a reload the IDE read the permissions of the session from the whoami of a

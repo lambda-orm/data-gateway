@@ -1,6 +1,6 @@
 /* eslint-disable no-dupe-class-members */
 import { IRepository, Metadata, MetadataConstraint, MetadataModel, MetadataParameter, QueryActions, QueryOptions, QueryPlan, Queryable } from '@lambdaorm/base'
-import { DataGatewayClient } from './client'
+import { DataGatewayClient, cleanLambda } from './client'
 
 type Predicate<TQuery> = (value: TQuery, index: number, array: TQuery[]) => unknown
 
@@ -11,20 +11,21 @@ export interface RepositoryOptions {
 }
 
 /** The text of a predicate as a clause of a query */
-const clause = (predicate: (...args: any[]) => unknown): string => predicate.toString()
+const clause = (predicate: (...args: any[]) => unknown): string => cleanLambda(predicate.toString())
 
 /** What a Queryable of an entity runs, on a connection to the gateway (the queries begin with the entity) */
 class GatewayQueryActions implements QueryActions {
 	// eslint-disable-next-line no-useless-constructor
 	constructor (private readonly name: string, private readonly client: DataGatewayClient, private readonly options: QueryOptions) {}
-	public execute (query: string, data: any): Promise<any> { return this.client.execute(`${this.name}${query}`, data, this.options) }
-	// eslint-disable-next-line @typescript-eslint/no-unused-vars
-	public normalize (query: string): string { throw new Error('normalize needs λORM: a gateway doesn\'t give it') }
-	public model (query: string): Promise<MetadataModel[]> { return this.client.model(`${this.name}${query}`) }
-	public parameters (query: string): Promise<MetadataParameter[]> { return this.client.parameters(`${this.name}${query}`) }
-	public constraints (query: string): Promise<MetadataConstraint> { return this.client.constraints(`${this.name}${query}`) }
-	public metadata (query: string): Promise<Metadata> { return this.client.metadata(`${this.name}${query}`) }
-	public plan (query: string): Promise<QueryPlan> { return this.client.plan(`${this.name}${query}`, this.options) }
+	public execute (query: string, data: any): Promise<any> { return this.client.execute(this.text(query), data, this.options) }
+	/** the text of λORM of the query, as the gateway receives it (λORM normalizes it there) */
+	public normalize (query: string): string { return this.text(query) }
+	public model (query: string): Promise<MetadataModel[]> { return this.client.model(this.text(query)) }
+	public parameters (query: string): Promise<MetadataParameter[]> { return this.client.parameters(this.text(query)) }
+	public constraints (query: string): Promise<MetadataConstraint> { return this.client.constraints(this.text(query)) }
+	public metadata (query: string): Promise<Metadata> { return this.client.metadata(this.text(query)) }
+	public plan (query: string): Promise<QueryPlan> { return this.client.plan(this.text(query), this.options) }
+	private text (query: string): string { return cleanLambda(`${this.name}${query}`) }
 }
 
 /**

@@ -1,10 +1,11 @@
-import { DomainInfo, EntityInfo, RelationInfo } from './diagram'
+import { DomainInfo, EntityInfo, PropertyInfo, RelationInfo } from './diagram'
 
 /**
- * The query wizard: an entity to start from, the tables added through its relations, the fields chosen of each, a
- * general filter, the order and the page; and the query of λORM that reads them. Every relation (to one or to many) is
- * an include of its own, with the fields chosen of its table in its map (and its own includes); the map of the root has
- * only its fields. An empty filter, order or page is not applied.
+ * The query wizard: an entity to start from (the root), the tables added through its relations (each relation an
+ * include of its own, to one or to many, nested as they are reached), and for each of them what it reads: its fields
+ * (all of them at first), the label of each one in the result, columns of its own (a label and an expression), its
+ * filter and its order; the page, only of the root. And the query of λORM that reads them. What is left empty is not
+ * applied: no map while it reads every field with its own name.
  */
 export interface WizardTable {
 	entity: string
@@ -14,26 +15,43 @@ export interface WizardTable {
 }
 
 export interface WizardSort {
-	/** a field of the root (in its map), or of the entity when nothing is chosen */
+	/** a field of its table (its name: the label it has is the one sorted), or one of its columns (its label) */
 	column: string
 	desc: boolean
+}
+
+/** A column of a table of its own: label: expression, in its map (on the variable of that table) */
+export interface WizardExtraColumn {
+	label: string
+	expression: string
+}
+
+/** What the wizard reads of a table (the root or an include) */
+export interface WizardEntity {
+	/** the fields it reads, in the order of the entity; undefined: every field (none left out) */
+	fields?: string[]
+	/** the label of a field in the result, when it isn't its name: field → label */
+	labels?: Record<string, string>
+	/** columns of its own, after its fields */
+	columns?: WizardExtraColumn[]
+	/** the body of its filter, on its variable (p the root, q what it includes, r…): p.price > 10 && p.category.name == name */
+	filter?: string
+	sort?: WizardSort[]
 }
 
 export interface WizardState {
 	/** the entity the query starts from */
 	root: string
 	tables: WizardTable[]
-	/** the fields chosen of each table (none: every field of that table) */
-	fields: Record<string, string[]>
-	/** the body of the filter, on the variable p of the root: p.price > 10 && p.category.name == name */
-	filter: string
-	sort: WizardSort[]
+	/** what is read of each table (the root and every include), by its entity; none: all of it */
+	entities: Record<string, WizardEntity>
+	/** only of the root */
 	page: { number: string, size: string }
 	/** where the boxes of the diagram were left */
 	positions?: Record<string, { x: number, y: number }>
 }
 
-export const emptyWizard = (root: string): WizardState => ({ root, tables: [], fields: {}, filter: '', sort: [], page: { number: '', size: '' } })
+export const emptyWizard = (root: string): WizardState => ({ root, tables: [], entities: {}, page: { number: '', size: '' } })
 
 const entityOf = (domain: DomainInfo, name: string): EntityInfo | undefined => domain.entities.find(e => e.name === name)
 /** a relation to many: λORM names it manyToOne (the other entity has many rows for this one) */
@@ -42,11 +60,11 @@ export const toMany = (relation: Pick<RelationInfo, 'type'>): boolean => relatio
 const NUMBERS = ['integer', 'decimal', 'number', 'float', 'double']
 
 /**
- * An example of a filter on p for an entity, with its own fields: a number of it compared with a constant, and a text
+ * An example of a filter on v for an entity, with its own fields: a number of it compared with a constant, and a text
  * of the entity of one of its relations (or of its own) compared with a value of the data (Products: p.price > 10 &&
  * p.category.name == name). Undefined when it has no properties.
  */
-export const filterExample = (domain: DomainInfo, name: string): string | undefined => {
+export const filterExample = (domain: DomainInfo, name: string, v = 'p'): string | undefined => {
 	const entity = entityOf(domain, name)
 	const properties = entity?.properties ?? []
 	if (!entity || properties.length === 0) return undefined
@@ -59,12 +77,12 @@ export const filterExample = (domain: DomainInfo, name: string): string | undefi
 	for (const relation of entity.relations ?? []) {
 		if (toMany(relation)) continue
 		const other = plainOf(entityOf(domain, relation.entity)).find(isText)
-		if (other) { text = `p.${relation.name}.${other.name} == ${other.name}`; break }
+		if (other) { text = `${v}.${relation.name}.${other.name} == ${other.name}`; break }
 	}
 	const own = plain.find(isText)
-	text ??= own ? `p.${own.name} == ${own.name}` : undefined
-	const parts = [number ? `p.${number.name} > 10` : undefined, text].filter(Boolean)
-	return parts.length ? parts.join(' && ') : `p.${properties[0].name} == ${properties[0].name}`
+	text ??= own ? `${v}.${own.name} == ${own.name}` : undefined
+	const parts = [number ? `${v}.${number.name} > 10` : undefined, text].filter(Boolean)
+	return parts.length ? parts.join(' && ') : `${v}.${properties[0].name} == ${properties[0].name}`
 }
 
 /** The tables of the wizard as a tree from the root: each one with its relation */
@@ -88,7 +106,7 @@ export const joinOf = (domain: DomainInfo, state: WizardState, entity: string, p
 	return undefined
 }
 
-/** A table and every table reached from it, taken out of the wizard (and their fields) */
+/** A table and every table reached from it, taken out of the wizard (and what was read of them) */
 export const withoutTable = (state: WizardState, entity: string): WizardState => {
 	if (entity === state.root) return state
 	const gone = new Set<string>([entity])
@@ -97,75 +115,223 @@ export const withoutTable = (state: WizardState, entity: string): WizardState =>
 		grew = false
 		for (const t of state.tables) if (gone.has(t.from) && !gone.has(t.entity)) { gone.add(t.entity); grew = true }
 	}
-	const fields = Object.fromEntries(Object.entries(state.fields).filter(([name]) => !gone.has(name)))
-	// the order is by fields of the root: it stays
-	return { ...state, tables: state.tables.filter(t => !gone.has(t.entity)), fields }
-}
-
-/** A column of the result: a field of the root, in its map */
-export interface WizardColumn { alias: string, path: string, entity: string, field: string }
-
-/** The columns of the result: the fields chosen of the root (none chosen: all of them); the ones the order can use */
-export const columnsOf = (state: WizardState, domain?: DomainInfo): WizardColumn[] => {
-	const chosen = state.fields[state.root] ?? []
-	const names = chosen.length || !domain ? chosen : (entityOf(domain, state.root)?.properties ?? []).map(p => p.name)
-	return names.map(field => ({ alias: field, path: field, entity: state.root, field }))
+	const entities = Object.fromEntries(Object.entries(state.entities).filter(([name]) => !gone.has(name)))
+	return { ...state, tables: state.tables.filter(t => !gone.has(t.entity)), entities }
 }
 
 const VARIABLES = ['p', 'q', 'r', 's', 't', 'u', 'v', 'w']
+const variableAt = (depth: number) => VARIABLES[depth] ?? `x${depth}`
 
-/** The map of a table: ({ field: v.field, … }), or nothing when no field is chosen */
-const mapOf = (fields: string[], v: string): string | undefined =>
-	fields.length ? `({ ${fields.map(f => `${f}: ${v}.${f}`).join(', ')} })` : undefined
+/** How many includes a table is from the root (0 the root); -1 when it isn't in the wizard */
+const depthOf = (state: WizardState, entity: string): number => {
+	let depth = 0
+	let at = entity
+	while (at !== state.root) {
+		const table = state.tables.find(t => t.entity === at)
+		if (!table || depth > state.tables.length) return -1
+		at = table.from
+		depth++
+	}
+	return depth
+}
 
-const variableOf = (depth: number) => VARIABLES[depth] ?? `x${depth}`
+/** The variable of a table in the query: p the root, q what it includes, r what those include… */
+export const variableOf = (state: WizardState, entity: string): string => variableAt(Math.max(0, depthOf(state, entity)))
 
-/** The includes of a table: one for each relation of the wizard from it, with its map and its own includes */
+/** How the query reaches a table: Orders, p.details, q.product */
+export const pathOf = (state: WizardState, entity: string): string => {
+	const table = state.tables.find(t => t.entity === entity)
+	return entity === state.root || !table ? entity : `${variableOf(state, table.from)}.${table.relation}`
+}
+
+/** A name the result can have: a label of a field, of a column */
+export const isLabel = (text: string): boolean => /^[A-Za-z_$][\w$]*$/.test(text)
+
+/** What a table gives to the result: a field it reads (with its label), or a column of its own */
+export interface WizardOutput {
+	/** the field (its name), or the label of the column: what an order names */
+	key: string
+	label: string
+	kind: 'field' | 'column'
+	property?: PropertyInfo
+	expression?: string
+}
+
+const specOf = (state: WizardState, entity: string): WizardEntity => state.entities[entity] ?? {}
+
+/** Whether a field of a table is read: every one while none is left out */
+export const isIncluded = (spec: WizardEntity, field: string): boolean => !spec.fields || spec.fields.includes(field)
+
+/** The label of a field in the result: the one given (a name the result can have), else its own name */
+export const labelOf = (spec: WizardEntity, field: string): string => {
+	const label = spec.labels?.[field]?.trim()
+	return label && isLabel(label) ? label : field
+}
+
+/** The columns of a table that can be written: a label and an expression, the label not taken by a field before it */
+const columnsOk = (spec: WizardEntity, taken: Set<string>): WizardExtraColumn[] => {
+	const ok: WizardExtraColumn[] = []
+	for (const c of spec.columns ?? []) {
+		const label = c.label.trim()
+		if (!isLabel(label) || !c.expression.trim() || taken.has(label)) continue
+		taken.add(label)
+		ok.push({ label, expression: c.expression.trim() })
+	}
+	return ok
+}
+
+/** What a table gives to the result, in order: the fields it reads (in the order of the entity), then its columns */
+export const outputsOf = (state: WizardState, domain: DomainInfo, entity: string): WizardOutput[] => {
+	const spec = specOf(state, entity)
+	const fields: WizardOutput[] = (entityOf(domain, entity)?.properties ?? []).filter(p => isIncluded(spec, p.name))
+		.map(property => ({ key: property.name, label: labelOf(spec, property.name), kind: 'field', property }))
+	const taken = new Set(fields.map(f => f.label))
+	return [...fields, ...columnsOk(spec, taken).map(c => ({ key: c.label, label: c.label, kind: 'column' as const, expression: c.expression }))]
+}
+
+/** Whether a table needs a map: a field left out, one with another label, or a column of its own */
+const mapped = (state: WizardState, domain: DomainInfo, entity: string): boolean => {
+	const spec = specOf(state, entity)
+	const outputs = outputsOf(state, domain, entity)
+	const all = entityOf(domain, entity)?.properties ?? []
+	return outputs.some(o => o.kind === 'column' || o.label !== o.key) || all.some(p => !isIncluded(spec, p.name))
+}
+
+/** The map of a table: ({ label: v.field, …, label: expression }), or nothing when it reads every field as it is */
+const mapOf = (state: WizardState, domain: DomainInfo, entity: string, v: string): string | undefined => {
+	if (!mapped(state, domain, entity)) return undefined
+	const outputs = outputsOf(state, domain, entity)
+	return outputs.length ? `({ ${outputs.map(o => `${o.label}: ${o.kind === 'field' ? `${v}.${o.key}` : o.expression}`).join(', ')} })` : undefined
+}
+
+/** The order of a table, by what it gives to the result (its labels): v.label, desc(v.label) */
+const sortOf = (state: WizardState, domain: DomainInfo, entity: string, v: string): string | undefined => {
+	const outputs = new Map(outputsOf(state, domain, entity).map(o => [o.key, o]))
+	const items = (specOf(state, entity).sort ?? []).filter(s => outputs.has(s.column))
+		.map(s => s.desc ? `desc(${v}.${outputs.get(s.column)!.label})` : `${v}.${outputs.get(s.column)!.label}`)
+	return items.length ? (items.length > 1 ? `[${items.join(', ')}]` : items[0]) : undefined
+}
+
+/** The calls of a table, as λORM reads them: its filter, its includes, its map, its order */
+const callsOf = (domain: DomainInfo, state: WizardState, entity: string, depth: number): string[] => {
+	const v = variableAt(depth)
+	const calls: string[] = []
+	const filter = specOf(state, entity).filter?.trim()
+	if (filter) calls.push(`.filter(${v} => ${filter})`)
+	const includes = includesOf(domain, state, entity, depth)
+	if (includes.length) calls.push(`.include(${v} => ${includes.length > 1 ? `[${includes.join(', ')}]` : includes[0]})`)
+	const map = mapOf(state, domain, entity, v)
+	if (map) calls.push(`.map(${v} => ${map})`)
+	const sort = sortOf(state, domain, entity, v)
+	if (sort) calls.push(`.sort(${v} => ${sort})`)
+	return calls
+}
+
+/** The includes of a table: one for each relation of the wizard from it, with its filter, includes, map and order */
 const includesOf = (domain: DomainInfo, state: WizardState, entity: string, depth: number): string[] =>
-	childrenOf(state, entity).filter(child => relationOf(domain, child)).map(child => {
-		const inner = variableOf(depth + 1)
-		const nested = includesOf(domain, state, child.entity, depth + 1)
-		const map = mapOf(state.fields[child.entity] ?? [], inner)
-		let text = `${variableOf(depth)}.${child.relation}`
-		if (nested.length) text += `.include(${inner} => ${nested.length > 1 ? `[${nested.join(', ')}]` : nested[0]})`
-		if (map) text += `.map(${inner} => ${map})`
-		return text
-	})
+	childrenOf(state, entity).filter(child => relationOf(domain, child))
+		.map(child => `${variableAt(depth)}.${child.relation}${callsOf(domain, state, child.entity, depth + 1).join('')}`)
 
 /** A whole number greater than 0 */
 const count = (text: string): number | undefined => /^[1-9]\d*$/.test(text.trim()) ? Number(text.trim()) : undefined
 
-/** The query of λORM of the wizard */
+/** The query of λORM of the wizard: the root on lines of its own, its includes in one */
 export const queryOf = (state: WizardState, domain: DomainInfo): string => {
-	const lines = [state.root]
-	const filter = state.filter.trim()
-	if (filter) lines.push(`.filter(p => ${filter})`)
-	const includes = includesOf(domain, state, state.root, 0)
-	if (includes.length) lines.push(`.include(p => ${includes.length > 1 ? `[${includes.join(', ')}]` : includes[0]})`)
-	const map = mapOf(state.fields[state.root] ?? [], 'p')
-	if (map) lines.push(`.map(p => ${map})`)
-	const valid = new Set(columnsOf(state, domain).map(c => c.alias))
-	const sort = state.sort.filter(s => valid.has(s.column))
-	if (sort.length) {
-		const items = sort.map(s => s.desc ? `desc(p.${s.column})` : `p.${s.column}`)
-		lines.push(`.sort(p => ${items.length > 1 ? `[${items.join(', ')}]` : items[0]})`)
-	}
+	const lines = [state.root, ...callsOf(domain, state, state.root, 0)]
 	const size = count(state.page.size)
 	if (size) lines.push(`.page(${count(state.page.number) ?? 1}, ${size})`)
 	return lines.join('\n\t')
 }
 
-/** The wizard as kept with a query (its tab, the saved query): what can be read back of it */
+/** The orders of every table only by what it still gives to the result */
+export const tidy = (state: WizardState, domain: DomainInfo): WizardState => {
+	let changed = false
+	const entities: Record<string, WizardEntity> = {}
+	for (const [name, spec] of Object.entries(state.entities)) {
+		const keys = new Set(outputsOf(state, domain, name).map(o => o.key))
+		const sort = spec.sort?.filter(s => keys.has(s.column))
+		if (sort && sort.length !== spec.sort!.length) { changed = true; entities[name] = { ...spec, sort } } else entities[name] = spec
+	}
+	return changed ? { ...state, entities } : state
+}
+
+/** What is read of a table, changed (the rest as it was) */
+export const withEntity = (state: WizardState, entity: string, patch: Partial<WizardEntity>): WizardState =>
+	({ ...state, entities: { ...state.entities, [entity]: { ...specOf(state, entity), ...patch } } })
+
+/**
+ * A field of a table read or left out. Every field read is no list (as at first); the last thing a table gives to the
+ * result stays (a table without fields nor columns reads nothing).
+ */
+export const withField = (state: WizardState, domain: DomainInfo, entity: string, field: string, included: boolean): WizardState => {
+	const spec = specOf(state, entity)
+	const order = (entityOf(domain, entity)?.properties ?? []).map(p => p.name)
+	const now = order.filter(f => isIncluded(spec, f))
+	const next = included ? order.filter(f => f === field || now.includes(f)) : now.filter(f => f !== field)
+	if (!next.length && !(spec.columns ?? []).some(c => c.label.trim() && c.expression.trim())) return state
+	return tidy(withEntity(state, entity, { fields: next.length === order.length ? undefined : next }), domain)
+}
+
+/** Every field of a table read, or only its primary key (its first field without one) */
+export const withAllFields = (state: WizardState, domain: DomainInfo, entity: string, all: boolean): WizardState => {
+	if (all) return withEntity(state, entity, { fields: undefined })
+	const order = (entityOf(domain, entity)?.properties ?? []).map(p => p.name)
+	const keys = (entityOf(domain, entity)?.primaryKey ?? []).filter(k => order.includes(k))
+	const only = keys.length ? keys : order.slice(0, 1)
+	if (!only.length || only.length === order.length) return state
+	return tidy(withEntity(state, entity, { fields: only }), domain)
+}
+
+const strings = (value: unknown): string[] => Array.isArray(value) ? value.filter((f): f is string => typeof f === 'string') : []
+const sortsOf = (value: unknown): WizardSort[] =>
+	Array.isArray(value) ? value.filter((s: any) => s && typeof s.column === 'string').map((s: any) => ({ column: s.column, desc: !!s.desc })) : []
+
+/** What is read of a table as it was kept: only what it has */
+const entitySpecOf = (raw: any): WizardEntity => {
+	const spec: WizardEntity = {}
+	if (Array.isArray(raw?.fields)) spec.fields = strings(raw.fields)
+	if (raw?.labels && typeof raw.labels === 'object') {
+		const labels = Object.fromEntries(Object.entries(raw.labels).filter(([, v]) => typeof v === 'string')) as Record<string, string>
+		if (Object.keys(labels).length) spec.labels = labels
+	}
+	if (Array.isArray(raw?.columns)) {
+		const columns = raw.columns.filter((c: any) => c && typeof c.label === 'string' && typeof c.expression === 'string').map((c: any) => ({ label: c.label, expression: c.expression }))
+		if (columns.length) spec.columns = columns
+	}
+	if (typeof raw?.filter === 'string' && raw.filter) spec.filter = raw.filter
+	const sort = sortsOf(raw?.sort)
+	if (sort.length) spec.sort = sort
+	return spec
+}
+
+/**
+ * The wizard as kept with a query (its tab, the saved query): what can be read back of it. One kept before each table
+ * had its own filter, order and labels (fields: the fields chosen of each table, none all of them; one filter and one
+ * order, of the root) is read as the same query.
+ */
 export const wizardOf = (raw: unknown): WizardState | undefined => {
 	if (!raw || typeof raw !== 'object') return undefined
 	const o = raw as Record<string, any>
 	if (typeof o.root !== 'string' || !o.root) return undefined
+	let entities: Record<string, WizardEntity> = {}
+	if (o.entities && typeof o.entities === 'object') {
+		entities = Object.fromEntries(Object.entries(o.entities).filter(([, v]) => v && typeof v === 'object').map(([k, v]) => [k, entitySpecOf(v)]))
+	} else {
+		// the shape before: the fields chosen of each table, and the filter and the order of the root
+		if (o.fields && typeof o.fields === 'object') {
+			for (const [name, list] of Object.entries(o.fields)) {
+				const fields = strings(list)
+				if (fields.length) entities[name] = { fields }
+			}
+		}
+		const filter = typeof o.filter === 'string' ? o.filter : ''
+		const sort = sortsOf(o.sort)
+		if (filter || sort.length) entities[o.root] = { ...entities[o.root], ...(filter ? { filter } : {}), ...(sort.length ? { sort } : {}) }
+	}
 	return {
 		root: o.root,
 		tables: Array.isArray(o.tables) ? o.tables.filter((t: any) => t && typeof t.entity === 'string' && typeof t.from === 'string' && typeof t.relation === 'string') : [],
-		fields: o.fields && typeof o.fields === 'object' ? Object.fromEntries(Object.entries(o.fields).filter(([, v]) => Array.isArray(v)).map(([k, v]) => [k, (v as unknown[]).filter((f): f is string => typeof f === 'string')])) : {},
-		filter: typeof o.filter === 'string' ? o.filter : '',
-		sort: Array.isArray(o.sort) ? o.sort.filter((s: any) => s && typeof s.column === 'string').map((s: any) => ({ column: s.column, desc: !!s.desc })) : [],
+		entities,
 		page: { number: typeof o.page?.number === 'string' ? o.page.number : '', size: typeof o.page?.size === 'string' ? o.page.size : '' },
 		...(o.positions && typeof o.positions === 'object' ? { positions: o.positions } : {})
 	}
@@ -174,7 +340,7 @@ export const wizardOf = (raw: unknown): WizardState | undefined => {
 /** The wizard read from the text of a query: what it could represent, and the parts it couldn't (left out) */
 export interface WizardReading {
 	state: WizardState
-	/** the parts of the query the wizard can't show (a computed field, a filter of an include, a groupBy…) */
+	/** the parts of the query the wizard can't show (a groupBy, a page of an include, a map that isn't an object…) */
 	unread: string[]
 }
 
@@ -244,32 +410,15 @@ const listOf = (body: string): string[] => {
 	return t.startsWith('[') && closing(t, 0) === t.length - 1 ? itemsOf(t.slice(1, -1)) : [t]
 }
 
-/**
- * The fields of a map: ({ name: v.name, … }), and its entries that are not a field of its own name (computed, renamed,
- * of a relation); undefined when it is not an object
- */
-const fieldsOf = (body: string, v: string, entity: EntityInfo | undefined): { fields: string[], other: string[] } | undefined => {
-	let t = body.trim()
-	if (t.startsWith('(') && closing(t, 0) === t.length - 1) t = t.slice(1, -1).trim()
-	if (!t.startsWith('{') || closing(t, 0) !== t.length - 1) return undefined
-	const names = new Set((entity?.properties ?? []).map(p => p.name))
-	const fields: string[] = []
-	const other: string[] = []
-	for (const item of itemsOf(t.slice(1, -1))) {
-		const m = new RegExp(`^([A-Za-z_$][\\w$]*)\\s*:\\s*${v}\\s*\\.\\s*([A-Za-z_$][\\w$]*)$`).exec(item)
-		if (m && m[1] === m[2] && names.has(m[2]) && !fields.includes(m[2])) fields.push(m[2])
-		else other.push(item.replace(/\s+/g, ' '))
-	}
-	return { fields, other }
-}
 
-/** The variable of a lambda renamed to p (not after a dot: a property with that name stays) */
-const renamed = (body: string, v: string): string => v === 'p' ? body : body.replace(new RegExp(`(?<![\\w$.])${v}(?![\\w$])`, 'g'), 'p')
+/** The variable of a lambda renamed (not after a dot: a property with that name stays) */
+const renamed = (body: string, from: string, to: string): string => from === to ? body : body.replace(new RegExp(`(?<![\\w$.])${from.replace(/\$/g, '\\$')}(?![\\w$])`, 'g'), to)
 
 /**
- * The wizard of a query written by hand, as far as it can show it: the entity it starts from, a filter, the includes of
- * its relations (each with the fields of its map and its own includes), the fields of the map of the root, the order by
- * them and the page. What it can't show (a computed or renamed field, a filter of an include, groupBy…) goes in unread.
+ * The wizard of a query written by hand, as far as it can show it: the entity it starts from, the includes of its
+ * relations (nested), and of each table its filter, the fields of its map (with their labels), its columns of its own
+ * (label: expression) and its order; the page of the root. Its expressions are written again on the variable of their
+ * table (p, q, r…). What it can't show (a groupBy, a page of an include, a map that isn't an object…) goes in unread.
  * Undefined when the query doesn't start from an entity of the domain.
  */
 export const wizardFromQuery = (query: string, domain: DomainInfo): WizardReading | undefined => {
@@ -278,62 +427,108 @@ export const wizardFromQuery = (query: string, domain: DomainInfo): WizardReadin
 	const state = emptyWizard(chain.head)
 	const unread: string[] = []
 	const short = (text: string) => text.replace(/\s+/g, ' ').trim()
-	// the fields of a map; all of them is the same as no map (every field ticked)
-	const keep = (entity: string, fields: string[]) => {
-		const all = entityOf(domain, entity)?.properties ?? []
-		if (all.length && all.every(p => fields.includes(p.name))) return
-		state.fields[entity] = fields
+	const spec = (entity: string): WizardEntity => (state.entities[entity] ??= {})
+
+	/** the map of a table: its fields (and their labels), its columns; what isn't label: expression, told */
+	const readMap = (entity: string, lv: string, body: string, v: string, at: string, args: string) => {
+		let t = body.trim()
+		if (t.startsWith('(') && closing(t, 0) === t.length - 1) t = t.slice(1, -1).trim()
+		if (!t.startsWith('{') || closing(t, 0) !== t.length - 1) { unread.push(`${at}.map(${short(args)})`); return }
+		const order = (entityOf(domain, entity)?.properties ?? []).map(p => p.name)
+		const fields: string[] = []
+		const labels: Record<string, string> = {}
+		const columns: WizardExtraColumn[] = []
+		for (const item of itemsOf(t.slice(1, -1))) {
+			const m = /^([A-Za-z_$][\w$]*)\s*:\s*([\s\S]+)$/.exec(item.trim())
+			if (!m) { unread.push(`${at}.map(${lv} => ({ ${short(item)} }))`); continue }
+			const [, label, expression] = m
+			const field = new RegExp(`^${lv.replace(/\$/g, '\\$')}\\s*\\.\\s*([A-Za-z_$][\\w$]*)$`).exec(expression.trim())?.[1]
+			if (field && order.includes(field) && !fields.includes(field)) {
+				fields.push(field)
+				if (label !== field) labels[field] = label
+			} else columns.push({ label, expression: renamed(short(expression), lv, v) })
+		}
+		const s = spec(entity)
+		const read = order.filter(f => fields.includes(f))
+		if (read.length !== order.length) s.fields = read
+		if (Object.keys(labels).length) s.labels = labels
+		if (columns.length) s.columns = columns
 	}
 
-	/** the includes of a table: each one a relation of it, with its map and its own includes */
-	const include = (entity: string, args: string) => {
+	/** the calls of a table: its filter, includes, map, order (and the page of the root); at: how they are told */
+	const read = (entity: string, calls: Call[], depth: number, at: string) => {
+		const v = variableAt(depth)
+		const sorts: Call[] = []
+		let map = false
+		for (const call of calls) {
+			const lambda = lambdaOf(call.args)
+			if (call.name === 'filter' && lambda && !spec(entity).filter) spec(entity).filter = renamed(lambda.body, lambda.v, v)
+			else if (call.name === 'include') include(entity, call.args, depth, at)
+			else if (call.name === 'map' && lambda && !map) { map = true; readMap(entity, lambda.v, lambda.body, v, at, call.args) } else if (call.name === 'sort' && lambda) sorts.push(call)
+			else if (call.name === 'page' && depth === 0 && /^\s*\d+\s*,\s*\d+\s*$/.test(call.args)) {
+				const [number, size] = call.args.split(',').map(s => s.trim())
+				state.page = { number, size }
+			} else unread.push(`${at}.${call.name}(${short(call.args)})`)
+		}
+		// the order, by what the table gives to the result (known once its map is read): its labels
+		const byLabel = new Map(outputsOf(state, domain, entity).map(o => [o.label, o.key]))
+		for (const call of sorts) {
+			const { v: lv, body } = lambdaOf(call.args)!
+			for (const item of listOf(body)) {
+				const m = new RegExp(`^(?:(asc|desc)\\s*\\(\\s*${lv}\\.([\\w$]+)\\s*\\)|${lv}\\.([\\w$]+)(?:\\s*\\.\\s*(asc|desc)\\s*\\(\\s*\\))?)$`).exec(item.trim())
+				const column = byLabel.get(m?.[2] ?? m?.[3] ?? '')
+				const sort = spec(entity).sort ?? []
+				if (column && !sort.some(s => s.column === column)) spec(entity).sort = [...sort, { column, desc: (m?.[1] ?? m?.[4]) === 'desc' }]
+				else unread.push(`${at}.sort(${lv} => ${short(item)})`)
+			}
+		}
+	}
+
+	/** the includes of a table: each one a relation of it, with its own calls */
+	const include = (entity: string, args: string, depth: number, at: string) => {
 		const lambda = lambdaOf(args)
-		if (!lambda) { unread.push(`.include(${short(args)})`); return }
+		if (!lambda) { unread.push(`${at}.include(${short(args)})`); return }
 		for (const item of listOf(lambda.body)) {
 			const rel = chainOf(item)
 			const [v, name] = rel?.head.split('.') ?? []
 			const relation = v === lambda.v && name ? entityOf(domain, entity)?.relations?.find(r => r.name === name) : undefined
 			if (!rel || !relation || relation.entity === state.root || state.tables.some(t => t.entity === relation.entity)) { unread.push(short(item)); continue }
 			state.tables.push({ entity: relation.entity, from: entity, relation: relation.name })
-			for (const call of rel.calls) {
-				if (call.name === 'include') include(relation.entity, call.args)
-				else if (call.name === 'map') {
-					const inner = lambdaOf(call.args)
-					const map = inner && fieldsOf(inner.body, inner.v, entityOf(domain, relation.entity))
-					if (map?.fields.length) keep(relation.entity, map.fields)
-					if (!map) unread.push(`${v}.${name}.map(${short(call.args)})`)
-					else unread.push(...map.other.map(o => `${v}.${name}.map(${inner!.v} => ({ ${o} }))`))
-				} else unread.push(`${v}.${name}.${call.name}(${short(call.args)})`)
-			}
+			read(relation.entity, rel.calls, depth + 1, `${v}.${name}`)
 		}
 	}
 
-	const sorts: Call[] = []
-	for (const call of chain.calls) {
-		const lambda = lambdaOf(call.args)
-		if (call.name === 'filter' && lambda && !state.filter) state.filter = renamed(lambda.body, lambda.v)
-		else if (call.name === 'include') include(state.root, call.args)
-		else if (call.name === 'map' && lambda && !state.fields[state.root]) {
-			const map = fieldsOf(lambda.body, lambda.v, entityOf(domain, state.root))
-			if (map?.fields.length) keep(state.root, map.fields)
-			if (!map) unread.push(`.map(${short(call.args)})`)
-			else unread.push(...map.other.map(o => `.map(${lambda.v} => ({ ${o} }))`))
-		} else if (call.name === 'sort' && lambda) sorts.push(call)
-		else if (call.name === 'page' && /^\s*\d+\s*,\s*\d+\s*$/.test(call.args)) {
-			const [number, size] = call.args.split(',').map(s => s.trim())
-			state.page = { number, size }
-		} else unread.push(`.${call.name}(${short(call.args)})`)
-	}
-	// the order, by the columns of the result (known once the map is read)
-	const valid = new Set(columnsOf(state, domain).map(c => c.alias))
-	for (const call of sorts) {
-		const { v, body } = lambdaOf(call.args)!
-		for (const item of listOf(body)) {
-			const m = new RegExp(`^(?:(asc|desc)\\s*\\(\\s*${v}\\.([\\w$]+)\\s*\\)|${v}\\.([\\w$]+)(?:\\s*\\.\\s*(asc|desc)\\s*\\(\\s*\\))?)$`).exec(item.trim())
-			const column = m?.[2] ?? m?.[3]
-			if (column && valid.has(column) && !state.sort.some(s => s.column === column)) state.sort.push({ column, desc: (m?.[1] ?? m?.[4]) === 'desc' })
-			else unread.push(`.sort(${v} => ${short(item)})`)
-		}
-	}
+	read(state.root, chain.calls, 0, '')
+	for (const [name, s] of Object.entries(state.entities)) if (!Object.keys(s).length) delete state.entities[name]
 	return { state, unread }
+}
+
+/** A text cut to what fits in a row of a box */
+const cut = (text: string, max = 40): string => { const t = text.replace(/\s+/g, ' ').trim(); return t.length > max ? `${t.slice(0, max - 1)}…` : t }
+
+/**
+ * What each box of the diagram of the wizard shows: only the fields its table reads (a label that isn't its name, with
+ * it: when ← date), its columns (label = expression), and a row for its filter and its order when it has them; the
+ * page in the box of the root. The rows that aren't a field have a name no field has (·filter, =label).
+ */
+export const wizardBoxesOf = (state: WizardState, domain: DomainInfo): Record<string, PropertyInfo[]> => {
+	const boxes: Record<string, PropertyInfo[]> = {}
+	for (const entity of [state.root, ...state.tables.map(t => t.entity)]) {
+		if (!entityOf(domain, entity)) continue
+		const v = variableOf(state, entity)
+		const spec = specOf(state, entity)
+		const outputs = outputsOf(state, domain, entity)
+		const rows: PropertyInfo[] = outputs.map(o => o.kind === 'field'
+			? { ...o.property!, ...(o.label !== o.key ? { label: `${o.label} ← ${o.key}` } : {}) }
+			: { name: `=${o.label}`, label: cut(`${o.label} = ${o.expression}`), type: 'expression' })
+		const filter = spec.filter?.trim()
+		if (filter) rows.push({ name: '·filter', label: cut(`filter(${v} => ${filter})`), note: '' })
+		const labels = new Map(outputs.map(o => [o.key, o.label]))
+		const sort = (spec.sort ?? []).filter(s => labels.has(s.column)).map(s => s.desc ? `desc(${labels.get(s.column)})` : labels.get(s.column)!)
+		if (sort.length) rows.push({ name: '·sort', label: cut(`sort(${sort.join(', ')})`), note: '' })
+		const size = count(state.page.size)
+		if (entity === state.root && size) rows.push({ name: '·page', label: `page(${count(state.page.number) ?? 1}, ${size})`, note: '' })
+		boxes[entity] = rows
+	}
+	return boxes
 }

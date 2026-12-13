@@ -59,20 +59,74 @@ describe('QueryWorkbench', () => {
 		await screen.findByText(/backend ·/)
 		fireEvent.change(screen.getByRole('textbox', { name: 'query' }), { target: { value: 'Products' } })
 		fireEvent.click(button('save to file…'))
-		await screen.findByText(/^\/data\/picked-northwind-v1-.*\.jsonl$/)
+		// the dialog: one file named after the entity and the date
+		const dialog = screen.getByRole('dialog', { name: 'Save to file' })
+		expect(within(dialog).getByLabelText('file names').textContent).toMatch(/^Products_\d{8}-\d{6}\.jsonl$/)
+		fireEvent.click(within(dialog).getByRole('button', { name: 'save' }))
+		await screen.findByText(/^\/data\/picked-Products_\d{8}-\d{6}\.jsonl$/)
 		expect(text).toBe('{"id":1}\n{"id":2}\n')
 		fireEvent.click(button('history (1)'))
 		const table = screen.getByRole('table')
 		// the whole path, and a button that copies it
-		expect(within(table).getByText(/^\/data\/picked-northwind-v1-.*\.jsonl$/)).toBeTruthy()
+		expect(within(table).getByText(/^\/data\/picked-Products_\d{8}-\d{6}\.jsonl$/)).toBeTruthy()
 		const writeText = vi.fn(async () => undefined)
 		Object.assign(navigator, { clipboard: { writeText } })
 		fireEvent.click(within(table).getByRole('button', { name: 'copy the path' }))
-		expect(writeText).toHaveBeenCalledWith(expect.stringMatching(/^\/data\/picked-northwind-v1-.*\.jsonl$/))
+		expect(writeText).toHaveBeenCalledWith(expect.stringMatching(/^\/data\/picked-Products_\d{8}-\d{6}\.jsonl$/))
 		fireEvent.click(within(table).getByRole('button', { name: 'Products' }))
 		expect((screen.getByRole('textbox', { name: 'query' }) as HTMLTextAreaElement).value).toBe('Products')
 		fireEvent.click(button('clear history'))
 		expect(screen.getByText('No execution yet.')).toBeTruthy()
+	})
+
+	test('save to file in several files: by rows or by size, the names they will have, a folder chosen once', async () => {
+		localStorage.clear()
+		const api = new FakeApi() as any
+		api.stream = async (_s: string, _q: string, _d: unknown, _o: unknown, onRows: (rows: unknown[], bytes: number) => unknown, _signal?: AbortSignal, asLines?: boolean) => {
+			const rows = Array.from({ length: 5 }, (_, id) => ({ id }))
+			await onRows(asLines ? rows.map(r => JSON.stringify(r)) : rows, 50)
+			return { rows: 5, bytes: 50 }
+		}
+		const written: Record<string, string> = {}
+		const files = {
+			direct: true,
+			open: async () => { throw new Error('a folder for several files') },
+			openFolder: async () => ({
+				name: 'exports',
+				create: async (name: string) => ({ name, write: async (t: string) => { written[name] = (written[name] ?? '') + t }, close: async () => undefined, abort: async () => undefined })
+			})
+		}
+		render(<QueryWorkbench api={api} schema="northwind/v1" history={false} files={files} />)
+		await screen.findByText(/backend ·/)
+		fireEvent.change(screen.getByRole('textbox', { name: 'query' }), { target: { value: 'Products.filter(p => p.id >= 0)' } })
+		fireEvent.click(button('save to file…'))
+		let dialog = screen.getByRole('dialog', { name: 'Save to file' })
+		fireEvent.click(within(dialog).getByRole('checkbox', { name: 'compress (gzip)' }))
+		fireEvent.click(within(dialog).getByRole('checkbox', { name: 'split into several files' }))
+		expect(within(dialog).getByLabelText('file names').textContent).toMatch(/^Products_\d{8}-\d{6}_1\.jsonl\.gz, Products_\d{8}-\d{6}_2\.jsonl\.gz…$/)
+		// by size: MB per file, before gzip
+		fireEvent.click(within(dialog).getByRole('radio', { name: /MB per file/ }))
+		expect((within(dialog).getByRole('textbox', { name: 'MB per file' }) as HTMLInputElement).value).toBe('100')
+		fireEvent.change(within(dialog).getByRole('textbox', { name: 'MB per file' }), { target: { value: '0' } })
+		expect(within(dialog).getByRole('alert').textContent).toBe('a whole number greater than 0')
+		expect((within(dialog).getByRole('button', { name: 'save' }) as HTMLButtonElement).disabled).toBe(true)
+		// by rows
+		fireEvent.click(within(dialog).getByRole('radio', { name: /rows per file/ }))
+		fireEvent.change(within(dialog).getByRole('textbox', { name: 'rows per file' }), { target: { value: '2' } })
+		fireEvent.click(within(dialog).getByRole('checkbox', { name: 'compress (gzip)' }))
+		fireEvent.click(within(dialog).getByRole('button', { name: 'save' }))
+		expect(await screen.findByText(/^Saved 5 rows in 3 files to/)).toBeTruthy()
+		expect(screen.getByText(/^exports\/Products_\d{8}-\d{6}_\[1-3\]\.jsonl$/)).toBeTruthy()
+		expect(Object.keys(written).map(name => name.replace(/_\d{8}-\d{6}/, ''))).toEqual(['Products_1.jsonl', 'Products_2.jsonl', 'Products_3.jsonl'])
+		expect(Object.values(written)).toEqual(['{"id":0}\n{"id":1}\n', '{"id":2}\n{"id":3}\n', '{"id":4}\n'])
+		// the choice is kept for the next time
+		fireEvent.click(button('save to file…'))
+		dialog = screen.getByRole('dialog', { name: 'Save to file' })
+		expect((within(dialog).getByRole('checkbox', { name: 'split into several files' }) as HTMLInputElement).checked).toBe(true)
+		expect((within(dialog).getByRole('textbox', { name: 'rows per file' }) as HTMLInputElement).value).toBe('2')
+		fireEvent.click(within(dialog).getByRole('button', { name: 'cancel' }))
+		expect(screen.queryByRole('dialog')).toBeNull()
+		localStorage.clear()
 	})
 
 	test('actions the credential cannot use are disabled with the reason; parameters shows what λORM says and fills the data', async () => {
@@ -161,13 +215,14 @@ describe('ResultViewer', () => {
 		URL.revokeObjectURL = vi.fn()
 		const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined)
 		render(<ResultViewer result={measure('execute', rows, 3)} maxRows={2} fileName="products" />)
-		expect(screen.getByText('Showing 2 of 5 rows: the downloads have all of them.')).toBeTruthy()
+		expect(screen.getByText('First 2 rows of 5')).toBeTruthy()
 		fireEvent.click(screen.getByRole('tab', { name: 'yaml' }))
-		// in an editor (Monaco; its text area in the tests)
-		expect((screen.getByLabelText('result yaml', { selector: 'textarea' }) as HTMLTextAreaElement).value).toMatch(/- id: 0[\s\S]*name: p4/)
+		// in an editor (Monaco; its text area in the tests): the first rows only, the banner still above
+		expect((screen.getByLabelText('result yaml', { selector: 'textarea' }) as HTMLTextAreaElement).value).toMatch(/- id: 0[\s\S]*name: p1\n$/)
 		expect((screen.getByLabelText('result yaml', { selector: 'textarea' }) as HTMLTextAreaElement).readOnly).toBe(true)
+		expect(screen.getByText('First 2 rows of 5')).toBeTruthy()
 		fireEvent.click(screen.getByRole('tab', { name: 'json' }))
-		expect((screen.getByLabelText('result json', { selector: 'textarea' }) as HTMLTextAreaElement).value).toContain('"id": 4')
+		expect(JSON.parse((screen.getByLabelText('result json', { selector: 'textarea' }) as HTMLTextAreaElement).value)).toEqual(rows.slice(0, 2))
 		const exportAs = (name: string) => {
 			fireEvent.click(button('export ▾'))
 			fireEvent.click(screen.getByRole('menuitem', { name }))
@@ -186,19 +241,49 @@ describe('ResultViewer', () => {
 		click.mockRestore()
 	})
 
-	test('a large result: the table has all its rows but draws only those in sight; its text, not past maxTextBytes', () => {
+	test('a large result: every view shows its first 1,000 rows under a banner that offers all of them', async () => {
 		const rows = Array.from({ length: 20000 }, (_, id) => ({ id, name: `p${id}` }))
-		render(<ResultViewer result={measure('execute', rows, 3)} maxTextBytes={100000} />)
+		const created: Blob[] = []
+		URL.createObjectURL = vi.fn((blob: Blob) => { created.push(blob); return 'blob:x' }) as any
+		URL.revokeObjectURL = vi.fn()
+		const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined)
+		const onSaveAll = vi.fn()
+		const { rerender } = render(<ResultViewer result={measure('execute', rows, 3)} onSaveAll={onSaveAll} />)
+		expect(screen.getByText('First 1,000 rows of 20,000')).toBeTruthy()
 		fireEvent.click(screen.getByRole('tab', { name: 'table' }))
 		const drawn = document.querySelectorAll('.lw-vtable tbody tr:not([aria-hidden])')
 		expect(drawn.length).toBeGreaterThan(0)
 		expect(drawn.length).toBeLessThan(100)
-		// the rows out of sight take their place: the scroll is that of all of them
+		// the rows out of sight take their place: the scroll is that of the first 1,000
 		const after = document.querySelectorAll('.lw-vtable tbody tr[aria-hidden]')
-		expect(Number.parseInt((after[after.length - 1] as HTMLElement).style.height)).toBeGreaterThan(19000 * 20)
+		const scrolled = Number.parseInt((after[after.length - 1] as HTMLElement).style.height)
+		expect(scrolled).toBeGreaterThan(900 * 20)
+		expect(scrolled).toBeLessThan(1000 * 26)
 		fireEvent.click(screen.getByRole('tab', { name: 'json' }))
+		const json = JSON.parse((screen.getByLabelText('result json', { selector: 'textarea' }) as HTMLTextAreaElement).value)
+		expect(json).toHaveLength(1000)
+		expect(screen.getByText('First 1,000 rows of 20,000')).toBeTruthy()
+		// all of them: downloaded, or saved to files (the query again)
+		fireEvent.click(button('download all ▾'))
+		fireEvent.click(screen.getByRole('menuitem', { name: 'JSON' }))
+		expect(JSON.parse(await read(created[0]))).toHaveLength(20000)
+		fireEvent.click(button('save to file(s)…'))
+		expect(onSaveAll).toHaveBeenCalled()
+		// in another language, its numbers too
+		rerender(<ResultViewer result={measure('execute', rows, 3)} locale="es" culture="es-AR" />)
+		expect(screen.getByText('Primeras 1.000 filas de 20.000')).toBeTruthy()
+		expect(screen.queryByRole('button', { name: 'grabar en archivo(s)…' })).toBeNull()
+		click.mockRestore()
+	})
+
+	test('the text of a result, not past maxTextBytes: of the whole one, or of its first rows', () => {
+		const rows = Array.from({ length: 500 }, (_, id) => ({ id, name: `p${id}` }))
+		const { rerender } = render(<ResultViewer result={measure('execute', rows, 3)} maxTextBytes={1000} initialView="json" />)
 		expect(screen.getByText(/too large to show as text here/)).toBeTruthy()
 		expect(screen.queryByLabelText('result json', { selector: 'textarea' })).toBeNull()
+		rerender(<ResultViewer result={measure('execute', rows, 3)} maxRows={10} maxTextBytes={1000} initialView="json" />)
+		expect(screen.queryByText(/too large to show as text here/)).toBeNull()
+		expect(JSON.parse((screen.getByLabelText('result json', { selector: 'textarea' }) as HTMLTextAreaElement).value)).toHaveLength(10)
 	})
 
 	test('a read in streaming: its rows so far and a button to stop it; how it ended', () => {

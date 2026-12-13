@@ -38,8 +38,8 @@ describe('the tables of a mapping', () => {
 		expect(tables.entities.map(e => e.name)).toEqual(['Companies : crm_companies', 'Locations : crm_locations'])
 		// a row: the property first, then its column (property : mapping)
 		expect(tables.entities[0].properties).toEqual([
-			{ name: 'id', type: 'id', required: true },
-			{ name: 'legalName', type: 'legal_name' }
+			{ name: 'id', note: 'id', required: true },
+			{ name: 'legalName', note: 'legal_name' }
 		])
 		expect(tables.entities[1].relations).toEqual([{ name: 'company', type: 'oneToMany', from: 'companyId', entity: 'Companies : crm_companies', to: 'id' }])
 	})

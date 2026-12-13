@@ -361,7 +361,12 @@ describe('saved diagrams', () => {
 		fireEvent.pointerUp(handle, { clientX: 777, clientY: 60, pointerId: 2 })
 		await waitFor(() => expect(container.querySelector('[role=tabpanel]:not([hidden]) [data-edge] path')!.getAttribute('d')).toContain('777'))
 		const visible = () => within(screen.getAllByRole('tabpanel').find(p => !p.hidden)!)
+		// the options: an icon of the bar that opens its form
+		fireEvent.click(visible().getByRole('button', { name: 'Opciones' }))
 		fireEvent.click(visible().getByRole('checkbox', { name: 'nombres de relaciones' }))
+		// Esc closes its form
+		fireEvent.keyDown(visible().getByRole('checkbox', { name: 'nombres de relaciones' }), { key: 'Escape' })
+		expect(visible().queryByRole('dialog', { name: 'Opciones' })).toBeNull()
 		expect(container.querySelector('[role=tabpanel]:not([hidden]) .lw-line-name')!.textContent).toBe('customer')
 		fireEvent.click(visible().getByRole('button', { name: 'Guardar' }))
 		await waitFor(async () => expect((await store.all()).find(i => i.name === 'Ventas')).toMatchObject({ relationNames: true, bends: { 'rel:Customers.id>Orders.customerId': 777 } }))
@@ -390,9 +395,21 @@ describe('saved diagrams', () => {
 		await waitFor(() => expect(container.querySelectorAll('[role=tabpanel]:not([hidden]) [data-entity]')).toHaveLength(2))
 		// all related are in: no more +
 		expect(visible().queryByRole('button', { name: 'agregar las tablas relacionadas Orders' })).toBeNull()
-		// what the boxes show: all, the keys, the primary key, the name
+		// a box selected: its fields on the right, to choose the ones it shows; saved with the diagram, by entity
 		const orders = () => container.querySelector('[role=tabpanel]:not([hidden]) [data-entity=Orders]')!.textContent
+		fireEvent.click(container.querySelector('[role=tabpanel]:not([hidden]) [data-entity=Orders]')!)
+		const fields = visible().getByRole('complementary', { name: 'Campos de Orders' })
+		fireEvent.click(within(fields).getByRole('checkbox', { name: /customerId/ }))
+		await waitFor(() => expect(container.querySelector('[role=tabpanel]:not([hidden]) [data-entity=Orders] [data-field=customerId]')).toBeNull())
+		fireEvent.click(visible().getByRole('button', { name: 'Guardar' }))
+		await waitFor(async () => expect((await store.all()).find(i => i.name === 'Ventas')).toMatchObject({ hiddenFields: { Orders: ['customerId'] } }))
+		fireEvent.click(within(fields).getByRole('checkbox', { name: 'todas / ninguna' }))
+		await waitFor(() => expect(orders()).toContain('customerId'))
+		fireEvent.click(within(fields).getByRole('button', { name: 'Cerrar' }))
+		expect(visible().queryByRole('complementary', { name: 'Campos de Orders' })).toBeNull()
+		// what the boxes show: all, the keys, the primary key, the name (in the form of the options)
 		expect(orders()).toContain('customerId')
+		fireEvent.click(visible().getByRole('button', { name: 'Opciones' }))
 		fireEvent.change(visible().getByRole('combobox', { name: 'mostrar' }), { target: { value: 'pk' } })
 		await waitFor(() => expect(orders()).not.toContain('customerId'))
 		expect(orders()).toContain('id')
@@ -401,6 +418,8 @@ describe('saved diagrams', () => {
 		fireEvent.change(visible().getByRole('combobox', { name: 'mostrar' }), { target: { value: 'name' } })
 		await waitFor(() => expect(orders()).not.toContain('customerId'))
 		expect(orders()).not.toContain('integer')
+		// a click out of it closes it
+		fireEvent.pointerDown(document.body)
 		fireEvent.click(visible().getByRole('button', { name: 'Guardar' }))
 		await waitFor(async () => expect((await store.all()).find(i => i.name === 'Ventas')).toMatchObject({ entities: ['Orders', 'Customers'], detail: 'name', compact: true }))
 		// export: PDF, PNG or SVG

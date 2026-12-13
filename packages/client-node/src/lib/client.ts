@@ -57,9 +57,17 @@ export const lambdaText = (source: string): string => {
 	// an arrow whose body is a block: { return … }
 	const block = /^\{\s*return\s+([\s\S]*?);?\s*\}$/.exec(body)
 	if (block) body = block[1].trim()
-	// the module of an import, after tsc (commonjs): model_1.Countries, __model_1.Countries
-	return body.replace(/^(?:__)?[A-Za-z_$][\w$]*_\d+\./, '')
+	return cleanLambda(body)
 }
+
+/**
+ * A lambda as the gateway reads it: without what a compiler writes for an import (tsc in commonjs, esbuild): a
+ * function called as `(0, functions_1.count)(p.id)` or `(0, import_x.count)(p.id)` is `count(p.id)`, and
+ * `model_1.Countries` or `__model_1.Countries` is `Countries`.
+ */
+export const cleanLambda = (text: string): string => text
+	.replace(/\(\s*0\s*,\s*[A-Za-z_$][\w$]*\.([A-Za-z_$][\w$]*)\s*\)/g, '$1')
+	.replace(/(^|[^\w$.])(?:__)?[A-Za-z_$][\w$]*_\d+\.(?=[A-Za-z_$])/g, '$1')
 
 /** the text of a query given as a function */
 export const queryText = (query: Query): string => typeof query === 'string' ? query : lambdaText(query.toString())
