@@ -9,6 +9,7 @@ export type Operation =
 	| 'stageExists' | 'stageExport' | 'stageImport' | 'version' | 'health' | 'whoami'
 	| 'queries' | 'query' | 'subscribeEntity' | 'subscribeQuery' | 'unsubscribe' | 'approval'
 	| 'ping' | 'typings' | 'schemas' | 'files' | 'fileUpload' | 'fileUrl'
+	| 'transactionBegin' | 'transactionCommit' | 'transactionRollback'
 
 export type Args = Record<string, any>
 type Route<T> = (args: Args) => T
@@ -59,13 +60,20 @@ export const REST: Partial<Record<Operation, Route<[string, string, unknown?]>>>
 	schemas: () => ['GET', '/schemas'],
 	files: () => ['GET', '/files'],
 	fileUpload: a => ['POST', `/files/${enc(a.entity)}/${enc(a.property)}/upload`, { name: a.name, type: a.type, size: a.size }],
-	fileUrl: a => ['GET', `/files/${enc(a.entity)}/${enc(a.property)}/url?key=${enc(a.key)}`]
+	fileUrl: a => ['GET', `/files/${enc(a.entity)}/${enc(a.property)}/url?key=${enc(a.key)}`],
+	// the interactive transactions (G1): execute and executeScript in one with its header (X-Data-Gateway-Transaction)
+	transactionBegin: a => ['POST', '/transactions', { stage: a.stage, view: a.view }],
+	transactionCommit: a => ['POST', `/transactions/${enc(a.id)}/commit`],
+	transactionRollback: a => ['POST', `/transactions/${enc(a.id)}/rollback`]
 }
+
+/** The header of REST that runs an execute or a script in an interactive transaction */
+export const TRANSACTION_HEADER = 'X-Data-Gateway-Transaction'
 
 /** [method, params] */
 export const RPC: Partial<Record<Operation, Route<[string, Args]>>> = {
-	execute: a => ['query.execute', { query: a.query, data: a.data ?? {}, options: a.options }],
-	executeScript: a => ['query.script', { script: a.script, data: a.data ?? {}, options: a.options }],
+	execute: a => ['query.execute', { query: a.query, data: a.data ?? {}, options: a.options, transaction: a.transaction }],
+	executeScript: a => ['query.script', { script: a.script, data: a.data ?? {}, options: a.options, transaction: a.transaction }],
 	executeQueued: a => ['query.executeQueued', { topic: a.topic, query: a.query, data: a.data ?? {}, chunk: a.chunk, options: a.options, notify: true }],
 	plan: a => ['query.plan', q(a)],
 	metadata: a => ['query.metadata', { query: a.query }],
@@ -105,7 +113,10 @@ export const RPC: Partial<Record<Operation, Route<[string, Args]>>> = {
 	fileUrl: a => ['files.url', { entity: a.entity, property: a.property, key: a.key }],
 	subscribeEntity: a => ['subscribe.entity', { entity: a.entity }],
 	subscribeQuery: a => ['subscribe.query', a.name ? { name: a.name, data: a.data ?? {} } : { query: a.query, data: a.data ?? {} }],
-	unsubscribe: a => ['unsubscribe', { subscription: a.subscription }]
+	unsubscribe: a => ['unsubscribe', { subscription: a.subscription }],
+	transactionBegin: a => ['transaction.begin', { stage: a.stage, view: a.view }],
+	transactionCommit: a => ['transaction.commit', { id: a.id }],
+	transactionRollback: a => ['transaction.rollback', { id: a.id }]
 }
 
 /** [tool, arguments] */
@@ -156,7 +167,10 @@ export const WHERE: Partial<Record<Operation, string>> = {
 	schemas: 'use an http(s):// or ws(s):// connection to the root of the gateway',
 	files: 'use an http(s):// or ws(s):// connection',
 	fileUpload: 'use an http(s):// or ws(s):// connection',
-	fileUrl: 'use an http(s):// or ws(s):// connection'
+	fileUrl: 'use an http(s):// or ws(s):// connection',
+	transactionBegin: 'use an http(s):// or ws(s):// connection',
+	transactionCommit: 'use an http(s):// or ws(s):// connection',
+	transactionRollback: 'use an http(s):// or ws(s):// connection'
 }
 
 /** drops what is undefined (options not given), as JSON would */

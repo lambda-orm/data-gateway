@@ -38,6 +38,15 @@ describe('connection string', () => {
 		expect(parseConnection('http://gw/n', { token: 't', headers: { 'X-Trace': '1' } }, {}).headers).toEqual({ Authorization: 'Bearer t', 'X-Trace': '1' })
 	})
 
+	test('a user and its password: Authorization Basic (UTF-8), from the options or the environment; a token goes before', () => {
+		expect(parseConnection('http://gw/n', { user: 'ana', password: 'sécret' }, {}).headers).toEqual({ Authorization: `Basic ${Buffer.from('ana:sécret').toString('base64')}` })
+		const env = { DATA_GATEWAY_USER: 'bob', DATA_GATEWAY_PASSWORD: 'p' }
+		expect(parseConnection('http://gw/n', {}, env).headers).toEqual({ Authorization: `Basic ${Buffer.from('bob:p').toString('base64')}` })
+		expect(parseConnection('http://gw/n', { token: 't' }, env).headers).toEqual({ Authorization: 'Bearer t' })
+		expect(() => parseConnection('http://gw/n', { user: 'ana' }, {})).toThrow('without its password')
+		expect(() => parseConnection('http://gw/n', { user: 'a:b', password: 'p' }, {})).toThrow('colon')
+	})
+
 	test('the environment: DATA_GATEWAY_URL, DATA_GATEWAY_API_KEY, DATA_GATEWAY_TOKEN; what is given wins', () => {
 		const env = { DATA_GATEWAY_URL: 'ws://gw/iot/v1', DATA_GATEWAY_API_KEY: 'env-key', DATA_GATEWAY_TOKEN: 'env-token' }
 		expect(parseConnection(undefined, {}, env)).toMatchObject({ transport: 'ws', headers: { 'X-Api-Key': 'env-key', Authorization: 'Bearer env-token' } })

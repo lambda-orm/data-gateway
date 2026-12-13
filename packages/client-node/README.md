@@ -42,6 +42,7 @@ credential goes in the options, or in the environment:
 | — | `DATA_GATEWAY_URL` | the connection string when `connect()` gets none |
 | `apiKey` | `DATA_GATEWAY_API_KEY` | sent as `X-Api-Key` (or the header of `apiKeyHeader`) |
 | `token` | `DATA_GATEWAY_TOKEN` | sent as `Authorization: Bearer <token>` |
+| `user`, `password` | `DATA_GATEWAY_USER`, `DATA_GATEWAY_PASSWORD` | a user of the gateway and its password, sent as `Authorization: Basic` (the authentication `local` of `type: basic`); a token goes before them |
 | `headers` | | any other header |
 | `timeout` | | milliseconds of each operation (default 30000) |
 | `stage` | | the stage of every query, unless its options say another |
@@ -55,6 +56,7 @@ credential goes in the options, or in the environment:
 | `stream(query, data?, options?)` | a read in streaming (`for await (const row of …)`), its rows as the gateway reads them, never the whole result in memory; `options.batchSize` (1–10 000) the rows of each batch; breaking the loop stops the read in the gateway; `streamBatches()` a batch at a time. Over `http(s)://` and `ws(s)://`, with a gateway ≥ 8.2 |
 | `executeScript(script, data?, options?)` | a script of λORM in one transaction (the gateway needs `scripts.enabled`) |
 | `executeQueued(query, topic, data?, chunk?, options?)` | queues a query to run in the background |
+| `transaction(work)`, `transaction(options, work)` | runs `work(tx)` in an interactive transaction of the gateway, as `orm.transaction` of @lambdaorm/lib: `tx.execute()` and `tx.executeScript()` see what it wrote; committed when `work` ends, rolled back when it throws. `begin(options?)` gives the `Transaction` to `commit()` or `rollback()` yourself. Over `http(s)://` and `ws(s)://`, with a gateway ≥ 9.6 (`transactions.enabled`, the action `transaction`) |
 | `plan(query, options?)` | the sentences it would run, without running them |
 | `metadata(query)`, `model(query)`, `parameters(query)`, `constraints(query)` | what the query reads, returns and needs |
 | `schema.entities()`, `schema.entity(name)`, `schema.enums()`, `schema.sources()`, `schema.mappings()`, `schema.stages()`, `schema.views()`, `schema.domain()`, `schema.version()`, … | the schema as the gateway loaded it |

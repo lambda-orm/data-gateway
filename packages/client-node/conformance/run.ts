@@ -1,15 +1,25 @@
 // The conformance suite (packages/conformance) with this client: every case on the five transports, through
 // the public API of the client. `npm run conformance` with the environment of the suite up.
-import { connect, DataGatewayClient, GatewayError } from '../src/lib'
+import { connect, DataGatewayClient, GatewayError, Transaction } from '../src/lib'
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore the runner of the suite is plain JavaScript
 import { CONNECTIONS, check, collect, credentialOf, expectationOf, loadCases, resolve, rootOf, stepsOf } from '../../conformance/runner/index.mjs'
 
 type Args = Record<string, any>
+/** the transactions the cases began, by their id */
+const transactions = new Map<string, Transaction>()
+const tx = (id: string): Transaction => {
+	const found = transactions.get(id)
+	if (!found) throw new Error(`no transaction ${id} was begun`)
+	return found
+}
 /** each operation of the cases as the public API of the client does it */
 const OPERATIONS: Record<string, (c: DataGatewayClient, a: Args) => Promise<unknown>> = {
-	execute: (c, a) => c.execute(a.query, a.data, a.options),
-	executeScript: (c, a) => c.executeScript(a.script, a.data, a.options),
+	execute: (c, a) => a.transaction ? tx(a.transaction).execute(a.query, a.data, a.options) : c.execute(a.query, a.data, a.options),
+	executeScript: (c, a) => a.transaction ? tx(a.transaction).executeScript(a.script, a.data, a.options) : c.executeScript(a.script, a.data, a.options),
+	transactionBegin: async c => { const begun = await c.begin(); transactions.set(begun.id, begun); return { id: begun.id } },
+	transactionCommit: async (_c, a) => { await tx(a.id).commit(); return null },
+	transactionRollback: async (_c, a) => { await tx(a.id).rollback(); return null },
 	plan: (c, a) => c.plan(a.query, a.options),
 	metadata: (c, a) => c.metadata(a.query),
 	model: (c, a) => c.model(a.query),
