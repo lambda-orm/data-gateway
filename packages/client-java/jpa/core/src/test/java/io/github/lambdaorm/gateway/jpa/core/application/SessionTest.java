@@ -277,6 +277,29 @@ class SessionTest {
 	}
 
 	@Test
+	void autoInsertsTheIdentitiesOfACascadeAtThePersist() {
+		SessionFactory factory = SessionFactory.create(gateway, METADATA, List.of(Country.class, State.class, Order.class, Detail.class), Scope.none());
+		Session s = factory.open();
+		gateway.answers.add("[{\"iso3\":\"ARG\"},[{\"id\":7},{\"id\":8}]]");
+		s.begin();
+		Country c = new Country();
+		c.iso3 = "ARG";
+		State a = new State();
+		a.name = "Buenos Aires";
+		State b = new State();
+		b.name = "Cordoba";
+		c.states.add(a);
+		c.states.add(b);
+		// the country has its id, its states (cascade PERSIST) take theirs from the source: they are there after persist
+		s.persist(c);
+		assertEquals(List.of("begin", "script"), gateway.tx);
+		assertEquals(7L, a.id);
+		assertEquals(8L, b.id);
+		s.commit();
+		assertEquals(List.of("begin", "script", "commit"), gateway.tx);
+	}
+
+	@Test
 	void autoOnAGatewayWithoutInteractiveTransactionsIsScript() {
 		Gateway none = new Gateway() {
 			@Override
