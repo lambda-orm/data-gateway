@@ -80,6 +80,11 @@ export interface DomainDiagramProps {
 	childsOf?: (entity: string) => string[]
 	/** The query wizard: a check on each field of each box; a click on a field chooses it or leaves it */
 	fieldSelection?: { chosen: Record<string, string[]>, onToggle: (entity: string, field: string) => void, onToggleAll?: (entity: string) => void }
+	/**
+	 * What each box shows instead of the properties of its entity, by entity (the query wizard: the fields it reads with
+	 * their labels, its columns, its filter, order and page); the entities not in it show theirs
+	 */
+	boxes?: Record<string, PropertyInfo[]>
 	/** An entity that can't be taken out (the one the wizard starts from) */
 	keep?: string
 	/** A click on the header of a box (its name), or on a field: what is chosen is shown elsewhere (the form of a role) */
@@ -526,11 +531,14 @@ export const DomainDiagram: React.FC<DomainDiagramProps> = props => {
 	const tagsKey = JSON.stringify(props.entityTags ?? null)
 	const labelsKey = JSON.stringify(props.labels ?? null)
 	const marksKey = JSON.stringify(props.marks ?? null)
+	const boxesKey = JSON.stringify(props.boxes ?? null)
+	// what a box shows: the properties given for it (the wizard), else those of its entity
+	const boxed = useCallback((e: EntityInfo): EntityInfo => props.boxes?.[e.name] ? { ...e, properties: props.boxes[e.name] } : e, [boxesKey])
 	const visibleKey = [...visible].join('\n')
 	const entityKeep = useMemo(() => namePattern(entityFilter), [entityFilter])
 	// a pattern in the model (not fixed entities): every entity of the domain it finds, not only the neighbours
 	// the search finds an entity by its name or by the one shown (its table)
-	const shownEntities = useMemo(() => domain?.entities.filter(e => (entityFilter && !only ? true : visible.has(e.name)) && (entityKeep(e.name) || (!!props.labels?.entities?.[e.name] && entityKeep(props.labels.entities[e.name])))).map(detailed).map(e => ({
+	const shownEntities = useMemo(() => domain?.entities.filter(e => (entityFilter && !only ? true : visible.has(e.name)) && (entityKeep(e.name) || (!!props.labels?.entities?.[e.name] && entityKeep(props.labels.entities[e.name])))).map(boxed).map(detailed).map(e => ({
 		...e,
 		...(props.labels?.entities?.[e.name] ? { label: props.labels.entities[e.name] } : {}),
 		...(props.marks?.[e.name] ? { mark: props.marks[e.name].mark, markText: props.marks[e.name].differences.join('\n') } : {}),
@@ -546,7 +554,7 @@ export const DomainDiagram: React.FC<DomainDiagramProps> = props => {
 					}))
 				}
 			: {})
-	})) ?? [], [domain, visibleKey, detailed, viaKey, notesKey, tagsKey, labelsKey, marksKey, entityKeep, onlyKey])
+	})) ?? [], [domain, visibleKey, detailed, viaKey, notesKey, tagsKey, labelsKey, marksKey, entityKeep, onlyKey, boxed])
 	// the related tables of each entity not in the diagram yet, with what relates them (relations, an inheritance)
 	const outside = useMemo(() => {
 		const map = new Map<string, Map<string, string[]>>()
@@ -589,7 +597,7 @@ export const DomainDiagram: React.FC<DomainDiagramProps> = props => {
 	}, [laid, focus, domain, depth, compact, only])
 
 	const [base, setBase] = useState<LayoutResult>()
-	const entityMap = useMemo(() => new Map((domain?.entities ?? []).map(e => [e.name, detailed(e)])), [domain, detailed])
+	const entityMap = useMemo(() => new Map((domain?.entities ?? []).map(e => [e.name, detailed(boxed(e))])), [domain, detailed, boxed])
 	const placed = moving ?? positions
 	const bends = movingBends ?? props.bends
 	// with places by hand (saved or while dragging), the boxes go there and the lines are routed between them

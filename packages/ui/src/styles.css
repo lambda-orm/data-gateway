@@ -476,6 +476,19 @@ button.lw-badge-link:hover { color: var(--lw-fg); border-color: var(--lw-accent)
 .lw-wizard-filter { border: 1px solid var(--lw-border); border-radius: 4px; overflow: hidden; }
 .lw-wizard-filter > code { display: block; padding: 2px 6px; font-size: 12px; color: var(--lw-muted); background: var(--lw-panel); border-bottom: 1px solid var(--lw-border); }
 .lw-wizard-query { position: relative; flex: 1 1 auto; min-height: 220px; border: 1px solid var(--lw-border); border-radius: 4px; overflow: hidden; }
+/* the query under the diagram (the button Query of its bar) */
+.lw-wizard-diagram > .lw-wizard-query { flex: 0 0 180px; min-height: 120px; }
+/* the form of the table chosen: its fields (check, type, name, label), its columns */
+.lw-wizard-entity { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; }
+.lw-wizard-entity > code { color: var(--lw-muted); font-size: 12px; }
+.lw-wizard-entity > .lw-hint { flex: 1 1 100%; }
+.lw-wizard-fields { display: flex; flex-direction: column; gap: 2px; max-height: 280px; overflow: auto; }
+.lw-wizard-field-row { display: grid; grid-template-columns: auto auto minmax(0, 1fr) minmax(0, 1fr); gap: 6px; align-items: center; }
+.lw-wizard-field-row > .lw-wizard-name { font-family: var(--lw-mono, monospace); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lw-wizard-field-row > input:not([type]) { min-width: 0; }
+.lw-wizard-type { display: inline-flex; color: var(--lw-muted); }
+.lw-wizard-column { display: flex; flex-direction: column; gap: 4px; }
+.lw-wizard input[aria-invalid="true"] { border-color: var(--lw-danger, #c0392b); }
 .lw-wizard-query > .lw-editor { position: absolute; inset: 0; }
 .lw-wizard-grow { flex: 1 1 auto; }
 .lw-wizard .lw-option-pair { display: flex; gap: 6px; align-items: center; }

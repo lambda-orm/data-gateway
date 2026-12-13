@@ -1,5 +1,7 @@
-// The query wizard as a dialog: the fields chosen with a click, a table added with the + of another one, a filter, an
-// order and a page; the query as it is written, given to whoever opened it. A query edited by hand says it is replaced.
+// The query wizard as a dialog: a click on a box chooses its table, whose form sets its fields, their labels, its
+// columns, its filter and its order (the page, only of the root); the boxes show only that, the type of each field as an
+// icon; a table added with the + of another one; the query as it is written (the button Query), given to whoever opened
+// it. A query edited by hand says it is replaced.
 import React from 'react'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
@@ -33,52 +35,92 @@ const rowLayout: LayoutPort = async ({ nodes, edges }) => {
 }
 
 describe('QueryWizard', () => {
-	test('fields, a table of a relation (an include), a filter, an order and a page: the query, accepted', async () => {
+	/** the rows of a box of the diagram: what it shows of its table */
+	const rowsOf = (entity: string) => [...document.querySelectorAll(`[data-entity="${entity}"] [data-field]`)].map(row => row.getAttribute('data-field'))
+	const checked = (name: string) => (screen.getByRole('checkbox', { name }) as HTMLInputElement).checked
+	const showQuery = () => { if (!screen.queryByRole('textbox', { name: 'the query' })) fireEvent.click(screen.getByRole('button', { name: 'query' })) }
+	const queryText = () => { showQuery(); return (screen.getByRole('textbox', { name: 'the query' }) as HTMLTextAreaElement).value }
+
+	test('each table chosen in the diagram: its fields, labels, filter, order; the page of the root; the query, accepted', async () => {
 		const accepted: { state: WizardState, query: string }[] = []
 		render(<QueryWizard api={new DomainApi()} schema="northwind/v1" domain={DOMAIN} initial={undefined} layout={rowLayout}
 			onClose={() => undefined} onAccept={(state, query) => accepted.push({ state, query })} />)
 		const dialog = await screen.findByRole('dialog', { name: 'Query wizard' })
 		expect((within(dialog).getByLabelText('start from') as HTMLSelectElement).value).toBe('Customers')
 		fireEvent.change(within(dialog).getByLabelText('start from'), { target: { value: 'Orders' } })
-		// no map: every field ticked, and the check of its title
-		expect((await screen.findByRole('checkbox', { name: 'Orders.orderDate' })).getAttribute('aria-checked')).toBe('true')
-		expect(screen.getByRole('checkbox', { name: 'Orders: all properties' }).getAttribute('aria-checked')).toBe('true')
-		// the check of the title off: only its primary key; then a click on a field ticks it
-		fireEvent.click(screen.getByRole('checkbox', { name: 'Orders: all properties' }))
-		expect(screen.getByRole('checkbox', { name: 'Orders.customerId' }).getAttribute('aria-checked')).toBe('false')
+		// the root chosen at first: every field read, and the check of all of them
+		expect((await screen.findByRole('checkbox', { name: 'Orders.orderDate' }) as HTMLInputElement).checked).toBe(true)
+		expect(checked('Orders: all the fields')).toBe(true)
+		await waitFor(() => expect(rowsOf('Orders')).toEqual(['id', 'customerId', 'orderDate']))
+		// the type of each field as an icon, not its type with its length
+		expect([...document.querySelectorAll('[data-entity="Orders"] [data-field] [data-type-kind]')].map(i => i.getAttribute('data-type-kind'))).toEqual(['key', 'string', 'date'])
+		expect([...document.querySelectorAll('[data-entity="Orders"] text')].map(t => t.textContent).join(' ')).not.toContain('integer')
+		expect(document.querySelector('[data-entity="Orders"] [data-field="id"] title')!.textContent).toBe('integer')
+		// all of them off: only its primary key; then orderDate read again: the box shows only those
+		fireEvent.click(screen.getByRole('checkbox', { name: 'Orders: all the fields' }))
+		expect(checked('Orders.customerId')).toBe(false)
 		fireEvent.click(screen.getByRole('checkbox', { name: 'Orders.orderDate' }))
-		expect(screen.getByRole('checkbox', { name: 'Orders.id' }).getAttribute('aria-checked')).toBe('true')
-		expect(screen.getByRole('checkbox', { name: 'Orders: all properties' }).getAttribute('aria-checked')).toBe('false')
+		expect(checked('Orders.id')).toBe(true)
+		await waitFor(() => expect(rowsOf('Orders')).toEqual(['id', 'orderDate']))
 		// the + of Orders adds Customers (its relation to one)
 		fireEvent.click(screen.getByRole('button', { name: /Orders$/ }))
 		const related = await screen.findByRole('dialog', { name: /Orders/ })
 		fireEvent.click(within(related).getByRole('checkbox', { name: /Customers/ }))
 		fireEvent.click(within(related).getByRole('button', { name: /\(1\)/ }))
-		// all of Customers ticked: unticking id leaves name; the last one stays
+		// a click on its box: its form, without the page (only of the root)
+		await waitFor(() => expect(document.querySelector('[data-entity="Customers"]')).toBeTruthy())
+		fireEvent.click(document.querySelector('[data-entity="Customers"]')!)
 		fireEvent.click(await screen.findByRole('checkbox', { name: 'Customers.id' }))
-		fireEvent.click(screen.getByRole('checkbox', { name: 'Customers.name' }))
-		expect(screen.getByRole('checkbox', { name: 'Customers.name' }).getAttribute('aria-checked')).toBe('true')
-		fireEvent.change(screen.getByRole('textbox', { name: 'filter' }), { target: { value: 'p.orderDate > from' } })
+		expect(screen.queryByLabelText('rows per page')).toBeNull()
+		fireEvent.change(screen.getByRole('textbox', { name: 'label Customers.name' }), { target: { value: 'customerName' } })
+		fireEvent.change(screen.getByRole('textbox', { name: 'filter' }), { target: { value: 'q.name != "x"' } })
+		await waitFor(() => expect(rowsOf('Customers')).toEqual(['name', '·filter']))
+		expect(document.querySelector('[data-entity="Customers"]')!.textContent).toContain('customerName ← name')
+		// back to the root: its filter, its order, its page
+		fireEvent.click(document.querySelector('[data-entity="Orders"]')!)
+		fireEvent.change(await screen.findByRole('textbox', { name: 'filter' }), { target: { value: 'p.orderDate > from' } })
 		fireEvent.click(screen.getByRole('button', { name: '+ add an order' }))
 		fireEvent.change(screen.getByLabelText('order 1'), { target: { value: 'orderDate' } })
 		fireEvent.change(screen.getByLabelText('order 1 · descending'), { target: { value: 'desc' } })
 		fireEvent.change(screen.getByLabelText('rows per page'), { target: { value: '20' } })
+		await waitFor(() => expect(rowsOf('Orders')).toEqual(['id', 'orderDate', '·filter', '·sort', '·page']))
 		const query = [
 			'Orders',
 			'\t.filter(p => p.orderDate > from)',
-			'\t.include(p => p.customer.map(q => ({ name: q.name })))',
+			'\t.include(p => p.customer.filter(q => q.name != "x").map(q => ({ customerName: q.name })))',
 			'\t.map(p => ({ id: p.id, orderDate: p.orderDate }))',
 			'\t.sort(p => desc(p.orderDate))',
 			'\t.page(1, 20)'
 		].join('\n')
-		expect((screen.getByRole('textbox', { name: 'the query' }) as HTMLTextAreaElement).value).toBe(query)
+		// the query, with the button of the bar
+		expect(screen.queryByRole('textbox', { name: 'the query' })).toBeNull()
+		expect(queryText()).toBe(query)
 		fireEvent.click(screen.getByRole('button', { name: 'create the query' }))
 		expect(accepted[0].query).toBe(query)
 		expect(accepted[0].state.tables).toEqual([{ entity: 'Customers', from: 'Orders', relation: 'customer' }])
 	})
 
+	test('columns of its own: a label and an expression, in its map and its box; sorted by its label', async () => {
+		render(<QueryWizard api={new DomainApi()} schema="northwind/v1" domain={DOMAIN} start="Orders" layout={rowLayout} onClose={() => undefined} onAccept={() => undefined} />)
+		await screen.findByRole('checkbox', { name: 'Orders.id' })
+		fireEvent.click(screen.getByRole('button', { name: '+ add a column' }))
+		fireEvent.change(screen.getByRole('textbox', { name: 'label 1' }), { target: { value: 'twice' } })
+		fireEvent.change(screen.getByRole('textbox', { name: 'expression 1' }), { target: { value: 'p.id * 2' } })
+		fireEvent.click(screen.getByRole('button', { name: '+ add an order' }))
+		fireEvent.change(screen.getByLabelText('order 1'), { target: { value: 'twice' } })
+		await waitFor(() => expect(rowsOf('Orders')).toEqual(['id', 'customerId', 'orderDate', '=twice', '·sort']))
+		expect(queryText()).toBe('Orders\n\t.map(p => ({ id: p.id, customerId: p.customerId, orderDate: p.orderDate, twice: p.id * 2 }))\n\t.sort(p => p.twice)')
+		// its label renamed: the order follows it; a label a field has is told
+		fireEvent.change(screen.getByRole('textbox', { name: 'label 1' }), { target: { value: 'double' } })
+		expect(queryText()).toContain('.sort(p => p.double)')
+		fireEvent.change(screen.getByRole('textbox', { name: 'label 1' }), { target: { value: 'id' } })
+		expect(screen.getByRole('textbox', { name: 'label 1' }).getAttribute('aria-invalid')).toBe('true')
+		fireEvent.click(screen.getByRole('button', { name: 'remove the column 1' }))
+		expect(queryText()).toBe('Orders')
+	})
+
 	test('a field left takes its order; the start can\'t be taken out', async () => {
-		const initial: WizardState = { ...emptyWizard('Orders'), fields: { Orders: ['id', 'orderDate'] }, sort: [{ column: 'orderDate', desc: false }] }
+		const initial: WizardState = { ...emptyWizard('Orders'), entities: { Orders: { fields: ['id', 'orderDate'], sort: [{ column: 'orderDate', desc: false }] } } }
 		render(<QueryWizard api={new DomainApi()} schema="northwind/v1" domain={DOMAIN} initial={initial} current="Orders" layout={rowLayout}
 			onClose={() => undefined} onAccept={() => undefined} />)
 		await screen.findByRole('checkbox', { name: 'Orders.orderDate' })
@@ -87,27 +129,29 @@ describe('QueryWizard', () => {
 		expect(screen.queryByRole('button', { name: /remove Orders|take out Orders/i })).toBeNull()
 		fireEvent.click(screen.getByRole('checkbox', { name: 'Orders.orderDate' }))
 		await waitFor(() => expect(screen.queryByLabelText('order 1')).toBeNull())
-		expect((screen.getByRole('textbox', { name: 'the query' }) as HTMLTextAreaElement).value).toBe('Orders\n\t.map(p => ({ id: p.id }))')
+		expect(queryText()).toBe('Orders\n\t.map(p => ({ id: p.id }))')
 		expect(screen.getByRole('button', { name: 'update the query' })).toBeTruthy()
 	})
 
 	test('a query written by hand: its tables, fields, filter, order and page; what it can\'t show, told', async () => {
-		const reading = wizardFromQuery('Orders.filter(o => o.orderDate > from).include(o => o.customer.map(c => ({ name: c.name }))).map(o => ({ id: o.id, orderDate: o.orderDate, total: o.id * 2 })).sort(o => o.orderDate.desc()).page(2, 10)', DOMAIN)
+		const reading = wizardFromQuery('Orders.filter(o => o.orderDate > from).include(o => o.customer.map(c => ({ name: c.name }))).map(o => ({ id: o.id, orderDate: o.orderDate, total: o.id * 2 })).sort(o => o.orderDate.desc()).page(2, 10).groupBy(o => o.id)', DOMAIN)
 		const accepted: string[] = []
 		render(<QueryWizard api={new DomainApi()} schema="northwind/v1" domain={DOMAIN} reading={reading} start="Orders" layout={rowLayout}
 			onClose={() => undefined} onAccept={(_, query) => accepted.push(query)} />)
-		expect((await screen.findByRole('checkbox', { name: 'Customers.name' })).getAttribute('aria-checked')).toBe('true')
-		expect(screen.getByRole('checkbox', { name: 'Orders.orderDate' }).getAttribute('aria-checked')).toBe('true')
+		expect((await screen.findByRole('checkbox', { name: 'Orders.orderDate' }) as HTMLInputElement).checked).toBe(true)
+		expect(checked('Orders.customerId')).toBe(false)
+		expect((screen.getByRole('textbox', { name: 'label 1' }) as HTMLInputElement).value).toBe('total')
 		expect((screen.getByLabelText('order 1') as HTMLSelectElement).value).toBe('orderDate')
 		expect((screen.getByLabelText('rows per page') as HTMLInputElement).value).toBe('10')
-		expect(screen.getByRole('status').textContent).toContain('.map(o => ({ total: o.id * 2 }))')
+		expect(screen.getByRole('status').textContent).toContain('.groupBy(o => o.id)')
+		await waitFor(() => expect(rowsOf('Customers')).toEqual(['name']))
 		// it writes a new query: create, not update
 		fireEvent.click(screen.getByRole('button', { name: 'create the query' }))
 		expect(accepted[0]).toBe([
 			'Orders',
 			'\t.filter(p => p.orderDate > from)',
 			'\t.include(p => p.customer.map(q => ({ name: q.name })))',
-			'\t.map(p => ({ id: p.id, orderDate: p.orderDate }))',
+			'\t.map(p => ({ id: p.id, orderDate: p.orderDate, total: p.id * 2 }))',
 			'\t.sort(p => desc(p.orderDate))',
 			'\t.page(2, 10)'
 		].join('\n'))
@@ -117,11 +161,11 @@ describe('QueryWizard', () => {
 	})
 
 	test('a query it wrote, edited by hand: read again from the tab, it updates that query', async () => {
-		const initial: WizardState = { ...emptyWizard('Orders'), fields: { Orders: ['id'] } }
+		const initial: WizardState = { ...emptyWizard('Orders'), entities: { Orders: { fields: ['id'] } } }
 		const current = 'Orders.map(p => ({ id: p.id, orderDate: p.orderDate })).page(1, 5)'
 		render(<QueryWizard api={new DomainApi()} schema="northwind/v1" domain={DOMAIN} initial={initial} reading={wizardFromQuery(current, DOMAIN)} current={current} layout={rowLayout}
 			onClose={() => undefined} onAccept={() => undefined} />)
-		expect((await screen.findByRole('checkbox', { name: 'Orders.orderDate' })).getAttribute('aria-checked')).toBe('true')
+		expect((await screen.findByRole('checkbox', { name: 'Orders.orderDate' }) as HTMLInputElement).checked).toBe(true)
 		expect((screen.getByLabelText('rows per page') as HTMLInputElement).value).toBe('5')
 		expect(screen.queryByRole('alert')).toBeNull()
 		expect(screen.getByRole('button', { name: 'update the query' })).toBeTruthy()

@@ -9,6 +9,11 @@
   shows; Save keeps that choice with the diagram, by entity (the diagrams saved before show every field).
 - **The type of a field as an icon**: the boxes of the diagrams show an icon of the kind of each type (text, number,
   boolean, date, json, enum, key), the whole type (`string(80)`) as its tooltip, instead of the type with its length.
+- **The query wizard, table by table**: a click on a box of its diagram opens the form of that table (the entity it
+  starts from or one it includes): its fields with a check (all of them at first) and the label each one has in the
+  result, columns of its own (a label and an expression), its filter and its order; the page, only of the entity it
+  starts from. The boxes show only what each table reads, its filter, order and page. The button **query** of the bar
+  shows the query as it is written. Wizards saved before open as the same query (`@lambdaorm/ui`).
 
 ### 1.13.2 (2026-12-10)
 

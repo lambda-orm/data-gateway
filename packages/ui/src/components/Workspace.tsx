@@ -30,7 +30,7 @@ import { QueryWizard } from './QueryWizard'
 import { MappingView } from './MappingView'
 import { StageDiagram, StageView } from './StageDiagram'
 import { SourceView, SourceViewState } from './SourceView'
-import { queryOf, WizardReading, WizardState, wizardFromQuery } from '../domain/queryWizard'
+import { queryOf, WizardReading, WizardState, wizardFromQuery, wizardOf } from '../domain/queryWizard'
 import { wizardMessagesOf } from '../domain/wizardI18n'
 import { fromYaml } from '../domain/results'
 import { problemsOfElement, schemaProblemsOf } from '../domain/schemaProblems'
@@ -603,7 +603,8 @@ export const Workspace: React.FC<WorkspaceProps> = ({ store, workspaceKey, maxTa
 			for (const id of tabsNow.current.map(tab => tab.id)) contents.current.delete(id)
 			const back = kept.tabs
 				.filter(tab => (tab.kind !== 'page' || !!pages?.[tab.page ?? '']) && known((tab as any).connection))
-				.map((tab, i) => ({ ...tab, id: base + i }) as Tab)
+				// a wizard kept in the shape before (one filter and one order, of the root) is read as the same query
+				.map((tab, i) => ({ ...tab, ...((tab as any).wizard !== undefined ? { wizard: wizardOf((tab as any).wizard) } : {}), id: base + i }) as Tab)
 			setTabs(back)
 			setActive(back[kept.active]?.id ?? back[0]?.id ?? -1)
 			setNext(base + back.length)
