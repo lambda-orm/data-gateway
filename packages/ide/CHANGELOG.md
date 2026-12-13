@@ -14,6 +14,14 @@
   result, columns of its own (a label and an expression), its filter and its order; the page, only of the entity it
   starts from. The boxes show only what each table reads, its filter, order and page. The button **query** of the bar
   shows the query as it is written. Wizards saved before open as the same query (`@lambdaorm/ui`).
+- **Save to file in several files**: **save to file…** opens a dialog with gzip and **split into several files**, by
+  rows per file or by MB per file (before gzip). The files are named after the entity the query starts from and the
+  date, `Orders_20261213-093005.jsonl`, or `Orders_20261213-093005_1.jsonl`, `_2`… when split. Chrome, Edge and the
+  desktop IDE ask for a folder once and write every file in it as the rows come; Firefox and Safari download each file
+  when it ends, so in several files they have no total limit (`@lambdaorm/ui`).
+- **The first rows of a large result**: the tree, the table, JSON and YAML (Monaco) show the first 1 000 rows of a larger
+  result, with a banner above, "First 1,000 rows of 25,340", and **download all** (JSON, YAML, TXT) and **save to
+  file(s)…** to have every row (`@lambdaorm/ui`).
 
 ### 1.13.2 (2026-12-10)
 

@@ -533,6 +533,21 @@ export interface FileSinkPort {
 	readonly direct: boolean
 	/** asks the user where (a dialog); undefined when they cancel it. gzip: compressed as it is written */
 	open (suggestedName: string, gzip: boolean): Promise<FileSink | undefined>
+	/**
+	 * A save in several files: asks the user once where (a folder); undefined when they cancel it. Without it, each file
+	 * is opened with open (a dialog each)
+	 */
+	openFolder? (gzip: boolean): Promise<FileFolder | undefined>
+}
+
+/** A folder the user chose for the files of a save in several parts */
+export interface FileFolder {
+	/** its name, where the platform tells it (a browser that downloads them: none) */
+	readonly name?: string
+	/** its whole path, where the platform tells it (the desktop IDE) */
+	readonly path?: string
+	/** a file in it, made empty */
+	create (name: string, gzip: boolean): Promise<FileSink>
 }
 
 /** How a read in streaming ended: its rows and bytes; value when the gateway answered it whole (not NDJSON) */

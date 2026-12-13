@@ -25,6 +25,8 @@ import { useFillHeight } from './useFillHeight'
 import { queryTokens } from '../domain/queryTokens'
 import { ResultViewer } from './ResultViewer'
 import { applySuggestion } from '../domain/workspace'
+import { DEFAULT_SAVE, saveBaseName, SaveOptions } from '../domain/resultFiles'
+import { SaveToFileDialog } from './SaveToFileDialog'
 
 export interface QueryWorkbenchProps {
 	/** The domain of a schema, for the suggestions (the Workspace gives the one it keeps); by default api.domain */
@@ -44,7 +46,7 @@ export interface QueryWorkbenchProps {
 	theme?: 'light' | 'dark'
 	/** History per schema; false to keep none */
 	history?: HistoryPort | false
-	/** Rows shown in the tree and the table */
+	/** The first rows the views of a result show (FIRST_ROWS by default): the downloads and "save to file…" have all */
 	maxViewRows?: number
 	onResult?: (result: QueryResult) => void
 	/** First text of the query editor */
@@ -64,8 +66,8 @@ export interface QueryWorkbenchProps {
 	/** Language of the labels and messages (default English); the names of the actions stay the API's */
 	locale?: Locale
 	/**
-	 * Where "save to file" writes a query read in streaming (JSON Lines); by default the files of the browser. false: no
-	 * such action
+	 * Where "save to file" writes a query read in streaming (JSON Lines, in one file or several); by default the files of
+	 * the browser. false: no such action
 	 */
 	files?: FileSinkPort | false
 }
@@ -91,6 +93,19 @@ const readDock = (): { height: number, folded: boolean } => {
 	} catch { return { height: 320, folded: false } }
 }
 const writeDock = (dock: { height: number, folded: boolean }) => { try { localStorage.setItem(DOCK_KEY, JSON.stringify(dock)) } catch { /* only a convenience */ } }
+
+/** what "save to file…" chose the last time (gzip, in several files), kept in this browser */
+const SAVE_KEY = 'lambdaorm-ui:save-to-file'
+const readSave = (): SaveOptions => {
+	try {
+		const raw = JSON.parse(localStorage.getItem(SAVE_KEY) ?? '{}')
+		const split = raw.split?.by === 'rows' && raw.split.rows > 0
+			? { by: 'rows' as const, rows: Number(raw.split.rows) }
+			: raw.split?.by === 'size' && raw.split.bytes > 0 ? { by: 'size' as const, bytes: Number(raw.split.bytes) } : DEFAULT_SAVE.split
+		return { gzip: raw.gzip === true, split }
+	} catch { return DEFAULT_SAVE }
+}
+const writeSave = (save: SaveOptions) => { try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)) } catch { /* only a convenience */ } }
 
 export const SchemaSelector: React.FC<{ schemas: { path: string }[], value?: string, onChange: (schema: string) => void, locale?: Locale }> = ({ schemas, value, onChange, locale }) => (
 	<label className="lw-field">
@@ -129,7 +144,9 @@ export const QueryWorkbench: React.FC<QueryWorkbenchProps> = props => {
 	useEffect(() => writeDock(dock), [dock])
 	const [dockTab, setDockTab] = useState<DockTab>('execute')
 	const files = useMemo(() => props.files === false ? undefined : props.files ?? new BrowserFileSinks(), [props.files])
-	const [gzip, setGzip] = useState(false)
+	const [saveOptions, setSaveOptions] = useState(readSave)
+	// the dialog of "save to file…": the name of its files is taken when it opens
+	const [saving, setSaving] = useState<{ baseName: string }>()
 	const [view, setView] = useState<View>('result')
 	const root = useRef<HTMLDivElement>(null)
 	const fillHeight = useFillHeight(root)
@@ -213,6 +230,17 @@ export const QueryWorkbench: React.FC<QueryWorkbenchProps> = props => {
 	const resizeByKey = (e: React.KeyboardEvent) => {
 		const step = e.key === 'ArrowUp' ? 30 : e.key === 'ArrowDown' ? -30 : 0
 		if (step) { e.preventDefault(); setDock(d => ({ ...d, height: clampDock(d.height + step) })) }
+	}
+	// save to file: the query read in streaming into one file or several, as the dialog says
+	const canSave = !!files && s.mode === 'query' && !!api.stream && executions.includes('execute')
+	const saveEnabled = canSave && controller.available('execute').enabled && s.schema !== undefined && s.running === undefined
+	const openSave = () => setSaving({ baseName: saveBaseName(s.query, new Date(), s.schema) })
+	const save = (options: SaveOptions) => {
+		setSaving(undefined)
+		setSaveOptions(options)
+		writeSave(options)
+		setView('result')
+		if (files) controller.saveToFile(files, options)
 	}
 	const dockTabButton = (key: DockTab, label: string, mark?: boolean) => (
 		<button type="button" aria-pressed={dockTab === key} className={dockTab === key ? 'lw-active' : ''}
@@ -298,14 +326,11 @@ export const QueryWorkbench: React.FC<QueryWorkbenchProps> = props => {
 											</button>
 										)
 									})}
-									{files && s.mode === 'query' && api.stream && executions.includes('execute') && (() => {
+									{canSave && (() => {
 										const { enabled, reason } = controller.available('execute')
-										const disabled = !enabled || s.schema === undefined || s.running !== undefined
 										return (
 											<span className="lw-save-file">
-												<button disabled={disabled} title={enabled ? m.saveToFileHint : localize(reason, m)}
-													onClick={() => { setView('result'); controller.saveToFile(files, gzip) }}>{m.saveToFile}</button>
-												<label title=".jsonl.gz"><input type="checkbox" checked={gzip} disabled={disabled} onChange={e => setGzip(e.target.checked)} /> gzip</label>
+												<button disabled={!saveEnabled} title={enabled ? m.saveToFileHint : localize(reason, m)} onClick={openSave}>{m.saveToFile}</button>
 											</span>
 										)
 									})()}
@@ -324,6 +349,7 @@ export const QueryWorkbench: React.FC<QueryWorkbenchProps> = props => {
 								<ResultViewer result={shown} maxRows={maxViewRows} locale={locale} theme={theme} culture={props.culture} fileName={shown ? `${(s.schema || 'root').replace(/\//g, '-')}-${shown.operation}` : undefined}
 									onSuggestion={s.mode === 'query' ? (name, replacement) => { controller.update({ query: applySuggestion(s.query, name, replacement) }); controller.scheduleValidation() } : undefined}
 									onStop={s.streaming ? () => controller.stop() : undefined}
+									onSaveAll={canSave && saveEnabled && view === 'result' ? openSave : undefined}
 									onClear={s.running === undefined ? () => controller.clearResults() : undefined} />
 							</>
 						)}
@@ -334,6 +360,7 @@ export const QueryWorkbench: React.FC<QueryWorkbenchProps> = props => {
 					</div>
 				)}
 			</section>
+			{saving && <SaveToFileDialog initial={saveOptions} baseName={saving.baseName} locale={locale} theme={theme} onSave={save} onClose={() => setSaving(undefined)} />}
 		</div>
 	)
 }

@@ -1,7 +1,8 @@
 import { availability, Operation, WhoAmI } from '../domain/operations'
 import { failure, measure, outcomeOf, QueryResult, ResultError } from '../domain/results'
 import { addToHistory, dataFromParameters, EditorMarker, HistoryEntry, markerFromError, parseObject } from '../domain/workspace'
-import { FileSink, FileSinkPort, HistoryPort, QueryApiPort, SchemaInfo } from './ports'
+import { FileSplit, PartFill, partFileName, partsFileName, saveBaseName, SaveOptions, splitLines } from '../domain/resultFiles'
+import { FileFolder, FileSink, FileSinkPort, HistoryPort, QueryApiPort, SchemaInfo } from './ports'
 
 export type Mode = 'query' | 'script'
 
@@ -159,31 +160,49 @@ export class WorkbenchController {
 
 	/**
 	 * Runs the query reading it in streaming into a file the user chooses (JSON Lines: a row per line, as the gateway
-	 * sends them, never kept here). With a file written as it comes (files.direct) it has no limit; else it stops at
-	 * maxStreamRows (the file is in memory until its end). stop() ends it keeping the rows written. A file that failed
-	 * halfway is kept with its rows (the result says it is incomplete); one with no row is discarded. undefined: the
-	 * user cancelled the dialog, or it can't (no schema, running, a script, a gateway without streaming).
+	 * sends them, never kept here), or into several (save.split: a new one every so many rows or bytes, in a folder the
+	 * user chooses once where the port has folders). The files are named after the entity the query starts from and the
+	 * date: Orders_20261213-093005.jsonl, or Orders_20261213-093005_1.jsonl, _2… With files written as they come
+	 * (files.direct) it has no limit; else each file is in memory until its end: one file stops at maxStreamRows, several
+	 * have no limit but each holds maxStreamRows at most. stop() ends it keeping the rows written. A file that failed
+	 * halfway is kept with its rows (the result says it is incomplete); a first one with no row is discarded. undefined:
+	 * the user cancelled the dialog, or it can't (no schema, running, a script, a gateway without streaming).
 	 */
-	public async saveToFile (files: FileSinkPort, gzip = false): Promise<QueryResult | undefined> {
+	public async saveToFile (files: FileSinkPort, save: boolean | Partial<SaveOptions> = false): Promise<QueryResult | undefined> {
 		const s = this.state
 		if (s.schema === undefined || s.running || s.mode !== 'query' || !this.api.stream || !this.available('execute').enabled) return undefined
-		// the local time of who saves it: 20261207-003801
-		const at = new Date(this.clock())
-		const two = (n: number) => String(n).padStart(2, '0')
-		const stamp = `${at.getFullYear()}${two(at.getMonth() + 1)}${two(at.getDate())}-${two(at.getHours())}${two(at.getMinutes())}${two(at.getSeconds())}`
-		const suggested = `${(s.schema || 'root').replace(/\//g, '-')}-${stamp}.jsonl${gzip ? '.gz' : ''}`
-		let sink: FileSink | undefined
+		const gzip = typeof save === 'boolean' ? save : save.gzip ?? false
+		const split: FileSplit = typeof save === 'boolean' ? { by: 'none' } : save.split ?? { by: 'none' }
+		const several = split.by !== 'none'
+		// the entity of the query and the local time of who saves it: Orders_20261207-003801
+		const base = saveBaseName(s.query, new Date(this.clock()), s.schema)
+		let folder: FileFolder | undefined
+		/** a part of a save in several files: in the folder chosen, else a dialog of its own */
+		const openPart = (part: number): Promise<FileSink | undefined> => {
+			const name = partFileName(base, gzip, part)
+			return folder ? folder.create(name, gzip) : files.open(name, gzip)
+		}
+		let first: FileSink | undefined
 		try {
-			sink = await files.open(suggested, gzip)
+			if (several && files.openFolder) {
+				folder = await files.openFolder(gzip)
+				if (!folder) return undefined
+			}
+			first = await (several ? openPart(1) : files.open(partFileName(base, gzip), gzip))
 		} catch (error) {
 			const result = failure('execute', errorOf(error), 0)
 			this.set({ result, executions: { ...this.state.executions, query: result } })
 			return result
 		}
-		if (!sink) return undefined
-		const file = sink
+		if (!first) return undefined
+		/** the file open (undefined once the last one is closed) and how many there are */
+		let file: FileSink | undefined = first
+		let parts = 1
+		let fill: PartFill = { rows: 0, bytes: 0 }
 		const started = this.clock()
-		const limit = files.direct ? Number.POSITIVE_INFINITY : this.maxStreamRows
+		const limit = files.direct || several ? Number.POSITIVE_INFINITY : this.maxStreamRows
+		// a file kept in memory until its end holds maxStreamRows at most
+		const maxPartRows = files.direct ? Number.POSITIVE_INFINITY : this.maxStreamRows
 		const options = parseObject(s.options, 'options')
 		const data = parseObject(s.data, 'data')
 		const hasOptions = Object.keys(options).length > 0
@@ -198,19 +217,51 @@ export class WorkbenchController {
 			stopped = why
 			controller.abort()
 		}
+		/** where they went: the file, or the files of a save in several (Orders_…_[1-3].jsonl, in its folder) */
+		const savedOf = (complete: boolean): NonNullable<QueryResult['saved']> => {
+			if (!several) return { file: first!.name, ...(first!.path ? { path: first!.path } : {}), gzip, complete }
+			const name = parts > 1 || folder ? partsFileName(base, gzip, parts) : first!.name
+			const path = folder?.path ? `${folder.path}${folder.path.includes('\\') ? '\\' : '/'}${name}` : parts === 1 ? first!.path : undefined
+			return { file: folder?.name ? `${folder.name}/${name}` : name, ...(path ? { path } : {}), gzip, complete, parts }
+		}
 		const progress = (streaming: boolean, complete = false): QueryResult => ({
 			operation: 'execute', ok: true, status: 200, durationMs: this.clock() - started, bytes, rows,
 			...(firstRowsMs !== undefined ? { firstRowsMs } : {}),
-			saved: { file: file.name, ...(file.path ? { path: file.path } : {}), gzip, complete: complete && !stopped },
+			saved: savedOf(complete && !stopped),
 			...(streaming ? { streaming } : {}), ...(stopped ? { stopped } : {})
 		})
 		const write = async (lines: string[]): Promise<void> => {
 			const taken = lines.length > limit - rows ? lines.slice(0, limit - rows) : lines
-			if (taken.length === 0) return
+			if (taken.length === 0 || !file) return
 			if (firstRowsMs === undefined) firstRowsMs = this.clock() - started
-			await file.write(taken.join('\n') + '\n')
-			rows += taken.length
+			if (!several) {
+				await file.write(taken.join('\n') + '\n')
+				rows += taken.length
+			} else {
+				const { groups, fill: after } = splitLines(taken, split, fill, maxPartRows)
+				for (const group of groups) {
+					if (group.newPart) {
+						const done: FileSink = file
+						file = undefined
+						await done.close()
+						const next = await openPart(parts + 1)
+						// the dialog of the next file cancelled: the files so far stay
+						if (!next) { this.streamStop?.('stopped'); return }
+						file = next
+						parts++
+					}
+					await file!.write(group.lines.join('\n') + '\n')
+					rows += group.lines.length
+				}
+				fill = after
+			}
 			if (rows >= limit) this.streamStop?.('cut')
+		}
+		/** closes the file open, if there is one */
+		const close = async (): Promise<void> => {
+			const open = file
+			file = undefined
+			await open?.close()
 		}
 		/** a result the gateway gave whole (an older gateway, or one that can't be streamed): its rows as lines */
 		const writeValue = (value: unknown): Promise<void> => write(Array.isArray(value) ? value.map(row => JSON.stringify(row)) : [JSON.stringify(value ?? null)])
@@ -232,11 +283,11 @@ export class WorkbenchController {
 				bytes = new TextEncoder().encode(JSON.stringify(outcome.value)).length
 				await writeValue(outcome.value)
 			} else if (!stopped) bytes = outcome.bytes
-			await file.close()
+			await close()
 			result = progress(false, true)
 		} catch (error: any) {
 			if (stopped) {
-				await file.close().catch(() => undefined)
+				await close().catch(() => undefined)
 				result = progress(false)
 			} else {
 				let failed: unknown = error
@@ -245,18 +296,19 @@ export class WorkbenchController {
 						const value = await this.call('execute')
 						bytes = new TextEncoder().encode(JSON.stringify(value ?? null)).length
 						await writeValue(value)
-						await file.close()
+						await close()
 						failed = undefined
 					} catch (again) { failed = again }
 				}
 				if (failed === undefined) result = progress(false, true)
 				else if (rows === 0) {
-					await file.abort().catch(() => undefined)
+					await file?.abort().catch(() => undefined)
+					file = undefined
 					result = failure('execute', errorOf(failed), this.clock() - started)
 				} else {
 					// the rows written until the error stay in the file: the result says it is incomplete
-					await file.close().catch(() => undefined)
-					result = { ...failure('execute', errorOf(failed), this.clock() - started), rows, bytes, saved: { file: file.name, ...(file.path ? { path: file.path } : {}), gzip, complete: false } }
+					await close().catch(() => undefined)
+					result = { ...failure('execute', errorOf(failed), this.clock() - started), rows, bytes, saved: savedOf(false) }
 				}
 			}
 		} finally {

@@ -720,3 +720,10 @@ button.lw-badge-link:hover { color: var(--lw-fg); border-color: var(--lw-accent)
 .lw-history td { vertical-align: top; } .lw-history .lw-link { font-family: var(--lw-mono, monospace); white-space: pre-wrap; word-break: break-word; }
 .lw-num { text-align: right; } .lw-nowrap { white-space: nowrap; } .lw-history-empty { padding: 8px; }
 .lw-file-path { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; } .lw-file-path code { overflow-wrap: anywhere; white-space: normal; }
+/* "save to file…": one file or several (by rows or by size); the first rows of a large result, with how to have them all */
+.lw-save-dialog { min-width: 340px; } .lw-save-dialog p { margin: 0; }
+.lw-save-dialog label.lw-check { flex-direction: row; align-items: center; gap: 6px; color: var(--lw-fg); }
+.lw-save-dialog label.lw-check input[inputmode] { width: 9em; margin-left: auto; }
+.lw-save-split { display: flex; flex-direction: column; gap: 8px; border: 1px solid var(--lw-border); border-radius: var(--lw-radius-sm); padding: 8px 10px; margin: 0; }
+.lw-save-dialog code { overflow-wrap: anywhere; }
+.lw-first-rows { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
