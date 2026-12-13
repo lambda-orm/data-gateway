@@ -91,7 +91,7 @@ class McpBase(TransportBase):
                 text = content["text"]
                 break
         if result.get("isError"):
-            name, message, status, db_code, suggestions, fault = "", "error", 0, None, None, {}
+            name, message, status, db_code, suggestions, fault, details = "", "error", 0, None, None, {}, None
             if text is not None:
                 message = text
                 if text.find(":") > 0:
@@ -100,11 +100,14 @@ class McpBase(TransportBase):
             if isinstance(structured, dict):
                 status = structured.get("status") if isinstance(structured.get("status"), int) else 0
                 db_code, suggestions, fault = structured.get("code"), structured.get("suggestions"), structured
+                details = structured.get("details")
                 if isinstance(structured.get("error"), str) and structured["error"]:
                     name = structured["error"]
                 if isinstance(structured.get("message"), str) and structured["message"]:
                     message = structured["message"]
-            raise gateway_error(self.name.value, status, name=name, db_code=db_code, message=message, suggestions=suggestions, fault=fault)
+            raise gateway_error(
+                self.name.value, status, name=name, db_code=db_code, message=message, suggestions=suggestions, fault=fault, details=details
+            )
         if not text:
             return None
         try:
