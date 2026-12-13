@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.0 (2026-12-13)
 
 - `factory=` in `execute`, `execute_script` and `query` of the client and of a transaction, and in `execute` and `run`
   of a repository and `execute` of its queries: each row made into a value of the program (`Total.from_json`,
