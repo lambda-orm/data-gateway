@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- `DATA_GATEWAY_USER` (or the `user` of the profile) and `DATA_GATEWAY_PASSWORD`: a user of the gateway and its
+  password, sent as `Authorization: Basic` (the Go client's `WithBasic`); the password is read only from the
+  environment, never from a profile.
+
 ## 0.5.0 (2026-12-11)
 
 On the Go client 0.9.0 and data-gateway 9.4.0.

@@ -90,6 +90,12 @@ func credentialOf(name string) (string, string) {
 	return "DATA_GATEWAY_API_KEY", keys[name]
 }
 
+// basics are the users of the cases with a basic credential, and their password
+var basics = map[string][2]string{
+	"basicReader": {"basic-reader", "conformance-basic-password"},
+	"basicWrong":  {"basic-reader", "not-its-password"},
+}
+
 // ----------------------------------------------------------------------------------------------------------- the cases
 
 type step struct {
@@ -106,6 +112,22 @@ type testCase struct {
 	Root       bool     `json:"root"`
 	Transports []string `json:"transports"`
 	Steps      []step   `json:"steps"`
+	// Requires are the features of the gateway it needs: CONFORMANCE_SKIP leaves them out
+	Requires []string `json:"requires"`
+}
+
+// skipped are the features of CONFORMANCE_SKIP, and the interactive transactions: a command of dgw is one process,
+// it can't hold one
+func skipped(c testCase) bool {
+	off := append(strings.Split(os.Getenv("CONFORMANCE_SKIP"), ","), "transactions")
+	for _, r := range c.Requires {
+		for _, s := range off {
+			if strings.TrimSpace(s) == r {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func casesDir() string {
@@ -129,7 +151,11 @@ func loadCases() ([]testCase, error) {
 		if err := json.Unmarshal(text, &cases); err != nil {
 			return nil, fmt.Errorf("%s: %w", file, err)
 		}
-		all = append(all, cases...)
+		for _, c := range cases {
+			if !skipped(c) {
+				all = append(all, c)
+			}
+		}
 	}
 	return all, nil
 }
@@ -437,8 +463,13 @@ func check(expect map[string]any, result any, err *gateway.Error) string {
 
 // dgw runs a command of dgw with the connection of a case in its environment
 func dgw(ctx context.Context, url, credential string, args ...string) (string, error) {
-	variable, value := credentialOf(credential)
-	env := map[string]string{"DATA_GATEWAY_URL": url, variable: value, "DGW_CONFIG": os.DevNull}
+	env := map[string]string{"DATA_GATEWAY_URL": url, "DGW_CONFIG": os.DevNull}
+	if basic, ok := basics[credential]; ok {
+		env["DATA_GATEWAY_USER"], env["DATA_GATEWAY_PASSWORD"] = basic[0], basic[1]
+	} else {
+		variable, value := credentialOf(credential)
+		env[variable] = value
+	}
 	return cli.Execute(ctx, append(args, "--output", "json", "--compact"), strings.NewReader(""), func(name string) string { return env[name] })
 }
 
