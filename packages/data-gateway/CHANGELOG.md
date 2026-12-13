@@ -4,6 +4,20 @@ All notable changes to this project will be documented in this file.
 
 ## Versions
 
+### Unreleased
+
+- **Test of the connections** (docs/SOURCE.md §10), for the form of a source in the IDE:
+  `POST {basePath}/admin/workspaces/{schema}/sources/check` (`{ stage?, sources?, timeout? }`) opens a connection of
+  the sources of the schema with the pools it serves with (λORM's `check_connections`) and answers
+  `{ checks: [{ source, ok, ms, error? }] }` (`infrastructure.read`);
+  `POST {basePath}/admin/workspaces/{schema}/sources/test` (`{ dialect, connection, name?, timeout? }`) opens once a
+  connection that is not saved, with its `${VARIABLES}` solved as λORM solves those of the schema (and from the `.env`
+  of the schema, saying when the gateway doesn't have one yet), asks the server something (`SELECT 1`, MongoDB's
+  `ping`, a TCP connection to the host of an API) and closes it: `{ ok, ms, dialect, error?, note? }`
+  (`infrastructure.write`: it opens a connection where it is told). The timeout is 10 s by default, 60 s at most; a
+  missing SQLite file is not created. The MCP of management has them as `admin_sources_check` and
+  `admin_connection_test` (this one only with `mcp.adminWrites`).
+
 ### 9.6.0 (2026-12-13)
 
 - `build -l java` writes the metamodel of each entity (`QProduct.java`: its properties as expressions of their type,

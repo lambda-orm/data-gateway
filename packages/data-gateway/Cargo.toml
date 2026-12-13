@@ -43,6 +43,8 @@ crc32fast = "1.5"
 reqwest = { version = "0.13", default-features = false, features = ["rustls"] }
 ring = "0.17"
 flate2 = "1.1"
+# the Test of a connection of MongoDB: its ping (the driver of λORM, already built for it)
+mongodb = { version = "3", default-features = false, features = ["compat-3-0-0", "rustls-tls", "dns-resolver"] }
 
 [dev-dependencies]
 tokio-tungstenite = "0.30"
