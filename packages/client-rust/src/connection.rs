@@ -64,6 +64,7 @@ pub struct Options {
     api_key_header: Option<String>,
     token: Option<String>,
     token_fn: Option<TokenFn>,
+    basic: Option<(String, String)>,
     traceparent: Option<TraceparentFn>,
     headers: Vec<(String, String)>,
     timeout: Option<Duration>,
@@ -106,6 +107,13 @@ impl Options {
     /// Sends `Authorization: Bearer <token>`. Default: `DATA_GATEWAY_TOKEN`.
     pub fn token(mut self, token: impl Into<String>) -> Options {
         self.token = Some(token.into());
+        self
+    }
+
+    /// Sends a user of the gateway and its password as `Authorization: Basic` (a gateway with the authentication
+    /// `local` of `type: basic`). Default: `DATA_GATEWAY_USER` and `DATA_GATEWAY_PASSWORD`. A token goes before them.
+    pub fn basic(mut self, user: impl Into<String>, password: impl Into<String>) -> Options {
+        self.basic = Some((user.into(), password.into()));
         self
     }
 
@@ -191,7 +199,8 @@ pub(crate) struct Target {
 }
 
 const CREDENTIAL_PARAMS: [&str; 8] = ["apikey", "api_key", "api-key", "key", "token", "access_token", "password", "secret"];
-const CREDENTIAL_HINT: &str = "pass it with Options::api_key or Options::token, or by DATA_GATEWAY_API_KEY / DATA_GATEWAY_TOKEN";
+const CREDENTIAL_HINT: &str =
+    "pass it with Options::api_key, Options::token or Options::basic, or by DATA_GATEWAY_API_KEY / DATA_GATEWAY_TOKEN / DATA_GATEWAY_USER";
 
 fn invalid(message: String) -> Error {
     Error::new(ErrorCode::Invalid, message)
@@ -268,6 +277,17 @@ pub(crate) fn parse(connection: &str, options: Options) -> Result<Target> {
         target.headers.insert(options.api_key_header.clone().unwrap_or_else(|| "X-Api-Key".into()), key);
     }
     let token = options.token.clone().or_else(|| env("DATA_GATEWAY_TOKEN")).filter(|t| !t.is_empty());
+    let basic = options
+        .basic
+        .clone()
+        .or_else(|| env("DATA_GATEWAY_USER").map(|user| (user, env("DATA_GATEWAY_PASSWORD").unwrap_or_default())))
+        .filter(|(user, _)| !user.is_empty());
+    if let (Some((user, password)), None, None) = (basic, &token, &options.token_fn) {
+        if user.contains(':') {
+            return Err(Error::new(ErrorCode::Invalid, "the user of Authorization: Basic has no colon"));
+        }
+        target.headers.insert("Authorization".into(), format!("Basic {}", base64(format!("{user}:{password}").as_bytes())));
+    }
     if let (Some(token), None) = (token, &options.token_fn) {
         target.headers.insert("Authorization".into(), format!("Bearer {token}"));
     }
@@ -305,6 +325,20 @@ pub(crate) fn traceparent_now(traceparent: &TraceparentFn) -> Option<String> {
     let trace = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| traceparent())).ok().flatten()?;
     let trace = trace.trim();
     (!trace.is_empty() && reqwest::header::HeaderValue::from_str(trace).is_ok()).then(|| trace.to_string())
+}
+
+/// The standard base64 of the bytes (RFC 4648, with padding): the credential of `Authorization: Basic`
+pub(crate) fn base64(bytes: &[u8]) -> String {
+    const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
+    for chunk in bytes.chunks(3) {
+        let n = (u32::from(chunk[0]) << 16) | (u32::from(*chunk.get(1).unwrap_or(&0)) << 8) | u32::from(*chunk.get(2).unwrap_or(&0));
+        out.push(ALPHABET[(n >> 18) as usize & 63] as char);
+        out.push(ALPHABET[(n >> 12) as usize & 63] as char);
+        out.push(if chunk.len() > 1 { ALPHABET[(n >> 6) as usize & 63] as char } else { '=' });
+        out.push(if chunk.len() > 2 { ALPHABET[n as usize & 63] as char } else { '=' });
+    }
+    out
 }
 
 #[cfg(test)]
@@ -357,5 +391,25 @@ mod tests {
         assert_eq!(t.headers.get("Authorization").map(String::as_str), Some("Bearer tk"));
         assert_eq!(t.stage.as_deref(), Some("prod"));
         assert!(parse("", no_env()).is_err());
+    }
+
+    #[test]
+    fn a_user_and_its_password_are_basic() {
+        let t = parse("http://gw/n", no_env().basic("ana", "sécret")).unwrap();
+        assert_eq!(t.headers.get("Authorization").map(String::as_str), Some("Basic YW5hOnPDqWNyZXQ="));
+        let env = |name: &str| match name {
+            "DATA_GATEWAY_USER" => Some("bob".to_string()),
+            "DATA_GATEWAY_PASSWORD" => Some("p".to_string()),
+            _ => None,
+        };
+        let t = parse("http://gw/n", Options::new().env(env)).unwrap();
+        assert_eq!(t.headers.get("Authorization").map(String::as_str), Some("Basic Ym9iOnA="));
+        // a token goes before them
+        let t = parse("http://gw/n", Options::new().env(env).token("t")).unwrap();
+        assert_eq!(t.headers.get("Authorization").map(String::as_str), Some("Bearer t"));
+        assert!(parse("http://gw/n", no_env().basic("a:b", "p")).is_err());
+        assert_eq!(base64(b"ab"), "YWI=");
+        assert_eq!(base64(b"a"), "YQ==");
+        assert_eq!(base64(b"abc"), "YWJj");
     }
 }

@@ -6,6 +6,30 @@ All notable changes to this project will be documented in this file.
 
 ### Unreleased
 
+- `build -l java` writes the metamodel of each entity (`QProduct.java`: its properties as expressions of their type,
+  its relations as methods) for the typed queries of the Java client (`repository.query(QProduct::new)`); not with
+  `jpa`. `build -l csharp` writes `Metamodel.cs`, the metamodels of the C# client (`repository.Query(p => new
+  QProduct(p))`), and `build -l go` writes `metamodel.go`, those of the Go client (`gateway.Typed(repository,
+  NewQProduct)`).
+- `build -l kotlin` writes `Metamodel.kt` (not with `jpa`): the metamodels of the typed queries of the Java client
+  from Kotlin (`repository.query(::QProduct)`).
+- `build -l python`: the code of the Python client, `model.py` (a dataclass per entity, with `from_json` and `to_json`
+  for the names of the JSON, and its metamodel for the typed queries), a `<entity>_repository.py` per entity and
+  `__init__.py`.
+- `build -l rust`: the code of the Rust client, `model.rs` (a serde struct per entity and its metamodel for the typed
+  queries, the one of `lambdaorm build -l rust` on `lambdaorm_gateway::typed`), a `<entity>_repository.rs` per entity
+  on the `Repository` of the client, and `mod.rs`; the MCP of management (`admin_build`) takes it too.
+- The MCP of management: `POST {basePath}/admin/mcp` on the `management` port (with the session of `/sessions`), each
+  endpoint of `/admin` a tool with the same permissions (`admin_workspaces`, `admin_schema_get`, `admin_commands`,
+  `admin_command_preview`, `admin_build`, `admin_structure`, `admin_validate`, …). The tools that write
+  (`admin_schema_put`, `admin_schema_patch`, `admin_variables_set`, `admin_command_run`, the workspaces) only with
+  `mcp.adminWrites: true`: by default an agent proposes a change and a person applies it.
+
+- Every operation of a schema is a tool of its MCP: `orm_call` (the procedures), `transaction_begin`,
+  `transaction_commit`, `transaction_rollback` (and `transaction` in `orm_execute` and `orm_execute_script`, with
+  `transactions.enabled`), `queries_list`, `schema_typings`, `gateway_whoami`, `gateway_ping`. `general.whoami` over
+  WebSocket, as `GET /whoami`.
+
 - The procedures and functions of the databases the schema declares (G3, L10 of λORM): `POST /call/{name}`
   (`{ parameters, options }` → `{ out, rows, value }`) and `procedure.call` over WebSocket, with the action `call` of a
   role (a new one: the others don't change), on the source the stage says, by the names of its mapping. A declared

@@ -3,6 +3,7 @@ package io.github.lambdaorm.gateway;
 import com.fasterxml.jackson.databind.JavaType;
 import com.fasterxml.jackson.databind.JsonNode;
 import java.util.List;
+import java.util.function.Function;
 
 /**
  * The repository of an entity on a connection to the gateway: the methods of λORM's Repository (insert, update, list,
@@ -84,6 +85,17 @@ public class Repository<T> {
 	 */
 	public Query<T> query() {
 		return new Query<>(this);
+	}
+
+	/**
+	 * A query of the entity built with its metamodel, checked by the compiler.
+	 *
+	 * @param meta the constructor of the metamodel of the entity ({@code QProduct::new})
+	 * @param <M> the metamodel
+	 * @return a new query
+	 */
+	public <M> TypedQuery<T, M> query(Function<String, M> meta) {
+		return new TypedQuery<>(this, meta);
 	}
 
 	/**

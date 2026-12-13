@@ -1,0 +1,56 @@
+[
+	{
+		"name": "transactions: what it wrote it reads, and a rollback undoes it",
+		"credential": "backend",
+		"transports": ["http", "ws"],
+		"requires": ["transactions"],
+		"steps": [
+			{ "operation": "transactionBegin", "args": {}, "expect": { "keys": ["id"] } },
+			{
+				"operation": "execute",
+				"args": { "query": "Categories.insert()", "data": { "name": "conformance tx rollback $transport" }, "transaction": "$0.id" },
+				"expect": { "match": { "name": "conformance tx rollback $transport" } }
+			},
+			{
+				"operation": "execute",
+				"args": { "query": "Categories.filter(p => p.name == name).map(p => p.name)", "data": { "name": "conformance tx rollback $transport" }, "transaction": "$0.id" },
+				"expect": { "length": 1 }
+			},
+			{ "operation": "transactionRollback", "args": { "id": "$0.id" }, "expect": {} },
+			{
+				"operation": "execute",
+				"args": { "query": "Categories.filter(p => p.name == name).map(p => p.name)", "data": { "name": "conformance tx rollback $transport" } },
+				"expect": { "length": 0 }
+			}
+		]
+	},
+	{
+		"name": "transactions: a commit makes it durable",
+		"credential": "backend",
+		"transports": ["http", "ws"],
+		"requires": ["transactions"],
+		"steps": [
+			{ "operation": "transactionBegin", "args": {}, "expect": { "keys": ["id"] } },
+			{
+				"operation": "execute",
+				"args": { "query": "Categories.insert()", "data": { "name": "conformance tx commit $transport" }, "transaction": "$0.id" },
+				"expect": { "match": { "name": "conformance tx commit $transport" } }
+			},
+			{ "operation": "transactionCommit", "args": { "id": "$0.id" }, "expect": {} },
+			{
+				"operation": "execute",
+				"args": { "query": "Categories.delete().filter(p => p.name == name)", "data": { "name": "conformance tx commit $transport" } },
+				"expect": { "result": 1 }
+			}
+		]
+	},
+	{
+		"name": "transactions: the role without the action transaction is forbidden",
+		"credential": "reader",
+		"transports": ["http", "ws"],
+		"requires": ["transactions"],
+		"operation": "transactionBegin",
+		"args": {},
+		"expect": { "error": { "code": "forbidden" } }
+	}
+]

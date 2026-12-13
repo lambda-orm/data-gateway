@@ -23,6 +23,8 @@ public final class GatewayOptions {
 	final String apiKeyHeader;
 	final String token;
 	final Supplier<String> tokenSupplier;
+	final String user;
+	final String password;
 	final Supplier<String> traceparent;
 	final Map<String, String> headers;
 	final Duration timeout;
@@ -36,6 +38,8 @@ public final class GatewayOptions {
 		apiKeyHeader = b.apiKeyHeader;
 		token = b.token;
 		tokenSupplier = b.tokenSupplier;
+		user = b.user;
+		password = b.password;
 		traceparent = b.traceparent;
 		headers = Map.copyOf(b.headers);
 		timeout = b.timeout;
@@ -61,6 +65,8 @@ public final class GatewayOptions {
 		private String apiKeyHeader;
 		private String token;
 		private Supplier<String> tokenSupplier;
+		private String user;
+		private String password;
 		private Supplier<String> traceparent;
 		private final Map<String, String> headers = new LinkedHashMap<>();
 		private Duration timeout;
@@ -96,6 +102,19 @@ public final class GatewayOptions {
 		 */
 		public Builder token(String token) {
 			this.token = token;
+			return this;
+		}
+
+		/**
+		 * @param user a user of the gateway, sent with its password as {@code Authorization: Basic} (a gateway with the
+		 *     authentication local of type basic). Default: {@code DATA_GATEWAY_USER} and {@code DATA_GATEWAY_PASSWORD}.
+		 *     A token goes before them.
+		 * @param password its password
+		 * @return this builder
+		 */
+		public Builder basic(String user, String password) {
+			this.user = user;
+			this.password = password;
 			return this;
 		}
 

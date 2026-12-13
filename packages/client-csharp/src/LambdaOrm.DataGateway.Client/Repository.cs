@@ -38,6 +38,12 @@ public class Repository<T>(GatewayClient client, string name, RepositoryOptions?
     /// <summary>A query of the entity built by its clauses: Filter, Include, Having, Map, Sort, Page.</summary>
     public Query<T> Query() => new(this);
 
+    /// <summary>
+    /// A query of the entity built with its metamodel, checked by the compiler: <c>products.Query(p => new QProduct(p))</c>
+    /// (<c>dgw build -l csharp</c> writes the metamodels).
+    /// </summary>
+    public Typed.TypedQuery<T, M> Query<M>(Func<string, M> meta) => new(this, meta);
+
     /// <summary>Runs a query of the entity given after its name: <c>.filter(p => p.id == id)</c>.</summary>
     public Task<JsonNode?> ExecuteAsync(string query, object? data = null, CancellationToken cancel = default) =>
         Client.ExecuteAsync(Name + query, data, QueryOptions, cancel);

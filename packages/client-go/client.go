@@ -360,7 +360,7 @@ func (c *Client) Approval(ctx context.Context, id string) (*Approval, error) {
 	return callInto[*Approval](ctx, c, "approval", args{"id": id})
 }
 
-// Whoami is who the credential is and what it can do (REST only).
+// Whoami is who the credential is and what it can do (REST; WebSocket and MCP with a gateway ≥ 9.6).
 func (c *Client) Whoami(ctx context.Context) (*Whoami, error) {
 	return callInto[*Whoami](ctx, c, "whoami", args{})
 }

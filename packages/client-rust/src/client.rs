@@ -288,11 +288,11 @@ pub struct Client {
     shared: Arc<Shared>,
 }
 
-fn to_value(data: impl Serialize, what: &str) -> Result<Value> {
+pub(crate) fn to_value(data: impl Serialize, what: &str) -> Result<Value> {
     serde_json::to_value(data).map_err(|e| Error::new(ErrorCode::Invalid, format!("{what} is not JSON: {e}")))
 }
 
-fn args(pairs: Vec<(&str, Value)>) -> Args {
+pub(crate) fn args(pairs: Vec<(&str, Value)>) -> Args {
     pairs.into_iter().filter(|(_, v)| !v.is_null()).map(|(k, v)| (k.to_string(), v)).collect()
 }
 
@@ -318,7 +318,7 @@ impl Client {
     }
 
     /// One operation of the common API on the transport: its result as JSON
-    async fn call(&self, operation: &str, a: Args) -> Result<Value> {
+    pub(crate) async fn call(&self, operation: &str, a: Args) -> Result<Value> {
         self.shared.channel.call(operation, &a).await.map_err(|mut e| {
             e.operation.get_or_insert_with(|| operation.to_string());
             e.transport.get_or_insert(self.transport());
@@ -327,7 +327,7 @@ impl Client {
     }
 
     /// An operation with its result decoded into T
-    async fn call_as<T: DeserializeOwned>(&self, operation: &str, a: Args) -> Result<T> {
+    pub(crate) async fn call_as<T: DeserializeOwned>(&self, operation: &str, a: Args) -> Result<T> {
         let value = self.call(operation, a).await?;
         serde_json::from_value(value).map_err(|e| {
             let mut error = Error::new(ErrorCode::Internal, format!("the result of {operation} doesn't decode: {e}")).on(self.transport());
@@ -351,6 +351,11 @@ impl Client {
             return Value::Null;
         }
         options
+    }
+
+    /// The stage of the connection (Options::stage or ?stage=), if any
+    pub(crate) fn default_stage(&self) -> Option<&str> {
+        self.shared.target.stage.as_deref()
     }
 
     pub(crate) fn channel(&self) -> &Channel {
@@ -461,7 +466,7 @@ impl Client {
         self.call_as("approval", args(vec![("id", json!(id))])).await
     }
 
-    /// Who the credential is and what it can do (REST only).
+    /// Who the credential is and what it can do (REST; WebSocket and MCP with a gateway ≥ 9.6).
     pub async fn whoami(&self) -> Result<Whoami> {
         self.call_as("whoami", Args::new()).await
     }

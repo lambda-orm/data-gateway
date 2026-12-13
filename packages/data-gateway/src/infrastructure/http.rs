@@ -306,30 +306,7 @@ async fn schema_route(t: &Arc<HttpTransport>, req: &Req, schema: &Arc<ServedSche
     let ctx = t.ctx(principal);
     let body = || req.json();
     match (req.method.clone(), seg.as_slice()) {
-        (Method::GET, ["whoami"]) => {
-            let (scope, refused) = match schema.scope(&ctx) {
-                Ok(scope) => (Some(scope), None),
-                Err(error) => (None, Some(error.message)),
-            };
-            let mut out = json!({
-                "name": ctx.principal.name,
-                "permissions": scope.as_ref().map_or_else(|| json!(ctx.principal.permissions), |s| json!(s.permissions)),
-                "schema": schema.path,
-                "scripts": schema.settings.scripts.enabled
-            });
-            if let Some(scope) = scope {
-                let s = scope.to_json();
-                for key in ["view", "views", "stage", "stages", "roles", "access", "maxRows"] {
-                    if let Some(v) = s.get(key) {
-                        out[key] = v.clone();
-                    }
-                }
-            }
-            if let Some(refused) = refused {
-                out["refused"] = Value::from(refused);
-            }
-            json_response(200, &out, beautiful)
-        }
+        (Method::GET, ["whoami"]) => json_response(200, &schema.whoami(&ctx), beautiful),
         (Method::GET, ["typings"]) => match schema.typings(&ctx) {
             Ok(text) => text_response(200, "text/plain; charset=utf-8", text),
             Err(error) => error_response(&error),
@@ -712,6 +689,39 @@ async fn admin(t: &Arc<HttpTransport>, req: &Req, who: &Principal, rest: &str) -
         Err(error) => error_response(&error),
     };
     match (req.method.clone(), seg.as_slice()) {
+        // the MCP of management: each endpoint of /admin a tool (stateless Streamable HTTP, as the MCP of a schema)
+        (Method::POST, ["mcp"]) => {
+            let message: Value = match serde_json::from_slice(&req.body) {
+                Ok(m) => m,
+                Err(e) => {
+                    return json_response(
+                        400,
+                        &crate::application::mcp::rpc_failure(&Value::Null, -32700, &format!("Parse error: {e}")),
+                        false,
+                    );
+                }
+            };
+            let server = crate::application::admin_mcp::AdminMcpServer {
+                admin,
+                commands: &t.gateway.commands,
+                writes: t.gateway.config.mcp.admin_writes,
+            };
+            let messages = match message {
+                Value::Array(list) => list,
+                one => vec![one],
+            };
+            let mut answers = Vec::new();
+            for message in &messages {
+                if let Some(answer) = server.handle(who, message).await {
+                    answers.push(answer);
+                }
+            }
+            match answers.len() {
+                0 => empty(202),
+                1 if messages.len() == 1 => json_response(200, &answers.remove(0), false),
+                _ => json_response(200, &Value::Array(answers), false),
+            }
+        }
         (Method::GET, []) => json_response(200, &json!({ "enabled": true, "can": admin.can(who, None) }), false),
         (Method::GET, ["me"]) => json_response(200, &admin.me(who), false),
         (Method::GET, ["workspaces"]) => answer(admin.workspaces(who), false),

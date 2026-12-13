@@ -47,12 +47,27 @@ export const TOKENS = {
 	jwtSeller: () => jwt('jwt-seller', ['northwind.shop.seller'], 600, { country: 'Germany' }),
 	jwtCustomer: () => jwt('jwt-customer', ['northwind.shop.customer'], 600, { country: 'Germany' })
 }
-/** how a credential of a case is sent: an API key, or a token */
-export const credentialOf = (name) => TOKENS[name] ? { token: TOKENS[name]() } : { apiKey: CREDENTIALS[name] }
+/** the users of the cases that send their password (Authorization: Basic) */
+export const USERS = {
+	basicReader: { user: 'basic-reader', password: 'conformance-basic-password' },
+	basicWrong: { user: 'basic-reader', password: 'not-its-password' }
+}
+/** how a credential of a case is sent: an API key, a token, or a user and its password */
+export const credentialOf = (name) => TOKENS[name] ? { token: TOKENS[name]() } : USERS[name] ? { ...USERS[name] } : { apiKey: CREDENTIALS[name] }
+/** the headers of a credential */
+export const headersOf = (given) => given.token
+	? { Authorization: `Bearer ${given.token}` }
+	: given.user ? { Authorization: `Basic ${Buffer.from(`${given.user}:${given.password}`).toString('base64')}` } : { 'X-Api-Key': given.apiKey }
 
 // ----------------------------------------------------------------------------------------------------------- the cases
+/**
+ * the features of the gateway a run skips (CONFORMANCE_SKIP=transactions,…): the cases that require one of them (their
+ * `requires`) are left out, for a gateway that doesn't have it (the gateway on Node has no interactive transactions)
+ */
+export const SKIPPED = (process.env.CONFORMANCE_SKIP ?? '').split(',').map(s => s.trim()).filter(Boolean)
 export const loadCases = () => readdirSync(join(ROOT, 'cases')).filter(f => f.endsWith('.json')).sort()
 	.flatMap(file => JSON.parse(readFileSync(join(ROOT, 'cases', file), 'utf8')).map(c => ({ ...c, file })))
+	.filter(c => !(c.requires ?? []).some(feature => SKIPPED.includes(feature)))
 
 /** a case of one step can be written without steps */
 export const stepsOf = (testCase) => testCase.steps ?? [{ operation: testCase.operation, args: testCase.args, expect: testCase.expect, mcp: testCase.mcp }]
@@ -61,8 +76,9 @@ export const stepsOf = (testCase) => testCase.steps ?? [{ operation: testCase.op
 export const resolve = (value, results, transport) => {
 	if (typeof value === 'string') {
 		if (value === '$transport') return transport
-		const ref = /^\$(\d+)$/.exec(value)
-		if (ref) return results[Number(ref[1])]
+		// $0, $1…: the result of that step; $0.id: a field of it
+		const ref = /^\$(\d+)((?:\.\w+)*)$/.exec(value)
+		if (ref) return ref[2].split('.').slice(1).reduce((v, k) => v?.[k], results[Number(ref[1])])
 		return value.replaceAll('$transport', transport)
 	}
 	if (Array.isArray(value)) return value.map(v => resolve(v, results, transport))
@@ -154,7 +170,7 @@ const main = async () => {
 		const connections = async (credential, root) => {
 			const given = credentialOf(credential)
 			const url = root ? rootOf(CONNECTIONS[transport]) : CONNECTIONS[transport]
-			open[`${credential}${root ? ' /' : ''}`] ??= await connect(url, given.token ? { Authorization: `Bearer ${given.token}` } : { 'X-Api-Key': given.apiKey })
+			open[`${credential}${root ? ' /' : ''}`] ??= await connect(url, headersOf(given))
 			return open[`${credential}${root ? ' /' : ''}`]
 		}
 		console.log(`\n${transport}  ${CONNECTIONS[transport]}`)

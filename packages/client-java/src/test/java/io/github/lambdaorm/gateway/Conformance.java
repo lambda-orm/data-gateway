@@ -80,30 +80,43 @@ public final class Conformance {
 			case "jwtSeller" -> GatewayOptions.builder().token(jwt("jwt-seller", List.of("northwind.shop.seller"), 600, Map.of("country", "Germany"))).build();
 			case "jwtCustomer" -> GatewayOptions.builder().token(jwt("jwt-customer", List.of("northwind.shop.customer"), 600, Map.of("country", "Germany"))).build();
 			case "backend" -> GatewayOptions.builder().apiKey("conformance-backend-key").build();
+			case "basicReader" -> GatewayOptions.builder().basic("basic-reader", "conformance-basic-password").build();
+			case "basicWrong" -> GatewayOptions.builder().basic("basic-reader", "not-its-password").build();
 			default -> GatewayOptions.builder().apiKey("conformance-reader-key").build();
 		};
 	}
+
+	private static final List<String> SKIPPED = java.util.Arrays.stream(String.valueOf(System.getenv("CONFORMANCE_SKIP")).split(","))
+		.map(String::trim).filter(f -> !f.isEmpty() && !f.equals("null")).toList();
 
 	private static List<ObjectNode> loadCases() throws IOException {
 		Path dir = Path.of(System.getProperty("user.dir"), "..", "conformance", "cases").normalize();
 		List<ObjectNode> cases = new ArrayList<>();
 		try (Stream<Path> files = Files.list(dir)) {
 			for (Path file : files.filter(f -> f.toString().endsWith(".json")).sorted().toList()) {
-				for (JsonNode c : Json.MAPPER.readTree(file.toFile())) cases.add((ObjectNode) c);
+				for (JsonNode c : Json.MAPPER.readTree(file.toFile())) {
+					// the features of the gateway CONFORMANCE_SKIP leaves out: the cases that require one of them
+					boolean skipped = false;
+					for (JsonNode feature : c.path("requires")) skipped |= SKIPPED.contains(feature.asText());
+					if (!skipped) cases.add((ObjectNode) c);
+				}
 			}
 		}
 		return cases;
 	}
 
-	/** "$0", "$1"… is the result of that step; "$transport" the name of the transport */
+	/** "$0", "$1"… is the result of that step ("$0.id" a field of it); "$transport" the name of the transport */
 	private static JsonNode resolve(JsonNode value, List<JsonNode> results, String transport) {
 		if (value == null) return null;
 		if (value.isTextual()) {
 			String s = value.asText();
 			if (s.equals("$transport")) return TextNode.valueOf(transport);
-			if (s.matches("\\$\\d+")) {
-				int i = Integer.parseInt(s.substring(1));
-				return i < results.size() && results.get(i) != null ? results.get(i).deepCopy() : NullNode.getInstance();
+			if (s.matches("\\$\\d+(\\.\\w+)*")) {
+				String[] parts = s.substring(1).split("\\.");
+				int i = Integer.parseInt(parts[0]);
+				JsonNode out = i < results.size() && results.get(i) != null ? results.get(i) : NullNode.getInstance();
+				for (int k = 1; k < parts.length; k++) out = out.path(parts[k]);
+				return out.isMissingNode() ? NullNode.getInstance() : out.deepCopy();
 			}
 			return TextNode.valueOf(s.replace("$transport", transport));
 		}
@@ -150,10 +163,29 @@ public final class Conformance {
 		return rows;
 	}
 
+	/** The transactions the cases began, by their id */
+	private static final Map<String, Transaction> TRANSACTIONS = new java.util.concurrent.ConcurrentHashMap<>();
+
 	/** Each operation of the cases as the public API of the client does it */
 	private static Object run(GatewayClient c, String operation, JsonNode a) {
 		JsonNode data = a.get("data");
+		String tx = s(a, "transaction");
+		if (tx != null && !tx.isEmpty() && operation.equals("execute")) return TRANSACTIONS.get(tx).execute(s(a, "query"), data);
+		if (tx != null && !tx.isEmpty() && operation.equals("executeScript")) return TRANSACTIONS.get(tx).executeScript(s(a, "script"), data);
 		return switch (operation) {
+			case "transactionBegin" -> {
+				Transaction begun = c.begin(null);
+				TRANSACTIONS.put(begun.id(), begun);
+				yield Map.of("id", begun.id());
+			}
+			case "transactionCommit" -> {
+				TRANSACTIONS.get(s(a, "id")).commit();
+				yield null;
+			}
+			case "transactionRollback" -> {
+				TRANSACTIONS.get(s(a, "id")).rollback();
+				yield null;
+			}
 			case "execute" -> c.execute(s(a, "query"), data, options(a, QueryOptions.class));
 			case "stream" -> collect(c, a);
 			case "executeScript" -> c.executeScript(s(a, "script"), data, options(a, ScriptOptions.class));
@@ -190,6 +222,7 @@ public final class Conformance {
 			case "ping" -> c.general().ping();
 			case "schemas" -> c.general().schemas();
 			case "typings" -> c.schema().typings();
+			case "whoami" -> c.whoami();
 			case "files" -> c.files().list();
 			case "fileUpload" -> c.files().upload(s(a, "entity"), s(a, "property"),
 				new Models.FileUploadRequest(s(a, "name"), s(a, "type"), a.path("size").asLong()));

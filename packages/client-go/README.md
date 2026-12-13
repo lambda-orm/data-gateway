@@ -48,6 +48,7 @@ credential goes in the options, or in the environment:
 | — | `DATA_GATEWAY_URL` | the connection string when `Connect` gets `""` |
 | `WithAPIKey(key)` | `DATA_GATEWAY_API_KEY` | sent as `X-Api-Key` (or the header of `WithAPIKeyHeader`) |
 | `WithToken(token)` | `DATA_GATEWAY_TOKEN` | sent as `Authorization: Bearer <token>` |
+| `WithBasic(user, password)` | `DATA_GATEWAY_USER`, `DATA_GATEWAY_PASSWORD` | a user of the gateway and its password, sent as `Authorization: Basic`; a token goes before them |
 | `WithTokenFunc(f)` | | the token asked for on every request (and on opening a WebSocket): one of an identity provider, refreshed |
 | `WithHeader(name, value)` | | any other header |
 | `WithTimeout(d)` | | how long each operation can take (default 30 s); the `ctx` of each call can end it before |
@@ -63,6 +64,7 @@ Every operation takes a `context.Context`. A `*Client` is safe for concurrent us
 | `Execute(ctx, query, data, *QueryOptions)`, `ExecuteInto[T](ctx, c, …)` | runs a query: its rows, or what an insert, update or delete answers |
 | `Stream(ctx, query, data, *QueryOptions)` | a read in streaming (gateway ≥ 8.2, http(s) and ws(s)): its rows a batch at a time (`Next`, `Batch`, `Decode`, `Err`, `Close`) as the gateway reads them, `QueryOptions.BatchSize` rows each; `Close` before its end stops the read in the gateway |
 | `ExecuteScript(ctx, script, data, *ScriptOptions)`, `ExecuteScriptInto[T]` | a script of λORM in one transaction (the gateway needs `scripts.enabled`) |
+| `Transaction(ctx, *TransactionOptions, func(tx *Transaction) error)`, `Begin` | an interactive transaction of the gateway (≥ 9.6, `transactions.enabled` and the action `transaction`; over http(s), ws(s) and MCP): `tx.Execute`, `ExecuteInTx[T]`, `tx.ExecuteScript` see what it wrote; committed when the work returns nil, rolled back on an error or a panic |
 | `ExecuteQueued(ctx, query, topic, data, chunk, *QueryOptions)` | queues a query to run in the background |
 | `Plan(ctx, query, *QueryOptions)` | the sentences it would run, without running them |
 | `Metadata`, `Model`, `Parameters`, `Constraints` (`ctx, query`) | what the query reads, returns and needs |
@@ -72,12 +74,43 @@ Every operation takes a `context.Context`. A `*Client` is safe for concurrent us
 | `Schema.Search(ctx, text)`, `Schema.Describe(ctx, entities)` | a large schema as compact text |
 | `Stage.Exists`, `Stage.Export`, `Stage.Import` | the data of a stage |
 | `General.Version(ctx)`, `General.Health(ctx)` | the gateway |
-| `Whoami(ctx)` | the credential and its permissions (REST) |
+| `Whoami(ctx)` | the credential and its permissions (REST; WebSocket and MCP with a gateway ≥ 9.6) |
 | `Subscribe(ctx, SubscribeTarget{Entity: …} \| {Query: …, Data: …} \| {Name: …}, listener)` | the writes of an entity, or the result of a query when it changes (WebSocket) |
 | `On(event, listener)` | `queue.completed`, `queue.failed`, `schema.statusChanged` (WebSocket) |
 | `Close()` | closes the connection |
 
 The listeners of `On` and `Subscribe` run on the goroutine that reads the socket: they must not block.
+
+## Typed queries
+
+`gateway.Typed(repository, domain.NewQProduct)` builds a query with the metamodel of the entity, checked by the
+compiler (package `query`). It writes the same text of λORM as `Query()`, and every value it meets goes to the data
+of the query as a variable, never into the text:
+
+```go
+rows, err := gateway.Typed(products.Repository, domain.NewQProduct).
+	Filter(func(p domain.QProduct) query.Condition {
+		return p.Price.Gt(minPrice).And(p.Category().Name.Eq("Beverages"))
+	}).
+	Include(func(p domain.QProduct) query.Expr { return p.Category() }).
+	Sort(func(p domain.QProduct) query.Expr { return query.Many(p.Category().Name, p.Price.Desc()) }).
+	Page(1, 20).
+	List(ctx)
+// Products.filter(p => p.price > _v1 && p.category.name == _v2).include(p => p.category)…
+
+totals, err := gateway.TypedList[Row](ctx, gateway.Typed(products.Repository, domain.NewQProduct).
+	Having(func(p domain.QProduct) query.Condition { return query.Count().Gt(5) }).
+	Map(func(p domain.QProduct) query.Projection {
+		return query.Project("category", p.Category().Name).And("products", query.Count())
+	}))
+```
+
+The expressions are the ones of λORM only: `Eq`, `Ne`, `Gt`, `Ge`, `Lt`, `Le`, `And`, `Or`, `Not`, `In`, `Between`,
+`IsNull`, `Like`, `StartsWith`, `Includes`, the functions of texts, numbers and dates, `Plus`, `Minus`, `Times`,
+`Div`, and the aggregates. `query.Var("name")` is a variable of the data given to `Execute(ctx, data)`. A relation
+to many takes its own clauses in an include: `p.Details().Filter(func(d domain.QDetail) query.Condition { … })`.
+
+`dgw build -l go` (gateway ≥ 9.6) writes the metamodels next to the model: `metamodel.go`.
 
 ## Errors
 
@@ -102,7 +135,7 @@ if errors.As(err, &e) {
 | `unique`, `foreign_key`, `conflict` | the database refused it: a unique key, a foreign key, another conflict |
 | `timeout`, `too_large`, `rate_limited`, `unavailable`, `internal` | the gateway couldn't do it (`timeout` also when `WithTimeout` or the `ctx` ran out: `errors.Is(err, context.DeadlineExceeded)`) |
 | `truncated` | MCP: the list was cut at `mcp.maxRows` |
-| `unsupported` | the operation is not on that transport (`On` and `Subscribe` outside WebSocket, `Whoami` outside REST) |
+| `unsupported` | the operation is not on that transport (`On` and `Subscribe` outside WebSocket, `Files` on MCP) |
 | `transport` | the connection failed |
 
 `Name` is the name the gateway gave the error, `Status` its HTTP status, `DBCode` the code of the database, and

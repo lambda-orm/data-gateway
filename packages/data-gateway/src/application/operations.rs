@@ -270,6 +270,33 @@ impl ServedSchema {
         json!({ "message": if state.status == "ready" { "OK" } else { state.status.as_str() }, "time": now_iso(), "uptime": uptime })
     }
 
+    /// Who the caller is in this schema: its name, its permissions, the view and the stage of its scope (or why it
+    /// has none: refused)
+    pub fn whoami(&self, ctx: &Ctx) -> Value {
+        let (scope, refused) = match self.scope(ctx) {
+            Ok(scope) => (Some(scope), None),
+            Err(error) => (None, Some(error.message)),
+        };
+        let mut out = json!({
+            "name": ctx.principal.name,
+            "permissions": scope.as_ref().map_or_else(|| json!(ctx.principal.permissions), |s| json!(s.permissions)),
+            "schema": self.path,
+            "scripts": self.settings.scripts.enabled
+        });
+        if let Some(scope) = scope {
+            let s = scope.to_json();
+            for key in ["view", "views", "stage", "stages", "roles", "access", "maxRows"] {
+                if let Some(v) = s.get(key) {
+                    out[key] = v.clone();
+                }
+            }
+        }
+        if let Some(refused) = refused {
+            out["refused"] = Value::from(refused);
+        }
+        out
+    }
+
     pub fn ping(&self) -> Value {
         json!({ "message": "pong", "time": now_iso() })
     }

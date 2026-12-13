@@ -33,6 +33,7 @@ Shell completion: `dgw completion bash|zsh|fish|powershell --help`.
 | `--url`, `-u` | `DATA_GATEWAY_URL` | the URL of the schema: `http(s)://` REST, `ws(s)://` JSON-RPC over WebSocket, `mcp+http(s)://` MCP Streamable HTTP, `mcp+sse(s)://` MCP HTTP+SSE, `mcp+ws(s)://` MCP over WebSocket. Without the schema (`http://host:8080`), the root of the gateway (`schemas`) |
 | `--api-key` | `DATA_GATEWAY_API_KEY` | sent as `X-Api-Key` (or `--api-key-header`) |
 | `--token` | `DATA_GATEWAY_TOKEN` | sent as `Authorization: Bearer` |
+| | `DATA_GATEWAY_USER` (or the `user` of the profile), `DATA_GATEWAY_PASSWORD` | a user of the gateway and its password, sent as `Authorization: Basic` (the password only from the environment); a token goes before them |
 | `--profile`, `-p` | `DGW_PROFILE` | a gateway known by a name (below) |
 | `--stage`, `--timeout`, `--header "Name: value"` | | the stage of the queries, how long an operation can take (default 30s), another header |
 | `--output`, `-o` | `DGW_OUTPUT` | `json` (default), `yaml`, `table`, `ndjson` or `raw` |

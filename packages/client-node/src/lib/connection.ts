@@ -1,5 +1,14 @@
 import { TransportName } from './errors'
 
+/** The credential of `Authorization: Basic`: user:password in base64 (UTF-8) */
+export const basicOf = (user: string, password: string): string => {
+	if (user.includes(':')) throw new Error('the user of Authorization: Basic has no colon')
+	const bytes = new TextEncoder().encode(`${user}:${password}`)
+	let binary = ''
+	for (const b of bytes) binary += String.fromCharCode(b)
+	return btoa(binary)
+}
+
 /** How to connect: the credential and the rest, never in the URL */
 export interface ConnectOptions {
 	/** sent as the `X-Api-Key` header (or the one in `apiKeyHeader`); default: DATA_GATEWAY_API_KEY */
@@ -11,6 +20,13 @@ export interface ConnectOptions {
 	 * every request of REST and MCP over HTTP, on opening a WebSocket): the token of an identity provider, refreshed
 	 */
 	token?: string | (() => string | Promise<string>)
+	/**
+	 * a user of the gateway and its password, sent as `Authorization: Basic` (a gateway with the authentication
+	 * `local` of `type: basic`); default: DATA_GATEWAY_USER and DATA_GATEWAY_PASSWORD. A token goes before them
+	 */
+	user?: string
+	/** the password of `user` */
+	password?: string
 	/** any other header */
 	headers?: Record<string, string>
 	/** milliseconds an operation can take before it fails with the code timeout; default 30000 */
@@ -85,7 +101,7 @@ export const parseConnection = (connection: string | undefined, options: Connect
 	}
 	const scheme = SCHEMES[url.protocol]
 	if (!scheme) throw new Error(`unknown transport ${url.protocol.slice(0, -1)} (http, https, ws, wss, mcp+http, mcp+https, mcp+sse, mcp+sses, mcp+ws, mcp+wss)`)
-	if (url.username || url.password) throw new Error('the connection string has a credential (user:password@): pass it as apiKey or token, or by DATA_GATEWAY_API_KEY / DATA_GATEWAY_TOKEN')
+	if (url.username || url.password) throw new Error('the connection string has a credential (user:password@): pass it as apiKey, token or user and password, or by DATA_GATEWAY_API_KEY / DATA_GATEWAY_TOKEN / DATA_GATEWAY_USER')
 	for (const name of url.searchParams.keys()) {
 		if (CREDENTIAL_PARAMS.includes(name.toLowerCase())) throw new Error(`the connection string has a credential (${name}=): pass it as apiKey or token, or by DATA_GATEWAY_API_KEY / DATA_GATEWAY_TOKEN`)
 		if (!['timeout', 'stage'].includes(name)) throw new Error(`unknown option of the connection string: ${name} (timeout, stage)`)
@@ -93,8 +109,12 @@ export const parseConnection = (connection: string | undefined, options: Connect
 	const fromUrl = Number(url.searchParams.get('timeout') ?? NaN)
 	const apiKey = options.apiKey ?? env.DATA_GATEWAY_API_KEY
 	const token = options.token ?? env.DATA_GATEWAY_TOKEN
+	const user = options.user ?? env.DATA_GATEWAY_USER
+	const password = options.password ?? env.DATA_GATEWAY_PASSWORD
+	if (user && password === undefined) throw new Error('a user without its password: pass password, or DATA_GATEWAY_PASSWORD')
 	const headers: Record<string, string> = {
 		...(apiKey ? { [options.apiKeyHeader ?? 'X-Api-Key']: apiKey } : {}),
+		...(user && !token ? { Authorization: `Basic ${basicOf(user, password!)}` } : {}),
 		...(typeof token === 'string' && token ? { Authorization: `Bearer ${token}` } : {}),
 		...options.headers
 	}

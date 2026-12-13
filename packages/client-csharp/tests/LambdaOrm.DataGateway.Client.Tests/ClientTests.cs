@@ -58,6 +58,18 @@ public class ConnectionTests
         Assert.Equal("Bearer tk", target.Headers["Authorization"]);
         Assert.Equal("prod", target.Stage);
     }
+
+    [Fact]
+    public void AUserAndItsPasswordAreBasic()
+    {
+        var target = Target.Parse("http://gw/n", new GatewayOptions { Environment = _ => null, User = "ana", Password = "sécret" });
+        Assert.Equal("Basic YW5hOnPDqWNyZXQ=", target.Headers["Authorization"]);
+        string? Env(string name) => name switch { "DATA_GATEWAY_USER" => "bob", "DATA_GATEWAY_PASSWORD" => "p", _ => null };
+        Assert.Equal("Basic Ym9iOnA=", Target.Parse("http://gw/n", new GatewayOptions { Environment = Env }).Headers["Authorization"]);
+        // a token goes before them
+        Assert.Equal("Bearer t", Target.Parse("http://gw/n", new GatewayOptions { Environment = Env, Token = "t" }).Headers["Authorization"]);
+        Assert.Throws<GatewayException>(() => Target.Parse("http://gw/n", new GatewayOptions { Environment = _ => null, User = "a:b", Password = "p" }));
+    }
 }
 
 public class ErrorTests
@@ -215,7 +227,6 @@ public class TransportTests
     {
         foreach (var (operation, where) in new[]
         {
-            ("typings", "use an http(s):// or ws(s):// connection"),
             ("files", "use an http(s):// or ws(s):// connection"),
             ("fileUpload", "use an http(s):// or ws(s):// connection"),
             ("fileUrl", "use an http(s):// or ws(s):// connection"),
@@ -229,6 +240,17 @@ public class TransportTests
             Assert.Equal(ErrorCode.Unsupported, e.Code);
             Assert.EndsWith(where, e.Message);
         }
+    }
+
+    [Fact]
+    public void EveryOperationOfASchemaIsATool()
+    {
+        Assert.Equal("gateway_whoami", Operations.Mcp("whoami", [])!.Method);
+        Assert.Equal("general.whoami", Operations.Rpc("whoami", [])!.Method);
+        Assert.Equal("schema_typings", Operations.Mcp("typings", [])!.Method);
+        Assert.Equal("queries_list", Operations.Mcp("queries", [])!.Method);
+        Assert.Equal("transaction_commit", Operations.Mcp("transactionCommit", GatewayClient.Args(("id", "t1")))!.Method);
+        Assert.Equal("t1", Operations.Mcp("execute", GatewayClient.Args(("query", "Orders"), ("transaction", "t1")))!.Params["transaction"]!.GetValue<string>());
     }
 
     [Fact]

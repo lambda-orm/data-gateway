@@ -53,6 +53,7 @@ credential goes in the options, or in the environment:
 | — | `DATA_GATEWAY_URL` | the connection string when `connect` gets `""` |
 | `.api_key(key)` | `DATA_GATEWAY_API_KEY` | sent as `X-Api-Key` (or the header of `.api_key_header`) |
 | `.token(token)` | `DATA_GATEWAY_TOKEN` | sent as `Authorization: Bearer <token>` |
+| `.basic(user, password)` | `DATA_GATEWAY_USER`, `DATA_GATEWAY_PASSWORD` | a user of the gateway and its password, sent as `Authorization: Basic`; a token goes before them |
 | `.token_fn(\|\| async { … })` | | the token asked for on every request (and on opening a WebSocket): one of an identity provider, refreshed |
 | `.header(name, value)` | | any other header |
 | `.timeout(duration)` | | how long each operation can take (default 30 s) |
@@ -69,6 +70,7 @@ Every operation is `async`. A `Client` can be cloned and used from several tasks
 | `execute(query, data, options)` → `Value`, `execute_as::<T>(…)` | runs a query: its rows, or what an insert, update or delete answers |
 | `stream(query, data, options)` → `RowStream` | a read in streaming (gateway ≥ 8.2, http(s) and ws(s)): `next_batch()` / `next_batch_as::<T>()` give its rows a batch at a time as the gateway reads them, `options.batch_size` rows each; dropping it or `close()` before its end stops the read in the gateway |
 | `execute_script(script, data, options)`, `execute_script_as::<T>` | a script of λORM in one transaction (the gateway needs `scripts.enabled`) |
+| `transaction(options, \|tx\| async move { … })`, `begin(options)` | an interactive transaction of the gateway (≥ 9.6, `transactions.enabled` and the action `transaction`; over http(s), ws(s) and MCP): `tx.execute`, `execute_as`, `execute_script` see what it wrote; committed when the work returns `Ok`, rolled back on an error |
 | `execute_queued(query, topic, data, chunk, options)` | queues a query to run in the background |
 | `plan(query, options)` | the sentences it would run, without running them |
 | `metadata`, `model`, `parameters`, `constraints` (`query`) | what the query reads, returns and needs |
@@ -81,12 +83,82 @@ Every operation is `async`. A `Client` can be cloned and used from several tasks
 | `general().version()`, `general().health()`, `general().ping()` | the gateway (`ping` without checking the schema) |
 | `general().schemas()` | the schemas of the gateway and their state, on a connection to its root (`http://host:port`, REST and WebSocket) |
 | `files().list()`, `.upload(entity, property, &FileUploadRequest { name, kind, size })`, `.url(entity, property, key)` | the properties that keep files, and URLs signed to upload one or read it (REST and WebSocket) |
-| `whoami()` | the credential and its permissions (REST) |
+| `whoami()` | the credential and its permissions (REST; WebSocket and MCP with a gateway ≥ 9.6) |
 | `subscribe(SubscribeTarget::Entity(…) \| Query { … } \| Name { … }, listener)` | the writes of an entity, or the result of a query when it changes (WebSocket) |
 | `on(event, listener)` | `queue.completed`, `queue.failed`, `schema.statusChanged` (WebSocket) |
 | `close()` | closes the connection |
 
 The listeners of `on` and `subscribe` run on the task that reads the socket: they must not block.
+
+## Repositories
+
+`Repository::<T>::new(&client, "Countries", RepositoryOptions { view, stage })` is the repository of an entity: the
+methods of λORM's Repository, each one a query of λORM the gateway runs with the permissions of the credential, its
+rows read into `T` (a struct that derives `Serialize` and `Deserialize`).
+
+```rust
+let countries = Repository::<Country>::new(&client, "Countries", RepositoryOptions::default());
+let argentina = countries.query().filter("p => p.iso3 == iso3").include("p => p.states").first(json!({ "iso3": "ARG" })).await?;
+let page = countries.query().sort("p => p.name").page(1, 20).list(json!({})).await?;
+countries.update(&country, &[]).await?;
+```
+
+| Method | What it does |
+| --- | --- |
+| `insert`, `bulk_insert`, `update`, `merge`, `upsert`, `delete`, `bulk_delete`, `bulk_merge` | the write of an entity (or several), with the relations of `include` |
+| `list(data)`, `execute(".filter(…)", data)` | every entity; a query given after the name of the entity |
+| `query()` → `filter`, `include`, `having`, `map`, `sort`, `page` | a query by its clauses (texts of λORM); `text()` is the query; it runs with `execute`, `list`, `first`, `delete_all`, `update_all(set, data)`, `insert`, `bulk_insert` |
+
+## Typed queries
+
+The module `typed` is the expression builder of λORM in Rust (`lambdaorm::builder`), the same API, for the queries
+the gateway runs: the metamodel of each entity has its properties and relations as constants, and a comparison
+between different types, or a field of another entity in a filter, doesn't compile. A repository runs them:
+
+```rust
+use lambdaorm_gateway::typed::{count, select, var, Entity};
+
+let rows = products
+    .fetch(
+        &Products::filter(Products::PRICE.gt(var("min")) & Products::CATEGORY.field(Categories::NAME).eq("Beverages"))
+            .include([Products::CATEGORY.into()])
+            .sort([Products::PRICE.desc()])
+            .page(1, 20),
+        json!({ "min": 10.0 }),
+    )
+    .await?;
+// Products.filter(p => ((p.price > min) && (p.category.name == _v1))).include(p => p.category)…
+
+let totals: Vec<Row> = products
+    .fetch_as(
+        &Products::map(select().named("category", Products::CATEGORY.field(Categories::NAME)).named("products", count(Products::ID)))
+            .having(count(Products::ID).gt(5)),
+        (),
+    )
+    .await?;
+let deleted = products.count(&Products::delete_all().filter(Products::PRICE.lt(1.0)), ()).await?;
+```
+
+The one difference with `lambdaorm::builder`: the values a query meets go to its data as variables (`_v1`, `_v2`…),
+never into its text. The metamodel (`pub struct Products; impl Entity for Products { const NAME … }` and its
+`Field` and `Relation` constants) is the one `lambdaorm build -l rust` writes; `gateway build -l rust` will write it
+for this crate.
+
+## Management
+
+`lambdaorm_gateway::admin::AdminClient` is the client of the `management` port, as the admin clients of Go, C#,
+Java and Node: `login(Credential::basic | api_key | bearer, ClientInfo)` opens a session that every other request
+carries (`with_session(token)` uses one already open), `logout`, `sessions`, `revoke`; and the administration:
+`me`, `workspaces`, `create_workspace`, `remove_workspace`, `read_schema`, `write_schema`, `patch_schema`,
+`validate`, `references`, `variables`, `set_variables`, `build`, `structure`, `commands`, `preview`, `run`, `jobs`,
+`job`, `wait_job`, and `command` (its preview when it changes the databases, the run, its job until it ends).
+
+```rust
+let mut admin = AdminClient::new("https://admin.example.com")?;
+admin.login(Credential::basic("modeler", &password), ClientInfo::default()).await?;
+let job = admin.command("northwind", "push", &CommandRequest::default(), RunRequest::default()).await?;
+admin.logout().await?;
+```
 
 ## Errors
 
@@ -108,7 +180,7 @@ match gw.execute("Categories.insert()", json!({ "name": "Beverages" }), None).aw
 | `Unique`, `ForeignKey`, `Conflict` | the database refused it: a unique key, a foreign key, another conflict |
 | `Timeout`, `TooLarge`, `RateLimited`, `Unavailable`, `Internal` | the gateway couldn't do it (`Timeout` also when the timeout of the connection ran out) |
 | `Truncated` | MCP: the list was cut at `mcp.maxRows` |
-| `Unsupported` | the operation is not on that transport (`on` and `subscribe` outside WebSocket, `whoami` outside REST) |
+| `Unsupported` | the operation is not on that transport (`on` and `subscribe` outside WebSocket, `files` on MCP) |
 | `Transport` | the connection failed |
 
 `code.as_str()` is the code as the other clients write it (`not_found`, `foreign_key`, …).

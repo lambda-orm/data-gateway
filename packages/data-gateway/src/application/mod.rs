@@ -2,6 +2,7 @@
 //! the JSON-RPC and MCP dispatchers and the administration of the workspaces.
 
 pub mod admin;
+pub mod admin_mcp;
 pub mod catalog;
 pub mod commands;
 pub mod domain_text;

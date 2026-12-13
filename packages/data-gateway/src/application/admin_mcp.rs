@@ -1,0 +1,422 @@
+//! The MCP of management (`{basePath}/admin/mcp` on the `management` port): each endpoint of `/admin` is a tool, run
+//! with the permissions of the credential (the same checks as REST). JSON-RPC 2.0 messages in, answers out.
+
+use std::sync::Arc;
+
+use serde_json::{Value, json};
+
+use super::admin::AdminService;
+use super::commands::{COMMANDS, CommandService};
+use super::mcp::{PROTOCOL_VERSIONS, destructive, failure, read_only, rpc_failure, rpc_result, success};
+use crate::domain::auth::Principal;
+use crate::domain::error::GatewayError;
+
+/// The MCP server of management for one caller
+pub struct AdminMcpServer<'a> {
+    pub admin: &'a AdminService,
+    pub commands: &'a Arc<CommandService>,
+    /// mcp.adminWrites: the tools that write are offered
+    pub writes: bool,
+}
+
+/// The tools that write: only with mcp.adminWrites (DATA_GATEWAY.md §11.6: an agent proposes a change, a person
+/// applies it; a preview is a read)
+const WRITES: &[&str] = &[
+    "admin_workspace_create",
+    "admin_workspace_remove",
+    "admin_schema_put",
+    "admin_schema_patch",
+    "admin_variables_set",
+    "admin_command_run",
+];
+
+struct AdminTool {
+    name: &'static str,
+    title: &'static str,
+    description: &'static str,
+    properties: Value,
+    required: &'static [&'static str],
+    annotations: Value,
+}
+
+fn schema_arg() -> Value {
+    json!({ "type": "string", "description": "The route of the schema (its workspace): northwind, iot/v1; empty for the one at the root" })
+}
+
+fn at_arg() -> Value {
+    json!({ "type": "array", "items": { "type": "string" }, "description": "The path of names of the element: [\"domain\", \"entities\", \"Orders\"]" })
+}
+
+fn changes() -> Value {
+    json!({ "readOnlyHint": false, "destructiveHint": false, "idempotentHint": false, "openWorldHint": false })
+}
+
+fn tools() -> Vec<AdminTool> {
+    let schema_only = || json!({ "schema": schema_arg() });
+    vec![
+        AdminTool {
+            name: "admin_me",
+            title: "Who am I",
+            description: "Who the credential is in management: its roles and what they let it do, by schema.",
+            properties: json!({}),
+            required: &[],
+            annotations: read_only(),
+        },
+        AdminTool {
+            name: "admin_workspaces",
+            title: "Workspaces",
+            description: "The schemas of the gateway (their workspaces) the credential can see, with their state.",
+            properties: json!({}),
+            required: &[],
+            annotations: read_only(),
+        },
+        AdminTool {
+            name: "admin_workspace_create",
+            title: "Create a workspace",
+            description: "A new workspace under orm.workspacePath, empty or a copy of another schema, served at once (schema.admin).",
+            properties: json!({
+                "path": { "type": "string", "description": "The route of the new schema, like iot/v1" },
+                "copyOf": { "type": "string", "description": "The schema it copies (none: a template)" },
+                "template": { "type": "string", "description": "The template when it copies none (empty)" },
+                "name": { "type": "string" },
+                "description": { "type": "string" }
+            }),
+            required: &["path"],
+            annotations: changes(),
+        },
+        AdminTool {
+            name: "admin_workspace_remove",
+            title: "Remove a workspace",
+            description: "Stops a schema and moves its workspace to .trash (schema.admin). confirm is its route again.",
+            properties: json!({ "schema": schema_arg(), "confirm": { "type": "string", "description": "The route of the schema, to confirm" } }),
+            required: &["schema", "confirm"],
+            annotations: destructive(),
+        },
+        AdminTool {
+            name: "admin_schema_get",
+            title: "Schema",
+            description: "The lambdaORM.yaml of a schema: { text, version } (version for admin_schema_put).",
+            properties: schema_only(),
+            required: &[],
+            annotations: read_only(),
+        },
+        AdminTool {
+            name: "admin_schema_put",
+            title: "Write the schema",
+            description: "Writes the whole lambdaORM.yaml of a schema, if it is still the version read (version) and stays valid; the schema reloads.",
+            properties: json!({
+                "schema": schema_arg(),
+                "text": { "type": "string", "description": "The lambdaORM.yaml" },
+                "version": { "type": "string", "description": "The version admin_schema_get gave" }
+            }),
+            required: &["text"],
+            annotations: destructive(),
+        },
+        AdminTool {
+            name: "admin_schema_patch",
+            title: "Change the schema",
+            description: "One change of one element of the lambdaORM.yaml ({ op: set|add|remove|rename, at, value?, to?, expected? }), keeping the rest of the file; only if it stays valid.",
+            properties: json!({
+                "schema": schema_arg(),
+                "op": { "type": "string", "enum": ["set", "add", "remove", "rename"] },
+                "at": at_arg(),
+                "value": { "description": "set: the element as it will be; add: the new item (with its name)" },
+                "to": { "type": "string", "description": "Its new name (rename)" },
+                "expected": { "description": "What it was when read: the change fails if it is not" }
+            }),
+            required: &["op", "at"],
+            annotations: destructive(),
+        },
+        AdminTool {
+            name: "admin_references",
+            title: "References",
+            description: "Where an element of the schema is referred to (before renaming or removing it).",
+            properties: json!({ "schema": schema_arg(), "at": at_arg() }),
+            required: &["at"],
+            annotations: read_only(),
+        },
+        AdminTool {
+            name: "admin_variables",
+            title: "Variables",
+            description: "The variables of the .env of a schema: their names and whether they are set (never their values).",
+            properties: schema_only(),
+            required: &[],
+            annotations: read_only(),
+        },
+        AdminTool {
+            name: "admin_variables_set",
+            title: "Set variables",
+            description: "Sets and removes variables of the .env of a schema and reloads it (infrastructure.write).",
+            properties: json!({
+                "schema": schema_arg(),
+                "set": { "type": "object", "description": "{ NAME: value }" },
+                "remove": { "type": "array", "items": { "type": "string" }, "description": "Names to remove" }
+            }),
+            required: &[],
+            annotations: destructive(),
+        },
+        AdminTool {
+            name: "admin_files",
+            title: "Files",
+            description: "The files of the workspace of a schema, in a folder.",
+            properties: json!({ "schema": schema_arg(), "dir": { "type": "string", "description": "A folder of the workspace (none: its root)" } }),
+            required: &[],
+            annotations: read_only(),
+        },
+        AdminTool {
+            name: "admin_file_content",
+            title: "File content",
+            description: "The text of a file of the workspace of a schema.",
+            properties: json!({ "schema": schema_arg(), "path": { "type": "string", "description": "The file, in the workspace" } }),
+            required: &["path"],
+            annotations: read_only(),
+        },
+        AdminTool {
+            name: "admin_commands",
+            title: "Commands",
+            description: "The commands of a schema (fetch, push, migrate, seed, …) and what the credential can run.",
+            properties: schema_only(),
+            required: &[],
+            annotations: read_only(),
+        },
+        AdminTool {
+            name: "admin_command_preview",
+            title: "Preview a command",
+            description: "What a command that changes the databases (push, drop, import, migrate, seed, pull, introspect, …) would run: its sentences, and a previewId to run exactly that.",
+            properties: json!({
+                "schema": schema_arg(),
+                "command": { "type": "string", "enum": COMMANDS },
+                "stage": { "type": "string" },
+                "source": { "type": "string", "description": "Only the entities of this source" },
+                "entities": { "type": "array", "items": { "type": "string" }, "description": "Only these entities" },
+                "data": { "description": "The data to import (import)" }
+            }),
+            required: &["command"],
+            annotations: read_only(),
+        },
+        AdminTool {
+            name: "admin_command_run",
+            title: "Run a command",
+            description: "Runs a command of a schema; the ones that change the databases run only what their preview showed (previewId). It answers its job (admin_job).",
+            properties: json!({
+                "schema": schema_arg(),
+                "command": { "type": "string", "enum": COMMANDS },
+                "previewId": { "type": "string", "description": "What admin_command_preview gave (push, drop, import, migrate, seed, …)" },
+                "stage": { "type": "string" },
+                "source": { "type": "string" },
+                "entities": { "type": "array", "items": { "type": "string" } },
+                "allowDestructive": { "type": "boolean", "description": "push, migrate: also what loses data (the action destructive)" },
+                "save": { "type": "boolean", "description": "export: also keep it in the workspace" },
+                "functions": { "description": "test: the functions to test" }
+            }),
+            required: &["command"],
+            annotations: destructive(),
+        },
+        AdminTool {
+            name: "admin_jobs",
+            title: "Jobs",
+            description: "The jobs of the commands of a schema.",
+            properties: schema_only(),
+            required: &[],
+            annotations: read_only(),
+        },
+        AdminTool {
+            name: "admin_job",
+            title: "Job",
+            description: "One job of a command: its state and its result.",
+            properties: json!({ "schema": schema_arg(), "id": { "type": "string" } }),
+            required: &["id"],
+            annotations: read_only(),
+        },
+        AdminTool {
+            name: "admin_build",
+            title: "Build the code",
+            description: "The code of the domain of a schema for a language (its model and repositories), as dgw build: the files, with their text (content).",
+            properties: json!({
+                "schema": schema_arg(),
+                "language": { "type": "string", "enum": ["node", "go", "csharp", "java", "kotlin", "rust", "python"] },
+                "model": { "type": "boolean" },
+                "repositories": { "type": "boolean" },
+                "view": { "type": "string" },
+                "namespace": { "type": "string" },
+                "jpa": { "type": "boolean" },
+                "allRoles": { "type": "boolean", "description": "Each role of the view in its folder" },
+                "write": { "type": "boolean", "description": "Also write them in the workspace" }
+            }),
+            required: &[],
+            annotations: changes(),
+        },
+        AdminTool {
+            name: "admin_structure",
+            title: "Structure of the databases",
+            description: "The tables or collections of the sources of a schema, as they are in the databases (infrastructure.read).",
+            properties: json!({ "schema": schema_arg(), "source": { "type": "string" }, "stage": { "type": "string" } }),
+            required: &[],
+            annotations: read_only(),
+        },
+        AdminTool {
+            name: "admin_validate",
+            title: "Validate a schema",
+            description: "Validates the text of a lambdaORM.yaml without writing it: its errors and warnings.",
+            properties: json!({ "text": { "type": "string" } }),
+            required: &["text"],
+            annotations: read_only(),
+        },
+        AdminTool {
+            name: "admin_expressions",
+            title: "Expression language",
+            description: "The language of λORM: its functions, operators and their types.",
+            properties: json!({}),
+            required: &[],
+            annotations: read_only(),
+        },
+        AdminTool {
+            name: "admin_expression_check",
+            title: "Check an expression",
+            description: "Checks an expression of the schema (the condition of a stage on its source, …): it parses and uses only the variables of its context.",
+            properties: json!({ "expression": { "type": "string" }, "context": { "type": "string", "description": "Where it goes: stageSource (admin_expressions lists the contexts)" } }),
+            required: &["expression"],
+            annotations: read_only(),
+        },
+    ]
+}
+
+impl AdminMcpServer<'_> {
+    fn instructions() -> &'static str {
+        "The management of a λORM data gateway: its schemas (workspaces), their lambdaORM.yaml, variables, commands on the databases (their preview: what they would run), jobs, the code of their domain and the structure of their sources. Each tool checks the permissions of the credential. Writes are tools only when the gateway allows them (mcp.adminWrites): otherwise propose the change and a person applies it."
+    }
+
+    async fn call(&self, who: &Principal, name: &str, args: &Value) -> Result<Value, GatewayError> {
+        let text = |key: &str| args.get(key).and_then(Value::as_str);
+        let required = |key: &str| {
+            text(key)
+                .filter(|t| !t.is_empty())
+                .ok_or_else(|| GatewayError::bad_request(format!("{key} is required")))
+        };
+        if !self.writes && WRITES.contains(&name) {
+            return Err(GatewayError::not_found(format!(
+                "unknown tool \"{name}\" (the tools that write need mcp.adminWrites)"
+            )));
+        }
+        if !self.writes && name == "admin_build" && args.get("write").and_then(Value::as_bool) == Some(true) {
+            return Err(GatewayError::forbidden(
+                "admin_build writes in the workspace only with mcp.adminWrites",
+            ));
+        }
+        let schema = text("schema").unwrap_or_default().to_owned();
+        let a = self.admin;
+        Ok(match name {
+            "admin_me" => a.me(who),
+            "admin_workspaces" => a.workspaces(who)?,
+            "admin_workspace_create" => a.create(who, args).await?,
+            "admin_workspace_remove" => a.remove(who, &schema, text("confirm")).await?,
+            "admin_schema_get" => {
+                let (text, version) = a.read_schema(who, &schema)?;
+                json!({ "text": text, "version": version })
+            }
+            "admin_schema_put" => a.write_schema(who, &schema, text("text"), text("version")).await?,
+            "admin_schema_patch" => a.patch_schema(who, &schema, args).await?,
+            "admin_references" => a.references(who, &schema, args.get("at"))?,
+            "admin_variables" => a.variables(who, &schema)?,
+            "admin_variables_set" => a.set_variables(who, &schema, args).await?,
+            "admin_files" => a.files(who, &schema, text("dir"))?,
+            "admin_file_content" => a.file_content(who, &schema, text("path"))?,
+            "admin_commands" => self.commands.summary(who, &schema)?,
+            "admin_command_preview" => self.commands.preview(who, &schema, required("command")?, args).await?,
+            "admin_command_run" => self.commands.run(who, &schema, required("command")?, args).await?.1,
+            "admin_jobs" => self.commands.jobs(who, &schema)?,
+            "admin_job" => self.commands.job(who, &schema, required("id")?)?,
+            "admin_build" => a.build(who, &schema, args).await?.to_json(true),
+            "admin_structure" => a.structure(who, &schema, text("source"), text("stage")).await?,
+            "admin_validate" => a.validate(who, text("text"))?,
+            "admin_expressions" => a.expression_language(who)?,
+            "admin_expression_check" => a.check_expression(who, args)?,
+            other => return Err(GatewayError::not_found(format!("unknown tool \"{other}\""))),
+        })
+    }
+
+    /// One JSON-RPC message: its answer, or none for a notification
+    pub async fn handle(&self, who: &Principal, message: &Value) -> Option<Value> {
+        let method = message.get("method").and_then(Value::as_str)?;
+        let id = message.get("id").cloned()?;
+        let params = message.get("params").cloned().unwrap_or(Value::Null);
+        let answer = match method {
+            "initialize" => {
+                let asked = params
+                    .get("protocolVersion")
+                    .and_then(Value::as_str)
+                    .unwrap_or_default();
+                let version = if PROTOCOL_VERSIONS.contains(&asked) {
+                    asked
+                } else {
+                    PROTOCOL_VERSIONS[1]
+                };
+                json!({
+                    "protocolVersion": version,
+                    "capabilities": { "tools": { "listChanged": false } },
+                    "serverInfo": { "name": "data-gateway-management", "version": env!("CARGO_PKG_VERSION") },
+                    "instructions": Self::instructions()
+                })
+            }
+            "ping" | "logging/setLevel" => json!({}),
+            "tools/list" => {
+                let tools: Vec<Value> = tools()
+                    .into_iter()
+                    .filter(|t| self.writes || !WRITES.contains(&t.name))
+                    .map(|t| {
+                        let mut annotations = t.annotations;
+                        annotations["title"] = Value::from(t.title);
+                        json!({
+                            "name": t.name, "title": t.title, "description": t.description,
+                            "inputSchema": { "type": "object", "properties": t.properties, "required": t.required },
+                            "annotations": annotations
+                        })
+                    })
+                    .collect();
+                json!({ "tools": tools })
+            }
+            "tools/call" => {
+                let name = params.get("name").and_then(Value::as_str).unwrap_or_default();
+                let args = params.get("arguments").cloned().unwrap_or_else(|| json!({}));
+                match self.call(who, name, &args).await {
+                    Ok(result) => success(result),
+                    Err(error) if error.status == 404 && error.message.starts_with("unknown tool") => {
+                        return Some(rpc_failure(&id, -32602, &error.message));
+                    }
+                    Err(error) => failure(&error),
+                }
+            }
+            "resources/list" => json!({ "resources": [] }),
+            "prompts/list" => json!({ "prompts": [] }),
+            other => return Some(rpc_failure(&id, -32601, &format!("method \"{other}\" not found"))),
+        };
+        Some(rpc_result(&id, answer))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_endpoint_of_management_is_a_tool() {
+        let names: Vec<&str> = tools().iter().map(|t| t.name).collect();
+        assert_eq!(names.len(), 22);
+        for name in [
+            "admin_schema_patch",
+            "admin_command_preview",
+            "admin_command_run",
+            "admin_build",
+            "admin_structure",
+        ] {
+            assert!(names.contains(&name), "{name}");
+        }
+        let mut unique = names.clone();
+        unique.sort_unstable();
+        unique.dedup();
+        assert_eq!(unique.len(), names.len());
+        for write in WRITES {
+            assert!(names.contains(write), "{write}");
+        }
+    }
+}

@@ -84,6 +84,7 @@ pub async fn dispatch(
         "general.version" => schema.version(),
         "general.health" => schema.health(uptime),
         "general.ping" => schema.ping(),
+        "general.whoami" => schema.whoami(ctx),
         // in an interactive transaction (G1): params.transaction, its id
         "query.execute" => match p.get("transaction").and_then(Value::as_str) {
             Some(id) => schema.execute_in(ctx, id, p).await?,

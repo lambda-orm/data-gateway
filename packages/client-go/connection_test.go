@@ -2,6 +2,7 @@ package gateway
 
 import (
 	"context"
+	"encoding/base64"
 	"strings"
 	"testing"
 	"time"
@@ -83,5 +84,28 @@ func TestTokenFunc(t *testing.T) {
 	second, _ := target.headersOf(context.Background())
 	if first["Authorization"] != "Bearer jwt-1" || second["Authorization"] != "Bearer jwt-2" {
 		t.Errorf("got %v %v", first, second)
+	}
+}
+
+func TestBasicCredentials(t *testing.T) {
+	target, err := parse("http://gw/n", withEnv(func(string) string { return "" }), WithBasic("ana", "sécret"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "Basic " + base64.StdEncoding.EncodeToString([]byte("ana:sécret")); target.headers["Authorization"] != want {
+		t.Errorf("got %q, want %q", target.headers["Authorization"], want)
+	}
+	env := map[string]string{"DATA_GATEWAY_USER": "bob", "DATA_GATEWAY_PASSWORD": "p"}
+	target, _ = parse("http://gw/n", withEnv(func(k string) string { return env[k] }))
+	if target.headers["Authorization"] != "Basic "+base64.StdEncoding.EncodeToString([]byte("bob:p")) {
+		t.Errorf("from the environment: %v", target.headers)
+	}
+	// a token goes before them
+	target, _ = parse("http://gw/n", withEnv(func(k string) string { return env[k] }), WithToken("t"))
+	if target.headers["Authorization"] != "Bearer t" {
+		t.Errorf("with a token: %v", target.headers)
+	}
+	if _, err := parse("http://gw/n", withEnv(func(string) string { return "" }), WithBasic("a:b", "p")); err == nil {
+		t.Error("a user with a colon must fail")
 	}
 }

@@ -22,6 +22,7 @@ internal sealed partial class RestTransport(Target target, HttpClient http) : IT
             foreach (var (name, value) in await target.HeadersNowAsync(token).ConfigureAwait(false))
                 request.Headers.TryAddWithoutValidation(name, value);
             request.Headers.TryAddWithoutValidation("Accept", "application/json");
+            if (args["transaction"] is JsonValue tx && tx.TryGetValue(out string? id)) request.Headers.TryAddWithoutValidation(Operations.TransactionHeader, id);
             if (route.Body is not null)
                 request.Content = new StringContent(route.Body.ToJsonString(), Encoding.UTF8, "application/json");
             HttpResponseMessage response;
