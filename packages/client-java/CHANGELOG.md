@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+- `AdminClient` over the MCP of management (`POST /admin/mcp`, gateway ≥ 9.6): `new AdminClient(url, AdminTransport.MCP)`
+  (or the constructor with a session, timeout and `HttpClient` and `AdminTransport`); REST stays the default. `me`,
+  `workspaces`, `readSchema`, `variables`, `preview`, `run`, `job`, `command`, `build` and `structure` call the tool of
+  their endpoint and answer the same as over REST; `login` and `logout` stay on REST, `request` is `UNSUPPORTED`. A
+  tool that writes without the `mcp.adminWrites` of the gateway is `FORBIDDEN`.
+- `AdminClient.tools()` and `callTool(name, arguments)`: the tools of the MCP of management and a call of one by its
+  name, on both transports.
+
 ## 0.7.0 (2026-12-13)
 
 - Typed queries: `repository.query(QProduct::new)` with the metamodel of the entity (`dgw build -l java` writes it,

@@ -115,6 +115,41 @@ clauses in an include: `p -> p.details().filter(d -> d.quantity.ge(10)).include(
 
 `dgw build -l java` (gateway ≥ 9.6) writes the metamodel of each entity next to its class: `QProduct.java`.
 
+## Administration
+
+`AdminClient` is the management port of a gateway (`http(s)://host:port[/basePath]`), the API of dgw and the IDE:
+`login(credential)` (`AdminClient.basic`, `apiKey`, `bearer`) opens a session and the client sends it with each request.
+By REST (the default), or by the MCP of management (`POST /admin/mcp`, gateway ≥ 9.6) with `AdminTransport.MCP`: each
+method calls the tool of its endpoint and answers the same as over REST.
+
+```java
+AdminClient admin = new AdminClient("https://admin.example.com", AdminTransport.MCP);
+admin.login(AdminClient.apiKey(System.getenv("ADMIN_KEY")));
+JsonNode workspaces = admin.workspaces();
+AdminClient.Job job = admin.command("iot/v1", "push", Map.of("stage", "dev"));
+```
+
+| Method | REST | MCP |
+| --- | --- | --- |
+| `login`, `logout` | `POST /sessions`, `DELETE /sessions/current` | the same REST routes (the session is opened there) |
+| `me()` | `GET /admin/me` | `admin_me` |
+| `workspaces()` | `GET /admin/workspaces` | `admin_workspaces` |
+| `readSchema(schema)` | `GET …/schema` | `admin_schema_get` |
+| `variables(schema)` | `GET …/variables` | `admin_variables` |
+| `preview(schema, command, request)` | `POST …/commands/{command}/preview` | `admin_command_preview` |
+| `run(schema, command, request)` | `POST …/commands/{command}` | `admin_command_run` (needs `mcp.adminWrites`) |
+| `job(schema, id)`, `waitJob` | `GET …/jobs/{id}` | `admin_job` |
+| `command(schema, command, request, run)` | preview, run and job | the same, by their tools |
+| `build(schema, request)` | `POST …/build` | `admin_build` (`write: true` needs `mcp.adminWrites`) |
+| `structure(schema, source, stage)` | `GET …/structure` | `admin_structure` |
+| `request(method, path, body)` | any route | `UNSUPPORTED`: the MCP of management has no tool for it |
+| `tools()`, `callTool(name, arguments)` | the MCP of management | the MCP of management |
+
+`tools()` lists the tools the gateway offers (name, title, description, the schema of their arguments) and
+`callTool(name, arguments)` calls one by its name, on both transports. The tools that write (`admin_command_run`,
+`admin_schema_put`, `admin_variables_set`, …) exist only when the gateway has `mcp.adminWrites: true` (false by
+default): without it, calling one is `FORBIDDEN`, with a message that names `mcp.adminWrites`.
+
 ## Errors
 
 Every operation that fails throws a `GatewayException` (unchecked). Its `code()` is the same on the five transports:
