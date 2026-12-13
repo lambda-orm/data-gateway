@@ -86,9 +86,31 @@ interface QryCustomer { id: string, name: string, orders: OneToMany<QryOrder> & 
 
 const gateway = await connect('https://gateway/northwind', { apiKey })
 const customers = new Repository<Customer, QryCustomer>('Customers', gateway, { view: 'crm.sales' })
+// the variables of the data, declared for the compiler: their values go in the data, never in the text
+declare const country: string, id: string
 const spanish = await customers.list({ country: 'Spain' }, p => p.country == country, p => p.orders)
 const names = await customers.query().filter(p => p.id == id).map(p => p.name).execute({ id: 'ALFKI' })
 ```
+
+The functions of λORM are exported, typed, to write them in the lambdas (`count`, `sum`, `avg`, `max`, `min`, `asc`,
+`desc`, `nvl`, `upper`, `round`, `year`, `addDay`…): the gateway runs them, the client only writes their text (called
+outside a query, they throw). `normalize()` of a query of a repository gives its text of λORM, as the gateway
+receives it.
+
+```ts
+import { count, desc } from '@lambdaorm/data-gateway-client-node'
+
+declare const minimum: number
+const query = products.query()
+  .having(p => count(p.id) > minimum)
+  .map(p => ({ category: p.category.name, products: count(p.id) }))
+  .sort(p => desc(p.products))
+console.log(query.normalize())   // Products.having(p => count(p.id) > minimum).map(…).sort(p => desc(p.products))
+const rows = await query.execute({ minimum: 10 })
+```
+
+What a compiler writes for an import in the text of a lambda (`(0, lib_1.count)(p.id)` of tsc in CommonJS,
+`model_1.Countries`, `import_x.count` of esbuild) is taken away before the query goes to the gateway (`cleanLambda`).
 
 `Queryable`, `OneToMany`, `ManyToOne`, `OneToOne` and the options and metadata of a query (`QueryOptions`,
 `QueryPlan`, `Metadata`…) are exported from here, from `@lambdaorm/base`: a model of the domain needs only this package.
