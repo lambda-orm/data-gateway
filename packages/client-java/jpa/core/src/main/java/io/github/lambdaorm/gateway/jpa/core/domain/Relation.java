@@ -233,10 +233,6 @@ public final class Relation {
 		this.mappedOne = mappedOne;
 	}
 
-	/**
-	 * @return a relation to one whose key is in the other entity ({@code @OneToOne(mappedBy)}): this side reads it and
-	 *     doesn't write it; the other one takes its key from this one, as an item of a collection does
-	 */
 	/** @return whether λORM joins it with LEFT JOIN ({@code join: left} in the schema) */
 	public boolean left() {
 		return left;
@@ -246,6 +242,10 @@ public final class Relation {
 		this.left = left;
 	}
 
+	/**
+	 * @return a relation to one whose key is in the other entity ({@code @OneToOne(mappedBy)}): this side reads it and
+	 *     doesn't write it; the other one takes its key from this one, as an item of a collection does
+	 */
 	public boolean mappedOne() {
 		return mappedOne;
 	}

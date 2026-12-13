@@ -59,7 +59,6 @@ public final class GatewayException extends RuntimeException {
 		return dbCode;
 	}
 
-	/** @return the names of the query that don't exist, with the closest ones */
 	/**
 	 * @return what kind of failure of the database it is, the same for every dialect: {@code unique}, {@code foreign_key},
 	 *         {@code not_null}, {@code check}, {@code lock_timeout}, {@code deadlock}, {@code serialization},
@@ -79,6 +78,7 @@ public final class GatewayException extends RuntimeException {
 		return action;
 	}
 
+	/** @return the names of the query that don't exist, with the closest ones */
 	public List<Suggestion> suggestions() {
 		return suggestions;
 	}

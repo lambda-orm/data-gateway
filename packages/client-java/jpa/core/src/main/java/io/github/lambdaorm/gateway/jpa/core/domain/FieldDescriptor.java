@@ -225,10 +225,6 @@ public record FieldDescriptor(JavaMember field, String name, FieldKind kind, Str
 	}
 
 	/**
-	 * @param link the entity of the links of a many-to-many
-	 * @return this field, with it
-	 */
-	/**
 	 * A {@code @OneToMany} without {@code mappedBy} nor {@code @JoinColumn} whose entity has no list of that name: by a
 	 * table of links, as JPA maps it by default (the owner of a {@code @ManyToMany})
 	 *
@@ -247,6 +243,10 @@ public record FieldDescriptor(JavaMember field, String name, FieldKind kind, Str
 		return kind == FieldKind.MANY && mapping.mappedBy() == null && (mapping.joinColumns().isEmpty() || mapping.table() != null);
 	}
 
+	/**
+	 * @param link the entity of the links of a many-to-many
+	 * @return this field, with it
+	 */
 	public FieldDescriptor linked(String link) {
 		return new FieldDescriptor(field, name, kind, generation, value, target, eager, cascade, orphanRemoval, fields, overrides, mappedBy, link, orderBy,
 			orderColumn, mapping, mapKey, mapKeyColumn, mapKeyWrites);
