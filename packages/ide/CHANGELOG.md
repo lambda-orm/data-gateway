@@ -1,5 +1,15 @@
 # Changelog
 
+### Unreleased
+
+- **A wizard tab of a session before opens**: a wizard tab restored from a session of IDE 1.13 failed with "Cannot read
+  properties of undefined (reading '<entity>')"; it opens now as the same query (`@lambdaorm/ui`).
+- **The properties of an entity, in the boxes of the diagrams and in the explorer**: PK / FK, the icon of their type, then their name
+- A filter of a diagram that no entity matches says so (it was "Drawing the model…" forever)
+- The columns of the query wizard have an icon of their own (they had the one of a string)
+- A source whose variable is not in the .env but that Test connects (the gateway has it from its environment, as in a
+  container) is not a warning
+
 ### 1.14.0 (2026-12-13)
 
 - **The bar of the diagrams, as icons**: Save and Entities are icons with their tooltips; the filters of entities and

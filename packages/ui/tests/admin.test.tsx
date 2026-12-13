@@ -1496,8 +1496,8 @@ describe('what an entity inherits from the abstract one it extends', () => {
 		await viewOf('Audited')
 		unfold(row('Audited'))
 		fireEvent.click(await rowSoon('Properties (2)'))
-		// each with its type, as an entity's
-		await waitFor(() => expect(screen.getAllByRole('treeitem').map(r => r.querySelector('.lw-tree-label')?.textContent)).toEqual(expect.arrayContaining(['createdAtdateTime', 'createdBystring(128)'])))
+		// each with the icon of its type (its whole type as its title) before its name, as an entity's
+		await waitFor(() => expect(screen.getAllByRole('treeitem').map(r => r.querySelector('.lw-tree-label')?.textContent)).toEqual(expect.arrayContaining(['dateTimecreatedAt', 'string(128)createdBy'])))
 	})
 
 	test('an abstract one lists the entities that extend it, also through another abstract one; each opens its view', async () => {

@@ -9,6 +9,8 @@ describe('the kind of a type (its icon)', () => {
 		expect(['string', 'text(80)', 'uuid', 'char', undefined].map(t => typeKind(t))).toEqual(['string', 'string', 'string', 'string', 'string'])
 		expect(['integer', 'decimal(10,2)', 'number', 'bigint', 'Float'].map(t => typeKind(t))).toEqual(['number', 'number', 'number', 'number', 'number'])
 		expect(['boolean', 'bool'].map(t => typeKind(t))).toEqual(['boolean', 'boolean'])
+		// a column of the query wizard: an expression of its own
+		expect(typeKind('expression')).toBe('expression')
 		expect(['date', 'dateTime', 'time', 'timestamp'].map(t => typeKind(t))).toEqual(['date', 'date', 'date', 'date'])
 		expect(['json', 'object', 'string[]', 'integer[]'].map(t => typeKind(t))).toEqual(['json', 'json', 'json', 'json'])
 		expect(typeKind('string', { enum: 'Status' })).toBe('enum')

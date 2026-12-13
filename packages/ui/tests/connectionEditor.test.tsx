@@ -150,6 +150,8 @@ describe('the connection of a source', () => {
 		await waitFor(() => expect(screen.getByRole('status').textContent).toBe('Connected in 12 ms'))
 		expect(calls.checkSources).toHaveBeenCalledWith('shop', { sources: ['main'] })
 		expect(calls.testConnection).not.toHaveBeenCalled()
+		// not in the .env, but it connects: the gateway has it from its environment (a container's), not a warning
+		expect(screen.getByText(/not in the .env: the gateway has it from its environment/).className).toBe('lw-hint')
 	})
 
 	test('without infrastructure.write a connection not saved is not tested; a gateway without Test says so', () => {

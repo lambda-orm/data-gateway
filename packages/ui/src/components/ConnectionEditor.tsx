@@ -225,7 +225,8 @@ export const ConnectionEditor: React.FC<ConnectionEditorProps> = ({ admin, schem
 						<span>{m.variableName}</span>
 						<input aria-label="variable" readOnly={!editable} value={editable ? variable : `\${${variable}}`} placeholder="ORM_MAIN_CNX" onChange={e => changeVariable(e.target.value)} />
 					</label>
-					{defined !== undefined && <p className={defined ? 'lw-hint' : 'lw-warning-text'}><code>{variable}</code> {defined ? m.variableDefined : m.variableNotDefined}</p>}
+					{/* not in the .env: the gateway may have it from its own environment (a container's), then Test connects */}
+					{defined !== undefined && <p className={defined || result?.ok ? 'lw-hint' : 'lw-warning-text'}><code>{variable}</code> {defined ? m.variableDefined : result?.ok ? m.variableFromEnvironment : m.variableNotDefined}</p>}
 					{editable && canAdmin && VARIABLE_NAME.test(variable) && fields.length > 0 && (valueForm
 						? (
 							<div className="lw-form-group">

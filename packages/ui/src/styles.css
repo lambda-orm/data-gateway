@@ -167,6 +167,11 @@ button.lw-badge-link:hover { color: var(--lw-fg); border-color: var(--lw-accent)
 .lw-tree-row:hover .lw-tree-actions, .lw-tree-row:focus-within .lw-tree-actions { display: inline-flex; }
 .lw-property { display: inline-flex; gap: 8px; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; }
 .lw-property .lw-type { color: var(--lw-muted); }
+.lw-property { align-items: center; gap: 4px; }
+.lw-property .lw-type-icon { color: var(--lw-muted); }
+.lw-key-tag { display: inline-block; width: 16px; font-size: 9px; font-weight: 700; }
+.lw-key-pk { color: #b54708; }
+.lw-key-fk, .lw-fk { color: #2563eb; }
 .lw-pk { font-weight: 700; }
 .lw-toast { position: sticky; top: 0; z-index: 2; }
 

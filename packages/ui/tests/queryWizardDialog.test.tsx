@@ -133,6 +133,16 @@ describe('QueryWizard', () => {
 		expect(screen.getByRole('button', { name: 'update the query' })).toBeTruthy()
 	})
 
+	test('a wizard kept by an IDE before (one filter and one order, of the root) opens as the same query', async () => {
+		// the shape of a wizard tab of a session restored from IDE 1.13: no entities
+		const before = { root: 'Orders', tables: [], fields: { Orders: ['id', 'orderDate'] }, filter: 'p.id > 10', sort: [{ column: 'orderDate', desc: true }], page: { number: '', size: '' } }
+		render(<QueryWizard api={new DomainApi()} schema="northwind/v1" domain={DOMAIN} initial={before as unknown as WizardState} layout={rowLayout}
+			onClose={() => undefined} onAccept={() => undefined} />)
+		await screen.findByRole('checkbox', { name: 'Orders.orderDate' })
+		expect(queryText()).toMatch(/^Orders\n\t\.filter\(p => p\.id > 10\)/)
+		expect(queryText()).toMatch(/\.sort\(p => desc\(p\.orderDate\)\)/)
+	})
+
 	test('a query written by hand: its tables, fields, filter, order and page; what it can\'t show, told', async () => {
 		const reading = wizardFromQuery('Orders.filter(o => o.orderDate > from).include(o => o.customer.map(c => ({ name: c.name }))).map(o => ({ id: o.id, orderDate: o.orderDate, total: o.id * 2 })).sort(o => o.orderDate.desc()).page(2, 10).groupBy(o => o.id)', DOMAIN)
 		const accepted: string[] = []
