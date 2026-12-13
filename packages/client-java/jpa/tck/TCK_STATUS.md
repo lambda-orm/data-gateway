@@ -3,13 +3,13 @@
 The TCK of Jakarta Persistence 3.2.1 (Java SE, `RESOURCE_LOCAL`) on the provider of the λORM Data Gateway, by
 `jpa/tck/tck.sh`: a measure, not the criterion (§11 of the analysis). Excluded: the exclude list of the TCK.
 
-**1967 of 2130 pass (92%)**; 163 fail, 1 skipped, 3 excluded.
+**1984 of 2130 pass (93%)**; 146 fail, 1 skipped, 3 excluded.
 
 | Area | Passed | Failed | Skipped |
 | --- | ---: | ---: | ---: |
-| `core.EntityGraph` | 10 | 3 | 0 |
+| `core.EntityGraph` | 13 | 0 | 0 |
 | `core.StoredProcedureQuery` | 35 | 5 | 0 |
-| `core.annotations` | 137 | 29 | 0 |
+| `core.annotations` | 146 | 20 | 0 |
 | `core.basic` | 2 | 0 | 0 |
 | `core.cache` | 2 | 2 | 0 |
 | `core.callback` | 66 | 0 | 0 |
@@ -17,8 +17,8 @@ The TCK of Jakarta Persistence 3.2.1 (Java SE, `RESOURCE_LOCAL`) on the provider
 | `core.derivedid` | 12 | 0 | 0 |
 | `core.entityManager` | 28 | 7 | 0 |
 | `core.entityManager2` | 39 | 2 | 0 |
-| `core.entityManagerFactory` | 7 | 3 | 0 |
-| `core.entityManagerFactoryCloseExceptions` | 0 | 1 | 0 |
+| `core.entityManagerFactory` | 8 | 2 | 0 |
+| `core.entityManagerFactoryCloseExceptions` | 1 | 0 | 0 |
 | `core.entityTransaction` | 5 | 0 | 0 |
 | `core.entitytest` | 151 | 5 | 0 |
 | `core.enums` | 53 | 0 | 0 |
@@ -27,8 +27,8 @@ The TCK of Jakarta Persistence 3.2.1 (Java SE, `RESOURCE_LOCAL`) on the provider
 | `core.lock` | 12 | 6 | 0 |
 | `core.metamodelapi` | 258 | 0 | 0 |
 | `core.nestedembedding` | 3 | 0 | 0 |
-| `core.override` | 25 | 1 | 0 |
-| `core.persistenceUnitUtil` | 6 | 1 | 0 |
+| `core.override` | 26 | 0 | 0 |
+| `core.persistenceUnitUtil` | 7 | 0 | 0 |
 | `core.persistenceUtil` | 1 | 0 | 0 |
 | `core.query` | 229 | 15 | 0 |
 | `core.relationship` | 33 | 0 | 0 |
@@ -37,7 +37,7 @@ The TCK of Jakarta Persistence 3.2.1 (Java SE, `RESOURCE_LOCAL`) on the provider
 | `entitytest.persist` | 16 | 0 | 0 |
 | `jpa22.generators` | 1 | 0 | 0 |
 | `jpa22.query` | 2 | 0 | 0 |
-| `jpa22.repeatable` | 9 | 4 | 0 |
+| `jpa22.repeatable` | 10 | 3 | 0 |
 | `jpa22.se` | 0 | 2 | 0 |
 | `se.cache` | 1 | 10 | 0 |
 | `se.descriptor` | 1 | 0 | 0 |
@@ -71,7 +71,6 @@ The TCK of Jakarta Persistence 3.2.1 (Java SE, `RESOURCE_LOCAL`) on the provider
 | 2 | queryTest10 failed | `ee.jakarta.tck.persistence.core.criteriaapi.metamodelquery.Client2#queryTest10` |
 | 2 | test_subquery_join failed | `ee.jakarta.tck.persistence.core.criteriaapi.metamodelquery.Client2#test_subquery_join` |
 | 2 | ERROR: operator does not exist: integer + text SOURCE: default ENTITY: alias_table QUERY: "SELECT a.id AS \"id\", a.alias AS \"alias\", a.fk1_for_customer_table AS \"fk1_for_custom | `ee.jakarta.tck.persistence.core.criteriaapi.CriteriaBuilder.Client4#locateExpressionStringIntTest` |
-| 2 | convertsTest failed | `ee.jakarta.tck.persistence.core.annotations.convert.Client#convertsTest` |
 | 2 | the schema generation: jakarta.persistence.schema-generation.drop-script-source is SQL of the client, which the gateway doesn't run | `ee.jakarta.tck.persistence.se.schemaGeneration.scripts.Client#executeDropScriptReaderTest` |
 | 1 | treatJoinClassTest failed | `ee.jakarta.tck.persistence.core.query.language.Client1#treatJoinClassTest` |
 | 1 | sumAsDoubleTest failed | `ee.jakarta.tck.persistence.core.criteriaapi.CriteriaBuilder.Client5#sumAsDoubleTest` |
@@ -82,15 +81,16 @@ The TCK of Jakarta Persistence 3.2.1 (Java SE, `RESOURCE_LOCAL`) on the provider
 | 1 | ERROR: integer out of range SOURCE: default ENTITY: product_table QUERY: "SELECT (p.quantity * $N) AS \"c0\" FROM product_table p  WHERE p.quantity = $N ORDER BY \"c0\" asc  OFFSET | `ee.jakarta.tck.persistence.core.criteriaapi.CriteriaBuilder.Client5#toBigInteger` |
 | 1 | dateTimeTest: Schema verification failed | `ee.jakarta.tck.persistence.core.types.datetime.Client#dateTimeTest` |
 | 1 | orderColumn test failed | `ee.jakarta.tck.persistence.core.annotations.ordercolumn.Client1#orderColumn` |
-| 1 | JPQL: NAMEONLYINANNOTATION is not an entity of the persistence unit: SELECT m FROM NAMEONLYINANNOTATION m | `ee.jakarta.tck.persistence.core.override.entity.Client#testNameOnlyInAnnotation` |
-| 1 | addNamedEntityGraphStringEntityGraphTest failed | `ee.jakarta.tck.persistence.core.EntityGraph.Client#addNamedEntityGraphStringEntityGraphTest` |
-| 1 | getEntityGraphsClassIllegalArgumentExceptionTest failed | `ee.jakarta.tck.persistence.core.EntityGraph.Client#getEntityGraphsClassIllegalArgumentExceptionTest` |
-| 1 | addAttributeNodesStringArrayIllegalArgumentExceptionTest failed | `ee.jakarta.tck.persistence.core.EntityGraph.Client#addAttributeNodesStringArrayIllegalArgumentExceptionTest` |
 | 1 | queryTest64 failed | `ee.jakarta.tck.persistence.core.query.language.Client2#queryTest64` |
 | 1 | embeddableNotManagedTest failed | `ee.jakarta.tck.persistence.core.query.language.Client2#embeddableNotManagedTest` |
 | 1 | queryTest49 failed | `ee.jakarta.tck.persistence.core.criteriaapi.metamodelquery.Client3#queryTest49` |
 | 1 | queryTest53 failed | `ee.jakarta.tck.persistence.core.criteriaapi.metamodelquery.Client3#queryTest53` |
 | 1 | tupleGetStringClassIllegalArgumentExceptionTest failed | `ee.jakarta.tck.persistence.core.criteriaapi.CriteriaBuilder.Client3#tupleGetStringClassIllegalArgumentExceptionTest` |
+| 1 | evictTest1 failed | `ee.jakarta.tck.persistence.core.cache.basicTests.Client#evictTest1` |
+| 1 | evictTest2 failed | `ee.jakarta.tck.persistence.core.cache.basicTests.Client#evictTest2` |
+| 1 | the schema generation, the gateway: property fkMgr not found in employee | `ee.jakarta.tck.persistence.se.schemaGeneration.annotations.orderColumn.Client#orderColumnTest` |
+| 1 | executeTest failed | `ee.jakarta.tck.persistence.core.StoredProcedureQuery.Client1#executeTest` |
+| 1 | getSingleResultOrNullWithNullTest failed | `ee.jakarta.tck.persistence.core.StoredProcedureQuery.Client1#getSingleResultOrNullWithNullTest` |
 
 ## What blocks the association of the classes
 
