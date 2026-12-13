@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- `Repository<T>` and `Query<T>`, as the other clients: the methods of λORM's Repository (`insert`, `update`,
+  `merge`, `delete`, the bulk ones, `list`) and a query by its clauses (`filter`, `include`, `having`, `map`, `sort`,
+  `page`) that runs with `execute`, `list`, `first`, `delete_all`, `update_all`; the rows read into `T`.
 - `whoami`, `queries` and `schema().typings()` over WebSocket and MCP, and the interactive transactions over MCP (the
   gateway ≥ 9.6, where every operation of a schema is a tool).
 - `Options::basic(user, password)` (or `DATA_GATEWAY_USER` and `DATA_GATEWAY_PASSWORD`): a user of the gateway and its

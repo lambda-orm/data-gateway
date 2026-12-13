@@ -41,6 +41,7 @@ mod client;
 mod connection;
 mod error;
 mod operations;
+mod repository;
 mod stream;
 mod transaction;
 mod transport;
@@ -52,6 +53,7 @@ pub use client::{
 };
 pub use connection::{Options, TokenFn, TokenFuture, TraceparentFn, Transport, DEFAULT_TIMEOUT};
 pub use error::{Error, ErrorCode, Result, Suggestion};
+pub use repository::{Query, Repository, RepositoryOptions};
 pub use stream::RowStream;
 pub use transaction::{Transaction, TransactionOptions};
 

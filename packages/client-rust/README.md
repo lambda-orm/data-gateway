@@ -90,6 +90,25 @@ Every operation is `async`. A `Client` can be cloned and used from several tasks
 
 The listeners of `on` and `subscribe` run on the task that reads the socket: they must not block.
 
+## Repositories
+
+`Repository::<T>::new(&client, "Countries", RepositoryOptions { view, stage })` is the repository of an entity: the
+methods of λORM's Repository, each one a query of λORM the gateway runs with the permissions of the credential, its
+rows read into `T` (a struct that derives `Serialize` and `Deserialize`).
+
+```rust
+let countries = Repository::<Country>::new(&client, "Countries", RepositoryOptions::default());
+let argentina = countries.query().filter("p => p.iso3 == iso3").include("p => p.states").first(json!({ "iso3": "ARG" })).await?;
+let page = countries.query().sort("p => p.name").page(1, 20).list(json!({})).await?;
+countries.update(&country, &[]).await?;
+```
+
+| Method | What it does |
+| --- | --- |
+| `insert`, `bulk_insert`, `update`, `merge`, `upsert`, `delete`, `bulk_delete`, `bulk_merge` | the write of an entity (or several), with the relations of `include` |
+| `list(data)`, `execute(".filter(…)", data)` | every entity; a query given after the name of the entity |
+| `query()` → `filter`, `include`, `having`, `map`, `sort`, `page` | a query by its clauses (texts of λORM); `text()` is the query; it runs with `execute`, `list`, `first`, `delete_all`, `update_all(set, data)`, `insert`, `bulk_insert` |
+
 ## Errors
 
 Every operation that fails returns a `lambdaorm_gateway::Error`. Its `code` is the same on the five transports:
