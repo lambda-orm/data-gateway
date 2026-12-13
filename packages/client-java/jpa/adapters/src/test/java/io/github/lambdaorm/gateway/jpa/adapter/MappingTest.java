@@ -598,6 +598,26 @@ class MappingTest {
 	}
 
 	@Test
+	void aMergeOfACopyOfAnotherVersionIsAConflict() {
+		Session s = session();
+		Customer stale = new Customer();
+		stale.id = java.util.UUID.fromString("00000000-0000-0000-0000-000000000001");
+		stale.name = "Ada";
+		stale.version = 3L;
+		// the entity is at the version 4: another transaction changed it after the copy was read
+		gateway.answers.add("[{\"id\":\"00000000-0000-0000-0000-000000000001\",\"name\":\"Ada\",\"version\":4}]");
+		s.begin();
+		PersistenceError e = assertThrows(PersistenceError.class, () -> s.merge(stale));
+		assertEquals(PersistenceError.Kind.OPTIMISTIC_LOCK, e.kind());
+		s.rollback();
+		stale.version = 4L;
+		gateway.answers.add("[{\"id\":\"00000000-0000-0000-0000-000000000001\",\"name\":\"Ada\",\"version\":4}]");
+		s.begin();
+		assertEquals(4L, s.merge(stale).version);
+		s.rollback();
+	}
+
+	@Test
 	void whatTheInsertGivesFillsWhatTheEntityLeftNull() {
 		Session s = session();
 		Customer c = new Customer();

@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- Found by the Spring lab (`lab/spring-jpa`): the inserts of a commit that take ids generated in it (the rows of a
+  collection of values, the children of new parents) go in one `bulkInsert`, their ids taken in a loop of the script
+  (its text no longer grows with the rows: `saveAll` of 500 products with tags was longer than `scripts.maxLength`).
+  JPQL: a `JOIN` of an embedded value (Spring Data writes one for a derived query by one of its fields) and of a
+  collection of values (`JOIN p.tags t WHERE t = :t`). `merge` of a detached copy of another version is an
+  `OptimisticLockException` (Spring's `ObjectOptimisticLockingFailureException`); a LAZY collection the copy never read
+  keeps the one of the managed entity. A detached entity a relation references without a cascade is checked once in a
+  transaction, not at each flush (`saveAll` in `interactive`: from 343 s to 5 s). The Spring starter translates the
+  constraints the gateway names: `DuplicateKeyException` (a unique key) and `DataIntegrityViolationException` (a
+  foreign key, a not null, a check), as on JDBC.
 - `@Convert(attributeName)` (and `@Converts`) on an embedded field and on an entity class (of the fields of its mapped
   superclass, over their own `@Convert`); an exception of a converter is a `PersistenceException`. An `<entity>` of
   `orm.xml` without a name keeps the one of its `@Entity`. The default collection table of an `@ElementCollection` by

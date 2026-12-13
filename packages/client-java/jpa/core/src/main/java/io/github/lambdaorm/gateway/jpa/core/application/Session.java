@@ -1094,6 +1094,16 @@ public final class Session {
 		}
 		boolean isNew = target == null;
 		if (isNew) target = type.newInstance();
+		// a detached copy of another version: another transaction changed the entity after it was read (JPA 3.2.8)
+		Attribute version = type.version();
+		if (!isNew && version != null) {
+			JsonNode mine = version.json(entity);
+			JsonNode now = version.json(target);
+			if (mine != null && !mine.isNull() && !sameVersion(mine, now)) {
+				throw new PersistenceError(Kind.OPTIMISTIC_LOCK, type.name() + " " + key + " was changed by another transaction (version " + mine.asText()
+					+ ", now " + (now == null ? "null" : now.asText()) + ")").entity(entity);
+			}
+		}
 		merged.put(entity, target);
 		for (Attribute a : type.attributes()) a.set(target, a.json(entity));
 		if (isNew) {
@@ -1108,6 +1118,9 @@ public final class Session {
 				if (!r.many()) r.set(target, null);
 				continue;
 			}
+			// a collection LAZY the detached entity never read: it says nothing of the collection, so the one of the
+			// managed entity stays (as Hibernate merges it)
+			if (r.many() && r.unread(entity)) continue;
 			if (!r.ofEntities()) {
 				r.set(target, r.collection(new ArrayList<>((Collection<?>) value)));
 				t.loaded.add(r.name());
@@ -1123,6 +1136,11 @@ public final class Session {
 			t.loaded.add(r.name());
 		}
 		return (T) target;
+	}
+
+	private static boolean sameVersion(JsonNode a, JsonNode b) {
+		if (b == null || b.isNull()) return false;
+		return a.isNumber() && b.isNumber() ? a.decimalValue().compareTo(b.decimalValue()) == 0 : a.asText().equals(b.asText());
 	}
 
 	/** An entity of a relation that is not merged: the managed one with its id */
@@ -1244,12 +1262,17 @@ public final class Session {
 
 	private void prepare() {
 		context.cascadePersist(this::persist, (t, key) -> {
+			// read once in the transaction: each flush (one a persist in INTERACTIVE) would read it again
+			Set<JsonNode> known = stored.computeIfAbsent(t, x -> new HashSet<>());
+			if (known.contains(key)) return true;
 			// a read within the flush: it doesn't flush (AUTO) again
 			boolean was = writing;
 			writing = true;
 			try {
 				JsonNode result = read(findQuery(t, factory.view(scope.view())), keyData(key), scope);
-				return result != null && result.isArray() && !result.isEmpty();
+				boolean there = result != null && result.isArray() && !result.isEmpty();
+				if (there) known.add(key);
+				return there;
 			} finally {
 				writing = was;
 			}
@@ -1259,12 +1282,16 @@ public final class Session {
 
 	// ---- the transaction
 
+	/** The keys of the entities a relation references without a cascade that the transaction found stored */
+	private final Map<EntityType, Set<JsonNode>> stored = new HashMap<>();
+
 	/** Begins a transaction */
 	public void begin() {
 		check();
 		if (active) throw new PersistenceError(Kind.STATE, "the transaction is already active");
 		active = true;
 		rollbackOnly = false;
+		stored.clear();
 		if (factory.transactions() == SessionFactory.TransactionMode.INTERACTIVE) tx = gateway.begin(scope);
 	}
 
@@ -1365,10 +1392,16 @@ public final class Session {
 	 * do with its result once the commit is done.
 	 */
 	private record Op(String query, JsonNode data, Map<String, PersistenceContext.Reference> references, Managed entity,
-		java.util.function.Consumer<JsonNode> done, Managed of, boolean checked, List<Managed> batch, int expected, List<Managed> each) {
+		java.util.function.Consumer<JsonNode> done, Managed of, boolean checked, List<Managed> batch, int expected, List<Managed> each,
+		List<Map<String, PersistenceContext.Reference>> rowReferences) {
+		Op(String query, JsonNode data, Map<String, PersistenceContext.Reference> references, Managed entity,
+			java.util.function.Consumer<JsonNode> done, Managed of, boolean checked, List<Managed> batch, int expected, List<Managed> each) {
+			this(query, data, references, entity, done, of, checked, batch, expected, each, null);
+		}
+
 		Op(String query, JsonNode data, Map<String, PersistenceContext.Reference> references, Managed entity,
 			java.util.function.Consumer<JsonNode> done, Managed of, boolean checked, List<Managed> batch, int expected) {
-			this(query, data, references, entity, done, of, checked, batch, expected, null);
+			this(query, data, references, entity, done, of, checked, batch, expected, null, null);
 		}
 
 		Op(String query, JsonNode data, Map<String, PersistenceContext.Reference> references, Managed entity,
@@ -1398,6 +1431,26 @@ public final class Session {
 		while (i < ops.size()) {
 			Op op = ops.get(i);
 			int j = i + 1;
+			if (referencingInsert(op)) {
+				// inserts of the same entity that take ids of the same commit (the rows of a collection of values, the
+				// children of new parents): one bulkInsert, its ids taken in a loop of the script (its text doesn't grow
+				// with the rows)
+				while (j < ops.size() && referencingInsert(ops.get(j)) && ops.get(j).query().equals(op.query()) && sameReferences(op, ops.get(j))) j++;
+				if (j - i > 2) {
+					ArrayNode rows = Values.MAPPER.createArrayNode();
+					List<Managed> batch = op.entity() == null ? null : new ArrayList<>();
+					List<Map<String, PersistenceContext.Reference>> references = new ArrayList<>();
+					for (Op x : ops.subList(i, j)) {
+						rows.add(x.data());
+						if (batch != null) batch.add(x.entity());
+						references.add(x.references());
+					}
+					out.add(new Op(op.query().replace(".insert()", ".bulkInsert()"), rows, Map.of(), null, null, null, false, batch, 1, null, references));
+					i = j;
+					continue;
+				}
+				j = i + 1;
+			}
 			if (bulkInsert(op)) {
 				while (j < ops.size() && bulkInsert(ops.get(j)) && ops.get(j).query().equals(op.query())) j++;
 				if (j - i > 1) {
@@ -1453,6 +1506,20 @@ public final class Session {
 	private static boolean repeatable(Op op) {
 		return (op.entity() == null || op.entity().state != State.NEW) && op.references().isEmpty() && op.done() == null && op.batch() == null && op.each() == null && op.expected() == 1
 			&& (op.data() == null || op.data().isObject());
+	}
+
+	private static boolean referencingInsert(Op op) {
+		return op.query().endsWith(".insert()") && !op.references().isEmpty() && op.done() == null && op.batch() == null && op.each() == null
+			&& op.data() != null && op.data().isObject();
+	}
+
+	/** Two inserts take the same properties from the same properties of other entities, both of entities or of neither */
+	private static boolean sameReferences(Op a, Op b) {
+		if ((a.entity() == null) != (b.entity() == null) || !a.references().keySet().equals(b.references().keySet())) return false;
+		for (Map.Entry<String, PersistenceContext.Reference> e : a.references().entrySet()) {
+			if (!e.getValue().property().equals(b.references().get(e.getKey()).property())) return false;
+		}
+		return true;
 	}
 
 	private static boolean bulkInsert(Op op) {
@@ -1566,6 +1633,43 @@ public final class Session {
 				// the insert gives the row written, with the id the source generated
 				script.append('w').append(i).append('.').append(reference.getKey()).append(" = ").append(k).append('.')
 					.append(reference.getValue().property()).append(";\n");
+			}
+			if (op.rowReferences() != null) {
+				// a bulkInsert whose rows take ids of the writes before: each row of w<i> is {row, b<k>, j<k>}, the result
+				// of the write (b<i>[b<k>]) and its row in it (j<k>, or -1 when it wrote one entity) of each reference k
+				List<String> keys = new ArrayList<>(op.rowReferences().get(0).keySet());
+				List<String> bases = new ArrayList<>();
+				ArrayNode rows = Values.MAPPER.createArrayNode();
+				for (int r = 0; r < op.rowReferences().size(); r++) {
+					ObjectNode row = Values.object();
+					row.set("row", op.data().get(r));
+					for (int k = 0; k < keys.size(); k++) {
+						PersistenceContext.Reference ref = op.rowReferences().get(r).get(keys.get(k));
+						String at = index.get(ref.entity());
+						if (at == null) throw new PersistenceError(Kind.STATE, op.query() + ": " + keys.get(k) + " takes the id of an entity that is not written before");
+						int bracket = at.indexOf('[');
+						String base = bracket < 0 ? at : at.substring(0, bracket);
+						if (!bases.contains(base)) bases.add(base);
+						row.put("b" + k, bases.indexOf(base));
+						row.put("j" + k, bracket < 0 ? -1 : Integer.parseInt(at.substring(bracket + 1, at.length() - 1)));
+					}
+					rows.add(row);
+				}
+				data.set("w" + i, rows);
+				script.append('b').append(i).append(" = [").append(String.join(", ", bases)).append("];\nx").append(i).append(" = [];\nfor (x in w")
+					.append(i).append(") { y = x.row;");
+				for (int k = 0; k < keys.size(); k++) {
+					String property = op.rowReferences().get(0).get(keys.get(k)).property();
+					script.append(" if (x.j").append(k).append(" < 0) { y.").append(keys.get(k)).append(" = b").append(i).append("[x.b").append(k).append("].")
+						.append(property).append("; } if (x.j").append(k).append(" >= 0) { y.").append(keys.get(k)).append(" = b").append(i).append("[x.b")
+						.append(k).append("][x.j").append(k).append("].").append(property).append("; }");
+				}
+				script.append(" x").append(i).append(".push(y); }\nr").append(i).append(" = orm.execute(\"").append(op.query()).append("\", x").append(i).append(");\n");
+				results.add("r" + i);
+				if (op.batch() != null) {
+					for (int j = 0; j < op.batch().size(); j++) index.put(op.batch().get(j), "r" + i + "[" + j + "]");
+				}
+				continue;
 			}
 			if (op.each() != null) {
 				// a loop: each row of w<i>, counted in r<i> (the row of a check that fails, in the error)

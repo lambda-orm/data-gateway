@@ -483,6 +483,55 @@ class SessionTest {
 	}
 
 	@Test
+	void aMergeKeepsTheCollectionADetachedEntityNeverRead() {
+		gateway.answers.add("[{\"iso3\":\"ARG\",\"name\":\"Argentina\"}]");
+		Session s = session();
+		Country detached = s.find(Country.class, "ARG");
+		s.clear();
+		detached.name = "Argentina!";
+		// its states (LAZY) were never read: the merge doesn't read them, nor fails because the session that read it is gone
+		gateway.answers.add("[{\"iso3\":\"ARG\",\"name\":\"Argentina\"}]");
+		s.begin();
+		Country merged = s.merge(detached);
+		assertEquals("Argentina!", merged.name);
+		gateway.answers.add("[1]");
+		s.commit();
+		assertTrue(gateway.asked.get(2).contains("Countries.update()"), gateway.asked.get(2));
+		assertEquals(3, gateway.asked.size());
+	}
+
+	@Test
+	void theInsertsThatTakeIdsOfTheCommitGoTogetherInALoop() {
+		gateway.answers.add("[[{\"id\":5}, {\"id\":6}, {\"id\":7}], [{\"id\":50}, {\"id\":51}, {\"id\":52}]]");
+		Session s = session();
+		List<Order> orders = new ArrayList<>();
+		s.begin();
+		for (int i = 1; i <= 3; i++) {
+			Order order = new Order();
+			order.customer = "c" + i;
+			Detail detail = new Detail();
+			detail.quantity = i;
+			order.details.add(detail);
+			s.persist(order);
+			orders.add(order);
+		}
+		s.commit();
+		// the text doesn't grow with the rows: each one says which id it takes (the write b0, its row j0)
+		assertEquals("""
+			r0 = orm.execute("Orders.bulkInsert()", w0);
+			b1 = [r0];
+			x1 = [];
+			for (x in w1) { y = x.row; if (x.j0 < 0) { y.orderId = b1[x.b0].id; } if (x.j0 >= 0) { y.orderId = b1[x.b0][x.j0].id; } x1.push(y); }
+			r1 = orm.execute("Details.bulkInsert()", x1);
+			result = [r0, r1];
+			result""", gateway.asked.get(0));
+		assertEquals("{\"row\":{\"quantity\":3},\"b0\":0,\"j0\":2}", gateway.data.get(0).path("w1").get(2).toString());
+		assertEquals(7L, orders.get(2).id);
+		assertEquals(52L, orders.get(2).details.get(0).id);
+		assertEquals(7L, orders.get(2).details.get(0).orderId);
+	}
+
+	@Test
 	void anIdTheSourceGeneratesGoesToTheEntitiesThatReferenceIt() {
 		gateway.answers.add("[{\"id\":5}, {\"id\":50}]");
 		Session s = session();

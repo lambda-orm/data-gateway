@@ -55,6 +55,9 @@ class JpqlTest {
 		assertEquals("isNull(p.orderId) | null | null | null", parts("SELECT s FROM Shipments s WHERE s.line IS NULL"));
 		assertEquals("(p.productCategories.category.name == a0) | null | null | null",
 			parts("SELECT p FROM Products p JOIN p.categories c WHERE c.name = :n"), "a join of a many-to-many: its links and their entity");
+		// a JOIN of an embedded value (Spring Data writes one for a derived query by one of its fields): its path
+		assertEquals(parts("SELECT c FROM Customers c WHERE c.address.city = :c ORDER BY c.address.city"),
+			parts("SELECT c FROM Customers c JOIN c.address a WHERE a.city = :c ORDER BY a.city"));
 		QueryPlan fetch = factory.plan("SELECT p FROM Products p JOIN FETCH p.categories");
 		assertEquals(1, fetch.fetched().size());
 	}

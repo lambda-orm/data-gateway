@@ -62,6 +62,8 @@ final class JpqlPlanner {
 	private final String source;
 	/** the variables, by their name: an identification variable of JPQL is not case sensitive */
 	private final Map<String, Alias> aliases = new java.util.TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+	/** the variables of a JOIN of an embedded value (Spring Data writes one): the path they stand for */
+	private final Map<String, Path> embeddedJoins = new java.util.TreeMap<>(String.CASE_INSENSITIVE_ORDER);
 	/** the variables of the query: those of its subqueries too (they are written in the same text) */
 	private final List<Binding> bindings;
 	private final Set<String> parameters;
@@ -147,8 +149,15 @@ final class JpqlPlanner {
 
 	private void joinAll(List<Jpql.Join> joins) {
 		for (Jpql.Join j : joins) {
+			// a JOIN of an embedded value (not a relation): its variable is the path of the value (Hibernate takes it)
+			if (j.variable() != null && !j.fetch() && embedded(j.path())) {
+				embeddedJoins.put(j.variable(), expand(j.path()));
+				continue;
+			}
 			Resolved r = resolve(j.path());
-			if (r == null || r.entity() == null && r.value() == null) throw error(j.path() + " is not a relation to join");
+			// a relation to entities, or a collection of values (@ElementCollection: its variable is the value)
+			boolean values = r != null && r.relation() != null && r.relation().elements() != null;
+			if (r == null || r.entity() == null && r.value() == null && !values) throw error(j.path() + " is not a relation to join");
 
 			if (j.fetch()) {
 				// the relations on the way, read with the entities
@@ -181,8 +190,31 @@ final class JpqlPlanner {
 
 	// ---- paths
 
+	/** A path through the variable of a JOIN of an embedded value: the same path from the variable of its owner */
+	private Path expand(Path path) {
+		Path base = embeddedJoins.get(path.variable());
+		if (base == null) return path;
+		List<String> fields = new ArrayList<>(base.fields());
+		fields.addAll(path.fields());
+		return new Path(base.variable(), fields);
+	}
+
+	/** The path is of an embedded value of the entity of its variable: the prefix of the field paths of its attributes */
+	private boolean embedded(Path path) {
+		Path full = expand(path);
+		Alias a = aliases.get(full.variable());
+		if (a == null || a.type() == null || full.fields().isEmpty() || a.via() != null && a.via().elements() != null) return false;
+		String prefix = String.join(".", full.fields()) + ".";
+		if (relation(a.type(), full.fields().get(0)) != null) return false;
+		for (Attribute at : a.type().attributes()) {
+			if (at.fieldPath().startsWith(prefix)) return true;
+		}
+		return false;
+	}
+
 	/** A path of JPQL in λORM; null when its first name is not a variable (a constant, a result variable) */
 	private Resolved resolve(Path path) {
+		path = expand(path);
 		Alias a = aliases.get(path.variable());
 		List<String> fields = path.fields();
 		if (a == null) {
