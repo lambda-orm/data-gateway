@@ -6,23 +6,23 @@ What the roadmap asks of the clients, what is there (2026-12-13), and the phases
 
 | Item of the roadmap | There | Missing |
 | --- | --- | --- |
-| api / authentication: bearer, apikey, basic | gateway: `apikey`, `basic` (local users), `jwt` (bearer); the admin clients (Node, Go, C#, Java) take the three; dgw `login --user / --api-key-env / --token-env` | the clients of data take an API key and a token, not `basic`; client-rust neither has an admin client |
+| api / authentication: bearer, apikey, basic | gateway: `apikey`, `basic` (local users), `jwt` (bearer); the admin clients (Node, Go, C#, Java) take the three; dgw `login --user / --api-key-env / --token-env`; the six clients of data take `basic` (R1) | client-rust has no admin client (R3) |
 | api / cli: login, logout, queries, scripts direct or from files | dgw: `login`, `logout`, `execute`, `query <name>`, `script`, `@file` and `-` for queries, scripts and data | (done; OIDC of dgw on hold by decision) |
 | api / generate code for the languages | `gateway build -l node\|go\|csharp\|java\|kotlin` (+ `--jpa`), `dgw build` | rust, python; the metamodel the typed query builders need |
-| nodejs: lambdas or text, all of what @lambdaorm/lib did | client-node: queries as text or as a lambda (`queryText`), plan, metadata, model, parameters, constraints, scripts, streams, named queries, subscriptions, stages, files, repositories | interactive transactions (`orm.transaction(async tr => …)` of the lib; the gateway has `/transactions`), `basic` |
+| nodejs: lambdas or text, all of what @lambdaorm/lib did | client-node: queries as text or as a lambda (`queryText`), plan, metadata, model, parameters, constraints, scripts, streams, named queries, subscriptions, stages, files, repositories | (R1 done: `transaction(async tx => …)` and `basic`) |
 | java / JPA provider | `client-java/jpa`: TCK 1984/2130, the Spring lab (`lab/spring-jpa`) | release (Maven Central) |
 | java, csharp, go / queryBuilder | `Repository<T>` and `Query<T>` whose clauses are text (`filter("p => p.price > min")`) | a typed builder: no text, completion of the IDE |
 | java, csharp, go / management | `AdminClient` (Java, C#), `admin` (Go): login, workspaces, schema, variables, commands, jobs, build, structure | (done; the MCP of management below) |
 | rust / queryBuilder, management | client-rust: execute, script, streams, metadata, schema, stages | repositories, query builder, admin client |
 | python / queryBuilder (like SQLAlchemy, with the functions of λORM), management | nothing | the whole client: transports, conformance suite, repositories, builder, admin, PyPI |
-| mcp / every endpoint a tool | data: `orm_*` (execute, script, plan, metadata, model, parameters, constraints), `schema_*`, `stage_*`, `gateway_version`, `gateway_health` | `whoami`, `typings`, named queries (list, run), `call` of procedures, transactions; management (workspaces, schema, variables, commands, jobs, build, structure, validate, expressions) has no MCP |
+| mcp / every endpoint a tool | data: `orm_*` (execute, script, call, plan, metadata, model, parameters, constraints), `transaction_*`, `queries_list`, `query_<name>`, `schema_*` (with typings), `stage_*`, `gateway_whoami`, `gateway_ping`, `gateway_version`, `gateway_health` (R2); the clients reach them | management (workspaces, schema, variables, commands, jobs, build, structure, validate, expressions) has no MCP |
 
 ## Phases
 
-- **R1. Authentication and transactions in every client of data**: `basic(user, password)` beside the API key and the
+- **R1. Authentication and transactions in every client of data** (done): `basic(user, password)` beside the API key and the
   token (Node, Go, C#, Java, Rust); interactive transactions (`/transactions`) where they are not (Node:
   `client.transaction(async tx => …)` as the lib; Go, C#, Rust), in the conformance suite.
-- **R2. MCP: every endpoint a tool**: the data tools missing (whoami, typings, queries, query, call, transactions?)
+- **R2. MCP: every endpoint a tool**: the data tools missing (done: whoami, typings, queries, call, transactions)
   and an MCP of management on the `management` port (`/admin/mcp`: its tools are the endpoints of `/admin`, by the
   permissions of the credential). The clients' MCP transport takes the new tools.
 - **R3. Rust: repositories and management**: `Repository<T>` and `Query<T>` as the other clients, and `AdminClient`.
@@ -42,4 +42,6 @@ What the roadmap asks of the clients, what is there (2026-12-13), and the phases
 ## Decisions to confirm
 
 - The form of the builder in each language (R4), seen in its first lab.
-- Whether transactions are tools of MCP (an agent that opens one and doesn't close it holds it until it expires).
+- Transactions are tools of MCP (decided for "every endpoint a tool"): an agent that opens one and doesn't close it
+  holds it until it is idle for `transactions.idleTimeout`, within `maxPerCredential`; `mcp.tools.exclude:
+  [transaction_*]` takes them away.
