@@ -42,7 +42,7 @@ func (a *app) codeCommands() []*cobra.Command {
 		Use:   "build",
 		Short: "The code of the domain of the schema, as lambdaorm build (sourceCode.write): to --out, or --write in the workspace",
 		Long: `The gateway generates the code of the domain for the client of a language: node (model.ts, queries.ts and a
-repository per entity, for @lambdaorm/data-gateway-client-node), go, csharp, java, kotlin or rust (the model, a struct
+repository per entity, for @lambdaorm/data-gateway-client-node), go, csharp, java, kotlin, rust or python (the model, a struct
 or a class per entity, the metamodels of the typed queries, and a repository per entity on the Repository of the
 client, in the package or namespace of --namespace: by default the one of paths.domain; with --jpa, the classes of java
 and kotlin carry the annotations of JPA, for the providers data-gateway-jpa-3.1 and -3.2). --out writes it in a folder of this machine (what is under
@@ -57,7 +57,7 @@ only the model or only the repositories; both when neither is given.`,
   dgw build --write`,
 		Args: cobra.NoArgs,
 	}
-	build.Flags().StringVarP(&request.Language, "language", "l", "node", "the language of the code: node, go, csharp, java, kotlin, rust")
+	build.Flags().StringVarP(&request.Language, "language", "l", "node", "the language of the code: node, go, csharp, java, kotlin, rust, python")
 	build.Flags().StringVar(&request.Namespace, "namespace", "", "the package or namespace of the code (go, csharp, java, kotlin)")
 	build.Flags().BoolVar(&request.Jpa, "jpa", false, "the classes of java or kotlin with the annotations of JPA (data-gateway-jpa-3.1, -3.2)")
 	build.Flags().BoolVarP(&model, "model", "m", false, "the model (model.ts, queries.ts)")

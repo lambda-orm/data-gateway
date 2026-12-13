@@ -8,13 +8,13 @@ What the roadmap asks of the clients, what is there (2026-12-13), and the phases
 | --- | --- | --- |
 | api / authentication: bearer, apikey, basic | gateway: `apikey`, `basic` (local users), `jwt` (bearer); the admin clients (Node, Go, C#, Java) take the three; dgw `login --user / --api-key-env / --token-env`; the six clients of data take `basic` (R1) | (R3 done: client-rust has its admin client) |
 | api / cli: login, logout, queries, scripts direct or from files | dgw: `login`, `logout`, `execute`, `query <name>`, `script`, `@file` and `-` for queries, scripts and data | (done; OIDC of dgw on hold by decision) |
-| api / generate code for the languages | `gateway build -l node\|go\|csharp\|java\|kotlin\|rust` (+ `--jpa`), `dgw build`, with the metamodels of the typed queries (R4, R6) | python |
+| api / generate code for the languages | `gateway build -l node\|go\|csharp\|java\|kotlin\|rust\|python` (+ `--jpa`), `dgw build`, with the metamodels of the typed queries (R4, R6) | — |
 | nodejs: lambdas or text, all of what @lambdaorm/lib did | client-node: queries as text or as a lambda (`queryText`), plan, metadata, model, parameters, constraints, scripts, streams, named queries, subscriptions, stages, files, repositories | (R1 done: `transaction(async tx => …)` and `basic`) |
 | java / JPA provider | `client-java/jpa`: TCK 1984/2130, the Spring lab (`lab/spring-jpa`) | release (Maven Central) |
 | java, csharp, go / queryBuilder | `Repository<T>` and `Query<T>` whose clauses are text (`filter("p => p.price > min")`); typed queries with the metamodels of `build -l java\|csharp\|go` (R4): `repository.query(QProduct::new)`, `repository.Query(p => new QProduct(p))`, `gateway.Typed(repository, NewQProduct)` | (done) |
 | java, csharp, go / management | `AdminClient` (Java, C#), `admin` (Go): login, workspaces, schema, variables, commands, jobs, build, structure | (done; the MCP of management below) |
 | rust / queryBuilder, management | client-rust: execute, script, streams, metadata, schema, stages, transactions, `Repository<T>` and `Query<T>`, `admin::AdminClient` (R3), typed queries with the API of `lambdaorm::builder` (R4) | the metamodels by `-l rust` (R6) |
-| python / queryBuilder (like SQLAlchemy, with the functions of λORM), management | nothing | the whole client: transports, conformance suite, repositories, builder, admin, PyPI |
+| python / queryBuilder (like SQLAlchemy, with the functions of λORM), management | `packages/client-python` 0.1.0 (R5) | publishing on PyPI (the user); a lab |
 | mcp / every endpoint a tool | data: `orm_*` (execute, script, call, plan, metadata, model, parameters, constraints), `transaction_*`, `queries_list`, `query_<name>`, `schema_*` (with typings), `stage_*`, `gateway_whoami`, `gateway_ping`, `gateway_version`, `gateway_health` (R2); the clients reach them | (done: the MCP of management at `/admin/mcp`, its writes behind `mcp.adminWrites`); the admin clients don't reach it |
 
 ## Phases
@@ -57,7 +57,19 @@ What the roadmap asks of the clients, what is there (2026-12-13), and the phases
     repository runs them (`fetch`, `fetch_as`, `run`, `count`). Its metamodels and models come with `-l rust` (R6).
 - **R5. Python client**: `packages/client-python` (REST, WebSocket, MCP; the conformance suite; `Repository`, the
   builder of R4, `AdminClient`), on PyPI; its code by `gateway build -l python`.
+  - Done (0.1.0, not published): synchronous, Python ≥ 3.10, `urllib` and `websockets` ≥ 12; the five transports;
+    the suite gives the same 183/35 as the Go runner on the Rust gateway (the 35 are the gateway's: files,
+    subscriptions, error names, context) and 309/309 on the Node gateway 8.3.0. Rows are dicts (camelCase), or
+    the dataclasses of `model.py` through the factory of the repository. Typed queries in `lambdaorm_gateway.typed`:
+    the operators of Python, `func` (only functions λORM has, checked against expr3 and lambdaorm), values as `_vN`.
+    A relation's target that has a property named `filter`, `map`, `sort` or `include` can't be reached through the
+    relation (those are its clauses).
+  - Decisions to confirm: the PyPI name `lambdaorm-data-gateway-client` (as the crate); synchronous only (an
+    `asyncio` client could come later); an invalid connection string raises `ValueError`, as Go's `parse`.
 - **R6. Code generation**: `-l rust`, `-l python`, and the metamodels of R4 for each language.
+  - Python (done): `model.py` (a dataclass per entity, snake_case, `from_json`/`to_json` with the names of the JSON;
+    the metamodels, relations by `lambda` so each role folder of `allRoles` keeps its own), `<entity>_repository.py`
+    (a `Repository` with the dataclass as factory) and `__init__.py`. Checked live on northwind.
   - Rust (done): `model.rs` (serde structs, all fields `Option`, relations to one boxed; the metamodels, named as the
     entity, `<Name>Meta` when it is the name of its type), `<entity>_repository.rs` (a newtype on `Repository<T>` with
     `Deref`, the user's once written) and `mod.rs` (rewritten). Checked against the conformance gateway: northwind's

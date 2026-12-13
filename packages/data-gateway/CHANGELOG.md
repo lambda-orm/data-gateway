@@ -13,6 +13,9 @@ All notable changes to this project will be documented in this file.
   NewQProduct)`).
 - `build -l kotlin` writes `Metamodel.kt` (not with `jpa`): the metamodels of the typed queries of the Java client
   from Kotlin (`repository.query(::QProduct)`).
+- `build -l python`: the code of the Python client, `model.py` (a dataclass per entity, with `from_json` and `to_json`
+  for the names of the JSON, and its metamodel for the typed queries), a `<entity>_repository.py` per entity and
+  `__init__.py`.
 - `build -l rust`: the code of the Rust client, `model.rs` (a serde struct per entity and its metamodel for the typed
   queries, the one of `lambdaorm build -l rust` on `lambdaorm_gateway::typed`), a `<entity>_repository.rs` per entity
   on the `Repository` of the client, and `mod.rs`; the MCP of management (`admin_build`) takes it too.
