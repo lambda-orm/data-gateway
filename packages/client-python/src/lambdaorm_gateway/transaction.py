@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING, Any, Optional
 
 from .errors import ErrorCode, GatewayError
 from .options import Options, options_json
+from .results import Factory, made
 
 if TYPE_CHECKING:  # pragma: no cover
     from .client import Client
@@ -39,15 +40,17 @@ class Transaction:
         if self._ended:
             raise GatewayError(ErrorCode.INVALID, f"the transaction {self.id} already ended", transport=self.client.transport.value)
 
-    def execute(self, query: str, data: Any = None, options: Options = None) -> Any:
-        """Runs a query in the transaction."""
+    def execute(self, query: str, data: Any = None, options: Options = None, *, factory: Optional[Factory] = None) -> Any:
+        """Runs a query in the transaction. ``factory`` makes a value of the program of each row (or of a result that is not a list)."""
         self._check()
-        return self.client._call("execute", {"query": query, "data": data, "options": options_json(options), "transaction": self.id})
+        a = {"query": query, "data": data, "options": options_json(options), "transaction": self.id}
+        return made(self.client._call("execute", a), factory)
 
-    def execute_script(self, script: str, data: Any = None, options: Options = None) -> Any:
-        """Runs a script in the transaction (the gateway needs scripts.enabled)."""
+    def execute_script(self, script: str, data: Any = None, options: Options = None, *, factory: Optional[Factory] = None) -> Any:
+        """Runs a script in the transaction (the gateway needs scripts.enabled). ``factory`` makes a value of the program of each row (or of a result that is not a list)."""
         self._check()
-        return self.client._call("executeScript", {"script": script, "data": data, "options": options_json(options), "transaction": self.id})
+        a = {"script": script, "data": data, "options": options_json(options), "transaction": self.id}
+        return made(self.client._call("executeScript", a), factory)
 
     def commit(self) -> None:
         """Makes what it wrote durable, and ends it."""

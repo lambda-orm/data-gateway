@@ -56,3 +56,34 @@ class RepositoryTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+@dataclass
+class Total:
+    category: str = ""
+    products: int = 0
+
+
+class FactoryTest(unittest.TestCase):
+    """The results of the text queries made by a factory: the client, a repository, its queries, a transaction."""
+
+    def test_execute_with_a_factory(self):
+        def handler(s):
+            if s.path.endswith("/executeScript") or "script" in s.body:
+                return Reply(200, {"category": "x", "products": 1})
+            return Reply(200, [{"category": "Beverages", "products": 12}, {"category": "Seafood", "products": 12}])
+
+        server = FakeServer(handler)
+        self.addCleanup(server.close)
+        c = connect(server.url + "/northwind", env=NO_ENV)
+        self.addCleanup(c.close)
+        totals = [Total("Beverages", 12), Total("Seafood", 12)]
+        text = "Products.map(p => { category: p.category.name, products: count(p.id) })"
+        made = lambda row: Total(**row)  # noqa: E731
+        self.assertEqual(c.execute(text, factory=made), totals)
+        self.assertEqual(c.execute(text)[0], {"category": "Beverages", "products": 12})
+        self.assertEqual(c.execute_script("Products.first(p => p.id)", factory=made), Total("x", 1))
+        products = Repository(c, "Products")
+        query = products.query().map("p => { category: p.category.name, products: count(p.id) }")
+        self.assertEqual(query.execute(factory=made), totals)
+        self.assertEqual(products.execute(".map(p => { category: p.category.name, products: count(p.id) })", factory=made), totals)

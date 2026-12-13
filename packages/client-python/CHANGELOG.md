@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- `factory=` in `execute`, `execute_script` and `query` of the client and of a transaction, and in `execute` and `run`
+  of a repository and `execute` of its queries: each row made into a value of the program (`Total.from_json`,
+  `lambda row: Total(**row)`), or the result itself when it is not a list; Go's `ExecuteInto`.
+
 ## 0.1.0 (2026-12-13)
 
 - The Python client of the λORM Data Gateway (PyPI `lambdaorm-data-gateway-client`, package `lambdaorm_gateway`),
