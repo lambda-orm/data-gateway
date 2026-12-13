@@ -58,6 +58,18 @@ public class ConnectionTests
         Assert.Equal("Bearer tk", target.Headers["Authorization"]);
         Assert.Equal("prod", target.Stage);
     }
+
+    [Fact]
+    public void AUserAndItsPasswordAreBasic()
+    {
+        var target = Target.Parse("http://gw/n", new GatewayOptions { Environment = _ => null, User = "ana", Password = "sécret" });
+        Assert.Equal("Basic YW5hOnPDqWNyZXQ=", target.Headers["Authorization"]);
+        string? Env(string name) => name switch { "DATA_GATEWAY_USER" => "bob", "DATA_GATEWAY_PASSWORD" => "p", _ => null };
+        Assert.Equal("Basic Ym9iOnA=", Target.Parse("http://gw/n", new GatewayOptions { Environment = Env }).Headers["Authorization"]);
+        // a token goes before them
+        Assert.Equal("Bearer t", Target.Parse("http://gw/n", new GatewayOptions { Environment = Env, Token = "t" }).Headers["Authorization"]);
+        Assert.Throws<GatewayException>(() => Target.Parse("http://gw/n", new GatewayOptions { Environment = _ => null, User = "a:b", Password = "p" }));
+    }
 }
 
 public class ErrorTests

@@ -1,3 +1,4 @@
+using System.Text;
 using System.Web;
 
 namespace LambdaOrm.DataGateway;
@@ -51,6 +52,15 @@ public sealed record GatewayOptions
 
     /// <summary>Asked for the token on every request (and on opening a WebSocket), instead of a fixed one: the token of an identity provider, refreshed.</summary>
     public Func<CancellationToken, Task<string>>? TokenProvider { get; init; }
+
+    /// <summary>
+    /// A user of the gateway, sent with its <see cref="Password"/> as <c>Authorization: Basic</c> (a gateway with the
+    /// authentication local of type basic). Default: <c>DATA_GATEWAY_USER</c>. A token goes before them.
+    /// </summary>
+    public string? User { get; init; }
+
+    /// <summary>The password of <see cref="User"/>. Default: <c>DATA_GATEWAY_PASSWORD</c>.</summary>
+    public string? Password { get; init; }
 
     /// <summary>Any other header of every request (and of the handshake of a WebSocket).</summary>
     public IReadOnlyDictionary<string, string>? Headers { get; init; }
@@ -125,7 +135,7 @@ internal sealed class Target
 
     private static readonly string[] CredentialParams = ["apikey", "api_key", "api-key", "key", "token", "access_token", "password", "secret"];
 
-    private const string CredentialHint = "pass it with GatewayOptions.ApiKey or Token, or by DATA_GATEWAY_API_KEY / DATA_GATEWAY_TOKEN";
+    private const string CredentialHint = "pass it with GatewayOptions.ApiKey, Token or User and Password, or by DATA_GATEWAY_API_KEY / DATA_GATEWAY_TOKEN / DATA_GATEWAY_USER";
 
     private static GatewayException Invalid(string message) => new(ErrorCode.Invalid, message);
 
@@ -181,6 +191,13 @@ internal sealed class Target
         var apiKey = options.ApiKey ?? env("DATA_GATEWAY_API_KEY");
         if (!string.IsNullOrEmpty(apiKey)) target.Headers[options.ApiKeyHeader ?? "X-Api-Key"] = apiKey;
         var token = options.Token ?? env("DATA_GATEWAY_TOKEN");
+        var user = options.User ?? env("DATA_GATEWAY_USER");
+        if (!string.IsNullOrEmpty(user) && string.IsNullOrEmpty(token) && options.TokenProvider is null)
+        {
+            if (user.Contains(':')) throw Invalid("the user of Authorization: Basic has no colon");
+            var password = options.Password ?? env("DATA_GATEWAY_PASSWORD") ?? "";
+            target.Headers["Authorization"] = "Basic " + Convert.ToBase64String(Encoding.UTF8.GetBytes($"{user}:{password}"));
+        }
         if (!string.IsNullOrEmpty(token) && options.TokenProvider is null) target.Headers["Authorization"] = $"Bearer {token}";
         foreach (var (name, value) in options.Headers ?? new Dictionary<string, string>()) target.Headers[name] = value;
         return target;

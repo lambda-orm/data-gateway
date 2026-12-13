@@ -212,6 +212,30 @@ public sealed class GatewayClient : IAsyncDisposable
                 yield return typeof(T) == typeof(JsonNode) ? (T)(object)row! : row.Deserialize<T>(Json)!;
     }
 
+    /// <summary>Begins an interactive transaction of the gateway (≥ 9.6; over http(s) and ws(s)): see <see cref="Transaction"/>.</summary>
+    public async Task<Transaction> BeginAsync(TransactionOptions? options = null, CancellationToken cancel = default)
+    {
+        var stage = !string.IsNullOrEmpty(options?.Stage) ? options.Stage : target.Stage;
+        var begun = await CallAsync("transactionBegin", Args(("stage", stage), ("view", options?.View)), cancel).ConfigureAwait(false);
+        return new Transaction(this, begun);
+    }
+
+    /// <summary>
+    /// Runs work in an interactive transaction, as orm.transaction of @lambdaorm/lib: committed when it ends, rolled
+    /// back when it throws (and the exception thrown again).
+    /// </summary>
+    public async Task<T> TransactionAsync<T>(Func<Transaction, Task<T>> work, TransactionOptions? options = null, CancellationToken cancel = default)
+    {
+        await using var tx = await BeginAsync(options, cancel).ConfigureAwait(false);
+        var result = await work(tx).ConfigureAwait(false);
+        if (!tx.Ended) await tx.CommitAsync(cancel).ConfigureAwait(false);
+        return result;
+    }
+
+    /// <summary><see cref="TransactionAsync{T}"/> of a work without a result.</summary>
+    public Task TransactionAsync(Func<Transaction, Task> work, TransactionOptions? options = null, CancellationToken cancel = default) =>
+        TransactionAsync<bool>(async tx => { await work(tx).ConfigureAwait(false); return true; }, options, cancel);
+
     /// <summary>Runs a script of λORM in one transaction (the gateway needs scripts.enabled): the value of its last statement.</summary>
     public Task<JsonNode?> ExecuteScriptAsync(string script, object? data = null, ScriptOptions? options = null, CancellationToken cancel = default) =>
         ExecuteScriptAsync<JsonNode?>(script, data, options, cancel);

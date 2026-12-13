@@ -41,6 +41,7 @@ credential goes in the options, or in the environment:
 | — | `DATA_GATEWAY_URL` | the connection string when `ConnectAsync` gets `null` |
 | `ApiKey` | `DATA_GATEWAY_API_KEY` | sent as `X-Api-Key` (or the header of `ApiKeyHeader`) |
 | `Token` | `DATA_GATEWAY_TOKEN` | sent as `Authorization: Bearer <token>` |
+| `User`, `Password` | `DATA_GATEWAY_USER`, `DATA_GATEWAY_PASSWORD` | a user of the gateway and its password, sent as `Authorization: Basic`; a token goes before them |
 | `TokenProvider` | | `Func<CancellationToken, Task<string>>`, asked for on every request (and on opening a WebSocket): the token of an identity provider, refreshed |
 | `Headers` | | any other header |
 | `Timeout` | | how long each operation can take (default 30 s); the `CancellationToken` of each call can end it before |
@@ -58,6 +59,7 @@ threads. `data` is any object (`new { minPrice = 50 }`, a record, a dictionary, 
 | `ExecuteAsync(query, data, options)` → `JsonNode?`, `ExecuteAsync<T>(…)` | runs a query: its rows, or what an insert, update or delete answers |
 | `StreamBatchesAsync(query, data, options)`, `StreamAsync<T>` | a read in streaming (gateway ≥ 8.2, http(s) and ws(s)): an `IAsyncEnumerable` of its batches (or of its rows, decoded) as the gateway reads them, `QueryOptions.BatchSize` rows each; leaving the `await foreach` before its end stops the read in the gateway |
 | `ExecuteScriptAsync(script, data, options)`, `ExecuteScriptAsync<T>` | a script of λORM in one transaction (the gateway needs `scripts.enabled`) |
+| `TransactionAsync(async tx => …, options)`, `BeginAsync(options)` | an interactive transaction of the gateway (≥ 9.6, `transactions.enabled` and the action `transaction`; over http(s) and ws(s)): `tx.ExecuteAsync`, `ExecuteAsync<T>`, `ExecuteScriptAsync` see what it wrote; committed when the work ends, rolled back when it throws (`await using` a `Transaction` rolls back one not ended) |
 | `ExecuteQueuedAsync(query, topic, data, chunk, options)` | queues a query to run in the background |
 | `PlanAsync(query, options)` | the sentences it would run, without running them |
 | `MetadataAsync`, `ModelAsync`, `ParametersAsync`, `ConstraintsAsync` (`query`) | what the query reads, returns and needs |

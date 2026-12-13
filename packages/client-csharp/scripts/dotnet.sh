@@ -15,7 +15,7 @@ mkdir -p "$cache"
 exec docker run --rm --network host \
 	-e HOME=/cache -e DOTNET_CLI_HOME=/cache -e NUGET_PACKAGES=/cache/nuget \
 	-e DOTNET_CLI_TELEMETRY_OPTOUT=1 -e DOTNET_NOLOGO=1 -e DOTNET_SKIP_FIRST_TIME_EXPERIENCE=1 \
-	-e CONFORMANCE_HOST -e NUGET_API_KEY -e OWNER="$(id -u):$(id -g)" \
+	-e CONFORMANCE_HOST -e CONFORMANCE_SKIP -e NUGET_API_KEY -e OWNER="$(id -u):$(id -g)" \
 	-v "$cache:/cache" -v "$root:$root" -w "$here" \
 	"${DOTNET_SDK_IMAGE:-mcr.microsoft.com/dotnet/sdk:8.0}" \
 	sh -c 'dotnet "$@"; status=$?; chown -R "$OWNER" "$PWD" /cache; exit $status' dotnet "$@"

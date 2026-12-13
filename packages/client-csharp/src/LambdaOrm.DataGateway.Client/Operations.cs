@@ -10,6 +10,9 @@ internal static class Operations
 {
     internal sealed record RestRoute(string Method, string Path, JsonNode? Body);
 
+    /// <summary>The header of REST that runs an execute or a script in an interactive transaction.</summary>
+    public const string TransactionHeader = "X-Data-Gateway-Transaction";
+
     internal sealed record RpcRoute(string Method, JsonObject Params);
 
     private static JsonNode? Copy(JsonNode? node) => node?.DeepClone();
@@ -39,6 +42,10 @@ internal static class Operations
     {
         "execute" => Post("/execute", Obj(("query", a["query"]), ("data", Data(a)), ("options", a["options"]))),
         "executeScript" => Post("/script", Obj(("script", a["script"]), ("data", Data(a)), ("options", a["options"]))),
+        // the interactive transactions (G1): an execute or a script in one has its header (TransactionHeader)
+        "transactionBegin" => Post("/transactions", Obj(("stage", a["stage"]), ("view", a["view"]))),
+        "transactionCommit" => Post($"/transactions/{Enc(S(a, "id"))}/commit", null),
+        "transactionRollback" => Post($"/transactions/{Enc(S(a, "id"))}/rollback", null),
         "executeQueued" => Post("/execute-queued",
             Obj(("topic", a["topic"]), ("query", a["query"]), ("data", Data(a)), ("chunk", a["chunk"]), ("options", a["options"]))),
         "plan" => Post("/plan", Obj(("query", a["query"]), ("options", a["options"]))),
@@ -90,8 +97,11 @@ internal static class Operations
     /// <summary>The method of the JSON-RPC API (WebSocket) of an operation</summary>
     public static RpcRoute? Rpc(string operation, JsonObject a) => operation switch
     {
-        "execute" => new("query.execute", Obj(("query", a["query"]), ("data", Data(a)), ("options", a["options"]))),
-        "executeScript" => new("query.script", Obj(("script", a["script"]), ("data", Data(a)), ("options", a["options"]))),
+        "execute" => new("query.execute", Obj(("query", a["query"]), ("data", Data(a)), ("options", a["options"]), ("transaction", a["transaction"]))),
+        "executeScript" => new("query.script", Obj(("script", a["script"]), ("data", Data(a)), ("options", a["options"]), ("transaction", a["transaction"]))),
+        "transactionBegin" => With("transaction.begin", a, "stage", "view"),
+        "transactionCommit" => With("transaction.commit", a, "id"),
+        "transactionRollback" => With("transaction.rollback", a, "id"),
         "executeQueued" => new("query.executeQueued", Obj(("topic", a["topic"]), ("query", a["query"]), ("data", Data(a)),
             ("chunk", a["chunk"]), ("options", a["options"]), ("notify", true))),
         "plan" => With("query.plan", a, "query", "options"),

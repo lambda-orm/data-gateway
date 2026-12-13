@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- `GatewayOptions.User` and `Password` (or `DATA_GATEWAY_USER` and `DATA_GATEWAY_PASSWORD`): a user of the gateway and
+  its password, sent as `Authorization: Basic`; a token goes before them.
+- The interactive transactions of the gateway (≥ 9.6, over http(s) and ws(s)): `client.TransactionAsync(async tx => …)`
+  commits when the work ends and rolls back when it throws, as `orm.transaction` of @lambdaorm/lib;
+  `client.BeginAsync()` gives the `Transaction` (`ExecuteAsync`, `ExecuteScriptAsync`, `CommitAsync`,
+  `RollbackAsync`; disposing it rolls back one not ended).
 - `GatewayOptions.Traceparent` (`Func<string?>`): the context of the trace (W3C) of each request, asked on every
   request; over HTTP (REST and MCP) in the header `traceparent` (and the handshake of a WebSocket), over a WebSocket in
   the `params._meta.traceparent` of each message. With `System.Diagnostics.Activity`, no dependency:
