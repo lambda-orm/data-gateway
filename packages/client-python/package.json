@@ -1,6 +1,6 @@
 {
 	"name": "@lambdaorm/data-gateway-client-python",
-	"version": "0.1.0",
+	"version": "0.2.0",
 	"private": true,
 	"description": "Python client of the λORM Data Gateway (PyPI lambdaorm-data-gateway-client); not on npm: these scripts only let pnpm -r build, lint and test it",
 	"license": "MIT",

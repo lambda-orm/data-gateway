@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.7.0 (2026-12-13)
 
 - `Query::execute_as::<R>(data)` and `Repository::execute_as::<R>(query, data)`: the result of a query of a repository
   read into a type of its own (the rows of a `map` with aggregates), as `Client::execute_as` does.
