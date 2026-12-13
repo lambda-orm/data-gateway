@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.7.0 (2026-12-13)
+
+- `Query::execute_as::<R>(data)` and `Repository::execute_as::<R>(query, data)`: the result of a query of a repository
+  read into a type of its own (the rows of a `map` with aggregates), as `Client::execute_as` does.
+
 ## 0.6.0 (2026-12-13)
 
 - Typed queries: the module `typed` is the expression builder of λORM in Rust (`lambdaorm::builder`: `Entity`,

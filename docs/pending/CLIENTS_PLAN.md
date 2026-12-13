@@ -15,7 +15,6 @@ Central), client-python 0.1.0 (PyPI), dgw 0.6.0 (tag and binaries). Labs on them
   `(0, x_1.count)(…)`, which `lambdaText` doesn't clean (the lab 06 declares them with `declare function`); a
   repository query can't show its text (`normalize` needs λORM); `having` only before `map` in the typings of
   `Queryable`.
-- A type for the results of the text queries in Rust (`Query::execute_as`) and Python (a factory in `execute`).
 - The admin clients over the MCP of management (none reaches it); whether the writes of that MCP go on by default.
 
 ## Where each item is

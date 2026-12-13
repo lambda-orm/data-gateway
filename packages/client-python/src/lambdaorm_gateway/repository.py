@@ -5,6 +5,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any, Callable, Generic, Iterable, Optional, TypeVar
 
+from .results import Factory, made
+
 if TYPE_CHECKING:  # pragma: no cover
     from . import typed
     from .client import Client
@@ -77,22 +79,22 @@ class Repository(Generic[T]):
             return rows
         return [self.factory(row) for row in rows]
 
-    def execute(self, query: str, data: Any = None) -> Any:
-        """Runs a query of the entity given after its name: ``.filter(p => p.id == id)``."""
-        return self.client.execute(self.name + query, data, self._options())
+    def execute(self, query: str, data: Any = None, *, factory: Optional[Factory] = None) -> Any:
+        """Runs a query of the entity given after its name: ``.filter(p => p.id == id)``. ``factory`` makes a value of the program of each row (or of a result that is not a list)."""
+        return made(self.client.execute(self.name + query, data, self._options()), factory)
 
     def query(self) -> "Query[T]":
         """A query of the entity built by its clauses: filter, include, having, map, sort, page."""
         return Query(self)
 
-    def run(self, query: "typed.Query", data: Any = None) -> Any:
+    def run(self, query: "typed.Query", data: Any = None, *, factory: Optional[Factory] = None) -> Any:
         """Runs a typed query (``lambdaorm_gateway.typed``) with its values merged into the data, and answers its
-        result as it comes::
+        result as it comes, or made by ``factory``::
 
             countries.run(query(Countries).filter(Countries.region == "Europe").map(select(Countries.name)))
         """
         text, values = query.build()
-        return self.client.execute(text, _merge(data, values), self._options())
+        return made(self.client.execute(text, _merge(data, values), self._options()), factory)
 
     def fetch(self, query: "typed.Query", data: Any = None) -> list[T]:
         """Runs a typed query and answers its rows (made by the factory of the repository, when it has one)."""
@@ -191,9 +193,10 @@ class Query(Generic[T]):
         query = self._repository.name + "." + action + "".join(self._clauses)
         return self._repository.client.execute(query, data, self._repository._options())
 
-    def execute(self, data: Any = None) -> Any:
-        """Runs the query and answers its result as it comes (a map answers other shapes than T)."""
-        return self._repository.client.execute(self.text(), data, self._repository._options())
+    def execute(self, data: Any = None, *, factory: Optional[Factory] = None) -> Any:
+        """Runs the query and answers its result as it comes (a map answers other shapes than T), or made by
+        ``factory``: ``.map("p => { country: p.country.name, states: count(p.id) }").execute(factory=Total.from_json)``."""
+        return made(self._repository.client.execute(self.text(), data, self._repository._options()), factory)
 
     def list(self, data: Any = None) -> list[T]:
         """Runs the query and answers its rows (made by the factory of the repository, when it has one)."""

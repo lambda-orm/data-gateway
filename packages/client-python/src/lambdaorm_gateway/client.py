@@ -5,6 +5,8 @@ from __future__ import annotations
 import threading
 from typing import Any, Callable, Mapping, Optional, TypeVar, Union
 
+from .results import Factory, made
+
 from .connection import _UNSET, Target, TokenFn, TraceparentFn, Transport, parse
 from .errors import ErrorCode, GatewayError, unsupported
 from .mcp import McpHttpTransport, McpSseTransport, McpWebSocketTransport
@@ -154,15 +156,19 @@ class Client:
 
     # ------------------------------------------------------------------------------------------------- the queries
 
-    def execute(self, query: str, data: Any = None, options: Options = None) -> Any:
+    def execute(self, query: str, data: Any = None, options: Options = None, *, factory: Optional[Factory] = None) -> Any:
         """Runs a query, the text of a λORM expression with its variables in ``data`` (never a value in the text): its
-        rows, or what an insert, update or delete answers."""
-        return self._call("execute", {"query": query, "data": data, "options": self._options(options)})
+        rows, or what an insert, update or delete answers. ``factory`` makes a value of the program of each row (or of a result that is not a list).::
 
-    def execute_script(self, script: str, data: Any = None, options: Options = None) -> Any:
+            totals = client.execute("States.map(p => { country: p.country.name, states: count(p.id) })",
+                                    factory=lambda row: Total(**row))
+        """
+        return made(self._call("execute", {"query": query, "data": data, "options": self._options(options)}), factory)
+
+    def execute_script(self, script: str, data: Any = None, options: Options = None, *, factory: Optional[Factory] = None) -> Any:
         """Runs a script of λORM in one transaction (the gateway needs scripts.enabled): the value of its last
-        statement."""
-        return self._call("executeScript", {"script": script, "data": data, "options": self._options(options)})
+        statement. ``factory`` makes a value of the program of each row (or of a result that is not a list)."""
+        return made(self._call("executeScript", {"script": script, "data": data, "options": self._options(options)}), factory)
 
     def execute_queued(self, query: str, topic: str, data: Any = None, chunk: int = 0, options: Options = None) -> Any:
         """Queues a query to the topic: the gateway runs it in the background (on ws, the notifications
@@ -197,10 +203,10 @@ class Client:
         can use: their name, description, parameters, model and whether they write; never their text."""
         return self._call("queries", {})
 
-    def query(self, name: str, data: Any = None, options: Options = None) -> Any:
+    def query(self, name: str, data: Any = None, options: Options = None, *, factory: Optional[Factory] = None) -> Any:
         """Runs a query of the projects of the application by its name, with its parameters (on MCP, the tool
-        query_[<namespace>__]<query>)."""
-        return self._call("query", {"name": name, "data": data, "options": self._options(options)})
+        query_[<namespace>__]<query>). ``factory`` makes a value of the program of each row (or of a result that is not a list)."""
+        return made(self._call("query", {"name": name, "data": data, "options": self._options(options)}), factory)
 
     def call_procedure(self, name: str, parameters: Any = None, options: Options = None) -> dict[str, Any]:
         """Calls a procedure or a function of a database that the schema declares (domain.procedures; the role needs

@@ -18,7 +18,7 @@ same result, and the same error the same code, whichever you use.
 Every operation that fails raises GatewayError; branch on its code (``error.code is ErrorCode.UNIQUE``).
 """
 
-__version__ = "0.1.0"
+__version__ = "0.2.0"
 
 from .client import (  # noqa: E402
     EVENT_DATA_CHANGED,
@@ -48,10 +48,12 @@ from .options import (  # noqa: E402
     TransactionOptions,
 )
 from .repository import Query, Repository  # noqa: E402
+from .results import Factory  # noqa: E402
 from .stream import Stream  # noqa: E402
 from .transaction import Transaction  # noqa: E402
 
 __all__ = [
+    "Factory",
     "__version__",
     "connect",
     "Client",
