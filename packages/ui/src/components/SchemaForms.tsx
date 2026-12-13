@@ -13,6 +13,7 @@ import { ExpressionView } from './ExpressionView'
 import { basesOf, EXPRESSION_HELP, PROPERTY_EXPRESSIONS, propertiesIn } from '../domain/diagram'
 import { Icons } from './dialogs'
 import { CodeEditor } from './CodeEditor'
+import { ConnectionEditor } from './ConnectionEditor'
 import { inheritanceOf, inheritedByBase } from '../domain/inheritance'
 
 export interface SchemaFormsProps {
@@ -578,10 +579,11 @@ export const SchemaForms: React.FC<SchemaFormsProps> = ({ admin, theme, schema, 
 					{isNew && text('name')}
 					{select('dialect', DIALECTS)}
 					{select('mapping', names.mappings)}
-					{field('connection', (
-						<input aria-label="connection" readOnly={!editable} value={typeof draft.connection === 'string' ? draft.connection : draft.connection ? JSON.stringify(draft.connection) : ''}
-							placeholder="${MY_CONNECTION}" onChange={e => setDraft({ ...draft, connection: e.target.value || undefined })} />
-					))}
+					{/* the connection like DBeaver's: a form by dialect, a variable or its JSON, and Test (docs/SOURCE.md §10) */}
+					<ConnectionEditor admin={admin} schema={schema} source={draft.name ?? selected?.name} dialect={draft.dialect} value={draft.connection}
+						onChange={connection => setDraft((d: Json) => ({ ...d, connection: connection === '' ? undefined : connection }))}
+						editable={editable} canAdmin={canAdmin} locale={locale}
+						saved={!isNew && !!read && read.dialect === draft.dialect && JSON.stringify(read.connection) === JSON.stringify(draft.connection)} />
 				</>
 			)
 		case 'mappings':

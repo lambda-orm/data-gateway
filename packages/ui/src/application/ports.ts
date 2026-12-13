@@ -371,6 +371,16 @@ export interface AdminApiPort {
 	runCommand (schema: string, command: CommandName, body: { stage?: string, previewId?: string, force?: boolean, save?: boolean, allowDestructive?: boolean, functions?: string[] } & CommandScope): Promise<Job | Record<string, unknown>>
 	/** the database of a source as it is, read in a stage (docs/SOURCE.md §8.1; a gateway before 6.1.0 doesn't have it) */
 	sourceStructure? (schema: string, source: string, stage?: string): Promise<SourceStructure>
+	/**
+	 * opens a connection of the sources of the schema with the pools it serves with: all those with a connection, those
+	 * of a stage, or the ones given (data-gateway ≥ 9.7: POST …/sources/check, infrastructure.read)
+	 */
+	checkSources? (schema: string, request?: { stage?: string, sources?: string[], timeout?: number }): Promise<{ checks: ConnectionCheck[] }>
+	/**
+	 * opens once a connection that is not saved (the form of a source): its ${VARIABLES} solved by the gateway as λORM
+	 * solves those of the schema (data-gateway ≥ 9.7: POST …/sources/test, infrastructure.write)
+	 */
+	testConnection? (schema: string, request: { dialect: string, connection: unknown, name?: string, timeout?: number }): Promise<ConnectionTest>
 	jobs (schema: string): Promise<Job[]>
 	job (schema: string, id: string): Promise<Job>
 }
@@ -416,6 +426,23 @@ export interface SourceTable {
 }
 
 /** The database of a source as it is (stage.read on it) */
+/** A source of a schema checked: whether a connection of its pool opened, in how long, and why not */
+export interface ConnectionCheck {
+	source: string
+	ok: boolean
+	ms: number
+	error?: string
+}
+
+/** A connection tested: whether it opened and answered, in how long, why not; note: what is worth knowing when ok */
+export interface ConnectionTest {
+	ok: boolean
+	ms: number
+	dialect?: string
+	error?: string
+	note?: string
+}
+
 export interface SourceStructure {
 	source: string
 	dialect: string

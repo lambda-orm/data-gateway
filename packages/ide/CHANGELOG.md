@@ -22,6 +22,13 @@
 - **The first rows of a large result**: the tree, the table, JSON and YAML (Monaco) show the first 1 000 rows of a larger
   result, with a banner above, "First 1,000 rows of 25,340", and **download all** (JSON, YAML, TXT) and **save to
   file(s)…** to have every row (`@lambdaorm/ui`).
+- **The connection of a source like DBeaver's**: creating or editing a source offers a form by dialect (host, port with
+  the default of the dialect, database, user, password, its options; the url of MongoDB built from its parts; the file
+  of SQLite; the url, proto and service of Http and Grpc), a variable of the `.env` (`${NAME}`) or its JSON as it is.
+  A password written in the form is noticed (it would go to `lambdaORM.yaml` as it is) and **Keep in a variable** writes
+  the connection in the `.env` and leaves `${NAME}` in the source. **Test** asks the gateway to open it and says in how
+  many ms, or why not: the source saved as the schema serves it, or the connection being edited without saving it
+  (data-gateway ≥ 9.7, `infrastructure.write`) (`@lambdaorm/ui`).
 
 ### 1.13.2 (2026-12-10)
 

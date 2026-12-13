@@ -642,6 +642,10 @@ button.lw-badge-link:hover { color: var(--lw-fg); border-color: var(--lw-accent)
 .lw-segmented button:first-child { border-radius: var(--lw-radius-sm) 0 0 var(--lw-radius-sm); }
 .lw-segmented button:last-child { border-radius: 0 var(--lw-radius-sm) var(--lw-radius-sm) 0; }
 .lw-source-summary { font-size: var(--lw-text-sm); white-space: nowrap; }
+/* the connection of a source (ConnectionEditor): its form, its JSON, Test */
+.lw-connection-editor textarea { width: 100%; max-width: 488px; box-sizing: border-box; font-family: var(--lw-mono, ui-monospace, Menlo, Consolas, monospace); font-size: 12px; }
+.lw-connection-editor .lw-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 4px 0; }
+.lw-connection-editor .lw-notice { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .lw-source-summary.lw-stale { opacity: .55; }
 .lw-mark-missing { color: var(--lw-error); }
 .lw-mark-differs { color: var(--lw-warning); }
