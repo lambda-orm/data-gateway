@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.1.0
+## 0.1.0 (2026-12-13)
 
 - The Python client of the λORM Data Gateway (PyPI `lambdaorm-data-gateway-client`, package `lambdaorm_gateway`),
   the API of the Go client: `connect()` on the five transports (REST, JSON-RPC over WebSocket, MCP Streamable HTTP,

@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.10.0 (2026-12-13)
 
 - Typed queries: `gateway.Typed(repository, NewQProduct)` with the metamodel of the entity (`dgw build -l go` writes
   it in `metamodel.go`, gateway ≥ 9.6), its clauses `Filter`, `Include`, `Having`, `Map`, `Sort`, `Page`, and `List`,

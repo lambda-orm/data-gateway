@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.0 (2026-12-13)
 
 - **`lambdaorm.gateway.transactions` is `auto` by default** (it was `script`), and `auto` also opens the interactive
   transaction at a `persist` of an entity whose id the source generates (`IDENTITY`): its id is there after the

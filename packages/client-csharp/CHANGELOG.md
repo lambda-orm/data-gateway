@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.7.0 (2026-12-13)
 
 - Typed queries: `repository.Query(p => new QProduct(p))` with the metamodel of the entity (`dgw build -l csharp`
   writes it in `Metamodel.cs`, gateway ≥ 9.6), its clauses `Filter`, `Include`, `Having`, `Map`, `Sort`, `Page`, and
