@@ -103,6 +103,8 @@ public class GatewayQuery<X> implements TypedQuery<X> {
 	private final String text;
 	private final Class<X> resultClass;
 	private final Map<String, Object> values = new LinkedHashMap<>();
+	/** the parameters of the literals of Criteria */
+	private final Set<String> literals = new LinkedHashSet<>();
 	/** the parameters of JPQL of a native query (:name, ?n): its names and positions */
 	private final Set<String> declared = new LinkedHashSet<>();
 	private final Map<String, Object> hints = new LinkedHashMap<>();
@@ -385,6 +387,14 @@ public class GatewayQuery<X> implements TypedQuery<X> {
 	public void literal(String name, Object value) {
 		open();
 		values.put(key(name), value);
+		literals.add(key(name));
+	}
+
+	/** @return the values of the literals of Criteria (a named query of it keeps them) */
+	public Map<String, Object> literals() {
+		Map<String, Object> map = new LinkedHashMap<>();
+		for (String k : literals) map.put(k, values.get(k));
+		return map;
 	}
 
 	@Override

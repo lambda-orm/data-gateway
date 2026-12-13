@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- `@Convert(attributeName)` (and `@Converts`) on an embedded field and on an entity class (of the fields of its mapped
+  superclass, over their own `@Convert`); an exception of a converter is a `PersistenceException`. An `<entity>` of
+  `orm.xml` without a name keeps the one of its `@Entity`. The default collection table of an `@ElementCollection` by
+  the entity name (`A_address` of an entity of the table `AEC`). A refresh reads the collections it doesn't cascade to
+  again, in their order.
+- Entity graphs: one added by `addNamedEntityGraph` has its name; an attribute the class doesn't have and a class that
+  is not an entity are an `IllegalArgumentException`. A query of Criteria added by `addNamedQuery` keeps its literals.
+  `PersistenceUnitUtil.getVersion`; `getProperties`, `getCache` and `getPersistenceUnitUtil` of a closed
+  EntityManagerFactory are an `IllegalStateException`.
+
 - `orm.xml` (P12): `META-INF/orm.xml` of the unit and its `<mapping-file>` (also `PersistenceUnitInfo.getMappingFileNames`),
   read as the annotations of the classes: what it declares of a class (entity, mapped-superclass, embeddable; its name,
   table, id-class, inheritance, discriminator, access, listeners and callback methods) and of each attribute (id,

@@ -261,7 +261,11 @@ public final class Session {
 			if (row.has(a.name())) a.set(entity, row.get(a.name()));
 		}
 		for (Relation r : type.relations()) {
-			if (!apply(m, r, row) && fresh && r.many() && !m.loaded.contains(r.name())) {
+			// a refresh reads its collections again (in their order) the first time they are used; those it cascades
+			// to keep their entities, each refreshed
+			boolean reread = overwrite && !fresh && r.many() && !r.cascades(Cascade.REFRESH);
+			if (reread) m.loaded.remove(r.name());
+			if (!apply(m, r, row) && (fresh || reread) && r.many() && !m.loaded.contains(r.name())) {
 				// a collection the query didn't read: read the first time it is used
 				Managed owner = m;
 				r.set(entity, r.lazy(() -> initialize(owner, r)));

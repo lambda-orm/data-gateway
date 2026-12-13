@@ -626,6 +626,7 @@ public final class GatewayEntityManager implements EntityManager {
 	@Override
 	public <T> List<EntityGraph<? super T>> getEntityGraphs(Class<T> entityClass) {
 		check();
+		factory.getMetamodel().entity(entityClass);
 		List<EntityGraph<? super T>> list = new java.util.ArrayList<>();
 		for (GraphNode<?> g : factory.unit().named().graphs(entityClass)) {
 			@SuppressWarnings("unchecked")

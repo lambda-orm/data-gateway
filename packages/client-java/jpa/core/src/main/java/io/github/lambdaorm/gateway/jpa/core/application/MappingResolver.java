@@ -116,7 +116,11 @@ public final class MappingResolver {
 		return entityOf.get(type);
 	}
 
+	/** the entity name of JPA of the class being associated: the default collection table is {@code <name>_<field>} */
+	private String jpaName;
+
 	private EntityDescriptor associate(EntityDescriptor d) {
+		jpaName = d.name();
 		String name = entityOf.get(d.type());
 		DomainEntity e = domain.get(home(d.type()));
 		if (e == null) return d;
@@ -341,7 +345,11 @@ public final class MappingResolver {
 	private FieldDescriptor elements(DomainEntity e, FieldDescriptor f) {
 		DomainRelation mine = e.relations().get(f.name());
 		String table = f.mapping().table();
-		String child = table != null ? byTable.get(table.toLowerCase(Locale.ROOT)) : mine != null ? mine.entity() : byTable.get((e.name() + "_" + f.field().getName()).toLowerCase(Locale.ROOT));
+		String found = table != null ? byTable.get(table.toLowerCase(Locale.ROOT)) : mine != null ? mine.entity() : byTable.get((e.name() + "_" + f.field().getName()).toLowerCase(Locale.ROOT));
+		if (found == null && table == null && mine == null && jpaName != null) {
+			found = byTable.get((jpaName + "_" + f.field().getName()).toLowerCase(Locale.ROOT));
+		}
+		String child = found;
 		if (child == null || !domain.containsKey(child)) return f;
 		FieldDescriptor out = f;
 		if (mine == null || !mine.many() || !mine.entity().equals(child)) {

@@ -27,8 +27,22 @@ public final class NamedQueryRegistry {
 	 * @param hints its hints
 	 * @param lockMode its lock mode, or null
 	 * @param resultClass its class of results (3.2), or null
+	 * @param literals the values of the literals of a query of Criteria ({@code addNamedQuery})
 	 */
-	public record Named(String name, String query, Map<String, Object> hints, LockModeType lockMode, Class<?> resultClass) {
+	public record Named(String name, String query, Map<String, Object> hints, LockModeType lockMode, Class<?> resultClass,
+		Map<String, Object> literals) {
+		/**
+		 * A named query without literals.
+		 *
+		 * @param name its name
+		 * @param query its JPQL
+		 * @param hints its hints
+		 * @param lockMode its lock mode, or null
+		 * @param resultClass its class of results (3.2), or null
+		 */
+		public Named(String name, String query, Map<String, Object> hints, LockModeType lockMode, Class<?> resultClass) {
+			this(name, query, hints, lockMode, resultClass, Map.of());
+		}
 	}
 
 	/**
@@ -147,6 +161,7 @@ public final class NamedQueryRegistry {
 	 */
 	public static <X> GatewayQuery<X> apply(GatewayQuery<X> query, Named named) {
 		named.hints().forEach(query::setHint);
+		named.literals().forEach(query::literal);
 		if (named.lockMode() != null) query.setLockMode(named.lockMode());
 		return query;
 	}
@@ -222,7 +237,7 @@ public final class NamedQueryRegistry {
 	 * @param graph an entity graph to add (a copy of it)
 	 */
 	public void addGraph(String name, GraphNode<?> graph) {
-		graphs.put(name, graph.copy());
+		graphs.put(name, graph.copy(name));
 	}
 
 	/**
