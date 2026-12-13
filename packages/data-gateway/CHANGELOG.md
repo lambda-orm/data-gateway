@@ -4,7 +4,7 @@ All notable changes to this project will be documented in this file.
 
 ## Versions
 
-### Unreleased
+### 9.6.0 (2026-12-13)
 
 - `build -l java` writes the metamodel of each entity (`QProduct.java`: its properties as expressions of their type,
   its relations as methods) for the typed queries of the Java client (`repository.query(QProduct::new)`); not with
