@@ -1,6 +1,6 @@
 # Changelog
 
-### Unreleased
+### 1.14.0 (2026-12-13)
 
 - **The bar of the diagrams, as icons**: Save and Entities are icons with their tooltips; the filters of entities and
   of properties are in the form of a **Filter** icon, applied by its **Apply** (the icon is marked while one is

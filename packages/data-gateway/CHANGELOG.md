@@ -4,7 +4,7 @@ All notable changes to this project will be documented in this file.
 
 ## Versions
 
-### Unreleased
+### 9.7.0 (2026-12-13)
 
 - **Test of the connections** (docs/SOURCE.md §10), for the form of a source in the IDE:
   `POST {basePath}/admin/workspaces/{schema}/sources/check` (`{ stage?, sources?, timeout? }`) opens a connection of
