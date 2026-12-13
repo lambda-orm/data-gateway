@@ -9,13 +9,15 @@
 
 use std::collections::HashMap;
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine;
 use hmac::{Hmac, Mac};
-use lambdaorm_gateway::{events, Client, Error, Event, FileUploadRequest, Options, QueryOptions, ScriptOptions, SubscribeTarget};
+use lambdaorm_gateway::{
+    events, Client, Error, Event, FileUploadRequest, Options, QueryOptions, ScriptOptions, SubscribeTarget, Transaction,
+};
 use serde::Deserialize;
 use serde_json::{json, Map, Value};
 use sha2::Sha256;
@@ -64,6 +66,8 @@ fn credential_of(name: &str) -> Options {
         "jwtSeller" => Options::new().token(jwt("jwt-seller", &["northwind.shop.seller"], 600, json!({ "country": "Germany" }))),
         "jwtCustomer" => Options::new().token(jwt("jwt-customer", &["northwind.shop.customer"], 600, json!({ "country": "Germany" }))),
         "backend" => Options::new().api_key("conformance-backend-key"),
+        "basicReader" => Options::new().basic("basic-reader", "conformance-basic-password"),
+        "basicWrong" => Options::new().basic("basic-reader", "not-its-password"),
         _ => Options::new().api_key("conformance-reader-key"),
     }
 }
@@ -94,11 +98,16 @@ struct Case {
     root: bool,
     #[serde(default)]
     transports: Option<Vec<String>>,
+    /// the features of the gateway it needs: CONFORMANCE_SKIP leaves them out
+    #[serde(default)]
+    requires: Vec<String>,
     #[serde(default)]
     steps: Option<Vec<Step>>,
 }
 
 fn load_cases() -> Vec<Case> {
+    let skipped: Vec<String> =
+        std::env::var("CONFORMANCE_SKIP").unwrap_or_default().split(',').map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).collect();
     let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../conformance/cases");
     let mut files: Vec<PathBuf> = std::fs::read_dir(&dir)
         .unwrap_or_else(|e| panic!("{}: {e}", dir.display()))
@@ -112,15 +121,26 @@ fn load_cases() -> Vec<Case> {
             let text = std::fs::read_to_string(f).unwrap();
             serde_json::from_str::<Vec<Case>>(&text).unwrap_or_else(|e| panic!("{}: {e}", f.display()))
         })
+        .filter(|c| !c.requires.iter().any(|feature| skipped.contains(feature)))
         .collect()
 }
 
-/// "$0", "$1"… is the result of that step; "$transport" the name of the transport
+/// "$0", "$1"… is the result of that step ("$0.id" a field of it); "$transport" the name of the transport
 fn resolve(value: &Value, results: &[Value], transport: &str) -> Value {
     match value {
         Value::String(s) if s == "$transport" => json!(transport),
-        Value::String(s) if s.len() > 1 && s.starts_with('$') && s[1..].chars().all(|c| c.is_ascii_digit()) => {
-            results.get(s[1..].parse::<usize>().unwrap()).cloned().unwrap_or(Value::Null)
+        Value::String(s)
+            if s.len() > 1
+                && s.starts_with('$')
+                && s[1..].split('.').next().is_some_and(|n| !n.is_empty() && n.chars().all(|c| c.is_ascii_digit())) =>
+        {
+            let mut parts = s[1..].split('.');
+            let step = parts.next().unwrap().parse::<usize>().unwrap();
+            let mut out = results.get(step).cloned().unwrap_or(Value::Null);
+            for key in parts {
+                out = out.get(key).cloned().unwrap_or(Value::Null);
+            }
+            out
         }
         Value::String(s) => json!(s.replace("$transport", transport)),
         Value::Array(list) => Value::Array(list.iter().map(|v| resolve(v, results, transport)).collect()),
@@ -160,10 +180,36 @@ async fn collect(c: &Client, query: &str, data: Value, options: Option<QueryOpti
     Ok(Value::Array(rows))
 }
 
+/// The transactions the cases began, by their id
+fn transactions() -> &'static Mutex<HashMap<String, Arc<Transaction>>> {
+    static TRANSACTIONS: OnceLock<Mutex<HashMap<String, Arc<Transaction>>>> = OnceLock::new();
+    TRANSACTIONS.get_or_init(Default::default)
+}
+
+fn tx(id: &str) -> Arc<Transaction> {
+    transactions().lock().unwrap().get(id).cloned().unwrap_or_else(|| panic!("no transaction {id} was begun"))
+}
+
 /// Each operation of the cases as the public API of the client does it
 async fn run(c: &Client, operation: &str, a: &Value) -> Option<Result<Value, Error>> {
     let data = a.get("data").cloned().unwrap_or(Value::Null);
     Some(match operation {
+        "execute" if !s(a, "transaction").is_empty() => {
+            tx(s(a, "transaction")).execute(s(a, "query"), data, options::<QueryOptions>(a).as_ref()).await
+        }
+        "executeScript" if !s(a, "transaction").is_empty() => {
+            tx(s(a, "transaction")).execute_script(s(a, "script"), data, options::<ScriptOptions>(a).as_ref()).await
+        }
+        "transactionBegin" => match c.begin(None).await {
+            Ok(begun) => {
+                let id = begun.id().to_string();
+                transactions().lock().unwrap().insert(id.clone(), Arc::new(begun));
+                Ok(json!({ "id": id }))
+            }
+            Err(e) => Err(e),
+        },
+        "transactionCommit" => tx(s(a, "id")).commit().await.map(|()| Value::Null),
+        "transactionRollback" => tx(s(a, "id")).rollback().await.map(|()| Value::Null),
         "execute" => c.execute(s(a, "query"), data, options::<QueryOptions>(a).as_ref()).await,
         "stream" => collect(c, s(a, "query"), data, options::<QueryOptions>(a), a.get("take").and_then(Value::as_u64)).await,
         "executeScript" => c.execute_script(s(a, "script"), data, options::<ScriptOptions>(a).as_ref()).await,

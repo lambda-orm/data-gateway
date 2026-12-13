@@ -5,6 +5,9 @@ use serde_json::{json, Map, Value};
 
 pub(crate) type Args = Map<String, Value>;
 
+/// The header of REST that runs an execute or a script in an interactive transaction
+pub const TRANSACTION_HEADER: &str = "X-Data-Gateway-Transaction";
+
 /// An object of JSON without the values not given (null), as `JSON.stringify` drops undefined
 fn obj(pairs: &[(&str, Option<&Value>)]) -> Value {
     let mut out = Map::new();
@@ -66,6 +69,10 @@ pub(crate) fn rest(operation: &str, a: &Args) -> Option<RestRoute> {
     let data = data_of(a);
     match operation {
         "execute" => post("/execute", obj(&[("query", a.get("query")), ("data", Some(&data)), ("options", a.get("options"))])),
+        // the interactive transactions (G1): an execute or a script in one has its header (TRANSACTION_HEADER)
+        "transactionBegin" => post("/transactions", obj(&[("stage", a.get("stage")), ("view", a.get("view"))])),
+        "transactionCommit" => post(format!("/transactions/{}/commit", enc(s(a, "id"))), json!({})),
+        "transactionRollback" => post(format!("/transactions/{}/rollback", enc(s(a, "id"))), json!({})),
         "executeScript" => post("/script", obj(&[("script", a.get("script")), ("data", Some(&data)), ("options", a.get("options"))])),
         "executeQueued" => post(
             "/execute-queued",
@@ -150,8 +157,22 @@ fn route(method: &str, params: Value) -> Option<RpcRoute> {
 pub(crate) fn rpc(operation: &str, a: &Args) -> Option<RpcRoute> {
     let data = data_of(a);
     match operation {
-        "execute" => route("query.execute", obj(&[("query", a.get("query")), ("data", Some(&data)), ("options", a.get("options"))])),
-        "executeScript" => route("query.script", obj(&[("script", a.get("script")), ("data", Some(&data)), ("options", a.get("options"))])),
+        "execute" => route(
+            "query.execute",
+            obj(&[("query", a.get("query")), ("data", Some(&data)), ("options", a.get("options")), ("transaction", a.get("transaction"))]),
+        ),
+        "executeScript" => route(
+            "query.script",
+            obj(&[
+                ("script", a.get("script")),
+                ("data", Some(&data)),
+                ("options", a.get("options")),
+                ("transaction", a.get("transaction")),
+            ]),
+        ),
+        "transactionBegin" => with("transaction.begin", a, &["stage", "view"]),
+        "transactionCommit" => with("transaction.commit", a, &["id"]),
+        "transactionRollback" => with("transaction.rollback", a, &["id"]),
         "executeQueued" => route(
             "query.executeQueued",
             obj(&[

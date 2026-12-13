@@ -62,6 +62,9 @@ impl Rest {
             if let Some(body) = &route.body {
                 request = request.header("Content-Type", "application/json").body(body.to_string());
             }
+            if let Some(id) = a.get("transaction").and_then(Value::as_str) {
+                request = request.header(operations::TRANSACTION_HEADER, id);
+            }
             let what = format!("{} {url}", route.method);
             let response = request.send().await.map_err(|e| Error::transport(Transport::Http, format!("{what}: {}", cause_of(&e))))?;
             let status = response.status().as_u16();

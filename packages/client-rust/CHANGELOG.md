@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- `Options::basic(user, password)` (or `DATA_GATEWAY_USER` and `DATA_GATEWAY_PASSWORD`): a user of the gateway and its
+  password, sent as `Authorization: Basic`; a token goes before them.
+- The interactive transactions of the gateway (≥ 9.6, over http(s) and ws(s)): `client.transaction(options, |tx| async
+  move { … })` commits when the work returns `Ok` and rolls back on an error, as `orm.transaction` of @lambdaorm/lib;
+  `client.begin(options)` gives the `Transaction` (`execute`, `execute_as`, `execute_script`, `commit`, `rollback`).
 - `Options::traceparent(|| …)` (`TraceparentFn`): the context of the trace (W3C) of each request, asked on every
   request; over HTTP (REST, MCP) in the header `traceparent` (and the handshake of a WebSocket), over a WebSocket in the
   `params._meta.traceparent` of each message. None, empty or a function that panics sends nothing: a trace never fails

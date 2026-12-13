@@ -53,6 +53,7 @@ credential goes in the options, or in the environment:
 | — | `DATA_GATEWAY_URL` | the connection string when `connect` gets `""` |
 | `.api_key(key)` | `DATA_GATEWAY_API_KEY` | sent as `X-Api-Key` (or the header of `.api_key_header`) |
 | `.token(token)` | `DATA_GATEWAY_TOKEN` | sent as `Authorization: Bearer <token>` |
+| `.basic(user, password)` | `DATA_GATEWAY_USER`, `DATA_GATEWAY_PASSWORD` | a user of the gateway and its password, sent as `Authorization: Basic`; a token goes before them |
 | `.token_fn(\|\| async { … })` | | the token asked for on every request (and on opening a WebSocket): one of an identity provider, refreshed |
 | `.header(name, value)` | | any other header |
 | `.timeout(duration)` | | how long each operation can take (default 30 s) |
@@ -69,6 +70,7 @@ Every operation is `async`. A `Client` can be cloned and used from several tasks
 | `execute(query, data, options)` → `Value`, `execute_as::<T>(…)` | runs a query: its rows, or what an insert, update or delete answers |
 | `stream(query, data, options)` → `RowStream` | a read in streaming (gateway ≥ 8.2, http(s) and ws(s)): `next_batch()` / `next_batch_as::<T>()` give its rows a batch at a time as the gateway reads them, `options.batch_size` rows each; dropping it or `close()` before its end stops the read in the gateway |
 | `execute_script(script, data, options)`, `execute_script_as::<T>` | a script of λORM in one transaction (the gateway needs `scripts.enabled`) |
+| `transaction(options, \|tx\| async move { … })`, `begin(options)` | an interactive transaction of the gateway (≥ 9.6, `transactions.enabled` and the action `transaction`; over http(s) and ws(s)): `tx.execute`, `execute_as`, `execute_script` see what it wrote; committed when the work returns `Ok`, rolled back on an error |
 | `execute_queued(query, topic, data, chunk, options)` | queues a query to run in the background |
 | `plan(query, options)` | the sentences it would run, without running them |
 | `metadata`, `model`, `parameters`, `constraints` (`query`) | what the query reads, returns and needs |
