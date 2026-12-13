@@ -2,6 +2,8 @@ package gateway
 
 import (
 	"context"
+	"encoding/base64"
+	"errors"
 	"fmt"
 	"net/url"
 	"os"
@@ -45,6 +47,9 @@ type settings struct {
 	token         string
 	tokenSet      bool
 	tokenFunc     TokenFunc
+	user          string
+	password      string
+	userSet       bool
 	headers       map[string]string
 	timeout       time.Duration
 	truncatedRows bool
@@ -66,6 +71,12 @@ func WithAPIKeyHeader(header string) Option { return func(s *settings) { s.apiKe
 // WithToken sends Authorization: Bearer <token>. Default: DATA_GATEWAY_TOKEN.
 func WithToken(token string) Option {
 	return func(s *settings) { s.token, s.tokenSet = token, true }
+}
+
+// WithBasic sends a user of the gateway and its password as Authorization: Basic (a gateway with the authentication
+// local of type basic). Default: DATA_GATEWAY_USER and DATA_GATEWAY_PASSWORD. A token goes before them.
+func WithBasic(user, password string) Option {
+	return func(s *settings) { s.user, s.password, s.userSet = user, password, true }
 }
 
 // WithTokenFunc asks for the token on every request (and on opening a WebSocket), instead of a fixed one.
@@ -142,7 +153,7 @@ var schemes = map[string]struct {
 
 var credentialParams = []string{"apikey", "api_key", "api-key", "key", "token", "access_token", "password", "secret"}
 
-const credentialHint = "pass it with WithAPIKey or WithToken, or by DATA_GATEWAY_API_KEY / DATA_GATEWAY_TOKEN"
+const credentialHint = "pass it with WithAPIKey, WithToken or WithBasic, or by DATA_GATEWAY_API_KEY / DATA_GATEWAY_TOKEN / DATA_GATEWAY_USER"
 
 // parse resolves a connection string (docs/DATA_GATEWAY_CLIENTS_PLAN.md §2):
 // <scheme>://host[:port][/basePath]/<schema>[?timeout=<ms>&stage=<stage>]. A credential in the URL is an error.
@@ -211,6 +222,16 @@ func parse(connection string, options ...Option) (*target, error) {
 	token := s.token
 	if !s.tokenSet {
 		token = s.env("DATA_GATEWAY_TOKEN")
+	}
+	user, password := s.user, s.password
+	if !s.userSet {
+		user, password = s.env("DATA_GATEWAY_USER"), s.env("DATA_GATEWAY_PASSWORD")
+	}
+	if user != "" && token == "" && s.tokenFunc == nil {
+		if strings.Contains(user, ":") {
+			return nil, errors.New("the user of Authorization: Basic has no colon")
+		}
+		t.headers["Authorization"] = "Basic " + base64.StdEncoding.EncodeToString([]byte(user+":"+password))
 	}
 	if token != "" && s.tokenFunc == nil {
 		t.headers["Authorization"] = "Bearer " + token

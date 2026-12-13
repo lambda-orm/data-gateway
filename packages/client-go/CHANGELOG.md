@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- `WithBasic(user, password)` (or `DATA_GATEWAY_USER` and `DATA_GATEWAY_PASSWORD`): a user of the gateway and its
+  password, sent as `Authorization: Basic`; a token goes before them.
+- The interactive transactions of the gateway (≥ 9.6, over http(s) and ws(s)): `client.Transaction(ctx, options,
+  func(tx) error)` commits when the work returns nil and rolls back when it returns an error or panics, as
+  `orm.transaction` of @lambdaorm/lib; `client.Begin` gives the `Transaction` (`Execute`, `ExecuteInTx[T]`,
+  `ExecuteScript`, `Commit`, `Rollback`).
 - `WithTraceparent(func(ctx context.Context) string)` (`TraceparentFunc`): the context of the trace (W3C) of each
   request, read from the ctx of the operation (with OpenTelemetry, `trace.SpanContextFromContext(ctx)`); over HTTP in
   the header `traceparent` (and the handshake of a WebSocket), over a WebSocket (JSON-RPC, MCP) in the

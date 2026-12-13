@@ -132,7 +132,20 @@ var rest = map[string]func(a args) restRoute{
 	"fileUrl": func(a args) restRoute {
 		return restRoute{"GET", "/files/" + enc(str(a, "entity")) + "/" + enc(str(a, "property")) + "/url?key=" + url.QueryEscape(str(a, "key")), nil}
 	},
+	// the interactive transactions (G1): an execute or a script in one has its header (TransactionHeader)
+	"transactionBegin": func(a args) restRoute {
+		return restRoute{"POST", "/transactions", obj("stage", a["stage"], "view", a["view"])}
+	},
+	"transactionCommit": func(a args) restRoute {
+		return restRoute{"POST", "/transactions/" + enc(str(a, "id")) + "/commit", nil}
+	},
+	"transactionRollback": func(a args) restRoute {
+		return restRoute{"POST", "/transactions/" + enc(str(a, "id")) + "/rollback", nil}
+	},
 }
+
+// TransactionHeader is the header of REST that runs an execute or a script in an interactive transaction.
+const TransactionHeader = "X-Data-Gateway-Transaction"
 
 // [method or tool, params]
 type rpcRoute struct {
@@ -158,11 +171,14 @@ func with(method string, keys ...string) func(args) rpcRoute {
 
 var rpc = map[string]func(a args) rpcRoute{
 	"execute": func(a args) rpcRoute {
-		return rpcRoute{"query.execute", obj("query", a["query"], "data", dataOf(a), "options", a["options"])}
+		return rpcRoute{"query.execute", obj("query", a["query"], "data", dataOf(a), "options", a["options"], "transaction", a["transaction"])}
 	},
 	"executeScript": func(a args) rpcRoute {
-		return rpcRoute{"query.script", obj("script", a["script"], "data", dataOf(a), "options", a["options"])}
+		return rpcRoute{"query.script", obj("script", a["script"], "data", dataOf(a), "options", a["options"], "transaction", a["transaction"])}
 	},
+	"transactionBegin":    with("transaction.begin", "stage", "view"),
+	"transactionCommit":   with("transaction.commit", "id"),
+	"transactionRollback": with("transaction.rollback", "id"),
 	"executeQueued": func(a args) rpcRoute {
 		return rpcRoute{"query.executeQueued", obj("topic", a["topic"], "query", a["query"], "data", dataOf(a), "chunk", a["chunk"], "options", a["options"], "notify", true)}
 	},

@@ -48,6 +48,7 @@ credential goes in the options, or in the environment:
 | — | `DATA_GATEWAY_URL` | the connection string when `Connect` gets `""` |
 | `WithAPIKey(key)` | `DATA_GATEWAY_API_KEY` | sent as `X-Api-Key` (or the header of `WithAPIKeyHeader`) |
 | `WithToken(token)` | `DATA_GATEWAY_TOKEN` | sent as `Authorization: Bearer <token>` |
+| `WithBasic(user, password)` | `DATA_GATEWAY_USER`, `DATA_GATEWAY_PASSWORD` | a user of the gateway and its password, sent as `Authorization: Basic`; a token goes before them |
 | `WithTokenFunc(f)` | | the token asked for on every request (and on opening a WebSocket): one of an identity provider, refreshed |
 | `WithHeader(name, value)` | | any other header |
 | `WithTimeout(d)` | | how long each operation can take (default 30 s); the `ctx` of each call can end it before |
@@ -63,6 +64,7 @@ Every operation takes a `context.Context`. A `*Client` is safe for concurrent us
 | `Execute(ctx, query, data, *QueryOptions)`, `ExecuteInto[T](ctx, c, …)` | runs a query: its rows, or what an insert, update or delete answers |
 | `Stream(ctx, query, data, *QueryOptions)` | a read in streaming (gateway ≥ 8.2, http(s) and ws(s)): its rows a batch at a time (`Next`, `Batch`, `Decode`, `Err`, `Close`) as the gateway reads them, `QueryOptions.BatchSize` rows each; `Close` before its end stops the read in the gateway |
 | `ExecuteScript(ctx, script, data, *ScriptOptions)`, `ExecuteScriptInto[T]` | a script of λORM in one transaction (the gateway needs `scripts.enabled`) |
+| `Transaction(ctx, *TransactionOptions, func(tx *Transaction) error)`, `Begin` | an interactive transaction of the gateway (≥ 9.6, `transactions.enabled` and the action `transaction`; over http(s) and ws(s)): `tx.Execute`, `ExecuteInTx[T]`, `tx.ExecuteScript` see what it wrote; committed when the work returns nil, rolled back on an error or a panic |
 | `ExecuteQueued(ctx, query, topic, data, chunk, *QueryOptions)` | queues a query to run in the background |
 | `Plan(ctx, query, *QueryOptions)` | the sentences it would run, without running them |
 | `Metadata`, `Model`, `Parameters`, `Constraints` (`ctx, query`) | what the query reads, returns and needs |

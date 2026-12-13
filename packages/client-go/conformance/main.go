@@ -86,9 +86,16 @@ func credentialOf(name string) gateway.Option {
 		return gateway.WithToken(jwt("jwt-seller", []string{"northwind.shop.seller"}, 600, map[string]any{"country": "Germany"}))
 	case "jwtCustomer":
 		return gateway.WithToken(jwt("jwt-customer", []string{"northwind.shop.customer"}, 600, map[string]any{"country": "Germany"}))
+	case "basicReader":
+		return gateway.WithBasic("basic-reader", "conformance-basic-password")
+	case "basicWrong":
+		return gateway.WithBasic("basic-reader", "not-its-password")
 	}
 	return gateway.WithAPIKey(keys[name])
 }
+
+// transactions are the ones the cases began, by their id
+var transactions = map[string]*gateway.Transaction{}
 
 // ----------------------------------------------------------------------------------------------------------- the cases
 
@@ -105,6 +112,7 @@ type testCase struct {
 	Credential string   `json:"credential"`
 	Root       bool     `json:"root"`
 	Transports []string `json:"transports"`
+	Requires   []string `json:"requires"`
 	Steps      []step   `json:"steps"`
 }
 
@@ -129,9 +137,25 @@ func loadCases() ([]testCase, error) {
 		if err := json.Unmarshal(text, &cases); err != nil {
 			return nil, fmt.Errorf("%s: %w", file, err)
 		}
-		all = append(all, cases...)
+		for _, c := range cases {
+			if !skipped(c) {
+				all = append(all, c)
+			}
+		}
 	}
 	return all, nil
+}
+
+// skipped: the case requires a feature that CONFORMANCE_SKIP leaves out (a gateway without it)
+func skipped(c testCase) bool {
+	for _, feature := range strings.Split(os.Getenv("CONFORMANCE_SKIP"), ",") {
+		for _, required := range c.Requires {
+			if strings.TrimSpace(feature) != "" && strings.TrimSpace(feature) == required {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func (c testCase) steps() []step {
@@ -141,9 +165,9 @@ func (c testCase) steps() []step {
 	return []step{c.step}
 }
 
-var ref = regexp.MustCompile(`^\$(\d+)$`)
+var ref = regexp.MustCompile(`^\$(\d+)((?:\.\w+)*)$`)
 
-// resolve: "$0", "$1"… is the result of that step; "$transport" the name of the transport
+// resolve: "$0", "$1"… is the result of that step ("$0.id" a field of it); "$transport" the name of the transport
 func resolve(value any, results []any, transport string) any {
 	switch v := value.(type) {
 	case string:
@@ -153,10 +177,15 @@ func resolve(value any, results []any, transport string) any {
 		if m := ref.FindStringSubmatch(v); m != nil {
 			var i int
 			fmt.Sscan(m[1], &i)
-			if i < len(results) {
-				return results[i]
+			if i >= len(results) {
+				return nil
 			}
-			return nil
+			out := results[i]
+			for _, key := range strings.Split(m[2], ".")[1:] {
+				object, _ := out.(map[string]any)
+				out = object[key]
+			}
+			return out
 		}
 		return strings.ReplaceAll(v, "$transport", transport)
 	case []any:
@@ -225,10 +254,30 @@ var operations = map[string]operation{
 		return rows, stream.Err()
 	},
 	"execute": func(ctx context.Context, c *gateway.Client, a map[string]any) (any, error) {
+		if id := s(a, "transaction"); id != "" {
+			return transactions[id].Execute(ctx, s(a, "query"), a["data"], decode[gateway.QueryOptions](a["options"]))
+		}
 		return c.Execute(ctx, s(a, "query"), a["data"], decode[gateway.QueryOptions](a["options"]))
 	},
 	"executeScript": func(ctx context.Context, c *gateway.Client, a map[string]any) (any, error) {
+		if id := s(a, "transaction"); id != "" {
+			return transactions[id].ExecuteScript(ctx, s(a, "script"), a["data"], decode[gateway.ScriptOptions](a["options"]))
+		}
 		return c.ExecuteScript(ctx, s(a, "script"), a["data"], decode[gateway.ScriptOptions](a["options"]))
+	},
+	"transactionBegin": func(ctx context.Context, c *gateway.Client, a map[string]any) (any, error) {
+		tx, err := c.Begin(ctx, nil)
+		if err != nil {
+			return nil, err
+		}
+		transactions[tx.ID] = tx
+		return map[string]any{"id": tx.ID}, nil
+	},
+	"transactionCommit": func(ctx context.Context, c *gateway.Client, a map[string]any) (any, error) {
+		return nil, transactions[s(a, "id")].Commit(ctx)
+	},
+	"transactionRollback": func(ctx context.Context, c *gateway.Client, a map[string]any) (any, error) {
+		return nil, transactions[s(a, "id")].Rollback(ctx)
 	},
 	"plan": func(ctx context.Context, c *gateway.Client, a map[string]any) (any, error) {
 		return c.Plan(ctx, s(a, "query"), decode[gateway.QueryOptions](a["options"]))
