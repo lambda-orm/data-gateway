@@ -1,6 +1,6 @@
 # Changelog
 
-### Unreleased
+### 1.15.0 (2026-12-13)
 
 - **How many rows a result shows**: a choice in its bar (20, 50, 100, 500, 1,000, 5,000, all), 20 to start (it was
   1,000); the text too large to show says its own size and offers fewer rows
