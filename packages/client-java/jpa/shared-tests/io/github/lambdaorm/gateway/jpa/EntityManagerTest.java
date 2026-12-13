@@ -68,7 +68,7 @@ class EntityManagerTest extends GatewayTestBase {
 	void findReadsAnEntityWithItsRelationsEagerOnce() {
 		answers.add("[{\"id\":7,\"name\":\"Cordoba\",\"countryCode\":\"ARG\",\"country\":{\"iso3\":\"ARG\",\"name\":\"Argentina\"}}]");
 		EntityManager em = em();
-		State cordoba = em.find(State.class, 7);
+		State cordoba = em.find(State.class, 7L);
 		assertEquals("Cordoba", cordoba.name);
 		assertEquals("Argentina", cordoba.country.name);
 		assertSame(cordoba, em.find(State.class, 7L));

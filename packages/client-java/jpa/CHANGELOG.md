@@ -22,6 +22,13 @@
 - `@AttributeOverride` on an entity class for the fields of its mapped superclass; `@OrderBy("DESC")` of a
   collection of basic values, and a path of an embedded value in any case (`zipcode.zip` of `getZipCode`);
   `@OrderColumn` of a relation by its column (and JPA's default, `employees_ORDER`) on a mapping.
+- The checks of JPA on the entity manager: `find`/`getReference` with an id of another class, `detach` of what is not
+  an entity and `persist` of a class that extends an entity without being one are `IllegalArgumentException`; a new
+  entity with its id in a relation without cascade PERSIST fails the flush (its row is looked for in the database,
+  as Hibernate does); `remove` of a new entity reaches the entities of its relations with cascade REMOVE.
+- The zero of a primitive id the source generates is an id not there yet; `find` keeps the id object it was given;
+  a subclass of a hierarchy in one table without `@Table` is mapped to the table of its root; a setter of a getter
+  not in camel case (`setdescription`); a query of Criteria without a root is an `IllegalArgumentException`.
 - JPQL finds an entity by its `@Entity(name)` when the mapping associates it with an entity of another name; the
   type of an arithmetic operation is the one of JPA (`BigInteger + 1` is a `BigInteger`, `Float * 1` a `Float`).
 - A `Character[]` field is a text, as a `char[]` is.

@@ -84,6 +84,22 @@ public final class Values {
 
 	/**
 	 * @param type a type
+	 * @return its class of objects: Integer for int; itself when it is not primitive
+	 */
+	public static Class<?> boxed(Class<?> type) {
+		if (!type.isPrimitive()) return type;
+		if (type == boolean.class) return Boolean.class;
+		if (type == char.class) return Character.class;
+		if (type == long.class) return Long.class;
+		if (type == double.class) return Double.class;
+		if (type == float.class) return Float.class;
+		if (type == short.class) return Short.class;
+		if (type == byte.class) return Byte.class;
+		return Integer.class;
+	}
+
+	/**
+	 * @param type a type
 	 * @return its default value: zero (false) for a primitive, else null
 	 */
 	public static Object zero(Class<?> type) {

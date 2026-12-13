@@ -547,6 +547,12 @@ public final class JakartaAnnotations implements EntityMetadata {
 				if (m.getName().equals(n) && m.getParameterCount() == 1 && m.getParameterTypes()[0].isAssignableFrom(value)) return m;
 			}
 		}
+		// a property of a getter not in camel case (getdescription): its setter in the same case
+		for (Class<?> c = type; c != null && c != Object.class; c = c.getSuperclass()) {
+			for (java.lang.reflect.Method m : c.getDeclaredMethods()) {
+				if (m.getName().equalsIgnoreCase(n) && m.getParameterCount() == 1 && m.getParameterTypes()[0].isAssignableFrom(value)) return m;
+			}
+		}
 		return null;
 	}
 

@@ -49,7 +49,7 @@ public class QueryNode<T> implements CriteriaQuery<T> {
 	/** @return the query as JPQL */
 	public Written jpql() {
 		Render r = new Render();
-		if (roots.size() != 1) throw new IllegalStateException("a query of Criteria has one root (from), it has " + roots.size());
+		if (roots.size() != 1) throw new IllegalArgumentException("a query of Criteria has one root (from), it has " + roots.size());
 		RootNode<?> root = roots.get(0);
 		StringBuilder q = new StringBuilder("SELECT ");
 		if (distinct) q.append("DISTINCT ");

@@ -265,6 +265,39 @@ class SessionTest {
 		assertEquals("{\"q\":1}", gateway.data.get(gateway.data.size() - 1).toString());
 	}
 
+	static class Special extends Country {
+	}
+
+	@Test
+	void anIdOfAnotherClassAndWhatIsNotAnEntityAreErrorsOfTheArgument() {
+		Session s = session();
+		// find, getReference: the id is of the class of the id (a Long, not an Integer)
+		assertEquals(PersistenceError.Kind.ARGUMENT, assertThrows(PersistenceError.class, () -> s.find(State.class, 7)).kind());
+		assertEquals(PersistenceError.Kind.ARGUMENT, assertThrows(PersistenceError.class, () -> s.detach("not an entity")).kind());
+		s.begin();
+		// a class that extends an entity without being one
+		Special special = new Special();
+		special.iso3 = "SPC";
+		assertEquals(PersistenceError.Kind.ARGUMENT, assertThrows(PersistenceError.class, () -> s.persist(special)).kind());
+	}
+
+	@Test
+	void aNewEntityWithItsIdInARelationWithoutCascadeIsAnError() {
+		Session s = session();
+		s.begin();
+		State state = new State();
+		state.name = "Nowhere";
+		Country country = new Country();
+		country.iso3 = "XYZ";
+		state.country = country;
+		s.persist(state);
+		// the country, never managed, is not in the database: a new one, not a detached one
+		gateway.answers.add("[]");
+		PersistenceError e = assertThrows(PersistenceError.class, s::commit);
+		assertTrue(String.valueOf(e.getMessage()).contains("not managed") || e.getCause() != null && e.getCause().getMessage().contains("not managed"), e.toString());
+		assertTrue(gateway.asked.get(gateway.asked.size() - 1).startsWith("Countries.filter"), gateway.asked.toString());
+	}
+
 	@Test
 	void removingANewEntityIsIgnoredAndADetachedOneIsAnError() {
 		Session s = session();
@@ -356,7 +389,7 @@ class SessionTest {
 	void findReadsWithTheRelationsEagerOnce() {
 		gateway.answers.add("[{\"id\":7,\"name\":\"Cordoba\",\"countryCode\":\"ARG\",\"country\":{\"iso3\":\"ARG\",\"name\":\"Argentina\"}}]");
 		Session s = session();
-		State cordoba = s.find(State.class, 7);
+		State cordoba = s.find(State.class, 7L);
 		assertEquals("Argentina", cordoba.country.name);
 		assertSame(cordoba, s.find(State.class, 7L));
 		assertSame(cordoba.country, s.find(Country.class, "ARG"));

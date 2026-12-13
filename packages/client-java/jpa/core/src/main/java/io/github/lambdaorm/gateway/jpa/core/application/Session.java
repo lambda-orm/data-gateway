@@ -947,7 +947,7 @@ public final class Session {
 	public <T> T find(Class<T> type, Object key, Set<Relation> fetch) {
 		check();
 		EntityType entity = model.require(type);
-		JsonNode id = entity.keyOfId(key);
+		JsonNode id = entity.keyOfId(key, true);
 		Managed m = context.find(entity, id);
 		if (m != null) return m.state == State.REMOVED ? null : type.cast(m.entity);
 		String query = fetch.isEmpty() ? findQuery(entity, factory.view(scope.view()))
@@ -955,6 +955,12 @@ public final class Session {
 		JsonNode result = read(query, keyData(id), scope);
 		if (result == null || !result.isArray() || result.isEmpty()) return null;
 		Object found = load(entity, result.get(0), false);
+		// its id is the one given (as Hibernate does): the same instance, not an equal one read
+		if (entity.ids().size() == 1 && entity.ids().get(0).getClass() == Attribute.class && entity.ids().get(0).value().converter() == null) {
+			Attribute a = entity.ids().get(0);
+			Object v = a.get(found);
+			if (v != key && key.equals(v)) a.setValue(found, key);
+		}
 		// a row of the hierarchy that is not of the class (another subclass)
 		return type.isInstance(found) ? type.cast(found) : null;
 	}
@@ -1014,6 +1020,10 @@ public final class Session {
 		check();
 		if (entity == null) throw new PersistenceError(Kind.ARGUMENT, "the entity is null");
 		EntityType type = model.require(entity.getClass());
+		// a class that extends an entity without being one (no @Entity) is not an entity (JPA: IllegalArgumentException)
+		if (!model.isEntity(entity.getClass()) && !entity.getClass().isAnonymousClass() && !entity.getClass().isSynthetic()) {
+			throw new PersistenceError(Kind.ARGUMENT, entity.getClass().getName() + " is not an entity: it extends " + type.type().getName());
+		}
 		Managed m = context.of(entity);
 		if (m != null) {
 			if (m.state == State.REMOVED) m.state = m.row == null ? State.NEW : State.MANAGED;
@@ -1129,9 +1139,19 @@ public final class Session {
 	public void remove(Object entity) {
 		check();
 		if (entity != null && context.of(entity) == null) {
-			model.require(entity.getClass());
-			// a new entity is ignored (JPA 3.2.3); a detached one is an error
-			if (!context.detached(entity)) return;
+			EntityType type = model.require(entity.getClass());
+			// a new entity is ignored (JPA 3.2.3), but the remove reaches the entities of its relations with cascade
+			// REMOVE; a detached one is an error
+			if (!context.detached(entity)) {
+				for (Relation r : type.relations()) {
+					if (!r.cascades(Cascade.REMOVE)) continue;
+					for (Object target : r.targets(entity)) {
+						Managed t = context.of(target);
+						if (t != null && t.state != State.REMOVED) remove(target);
+					}
+				}
+				return;
+			}
 		}
 		Managed m = managed(entity);
 		if (m.state == State.REMOVED) return;
@@ -1166,6 +1186,9 @@ public final class Session {
 	 */
 	public void detach(Object entity) {
 		check();
+		// what is not an entity is an error (JPA: IllegalArgumentException)
+		if (entity == null) throw new PersistenceError(Kind.ARGUMENT, "the entity is null");
+		model.require(entity.getClass());
 		Managed m = context.of(entity);
 		if (m == null) return;
 		context.evict(m);
@@ -1216,7 +1239,17 @@ public final class Session {
 	}
 
 	private void prepare() {
-		context.cascadePersist(this::persist);
+		context.cascadePersist(this::persist, (t, key) -> {
+			// a read within the flush: it doesn't flush (AUTO) again
+			boolean was = writing;
+			writing = true;
+			try {
+				JsonNode result = read(findQuery(t, factory.view(scope.view())), keyData(key), scope);
+				return result != null && result.isArray() && !result.isEmpty();
+			} finally {
+				writing = was;
+			}
+		});
 		for (Managed orphan : context.orphans()) remove(orphan.entity);
 	}
 

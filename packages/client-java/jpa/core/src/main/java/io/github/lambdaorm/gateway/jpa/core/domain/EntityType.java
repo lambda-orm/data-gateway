@@ -225,10 +225,22 @@ public final class EntityType {
 		ArrayNode key = JsonNodeFactory.instance.arrayNode();
 		for (Attribute a : ids) {
 			Object v = a.get(entity);
-			if (v == null) return null;
+			if (unset(a, v)) return null;
 			key.add(a.value().toJson(v));
 		}
 		return key;
+	}
+
+	/**
+	 * @param a an attribute
+	 * @param v its value
+	 * @return the value is not there: null, or the zero of a primitive id the source generates (an entity not inserted,
+	 *     as Hibernate takes it)
+	 */
+	public boolean unset(Attribute a, Object v) {
+		if (v == null) return true;
+		Class<?> t = a.value().type();
+		return generation != Generation.NONE && ids.size() == 1 && ids.get(0) == a && t.isPrimitive() && v.equals(Values.zero(t));
 	}
 
 	/**
@@ -238,6 +250,20 @@ public final class EntityType {
 	 * @throws PersistenceError (ARGUMENT) when it is not an id of the entity
 	 */
 	public ArrayNode keyOfId(Object id) {
+		return keyOfId(id, false);
+	}
+
+	/**
+	 * @param id an id of the entity
+	 * @param strict the id is of the class of the id (find, getReference): a Long is not an Integer
+	 * @return its key
+	 */
+	public ArrayNode keyOfId(Object id, boolean strict) {
+		if (strict && id != null && shape == IdShape.SIMPLE && ids.get(0).value().converter() == null
+			&& !Values.boxed(ids.get(0).value().type()).isInstance(id)) {
+			throw new PersistenceError(PersistenceError.Kind.ARGUMENT,
+				"the id of " + name + " is a " + Values.boxed(ids.get(0).value().type()).getName() + ", not a " + id.getClass().getName());
+		}
 		if (id == null) throw new PersistenceError(PersistenceError.Kind.ARGUMENT, "the id is null");
 		ArrayNode key = JsonNodeFactory.instance.arrayNode();
 		if (shape == IdShape.SIMPLE) {

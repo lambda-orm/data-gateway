@@ -155,7 +155,15 @@ public final class EntityModel {
 
 	/**
 	 * @param type a class
-	 * @return its entity (or the one of a superclass), or null
+	 * @return it is an entity class itself (not one that extends an entity)
+	 */
+	public boolean isEntity(Class<?> type) {
+		return byType.containsKey(type);
+	}
+
+	/**
+	 * @param type a class
+	 * @return the entity of the class, or of the class it extends; null when there is none
 	 */
 	public EntityType get(Class<?> type) {
 		for (Class<?> c = type; c != null && c != Object.class; c = c.getSuperclass()) {

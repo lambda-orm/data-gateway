@@ -393,7 +393,11 @@ class MappingTest {
 		assertEquals("Main 1", c.address.street);
 		assertEquals(new Geo(-31.4, -64.2), c.address.geo);
 		assertNull(c.billing, "all its properties are null: the embedded value is null");
-		assertSame(c, s.find(Customer.class, id.toString()), "the same key, whatever the class of the id given");
+		assertSame(c, s.find(Customer.class, id), "the same key");
+		// an id of another class is not the id (JPA: IllegalArgumentException)
+		var e = org.junit.jupiter.api.Assertions.assertThrows(io.github.lambdaorm.gateway.jpa.core.domain.PersistenceError.class,
+			() -> s.find(Customer.class, id.toString()));
+		assertEquals(io.github.lambdaorm.gateway.jpa.core.domain.PersistenceError.Kind.ARGUMENT, e.kind());
 		assertEquals("Customers.filter(p => p.id == key)", gateway.asked.get(0));
 	}
 

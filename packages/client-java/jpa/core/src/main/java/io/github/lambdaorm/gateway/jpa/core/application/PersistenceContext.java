@@ -189,7 +189,7 @@ final class PersistenceContext {
 		Attribute a = type.attribute(property);
 		if (a != null) {
 			Object value = a.get(entity);
-			if (value == null && type.generated(a) && m.state == State.NEW) return new Reference(m, property);
+			if (type.generated(a) && type.unset(a, value) && m.state == State.NEW) return new Reference(m, property);
 			return a.json(entity);
 		}
 		JsonNode fromRow = m.row == null ? null : m.row.get(property);
@@ -313,8 +313,14 @@ final class PersistenceContext {
 
 	// ---- the unit of work
 
-	/** The new entities the relations of the context reach by a cascade of PERSIST; another one is an error */
-	void cascadePersist(Consumer<Object> persist) {
+	/**
+	 * The new entities the relations of the context reach by a cascade of PERSIST; another one is an error.
+	 *
+	 * @param persist persists an entity
+	 * @param stored whether the row of an entity with its id, never managed by this context, is in the database (a
+	 *     detached one, not a new one with an id assigned by the application)
+	 */
+	void cascadePersist(Consumer<Object> persist, java.util.function.BiPredicate<EntityType, JsonNode> stored) {
 		for (int i = 0; i < order.size(); i++) {
 			Managed m = order.get(i);
 			if (m.state == State.REMOVED) continue;
@@ -324,7 +330,11 @@ final class PersistenceContext {
 					if (of(target) != null) continue;
 					// a detached entity (it has its id) without a cascade: the relation keeps its key, as JPA says for the
 					// side that owns it (Hibernate does the same)
-					if (!r.cascades(Cascade.PERSIST) && r.target().keyOf(target) != null) continue;
+					if (!r.cascades(Cascade.PERSIST)) {
+						EntityType t = r.target();
+						JsonNode key = t.keyOf(target);
+						if (key != null && (detached(target) || stored.test(t, key))) continue;
+					}
 					if (!r.cascades(Cascade.PERSIST)) {
 						throw new PersistenceError(PersistenceError.Kind.STATE,
 							r + " has an entity that is not managed (persist it, or cascade PERSIST): " + target);

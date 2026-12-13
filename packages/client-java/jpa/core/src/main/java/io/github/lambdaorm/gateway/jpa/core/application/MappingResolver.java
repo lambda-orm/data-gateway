@@ -86,6 +86,9 @@ public final class MappingResolver {
 			if (e != null) return e;
 		} else if (domain.containsKey(d.name())) {
 			return d.name();
+		} else if (singleTableSubclass(d)) {
+			// its table is the one of its root, not one named as the class
+			return d.name();
 		} else {
 			// the default table of JPA: the name of the entity
 			String e = byTable.get(d.name().toLowerCase(Locale.ROOT));
@@ -93,6 +96,15 @@ public final class MappingResolver {
 		}
 		// a subclass of SINGLE_TABLE without an entity of its own: the one of its root (the binding takes it)
 		return d.name();
+	}
+
+	/** @return a subclass of an entity of a hierarchy in one table (SINGLE_TABLE, the default) */
+	private boolean singleTableSubclass(EntityDescriptor d) {
+		EntityDescriptor root = null;
+		for (Class<?> c = d.type().getSuperclass(); c != null && c != Object.class; c = c.getSuperclass()) {
+			if (byClass.containsKey(c)) root = byClass.get(c);
+		}
+		return root != null && (root.inheritance() == null || root.inheritance().equalsIgnoreCase("SINGLE_TABLE"));
 	}
 
 	/** The entity a class keeps its own fields in: its own, else (SINGLE_TABLE) the one of the entity class above it */
