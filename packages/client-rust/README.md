@@ -109,6 +109,22 @@ countries.update(&country, &[]).await?;
 | `list(data)`, `execute(".filter(…)", data)` | every entity; a query given after the name of the entity |
 | `query()` → `filter`, `include`, `having`, `map`, `sort`, `page` | a query by its clauses (texts of λORM); `text()` is the query; it runs with `execute`, `list`, `first`, `delete_all`, `update_all(set, data)`, `insert`, `bulk_insert` |
 
+## Management
+
+`lambdaorm_gateway::admin::AdminClient` is the client of the `management` port, as the admin clients of Go, C#,
+Java and Node: `login(Credential::basic | api_key | bearer, ClientInfo)` opens a session that every other request
+carries (`with_session(token)` uses one already open), `logout`, `sessions`, `revoke`; and the administration:
+`me`, `workspaces`, `create_workspace`, `remove_workspace`, `read_schema`, `write_schema`, `patch_schema`,
+`validate`, `references`, `variables`, `set_variables`, `build`, `structure`, `commands`, `preview`, `run`, `jobs`,
+`job`, `wait_job`, and `command` (its preview when it changes the databases, the run, its job until it ends).
+
+```rust
+let mut admin = AdminClient::new("https://admin.example.com")?;
+admin.login(Credential::basic("modeler", &password), ClientInfo::default()).await?;
+let job = admin.command("northwind", "push", &CommandRequest::default(), RunRequest::default()).await?;
+admin.logout().await?;
+```
+
 ## Errors
 
 Every operation that fails returns a `lambdaorm_gateway::Error`. Its `code` is the same on the five transports:

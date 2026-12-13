@@ -37,6 +37,7 @@
 // the fields of Error are public, to match on them: it is not boxed
 #![allow(clippy::result_large_err)]
 
+pub mod admin;
 mod client;
 mod connection;
 mod error;

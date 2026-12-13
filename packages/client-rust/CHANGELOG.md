@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- `admin::AdminClient`: the client of the `management` port as the admin clients of Go, C#, Java and Node: its
+  sessions (`login` with `Credential::basic`, `api_key` or `bearer`, `logout`, `sessions`, `revoke`) and the
+  administration (workspaces, schema, patches, variables, build, structure, commands with their preview, jobs).
 - `Repository<T>` and `Query<T>`, as the other clients: the methods of λORM's Repository (`insert`, `update`,
   `merge`, `delete`, the bulk ones, `list`) and a query by its clauses (`filter`, `include`, `having`, `map`, `sort`,
   `page`) that runs with `execute`, `list`, `first`, `delete_all`, `update_all`; the rows read into `T`.
