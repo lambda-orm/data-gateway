@@ -2,6 +2,8 @@
 
 ### Unreleased
 
+- **How many rows a result shows**: a choice in its bar (20, 50, 100, 500, 1,000, 5,000, all), 20 to start (it was
+  1,000); the text too large to show says its own size and offers fewer rows
 - **A wizard tab of a session before opens**: a wizard tab restored from a session of IDE 1.13 failed with "Cannot read
   properties of undefined (reading '<entity>')"; it opens now as the same query (`@lambdaorm/ui`).
 - **The properties of an entity, in the boxes of the diagrams and in the explorer**: PK / FK, the icon of their type, then their name

@@ -3,7 +3,10 @@
  */
 
 /** the rows the views of a result (tree, table, JSON, YAML) show of a larger one: the downloads have all of them */
-export const FIRST_ROWS = 1000
+export const FIRST_ROWS = 20
+
+/** What the views of a result offer to show: its first rows (FIRST_ROWS to start), or all of them */
+export const ROWS_TO_SHOW = [20, 50, 100, 500, 1000, 5000, Number.POSITIVE_INFINITY]
 
 /** how the rows of a save are split in files: one file, or a new one every n rows, or every n bytes (before gzip) */
 export type FileSplit = { by: 'none' } | { by: 'rows', rows: number } | { by: 'size', bytes: number }

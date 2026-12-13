@@ -241,7 +241,7 @@ describe('ResultViewer', () => {
 		click.mockRestore()
 	})
 
-	test('a large result: every view shows its first 1,000 rows under a banner that offers all of them', async () => {
+	test('a large result: every view shows its first rows (20 to start, as many as chosen) under a banner that offers all of them', async () => {
 		const rows = Array.from({ length: 20000 }, (_, id) => ({ id, name: `p${id}` }))
 		const created: Blob[] = []
 		URL.createObjectURL = vi.fn((blob: Blob) => { created.push(blob); return 'blob:x' }) as any
@@ -249,6 +249,10 @@ describe('ResultViewer', () => {
 		const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined)
 		const onSaveAll = vi.fn()
 		const { rerender } = render(<ResultViewer result={measure('execute', rows, 3)} onSaveAll={onSaveAll} />)
+		expect(screen.getByText('First 20 rows of 20,000')).toBeTruthy()
+		const choice = screen.getByRole('combobox', { name: 'rows to show' }) as HTMLSelectElement
+		expect([...choice.options].map(o => o.textContent)).toEqual(['20', '50', '100', '500', '1,000', '5,000', 'all'])
+		fireEvent.change(choice, { target: { value: '1000' } })
 		expect(screen.getByText('First 1,000 rows of 20,000')).toBeTruthy()
 		fireEvent.click(screen.getByRole('tab', { name: 'table' }))
 		const drawn = document.querySelectorAll('.lw-vtable tbody tr:not([aria-hidden])')
@@ -279,10 +283,11 @@ describe('ResultViewer', () => {
 	test('the text of a result, not past maxTextBytes: of the whole one, or of its first rows', () => {
 		const rows = Array.from({ length: 500 }, (_, id) => ({ id, name: `p${id}` }))
 		const { rerender } = render(<ResultViewer result={measure('execute', rows, 3)} maxTextBytes={1000} initialView="json" />)
-		expect(screen.getByText(/too large to show as text here/)).toBeTruthy()
+		fireEvent.change(screen.getByRole('combobox', { name: 'rows to show' }), { target: { value: 'all' } })
+		expect(screen.getByText(/too large to show here. Show fewer rows/)).toBeTruthy()
 		expect(screen.queryByLabelText('result json', { selector: 'textarea' })).toBeNull()
 		rerender(<ResultViewer result={measure('execute', rows, 3)} maxRows={10} maxTextBytes={1000} initialView="json" />)
-		expect(screen.queryByText(/too large to show as text here/)).toBeNull()
+		expect(screen.queryByText(/too large to show here/)).toBeNull()
 		expect(JSON.parse((screen.getByLabelText('result json', { selector: 'textarea' }) as HTMLTextAreaElement).value)).toHaveLength(10)
 	})
 
