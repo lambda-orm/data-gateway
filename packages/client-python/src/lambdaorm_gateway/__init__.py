@@ -18,7 +18,7 @@ same result, and the same error the same code, whichever you use.
 Every operation that fails raises GatewayError; branch on its code (``error.code is ErrorCode.UNIQUE``).
 """
 
-__version__ = "0.2.0"
+__version__ = "0.3.0"
 
 from .client import (  # noqa: E402
     EVENT_DATA_CHANGED,

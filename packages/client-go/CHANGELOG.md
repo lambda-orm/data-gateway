@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.11.0 (2026-12-13)
 
 - `admin.WithTransport(admin.MCP)`: the administration through the MCP of management (`/admin/mcp`) instead of REST;
   each method with a tool calls it (`Me` → `admin_me`, `ReadSchema` → `admin_schema_get`, …) and answers the same as

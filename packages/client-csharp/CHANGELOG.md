@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.8.0 (2026-12-13)
 
 - `AdminClient` over the MCP of management (gateway ≥ 9.6): `new AdminOptions { Transport = AdminTransport.Mcp }`
   calls the tool of each method (`admin_me`, `admin_workspaces`, `admin_schema_get`, `admin_command_preview`, …) on

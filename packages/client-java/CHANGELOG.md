@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.8.0 (2026-12-13)
 
 - `AdminClient` over the MCP of management (`POST /admin/mcp`, gateway ≥ 9.6): `new AdminClient(url, AdminTransport.MCP)`
   (or the constructor with a session, timeout and `HttpClient` and `AdminTransport`); REST stays the default. `me`,

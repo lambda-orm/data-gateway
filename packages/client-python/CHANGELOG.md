@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.3.0 (2026-12-13)
 
 - The admin client over the MCP of management: `AdminClient(url, transport="mcp")` sends each method that has a tool
   through `tools/call` of `{basePath}/admin/mcp` and answers what REST answers; the sessions stay on REST, `do` raises

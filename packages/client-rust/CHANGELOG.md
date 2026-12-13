@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.8.0 (2026-12-13)
 
 - `admin::AdminClient::with_transport(AdminTransport::Mcp)`: the methods of the admin client over the tools of the MCP
   of management (`POST {basePath}/admin/mcp`, the gateway ≥ 9.6), with the same answers as over REST; login, logout

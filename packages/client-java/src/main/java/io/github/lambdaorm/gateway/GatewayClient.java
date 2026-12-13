@@ -29,7 +29,7 @@ import java.util.function.Consumer;
  */
 public final class GatewayClient implements AutoCloseable {
 	/** The version of this client. */
-	public static final String VERSION = "0.6.0";
+	public static final String VERSION = "0.8.0";
 
 	/** The notification of an ExecuteQueued of this connection that ended. */
 	public static final String QUEUE_COMPLETED = "queue.completed";
