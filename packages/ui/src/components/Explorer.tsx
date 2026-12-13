@@ -4,6 +4,8 @@ import { WorkspaceController, WorkspaceError } from '../application/workspaceCon
 import { basesOf, cardinalityOf, DomainInfo, EntityInfo, typeText } from '../domain/diagram'
 import { ExplorerMessages, explorerMessagesOf, format } from '../domain/explorerI18n'
 import { filterEntities } from '../domain/entityFilter'
+import { typeKind } from '../domain/typeKind'
+import { TypeIcon } from './typeIcon'
 import { abstractEntityOf, sourceEntitiesOf } from '../domain/inheritance'
 import { Locale } from '../domain/i18n'
 import { childrenOf, folderPaths, SavedItem, subtreeOf } from '../domain/savedItems'
@@ -631,8 +633,14 @@ export const Explorer: React.FC<ExplorerProps> = ({ refresh, onRefreshSchema, sc
 	const propertyRow = (entity: EntityInfo, name: string, key: string, level: number) => {
 		const p = (entity.properties ?? []).find(q => q.name === name)!
 		const isKey = (entity.primaryKey ?? []).includes(name)
-		return <Row key={key} level={level} icon={null} muted={!isKey}
-			label={<span className="lw-property"><span className={isKey ? 'lw-pk' : ''}>{p.name}</span><span className="lw-type">{typeText(p)}</span></span>} />
+		// the field of a relation to one (N — 1): a foreign key
+		const isForeign = !isKey && (entity.relations ?? []).some(r => r.type === 'oneToMany' && r.from === name)
+		const tag = isKey ? 'PK' : isForeign ? 'FK' : ''
+		// as the boxes of the diagrams: PK / FK, the icon of its type (its whole type on hover), its name
+		return <Row key={key} level={level} icon={null} muted={!isKey} title={`${p.name}: ${typeText(p)}`}
+			label={<span className="lw-property"><span className={`lw-key-tag${tag ? ` lw-key-${tag.toLowerCase()}` : ''}`}>{tag}</span>
+				<TypeIcon kind={typeKind(p.type, { enum: p.enum, key: isKey })} title={typeText(p)} size={13} />
+				<span className={isKey ? 'lw-pk' : isForeign ? 'lw-fk' : ''}>{p.name}</span></span>} />
 	}
 	const relationRow = (schema: string, entity: EntityInfo, name: string, key: string, level: number) => {
 		const r = (entity.relations ?? []).find(q => q.name === name)!

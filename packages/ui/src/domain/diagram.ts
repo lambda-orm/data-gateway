@@ -179,8 +179,9 @@ const CHAR = 7.2
 /** The size of an entity's box: its name and, unless compact, a row per property; check: a check before the name (the wizard) */
 export const boxSize = (entity: EntityInfo, compact: boolean, check = false): { width: number, height: number } => {
 	const title = ((entity.label ?? entity.name).length + (entity.mark ? 4 : 0) + (basesOf(entity.extends).length ? basesOf(entity.extends).join(', ').length + 3 : 0)) * 8 + 24 + (check ? 18 : 0) + (entity.abstract ? 64 : 0) + (entity.via ? (entity.via.length + 4) * 6.5 : 0) + (entity.tags ? (entity.tags.length + 3) * 6 : 0)
-	// a row: its name and, at its right, the icon of its type (or what a view or a role says of it, as text)
-	const rows = compact ? [] : (entity.properties ?? []).map(p => ((p.label ?? p.name).length + 2 + (p.note !== undefined ? p.note.length : 0)) * CHAR + 44 + (p.note !== undefined ? 0 : TYPE_ICON))
+	// a row: PK / FK (or its check), the icon of its type, its name and, at its right, what a view or a role says of it or
+	// the mark of its source
+	const rows = compact ? [] : (entity.properties ?? []).map(p => ((p.label ?? p.name).length + 2 + (p.note !== undefined ? p.note.length : 0) + (p.mark ? 2 : 0)) * CHAR + 44 + TYPE_ICON + (check ? 4 : 0))
 	return { width: Math.ceil(Math.max(140, title, ...rows)), height: HEADER + (compact ? 0 : Math.max(1, entity.properties?.length ?? 0) * ROW + 6) }
 }
 

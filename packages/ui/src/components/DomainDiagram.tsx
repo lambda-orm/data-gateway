@@ -166,13 +166,19 @@ const labelAt = (from: Point, toward: Point): Point => {
 	return { x: from.x + (dx / length) * 12 + (dy / length) * 8, y: from.y + (dy / length) * 12 - (dx / length) * 8 + 4 }
 }
 
-/**
- * What a row says at its right: the icon of the type of its property (its whole type on hover), or what a view or a role
- * says of it, as text
- */
-const TypeCell: React.FC<{ property: PropertyInfo, isKey: boolean, right: number, y: number, color: string }> = ({ property, isKey, right, y, color }) => property.note !== undefined
+/** Where the icon of the type of a row goes (after its PK / FK, or its check), and where its name goes, after it */
+const ICON_X = 22
+const NAME_X = ICON_X + TYPE_ICON + 2
+
+/** The icon of the type of a property, before its name (its whole type on hover); none for what a view or a role says */
+const TypeCell: React.FC<{ property: PropertyInfo, isKey: boolean, x: number, y: number, color: string }> = ({ property, isKey, x, y, color }) => property.note !== undefined
+	? null
+	: <TypeIcon kind={typeKind(property.type, { enum: property.enum, key: isKey })} title={typeText(property)} x={x} y={y - 11} size={TYPE_ICON - 2} color={color} />
+
+/** What a view or a role says of a property, as text at the right of its row */
+const NoteCell: React.FC<{ property: PropertyInfo, right: number, y: number, color: string }> = ({ property, right, y, color }) => property.note !== undefined
 	? <text x={right} y={y} textAnchor="end" fill={color}>{property.note}</text>
-	: <TypeIcon kind={typeKind(property.type, { enum: property.enum, key: isKey })} title={typeText(property)} x={right - TYPE_ICON + 2} y={y - 11} size={TYPE_ICON - 2} color={color} />
+	: null
 
 const Box: React.FC<{
 	entity: EntityInfo, at: Point, compact: boolean, focused: boolean, foreignKeys?: Set<string>, colors: typeof PALETTES.light
@@ -240,8 +246,9 @@ const Box: React.FC<{
 								<rect x={9} y={y - 10} width={12} height={12} rx={2} fill={on ? colors.accent : colors.box} stroke={on ? colors.accent : colors.border} />
 								{on && <path d={`M11.5 ${y - 4}l2.5 2.5 4.5 -5`} fill="none" stroke="#fff" strokeWidth={1.8} />}
 							</g>
-							<text x={32} y={y} fill={tag === 'PK' ? colors.pk : tag === 'FK' ? colors.fk : colors.text} fontWeight={property.required ? 700 : 400}>{property.label ?? property.name}</text>
-							<TypeCell property={property} isKey={keys.has(property.name)} right={width - 8} y={y} color={colors.muted} />
+							<TypeCell property={property} isKey={keys.has(property.name)} x={ICON_X + 4} y={y} color={colors.muted} />
+							<text x={NAME_X + 4} y={y} fill={tag === 'PK' ? colors.pk : tag === 'FK' ? colors.fk : colors.text} fontWeight={property.required ? 700 : 400}>{property.label ?? property.name}</text>
+							<NoteCell property={property} right={width - 8} y={y} color={colors.muted} />
 						</g>
 					)
 				}
@@ -249,9 +256,11 @@ const Box: React.FC<{
 					<g key={property.name} fontFamily={MONO} fontSize={12} data-field={property.name}>
 						{property.markText && <title>{property.markText}</title>}
 						{tag && <text x={8} y={y} fontSize={9} fontWeight={700} fill={tag === 'PK' ? colors.pk : colors.fk}>{tag}</text>}
-						{property.mark && <text x={21} y={y} fontSize={10} className={`lw-field-mark lw-mark-${property.mark}`} fill={property.mark === 'missing' ? colors.missing : colors.differs}>{property.mark === 'missing' ? '⊖' : '△'}</text>}
-						<text x={32} y={y} fill={foreignKeys?.has(property.name) ? colors.fk : colors.text} fontWeight={property.required ? 700 : 400}>{property.label ?? property.name}</text>
-						<TypeCell property={property} isKey={keys.has(property.name)} right={width - 8} y={y} color={colors.muted} />
+						<TypeCell property={property} isKey={keys.has(property.name)} x={ICON_X} y={y} color={colors.muted} />
+						<text x={NAME_X} y={y} fill={foreignKeys?.has(property.name) ? colors.fk : colors.text} fontWeight={property.required ? 700 : 400}>{property.label ?? property.name}</text>
+						<NoteCell property={property} right={width - 8} y={y} color={colors.muted} />
+						{/* what the source has of it (missing, differs): at the right of its row */}
+						{property.mark && <text x={width - 8} y={y} fontSize={10} textAnchor="end" className={`lw-field-mark lw-mark-${property.mark}`} fill={property.mark === 'missing' ? colors.missing : colors.differs}>{property.mark === 'missing' ? '⊖' : '△'}</text>}
 					</g>
 				)
 			})}
@@ -616,7 +625,8 @@ export const DomainDiagram: React.FC<DomainDiagramProps> = props => {
 	}, [base, placed, bends, shownEntities, shownEdges, compact, entityMap])
 
 	useEffect(() => {
-		if (!shownEntities.length) { setBase(undefined); return }
+		// nothing to draw (a filter no entity matches): not drawing, the status says so
+		if (!shownEntities.length) { setBase(undefined); setDrawing(false); return }
 		let live = true
 		setDrawing(true)
 		layout({
@@ -1103,7 +1113,9 @@ export const DomainDiagram: React.FC<DomainDiagramProps> = props => {
 					if (props.onRemoveEntity && focus && visible.has(focus) && shownEntities.length > 1) { e.preventDefault(); props.onRemoveEntity(focus); setSelected(new Set()) }
 				} : undefined}
 				onPointerDown={pointerDown} onPointerMove={pointerMove} onPointerUp={pointerUp} onPointerCancel={pointerUp}>
-				{(drawing || (!laid && !error)) && <div className="lw-diagram-status">{m.loadingModel}</div>}
+				{domain && !shownEntities.length && !error
+					? <div className="lw-diagram-status">{m.noEntityFound}</div>
+					: (drawing || (!laid && !error)) && <div className="lw-diagram-status">{m.loadingModel}</div>}
 				<svg ref={svg} className="lw-diagram-svg" role="img" aria-label={m.model}>
 					<g data-view="" transform={`translate(${view.x},${view.y}) scale(${view.k})`}>
 						{world}

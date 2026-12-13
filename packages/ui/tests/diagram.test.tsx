@@ -136,7 +136,13 @@ describe('DomainDiagram', () => {
 		await waitFor(() => expect(container.querySelectorAll('[data-entity]')).toHaveLength(3))
 		expect([...container.querySelectorAll('[data-entity]')].map(e => e.getAttribute('data-entity')).sort()).toEqual(['OrderDetails', 'Orders', 'Products'])
 		expect(screen.getByText('entities: 3 · relations: 2')).toBeTruthy()
-		expect(container.querySelector('[data-entity=Orders]')!.textContent).toContain('FKcustomerId')
+		// a row: PK / FK, the icon of its type (its whole type as its title), its name
+		expect(container.querySelector('[data-entity=Orders]')!.textContent).toContain('FKstringcustomerId')
+		const row = container.querySelector('[data-entity=Orders] [data-field=customerId]')!
+		const xOf = (el: Element | null) => Number(el?.getAttribute('x'))
+		const [tag, name] = [...row.querySelectorAll(':scope > text')]
+		expect(xOf(tag)).toBeLessThan(xOf(row.querySelector('svg')))
+		expect(xOf(row.querySelector('svg'))).toBeLessThan(xOf(name))
 		fireEvent.click(container.querySelector('[data-entity=Orders]')!)
 		await waitFor(() => expect(container.querySelector('[data-entity=Customers]')).toBeTruthy())
 		fireEvent.doubleClick(container.querySelector('[data-entity=Customers]')!)
@@ -252,6 +258,17 @@ describe('DomainDiagram', () => {
 		fireEvent.click(container.querySelector('.lw-diagram-svg [data-entity=Orders]')!)
 		fireEvent.click(screen.getByRole('button', { name: 'Close' }))
 		expect(screen.queryByRole('complementary')).toBeNull()
+	})
+
+	test('a filter no entity matches says so (not "drawing" forever)', async () => {
+		const { container } = render(<DomainDiagram api={new DomainApi()} schema="northwind/v1" layout={rowLayout} entities={['Customers', 'Orders', 'Products']} />)
+		await waitFor(() => expect(container.querySelectorAll('.lw-diagram-svg .lw-entity').length).toBe(3))
+		fireEvent.click(screen.getByRole('button', { name: 'Filter' }))
+		const form = screen.getByRole('dialog', { name: 'Filter' })
+		fireEvent.change(within(form).getByLabelText('Filter entities'), { target: { value: 'nothing-like-this' } })
+		fireEvent.click(within(form).getByRole('button', { name: 'Apply' }))
+		await waitFor(() => expect(container.querySelector('.lw-diagram-status')?.textContent).toBe('no entity with that name'))
+		expect(container.querySelectorAll('.lw-diagram-svg .lw-entity').length).toBe(0)
 	})
 
 	test('the bar: filter and options as icons with their tooltips; the filter applies with Apply and marks its icon', async () => {
