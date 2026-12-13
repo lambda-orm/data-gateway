@@ -22,6 +22,11 @@
 - `@AttributeOverride` on an entity class for the fields of its mapped superclass; `@OrderBy("DESC")` of a
   collection of basic values, and a path of an embedded value in any case (`zipcode.zip` of `getZipCode`);
   `@OrderColumn` of a relation by its column (and JPA's default, `employees_ORDER`) on a mapping.
+- The parameters of a query have the type of what they are compared with (`getParameterType()`); `setParameter` with
+  a value of another kind and `getParameter(…, type)` of another type are `IllegalArgumentException` (the literals
+  of Criteria are converted, as Hibernate does). Criteria: a tuple or an array inside a selection, two items with
+  one alias, `get` on a path of a basic value (`IllegalStateException`); `correlate` of a join gives a join of the
+  subquery, not the one of the enclosing query.
 - The checks of JPA on the entity manager: `find`/`getReference` with an id of another class, `detach` of what is not
   an entity and `persist` of a class that extends an entity without being one are `IllegalArgumentException`; a new
   entity with its id in a relation without cascade PERSIST fails the flush (its row is looked for in the database,

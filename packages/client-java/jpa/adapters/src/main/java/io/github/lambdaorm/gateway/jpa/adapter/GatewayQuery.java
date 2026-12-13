@@ -360,17 +360,39 @@ public class GatewayQuery<X> implements TypedQuery<X> {
 		return name;
 	}
 
+	/**
+	 * A value of a query of Criteria (a literal it writes as a parameter): as given, converted to the type of what it
+	 * is compared with when the query runs (Hibernate converts a literal too)
+	 *
+	 * @param name its parameter
+	 * @param value the value
+	 */
+	public void literal(String name, Object value) {
+		open();
+		values.put(key(name), value);
+	}
+
 	@Override
 	public TypedQuery<X> setParameter(String name, Object value) {
 		open();
-		values.put(key(name), value);
+		String key = key(name);
+		if (plan != null && !plan.accepts(key, value)) {
+			throw new IllegalArgumentException("the parameter " + key + " is a " + plan.parameterType(key).getName() + ", not a "
+				+ value.getClass().getName() + ": " + text);
+		}
+		values.put(key, value);
 		return this;
 	}
 
 	@Override
 	public TypedQuery<X> setParameter(int position, Object value) {
 		open();
-		values.put(key(String.valueOf(position)), value);
+		String key = key(String.valueOf(position));
+		if (plan != null && !plan.accepts(key, value)) {
+			throw new IllegalArgumentException("the parameter " + key + " is a " + plan.parameterType(key).getName() + ", not a "
+				+ value.getClass().getName() + ": " + text);
+		}
+		values.put(key, value);
 		return this;
 	}
 
@@ -434,9 +456,20 @@ public class GatewayQuery<X> implements TypedQuery<X> {
 		}
 	}
 
-	private static Param<Object> param(String name) {
+	@SuppressWarnings("unchecked")
+	private Param<Object> param(String name) {
 		boolean positional = !name.isEmpty() && name.chars().allMatch(Character::isDigit);
-		return positional ? new Param<>(null, Integer.valueOf(name), Object.class) : new Param<>(name, null, Object.class);
+		// its type, the one of what the query compares it with
+		Class<Object> type = (Class<Object>) (plan == null ? Object.class : plan.parameterType(name));
+		return positional ? new Param<>(null, Integer.valueOf(name), type) : new Param<>(name, null, type);
+	}
+
+	/** A parameter asked for with a type: the type of the query, when it has one, is of that type */
+	private <T> void typed(String name, Class<T> type) {
+		Class<?> known = plan == null ? Object.class : plan.parameterType(name);
+		if (known != Object.class && type != null && !io.github.lambdaorm.gateway.jpa.core.domain.Values.boxed(type).isAssignableFrom(known)) {
+			throw new IllegalArgumentException("the parameter " + name + " is a " + known.getName() + ", not a " + type.getName() + ": " + text);
+		}
 	}
 
 	@Override
@@ -457,7 +490,7 @@ public class GatewayQuery<X> implements TypedQuery<X> {
 	@SuppressWarnings("unchecked")
 	public <T> Parameter<T> getParameter(String name, Class<T> type) {
 		open();
-		key(name);
+		typed(key(name), type);
 		return new Param<>(name, null, type);
 	}
 
@@ -470,7 +503,7 @@ public class GatewayQuery<X> implements TypedQuery<X> {
 	@Override
 	public <T> Parameter<T> getParameter(int position, Class<T> type) {
 		open();
-		key(String.valueOf(position));
+		typed(key(String.valueOf(position)), type);
 		return new Param<>(null, position, type);
 	}
 

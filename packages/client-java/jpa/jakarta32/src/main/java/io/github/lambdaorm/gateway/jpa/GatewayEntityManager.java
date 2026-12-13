@@ -567,7 +567,7 @@ public final class GatewayEntityManager implements EntityManager {
 
 	/** A query of Criteria with the values it has as parameters */
 	private static <X> TypedQuery<X> values(GatewayQuery<X> query, QueryNode.Written written) {
-		written.values().forEach(query::setParameter);
+		written.values().forEach(query::literal);
 		return query;
 	}
 

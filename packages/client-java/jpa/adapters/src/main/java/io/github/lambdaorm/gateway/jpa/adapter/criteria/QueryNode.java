@@ -79,8 +79,18 @@ public class QueryNode<T> implements CriteriaQuery<T> {
 
 	@Override
 	public CriteriaQuery<T> select(Selection<? extends T> selection) {
+		if (selection != null && selection.isCompoundSelection()) aliases(selection.getCompoundSelectionItems());
 		this.selection = selection;
 		return this;
+	}
+
+	/** The items of a selection have different aliases */
+	private static void aliases(List<Selection<?>> items) {
+		java.util.Set<String> seen = new java.util.HashSet<>();
+		for (Selection<?> item : items) {
+			String alias = item.getAlias();
+			if (alias != null && !seen.add(alias)) throw new IllegalArgumentException("two items of the selection have the alias " + alias);
+		}
 	}
 
 	@Override
@@ -92,6 +102,7 @@ public class QueryNode<T> implements CriteriaQuery<T> {
 	@Override
 	@SuppressWarnings({ "unchecked", "rawtypes" })
 	public CriteriaQuery<T> multiselect(List<Selection<?>> selections) {
+		aliases(selections);
 		if (selections.size() == 1 && resultType != Object[].class && resultType != jakarta.persistence.Tuple.class) {
 			this.selection = (Selection<? extends T>) selections.get(0);
 		} else {
