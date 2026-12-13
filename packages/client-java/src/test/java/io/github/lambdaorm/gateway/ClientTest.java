@@ -76,6 +76,17 @@ class ClientTest {
 		assertEquals("prod", target.stage);
 	}
 
+	@Test
+	void aUserAndItsPasswordAreBasic() {
+		Target target = Target.parse("http://gw/n", noEnv().basic("ana", "sécret").build());
+		assertEquals("Basic YW5hOnPDqWNyZXQ=", target.headers.get("Authorization"));
+		Map<String, String> env = Map.of("DATA_GATEWAY_USER", "bob", "DATA_GATEWAY_PASSWORD", "p");
+		assertEquals("Basic Ym9iOnA=", Target.parse("http://gw/n", GatewayOptions.builder().env(env::get).build()).headers.get("Authorization"));
+		// a token goes before them
+		assertEquals("Bearer t", Target.parse("http://gw/n", GatewayOptions.builder().env(env::get).token("t").build()).headers.get("Authorization"));
+		assertThrows(GatewayException.class, () -> Target.parse("http://gw/n", noEnv().basic("a:b", "p").build()));
+	}
+
 	@ParameterizedTest
 	@CsvSource({ "400,, INVALID", "415,, INVALID", "422,, INVALID", "401,, UNAUTHORIZED", "403,, FORBIDDEN", "404,, NOT_FOUND", "409, 23505, UNIQUE",
 		"409, ER_DUP_ENTRY, UNIQUE", "409, 23503, FOREIGN_KEY", "409, 547, FOREIGN_KEY", "409,, CONFLICT", "504,, TIMEOUT", "413,, TOO_LARGE",

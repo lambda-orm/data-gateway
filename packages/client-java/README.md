@@ -49,6 +49,7 @@ credential goes in the options, or in the environment:
 | — | `DATA_GATEWAY_URL` | the connection string when `connect` gets `null` |
 | `.apiKey(key)` | `DATA_GATEWAY_API_KEY` | sent as `X-Api-Key` (or the header of `.apiKeyHeader`) |
 | `.token(token)` | `DATA_GATEWAY_TOKEN` | sent as `Authorization: Bearer <token>` |
+| `.basic(user, password)` | `DATA_GATEWAY_USER`, `DATA_GATEWAY_PASSWORD` | a user of the gateway and its password, sent as `Authorization: Basic`; a token goes before them |
 | `.tokenSupplier(() -> …)` | | the token asked for on every request (and on opening a WebSocket): one of an identity provider, refreshed |
 | `.header(name, value)` | | any other header |
 | `.timeout(duration)` | | how long each operation can take (default 30 s) |
