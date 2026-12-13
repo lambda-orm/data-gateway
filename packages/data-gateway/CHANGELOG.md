@@ -6,6 +6,9 @@ All notable changes to this project will be documented in this file.
 
 ### Unreleased
 
+- `build -l java` writes the metamodel of each entity (`QProduct.java`: its properties as expressions of their type,
+  its relations as methods) for the typed queries of the Java client (`repository.query(QProduct::new)`); not with
+  `jpa`.
 - The MCP of management: `POST {basePath}/admin/mcp` on the `management` port (with the session of `/sessions`), each
   endpoint of `/admin` a tool with the same permissions (`admin_workspaces`, `admin_schema_get`, `admin_commands`,
   `admin_command_preview`, `admin_build`, `admin_structure`, `admin_validate`, …). The tools that write

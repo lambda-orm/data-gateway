@@ -11,7 +11,7 @@ What the roadmap asks of the clients, what is there (2026-12-13), and the phases
 | api / generate code for the languages | `gateway build -l node\|go\|csharp\|java\|kotlin` (+ `--jpa`), `dgw build` | rust, python; the metamodel the typed query builders need |
 | nodejs: lambdas or text, all of what @lambdaorm/lib did | client-node: queries as text or as a lambda (`queryText`), plan, metadata, model, parameters, constraints, scripts, streams, named queries, subscriptions, stages, files, repositories | (R1 done: `transaction(async tx => …)` and `basic`) |
 | java / JPA provider | `client-java/jpa`: TCK 1984/2130, the Spring lab (`lab/spring-jpa`) | release (Maven Central) |
-| java, csharp, go / queryBuilder | `Repository<T>` and `Query<T>` whose clauses are text (`filter("p => p.price > min")`) | a typed builder: no text, completion of the IDE |
+| java, csharp, go / queryBuilder | `Repository<T>` and `Query<T>` whose clauses are text (`filter("p => p.price > min")`); Java: typed queries `repository.query(QProduct::new)` with the metamodels of `build -l java` (R4) | the typed builder of C# and Go |
 | java, csharp, go / management | `AdminClient` (Java, C#), `admin` (Go): login, workspaces, schema, variables, commands, jobs, build, structure | (done; the MCP of management below) |
 | rust / queryBuilder, management | client-rust: execute, script, streams, metadata, schema, stages, transactions, `Repository<T>` and `Query<T>`, `admin::AdminClient` (R3) | the typed query builder (R4) |
 | python / queryBuilder (like SQLAlchemy, with the functions of λORM), management | nothing | the whole client: transports, conformance suite, repositories, builder, admin, PyPI |
@@ -34,6 +34,11 @@ What the roadmap asks of the clients, what is there (2026-12-13), and the phases
     Rust: macros or the fluent form; Python: operators like SQLAlchemy (`Products.price > min`, `select(Products)
     .where(…)`).
   - Java first (with a lab), then C#, Go, Rust; the metamodel by `gateway build -l <lang>`.
+  - Java (done): `io.github.lambdaorm.gateway.query` (`Expr`, `Condition`, `NumberExpr`, `StringExpr`, `DateExpr`,
+    `EntityPath`, `ListPath`, `Projection`, `Many`, `Fn`, `Var`) and `TypedQuery`; `build -l java` writes
+    `Q<Entity>.java` (not with `jpa`: JPA has its own metamodel). Values go to the data as variables (`_v1`…), never
+    into the text. Lab `labs/java/06-typed-query` (data-gateway-labs branch `feature/typed-queries`), run with the
+    gateway built from this branch and lambdaorm-rust `feature/client-metamodels`.
 - **R5. Python client**: `packages/client-python` (REST, WebSocket, MCP; the conformance suite; `Repository`, the
   builder of R4, `AdminClient`), on PyPI; its code by `gateway build -l python`.
 - **R6. Code generation**: `-l rust`, `-l python`, and the metamodels of R4 for each language.
