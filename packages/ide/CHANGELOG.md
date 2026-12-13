@@ -7,6 +7,8 @@
 - **The properties of an entity, in the boxes of the diagrams and in the explorer**: PK / FK, the icon of their type, then their name
 - A filter of a diagram that no entity matches says so (it was "Drawing the model…" forever)
 - The columns of the query wizard have an icon of their own (they had the one of a string)
+- A source whose variable is not in the .env but that Test connects (the gateway has it from its environment, as in a
+  container) is not a warning
 
 ### 1.14.0 (2026-12-13)
 
