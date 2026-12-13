@@ -149,7 +149,6 @@ public final class Session {
 		return data;
 	}
 
-	/** The include of the relations EAGER of an entity, and theirs, without going back to an entity of the path */
 	/**
 	 * @param type an entity
 	 * @param has the entities of the view
@@ -449,17 +448,6 @@ public final class Session {
 	}
 
 	/**
-	 * Runs a SELECT of JPQL with relations read with its entities besides those of the plan (an entity graph).
-	 *
-	 * @param plan the plan
-	 * @param parameters the values of its parameters
-	 * @param first the first result
-	 * @param max the most results, or -1
-	 * @param in its stage and view, or null
-	 * @param fetch the relations to read with the entities too
-	 * @return what it gives
-	 */
-	/**
 	 * Locks the rows the next select reads, in the interactive transaction of the gateway (opened here in AUTO; P6).
 	 *
 	 * @param write PESSIMISTIC_WRITE, else PESSIMISTIC_READ
@@ -476,6 +464,17 @@ public final class Session {
 		nextLock = ".lock('" + (write ? "write" : "read") + "'" + (nowait ? ", 'nowait'" : "") + ")";
 	}
 
+	/**
+	 * Runs a SELECT of JPQL with relations read with its entities besides those of the plan (an entity graph).
+	 *
+	 * @param plan the plan
+	 * @param parameters the values of its parameters
+	 * @param first the first result
+	 * @param max the most results, or -1
+	 * @param in its stage and view, or null
+	 * @param fetch the relations to read with the entities too
+	 * @return what it gives
+	 */
 	public List<Object> select(QueryPlan plan, Map<String, Object> parameters, int first, int max, Scope in, Set<Relation> fetch) {
 		check();
 		String lock = nextLock;
@@ -808,7 +807,6 @@ public final class Session {
 		return true;
 	}
 
-	/** The items of a collection: in the one not read (the application may have it), or in a new one */
 	/**
 	 * A Map by a column of keys of its own ({@code @MapKeyColumn}): its entities by the key each one has in its row (the
 	 * class of the child has no field of it)
@@ -828,6 +826,7 @@ public final class Session {
 		}
 	}
 
+	/** The items of a collection: in the one not read (the application may have it), or in a new one */
 	private static void setCollection(Relation r, Object entity, List<Object> items) {
 		if (r.get(entity) instanceof Lazy l && !l.initialized()) {
 			l.fill(items);
@@ -1809,7 +1808,6 @@ public final class Session {
 		return x.equals(y);
 	}
 
-	/** The insert, update or delete of an entity */
 	/**
 	 * The writes of an entity: one; for a {@code JOINED} class, one per entity of its hierarchy (the root first, the
 	 * child entities with its key; deleted the other way; updated only those that changed).
