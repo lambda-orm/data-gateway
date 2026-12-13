@@ -1,0 +1,10 @@
+# Hibernate with JDBC (Spring Boot's defaults): the same Postgres, its database shop_hibernate, the tables from the
+# annotations
+spring:
+  datasource:
+    url: jdbc:postgresql://127.0.0.1:${POSTGRES_PORT:55462}/shop_hibernate
+    username: ${POSTGRES_USER}
+    password: ${POSTGRES_PASSWORD}
+  jpa:
+    hibernate:
+      ddl-auto: create-drop

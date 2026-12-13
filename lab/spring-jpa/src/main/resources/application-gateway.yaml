@@ -1,0 +1,10 @@
+# the provider of the Data Gateway: the gateway of compose.yaml, the schema shop
+spring:
+  lambdaorm:
+    gateway:
+      url: ${DATA_GATEWAY_URL:http://127.0.0.1:19591}/shop
+      api-key: ${SHOP_API_KEY}
+      properties:
+        # script (the default: the writes in one script at the commit) or interactive (a transaction of the gateway
+        # from begin: an IDENTITY id is there after persist, as on JDBC)
+        "[lambdaorm.gateway.transactions]": ${LAB_TRANSACTIONS:script}
