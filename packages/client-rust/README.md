@@ -109,6 +109,42 @@ countries.update(&country, &[]).await?;
 | `list(data)`, `execute(".filter(…)", data)` | every entity; a query given after the name of the entity |
 | `query()` → `filter`, `include`, `having`, `map`, `sort`, `page` | a query by its clauses (texts of λORM); `text()` is the query; it runs with `execute`, `list`, `first`, `delete_all`, `update_all(set, data)`, `insert`, `bulk_insert` |
 
+## Typed queries
+
+`repository.typed(QProduct::new)` builds a query with the metamodel of the entity, checked by the compiler (module
+`typed`). It writes the same text of λORM as `query()`, and every value it meets goes to the data of the query as a
+variable, never into the text:
+
+```rust
+use lambdaorm_gateway::typed::{count, Many, Projection};
+
+let rows = products
+    .typed(QProduct::new)
+    .filter(|p| p.price.gt(min_price) & p.category().name.eq("Beverages"))
+    .include(|p| p.category())
+    .sort(|p| Many::of([p.category().name.asc(), p.price.desc()]))
+    .page(1, 20)
+    .list()
+    .await?;
+// Products.filter(p => p.price > _v1 && p.category.name == _v2).include(p => p.category)…
+
+let totals: Vec<Row> = products
+    .typed(QProduct::new)
+    .having(|_| count().gt(5))
+    .map(|p| Projection::of("category", &p.category().name).and("products", count()))
+    .execute_as(())
+    .await?;
+```
+
+The expressions are the ones of λORM only: `eq`, `ne`, `gt`, `ge`, `lt`, `le`, `&`, `|`, `!`, `in_`, `between`,
+`is_null`, `like`, `starts_with`, `includes`, the functions of texts, numbers and dates, `+ - * /` on numbers, and
+the aggregates. `var("name")` is a variable of the data given to `execute(data)`. A relation to many takes its own
+clauses in an include: `|p| p.details().filter(|d| d.quantity.ge(10)).include(|d| d.product())`.
+
+The metamodel of an entity is a struct with an `Entity`, its properties (`Number`, `Text`, `Date`, `Condition`,
+`Value`) and its relations as methods, and `impl Path` (the docs of the module `typed` have one); `gateway build -l
+rust` will write them.
+
 ## Management
 
 `lambdaorm_gateway::admin::AdminClient` is the client of the `management` port, as the admin clients of Go, C#,

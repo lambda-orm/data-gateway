@@ -46,6 +46,7 @@ mod repository;
 mod stream;
 mod transaction;
 mod transport;
+pub mod typed;
 
 pub use client::{
     events, is_approval_pending, Approval, ApprovalPending, Client, DescribedEntities, DomainSearch, Event, FileOperations, FileProperty,

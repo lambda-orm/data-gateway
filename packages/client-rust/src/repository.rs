@@ -58,7 +58,7 @@ impl<T: Serialize + DeserializeOwned> Repository<T> {
         &self.client
     }
 
-    fn query_options(&self) -> Option<QueryOptions> {
+    pub(crate) fn query_options(&self) -> Option<QueryOptions> {
         if self.options.stage.is_none() && self.options.view.is_none() {
             return None;
         }
@@ -73,6 +73,11 @@ impl<T: Serialize + DeserializeOwned> Repository<T> {
     /// A query of the entity built by its clauses: `filter`, `include`, `having`, `map`, `sort`, `page`
     pub fn query(&self) -> Query<T> {
         Query { repository: self.clone(), clauses: Vec::new() }
+    }
+
+    /// A query of the entity built with its metamodel, checked by the compiler: `products.typed(QProduct::new)`
+    pub fn typed<M>(&self, meta: fn(&str) -> M) -> crate::typed::TypedQuery<T, M> {
+        crate::typed::TypedQuery::new(self.clone(), meta)
     }
 
     fn with(&self, include: &[&str]) -> Query<T> {
