@@ -1,5 +1,23 @@
 # @lambdaorm/data-gateway-client-node
 
+## 0.8.0
+
+### Minor Changes
+
+- a16a62d: `user` and `password` (options of `connect`, or `DATA_GATEWAY_USER` and `DATA_GATEWAY_PASSWORD`): a user of the gateway
+  and its password, sent as `Authorization: Basic`. The interactive transactions of the gateway (≥ 9.6), as
+  `orm.transaction` of @lambdaorm/lib: `transaction(async tx => …)` commits when the work ends and rolls back when it
+  throws; `begin()` gives the `Transaction` (`execute`, `executeScript`, `commit`, `rollback`). Over http(s), ws(s) and MCP.
+  `whoami()`, `queries()` and `schema.typings()` over WebSocket and MCP too (the gateway ≥ 9.6).
+- fae76cc: `traceparent` (an option of `connect`): the context of the trace (W3C) of each request, a function asked on every
+  request in the context of the caller; over HTTP (REST, MCP) in the header `traceparent` (and the handshake of a
+  WebSocket), over a WebSocket (JSON-RPC, MCP) in the `params._meta.traceparent` of each message, a copy of the params.
+  When it gives none or throws, nothing is sent: a trace never fails a request. The gateway (≥ 9.6) continues it.
+- edab718: `GatewayError.category`, `entity` and `action`: what kind of failure of the database it is, the same for every dialect
+  (`unique`, `foreign_key`, `not_null`, `check`, `lock_timeout`, `deadlock`, `serialization`, `query_timeout`), and the
+  entity and action of the sentence that failed (gateway ≥ 9.6). The code `unique` / `foreign_key` comes from the category
+  when there is one; the codes of the database are the fallback.
+
 ## 0.7.0
 
 ### Minor Changes
