@@ -13,7 +13,7 @@ What the roadmap asks of the clients, what is there (2026-12-13), and the phases
 | java / JPA provider | `client-java/jpa`: TCK 1984/2130, the Spring lab (`lab/spring-jpa`) | release (Maven Central) |
 | java, csharp, go / queryBuilder | `Repository<T>` and `Query<T>` whose clauses are text (`filter("p => p.price > min")`); typed queries with the metamodels of `build -l java\|csharp\|go` (R4): `repository.query(QProduct::new)`, `repository.Query(p => new QProduct(p))`, `gateway.Typed(repository, NewQProduct)` | (done) |
 | java, csharp, go / management | `AdminClient` (Java, C#), `admin` (Go): login, workspaces, schema, variables, commands, jobs, build, structure | (done; the MCP of management below) |
-| rust / queryBuilder, management | client-rust: execute, script, streams, metadata, schema, stages, transactions, `Repository<T>` and `Query<T>`, `admin::AdminClient` (R3) | the typed query builder (R4) |
+| rust / queryBuilder, management | client-rust: execute, script, streams, metadata, schema, stages, transactions, `Repository<T>` and `Query<T>`, `admin::AdminClient` (R3), typed queries `repository.typed(QProduct::new)` (R4) | the metamodels by `-l rust` (R6) |
 | python / queryBuilder (like SQLAlchemy, with the functions of λORM), management | nothing | the whole client: transports, conformance suite, repositories, builder, admin, PyPI |
 | mcp / every endpoint a tool | data: `orm_*` (execute, script, call, plan, metadata, model, parameters, constraints), `transaction_*`, `queries_list`, `query_<name>`, `schema_*` (with typings), `stage_*`, `gateway_whoami`, `gateway_ping`, `gateway_version`, `gateway_health` (R2); the clients reach them | (done: the MCP of management at `/admin/mcp`, its writes behind `mcp.adminWrites`); the admin clients don't reach it |
 
@@ -47,6 +47,9 @@ What the roadmap asks of the clients, what is there (2026-12-13), and the phases
     `Entity`, `List[E]`, `Projection`) and `gateway.Typed(repository, NewQProduct)` (Go has no type parameters on
     methods); metamodels are structs, properties as fields and relations as methods; `build -l go` writes
     `metamodel.go`. Lab `labs/go/06-typed-query`.
+  - Rust (done, the builder): the module `typed` (`&`, `|`, `!`, `+ - * /`; the comparisons are methods: Rust's
+    `>` answers a bool) and `repository.typed(QProduct::new)`; its metamodels (a struct with an `Entity`, `impl Path`)
+    come with `-l rust` (R6), and its lab after that.
 - **R5. Python client**: `packages/client-python` (REST, WebSocket, MCP; the conformance suite; `Repository`, the
   builder of R4, `AdminClient`), on PyPI; its code by `gateway build -l python`.
 - **R6. Code generation**: `-l rust`, `-l python`, and the metamodels of R4 for each language.
