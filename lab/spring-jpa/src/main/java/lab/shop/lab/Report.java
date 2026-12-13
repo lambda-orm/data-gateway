@@ -23,7 +23,7 @@ public final class Report {
 	public static void main(String[] args) throws Exception {
 		ObjectMapper json = new ObjectMapper();
 		Map<String, JsonNode> runs = new LinkedHashMap<>();
-		for (String provider : List.of("gateway", "gateway-interactive", "hibernate")) {
+		for (String provider : List.of("gateway", "gateway-script", "gateway-interactive", "hibernate")) {
 			File f = new File("results/" + provider + ".json");
 			if (f.exists()) runs.put(provider, json.readTree(f));
 		}

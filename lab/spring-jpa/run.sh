@@ -2,12 +2,13 @@
 # The Spring lab (README.md): the shop on the provider of the Data Gateway and on Hibernate, against the same Postgres.
 #  1. the schema of λORM generated from the entities (SchemaGeneration of the provider: JPA first) in workspace/
 #  2. Postgres and the gateway (compose.yaml; the image from DATA_GATEWAY_IMAGE)
-#  3. the shop on the gateway (the push of the schema first), its transactions as scripts and interactive, then on
-#     Hibernate (create-drop of its tables)
-#  4. the report of both: results/RESULT_<time>.md
+#  3. the shop on the gateway (the push of the schema first), its transactions auto (the default), scripts and
+#     interactive; then on Hibernate (create-drop of its tables)
+#  4. the report of the runs: results/RESULT_<time>.md
 # Maven in Docker on the network of the host, with the repository of packages/client-java/scripts/mvn.sh (where npm test
 # of client-java installs the provider). The environment is removed at the end (KEEP=1 keeps it).
-#   lab/spring-jpa/run.sh [gateway|gateway-interactive|hibernate|report …]   (by default: gateway gateway-interactive hibernate report)
+#   lab/spring-jpa/run.sh [gateway|gateway-script|gateway-interactive|hibernate|report …]
+#     (by default: gateway gateway-script gateway-interactive hibernate report)
 #   DATA_GATEWAY_IMAGE=<image>   (by default flaviorita/data-gateway:latest)
 set -euo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -16,7 +17,7 @@ cache="${XDG_CACHE_HOME:-$HOME/.cache}/lambdaorm-data-gateway/maven"
 mkdir -p "$cache" "$here/results"
 provider="$(sed -n 's#^  <version>\(.*\)</version>#\1#p' "$root/packages/client-java/jpa/pom.xml" | head -1)"
 steps=("$@")
-[ ${#steps[@]} -eq 0 ] && steps=(gateway gateway-interactive hibernate report)
+[ ${#steps[@]} -eq 0 ] && steps=(gateway gateway-script gateway-interactive hibernate report)
 cd "$here"
 set -a
 . "$here/.env"
@@ -60,8 +61,10 @@ code=0
 for step in "${steps[@]}"; do
 	case "$step" in
 	gateway) mvn -Pgateway clean compile exec:java -Dlab.provider=gateway || code=1 ;;
+	# script: its failures are what it doesn't give (an IDENTITY id at the save), not of the exit code
+	gateway-script) LAB_TRANSACTIONS=script mvn -Pgateway clean compile exec:java -Dlab.provider=gateway -Dlab.run="$step" || true ;;
 	gateway-interactive)
-		LAB_TRANSACTIONS=interactive mvn -Pgateway clean compile exec:java -Dlab.provider=gateway -Dlab.run=gateway-interactive || code=1 ;;
+		LAB_TRANSACTIONS=interactive mvn -Pgateway clean compile exec:java -Dlab.provider=gateway -Dlab.run="$step" || code=1 ;;
 	hibernate) mvn -P!gateway,hibernate clean compile exec:java -Dlab.provider=hibernate || code=1 ;;
 	report) mvn -P!gateway,hibernate compile exec:java -Dexec.mainClass=lab.shop.lab.Report ;;
 	*) echo "unknown step: $step" >&2; exit 2 ;;

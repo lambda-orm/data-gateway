@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **`lambdaorm.gateway.transactions` is `auto` by default** (it was `script`), and `auto` also opens the interactive
+  transaction at a `persist` of an entity whose id the source generates (`IDENTITY`): its id is there after the
+  `persist`, as on JDBC (`save(order).getId()` of Spring Data in a transaction). A transaction that persists none
+  stays one script at the commit. On a gateway without interactive transactions (disabled, older than 9.6, a
+  credential without the action `transaction`), `auto` is `script`, with a warning. `script` keeps the writes of a
+  commit in one round trip.
 - Found by the Spring lab (`lab/spring-jpa`): the inserts of a commit that take ids generated in it (the rows of a
   collection of values, the children of new parents) go in one `bulkInsert`, their ids taken in a loop of the script
   (its text no longer grows with the rows: `saveAll` of 500 products with tags was longer than `scripts.maxLength`).

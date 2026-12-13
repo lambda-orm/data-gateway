@@ -206,8 +206,11 @@ class SessionTest {
 
 	final Memory gateway = new Memory();
 
+	/** A session whose transactions are scripts (the writes of a commit in one script) */
 	Session session() {
-		return SessionFactory.create(gateway, METADATA, List.of(Country.class, State.class, Order.class, Detail.class), Scope.none()).open();
+		SessionFactory factory = SessionFactory.create(gateway, METADATA, List.of(Country.class, State.class, Order.class, Detail.class), Scope.none());
+		factory.transactions(SessionFactory.TransactionMode.SCRIPT);
+		return factory.open();
 	}
 
 	@Test
@@ -245,6 +248,62 @@ class SessionTest {
 		assertEquals(List.of("begin", "script"), gateway.tx);
 		s.commit();
 		assertEquals(List.of("begin", "script", "commit"), gateway.tx);
+	}
+
+	@Test
+	void autoIsTheDefaultAndInsertsAnIdentityAtThePersist() {
+		SessionFactory factory = SessionFactory.create(gateway, METADATA, List.of(Country.class, State.class, Order.class, Detail.class), Scope.none());
+		assertEquals(SessionFactory.TransactionMode.AUTO, factory.transactions());
+		Session s = factory.open();
+		gateway.answers.add("[{\"id\":42}]");
+		s.begin();
+		Order o = new Order();
+		o.customer = "Ana";
+		s.persist(o);
+		// the id after persist, as on JDBC (Spring Data: save(order).getId() in a transaction)
+		assertEquals(42L, o.id);
+		assertEquals(List.of("begin", "script"), gateway.tx);
+		s.commit();
+		assertEquals(List.of("begin", "script", "commit"), gateway.tx);
+		// an entity with its id: no interactive transaction, one script at the commit
+		gateway.tx.clear();
+		gateway.answers.add("[{\"iso3\":\"URY\"}]");
+		s.begin();
+		Country c = new Country();
+		c.iso3 = "URY";
+		s.persist(c);
+		s.commit();
+		assertEquals(List.of(), gateway.tx);
+	}
+
+	@Test
+	void autoOnAGatewayWithoutInteractiveTransactionsIsScript() {
+		Gateway none = new Gateway() {
+			@Override
+			public List<io.github.lambdaorm.gateway.jpa.core.domain.DomainEntity> entities() {
+				return gateway.entities();
+			}
+
+			@Override
+			public com.fasterxml.jackson.databind.JsonNode query(String query, Map<String, ?> data, Scope scope) {
+				return gateway.query(query, data, scope);
+			}
+
+			@Override
+			public com.fasterxml.jackson.databind.JsonNode script(String script, com.fasterxml.jackson.databind.node.ObjectNode data, Scope scope, Integer timeout) {
+				return gateway.script(script, data, scope, timeout);
+			}
+		};
+		SessionFactory factory = SessionFactory.create(none, METADATA, List.of(Country.class, State.class, Order.class, Detail.class), Scope.none());
+		Session s = factory.open();
+		s.begin();
+		Order o = new Order();
+		s.persist(o);
+		assertEquals(null, o.id);
+		assertEquals(SessionFactory.TransactionMode.SCRIPT, factory.transactions());
+		gateway.answers.add("[{\"id\":7}]");
+		s.commit();
+		assertEquals(7L, o.id);
 	}
 
 	@Test

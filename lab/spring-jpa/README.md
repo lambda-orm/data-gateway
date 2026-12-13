@@ -16,7 +16,7 @@ and what the TCK doesn't see: Spring's integration, the translation of errors, t
 ## Run it
 
 ```bash
-lab/spring-jpa/run.sh                                         # gateway, gateway-interactive, hibernate, report
+lab/spring-jpa/run.sh                                         # gateway (auto), gateway-script, gateway-interactive, hibernate, report
 DATA_GATEWAY_IMAGE=flaviorita/data-gateway:<tag> lab/spring-jpa/run.sh gateway report
 KEEP=1 lab/spring-jpa/run.sh                                  # keeps Postgres and the gateway up
 ```
@@ -24,8 +24,9 @@ KEEP=1 lab/spring-jpa/run.sh                                  # keeps Postgres a
 It needs Docker, and the provider installed in the repository of `packages/client-java/scripts/mvn.sh` (`npm test` of
 `client-java`, or `scripts/mvn.sh -f jpa/pom.xml install`). Maven runs in Docker. Postgres listens on 127.0.0.1:55462,
 the gateway on 19591 (data) and 19592 (administration). The size of the lab is in
-`src/main/resources/application.yaml` (`lab.*`). The runs: `gateway` (the transactions of the provider as scripts, its
-default), `gateway-interactive` (`lambdaorm.gateway.transactions=interactive`, by `LAB_TRANSACTIONS`) and `hibernate`.
+`src/main/resources/application.yaml` (`lab.*`). The runs: `gateway` (`lambdaorm.gateway.transactions` of the provider by
+default, `auto`), `gateway-script` and `gateway-interactive` (by `LAB_TRANSACTIONS`) and `hibernate`; the exit code is
+1 when a check of a run other than `gateway-script` fails (that one shows what `script` doesn't give).
 The results: `results/<run>.json` and the report `results/RESULT_<time>.md`.
 
 ## The application
@@ -52,32 +53,32 @@ The results: `results/<run>.json` and the report `results/RESULT_<time>.md`.
 
 ## Findings (2026-12-13: gateway 9.6 `g16`, provider 0.1.0, Hibernate 6.6.53, 2000 products, 500 customers)
 
-| | gateway (script) | gateway (interactive) | Hibernate |
-| --- | --- | --- | --- |
-| checks | 36 ok, 8 FAIL, 2 GAP | 45 ok, 1 GAP | 46 ok |
-| seed: 2000 products with tags | 0.44 s | 5.1 s | 0.81 s |
-| 8 threads × 25 orders on 5 products | — | 513 orders/s, 101 retries | 635 orders/s, 90 retries |
-| GET a page of a search | 8.3 ms | 8.0 ms | 6.9 ms |
-| GET an order with its lines | 4.9 ms | 5.6 ms | 3.3 ms |
-| POST an order | 9.6 ms | 8.7 ms | 5.9 ms |
+| | gateway (auto, the default) | gateway (script) | gateway (interactive) | Hibernate |
+| --- | --- | --- | --- | --- |
+| checks | 45 ok, 1 GAP | 36 ok, 8 FAIL, 2 GAP | 45 ok, 1 GAP | 46 ok |
+| seed: 2000 products with tags | 5.1 s | 0.39 s | 5.4 s | 0.91 s |
+| 8 threads × 25 orders on 5 products | 404 orders/s | — | 474 orders/s | 575 orders/s |
+| GET a page of a search | 7.9 ms | 7.2 ms | 18.3 ms | 7.5 ms |
+| GET an order with its lines | 4.7 ms | 5.5 ms | 6.0 ms | 3.5 ms |
+| POST an order | 10.5 ms | 10.3 ms | 10.7 ms | 6.0 ms |
 
 - **Spring Data on another provider validates `@Query` with the grammar of JPQL**, not with the one of HQL: it
   rejects at startup (`BadJpqlGrammarException`, the context doesn't start) what Hibernate takes: a parameter named
   `:min` (a function of JPQL), `ORDER BY sum(…)` (order by an alias of the `SELECT`), an alias on `JOIN FETCH` (an
   `@EntityGraph` instead). One query of HQL in an application is enough to stop it.
-- **With its transactions as scripts (the default), an `IDENTITY` id is there at the commit**, not at the `save`:
-  `return orders.save(order).getId()` inside `@Transactional` gives null (the 8 FAIL of the run `gateway` come from
-  it: the order placed has no id to read, cancel or show). An application that uses the id in its transaction needs
-  `lambdaorm.gateway.transactions=interactive` (or ids it assigns: `UUID`, a sequence of its own). In exchange, the
-  script writes a `saveAll` in one round trip (0.44 s against 0.81 s of Hibernate).
+- **`auto` (the default of the provider) is what a Spring application expects**: a transaction is a script until it
+  needs an interactive one; a `persist` of an `IDENTITY` entity is one (its id is there after the `save`, as on JDBC).
+  With `script`, `return orders.save(order).getId()` inside `@Transactional` gives null (the 8 FAIL of that run: the
+  order placed has no id to read, cancel or show); it is for applications that assign their ids (`UUID`) or don't
+  read them in the transaction, and writes a `saveAll` in one round trip (0.39 s against 0.91 s of Hibernate).
 - **Interactive transactions**: one per thread of the application at once, so `transactions.maxPerCredential` of the
   gateway (5 by default) must be at least its threads (`data-gateway.config.yaml`: 32); each `persist` of an
-  `IDENTITY` entity is a round trip (the seed: 5.1 s against 0.81 s of Hibernate on JDBC). `PESSIMISTIC_WRITE` works
-  in them.
+  `IDENTITY` entity is a round trip (the seed: 5.1 s against 0.91 s of Hibernate on JDBC). `PESSIMISTIC_WRITE` works
+  in them. A gateway without them (`transactions.enabled: false`) makes `auto` a `script`, with a warning.
 - **The provider fixed by the lab** (CHANGELOG of `client-java/jpa`): the script of a `saveAll` with element
   collections (longer than `scripts.maxLength`), a `JOIN` of an embedded value and of a collection of values, the
   stale copy of a `merge`, the translation of a duplicated key (`DuplicateKeyException`) and of the other constraints
-  (`DataIntegrityViolationException`), a check per flush of the detached entities (343 s → 5 s).
+  (`DataIntegrityViolationException`), a check per flush of the detached entities (343 s → 5 s), `auto` by default.
 - **The gap that stays**: a native query of SQL (the gateway runs no SQL; a native query is of λORM).
-- Times: the reads are 1.1–1.7× those of Hibernate on JDBC (the HTTP of the gateway, the translation of each query);
-  the concurrency of versions works the same (no stock lost nor oversold).
+- Times: the reads are about those of Hibernate to 1.4× (the HTTP of the gateway, the translation of each query), the
+  writes 1.7×; the concurrency of versions works the same (no stock lost nor oversold).

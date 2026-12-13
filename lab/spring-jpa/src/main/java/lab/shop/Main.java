@@ -8,7 +8,7 @@ import org.springframework.context.ConfigurableApplicationContext;
  * The lab: the shop on the provider of -Dlab.provider (gateway, the default, or hibernate; its Spring profile), its
  * scenarios run against it (LabRunner), their results in results/&lt;run&gt;.json (-Dlab.run, by default the
  * provider). On the gateway, the database is brought to the schema first (push); its transactions are those of
- * LAB_TRANSACTIONS (script, the default of the provider, or interactive).
+ * LAB_TRANSACTIONS (auto, the default of the provider, script or interactive).
  */
 public final class Main {
 	private Main() {

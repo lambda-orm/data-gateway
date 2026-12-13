@@ -5,6 +5,6 @@ spring:
       url: ${DATA_GATEWAY_URL:http://127.0.0.1:19591}/shop
       api-key: ${SHOP_API_KEY}
       properties:
-        # script (the default: the writes in one script at the commit) or interactive (a transaction of the gateway
-        # from begin: an IDENTITY id is there after persist, as on JDBC)
-        "[lambdaorm.gateway.transactions]": ${LAB_TRANSACTIONS:script}
+        # auto (the default of the provider: a script until it needs an interactive transaction, as at a persist of an
+        # IDENTITY entity), script (the writes in one script at the commit) or interactive (from begin)
+        "[lambdaorm.gateway.transactions]": ${LAB_TRANSACTIONS:auto}

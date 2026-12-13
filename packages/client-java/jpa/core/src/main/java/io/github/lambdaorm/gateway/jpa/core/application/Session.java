@@ -1050,9 +1050,9 @@ public final class Session {
 		} finally {
 			persisting--;
 		}
-		// INTERACTIVE: an id the source generates is there after persist, as with Hibernate (an insert now, P13)
+		// INTERACTIVE and AUTO: an id the source generates is there after persist, as with Hibernate (an insert now, P13)
 		if (persisting == 0 && active && !writing && m.state == State.NEW && type.identity()
-			&& factory.transactions() == SessionFactory.TransactionMode.INTERACTIVE) {
+			&& factory.transactions() != SessionFactory.TransactionMode.SCRIPT) {
 			flush();
 		}
 	}
@@ -1233,7 +1233,17 @@ public final class Session {
 		prepare();
 		if (factory.transactions() == SessionFactory.TransactionMode.SCRIPT) return;
 		// INTERACTIVE, AUTO: written now, in the interactive transaction (opened here in AUTO); a failure marks it
-		if (tx == null) tx = gateway.begin(scope);
+		if (tx == null) {
+			try {
+				tx = gateway.begin(scope);
+			} catch (PersistenceError e) {
+				// AUTO on a gateway without them: the transactions are scripts from now on
+				boolean none = e.kind() == Kind.UNSUPPORTED || e.kind() == Kind.GATEWAY && (e.status() == 403 || e.status() == 404);
+				if (factory.transactions() != SessionFactory.TransactionMode.AUTO || !none) throw e;
+				factory.interactiveUnavailable(e.getMessage());
+				return;
+			}
+		}
 		writing = true;
 		try {
 			write();
