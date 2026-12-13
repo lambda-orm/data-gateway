@@ -46,8 +46,8 @@ export const tablesOf = (mapping: MappingInfo): DomainInfo => {
 			primaryKey: [...(e.primaryKey ?? [])],
 			properties: (e.properties ?? []).map(p => ({
 				name: p.name,
-				// where the diagram says the type of a property: its column
-				type: p.mapping || p.name,
+				// what its row says instead of the icon of its type: its column
+				note: p.mapping || p.name,
 				...(p.required ? { required: true } : {}),
 				...(p.autoIncrement ? { autoIncrement: true } : {})
 			})),

@@ -1,5 +1,15 @@
 # Changelog
 
+### Unreleased
+
+- **The bar of the diagrams, as icons**: Save and Entities are icons with their tooltips; the filters of entities and
+  of properties are in the form of a **Filter** icon, applied by its **Apply** (the icon is marked while one is
+  applied); **show** and the names of the relations are in the form of an **Options** icon (`@lambdaorm/ui`).
+- **The fields of each box**: a box selected in a saved diagram opens a panel on its right to choose the fields it
+  shows; Save keeps that choice with the diagram, by entity (the diagrams saved before show every field).
+- **The type of a field as an icon**: the boxes of the diagrams show an icon of the kind of each type (text, number,
+  boolean, date, json, enum, key), the whole type (`string(80)`) as its tooltip, instead of the type with its length.
+
 ### 1.13.2 (2026-12-10)
 
 - **A reload keeps the administration**: after a reload the IDE read the permissions of the session from the whoami of a
