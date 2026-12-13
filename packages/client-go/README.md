@@ -112,6 +112,36 @@ to many takes its own clauses in an include: `p.Details().Filter(func(d domain.Q
 
 `dgw build -l go` (gateway ≥ 9.6) writes the metamodels next to the model: `metamodel.go`.
 
+## Management (package `admin`)
+
+`github.com/lambda-orm/data-gateway/packages/client-go/admin` is the client of the `management` port of the gateway:
+its sessions and its administration (`/admin`), the API dgw uses.
+
+```go
+c, _ := admin.New("https://admin.example.com")
+_, err := c.Login(ctx, admin.Basic("modeler", password), admin.ClientInfo{App: "my-tool"})
+file, err := c.ReadSchema(ctx, "iot/v1")
+```
+
+By default it goes over REST. `admin.WithTransport(admin.MCP)` sends it through the MCP of management
+(`POST {basePath}/admin/mcp`, stateless: no `initialize` first) with the same session: each method with a tool calls
+it and answers the same type as over REST.
+
+| Method | Over MCP |
+| --- | --- |
+| `Me` | `admin_me` |
+| `Workspaces`, `CreateWorkspace`, `RemoveWorkspace` | `admin_workspaces`, `admin_workspace_create`¹, `admin_workspace_remove`¹ |
+| `ReadSchema`, `WriteSchema`, `PatchSchema`, `References`, `Validate` | `admin_schema_get`, `admin_schema_put`¹, `admin_schema_patch`¹, `admin_references`, `admin_validate` |
+| `Variables`, `SetVariables` | `admin_variables`, `admin_variables_set`¹ |
+| `Commands`, `Preview`, `Run`, `Jobs`, `Job`, `WaitJob`, `Command` | `admin_commands`, `admin_command_preview`, `admin_command_run`¹, `admin_jobs`, `admin_job` |
+| `Build` | `admin_build` (with `Write`¹); the text of the files only with `Content`, as over REST |
+| `Structure` | `admin_structure` |
+| `Login`, `Logout`, `Current`, `Sessions`, `Revoke`, `RevokeCredential`, `Do` | REST always (`POST /sessions` opens the session) |
+| `Tools(ctx)`, `CallTool(ctx, name, args)` | `tools/list`, `tools/call` of any tool, on either transport |
+
+¹ A tool that writes: the gateway has it only with `mcp.adminWrites: true` (off by default); without it the method
+answers the code `forbidden`, its message naming `mcp.adminWrites`. A method with no tool answers `unsupported`.
+
 ## Errors
 
 Every operation that fails returns an `*gateway.Error`. Its `Code` is the same on the five transports:

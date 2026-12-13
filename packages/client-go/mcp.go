@@ -85,33 +85,44 @@ func (m *mcpBase) rpcError(e *rpcError) error {
 	if e.Code == closedCode && closedMessage.MatchString(e.Message) {
 		return transportError(m.target.transport, e.Message, nil)
 	}
+	return RPCError(m.target.transport, e.Code, e.Message)
+}
+
+// RPCError is the *Error of a JSON-RPC error of an MCP server of the gateway (a schema's, or the one of management):
+// not authenticated (-32001) is CodeUnauthorized, any other (an unknown tool, invalid arguments) CodeInvalid.
+func RPCError(transport Transport, code int, message string) *Error {
 	status := 400
-	if e.Code == -32001 {
+	if code == -32001 {
 		status = 401
 	}
-	return gatewayError(m.target.transport, answer{status: status, name: "McpError", message: e.Message})
+	return gatewayError(transport, answer{status: status, name: "McpError", message: message})
 }
 
 // toolResult is the JSON of the text, or the error of an isError result with the name, status and code of its
 // structuredContent
 func (m *mcpBase) toolResult(raw json.RawMessage) (json.RawMessage, error) {
+	return toolResult(m.target.transport, raw, m.target.truncatedRows)
+}
+
+// ToolResult is the value of the result of a tools/call of an MCP server of the gateway (a schema's, or the one of
+// management): the JSON of its text ("null" without one), or the *Error of an isError result, with the name, status,
+// code and details of its structuredContent.
+func ToolResult(transport Transport, result json.RawMessage) (json.RawMessage, error) {
+	return toolResult(transport, result, true)
+}
+
+func toolResult(transport Transport, raw json.RawMessage, truncatedRows bool) (json.RawMessage, error) {
 	var result struct {
 		Content []struct {
 			Type string  `json:"type"`
 			Text *string `json:"text"`
 		} `json:"content"`
-		StructuredContent *struct {
-			Error       string       `json:"error"`
-			Status      int          `json:"status"`
-			Code        any          `json:"code"`
-			Message     string       `json:"message"`
-			Suggestions []Suggestion `json:"suggestions"`
-			Fault
-		} `json:"structuredContent"`
-		IsError bool `json:"isError"`
+		// read only for an error: the structuredContent of a success is any value (a job with its status as text)
+		StructuredContent json.RawMessage `json:"structuredContent"`
+		IsError           bool            `json:"isError"`
 	}
 	if err := json.Unmarshal(raw, &result); err != nil {
-		return nil, transportError(m.target.transport, "the answer of tools/call is not a result of a tool", err)
+		return nil, transportError(transport, "the answer of tools/call is not a result of a tool", err)
 	}
 	var text *string
 	for _, c := range result.Content {
@@ -128,7 +139,17 @@ func (m *mcpBase) toolResult(raw json.RawMessage) (json.RawMessage, error) {
 				a.name = (*text)[:i]
 			}
 		}
-		if s := result.StructuredContent; s != nil {
+		var details json.RawMessage
+		var s *struct {
+			Error       string          `json:"error"`
+			Status      int             `json:"status"`
+			Code        any             `json:"code"`
+			Message     string          `json:"message"`
+			Suggestions []Suggestion    `json:"suggestions"`
+			Details     json.RawMessage `json:"details"`
+			Fault
+		}
+		if len(result.StructuredContent) > 0 && json.Unmarshal(result.StructuredContent, &s) == nil && s != nil {
 			a.status, a.dbCode, a.suggestions, a.fault = s.Status, s.Code, s.Suggestions, s.Fault
 			if s.Error != "" {
 				a.name = s.Error
@@ -136,17 +157,22 @@ func (m *mcpBase) toolResult(raw json.RawMessage) (json.RawMessage, error) {
 			if s.Message != "" {
 				a.message = s.Message
 			}
+			details = s.Details
 		}
-		return nil, gatewayError(m.target.transport, a)
+		e := gatewayError(transport, a)
+		if len(details) > 0 && string(details) != "null" {
+			e.Details = details
+		}
+		return nil, e
 	}
 	if text == nil || *text == "" {
 		return json.RawMessage("null"), nil
 	}
 	value := json.RawMessage(*text)
 	if !json.Valid(value) {
-		return nil, transportError(m.target.transport, "the text of the result of the tool is not JSON", nil)
+		return nil, transportError(transport, "the text of the result of the tool is not JSON", nil)
 	}
-	if !m.target.truncatedRows {
+	if !truncatedRows {
 		var cut struct {
 			Truncated bool              `json:"truncated"`
 			Rows      []json.RawMessage `json:"rows"`
@@ -159,7 +185,7 @@ func (m *mcpBase) toolResult(raw json.RawMessage) (json.RawMessage, error) {
 			if hint == "" {
 				hint = "ask for less with page()"
 			}
-			return nil, &Error{Code: CodeTruncated, Message: fmt.Sprintf("%v of %v rows (mcp.maxRows of the gateway): %s", cut.Returned, cut.Total, hint), Transport: m.target.transport}
+			return nil, &Error{Code: CodeTruncated, Message: fmt.Sprintf("%v of %v rows (mcp.maxRows of the gateway): %s", cut.Returned, cut.Total, hint), Transport: transport}
 		}
 	}
 	return value, nil

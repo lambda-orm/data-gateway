@@ -45,8 +45,15 @@ type Built struct {
 // Build generates the code of the domain of a schema (the action sourceCode.write)
 func (c *Client) Build(ctx context.Context, schema string, request BuildRequest) (*Built, error) {
 	var built Built
-	if err := c.do(ctx, "build", http.MethodPost, workspace(schema)+"/build", request, nil, &built); err != nil {
+	if err := c.send(ctx, "build", route{method: http.MethodPost, path: workspace(schema) + "/build", body: request,
+		tool: "admin_build", args: argsOf(request, map[string]any{"schema": schema})}, &built); err != nil {
 		return nil, err
+	}
+	if !request.Content {
+		// the tool always answers the text of each file: REST only when asked for
+		for i := range built.Files {
+			built.Files[i].Content = ""
+		}
 	}
 	return &built, nil
 }
@@ -54,12 +61,19 @@ func (c *Client) Build(ctx context.Context, schema string, request BuildRequest)
 // Structure is what λORM reads of the databases of a source (empty: every source of the stage) in a stage (empty:
 // the first one): tables, columns, keys, relations (the action infrastructure.read)
 func (c *Client) Structure(ctx context.Context, schema, source, stage string) (json.RawMessage, error) {
-	route := workspace(schema) + "/structure"
+	path := workspace(schema) + "/structure"
 	if source != "" {
-		route = workspace(schema) + "/sources/" + url.PathEscape(source) + "/structure"
+		path = workspace(schema) + "/sources/" + url.PathEscape(source) + "/structure"
 	}
 	if stage != "" {
-		route += "?stage=" + url.QueryEscape(stage)
+		path += "?stage=" + url.QueryEscape(stage)
 	}
-	return c.raw(ctx, "structure", http.MethodGet, route, nil)
+	args := map[string]any{"schema": schema}
+	if source != "" {
+		args["source"] = source
+	}
+	if stage != "" {
+		args["stage"] = stage
+	}
+	return c.raw(ctx, "structure", route{method: http.MethodGet, path: path, tool: "admin_structure", args: args})
 }

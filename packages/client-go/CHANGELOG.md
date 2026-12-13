@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+- `admin.WithTransport(admin.MCP)`: the administration through the MCP of management (`/admin/mcp`) instead of REST;
+  each method with a tool calls it (`Me` → `admin_me`, `ReadSchema` → `admin_schema_get`, …) and answers the same as
+  over REST. The sessions and `Do` stay on REST. A tool that writes without `mcp.adminWrites` in the gateway is the
+  code `forbidden`; a method without a tool, `unsupported`. `admin.Tools` and `admin.CallTool` list and call any tool
+  of that MCP, on either transport.
+- `gateway.ToolResult` and `gateway.RPCError`: the result of a tools/call and a JSON-RPC error of an MCP server of
+  the gateway, as the MCP transports read them.
+- MCP: the `Details` of an error come from its `structuredContent.details`; a result whose `structuredContent` has
+  fields of other types than those of an error (a `status` that is text) is no longer an error of the transport.
+
 ## 0.10.0 (2026-12-13)
 
 - Typed queries: `gateway.Typed(repository, NewQProduct)` with the metamodel of the entity (`dgw build -l go` writes
