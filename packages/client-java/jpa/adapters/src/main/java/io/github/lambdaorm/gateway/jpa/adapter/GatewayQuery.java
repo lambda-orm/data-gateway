@@ -209,6 +209,18 @@ public class GatewayQuery<X> implements TypedQuery<X> {
 		return null;
 	}
 
+	/** A value of java.time as the class of JDBC (or of java.util) asked, or null */
+	private static Object temporal(Object value, Class<?> type) {
+		if (value instanceof java.time.LocalDate d) {
+			if (type == java.sql.Date.class || type == java.util.Date.class) return java.sql.Date.valueOf(d);
+		} else if (value instanceof java.time.LocalTime t) {
+			if (type == java.sql.Time.class) return java.sql.Time.valueOf(t);
+		} else if (value instanceof java.time.LocalDateTime t) {
+			if (type == java.sql.Timestamp.class || type == java.util.Date.class) return java.sql.Timestamp.valueOf(t);
+		}
+		return null;
+	}
+
 	/** A row as the class asked: a Tuple, or what it is */
 	private Object shape(Object row) {
 		if (plan == null && row instanceof Map<?, ?> map) {
@@ -226,6 +238,9 @@ public class GatewayQuery<X> implements TypedQuery<X> {
 			Object converted = number(n, resultClass);
 			if (converted != null) return converted;
 		}
+		// a date or a time of java.time as the one of JDBC asked (CURRENT_DATE in Criteria: a java.sql.Date)
+		Object temporal = row == null || resultClass == null ? null : temporal(row, resultClass);
+		if (temporal != null) return temporal;
 		if (resultClass != null && resultClass != Object.class && resultClass != Object[].class && row != null && !resultClass.isInstance(row)
 			&& !(resultClass.isPrimitive())) {
 			throw new IllegalArgumentException("a result of the query is a " + row.getClass().getSimpleName() + ", not a " + resultClass.getSimpleName() + ": " + text);

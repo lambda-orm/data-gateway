@@ -118,6 +118,16 @@ class JpqlTest {
 		assertTrue(member.startsWith("exists(") && member.contains(" == a0)"), member);
 		String size = factory.plan("SELECT p FROM Products p WHERE SIZE(p.categories) > 1").filter();
 		assertTrue(size.contains(".map(s1 => count(1)) > l0"), size);
+		// an EXISTS of a join variable (a correlated join of Criteria, a FROM of its collection): its join
+		String join = factory.plan("SELECT DISTINCT p FROM Products p JOIN p.categories c WHERE c.name = 'x'").filter();
+		assertEquals(join, factory.plan("SELECT DISTINCT p FROM Products p JOIN p.categories c WHERE EXISTS "
+			+ "(SELECT c2 FROM Categories c2 WHERE c2 = c AND c2.name = 'x')").filter());
+		assertEquals(join, factory.plan("SELECT DISTINCT p FROM Products p WHERE EXISTS (SELECT x FROM p.categories x WHERE x.name = 'x')").filter());
+		assertEquals("(p.line.product == l0)",
+			factory.plan("SELECT s FROM Shipments s JOIN s.line l WHERE EXISTS (SELECT l2 FROM OrderLines l2 WHERE l2 = l AND l2.product = 'x')").filter());
+		// under NOT: a subquery
+		assertTrue(factory.plan("SELECT p FROM Products p JOIN p.categories c WHERE NOT EXISTS (SELECT c2 FROM Categories c2 WHERE c2 = c AND c2.name = 'x')")
+			.filter().startsWith("!(exists(Categories.filter("));
 	}
 
 	@Test

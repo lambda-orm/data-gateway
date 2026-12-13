@@ -22,6 +22,11 @@
 - `@AttributeOverride` on an entity class for the fields of its mapped superclass; `@OrderBy("DESC")` of a
   collection of basic values, and a path of an embedded value in any case (`zipcode.zip` of `getZipCode`);
   `@OrderColumn` of a relation by its column (and JPA's default, `employees_ORDER`) on a mapping.
+- JPQL: an `EXISTS` of the WHERE whose subquery stands for a join variable that goes through a list (a join
+  correlated by Criteria, `FROM o.lines l`) is that join, when the query is DISTINCT or the subquery joins nothing
+  else; Criteria: `isFalse` of a condition is its negation; a date or a time of a result as the class of JDBC asked
+  (`CURRENT_DATE` as a `java.sql.Date`); a number that doesn't fit the type of the other side of an arithmetic is
+  sent as it is.
 - The parameters of a query have the type of what they are compared with (`getParameterType()`); `setParameter` with
   a value of another kind and `getParameter(…, type)` of another type are `IllegalArgumentException` (the literals
   of Criteria are converted, as Hibernate does). Criteria: a tuple or an array inside a selection, two items with

@@ -65,6 +65,8 @@ final class JpqlPlanner {
 	/** the variables of the query: those of its subqueries too (they are written in the same text) */
 	private final List<Binding> bindings;
 	private final Set<String> parameters;
+	/** the query is SELECT DISTINCT: an EXISTS may be its join even when that join gives several rows (inlined) */
+	private boolean distinct;
 	/** the variable of the arrows of this query: p, and s1, s2… in its subqueries */
 	private final String var;
 	/** how many subqueries the whole query has, for the variables of their arrows */
@@ -625,6 +627,10 @@ final class JpqlPlanner {
 	/** The condition of WHERE: its paths of a LEFT JOIN, where it rejects nulls */
 	private String where(Expr e) {
 		if (e instanceof Jpql.And a) return "(" + where(a.left()) + " && " + where(a.right()) + ")";
+		if (e instanceof Jpql.Exists x) {
+			String inlined = inlined(x.query().select());
+			if (inlined != null) return inlined;
+		}
 		boolean strict = e instanceof Jpql.Compare || e instanceof Jpql.Between b && !b.not() || e instanceof Jpql.Like l && !l.not()
 			|| e instanceof Jpql.In in && !in.not();
 		rejectsNulls = strict;
@@ -632,6 +638,86 @@ final class JpqlPlanner {
 			return condition(e);
 		} finally {
 			rejectsNulls = false;
+		}
+	}
+
+	/**
+	 * An EXISTS of the WHERE (not under NOT nor OR) whose subquery stands for a join variable of this query (one that
+	 * goes through a list): its conditions on that variable, as those of a join of this query. λORM doesn't correlate a
+	 * subquery with a path through a list of the enclosing query; the same rows are those of the join.
+	 * <ul>
+	 * <li>{@code EXISTS (SELECT o FROM o.lines l WHERE l.quantity > 3)}: a JOIN o.lines l;</li>
+	 * <li>{@code EXISTS (SELECT o2 FROM Order o2 JOIN o2.lines l WHERE o2 = o AND …)} (a join correlated by Criteria): o2 is
+	 * o.</li>
+	 * </ul>
+	 *
+	 * @return the condition, or null when the subquery is not one of those
+	 */
+	private String inlined(Jpql.Select s) {
+		if (!s.groupBy().isEmpty() || s.having() != null || s.where() == null) return null;
+		List<Jpql.Join> joins = new ArrayList<>();
+		List<Expr> conditions = new ArrayList<>();
+		conjuncts(s.where(), conditions);
+		String alias = null;
+		Alias same = null;
+		if (s.from().entity().contains(".")) {
+			List<String> parts = List.of(s.from().entity().split("\\."));
+			Alias owner = aliases.get(parts.get(0));
+			Path collection = new Path(parts.get(0), parts.subList(1, parts.size()));
+			if (owner == null) return null;
+			if (owner.via() == null) {
+				// of the root: a subquery of λORM, but for a collection of links or of values (which it doesn't have)
+				Resolved r = resolve(collection);
+				if (r == null || r.relation() == null || r.relation().link() == null && r.relation().elements() == null) return null;
+			}
+			joins.add(new Jpql.Join(false, false, collection, s.from().variable()));
+		} else {
+			EntityType type = model.byName(s.from().entity());
+			for (Expr c : conditions) {
+				if (!(c instanceof Jpql.Compare cmp) || !cmp.op().equals("=") || !(cmp.left() instanceof Path l) || !(cmp.right() instanceof Path r)
+					|| !l.fields().isEmpty() || !r.fields().isEmpty()) {
+					continue;
+				}
+				String other = l.variable().equalsIgnoreCase(s.from().variable()) ? r.variable() : r.variable().equalsIgnoreCase(s.from().variable()) ? l.variable() : null;
+				Alias a = other == null ? null : aliases.get(other);
+				if (a != null && a.via() != null && a.type() == type) {
+					alias = s.from().variable();
+					same = a;
+					conditions.remove(c);
+					break;
+				}
+			}
+			if (same == null || conditions.isEmpty()) return null;
+		}
+		joins.addAll(s.joins());
+		// a join (of a collection) gives a row of each of its entities, an EXISTS one: the same rows only with DISTINCT
+		if (!distinct && !joins.isEmpty()) return null;
+		// its variables are new to this query
+		List<String> added = new ArrayList<>();
+		if (alias != null) added.add(alias);
+		for (Jpql.Join j : joins) {
+			if (j.variable() != null) added.add(j.variable());
+		}
+		for (String v : added) {
+			if (aliases.containsKey(v)) return null;
+		}
+		try {
+			if (same != null) aliases.put(alias, same);
+			joins(joins);
+			Expr rest = conditions.get(0);
+			for (int i = 1; i < conditions.size(); i++) rest = new Jpql.And(rest, conditions.get(i));
+			return where(rest);
+		} finally {
+			for (String v : added) aliases.remove(v);
+		}
+	}
+
+	private static void conjuncts(Expr e, List<Expr> out) {
+		if (e instanceof Jpql.And a) {
+			conjuncts(a.left(), out);
+			conjuncts(a.right(), out);
+		} else {
+			out.add(e);
 		}
 	}
 
@@ -987,6 +1073,7 @@ final class JpqlPlanner {
 	private QueryPlan select(Jpql.Select s) {
 		EntityType root = from(s.from());
 		joins(s.joins());
+		distinct = s.distinct();
 		String filter = s.where() == null ? null : where(s.where());
 		String inner = innerJoins(s.joins(), s.where());
 		if (inner != null) filter = filter == null ? inner : "(" + inner + " && " + filter + ")";
