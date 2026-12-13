@@ -1,5 +1,10 @@
 # Changelog
 
+### Unreleased
+
+- **A wizard tab of a session before opens**: a wizard tab restored from a session of IDE 1.13 failed with "Cannot read
+  properties of undefined (reading '<entity>')"; it opens now as the same query (`@lambdaorm/ui`).
+
 ### 1.14.0 (2026-12-13)
 
 - **The bar of the diagrams, as icons**: Save and Entities are icons with their tooltips; the filters of entities and

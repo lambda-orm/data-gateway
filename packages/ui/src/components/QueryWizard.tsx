@@ -4,7 +4,7 @@ import { DomainInfo, typeText } from '../domain/diagram'
 import { functionsOf, lambdaCompletions } from '../domain/lambdaCompletion'
 import { QUERYABLE_DECLARATIONS } from '../infrastructure/monaco/queryableDeclarations.generated'
 import {
-	emptyWizard, filterExample, isIncluded, isLabel, joinOf, outputsOf, pathOf, queryOf, tidy, variableOf, WizardEntity, wizardBoxesOf,
+	emptyWizard, wizardOf, filterExample, isIncluded, isLabel, joinOf, outputsOf, pathOf, queryOf, tidy, variableOf, WizardEntity, wizardBoxesOf,
 	WizardReading, WizardSort, WizardState, withAllFields, withEntity, withField, withoutTable
 } from '../domain/queryWizard'
 import { typeKind } from '../domain/typeKind'
@@ -49,7 +49,8 @@ export interface QueryWizardProps {
 export const QueryWizard: React.FC<QueryWizardProps> = ({ api, schema, domain, initial, start, reading, current, theme = 'light', locale, onClose, onAccept, layout, inline }) => {
 	const m = wizardMessagesOf(locale)
 	const names = useMemo(() => domain.entities.map(e => e.name).sort((a, b) => a.localeCompare(b)), [domain])
-	const [state, setState] = useState<WizardState>(() => reading?.state ?? initial ?? emptyWizard(start && names.includes(start) ? start : names[0] ?? ''))
+	// read through wizardOf: a state kept by an IDE before (a wizard tab of a restored session) has the shape before
+	const [state, setState] = useState<WizardState>(() => wizardOf(reading?.state) ?? wizardOf(initial) ?? emptyWizard(start && names.includes(start) ? start : names[0] ?? ''))
 	const [notice, setNotice] = useState<string>()
 	// what of the query of the tab the wizard can't show: told until the wizard starts from another entity
 	const [unread, setUnread] = useState<string[]>(() => reading?.unread ?? [])
