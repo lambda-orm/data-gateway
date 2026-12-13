@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- `admin::AdminClient::with_transport(AdminTransport::Mcp)`: the methods of the admin client over the tools of the MCP
+  of management (`POST {basePath}/admin/mcp`, the gateway ≥ 9.6), with the same answers as over REST; login, logout
+  and the sessions stay on REST, `send` is `unsupported`. The tools that write need `mcp.adminWrites` in the gateway:
+  without it they fail as `forbidden`. REST stays the default.
+- `AdminClient::tools()` and `call_tool(name, args)`: the tools of the MCP of management and the result of one, with
+  either transport.
+
 ## 0.7.0 (2026-12-13)
 
 - `Query::execute_as::<R>(data)` and `Repository::execute_as::<R>(query, data)`: the result of a query of a repository
