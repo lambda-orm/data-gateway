@@ -97,3 +97,35 @@ async fn the_queries_of_a_repository_are_text() {
     assert_eq!(bodies[3]["data"][0]["population"], 45);
     assert_eq!(countries.query().map("p => { name: p.name }").text(), "Countries.map(p => { name: p.name })");
 }
+
+#[derive(Debug, PartialEq, Deserialize)]
+struct Total {
+    region: String,
+    countries: i64,
+}
+
+#[tokio::test]
+async fn a_query_of_a_repository_reads_its_result_into_a_type_of_its_own() {
+    let rows = json!([{ "region": "Americas", "countries": 57 }, { "region": "Europe", "countries": 53 }]);
+    let (port, bodies) = fake(vec![rows.clone(), rows]).await;
+    let client = Client::connect(&format!("http://127.0.0.1:{port}/lab"), Options::new().api_key("k")).await.unwrap();
+    let countries = Repository::<Country>::new(&client, "Countries", RepositoryOptions::default());
+
+    let totals: Vec<Total> = countries
+        .query()
+        .having("p => count(p.iso3) > minimum")
+        .map("p => { region: p.region, countries: count(p.iso3) }")
+        .execute_as(json!({ "minimum": 50 }))
+        .await
+        .unwrap();
+    assert_eq!(totals[0], Total { region: "Americas".into(), countries: 57 });
+    let again: Vec<Total> = countries.execute_as(".map(p => { region: p.region, countries: count(p.iso3) })", json!({})).await.unwrap();
+    assert_eq!(again.len(), 2);
+
+    let bodies = bodies.lock().unwrap();
+    assert_eq!(
+        bodies[0]["query"],
+        "Countries.having(p => count(p.iso3) > minimum).map(p => { region: p.region, countries: count(p.iso3) })"
+    );
+    assert_eq!(bodies[0]["data"], json!({ "minimum": 50 }));
+}

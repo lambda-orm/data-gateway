@@ -74,7 +74,7 @@ dataclasses, enums, dates, decimals and UUIDs too. `options` is a `QueryOptions`
 
 | | |
 | --- | --- |
-| `execute(query, data, options)` | runs a query: its rows, or what an insert, update or delete answers |
+| `execute(query, data, options, factory=)` | runs a query: its rows, or what an insert, update or delete answers; `factory` makes a value of each row (`factory=Total.from_json`), as `execute_script`, `query`, a transaction and a repository (`execute`, `query().execute`, `run`) do |
 | `stream(query, data, options)` → `Stream` | a read in streaming (gateway ≥ 8.2, http(s) and ws(s)): iterate it for its batches (`options.batch_size` rows each) or `rows()` for its rows; `close()` (or leaving its `with`) before its end stops the read in the gateway |
 | `execute_script(script, data, options)` | a script of λORM in one transaction (the gateway needs `scripts.enabled`) |
 | `begin(stage=, view=)` → `Transaction`, `transaction(work)` | an interactive transaction of the gateway (≥ 9.6, `transactions.enabled` and the action `transaction`; over http(s), ws(s) and MCP): `tx.execute`, `tx.execute_script` see what it wrote; as a context manager it commits when its block ends and rolls back when it raises; `transaction(work)` does the same with a function and returns its value |

@@ -107,7 +107,7 @@ countries.update(&country, &[]).await?;
 | --- | --- |
 | `insert`, `bulk_insert`, `update`, `merge`, `upsert`, `delete`, `bulk_delete`, `bulk_merge` | the write of an entity (or several), with the relations of `include` |
 | `list(data)`, `execute(".filter(…)", data)` | every entity; a query given after the name of the entity |
-| `query()` → `filter`, `include`, `having`, `map`, `sort`, `page` | a query by its clauses (texts of λORM); `text()` is the query; it runs with `execute`, `list`, `first`, `delete_all`, `update_all(set, data)`, `insert`, `bulk_insert` |
+| `query()` → `filter`, `include`, `having`, `map`, `sort`, `page` | a query by its clauses (texts of λORM); `text()` is the query; it runs with `execute`, `execute_as::<R>` (its result into a type of its own: the rows of a `map`), `list`, `first`, `delete_all`, `update_all(set, data)`, `insert`, `bulk_insert` |
 
 ## Typed queries
 

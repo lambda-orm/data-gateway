@@ -70,6 +70,11 @@ impl<T: Serialize + DeserializeOwned> Repository<T> {
         self.client.execute(&format!("{}{query}", self.name), data, self.query_options().as_ref()).await
     }
 
+    /// Runs a query of the entity given after its name and reads its result into R (the rows of a `map`, a count…)
+    pub async fn execute_as<R: DeserializeOwned>(&self, query: &str, data: impl Serialize) -> Result<R> {
+        self.client.execute_as(&format!("{}{query}", self.name), data, self.query_options().as_ref()).await
+    }
+
     /// A query of the entity built by its clauses: `filter`, `include`, `having`, `map`, `sort`, `page`
     pub fn query(&self) -> Query<T> {
         Query { repository: self.clone(), clauses: Vec::new() }
@@ -215,6 +220,19 @@ impl<T: Serialize + DeserializeOwned> Query<T> {
     pub async fn execute(&self, data: impl Serialize) -> Result<Value> {
         let r = &self.repository;
         r.client.execute(&self.text(), data, r.query_options().as_ref()).await
+    }
+
+    /// Runs the query and reads its result into R: the rows of a `map` into a type of their own
+    ///
+    /// ```ignore
+    /// #[derive(Deserialize)]
+    /// struct Total { country: String, states: i64 }
+    /// let totals: Vec<Total> = states.query().having("p => count(p.id) > minimum")
+    ///     .map("p => { country: p.country.name, states: count(p.id) }").execute_as(json!({ "minimum": 30 })).await?;
+    /// ```
+    pub async fn execute_as<R: DeserializeOwned>(&self, data: impl Serialize) -> Result<R> {
+        let r = &self.repository;
+        r.client.execute_as(&self.text(), data, r.query_options().as_ref()).await
     }
 
     /// Runs the query and reads its rows into T

@@ -48,10 +48,12 @@ from .options import (  # noqa: E402
     TransactionOptions,
 )
 from .repository import Query, Repository  # noqa: E402
+from .results import Factory  # noqa: E402
 from .stream import Stream  # noqa: E402
 from .transaction import Transaction  # noqa: E402
 
 __all__ = [
+    "Factory",
     "__version__",
     "connect",
     "Client",
