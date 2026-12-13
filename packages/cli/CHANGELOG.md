@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.6.0 (2026-12-13)
 
 - `build -l python` (gateway ≥ 9.6): the code of the Python client.
 - `build -l rust` (gateway ≥ 9.6): the code of the Rust client, `model.rs` (the types and the metamodels of the typed
