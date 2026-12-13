@@ -44,8 +44,10 @@ describe('the files of a save and the first rows of a result', () => {
 
 	test('firstRows: the first of a larger list, with its total; a value not a list as it is', () => {
 		const rows = Array.from({ length: 2500 }, (_, id) => ({ id }))
-		const first = firstRows(rows)
-		expect(FIRST_ROWS).toBe(1000)
+		const first = firstRows(rows, 1000)
+		expect(FIRST_ROWS).toBe(20)
+		expect(firstRows(rows).shown).toHaveLength(20)
+		expect(firstRows(rows, Number.POSITIVE_INFINITY)).toEqual({ shown: rows, total: 2500, cut: false })
 		expect(first.cut).toBe(true)
 		expect(first.total).toBe(2500)
 		expect(first.shown).toHaveLength(1000)

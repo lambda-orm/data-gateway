@@ -736,3 +736,4 @@ button.lw-badge-link:hover { color: var(--lw-fg); border-color: var(--lw-accent)
 .lw-save-split { display: flex; flex-direction: column; gap: 8px; border: 1px solid var(--lw-border); border-radius: var(--lw-radius-sm); padding: 8px 10px; margin: 0; }
 .lw-save-dialog code { overflow-wrap: anywhere; }
 .lw-first-rows { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.lw-rows-to-show select { font-size: var(--lw-text-xs, 12px); padding: 1px 4px; }

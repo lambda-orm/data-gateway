@@ -4,15 +4,16 @@ import { format, Locale, messagesOf } from '../domain/i18n'
 import { formatValue } from '../domain/culture'
 import { cellText, columnsOf, formatBytes, isForbidden, isTable, QueryResult, toJson, toTsv, toYaml, formatDuration } from '../domain/results'
 import { CheckIcon, CopyIcon, FilePath } from './FilePath'
-import { FIRST_ROWS, firstRows } from '../domain/resultFiles'
+import { FIRST_ROWS, firstRows, ROWS_TO_SHOW } from '../domain/resultFiles'
 
 export type View = 'tree' | 'table' | 'json' | 'yaml'
 
 export interface ResultViewerProps {
 	result?: QueryResult
 	/**
-	 * The first rows every view (tree, table, JSON, YAML) shows of a larger result (FIRST_ROWS by default), with a banner
-	 * that says how many of how many and offers them all: the downloads (and onSaveAll) have every row
+	 * The first rows every view (tree, table, JSON, YAML) shows of a larger result to start (FIRST_ROWS by default), with
+	 * a banner that says how many of how many and offers them all: the downloads (and onSaveAll) have every row. A choice
+	 * of the views changes it (ROWS_TO_SHOW: 20 … 5000, all)
 	 */
 	maxRows?: number
 	/** "save to file(s)…" in the banner of a result larger than maxRows: runs the query again into files */
@@ -149,14 +150,19 @@ export const ResultViewer: React.FC<ResultViewerProps> = ({ result, maxRows = FI
 	const table = result?.ok && isTable(result.value)
 	const [chosen, setView] = useState<View>(initialView)
 	const view: View = chosen === 'table' && !table ? 'tree' : chosen
-	// the views show the first rows of a larger result (the rows of a stream grow in place: result changes with them)
-	const first = useMemo(() => firstRows(result?.ok ? result.value : undefined, maxRows), [result, maxRows])
+	// the views show the first rows of a larger result, as many as chosen (the rows of a stream grow in place: result
+	// changes with them)
+	const [limit, setLimit] = useState(maxRows)
+	useEffect(() => setLimit(maxRows), [maxRows])
+	const first = useMemo(() => firstRows(result?.ok ? result.value : undefined, limit), [result, limit])
 	// the text only when it is asked for, and not past maxTextBytes (the views of text would hang): of the first rows,
 	// or of the whole result when it has no more
 	const wholeTooLarge = !!result?.ok && !first.cut && result.bytes > maxTextBytes
 	const json = useMemo(() => result?.ok && view === 'json' && !wholeTooLarge && !result.streaming ? toJson(first.shown) : '', [result, first, view, wholeTooLarge])
 	const yaml = useMemo(() => result?.ok && view === 'yaml' && !wholeTooLarge && !result.streaming ? toYaml(first.shown) : '', [result, first, view, wholeTooLarge])
 	const tooLarge = wholeTooLarge || json.length > maxTextBytes || yaml.length > maxTextBytes
+	// the size of the text that would be shown: of the whole result, or of the rows chosen
+	const textBytes = wholeTooLarge ? (result?.bytes ?? 0) : Math.max(json.length, yaml.length)
 	if (!result) return <div className="lw-result lw-empty">{m.runToSee}</div>
 	const meta = (
 		<div className="lw-meta" role="status">
@@ -235,6 +241,17 @@ export const ResultViewer: React.FC<ResultViewerProps> = ({ result, maxRows = FI
 					<button key={v} role="tab" aria-selected={view === v} className={view === v ? 'lw-active' : ''} onClick={() => setView(v)}>{v === 'tree' ? m.viewTree : v === 'table' ? m.viewTable : v}</button>
 				))}
 				<span className="lw-spacer" />
+				{/* a list longer than the fewest rows: how many the views show */}
+				{Array.isArray(value) && value.length > ROWS_TO_SHOW[0] && (
+					<label className="lw-rows-to-show" title={m.rowsToShow}>
+						<select aria-label={m.rowsToShow} value={Number.isFinite(limit) ? String(limit) : 'all'}
+							onChange={e => setLimit(e.target.value === 'all' ? Number.POSITIVE_INFINITY : Number(e.target.value))}>
+							{[...new Set([...ROWS_TO_SHOW, limit])].sort((a, b) => a - b).map(n => (
+								<option key={n} value={Number.isFinite(n) ? String(n) : 'all'}>{Number.isFinite(n) ? count(n) : m.allRows}</option>
+							))}
+						</select>
+					</label>
+				)}
 				<button className="lw-icon" aria-label={copied ? m.copied : m.copy} title={copied ? m.copied : m.copy}
 					onClick={() => navigator.clipboard?.writeText(view === 'yaml' ? toYaml(value) : view === 'table' ? toTsv(value) : toJson(value)).then(() => setCopied(true), () => undefined)}>
 					{copied ? <CheckIcon /> : <CopyIcon />}
@@ -245,14 +262,14 @@ export const ResultViewer: React.FC<ResultViewerProps> = ({ result, maxRows = FI
 			{result.stopped === 'cut' && <div className="lw-notice">{format(m.cutAt, { n: result.rows ?? 0 })}</div>}
 			{cut && (
 				// every view shows the first rows: how many of how many, and how to have them all
-				<div className="lw-notice lw-first-rows" aria-label={format(m.showing, { shown: count(maxRows), total: count(total!) })}>
-					<strong>{format(m.showing, { shown: count(maxRows), total: count(total!) })}</strong>
+				<div className="lw-notice lw-first-rows" aria-label={format(m.showing, { shown: count(limit), total: count(total!) })}>
+					<strong>{format(m.showing, { shown: count(limit), total: count(total!) })}</strong>
 					<span className="lw-muted">{m.firstRowsHint}</span>
 					<ExportMenu label={m.downloadAll} formats={formats} onChoose={exportAll} />
 					{onSaveAll && !result.streaming && <button title={m.saveToFileHint} onClick={onSaveAll}>{m.saveAllToFiles}</button>}
 				</div>
 			)}
-			{tooLarge && (view === 'json' || view === 'yaml') && <div className="lw-notice">{format(m.tooLargeToShow, { size: formatBytes(result.bytes) })}</div>}
+			{tooLarge && (view === 'json' || view === 'yaml') && <div className="lw-notice">{format(m.tooLargeToShow, { size: formatBytes(textBytes) })}</div>}
 			<div className="lw-view">
 				{view === 'tree' && <Tree value={shown} culture={culture} more={n => format(m.showMore, { n })} />}
 				{view === 'table' && table && (shown as unknown[]).length > PLAIN_TABLE_ROWS && <VirtualTable rows={shown as Record<string, unknown>[]} count={(shown as unknown[]).length} culture={culture} />}
