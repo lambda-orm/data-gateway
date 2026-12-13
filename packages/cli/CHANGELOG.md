@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- `build -l rust` (gateway ≥ 9.6): the code of the Rust client, `model.rs` (the types and the metamodels of the typed
+  queries), a repository per entity and `mod.rs`.
 - `DATA_GATEWAY_USER` (or the `user` of the profile) and `DATA_GATEWAY_PASSWORD`: a user of the gateway and its
   password, sent as `Authorization: Basic` (the Go client's `WithBasic`); the password is read only from the
   environment, never from a profile.

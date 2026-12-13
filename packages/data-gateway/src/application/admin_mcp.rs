@@ -234,7 +234,7 @@ fn tools() -> Vec<AdminTool> {
             description: "The code of the domain of a schema for a language (its model and repositories), as dgw build: the files, with their text (content).",
             properties: json!({
                 "schema": schema_arg(),
-                "language": { "type": "string", "enum": ["node", "go", "csharp", "java", "kotlin"] },
+                "language": { "type": "string", "enum": ["node", "go", "csharp", "java", "kotlin", "rust"] },
                 "model": { "type": "boolean" },
                 "repositories": { "type": "boolean" },
                 "view": { "type": "string" },

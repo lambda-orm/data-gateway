@@ -11,6 +11,9 @@ All notable changes to this project will be documented in this file.
   `jpa`. `build -l csharp` writes `Metamodel.cs`, the metamodels of the C# client (`repository.Query(p => new
   QProduct(p))`), and `build -l go` writes `metamodel.go`, those of the Go client (`gateway.Typed(repository,
   NewQProduct)`).
+- `build -l rust`: the code of the Rust client, `model.rs` (a serde struct per entity and its metamodel for the typed
+  queries, the one of `lambdaorm build -l rust` on `lambdaorm_gateway::typed`), a `<entity>_repository.rs` per entity
+  on the `Repository` of the client, and `mod.rs`; the MCP of management (`admin_build`) takes it too.
 - The MCP of management: `POST {basePath}/admin/mcp` on the `management` port (with the session of `/sessions`), each
   endpoint of `/admin` a tool with the same permissions (`admin_workspaces`, `admin_schema_get`, `admin_commands`,
   `admin_command_preview`, `admin_build`, `admin_structure`, `admin_validate`, …). The tools that write

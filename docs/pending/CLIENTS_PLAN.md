@@ -8,7 +8,7 @@ What the roadmap asks of the clients, what is there (2026-12-13), and the phases
 | --- | --- | --- |
 | api / authentication: bearer, apikey, basic | gateway: `apikey`, `basic` (local users), `jwt` (bearer); the admin clients (Node, Go, C#, Java) take the three; dgw `login --user / --api-key-env / --token-env`; the six clients of data take `basic` (R1) | (R3 done: client-rust has its admin client) |
 | api / cli: login, logout, queries, scripts direct or from files | dgw: `login`, `logout`, `execute`, `query <name>`, `script`, `@file` and `-` for queries, scripts and data | (done; OIDC of dgw on hold by decision) |
-| api / generate code for the languages | `gateway build -l node\|go\|csharp\|java\|kotlin` (+ `--jpa`), `dgw build` | rust, python; the metamodel the typed query builders need |
+| api / generate code for the languages | `gateway build -l node\|go\|csharp\|java\|kotlin\|rust` (+ `--jpa`), `dgw build`, with the metamodels of the typed queries (R4, R6) | python |
 | nodejs: lambdas or text, all of what @lambdaorm/lib did | client-node: queries as text or as a lambda (`queryText`), plan, metadata, model, parameters, constraints, scripts, streams, named queries, subscriptions, stages, files, repositories | (R1 done: `transaction(async tx => …)` and `basic`) |
 | java / JPA provider | `client-java/jpa`: TCK 1984/2130, the Spring lab (`lab/spring-jpa`) | release (Maven Central) |
 | java, csharp, go / queryBuilder | `Repository<T>` and `Query<T>` whose clauses are text (`filter("p => p.price > min")`); typed queries with the metamodels of `build -l java\|csharp\|go` (R4): `repository.query(QProduct::new)`, `repository.Query(p => new QProduct(p))`, `gateway.Typed(repository, NewQProduct)` | (done) |
@@ -55,6 +55,10 @@ What the roadmap asks of the clients, what is there (2026-12-13), and the phases
 - **R5. Python client**: `packages/client-python` (REST, WebSocket, MCP; the conformance suite; `Repository`, the
   builder of R4, `AdminClient`), on PyPI; its code by `gateway build -l python`.
 - **R6. Code generation**: `-l rust`, `-l python`, and the metamodels of R4 for each language.
+  - Rust (done): `model.rs` (serde structs, all fields `Option`, relations to one boxed; the metamodels, named as the
+    entity, `<Name>Meta` when it is the name of its type), `<entity>_repository.rs` (a newtype on `Repository<T>` with
+    `Deref`, the user's once written) and `mod.rs` (rewritten). Checked against the conformance gateway: northwind's
+    code compiles (`Orders.details` → `OrdersDetails`) and its typed queries run.
 - **R7. Labs** (data-gateway-labs): every language; Java with JPA and with the query builder.
 
 ## Decisions to confirm
