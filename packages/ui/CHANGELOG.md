@@ -1,5 +1,38 @@
 # @lambdaorm/ui
 
+## 0.11.0
+
+### Minor Changes
+
+- ebfd968: The bar of a diagram of entities: its filters (entities and properties) in the form of a **Filter** icon, applied by
+  its **Apply** (a dot on the icon while one is applied); **show** and the names of the relations in the form of an
+  **Options** icon. A box selected in a saved diagram opens a panel on its right to choose the fields it shows, kept with
+  the diagram by entity (`SavedDiagram.hiddenFields`, `DomainDiagram` `hiddenFields`/`onHiddenFieldsChange`). Each row
+  of a box shows the icon of the kind of its type (`TypeIcon`, `typeKind`: string, number, boolean, date, json, enum,
+  key) with the whole type as its tooltip, instead of `string(80)`; the diagram of a mapping says the column as text.
+- f4640e7: **Save to file** opens a dialog: JSON Lines, gzip, and **split into several files** by rows per file or by MB per file
+  (before gzip). The files are named after the entity the query starts from and the date (`Orders_20261213-093005.jsonl`,
+  `Orders_20261213-093005_1.jsonl`, `_2`…: `rootEntityOf`, `saveBaseName`, `partFileName`, `splitLines`). Several files
+  go to a folder chosen once (`FileSinkPort.openFolder`, `FileFolder`; `BrowserFileSinks` with `showDirectoryPicker`, or
+  one download each without the File System Access API, so a browser that keeps each file in memory has no total limit);
+  `saveToFile(files, { gzip, split })`, a boolean is still gzip. **A large result shows its first rows**: the tree, the
+  table, JSON and YAML show the first `FIRST_ROWS` (1 000, `maxRows` of `ResultViewer`, `maxViewRows` of
+  `QueryWorkbench`) under a banner "First 1,000 rows of 25,340" with **download all** and **save to file(s)…**
+  (`onSaveAll`).
+- 4402ffc: The query wizard, table by table: a click on a box of its diagram opens the form of that table (the root or an include)
+  with its fields (all of them read at first, each one with a check and the label it has in the result), columns of its
+  own (a label and an expression), its filter and its order; the page only of the root. The boxes show only the fields
+  read (with their labels), the columns (the kind `expression` of `typeKind` and `TypeIcon`), and the filter, order and
+  page when they are set. The button **query** of the bar shows the query as it is written. A wizard kept before (one
+  filter and one order, of the root) opens as the same query.
+- 8ec5517: The connection of a source like DBeaver's (`ConnectionEditor`, in the form of a source of `SchemaForms`): a form by
+  dialect (host, port with the default of the dialect, database, user, password and the options each adapter of λORM
+  reads; the url of MongoDB built; the file of SQLite; the url, proto and service of Http and Grpc), a variable of the
+  `.env` (`${NAME}`, its value set from a form of its own) or its JSON as it is, with what the form doesn't know kept in
+  extra. A password written in the form is noticed, and the connection kept in a variable of the `.env` with one click.
+  **Test** asks the gateway to open it: the source as the schema serves it (`checkSources`) or the connection being
+  edited (`testConnection`, data-gateway ≥ 9.7), with its time or why it failed.
+
 ## 0.10.1
 
 ### Patch Changes
