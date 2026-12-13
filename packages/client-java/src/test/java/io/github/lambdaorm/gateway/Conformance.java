@@ -222,6 +222,7 @@ public final class Conformance {
 			case "ping" -> c.general().ping();
 			case "schemas" -> c.general().schemas();
 			case "typings" -> c.schema().typings();
+			case "whoami" -> c.whoami();
 			case "files" -> c.files().list();
 			case "fileUpload" -> c.files().upload(s(a, "entity"), s(a, "property"),
 				new Models.FileUploadRequest(s(a, "name"), s(a, "type"), a.path("size").asLong()));

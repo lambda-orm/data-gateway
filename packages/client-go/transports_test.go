@@ -210,8 +210,8 @@ func TestMCPHTTP(t *testing.T) {
 	if e := asError(t, err); e.Code != CodeForeignKey || e.Name != "ExecutionError" || e.Status != 409 || e.Transport != TransportMCPHTTP {
 		t.Errorf("%+v", e)
 	}
-	if _, err := c.Whoami(ctx); asError(t, err).Code != CodeUnsupported {
-		t.Errorf("whoami on MCP: %v", err)
+	if _, err := c.Files.List(ctx); asError(t, err).Code != CodeUnsupported {
+		t.Errorf("files on MCP: %v", err)
 	}
 	cut := connectTest(t, "mcp+"+server.URL+"/northwind", WithTruncatedRows())
 	if value, err := cut.Execute(ctx, "Products", nil, nil); err != nil || value.(map[string]any)["truncated"] != true {

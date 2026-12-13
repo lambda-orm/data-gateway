@@ -30,7 +30,7 @@ struct Begun {
 }
 
 /// An interactive transaction of the gateway (≥ 9.6, with `transactions.enabled` and the action `transaction`; over
-/// http(s) and ws(s)): its executes and scripts see what it wrote, until [`Transaction::commit`] or
+/// http(s), ws(s) and MCP): its executes and scripts see what it wrote, until [`Transaction::commit`] or
 /// [`Transaction::rollback`]. It holds a connection of the source in the gateway: end it ([`Client::transaction`]
 /// does).
 pub struct Transaction {

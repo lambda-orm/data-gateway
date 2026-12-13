@@ -216,6 +216,7 @@ var rpc = map[string]func(a args) rpcRoute{
 	"approval":        with("approvals.status", "id"),
 	"ping":            fixed("general.ping"),
 	"typings":         fixed("schema.typings"),
+	"whoami":          fixed("general.whoami"),
 	"schemas":         fixed("gateway.schemas"),
 	"files":           fixed("files.list"),
 	"fileUpload":      with("files.upload", "entity", "property", "name", "type", "size"),
@@ -232,11 +233,18 @@ var rpc = map[string]func(a args) rpcRoute{
 
 var mcp = map[string]func(a args) rpcRoute{
 	"execute": func(a args) rpcRoute {
-		return rpcRoute{"orm_execute", obj("query", a["query"], "data", dataOf(a), "options", a["options"])}
+		return rpcRoute{"orm_execute", obj("query", a["query"], "data", dataOf(a), "options", a["options"], "transaction", a["transaction"])}
 	},
 	"executeScript": func(a args) rpcRoute {
-		return rpcRoute{"orm_execute_script", obj("script", a["script"], "data", dataOf(a), "options", a["options"])}
+		return rpcRoute{"orm_execute_script", obj("script", a["script"], "data", dataOf(a), "options", a["options"], "transaction", a["transaction"])}
 	},
+	// the gateway ≥ 9.6: every operation of a schema is a tool
+	"transactionBegin":    with("transaction_begin", "stage", "view"),
+	"transactionCommit":   with("transaction_commit", "id"),
+	"transactionRollback": with("transaction_rollback", "id"),
+	"whoami":              fixed("gateway_whoami"),
+	"typings":             fixed("schema_typings"),
+	"queries":             fixed("queries_list"),
 	"executeQueued": func(a args) rpcRoute {
 		return rpcRoute{"orm_execute_queued", obj("topic", a["topic"], "query", a["query"], "data", dataOf(a), "chunk", a["chunk"], "options", a["options"])}
 	},
@@ -277,13 +285,10 @@ var mcp = map[string]func(a args) rpcRoute{
 
 // where an operation that a transport doesn't have can be found
 var where = map[string]string{
-	"whoami":          "use an http(s):// connection",
-	"queries":         "use an http(s):// or ws(s):// connection (on MCP they are the tools query_<name> of tools/list)",
 	"subscribeEntity": "use a ws(s):// connection (or the SSE of GET /subscribe)",
 	"subscribeQuery":  "use a ws(s):// connection (or the SSE of GET /subscribe)",
 	"unsubscribe":     "use a ws(s):// connection",
 	"on":              "use a ws(s):// connection",
-	"typings":         "use an http(s):// or ws(s):// connection",
 	"schemas":         "use an http(s):// or ws(s):// connection to the root of the gateway",
 	"files":           "use an http(s):// or ws(s):// connection",
 	"fileUpload":      "use an http(s):// or ws(s):// connection",

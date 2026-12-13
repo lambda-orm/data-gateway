@@ -229,6 +229,7 @@ internal static class Suite
         "ping" => await c.General.PingAsync(),
         "schemas" => await c.General.SchemasAsync(),
         "typings" => await c.Schema.TypingsAsync(),
+        "whoami" => await c.WhoamiAsync(),
         "files" => await c.Files.ListAsync(),
         "fileUpload" => await c.Files.UploadAsync(S(a, "entity"), S(a, "property"),
             new FileUploadRequest { Name = S(a, "name"), Type = S(a, "type"), Size = a["size"]?.GetValue<long>() ?? 0 }),

@@ -64,7 +64,7 @@ Every operation takes a `context.Context`. A `*Client` is safe for concurrent us
 | `Execute(ctx, query, data, *QueryOptions)`, `ExecuteInto[T](ctx, c, …)` | runs a query: its rows, or what an insert, update or delete answers |
 | `Stream(ctx, query, data, *QueryOptions)` | a read in streaming (gateway ≥ 8.2, http(s) and ws(s)): its rows a batch at a time (`Next`, `Batch`, `Decode`, `Err`, `Close`) as the gateway reads them, `QueryOptions.BatchSize` rows each; `Close` before its end stops the read in the gateway |
 | `ExecuteScript(ctx, script, data, *ScriptOptions)`, `ExecuteScriptInto[T]` | a script of λORM in one transaction (the gateway needs `scripts.enabled`) |
-| `Transaction(ctx, *TransactionOptions, func(tx *Transaction) error)`, `Begin` | an interactive transaction of the gateway (≥ 9.6, `transactions.enabled` and the action `transaction`; over http(s) and ws(s)): `tx.Execute`, `ExecuteInTx[T]`, `tx.ExecuteScript` see what it wrote; committed when the work returns nil, rolled back on an error or a panic |
+| `Transaction(ctx, *TransactionOptions, func(tx *Transaction) error)`, `Begin` | an interactive transaction of the gateway (≥ 9.6, `transactions.enabled` and the action `transaction`; over http(s), ws(s) and MCP): `tx.Execute`, `ExecuteInTx[T]`, `tx.ExecuteScript` see what it wrote; committed when the work returns nil, rolled back on an error or a panic |
 | `ExecuteQueued(ctx, query, topic, data, chunk, *QueryOptions)` | queues a query to run in the background |
 | `Plan(ctx, query, *QueryOptions)` | the sentences it would run, without running them |
 | `Metadata`, `Model`, `Parameters`, `Constraints` (`ctx, query`) | what the query reads, returns and needs |
@@ -74,7 +74,7 @@ Every operation takes a `context.Context`. A `*Client` is safe for concurrent us
 | `Schema.Search(ctx, text)`, `Schema.Describe(ctx, entities)` | a large schema as compact text |
 | `Stage.Exists`, `Stage.Export`, `Stage.Import` | the data of a stage |
 | `General.Version(ctx)`, `General.Health(ctx)` | the gateway |
-| `Whoami(ctx)` | the credential and its permissions (REST) |
+| `Whoami(ctx)` | the credential and its permissions (REST; WebSocket and MCP with a gateway ≥ 9.6) |
 | `Subscribe(ctx, SubscribeTarget{Entity: …} \| {Query: …, Data: …} \| {Name: …}, listener)` | the writes of an entity, or the result of a query when it changes (WebSocket) |
 | `On(event, listener)` | `queue.completed`, `queue.failed`, `schema.statusChanged` (WebSocket) |
 | `Close()` | closes the connection |
@@ -104,7 +104,7 @@ if errors.As(err, &e) {
 | `unique`, `foreign_key`, `conflict` | the database refused it: a unique key, a foreign key, another conflict |
 | `timeout`, `too_large`, `rate_limited`, `unavailable`, `internal` | the gateway couldn't do it (`timeout` also when `WithTimeout` or the `ctx` ran out: `errors.Is(err, context.DeadlineExceeded)`) |
 | `truncated` | MCP: the list was cut at `mcp.maxRows` |
-| `unsupported` | the operation is not on that transport (`On` and `Subscribe` outside WebSocket, `Whoami` outside REST) |
+| `unsupported` | the operation is not on that transport (`On` and `Subscribe` outside WebSocket, `Files` on MCP) |
 | `transport` | the connection failed |
 
 `Name` is the name the gateway gave the error, `Status` its HTTP status, `DBCode` the code of the database, and

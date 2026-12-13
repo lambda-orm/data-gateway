@@ -107,6 +107,7 @@ export const RPC: Partial<Record<Operation, Route<[string, Args]>>> = {
 	approval: a => ['approvals.status', { id: a.id }],
 	ping: () => ['general.ping', {}],
 	typings: () => ['schema.typings', {}],
+	whoami: () => ['general.whoami', {}],
 	schemas: () => ['gateway.schemas', {}],
 	files: () => ['files.list', {}],
 	fileUpload: a => ['files.upload', { entity: a.entity, property: a.property, name: a.name, type: a.type, size: a.size }],
@@ -121,8 +122,15 @@ export const RPC: Partial<Record<Operation, Route<[string, Args]>>> = {
 
 /** [tool, arguments] */
 export const MCP: Partial<Record<Operation, Route<[string, Args]>>> = {
-	execute: a => ['orm_execute', { query: a.query, data: a.data ?? {}, options: a.options }],
-	executeScript: a => ['orm_execute_script', { script: a.script, data: a.data ?? {}, options: a.options }],
+	execute: a => ['orm_execute', { query: a.query, data: a.data ?? {}, options: a.options, transaction: a.transaction }],
+	executeScript: a => ['orm_execute_script', { script: a.script, data: a.data ?? {}, options: a.options, transaction: a.transaction }],
+	// the gateway in Rust ≥ 9.6: every operation of a schema is a tool
+	transactionBegin: a => ['transaction_begin', { stage: a.stage, view: a.view }],
+	transactionCommit: a => ['transaction_commit', { id: a.id }],
+	transactionRollback: a => ['transaction_rollback', { id: a.id }],
+	whoami: () => ['gateway_whoami', {}],
+	typings: () => ['schema_typings', {}],
+	queries: () => ['queries_list', {}],
 	executeQueued: a => ['orm_execute_queued', { topic: a.topic, query: a.query, data: a.data ?? {}, chunk: a.chunk, options: a.options }],
 	plan: a => ['orm_plan', q(a)],
 	metadata: a => ['orm_metadata', { query: a.query }],
@@ -158,19 +166,13 @@ export const MCP: Partial<Record<Operation, Route<[string, Args]>>> = {
 
 /** where an operation that a transport doesn't have can be found */
 export const WHERE: Partial<Record<Operation, string>> = {
-	whoami: 'use an http(s):// connection',
-	queries: 'use an http(s):// or ws(s):// connection (on MCP they are the tools query_<name> of tools/list)',
 	subscribeEntity: 'use a ws(s):// connection (or the SSE of GET /subscribe)',
 	subscribeQuery: 'use a ws(s):// connection (or the SSE of GET /subscribe)',
 	unsubscribe: 'use a ws(s):// connection',
-	typings: 'use an http(s):// or ws(s):// connection',
 	schemas: 'use an http(s):// or ws(s):// connection to the root of the gateway',
 	files: 'use an http(s):// or ws(s):// connection',
 	fileUpload: 'use an http(s):// or ws(s):// connection',
-	fileUrl: 'use an http(s):// or ws(s):// connection',
-	transactionBegin: 'use an http(s):// or ws(s):// connection',
-	transactionCommit: 'use an http(s):// or ws(s):// connection',
-	transactionRollback: 'use an http(s):// or ws(s):// connection'
+	fileUrl: 'use an http(s):// or ws(s):// connection'
 }
 
 /** drops what is undefined (options not given), as JSON would */

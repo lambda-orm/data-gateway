@@ -182,6 +182,7 @@ final class Operations {
 			case "approval" -> with("approvals.status", a, "id");
 			case "ping" -> fixed("general.ping");
 			case "typings" -> fixed("schema.typings");
+			case "whoami" -> fixed("general.whoami");
 			case "schemas" -> fixed("gateway.schemas");
 			case "files" -> fixed("files.list");
 			case "fileUpload" -> with("files.upload", a, "entity", "property", "name", "type", "size");
@@ -198,8 +199,16 @@ final class Operations {
 	/** The tool of the MCP server of an operation */
 	static RpcRoute mcp(String operation, ObjectNode a) {
 		return switch (operation) {
-			case "execute" -> new RpcRoute("orm_execute", obj("query", a.get("query"), "data", data(a), "options", a.get("options")));
-			case "executeScript" -> new RpcRoute("orm_execute_script", obj("script", a.get("script"), "data", data(a), "options", a.get("options")));
+			case "execute" -> new RpcRoute("orm_execute", obj("query", a.get("query"), "data", data(a), "options", a.get("options"), "transaction", a.get("transaction")));
+			case "executeScript" -> new RpcRoute("orm_execute_script", obj("script", a.get("script"), "data", data(a), "options", a.get("options"), "transaction", a.get("transaction")));
+			// the gateway ≥ 9.6: every operation of a schema is a tool
+			case "callProcedure" -> with("orm_call", a, "name", "parameters", "options");
+			case "transactionBegin" -> with("transaction_begin", a, "stage", "view");
+			case "transactionCommit" -> with("transaction_commit", a, "id");
+			case "transactionRollback" -> with("transaction_rollback", a, "id");
+			case "whoami" -> fixed("gateway_whoami");
+			case "typings" -> fixed("schema_typings");
+			case "queries" -> fixed("queries_list");
 			case "executeQueued" -> new RpcRoute("orm_execute_queued", obj("topic", a.get("topic"), "query", a.get("query"), "data", data(a),
 				"chunk", a.get("chunk"), "options", a.get("options")));
 			case "plan" -> with("orm_plan", a, "query", "options");

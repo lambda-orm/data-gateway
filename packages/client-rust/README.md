@@ -70,7 +70,7 @@ Every operation is `async`. A `Client` can be cloned and used from several tasks
 | `execute(query, data, options)` → `Value`, `execute_as::<T>(…)` | runs a query: its rows, or what an insert, update or delete answers |
 | `stream(query, data, options)` → `RowStream` | a read in streaming (gateway ≥ 8.2, http(s) and ws(s)): `next_batch()` / `next_batch_as::<T>()` give its rows a batch at a time as the gateway reads them, `options.batch_size` rows each; dropping it or `close()` before its end stops the read in the gateway |
 | `execute_script(script, data, options)`, `execute_script_as::<T>` | a script of λORM in one transaction (the gateway needs `scripts.enabled`) |
-| `transaction(options, \|tx\| async move { … })`, `begin(options)` | an interactive transaction of the gateway (≥ 9.6, `transactions.enabled` and the action `transaction`; over http(s) and ws(s)): `tx.execute`, `execute_as`, `execute_script` see what it wrote; committed when the work returns `Ok`, rolled back on an error |
+| `transaction(options, \|tx\| async move { … })`, `begin(options)` | an interactive transaction of the gateway (≥ 9.6, `transactions.enabled` and the action `transaction`; over http(s), ws(s) and MCP): `tx.execute`, `execute_as`, `execute_script` see what it wrote; committed when the work returns `Ok`, rolled back on an error |
 | `execute_queued(query, topic, data, chunk, options)` | queues a query to run in the background |
 | `plan(query, options)` | the sentences it would run, without running them |
 | `metadata`, `model`, `parameters`, `constraints` (`query`) | what the query reads, returns and needs |
@@ -83,7 +83,7 @@ Every operation is `async`. A `Client` can be cloned and used from several tasks
 | `general().version()`, `general().health()`, `general().ping()` | the gateway (`ping` without checking the schema) |
 | `general().schemas()` | the schemas of the gateway and their state, on a connection to its root (`http://host:port`, REST and WebSocket) |
 | `files().list()`, `.upload(entity, property, &FileUploadRequest { name, kind, size })`, `.url(entity, property, key)` | the properties that keep files, and URLs signed to upload one or read it (REST and WebSocket) |
-| `whoami()` | the credential and its permissions (REST) |
+| `whoami()` | the credential and its permissions (REST; WebSocket and MCP with a gateway ≥ 9.6) |
 | `subscribe(SubscribeTarget::Entity(…) \| Query { … } \| Name { … }, listener)` | the writes of an entity, or the result of a query when it changes (WebSocket) |
 | `on(event, listener)` | `queue.completed`, `queue.failed`, `schema.statusChanged` (WebSocket) |
 | `close()` | closes the connection |
@@ -110,7 +110,7 @@ match gw.execute("Categories.insert()", json!({ "name": "Beverages" }), None).aw
 | `Unique`, `ForeignKey`, `Conflict` | the database refused it: a unique key, a foreign key, another conflict |
 | `Timeout`, `TooLarge`, `RateLimited`, `Unavailable`, `Internal` | the gateway couldn't do it (`Timeout` also when the timeout of the connection ran out) |
 | `Truncated` | MCP: the list was cut at `mcp.maxRows` |
-| `Unsupported` | the operation is not on that transport (`on` and `subscribe` outside WebSocket, `whoami` outside REST) |
+| `Unsupported` | the operation is not on that transport (`on` and `subscribe` outside WebSocket, `files` on MCP) |
 | `Transport` | the connection failed |
 
 `code.as_str()` is the code as the other clients write it (`not_found`, `foreign_key`, …).

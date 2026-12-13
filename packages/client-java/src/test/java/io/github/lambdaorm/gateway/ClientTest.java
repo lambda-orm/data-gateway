@@ -245,7 +245,14 @@ class ClientTest {
 		assertEquals("files.upload", rpc.method());
 		assertEquals("{\"entity\":\"Categories\",\"property\":\"name\",\"name\":\"a.png\",\"size\":5}", rpc.params().toString());
 		assertEquals("files.url", Operations.rpc("fileUrl", GatewayClient.args("entity", "E", "property", "p", "key", "k")).method());
-		for (String op : List.of("typings", "schemas", "files", "fileUpload", "fileUrl")) assertNull(Operations.mcp(op, GatewayClient.args()), op);
+		for (String op : List.of("schemas", "files", "fileUpload", "fileUrl")) assertNull(Operations.mcp(op, GatewayClient.args()), op);
+		// every operation of a schema is a tool (the gateway ≥ 9.6)
+		assertEquals("schema_typings", Operations.mcp("typings", GatewayClient.args()).method());
+		assertEquals("gateway_whoami", Operations.mcp("whoami", GatewayClient.args()).method());
+		assertEquals("general.whoami", Operations.rpc("whoami", GatewayClient.args()).method());
+		assertEquals("queries_list", Operations.mcp("queries", GatewayClient.args()).method());
+		assertEquals("orm_call", Operations.mcp("callProcedure", GatewayClient.args("name", "p")).method());
+		assertEquals("t1", Operations.mcp("execute", GatewayClient.args("query", "Orders", "transaction", "t1")).params().get("transaction").asText());
 		assertTrue(GatewayException.unsupported(Transport.MCP_HTTP, "schemas").getMessage().endsWith("to the root of the gateway"));
 	}
 

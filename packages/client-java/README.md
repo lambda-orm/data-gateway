@@ -80,7 +80,7 @@ The operations block until the gateway answers (or the timeout): with virtual th
 | `general().version()`, `general().health()`, `general().ping()` | the gateway (`ping` on MCP is MCP's own) |
 | `general().schemas()` | the schemas of the gateway and their state, on a connection to its root (`http://host:8080`; REST and WebSocket) |
 | `files().list()`, `.upload(entity, property, new FileUploadRequest(name, type, size))`, `.url(entity, property, key)` | the files of some properties: URLs signed by the gateway to upload and read them (REST and WebSocket) |
-| `whoami()` | the credential and its permissions (REST) |
+| `whoami()` | the credential and its permissions (REST; WebSocket and MCP with a gateway ≥ 9.6) |
 | `subscribe(SubscribeTarget.entity(…) \| .query(…, data) \| .named(…, data), listener)` | the writes of an entity, or the result of a query when it changes (WebSocket) |
 | `on(event, listener)` | `queue.completed`, `queue.failed`, `schema.statusChanged` (WebSocket); close what it answers to stop |
 | `close()` | closes the connection |
@@ -109,7 +109,7 @@ try {
 | `UNIQUE`, `FOREIGN_KEY`, `CONFLICT` | the database refused it: a unique key, a foreign key, another conflict |
 | `TIMEOUT`, `TOO_LARGE`, `RATE_LIMITED`, `UNAVAILABLE`, `INTERNAL` | the gateway couldn't do it (`TIMEOUT` also when the timeout of the connection ran out) |
 | `TRUNCATED` | MCP: the list was cut at `mcp.maxRows` |
-| `UNSUPPORTED` | the operation is not on that transport (`on` and `subscribe` outside WebSocket, `whoami` outside REST, `typings`, `schemas` and `files()` on MCP) |
+| `UNSUPPORTED` | the operation is not on that transport (`on` and `subscribe` outside WebSocket, `schemas` and `files()` on MCP) |
 | `TRANSPORT` | the connection failed |
 
 `code().text()` is the code as the other clients write it (`not_found`, `foreign_key`, …).

@@ -56,14 +56,14 @@ credential goes in the options, or in the environment:
 | `stream(query, data?, options?)` | a read in streaming (`for await (const row of …)`), its rows as the gateway reads them, never the whole result in memory; `options.batchSize` (1–10 000) the rows of each batch; breaking the loop stops the read in the gateway; `streamBatches()` a batch at a time. Over `http(s)://` and `ws(s)://`, with a gateway ≥ 8.2 |
 | `executeScript(script, data?, options?)` | a script of λORM in one transaction (the gateway needs `scripts.enabled`) |
 | `executeQueued(query, topic, data?, chunk?, options?)` | queues a query to run in the background |
-| `transaction(work)`, `transaction(options, work)` | runs `work(tx)` in an interactive transaction of the gateway, as `orm.transaction` of @lambdaorm/lib: `tx.execute()` and `tx.executeScript()` see what it wrote; committed when `work` ends, rolled back when it throws. `begin(options?)` gives the `Transaction` to `commit()` or `rollback()` yourself. Over `http(s)://` and `ws(s)://`, with a gateway ≥ 9.6 (`transactions.enabled`, the action `transaction`) |
+| `transaction(work)`, `transaction(options, work)` | runs `work(tx)` in an interactive transaction of the gateway, as `orm.transaction` of @lambdaorm/lib: `tx.execute()` and `tx.executeScript()` see what it wrote; committed when `work` ends, rolled back when it throws. `begin(options?)` gives the `Transaction` to `commit()` or `rollback()` yourself. Over `http(s)://`, `ws(s)://` and MCP, with a gateway ≥ 9.6 (`transactions.enabled`, the action `transaction`) |
 | `plan(query, options?)` | the sentences it would run, without running them |
 | `metadata(query)`, `model(query)`, `parameters(query)`, `constraints(query)` | what the query reads, returns and needs |
 | `schema.entities()`, `schema.entity(name)`, `schema.enums()`, `schema.sources()`, `schema.mappings()`, `schema.stages()`, `schema.views()`, `schema.domain()`, `schema.version()`, … | the schema as the gateway loaded it |
 | `schema.search(text)`, `schema.describe(entities)` | a large schema as compact text: entities, properties and relations by part of their name (`Areas.type` only in Areas, the closest names when nothing matches), and some entities in two lines each |
 | `stage.exists(stage)`, `stage.export(stage)`, `stage.import(stage, data)` | the data of a stage |
 | `general.version()`, `general.health()` | the gateway |
-| `whoami()` | the credential and its permissions (REST) |
+| `whoami()` | the credential and its permissions (REST; WebSocket and MCP with a gateway ≥ 9.6) |
 | `on(event, listener)` | `queue.completed`, `queue.failed`, `schema.statusChanged` (WebSocket) |
 | `close()` | closes the connection |
 
@@ -117,7 +117,7 @@ try {
 | `unique`, `foreign_key`, `conflict` | the database refused it: a unique key, a foreign key, another conflict |
 | `timeout`, `too_large`, `rate_limited`, `unavailable`, `internal` | the gateway couldn't do it |
 | `truncated` | MCP: the list was cut at `mcp.maxRows` |
-| `unsupported` | the operation is not on that transport (`on` outside WebSocket, `whoami` outside REST) |
+| `unsupported` | the operation is not on that transport (`on` outside WebSocket, `files` on MCP) |
 | `transport` | the connection failed |
 
 `errorName` is the name the gateway gave the error, `status` its HTTP status, `dbCode` the code of the database, and `suggestions`, for a name of the query that doesn't exist, the closest ones (`[{ name: 'nme', didYouMean: ['name'] }]`).

@@ -15,7 +15,7 @@ public sealed record TransactionOptions
 
 /// <summary>
 /// An interactive transaction of the gateway (≥ 9.6, with transactions.enabled and the action transaction; over
-/// http(s) and ws(s)): its executes and scripts see what it wrote, until <see cref="CommitAsync"/> or
+/// http(s), ws(s) and MCP): its executes and scripts see what it wrote, until <see cref="CommitAsync"/> or
 /// <see cref="RollbackAsync"/>. It holds a connection of the source in the gateway: end it (disposing it rolls back
 /// one not ended; <see cref="GatewayClient.TransactionAsync{T}"/> ends it).
 /// </summary>

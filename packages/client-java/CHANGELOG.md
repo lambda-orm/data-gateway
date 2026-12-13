@@ -2,10 +2,12 @@
 
 ## Unreleased
 
+- `whoami`, `queries` and `schema().typings()` over WebSocket and MCP, the interactive transactions and the
+  procedures over MCP (the gateway ≥ 9.6, where every operation of a schema is a tool).
 - `GatewayOptions.builder().basic(user, password)` (or `DATA_GATEWAY_USER` and `DATA_GATEWAY_PASSWORD`): a user of the
   gateway and its password, sent as `Authorization: Basic`; a token goes before them.
 - `callProcedure(name, parameters, options)`: a procedure or a function of a database the schema declares (G3 of the
-  gateway), by REST (`POST /call/{name}`) and WebSocket (`procedure.call`): `{ out, rows, value }`. Not over MCP.
+  gateway), by REST (`POST /call/{name}`), WebSocket (`procedure.call`) and MCP (`orm_call`): `{ out, rows, value }`.
 - `client.begin(options)`: an interactive transaction of the gateway (G1, gateway ≥ 9.6), a `Transaction` with
   `execute`, `executeScript`, `commit`, `rollback` (and `close`, which rolls back one not ended), over HTTP (its header)
   and WebSocket.

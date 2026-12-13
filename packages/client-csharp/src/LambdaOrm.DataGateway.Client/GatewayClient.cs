@@ -212,7 +212,7 @@ public sealed class GatewayClient : IAsyncDisposable
                 yield return typeof(T) == typeof(JsonNode) ? (T)(object)row! : row.Deserialize<T>(Json)!;
     }
 
-    /// <summary>Begins an interactive transaction of the gateway (≥ 9.6; over http(s) and ws(s)): see <see cref="Transaction"/>.</summary>
+    /// <summary>Begins an interactive transaction of the gateway (≥ 9.6; over http(s), ws(s) and MCP): see <see cref="Transaction"/>.</summary>
     public async Task<Transaction> BeginAsync(TransactionOptions? options = null, CancellationToken cancel = default)
     {
         var stage = !string.IsNullOrEmpty(options?.Stage) ? options.Stage : target.Stage;
@@ -286,7 +286,7 @@ public sealed class GatewayClient : IAsyncDisposable
     /// <summary>The state now of a write that waits for a person to approve it (see <see cref="IsApprovalPending"/>).</summary>
     public Task<Approval> ApprovalAsync(string id, CancellationToken cancel = default) => CallAsync<Approval>("approval", Args(("id", id)), cancel);
 
-    /// <summary>Who the credential is and what it can do (REST only).</summary>
+    /// <summary>Who the credential is and what it can do (REST; WebSocket and MCP with a gateway ≥ 9.6).</summary>
     public Task<Whoami> WhoamiAsync(CancellationToken cancel = default) => CallAsync<Whoami>("whoami", [], cancel);
 
     /// <summary>Whether the result of Execute, Query or ExecuteScript is a write that waits for approval.</summary>

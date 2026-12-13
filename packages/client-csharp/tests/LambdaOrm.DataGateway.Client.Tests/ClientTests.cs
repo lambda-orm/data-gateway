@@ -227,7 +227,6 @@ public class TransportTests
     {
         foreach (var (operation, where) in new[]
         {
-            ("typings", "use an http(s):// or ws(s):// connection"),
             ("files", "use an http(s):// or ws(s):// connection"),
             ("fileUpload", "use an http(s):// or ws(s):// connection"),
             ("fileUrl", "use an http(s):// or ws(s):// connection"),
@@ -241,6 +240,17 @@ public class TransportTests
             Assert.Equal(ErrorCode.Unsupported, e.Code);
             Assert.EndsWith(where, e.Message);
         }
+    }
+
+    [Fact]
+    public void EveryOperationOfASchemaIsATool()
+    {
+        Assert.Equal("gateway_whoami", Operations.Mcp("whoami", [])!.Method);
+        Assert.Equal("general.whoami", Operations.Rpc("whoami", [])!.Method);
+        Assert.Equal("schema_typings", Operations.Mcp("typings", [])!.Method);
+        Assert.Equal("queries_list", Operations.Mcp("queries", [])!.Method);
+        Assert.Equal("transaction_commit", Operations.Mcp("transactionCommit", GatewayClient.Args(("id", "t1")))!.Method);
+        Assert.Equal("t1", Operations.Mcp("execute", GatewayClient.Args(("query", "Orders"), ("transaction", "t1")))!.Params["transaction"]!.GetValue<string>());
     }
 
     [Fact]

@@ -59,7 +59,7 @@ threads. `data` is any object (`new { minPrice = 50 }`, a record, a dictionary, 
 | `ExecuteAsync(query, data, options)` → `JsonNode?`, `ExecuteAsync<T>(…)` | runs a query: its rows, or what an insert, update or delete answers |
 | `StreamBatchesAsync(query, data, options)`, `StreamAsync<T>` | a read in streaming (gateway ≥ 8.2, http(s) and ws(s)): an `IAsyncEnumerable` of its batches (or of its rows, decoded) as the gateway reads them, `QueryOptions.BatchSize` rows each; leaving the `await foreach` before its end stops the read in the gateway |
 | `ExecuteScriptAsync(script, data, options)`, `ExecuteScriptAsync<T>` | a script of λORM in one transaction (the gateway needs `scripts.enabled`) |
-| `TransactionAsync(async tx => …, options)`, `BeginAsync(options)` | an interactive transaction of the gateway (≥ 9.6, `transactions.enabled` and the action `transaction`; over http(s) and ws(s)): `tx.ExecuteAsync`, `ExecuteAsync<T>`, `ExecuteScriptAsync` see what it wrote; committed when the work ends, rolled back when it throws (`await using` a `Transaction` rolls back one not ended) |
+| `TransactionAsync(async tx => …, options)`, `BeginAsync(options)` | an interactive transaction of the gateway (≥ 9.6, `transactions.enabled` and the action `transaction`; over http(s), ws(s) and MCP): `tx.ExecuteAsync`, `ExecuteAsync<T>`, `ExecuteScriptAsync` see what it wrote; committed when the work ends, rolled back when it throws (`await using` a `Transaction` rolls back one not ended) |
 | `ExecuteQueuedAsync(query, topic, data, chunk, options)` | queues a query to run in the background |
 | `PlanAsync(query, options)` | the sentences it would run, without running them |
 | `MetadataAsync`, `ModelAsync`, `ParametersAsync`, `ConstraintsAsync` (`query`) | what the query reads, returns and needs |
@@ -72,7 +72,7 @@ threads. `data` is any object (`new { minPrice = 50 }`, a record, a dictionary, 
 | `General.VersionAsync()`, `General.HealthAsync()`, `General.PingAsync()` | the gateway |
 | `General.SchemasAsync()` | the schemas of the gateway and their state, on a connection to its root (`http://localhost:8080`; REST and WebSocket) |
 | `Files.ListAsync()`, `Files.UploadAsync(entity, property, new FileUploadRequest { Name, Type, Size })`, `Files.UrlAsync(entity, property, key)` | the files of some properties: URLs signed to upload and read them (REST and WebSocket) |
-| `WhoamiAsync()` | the credential and its permissions (REST) |
+| `WhoamiAsync()` | the credential and its permissions (REST; WebSocket and MCP with a gateway ≥ 9.6) |
 | `SubscribeAsync(new SubscribeTarget { Entity = … } \| { Query = …, Data = … } \| { Name = … }, listener)` | the writes of an entity, or the result of a query when it changes (WebSocket) |
 | `On(event, listener)` | `queue.completed`, `queue.failed`, `schema.statusChanged` (WebSocket); dispose what it answers to stop |
 | `DisposeAsync()` | closes the connection (`await using`) |
@@ -102,7 +102,7 @@ catch (GatewayException e) when (e.Code == ErrorCode.Unique)
 | `Unique`, `ForeignKey`, `Conflict` | the database refused it: a unique key, a foreign key, another conflict |
 | `Timeout`, `TooLarge`, `RateLimited`, `Unavailable`, `Internal` | the gateway couldn't do it (`Timeout` also when the timeout of the connection ran out; a cancel of your token stays an `OperationCanceledException`) |
 | `Truncated` | MCP: the list was cut at `mcp.maxRows` |
-| `Unsupported` | the operation is not on that transport (`On` and `SubscribeAsync` outside WebSocket, `WhoamiAsync` outside REST, `TypingsAsync`, `SchemasAsync` and `Files` on MCP) |
+| `Unsupported` | the operation is not on that transport (`On` and `SubscribeAsync` outside WebSocket, `SchemasAsync` and `Files` on MCP) |
 | `Transport` | the connection failed |
 
 `code.Text()` is the code as the other clients write it (`not_found`, `foreign_key`, …).

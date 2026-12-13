@@ -216,6 +216,7 @@ pub(crate) fn rpc(operation: &str, a: &Args) -> Option<RpcRoute> {
         "approval" => with("approvals.status", a, &["id"]),
         "ping" => fixed("general.ping"),
         "typings" => fixed("schema.typings"),
+        "whoami" => fixed("general.whoami"),
         "schemas" => fixed("gateway.schemas"),
         "files" => fixed("files.list"),
         "fileUpload" => with("files.upload", a, &["entity", "property", "name", "type", "size"]),
@@ -237,10 +238,26 @@ pub(crate) fn rpc(operation: &str, a: &Args) -> Option<RpcRoute> {
 pub(crate) fn mcp(operation: &str, a: &Args) -> Option<RpcRoute> {
     let data = data_of(a);
     match operation {
-        "execute" => route("orm_execute", obj(&[("query", a.get("query")), ("data", Some(&data)), ("options", a.get("options"))])),
-        "executeScript" => {
-            route("orm_execute_script", obj(&[("script", a.get("script")), ("data", Some(&data)), ("options", a.get("options"))]))
-        }
+        "execute" => route(
+            "orm_execute",
+            obj(&[("query", a.get("query")), ("data", Some(&data)), ("options", a.get("options")), ("transaction", a.get("transaction"))]),
+        ),
+        "executeScript" => route(
+            "orm_execute_script",
+            obj(&[
+                ("script", a.get("script")),
+                ("data", Some(&data)),
+                ("options", a.get("options")),
+                ("transaction", a.get("transaction")),
+            ]),
+        ),
+        // the gateway ≥ 9.6: every operation of a schema is a tool
+        "transactionBegin" => with("transaction_begin", a, &["stage", "view"]),
+        "transactionCommit" => with("transaction_commit", a, &["id"]),
+        "transactionRollback" => with("transaction_rollback", a, &["id"]),
+        "whoami" => fixed("gateway_whoami"),
+        "typings" => fixed("schema_typings"),
+        "queries" => fixed("queries_list"),
         "executeQueued" => route(
             "orm_execute_queued",
             obj(&[
@@ -311,8 +328,11 @@ mod tests {
         let tool = mcp("query", &a).unwrap();
         assert_eq!((tool.method.as_str(), tool.params), ("query_byCountry", json!({ "country": "Spain" })));
         assert!(rest("subscribeEntity", &a).is_none());
-        assert!(mcp("whoami", &a).is_none());
-        assert!(rpc("whoami", &a).is_none());
+        assert_eq!(mcp("whoami", &a).unwrap().method, "gateway_whoami");
+        assert_eq!(rpc("whoami", &a).unwrap().method, "general.whoami");
+        let a = args(json!({ "query": "Orders", "transaction": "t1" }));
+        assert_eq!(mcp("execute", &a).unwrap().params["transaction"], "t1");
+        assert_eq!(mcp("transactionCommit", &args(json!({ "id": "t1" }))).unwrap().method, "transaction_commit");
     }
 
     #[test]
@@ -338,7 +358,8 @@ mod tests {
         let a = args(json!({ "entity": "Categories", "property": "picture", "key": "a b/c.png" }));
         assert_eq!(rest("fileUrl", &a).unwrap().path, "/files/Categories/picture/url?key=a+b%2Fc.png");
         assert_eq!(rpc("fileUrl", &a).unwrap().params, json!({ "entity": "Categories", "property": "picture", "key": "a b/c.png" }));
-        for operation in ["ping", "typings", "schemas", "files", "fileUpload", "fileUrl"] {
+        assert_eq!(mcp("typings", &none).unwrap().method, "schema_typings");
+        for operation in ["ping", "schemas", "files", "fileUpload", "fileUrl"] {
             assert!(mcp(operation, &a).is_none(), "{operation}");
         }
     }

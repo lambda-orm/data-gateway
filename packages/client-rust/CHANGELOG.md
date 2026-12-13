@@ -2,9 +2,11 @@
 
 ## Unreleased
 
+- `whoami`, `queries` and `schema().typings()` over WebSocket and MCP, and the interactive transactions over MCP (the
+  gateway ≥ 9.6, where every operation of a schema is a tool).
 - `Options::basic(user, password)` (or `DATA_GATEWAY_USER` and `DATA_GATEWAY_PASSWORD`): a user of the gateway and its
   password, sent as `Authorization: Basic`; a token goes before them.
-- The interactive transactions of the gateway (≥ 9.6, over http(s) and ws(s)): `client.transaction(options, |tx| async
+- The interactive transactions of the gateway (≥ 9.6, over http(s), ws(s) and MCP): `client.transaction(options, |tx| async
   move { … })` commits when the work returns `Ok` and rolls back on an error, as `orm.transaction` of @lambdaorm/lib;
   `client.begin(options)` gives the `Transaction` (`execute`, `execute_as`, `execute_script`, `commit`, `rollback`).
 - `Options::traceparent(|| …)` (`TraceparentFn`): the context of the trace (W3C) of each request, asked on every

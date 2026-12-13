@@ -246,6 +246,7 @@ async fn run(c: &Client, operation: &str, a: &Value) -> Option<Result<Value, Err
         "ping" => c.general().ping().await.map(plain),
         "schemas" => c.general().schemas().await.map(plain),
         "typings" => c.schema().typings().await.map(plain),
+        "whoami" => c.whoami().await.map(plain),
         "files" => c.files().list().await.map(plain),
         "fileUpload" => {
             let text = |key: &str| Some(s(a, key).to_string()).filter(|v| !v.is_empty());

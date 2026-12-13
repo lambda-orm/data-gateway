@@ -365,6 +365,9 @@ var operations = map[string]operation{
 	"typings": func(ctx context.Context, c *gateway.Client, _ map[string]any) (any, error) {
 		return c.Schema.Typings(ctx)
 	},
+	"whoami": func(ctx context.Context, c *gateway.Client, _ map[string]any) (any, error) {
+		return c.Whoami(ctx)
+	},
 	"files": func(ctx context.Context, c *gateway.Client, _ map[string]any) (any, error) {
 		return c.Files.List(ctx)
 	},

@@ -136,6 +136,7 @@ internal static class Operations
         "approval" => With("approvals.status", a, "id"),
         "ping" => Fixed("general.ping"),
         "typings" => Fixed("schema.typings"),
+        "whoami" => Fixed("general.whoami"),
         "schemas" => Fixed("gateway.schemas"),
         "files" => Fixed("files.list"),
         "fileUpload" => With("files.upload", a, "entity", "property", "name", "type", "size"),
@@ -151,8 +152,15 @@ internal static class Operations
     /// <summary>The tool of the MCP server of an operation</summary>
     public static RpcRoute? Mcp(string operation, JsonObject a) => operation switch
     {
-        "execute" => new("orm_execute", Obj(("query", a["query"]), ("data", Data(a)), ("options", a["options"]))),
-        "executeScript" => new("orm_execute_script", Obj(("script", a["script"]), ("data", Data(a)), ("options", a["options"]))),
+        "execute" => new("orm_execute", Obj(("query", a["query"]), ("data", Data(a)), ("options", a["options"]), ("transaction", a["transaction"]))),
+        "executeScript" => new("orm_execute_script", Obj(("script", a["script"]), ("data", Data(a)), ("options", a["options"]), ("transaction", a["transaction"]))),
+        // the gateway ≥ 9.6: every operation of a schema is a tool
+        "transactionBegin" => With("transaction_begin", a, "stage", "view"),
+        "transactionCommit" => With("transaction_commit", a, "id"),
+        "transactionRollback" => With("transaction_rollback", a, "id"),
+        "whoami" => Fixed("gateway_whoami"),
+        "typings" => Fixed("schema_typings"),
+        "queries" => Fixed("queries_list"),
         "executeQueued" => new("orm_execute_queued", Obj(("topic", a["topic"]), ("query", a["query"]), ("data", Data(a)),
             ("chunk", a["chunk"]), ("options", a["options"]))),
         "plan" => With("orm_plan", a, "query", "options"),

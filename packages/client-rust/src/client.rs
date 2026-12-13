@@ -466,7 +466,7 @@ impl Client {
         self.call_as("approval", args(vec![("id", json!(id))])).await
     }
 
-    /// Who the credential is and what it can do (REST only).
+    /// Who the credential is and what it can do (REST; WebSocket and MCP with a gateway ≥ 9.6).
     pub async fn whoami(&self) -> Result<Whoami> {
         self.call_as("whoami", Args::new()).await
     }

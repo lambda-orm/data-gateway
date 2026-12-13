@@ -2,9 +2,11 @@
 
 ## Unreleased
 
+- `WhoamiAsync`, `QueriesAsync` and `Schema.TypingsAsync` over WebSocket and MCP, and the interactive transactions over
+  MCP (the gateway ≥ 9.6, where every operation of a schema is a tool).
 - `GatewayOptions.User` and `Password` (or `DATA_GATEWAY_USER` and `DATA_GATEWAY_PASSWORD`): a user of the gateway and
   its password, sent as `Authorization: Basic`; a token goes before them.
-- The interactive transactions of the gateway (≥ 9.6, over http(s) and ws(s)): `client.TransactionAsync(async tx => …)`
+- The interactive transactions of the gateway (≥ 9.6, over http(s), ws(s) and MCP): `client.TransactionAsync(async tx => …)`
   commits when the work ends and rolls back when it throws, as `orm.transaction` of @lambdaorm/lib;
   `client.BeginAsync()` gives the `Transaction` (`ExecuteAsync`, `ExecuteScriptAsync`, `CommitAsync`,
   `RollbackAsync`; disposing it rolls back one not ended).

@@ -244,8 +244,8 @@ public final class GatewayClient implements AutoCloseable {
 
 	/**
 	 * Calls a procedure or a function of a database the schema declares (domain.procedures; the role needs the action
-	 * call): {@code { out: {…}, rows: […], value }}, its out parameters, its rows and the value of a function. Not over
-	 * MCP.
+	 * call): {@code { out: {…}, rows: […], value }}, its out parameters, its rows and the value of a function. Over MCP
+	 * (the tool orm_call) with a gateway ≥ 9.6.
 	 *
 	 * @param name its name in the domain
 	 * @param parameters its parameters by their names, or null
@@ -393,7 +393,7 @@ public final class GatewayClient implements AutoCloseable {
 		return call("approval", args("id", id), Approval.class);
 	}
 
-	/** @return who the credential is and what it can do (REST only) */
+	/** @return who the credential is and what it can do (REST; WebSocket and MCP with a gateway ≥ 9.6) */
 	public Whoami whoami() {
 		return call("whoami", args(), Whoami.class);
 	}

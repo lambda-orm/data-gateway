@@ -115,11 +115,9 @@ public final class GatewayException extends RuntimeException {
 
 	static GatewayException unsupported(Transport transport, String operation) {
 		String where = switch (operation) {
-			case "whoami" -> "use an http(s):// connection";
-			case "queries" -> "use an http(s):// or ws(s):// connection (on MCP they are the tools query_[<namespace>__]<query> of tools/list)";
 			case "subscribeEntity", "subscribeQuery" -> "use a ws(s):// connection (or the SSE of GET /subscribe)";
 			case "unsubscribe", "on" -> "use a ws(s):// connection";
-			case "typings", "files", "fileUpload", "fileUrl" -> "use an http(s):// or ws(s):// connection";
+			case "files", "fileUpload", "fileUrl" -> "use an http(s):// or ws(s):// connection";
 			case "schemas" -> "use an http(s):// or ws(s):// connection to the root of the gateway";
 			case "stream" -> "reads in streaming need an http(s):// or ws(s):// connection";
 			default -> "not on this transport";

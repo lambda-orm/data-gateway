@@ -49,6 +49,7 @@ const OPERATIONS: Record<string, (c: DataGatewayClient, a: Args) => Promise<unkn
 	ping: c => c.general.ping(),
 	schemas: c => c.general.schemas(),
 	typings: c => c.schema.typings(),
+	whoami: c => c.whoami(),
 	files: c => c.files.list(),
 	fileUpload: (c, a) => c.files.upload(a.entity, a.property, { name: a.name, type: a.type, size: a.size }),
 	fileUrl: (c, a) => c.files.url(a.entity, a.property, a.key),

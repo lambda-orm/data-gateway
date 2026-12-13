@@ -320,6 +320,8 @@ func commandOf(operation string, a map[string]any, temp string) (command, error)
 		return plain(args...)
 	case "typings":
 		return command{args: []string{"schema", "typings"}, result: func(out string) (any, error) { return out, nil }}, nil
+	case "whoami":
+		return command{args: []string{"whoami"}}, nil
 	case "stageExists":
 		return command{args: []string{"stage", "exists", s(a, "stage")}, result: func(out string) (any, error) {
 			return map[string]any{"exists": strings.TrimSpace(out) == "true"}, nil
