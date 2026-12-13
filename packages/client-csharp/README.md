@@ -79,6 +79,37 @@ threads. `data` is any object (`new { minPrice = 50 }`, a record, a dictionary, 
 
 The listeners of `On` and `SubscribeAsync` run on the thread that reads the socket: they must not block.
 
+## Typed queries
+
+`repository.Query(p => new QProduct(p))` builds a query with the metamodel of the entity, checked by the compiler.
+It writes the same text of λORM as `Query()`, and every value it meets goes to the data of the query as a variable,
+never into the text:
+
+```csharp
+using LambdaOrm.DataGateway.Typed;
+
+var expensive = await products.Query(p => new QProduct(p))
+    .Filter(p => p.Price > minPrice & p.Category.Name.Eq("Beverages"))
+    .Include(p => p.Category)
+    .Sort(p => Many.Of(p.Category.Name, p.Price.Desc()))
+    .Page(1, 20)
+    .ListAsync();
+// Products.filter(p => p.price > _v1 && p.category.name == _v2).include(p => p.category)…
+
+var byCategory = await products.Query(p => new QProduct(p))
+    .Having(p => Fn.Count() > 5)
+    .Map(p => Projection.Of("category", p.Category.Name).And("products", Fn.Count()).And("avg", p.Price.Avg()))
+    .ExecuteAsync<List<Row>>();
+```
+
+The expressions (`LambdaOrm.DataGateway.Typed`) are the ones of λORM only: comparisons (`>`, `>=`, `<`, `<=`, `Eq`,
+`Ne`), `&`, `|`, `!`, `In`, `Between`, `IsNull`, `Like`, `StartsWith`, `Includes`, the functions of texts, numbers
+and dates, `+ - * /`, and the aggregates. `Var.Of("name")` is a variable of the data given to `ExecuteAsync(data)`.
+A relation to many takes its own clauses in an include: `p => p.Details.Filter(d => d.Quantity >= 10).Include(d =>
+d.Product)`.
+
+`dgw build -l csharp` (gateway ≥ 9.6) writes the metamodels next to the model: `Metamodel.cs`.
+
 ## Errors
 
 Every operation that fails throws a `GatewayException`. Its `Code` is the same on the five transports:

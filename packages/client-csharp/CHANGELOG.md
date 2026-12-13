@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Typed queries: `repository.Query(p => new QProduct(p))` with the metamodel of the entity (`dgw build -l csharp`
+  writes it in `Metamodel.cs`, gateway ≥ 9.6), its clauses `Filter`, `Include`, `Having`, `Map`, `Sort`, `Page`, and
+  `ListAsync`, `FirstAsync`, `ExecuteAsync`, `DeleteAllAsync`, `UpdateAllAsync`; the expressions of λORM in
+  `LambdaOrm.DataGateway.Typed`, with operators. The values go to the data of the query as variables, never into its
+  text.
 - `WhoamiAsync`, `QueriesAsync` and `Schema.TypingsAsync` over WebSocket and MCP, and the interactive transactions over
   MCP (the gateway ≥ 9.6, where every operation of a schema is a tool).
 - `GatewayOptions.User` and `Password` (or `DATA_GATEWAY_USER` and `DATA_GATEWAY_PASSWORD`): a user of the gateway and
