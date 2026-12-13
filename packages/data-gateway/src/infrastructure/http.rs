@@ -306,30 +306,7 @@ async fn schema_route(t: &Arc<HttpTransport>, req: &Req, schema: &Arc<ServedSche
     let ctx = t.ctx(principal);
     let body = || req.json();
     match (req.method.clone(), seg.as_slice()) {
-        (Method::GET, ["whoami"]) => {
-            let (scope, refused) = match schema.scope(&ctx) {
-                Ok(scope) => (Some(scope), None),
-                Err(error) => (None, Some(error.message)),
-            };
-            let mut out = json!({
-                "name": ctx.principal.name,
-                "permissions": scope.as_ref().map_or_else(|| json!(ctx.principal.permissions), |s| json!(s.permissions)),
-                "schema": schema.path,
-                "scripts": schema.settings.scripts.enabled
-            });
-            if let Some(scope) = scope {
-                let s = scope.to_json();
-                for key in ["view", "views", "stage", "stages", "roles", "access", "maxRows"] {
-                    if let Some(v) = s.get(key) {
-                        out[key] = v.clone();
-                    }
-                }
-            }
-            if let Some(refused) = refused {
-                out["refused"] = Value::from(refused);
-            }
-            json_response(200, &out, beautiful)
-        }
+        (Method::GET, ["whoami"]) => json_response(200, &schema.whoami(&ctx), beautiful),
         (Method::GET, ["typings"]) => match schema.typings(&ctx) {
             Ok(text) => text_response(200, "text/plain; charset=utf-8", text),
             Err(error) => error_response(&error),

@@ -647,14 +647,20 @@ MCP, pero es una decisión explícita: el agente puede hacer lo mismo que una ap
 
 | Tool | Argumentos | Endpoint REST equivalente | Permiso | Anotaciones MCP |
 | --- | --- | --- | --- | --- |
-| `orm_execute` | `query`, `data?`, `options?` | `POST /execute` | `read` (solo `select`) o `write` | `destructiveHint: true` (con `write`) / `readOnlyHint: true` (solo `read`) |
-| `orm_execute_script` | `script`, `data?`, `options?` | `POST /script` | `script` | `destructiveHint: true` |
+| `orm_execute` | `query`, `data?`, `options?`, `transaction?` | `POST /execute` | `read` (solo `select`) o `write` | `destructiveHint: true` (con `write`) / `readOnlyHint: true` (solo `read`) |
+| `orm_execute_script` | `script`, `data?`, `options?`, `transaction?` | `POST /script` | `script` | `destructiveHint: true` |
+| `orm_call` | `name`, `parameters?`, `options?` | `POST /call/{name}` | `call` | `destructiveHint: true` |
+| `transaction_begin` | `stage?`, `view?` | `POST /transactions` | `transaction` (con `transactions.enabled`; si no, no aparece) | — |
+| `transaction_commit` | `id` | `POST /transactions/{id}/commit` | `transaction` | `destructiveHint: true` |
+| `transaction_rollback` | `id` | `POST /transactions/{id}/rollback` | `transaction` | `idempotentHint: true` |
 | `orm_execute_queued` | `topic`, `query`, `data?`, `chunk?`, `options?` | `POST /execute-queued` | `queue` | `destructiveHint: true` |
 | `orm_plan` | `query`, `options?` | `POST /plan` | `read` | `readOnlyHint: true` |
 | `orm_metadata` | `query` | `POST /metadata` | `read` | `readOnlyHint: true` |
 | `orm_model` | `query` | `POST /model` | `read` | `readOnlyHint: true` |
 | `orm_parameters` | `query` | `POST /parameters` | `read` | `readOnlyHint: true` |
 | `orm_constraints` | `query` | `POST /constraints` | `read` | `readOnlyHint: true` |
+| `queries_list` | — | `GET /queries` | `read` | `readOnlyHint: true` |
+| `schema_typings` | — | `GET /typings` | `read` | `readOnlyHint: true` |
 | `schema_get` | — | `GET /schema` | `read` | `readOnlyHint: true` |
 | `schema_version` | — | `GET /schema/version` | `read` | `readOnlyHint: true` |
 | `schema_domain` | — | `GET /domain` | `read` | `readOnlyHint: true` |
@@ -669,6 +675,8 @@ MCP, pero es una decisión explícita: el agente puede hacer lo mismo que una ap
 | `stage_exists` | `stage` | `GET /stages/:stage/exists` | `read` | `readOnlyHint: true` |
 | `stage_export` | `stage` | `GET /stages/:stage/export` | `read` | `readOnlyHint: true` |
 | `stage_import` | `stage`, `data` | `POST /stages/:stage/import` | `stage.import` | `destructiveHint: true` |
+| `gateway_whoami` | — | `GET /whoami` (y `general.whoami` por WebSocket) | `read` | `readOnlyHint: true` |
+| `gateway_ping` | — | `GET /ping` | `read` | `readOnlyHint: true` |
 | `gateway_version` | — | `GET /version` | `read` | `readOnlyHint: true` |
 | `gateway_health` | — | `GET /health` | `read` | `readOnlyHint: true` |
 | `admin_schema_get` | — | `GET /admin/workspaces/{ruta}/schema` | `config.read` (con `management`) | `readOnlyHint: true` |
@@ -683,6 +691,10 @@ MCP, pero es una decisión explícita: el agente puede hacer lo mismo que una ap
 - Mismas reglas que REST: `orm_execute_script` responde error si `scripts.enabled` es `false`; `orm_execute_queued`
   responde error si el esquema no tiene cola.
 - `mcp.tools.include` / `exclude` (global o por esquema) restringen además la lista.
+- **Transacciones interactivas por MCP (gateway en Rust ≥ 9.6).** `transaction_begin` devuelve `{ id, expiresAt }`;
+  `orm_execute` y `orm_execute_script` con `transaction: <id>` corren en ella, hasta `transaction_commit` o
+  `transaction_rollback`. Como el resto de las transacciones, son de la credencial que la empezó y el gateway la
+  deshace cuando queda inactiva. Sin consultas libres (`freeQueries: false`) no aparecen.
 - **Un esquema grande (desde 3.1.0).** Si el dominio descrito no entra en la descripción de `orm_execute` (12.000
   caracteres), esta lleva solo los nombres de las entidades y apunta a `schema_search` y `schema_describe`, en vez de
   cortar el dominio y mandar a leerlo entero. Con el modelo de Ilusor (192 entidades): el dominio en JSON pesa 389 KB;

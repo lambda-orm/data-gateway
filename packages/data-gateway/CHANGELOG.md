@@ -6,6 +6,11 @@ All notable changes to this project will be documented in this file.
 
 ### Unreleased
 
+- Every operation of a schema is a tool of its MCP: `orm_call` (the procedures), `transaction_begin`,
+  `transaction_commit`, `transaction_rollback` (and `transaction` in `orm_execute` and `orm_execute_script`, with
+  `transactions.enabled`), `queries_list`, `schema_typings`, `gateway_whoami`, `gateway_ping`. `general.whoami` over
+  WebSocket, as `GET /whoami`.
+
 - The procedures and functions of the databases the schema declares (G3, L10 of λORM): `POST /call/{name}`
   (`{ parameters, options }` → `{ out, rows, value }`) and `procedure.call` over WebSocket, with the action `call` of a
   role (a new one: the others don't change), on the source the stage says, by the names of its mapping. A declared
