@@ -219,6 +219,25 @@ class SchemaGenerationTest {
 	static final List<Class<?>> CLASSES = List.of(Address.class, Country.class, State.class, Customer.class, Card.class, Visit.class, LineId.class,
 		OrderLine.class, Shipment.class, Product.class, Tag.class, Vehicle.class, Car.class, Animal.class, Dog.class, Puppy.class);
 
+	/** a collection of values whose join column is named ID */
+	@Entity(name = "Phoned")
+	public static class Phoned {
+		@Id
+		String code;
+		@ElementCollection
+		@CollectionTable(name = "PHONES", joinColumns = @JoinColumn(name = "ID"))
+		List<String> phones;
+	}
+
+	@Test
+	void theKeyOfACollectionTableIsNotItsJoinColumn() {
+		var g = SchemaGeneration.generate(List.of(Phoned.class), "default");
+		assertTrue(g.notes().isEmpty(), String.join("\n", g.notes()));
+		String yaml = g.yaml();
+		assertTrue(yaml.contains("element_id"), yaml);
+		assertTrue(yaml.contains("mapping: ID"), yaml);
+	}
+
 	@Test
 	void whatItGeneratesAssociatesWithTheClasses() {
 		SchemaGenerator.Generated g = SchemaGeneration.generate(CLASSES, "default");
@@ -266,6 +285,38 @@ class SchemaGenerationTest {
 		assertTrue(yaml.contains("{ name: KIND, type: string, length: 31 }"), yaml);
 		assertTrue(yaml.contains("{ name: animal, from: id, entity: Animal, to: id, target: dog }"), yaml);
 		assertTrue(yaml.contains("{ name: dog, from: id, entity: Dog, to: id, target: puppy }"), yaml);
+	}
+
+	@Entity
+	public static class Reviewer {
+		@Id
+		Integer id;
+		@jakarta.persistence.OneToMany
+		@JoinTable(name = "REVIEWER_REVIEW", joinColumns = @JoinColumn(name = "REVIEWER_ID"), inverseJoinColumns = @JoinColumn(name = "REVIEW_ID"))
+		List<Review> reviews;
+	}
+
+	@Entity
+	public static class Review {
+		@Id
+		Integer id;
+		String text;
+	}
+
+	/** A @OneToMany without mappedBy nor @JoinColumn: by its join table (JPA's default), an entity of links */
+	@Test
+	void aOneToManyByItsJoinTable() {
+		List<Class<?>> classes = List.of(Reviewer.class, Review.class);
+		SchemaGenerator.Generated g = SchemaGeneration.generate(classes, "default");
+		assertTrue(g.notes().isEmpty(), String.join("\n", g.notes()));
+		String yaml = g.yaml();
+		assertTrue(yaml.contains("REVIEWER_REVIEW"), yaml);
+		assertTrue(yaml.contains("intermediate: true"), yaml);
+		JakartaAnnotations annotations = new JakartaAnnotations(classes);
+		List<EntityDescriptor> descriptors = new ArrayList<>();
+		for (Class<?> c : classes) descriptors.add(annotations.describe(c));
+		EntityModel model = EntityModel.of(descriptors, domain(g.schema()));
+		assertTrue(model.warnings().stream().noneMatch(w -> w.contains("reviews")), String.join("\n", model.warnings()));
 	}
 
 	@Test

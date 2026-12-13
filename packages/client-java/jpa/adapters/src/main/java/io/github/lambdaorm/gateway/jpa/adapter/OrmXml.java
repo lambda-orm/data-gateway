@@ -10,6 +10,8 @@ import jakarta.persistence.Cacheable;
 import jakarta.persistence.CascadeType;
 import jakarta.persistence.CollectionTable;
 import jakarta.persistence.Column;
+import jakarta.persistence.Convert;
+import jakarta.persistence.Converter;
 import jakarta.persistence.DiscriminatorColumn;
 import jakarta.persistence.DiscriminatorValue;
 import jakarta.persistence.ElementCollection;
@@ -33,11 +35,16 @@ import jakarta.persistence.ManyToOne;
 import jakarta.persistence.MapKey;
 import jakarta.persistence.MapKeyColumn;
 import jakarta.persistence.MappedSuperclass;
+import jakarta.persistence.NamedStoredProcedureQuery;
 import jakarta.persistence.OneToMany;
 import jakarta.persistence.OneToOne;
 import jakarta.persistence.OrderBy;
 import jakarta.persistence.OrderColumn;
+import jakarta.persistence.QueryHint;
+import jakarta.persistence.SequenceGenerator;
+import jakarta.persistence.StoredProcedureParameter;
 import jakarta.persistence.Table;
+import jakarta.persistence.TableGenerator;
 import jakarta.persistence.Temporal;
 import jakarta.persistence.Transient;
 import jakarta.persistence.Version;
@@ -94,6 +101,10 @@ final class OrmXml {
 	final Map<String, Declared> classes = new LinkedHashMap<>();
 	final List<Listener> defaultListeners = new ArrayList<>();
 	final List<Query> queries = new ArrayList<>();
+	/** the named calls of procedures ({@code <named-stored-procedure-query>}, of the unit or of a class) */
+	final List<NamedStoredProcedureQuery> procedures = new ArrayList<>();
+	/** the sequence generators of the unit ({@code <sequence-generator>} of the root) */
+	final List<SequenceGenerator> sequenceGenerators = new ArrayList<>();
 	boolean complete;
 	String access;
 	boolean cascadePersist;
@@ -104,7 +115,8 @@ final class OrmXml {
 
 	/** @return whether it declares nothing */
 	boolean empty() {
-		return classes.isEmpty() && defaultListeners.isEmpty() && queries.isEmpty() && !complete && access == null && !cascadePersist;
+		return classes.isEmpty() && defaultListeners.isEmpty() && queries.isEmpty() && procedures.isEmpty() && sequenceGenerators.isEmpty() && !complete
+			&& access == null && !cascadePersist;
 	}
 
 	/**
@@ -257,6 +269,16 @@ final class OrmXml {
 			}
 		}
 		for (Element q : children(root, "named-query")) queries.add(query(q));
+		for (Element q : children(root, "named-stored-procedure-query")) procedures.add(procedure(q, pkg));
+		for (Element g : children(root, "sequence-generator")) sequenceGenerators.add(annotation(SequenceGenerator.class, attributes(g)));
+		// a converter of the unit (auto-apply: to every attribute of its type): read as its @Converter
+		for (Element c : children(root, "converter")) {
+			Declared d = new Declared("converter", false);
+			Map<String, Object> values = new LinkedHashMap<>();
+			if (!c.getAttribute("auto-apply").isEmpty()) values.put("autoApply", c.getAttribute("auto-apply"));
+			d.annotations.put(Converter.class, annotation(Converter.class, values));
+			classes.put(qualified(c.getAttribute("class"), pkg), d);
+		}
 		for (String kind : List.of("mapped-superclass", "entity", "embeddable")) {
 			for (Element e : children(root, kind)) declare(kind, e, pkg);
 		}
@@ -296,6 +318,32 @@ final class OrmXml {
 		return new Query(q.getAttribute("name"), text(q, "query"), hints, text(q, "lock-mode"));
 	}
 
+	/** A {@code <named-stored-procedure-query>} as its annotation: its parameters ({@code class} is their type) */
+	private static NamedStoredProcedureQuery procedure(Element q, String pkg) {
+		Map<String, Object> values = new LinkedHashMap<>();
+		values.put("name", q.getAttribute("name"));
+		values.put("procedureName", q.getAttribute("procedure-name"));
+		List<StoredProcedureParameter> parameters = new ArrayList<>();
+		for (Element p : children(q, "parameter")) {
+			Map<String, Object> v = new LinkedHashMap<>();
+			if (!p.getAttribute("name").isEmpty()) v.put("name", p.getAttribute("name"));
+			if (!p.getAttribute("mode").isEmpty()) v.put("mode", p.getAttribute("mode"));
+			if (!p.getAttribute("class").isEmpty()) v.put("type", qualified(p.getAttribute("class"), pkg));
+			parameters.add(annotation(StoredProcedureParameter.class, v));
+		}
+		values.put("parameters", parameters);
+		List<String> resultClasses = new ArrayList<>();
+		for (Element r : children(q, "result-class")) resultClasses.add(qualified(r.getTextContent().trim(), pkg));
+		values.put("resultClasses", resultClasses);
+		List<String> mappings = new ArrayList<>();
+		for (Element r : children(q, "result-set-mapping")) mappings.add(r.getTextContent().trim());
+		values.put("resultSetMappings", mappings);
+		List<QueryHint> hints = new ArrayList<>();
+		for (Element h : children(q, "hint")) hints.add(annotation(QueryHint.class, Map.of("name", h.getAttribute("name"), "value", h.getAttribute("value"))));
+		values.put("hints", hints);
+		return annotation(NamedStoredProcedureQuery.class, values);
+	}
+
 	private void declare(String kind, Element e, String pkg) {
 		String name = qualified(e.getAttribute("class"), pkg);
 		Declared d = new Declared(kind, "true".equals(e.getAttribute("metadata-complete")));
@@ -332,6 +380,11 @@ final class OrmXml {
 		if (listeners != null) d.listeners = listeners(listeners, pkg);
 		d.callbacks.putAll(callbacks(e));
 		for (Element q : children(e, "named-query")) queries.add(query(q));
+		for (Element q : children(e, "named-stored-procedure-query")) procedures.add(procedure(q, pkg));
+		Element sequence = child(e, "sequence-generator");
+		if (sequence != null) a.put(SequenceGenerator.class, annotation(SequenceGenerator.class, attributes(sequence)));
+		Element tableGenerator = child(e, "table-generator");
+		if (tableGenerator != null) a.put(TableGenerator.class, annotation(TableGenerator.class, attributes(tableGenerator)));
 		Element attributes = child(e, "attributes");
 		if (attributes != null) {
 			for (Element at : children(attributes, null)) attribute(d, at, pkg);
@@ -410,6 +463,16 @@ final class OrmXml {
 		if (child(at, "lob") != null) a.put(Lob.class, annotation(Lob.class, Map.of()));
 		Element generated = child(at, "generated-value");
 		if (generated != null) a.put(GeneratedValue.class, annotation(GeneratedValue.class, attributes(generated)));
+		Element sequence = child(at, "sequence-generator");
+		if (sequence != null) a.put(SequenceGenerator.class, annotation(SequenceGenerator.class, attributes(sequence)));
+		Element tableGenerator = child(at, "table-generator");
+		if (tableGenerator != null) a.put(TableGenerator.class, annotation(TableGenerator.class, attributes(tableGenerator)));
+		Element convert = child(at, "convert");
+		if (convert != null) {
+			Map<String, Object> values = attributes(convert);
+			if (values.containsKey("converter")) values.put("converter", qualified((String) values.get("converter"), pkg));
+			a.put(Convert.class, annotation(Convert.class, values));
+		}
 		List<JoinColumn> joins = joinColumns(at, "join-column");
 		if (joins.size() == 1) a.put(JoinColumn.class, joins.get(0));
 		if (joins.size() > 1) a.put(JoinColumns.class, annotation(JoinColumns.class, Map.of("value", joins)));

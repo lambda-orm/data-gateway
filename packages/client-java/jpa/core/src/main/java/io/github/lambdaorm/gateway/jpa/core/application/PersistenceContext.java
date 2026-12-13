@@ -7,6 +7,7 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.github.lambdaorm.gateway.jpa.core.domain.Attribute;
 import io.github.lambdaorm.gateway.jpa.core.domain.Cascade;
 import io.github.lambdaorm.gateway.jpa.core.domain.EntityType;
+import io.github.lambdaorm.gateway.jpa.core.domain.Lazy;
 import io.github.lambdaorm.gateway.jpa.core.domain.PersistenceError;
 import io.github.lambdaorm.gateway.jpa.core.domain.Relation;
 import io.github.lambdaorm.gateway.jpa.core.domain.Values;
@@ -188,7 +189,7 @@ final class PersistenceContext {
 		Attribute a = type.attribute(property);
 		if (a != null) {
 			Object value = a.get(entity);
-			if (value == null && type.generated(a) && m.state == State.NEW) return new Reference(m, property);
+			if (type.generated(a) && type.unset(a, value) && m.state == State.NEW) return new Reference(m, property);
 			return a.json(entity);
 		}
 		JsonNode fromRow = m.row == null ? null : m.row.get(property);
@@ -202,6 +203,8 @@ final class PersistenceContext {
 	Written written(Managed m, Map<Managed, Map<String, Object>> parents) {
 		ObjectNode data = m.row == null ? Values.object() : m.row.deepCopy();
 		Map<String, Reference> references = new LinkedHashMap<>();
+		// the parts of the id its relations give (@MapsId), now that their entities have theirs
+		if (m.state == State.NEW) m.type.mapIds(m.entity);
 		for (Attribute a : m.type.attributes()) data.set(a.name(), a.json(m.entity));
 		for (Relation r : m.type.relations()) {
 			if (r.many() || r.mappedOne()) continue;
@@ -242,7 +245,8 @@ final class PersistenceContext {
 				int position = 0;
 				// a Map by a column of keys of its own (@MapKeyColumn): the key of each child goes to its row
 				Map<Object, Object> keysOf = new IdentityHashMap<>();
-				if (r.mapKeyColumn() != null && r.get(p.entity) instanceof Map<?, ?> map) {
+				// (a Map not read has none: reading it here would read it again, to write before)
+				if (r.mapKeyColumn() != null && r.get(p.entity) instanceof Map<?, ?> map && !(map instanceof Lazy l && !l.initialized())) {
 					for (Map.Entry<?, ?> entry : map.entrySet()) {
 						if (entry.getValue() != null) keysOf.put(entry.getValue(), entry.getKey());
 					}
@@ -309,8 +313,14 @@ final class PersistenceContext {
 
 	// ---- the unit of work
 
-	/** The new entities the relations of the context reach by a cascade of PERSIST; another one is an error */
-	void cascadePersist(Consumer<Object> persist) {
+	/**
+	 * The new entities the relations of the context reach by a cascade of PERSIST; another one is an error.
+	 *
+	 * @param persist persists an entity
+	 * @param stored whether the row of an entity with its id, never managed by this context, is in the database (a
+	 *     detached one, not a new one with an id assigned by the application)
+	 */
+	void cascadePersist(Consumer<Object> persist, java.util.function.BiPredicate<EntityType, JsonNode> stored) {
 		for (int i = 0; i < order.size(); i++) {
 			Managed m = order.get(i);
 			if (m.state == State.REMOVED) continue;
@@ -320,7 +330,11 @@ final class PersistenceContext {
 					if (of(target) != null) continue;
 					// a detached entity (it has its id) without a cascade: the relation keeps its key, as JPA says for the
 					// side that owns it (Hibernate does the same)
-					if (!r.cascades(Cascade.PERSIST) && r.target().keyOf(target) != null) continue;
+					if (!r.cascades(Cascade.PERSIST)) {
+						EntityType t = r.target();
+						JsonNode key = t.keyOf(target);
+						if (key != null && (detached(target) || stored.test(t, key))) continue;
+					}
 					if (!r.cascades(Cascade.PERSIST)) {
 						throw new PersistenceError(PersistenceError.Kind.STATE,
 							r + " has an entity that is not managed (persist it, or cascade PERSIST): " + target);

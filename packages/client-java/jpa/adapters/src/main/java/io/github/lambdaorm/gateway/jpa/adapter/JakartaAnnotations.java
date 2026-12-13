@@ -15,6 +15,7 @@ import jakarta.persistence.CollectionTable;
 import jakarta.persistence.Column;
 import jakarta.persistence.Convert;
 import jakarta.persistence.Converter;
+import jakarta.persistence.Converts;
 import jakarta.persistence.DiscriminatorColumn;
 import jakarta.persistence.DiscriminatorValue;
 import jakarta.persistence.ElementCollection;
@@ -78,6 +79,13 @@ import java.util.Set;
 public final class JakartaAnnotations implements EntityMetadata {
 	/** the converters with autoApply of the unit, by the type they convert */
 	private final Map<Class<?>, Class<?>> autoApply = new LinkedHashMap<>();
+	/**
+	 * The converters of attributes by their path ({@code @Convert(attributeName)}) that the class being described or the
+	 * embedded field being described declares for the fields below it
+	 */
+	private final java.util.Deque<Map<String, Convert>> outerConverts = new java.util.ArrayDeque<>();
+	/** the classes of the unit */
+	private List<Class<?>> classes = List.of();
 	private final List<String> problems = new ArrayList<>();
 
 	/** Without the classes of the unit: no converter applies by itself */
@@ -96,6 +104,12 @@ public final class JakartaAnnotations implements EntityMetadata {
 	JakartaAnnotations xml(OrmXml xml) {
 		this.xml = xml == null || xml.empty() ? null : xml;
 		callbacks.xml(this.xml);
+		// the converters the XML declares (<converter auto-apply>), and those it says are not auto-apply any more
+		if (this.xml != null) Meta.with(this.xml, () -> {
+			autoApply.clear();
+			converters(classes);
+			return null;
+		});
 		return this;
 	}
 
@@ -138,6 +152,12 @@ public final class JakartaAnnotations implements EntityMetadata {
 	}
 
 	private JakartaAnnotations(Collection<Class<?>> classes, boolean converters) {
+		this.classes = List.copyOf(classes);
+		converters(classes);
+	}
+
+	/** The converters with autoApply of the classes of the unit, by the type they convert */
+	private void converters(Collection<Class<?>> classes) {
 		for (Class<?> c : classes) {
 			Converter converter = Meta.get(c, Converter.class);
 			if (converter == null || !converter.autoApply()) continue;
@@ -184,7 +204,19 @@ public final class JakartaAnnotations implements EntityMetadata {
 			if (column == null && Meta.has(c, DiscriminatorColumn.class)) column = Meta.get(c, DiscriminatorColumn.class).name();
 		}
 		DiscriminatorValue value = Meta.get(type, DiscriminatorValue.class);
-		return new EntityDescriptor(type, name, constructor, idClass == null ? null : idClass.value(), fields(type, problems, ""), problems, inheritance,
+		// the @Convert(attributeName) of the class and its superclasses: of fields of a mapped superclass (or its embedded)
+		Map<String, Convert> classConverts = new LinkedHashMap<>();
+		for (Class<?> c = type; c != null && c != Object.class; c = c.getSuperclass()) {
+			for (Convert cv : converts(Meta.get(c, Convert.class), Meta.get(c, Converts.class))) classConverts.putIfAbsent(cv.attributeName(), cv);
+		}
+		outerConverts.push(classConverts);
+		List<FieldDescriptor> fields;
+		try {
+			fields = fields(type, problems, "");
+		} finally {
+			outerConverts.pop();
+		}
+		return new EntityDescriptor(type, name, constructor, idClass == null ? null : idClass.value(), fields, problems, inheritance,
 			column == null || column.isEmpty() ? null : column, value == null ? null : value.value(), table(type));
 	}
 
@@ -202,12 +234,19 @@ public final class JakartaAnnotations implements EntityMetadata {
 					join == null || join.name().isEmpty() ? null : join.name()));
 			} else if (has(f, ElementCollection.class)) {
 				fields.add(elements(f, problems, at, in));
-			} else if (has(f, MapsId.class)) {
-				problems.add(at + "@MapsId is not supported yet: map the key of the relation as a field");
+			} else if (has(f, MapsId.class) && (has(f, ManyToOne.class) || has(f, OneToOne.class))) {
+				// the relation gives (a part of) the id: the attribute of the embedded id, or the whole id
+				fields.add(describe(f, problems, at).mapsId(ann(f, MapsId.class).value()));
 			} else if (has(f, EmbeddedId.class) || has(f, Embedded.class)
-				|| Meta.has(f.getType(), Embeddable.class)) {
-				fields.add(FieldDescriptor.embedded(f, nameOf(f), has(f, EmbeddedId.class), fields(f.getType(), problems, in + f.getName() + "."),
-					overrides(f)));
+				|| Meta.has(f.getType(), Embeddable.class) || !in.isEmpty() && idClassOf(f)) {
+				outerConverts.push(embeddedConverts(f));
+				List<FieldDescriptor> inner;
+				try {
+					inner = fields(f.getType(), problems, in + f.getName() + ".");
+				} finally {
+					outerConverts.pop();
+				}
+				fields.add(FieldDescriptor.embedded(f, nameOf(f), has(f, EmbeddedId.class), inner, overrides(f)));
 			} else {
 				fields.add(describe(f, problems, at));
 			}
@@ -229,6 +268,21 @@ public final class JakartaAnnotations implements EntityMetadata {
 			ordered.add(d.ordered(orderBy == null ? null : orderBy.value(), column));
 		}
 		return ordered;
+	}
+
+	/**
+	 * A field of an embeddable whose class is the class of the id of another entity (not an embeddable): the part of an
+	 * embedded id a relation gives ({@code @MapsId}), an embedded value of its fields
+	 */
+	private boolean idClassOf(JavaMember f) {
+		Class<?> type = f.getType();
+		if (type.isPrimitive() || type.isEnum() || type.isArray() || type.getName().startsWith("java") || has(f, Convert.class) || autoApply.containsKey(type)) {
+			return false;
+		}
+		for (Class<?> c : classes) {
+			if (Meta.has(c, IdClass.class) && Meta.get(c, IdClass.class).value() == type) return true;
+		}
+		return false;
 	}
 
 	/** A collection of values: basic ones (with the value type of the field), or of an embeddable class */
@@ -264,8 +318,10 @@ public final class JakartaAnnotations implements EntityMetadata {
 		if (manyToOne != null || oneToOne != null) {
 			Class<?> declared = manyToOne != null ? manyToOne.targetEntity() : oneToOne.targetEntity();
 			FetchType fetch = manyToOne != null ? manyToOne.fetch() : oneToOne.fetch();
-			return FieldDescriptor.relation(f, name, false, declared != void.class ? declared : f.getType(), fetch == FetchType.EAGER,
+			FieldDescriptor one = FieldDescriptor.relation(f, name, false, declared != void.class ? declared : f.getType(), fetch == FetchType.EAGER,
 				cascade(manyToOne != null ? manyToOne.cascade() : oneToOne.cascade()), oneToOne != null && oneToOne.orphanRemoval());
+			// @Id on it: a derived identity (the id of the other entity is a part of the id of this one)
+			return has(f, Id.class) ? one.derivedId() : one;
 		}
 		ValueType value = value(f, problems, at);
 		if (has(f, Version.class)) return FieldDescriptor.version(f, name, value);
@@ -286,7 +342,9 @@ public final class JakartaAnnotations implements EntityMetadata {
 		Enumerated enumerated = ann(f, Enumerated.class);
 		// an enum by its name unless @Enumerated(ORDINAL): the domain of λORM keeps them as texts
 		boolean ordinal = enumerated != null && enumerated.value() == EnumType.ORDINAL;
-		Convert convert = ann(f, Convert.class);
+		// the @Convert(attributeName) of an entity (of a field of its superclass) or of an embedded field overrides the own one
+		Convert convert = outerConverts.isEmpty() ? null : outerConverts.peek().get(f.getName());
+		if (convert == null) convert = ann(f, Convert.class);
 		Class<?> converter = null;
 		if (convert != null && !convert.disableConversion() && convert.converter() != void.class) {
 			converter = convert.converter();
@@ -304,6 +362,31 @@ public final class JakartaAnnotations implements EntityMetadata {
 			problems.add(at + e.getMessage());
 			return new ValueType(type, ordinal, null);
 		}
+	}
+
+	/** The {@code @Convert} with an attributeName of a {@code @Convert} and a {@code @Converts} */
+	private static List<Convert> converts(Convert one, Converts many) {
+		List<Convert> all = new ArrayList<>();
+		if (one != null) all.add(one);
+		if (many != null) all.addAll(List.of(many.value()));
+		all.removeIf(c -> c.attributeName().isEmpty());
+		return all;
+	}
+
+	/**
+	 * The converters of the fields of an embedded field: its own {@code @Convert(attributeName)}, and those of the outer
+	 * ones whose path goes through it
+	 */
+	private Map<String, Convert> embeddedConverts(JavaMember f) {
+		Map<String, Convert> map = new LinkedHashMap<>();
+		for (Convert c : converts(ann(f, Convert.class), ann(f, Converts.class))) map.put(c.attributeName(), c);
+		if (!outerConverts.isEmpty()) {
+			String prefix = f.getName() + ".";
+			outerConverts.peek().forEach((path, c) -> {
+				if (path.startsWith(prefix)) map.putIfAbsent(path.substring(prefix.length()), c);
+			});
+		}
+		return map;
 	}
 
 	private static Class<?> boxed(Class<?> type) {
@@ -515,6 +598,12 @@ public final class JakartaAnnotations implements EntityMetadata {
 				if (m.getName().equals(n) && m.getParameterCount() == 1 && m.getParameterTypes()[0].isAssignableFrom(value)) return m;
 			}
 		}
+		// a property of a getter not in camel case (getdescription): its setter in the same case
+		for (Class<?> c = type; c != null && c != Object.class; c = c.getSuperclass()) {
+			for (java.lang.reflect.Method m : c.getDeclaredMethods()) {
+				if (m.getName().equalsIgnoreCase(n) && m.getParameterCount() == 1 && m.getParameterTypes()[0].isAssignableFrom(value)) return m;
+			}
+		}
 		return null;
 	}
 
@@ -585,10 +674,26 @@ public final class JakartaAnnotations implements EntityMetadata {
 			List.copyOf(pk), List.copyOf(secondaries));
 	}
 
+	/** The column of a field of a superclass that a class from {@code owner} up overrides ({@code @AttributeOverride}), or null */
+	private static Column classOverride(JavaMember f, Class<?> owner) {
+		for (Class<?> k = owner; k != null && k != f.getDeclaringClass() && k != Object.class; k = k.getSuperclass()) {
+			List<AttributeOverride> all = new ArrayList<>();
+			if (Meta.has(k, AttributeOverride.class)) all.add(Meta.get(k, AttributeOverride.class));
+			if (Meta.has(k, AttributeOverrides.class)) all.addAll(List.of(Meta.get(k, AttributeOverrides.class).value()));
+			for (AttributeOverride o : all) {
+				if (o.name().equals(f.getName())) return o.column();
+			}
+		}
+		return null;
+	}
+
 	/** How a field is mapped: its {@code @Column}, the columns of its relation, its join or collection table, its sequence */
 	private static io.github.lambdaorm.gateway.jpa.core.domain.FieldMapping mapping(JavaMember f, Class<?> owner) {
 		Column c = ann(f, Column.class);
 		String column = c == null || c.name().isEmpty() ? null : c.name();
+		// a field of a superclass whose column the entity overrides (@AttributeOverride on the class)
+		Column over = classOverride(f, owner);
+		if (over != null && !over.name().isEmpty()) column = over.name();
 		int length = c == null ? 255 : c.length();
 		int precision = c == null ? 0 : c.precision();
 		int scale = c == null ? 0 : c.scale();
@@ -629,8 +734,17 @@ public final class JakartaAnnotations implements EntityMetadata {
 		// the key of a one-to-one is unique: the owner of a @OneToOne, a @JoinColumn(unique = true)
 		boolean unique = c != null && c.unique() || oneToOne != null && oneToOne.mappedBy().isEmpty() && joinTable == null
 			|| joinColumns.stream().anyMatch(JoinColumn::unique);
+		// written on insert and update: its column, and the columns of the key of its relation (not those of a table)
+		boolean insertable = c == null || c.insertable();
+		boolean updatable = c == null || c.updatable();
+		if (joinTable == null && collection == null) {
+			for (JoinColumn j : joinColumns) {
+				insertable &= j.insertable();
+				updatable &= j.updatable();
+			}
+		}
 		return new io.github.lambdaorm.gateway.jpa.core.domain.FieldMapping(column, length, precision, scale, nullable, unique,
-			List.copyOf(joins), List.copyOf(referenced), table, List.copyOf(inverse), mappedBy, sequence(f, owner));
+			List.copyOf(joins), List.copyOf(referenced), table, List.copyOf(inverse), mappedBy, sequence(f, owner), insertable, updatable);
 	}
 
 	/** The sequence of a generated id: the {@code sequenceName} of the {@code @SequenceGenerator} its {@code @GeneratedValue} names */
@@ -642,6 +756,8 @@ public final class JakartaAnnotations implements EntityMetadata {
 		for (Class<?> c = owner; c != null && c != Object.class; c = c.getSuperclass()) {
 			if (Meta.has(c, SequenceGenerator.class)) all.add(Meta.get(c, SequenceGenerator.class));
 		}
+		// those of the unit, in its orm.xml
+		if (Meta.xml() != null) all.addAll(Meta.xml().sequenceGenerators);
 		for (SequenceGenerator g : all) {
 			if (generated.generator().isEmpty() || g.name().equals(generated.generator())) {
 				return g.sequenceName().isEmpty() ? g.name() : g.sequenceName();

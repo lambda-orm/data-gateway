@@ -26,7 +26,12 @@ public final class EntityType {
 		/** an embedded value: the class of the id is its class */
 		EMBEDDED,
 		/** several fields, and a class of the id with the same fields */
-		ID_CLASS
+		ID_CLASS,
+		/**
+		 * the id of the other entity of a relation to one ({@code @Id} on it, alone: a derived identity): the class of the
+		 * id is the one of the id of that entity
+		 */
+		DERIVED
 	}
 
 	/** Who generates the id */
@@ -59,6 +64,8 @@ public final class EntityType {
 	private List<Part> parts = List.of();
 	private List<Secondary> secondaries = List.of();
 	private List<String> assigned = List.of();
+	private final java.util.Set<String> notInserted = new java.util.LinkedHashSet<>();
+	private final java.util.Set<String> notUpdated = new java.util.LinkedHashSet<>();
 	private final List<Relation> declared = new ArrayList<>();
 	private Attribute version;
 	private String entityName;
@@ -155,6 +162,7 @@ public final class EntityType {
 			case SIMPLE -> ids.get(0).field().getType();
 			case EMBEDDED -> ids.get(0).root().field().getType();
 			case ID_CLASS -> idClass.type();
+			case DERIVED -> ((DerivedAttribute) ids.get(0)).target().idType();
 		};
 	}
 
@@ -194,10 +202,12 @@ public final class EntityType {
 		return switch (shape) {
 			case SIMPLE -> ids.get(0).get(entity);
 			case EMBEDDED -> ids.get(0).root().get(entity);
+			case DERIVED -> ((DerivedAttribute) ids.get(0)).idPart(entity);
 			case ID_CLASS -> {
 				Object id = null;
 				for (Attribute a : ids) {
-					Object v = a.get(entity);
+					// a relation of the id: the id of its entity
+					Object v = a instanceof DerivedAttribute d ? d.idPart(entity) : a.get(entity);
 					if (v == null) continue;
 					if (id == null) id = idClass.empty();
 					id = idClass.with(id, idClassFields.get(a.root().field().getName()), v);
@@ -215,10 +225,22 @@ public final class EntityType {
 		ArrayNode key = JsonNodeFactory.instance.arrayNode();
 		for (Attribute a : ids) {
 			Object v = a.get(entity);
-			if (v == null) return null;
+			if (unset(a, v)) return null;
 			key.add(a.value().toJson(v));
 		}
 		return key;
+	}
+
+	/**
+	 * @param a an attribute
+	 * @param v its value
+	 * @return the value is not there: null, or the zero of a primitive id the source generates (an entity not inserted,
+	 *     as Hibernate takes it)
+	 */
+	public boolean unset(Attribute a, Object v) {
+		if (v == null) return true;
+		Class<?> t = a.value().type();
+		return generation != Generation.NONE && ids.size() == 1 && ids.get(0) == a && t.isPrimitive() && v.equals(Values.zero(t));
 	}
 
 	/**
@@ -228,19 +250,34 @@ public final class EntityType {
 	 * @throws PersistenceError (ARGUMENT) when it is not an id of the entity
 	 */
 	public ArrayNode keyOfId(Object id) {
+		return keyOfId(id, false);
+	}
+
+	/**
+	 * @param id an id of the entity
+	 * @param strict the id is of the class of the id (find, getReference): a Long is not an Integer
+	 * @return its key
+	 */
+	public ArrayNode keyOfId(Object id, boolean strict) {
+		if (strict && id != null && shape == IdShape.SIMPLE && ids.get(0).value().converter() == null
+			&& !Values.boxed(ids.get(0).value().type()).isInstance(id)) {
+			throw new PersistenceError(PersistenceError.Kind.ARGUMENT,
+				"the id of " + name + " is a " + Values.boxed(ids.get(0).value().type()).getName() + ", not a " + id.getClass().getName());
+		}
 		if (id == null) throw new PersistenceError(PersistenceError.Kind.ARGUMENT, "the id is null");
 		ArrayNode key = JsonNodeFactory.instance.arrayNode();
 		if (shape == IdShape.SIMPLE) {
 			key.add(ids.get(0).value().normalize(id));
 			return key;
 		}
-		if (!idType().isInstance(id)) {
+		if (shape != IdShape.DERIVED && !idType().isInstance(id)) {
 			throw new PersistenceError(PersistenceError.Kind.ARGUMENT, "the id of " + name + " is a " + idType().getName() + ", not a " + id.getClass().getName());
 		}
 		for (Attribute a : ids) {
-			Object v = shape == IdShape.EMBEDDED ? a.getFrom(id, 1) : idClassFields.get(a.root().field().getName()).get(id);
+			Object v = shape == IdShape.DERIVED ? id : shape == IdShape.EMBEDDED ? a.getFrom(id, 1) : idClassFields.get(a.root().field().getName()).get(id);
 			if (v == null) throw new PersistenceError(PersistenceError.Kind.ARGUMENT, "the id of " + name + " has no " + a.name());
-			key.add(a.value().toJson(v));
+			// a relation of the id: its part of the id of the other entity
+			key.add(a instanceof DerivedAttribute d ? d.keyPart(v) : a.value().toJson(v));
 		}
 		return key;
 	}
@@ -259,12 +296,33 @@ public final class EntityType {
 		return key;
 	}
 
+	/** The parts of the id a relation gives ({@code @MapsId}): the attribute, and the key of the relation it takes */
+	private final List<Attribute[]> mapsIds = new ArrayList<>();
+
+	/** @return the parts of the id a relation gives ({@code @MapsId}): {id attribute, its derived attribute} */
+	List<Attribute[]> mapsIds() {
+		return mapsIds;
+	}
+
+	/**
+	 * The parts of the id a relation gives ({@code @MapsId}): the id of the other entity, copied (when it has one).
+	 *
+	 * @param entity the entity
+	 */
+	public void mapIds(Object entity) {
+		for (Attribute[] pair : mapsIds) {
+			Object v = pair[1].get(entity);
+			if (v != null) pair[0].setValue(entity, v);
+		}
+	}
+
 	/**
 	 * Gives a new entity the id the provider generates (a UUID), when it has none.
 	 *
 	 * @param entity the entity
 	 */
 	public void generate(Object entity) {
+		mapIds(entity);
 		if (generation != Generation.UUID) return;
 		Attribute a = ids.get(0);
 		if (a.get(entity) != null) return;
@@ -343,6 +401,18 @@ public final class EntityType {
 	/** @return its name in JPA ({@code @Entity(name)}, the one of JPQL): the entity of λORM but for a subclass of JOINED */
 	public String entityName() {
 		return entityName == null ? name : entityName;
+	}
+
+	private String jpaName;
+
+	/** @return the entity name of JPA ({@code @Entity(name)}), when the association named it as another of the domain; or null */
+	public String jpaName() {
+		return jpaName;
+	}
+
+	/** @param jpaName the entity name of JPA */
+	public void jpaName(String jpaName) {
+		this.jpaName = jpaName;
 	}
 
 	void entityName(String entityName) {
@@ -454,6 +524,22 @@ public final class EntityType {
 	/** @param assigned the properties autoIncrement in the domain that the class assigns */
 	public void assigned(List<String> assigned) {
 		this.assigned = List.copyOf(assigned);
+	}
+
+	/**
+	 * @return the properties an insert doesn't write ({@code @Column(insertable = false)}, the key of a relation with
+	 *         {@code @JoinColumn(insertable = false)}): the source gives them
+	 */
+	public java.util.Set<String> notInserted() {
+		return notInserted;
+	}
+
+	/**
+	 * @return the properties an update doesn't change ({@code @Column(updatable = false)}, the key of a relation with
+	 *         {@code @JoinColumn(updatable = false)}): the update writes the value read
+	 */
+	public java.util.Set<String> notUpdated() {
+		return notUpdated;
 	}
 
 	void secondaries(List<Secondary> secondaries) {

@@ -21,9 +21,13 @@ import java.util.List;
  * @param inverseColumns the columns of the target in a {@code @JoinTable}
  * @param mappedBy the field of the other side that owns the relation ({@code mappedBy}), or null
  * @param sequence the sequence of a generated id ({@code @SequenceGenerator(sequenceName)}), or null
+ * @param insertable its column (or the key of its relation) is written when the entity is inserted
+ *     ({@code @Column(insertable)}, {@code @JoinColumn(insertable)})
+ * @param updatable its column (or the key of its relation) is written when the entity is updated
+ *     ({@code @Column(updatable)}, {@code @JoinColumn(updatable)})
  */
 public record FieldMapping(String column, int length, int precision, int scale, boolean nullable, boolean unique, List<String> joinColumns,
-	List<String> referenced, String table, List<String> inverseColumns, String mappedBy, String sequence) {
+	List<String> referenced, String table, List<String> inverseColumns, String mappedBy, String sequence, boolean insertable, boolean updatable) {
 	/** a field with the defaults of JPA */
-	public static final FieldMapping DEFAULT = new FieldMapping(null, 255, 0, 0, true, false, List.of(), List.of(), null, List.of(), null, null);
+	public static final FieldMapping DEFAULT = new FieldMapping(null, 255, 0, 0, true, false, List.of(), List.of(), null, List.of(), null, null, true, true);
 }

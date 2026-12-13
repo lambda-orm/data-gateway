@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Only for the schema generation of run.sh (SchemaGeneration of the provider, profile schema): the classes of the
+     shop, from which the schema of λORM is generated (JPA first). The application itself takes them by Spring's scan. -->
+<persistence xmlns="https://jakarta.ee/xml/ns/persistence" version="3.0">
+  <persistence-unit name="shop">
+    <provider>io.github.lambdaorm.gateway.jpa.GatewayPersistenceProvider</provider>
+    <class>lab.shop.domain.Category</class>
+    <class>lab.shop.domain.Customer</class>
+    <class>lab.shop.domain.Address</class>
+    <class>lab.shop.domain.Product</class>
+    <class>lab.shop.domain.PurchaseOrder</class>
+    <class>lab.shop.domain.OrderLine</class>
+  </persistence-unit>
+</persistence>

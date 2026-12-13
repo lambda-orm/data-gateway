@@ -16,6 +16,12 @@ final class Compound<X> extends Node<X> implements CompoundSelection<X> {
 
 	Compound(Class<X> type, List<Selection<?>> items, String constructor) {
 		super(type);
+		// a tuple, an array or a constructor has no tuple nor array among its items
+		for (Selection<?> item : items) {
+			if (item instanceof Compound<?> c && (c.getJavaType() == jakarta.persistence.Tuple.class || c.getJavaType() == Object[].class)) {
+				throw new IllegalArgumentException("a tuple or an array is not an item of a selection of several");
+			}
+		}
 		this.items = List.copyOf(items);
 		this.constructor = constructor;
 	}

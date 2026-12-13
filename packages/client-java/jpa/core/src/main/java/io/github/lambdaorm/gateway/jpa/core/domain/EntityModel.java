@@ -6,8 +6,10 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * The entity classes of a persistence unit, checked against the domain of the gateway: an entity, a property or a
@@ -93,6 +95,17 @@ public final class EntityModel {
 			if (!removed) break;
 		}
 		for (EntityType type : model.byType.values()) relations(model, type, entities, errors);
+		// the derived identities: the id of the other entity
+		for (EntityType type : model.byType.values()) {
+			List<Attribute> derived = new ArrayList<>(type.ids());
+			for (Attribute[] pair : type.mapsIds()) derived.add(pair[1]);
+			for (Attribute a : derived) {
+				if (!(a instanceof DerivedAttribute d) || d.target() != null) continue;
+				EntityType target = model.byType.get(d.targetType());
+				String problem = target == null ? null : d.target(target);
+				if (problem != null) errors.add(problem);
+			}
+		}
 		for (EntityType type : model.byType.values()) {
 			for (Relation r : type.declared()) {
 				if (!r.many() && !r.mappedOne() || !r.ofEntities() || r.target() == null || r.manyToMany()) continue;
@@ -142,7 +155,15 @@ public final class EntityModel {
 
 	/**
 	 * @param type a class
-	 * @return its entity (or the one of a superclass), or null
+	 * @return it is an entity class itself (not one that extends an entity)
+	 */
+	public boolean isEntity(Class<?> type) {
+		return byType.containsKey(type);
+	}
+
+	/**
+	 * @param type a class
+	 * @return the entity of the class, or of the class it extends; null when there is none
 	 */
 	public EntityType get(Class<?> type) {
 		for (Class<?> c = type; c != null && c != Object.class; c = c.getSuperclass()) {
@@ -226,6 +247,9 @@ public final class EntityModel {
 			if (t.entityName().equals(entityName)) return t;
 		}
 		for (EntityType t : byType.values()) {
+			if (entityName.equals(t.jpaName())) return t;
+		}
+		for (EntityType t : byType.values()) {
 			if (t.type().getSimpleName().equals(entityName)) return t;
 		}
 		return null;
@@ -280,6 +304,22 @@ public final class EntityModel {
 		Attribute version = null;
 		int idFields = 0;
 		boolean embeddedId = false;
+		Set<String> derivedFrom = new LinkedHashSet<>();
+		// the parts of the id a relation gives (@MapsId): the property of its key, by their path in the embedded id
+		// (empty: the id)
+		Map<String, String> mapped = new LinkedHashMap<>();
+		for (FieldDescriptor f : d.fields()) {
+			if (f.mapsId() == null) continue;
+			DomainEntity.DomainRelation relation = domain.relations().get(f.name());
+			if (relation == null || relation.many() || relation.from().size() != relation.to().size()) continue;
+			if (relation.from().size() == 1) {
+				mapped.put(f.mapsId(), relation.from().get(0));
+			} else {
+				for (int i = 0; i < relation.from().size(); i++) {
+					mapped.put((f.mapsId().isEmpty() ? "" : f.mapsId() + ".") + relation.to().get(i), relation.from().get(i));
+				}
+			}
+		}
 		Map<TableMapping.Secondary, List<String>> inSecondary = new LinkedHashMap<>();
 		for (FieldDescriptor f : d.fields()) {
 			String at = where + "." + f.field().getName();
@@ -312,7 +352,9 @@ public final class EntityModel {
 							inSecondary.computeIfAbsent(secondary, k -> new ArrayList<>()).add(a.name());
 							continue;
 						}
-						Attribute a = basic(f, domain, at, errors);
+						// an id a relation gives (@MapsId): the property of its key
+						Attribute a = f.kind() == FieldKind.ID && mapped.containsKey("") && domain.properties().containsKey(mapped.get(""))
+							? Attribute.of(mapped.get(""), f.accessor(), f.value()) : basic(f, domain, at, errors);
 						if (a == null) continue;
 						attributes.add(a);
 						if (f.kind() == FieldKind.ID) {
@@ -324,14 +366,29 @@ public final class EntityModel {
 					case EMBEDDED, EMBEDDED_ID -> {
 						List<Attribute> flat = new ArrayList<>();
 						boolean id = f.kind() == FieldKind.EMBEDDED_ID;
-						flatten(f, List.of(), List.of(), f.name(), "", f.overrides(), id, domain, at, flat, errors);
+						Map<String, String> overrides = new LinkedHashMap<>(f.overrides());
+						if (id) mapped.forEach((path, property) -> {
+							if (!path.isEmpty()) overrides.putIfAbsent(path, property);
+						});
+						flatten(f, List.of(), List.of(), f.name(), "", overrides, id, domain, at, flat, errors);
 						attributes.addAll(flat);
 						if (id) {
 							ids.addAll(flat);
 							embeddedId = true;
 						}
 					}
-					case ONE, MANY, MANY_TO_MANY, ELEMENTS -> {
+					case ONE -> {
+						// a relation of the id (a derived identity): its key, a part of the id (the relation is read after)
+						if (!f.derived()) continue;
+						DomainEntity.DomainRelation relation = domain.relations().get(f.name());
+						if (relation == null || relation.many() || relation.from().size() != relation.to().size()) continue;
+						for (int i = 0; i < relation.from().size(); i++) {
+							ids.add(new DerivedAttribute(relation.from().get(i), f.accessor(), f.target(), relation.to().get(i)));
+						}
+						derivedFrom.add(f.name());
+						idFields++;
+					}
+					case MANY, MANY_TO_MANY, ELEMENTS -> {
 						// after: the relations need the type
 					}
 				}
@@ -339,7 +396,8 @@ public final class EntityModel {
 				errors.add(at + ": " + e.getMessage());
 			}
 		}
-		EntityType.IdShape shape = shape(d, idFields, embeddedId, where, errors);
+		// the id of the entity of one relation, alone: its id (the class of its id is the one of that entity)
+		EntityType.IdShape shape = derivedFrom.size() == 1 && idFields == 1 ? EntityType.IdShape.DERIVED : shape(d, idFields, embeddedId, where, errors);
 		if (shape == null || errors.size() > before) return null;
 		ids = ordered(ids, domain, where, errors);
 		if (ids == null) return null;
@@ -351,7 +409,10 @@ public final class EntityModel {
 			for (Attribute a : ids) {
 				String field = a.root().field().getName();
 				Accessor in = idClass.field(field);
-				if (in == null || in.field().getType() != a.field().getType()) {
+				if (a instanceof DerivedAttribute && in != null) {
+					// its type: the one of the id of the other entity
+					idClassFields.put(field, in);
+				} else if (in == null || in.field().getType() != a.field().getType()) {
 					errors.add(where + ": the @IdClass " + d.idClass().getSimpleName() + " has no field " + field + " of type " + a.field().getType().getSimpleName());
 				} else {
 					idClassFields.put(field, in);
@@ -372,7 +433,31 @@ public final class EntityModel {
 				.filter(n -> domain.properties().containsKey(n) && domain.properties().get(n).autoIncrement()).toList());
 		}
 		relations(type, domain, d.fields(), entities, where, errors);
+		// the parts of the id a relation gives (@MapsId): copied from the id of its entity
+		for (FieldDescriptor f : d.fields()) {
+			if (f.mapsId() == null) continue;
+			DomainEntity.DomainRelation relation = domain.relations().get(f.name());
+			if (relation == null || relation.many()) continue;
+			for (int i = 0; i < relation.from().size(); i++) {
+				String property = relation.from().get(i);
+				Attribute id = ids.stream().filter(a -> a.name().equals(property)).findFirst().orElse(null);
+				if (id == null) {
+					errors.add(where + "." + f.field().getName() + ": @MapsId: the id has no part of the key " + property + " of the relation");
+					continue;
+				}
+				type.mapsIds().add(new Attribute[] { id, new DerivedAttribute(property, f.accessor(), f.target(), relation.to().get(i)) });
+			}
+		}
+		for (FieldDescriptor f : d.fields()) {
+			if (f.kind() == FieldKind.BASIC || f.kind() == FieldKind.ID || f.kind() == FieldKind.VERSION) written(type, f, List.of(f.name()));
+		}
 		return type;
+	}
+
+	/** The properties of a field an insert or an update doesn't write ({@code insertable}, {@code updatable}) */
+	private static void written(EntityType type, FieldDescriptor f, List<String> properties) {
+		if (!f.mapping().insertable()) type.notInserted().addAll(properties);
+		if (!f.mapping().updatable()) type.notUpdated().addAll(properties);
 	}
 
 	private static EntityType.Inheritance inheritance(String strategy, String where, List<String> errors) {
@@ -716,15 +801,25 @@ public final class EntityModel {
 		}
 		for (String part : orderBy.split(",")) {
 			String[] words = part.trim().split("\\s+");
+			// @OrderBy("DESC") of a collection of basic values: by the value
+			if (attributes == null && words.length == 1 && (words[0].equalsIgnoreCase("asc") || words[0].equalsIgnoreCase("desc"))) {
+				sort.add(new Relation.Sort(null, words[0].equalsIgnoreCase("desc")));
+				continue;
+			}
 			boolean desc = words.length > 1 && words[1].equalsIgnoreCase("desc");
 			Attribute found = null;
 			if (attributes != null) {
 				for (Attribute a : attributes) {
-					if (fieldPath(a).equals(words[0])) found = a;
+					// a field of an embedded value of the values: its path (zipcode.zip); a property of a getter (getZipCode):
+					// its name, in any case
+					String path = fieldPath(a).toLowerCase(java.util.Locale.ROOT);
+					String wanted = words[0].toLowerCase(java.util.Locale.ROOT);
+					if (path.equals(wanted) || path.endsWith("." + wanted)) found = a;
 				}
 			}
 			if (found == null) {
-				errors.add(at + ": @OrderBy(\"" + orderBy + "\"): no field " + words[0]);
+				errors.add(at + ": @OrderBy(\"" + orderBy + "\"): no field " + words[0]
+					+ (attributes == null ? "" : " (" + String.join(", ", attributes.stream().map(EntityModel::fieldPath).toList()) + ")"));
 				continue;
 			}
 			sort.add(new Relation.Sort(found, desc));
@@ -933,6 +1028,7 @@ public final class EntityModel {
 			r.mapKey(f.mapKey());
 			r.mapKeyColumn(f.mapKeyColumn(), f.mapKeyWrites());
 			r.mappedOne(!relation.many() && f.mapping().mappedBy() != null);
+			if (!relation.many() && !r.mappedOne()) written(type, f, relation.from());
 			if (f.orderColumn() != null && !entities.get(relation.entity()).properties().containsKey(f.orderColumn())) {
 				errors.add(at + ": " + relation.entity() + " has no property " + f.orderColumn() + " (@OrderColumn)");
 			}

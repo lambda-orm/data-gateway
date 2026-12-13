@@ -65,6 +65,11 @@ final class Meta {
 		OrmXml.Declared d = declared(type);
 		if (d != null) {
 			Annotation a = d.annotations.get(annotation);
+			// an <entity> without a name: the name of its @Entity, when the XML is not complete
+			if (a instanceof jakarta.persistence.Entity e && e.name().isEmpty() && !complete(type)
+				&& type.getAnnotation(jakarta.persistence.Entity.class) != null) {
+				return (A) type.getAnnotation(jakarta.persistence.Entity.class);
+			}
 			if (a != null) return (A) a;
 			if (complete(type)) return null;
 		}

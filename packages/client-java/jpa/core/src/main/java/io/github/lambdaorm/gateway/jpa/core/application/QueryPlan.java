@@ -56,6 +56,48 @@ public record QueryPlan(Kind kind, EntityType root, String statement, String fil
 	}
 
 	/**
+	 * @param parameter a parameter of the query: its name, or its position
+	 * @return its type, the one of what it is compared with: an entity class, the class of a field (boxed); Object when
+	 *     the query doesn't say
+	 */
+	public Class<?> parameterType(String parameter) {
+		for (Binding b : bindings) {
+			if (!parameter.equals(b.parameter()) || b.many()) continue;
+			if (b.entity() != null) return b.entity().type();
+			if (b.type() != null) return io.github.lambdaorm.gateway.jpa.core.domain.Values.boxed(b.type().type());
+		}
+		return Object.class;
+	}
+
+	/**
+	 * @param parameter a parameter of the query
+	 * @param value a value for it
+	 * @return the value may be its value: of its type, a number for a number, a date or time for one, a text or a
+	 *     number for an enum (JPA: an IllegalArgumentException when it is not)
+	 */
+	public boolean accepts(String parameter, Object value) {
+		if (value == null) return true;
+		for (Binding b : bindings) {
+			if (!parameter.equals(b.parameter()) || b.many() || b.entity() != null || b.type() == null) continue;
+			if (b.type().converter() != null) continue;
+			Class<?> k = io.github.lambdaorm.gateway.jpa.core.domain.Values.boxed(b.type().type());
+			if (k.isInstance(value) || k == Object.class) continue;
+			if (Number.class.isAssignableFrom(k) && value instanceof Number) continue;
+			if (k.isEnum() && (value instanceof CharSequence || value instanceof Number)) continue;
+			if (k == Character.class && value instanceof CharSequence c && c.length() == 1) continue;
+			if (temporal(k) && temporal(value.getClass())) continue;
+			if ((k == byte[].class || k == Byte[].class || k == char[].class || k == Character[].class) && (value.getClass().isArray() || value instanceof CharSequence)) continue;
+			return false;
+		}
+		return true;
+	}
+
+	private static boolean temporal(Class<?> type) {
+		return java.util.Date.class.isAssignableFrom(type) || java.util.Calendar.class.isAssignableFrom(type)
+			|| java.time.temporal.Temporal.class.isAssignableFrom(type);
+	}
+
+	/**
 	 * A value of a row of SCALARS.
 	 *
 	 * @param key its key in the row of λORM

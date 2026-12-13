@@ -27,8 +27,22 @@ public final class NamedQueryRegistry {
 	 * @param hints its hints
 	 * @param lockMode its lock mode, or null
 	 * @param resultClass its class of results (3.2), or null
+	 * @param literals the values of the literals of a query of Criteria ({@code addNamedQuery})
 	 */
-	public record Named(String name, String query, Map<String, Object> hints, LockModeType lockMode, Class<?> resultClass) {
+	public record Named(String name, String query, Map<String, Object> hints, LockModeType lockMode, Class<?> resultClass,
+		Map<String, Object> literals) {
+		/**
+		 * A named query without literals.
+		 *
+		 * @param name its name
+		 * @param query its JPQL
+		 * @param hints its hints
+		 * @param lockMode its lock mode, or null
+		 * @param resultClass its class of results (3.2), or null
+		 */
+		public Named(String name, String query, Map<String, Object> hints, LockModeType lockMode, Class<?> resultClass) {
+			this(name, query, hints, lockMode, resultClass, Map.of());
+		}
 	}
 
 	/**
@@ -88,15 +102,20 @@ public final class NamedQueryRegistry {
 					problems.add(c.getName() + ": @NamedStoredProcedureQuery " + q.name() + " twice");
 					continue;
 				}
-				// resultSetMappings (@SqlResultSetMapping) are not supported: its use fails, not the unit
-				String unsupported = q.resultSetMappings().length > 0 ? "@NamedStoredProcedureQuery " + q.name() + ": resultSetMappings are not supported (resultClasses are)" : null;
-				Map<String, Object> hints = new LinkedHashMap<>();
-				for (QueryHint h : q.hints()) hints.put(h.name(), h.value());
-				Class<?> result = q.resultClasses().length > 0 ? q.resultClasses()[0] : null;
-				procedures.put(q.name(), new NamedProcedure(q.name(), q.procedureName(), List.of(q.parameters()), result, Map.copyOf(hints), unsupported));
+				procedure(q);
 			}
 		}
 		if (!problems.isEmpty()) throw new PersistenceError(PersistenceError.Kind.MODEL, "the named queries:\n  " + String.join("\n  ", problems));
+	}
+
+	/** Registers a named call of a procedure (its annotation, or one of the orm.xml) */
+	private void procedure(jakarta.persistence.NamedStoredProcedureQuery q) {
+		// resultSetMappings (@SqlResultSetMapping) are not supported: its use fails, not the unit
+		String unsupported = q.resultSetMappings().length > 0 ? "@NamedStoredProcedureQuery " + q.name() + ": resultSetMappings are not supported (resultClasses are)" : null;
+		Map<String, Object> hints = new LinkedHashMap<>();
+		for (QueryHint h : q.hints()) hints.put(h.name(), h.value());
+		Class<?> result = q.resultClasses().length > 0 ? q.resultClasses()[0] : null;
+		procedures.put(q.name(), new NamedProcedure(q.name(), q.procedureName(), List.of(q.parameters()), result, Map.copyOf(hints), unsupported));
 	}
 
 	/** The resultClass of a @NamedQuery of 3.2 (not in 3.1) */
@@ -142,6 +161,7 @@ public final class NamedQueryRegistry {
 	 */
 	public static <X> GatewayQuery<X> apply(GatewayQuery<X> query, Named named) {
 		named.hints().forEach(query::setHint);
+		named.literals().forEach(query::literal);
 		if (named.lockMode() != null) query.setLockMode(named.lockMode());
 		return query;
 	}
@@ -217,7 +237,7 @@ public final class NamedQueryRegistry {
 	 * @param graph an entity graph to add (a copy of it)
 	 */
 	public void addGraph(String name, GraphNode<?> graph) {
-		graphs.put(name, graph.copy());
+		graphs.put(name, graph.copy(name));
 	}
 
 	/**
@@ -248,6 +268,8 @@ public final class NamedQueryRegistry {
 			LockModeType lock = q.lockMode() == null || q.lockMode().isBlank() ? null : LockModeType.valueOf(q.lockMode().trim());
 			byName.put(q.name(), new Named(q.name(), q.query(), Map.copyOf(q.hints()), lock == LockModeType.NONE ? null : lock, null));
 		}
+		// its named calls of procedures: one of the name of an annotated one takes its place
+		for (jakarta.persistence.NamedStoredProcedureQuery q : xml.procedures) procedure(q);
 		if (!problems.isEmpty()) throw new PersistenceError(PersistenceError.Kind.MODEL, "the named queries:\n  " + String.join("\n  ", problems));
 		return this;
 	}

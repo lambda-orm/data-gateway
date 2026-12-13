@@ -58,11 +58,24 @@ final class JakartaConverter implements Converter {
 
 	@Override
 	public Object toSource(Object value) {
-		return converter.convertToDatabaseColumn(value);
+		try {
+			return converter.convertToDatabaseColumn(value);
+		} catch (jakarta.persistence.PersistenceException e) {
+			throw e;
+		} catch (RuntimeException e) {
+			// an exception of a converter is a PersistenceException (§3.9 of the specification)
+			throw new jakarta.persistence.PersistenceException("the converter " + converter.getClass().getName() + ": " + e.getMessage(), e);
+		}
 	}
 
 	@Override
 	public Object toEntity(Object value) {
-		return converter.convertToEntityAttribute(value);
+		try {
+			return converter.convertToEntityAttribute(value);
+		} catch (jakarta.persistence.PersistenceException e) {
+			throw e;
+		} catch (RuntimeException e) {
+			throw new jakarta.persistence.PersistenceException("the converter " + converter.getClass().getName() + ": " + e.getMessage(), e);
+		}
 	}
 }

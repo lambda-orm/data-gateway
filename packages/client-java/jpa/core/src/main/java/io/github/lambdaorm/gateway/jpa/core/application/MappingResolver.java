@@ -86,6 +86,9 @@ public final class MappingResolver {
 			if (e != null) return e;
 		} else if (domain.containsKey(d.name())) {
 			return d.name();
+		} else if (singleTableSubclass(d)) {
+			// its table is the one of its root, not one named as the class
+			return d.name();
 		} else {
 			// the default table of JPA: the name of the entity
 			String e = byTable.get(d.name().toLowerCase(Locale.ROOT));
@@ -93,6 +96,15 @@ public final class MappingResolver {
 		}
 		// a subclass of SINGLE_TABLE without an entity of its own: the one of its root (the binding takes it)
 		return d.name();
+	}
+
+	/** @return a subclass of an entity of a hierarchy in one table (SINGLE_TABLE, the default) */
+	private boolean singleTableSubclass(EntityDescriptor d) {
+		EntityDescriptor root = null;
+		for (Class<?> c = d.type().getSuperclass(); c != null && c != Object.class; c = c.getSuperclass()) {
+			if (byClass.containsKey(c)) root = byClass.get(c);
+		}
+		return root != null && (root.inheritance() == null || root.inheritance().equalsIgnoreCase("SINGLE_TABLE"));
 	}
 
 	/** The entity a class keeps its own fields in: its own, else (SINGLE_TABLE) the one of the entity class above it */
@@ -104,7 +116,11 @@ public final class MappingResolver {
 		return entityOf.get(type);
 	}
 
+	/** the entity name of JPA of the class being associated: the default collection table is {@code <name>_<field>} */
+	private String jpaName;
+
 	private EntityDescriptor associate(EntityDescriptor d) {
+		jpaName = d.name();
 		String name = entityOf.get(d.type());
 		DomainEntity e = domain.get(home(d.type()));
 		if (e == null) return d;
@@ -162,6 +178,14 @@ public final class MappingResolver {
 			case MANY -> {
 				FieldDescriptor list = inverse(e, f);
 				DomainRelation mine = e.relations().get(list.name());
+				if (f.orderColumn() != null && mine != null && mine.many() && domain.containsKey(mine.entity())) {
+					// the column of its positions (@OrderColumn), a property of the target: by its name, or the default of
+					// JPA (employees_ORDER)
+					DomainEntity target = domain.get(mine.entity());
+					String order = propertyOf(target, f.orderColumn(), null);
+					if (order == null && f.orderColumn().equals(f.field().getName() + "Order")) order = propertyOf(target, f.field().getName() + "_ORDER", null);
+					if (order != null) list = list.ordered(f.orderBy(), order);
+				}
 				if (f.mayBeViaLinks() && (mine == null || !mine.many())) {
 					// by a table of links (the default of JPA) when the entity has no list to the target
 					FieldDescriptor links = manyToMany(e, f.viaLinks());
@@ -321,11 +345,21 @@ public final class MappingResolver {
 	private FieldDescriptor elements(DomainEntity e, FieldDescriptor f) {
 		DomainRelation mine = e.relations().get(f.name());
 		String table = f.mapping().table();
-		String child = table != null ? byTable.get(table.toLowerCase(Locale.ROOT)) : mine != null ? mine.entity() : byTable.get((e.name() + "_" + f.field().getName()).toLowerCase(Locale.ROOT));
+		String found = table != null ? byTable.get(table.toLowerCase(Locale.ROOT)) : mine != null ? mine.entity() : byTable.get((e.name() + "_" + f.field().getName()).toLowerCase(Locale.ROOT));
+		if (found == null && table == null && mine == null && jpaName != null) {
+			found = byTable.get((jpaName + "_" + f.field().getName()).toLowerCase(Locale.ROOT));
+		}
+		String child = found;
 		if (child == null || !domain.containsKey(child)) return f;
 		FieldDescriptor out = f;
 		if (mine == null || !mine.many() || !mine.entity().equals(child)) {
 			List<DomainRelation> lists = e.relations().values().stream().filter(r -> r.many() && r.entity().equals(child)).toList();
+			if (lists.size() > 1 && !f.mapping().joinColumns().isEmpty()) {
+				// several (a foreign key of the database too): the one by the join columns of its @CollectionTable
+				List<String> keys = new ArrayList<>();
+				for (String column : f.mapping().joinColumns()) keys.add(propertyOf(domain.get(child), column, null));
+				lists = lists.stream().filter(r -> r.to().equals(keys)).toList();
+			}
 			if (lists.size() == 1) out = out.named(lists.get(0).name());
 		}
 		DomainEntity c = domain.get(child);

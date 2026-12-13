@@ -120,6 +120,63 @@ class OrmXmlTest {
 		assertEquals(List.of("touched"), p.seen);
 	}
 
+	/** an entity whose converter, sequence and named call of a procedure are in the orm.xml */
+	public static class Coded {
+		Integer id;
+		Boolean active;
+	}
+
+	/** a converter without @Converter: the orm.xml declares it, auto-apply */
+	public static class YesNo implements jakarta.persistence.AttributeConverter<Boolean, String> {
+		@Override
+		public String convertToDatabaseColumn(Boolean value) {
+			return value == null ? null : value ? "Y" : "N";
+		}
+
+		@Override
+		public Boolean convertToEntityAttribute(String value) {
+			return value == null ? null : "Y".equals(value);
+		}
+	}
+
+	private static final String MORE = """
+		<entity-mappings xmlns="https://jakarta.ee/xml/ns/persistence/orm" version="3.2">
+		  <package>io.github.lambdaorm.gateway.jpa.adapter</package>
+		  <sequence-generator name="coded" sequence-name="CODED_SEQ"/>
+		  <named-stored-procedure-query name="coded.raise" procedure-name="sp_raise">
+		    <parameter mode="IN" class="java.lang.Integer"/>
+		    <parameter mode="OUT" class="java.lang.String"/>
+		    <result-class>OrmXmlTest$Coded</result-class>
+		  </named-stored-procedure-query>
+		  <converter class="OrmXmlTest$YesNo" auto-apply="true"/>
+		  <entity class="OrmXmlTest$Coded">
+		    <attributes>
+		      <id name="id"><generated-value strategy="SEQUENCE" generator="coded"/></id>
+		      <basic name="active"/>
+		    </attributes>
+		  </entity>
+		</entity-mappings>
+		""";
+
+	@Test
+	void itsConvertersSequencesAndProcedures() throws Exception {
+		Path file = Files.createTempFile("orm", ".xml");
+		Files.writeString(file, MORE);
+		OrmXml xml = OrmXml.read(List.of(file.toUri().toURL()));
+		assertTrue(xml.classNames().contains(YesNo.class.getName()), xml.classNames().toString());
+		JakartaAnnotations annotations = new JakartaAnnotations(List.of(Coded.class, YesNo.class)).xml(xml);
+		EntityDescriptor coded = annotations.describe(Coded.class);
+		FieldDescriptor id = coded.fields().stream().filter(f -> f.name().equals("id")).findFirst().orElseThrow();
+		assertEquals("CODED_SEQ", id.mapping().sequence());
+		FieldDescriptor active = coded.fields().stream().filter(f -> f.name().equals("active")).findFirst().orElseThrow();
+		assertNotNull(active.value().converter(), "the converter of the orm.xml applies to its type");
+		jakarta.persistence.NamedStoredProcedureQuery raise = xml.procedures.get(0);
+		assertEquals("sp_raise", raise.procedureName());
+		assertEquals(Integer.class, raise.parameters()[0].type());
+		assertEquals(jakarta.persistence.ParameterMode.OUT, raise.parameters()[1].mode());
+		assertEquals(Coded.class, raise.resultClasses()[0]);
+	}
+
 	@Test
 	void itsNamedQueries() throws IOException {
 		OrmXml xml = xml();

@@ -29,6 +29,8 @@ final class SubqueryNode<T> extends Node<T> implements Subquery<T> {
 	private final Metamodel metamodel;
 	private final CommonAbstractCriteria parent;
 	private final List<RootNode<?>> roots = new ArrayList<>();
+	/** the joins of the enclosing query correlated: each one a FROM of the subquery equal to it */
+	private final List<JoinNode<?, ?>> correlatedJoins = new ArrayList<>();
 	private Expression<T> selection;
 	private Predicate where;
 	private final List<Expression<?>> groupBy = new ArrayList<>();
@@ -43,14 +45,17 @@ final class SubqueryNode<T> extends Node<T> implements Subquery<T> {
 
 	@Override
 	String jpql(Render r) {
-		if (roots.size() != 1) throw new IllegalStateException("a subquery of Criteria has one root (from), it has " + roots.size());
-		RootNode<?> root = roots.get(0);
+		if (roots.size() + correlatedJoins.size() != 1) {
+			throw new IllegalStateException("a subquery of Criteria has one root (from, or a join correlated), it has " + (roots.size() + correlatedJoins.size()));
+		}
+		FromNode<?, ?> root = roots.isEmpty() ? correlatedJoins.get(0) : roots.get(0);
 		StringBuilder q = new StringBuilder("(SELECT ");
 		if (distinct) q.append("DISTINCT ");
 		q.append(selection == null ? r.variable(root) : Node.jpql(selection, r));
-		q.append(" FROM ").append(root.entity()).append(' ').append(r.variable(root));
+		String entity = root instanceof RootNode<?> rn ? rn.entity() : metamodel.entity(root.getJavaType()).getName();
+		q.append(" FROM ").append(entity).append(' ').append(r.variable(root));
 		root.joins(r, q);
-		// a correlated root: the same entity as the one of the enclosing query (c2 = c)
+		// a correlated root (or join): the same entity as the one of the enclosing query (c2 = c)
 		List<String> conditions = new ArrayList<>();
 		if (root.isCorrelated()) conditions.add(r.variable(root) + " = " + r.variable(root.getCorrelationParent()));
 		if (where != null) conditions.add(Node.jpql(where, r));
@@ -140,34 +145,50 @@ final class SubqueryNode<T> extends Node<T> implements Subquery<T> {
 		return root;
 	}
 
+	/** A join of the enclosing query in the subquery: a join of the same kind, correlated to it, not in that query */
+	@SuppressWarnings({ "unchecked", "rawtypes" })
+	private <J> J correlated(Join<?, ?> parentJoin) {
+		if (!(parentJoin instanceof JoinNode<?, ?> p)) throw new IllegalArgumentException("not a join of a query of this provider: " + parentJoin);
+		FromNode parent = (FromNode) p.parent;
+		JoinNode copy;
+		if (p instanceof ListJoinNode<?, ?>) copy = new ListJoinNode(metamodel, parent, p.name, (jakarta.persistence.metamodel.ListAttribute) p.attribute, p.getJavaType(), p.type);
+		else if (p instanceof SetJoinNode<?, ?>) copy = new SetJoinNode(metamodel, parent, p.name, (jakarta.persistence.metamodel.SetAttribute) p.attribute, p.getJavaType(), p.type);
+		else if (p instanceof CollectionJoinNode<?, ?>) copy = new CollectionJoinNode(metamodel, parent, p.name, (jakarta.persistence.metamodel.CollectionAttribute) p.attribute, p.getJavaType(), p.type);
+		else if (p instanceof MapJoinNode<?, ?, ?>) copy = new MapJoinNode(metamodel, parent, p.name, (jakarta.persistence.metamodel.MapAttribute) p.attribute, p.getJavaType(), p.type);
+		else copy = new JoinNode(metamodel, parent, p.name, p.attribute, p.getJavaType(), p.type);
+		copy.correlate(parentJoin);
+		correlatedJoins.add(copy);
+		return (J) copy;
+	}
+
 	@Override
 	public <X, Y> Join<X, Y> correlate(Join<X, Y> parentJoin) {
-		return parentJoin;
+		return correlated(parentJoin);
 	}
 
 	@Override
 	public <X, Y> CollectionJoin<X, Y> correlate(CollectionJoin<X, Y> parentCollection) {
-		return parentCollection;
+		return correlated(parentCollection);
 	}
 
 	@Override
 	public <X, Y> SetJoin<X, Y> correlate(SetJoin<X, Y> parentSet) {
-		return parentSet;
+		return correlated(parentSet);
 	}
 
 	@Override
 	public <X, Y> ListJoin<X, Y> correlate(ListJoin<X, Y> parentList) {
-		return parentList;
+		return correlated(parentList);
 	}
 
 	@Override
 	public <X, K, V> MapJoin<X, K, V> correlate(MapJoin<X, K, V> parentMap) {
-		return parentMap;
+		return correlated(parentMap);
 	}
 
 	@Override
 	public Set<Join<?, ?>> getCorrelatedJoins() {
-		return Set.of();
+		return new LinkedHashSet<>(correlatedJoins);
 	}
 
 	@Override

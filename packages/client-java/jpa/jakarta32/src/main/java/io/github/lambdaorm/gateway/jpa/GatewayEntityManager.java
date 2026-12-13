@@ -567,7 +567,7 @@ public final class GatewayEntityManager implements EntityManager {
 
 	/** A query of Criteria with the values it has as parameters */
 	private static <X> TypedQuery<X> values(GatewayQuery<X> query, QueryNode.Written written) {
-		written.values().forEach(query::setParameter);
+		written.values().forEach(query::literal);
 		return query;
 	}
 
@@ -626,6 +626,7 @@ public final class GatewayEntityManager implements EntityManager {
 	@Override
 	public <T> List<EntityGraph<? super T>> getEntityGraphs(Class<T> entityClass) {
 		check();
+		factory.getMetamodel().entity(entityClass);
 		List<EntityGraph<? super T>> list = new java.util.ArrayList<>();
 		for (GraphNode<?> g : factory.unit().named().graphs(entityClass)) {
 			@SuppressWarnings("unchecked")

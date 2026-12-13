@@ -43,6 +43,12 @@ public record ValueType(Class<?> type, boolean ordinal, Converter converter) {
 	 */
 	public JsonNode normalize(Object value) {
 		if (value == null || type.isInstance(value) || converter != null) return toJson(value);
-		return toJson(Values.fromJson(Values.toJson(value, ordinal), type));
+		try {
+			return toJson(Values.fromJson(Values.toJson(value, ordinal), type));
+		} catch (PersistenceError e) {
+			// a number that doesn't fit (10000000000 in an arithmetic with an int): as it is
+			if (value instanceof Number) return Values.toJson(value, ordinal);
+			throw e;
+		}
 	}
 }
