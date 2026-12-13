@@ -43,6 +43,10 @@ fn schema_arg() -> Value {
     json!({ "type": "string", "description": "The route of the schema (its workspace): northwind, iot/v1; empty for the one at the root" })
 }
 
+fn at_arg() -> Value {
+    json!({ "type": "array", "items": { "type": "string" }, "description": "The path of names of the element: [\"domain\", \"entities\", \"Orders\"]" })
+}
+
 fn changes() -> Value {
     json!({ "readOnlyHint": false, "destructiveHint": false, "idempotentHint": false, "openWorldHint": false })
 }
@@ -111,12 +115,12 @@ fn tools() -> Vec<AdminTool> {
         AdminTool {
             name: "admin_schema_patch",
             title: "Change the schema",
-            description: "One change of one element of the lambdaORM.yaml ({ op: add|replace|remove|rename, at, value?, to?, expected? }), keeping the rest of the file; only if it stays valid.",
+            description: "One change of one element of the lambdaORM.yaml ({ op: set|add|remove|rename, at, value?, to?, expected? }), keeping the rest of the file; only if it stays valid.",
             properties: json!({
                 "schema": schema_arg(),
-                "op": { "type": "string", "enum": ["add", "replace", "remove", "rename"] },
-                "at": { "type": "string", "description": "The element: domain.entities.Orders, infrastructure.sources.main…" },
-                "value": { "description": "Its new value (add, replace)" },
+                "op": { "type": "string", "enum": ["set", "add", "remove", "rename"] },
+                "at": at_arg(),
+                "value": { "description": "set: the element as it will be; add: the new item (with its name)" },
                 "to": { "type": "string", "description": "Its new name (rename)" },
                 "expected": { "description": "What it was when read: the change fails if it is not" }
             }),
@@ -127,7 +131,7 @@ fn tools() -> Vec<AdminTool> {
             name: "admin_references",
             title: "References",
             description: "Where an element of the schema is referred to (before renaming or removing it).",
-            properties: json!({ "schema": schema_arg(), "at": { "type": "string", "description": "The element: domain.entities.Orders.customerId" } }),
+            properties: json!({ "schema": schema_arg(), "at": at_arg() }),
             required: &["at"],
             annotations: read_only(),
         },
