@@ -51,6 +51,8 @@ public final class Session {
 	private Gateway.Transaction tx;
 	/** the unit of work is being written (a flush): its reads don't flush again */
 	private boolean writing;
+	/** a new entity whose id the source generates in the persist under way (its own or one of its cascades) */
+	private boolean identityPersisted;
 	/** how deep a persist is (its cascades): only the first one inserts an IDENTITY in INTERACTIVE */
 	private int persisting;
 	/** the lock of the next select, {@code .lock(…)} of λORM (a query with a pessimistic lock mode), or null */
@@ -1041,6 +1043,7 @@ public final class Session {
 			}
 			m = context.add(type, entity, State.NEW);
 		}
+		if (m.state == State.NEW && type.identity()) identityPersisted = true;
 		persisting++;
 		try {
 			cascade(m, Cascade.PERSIST, target -> {
@@ -1050,11 +1053,12 @@ public final class Session {
 		} finally {
 			persisting--;
 		}
-		// INTERACTIVE and AUTO: an id the source generates is there after persist, as with Hibernate (an insert now, P13)
-		if (persisting == 0 && active && !writing && m.state == State.NEW && type.identity()
-			&& factory.transactions() != SessionFactory.TransactionMode.SCRIPT) {
-			flush();
-		}
+		// INTERACTIVE and AUTO: an id the source generates is there after persist, as with Hibernate (an insert now, P13),
+		// that of the entity or of one of its cascades (a country with its new states)
+		if (persisting > 0) return;
+		boolean identity = identityPersisted;
+		identityPersisted = false;
+		if (identity && active && !writing && factory.transactions() != SessionFactory.TransactionMode.SCRIPT) flush();
 	}
 
 	/**

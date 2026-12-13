@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- `auto` and `interactive` give the ids the source generates (`IDENTITY`) at the `persist` of an entity whose
+  cascade reaches new entities with them, as Hibernate does: a country with its new states has the ids of its states
+  after `persist` (0.2.0 gave them at the commit; it looked only at the entity persisted).
+
 ## 0.2.0 (2026-12-13)
 
 - **`lambdaorm.gateway.transactions` is `auto` by default** (it was `script`), and `auto` also opens the interactive
