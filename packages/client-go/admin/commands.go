@@ -17,7 +17,7 @@ import (
 
 // Commands is what a session may run in a schema: its stages, by command whether it may, and the job running
 func (c *Client) Commands(ctx context.Context, schema string) (json.RawMessage, error) {
-	return c.raw(ctx, "commands", http.MethodGet, workspace(schema)+"/commands", nil)
+	return c.raw(ctx, "commands", route{method: http.MethodGet, path: workspace(schema) + "/commands", tool: "admin_commands", args: map[string]any{"schema": schema}})
 }
 
 // CommandRequest is what a command runs on. Stage empty: the default of the session's role. Source and Entities: of
@@ -50,7 +50,8 @@ type Preview struct {
 // Preview asks what a command would do
 func (c *Client) Preview(ctx context.Context, schema, command string, request CommandRequest) (*Preview, error) {
 	var raw json.RawMessage
-	if err := c.do(ctx, "preview", http.MethodPost, workspace(schema)+"/commands/"+url.PathEscape(command)+"/preview", request, nil, &raw); err != nil {
+	if err := c.send(ctx, "preview", route{method: http.MethodPost, path: workspace(schema) + "/commands/" + url.PathEscape(command) + "/preview", body: request,
+		tool: "admin_command_preview", args: argsOf(request, map[string]any{"schema": schema, "command": command})}, &raw); err != nil {
 		return nil, err
 	}
 	var preview Preview
@@ -104,7 +105,8 @@ func (j *Job) Running() bool { return j.Status == "running" }
 // Run starts a command: the job started (version answers at once: its Result is the answer)
 func (c *Client) Run(ctx context.Context, schema, command string, request RunRequest) (*Job, error) {
 	var raw json.RawMessage
-	if err := c.do(ctx, "run", http.MethodPost, workspace(schema)+"/commands/"+url.PathEscape(command), request, nil, &raw); err != nil {
+	if err := c.send(ctx, "run", route{method: http.MethodPost, path: workspace(schema) + "/commands/" + url.PathEscape(command), body: request,
+		tool: "admin_command_run", args: argsOf(request, map[string]any{"schema": schema, "command": command})}, &raw); err != nil {
 		return nil, err
 	}
 	var job Job
@@ -121,14 +123,15 @@ func (c *Client) Run(ctx context.Context, schema, command string, request RunReq
 // Jobs are the jobs of a schema the gateway keeps, the newest first (without their result)
 func (c *Client) Jobs(ctx context.Context, schema string) ([]Job, error) {
 	var jobs []Job
-	err := c.do(ctx, "jobs", http.MethodGet, workspace(schema)+"/jobs", nil, nil, &jobs)
+	err := c.send(ctx, "jobs", route{method: http.MethodGet, path: workspace(schema) + "/jobs", tool: "admin_jobs", args: map[string]any{"schema": schema}}, &jobs)
 	return jobs, err
 }
 
 // Job is one job, with its result
 func (c *Client) Job(ctx context.Context, schema, id string) (*Job, error) {
 	var job Job
-	if err := c.do(ctx, "job", http.MethodGet, workspace(schema)+"/jobs/"+url.PathEscape(id), nil, nil, &job); err != nil {
+	if err := c.send(ctx, "job", route{method: http.MethodGet, path: workspace(schema) + "/jobs/" + url.PathEscape(id),
+		tool: "admin_job", args: map[string]any{"schema": schema, "id": id}}, &job); err != nil {
 		return nil, err
 	}
 	return &job, nil

@@ -115,6 +115,41 @@ What a compiler writes for an import in the text of a lambda (`(0, lib_1.count)(
 `Queryable`, `OneToMany`, `ManyToOne`, `OneToOne` and the options and metadata of a query (`QueryOptions`,
 `QueryPlan`, `Metadata`…) are exported from here, from `@lambdaorm/base`: a model of the domain needs only this package.
 
+## The administration
+
+`createAdmin(url, options?)` is the client of the `management` port of a gateway (`http(s)://host:port[/basePath]`):
+its sessions, the workspaces of its schemas and their `lambdaORM.yaml`, the commands of λORM on a stage as jobs, and
+the code of a schema. It goes over the REST API of `/admin` by default; with `{ transport: 'mcp' }` its methods go
+through the tools of the MCP of management (`POST {basePath}/admin/mcp`, stateless) and answer the same as over REST.
+
+```ts
+import { apiKey, createAdmin } from '@lambdaorm/data-gateway-client-node'
+
+const admin = createAdmin('http://localhost:9292', { transport: 'mcp' })
+await admin.login(apiKey(process.env.LAB_API_KEY!))   // the session: always REST
+const { text, version } = await admin.readSchema('lab') // the tool admin_schema_get
+console.log(await admin.tools())                       // the tools, on both transports
+await admin.callTool('admin_expression_check', { expression: 'a > 1', context: 'stageSource' })
+```
+
+| Method | Over `mcp` |
+| --- | --- |
+| `login`, `logout`, `current`, `sessions`, `revoke`, `revokeCredential` | REST (the session is made by `POST /sessions`) |
+| `me`, `workspaces` | `admin_me`, `admin_workspaces` |
+| `createWorkspace`, `removeWorkspace` | `admin_workspace_create`, `admin_workspace_remove` (\*) |
+| `readSchema`, `writeSchema`, `patchSchema` | `admin_schema_get`, `admin_schema_put` (\*), `admin_schema_patch` (\*) |
+| `validate`, `references` | `admin_validate`, `admin_references` |
+| `variables`, `setVariables` | `admin_variables`, `admin_variables_set` (\*) |
+| `commands`, `preview`, `run` | `admin_commands`, `admin_command_preview`, `admin_command_run` (\*) |
+| `jobs`, `job` (and `waitJob`, `command` on them) | `admin_jobs`, `admin_job` |
+| `build`, `structure` | `admin_build` (\* with `write: true`), `admin_structure` |
+| `request(method, path, body?)` | not on mcp: `unsupported` (`callTool` calls any tool) |
+| `tools()`, `callTool(name, args?)` | always the MCP of management, on both transports |
+
+(\*) The tools that write are there only when the gateway has `mcp.adminWrites: true` (off by default): without it
+they fail with `forbidden`, and the message names `mcp.adminWrites`. An error of a tool has the same `code`,
+`errorName`, `status` and `details` as over REST.
+
 ## Errors
 
 Every operation that fails throws a `GatewayError`. Its `code` is the same on the five transports:

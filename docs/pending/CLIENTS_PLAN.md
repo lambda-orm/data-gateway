@@ -15,7 +15,6 @@ Central), client-python 0.1.0 (PyPI), dgw 0.6.0 (tag and binaries). Labs on them
   `(0, x_1.count)(…)`, which `lambdaText` doesn't clean (the lab 06 declares them with `declare function`); a
   repository query can't show its text (`normalize` needs λORM); `having` only before `map` in the typings of
   `Queryable`.
-- The admin clients over the MCP of management (none reaches it); whether the writes of that MCP go on by default.
 
 ## Where each item is
 
@@ -30,7 +29,7 @@ Central), client-python 0.1.0 (PyPI), dgw 0.6.0 (tag and binaries). Labs on them
 | java, csharp, go / management | `AdminClient` (Java, C#), `admin` (Go): login, workspaces, schema, variables, commands, jobs, build, structure | (done; the MCP of management below) |
 | rust / queryBuilder, management | client-rust: execute, script, streams, metadata, schema, stages, transactions, `Repository<T>` and `Query<T>`, `admin::AdminClient` (R3), typed queries with the API of `lambdaorm::builder` (R4), its code by `-l rust` (R6), labs 01–06 | labs 10–13 |
 | python / queryBuilder (like SQLAlchemy, with the functions of λORM), management | `packages/client-python` 0.1.0 on PyPI (R5), its code by `-l python` (R6), labs 01–06 | labs 10–13 |
-| mcp / every endpoint a tool | data: `orm_*` (execute, script, call, plan, metadata, model, parameters, constraints), `transaction_*`, `queries_list`, `query_<name>`, `schema_*` (with typings), `stage_*`, `gateway_whoami`, `gateway_ping`, `gateway_version`, `gateway_health` (R2); the clients reach them | (done: the MCP of management at `/admin/mcp`, its writes behind `mcp.adminWrites`); the admin clients don't reach it |
+| mcp / every endpoint a tool | data: `orm_*` (execute, script, call, plan, metadata, model, parameters, constraints), `transaction_*`, `queries_list`, `query_<name>`, `schema_*` (with typings), `stage_*`, `gateway_whoami`, `gateway_ping`, `gateway_version`, `gateway_health` (R2); the clients reach them | (done: the MCP of management at `/admin/mcp`, its writes behind `mcp.adminWrites`); the admin clients reach it with their transport `mcp` (writes only with `mcp.adminWrites`, off by default: decided) |
 
 ## Phases
 
@@ -98,9 +97,6 @@ Central), client-python 0.1.0 (PyPI), dgw 0.6.0 (tag and binaries). Labs on them
 
 ## Decisions to confirm
 
-- The writes of the MCP of management (`admin_schema_put`, `admin_command_run`, …) are off unless
-  `mcp.adminWrites: true`, keeping DATA_GATEWAY.md §11.6 ("an agent proposes the change; a person applies it"). The
-  roadmap asks for every endpoint as a tool: whether they should be on by default.
 - The form of the builder in each language (R4), seen in its first lab.
 - Transactions are tools of MCP (decided for "every endpoint a tool"): an agent that opens one and doesn't close it
   holds it until it is idle for `transactions.idleTimeout`, within `maxPerCredential`; `mcp.tools.exclude:

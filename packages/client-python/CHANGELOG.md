@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.0 (2026-12-13)
+
+- The admin client over the MCP of management: `AdminClient(url, transport="mcp")` sends each method that has a tool
+  through `tools/call` of `{basePath}/admin/mcp` and answers what REST answers; the sessions stay on REST, `do` raises
+  `UNSUPPORTED`, and a tool that writes on a gateway without `mcp.adminWrites` raises `FORBIDDEN`. `tools()` and
+  `call_tool(name, arguments)`, on either transport. The error of a tool of MCP keeps the `details` of the gateway.
+
 ## 0.2.0 (2026-12-13)
 
 - `factory=` in `execute`, `execute_script` and `query` of the client and of a transaction, and in `execute` and `run`

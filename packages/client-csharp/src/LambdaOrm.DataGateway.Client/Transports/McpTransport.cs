@@ -73,7 +73,25 @@ internal abstract class McpTransport(Target target) : ITransport
     /// <summary>The JSON of the text, or the error of an isError result with the name, status and code of its structuredContent</summary>
     private JsonNode? ToolResult(JsonNode? raw)
     {
-        if (raw is not JsonObject result) throw GatewayException.OfTransport(Target.Transport, "the answer of tools/call is not a result of a tool");
+        var value = ToolValue(raw, Target.Transport);
+        if (!Target.TruncatedRows && value is JsonObject cut && cut["truncated"] is JsonValue tr && tr.TryGetValue(out bool truncated) && truncated
+            && cut["rows"] is JsonArray)
+        {
+            var hint = cut["hint"] is JsonValue h && h.TryGetValue(out string? hs) && hs.Length > 0 ? hs : "ask for less with page()";
+            throw new GatewayException(ErrorCode.Truncated,
+                $"{cut["returned"]?.ToJsonString() ?? "?"} of {cut["total"]?.ToJsonString() ?? "?"} rows (mcp.maxRows of the gateway): {hint}")
+            { Transport = Target.Transport };
+        }
+        return value;
+    }
+
+    /// <summary>
+    /// The value of the result of a tool (the JSON of its text), or the error of an isError result with the name, status
+    /// and code of its structuredContent; also for the MCP of management (<see cref="AdminClient"/>)
+    /// </summary>
+    internal static JsonNode? ToolValue(JsonNode? raw, Transport transport)
+    {
+        if (raw is not JsonObject result) throw GatewayException.OfTransport(transport, "the answer of tools/call is not a result of a tool");
         string? text = null;
         foreach (var content in result["content"] as JsonArray ?? [])
             if (content?["type"]?.GetValue<string>() == "text" && content["text"] is JsonValue t && t.TryGetValue(out string? s))
@@ -89,21 +107,21 @@ internal abstract class McpTransport(Target target) : ITransport
             var body = ErrorBody.Of(result["structuredContent"]);
             if (!string.IsNullOrEmpty(body.Error)) name = body.Error;
             if (!string.IsNullOrEmpty(body.Message)) message = body.Message;
-            throw GatewayException.OfGateway(Target.Transport, body.Status, name, body.Code, message, body.Suggestions, body);
+            throw GatewayException.OfGateway(transport, body.Status, name, body.Code, message, body.Suggestions, body);
         }
         if (string.IsNullOrEmpty(text)) return null;
-        JsonNode? value;
-        try { value = JsonNode.Parse(text); }
-        catch (JsonException) { throw GatewayException.OfTransport(Target.Transport, "the text of the result of the tool is not JSON"); }
-        if (!Target.TruncatedRows && value is JsonObject cut && cut["truncated"] is JsonValue tr && tr.TryGetValue(out bool truncated) && truncated
-            && cut["rows"] is JsonArray)
-        {
-            var hint = cut["hint"] is JsonValue h && h.TryGetValue(out string? hs) && hs.Length > 0 ? hs : "ask for less with page()";
-            throw new GatewayException(ErrorCode.Truncated,
-                $"{cut["returned"]?.ToJsonString() ?? "?"} of {cut["total"]?.ToJsonString() ?? "?"} rows (mcp.maxRows of the gateway): {hint}")
-            { Transport = Target.Transport };
-        }
-        return value;
+        try { return JsonNode.Parse(text); }
+        catch (JsonException) { throw GatewayException.OfTransport(transport, "the text of the result of the tool is not JSON"); }
+    }
+
+    /// <summary>The answer of a POST of Streamable HTTP that came as a stream: the last data of its events</summary>
+    internal static string LastEventData(string payload)
+    {
+        var last = "";
+        foreach (var line in payload.Replace("\r\n", "\n").Split('\n'))
+            if (line.StartsWith("data:", StringComparison.Ordinal) && line[5..].Trim() is { Length: > 0 } data)
+                last = data;
+        return last;
     }
 
     protected static JsonObject Request(long id, string method, JsonObject @params) =>
@@ -166,14 +184,7 @@ internal sealed class McpHttpTransport(Target target, HttpClient http) : McpTran
             if (!isRequest) return null;
             var status = (int)response.StatusCode;
             if (response.Content.Headers.ContentType?.MediaType == "text/event-stream")
-            {
-                // the last data of the stream is the answer
-                var last = "";
-                foreach (var line in payload.Replace("\r\n", "\n").Split('\n'))
-                    if (line.StartsWith("data:", StringComparison.Ordinal) && line[5..].Trim() is { Length: > 0 } data)
-                        last = data;
-                payload = last;
-            }
+                payload = LastEventData(payload); // the last data of the stream is the answer
             if (payload.Trim().Length == 0)
                 throw GatewayException.OfGateway(Target.Transport, status, "McpError", null, $"POST {Endpoint} answered {status} without a body", null);
             var message = RpcMessage.Parse(payload);

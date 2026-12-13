@@ -7,6 +7,10 @@
 //	me, err := c.Me(ctx)
 //	err = c.Logout(ctx)
 //
+// WithTransport(admin.MCP) sends the administration through the MCP of management (/admin/mcp) instead of REST: each
+// method with a tool calls it and answers the same; the sessions and Do stay on REST. Tools and CallTool reach any
+// tool of that MCP on either transport.
+//
 // A failure is a *gateway.Error, the same as the operations of the data: branch on its Code.
 package admin
 
@@ -19,6 +23,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	gateway "github.com/lambda-orm/data-gateway/packages/client-go"
@@ -34,6 +39,10 @@ type Client struct {
 	timeout time.Duration
 	headers map[string]string
 	session string
+	// transport is how the administration goes: REST (/admin/…) or the MCP of management (/admin/mcp)
+	transport Transport
+	// next is the id of the next JSON-RPC request over MCP
+	next atomic.Int64
 }
 
 // Option changes how a Client connects
@@ -60,9 +69,12 @@ func New(baseURL string, options ...Option) (*Client, error) {
 	if parsed.User != nil || parsed.RawQuery != "" {
 		return nil, &gateway.Error{Code: gateway.CodeInvalid, Message: "a credential is never part of the URL of management", Transport: gateway.TransportHTTP}
 	}
-	c := &Client{base: strings.TrimRight(baseURL, "/"), http: http.DefaultClient, timeout: gateway.DefaultTimeout, headers: map[string]string{}}
+	c := &Client{base: strings.TrimRight(baseURL, "/"), http: http.DefaultClient, timeout: gateway.DefaultTimeout, headers: map[string]string{}, transport: REST}
 	for _, option := range options {
 		option(c)
+	}
+	if c.transport != REST && c.transport != MCP {
+		return nil, &gateway.Error{Code: gateway.CodeInvalid, Message: "the transport of the administration is rest or mcp, not " + string(c.transport), Transport: gateway.TransportHTTP}
 	}
 	return c, nil
 }
@@ -130,7 +142,7 @@ func (c *Client) Logout(ctx context.Context) error {
 
 // Current is the session of the client as the gateway lists it (id, credential, dates, ip, client, connected…)
 func (c *Client) Current(ctx context.Context) (json.RawMessage, error) {
-	return c.raw(ctx, "session", http.MethodGet, "/sessions/current", nil)
+	return c.rest(ctx, "session", http.MethodGet, "/sessions/current")
 }
 
 // Sessions are the sessions of the credential of the client; all, every credential's (the action session.admin)
@@ -139,7 +151,7 @@ func (c *Client) Sessions(ctx context.Context, all bool) (json.RawMessage, error
 	if all {
 		path += "?all=true"
 	}
-	return c.raw(ctx, "sessions", http.MethodGet, path, nil)
+	return c.rest(ctx, "sessions", http.MethodGet, path)
 }
 
 // Revoke ends a session by its id: one of its own credential, or any with session.admin
@@ -163,18 +175,25 @@ func (c *Client) RevokeCredential(ctx context.Context, credential string, except
 // Me is who the session is: its user, how it came in, its roles of the administration and, by schema, its role, its
 // stages and its actions
 func (c *Client) Me(ctx context.Context) (json.RawMessage, error) {
-	return c.raw(ctx, "me", http.MethodGet, "/admin/me", nil)
+	return c.raw(ctx, "me", route{method: http.MethodGet, path: "/admin/me", tool: "admin_me"})
 }
 
 // Do sends a request of management with the session (a path under the base, /admin/…): the JSON it answers in out
-// (nil: ignored). For the routes this package has no method for yet.
+// (nil: ignored). For the routes this package has no method for yet. Always REST, whatever WithTransport says.
 func (c *Client) Do(ctx context.Context, method, path string, body, out any) error {
 	return c.do(ctx, method+" "+path, method, path, body, nil, out)
 }
 
-func (c *Client) raw(ctx context.Context, operation, method, path string, body any) (json.RawMessage, error) {
+// rest is a request of REST whatever the transport: the sessions are always there (POST /sessions opens them)
+func (c *Client) rest(ctx context.Context, operation, method, path string) (json.RawMessage, error) {
 	var out json.RawMessage
-	err := c.do(ctx, operation, method, path, body, nil, &out)
+	err := c.do(ctx, operation, method, path, nil, nil, &out)
+	return out, err
+}
+
+func (c *Client) raw(ctx context.Context, operation string, r route) (json.RawMessage, error) {
+	var out json.RawMessage
+	err := c.send(ctx, operation, r, &out)
 	return out, err
 }
 

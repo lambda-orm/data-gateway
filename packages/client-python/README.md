@@ -220,6 +220,39 @@ job = admin.command("northwind", "push", {"stage": "default"})
 admin.logout()
 ```
 
+### Over the MCP of management
+
+`AdminClient(url, transport="mcp")` (the constant `lambdaorm_gateway.admin.MCP`; `"rest"` is the default) sends the
+methods that have a tool through `tools/call` of the MCP server of management (`POST {basePath}/admin/mcp`, stateless:
+no `initialize`), with the same session or headers, and answers what they answer over REST:
+
+| Method | Over MCP |
+| --- | --- |
+| `login`, `logout`, `current`, `sessions`, `revoke`, `revoke_credential` | REST (`POST /sessions` creates the session) |
+| `me`, `workspaces` | `admin_me`, `admin_workspaces` |
+| `create_workspace`, `remove_workspace` | `admin_workspace_create`, `admin_workspace_remove` |
+| `read_schema`, `write_schema`, `patch_schema` | `admin_schema_get`, `admin_schema_put`, `admin_schema_patch` |
+| `validate`, `references` | `admin_validate`, `admin_references` |
+| `variables`, `set_variables` | `admin_variables`, `admin_variables_set` |
+| `build`, `structure` | `admin_build` (without `content`, the files without their text, as REST), `admin_structure` |
+| `commands`, `preview`, `run`, `jobs`, `job` (and `wait_job`, `command` on them) | `admin_commands`, `admin_command_preview`, `admin_command_run`, `admin_jobs`, `admin_job` |
+| `do` | none: the code `UNSUPPORTED` (`call_tool` is the way to the other tools) |
+
+The tools that write (`admin_workspace_create`, `admin_workspace_remove`, `admin_schema_put`, `admin_schema_patch`,
+`admin_variables_set`, `admin_command_run`, `admin_connection_test`, and `admin_build` with `write`) exist only when the
+gateway has `mcp.adminWrites: true` (off by default): without it they raise the code `FORBIDDEN`, its message naming
+`mcp.adminWrites`. On either transport, `tools()` lists the tools of that server (name, description, `inputSchema`)
+and `call_tool(name, arguments)` calls one by its name and answers the JSON of its result (`admin_files`,
+`admin_file_content`, `admin_sources_check`, `admin_connection_test`, `admin_expressions`,
+`admin_expression_check` have no method of their own).
+
+```python
+admin = AdminClient("https://admin.example.com", transport="mcp")
+admin.login(Credential.api_key(key))
+schema = admin.read_schema("northwind")
+files = admin.call_tool("admin_files", {"schema": "northwind", "dir": "src"})
+```
+
 ## Development
 
 `scripts/python.sh` runs Python in a venv in `.venv` (created on first use, with this package in editable mode):

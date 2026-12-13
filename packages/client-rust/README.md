@@ -160,6 +160,38 @@ let job = admin.command("northwind", "push", &CommandRequest::default(), RunRequ
 admin.logout().await?;
 ```
 
+### Over the MCP of management
+
+`with_transport(AdminTransport::Mcp)` sends the methods that have a tool to the MCP of management
+(`POST {basePath}/admin/mcp`, with the session) and answers what they answer over REST; the default is
+`AdminTransport::Rest`. `tools()` (the tools, with their input schemas) and `call_tool(name, args)` (the result of one)
+use that MCP with either transport. The tools that write exist only when the gateway has `mcp.adminWrites: true`:
+without it, their methods fail with `ErrorCode::Forbidden` and a message that names `mcp.adminWrites`.
+
+```rust
+let mut admin = AdminClient::new("https://admin.example.com")?.with_transport(AdminTransport::Mcp);
+admin.login(Credential::basic("modeler", &password), ClientInfo::default()).await?; // REST
+let file = admin.read_schema("northwind").await?; // admin_schema_get
+let check = admin.call_tool("admin_sources_check", json!({ "schema": "northwind" })).await?;
+```
+
+| Method | Over MCP |
+| --- | --- |
+| `me`, `workspaces` | `admin_me`, `admin_workspaces` |
+| `create_workspace`, `remove_workspace` | `admin_workspace_create`, `admin_workspace_remove` (`mcp.adminWrites`) |
+| `read_schema`, `write_schema`, `patch_schema` | `admin_schema_get`, `admin_schema_put`, `admin_schema_patch` (the last two `mcp.adminWrites`) |
+| `validate`, `references` | `admin_validate`, `admin_references` |
+| `variables`, `set_variables` | `admin_variables`, `admin_variables_set` (`mcp.adminWrites`) |
+| `build` | `admin_build` (`write: true` needs `mcp.adminWrites`) |
+| `structure` | `admin_structure` |
+| `commands`, `preview`, `run` | `admin_commands`, `admin_command_preview`, `admin_command_run` (`mcp.adminWrites`) |
+| `jobs`, `job` (and `wait_job`, `command`) | `admin_jobs`, `admin_job` |
+| `login`, `logout`, `current`, `sessions`, `revoke`, `revoke_credential` | stay on REST: the session is `POST /sessions` |
+| `send` | `ErrorCode::Unsupported`: use `call_tool` |
+
+The tools with no method of their own (`admin_files`, `admin_file_content`, `admin_sources_check`,
+`admin_connection_test`, `admin_expressions`, `admin_expression_check`) are reached with `call_tool`.
+
 ## Errors
 
 Every operation that fails returns a `lambdaorm_gateway::Error`. Its `code` is the same on the five transports:

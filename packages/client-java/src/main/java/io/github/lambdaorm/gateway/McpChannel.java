@@ -83,13 +83,26 @@ abstract class McpChannel implements Channel {
 
 	/** A JSON-RPC error of the MCP server: not authenticated (-32001), an unknown tool, invalid arguments */
 	private GatewayException rpcError(Rpc.Error e) {
-		if (e.code() == Rpc.CLOSED_CODE && e.message().contains("closed")) return GatewayException.transport(target.transport, e.message(), null);
-		return GatewayException.gateway(target.transport, e.code() == -32001 ? 401 : 400, "McpError", null, e.message(), null);
+		return rpcError(target.transport, e);
+	}
+
+	/** A JSON-RPC error of an MCP server of the gateway (of a schema or of management) as the error of the client */
+	static GatewayException rpcError(Transport transport, Rpc.Error e) {
+		if (e.code() == Rpc.CLOSED_CODE && e.message().contains("closed")) return GatewayException.transport(transport, e.message(), null);
+		return GatewayException.gateway(transport, e.code() == -32001 ? 401 : 400, "McpError", null, e.message(), null);
 	}
 
 	/** The JSON of the text, or the error of an isError result with the name, status and code of its structuredContent */
 	private JsonNode toolResult(JsonNode raw) {
-		if (!(raw instanceof ObjectNode result)) throw GatewayException.transport(target.transport, "the answer of tools/call is not a result of a tool", null);
+		return toolResult(target.transport, raw, target.truncatedRows);
+	}
+
+	/**
+	 * The result of a tool of an MCP server of the gateway (of a schema or of management): the JSON of its text, or the
+	 * error of an isError result
+	 */
+	static JsonNode toolResult(Transport transport, JsonNode raw, boolean truncatedRows) {
+		if (!(raw instanceof ObjectNode result)) throw GatewayException.transport(transport, "the answer of tools/call is not a result of a tool", null);
 		String text = null;
 		for (JsonNode content : result.path("content")) {
 			if ("text".equals(Json.text(content, "type")) && content.get("text") != null && content.get("text").isTextual()) {
@@ -103,17 +116,26 @@ abstract class McpChannel implements Channel {
 			Rpc.ErrorBody body = Rpc.ErrorBody.of(result.get("structuredContent"));
 			if (body.error() != null && !body.error().isEmpty()) name = body.error();
 			if (body.message() != null && !body.message().isEmpty()) message = body.message();
-			throw GatewayException.gateway(target.transport, body.status(), name, body.code(), message, body.suggestions(), body);
+			throw GatewayException.gateway(transport, body.status(), name, body.code(), message, body.suggestions(), body);
 		}
 		if (text == null || text.isEmpty()) return NullNode.getInstance();
 		JsonNode value = Json.parse(text);
-		if (value == null) throw GatewayException.transport(target.transport, "the text of the result of the tool is not JSON", null);
-		if (!target.truncatedRows && value instanceof ObjectNode cut && cut.path("truncated").asBoolean(false) && cut.path("rows").isArray()) {
+		if (value == null) throw GatewayException.transport(transport, "the text of the result of the tool is not JSON", null);
+		if (!truncatedRows && value instanceof ObjectNode cut && cut.path("truncated").asBoolean(false) && cut.path("rows").isArray()) {
 			String hint = Json.text(cut, "hint");
 			throw new GatewayException(ErrorCode.TRUNCATED, cut.path("returned") + " of " + cut.path("total") + " rows (mcp.maxRows of the gateway): "
-				+ (hint == null || hint.isEmpty() ? "ask for less with page()" : hint), null, 0, null, null, target.transport, null);
+				+ (hint == null || hint.isEmpty() ? "ask for less with page()" : hint), null, 0, null, null, transport, null);
 		}
 		return value;
+	}
+
+	/** The last data of a stream of events: the answer of a POST of Streamable HTTP that answers with a stream */
+	static String lastData(String payload) {
+		String last = "";
+		for (String line : payload.replace("\r\n", "\n").split("\n")) {
+			if (line.startsWith("data:") && !line.substring(5).trim().isEmpty()) last = line.substring(5).trim();
+		}
+		return last;
 	}
 
 	protected HttpRequest.Builder httpRequest(String url) {
@@ -162,14 +184,7 @@ abstract class McpChannel implements Channel {
 				if (!isRequest) return Rpc.Message.empty();
 				int status = response.statusCode();
 				String payload = response.body() == null ? "" : response.body();
-				if (response.headers().firstValue("Content-Type").orElse("").contains("text/event-stream")) {
-					// the last data of the stream is the answer
-					String last = "";
-					for (String line : payload.replace("\r\n", "\n").split("\n")) {
-						if (line.startsWith("data:") && !line.substring(5).trim().isEmpty()) last = line.substring(5).trim();
-					}
-					payload = last;
-				}
+				if (response.headers().firstValue("Content-Type").orElse("").contains("text/event-stream")) payload = lastData(payload);
 				if (payload.trim().isEmpty()) {
 					throw GatewayException.gateway(target.transport, status, "McpError", null, "POST " + endpoint() + " answered " + status + " without a body", null);
 				}
