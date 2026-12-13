@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Typed queries: `repository.query(QProduct::new)` with the metamodel of the entity (`dgw build -l java` writes it,
+  gateway ≥ 9.6), its clauses `filter`, `include`, `having`, `map`, `sort`, `page`, and `list`, `first`,
+  `execute`, `deleteAll`, `updateAll`; the expressions of λORM in `io.github.lambdaorm.gateway.query`. The values go
+  to the data of the query as variables, never into its text.
 - `whoami`, `queries` and `schema().typings()` over WebSocket and MCP, the interactive transactions and the
   procedures over MCP (the gateway ≥ 9.6, where every operation of a schema is a tool).
 - `GatewayOptions.builder().basic(user, password)` (or `DATA_GATEWAY_USER` and `DATA_GATEWAY_PASSWORD`): a user of the

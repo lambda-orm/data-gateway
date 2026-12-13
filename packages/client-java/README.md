@@ -87,6 +87,34 @@ The operations block until the gateway answers (or the timeout): with virtual th
 
 The listeners of `on` and `subscribe` run on the thread that reads the socket: they must not block.
 
+## Typed queries
+
+`repository.query(QProduct::new)` builds a query with the metamodel of the entity, checked by the compiler. It writes
+the same text of λORM as `query()`, and every value it meets goes to the data of the query as a variable, never
+into the text:
+
+```java
+var expensive = products.query(QProduct::new)
+	.filter(p -> p.price.gt(minPrice).and(p.category().name.eq("Beverages")))
+	.include(p -> p.category())
+	.sort(p -> Many.of(p.category().name, p.price.desc()))
+	.page(1, 20)
+	.list();
+// Products.filter(p => p.price > _v1 && p.category.name == _v2).include(p => p.category)…
+
+var byCategory = products.query(QProduct::new)
+	.having(p -> Fn.count().gt(5))
+	.map(p -> Projection.of("category", p.category().name).and("products", Fn.count()).and("avg", p.price.avg()))
+	.list(Row.class);
+```
+
+The expressions (`io.github.lambdaorm.gateway.query`) are the ones of λORM only: comparisons, `and`, `or`, `not`,
+`in`, `between`, `isNull`, `like`, `startsWith`, `includes`, the functions of texts, numbers and dates, and the
+aggregates. `Var.of("name")` is a variable of the data given to `execute(data)`. A relation to many takes its own
+clauses in an include: `p -> p.details().filter(d -> d.quantity.ge(10)).include(d -> d.product())`.
+
+`dgw build -l java` (gateway ≥ 9.6) writes the metamodel of each entity next to its class: `QProduct.java`.
+
 ## Errors
 
 Every operation that fails throws a `GatewayException` (unchecked). Its `code()` is the same on the five transports:
