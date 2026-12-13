@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.6.0 (2026-12-13)
 
 - Typed queries: the module `typed` is the expression builder of λORM in Rust (`lambdaorm::builder`: `Entity`,
   `Field`, `Relation`, `Expr<T>`, `select()`, `var`, `count`…), and a repository runs its queries (`run`, `fetch`,

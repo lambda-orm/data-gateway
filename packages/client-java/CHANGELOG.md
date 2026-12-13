@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.7.0 (2026-12-13)
 
 - Typed queries: `repository.query(QProduct::new)` with the metamodel of the entity (`dgw build -l java` writes it,
   gateway ≥ 9.6), its clauses `filter`, `include`, `having`, `map`, `sort`, `page`, and `list`, `first`,
