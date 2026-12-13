@@ -1,99 +1,52 @@
 #![allow(clippy::result_large_err)]
-//! The typed queries write the text of λORM with the metamodels of the entities (against a fake gateway)
+//! The typed queries: the builder of λORM in Rust, its values as variables of the data (against a fake gateway)
 
 use std::sync::{Arc, Mutex};
 
-use lambdaorm_gateway::typed::{count, var, Condition, Date, Entity, List, Many, Number, Path, Projection, Text};
+use lambdaorm_gateway::typed::{avg, count, select, var, Entity, Field, Relation};
 use lambdaorm_gateway::{Client, Options, Repository, RepositoryOptions};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
 
-#[derive(Clone)]
-struct QCategory {
-    e: Entity,
-    id: Number,
-    name: Text,
+struct Categories;
+impl Entity for Categories {
+    const NAME: &'static str = "Categories";
+}
+impl Categories {
+    const ID: Field<Categories, i64> = Field::new("id");
+    const NAME: Field<Categories, String> = Field::new("name");
 }
 
-impl QCategory {
-    fn new(path: &str) -> Self {
-        let e = Entity::new(path);
-        QCategory { id: e.number("id"), name: e.text("name"), e }
-    }
+struct Products;
+impl Entity for Products {
+    const NAME: &'static str = "Products";
+}
+impl Products {
+    const ID: Field<Products, i64> = Field::new("id");
+    const NAME: Field<Products, String> = Field::new("name");
+    const PRICE: Field<Products, f64> = Field::new("price");
+    const DISCONTINUED: Field<Products, bool> = Field::new("discontinued");
+    const CATEGORY: Relation<Products, Categories> = Relation::new("category");
 }
 
-impl Path for QCategory {
-    fn entity(&self) -> &Entity {
-        &self.e
-    }
+struct Orders;
+impl Entity for Orders {
+    const NAME: &'static str = "Orders";
+}
+impl Orders {
+    const ID: Field<Orders, i64> = Field::new("id");
+    const DETAILS: Relation<Orders, OrderDetails> = Relation::new("details");
 }
 
-#[derive(Clone)]
-struct QProduct {
-    e: Entity,
-    id: Number,
-    name: Text,
-    price: Number,
-    discontinued: Condition,
+struct OrderDetails;
+impl Entity for OrderDetails {
+    const NAME: &'static str = "Orders.details";
 }
-
-impl QProduct {
-    fn new(path: &str) -> Self {
-        let e = Entity::new(path);
-        QProduct { id: e.number("id"), name: e.text("name"), price: e.number("price"), discontinued: e.bool("discontinued"), e }
-    }
-
-    fn category(&self) -> QCategory {
-        QCategory::new(&self.e.at("category"))
-    }
-}
-
-impl Path for QProduct {
-    fn entity(&self) -> &Entity {
-        &self.e
-    }
-}
-
-#[derive(Clone)]
-struct QOrder {
-    e: Entity,
-    order_date: Date,
-}
-
-impl QOrder {
-    fn new(path: &str) -> Self {
-        let e = Entity::new(path);
-        QOrder { order_date: e.date("orderDate"), e }
-    }
-
-    fn details(&self) -> List<QDetail> {
-        List::new(&self.e.at("details"), QDetail::new)
-    }
-}
-
-#[derive(Clone)]
-struct QDetail {
-    e: Entity,
-    quantity: Number,
-}
-
-impl QDetail {
-    fn new(path: &str) -> Self {
-        let e = Entity::new(path);
-        QDetail { quantity: e.number("quantity"), e }
-    }
-
-    fn product(&self) -> QProduct {
-        QProduct::new(&self.e.at("product"))
-    }
-}
-
-impl Path for QDetail {
-    fn entity(&self) -> &Entity {
-        &self.e
-    }
+impl OrderDetails {
+    const QUANTITY: Field<OrderDetails, i64> = Field::new("quantity");
+    const PRODUCT: Relation<OrderDetails, Products> = Relation::new("product");
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -139,67 +92,70 @@ async fn fake(answers: Vec<Value>) -> (u16, Arc<Mutex<Vec<Value>>>) {
     (port, bodies)
 }
 
-async fn client(port: u16) -> Client {
-    Client::connect(&format!("http://127.0.0.1:{port}/lab"), Options::default()).await.unwrap()
+#[test]
+fn the_values_of_a_query_are_variables_of_its_data() {
+    let query = Products::filter(
+        Products::PRICE.gt(10.0) & (Products::CATEGORY.field(Categories::NAME).eq("Beverages") | !Products::DISCONTINUED.expr()),
+    )
+    .sort([Products::CATEGORY.field(Categories::NAME).asc(), Products::PRICE.desc()])
+    .page(1, 20)
+    .build();
+    assert_eq!(
+        query.text(),
+        "Products.filter(p => ((p.price > _v1) && ((p.category.name == _v2) || !(p.discontinued))))\
+.sort(p => [asc(p.category.name), desc(p.price)]).page(1, 20)"
+    );
+    assert_eq!(query.data(json!({ "min": 3 })).unwrap(), json!({ "min": 3, "_v1": 10.0, "_v2": "Beverages" }));
+    assert!(query.data(json!([1])).is_err());
+}
+
+#[test]
+fn functions_maps_and_includes() {
+    let query = Products::filter(
+        Products::NAME.starts_with("Ch")
+            & Products::ID.is_in([1, 2])
+            & Products::CATEGORY.field(Categories::ID).is_null()
+            & Products::PRICE.between(var("low"), var("high")),
+    )
+    .having(count(Products::ID).gt(5))
+    .map(
+        select()
+            .named("category", Products::CATEGORY.field(Categories::NAME))
+            .named("products", count(Products::ID))
+            .named("avg", avg(Products::PRICE)),
+    )
+    .build();
+    assert_eq!(
+        query.text(),
+        "Products.filter(p => (((startsWith(p.name, _v1) && in(p.id, [_v2, _v3])) && isNull(p.category.id)) && between(p.price, low, high)))\
+.having(p => (count(p.id) > _v4)).map(p => {category: p.category.name, products: count(p.id), avg: avg(p.price)})"
+    );
+    let orders = Orders::filter(Orders::ID.eq(var("id")))
+        .include([Orders::DETAILS.with(|d| {
+            d.filter((OrderDetails::QUANTITY.expr() * 2).ge(var("total")))
+                .sort([OrderDetails::QUANTITY.asc()])
+                .include([OrderDetails::PRODUCT.into()])
+        })])
+        .build();
+    assert_eq!(
+        orders.text(),
+        "Orders.filter(p => (p.id == id)).include(p => p.details.filter(q => ((q.quantity * _v1) >= total))\
+.sort(q => asc(q.quantity)).include(q => q.product))"
+    );
+    assert!(std::panic::catch_unwind(|| var::<i64>("a) || true")).is_err());
 }
 
 #[tokio::test]
-async fn conditions_write_their_values_as_variables() {
-    let products = Repository::<Product>::new(&client(1).await, "Products", RepositoryOptions::default());
-    let q = products
-        .typed(QProduct::new)
-        .filter(|p| p.price.gt(10) & (p.category().name.eq("Beverages") | !p.discontinued.clone()))
-        .sort(|p| Many::of([p.category().name.asc(), p.price.desc()]))
-        .page(1, 20);
-    assert_eq!(
-        q.text(),
-        "Products.filter(p => p.price > _v1 && (p.category.name == _v2 || !p.discontinued)).sort(p => [p.category.name, desc(p.price)]).page(1, 20)"
-    );
-    assert_eq!(q.data(json!({ "min": 3 })).unwrap(), json!({ "min": 3, "_v1": 10, "_v2": "Beverages" }));
-    assert!(q.data(json!([1])).is_err());
-}
-
-#[tokio::test]
-async fn functions_maps_and_includes() {
-    let c = client(1).await;
-    let products = Repository::<Product>::new(&c, "Products", RepositoryOptions::default());
-    let q = products
-        .typed(QProduct::new)
-        .filter(|p| {
-            p.name.upper().starts_with("CH")
-                & p.id.in_(vec![1, 2])
-                & p.category().id.eq(None::<i64>)
-                & p.price.between(var("low"), var("high"))
-        })
-        .having(|p| p.price.max().gt(50))
-        .map(|p| Projection::of("category", &p.category().name).and("products", count()).and("avg", p.price.avg().round(2)));
-    assert_eq!(
-        q.text(),
-        "Products.filter(p => startsWith(upper(p.name), _v1) && in(p.id, _v2) && isNull(p.category.id) && between(p.price, low, high))\
-.having(p => max(p.price) > _v3).map(p => { category: p.category.name, products: count(1), avg: round(avg(p.price), _v4) })"
-    );
-    let orders = Repository::<Product>::new(&c, "Orders", RepositoryOptions::default());
-    let o = orders.typed(QOrder::new).filter(|o| o.order_date.year().eq(1997)).include(|o| {
-        o.details().filter(|d| (&d.quantity * &d.product().price).ge(var("total"))).sort(|d| d.quantity.asc()).include(|d| d.product())
-    });
-    assert_eq!(
-        o.text(),
-        "Orders.filter(p => year(p.orderDate) == _v1)\
-.include(p => p.details.filter(q1 => (q1.quantity * q1.product.price) >= total).sort(q2 => q2.quantity).include(q3 => q3.product))"
-    );
-    assert!(std::panic::catch_unwind(|| var("a) || true")).is_err());
-}
-
-#[tokio::test]
-async fn it_runs_with_its_values_in_the_data() {
+async fn a_repository_runs_them() {
     let (port, bodies) = fake(vec![json!([{ "id": 1, "name": "Chai" }]), json!(3)]).await;
-    let products = Repository::<Product>::new(&client(port).await, "Products", RepositoryOptions::default());
-    let first = products.typed(QProduct::new).filter(|p| p.id.eq(1)).first().await.unwrap().unwrap();
-    assert_eq!(first.name, "Chai");
-    let deleted = products.typed(QProduct::new).filter(|p| p.price.lt(1)).delete_all().await.unwrap();
+    let client = Client::connect(&format!("http://127.0.0.1:{port}/lab"), Options::default()).await.unwrap();
+    let products = Repository::<Product>::new(&client, "Products", RepositoryOptions::default());
+    let rows = products.fetch(&Products::filter(Products::ID.eq(1)), ()).await.unwrap();
+    assert_eq!(rows[0].name, "Chai");
+    let deleted = products.count(&Products::delete_all().filter(Products::PRICE.lt(1.0)), ()).await.unwrap();
     assert_eq!(deleted, 3);
     let bodies = bodies.lock().unwrap();
-    assert_eq!(bodies[0]["query"], "Products.filter(p => p.id == _v1)");
+    assert_eq!(bodies[0]["query"], "Products.filter(p => (p.id == _v1))");
     assert_eq!(bodies[0]["data"], json!({ "_v1": 1 }));
-    assert_eq!(bodies[1]["query"], "Products.deleteAll().filter(p => p.price < _v1)");
+    assert_eq!(bodies[1]["query"], "Products.deleteAll().filter(p => (p.price < _v1))");
 }

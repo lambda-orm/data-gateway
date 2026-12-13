@@ -2,10 +2,9 @@
 
 ## Unreleased
 
-- Typed queries: `repository.typed(QProduct::new)` with the metamodel of the entity, its clauses `filter`, `include`,
-  `having`, `map`, `sort`, `page`, and `list`, `first`, `execute`, `execute_as`, `delete_all`, `update_all`; the
-  expressions of λORM in the module `typed`, with the operators `&`, `|`, `!` and `+ - * /`. The values go to the data
-  of the query as variables, never into its text.
+- Typed queries: the module `typed` is the expression builder of λORM in Rust (`lambdaorm::builder`: `Entity`,
+  `Field`, `Relation`, `Expr<T>`, `select()`, `var`, `count`…), and a repository runs its queries (`run`, `fetch`,
+  `fetch_as`, `count`). The values go to the data of the query as variables, never into its text.
 - `admin::AdminClient`: the client of the `management` port as the admin clients of Go, C#, Java and Node: its
   sessions (`login` with `Credential::basic`, `api_key` or `bearer`, `logout`, `sessions`, `revoke`) and the
   administration (workspaces, schema, patches, variables, build, structure, commands with their preview, jobs).

@@ -75,9 +75,27 @@ impl<T: Serialize + DeserializeOwned> Repository<T> {
         Query { repository: self.clone(), clauses: Vec::new() }
     }
 
-    /// A query of the entity built with its metamodel, checked by the compiler: `products.typed(QProduct::new)`
-    pub fn typed<M>(&self, meta: fn(&str) -> M) -> crate::typed::TypedQuery<T, M> {
-        crate::typed::TypedQuery::new(self.clone(), meta)
+    /// Runs a typed query (`Countries::filter(…)`, the builder of `typed`) with the variables of `data` (`()`:
+    /// none): its result as it comes
+    pub async fn run<E>(&self, query: &crate::typed::Query<E>, data: impl Serialize) -> Result<Value> {
+        let built = query.build();
+        self.client.execute(built.text(), built.data(data)?, self.query_options().as_ref()).await
+    }
+
+    /// Runs a typed query and reads its rows into T
+    pub async fn fetch<E>(&self, query: &crate::typed::Query<E>, data: impl Serialize) -> Result<Vec<T>> {
+        self.fetch_as(query, data).await
+    }
+
+    /// Runs a typed query and reads its result into R (the shape of its `map`)
+    pub async fn fetch_as<E, R: DeserializeOwned>(&self, query: &crate::typed::Query<E>, data: impl Serialize) -> Result<R> {
+        let built = query.build();
+        self.client.execute_as(built.text(), built.data(data)?, self.query_options().as_ref()).await
+    }
+
+    /// Runs a typed query of a write (`Countries::delete_all()`, `update_all`…): the number of rows
+    pub async fn count<E>(&self, query: &crate::typed::Query<E>, data: impl Serialize) -> Result<i64> {
+        self.run(query, data).await.map(|v| count(&v))
     }
 
     fn with(&self, include: &[&str]) -> Query<T> {

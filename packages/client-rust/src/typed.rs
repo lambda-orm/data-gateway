@@ -1,901 +1,897 @@
-//! The typed queries: the metamodel of each entity (its properties as typed expressions, its relations as methods)
-//! and what they write, the text of λORM. The values an expression meets go to the data of the query as variables
-//! (`_v1`, `_v2`…), never into its text. It only writes what λORM has: no functions nor clauses of its own.
+//! The typed queries: the expression builder of λORM in Rust (`lambdaorm::builder`), the same API, for the queries
+//! the gateway runs. The metamodel of each entity (`gateway build -l rust` writes it in `model.rs`) has its
+//! properties and relations as constants: a comparison between different types, or a field of another entity in a
+//! filter, doesn't compile.
 //!
-//! ```no_run
-//! # use lambdaorm_gateway::{Client, Repository, RepositoryOptions};
-//! # use lambdaorm_gateway::typed::{Entity, List, Many, Number, Text, Path};
-//! # #[derive(serde::Serialize, serde::Deserialize)] struct Product { id: i64 }
-//! # #[derive(Clone)] struct QCategory { e: Entity, name: Text }
-//! # impl QCategory { fn new(path: &str) -> Self { let e = Entity::new(path); QCategory { name: e.text("name"), e } } }
-//! # impl Path for QCategory { fn entity(&self) -> &Entity { &self.e } }
-//! # #[derive(Clone)] struct QProduct { e: Entity, price: Number, name: Text }
-//! # impl QProduct {
-//! #     fn new(path: &str) -> Self { let e = Entity::new(path); QProduct { price: e.number("price"), name: e.text("name"), e } }
-//! #     fn category(&self) -> QCategory { QCategory::new(&self.e.at("category")) }
-//! # }
-//! # async fn f(client: Client) -> lambdaorm_gateway::Result<()> {
-//! let products = Repository::<Product>::new(&client, "Products", RepositoryOptions::default());
-//! let rows = products
-//!     .typed(QProduct::new)
-//!     .filter(|p| p.price.gt(10) & p.category().name.eq("Beverages"))
-//!     .sort(|p| Many::of([p.category().name.asc(), p.price.desc()]))
-//!     .list()
-//!     .await?;
-//! // Products.filter(p => p.price > _v1 && p.category.name == _v2).sort(p => [p.category.name, desc(p.price)])
-//! # Ok(()) }
 //! ```
+//! use lambdaorm_gateway::typed::{select, var, Entity, Field, Relation};
+//!
+//! pub struct Countries;
+//! impl Entity for Countries {
+//!     const NAME: &'static str = "Countries";
+//! }
+//! impl Countries {
+//!     pub const ISO3: Field<Countries, String> = Field::new("iso3");
+//!     pub const NAME: Field<Countries, String> = Field::new("name");
+//!     pub const REGION: Field<Countries, String> = Field::new("region");
+//! }
+//!
+//! let query = Countries::filter(Countries::REGION.eq(var("region")) & Countries::NAME.starts_with("A"))
+//!     .sort([Countries::NAME.desc()])
+//!     .map(select().field(Countries::ISO3).field(Countries::NAME))
+//!     .page(1, 10)
+//!     .build();
+//! assert_eq!(
+//!     query.text(),
+//!     "Countries.filter(p => ((p.region == region) && startsWith(p.name, _v1))).sort(p => desc(p.name))\
+//!      .map(p => {iso3: p.iso3, name: p.name}).page(1, 10)"
+//! );
+//! assert_eq!(query.values()["_v1"], "A");
+//! ```
+//!
+//! The one difference with `lambdaorm::builder`: the values a query meets go to its data as variables (`_v1`,
+//! `_v2`…), never into its text; `var("region")` is a variable of the data given when it runs.
 
 use std::marker::PhantomData;
-use std::rc::Rc;
+use std::sync::Arc;
 
-use serde::de::DeserializeOwned;
-use serde::Serialize;
-use serde_json::{Map, Value as Json};
+use serde_json::{Map, Value};
 
-use crate::error::{Error, ErrorCode, Result};
-use crate::repository::Repository;
+/// The tree of an expression: the fields are relative to the variable of their lambda (`p`, `q`, …), named by depth
+#[derive(Clone, Debug)]
+enum Node {
+    /// `p.<path>`
+    Field(Arc<str>),
+    /// the variable of the lambda (`p => p`)
+    Param,
+    /// a variable of the data
+    Var(Arc<str>),
+    /// a value, a variable of the data when it is written
+    Const(Value),
+    /// a number of the text (the arguments of page)
+    Literal(i64),
+    Operator(&'static str, Vec<Node>),
+    Call(&'static str, Vec<Node>),
+    Obj(Vec<(Arc<str>, Node)>),
+    List(Vec<Node>),
+    /// a relation with its own clauses: `p.details.filter(q => …).map(q => …)`
+    Sub(Arc<str>, Vec<Clause>),
+}
 
-/// Writes the expressions of a query: it keeps the values they meet, as variables of the data
+#[derive(Clone, Debug)]
+enum Clause {
+    /// `.name(p => body)`
+    Arrow(&'static str, Node),
+    /// `.name(args)`
+    Child(&'static str, Vec<Node>),
+}
+
+fn param(depth: usize) -> String {
+    const NAMES: [&str; 8] = ["p", "q", "r", "s", "t", "u", "v", "w"];
+    NAMES.get(depth).map_or_else(|| format!("p{depth}"), |p| (*p).to_owned())
+}
+
+/// Writes the text of a query, with explicit parentheses, and keeps its values as variables of the data
 #[derive(Default)]
-pub struct Renderer {
-    values: Map<String, Json>,
-    lambdas: usize,
+struct Writer {
+    out: String,
+    values: Map<String, Value>,
 }
 
-impl Renderer {
-    /// The name of the variable of a value of the query
-    pub fn bind(&mut self, value: Json) -> String {
-        let name = format!("_v{}", self.values.len() + 1);
-        self.values.insert(name.clone(), value);
-        name
-    }
-
-    /// The values bound so far, by the names of their variables
-    pub fn values(&self) -> &Map<String, Json> {
-        &self.values
-    }
-
-    /// The lambda of a clause: `p => …`
-    pub fn root<M, R: IntoExpr>(&mut self, meta: impl Fn(&str) -> M, body: impl FnOnce(&M) -> R) -> String {
-        let text = body(&meta("p")).into_expr().render(self);
-        format!("p => {text}")
-    }
-
-    fn lambda<M, R: IntoExpr>(&mut self, meta: &dyn Fn(&str) -> M, body: impl FnOnce(&M) -> R) -> String {
-        self.lambdas += 1;
-        let variable = format!("q{}", self.lambdas);
-        let text = body(&meta(&variable)).into_expr().render(self);
-        format!("{variable} => {text}")
-    }
-}
-
-/// An expression of λORM: a property, a value, a function, an operation
-#[derive(Clone)]
-pub struct Expr(Rc<dyn Fn(&mut Renderer) -> String>);
-
-impl Expr {
-    fn new(text: impl Fn(&mut Renderer) -> String + 'static) -> Expr {
-        Expr(Rc::new(text))
-    }
-
-    fn path(path: String) -> Expr {
-        Expr::new(move |_| path.clone())
-    }
-
-    fn call(function: &'static str, arguments: Vec<Arg>) -> Expr {
-        Expr::new(move |r| {
-            let parts: Vec<String> = arguments.iter().map(|a| a.render(r)).collect();
-            format!("{function}({})", parts.join(", "))
-        })
-    }
-
-    fn binary(left: Expr, op: &'static str, right: Arg) -> Expr {
-        Expr::new(move |r| {
-            let left = left.render(r);
-            format!("{left} {op} {}", right.render(r))
-        })
-    }
-
-    /// Its text of λORM; its values go to the renderer
-    pub fn render(&self, renderer: &mut Renderer) -> String {
-        (self.0)(renderer)
-    }
-}
-
-/// What an expression or a value is in a query: an expression, or a value of the data
-#[derive(Clone)]
-pub enum Arg {
-    /// an expression
-    Expr(Expr),
-    /// a value, a variable of the query
-    Value(Json),
-}
-
-impl Arg {
-    fn render(&self, r: &mut Renderer) -> String {
-        match self {
-            Arg::Expr(e) => e.render(r),
-            Arg::Value(v) => r.bind(v.clone()),
-        }
-    }
-}
-
-/// What can be an argument of an expression: an expression, or a value (numbers, texts, booleans, lists, JSON)
-pub trait IntoArg {
-    /// it as an argument
-    fn into_arg(self) -> Arg;
-}
-
-macro_rules! value_args {
-    ($($t:ty),*) => {$(
-        impl IntoArg for $t {
-            fn into_arg(self) -> Arg {
-                Arg::Value(serde_json::json!(self))
+impl Writer {
+    fn node(&mut self, node: &Node, depth: usize) {
+        match node {
+            Node::Field(path) => {
+                self.out.push_str(&param(depth));
+                self.out.push('.');
+                self.out.push_str(path);
+            }
+            Node::Param => self.out.push_str(&param(depth)),
+            Node::Var(name) => self.out.push_str(name),
+            Node::Const(value) => {
+                let name = format!("_v{}", self.values.len() + 1);
+                self.values.insert(name.clone(), value.clone());
+                self.out.push_str(&name);
+            }
+            Node::Literal(n) => self.out.push_str(&n.to_string()),
+            Node::Operator(op, args) => {
+                if let [single] = args.as_slice() {
+                    self.out.push_str(op);
+                    self.out.push('(');
+                    self.node(single, depth);
+                    self.out.push(')');
+                } else {
+                    self.out.push('(');
+                    for (i, arg) in args.iter().enumerate() {
+                        if i > 0 {
+                            self.out.push(' ');
+                            self.out.push_str(op);
+                            self.out.push(' ');
+                        }
+                        self.node(arg, depth);
+                    }
+                    self.out.push(')');
+                }
+            }
+            Node::Call(name, args) => {
+                self.out.push_str(name);
+                self.out.push('(');
+                self.list(args, depth);
+                self.out.push(')');
+            }
+            Node::Obj(items) => {
+                self.out.push('{');
+                for (i, (key, value)) in items.iter().enumerate() {
+                    if i > 0 {
+                        self.out.push_str(", ");
+                    }
+                    self.out.push_str(key);
+                    self.out.push_str(": ");
+                    self.node(value, depth);
+                }
+                self.out.push('}');
+            }
+            Node::List(items) => {
+                self.out.push('[');
+                self.list(items, depth);
+                self.out.push(']');
+            }
+            Node::Sub(path, clauses) => {
+                self.out.push_str(&param(depth));
+                self.out.push('.');
+                self.out.push_str(path);
+                self.clauses(clauses, depth + 1);
             }
         }
-    )*};
-}
-value_args!(i8, i16, i32, i64, u8, u16, u32, u64, f32, f64, bool, &str, String, Json);
+    }
 
-impl<T: Serialize> IntoArg for Vec<T> {
-    fn into_arg(self) -> Arg {
-        Arg::Value(serde_json::to_value(self).unwrap_or(Json::Null))
+    fn list(&mut self, nodes: &[Node], depth: usize) {
+        for (i, node) in nodes.iter().enumerate() {
+            if i > 0 {
+                self.out.push_str(", ");
+            }
+            self.node(node, depth);
+        }
+    }
+
+    fn clauses(&mut self, clauses: &[Clause], depth: usize) {
+        for clause in clauses {
+            self.out.push('.');
+            match clause {
+                Clause::Arrow(name, body) => {
+                    self.out.push_str(name);
+                    self.out.push('(');
+                    self.out.push_str(&param(depth));
+                    self.out.push_str(" => ");
+                    self.node(body, depth);
+                    self.out.push(')');
+                }
+                Clause::Child(name, args) => {
+                    self.out.push_str(name);
+                    self.out.push('(');
+                    self.list(args, depth);
+                    self.out.push(')');
+                }
+            }
+        }
     }
 }
 
-impl<T: Serialize> IntoArg for &[T] {
-    fn into_arg(self) -> Arg {
-        Arg::Value(serde_json::to_value(self).unwrap_or(Json::Null))
+// -- types ---------------------------------------------------------------------------------------------------------
+
+/// An entity of the metamodel (`gateway build -l rust` writes it): its name and the start of its queries
+pub trait Entity: Sized {
+    /// The name of the entity in the domain
+    const NAME: &'static str;
+
+    /// A query without clauses: `Countries`
+    fn query() -> Query<Self> {
+        Query::entity(Self::NAME)
+    }
+
+    /// `Countries.filter(p => …)`
+    fn filter(condition: Expr<bool>) -> Query<Self> {
+        Self::query().filter(condition)
+    }
+
+    /// `Countries.map(p => {…})`
+    fn map(select: Select) -> Query<Self> {
+        Self::query().map(select)
+    }
+
+    /// `Countries.map(p => <expression>)`
+    fn map_one<T>(value: impl IntoExpr<T>) -> Query<Self> {
+        Self::query().map_one(value)
+    }
+
+    /// `Countries.include(p => …)`
+    fn include(includes: impl IntoIterator<Item = Include>) -> Query<Self> {
+        Self::query().include(includes)
+    }
+
+    /// `Countries.sort(p => …)`
+    fn sort(orders: impl IntoIterator<Item = Order>) -> Query<Self> {
+        Self::query().sort(orders)
+    }
+
+    /// `Countries.first(p => p)`
+    fn first() -> Query<Self> {
+        Self::query().first()
+    }
+
+    /// `Countries.last(p => p)`
+    fn last() -> Query<Self> {
+        Self::query().last()
+    }
+
+    /// `Countries.distinct(p => {…})`
+    fn distinct(select: Select) -> Query<Self> {
+        Self::query().distinct(select)
+    }
+
+    /// `Countries.insert()`: the entity of the data
+    fn insert() -> Query<Self> {
+        Self::query().child("insert", Vec::new())
+    }
+
+    /// `Countries.bulkInsert()`: the list of the data
+    fn bulk_insert() -> Query<Self> {
+        Self::query().child("bulkInsert", Vec::new())
+    }
+
+    /// `Countries.update()`: the entity of the data, by its key
+    fn update() -> Query<Self> {
+        Self::query().child("update", Vec::new())
+    }
+
+    /// `Countries.update({…})`: the values of `assign`; with `filter`, the rows that meet it
+    fn update_set(assign: Select) -> Query<Self> {
+        Self::query().child("update", vec![assign.node()])
+    }
+
+    /// `Countries.updateAll({…})`: every row
+    fn update_all(assign: Select) -> Query<Self> {
+        Self::query().child("updateAll", vec![assign.node()])
+    }
+
+    /// `Countries.upsert()`
+    fn upsert() -> Query<Self> {
+        Self::query().child("upsert", Vec::new())
+    }
+
+    /// `Countries.merge()`
+    fn merge() -> Query<Self> {
+        Self::query().child("merge", Vec::new())
+    }
+
+    /// `Countries.bulkMerge()`
+    fn bulk_merge() -> Query<Self> {
+        Self::query().child("bulkMerge", Vec::new())
+    }
+
+    /// `Countries.delete()`: the entity of the data, by its key; with `filter`, the rows that meet it
+    fn delete() -> Query<Self> {
+        Self::query().child("delete", Vec::new())
+    }
+
+    /// `Countries.deleteAll()`: every row
+    fn delete_all() -> Query<Self> {
+        Self::query().child("deleteAll", Vec::new())
+    }
+
+    /// `Countries.bulkDelete()`
+    fn bulk_delete() -> Query<Self> {
+        Self::query().child("bulkDelete", Vec::new())
     }
 }
 
-impl<T: Serialize> IntoArg for Option<T> {
-    fn into_arg(self) -> Arg {
-        Arg::Value(serde_json::to_value(self).unwrap_or(Json::Null))
+/// An expression of type `T` (the type of Rust of its value: `String`, `i64`, `f64`, `bool`, `Value`)
+#[must_use]
+#[derive(Debug)]
+pub struct Expr<T> {
+    node: Node,
+    _type: PhantomData<fn() -> T>,
+}
+
+impl<T> Clone for Expr<T> {
+    fn clone(&self) -> Self {
+        Self::new(self.node.clone())
     }
 }
 
-/// What can be the body of a clause: an expression, a condition, a relation, a projection…
-pub trait IntoExpr {
-    /// it as an expression
-    fn into_expr(self) -> Expr;
-}
+impl<T> Expr<T> {
+    fn new(node: Node) -> Self {
+        Self { node, _type: PhantomData }
+    }
 
-impl IntoExpr for Expr {
-    fn into_expr(self) -> Expr {
-        self
+    fn operator<R>(self, op: &'static str, other: impl IntoExpr<T>) -> Expr<R> {
+        Expr::new(Node::Operator(op, vec![self.node, other.into_expr().node]))
+    }
+
+    fn call<R>(name: &'static str, args: Vec<Node>) -> Expr<R> {
+        Expr::new(Node::Call(name, args))
+    }
+
+    /// `==`
+    pub fn eq(self, other: impl IntoExpr<T>) -> Expr<bool> {
+        self.operator("==", other)
+    }
+
+    /// `!=`
+    pub fn ne(self, other: impl IntoExpr<T>) -> Expr<bool> {
+        self.operator("!=", other)
+    }
+
+    /// `>`
+    pub fn gt(self, other: impl IntoExpr<T>) -> Expr<bool> {
+        self.operator(">", other)
+    }
+
+    /// `>=`
+    pub fn ge(self, other: impl IntoExpr<T>) -> Expr<bool> {
+        self.operator(">=", other)
+    }
+
+    /// `<`
+    pub fn lt(self, other: impl IntoExpr<T>) -> Expr<bool> {
+        self.operator("<", other)
+    }
+
+    /// `<=`
+    pub fn le(self, other: impl IntoExpr<T>) -> Expr<bool> {
+        self.operator("<=", other)
+    }
+
+    /// `in(p.x, [a, b])` or `in(p.x, list)` (a variable)
+    pub fn is_in(self, list: impl IntoList<T>) -> Expr<bool> {
+        Self::call("in", vec![self.node, list.into_list().0])
+    }
+
+    /// `between(p.x, from, to)`
+    pub fn between(self, from: impl IntoExpr<T>, to: impl IntoExpr<T>) -> Expr<bool> {
+        Self::call("between", vec![self.node, from.into_expr().node, to.into_expr().node])
+    }
+
+    /// `isNull(p.x)`
+    pub fn is_null(self) -> Expr<bool> {
+        Self::call("isNull", vec![self.node])
+    }
+
+    /// `nvl(p.x, other)`
+    pub fn nvl(self, other: impl IntoExpr<T>) -> Expr<T> {
+        Self::call("nvl", vec![self.node, other.into_expr().node])
+    }
+
+    /// `asc(p.x)` for `sort`
+    pub fn asc(self) -> Order {
+        Order(Node::Call("asc", vec![self.node]))
+    }
+
+    /// `desc(p.x)` for `sort`
+    pub fn desc(self) -> Order {
+        Order(Node::Call("desc", vec![self.node]))
     }
 }
 
-impl IntoArg for Expr {
-    fn into_arg(self) -> Arg {
-        Arg::Expr(self)
+impl Expr<String> {
+    /// `like(p.x, pattern)`
+    pub fn like(self, pattern: impl IntoExpr<String>) -> Expr<bool> {
+        Self::call("like", vec![self.node, pattern.into_expr().node])
+    }
+
+    /// `includes(p.x, text)`
+    pub fn includes(self, text: impl IntoExpr<String>) -> Expr<bool> {
+        Self::call("includes", vec![self.node, text.into_expr().node])
+    }
+
+    /// `startsWith(p.x, text)`
+    pub fn starts_with(self, text: impl IntoExpr<String>) -> Expr<bool> {
+        Self::call("startsWith", vec![self.node, text.into_expr().node])
+    }
+
+    /// `endsWith(p.x, text)`
+    pub fn ends_with(self, text: impl IntoExpr<String>) -> Expr<bool> {
+        Self::call("endsWith", vec![self.node, text.into_expr().node])
+    }
+
+    /// `lower(p.x)`
+    pub fn lower(self) -> Expr<String> {
+        Self::call("lower", vec![self.node])
+    }
+
+    /// `upper(p.x)`
+    pub fn upper(self) -> Expr<String> {
+        Self::call("upper", vec![self.node])
     }
 }
 
-const OR: u8 = 0;
-const AND: u8 = 1;
-const COMPARISON: u8 = 2;
-const ATOM: u8 = 3;
-
-/// A condition of λORM: a comparison, a function that answers true or false, and their `&&` (`&`), `||` (`|`) and
-/// `!`
-#[derive(Clone)]
-pub struct Condition {
-    expr: Expr,
-    precedence: u8,
-}
-
-impl Condition {
-    fn new(expr: Expr, precedence: u8) -> Condition {
-        Condition { expr, precedence }
-    }
-
-    fn operand(&self, over: u8) -> Expr {
-        let c = self.clone();
-        Expr::new(move |r| if c.precedence < over { format!("({})", c.expr.render(r)) } else { c.expr.render(r) })
-    }
-
+impl Expr<bool> {
     /// `a && b`
-    pub fn and(&self, other: Condition) -> Condition {
-        let (a, b) = (self.operand(AND), other.operand(AND));
-        Condition::new(Expr::new(move |r| format!("{} && {}", a.render(r), b.render(r))), AND)
+    pub fn and(self, other: impl IntoExpr<bool>) -> Expr<bool> {
+        self.operator("&&", other)
     }
 
     /// `a || b`
-    pub fn or(&self, other: Condition) -> Condition {
-        let (a, b) = (self.operand(OR), other.operand(OR));
-        Condition::new(Expr::new(move |r| format!("{} || {}", a.render(r), b.render(r))), OR)
+    pub fn or(self, other: impl IntoExpr<bool>) -> Expr<bool> {
+        self.operator("||", other)
     }
 
     /// `!a`
-    pub fn not(&self) -> Condition {
-        let a = self.operand(ATOM);
-        Condition::new(Expr::new(move |r| format!("!{}", a.render(r))), ATOM)
+    #[allow(clippy::should_implement_trait)]
+    pub fn not(self) -> Expr<bool> {
+        Expr::new(Node::Operator("!", vec![self.node]))
     }
 }
 
-impl std::ops::BitAnd for Condition {
-    type Output = Condition;
-    fn bitand(self, other: Condition) -> Condition {
+impl<R: IntoExpr<bool>> std::ops::BitAnd<R> for Expr<bool> {
+    type Output = Expr<bool>;
+    fn bitand(self, other: R) -> Expr<bool> {
         self.and(other)
     }
 }
 
-impl std::ops::BitOr for Condition {
-    type Output = Condition;
-    fn bitor(self, other: Condition) -> Condition {
+impl<R: IntoExpr<bool>> std::ops::BitOr<R> for Expr<bool> {
+    type Output = Expr<bool>;
+    fn bitor(self, other: R) -> Expr<bool> {
         self.or(other)
     }
 }
 
-impl std::ops::Not for Condition {
-    type Output = Condition;
-    fn not(self) -> Condition {
-        Condition::not(&self)
+impl std::ops::Not for Expr<bool> {
+    type Output = Expr<bool>;
+    fn not(self) -> Expr<bool> {
+        Expr::not(self)
     }
 }
 
-/// Every condition (`&&`)
-pub fn all(conditions: impl IntoIterator<Item = Condition>) -> Option<Condition> {
-    conditions.into_iter().reduce(|a, b| a.and(b))
-}
-
-/// Any of the conditions (`||`)
-pub fn any(conditions: impl IntoIterator<Item = Condition>) -> Option<Condition> {
-    conditions.into_iter().reduce(|a, b| a.or(b))
-}
-
-/// An expression with no operations of its own (json, vectors, points…): compared with `eq`, `ne`, `is_null`
-#[derive(Clone)]
-pub struct Value(Expr);
-
-/// A number: a property, an operation, an aggregate
-#[derive(Clone)]
-pub struct Number(Expr);
-
-/// A text: a property, a function of texts
-#[derive(Clone)]
-pub struct Text(Expr);
-
-/// A date or a date with its time: a property, a function of dates
-#[derive(Clone)]
-pub struct Date(Expr);
-
-macro_rules! expression {
-    ($t:ident, $e:ident) => {
-        impl IntoExpr for $t {
-            fn into_expr(self) -> Expr {
-                $e(self)
-            }
-        }
-
-        impl IntoArg for $t {
-            fn into_arg(self) -> Arg {
-                Arg::Expr($e(self))
-            }
-        }
-
-        impl IntoArg for &$t {
-            fn into_arg(self) -> Arg {
-                Arg::Expr($e(self.clone()))
-            }
-        }
-
-        impl IntoExpr for &$t {
-            fn into_expr(self) -> Expr {
-                $e(self.clone())
-            }
-        }
-
-        impl $t {
-            fn expr(&self) -> Expr {
-                $e(self.clone())
-            }
-
-            /// `a == b` (None: `isNull(a)`)
-            pub fn eq(&self, value: impl IntoArg) -> Condition {
-                match value.into_arg() {
-                    Arg::Value(Json::Null) => self.is_null(),
-                    arg => Condition::new(Expr::binary(self.expr(), "==", arg), COMPARISON),
-                }
-            }
-
-            /// `a != b` (None: `isNotNull(a)`)
-            pub fn ne(&self, value: impl IntoArg) -> Condition {
-                match value.into_arg() {
-                    Arg::Value(Json::Null) => self.is_not_null(),
-                    arg => Condition::new(Expr::binary(self.expr(), "!=", arg), COMPARISON),
-                }
-            }
-
-            /// `isNull(a)`
-            pub fn is_null(&self) -> Condition {
-                Condition::new(Expr::call("isNull", vec![Arg::Expr(self.expr())]), ATOM)
-            }
-
-            /// `isNotNull(a)`
-            pub fn is_not_null(&self) -> Condition {
-                Condition::new(Expr::call("isNotNull", vec![Arg::Expr(self.expr())]), ATOM)
-            }
-
-            /// `in(a, values)`: a list of the query, or a `var` of the data
-            pub fn in_(&self, values: impl IntoArg) -> Condition {
-                Condition::new(Expr::call("in", vec![Arg::Expr(self.expr()), values.into_arg()]), ATOM)
-            }
-
-            /// `count(a)`
-            pub fn count(&self) -> Number {
-                Number(Expr::call("count", vec![Arg::Expr(self.expr())]))
-            }
-
-            /// `nvl(a, other)`
-            pub fn nvl(&self, other: impl IntoArg) -> Value {
-                Value(Expr::call("nvl", vec![Arg::Expr(self.expr()), other.into_arg()]))
-            }
-
-            /// The expression in ascending order (a clause sort)
-            pub fn asc(&self) -> Expr {
-                self.expr()
-            }
-
-            /// `desc(a)` (a clause sort)
-            pub fn desc(&self) -> Expr {
-                Expr::call("desc", vec![Arg::Expr(self.expr())])
-            }
-        }
-    };
-}
-
-fn value_expr(v: Value) -> Expr {
-    v.0
-}
-fn number_expr(v: Number) -> Expr {
-    v.0
-}
-fn text_expr(v: Text) -> Expr {
-    v.0
-}
-fn date_expr(v: Date) -> Expr {
-    v.0
-}
-fn condition_expr(c: Condition) -> Expr {
-    c.expr
-}
-
-expression!(Value, value_expr);
-expression!(Number, number_expr);
-expression!(Text, text_expr);
-expression!(Date, date_expr);
-expression!(Condition, condition_expr);
-
-macro_rules! ordered {
-    ($t:ident) => {
-        impl $t {
-            /// `a > b`
-            pub fn gt(&self, value: impl IntoArg) -> Condition {
-                Condition::new(Expr::binary(self.expr(), ">", value.into_arg()), COMPARISON)
-            }
-
-            /// `a >= b`
-            pub fn ge(&self, value: impl IntoArg) -> Condition {
-                Condition::new(Expr::binary(self.expr(), ">=", value.into_arg()), COMPARISON)
-            }
-
-            /// `a < b`
-            pub fn lt(&self, value: impl IntoArg) -> Condition {
-                Condition::new(Expr::binary(self.expr(), "<", value.into_arg()), COMPARISON)
-            }
-
-            /// `a <= b`
-            pub fn le(&self, value: impl IntoArg) -> Condition {
-                Condition::new(Expr::binary(self.expr(), "<=", value.into_arg()), COMPARISON)
-            }
-
-            /// `between(a, from, to)`
-            pub fn between(&self, from: impl IntoArg, to: impl IntoArg) -> Condition {
-                Condition::new(Expr::call("between", vec![Arg::Expr(self.expr()), from.into_arg(), to.into_arg()]), ATOM)
-            }
-
-            /// `max(a)`
-            pub fn max(&self) -> $t {
-                $t(Expr::call("max", vec![Arg::Expr(self.expr())]))
-            }
-
-            /// `min(a)`
-            pub fn min(&self) -> $t {
-                $t(Expr::call("min", vec![Arg::Expr(self.expr())]))
-            }
-        }
-    };
-}
-
-ordered!(Number);
-ordered!(Text);
-ordered!(Date);
-
-impl Number {
-    fn op(&self, op: &'static str, value: Arg) -> Number {
-        let left = self.expr();
-        Number(Expr::new(move |r| {
-            let left = left.render(r);
-            format!("({left} {op} {})", value.render(r))
-        }))
-    }
-
-    fn of(&self, function: &'static str) -> Number {
-        Number(Expr::call(function, vec![Arg::Expr(self.expr())]))
-    }
-
-    /// `sum(a)`
-    pub fn sum(&self) -> Number {
-        self.of("sum")
-    }
-
-    /// `avg(a)`
-    pub fn avg(&self) -> Number {
-        self.of("avg")
-    }
-
-    /// `round(a, decimals)`
-    pub fn round(&self, decimals: i32) -> Number {
-        Number(Expr::call("round", vec![Arg::Expr(self.expr()), decimals.into_arg()]))
-    }
-
-    /// `abs(a)`
-    pub fn abs(&self) -> Number {
-        self.of("abs")
-    }
-
-    /// `ceil(a)`
-    pub fn ceil(&self) -> Number {
-        self.of("ceil")
-    }
-
-    /// `floor(a)`
-    pub fn floor(&self) -> Number {
-        self.of("floor")
-    }
-}
+/// The types with arithmetic: `+`, `-`, `*`, `/`
+pub trait Numeric {}
+impl Numeric for i64 {}
+impl Numeric for f64 {}
 
 macro_rules! arithmetic {
-    ($trait:ident, $method:ident, $op:literal) => {
-        impl<A: IntoArg> std::ops::$trait<A> for Number {
-            type Output = Number;
-            fn $method(self, value: A) -> Number {
-                self.op($op, value.into_arg())
+    ($($trait:ident $method:ident $op:literal),*) => {$(
+        impl<T: Numeric, R: IntoExpr<T>> std::ops::$trait<R> for Expr<T> {
+            type Output = Expr<T>;
+            fn $method(self, other: R) -> Expr<T> {
+                self.operator($op, other)
             }
         }
+    )*};
+}
+arithmetic!(Add add "+", Sub sub "-", Mul mul "*", Div div "/");
 
-        impl<A: IntoArg> std::ops::$trait<A> for &Number {
-            type Output = Number;
-            fn $method(self, value: A) -> Number {
-                self.op($op, value.into_arg())
+/// What becomes an expression of type `T`: an expression, a field, a value
+pub trait IntoExpr<T> {
+    /// it as an expression
+    fn into_expr(self) -> Expr<T>;
+}
+
+impl<T> IntoExpr<T> for Expr<T> {
+    fn into_expr(self) -> Expr<T> {
+        self
+    }
+}
+
+macro_rules! literal {
+    ($($ty:ty => $target:ty);* $(;)?) => {$(
+        impl IntoExpr<$target> for $ty {
+            fn into_expr(self) -> Expr<$target> {
+                Expr::new(Node::Const(serde_json::json!(self)))
             }
         }
-    };
+    )*};
+}
+literal! {
+    &str => String;
+    String => String;
+    i64 => i64;
+    i32 => i64;
+    u32 => i64;
+    f64 => f64;
+    i64 => f64;
+    i32 => f64;
+    bool => bool;
 }
 
-arithmetic!(Add, add, "+");
-arithmetic!(Sub, sub, "-");
-arithmetic!(Mul, mul, "*");
-arithmetic!(Div, div, "/");
-
-impl Text {
-    fn of(&self, function: &'static str) -> Text {
-        Text(Expr::call(function, vec![Arg::Expr(self.expr())]))
-    }
-
-    /// `like(a, pattern)`: `%` any text, `_` one character
-    pub fn like(&self, pattern: impl IntoArg) -> Condition {
-        Condition::new(Expr::call("like", vec![Arg::Expr(self.expr()), pattern.into_arg()]), ATOM)
-    }
-
-    /// `startsWith(a, prefix)`
-    pub fn starts_with(&self, prefix: impl IntoArg) -> Condition {
-        Condition::new(Expr::call("startsWith", vec![Arg::Expr(self.expr()), prefix.into_arg()]), ATOM)
-    }
-
-    /// `a.includes(part)`
-    pub fn includes(&self, part: impl IntoArg) -> Condition {
-        let (text, part) = (self.expr(), part.into_arg());
-        Condition::new(
-            Expr::new(move |r| {
-                let text = text.render(r);
-                format!("{text}.includes({})", part.render(r))
-            }),
-            ATOM,
-        )
-    }
-
-    /// `upper(a)`
-    pub fn upper(&self) -> Text {
-        self.of("upper")
-    }
-
-    /// `lower(a)`
-    pub fn lower(&self) -> Text {
-        self.of("lower")
-    }
-
-    /// `trim(a)`
-    pub fn trim(&self) -> Text {
-        self.of("trim")
-    }
-
-    /// `substr(a, from, length)`
-    pub fn substr(&self, from: i32, length: i32) -> Text {
-        Text(Expr::call("substr", vec![Arg::Expr(self.expr()), from.into_arg(), length.into_arg()]))
-    }
-
-    /// `concat(a, others…)`
-    pub fn concat(&self, others: impl IntoIterator<Item = Arg>) -> Text {
-        let mut arguments = vec![Arg::Expr(self.expr())];
-        arguments.extend(others);
-        Text(Expr::call("concat", arguments))
+impl IntoExpr<Value> for Value {
+    fn into_expr(self) -> Expr<Value> {
+        Expr::new(Node::Const(self))
     }
 }
 
-impl Date {
-    fn number(&self, function: &'static str) -> Number {
-        Number(Expr::call(function, vec![Arg::Expr(self.expr())]))
-    }
+/// A list of `is_in`, built
+#[derive(Clone, Debug)]
+pub struct ListExpr(Node);
 
-    /// `year(a)`
-    pub fn year(&self) -> Number {
-        self.number("year")
-    }
+/// A list for `is_in`: values, or a variable with the list
+pub trait IntoList<T> {
+    /// it as a list
+    fn into_list(self) -> ListExpr;
+}
 
-    /// `month(a)`
-    pub fn month(&self) -> Number {
-        self.number("month")
-    }
-
-    /// `day(a)`
-    pub fn day(&self) -> Number {
-        self.number("day")
-    }
-
-    /// `addDay(a, days)`
-    pub fn add_day(&self, days: impl IntoArg) -> Date {
-        Date(Expr::call("addDay", vec![Arg::Expr(self.expr()), days.into_arg()]))
-    }
-
-    /// `addMonth(a, months)`
-    pub fn add_month(&self, months: impl IntoArg) -> Date {
-        Date(Expr::call("addMonth", vec![Arg::Expr(self.expr()), months.into_arg()]))
-    }
-
-    /// `dayDiff(a, other)`
-    pub fn day_diff(&self, other: impl IntoArg) -> Number {
-        Number(Expr::call("dayDiff", vec![Arg::Expr(self.expr()), other.into_arg()]))
+impl<T, X: IntoExpr<T>, const N: usize> IntoList<T> for [X; N] {
+    fn into_list(self) -> ListExpr {
+        ListExpr(Node::List(self.into_iter().map(|x| x.into_expr().node).collect()))
     }
 }
 
-/// A variable of the data of the query, by its name: `p.price.gt(var("minPrice"))` writes `p.price > minPrice`, its
-/// value in the data the query runs with. It panics if it is not a name.
-pub fn var(name: &str) -> Number {
+impl<T, X: IntoExpr<T>> IntoList<T> for Vec<X> {
+    fn into_list(self) -> ListExpr {
+        ListExpr(Node::List(self.into_iter().map(|x| x.into_expr().node).collect()))
+    }
+}
+
+impl<T> IntoList<T> for Expr<Vec<T>> {
+    fn into_list(self) -> ListExpr {
+        ListExpr(self.node)
+    }
+}
+
+/// A variable of the data the query runs with: `var::<String>("region")`; the type comes from what it is compared
+/// with. It panics if it is not a name.
+pub fn var<T>(name: &str) -> Expr<T> {
     let valid = name.chars().next().is_some_and(|c| c.is_ascii_alphabetic()) && name.chars().all(|c| c.is_ascii_alphanumeric());
     assert!(valid, "a variable is a name: {name}");
-    Number(Expr::path(name.to_owned()))
+    Expr::new(Node::Var(Arc::from(name)))
 }
 
-/// `count(1)`: the rows of each group
-pub fn count() -> Number {
-    Number(Expr::path("count(1)".into()))
+/// `null`
+pub fn null<T>() -> Expr<T> {
+    Expr::new(Node::Const(Value::Null))
 }
 
-/// `today()`
-pub fn today() -> Date {
-    Date(Expr::path("today()".into()))
+/// `count(x)`
+pub fn count<T>(value: impl IntoExpr<T>) -> Expr<i64> {
+    Expr::new(Node::Call("count", vec![value.into_expr().node]))
 }
 
-/// `now()`
-pub fn now() -> Date {
-    Date(Expr::path("now()".into()))
+/// `sum(x)`
+pub fn sum<T: Numeric>(value: impl IntoExpr<T>) -> Expr<T> {
+    Expr::new(Node::Call("sum", vec![value.into_expr().node]))
 }
 
-/// A value of the query as an expression (a variable of the query)
-pub fn val(value: impl IntoArg) -> Value {
-    let arg = value.into_arg();
-    Value(Expr::new(move |r| arg.render(r)))
+/// `avg(x)`
+pub fn avg<T: Numeric>(value: impl IntoExpr<T>) -> Expr<f64> {
+    Expr::new(Node::Call("avg", vec![value.into_expr().node]))
 }
 
-/// Several expressions in one clause: the relations of an include, the orders of a sort: `[a, b, …]`
-pub struct Many;
+/// `max(x)`
+pub fn max<T>(value: impl IntoExpr<T>) -> Expr<T> {
+    Expr::new(Node::Call("max", vec![value.into_expr().node]))
+}
 
-impl Many {
-    /// `[a, b, …]`
-    pub fn of(items: impl IntoIterator<Item = Expr>) -> Expr {
-        let items: Vec<Expr> = items.into_iter().collect();
-        Expr::new(move |r| {
-            let parts: Vec<String> = items.iter().map(|i| i.render(r)).collect();
-            format!("[{}]", parts.join(", "))
-        })
+/// `min(x)`
+pub fn min<T>(value: impl IntoExpr<T>) -> Expr<T> {
+    Expr::new(Node::Call("min", vec![value.into_expr().node]))
+}
+
+/// A property of an entity: `Field<Countries, String>` (a constant of the metamodel)
+pub struct Field<E, T> {
+    name: &'static str,
+    _type: PhantomData<fn() -> (E, T)>,
+}
+
+impl<E, T> Field<E, T> {
+    /// A field by its name in the domain (or a path: `customer.name`)
+    pub const fn new(name: &'static str) -> Self {
+        Self { name, _type: PhantomData }
+    }
+
+    /// Its name in the domain
+    pub const fn name(&self) -> &'static str {
+        self.name
+    }
+
+    /// The field as an expression (`p.<name>`)
+    pub fn expr(self) -> Expr<T> {
+        Expr::new(Node::Field(Arc::from(self.name)))
     }
 }
 
-/// What each row answers (a clause map): `Projection::of("name", &p.name).and("total", p.price.sum())` writes
-/// `{ name: p.name, total: sum(p.price) }`; aggregates group by the other fields. It panics if a field is not a name.
-#[derive(Clone, Default)]
-pub struct Projection(Vec<(String, Expr)>);
+impl<E, T> Clone for Field<E, T> {
+    fn clone(&self) -> Self {
+        *self
+    }
+}
 
-impl Projection {
-    /// A projection of one field
-    pub fn of(name: &str, value: impl IntoExpr) -> Projection {
-        Projection::default().and(name, value)
+impl<E, T> Copy for Field<E, T> {}
+
+impl<E, T> std::fmt::Debug for Field<E, T> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "Field({})", self.name)
+    }
+}
+
+impl<E, T> IntoExpr<T> for Field<E, T> {
+    fn into_expr(self) -> Expr<T> {
+        self.expr()
+    }
+}
+
+/// The methods of `Expr` on a field: `Countries::NAME.eq("Spain")`
+macro_rules! forward {
+    ($($method:ident ($($arg:ident: $ty:ty),*) -> $ret:ty;)*) => {
+        impl<E, T> Field<E, T> {$(
+            #[doc = concat!("`Expr::", stringify!($method), "` of the field")]
+            pub fn $method(self, $($arg: $ty),*) -> $ret {
+                self.expr().$method($($arg),*)
+            }
+        )*}
+    };
+}
+forward! {
+    eq(other: impl IntoExpr<T>) -> Expr<bool>;
+    ne(other: impl IntoExpr<T>) -> Expr<bool>;
+    gt(other: impl IntoExpr<T>) -> Expr<bool>;
+    ge(other: impl IntoExpr<T>) -> Expr<bool>;
+    lt(other: impl IntoExpr<T>) -> Expr<bool>;
+    le(other: impl IntoExpr<T>) -> Expr<bool>;
+    is_in(list: impl IntoList<T>) -> Expr<bool>;
+    between(from: impl IntoExpr<T>, to: impl IntoExpr<T>) -> Expr<bool>;
+    is_null() -> Expr<bool>;
+    nvl(other: impl IntoExpr<T>) -> Expr<T>;
+    asc() -> Order;
+    desc() -> Order;
+}
+
+impl<E> Field<E, String> {
+    /// `like(p.x, pattern)`
+    pub fn like(self, pattern: impl IntoExpr<String>) -> Expr<bool> {
+        self.expr().like(pattern)
     }
 
-    /// The projection with another field
-    pub fn and(mut self, name: &str, value: impl IntoExpr) -> Projection {
+    /// `includes(p.x, text)`
+    pub fn includes(self, text: impl IntoExpr<String>) -> Expr<bool> {
+        self.expr().includes(text)
+    }
+
+    /// `startsWith(p.x, text)`
+    pub fn starts_with(self, text: impl IntoExpr<String>) -> Expr<bool> {
+        self.expr().starts_with(text)
+    }
+
+    /// `endsWith(p.x, text)`
+    pub fn ends_with(self, text: impl IntoExpr<String>) -> Expr<bool> {
+        self.expr().ends_with(text)
+    }
+}
+
+/// A relation of an entity with another (`R`): `Relation<Orders, OrderDetails>`
+pub struct Relation<E, R> {
+    name: &'static str,
+    _type: PhantomData<fn() -> (E, R)>,
+}
+
+impl<E, R> Relation<E, R> {
+    /// A relation by its name in the domain
+    pub const fn new(name: &'static str) -> Self {
+        Self { name, _type: PhantomData }
+    }
+
+    /// Its name in the domain
+    pub const fn name(&self) -> &'static str {
+        self.name
+    }
+
+    /// The relation with its own clauses: `p.details.filter(q => …).map(q => …)`
+    pub fn with(self, build: impl FnOnce(Query<R>) -> Query<R>) -> Include {
+        let query = build(Query::relation(self.name));
+        Include(Node::Sub(Arc::from(self.name), query.clauses))
+    }
+
+    /// A field of the related entity from this one (`p.customer.name`): to filter or show by a relation
+    pub fn field<T>(self, field: Field<R, T>) -> Expr<T> {
+        Expr::new(Node::Field(Arc::from(format!("{}.{}", self.name, field.name).as_str())))
+    }
+}
+
+impl<E, R> Clone for Relation<E, R> {
+    fn clone(&self) -> Self {
+        *self
+    }
+}
+
+impl<E, R> Copy for Relation<E, R> {}
+
+impl<E, R> std::fmt::Debug for Relation<E, R> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "Relation({})", self.name)
+    }
+}
+
+/// What is included: a relation (`Orders::DETAILS.into()`) or a relation with its clauses (`.with(…)`)
+#[derive(Clone, Debug)]
+pub struct Include(Node);
+
+impl<E, R> From<Relation<E, R>> for Include {
+    fn from(relation: Relation<E, R>) -> Self {
+        Include(Node::Field(Arc::from(relation.name)))
+    }
+}
+
+/// An order of `sort`: `Countries::NAME.desc()`
+#[derive(Clone, Debug)]
+pub struct Order(Node);
+
+impl<E, T> From<Field<E, T>> for Order {
+    fn from(field: Field<E, T>) -> Self {
+        Order(field.expr().node)
+    }
+}
+
+/// The fields of a `map`, a `distinct` or the values of an `update`: `select().field(X).named("total", count(X))`
+#[must_use]
+#[derive(Clone, Debug, Default)]
+pub struct Select {
+    items: Vec<(Arc<str>, Node)>,
+}
+
+/// An empty `Select`
+pub fn select() -> Select {
+    Select::default()
+}
+
+impl Select {
+    /// A field, with its name (the last part of its path)
+    pub fn field<E, T>(mut self, field: Field<E, T>) -> Self {
+        let key = field.name.rsplit('.').next().unwrap_or(field.name);
+        self.items.push((Arc::from(key), field.expr().node));
+        self
+    }
+
+    /// An expression with a name. It panics if it is not a name.
+    pub fn named<T>(mut self, name: &str, value: impl IntoExpr<T>) -> Self {
         let valid = name.chars().next().is_some_and(|c| c.is_ascii_alphabetic() || c == '_')
             && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_');
         assert!(valid, "a field is a name: {name}");
-        self.0.push((name.to_owned(), value.into_expr()));
-        self
-    }
-}
-
-impl IntoExpr for Projection {
-    fn into_expr(self) -> Expr {
-        Expr::new(move |r| {
-            let parts: Vec<String> = self.0.iter().map(|(n, v)| format!("{n}: {}", v.render(r))).collect();
-            format!("{{ {} }}", parts.join(", "))
-        })
-    }
-}
-
-/// The metamodel of an entity on a path of a query (`p`, `p.category`), a field of the one of each entity:
-///
-/// ```ignore
-/// #[derive(Clone)]
-/// pub struct QProduct { e: Entity, pub id: Number, pub name: Text }
-/// impl QProduct {
-///     pub fn new(path: &str) -> Self { let e = Entity::new(path); QProduct { id: e.number("id"), name: e.text("name"), e } }
-///     pub fn category(&self) -> QCategory { QCategory::new(&self.e.at("category")) }
-///     pub fn details(&self) -> List<QDetail> { List::new(&self.e.at("details"), QDetail::new) }
-/// }
-/// impl Path for QProduct { fn entity(&self) -> &Entity { &self.e } }
-/// ```
-#[derive(Clone)]
-pub struct Entity(String);
-
-impl Entity {
-    /// The metamodel of an entity on a path
-    pub fn new(path: &str) -> Entity {
-        Entity(path.to_owned())
-    }
-
-    /// The path of a property or a relation of the entity
-    pub fn at(&self, name: &str) -> String {
-        format!("{}.{name}", self.0)
-    }
-
-    /// A property of type integer or decimal
-    pub fn number(&self, name: &str) -> Number {
-        Number(Expr::path(self.at(name)))
-    }
-
-    /// A property of type string
-    pub fn text(&self, name: &str) -> Text {
-        Text(Expr::path(self.at(name)))
-    }
-
-    /// A property of type date or dateTime
-    pub fn date(&self, name: &str) -> Date {
-        Date(Expr::path(self.at(name)))
-    }
-
-    /// A property of type boolean: a condition
-    pub fn bool(&self, name: &str) -> Condition {
-        Condition::new(Expr::path(self.at(name)), ATOM)
-    }
-
-    /// A property of a type with no operations of its own (json, vector, point…)
-    pub fn other(&self, name: &str) -> Value {
-        Value(Expr::path(self.at(name)))
-    }
-}
-
-/// The metamodel of an entity: its path in the query (a relation to one is an expression of an include)
-pub trait Path {
-    /// its `Entity`
-    fn entity(&self) -> &Entity;
-}
-
-impl<P: Path> IntoExpr for P {
-    fn into_expr(self) -> Expr {
-        Expr::path(self.entity().0.clone())
-    }
-}
-
-/// A relation to many (`p.details`) in an include, with its own clauses:
-/// `p.details().filter(|d| d.quantity.ge(10)).include(|d| d.product())`
-pub struct List<E> {
-    expr: Expr,
-    meta: Rc<dyn Fn(&str) -> E>,
-}
-
-impl<E: 'static> List<E> {
-    /// The relation to many on a path, with the metamodel of its entity
-    pub fn new(path: &str, meta: impl Fn(&str) -> E + 'static) -> List<E> {
-        List { expr: Expr::path(path.to_owned()), meta: Rc::new(meta) }
-    }
-
-    fn clause<R: IntoExpr>(self, name: &'static str, body: impl Fn(&E) -> R + 'static) -> List<E> {
-        let (expr, meta) = (self.expr, self.meta.clone());
-        let inner = meta.clone();
-        List {
-            expr: Expr::new(move |r| {
-                let head = expr.render(r);
-                let lambda = r.lambda(&*inner, &body);
-                format!("{head}.{name}({lambda})")
-            }),
-            meta,
-        }
-    }
-
-    /// The rows it brings that meet a condition
-    pub fn filter(self, condition: impl Fn(&E) -> Condition + 'static) -> List<E> {
-        self.clause("filter", condition)
-    }
-
-    /// What each row it brings answers
-    pub fn map(self, projection: impl Fn(&E) -> Projection + 'static) -> List<E> {
-        self.clause("map", projection)
-    }
-
-    /// The rows it brings, in an order
-    pub fn sort<R: IntoExpr>(self, order: impl Fn(&E) -> R + 'static) -> List<E> {
-        self.clause("sort", order)
-    }
-
-    /// The rows it brings with their relations
-    pub fn include<R: IntoExpr>(self, relations: impl Fn(&E) -> R + 'static) -> List<E> {
-        self.clause("include", relations)
-    }
-}
-
-impl<E> IntoExpr for List<E> {
-    fn into_expr(self) -> Expr {
-        self.expr
-    }
-}
-
-/// A query of an entity built with its metamodel, checked by the compiler: it writes the same text of λORM a `Query`
-/// takes, the values it meets as variables of the data, never in the text
-pub struct TypedQuery<T, M> {
-    repository: Repository<T>,
-    meta: fn(&str) -> M,
-    values: Map<String, Json>,
-    lambdas: usize,
-    clauses: Vec<String>,
-    entity: PhantomData<fn() -> M>,
-}
-
-impl<T: Serialize + DeserializeOwned, M> TypedQuery<T, M> {
-    pub(crate) fn new(repository: Repository<T>, meta: fn(&str) -> M) -> Self {
-        TypedQuery { repository, meta, values: Map::new(), lambdas: 0, clauses: Vec::new(), entity: PhantomData }
-    }
-
-    fn render<R: IntoExpr>(&mut self, body: impl FnOnce(&M) -> R) -> String {
-        let mut renderer = Renderer { values: std::mem::take(&mut self.values), lambdas: self.lambdas };
-        let text = renderer.root(self.meta, body);
-        self.values = renderer.values;
-        self.lambdas = renderer.lambdas;
-        text
-    }
-
-    fn clause<R: IntoExpr>(mut self, name: &str, body: impl FnOnce(&M) -> R) -> Self {
-        let text = self.render(body);
-        self.clauses.push(format!(".{name}({text})"));
+        self.items.push((Arc::from(name), value.into_expr().node));
         self
     }
 
-    /// Keeps the rows of a condition: `|p| p.region.eq(region)`
-    pub fn filter(self, condition: impl FnOnce(&M) -> Condition) -> Self {
-        self.clause("filter", condition)
-    }
-
-    /// Brings relations: one (`|p| p.category()`), several (`|p| Many::of([p.customer().into_expr(), …])`), a list
-    /// with its own clauses (`|p| p.details().include(|d| d.product())`)
-    pub fn include<R: IntoExpr>(self, relations: impl FnOnce(&M) -> R) -> Self {
-        self.clause("include", relations)
-    }
-
-    /// Filters the groups of a map with aggregates: `|_| count().gt(1)`
-    pub fn having(self, condition: impl FnOnce(&M) -> Condition) -> Self {
-        self.clause("having", condition)
-    }
-
-    /// What each row answers: `|p| Projection::of("name", &p.name).and("total", p.price.sum())`
-    pub fn map(self, projection: impl FnOnce(&M) -> Projection) -> Self {
-        self.clause("map", projection)
-    }
-
-    /// Orders the rows: `|p| p.name.asc()`, `|p| p.name.desc()`, `|p| Many::of([p.region.asc(), p.name.desc()])`
-    pub fn sort<R: IntoExpr>(self, order: impl FnOnce(&M) -> R) -> Self {
-        self.clause("sort", order)
-    }
-
-    /// A page of the rows: its number, from 1, and its size
-    pub fn page(mut self, page: u32, records: u32) -> Self {
-        self.clauses.push(format!(".page({page}, {records})"));
+    /// For an `update`: the field takes the value (`{name: name}` with `set(X, var("name"))`)
+    pub fn set<E, T>(mut self, field: Field<E, T>, value: impl IntoExpr<T>) -> Self {
+        self.items.push((Arc::from(field.name), value.into_expr().node));
         self
     }
 
-    /// The query of λORM the gateway runs
-    pub fn text(&self) -> String {
-        format!("{}{}", self.repository.name, self.clauses.concat())
+    fn node(self) -> Node {
+        Node::Obj(self.items)
+    }
+}
+
+/// A query of the entity `E`, clause by clause
+#[must_use]
+#[derive(Debug)]
+pub struct Query<E> {
+    root: Arc<str>,
+    clauses: Vec<Clause>,
+    _entity: PhantomData<fn() -> E>,
+}
+
+impl<E> Clone for Query<E> {
+    fn clone(&self) -> Self {
+        Self { root: Arc::clone(&self.root), clauses: self.clauses.clone(), _entity: PhantomData }
+    }
+}
+
+impl<E> Query<E> {
+    fn entity(name: &str) -> Self {
+        Self { root: Arc::from(name), clauses: Vec::new(), _entity: PhantomData }
+    }
+
+    fn relation(name: &str) -> Self {
+        Self::entity(name)
+    }
+
+    fn arrow(mut self, name: &'static str, body: Node) -> Self {
+        self.clauses.push(Clause::Arrow(name, body));
+        self
+    }
+
+    fn child(mut self, name: &'static str, args: Vec<Node>) -> Self {
+        self.clauses.push(Clause::Child(name, args));
+        self
+    }
+
+    /// `.filter(p => …)`
+    pub fn filter(self, condition: Expr<bool>) -> Self {
+        self.arrow("filter", condition.node)
+    }
+
+    /// `.having(p => …)`
+    pub fn having(self, condition: Expr<bool>) -> Self {
+        self.arrow("having", condition.node)
+    }
+
+    /// `.map(p => {…})`
+    pub fn map(self, select: Select) -> Self {
+        self.arrow("map", select.node())
+    }
+
+    /// `.map(p => <expression>)`
+    pub fn map_one<T>(self, value: impl IntoExpr<T>) -> Self {
+        self.arrow("map", value.into_expr().node)
+    }
+
+    /// `.distinct(p => {…})`
+    pub fn distinct(self, select: Select) -> Self {
+        self.arrow("distinct", select.node())
+    }
+
+    /// `.first(p => p)`
+    pub fn first(self) -> Self {
+        self.arrow("first", Node::Param)
+    }
+
+    /// `.last(p => p)`
+    pub fn last(self) -> Self {
+        self.arrow("last", Node::Param)
+    }
+
+    /// `.sort(p => …)`: one or several orders
+    pub fn sort(self, orders: impl IntoIterator<Item = Order>) -> Self {
+        let mut orders: Vec<Node> = orders.into_iter().map(|o| o.0).collect();
+        let body = if orders.len() == 1 { orders.remove(0) } else { Node::List(orders) };
+        self.arrow("sort", body)
+    }
+
+    /// `.include(p => …)`: one or several relations
+    pub fn include(self, includes: impl IntoIterator<Item = Include>) -> Self {
+        let mut includes: Vec<Node> = includes.into_iter().map(|i| i.0).collect();
+        let body = if includes.len() == 1 { includes.remove(0) } else { Node::List(includes) };
+        self.arrow("include", body)
+    }
+
+    /// `.page(page, records)`
+    pub fn page(self, page: u32, records: u32) -> Self {
+        self.child("page", vec![Node::Literal(i64::from(page)), Node::Literal(i64::from(records))])
+    }
+
+    /// The query finished: its text and the values it met
+    pub fn build(&self) -> QueryExpr {
+        let mut writer = Writer { out: self.root.to_string(), values: Map::new() };
+        writer.clauses(&self.clauses, 0);
+        QueryExpr { text: writer.out, values: writer.values }
+    }
+}
+
+/// A query built with the builder: its text, and the values it met (variables of its data)
+#[derive(Debug, Clone)]
+pub struct QueryExpr {
+    text: String,
+    values: Map<String, Value>,
+}
+
+impl QueryExpr {
+    /// The text of the query (`Countries.filter(p => p.iso3 == _v1)`)
+    pub fn text(&self) -> &str {
+        &self.text
     }
 
     /// The values the query met, by the names of their variables
-    pub fn values(&self) -> &Map<String, Json> {
+    pub fn values(&self) -> &Map<String, Value> {
         &self.values
     }
 
-    /// The data the query runs with: its values and those given (an object, or `()`/`None` for none)
-    pub fn data(&self, data: impl Serialize) -> Result<Json> {
+    /// The data the query runs with: its values and those given (an object, or `()` for none)
+    pub fn data(&self, data: impl serde::Serialize) -> crate::Result<Value> {
+        use crate::error::{Error, ErrorCode};
         let mut out = match serde_json::to_value(data) {
-            Ok(Json::Object(map)) => map,
-            Ok(Json::Null) => Map::new(),
+            Ok(Value::Object(map)) => map,
+            Ok(Value::Null) => Map::new(),
             Ok(_) => return Err(Error::new(ErrorCode::Invalid, "the data of a typed query is an object")),
             Err(e) => return Err(Error::new(ErrorCode::Invalid, format!("the data of the query is not JSON: {e}"))),
         };
         for (name, value) in &self.values {
             out.insert(name.clone(), value.clone());
         }
-        Ok(Json::Object(out))
-    }
-
-    async fn run<R: DeserializeOwned>(&self, text: &str, data: impl Serialize) -> Result<R> {
-        let r = &self.repository;
-        r.client().execute_as(text, self.data(data)?, r.query_options().as_ref()).await
-    }
-
-    /// Runs the query with the variables of `data` (`()`: none): its result as it comes
-    pub async fn execute(&self, data: impl Serialize) -> Result<Json> {
-        self.run(&self.text(), data).await
-    }
-
-    /// Runs the query and reads its result into R (the shape of its map)
-    pub async fn execute_as<R: DeserializeOwned>(&self, data: impl Serialize) -> Result<R> {
-        self.run(&self.text(), data).await
-    }
-
-    /// Runs the query and reads its rows into T
-    pub async fn list(&self) -> Result<Vec<T>> {
-        self.run(&self.text(), ()).await
-    }
-
-    /// The first row of the query, None when there is none
-    pub async fn first(&self) -> Result<Option<T>> {
-        Ok(self.list().await?.into_iter().next())
-    }
-
-    async fn action(&self, action: &str) -> Result<i64> {
-        let text = format!("{}.{action}{}", self.repository.name, self.clauses.concat());
-        let result: Json = self.run(&text, ()).await?;
-        Ok(count_of(&result))
-    }
-
-    /// Deletes the rows of the query (its filter; none: all of them): the number of rows
-    pub async fn delete_all(&self) -> Result<i64> {
-        self.action("deleteAll()").await
-    }
-
-    /// Sets what `set` says in the rows of the query (its filter): `|_| Projection::of("price", val(price))`
-    pub async fn update_all(mut self, set: impl FnOnce(&M) -> Projection) -> Result<i64> {
-        let text = self.render(set);
-        self.action(&format!("updateAll({text})")).await
+        Ok(Value::Object(out))
     }
 }
 
-fn count_of(result: &Json) -> i64 {
-    match result {
-        Json::Number(n) => n.as_i64().or_else(|| n.as_f64().map(|f| f as i64)).unwrap_or(0),
-        Json::Array(items) => items.iter().map(count_of).sum(),
-        _ => 0,
+impl std::fmt::Display for QueryExpr {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.text)
     }
 }

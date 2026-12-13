@@ -111,39 +111,38 @@ countries.update(&country, &[]).await?;
 
 ## Typed queries
 
-`repository.typed(QProduct::new)` builds a query with the metamodel of the entity, checked by the compiler (module
-`typed`). It writes the same text of λORM as `query()`, and every value it meets goes to the data of the query as a
-variable, never into the text:
+The module `typed` is the expression builder of λORM in Rust (`lambdaorm::builder`), the same API, for the queries
+the gateway runs: the metamodel of each entity has its properties and relations as constants, and a comparison
+between different types, or a field of another entity in a filter, doesn't compile. A repository runs them:
 
 ```rust
-use lambdaorm_gateway::typed::{count, Many, Projection};
+use lambdaorm_gateway::typed::{count, select, var, Entity};
 
 let rows = products
-    .typed(QProduct::new)
-    .filter(|p| p.price.gt(min_price) & p.category().name.eq("Beverages"))
-    .include(|p| p.category())
-    .sort(|p| Many::of([p.category().name.asc(), p.price.desc()]))
-    .page(1, 20)
-    .list()
+    .fetch(
+        &Products::filter(Products::PRICE.gt(var("min")) & Products::CATEGORY.field(Categories::NAME).eq("Beverages"))
+            .include([Products::CATEGORY.into()])
+            .sort([Products::PRICE.desc()])
+            .page(1, 20),
+        json!({ "min": 10.0 }),
+    )
     .await?;
-// Products.filter(p => p.price > _v1 && p.category.name == _v2).include(p => p.category)…
+// Products.filter(p => ((p.price > min) && (p.category.name == _v1))).include(p => p.category)…
 
 let totals: Vec<Row> = products
-    .typed(QProduct::new)
-    .having(|_| count().gt(5))
-    .map(|p| Projection::of("category", &p.category().name).and("products", count()))
-    .execute_as(())
+    .fetch_as(
+        &Products::map(select().named("category", Products::CATEGORY.field(Categories::NAME)).named("products", count(Products::ID)))
+            .having(count(Products::ID).gt(5)),
+        (),
+    )
     .await?;
+let deleted = products.count(&Products::delete_all().filter(Products::PRICE.lt(1.0)), ()).await?;
 ```
 
-The expressions are the ones of λORM only: `eq`, `ne`, `gt`, `ge`, `lt`, `le`, `&`, `|`, `!`, `in_`, `between`,
-`is_null`, `like`, `starts_with`, `includes`, the functions of texts, numbers and dates, `+ - * /` on numbers, and
-the aggregates. `var("name")` is a variable of the data given to `execute(data)`. A relation to many takes its own
-clauses in an include: `|p| p.details().filter(|d| d.quantity.ge(10)).include(|d| d.product())`.
-
-The metamodel of an entity is a struct with an `Entity`, its properties (`Number`, `Text`, `Date`, `Condition`,
-`Value`) and its relations as methods, and `impl Path` (the docs of the module `typed` have one); `gateway build -l
-rust` will write them.
+The one difference with `lambdaorm::builder`: the values a query meets go to its data as variables (`_v1`, `_v2`…),
+never into its text. The metamodel (`pub struct Products; impl Entity for Products { const NAME … }` and its
+`Field` and `Relation` constants) is the one `lambdaorm build -l rust` writes; `gateway build -l rust` will write it
+for this crate.
 
 ## Management
 
