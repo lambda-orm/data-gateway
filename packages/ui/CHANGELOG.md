@@ -1,5 +1,18 @@
 # @lambdaorm/ui
 
+## 0.12.0
+
+### Minor Changes
+
+- 8494087: ResultViewer: a choice of how many rows the views show (20, 50, 100, 500, 1,000, 5,000, all); FIRST_ROWS is 20 now, and ROWS_TO_SHOW is exported.
+
+### Patch Changes
+
+- 4e4c73d: The properties of an entity (the boxes of the diagrams, the explorer): PK / FK, the icon of their type, their name. A filter of a diagram that no entity matches says so; the columns of the query wizard have their own icon.
+  A source whose variable is not in the .env but whose Test connects is not a warning.
+- 402109e: A wizard tab restored from a session of the IDE before (one filter and one order, of the root) failed with "Cannot
+  read properties of undefined": the wizard reads its state through `wizardOf` now, as the queries do.
+
 ## 0.11.0
 
 ### Minor Changes
