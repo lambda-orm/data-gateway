@@ -81,6 +81,37 @@ Every operation takes a `context.Context`. A `*Client` is safe for concurrent us
 
 The listeners of `On` and `Subscribe` run on the goroutine that reads the socket: they must not block.
 
+## Typed queries
+
+`gateway.Typed(repository, domain.NewQProduct)` builds a query with the metamodel of the entity, checked by the
+compiler (package `query`). It writes the same text of λORM as `Query()`, and every value it meets goes to the data
+of the query as a variable, never into the text:
+
+```go
+rows, err := gateway.Typed(products.Repository, domain.NewQProduct).
+	Filter(func(p domain.QProduct) query.Condition {
+		return p.Price.Gt(minPrice).And(p.Category().Name.Eq("Beverages"))
+	}).
+	Include(func(p domain.QProduct) query.Expr { return p.Category() }).
+	Sort(func(p domain.QProduct) query.Expr { return query.Many(p.Category().Name, p.Price.Desc()) }).
+	Page(1, 20).
+	List(ctx)
+// Products.filter(p => p.price > _v1 && p.category.name == _v2).include(p => p.category)…
+
+totals, err := gateway.TypedList[Row](ctx, gateway.Typed(products.Repository, domain.NewQProduct).
+	Having(func(p domain.QProduct) query.Condition { return query.Count().Gt(5) }).
+	Map(func(p domain.QProduct) query.Projection {
+		return query.Project("category", p.Category().Name).And("products", query.Count())
+	}))
+```
+
+The expressions are the ones of λORM only: `Eq`, `Ne`, `Gt`, `Ge`, `Lt`, `Le`, `And`, `Or`, `Not`, `In`, `Between`,
+`IsNull`, `Like`, `StartsWith`, `Includes`, the functions of texts, numbers and dates, `Plus`, `Minus`, `Times`,
+`Div`, and the aggregates. `query.Var("name")` is a variable of the data given to `Execute(ctx, data)`. A relation
+to many takes its own clauses in an include: `p.Details().Filter(func(d domain.QDetail) query.Condition { … })`.
+
+`dgw build -l go` (gateway ≥ 9.6) writes the metamodels next to the model: `metamodel.go`.
+
 ## Errors
 
 Every operation that fails returns an `*gateway.Error`. Its `Code` is the same on the five transports:
