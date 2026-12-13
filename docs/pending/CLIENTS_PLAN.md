@@ -6,10 +6,17 @@ What the roadmap asks of the clients, what is there (2026-12-13), and the phases
 client-rust 0.6.0 (crates.io), client-csharp 0.7.0 (NuGet), client-java 0.7.0 and the JPA providers 0.2.0 (Maven
 Central), client-python 0.1.0 (PyPI), dgw 0.6.0 (tag and binaries). Labs on them in data-gateway-labs `main`.
 
-**What is left**: a JPA lab in data-gateway-labs (Spring Data JPA on `data-gateway-jpa-spring-boot-*-starter` 0.2.0);
-the labs 10–13 (fetch, pull, introspect, incorporate) in Rust and Python, and 06-typed-query in Node; a type for the
-results of the text queries in Rust (`Query::execute_as`) and Python (a factory in `execute`), to decide; the admin
-clients over the MCP of management (none reaches it); whether the writes of that MCP go on by default.
+**Labs**: every language has 01–06 and 10–13 (data-gateway-labs branch `feature/labs-complete`), and Java has
+20-jpa (an `EntityManager` on `data-gateway-jpa-3.2`) and 21-spring-data-jpa (Spring Boot 3 on its starter).
+
+**What is left**:
+- JPA 0.2.1: the ids `IDENTITY` of a cascade at the `persist` (branch `fix/jpa-cascade-identity`, found by 20-jpa).
+- client-node: the functions of λORM in a lambda (`count`, `desc`…) are not exported, and one imported is written
+  `(0, x_1.count)(…)`, which `lambdaText` doesn't clean (the lab 06 declares them with `declare function`); a
+  repository query can't show its text (`normalize` needs λORM); `having` only before `map` in the typings of
+  `Queryable`.
+- A type for the results of the text queries in Rust (`Query::execute_as`) and Python (a factory in `execute`).
+- The admin clients over the MCP of management (none reaches it); whether the writes of that MCP go on by default.
 
 ## Where each item is
 
