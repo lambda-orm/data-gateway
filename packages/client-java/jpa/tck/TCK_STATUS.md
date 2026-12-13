@@ -3,7 +3,7 @@
 The TCK of Jakarta Persistence 3.2.1 (Java SE, `RESOURCE_LOCAL`) on the provider of the λORM Data Gateway, by
 `jpa/tck/tck.sh`: a measure, not the criterion (§11 of the analysis). Excluded: the exclude list of the TCK.
 
-**1915 of 2130 pass (89%)**; 215 fail, 1 skipped, 3 excluded.
+**1944 of 2130 pass (91%)**; 186 fail, 1 skipped, 3 excluded.
 
 | Area | Passed | Failed | Skipped |
 | --- | ---: | ---: | ---: |
@@ -15,15 +15,15 @@ The TCK of Jakarta Persistence 3.2.1 (Java SE, `RESOURCE_LOCAL`) on the provider
 | `core.callback` | 66 | 0 | 0 |
 | `core.criteriaapi` | 586 | 64 | 0 |
 | `core.derivedid` | 12 | 0 | 0 |
-| `core.entityManager` | 25 | 10 | 0 |
-| `core.entityManager2` | 36 | 5 | 0 |
+| `core.entityManager` | 28 | 7 | 0 |
+| `core.entityManager2` | 39 | 2 | 0 |
 | `core.entityManagerFactory` | 7 | 3 | 0 |
 | `core.entityManagerFactoryCloseExceptions` | 0 | 1 | 0 |
 | `core.entityTransaction` | 5 | 0 | 0 |
-| `core.entitytest` | 142 | 14 | 0 |
+| `core.entitytest` | 151 | 5 | 0 |
 | `core.enums` | 53 | 0 | 0 |
 | `core.exceptions` | 17 | 0 | 0 |
-| `core.inheritance` | 6 | 4 | 0 |
+| `core.inheritance` | 10 | 0 | 0 |
 | `core.lock` | 12 | 6 | 0 |
 | `core.metamodelapi` | 258 | 0 | 0 |
 | `core.nestedembedding` | 3 | 0 | 0 |
@@ -32,9 +32,9 @@ The TCK of Jakarta Persistence 3.2.1 (Java SE, `RESOURCE_LOCAL`) on the provider
 | `core.persistenceUtil` | 1 | 0 | 0 |
 | `core.query` | 220 | 24 | 0 |
 | `core.relationship` | 33 | 0 | 0 |
-| `core.types` | 43 | 9 | 0 |
+| `core.types` | 51 | 1 | 0 |
 | `core.versioning` | 1 | 0 | 0 |
-| `entitytest.persist` | 14 | 2 | 0 |
+| `entitytest.persist` | 16 | 0 | 0 |
 | `jpa22.generators` | 1 | 0 | 0 |
 | `jpa22.query` | 2 | 0 | 0 |
 | `jpa22.repeatable` | 9 | 4 | 0 |
@@ -63,12 +63,10 @@ The TCK of Jakarta Persistence 3.2.1 (Java SE, `RESOURCE_LOCAL`) on the provider
 | 3 | getSingleResultTest failed | `ee.jakarta.tck.persistence.core.StoredProcedureQuery.Client1#getSingleResultTest` |
 | 3 | queryTest43 failed | `ee.jakarta.tck.persistence.core.criteriaapi.strquery.Client4#queryTest43` |
 | 3 | ERROR: cannot cast type time without time zone to timestamp without time zone SOURCE: default ENTITY: criteria_test_table QUERY: "SELECT c.id AS \"id\", c.date_val AS \"date_val\", | `ee.jakarta.tck.persistence.core.criteriaapi.CriteriaBuilder.Client9#testExtractMinuteFromTime` |
-| 2 | persist1XMTest7IllegalStateException failed | `ee.jakarta.tck.persistence.entitytest.persist.oneXmanyFetchEager.Client#persist1XMTest7IllegalStateException` |
 | 2 | mapKeyJoinColumn Failed | `ee.jakarta.tck.persistence.jpa22.repeatable.mapkeyjoincolumn.Client#mapKeyJoinColumnTest` |
 | 2 | containsTest failed | `ee.jakarta.tck.persistence.se.cache.xml.enableselective.Client#containsTest` |
 | 2 | subClassInheritsCacheableTrue failed | `ee.jakarta.tck.persistence.jpa22.se.repeatable.secondarytable.Client#subClassInheritsCacheableTrue` |
 | 2 | subqueries are not there yet: λORM has none (L1 of the analysis) | `ee.jakarta.tck.persistence.core.criteriaapi.CriteriaDelete.Client#subquery` |
-| 2 | sequenceGeneratorOnEntityTest failed | `ee.jakarta.tck.persistence.core.types.generator.Client4#sequenceGeneratorOnPropertyTest` |
 | 2 | ERROR: could not determine data type of parameter $N SOURCE: default ENTITY: spouse_table QUERY: "SELECT s.id AS \"id\", s.firstname AS \"firstname\", s.maidenname AS \"maidenname\ | `ee.jakarta.tck.persistence.core.criteriaapi.CriteriaBuilder.Client2#parameterExpressionIsNullTest` |
 | 2 | queryTest52 failed | `ee.jakarta.tck.persistence.core.criteriaapi.metamodelquery.Client1#queryTest52` |
 | 2 | queryTest10 failed | `ee.jakarta.tck.persistence.core.criteriaapi.metamodelquery.Client2#queryTest10` |
@@ -86,11 +84,13 @@ The TCK of Jakarta Persistence 3.2.1 (Java SE, `RESOURCE_LOCAL`) on the provider
 | 1 | the value N is not a int: Numeric value (N) out of range of int (-N - N) | `ee.jakarta.tck.persistence.core.criteriaapi.CriteriaBuilder.Client5#toBigInteger` |
 | 1 | dateTimeTest: Schema verification failed | `ee.jakarta.tck.persistence.core.types.datetime.Client#dateTimeTest` |
 | 1 | orderColumn test failed | `ee.jakarta.tck.persistence.core.annotations.ordercolumn.Client1#orderColumn` |
-| 1 | persist1XMTest2 failed | `ee.jakarta.tck.persistence.entitytest.persist.oneXmanyFetchEager.Client#persist1XMTest2` |
-| 1 | nonEntityTest2 failed, reason: null | `ee.jakarta.tck.persistence.core.inheritance.nonentity.Client#nonEntityTest2` |
-| 1 | nonEntityTest3 failed, reason: Did not get the Expected Exception | `ee.jakarta.tck.persistence.core.inheritance.nonentity.Client#nonEntityTest3` |
 | 1 | JPQL: NAMEONLYINANNOTATION is not an entity of the persistence unit: SELECT m FROM NAMEONLYINANNOTATION m | `ee.jakarta.tck.persistence.core.override.entity.Client#testNameOnlyInAnnotation` |
 | 1 | addNamedEntityGraphStringEntityGraphTest failed | `ee.jakarta.tck.persistence.core.EntityGraph.Client#addNamedEntityGraphStringEntityGraphTest` |
+| 1 | getEntityGraphsClassIllegalArgumentExceptionTest failed | `ee.jakarta.tck.persistence.core.EntityGraph.Client#getEntityGraphsClassIllegalArgumentExceptionTest` |
+| 1 | addAttributeNodesStringArrayIllegalArgumentExceptionTest failed | `ee.jakarta.tck.persistence.core.EntityGraph.Client#addAttributeNodesStringArrayIllegalArgumentExceptionTest` |
+| 1 | queryTest64 failed | `ee.jakarta.tck.persistence.core.query.language.Client2#queryTest64` |
+| 1 | embeddableNotManagedTest failed | `ee.jakarta.tck.persistence.core.query.language.Client2#embeddableNotManagedTest` |
+| 1 | queryTest49 failed | `ee.jakarta.tck.persistence.core.criteriaapi.metamodelquery.Client3#queryTest49` |
 
 ## What blocks the association of the classes
 
