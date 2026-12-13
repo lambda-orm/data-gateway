@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.1 (2026-12-13)
 
 - `auto` and `interactive` give the ids the source generates (`IDENTITY`) at the `persist` of an entity whose
   cascade reaches new entities with them, as Hibernate does: a country with its new states has the ids of its states
