@@ -6,14 +6,14 @@ What the roadmap asks of the clients, what is there (2026-12-13), and the phases
 
 | Item of the roadmap | There | Missing |
 | --- | --- | --- |
-| api / authentication: bearer, apikey, basic | gateway: `apikey`, `basic` (local users), `jwt` (bearer); the admin clients (Node, Go, C#, Java) take the three; dgw `login --user / --api-key-env / --token-env`; the six clients of data take `basic` (R1) | client-rust has no admin client (R3) |
+| api / authentication: bearer, apikey, basic | gateway: `apikey`, `basic` (local users), `jwt` (bearer); the admin clients (Node, Go, C#, Java) take the three; dgw `login --user / --api-key-env / --token-env`; the six clients of data take `basic` (R1) | (R3 done: client-rust has its admin client) |
 | api / cli: login, logout, queries, scripts direct or from files | dgw: `login`, `logout`, `execute`, `query <name>`, `script`, `@file` and `-` for queries, scripts and data | (done; OIDC of dgw on hold by decision) |
 | api / generate code for the languages | `gateway build -l node\|go\|csharp\|java\|kotlin` (+ `--jpa`), `dgw build` | rust, python; the metamodel the typed query builders need |
 | nodejs: lambdas or text, all of what @lambdaorm/lib did | client-node: queries as text or as a lambda (`queryText`), plan, metadata, model, parameters, constraints, scripts, streams, named queries, subscriptions, stages, files, repositories | (R1 done: `transaction(async tx => …)` and `basic`) |
 | java / JPA provider | `client-java/jpa`: TCK 1984/2130, the Spring lab (`lab/spring-jpa`) | release (Maven Central) |
 | java, csharp, go / queryBuilder | `Repository<T>` and `Query<T>` whose clauses are text (`filter("p => p.price > min")`) | a typed builder: no text, completion of the IDE |
 | java, csharp, go / management | `AdminClient` (Java, C#), `admin` (Go): login, workspaces, schema, variables, commands, jobs, build, structure | (done; the MCP of management below) |
-| rust / queryBuilder, management | client-rust: execute, script, streams, metadata, schema, stages | repositories, query builder, admin client |
+| rust / queryBuilder, management | client-rust: execute, script, streams, metadata, schema, stages, transactions, `Repository<T>` and `Query<T>`, `admin::AdminClient` (R3) | the typed query builder (R4) |
 | python / queryBuilder (like SQLAlchemy, with the functions of λORM), management | nothing | the whole client: transports, conformance suite, repositories, builder, admin, PyPI |
 | mcp / every endpoint a tool | data: `orm_*` (execute, script, call, plan, metadata, model, parameters, constraints), `transaction_*`, `queries_list`, `query_<name>`, `schema_*` (with typings), `stage_*`, `gateway_whoami`, `gateway_ping`, `gateway_version`, `gateway_health` (R2); the clients reach them | (done: the MCP of management at `/admin/mcp`, its writes behind `mcp.adminWrites`); the admin clients don't reach it |
 
@@ -25,7 +25,7 @@ What the roadmap asks of the clients, what is there (2026-12-13), and the phases
 - **R2. MCP: every endpoint a tool** (done): the data tools missing (whoami, typings, queries, call, transactions)
   and an MCP of management on the `management` port (`/admin/mcp`: its tools are the endpoints of `/admin`, by the
   permissions of the credential). The clients' MCP transport takes the new tools.
-- **R3. Rust: repositories and management**: `Repository<T>` and `Query<T>` as the other clients, and `AdminClient`.
+- **R3. Rust: repositories and management** (done): `Repository<T>` and `Query<T>` as the other clients, and `AdminClient`.
 - **R4. Typed query builders** (one design, each language its idiom): the generated metamodel of the entities (its
   properties and relations, typed) and a builder whose expressions write the text of λORM, so that a query has no
   text and the IDE completes it. It writes only what λORM has (no new functions nor clauses).
