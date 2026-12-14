@@ -227,10 +227,14 @@ Las mejoras de rendimiento van solo en el código Rust (decisión del 2026-12-14
 
 ### Fase 5. Release y gateway
 
-12. PR de `lambdaorm-rust` a `main`; release de `lambdaorm` en crates.io (versión menor: opción nueva).
-13. data-gateway: subir `lambdaorm` en `packages/data-gateway/Cargo.toml`, `options.includeCacheSize` pasado al ejecutar
-    (REST, WebSocket, MCP, management), CHANGELOG, y la batería otra vez con la versión publicada
-    (`reports/RESULT_<fecha>_includes-<versión>.md`).
+12. ~~PR de `lambdaorm-rust` a `main`; release en crates.io.~~ Hecho: PRs #28–#30, los crates 0.1.3 publicados
+    (tag `v0.1.3`). Salió como 0.1.3 y no como versión menor, para que todos los crates queden en la misma versión.
+    `cargo deny` falla por dependencias que ya estaban en 0.1.2 (SQLite, licencias de `unix-odbc` y `webpki-roots`):
+    pendiente en `lambdaorm-rust/docs/pending/DEPENDENCIES_PENDING.md`.
+13. ~~data-gateway: subir los crates, CHANGELOG, la batería con la versión publicada.~~ Hecho (b7c8f92):
+    `options.includeCacheSize` llega sin cambios, porque las opciones del cliente se deserializan en `QueryOptions`. La
+    medida: [RESULT_2026-12-14_includes-native-0.1.3.md](../../lab/tpch/reports/RESULT_2026-12-14_includes-native-0.1.3.md)
+    (C1 9,16 s, C7 7,01 s, las respuestas iguales a las de 0.1.1). Falta el release de la gateway.
 14. La wiki: `includeCacheSize` en la página de opciones de consulta, y en la de includes por qué leer los campos de una
     relación de uno en el `map` (join) puede convenir.
 
