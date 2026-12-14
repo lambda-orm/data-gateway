@@ -6,6 +6,9 @@ All notable changes to this project will be documented in this file.
 
 ### Unreleased
 
+- λORM 0.1.3 (lambdaorm, lambdaorm-base, expr3, h3lp, lambdaorm-cli): a to-one include is read once per query (a cache
+  in memory per read, `options.includeCacheSize`, default 200 000, 0 = off), and rows are decoded and joined with
+  fewer copies (tpch lab: C1 14.9 → 10.0 s, the same answers byte by byte).
 - The answer of a read (`execute`, `query`) is written in pieces of 1 MB and sent as they are, with its
   `Content-Length`; its ETag is hashed while it is written and the result is freed after answering, not before (a read
   of 2 M rows: seconds less).
