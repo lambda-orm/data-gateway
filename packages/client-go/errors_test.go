@@ -15,7 +15,7 @@ func TestCodeOf(t *testing.T) {
 		{400, "", CodeInvalid}, {422, "", CodeInvalid}, {401, "", CodeUnauthorized}, {403, "", CodeForbidden},
 		{404, "", CodeNotFound}, {409, "23505", CodeUnique}, {409, "ER_DUP_ENTRY", CodeUnique}, {409, "11000", CodeUnique},
 		{409, "23503", CodeForeignKey}, {409, "ORA-02291", CodeForeignKey}, {409, "", CodeConflict}, {408, "", CodeTimeout},
-		{504, "", CodeTimeout}, {413, "", CodeTooLarge}, {429, "", CodeRateLimited}, {503, "", CodeUnavailable},
+		{504, "", CodeTimeout}, {413, "", CodeTooLarge}, {429, "", CodeRateLimited}, {503, "", CodeUnavailable}, {501, "", CodeUnsupported}, {412, "", CodeConflict},
 		{500, "", CodeInternal}, {0, "", CodeInternal},
 	}
 	for _, c := range cases {

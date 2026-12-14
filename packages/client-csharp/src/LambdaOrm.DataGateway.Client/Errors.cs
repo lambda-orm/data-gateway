@@ -82,7 +82,8 @@ public static class ErrorCodes
         409 when dbCode is not null && Unique.Contains(dbCode) => ErrorCode.Unique,
         409 when dbCode is not null && ForeignKey.Contains(dbCode) => ErrorCode.ForeignKey,
         409 => ErrorCode.Conflict,
-        400 or 415 or 422 => ErrorCode.Invalid,
+        400 or 415 or 422 or 428 => ErrorCode.Invalid,
+        412 => ErrorCode.Conflict,
         401 => ErrorCode.Unauthorized,
         403 => ErrorCode.Forbidden,
         404 => ErrorCode.NotFound,
@@ -90,6 +91,7 @@ public static class ErrorCodes
         413 => ErrorCode.TooLarge,
         429 => ErrorCode.RateLimited,
         503 => ErrorCode.Unavailable,
+        501 => ErrorCode.Unsupported,
         _ => ErrorCode.Internal,
     };
 }

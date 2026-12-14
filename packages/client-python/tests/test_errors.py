@@ -25,6 +25,7 @@ class ErrorsTest(unittest.TestCase):
             (413, ""): ErrorCode.TOO_LARGE,
             (429, ""): ErrorCode.RATE_LIMITED,
             (503, ""): ErrorCode.UNAVAILABLE,
+            (501, ""): ErrorCode.UNSUPPORTED,
             (500, ""): ErrorCode.INTERNAL,
             (418, ""): ErrorCode.INTERNAL,
         }

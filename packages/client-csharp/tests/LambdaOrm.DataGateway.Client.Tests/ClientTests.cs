@@ -90,6 +90,9 @@ public class ErrorTests
     [InlineData(413, null, ErrorCode.TooLarge)]
     [InlineData(429, null, ErrorCode.RateLimited)]
     [InlineData(503, null, ErrorCode.Unavailable)]
+    [InlineData(501, null, ErrorCode.Unsupported)]
+    [InlineData(412, null, ErrorCode.Conflict)]
+    [InlineData(428, null, ErrorCode.Invalid)]
     [InlineData(500, null, ErrorCode.Internal)]
     public void TheCodeOfAStatus(int status, string? dbCode, ErrorCode code) => Assert.Equal(code, ErrorCodes.Of(status, dbCode));
 

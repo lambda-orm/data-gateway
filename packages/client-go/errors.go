@@ -139,6 +139,9 @@ func CodeOf(status int, dbCode string) ErrorCode {
 		return CodeRateLimited
 	case 503:
 		return CodeUnavailable
+	case 501:
+		// a route the gateway doesn't serve yet
+		return CodeUnsupported
 	}
 	return CodeInternal
 }

@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- A `501` of the gateway (a route it doesn't serve yet) is the code `UNSUPPORTED`, as in the admin client (it was `INTERNAL`).
+
 ## 0.3.0 (2026-12-13)
 
 - The admin client over the MCP of management: `AdminClient(url, transport="mcp")` sends each method that has a tool
