@@ -4,7 +4,7 @@ All notable changes to this project will be documented in this file.
 
 ## Versions
 
-### Unreleased
+### 9.8.0 (2026-12-14)
 
 - λORM 0.1.3 (lambdaorm, lambdaorm-base, expr3, h3lp, lambdaorm-cli): a to-one include is read once per query (a cache
   in memory per read, `options.includeCacheSize`, default 200 000, 0 = off), and rows are decoded and joined with
