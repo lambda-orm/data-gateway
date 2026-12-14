@@ -144,14 +144,18 @@ tiempo total y hasta las primeras filas, tamaño, sentencias por tabla y tiempo 
 
 Para contar sentencias sin tocar la configuración en cada corrida: `pg_stat_statements` en el Postgres del lab
 (`shared_preload_libraries` en `compose.yaml`) y `pg_stat_statements_reset()` antes de cada caso. Un script
-`lab/tpch/perf/includes.ts` (o `.sh`) corre la batería y escribe `perf/RESULT_INCLUDES_<fecha>.md`, como `lab/ilusor/perf`.
+`lab/tpch/perf/includes.ts` (`npm run perf:includes -- --label <nombre> [--options '{"includeCacheSize":0}']`) corre la batería y escribe `lab/tpch/reports/RESULT_<fecha>_includes-<nombre>.md` (cada corrida en `results/`, ignorado por git), con el SHA-256 de cada cuerpo para comparar byte a byte.
 
 ## 4. Las tareas, en orden
 
 ### Fase 0. La línea base (data-gateway, `feat/labs` o una rama `feature/includes-cache-perf`)
 
+Hecha el 2026-12-14: [lab/tpch/reports/RESULT_2026-12-14_includes-baseline.md](../../lab/tpch/reports/RESULT_2026-12-14_includes-baseline.md).
+Además de lo de §1, mostró que en streaming el include de uno va por lote de 1 000 filas (C7: 2 000 sentencias de part)
+y que C6 necesita `sort` para dar el mismo cuerpo en cada corrida.
+
 1. `pg_stat_statements` en `lab/tpch/compose.yaml`.
-2. El script de la batería (§3) y su resultado con la gateway actual (λORM 0.1.1): `perf/RESULT_INCLUDES_<fecha>.md`.
+2. El script de la batería (§3) y su resultado con la gateway actual (λORM 0.1.1): `reports/RESULT_<fecha>_includes-baseline.md`.
 
 ### Fase 1. P1 en `lambdaorm-rust` (rama `feature/include-cache`)
 
@@ -196,7 +200,7 @@ Para contar sentencias sin tocar la configuración en cada corrida: `pg_stat_sta
 12. PR de `lambdaorm-rust` a `main`; release de `lambdaorm` en crates.io (versión menor: opción nueva).
 13. data-gateway: subir `lambdaorm` en `packages/data-gateway/Cargo.toml`, `options.includeCacheSize` pasado al ejecutar
     (REST, WebSocket, MCP, management), CHANGELOG, y la batería otra vez con la versión publicada
-    (`perf/RESULT_INCLUDES_<fecha>.md`).
+    (`reports/RESULT_<fecha>_includes-<versión>.md`).
 14. La wiki: `includeCacheSize` en la página de opciones de consulta, y en la de includes por qué leer los campos de una
     relación de uno en el `map` (join) puede convenir.
 

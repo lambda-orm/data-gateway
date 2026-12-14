@@ -14,7 +14,8 @@
 		"setup:tpch": "npm run up && tsx data/scripts/setup.ts",
 		"verify": "tsx data/scripts/verify.ts",
 		"stress": "tsx stress/run.ts",
-		"report": "tsx stress/report.ts"
+		"report": "tsx stress/report.ts",
+		"perf:includes": "tsx perf/includes.ts"
 	},
 	"devDependencies": {
 		"@duckdb/node-api": "1.4.5-r.1",
