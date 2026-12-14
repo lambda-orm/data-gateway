@@ -110,8 +110,12 @@ pub async fn dispatch(
             return Err(GatewayError::not_implemented("query.executeQueued (queue)"));
         }
         "approvals.status" => return Err(GatewayError::not_implemented("approvals")),
-        "files.list" | "files.upload" | "files.url" => {
-            return Err(GatewayError::not_implemented("files"));
+        "files.list" => schema.files(ctx)?,
+        "files.upload" => schema.file_upload(ctx, text(p, "entity")?, text(p, "property")?, p)?,
+        "files.url" => {
+            schema
+                .file_url(ctx, text(p, "entity")?, text(p, "property")?, text(p, "key")?)
+                .await?
         }
         "schema.schema" => schema.schema(ctx)?,
         "schema.version" => schema.schema_version(ctx)?,

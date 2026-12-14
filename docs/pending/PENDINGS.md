@@ -22,7 +22,6 @@ El detalle de cada tema sigue en su documento:
 | --- | --- | --- |
 | R1 | El secret `NPM_TOKEN` | Falló en el release de 7.0.0 (E404 en `client-node`). Los releases de Changesets siguieron saliendo; confirmar que el token actual es Automation o granular con escritura sobre los dos paquetes |
 | R3 | Publicar los clientes desde un workflow | Hoy se publican a mano: crates.io (Rust), NuGet (C#), Maven Central (Java y JPA: bundle firmado subido al Central Portal), PyPI (Python). Falta un workflow por cliente al llegar su versión a `main`, con sus secrets (tokens, clave GPG) |
-| R4 | La imagen de `data-gateway` (Rust) gateada por la suite de conformidad | Hoy no la pasa (183/336 en el runner de referencia): `files`, `mcpWebSocket`, el SSE legacy de MCP, nombres de errores, `context`; el detalle en [DATA_GATEWAY.md](DATA_GATEWAY.md) |
 | R5 | La licencia en los paquetes publicados | Elastic License 2.0 desde 2026-12-14: aparece en npm, crates.io, Docker Hub y Maven con la próxima versión de cada paquete |
 
 ## 2. La gateway en Rust
@@ -31,11 +30,11 @@ El detalle, con sus archivos, en [DATA_GATEWAY.md](DATA_GATEWAY.md).
 
 | # | Qué | Notas |
 | --- | --- | --- |
-| G-T | Transportes | `mcpWebSocket` (solo avisa), MCP por SSE heredado, MCP con estado (`Mcp-Session-Id`); `subscribe` da 501 por REST y WebSocket; streaming de las consultas con nombre por REST (`/queries/:name` sin NDJSON); escrituras en streaming; compresión |
+| G-T | Transportes | MCP con estado (`Mcp-Session-Id`); las suscripciones en memoria de cada réplica (sin valkey); streaming de las consultas con nombre por REST (`/queries/:name` sin NDJSON); escrituras en streaming; compresión |
 | G-O | Observabilidad y límites | `/metrics` es un texto fijo; falta exportar spans por OTLP; `X-Forwarded-For` y `trustedProxies`; `rateLimit`; `server.maxConcurrent` (se lee pero no se usa); `server.maxStreams` |
 | G-A | Autenticación | `jwt` contra el Keycloak de la conformidad; `expiresAt` de las API keys (también C1 de `CLI_PLAN.md`); `/admin/roles` y `persist` (administración de usuarios y roles) |
 | G-M | Administración | `projects`, `project-elements`, `project-file`, `function-tests`, `files.zip`, `stages/{stage}/routing`, `history`; `build` sin target `rust`; el modelo no se rehace con una versión nueva del schema (`refreshModel`); `PUT` y borrado del workbench; escribir `data/` y `src/`; los derechos del creador de un workspace; un validador completo del schema; jobs con `job.output`, persistidos y auditados; `pull` pierde los valores por defecto |
-| G-R | Runtime | `state` guarda solo las sesiones (estado del IDE, workbench, historial, roles y aprobaciones en memoria; `state.mapping` y `state.refresh` no se leen); cluster con valkey; `queue` / `execute-queued`, `approvals` y `files` dan 501; outbox y caché se ignoran; vigilar los workspaces en disco; variables de entorno por schema |
+| G-R | Runtime | `state` guarda solo las sesiones (estado del IDE, workbench, historial, roles y aprobaciones en memoria; `state.mapping` y `state.refresh` no se leen); cluster con valkey; `queue` / `execute-queued` y `approvals` dan 501; outbox y caché se ignoran; vigilar los workspaces en disco; variables de entorno por schema |
 | G-J | Transacciones interactivas (G1 de JPA) | Métricas de Prometheus, el 421 entre réplicas, el error "el source no tiene transacciones" en `begin`; G6 suscripciones; G7 idempotencia del commit |
 
 ## 3. `dgw` y la gateway de Node

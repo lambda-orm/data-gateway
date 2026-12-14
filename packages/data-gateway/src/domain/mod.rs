@@ -4,6 +4,7 @@ pub mod auth;
 pub mod capabilities;
 pub mod config;
 pub mod error;
+pub mod files;
 pub mod jwt_config;
 pub mod line_diff;
 pub mod schema_patch;

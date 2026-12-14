@@ -4,6 +4,30 @@ All notable changes to this project will be documented in this file.
 
 ## Versions
 
+### Unreleased
+
+- It passes the conformance suite (`packages/conformance`) on its five transports, with the subscriptions and every
+  client; `data-gateway-image.yml` runs it before pushing the image.
+- **Files** (docs/FILES_AND_PANELS.md): `files` (global or `orm.schemas[].files`) with storages `s3` (SigV4 in the query
+  string: AWS, MinIO, R2…) and `azureBlob` (service SAS), and the properties that keep their keys. `GET /files`,
+  `POST /files/{entity}/{property}/upload` (`{ name, type, size }`: its type and its size within what the storage
+  takes, `FileTypeError` 415, `FileTooLargeError` 413; the key made by the gateway) and
+  `GET /files/{entity}/{property}/url?key=` (only a key a row of its view has); over WebSocket `files.list`,
+  `files.upload`, `files.url`.
+- **Subscriptions** (docs/SUBSCRIPTIONS.md): `GET /subscribe?entity=… | ?query=…&data=… | ?name=…` as Server-Sent
+  Events, and `subscribe.entity`, `subscribe.query`, `unsubscribe` over WebSocket: `data.changed` of an entity (its
+  keys, only those the view of who subscribed sees), `query.changed` with the new result (run again at most once per
+  200 ms, sent only when it changed), `subscription.failed`.
+- The transports `mcpWebSocket` (MCP on a WebSocket at `{schema}/mcp`) and, with `transports.mcpHttp.legacySse`, the
+  HTTP+SSE of MCP (`GET {schema}/sse`, `POST {schema}/messages?sessionId=`).
+- The keys of the context a client chooses (`orm.schemas[].authorization.context`: `{ query, ttl }`) in
+  `options.context`: checked by their query (as default.owner, with the context of the identity), kept ttl seconds;
+  403 `ForbiddenError` for a value that is not of who calls.
+- A write with a credential that only reads is 403 `ForbiddenError` (the permission it lacks), as in the Node gateway;
+  a refusal within its permission (a row out of its `writeExp`) stays λORM's `AuthorizationError`.
+- `options.batchSize` of a read in streaming out of 1..10000 is 400 `ValidationError` (it was clamped).
+- The named queries on an entity the view of who calls excludes are not listed (nor tools of MCP).
+
 ### 9.7.0 (2026-12-13)
 
 - **Test of the connections** (docs/SOURCE.md §10), for the form of a source in the IDE:
