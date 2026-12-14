@@ -20,7 +20,7 @@
 			{
 				"operation": "execute",
 				"args": { "query": "Categories.insert()", "data": { "name": "conformance jwt $transport" } },
-				"expect": { "match": { "data": { "name": "conformance jwt $transport" } } }
+				"expect": {}
 			},
 			{
 				"operation": "execute",

@@ -70,9 +70,10 @@ credential:
 - A case of one step can leave out `steps` and have `operation`, `args`, `expect` (and `mcp`) itself.
 - `requires`: the features of the gateway the case needs (`transactions`: its interactive transactions;
   `every-transport`: whoami over WebSocket and MCP, the typings, the named queries and the transactions over MCP;
-  `error-category`: the category, the entity and the action of an error of the database); a run with
+  `error-category`: the category, the entity and the action of an error of the database; `insert-row`: an insert
+  answers the row it wrote, with the key the database gave it); a run with
   `CONFORMANCE_SKIP=<feature>,…` leaves those cases out (the gateway on Node, which has none of them, runs with
-  `CONFORMANCE_SKIP=transactions,every-transport,error-category`). Every runner does the same.
+  `CONFORMANCE_SKIP=transactions,every-transport,error-category,insert-row`). Every runner does the same.
 - In `args` and in the expectations, `"$0"`, `"$1"`… is the result of that step (`"$0.id"` a field of it), and `$transport` (also inside a
   text) is the name of the transport, for values that must not collide between transports.
 

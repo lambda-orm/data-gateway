@@ -1,12 +1,21 @@
 [
 	{
-		"name": "insert, update and delete: the inserted row, then the affected rows",
+		"name": "insert: the inserted row, with the key the database gave it",
+		"credential": "backend",
+		"requires": [ "insert-row" ],
+		"steps": [
+			{ "operation": "execute", "args": { "query": "Categories.insert()", "data": { "name": "conformance row $transport" } }, "expect": { "match": { "name": "conformance row $transport" }, "keys": [ "id" ] } },
+			{ "operation": "execute", "args": { "query": "Categories.delete().filter(p => p.id == id)", "data": { "id": "$0.id" } }, "expect": { "result": 1 } }
+		]
+	},
+	{
+		"name": "insert, update and delete: the affected rows",
 		"credential": "backend",
 		"steps": [
 			{
 				"operation": "execute",
 				"args": { "query": "Categories.insert()", "data": { "name": "conformance $transport" } },
-				"expect": { "match": { "data": { "name": "conformance $transport" } } }
+				"expect": {}
 			},
 			{
 				"operation": "execute",
