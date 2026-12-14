@@ -30,6 +30,7 @@
 
 ## Labs
 
+en /home/flavio/personal/lambdaorm/data-gateway-labs
 completar todos los labs para todos los lenguajes
 en el caso de Java, se deberan hacer laboratorios usando JPN y otros usando QueryBuilder
 
@@ -88,6 +89,8 @@ Habra una seccion general de Clients y se debera agregar secciones por cada clie
 
 ## LambdaORM (rust) Dialects
 
+priorizar H2 y SQLite para cumplir con JPA
+
 - SQL
   - IBM DB2 (LUW, z/OS, iSeries / AS400)
   - IBM Informix
@@ -131,6 +134,12 @@ Habra una seccion general de Clients y se debera agregar secciones por cada clie
   - Elasticsearch
   - Apache Solr
   - OpenSearch
+
+## Clear
+
+Limpieaza general, se han creado proyectos y carpetas por todos lados.
+Hay que eliminar lo que no es necesario y dejar todo prolijo
+
 
 
   
