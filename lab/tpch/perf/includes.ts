@@ -5,7 +5,8 @@
 // /proc/<pid>/status, read every 50 ms). The median of each case goes to reports/RESULT_<date>_includes-<label>.md,
 // every run to results/<timestamp>_includes.json.
 //   npm run perf:includes -- [--label baseline] [--runs 3] [--cases C1,C3] [--url http://127.0.0.1:19894]
-//                            [--options '{"includeCacheSize":0}'] [--sf 1]
+//                            [--options '{"includeCacheSize":0}'] [--sf 1] [--container <name>]
+//   a gateway out of a container: --process <pattern of its command> --log <its log file> --lambdaorm <version>
 import { execFileSync, spawnSync } from 'child_process'
 import { createHash } from 'crypto'
 import fs from 'fs'
@@ -98,8 +99,15 @@ const CASES: Case[] = [
 	}
 ]
 
-/** The pid of the gateway on the host: the process of its binary inside the container (cargo runs it) */
+/**
+ * The pid of the gateway on the host: the process of its binary inside the container (cargo runs it), or with
+ * --process the newest process whose command line matches it (a gateway run out of a container)
+ */
 function gatewayPid (): number | null {
+	const pattern = arg('process')
+	if (pattern) {
+		try { return Number(execFileSync('pgrep', ['-n', '-f', pattern]).toString().trim()) } catch { return null }
+	}
 	try {
 		const root = execFileSync('docker', ['inspect', '-f', '{{.State.Pid}}', container]).toString().trim()
 		const pids = execFileSync('pgrep', ['-f', '^/target/release/data-gateway']).toString().trim().split('\n')
@@ -206,10 +214,12 @@ async function main (): Promise<void> {
 	const pid = gatewayPid()
 	const health = await fetch(`${url}/health`).then(r => r.status, () => 0)
 	if (health !== 200) throw new Error(`the gateway at ${url} does not answer /health (${health})`)
-	const logs = spawnSync('docker', ['logs', container], { maxBuffer: 256 * 1024 * 1024 })
+	const logs = arg('log')
+		? { stdout: fs.readFileSync(arg('log')!, 'utf8'), stderr: '' }
+		: spawnSync('docker', ['logs', container], { maxBuffer: 256 * 1024 * 1024 })
 	const version = `${logs.stdout}${logs.stderr}`
 		.match(/data-gateway (\d+\.\d+\.\d+) serving/g)?.pop()?.split(' ')[1] ?? '?'
-	const lambdaorm = /lambdaorm = "([^"]+)"/.exec(fs.readFileSync(path.join(LAB, '..', '..', 'packages', 'data-gateway', 'Cargo.toml'), 'utf8'))?.[1] ?? '?'
+	const lambdaorm = arg('lambdaorm') ?? /lambdaorm = "([^"]+)"/.exec(fs.readFileSync(path.join(LAB, '..', '..', 'packages', 'data-gateway', 'Cargo.toml'), 'utf8'))?.[1] ?? '?'
 	const started = new Date()
 	const cases = CASES.filter(c => !only || only.includes(c.id))
 	const results: Array<{ case: Case, runs: Run[] }> = []

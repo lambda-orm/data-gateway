@@ -159,6 +159,14 @@ y que C6 necesita `sort` para dar el mismo cuerpo en cada corrida.
 
 ### Fase 1. P1 en `lambdaorm-rust` (rama `feature/include-cache`)
 
+Fases 1, 2 y 3 hechas el 2026-12-14 en la rama `feature/include-cache` de lambdaorm-rust (commit 1af5404, en un
+worktree `lambdaorm-rust-include-cache`, sin push): P1 y P2 juntos (`includeCacheSize: 0` deja solo P1), 7 tests nuevos
+(`tests/include_cache.rs`, sobre SQLite con una fuente que cuenta las lecturas) y 307 en verde, F9 en
+`docs/BENCHMARKS.md`. La medida: [RESULT_2026-12-14_includes-native-cache.md](../../lab/tpch/reports/RESULT_2026-12-14_includes-native-cache.md)
+(cuerpos idénticos, ningún caso peor, C1 −15 %, C4 −37 %, C7 −24 %). Dos diferencias con lo planeado: las relaciones
+de más de un campo (L34) siguen como antes, sin caché; el bench `criterion` del merge (tarea 5) no se hizo. Queda lo que
+la caché no resuelve (pendiente 7 de `INCLUDES_PERFORMANCE.md`).
+
 3. `complete`, `select_include` y `select_includes_spread`: para los includes de uno, los ids distintos de todas las
    filas partidos en `ids_chunk`, y `add_include_result` sobre todas.
 4. Tests: el mismo resultado que antes en `tests/include_merge.rs`, `tests/views.rs`, `tests/postgres.rs`; uno nuevo con
