@@ -30,7 +30,9 @@ repositorio. Cargar las bases (una vez) está en [README.md](README.md#correrlo)
 - **Cuándo está lista la gateway Rust:** cuando sus logs dicen `management listening`. La primera vez compila
   (unos minutos); la compilación queda en los volúmenes `cargo` y `rust-target`. Las crates de λORM vienen de
   crates.io.
-- **El IDE:** tarda alrededor de un minuto más, porque compila `packages/ui` y `packages/ide` al arrancar.
+- **El IDE:** arranca recién cuando las dos gateways responden en `/health` (en `compose.yaml` depende de ellas);
+  la primera vez espera a que compile la gateway Rust. Después tarda alrededor de un minuto más, porque compila
+  `packages/ui` y `packages/ide`. `npm run ide` queda esperando mientras tanto.
 - **Cambiar de base:** para pasar a otra con `TPCH_SF`, hay que volver a correr `TPCH_SF=… npm run ide`; recrea la
   gateway.
 - **Las medidas:** no correr `npm run stress` mientras se usa la gateway. Las medidas comparan corridas con la máquina
@@ -330,8 +332,9 @@ Postgres publica su puerto en `127.0.0.1:55440`. Un servicio solo:
 | Síntoma | Qué revisar |
 | --- | --- |
 | La gateway no arranca | `docker logs lambdaorm-tpch-data-gateway-node-1` (Rust: `…-data-gateway-1`): un `invalid configuration` o un `SchemaError` dice qué línea del YAML. ¿Está `healthy` Postgres? |
-| `tpch` en `error`, `database "tpch_sfN" does not exist` | Esa base no está cargada: `npm run setup:tpch -- --sf N` ([README.md](README.md#correrlo)) |
+| `tpch` en `error`, `database "tpch_sfN" does not exist`, o en el IDE `ConnectionError: PostgreSQL tpch: … db error` | Esa base no está cargada: `npm run setup:tpch -- --sf N` ([README.md](README.md#correrlo)) |
 | `address already in use` al levantar un contenedor | Otro proceso tomó ese puerto por un momento (como puerto efímero de un cliente): esperar unos segundos y volver a correr `npm run ide` |
 | `429 TooManyRequestsError` en una lectura | Ya hay 5 streams abiertos (`server.maxStreams`): esperar o subirlo en `data-gateway.config.yaml` (por debajo del `max` del pool) |
-| El IDE no carga | Está compilando (1 minuto): `docker logs -f lambdaorm-tpch-data-gateway-ide-1` |
+| El IDE no carga | Espera a las gateways (`docker compose -p lambdaorm-tpch ps`: ¿`healthy`?) o está compilando (1 minuto): `docker logs -f lambdaorm-tpch-data-gateway-ide-1` |
+| En el IDE, `the IDE can't reach http://127.0.0.1:19896: ECONNREFUSED` | La gateway Rust no escucha todavía (compila) o se cayó: `docker logs lambdaorm-tpch-data-gateway-1` |
 | El dashboard está vacío | Todavía no se usó la gateway, o el rango de tiempo es otro (arriba a la derecha) |
