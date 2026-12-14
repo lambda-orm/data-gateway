@@ -1,7 +1,7 @@
 name: CI
 # Every push to develop or main and every pull request: build, lint and test the packages, the integration tests of
 # the gateway, the links to the wiki, the conformance suite against the gateway from source, and the commits of a pull
-# request (commitlint.config.js). The same as scripts/ci-local.sh check and clients.
+# request (commitlint.config.js), and the gateway in Rust with cargo. The same as scripts/ci-local.sh check and clients.
 on:
   push:
     branches: [develop, main]
@@ -40,6 +40,29 @@ jobs:
         run: pnpm --filter @lambdaorm/data-gateway-node run test:integration
       - name: Links to the wiki
         run: node scripts/check-wiki-links.mjs
+
+  # the gateway in Rust (packages/data-gateway): cargo directly, it is not in the pnpm workspace (no package.json)
+  data-gateway:
+    name: Data gateway (Rust)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: packages/data-gateway
+    steps:
+      - uses: actions/checkout@v7
+      # the toolchain of its rust-toolchain.toml, with rustfmt and clippy
+      - name: Toolchain
+        run: rustup toolchain install
+      # its dependencies compiled (λORM and its drivers: minutes), by its Cargo.lock
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: packages/data-gateway
+      - name: Format
+        run: cargo fmt --check
+      - name: Lint
+        run: cargo clippy --all-targets --locked -- -D warnings
+      - name: Test
+        run: cargo test --locked
 
   conformance:
     name: Conformance suite

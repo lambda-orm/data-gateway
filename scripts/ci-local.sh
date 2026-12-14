@@ -2,7 +2,8 @@
 # What the GitHub workflows do, run locally, before a push.
 #
 #   scripts/ci-local.sh check             build, lint and test every package in a clean checkout of HEAD, the
-#                                         integration tests of the gateway, and the READMEs' links to the wiki (ci.yml)
+#                                         integration tests of the gateway, the READMEs' links to the wiki, and the
+#                                         gateway in Rust with cargo (ci.yml)
 #   scripts/ci-local.sh lab               the ilusor-cloud lab (lab/ilusor) on its Postgres and FerretDB in
 #                                         Docker (lab-ilusor.yml)
 #   scripts/ci-local.sh clients [<image>] the conformance suite (packages/conformance) on its five transports, with the
@@ -49,6 +50,10 @@ check () {
 	step 'Test';     pnpm test
 	step 'Integration test (data-gateway-node)'; pnpm --filter @lambdaorm/data-gateway-node run test:integration
 	step 'Links to the wiki'; node scripts/check-wiki-links.mjs
+	# the gateway in Rust: cargo, not pnpm; its target/ of the checkout, so that it doesn't compile λORM from zero
+	step 'Data gateway (Rust)'
+	(cd packages/data-gateway && export CARGO_TARGET_DIR="$ROOT/packages/data-gateway/target" \
+		&& cargo fmt --check && cargo clippy --all-targets --locked -- -D warnings && cargo test --locked)
 	ok 'check passed'
 }
 

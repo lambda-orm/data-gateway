@@ -7,10 +7,16 @@ the Node gateway does and this one doesn't yet, by priority.
 ## Build and release
 
 - ~~The crates of λORM in Rust on crates.io~~: done (2026-12-14), no `.cargo/config.toml` nor checkout of lambdaorm-rust.
-- A `package.json` (private, no dependencies, scripts with cargo, as `client-rust`) so `pnpm -r` builds, lints and tests
-  it (it changes `pnpm-lock.yaml`), and running
-  `packages/conformance` against its image (`scripts/ci-local.sh clients <image>`) in `data-gateway-image.yml` before
-  pushing it, as `data-gateway-node-image.yml` does.
+- ~~CI~~: done. `ci.yml` has a job with cargo (fmt, clippy, test; no `package.json`: the package is not in the pnpm
+  workspace).
+- The conformance suite before pushing the image (`scripts/ci-local.sh clients <image>` in `data-gateway-image.yml`,
+  the tables with `CONFORMANCE_CLI_IMAGE=flaviorita/data-gateway-node:8.3.0`, as `data-gateway-node-image.yml` does):
+  not yet, the image fails it. Run of 2026-12-14 (9.7.0): the reference runner 183 passed, 153 failed. On every
+  transport: `files` (501); `ForbiddenError` expected, `AuthorizationError` answered (error forbidden, jwt, stream);
+  the inserted row without `data` (insert, jwt); `context` (`context.customerId is required by the view
+  shop.customer` where the case chooses or is refused a key); `stream` accepts a batch size out of 1..10000. And the
+  transports `mcpWebSocket` (port 19082) and the legacy SSE of MCP (`/northwind/sse`, 404) fail every case. Gate the
+  image once they pass (or the suite skips them by `requires`).
 
 ## Transports
 

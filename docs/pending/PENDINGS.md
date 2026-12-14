@@ -22,7 +22,7 @@ El detalle de cada tema sigue en su documento:
 | --- | --- | --- |
 | R1 | El secret `NPM_TOKEN` | Falló en el release de 7.0.0 (E404 en `client-node`). Los releases de Changesets siguieron saliendo; confirmar que el token actual es Automation o granular con escritura sobre los dos paquetes |
 | R3 | Publicar los clientes desde un workflow | Hoy se publican a mano: crates.io (Rust), NuGet (C#), Maven Central (Java y JPA: bundle firmado subido al Central Portal), PyPI (Python). Falta un workflow por cliente al llegar su versión a `main`, con sus secrets (tokens, clave GPG) |
-| R4 | `packages/data-gateway` en el CI | Los crates de λORM ya vienen de crates.io (2026-12-14). Falta el `package.json` de `packages/data-gateway` (para `pnpm -r`, sin dependencias) y la suite de conformidad en `data-gateway-image.yml` |
+| R4 | La imagen de `data-gateway` (Rust) gateada por la suite de conformidad | Hoy no la pasa (183/336 en el runner de referencia): `files`, `mcpWebSocket`, el SSE legacy de MCP, nombres de errores, `context`; el detalle en [DATA_GATEWAY.md](DATA_GATEWAY.md) |
 | R5 | La licencia en los paquetes publicados | Elastic License 2.0 desde 2026-12-14: aparece en npm, crates.io, Docker Hub y Maven con la próxima versión de cada paquete |
 
 ## 2. La gateway en Rust
