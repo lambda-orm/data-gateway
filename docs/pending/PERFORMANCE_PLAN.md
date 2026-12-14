@@ -198,10 +198,32 @@ la caché no resuelve (pendiente 7 de `INCLUDES_PERFORMANCE.md`).
     completa. Criterio: **ningún caso peor que la línea base más que el ruido**; C1, C3, C4 y C9 mejoran; C7 elige el
     default del tope. Si un caso empeora, se corrige o se baja el default antes de seguir.
 
-### Fase 4. Paridad en el λORM de Node (core congelado, pero espejo de cada cambio)
+### Fase 3b. Menos copias en memoria (hecho)
 
-11. El mismo cambio en `core/packages/lib` (la caché por ejecución y `includeCacheSize`), en una rama local, sin
-    release: la referencia para comparar.
+Medido con `examples/tpch_includes.rs` de `lambdaorm-rust` (`LAMBDAORM_PHASES=1`: tiempo por fase), lo que quedaba era
+decodificar las filas, unir los hijos y serializar:
+
+- h3lp: `Map::from_unique` (una fila sin buscar claves repetidas) y `LINEAR_MAX` 8 → 16 (sin índice hash por fila).
+- λORM: los textos de PostgreSQL copiados una vez; el nombre del include armado una vez por include; foldhash en los
+  índices de hijos y en la caché (commits 3627664, 9989e4b de `feature/include-cache`).
+- Gateway (`answer_rows`): el JSON se escribe en trozos de 1 MB (no un `Vec` de cientos de MB que se realoca), el ETag
+  se calcula mientras se escribe y el resultado se suelta después de responder.
+
+La medida: [RESULT_2026-12-14_includes-native-opt.md](../../lab/tpch/reports/RESULT_2026-12-14_includes-native-opt.md),
+cuerpos iguales por SHA-256 en los nueve casos.
+
+| Caso | 0.1.1 | P1+P2 | + menos copias |
+| --- | ---: | ---: | ---: |
+| C1 | 14,93 s | 12,68 s | 10,01 s |
+| C2 | 9,62 s | 8,99 s | 7,83 s |
+| C3 | 1,30 s | 1,07 s | 0,88 s |
+| C4 | 3,59 s | 2,26 s | 2,12 s |
+| C6 | 6,52 s | 6,47 s | 4,67 s |
+| C7 | 11,67 s | 8,92 s | 7,88 s |
+
+### Fase 4. Paridad en el λORM de Node: no se hace
+
+Las mejoras de rendimiento van solo en el código Rust (decisión del 2026-12-14): sin espejo en `core/packages/lib`.
 
 ### Fase 5. Release y gateway
 

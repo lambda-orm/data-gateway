@@ -6,6 +6,9 @@ All notable changes to this project will be documented in this file.
 
 ### Unreleased
 
+- The answer of a read (`execute`, `query`) is written in pieces of 1 MB and sent as they are, with its
+  `Content-Length`; its ETag is hashed while it is written and the result is freed after answering, not before (a read
+  of 2 M rows: seconds less).
 - It passes the conformance suite (`packages/conformance`) on its five transports, with the subscriptions and every
   client; `data-gateway-image.yml` runs it before pushing the image.
 - **Files** (docs/FILES_AND_PANELS.md): `files` (global or `orm.schemas[].files`) with storages `s3` (SigV4 in the query
