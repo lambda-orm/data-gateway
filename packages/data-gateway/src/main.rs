@@ -19,6 +19,7 @@ use lambdaorm_data_gateway::infrastructure::http::HttpTransport;
 use lambdaorm_data_gateway::infrastructure::loader::{SchemaDescriptor, environment, resolve, settings_of};
 use lambdaorm_data_gateway::infrastructure::log;
 use lambdaorm_data_gateway::infrastructure::mcp_http::McpHttpTransport;
+use lambdaorm_data_gateway::infrastructure::mcp_websocket::McpWebSocketTransport;
 use lambdaorm_data_gateway::infrastructure::state::{OrmSessionStore, OrmState};
 use lambdaorm_data_gateway::infrastructure::web::{Gateway, serve};
 use lambdaorm_data_gateway::infrastructure::websocket::WebSocketTransport;
@@ -249,6 +250,11 @@ async fn run(config: Config, descriptors: Vec<SchemaDescriptor>) -> ExitCode {
         let app = McpHttpTransport::new(c.clone(), Arc::clone(&gateway)).router();
         let (c, s) = (c.clone(), stopped.clone());
         servers.spawn(async move { ("mcpHttp", serve("mcpHttp", &c, app, s).await) });
+    }
+    if let Some(c) = &t.mcp_web_socket {
+        let app = McpWebSocketTransport::new(c.clone(), Arc::clone(&gateway)).router();
+        let (c, s) = (c.clone(), stopped.clone());
+        servers.spawn(async move { ("mcpWebSocket", serve("mcpWebSocket", &c, app, s).await) });
     }
     let mut code = ExitCode::SUCCESS;
     tokio::select! {

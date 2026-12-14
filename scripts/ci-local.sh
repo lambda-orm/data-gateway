@@ -95,7 +95,7 @@ clients () {
 		on_exit "kill -- -$svc"
 		"$suite/conformance.sh" data || { cat "$log"; fail 'the gateway from source did not start'; }
 		# nor what only the gateway in Rust does: the cases that require it are left out
-		export CONFORMANCE_SKIP=transactions,every-transport,error-category
+		export CONFORMANCE_SKIP=transactions,every-transport,error-category,insert-row
 	fi
 	step 'Conformance suite: the reference runner (runner/index.mjs)'
 	node "$suite/runner/index.mjs"

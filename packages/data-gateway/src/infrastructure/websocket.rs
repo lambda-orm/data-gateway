@@ -19,10 +19,15 @@ use super::web::{Gateway, error_response, json_response, refusal_response, text_
 use crate::application::operations::Ctx;
 use crate::application::rpc;
 use crate::application::schemas::{ServedSchema, now_iso};
+use crate::application::subscriptions::Subscriptions;
 use crate::domain::config::TransportConfig;
 use crate::domain::error::GatewayError;
 
 pub const NAME: &str = "webSocket";
+/// the subscriptions at a time on one connection
+const MAX_SUBSCRIPTIONS: usize = 100;
+/// a subscribed query is run again at most once in this time, however many writes arrive
+const SUBSCRIPTION_DEBOUNCE: std::time::Duration = std::time::Duration::from_millis(200);
 
 pub struct WebSocketTransport {
     pub config: TransportConfig,
@@ -194,6 +199,26 @@ async fn connection(t: Arc<WebSocketTransport>, socket: WebSocket, ctx: Ctx, sch
     });
     let mut events = t.gateway.directory.events.subscribe();
     let streams: Streams = Arc::new(Mutex::new(HashMap::new()));
+    // the subscriptions of the connection (docs/SUBSCRIPTIONS.md): what they tell goes out as notifications
+    let subscriptions = schema.as_ref().map(|schema| {
+        let (emit, mut told) = mpsc::channel::<(&'static str, Value)>(64);
+        let out = out.clone();
+        tokio::spawn(async move {
+            while let Some((method, params)) = told.recv().await {
+                let text = json!({ "jsonrpc": "2.0", "method": method, "params": params }).to_string();
+                if out.send(Message::Text(text.into())).await.is_err() {
+                    break;
+                }
+            }
+        });
+        Arc::new(Subscriptions::new(
+            Arc::clone(schema),
+            ctx.clone(),
+            emit,
+            MAX_SUBSCRIPTIONS,
+            SUBSCRIPTION_DEBOUNCE,
+        ))
+    });
     let ctx = Arc::new(ctx);
     loop {
         tokio::select! {
@@ -229,6 +254,7 @@ async fn connection(t: Arc<WebSocketTransport>, socket: WebSocket, ctx: Ctx, sch
                 let schema = schema.clone();
                 let out = out.clone();
                 let streams = Arc::clone(&streams);
+                let subscriptions = subscriptions.clone();
                 // each request runs on its own: a slow one doesn't hold the others
                 // its span (G9): under the traceparent of the message, else a trace of its own
                 let traceparent = if text.contains("traceparent") {
@@ -240,7 +266,7 @@ async fn connection(t: Arc<WebSocketTransport>, socket: WebSocket, ctx: Ctx, sch
                 };
                 let trace = crate::domain::trace::TraceContext::under(traceparent.as_deref());
                 tokio::spawn(crate::infrastructure::log::TRACE.scope(trace, async move {
-                    if let Some(answer) = request(&t, &ctx, schema, &text, &out, &streams).await {
+                    if let Some(answer) = request(&t, &ctx, schema, subscriptions.as_deref(), &text, &out, &streams).await {
                         let _ = out.send(Message::Text(answer.to_string().into())).await;
                     }
                 }));
@@ -260,6 +286,7 @@ async fn request(
     t: &WebSocketTransport,
     ctx: &Ctx,
     schema: Option<Arc<ServedSchema>>,
+    subscriptions: Option<&Subscriptions>,
     text: &str,
     out: &mpsc::Sender<Message>,
     streams: &Streams,
@@ -310,10 +337,18 @@ async fn request(
             -32601,
             "gateway.schemas is a method of the root connection",
         )),
-        (method, Some(schema)) if method.starts_with("subscribe.") || method == "unsubscribe" => {
-            let _ = schema;
-            Err(GatewayError::not_implemented("subscriptions"))
-        }
+        ("subscribe.entity", Some(_)) => match subscriptions {
+            Some(s) => s.entity(params.get("entity")),
+            None => Err(GatewayError::not_implemented("subscriptions")),
+        },
+        ("subscribe.query", Some(_)) => match subscriptions {
+            Some(s) => s.query(&params).await,
+            None => Err(GatewayError::not_implemented("subscriptions")),
+        },
+        ("unsubscribe", Some(_)) => match subscriptions {
+            Some(s) => s.unsubscribe(params.get("subscription")),
+            None => Err(GatewayError::not_implemented("subscriptions")),
+        },
         (method, Some(schema)) => rpc::dispatch(schema, ctx, method, &params, t.gateway.directory.uptime()).await,
         ("general.version", None) => Ok(t.gateway.directory.version()),
         ("general.health", None) => Ok(t.gateway.directory.health()),
@@ -348,7 +383,7 @@ async fn stream(
             json!({ "jsonrpc": "2.0", "id": id, "error": { "code": -32602, "message": format!("a stream with the id {key} is running") } }),
         );
     }
-    let mut receiver = match schema.stream(ctx, params) {
+    let mut receiver = match schema.stream(ctx, params).await {
         Ok(r) => r,
         Err(error) => {
             return Some(json!({ "jsonrpc": "2.0", "id": id, "error": error.rpc_error() }));

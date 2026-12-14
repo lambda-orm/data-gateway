@@ -1,7 +1,10 @@
 //! MCP over Streamable HTTP (orig: `infrastructure/input/mcp/mcpHttpTransport.ts`): `POST {basePath}/{schema}/mcp`
 //! with one JSON-RPC message, answered in JSON; stateless (no Mcp-Session-Id, no GET stream). A notification is 202.
+//! With `legacySse`, also the HTTP+SSE of MCP 2024-11-05: `GET {schema}/sse` opens a stream whose first event
+//! (`endpoint`) names where to POST the messages (`{schema}/messages?sessionId=…`), answered as `message` events of it.
 
-use std::sync::Arc;
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex};
 
 use axum::Router;
 use axum::extract::State;
@@ -19,6 +22,29 @@ pub const NAME: &str = "mcpHttp";
 pub struct McpHttpTransport {
     pub config: TransportConfig,
     pub gateway: Arc<Gateway>,
+    /// the streams of the legacy SSE open, by their session id
+    sessions: Mutex<HashMap<String, SseSession>>,
+}
+
+/// A stream of the legacy SSE: where its answers go, its schema and who opened it
+struct SseSession {
+    sender: tokio::sync::mpsc::Sender<Value>,
+    schema: Arc<crate::application::schemas::ServedSchema>,
+    ctx: Arc<Ctx>,
+}
+
+/// Removes its session when its stream ends (the client closed it)
+struct SessionGuard {
+    transport: Arc<McpHttpTransport>,
+    id: String,
+}
+
+impl Drop for SessionGuard {
+    fn drop(&mut self) {
+        if let Ok(mut sessions) = self.transport.sessions.lock() {
+            sessions.remove(&self.id);
+        }
+    }
 }
 
 impl std::fmt::Debug for McpHttpTransport {
@@ -29,7 +55,11 @@ impl std::fmt::Debug for McpHttpTransport {
 
 impl McpHttpTransport {
     pub fn new(config: TransportConfig, gateway: Arc<Gateway>) -> Arc<Self> {
-        Arc::new(McpHttpTransport { config, gateway })
+        Arc::new(McpHttpTransport {
+            config,
+            gateway,
+            sessions: Mutex::default(),
+        })
     }
 
     pub fn router(self: &Arc<Self>) -> Router {
@@ -54,6 +84,20 @@ async fn handle(State(t): State<Arc<McpHttpTransport>>, request: axum::extract::
         .to_owned();
     if req.method == Method::GET && (relative == "/health" || relative.is_empty() && base.is_empty()) {
         return json_response(200, &t.gateway.directory.health(), false);
+    }
+    if t.config.legacy_sse {
+        if let Some(prefix) = relative.strip_suffix("/sse")
+            && req.method == Method::GET
+            && let Some(schema) = schema_at(&t, prefix)
+        {
+            return open_sse(&t, &req, schema, prefix).await;
+        }
+        if let Some(prefix) = relative.strip_suffix("/messages")
+            && req.method == Method::POST
+            && schema_at(&t, prefix).is_some()
+        {
+            return sse_message(&t, &req).await;
+        }
     }
     let found = relative
         .strip_suffix("/mcp")
@@ -151,4 +195,148 @@ async fn handle(State(t): State<Arc<McpHttpTransport>>, request: axum::extract::
         1 if messages.len() == 1 => json_response(200, &answers.remove(0), false),
         _ => json_response(200, &Value::Array(answers), false),
     }
+}
+
+/// The schema at a route (`/{schema}`, or `` for the one at the root)
+fn schema_at(t: &McpHttpTransport, prefix: &str) -> Option<Arc<crate::application::schemas::ServedSchema>> {
+    let prefix = if prefix.is_empty() { "/" } else { prefix };
+    t.gateway
+        .schema_of(NAME, prefix)
+        .filter(|(_, rest)| rest.is_empty() || *rest == "/")
+        .map(|(s, _)| s)
+        .or_else(|| {
+            (prefix == "/")
+                .then(|| t.gateway.directory.exposed_on(NAME).find(|s| s.path.is_empty()))
+                .flatten()
+        })
+}
+
+/// GET {schema}/sse: a stream whose first event says where to POST the messages; its answers come in it
+async fn open_sse(
+    t: &Arc<McpHttpTransport>,
+    req: &Req,
+    schema: Arc<crate::application::schemas::ServedSchema>,
+    prefix: &str,
+) -> Response {
+    use futures::StreamExt;
+    let principal = match t
+        .gateway
+        .authenticator(Some(&schema), &t.config)
+        .authenticate(&req.headers)
+        .await
+    {
+        Ok(p) => p.with_actor(&[("ip", req.ip())]),
+        Err(refusal) => return refusal_response(&refusal),
+    };
+    let id = uuid::Uuid::new_v4().to_string();
+    let (sender, receiver) = tokio::sync::mpsc::channel::<Value>(64);
+    if let Ok(mut sessions) = t.sessions.lock() {
+        sessions.insert(
+            id.clone(),
+            SseSession {
+                sender,
+                schema,
+                ctx: Arc::new(Ctx {
+                    principal,
+                    transport: NAME,
+                }),
+            },
+        );
+    }
+    let guard = SessionGuard {
+        transport: Arc::clone(t),
+        id: id.clone(),
+    };
+    let endpoint = format!("{}{prefix}/messages?sessionId={id}", t.config.base_path);
+    let first = futures::stream::once(async move {
+        Ok::<_, std::convert::Infallible>(axum::body::Bytes::from(format!(
+            "event: endpoint\ndata: {endpoint}\n\n"
+        )))
+    });
+    let rest = futures::stream::unfold((receiver, guard), |(mut receiver, guard)| async move {
+        let text = tokio::select! {
+            message = receiver.recv() => message.map(|m| format!("event: message\ndata: {m}\n\n")),
+            // a comment now and then: proxies don't close a quiet stream
+            () = tokio::time::sleep(std::time::Duration::from_secs(25)) => Some(": ping\n\n".to_owned()),
+        };
+        text.map(|text| (Ok(axum::body::Bytes::from(text)), (receiver, guard)))
+    });
+    let mut response = Response::new(axum::body::Body::from_stream(first.chain(rest)));
+    let headers = response.headers_mut();
+    headers.insert(
+        axum::http::header::CONTENT_TYPE,
+        axum::http::HeaderValue::from_static("text/event-stream"),
+    );
+    headers.insert(
+        axum::http::header::CACHE_CONTROL,
+        axum::http::HeaderValue::from_static("no-cache"),
+    );
+    response
+}
+
+/// POST {schema}/messages?sessionId=…: a message of an open stream, whose answer goes in it (202 here)
+async fn sse_message(t: &Arc<McpHttpTransport>, req: &Req) -> Response {
+    let found = req.query.get("sessionId").and_then(|id| {
+        t.sessions.lock().ok().and_then(|sessions| {
+            sessions
+                .get(id)
+                .map(|s| (s.sender.clone(), Arc::clone(&s.schema), Arc::clone(&s.ctx)))
+        })
+    });
+    let Some((sender, schema, ctx)) = found else {
+        return json_response(
+            404,
+            &rpc_failure(
+                &Value::Null,
+                -32000,
+                "no open stream with that sessionId (GET …/sse first)",
+            ),
+            false,
+        );
+    };
+    // who posts is who opened the stream
+    match t
+        .gateway
+        .authenticator(Some(&schema), &t.config)
+        .authenticate(&req.headers)
+        .await
+    {
+        Ok(p) if p.name == ctx.principal.name => {}
+        Ok(_) => {
+            return json_response(
+                403,
+                &rpc_failure(&Value::Null, -32000, "the stream is of another credential"),
+                false,
+            );
+        }
+        Err(refusal) => return refusal_response(&refusal),
+    }
+    let message: Value = match serde_json::from_slice(&req.body) {
+        Ok(m) => m,
+        Err(e) => {
+            return json_response(
+                400,
+                &rpc_failure(&Value::Null, -32700, &format!("Parse error: {e}")),
+                false,
+            );
+        }
+    };
+    let gateway = Arc::clone(&t.gateway);
+    tokio::spawn(async move {
+        let server = McpServer {
+            schema: &schema,
+            config: &gateway.config.mcp,
+            uptime: gateway.directory.uptime(),
+        };
+        let messages = match message {
+            Value::Array(list) => list,
+            one => vec![one],
+        };
+        for message in &messages {
+            if let Some(answer) = server.handle(&ctx, message).await {
+                let _ = sender.send(answer).await;
+            }
+        }
+    });
+    empty(202)
 }

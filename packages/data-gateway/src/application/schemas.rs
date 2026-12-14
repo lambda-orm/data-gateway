@@ -4,11 +4,13 @@
 //! The Node gateway runs each schema in a worker; here every schema is an `Arc<Orm>` in the same process (λORM in Rust
 //! has no event loop to protect), and a reload swaps it: the requests in flight finish with the one they took.
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, RwLock};
 use std::time::Instant;
 
 use lambdaorm::Orm;
+use lambdaorm::execution::change::DataChange;
 use serde::Serialize;
 use serde_json::{Value, json};
 use tokio::sync::broadcast;
@@ -113,6 +115,18 @@ pub struct SchemaSettings {
     pub mcp_max_rows: u64,
     pub free_queries: bool,
     pub tools: ToolFilter,
+    /// the keys of the context of λORM its clients choose (`orm.schemas[].authorization.context`)
+    pub context_keys: BTreeMap<String, ContextKey>,
+    /// its files: its own (`orm.schemas[].files`) or the global ones
+    pub files: Arc<crate::domain::files::FilesConfig>,
+}
+
+/// A key of the context a client chooses in its requests: the query that says whether its value is of who calls (its
+/// value in `value`, run as default.owner with the context of the identity) and the seconds its answer is kept
+#[derive(Clone, Debug)]
+pub struct ContextKey {
+    pub query: String,
+    pub ttl_secs: u64,
 }
 
 /// The state of a schema as `/schemas` and `schema.statusChanged` say it
@@ -147,6 +161,10 @@ pub struct ServedSchema {
     events: broadcast::Sender<GatewayEvent>,
     /// the interactive transactions open in it (G1)
     pub transactions: Arc<super::transactions::Transactions>,
+    /// the writes of its λORM after their commit (those of one together): what the subscriptions listen to
+    pub data_changes: broadcast::Sender<Arc<Vec<DataChange>>>,
+    /// the answers of the queries of the keys of the context its clients chose, until when each is kept
+    pub context_kept: std::sync::Mutex<std::collections::HashMap<String, (bool, Instant)>>,
 }
 
 impl std::fmt::Debug for ServedSchema {
@@ -182,6 +200,8 @@ impl ServedSchema {
             orm: RwLock::new(None),
             events,
             transactions: Arc::default(),
+            context_kept: std::sync::Mutex::default(),
+            data_changes: broadcast::channel(256).0,
         }
     }
 
@@ -240,6 +260,11 @@ impl ServedSchema {
         let serving = self.orm.read().expect("schema orm").is_some();
         match loaded {
             Ok(orm) => {
+                let changes = self.data_changes.clone();
+                orm.on_data_change(Arc::new(move |list: Vec<DataChange>| {
+                    // nobody subscribed: nothing to send
+                    let _ = changes.send(Arc::new(list));
+                }));
                 let old = self.orm.write().expect("schema orm").replace(Arc::new(orm));
                 self.set_state("ready", None, None);
                 if let Some(old) = old {

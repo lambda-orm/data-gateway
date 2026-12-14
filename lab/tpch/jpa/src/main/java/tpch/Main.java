@@ -54,6 +54,8 @@ public final class Main {
 		String transport = options.getOrDefault("transport", "http");
 		Map<String, Object> gatewayProps = new HashMap<>();
 		gatewayProps.put("lambdaorm.gateway.url", transport.equals("ws") ? "ws://127.0.0.1:19997/tpch" : "http://127.0.0.1:19994/tpch");
+		// the key of the user jpa of data-gateway.config.yaml
+		gatewayProps.put("lambdaorm.gateway.apiKey", "tpch-jpa-key");
 		// the context of the trace is asked once per request: the round trips to the gateway
 		gatewayProps.put("lambdaorm.gateway.traceparent", (Supplier<String>) () -> {
 			requests.incrementAndGet();

@@ -327,7 +327,7 @@ async fn schema_route(t: &Arc<HttpTransport>, req: &Req, schema: &Arc<ServedSche
                 .header("accept")
                 .is_some_and(|a| a.to_lowercase().contains("application/x-ndjson"))
             {
-                return ndjson(schema.stream(&ctx, &b)).await;
+                return ndjson(schema.stream(&ctx, &b).await).await;
             }
             answer_rows(req, schema.execute_rows(&ctx, &b).await).await
         }
@@ -363,10 +363,20 @@ async fn schema_route(t: &Arc<HttpTransport>, req: &Req, schema: &Arc<ServedSche
         (Method::POST, ["transactions", id, "rollback"]) => answer(schema.rollback(&ctx, id).await, beautiful),
         (Method::POST, ["execute-queued"]) => error_response(&GatewayError::not_implemented("execute-queued (queue)")),
         (Method::GET, ["approvals", _]) => error_response(&GatewayError::not_implemented("approvals")),
-        (Method::GET, ["files"])
-        | (Method::POST, ["files", _, _, "upload"])
-        | (Method::GET, ["files", _, _, "url"]) => error_response(&GatewayError::not_implemented("files")),
-        (Method::GET, ["subscribe"]) => error_response(&GatewayError::not_implemented("subscriptions")),
+        // the files of some properties (docs/FILES_AND_PANELS.md): URLs signed for the storage, never the bytes
+        (Method::GET, ["files"]) => answer(schema.files(&ctx), beautiful),
+        (Method::POST, ["files", entity, property, "upload"]) => {
+            let b = if req.body.is_empty() { Ok(json!({})) } else { body() };
+            answer(
+                b.and_then(|b| schema.file_upload(&ctx, entity, property, &b)),
+                beautiful,
+            )
+        }
+        (Method::GET, ["files", entity, property, "url"]) => {
+            let key = req.query.get("key").map_or("", String::as_str);
+            answer(schema.file_url(&ctx, entity, property, key).await, beautiful)
+        }
+        (Method::GET, ["subscribe"]) => subscribe(schema, &ctx, req).await,
         (Method::GET, ["schema"]) => answer(schema.schema(&ctx), beautiful),
         (Method::GET, ["schema", "version"]) => answer(schema.schema_version(&ctx), beautiful),
         (Method::GET, ["domain"]) => answer(
@@ -916,4 +926,73 @@ async fn admin(t: &Arc<HttpTransport>, req: &Req, who: &Principal, rest: &str) -
             path.join("/")
         ))),
     }
+}
+
+/// GET /subscribe?entity=… | ?query=…&data=… | ?name=…&data=…: one subscription as Server-Sent Events
+/// (docs/SUBSCRIPTIONS.md §3), with the identity of who asks: `subscribed` first, then what it tells; a comment every
+/// 25 s keeps it open. It ends when the client closes it.
+async fn subscribe(
+    schema: &Arc<crate::application::schemas::ServedSchema>,
+    ctx: &crate::application::operations::Ctx,
+    req: &Req,
+) -> Response {
+    use futures::StreamExt;
+    let (emit, told) = tokio::sync::mpsc::channel::<(&'static str, Value)>(64);
+    let subscriptions = crate::application::subscriptions::Subscriptions::new(
+        Arc::clone(schema),
+        ctx.clone(),
+        emit,
+        1,
+        std::time::Duration::from_millis(200),
+    );
+    let started = match req.query.get("entity") {
+        Some(entity) => subscriptions.entity(Some(&Value::from(entity.as_str()))),
+        None => {
+            let data = match req.query.get("data") {
+                None => Ok(json!({})),
+                Some(text) => serde_json::from_str::<Value>(text)
+                    .map_err(|_| GatewayError::new(400, "ValidationError", "data must be JSON")),
+            };
+            match data {
+                Ok(data) => {
+                    let mut params = json!({ "data": data });
+                    for key in ["query", "name"] {
+                        if let Some(value) = req.query.get(key) {
+                            params[key] = Value::from(value.as_str());
+                        }
+                    }
+                    subscriptions.query(&params).await
+                }
+                Err(error) => Err(error),
+            }
+        }
+    };
+    let started = match started {
+        Ok(started) => started,
+        Err(error) => return error_response(&error),
+    };
+    let event = |name: &str, data: &Value| axum::body::Bytes::from(format!("event: {name}\ndata: {data}\n\n"));
+    let first = futures::stream::once(std::future::ready(Ok::<_, std::convert::Infallible>(event(
+        "subscribed",
+        &started,
+    ))));
+    // the subscriptions live as long as the stream: dropped with it when the client closes
+    let rest = futures::stream::unfold((told, subscriptions), move |(mut told, subscriptions)| async move {
+        let text = tokio::select! {
+            item = told.recv() => item.map(|(name, data)| event(name, &data)),
+            () = tokio::time::sleep(std::time::Duration::from_secs(25)) => Some(axum::body::Bytes::from(": keep-alive\n\n")),
+        };
+        text.map(|bytes| (Ok(bytes), (told, subscriptions)))
+    });
+    let mut response = Response::new(axum::body::Body::from_stream(first.chain(rest)));
+    let headers = response.headers_mut();
+    headers.insert(
+        axum::http::header::CONTENT_TYPE,
+        axum::http::HeaderValue::from_static("text/event-stream"),
+    );
+    headers.insert(
+        axum::http::header::CACHE_CONTROL,
+        axum::http::HeaderValue::from_static("no-cache"),
+    );
+    response
 }

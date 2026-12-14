@@ -14,16 +14,39 @@ orm:
       # a read of orders with their lines is millions of rows: in streaming (Accept: application/x-ndjson), up to
       # half the pool at once
       server: { maxStreams: 5 }
-# http, mcpHttp and webSocket without authentication (the scenarios and the stress of the lab); management (the IDE)
-# with the user lab (password tpch-lab, basic), who has everything: the role admin (every action of the gateway) and
-# tpch.default (default.owner: the whole schema, every stage and action). A local lab on 127.0.0.1: the password here.
+      # what the gateway adds to the roles of the views of lambdaORM.yaml (default.owner, every stage and action, is
+      # implicit): the readers read on the stage default; the owner of products reads and writes Parts on every stage
+      authorization:
+        roles:
+          default.reader: { stages: [default] }
+          products.owner: { stages: ['*'], actions: [script] }
+          products.reader: { stages: [default] }
+# every transport (http, mcpHttp, webSocket, management) authenticated by the local methods: the key of a user in
+# X-Api-Key or in Authorization: Bearer (and in the subprotocol of the WebSocket), or its user and password (basic).
+# Each user reaches only what its roles give: lab everything, the role admin (every action of the gateway) and
+# tpch.default (default.owner: the whole schema, every stage and action); the others, one role of a view each.
+# A local lab on 127.0.0.1: the passwords and the keys here are public.
 authentication:
-  adapter: none
+  methods:
+    - { adapter: local, type: apikey, header: X-Api-Key }
+    - { adapter: local, type: bearer }
+    - { adapter: local, type: basic }
 authorization:
   roles:
     admin: { actions: ['*'] }
   users:
-    lab: { roles: [admin, tpch.default], password: tpch-lab }
+    lab: { roles: [admin, tpch.default], password: tpch-lab, keys: [{ name: lab, value: tpch-lab-key }] }
+    # one user per role of the views
+    owner: { roles: [tpch.default.owner], password: tpch-owner, keys: [{ name: owner, value: tpch-owner-key }] }
+    reader: { roles: [tpch.default.reader], password: tpch-reader, keys: [{ name: reader, value: tpch-reader-key }] }
+    products-owner:
+      roles: [tpch.products.owner]
+      password: tpch-products-owner
+      keys: [{ name: products-owner, value: tpch-products-owner-key }]
+    products-reader:
+      roles: [tpch.products.reader]
+      password: tpch-products-reader
+      keys: [{ name: products-reader, value: tpch-products-reader-key }]
 rateLimit: { max: 0 }
 logger: { level: info }
 # its traces and its logs by OTLP to the collector of the lab, then Tempo and Loki; its metrics, the /metrics of http
@@ -50,4 +73,3 @@ transports:
     port: $DATA_GATEWAY_MANAGEMENT_PORT
     host: 127.0.0.1
     trustedProxies: [ 127.0.0.1 ]
-    authentication: { adapter: local, type: basic }
