@@ -87,7 +87,8 @@ public enum ErrorCode {
 			return CONFLICT;
 		}
 		return switch (status) {
-			case 400, 415, 422 -> INVALID;
+			case 400, 415, 422, 428 -> INVALID;
+			case 412 -> CONFLICT;
 			case 401 -> UNAUTHORIZED;
 			case 403 -> FORBIDDEN;
 			case 404 -> NOT_FOUND;
@@ -95,6 +96,7 @@ public enum ErrorCode {
 			case 413 -> TOO_LARGE;
 			case 429 -> RATE_LIMITED;
 			case 503 -> UNAVAILABLE;
+			case 501 -> UNSUPPORTED;
 			default -> INTERNAL;
 		};
 	}

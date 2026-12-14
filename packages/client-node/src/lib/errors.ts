@@ -90,6 +90,7 @@ export const errorCode = (status?: number, dbCode?: string, category?: string): 
 	case 413: return 'too_large'
 	case 429: return 'rate_limited'
 	case 503: return 'unavailable'
+	case 501: return 'unsupported'
 	default: return 'internal'
 	}
 }

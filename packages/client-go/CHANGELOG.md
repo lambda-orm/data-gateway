@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- A `501` of the gateway (a route it doesn't serve yet) is the code `unsupported`, as in the admin client (it was `internal`).
+
 ## 0.11.0 (2026-12-13)
 
 - `admin.WithTransport(admin.MCP)`: the administration through the MCP of management (`/admin/mcp`) instead of REST;

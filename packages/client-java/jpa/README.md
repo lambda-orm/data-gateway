@@ -174,8 +174,10 @@ What the provider maps (field access):
   deleted it, versioned or not) fails the commit: a `RollbackException` whose cause is an `OptimisticLockException`
   with the entity.
 - **Locks**: `OPTIMISTIC` (`READ`) checks at the commit the version of an entity read and not changed;
-  `OPTIMISTIC_FORCE_INCREMENT` (`WRITE`) increases it; in `lock`, `find` and `refresh`. The pessimistic ones need the
-  interactive transactions of the gateway: `UnsupportedOperationException`.
+  `OPTIMISTIC_FORCE_INCREMENT` (`WRITE`) increases it; in `lock`, `find` and `refresh`. The pessimistic ones
+  (`PESSIMISTIC_READ`, `PESSIMISTIC_WRITE`, `PESSIMISTIC_FORCE_INCREMENT`) lock the row in the interactive transaction
+  of the gateway (≥ 9.6; `lambdaorm.gateway.transactions` `auto` opens it, `interactive` has it, `script` says it needs
+  one); `jakarta.persistence.lock.timeout` 0 doesn't wait. A source without locks of rows (MongoDB) fails with why.
 
 - **Callbacks** (`@PrePersist`, `@PostPersist`, `@PreUpdate`, `@PostUpdate`, `@PreRemove`, `@PostRemove`,
   `@PostLoad`), on the entity, its mapped superclasses and its `@EntityListeners`, in the order of the specification
@@ -218,8 +220,8 @@ What the provider maps (field access):
 **Property access** (the annotations on the getters: the access of the class where its `@Id` is, or `@Access`; a getter
 with `@Access(PROPERTY)` in a class of field access): an attribute is read and written by its getter and setter (their
 logic runs), its name and type by the getter (`getFullName()` is `fullName`, with a field of that name or without one);
-the Metamodel gives its getter as its member. Not yet: `@MapsId` (in the technical debt), CDI for the
-listeners, `orm.xml`.
+the Metamodel gives its getter as its member. `@MapsId` and `orm.xml` (with its `<mapping-file>`s) are read too. Not
+yet: CDI for the listeners.
 
 ## The EntityManager
 
@@ -258,7 +260,8 @@ interactive one):
   a query until the commit.
 - A relation `LAZY` that was not read stays as it was: null, or the collection the class creates. Read it with
   `EAGER` or with `query` and its `include`.
-- Locks (`LockModeType` other than `NONE`) are not there. The timeout of a transaction (3.2) is the one of its script.
+- Locks: the optimistic ones checked at the commit, the pessimistic ones in the interactive transaction (see
+  **Locks** above). The timeout of a transaction (3.2) is the one of its script.
 - `getMetamodel()`: the model of JPA of the unit (its entities, mapped superclasses and embeddables, their attributes
   and kinds, ids, `@IdClass`, supertypes), as Spring Data and Criteria read it; the entities λORM has for links, values
   or JOINED are not in it. `entity(String)` in 3.2. The classes of the static metamodel (`X_`, `@StaticMetamodel`) are
@@ -278,15 +281,18 @@ interactive one):
   - The page: by its number when the first result is at the start of one; else from the start, the first rows
     dropped. `getSingleResult` reads two rows at most. The hints `lambdaorm.gateway.view` and `lambdaorm.gateway.stage`;
     the optimistic lock modes.
-  - Not yet, with an error that says what it needs: subqueries (`EXISTS`, `IN (SELECT …)`, `SIZE`, `IS EMPTY`,
-    `MEMBER OF`), the variable of a `LEFT JOIN` elsewhere (an `ORDER BY`, an `OR`, `IS NULL`, the `SELECT`: λORM joins
-    as an inner join, L9), `CASE`, `NULLIF`, `LOCATE`, `CAST`, `CURRENT_TIME`, `UNION`; selecting
-    the entities of a `JOIN`.
+  - Subqueries (`EXISTS`, `[NOT] IN (SELECT …)`, `ALL`, `ANY`/`SOME`, a subquery as a value, correlated), `SIZE`,
+    `IS [NOT] EMPTY`, `[NOT] MEMBER OF`, `TREAT`, `TYPE`, `CASE`, `NULLIF`, `LOCATE`, `CURRENT_TIME`, `EXTRACT`, `TRIM`
+    and the math functions, by those of λORM (gateway ≥ 9.6). The variable of a `LEFT JOIN` elsewhere (an `ORDER BY`,
+    an `OR`, `IS NULL`, the `SELECT`) needs `join: left` on the relation in the schema of λORM.
+  - Not yet, with an error that says what it needs: `CAST`, `UNION`, `LEFT JOIN … ON`; selecting the entities of a
+    `JOIN`.
 - **Criteria** (`getCriteriaBuilder`, `CriteriaQuery`, `CriteriaUpdate`, `CriteriaDelete`): written as JPQL and
   planned as JPQL (the same translation, the same plans); its values are parameters. Roots, joins and fetches (a fetch
   is a join, as Spring Data takes it), paths, predicates, aggregates, `tuple`, `array`, `construct`, parameter
-  expressions; 3.2 too (`and(List)`, `equalTo`, `left`, `replace`…). Not there: subqueries, `JOIN … ON`, a join of a Map,
-  `TREAT`, set operations; what λORM has not (`sqrt`, `CASE`…) fails as in JPQL.
+  expressions, subqueries (`subquery`, `exists`, `all`, `some`/`any`, `correlate`), the `ON` of an inner join, the joins
+  of a `Map` (`value()`); 3.2 too (`and(List)`, `equalTo`, `left`, `replace`…). Not yet: `key()` and `entry()` of a
+  Map, set operations; what JPQL has not yet (`CAST`…) fails as in JPQL.
 - **LAZY**, without proxies of entities: a collection LAZY a query didn't read (a list, a many-to-many, a collection
   of values) is read the first time it is used, with the same collection of the other entities of the context that
   have it to read, in one query (up to `lambdaorm.gateway.batchSize`, 50: no N+1); until then it is not written (no

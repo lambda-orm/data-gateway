@@ -185,11 +185,13 @@ pub(crate) fn tool_result(transport: Transport, truncated_rows: bool, raw: Value
         let mut name = text.as_ref().and_then(|t| t.find(':').filter(|i| *i > 0).map(|i| t[..i].to_string()));
         let (mut status, mut code, mut suggestions) = (0, None, vec![]);
         let mut fault = (None, None, None);
+        let mut details = None;
         if let Some(s) = result.structured {
             status = s.status.unwrap_or(0);
             code = s.code;
             suggestions = s.suggestions.unwrap_or_default();
             fault = (s.category, s.entity, s.action);
+            details = s.details.filter(|d| !d.is_null());
             if let Some(error) = s.error.filter(|e| !e.is_empty()) {
                 name = Some(error);
             }
@@ -197,7 +199,9 @@ pub(crate) fn tool_result(transport: Transport, truncated_rows: bool, raw: Value
                 message = m;
             }
         }
-        return Err(Error::gateway(transport, status, name, code.as_ref(), message, suggestions).with_fault(fault.0, fault.1, fault.2));
+        let mut e = Error::gateway(transport, status, name, code.as_ref(), message, suggestions).with_fault(fault.0, fault.1, fault.2);
+        e.details = details;
+        return Err(e);
     }
     let Some(text) = text.filter(|t| !t.is_empty()) else { return Ok(Value::Null) };
     let value: Value =

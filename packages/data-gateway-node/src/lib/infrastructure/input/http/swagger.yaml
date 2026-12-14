@@ -5,8 +5,8 @@ info:
     name: 'Flavio Lionel Rita'
   description: 'Data Gateway: the schemas of this instance through [λORM](https://lambda-orm.github.io/wiki/) queries (lambda expressions over the domain). Every request needs a credential, as configured in data-gateway.config.yaml (bearer token, API key or basic), but /ping, /health, /version and /metrics (of the gateway and of each schema), /schemas, /transports and this documentation (/doc, /openapi.json).'
   license:
-    name: MIT
-    url: https://opensource.org/license/mit/
+    name: Elastic License 2.0
+    url: https://www.elastic.co/licensing/elastic-license
   title: Data Gateway
   version: 3.0.0
 externalDocs:

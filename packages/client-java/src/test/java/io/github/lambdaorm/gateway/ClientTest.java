@@ -90,7 +90,7 @@ class ClientTest {
 	@ParameterizedTest
 	@CsvSource({ "400,, INVALID", "415,, INVALID", "422,, INVALID", "401,, UNAUTHORIZED", "403,, FORBIDDEN", "404,, NOT_FOUND", "409, 23505, UNIQUE",
 		"409, ER_DUP_ENTRY, UNIQUE", "409, 23503, FOREIGN_KEY", "409, 547, FOREIGN_KEY", "409,, CONFLICT", "504,, TIMEOUT", "413,, TOO_LARGE",
-		"429,, RATE_LIMITED", "503,, UNAVAILABLE", "500,, INTERNAL" })
+		"429,, RATE_LIMITED", "503,, UNAVAILABLE", "501,, UNSUPPORTED", "412,, CONFLICT", "428,, INVALID", "500,, INTERNAL" })
 	void theCodeOfAStatus(int status, String dbCode, ErrorCode code) {
 		assertEquals(code, ErrorCode.of(status, dbCode));
 	}

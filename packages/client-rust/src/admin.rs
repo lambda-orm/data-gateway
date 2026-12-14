@@ -780,12 +780,9 @@ impl AdminClient {
         });
         let mut e = Error::new(ErrorCode::of(status, None), message).on(transport);
         e.operation = Some(operation.to_owned());
-        if status == 501 {
-            // a route this gateway doesn't have yet
-            e.code = ErrorCode::Unsupported;
-        }
         e.status = status;
         e.name = payload["error"].as_str().map(str::to_owned);
+        e.details = Some(payload["details"].clone()).filter(|d| !d.is_null());
         e
     }
 
