@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- A `501` of the gateway (a route it doesn't serve yet) is the code `Unsupported`, as in the admin client (it was `Internal`).
+- A `412` is `Conflict` and a `428` `Invalid` in `ErrorCode.Of`, as in `AdminClient`.
+
 ## 0.8.0 (2026-12-13)
 
 - `AdminClient` over the MCP of management (gateway ≥ 9.6): `new AdminOptions { Transport = AdminTransport.Mcp }`

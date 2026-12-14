@@ -75,7 +75,9 @@ impl ErrorCode {
                 Some(code) if FOREIGN_KEY.contains(&code) => ErrorCode::ForeignKey,
                 _ => ErrorCode::Conflict,
             },
-            400 | 415 | 422 => ErrorCode::Invalid,
+            400 | 415 | 422 | 428 => ErrorCode::Invalid,
+            // management: the file changed since it was read
+            412 => ErrorCode::Conflict,
             401 => ErrorCode::Unauthorized,
             403 => ErrorCode::Forbidden,
             404 => ErrorCode::NotFound,
@@ -83,6 +85,8 @@ impl ErrorCode {
             413 => ErrorCode::TooLarge,
             429 => ErrorCode::RateLimited,
             503 => ErrorCode::Unavailable,
+            // a route the gateway doesn't serve yet
+            501 => ErrorCode::Unsupported,
             _ => ErrorCode::Internal,
         }
     }
@@ -124,6 +128,8 @@ pub struct Error {
     pub suggestions: Vec<Suggestion>,
     pub transport: Option<Transport>,
     pub operation: Option<String>,
+    /// What the gateway adds to some errors: a 412 of management brings the version and the text there now
+    pub details: Option<Value>,
 }
 
 impl Error {
@@ -145,6 +151,7 @@ impl Error {
             suggestions: Vec::new(),
             transport: None,
             operation: None,
+            details: None,
         }
     }
 
@@ -203,6 +210,7 @@ impl Error {
             suggestions,
             transport: Some(transport),
             operation: None,
+            details: None,
         }
     }
 
@@ -255,6 +263,9 @@ mod tests {
         assert_eq!(ErrorCode::of(409, Some("23503")), ErrorCode::ForeignKey);
         assert_eq!(ErrorCode::of(409, Some("547")), ErrorCode::ForeignKey);
         assert_eq!(ErrorCode::of(409, None), ErrorCode::Conflict);
+        assert_eq!(ErrorCode::of(412, None), ErrorCode::Conflict);
+        assert_eq!(ErrorCode::of(428, None), ErrorCode::Invalid);
+        assert_eq!(ErrorCode::of(501, None), ErrorCode::Unsupported);
         assert_eq!(ErrorCode::of(504, None), ErrorCode::Timeout);
         assert_eq!(ErrorCode::of(413, None), ErrorCode::TooLarge);
         assert_eq!(ErrorCode::of(429, None), ErrorCode::RateLimited);

@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- A `501` of the gateway (a route it doesn't serve yet) is the code `unsupported`, as in the admin client (it was `internal`).
+- A `412` of management (the file changed since it was read) is `conflict` (it was `internal`) and a `428` `invalid`.
+- `Error::details`: what the gateway adds to an error, from REST and from a tool of MCP (a `412` of `write_schema`
+  brings the version and the text there now), as in the Go client.
+
 ## 0.8.0 (2026-12-13)
 
 - `admin::AdminClient::with_transport(AdminTransport::Mcp)`: the methods of the admin client over the tools of the MCP

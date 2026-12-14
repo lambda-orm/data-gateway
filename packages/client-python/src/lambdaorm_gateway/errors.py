@@ -131,6 +131,8 @@ _BY_STATUS = {
     413: ErrorCode.TOO_LARGE,
     429: ErrorCode.RATE_LIMITED,
     503: ErrorCode.UNAVAILABLE,
+    # a route the gateway doesn't serve yet
+    501: ErrorCode.UNSUPPORTED,
 }
 
 

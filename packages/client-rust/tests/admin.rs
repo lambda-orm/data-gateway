@@ -195,3 +195,25 @@ async fn tools_and_call_tool_on_either_transport() {
     let g = got.recv().await.unwrap();
     assert_eq!(g.body["params"], json!({ "name": "admin_sources_check", "arguments": { "schema": "iot" } }));
 }
+
+#[tokio::test]
+async fn a_412_is_a_conflict_with_its_details_on_either_transport() {
+    let changed = json!({
+        "jsonrpc": "2.0", "id": 1,
+        "result": {
+            "content": [{ "type": "text", "text": "PreconditionError: the file changed" }],
+            "structuredContent": { "error": "PreconditionError", "status": 412, "message": "the file changed", "details": { "version": "v2" } },
+            "isError": true
+        }
+    });
+    let rest = json!({ "error": "PreconditionError", "message": "the file changed", "details": { "version": "v2", "text": "a: 2\n" } });
+    let (url, _got) = gateway(vec![(200, changed), (412, rest), (501, json!({ "error": "NotImplemented", "message": "not yet" }))]).await;
+    let e = admin(&url).write_schema("crm", "a: 1\n", "v1").await.unwrap_err();
+    assert_eq!((e.code, e.status), (ErrorCode::Conflict, 412));
+    assert_eq!(e.details, Some(json!({ "version": "v2" })));
+    let e = AdminClient::new(&url).unwrap().with_session("tok").write_schema("crm", "a: 1\n", "v1").await.unwrap_err();
+    assert_eq!((e.code, e.status), (ErrorCode::Conflict, 412));
+    assert_eq!(e.details, Some(json!({ "version": "v2", "text": "a: 2\n" })));
+    let e = AdminClient::new(&url).unwrap().with_session("tok").me().await.unwrap_err();
+    assert_eq!((e.code, e.status), (ErrorCode::Unsupported, 501));
+}

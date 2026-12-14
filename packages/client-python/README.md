@@ -167,7 +167,7 @@ countries.update(argentina, "p => p.states")
 ## Typed queries
 
 `lambdaorm_gateway.typed` writes the queries of λORM with Python, like SQLAlchemy: the metamodel of each entity
-(`gateway build -l python` writes it in `model.py`), the operators of Python (`== != > >= < <=`, `& | ~`,
+(`dgw build -l python` writes it in `model.py`), the operators of Python (`== != > >= < <=`, `& | ~`,
 `+ - * /`) and the functions of λORM in `func`. The values a query meets go to its data as variables (`_v1`,
 `_v2`…), never into its text; `var("name")` is a variable of your data. It only writes what λORM has.
 

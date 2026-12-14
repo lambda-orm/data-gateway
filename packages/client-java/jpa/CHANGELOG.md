@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- The README says what 0.2.0 added: subqueries, `CASE` and the other functions, pessimistic locks, `@MapsId`, `orm.xml`.
+
 ## 0.2.1 (2026-12-13)
 
 - `auto` and `interactive` give the ids the source generates (`IDENTITY`) at the `persist` of an entity whose

@@ -5,7 +5,7 @@ describe('error codes', () => {
 	test.each([
 		[400, undefined, 'invalid'], [422, undefined, 'invalid'], [401, undefined, 'unauthorized'], [403, undefined, 'forbidden'],
 		[404, undefined, 'not_found'], [408, undefined, 'timeout'], [504, undefined, 'timeout'], [413, undefined, 'too_large'],
-		[429, undefined, 'rate_limited'], [503, undefined, 'unavailable'], [500, undefined, 'internal'], [undefined, undefined, 'internal']
+		[429, undefined, 'rate_limited'], [503, undefined, 'unavailable'], [501, undefined, 'unsupported'], [500, undefined, 'internal'], [undefined, undefined, 'internal']
 	])('status %s → %s', (status, dbCode, code) => {
 		expect(errorCode(status as number | undefined, dbCode)).toBe(code)
 	})
