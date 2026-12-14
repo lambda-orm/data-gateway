@@ -1,8 +1,8 @@
 # Pendientes de la Data Gateway
 
-Todo lo que sigue abierto, en un solo lugar (revisado el 2026-12-14, con `develop` en la gateway 9.7.0, el IDE 1.15.0,
-los clientes publicados y los proveedores JPA 0.2.2 en Maven Central). Lo hecho está en los CHANGELOG de cada paquete y
-en la wiki; los planes ya implementados se borraron de esta carpeta y quedan en el historial de git.
+Todo lo que sigue abierto, en un solo lugar (revisado el 2026-12-14, con `develop` en la gateway 9.7.0 y lo de R6 en
+PRs, el IDE 1.15.0, los clientes publicados y los proveedores JPA 0.2.2 en Maven Central). Lo hecho está en los
+CHANGELOG de cada paquete y en la wiki; los planes ya implementados se borraron de esta carpeta y quedan en el historial de git.
 
 El detalle de cada tema sigue en su documento:
 
@@ -23,6 +23,9 @@ El detalle de cada tema sigue en su documento:
 | R1 | El secret `NPM_TOKEN` | Falló en el release de 7.0.0 (E404 en `client-node`). Los releases de Changesets siguieron saliendo; confirmar que el token actual es Automation o granular con escritura sobre los dos paquetes |
 | R3 | Publicar los clientes desde un workflow | Hoy se publican a mano: crates.io (Rust), NuGet (C#), Maven Central (Java y JPA: bundle firmado subido al Central Portal), PyPI (Python). Falta un workflow por cliente al llegar su versión a `main`, con sus secrets (tokens, clave GPG) |
 | R5 | La licencia en los paquetes publicados | Elastic License 2.0 desde 2026-12-14: aparece en npm, crates.io, Docker Hub y Maven con la próxima versión de cada paquete |
+| R6 | Mergear los PRs de la gateway en Rust | `feature/lambdaorm-crates-io` (los crates de λORM desde crates.io, sin `.cargo/config.toml` ni checkout de lambdaorm-rust) y `feature/data-gateway-ci` (el job de `cargo` en `ci.yml`, la suite como requisito de la imagen, files, suscripciones, `mcpWebSocket`, SSE heredado de MCP, `context` del cliente). La segunda sale de la primera: mergear en ese orden. Confirmar en el PR que el job "Data gateway (Rust)" de `ci.yml` pasa en GitHub (en local pasa) |
+| R7 | Release de la gateway 9.8.0 | Lo de R6 está en `packages/data-gateway/CHANGELOG.md` como "Unreleased": rama `release/data-gateway-9.8.0`, versión en `Cargo.toml`. Será la primera imagen que el workflow construye sin el checkout de lambdaorm-rust y la primera que pasa por la suite en CI (ver cuánto tarda el job: compila la imagen y corre los 7 clientes) |
+| R8 | Los secrets que ya no se usan | Después de mergear R6: borrar `LAMBDAORM_RUST_SSH_KEY` en GitHub y la deploy key en lambdaorm-rust; `LAMBDAORM_RUST_TOKEN` tampoco se usa desde el hotfix #118 |
 
 ## 2. La gateway en Rust
 
@@ -30,12 +33,22 @@ El detalle, con sus archivos, en [DATA_GATEWAY.md](DATA_GATEWAY.md).
 
 | # | Qué | Notas |
 | --- | --- | --- |
-| G-T | Transportes | MCP con estado (`Mcp-Session-Id`); las suscripciones en memoria de cada réplica (sin valkey); streaming de las consultas con nombre por REST (`/queries/:name` sin NDJSON); escrituras en streaming; compresión |
+| G-T | Transportes | MCP con estado (`Mcp-Session-Id`); las suscripciones en memoria de cada réplica (sin valkey: una escritura en otra réplica no avisa); las sesiones del SSE heredado de MCP también en memoria de la réplica que abrió el stream; streaming de las consultas con nombre por REST (`/queries/:name` sin NDJSON); escrituras en streaming; compresión |
 | G-O | Observabilidad y límites | `/metrics` es un texto fijo; falta exportar spans por OTLP; `X-Forwarded-For` y `trustedProxies`; `rateLimit`; `server.maxConcurrent` (se lee pero no se usa); `server.maxStreams` |
 | G-A | Autenticación | `jwt` contra el Keycloak de la conformidad; `expiresAt` de las API keys (también C1 de `CLI_PLAN.md`); `/admin/roles` y `persist` (administración de usuarios y roles) |
 | G-M | Administración | `projects`, `project-elements`, `project-file`, `function-tests`, `files.zip`, `stages/{stage}/routing`, `history`; `build` sin target `rust`; el modelo no se rehace con una versión nueva del schema (`refreshModel`); `PUT` y borrado del workbench; escribir `data/` y `src/`; los derechos del creador de un workspace; un validador completo del schema; jobs con `job.output`, persistidos y auditados; `pull` pierde los valores por defecto |
 | G-R | Runtime | `state` guarda solo las sesiones (estado del IDE, workbench, historial, roles y aprobaciones en memoria; `state.mapping` y `state.refresh` no se leen); cluster con valkey; `queue` / `execute-queued` y `approvals` dan 501; outbox y caché se ignoran; vigilar los workspaces en disco; variables de entorno por schema |
+| G-S | Suscripciones y `context` (2026-12-14) | Una consulta suscripta se vuelve a correr cuando se escribe su entidad o la de sus includes, no la de una relación que solo usa en `filter`/`map` (Node lo deduce con `readEntities`); `GET /subscribe` admite una sola suscripción por stream. Las claves del `context` que elige el cliente se aplican en `execute`, el stream, los scripts, las consultas con nombre y los procedimientos, no en `plan`/`metadata`/`model` ni dentro de una transacción interactiva (`execute_in`, `script_in`) |
 | G-J | Transacciones interactivas (G1 de JPA) | Métricas de Prometheus, el 421 entre réplicas, el error "el source no tiene transacciones" en `begin`; G6 suscripciones; G7 idempotencia del commit |
+
+## 2b. La suite de conformidad
+
+| # | Qué | Notas |
+| --- | --- | --- |
+| Q1 | La suite depende de Node para crear las tablas | `conformance.sh data` corre `lambdaorm push` con la CLI de una imagen de Node (`CONFORMANCE_CLI_IMAGE=flaviorita/data-gateway-node:8.3.0` en `data-gateway-image.yml`): la imagen en Rust no tiene CLI. Hacerlo con `dgw push` o con el comando `push` de la gateway (management) |
+| Q2 | El default de la suite es la imagen de Node | `conformance.sh` y `docker-compose.yml` usan `flaviorita/data-gateway-node:8.3.0` si no se da `DATA_GATEWAY_IMAGE`; pasar a `flaviorita/data-gateway` |
+| Q3 | El CI de cada PR prueba la gateway de Node | El job `conformance` de `ci.yml` (`scripts/ci-local.sh clients` sin imagen) levanta `data-gateway-node` desde el fuente con `CONFORMANCE_SKIP=transactions,every-transport,error-category,insert-row`. Pasarlo a la gateway en Rust desde el fuente (`cargo run`, con caché), sin skips; es parte de archivar Node (C-node). Hoy la de Rust solo se prueba al publicar su imagen |
+| Q4 | El resultado de un `insert` difiere | Node responde `{ data: fila }`, Rust la fila sola (con su clave): la suite lo separó en el caso `insert-row`, que Node salta. Documentarlo en la wiki y en los clientes que lo lean |
 
 ## 3. `dgw` y la gateway de Node
 
@@ -112,7 +125,8 @@ se hace en el repo de Ilusor.
 | # | Qué | Notas |
 | --- | --- | --- |
 | W1 | El ejemplo de configuración | Quedó del refactor de la wiki hacia la Data Gateway |
-| W2 | Las respuestas 501 | Documentar qué responde 501 en la gateway en Rust (ver G-T, G-R) |
+| W2 | Las respuestas 501 | Documentar qué responde 501 en la gateway en Rust (ver G-T, G-R): ya no files, suscripciones, `mcpWebSocket` ni el SSE de MCP; sí `queue`, `approvals` |
+| W3 | Lo nuevo de la gateway en Rust (9.8.0) | Files (S3 y Azure), suscripciones, `mcpWebSocket`, `legacySse`, el `context` del cliente y que pasa la suite de conformidad: en las páginas de la gateway en Rust cuando salga R7 |
 
 ## 11. Limpieza
 
