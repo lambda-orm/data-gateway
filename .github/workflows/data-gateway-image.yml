@@ -3,16 +3,18 @@ name: Data gateway image
 # gateway on Node, now flaviorita/data-gateway-node) when a new version of packages/data-gateway reaches main: the
 # version is the one of its Cargo.toml (bumped with its CHANGELOG entry on a release/data-gateway-<version> branch). A
 # version already on Docker Hub is skipped, so merges that don't bump it publish nothing; a prerelease (9.1.0-rc.1)
-# doesn't move latest. The crates of λORM in Rust are not on crates.io yet: the image is built with
-# scripts/docker-build.sh on a checkout of lambdaorm-rust. The conformance suite doesn't gate it yet (what it doesn't
-# do: docs/pending/DATA_GATEWAY.md).
-# Secrets: DOCKERHUB_TOKEN (a Docker Hub access token, Read & Write, of the user in IMAGE); LAMBDAORM_RUST_SSH_KEY (the
-# private key of a read-only deploy key of lambda-orm/lambdaorm-rust, while it is private).
+# doesn't move latest. The image is built with scripts/docker-build.sh (the crates of λORM in Rust from crates.io).
+# Before pushing, it passes the conformance suite (packages/conformance) with the reference runner, the subscriptions
+# and every client; the tables of northwind are created with the lambdaorm CLI of the Node image
+# (CONFORMANCE_CLI_IMAGE): this one has no CLI.
+# Secrets: DOCKERHUB_TOKEN (a Docker Hub access token, Read & Write, of the user in IMAGE).
 on:
   push:
     branches: [main]
     paths:
       - packages/data-gateway/**
+      # the suite the image must pass: a fix of it publishes a version that it had stopped
+      - packages/conformance/**
       - .github/workflows/data-gateway-image.yml
   workflow_dispatch:
     inputs:
@@ -27,7 +29,7 @@ env:
   IMAGE: flaviorita/data-gateway
 jobs:
   image:
-    name: Build and push
+    name: Build, test and push
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -43,22 +45,35 @@ jobs:
           else
             echo "exists=false" >> "$GITHUB_OUTPUT"
           fi
-      - uses: actions/checkout@v7
-        if: steps.version.outputs.exists == 'false'
-        with:
-          repository: lambda-orm/lambdaorm-rust
-          ref: main
-          ssh-key: ${{ secrets.LAMBDAORM_RUST_SSH_KEY }}
-          path: lambdaorm-rust
       - name: Docker build
         if: steps.version.outputs.exists == 'false'
-        env:
-          LAMBDAORM_RUST: ${{ github.workspace }}/lambdaorm-rust
         run: |
           packages/data-gateway/scripts/docker-build.sh $IMAGE:${{ steps.version.outputs.version }}
           if [ "${{ steps.version.outputs.latest }}" = "true" ]; then
             docker tag $IMAGE:${{ steps.version.outputs.version }} $IMAGE:latest
           fi
+      # the clients of the suite: Node (pnpm), Go, Rust, C#, Java (Maven), Python
+      - uses: pnpm/action-setup@v6
+        if: steps.version.outputs.exists == 'false'
+      - uses: actions/setup-node@v6
+        if: steps.version.outputs.exists == 'false'
+        with:
+          node-version: 24.16.0
+          cache: pnpm
+      - name: Install dependencies
+        if: steps.version.outputs.exists == 'false'
+        run: pnpm install --frozen-lockfile && pnpm run build
+      - uses: actions/cache@v4
+        if: steps.version.outputs.exists == 'false'
+        with:
+          path: ~/.m2/repository
+          key: maven-${{ runner.os }}-${{ hashFiles('packages/client-java/pom.xml') }}
+          restore-keys: maven-${{ runner.os }}-
+      - name: Test the image (conformance suite)
+        if: steps.version.outputs.exists == 'false'
+        env:
+          CONFORMANCE_CLI_IMAGE: flaviorita/data-gateway-node:8.3.0
+        run: scripts/ci-local.sh clients $IMAGE:${{ steps.version.outputs.version }}
       - uses: docker/login-action@v3
         if: steps.version.outputs.exists == 'false'
         with:

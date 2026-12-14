@@ -6,18 +6,17 @@ the Node gateway does and this one doesn't yet, by priority.
 
 ## Build and release
 
-- **The crates of λORM in Rust are not on crates.io**: `.cargo/config.toml` patches them to `../lambdaorm-rust`, and
-  `data-gateway-image.yml` checks it out with the deploy key `LAMBDAORM_RUST_SSH_KEY`. Publish `h3lp`, `typ3s`, `expr3`,
-  `lambdaorm-base`, `lambdaorm` and remove the patch and that checkout.
-- Then: a `package.json` (private, scripts with cargo, as `client-rust`) so `pnpm -r` builds, lints and tests it (not
-  added now: CI has no checkout of lambdaorm-rust, and it would change `pnpm-lock.yaml`), and running
-  `packages/conformance` against its image (`scripts/ci-local.sh clients <image>`) in `data-gateway-image.yml` before
-  pushing it, as `data-gateway-node-image.yml` does.
+- ~~The crates of λORM in Rust on crates.io~~: done (2026-12-14), no `.cargo/config.toml` nor checkout of lambdaorm-rust.
+- ~~CI~~: done. `ci.yml` has a job with cargo (fmt, clippy, test; no `package.json`: the package is not in the pnpm
+  workspace).
+- ~~The conformance suite before pushing the image~~: done (2026-12-14). `data-gateway-image.yml` runs
+  `scripts/ci-local.sh clients <image>` (the tables with `CONFORMANCE_CLI_IMAGE=flaviorita/data-gateway-node:8.3.0`):
+  the reference runner (341 on the five transports), the subscriptions and every client.
 
 ## Transports
 
-- `mcpWebSocket` (warned, not started); the legacy SSE of MCP; stateful MCP (`Mcp-Session-Id`).
-- `subscribe` (REST SSE and `subscribe.*` over WebSocket): 501.
+- ~~`mcpWebSocket`; the legacy SSE of MCP~~: done (2026-12-14). Stateful MCP (`Mcp-Session-Id`): not yet.
+- ~~`subscribe` (REST SSE and `subscribe.*` over WebSocket)~~: done (2026-12-14), in memory per replica (no valkey).
 - `/metrics` (Prometheus) and the traces (OTLP): `/metrics` answers an empty text. The context of a trace is already
   continued (9.6, G9): a `traceparent` (HTTP header, or `params._meta` of a JSON-RPC/MCP message) or a new trace, the
   `traceresponse` of each HTTP answer and `trace=<id>` in the log lines of the request; its spans are not exported yet.
@@ -52,6 +51,7 @@ the Node gateway does and this one doesn't yet, by priority.
 - `state`: only the sessions are in it (`Sessions`, `SessionConnections`); the UI state, the workbench, the history,
   the roles and the approvals are still in memory, and `state.mapping` / `state.refresh` are not read. `cluster` /
   valkey: not done (the replicas share the sessions through the database of the state).
-- `queue` (`execute-queued`), `outbox`, `approvals`, `files` (blobs), `cache`: 501 or ignored with a warning.
+- `queue` (`execute-queued`), `outbox`, `approvals`, `cache`: 501 or ignored with a warning. ~~`files`~~: done
+  (2026-12-14), URLs signed for S3 (SigV4) and Azure Blob (SAS).
 - Watching the workspaces (reload when `lambdaORM.yaml` changes on disk): only a write through `/admin` reloads.
 - The variables of each schema in its own environment (one process: they share it).

@@ -4,8 +4,9 @@ Una sección por herramienta, con todos sus datos de conexión juntos.
 
 **Es un lab local:** Postgres 17 con los datos de TPC-H, y las dos gateways (la de Node y `data-gateway`) y el IDE
 desde el código de este repositorio.
-Todo escucha solo en `127.0.0.1`. Las contraseñas de acá son fijas y públicas. La gateway no pide credenciales
-(`authentication: { adapter: none }`).
+Todo escucha solo en `127.0.0.1`. Las contraseñas y las keys de acá son fijas y públicas. **Todos los transportes de
+la gateway piden credenciales** (REST, MCP, WebSocket y management) y cada usuario llega solo a lo que le dan sus
+roles: ver [Usuarios](#usuarios).
 
 Todos los comandos se corren desde `lab/tpch`. La primera vez, o si cambió el lockfile, `pnpm install` en la raíz del
 repositorio. Cargar las bases (una vez) está en [README.md](README.md#correrlo).
@@ -18,7 +19,7 @@ repositorio. Cargar las bases (una vez) está en [README.md](README.md#correrlo)
 | Ver qué está corriendo | `docker compose -p lambdaorm-tpch ps` |
 | Ver los logs de la gateway | `docker logs -f lambdaorm-tpch-data-gateway-node-1` (Rust: `…-data-gateway-1`) |
 | Reiniciar la gateway (después de cambiar `src/` o `data-gateway.config.yaml`) | `docker compose -p lambdaorm-tpch restart data-gateway-node` |
-| Reiniciar la gateway Rust (recompila lo que cambió en `packages/data-gateway` o `lambdaorm-rust`) | `docker compose -p lambdaorm-tpch restart data-gateway` |
+| Reiniciar la gateway Rust (recompila lo que cambió en `packages/data-gateway`) | `docker compose -p lambdaorm-tpch restart data-gateway` |
 | Reiniciar el IDE (después de cambiar `packages/ui` o `packages/ide`) | `docker compose -p lambdaorm-tpch restart data-gateway-ide` |
 | Bajar las gateways y el IDE (Postgres y la observabilidad siguen) | `npm run ide:stop` |
 | Bajar todo (los datos, las métricas, las trazas y los logs quedan) | `npm run down` |
@@ -27,9 +28,11 @@ repositorio. Cargar las bases (una vez) está en [README.md](README.md#correrlo)
 - **Cuándo está lista la gateway:** cuando sus logs dicen `edge ready` y http://127.0.0.1:19890/schemas muestra
   `tpch` en `ready`.
 - **Cuándo está lista la gateway Rust:** cuando sus logs dicen `management listening`. La primera vez compila
-  (unos minutos); la compilación queda en los volúmenes `cargo` y `rust-target`. Necesita el repositorio
-  `lambdaorm-rust` al lado de este (`../lambdaorm-rust`), de donde toma las crates de λORM.
-- **El IDE:** tarda alrededor de un minuto más, porque compila `packages/ui` y `packages/ide` al arrancar.
+  (unos minutos); la compilación queda en los volúmenes `cargo` y `rust-target`. Las crates de λORM vienen de
+  crates.io.
+- **El IDE:** arranca recién cuando las dos gateways responden en `/health` (en `compose.yaml` depende de ellas);
+  la primera vez espera a que compile la gateway Rust. Después tarda alrededor de un minuto más, porque compila
+  `packages/ui` y `packages/ide`. `npm run ide` queda esperando mientras tanto.
 - **Cambiar de base:** para pasar a otra con `TPCH_SF`, hay que volver a correr `TPCH_SF=… npm run ide`; recrea la
   gateway.
 - **Las medidas:** no correr `npm run stress` mientras se usa la gateway. Las medidas comparan corridas con la máquina
@@ -50,15 +53,11 @@ Dos conexiones, una por gateway, sobre la misma base:
 | **Name** | `tpch-lab (node)` | `tpch-lab (rust)` |
 | **Protocol** | `REST · http` | `REST · http` |
 | **Management address** | `127.0.0.1:19892` | `127.0.0.1:19896` |
-| **Authentication** | `Basic`: usuario `lab`, password `tpch-lab` | `Basic`: usuario `lab`, password `tpch-lab` |
+| **Authentication** | `API key` (header `X-Api-Key`, la key de un usuario) o `Basic` (usuario y password) | lo mismo |
 
-Pasos, para cada una: abrir la dirección → **New connection** → completar los campos de la tabla → **Test** →
-**Connect**. **Management address** va sin `http://`.
+Pasos, para cada una: abrir la dirección → **New connection** → completar los campos de la tabla con un usuario de
+[Usuarios](#usuarios) (para todo, `lab`) → **Test** → **Connect**. **Management address** va sin `http://`.
 
-- **El usuario `lab`** (`authorization.users` de `data-gateway.config.yaml`) tiene todo: el rol de Administración
-  `admin` (todas las acciones de la gateway: usuarios, seguridad, sesiones, schemas…) y `tpch.default` (el schema
-  entero, todos sus stages y acciones). Solo `management` pide usuario; http, MCP y WebSocket siguen sin
-  autenticación.
 - **La gateway Rust en el IDE:** consultas, modelo, schema y su edición andan igual. Los comandos (push, migrate…), los
   proyectos, el workbench guardado y la administración de usuarios y roles todavía no: esos paneles muestran el `501`
   de la gateway
@@ -81,9 +80,39 @@ Pasos, para cada una: abrir la dirección → **New connection** → completar l
 | **Management** (solo para el IDE) | `127.0.0.1:19892` |
 | **Métricas** | http://127.0.0.1:19890/metrics |
 | **Schema** | `tpch` (`workspace/tpch/lambdaORM.yaml`) |
-| **Autenticación** | ninguna |
+| **Autenticación** | en todos los transportes, cualquiera de los tres métodos: `X-Api-Key: <key>`, `Authorization: Bearer <key>` (en el WebSocket, también en el subprotocolo) o Basic (`<usuario>:<password>`) |
+| **Sin credenciales** | solo `/health` y `/metrics` (Prometheus); el resto responde `401` |
 | **Streams a la vez** | `server.maxStreams: 5` (la mitad del pool de 10); el sexto recibe `429` con `Retry-After` |
 | **Configuración** | `data-gateway.config.yaml` |
+
+### Usuarios
+
+Los mismos en las dos gateways (`authorization.users` de `data-gateway.config.yaml`), uno por rol de las vistas del
+schema. Cada uno tiene una key (API key o Bearer) y un password (Basic):
+
+| Usuario | Key | Password | Rol | Vista | Qué puede |
+| --- | --- | --- | --- | --- | --- |
+| `lab` | `tpch-lab-key` | `tpch-lab` | `admin`, `tpch.default` | `default` | Todo: el schema entero (todos sus stages y acciones) y la administración de la gateway (usuarios, seguridad, sesiones, schemas…) |
+| `owner` | `tpch-owner-key` | `tpch-owner` | `tpch.default.owner` | `default` (las 8 entidades) | Lee y escribe todo, todos los stages y todas las acciones del schema (modelo, push, scripts…); no la administración de la gateway |
+| `reader` | `tpch-reader-key` | `tpch-reader` | `tpch.default.reader` | `default` (las 8 entidades) | Solo lee, en el stage `default` |
+| `products-owner` | `tpch-products-owner-key` | `tpch-products-owner` | `tpch.products.owner` | `products` (solo `Parts`) | Lee y escribe `Parts`, en todos los stages, y corre scripts |
+| `products-reader` | `tpch-products-reader-key` | `tpch-products-reader` | `tpch.products.reader` | `products` (solo `Parts`) | Solo lee `Parts`, en el stage `default` |
+
+- **Las vistas** están en `workspace/tpch/lambdaORM.yaml` (`infrastructure.views`): `default` con todas las entidades
+  y `products` solo con `Parts`, cada una con sus roles `owner` (lee y escribe) y `reader` (solo lee). Los stages y
+  las acciones de cada rol, en `orm.schemas[tpch].authorization.roles` de `data-gateway.config.yaml`
+  (`default.owner` es implícito: todo).
+- **Lo que responde fuera de lo habilitado:** sin credenciales o con una key mala, `401`; `products-owner` pidiendo
+  `Orders`, `403 ViewError` (`the entity Orders is not in the view products.owner`); un `reader` que escribe, `403`
+  (error de autorización).
+
+Las tres formas de autenticarse, con el mismo usuario:
+
+```bash
+curl -s http://127.0.0.1:19890/tpch/execute -H 'X-Api-Key: tpch-reader-key' -H 'Content-Type: application/json' -d '{"query":"Regions.map(p => p.name)"}'
+curl -s http://127.0.0.1:19890/tpch/execute -H 'Authorization: Bearer tpch-reader-key' -H 'Content-Type: application/json' -d '{"query":"Regions.map(p => p.name)"}'
+curl -s -u reader:tpch-reader http://127.0.0.1:19890/tpch/execute -H 'Content-Type: application/json' -d '{"query":"Regions.map(p => p.name)"}'
+```
 
 ### La gateway Rust
 
@@ -123,14 +152,14 @@ Las 8 tablas de TPC-H, con las entidades en camelCase y las relaciones en los do
 Un pedido con su cliente y sus líneas:
 
 ```bash
-curl -s http://127.0.0.1:19890/tpch/execute -H 'Content-Type: application/json' \
+curl -s http://127.0.0.1:19890/tpch/execute -H 'X-Api-Key: tpch-reader-key' -H 'Content-Type: application/json' \
   -d '{"query":"Orders.filter(p => p.orderKey == 1).include(p => [p.customer.map(p => p.name), p.lineItems.map(p => [p.lineNumber, p.quantity, p.extendedPrice])])"}'
 ```
 
 Una agregación:
 
 ```bash
-curl -s http://127.0.0.1:19890/tpch/execute -H 'Content-Type: application/json' \
+curl -s http://127.0.0.1:19890/tpch/execute -H 'X-Api-Key: tpch-reader-key' -H 'Content-Type: application/json' \
   -d '{"query":"Orders.map(p => { status: p.orderStatus, orders: count(p.orderKey), total: sum(p.totalPrice) })"}'
 ```
 
@@ -139,14 +168,14 @@ Una lectura grande en streaming (NDJSON, comprimida): 100 000 pedidos con sus l�
 
 ```bash
 curl -s --compressed http://127.0.0.1:19890/tpch/execute -H 'Accept: application/x-ndjson' \
-  -H 'Content-Type: application/json' \
+  -H 'X-Api-Key: tpch-reader-key' -H 'Content-Type: application/json' \
   -d '{"query":"Orders.include(p => p.lineItems).page(1, 100000)"}' | wc -l
 ```
 
 MCP en Claude Code:
 
 ```bash
-claude mcp add --transport http tpch http://127.0.0.1:19891/tpch/mcp
+claude mcp add --transport http tpch http://127.0.0.1:19891/tpch/mcp --header "X-Api-Key: tpch-reader-key"
 ```
 
 ---
@@ -255,6 +284,28 @@ Las medidas usan λORM directamente, no la gateway: para medir, `npm run ide:sto
 
 ---
 
+## JPA contra Hibernate (T4)
+
+En `jpa/`: el proveedor de JPA de la Data Gateway contra Hibernate sobre las mismas bases
+([README.md](README.md#jpa-contra-hibernate-t4)). `jpa/run.sh` levanta **su propia gateway** (la de Rust, un
+contenedor suelto, no de compose) sobre una copia de `workspace/tpch`, corre las medidas y la borra al terminar: no
+queda nada arriba.
+
+| Dato | Valor |
+| --- | --- |
+| **Necesita** | Postgres arriba (`npm run up`) y el proveedor instalado (`npm test` en `packages/client-java`) |
+| **Correrlo** | `TPCH_SF=1 DATA_GATEWAY_IMAGE=flaviorita/data-gateway:latest jpa/run.sh --runs 5` |
+| **Detenerlo** | termina solo; si se cortó a mitad, `docker rm -f tpch-jpa-lab-gateway` |
+| **Contenedor** | `tpch-jpa-lab-gateway` (red del host) |
+| **API REST** | http://127.0.0.1:19994/tpch/execute |
+| **Usuario** | `jpa` (`tpch.default`: lee y escribe todo), key `tpch-jpa-key` en `X-Api-Key` o `Authorization: Bearer`; el proveedor la manda (`lambdaorm.gateway.apiKey`) |
+| **WebSocket** | ws://127.0.0.1:19997/tpch (`--transport ws`) |
+| **Configuración** | `jpa/data-gateway.config.yaml` (scripts habilitados: el commit de JPA es un script) |
+| **Hibernate** | JDBC directo a `127.0.0.1:55440`, usuario `tpch` / `tpch-lab-postgres` |
+| **Resultados** | `jpa/results/RESULT_<hora>.md` |
+
+---
+
 ## Docker
 
 | Contenedor | Qué es | Puerto |
@@ -269,6 +320,7 @@ Las medidas usan λORM directamente, no la gateway: para medir, `npm run ide:sto
 | `lambdaorm-tpch-otel-collector-1` | El colector OTLP: trazas a Tempo, logs a Loki | 19418, 19417 |
 | `lambdaorm-tpch-tempo-1` | Las trazas | 19420 |
 | `lambdaorm-tpch-loki-1` | Los logs | 19410 |
+| `tpch-jpa-lab-gateway` | Solo mientras corre `jpa/run.sh` (T4): su gateway Rust | 19994 REST, 19997 WebSocket |
 
 Todos menos Postgres están en la red del host (`network_mode: host`), así que `127.0.0.1` es el de esta máquina.
 Postgres publica su puerto en `127.0.0.1:55440`. Un servicio solo:
@@ -280,8 +332,9 @@ Postgres publica su puerto en `127.0.0.1:55440`. Un servicio solo:
 | Síntoma | Qué revisar |
 | --- | --- |
 | La gateway no arranca | `docker logs lambdaorm-tpch-data-gateway-node-1` (Rust: `…-data-gateway-1`): un `invalid configuration` o un `SchemaError` dice qué línea del YAML. ¿Está `healthy` Postgres? |
-| `tpch` en `error`, `database "tpch_sfN" does not exist` | Esa base no está cargada: `npm run setup:tpch -- --sf N` ([README.md](README.md#correrlo)) |
+| `tpch` en `error`, `database "tpch_sfN" does not exist`, o en el IDE `ConnectionError: PostgreSQL tpch: … db error` | Esa base no está cargada: `npm run setup:tpch -- --sf N` ([README.md](README.md#correrlo)) |
 | `address already in use` al levantar un contenedor | Otro proceso tomó ese puerto por un momento (como puerto efímero de un cliente): esperar unos segundos y volver a correr `npm run ide` |
 | `429 TooManyRequestsError` en una lectura | Ya hay 5 streams abiertos (`server.maxStreams`): esperar o subirlo en `data-gateway.config.yaml` (por debajo del `max` del pool) |
-| El IDE no carga | Está compilando (1 minuto): `docker logs -f lambdaorm-tpch-data-gateway-ide-1` |
+| El IDE no carga | Espera a las gateways (`docker compose -p lambdaorm-tpch ps`: ¿`healthy`?) o está compilando (1 minuto): `docker logs -f lambdaorm-tpch-data-gateway-ide-1` |
+| En el IDE, `the IDE can't reach http://127.0.0.1:19896: ECONNREFUSED` | La gateway Rust no escucha todavía (compila) o se cayó: `docker logs lambdaorm-tpch-data-gateway-1` |
 | El dashboard está vacío | Todavía no se usó la gateway, o el rango de tiempo es otro (arriba a la derecha) |

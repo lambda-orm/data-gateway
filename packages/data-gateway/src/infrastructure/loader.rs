@@ -187,7 +187,45 @@ pub fn settings_of(config: &Config, schema: &SchemaDescriptor) -> SchemaSettings
             .as_ref()
             .and_then(|m| m.tools.clone())
             .unwrap_or_else(|| config.mcp.tools.clone()),
+        context_keys: o
+            .authorization
+            .as_ref()
+            .map(|a| context_keys(&schema.path, &a.context))
+            .unwrap_or_default(),
+        files: std::sync::Arc::new(match &o.files {
+            Some(own) => crate::domain::files::read_files(Some(own), "files", &mut Vec::new()),
+            None => config.files.clone(),
+        }),
     }
+}
+
+/// The keys of the context its clients choose: `{ query, ttl }`, ttl in seconds (a number) or a duration (`60s`)
+fn context_keys(
+    path: &str,
+    keys: &BTreeMap<String, serde_json::Value>,
+) -> BTreeMap<String, crate::application::schemas::ContextKey> {
+    keys.iter()
+        .filter_map(|(key, value)| {
+            let Some(query) = value.get("query").and_then(serde_json::Value::as_str) else {
+                super::log::warn(&format!(
+                    "orm.schemas[{path}].authorization.context.{key} has no query: ignored"
+                ));
+                return None;
+            };
+            let ttl_secs = match value.get("ttl") {
+                None | Some(serde_json::Value::Null) => 0,
+                Some(serde_json::Value::Number(n)) => n.as_u64().unwrap_or(0),
+                Some(other) => crate::domain::config::parse_duration(other).map_or(0, |ms| ms / 1000),
+            };
+            Some((
+                key.clone(),
+                crate::application::schemas::ContextKey {
+                    query: query.to_owned(),
+                    ttl_secs,
+                },
+            ))
+        })
+        .collect()
 }
 
 /// The variables of a .env: `NAME=value`, `export NAME=value`, values in quotes

@@ -15,6 +15,8 @@ and what the TCK doesn't see: Spring's integration, the translation of errors, t
 
 ## Run it
 
+How to start and stop it, and every access (the gateway, its user and key, Postgres), is in [DEPLOY.md](DEPLOY.md).
+
 ```bash
 lab/spring-jpa/run.sh                                         # gateway (auto), gateway-script, gateway-interactive, hibernate, report
 DATA_GATEWAY_IMAGE=flaviorita/data-gateway:<tag> lab/spring-jpa/run.sh gateway report

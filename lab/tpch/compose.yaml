@@ -33,6 +33,11 @@ services:
       - checkpoint_timeout=30min
       - -c
       - max_parallel_maintenance_workers=4
+      # the statements of each read and their time (perf/includes.ts: pg_stat_statements_reset() before each case)
+      - -c
+      - shared_preload_libraries=pg_stat_statements
+      - -c
+      - pg_stat_statements.max=10000
     ports: ["127.0.0.1:55440:5432"]
     shm_size: 2g
     cpus: 8
@@ -60,16 +65,21 @@ services:
       DATA_GATEWAY_MANAGEMENT_PORT: 19892
       DATA_GATEWAY_WEBSOCKET_PORT: 19893
     depends_on: { postgres: { condition: service_healthy } }
+    # the image has no curl: the /health of management with node's fetch
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:19892/health').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+      interval: 10s
+      start_period: 5m
+      start_interval: 2s
   # the same gateway on λORM in Rust (packages/data-gateway), from its source too, on the same configuration with
-  # its own ports. Its crates come from a checkout of lambdaorm-rust next to this repository (../lambdaorm-rust): its
-  # .cargo/config.toml takes them from there. The first start compiles (some minutes); the build stays in the volumes.
+  # its own ports (the crates of λORM from crates.io). The first start compiles (some minutes); the build stays in the
+  # volumes.
   data-gateway:
     profiles: [ide]
     image: rust:1.99-bookworm
     network_mode: host
     volumes:
       - "../..:/repo:ro"
-      - "../../../lambdaorm-rust:/lambdaorm-rust:ro"
       - cargo:/usr/local/cargo/registry
       - rust-target:/target
       # its own state (the sessions of management): /repo is read only, and the state.sqlite of the workspace is the
@@ -86,6 +96,12 @@ services:
       DATA_GATEWAY_MANAGEMENT_PORT: 19896
       DATA_GATEWAY_WEBSOCKET_PORT: 19897
     depends_on: { postgres: { condition: service_healthy } }
+    # healthy once it has compiled and listens: the first start compiles for minutes, hence the long start_period
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://127.0.0.1:19896/health"]
+      interval: 10s
+      start_period: 20m
+      start_interval: 5s
   # the IDE: ui and the app built from their source when it starts, then its server on 18398, the proxy to the
   # management of both gateways (a connection to each)
   data-gateway-ide:
@@ -101,6 +117,11 @@ services:
       PORT: "18398"
       HOST: 127.0.0.1
       DATA_GATEWAY_IDE_TARGETS: http://127.0.0.1:19892,http://127.0.0.1:19896
+    # it starts once both gateways answer, so that its connections don't fail with ECONNREFUSED while data-gateway
+    # compiles
+    depends_on:
+      data-gateway-node: { condition: service_healthy }
+      data-gateway: { condition: service_healthy }
   # ─── profile ide, observability (observability/): on the network of the host, on 127.0.0.1 ───
   prometheus:
     profiles: [ide]

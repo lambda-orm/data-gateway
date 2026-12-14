@@ -107,7 +107,28 @@ domain:
         - { name: supplier, from: suppKey, entity: Suppliers, to: suppKey, target: lineItems }
 infrastructure:
   views:
+    # everything: the owner reads and writes every entity, the reader only reads them
     - name: default
+      entities:
+        - { name: "*" }
+      roles:
+        - name: owner
+          entities:
+            - { name: "*", read: true, write: true }
+        - name: reader
+          entities:
+            - { name: "*", read: true }
+    # only the products (Parts): the owner reads and writes them, the reader only reads them
+    - name: products
+      entities:
+        - { name: Parts }
+      roles:
+        - name: owner
+          entities:
+            - { name: Parts, read: true, write: true }
+        - name: reader
+          entities:
+            - { name: Parts, read: true }
   mappings:
     - name: tpch
       entities:

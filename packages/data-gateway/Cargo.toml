@@ -1,6 +1,6 @@
 [package]
 name = "lambdaorm-data-gateway"
-version = "9.7.0"
+version = "9.8.0"
 description = "The λORM Data Gateway on the Rust port of λORM: the same transports (REST, WebSocket, MCP, management) as @lambdaorm/data-gateway-node"
 license = "Elastic-2.0"
 edition = "2024"
@@ -14,14 +14,13 @@ name = "data-gateway"
 path = "src/main.rs"
 
 [dependencies]
-# λORM in Rust (github.com/lambda-orm/lambdaorm-rust); .cargo/config.toml patches them to a local checkout until they
-# are on crates.io
-lambdaorm = "0.1.0"
-lambdaorm-base = "0.1.0"
-expr3 = "0.1.0"
-h3lp = "0.1.0"
+# λORM in Rust (github.com/lambda-orm/lambdaorm-rust), from crates.io
+lambdaorm = "0.1.3"
+lambdaorm-base = "0.1.3"
+expr3 = "0.1.3"
+h3lp = "0.1.3"
 # the code of `lambdaorm build` (NodeLanguage), for build and build.zip
-lambdaorm-cli = "0.1.0"
+lambdaorm-cli = "0.1.3"
 
 axum = { version = "0.8", features = ["ws"] }
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "signal", "sync", "time", "fs"] }

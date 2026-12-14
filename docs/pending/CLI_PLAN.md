@@ -43,8 +43,8 @@ como con core.
 
 - **El YAML conservando su formato**: resuelto en C2 (`application/yaml_merge.rs`, sobre las posiciones de
   `saphyr-parser`); C3 (`pull`/`introspect`) lo usa igual.
-- **Los labs y la conformidad** corren hoy contra la imagen de Node; probar `dgw` contra la de Rust necesita la checkout
-  de lambdaorm-rust en CI hasta que sus crates estén en crates.io.
+- **Los labs y la conformidad** corren hoy contra la imagen de Node; probar `dgw` contra la de Rust ya no necesita
+  la checkout de lambdaorm-rust (sus crates están en crates.io desde 2026-12-14).
 
 ## 3. Decisiones
 

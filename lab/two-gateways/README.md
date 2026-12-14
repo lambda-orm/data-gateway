@@ -17,11 +17,13 @@ Every port is a variable of [`.env`](.env). Both gateways read the same
 not defined is not exposed, in both implementations. Each port is published on 127.0.0.1 with the same number, and the
 IDE reaches every port of both gateways by service name (`DATA_GATEWAY_IDE_TARGETS`).
 
+How to start and stop it, and every access (addresses, users, keys, Postgres), is in [DEPLOY.md](DEPLOY.md).
+
 ## Start
 
 ```bash
 docker compose up -d
-# to try a change of data-gateway, its image from the source (needs a checkout of lambdaorm-rust next to this repo)
+# to try a change of data-gateway, its image from the source
 ../../packages/data-gateway/scripts/docker-build.sh flaviorita/data-gateway:dev
 DATA_GATEWAY_IMAGE=flaviorita/data-gateway:dev docker compose up -d
 ```

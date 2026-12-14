@@ -11,14 +11,16 @@ or `flaviorita/data-gateway-node`.
 
 | Transport | Routes |
 | --- | --- |
-| `http` | `{basePath}/schemas`, `/transports`, `/openapi.json`, `/doc`; per schema (`{basePath}/{schema}`): `version`, `health`, `ping`, `whoami`, `typings`, `execute` (JSON with ETag, or NDJSON with `Accept: application/x-ndjson`), `plan`, `metadata`, `model`, `parameters`, `constraints`, `queries`, `queries/{name}`, `script`, `schema`, `schema/version`, `domain`, `entities`, `search`, `describe`, `sources`, `enums`, `mappings`, `stages`, `views`, `stages/{stage}/exists|export|import` |
-| `webSocket` | JSON-RPC 2.0 at `{basePath}/{schema}` (the methods of the Node gateway, `query.stream` with `query.rows` and `query.cancel`); the root answers `general.*` and `gateway.schemas`; `schema.statusChanged` and `workspace.changed` notifications; the credential also in the subprotocols (`lambdaorm`, `lambdaorm.headers.<base64url>`) |
-| `mcpHttp` | MCP Streamable HTTP, stateless, at `{basePath}/{schema}/mcp`: the tools, resources and prompts of the Node gateway |
+| `http` | `{basePath}/schemas`, `/transports`, `/openapi.json`, `/doc`; per schema (`{basePath}/{schema}`): `version`, `health`, `ping`, `whoami`, `typings`, `execute` (JSON with ETag, or NDJSON with `Accept: application/x-ndjson`), `plan`, `metadata`, `model`, `parameters`, `constraints`, `queries`, `queries/{name}`, `script`, `schema`, `schema/version`, `domain`, `entities`, `search`, `describe`, `sources`, `enums`, `mappings`, `stages`, `views`, `stages/{stage}/exists|export|import`, `files` (`files/{entity}/{property}/upload|url`: URLs signed for S3 or Azure Blob), `subscribe` (Server-Sent Events) |
+| `webSocket` | JSON-RPC 2.0 at `{basePath}/{schema}` (the methods of the Node gateway, `query.stream` with `query.rows` and `query.cancel`, `subscribe.entity`, `subscribe.query` and `unsubscribe` with `data.changed` and `query.changed`); the root answers `general.*` and `gateway.schemas`; `schema.statusChanged` and `workspace.changed` notifications; the credential also in the subprotocols (`lambdaorm`, `lambdaorm.headers.<base64url>`) |
+| `mcpHttp` | MCP Streamable HTTP, stateless, at `{basePath}/{schema}/mcp`: the tools, resources and prompts of the Node gateway; with `legacySse`, also the HTTP+SSE of MCP (`{schema}/sse`, `{schema}/messages`) |
+| `mcpWebSocket` | the same JSON-RPC messages of MCP on a WebSocket at `{basePath}/{schema}/mcp` |
 | `management` | the routes of `http` behind a session (`POST /sessions` with the credential, then `X-Data-Gateway-Session`), `/sessions/…`, `/admin` (what the IDE needs: `me`, `workspaces`, the `lambdaORM.yaml` read, validated and written with `If-Match`, files of `data/` and `src/`, variables, the connections of the sources tested, expressions, the state of the UI), `/observability` and the WebSocket `/events` |
 
 Authentication `none` and `local` (API key in a header, Bearer, Basic with plain passwords, `methods`); the authorization
-of `authorization.roles`/`users` and `orm.schemas[].authorization.roles` with the views and roles of λORM, as the Node
-gateway does it. What it does not do yet is in [docs/pending/DATA_GATEWAY.md](../../docs/pending/DATA_GATEWAY.md):
+of `authorization.roles`/`users` and `orm.schemas[].authorization.roles` with the views and roles of λORM, and the keys
+of the context a client chooses (`orm.schemas[].authorization.context`), as the Node gateway does it. It passes the
+conformance suite (`packages/conformance`) on its five transports. What it does not do yet is in [docs/pending/DATA_GATEWAY.md](../../docs/pending/DATA_GATEWAY.md):
 the sections of the configuration it doesn't support are warned about when it starts.
 
 ## Differences with the Node gateway
@@ -29,9 +31,9 @@ the sections of the configuration it doesn't support are warned about when it st
 
 ## Develop
 
-The crates of λORM in Rust are not on crates.io yet: [`.cargo/config.toml`](.cargo/config.toml) takes them from a
-checkout of `lambdaorm-rust` next to this repository (`../lambdaorm-rust` from its root). Remove that patch once they are
-published.
+The crates of λORM in Rust (`lambdaorm`, `lambdaorm-base`, `expr3`, `h3lp`, `lambdaorm-cli`) come from crates.io. To try
+a change of lambdaorm-rust before it is published, patch them to a checkout in `.cargo/config.toml`
+(`[patch.crates-io]`, not committed).
 
 ```bash
 cargo build

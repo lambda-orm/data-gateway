@@ -167,9 +167,9 @@ func (c testCase) steps() []step {
 	return []step{c.step}
 }
 
-var ref = regexp.MustCompile(`^\$(\d+)$`)
+var ref = regexp.MustCompile(`^\$(\d+)((?:\.[A-Za-z_][A-Za-z0-9_]*)*)$`)
 
-// resolve: "$0", "$1"… is the result of that step; "$transport" the name of the transport
+// resolve: "$0", "$1"… is the result of that step ("$0.id" a field of it); "$transport" the name of the transport
 func resolve(value any, results []any, transport string) any {
 	switch v := value.(type) {
 	case string:
@@ -179,10 +179,15 @@ func resolve(value any, results []any, transport string) any {
 		if m := ref.FindStringSubmatch(v); m != nil {
 			var i int
 			fmt.Sscan(m[1], &i)
-			if i < len(results) {
-				return results[i]
+			if i >= len(results) {
+				return nil
 			}
-			return nil
+			out := results[i]
+			for _, key := range strings.Split(m[2], ".")[1:] {
+				object, _ := out.(map[string]any)
+				out = object[key]
+			}
+			return out
 		}
 		return strings.ReplaceAll(v, "$transport", transport)
 	case []any:

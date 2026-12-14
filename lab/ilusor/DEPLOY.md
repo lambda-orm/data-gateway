@@ -10,6 +10,9 @@ del `.env` de Ilusor Cloud (`~/ilusor/dev/cloud/.env`, o `ILUSOR_CLOUD_ENV`) y n
 Todos los comandos se corren desde `lab/ilusor`. La primera vez, o si cambió el lockfile: `pnpm install` en la raíz del
 repositorio. Para levantar el lab: `npm start`. Para bajarlo: `npm stop`. El detalle está en [README.md](README.md).
 
+En `tests-lab/` hay otro lab, independiente de este: el de las pruebas de λORM, con sus propias bases (no las de Ilusor
+Cloud). Sus accesos están al final: [El lab de pruebas (ilusor-cloud)](#el-lab-de-pruebas-ilusor-cloud).
+
 | Para | Comando |
 | --- | --- |
 | Levantar todo (gateway, IDE, observabilidad) | `npm start` |
@@ -63,19 +66,26 @@ Pasos: abrir la dirección → **New connection** → completar los campos de la
 
 | Usuario | Qué puede | Key |
 | --- | --- | --- |
-| `owner` | Todo: todas las vistas (`default.owner` es el schema entero) y la administración | `5a0731a647d983960e96532c1610daae3fddf68d2efa7959` |
-| `admin` | `catalog.admin`, `crm.admin`, `iot.supervisor` y la administración | `5a6521afda1912251399c5cf9c81c55d722f88106b1026af` |
+| `owner` | `default.owner` (el schema entero), `catalog.auditor`, `crm.company` y toda la administración (`gateway_admin`) | `5a0731a647d983960e96532c1610daae3fddf68d2efa7959` |
+| `admin` | `catalog.admin`, `crm.admin`, `iot.supervisor` y toda la administración (`gateway_admin`) | `5a6521afda1912251399c5cf9c81c55d722f88106b1026af` |
 | `guest` | `catalog.auditor`: solo lectura del catálogo | `38754264d90b588fcf211a0741699bbd156167a87ee7d3ec` |
 | `company` | `crm.company`: los clientes de su empresa (Reformas Cantábrico SL) | `0825e56ac97f8e4aac323bd4ac054cdc211e224fa25290f3` |
 | `installator` | `crm.installator`: lo de su empresa instaladora | `5da81000210155c078415ee16fe38dc5725fcd69e22623fc` |
 | `customer` | `crm.customer`: lo suyo (Andrés López) | `0b6ec28bc9b45692f0fd326127163d66ffa43e33d6e4ab6b` |
 | `iot-customer` | `iot.customer`: sus locations; manda `locationId` en cada pedido | `7c3e9a41d05b28f6e1a4c97d3b2f80e5a6d1c4b9e7f20a38` |
 
-- **Qué vista usa:** si no se dice, la primera por nombre. `owner` arranca en `catalog.admin`. Para elegir otra, en
-  cada pedido `"options": { "view": "default.owner" }`. `curl … /ilusor/whoami` dice la vista actual y las que tiene.
+- **Qué vista usa:** si no se dice, la primera por nombre. Con los roles del YAML, `owner` arranca en
+  `catalog.auditor` (solo lectura). Para elegir otra, en cada pedido `"options": { "view": "default.owner" }`.
+  `curl … /ilusor/whoami` dice la vista actual y las que tiene.
+- **Los roles sin usuario:** `catalog.operator`, `crm.auditor`, `crm.operator`, `iot.installator` están en el schema
+  pero ningún usuario los tiene: para probarlos, agregarlos a un usuario desde la administración (o en el YAML, ver
+  abajo).
+- **`gateway_operator`** (usuarios y roles, observabilidad, persistencia, schemas, sesiones; no las demás acciones)
+  está definido pero ningún usuario lo tiene.
 - **Los roles de los usuarios:** salen del estado de la gateway (`workspace/.data-gateway/state.sqlite`), que
   prevalece sobre `data-gateway.config.yaml`. Lo que se cambia desde la administración queda ahí. Para volver al
-  YAML: `npm stop`, borrar `workspace/.data-gateway/` y `npm start`.
+  YAML: `npm stop`, borrar `workspace/.data-gateway/` y `npm start`. Hoy, en esta máquina, el estado le cambió los
+  roles a `owner`: `gateway_admin` e `ilusor.*` (todas las vistas; arranca en `catalog.admin`).
 
 Una consulta:
 
@@ -226,3 +236,75 @@ sin el prefijo `ilusor-lab-`.
 | El IDE no carga | Está compilando (1 minuto): `docker logs -f ilusor-lab-data-gateway-ide` |
 | En Prometheus, `postgres` está `DOWN` | El `.env` de Ilusor Cloud no tiene `POSTGRES_PASSWORD`, o `ILUSOR_CLOUD_ENV` apunta a otro lado |
 | El dashboard está vacío | Todavía no se usó la gateway, o el rango de tiempo es otro (arriba a la derecha) |
+
+---
+
+## El lab de pruebas (ilusor-cloud)
+
+En `tests-lab/`: λORM desde npm sobre Postgres y FerretDB como los usa Ilusor Cloud, y sus pruebas (los specs `L<n>`,
+[tests-lab/README.md](tests-lab/README.md)). **No usa las bases de Ilusor Cloud:** levanta las suyas, en tmpfs (cada
+subida arranca vacía). Las contraseñas y las keys de acá son **fijas y públicas**. Los comandos, desde `lab/ilusor`.
+
+| Para | Comando |
+| --- | --- |
+| Levantar Postgres y FerretDB | `npm run up` |
+| Crear las tablas (con los owners, stage `ddl`) | `npm run setup` |
+| Correr las pruebas | `npm run lab` (una: `npm run lab -- -t "L10"`) |
+| Levantar además la gateway (para las pruebas del servicio) | `docker compose -f tests-lab/docker-compose.yaml -p ilusor-cloud-lab --profile svc up -d --wait` |
+| Las pruebas del servicio | `ORM_SVC=1 npm run lab -- tests/service.spec.ts` |
+| Vaciar las tablas (bajar, subir, setup) | `npm run reset` |
+| Bajar todo (gateway incluida; los datos se pierden) | `npm run down` |
+
+### Postgres
+
+| Dato | Valor |
+| --- | --- |
+| **Host / puerto** | `127.0.0.1:55432` |
+| **Base** | `ilusor` |
+| **Administrador** | `admin` / `admin` |
+| **Owners** (DDL, stage `ddl`) | `catalog` / `catalog`, `accounts` / `accounts`, `site` / `site` |
+| **Solo DML** (stage `default`) | `catalog_rw` / `catalog_rw`, `accounts_rw` / `accounts_rw`, `site_rw` / `site_rw` |
+| **Schemas** | `catalog`, `accounts`, `site` (cada usuario tiene el suyo en `search_path`) |
+| **Conexiones de λORM** | `tests-lab/.env` (`ORM_*_CNX`) |
+
+```bash
+docker exec -it ilusor-cloud-lab-postgres psql -U admin -d ilusor
+```
+
+### FerretDB
+
+| Dato | Valor |
+| --- | --- |
+| **URL** | `mongodb://admin:admin@127.0.0.1:57017/` (otro puerto: `ILUSOR_LAB_FERRETDB_PORT`) |
+
+### La gateway (perfil `svc`)
+
+La gateway de Node desde el código, con `tests-lab/data-gateway.config.yaml`.
+
+| Dato | Valor |
+| --- | --- |
+| **API REST** | http://127.0.0.1:59291/execute (el schema está en la raíz del workspace: no lleva `/{schema}`) |
+| **Autenticación** | `Authorization: Bearer <key>` |
+| **MCP / WebSocket** | no, salvo que se definan `MCP_PORT` / `WS_PORT` |
+| **Management (IDE)** | no tiene |
+
+| Usuario | Roles | Qué puede | Key |
+| --- | --- | --- | --- |
+| `owner` | `/.default`, `gateway_admin` | Todo el schema y la administración | `e66412ca6cbe47430c575ed0d577c04ba6c96e42d276dac8`, o `lab-token` (la de las pruebas: `ORM_SVC_TOKEN`) |
+| `admin` | `/.site.admin`, `gateway_admin` | La vista `site` entera, sus acciones y la administración | `44d6c3b1256c87f43751271791b82fa1300563bc990ce502` |
+| `guest` | `/.site.guest` | `site`, solo lectura | `f2f060fc6e88f684c18e1557f55b3365b40602ca043e9ab7` |
+| `company` | `/.site.company` | `site`, lo de su empresa | `9f95cdcecd7a88fb2e153d73ddddb51146337200a7cd3899` |
+| `installator` | `/.site.installator` | `site`, lo de su instaladora | `61916575cb870ffbc6c787d0b9e393314751f4770d9faed6` |
+| `customer` | `/.site.customer` | `site`, lo suyo | `2c141bec7a2154fd7dc3e195a1f9fe12ac8c2f30cfe30cf6` |
+
+```bash
+curl -s http://127.0.0.1:59291/execute -H 'Authorization: Bearer lab-token' -H 'Content-Type: application/json' \
+  -d '{"query":"DeviceTypes.page(1, 5)"}'
+```
+
+| Contenedor | Qué es | Puerto |
+| --- | --- | --- |
+| `ilusor-cloud-lab-postgres` | Postgres 17 (tmpfs) | 55432 |
+| `ilusor-cloud-lab-documents-postgres` | El Postgres de FerretDB (tmpfs) | — |
+| `ilusor-cloud-lab-ferretdb` | FerretDB | 57017 |
+| `ilusor-cloud-lab-orm` | La gateway (perfil `svc`, red del host) | 59291 |

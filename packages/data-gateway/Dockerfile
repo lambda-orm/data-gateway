@@ -1,12 +1,10 @@
 # λORM data-gateway on λORM in Rust (image flaviorita/data-gateway): the same configuration, ports and transports as
 # flaviorita/data-gateway-node, so the data-gateway-ide and the clients connect to either. The crates of λORM in Rust
-# are not on crates.io yet (.cargo/config.toml takes them from a checkout of lambdaorm-rust): build it with
-# scripts/docker-build.sh, which puts in its context the files of both (git ls-files, never their target folders).
+# come from crates.io. Build it with scripts/docker-build.sh, which puts in its context the files of this package
+# (git ls-files, never its target folder).
 FROM rust:1.99-bookworm AS build
 WORKDIR /src
-COPY lambdaorm-rust lambdaorm-rust/
-COPY data-gateway data-gateway/packages/data-gateway/
-WORKDIR /src/data-gateway/packages/data-gateway
+COPY . .
 RUN cargo build --release --locked --bin data-gateway \
 	&& cp target/release/data-gateway /usr/local/bin/data-gateway
 

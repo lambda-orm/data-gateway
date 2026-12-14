@@ -43,7 +43,7 @@ de publicarlo, contra la versión de npm en la misma máquina y la misma hora.
 
 Para mirar los datos del lab con la Data Gateway y su IDE (desde el fuente de este repositorio, como `lab/ilusor`). Hay
 dos gateways sobre la misma configuración, cada una con sus puertos: la de Node y `data-gateway` (λORM en Rust,
-con las crates de `../lambdaorm-rust`; compila la primera vez). Todos los accesos (direcciones, puertos, la base, Grafana) están en [DEPLOY.md](DEPLOY.md):
+con las crates de crates.io; compila la primera vez). Todos los accesos (direcciones, puertos, la base, Grafana) están en [DEPLOY.md](DEPLOY.md):
 
 ```bash
 npm run ide              # perfil ide de compose.yaml: Postgres, los dos gateways, el IDE y la observabilidad
@@ -60,7 +60,7 @@ npm run down             # baja todo (los datos quedan en los volúmenes)
 | Grafana | http://127.0.0.1:19400, dashboard `tpch lab`: el gateway, λORM, su pool y Postgres; trazas en Tempo y logs en Loki |
 | Prometheus | http://127.0.0.1:19490 (el `/metrics` del gateway y `postgres_exporter` en 19487, todas las bases) |
 
-Sin autenticación (`adapter: none`), salvo `management` (el IDE): usuario `lab`, password `tpch-lab` (Basic), con todo; es un lab local en 127.0.0.1. El schema `tpch` tiene `server.maxStreams: 5`
+Todos los transportes piden credenciales (API key, Bearer o Basic) y cada usuario llega solo a lo que le dan sus roles: `lab` (`tpch-lab-key`, o `lab` / `tpch-lab`) tiene todo; los demás usuarios, uno por rol de las vistas `default` y `products`, están en [DEPLOY.md](DEPLOY.md#usuarios). Es un lab local en 127.0.0.1. El schema `tpch` tiene `server.maxStreams: 5`
 (la mitad del pool): una lectura de pedidos con sus líneas son millones de filas, va en streaming
 (`Accept: application/x-ndjson`). La configuración está en `data-gateway.config.yaml` y la observabilidad en
 `observability/` (la de `lab/ilusor` con otros puertos). No correr `npm run stress` con el gateway en uso: las medidas

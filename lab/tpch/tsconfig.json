@@ -10,5 +10,5 @@
     "skipLibCheck": true,
     "types": ["node"]
   },
-  "include": ["data/**/*.ts", "stress/**/*.ts"]
+  "include": ["data/**/*.ts", "stress/**/*.ts", "perf/**/*.ts"]
 }

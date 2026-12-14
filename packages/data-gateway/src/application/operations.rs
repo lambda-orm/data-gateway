@@ -18,6 +18,11 @@ use crate::domain::auth::{Principal, choose_grant, choose_stage, is_owner, stage
 use crate::domain::capabilities;
 use crate::domain::error::{GatewayError, GatewayResult};
 
+/// the most rows of a batch of a read in streaming (options.batchSize)
+const BATCH_SIZE_MAX: u64 = 10_000;
+/// the most answers of the keys of the context kept
+const CONTEXT_KEPT_MAX: usize = 10_000;
+
 /// Who asks and through which transport
 #[derive(Clone, Debug)]
 pub struct Ctx {
@@ -63,7 +68,7 @@ impl Scope {
         out
     }
 
-    fn can(&self, entity: &str, write: bool) -> bool {
+    pub fn can(&self, entity: &str, write: bool) -> bool {
         self.access
             .get(entity)
             .or_else(|| self.access.get("*"))
@@ -77,6 +82,21 @@ impl Resolved {
             Ok(())
         } else {
             Err(GatewayError::lacks(&ctx.principal.name, permission))
+        }
+    }
+
+    /// A query built by λORM for this scope. A refusal of its role (AuthorizationError) for what who calls has no
+    /// permission at all (a write with a credential that only reads) is the ForbiddenError of that permission, as the
+    /// gateway checks it before λORM; one within its permission (a row out of its writeExp) stays λORM's.
+    pub fn build(&self, ctx: &Ctx, query: &str) -> GatewayResult<Arc<lambdaorm::Query>> {
+        match self.orm.build(query, &self.options) {
+            Ok(built) => Ok(built),
+            Err(lambdaorm::Error::Base(lambdaorm_base::Error::Authorization(refused))) => {
+                let permission = if refused.action == "read" { "read" } else { "write" };
+                self.require(ctx, permission)?;
+                Err(lambdaorm::Error::Base(lambdaorm_base::Error::Authorization(refused)).into())
+            }
+            Err(error) => Err(error.into()),
         }
     }
 }
@@ -323,6 +343,107 @@ impl ServedSchema {
         }
     }
 
+    /// Who calls with the keys of the context it chose in `options.context` (docs/DATA_GATEWAY_AUTHORIZATION.md §3.6):
+    /// only those the schema declares (`authorization.context`), never one its identity has, and only when the query
+    /// of the key says the value is of who calls (some row); 403 if not. None: who calls as it is.
+    pub async fn with_context(&self, ctx: &Ctx, options: Option<&Value>) -> GatewayResult<Option<Ctx>> {
+        let keys = &self.settings.context_keys;
+        let Some(Value::Object(asked)) = options.and_then(|o| o.get("context")) else {
+            return Ok(None);
+        };
+        if keys.is_empty() {
+            return Ok(None);
+        }
+        let identity = ctx.principal.context.clone().unwrap_or_default();
+        let mut chosen = Map::new();
+        for (key, value) in asked {
+            let Some(config) = keys.get(key) else { continue };
+            if identity.contains_key(key) || value.is_null() {
+                continue;
+            }
+            let shown = match value {
+                Value::Number(n) => n.to_string(),
+                Value::String(s) if !s.is_empty() => s.clone(),
+                _ => {
+                    return Err(GatewayError::new(
+                        400,
+                        "ValidationError",
+                        format!("the context {key} must be a text or a number"),
+                    ));
+                }
+            };
+            if !self
+                .context_allowed(ctx, &identity, key, value, config, options)
+                .await?
+            {
+                return Err(GatewayError::forbidden(format!(
+                    "\"{}\" may not use the context {key} = {shown}",
+                    ctx.principal.name
+                )));
+            }
+            chosen.insert(key.clone(), value.clone());
+        }
+        if chosen.is_empty() {
+            return Ok(None);
+        }
+        let mut principal = ctx.principal.clone();
+        let mut context = identity;
+        context.extend(chosen);
+        principal.context = Some(context);
+        Ok(Some(Ctx {
+            principal,
+            transport: ctx.transport,
+        }))
+    }
+
+    /// Whether the value of a key is of who calls: its query, as default.owner in the stage of the request with the
+    /// context of the identity, gives some row; kept ttl seconds by stage, user, key, value and that context
+    async fn context_allowed(
+        &self,
+        ctx: &Ctx,
+        identity: &Map<String, Value>,
+        key: &str,
+        value: &Value,
+        config: &super::schemas::ContextKey,
+        options: Option<&Value>,
+    ) -> GatewayResult<bool> {
+        let stage = self.resolve(ctx, options)?.options.stage;
+        let id = json!([stage, ctx.principal.name, key, value, identity]).to_string();
+        let now = std::time::Instant::now();
+        if let Some((ok, until)) = self.context_kept.lock().ok().and_then(|kept| kept.get(&id).copied())
+            && until > now
+        {
+            return Ok(ok);
+        }
+        let orm = self.orm()?;
+        let options = QueryOptions {
+            stage,
+            context: Some(Value::Object(identity.clone())),
+            ..QueryOptions::default()
+        };
+        let data = to_h3(Some(&json!({ "value": value })))?;
+        let rows = self
+            .timed(async { Ok(Box::pin(orm.execute(&config.query, data, &options)).await?) })
+            .await?;
+        let ok = match &rows {
+            h3lp::Value::List(list) => !list.is_empty(),
+            h3lp::Value::Null => false,
+            _ => true,
+        };
+        if config.ttl_secs > 0
+            && let Ok(mut kept) = self.context_kept.lock()
+        {
+            if kept.len() >= CONTEXT_KEPT_MAX {
+                kept.retain(|_, (_, until)| *until > now);
+                if kept.len() >= CONTEXT_KEPT_MAX {
+                    kept.clear();
+                }
+            }
+            kept.insert(id, (ok, now + Duration::from_secs(config.ttl_secs)));
+        }
+        Ok(ok)
+    }
+
     /// A query: one that only selects needs read; one that writes, write
     pub async fn execute(&self, ctx: &Ctx, body: &Value) -> GatewayResult<Value> {
         json_off(self.execute_rows(ctx, body).await?).await
@@ -331,9 +452,11 @@ impl ServedSchema {
     /// What execute answers, as λORM gives it: a transport that writes it as text serializes it once
     /// ([`rows_to_bytes`]), without a tree of serde_json in between
     pub async fn execute_rows(&self, ctx: &Ctx, body: &Value) -> GatewayResult<h3lp::Value> {
+        let chosen = self.with_context(ctx, body.get("options")).await?;
+        let ctx = chosen.as_ref().unwrap_or(ctx);
         let query = required_text(body, "query")?;
         let r = self.resolve(ctx, body.get("options"))?;
-        let built = r.orm.build(query, &r.options)?;
+        let built = r.build(ctx, query)?;
         r.require(
             ctx,
             if built.kind == SentenceType::Dql {
@@ -348,10 +471,12 @@ impl ServedSchema {
     }
 
     /// A read in streaming: its batches in a channel of one (it reads what the transport sends); a write is 422
-    pub fn stream(&self, ctx: &Ctx, body: &Value) -> GatewayResult<mpsc::Receiver<GatewayResult<Batch>>> {
+    pub async fn stream(&self, ctx: &Ctx, body: &Value) -> GatewayResult<mpsc::Receiver<GatewayResult<Batch>>> {
+        let chosen = self.with_context(ctx, body.get("options")).await?;
+        let ctx = chosen.as_ref().unwrap_or(ctx);
         let query = required_text(body, "query")?.to_owned();
         let r = self.resolve(ctx, body.get("options"))?;
-        let built = r.orm.build(&query, &r.options)?;
+        let built = r.build(ctx, &query)?;
         if built.kind != SentenceType::Dql {
             return Err(GatewayError::new(
                 422,
@@ -361,10 +486,19 @@ impl ServedSchema {
         }
         r.require(ctx, "read")?;
         let data = to_h3(body.get("data"))?;
-        let batch = body
-            .pointer("/options/batchSize")
-            .and_then(Value::as_u64)
-            .map(|n| n.clamp(1, 10_000) as usize);
+        let batch = match body.pointer("/options/batchSize") {
+            None | Some(Value::Null) => None,
+            Some(size) => match size.as_u64().filter(|n| (1..=BATCH_SIZE_MAX).contains(n)) {
+                Some(n) => Some(n as usize),
+                None => {
+                    return Err(GatewayError::new(
+                        400,
+                        "ValidationError",
+                        format!("options.batchSize is a number of rows from 1 to {BATCH_SIZE_MAX}"),
+                    ));
+                }
+            },
+        };
         let (sender, receiver) = mpsc::channel::<GatewayResult<Batch>>(1);
         // each batch is serialized in a task of its own while λORM reads the next one: STREAM_AHEAD batches in flight
         // at most, sent in their order
@@ -418,6 +552,8 @@ impl ServedSchema {
     /// says: `{ parameters: { name: value } | [values], options: { stage, view } }` → `{ out, outList, rows, value }`;
     /// needs call
     pub async fn call(&self, ctx: &Ctx, name: &str, body: &Value) -> GatewayResult<Value> {
+        let chosen = self.with_context(ctx, body.get("options")).await?;
+        let ctx = chosen.as_ref().unwrap_or(ctx);
         let r = self.resolve(ctx, body.get("options"))?;
         r.require(ctx, "call")?;
         let parameters = body
@@ -442,6 +578,8 @@ impl ServedSchema {
 
     /// A 3xpr script with access to orm: needs script, and scripts.enabled
     pub async fn script(&self, ctx: &Ctx, body: &Value) -> GatewayResult<Value> {
+        let chosen = self.with_context(ctx, body.get("options")).await?;
+        let ctx = chosen.as_ref().unwrap_or(ctx);
         let scripts = &self.settings.scripts;
         if !scripts.enabled {
             return Err(GatewayError::forbidden(
@@ -636,7 +774,12 @@ impl ServedSchema {
         let mut out = Vec::new();
         for info in lambdaorm_base::app_queries(schema) {
             let body = info.element.body.clone().unwrap_or_default();
-            let built = r.orm.build(&body, &r.options).ok();
+            let built = match r.orm.build(&body, &r.options) {
+                Ok(built) => Some(built),
+                // one on an entity its view excludes is not listed
+                Err(lambdaorm::Error::Base(error)) if error.is_view_error() => continue,
+                Err(_) => None,
+            };
             let writes = built.as_ref().is_some_and(|q| q.kind != SentenceType::Dql);
             if built.as_ref().is_some_and(|q| !r.scope.can(&q.entity, writes)) {
                 continue;
@@ -669,6 +812,8 @@ impl ServedSchema {
 
     /// What a named query answers, as λORM gives it (see [`ServedSchema::execute_rows`])
     pub async fn query_rows(&self, ctx: &Ctx, name: &str, body: &Value) -> GatewayResult<h3lp::Value> {
+        let chosen = self.with_context(ctx, body.get("options")).await?;
+        let ctx = chosen.as_ref().unwrap_or(ctx);
         let r = self.resolve(ctx, body.get("options"))?;
         let schema = Arc::clone(&r.orm.state().schema);
         let Some(info) = lambdaorm_base::app_queries(&schema)
@@ -690,7 +835,7 @@ impl ServedSchema {
             )));
         };
         let body_text = info.element.body.clone().unwrap_or_default();
-        let built = r.orm.build(&body_text, &r.options)?;
+        let built = r.build(ctx, &body_text)?;
         r.require(
             ctx,
             if built.kind == SentenceType::Dql {

@@ -200,6 +200,8 @@ pub struct SchemaConfig {
     pub env: BTreeMap<String, String>,
     pub scripts: Option<ScriptsOverride>,
     pub mcp: Option<McpOverride>,
+    /// its files (docs/FILES_AND_PANELS.md): replace the global ones
+    pub files: Option<Value>,
     #[serde(flatten)]
     pub other: BTreeMap<String, Value>,
 }
@@ -229,6 +231,8 @@ pub struct TransportConfig {
     pub max_connections: usize,
     /// mcpHttp: Streamable HTTP with sessions
     pub stateful: bool,
+    /// mcpHttp: also the HTTP+SSE of MCP 2024-11-05 (`GET {schema}/sse`, `POST {schema}/messages`)
+    pub legacy_sse: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -337,6 +341,8 @@ pub struct Config {
     pub log_level: String,
     pub audit: bool,
     pub explore: Option<Value>,
+    /// the files of some properties (docs/FILES_AND_PANELS.md), of the schemas without their own
+    pub files: super::files::FilesConfig,
 }
 
 /// The configuration read, with its problems (it doesn't start) and its warnings (what is ignored).
@@ -352,7 +358,6 @@ const PENDING_SECTIONS: &[&str] = &[
     "cluster",
     "cache",
     "outbox",
-    "files",
     "queue",
     "observability",
     "runtime",
@@ -547,6 +552,7 @@ impl Reader {
                 .and_then(Value::as_u64)
                 .map_or(1000, |n| n as usize),
             stateful: section.get("stateful").and_then(Value::as_bool).unwrap_or(false),
+            legacy_sse: section.get("legacySse").and_then(Value::as_bool).unwrap_or(false),
         })
     }
 }
@@ -580,6 +586,14 @@ pub fn read_config(text: &str, env: &dyn Fn(&str) -> Option<String>) -> Result<R
             ));
         }
     }
+    for schema in &orm.schemas {
+        super::files::read_files(
+            schema.files.as_ref(),
+            &format!("orm.schemas \"{}\".files", schema.path),
+            &mut r.issues,
+        );
+    }
+    let files = super::files::read_files(raw.get("files"), "files", &mut r.issues);
     let authorization: AuthorizationConfig = r.parse(raw.get("authorization"), "authorization");
     let authentication: AuthenticationConfig = r.parse(raw.get("authentication"), "authentication");
     check_authentication(&authentication, "authentication", &mut r.issues);
@@ -673,10 +687,6 @@ pub fn read_config(text: &str, env: &dyn Fn(&str) -> Option<String>) -> Result<R
             )),
             None => seen.push((endpoint, name)),
         }
-    }
-    if transports.mcp_web_socket.is_some() {
-        r.warnings
-            .push("transports.mcpWebSocket is not supported by data-gateway yet: not started".into());
     }
 
     let server = raw.get("server");
@@ -788,6 +798,7 @@ pub fn read_config(text: &str, env: &dyn Fn(&str) -> Option<String>) -> Result<R
             audit,
             explore,
             state,
+            files,
         },
         issues: r.issues,
         warnings: r.warnings,
