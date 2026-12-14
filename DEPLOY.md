@@ -40,8 +40,8 @@ aren't on npm from each package's `dist/` (`scripts/publish.mjs`) and merges `ma
 The gateways and the IDE are not in Changesets (`ignore` in `.changeset/config.json`). To release one, on a
 `release/data-gateway-<version>`, `release/data-gateway-node-<version>` or `release/ide-<version>` branch from
 `develop`: bump the version in its `Cargo.toml` or `package.json`, move its CHANGELOG's *Unreleased* entries under the version, and merge it to `main` (and back to
-`develop`). The workflow builds the image, tests it (the Node gateway with the conformance suite on its five transports,
-the IDE with `/health` and its page; the Rust gateway isn't gated by the suite yet), pushes `<version>` and `latest`
+`develop`). The workflow builds the image, tests it (both gateways with the conformance suite on their five transports,
+the IDE with `/health` and its page), pushes `<version>` and `latest`
 (not for a prerelease such as `3.3.0-rc.1`), and tags `data-gateway-v<version>`, `data-gateway-node-v<version>` or
 `ide-v<version>`. A version already on Docker Hub is skipped; *Run workflow* with
 `force` publishes it again.
