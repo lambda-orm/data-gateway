@@ -14,6 +14,7 @@ El detalle de cada tema sigue en su documento:
 | [JPA/CLIENT_JAVA_JPA_ANALISYS.md](JPA/CLIENT_JAVA_JPA_ANALISYS.md) | El proveedor JPA: el análisis por ítem (la tabla de §12 está atrasada: P1c y G10 ya están hechos) |
 | [JPA/CLIENT_JAVA_JPA_TECHNICAL_DEBT.md](JPA/CLIENT_JAVA_JPA_TECHNICAL_DEBT.md) | La deuda del proveedor JPA |
 | [ILUSOR_PENDINGS.md](ILUSOR_PENDINGS.md), [ILUSOR_ENTITIES_ABSTRACTS_PLAN.md](ILUSOR_ENTITIES_ABSTRACTS_PLAN.md) | Lo que hay que llevar a Ilusor |
+| [PERFORMANCE_PLAN.md](PERFORMANCE_PLAN.md) | Los includes de uno leídos una sola vez por consulta (caché con tope en λORM): la batería de medidas del lab tpch y las fases |
 | [TPCH_LABS_PLAN.md](TPCH_LABS_PLAN.md), [especificaci_n_de_laboratorios_de_rendimiento_para_orm.md](especificaci_n_de_laboratorios_de_rendimiento_para_orm.md) | Los labs de rendimiento TPC-H |
 
 ## 1. Releases y publicación
