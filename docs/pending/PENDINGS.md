@@ -1,61 +1,135 @@
 # Pendientes de la Data Gateway
 
-Lo que sigue abierto en este repositorio (revisado el 2026-12-02, con `develop` en el merge de #75: la vista de
-sources y el cliente de Node). Lo hecho está en los CHANGELOG de cada paquete, en la wiki y en el documento de cada
-feature (`SOURCE.md`, `JWT.md`, `SUBSCRIPTIONS.md`…); las listas de pendientes anteriores están en el historial de git
-de este archivo (antes `docs/PENDINGS.md`). Lo que λORM tiene que resolver está, para core, en core
-`docs/pending/`.
+Todo lo que sigue abierto, en un solo lugar (revisado el 2026-12-14, con `develop` en la gateway 9.7.0, el IDE 1.15.0,
+los clientes publicados y los proveedores JPA 0.2.2 en Maven Central). Lo hecho está en los CHANGELOG de cada paquete y
+en la wiki; los planes ya implementados se borraron de esta carpeta y quedan en el historial de git.
 
-## 1. Releases
+El detalle de cada tema sigue en su documento:
 
-| # | Qué | Notas |
-| --- | --- | --- |
-| R1 | El secret `NPM_TOKEN` del repo | El release de 7.0.0 (2026-12-03: imágenes 7.0.0 y 1.8.0, `ide-v1.8.0`, `@lambdaorm/ui` 0.8.0, `@lambdaorm/data-gateway-client-node` 0.3.0) falló con E404 al publicar `client-node`: el token no tiene permiso de escritura sobre el paquete, y `ui` y `client-node` se publicaron a mano. Cambiarlo por un token Automation, o por uno granular con escritura sobre los dos paquetes |
-| R2 | Publicar la página de sources de la wiki | `ide/Sources.md` (en, es, pt, de) en la rama `feature/ide-sources` de lambda-orm/wiki. Le faltan las capturas |
-| R3 | Publicar los clientes desde un workflow | 2026-12-04: todos publicados a mano en 0.4.0 (Rust en crates.io, C# en NuGet, Java en Maven Central por un bundle firmado subido al Central Portal; Go 0.4.0 y `dgw` 0.1.1 en sus espejos). Lo que falta es un workflow que los publique al llegar su versión a `main`: secrets de crates.io y NuGet (o la política de Trusted Publishing de NuGet ya creada para `lambda-orm/data-gateway`), y para Maven Central un token del Portal y la clave GPG en secrets |
+| Documento | De qué |
+| --- | --- |
+| [ROADMAP.md](ROADMAP.md) | La lista del dueño: clientes, labs, IDE, wiki, dialectos, limpieza |
+| [DATA_GATEWAY.md](DATA_GATEWAY.md) | Lo que le falta a la gateway en Rust frente a la de Node |
+| [CLI_PLAN.md](CLI_PLAN.md) | `dgw` y la administración desde la línea de comandos |
+| [JPA/CLIENT_JAVA_JPA_ANALISYS.md](JPA/CLIENT_JAVA_JPA_ANALISYS.md) | El proveedor JPA: el análisis por ítem (la tabla de §12 está atrasada: P1c y G10 ya están hechos) |
+| [JPA/CLIENT_JAVA_JPA_TECHNICAL_DEBT.md](JPA/CLIENT_JAVA_JPA_TECHNICAL_DEBT.md) | La deuda del proveedor JPA |
+| [ILUSOR_PENDINGS.md](ILUSOR_PENDINGS.md), [ILUSOR_ENTITIES_ABSTRACTS_PLAN.md](ILUSOR_ENTITIES_ABSTRACTS_PLAN.md) | Lo que hay que llevar a Ilusor |
+| [TPCH_LABS_PLAN.md](TPCH_LABS_PLAN.md), [especificaci_n_de_laboratorios_de_rendimiento_para_orm.md](especificaci_n_de_laboratorios_de_rendimiento_para_orm.md) | Los labs de rendimiento TPC-H |
 
-## 2. Lo que faltaba en λORM
-
-G1–G8 y C10 se resolvieron en core (`@lambdaorm/base` 5.1.0, `@lambdaorm/lib` 6.1.0; core `docs/info/FEATURES.md`
-§31) y la gateway dejó sus apaños (rama `feature/core-gateway-fixes`): sus pruebas en `lambdaormGateway.test.ts` y
-`lambdaormSource.test.ts` son pruebas comunes. Queda de G7: el estado en SQLite sigue en `node:sqlite` hasta que core
-tenga un SQLite nativo ([GATEWAY_STATE.md](../GATEWAY_STATE.md)).
-
-## 3. Por decidir o rever
+## 1. Releases y publicación
 
 | # | Qué | Notas |
 | --- | --- | --- |
-| D1 | La generación de código para los clientes de la gateway | El build tiene solo `node` (`@lambdaorm/lib`); `client-node` generaba para `@lambdaorm/client`, que ya no existe. Rever con los clientes de este repo (el de Node tiene `Repository`, `ReadRepository`, `WriteRepository` y los tipos de un modelo) |
-| D2 | Los scripts de los proyectos (λORM 7) en REST, WebSocket y MCP, como las consultas | `orm.executeQuery(nombre)` los corre, pero cada `orm.execute` de un script puede llevar sus propias opciones (la vista…): exponerlos necesita decidir con qué permiso y en qué vista corren, y qué se audita (no se pueden clasificar por su texto como una consulta). Hoy la gateway solo los guarda si pasan sus tests y los prueba (`function-tests`) |
-| D3 | Completar el namespace en la firma (IDE) | El editor de la firma completa los tipos; podría sugerir los namespaces que ya usa la aplicación |
-| D4 | `__` en un namespace | El nombre de la herramienta MCP de una consulta cambia `.` por `__` (`query_geo__near`): un namespace o un nombre con `__` podría dar el mismo nombre de herramienta que otro. Ver si λORM lo prohíbe en el namespace |
+| R1 | El secret `NPM_TOKEN` | Falló en el release de 7.0.0 (E404 en `client-node`). Los releases de Changesets siguieron saliendo; confirmar que el token actual es Automation o granular con escritura sobre los dos paquetes |
+| R3 | Publicar los clientes desde un workflow | Hoy se publican a mano: crates.io (Rust), NuGet (C#), Maven Central (Java y JPA: bundle firmado subido al Central Portal), PyPI (Python). Falta un workflow por cliente al llegar su versión a `main`, con sus secrets (tokens, clave GPG) |
+| R4 | Los crates de λORM en crates.io | `packages/data-gateway` compila contra un checkout de lambdaorm-rust (`.cargo/config.toml`). Publicar h3lp, typ3s, expr3, lambdaorm-base, lambdaorm y lambdaorm-cli; después, el `package.json` de `packages/data-gateway` (para `pnpm -r`) y la suite de conformidad en `data-gateway-image.yml` |
+| R5 | La licencia en los paquetes publicados | Elastic License 2.0 desde 2026-12-14: aparece en npm, crates.io, Docker Hub y Maven con la próxima versión de cada paquete |
 
-## 4. En curso
+## 2. La gateway en Rust
+
+El detalle, con sus archivos, en [DATA_GATEWAY.md](DATA_GATEWAY.md).
 
 | # | Qué | Notas |
 | --- | --- | --- |
-| E1 | La consulta con nombre `companiesByLikeName` del lab ilusor (`lab/ilusor/workspace/ilusor/lambdaORM.yaml`) | Un borrador: `queries` quedó fuera de `application`, no es una lista, y su nombre lleva la firma. Con λORM 7 es un elemento `type: query` de un proyecto (el `base`, en `projects/base.yaml`) con `signature: [namespace.]companiesByLikeName(name:string)`. Arreglarlo y probarlo con el gateway del lab (REST, WebSocket, MCP) |
-| E4 | Performance del gateway (core `docs/roadmap/PERFORMANCE.md`), rama `feature/gateway-performance` | Hechos, sin PR ni release: PF2, PF3 (`runtime.workers`), PF7, PF11, PF12, el framing de `process`, las suscripciones compartidas, los clientes Rust, C# y Java pidiendo compresión; λORM 7.1 (`maxRows` de los roles en toda lectura: 422 `TooManyRowsError`), PF8 en el gateway (el `maxRows` de las consultas con nombre en λORM, `maxResponseBytes` mientras se serializa), PF9 (`PF9_STREAM_PLAN.md`: el gateway, la suite de conformidad, los clientes Node, Go, Rust, C#, Java, `dgw` y el IDE). Medido en `lab/neondatabase/bench/RESULT_2026-12-05_*` y `RESULT_2026-12-06_gateway-lib-7.1.0.md`. PF15 medido y no hecho (el edge satura en ~10 mil req/s). Versión 8.2.0 / IDE 1.11.0 en la rama; lo medido, en el `PERFORMANCE.md` de core (rama `feature/perf-gateway-measurements`). Falta: los PR a `develop` (aquí y en core) |
-| E5 | Un connect trabado de `pg.Pool` cuelga el schema | **Hecho**: `@lambdaorm/lib` 7.1.1 (core #336) pone `connectionTimeoutMillis` 10 s cuando el source no lo dice (`0` = sin límite); el gateway 8.2.0 la usa |
-| E6 | Streams con includes a la vez (lab TPC-H, `lab/tpch`) | **Hecho** (rama `feature/lab-tpch`, #114, sin release): con lib 7.1.1, unos pocos NDJSON con includes a la vez bloqueaban el pool del schema (cada stream retenía la conexión de su cursor esperando otra para sus includes); `@lambdaorm/lib` 7.1.3 lo arregla (core PF19) y la gateway la usa. Con más streams que conexiones, los que sobran fallaban a los 10 s del `connectionTimeoutMillis`: `server.maxStreams` (global o por schema, por worker; `0` por defecto, sin límite) los rechaza enseguida con `429` y `Retry-After` (DATA_GATEWAY.md §3.2) |
-| E3 | La página de sources de la wiki | El ajuste de C9 (los cuatro idiomas) sin commit en la rama `feature/ide-sources` de lambda-orm/wiki |
+| G-T | Transportes | `mcpWebSocket` (solo avisa), MCP por SSE heredado, MCP con estado (`Mcp-Session-Id`); `subscribe` da 501 por REST y WebSocket; streaming de las consultas con nombre por REST (`/queries/:name` sin NDJSON); escrituras en streaming; compresión |
+| G-O | Observabilidad y límites | `/metrics` es un texto fijo; falta exportar spans por OTLP; `X-Forwarded-For` y `trustedProxies`; `rateLimit`; `server.maxConcurrent` (se lee pero no se usa); `server.maxStreams` |
+| G-A | Autenticación | `jwt` contra el Keycloak de la conformidad; `expiresAt` de las API keys (también C1 de `CLI_PLAN.md`); `/admin/roles` y `persist` (administración de usuarios y roles) |
+| G-M | Administración | `projects`, `project-elements`, `project-file`, `function-tests`, `files.zip`, `stages/{stage}/routing`, `history`; `build` sin target `rust`; el modelo no se rehace con una versión nueva del schema (`refreshModel`); `PUT` y borrado del workbench; escribir `data/` y `src/`; los derechos del creador de un workspace; un validador completo del schema; jobs con `job.output`, persistidos y auditados; `pull` pierde los valores por defecto |
+| G-R | Runtime | `state` guarda solo las sesiones (estado del IDE, workbench, historial, roles y aprobaciones en memoria; `state.mapping` y `state.refresh` no se leen); cluster con valkey; `queue` / `execute-queued`, `approvals` y `files` dan 501; outbox y caché se ignoran; vigilar los workspaces en disco; variables de entorno por schema |
+| G-J | Transacciones interactivas (G1 de JPA) | Métricas de Prometheus, el 421 entre réplicas, el error "el source no tiene transacciones" en `begin`; G6 suscripciones; G7 idempotencia del commit |
 
-## 5. Ilusor
+## 3. `dgw` y la gateway de Node
 
-Lo que hay que llevar a Ilusor está en [ILUSOR_PENDINGS.md](ILUSOR_PENDINGS.md) (al 2026-11-27: desactualizado). Además:
-el modelo real de Ilusor no carga en λORM 5 (sus vistas listan entidades para excluirlas: *a view lists the entities
-it includes*), y por eso fallan las dos L34 de `model.spec.ts` en el lab ilusor-cloud.
+El detalle en [CLI_PLAN.md](CLI_PLAN.md).
 
-## 6. Cómo trabajar acá
+| # | Qué | Notas |
+| --- | --- | --- |
+| C1 | `expiresAt` de las API keys | En la gateway y en `dgw` |
+| C4 | `dgw version` del schema | |
+| C5 | OIDC en `dgw` (`login --oidc` con PKCE, `--device`, refresh, `end_session`) | En espera por decisión |
+| C-checks | Comprobaciones de §4 | `push --seed`, `fetch --sources a,b`, `build --view` / `--all-roles`; el paso `cli-admin` de `scripts/ci-local.sh` |
+| C-node | Archivar `data-gateway-node` | Sigue en `ci.yml` y `scripts/ci-local.sh`, su workflow `data-gateway-node-image.yml` existe y `CLAUDE.md` no lo marca archivado. Sus comentarios citan planes borrados de `docs/pending` (`PF9_STREAM_PLAN.md`) |
+
+## 4. Clientes
+
+| # | Qué | Notas |
+| --- | --- | --- |
+| K1 | Decisiones por confirmar | El nombre en PyPI, Python solo sincrónico, la forma del query builder en cada lenguaje, las transacciones como herramientas MCP |
+| K2 | Los scripts de los proyectos en REST, WebSocket y MCP | Exponerlos como las consultas con nombre necesita decidir con qué permiso y en qué vista corren, y qué se audita |
+| K3 | `__` en un namespace (D4) | El nombre de la herramienta MCP de una consulta cambia `.` por `__` (`query_geo__near`): un namespace o un nombre con `__` podría chocar con otro. Prohibirlo o escaparlo |
+
+## 5. Proveedor JPA
+
+El detalle en el [análisis](JPA/CLIENT_JAVA_JPA_ANALISYS.md) y la [deuda](JPA/CLIENT_JAVA_JPA_TECHNICAL_DEBT.md).
+
+| # | Qué | Notas |
+| --- | --- | --- |
+| J1 | `getLockMode(entity)` | Nunca devuelve un modo pesimista (`PESSIMISTIC_READ` / `WRITE`), solo `OPTIMISTIC`, `OPTIMISTIC_FORCE_INCREMENT` o `NONE` |
+| J2 | El TCK: 1984 de 2130 | Las 146 que fallan (criteriaapi 50, annotations 20, entityManager 7, lock 6, StoredProcedureQuery 5…) y las clases que el schema del TCK no asocia; al final, el 100 % y la certificación |
+| J3 | La matriz de sources (T1) | MySQL, SQL Server, Oracle, Mongo |
+| J4 | JPQL y Criteria | Operaciones de conjuntos (L2); `CAST` y la paginación por offset no alineada (L7); `LEFT JOIN … ON` con condición propia (L9); `TREAT` en Criteria; `INDEX()`, `KEY()`, `ENTRY()`; `RIGHT JOIN`; `ID()` y subconsultas sobre ids compuestos; agregados con `DISTINCT` además de `COUNT`; UPDATE / DELETE de subclases JOINED; `TYPE()` sin discriminador; Map por una entidad (`@MapKeyJoinColumn`) |
+| J5 | Mapeo y API | `version` en el schema (L12); `@SqlResultSetMapping` (P14); `SchemaManager` (P16); JTA (P17); caché L2 (P19); `PessimisticLockScope.EXTENDED` y `SAVEPOINT` (L6/P6) |
+| J6 | Herramientas | Metamodelo estático generado (P3b); proxies con ByteBuddy (P5b); módulo de Jackson (P5c); listeners creados por CDI (P7); validación XSD de `persistence.xml` y `orm.xml` (P12); `module-info.java` e imagen nativa de GraalVM (P20) |
+| J7 | Labs y docs | El lab JPA de Kotlin (T3); documentar en la wiki la semántica de λORM que usa el proveedor (L15) |
+
+## 6. IDE
+
+| # | Qué | Notas |
+| --- | --- | --- |
+| I1 | Completar el namespace en la firma (D3) | El editor de la firma completa los tipos; podría sugerir los namespaces que ya usa la aplicación |
+
+Lo del IDE de [ROADMAP.md](ROADMAP.md) (guardar en varios archivos, primeras filas, wizard, diagramas, formularios de
+sources) está hecho.
+
+## 7. λORM (lambdaorm-rust)
+
+| # | Qué | Notas |
+| --- | --- | --- |
+| L1 | Dialectos ([ROADMAP.md](ROADMAP.md)) | H2 y SQLite primero, para JPA. Los hace otra sesión en lambdaorm-rust |
+| L2 | Lo de Ilusor que quedó en core (Node, congelado) | P2 value objects embebidos, P3 `encrypted: true` declarativo, P7 un segundo `push` repite `ALTER … bigint`: rehacerlos en lambdaorm-rust si siguen haciendo falta |
+
+## 8. Labs
+
+| # | Qué | Notas |
+| --- | --- | --- |
+| B1 | TPC-H, Lab 1 | La comparación con Drizzle, Prisma, TypeORM y `pg` (F2, F3, F5) no empezó, ni se decidió dónde va. Era sobre λORM en Node (congelado): decidir si se hace con la gateway en Rust o se descarta. El Lab 2 está hecho (`lab/tpch`) |
+| B2 | La consulta con nombre `companiesByLikeName` del lab ilusor (E1) | Sigue como `queries:` suelto en `lab/ilusor/workspace/ilusor/lambdaORM.yaml`: pasarla a un elemento `type: query` del proyecto `base` y probarla por REST, WebSocket y MCP |
+
+## 9. Ilusor
+
+El detalle en [ILUSOR_PENDINGS.md](ILUSOR_PENDINGS.md) y [ILUSOR_ENTITIES_ABSTRACTS_PLAN.md](ILUSOR_ENTITIES_ABSTRACTS_PLAN.md);
+se hace en el repo de Ilusor.
+
+| # | Qué | Notas |
+| --- | --- | --- |
+| U1 | El modelo versionado | Llevar el modelo con los abstractos al modelo versionado (o a `model-from-database.py`), verificarlo con `schema.complete`, borrar `.bak-pre-located`; mover `39_entities_abstracts.sql` a `services/customers/sql/<schema>/` |
+| U2 | Los abstractos | Un solo mapping `Audited`; quitar `weak: true` (L45) y el `primaryKey` repetido (L46); abstractos de constraints para ThresholdBands y RateThresholds (L47); `Located` sin auditoría (L48); quitar `extends: Audited` de los mappings (L50); los abstractos en `domain.abstracts` (L52) |
+| U3 | El modelo frente a la base | Las 490 diferencias (NOT NULL, el tipo de `created_by`): decidir si la base pasa a NOT NULL o el modelo deja `required`; las 8 relaciones que no emparejan `locationId`; la vista `catalog` sin `exclude: true` |
+| U4 | Los servicios y la UI | Pasar a las propiedades renombradas (`address*` → `street…`, `position*` → `lat/lng/alt`, `website` → `site`, `contentType` → `mimeType`, `size` → `sizeBytes`, `scheduledStart` → `scheduledStartDate`); completar PersonName y decidir si `name` es calculado |
+| U5 | Acceso | Las keys por rol (reader, operator, modeler), una key por usuario con `context.username`, los permisos de administración, la versión de la imagen (ahora la gateway en Rust); los commits de `feat/data-gateway` sin upstream y los cambios sin commitear |
+
+## 10. Wiki
+
+| # | Qué | Notas |
+| --- | --- | --- |
+| W1 | El ejemplo de configuración | Quedó del refactor de la wiki hacia la Data Gateway |
+| W2 | Las respuestas 501 | Documentar qué responde 501 en la gateway en Rust (ver G-T, G-R) |
+
+## 11. Limpieza
+
+| # | Qué | Notas |
+| --- | --- | --- |
+| X1 | Carpetas y proyectos sueltos ([ROADMAP.md](ROADMAP.md), *Clear*) | En `~/personal/lambdaorm` hay checkouts que parecen viejos o duplicados (`dg-release`, `labs`, `lambdaorm-labs`, `data-gateway-cli`, `data-gateway-clients`, `wiki-dg-work`): inventariar y decidir qué se borra |
+
+## 12. Cómo trabajar acá
 
 - `CLAUDE.md`, `DEPLOY.md` y `docs/HANDOFF.md`: comandos, ramas, releases, el entorno con Ilusor.
-- Antes de cada push: `scripts/ci-local.sh check` (y `clients`, `lab` cuando toque la gateway o λORM). Las pruebas de
-  integración sobre PostgreSQL: `DATA_GATEWAY_TEST_POSTGRES` (el JSON de la conexión, o una URL en las que la aceptan).
+- Antes de cada push: `scripts/ci-local.sh check` (y `clients`, `lab` cuando toque la gateway o λORM). El proveedor
+  JPA: `npm run test:jdks` y `npm run test:e2e` en `packages/client-java` (lo mismo que `client-java-jpa.yml`).
 - Git Flow: `feature/…`, `bugfix/…`, `release/…` desde `develop`; PRs a `develop`; nunca push directo a `main` ni a
   `develop`. Commits Conventional, con el número de ticket.
-- Las imágenes las publica el workflow cuando una versión nueva llega a `main`; npm, Changesets. Nada se publica sin
-  el OK del dueño.
-- Un cambio que necesita λORM se hace y se libera primero en `lambda-orm/core` (anotado con su prueba que falla), y
-  después se sube la versión acá.
-- En pruebas con navegador o con el gateway de desarrollo: nunca borrar ni pisar la sesión del usuario
-  (`/admin/session`, `.data-gateway/state.sqlite`); usar un workspace y puertos propios, y detener procesos por PID.
+- Las imágenes las publica el workflow cuando una versión nueva llega a `main`; npm, Changesets; los demás clientes, a
+  mano (R3). Nada se publica sin el OK del dueño.
+- Un cambio que necesita λORM se hace primero en lambdaorm-rust; core (Node) está congelado.
+- En pruebas con navegador o con la gateway de desarrollo: nunca borrar ni pisar la sesión del usuario; usar un
+  workspace y puertos propios, y detener procesos por PID.
