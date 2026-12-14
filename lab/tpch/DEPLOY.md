@@ -18,7 +18,7 @@ repositorio. Cargar las bases (una vez) está en [README.md](README.md#correrlo)
 | Ver qué está corriendo | `docker compose -p lambdaorm-tpch ps` |
 | Ver los logs de la gateway | `docker logs -f lambdaorm-tpch-data-gateway-node-1` (Rust: `…-data-gateway-1`) |
 | Reiniciar la gateway (después de cambiar `src/` o `data-gateway.config.yaml`) | `docker compose -p lambdaorm-tpch restart data-gateway-node` |
-| Reiniciar la gateway Rust (recompila lo que cambió en `packages/data-gateway` o `lambdaorm-rust`) | `docker compose -p lambdaorm-tpch restart data-gateway` |
+| Reiniciar la gateway Rust (recompila lo que cambió en `packages/data-gateway`) | `docker compose -p lambdaorm-tpch restart data-gateway` |
 | Reiniciar el IDE (después de cambiar `packages/ui` o `packages/ide`) | `docker compose -p lambdaorm-tpch restart data-gateway-ide` |
 | Bajar las gateways y el IDE (Postgres y la observabilidad siguen) | `npm run ide:stop` |
 | Bajar todo (los datos, las métricas, las trazas y los logs quedan) | `npm run down` |
@@ -27,8 +27,8 @@ repositorio. Cargar las bases (una vez) está en [README.md](README.md#correrlo)
 - **Cuándo está lista la gateway:** cuando sus logs dicen `edge ready` y http://127.0.0.1:19890/schemas muestra
   `tpch` en `ready`.
 - **Cuándo está lista la gateway Rust:** cuando sus logs dicen `management listening`. La primera vez compila
-  (unos minutos); la compilación queda en los volúmenes `cargo` y `rust-target`. Necesita el repositorio
-  `lambdaorm-rust` al lado de este (`../lambdaorm-rust`), de donde toma las crates de λORM.
+  (unos minutos); la compilación queda en los volúmenes `cargo` y `rust-target`. Las crates de λORM vienen de
+  crates.io.
 - **El IDE:** tarda alrededor de un minuto más, porque compila `packages/ui` y `packages/ide` al arrancar.
 - **Cambiar de base:** para pasar a otra con `TPCH_SF`, hay que volver a correr `TPCH_SF=… npm run ide`; recrea la
   gateway.

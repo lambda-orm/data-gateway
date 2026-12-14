@@ -61,15 +61,14 @@ services:
       DATA_GATEWAY_WEBSOCKET_PORT: 19893
     depends_on: { postgres: { condition: service_healthy } }
   # the same gateway on λORM in Rust (packages/data-gateway), from its source too, on the same configuration with
-  # its own ports. Its crates come from a checkout of lambdaorm-rust next to this repository (../lambdaorm-rust): its
-  # .cargo/config.toml takes them from there. The first start compiles (some minutes); the build stays in the volumes.
+  # its own ports (the crates of λORM from crates.io). The first start compiles (some minutes); the build stays in the
+  # volumes.
   data-gateway:
     profiles: [ide]
     image: rust:1.99-bookworm
     network_mode: host
     volumes:
       - "../..:/repo:ro"
-      - "../../../lambdaorm-rust:/lambdaorm-rust:ro"
       - cargo:/usr/local/cargo/registry
       - rust-target:/target
       # its own state (the sessions of management): /repo is read only, and the state.sqlite of the workspace is the
