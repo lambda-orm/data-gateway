@@ -305,7 +305,9 @@ pub async fn answer_validated(req: &Req, result: GatewayResult<Value>) -> Respon
 }
 
 /// [`answer_validated`] for a result of λORM: serialized once to its text, off the runtime, with no tree of serde_json
-/// in between (a read of 1000 customers with their orders is tens of MB)
+/// in between (a read of 1000 customers with their orders is tens of MB). Its ETag is hashed while it is written (no
+/// second pass over the text), and the result is freed in another task after the answer, not before it (freeing
+/// millions of rows takes long).
 pub async fn answer_rows(req: &Req, result: GatewayResult<h3lp::Value>) -> Response {
     let value = match result {
         Ok(value) if value.is_null() => return empty(204),
@@ -314,17 +316,27 @@ pub async fn answer_rows(req: &Req, result: GatewayResult<h3lp::Value>) -> Respo
     };
     let pretty = req.beautiful();
     let serialized = tokio::task::spawn_blocking(move || {
-        let bytes = serde_json::to_vec(&value)?;
-        let body = if pretty {
-            Some(serde_json::to_vec_pretty(&value)?)
-        } else {
-            None
+        let mut writer = ChunkedWriter::default();
+        let written = serde_json::to_writer(&mut writer, &value);
+        let body = match written {
+            Ok(()) if pretty => serde_json::to_vec_pretty(&value).map(Some),
+            Ok(()) => Ok(None),
+            Err(e) => Err(e),
         };
-        Ok::<_, serde_json::Error>((bytes, body))
+        // freed apart: the answer does not wait for it
+        tokio::task::spawn_blocking(move || drop(value));
+        body.map(|body| (writer, body))
     })
     .await;
     match serialized {
-        Ok(Ok((bytes, body))) => validated(req, bytes, body).await,
+        Ok(Ok((writer, pretty))) => {
+            let (digest, compact, len) = writer.finish();
+            match pretty {
+                Some(pretty) => respond_validated(req, &digest, Body::from(pretty), None),
+                // the length of the pieces: a client knows how much comes, as with a body in one piece
+                None => respond_validated(req, &digest, compact, Some(len)),
+            }
+        }
         Ok(Err(e)) => error_response(&GatewayError::internal(format!(
             "the answer could not be serialized: {e}"
         ))),
@@ -334,9 +346,57 @@ pub async fn answer_rows(req: &Req, result: GatewayResult<h3lp::Value>) -> Respo
     }
 }
 
+/// The size of the pieces of a large answer.
+const CHUNK: usize = 1 << 20;
+
+/// The text of an answer in pieces of [`CHUNK`] and the SHA-256 of what is written, in the same pass: a text of
+/// hundreds of MB in one `Vec` that grows is reallocated and copied again and again (a read of 2 M rows: ~3 s more to
+/// serialize); in pieces it is written once and sent as they are.
+#[derive(Default)]
+struct ChunkedWriter {
+    chunks: Vec<Vec<u8>>,
+    current: Vec<u8>,
+    len: usize,
+    hasher: sha2::Sha256,
+}
+
+impl ChunkedWriter {
+    /// The digest and the pieces as the body of the answer, with its length.
+    fn finish(mut self) -> (sha2::digest::Output<sha2::Sha256>, Body, usize) {
+        let digest = sha2::Digest::finalize(self.hasher);
+        if self.chunks.is_empty() {
+            return (digest, Body::from(self.current), self.len);
+        }
+        if !self.current.is_empty() {
+            self.chunks.push(std::mem::take(&mut self.current));
+        }
+        let pieces = self
+            .chunks
+            .into_iter()
+            .map(|chunk| Ok::<_, std::convert::Infallible>(axum::body::Bytes::from(chunk)));
+        (digest, Body::from_stream(futures::stream::iter(pieces)), self.len)
+    }
+}
+
+impl std::io::Write for ChunkedWriter {
+    fn write(&mut self, data: &[u8]) -> std::io::Result<usize> {
+        use sha2::Digest;
+        self.hasher.update(data);
+        if self.current.len() + data.len() > CHUNK && !self.current.is_empty() {
+            let full = std::mem::replace(&mut self.current, Vec::with_capacity(CHUNK.max(data.len())));
+            self.chunks.push(full);
+        }
+        self.current.extend_from_slice(data);
+        self.len += data.len();
+        Ok(data.len())
+    }
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
 /// The JSON of an answer (bytes, compact) with its ETag; body: what is sent instead (indented), if not the same
 async fn validated(req: &Req, bytes: Vec<u8>, body: Option<Vec<u8>>) -> Response {
-    use base64::Engine;
     use sha2::Digest;
     let (bytes, digest) = tokio::task::spawn_blocking(move || {
         let digest = sha2::Sha256::digest(&bytes);
@@ -344,6 +404,12 @@ async fn validated(req: &Req, bytes: Vec<u8>, body: Option<Vec<u8>>) -> Response
     })
     .await
     .unwrap_or_default();
+    respond_validated(req, &digest, Body::from(body.unwrap_or(bytes)), None)
+}
+
+/// The answer with its ETag (the first 20 bytes of the SHA-256 of the compact JSON): a 304 if If-None-Match has it
+fn respond_validated(req: &Req, digest: &[u8], body: Body, len: Option<usize>) -> Response {
+    use base64::Engine;
     let etag = format!(
         "W/\"{}\"",
         base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(&digest[..20])
@@ -355,7 +421,13 @@ async fn validated(req: &Req, bytes: Vec<u8>, body: Option<Vec<u8>>) -> Response
     let mut response = if sent.contains(&etag.as_str()) || sent.contains(&&etag[2..]) {
         empty(304)
     } else {
-        text_response(200, "application/json; charset=utf-8", body.unwrap_or(bytes))
+        let mut response = text_response(200, "application/json; charset=utf-8", body);
+        if let Some(len) = len {
+            response
+                .headers_mut()
+                .insert(header::CONTENT_LENGTH, HeaderValue::from(len));
+        }
+        response
     };
     if let Ok(v) = HeaderValue::from_str(&etag) {
         response.headers_mut().insert(header::ETAG, v);
