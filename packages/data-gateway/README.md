@@ -29,9 +29,9 @@ the sections of the configuration it doesn't support are warned about when it st
 
 ## Develop
 
-The crates of λORM in Rust are not on crates.io yet: [`.cargo/config.toml`](.cargo/config.toml) takes them from a
-checkout of `lambdaorm-rust` next to this repository (`../lambdaorm-rust` from its root). Remove that patch once they are
-published.
+The crates of λORM in Rust (`lambdaorm`, `lambdaorm-base`, `expr3`, `h3lp`, `lambdaorm-cli`) come from crates.io. To try
+a change of lambdaorm-rust before it is published, patch them to a checkout in `.cargo/config.toml`
+(`[patch.crates-io]`, not committed).
 
 ```bash
 cargo build

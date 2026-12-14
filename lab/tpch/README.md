@@ -43,7 +43,7 @@ de publicarlo, contra la versión de npm en la misma máquina y la misma hora.
 
 Para mirar los datos del lab con la Data Gateway y su IDE (desde el fuente de este repositorio, como `lab/ilusor`). Hay
 dos gateways sobre la misma configuración, cada una con sus puertos: la de Node y `data-gateway` (λORM en Rust,
-con las crates de `../lambdaorm-rust`; compila la primera vez). Todos los accesos (direcciones, puertos, la base, Grafana) están en [DEPLOY.md](DEPLOY.md):
+con las crates de crates.io; compila la primera vez). Todos los accesos (direcciones, puertos, la base, Grafana) están en [DEPLOY.md](DEPLOY.md):
 
 ```bash
 npm run ide              # perfil ide de compose.yaml: Postgres, los dos gateways, el IDE y la observabilidad

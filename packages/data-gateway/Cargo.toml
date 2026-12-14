@@ -14,14 +14,13 @@ name = "data-gateway"
 path = "src/main.rs"
 
 [dependencies]
-# λORM in Rust (github.com/lambda-orm/lambdaorm-rust); .cargo/config.toml patches them to a local checkout until they
-# are on crates.io
-lambdaorm = "0.1.0"
-lambdaorm-base = "0.1.0"
-expr3 = "0.1.0"
-h3lp = "0.1.0"
+# λORM in Rust (github.com/lambda-orm/lambdaorm-rust), from crates.io
+lambdaorm = "0.1.1"
+lambdaorm-base = "0.1.1"
+expr3 = "0.1.2"
+h3lp = "0.1.1"
 # the code of `lambdaorm build` (NodeLanguage), for build and build.zip
-lambdaorm-cli = "0.1.0"
+lambdaorm-cli = "0.1.2"
 
 axum = { version = "0.8", features = ["ws"] }
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "signal", "sync", "time", "fs"] }

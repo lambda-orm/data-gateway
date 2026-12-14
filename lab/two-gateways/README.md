@@ -21,7 +21,7 @@ IDE reaches every port of both gateways by service name (`DATA_GATEWAY_IDE_TARGE
 
 ```bash
 docker compose up -d
-# to try a change of data-gateway, its image from the source (needs a checkout of lambdaorm-rust next to this repo)
+# to try a change of data-gateway, its image from the source
 ../../packages/data-gateway/scripts/docker-build.sh flaviorita/data-gateway:dev
 DATA_GATEWAY_IMAGE=flaviorita/data-gateway:dev docker compose up -d
 ```
