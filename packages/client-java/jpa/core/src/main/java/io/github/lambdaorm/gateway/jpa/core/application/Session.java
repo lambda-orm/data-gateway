@@ -1180,6 +1180,9 @@ public final class Session {
 		}
 		Managed m = managed(entity);
 		if (m.state == State.REMOVED) return;
+		// the collections of the cascade read before anything is marked removed: a read flushes (AUTO), and an entity
+		// marked would be deleted before those of its cascade
+		readCascade(m, Collections.newSetFromMap(new IdentityHashMap<>()));
 		fire(m.type, Event.PRE_REMOVE, entity);
 		if (m.state == State.NEW) {
 			context.evict(m);
@@ -1190,6 +1193,19 @@ public final class Session {
 			Managed t = context.of(target);
 			if (t != null && t.state != State.REMOVED) remove(target);
 		});
+	}
+
+	/** Reads the collections not read of the relations with cascade REMOVE, of an entity and of those they reach */
+	private void readCascade(Managed m, Set<Managed> seen) {
+		if (!seen.add(m)) return;
+		for (Relation r : m.type.relations()) {
+			if (!r.cascades(Cascade.REMOVE)) continue;
+			if (m.state == State.MANAGED && r.unread(m.entity)) initialize(m, r);
+			for (Object target : r.targets(m.entity)) {
+				Managed t = context.of(target);
+				if (t != null && t.state != State.REMOVED) readCascade(t, seen);
+			}
+		}
 	}
 
 	/**
