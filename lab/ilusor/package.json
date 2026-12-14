@@ -3,7 +3,7 @@
 	"version": "1.0.0",
 	"private": true,
 	"description": "The ilusor lab: the Data Gateway and its IDE from the source on the databases of Ilusor's Cloud (README.md); and in tests-lab/, λORM (from npm) against a Postgres with the model of Ilusor's Cloud",
-	"license": "PolyForm-Noncommercial-1.0.0",
+	"license": "Elastic-2.0",
 	"scripts": {
 		"lint": "cd ../.. && npx eslint \"lab/ilusor/**/*.ts\"",
 		"start": "docker compose -f docker-compose.yaml -p ilusor-lab up -d",

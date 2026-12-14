@@ -6,7 +6,7 @@
 configuration.**
 
 [![Docker image](https://img.shields.io/docker/v/flaviorita/data-gateway-node?label=flaviorita%2Fdata-gateway-node&sort=semver)](https://hub.docker.com/r/flaviorita/data-gateway-node)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
+[![License: Elastic 2.0](https://img.shields.io/badge/License-Elastic%202.0-blue.svg)](https://www.elastic.co/licensing/elastic-license)
 
 **Documentation:** [lambda-orm.github.io/wiki](https://lambda-orm.github.io/wiki) (English, Deutsch, Español, Português)
 
@@ -221,4 +221,6 @@ npm run test:integration      # real sockets, the MCP SDK clients and λORM, no 
 
 ## License
 
-MIT
+[Elastic License 2.0](../../LICENSE) (ELv2): source-available: you may use, modify and redistribute it for free, also in commercial products and in
+production, but you may not provide it to third parties as a hosted or managed service. To offer it as a managed
+service, contact the author (flaviolrita@proton.me).

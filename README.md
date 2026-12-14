@@ -38,7 +38,7 @@ Contributing: [CONTRIBUTING.md](CONTRIBUTING.md). Releases: [DEPLOY.md](DEPLOY.m
 
 ## License
 
-[PolyForm Noncommercial License 1.0.0](LICENSE), as λORM: free for any noncommercial purpose (personal use, research,
-education, hobby projects, and use by charitable, educational, public research and government organizations); any
-commercial or enterprise use needs a commercial license (flaviolrita@proton.me). The clients (`packages/client-*`) are
-under the [MIT License](packages/client-node/LICENSE).
+[Elastic License 2.0](LICENSE) (ELv2), as λORM: source-available: you may use, modify and redistribute it for free, also in commercial products and in
+production, but you may not provide it to third parties as a hosted or managed service. To offer it as a managed
+service, contact the author (flaviolrita@proton.me). The clients (`packages/client-*`) and the command line
+(`packages/cli`) are under the [MIT License](packages/client-node/LICENSE).

@@ -1,7 +1,7 @@
 # @lambdaorm/ui
 
 [![npm version](https://img.shields.io/npm/v/@lambdaorm/ui.svg)](https://www.npmjs.com/package/@lambdaorm/ui)
-[![License: PolyForm Noncommercial](https://img.shields.io/badge/License-PolyForm%20Noncommercial-yellow.svg)](https://polyformproject.org/licenses/noncommercial/1.0.0)
+[![License: Elastic 2.0](https://img.shields.io/badge/License-Elastic%202.0-blue.svg)](https://www.elastic.co/licensing/elastic-license)
 
 **Documentation:** [lambda-orm.github.io/wiki](https://lambda-orm.github.io/wiki) (English, Deutsch, Español, Português)
 
@@ -131,5 +131,6 @@ npm test        # Vitest + Testing Library
 
 ## License
 
-[PolyForm Noncommercial License 1.0.0](../../LICENSE): free for any noncommercial purpose; a commercial use needs a
-commercial license (flaviolrita@proton.me).
+[Elastic License 2.0](../../LICENSE) (ELv2): source-available: you may use, modify and redistribute it for free, also in commercial products and in
+production, but you may not provide it to third parties as a hosted or managed service. To offer it as a managed
+service, contact the author (flaviolrita@proton.me).
