@@ -111,9 +111,9 @@ countries.update(&country, &[]).await?;
 
 ## Typed queries
 
-The module `typed` is the expression builder of λORM in Rust (`lambdaorm::builder`), the same API, for the queries
-the gateway runs: the metamodel of each entity has its properties and relations as constants, and a comparison
-between different types, or a field of another entity in a filter, doesn't compile. A repository runs them:
+The module `typed` builds the queries of λORM with the types of Rust, for the queries the gateway runs: the
+metamodel of each entity has its properties and relations as constants, and a comparison between different types, or
+a field of another entity in a filter, doesn't compile. A repository runs them:
 
 ```rust
 use lambdaorm_gateway::typed::{count, select, var, Entity};
@@ -139,10 +139,9 @@ let totals: Vec<Row> = products
 let deleted = products.count(&Products::delete_all().filter(Products::PRICE.lt(1.0)), ()).await?;
 ```
 
-The one difference with `lambdaorm::builder`: the values a query meets go to its data as variables (`_v1`, `_v2`…),
-never into its text. The metamodel (`pub struct Products; impl Entity for Products { const NAME … }` and its
-`Field` and `Relation` constants) is the one `lambdaorm build -l rust` writes; `gateway build -l rust` will write it
-for this crate.
+The values a query meets go to its data as variables (`_v1`, `_v2`…), never into its text. The metamodel (`pub struct
+Products; impl Entity for Products { const NAME … }` and its `Field` and `Relation` constants) is the one
+`dgw build -l rust` writes for this crate.
 
 ## Management
 
