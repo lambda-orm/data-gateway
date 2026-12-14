@@ -4,6 +4,11 @@ All notable changes to this project will be documented in this file.
 
 ## Versions
 
+### 9.8.1 (2026-12-14)
+
+- λORM 0.1.4: the SQLite it bundles is 3.54 (rusqlite 0.41), without CVE-2026-119375 (a database file with its `-wal`
+  written by a less trusted party).
+
 ### 9.8.0 (2026-12-14)
 
 - λORM 0.1.3 (lambdaorm, lambdaorm-base, expr3, h3lp, lambdaorm-cli): a to-one include is read once per query (a cache
