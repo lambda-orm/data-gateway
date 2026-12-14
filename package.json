@@ -3,7 +3,7 @@
 	"version": "1.0.0",
 	"description": "The λORM Data Gateway: the gateway, its clients, its UI and its IDE",
 	"author": "Flavio Lionel Rita <flaviolrita@proton.me>",
-	"license": "Apache-2.0",
+	"license": "Elastic-2.0",
 	"private": true,
 	"packageManager": "pnpm@10.11.1",
 	"homepage": "https://github.com/lambda-orm/data-gateway#readme",

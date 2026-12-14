@@ -136,7 +136,7 @@ const AboutDialog: React.FC<{ onClose: () => void }> = ({ onClose }) => {
 		[t.aboutVersion, __APP_VERSION__],
 		[t.aboutVariant, app ? fill(t.aboutDesktop, { platform: app.platform ?? '' }) : t.aboutWeb],
 		[t.aboutLibrary, `@lambdaorm/ui ${__UI_VERSION__}`],
-		[t.aboutLicense, 'MIT'],
+		[t.aboutLicense, 'Elastic License 2.0'],
 		[t.aboutSource, <a key="source" href={REPOSITORY} {...OUT}>github.com/lambda-orm/data-gateway</a>],
 		[t.wiki, <a key="wiki" href={wikiUrl(locale)} {...OUT}>lambda-orm.github.io/wiki</a>]
 	]

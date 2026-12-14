@@ -44,8 +44,10 @@ for (const file of ['README.md', 'CHANGELOG.md', 'jest-config.json']) {
   if (existsSync(src)) cpSync(src, join(pkgDir, 'dist', file))
 }
 // not the repo's .npmrc: it is auth configuration, and inside dist/ it overrides the publishing token (${NPM_TOKEN})
+// the package's own LICENSE when it has one (the clients are MIT), else the repo's
 for (const file of ['LICENSE', '.npmignore']) {
-  const src = join(repoRoot, file)
+  const own = join(pkgDir, file)
+  const src = existsSync(own) ? own : join(repoRoot, file)
   if (existsSync(src)) cpSync(src, join(pkgDir, 'dist', file))
 }
 
