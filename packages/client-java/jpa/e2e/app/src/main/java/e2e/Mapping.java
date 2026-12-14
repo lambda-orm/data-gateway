@@ -316,13 +316,16 @@ final class Mapping {
 			check(e.getCause() instanceof jakarta.persistence.OptimisticLockException, "without @Version: an update that writes no row fails (OptimisticLockException)");
 		}
 
+		// a pessimistic lock (SELECT … FOR UPDATE) runs in an interactive transaction: released at the rollback, so that
+		// the next writes to Vehicles don't wait for it
 		EntityManager vg = emf.createEntityManager();
+		vg.getTransaction().begin();
 		try {
-			vg.getTransaction().begin();
-			vg.find(Car.class, fiat.id, jakarta.persistence.LockModeType.PESSIMISTIC_WRITE);
-			check(false, "a pessimistic lock is not there");
-		} catch (UnsupportedOperationException e) {
-			check(true, "a pessimistic lock: UnsupportedOperationException (it needs the interactive transactions)");
+			Car locked = vg.find(Car.class, fiat.id, jakarta.persistence.LockModeType.PESSIMISTIC_WRITE);
+			check(locked != null, "a pessimistic lock: find with PESSIMISTIC_WRITE");
+		} finally {
+			vg.getTransaction().rollback();
+			vg.close();
 		}
 
 		// 12. callbacks and Bean Validation

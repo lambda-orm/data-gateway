@@ -5,7 +5,7 @@
 
   <groupId>io.github.lambda-orm</groupId>
   <artifactId>data-gateway-jpa-parent</artifactId>
-  <version>0.2.1</version>
+  <version>0.2.2</version>
   <packaging>pom</packaging>
 
   <name>λORM Data Gateway JPA (parent)</name>

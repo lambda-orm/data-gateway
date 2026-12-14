@@ -1,7 +1,10 @@
 # Changelog
 
-## Unreleased
+## 0.2.2 (2026-12-14)
 
+- `remove` with a cascade `REMOVE` in `auto` (the default): the collections of the cascade not read yet are read before
+  the entity is marked removed. The read flushed the changes pending first, and the entity went in that flush before
+  the entities of its cascade: removing an author with its books failed with a foreign key error (`script` was right).
 - The README says what 0.2.0 added: subqueries, `CASE` and the other functions, pessimistic locks, `@MapsId`, `orm.xml`.
 
 ## 0.2.1 (2026-12-13)
