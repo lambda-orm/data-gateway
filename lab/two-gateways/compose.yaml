@@ -19,6 +19,7 @@ services:
     ports: ["127.0.0.1:${LAB_POSTGRES_PORT}:5432"]
     volumes: [postgres:/var/lib/postgresql/data]
     healthcheck: { test: ["CMD", "pg_isready", "-U", "northwind"], interval: 2s, retries: 30 }
+    restart: unless-stopped
 
   # once: the tables of northwind (the CLI of λORM of the Node image)
   setup:

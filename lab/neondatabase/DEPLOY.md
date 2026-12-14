@@ -9,6 +9,29 @@ son las mismas en Kubernetes y en Docker, y no cambian entre una subida y otra. 
 Todos los comandos se corren desde `lab/neondatabase`. Para levantar el lab: `make infra deploy`. Para bajarlo:
 `make destroy`.
 
+| Para | Comando |
+| --- | --- |
+| Las colecciones de Ansible (una vez) | `make tools` |
+| Levantar el cluster y desplegar todo (Kubernetes) | `make infra deploy` |
+| Volver a desplegar solo el lab (cambió un chart, la configuración o el schema) | `make deploy-lab` |
+| Ver qué está corriendo | `make status` |
+| Las direcciones y las credenciales | `make urls`, `make keys` |
+| Probar que anda (smoke test) | `make test` |
+| Bajar todo (borra el cluster y sus datos) | `make destroy` |
+| Levantar sin Kubernetes (Docker) | `make local-up` ([Docker (sin Kubernetes)](#docker-sin-kubernetes)) |
+| Bajar el de Docker (borra la base) | `make local-down` |
+
+### Usuarios y roles
+
+Los mismos en Kubernetes y en Docker:
+
+| Usuario | Roles | Qué puede | Key |
+| --- | --- | --- | --- |
+| `admin` | `employees.default.owner`, `gateway_admin` | Lee y escribe todo `employees` y administra la gateway (todas las acciones) | `neon-lab-admin-key` |
+| `reader` | `employees.directory.reader` | Solo lee la vista `directory`: `Employees`, `Departments`, `DepartmentEmployees`, `DepartmentManagers`, `Titles` (sin `Salaries`) | `neon-lab-reader-key` |
+
+`employees.default.reader` (lee todo, `Salaries` incluido) está en el schema pero ningún usuario lo tiene.
+
 ---
 
 ## Data Gateway IDE
@@ -175,7 +198,7 @@ El mismo lab con `docker compose`, sin Prometheus ni Grafana. **Mismas credencia
 | Herramienta | Dirección | Usuario | Contraseña / key |
 | --- | --- | --- | --- |
 | **Data Gateway IDE** | http://127.0.0.1:18080 (Management address `data-gateway:9292`, Authentication `API key`, Header `X-Api-Key`) | `admin` / `reader` | `neon-lab-admin-key` / `neon-lab-reader-key` |
-| **API REST** | http://127.0.0.1:19291/employees/execute (Swagger en `/doc`) | `admin` | `neon-lab-admin-key` |
-| **MCP** | http://127.0.0.1:19293/employees/mcp | `admin` | `neon-lab-admin-key` |
-| **WebSocket** | ws://127.0.0.1:19294/employees | `admin` | `neon-lab-admin-key` |
+| **API REST** | http://127.0.0.1:19291/employees/execute (Swagger en `/doc`) | `admin` / `reader` | `neon-lab-admin-key` / `neon-lab-reader-key` |
+| **MCP** | http://127.0.0.1:19293/employees/mcp | `admin` / `reader` | `neon-lab-admin-key` / `neon-lab-reader-key` |
+| **WebSocket** | ws://127.0.0.1:19294/employees | `admin` / `reader` | `neon-lab-admin-key` / `neon-lab-reader-key` |
 | **Postgres** | `docker exec -it neondatabase-lab-postgres-1 psql -U neon -d neon` | `neon` | `neon-lab-postgres` |
