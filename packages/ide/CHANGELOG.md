@@ -1,5 +1,13 @@
 # Changelog
 
+### 1.20.0 (2026-12-16)
+
+- **The trace of a query** (docs/TRACE.md, data-gateway in Rust ≥ 9.15): a check **trace** in Execute (off by
+  default), next to run, execute queued and save to file. Checked, run asks for `options.trace` and a tab **trace**
+  appears between Plan and History: what λORM did for the query (its compilation, the connections, each sentence with
+  its includes, the transactions) as a tree with their times as bars, live while a read in streaming runs, and the
+  detail of the span chosen (its sentence, its parameters). Unchecked, nothing changes (`@lambdaorm/ui`).
+
 ### 1.19.1 (2026-12-15)
 
 - **Plan without the button "ask again"**: the tab asks for the plan when it is opened and again when the query or its
