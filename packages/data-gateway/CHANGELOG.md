@@ -4,6 +4,13 @@ All notable changes to this project will be documented in this file.
 
 ## Versions
 
+### 9.10.2 (2026-12-15)
+
+- λORM 0.1.9: `push` on tables that already exist adds what the model has and they don't: their unique key (unless
+  the database has it as a unique index), their indexes and their foreign keys, compared by their columns as `fetch`
+  does; an entity with `constraints` no longer stops it. On PostgreSQL the reading of a database sees a unique index
+  that a foreign key of another table uses, and on MongoDB the indexes of an empty collection.
+
 ### 9.10.1 (2026-12-15)
 
 - λORM 0.1.8: an enum and each of its values have `description` (an enum that extends another inherits its values, each
