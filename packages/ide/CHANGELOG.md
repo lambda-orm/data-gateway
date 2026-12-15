@@ -1,5 +1,19 @@
 # Changelog
 
+### 1.16.0 (2026-12-15)
+
+- **An enum has two tabs**: Config, its YAML with its description, and List, its description and then its values with
+  theirs; Help, Rename, Edit and Remove as in the other elements. Its description is written in a field as wide as the
+  form, with the colors of the theme (`@lambdaorm/ui`).
+- **Save, Save as, Undo and Redo**, the same in a query and in a diagram: icons with their tooltips at the start of
+  their bar. A diagram undoes and redoes its changes (boxes moved, added or removed, its options) and can be saved as
+  another one (`@lambdaorm/ui`).
+- **The query wizard writes its query back in the tab it was opened from**, with its name, also when the query was
+  written by hand or is new; it opens another tab only when that one was closed (`@lambdaorm/ui`).
+- **The panel of a box of a diagram lists the relations of its entity**, checked when the entity they go to is in the
+  diagram (the check adds it or takes it out); the option **show descriptions** shows the descriptions of the domain in
+  that panel and on hover of the boxes, their rows and the lines (`@lambdaorm/ui`).
+
 ### 1.15.0 (2026-12-13)
 
 - **How many rows a result shows**: a choice in its bar (20, 50, 100, 500, 1,000, 5,000, all), 20 to start (it was
