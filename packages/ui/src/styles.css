@@ -741,3 +741,6 @@ button.lw-badge-link:hover { color: var(--lw-fg); border-color: var(--lw-accent)
 .lw-save-dialog code { overflow-wrap: anywhere; }
 .lw-first-rows { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 .lw-rows-to-show select { font-size: var(--lw-text-xs, 12px); padding: 1px 4px; }
+/* an enum: its description before its values (List), written in a text area while editing */
+p.lw-enum-description { margin: 8px 0; color: var(--lw-muted); white-space: pre-wrap; overflow-wrap: anywhere; }
+textarea.lw-enum-description { min-height: 48px; width: 100%; box-sizing: border-box; }
