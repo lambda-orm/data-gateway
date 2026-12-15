@@ -4,7 +4,7 @@ All notable changes to this project will be documented in this file.
 
 ## Versions
 
-### Unreleased
+### 9.13.0 (2026-12-15)
 
 - **The history of a schema**: every change of the administration (the whole `lambdaORM.yaml`, an element of it, the
   `.env`, the file of a project, a new project, an element of a project) goes to `<paths.logs>/changes.jsonl` as an
