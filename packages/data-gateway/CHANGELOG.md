@@ -4,6 +4,11 @@ All notable changes to this project will be documented in this file.
 
 ## Versions
 
+### Unreleased
+
+- Fix: forgetting the state of the IDE of one credential (`PUT /admin/session` with `state: null`) removed the one
+  of every credential: the delete of the state of the gateway had no filter.
+
 ### 9.13.0 (2026-12-15)
 
 - **The history of a schema**: every change of the administration (the whole `lambdaORM.yaml`, an element of it, the
