@@ -4,6 +4,12 @@ All notable changes to this project will be documented in this file.
 
 ## Versions
 
+### 9.8.2 (2026-12-15)
+
+- λORM 0.1.5: a member of the entity written without the variable of the arrow (`part.name` for `r.part.name`) is a
+  `SintaxisError` that suggests the variable (`did you mean r.part.name?`); before, it was a parameter that read null,
+  with no join.
+
 ### 9.8.1 (2026-12-14)
 
 - λORM 0.1.4: the SQLite it bundles is 3.54 (rusqlite 0.41), without CVE-2026-119375 (a database file with its `-wal`
