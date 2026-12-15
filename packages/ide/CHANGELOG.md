@@ -1,5 +1,11 @@
 # Changelog
 
+### 1.19.1 (2026-12-15)
+
+- **Plan without the button "ask again"**: the tab asks for the plan when it is opened and again when the query or its
+  options change, after half a second without typing (not at every key) (`@lambdaorm/ui`).
+- The owner of the ilusor lab sees the whole schema (`default.owner`).
+
 ### 1.19.0 (2026-12-15)
 
 - **Plan is a tab of the query**, next to Data, Options, Execute and History: opened, it asks for the plan of the query
