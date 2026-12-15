@@ -7,6 +7,8 @@
 
 mod code;
 mod connections;
+mod elements;
+mod projects;
 mod workbench;
 mod workspaces;
 

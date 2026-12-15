@@ -32,7 +32,6 @@ the Node gateway does and this one doesn't yet, by priority.
 
 ## Administration (`/admin`, 501 today)
 
-- `projects`, `project-elements`, `project-file`, `function-tests`.
 - The creator of a workspace gets the sections of its schema only until a restart (Node gave it the owner role,
   persisted): that goes with the administration of roles.
 - A schema is valid if it is YAML, has the shape of a schema and λORM loads it: λORM in Rust has no validator of the

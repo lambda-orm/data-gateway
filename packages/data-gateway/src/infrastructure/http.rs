@@ -688,6 +688,20 @@ async fn admin(t: &Arc<HttpTransport>, req: &Req, who: &Principal, rest: &str) -
         .collect();
     let seg: Vec<&str> = segments.iter().map(String::as_str).collect();
     let body = || req.json();
+    // an answer with its version as its ETag (to write it back with If-Match)
+    let versioned = |result: GatewayResult<Value>| match result {
+        Ok(value) => {
+            let mut response = json_response(200, &value, false);
+            if let Some(v) = value["version"]
+                .as_str()
+                .and_then(|v| HeaderValue::from_str(&format!("\"{v}\"")).ok())
+            {
+                response.headers_mut().insert(header::ETAG, v);
+            }
+            response
+        }
+        Err(error) => error_response(&error),
+    };
     let with_etag = |result: GatewayResult<(String, String)>| match result {
         Ok((text, version)) => {
             let mut response = json_response(200, &json!({ "text": text, "version": version }), false);
@@ -920,6 +934,104 @@ async fn admin(t: &Arc<HttpTransport>, req: &Req, who: &Principal, rest: &str) -
                 }
                 Err(error) => error_response(&error),
             }
+        }
+        // the projects of the application, each in its file next to the lambdaORM.yaml
+        (Method::GET, ["workspaces", schema, "projects"]) => answer(admin.projects(who, &schema_param(schema)), false),
+        (Method::POST, ["workspaces", schema, "projects"]) => match body() {
+            Ok(b) => match admin.create_project(who, &schema_param(schema), &b).await {
+                Ok(result) => json_response(201, &result, false),
+                Err(error) => error_response(&error),
+            },
+            Err(error) => error_response(&error),
+        },
+        (Method::GET, ["workspaces", schema, "projects", name]) => {
+            versioned(admin.project_content(who, &schema_param(schema), name))
+        }
+        (Method::PUT, ["workspaces", schema, "projects", name]) => {
+            let b = body().unwrap_or_default();
+            let if_match = req
+                .if_match()
+                .or_else(|| b.get("version").and_then(Value::as_str).map(str::to_owned));
+            versioned(
+                admin
+                    .write_project(
+                        who,
+                        &schema_param(schema),
+                        name,
+                        b.get("text").and_then(Value::as_str),
+                        if_match.as_deref(),
+                    )
+                    .await,
+            )
+        }
+        // an element of a project: a function or a script saved only if its tests pass
+        (Method::POST, ["workspaces", schema, "project-elements"]) => answer(
+            match body() {
+                Ok(b) => admin.save_project_element(who, &schema_param(schema), &b, "add").await,
+                Err(e) => Err(e),
+            },
+            false,
+        ),
+        (Method::PUT, ["workspaces", schema, "project-elements"]) => answer(
+            match body() {
+                Ok(b) => admin.save_project_element(who, &schema_param(schema), &b, "set").await,
+                Err(e) => Err(e),
+            },
+            false,
+        ),
+        (Method::POST, ["workspaces", schema, "project-elements", "rename"]) => answer(
+            match body() {
+                Ok(b) => {
+                    admin
+                        .change_project_element(who, &schema_param(schema), &b, "rename")
+                        .await
+                }
+                Err(e) => Err(e),
+            },
+            false,
+        ),
+        (Method::DELETE, ["workspaces", schema, "project-elements"]) => answer(
+            match body() {
+                Ok(b) => {
+                    admin
+                        .change_project_element(who, &schema_param(schema), &b, "remove")
+                        .await
+                }
+                Err(e) => Err(e),
+            },
+            false,
+        ),
+        (Method::POST, ["workspaces", schema, "function-tests"]) => answer(
+            match body() {
+                Ok(b) => admin.function_tests(who, &schema_param(schema), &b).await,
+                Err(e) => Err(e),
+            },
+            false,
+        ),
+        (Method::GET, ["workspaces", schema, "project-file"]) => {
+            versioned(admin.read_project_file(who, &schema_param(schema), req.query.get("file").map(String::as_str)))
+        }
+        (Method::PUT, ["workspaces", schema, "project-file"]) => {
+            let b = body().unwrap_or_default();
+            let if_match = req
+                .if_match()
+                .or_else(|| b.get("version").and_then(Value::as_str).map(str::to_owned));
+            let file = req
+                .query
+                .get("file")
+                .cloned()
+                .or_else(|| b.get("file").and_then(Value::as_str).map(str::to_owned));
+            versioned(
+                admin
+                    .write_project_file(
+                        who,
+                        &schema_param(schema),
+                        file.as_deref(),
+                        b.get("text").and_then(Value::as_str),
+                        if_match.as_deref(),
+                    )
+                    .await,
+            )
         }
         (Method::PUT, ["workbench"]) => answer(body().and_then(|b| admin.put_items(who, &b)), false),
         (Method::POST, ["workbench", "remove"]) => answer(body().and_then(|b| admin.remove_items(who, &b)), false),
