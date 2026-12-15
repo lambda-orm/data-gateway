@@ -773,3 +773,4 @@ textarea.lw-enum-description { min-height: 56px; width: 100%; box-sizing: border
 .lw-data-tools { display: flex; justify-content: flex-end; gap: var(--lw-space-2); }
 .lw-query-dock-body .lw-data-pane { display: flex; flex-direction: column; gap: var(--lw-space-1); height: 100%; min-height: 0; }
 .lw-query-dock-body .lw-data-pane .lw-editor { flex: 1 1 auto; min-height: 0; }
+.lw-plan-pane { display: flex; flex-direction: column; gap: var(--lw-space-2); flex: 1 1 auto; min-height: 0; }
