@@ -140,11 +140,14 @@ describe('Workspace', () => {
 		fireEvent.click(within(panel()).getByRole('button', { name: 'cancelar' }))
 		await waitFor(() => expect(screen.getAllByRole('tab')).toHaveLength(tabs - 1))
 		expect(screen.getByRole('tab', { selected: true }).textContent).toBe(queryTab)
-		// again, and create: a tab with the query it wrote
+		// again, and create: the query it wrote, in the same tab (its name kept, no other tab)
 		fireEvent.click(within(panel()).getByRole('button', { name: /asistente/ }))
 		await waitFor(() => expect(screen.getByRole('tab', { selected: true }).textContent).toContain('Asistente de consultas'))
 		fireEvent.click(within(panel()).getByRole('button', { name: 'crear la consulta' }))
 		await waitFor(() => expect(screen.queryAllByRole('tab').some(t => t.textContent?.includes('Asistente de consultas'))).toBe(false))
+		expect(screen.getAllByRole('tab')).toHaveLength(tabs - 1)
+		// changed: not saved (•)
+		expect(screen.getByRole('tab', { selected: true }).textContent).toBe(`${queryTab} •`)
 		expect((within(panel()).getByRole('textbox', { name: 'query' }) as HTMLTextAreaElement).value).toMatch(/^\w+/)
 	})
 
