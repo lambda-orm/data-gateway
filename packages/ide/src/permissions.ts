@@ -1,7 +1,7 @@
 import type { Locale } from '@lambdaorm/ui'
 
 /** The permissions of the gateway (docs/DATA_GATEWAY.md §6.2): those of the data and those of the administration */
-export const DATA_PERMISSIONS = ['read', 'write', 'script', 'queue', 'stage.export', 'stage.import']
+export const DATA_PERMISSIONS = ['read', 'write', 'script', 'queue', 'stage.export', 'stage.import', 'metadata.read']
 /** the actions of a role of the administration (of the gateway, not of a schema) */
 export const GATEWAY_ACTIONS = ['roles', 'observability', 'persist', 'schema.admin', 'session.admin']
 /** the sections of a schema, to read and to write (a write gives its read) */
@@ -18,6 +18,7 @@ const EN: Descriptions = {
 	queue: 'Send queries to the queue to run later (and write, when they write).',
 	'stage.export': 'Export the data of a stage: every row, whatever its role of λORM reads.',
 	'stage.import': 'Import data into a stage.',
+	'metadata.read': 'See the whole metadata of a query (its Plan): the sources and mappings it touches, the expressions that read and write each field and the filters and masks of its view.',
 	'config.read': 'Read the whole lambdaORM.yaml of the schema (without secrets), its history and what it is; validate it.',
 	'config.write': 'Change the whole lambdaORM.yaml (its YAML) and what the schema is (name, description, version); pull, introspect and incorporate.',
 	'domain.read': 'See the domain of the schema: its entities, abstracts and enums.',
@@ -47,6 +48,7 @@ const ES: Descriptions = {
 	queue: 'Enviar consultas a la cola para ejecutarlas después (y escribir, si escriben).',
 	'stage.export': 'Exportar los datos de un stage: todas las filas, lea lo que lea su rol de λORM.',
 	'stage.import': 'Importar datos en un stage.',
+	'metadata.read': 'Ver la metadata completa de una consulta (su Plan): las fuentes y los mappings que toca, las expresiones que leen y escriben cada campo y los filtros y máscaras de su vista.',
 	'config.read': 'Leer el lambdaORM.yaml completo del schema (sin secretos), su historia y lo que es; validarlo.',
 	'config.write': 'Cambiar el lambdaORM.yaml completo (su YAML) y lo que es el schema (nombre, descripción, versión); pull, introspect e incorporate.',
 	'domain.read': 'Ver el domain del schema: sus entidades, abstracts y enums.',
@@ -76,6 +78,7 @@ const PT: Descriptions = {
 	queue: 'Enviar consultas à fila para executar depois (e escrever, se escrevem).',
 	'stage.export': 'Exportar os dados de um stage: todas as linhas, seja o que for que seu papel do λORM leia.',
 	'stage.import': 'Importar dados em um stage.',
+	'metadata.read': 'Ver a metadata completa de uma consulta (seu Plan): as fontes e os mappings que toca, as expressões que leem e escrevem cada campo e os filtros e máscaras da sua view.',
 	'config.read': 'Ler o lambdaORM.yaml completo do schema (sem segredos), sua história e o que é; validá-lo.',
 	'config.write': 'Alterar o lambdaORM.yaml completo (seu YAML) e o que é o schema (nome, descrição, versão); pull, introspect e incorporate.',
 	'domain.read': 'Ver o domain do schema: suas entidades, abstracts e enums.',
@@ -105,6 +108,7 @@ const FR: Descriptions = {
 	queue: 'Envoyer des requêtes à la file pour les exécuter plus tard (et écrire, si elles écrivent).',
 	'stage.export': 'Exporter les données d’un stage : toutes les lignes, quoi que lise son rôle de λORM.',
 	'stage.import': 'Importer des données dans un stage.',
+	'metadata.read': 'Voir toute la métadonnée d’une requête (son Plan) : les sources et les mappings qu’elle touche, les expressions qui lisent et écrivent chaque champ et les filtres et masques de sa vue.',
 	'config.read': 'Lire tout le lambdaORM.yaml du schéma (sans secrets), son historique et ce qu’il est ; le valider.',
 	'config.write': 'Modifier tout le lambdaORM.yaml (son YAML) et ce qu’est le schéma (nom, description, version) ; pull, introspect et incorporate.',
 	'domain.read': 'Voir le domain du schéma : ses entités, abstracts et enums.',
@@ -134,6 +138,7 @@ const IT: Descriptions = {
 	queue: 'Inviare query alla coda per eseguirle dopo (e scrivere, se scrivono).',
 	'stage.export': 'Esportare i dati di uno stage: tutte le righe, qualunque cosa legga il suo ruolo di λORM.',
 	'stage.import': 'Importare dati in uno stage.',
+	'metadata.read': 'Vedere tutti i metadati di una query (il suo Plan): le sorgenti e i mapping che tocca, le espressioni che leggono e scrivono ogni campo e i filtri e le maschere della sua vista.',
 	'config.read': 'Leggere tutto il lambdaORM.yaml dello schema (senza segreti), la sua storia e cos’è; validarlo.',
 	'config.write': 'Modificare tutto il lambdaORM.yaml (il suo YAML) e cos’è lo schema (nome, descrizione, versione); pull, introspect e incorporate.',
 	'domain.read': 'Vedere il domain dello schema: le sue entità, abstract ed enum.',
@@ -163,6 +168,7 @@ const DE: Descriptions = {
 	queue: 'Abfragen in die Warteschlange stellen, um sie später auszuführen (und schreiben, wenn sie schreiben).',
 	'stage.export': 'Die Daten eines Stages exportieren: alle Zeilen, egal was seine Rolle von λORM liest.',
 	'stage.import': 'Daten in einen Stage importieren.',
+	'metadata.read': 'Die ganzen Metadaten einer Abfrage sehen (ihren Plan): die Quellen und Mappings, die sie berührt, die Ausdrücke, die jedes Feld lesen und schreiben, und die Filter und Masken ihrer View.',
 	'config.read': 'Die ganze lambdaORM.yaml des Schemas lesen (ohne Geheimnisse), ihre Geschichte und was es ist; sie prüfen.',
 	'config.write': 'Die ganze lambdaORM.yaml (ihr YAML) und was das Schema ist (Name, Beschreibung, Version) ändern; pull, introspect und incorporate.',
 	'domain.read': 'Das domain des Schemas sehen: seine Entitäten, Abstracts und Enums.',
@@ -192,6 +198,7 @@ const NL: Descriptions = {
 	queue: 'Queries naar de wachtrij sturen om later uit te voeren (en schrijven, als ze schrijven).',
 	'stage.export': 'De gegevens van een stage exporteren: alle rijen, wat zijn rol van λORM ook leest.',
 	'stage.import': 'Gegevens in een stage importeren.',
+	'metadata.read': 'De volledige metadata van een query zien (haar Plan): de bronnen en mappings die ze raakt, de expressies die elk veld lezen en schrijven en de filters en maskers van haar view.',
 	'config.read': 'De hele lambdaORM.yaml van het schema lezen (zonder geheimen), de geschiedenis en wat het is; valideren.',
 	'config.write': 'De hele lambdaORM.yaml (de YAML) en wat het schema is (naam, beschrijving, versie) wijzigen; pull, introspect en incorporate.',
 	'domain.read': 'Het domain van het schema zien: de entiteiten, abstracts en enums.',
@@ -221,6 +228,7 @@ const CA: Descriptions = {
 	queue: 'Enviar consultes a la cua per executar-les després (i escriure, si escriuen).',
 	'stage.export': 'Exportar les dades d’un stage: totes les files, llegeixi el que llegeixi el seu rol de λORM.',
 	'stage.import': 'Importar dades en un stage.',
+	'metadata.read': 'Veure tota la metadata d’una consulta (el seu Plan): les fonts i els mappings que toca, les expressions que llegeixen i escriuen cada camp i els filtres i màscares de la seva vista.',
 	'config.read': 'Llegir tot el lambdaORM.yaml del schema (sense secrets), la seva història i què és; validar-lo.',
 	'config.write': 'Canviar tot el lambdaORM.yaml (el seu YAML) i què és el schema (nom, descripció, versió); pull, introspect i incorporate.',
 	'domain.read': 'Veure el domain del schema: les seves entitats, abstracts i enums.',
@@ -250,6 +258,7 @@ const GL: Descriptions = {
 	queue: 'Enviar consultas á cola para executalas despois (e escribir, se escriben).',
 	'stage.export': 'Exportar os datos dun stage: todas as filas, lea o que lea o seu rol de λORM.',
 	'stage.import': 'Importar datos nun stage.',
+	'metadata.read': 'Ver toda a metadata dunha consulta (o seu Plan): as fontes e os mappings que toca, as expresións que len e escriben cada campo e os filtros e máscaras da súa vista.',
 	'config.read': 'Ler todo o lambdaORM.yaml do schema (sen segredos), a súa historia e o que é; validalo.',
 	'config.write': 'Cambiar todo o lambdaORM.yaml (o seu YAML) e o que é o schema (nome, descrición, versión); pull, introspect e incorporate.',
 	'domain.read': 'Ver o domain do schema: as súas entidades, abstracts e enums.',
@@ -279,6 +288,7 @@ const EU: Descriptions = {
 	queue: 'Kontsultak ilarara bidali geroago exekutatzeko (eta idatzi, idazten badute).',
 	'stage.export': 'Stage baten datuak esportatu: errenkada guztiak, bere λORMren rolak irakurtzen duena edozein dela ere.',
 	'stage.import': 'Datuak stage batean inportatu.',
+	'metadata.read': 'Kontsulta baten metadata osoa ikusi (bere Plan): ukitzen dituen iturriak eta mappingak, eremu bakoitza irakurri eta idazten duten adierazpenak eta bere ikuspegiaren iragazkiak eta maskarak.',
 	'config.read': 'Schemaren lambdaORM.yaml osoa irakurri (sekreturik gabe), bere historia eta zer den; balioztatu.',
 	'config.write': 'lambdaORM.yaml osoa aldatu (bere YAMLa) eta schema zer den (izena, deskribapena, bertsioa); pull, introspect eta incorporate.',
 	'domain.read': 'Schemaren domain ikusi: bere entitateak, abstractak eta enumak.',

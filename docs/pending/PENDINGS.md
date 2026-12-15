@@ -10,6 +10,7 @@ El detalle de cada tema sigue en su documento:
 | --- | --- |
 | [ROADMAP.md](ROADMAP.md) | La lista del dueño: clientes, labs, IDE, wiki, dialectos, limpieza |
 | [DATA_GATEWAY.md](DATA_GATEWAY.md) | Lo que le falta a la gateway en Rust frente a la de Node |
+| [METADATA.md](METADATA.md) | La metadata completa de una consulta (fuentes, mapping, readExp/writeExp, filtros, cláusulas) y la vista Plan del IDE en YAML y diagrama |
 | [CLI_PLAN.md](CLI_PLAN.md) | `dgw` y la administración desde la línea de comandos |
 | [JPA/CLIENT_JAVA_JPA_ANALISYS.md](JPA/CLIENT_JAVA_JPA_ANALISYS.md) | El proveedor JPA: el análisis por ítem (la tabla de §12 está atrasada: P1c y G10 ya están hechos) |
 | [JPA/CLIENT_JAVA_JPA_TECHNICAL_DEBT.md](JPA/CLIENT_JAVA_JPA_TECHNICAL_DEBT.md) | La deuda del proveedor JPA |
@@ -90,6 +91,7 @@ El detalle en el [análisis](JPA/CLIENT_JAVA_JPA_ANALISYS.md) y la [deuda](JPA/C
 | # | Qué | Notas |
 | --- | --- | --- |
 | I1 | Completar el namespace en la firma (D3) | El editor de la firma completa los tipos; podría sugerir los namespaces que ya usa la aplicación |
+| I2 | La vista Plan: YAML y diagrama con el detalle de cada nodo, el único botón de vista del workbench ([METADATA.md](METADATA.md)) | Primero la metadata completa en lambdaorm-rust (M1), luego el permiso `metadata.read`; fases M1–M6 |
 
 Lo del IDE de [ROADMAP.md](ROADMAP.md) (guardar en varios archivos, primeras filas, wizard, diagramas, formularios de
 sources) está hecho.

@@ -331,11 +331,13 @@ impl ServedSchema {
     pub fn describe_query(&self, ctx: &Ctx, what: &str, body: &Value) -> GatewayResult<Value> {
         let query = required_text(body, "query")?;
         let r = self.resolve(ctx, body.get("options"))?;
-        r.require(ctx, "read")?;
+        // the metadata says how each datum is stored and protected (the mapping, the masks and filters of the view):
+        // a permission of its own, for reads and writes alike (describing a write writes nothing)
+        r.require(ctx, if what == "metadata" { "metadata.read" } else { "read" })?;
         let orm = &r.orm;
         match what {
             "plan" => json_of(&orm.plan(query, &r.options)?),
-            "metadata" => json_of(&orm.metadata(query, &r.options)?),
+            "metadata" => json_of(&orm.describe(query, &r.options)?),
             "model" => json_of(&orm.model(query, &r.options)?),
             "parameters" => json_of(&orm.parameters(query, &r.options)?),
             "constraints" => json_of(&orm.constraints(query, &r.options)?),

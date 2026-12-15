@@ -1,10 +1,13 @@
-/** What the workbench can do with a query or a script, as the gateway names them */
-export type Operation = 'plan' | 'metadata' | 'model' | 'parameters' | 'constraints' | 'execute' | 'executeQueued' | 'executeScript'
+/**
+ * What the workbench can do with a query or a script, as the gateway names them. plan shows everything λORM does with
+ * a query (its plan and its metadata, docs/pending/METADATA.md); the model, the parameters and the constraints are in it
+ */
+export type Operation = 'plan' | 'execute' | 'executeQueued' | 'executeScript'
 
-export const ALL_OPERATIONS: Operation[] = ['plan', 'metadata', 'model', 'parameters', 'constraints', 'execute', 'executeQueued', 'executeScript']
+export const ALL_OPERATIONS: Operation[] = ['plan', 'execute', 'executeQueued', 'executeScript']
 
 /** Operations on the text of a query (the others run it) */
-export const QUERY_INSPECTIONS: Operation[] = ['plan', 'metadata', 'model', 'parameters', 'constraints']
+export const QUERY_INSPECTIONS: Operation[] = ['plan']
 
 /** Who the credential is on a schema (GET /{schema}/whoami) */
 export interface WhoAmI {

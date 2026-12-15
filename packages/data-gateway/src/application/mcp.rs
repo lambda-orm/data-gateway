@@ -234,7 +234,14 @@ fn specs(can_write: bool, domain: &str) -> Vec<ToolSpec> {
             annotations: json!({ "readOnlyHint": false, "destructiveHint": false, "idempotentHint": true, "openWorldHint": false }),
         },
         describe("orm_plan", "Query plan", "Returns the sentences (SQL or the database equivalent) a query would run, without running it: use it to check a query."),
-        describe("orm_metadata", "Query metadata", "Returns the metadata of a query: its model (fields and types), parameters and constraints."),
+        ToolSpec {
+            permissions: &["metadata.read"],
+            ..describe(
+                "orm_metadata",
+                "Query metadata",
+                "Returns the whole metadata of a query (needs metadata.read): for each sentence, its source, its mapping, the sentence it runs, its clauses as written and as resolved, the filters of the mapping and the view, and how each field is read and written (readExp, writeExp, the mask of the view); and its model, parameters and constraints.",
+            )
+        },
         describe("orm_model", "Query model", "Returns the fields (and their types) a query returns."),
         describe("orm_parameters", "Query parameters", "Returns the parameters (variables) a query needs, with their types."),
         describe("orm_constraints", "Query constraints", "Returns the constraints a write query checks."),

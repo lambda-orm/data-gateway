@@ -75,8 +75,12 @@ describe('workbench controller', () => {
 		})])
 		// never its rows
 		expect(JSON.stringify(history.saved['northwind/v1'])).not.toContain('Chai')
-		for (const op of ['plan', 'metadata', 'model', 'constraints'] as const) expect((await wb.run(op))!.ok).toBe(true)
-		expect(results).toHaveLength(5)
+		// plan: the plan and the whole metadata of the query, in its options
+		const planned = (await wb.run('plan'))!
+		expect(planned.ok).toBe(true)
+		expect(planned.value).toMatchObject({ plan: { entity: 'Products' }, metadata: { source: { name: 'Northwind' } } })
+		expect(api.calls.at(-1)).toEqual({ operation: 'metadata', args: ['northwind/v1', 'Products.filter(p => p.price > minPrice)', { stage: 'default' }] })
+		expect(results).toHaveLength(2)
 		wb.update({ topic: 'jobs', chunk: '50' })
 		expect((await wb.run('executeQueued'))!.value).toBe('queue-1')
 		expect(api.calls.at(-1)!.args[1]).toEqual({ topic: 'jobs', query: 'Products.filter(p => p.price > minPrice)', data: { minPrice: 10 }, chunk: 50, options: { stage: 'default' } })
@@ -133,6 +137,26 @@ describe('workbench controller', () => {
 		expect(history.saved['northwind/v1']).toBeUndefined()
 	})
 
+	test('plan without metadata.read: the plan alone, and why; the validation and the parameters need only read', async () => {
+		const api = new FakeApi()
+		api.who = WHO_READS
+		const wb = new WorkbenchController(api, memory())
+		await wb.selectSchema('northwind/v1')
+		wb.update({ query: 'Products.filter(p => p.price > minPrice)' })
+		const planned = (await wb.run('plan'))!
+		expect(planned.ok).toBe(true)
+		expect(planned.value).toMatchObject({ plan: { entity: 'Products' }, metadataError: { name: 'ForbiddenError', status: 403 } })
+		expect((planned.value as any).metadata).toBeUndefined()
+		const before = api.calls.filter(c => c.operation === 'metadata').length
+		expect(await wb.validate()).toEqual([])
+		await wb.fillParameters()
+		expect(api.calls.filter(c => c.operation === 'metadata')).toHaveLength(before)
+		expect(JSON.parse(wb.getState().data)).toEqual({ minPrice: 0, entity: { name: '' } })
+		// a query λORM can't compile: the error of the plan
+		wb.update({ query: 'Nope' })
+		expect((await wb.run('plan'))!).toMatchObject({ ok: false, error: { name: 'SchemaError' } })
+	})
+
 	test('the schema at the root ("") is a schema', async () => {
 		const api = new FakeApi()
 		const wb = new WorkbenchController(api, undefined)
@@ -160,6 +184,8 @@ describe('infrastructure', () => {
 		})
 		const api = new RestQueryApi('http://gw/', () => ({ 'X-Api-Key': 'k' }), fetcher as any)
 		expect(await api.plan('iot/v1', 'Q', { stage: 's' })).toEqual({ url: 'http://gw/iot/v1/plan', body: { query: 'Q', options: { stage: 's' } } })
+		expect(await api.metadata('iot/v1', 'Q', { view: 'v' })).toEqual({ url: 'http://gw/iot/v1/metadata', body: { query: 'Q', options: { view: 'v' } } })
+		expect(await api.metadata('iot/v1', 'Q')).toEqual({ url: 'http://gw/iot/v1/metadata', body: { query: 'Q' } })
 		expect(await api.typings('iot/v1')).toBe('declare const X: 1')
 		expect(await api.schemas()).toMatchObject({ url: 'http://gw/schemas' })
 		expect((await api.whoami('') as any).url).toBe('http://gw/whoami')

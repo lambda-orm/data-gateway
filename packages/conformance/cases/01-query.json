@@ -117,18 +117,33 @@
 		]
 	},
 	{
-		"name": "metadata and constraints of a query",
-		"steps": [
-			{
-				"operation": "metadata",
-				"args": { "query": "Categories.filter(p => p.id == id).map(p => p.name)" },
-				"expect": { "match": { "entity": "Categories", "columns": [ { "name": "name", "type": "string" } ], "parameters": [ { "name": "id", "type": "integer" } ] } }
-			},
-			{
-				"operation": "constraints",
-				"args": { "query": "Categories.insert()" },
-				"expect": { "result": { "entity": "Categories", "constraints": [ { "message": "Cannot be null property name in entity Categories", "condition": "isNotNull(name)" } ] } }
+		"name": "metadata: the source, the mapping, the clauses and the fields of a query (metadata.read)",
+		"credential": "backend",
+		"operation": "metadata",
+		"args": { "query": "Categories.filter(p => p.id == id).map(p => p.name)" },
+		"expect": {
+			"match": {
+				"entity": "Categories",
+				"columns": [ { "name": "name", "type": "string" } ],
+				"parameters": [ { "name": "id", "type": "integer" } ],
+				"source": { "name": "Northwind", "dialect": "PostgreSQL" },
+				"mapping": { "entity": "Categories" },
+				"sentence": "SELECT c.CategoryName AS \"name\" FROM Categories c  WHERE c.CategoryID = $1 ",
+				"clauses": [ { "name": "filter", "expression": "c => c.id == id" }, { "name": "map" } ],
+				"fields": [ { "name": "name", "property": "Categories.name", "column": "CategoryName" } ]
 			}
-		]
+		}
+	},
+	{
+		"name": "metadata: forbidden without metadata.read",
+		"operation": "metadata",
+		"args": { "query": "Categories.map(p => p.name)" },
+		"expect": { "error": { "code": "forbidden", "name": "ForbiddenError" } }
+	},
+	{
+		"name": "constraints of a query",
+		"operation": "constraints",
+		"args": { "query": "Categories.insert()" },
+		"expect": { "result": { "entity": "Categories", "constraints": [ { "message": "Cannot be null property name in entity Categories", "condition": "isNotNull(name)" } ] } }
 	}
 ]
