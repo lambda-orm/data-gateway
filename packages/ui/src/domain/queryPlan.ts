@@ -13,7 +13,7 @@ export interface PlanNode {
 	inMemory?: string[]
 }
 
-/** A field a sentence reads or writes, with the property, the column and the expressions of it (docs/pending/METADATA.md) */
+/** A field a sentence reads or writes, with the property, the column and the expressions of it (docs/METADATA.md) */
 export interface MetadataField {
 	name: string
 	type?: string
@@ -86,10 +86,17 @@ export const planDocument = (value: QueryPlanValue): unknown => {
 	return value.plan?.inMemory && !value.metadata.inMemory ? { ...value.metadata, inMemory: value.plan.inMemory } : value.metadata
 }
 
-/** whether the metadata is the whole one (gateway with docs/pending/METADATA.md): it says the source of each sentence */
+/** whether the metadata is the whole one (gateway with docs/METADATA.md): it says the source of each sentence */
 export const isWholeMetadata = (metadata: MetadataNode | undefined): boolean => !!metadata?.source
 
-export type DiagramNodeKind = 'query' | 'sentence' | 'clause' | 'filter' | 'field' | 'mapping' | 'source' | 'memory'
+/** The swimlanes of the diagram, left to right in the order λORM goes through a query: what it says, what the domain
+ * does, what the view adds, what the mapping says, what runs in the source, what runs in memory after */
+export type PlanLane = 'query' | 'domain' | 'view' | 'mapping' | 'source' | 'memory'
+export const PLAN_LANES: readonly PlanLane[] = ['query', 'domain', 'view', 'mapping', 'source', 'memory']
+/** the name of a lane as λORM says it (not translated) */
+export const LANE_NAMES: Record<PlanLane, string> = { query: 'query', domain: 'domain', view: 'view', mapping: 'mapping', source: 'source', memory: 'in memory' }
+
+export type DiagramNodeKind = 'query' | 'sentence' | 'clause' | 'filter' | 'field' | 'mapping' | 'sql' | 'source' | 'memory'
 
 /** a line of the form of a node: a label and its value; code: a text to show in an editor, in its language */
 export interface DetailRow {
@@ -101,10 +108,12 @@ export interface DetailRow {
 export interface PlanDiagramNode {
 	id: string
 	kind: DiagramNodeKind
+	/** its swimlane */
+	lane: PlanLane
 	title: string
 	/** the second line of the box */
 	subtitle?: string
-	/** what the box marks: readExp, mask, writeExp, resolved… */
+	/** what the box marks: readExp, mask, resolved… */
 	marks?: string[]
 	detail: DetailRow[]
 }
@@ -119,6 +128,8 @@ export interface PlanDiagramEdge {
 export interface PlanDiagram {
 	nodes: PlanDiagramNode[]
 	edges: PlanDiagramEdge[]
+	/** the lanes with boxes, in their order */
+	lanes: PlanLane[]
 	/** with the whole metadata (clauses, fields, filters, mappings); false: only what the plan says */
 	complete: boolean
 }
@@ -153,10 +164,22 @@ export const fieldMarks = (field: MetadataField): string[] => {
 	return marks
 }
 
+/** what the domain does with a field (its box in the lane domain) */
+const domainMarks = (field: MetadataField): string[] | undefined => {
+	const marks = fieldMarks(field).filter(m => m !== 'readMappingExp' && m !== 'mask')
+	return marks.length ? marks : undefined
+}
+
+/** the lane of the filter λORM adds, by its origin (mapping.filter, mapping.keys, view.readFilter, view.writeFilter) */
+const laneOfOrigin = (origin: string): PlanLane => origin.startsWith('mapping') ? 'mapping' : 'view'
+
 /**
- * The boxes and lines of the diagram of a query: the query, each sentence (the root and its includes) with its clauses,
- * the filters λORM adds, its fields, its mapping and its source, and what runs in memory. With the plan alone (no
- * metadata.read, an older gateway), the sentences, their sources and what runs in memory.
+ * The boxes and lines of the diagram of a query, each in its swimlane: in query the query, its sentences (the root and
+ * its includes) and their clauses; in domain each field with its property and what the domain does with it (readExp,
+ * writeExp, default); in view the filters and the masks of the view; in mapping the table, its filters and the column
+ * of each field; in source the sentence that runs and its source; in memory what runs after the rows come. A field
+ * goes through the lanes that do something with it. With the plan alone (no metadata.read, an older gateway): the
+ * sentences, what runs in the sources and in memory.
  */
 export const planDiagram = (value: QueryPlanValue, options: PlanDiagramOptions = {}): PlanDiagram => {
 	const showFields = options.fields ?? true
@@ -166,16 +189,18 @@ export const planDiagram = (value: QueryPlanValue, options: PlanDiagramOptions =
 	const node = (n: PlanDiagramNode) => { if (!ids.has(n.id)) { ids.add(n.id); nodes.push(n) } return n.id }
 	const edge = (source: string, target: string, label?: string) => {
 		const id = `${source}->${target}`
-		if (!edges.some(e => e.id === id)) edges.push({ id, source, target, ...(label ? { label } : {}) })
+		if (source !== target && !edges.some(e => e.id === id)) edges.push({ id, source, target, ...(label ? { label } : {}) })
 	}
 	const metadata = value.metadata
 	const complete = isWholeMetadata(metadata)
 	const root = metadata ?? value.plan
-	if (!root) return { nodes, edges, complete }
+	const lanesOf = () => PLAN_LANES.filter(lane => nodes.some(n => n.lane === lane))
+	if (!root) return { nodes, edges, lanes: [], complete }
 	const inMemory = metadata?.inMemory ?? value.plan?.inMemory
 	const query = node({
 		id: 'query',
 		kind: 'query',
+		lane: 'query',
 		title: root.entity,
 		subtitle: [metadata?.clause, metadata?.view && `view ${metadata.view}`, metadata?.stage && `stage ${metadata.stage}`].filter(Boolean).join(' · ') || undefined,
 		detail: rows([
@@ -190,18 +215,21 @@ export const planDiagram = (value: QueryPlanValue, options: PlanDiagramOptions =
 	const source = (name: string, dialect: string | undefined, mapping?: string) => node({
 		id: `source:${name}`,
 		kind: 'source',
+		lane: 'source',
 		title: name,
 		subtitle: dialect,
 		detail: rows([['source', name], ['dialect', dialect], ['mapping', mapping]])
 	})
-	// a sentence with the metadata (and its plan, for the sentence of an older gateway)
-	const sentence = (m: MetadataNode | undefined, p: PlanNode | undefined, path: string, parent: string, label?: string) => {
+	// a sentence with the metadata (and its plan, for the sentence of an older gateway); its sql node is returned
+	const sentence = (m: MetadataNode | undefined, p: PlanNode | undefined, path: string, parent: string, label?: string): string => {
 		const entity = m?.entity ?? p?.entity ?? ''
 		const dialect = m?.source?.dialect ?? p?.dialect
 		const text = m?.sentence ?? p?.sentence
+		const sourceName = m?.source?.name ?? p?.source
 		const id = node({
 			id: `sentence:${path}`,
 			kind: 'sentence',
+			lane: 'query',
 			title: entity,
 			subtitle: [m?.clause, m?.alias].filter(Boolean).join(' ') || undefined,
 			detail: rows([
@@ -209,10 +237,6 @@ export const planDiagram = (value: QueryPlanValue, options: PlanDiagramOptions =
 				['alias', m?.alias],
 				['action', m?.clause],
 				['relation', m?.relation && `${m.relation.name} (${m.relation.type ?? ''}): ${list(m.relation.from)} → ${m.relation.entity}.${list(m.relation.to)}`],
-				['source', m?.source?.name ?? p?.source],
-				['dialect', dialect],
-				['mapping', m?.mapping && `${m.mapping.name}: ${m.mapping.table ?? m.mapping.entity}`],
-				['sentence', text, isSql(dialect) ? 'sql' : 'json'],
 				['parameters', (m?.parameters ?? []).map(q => `${q.name}: ${q.type ?? 'any'}`).join(', ')],
 				['constraints', (m?.constraints ?? []).map(c => `${c.message}: ${c.condition}`).join('\n')],
 				['values', (m?.values ?? []).map(v => `${v.property} = ${v.expression}`).join('\n')],
@@ -222,19 +246,31 @@ export const planDiagram = (value: QueryPlanValue, options: PlanDiagramOptions =
 			])
 		})
 		edge(parent, id, label)
-		const sourceName = m?.source?.name ?? p?.source
+		// what runs in the source: the sentence of λORM for its dialect
+		const sql = node({
+			id: `${id}:sql`,
+			kind: 'sql',
+			lane: 'source',
+			title: entity,
+			subtitle: short(text),
+			detail: rows([['sentence', text, isSql(dialect) ? 'sql' : 'json'], ['source', sourceName], ['dialect', dialect]])
+		})
+		if (sourceName) edge(sql, source(sourceName, dialect, m?.source?.mapping))
+		// the mapping: its table between the sentence and what runs
+		let mappingId: string | undefined
 		if (m?.mapping) {
-			const mapping = node({
+			mappingId = node({
 				id: `mapping:${m.mapping.name}:${m.mapping.entity}`,
 				kind: 'mapping',
+				lane: 'mapping',
 				title: m.mapping.table ?? m.mapping.entity,
 				subtitle: `mapping ${m.mapping.name}`,
 				detail: rows([['mapping', m.mapping.name], ['entity', m.mapping.entity], ['table', m.mapping.table], ['dbSchema', m.mapping.dbSchema]])
 			})
-			edge(id, mapping)
-			if (sourceName) edge(mapping, source(sourceName, dialect, m.source?.mapping))
-		} else if (sourceName) {
-			edge(id, source(sourceName, dialect))
+			edge(id, mappingId)
+			edge(mappingId, sql)
+		} else {
+			edge(id, sql)
 		}
 		// the clauses in their order, each after the previous one
 		let previous = id
@@ -244,8 +280,9 @@ export const planDiagram = (value: QueryPlanValue, options: PlanDiagramOptions =
 			const clauseId = node({
 				id: `${id}:clause:${clause.name}`,
 				kind: 'clause',
+				lane: 'query',
 				title: clause.name,
-				subtitle: short(clause.resolved ?? clause.expression),
+				subtitle: short(clause.expression ?? clause.resolved),
 				marks: changed ? [clause.expression === undefined ? 'added' : 'resolved'] : undefined,
 				detail: rows([['clause', clause.name], ['expression', clause.expression, '3xpr'], ['resolved', clause.resolved, '3xpr']])
 			})
@@ -253,27 +290,31 @@ export const planDiagram = (value: QueryPlanValue, options: PlanDiagramOptions =
 			edge(previous, clauseId)
 			previous = clauseId
 		}
-		const into = (name: string) => clauseIds.get(name)
-		;(m?.filters ?? []).forEach((filter, i) => {
+		// the filters λORM adds: from the clause filter (or the sentence) through their lane into what runs
+		for (const [i, filter] of (m?.filters ?? []).entries()) {
 			const filterId = node({
 				id: `${id}:filter:${i}`,
 				kind: 'filter',
+				lane: laneOfOrigin(filter.origin),
 				title: filter.origin,
 				subtitle: short(filter.expression),
 				detail: rows([['origin', filter.origin], ['entity', filter.entity], ['expression', filter.expression, '3xpr']])
 			})
-			edge(filterId, into('filter') ?? id)
-		})
+			edge(clauseIds.get('filter') ?? id, filterId)
+			edge(filterId, sql)
+		}
+		// each field through the lanes that do something with it
 		if (showFields) {
-			const target = into('map') ?? into('insert') ?? into('update') ?? into('bulkInsert') ?? id
+			const from = clauseIds.get('map') ?? clauseIds.get('insert') ?? clauseIds.get('update') ?? clauseIds.get('bulkInsert') ?? id
 			for (const field of m?.fields ?? []) {
-				const marks = fieldMarks(field)
-				const fieldId = node({
-					id: `${id}:field:${field.name}`,
+				const base = `${id}:field:${field.name}`
+				const domain = node({
+					id: `${base}:domain`,
 					kind: 'field',
+					lane: 'domain',
 					title: field.name,
-					subtitle: [field.column && field.column !== field.name ? `← ${field.column}` : undefined, field.type].filter(Boolean).join(' · ') || undefined,
-					marks: marks.length ? marks : undefined,
+					subtitle: [field.type, field.readExp && `readExp ${field.readExp}`, field.writeExp && `writeExp ${field.writeExp}`, field.default && `default ${field.default}`].filter(Boolean).join(' · ') || undefined,
+					marks: domainMarks(field),
 					detail: rows([
 						['field', field.name],
 						['type', field.type],
@@ -281,13 +322,9 @@ export const planDiagram = (value: QueryPlanValue, options: PlanDiagramOptions =
 						['enum', field.enum],
 						['property', field.property],
 						['inheritedFrom', field.inheritedFrom],
-						['column', field.column],
-						['dbType', field.dbType],
 						['pii', field.pii],
 						['expression', field.expression, '3xpr'],
-						['readMappingExp', field.readMappingExp, '3xpr'],
 						['readExp', field.readExp, '3xpr'],
-						['viewReadExp', field.viewReadExp, '3xpr'],
 						['writeExp', field.writeExp, '3xpr'],
 						['default', field.default, '3xpr'],
 						['readValue', field.readValue, '3xpr'],
@@ -295,7 +332,34 @@ export const planDiagram = (value: QueryPlanValue, options: PlanDiagramOptions =
 						['resolved', field.resolved, '3xpr']
 					])
 				})
-				edge(fieldId, target)
+				edge(from, domain)
+				let last = domain
+				if (field.viewReadExp) {
+					last = node({
+						id: `${base}:view`,
+						kind: 'field',
+						lane: 'view',
+						title: field.name,
+						subtitle: `mask ${field.viewReadExp}`,
+						marks: ['mask'],
+						detail: rows([['field', field.name], ['viewReadExp', field.viewReadExp, '3xpr'], ['resolved', field.resolved, '3xpr']])
+					})
+					edge(domain, last)
+				}
+				if (field.column !== undefined || field.readMappingExp) {
+					const mapped = node({
+						id: `${base}:mapping`,
+						kind: 'field',
+						lane: 'mapping',
+						title: field.column ?? field.name,
+						subtitle: [field.dbType, field.readMappingExp && `readMappingExp ${field.readMappingExp}`].filter(Boolean).join(' · ') || undefined,
+						marks: field.readMappingExp ? ['readMappingExp'] : undefined,
+						detail: rows([['field', field.name], ['column', field.column], ['dbType', field.dbType], ['readMappingExp', field.readMappingExp, '3xpr']])
+					})
+					edge(last, mapped)
+					last = mapped
+				}
+				edge(last, sql)
 			}
 		}
 		// the includes: by their order, the metadata and the plan give them alike
@@ -305,14 +369,15 @@ export const planDiagram = (value: QueryPlanValue, options: PlanDiagramOptions =
 			const childPlan = p?.children?.[i]
 			sentence(childMeta, childPlan, `${path}.${i}`, id, childMeta?.relation?.name)
 		})
+		return sql
 	}
-	sentence(metadata, value.plan, '0', query)
+	const rootSql = sentence(metadata, value.plan, '0', query)
 	// what runs in memory after the rows come, in its order
-	let previous = 'sentence:0'
+	let previous = rootSql
 	;(inMemory ?? []).forEach((step, i) => {
-		const id = node({ id: `memory:${i}`, kind: 'memory', title: 'in memory', subtitle: short(step), detail: rows([['in memory', step, '3xpr']]) })
+		const id = node({ id: `memory:${i}`, kind: 'memory', lane: 'memory', title: 'in memory', subtitle: short(step), detail: rows([['in memory', step, '3xpr']]) })
 		edge(previous, id)
 		previous = id
 	})
-	return { nodes, edges, complete }
+	return { nodes, edges, lanes: lanesOf(), complete }
 }

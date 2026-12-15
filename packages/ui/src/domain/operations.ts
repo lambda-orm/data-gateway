@@ -1,6 +1,6 @@
 /**
  * What the workbench can do with a query or a script, as the gateway names them. plan shows everything λORM does with
- * a query (its plan and its metadata, docs/pending/METADATA.md); the model, the parameters and the constraints are in it
+ * a query (its plan and its metadata, docs/METADATA.md); the model, the parameters and the constraints are in it
  */
 export type Operation = 'plan' | 'execute' | 'executeQueued' | 'executeScript'
 

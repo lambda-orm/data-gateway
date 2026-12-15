@@ -4,6 +4,14 @@ All notable changes to this project will be documented in this file.
 
 ## Versions
 
+### 9.12.0 (2026-12-15)
+
+- **The workbench**: `GET /admin/workbench` reads what is saved in each workspace (`workbench/`: folders, queries,
+  scripts, diagrams and panels, one file each) and `PUT /admin/workbench` and `POST /admin/workbench/remove` save, move,
+  rename and delete them, with the version of each item (412 when it changed since it was read) and the lock of the
+  workspace (`.lambdaorm.lock`, the one of the gateway of Node). The files are the ones the gateway of Node writes, so
+  the IDE shows the queries and diagrams saved with it. A new workspace has its `workbench/`.
+
 ### 9.11.0 (2026-12-15)
 
 - **The whole metadata of a query** (λORM 0.1.10, `Orm::describe`): `POST /{schema}/metadata` (`query.metadata` of the

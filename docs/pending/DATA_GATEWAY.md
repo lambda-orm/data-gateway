@@ -43,12 +43,11 @@ the Node gateway does and this one doesn't yet, by priority.
   `length`), also from lines the user wrote; the merge only keeps comments and style.
 - `files.zip`, `stages/{stage}/routing`, `history`; `build` only for `node` (no `rust`), and the model is not rebuilt by
   itself when a new version of the schema starts (Node's `refreshModel`).
-- `workbench` saving (`PUT`, `remove`): it reads an empty one.
 - Writing files of `data/` and `src/`.
 
 ## Runtime
 
-- `state`: only the sessions are in it (`Sessions`, `SessionConnections`); the UI state, the workbench, the history,
+- `state`: only the sessions are in it (`Sessions`, `SessionConnections`); the UI state, the history,
   the roles and the approvals are still in memory, and `state.mapping` / `state.refresh` are not read. `cluster` /
   valkey: not done (the replicas share the sessions through the database of the state).
 - `queue` (`execute-queued`), `outbox`, `approvals`, `cache`: 501 or ignored with a warning. ~~`files`~~: done

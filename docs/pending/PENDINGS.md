@@ -10,7 +10,6 @@ El detalle de cada tema sigue en su documento:
 | --- | --- |
 | [ROADMAP.md](ROADMAP.md) | La lista del dueño: clientes, labs, IDE, wiki, dialectos, limpieza |
 | [DATA_GATEWAY.md](DATA_GATEWAY.md) | Lo que le falta a la gateway en Rust frente a la de Node |
-| [METADATA.md](METADATA.md) | La metadata completa de una consulta (fuentes, mapping, readExp/writeExp, filtros, cláusulas) y la vista Plan del IDE en YAML y diagrama |
 | [CLI_PLAN.md](CLI_PLAN.md) | `dgw` y la administración desde la línea de comandos |
 | [JPA/CLIENT_JAVA_JPA_ANALISYS.md](JPA/CLIENT_JAVA_JPA_ANALISYS.md) | El proveedor JPA: el análisis por ítem (la tabla de §12 está atrasada: P1c y G10 ya están hechos) |
 | [JPA/CLIENT_JAVA_JPA_TECHNICAL_DEBT.md](JPA/CLIENT_JAVA_JPA_TECHNICAL_DEBT.md) | La deuda del proveedor JPA |
@@ -38,8 +37,8 @@ El detalle, con sus archivos, en [DATA_GATEWAY.md](DATA_GATEWAY.md).
 | G-T | Transportes | MCP con estado (`Mcp-Session-Id`); las suscripciones en memoria de cada réplica (sin valkey: una escritura en otra réplica no avisa); las sesiones del SSE heredado de MCP también en memoria de la réplica que abrió el stream; streaming de las consultas con nombre por REST (`/queries/:name` sin NDJSON); escrituras en streaming; compresión |
 | G-O | Observabilidad y límites | `/metrics` es un texto fijo; falta exportar spans por OTLP; `X-Forwarded-For` y `trustedProxies`; `rateLimit`; `server.maxConcurrent` (se lee pero no se usa); `server.maxStreams` |
 | G-A | Autenticación | `jwt` contra el Keycloak de la conformidad; `expiresAt` de las API keys (también C1 de `CLI_PLAN.md`); `/admin/roles` y `persist` (administración de usuarios y roles) |
-| G-M | Administración | `projects`, `project-elements`, `project-file`, `function-tests`, `files.zip`, `stages/{stage}/routing`, `history`; `build` sin target `rust`; el modelo no se rehace con una versión nueva del schema (`refreshModel`); `PUT` y borrado del workbench; escribir `data/` y `src/`; los derechos del creador de un workspace; un validador completo del schema; jobs con `job.output`, persistidos y auditados; `pull` pierde los valores por defecto |
-| G-R | Runtime | `state` guarda solo las sesiones (estado del IDE, workbench, historial, roles y aprobaciones en memoria; `state.mapping` y `state.refresh` no se leen); cluster con valkey; `queue` / `execute-queued` y `approvals` dan 501; outbox y caché se ignoran; vigilar los workspaces en disco; variables de entorno por schema |
+| G-M | Administración | `projects`, `project-elements`, `project-file`, `function-tests`, `files.zip`, `stages/{stage}/routing`, `history`; `build` sin target `rust`; el modelo no se rehace con una versión nueva del schema (`refreshModel`); escribir `data/` y `src/`; los derechos del creador de un workspace; un validador completo del schema; jobs con `job.output`, persistidos y auditados; `pull` pierde los valores por defecto |
+| G-R | Runtime | `state` guarda solo las sesiones (estado del IDE, historial, roles y aprobaciones en memoria; `state.mapping` y `state.refresh` no se leen); cluster con valkey; `queue` / `execute-queued` y `approvals` dan 501; outbox y caché se ignoran; vigilar los workspaces en disco; variables de entorno por schema |
 | G-S | Suscripciones y `context` (2026-12-14) | Una consulta suscripta se vuelve a correr cuando se escribe su entidad o la de sus includes, no la de una relación que solo usa en `filter`/`map` (Node lo deduce con `readEntities`); `GET /subscribe` admite una sola suscripción por stream. Las claves del `context` que elige el cliente se aplican en `execute`, el stream, los scripts, las consultas con nombre y los procedimientos, no en `plan`/`metadata`/`model` ni dentro de una transacción interactiva (`execute_in`, `script_in`) |
 | G-J | Transacciones interactivas (G1 de JPA) | Métricas de Prometheus, el 421 entre réplicas, el error "el source no tiene transacciones" en `begin`; G6 suscripciones; G7 idempotencia del commit |
 
@@ -70,6 +69,7 @@ El detalle en [CLI_PLAN.md](CLI_PLAN.md).
 | --- | --- | --- |
 | K1 | Decisiones por confirmar | El nombre en PyPI, Python solo sincrónico, la forma del query builder en cada lenguaje, las transacciones como herramientas MCP |
 | K2 | Los scripts de los proyectos en REST, WebSocket y MCP | Exponerlos como las consultas con nombre necesita decidir con qué permiso y en qué vista corren, y qué se audita |
+| K4 | `options` en `metadata` de los clientes ([METADATA.md](../METADATA.md)) | Go, Rust, C#, Java y Python no le pasan las options (stage, view) a `metadata`; `client-node` sí. Los campos nuevos ya les llegan en el JSON |
 | K3 | `__` en un namespace (D4) | El nombre de la herramienta MCP de una consulta cambia `.` por `__` (`query_geo__near`): un namespace o un nombre con `__` podría chocar con otro. Prohibirlo o escaparlo |
 
 ## 5. Proveedor JPA
@@ -91,7 +91,7 @@ El detalle en el [análisis](JPA/CLIENT_JAVA_JPA_ANALISYS.md) y la [deuda](JPA/C
 | # | Qué | Notas |
 | --- | --- | --- |
 | I1 | Completar el namespace en la firma (D3) | El editor de la firma completa los tipos; podría sugerir los namespaces que ya usa la aplicación |
-| I2 | La vista Plan: YAML y diagrama con el detalle de cada nodo, el único botón de vista del workbench ([METADATA.md](METADATA.md)) | Primero la metadata completa en lambdaorm-rust (M1), luego el permiso `metadata.read`; fases M1–M6 |
+| I2 | Probar la vista Plan en un navegador ([METADATA.md](../METADATA.md)) | Publicada en el IDE 1.17.0 sin probarla a mano: el diagrama, el detalle a la derecha, el YAML, y el aviso sin `metadata.read` |
 
 Lo del IDE de [ROADMAP.md](ROADMAP.md) (guardar en varios archivos, primeras filas, wizard, diagramas, formularios de
 sources) está hecho.
@@ -102,6 +102,7 @@ sources) está hecho.
 | --- | --- | --- |
 | L1 | Dialectos ([ROADMAP.md](ROADMAP.md)) | H2 y SQLite primero, para JPA. Los hace otra sesión en lambdaorm-rust |
 | L2 | Lo de Ilusor que quedó en core (Node, congelado) | P2 value objects embebidos, P3 `encrypted: true` declarativo, P7 un segundo `push` repite `ALTER … bigint`: rehacerlos en lambdaorm-rust si siguen haciendo falta |
+| L4 | `Orm::describe` en el λORM de Node (core) | La regla de core congelado pide el espejo para comparar; anotado en DIFFERENCES.md de lambdaorm-rust como lo que solo tiene el port |
 | L3 | Seguridad de memoria (`docs/pending/MEMORY_SAFETY.md` de lambdaorm-rust) | El `unsafe` propio está solo en el C ABI de `lambdaorm-ffi`. Pendiente: el binding de Java no es seguro entre hilos (`close()` concurrente: doble liberación o uso después de liberar), `&mut` en `lorm_tx_commit`/`rollback`/`stream_next`, `catch_unwind` en los `*_free`, medir el `unsafe` de las dependencias con `cargo-geiger` |
 
 ## 8. Labs
@@ -128,6 +129,7 @@ se hace en el repo de Ilusor.
 
 | # | Qué | Notas |
 | --- | --- | --- |
+| W4 | La metadata de una consulta ([METADATA.md](../METADATA.md)) | El permiso `metadata.read`, lo que da `/metadata` y la vista Plan del IDE |
 | W1 | El ejemplo de configuración | Quedó del refactor de la wiki hacia la Data Gateway |
 | W2 | Las respuestas 501 | Documentar qué responde 501 en la gateway en Rust (ver G-T, G-R): ya no files, suscripciones, `mcpWebSocket` ni el SSE de MCP; sí `queue`, `approvals` |
 | W3 | Lo nuevo de la gateway en Rust (9.8.0) | Files (S3 y Azure), suscripciones, `mcpWebSocket`, `legacySse`, el `context` del cliente y que pasa la suite de conformidad: en las páginas de la gateway en Rust cuando salga R7 |

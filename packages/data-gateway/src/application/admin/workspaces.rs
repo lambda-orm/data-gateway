@@ -236,6 +236,14 @@ impl AdminService {
         std::fs::create_dir_all(&dir)
             .map_err(|e| GatewayError::internal(format!("{} could not be created: {e}", dir.display())))?;
         write_atomic(&dir.join(SCHEMA_FILE), text.as_bytes())?;
+        // where its queries and diagrams are saved, as the gateway of Node leaves it
+        let _ = std::fs::create_dir_all(dir.join(super::workbench::WORKBENCH)).and_then(|()| {
+            std::fs::write(
+                dir.join(super::workbench::WORKBENCH)
+                    .join(super::workbench::FOLDER_FILE),
+                "",
+            )
+        });
         let schema = (workspaces.make)(&path, dir.clone());
         if let Err(error) = self.directory.add(Arc::clone(&schema)) {
             let _ = std::fs::remove_dir_all(&dir);
