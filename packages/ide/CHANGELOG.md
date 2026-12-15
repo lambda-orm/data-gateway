@@ -1,5 +1,16 @@
 # Changelog
 
+### 1.19.0 (2026-12-15)
+
+- **Plan is a tab of the query**, next to Data, Options, Execute and History: opened, it asks for the plan of the query
+  as it is (again only when the query or its options changed; "ask again" anyway). Execute shows the result directly
+  (`@lambdaorm/ui`).
+- **The diagram of Plan in swimlanes domain, mapping, dialect and source**: a table by sentence (the root and each
+  include) with the properties of its map and its filter, sort and page below, as the wizard draws a query; its mapping
+  beside, each property joined to its column; the SQL (or the pipeline) of its dialect; its source. A table, a row or a
+  section chosen shows its detail (`@lambdaorm/ui`).
+- **Users and roles of the gateway in Rust** (≥ 9.14): the screens of security work on it.
+
 ### 1.18.0 (2026-12-15)
 
 - **The diagram of Plan has swimlanes**, left to right in the order λORM goes through a query: query, domain, view,

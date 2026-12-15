@@ -25,7 +25,7 @@ services:
   # repository mounted at /repo as data-gateway.config.yaml says; http 19790, mcpHttp 19791, webSocket 19793,
   # management (the IDE) 19792
   data-gateway:
-    image: ${DATA_GATEWAY_IMAGE:-flaviorita/data-gateway:9.13.0}
+    image: ${DATA_GATEWAY_IMAGE:-flaviorita/data-gateway:9.14.0}
     network_mode: host
     user: "${LAB_UID:-1000}:${LAB_GID:-1000}"
     volumes:

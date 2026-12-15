@@ -4,7 +4,7 @@ All notable changes to this project will be documented in this file.
 
 ## Versions
 
-### Unreleased
+### 9.14.0 (2026-12-15)
 
 - **The users and the roles from the administration** (docs/DATA_GATEWAY_AUTHORIZATION.md §8), as the IDE manages
   them: `GET /admin/users`, `PUT /admin/users/{name}`, `POST …/keys` (a new API key, its value shown once),
