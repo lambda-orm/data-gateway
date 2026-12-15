@@ -1,5 +1,12 @@
 # Changelog
 
+### 1.18.0 (2026-12-15)
+
+- **The diagram of Plan has swimlanes**, left to right in the order λORM goes through a query: query, domain, view,
+  mapping, source and in memory. Each field goes through the lanes that do something with it (its `readExp`, the mask
+  of the view, its column) into the sentence that runs; a filter is in the lane of its origin (`@lambdaorm/ui`).
+- With the gateway in Rust ≥ 9.12, the queries, scripts, diagrams and panels saved in a workspace are read and saved.
+
 ### 1.17.0 (2026-12-15)
 
 - **Plan shows everything λORM does with a query**, in two sub-tabs: **Diagram** (the query, its sentences with their
