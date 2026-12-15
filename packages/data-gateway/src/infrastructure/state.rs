@@ -193,7 +193,7 @@ impl UiStateStore for OrmUiStates {
         Box::pin(async move {
             self.state
                 .execute(
-                    "UiStates.delete(p => p.credential == credential)",
+                    "UiStates.delete().filter(p => p.credential == credential)",
                     json!({ "credential": credential }),
                 )
                 .await
@@ -470,8 +470,13 @@ pub mod tests {
             Some((other, "2026-12-15T11:00:00.000Z".to_owned()))
         );
         assert_eq!(ui.read("bob").await.unwrap(), None);
+        // another credential's state stays when one is removed
+        ui.write("bob", &json!({ "tabs": ["b"] }), "2026-12-15T12:00:00.000Z")
+            .await
+            .unwrap();
         ui.remove("ana").await.unwrap();
         assert_eq!(ui.read("ana").await.unwrap(), None);
+        assert!(ui.read("bob").await.unwrap().is_some());
     }
 
     #[tokio::test]
