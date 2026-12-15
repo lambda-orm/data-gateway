@@ -29,6 +29,18 @@ const tsType = (type: string | undefined): string => {
 const key = (name: string): string => IDENTIFIER.test(name) ? name : JSON.stringify(name)
 
 /**
+ * The description of an entity, a property or a relation as a JSDoc comment (what an editor shows on hover), with
+ * its indent; none without a description
+ */
+export const docOf = (element: object, indent = ''): string[] => {
+	// the description of λORM's lambdaorm-rust ≥ 0.1.6: kept in the domain, not in the types of @lambdaorm/base
+	const description = (element as { description?: unknown }).description
+	if (typeof description !== 'string' || description.trim() === '') return []
+	const lines = description.trim().replace(/\*\//g, '*\\/').split(/\r?\n/)
+	return lines.length === 1 ? [`${indent}/** ${lines[0]} */`] : [`${indent}/**`, ...lines.map(l => `${indent} * ${l}`.trimEnd()), `${indent} */`]
+}
+
+/**
  * The domain of a schema as TypeScript declarations for an editor (Monaco), equivalent to the __queryable.d.ts of the
  * CLI: an interface Qry<Entity> per entity (properties and relations, `ManyToOne` for lists as λORM names them) and a
  * global per root entity (`declare const Orders: Queryable<QryOrder> & { details: Queryable<QryOrderDetail> }` for
@@ -46,14 +58,16 @@ export const generateTypings = (domain: DomainSchema): string => {
 	for (const entity of entities) {
 		const name = queryInterfaceName(entity)
 		// the completed entity has what it inherits too (λORM ≥ 5: inheritedFrom): one interface with all of it
-		lines.push(`interface ${name} {`)
+		lines.push(...docOf(entity), `interface ${name} {`)
 		for (const property of entity.properties ?? []) {
+			lines.push(...docOf(property, '\t'))
 			lines.push(`\t${key(property.name)}: ${property.enum ? pascal(property.enum) : tsType(property.type)}`)
 		}
 		for (const relation of entity.relations ?? []) {
 			const target = byName.get(relation.entity)
 			if (!target) continue
 			const qry = queryInterfaceName(target)
+			lines.push(...docOf(relation, '\t'))
 			// λORM names the type from the other side: manyToOne is a list (Orders.details), oneToMany one row
 			if (relation.type === 'manyToOne') lines.push(`\t${key(relation.name)}: ManyToOne<${qry}>`)
 			else if (relation.type === 'oneToOne') lines.push(`\t${key(relation.name)}: ${qry} & OneToOne<${qry}>`)
@@ -65,9 +79,9 @@ export const generateTypings = (domain: DomainSchema): string => {
 	const roots = entities.filter(e => !e.abstract && !e.name.includes('.'))
 	for (const root of roots) {
 		const nested = entities.filter(e => !e.abstract && e.name.startsWith(`${root.name}.`) && !e.name.slice(root.name.length + 1).includes('.'))
-		const children = nested.map(child => `${key(child.name.slice(root.name.length + 1))}: Queryable<${queryInterfaceName(child)}>`)
+		const children = nested.map(child => `${docOf(child).map(l => `${l} `).join('')}${key(child.name.slice(root.name.length + 1))}: Queryable<${queryInterfaceName(child)}>`)
 		const type = `Queryable<${queryInterfaceName(root)}>${children.length ? ` & { ${children.join('; ')} }` : ''}`
-		if (IDENTIFIER.test(root.name)) lines.push(`declare const ${root.name}: ${type}`)
+		if (IDENTIFIER.test(root.name)) lines.push(...docOf(root), `declare const ${root.name}: ${type}`)
 	}
 	return lines.join('\n') + '\n'
 }
