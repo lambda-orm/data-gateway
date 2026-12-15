@@ -11,7 +11,9 @@ use lambdaorm::{Orm, QueryOptions};
 use lambdaorm_base::Schema;
 use serde_json::{Value, json};
 
+use crate::application::access::{AccessStore, ConfigChange};
 use crate::application::admin::UiStateStore;
+use crate::application::catalog::StoredAccessItem;
 use crate::application::schemas::{iso_of_ms, ms_of_iso};
 use crate::application::sessions::{Session, SessionStore};
 use crate::domain::auth::{Choice, Principal};
@@ -55,6 +57,32 @@ domain:
         - { name: credential, type: string, length: 200, required: true }
         - { name: state, type: text }
         - { name: updatedAt, type: string, length: 30, required: true }
+    - name: AccessItems
+      primaryKey: [kind, name]
+      properties:
+        - { name: kind, type: string, length: 20, required: true }
+        - { name: name, type: string, length: 300, required: true }
+        - { name: config, type: text }
+        - { name: updatedAt, type: string, length: 30, required: true }
+        - { name: updatedBy, type: string, length: 200, required: true }
+    - name: ConfigChanges
+      primaryKey: [id]
+      indexes:
+        - { name: byArea, fields: [area, at] }
+      properties:
+        - { name: id, type: string, length: 64, required: true }
+        - { name: area, type: string, length: 40, required: true }
+        - { name: key, type: string, length: 300, required: true }
+        - { name: before, type: text }
+        - { name: after, type: text }
+        - { name: by, type: string, length: 200, required: true }
+        - { name: at, type: string, length: 30, required: true }
+        - { name: reason, type: string, length: 1000 }
+    - name: StateVersions
+      primaryKey: [area]
+      properties:
+        - { name: area, type: string, length: 40, required: true }
+        - { name: version, type: integer, required: true }
 infrastructure:
   mappings:
     - name: state
@@ -62,7 +90,15 @@ infrastructure:
         - { name: Sessions, mapping: dg_sessions }
         - { name: SessionConnections, mapping: dg_session_connections }
         - { name: UiStates, mapping: dg_ui_states }
+        - { name: AccessItems, mapping: dg_access_items }
+        - { name: ConfigChanges, mapping: dg_config_changes }
+        - { name: StateVersions, mapping: dg_state_versions }
 "#;
+
+/// The domain and the mapping of the state, as the administration shows them (without its source)
+pub fn system_schema_text() -> String {
+    SYSTEM_SCHEMA.trim_start().to_owned()
+}
 
 /// The schema of the state on a source: its dialect (as λORM names it: SQLjs, PostgreSQL, MySQL…) and its connection;
 /// `dir`, where λORM keeps what it knows of the tables (to know what `push` has to add)
@@ -198,6 +234,164 @@ impl UiStateStore for OrmUiStates {
                 )
                 .await
                 .map(|_| ())
+        })
+    }
+}
+
+/// The users and the roles of the administration in the state, their changes and the version of the authorization:
+/// every replica on the same database sees the same
+pub struct OrmAccessStore {
+    state: Arc<OrmState>,
+}
+
+impl OrmAccessStore {
+    pub fn new(state: Arc<OrmState>) -> Self {
+        OrmAccessStore { state }
+    }
+
+    /// The version of the authorization, one more
+    async fn bump(&self) -> GatewayResult<()> {
+        let rows = self
+            .state
+            .rows("StateVersions.filter(p => p.area == area)", json!({ "area": "roles" }))
+            .await?;
+        match rows.first().and_then(|r| r["version"].as_i64()) {
+            Some(version) => {
+                self.state
+                    .execute(
+                        "StateVersions.update(p => { version: version }).filter(p => p.area == area)",
+                        json!({ "area": "roles", "version": version + 1 }),
+                    )
+                    .await?;
+            }
+            None => {
+                self.state
+                    .execute("StateVersions.insert()", json!({ "area": "roles", "version": 1 }))
+                    .await?;
+            }
+        }
+        Ok(())
+    }
+
+    async fn record(&self, change: &ConfigChange) -> GatewayResult<()> {
+        let text = |v: &Option<Value>| v.as_ref().map(json_text).unwrap_or(Value::Null);
+        self.state
+            .execute(
+                "ConfigChanges.insert()",
+                json!({
+                    "id": change.id, "area": change.area, "key": change.key, "before": text(&change.before),
+                    "after": text(&change.after), "by": change.by, "at": change.at, "reason": change.reason
+                }),
+            )
+            .await
+            .map(|_| ())
+    }
+}
+
+impl AccessStore for OrmAccessStore {
+    fn items(&self) -> BoxFuture<'_, GatewayResult<Vec<StoredAccessItem>>> {
+        Box::pin(async move {
+            let rows = self.state.rows("AccessItems", json!({})).await?;
+            Ok(rows
+                .iter()
+                .filter_map(|row| {
+                    Some(StoredAccessItem {
+                        kind: row["kind"].as_str()?.to_owned(),
+                        name: row["name"].as_str()?.to_owned(),
+                        config: parsed(&row["config"]).unwrap_or(Value::Null),
+                        updated_at: row["updatedAt"].as_str().unwrap_or_default().to_owned(),
+                        updated_by: row["updatedBy"].as_str().unwrap_or_default().to_owned(),
+                    })
+                })
+                .collect())
+        })
+    }
+    fn put<'a>(&'a self, item: &'a StoredAccessItem, change: &'a ConfigChange) -> BoxFuture<'a, GatewayResult<()>> {
+        Box::pin(async move {
+            let data = json!({
+                "kind": item.kind, "name": item.name,
+                "config": if item.config.is_null() { Value::Null } else { json_text(&item.config) },
+                "updatedAt": item.updated_at, "updatedBy": item.updated_by
+            });
+            let exists = !self
+                .state
+                .rows(
+                    "AccessItems.filter(p => p.kind == kind && p.name == name).map(p => p.name)",
+                    data.clone(),
+                )
+                .await?
+                .is_empty();
+            let query = if exists {
+                "AccessItems.update(p => { config: config, updatedAt: updatedAt, updatedBy: updatedBy }).filter(p => p.kind == kind && p.name == name)"
+            } else {
+                "AccessItems.insert()"
+            };
+            self.state.execute(query, data).await?;
+            self.record(change).await?;
+            self.bump().await
+        })
+    }
+    fn remove<'a>(
+        &'a self,
+        kind: &'a str,
+        name: &'a str,
+        change: &'a ConfigChange,
+    ) -> BoxFuture<'a, GatewayResult<bool>> {
+        Box::pin(async move {
+            let data = json!({ "kind": kind, "name": name });
+            let existed = !self
+                .state
+                .rows(
+                    "AccessItems.filter(p => p.kind == kind && p.name == name).map(p => p.name)",
+                    data.clone(),
+                )
+                .await?
+                .is_empty();
+            self.state
+                .execute(
+                    "AccessItems.delete().filter(p => p.kind == kind && p.name == name)",
+                    data,
+                )
+                .await?;
+            self.record(change).await?;
+            self.bump().await?;
+            Ok(existed)
+        })
+    }
+    fn changes(&self, limit: usize) -> BoxFuture<'_, GatewayResult<Vec<ConfigChange>>> {
+        Box::pin(async move {
+            let rows = self
+                .state
+                .rows(
+                    "ConfigChanges.sort(p => desc(p.at)).page(1, limit)",
+                    json!({ "limit": limit }),
+                )
+                .await?;
+            Ok(rows
+                .iter()
+                .filter_map(|row| {
+                    let text = |key: &str| row[key].as_str().map(str::to_owned);
+                    Some(ConfigChange {
+                        id: text("id")?,
+                        area: text("area")?,
+                        key: text("key")?,
+                        before: parsed(&row["before"]),
+                        after: parsed(&row["after"]),
+                        by: text("by").unwrap_or_default(),
+                        at: text("at").unwrap_or_default(),
+                        reason: text("reason"),
+                    })
+                })
+                .collect())
+        })
+    }
+    fn version(&self) -> BoxFuture<'_, GatewayResult<i64>> {
+        Box::pin(async move {
+            let rows = self
+                .state
+                .rows("StateVersions.filter(p => p.area == area)", json!({ "area": "roles" }))
+                .await?;
+            Ok(rows.first().and_then(|r| r["version"].as_i64()).unwrap_or(0))
         })
     }
 }
@@ -451,6 +645,64 @@ pub mod tests {
         OrmState::start("SQLjs", json!({}), &test_dir(), "memory".into())
             .await
             .expect("the state")
+    }
+
+    #[tokio::test]
+    async fn the_authorization_in_the_state() {
+        let store = OrmAccessStore::new(Arc::new(memory().await));
+        assert_eq!(store.version().await.unwrap(), 0);
+        let item = StoredAccessItem {
+            kind: "user".into(),
+            name: "ana".into(),
+            config: json!({ "roles": ["northwind.shop.reader"] }),
+            updated_at: "2026-12-15T10:00:00.000Z".into(),
+            updated_by: "root".into(),
+        };
+        let change = |id: &str, at: &str| ConfigChange {
+            id: id.into(),
+            area: "roles".into(),
+            key: "user:ana".into(),
+            before: None,
+            after: Some(json!({ "roles": [] })),
+            by: "root".into(),
+            at: at.into(),
+            reason: Some("why".into()),
+        };
+        store
+            .put(&item, &change("c1", "2026-12-15T10:00:00.000Z"))
+            .await
+            .unwrap();
+        let mut changed = item.clone();
+        changed.config = Value::Null;
+        store
+            .put(&changed, &change("c2", "2026-12-15T10:01:00.000Z"))
+            .await
+            .unwrap();
+        assert_eq!(store.items().await.unwrap(), vec![changed]);
+        assert_eq!(store.version().await.unwrap(), 2);
+        // another item stays when one is removed
+        let mut role = item.clone();
+        role.kind = "role".into();
+        role.name = "northwind.shop".into();
+        role.config = json!({ "actions": [] });
+        store
+            .put(&role, &change("c2b", "2026-12-15T10:01:30.000Z"))
+            .await
+            .unwrap();
+        assert!(
+            store
+                .remove("user", "ana", &change("c3", "2026-12-15T10:02:00.000Z"))
+                .await
+                .unwrap()
+        );
+        assert_eq!(store.items().await.unwrap(), vec![role]);
+        let changes = store.changes(2).await.unwrap();
+        assert_eq!(
+            changes.iter().map(|c| c.id.as_str()).collect::<Vec<_>>(),
+            vec!["c3", "c2b"]
+        );
+        assert_eq!(changes[0].reason.as_deref(), Some("why"));
+        assert_eq!(store.version().await.unwrap(), 4);
     }
 
     #[tokio::test]

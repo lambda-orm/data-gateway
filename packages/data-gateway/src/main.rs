@@ -9,6 +9,7 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 use std::sync::Arc;
 
+use lambdaorm_data_gateway::application::access::{AccessAdmin, AccessStore, MemoryAccessStore, StateDescription};
 use lambdaorm_data_gateway::application::admin::UiStateStore;
 use lambdaorm_data_gateway::application::admin::{AdminService, SchemaMaker, Workspaces};
 use lambdaorm_data_gateway::application::catalog::Catalog;
@@ -21,7 +22,9 @@ use lambdaorm_data_gateway::infrastructure::loader::{SchemaDescriptor, environme
 use lambdaorm_data_gateway::infrastructure::log;
 use lambdaorm_data_gateway::infrastructure::mcp_http::McpHttpTransport;
 use lambdaorm_data_gateway::infrastructure::mcp_websocket::McpWebSocketTransport;
-use lambdaorm_data_gateway::infrastructure::state::{OrmSessionStore, OrmState, OrmUiStates};
+use lambdaorm_data_gateway::infrastructure::state::{
+    OrmAccessStore, OrmSessionStore, OrmState, OrmUiStates, system_schema_text,
+};
 use lambdaorm_data_gateway::infrastructure::web::{Gateway, serve};
 use lambdaorm_data_gateway::infrastructure::websocket::WebSocketTransport;
 
@@ -65,17 +68,39 @@ fn prepare() -> Result<(Config, Vec<SchemaDescriptor>), Vec<String>> {
 /// `<orm.workspacePath>/.data-gateway/state.sqlite`), else in memory. A state that doesn't start stops the gateway:
 /// with several replicas, sessions in memory would not be seen by the others.
 /// The state of the UI goes where the sessions are: the state of the gateway when there is one.
-type Stores = (Arc<dyn SessionStore>, Option<Arc<dyn UiStateStore>>);
+/// The users and the roles of the administration go there too.
+struct Stores {
+    sessions: Arc<dyn SessionStore>,
+    ui: Option<Arc<dyn UiStateStore>>,
+    access: Arc<dyn AccessStore>,
+    described: StateDescription,
+}
+
+fn memory_stores(config: &Config) -> Stores {
+    Stores {
+        sessions: Arc::new(MemorySessionStore::default()),
+        ui: None,
+        access: Arc::new(MemoryAccessStore::default()),
+        described: StateDescription {
+            kind: "memory".into(),
+            r#where: "memory".into(),
+            managed_by: "memory".into(),
+            refresh_ms: config.state.refresh_ms,
+            available: true,
+            ..StateDescription::default()
+        },
+    }
+}
 
 async fn session_store(config: &Config, memory: bool) -> Result<Stores, String> {
     if memory {
-        return Ok((Arc::new(MemorySessionStore::default()), None));
+        return Ok(memory_stores(config));
     }
     if config.state.source.is_none() && config.orm.workspace_path.is_none() {
         log::warn(
             "management: without state.source nor orm.workspacePath, the sessions are in memory: a restart ends them, and another replica doesn't see them",
         );
-        return Ok((Arc::new(MemorySessionStore::default()), None));
+        return Ok(memory_stores(config));
     }
     // the folder of the state: in the volume, else a temporary one of this replica (where λORM keeps the model of
     // the tables, to know what push has to add)
@@ -85,6 +110,7 @@ async fn session_store(config: &Config, memory: bool) -> Result<Stores, String> 
     }
     .map_err(|e| format!("the folder of the state of the gateway: {e}"))?;
     std::fs::create_dir_all(&dir).map_err(|e| format!("the state of the gateway in {}: {e}", dir.display()))?;
+    let sqlite_file = dir.join("state.sqlite").to_string_lossy().into_owned();
     let (dialect, connection, described) = match &config.state.source {
         Some(source) => (
             source.dialect.clone(),
@@ -100,6 +126,22 @@ async fn session_store(config: &Config, memory: bool) -> Result<Stores, String> 
             )
         }
     };
+    let described_state = StateDescription {
+        kind: if config.state.source.is_some() { "orm" } else { "sqlite" }.into(),
+        dialect: Some(if dialect == "SQLjs" {
+            "SQLite".into()
+        } else {
+            dialect.clone()
+        }),
+        file: config.state.source.is_none().then(|| sqlite_file.clone()),
+        r#where: described.clone(),
+        managed_by: "lambdaORM".into(),
+        configured: config.state.source.is_some(),
+        refresh_ms: config.state.refresh_ms,
+        available: true,
+        schema: Some(system_schema_text()),
+        ..StateDescription::default()
+    };
     let state = OrmState::start(
         &dialect,
         connection,
@@ -109,10 +151,12 @@ async fn session_store(config: &Config, memory: bool) -> Result<Stores, String> 
     .await
     .map_err(|e| format!("the state of the gateway did not start: {}", e.message))?;
     let state = Arc::new(state);
-    Ok((
-        Arc::new(OrmSessionStore::new(Arc::clone(&state))),
-        Some(Arc::new(OrmUiStates::new(state))),
-    ))
+    Ok(Stores {
+        sessions: Arc::new(OrmSessionStore::new(Arc::clone(&state))),
+        ui: Some(Arc::new(OrmUiStates::new(Arc::clone(&state)))),
+        access: Arc::new(OrmAccessStore::new(state)),
+        described: described_state,
+    })
 }
 
 /// The administration; with orm.workspacePath, the workspaces it creates go there, served with the settings of the
@@ -210,12 +254,23 @@ async fn run(config: Config, descriptors: Vec<SchemaDescriptor>) -> ExitCode {
         }
     }
     let mut ui_states: Option<Arc<dyn UiStateStore>> = None;
+    let mut access: Option<Arc<AccessAdmin>> = None;
     let sessions = match &config.transports.management {
         Some((transport, settings)) => {
             let store = match session_store(&config, settings.memory).await {
-                Ok((store, ui)) => {
-                    ui_states = ui;
-                    store
+                Ok(stores) => {
+                    ui_states = stores.ui;
+                    let admin = Arc::new(AccessAdmin::new(stores.access, Arc::clone(&catalog), stores.described));
+                    // the users and the roles of the state before the first request; then every state.refresh
+                    if let Err(error) = admin.reload().await {
+                        log::warn(&format!(
+                            "state: the authorization of the state can't be read ({}): the YAML alone",
+                            error.message
+                        ));
+                    }
+                    admin.spawn_refresh(std::time::Duration::from_millis(config.state.refresh_ms.max(1000)));
+                    access = Some(admin);
+                    stores.sessions
                 }
                 Err(message) => {
                     log::error(&message);
@@ -236,9 +291,16 @@ async fn run(config: Config, descriptors: Vec<SchemaDescriptor>) -> ExitCode {
         config: Arc::clone(&config),
         directory: Arc::clone(&directory),
         catalog: Arc::clone(&catalog),
-        admin: Arc::new(match ui_states {
-            Some(store) => admin_service(&config, &directory, &catalog).with_ui_states(store),
-            None => admin_service(&config, &directory, &catalog),
+        admin: Arc::new({
+            let admin = admin_service(&config, &directory, &catalog);
+            let admin = match ui_states {
+                Some(store) => admin.with_ui_states(store),
+                None => admin,
+            };
+            match access {
+                Some(access) => admin.with_access(access),
+                None => admin,
+            }
         }),
         commands: Arc::new(CommandService::new(Arc::clone(&directory))),
         sessions,

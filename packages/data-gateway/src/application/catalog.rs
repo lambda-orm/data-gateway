@@ -74,26 +74,36 @@ pub fn verify_password(sent: &str, kept: &str) -> bool {
     }
 }
 
-/// A key of a user: its user, its name and its validity
+/// A key of a user: its user, its name, its value (of the YAML) and its hash
 type KeyEntry = (String, String, Option<String>, Option<String>);
 
-#[derive(Debug, Default)]
-pub struct Catalog {
+/// A user or a role kept in the state of the gateway (docs/DATA_GATEWAY_AUTHORIZATION.md §8): new, or what replaces
+/// one of the YAML (config null: removed, though the YAML has it). A role of a schema is named
+/// `<schema>.<view>.<role>`; a role without a dot is of the administration.
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StoredAccessItem {
+    /// user or role
+    pub kind: String,
+    pub name: String,
+    pub config: serde_json::Value,
+    pub updated_at: String,
+    pub updated_by: String,
+}
+
+/// The users, the roles and the keys, as they apply: those of the YAML, and those of the state over them
+#[derive(Clone, Debug, Default)]
+struct Access {
     admin_roles: BTreeMap<String, AdminRoleConfig>,
     users: BTreeMap<String, UserConfig>,
     /// what the gateway adds to the roles of λORM, by `<schema>.<view>[.<role>]`
     schema_roles: BTreeMap<String, RoleConfig>,
-    /// the paths of the schemas served: they tell the schema of a role
-    schemas: std::sync::RwLock<Vec<String>>,
     /// by the hash of a key: its user and its name
     keys: BTreeMap<String, Vec<KeyEntry>>,
-    /// the passwords already verified (the hash of user, kept and sent): scrypt takes ~50 ms of CPU, and Basic sends
-    /// the password on every request
-    verified: Mutex<HashSet<String>>,
 }
 
-impl Catalog {
-    pub fn new(config: &Config, schemas: Vec<String>) -> Self {
+impl Access {
+    fn of_config(config: &Config) -> Self {
         let mut schema_roles = BTreeMap::new();
         for schema in &config.orm.schemas {
             if let Some(authorization) = &schema.authorization {
@@ -102,8 +112,20 @@ impl Catalog {
                 }
             }
         }
-        let mut keys: BTreeMap<String, Vec<_>> = BTreeMap::new();
-        for (user, config) in &config.authorization.users {
+        let mut access = Access {
+            admin_roles: config.authorization.roles.clone(),
+            users: config.authorization.users.clone(),
+            schema_roles,
+            keys: BTreeMap::new(),
+        };
+        access.index_keys();
+        access
+    }
+
+    /// The index of every key of every user: a key of the YAML by the hash of its value, one of the state by its hash
+    fn index_keys(&mut self) {
+        let mut keys: BTreeMap<String, Vec<KeyEntry>> = BTreeMap::new();
+        for (user, config) in &self.users {
             for key in &config.keys {
                 let hash = match (&key.hash, &key.value) {
                     (Some(hash), _) => hash.clone(),
@@ -118,14 +140,155 @@ impl Catalog {
                 ));
             }
         }
+        self.keys = keys;
+    }
+
+    /// The YAML with the items of the state over it
+    fn merged(&self, items: &[StoredAccessItem]) -> Self {
+        let mut access = self.clone();
+        for item in items {
+            let removed = item.config.is_null();
+            match item.kind.as_str() {
+                "user" if removed => {
+                    access.users.remove(&item.name);
+                }
+                "user" => {
+                    if let Ok(user) = serde_json::from_value::<UserConfig>(item.config.clone()) {
+                        access.users.insert(item.name.clone(), user);
+                    }
+                }
+                "role" if is_admin_role(&item.name) => {
+                    if removed {
+                        access.admin_roles.remove(&item.name);
+                    } else if let Ok(role) = serde_json::from_value::<AdminRoleConfig>(item.config.clone()) {
+                        access.admin_roles.insert(item.name.clone(), role);
+                    }
+                }
+                "role" => {
+                    if removed {
+                        access.schema_roles.remove(&item.name);
+                    } else if let Ok(role) = serde_json::from_value::<RoleConfig>(item.config.clone()) {
+                        access.schema_roles.insert(item.name.clone(), role);
+                    }
+                }
+                // a kind of before (the permissions of the gateway): nothing now
+                _ => {}
+            }
+        }
+        access.index_keys();
+        access
+    }
+
+    /// The names of a kind and what each one is, as JSON
+    fn entries(&self, kind: &str) -> BTreeMap<String, serde_json::Value> {
+        fn json<T: serde::Serialize>(value: &T) -> serde_json::Value {
+            serde_json::to_value(value).unwrap_or(serde_json::Value::Null)
+        }
+        match kind {
+            "user" => self.users.iter().map(|(n, u)| (n.clone(), json(u))).collect(),
+            "role" => self
+                .admin_roles
+                .iter()
+                .map(|(n, r)| (n.clone(), json(r)))
+                .chain(self.schema_roles.iter().map(|(n, r)| (n.clone(), json(r))))
+                .collect(),
+            _ => BTreeMap::new(),
+        }
+    }
+}
+
+#[derive(Debug, Default)]
+pub struct Catalog {
+    /// what the YAML says: never changed
+    yaml: Access,
+    /// what applies: the YAML and the state over it
+    current: std::sync::RwLock<std::sync::Arc<Access>>,
+    /// the items of the state
+    stored: std::sync::RwLock<Vec<StoredAccessItem>>,
+    /// the paths of the schemas served: they tell the schema of a role
+    schemas: std::sync::RwLock<Vec<String>>,
+    /// the passwords already verified (the hash of user, kept and sent): scrypt takes ~50 ms of CPU, and Basic sends
+    /// the password on every request
+    verified: Mutex<HashSet<String>>,
+}
+
+impl Catalog {
+    pub fn new(config: &Config, schemas: Vec<String>) -> Self {
+        let yaml = Access::of_config(config);
         Catalog {
-            admin_roles: config.authorization.roles.clone(),
-            users: config.authorization.users.clone(),
-            schema_roles,
+            current: std::sync::RwLock::new(std::sync::Arc::new(yaml.clone())),
+            yaml,
+            stored: std::sync::RwLock::new(Vec::new()),
             schemas: std::sync::RwLock::new(schemas),
-            keys,
             verified: Mutex::new(HashSet::new()),
         }
+    }
+
+    fn current(&self) -> std::sync::Arc<Access> {
+        std::sync::Arc::clone(&self.current.read().expect("catalog"))
+    }
+
+    /// The items of the state over the YAML: what applies from now
+    pub fn load(&self, items: Vec<StoredAccessItem>) {
+        let merged = self.yaml.merged(&items);
+        *self.current.write().expect("catalog") = std::sync::Arc::new(merged);
+        *self.stored.write().expect("catalog") = items;
+    }
+
+    /// The same YAML with other items of the state: what a change would leave
+    pub fn with_items(&self, items: Vec<StoredAccessItem>) -> Catalog {
+        let other = Catalog {
+            yaml: self.yaml.clone(),
+            schemas: std::sync::RwLock::new(self.schemas()),
+            ..Catalog::default()
+        };
+        other.load(items);
+        other
+    }
+
+    pub fn stored_items(&self) -> Vec<StoredAccessItem> {
+        self.stored.read().expect("catalog").clone()
+    }
+
+    /// What the YAML says of a user or a role
+    pub fn yaml_of(&self, kind: &str, name: &str) -> Option<serde_json::Value> {
+        self.yaml.entries(kind).remove(name)
+    }
+
+    /// Every user or role: those of the YAML and of the state, with where each one comes from (ListedItem)
+    pub fn list(&self, kind: &str) -> Vec<serde_json::Value> {
+        let yaml = self.yaml.entries(kind);
+        let current = self.current().entries(kind);
+        let stored = self.stored_items();
+        let mut names: Vec<String> = yaml.keys().cloned().collect();
+        for item in stored.iter().filter(|i| i.kind == kind) {
+            if !names.contains(&item.name) {
+                names.push(item.name.clone());
+            }
+        }
+        names.sort();
+        names
+            .into_iter()
+            .map(|name| {
+                let item = stored.iter().find(|i| i.kind == kind && i.name == name);
+                let mut listed = serde_json::json!({
+                    "name": name,
+                    "source": if item.is_some() { "state" } else { "yaml" },
+                    "inYaml": yaml.contains_key(&name),
+                });
+                if let Some(config) = current.get(&name) {
+                    listed["config"] = config.clone();
+                }
+                if let Some(item) = item {
+                    if item.config.is_null() {
+                        listed["removed"] = serde_json::Value::Bool(true);
+                    }
+                    listed["updatedAt"] = serde_json::Value::from(item.updated_at.as_str());
+                    listed["updatedBy"] = serde_json::Value::from(item.updated_by.as_str());
+                }
+                listed
+            })
+            .collect()
     }
 
     pub fn schemas(&self) -> Vec<String> {
@@ -144,16 +307,38 @@ impl Catalog {
         self.schemas.write().expect("catalog schemas").retain(|s| s != path);
     }
 
-    pub fn users(&self) -> &BTreeMap<String, UserConfig> {
-        &self.users
+    pub fn users(&self) -> BTreeMap<String, UserConfig> {
+        self.current().users.clone()
     }
 
-    pub fn admin_role(&self, name: &str) -> Option<&AdminRoleConfig> {
+    pub fn user(&self, name: &str) -> Option<UserConfig> {
+        self.current().users.get(name).cloned()
+    }
+
+    pub fn admin_role(&self, name: &str) -> Option<AdminRoleConfig> {
         if is_admin_role(name) {
-            self.admin_roles.get(name)
+            self.current().admin_roles.get(name).cloned()
         } else {
             None
         }
+    }
+
+    /// The entry of a role of a schema as it is named (`<schema>.<view>[.<role>]`), without falling back to its view
+    pub fn role_entry(&self, name: &str) -> Option<RoleConfig> {
+        if is_admin_role(name) {
+            None
+        } else {
+            self.current().schema_roles.get(name).cloned()
+        }
+    }
+
+    /// Whether some role of the administration has the action roles
+    pub fn administered(&self) -> bool {
+        self.current().admin_roles.values().any(|r| {
+            expand_actions(&r.actions, &gateway_actions())
+                .iter()
+                .any(|a| a == "roles")
+        })
     }
 
     pub fn split(&self, name: &str) -> Option<(String, String)> {
@@ -170,11 +355,12 @@ impl Catalog {
         if is_owner(&local) {
             return Some(owner_role());
         }
-        if let Some(own) = self.schema_roles.get(&qualify(&schema, &local)) {
+        let current = self.current();
+        if let Some(own) = current.schema_roles.get(&qualify(&schema, &local)) {
             return Some(own.clone());
         }
         if let Some((view, _)) = local.split_once('.')
-            && let Some(of_view) = self.schema_roles.get(&qualify(&schema, view))
+            && let Some(of_view) = current.schema_roles.get(&qualify(&schema, view))
         {
             return Some(of_view.clone());
         }
@@ -182,32 +368,33 @@ impl Catalog {
     }
 
     /// The user of a key, compared in constant time
-    pub fn by_key(&self, value: &str) -> Option<(String, &UserConfig, String)> {
+    pub fn by_key(&self, value: &str) -> Option<(String, UserConfig, String)> {
         if value.is_empty() {
             return None;
         }
+        let current = self.current();
         let hash = hash_key(value);
-        for (user, name, plain, stored) in self.keys.get(&hash)? {
+        for (user, name, plain, stored) in current.keys.get(&hash)? {
             let matches = match stored {
                 Some(stored) => equals(&hash, stored),
                 None => equals(value, plain.as_deref().unwrap_or_default()),
             };
             if matches {
-                return self.users.get(user).map(|u| (user.clone(), u, name.clone()));
+                return current.users.get(user).map(|u| (user.clone(), u.clone(), name.clone()));
             }
         }
         None
     }
 
     /// The user of a name and a password: kept as a hash `scrypt$…` (`hash_password`) or as it is
-    pub fn by_password(&self, name: &str, password: &str) -> Option<&UserConfig> {
-        let user = self.users.get(name)?;
-        let kept = user.password.as_deref()?;
+    pub fn by_password(&self, name: &str, password: &str) -> Option<UserConfig> {
+        let user = self.user(name)?;
+        let kept = user.password.clone()?;
         let seen = hash_key(&format!("{name}\u{0}{kept}\u{0}{password}"));
         if self.verified.lock().expect("passwords").contains(&seen) {
             return Some(user);
         }
-        if !verify_password(password, kept) {
+        if !verify_password(password, &kept) {
             return None;
         }
         let mut verified = self.verified.lock().expect("passwords");
@@ -248,7 +435,7 @@ impl Catalog {
         if principal.roles.is_none() || principal.via.as_deref() == Some("jwt") {
             return Some(principal.clone());
         }
-        let user = self.users.get(&principal.name)?;
+        let user = self.user(&principal.name)?;
         let mut current = principal.clone();
         current.permissions = self.admin_actions_of(&user.roles).into_iter().collect();
         current.roles = Some(user.roles.clone());
@@ -386,6 +573,61 @@ transports: { http: { port: 1 } }
     }
 
     #[test]
+    fn the_state_over_the_yaml() {
+        let catalog = catalog();
+        let item = |kind: &str, name: &str, config: serde_json::Value| StoredAccessItem {
+            kind: kind.into(),
+            name: name.into(),
+            config,
+            updated_at: "2026-12-15T10:00:00.000Z".into(),
+            updated_by: "root".into(),
+        };
+        catalog.load(vec![
+            // a new user with a key kept by its hash
+            item("user", "ana", serde_json::json!({ "roles": ["northwind.shop.reader"], "keys": [{ "name": "k", "hash": hash_key("ana-key") }] })),
+            // one of the YAML removed
+            item("user", "reader", serde_json::Value::Null),
+            // a role of a schema changed and a new one of the administration
+            item("role", "northwind.shop", serde_json::json!({ "actions": ["queue"] })),
+            item("role", "auditor", serde_json::json!({ "actions": ["observability"] })),
+        ]);
+        assert_eq!(
+            catalog.by_key("ana-key").map(|(n, _, k)| (n, k)),
+            Some(("ana".into(), "k".into()))
+        );
+        assert!(catalog.by_key("dev-reader-key").is_none());
+        assert_eq!(
+            catalog.schema_role("northwind.shop.reader").unwrap().actions,
+            vec!["queue".to_owned()]
+        );
+        assert!(catalog.admin_role("auditor").is_some());
+        let users = catalog.list("user");
+        let reader = users.iter().find(|u| u["name"] == "reader").unwrap();
+        assert_eq!(
+            (
+                reader["source"].as_str(),
+                reader["removed"].as_bool(),
+                reader.get("config")
+            ),
+            (Some("state"), Some(true), None)
+        );
+        let root = users.iter().find(|u| u["name"] == "root").unwrap();
+        assert_eq!(
+            (root["source"].as_str(), root["inYaml"].as_bool()),
+            (Some("yaml"), Some(true))
+        );
+        assert_eq!(
+            catalog.yaml_of("user", "reader").unwrap()["roles"][0],
+            "northwind.shop.reader"
+        );
+        // what a change would leave, without changing this one
+        let other = catalog.with_items(Vec::new());
+        assert!(other.by_key("dev-reader-key").is_some());
+        assert!(catalog.by_key("dev-reader-key").is_none());
+        assert!(catalog.administered());
+    }
+
+    #[test]
     fn finds_the_user_of_a_key() {
         let catalog = catalog();
         let (name, _, key) = catalog.by_key("dev-reader-key").unwrap();
@@ -397,13 +639,13 @@ transports: { http: { port: 1 } }
     fn grants_of_a_schema() {
         let catalog = catalog();
         let (_, user, _) = catalog.by_key("dev-reader-key").unwrap();
-        let reader = catalog.principal_of("reader", user, "apikey", None);
+        let reader = catalog.principal_of("reader", &user, "apikey", None);
         let grants = catalog.grants_of(&reader, "northwind", None, &[]);
         assert_eq!(grants.len(), 1);
         assert_eq!(grants[0].view, "shop.reader");
         assert_eq!(grants[0].actions, vec!["script".to_owned()]);
         let (_, user, _) = catalog.by_key("dev-modeler-key").unwrap();
-        let modeler = catalog.principal_of("modeler", user, "apikey", None);
+        let modeler = catalog.principal_of("modeler", &user, "apikey", None);
         assert!(modeler.has("schema.admin"));
         let grants = catalog.grants_of(&modeler, "northwind", None, &[]);
         assert_eq!(grants[0].view, "default");
@@ -415,7 +657,7 @@ transports: { http: { port: 1 } }
     fn expands_the_wildcards_of_the_actions_of_the_roles() {
         let catalog = catalog();
         let (_, user, _) = catalog.by_key("dev-root-key").unwrap();
-        let root = catalog.principal_of("root", user, "apikey", None);
+        let root = catalog.principal_of("root", &user, "apikey", None);
         for action in crate::domain::auth::GATEWAY_ACTIONS {
             assert!(root.has(action), "{action}");
         }

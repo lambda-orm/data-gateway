@@ -1,6 +1,7 @@
 //! What the gateway does: the schemas it serves and their operations, the authorization, the sessions of management,
 //! the JSON-RPC and MCP dispatchers and the administration of the workspaces.
 
+pub mod access;
 pub mod admin;
 pub mod admin_mcp;
 pub mod catalog;

@@ -254,6 +254,15 @@ impl AdminService {
             .lock()
             .expect("created")
             .insert(path.clone(), principal.name.clone());
+        // with a state: its user keeps default (default.owner) of it after a restart (a token's user, its token says)
+        if let Some(access) = &self.access
+            && let Err(error) = access.grant_creator(principal, &path).await
+        {
+            crate::infrastructure::log::warn(&format!(
+                "admin: \"{}\" was not given the schema \"{path}\" it created: {}",
+                principal.name, error.message
+            ));
+        }
         // a schema that doesn't start is served "failed", and says why: its file is fixed from here
         let _ = schema.load().await;
         tracing_info(&format!(
