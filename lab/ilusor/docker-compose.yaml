@@ -1,11 +1,13 @@
-# The ilusor lab (README.md): the Data Gateway and its IDE from the source of this repository (mounted, not built
-# into an image) on the databases of Ilusor's Cloud, which must be running (cloud-postgres on 127.0.0.1:5432,
-# cloud-ferretdb on 127.0.0.1:27017). On the network of the host, so 127.0.0.1 is the host's.
+# The ilusor lab (README.md): the Data Gateway in Rust (its image, DATA_GATEWAY_IMAGE) and its IDE from the source of
+# this repository (mounted, not built into an image) on the databases of Ilusor's Cloud, which must be running
+# (cloud-postgres on 127.0.0.1:5432, cloud-ferretdb on 127.0.0.1:27017). On the network of the host, so 127.0.0.1 is
+# the host's.
 #   npm start    (docker compose -p ilusor-lab up -d)
 #   npm stop     (docker compose -p ilusor-lab down)
 # With its observability (README.md, observability/): Prometheus (19390) scrapes the gateway's /metrics and Postgres
 # (postgres_exporter, 19387); the gateway sends its traces and logs by OTLP to a collector (19318) that gives them to
-# Tempo (19320) and Loki (19310); Grafana (19300) shows them, with the dashboard "ilusor lab".
+# Tempo (19320) and Loki (19310); Grafana (19300) shows them, with the dashboard "ilusor lab". The gateway in Rust
+# does not export them yet (G-O of docs/pending/PENDINGS.md): only the ones of Postgres come for now.
 # The passwords of the databases and DATA_SECRET_KEY: the .env of Ilusor's Cloud (ILUSOR_CLOUD_ENV, by default
 # ~/ilusor/dev/cloud/.env when this repository is ~/personal/lambdaorm/data-gateway), never copied here.
 name: ilusor-lab
@@ -19,13 +21,16 @@ x-source: &source
   environment: &environment
     HOME: /tmp
 services:
-  # the gateway from src/ (tsx): its configuration and its workspace in this folder; http 19790, mcpHttp 19791,
-  # webSocket 19793, management (the IDE) 19792
+  # the gateway in Rust (packages/data-gateway, its image): its configuration and its workspace in this folder, the
+  # repository mounted at /repo as data-gateway.config.yaml says; http 19790, mcpHttp 19791, webSocket 19793,
+  # management (the IDE) 19792
   data-gateway:
-    <<: *source
+    image: ${DATA_GATEWAY_IMAGE:-flaviorita/data-gateway:9.11.0}
+    network_mode: host
+    user: "${LAB_UID:-1000}:${LAB_GID:-1000}"
+    volumes:
+      - ../..:/repo
     container_name: ilusor-lab-data-gateway
-    working_dir: /repo/packages/data-gateway-node
-    command: ["npx", "tsx", "src/lib/index.ts"]
     env_file:
       - ${ILUSOR_CLOUD_ENV:-../../../../../ilusor/dev/cloud/.env}
     environment:

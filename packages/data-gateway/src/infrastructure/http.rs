@@ -921,6 +921,8 @@ async fn admin(t: &Arc<HttpTransport>, req: &Req, who: &Principal, rest: &str) -
                 Err(error) => error_response(&error),
             }
         }
+        (Method::PUT, ["workbench"]) => answer(body().and_then(|b| admin.put_items(who, &b)), false),
+        (Method::POST, ["workbench", "remove"]) => answer(body().and_then(|b| admin.remove_items(who, &b)), false),
         (method, path) => error_response(&GatewayError::not_implemented(&format!(
             "{method} /admin/{}",
             path.join("/")

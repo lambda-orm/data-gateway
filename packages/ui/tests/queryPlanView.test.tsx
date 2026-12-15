@@ -36,18 +36,23 @@ const VALUE: QueryPlanValue = {
 describe('QueryPlanView', () => {
 	test('the diagram: a box chosen shows its detail on the right', async () => {
 		render(<QueryPlanView value={VALUE} layout={stacked} />)
-		const field = await screen.findByRole('button', { name: 'field name' })
+		// the lanes, left to right
+		await screen.findByRole('button', { name: 'field name' })
+		expect(Array.from(document.querySelectorAll('.lw-plan-lane')).map(l => l.getAttribute('aria-label'))).toEqual(['lane query', 'lane domain', 'lane mapping', 'lane source'])
+		const field = screen.getByRole('button', { name: 'field name' })
 		const detail = screen.getByRole('complementary', { name: 'Detail' })
 		expect(within(detail).getByText('Choose a box to see its detail.')).toBeTruthy()
 		fireEvent.click(field)
-		await waitFor(() => expect(within(detail).getByText('ProductName')).toBeTruthy())
+		await waitFor(() => expect(within(detail).getByText('Products.name')).toBeTruthy())
 		expect(within(detail).getByText('readExp')).toBeTruthy()
-		expect(within(detail).getByText('Products.name')).toBeTruthy()
-		fireEvent.click(screen.getByRole('button', { name: 'sentence Products' }))
+		fireEvent.click(screen.getByRole('button', { name: 'field ProductName' }))
+		await waitFor(() => expect(Array.from(detail.querySelectorAll('dt')).map(dt => dt.textContent)).toEqual(['field', 'column']))
+		fireEvent.click(screen.getByRole('button', { name: 'sql Products' }))
 		await waitFor(() => expect(within(detail).getByText('SELECT UPPER(p.ProductName) AS "name" FROM Products p')).toBeTruthy())
 		// the fields can be hidden
 		fireEvent.click(screen.getByRole('checkbox', { name: /fields/ }))
 		await waitFor(() => expect(screen.queryByRole('button', { name: 'field name' })).toBeNull())
+		expect(screen.queryByRole('button', { name: 'field ProductName' })).toBeNull()
 	})
 
 	test('without metadata.read: the plan alone, and why; the YAML is the plan', async () => {
