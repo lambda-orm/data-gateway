@@ -225,12 +225,17 @@ export const QueryWorkbench: React.FC<QueryWorkbenchProps> = props => {
 		return controller.run(operation)
 	}
 	const planEnabled = canPlan && controller.available('plan').enabled && s.schema !== undefined && s.running === undefined && s.query.trim() !== ''
-	// Plan open: the plan of the query as it is now (asked again only when the query or its options changed)
+	// Plan open: the plan of the query as it is now, asked again when the query or its options changed (after a pause
+	// in the typing, not at every key)
 	useEffect(() => {
 		if (dockTab !== 'plan' || dock.folded || !planEnabled || plannedFor.current === planKey) return
-		plannedFor.current = planKey
-		controller.run('plan').catch(() => undefined)
-	}, [dockTab, dock.folded, planEnabled, planKey, controller])
+		const first = plannedFor.current === undefined || planned === undefined
+		const timer = setTimeout(() => {
+			plannedFor.current = planKey
+			controller.run('plan').catch(() => undefined)
+		}, first ? 0 : 500)
+		return () => clearTimeout(timer)
+	}, [dockTab, dock.folded, planEnabled, planKey, controller, planned])
 	// a tab that is not there in this mode (Plan in script): Execute
 	useEffect(() => { if (dockTab === 'plan' && !canPlan) setDockTab('execute') }, [dockTab, canPlan])
 	const startResize = (e: React.PointerEvent) => {
@@ -370,16 +375,6 @@ export const QueryWorkbench: React.FC<QueryWorkbenchProps> = props => {
 						)}
 						{dockTab === 'plan' && canPlan && (
 							<div className="lw-plan-pane">
-								<div className="lw-actions">
-									{(() => {
-										const { enabled, reason } = controller.available('plan')
-										return (
-											<button disabled={!planEnabled} title={enabled ? pm.planAgainHint : localize(reason, m)} onClick={() => run('plan')}>
-												{s.running === 'plan' ? `${pm.planAgain}…` : pm.planAgain}
-											</button>
-										)
-									})()}
-								</div>
 								{planned?.ok
 									? <QueryPlanView value={planned.value} theme={theme} locale={locale} who={s.whoami?.name} fileName={`${(s.schema || 'root').replace(/\//g, '-')}-plan`} />
 									: planned

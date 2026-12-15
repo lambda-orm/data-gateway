@@ -66,7 +66,7 @@ Pasos: abrir la dirección → **New connection** → completar los campos de la
 
 | Usuario | Qué puede | Key |
 | --- | --- | --- |
-| `owner` | `default.owner` (el schema entero), `catalog.auditor`, `crm.company` y toda la administración (`gateway_admin`) | `5a0731a647d983960e96532c1610daae3fddf68d2efa7959` |
+| `owner` | `default.owner` (el schema entero: todas las vistas, acciones y stages) y toda la administración (`gateway_admin`) | `5a0731a647d983960e96532c1610daae3fddf68d2efa7959` |
 | `admin` | `catalog.admin`, `crm.admin`, `iot.supervisor` y toda la administración (`gateway_admin`) | `5a6521afda1912251399c5cf9c81c55d722f88106b1026af` |
 | `guest` | `catalog.auditor`: solo lectura del catálogo | `38754264d90b588fcf211a0741699bbd156167a87ee7d3ec` |
 | `company` | `crm.company`: los clientes de su empresa (Reformas Cantábrico SL) | `0825e56ac97f8e4aac323bd4ac054cdc211e224fa25290f3` |
@@ -74,8 +74,8 @@ Pasos: abrir la dirección → **New connection** → completar los campos de la
 | `customer` | `crm.customer`: lo suyo (Andrés López) | `0b6ec28bc9b45692f0fd326127163d66ffa43e33d6e4ab6b` |
 | `iot-customer` | `iot.customer`: sus locations; manda `locationId` en cada pedido | `7c3e9a41d05b28f6e1a4c97d3b2f80e5a6d1c4b9e7f20a38` |
 
-- **Qué vista usa:** si no se dice, la primera por nombre. Con los roles del YAML, `owner` arranca en
-  `catalog.auditor` (solo lectura). Para elegir otra, en cada pedido `"options": { "view": "default.owner" }`.
+- **Qué vista usa:** si no se dice, la primera por nombre. `owner` tiene solo `default.owner`: ve todo. Un usuario
+  con varios roles elige otro en cada pedido con `"options": { "view": "<vista.rol>" }`.
   `curl … /ilusor/whoami` dice la vista actual y las que tiene.
 - **Los roles sin usuario:** `catalog.operator`, `crm.auditor`, `crm.operator`, `iot.installator` están en el schema
   pero ningún usuario los tiene: para probarlos, agregarlos a un usuario desde la administración (o en el YAML, ver
