@@ -4,6 +4,21 @@ All notable changes to this project will be documented in this file.
 
 ## Versions
 
+### 9.10.0 (2026-12-15)
+
+- The descriptions of the domain as JSDoc in the typings (`/{schema}/typings`): the editor of queries shows them on
+  hover over an entity, a property or a relation.
+- λORM 0.1.7: the code of `build` has them as the doc comments of each language: JSDoc in `model.ts` (the class, its
+  `Qry` interface and its `Queryable`), and the comments of Go, C#, Java, Kotlin, Rust and Python in their models.
+
+### 9.9.0 (2026-12-15)
+
+- λORM 0.1.6: **descriptions**. An entity, a property and a relation of the domain have `description`, and so do a view
+  and a role. A view gives its own to an entity (`entities[].description`), a property (by its name) or a relation
+  (`entities[].relations: [{ name, description }]`); what it doesn't say keeps the one of the domain. The domain of a
+  view (`/entities`, MCP `schema_domain`, `schema_entities`) has them. A role gives none (a schema error), and a view
+  that only describes reads and writes as the domain.
+
 ### 9.8.2 (2026-12-15)
 
 - λORM 0.1.5: a member of the entity written without the variable of the arrow (`part.name` for `r.part.name`) is a

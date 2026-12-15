@@ -80,6 +80,24 @@ fn ts_type(kind: &str) -> &'static str {
 
 /// The domain as TypeScript declarations for an editor (Monaco): an interface `Qry<Entity>` per entity and a global per
 /// root entity.
+/// The description of an entity, a property or a relation as a JSDoc comment (what an editor shows on hover), with
+/// its indent; none without a description.
+fn doc_of(element: &Value, indent: &str) -> Vec<String> {
+    let description = text(element, "description").trim();
+    if description.is_empty() {
+        return Vec::new();
+    }
+    let description = description.replace("*/", "*\\/");
+    let lines: Vec<&str> = description.lines().collect();
+    if lines.len() == 1 {
+        return vec![format!("{indent}/** {} */", lines[0])];
+    }
+    let mut doc = vec![format!("{indent}/**")];
+    doc.extend(lines.iter().map(|l| format!("{indent} * {l}").trim_end().to_owned()));
+    doc.push(format!("{indent} */"));
+    doc
+}
+
 pub fn typings(domain: &Value) -> String {
     let entities = list(domain, "entities");
     let mut lines: Vec<String> = vec![
@@ -105,8 +123,10 @@ pub fn typings(domain: &Value) -> String {
         lines.push(String::new());
     }
     for entity in entities {
+        lines.extend(doc_of(entity, ""));
         lines.push(format!("interface {} {{", query_interface_name(entity)));
         for property in list(entity, "properties") {
+            lines.extend(doc_of(property, "\t"));
             let kind = match property.get("enum").and_then(Value::as_str) {
                 Some(e) => pascal(e),
                 None => ts_type(text(property, "type")).to_owned(),
@@ -119,6 +139,7 @@ pub fn typings(domain: &Value) -> String {
             };
             let qry = query_interface_name(target);
             let name = key(text(relation, "name"));
+            lines.extend(doc_of(relation, "\t"));
             match text(relation, "type") {
                 "manyToOne" => lines.push(format!("\t{name}: ManyToOne<{qry}>")),
                 "oneToOne" => lines.push(format!("\t{name}: {qry} & OneToOne<{qry}>")),
@@ -138,7 +159,8 @@ pub fn typings(domain: &Value) -> String {
             .filter(|e| !flag(e, "abstract"))
             .filter_map(|e| {
                 let rest = text(e, "name").strip_prefix(&format!("{root_name}."))?;
-                (!rest.contains('.')).then(|| format!("{}: Queryable<{}>", key(rest), query_interface_name(e)))
+                let doc: String = doc_of(e, "").iter().map(|l| format!("{l} ")).collect();
+                (!rest.contains('.')).then(|| format!("{doc}{}: Queryable<{}>", key(rest), query_interface_name(e)))
             })
             .collect();
         let kind = if children.is_empty() {
@@ -151,6 +173,7 @@ pub fn typings(domain: &Value) -> String {
             )
         };
         if is_identifier(root_name) {
+            lines.extend(doc_of(root, ""));
             lines.push(format!("declare const {root_name}: {kind}"));
         }
     }
@@ -310,6 +333,37 @@ mod tests {
         assert!(text.contains("\tproducts: ManyToOne<QryProduct>"));
         assert!(text.contains("\tcategory: QryCategory & OneToMany<QryCategory>"));
         assert!(text.contains("declare const Products: Queryable<QryProduct>"));
+    }
+
+    #[test]
+    fn typings_with_descriptions() {
+        let domain = json!({ "entities": [
+            { "name": "Customers", "description": "Who buys", "properties": [{ "name": "id", "type": "integer" }] },
+            {
+                "name": "Orders",
+                "properties": [{ "name": "customerId", "type": "integer", "description": "Who bought it" }],
+                "relations": [{ "name": "customer", "type": "oneToMany", "entity": "Customers", "description": "The buyer\nof the order" }]
+            },
+            { "name": "Orders.details", "description": "Its lines */ here", "properties": [{ "name": "orderId", "type": "integer" }] }
+        ] });
+        let text = typings(&domain);
+        assert!(text.contains("/** Who buys */\ninterface QryCustomer {"), "{text}");
+        assert!(text.contains("\t/** Who bought it */\n\tcustomerId: number"), "{text}");
+        assert!(
+            text.contains(
+                "\t/**\n\t * The buyer\n\t * of the order\n\t */\n\tcustomer: QryCustomer & OneToMany<QryCustomer>"
+            ),
+            "{text}"
+        );
+        assert!(
+            text.contains("/** Who buys */\ndeclare const Customers: Queryable<QryCustomer>"),
+            "{text}"
+        );
+        assert!(
+            text.contains("& { /** Its lines *\\/ here */ details: Queryable<QryOrdersDetail> }"),
+            "{text}"
+        );
+        assert!(text.contains("interface QryOrder {\n\t/** Who bought it */"), "{text}");
     }
 
     #[test]
