@@ -159,8 +159,10 @@ imagen) sobre las bases de **Ilusor Cloud**, con su schema (sus vistas y sus rol
   LAMBDAORM=lambdaorm sql/47_domain_review.push.sh
   ```
 
-  Lo que quedó sin cambiar, a propósito: `installatorId` (no hay una entidad de instaladores y no tiene datos),
-  `DeviceFiles.linkId` / `DeviceStateSamples.linkId` (la clave de `DeviceLinks` es `deviceId`, `linkKey`, `position`),
+  `installatorId` (`Locations`, `Installations`, `Quotes`, `InstallationReports`) es la identidad del instalador: la
+  relación `installator` con `Identities`, `weak` y sin clave foránea, como las otras de crm y sales con iam.
+
+  Lo que quedó sin cambiar, a propósito: `DeviceFiles.linkId` / `DeviceStateSamples.linkId` (la clave de `DeviceLinks` es `deviceId`, `linkKey`, `position`),
   los ids polimórficos o externos (`entityId`, `refId`, `byId`, `trackId`, `eventId`…) y los estados sin una lista
   de valores conocida (`Processes.state`, `InstallationReports.status`, `Tasks.kind`, `Files.kind`;
   `Notifications.state` es el código de un estado, no un enum).

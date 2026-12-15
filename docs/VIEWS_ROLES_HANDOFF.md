@@ -117,8 +117,8 @@ rol no ve.
 - **El SQL** de los cambios del modelo está en core: `packages/lib/src/dev/labs/ilusor/38_views_roles.sql`, que renombra
   `crm_customers.managed_by_company_id` a `company_id` y agrega `installator_id` en `crm_locations` y
   `sal_installations`. Hay que revisarlo contra `push -o` (los nombres de los índices) y llevarlo a Ilusor.
-- **Pendiente de Ilusor:** la clave foránea de `installator_id` (¿`Companies` o `Identities`?) y `context.locationId`
-  (D3).
+- **Pendiente de Ilusor:** `context.locationId` (D3). `installator_id` es de `Identities` (decidido el 2026-12-15: la
+  relación `installator`, `weak` y sin clave foránea, como las otras de crm y sales con iam).
 - **El contexto por rol:**
 
   | Rol | Claves del contexto |

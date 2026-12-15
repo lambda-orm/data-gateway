@@ -3168,7 +3168,7 @@ domain:
     - {name: id, length: 36, required: true, description: 'Id of the location'}
     - {name: companyId, length: 36, description: 'Id of the company that manages the location'}
     - {name: customerId, length: 36, description: 'Id of the customer that owns the location'}
-    - {name: installatorId, length: 36, description: 'Id of the installer assigned to the location'}
+    - {name: installatorId, length: 36, description: 'Id of the identity of the installer assigned to the location'}
     - {name: locationTypeId, length: 64, description: 'Code of the location type'}
     - {name: name, length: 255, description: 'Name of the location'}
     - {name: nameNormalized, length: 255, description: 'Name normalized for searches'}
@@ -3196,6 +3196,7 @@ domain:
     relations:
     - {name: company, from: companyId, entity: Companies, to: id, target: locations, description: 'The company that manages the location'}
     - {name: customer, from: customerId, entity: Customers, to: id, target: locations, description: 'The customer that owns the location'}
+    - {name: installator, from: installatorId, entity: Identities, to: id, weak: true, target: locationsAsInstallator, description: 'The identity of the installer assigned to the location'}
     - {name: locationType, from: locationTypeId, entity: LocationTypes, to: code, weak: true, target: locations, description: 'The type of the location'}
     - {name: country, target: locations, description: 'The country of the location''s address'}
     - {name: installerAssignedByIdentity, from: installerAssignedByIdentityId, entity: Identities, to: id, weak: true, target: locationsAsInstallerAssignedByIdentity, description: 'The identity that assigned the installer'}
@@ -3440,6 +3441,12 @@ domain:
     - {name: installationsAsCancelledByIdentity, type: manyToOne, from: id, entity: Installations, to: cancelledByIdentityId,
       target: cancelledByIdentity, weak: true, description: 'The installations the identity cancelled'}
     - {name: subjects, type: manyToOne, from: id, entity: Subjects, to: identityId, target: identity, weak: true, description: 'The subjects of locations that are the identity'}
+    - {name: locationsAsInstallator, type: manyToOne, from: id, entity: Locations, to: installatorId, target: installator, weak: true, description: 'The locations the identity installs'}
+    - {name: installationsAsInstallator, type: manyToOne, from: id, entity: Installations, to: installatorId, target: installator, weak: true,
+      description: 'The installations the identity installs'}
+    - {name: quotesAsInstallator, type: manyToOne, from: id, entity: Quotes, to: installatorId, target: installator, weak: true, description: 'The quotes of the identity as installer'}
+    - {name: installationReportsAsInstallator, type: manyToOne, from: id, entity: InstallationReports, to: installatorId, target: installator, weak: true,
+      description: 'The installation reports of the identity as installer'}
     indexes:
     - name: idx_identities_email
       fields: [email]
@@ -3574,7 +3581,7 @@ domain:
     - {name: number, length: 32, required: true, description: 'Number of the installation, unique within its company'}
     - {name: companyId, length: 36, required: true, description: 'Id of the company that performs the installation'}
     - {name: customerId, length: 36, required: true, description: 'Id of the customer'}
-    - {name: installatorId, length: 36, description: 'Id of the installer assigned to the installation'}
+    - {name: installatorId, length: 36, description: 'Id of the identity of the installer assigned to the installation'}
     - {name: kind, length: 32, required: true, enum: InstallationKind, description: 'Kind of job: installation, extension, maintenance or uninstall'}
     - {name: status, length: 32, required: true, enum: InstallationStatus, description: 'Status: requested, assigned, inProgress, suspended, finished, closed or cancelled'}
     - {name: notes, type: text, writeValue: 'if(isNull(notes)){null}else{encrypt(notes,$DATA_SECRET_KEY)}', readValue: 'if(isNull(notes)){null}else{decrypt(notes,$DATA_SECRET_KEY)}', description: 'Notes of the installation (encrypted)'}
@@ -3610,6 +3617,7 @@ domain:
     relations:
     - {name: works, type: manyToOne, composite: true, from: id, entity: InstallationWorks, to: installationId, description: 'The work types included in the installation'}
     - {name: company, from: companyId, entity: Companies, to: id, weak: true, target: installations, description: 'The company that performs the installation'}
+    - {name: installator, from: installatorId, entity: Identities, to: id, weak: true, target: installationsAsInstallator, description: 'The identity of the installer assigned to the installation'}
     - {name: location, target: installations, description: 'The location where the installation takes place'}
     - {name: customer, from: customerId, entity: Customers, to: id, weak: true, target: installations, description: 'The customer of the installation'}
     - {name: requestedByIdentity, from: requestedByIdentityId, entity: Identities, to: id, weak: true, target: installationsAsRequestedByIdentity, description: 'The identity that requested the installation'}
@@ -6343,7 +6351,7 @@ domain:
     - {name: notes, type: text, writeValue: 'if(isNull(notes)){null}else{encrypt(notes,$DATA_SECRET_KEY)}', readValue: 'if(isNull(notes)){null}else{decrypt(notes,$DATA_SECRET_KEY)}', description: 'Notes of the quote (encrypted)'}
     - {name: companyId, length: 36, description: 'Id of the company that issues the quote'}
     - {name: customerId, length: 36, description: 'Id of the customer the quote is for'}
-    - {name: installatorId, length: 36, description: 'Id of the installer of the quote'}
+    - {name: installatorId, length: 36, description: 'Id of the identity of the installer of the quote'}
     - {name: locationId, length: 36, description: 'Id of the location the quote is for'}
     - {name: issuedAt, type: dateTime, description: 'When the quote was issued'}
     - {name: validUntil, type: dateTime, description: 'Until when the quote is valid'}
@@ -6367,6 +6375,7 @@ domain:
     relations:
     - {name: company, from: companyId, entity: Companies, to: id, weak: true, target: quotes, description: 'The company that issues the quote'}
     - {name: customer, from: customerId, entity: Customers, to: id, weak: true, target: quotes, description: 'The customer the quote is for'}
+    - {name: installator, from: installatorId, entity: Identities, to: id, weak: true, target: quotesAsInstallator, description: 'The identity of the installer of the quote'}
     - {name: location, from: locationId, entity: Locations, to: id, weak: true, target: quotes, description: 'The location the quote is for'}
     - {name: installations, type: manyToOne, from: id, entity: Installations, to: quoteId, target: quote, weak: true, description: 'The installations made from the quote'}
     - {name: installationReports, type: manyToOne, from: id, entity: InstallationReports, to: quoteId, target: quote, weak: true, description: 'The installation reports of the quote'}
@@ -6391,7 +6400,7 @@ domain:
     - {name: status, length: 64, description: 'Status of the report'}
     - {name: companyId, length: 36, description: 'Id of the company that made the installation'}
     - {name: customerId, length: 36, description: 'Id of the customer of the installation'}
-    - {name: installatorId, length: 36, description: 'Id of the installer'}
+    - {name: installatorId, length: 36, description: 'Id of the identity of the installer of the installation'}
     - {name: locationId, required: false, description: 'Id of the location of the installation'}
     - {name: quoteId, length: 36, description: 'Id of the quote of the installation'}
     - {name: contact, type: text, writeValue: 'if(isNull(contact)){null}else{encrypt(stringify(contact),$DATA_SECRET_KEY)}', readValue: 'if(isNull(contact)){null}else{parse(decrypt(contact,$DATA_SECRET_KEY))}', description: 'Contact on site (encrypted)'}
@@ -6415,6 +6424,7 @@ domain:
     relations:
     - {name: company, from: companyId, entity: Companies, to: id, weak: true, target: installationReports, description: 'The company that made the installation'}
     - {name: customer, from: customerId, entity: Customers, to: id, weak: true, target: installationReports, description: 'The customer of the installation'}
+    - {name: installator, from: installatorId, entity: Identities, to: id, weak: true, target: installationReportsAsInstallator, description: 'The identity of the installer of the installation'}
     - {name: location, target: installationReports, description: 'The location of the installation'}
     - {name: installation, from: installationId, entity: Installations, to: id, weak: true, target: report, description: 'The installation reported'}
     - {name: installations, type: manyToOne, from: id, entity: Installations, to: reportId, target: report, weak: true, description: 'The installations that point to this report'}
