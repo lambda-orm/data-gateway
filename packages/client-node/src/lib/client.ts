@@ -14,6 +14,29 @@ import { WebSocketTransport } from './transports/webSocket'
 /** A query: the text of a λORM expression, or a function whose text is one (`p => Products.filter(...)`) */
 export type Query = string | Function
 
+/**
+ * The whole metadata of a query (gateway ≥ 9.11, with the permission metadata.read): λORM's Metadata and, by sentence,
+ * the source and the mapping it touches, the sentence it runs, its clauses as written and as resolved, the filters of
+ * the mapping and the view, how each field is read and written, and what runs in memory (docs/pending/METADATA.md)
+ */
+export interface QueryMetadata extends Omit<Metadata, 'children'> {
+	children?: QueryMetadata[]
+	stage?: string
+	view?: string
+	source?: { name: string, dialect?: string, mapping: string }
+	mapping?: { name: string, entity: string, table?: string, dbSchema?: string }
+	sentence?: string
+	clauses?: { name: string, pos?: { ln: number, col: number }, expression?: string, resolved?: string }[]
+	filters?: { origin: string, entity: string, expression: string }[]
+	fields?: {
+		name: string, type?: string, required?: boolean, enum?: string, property?: string, inheritedFrom?: string, column?: string,
+		dbType?: string, pii?: string, expression?: string, readMappingExp?: string, readExp?: string, viewReadExp?: string,
+		writeExp?: string, default?: string, readValue?: string, writeValue?: string, resolved?: string
+	}[]
+	context?: { required?: [string, string][], check?: { view: string, entity: string, condition: string, role?: string } }
+	inMemory?: string[]
+}
+
 /** What schema.search answers: one line per match; `more` beyond 40, `didYouMean` when nothing matches */
 export interface DomainSearch { matches: string[], more?: number, hint?: string, didYouMean?: string[] }
 /** What schema.describe answers */
@@ -148,7 +171,10 @@ export class DataGatewayClient {
 		return this.call('plan', { query: queryText(query), options: this.options(options) })
 	}
 
-	public metadata (query: Query): Promise<Metadata> { return this.call('metadata', { query: queryText(query) }) }
+	/** the whole metadata of a query (needs metadata.read), in its options (stage, view) */
+	public metadata (query: Query, options?: QueryOptions): Promise<QueryMetadata> {
+		return this.call('metadata', { query: queryText(query), options: this.options(options) })
+	}
 	public model (query: Query): Promise<MetadataModel[]> { return this.call('model', { query: queryText(query) }) }
 	public parameters (query: Query): Promise<MetadataParameter[]> { return this.call('parameters', { query: queryText(query) }) }
 	public constraints (query: Query): Promise<MetadataConstraint> { return this.call('constraints', { query: queryText(query) }) }

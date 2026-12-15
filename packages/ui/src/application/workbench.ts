@@ -1,8 +1,9 @@
 import { availability, Operation, WhoAmI } from '../domain/operations'
 import { failure, measure, outcomeOf, QueryResult, ResultError } from '../domain/results'
-import { addToHistory, dataFromParameters, EditorMarker, HistoryEntry, markerFromError, parseObject } from '../domain/workspace'
+import { addToHistory, dataFromParameters, EditorMarker, HistoryEntry, markerFromError, parseObject, QueryParameter } from '../domain/workspace'
+import { MetadataNode, PlanNode, QueryPlanValue } from '../domain/queryPlan'
 import { FileSplit, PartFill, partFileName, partsFileName, saveBaseName, SaveOptions, splitLines } from '../domain/resultFiles'
-import { FileFolder, FileSink, FileSinkPort, HistoryPort, QueryApiPort, SchemaInfo } from './ports'
+import { FileFolder, FileSink, FileSinkPort, HistoryPort, Options, QueryApiPort, SchemaInfo } from './ports'
 
 export type Mode = 'query' | 'script'
 
@@ -394,11 +395,7 @@ export class WorkbenchController {
 		if (operation === 'executeScript') return this.api.executeScript(schema, s.script, parseObject(s.data, 'data'), hasOptions ? options : undefined)
 		const query = s.query
 		switch (operation) {
-		case 'plan': return this.api.plan(schema, query, hasOptions ? options : undefined)
-		case 'metadata': return this.api.metadata(schema, query)
-		case 'model': return this.api.model(schema, query)
-		case 'parameters': return this.api.parameters(schema, query)
-		case 'constraints': return this.api.constraints(schema, query)
+		case 'plan': return this.plan(schema, query, hasOptions ? options : undefined)
 		case 'execute': return this.api.execute(schema, query, parseObject(s.data, 'data'), hasOptions ? options : undefined)
 		case 'executeQueued': {
 			if (!s.topic.trim()) return Promise.reject(Object.assign(new Error('a topic is required'), { name: 'QueueError' }))
@@ -409,13 +406,35 @@ export class WorkbenchController {
 		return Promise.reject(new Error(`unknown operation ${operation}`))
 	}
 
-	/** Completes the data with the parameters the query expects */
+	/**
+	 * The view Plan: the plan and the whole metadata of the query together (QueryPlanValue). The plan needs read, the
+	 * metadata metadata.read: without it (403), or with a gateway that fails it, the plan alone and why
+	 */
+	private async plan (schema: string, query: string, options?: Options): Promise<QueryPlanValue> {
+		const [plan, metadata] = await Promise.allSettled([this.api.plan(schema, query, options), this.api.metadata(schema, query, options)])
+		if (plan.status === 'rejected') {
+			// a query λORM can't compile fails in both: the error of the plan
+			throw plan.reason
+		}
+		const value: QueryPlanValue = { plan: plan.value as PlanNode }
+		if (metadata.status === 'fulfilled') value.metadata = metadata.value as MetadataNode
+		else value.metadataError = errorOf(metadata.reason)
+		return value
+	}
+
+	/** Completes the data with the parameters the query expects (POST /parameters: read) */
 	public async fillParameters (): Promise<void> {
 		const s = this.state
-		if (s.schema === undefined) return
-		const result = await this.run('parameters')
-		if (!result?.ok || !Array.isArray(result.value)) return
-		const data = dataFromParameters(result.value as any, parseObject(s.data, 'data'))
+		if (s.schema === undefined || s.mode !== 'query' || !this.available('plan').enabled) return
+		let parameters: QueryParameter[]
+		try {
+			parameters = await this.api.parameters(s.schema, s.query)
+		} catch (error) {
+			const e = errorOf(error)
+			this.set({ markers: [markerFromError(`${e.name}: ${e.message}`, s.query)] })
+			return
+		}
+		const data = dataFromParameters(parameters, parseObject(this.state.data, 'data'))
 		this.set({ data: JSON.stringify(data, null, 2) })
 	}
 
@@ -428,13 +447,14 @@ export class WorkbenchController {
 	public async validate (): Promise<EditorMarker[]> {
 		const s = this.state
 		const run = ++this.validationRun
-		if (s.schema === undefined || s.mode !== 'query' || !s.query.trim() || !this.available('metadata').enabled) {
+		if (s.schema === undefined || s.mode !== 'query' || !s.query.trim() || !this.available('plan').enabled) {
 			this.set({ markers: [] })
 			return []
 		}
 		let markers: EditorMarker[] = []
 		try {
-			await this.api.metadata(s.schema, s.query)
+			// the parameters: what λORM compiles of the query, with read (the metadata needs metadata.read and does more)
+			await this.api.parameters(s.schema, s.query)
 		} catch (error) {
 			const e = errorOf(error)
 			if (e.status === undefined || e.status < 500) markers = [markerFromError(`${e.name}: ${e.message}`, s.query)]

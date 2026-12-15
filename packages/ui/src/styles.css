@@ -751,3 +751,25 @@ p.lw-enum-description { margin: 8px 0; color: var(--lw-muted); white-space: pre-
 .lw-form-field.lw-form-wide > span { padding-top: 5px; }
 /* with the colors of the theme, as its inputs */
 textarea.lw-enum-description { min-height: 56px; width: 100%; box-sizing: border-box; font: inherit; color: var(--lw-fg); background: var(--lw-bg); border: 1px solid var(--lw-border); border-radius: 6px; padding: 4px 6px; resize: vertical; }
+
+/* the view Plan of a query (QueryPlanView): its sub-tabs, the diagram with the detail of a box on the right, its YAML */
+.lw-plan-view { display: flex; flex-direction: column; gap: var(--lw-space-2); height: 100%; min-height: 0; }
+.lw-plan-tabs { display: flex; gap: var(--lw-space-1); }
+.lw-plan-tabs > button.lw-active { font-weight: 600; border-bottom: 2px solid var(--lw-accent, #2563eb); }
+.lw-plan-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--lw-space-2); }
+.lw-plan-yaml, .lw-plan-diagram { display: flex; flex-direction: column; gap: var(--lw-space-2); flex: 1 1 auto; min-height: 0; }
+.lw-plan-yaml .lw-editor { flex: 1 1 auto; min-height: 160px; }
+.lw-plan-body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(220px, 340px); gap: var(--lw-space-2); flex: 1 1 auto; min-height: 200px; }
+.lw-plan-canvas { position: relative; min-height: 200px; overflow: hidden; border: 1px solid var(--lw-border); border-radius: var(--lw-radius); touch-action: none; cursor: grab; outline: none; user-select: none; -webkit-user-select: none; }
+.lw-plan-node { cursor: pointer; outline: none; }
+.lw-plan-node:focus-visible rect { stroke-width: 2.5; }
+.lw-plan-detail { overflow: auto; padding: var(--lw-space-3); border: 1px solid var(--lw-border); border-radius: var(--lw-radius); background: var(--lw-panel); }
+.lw-plan-detail-title { margin-bottom: var(--lw-space-2); }
+.lw-plan-form { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: var(--lw-space-1) var(--lw-space-2); margin: 0; }
+.lw-plan-form dt { color: var(--lw-muted, #6b7280); font-size: var(--lw-text-sm, 12px); }
+.lw-plan-form dd { margin: 0; min-width: 0; overflow-wrap: anywhere; white-space: pre-wrap; }
+.lw-plan-form .lw-expression-view { display: block; white-space: pre-wrap; }
+.lw-plan-code { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: var(--lw-text-sm, 12px); }
+.lw-data-tools { display: flex; justify-content: flex-end; gap: var(--lw-space-2); }
+.lw-query-dock-body .lw-data-pane { display: flex; flex-direction: column; gap: var(--lw-space-1); height: 100%; min-height: 0; }
+.lw-query-dock-body .lw-data-pane .lw-editor { flex: 1 1 auto; min-height: 0; }

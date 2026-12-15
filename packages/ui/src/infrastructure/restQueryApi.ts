@@ -56,7 +56,7 @@ export class RestQueryApi implements QueryApiPort {
 	public async stages (schema: string): Promise<string[]> { return namesOf(await this.request(this.url(schema, '/stages'))) }
 	public async views (schema: string): Promise<string[]> { return namesOf(await this.request(this.url(schema, '/views'))) }
 	public plan (schema: string, query: string, options?: Options) { return this.request(this.url(schema, '/plan'), { query, options }) }
-	public metadata (schema: string, query: string) { return this.request(this.url(schema, '/metadata'), { query }) }
+	public metadata (schema: string, query: string, options?: Options) { return this.request(this.url(schema, '/metadata'), options ? { query, options } : { query }) }
 	public model (schema: string, query: string) { return this.request(this.url(schema, '/model'), { query }) }
 	public parameters (schema: string, query: string): Promise<QueryParameter[]> { return this.request(this.url(schema, '/parameters'), { query }) }
 	public constraints (schema: string, query: string) { return this.request(this.url(schema, '/constraints'), { query }) }

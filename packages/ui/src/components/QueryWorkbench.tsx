@@ -24,6 +24,8 @@ import { OptionsForm, optionsSummary } from './OptionsForm'
 import { useFillHeight } from './useFillHeight'
 import { queryTokens } from '../domain/queryTokens'
 import { ResultViewer } from './ResultViewer'
+import { QueryPlanView } from './QueryPlanView'
+import { planMessagesOf } from '../domain/planI18n'
 import { applySuggestion } from '../domain/workspace'
 import { DEFAULT_SAVE, saveBaseName, SaveOptions } from '../domain/resultFiles'
 import { SaveToFileDialog } from './SaveToFileDialog'
@@ -77,14 +79,14 @@ export interface QueryWorkbenchProps {
 }
 
 const LABELS: Record<Operation, string> = {
-	plan: 'plan', metadata: 'metadata', model: 'model', parameters: 'parameters', constraints: 'constraints', execute: 'run', executeQueued: 'execute queued', executeScript: 'execute script'
+	plan: 'plan', execute: 'run', executeQueued: 'execute queued', executeScript: 'execute script'
 }
 
 const NONE = '\u0000none'
 
 /** the tabs under the query: its data, its options, run and its views */
 type DockTab = 'data' | 'options' | 'execute' | 'history'
-/** what the tab Execute shows: the rows of the last run, or what plan, metadata, model… answer */
+/** what the tab Execute shows: the rows of the last run, or what plan answers (the plan and the metadata of the query) */
 type View = 'result' | Operation
 
 /** the panel under the query (Data, Options, Execute): its height and whether it is folded, kept in this browser */
@@ -129,6 +131,7 @@ export const SchemaSelector: React.FC<{ schemas: { path: string }[], value?: str
 export const QueryWorkbench: React.FC<QueryWorkbenchProps> = props => {
 	const { schema: fixedSchema, operations = ALL_OPERATIONS, theme = 'light', maxViewRows, onResult, locale } = props
 	const m = messagesOf(locale)
+	const pm = planMessagesOf(locale)
 	const api = useMemo(() => props.api ?? new RestQueryApi(props.baseUrl ?? '', props.headers), [props.api, props.baseUrl, props.headers])
 	const controller = useMemo(
 		() => new WorkbenchController(api, props.history === false ? undefined : props.history ?? new LocalStorageHistory(), { query: props.initialQuery ?? '', ...props.initial }, onResult),
@@ -209,18 +212,17 @@ export const QueryWorkbench: React.FC<QueryWorkbenchProps> = props => {
 	const summary = optionsSummary(s.options, locale)
 	// the query in colors: its functions (count, upper…) and its parameters (the variables of its data) apart
 	const queryDecorations = useMemo(() => queryTokens(s.query, (domain?.entities ?? []).map(e => e.name)), [s.query, domain])
-	// run (execute, execute queued, execute script) executes: its rows are the view result; plan, metadata, model,
-	// parameters and constraints are views too, each asks λORM when chosen; result shows the rows again, without running
+	// run (execute, execute queued, execute script) executes: its rows are the view result; plan is a view too, it asks
+	// λORM for the plan and the metadata of the query when chosen; result shows the rows again, without running
 	const isExecution = (operation: Operation) => operation === 'execute' || operation === 'executeQueued' || operation === 'executeScript'
 	const executions = actions.filter(isExecution)
 	const views = actions.filter(o => !isExecution(o))
 	const shown = view === 'result' ? controller.lastExecution() : s.inspection?.operation === view ? s.inspection : undefined
 	const run = (operation: Operation) => {
 		setDockTab('execute')
-		// parameters shows what λORM says the query asks for (and completes the data with it)
 		setView(isExecution(operation) ? 'result' : operation)
 		setDock(d => d.folded ? { ...d, folded: false } : d)
-		return operation === 'parameters' ? controller.fillParameters() : controller.run(operation)
+		return controller.run(operation)
 	}
 	const startResize = (e: React.PointerEvent) => {
 		e.preventDefault()
@@ -304,7 +306,16 @@ export const QueryWorkbench: React.FC<QueryWorkbenchProps> = props => {
 				{!dock.folded && (
 					<div className="lw-query-dock-body">
 						{dockTab === 'data' && (
-							<CodeEditor ariaLabel="data" language="json" theme={theme} value={s.data} onChange={data => controller.update({ data })} height="100%" />
+							<div className="lw-data-pane">
+								{s.mode === 'query' && (
+									<div className="lw-data-tools">
+										{/* the parameters the query asks for (POST /parameters), into the data */}
+										<button type="button" title={pm.fillParametersHint} disabled={!controller.available('plan').enabled || s.schema === undefined || !s.query.trim()}
+											onClick={() => { controller.fillParameters().catch(() => undefined) }}>{pm.fillParameters}</button>
+									</div>
+								)}
+								<CodeEditor ariaLabel="data" language="json" theme={theme} value={s.data} onChange={data => controller.update({ data })} height="100%" />
+							</div>
 						)}
 						{dockTab === 'options' && (
 							<div className="lw-query-options">
@@ -321,7 +332,7 @@ export const QueryWorkbench: React.FC<QueryWorkbenchProps> = props => {
 						{dockTab === 'execute' && (
 							<>
 								<div className="lw-actions">
-									{/* run executes (its rows: result) | the views: result, plan, metadata, model… */}
+									{/* run executes (its rows: result) | the views: result, plan */}
 									{[main, ...executions.filter(o => o !== main)].filter(o => executions.includes(o)).map(operation => {
 										const { enabled, reason } = controller.available(operation)
 										return (
@@ -351,11 +362,13 @@ export const QueryWorkbench: React.FC<QueryWorkbenchProps> = props => {
 										)
 									})}
 								</div>
-								<ResultViewer result={shown} maxRows={maxViewRows} locale={locale} theme={theme} culture={props.culture} fileName={shown ? `${(s.schema || 'root').replace(/\//g, '-')}-${shown.operation}` : undefined}
+								{view === 'plan' && shown?.ok
+									? <QueryPlanView value={shown.value} theme={theme} locale={locale} who={s.whoami?.name} fileName={`${(s.schema || 'root').replace(/\//g, '-')}-plan`} />
+									: <ResultViewer result={shown} maxRows={maxViewRows} locale={locale} theme={theme} culture={props.culture} fileName={shown ? `${(s.schema || 'root').replace(/\//g, '-')}-${shown.operation}` : undefined}
 									onSuggestion={s.mode === 'query' ? (name, replacement) => { controller.update({ query: applySuggestion(s.query, name, replacement) }); controller.scheduleValidation() } : undefined}
 									onStop={s.streaming ? () => controller.stop() : undefined}
 									onSaveAll={canSave && saveEnabled && view === 'result' ? openSave : undefined}
-									onClear={s.running === undefined ? () => controller.clearResults() : undefined} />
+									onClear={s.running === undefined ? () => controller.clearResults() : undefined} />}
 							</>
 						)}
 						{dockTab === 'history' && (

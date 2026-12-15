@@ -1,4 +1,4 @@
-export { connect, DataGatewayClient, Transaction, SchemaOperations, StageOperations, GeneralOperations, FileOperations, FileProperty, FileUploadRequest, FileUpload, FileUrl, SchemaState, queryText, lambdaText, cleanLambda, Query, Whoami, DomainSearch, DescribedEntities, ApprovalPending, isApprovalPending } from './client'
+export { connect, DataGatewayClient, Transaction, SchemaOperations, StageOperations, GeneralOperations, FileOperations, FileProperty, FileUploadRequest, FileUpload, FileUrl, SchemaState, queryText, lambdaText, cleanLambda, Query, QueryMetadata, Whoami, DomainSearch, DescribedEntities, ApprovalPending, isApprovalPending } from './client'
 export { ConnectOptions, ConnectionTarget, parseConnection } from './connection'
 export { GatewayError, GatewayErrorCode, GatewayErrorInfo, TransportName, errorCode } from './errors'
 export { Operation } from './operations'
