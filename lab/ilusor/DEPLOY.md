@@ -2,7 +2,7 @@
 
 Una sección por herramienta, con todos sus datos de conexión juntos.
 
-**Es un lab local**: la gateway y el IDE desde el código de este repositorio, sobre las bases de **Ilusor Cloud**, que
+**Es un lab local**: la gateway en Rust (su imagen) y el IDE desde el código de este repositorio, sobre las bases de **Ilusor Cloud**, que
 tiene que estar corriendo (`cloud-postgres` en `127.0.0.1:5432`, `cloud-ferretdb` en `127.0.0.1:27017`). Todo escucha
 solo en `127.0.0.1`. Las API keys de los usuarios son **de desarrollo y públicas**; las contraseñas de las bases salen
 del `.env` de Ilusor Cloud (`~/ilusor/dev/cloud/.env`, o `ILUSOR_CLOUD_ENV`) y nunca se copian acá.
@@ -202,8 +202,8 @@ npm run perf -- --mix catalog,crm-company --steps 10,100 --seconds 30 --label "m
 
 Para medir un cambio:
 1. Correr la prueba y anotar el resultado.
-2. Hacer el cambio en `packages/data-gateway-node/src/`.
-3. `docker compose -p ilusor-lab restart data-gateway`.
+2. Hacer el cambio en `packages/data-gateway` y construir su imagen (`packages/data-gateway/scripts/docker-build.sh`).
+3. `DATA_GATEWAY_IMAGE=<la imagen> docker compose -p ilusor-lab up -d data-gateway`.
 4. Correr la misma prueba.
 5. Comparar, mirando en Grafana qué se saturó: el event loop del worker, la espera del pool, Postgres.
 
@@ -213,7 +213,7 @@ Para medir un cambio:
 
 | Contenedor | Qué es | Puerto |
 | --- | --- | --- |
-| `ilusor-lab-data-gateway` | La gateway, desde `packages/data-gateway-node/src` (tsx) | 19790 REST, 19791 MCP, 19792 management, 19793 WebSocket |
+| `ilusor-lab-data-gateway` | La gateway en Rust, `flaviorita/data-gateway:9.11.0` (`DATA_GATEWAY_IMAGE`) | 19790 REST, 19791 MCP, 19792 management, 19793 WebSocket |
 | `ilusor-lab-data-gateway-ide` | El IDE, compilado de `packages/ui` y `packages/ide` al arrancar | 18298 |
 | `ilusor-lab-grafana` | Grafana | 19300 |
 | `ilusor-lab-prometheus` | Prometheus | 19390 |

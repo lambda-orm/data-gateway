@@ -30,14 +30,17 @@ orm:
       authorization:
         roles:
           catalog: { stages: [default] }
+          # the auditor sees what λORM does with a query (the view Plan of the IDE): its mapping, its expressions, the
+          # filters and masks of its view (docs/METADATA.md)
+          catalog.auditor: { stages: [default], actions: [metadata.read] }
           crm: { stages: [default] }
           iot: { stages: [default] }
           crm.admin:
             stages: ['*']
-            actions: [script, queue, stage.export, stage.import, config.write, domain.write, infrastructure.write, application.write, state.read, sourceCode.write, workbench.write, approve]
+            actions: [script, queue, stage.export, stage.import, config.write, domain.write, infrastructure.write, application.write, state.read, sourceCode.write, workbench.write, approve, metadata.read]
           catalog.admin:
             stages: ['*']
-            actions: [script, queue, stage.export, stage.import, config.write, domain.write, infrastructure.write, application.write, state.read, sourceCode.write, workbench.write, approve]
+            actions: [script, queue, stage.export, stage.import, config.write, domain.write, infrastructure.write, application.write, state.read, sourceCode.write, workbench.write, approve, metadata.read]
         # in iot, the location the client works on (options.context.locationId): one of its own, as a customer or as
         # the company that installs it (docs/DATA_GATEWAY_AUTHORIZATION.md §3.6)
         context:
