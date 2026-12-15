@@ -27,6 +27,13 @@ jobs:
           cache: pnpm
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
+      # the repository of Maven (the Java client and its JPA provider, built by Lint): downloaded only when a pom
+      # changes, not on every run (Maven Central answered 429 Too Many Requests and failed Lint)
+      - uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository
+          key: maven-lint-${{ runner.os }}-${{ hashFiles('packages/client-java/pom.xml', 'packages/client-java/jpa/pom.xml') }}
+          restore-keys: maven-lint-${{ runner.os }}-
       - name: Build
         run: pnpm run build
       - name: Lint
