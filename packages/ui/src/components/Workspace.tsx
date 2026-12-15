@@ -938,12 +938,13 @@ export const Workspace: React.FC<WorkspaceProps> = ({ store, workspaceKey, maxTa
 		setTabs(all => all.filter(t => t.id !== w.id))
 		setActive(current => current === w.id ? (tabs.some(t => t.id === source) ? source! : tabs.find(t => t.id !== w.id)?.id ?? -1) : current)
 	}
-	// the wizard accepted: the query it wrote is rewritten in its tab, else a new tab with it
+	// the wizard accepted: the query is rewritten in the tab it was opened from (written by it or by hand, saved or new: the
+	// same tab, its name kept); a new tab only when that one was closed
 	const acceptWizard = (w: Tab, state: WizardState, query: string) => {
-		const tab = tabs.find(t => t.id === w.wizardOf?.source)
+		const tab = tabs.find(t => t.id === w.wizardOf?.source && t.kind === 'query')
 		const schema = w.schema ?? ''
 		setTabs(all => all.filter(t => t.id !== w.id))
-		if (tab?.wizard) {
+		if (tab) {
 			const content = contents.current.get(tab.id)
 			const initial = content ? { mode: content.mode, query: content.query, script: content.script, data: content.data, options: content.options } : tab.initial
 			setTabs(t => t.map(other => other.id === tab.id ? { ...other, schema, wizard: state, rev: (other.rev ?? 0) + 1, initial: { ...initial, mode: 'query', query } } : other))
