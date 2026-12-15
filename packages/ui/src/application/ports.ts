@@ -33,7 +33,8 @@ export interface QueryApiPort {
 	/** a mapping as λORM completes it (GET /{schema}/mappings/{name}): by entity its table, by property its column */
 	mapping? (schema: string, name: string): Promise<MappingInfo>
 	plan (schema: string, query: string, options?: Options): Promise<unknown>
-	metadata (schema: string, query: string): Promise<unknown>
+	/** the whole metadata of a query (gateway ≥ 9.11 with metadata.read; docs/pending/METADATA.md), in its options (stage, view) */
+	metadata (schema: string, query: string, options?: Options): Promise<unknown>
 	model (schema: string, query: string): Promise<unknown>
 	parameters (schema: string, query: string): Promise<QueryParameter[]>
 	constraints (schema: string, query: string): Promise<unknown>

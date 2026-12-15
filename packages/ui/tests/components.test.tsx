@@ -129,7 +129,7 @@ describe('QueryWorkbench', () => {
 		localStorage.clear()
 	})
 
-	test('actions the credential cannot use are disabled with the reason; parameters shows what λORM says and fills the data', async () => {
+	test('actions the credential cannot use are disabled with the reason; parameters (in Data) fills the data', async () => {
 		const api = new FakeApi()
 		api.who = WHO_READS
 		render(<QueryWorkbench api={api} schema="northwind/v1" history={false} />)
@@ -142,32 +142,38 @@ describe('QueryWorkbench', () => {
 		expect(button('execute script').title).toBe('scripts are disabled on this schema')
 		fireEvent.click(screen.getByRole('radio', { name: 'query' }))
 		fireEvent.change(screen.getByRole('textbox', { name: 'query' }), { target: { value: 'Products.filter(p => p.price > minPrice)' } })
-		fireEvent.click(button('parameters'))
-		// the parameters λORM gives are the result: the panel stays on Execute
-		expect(await screen.findByText(/minPrice/)).toBeTruthy()
-		expect(screen.queryByRole('textbox', { name: 'data' })).toBeNull()
+		// the parameters the query asks for: a button of the tab Data, that fills it
 		fireEvent.click(screen.getByRole('button', { name: /^data/ }))
+		fireEvent.click(button('parameters'))
 		await waitFor(() => expect(JSON.parse((screen.getByRole('textbox', { name: 'data' }) as HTMLTextAreaElement).value)).toEqual({ minPrice: 0, entity: { name: '' } }))
+		expect(api.calls.some(c => c.operation === 'metadata')).toBe(false)
 	})
 
-	test('run | result plan metadata model…: run executes into result; the views ask λORM; result shows the rows again', async () => {
+	test('run | result plan: run executes into result; plan shows the plan and the metadata as YAML and as a diagram', async () => {
 		const api = new FakeApi()
 		render(<QueryWorkbench api={api} schema="northwind/v1" history={false} />)
 		await screen.findByText(/backend ·/)
 		const named = (name: string) => screen.getByRole('button', { name: new RegExp(`^${name}$`) })
-		expect(Array.from(document.querySelectorAll('.lw-actions > button')).map(b => b.textContent).slice(0, 5)).toEqual(['run', 'execute queued', 'result', 'plan', 'metadata'])
+		const actions = Array.from(document.querySelectorAll('.lw-actions button')).map(b => b.textContent)
+		expect(actions.slice(0, 2)).toEqual(['run', 'execute queued'])
+		expect(actions.slice(-2)).toEqual(['result', 'plan'])
+		expect(screen.queryByRole('button', { name: /^metadata$/ })).toBeNull()
+		expect(screen.queryByRole('button', { name: /^model$/ })).toBeNull()
 		expect(named('result').getAttribute('aria-pressed')).toBe('true')
 		fireEvent.change(screen.getByRole('textbox', { name: 'query' }), { target: { value: 'Products' } })
 		fireEvent.click(button('run'))
 		await screen.findByText('3 rows')
-		// metadata is a view: λORM answers there, the rows stay
-		fireEvent.click(button('metadata'))
-		await waitFor(() => expect(named('metadata').getAttribute('aria-pressed')).toBe('true'))
-		await waitFor(() => expect(screen.queryByText('3 rows')).toBeNull())
-		expect(api.calls.some(c => c.operation === 'metadata')).toBe(true)
+		// plan is a view: the plan and the metadata together, the rows stay
+		fireEvent.click(button('plan'))
+		await waitFor(() => expect(named('plan').getAttribute('aria-pressed')).toBe('true'))
+		fireEvent.click(await screen.findByRole('tab', { name: 'YAML' }))
+		await waitFor(() => expect((screen.getByRole('textbox', { name: 'plan yaml' }) as HTMLTextAreaElement).value).toContain('readExp: upper(name)'))
+		expect(api.calls.filter(c => c.operation === 'plan')).toHaveLength(1)
+		expect(api.calls.filter(c => c.operation === 'metadata')).toHaveLength(1)
 		fireEvent.click(named('result'))
 		await screen.findByText('3 rows')
 		expect(api.calls.filter(c => c.operation === 'execute')).toHaveLength(1)
+		localStorage.clear()
 	})
 
 	test('an error of λORM is shown with its name and status', async () => {
