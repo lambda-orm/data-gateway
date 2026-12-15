@@ -182,7 +182,7 @@ export const CodeEditor: React.FC<CodeEditorProps> = ({ value, onChange, languag
 	useEffect(() => {
 		if (!history || ready) return
 		history.current = {
-			undo: () => { const t = typed.current; const last = t.past.at(-1); if (last === undefined) return; typed.current = { past: t.past.slice(0, -1), future: [value, ...t.future] }; handlers.current.onChange(last) },
+			undo: () => { const t = typed.current; const last = t.past[t.past.length - 1]; if (last === undefined) return; typed.current = { past: t.past.slice(0, -1), future: [value, ...t.future] }; handlers.current.onChange(last) },
 			redo: () => { const t = typed.current; const next = t.future[0]; if (next === undefined) return; typed.current = { past: [...t.past, value], future: t.future.slice(1) }; handlers.current.onChange(next) }
 		}
 	}, [history, ready, value])
