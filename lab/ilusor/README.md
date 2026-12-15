@@ -1,13 +1,13 @@
 # El laboratorio de Ilusor
 
-La Data Gateway en Rust (su imagen, `flaviorita/data-gateway`) y su IDE **desde el código de este repositorio**
-(montado en el contenedor, sin construir una imagen) sobre las bases de **Ilusor Cloud**, con su schema (sus vistas y sus roles de λORM) y sus usuarios
+La Data Gateway y su IDE **desde el código de este repositorio** (montado en los contenedores, sin construir una
+imagen) sobre las bases de **Ilusor Cloud**, con su schema (sus vistas y sus roles de λORM) y sus usuarios
 ([`docs/DATA_GATEWAY_AUTHORIZATION.md`](../../docs/DATA_GATEWAY_AUTHORIZATION.md)).
 
 | Archivo | Qué es |
 | --- | --- |
 | `DEPLOY.md` | **Los accesos**: cada herramienta (IDE, API, MCP, Grafana, Prometheus, Postgres) con sus direcciones, usuarios y keys |
-| `docker-compose.yaml` | La gateway en Rust (`flaviorita/data-gateway:9.10.2`, otra con `DATA_GATEWAY_IMAGE`) y el IDE (construido al arrancar), en la red del host |
+| `docker-compose.yaml` | La gateway (`src/` con tsx) y el IDE (construido al arrancar), en la red del host |
 | `workspace/ilusor/lambdaORM.yaml` | El schema de Ilusor Cloud, con sus vistas y sus roles (`catalog`, `crm`, `iot`), copia de la de core |
 | `data-gateway.config.yaml` | Las conexiones de Ilusor, lo que la gateway agrega a los roles de λORM (stages, acciones), los usuarios y sus API keys |
 | `sql/38_views_roles.sql` | Las columnas que leen los roles (`company_id`, `installator_id`, que `48` quita), para la base de Ilusor Cloud |
