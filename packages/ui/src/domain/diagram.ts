@@ -9,6 +9,8 @@ export interface DomainInfo {
 
 export interface EntityInfo {
 	name: string
+	/** what it is (λORM ≥ 0.1.6 of lambdaorm-rust): in the panel of a box and on hover, with the option descriptions */
+	description?: string
 	abstract?: boolean
 	/** what it extends (λORM ≥ 5 keeps it in the completed domain): an entity, or several */
 	extends?: string | string[]
@@ -33,6 +35,8 @@ export interface EntityInfo {
 
 export interface PropertyInfo {
 	name: string
+	/** what it is: in the panel of a box and on hover, with the option descriptions */
+	description?: string
 	/** an inherited one (λORM ≥ 5): the entity that declares it */
 	inheritedFrom?: string
 	/** in the diagram of a view or a role: what its row says instead of its type ('' nothing, readExp when it has one) */
@@ -70,6 +74,8 @@ export const expressionsOf = (property: Partial<Record<PropertyExpression, unkno
 
 export interface RelationInfo {
 	name: string
+	/** what it is: in the panel of a box and on hover of its line, with the option descriptions */
+	description?: string
 	type: 'oneToMany' | 'manyToOne' | 'oneToOne' | string
 	from: string
 	entity: string
@@ -96,6 +102,8 @@ export interface DiagramEdge {
 	childCardinality: '1' | 'N'
 	/** The names the entities give it (Orders.details, OrderDetails.order) */
 	names: string[]
+	/** The descriptions of those relations that have one, by their name (Orders.details) */
+	descriptions?: Record<string, string>
 }
 
 /** The lines of a domain: one per relation (both sides of it together) and one per inheritance */
@@ -122,9 +130,11 @@ export const edgesOf = (domain: DomainInfo): DiagramEdge[] => {
 			const id = relation.type === 'oneToOne'
 				? `one:${[`${parent}.${parentField}`, `${child}.${childField}`].sort().join('=')}`
 				: `rel:${parent}.${parentField}>${child}.${childField}`
-			const edge = edges.get(id)
-			if (edge) edge.names.push(`${entity.name}.${relation.name}`)
-			else edges.set(id, { id, kind: 'relation', parent, parentField, child, childField, childCardinality, names: [`${entity.name}.${relation.name}`] })
+			const name = `${entity.name}.${relation.name}`
+			const edge: DiagramEdge = edges.get(id) ?? { id, kind: 'relation', parent, parentField, child, childField, childCardinality, names: [] }
+			edge.names.push(name)
+			if (relation.description) edge.descriptions = { ...edge.descriptions, [name]: relation.description }
+			edges.set(id, edge)
 		}
 	}
 	return [...edges.values()]

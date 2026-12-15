@@ -125,6 +125,10 @@
 .lw-diagram-fields > header strong { overflow-wrap: anywhere; }
 .lw-diagram-fields ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
 .lw-diagram-fields .lw-type-icon { color: var(--lw-muted); }
+.lw-diagram-fields h4 { margin: 6px 0 0; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--lw-muted); }
+.lw-diagram-fields .lw-description { margin: 0 0 2px 22px; font-size: 12px; color: var(--lw-muted); overflow-wrap: anywhere; }
+.lw-diagram-fields > .lw-description { margin-left: 0; }
+.lw-diagram-fields .lw-fields-relations .lw-type { margin-left: 4px; }
 .lw-diagram-view.lw-with-fields .lw-outline { right: 256px; }
 .lw-type-icon { display: inline-block; vertical-align: middle; overflow: visible; }
 .lw-tab-model button { font-weight: 600; }
