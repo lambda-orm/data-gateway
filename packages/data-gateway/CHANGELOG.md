@@ -4,6 +4,14 @@ All notable changes to this project will be documented in this file.
 
 ## Versions
 
+### 9.9.0 (2026-12-15)
+
+- λORM 0.1.6: **descriptions**. An entity, a property and a relation of the domain have `description`, and so do a view
+  and a role. A view gives its own to an entity (`entities[].description`), a property (by its name) or a relation
+  (`entities[].relations: [{ name, description }]`); what it doesn't say keeps the one of the domain. The domain of a
+  view (`/entities`, MCP `schema_domain`, `schema_entities`) has them. A role gives none (a schema error), and a view
+  that only describes reads and writes as the domain.
+
 ### 9.8.2 (2026-12-15)
 
 - λORM 0.1.5: a member of the entity written without the variable of the arrow (`part.name` for `r.part.name`) is a
