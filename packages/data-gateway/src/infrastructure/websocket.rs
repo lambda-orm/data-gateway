@@ -399,6 +399,14 @@ async fn stream(
         while let Some(batch) = receiver.recv().await {
             match batch {
                 Ok(batch) => {
+                    // an event of the trace (options.trace), as it happens
+                    if let Some(event) = &batch.trace {
+                        let frame = json!({ "jsonrpc": "2.0", "method": "query.trace", "params": { "id": id, "event": event } });
+                        if out.send(Message::Text(frame.to_string().into())).await.is_err() {
+                            return;
+                        }
+                        continue;
+                    }
                     total += batch.rows;
                     // the rows are already JSON: the frame is written around them
                     let frame = format!(

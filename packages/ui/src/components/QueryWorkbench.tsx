@@ -25,6 +25,8 @@ import { useFillHeight } from './useFillHeight'
 import { queryTokens } from '../domain/queryTokens'
 import { ResultViewer } from './ResultViewer'
 import { QueryPlanView } from './QueryPlanView'
+import { TraceView } from './TraceView'
+import { traceMessagesOf } from '../domain/traceI18n'
 import { planMessagesOf } from '../domain/planI18n'
 import { applySuggestion } from '../domain/workspace'
 import { DEFAULT_SAVE, saveBaseName, SaveOptions } from '../domain/resultFiles'
@@ -85,7 +87,7 @@ const LABELS: Record<Operation, string> = {
 const NONE = '\u0000none'
 
 /** the tabs under the query: its data, its options, run and its result, its plan, its history */
-type DockTab = 'data' | 'options' | 'execute' | 'plan' | 'history'
+type DockTab = 'data' | 'options' | 'execute' | 'plan' | 'trace' | 'history'
 /** the panel under the query (Data, Options, Execute): its height and whether it is folded, kept in this browser */
 const DOCK_KEY = 'lambdaorm-ui:query-dock'
 const clampDock = (height: number) => Math.min(900, Math.max(120, Math.round(height)))
@@ -129,6 +131,7 @@ export const QueryWorkbench: React.FC<QueryWorkbenchProps> = props => {
 	const { schema: fixedSchema, operations = ALL_OPERATIONS, theme = 'light', maxViewRows, onResult, locale } = props
 	const m = messagesOf(locale)
 	const pm = planMessagesOf(locale)
+	const tm = traceMessagesOf(locale)
 	const api = useMemo(() => props.api ?? new RestQueryApi(props.baseUrl ?? '', props.headers), [props.api, props.baseUrl, props.headers])
 	const controller = useMemo(
 		() => new WorkbenchController(api, props.history === false ? undefined : props.history ?? new LocalStorageHistory(), { query: props.initialQuery ?? '', ...props.initial }, onResult),
@@ -236,8 +239,11 @@ export const QueryWorkbench: React.FC<QueryWorkbenchProps> = props => {
 		}, first ? 0 : 500)
 		return () => clearTimeout(timer)
 	}, [dockTab, dock.folded, planEnabled, planKey, controller, planned])
-	// a tab that is not there in this mode (Plan in script): Execute
-	useEffect(() => { if (dockTab === 'plan' && !canPlan) setDockTab('execute') }, [dockTab, canPlan])
+	// trace: a check next to run (only a query, run executes it); with it, the tab Trace between Plan and History
+	const canTrace = s.mode === 'query' && executions.includes('execute')
+	const tracing = canTrace && s.trace === true
+	// a tab that is not there in this mode (Plan in script, Trace unchecked): Execute
+	useEffect(() => { if ((dockTab === 'plan' && !canPlan) || (dockTab === 'trace' && !tracing)) setDockTab('execute') }, [dockTab, canPlan, tracing])
 	const startResize = (e: React.PointerEvent) => {
 		e.preventDefault()
 		const start = e.clientY
@@ -312,6 +318,7 @@ export const QueryWorkbench: React.FC<QueryWorkbenchProps> = props => {
 					{dockTabButton('options', m.options, !summary.invalid && summary.text !== '' && s.options.trim() !== '' && s.options.trim() !== '{}')}
 					{dockTabButton('execute', m.executeTab)}
 					{canPlan && dockTabButton('plan', LABELS.plan)}
+					{tracing && dockTabButton('trace', tm.check)}
 					{props.history !== false && dockTabButton('history', `${m.history}${s.history.length > 0 ? ` (${s.history.length})` : ''}`)}
 					<span className="lw-spacer" />
 					{dock.folded && shown && <span className={shown.ok ? 'lw-ok' : 'lw-error'}>{shown.status ?? (shown.ok ? 200 : 'error')}</span>}
@@ -365,6 +372,12 @@ export const QueryWorkbench: React.FC<QueryWorkbenchProps> = props => {
 											</span>
 										)
 									})()}
+									{canTrace && (
+										<label className="lw-trace-check" title={tm.checkHint}>
+											<input type="checkbox" checked={s.trace === true} disabled={s.running !== undefined} onChange={e => controller.setTrace(e.target.checked)} />
+											{tm.check}
+										</label>
+									)}
 								</div>
 								<ResultViewer result={shown} maxRows={maxViewRows} locale={locale} theme={theme} culture={props.culture} fileName={shown ? `${(s.schema || 'root').replace(/\//g, '-')}-${shown.operation}` : undefined}
 									onSuggestion={s.mode === 'query' ? (name, replacement) => { controller.update({ query: applySuggestion(s.query, name, replacement) }); controller.scheduleValidation() } : undefined}
@@ -382,6 +395,9 @@ export const QueryWorkbench: React.FC<QueryWorkbenchProps> = props => {
 											onSuggestion={(name, replacement) => { controller.update({ query: applySuggestion(s.query, name, replacement) }); controller.scheduleValidation() }} />
 										: <p className="lw-hint">{s.running === 'plan' ? pm.drawing : pm.empty}</p>}
 							</div>
+						)}
+						{dockTab === 'trace' && tracing && (
+							<TraceView spans={s.traceSpans} running={s.running === 'execute'} startedAt={s.traceStartedAt} missing={s.traceMissing} locale={locale} />
 						)}
 						{dockTab === 'history' && (
 							<ExecutionHistory entries={s.history} locale={locale} onClear={() => controller.clearHistory()}
