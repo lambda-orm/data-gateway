@@ -18,7 +18,7 @@ pub const DATA_PERMISSIONS: &[&str] = &[
     // the procedures and functions of the databases the schema declares (G3)
     "call",
     // the whole metadata of a query: its sources, mapping, the expressions that read and write it, the filters of its
-    // view (docs/pending/METADATA.md §4.1)
+    // view (docs/METADATA.md §4.1)
     "metadata.read",
 ];
 

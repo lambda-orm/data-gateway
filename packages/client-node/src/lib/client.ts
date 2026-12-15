@@ -17,7 +17,7 @@ export type Query = string | Function
 /**
  * The whole metadata of a query (gateway ≥ 9.11, with the permission metadata.read): λORM's Metadata and, by sentence,
  * the source and the mapping it touches, the sentence it runs, its clauses as written and as resolved, the filters of
- * the mapping and the view, how each field is read and written, and what runs in memory (docs/pending/METADATA.md)
+ * the mapping and the view, how each field is read and written, and what runs in memory (docs/METADATA.md)
  */
 export interface QueryMetadata extends Omit<Metadata, 'children'> {
 	children?: QueryMetadata[]
