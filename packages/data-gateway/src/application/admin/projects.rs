@@ -196,7 +196,16 @@ impl AdminService {
         let project = self.project_of_file(&schema, path, file)?;
         let file = project.file.clone().unwrap_or_default();
         let version = self
-            .write_project_text(principal, &schema, path, &project, &file, text, if_match)
+            .write_project_text(
+                principal,
+                &schema,
+                path,
+                &project,
+                &file,
+                text,
+                if_match,
+                "schema.write",
+            )
             .await?;
         Ok(json!({ "path": file, "version": version }))
     }
@@ -219,7 +228,7 @@ impl AdminService {
             .ok_or_else(|| not_found_project(name, path))?;
         let file = file_of_project(&project)?;
         let version = self
-            .write_project_text(principal, &schema, path, &project, &file, text, if_match)
+            .write_project_text(principal, &schema, path, &project, &file, text, if_match, "schema.file")
             .await?;
         Ok(json!({ "version": version }))
     }
@@ -236,6 +245,7 @@ impl AdminService {
         file: &str,
         text: Option<&str>,
         if_match: Option<&str>,
+        kind: &str,
     ) -> GatewayResult<String> {
         let text = text.ok_or_else(|| GatewayError::bad_request("text is required (the file of the project)"))?;
         let if_match = if_match.filter(|v| !v.is_empty()).ok_or_else(|| {
@@ -300,6 +310,16 @@ impl AdminService {
             ]));
         }
         schema.workspace_changed("schema", &[file.to_owned()]);
+        let after = version_of(text.as_bytes());
+        let diff = before
+            .as_deref()
+            .and_then(|b| super::history::diff_of(&String::from_utf8_lossy(b), text));
+        let mut change = json!({ "kind": kind, "target": file, "diff": diff });
+        if kind == "schema.write" {
+            change["version"] =
+                json!({ "before": super::history::short(if_match), "after": super::history::short(&after) });
+        }
+        self.changed(principal, schema, change, None);
         tracing_info(&format!(
             "admin: \"{}\" wrote {}/{file}",
             principal.name,
@@ -395,6 +415,20 @@ impl AdminService {
             ]));
         }
         schema.workspace_changed("schema", &[SCHEMA_FILE.to_owned(), file.clone()]);
+        let after_version = version_of(text.as_bytes());
+        self.changed(
+            principal,
+            &schema,
+            json!({
+                "kind": "schema.patch",
+                "target": format!("application/projects/{name}"),
+                "op": "add",
+                "after": { "name": name, "file": file },
+                "diff": super::history::json_diff(&doc, &patched.schema, ""),
+                "version": { "before": super::history::short(&version_of(before.as_bytes())), "after": super::history::short(&after_version) }
+            }),
+            Some(&super::history::short(&after_version)),
+        );
         tracing_info(&format!(
             "admin: \"{}\" created the project {name} ({file}) in {}/{SCHEMA_FILE}",
             principal.name,

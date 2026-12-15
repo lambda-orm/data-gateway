@@ -8,6 +8,7 @@
 mod code;
 mod connections;
 mod elements;
+mod history;
 mod projects;
 mod workbench;
 mod workspaces;
@@ -467,6 +468,17 @@ impl AdminService {
                 json!({ "severity": "error", "message": error.message }),
             ]));
         }
+        let after = version_of(text.as_bytes());
+        self.changed(
+            principal,
+            &schema,
+            json!({
+                "kind": "schema.write",
+                "diff": history::diff_of(&String::from_utf8_lossy(&before), text),
+                "version": { "before": history::short(if_match), "after": history::short(&after) }
+            }),
+            Some(&history::short(&after)),
+        );
         schema.workspace_changed("schema", &[SCHEMA_FILE.to_owned()]);
         tracing_info(&format!(
             "admin: \"{}\" wrote {}/{SCHEMA_FILE}",

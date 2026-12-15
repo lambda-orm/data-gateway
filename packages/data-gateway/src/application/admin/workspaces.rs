@@ -380,6 +380,13 @@ impl AdminService {
             schema.label()
         ));
         schema.workspace_changed("env", &[".env".to_owned()]);
+        let target: Vec<&str> = names.iter().copied().chain(remove.iter().map(String::as_str)).collect();
+        self.changed(
+            principal,
+            &schema,
+            json!({ "kind": "env.set", "target": target.join(",") }),
+            None,
+        );
         self.variables(principal, path)
     }
 
@@ -421,6 +428,31 @@ impl AdminService {
             ]));
         }
         schema.workspace_changed("schema", &[SCHEMA_FILE.to_owned()]);
+        // the element before and after, as written (variables unsolved), and the diff of the schema
+        let renamed: Vec<String> = match (patch.op.as_str(), &patch.to) {
+            ("rename", Some(to)) => patch.at[..patch.at.len() - 1]
+                .iter()
+                .cloned()
+                .chain([to.clone()])
+                .collect(),
+            _ => patch.at.clone(),
+        };
+        let parsed_before = Self::parsed(&before)?;
+        let after_version = version_of(text.as_bytes());
+        self.changed(
+            principal,
+            &schema,
+            json!({
+                "kind": "schema.patch",
+                "target": patch.at.join("/"),
+                "op": patch.op,
+                "before": if patch.op == "add" { None } else { crate::domain::schema_patch::element_at(&parsed_before, &patch.at).cloned() },
+                "after": if patch.op == "remove" { None } else { crate::domain::schema_patch::element_at(&patched.schema, &renamed).cloned() },
+                "diff": super::history::json_diff(&parsed_before, &patched.schema, ""),
+                "version": { "before": super::history::short(&version), "after": super::history::short(&after_version) }
+            }),
+            Some(&super::history::short(&after_version)),
+        );
         let (added, removed) = lines_changed(&before, &text);
         tracing_info(&format!(
             "admin: \"{}\" {} {}{} in {}/{SCHEMA_FILE}",

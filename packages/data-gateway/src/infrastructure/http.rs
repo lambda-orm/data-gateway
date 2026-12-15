@@ -942,6 +942,10 @@ async fn admin(t: &Arc<HttpTransport>, req: &Req, who: &Principal, rest: &str) -
             }
         }
         // the projects of the application, each in its file next to the lambdaORM.yaml
+        // the history of the schema: ?since=&target=&kind=&limit=&cursor=, the newest first
+        (Method::GET, ["workspaces", schema, "history"]) => {
+            answer(admin.history(who, &schema_param(schema), &req.query), false)
+        }
         (Method::GET, ["workspaces", schema, "projects"]) => answer(admin.projects(who, &schema_param(schema)), false),
         (Method::POST, ["workspaces", schema, "projects"]) => match body() {
             Ok(b) => match admin.create_project(who, &schema_param(schema), &b).await {

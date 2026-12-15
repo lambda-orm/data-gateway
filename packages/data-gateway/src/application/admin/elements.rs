@@ -518,6 +518,23 @@ impl AdminService {
                 tested.as_deref(),
             )
             .await?;
+        let mut target = vec![format!("application/projects/{project}")];
+        target.extend(folders.iter().cloned());
+        target.push(name.clone());
+        self.record_element(
+            principal,
+            &schema,
+            &at,
+            &text,
+            &after.schema,
+            json!({
+                "kind": "schema.patch",
+                "target": target.join("/"),
+                "op": op,
+                "before": if op == "set" { body.get("expected").cloned() } else { None },
+                "after": element,
+            }),
+        );
         tracing_info(&format!(
             "admin: \"{}\" {} {} {name} {} the project {project} in {}/{}",
             principal.name,
@@ -648,6 +665,23 @@ impl AdminService {
             format!("{name}|removed")
         };
         let tests = self.checked(&schema, &at, &text, &what, tested.as_deref()).await?;
+        let mut target = vec![format!("application/projects/{project}")];
+        target.extend(folders.iter().cloned());
+        target.push(name.to_owned());
+        self.record_element(
+            principal,
+            &schema,
+            &at,
+            &text,
+            &after,
+            json!({
+                "kind": "schema.patch",
+                "target": target.join("/"),
+                "op": op,
+                "before": current,
+                "after": if op == "rename" { Some(element.clone()) } else { None },
+            }),
+        );
         tracing_info(&format!(
             "admin: \"{}\" {} {} {name}{} in the project {project} of {}/{}",
             principal.name,
@@ -674,6 +708,25 @@ impl AdminService {
             out["tests"] = tests;
         }
         Ok(out)
+    }
+
+    /// The change of an element to the history of the schema, with the diff and the versions of its file (the hash of
+    /// λORM only when that file is the lambdaORM.yaml)
+    fn record_element(
+        &self,
+        principal: &Principal,
+        schema: &ServedSchema,
+        at: &Located,
+        text: &str,
+        after: &Value,
+        mut change: Value,
+    ) {
+        let version = version_of(text.as_bytes());
+        change["diff"] = Value::Array(super::history::json_diff(&at.before, after, ""));
+        change["version"] =
+            json!({ "before": super::history::short(&at.version), "after": super::history::short(&version) });
+        let hash = (at.file == SCHEMA_FILE).then(|| super::history::short(&version));
+        self.changed(principal, schema, change, hash.as_deref());
     }
 
     /// Runs the tests of functions of the projects ({ functions: [Crm.fullName] or [Crm], all when none; stage: whose
