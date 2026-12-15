@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { format } from '../domain/i18n'
 import { planMessagesOf } from '../domain/planI18n'
-import { DetailRow, isQueryPlanValue, isWholeMetadata, PLAN_ROW, planDocument, planLayout, PlanTableKind, planTables, QueryPlanValue } from '../domain/queryPlan'
+import { DetailRow, isQueryPlanValue, isWholeMetadata, PLAN_LINE, PLAN_ROW, planDocument, planLayout, PlanTableKind, planTables, QueryPlanValue } from '../domain/queryPlan'
 import { isForbidden, toYaml } from '../domain/results'
 import { Point } from '../infrastructure/elkLayout'
 import { CodeEditor } from './CodeEditor'
@@ -26,12 +26,12 @@ const writeTab = (tab: SubTab) => { try { localStorage.setItem(TAB_KEY, tab) } c
 
 /** The colours are in the drawing, as in the other diagrams: a header colour by kind of table */
 const PALETTES = {
-	light: { canvas: '#f6f7f9', box: '#ffffff', border: '#9aa4b2', text: '#1d1f23', muted: '#6b7280', line: '#7c8594', accent: '#2563eb', mark: '#b54708', section: '#f3f4f6', added: '#fdeeee', column: '#2f855a' },
-	dark: { canvas: '#16181d', box: '#1e2128', border: '#4a515c', text: '#e6e8eb', muted: '#9aa1ab', line: '#7d8590', accent: '#6ea0ff', mark: '#f5b971', section: '#23262d', added: '#43272a', column: '#68d391' }
+	light: { canvas: '#f6f7f9', box: '#ffffff', border: '#9aa4b2', text: '#1d1f23', muted: '#6b7280', line: '#7c8594', accent: '#2563eb', mark: '#b54708', section: '#f3f4f6', added: '#fdeeee', column: '#2f855a', lane: '#eceff3', laneAlt: '#f6f7f9', laneLine: '#d5dae1' },
+	dark: { canvas: '#16181d', box: '#1e2128', border: '#4a515c', text: '#e6e8eb', muted: '#9aa1ab', line: '#7d8590', accent: '#6ea0ff', mark: '#f5b971', section: '#23262d', added: '#43272a', column: '#68d391', lane: '#1b1e24', laneAlt: '#16181d', laneLine: '#2d323a' }
 }
 const KIND_COLORS: Record<'light' | 'dark', Record<PlanTableKind, string>> = {
-	light: { query: '#dbe7ff', mapping: '#fff4e0', source: '#d4ecf1', memory: '#f1f1f1' },
-	dark: { query: '#24365c', mapping: '#43361f', source: '#1a3338', memory: '#2b2e33' }
+	light: { query: '#dbe7ff', mapping: '#fff4e0', dialect: '#eef6ee', source: '#d4ecf1', memory: '#f1f1f1' },
+	dark: { query: '#24365c', mapping: '#43361f', dialect: '#24382a', source: '#1a3338', memory: '#2b2e33' }
 }
 const MONO = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace'
 const SANS = 'system-ui, -apple-system, "Segoe UI", sans-serif'
@@ -101,7 +101,7 @@ const PlanDiagramView: React.FC<{ value: QueryPlanValue, theme: 'light' | 'dark'
 	const canvas = useRef<HTMLDivElement>(null)
 	const drag = useRef<{ start: Point, view: typeof view, moved: boolean } | undefined>(undefined)
 	const fitted = useRef(false)
-	const top = -34
+	const top = -38
 
 	const fit = () => {
 		const box = canvas.current?.getBoundingClientRect()
@@ -164,7 +164,7 @@ const PlanDiagramView: React.FC<{ value: QueryPlanValue, theme: 'light' | 'dark'
 	const chosen: Chosen | undefined = useMemo(() => {
 		if (!selected) return undefined
 		for (const t of plan.tables) {
-			if (t.id === selected) return { title: t.title, kind: t.kind === 'memory' ? 'in memory' : t.kind === 'query' ? 'entity' : t.kind, detail: t.detail }
+			if (t.id === selected) return { title: t.title, kind: t.kind === 'memory' ? 'in memory' : t.kind === 'query' ? 'entity' : t.kind === 'dialect' ? 'sentence' : t.kind, detail: t.detail }
 			const row = t.rows.find(r => r.id === selected)
 			if (row) return { title: row.name, kind: t.kind === 'mapping' ? 'column' : 'field', detail: row.detail }
 			const section = t.sections.find(x => x.id === selected)
@@ -203,7 +203,6 @@ const PlanDiagramView: React.FC<{ value: QueryPlanValue, theme: 'light' | 'dark'
 		const y1 = from.y + from.head / 2; const y2 = to.y + to.head / 2
 		return <path key={i} d={curve(from.x + from.width, y1, to.x, y2)} fill="none" stroke={colors.line} strokeDasharray={link.kind === 'memory' ? '4 3' : undefined} strokeWidth={1.2} markerEnd="url(#lw-plan-arrow)" />
 	})
-	const columnNames: Record<PlanTableKind, string> = { query: 'query', mapping: 'mapping', source: 'source', memory: 'in memory' }
 
 	return (
 		<div className="lw-plan-diagram">
@@ -226,14 +225,18 @@ const PlanDiagramView: React.FC<{ value: QueryPlanValue, theme: 'light' | 'dark'
 							</marker>
 						</defs>
 						<g transform={`translate(${view.x},${view.y}) scale(${view.k})`}>
-							{laid.columns.map(c => (
-								<text key={c.kind} className="lw-plan-column" x={c.x} y={top + 18} fontSize={13} fontWeight={600} fontFamily={SANS} fill={colors.muted}>{columnNames[c.kind]}</text>
+							{laid.lanes.map((lane, i) => (
+								<g key={lane.kind} className="lw-plan-lane" aria-label={`lane ${lane.name}`}>
+									<rect x={lane.x} y={top} width={lane.width} height={laid.height - top + 16} fill={i % 2 === 0 ? colors.lane : colors.laneAlt} />
+									{i > 0 && <line x1={lane.x} y1={top} x2={lane.x} y2={laid.height + 16} stroke={colors.laneLine} strokeDasharray="4 4" />}
+									<text className="lw-plan-column" x={lane.x + lane.width / 2} y={top + 21} textAnchor="middle" fontSize={13} fontWeight={600} fontFamily={SANS} fill={colors.muted}>{lane.name}</text>
+								</g>
 							))}
 							{lines}
 							{plan.tables.map(t => {
 								const box = laid.boxes.get(t.id)
 								if (!box) return null
-								const label = t.kind === 'memory' ? 'in memory' : t.kind === 'query' ? 'entity' : t.kind
+								const label = t.kind === 'memory' ? 'in memory' : t.kind === 'query' ? 'entity' : t.kind === 'dialect' ? 'sentence' : t.kind
 								const sectionsTop = box.y + box.head + t.rows.length * PLAN_ROW + (t.rows.length ? 6 : 0)
 								return (
 									<g key={t.id} className="lw-plan-table" aria-label={`${t.kind} ${t.title}`}>
@@ -258,6 +261,9 @@ const PlanDiagramView: React.FC<{ value: QueryPlanValue, theme: 'light' | 'dark'
 												</g>
 											)
 										})}
+										{(t.lines ?? []).map((line, i) => (
+											<text key={i} x={box.x + 8} y={box.y + box.head + 3 + i * PLAN_LINE + 11} fontSize={11} fontFamily={MONO} fill={colors.text} style={{ whiteSpace: 'pre' }}>{line}</text>
+										))}
 										{t.sections.length > 0 && t.rows.length > 0 && <line x1={box.x} x2={box.x + box.width} y1={sectionsTop} y2={sectionsTop} stroke={colors.border} />}
 										{t.sections.map((section, i) => {
 											const y = sectionsTop + 3 + i * PLAN_ROW
