@@ -1,5 +1,22 @@
 # @lambdaorm/ui
 
+## 0.13.0
+
+### Minor Changes
+
+- 54a1360: DomainDiagram: the panel of a box lists the relations of its entity, checked when the entity they go to is in the
+  diagram (the check adds it or takes it out). The option "show descriptions" (unchecked by default, saved with the
+  diagram) shows the descriptions of the entities, properties and relations in that panel and on hover of the boxes,
+  their rows and the lines.
+- 01d14f0: An enum in the schema forms has two tabs: Config (its YAML, with its description) and List (its description, then its values with theirs).
+- 3047716: The view Plan of the query workbench shows everything λORM does with a query (docs/pending/METADATA.md): `QueryPlanView`, with a sub-tab Diagram (the query, its sentences with their clauses, the filters of the mapping and the view, the fields with their `readExp`/`writeExp`/masks, the mappings and the sources, what runs in memory; a box chosen shows its detail on the right) and a sub-tab YAML. Plan is the only view of the workbench: `metadata`, `model`, `parameters` and `constraints` leave `Operation` (breaking for apps that passed them in `operations`); the parameters fill the data from a button of the tab Data, and the validation while typing uses `/parameters`. `QueryApiPort.metadata` takes the options of the query. Without `metadata.read` (or with an older gateway) Plan shows the plan alone and says why.
+- 0653b14: A query and a diagram have the same Save, Save as, Undo and Redo: icons with their tooltips, at the start of their bar. A diagram undoes and redoes its changes (boxes moved, added or removed, its options) and can be saved as another one.
+
+### Patch Changes
+
+- c87cfde: The description of an enum is written in a field as wide as the form, with the colors of the theme.
+- c38bb00: The query wizard writes its query back in the tab it was opened from, with its name, also when that query was written by hand or is new; another tab only when that one was closed.
+
 ## 0.12.0
 
 ### Minor Changes
