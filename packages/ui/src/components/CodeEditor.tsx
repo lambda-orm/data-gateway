@@ -10,6 +10,9 @@ import { Check, ChevronsDownUp, ChevronsUpDown, Copy, ListOrdered, Map as MapIco
 import { fillHeightOf } from './fillHeight'
 import { activeParameterOf, callAt, hoverOf, itemOf, parametersOf, wordAt } from '../domain/editorHelp'
 
+/** The undo and the redo of an editor, for buttons outside it */
+export interface EditorHistory { undo: () => void, redo: () => void }
+
 export interface CodeEditorProps {
 	value: string
 	onChange: (value: string) => void
@@ -36,6 +39,8 @@ export interface CodeEditorProps {
 	listMarkers?: boolean
 	/** set to a function that inserts a text at the cursor (the editor, or the end of the text area) */
 	inserter?: React.MutableRefObject<((text: string) => void) | undefined>
+	/** set to its undo and redo (the ones of the editor, or of the text area while the editor is not there) */
+	history?: React.MutableRefObject<EditorHistory | undefined>
 	/** a query or a script of λORM: its suggestions show what each one is (the icons of the types, lw-lambda) */
 	lambda?: boolean
 	/** one short text (an expression): no line numbers, no folding */
@@ -140,7 +145,7 @@ const registerExpressions = (monaco: typeof Monaco, given: string[]) => {
  * Monaco when it loads; a plain text area before (and if it can't load, e.g. no browser workers). The text area keeps
  * the workbench usable and is what the tests type in.
  */
-export const CodeEditor: React.FC<CodeEditorProps> = ({ value, onChange, language, readOnly = false, markers = [], decorations, onRun, height = 160, theme = 'light', ariaLabel, completion, triggerCharacters = [' ', ':'], compact = false, expressionVariables = STAGE_SOURCE_VARIABLES, inserter, listMarkers = true, lambda = false, formattable = true, locale }) => {
+export const CodeEditor: React.FC<CodeEditorProps> = ({ value, onChange, language, readOnly = false, markers = [], decorations, onRun, height = 160, theme = 'light', ariaLabel, completion, triggerCharacters = [' ', ':'], compact = false, expressionVariables = STAGE_SOURCE_VARIABLES, inserter, history, listMarkers = true, lambda = false, formattable = true, locale }) => {
 	const host = useRef<HTMLDivElement>(null)
 	const editor = useRef<Monaco.editor.IStandaloneCodeEditor>()
 	const monacoRef = useRef<typeof Monaco>()
@@ -171,6 +176,16 @@ export const CodeEditor: React.FC<CodeEditorProps> = ({ value, onChange, languag
 	}
 	// without Monaco (before it loads, or in tests): what is inserted goes at the end of the text
 	useEffect(() => { if (inserter && !ready) inserter.current = (text: string) => handlers.current.onChange(value + text) }, [inserter, ready, value])
+	// the text area keeps its own: the texts it had, and the ones undone
+	const typed = useRef<{ past: string[], future: string[] }>({ past: [], future: [] })
+	const typeText = (text: string) => { typed.current = { past: [...typed.current.past, value].slice(-200), future: [] }; onChange(text) }
+	useEffect(() => {
+		if (!history || ready) return
+		history.current = {
+			undo: () => { const t = typed.current; const last = t.past.at(-1); if (last === undefined) return; typed.current = { past: t.past.slice(0, -1), future: [value, ...t.future] }; handlers.current.onChange(last) },
+			redo: () => { const t = typed.current; const next = t.future[0]; if (next === undefined) return; typed.current = { past: [...t.past, value], future: t.future.slice(1) }; handlers.current.onChange(next) }
+		}
+	}, [history, ready, value])
 
 	useEffect(() => {
 		let disposed = false
@@ -274,6 +289,7 @@ export const CodeEditor: React.FC<CodeEditorProps> = ({ value, onChange, languag
 				]
 			}
 			editor.current = instance
+			if (history) history.current = { undo: () => { instance.focus(); instance.trigger('toolbar', 'undo', null) }, redo: () => { instance.focus(); instance.trigger('toolbar', 'redo', null) } }
 			if (inserter) {
 				inserter.current = (text: string) => {
 					const selection = instance.getSelection()
@@ -404,7 +420,7 @@ export const CodeEditor: React.FC<CodeEditorProps> = ({ value, onChange, languag
 					spellCheck={false}
 					readOnly={readOnly}
 					style={{ height: inner }}
-					onChange={e => onChange(e.target.value)}
+					onChange={e => typeText(e.target.value)}
 					onKeyDown={e => { if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); onRun?.() } }}
 				/>
 			)}

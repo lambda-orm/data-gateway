@@ -142,6 +142,9 @@
 .lw-side-toggle { flex: none; align-self: center; margin: 0 4px 0 6px; color: var(--lw-muted); }
 .lw-dirty { color: var(--lw-accent); font-weight: 700; }
 .lw-save { display: inline-flex; gap: 6px; align-items: center; margin-left: 8px; }
+/* Save, Save as, Undo and Redo: at the start of the bar of a query or a diagram */
+.lw-header > .lw-save-tools:first-child { margin-left: 0; }
+.lw-save-tools { gap: 2px; }
 .lw-badge { font-size: var(--lw-text-xs); border: 1px solid var(--lw-border); border-radius: var(--lw-pill); padding: 0 8px; color: var(--lw-muted); }
 button.lw-badge-link { background: none; cursor: pointer; font: inherit; font-size: var(--lw-text-xs); }
 button.lw-badge-link:hover { color: var(--lw-fg); border-color: var(--lw-accent); }
