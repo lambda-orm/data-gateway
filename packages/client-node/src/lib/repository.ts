@@ -23,7 +23,7 @@ class GatewayQueryActions implements QueryActions {
 	public model (query: string): Promise<MetadataModel[]> { return this.client.model(this.text(query)) }
 	public parameters (query: string): Promise<MetadataParameter[]> { return this.client.parameters(this.text(query)) }
 	public constraints (query: string): Promise<MetadataConstraint> { return this.client.constraints(this.text(query)) }
-	public metadata (query: string): Promise<Metadata> { return this.client.metadata(this.text(query)) }
+	public metadata (query: string): Promise<Metadata> { return this.client.metadata(this.text(query), this.options) }
 	public plan (query: string): Promise<QueryPlan> { return this.client.plan(this.text(query), this.options) }
 	private text (query: string): string { return cleanLambda(`${this.name}${query}`) }
 }
