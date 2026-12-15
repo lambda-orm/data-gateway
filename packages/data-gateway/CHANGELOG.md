@@ -4,6 +4,27 @@ All notable changes to this project will be documented in this file.
 
 ## Versions
 
+### 9.13.0 (2026-12-15)
+
+- **The history of a schema**: every change of the administration (the whole `lambdaORM.yaml`, an element of it, the
+  `.env`, the file of a project, a new project, an element of a project) goes to `<paths.logs>/changes.jsonl` as an
+  event `schema.change` with who, the target, the element before and after, the JSON Patch and the versions, the
+  format of λORM and of the gateway of Node; `GET /admin/workspaces/{schema}/history` reads it, the newest first
+  (`since`, `target`, `kind`, `limit`, `cursor`), the changes the gateway of Node wrote too. A change of the
+  `lambdaORM.yaml` leaves its version in `schema.hash`, for λORM not to take it as a change from outside.
+- **The state of the IDE survives a restart**: `GET|PUT /admin/session` (the tabs of each credential, with their
+  drafts) keeps it in the state of the gateway (`dg_ui_states`, created by the push of the start), where the sessions
+  are: SQLite in the volume, or `state.source` shared by every replica. Without a state (sessions in memory), in
+  memory as before.
+- **The projects of the application** in the administration, as the explorer of the IDE uses them:
+  `GET|POST /admin/workspaces/{schema}/projects` (a new one in its file and in `application.projects`),
+  `GET|PUT …/projects/{name}` and `GET|PUT …/project-file?file=` (the file of a project, with `If-Match`: 412 when it
+  changed), `POST|PUT|DELETE …/project-elements` and `POST …/project-elements/rename` (a folder, a query, a script, a
+  listener, a task or a function added, changed, renamed or removed, keeping the comments of the file; a renamed one
+  takes the new name in its signature and in the calls of its tests) and `POST …/function-tests`. A change is kept
+  only if the schema starts with it and, of a function or a script, its tests pass: else the file is put back and the
+  answer is 422 (`SchemaStartError`, `FunctionTestsError` with the reports).
+
 ### 9.12.0 (2026-12-15)
 
 - **The workbench**: `GET /admin/workbench` reads what is saved in each workspace (`workbench/`: folders, queries,

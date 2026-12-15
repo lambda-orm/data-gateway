@@ -32,7 +32,6 @@ the Node gateway does and this one doesn't yet, by priority.
 
 ## Administration (`/admin`, 501 today)
 
-- `projects`, `project-elements`, `project-file`, `function-tests`.
 - The creator of a workspace gets the sections of its schema only until a restart (Node gave it the owner role,
   persisted): that goes with the administration of roles.
 - A schema is valid if it is YAML, has the shape of a schema and λORM loads it: λORM in Rust has no validator of the
@@ -41,13 +40,13 @@ the Node gateway does and this one doesn't yet, by priority.
   audit beyond `orm_state/jobs/` and the log; the jobs are in memory (a restart forgets them, its records stay).
 - `pull` writes the schema as λORM serializes it: what equals a default goes away (`type: string`, the default
   `length`), also from lines the user wrote; the merge only keeps comments and style.
-- `files.zip`, `stages/{stage}/routing`, `history`; `build` only for `node` (no `rust`), and the model is not rebuilt by
+- `files.zip`, `stages/{stage}/routing`; `build` only for `node` (no `rust`), and the model is not rebuilt by
   itself when a new version of the schema starts (Node's `refreshModel`).
 - Writing files of `data/` and `src/`.
 
 ## Runtime
 
-- `state`: only the sessions are in it (`Sessions`, `SessionConnections`); the UI state, the history,
+- `state`: the sessions and the state of the IDE are in it (`Sessions`, `SessionConnections`, `UiStates`);
   the roles and the approvals are still in memory, and `state.mapping` / `state.refresh` are not read. `cluster` /
   valkey: not done (the replicas share the sessions through the database of the state).
 - `queue` (`execute-queued`), `outbox`, `approvals`, `cache`: 501 or ignored with a warning. ~~`files`~~: done

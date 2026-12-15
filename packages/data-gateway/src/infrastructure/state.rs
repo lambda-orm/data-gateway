@@ -11,6 +11,7 @@ use lambdaorm::{Orm, QueryOptions};
 use lambdaorm_base::Schema;
 use serde_json::{Value, json};
 
+use crate::application::admin::UiStateStore;
 use crate::application::schemas::{iso_of_ms, ms_of_iso};
 use crate::application::sessions::{Session, SessionStore};
 use crate::domain::auth::{Choice, Principal};
@@ -48,12 +49,19 @@ domain:
         - { name: sessionId, type: string, length: 64, required: true }
         - { name: replica, type: string, length: 64, required: true }
         - { name: seenAt, type: string, length: 30, required: true }
+    - name: UiStates
+      primaryKey: [credential]
+      properties:
+        - { name: credential, type: string, length: 200, required: true }
+        - { name: state, type: text }
+        - { name: updatedAt, type: string, length: 30, required: true }
 infrastructure:
   mappings:
     - name: state
       entities:
         - { name: Sessions, mapping: dg_sessions }
         - { name: SessionConnections, mapping: dg_session_connections }
+        - { name: UiStates, mapping: dg_ui_states }
 "#;
 
 /// The schema of the state on a source: its dialect (as λORM names it: SQLjs, PostgreSQL, MySQL…) and its connection;
@@ -132,6 +140,65 @@ impl OrmState {
 
     pub async fn end(&self) {
         let _ = self.orm.end().await;
+    }
+}
+
+/// The state of the UI of each credential in the state of the gateway: it survives a restart, every replica sees it
+pub struct OrmUiStates {
+    state: Arc<OrmState>,
+}
+
+impl OrmUiStates {
+    pub fn new(state: Arc<OrmState>) -> Self {
+        OrmUiStates { state }
+    }
+}
+
+impl UiStateStore for OrmUiStates {
+    fn read<'a>(&'a self, credential: &'a str) -> BoxFuture<'a, GatewayResult<Option<(Value, String)>>> {
+        Box::pin(async move {
+            let rows = self
+                .state
+                .rows(
+                    "UiStates.filter(p => p.credential == credential)",
+                    json!({ "credential": credential }),
+                )
+                .await?;
+            Ok(rows.first().and_then(|row| {
+                let state = parsed(&row["state"])?;
+                Some((state, row["updatedAt"].as_str().unwrap_or_default().to_owned()))
+            }))
+        })
+    }
+    fn write<'a>(&'a self, credential: &'a str, state: &'a Value, at: &'a str) -> BoxFuture<'a, GatewayResult<()>> {
+        Box::pin(async move {
+            let data = json!({ "credential": credential, "state": json_text(state), "updatedAt": at });
+            let exists = !self
+                .state
+                .rows(
+                    "UiStates.filter(p => p.credential == credential).map(p => p.credential)",
+                    json!({ "credential": credential }),
+                )
+                .await?
+                .is_empty();
+            let query = if exists {
+                "UiStates.update(p => { state: state, updatedAt: updatedAt }).filter(p => p.credential == credential)"
+            } else {
+                "UiStates.insert()"
+            };
+            self.state.execute(query, data).await.map(|_| ())
+        })
+    }
+    fn remove<'a>(&'a self, credential: &'a str) -> BoxFuture<'a, GatewayResult<()>> {
+        Box::pin(async move {
+            self.state
+                .execute(
+                    "UiStates.delete(p => p.credential == credential)",
+                    json!({ "credential": credential }),
+                )
+                .await
+                .map(|_| ())
+        })
     }
 }
 
@@ -384,6 +451,27 @@ pub mod tests {
         OrmState::start("SQLjs", json!({}), &test_dir(), "memory".into())
             .await
             .expect("the state")
+    }
+
+    #[tokio::test]
+    async fn the_state_of_the_ui_in_the_state() {
+        let ui = OrmUiStates::new(Arc::new(memory().await));
+        assert_eq!(ui.read("ana").await.unwrap(), None);
+        let tabs = json!({ "tabs": [{ "id": "t1", "query": "Countries" }] });
+        ui.write("ana", &tabs, "2026-12-15T10:00:00.000Z").await.unwrap();
+        assert_eq!(
+            ui.read("ana").await.unwrap(),
+            Some((tabs, "2026-12-15T10:00:00.000Z".to_owned()))
+        );
+        let other = json!({ "tabs": [] });
+        ui.write("ana", &other, "2026-12-15T11:00:00.000Z").await.unwrap();
+        assert_eq!(
+            ui.read("ana").await.unwrap(),
+            Some((other, "2026-12-15T11:00:00.000Z".to_owned()))
+        );
+        assert_eq!(ui.read("bob").await.unwrap(), None);
+        ui.remove("ana").await.unwrap();
+        assert_eq!(ui.read("ana").await.unwrap(), None);
     }
 
     #[tokio::test]
