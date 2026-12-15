@@ -540,7 +540,12 @@ export const SchemaForms: React.FC<SchemaFormsProps> = ({ admin, theme, schema, 
 				{enumTab === 'list' && (
 					<>
 						{editable
-							? field('description', <textarea aria-label="description" className="lw-enum-description" value={description} onChange={x => setDraft({ ...draft, description: x.target.value || undefined })} />)
+							? (
+								<label className="lw-form-field lw-form-wide">
+									<span>description</span>
+									<textarea aria-label="description" className="lw-enum-description" rows={3} value={description} onChange={x => setDraft({ ...draft, description: x.target.value || undefined })} />
+								</label>
+								)
 							: description.trim() && <p className="lw-description lw-enum-description" aria-label="description">{description}</p>}
 						{rows('values', [{ key: 'name' }, { key: 'value' }, { key: 'description' }], undefined, false)}
 					</>
