@@ -182,7 +182,7 @@ describe('DomainDiagram', () => {
 		expect(within(screen.getByRole('dialog', { name: 'Options' })).getByRole('combobox', { name: 'show' })).toBeTruthy()
 		const group = screen.getByRole('group', { name: 'options' })
 		const option = (name: string) => screen.getByRole('checkbox', { name }) as HTMLInputElement
-		expect([...group.querySelectorAll('label')].map(l => l.textContent?.trim())).toEqual(['relation names', 'related entities', 'extended entities'])
+		expect([...group.querySelectorAll('label')].map(l => l.textContent?.trim())).toEqual(['relation names', 'show descriptions', 'related entities', 'extended entities'])
 		expect([option('relation names').checked, option('related entities').checked, option('extended entities').checked]).toEqual([false, false, true])
 		expect([...container.querySelectorAll('[data-edge^="extends:"]')].map(e => e.getAttribute('data-edge')).sort()).toEqual(['extends:Audited>Located', 'extends:Located>Areas'])
 		expect(container.querySelector('[data-entity=Located]')!.textContent).toContain('Located : Audited «abstract»')
@@ -258,6 +258,61 @@ describe('DomainDiagram', () => {
 		fireEvent.click(container.querySelector('.lw-diagram-svg [data-entity=Orders]')!)
 		fireEvent.click(screen.getByRole('button', { name: 'Close' }))
 		expect(screen.queryByRole('complementary')).toBeNull()
+	})
+
+	test('the panel of a box: its relations, checked when their entity is in the diagram; show descriptions: in the panel and on hover', async () => {
+		const described: DomainInfo = {
+			entities: DOMAIN.entities.map(e => e.name !== 'Orders'
+				? e
+				: {
+					...e,
+					description: 'What the customers bought',
+					properties: e.properties!.map(p => p.name === 'customerId' ? { ...p, description: 'Who bought it' } : p),
+					relations: e.relations!.map(r => r.name === 'customer' ? { ...r, description: 'The buyer' } : r)
+				})
+		}
+		class DescribedApi extends FakeApi { async domain () { return described } }
+		const added: string[][] = []
+		const Harness = () => {
+			const [entities, setEntities] = React.useState(['Customers', 'Orders'])
+			return <DomainDiagram api={new DescribedApi()} schema="northwind/v1" layout={rowLayout} entities={entities} onPositionsChange={() => undefined}
+				onHiddenFieldsChange={() => undefined}
+				onAddEntities={names => { added.push(names); setEntities(list => [...list, ...names]) }}
+				onRemoveEntity={name => setEntities(list => list.filter(n => n !== name))} />
+		}
+		const { container } = render(<Harness />)
+		const box = (name: string) => container.querySelector(`.lw-diagram-svg [data-entity=${name}]`)
+		await waitFor(() => expect(container.querySelectorAll('.lw-diagram-svg .lw-entity').length).toBe(2))
+		// by default no description: not on hover, not in the panel
+		expect(box('Orders')!.querySelector('title')!.textContent).toBe('Orders')
+		expect(box('Orders')!.querySelector('[data-field=customerId] > title')).toBeNull()
+		fireEvent.click(box('Orders')!)
+		const panel = () => screen.getByRole('complementary', { name: 'Fields of Orders' })
+		expect(within(panel()).getByRole('heading', { name: 'Relations' })).toBeTruthy()
+		expect(panel().textContent).not.toContain('The buyer')
+		const relation = (name: string) => within(panel()).getByRole('checkbox', { name: new RegExp(`^${name}`) }) as HTMLInputElement
+		expect([relation('customer').checked, relation('details').checked]).toEqual([true, false])
+		// the check of a relation adds its entity to the diagram, or takes it out
+		fireEvent.click(relation('details'))
+		await waitFor(() => expect(box('OrderDetails')).toBeTruthy())
+		expect(added).toEqual([['OrderDetails']])
+		expect(relation('details').checked).toBe(true)
+		fireEvent.click(relation('customer'))
+		await waitFor(() => expect(box('Customers')).toBeNull())
+		expect(relation('customer').checked).toBe(false)
+		// show descriptions (an option, unchecked at first): in the panel, and on hover of the box, its rows and its lines
+		fireEvent.click(screen.getByRole('button', { name: 'Options' }))
+		const option = screen.getByRole('checkbox', { name: 'show descriptions' }) as HTMLInputElement
+		expect(option.checked).toBe(false)
+		fireEvent.click(option)
+		expect(panel().textContent).toContain('What the customers bought')
+		expect(panel().textContent).toContain('Who bought it')
+		expect(panel().textContent).toContain('The buyer')
+		expect(box('Orders')!.querySelector('title')!.textContent).toBe('Orders\nWhat the customers bought')
+		expect(box('Orders')!.querySelector('[data-field=customerId] > title')!.textContent).toBe('Who bought it')
+		fireEvent.click(relation('customer'))
+		await waitFor(() => expect(box('Customers')).toBeTruthy())
+		expect(container.querySelector('[data-edge^="rel:Customers.id>Orders"] title')!.textContent).toContain('Orders.customer: The buyer')
 	})
 
 	test('a filter no entity matches says so (not "drawing" forever)', async () => {

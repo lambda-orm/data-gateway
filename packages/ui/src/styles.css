@@ -125,6 +125,10 @@
 .lw-diagram-fields > header strong { overflow-wrap: anywhere; }
 .lw-diagram-fields ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
 .lw-diagram-fields .lw-type-icon { color: var(--lw-muted); }
+.lw-diagram-fields h4 { margin: 6px 0 0; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--lw-muted); }
+.lw-diagram-fields .lw-description { margin: 0 0 2px 22px; font-size: 12px; color: var(--lw-muted); overflow-wrap: anywhere; }
+.lw-diagram-fields > .lw-description { margin-left: 0; }
+.lw-diagram-fields .lw-fields-relations .lw-type { margin-left: 4px; }
 .lw-diagram-view.lw-with-fields .lw-outline { right: 256px; }
 .lw-type-icon { display: inline-block; vertical-align: middle; overflow: visible; }
 .lw-tab-model button { font-weight: 600; }
@@ -138,6 +142,9 @@
 .lw-side-toggle { flex: none; align-self: center; margin: 0 4px 0 6px; color: var(--lw-muted); }
 .lw-dirty { color: var(--lw-accent); font-weight: 700; }
 .lw-save { display: inline-flex; gap: 6px; align-items: center; margin-left: 8px; }
+/* Save, Save as, Undo and Redo: at the start of the bar of a query or a diagram */
+.lw-header > .lw-save-tools:first-child { margin-left: 0; }
+.lw-save-tools { gap: 2px; }
 .lw-badge { font-size: var(--lw-text-xs); border: 1px solid var(--lw-border); border-radius: var(--lw-pill); padding: 0 8px; color: var(--lw-muted); }
 button.lw-badge-link { background: none; cursor: pointer; font: inherit; font-size: var(--lw-text-xs); }
 button.lw-badge-link:hover { color: var(--lw-fg); border-color: var(--lw-accent); }
@@ -737,3 +744,10 @@ button.lw-badge-link:hover { color: var(--lw-fg); border-color: var(--lw-accent)
 .lw-save-dialog code { overflow-wrap: anywhere; }
 .lw-first-rows { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 .lw-rows-to-show select { font-size: var(--lw-text-xs, 12px); padding: 1px 4px; }
+/* an enum: its description before its values (List), written in a text area while editing */
+p.lw-enum-description { margin: 8px 0; color: var(--lw-muted); white-space: pre-wrap; overflow-wrap: anywhere; }
+/* a field as wide as the form (the others stop at 360px) */
+.lw-form-field.lw-form-wide { grid-template-columns: 120px minmax(0, 1fr); align-items: start; }
+.lw-form-field.lw-form-wide > span { padding-top: 5px; }
+/* with the colors of the theme, as its inputs */
+textarea.lw-enum-description { min-height: 56px; width: 100%; box-sizing: border-box; font: inherit; color: var(--lw-fg); background: var(--lw-bg); border: 1px solid var(--lw-border); border-radius: 6px; padding: 4px 6px; resize: vertical; }

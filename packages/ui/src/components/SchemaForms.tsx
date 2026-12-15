@@ -239,6 +239,10 @@ export const SchemaForms: React.FC<SchemaFormsProps> = ({ admin, theme, schema, 
 	const e = explorerMessagesOf(locale)
 	// the tab of the form of an entity: its properties, relations, indexes or constraints
 	const [entityTab, setEntityTab] = useState<EntityTab>('properties')
+	// an enum: Config (its YAML, its description too) and List (its description and its values), Config first, as a view
+	const [enumTab, setEnumTab] = useState<'config' | 'list'>('config')
+	const [enumText, setEnumText] = useState<string>()
+	const [enumError, setEnumError] = useState<string>()
 	const [doc, setDoc] = useState<Json>()
 	const [selected, setSelected] = useState<{ section: Section, name?: string, view?: string } | undefined>(
 		focus && focus.section !== 'application' && focus.section !== 'variables' && focus.section !== 'about'
@@ -504,6 +508,52 @@ export const SchemaForms: React.FC<SchemaFormsProps> = ({ admin, theme, schema, 
 		)
 	}
 
+	// the YAML of an enum follows the draft while it isn't being written there (reading, another tab, a cancel)
+	useEffect(() => { if (selected?.section === 'enums' && (!editable || enumTab !== 'config')) { setEnumText(undefined); setEnumError(undefined) } }, [selected?.section, selected?.name, editable, enumTab, draft])
+	const changeEnumText = (value: string) => {
+		setEnumText(value)
+		let parsed: any
+		try { parsed = fromYaml(value) } catch (x: any) { setEnumError(x?.message ?? String(x)); return }
+		if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) { setEnumError(m.viewConfigObject); return }
+		// its name is changed with Rename
+		if (selected?.name !== undefined && parsed.name !== selected.name) { setEnumError(format(m.viewConfigName, { name: selected.name })); return }
+		setEnumError(undefined)
+		setDraft(parsed)
+	}
+	const enumForm = (isNew: boolean) => {
+		const values: Json[] = Array.isArray(draft?.values) ? draft.values : []
+		const description = typeof draft?.description === 'string' ? draft.description : ''
+		return (
+			<>
+				{isNew && text('name')}
+				<div className="lw-toolbar lw-entity-tabs" role="tablist" aria-label={draft?.name ?? ''}>
+					<button type="button" role="tab" aria-selected={enumTab === 'config'} className={enumTab === 'config' ? 'lw-active' : ''} onClick={() => setEnumTab('config')}><Icons.config size={14} />{m.viewConfig}</button>
+					<button type="button" role="tab" aria-selected={enumTab === 'list'} className={enumTab === 'list' ? 'lw-active' : ''} onClick={() => setEnumTab('list')}><Icons.list size={14} />{m.viewList} ({values.length})</button>
+				</div>
+				{enumTab === 'config' && (
+					<div className="lw-view-config">
+						{enumError && <div className="lw-notice" role="alert">{enumError}</div>}
+						<CodeEditor key={editable ? 'editing' : 'reading'} value={enumText ?? toYaml(draft ?? {})} onChange={changeEnumText} language="yaml" locale={locale} readOnly={!editable}
+							height="fill" theme={theme} ariaLabel={`${m.viewConfig} ${draft?.name ?? ''}`} />
+					</div>
+				)}
+				{enumTab === 'list' && (
+					<>
+						{editable
+							? (
+								<label className="lw-form-field lw-form-wide">
+									<span>description</span>
+									<textarea aria-label="description" className="lw-enum-description" rows={3} value={description} onChange={x => setDraft({ ...draft, description: x.target.value || undefined })} />
+								</label>
+								)
+							: description.trim() && <p className="lw-description lw-enum-description" aria-label="description">{description}</p>}
+						{rows('values', [{ key: 'name' }, { key: 'value' }, { key: 'description' }], undefined, false)}
+					</>
+				)}
+			</>
+		)
+	}
+
 	const form = () => {
 		if (!selected || !draft) return <p className="lw-type">{m.nothingSelected}</p>
 		const isNew = selected.name === undefined
@@ -572,7 +622,7 @@ export const SchemaForms: React.FC<SchemaFormsProps> = ({ admin, theme, schema, 
 				</>
 			)
 		case 'enums':
-			return <>{isNew && text('name')}{rows('values', [{ key: 'name' }, { key: 'value' }])}</>
+			return enumForm(isNew)
 		case 'sources':
 			return (
 				<>

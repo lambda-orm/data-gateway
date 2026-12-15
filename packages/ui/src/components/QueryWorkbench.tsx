@@ -19,7 +19,7 @@ import { LocalStorageHistory } from '../infrastructure/localStorageHistory'
 import { BrowserFileSinks } from '../infrastructure/browserFileSinks'
 import { ExecutionHistory } from './ExecutionHistory'
 import { setSchemaTypings } from '../infrastructure/monaco/monacoSetup'
-import { CodeEditor } from './CodeEditor'
+import { CodeEditor, EditorHistory } from './CodeEditor'
 import { OptionsForm, optionsSummary } from './OptionsForm'
 import { useFillHeight } from './useFillHeight'
 import { queryTokens } from '../domain/queryTokens'
@@ -59,8 +59,12 @@ export interface QueryWorkbenchProps {
 	initial?: Partial<SavedQueryContent>
 	/** Every change of the content or the schema (to save it, to know it changed) */
 	onContentChange?: (content: SavedQueryContent & { schema?: string }) => void
-	/** Buttons of the application next to the mode (Save) */
+	/** Buttons of the application at the start of the bar (Save, Save as, Undo, Redo) */
 	toolbar?: React.ReactNode
+	/** Buttons of the application after its own (the wizard) */
+	tools?: React.ReactNode
+	/** set to the undo and the redo of the editor shown (the query or the script) */
+	editorHistory?: React.MutableRefObject<EditorHistory | undefined>
 	/** Who the credential is, next to the mode (default true; false when the application shows it) */
 	showWho?: boolean
 	/** Language of the labels and messages (default English); the names of the actions stay the API's */
@@ -250,6 +254,7 @@ export const QueryWorkbench: React.FC<QueryWorkbenchProps> = props => {
 	return (
 		<div ref={root} className={`lw-workbench lw-query-layout lw-${theme}`} style={{ height: fillHeight ?? '75vh' }}>
 			<div className="lw-header">
+				{props.toolbar}
 				{fixedSchema === undefined && <SchemaSelector schemas={s.schemas} value={s.schema} onChange={schema => controller.selectSchema(schema)} locale={locale} />}
 				<div className="lw-modes" role="radiogroup" aria-label="mode" title={m.mode}>
 					<button role="radio" aria-checked={s.mode === 'query'} className={s.mode === 'query' ? 'lw-active' : ''} onClick={() => controller.update({ mode: 'query' })}>{m.query}</button>
@@ -270,7 +275,7 @@ export const QueryWorkbench: React.FC<QueryWorkbenchProps> = props => {
 					)}
 					{copied && <span className="lw-type" role="status">{m.copiedQuery}</span>}
 				</span>
-				{props.toolbar}
+				{props.tools}
 				{s.whoami && props.showWho !== false && <span className="lw-who">{s.whoami.name} · {s.whoami.permissions.join(', ')}{s.whoami.view ? ` · view ${s.whoami.view}` : ''}</span>}
 			</div>
 			{s.notice && <div className="lw-notice" role="alert">{localize(s.notice, m)}</div>}
@@ -278,8 +283,8 @@ export const QueryWorkbench: React.FC<QueryWorkbenchProps> = props => {
 			<div className="lw-query-editor">
 				{s.mode === 'query'
 					? <CodeEditor ariaLabel="query" language="typescript" theme={theme} value={s.query} markers={s.markers} lambda completion={suggest} triggerCharacters={['.']}
-						decorations={queryDecorations} onChange={query => { controller.update({ query }); controller.scheduleValidation() }} onRun={() => run(main)} height="100%" />
-					: <CodeEditor ariaLabel="script" language="javascript" theme={theme} value={s.script} lambda completion={suggest} triggerCharacters={['.']} onChange={script => controller.update({ script })} onRun={() => run(main)} height="100%" />}
+						decorations={queryDecorations} onChange={query => { controller.update({ query }); controller.scheduleValidation() }} onRun={() => run(main)} height="100%" history={props.editorHistory} />
+					: <CodeEditor ariaLabel="script" language="javascript" theme={theme} value={s.script} lambda completion={suggest} triggerCharacters={['.']} onChange={script => controller.update({ script })} onRun={() => run(main)} height="100%" history={props.editorHistory} />}
 			</div>
 			<section className={dock.folded ? 'lw-query-dock lw-folded' : 'lw-query-dock'} style={dock.folded ? undefined : { height: dock.height }} aria-label={`${m.data}, ${m.options}, ${m.executeTab}`}>
 				{!dock.folded && (
