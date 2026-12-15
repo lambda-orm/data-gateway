@@ -266,6 +266,18 @@ describe('Workspace', () => {
 		await waitFor(async () => expect((await store.all()).find(i => i.name === 'Productos')).toMatchObject({ query: 'Products.page(1, 2)' }))
 		await waitFor(() => expect(screen.getByRole('tab', { selected: true }).textContent).not.toContain('•'))
 
+		// Save, Save as, Undo and Redo: icons with their tooltips, the first of its bar
+		const header = panel().querySelector('.lw-header')!
+		expect([...header.querySelectorAll('button')].slice(0, 4).map(b => b.getAttribute('aria-label'))).toEqual(['Guardar', 'Guardar como…', 'Deshacer', 'Rehacer'])
+		expect(within(panel()).getByRole('button', { name: 'Deshacer' }).getAttribute('title')).toBe('Deshacer (Ctrl+Z)')
+		fireEvent.change(within(panel()).getByRole('textbox', { name: 'query' }), { target: { value: 'Products.page(1, 3)' } })
+		fireEvent.click(within(panel()).getByRole('button', { name: 'Deshacer' }))
+		await waitFor(() => expect((within(panel()).getByRole('textbox', { name: 'query' }) as HTMLTextAreaElement).value).toBe('Products.page(1, 2)'))
+		fireEvent.click(within(panel()).getByRole('button', { name: 'Rehacer' }))
+		await waitFor(() => expect((within(panel()).getByRole('textbox', { name: 'query' }) as HTMLTextAreaElement).value).toBe('Products.page(1, 3)'))
+		fireEvent.click(within(panel()).getByRole('button', { name: 'Deshacer' }))
+		await waitFor(() => expect(screen.getByRole('tab', { selected: true }).textContent).not.toContain('•'))
+
 		// the same name again in the folder is refused
 		fireEvent.click(within(panel()).getByRole('button', { name: 'Guardar como…' }))
 		fireEvent.change(within(await screen.findByRole('dialog')).getByRole('textbox', { name: 'name' }), { target: { value: 'productos' } })
@@ -321,6 +333,39 @@ describe('Workspace', () => {
 })
 
 describe('saved diagrams', () => {
+	test('Save as: another diagram with what it shows; the tab is of it, the first stays as it was saved', async () => {
+		const store = new MemoryWorkspaceStore([], true)
+		const { container } = render(<Workspace api={new DomainApi()} store={store} history={false} locale="es" />)
+		await waitFor(() => expect(row('northwind/v1')).toBeTruthy())
+		openProjects()
+		add('workbench', 'Nuevo diagrama')
+		const dialog = await screen.findByRole('dialog')
+		fireEvent.change(within(dialog).getByRole('textbox', { name: 'name' }), { target: { value: 'Ventas' } })
+		await waitFor(() => expect(within(dialog).getByRole('checkbox', { name: 'Orders' })).toBeTruthy())
+		fireEvent.click(within(dialog).getByRole('checkbox', { name: 'Orders' }))
+		fireEvent.click(within(dialog).getByRole('button', { name: 'Agregar sus vecinas' }))
+		fireEvent.click(within(dialog).getByRole('button', { name: 'Crear' }))
+		await waitFor(() => expect(container.querySelectorAll('[role=tabpanel]:not([hidden]) [data-entity]')).toHaveLength(2), { timeout: 20000 })
+		const visible = () => within(screen.getAllByRole('tabpanel').find(p => !p.hidden)!)
+		// Save, Save as, Undo and Redo: icons, the first of its bar
+		const header = screen.getAllByRole('tabpanel').find(p => !p.hidden)!.querySelector('.lw-header')!
+		expect([...header.querySelectorAll('button')].slice(0, 4).map(b => b.getAttribute('aria-label'))).toEqual(['Guardar', 'Guardar como…', 'Deshacer', 'Rehacer'])
+		expect(visible().getByRole('button', { name: 'Deshacer' }).hasAttribute('disabled')).toBe(true)
+		fireEvent.click(visible().getByRole('button', { name: 'quitar del diagrama Customers' }))
+		await waitFor(() => expect(container.querySelectorAll('[role=tabpanel]:not([hidden]) [data-entity]')).toHaveLength(1))
+		fireEvent.click(visible().getByRole('button', { name: 'Guardar como…' }))
+		fireEvent.change(within(await screen.findByRole('dialog')).getByRole('textbox', { name: 'name' }), { target: { value: 'Pedidos' } })
+		fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Guardar' }))
+		await waitFor(() => expect(screen.getByRole('tab', { selected: true }).textContent).toContain('Pedidos'))
+		expect((await store.all()).find(i => i.name === 'Pedidos')).toMatchObject({ kind: 'diagram', entities: ['Orders'] })
+		expect((await store.all()).find(i => i.name === 'Ventas')).toMatchObject({ entities: ['Customers', 'Orders'] })
+		expect(screen.getByRole('tab', { selected: true }).textContent).not.toContain('•')
+		// its history goes on: Undo, the box of before (a change of Pedidos)
+		fireEvent.click(visible().getByRole('button', { name: 'Deshacer' }))
+		await waitFor(() => expect(container.querySelectorAll('[role=tabpanel]:not([hidden]) [data-entity]')).toHaveLength(2))
+		await waitFor(() => expect(screen.getByRole('tab', { selected: true }).textContent).toContain('•'))
+	}, 30000)
+
 	test('created from the explorer with the chosen entities; a box moved by hand is saved with its place', async () => {
 		const store = new MemoryWorkspaceStore([], true)
 		const { container } = render(<Workspace api={new DomainApi()} store={store} history={false} locale="es" />)
@@ -378,6 +423,13 @@ describe('saved diagrams', () => {
 		fireEvent.click(visible().getByRole('button', { name: 'quitar del diagrama Customers' }))
 		await waitFor(() => expect(container.querySelectorAll('[role=tabpanel]:not([hidden]) [data-entity]')).toHaveLength(1))
 		expect(container.querySelectorAll('[role=tabpanel]:not([hidden]) [data-edge]')).toHaveLength(0)
+		// Undo: the box again, with its line; Redo: out again
+		expect(visible().getByRole('button', { name: 'Rehacer' }).hasAttribute('disabled')).toBe(true)
+		fireEvent.click(visible().getByRole('button', { name: 'Deshacer' }))
+		await waitFor(() => expect(container.querySelectorAll('[role=tabpanel]:not([hidden]) [data-entity]')).toHaveLength(2))
+		fireEvent.click(visible().getByRole('button', { name: 'Rehacer' }))
+		await waitFor(() => expect(container.querySelectorAll('[role=tabpanel]:not([hidden]) [data-entity]')).toHaveLength(1))
+		expect(visible().getByRole('button', { name: 'Rehacer' }).hasAttribute('disabled')).toBe(true)
 		expect(visible().queryByRole('button', { name: 'quitar del diagrama Orders' })).toBeNull()
 		fireEvent.click(visible().getByRole('button', { name: 'Guardar' }))
 		await waitFor(async () => expect((await store.all()).find(i => i.name === 'Ventas')).toMatchObject({ entities: ['Orders'], bends: undefined }))
