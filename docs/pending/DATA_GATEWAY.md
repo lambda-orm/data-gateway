@@ -46,7 +46,7 @@ the Node gateway does and this one doesn't yet, by priority.
 
 ## Runtime
 
-- `state`: only the sessions are in it (`Sessions`, `SessionConnections`); the UI state, the history,
+- `state`: only the sessions are in it (`Sessions`, `SessionConnections`); the history,
   the roles and the approvals are still in memory, and `state.mapping` / `state.refresh` are not read. `cluster` /
   valkey: not done (the replicas share the sessions through the database of the state).
 - `queue` (`execute-queued`), `outbox`, `approvals`, `cache`: 501 or ignored with a warning. ~~`files`~~: done

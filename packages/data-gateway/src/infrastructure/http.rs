@@ -916,8 +916,14 @@ async fn admin(t: &Arc<HttpTransport>, req: &Req, who: &Principal, rest: &str) -
         ),
         (Method::GET, ["expressions"]) => answer(admin.expression_language(who), false),
         (Method::POST, ["expressions", "check"]) => answer(body().and_then(|b| admin.check_expression(who, &b)), false),
-        (Method::GET, ["session"]) => json_response(200, &admin.session(who), false),
-        (Method::PUT, ["session"]) => answer(body().and_then(|b| admin.save_session(who, &b)), false),
+        (Method::GET, ["session"]) => answer(admin.session(who).await, false),
+        (Method::PUT, ["session"]) => answer(
+            match body() {
+                Ok(b) => admin.save_session(who, &b).await,
+                Err(e) => Err(e),
+            },
+            false,
+        ),
         (Method::GET, ["workbench"]) => {
             let schema = req.query.get("schema").map(|s| schema_param(s));
             match admin.workbench(who, schema.as_deref()) {

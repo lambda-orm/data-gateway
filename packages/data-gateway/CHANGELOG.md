@@ -6,6 +6,10 @@ All notable changes to this project will be documented in this file.
 
 ### Unreleased
 
+- **The state of the IDE survives a restart**: `GET|PUT /admin/session` (the tabs of each credential, with their
+  drafts) keeps it in the state of the gateway (`dg_ui_states`, created by the push of the start), where the sessions
+  are: SQLite in the volume, or `state.source` shared by every replica. Without a state (sessions in memory), in
+  memory as before.
 - **The projects of the application** in the administration, as the explorer of the IDE uses them:
   `GET|POST /admin/workspaces/{schema}/projects` (a new one in its file and in `application.projects`),
   `GET|PUT …/projects/{name}` and `GET|PUT …/project-file?file=` (the file of a project, with `If-Match`: 412 when it
