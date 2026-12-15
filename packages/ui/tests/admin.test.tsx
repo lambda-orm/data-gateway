@@ -674,7 +674,7 @@ describe('commands that change the schema', () => {
 })
 
 describe('the schema as forms', () => {
-	const FORMS_SCHEMA = 'domain:\n  entities:\n    - name: Products\n      primaryKey: [id]\n      properties:\n        - { name: id, type: integer }\n  enums:\n    - name: States\n      values: [{ name: on, value: 1 }]\ninfrastructure:\n  sources:\n    - { name: main, dialect: PostgreSQL }\n  stages:\n    - name: default\n      sources: [{ name: main }]\n'
+	const FORMS_SCHEMA = 'domain:\n  entities:\n    - name: Products\n      primaryKey: [id]\n      properties:\n        - { name: id, type: integer }\n  enums:\n    - name: States\n      description: Of a product\n      values: [{ name: on, value: 1, description: For sale }]\ninfrastructure:\n  sources:\n    - { name: main, dialect: PostgreSQL }\n  stages:\n    - name: default\n      sources: [{ name: main }]\n'
 	class FormsApi extends FakeApi {
 		async domain () { return { entities: [{ name: 'Products', primaryKey: ['id'], properties: [{ name: 'id', type: 'integer' }], relations: [] }], enums: [{ name: 'States', values: [] }] } as any }
 	}
@@ -1011,6 +1011,31 @@ describe('the schema as forms', () => {
 		fireEvent.change(screen.getByLabelText('extends'), { target: { value: 'postal, geo' } })
 		fireEvent.click(screen.getByRole('button', { name: 'Save' }))
 		await waitFor(() => expect(admin.patches[0]).toEqual({ op: 'add', at: ['infrastructure', 'mappings'], value: { name: 'crm', extends: ['postal', 'geo'] } }))
+	})
+
+	test('an enum: Config (its YAML, with its description) and List (its description, then its values), and its buttons', async () => {
+		const admin = new FakeAdmin()
+		await openForms(admin)
+		unfold(row('domain'))
+		fireEvent.click(await rowSoon('Enums'))
+		fireEvent.click(await rowSoon('States'))
+		await waitFor(() => expect(screen.getAllByRole('tab').map(t => t.textContent).filter(t => ['Config', 'List (1)'].includes(t ?? ''))).toEqual(['Config', 'List (1)']))
+		for (const name of ['Help', 'Rename', 'Remove', 'Edit']) expect(screen.getByRole('button', { name })).toBeTruthy()
+		const config = screen.getByLabelText('Config States') as HTMLTextAreaElement
+		expect(config.value).toContain('description: Of a product')
+		expect(config.value).toContain('For sale')
+		fireEvent.click(screen.getByRole('tab', { name: /^List \(/ }))
+		const description = await screen.findByLabelText('description')
+		expect(description.textContent).toBe('Of a product')
+		const values = screen.getByRole('table', { name: 'values' })
+		// the description before the list
+		expect(description.compareDocumentPosition(values) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+		expect(within(values).getAllByRole('columnheader').map(h => h.textContent)).toEqual(['name', 'value', 'description'])
+		fireEvent.click(screen.getByRole('button', { name: 'Edit' }))
+		fireEvent.change(screen.getByLabelText('description'), { target: { value: 'The states of a product' } })
+		fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+		await waitFor(() => expect(admin.patches).toHaveLength(1))
+		expect(admin.patches[0]).toMatchObject({ op: 'set', at: ['domain', 'enums', 'States'], value: { name: 'States', description: 'The states of a product', values: [{ name: 'on', value: 1, description: 'For sale' }] } })
 	})
 
 	test('a new source, a rename, and a remove that first says who uses the element', async () => {
