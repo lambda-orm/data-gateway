@@ -4,6 +4,7 @@ import { addToHistory, dataFromParameters, EditorMarker, HistoryEntry, markerFro
 import { MetadataNode, PlanNode, QueryPlanValue } from '../domain/queryPlan'
 import { FileSplit, PartFill, partFileName, partsFileName, saveBaseName, SaveOptions, splitLines } from '../domain/resultFiles'
 import { FileFolder, FileSink, FileSinkPort, HistoryPort, Options, QueryApiPort, SchemaInfo } from './ports'
+import { applyTraceEvent, TraceEvent, TraceSpan, traceOf } from '../domain/trace'
 
 export type Mode = 'query' | 'script'
 
@@ -33,6 +34,14 @@ export interface WorkbenchState {
 	notice?: string
 	/** a read in streaming is running: stop() ends it */
 	streaming?: boolean
+	/** run (execute of a query) asks for its trace too (options.trace, docs/TRACE.md) */
+	trace?: boolean
+	/** the trace of the last run with trace: its spans, live while it runs */
+	traceSpans?: TraceSpan[]
+	/** the last run asked for its trace and the gateway gave none (an older one) */
+	traceMissing?: boolean
+	/** when the last run with trace started (the clock of the controller, Date.now() by default) */
+	traceStartedAt?: number
 }
 
 /** the most rows a read in streaming keeps in the browser: past them it stops and says so */
@@ -88,6 +97,16 @@ export class WorkbenchController {
 		this.set(patch)
 	}
 
+	/** run asks for the trace of the query too, or no longer */
+	public setTrace (trace: boolean): void {
+		this.set({ trace })
+	}
+
+	/** whether this run of the query asks for its trace */
+	private tracing (): boolean {
+		return this.state.trace === true && this.state.mode === 'query'
+	}
+
 	/** The schemas that can be chosen (ready ones) */
 	public async loadSchemas (): Promise<void> {
 		try {
@@ -100,7 +119,7 @@ export class WorkbenchController {
 
 	/** Who the credential is on the schema, its typings and its history */
 	public async selectSchema (schema: string): Promise<void> {
-		this.set({ schema, whoami: undefined, typings: undefined, result: undefined, executions: {}, inspection: undefined, markers: [], history: this.history?.load(schema) ?? [], notice: undefined })
+		this.set({ schema, whoami: undefined, typings: undefined, result: undefined, executions: {}, inspection: undefined, traceSpans: undefined, traceMissing: undefined, markers: [], history: this.history?.load(schema) ?? [], notice: undefined })
 		try {
 			const [whoami, typings] = await Promise.all([this.api.whoami(schema), this.api.typings(schema).catch(() => undefined)])
 			if (this.state.schema === schema) this.set({ whoami, typings })
@@ -131,8 +150,9 @@ export class WorkbenchController {
 		const started = this.clock()
 		const executed = operation === 'execute' || operation === 'executeScript' || operation === 'executeQueued'
 		// the previous result of the mode goes before the new one comes: never two large results in memory at once
+		const traced = operation === 'execute' && this.tracing()
 		this.set(executed
-			? { running: operation, result: undefined, executions: { ...this.state.executions, [s.mode]: undefined } }
+			? { running: operation, result: undefined, executions: { ...this.state.executions, [s.mode]: undefined }, ...(traced ? { traceSpans: [], traceMissing: undefined, traceStartedAt: started } : {}) }
 			: { running: operation })
 		let result: QueryResult
 		// a query read in streaming (gateway ≥ 8.2): its rows shown as they come, never the whole JSON at once
@@ -142,7 +162,7 @@ export class WorkbenchController {
 			} catch (error) {
 				result = failure(operation, errorOf(error), this.clock() - started)
 			}
-			this.set({ running: undefined, streaming: undefined, result, executions: { ...this.state.executions, [s.mode]: result } })
+			this.set({ running: undefined, streaming: undefined, result, executions: { ...this.state.executions, [s.mode]: result }, ...this.traceEnd(traced) })
 			this.remember(s, result)
 			this.onResult?.(result)
 			return result
@@ -153,7 +173,7 @@ export class WorkbenchController {
 		} catch (error) {
 			result = failure(operation, errorOf(error), this.clock() - started)
 		}
-		this.set(executed ? { running: undefined, result, executions: { ...this.state.executions, [s.mode]: result } } : { running: undefined, result, inspection: result })
+		this.set(executed ? { running: undefined, result, executions: { ...this.state.executions, [s.mode]: result }, ...this.traceEnd(traced) } : { running: undefined, result, inspection: result })
 		if (executed) this.remember(s, result)
 		this.onResult?.(result)
 		return result
@@ -322,6 +342,11 @@ export class WorkbenchController {
 		return result
 	}
 
+	/** at the end of a run that asked for its trace: says so when the gateway gave none */
+	private traceEnd (traced: boolean): Partial<WorkbenchState> {
+		return traced && (this.state.traceSpans ?? []).length === 0 ? { traceMissing: true } : {}
+	}
+
 	/** Stops the read in streaming that is running: its rows so far stay as its result */
 	public stop (): void {
 		this.streamStop?.('stopped')
@@ -334,10 +359,24 @@ export class WorkbenchController {
 	private async stream (started: number): Promise<QueryResult> {
 		const s = this.state
 		const schema = s.schema!
-		const options = parseObject(s.options, 'options')
+		const traced = this.tracing()
+		const options = { ...parseObject(s.options, 'options'), ...(traced ? { trace: true } : {}) }
 		const data = parseObject(s.data, 'data')
 		const hasOptions = Object.keys(options).length > 0
 		const rows: unknown[] = []
+		// the events of the trace, live: shown with the rows (every STREAM_REFRESH_MS) and at the end
+		let spans: TraceSpan[] = []
+		let traceShown = 0
+		const onTrace = traced
+			? (event: TraceEvent) => {
+				spans = applyTraceEvent(spans, event)
+				const now = this.clock()
+				if (now - traceShown >= STREAM_REFRESH_MS || (event.event === 'end' && event.id === spans[0]?.id)) {
+					traceShown = now
+					this.set({ traceSpans: spans })
+				}
+			}
+			: undefined
 		let bytes = 0
 		let stopped: 'stopped' | 'cut' | undefined
 		let shown = 0
@@ -368,18 +407,32 @@ export class WorkbenchController {
 					const result = partial(true)
 					this.set({ result, executions: { ...this.state.executions, query: result } })
 				}
-			}, controller.signal)
+			}, controller.signal, false, onTrace)
 			// an older gateway: the whole result, as execute
-			if (outcome.value !== undefined) return measure('execute', outcome.value, this.clock() - started)
+			if (outcome.value !== undefined) return measure('execute', traced ? this.untraced(outcome.value) : outcome.value, this.clock() - started)
 			bytes = outcome.bytes
 			return partial(false)
 		} catch (error: any) {
 			if (stopped) return partial(false)
-			if (error?.name === 'StreamNotSupportedError') return measure('execute', await this.call('execute'), this.clock() - started)
+			if (error?.name === 'StreamNotSupportedError') {
+				// a write (or a query across sources): executed whole, its trace with it
+				this.set({ traceSpans: [] })
+				return measure('execute', await this.call('execute'), this.clock() - started)
+			}
 			throw error
 		} finally {
 			this.streamStop = undefined
+			if (traced && spans.length > 0) this.set({ traceSpans: spans })
 		}
+	}
+
+	/** the result of an execute with trace ({ result, trace }): its trace to the state, its result; as it is otherwise */
+	private untraced (value: unknown): unknown {
+		const answer = value as { result?: unknown, trace?: unknown } | undefined
+		const spans = answer && typeof answer === 'object' && !Array.isArray(answer) && 'result' in answer ? traceOf(answer.trace) : undefined
+		if (!spans) return value
+		this.set({ traceSpans: spans })
+		return answer!.result
 	}
 
 	/** The last execution of the current mode, if there is one */
@@ -396,7 +449,17 @@ export class WorkbenchController {
 		const query = s.query
 		switch (operation) {
 		case 'plan': return this.plan(schema, query, hasOptions ? options : undefined)
-		case 'execute': return this.api.execute(schema, query, parseObject(s.data, 'data'), hasOptions ? options : undefined)
+		case 'execute': {
+			if (!this.tracing()) return this.api.execute(schema, query, parseObject(s.data, 'data'), hasOptions ? options : undefined)
+			// with its trace: { result, trace }; a failure has it in its details
+			return this.api.execute(schema, query, parseObject(s.data, 'data'), { ...options, trace: true }).then(
+				value => this.untraced(value),
+				error => {
+					const spans = traceOf(error?.details?.trace)
+					if (spans) this.set({ traceSpans: spans })
+					throw error
+				})
+		}
 		case 'executeQueued': {
 			if (!s.topic.trim()) return Promise.reject(Object.assign(new Error('a topic is required'), { name: 'QueueError' }))
 			const chunk = s.chunk.trim() ? Number(s.chunk) : undefined
@@ -488,7 +551,7 @@ export class WorkbenchController {
 	 */
 	public clearResults (): void {
 		if (this.state.running) return
-		this.set({ result: undefined, inspection: undefined, executions: {} })
+		this.set({ result: undefined, inspection: undefined, executions: {}, traceSpans: undefined, traceMissing: undefined })
 	}
 
 	/** Whether it keeps a result to let go of */

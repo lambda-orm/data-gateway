@@ -1,3 +1,4 @@
+import type { TraceEvent } from '../domain/trace'
 import { WhoAmI } from '../domain/operations'
 import { DomainInfo } from '../domain/diagram'
 import { SavedItem } from '../domain/savedItems'
@@ -43,9 +44,10 @@ export interface QueryApiPort {
 	 * A read in streaming (gateway ≥ 8.2, POST /execute with Accept: application/x-ndjson): its rows to onRows as they
 	 * come, with the bytes they took; signal stops it. A gateway that answers it whole (older) gives it in value. When
 	 * onRows gives a promise, the next batch is read after it (what writes them to a file holds the read). lines: the
-	 * rows as the JSON text of their line, not parsed (to write them as they came)
+	 * rows as the JSON text of their line, not parsed (to write them as they came). onTrace: the events of its trace as
+	 * they come (options.trace, gateway ≥ 9.15; docs/TRACE.md), never among the rows
 	 */
-	stream? (schema: string, query: string, data: unknown, options: Options | undefined, onRows: (rows: unknown[], bytes: number) => unknown, signal?: AbortSignal, lines?: boolean): Promise<StreamOutcome>
+	stream? (schema: string, query: string, data: unknown, options: Options | undefined, onRows: (rows: unknown[], bytes: number) => unknown, signal?: AbortSignal, lines?: boolean, onTrace?: (event: TraceEvent) => void): Promise<StreamOutcome>
 	executeQueued (schema: string, request: { topic: string, query: string, data?: unknown, chunk?: number, options?: Options }): Promise<unknown>
 	executeScript (schema: string, script: string, data?: unknown, options?: Options): Promise<unknown>
 	/** the queries of the projects (GET /{schema}/queries): with their signature and the entity of their rows */

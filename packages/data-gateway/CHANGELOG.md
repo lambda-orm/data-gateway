@@ -4,6 +4,14 @@ All notable changes to this project will be documented in this file.
 
 ## Versions
 
+### 9.15.0 (2026-12-16)
+
+- **The trace of an execution** (`options.trace`, docs/TRACE.md, λORM 0.1.11): `execute` also gives what λORM did for
+  it, as a tree of spans with their times (the expression, its compilation, the connections, each sentence with its
+  includes, the transactions, the cursor of a read in streaming): as JSON `{ result, trace }` (a failure, in
+  `details.trace`), in streaming the lines `{"@trace": event}` among the rows as they happen, by WebSocket the
+  notifications `query.trace`. Without `options.trace` nothing changes.
+
 ### 9.14.0 (2026-12-15)
 
 - **The users and the roles from the administration** (docs/DATA_GATEWAY_AUTHORIZATION.md §8), as the IDE manages

@@ -123,6 +123,8 @@ pub struct Batch {
     pub rows: usize,
     /// a row per line, each line ended by \n (the JSON of a row never has a raw \n)
     pub lines: Vec<u8>,
+    /// not rows: an event of the trace (`options.trace`), its line `{"@trace":{…}}`
+    pub trace: Option<Value>,
 }
 
 impl Batch {
@@ -136,11 +138,24 @@ impl Batch {
             Ok::<_, serde_json::Error>(Batch {
                 rows: rows.len(),
                 lines,
+                trace: None,
             })
         })
         .await
         .map_err(|e| GatewayError::internal(format!("a batch could not be serialized: {e}")))?
         .map_err(|e| GatewayError::internal(format!("a batch could not be serialized: {e}")))
+    }
+
+    /// An event of the trace of a read in streaming (`options.trace`): a line `{"@trace":{…}}`
+    fn trace(event: &lambdaorm::trace::TraceEvent) -> Batch {
+        let event = serde_json::to_value(event).unwrap_or(Value::Null);
+        let mut lines = json!({ "@trace": event }).to_string().into_bytes();
+        lines.push(b'\n');
+        Batch {
+            rows: 0,
+            lines,
+            trace: Some(event),
+        }
     }
 
     /// The rows as a JSON array: `[row,row…]`
@@ -156,6 +171,32 @@ impl Batch {
         }
         out.push(']');
         out
+    }
+}
+
+/// An execute with `options.trace`: `{ result, trace }`, the spans of what λORM did (docs/TRACE.md); when it fails, its
+/// error with the trace in its details
+async fn execute_traced(r: &Resolved, query: &str, data: h3lp::Value) -> GatewayResult<h3lp::Value> {
+    let (result, spans) = Box::pin(r.orm.execute_traced(query, data, &r.options, None)).await;
+    let trace = serde_json::to_value(&spans).unwrap_or(Value::Null);
+    match result {
+        Ok(value) => {
+            let mut answer = h3lp::Map::new();
+            answer.insert("result".into(), value);
+            answer.insert("trace".into(), to_h3(Some(&trace))?);
+            Ok(h3lp::Value::object(answer))
+        }
+        Err(error) => {
+            let mut error: GatewayError = error.into();
+            match &mut error.details {
+                Some(Value::Object(details)) => {
+                    details.insert("trace".into(), trace);
+                }
+                Some(_) => {}
+                None => error.details = Some(json!({ "trace": trace })),
+            }
+            Err(error)
+        }
     }
 }
 
@@ -468,6 +509,9 @@ impl ServedSchema {
             },
         )?;
         let data = to_h3(body.get("data"))?;
+        if r.options.trace == Some(true) {
+            return self.timed(execute_traced(&r, query, data)).await;
+        }
         self.timed(async { Ok(Box::pin(r.orm.execute(query, data, &r.options)).await?) })
             .await
     }
@@ -502,6 +546,8 @@ impl ServedSchema {
             },
         };
         let (sender, receiver) = mpsc::channel::<GatewayResult<Batch>>(1);
+        // only with options.trace: without it, nothing more than before
+        let trace_sender = (r.options.trace == Some(true)).then(|| sender.clone());
         // each batch is serialized in a task of its own while λORM reads the next one: STREAM_AHEAD batches in flight
         // at most, sent in their order
         let (pending, mut serialized) = mpsc::channel::<tokio::task::JoinHandle<GatewayResult<Batch>>>(STREAM_AHEAD);
@@ -516,34 +562,69 @@ impl ServedSchema {
                 }
             }
         });
+        // options.trace: its events go as lines of their own, as they happen (docs/TRACE.md)
+        let tracer = trace_sender.map(|sender| {
+            let (events, mut received) = mpsc::unbounded_channel::<lambdaorm::trace::TraceEvent>();
+            tokio::spawn(async move {
+                while let Some(event) = received.recv().await {
+                    if sender.send(Ok(Batch::trace(&event))).await.is_err() {
+                        return;
+                    }
+                }
+            });
+            lambdaorm::trace::Tracer::with_sink(events)
+        });
         let Resolved { orm, options, .. } = r;
         tokio::spawn(async move {
-            let mut stream = match Box::pin(orm.execute_stream(&query, data, &options, batch)).await {
-                Ok(stream) => stream,
-                Err(error) => {
-                    let mut error: GatewayError = error.into();
-                    if error.message.contains("across sources") {
-                        error.status = 422;
-                        error.name = "StreamNotSupportedError".into();
-                    }
-                    let _ = pending.send(tokio::spawn(async move { Err(error) })).await;
-                    return;
-                }
-            };
-            while let Some(rows) = stream.next().await {
-                let (task, failed) = match rows {
-                    Ok(rows) => (tokio::spawn(Batch::of(rows)), false),
+            let read = async {
+                let mut stream = match Box::pin(orm.execute_stream(&query, data, &options, batch)).await {
+                    Ok(stream) => stream,
                     Err(error) => {
-                        let error: GatewayError = error.into();
-                        (tokio::spawn(async move { Err(error) }), true)
+                        let mut error: GatewayError = error.into();
+                        if error.message.contains("across sources") {
+                            error.status = 422;
+                            error.name = "StreamNotSupportedError".into();
+                        }
+                        let message = error.message.clone();
+                        let _ = pending.send(tokio::spawn(async move { Err(error) })).await;
+                        return Err(message);
                     }
                 };
-                if pending.send(task).await.is_err() {
-                    let _ = stream.close().await;
-                    return;
+                let mut total = 0usize;
+                while let Some(rows) = stream.next().await {
+                    let (task, failed) = match rows {
+                        Ok(rows) => {
+                            total += rows.len();
+                            (tokio::spawn(Batch::of(rows)), None)
+                        }
+                        Err(error) => {
+                            let error: GatewayError = error.into();
+                            let message = error.message.clone();
+                            (tokio::spawn(async move { Err(error) }), Some(message))
+                        }
+                    };
+                    if pending.send(task).await.is_err() {
+                        let _ = stream.close().await;
+                        return Ok(total);
+                    }
+                    if let Some(message) = failed {
+                        return Err(message);
+                    }
                 }
-                if failed {
-                    return;
+                Ok(total)
+            };
+            match tracer {
+                Some(tracer) => {
+                    let root = lambdaorm::trace::span(
+                        "execute",
+                        || vec![("expression", query.clone().into()), ("stream", true.into())],
+                        read,
+                        |rows: &usize| vec![("rows", (*rows).into())],
+                    );
+                    let _ = tracer.run(root).await;
+                }
+                None => {
+                    let _ = read.await;
                 }
             }
         });
