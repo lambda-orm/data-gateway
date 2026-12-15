@@ -13,7 +13,7 @@ export interface PlanNode {
 	inMemory?: string[]
 }
 
-/** A field a sentence reads or writes, with the property, the column and the expressions of it (docs/pending/METADATA.md) */
+/** A field a sentence reads or writes, with the property, the column and the expressions of it (docs/METADATA.md) */
 export interface MetadataField {
 	name: string
 	type?: string
@@ -86,7 +86,7 @@ export const planDocument = (value: QueryPlanValue): unknown => {
 	return value.plan?.inMemory && !value.metadata.inMemory ? { ...value.metadata, inMemory: value.plan.inMemory } : value.metadata
 }
 
-/** whether the metadata is the whole one (gateway with docs/pending/METADATA.md): it says the source of each sentence */
+/** whether the metadata is the whole one (gateway with docs/METADATA.md): it says the source of each sentence */
 export const isWholeMetadata = (metadata: MetadataNode | undefined): boolean => !!metadata?.source
 
 export type DiagramNodeKind = 'query' | 'sentence' | 'clause' | 'filter' | 'field' | 'mapping' | 'source' | 'memory'

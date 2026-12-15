@@ -1,6 +1,6 @@
 # Metadata de una consulta y la vista Plan del IDE
 
-Diseño (2026-12-15). Objetivo: que `metadata` de una consulta devuelva **todo lo que λORM hace con ella**: las fuentes
+Diseño (2026-12-15), implementado y publicado ese día (#213): λORM 0.1.10, la gateway 9.11.0, el IDE 1.17.0. Objetivo: que `metadata` de una consulta devuelva **todo lo que λORM hace con ella**: las fuentes
 y sus dialectos, el mapping de cada entidad y propiedad, las expresiones de lectura y escritura (`readExp`, `writeExp`,
 `readMappingExp`, la máscara de la vista), los filtros que agregan la entidad y la vista, las cláusulas, la sentencia
 que corre en cada fuente y lo que corre en memoria. Con eso, la vista **Plan** del workbench de consultas lo muestra de
@@ -268,32 +268,15 @@ mientras tanto).
 | 3 | Scripts | Fuera por ahora: sin Plan en modo script |
 | 4 | Botones del workbench | Solo `plan`, que muestra todo; `metadata`, `model`, `parameters`, `constraints` se quitan (§6) |
 
-## 9. Estado (2026-12-15)
+## 9. Cómo quedó
 
-Hecho, sin commit (falta el número de ticket) ni release:
+- λORM: `Orm::metadata` queda igual que la de Node (los tests grabados la comparan con el original); lo nuevo es
+  `Orm::describe` (`sentence/application/describe.rs`, docs/METADATA.md de lambdaorm-rust), con lo de `metadata` y
+  los campos de §2.1. Los filtros con su origen se calculan del mapping de la entidad, como los agrega el completador.
+- La gateway: `POST /metadata` (`query.metadata`, `orm_metadata`) da `orm.describe` y pide `metadata.read`; `plan`,
+  `model`, `parameters` y `constraints` siguen como estaban, con `read`. La suite de conformidad lo prueba con
+  `backend` y un 403 con `reader`.
+- Los clientes: `client-node` tipa `QueryMetadata` y le pasa `options`; los otros devuelven el JSON tal cual.
+- El UI: `QueryPlanView`, `domain/queryPlan.ts`, `domain/planI18n.ts`; el workbench con el único botón Plan.
 
-- **M1** (lambdaorm-rust, rama `feature/metadata` en el worktree `../lambdaorm-rust-metadata`): `Orm::metadata` queda
-  igual que la de Node (los tests grabados la comparan con el original); lo nuevo es `Orm::describe`
-  (`sentence/application/describe.rs`, docs/METADATA.md de lambdaorm-rust), con lo de `metadata` y los campos de §2.1.
-  Los filtros con su origen se calculan del mapping de la entidad (como los agrega el completador), sin tocarlo.
-  `tools/check.sh` pasa (662 tests, Node, Java).
-- **M2** (esta rama, `feature/query-metadata`): `POST /metadata` (REST, WebSocket `query.metadata`, MCP `orm_metadata`)
-  da `orm.describe` y pide `metadata.read`; `plan`, `model`, `parameters` y `constraints` siguen como estaban, con
-  `read`. Conformidad: el caso de metadata con `backend` (que tiene `metadata.read`) y un 403 con `reader`; la suite
-  pasa entera (351/351) con la gateway compilada contra el λORM local.
-- **M3**: `client-node` tipa `QueryMetadata` y `metadata(query, options?)` (Changeset). Go, Rust, C#, Java y Python
-  devuelven el JSON tal cual (`Object`): los campos nuevos llegan sin cambios; no le pasan `options` a `metadata`.
-- **M4/M5** (`ui`, Changeset minor): `QueryPlanView` (Diagram y YAML, detalle a la derecha), `domain/queryPlan.ts`,
-  `planI18n.ts` (10 idiomas); el workbench con el único botón Plan, los parámetros en el tab Data y la validación con
-  `/parameters`. IDE: `metadata.read` en los permisos.
-
-Pendiente:
-
-1. Ticket para los commits, commits y PRs (lambdaorm-rust, data-gateway).
-2. Release de λORM 0.1.10 en crates.io y el bump en `packages/data-gateway/Cargo.toml` (hasta entonces la gateway no
-   compila contra crates.io: usa `Orm::describe`). Release de la gateway (9.11.0) y del IDE.
-3. Probar la vista Plan en un navegador (no se pudo: la extensión de Chrome no estaba conectada).
-4. El espejo en core (Node) según la regla de core congelado: `describe` no tiene par en Node (anotado en
-   DIFFERENCES.md de lambdaorm-rust).
-5. `options` en `metadata` de los clientes Go, Rust, C#, Java y Python; la wiki con `metadata.read` y la vista Plan
-   (DATA_GATEWAY_AUTHORIZATION.md §3.2 ya lo nombra).
+Lo que quedó abierto está en [pending/PENDINGS.md](pending/PENDINGS.md) (I2, K4, L4, W4).

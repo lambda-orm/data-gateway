@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest'
 import { fieldMarks, isQueryPlanValue, planDiagram, planDocument, QueryPlanValue } from '../src/domain/queryPlan'
 
-/** the whole metadata of Orders with its customer (an include), as the gateway gives it (docs/pending/METADATA.md) */
+/** the whole metadata of Orders with its customer (an include), as the gateway gives it (docs/METADATA.md) */
 const WHOLE: QueryPlanValue = {
 	plan: { entity: 'Orders', dialect: 'PostgreSQL', source: 'sales', sentence: 'SELECT …', children: [{ entity: 'Customers', dialect: 'PostgreSQL', source: 'crm', sentence: 'SELECT c …' }] },
 	metadata: {

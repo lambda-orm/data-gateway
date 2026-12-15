@@ -1,7 +1,7 @@
 import { Locale } from './i18n'
 
 /**
- * The texts of the view Plan of a query (QueryPlanView, docs/pending/METADATA.md): its YAML, its diagram and the detail
+ * The texts of the view Plan of a query (QueryPlanView, docs/METADATA.md): its YAML, its diagram and the detail
  * of a box. λORM's names (sentence, clause, filter, mapping, source, readExp…) are not translated.
  */
 export interface PlanMessages {
