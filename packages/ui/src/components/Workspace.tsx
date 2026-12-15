@@ -13,7 +13,7 @@ import { DiagramDetail, SavedDiagram, SavedItem, SavedQuery, SavedQueryContent, 
 import { HiddenFields, hiddenFieldsIn } from '../domain/diagramFields'
 import { HeadersProvider, RestQueryApi } from '../infrastructure/restQueryApi'
 import { IndexedDbWorkspaceStore } from '../infrastructure/workspaceStores'
-import { CodeEditor } from './CodeEditor'
+import { CodeEditor, EditorHistory } from './CodeEditor'
 import { DiagramDialog, Icons, ItemDialog, NewSchemaDialog, RemoveSchemaDialog } from './dialogs'
 import { DomainDiagram } from './DomainDiagram'
 import { EntityView } from './EntityView'
@@ -850,7 +850,27 @@ export const Workspace: React.FC<WorkspaceProps> = ({ store, workspaceKey, maxTa
 		const entities = draft.entities.filter(e => !out.has(e))
 		setDraft(tab.id, { entities, positions, bends: bends && Object.keys(bends).length ? bends : undefined, hiddenFields: hiddenFieldsIn(draft.hiddenFields, entities) })
 	}
-	const setDraft = (id: number, patch: Partial<DiagramDraft>) => setTabs(t => t.map(tab => tab.id === id && tab.draft ? { ...tab, draft: { ...tab.draft, ...patch } } : tab))
+	// the history of each diagram: the drafts before (Undo) and the ones undone (Redo); the changes of one gesture (a line
+	// moved: its boxes and its bend) are one step
+	const drafts = useRef(new Map<number, { past: DiagramDraft[], future: DiagramDraft[], at: number }>())
+	const setDraft = (id: number, patch: Partial<DiagramDraft>) => {
+		const before = tabs.find(t => t.id === id)?.draft
+		if (before) {
+			const h = drafts.current.get(id) ?? { past: [], future: [], at: 0 }
+			const now = Date.now()
+			drafts.current.set(id, now - h.at < 250 ? { ...h, at: now } : { past: [...h.past, before].slice(-100), future: [], at: now })
+		}
+		setTabs(t => t.map(tab => tab.id === id && tab.draft ? { ...tab, draft: { ...tab.draft, ...patch } } : tab))
+	}
+	const stepDraft = (tab: Tab, back: boolean) => {
+		const h = drafts.current.get(tab.id)
+		const to = back ? h?.past[h.past.length - 1] : h?.future[0]
+		if (!h || !to || !tab.draft) return
+		drafts.current.set(tab.id, back ? { past: h.past.slice(0, -1), future: [tab.draft, ...h.future], at: 0 } : { past: [...h.past, tab.draft], future: h.future.slice(1), at: 0 })
+		setTabs(t => t.map(x => x.id === tab.id ? { ...x, draft: to } : x))
+	}
+	const undoDraft = (tab: Tab) => stepDraft(tab, true)
+	const redoDraft = (tab: Tab) => stepDraft(tab, false)
 
 	const save = async (tab: Tab, as = false) => {
 		const saved = savedOf(tab)
@@ -867,6 +887,8 @@ export const Workspace: React.FC<WorkspaceProps> = ({ store, workspaceKey, maxTa
 		}
 		if (tab.kind === 'diagram') {
 			if (saved?.kind !== 'diagram' || !tab.draft) return
+			// as another one: its name and its folder
+			if (as) { setSaving({ tab, as }); return }
 			try { await controller.update(saved.id, { entities: tab.draft.entities, positions: tab.draft.positions, bends: tab.draft.bends, compact: tab.draft.compact, detail: tab.draft.detail, relationNames: tab.draft.relationNames, descriptions: tab.draft.descriptions, hiddenFields: tab.draft.hiddenFields }) } catch (e) { setNotice(problemText(e, x)) }
 			return
 		}
@@ -1111,9 +1133,9 @@ export const Workspace: React.FC<WorkspaceProps> = ({ store, workspaceKey, maxTa
 									<StageDiagram admin={adminApi} schema={tab.schema ?? ''} stage={tab.stage} theme={theme} locale={workbench.locale} revision={sinceOf(conn, tab.schema)}
 										view={tab.stageView} onViewChange={stageView => setTabs(all => all.map(t => t.id === tab.id ? { ...t, stageView } : t))}
 										toolbar={(
-											<span className="lw-save">
-												<button onClick={() => save(tab)} disabled={!!saved && !dirty(tab)} title="Ctrl+S">{x.save}</button>
-												{saved && <button onClick={() => save(tab, true)}>{x.saveAs}</button>}
+											<span className="lw-save lw-save-tools">
+												<button type="button" className="lw-tool" onClick={() => save(tab)} disabled={!!saved && !dirty(tab)} aria-label={x.save} title={`${x.save} (Ctrl+S)`}><Icons.save size={18} /></button>
+												{saved && <button type="button" className="lw-tool" onClick={() => save(tab, true)} aria-label={x.saveAs} title={x.saveAs}><Icons.saveAs size={18} /></button>}
 												{saved && !dirty(tab) && <span className="lw-muted">{x.saved}</span>}
 											</span>
 										)} />
@@ -1175,22 +1197,27 @@ export const Workspace: React.FC<WorkspaceProps> = ({ store, workspaceKey, maxTa
 											onOpenEntity={(schema, entity) => openEntity(conn, schema, entity)} exportName={saved?.name ?? tab.title}
 											onRemoveEntity={entity => removeFromDiagram(tab, entity)} onRemoveEntities={entities => removeFromDiagram(tab, entities)}
 											toolbar={(
-												<span className="lw-save">
-													<button className="lw-tool" onClick={() => save(tab)} disabled={!dirty(tab)} aria-label={x.save} title={`${x.save} (Ctrl+S)`}><Icons.save size={18} /></button>
-													<button className="lw-tool" onClick={() => setChoosingEntities(tab)} aria-label={x.editEntities} title={x.editEntities}><Icons.entity size={18} /></button>
-													{!dirty(tab) && <span className="lw-muted">{x.saved}</span>}
-												</span>
+												<>
+													<SaveTools texts={x} onSave={() => save(tab)} canSave={dirty(tab)} onSaveAs={() => save(tab, true)}
+														onUndo={() => undoDraft(tab)} onRedo={() => redoDraft(tab)} canUndo={!!drafts.current.get(tab.id)?.past.length} canRedo={!!drafts.current.get(tab.id)?.future.length}
+														saved={!dirty(tab)} />
+													<span className="lw-save">
+														<button className="lw-tool" onClick={() => setChoosingEntities(tab)} aria-label={x.editEntities} title={x.editEntities}><Icons.entity size={18} /></button>
+													</span>
+												</>
 											)} />
 									</div>
 								)}
 								{r && tab.kind === 'query' && (
 									<QueryPanel key={tab.rev ?? 0} tab={tab} workbench={{ ...workbench, baseUrl: undefined, headers: undefined, api: r.api, schemasRevision: r.revision, loadDomain: r.domainOf }} onContent={onContent}
-										toolbar={(
+										toolbar={history => (
+											<SaveTools texts={x} onSave={() => save(tab)} canSave={contents.current.get(tab.id)?.schema !== undefined}
+												onSaveAs={() => save(tab, true)} canSaveAs={contents.current.get(tab.id)?.schema !== undefined}
+												onUndo={() => history.current?.undo()} onRedo={() => history.current?.redo()} saved={!!saved && !dirty(tab)} />
+										)}
+										tools={(
 											<span className="lw-save">
 												<button onClick={() => openWizard(tab)} disabled={contents.current.get(tab.id)?.schema === undefined} title={wz.title}><Icons.wizard /> {wz.wizard}</button>
-												<button onClick={() => save(tab)} disabled={contents.current.get(tab.id)?.schema === undefined} title="Ctrl+S">{x.save}</button>
-												<button onClick={() => save(tab, true)} disabled={contents.current.get(tab.id)?.schema === undefined}>{x.saveAs}</button>
-												{saved && !dirty(tab) && <span className="lw-muted">{x.saved}</span>}
 											</span>
 										)} />
 								)}
@@ -1201,14 +1228,24 @@ export const Workspace: React.FC<WorkspaceProps> = ({ store, workspaceKey, maxTa
 			</div>
 
 			{saving && savingRt && (
-				<ItemDialog title={saving.tab.kind === 'stageDiagram' ? a.stageDiagram : x.saveQuery} submit={x.save} texts={x} theme={theme}
+				<ItemDialog title={saving.tab.kind === 'stageDiagram' ? a.stageDiagram : saving.tab.kind === 'diagram' ? x.saveAs : x.saveQuery} submit={x.save} texts={x} theme={theme}
 					initial={{ name: saving.as ? '' : (savedOf(saving.tab)?.name ?? (saving.tab.title.startsWith(m.tabNamed) ? '' : saving.tab.title)), parentId: saving.tab.parentId }}
-					folders={folderPaths(savingRt.state.items, saving.tab.kind === 'stageDiagram' ? saving.tab.schema ?? '' : contents.current.get(saving.tab.id)?.schema ?? '')}
+					folders={folderPaths(savingRt.state.items, saving.tab.kind === 'stageDiagram' || saving.tab.kind === 'diagram' ? saving.tab.schema ?? '' : contents.current.get(saving.tab.id)?.schema ?? '')}
 					onClose={() => setSaving(undefined)}
 					onSubmit={async v => {
 						if (saving.tab.kind === 'stageDiagram') {
 							try {
 								const diagram = await savingRt.controller.createDiagram({ schema: saving.tab.schema ?? '', ...v }, { entities: [], stage: saving.tab.stage, stageView: saving.tab.stageView ?? {} })
+								setTabs(t => t.map(tab => tab.id === saving.tab.id ? { ...tab, savedId: diagram.id, title: diagram.name, parentId: diagram.parentId } : tab))
+							} catch (e) { return problemText(e, x) }
+							return
+						}
+						// a diagram as another one: what it shows now; the tab is of the new one (as a query), the first stays as it was saved
+						const draft = saving.tab.draft
+						if (saving.tab.kind === 'diagram' && draft) {
+							try {
+								const diagram = await savingRt.controller.createDiagram({ schema: saving.tab.schema ?? '', ...v },
+									{ entities: draft.entities, positions: draft.positions, bends: draft.bends, compact: draft.compact, detail: draft.detail, relationNames: draft.relationNames, descriptions: draft.descriptions, hiddenFields: draft.hiddenFields })
 								setTabs(t => t.map(tab => tab.id === saving.tab.id ? { ...tab, savedId: diagram.id, title: diagram.name, parentId: diagram.parentId } : tab))
 							} catch (e) { return problemText(e, x) }
 							return
@@ -1266,9 +1303,31 @@ export const Workspace: React.FC<WorkspaceProps> = ({ store, workspaceKey, maxTa
 	)
 }
 
+/**
+ * Save, Save as, Undo and Redo of a query or a diagram: icons with their tooltips, at the start of its bar (the same in
+ * both), and whether what is shown is saved
+ */
+const SaveTools: React.FC<{
+	texts: { save: string, saveAs: string, undo: string, redo: string, saved: string }
+	onSave: () => void, canSave: boolean
+	onSaveAs?: () => void, canSaveAs?: boolean
+	onUndo: () => void, onRedo: () => void, canUndo?: boolean, canRedo?: boolean
+	saved?: boolean
+}> = ({ texts, onSave, canSave, onSaveAs, canSaveAs = true, onUndo, onRedo, canUndo = true, canRedo = true, saved }) => (
+	<span className="lw-save lw-save-tools">
+		<button type="button" className="lw-tool" onClick={onSave} disabled={!canSave} aria-label={texts.save} title={`${texts.save} (Ctrl+S)`}><Icons.save size={18} /></button>
+		{onSaveAs && <button type="button" className="lw-tool" onClick={onSaveAs} disabled={!canSaveAs} aria-label={texts.saveAs} title={texts.saveAs}><Icons.saveAs size={18} /></button>}
+		<button type="button" className="lw-tool" onClick={onUndo} disabled={!canUndo} aria-label={texts.undo} title={`${texts.undo} (Ctrl+Z)`}><Icons.undo size={18} /></button>
+		<button type="button" className="lw-tool" onClick={onRedo} disabled={!canRedo} aria-label={texts.redo} title={`${texts.redo} (Ctrl+Y)`}><Icons.redo size={18} /></button>
+		{saved && <span className="lw-muted">{texts.saved}</span>}
+	</span>
+)
+
 /** A query tab: its workbench reports its content with a callback that keeps its identity */
-const QueryPanel: React.FC<{ tab: Tab, workbench: QueryWorkbenchProps, toolbar: React.ReactNode, onContent: (id: number, content: SavedQueryContent & { schema?: string }) => void }> =
-	({ tab, workbench, toolbar, onContent }) => {
+const QueryPanel: React.FC<{ tab: Tab, workbench: QueryWorkbenchProps, toolbar: (history: React.MutableRefObject<EditorHistory | undefined>) => React.ReactNode, tools?: React.ReactNode, onContent: (id: number, content: SavedQueryContent & { schema?: string }) => void }> =
+	({ tab, workbench, toolbar, tools, onContent }) => {
 		const report = useCallback((content: SavedQueryContent & { schema?: string }) => onContent(tab.id, content), [tab.id, onContent])
-		return <QueryWorkbench {...workbench} initialSchema={tab.schema} initial={tab.initial} onContentChange={report} toolbar={toolbar} showWho={false} />
+		// the undo and the redo of its editor
+		const history = useRef<EditorHistory>()
+		return <QueryWorkbench {...workbench} initialSchema={tab.schema} initial={tab.initial} onContentChange={report} toolbar={toolbar(history)} tools={tools} editorHistory={history} showWho={false} />
 	}

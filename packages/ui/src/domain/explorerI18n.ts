@@ -17,6 +17,8 @@ export interface ExplorerMessages {
 	remove: string
 	save: string
 	saveAs: string
+	undo: string
+	redo: string
 	saveQuery: string
 	create: string
 	cancel: string
@@ -171,6 +173,8 @@ const ROWS: Row[] = [
 	['remove', 'Delete', 'Eliminar', 'Excluir', 'Supprimer', 'Elimina', 'Löschen', 'Verwijderen', 'Elimina', 'Eliminar', 'Ezabatu'],
 	['save', 'Save', 'Guardar', 'Salvar', 'Enregistrer', 'Salva', 'Speichern', 'Opslaan', 'Desa', 'Gardar', 'Gorde'],
 	['saveAs', 'Save as…', 'Guardar como…', 'Salvar como…', 'Enregistrer sous…', 'Salva come…', 'Speichern unter…', 'Opslaan als…', 'Desa com a…', 'Gardar como…', 'Gorde honela…'],
+	['undo', 'Undo', 'Deshacer', 'Desfazer', 'Annuler', 'Annulla', 'Rückgängig', 'Ongedaan maken', 'Desfés', 'Desfacer', 'Desegin'],
+	['redo', 'Redo', 'Rehacer', 'Refazer', 'Rétablir', 'Ripeti', 'Wiederholen', 'Opnieuw', 'Refés', 'Refacer', 'Berregin'],
 	['saveQuery', 'Save the query', 'Guardar la consulta', 'Salvar a consulta', 'Enregistrer la requête', 'Salva la query', 'Abfrage speichern', 'Query opslaan', 'Desa la consulta', 'Gardar a consulta', 'Gorde kontsulta'],
 	['create', 'Create', 'Crear', 'Criar', 'Créer', 'Crea', 'Erstellen', 'Maken', 'Crea', 'Crear', 'Sortu'],
 	['cancel', 'Cancel', 'Cancelar', 'Cancelar', 'Annuler', 'Annulla', 'Abbrechen', 'Annuleren', 'Cancel·la', 'Cancelar', 'Utzi'],
