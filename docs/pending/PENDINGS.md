@@ -100,6 +100,7 @@ sources) está hecho.
 | --- | --- | --- |
 | L1 | Dialectos ([ROADMAP.md](ROADMAP.md)) | H2 y SQLite primero, para JPA. Los hace otra sesión en lambdaorm-rust |
 | L2 | Lo de Ilusor que quedó en core (Node, congelado) | P2 value objects embebidos, P3 `encrypted: true` declarativo, P7 un segundo `push` repite `ALTER … bigint`: rehacerlos en lambdaorm-rust si siguen haciendo falta |
+| L3 | Seguridad de memoria (`docs/pending/MEMORY_SAFETY.md` de lambdaorm-rust) | El `unsafe` propio está solo en el C ABI de `lambdaorm-ffi`. Pendiente: el binding de Java no es seguro entre hilos (`close()` concurrente: doble liberación o uso después de liberar), `&mut` en `lorm_tx_commit`/`rollback`/`stream_next`, `catch_unwind` en los `*_free`, medir el `unsafe` de las dependencias con `cargo-geiger` |
 
 ## 8. Labs
 
