@@ -1,5 +1,11 @@
 # @lambdaorm/data-gateway-client-node
 
+## 0.11.0
+
+### Minor Changes
+
+- 7df4e18: `metadata(query, options?)` gives the whole metadata of a query as `QueryMetadata` (gateway ≥ 9.11, permission `metadata.read`): by sentence its source, mapping, sentence, clauses as written and as resolved, the filters of the mapping and the view, how each field is read and written, and what runs in memory. It takes the options of the query (stage, view) like `plan`.
+
 ## 0.10.1
 
 ### Patch Changes
