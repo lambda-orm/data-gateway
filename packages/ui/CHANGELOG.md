@@ -1,5 +1,18 @@
 # @lambdaorm/ui
 
+## 0.14.0
+
+### Minor Changes
+
+- c225849: Plan is a tab of the query, next to Data, Options, Execute and History: opened, it asks for the plan of the query as it is (again only when the query or its options changed; "ask again" asks anyway). Execute shows the result of the run directly, without the buttons result and plan.
+- 9b23a71: The diagram of the view Plan has swimlanes, left to right in the order λORM goes through a query: **query** (the query, its sentences and their clauses as written), **domain** (each field with its property and its `readExp`, `writeExp`, `default`), **view** (the filters and the masks of the view), **mapping** (the table, the filters of the mapping, the column and `readMappingExp` of each field), **source** (the sentence that runs and its source) and **in memory**. A field goes through the lanes that do something with it. `LayoutInput.nodes[].partition` puts a box in a column of the layered layout.
+- c5757f0: The diagram of the view Plan has the swimlanes domain, mapping, dialect and source, and draws a query as the wizard does: a table by sentence (the root and each include, joined to its parent by its relation) with the properties of its map as rows and its filter (and those the view adds), sort and page below; beside it the table of its mapping, each property joined by a line to its column; the sentence of its dialect (SQL broken at its clauses, a pipeline as JSON); its source; what runs in memory. A table, a row or a section chosen shows its detail on the right; a property and its column are lit together. `planTables` and `planLayout` replace `planDiagram`.
+- 9f9562b: Trace of a query: a check "trace" (off by default) in Execute, next to run, execute queued and save to file. Checked, run asks the gateway for `options.trace` and a tab Trace appears between Plan and History with what λORM did for the query (its compilation, connections, sentences, includes, transactions) as a tree with their times, live while a read in streaming runs, and the detail of a span (its sentence, its parameters). `TraceView`, `RestQueryApi.stream(…, onTrace)` and the domain of the trace are exported. Unchecked, nothing changes.
+
+### Patch Changes
+
+- de95758: The tab Plan has no button "ask again": opened, it asks for the plan of the query, and again when the query or its options change, after a pause in the typing.
+
 ## 0.13.0
 
 ### Minor Changes
