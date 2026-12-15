@@ -7,6 +7,7 @@
 
 mod code;
 mod connections;
+mod workbench;
 mod workspaces;
 
 pub use code::{Built, BuiltFile};
@@ -217,7 +218,7 @@ impl AdminService {
             "workbenchRead".into(),
             Value::Bool(has.contains("read") || has.contains("workbench.write")),
         );
-        out.insert("workbenchWrite".into(), Value::Bool(false));
+        out.insert("workbenchWrite".into(), Value::Bool(has.contains("workbench.write")));
         Value::Object(out)
     }
 
@@ -593,15 +594,6 @@ impl AdminService {
             }
         }
         Ok(json!({ "updatedAt": at }))
-    }
-
-    /// The saved items of the workbench: none kept yet by data-gateway
-    pub fn workbench(&self, principal: &Principal, path: Option<&str>) -> GatewayResult<Value> {
-        let has = self.permissions_in(principal, path);
-        if !has.contains("read") && !has.contains("workbench.write") {
-            return Err(GatewayError::lacks(&principal.name, "read"));
-        }
-        Ok(json!({ "version": "0", "items": [] }))
     }
 }
 
