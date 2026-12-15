@@ -5,7 +5,8 @@ export type Arrangement = 'layered' | 'layeredDown' | 'force' | 'stress' | 'tree
 export const ARRANGEMENTS: readonly Arrangement[] = ['layered', 'layeredDown', 'force', 'stress', 'tree', 'grid']
 
 export interface LayoutInput {
-	nodes: { id: string, width: number, height: number }[]
+	/** partition: the column of a box in layers left to right (a swimlane): the boxes of a lower one go before */
+	nodes: { id: string, width: number, height: number, partition?: number }[]
 	edges: { id: string, source: string, target: string }[]
 	/** layered (left to right) by default */
 	arrange?: Arrangement
@@ -68,9 +69,15 @@ export const elkLayout: LayoutPort = async ({ nodes, edges, arrange = 'layered' 
 			'elk.separateConnectedComponents': 'true',
 			'elk.spacing.componentComponent': '60',
 			'elk.layered.nodePlacement.strategy': 'BRANDES_KOEPF',
-			...OPTIONS[arrange]
+			...OPTIONS[arrange],
+			...(nodes.some(n => n.partition !== undefined) ? { 'elk.partitioning.activate': 'true' } : {})
 		},
-		children: nodes.map(n => ({ id: n.id, width: n.width, height: n.height })),
+		children: nodes.map(n => ({
+			id: n.id,
+			width: n.width,
+			height: n.height,
+			...(n.partition !== undefined ? { layoutOptions: { 'elk.partitioning.partition': String(n.partition) } } : {})
+		})),
 		edges: edges.map(e => ({ id: e.id, sources: [e.source], targets: [e.target] }))
 	}
 	const laid = await api.layout(graph)

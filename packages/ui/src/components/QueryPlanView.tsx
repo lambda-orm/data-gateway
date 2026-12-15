@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { format } from '../domain/i18n'
 import { planMessagesOf } from '../domain/planI18n'
-import { DiagramNodeKind, isQueryPlanValue, isWholeMetadata, planDiagram, PlanDiagramNode, planDocument, QueryPlanValue } from '../domain/queryPlan'
+import { DiagramNodeKind, isQueryPlanValue, isWholeMetadata, LANE_NAMES, PLAN_LANES, planDiagram, PlanDiagramNode, planDocument, PlanLane, QueryPlanValue } from '../domain/queryPlan'
 import { isForbidden, toYaml } from '../domain/results'
 import { elkLayout, LayoutPort, LayoutResult, Point } from '../infrastructure/elkLayout'
 import { CodeEditor } from './CodeEditor'
@@ -28,20 +28,28 @@ const writeTab = (tab: SubTab) => { try { localStorage.setItem(TAB_KEY, tab) } c
 
 /** The colours are in the drawing, as in the other diagrams: a header colour by kind of box */
 const PALETTES = {
-	light: { canvas: '#f6f7f9', box: '#ffffff', border: '#9aa4b2', text: '#1d1f23', muted: '#6b7280', line: '#7c8594', accent: '#2563eb', mark: '#b54708' },
-	dark: { canvas: '#16181d', box: '#1e2128', border: '#4a515c', text: '#e6e8eb', muted: '#9aa1ab', line: '#7d8590', accent: '#6ea0ff', mark: '#f5b971' }
+	light: { canvas: '#f6f7f9', box: '#ffffff', border: '#9aa4b2', text: '#1d1f23', muted: '#6b7280', line: '#7c8594', accent: '#2563eb', mark: '#b54708', lane: '#eceff3', laneAlt: '#f6f7f9', laneLine: '#d5dae1' },
+	dark: { canvas: '#16181d', box: '#1e2128', border: '#4a515c', text: '#e6e8eb', muted: '#9aa1ab', line: '#7d8590', accent: '#6ea0ff', mark: '#f5b971', lane: '#1b1e24', laneAlt: '#16181d', laneLine: '#2d323a' }
 }
 const KIND_COLORS: Record<'light' | 'dark', Record<DiagramNodeKind, string>> = {
-	light: { query: '#dbe7ff', sentence: '#e8eefc', clause: '#eef6ee', filter: '#fdeeee', field: '#f3f0fb', mapping: '#fff4e0', source: '#e6f4f7', memory: '#f1f1f1' },
-	dark: { query: '#24365c', sentence: '#263049', clause: '#24382a', filter: '#43272a', field: '#302a45', mapping: '#43361f', source: '#1f3a40', memory: '#2b2e33' }
+	light: { query: '#dbe7ff', sentence: '#e8eefc', clause: '#eef6ee', filter: '#fdeeee', field: '#f3f0fb', mapping: '#fff4e0', sql: '#e6f4f7', source: '#d4ecf1', memory: '#f1f1f1' },
+	dark: { query: '#24365c', sentence: '#263049', clause: '#24382a', filter: '#43272a', field: '#302a45', mapping: '#43361f', sql: '#1f3a40', source: '#1a3338', memory: '#2b2e33' }
 }
 const MONO = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace'
 const SANS = 'system-ui, -apple-system, "Segoe UI", sans-serif'
 const MARGIN = 24
+/** the room of the names of the lanes above the boxes, and around the boxes of a lane */
+const LANE_HEADER = 34
+const LANE_PAD = 18
+
+/** what a box is, as λORM says it: the sentence that runs (the SQL of the plan), the entity a sentence of the query
+ * reads or writes, a field and its column in the mapping */
+const kindLabel = (n: PlanDiagramNode): string =>
+	n.kind === 'memory' ? 'in memory' : n.kind === 'sql' ? 'sentence' : n.kind === 'sentence' ? 'entity' : n.kind === 'field' && n.lane === 'mapping' ? 'column' : n.kind
 
 /** the size of a box: its longest line in characters of about 7px */
 const sizeOf = (n: PlanDiagramNode) => {
-	const longest = Math.max(n.title.length + n.kind.length + 3, (n.subtitle ?? '').length, (n.marks ?? []).join(' · ').length)
+	const longest = Math.max(n.title.length + kindLabel(n).length + 3, (n.subtitle ?? '').length, (n.marks ?? []).join(' · ').length)
 	return { width: Math.min(340, Math.max(130, longest * 7 + 24)), height: 26 + (n.subtitle ? 18 : 0) + (n.marks ? 18 : 0) }
 }
 
@@ -116,17 +124,38 @@ const PlanDiagramView: React.FC<{ value: QueryPlanValue, theme: 'light' | 'dark'
 		setLaid(undefined)
 		setError(undefined)
 		fitted.current = false
-		layout({ nodes: diagram.nodes.map(n => ({ id: n.id, ...sizes.get(n.id)! })), edges: diagram.edges })
+		// each box in the column of its lane: query, domain, view, mapping, source, in memory
+		layout({ nodes: diagram.nodes.map(n => ({ id: n.id, ...sizes.get(n.id)!, partition: PLAN_LANES.indexOf(n.lane) })), edges: diagram.edges })
 			.then(result => { if (live) setLaid(result) })
 			.catch(e => { if (live) setError(String(e?.message ?? e)) })
 		return () => { live = false }
 	}, [diagram, sizes, layout])
 
+	// the columns of the lanes: from the boxes of each one, the border between two halfway between them
+	const lanes = useMemo(() => {
+		if (!laid) return []
+		const spans = diagram.lanes.map(lane => {
+			const xs = diagram.nodes.filter(n => n.lane === lane).flatMap(n => {
+				const at = laid.nodes.get(n.id)
+				return at ? [at.x, at.x + sizes.get(n.id)!.width] : []
+			})
+			return { lane, x0: Math.min(...xs), x1: Math.max(...xs) }
+		}).filter(l => Number.isFinite(l.x0))
+		return spans.map((l, i) => ({
+			lane: l.lane as PlanLane,
+			x0: i === 0 ? l.x0 - LANE_PAD : (spans[i - 1].x1 + l.x0) / 2,
+			x1: i === spans.length - 1 ? l.x1 + LANE_PAD : (l.x1 + spans[i + 1].x0) / 2
+		}))
+	}, [laid, diagram, sizes])
+	const whole = laid && lanes.length
+		? { x0: lanes[0].x0, y0: -LANE_HEADER, x1: lanes[lanes.length - 1].x1, y1: laid.height + LANE_PAD }
+		: laid ? { x0: 0, y0: 0, x1: laid.width, y1: laid.height } : undefined
 	const fit = () => {
 		const box = canvas.current?.getBoundingClientRect()
-		if (!box || !laid || box.width === 0 || laid.width === 0) return
-		const k = Math.min(1.25, Math.max(0.05, Math.min((box.width - 2 * MARGIN) / laid.width, (box.height - 2 * MARGIN) / Math.max(1, laid.height))))
-		setView({ k, x: (box.width - laid.width * k) / 2, y: (box.height - laid.height * k) / 2 })
+		if (!box || !whole || box.width === 0) return
+		const w = Math.max(1, whole.x1 - whole.x0); const h = Math.max(1, whole.y1 - whole.y0)
+		const k = Math.min(1.25, Math.max(0.05, Math.min((box.width - 2 * MARGIN) / w, (box.height - 2 * MARGIN) / h)))
+		setView({ k, x: (box.width - w * k) / 2 - whole.x0 * k, y: (box.height - h * k) / 2 - whole.y0 * k })
 	}
 	useEffect(() => {
 		if (fitted.current || !laid) return
@@ -206,6 +235,13 @@ const PlanDiagramView: React.FC<{ value: QueryPlanValue, theme: 'light' | 'dark'
 								</marker>
 							</defs>
 							<g transform={`translate(${view.x},${view.y}) scale(${view.k})`}>
+								{whole && lanes.map((lane, i) => (
+									<g key={lane.lane} className="lw-plan-lane" aria-label={`lane ${LANE_NAMES[lane.lane]}`}>
+										<rect x={lane.x0} y={whole.y0} width={lane.x1 - lane.x0} height={whole.y1 - whole.y0} fill={i % 2 === 0 ? colors.lane : colors.laneAlt} />
+										{i > 0 && <line x1={lane.x0} y1={whole.y0} x2={lane.x0} y2={whole.y1} stroke={colors.laneLine} strokeDasharray="4 4" />}
+										<text x={(lane.x0 + lane.x1) / 2} y={whole.y0 + 21} textAnchor="middle" fontSize={13} fontWeight={600} fontFamily={SANS} fill={colors.muted}>{LANE_NAMES[lane.lane]}</text>
+									</g>
+								))}
 								{diagram.edges.map(edge => {
 									const points = laid.edges.get(edge.id) ?? []
 									if (points.length < 2) return null
@@ -226,8 +262,8 @@ const PlanDiagramView: React.FC<{ value: QueryPlanValue, theme: 'light' | 'dark'
 											onPointerDown={e => e.stopPropagation()} onClick={() => setSelected(n.id)} onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') setSelected(n.id) }}>
 											<rect width={size.width} height={size.height} rx={6} fill={colors.box} stroke={on(n.id) ? colors.accent : colors.border} strokeWidth={on(n.id) ? 2 : 1} />
 											<path d={`M0,6 a6,6 0 0 1 6,-6 h${size.width - 12} a6,6 0 0 1 6,6 v20 h-${size.width} z`} fill={kinds[n.kind]} />
-											<text x={8} y={17} fontSize={11} fontFamily={SANS} fill={colors.muted}>{n.kind === 'memory' ? 'in memory' : n.kind}</text>
-											<text x={8 + (n.kind === 'memory' ? 'in memory' : n.kind).length * 6.5 + 6} y={17} fontSize={13} fontWeight={600} fontFamily={SANS} fill={colors.text}>{n.kind === 'memory' ? '' : n.title}</text>
+											<text x={8} y={17} fontSize={11} fontFamily={SANS} fill={colors.muted}>{kindLabel(n)}</text>
+											<text x={8 + kindLabel(n).length * 6.5 + 6} y={17} fontSize={13} fontWeight={600} fontFamily={SANS} fill={colors.text}>{n.kind === 'memory' ? '' : n.title}</text>
 											{n.subtitle && <text x={8} y={40} fontSize={11} fontFamily={MONO} fill={colors.text}>{n.subtitle}</text>}
 											{n.marks && <text x={8} y={n.subtitle ? 58 : 40} fontSize={11} fontFamily={SANS} fill={colors.mark}>{n.marks.join(' · ')}</text>}
 										</g>
@@ -241,7 +277,7 @@ const PlanDiagramView: React.FC<{ value: QueryPlanValue, theme: 'light' | 'dark'
 					{chosen
 						? (
 							<>
-								<div className="lw-plan-detail-title"><span className="lw-muted">{chosen.kind === 'memory' ? 'in memory' : chosen.kind}</span> <strong>{chosen.title}</strong></div>
+								<div className="lw-plan-detail-title"><span className="lw-muted">{kindLabel(chosen)}</span> <strong>{chosen.title}</strong></div>
 								<dl className="lw-plan-form">
 									{chosen.detail.map(row => (
 										<React.Fragment key={row.label}>
