@@ -14,6 +14,7 @@ mod workbench;
 mod workspaces;
 
 pub use code::{Built, BuiltFile};
+pub use history::ulid as history_id;
 pub use workspaces::{EMPTY_SCHEMA, SchemaMaker, Workspaces};
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -84,6 +85,7 @@ pub struct AdminService {
     /// the state of the UI of each credential (its tabs), in memory
     /// the state of the UI of each credential (its tabs with their drafts): in the state of the gateway, else in memory
     ui: Arc<dyn UiStateStore>,
+    access: Option<Arc<super::access::AccessAdmin>>,
     /// where new workspaces go (orm.workspacePath)
     workspaces: Option<Workspaces>,
     /// who created each workspace here: the sections of its schema are theirs until a restart (then a role of the
@@ -172,6 +174,7 @@ impl AdminService {
             config,
             lock: Mutex::new(()),
             ui: Arc::new(MemoryUiStates::default()),
+            access: None,
             workspaces: None,
             created: std::sync::Mutex::new(BTreeMap::new()),
         }
@@ -610,6 +613,66 @@ impl AdminService {
             })
             .collect();
         Ok(json!({ "variables": variables }))
+    }
+
+    /// The users and the roles kept in the state of the gateway (GET|PUT /admin/users, /admin/roles…)
+    pub fn with_access(mut self, access: Arc<super::access::AccessAdmin>) -> Self {
+        self.access = Some(access);
+        self
+    }
+
+    /// The administration of the users and the roles: 501 without a state of the gateway (no management)
+    pub fn access(&self) -> GatewayResult<&Arc<super::access::AccessAdmin>> {
+        self.access
+            .as_ref()
+            .ok_or_else(|| GatewayError::not_implemented("the users and the roles (no state of the gateway)"))
+    }
+
+    /// What each schema has, for a user or a role of it: its roles of λORM (`view.role`, a view without roles, and
+    /// default), its stages and its entities (not the abstract ones)
+    pub fn scopes(&self, principal: &Principal) -> GatewayResult<Vec<Value>> {
+        self.access()?.require(principal)?;
+        let names = |list: Option<&Value>| -> Vec<String> {
+            list.and_then(Value::as_array)
+                .map(|l| {
+                    l.iter()
+                        .filter_map(|x| x.get("name").and_then(Value::as_str))
+                        .filter(|n| !n.is_empty())
+                        .map(str::to_owned)
+                        .collect()
+                })
+                .unwrap_or_default()
+        };
+        Ok(self
+            .directory
+            .all()
+            .iter()
+            .map(|schema| {
+                let doc: Value = std::fs::read_to_string(schema.workspace.join(SCHEMA_FILE))
+                    .ok()
+                    .and_then(|t| serde_yaml_ng::from_str(&t).ok())
+                    .unwrap_or(Value::Null);
+                let mut roles = vec!["default".to_owned()];
+                for view in doc.pointer("/infrastructure/views").and_then(Value::as_array).into_iter().flatten() {
+                    let Some(name) = view.get("name").and_then(Value::as_str).filter(|n| !n.is_empty() && *n != "default") else { continue };
+                    let own = names(view.get("roles"));
+                    if own.is_empty() {
+                        roles.push(name.to_owned());
+                    } else {
+                        roles.extend(own.into_iter().map(|r| format!("{name}.{r}")));
+                    }
+                }
+                let entities: Vec<String> = doc
+                    .pointer("/domain/entities")
+                    .and_then(Value::as_array)
+                    .into_iter()
+                    .flatten()
+                    .filter(|e| e.get("abstract").and_then(Value::as_bool) != Some(true))
+                    .filter_map(|e| e.get("name").and_then(Value::as_str).map(str::to_owned))
+                    .collect();
+                json!({ "path": schema.path, "roles": roles, "stages": names(doc.pointer("/infrastructure/stages")), "entities": entities })
+            })
+            .collect())
     }
 
     /// Where the state of the UI of each credential is kept (the state of the gateway: it survives a restart and every

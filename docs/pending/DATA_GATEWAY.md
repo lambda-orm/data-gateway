@@ -28,12 +28,10 @@ the Node gateway does and this one doesn't yet, by priority.
 
 - `jwt`: not yet run against the Keycloak of the conformance suite (`packages/conformance/oidc`); keys with `expiresAt`
   checked as Node does.
-- The administration of roles and users (`/admin/roles`, `persist`).
+- `persist`: moving the state of the gateway to another database or mapping from the administration.
 
 ## Administration (`/admin`, 501 today)
 
-- The creator of a workspace gets the sections of its schema only until a restart (Node gave it the owner role,
-  persisted): that goes with the administration of roles.
 - A schema is valid if it is YAML, has the shape of a schema and λORM loads it: λORM in Rust has no validator of the
   whole schema like core's (an unknown type of a property is accepted).
 - The commands as jobs: no `job.output` (what a job writes while it runs: only `job.started` and `job.finished`), no
@@ -46,8 +44,9 @@ the Node gateway does and this one doesn't yet, by priority.
 
 ## Runtime
 
-- `state`: the sessions and the state of the IDE are in it (`Sessions`, `SessionConnections`, `UiStates`);
-  the roles and the approvals are still in memory, and `state.mapping` / `state.refresh` are not read. `cluster` /
+- `state`: the sessions, the state of the IDE and the users and roles of the administration are in it (`Sessions`,
+  `SessionConnections`, `UiStates`, `AccessItems`, `ConfigChanges`, `StateVersions`); the approvals are still in
+  memory, and `state.mapping` is not read. `cluster` /
   valkey: not done (the replicas share the sessions through the database of the state).
 - `queue` (`execute-queued`), `outbox`, `approvals`, `cache`: 501 or ignored with a warning. ~~`files`~~: done
   (2026-12-14), URLs signed for S3 (SigV4) and Azure Blob (SAS).

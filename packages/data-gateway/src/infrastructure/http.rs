@@ -22,7 +22,7 @@ use super::web::{
 use crate::application::operations::Ctx;
 use crate::application::schemas::ServedSchema;
 use crate::application::sessions::Authenticated;
-use crate::domain::auth::Principal;
+use crate::domain::auth::{Principal, qualify};
 use crate::domain::config::TransportConfig;
 use crate::domain::error::{GatewayError, GatewayResult};
 
@@ -678,6 +678,28 @@ fn zip_response(path: &str, built: &crate::application::admin::Built) -> Respons
     }
 }
 
+/// A call to the administration of the users and the roles: its body (`config` or the body itself) and its reason
+/// (`reason` of the body or of the query)
+async fn access_call<'a, F, Fut>(
+    admin: &'a crate::application::admin::AdminService,
+    req: &'a Req,
+    call: F,
+) -> GatewayResult<Value>
+where
+    F: FnOnce(&'a crate::application::access::AccessAdmin, Value, Option<String>) -> Fut,
+    Fut: std::future::Future<Output = GatewayResult<Value>>,
+{
+    let access = admin.access()?;
+    let body = if req.body.is_empty() { json!({}) } else { req.json()? };
+    let reason = body
+        .get("reason")
+        .and_then(Value::as_str)
+        .map(str::to_owned)
+        .or_else(|| req.query.get("reason").cloned());
+    let config = body.get("config").cloned().unwrap_or(body);
+    call(access, config, reason).await
+}
+
 async fn admin(t: &Arc<HttpTransport>, req: &Req, who: &Principal, rest: &str) -> Response {
     let admin = &t.gateway.admin;
     let segments: Vec<String> = rest
@@ -748,6 +770,130 @@ async fn admin(t: &Arc<HttpTransport>, req: &Req, who: &Principal, rest: &str) -
         }
         (Method::GET, []) => json_response(200, &json!({ "enabled": true, "can": admin.can(who, None) }), false),
         (Method::GET, ["me"]) => json_response(200, &admin.me(who), false),
+        // the users, the roles and the permissions (docs/DATA_GATEWAY_AUTHORIZATION.md §8): those of the YAML and of
+        // the state
+        (Method::GET, ["state"]) => answer(admin.access().and_then(|a| a.state(who)), false),
+        (Method::GET, ["access"]) => answer(
+            admin
+                .access()
+                .and_then(|a| a.require(who))
+                .map(|()| crate::application::access::describe_access(&t.gateway.config)),
+            false,
+        ),
+        (Method::GET, ["scopes"]) => answer(admin.scopes(who).map(|s| json!(s)), false),
+        (Method::GET, ["changes"]) => {
+            let limit = req.query.get("limit").and_then(|l| l.parse().ok()).unwrap_or(100);
+            answer(
+                match admin.access() {
+                    Ok(a) => a.changes(who, limit).await.map(|c| json!(c)),
+                    Err(e) => Err(e),
+                },
+                false,
+            )
+        }
+        (Method::GET, ["users"]) => answer(admin.access().and_then(|a| a.users(who)).map(|u| json!(u)), false),
+        (Method::PUT, ["users", name]) => answer(
+            access_call(admin, req, |a, b, reason| async move {
+                a.put_user(who, name, &b, reason.as_deref()).await
+            })
+            .await,
+            false,
+        ),
+        (Method::POST, ["users", name, "keys"]) => answer(
+            access_call(admin, req, |a, b, reason| async move {
+                a.create_key(who, name, b.get("name").and_then(Value::as_str), reason.as_deref())
+                    .await
+            })
+            .await,
+            false,
+        ),
+        (Method::DELETE, ["users", name]) => answer(
+            access_call(admin, req, |a, _, reason| async move {
+                a.remove(who, "user", name, reason.as_deref())
+                    .await
+                    .map(|()| json!({ "removed": name }))
+            })
+            .await,
+            false,
+        ),
+        (Method::POST, ["users", name, "revert"]) => answer(
+            access_call(admin, req, |a, _, reason| async move {
+                a.revert(who, "user", name, reason.as_deref())
+                    .await
+                    .map(|()| json!({ "reverted": name }))
+            })
+            .await,
+            false,
+        ),
+        // the roles of the administration
+        (Method::GET, ["roles"]) => answer(admin.access().and_then(|a| a.roles(who, None)).map(|r| json!(r)), false),
+        (Method::PUT, ["roles", name]) => answer(
+            access_call(admin, req, |a, b, reason| async move {
+                a.put_role(who, name, &b, reason.as_deref()).await
+            })
+            .await,
+            false,
+        ),
+        (Method::DELETE, ["roles", name]) => answer(
+            access_call(admin, req, |a, _, reason| async move {
+                a.remove(who, "role", name, reason.as_deref())
+                    .await
+                    .map(|()| json!({ "removed": name }))
+            })
+            .await,
+            false,
+        ),
+        (Method::POST, ["roles", name, "revert"]) => answer(
+            access_call(admin, req, |a, _, reason| async move {
+                a.revert(who, "role", name, reason.as_deref())
+                    .await
+                    .map(|()| json!({ "reverted": name }))
+            })
+            .await,
+            false,
+        ),
+        // what the gateway adds to the roles of λORM of a schema (its route in one segment; the name, view.role)
+        (Method::GET, ["schemas", schema, "roles"]) => answer(
+            admin
+                .access()
+                .and_then(|a| a.roles(who, Some(&schema_param(schema))))
+                .map(|r| json!(r)),
+            false,
+        ),
+        (Method::PUT, ["schemas", schema, "roles", name]) => {
+            let named = qualify(&schema_param(schema), name);
+            answer(
+                access_call(admin, req, |a, b, reason| async move {
+                    a.put_role(who, &named, &b, reason.as_deref()).await
+                })
+                .await,
+                false,
+            )
+        }
+        (Method::DELETE, ["schemas", schema, "roles", name]) => {
+            let named = qualify(&schema_param(schema), name);
+            answer(
+                access_call(admin, req, |a, _, reason| async move {
+                    a.remove(who, "role", &named, reason.as_deref())
+                        .await
+                        .map(|()| json!({ "removed": named }))
+                })
+                .await,
+                false,
+            )
+        }
+        (Method::POST, ["schemas", schema, "roles", name, "revert"]) => {
+            let named = qualify(&schema_param(schema), name);
+            answer(
+                access_call(admin, req, |a, _, reason| async move {
+                    a.revert(who, "role", &named, reason.as_deref())
+                        .await
+                        .map(|()| json!({ "reverted": named }))
+                })
+                .await,
+                false,
+            )
+        }
         (Method::GET, ["workspaces"]) => answer(admin.workspaces(who), false),
         (Method::POST, ["workspaces"]) => match body() {
             Ok(b) => match admin.create(who, &b).await {

@@ -194,7 +194,9 @@ impl Authenticator {
 
     fn of_key(&self, value: &str, via: &str, reason: &str) -> Outcome {
         match self.catalog.by_key(value) {
-            Some((name, user, key)) => Outcome::Valid(Box::new(self.catalog.principal_of(&name, user, via, Some(key)))),
+            Some((name, user, key)) => {
+                Outcome::Valid(Box::new(self.catalog.principal_of(&name, &user, via, Some(key))))
+            }
             None => Outcome::Invalid {
                 reason: reason.to_owned(),
                 recognized: !value.is_empty(),
@@ -218,7 +220,7 @@ impl Authenticator {
         if let Some((name, password)) = decoded.split_once(':')
             && let Some(user) = self.catalog.by_password(name, password)
         {
-            return Outcome::Valid(Box::new(self.catalog.principal_of(name, user, "basic", None)));
+            return Outcome::Valid(Box::new(self.catalog.principal_of(name, &user, "basic", None)));
         }
         Outcome::Invalid {
             reason,

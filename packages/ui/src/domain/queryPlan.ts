@@ -89,54 +89,67 @@ export const planDocument = (value: QueryPlanValue): unknown => {
 /** whether the metadata is the whole one (gateway with docs/METADATA.md): it says the source of each sentence */
 export const isWholeMetadata = (metadata: MetadataNode | undefined): boolean => !!metadata?.source
 
-/** The swimlanes of the diagram, left to right in the order λORM goes through a query: what it says, what the domain
- * does, what the view adds, what the mapping says, what runs in the source, what runs in memory after */
-export type PlanLane = 'query' | 'domain' | 'view' | 'mapping' | 'source' | 'memory'
-export const PLAN_LANES: readonly PlanLane[] = ['query', 'domain', 'view', 'mapping', 'source', 'memory']
-/** the name of a lane as λORM says it (not translated) */
-export const LANE_NAMES: Record<PlanLane, string> = { query: 'query', domain: 'domain', view: 'view', mapping: 'mapping', source: 'source', memory: 'in memory' }
-
-export type DiagramNodeKind = 'query' | 'sentence' | 'clause' | 'filter' | 'field' | 'mapping' | 'sql' | 'source' | 'memory'
-
-/** a line of the form of a node: a label and its value; code: a text to show in an editor, in its language */
+/** a line of the form of a box: a label and its value; code: a text to show in an editor, in its language */
 export interface DetailRow {
 	label: string
 	value: string
 	code?: 'sql' | 'json' | '3xpr'
 }
 
-export interface PlanDiagramNode {
+/** a row of a table: a property of the map (or a value written), or a column of the mapping */
+export interface PlanRow {
 	id: string
-	kind: DiagramNodeKind
-	/** its swimlane */
-	lane: PlanLane
-	title: string
-	/** the second line of the box */
-	subtitle?: string
-	/** what the box marks: readExp, mask, resolved… */
+	name: string
+	/** its expression, its type… */
+	text?: string
+	/** what is done to it beyond what the query says: readExp, mask, writeExp… */
+	marks?: string[]
+	/** the row of the mapping it is read from (its column) */
+	column?: string
+	detail: DetailRow[]
+}
+
+/** a part of a table below its rows: filter, groupBy, having, sort, page… */
+export interface PlanSection {
+	id: string
+	name: string
+	text: string
+	/** added: a filter λORM adds (of the view or the mapping); resolved: written one way, run another */
 	marks?: string[]
 	detail: DetailRow[]
 }
 
-export interface PlanDiagramEdge {
+export type PlanTableKind = 'query' | 'mapping' | 'dialect' | 'source' | 'memory'
+
+/** a table of the diagram: a sentence of the query (the root and each include), its mapping, a source, a step in memory */
+export interface PlanTable {
 	id: string
-	source: string
-	target: string
+	kind: PlanTableKind
+	title: string
+	subtitle?: string
+	rows: PlanRow[]
+	sections: PlanSection[]
+	/** the sentence of a dialect, in lines to read */
+	lines?: string[]
+	detail: DetailRow[]
+	/** a sentence: how deep its include is (the root, 0) */
+	depth: number
+}
+
+/** a line: a property to its column, an include to its parent, a mapping to its source, a step after another */
+export interface PlanLink {
+	from: string
+	to: string
+	kind: 'column' | 'include' | 'sentence' | 'source' | 'memory'
 	label?: string
 }
 
-export interface PlanDiagram {
-	nodes: PlanDiagramNode[]
-	edges: PlanDiagramEdge[]
-	/** the lanes with boxes, in their order */
-	lanes: PlanLane[]
-	/** with the whole metadata (clauses, fields, filters, mappings); false: only what the plan says */
+export interface PlanTables {
+	/** the sentences in their order (the root, then its includes, each after its parent) */
+	tables: PlanTable[]
+	links: PlanLink[]
+	/** with the whole metadata (fields, clauses, mappings); false: only what the plan says */
 	complete: boolean
-}
-
-export interface PlanDiagramOptions {
-	/** the fields as boxes (default yes) */
-	fields?: boolean
 }
 
 const short = (text: string | undefined, max = 48): string | undefined => {
@@ -164,220 +177,325 @@ export const fieldMarks = (field: MetadataField): string[] => {
 	return marks
 }
 
-/** what the domain does with a field (its box in the lane domain) */
-const domainMarks = (field: MetadataField): string[] | undefined => {
-	const marks = fieldMarks(field).filter(m => m !== 'readMappingExp' && m !== 'mask')
-	return marks.length ? marks : undefined
+/** an expression of a clause without its parameter (o => o.id == id: o.id == id) */
+const body = (expression: string | undefined): string => {
+	if (!expression) return ''
+	const arrow = /^\s*[A-Za-z_]\w*\s*=>\s*/.exec(expression)
+	return arrow ? expression.slice(arrow[0].length) : expression
 }
 
-/** the lane of the filter λORM adds, by its origin (mapping.filter, mapping.keys, view.readFilter, view.writeFilter) */
-const laneOfOrigin = (origin: string): PlanLane => origin.startsWith('mapping') ? 'mapping' : 'view'
+/** the most lines of a sentence the diagram shows (the whole one is in its detail) */
+const SENTENCE_LINES = 14
+const SENTENCE_WIDTH = 58
 
 /**
- * The boxes and lines of the diagram of a query, each in its swimlane: in query the query, its sentences (the root and
- * its includes) and their clauses; in domain each field with its property and what the domain does with it (readExp,
- * writeExp, default); in view the filters and the masks of the view; in mapping the table, its filters and the column
- * of each field; in source the sentence that runs and its source; in memory what runs after the rows come. A field
- * goes through the lanes that do something with it. With the plan alone (no metadata.read, an older gateway): the
- * sentences, what runs in the sources and in memory.
+ * A sentence in lines to read: SQL broken before its clauses (FROM, WHERE, JOIN, ORDER BY…) and at its commas when a
+ * line is long; a pipeline of MongoDB as indented JSON. At most SENTENCE_LINES, the last one says there is more.
  */
-export const planDiagram = (value: QueryPlanValue, options: PlanDiagramOptions = {}): PlanDiagram => {
-	const showFields = options.fields ?? true
-	const nodes: PlanDiagramNode[] = []
-	const edges: PlanDiagramEdge[] = []
-	const ids = new Set<string>()
-	const node = (n: PlanDiagramNode) => { if (!ids.has(n.id)) { ids.add(n.id); nodes.push(n) } return n.id }
-	const edge = (source: string, target: string, label?: string) => {
-		const id = `${source}->${target}`
-		if (source !== target && !edges.some(e => e.id === id)) edges.push({ id, source, target, ...(label ? { label } : {}) })
+export const sentenceLines = (text: string | undefined, dialect?: string): string[] => {
+	if (!text) return []
+	let lines: string[]
+	if (!isSql(dialect)) {
+		try { lines = JSON.stringify(JSON.parse(text), null, 1).split('\n') } catch { lines = [text] }
+	} else {
+		const broken = text.replace(/\s+/g, ' ').trim()
+			.replace(/\s+(FROM|WHERE|INNER JOIN|LEFT JOIN|RIGHT JOIN|JOIN|GROUP BY|HAVING|ORDER BY|LIMIT|OFFSET|SET|VALUES|RETURNING|UNION)\b/gi, '\n$1')
+		lines = broken.split('\n').flatMap(line => {
+			if (line.length <= SENTENCE_WIDTH) return [line]
+			// a long line, at its commas, then at its width
+			const out: string[] = []
+			let current = ''
+			for (const part of line.split(/(?<=,)\s*/)) {
+				if (current && (current + ' ' + part).length > SENTENCE_WIDTH) { out.push(current); current = '  ' + part } else current = current ? `${current} ${part}` : part
+			}
+			if (current) out.push(current)
+			return out.flatMap(l => l.length <= SENTENCE_WIDTH ? [l] : l.match(new RegExp(`.{1,${SENTENCE_WIDTH}}`, 'g')) ?? [l])
+		})
 	}
+	return lines.length > SENTENCE_LINES ? [...lines.slice(0, SENTENCE_LINES - 1), `… ${lines.length - SENTENCE_LINES + 1} more`] : lines
+}
+
+/** the clauses shown as a section of their table (the map and the writes are its rows) */
+const SECTIONS = ['filter', 'groupBy', 'having', 'sort', 'page', 'lock']
+
+/**
+ * The tables of the diagram of a query, as the wizard draws a query: a table by sentence (the root and each include,
+ * each joined to its parent by its relation) with the properties of its map as rows and its filter (and the ones λORM
+ * adds), its sort and its page below; next to it the table of its mapping, each property joined to its column; its
+ * source; what runs in memory. With the plan alone (no metadata.read, an older gateway): the sentences and their
+ * sources.
+ */
+export const planTables = (value: QueryPlanValue): PlanTables => {
+	const tables: PlanTable[] = []
+	const links: PlanLink[] = []
 	const metadata = value.metadata
 	const complete = isWholeMetadata(metadata)
-	const root = metadata ?? value.plan
-	const lanesOf = () => PLAN_LANES.filter(lane => nodes.some(n => n.lane === lane))
-	if (!root) return { nodes, edges, lanes: [], complete }
-	const inMemory = metadata?.inMemory ?? value.plan?.inMemory
-	const query = node({
-		id: 'query',
-		kind: 'query',
-		lane: 'query',
-		title: root.entity,
-		subtitle: [metadata?.clause, metadata?.view && `view ${metadata.view}`, metadata?.stage && `stage ${metadata.stage}`].filter(Boolean).join(' · ') || undefined,
-		detail: rows([
-			['entity', root.entity],
-			['action', metadata?.clause],
-			['view', metadata?.view],
-			['stage', metadata?.stage],
-			['type', metadata?.type],
-			['parameters', (metadata?.parameters ?? []).map(p => `${p.name}: ${p.type ?? 'any'}`).join(', ')]
-		])
-	})
-	const source = (name: string, dialect: string | undefined, mapping?: string) => node({
-		id: `source:${name}`,
-		kind: 'source',
-		lane: 'source',
-		title: name,
-		subtitle: dialect,
-		detail: rows([['source', name], ['dialect', dialect], ['mapping', mapping]])
-	})
-	// a sentence with the metadata (and its plan, for the sentence of an older gateway); its sql node is returned
-	const sentence = (m: MetadataNode | undefined, p: PlanNode | undefined, path: string, parent: string, label?: string): string => {
+	const sources = new Map<string, PlanTable>()
+	const source = (name: string, dialect: string | undefined, mapping?: string): string => {
+		const id = `source:${name}`
+		if (!sources.has(id)) {
+			const table: PlanTable = { id, kind: 'source', title: name, subtitle: dialect, rows: [], sections: [], detail: rows([['source', name], ['dialect', dialect], ['mapping', mapping]]), depth: 0 }
+			sources.set(id, table)
+		}
+		return id
+	}
+	const sentence = (m: MetadataNode | undefined, p: PlanNode | undefined, path: string, depth: number, parent?: string) => {
 		const entity = m?.entity ?? p?.entity ?? ''
 		const dialect = m?.source?.dialect ?? p?.dialect
 		const text = m?.sentence ?? p?.sentence
 		const sourceName = m?.source?.name ?? p?.source
-		const id = node({
-			id: `sentence:${path}`,
-			kind: 'sentence',
-			lane: 'query',
+		const id = `query:${path}`
+		const mappingId = m?.mapping ? `mapping:${path}` : undefined
+		// the properties of its map (or the values it writes), each joined to its column
+		const fields = m?.fields ?? []
+		const queryRows: PlanRow[] = fields.map(field => {
+			const marks = fieldMarks(field)
+			const column = mappingId && field.column !== undefined ? `${mappingId}:${field.name}` : undefined
+			return {
+				id: `${id}:${field.name}`,
+				name: field.name,
+				text: short(field.resolved ?? field.expression, 40),
+				...(marks.length ? { marks } : {}),
+				...(column ? { column } : {}),
+				detail: rows([
+					['field', field.name],
+					['type', field.type],
+					['required', field.required],
+					['enum', field.enum],
+					['property', field.property],
+					['inheritedFrom', field.inheritedFrom],
+					['column', field.column],
+					['dbType', field.dbType],
+					['pii', field.pii],
+					['expression', field.expression, '3xpr'],
+					['readMappingExp', field.readMappingExp, '3xpr'],
+					['readExp', field.readExp, '3xpr'],
+					['viewReadExp', field.viewReadExp, '3xpr'],
+					['writeExp', field.writeExp, '3xpr'],
+					['default', field.default, '3xpr'],
+					['readValue', field.readValue, '3xpr'],
+					['writeValue', field.writeValue, '3xpr'],
+					['resolved', field.resolved, '3xpr']
+				])
+			}
+		})
+		// below: its filter, groupBy, having, sort, page; the filters λORM adds of the view
+		const sections: PlanSection[] = []
+		for (const clause of (m?.clauses ?? []).filter(c => SECTIONS.includes(c.name))) {
+			const marks = clause.resolved === undefined ? undefined : [clause.expression === undefined ? 'added' : 'resolved']
+			sections.push({
+				id: `${id}:${clause.name}`,
+				name: clause.name,
+				text: short(body(clause.expression ?? clause.resolved), 60) ?? '',
+				...(marks ? { marks } : {}),
+				detail: rows([['clause', clause.name], ['expression', clause.expression, '3xpr'], ['resolved', clause.resolved, '3xpr']])
+			})
+		}
+		const viewFilters = (m?.filters ?? []).filter(f => !f.origin.startsWith('mapping'))
+		viewFilters.forEach((filter, i) => sections.push({
+			id: `${id}:filter:${i}`,
+			name: filter.origin,
+			text: short(filter.expression, 60) ?? '',
+			marks: ['added'],
+			detail: rows([['origin', filter.origin], ['entity', filter.entity], ['expression', filter.expression, '3xpr']])
+		}))
+		tables.push({
+			id,
+			kind: 'query',
 			title: entity,
-			subtitle: [m?.clause, m?.alias].filter(Boolean).join(' ') || undefined,
+			subtitle: [m?.clause, m?.alias, m?.relation && `${m.relation.name}: ${list(m.relation.from)} → ${list(m.relation.to)}`].filter(Boolean).join(' · ') || undefined,
+			rows: queryRows,
+			sections,
 			detail: rows([
 				['entity', entity],
 				['alias', m?.alias],
 				['action', m?.clause],
 				['relation', m?.relation && `${m.relation.name} (${m.relation.type ?? ''}): ${list(m.relation.from)} → ${m.relation.entity}.${list(m.relation.to)}`],
+				['source', sourceName],
+				['dialect', dialect],
 				['parameters', (m?.parameters ?? []).map(q => `${q.name}: ${q.type ?? 'any'}`).join(', ')],
 				['constraints', (m?.constraints ?? []).map(c => `${c.message}: ${c.condition}`).join('\n')],
-				['values', (m?.values ?? []).map(v => `${v.property} = ${v.expression}`).join('\n')],
-				['defaults', (m?.defaults ?? []).map(v => `${v.property} = ${v.expression}`).join('\n')],
 				['context', (m?.context?.required ?? []).map(([name, place]) => `${name} (${place})`).join('\n')],
 				['check', m?.context?.check && `${m.context.check.condition} (view ${m.context.check.view})`]
-			])
+			]),
+			depth
 		})
-		edge(parent, id, label)
-		// what runs in the source: the sentence of λORM for its dialect
-		const sql = node({
-			id: `${id}:sql`,
-			kind: 'sql',
-			lane: 'source',
-			title: entity,
-			subtitle: short(text),
-			detail: rows([['sentence', text, isSql(dialect) ? 'sql' : 'json'], ['source', sourceName], ['dialect', dialect]])
-		})
-		if (sourceName) edge(sql, source(sourceName, dialect, m?.source?.mapping))
-		// the mapping: its table between the sentence and what runs
-		let mappingId: string | undefined
-		if (m?.mapping) {
-			mappingId = node({
-				id: `mapping:${m.mapping.name}:${m.mapping.entity}`,
+		if (parent) links.push({ from: parent, to: id, kind: 'include', label: m?.relation?.name })
+		// its mapping: the columns of its properties, and the filters of the mapping
+		if (m?.mapping && mappingId) {
+			tables.push({
+				id: mappingId,
 				kind: 'mapping',
-				lane: 'mapping',
 				title: m.mapping.table ?? m.mapping.entity,
-				subtitle: `mapping ${m.mapping.name}`,
-				detail: rows([['mapping', m.mapping.name], ['entity', m.mapping.entity], ['table', m.mapping.table], ['dbSchema', m.mapping.dbSchema]])
+				subtitle: `mapping ${m.mapping.name}${m.mapping.dbSchema ? ` · ${m.mapping.dbSchema}` : ''}`,
+				rows: fields.filter(f => f.column !== undefined).map(field => ({
+					id: `${mappingId}:${field.name}`,
+					name: field.column!,
+					text: field.dbType ?? (field.readMappingExp ? short(field.readMappingExp, 30) : undefined),
+					...(field.readMappingExp ? { marks: ['readMappingExp'] } : {}),
+					detail: rows([['column', field.column], ['dbType', field.dbType], ['property', field.property], ['readMappingExp', field.readMappingExp, '3xpr']])
+				})),
+				sections: (m.filters ?? []).filter(f => f.origin.startsWith('mapping')).map((filter, i) => ({
+					id: `${mappingId}:filter:${i}`,
+					name: filter.origin,
+					text: short(filter.expression, 60) ?? '',
+					marks: ['added'],
+					detail: rows([['origin', filter.origin], ['entity', filter.entity], ['expression', filter.expression, '3xpr']])
+				})),
+				detail: rows([['mapping', m.mapping.name], ['entity', m.mapping.entity], ['table', m.mapping.table], ['dbSchema', m.mapping.dbSchema]]),
+				depth
 			})
-			edge(id, mappingId)
-			edge(mappingId, sql)
-		} else {
-			edge(id, sql)
+			for (const row of queryRows) if (row.column) links.push({ from: row.id, to: row.column, kind: 'column' })
 		}
-		// the clauses in their order, each after the previous one
-		let previous = id
-		const clauseIds = new Map<string, string>()
-		for (const clause of m?.clauses ?? []) {
-			const changed = clause.resolved !== undefined
-			const clauseId = node({
-				id: `${id}:clause:${clause.name}`,
-				kind: 'clause',
-				lane: 'query',
-				title: clause.name,
-				subtitle: short(clause.expression ?? clause.resolved),
-				marks: changed ? [clause.expression === undefined ? 'added' : 'resolved'] : undefined,
-				detail: rows([['clause', clause.name], ['expression', clause.expression, '3xpr'], ['resolved', clause.resolved, '3xpr']])
+		// what runs in the source: the sentence of λORM for its dialect
+		const dialectId = `dialect:${path}`
+		if (text) {
+			tables.push({
+				id: dialectId,
+				kind: 'dialect',
+				title: dialect ?? '',
+				subtitle: entity,
+				rows: [],
+				sections: [],
+				lines: sentenceLines(text, dialect),
+				detail: rows([['sentence', text, isSql(dialect) ? 'sql' : 'json'], ['dialect', dialect], ['source', sourceName]]),
+				depth
 			})
-			clauseIds.set(clause.name, clauseId)
-			edge(previous, clauseId)
-			previous = clauseId
+			links.push({ from: mappingId ?? id, to: dialectId, kind: 'sentence' })
 		}
-		// the filters λORM adds: from the clause filter (or the sentence) through their lane into what runs
-		for (const [i, filter] of (m?.filters ?? []).entries()) {
-			const filterId = node({
-				id: `${id}:filter:${i}`,
-				kind: 'filter',
-				lane: laneOfOrigin(filter.origin),
-				title: filter.origin,
-				subtitle: short(filter.expression),
-				detail: rows([['origin', filter.origin], ['entity', filter.entity], ['expression', filter.expression, '3xpr']])
-			})
-			edge(clauseIds.get('filter') ?? id, filterId)
-			edge(filterId, sql)
-		}
-		// each field through the lanes that do something with it
-		if (showFields) {
-			const from = clauseIds.get('map') ?? clauseIds.get('insert') ?? clauseIds.get('update') ?? clauseIds.get('bulkInsert') ?? id
-			for (const field of m?.fields ?? []) {
-				const base = `${id}:field:${field.name}`
-				const domain = node({
-					id: `${base}:domain`,
-					kind: 'field',
-					lane: 'domain',
-					title: field.name,
-					subtitle: [field.type, field.readExp && `readExp ${field.readExp}`, field.writeExp && `writeExp ${field.writeExp}`, field.default && `default ${field.default}`].filter(Boolean).join(' · ') || undefined,
-					marks: domainMarks(field),
-					detail: rows([
-						['field', field.name],
-						['type', field.type],
-						['required', field.required],
-						['enum', field.enum],
-						['property', field.property],
-						['inheritedFrom', field.inheritedFrom],
-						['pii', field.pii],
-						['expression', field.expression, '3xpr'],
-						['readExp', field.readExp, '3xpr'],
-						['writeExp', field.writeExp, '3xpr'],
-						['default', field.default, '3xpr'],
-						['readValue', field.readValue, '3xpr'],
-						['writeValue', field.writeValue, '3xpr'],
-						['resolved', field.resolved, '3xpr']
-					])
-				})
-				edge(from, domain)
-				let last = domain
-				if (field.viewReadExp) {
-					last = node({
-						id: `${base}:view`,
-						kind: 'field',
-						lane: 'view',
-						title: field.name,
-						subtitle: `mask ${field.viewReadExp}`,
-						marks: ['mask'],
-						detail: rows([['field', field.name], ['viewReadExp', field.viewReadExp, '3xpr'], ['resolved', field.resolved, '3xpr']])
-					})
-					edge(domain, last)
-				}
-				if (field.column !== undefined || field.readMappingExp) {
-					const mapped = node({
-						id: `${base}:mapping`,
-						kind: 'field',
-						lane: 'mapping',
-						title: field.column ?? field.name,
-						subtitle: [field.dbType, field.readMappingExp && `readMappingExp ${field.readMappingExp}`].filter(Boolean).join(' · ') || undefined,
-						marks: field.readMappingExp ? ['readMappingExp'] : undefined,
-						detail: rows([['field', field.name], ['column', field.column], ['dbType', field.dbType], ['readMappingExp', field.readMappingExp, '3xpr']])
-					})
-					edge(last, mapped)
-					last = mapped
-				}
-				edge(last, sql)
-			}
-		}
-		// the includes: by their order, the metadata and the plan give them alike
+		if (sourceName) links.push({ from: text ? dialectId : mappingId ?? id, to: source(sourceName, dialect, m?.source?.mapping), kind: 'source' })
 		const children = m?.children ?? p?.children ?? []
-		children.forEach((_, i) => {
-			const childMeta = m?.children?.[i]
-			const childPlan = p?.children?.[i]
-			sentence(childMeta, childPlan, `${path}.${i}`, id, childMeta?.relation?.name)
-		})
-		return sql
+		children.forEach((_, i) => sentence(m?.children?.[i], p?.children?.[i], `${path}.${i}`, depth + 1, id))
 	}
-	const rootSql = sentence(metadata, value.plan, '0', query)
+	const root = metadata ?? value.plan
+	if (!root) return { tables, links, complete }
+	sentence(metadata, value.plan, '0', 0)
+	tables.push(...sources.values())
 	// what runs in memory after the rows come, in its order
-	let previous = rootSql
-	;(inMemory ?? []).forEach((step, i) => {
-		const id = node({ id: `memory:${i}`, kind: 'memory', lane: 'memory', title: 'in memory', subtitle: short(step), detail: rows([['in memory', step, '3xpr']]) })
-		edge(previous, id)
+	let previous = 'query:0'
+	;(metadata?.inMemory ?? value.plan?.inMemory ?? []).forEach((step, i) => {
+		const id = `memory:${i}`
+		tables.push({ id, kind: 'memory', title: 'in memory', subtitle: short(step, 48), rows: [], sections: [], detail: rows([['in memory', step, '3xpr']]), depth: 0 })
+		links.push({ from: previous, to: id, kind: 'memory' })
 		previous = id
 	})
-	return { nodes, edges, lanes: lanesOf(), complete }
+	return { tables, links, complete }
+}
+
+/** where a table goes and its size; head: the height of its title (its rows start below) */
+export interface PlanBox { x: number, y: number, width: number, height: number, head: number }
+
+/** a swimlane: domain (the query), mapping, dialect (what runs), source, in memory */
+export interface PlanLane { kind: PlanTableKind, name: string, x: number, width: number }
+
+export interface PlanLayout {
+	boxes: Map<string, PlanBox>
+	/** the y of the middle of each row and each section, by its id */
+	rowY: Map<string, number>
+	/** the lanes with tables, left to right */
+	lanes: PlanLane[]
+	width: number
+	height: number
+}
+
+export const PLAN_ROW = 20
+export const PLAN_LINE = 15
+const TITLE = 24
+const SUBTITLE = 16
+const GAP = 28
+const INDENT = 28
+const CHAR = 6.8
+const LANE_GAP = 90
+const LANE_PAD = 16
+
+/** the lanes in their order and their names, as λORM says them */
+export const LANE_NAMES: Record<PlanTableKind, string> = { query: 'domain', mapping: 'mapping', dialect: 'dialect', source: 'source', memory: 'in memory' }
+const LANE_ORDER: PlanTableKind[] = ['query', 'mapping', 'dialect', 'source', 'memory']
+
+const widthOf = (t: PlanTable): number => {
+	const lengths = [
+		t.title.length + t.kind.length + 2,
+		(t.subtitle ?? '').length,
+		...t.rows.map(r => r.name.length + (r.text ?? '').length + 3),
+		...t.sections.map(s => s.name.length + s.text.length + 3)
+	]
+	const lines = (t.lines ?? []).map(l => l.length * 6.6 + 20)
+	return Math.round(Math.min(420, Math.max(170, Math.max(...lengths) * CHAR + 24, ...lines)))
+}
+
+const headOf = (t: PlanTable) => TITLE + (t.subtitle ? SUBTITLE : 0)
+
+const sizeOf = (t: PlanTable) => {
+	const head = headOf(t)
+	const body = (t.rows.length + t.sections.length) * PLAN_ROW + (t.rows.length && t.sections.length ? 6 : 0) + (t.lines?.length ?? 0) * PLAN_LINE
+	return { width: widthOf(t), head, height: head + body + 6 }
+}
+
+/**
+ * Where each table goes, in swimlanes left to right: domain (the table of each sentence of the query, an include
+ * indented under its parent), mapping, dialect (the sentence that runs) and source, each sentence on a band of its own
+ * with its mapping and its sentence at its height; the sources at the height of what they run; what runs in memory last
+ */
+export const planLayout = (plan: PlanTables): PlanLayout => {
+	const boxes = new Map<string, PlanBox>()
+	const rowY = new Map<string, number>()
+	const of = (kind: PlanTableKind) => plan.tables.filter(t => t.kind === kind)
+	const widest = (kind: PlanTableKind) => Math.max(0, ...of(kind).map(t => sizeOf(t).width + (kind === 'query' ? t.depth * INDENT : 0)))
+	// the x of each lane with tables
+	const lanes: PlanLane[] = []
+	let x = 0
+	for (const kind of LANE_ORDER) {
+		if (!of(kind).length) continue
+		const width = widest(kind)
+		lanes.push({ kind, name: LANE_NAMES[kind], x: x - LANE_PAD, width: width + 2 * LANE_PAD })
+		x += width + LANE_GAP
+	}
+	const laneX = (kind: PlanTableKind) => (lanes.find(l => l.kind === kind)?.x ?? 0) + LANE_PAD
+	// each sentence on its band: its table, its mapping and its sentence side by side
+	const byPath = (kind: PlanTableKind, query: PlanTable) => plan.tables.find(t => t.kind === kind && t.id === `${kind}:${query.id.slice('query:'.length)}`)
+	let y = 0
+	for (const query of of('query')) {
+		let height = 0
+		for (const table of [query, byPath('mapping', query), byPath('dialect', query)]) {
+			if (!table) continue
+			const size = sizeOf(table)
+			boxes.set(table.id, { x: laneX(table.kind) + (table.kind === 'query' ? table.depth * INDENT : 0), y, ...size })
+			height = Math.max(height, size.height)
+		}
+		y += height + GAP
+	}
+	// each source at the middle of what runs on it, without two on top of each other
+	const placed = of('source').map(source => {
+		const served = plan.links.filter(l => l.kind === 'source' && l.to === source.id).map(l => boxes.get(l.from)).filter((b): b is PlanBox => !!b)
+		const wanted = served.length ? served.reduce((sum, b) => sum + b.y + b.head / 2, 0) / served.length - TITLE / 2 : 0
+		return { source, wanted }
+	}).sort((a, b) => a.wanted - b.wanted)
+	let floor = 0
+	for (const { source, wanted } of placed) {
+		const size = sizeOf(source)
+		const top = Math.max(wanted, floor)
+		boxes.set(source.id, { x: laneX('source'), y: top, ...size })
+		floor = top + size.height + GAP
+	}
+	let memoryY = 0
+	for (const step of of('memory')) {
+		const size = sizeOf(step)
+		boxes.set(step.id, { x: laneX('memory'), y: memoryY, ...size })
+		memoryY += size.height + GAP
+	}
+	for (const table of plan.tables) {
+		const box = boxes.get(table.id)
+		if (!box) continue
+		table.rows.forEach((row, i) => rowY.set(row.id, box.y + box.head + i * PLAN_ROW + PLAN_ROW / 2 + 3))
+		const sectionsTop = box.y + box.head + table.rows.length * PLAN_ROW + (table.rows.length ? 6 : 0) + 3
+		table.sections.forEach((section, i) => rowY.set(section.id, sectionsTop + i * PLAN_ROW + PLAN_ROW / 2))
+	}
+	const all = [...boxes.values()]
+	return {
+		boxes,
+		rowY,
+		lanes,
+		width: Math.max(0, ...lanes.map(l => l.x + l.width)),
+		height: Math.max(0, ...all.map(b => b.y + b.height))
+	}
 }

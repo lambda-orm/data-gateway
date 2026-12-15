@@ -84,11 +84,8 @@ const LABELS: Record<Operation, string> = {
 
 const NONE = '\u0000none'
 
-/** the tabs under the query: its data, its options, run and its views */
-type DockTab = 'data' | 'options' | 'execute' | 'history'
-/** what the tab Execute shows: the rows of the last run, or what plan answers (the plan and the metadata of the query) */
-type View = 'result' | Operation
-
+/** the tabs under the query: its data, its options, run and its result, its plan, its history */
+type DockTab = 'data' | 'options' | 'execute' | 'plan' | 'history'
 /** the panel under the query (Data, Options, Execute): its height and whether it is folded, kept in this browser */
 const DOCK_KEY = 'lambdaorm-ui:query-dock'
 const clampDock = (height: number) => Math.min(900, Math.max(120, Math.round(height)))
@@ -154,7 +151,8 @@ export const QueryWorkbench: React.FC<QueryWorkbenchProps> = props => {
 	const [saveOptions, setSaveOptions] = useState(readSave)
 	// the dialog of "save to file…": the name of its files is taken when it opens
 	const [saving, setSaving] = useState<{ baseName: string }>()
-	const [view, setView] = useState<View>('result')
+	// what the plan shown was asked for (the query and its options): opening Plan asks again only when they changed
+	const plannedFor = useRef<string | undefined>(undefined)
 	const root = useRef<HTMLDivElement>(null)
 	const fillHeight = useFillHeight(root)
 	useEffect(() => {
@@ -212,18 +210,29 @@ export const QueryWorkbench: React.FC<QueryWorkbenchProps> = props => {
 	const summary = optionsSummary(s.options, locale)
 	// the query in colors: its functions (count, upper…) and its parameters (the variables of its data) apart
 	const queryDecorations = useMemo(() => queryTokens(s.query, (domain?.entities ?? []).map(e => e.name)), [s.query, domain])
-	// run (execute, execute queued, execute script) executes: its rows are the view result; plan is a view too, it asks
-	// λORM for the plan and the metadata of the query when chosen; result shows the rows again, without running
+	// run (execute, execute queued, execute script) executes: its rows are in Execute; plan asks λORM for the plan and
+	// the metadata of the query, in its own tab
 	const isExecution = (operation: Operation) => operation === 'execute' || operation === 'executeQueued' || operation === 'executeScript'
 	const executions = actions.filter(isExecution)
-	const views = actions.filter(o => !isExecution(o))
-	const shown = view === 'result' ? controller.lastExecution() : s.inspection?.operation === view ? s.inspection : undefined
+	const canPlan = s.mode === 'query' && actions.includes('plan')
+	const planned = s.inspection?.operation === 'plan' ? s.inspection : undefined
+	const planKey = `${s.schema}\u0000${s.query}\u0000${s.options}`
+	const shown = dockTab === 'plan' ? planned : controller.lastExecution()
 	const run = (operation: Operation) => {
-		setDockTab('execute')
-		setView(isExecution(operation) ? 'result' : operation)
+		setDockTab(isExecution(operation) ? 'execute' : 'plan')
 		setDock(d => d.folded ? { ...d, folded: false } : d)
+		if (operation === 'plan') plannedFor.current = planKey
 		return controller.run(operation)
 	}
+	const planEnabled = canPlan && controller.available('plan').enabled && s.schema !== undefined && s.running === undefined && s.query.trim() !== ''
+	// Plan open: the plan of the query as it is now (asked again only when the query or its options changed)
+	useEffect(() => {
+		if (dockTab !== 'plan' || dock.folded || !planEnabled || plannedFor.current === planKey) return
+		plannedFor.current = planKey
+		controller.run('plan').catch(() => undefined)
+	}, [dockTab, dock.folded, planEnabled, planKey, controller])
+	// a tab that is not there in this mode (Plan in script): Execute
+	useEffect(() => { if (dockTab === 'plan' && !canPlan) setDockTab('execute') }, [dockTab, canPlan])
 	const startResize = (e: React.PointerEvent) => {
 		e.preventDefault()
 		const start = e.clientY
@@ -245,7 +254,7 @@ export const QueryWorkbench: React.FC<QueryWorkbenchProps> = props => {
 		setSaving(undefined)
 		setSaveOptions(options)
 		writeSave(options)
-		setView('result')
+		setDockTab('execute')
 		if (files) controller.saveToFile(files, options)
 	}
 	const dockTabButton = (key: DockTab, label: string, mark?: boolean) => (
@@ -288,15 +297,16 @@ export const QueryWorkbench: React.FC<QueryWorkbenchProps> = props => {
 						decorations={queryDecorations} onChange={query => { controller.update({ query }); controller.scheduleValidation() }} onRun={() => run(main)} height="100%" history={props.editorHistory} />
 					: <CodeEditor ariaLabel="script" language="javascript" theme={theme} value={s.script} lambda completion={suggest} triggerCharacters={['.']} onChange={script => controller.update({ script })} onRun={() => run(main)} height="100%" history={props.editorHistory} />}
 			</div>
-			<section className={dock.folded ? 'lw-query-dock lw-folded' : 'lw-query-dock'} style={dock.folded ? undefined : { height: dock.height }} aria-label={`${m.data}, ${m.options}, ${m.executeTab}`}>
+			<section className={dock.folded ? 'lw-query-dock lw-folded' : 'lw-query-dock'} style={dock.folded ? undefined : { height: dock.height }} aria-label={`${m.data}, ${m.options}, ${m.executeTab}, ${LABELS.plan}`}>
 				{!dock.folded && (
 					<div role="separator" aria-orientation="horizontal" aria-label={m.dockResize} title={m.dockResize} tabIndex={0} aria-valuenow={dock.height}
 						className="lw-query-dock-resize" onPointerDown={startResize} onKeyDown={resizeByKey} />
 				)}
-				<div className="lw-toolbar lw-query-dock-tabs" role="group" aria-label={`${m.data}, ${m.options}, ${m.executeTab}`}>
+				<div className="lw-toolbar lw-query-dock-tabs" role="group" aria-label={`${m.data}, ${m.options}, ${m.executeTab}, ${LABELS.plan}`}>
 					{dockTabButton('data', m.data, !emptyData(s.data))}
 					{dockTabButton('options', m.options, !summary.invalid && summary.text !== '' && s.options.trim() !== '' && s.options.trim() !== '{}')}
 					{dockTabButton('execute', m.executeTab)}
+					{canPlan && dockTabButton('plan', LABELS.plan)}
 					{props.history !== false && dockTabButton('history', `${m.history}${s.history.length > 0 ? ` (${s.history.length})` : ''}`)}
 					<span className="lw-spacer" />
 					{dock.folded && shown && <span className={shown.ok ? 'lw-ok' : 'lw-error'}>{shown.status ?? (shown.ok ? 200 : 'error')}</span>}
@@ -350,26 +360,33 @@ export const QueryWorkbench: React.FC<QueryWorkbenchProps> = props => {
 											</span>
 										)
 									})()}
-									<span className="lw-actions-separator" aria-hidden="true" />
-									<button aria-pressed={view === 'result'} className={view === 'result' ? 'lw-active' : ''} onClick={() => setView('result')}>result</button>
-									{views.map(operation => {
-										const { enabled, reason } = controller.available(operation)
-										return (
-											<button key={operation} aria-pressed={view === operation} className={view === operation ? 'lw-active' : ''} disabled={!enabled || s.schema === undefined || s.running !== undefined}
-												title={enabled ? undefined : localize(reason, m)} onClick={() => run(operation)}>
-												{s.running === operation ? `${LABELS[operation]}…` : LABELS[operation]}
-											</button>
-										)
-									})}
 								</div>
-								{view === 'plan' && shown?.ok
-									? <QueryPlanView value={shown.value} theme={theme} locale={locale} who={s.whoami?.name} fileName={`${(s.schema || 'root').replace(/\//g, '-')}-plan`} />
-									: <ResultViewer result={shown} maxRows={maxViewRows} locale={locale} theme={theme} culture={props.culture} fileName={shown ? `${(s.schema || 'root').replace(/\//g, '-')}-${shown.operation}` : undefined}
+								<ResultViewer result={shown} maxRows={maxViewRows} locale={locale} theme={theme} culture={props.culture} fileName={shown ? `${(s.schema || 'root').replace(/\//g, '-')}-${shown.operation}` : undefined}
 									onSuggestion={s.mode === 'query' ? (name, replacement) => { controller.update({ query: applySuggestion(s.query, name, replacement) }); controller.scheduleValidation() } : undefined}
 									onStop={s.streaming ? () => controller.stop() : undefined}
-									onSaveAll={canSave && saveEnabled && view === 'result' ? openSave : undefined}
-									onClear={s.running === undefined ? () => controller.clearResults() : undefined} />}
+									onSaveAll={canSave && saveEnabled ? openSave : undefined}
+									onClear={s.running === undefined ? () => controller.clearResults() : undefined} />
 							</>
+						)}
+						{dockTab === 'plan' && canPlan && (
+							<div className="lw-plan-pane">
+								<div className="lw-actions">
+									{(() => {
+										const { enabled, reason } = controller.available('plan')
+										return (
+											<button disabled={!planEnabled} title={enabled ? pm.planAgainHint : localize(reason, m)} onClick={() => run('plan')}>
+												{s.running === 'plan' ? `${pm.planAgain}…` : pm.planAgain}
+											</button>
+										)
+									})()}
+								</div>
+								{planned?.ok
+									? <QueryPlanView value={planned.value} theme={theme} locale={locale} who={s.whoami?.name} fileName={`${(s.schema || 'root').replace(/\//g, '-')}-plan`} />
+									: planned
+										? <ResultViewer result={planned} locale={locale} theme={theme} culture={props.culture}
+											onSuggestion={(name, replacement) => { controller.update({ query: applySuggestion(s.query, name, replacement) }); controller.scheduleValidation() }} />
+										: <p className="lw-hint">{s.running === 'plan' ? pm.drawing : pm.empty}</p>}
+							</div>
 						)}
 						{dockTab === 'history' && (
 							<ExecutionHistory entries={s.history} locale={locale} onClear={() => controller.clearHistory()}

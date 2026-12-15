@@ -4,42 +4,50 @@
 
 use std::collections::BTreeMap;
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 /// What the gateway adds to a role of λORM of a schema (`orm.schemas[].authorization.roles`): its stages and its actions.
-#[derive(Clone, Debug, Default, Deserialize)]
+#[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq)]
 #[serde(default, rename_all = "camelCase")]
 pub struct RoleConfig {
+    #[serde(skip_serializing_if = "Vec::is_empty")]
     pub stages: Vec<String>,
     pub actions: Vec<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub max_rows: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub approval: Option<String>,
 }
 
 /// A role of the administration: the actions of the gateway.
-#[derive(Clone, Debug, Default, Deserialize)]
+#[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq)]
 #[serde(default)]
 pub struct AdminRoleConfig {
     pub actions: Vec<String>,
 }
 
-#[derive(Clone, Debug, Default, Deserialize)]
+#[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq)]
 #[serde(default)]
 pub struct UserKeyConfig {
     pub name: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub value: Option<String>,
     /// sha256 of the value, base64url
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub hash: Option<String>,
 }
 
 /// A user: its roles (`<schema>.<view>.<role>` and those of the administration), its context and its secrets.
-#[derive(Clone, Debug, Default, Deserialize)]
+#[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq)]
 #[serde(default)]
 pub struct UserConfig {
     pub roles: Vec<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub context: Option<serde_json::Map<String, Value>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub password: Option<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
     pub keys: Vec<UserKeyConfig>,
 }
 
@@ -249,6 +257,8 @@ pub struct SessionsConfig {
 #[derive(Clone, Debug, Default)]
 pub struct StateConfig {
     pub source: Option<StateSource>,
+    /// how often a replica reads again the users and the roles of the state (ms; 30 s by default)
+    pub refresh_ms: u64,
 }
 
 #[derive(Clone, Debug)]
@@ -272,6 +282,20 @@ pub struct TransportsConfig {
 }
 
 impl TransportsConfig {
+    /// The authentication each transport says, by its name as the configuration names it
+    pub fn authentications(&self) -> Vec<(&'static str, &AuthenticationConfig)> {
+        [
+            ("http", self.http.as_ref()),
+            ("webSocket", self.web_socket.as_ref()),
+            ("mcpHttp", self.mcp_http.as_ref()),
+            ("mcpWebSocket", self.mcp_web_socket.as_ref()),
+            ("management", self.management.as_ref().map(|(t, _)| t)),
+        ]
+        .into_iter()
+        .filter_map(|(name, t)| t.and_then(|t| t.authentication.as_ref()).map(|a| (name, a)))
+        .collect()
+    }
+
     /// The names of the transports with a port, as the configuration names them
     pub fn names(&self) -> Vec<&'static str> {
         let mut names = Vec::new();
@@ -740,7 +764,9 @@ pub fn read_config(text: &str, env: &dyn Fn(&str) -> Option<String>) -> Result<R
         .to_owned();
     let audit = raw.pointer("/audit/enabled").and_then(Value::as_bool).unwrap_or(false);
     let explore = raw.pointer("/observability/explore").cloned();
+    let refresh_ms = r.duration(raw.pointer("/state/refresh"), 30_000, "state.refresh");
     let state = StateConfig {
+        refresh_ms,
         source: raw.pointer("/state/source").and_then(|source| {
             let dialect = match source.get("dialect").and_then(Value::as_str) {
                 Some("SQLite") => "SQLjs",
@@ -779,9 +805,9 @@ pub fn read_config(text: &str, env: &dyn Fn(&str) -> Option<String>) -> Result<R
             }
         }),
     };
-    if raw.get("state").is_some_and(|s| s.get("source").is_none()) {
+    if raw.get("state").is_some_and(|s| s.get("mapping").is_some()) {
         r.warnings
-            .push("state: only state.source is read by data-gateway (its mapping and refresh, not yet)".into());
+            .push("state: only state.source and state.refresh are read by data-gateway (its mapping, not yet)".into());
     }
     Ok(ReadConfig {
         config: Config {

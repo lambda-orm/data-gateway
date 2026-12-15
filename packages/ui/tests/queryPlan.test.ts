@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { fieldMarks, isQueryPlanValue, planDiagram, planDocument, QueryPlanValue } from '../src/domain/queryPlan'
+import { fieldMarks, isQueryPlanValue, planDocument, planLayout, planTables, QueryPlanValue, sentenceLines } from '../src/domain/queryPlan'
 
 /** the whole metadata of Orders with its customer (an include), as the gateway gives it (docs/METADATA.md) */
 const WHOLE: QueryPlanValue = {
@@ -29,74 +29,79 @@ const WHOLE: QueryPlanValue = {
 	}
 }
 
-describe('the diagram of a plan', () => {
-	test('each box in its swimlane: query, domain, view, mapping, source', () => {
-		const d = planDiagram(WHOLE)
-		expect(d.complete).toBe(true)
-		expect(d.lanes).toEqual(['query', 'domain', 'view', 'mapping', 'source'])
-		const lane = (id: string) => d.nodes.find(n => n.id === id)?.lane
-		expect(lane('query')).toBe('query')
-		expect(lane('sentence:0')).toBe('query')
-		expect(lane('sentence:0:clause:filter')).toBe('query')
-		expect(lane('sentence:0:filter:0')).toBe('view')
-		expect(lane('sentence:0:field:id:domain')).toBe('domain')
-		expect(lane('sentence:0:field:id:mapping')).toBe('mapping')
-		expect(lane('mapping:main:Orders')).toBe('mapping')
-		expect(lane('sentence:0:sql')).toBe('source')
-		expect(lane('source:sales')).toBe('source')
-		// the email of the customer goes through the domain, the mask of the view and its column
-		expect(lane('sentence:0.0:field:email:view')).toBe('view')
-		expect(lane('sentence:0.0:field:email:mapping')).toBe('mapping')
-		expect(d.nodes.find(n => n.id === 'sentence:0.0:field:email:mapping')?.title).toBe('mail')
-		// no box of view for a field without a mask
-		expect(lane('sentence:0:field:id:view')).toBeUndefined()
+describe('the tables of a plan', () => {
+	test('a table by sentence with its map, its filter, sort and page below, and its mapping beside', () => {
+		const plan = planTables(WHOLE)
+		expect(plan.complete).toBe(true)
+		const table = (id: string) => plan.tables.find(t => t.id === id)!
+		const orders = table('query:0')
+		expect(orders.title).toBe('Orders')
+		expect(orders.rows.map(r => [r.name, r.text, r.column])).toEqual([['id', 'o.id', 'mapping:0:id']])
+		// the filter of the view (added) and the clause filter λORM added for it
+		expect(orders.sections.map(x => [x.name, x.text, x.marks])).toEqual([
+			['filter', 'o.customerId == context.customer', ['added']],
+			['view.readFilter', 'customerId == context.customer', ['added']]
+		])
+		const customers = table('query:0.0')
+		expect(customers.depth).toBe(1)
+		expect(customers.rows[0]).toMatchObject({ name: 'email', text: 'mask(c.email)', marks: ['mask', 'pii: email'], column: 'mapping:0.0:email' })
+		expect(table('mapping:0.0').rows.map(r => r.name)).toEqual(['mail'])
+		const link = (from: string, to: string) => plan.links.find(l => l.from === from && l.to === to)
+		expect(link('query:0:id', 'mapping:0:id')?.kind).toBe('column')
+		expect(link('query:0.0:email', 'mapping:0.0:email')?.kind).toBe('column')
+		expect(link('query:0', 'query:0.0')).toMatchObject({ kind: 'include', label: 'customer' })
+		// what runs: the sentence of its dialect, then its source
+		expect(link('mapping:0', 'dialect:0')?.kind).toBe('sentence')
+		expect(link('dialect:0', 'source:sales')?.kind).toBe('source')
+		const sql = table('dialect:0')
+		expect(sql.title).toBe('PostgreSQL')
+		expect(sql.lines).toEqual(['SELECT o.id AS "id"', 'FROM sales_orders o', 'WHERE o.customerId = $1'])
+		expect(sql.detail).toEqual(expect.arrayContaining([{ label: 'sentence', value: 'SELECT o.id AS "id" FROM sales_orders o WHERE o.customerId = $1', code: 'sql' }]))
+		expect(orders.detail).toEqual(expect.arrayContaining([{ label: 'context', value: 'context.customer (the view mine)' }]))
 	})
 
-	test('the lines go left to right: from the query through the lanes into what runs in the source', () => {
-		const d = planDiagram(WHOLE)
-		const edge = (source: string, target: string) => d.edges.find(e => e.source === source && e.target === target)
-		expect(edge('query', 'sentence:0')).toBeTruthy()
-		expect(edge('sentence:0', 'sentence:0:clause:filter')).toBeTruthy()
-		expect(edge('sentence:0:clause:filter', 'sentence:0:clause:map')).toBeTruthy()
-		expect(edge('sentence:0:clause:filter', 'sentence:0:filter:0')).toBeTruthy()
-		expect(edge('sentence:0:filter:0', 'sentence:0:sql')).toBeTruthy()
-		expect(edge('sentence:0:clause:map', 'sentence:0:field:id:domain')).toBeTruthy()
-		expect(edge('sentence:0:field:id:domain', 'sentence:0:field:id:mapping')).toBeTruthy()
-		expect(edge('sentence:0:field:id:mapping', 'sentence:0:sql')).toBeTruthy()
-		expect(edge('sentence:0.0:field:email:domain', 'sentence:0.0:field:email:view')).toBeTruthy()
-		expect(edge('sentence:0.0:field:email:view', 'sentence:0.0:field:email:mapping')).toBeTruthy()
-		expect(edge('sentence:0', 'mapping:main:Orders')).toBeTruthy()
-		expect(edge('mapping:main:Orders', 'sentence:0:sql')).toBeTruthy()
-		expect(edge('sentence:0:sql', 'source:sales')).toBeTruthy()
-		expect(edge('sentence:0', 'sentence:0.0')?.label).toBe('customer')
-		// every line goes to the same lane or one further right
-		const order = ['query', 'domain', 'view', 'mapping', 'source', 'memory']
-		const at = (id: string) => order.indexOf(d.nodes.find(n => n.id === id)!.lane)
-		for (const e of d.edges) expect(at(e.target)).toBeGreaterThanOrEqual(at(e.source))
+	test('sort and page are sections of their table', () => {
+		const plan = planTables({ metadata: { ...WHOLE.metadata!, children: [], clauses: [
+			{ name: 'map', expression: 'o => { id: o.id }' },
+			{ name: 'sort', expression: 'o => desc(o.id)' },
+			{ name: 'page', expression: '1, 10' }
+		], filters: [] } })
+		expect(plan.tables[0].sections.map(x => [x.name, x.text])).toEqual([['sort', 'desc(o.id)'], ['page', '1, 10']])
 	})
 
-	test('the detail of each box', () => {
-		const d = planDiagram(WHOLE)
-		expect(d.nodes.find(n => n.id === 'sentence:0:clause:filter')?.marks).toEqual(['added'])
-		expect(d.nodes.find(n => n.id === 'sentence:0.0:clause:map')?.marks).toEqual(['resolved'])
-		const mask = d.nodes.find(n => n.id === 'sentence:0.0:field:email:view')!
-		expect(mask.marks).toEqual(['mask'])
-		expect(mask.detail).toEqual(expect.arrayContaining([{ label: 'viewReadExp', value: 'mask(email)', code: '3xpr' }]))
-		expect(d.nodes.find(n => n.id === 'sentence:0.0:field:email:domain')?.marks).toEqual(['pii: email'])
-		expect(d.nodes.find(n => n.id === 'sentence:0:sql')?.detail).toEqual(expect.arrayContaining([
-			{ label: 'sentence', value: 'SELECT o.id AS "id" FROM sales_orders o WHERE o.customerId = $1', code: 'sql' }
-		]))
-		expect(d.nodes.find(n => n.id === 'sentence:0')?.detail).toEqual(expect.arrayContaining([{ label: 'context', value: 'context.customer (the view mine)' }]))
+	test('with the plan alone: the sentences, their sources and what runs in memory', () => {
+		const plan = planTables({ plan: { ...WHOLE.plan!, inMemory: ['transform by Crm.toPerson'] }, metadataError: { name: 'ForbiddenError', message: 'no', status: 403 } })
+		expect(plan.complete).toBe(false)
+		expect(plan.tables.map(t => t.kind).sort()).toEqual(['dialect', 'dialect', 'memory', 'query', 'query', 'source', 'source'])
+		expect(plan.links.find(l => l.from === 'query:0' && l.to === 'memory:0')).toBeTruthy()
+		expect(plan.links.find(l => l.from === 'query:0.0' && l.to === 'dialect:0.0')).toBeTruthy()
+		expect(plan.links.find(l => l.from === 'dialect:0.0' && l.to === 'source:crm')).toBeTruthy()
 	})
 
-	test('without fields; and with the plan alone: sentences, what runs in the sources and in memory', () => {
-		expect(planDiagram(WHOLE, { fields: false }).nodes.some(n => n.kind === 'field')).toBe(false)
-		const d = planDiagram({ plan: { ...WHOLE.plan!, inMemory: ['transform by Crm.toPerson'] }, metadataError: { name: 'ForbiddenError', message: 'no', status: 403 } })
-		expect(d.complete).toBe(false)
-		expect(d.lanes).toEqual(['query', 'source', 'memory'])
-		expect(d.nodes.map(n => n.kind).sort()).toEqual(['memory', 'query', 'sentence', 'sentence', 'source', 'source', 'sql', 'sql'])
-		expect(d.edges.find(e => e.source === 'sentence:0:sql' && e.target === 'memory:0')).toBeTruthy()
-		expect(d.nodes.find(n => n.id === 'sentence:0.0:sql')?.detail).toEqual(expect.arrayContaining([{ label: 'source', value: 'crm' }]))
+	test('a sentence in lines: SQL before its clauses and at its commas, a pipeline as JSON, the long ones cut', () => {
+		expect(sentenceLines('SELECT a, b FROM t t INNER JOIN u u ON u.id = t.u WHERE t.x = $1 ORDER BY a LIMIT 10', 'PostgreSQL'))
+			.toEqual(['SELECT a, b', 'FROM t t', 'INNER JOIN u u ON u.id = t.u', 'WHERE t.x = $1', 'ORDER BY a', 'LIMIT 10'])
+		const long = sentenceLines(`SELECT ${Array.from({ length: 30 }, (_, i) => `t.column${i} AS "c${i}"`).join(', ')} FROM t`, 'MySQL')
+		expect(long.length).toBe(14)
+		expect(long[13]).toMatch(/^… \d+ more$/)
+		expect(long.every(l => l.length <= 60)).toBe(true)
+		expect(sentenceLines('[{"$match":{"a":1}}]', 'MongoDB')).toEqual(['[', ' {', '  "$match": {', '   "a": 1', '  }', ' }', ']'])
+	})
+
+	test('the layout: each mapping at the height of its sentence, an include indented, the rows one under the other', () => {
+		const plan = planTables(WHOLE)
+		const laid = planLayout(plan)
+		const box = (id: string) => laid.boxes.get(id)!
+		expect(box('mapping:0').y).toBe(box('query:0').y)
+		expect(box('mapping:0.0').y).toBe(box('query:0.0').y)
+		expect(box('query:0.0').x).toBeGreaterThan(box('query:0').x)
+		expect(box('query:0.0').y).toBeGreaterThan(box('query:0').y + box('query:0').height)
+		expect(box('mapping:0').x).toBeGreaterThan(box('query:0').x + box('query:0').width)
+		expect(box('dialect:0').y).toBe(box('query:0').y)
+		expect(box('dialect:0').x).toBeGreaterThan(box('mapping:0').x + box('mapping:0').width)
+		expect(box('source:sales').x).toBeGreaterThan(box('dialect:0').x + box('dialect:0').width)
+		expect(laid.rowY.get('query:0:id')).toBe(laid.rowY.get('mapping:0:id'))
+		expect(laid.lanes.map(l => l.name)).toEqual(['domain', 'mapping', 'dialect', 'source'])
 	})
 
 	test('the YAML is the metadata (with what runs in memory), else the plan; a value of plan is told apart', () => {

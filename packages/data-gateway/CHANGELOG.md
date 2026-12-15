@@ -4,6 +4,20 @@ All notable changes to this project will be documented in this file.
 
 ## Versions
 
+### 9.14.0 (2026-12-15)
+
+- **The users and the roles from the administration** (docs/DATA_GATEWAY_AUTHORIZATION.md §8), as the IDE manages
+  them: `GET /admin/users`, `PUT /admin/users/{name}`, `POST …/keys` (a new API key, its value shown once),
+  `DELETE` and `POST …/revert`; the same for `/admin/roles/{name}` (of the administration) and
+  `/admin/schemas/{schema}/roles/{view.role}` (what the gateway adds to a role of λORM of a schema); `GET /admin/access`,
+  `/admin/scopes`, `/admin/changes` and `/admin/state`. They are kept in the state of the gateway over those of the
+  YAML (a removed one of the YAML stays removed, revert goes back to it), with passwords and keys only as their
+  hashes, every change recorded with who, when, before, after and its reason (never a secret). Nobody gives itself
+  what it doesn't have, and some role of the administration keeps the action `roles`. Every replica reads them again
+  when they change (`state.refresh`, 30 s by default). The creator of a workspace keeps `default` of it.
+- Fix: forgetting the state of the IDE of one credential (`PUT /admin/session` with `state: null`) removed the one
+  of every credential: the delete of the state of the gateway had no filter.
+
 ### 9.13.0 (2026-12-15)
 
 - **The history of a schema**: every change of the administration (the whole `lambdaORM.yaml`, an element of it, the
