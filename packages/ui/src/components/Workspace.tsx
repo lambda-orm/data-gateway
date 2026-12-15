@@ -864,7 +864,7 @@ export const Workspace: React.FC<WorkspaceProps> = ({ store, workspaceKey, maxTa
 	}
 	const stepDraft = (tab: Tab, back: boolean) => {
 		const h = drafts.current.get(tab.id)
-		const to = back ? h?.past.at(-1) : h?.future[0]
+		const to = back ? h?.past[h.past.length - 1] : h?.future[0]
 		if (!h || !to || !tab.draft) return
 		drafts.current.set(tab.id, back ? { past: h.past.slice(0, -1), future: [tab.draft, ...h.future], at: 0 } : { past: [...h.past, tab.draft], future: h.future.slice(1), at: 0 })
 		setTabs(t => t.map(x => x.id === tab.id ? { ...x, draft: to } : x))
