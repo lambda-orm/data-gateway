@@ -171,13 +171,14 @@ describe('QueryWorkbench', () => {
 		await waitFor(() => expect((screen.getByRole('textbox', { name: 'plan yaml' }) as HTMLTextAreaElement).value).toContain('readExp: upper(name)'))
 		expect(api.calls.filter(c => c.operation === 'plan')).toHaveLength(1)
 		expect(api.calls.filter(c => c.operation === 'metadata')).toHaveLength(1)
-		// back and again to Plan: the query didn't change, it is not asked again; ask again does
+		// back and again to Plan: the query didn't change, it is not asked again; it changed, it is
 		fireEvent.click(screen.getByRole('button', { name: /^execute$/ }))
 		await screen.findByText('3 rows')
 		fireEvent.click(screen.getByRole('button', { name: /^plan$/ }))
 		await screen.findByRole('tab', { name: 'YAML' })
 		expect(api.calls.filter(c => c.operation === 'plan')).toHaveLength(1)
-		fireEvent.click(button('ask again'))
+		expect(screen.queryByRole('button', { name: 'ask again' })).toBeNull()
+		fireEvent.change(screen.getByRole('textbox', { name: 'query' }), { target: { value: 'Products.map(p => p.name)' } })
 		await waitFor(() => expect(api.calls.filter(c => c.operation === 'plan')).toHaveLength(2))
 		expect(api.calls.filter(c => c.operation === 'execute')).toHaveLength(1)
 		localStorage.clear()

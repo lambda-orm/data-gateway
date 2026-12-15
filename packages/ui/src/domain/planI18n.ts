@@ -24,8 +24,6 @@ export interface PlanMessages {
 	fillParametersHint: string
 	hint: string
 	empty: string
-	planAgainHint: string
-	planAgain: string
 }
 
 const en: PlanMessages = {
@@ -36,9 +34,7 @@ const en: PlanMessages = {
 	metadataFailed: 'The metadata failed: {message}. Only the plan is shown.',
 	copy: 'copy', copied: 'copied', download: 'download',
 	fillParameters: 'parameters', fillParametersHint: 'Complete the data with the parameters the query asks for',
-	hint: 'click: its detail · wheel: zoom · drag: move', empty: 'Write a query: its plan shows what λORM does with it.',
-	planAgainHint: 'Ask for the plan again (the query or its data changed elsewhere)',
-	planAgain: 'ask again'
+	hint: 'click: its detail · wheel: zoom · drag: move', empty: 'Write a query: its plan shows what λORM does with it.'
 }
 
 const MESSAGES: Record<Locale, PlanMessages> = {
@@ -51,9 +47,7 @@ const MESSAGES: Record<Locale, PlanMessages> = {
 		metadataFailed: 'La metadata falló: {message}. Se muestra solo el plan.',
 		copy: 'copiar', copied: 'copiado', download: 'descargar',
 		fillParameters: 'parámetros', fillParametersHint: 'Completar los datos con los parámetros que pide la consulta',
-		hint: 'clic: su detalle · rueda: zoom · arrastrar: mover', empty: 'Escribí una consulta: su plan muestra lo que λORM hace con ella.',
-		planAgainHint: 'Volver a pedir el plan (la consulta o sus datos cambiaron en otro lado)',
-		planAgain: 'pedir de nuevo'
+		hint: 'clic: su detalle · rueda: zoom · arrastrar: mover', empty: 'Escribí una consulta: su plan muestra lo que λORM hace con ella.'
 	},
 	pt: {
 		yaml: 'YAML', diagram: 'Diagrama', fields: 'campos', fit: 'ajustar', zoomIn: 'aproximar', zoomOut: 'afastar', drawing: 'Desenhando o plano…',
@@ -63,9 +57,7 @@ const MESSAGES: Record<Locale, PlanMessages> = {
 		metadataFailed: 'A metadata falhou: {message}. Mostra-se só o plano.',
 		copy: 'copiar', copied: 'copiado', download: 'baixar',
 		fillParameters: 'parâmetros', fillParametersHint: 'Completar os dados com os parâmetros que a consulta pede',
-		hint: 'clique: seu detalhe · roda: zoom · arrastar: mover', empty: 'Escolha Plan para ver o que o λORM faz com a consulta.',
-		planAgainHint: 'Pedir o plano de novo (a consulta ou seus dados mudaram em outro lugar)',
-		planAgain: 'pedir de novo'
+		hint: 'clique: seu detalhe · roda: zoom · arrastar: mover', empty: 'Escolha Plan para ver o que o λORM faz com a consulta.'
 	},
 	fr: {
 		yaml: 'YAML', diagram: 'Diagramme', fields: 'champs', fit: 'ajuster', zoomIn: 'agrandir', zoomOut: 'réduire', drawing: 'Dessin du plan…',
@@ -75,9 +67,7 @@ const MESSAGES: Record<Locale, PlanMessages> = {
 		metadataFailed: 'La métadonnée a échoué : {message}. Seul le plan est affiché.',
 		copy: 'copier', copied: 'copié', download: 'télécharger',
 		fillParameters: 'paramètres', fillParametersHint: 'Compléter les données avec les paramètres que demande la requête',
-		hint: 'clic : son détail · molette : zoom · glisser : déplacer', empty: 'Choisissez Plan pour voir ce que λORM fait de la requête.',
-		planAgainHint: 'Redemander le plan (la requête ou ses données ont changé ailleurs)',
-		planAgain: 'redemander'
+		hint: 'clic : son détail · molette : zoom · glisser : déplacer', empty: 'Choisissez Plan pour voir ce que λORM fait de la requête.'
 	},
 	it: {
 		yaml: 'YAML', diagram: 'Diagramma', fields: 'campi', fit: 'adatta', zoomIn: 'ingrandisci', zoomOut: 'riduci', drawing: 'Disegno del piano…',
@@ -87,9 +77,7 @@ const MESSAGES: Record<Locale, PlanMessages> = {
 		metadataFailed: 'I metadati sono falliti: {message}. Si mostra solo il piano.',
 		copy: 'copia', copied: 'copiato', download: 'scarica',
 		fillParameters: 'parametri', fillParametersHint: 'Completare i dati con i parametri che la query chiede',
-		hint: 'clic: il suo dettaglio · rotella: zoom · trascina: sposta', empty: 'Scegli Plan per vedere cosa fa λORM con la query.',
-		planAgainHint: 'Richiedere di nuovo il piano (la query o i suoi dati sono cambiati altrove)',
-		planAgain: 'richiedi'
+		hint: 'clic: il suo dettaglio · rotella: zoom · trascina: sposta', empty: 'Scegli Plan per vedere cosa fa λORM con la query.'
 	},
 	de: {
 		yaml: 'YAML', diagram: 'Diagramm', fields: 'Felder', fit: 'einpassen', zoomIn: 'vergrößern', zoomOut: 'verkleinern', drawing: 'Der Plan wird gezeichnet…',
@@ -99,9 +87,7 @@ const MESSAGES: Record<Locale, PlanMessages> = {
 		metadataFailed: 'Die Metadaten sind fehlgeschlagen: {message}. Nur der Plan wird gezeigt.',
 		copy: 'kopieren', copied: 'kopiert', download: 'herunterladen',
 		fillParameters: 'Parameter', fillParametersHint: 'Die Daten mit den Parametern ergänzen, die die Abfrage verlangt',
-		hint: 'Klick: ihr Detail · Mausrad: Zoom · Ziehen: verschieben', empty: 'Wähle Plan, um zu sehen, was λORM mit der Abfrage macht.',
-		planAgainHint: 'Den Plan erneut anfordern (die Abfrage oder ihre Daten haben sich anderswo geändert)',
-		planAgain: 'erneut anfordern'
+		hint: 'Klick: ihr Detail · Mausrad: Zoom · Ziehen: verschieben', empty: 'Wähle Plan, um zu sehen, was λORM mit der Abfrage macht.'
 	},
 	nl: {
 		yaml: 'YAML', diagram: 'Diagram', fields: 'velden', fit: 'passend maken', zoomIn: 'inzoomen', zoomOut: 'uitzoomen', drawing: 'Het plan wordt getekend…',
@@ -111,9 +97,7 @@ const MESSAGES: Record<Locale, PlanMessages> = {
 		metadataFailed: 'De metadata is mislukt: {message}. Alleen het plan wordt getoond.',
 		copy: 'kopiëren', copied: 'gekopieerd', download: 'downloaden',
 		fillParameters: 'parameters', fillParametersHint: 'De gegevens aanvullen met de parameters die de query vraagt',
-		hint: 'klik: het detail · scrollwiel: zoom · slepen: verplaatsen', empty: 'Kies Plan om te zien wat λORM met de query doet.',
-		planAgainHint: 'Het plan opnieuw opvragen (de query of de gegevens zijn elders gewijzigd)',
-		planAgain: 'opnieuw opvragen'
+		hint: 'klik: het detail · scrollwiel: zoom · slepen: verplaatsen', empty: 'Kies Plan om te zien wat λORM met de query doet.'
 	},
 	ca: {
 		yaml: 'YAML', diagram: 'Diagrama', fields: 'camps', fit: 'ajustar', zoomIn: 'apropar', zoomOut: 'allunyar', drawing: 'Dibuixant el pla…',
@@ -123,9 +107,7 @@ const MESSAGES: Record<Locale, PlanMessages> = {
 		metadataFailed: 'La metadata ha fallat: {message}. Només es mostra el pla.',
 		copy: 'copiar', copied: 'copiat', download: 'descarregar',
 		fillParameters: 'paràmetres', fillParametersHint: 'Completar les dades amb els paràmetres que demana la consulta',
-		hint: 'clic: el seu detall · roda: zoom · arrossegar: moure', empty: 'Tria Plan per veure què fa λORM amb la consulta.',
-		planAgainHint: 'Tornar a demanar el pla (la consulta o les seves dades han canviat en un altre lloc)',
-		planAgain: 'tornar a demanar'
+		hint: 'clic: el seu detall · roda: zoom · arrossegar: moure', empty: 'Tria Plan per veure què fa λORM amb la consulta.'
 	},
 	gl: {
 		yaml: 'YAML', diagram: 'Diagrama', fields: 'campos', fit: 'axustar', zoomIn: 'achegar', zoomOut: 'afastar', drawing: 'Debuxando o plan…',
@@ -135,9 +117,7 @@ const MESSAGES: Record<Locale, PlanMessages> = {
 		metadataFailed: 'A metadata fallou: {message}. Só se amosa o plan.',
 		copy: 'copiar', copied: 'copiado', download: 'descargar',
 		fillParameters: 'parámetros', fillParametersHint: 'Completar os datos cos parámetros que pide a consulta',
-		hint: 'clic: o seu detalle · roda: zoom · arrastrar: mover', empty: 'Escolle Plan para ver o que λORM fai coa consulta.',
-		planAgainHint: 'Volver pedir o plan (a consulta ou os seus datos cambiaron noutro lado)',
-		planAgain: 'volver pedir'
+		hint: 'clic: o seu detalle · roda: zoom · arrastrar: mover', empty: 'Escolle Plan para ver o que λORM fai coa consulta.'
 	},
 	eu: {
 		yaml: 'YAML', diagram: 'Diagrama', fields: 'eremuak', fit: 'egokitu', zoomIn: 'hurbildu', zoomOut: 'urrundu', drawing: 'Plana marrazten…',
@@ -147,9 +127,7 @@ const MESSAGES: Record<Locale, PlanMessages> = {
 		metadataFailed: 'Metadatak huts egin du: {message}. Plana bakarrik erakusten da.',
 		copy: 'kopiatu', copied: 'kopiatuta', download: 'deskargatu',
 		fillParameters: 'parametroak', fillParametersHint: 'Datuak osatu kontsultak eskatzen dituen parametroekin',
-		hint: 'klik: bere xehetasuna · gurpila: zooma · arrastatu: mugitu', empty: 'Aukeratu Plan λORM-k kontsultarekin zer egiten duen ikusteko.',
-		planAgainHint: 'Plana berriro eskatu (kontsulta edo bere datuak beste nonbait aldatu dira)',
-		planAgain: 'berriro eskatu'
+		hint: 'klik: bere xehetasuna · gurpila: zooma · arrastatu: mugitu', empty: 'Aukeratu Plan λORM-k kontsultarekin zer egiten duen ikusteko.'
 	}
 }
 
