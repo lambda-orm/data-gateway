@@ -9,6 +9,7 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 use std::sync::Arc;
 
+use lambdaorm_data_gateway::application::admin::UiStateStore;
 use lambdaorm_data_gateway::application::admin::{AdminService, SchemaMaker, Workspaces};
 use lambdaorm_data_gateway::application::catalog::Catalog;
 use lambdaorm_data_gateway::application::commands::CommandService;
@@ -20,7 +21,7 @@ use lambdaorm_data_gateway::infrastructure::loader::{SchemaDescriptor, environme
 use lambdaorm_data_gateway::infrastructure::log;
 use lambdaorm_data_gateway::infrastructure::mcp_http::McpHttpTransport;
 use lambdaorm_data_gateway::infrastructure::mcp_websocket::McpWebSocketTransport;
-use lambdaorm_data_gateway::infrastructure::state::{OrmSessionStore, OrmState};
+use lambdaorm_data_gateway::infrastructure::state::{OrmSessionStore, OrmState, OrmUiStates};
 use lambdaorm_data_gateway::infrastructure::web::{Gateway, serve};
 use lambdaorm_data_gateway::infrastructure::websocket::WebSocketTransport;
 
@@ -63,15 +64,18 @@ fn prepare() -> Result<(Config, Vec<SchemaDescriptor>), Vec<String>> {
 /// Where the sessions of management are kept: in the state of the gateway (`state.source`, else SQLite in
 /// `<orm.workspacePath>/.data-gateway/state.sqlite`), else in memory. A state that doesn't start stops the gateway:
 /// with several replicas, sessions in memory would not be seen by the others.
-async fn session_store(config: &Config, memory: bool) -> Result<Arc<dyn SessionStore>, String> {
+/// The state of the UI goes where the sessions are: the state of the gateway when there is one.
+type Stores = (Arc<dyn SessionStore>, Option<Arc<dyn UiStateStore>>);
+
+async fn session_store(config: &Config, memory: bool) -> Result<Stores, String> {
     if memory {
-        return Ok(Arc::new(MemorySessionStore::default()));
+        return Ok((Arc::new(MemorySessionStore::default()), None));
     }
     if config.state.source.is_none() && config.orm.workspace_path.is_none() {
         log::warn(
             "management: without state.source nor orm.workspacePath, the sessions are in memory: a restart ends them, and another replica doesn't see them",
         );
-        return Ok(Arc::new(MemorySessionStore::default()));
+        return Ok((Arc::new(MemorySessionStore::default()), None));
     }
     // the folder of the state: in the volume, else a temporary one of this replica (where λORM keeps the model of
     // the tables, to know what push has to add)
@@ -104,7 +108,11 @@ async fn session_store(config: &Config, memory: bool) -> Result<Arc<dyn SessionS
     )
     .await
     .map_err(|e| format!("the state of the gateway did not start: {}", e.message))?;
-    Ok(Arc::new(OrmSessionStore::new(Arc::new(state))))
+    let state = Arc::new(state);
+    Ok((
+        Arc::new(OrmSessionStore::new(Arc::clone(&state))),
+        Some(Arc::new(OrmUiStates::new(state))),
+    ))
 }
 
 /// The administration; with orm.workspacePath, the workspaces it creates go there, served with the settings of the
@@ -201,10 +209,14 @@ async fn run(config: Config, descriptors: Vec<SchemaDescriptor>) -> ExitCode {
             ));
         }
     }
+    let mut ui_states: Option<Arc<dyn UiStateStore>> = None;
     let sessions = match &config.transports.management {
         Some((transport, settings)) => {
             let store = match session_store(&config, settings.memory).await {
-                Ok(store) => store,
+                Ok((store, ui)) => {
+                    ui_states = ui;
+                    store
+                }
                 Err(message) => {
                     log::error(&message);
                     return ExitCode::FAILURE;
@@ -224,7 +236,10 @@ async fn run(config: Config, descriptors: Vec<SchemaDescriptor>) -> ExitCode {
         config: Arc::clone(&config),
         directory: Arc::clone(&directory),
         catalog: Arc::clone(&catalog),
-        admin: Arc::new(admin_service(&config, &directory, &catalog)),
+        admin: Arc::new(match ui_states {
+            Some(store) => admin_service(&config, &directory, &catalog).with_ui_states(store),
+            None => admin_service(&config, &directory, &catalog),
+        }),
         commands: Arc::new(CommandService::new(Arc::clone(&directory))),
         sessions,
     });

@@ -8,6 +8,7 @@
 mod code;
 mod connections;
 mod elements;
+mod history;
 mod projects;
 mod workbench;
 mod workspaces;
@@ -19,6 +20,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use futures::future::BoxFuture;
 use serde_json::{Map, Value, json};
 use sha2::{Digest, Sha256};
 use tokio::sync::Mutex;
@@ -38,6 +40,41 @@ pub fn version_of(content: &[u8]) -> String {
     digest.iter().take(16).map(|b| format!("{b:02x}")).collect()
 }
 
+/// The most the state of the UI of a credential takes, as JSON
+const UI_STATE_MAX_BYTES: usize = 2 * 1024 * 1024;
+
+/// Where the state of the UI of each credential is kept: its value and when it was written
+pub trait UiStateStore: Send + Sync {
+    fn read<'a>(&'a self, credential: &'a str) -> BoxFuture<'a, GatewayResult<Option<(Value, String)>>>;
+    fn write<'a>(&'a self, credential: &'a str, state: &'a Value, at: &'a str) -> BoxFuture<'a, GatewayResult<()>>;
+    fn remove<'a>(&'a self, credential: &'a str) -> BoxFuture<'a, GatewayResult<()>>;
+}
+
+/// The state of the UI in memory: a restart forgets it, another replica doesn't see it
+#[derive(Default)]
+pub struct MemoryUiStates(std::sync::Mutex<BTreeMap<String, (Value, String)>>);
+
+impl UiStateStore for MemoryUiStates {
+    fn read<'a>(&'a self, credential: &'a str) -> BoxFuture<'a, GatewayResult<Option<(Value, String)>>> {
+        Box::pin(async move { Ok(self.0.lock().expect("ui").get(credential).cloned()) })
+    }
+    fn write<'a>(&'a self, credential: &'a str, state: &'a Value, at: &'a str) -> BoxFuture<'a, GatewayResult<()>> {
+        Box::pin(async move {
+            self.0
+                .lock()
+                .expect("ui")
+                .insert(credential.to_owned(), (state.clone(), at.to_owned()));
+            Ok(())
+        })
+    }
+    fn remove<'a>(&'a self, credential: &'a str) -> BoxFuture<'a, GatewayResult<()>> {
+        Box::pin(async move {
+            self.0.lock().expect("ui").remove(credential);
+            Ok(())
+        })
+    }
+}
+
 pub struct AdminService {
     pub directory: Arc<Directory>,
     pub catalog: Arc<Catalog>,
@@ -45,7 +82,8 @@ pub struct AdminService {
     /// writes of a workspace, one at a time
     lock: Mutex<()>,
     /// the state of the UI of each credential (its tabs), in memory
-    ui: std::sync::Mutex<BTreeMap<String, (Value, String)>>,
+    /// the state of the UI of each credential (its tabs with their drafts): in the state of the gateway, else in memory
+    ui: Arc<dyn UiStateStore>,
     /// where new workspaces go (orm.workspacePath)
     workspaces: Option<Workspaces>,
     /// who created each workspace here: the sections of its schema are theirs until a restart (then a role of the
@@ -133,7 +171,7 @@ impl AdminService {
             catalog,
             config,
             lock: Mutex::new(()),
-            ui: std::sync::Mutex::new(BTreeMap::new()),
+            ui: Arc::new(MemoryUiStates::default()),
             workspaces: None,
             created: std::sync::Mutex::new(BTreeMap::new()),
         }
@@ -430,6 +468,17 @@ impl AdminService {
                 json!({ "severity": "error", "message": error.message }),
             ]));
         }
+        let after = version_of(text.as_bytes());
+        self.changed(
+            principal,
+            &schema,
+            json!({
+                "kind": "schema.write",
+                "diff": history::diff_of(&String::from_utf8_lossy(&before), text),
+                "version": { "before": history::short(if_match), "after": history::short(&after) }
+            }),
+            Some(&history::short(&after)),
+        );
         schema.workspace_changed("schema", &[SCHEMA_FILE.to_owned()]);
         tracing_info(&format!(
             "admin: \"{}\" wrote {}/{SCHEMA_FILE}",
@@ -563,31 +612,35 @@ impl AdminService {
         Ok(json!({ "variables": variables }))
     }
 
-    /// The state of the UI of a credential (its tabs with their drafts)
-    pub fn session(&self, principal: &Principal) -> Value {
-        match self.ui.lock().expect("ui").get(&principal.name) {
-            Some((state, at)) => json!({ "state": state, "updatedAt": at }),
-            None => json!({ "state": null }),
-        }
+    /// Where the state of the UI of each credential is kept (the state of the gateway: it survives a restart and every
+    /// replica sees it)
+    pub fn with_ui_states(mut self, store: Arc<dyn UiStateStore>) -> Self {
+        self.ui = store;
+        self
     }
 
-    pub fn save_session(&self, principal: &Principal, body: &Value) -> GatewayResult<Value> {
+    /// The state of the UI of a credential (its tabs with their drafts)
+    pub async fn session(&self, principal: &Principal) -> GatewayResult<Value> {
+        Ok(match self.ui.read(&principal.name).await? {
+            Some((state, at)) => json!({ "state": state, "updatedAt": at }),
+            None => json!({ "state": null }),
+        })
+    }
+
+    pub async fn save_session(&self, principal: &Principal, body: &Value) -> GatewayResult<Value> {
         let at = super::schemas::now_iso();
         let state = body.get("state").cloned().unwrap_or(Value::Null);
-        let mut ui = self.ui.lock().expect("ui");
         match state {
-            Value::Null => {
-                ui.remove(&principal.name);
-            }
+            Value::Null => self.ui.remove(&principal.name).await?,
             Value::Object(_) => {
-                if state.to_string().len() > 2 * 1024 * 1024 {
+                if state.to_string().len() > UI_STATE_MAX_BYTES {
                     return Err(GatewayError::new(
                         413,
                         "PayloadTooLarge",
-                        "the state of the UI is at most 2097152 bytes",
+                        format!("the state of the UI is at most {UI_STATE_MAX_BYTES} bytes"),
                     ));
                 }
-                ui.insert(principal.name.clone(), (state, at.clone()));
+                self.ui.write(&principal.name, &state, &at).await?;
             }
             _ => {
                 return Err(GatewayError::bad_request(
