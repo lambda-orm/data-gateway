@@ -4,7 +4,7 @@ All notable changes to this project will be documented in this file.
 
 ## Versions
 
-### Unreleased
+### 9.12.0 (2026-12-15)
 
 - **The workbench**: `GET /admin/workbench` reads what is saved in each workspace (`workbench/`: folders, queries,
   scripts, diagrams and panels, one file each) and `PUT /admin/workbench` and `POST /admin/workbench/remove` save, move,
