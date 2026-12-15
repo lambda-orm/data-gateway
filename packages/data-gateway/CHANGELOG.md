@@ -4,6 +4,12 @@ All notable changes to this project will be documented in this file.
 
 ## Versions
 
+### 9.10.1 (2026-12-15)
+
+- λORM 0.1.8: an enum and each of its values have `description` (an enum that extends another inherits its values, each
+  with its own, not the one of the enum). The typings (`/{schema}/typings`) and the `model.ts` of `build` have them as
+  JSDoc, and the models of the other languages as their doc comments.
+
 ### 9.10.0 (2026-12-15)
 
 - The descriptions of the domain as JSDoc in the typings (`/{schema}/typings`): the editor of queries shows them on
