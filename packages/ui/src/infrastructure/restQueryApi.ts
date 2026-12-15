@@ -6,6 +6,7 @@ import { QueryParameter } from '../domain/workspace'
 const namesOf = (list: unknown): string[] => Array.isArray(list)
 	? list.map(item => typeof item === 'string' ? item : (item as { name?: unknown })?.name).filter((name): name is string => typeof name === 'string')
 	: []
+import type { TraceEvent } from '../domain/trace'
 import { Options, QueryApiPort, SchemaInfo, FileProperty, SignedUpload, MappingInfo, StreamOutcome } from '../application/ports'
 
 export type HeadersProvider = () => Record<string, string> | Promise<Record<string, string>>
@@ -68,7 +69,7 @@ export class RestQueryApi implements QueryApiPort {
 	 * next piece is read after onRows ends (its promise), so a slow writer holds the read, down to the gateway. lines:
 	 * the rows as the text of their line, not parsed.
 	 */
-	public async stream (schema: string, query: string, data: unknown, options: Options | undefined, onRows: (rows: unknown[], bytes: number) => unknown, signal?: AbortSignal, lines = false): Promise<StreamOutcome> {
+	public async stream (schema: string, query: string, data: unknown, options: Options | undefined, onRows: (rows: unknown[], bytes: number) => unknown, signal?: AbortSignal, lines = false, onTrace?: (event: TraceEvent) => void): Promise<StreamOutcome> {
 		const headers: Record<string, string> = { ...(await this.headers()), 'content-type': 'application/json', accept: 'application/x-ndjson' }
 		const response = await this.fetcher(this.url(schema, '/execute'), { method: 'POST', headers, body: JSON.stringify({ query, data, options }), signal })
 		if (!response.ok) {
@@ -99,6 +100,8 @@ export class RestQueryApi implements QueryApiPort {
 			for (const line of pending.slice(0, cut).split('\n')) {
 				if (!line) continue
 				if (line.startsWith('{"@end"')) { ended = true; continue }
+				// an event of the trace (options.trace): never a row
+				if (line.startsWith('{"@trace"')) { onTrace?.(JSON.parse(line)['@trace']); continue }
 				if (line.startsWith('{"@error"')) {
 					if (batch.length > 0) await onRows(batch, 0)
 					const e = JSON.parse(line)['@error']
