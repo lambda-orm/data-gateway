@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { fieldMarks, isQueryPlanValue, planDocument, planLayout, planTables, QueryPlanValue } from '../src/domain/queryPlan'
+import { fieldMarks, isQueryPlanValue, planDocument, planLayout, planTables, QueryPlanValue, sentenceLines } from '../src/domain/queryPlan'
 
 /** the whole metadata of Orders with its customer (an include), as the gateway gives it (docs/METADATA.md) */
 const WHOLE: QueryPlanValue = {
@@ -50,11 +50,14 @@ describe('the tables of a plan', () => {
 		expect(link('query:0:id', 'mapping:0:id')?.kind).toBe('column')
 		expect(link('query:0.0:email', 'mapping:0.0:email')?.kind).toBe('column')
 		expect(link('query:0', 'query:0.0')).toMatchObject({ kind: 'include', label: 'customer' })
-		expect(link('mapping:0', 'source:sales')?.kind).toBe('source')
-		expect(orders.detail).toEqual(expect.arrayContaining([
-			{ label: 'sentence', value: 'SELECT o.id AS "id" FROM sales_orders o WHERE o.customerId = $1', code: 'sql' },
-			{ label: 'context', value: 'context.customer (the view mine)' }
-		]))
+		// what runs: the sentence of its dialect, then its source
+		expect(link('mapping:0', 'dialect:0')?.kind).toBe('sentence')
+		expect(link('dialect:0', 'source:sales')?.kind).toBe('source')
+		const sql = table('dialect:0')
+		expect(sql.title).toBe('PostgreSQL')
+		expect(sql.lines).toEqual(['SELECT o.id AS "id"', 'FROM sales_orders o', 'WHERE o.customerId = $1'])
+		expect(sql.detail).toEqual(expect.arrayContaining([{ label: 'sentence', value: 'SELECT o.id AS "id" FROM sales_orders o WHERE o.customerId = $1', code: 'sql' }]))
+		expect(orders.detail).toEqual(expect.arrayContaining([{ label: 'context', value: 'context.customer (the view mine)' }]))
 	})
 
 	test('sort and page are sections of their table', () => {
@@ -69,9 +72,20 @@ describe('the tables of a plan', () => {
 	test('with the plan alone: the sentences, their sources and what runs in memory', () => {
 		const plan = planTables({ plan: { ...WHOLE.plan!, inMemory: ['transform by Crm.toPerson'] }, metadataError: { name: 'ForbiddenError', message: 'no', status: 403 } })
 		expect(plan.complete).toBe(false)
-		expect(plan.tables.map(t => t.kind).sort()).toEqual(['memory', 'query', 'query', 'source', 'source'])
+		expect(plan.tables.map(t => t.kind).sort()).toEqual(['dialect', 'dialect', 'memory', 'query', 'query', 'source', 'source'])
 		expect(plan.links.find(l => l.from === 'query:0' && l.to === 'memory:0')).toBeTruthy()
-		expect(plan.links.find(l => l.from === 'query:0.0' && l.to === 'source:crm')).toBeTruthy()
+		expect(plan.links.find(l => l.from === 'query:0.0' && l.to === 'dialect:0.0')).toBeTruthy()
+		expect(plan.links.find(l => l.from === 'dialect:0.0' && l.to === 'source:crm')).toBeTruthy()
+	})
+
+	test('a sentence in lines: SQL before its clauses and at its commas, a pipeline as JSON, the long ones cut', () => {
+		expect(sentenceLines('SELECT a, b FROM t t INNER JOIN u u ON u.id = t.u WHERE t.x = $1 ORDER BY a LIMIT 10', 'PostgreSQL'))
+			.toEqual(['SELECT a, b', 'FROM t t', 'INNER JOIN u u ON u.id = t.u', 'WHERE t.x = $1', 'ORDER BY a', 'LIMIT 10'])
+		const long = sentenceLines(`SELECT ${Array.from({ length: 30 }, (_, i) => `t.column${i} AS "c${i}"`).join(', ')} FROM t`, 'MySQL')
+		expect(long.length).toBe(14)
+		expect(long[13]).toMatch(/^… \d+ more$/)
+		expect(long.every(l => l.length <= 60)).toBe(true)
+		expect(sentenceLines('[{"$match":{"a":1}}]', 'MongoDB')).toEqual(['[', ' {', '  "$match": {', '   "a": 1', '  }', ' }', ']'])
 	})
 
 	test('the layout: each mapping at the height of its sentence, an include indented, the rows one under the other', () => {
@@ -83,9 +97,11 @@ describe('the tables of a plan', () => {
 		expect(box('query:0.0').x).toBeGreaterThan(box('query:0').x)
 		expect(box('query:0.0').y).toBeGreaterThan(box('query:0').y + box('query:0').height)
 		expect(box('mapping:0').x).toBeGreaterThan(box('query:0').x + box('query:0').width)
-		expect(box('source:sales').x).toBeGreaterThan(box('mapping:0').x + box('mapping:0').width)
+		expect(box('dialect:0').y).toBe(box('query:0').y)
+		expect(box('dialect:0').x).toBeGreaterThan(box('mapping:0').x + box('mapping:0').width)
+		expect(box('source:sales').x).toBeGreaterThan(box('dialect:0').x + box('dialect:0').width)
 		expect(laid.rowY.get('query:0:id')).toBe(laid.rowY.get('mapping:0:id'))
-		expect(laid.columns.map(c => c.kind)).toEqual(['query', 'mapping', 'source'])
+		expect(laid.lanes.map(l => l.name)).toEqual(['domain', 'mapping', 'dialect', 'source'])
 	})
 
 	test('the YAML is the metadata (with what runs in memory), else the plan; a value of plan is told apart', () => {

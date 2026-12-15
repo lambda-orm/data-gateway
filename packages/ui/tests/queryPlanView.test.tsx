@@ -27,7 +27,7 @@ const VALUE: QueryPlanValue = {
 describe('QueryPlanView', () => {
 	test('the diagram: the query and its mapping as tables, a row or a table chosen shows its detail', async () => {
 		render(<QueryPlanView value={VALUE} />)
-		expect(Array.from(document.querySelectorAll('.lw-plan-column')).map(c => c.textContent)).toEqual(['query', 'mapping', 'source'])
+		expect(Array.from(document.querySelectorAll('.lw-plan-column')).map(c => c.textContent)).toEqual(['domain', 'mapping', 'dialect', 'source'])
 		const detail = screen.getByRole('complementary', { name: 'Detail' })
 		expect(within(detail).getByText('Choose a box to see its detail.')).toBeTruthy()
 		fireEvent.click(screen.getByRole('button', { name: 'field name' }))
@@ -36,8 +36,10 @@ describe('QueryPlanView', () => {
 		// its column in the mapping is lit with it, and has its own detail
 		fireEvent.click(screen.getByRole('button', { name: 'column ProductName' }))
 		await waitFor(() => expect(Array.from(detail.querySelectorAll('dt')).map(dt => dt.textContent)).toEqual(['column', 'property']))
-		fireEvent.click(screen.getByRole('button', { name: 'query Products' }))
+		// the sentence that runs, in the lane dialect
+		fireEvent.click(screen.getByRole('button', { name: 'dialect PostgreSQL' }))
 		await waitFor(() => expect(within(detail).getByText('SELECT UPPER(p.ProductName) AS "name" FROM Products p')).toBeTruthy())
+		expect(screen.getByText('FROM Products p')).toBeTruthy()
 	})
 
 	test('without metadata.read: the plan alone, and why; the YAML is the plan', async () => {

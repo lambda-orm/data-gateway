@@ -119,7 +119,7 @@ export interface PlanSection {
 	detail: DetailRow[]
 }
 
-export type PlanTableKind = 'query' | 'mapping' | 'source' | 'memory'
+export type PlanTableKind = 'query' | 'mapping' | 'dialect' | 'source' | 'memory'
 
 /** a table of the diagram: a sentence of the query (the root and each include), its mapping, a source, a step in memory */
 export interface PlanTable {
@@ -129,6 +129,8 @@ export interface PlanTable {
 	subtitle?: string
 	rows: PlanRow[]
 	sections: PlanSection[]
+	/** the sentence of a dialect, in lines to read */
+	lines?: string[]
 	detail: DetailRow[]
 	/** a sentence: how deep its include is (the root, 0) */
 	depth: number
@@ -138,7 +140,7 @@ export interface PlanTable {
 export interface PlanLink {
 	from: string
 	to: string
-	kind: 'column' | 'include' | 'source' | 'memory'
+	kind: 'column' | 'include' | 'sentence' | 'source' | 'memory'
 	label?: string
 }
 
@@ -180,6 +182,37 @@ const body = (expression: string | undefined): string => {
 	if (!expression) return ''
 	const arrow = /^\s*[A-Za-z_]\w*\s*=>\s*/.exec(expression)
 	return arrow ? expression.slice(arrow[0].length) : expression
+}
+
+/** the most lines of a sentence the diagram shows (the whole one is in its detail) */
+const SENTENCE_LINES = 14
+const SENTENCE_WIDTH = 58
+
+/**
+ * A sentence in lines to read: SQL broken before its clauses (FROM, WHERE, JOIN, ORDER BY…) and at its commas when a
+ * line is long; a pipeline of MongoDB as indented JSON. At most SENTENCE_LINES, the last one says there is more.
+ */
+export const sentenceLines = (text: string | undefined, dialect?: string): string[] => {
+	if (!text) return []
+	let lines: string[]
+	if (!isSql(dialect)) {
+		try { lines = JSON.stringify(JSON.parse(text), null, 1).split('\n') } catch { lines = [text] }
+	} else {
+		const broken = text.replace(/\s+/g, ' ').trim()
+			.replace(/\s+(FROM|WHERE|INNER JOIN|LEFT JOIN|RIGHT JOIN|JOIN|GROUP BY|HAVING|ORDER BY|LIMIT|OFFSET|SET|VALUES|RETURNING|UNION)\b/gi, '\n$1')
+		lines = broken.split('\n').flatMap(line => {
+			if (line.length <= SENTENCE_WIDTH) return [line]
+			// a long line, at its commas, then at its width
+			const out: string[] = []
+			let current = ''
+			for (const part of line.split(/(?<=,)\s*/)) {
+				if (current && (current + ' ' + part).length > SENTENCE_WIDTH) { out.push(current); current = '  ' + part } else current = current ? `${current} ${part}` : part
+			}
+			if (current) out.push(current)
+			return out.flatMap(l => l.length <= SENTENCE_WIDTH ? [l] : l.match(new RegExp(`.{1,${SENTENCE_WIDTH}}`, 'g')) ?? [l])
+		})
+	}
+	return lines.length > SENTENCE_LINES ? [...lines.slice(0, SENTENCE_LINES - 1), `… ${lines.length - SENTENCE_LINES + 1} more`] : lines
 }
 
 /** the clauses shown as a section of their table (the map and the writes are its rows) */
@@ -280,7 +313,6 @@ export const planTables = (value: QueryPlanValue): PlanTables => {
 				['relation', m?.relation && `${m.relation.name} (${m.relation.type ?? ''}): ${list(m.relation.from)} → ${m.relation.entity}.${list(m.relation.to)}`],
 				['source', sourceName],
 				['dialect', dialect],
-				['sentence', text, isSql(dialect) ? 'sql' : 'json'],
 				['parameters', (m?.parameters ?? []).map(q => `${q.name}: ${q.type ?? 'any'}`).join(', ')],
 				['constraints', (m?.constraints ?? []).map(c => `${c.message}: ${c.condition}`).join('\n')],
 				['context', (m?.context?.required ?? []).map(([name, place]) => `${name} (${place})`).join('\n')],
@@ -315,7 +347,23 @@ export const planTables = (value: QueryPlanValue): PlanTables => {
 			})
 			for (const row of queryRows) if (row.column) links.push({ from: row.id, to: row.column, kind: 'column' })
 		}
-		if (sourceName) links.push({ from: mappingId ?? id, to: source(sourceName, dialect, m?.source?.mapping), kind: 'source' })
+		// what runs in the source: the sentence of λORM for its dialect
+		const dialectId = `dialect:${path}`
+		if (text) {
+			tables.push({
+				id: dialectId,
+				kind: 'dialect',
+				title: dialect ?? '',
+				subtitle: entity,
+				rows: [],
+				sections: [],
+				lines: sentenceLines(text, dialect),
+				detail: rows([['sentence', text, isSql(dialect) ? 'sql' : 'json'], ['dialect', dialect], ['source', sourceName]]),
+				depth
+			})
+			links.push({ from: mappingId ?? id, to: dialectId, kind: 'sentence' })
+		}
+		if (sourceName) links.push({ from: text ? dialectId : mappingId ?? id, to: source(sourceName, dialect, m?.source?.mapping), kind: 'source' })
 		const children = m?.children ?? p?.children ?? []
 		children.forEach((_, i) => sentence(m?.children?.[i], p?.children?.[i], `${path}.${i}`, depth + 1, id))
 	}
@@ -337,22 +385,32 @@ export const planTables = (value: QueryPlanValue): PlanTables => {
 /** where a table goes and its size; head: the height of its title (its rows start below) */
 export interface PlanBox { x: number, y: number, width: number, height: number, head: number }
 
+/** a swimlane: domain (the query), mapping, dialect (what runs), source, in memory */
+export interface PlanLane { kind: PlanTableKind, name: string, x: number, width: number }
+
 export interface PlanLayout {
 	boxes: Map<string, PlanBox>
 	/** the y of the middle of each row and each section, by its id */
 	rowY: Map<string, number>
-	/** the x where each column starts: query, mapping, source, memory (only those with tables) */
-	columns: { kind: PlanTableKind, x: number, width: number }[]
+	/** the lanes with tables, left to right */
+	lanes: PlanLane[]
 	width: number
 	height: number
 }
 
 export const PLAN_ROW = 20
+export const PLAN_LINE = 15
 const TITLE = 24
 const SUBTITLE = 16
 const GAP = 28
 const INDENT = 28
 const CHAR = 6.8
+const LANE_GAP = 90
+const LANE_PAD = 16
+
+/** the lanes in their order and their names, as λORM says them */
+export const LANE_NAMES: Record<PlanTableKind, string> = { query: 'domain', mapping: 'mapping', dialect: 'dialect', source: 'source', memory: 'in memory' }
+const LANE_ORDER: PlanTableKind[] = ['query', 'mapping', 'dialect', 'source', 'memory']
 
 const widthOf = (t: PlanTable): number => {
 	const lengths = [
@@ -361,63 +419,69 @@ const widthOf = (t: PlanTable): number => {
 		...t.rows.map(r => r.name.length + (r.text ?? '').length + 3),
 		...t.sections.map(s => s.name.length + s.text.length + 3)
 	]
-	return Math.round(Math.min(380, Math.max(170, Math.max(...lengths) * CHAR + 24)))
+	const lines = (t.lines ?? []).map(l => l.length * 6.6 + 20)
+	return Math.round(Math.min(420, Math.max(170, Math.max(...lengths) * CHAR + 24, ...lines)))
 }
 
 const headOf = (t: PlanTable) => TITLE + (t.subtitle ? SUBTITLE : 0)
 
+const sizeOf = (t: PlanTable) => {
+	const head = headOf(t)
+	const body = (t.rows.length + t.sections.length) * PLAN_ROW + (t.rows.length && t.sections.length ? 6 : 0) + (t.lines?.length ?? 0) * PLAN_LINE
+	return { width: widthOf(t), head, height: head + body + 6 }
+}
+
 /**
- * Where each table goes: the sentences one under the other in their order (an include indented under its parent),
- * the mapping of each at its height on its right, the sources further right at the height of what they serve, and
- * what runs in memory after them
+ * Where each table goes, in swimlanes left to right: domain (the table of each sentence of the query, an include
+ * indented under its parent), mapping, dialect (the sentence that runs) and source, each sentence on a band of its own
+ * with its mapping and its sentence at its height; the sources at the height of what they run; what runs in memory last
  */
 export const planLayout = (plan: PlanTables): PlanLayout => {
 	const boxes = new Map<string, PlanBox>()
 	const rowY = new Map<string, number>()
 	const of = (kind: PlanTableKind) => plan.tables.filter(t => t.kind === kind)
-	const sized = (t: PlanTable) => ({ width: widthOf(t), head: headOf(t), height: headOf(t) + (t.rows.length + t.sections.length) * PLAN_ROW + (t.rows.length && t.sections.length ? 6 : 0) + 6 })
-	const queries = of('query')
-	const queryRight = Math.max(0, ...queries.map(t => t.depth * INDENT + sized(t).width))
-	const mappings = of('mapping')
-	const mappingX = queryRight + 120
-	const mappingWidth = Math.max(0, ...mappings.map(t => sized(t).width))
-	// the mapping of a sentence: query:0.1 → mapping:0.1
-	const mappingOf = (query: PlanTable) => mappings.find(m => m.id === `mapping:${query.id.slice('query:'.length)}`)
+	const widest = (kind: PlanTableKind) => Math.max(0, ...of(kind).map(t => sizeOf(t).width + (kind === 'query' ? t.depth * INDENT : 0)))
+	// the x of each lane with tables
+	const lanes: PlanLane[] = []
+	let x = 0
+	for (const kind of LANE_ORDER) {
+		if (!of(kind).length) continue
+		const width = widest(kind)
+		lanes.push({ kind, name: LANE_NAMES[kind], x: x - LANE_PAD, width: width + 2 * LANE_PAD })
+		x += width + LANE_GAP
+	}
+	const laneX = (kind: PlanTableKind) => (lanes.find(l => l.kind === kind)?.x ?? 0) + LANE_PAD
+	// each sentence on its band: its table, its mapping and its sentence side by side
+	const byPath = (kind: PlanTableKind, query: PlanTable) => plan.tables.find(t => t.kind === kind && t.id === `${kind}:${query.id.slice('query:'.length)}`)
 	let y = 0
-	for (const query of queries) {
-		const q = sized(query)
-		boxes.set(query.id, { x: query.depth * INDENT, y, ...q })
-		const mapping = mappingOf(query)
-		let height = q.height
-		if (mapping) {
-			const m = sized(mapping)
-			boxes.set(mapping.id, { x: mappingX, y, ...m })
-			height = Math.max(height, m.height)
+	for (const query of of('query')) {
+		let height = 0
+		for (const table of [query, byPath('mapping', query), byPath('dialect', query)]) {
+			if (!table) continue
+			const size = sizeOf(table)
+			boxes.set(table.id, { x: laneX(table.kind) + (table.kind === 'query' ? table.depth * INDENT : 0), y, ...size })
+			height = Math.max(height, size.height)
 		}
 		y += height + GAP
 	}
-	const sourceX = mappings.length ? mappingX + mappingWidth + 100 : queryRight + 100
-	const sources = of('source')
-	const sourceWidth = Math.max(0, ...sources.map(t => sized(t).width))
-	// each source at the middle of what it serves, without two on top of each other
-	const placed = sources.map(source => {
+	// each source at the middle of what runs on it, without two on top of each other
+	const placed = of('source').map(source => {
 		const served = plan.links.filter(l => l.kind === 'source' && l.to === source.id).map(l => boxes.get(l.from)).filter((b): b is PlanBox => !!b)
 		const wanted = served.length ? served.reduce((sum, b) => sum + b.y + b.head / 2, 0) / served.length - TITLE / 2 : 0
 		return { source, wanted }
 	}).sort((a, b) => a.wanted - b.wanted)
 	let floor = 0
 	for (const { source, wanted } of placed) {
-		const s = sized(source)
+		const size = sizeOf(source)
 		const top = Math.max(wanted, floor)
-		boxes.set(source.id, { x: sourceX, y: top, ...s })
-		floor = top + s.height + GAP
+		boxes.set(source.id, { x: laneX('source'), y: top, ...size })
+		floor = top + size.height + GAP
 	}
-	const memoryX = sourceX + (sources.length ? sourceWidth + 100 : 0)
 	let memoryY = 0
 	for (const step of of('memory')) {
-		const s = sized(step)
-		boxes.set(step.id, { x: memoryX, y: memoryY, ...s })
-		memoryY += s.height + GAP
+		const size = sizeOf(step)
+		boxes.set(step.id, { x: laneX('memory'), y: memoryY, ...size })
+		memoryY += size.height + GAP
 	}
 	for (const table of plan.tables) {
 		const box = boxes.get(table.id)
@@ -426,17 +490,12 @@ export const planLayout = (plan: PlanTables): PlanLayout => {
 		const sectionsTop = box.y + box.head + table.rows.length * PLAN_ROW + (table.rows.length ? 6 : 0) + 3
 		table.sections.forEach((section, i) => rowY.set(section.id, sectionsTop + i * PLAN_ROW + PLAN_ROW / 2))
 	}
-	const columns: PlanLayout['columns'] = []
-	if (queries.length) columns.push({ kind: 'query', x: 0, width: queryRight })
-	if (mappings.length) columns.push({ kind: 'mapping', x: mappingX, width: mappingWidth })
-	if (sources.length) columns.push({ kind: 'source', x: sourceX, width: sourceWidth })
-	if (of('memory').length) columns.push({ kind: 'memory', x: memoryX, width: Math.max(...of('memory').map(t => sized(t).width)) })
 	const all = [...boxes.values()]
 	return {
 		boxes,
 		rowY,
-		columns,
-		width: Math.max(0, ...all.map(b => b.x + b.width)),
+		lanes,
+		width: Math.max(0, ...lanes.map(l => l.x + l.width)),
 		height: Math.max(0, ...all.map(b => b.y + b.height))
 	}
 }
