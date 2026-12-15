@@ -10,7 +10,7 @@ imagen) sobre las bases de **Ilusor Cloud**, con su schema (sus vistas y sus rol
 | `docker-compose.yaml` | La gateway (`src/` con tsx) y el IDE (construido al arrancar), en la red del host |
 | `workspace/ilusor/lambdaORM.yaml` | El schema de Ilusor Cloud, con sus vistas y sus roles (`catalog`, `crm`, `iot`), copia de la de core |
 | `data-gateway.config.yaml` | Las conexiones de Ilusor, lo que la gateway agrega a los roles de λORM (stages, acciones), los usuarios y sus API keys |
-| `sql/38_views_roles.sql` | Las columnas que leen los roles (`company_id`, `installator_id`), para la base de Ilusor Cloud |
+| `sql/38_views_roles.sql` | Las columnas que leen los roles (`company_id`, `installator_id`, que `48` quita), para la base de Ilusor Cloud |
 | `sql/39_entities_abstracts.sql` | Las columnas que agregan las entidades abstractas ([`docs/pending/ILUSOR_ENTITIES_ABSTRACTS_PLAN.md`](../../docs/pending/ILUSOR_ENTITIES_ABSTRACTS_PLAN.md)), para la base de Ilusor Cloud |
 | `sql/40_works.sql` | La tabla `crm_works` (`Works`: el tipo de trabajo común a todos los países, su grupo y su icono) y la clave foránea de `crm_country_works.code` hacia ella, para la base de Ilusor Cloud |
 | `sql/41_company_works_work_code.sql` | `crm_company_works.work_code` (`CompanyWorks.workCode`: el código de `Works`, desnormalizado por performance), su clave foránea y el trigger que lo escribe desde `work_id` |
@@ -19,6 +19,8 @@ imagen) sobre las bases de **Ilusor Cloud**, con su schema (sus vistas y sus rol
 | `sql/44_device_model_status.sql` | `DeviceModelStatus` (el enum del modelo): `cat_device_models.status` obligatorio (su CHECK ya decía `draft` o `complete`) |
 | `sql/45_enums.sql` | Los enums del modelo (toda lista de menos de 20 valores): los `''` → null y los CHECK de las columnas que no los tenían |
 | `sql/46_enums_undefined.sql` | Una propiedad de un enum nunca es null: los null → `'undefined'` (el valor que agregan los enums), su default, `NOT NULL` y su CHECK con `undefined` |
+| `sql/47_domain_review.sql`, `sql/47_domain_review.push.sh` | La revisión del dominio: lo que necesitan los datos (los `''` de `cat_capability_controls`, la auditoría con default, `loc_subjects.identity_id` uuid) y el `push` de λORM que lleva la base al modelo (tipos y largos, claves únicas, índices y claves foráneas) |
+| `sql/48_drop_installator_id.sql` | Sin `installator_id`: el instalador de una location es su empresa, el de una instalación quien la tiene asignada (`assigneeIdentityId`) |
 | `observability/` | Prometheus, el colector de OpenTelemetry, Tempo, Loki y Grafana (sus configuraciones, el dashboard `ilusor lab`) |
 | `perf/` | Las pruebas de performance: los escenarios (`scenarios.json`), la carga (`load.mjs`) y sus resultados (`RESULT_*.md`) |
 | `tests-lab/` | El lab de pruebas de λORM (los specs L<n> de core): su Postgres, su schema reducido y sus tests |
@@ -124,6 +126,56 @@ imagen) sobre las bases de **Ilusor Cloud**, con su schema (sus vistas y sus rol
   docker exec cloud-postgres psql -U ilusor -d ilusor -At -c "select column_default from information_schema.columns where table_name = 'cat_capability_properties' and column_name = 'value_type'"
   # si no dice 'undefined'
   docker exec -i cloud-postgres psql -U ilusor -d ilusor -v ON_ERROR_STOP=1 < sql/46_enums_undefined.sql
+  ```
+- **La revisión del dominio**, después de `46_enums_undefined.sql` y una sola vez (se puede repetir: no cambia lo que ya
+  está). Lo que cambió el modelo:
+  - **Tipos y largos**: `text` solo para el texto libre (descripciones, notas, errores, mensajes, valores, la
+    configuración); lo demás es `varchar` con su largo (códigos e ids 64, nombres 255, tipos y estados 32, lo cifrado 128
+    o 512, URLs 2048). Una clave foránea tiene el tipo y el largo de la clave a la que apunta
+    (`DeviceConnections.channel` 64 como `ConnectionTypes.code`, los hijos de `DeviceModelCapabilities` 200,
+    `loc_subjects.identity_id` uuid como `Identities.id`).
+  - **Relaciones**: las de una entidad de una ubicación van por su clave entera (`locationId`, `id`: `ScanJobs` ↔
+    `AreaScans`, `GalleryVectors` → `BiometricSamples`, `RecognitionVectors` → `DeviceStateSamples`); las que faltaban
+    (`FileHistory.file`, `Zones.area`, `FloorPlans.backgroundFile`, `CapabilityControls` → `property`, `statusProperty`,
+    `optionsProperty`, `action`, `InstallationReports.quote`, `Processes` → `case`, `parent`, `root`,
+    `Subjects.identity`, `Quotes` → `currency`, `language`) y los nombres (`CountryQualifications.implies` /
+    `impliedBy`, `Properties.raisedNotifications`, `Files.replacedFiles`, `Areas.children`).
+  - **Auditadas**: `DeviceConnections`, `DeviceLinks`, `IntegrationTasks`, `Processes`, `InstallationReports`; las
+    columnas de auditoría son `NOT NULL` con un default en la base (`now()`, `CURRENT_USER`), para quien escribe sin ellas.
+  - **Índices**: uno por cada relación cuyas columnas no estaban indexadas (41; en una tabla particionada por
+    `location_id`, sin él), los únicos de la base como únicos en el modelo, y las claves únicas de la base que eran
+    índices únicos, reconocidas como tales.
+  - **Los documentos**: `Quotes.currencyCode`, `languageCode`, `legacyId` e `InstallationReports.languageCode` (los
+    campos que tienen), en vez de `currency` y `language`.
+
+  Primero los datos (`psql`), después el `push` de λORM (`lambdaorm` ≥ 0.1.9, el CLI de lambdaorm-rust: agrega índices,
+  claves únicas y claves foráneas a una tabla que existe, y `--sources` / `--entities` para hacerlo por partes):
+
+  ```bash
+  # ¿ya está? (character varying en loc_areas.code)
+  docker exec cloud-postgres psql -U ilusor -d ilusor -At -c "select data_type from information_schema.columns where table_name = 'loc_areas' and column_name = 'code'"
+  # si dice text: un backup de toda la base y la migración
+  docker exec cloud-postgres pg_dump -U ilusor -d ilusor > /tmp/ilusor-before-domain-review.sql
+  docker exec -i cloud-postgres psql -U ilusor -d ilusor -v ON_ERROR_STOP=1 < sql/47_domain_review.sql
+  LAMBDAORM=lambdaorm sql/47_domain_review.push.sh
+  ```
+
+  Lo que quedó sin cambiar, a propósito: `DeviceFiles.linkId` / `DeviceStateSamples.linkId` (la clave de `DeviceLinks` es `deviceId`, `linkKey`, `position`),
+  los ids polimórficos o externos (`entityId`, `refId`, `byId`, `trackId`, `eventId`…) y los estados sin una lista
+  de valores conocida (`Processes.state`, `InstallationReports.status`, `Tasks.kind`, `Files.kind`;
+  `Notifications.state` es el código de un estado, no un enum).
+- **Sin `installator_id`**, después de `47` y una sola vez (se puede repetir): el instalador ya está en el modelo de
+  Ilusor y `installator_id` (de `38_views_roles.sql`, para el rol `installator`) lo repetía, sin datos. El de una
+  location es su empresa (`companyId`, con `installerStatus`), el de una instalación quien la tiene asignada
+  (`assigneeIdentityId`), y una persona de una empresa, con su rol (`installer`), es `CompanyIdentities` (1 a 1 con
+  `Identities`). Una entidad de instaladores aparte solo hace falta si un técnico tiene datos propios (un carnet, su
+  sucursal, lo que sabe hacer): sería 1 a 1 con `CompanyIdentities`. Falla, sin cambiar nada, si una fila tiene un
+  `installator_id`:
+
+  ```bash
+  # ¿ya está? (nada)
+  docker exec cloud-postgres psql -U ilusor -d ilusor -At -c "select table_name from information_schema.columns where column_name = 'installator_id'"
+  docker exec -i cloud-postgres psql -U ilusor -d ilusor -v ON_ERROR_STOP=1 < sql/48_drop_installator_id.sql
   ```
 
 ## Start y stop
@@ -258,7 +310,7 @@ Una API key por usuario (`X-Api-Key`), de desarrollo: públicas.
 | `admin` | `catalog.admin`, `crm.admin`, `iot.supervisor` + `gateway_admin` | — | `5a6521afda1912251399c5cf9c81c55d722f88106b1026af` |
 | `guest` | `ilusor.catalog.auditor` (solo lectura) | — | `38754264d90b588fcf211a0741699bbd156167a87ee7d3ec` |
 | `company` | `catalog.auditor`, `crm.company` | `companyId` de Reformas Cantábrico SL | `0825e56ac97f8e4aac323bd4ac054cdc211e224fa25290f3` |
-| `installator` | `ilusor.crm.installator` | `companyId`, `installatorId` (su empresa) | `5da81000210155c078415ee16fe38dc5725fcd69e22623fc` |
+| `installator` | `ilusor.crm.installator` | `companyId` de Reformas Cantábrico SL, `identityId` de su instalador | `5da81000210155c078415ee16fe38dc5725fcd69e22623fc` |
 | `customer` | `ilusor.crm.customer` | `companyId`, `customerId` de Andrés López | `0b6ec28bc9b45692f0fd326127163d66ffa43e33d6e4ab6b` |
 | `iot-customer` | `ilusor.iot.customer` | `customerId` de Andrés López; `locationId`, en cada pedido | `7c3e9a41d05b28f6e1a4c97d3b2f80e5a6d1c4b9e7f20a38` |
 
@@ -297,8 +349,8 @@ q $K '{"query":"Locations.map(p => p.name)"}'
 
 Desde el IDE, la location va en las **Options** de la query: `{ "context": { "locationId": "4c10087f-…" } }`.
 
-`installator` todavía no ve locations: ninguna tiene `installator_id` cargado. Para probarlo, cargárselo a una
-(`update crm.crm_locations set installator_id = '01a1dcd6-9093-701b-94de-e93b923d6fb3' where id = '…'`).
+`installator` ve las locations, los presupuestos y los informes de su empresa, y las instalaciones que tiene
+asignadas (`Installations.assigneeIdentityId == context.identityId`): `INS-2026-000003`.
 
 ## Los roles
 
@@ -314,7 +366,7 @@ vistas `catalog`, `crm` e `iot` con sus roles en `workspace/ilusor/lambdaORM.yam
 | `gateway_admin` (de Administración) | — | `roles`, `observability`, `persist`, `schema.admin`, `session.admin` |
 
 En `iot`, el cliente elige la location en cada pedido (`options.context.locationId`); el gateway la acepta solo si es
-del usuario (`Locations` con su `customerId` o su `installatorId`), y si no, `403` (`DATA_GATEWAY_AUTHORIZATION.md` §3.6).
+del usuario (`Locations` con su `customerId`, o con su `companyId`: la empresa que la instala), y si no, `403` (`DATA_GATEWAY_AUTHORIZATION.md` §3.6).
 
 ## El schema
 

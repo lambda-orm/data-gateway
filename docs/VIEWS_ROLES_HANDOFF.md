@@ -76,7 +76,7 @@ En resumen:
    decisión D1 sobre cómo nombrarla.
 2. **Armar el contexto** desde el usuario o los claims, con el mecanismo que ya existe (`context` del usuario,
    `authentication.methods[].context` del JWT, que llega a λORM por `requestOptions`). Para Ilusor: `companyId`,
-   `customerId`, `installatorId` y, en `iot`, `locationId` (ver D3). Un valor que falta es `ContextError` (400): ya
+   `customerId`, `identityId` y, en `iot`, `locationId` (ver D3). Un valor que falta es `ContextError` (400): ya
    está mapeado.
 3. **Errores:** `AuthorizationError` → 403 (§2). Conviene un mensaje para el cliente que no muestre el filtro.
 4. **Describir el schema según la `vista.rol`:** `/schema`, `/domain`, `/entities`, `/typings`, MCP y los typings del
@@ -117,17 +117,18 @@ rol no ve.
 - **El SQL** de los cambios del modelo está en core: `packages/lib/src/dev/labs/ilusor/38_views_roles.sql`, que renombra
   `crm_customers.managed_by_company_id` a `company_id` y agrega `installator_id` en `crm_locations` y
   `sal_installations`. Hay que revisarlo contra `push -o` (los nombres de los índices) y llevarlo a Ilusor.
-- **Pendiente de Ilusor:** la clave foránea de `installator_id` (¿`Companies` o `Identities`?) y `context.locationId`
-  (D3).
+- **Pendiente de Ilusor:** `context.locationId` (D3). `installator_id` no se usa (decidido el 2026-12-15, el lab lo
+  quita con `48_drop_installator_id.sql`): el instalador de una location es su empresa (`companyId`), el de una
+  instalación quien la tiene asignada (`assigneeIdentityId`, en el contexto `identityId`).
 - **El contexto por rol:**
 
   | Rol | Claves del contexto |
   | --- | --- |
   | `crm.company` | `companyId` |
-  | `crm.installator` | `companyId`, `installatorId` |
+  | `crm.installator` | `companyId`, `identityId` |
   | `crm.customer` | `companyId`, `customerId` |
   | `iot.customer` | `customerId`, `locationId` |
-  | `iot.installator` | `installatorId`, `locationId` |
+  | `iot.installator` | `companyId`, `locationId` |
 
 ## 6. Para arrancar la sesión
 
