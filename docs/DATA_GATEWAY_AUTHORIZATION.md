@@ -78,7 +78,7 @@ orm:
           locationId:
             query: >-
               Locations.filter(p => p.id == value
-                && (p.customerId == context.customerId || p.installatorId == context.installatorId))
+                && (p.customerId == context.customerId || p.companyId == context.companyId))
             ttl: 60
 authentication:
   methods:
@@ -191,7 +191,7 @@ orm:
           locationId:
             query: >-
               Locations.filter(p => p.id == value
-                && (p.customerId == context.customerId || p.installatorId == context.installatorId))
+                && (p.customerId == context.customerId || p.companyId == context.companyId))
             ttl: 60          # segundos del resultado en caché (por defecto 60; 0, sin caché)
 ```
 

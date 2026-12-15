@@ -39,12 +39,12 @@ orm:
             stages: ['*']
             actions: [script, queue, stage.export, stage.import, config.write, domain.write, infrastructure.write, application.write, state.read, sourceCode.write, workbench.write, approve]
         # in iot, the location the client works on (options.context.locationId): one of its own, as a customer or as
-        # who installs it (docs/DATA_GATEWAY_AUTHORIZATION.md §3.6)
+        # the company that installs it (docs/DATA_GATEWAY_AUTHORIZATION.md §3.6)
         context:
           locationId:
             query: >-
               Locations.filter(p => p.id == value
-                && (p.customerId == context.customerId || p.installatorId == context.installatorId)).map(p => p.id)
+                && (p.customerId == context.customerId || p.companyId == context.companyId)).map(p => p.id)
             ttl: 60
 authorization:
   roles:
@@ -74,8 +74,8 @@ authorization:
         - { name: company, value: 0825e56ac97f8e4aac323bd4ac054cdc211e224fa25290f3 }
     installator:
       roles: [ ilusor.crm.installator ]
-      # installatorId: the identity that installs (Identities.id), here the installer of its company
-      context: { companyId: 01a1dcd6-9093-701b-94de-e93b923d6fb3, installatorId: 01a1f4b0-6c10-7f2d-b24c-50779fa423ae }
+      # identityId: the installer (CompanyIdentities, companyRole installer) of Reformas Cantábrico SL
+      context: { companyId: 01a1dcd6-9093-701b-94de-e93b923d6fb3, identityId: 01a1f4b0-6c10-7f2d-b24c-50779fa423ae }
       keys:
         - { name: installator, value: 5da81000210155c078415ee16fe38dc5725fcd69e22623fc }
     customer:
