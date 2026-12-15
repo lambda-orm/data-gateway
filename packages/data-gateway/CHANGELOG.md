@@ -4,6 +4,15 @@ All notable changes to this project will be documented in this file.
 
 ## Versions
 
+### 9.11.0 (2026-12-15)
+
+- **The whole metadata of a query** (λORM 0.1.10, `Orm::describe`): `POST /{schema}/metadata` (`query.metadata` of the
+  WebSocket, `orm_metadata` of MCP) gives, besides what it gave, by sentence its source, mapping and table, the sentence
+  it runs, its clauses as written and as resolved, the filters the mapping and the view add (with their origin), and
+  how each field is read and written (`column`, `readMappingExp`, `readExp`, the mask of the view, `writeExp`,
+  `default`), for reads and writes. It needs the new action **`metadata.read`** of a role (`'*'` and `default` have
+  it); `plan`, `model`, `parameters` and `constraints` stay as they were, with `read` (docs/pending/METADATA.md).
+
 ### 9.10.2 (2026-12-15)
 
 - λORM 0.1.9: `push` on tables that already exist adds what the model has and they don't: their unique key (unless
