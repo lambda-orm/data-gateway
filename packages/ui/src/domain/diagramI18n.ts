@@ -10,6 +10,10 @@ export interface DiagramMessages {
 	fieldsOf: string
 	fieldsHint: string
 	closePanel: string
+	descriptions: string
+	properties: string
+	relations: string
+	relationsHint: string
 }
 
 type Row = [keyof DiagramMessages, string, string, string, string, string, string, string, string, string, string]
@@ -23,7 +27,11 @@ const ROWS: Row[] = [
 	['options', 'Options', 'Opciones', 'Opções', 'Options', 'Opzioni', 'Optionen', 'Opties', 'Opcions', 'Opcións', 'Aukerak'],
 	['fieldsOf', 'Fields of {name}', 'Campos de {name}', 'Campos de {name}', 'Champs de {name}', 'Campi di {name}', 'Felder von {name}', 'Velden van {name}', 'Camps de {name}', 'Campos de {name}', '{name}(r)en eremuak'],
 	['fieldsHint', 'The ones its box shows', 'Los que muestra su caja', 'Os que sua caixa mostra', 'Ceux que sa boîte affiche', 'Quelli che mostra il suo riquadro', 'Die, die sein Kasten zeigt', 'Die zijn vak toont', 'Els que mostra la seva caixa', 'Os que mostra a súa caixa', 'Bere koadroak erakusten dituenak'],
-	['closePanel', 'Close', 'Cerrar', 'Fechar', 'Fermer', 'Chiudi', 'Schließen', 'Sluiten', 'Tanca', 'Pechar', 'Itxi']
+	['closePanel', 'Close', 'Cerrar', 'Fechar', 'Fermer', 'Chiudi', 'Schließen', 'Sluiten', 'Tanca', 'Pechar', 'Itxi'],
+	['descriptions', 'show descriptions', 'mostrar descripciones', 'mostrar descrições', 'afficher les descriptions', 'mostra le descrizioni', 'Beschreibungen anzeigen', 'beschrijvingen tonen', 'mostra les descripcions', 'mostrar descricións', 'erakutsi deskribapenak'],
+	['properties', 'Properties', 'Propiedades', 'Propriedades', 'Propriétés', 'Proprietà', 'Eigenschaften', 'Eigenschappen', 'Propietats', 'Propiedades', 'Propietateak'],
+	['relations', 'Relations', 'Relaciones', 'Relações', 'Relations', 'Relazioni', 'Beziehungen', 'Relaties', 'Relacions', 'Relacións', 'Erlazioak'],
+	['relationsHint', 'Checked: its entity is in the diagram', 'Marcada: su entidad está en el diagrama', 'Marcada: sua entidade está no diagrama', 'Cochée : son entité est dans le diagramme', 'Selezionata: la sua entità è nel diagramma', 'Markiert: ihre Entität ist im Diagramm', 'Aangevinkt: de entiteit staat in het diagram', 'Marcada: la seva entitat és al diagrama', 'Marcada: a súa entidade está no diagrama', 'Markatuta: bere entitatea diagraman dago']
 ]
 
 const ORDER: Locale[] = ['en', 'es', 'pt', 'fr', 'it', 'de', 'nl', 'ca', 'gl', 'eu']

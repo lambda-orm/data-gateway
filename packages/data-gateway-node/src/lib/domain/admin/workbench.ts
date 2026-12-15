@@ -41,6 +41,7 @@ export interface WorkbenchItem {
 	/** what each box shows: all its properties, the keys (PK and FK), the primary key, or its name */
 	detail?: 'all' | 'keys' | 'pk' | 'name'
 	relationNames?: boolean
+	descriptions?: boolean
 	/** a diagram of a stage (the IDE): the stage, and how it is shown (kept as it comes) */
 	stage?: string
 	stageView?: Record<string, unknown>
@@ -100,7 +101,7 @@ export const workbenchContent = (item: WorkbenchItem): Record<string, unknown> =
 	}
 	if (item.kind === 'diagram') {
 		content.entities = item.entities ?? []
-		for (const key of ['positions', 'bends', 'compact', 'detail', 'relationNames', 'stage', 'stageView'] as const) {
+		for (const key of ['positions', 'bends', 'compact', 'detail', 'relationNames', 'descriptions', 'stage', 'stageView'] as const) {
 			if (item[key] !== undefined) content[key] = item[key]
 		}
 	}
@@ -149,7 +150,7 @@ export const workbenchItemOf = (
 		if (typeof c.refresh === 'number' && c.refresh > 0) item.refresh = c.refresh
 	} else {
 		item.entities = Array.isArray(c.entities) ? c.entities.filter((e: unknown) => typeof e === 'string') : []
-		for (const key of ['positions', 'bends', 'compact', 'detail', 'relationNames'] as const) {
+		for (const key of ['positions', 'bends', 'compact', 'detail', 'relationNames', 'descriptions'] as const) {
 			if (c[key] !== undefined) (item as any)[key] = c[key]
 		}
 		if (typeof c.stage === 'string' && c.stage) {

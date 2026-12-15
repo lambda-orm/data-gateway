@@ -130,7 +130,7 @@ const revisionOf = (schemas: SchemaInfo[]): string => schemas.map(s => `${s.path
 
 type TabKind = 'query' | 'domain' | 'entity' | 'diagram' | 'schemaFile' | 'projectFile' | 'appElement' | 'schema' | 'element' | 'file' | 'page' | 'stageDiagram' | 'panel' | 'mapping' | 'wizard'
 
-interface DiagramDraft { entities: string[], positions?: Record<string, { x: number, y: number }>, bends?: Record<string, number>, compact: boolean, detail?: DiagramDetail, relationNames: boolean, hiddenFields?: HiddenFields }
+interface DiagramDraft { entities: string[], positions?: Record<string, { x: number, y: number }>, bends?: Record<string, number>, compact: boolean, detail?: DiagramDetail, relationNames: boolean, descriptions?: boolean, hiddenFields?: HiddenFields }
 
 interface Tab {
 	id: number
@@ -181,8 +181,8 @@ const viewKey = (v: StageView | undefined) => ({ orientation: v?.orientation ?? 
 
 const SAME = (a: SavedQueryContent, b: SavedQueryContent) => a.mode === b.mode && a.query === b.query && a.script === b.script && a.data === b.data && a.options === b.options
 const contentOf = (q: SavedQuery): SavedQueryContent => ({ mode: q.mode, query: q.query, script: q.script, data: q.data, options: q.options })
-const draftOf = (d: SavedDiagram): DiagramDraft => ({ entities: d.entities, positions: d.positions, bends: d.bends, compact: d.compact ?? false, detail: d.detail ?? (d.compact ? 'name' : 'all'), relationNames: d.relationNames ?? false, hiddenFields: d.hiddenFields })
-const sameDraft = (a: DiagramDraft, b: DiagramDraft) => a.compact === b.compact && (a.detail ?? 'all') === (b.detail ?? 'all') && a.relationNames === b.relationNames && a.entities.join('\n') === b.entities.join('\n') &&
+const draftOf = (d: SavedDiagram): DiagramDraft => ({ entities: d.entities, positions: d.positions, bends: d.bends, compact: d.compact ?? false, detail: d.detail ?? (d.compact ? 'name' : 'all'), relationNames: d.relationNames ?? false, descriptions: d.descriptions ?? false, hiddenFields: d.hiddenFields })
+const sameDraft = (a: DiagramDraft, b: DiagramDraft) => a.compact === b.compact && (a.detail ?? 'all') === (b.detail ?? 'all') && a.relationNames === b.relationNames && (a.descriptions ?? false) === (b.descriptions ?? false) && a.entities.join('\n') === b.entities.join('\n') &&
 	JSON.stringify(a.positions ?? null) === JSON.stringify(b.positions ?? null) && JSON.stringify(a.bends ?? null) === JSON.stringify(b.bends ?? null) &&
 	JSON.stringify(a.hiddenFields ?? null) === JSON.stringify(b.hiddenFields ?? null)
 
@@ -867,7 +867,7 @@ export const Workspace: React.FC<WorkspaceProps> = ({ store, workspaceKey, maxTa
 		}
 		if (tab.kind === 'diagram') {
 			if (saved?.kind !== 'diagram' || !tab.draft) return
-			try { await controller.update(saved.id, { entities: tab.draft.entities, positions: tab.draft.positions, bends: tab.draft.bends, compact: tab.draft.compact, detail: tab.draft.detail, relationNames: tab.draft.relationNames, hiddenFields: tab.draft.hiddenFields }) } catch (e) { setNotice(problemText(e, x)) }
+			try { await controller.update(saved.id, { entities: tab.draft.entities, positions: tab.draft.positions, bends: tab.draft.bends, compact: tab.draft.compact, detail: tab.draft.detail, relationNames: tab.draft.relationNames, descriptions: tab.draft.descriptions, hiddenFields: tab.draft.hiddenFields }) } catch (e) { setNotice(problemText(e, x)) }
 			return
 		}
 		const content = contents.current.get(tab.id)
@@ -1168,6 +1168,7 @@ export const Workspace: React.FC<WorkspaceProps> = ({ store, workspaceKey, maxTa
 											positions={tab.draft.positions} onPositionsChange={positions => setDraft(tab.id, { positions })}
 											bends={tab.draft.bends} onBendsChange={bends => setDraft(tab.id, { bends })}
 											relationNames={tab.draft.relationNames} onRelationNamesChange={relationNames => setDraft(tab.id, { relationNames })}
+											descriptions={tab.draft.descriptions ?? false} onDescriptionsChange={descriptions => setDraft(tab.id, { descriptions })}
 											hiddenFields={tab.draft.hiddenFields} onHiddenFieldsChange={hiddenFields => setDraft(tab.id, { hiddenFields })}
 											detail={tab.draft.detail ?? (tab.draft.compact ? 'name' : 'all')} onDetailChange={detail => setDraft(tab.id, { detail, compact: detail === 'name' })}
 											onAddEntities={entities => setDraft(tab.id, { entities: [...new Set([...(tab.draft?.entities ?? []), ...entities])] })}

@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { fillHeightOf } from './fillHeight'
-import { basesOf, boxSize, DiagramEdge, DomainInfo, edgesOf, EntityInfo, foreignKeysOf, HEADER, hubOf, neighbourhood, Placed, PropertyInfo, routeOrthogonal, ROW, TYPE_ICON, typeText } from '../domain/diagram'
+import { basesOf, boxSize, DiagramEdge, DomainInfo, edgesOf, EntityInfo, foreignKeysOf, HEADER, hubOf, neighbourhood, Placed, PropertyInfo, RelationInfo, routeOrthogonal, ROW, TYPE_ICON, typeText } from '../domain/diagram'
 import { format, Locale, messagesOf } from '../domain/i18n'
 import { QueryApiPort, SchemaInfo } from '../application/ports'
 import { Arrangement, ARRANGEMENTS, elkLayout, LayoutPort, LayoutResult, Point } from '../infrastructure/elkLayout'
@@ -46,6 +46,12 @@ export interface DomainDiagramProps {
 	/** The names of the relations on their lines */
 	relationNames?: boolean
 	onRelationNamesChange?: (show: boolean) => void
+	/**
+	 * The descriptions of the entities, properties and relations: in the panel of a box and on hover of the boxes, their
+	 * rows and the lines (by default, not shown)
+	 */
+	descriptions?: boolean
+	onDescriptionsChange?: (show: boolean) => void
 	/** A × on each box (and the Delete key on the chosen one) takes an entity out of the diagram (editable) */
 	onRemoveEntity?: (entity: string) => void
 	/** The query that reads what the diagram shows (a button of its bar): the Workspace opens it in a tab */
@@ -193,7 +199,9 @@ const Box: React.FC<{
 	allChosen?: boolean, onToggleAll?: () => void, allLabel?: string
 	/** a click on the name of the box, or on a field (its check still chooses it), and the field chosen */
 	onSelect?: () => void, onSelectField?: (field: string) => void, selectedField?: string
-}> = ({ entity, at, compact, focused, foreignKeys, colors, onClick, onDoubleClick, onPointerDown, onRemove, removeLabel, onAddRelated, addRelatedLabel, chosen, onToggleField, allChosen, onToggleAll, allLabel, onSelect, onSelectField, selectedField }) => {
+	/** the descriptions of the entity and of its properties on hover */
+	descriptions?: boolean
+}> = ({ entity, at, compact, focused, foreignKeys, colors, onClick, onDoubleClick, onPointerDown, onRemove, removeLabel, onAddRelated, addRelatedLabel, chosen, onToggleField, allChosen, onToggleAll, allLabel, onSelect, onSelectField, selectedField, descriptions }) => {
 	const { width, height } = boxSize(entity, compact, !!onToggleAll)
 	const keys = new Set(entity.primaryKey ?? [])
 	// an abstract one (no table, only what others extend): its own header, a dashed border, «abstract»
@@ -207,7 +215,7 @@ const Box: React.FC<{
 	const shownName = entity.label ?? entity.name
 	return (
 		<g transform={`translate(${at.x},${at.y})`} className={`lw-entity ${abstract ? 'lw-abstract' : ''} ${onPointerDown ? 'lw-movable' : ''}`} data-entity={entity.name} onClick={onClick} onDoubleClick={onDoubleClick} onPointerDown={onPointerDown}>
-			<title>{abstract ? `${entity.name} (abstract)` : entity.via ? `${entity.name} (${entity.via})` : entity.label && entity.label !== entity.name ? `${entity.label} (${entity.name})` : entity.name}{entity.markText ? `\n${entity.markText}` : ''}</title>
+			<title>{abstract ? `${entity.name} (abstract)` : entity.via ? `${entity.name} (${entity.via})` : entity.label && entity.label !== entity.name ? `${entity.label} (${entity.name})` : entity.name}{entity.markText ? `\n${entity.markText}` : ''}{descriptions && entity.description ? `\n${entity.description}` : ''}</title>
 			<rect width={width} height={height} rx={6} fill={colors.box} stroke={border} strokeWidth={focused || marked ? 2 : 1} strokeDasharray={dash} />
 			<rect width={width} height={HEADER} rx={6} fill={header} />
 			{!compact && <rect y={HEADER - 6} width={width} height={6} fill={header} />}
@@ -231,6 +239,8 @@ const Box: React.FC<{
 			</text>
 			{!compact && (entity.properties ?? []).map((property, i) => {
 				const y = HEADER + 4 + i * ROW + 13
+				// on hover: what the source says of it, and its description
+				const hover = [property.markText, descriptions ? property.description : undefined].filter(Boolean).join('\n')
 				const tag = keys.has(property.name) ? 'PK' : foreignKeys?.has(property.name) ? 'FK' : ''
 				if (onToggleField) {
 					// the wizard: a check instead of the tag (a key keeps its colour), the whole row chooses it
@@ -240,6 +250,7 @@ const Box: React.FC<{
 					return (
 						<g key={property.name} fontFamily={MONO} fontSize={12} role={onSelectField ? 'button' : 'checkbox'} aria-checked={onSelectField ? undefined : on} aria-pressed={onSelectField ? picked : undefined} aria-label={`${entity.name}.${property.name}`} className="lw-field-row"
 							onPointerDown={e => e.stopPropagation()} onClick={e => { e.stopPropagation(); if (onSelectField) onSelectField(property.name); else onToggleField(property.name) }} onDoubleClick={e => e.stopPropagation()}>
+							{hover && <title>{hover}</title>}
 							<rect x={1} y={y - 13} width={width - 2} height={ROW} fill={picked ? colors.accent : on ? colors.accent : 'transparent'} fillOpacity={picked ? 0.3 : on ? 0.14 : 0} />
 							<g role={onSelectField ? 'checkbox' : undefined} aria-checked={onSelectField ? on : undefined} aria-label={onSelectField ? `${entity.name}.${property.name} ✓` : undefined}
 								onClick={onSelectField ? e => { e.stopPropagation(); onToggleField(property.name) } : undefined}>
@@ -254,7 +265,7 @@ const Box: React.FC<{
 				}
 				return (
 					<g key={property.name} fontFamily={MONO} fontSize={12} data-field={property.name}>
-						{property.markText && <title>{property.markText}</title>}
+						{hover && <title>{hover}</title>}
 						{tag && <text x={8} y={y} fontSize={9} fontWeight={700} fill={tag === 'PK' ? colors.pk : colors.fk}>{tag}</text>}
 						<TypeCell property={property} isKey={keys.has(property.name)} x={ICON_X} y={y} color={colors.muted} />
 						<text x={NAME_X} y={y} fill={foreignKeys?.has(property.name) ? colors.fk : colors.text} fontWeight={property.required ? 700 : 400}>{property.label ?? property.name}</text>
@@ -325,9 +336,11 @@ const middleOf = (points: Point[]): Point => {
 
 const Line: React.FC<{
 	edge: DiagramEdge, points: Point[], highlighted: boolean, colors: typeof PALETTES.light, showName?: boolean
+	/** The descriptions of its relations on hover */
+	descriptions?: boolean
 	/** The line can be dragged sideways (and a double click puts it back) */
 	onPointerDown?: (e: React.PointerEvent) => void, onReset?: () => void
-}> = ({ edge, points, highlighted, colors, showName, onPointerDown, onReset }) => {
+}> = ({ edge, points, highlighted, colors, showName, descriptions, onPointerDown, onReset }) => {
 	if (points.length < 2) return null
 	const d = points.map((p, i) => `${i ? 'L' : 'M'}${p.x},${p.y}`).join(' ')
 	const stroke = highlighted ? colors.accent : colors.line
@@ -335,7 +348,8 @@ const Line: React.FC<{
 	const last = points[points.length - 1]
 	const title = edge.kind === 'extends'
 		? `${edge.child} extends ${edge.parent}`
-		: `${edge.names.join(', ')}\n${edge.parent}.${edge.parentField} 1 — ${edge.childCardinality} ${edge.child}.${edge.childField}`
+		: `${edge.names.join(', ')}\n${edge.parent}.${edge.parentField} 1 — ${edge.childCardinality} ${edge.child}.${edge.childField}` +
+			(descriptions && edge.descriptions ? Object.entries(edge.descriptions).map(([name, text]) => `\n${name}: ${text}`).join('') : '')
 	if (edge.kind === 'extends') {
 		// a hollow triangle at the parent, as in a class diagram
 		const next = points[1]
@@ -431,6 +445,9 @@ export const DomainDiagram: React.FC<DomainDiagramProps> = props => {
 	const [namesState, setNamesState] = useState(props.relationNames ?? false)
 	const relationNames = props.relationNames ?? namesState
 	const setRelationNames = (value: boolean) => { setNamesState(value); props.onRelationNamesChange?.(value) }
+	const [descriptionsState, setDescriptionsState] = useState(props.descriptions ?? false)
+	const descriptions = props.descriptions ?? descriptionsState
+	const setDescriptions = (value: boolean) => { setDescriptionsState(value); props.onDescriptionsChange?.(value) }
 	const boxDrag = useRef<{ name: string, x: number, y: number, from: { x: number, y: number }, all: Record<string, { x: number, y: number }>, moved: boolean, group: string[], starts: Record<string, { x: number, y: number }> }>()
 	const [laid, setLaid] = useState<LayoutResult>()
 	const [drawing, setDrawing] = useState(false)
@@ -946,7 +963,7 @@ export const DomainDiagram: React.FC<DomainDiagramProps> = props => {
 		<>
 			{laid && shownEdges.map(edge => (
 				<Line key={edge.id} edge={edge} points={laid.edges.get(edge.id) ?? []} colors={colors} highlighted={edge.parent === focus || edge.child === focus}
-					showName={relationNames} onPointerDown={editable && edge.kind === 'relation' ? lineDown(edge.id) : undefined} onReset={() => resetLine(edge.id)} />
+					showName={relationNames} descriptions={descriptions} onPointerDown={editable && edge.kind === 'relation' ? lineDown(edge.id) : undefined} onReset={() => resetLine(edge.id)} />
 			))}
 			{laid && shownEntities.map(entity => {
 				const at = laid.nodes.get(entity.name)
@@ -962,7 +979,7 @@ export const DomainDiagram: React.FC<DomainDiagramProps> = props => {
 						onToggleAll={props.fieldSelection?.onToggleAll ? () => props.fieldSelection!.onToggleAll!(entity.name) : undefined} allLabel={m.detailAll}
 						onSelect={props.onSelectEntity ? () => props.onSelectEntity!(entity.name) : undefined}
 						onSelectField={props.onSelectField ? field => props.onSelectField!(entity.name, field) : undefined}
-						selectedField={props.selection?.entity === entity.name ? props.selection.field : undefined} />
+						selectedField={props.selection?.entity === entity.name ? props.selection.field : undefined} descriptions={descriptions} />
 				)
 			})}
 		</>
@@ -1028,6 +1045,7 @@ export const DomainDiagram: React.FC<DomainDiagramProps> = props => {
 						</label>
 						<div className="lw-popover-checks" role="group" aria-label={m.diagramOptions}>
 							<label className="lw-check"><input type="checkbox" checked={relationNames} onChange={e => setRelationNames(e.target.checked)} /> {m.relationNames}</label>
+							<label className="lw-check"><input type="checkbox" checked={descriptions} onChange={e => setDescriptions(e.target.checked)} /> {d.descriptions}</label>
 							{props.options && <label className="lw-check"><input type="checkbox" checked={related} onChange={e => setRelated(e.target.checked)} /> {m.relatedEntities}</label>}
 							{props.options && !!source?.length && <label className="lw-check"><input type="checkbox" checked={extended} onChange={e => setExtended(e.target.checked)} /> {m.extendedEntities}</label>}
 						</div>
@@ -1143,6 +1161,8 @@ export const DomainDiagram: React.FC<DomainDiagramProps> = props => {
 								<strong>{title}</strong>
 								<button type="button" className="lw-tool" aria-label={d.closePanel} title={d.closePanel} onClick={() => setSelected(new Set())}><Icons.close size={16} /></button>
 							</header>
+							{descriptions && fieldsEntity.description && <p className="lw-description">{fieldsEntity.description}</p>}
+							<h4>{d.properties}</h4>
 							<p className="lw-hint">{d.fieldsHint}</p>
 							<label className="lw-check lw-fields-all">
 								<input type="checkbox" checked={shownCount === all.length} ref={el => { if (el) el.indeterminate = shownCount > 0 && shownCount < all.length }}
@@ -1156,9 +1176,40 @@ export const DomainDiagram: React.FC<DomainDiagramProps> = props => {
 											<TypeIcon kind={typeKind(p.type, { enum: p.enum, key: keys.has(p.name) })} title={typeText(p)} />
 											<span className={keys.has(p.name) ? 'lw-pk' : undefined}>{p.name}</span>
 										</label>
+										{descriptions && p.description && <p className="lw-description">{p.description}</p>}
 									</li>
 								))}
 							</ul>
+							{(() => {
+								// its relations: checked, the entity it goes to is in the diagram; the check adds it or takes it out
+								const list = (fieldsEntity.relations ?? []).filter(r => domain?.entities.some(e => e.name === r.entity))
+								if (list.length === 0) return null
+								const can = (r: RelationInfo, on: boolean) => r.entity !== fieldsEntity.name && (on
+									? !!props.onRemoveEntity && r.entity !== props.keep && shownEntities.length > 1
+									: !!props.onAddEntities)
+								return (
+									<>
+										<h4>{d.relations}</h4>
+										<p className="lw-hint">{d.relationsHint}</p>
+										<ul className="lw-fields-relations">
+											{list.map(r => {
+												const on = visible.has(r.entity)
+												return (
+													<li key={r.name}>
+														<label className="lw-check">
+															<input type="checkbox" checked={on} disabled={!can(r, on)}
+																onChange={() => { if (on) props.onRemoveEntity!(r.entity); else props.onAddEntities!([r.entity], fieldsEntity.name) }} />
+															<span>{r.name}</span>
+															<span className="lw-type">→ {r.entity}{r.type === 'manyToOne' ? '[]' : ''}</span>
+														</label>
+														{descriptions && r.description && <p className="lw-description">{r.description}</p>}
+													</li>
+												)
+											})}
+										</ul>
+									</>
+								)
+							})()}
 						</aside>
 					)
 				})()}
