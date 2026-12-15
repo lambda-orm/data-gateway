@@ -64,7 +64,7 @@ Las dos leen el mismo `data-gateway.config.yaml`: mismos usuarios, mismas keys, 
 | **MCP** (Streamable HTTP) | http://127.0.0.1:19542/northwind/mcp | http://127.0.0.1:19552/northwind/mcp |
 | **WebSocket** (JSON-RPC, los clientes) | ws://127.0.0.1:19541/northwind | ws://127.0.0.1:19551/northwind |
 | **Management** (el IDE) | `127.0.0.1:19549` (en la red de compose, `data-gateway-node:19549`) | `127.0.0.1:19559` (`data-gateway:19559`) |
-| **Imagen** | `flaviorita/data-gateway-node:8.3.0` | `flaviorita/data-gateway:9.0.1` |
+| **Imagen** | `flaviorita/data-gateway-node:8.3.0` | `flaviorita/data-gateway:9.8.2` |
 | **Schema** | `northwind` (`workspace/northwind/lambdaORM.yaml`) | el mismo |
 | **Header** | `X-Api-Key` | `X-Api-Key` |
 
