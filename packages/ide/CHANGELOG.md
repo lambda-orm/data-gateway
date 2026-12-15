@@ -1,5 +1,16 @@
 # Changelog
 
+### 1.17.0 (2026-12-15)
+
+- **Plan shows everything λORM does with a query**, in two sub-tabs: **Diagram** (the query, its sentences with their
+  clauses, the filters the mapping and the view add, its fields with their columns and expressions, the mappings and
+  the sources, what runs in memory; a box chosen shows its detail on the right) and **YAML**. It is the only view of
+  the workbench: metadata, model, parameters and constraints are in it. Without `metadata.read` (or with an older
+  gateway) it shows the plan alone and says why (`@lambdaorm/ui`).
+- **The parameters of a query fill its data from a button of the tab Data**; the check while typing uses
+  `/parameters`, which needs only `read` (`@lambdaorm/ui`).
+- **`metadata.read`** among the permissions of a role, with its description (gateway ≥ 9.11).
+
 ### 1.16.0 (2026-12-15)
 
 - **An enum has two tabs**: Config, its YAML with its description, and List, its description and then its values with
