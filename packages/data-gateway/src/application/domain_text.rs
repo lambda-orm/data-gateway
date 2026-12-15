@@ -105,6 +105,7 @@ pub fn typings(domain: &Value) -> String {
         String::new(),
     ];
     for e in list(domain, "enums") {
+        lines.extend(doc_of(e, ""));
         lines.push(format!("declare enum {} {{", pascal(text(e, "name"))));
         let values: Vec<String> = list(e, "values")
             .iter()
@@ -115,7 +116,9 @@ pub fn typings(domain: &Value) -> String {
                     Some(other) => Value::from(other.to_string()).to_string(),
                     None => "\"\"".into(),
                 };
-                format!("\t{} = {value}", key(text(v, "name")))
+                let mut value_lines = doc_of(v, "\t");
+                value_lines.push(format!("\t{} = {value}", key(text(v, "name"))));
+                value_lines.join("\n")
             })
             .collect();
         lines.push(values.join(",\n"));
@@ -364,6 +367,15 @@ mod tests {
             "{text}"
         );
         assert!(text.contains("interface QryOrder {\n\t/** Who bought it */"), "{text}");
+        let with_enums = typings(
+            &json!({ "enums": [{ "name": "States", "description": "Of an order", "values": [
+            { "name": "open", "value": 1, "description": "Not paid" }, { "name": "closed", "value": 2 }] }] }),
+        );
+        assert!(
+            with_enums
+                .contains("/** Of an order */\ndeclare enum States {\n\t/** Not paid */\n\topen = 1,\n\tclosed = 2\n}"),
+            "{with_enums}"
+        );
     }
 
     #[test]

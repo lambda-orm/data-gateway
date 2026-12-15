@@ -31,4 +31,9 @@ describe('the typings of a schema', () => {
 		expect(docOf({ description: '  ' })).toEqual([])
 		expect(docOf({})).toEqual([])
 	})
+
+	test('the descriptions of an enum and its values', () => {
+		const text = generateTypings({ entities: [], enums: [{ name: 'States', description: 'Of an order', values: [{ name: 'open', value: 1, description: 'Not paid' }, { name: 'closed', value: 2 }] }] } as any)
+		expect(text).toContain('/** Of an order */\ndeclare enum States {\n\t/** Not paid */\n\topen = 1,\n\tclosed = 2\n}')
+	})
 })
