@@ -19,6 +19,7 @@ imagen) sobre las bases de **Ilusor Cloud**, con su schema (sus vistas y sus rol
 | `sql/44_device_model_status.sql` | `DeviceModelStatus` (el enum del modelo): `cat_device_models.status` obligatorio (su CHECK ya decía `draft` o `complete`) |
 | `sql/45_enums.sql` | Los enums del modelo (toda lista de menos de 20 valores): los `''` → null y los CHECK de las columnas que no los tenían |
 | `sql/46_enums_undefined.sql` | Una propiedad de un enum nunca es null: los null → `'undefined'` (el valor que agregan los enums), su default, `NOT NULL` y su CHECK con `undefined` |
+| `sql/47_domain_review.sql`, `sql/47_domain_review.push.sh` | La revisión del dominio: lo que necesitan los datos (los `''` de `cat_capability_controls`, la auditoría con default, `loc_subjects.identity_id` uuid) y el `push` de λORM que lleva la base al modelo (tipos y largos, claves únicas, índices y claves foráneas) |
 | `observability/` | Prometheus, el colector de OpenTelemetry, Tempo, Loki y Grafana (sus configuraciones, el dashboard `ilusor lab`) |
 | `perf/` | Las pruebas de performance: los escenarios (`scenarios.json`), la carga (`load.mjs`) y sus resultados (`RESULT_*.md`) |
 | `tests-lab/` | El lab de pruebas de λORM (los specs L<n> de core): su Postgres, su schema reducido y sus tests |
@@ -125,6 +126,44 @@ imagen) sobre las bases de **Ilusor Cloud**, con su schema (sus vistas y sus rol
   # si no dice 'undefined'
   docker exec -i cloud-postgres psql -U ilusor -d ilusor -v ON_ERROR_STOP=1 < sql/46_enums_undefined.sql
   ```
+- **La revisión del dominio**, después de `46_enums_undefined.sql` y una sola vez (se puede repetir: no cambia lo que ya
+  está). Lo que cambió el modelo:
+  - **Tipos y largos**: `text` solo para el texto libre (descripciones, notas, errores, mensajes, valores, la
+    configuración); lo demás es `varchar` con su largo (códigos e ids 64, nombres 255, tipos y estados 32, lo cifrado 128
+    o 512, URLs 2048). Una clave foránea tiene el tipo y el largo de la clave a la que apunta
+    (`DeviceConnections.channel` 64 como `ConnectionTypes.code`, los hijos de `DeviceModelCapabilities` 200,
+    `loc_subjects.identity_id` uuid como `Identities.id`).
+  - **Relaciones**: las de una entidad de una ubicación van por su clave entera (`locationId`, `id`: `ScanJobs` ↔
+    `AreaScans`, `GalleryVectors` → `BiometricSamples`, `RecognitionVectors` → `DeviceStateSamples`); las que faltaban
+    (`FileHistory.file`, `Zones.area`, `FloorPlans.backgroundFile`, `CapabilityControls` → `property`, `statusProperty`,
+    `optionsProperty`, `action`, `InstallationReports.quote`, `Processes` → `case`, `parent`, `root`,
+    `Subjects.identity`, `Quotes` → `currency`, `language`) y los nombres (`CountryQualifications.implies` /
+    `impliedBy`, `Properties.raisedNotifications`, `Files.replacedFiles`, `Areas.children`).
+  - **Auditadas**: `DeviceConnections`, `DeviceLinks`, `IntegrationTasks`, `Processes`, `InstallationReports`; las
+    columnas de auditoría son `NOT NULL` con un default en la base (`now()`, `CURRENT_USER`), para quien escribe sin ellas.
+  - **Índices**: uno por cada relación cuyas columnas no estaban indexadas (41; en una tabla particionada por
+    `location_id`, sin él), los únicos de la base como únicos en el modelo, y las claves únicas de la base que eran
+    índices únicos, reconocidas como tales.
+  - **Los documentos**: `Quotes.currencyCode`, `languageCode`, `legacyId` e `InstallationReports.languageCode` (los
+    campos que tienen), en vez de `currency` y `language`.
+
+  Primero los datos (`psql`), después el `push` de λORM (`lambdaorm` ≥ 0.1.9, el CLI de lambdaorm-rust: agrega índices,
+  claves únicas y claves foráneas a una tabla que existe, y `--sources` / `--entities` para hacerlo por partes):
+
+  ```bash
+  # ¿ya está? (character varying en loc_areas.code)
+  docker exec cloud-postgres psql -U ilusor -d ilusor -At -c "select data_type from information_schema.columns where table_name = 'loc_areas' and column_name = 'code'"
+  # si dice text: un backup de toda la base y la migración
+  docker exec cloud-postgres pg_dump -U ilusor -d ilusor > /tmp/ilusor-before-domain-review.sql
+  docker exec -i cloud-postgres psql -U ilusor -d ilusor -v ON_ERROR_STOP=1 < sql/47_domain_review.sql
+  LAMBDAORM=lambdaorm sql/47_domain_review.push.sh
+  ```
+
+  Lo que quedó sin cambiar, a propósito: `installatorId` (no hay una entidad de instaladores y no tiene datos),
+  `DeviceFiles.linkId` / `DeviceStateSamples.linkId` (la clave de `DeviceLinks` es `deviceId`, `linkKey`, `position`),
+  los ids polimórficos o externos (`entityId`, `refId`, `byId`, `trackId`, `eventId`…) y los estados sin una lista
+  de valores conocida (`Processes.state`, `InstallationReports.status`, `Tasks.kind`, `Files.kind`;
+  `Notifications.state` es el código de un estado, no un enum).
 
 ## Start y stop
 

@@ -585,9 +585,9 @@ domain:
     extends: Named
     primaryKey: [locationId, code]
     properties:
-    - {name: code, type: text, required: true, description: 'Code of the entry, unique within the location'}
-    - {name: name, type: text, required: false, description: 'Name of the entry'}
-    - {name: nameNormalized, type: text, description: 'Name normalized for searches'}
+    - {name: code, required: true, length: 64, description: 'Code of the entry, unique within the location'}
+    - {name: name, required: false, length: 255, description: 'Name of the entry'}
+    - {name: nameNormalized, length: 255, description: 'Name normalized for searches'}
   # the name of a person, in its parts (name stays as the name to show)
   - name: PersonName
     description: 'The name of a person, in its parts'
@@ -601,8 +601,8 @@ domain:
   - name: Reachable
     description: 'An email and a phone, encrypted'
     properties:
-    - {name: email, type: text, writeValue: 'if(isNull(email)){null}else{encrypt(email,$DATA_SECRET_KEY)}', readValue: 'if(isNull(email)){null}else{decrypt(email,$DATA_SECRET_KEY)}', description: 'Email address (encrypted)'}
-    - {name: phone, type: text, writeValue: 'if(isNull(phone)){null}else{encrypt(phone,$DATA_SECRET_KEY)}', readValue: 'if(isNull(phone)){null}else{decrypt(phone,$DATA_SECRET_KEY)}', description: 'Phone number in E.164 format (encrypted)'}
+    - {name: email, writeValue: 'if(isNull(email)){null}else{encrypt(email,$DATA_SECRET_KEY)}', readValue: 'if(isNull(email)){null}else{decrypt(email,$DATA_SECRET_KEY)}', length: 512, description: 'Email address (encrypted)'}
+    - {name: phone, writeValue: 'if(isNull(phone)){null}else{encrypt(phone,$DATA_SECRET_KEY)}', readValue: 'if(isNull(phone)){null}else{decrypt(phone,$DATA_SECRET_KEY)}', length: 128, description: 'Phone number in E.164 format (encrypted)'}
     constraints:
     - message: 'email is not a valid address'
       condition: 'isNull(email) || decrypt(email,$DATA_SECRET_KEY) == "" || test(decrypt(email,$DATA_SECRET_KEY),"^[^@\s]+@[^@\s]+\.[^@\s]+$")'
@@ -614,7 +614,7 @@ domain:
     extends: Reachable
     properties:
     - {name: site, length: 2048, description: 'Website URL'}
-    - {name: linkedIn, type: text, writeValue: 'if(isNull(linkedIn)){null}else{encrypt(linkedIn,$DATA_SECRET_KEY)}', readValue: 'if(isNull(linkedIn)){null}else{decrypt(linkedIn,$DATA_SECRET_KEY)}', description: 'LinkedIn profile URL (encrypted)'}
+    - {name: linkedIn, writeValue: 'if(isNull(linkedIn)){null}else{encrypt(linkedIn,$DATA_SECRET_KEY)}', readValue: 'if(isNull(linkedIn)){null}else{decrypt(linkedIn,$DATA_SECRET_KEY)}', length: 512, description: 'LinkedIn profile URL (encrypted)'}
     constraints:
     - message: 'site is an http(s) URL'
       condition: 'isNull(site) || site == "" || test(site,"^https?://[^\s/$.?#][^\s]*$")'
@@ -631,10 +631,10 @@ domain:
   - name: Address
     description: 'A postal address'
     properties:
-    - {name: street, type: text, writeValue: 'if(isNull(street)){null}else{encrypt(street,$DATA_SECRET_KEY)}', readValue: 'if(isNull(street)){null}else{decrypt(street,$DATA_SECRET_KEY)}', description: 'Street (encrypted)'}
-    - {name: streetNumber, type: text, writeValue: 'if(isNull(streetNumber)){null}else{encrypt(streetNumber,$DATA_SECRET_KEY)}', readValue: 'if(isNull(streetNumber)){null}else{decrypt(streetNumber,$DATA_SECRET_KEY)}', description: 'Street number (encrypted)'}
-    - {name: unit, type: text, writeValue: 'if(isNull(unit)){null}else{encrypt(unit,$DATA_SECRET_KEY)}', readValue: 'if(isNull(unit)){null}else{decrypt(unit,$DATA_SECRET_KEY)}', description: 'Unit, floor or apartment (encrypted)'}
-    - {name: postalCode, type: text, writeValue: 'if(isNull(postalCode)){null}else{encrypt(postalCode,$DATA_SECRET_KEY)}', readValue: 'if(isNull(postalCode)){null}else{decrypt(postalCode,$DATA_SECRET_KEY)}', description: 'Postal code (encrypted)'}
+    - {name: street, writeValue: 'if(isNull(street)){null}else{encrypt(street,$DATA_SECRET_KEY)}', readValue: 'if(isNull(street)){null}else{decrypt(street,$DATA_SECRET_KEY)}', length: 512, description: 'Street (encrypted)'}
+    - {name: streetNumber, writeValue: 'if(isNull(streetNumber)){null}else{encrypt(streetNumber,$DATA_SECRET_KEY)}', readValue: 'if(isNull(streetNumber)){null}else{decrypt(streetNumber,$DATA_SECRET_KEY)}', length: 128, description: 'Street number (encrypted)'}
+    - {name: unit, writeValue: 'if(isNull(unit)){null}else{encrypt(unit,$DATA_SECRET_KEY)}', readValue: 'if(isNull(unit)){null}else{decrypt(unit,$DATA_SECRET_KEY)}', length: 128, description: 'Unit, floor or apartment (encrypted)'}
+    - {name: postalCode, writeValue: 'if(isNull(postalCode)){null}else{encrypt(postalCode,$DATA_SECRET_KEY)}', readValue: 'if(isNull(postalCode)){null}else{decrypt(postalCode,$DATA_SECRET_KEY)}', length: 128, description: 'Postal code (encrypted)'}
     - {name: city, length: 128, description: 'City'}
     - {name: state, length: 128, description: 'State, province or region'}
     - {name: countryCode, length: 3, description: 'Country of the address (ISO 3166-1 alpha-3)'}
@@ -648,9 +648,9 @@ domain:
   - name: Coordinates
     description: 'A geographic position: latitude, longitude and altitude, encrypted'
     properties:
-    - {name: lat, type: text, writeValue: 'if(isNull(lat)){null}else{encrypt(toString(lat),$DATA_SECRET_KEY)}', readValue: 'if(isNull(lat)){null}else{toNumber(decrypt(lat,$DATA_SECRET_KEY))}', description: 'Latitude, between -90 and 90 (encrypted)'}
-    - {name: lng, type: text, writeValue: 'if(isNull(lng)){null}else{encrypt(toString(lng),$DATA_SECRET_KEY)}', readValue: 'if(isNull(lng)){null}else{toNumber(decrypt(lng,$DATA_SECRET_KEY))}', description: 'Longitude, between -180 and 180 (encrypted)'}
-    - {name: alt, type: text, writeValue: 'if(isNull(alt)){null}else{encrypt(toString(alt),$DATA_SECRET_KEY)}', readValue: 'if(isNull(alt)){null}else{toNumber(decrypt(alt,$DATA_SECRET_KEY))}', description: 'Altitude (encrypted)'}
+    - {name: lat, writeValue: 'if(isNull(lat)){null}else{encrypt(toString(lat),$DATA_SECRET_KEY)}', readValue: 'if(isNull(lat)){null}else{toNumber(decrypt(lat,$DATA_SECRET_KEY))}', length: 128, description: 'Latitude, between -90 and 90 (encrypted)'}
+    - {name: lng, writeValue: 'if(isNull(lng)){null}else{encrypt(toString(lng),$DATA_SECRET_KEY)}', readValue: 'if(isNull(lng)){null}else{toNumber(decrypt(lng,$DATA_SECRET_KEY))}', length: 128, description: 'Longitude, between -180 and 180 (encrypted)'}
+    - {name: alt, writeValue: 'if(isNull(alt)){null}else{encrypt(toString(alt),$DATA_SECRET_KEY)}', readValue: 'if(isNull(alt)){null}else{toNumber(decrypt(alt,$DATA_SECRET_KEY))}', length: 128, description: 'Altitude (encrypted)'}
     constraints:
     - message: 'lat is between -90 and 90'
       condition: 'isNull(lat) || (toNumber(decrypt(lat,$DATA_SECRET_KEY)) >= -90 && toNumber(decrypt(lat,$DATA_SECRET_KEY)) <= 90)'
@@ -713,9 +713,9 @@ domain:
   - name: Trashable
     description: 'Something sent to the trash: by whom, why, when and until when it is kept'
     properties:
-    - {name: trashedByType, type: text, description: 'Kind of actor that sent it to the trash'}
-    - {name: trashedById, type: text, description: 'Id of the actor that sent it to the trash'}
-    - {name: trashReason, type: text, description: 'Why it was sent to the trash'}
+    - {name: trashedByType, length: 32, description: 'Kind of actor that sent it to the trash'}
+    - {name: trashedById, length: 64, description: 'Id of the actor that sent it to the trash'}
+    - {name: trashReason, length: 500, description: 'Why it was sent to the trash'}
     - {name: trashedAt, type: dateTime, description: 'When it was sent to the trash'}
     - {name: removeAfter, type: dateTime, description: 'When it is removed for good'}
   # what a document (FerretDB) keeps of the company, the customer (encrypted) and the location (encrypted) when it
@@ -822,6 +822,7 @@ domain:
     - {name: countries, type: manyToOne, from: code, entity: Countries, to: currencyCode, target: currency, description: 'The countries that use the currency'}
     - {name: deviceModelPrices, type: manyToOne, from: code, entity: DeviceModelPrices, to: currencyCode, target: currency,
       weak: true, description: 'The device model prices in the currency'}
+    - {name: quotes, type: manyToOne, from: code, entity: Quotes, to: currencyCode, target: currency, weak: true, description: 'The quotes in the currency'}
     constraints:
     - message: 'minorUnits is between 0 and 4'
       condition: 'isNull(minorUnits) || (minorUnits >= 0 && minorUnits <= 4)'
@@ -857,6 +858,8 @@ domain:
     - {name: countries, type: manyToOne, from: code, entity: Countries, to: defaultLanguageCode, target: defaultLanguage, description: 'The countries with this default language'}
     - {name: contactMessages, type: manyToOne, from: code, entity: ContactMessages, to: languageCode, target: language, weak: true, description: 'The contact messages in this language'}
     - {name: identities, type: manyToOne, from: code, entity: Identities, to: languageCode, target: language, weak: true, description: 'The identities that use this language'}
+    - {name: quotes, type: manyToOne, from: code, entity: Quotes, to: languageCode, target: language, weak: true, description: 'The quotes in the language'}
+    - {name: installationReports, type: manyToOne, from: code, entity: InstallationReports, to: languageCode, target: language, weak: true, description: 'The installation reports in the language'}
   - name: AreaCategories
     description: 'A category of area types'
     extends: [Audited, Catalog]
@@ -1069,6 +1072,7 @@ domain:
     - {name: fileCategory, from: resultFileCategory, entity: FileCategories, to: code, target: capabilityActions, description: 'The file category of a file result'}
     - {name: deviceModelCapabilityActions, type: manyToOne, from: id, entity: DeviceModelCapabilityActions, to: actionId,
       target: action, description: 'The device model settings of the action'}
+    - {name: controls, type: manyToOne, from: [capabilityId, code], entity: CapabilityControls, to: [capabilityId, actionId], target: action, description: 'The controls that run the action'}
     indexes:
     - name: idx_capability_actions_capability_id
       fields: [capabilityId]
@@ -1111,9 +1115,21 @@ domain:
     relations:
     - {name: capability, from: capabilityId, entity: Capabilities, to: code, target: controls, description: 'The capability of the control'}
     - {name: deviceModelDisabledControls, type: manyToOne, from: id, entity: DeviceModelDisabledControls, to: controlId, target: control, description: 'The device models that disable the control'}
+    - {name: property, from: propertyId, entity: Properties, to: code, target: capabilityControls, description: 'The property the control shows or sets'}
+    - {name: statusProperty, from: [capabilityId, statusPropertyId], entity: CapabilityProperties, to: [capabilityId, code], target: statusControls, description: 'The property that gives the control''s status'}
+    - {name: optionsProperty, from: [capabilityId, optionsPropertyId], entity: CapabilityProperties, to: [capabilityId, code], target: optionsControls, description: 'The property that gives the control''s options'}
+    - {name: action, from: [capabilityId, actionId], entity: CapabilityActions, to: [capabilityId, code], target: controls, description: 'The action the control runs'}
     indexes:
     - name: idx_capability_controls_capability_id
       fields: [capabilityId]
+    - name: idx_capability_id_action_id
+      fields: [capabilityId, actionId]
+    - name: idx_capability_id_options_property_id
+      fields: [capabilityId, optionsPropertyId]
+    - name: idx_capability_id_status_property_id
+      fields: [capabilityId, statusPropertyId]
+    - name: idx_property_id
+      fields: [propertyId]
   - name: CapabilityProperties
     description: 'A property of a capability (a value it reads or sets)'
     extends: Audited
@@ -1176,6 +1192,8 @@ domain:
       entity: ScenePresetStates
       to: [capabilityId, propertyCode]
       target: property
+    - {name: statusControls, type: manyToOne, from: [capabilityId, code], entity: CapabilityControls, to: [capabilityId, statusPropertyId], target: statusProperty, description: 'The controls whose status the property gives'}
+    - {name: optionsControls, type: manyToOne, from: [capabilityId, code], entity: CapabilityControls, to: [capabilityId, optionsPropertyId], target: optionsProperty, description: 'The controls whose options the property gives'}
     indexes:
     - name: idx_capability_properties_capability_id
       fields: [capabilityId]
@@ -1209,6 +1227,8 @@ domain:
     indexes:
     - name: capability_property_notifications_state_id_idx
       fields: [stateId]
+    - name: idx_notification_level_id
+      fields: [notificationLevelId]
   - name: CapabilityPropertyRateThresholds
     description: 'A rate of change threshold of a capability property, per notification level'
     extends: RateThreshold
@@ -1318,6 +1338,7 @@ domain:
     - {name: areaTypeCases, type: manyToOne, from: code, entity: AreaTypeCases, to: caseId, target: case, description: 'The area types that have the case'}
     - {name: areaCaseBindings, type: manyToOne, from: code, entity: AreaCaseBindings, to: caseId, target: case, weak: true, description: 'The area bindings of the case'}
     - {name: areaDisabledCases, type: manyToOne, from: code, entity: AreaDisabledCases, to: caseId, target: case, weak: true, description: 'The areas where the case is disabled'}
+    - {name: processes, type: manyToOne, from: code, entity: Processes, to: caseId, target: case, weak: true, description: 'The processes of the case'}
     indexes:
     - name: idx_cases_category_id
       fields: [categoryId]
@@ -1503,7 +1524,7 @@ domain:
     description: 'A notification of a capability property of a device model when it reaches a threshold state'
     primaryKey: [deviceModelCapabilityId, name, deviceProperty, stateId]
     properties:
-    - {name: deviceModelCapabilityId, length: 130, required: true, description: 'Id of the capability of the device model'}
+    - {name: deviceModelCapabilityId, length: 200, required: true, description: 'Id of the capability of the device model'}
     - {name: name, length: 64, required: true, description: 'Name of the capability property in the device model'}
     - {name: deviceProperty, length: 128, required: true, description: 'Property of the device that the capability property reads or writes'}
     - {name: stateId, length: 130, required: true, description: 'Id of the threshold state that triggers the notification'}
@@ -1522,12 +1543,14 @@ domain:
     indexes:
     - name: device_model_capability_property_notifications_state_id_idx
       fields: [stateId]
+    - name: idx_level
+      fields: [notificationLevelId]
   - name: DeviceModelCapabilityPropertyRateThresholds
     description: 'A rate threshold of a capability property of a device model: how much it may change per period'
     extends: RateThreshold
     primaryKey: [deviceModelCapabilityId, name, deviceProperty, notificationLevelId]
     properties:
-    - {name: deviceModelCapabilityId, length: 130, required: true, description: 'Id of the capability of the device model'}
+    - {name: deviceModelCapabilityId, length: 200, required: true, description: 'Id of the capability of the device model'}
     - {name: name, length: 64, required: true, description: 'Name of the capability property in the device model'}
     - {name: deviceProperty, length: 128, required: true, description: 'Property of the device that the capability property reads or writes'}
     - {name: notificationLevelId, length: 64, required: true, description: 'Code of the notification level raised when the rate is exceeded'}
@@ -1539,12 +1562,15 @@ domain:
       entity: DeviceModelCapabilityProperties
       to: [deviceModelCapabilityId, name, deviceProperty]
     - {name: notificationLevel, from: notificationLevelId, entity: NotificationLevels, to: code, target: deviceModelCapabilityPropertyRateThresholds, description: 'The notification level raised when the rate is exceeded'}
+    indexes:
+    - name: idx_level
+      fields: [notificationLevelId]
   - name: DeviceModelCapabilityPropertyThresholdBands
     description: 'A band of the threshold of a capability property of a device model'
     extends: ThresholdBand
     primaryKey: [deviceModelCapabilityId, name, deviceProperty, position]
     properties:
-    - {name: deviceModelCapabilityId, length: 130, required: true, description: 'Id of the capability of the device model'}
+    - {name: deviceModelCapabilityId, length: 200, required: true, description: 'Id of the capability of the device model'}
     - {name: name, length: 64, required: true, description: 'Name of the capability property in the device model'}
     - {name: deviceProperty, length: 128, required: true, description: 'Property of the device that the capability property reads or writes'}
     - {name: stateId, length: 130, required: true, description: 'Id of the threshold state of the band'}
@@ -1632,7 +1658,7 @@ domain:
     primaryKey: [deviceModelId, kind, code]
     properties:
     - {name: deviceModelId, length: 64, required: true, description: 'Code of the device model'}
-    - {name: kind, length: 16, required: true, enum: LinkRequirementKind, description: 'Kind of the requirement: proxy or dependent'}
+    - {name: kind, length: 32, required: true, enum: LinkRequirementKind, description: 'Kind of the requirement: proxy or dependent'}
     - {name: code, length: 64, required: true, description: 'Code of the requirement within the device model'}
     - {name: label, length: 128, description: 'Label of the requirement shown to the user'}
     - {name: capabilityId, length: 64, description: 'Code of the capability the linked device must have'}
@@ -1920,6 +1946,9 @@ domain:
       entity: LocationTemplateProperties
       to: [locationTemplateId, code]
     - {name: notificationLevel, from: notificationLevelId, entity: NotificationLevels, to: code, target: locationTemplatePropertyRateThresholds, description: 'The notification level raised when the rate is exceeded'}
+    indexes:
+    - name: idx_level
+      fields: [notificationLevelId]
   - name: LocationTemplatePropertyThresholdBands
     description: 'A band of the threshold of a property of a location template'
     extends: ThresholdBand
@@ -2071,7 +2100,7 @@ domain:
     - {name: precision, type: integer, description: 'Number of decimals shown'}
     - {name: valueMin, type: decimal, description: 'Minimum value of the property'}
     - {name: valueMax, type: decimal, description: 'Maximum value of the property'}
-    - {name: format, type: text, description: 'Format to show the values'}
+    - {name: format, length: 32, description: 'Format to show the values'}
     - {name: graphable, type: boolean, description: 'Whether the values can be graphed'}
     - {name: notifiable, type: boolean, description: 'Whether the property can raise notifications'}
     - {name: hasHandler, type: boolean, description: 'Whether the property has a handler of its own'}
@@ -2104,7 +2133,8 @@ domain:
     - {name: deviceStoredProperties, type: manyToOne, from: code, entity: DeviceStoredProperties, to: propertyId, target: property,
       weak: true, description: 'The stored values of this property in devices'}
     - {name: fileDetails, type: manyToOne, from: code, entity: FileDetails, to: propertyId, target: property, weak: true, description: 'The file details that refer to this property'}
-    - {name: notifications2, type: manyToOne, from: code, entity: Notifications, to: propertyId, target: property, weak: true, description: 'The notifications raised for this property'}
+    - {name: raisedNotifications, type: manyToOne, from: code, entity: Notifications, to: propertyId, target: property, weak: true, description: 'The notifications raised for this property'}
+    - {name: capabilityControls, type: manyToOne, from: code, entity: CapabilityControls, to: propertyId, target: property, description: 'The capability controls that show or set the property'}
     indexes:
     - name: idx_properties_category_id
       fields: [categoryId]
@@ -2584,6 +2614,9 @@ domain:
       from: [zoneTypeId, code]
       entity: ZoneTypeProperties
       to: [zoneTypeId, code]
+    indexes:
+    - name: idx_level
+      fields: [notificationLevelId]
   - name: ZoneTypePropertyThresholdBands
     description: 'A band of values of a zone type property that gives it a state'
     extends: ThresholdBand
@@ -2694,6 +2727,8 @@ domain:
     indexes:
     - name: idx_company_branches_company_id
       fields: [companyId]
+    - name: idx_country_code
+      fields: [countryCode]
   - name: CompanyBrands
     description: 'The branding of a company: slug, colors, font and logo'
     extends: Audited
@@ -2815,8 +2850,11 @@ domain:
       fields: [deviceModelId]
     - name: idx_company_prices_item
       fields: [companyId, kind, deviceModelId, countryWorkId]
+      unique: true
     - name: idx_company_prices_country_work_id
       fields: [countryWorkId]
+    - name: idx_currency_code
+      fields: [currencyCode]
     constraints:
     - message: 'a device price has deviceModelId and no countryWorkId; a labour price, countryWorkId and no deviceModelId'
       condition: 'isNull(kind) || (kind == "device" && isNotNull(deviceModelId) && isNull(countryWorkId)) || (kind == "labour" && isNotNull(countryWorkId) && isNull(deviceModelId))'
@@ -2867,7 +2905,7 @@ domain:
     - {name: product, length: 64, description: 'Product the message is about'}
     - {name: message, type: text, writeValue: 'if(isNull(message)){null}else{encrypt(message,$DATA_SECRET_KEY)}', readValue: 'if(isNull(message)){null}else{decrypt(message,$DATA_SECRET_KEY)}', description: 'Text of the message (encrypted)'}
     - {name: languageCode, length: 8, description: 'Language of the sender'}
-    - {name: ip, type: text, writeValue: 'if(isNull(ip)){null}else{encrypt(ip,$DATA_SECRET_KEY)}', readValue: 'if(isNull(ip)){null}else{decrypt(ip,$DATA_SECRET_KEY)}', description: 'IP address of the sender (encrypted)'}
+    - {name: ip, writeValue: 'if(isNull(ip)){null}else{encrypt(ip,$DATA_SECRET_KEY)}', readValue: 'if(isNull(ip)){null}else{decrypt(ip,$DATA_SECRET_KEY)}', length: 128, description: 'IP address of the sender (encrypted)'}
     - {name: status, length: 16, required: true, enum: ContactMessageStatus, description: 'Status: new, answered or archived'}
     - {name: mailStatus, length: 16, required: true, enum: MailStatus, description: 'Status of the notification mail: pending, sent or failed'}
     - {name: mailAttempts, type: integer, required: true, description: 'Attempts to send the notification mail'}
@@ -2896,6 +2934,8 @@ domain:
       fields: [mailStatus]
     - name: idx_contact_messages_status
       fields: [status]
+    - name: idx_language_code
+      fields: [languageCode]
     constraints:
     - message: 'mailAttempts is not negative'
       condition: 'isNull(mailAttempts) || mailAttempts >= 0'
@@ -2933,8 +2973,8 @@ domain:
     - {name: impliedId, length: 80, required: true, description: 'Id of the implied qualification'}
     - {name: position, type: integer, required: true, description: 'Order of the implied qualification'}
     relations:
-    - {name: implied, from: impliedId, entity: CountryQualifications, to: id, description: 'The implied qualification'}
-    - {name: qualification, from: qualificationId, entity: CountryQualifications, to: id, description: 'The qualification that implies it'}
+    - {name: implied, from: impliedId, entity: CountryQualifications, to: id, target: impliedBy, description: 'The implied qualification'}
+    - {name: qualification, from: qualificationId, entity: CountryQualifications, to: id, target: implies, description: 'The qualification that implies it'}
     indexes:
     - name: idx_country_qualification_implies_implied_id
       fields: [impliedId]
@@ -2954,8 +2994,8 @@ domain:
     - {name: link, length: 2048, description: 'Link to information about the qualification'}
     - {name: always, type: boolean, required: true, description: 'Whether every company is considered to hold it'}
     relations:
-    - {name: implies, type: manyToOne, composite: true, from: id, entity: CountryQualificationImplies, to: impliedId, description: 'The links where this qualification is implied by another'}
-    - {name: implies2, type: manyToOne, composite: true, from: id, entity: CountryQualificationImplies, to: qualificationId, description: 'The links to the qualifications this one implies'}
+    - {name: impliedBy, type: manyToOne, composite: true, from: id, entity: CountryQualificationImplies, to: impliedId, target: implied, description: 'The links where this qualification is implied by another'}
+    - {name: implies, type: manyToOne, composite: true, from: id, entity: CountryQualificationImplies, to: qualificationId, target: qualification, description: 'The links to the qualifications this one implies'}
     - {name: countryWorkRequirements, type: manyToOne, composite: true, from: id, entity: CountryWorkRequirements, to: qualificationId, description: 'The work types that require the qualification'}
     - {name: country, from: countryCode, entity: Countries, to: code, weak: true, target: qualifications, description: 'The country'}
     - {name: companyQualifications, type: manyToOne, from: id, entity: CompanyQualifications, to: qualificationId, target: qualification, description: 'The companies that hold the qualification'}
@@ -3076,7 +3116,7 @@ domain:
     properties:
     - {name: companyId, length: 36, required: true, description: 'Id of the company that invites'}
     - {name: kind, length: 32, required: true, enum: InvitationKind, description: 'Kind of invitation: customer or companyMember'}
-    - {name: email, type: text, writeValue: 'if(isNull(email)){null}else{encrypt(email,$DATA_SECRET_KEY)}', readValue: 'if(isNull(email)){null}else{decrypt(email,$DATA_SECRET_KEY)}', description: 'Email of the invitee (encrypted)'}
+    - {name: email, writeValue: 'if(isNull(email)){null}else{encrypt(email,$DATA_SECRET_KEY)}', readValue: 'if(isNull(email)){null}else{decrypt(email,$DATA_SECRET_KEY)}', length: 512, description: 'Email of the invitee (encrypted)'}
     - {name: name, length: 255, description: 'Name of the invitee'}
     - {name: customerId, length: 36, description: 'Id of the customer invited'}
     - {name: locationId, length: 36, description: 'Id of the location the invitation is for'}
@@ -3100,6 +3140,7 @@ domain:
     indexes:
     - name: idx_invitations_code_hash
       fields: [codeHash]
+      unique: true
     - name: idx_invitations_company_id
       fields: [companyId]
     - name: idx_invitations_customer_id
@@ -3114,6 +3155,8 @@ domain:
       fields: [revokedByIdentityId]
     - name: idx_invitations_used_by_identity_id
       fields: [usedByIdentityId]
+    - name: idx_country_code
+      fields: [countryCode]
     constraints:
     - message: 'email is not a valid address'
       condition: 'isNull(email) || decrypt(email,$DATA_SECRET_KEY) == "" || test(decrypt(email,$DATA_SECRET_KEY),"^[^@\s]+@[^@\s]+\.[^@\s]+$")'
@@ -3142,9 +3185,9 @@ domain:
     - {name: installationStatus, length: 32, required: true, enum: LocationInstallationStatus, description: 'Installation status: notStarted, inProgress or installed'}
     - {name: installationStartedAt, type: dateTime, description: 'When the installation started'}
     - {name: installedAt, type: dateTime, description: 'When the location was installed'}
-    - {name: proposedPositionLat, type: text, writeValue: 'if(isNull(proposedPositionLat)){null}else{encrypt(toString(proposedPositionLat),$DATA_SECRET_KEY)}', readValue: 'if(isNull(proposedPositionLat)){null}else{toNumber(decrypt(proposedPositionLat,$DATA_SECRET_KEY))}', description: 'Proposed latitude, pending verification (encrypted)'}
-    - {name: proposedPositionLng, type: text, writeValue: 'if(isNull(proposedPositionLng)){null}else{encrypt(toString(proposedPositionLng),$DATA_SECRET_KEY)}', readValue: 'if(isNull(proposedPositionLng)){null}else{toNumber(decrypt(proposedPositionLng,$DATA_SECRET_KEY))}', description: 'Proposed longitude, pending verification (encrypted)'}
-    - {name: proposedPositionAlt, type: text, writeValue: 'if(isNull(proposedPositionAlt)){null}else{encrypt(toString(proposedPositionAlt),$DATA_SECRET_KEY)}', readValue: 'if(isNull(proposedPositionAlt)){null}else{toNumber(decrypt(proposedPositionAlt,$DATA_SECRET_KEY))}', description: 'Proposed altitude, pending verification (encrypted)'}
+    - {name: proposedPositionLat, writeValue: 'if(isNull(proposedPositionLat)){null}else{encrypt(toString(proposedPositionLat),$DATA_SECRET_KEY)}', readValue: 'if(isNull(proposedPositionLat)){null}else{toNumber(decrypt(proposedPositionLat,$DATA_SECRET_KEY))}', length: 128, description: 'Proposed latitude, pending verification (encrypted)'}
+    - {name: proposedPositionLng, writeValue: 'if(isNull(proposedPositionLng)){null}else{encrypt(toString(proposedPositionLng),$DATA_SECRET_KEY)}', readValue: 'if(isNull(proposedPositionLng)){null}else{toNumber(decrypt(proposedPositionLng,$DATA_SECRET_KEY))}', length: 128, description: 'Proposed longitude, pending verification (encrypted)'}
+    - {name: proposedPositionAlt, writeValue: 'if(isNull(proposedPositionAlt)){null}else{encrypt(toString(proposedPositionAlt),$DATA_SECRET_KEY)}', readValue: 'if(isNull(proposedPositionAlt)){null}else{toNumber(decrypt(proposedPositionAlt,$DATA_SECRET_KEY))}', length: 128, description: 'Proposed altitude, pending verification (encrypted)'}
     - {name: installerAssignedByIdentityId, length: 36, description: 'Id of the identity that assigned the installer'}
     - {name: geoVerifiedByIdentityId, length: 36, description: 'Id of the identity that verified the position'}
     - {name: installationStartedByIdentityId, length: 36, description: 'Id of the identity that started the installation'}
@@ -3286,6 +3329,8 @@ domain:
       fields: [locationTypeId]
     - name: idx_locations_name_normalized
       fields: [nameNormalized]
+    - name: idx_country_code
+      fields: [countryCode]
     constraints:
     - message: 'proposedPositionLat is between -90 and 90'
       condition: 'isNull(proposedPositionLat) || (toNumber(decrypt(proposedPositionLat,$DATA_SECRET_KEY)) >= -90 && toNumber(decrypt(proposedPositionLat,$DATA_SECRET_KEY)) <= 90)'
@@ -3394,6 +3439,7 @@ domain:
       weak: true, description: 'The installations the identity closed'}
     - {name: installationsAsCancelledByIdentity, type: manyToOne, from: id, entity: Installations, to: cancelledByIdentityId,
       target: cancelledByIdentity, weak: true, description: 'The installations the identity cancelled'}
+    - {name: subjects, type: manyToOne, from: id, entity: Subjects, to: identityId, target: identity, weak: true, description: 'The subjects of locations that are the identity'}
     indexes:
     - name: idx_identities_email
       fields: [email]
@@ -3410,7 +3456,7 @@ domain:
     primaryKey: [identityId]
     properties:
     - {name: identityId, length: 36, required: true, description: 'Id of the identity'}
-    - {name: phone, type: text, required: true, writeValue: 'if(isNull(phone)){null}else{encrypt(phone,$DATA_SECRET_KEY)}', readValue: 'if(isNull(phone)){null}else{decrypt(phone,$DATA_SECRET_KEY)}', description: 'Phone being verified, in E.164 (encrypted)'}
+    - {name: phone, required: true, writeValue: 'if(isNull(phone)){null}else{encrypt(phone,$DATA_SECRET_KEY)}', readValue: 'if(isNull(phone)){null}else{decrypt(phone,$DATA_SECRET_KEY)}', length: 128, description: 'Phone being verified, in E.164 (encrypted)'}
     - {name: codeHash, length: 128, description: 'Hash of the code sent'}
     - {name: expiresAt, type: dateTime, description: 'When the code expires'}
     - {name: attempts, type: integer, required: true, description: 'Attempts to enter the code'}
@@ -3533,20 +3579,20 @@ domain:
     - {name: status, length: 32, required: true, enum: InstallationStatus, description: 'Status: requested, assigned, inProgress, suspended, finished, closed or cancelled'}
     - {name: notes, type: text, writeValue: 'if(isNull(notes)){null}else{encrypt(notes,$DATA_SECRET_KEY)}', readValue: 'if(isNull(notes)){null}else{decrypt(notes,$DATA_SECRET_KEY)}', description: 'Notes of the installation (encrypted)'}
     - {name: contactName, length: 255, description: 'Name of the contact person on site'}
-    - {name: contactPhone, type: text, writeValue: 'if(isNull(contactPhone)){null}else{encrypt(contactPhone,$DATA_SECRET_KEY)}', readValue: 'if(isNull(contactPhone)){null}else{decrypt(contactPhone,$DATA_SECRET_KEY)}', description: 'Phone of the contact person, E.164 (encrypted)'}
+    - {name: contactPhone, writeValue: 'if(isNull(contactPhone)){null}else{encrypt(contactPhone,$DATA_SECRET_KEY)}', readValue: 'if(isNull(contactPhone)){null}else{decrypt(contactPhone,$DATA_SECRET_KEY)}', length: 128, description: 'Phone of the contact person, E.164 (encrypted)'}
     - {name: preferredDate, type: dateTime, description: 'Date preferred by the customer'}
     - {name: requestedAt, type: dateTime, description: 'When the installation was requested'}
     - {name: startedAt, type: dateTime, description: 'When the work started'}
     - {name: finishedAt, type: dateTime, description: 'When the work finished'}
     - {name: closedAt, type: dateTime, description: 'When the installation was closed'}
     - {name: suspendedAt, type: dateTime, description: 'When the installation was suspended'}
-    - {name: suspendedReason, type: text, writeValue: 'if(isNull(suspendedReason)){null}else{encrypt(suspendedReason,$DATA_SECRET_KEY)}', readValue: 'if(isNull(suspendedReason)){null}else{decrypt(suspendedReason,$DATA_SECRET_KEY)}', description: 'Why the installation was suspended (encrypted)'}
+    - {name: suspendedReason, writeValue: 'if(isNull(suspendedReason)){null}else{encrypt(suspendedReason,$DATA_SECRET_KEY)}', readValue: 'if(isNull(suspendedReason)){null}else{decrypt(suspendedReason,$DATA_SECRET_KEY)}', length: 1024, description: 'Why the installation was suspended (encrypted)'}
     - {name: resumeExpectedAt, type: dateTime, description: 'When the suspended installation is expected to resume'}
     - {name: statusBeforeSuspension, length: 32, required: true, default: '"undefined"', enum: InstallationStatus, description: 'Status before the suspension: requested, assigned or inProgress'}
     - {name: cancelledAt, type: dateTime, description: 'When the installation was cancelled'}
-    - {name: cancelReason, type: text, writeValue: 'if(isNull(cancelReason)){null}else{encrypt(cancelReason,$DATA_SECRET_KEY)}', readValue: 'if(isNull(cancelReason)){null}else{decrypt(cancelReason,$DATA_SECRET_KEY)}', description: 'Why the installation was cancelled (encrypted)'}
+    - {name: cancelReason, writeValue: 'if(isNull(cancelReason)){null}else{encrypt(cancelReason,$DATA_SECRET_KEY)}', readValue: 'if(isNull(cancelReason)){null}else{decrypt(cancelReason,$DATA_SECRET_KEY)}', length: 1024, description: 'Why the installation was cancelled (encrypted)'}
     - {name: reopenedAt, type: dateTime, description: 'When the installation was last reopened'}
-    - {name: reopenReason, type: text, writeValue: 'if(isNull(reopenReason)){null}else{encrypt(reopenReason,$DATA_SECRET_KEY)}', readValue: 'if(isNull(reopenReason)){null}else{decrypt(reopenReason,$DATA_SECRET_KEY)}', description: 'Why the installation was reopened (encrypted)'}
+    - {name: reopenReason, writeValue: 'if(isNull(reopenReason)){null}else{encrypt(reopenReason,$DATA_SECRET_KEY)}', readValue: 'if(isNull(reopenReason)){null}else{decrypt(reopenReason,$DATA_SECRET_KEY)}', length: 1024, description: 'Why the installation was reopened (encrypted)'}
     - {name: reopenCount, type: integer, required: true, description: 'How many times the installation was reopened'}
     - {name: lastEventAt, type: dateTime, description: 'When the last event of the installation happened'}
     - {name: rating, type: integer, description: 'Customer''s rating of the installation, from 1 to 5'}
@@ -3634,7 +3680,7 @@ domain:
     - {name: computedAt, type: dateTime, required: true, description: 'When the embedding was computed'}
     relations:
     - {name: location, target: galleryVectors, description: 'The location the row belongs to'}
-    - {name: sample, from: sampleId, entity: BiometricSamples, to: id, weak: true, target: galleryVectors, description: 'The biometric sample the embedding comes from'}
+    - {name: sample, from: [locationId, sampleId], entity: BiometricSamples, to: [locationId, id], weak: true, target: galleryVectors, description: 'The biometric sample the embedding comes from'}
   - name: Profiles
     description: 'A named embedding profile of a location, built from several samples'
     extends: [Audited, Located]
@@ -3659,7 +3705,7 @@ domain:
     - {name: computedAt, type: dateTime, required: true, description: 'When the embedding was computed'}
     relations:
     - {name: location, target: recognitionVectors, description: 'The location the row belongs to'}
-    - {name: sample, from: sampleId, entity: DeviceStateSamples, to: id, weak: true, target: recognitionVectors, description: 'The device state sample the embedding comes from'}
+    - {name: sample, from: [locationId, sampleId], entity: DeviceStateSamples, to: [locationId, id], weak: true, target: recognitionVectors, description: 'The device state sample the embedding comes from'}
   - name: ScanJobs
     description: 'A processing job of an area scan'
     extends: [Audited, Located]
@@ -3675,8 +3721,8 @@ domain:
     - {name: finishedAt, type: dateTime, description: 'When the job finished'}
     relations:
     - {name: location, target: scanJobs, description: 'The location the row belongs to'}
-    - {name: scan, from: scanId, entity: AreaScans, to: id, weak: true, target: scanJobs, description: 'The area scan the job processes'}
-    - {name: areaScans, type: manyToOne, from: id, entity: AreaScans, to: jobId, target: job, weak: true, description: 'The area scans that reference this job'}
+    - {name: scan, from: [locationId, scanId], entity: AreaScans, to: [locationId, id], weak: true, target: scanJobs, description: 'The area scan the job processes'}
+    - {name: areaScans, type: manyToOne, from: [locationId, id], entity: AreaScans, to: [locationId, jobId], target: job, weak: true, description: 'The area scans that reference this job'}
     indexes:
     - name: idx_scan_jobs_scan_id
       fields: [locationId, scanId]
@@ -3690,7 +3736,7 @@ domain:
     extends: Located
     primaryKey: [locationId, areaId, slot]
     properties:
-    - {name: areaId, type: text, required: true, description: 'Code of the area'}
+    - {name: areaId, required: true, length: 64, description: 'Code of the area'}
     - {name: slot, length: 16, required: true, enum: AutomationSlot, description: 'The slot: mode, scene or preset'}
     - {name: value, length: 64, required: true, description: 'Value set in the slot'}
     - {name: source, length: 16, required: true, enum: AutomationSource, description: 'Who set it: manual, process or schedule'}
@@ -3710,10 +3756,10 @@ domain:
     extends: Located
     primaryKey: [locationId, areaId, capabilityId, origin, deviceId]
     properties:
-    - {name: areaId, type: text, required: true, description: 'Code of the area'}
+    - {name: areaId, required: true, length: 64, description: 'Code of the area'}
     - {name: capabilityId, length: 64, required: true, description: 'Code of the capability'}
     - {name: origin, length: 16, required: true, enum: BindingOrigin, description: 'How the device was bound: manual, auto or disabled'}
-    - {name: deviceId, type: text, required: true, description: 'Id of the device'}
+    - {name: deviceId, required: true, length: 64, description: 'Id of the device'}
     - {name: position, type: integer, required: true, description: 'Order of the device within the binding'}
     relations:
     - name: capability
@@ -3727,12 +3773,15 @@ domain:
       entity: Devices
       to: [locationId, id]
     - {name: location, target: areaCapabilityBindingDevices, description: 'The location the row belongs to'}
+    indexes:
+    - name: idx_device_id
+      fields: [deviceId]
   - name: AreaCapabilityBindings
     description: 'A capability bound to an area, with the devices that provide it'
     extends: Located
     primaryKey: [locationId, areaId, capabilityId]
     properties:
-    - {name: areaId, type: text, required: true, description: 'Code of the area'}
+    - {name: areaId, required: true, length: 64, description: 'Code of the area'}
     - {name: capabilityId, length: 64, required: true, description: 'Code of the capability'}
     - {name: position, type: integer, required: true, description: 'Order of the capability in the area'}
     relations:
@@ -3750,15 +3799,18 @@ domain:
       to: [locationId, code]
     - {name: location, target: areaCapabilityBindings, description: 'The location the row belongs to'}
     - {name: capability, from: capabilityId, entity: Capabilities, to: code, weak: true, target: areaCapabilityBindings, description: 'The capability of the catalog'}
+    indexes:
+    - name: idx_capability_id
+      fields: [capabilityId]
   - name: AreaCaseBindingTargets
     description: 'A device targeted by a case bound to an area'
     extends: Located
     primaryKey: [locationId, areaId, caseId, origin, deviceId]
     properties:
-    - {name: areaId, type: text, required: true, description: 'Code of the area'}
+    - {name: areaId, required: true, length: 64, description: 'Code of the area'}
     - {name: caseId, length: 64, required: true, description: 'Code of the case'}
     - {name: origin, length: 16, required: true, enum: BindingOrigin, description: 'How the target was bound: manual, auto or disabled'}
-    - {name: deviceId, type: text, required: true, description: 'Id of the target device'}
+    - {name: deviceId, required: true, length: 64, description: 'Id of the target device'}
     - {name: capabilityId, length: 64, description: 'Code of the capability of the device the case uses'}
     - {name: order, type: integer, required: true, description: 'Order of the target within the binding'}
     relations:
@@ -3774,12 +3826,17 @@ domain:
       to: [locationId, id]
     - {name: location, target: areaCaseBindingTargets, description: 'The location the row belongs to'}
     - {name: capability, from: capabilityId, entity: Capabilities, to: code, weak: true, target: areaCaseBindingTargets, description: 'The capability of the catalog the case uses'}
+    indexes:
+    - name: idx_capability_id
+      fields: [capabilityId]
+    - name: idx_device_id
+      fields: [deviceId]
   - name: AreaCaseBindings
     description: 'A case bound to an area, with its target devices'
     extends: Located
     primaryKey: [locationId, areaId, caseId]
     properties:
-    - {name: areaId, type: text, required: true, description: 'Code of the area'}
+    - {name: areaId, required: true, length: 64, description: 'Code of the area'}
     - {name: caseId, length: 64, required: true, description: 'Code of the case'}
     - {name: position, type: integer, required: true, description: 'Order of the case in the area'}
     relations:
@@ -3797,12 +3854,15 @@ domain:
       to: [locationId, code]
     - {name: location, target: areaCaseBindings, description: 'The location the row belongs to'}
     - {name: case, from: caseId, entity: Cases, to: code, weak: true, target: areaCaseBindings, description: 'The case of the catalog'}
+    indexes:
+    - name: idx_case_id
+      fields: [caseId]
   - name: AreaDisabledCases
     description: 'A case disabled in an area'
     extends: Located
     primaryKey: [locationId, areaId, caseId]
     properties:
-    - {name: areaId, type: text, required: true, description: 'Code of the area'}
+    - {name: areaId, required: true, length: 64, description: 'Code of the area'}
     - {name: caseId, length: 64, required: true, description: 'Code of the disabled case'}
     relations:
     - name: area
@@ -3812,6 +3872,9 @@ domain:
       to: [locationId, code]
     - {name: location, target: areaDisabledCases, description: 'The location the row belongs to'}
     - {name: case, from: caseId, entity: Cases, to: code, weak: true, target: areaDisabledCases, description: 'The disabled case of the catalog'}
+    indexes:
+    - name: idx_case_id
+      fields: [caseId]
   - name: AreaFiles
     description: 'A file of an area: a scan photo or artifact, an object crop, a localization photo or a plan'
     extends: [Audited, Located]
@@ -3819,17 +3882,17 @@ domain:
     uniqueKey: [locationId, fileId]
     properties:
     - {name: id, length: 36, required: true, description: 'Id of the area file'}
-    - {name: areaId, type: text, description: 'Code of the area'}
+    - {name: areaId, length: 64, description: 'Code of the area'}
     - {name: fileId, length: 36, required: true, description: 'Id of the stored file'}
-    - {name: role, type: text, required: true, default: '"undefined"', enum: AreaFileRole, description: 'Role: scanPhoto, scanArtifact, objectCrop, localizationPhoto, planSource or planRectified'}
+    - {name: role, required: true, default: '"undefined"', enum: AreaFileRole, length: 32, description: 'Role: scanPhoto, scanArtifact, objectCrop, localizationPhoto, planSource or planRectified'}
     - {name: scanId, length: 36, description: 'Id of the scan the file belongs to'}
     - {name: passId, length: 36, description: 'Id of the scan pass the file belongs to'}
-    - {name: artifact, type: text, description: 'Kind of scan artifact the file is'}
-    - {name: step, type: text, description: 'Capture step the file was taken in'}
+    - {name: artifact, length: 255, description: 'Kind of scan artifact the file is'}
+    - {name: step, length: 32, description: 'Capture step the file was taken in'}
     - {name: wall, type: integer, description: 'Number of the wall the photo shows'}
     - {name: order, type: integer, description: 'Order of the file'}
-    - {name: deviceId, type: text, description: 'Id of the device the file shows'}
-    - {name: status, type: text, required: true, default: '"undefined"', enum: AreaFileStatus, description: 'Status: pending, accepted or discarded'}
+    - {name: deviceId, length: 64, description: 'Id of the device the file shows'}
+    - {name: status, required: true, default: '"undefined"', enum: AreaFileStatus, length: 32, description: 'Status: pending, accepted or discarded'}
     - {name: analysis, type: json, description: 'Result of the analysis of the file'}
     - {name: acceptedWithWarnings, type: boolean, description: 'Whether the file was accepted despite warnings'}
     - {name: takenAt, type: dateTime, description: 'When the photo was taken'}
@@ -3882,12 +3945,12 @@ domain:
     primaryKey: [locationId, id]
     properties:
     - {name: id, length: 36, required: true, description: 'Id of the object'}
-    - {name: areaId, type: text, description: 'Code of the area'}
-    - {name: source, type: text, required: true, default: '"undefined"', enum: AreaObjectSource, description: 'Where the object comes from: scan or photo'}
+    - {name: areaId, length: 64, description: 'Code of the area'}
+    - {name: source, required: true, default: '"undefined"', enum: AreaObjectSource, length: 32, description: 'Where the object comes from: scan or photo'}
     - {name: scanId, length: 36, description: 'Id of the scan that detected the object'}
-    - {name: objectClass, type: text, description: 'Class of the object'}
-    - {name: deviceId, type: text, description: 'Id of the device the object is'}
-    - {name: fixtureCode, type: text, description: 'Code of the fixture the object is'}
+    - {name: objectClass, length: 32, description: 'Class of the object'}
+    - {name: deviceId, length: 64, description: 'Id of the device the object is'}
+    - {name: fixtureCode, length: 64, description: 'Code of the fixture the object is'}
     - {name: x, type: decimal, description: 'X coordinate of the object in the area'}
     - {name: y, type: decimal, description: 'Y coordinate of the object in the area'}
     - {name: z, type: decimal, description: 'Z coordinate of the object in the area'}
@@ -3896,7 +3959,7 @@ domain:
     - {name: confidence, type: decimal, description: 'Confidence of the detection'}
     - {name: views, type: integer, description: 'How many views the object was seen in'}
     - {name: cropFileId, length: 36, description: 'Id of the file with the crop of the object'}
-    - {name: status, type: text, required: true, default: '"undefined"', enum: AreaObjectStatus, description: 'Status: proposed, confirmed, rejected or stale'}
+    - {name: status, required: true, default: '"undefined"', enum: AreaObjectStatus, length: 32, description: 'Status: proposed, confirmed, rejected or stale'}
     - {name: seenAt, type: dateTime, description: 'When the object was last seen'}
     relations:
     - name: area
@@ -3940,10 +4003,10 @@ domain:
     extends: Located
     primaryKey: [locationId, areaId, capabilityId, origin, deviceId]
     properties:
-    - {name: areaId, type: text, required: true, description: 'Code of the area'}
+    - {name: areaId, required: true, length: 64, description: 'Code of the area'}
     - {name: capabilityId, length: 64, required: true, description: 'Code of the capability'}
     - {name: origin, length: 16, required: true, enum: BindingOrigin, description: 'How the device was bound: manual, auto or disabled'}
-    - {name: deviceId, type: text, required: true, description: 'Id of the device'}
+    - {name: deviceId, required: true, length: 64, description: 'Id of the device'}
     - {name: position, type: integer, required: true, description: 'Order of the device within the binding'}
     relations:
     - name: capability
@@ -3957,12 +4020,15 @@ domain:
       entity: Devices
       to: [locationId, id]
     - {name: location, target: areaOrderBindingDevices, description: 'The location the row belongs to'}
+    indexes:
+    - name: idx_device_id
+      fields: [deviceId]
   - name: AreaOrderBindings
     description: 'A capability of an area whose orders are sent to bound devices'
     extends: Located
     primaryKey: [locationId, areaId, capabilityId]
     properties:
-    - {name: areaId, type: text, required: true, description: 'Code of the area'}
+    - {name: areaId, required: true, length: 64, description: 'Code of the area'}
     - {name: capabilityId, length: 64, required: true, description: 'Code of the capability'}
     - {name: distribution, length: 16, required: true, default: '"undefined"', enum: Distribution, description: 'How orders are distributed to the devices: all, first, failover or oneByOne'}
     - {name: position, type: integer, required: true, description: 'Order of the binding in the area'}
@@ -3981,6 +4047,9 @@ domain:
       to: [locationId, code]
     - {name: location, target: areaOrderBindings, description: 'The location the row belongs to'}
     - {name: capability, from: capabilityId, entity: Capabilities, to: code, weak: true, target: areaOrderBindings, description: 'The capability of the catalog'}
+    indexes:
+    - name: idx_capability_id
+      fields: [capabilityId]
   - name: AreaScanPasses
     description: 'A capture pass of an area scan'
     extends: [Audited, Located]
@@ -3988,7 +4057,7 @@ domain:
     properties:
     - {name: id, length: 36, required: true, description: 'Id of the pass'}
     - {name: scanId, length: 36, description: 'Id of the scan'}
-    - {name: kind, type: text, required: true, default: '"undefined"', enum: ScanPassKind, description: 'Kind of pass: initial or complete'}
+    - {name: kind, required: true, default: '"undefined"', enum: ScanPassKind, length: 32, description: 'Kind of pass: initial or complete'}
     - {name: gaps, type: json, description: 'Gaps in the coverage found in the pass'}
     relations:
     - name: scan
@@ -4014,14 +4083,14 @@ domain:
     primaryKey: [locationId, id]
     properties:
     - {name: id, length: 36, required: true, description: 'Id of the scan'}
-    - {name: areaId, type: text, description: 'Code of the area'}
-    - {name: status, type: text, required: true, default: '"undefined"', enum: AreaScanStatus, description: 'Status: capturing, queued, processing, ready, incomplete, applied, discarded, failed or cancelled'}
+    - {name: areaId, length: 64, description: 'Code of the area'}
+    - {name: status, required: true, default: '"undefined"', enum: AreaScanStatus, length: 32, description: 'Status: capturing, queued, processing, ready, incomplete, applied, discarded, failed or cancelled'}
     - {name: isCurrent, type: boolean, description: 'Whether it is the current scan of the area'}
-    - {name: stage, type: text, description: 'Current processing stage'}
+    - {name: stage, length: 32, description: 'Current processing stage'}
     - {name: progress, type: integer, description: 'Progress of the processing'}
     - {name: jobId, length: 36, description: 'Id of the job processing the scan'}
-    - {name: source, type: text, required: true, default: '"undefined"', enum: AreaScanSource, description: 'Source of the scan: photos or import'}
-    - {name: scaleSource, type: text, required: true, default: '"undefined"', enum: ScaleSource, description: 'Where the scale comes from: unscaled, measure or existing'}
+    - {name: source, required: true, default: '"undefined"', enum: AreaScanSource, length: 32, description: 'Source of the scan: photos or import'}
+    - {name: scaleSource, required: true, default: '"undefined"', enum: ScaleSource, length: 32, description: 'Where the scale comes from: unscaled, measure or existing'}
     - {name: scale, type: decimal, description: 'Scale applied to the scan'}
     - {name: measures, type: json, description: 'Measures taken for the scan'}
     - {name: scanToArea, type: json, description: 'Transformation from the scan to the area coordinates'}
@@ -4036,9 +4105,9 @@ domain:
       entity: Areas
       to: [locationId, code]
       target: scans
-    - {name: job, from: jobId, entity: ScanJobs, to: id, weak: true, target: areaScans, description: 'The job processing the scan'}
+    - {name: job, from: [locationId, jobId], entity: ScanJobs, to: [locationId, id], weak: true, target: areaScans, description: 'The job processing the scan'}
     - {name: location, target: areaScans, description: 'The location the row belongs to'}
-    - {name: scanJobs, type: manyToOne, from: id, entity: ScanJobs, to: scanId, target: scan, weak: true, description: 'The jobs that processed the scan'}
+    - {name: scanJobs, type: manyToOne, from: [locationId, id], entity: ScanJobs, to: [locationId, scanId], target: scan, weak: true, description: 'The jobs that processed the scan'}
     - name: areaFiles
       description: 'The files of the scan'
       type: manyToOne
@@ -4074,19 +4143,21 @@ domain:
       fields: [createdAt]
     - name: idx_area_scans_status
       fields: [status]
+    - name: idx_job_id
+      fields: [jobId]
   - name: Areas
     description: 'An area of a location (a building, floor, room or zone), in a hierarchy'
     extends: [Audited, Located, LocatedCatalog, Surface]
     properties:
-    - {name: areaTypeId, type: text, description: 'Code of the area type'}
-    - {name: parentAreaId, type: text, description: 'Code of the parent area'}
-    - {name: name, required: true, description: 'Name of the area'}
-    - {name: fullName, type: text, description: 'Full name of the area, including its parents'}
-    - {name: logicalName, type: text, description: 'Logical name of the area'}
+    - {name: areaTypeId, length: 64, description: 'Code of the area type'}
+    - {name: parentAreaId, length: 64, description: 'Code of the parent area'}
+    - {name: name, required: true, length: 255, description: 'Name of the area'}
+    - {name: fullName, length: 255, description: 'Full name of the area, including its parents'}
+    - {name: logicalName, length: 255, description: 'Logical name of the area'}
     - {name: description, type: text, description: 'Description of the area'}
     - {name: enabled, type: boolean, required: true, description: 'Whether the area is enabled'}
     - {name: order, type: integer, description: 'Order of the area among its siblings'}
-    - {name: ownerSubjectId, type: text, description: 'Code of the subject that owns the area'}
+    - {name: ownerSubjectId, length: 64, description: 'Code of the subject that owns the area'}
     - {name: stairs, type: json, description: 'Stairs of the area'}
     relations:
     - name: automationSlots
@@ -4130,12 +4201,7 @@ domain:
       entity: Subjects
       to: [locationId, code]
       target: areas
-    - name: parentArea
-      description: 'The parent area'
-      from: [locationId, parentAreaId]
-      entity: Areas
-      to: [locationId, code]
-      target: areas
+    - {name: parentArea, description: 'The parent area', from: [locationId, parentAreaId], entity: Areas, to: [locationId, code], target: children}
     - {name: areaType, from: areaTypeId, entity: AreaTypes, to: code, weak: true, target: areas, description: 'The type of the area'}
     - {name: location, target: areas, description: 'The location the row belongs to'}
     - name: files
@@ -4159,13 +4225,7 @@ domain:
       entity: AreaScans
       to: [locationId, areaId]
       target: area
-    - name: areas
-      description: 'The child areas'
-      type: manyToOne
-      from: [locationId, code]
-      entity: Areas
-      to: [locationId, parentAreaId]
-      target: parentArea
+    - {name: children, description: 'The child areas', type: manyToOne, from: [locationId, code], entity: Areas, to: [locationId, parentAreaId], target: parentArea}
     - name: detectionEvents
       description: 'The detection events in the area'
       type: manyToOne
@@ -4208,6 +4268,7 @@ domain:
       entity: ZoneVertices
       to: [locationId, areaId]
       target: area
+    - {name: zones, type: manyToOne, from: [locationId, code], entity: Zones, to: [locationId, areaId], target: area, description: 'The zones of the area'}
     indexes:
     - name: idx_areas_name_normalized
       fields: [nameNormalized]
@@ -4215,6 +4276,8 @@ domain:
       fields: [ownerSubjectId]
     - name: idx_areas_parent_area_id
       fields: [parentAreaId]
+    - name: idx_area_type_id
+      fields: [areaTypeId]
   - name: BiometricSampleContexts
     description: 'A context dimension and value of a biometric sample'
     extends: Located
@@ -4239,23 +4302,23 @@ domain:
     primaryKey: [locationId, id]
     properties:
     - {name: id, length: 36, required: true, description: 'Id of the sample'}
-    - {name: subjectId, type: text, description: 'Code of the subject'}
-    - {name: modality, type: text, required: true, enum: SubjectModality, description: 'Modality: face, voice or appearance'}
-    - {name: model, type: text, description: 'Model that computed the vector'}
+    - {name: subjectId, length: 64, description: 'Code of the subject'}
+    - {name: modality, required: true, enum: SubjectModality, length: 32, description: 'Modality: face, voice or appearance'}
+    - {name: model, length: 255, description: 'Model that computed the vector'}
     - {name: vector, type: text, writeValue: 'if(isNull(vector)){null}else{encrypt(vector,$DATA_SECRET_KEY)}', readValue: 'if(isNull(vector)){null}else{decrypt(vector,$DATA_SECRET_KEY)}', description: 'Biometric vector of the sample (encrypted)'}
     - {name: vectorDim, type: integer, description: 'Dimension of the vector'}
     - {name: qualityScore, type: integer, description: 'Quality score, from 0 to 100'}
     - {name: quality, type: json, description: 'Quality metrics of the sample'}
-    - {name: contextKey, type: text, description: 'Key of the capture context'}
-    - {name: source, type: text, description: 'Source of the sample'}
-    - {name: sourceDeviceId, type: text, description: 'Id of the device that captured the sample'}
-    - {name: label, type: text, description: 'Label of the sample'}
-    - {name: step, type: text, description: 'Enrollment step the sample was taken in'}
+    - {name: contextKey, length: 64, description: 'Key of the capture context'}
+    - {name: source, length: 32, description: 'Source of the sample'}
+    - {name: sourceDeviceId, length: 64, description: 'Id of the device that captured the sample'}
+    - {name: label, length: 255, description: 'Label of the sample'}
+    - {name: step, length: 32, description: 'Enrollment step the sample was taken in'}
     - {name: enabled, type: boolean, description: 'Whether the sample is enabled'}
     - {name: trashed, type: boolean, description: 'Whether the sample is in the trash'}
-    - {name: objectClass, type: text, description: 'Class of the object in the sample'}
+    - {name: objectClass, length: 32, description: 'Class of the object in the sample'}
     - {name: expiresAt, type: dateTime, description: 'When the sample expires'}
-    - {name: trackId, type: text, description: 'Id of the track the sample was taken from'}
+    - {name: trackId, length: 64, description: 'Id of the track the sample was taken from'}
     - {name: detectionEventId, length: 36, description: 'Id of the detection event the sample comes from'}
     relations:
     - name: contexts
@@ -4284,7 +4347,7 @@ domain:
       to: [locationId, code]
       target: biometricSamples
     - {name: location, target: biometricSamples, description: 'The location the row belongs to'}
-    - {name: galleryVectors, type: manyToOne, from: id, entity: GalleryVectors, to: sampleId, target: sample, weak: true, description: 'The embeddings computed from the sample'}
+    - {name: galleryVectors, type: manyToOne, from: [locationId, id], entity: GalleryVectors, to: [locationId, sampleId], target: sample, weak: true, description: 'The embeddings computed from the sample'}
     - name: subjectFiles
       description: 'The subject files of the sample'
       type: manyToOne
@@ -4364,15 +4427,15 @@ domain:
     primaryKey: [locationId, id]
     properties:
     - {name: id, type: integer, required: true, autoIncrement: true, description: 'Sequential id of the change within the location'}
-    - {name: configurationId, type: text, description: 'Id of the configuration the change belongs to'}
-    - {name: entityType, type: text, description: 'Type of the entity that was changed'}
-    - {name: entityId, type: text, description: 'Id of the entity that was changed'}
-    - {name: action, type: text, description: 'Action performed on the entity'}
+    - {name: configurationId, length: 64, description: 'Id of the configuration the change belongs to'}
+    - {name: entityType, length: 32, description: 'Type of the entity that was changed'}
+    - {name: entityId, length: 64, description: 'Id of the entity that was changed'}
+    - {name: action, length: 32, description: 'Action performed on the entity'}
     - {name: details, type: json, description: 'Details of the change'}
     - {name: occurredAt, type: dateTime, description: 'When the change occurred'}
-    - {name: origin, type: text, description: 'Where the change came from'}
-    - {name: by, type: text, description: 'Id of who made the change'}
-    - {name: byName, type: text, description: 'Name of who made the change'}
+    - {name: origin, length: 255, description: 'Where the change came from'}
+    - {name: by, length: 64, description: 'Id of who made the change'}
+    - {name: byName, length: 255, description: 'Name of who made the change'}
     relations:
     - name: configuration
       description: 'The configuration the change belongs to'
@@ -4391,7 +4454,7 @@ domain:
     extends: [Audited, Located]
     primaryKey: [locationId, id]
     properties:
-    - {name: id, type: text, required: true, description: 'Id of the configuration within the location'}
+    - {name: id, required: true, length: 64, description: 'Id of the configuration within the location'}
     - {name: startedAt, type: dateTime, description: 'When the configuration was started'}
     - {name: appliedAt, type: dateTime, description: 'When the configuration was applied'}
     relations:
@@ -4424,25 +4487,25 @@ domain:
     primaryKey: [locationId, id]
     properties:
     - {name: id, length: 36, required: true, description: 'Id of the detection event'}
-    - {name: eventId, type: text, description: 'Id of the source event that produced the detection'}
-    - {name: kind, type: text, description: 'Kind of detection'}
+    - {name: eventId, length: 64, description: 'Id of the source event that produced the detection'}
+    - {name: kind, length: 32, description: 'Kind of detection'}
     - {name: result, type: text, required: true, default: '"undefined"', enum: DetectionResult, description: 'Outcome of the identification: known, unknown or unidentified'}
-    - {name: subjectId, type: text, description: 'Code of the subject identified'}
+    - {name: subjectId, length: 64, description: 'Code of the subject identified'}
     - {name: confidence, type: decimal, description: 'Confidence of the identification'}
-    - {name: deviceId, type: text, description: 'Id of the device that made the detection'}
-    - {name: areaId, type: text, description: 'Code of the area where the detection happened'}
-    - {name: trackId, type: text, description: 'Id of the track the detection belongs to'}
+    - {name: deviceId, length: 64, description: 'Id of the device that made the detection'}
+    - {name: areaId, length: 64, description: 'Code of the area where the detection happened'}
+    - {name: trackId, length: 64, description: 'Id of the track the detection belongs to'}
     - {name: imageMediaId, length: 36, description: 'Id of the file with the image of the detection'}
     - {name: qualityScore, type: integer, description: 'Quality of the detection, from 0 to 100'}
     - {name: durationS, type: decimal, description: 'Duration of the detection in seconds'}
-    - {name: model, type: text, description: 'Recognition model that produced the detection'}
+    - {name: model, length: 255, description: 'Recognition model that produced the detection'}
     - {name: vector, type: buffer, description: 'Recognition vector of the detection'}
-    - {name: assignedSubjectId, type: text, description: 'Code of the subject the detection was manually assigned to'}
+    - {name: assignedSubjectId, length: 64, description: 'Code of the subject the detection was manually assigned to'}
     - {name: detectedAt, type: dateTime, description: 'When the detection happened'}
-    - {name: objectClass, type: text, description: 'Class of the detected object'}
-    - {name: reason, type: text, description: 'Reason for the result of the detection'}
+    - {name: objectClass, length: 32, description: 'Class of the detected object'}
+    - {name: reason, length: 500, description: 'Reason for the result of the detection'}
     - {name: evidence, type: text, description: 'Evidence supporting the detection'}
-    - {name: likelySubjectId, type: text, description: 'Code of the most likely subject when not identified'}
+    - {name: likelySubjectId, length: 64, description: 'Code of the most likely subject when not identified'}
     - {name: likelyConfidence, type: decimal, description: 'Confidence of the most likely subject'}
     - {name: created, type: boolean, description: 'Whether the detection created a new subject'}
     - {name: correctionOf, length: 36, description: 'Id of the detection event this one corrects'}
@@ -4511,6 +4574,7 @@ domain:
       fields: [deviceId]
     - name: idx_detection_events_event_id
       fields: [locationId, eventId]
+      unique: true
     - name: idx_detection_events_image_media_id
       fields: [imageMediaId]
     - name: idx_detection_events_kind
@@ -4528,16 +4592,16 @@ domain:
       condition: 'isNull(qualityScore) || (qualityScore >= 0 && qualityScore <= 100)'
   - name: DeviceConnections
     description: 'A way a device connects, by channel and connection reference'
-    extends: Located
+    extends: [Audited, Located]
     primaryKey: [locationId, deviceId, channel, connectionRef]
     uniqueKey: [locationId, channel, connectionRef]
     properties:
-    - {name: deviceId, type: text, required: true, description: 'Id of the device'}
-    - {name: channel, length: 32, required: true, description: 'Connection channel (code of the connection type)'}
+    - {name: deviceId, required: true, length: 64, description: 'Id of the device'}
+    - {name: channel, length: 64, required: true, description: 'Connection channel (code of the connection type)'}
     - {name: connectionRef, length: 255, required: true, description: 'Reference of the device on the channel'}
     - {name: provider, length: 64, description: 'Provider of the connection'}
     - {name: manufacturerId, length: 64, description: 'Manufacturer id reported over the connection'}
-    - {name: macAddress, type: text, writeValue: 'if(isNull(macAddress)){null}else{encrypt(macAddress,$DATA_SECRET_KEY)}', readValue: 'if(isNull(macAddress)){null}else{decrypt(macAddress,$DATA_SECRET_KEY)}', description: 'MAC address of the device (encrypted)'}
+    - {name: macAddress, writeValue: 'if(isNull(macAddress)){null}else{encrypt(macAddress,$DATA_SECRET_KEY)}', readValue: 'if(isNull(macAddress)){null}else{decrypt(macAddress,$DATA_SECRET_KEY)}', length: 128, description: 'MAC address of the device (encrypted)'}
     - {name: macRandomized, type: boolean, description: 'Whether the MAC address is randomized'}
     - {name: advertisedName, length: 255, description: 'Name the device advertises over the connection'}
     - {name: position, type: integer, required: true, description: 'Order of the connection among those of the device'}
@@ -4560,7 +4624,7 @@ domain:
     extends: [Audited, Located]
     primaryKey: [locationId, id]
     properties:
-    - {name: id, type: text, required: true, description: 'Id of the device the layout belongs to'}
+    - {name: id, required: true, length: 64, description: 'Id of the device the layout belongs to'}
     - {name: nodes, type: json, description: 'Nodes of the diagram'}
     - {name: wires, type: json, description: 'Wires between the nodes of the diagram'}
     relations:
@@ -4575,7 +4639,7 @@ domain:
     extends: Located
     primaryKey: [locationId, deviceId, controlId]
     properties:
-    - {name: deviceId, type: text, required: true, description: 'Id of the device'}
+    - {name: deviceId, required: true, length: 64, description: 'Id of the device'}
     - {name: controlId, length: 130, required: true, description: 'Id of the disabled control'}
     relations:
     - name: device
@@ -4591,13 +4655,13 @@ domain:
     uniqueKey: [locationId, fileId]
     properties:
     - {name: id, length: 36, required: true, description: 'Id of the association'}
-    - {name: deviceId, type: text, description: 'Id of the device'}
+    - {name: deviceId, length: 64, description: 'Id of the device'}
     - {name: fileId, length: 36, required: true, description: 'Id of the file'}
-    - {name: role, type: text, description: 'Role of the file for the device'}
-    - {name: linkId, type: text, description: 'Id of the device link the file comes from'}
+    - {name: role, length: 32, description: 'Role of the file for the device'}
+    - {name: linkId, length: 64, description: 'Id of the device link the file comes from'}
     - {name: sampleId, length: 36, description: 'Id of the state sample the file belongs to'}
     - {name: toDelete, type: boolean, description: 'Whether the file is marked to be deleted'}
-    - {name: deletedBy, type: text, description: 'Who marked the file to be deleted'}
+    - {name: deletedBy, length: 128, description: 'Who marked the file to be deleted'}
     - {name: deletedDate, type: dateTime, description: 'When the file was marked to be deleted'}
     relations:
     - name: device
@@ -4635,7 +4699,7 @@ domain:
     extends: Located
     primaryKey: [locationId, deviceId, linkKey, linkPosition, position]
     properties:
-    - {name: deviceId, type: text, required: true, description: 'Id of the device of the link'}
+    - {name: deviceId, required: true, length: 64, description: 'Id of the device of the link'}
     - {name: linkKey, length: 32, required: true, description: 'Key of the link'}
     - {name: linkPosition, type: integer, required: true, description: 'Position of the link among those with the same key'}
     - {name: position, type: integer, required: true, description: 'Order of the condition within the link'}
@@ -4649,15 +4713,18 @@ domain:
       to: [locationId, deviceId, linkKey, position]
     - {name: location, target: deviceLinkConditions, description: 'The location it belongs to'}
     - {name: property, from: propertyId, entity: Properties, to: code, weak: true, target: deviceLinkConditions, description: 'The property the condition checks'}
+    indexes:
+    - name: idx_property_id
+      fields: [propertyId]
   - name: DeviceLinks
     description: 'A link from a device to another device of the location'
-    extends: Located
+    extends: [Audited, Located]
     primaryKey: [locationId, deviceId, linkKey, position]
     properties:
-    - {name: deviceId, type: text, required: true, description: 'Id of the device the link belongs to'}
+    - {name: deviceId, required: true, length: 64, description: 'Id of the device the link belongs to'}
     - {name: linkKey, length: 32, required: true, description: 'Key of the link'}
     - {name: position, type: integer, required: true, description: 'Order of the link among those with the same key'}
-    - {name: linkedDeviceId, type: text, required: true, description: 'Id of the linked device'}
+    - {name: linkedDeviceId, required: true, length: 64, description: 'Id of the linked device'}
     - {name: dependentId, length: 64, description: 'Id of the dependent the link serves'}
     - {name: linkId, length: 64, description: 'Id of the link'}
     - {name: modality, length: 16, required: true, default: '"undefined"', enum: DeviceModality, description: 'Modality captured by the link: image or audio'}
@@ -4723,23 +4790,26 @@ domain:
       to: [locationId, id]
     - {name: location, target: deviceStateSampleStates, description: 'The location it belongs to'}
     - {name: property, from: propertyId, entity: Properties, to: code, weak: true, target: deviceStateSampleStates, description: 'The property of the state'}
+    indexes:
+    - name: idx_property_id
+      fields: [propertyId]
   - name: DeviceStateSamples
     description: 'A sample (image or audio) of a device in a known state, captured by a device'
     extends: [Audited, Located]
     primaryKey: [locationId, id]
     properties:
     - {name: id, length: 36, required: true, description: 'Id of the state sample'}
-    - {name: linkId, type: text, description: 'Id of the device link the sample was captured through'}
-    - {name: capturedDeviceId, type: text, description: 'Id of the device captured in the sample'}
-    - {name: capturingDeviceId, type: text, description: 'Id of the device that captured the sample'}
-    - {name: modality, type: text, required: true, default: '"undefined"', enum: DeviceModality, description: 'Modality of the sample: image or audio'}
-    - {name: stateKey, type: text, description: 'Key of the state shown in the sample'}
-    - {name: contextKey, type: text, description: 'Key of the context of the sample'}
+    - {name: linkId, length: 64, description: 'Id of the device link the sample was captured through'}
+    - {name: capturedDeviceId, length: 64, description: 'Id of the device captured in the sample'}
+    - {name: capturingDeviceId, length: 64, description: 'Id of the device that captured the sample'}
+    - {name: modality, required: true, default: '"undefined"', enum: DeviceModality, length: 32, description: 'Modality of the sample: image or audio'}
+    - {name: stateKey, length: 64, description: 'Key of the state shown in the sample'}
+    - {name: contextKey, length: 64, description: 'Key of the context of the sample'}
     - {name: positionVersion, type: integer, description: 'Version of the position the sample was captured with'}
     - {name: cropVersion, type: integer, description: 'Version of the crop the sample was captured with'}
     - {name: durationMs, type: integer, description: 'Duration of the sample in milliseconds'}
     - {name: quality, type: json, description: 'Quality measures of the sample'}
-    - {name: label, type: text, description: 'Label of the sample'}
+    - {name: label, length: 255, description: 'Label of the sample'}
     - {name: enabled, type: boolean, description: 'Whether the sample is enabled'}
     - {name: trashed, type: boolean, description: 'Whether the sample is in the trash'}
     relations:
@@ -4770,7 +4840,7 @@ domain:
       to: [locationId, id]
       target: stateSamplesAsCapturingDevice
     - {name: location, target: deviceStateSamples, description: 'The location it belongs to'}
-    - {name: recognitionVectors, type: manyToOne, from: id, entity: RecognitionVectors, to: sampleId, target: sample, weak: true, description: 'The recognition vectors computed from the sample'}
+    - {name: recognitionVectors, type: manyToOne, from: [locationId, id], entity: RecognitionVectors, to: [locationId, sampleId], target: sample, weak: true, description: 'The recognition vectors computed from the sample'}
     - name: deviceFiles
       description: 'The device files of the sample'
       type: manyToOne
@@ -4798,7 +4868,7 @@ domain:
     extends: Located
     primaryKey: [locationId, deviceId, propertyId]
     properties:
-    - {name: deviceId, type: text, required: true, description: 'Id of the device'}
+    - {name: deviceId, required: true, length: 64, description: 'Id of the device'}
     - {name: propertyId, length: 64, required: true, description: 'Code of the property'}
     - {name: value, type: json, description: 'Stored value of the property'}
     relations:
@@ -4809,27 +4879,30 @@ domain:
       to: [locationId, id]
     - {name: location, target: deviceStoredProperties, description: 'The location it belongs to'}
     - {name: property, from: propertyId, entity: Properties, to: code, weak: true, target: deviceStoredProperties, description: 'The property stored'}
+    indexes:
+    - name: idx_property_id
+      fields: [propertyId]
   - name: Devices
     description: 'A device installed in a location'
     extends: [Audited, Located]
     primaryKey: [locationId, id]
     properties:
-    - {name: id, type: text, required: true, description: 'Id of the device within the location'}
-    - {name: deviceModelId, type: text, description: 'Code of the device model'}
-    - {name: name, type: text, description: 'Name of the device'}
-    - {name: shortName, type: text, description: 'Short name of the device'}
+    - {name: id, required: true, length: 64, description: 'Id of the device within the location'}
+    - {name: deviceModelId, length: 64, description: 'Code of the device model'}
+    - {name: name, length: 255, description: 'Name of the device'}
+    - {name: shortName, length: 255, description: 'Short name of the device'}
     - {name: enabled, type: boolean, required: true, description: 'Whether the device is enabled'}
-    - {name: serialNumber, type: text, writeValue: 'if(isNull(serialNumber)){null}else{encrypt(serialNumber,$DATA_SECRET_KEY)}', readValue: 'if(isNull(serialNumber)){null}else{decrypt(serialNumber,$DATA_SECRET_KEY)}', description: 'Serial number of the device (encrypted)'}
+    - {name: serialNumber, writeValue: 'if(isNull(serialNumber)){null}else{encrypt(serialNumber,$DATA_SECRET_KEY)}', readValue: 'if(isNull(serialNumber)){null}else{decrypt(serialNumber,$DATA_SECRET_KEY)}', length: 128, description: 'Serial number of the device (encrypted)'}
     - {name: description, type: text, description: 'Description of the device'}
-    - {name: firmwareVersion, type: text, description: 'Firmware version of the device'}
-    - {name: areaId, type: text, description: 'Code of the area where the device is'}
-    - {name: zoneId, type: text, description: 'Code of the zone where the device is'}
-    - {name: openingId, type: text, description: 'Id of the opening the device is on'}
+    - {name: firmwareVersion, length: 64, description: 'Firmware version of the device'}
+    - {name: areaId, length: 64, description: 'Code of the area where the device is'}
+    - {name: zoneId, length: 64, description: 'Code of the zone where the device is'}
+    - {name: openingId, length: 64, description: 'Id of the opening the device is on'}
     - {name: luxOutput, type: decimal, description: 'Light output of the device in lux'}
-    - {name: fullName, type: text, description: 'Full name of the device'}
-    - {name: logicalName, type: text, description: 'Logical name of the device'}
-    - {name: ownerSubjectId, type: text, description: 'Code of the subject that owns the device'}
-    - {name: imagePath, type: text, description: 'Path of the image of the device'}
+    - {name: fullName, length: 255, description: 'Full name of the device'}
+    - {name: logicalName, length: 255, description: 'Logical name of the device'}
+    - {name: ownerSubjectId, length: 64, description: 'Code of the subject that owns the device'}
+    - {name: imagePath, length: 1024, description: 'Path of the image of the device'}
     - {name: virtual, type: boolean, description: 'Whether the device is virtual'}
     - {name: hidden, type: boolean, description: 'Whether the device is hidden'}
     - {name: index, type: integer, description: 'Order of the device'}
@@ -4980,6 +5053,8 @@ domain:
       fields: [ownerSubjectId]
     - name: idx_devices_zone_id
       fields: [zoneId]
+    - name: idx_device_model_id
+      fields: [deviceModelId]
   - name: EdgeHubConfigurations
     description: 'A version of the configuration document of the edge hub of a location'
     extends: [Audited, Located]
@@ -4998,10 +5073,10 @@ domain:
     properties:
     - {name: id, length: 36, required: true, description: 'Id of the analysis'}
     - {name: fileId, length: 36, required: true, description: 'Id of the file analyzed'}
-    - {name: analyzer, type: text, description: 'Analyzer that performs the analysis'}
-    - {name: status, type: text, required: true, default: '"undefined"', enum: FileAnalysisStatus, description: 'Status of the analysis: queued, running, done or failed'}
-    - {name: requestedByType, type: text, description: 'Type of who requested the analysis'}
-    - {name: requestedById, type: text, description: 'Id of who requested the analysis'}
+    - {name: analyzer, length: 255, description: 'Analyzer that performs the analysis'}
+    - {name: status, required: true, default: '"undefined"', enum: FileAnalysisStatus, length: 32, description: 'Status of the analysis: queued, running, done or failed'}
+    - {name: requestedByType, length: 32, description: 'Type of who requested the analysis'}
+    - {name: requestedById, length: 64, description: 'Id of who requested the analysis'}
     - {name: requestedAt, type: dateTime, description: 'When the analysis was requested'}
     - {name: startedAt, type: dateTime, description: 'When the analysis started'}
     - {name: finishedAt, type: dateTime, description: 'When the analysis finished'}
@@ -5030,24 +5105,24 @@ domain:
     properties:
     - {name: id, length: 36, required: true, description: 'Id of the detail'}
     - {name: fileId, length: 36, required: true, description: 'Id of the file'}
-    - {name: type, type: text, description: 'Type of the detail'}
+    - {name: type, length: 32, description: 'Type of the detail'}
     - {name: startMs, type: integer, description: 'Start of the detail in the file, in milliseconds'}
     - {name: endMs, type: integer, description: 'End of the detail in the file, in milliseconds'}
     - {name: boxX, type: decimal, description: 'Horizontal position of the box of the detail'}
     - {name: boxY, type: decimal, description: 'Vertical position of the box of the detail'}
     - {name: boxW, type: decimal, description: 'Width of the box of the detail'}
     - {name: boxH, type: decimal, description: 'Height of the box of the detail'}
-    - {name: subjectId, type: text, description: 'Code of the subject the detail refers to'}
-    - {name: deviceId, type: text, description: 'Id of the device the detail refers to'}
-    - {name: areaId, type: text, description: 'Code of the area the detail refers to'}
-    - {name: propertyId, type: text, description: 'Code of the property the detail refers to'}
-    - {name: refType, type: text, description: 'Type of another entity the detail refers to'}
-    - {name: refId, type: text, description: 'Id of another entity the detail refers to'}
+    - {name: subjectId, length: 64, description: 'Code of the subject the detail refers to'}
+    - {name: deviceId, length: 64, description: 'Id of the device the detail refers to'}
+    - {name: areaId, length: 64, description: 'Code of the area the detail refers to'}
+    - {name: propertyId, length: 64, description: 'Code of the property the detail refers to'}
+    - {name: refType, length: 32, description: 'Type of another entity the detail refers to'}
+    - {name: refId, length: 64, description: 'Id of another entity the detail refers to'}
     - {name: confidence, type: decimal, description: 'Confidence of the detail'}
     - {name: value, type: json, description: 'Value of the detail'}
-    - {name: label, type: text, description: 'Label of the detail'}
-    - {name: createdByType, type: text, description: 'Type of who created the detail'}
-    - {name: createdById, type: text, description: 'Id of who created the detail'}
+    - {name: label, length: 255, description: 'Label of the detail'}
+    - {name: createdByType, length: 32, description: 'Type of who created the detail'}
+    - {name: createdById, length: 64, description: 'Id of who created the detail'}
     - {name: occurredAt, type: dateTime, description: 'When what the detail shows occurred'}
     relations:
     - name: area
@@ -5087,10 +5162,13 @@ domain:
       fields: [occurredAt]
     - name: idx_file_details_ref
       fields: [locationId, fileId, refType, refId]
+      unique: true
     - name: idx_file_details_subject_id
       fields: [subjectId]
     - name: idx_file_details_type
       fields: [type]
+    - name: idx_property_id
+      fields: [propertyId]
   - name: FileHistory
     description: 'An action recorded in the history of a file'
     extends: [Audited, Located]
@@ -5099,16 +5177,17 @@ domain:
     - {name: id, length: 36, required: true, description: 'Id of the history entry'}
     - {name: fileId, length: 36, required: true, description: 'Id of the file'}
     - {name: groupId, length: 36, description: 'Id of the group of versions of the file'}
-    - {name: action, type: text, required: true, enum: FileAction, description: 'Action on the file: created, renamed, pinned, unpinned, replaced, trashed, restored, removed or reassigned'}
+    - {name: action, required: true, enum: FileAction, length: 32, description: 'Action on the file: created, renamed, pinned, unpinned, replaced, trashed, restored, removed or reassigned'}
     - {name: changes, type: json, description: 'Changes made by the action'}
     - {name: snapshot, type: json, description: 'Snapshot of the file after the action'}
-    - {name: byType, type: text, description: 'Type of who performed the action'}
-    - {name: byId, type: text, description: 'Id of who performed the action'}
-    - {name: byName, type: text, description: 'Name of who performed the action'}
-    - {name: reason, type: text, description: 'Reason for the action'}
+    - {name: byType, length: 32, description: 'Type of who performed the action'}
+    - {name: byId, length: 64, description: 'Id of who performed the action'}
+    - {name: byName, length: 255, description: 'Name of who performed the action'}
+    - {name: reason, length: 500, description: 'Reason for the action'}
     - {name: at, type: dateTime, description: 'When the action was performed'}
     relations:
     - {name: location, target: fileHistory, description: 'The location it belongs to'}
+    - {name: file, from: [locationId, fileId], entity: Files, to: [locationId, id], target: history, description: 'The file the entry is about'}
     indexes:
     - name: idx_file_history_action
       fields: [action]
@@ -5124,9 +5203,9 @@ domain:
     primaryKey: [locationId, fileId, targetType, targetId]
     properties:
     - {name: fileId, length: 36, required: true, description: 'Id of the file'}
-    - {name: targetType, type: text, required: true, description: 'Type of the linked entity'}
-    - {name: targetId, type: text, required: true, description: 'Id of the linked entity'}
-    - {name: role, type: text, description: 'Role of the file for the linked entity'}
+    - {name: targetType, required: true, length: 32, description: 'Type of the linked entity'}
+    - {name: targetId, required: true, length: 64, description: 'Id of the linked entity'}
+    - {name: role, length: 32, description: 'Role of the file for the linked entity'}
     relations:
     - name: file
       description: 'The file linked'
@@ -5146,26 +5225,26 @@ domain:
     - {name: id, length: 36, required: true, description: 'Id of the file version'}
     - {name: groupId, length: 36, required: true, description: 'Id of the group of versions of the file'}
     - {name: version, type: integer, required: true, description: 'Version number within the group, from 1'}
-    - {name: category, type: text, required: true, description: 'Category of the file'}
-    - {name: bucket, type: text, required: true, description: 'Storage bucket of the file'}
-    - {name: objectKey, type: text, required: true, description: 'Key of the object in the bucket'}
-    - {name: fileName, type: text, description: 'Name of the file'}
-    - {name: kind, type: text, description: 'Kind of file'}
-    - {name: mimeType, type: text, description: 'MIME type of the file'}
-    - {name: sha256, type: text, description: 'SHA-256 hash of the content'}
-    - {name: ownerSubjectId, type: text, description: 'Code of the subject that owns the file'}
-    - {name: entityType, type: text, description: 'Type of the entity the file belongs to'}
-    - {name: entityId, type: text, description: 'Id of the entity the file belongs to'}
-    - {name: source, type: text, description: 'Source of the file'}
-    - {name: status, type: text, required: true, enum: FileStatus, description: 'Status of the file: active, hidden or trashed'}
+    - {name: category, required: true, length: 64, description: 'Category of the file'}
+    - {name: bucket, required: true, length: 63, description: 'Storage bucket of the file'}
+    - {name: objectKey, required: true, length: 1024, description: 'Key of the object in the bucket'}
+    - {name: fileName, length: 255, description: 'Name of the file'}
+    - {name: kind, length: 32, description: 'Kind of file'}
+    - {name: mimeType, length: 255, description: 'MIME type of the file'}
+    - {name: sha256, length: 64, description: 'SHA-256 hash of the content'}
+    - {name: ownerSubjectId, length: 64, description: 'Code of the subject that owns the file'}
+    - {name: entityType, length: 32, description: 'Type of the entity the file belongs to'}
+    - {name: entityId, length: 64, description: 'Id of the entity the file belongs to'}
+    - {name: source, length: 32, description: 'Source of the file'}
+    - {name: status, required: true, enum: FileStatus, length: 32, description: 'Status of the file: active, hidden or trashed'}
     - {name: pinned, type: boolean, description: 'Whether the file is pinned'}
-    - {name: createdByType, type: text, description: 'Type of who created the file'}
-    - {name: createdById, type: text, description: 'Id of who created the file'}
-    - {name: createdByName, type: text, description: 'Name of who created the file'}
-    - {name: updatedByType, type: text, description: 'Type of who last updated the file'}
-    - {name: updatedById, type: text, description: 'Id of who last updated the file'}
+    - {name: createdByType, length: 32, description: 'Type of who created the file'}
+    - {name: createdById, length: 64, description: 'Id of who created the file'}
+    - {name: createdByName, length: 255, description: 'Name of who created the file'}
+    - {name: updatedByType, length: 32, description: 'Type of who last updated the file'}
+    - {name: updatedById, length: 64, description: 'Id of who last updated the file'}
     - {name: replacedById, length: 36, description: 'Id of the file version that replaced this one'}
-    - {name: replacedBySubjectId, type: text, description: 'Code of the subject that replaced the file'}
+    - {name: replacedBySubjectId, length: 64, description: 'Code of the subject that replaced the file'}
     - {name: replacedAt, type: dateTime, description: 'When the file was replaced'}
     - {name: expiresAt, type: dateTime, description: 'When the file expires'}
     - {name: capturedAt, type: dateTime, description: 'When the content was captured'}
@@ -5187,12 +5266,7 @@ domain:
       entity: Subjects
       to: [locationId, code]
       target: files
-    - name: replacedBy
-      description: 'The file version that replaced this one'
-      from: [locationId, replacedById]
-      entity: Files
-      to: [locationId, id]
-      target: files
+    - {name: replacedBy, description: 'The file version that replaced this one', from: [locationId, replacedById], entity: Files, to: [locationId, id], target: replacedFiles}
     - {name: location, target: files, description: 'The location it belongs to'}
     - name: areaFiles
       description: 'The area files that use the file'
@@ -5236,13 +5310,7 @@ domain:
       entity: FileDetails
       to: [locationId, fileId]
       target: file
-    - name: files
-      description: 'The file versions this one replaced'
-      type: manyToOne
-      from: [locationId, id]
-      entity: Files
-      to: [locationId, replacedById]
-      target: replacedBy
+    - {name: replacedFiles, description: 'The file versions this one replaced', type: manyToOne, from: [locationId, id], entity: Files, to: [locationId, replacedById], target: replacedBy}
     - name: planImportsAsRectifiedFile
       description: 'The plan imports whose rectified file is this one'
       type: manyToOne
@@ -5264,6 +5332,8 @@ domain:
       entity: SubjectFiles
       to: [locationId, fileId]
       target: file
+    - {name: history, type: manyToOne, from: [locationId, id], entity: FileHistory, to: [locationId, fileId], target: file, description: 'The history of the file'}
+    - {name: floorPlanBackgrounds, type: manyToOne, from: [locationId, id], entity: FloorPlans, to: [locationId, backgroundFileId], target: backgroundFile, description: 'The floor plans that show the file as background'}
     indexes:
     - name: idx_files_category_status
       fields: [category, status]
@@ -5273,12 +5343,14 @@ domain:
       fields: [entityType, entityId]
     - name: idx_files_group_active
       fields: [locationId, groupId]
+      unique: true
     - name: idx_files_group_id
       fields: [groupId]
     - name: idx_files_name
       fields: [fileName]
     - name: idx_files_object
       fields: [locationId, bucket, objectKey]
+      unique: true
     - name: idx_files_owner_subject_id
       fields: [ownerSubjectId]
     - name: idx_files_remove_after
@@ -5297,10 +5369,10 @@ domain:
     extends: Located
     primaryKey: [locationId, planId, shapeId, position]
     properties:
-    - {name: planId, type: text, required: true, description: 'Id of the floor plan'}
-    - {name: shapeId, type: text, required: true, description: 'Id of the area shape'}
+    - {name: planId, required: true, length: 64, description: 'Id of the floor plan'}
+    - {name: shapeId, required: true, length: 64, description: 'Id of the area shape'}
     - {name: position, type: integer, required: true, description: 'Order of the wall in the shape'}
-    - {name: wallId, type: text, required: true, description: 'Id of the wall'}
+    - {name: wallId, required: true, length: 64, description: 'Id of the wall'}
     relations:
     - name: shape
       description: 'The area shape the wall bounds'
@@ -5322,10 +5394,10 @@ domain:
     extends: [Audited, Located]
     primaryKey: [locationId, planId, id]
     properties:
-    - {name: id, type: text, required: true, description: 'Id of the shape within the plan'}
-    - {name: planId, type: text, required: true, description: 'Id of the floor plan'}
-    - {name: areaRef, type: text, description: 'Reference of the area the shape draws'}
-    - {name: color, type: text, description: 'Color of the shape (#rgb, #rrggbb or #rrggbbaa)'}
+    - {name: id, required: true, length: 64, description: 'Id of the shape within the plan'}
+    - {name: planId, required: true, length: 64, description: 'Id of the floor plan'}
+    - {name: areaRef, length: 64, description: 'Reference of the area the shape draws'}
+    - {name: color, length: 32, description: 'Color of the shape (#rgb, #rrggbb or #rrggbbaa)'}
     relations:
     - name: walls
       description: 'The walls that bound the shape'
@@ -5348,20 +5420,20 @@ domain:
     extends: [Audited, Located, Dimensions]
     primaryKey: [locationId, planId, id]
     properties:
-    - {name: id, type: text, required: true, description: 'Id of the node within the plan'}
-    - {name: planId, type: text, required: true, description: 'Id of the floor plan'}
-    - {name: kind, type: text, description: 'Kind of node'}
-    - {name: refId, type: text, description: 'Id of the element the node represents'}
+    - {name: id, required: true, length: 64, description: 'Id of the node within the plan'}
+    - {name: planId, required: true, length: 64, description: 'Id of the floor plan'}
+    - {name: kind, length: 32, description: 'Kind of node'}
+    - {name: refId, length: 64, description: 'Id of the element the node represents'}
     - {name: x, type: decimal, description: 'Horizontal position on the plan'}
     - {name: y, type: decimal, description: 'Vertical position on the plan'}
     - {name: rotationDeg, type: decimal, description: 'Rotation in degrees'}
     - {name: elevationM, type: decimal, description: 'Elevation from the floor in meters'}
-    - {name: wallRef, type: text, description: 'Reference of the wall the node is on'}
+    - {name: wallRef, length: 64, description: 'Reference of the wall the node is on'}
     - {name: wallOffsetM, type: decimal, description: 'Offset along the wall in meters'}
-    - {name: openingType, type: text, description: 'Type of opening, when the node is one'}
+    - {name: openingType, length: 32, description: 'Type of opening, when the node is one'}
     - {name: pitchDeg, type: decimal, description: 'Pitch in degrees'}
     - {name: rollDeg, type: decimal, description: 'Roll in degrees'}
-    - {name: mount, type: text, description: 'How the node is mounted'}
+    - {name: mount, length: 32, description: 'How the node is mounted'}
     - {name: coverage, type: json, description: 'Coverage of the node, such as a camera''s field of view'}
     relations:
     - name: plan
@@ -5376,11 +5448,11 @@ domain:
     primaryKey: [locationId, id]
     properties:
     - {name: id, length: 36, required: true, description: 'Id of the version'}
-    - {name: planId, type: text, description: 'Id of the floor plan the version belongs to'}
+    - {name: planId, length: 64, description: 'Id of the floor plan the version belongs to'}
     - {name: number, type: integer, description: 'Number of the version within its plan'}
     - {name: document, type: json, description: 'The floor plan document as it was in this version'}
     - {name: entities, type: json, description: 'The entities of the plan in this version'}
-    - {name: source, type: text, required: true, default: '"undefined"', enum: FloorPlanSource, description: 'Where the version came from: editor, scan, photo, restore or import'}
+    - {name: source, required: true, default: '"undefined"', enum: FloorPlanSource, length: 32, description: 'Where the version came from: editor, scan, photo, restore or import'}
     - {name: scanId, length: 36, description: 'Id of the area scan the version was built from'}
     - {name: restoredFrom, type: integer, description: 'Number of the version this one restores'}
     - {name: note, type: text, description: 'Note about the version'}
@@ -5403,13 +5475,14 @@ domain:
       fields: [scanId]
     - name: idx_plan_version
       fields: [locationId, planId, number]
+      unique: true
   - name: FloorPlanVertices
     description: 'A vertex of a floor plan, where walls meet'
     extends: [Audited, Located]
     primaryKey: [locationId, planId, id]
     properties:
-    - {name: id, type: text, required: true, description: 'Id of the vertex within its plan'}
-    - {name: planId, type: text, required: true, description: 'Id of the floor plan the vertex belongs to'}
+    - {name: id, required: true, length: 64, description: 'Id of the vertex within its plan'}
+    - {name: planId, required: true, length: 64, description: 'Id of the floor plan the vertex belongs to'}
     - {name: x, type: decimal, description: 'X coordinate of the vertex'}
     - {name: y, type: decimal, description: 'Y coordinate of the vertex'}
     - {name: z, type: decimal, description: 'Z coordinate of the vertex'}
@@ -5439,13 +5512,13 @@ domain:
     extends: [Audited, Located]
     primaryKey: [locationId, planId, id]
     properties:
-    - {name: id, type: text, required: true, description: 'Id of the wall within its plan'}
-    - {name: planId, type: text, required: true, description: 'Id of the floor plan the wall belongs to'}
-    - {name: aVertexId, type: text, required: true, description: 'Id of the vertex where the wall starts'}
-    - {name: bVertexId, type: text, required: true, description: 'Id of the vertex where the wall ends'}
+    - {name: id, required: true, length: 64, description: 'Id of the wall within its plan'}
+    - {name: planId, required: true, length: 64, description: 'Id of the floor plan the wall belongs to'}
+    - {name: aVertexId, required: true, length: 64, description: 'Id of the vertex where the wall starts'}
+    - {name: bVertexId, required: true, length: 64, description: 'Id of the vertex where the wall ends'}
     - {name: thicknessM, type: decimal, description: 'Thickness of the wall in meters'}
-    - {name: type, type: text, description: 'Type of the wall'}
-    - {name: lengthSource, type: text, required: true, default: '"undefined"', enum: WallLengthSource, description: 'How the length of the wall is known: confirmed, scaled or estimated'}
+    - {name: type, length: 32, description: 'Type of the wall'}
+    - {name: lengthSource, required: true, default: '"undefined"', enum: WallLengthSource, length: 32, description: 'How the length of the wall is known: confirmed, scaled or estimated'}
     relations:
     - name: aVertex
       description: 'The vertex where the wall starts'
@@ -5477,15 +5550,19 @@ domain:
       fields: [aVertexId]
     - name: idx_floor_plan_walls_b_vertex_id
       fields: [bVertexId]
+    - name: idx_plan_id_a_vertex_id
+      fields: [planId, aVertexId]
+    - name: idx_plan_id_b_vertex_id
+      fields: [planId, bVertexId]
   - name: FloorPlans
     description: 'A floor plan of a location: its walls, vertices, nodes and area shapes'
     extends: [Audited, Located, Named]
     primaryKey: [locationId, id]
     properties:
-    - {name: id, type: text, required: true, description: 'Id of the floor plan'}
-    - {name: areaRef, type: text, description: 'Reference of the area the plan draws'}
-    - {name: name, type: text, required: false, description: 'Name of the floor plan'}
-    - {name: nameNormalized, type: text, description: 'Name normalized for searches'}
+    - {name: id, required: true, length: 64, description: 'Id of the floor plan'}
+    - {name: areaRef, length: 64, description: 'Reference of the area the plan draws'}
+    - {name: name, required: false, length: 255, description: 'Name of the floor plan'}
+    - {name: nameNormalized, length: 255, description: 'Name normalized for searches'}
     - {name: order, type: integer, description: 'Order of the plan in lists'}
     - {name: northDeg, type: decimal, description: 'Direction of north in degrees, relative to the plan'}
     - {name: backgroundFileId, length: 36, description: 'Id of the file shown as background image'}
@@ -5523,6 +5600,7 @@ domain:
       entity: FloorPlanWalls
       to: [locationId, planId]
     - {name: location, target: floorPlans, description: 'The location the floor plan belongs to'}
+    - {name: backgroundFile, from: [locationId, backgroundFileId], entity: Files, to: [locationId, id], target: floorPlanBackgrounds, description: 'The file shown as background image'}
     - name: versions
       description: 'The saved versions of the plan'
       type: manyToOne
@@ -5533,16 +5611,19 @@ domain:
     indexes:
     - name: idx_floor_plans_area_ref
       fields: [locationId, areaRef]
+      unique: true
     - name: idx_floor_plans_name_normalized
       fields: [nameNormalized]
+    - name: idx_background_file_id
+      fields: [backgroundFileId]
   - name: IntegrationCategories
     description: 'A category that groups the integrations of a location'
     extends: [Audited, Located, Named]
     primaryKey: [locationId, id]
     properties:
-    - {name: id, type: text, required: true, description: 'Id of the category'}
-    - {name: name, type: text, required: false, description: 'Name of the category'}
-    - {name: nameNormalized, type: text, description: 'Name normalized for searches'}
+    - {name: id, required: true, length: 64, description: 'Id of the category'}
+    - {name: name, required: false, length: 255, description: 'Name of the category'}
+    - {name: nameNormalized, length: 255, description: 'Name normalized for searches'}
     - {name: description, type: text, description: 'Description of the category'}
     - {name: order, type: integer, description: 'Order of the category in lists'}
     relations:
@@ -5562,8 +5643,8 @@ domain:
     extends: Located
     primaryKey: [locationId, integrationCode, connectionTypeId]
     properties:
-    - {name: integrationCode, type: text, required: true, description: 'Code of the integration'}
-    - {name: connectionTypeId, length: 32, required: true, description: 'Code of the connection type'}
+    - {name: integrationCode, required: true, length: 64, description: 'Code of the integration'}
+    - {name: connectionTypeId, length: 64, required: true, description: 'Code of the connection type'}
     - {name: position, type: integer, required: true, description: 'Order of the connection type within the integration'}
     relations:
     - name: integration
@@ -5573,12 +5654,15 @@ domain:
       to: [locationId, code]
     - {name: location, target: integrationConnectionTypes, description: 'The location the row belongs to'}
     - {name: connectionType, from: connectionTypeId, entity: ConnectionTypes, to: code, weak: true, target: integrationConnectionTypes, description: 'The connection type supported'}
+    indexes:
+    - name: idx_connection_type_id
+      fields: [connectionTypeId]
   - name: IntegrationTasks
     description: 'A task an integration of a location can run, in its order'
-    extends: Located
+    extends: [Audited, Located]
     primaryKey: [locationId, integrationCode, task]
     properties:
-    - {name: integrationCode, type: text, required: true, description: 'Code of the integration'}
+    - {name: integrationCode, required: true, length: 64, description: 'Code of the integration'}
     - {name: task, length: 64, required: true, description: 'Name of the task'}
     - {name: position, type: integer, required: true, description: 'Order of the task within the integration'}
     relations:
@@ -5593,14 +5677,14 @@ domain:
     extends: [Audited, Located, LocatedCatalog]
     properties:
     - {name: description, type: text, description: 'Description of the integration'}
-    - {name: category, type: text, description: 'Id of the category of the integration'}
-    - {name: icon, type: text, description: 'Icon shown for the integration'}
+    - {name: category, length: 64, description: 'Id of the category of the integration'}
+    - {name: icon, length: 64, description: 'Icon shown for the integration'}
     - {name: enabled, type: boolean, description: 'Whether the integration is enabled'}
     - {name: config, type: text, writeValue: 'if(isNull(config)){null}else{encrypt(stringify(config),$DATA_SECRET_KEY)}', readValue: 'if(isNull(config)){null}else{parse(decrypt(config,$DATA_SECRET_KEY))}', description: 'Configuration of the integration (encrypted)'}
     - {name: priority, type: integer, description: 'Priority of the integration'}
     - {name: builtIn, type: boolean, description: 'Whether the integration comes built in'}
-    - {name: locationText, type: text, required: true, default: '"undefined"', enum: IntegrationLocation, description: 'Where the integration runs: local or cloud'}
-    - {name: helpUrl, type: text, description: 'URL of the help page of the integration'}
+    - {name: locationText, required: true, default: '"undefined"', enum: IntegrationLocation, length: 32, description: 'Where the integration runs: local or cloud'}
+    - {name: helpUrl, length: 2048, description: 'URL of the help page of the integration'}
     - {name: models, type: json, description: 'Models the integration supports'}
     relations:
     - name: connectionTypes
@@ -5634,6 +5718,8 @@ domain:
     indexes:
     - name: idx_integrations_name_normalized
       fields: [nameNormalized]
+    - name: idx_category
+      fields: [category]
     constraints:
     - message: 'helpUrl is an http(s) URL'
       condition: 'isNull(helpUrl) || helpUrl == "" || test(helpUrl,"^https?://[^\s/$.?#][^\s]*$")'
@@ -5644,17 +5730,17 @@ domain:
     properties:
     - {name: id, type: integer, required: true, autoIncrement: true, description: 'Id of the notification'}
     - {name: receivedAt, type: dateTime, description: 'When the notification was received'}
-    - {name: source, type: text, required: true, default: '"undefined"', enum: NotificationSource, description: 'What raised the notification: task or device'}
-    - {name: protocol, type: text, description: 'Protocol the notification came by'}
-    - {name: entityId, type: text, description: 'Id of the entity the notification is about'}
-    - {name: entityName, type: text, description: 'Name of the entity the notification is about'}
-    - {name: areaId, type: text, description: 'Code of the area the notification is about'}
-    - {name: connectionRef, type: text, description: 'Reference of the connection the notification came by'}
-    - {name: propertyId, type: text, description: 'Code of the property the notification is about'}
-    - {name: propertyName, type: text, description: 'Name of the property the notification is about'}
-    - {name: previousState, type: text, description: 'State of the property before the change'}
-    - {name: state, type: text, description: 'State of the property that raised the notification'}
-    - {name: notificationLevel, type: text, description: 'Level of the notification'}
+    - {name: source, required: true, default: '"undefined"', enum: NotificationSource, length: 32, description: 'What raised the notification: task or device'}
+    - {name: protocol, length: 32, description: 'Protocol the notification came by'}
+    - {name: entityId, length: 64, description: 'Id of the entity the notification is about'}
+    - {name: entityName, length: 255, description: 'Name of the entity the notification is about'}
+    - {name: areaId, length: 64, description: 'Code of the area the notification is about'}
+    - {name: connectionRef, length: 64, description: 'Reference of the connection the notification came by'}
+    - {name: propertyId, length: 64, description: 'Code of the property the notification is about'}
+    - {name: propertyName, length: 255, description: 'Name of the property the notification is about'}
+    - {name: previousState, length: 32, description: 'State of the property before the change'}
+    - {name: state, length: 32, description: 'State of the property that raised the notification'}
+    - {name: notificationLevel, length: 32, description: 'Level of the notification'}
     - {name: app, type: boolean, description: 'Whether the notification is shown in the app'}
     - {name: description, type: text, description: 'Text of the notification'}
     relations:
@@ -5664,7 +5750,7 @@ domain:
       entity: Areas
       to: [locationId, code]
       target: notifications
-    - {name: property, from: propertyId, entity: Properties, to: code, weak: true, target: notifications2, description: 'The property the notification is about'}
+    - {name: property, from: propertyId, entity: Properties, to: code, weak: true, target: raisedNotifications, description: 'The property the notification is about'}
     - {name: location, target: notifications, description: 'The location the notification belongs to'}
     indexes:
     - name: idx_notifications_area_id
@@ -5675,14 +5761,16 @@ domain:
       fields: [receivedAt]
     - name: idx_notifications_source
       fields: [source]
+    - name: idx_property_id
+      fields: [propertyId]
   - name: ParameterCategories
     description: 'A category that groups the parameters of a location'
     extends: [Audited, Located, Named]
     primaryKey: [locationId, id]
     properties:
-    - {name: id, type: text, required: true, description: 'Id of the category'}
-    - {name: name, type: text, required: false, description: 'Name of the category'}
-    - {name: nameNormalized, type: text, description: 'Name normalized for searches'}
+    - {name: id, required: true, length: 64, description: 'Id of the category'}
+    - {name: name, required: false, length: 255, description: 'Name of the category'}
+    - {name: nameNormalized, length: 255, description: 'Name normalized for searches'}
     - {name: description, type: text, description: 'Description of the category'}
     - {name: order, type: integer, description: 'Order of the category in lists'}
     relations:
@@ -5702,7 +5790,7 @@ domain:
     extends: Located
     primaryKey: [locationId, parameterCode, name]
     properties:
-    - {name: parameterCode, type: text, required: true, description: 'Code of the parameter'}
+    - {name: parameterCode, required: true, length: 64, description: 'Code of the parameter'}
     - {name: name, length: 64, required: true, description: 'Name of the value within its parameter'}
     - {name: type, length: 16, required: true, description: 'Type of the value'}
     - {name: value, type: text, writeValue: 'if(isNull(value)){null}else{encrypt(stringify(value),$DATA_SECRET_KEY)}', readValue: 'if(isNull(value)){null}else{parse(decrypt(value,$DATA_SECRET_KEY))}', description: 'The value (encrypted)'}
@@ -5719,7 +5807,7 @@ domain:
     description: 'A configuration parameter of a location, with its values'
     extends: [Audited, Located, LocatedCatalog]
     properties:
-    - {name: category, type: text, description: 'Id of the category of the parameter'}
+    - {name: category, length: 64, description: 'Id of the category of the parameter'}
     relations:
     - name: values
       description: 'The values of the parameter'
@@ -5738,14 +5826,16 @@ domain:
     indexes:
     - name: idx_parameters_name_normalized
       fields: [nameNormalized]
+    - name: idx_category
+      fields: [category]
   - name: PlanImports
     description: 'An import of a floor plan from an image, from recognition to applying it'
     extends: [Audited, Located]
     primaryKey: [locationId, id]
     properties:
     - {name: id, length: 36, required: true, description: 'Id of the import'}
-    - {name: areaId, type: text, description: 'Code of the area the plan is imported for'}
-    - {name: status, type: text, required: true, default: '"undefined"', enum: PlanImportStatus, description: 'Status of the import: draft, recognized, applied, saved or discarded'}
+    - {name: areaId, length: 64, description: 'Code of the area the plan is imported for'}
+    - {name: status, required: true, default: '"undefined"', enum: PlanImportStatus, length: 32, description: 'Status of the import: draft, recognized, applied, saved or discarded'}
     - {name: sourceFileId, length: 36, description: 'Id of the uploaded image of the plan'}
     - {name: rectifiedFileId, length: 36, description: 'Id of the rectified image of the plan'}
     - {name: corners, type: json, description: 'Corners of the plan marked on the image'}
@@ -5753,7 +5843,7 @@ domain:
     - {name: draft, type: json, description: 'Draft of the plan being edited'}
     - {name: solved, type: json, description: 'The plan once solved'}
     - {name: reopenedFrom, length: 36, description: 'Id of the import this one reopens'}
-    - {name: name, type: text, description: 'Name of the import'}
+    - {name: name, length: 255, description: 'Name of the import'}
     - {name: appliedAt, type: dateTime, description: 'When the import was applied to the floor plan'}
     - {name: versionNumber, type: integer, description: 'Number of the floor plan version the import produced'}
     relations:
@@ -5792,7 +5882,7 @@ domain:
     extends: [Audited, Located]
     primaryKey: [locationId, provider, collection, recordId]
     properties:
-    - {name: provider, type: text, required: true, description: 'Code of the integration the record comes from'}
+    - {name: provider, required: true, length: 64, description: 'Code of the integration the record comes from'}
     - {name: collection, length: 128, required: true, description: 'Collection of the provider the record belongs to'}
     - {name: recordId, length: 255, required: true, description: 'Id of the record at the provider'}
     - {name: data, type: json, description: 'Data of the record'}
@@ -5811,7 +5901,7 @@ domain:
     description: 'A category that groups the scheduled tasks of a location'
     extends: [Audited, Located, LocatedCatalog]
     properties:
-    - {name: icon, type: text, description: 'Icon shown for the category'}
+    - {name: icon, length: 64, description: 'Icon shown for the category'}
     - {name: order, type: integer, description: 'Order of the category in lists'}
     relations:
     - {name: location, target: scheduledTaskCategories, description: 'The location the category belongs to'}
@@ -5830,7 +5920,7 @@ domain:
     extends: Located
     primaryKey: [locationId, scheduledTaskCode, event]
     properties:
-    - {name: scheduledTaskCode, type: text, required: true, description: 'Code of the scheduled task'}
+    - {name: scheduledTaskCode, required: true, length: 64, description: 'Code of the scheduled task'}
     - {name: event, length: 16, required: true, enum: ScheduledTaskTrigger, description: 'Event that triggers the task: onStart or onShutdown'}
     relations:
     - name: scheduledTask
@@ -5843,18 +5933,18 @@ domain:
     description: 'A task of a location that runs on a schedule or on events, calling a URL'
     extends: [Audited, Located, LocatedCatalog]
     properties:
-    - {name: category, type: text, description: 'Code of the category of the task'}
+    - {name: category, length: 64, description: 'Code of the category of the task'}
     - {name: description, type: text, description: 'Description of the task'}
-    - {name: icon, type: text, description: 'Icon shown for the task'}
-    - {name: interval, type: text, description: 'Interval or schedule expression the task runs on'}
-    - {name: method, type: text, description: 'HTTP method of the call the task makes'}
-    - {name: url, type: text, description: 'URL the task calls'}
+    - {name: icon, length: 64, description: 'Icon shown for the task'}
+    - {name: interval, length: 64, description: 'Interval or schedule expression the task runs on'}
+    - {name: method, length: 32, description: 'HTTP method of the call the task makes'}
+    - {name: url, length: 2048, description: 'URL the task calls'}
     - {name: data, type: json, description: 'Data sent in the call'}
     - {name: schedule, type: boolean, description: 'Whether the task runs on its schedule'}
-    - {name: misfire, type: text, required: true, default: '"undefined"', enum: MisfirePolicy, description: 'What to do with missed runs: skip or runOnce'}
+    - {name: misfire, required: true, default: '"undefined"', enum: MisfirePolicy, length: 32, description: 'What to do with missed runs: skip or runOnce'}
     - {name: enabled, type: boolean, description: 'Whether the task is enabled'}
     - {name: lastExecution, type: dateTime, description: 'When the task last ran'}
-    - {name: lastResult, type: text, description: 'Result of the last run'}
+    - {name: lastResult, length: 32, description: 'Result of the last run'}
     relations:
     - name: events
       description: 'The events that trigger the task'
@@ -5880,8 +5970,8 @@ domain:
     extends: [Audited, Located]
     primaryKey: [locationId, code]
     properties:
-    - {name: code, type: text, required: true, description: 'Code of the setting'}
-    - {name: label, type: text, description: 'Label of the setting'}
+    - {name: code, required: true, length: 64, description: 'Code of the setting'}
+    - {name: label, length: 255, description: 'Label of the setting'}
     - {name: enabled, type: boolean, required: true, description: 'Whether the setting is enabled'}
     - {name: editable, type: boolean, required: true, description: 'Whether the setting can be edited'}
     relations:
@@ -5911,12 +6001,12 @@ domain:
     uniqueKey: [locationId, fileId]
     properties:
     - {name: id, length: 36, required: true, description: 'Id of the link'}
-    - {name: subjectId, type: text, description: 'Code of the subject'}
+    - {name: subjectId, length: 64, description: 'Code of the subject'}
     - {name: fileId, length: 36, required: true, description: 'Id of the file'}
-    - {name: role, type: text, description: 'Role of the file for the subject'}
+    - {name: role, length: 32, description: 'Role of the file for the subject'}
     - {name: sampleId, length: 36, description: 'Id of the biometric sample taken from the file'}
     - {name: toDelete, type: boolean, description: 'Whether the file is marked to be deleted'}
-    - {name: deletedBy, type: text, description: 'Who deleted the file'}
+    - {name: deletedBy, length: 128, description: 'Who deleted the file'}
     - {name: deletedDate, type: dateTime, description: 'When the file was deleted'}
     relations:
     - name: file
@@ -5951,13 +6041,13 @@ domain:
     description: 'A person known at a location: a user, a resident, a visitor or another type of subject'
     extends: [Audited, Located, LocatedCatalog]
     properties:
-    - {name: subjectTypeId, type: text, description: 'Code of the type of subject'}
-    - {name: name, required: true, description: 'Name of the subject'}
+    - {name: subjectTypeId, length: 64, description: 'Code of the type of subject'}
+    - {name: name, required: true, length: 255, description: 'Name of the subject'}
     - {name: enabled, type: boolean, required: true, description: 'Whether the subject is enabled'}
-    - {name: roleId, type: text, description: 'Id of the role of the subject'}
-    - {name: username, type: text, writeValue: 'if(isNull(username)){null}else{encrypt(username,$DATA_SECRET_KEY)}', readValue: 'if(isNull(username)){null}else{decrypt(username,$DATA_SECRET_KEY)}', description: 'Username of the subject (encrypted)'}
-    - {name: email, type: text, writeValue: 'if(isNull(email)){null}else{encrypt(email,$DATA_SECRET_KEY)}', readValue: 'if(isNull(email)){null}else{decrypt(email,$DATA_SECRET_KEY)}', description: 'Email of the subject (encrypted)'}
-    - {name: identityId, type: text, description: 'Id of the identity of the subject in the cloud'}
+    - {name: roleId, length: 64, description: 'Id of the role of the subject'}
+    - {name: username, writeValue: 'if(isNull(username)){null}else{encrypt(username,$DATA_SECRET_KEY)}', readValue: 'if(isNull(username)){null}else{decrypt(username,$DATA_SECRET_KEY)}', length: 512, description: 'Username of the subject (encrypted)'}
+    - {name: email, writeValue: 'if(isNull(email)){null}else{encrypt(email,$DATA_SECRET_KEY)}', readValue: 'if(isNull(email)){null}else{decrypt(email,$DATA_SECRET_KEY)}', length: 512, description: 'Email of the subject (encrypted)'}
+    - {name: identityId, length: 36, description: 'Id of the identity of the subject in the cloud'}
     - {name: remoteTwoFactor, type: boolean, description: 'Whether the subject uses remote two-factor authentication'}
     - {name: attributes, type: text, writeValue: 'if(isNull(attributes)){null}else{encrypt(stringify(attributes),$DATA_SECRET_KEY)}', readValue: 'if(isNull(attributes)){null}else{parse(decrypt(attributes,$DATA_SECRET_KEY))}', description: 'Additional attributes of the subject (encrypted)'}
     - {name: observations, type: text, writeValue: 'if(isNull(observations)){null}else{encrypt(observations,$DATA_SECRET_KEY)}', readValue: 'if(isNull(observations)){null}else{decrypt(observations,$DATA_SECRET_KEY)}', description: 'Observations about the subject (encrypted)'}
@@ -6037,15 +6127,22 @@ domain:
       entity: SubjectFiles
       to: [locationId, subjectId]
       target: subject
+    - {name: identity, from: identityId, entity: Identities, to: id, weak: true, target: subjects, description: 'The identity of the subject in the cloud'}
     indexes:
     - name: idx_subjects_email
       fields: [locationId, email]
+      unique: true
     - name: idx_subjects_name_normalized
       fields: [nameNormalized]
     - name: idx_subjects_photo_sample_id
       fields: [photoSampleId]
     - name: idx_subjects_username
       fields: [locationId, username]
+      unique: true
+    - name: idx_identity_id
+      fields: [identityId]
+    - name: idx_subject_type_id
+      fields: [subjectTypeId]
     constraints:
     - message: 'email is not a valid address'
       condition: 'isNull(email) || decrypt(email,$DATA_SECRET_KEY) == "" || test(decrypt(email,$DATA_SECRET_KEY),"^[^@\s]+@[^@\s]+\.[^@\s]+$")'
@@ -6164,7 +6261,7 @@ domain:
     extends: [Audited, Located]
     primaryKey: [locationId]
     properties:
-    - {name: ssId, type: text, writeValue: 'if(isNull(ssId)){null}else{encrypt(ssId,$DATA_SECRET_KEY)}', readValue: 'if(isNull(ssId)){null}else{decrypt(ssId,$DATA_SECRET_KEY)}', description: 'SSID of the Wi-Fi network (encrypted)'}
+    - {name: ssId, writeValue: 'if(isNull(ssId)){null}else{encrypt(ssId,$DATA_SECRET_KEY)}', readValue: 'if(isNull(ssId)){null}else{decrypt(ssId,$DATA_SECRET_KEY)}', length: 128, description: 'SSID of the Wi-Fi network (encrypted)'}
     - {name: passwordSealed, type: text, writeValue: 'if(isNull(passwordSealed)){null}else{encrypt(passwordSealed,$DATA_SECRET_KEY)}', readValue: 'if(isNull(passwordSealed)){null}else{decrypt(passwordSealed,$DATA_SECRET_KEY)}', description: 'Sealed password of the Wi-Fi network (encrypted)'}
     relations:
     - {name: location, target: wifiCredentials, description: 'The location the credentials belong to'}
@@ -6173,9 +6270,9 @@ domain:
     extends: Located
     primaryKey: [locationId, zoneId, position]
     properties:
-    - {name: zoneId, type: text, required: true, description: 'Code of the zone'}
+    - {name: zoneId, required: true, length: 64, description: 'Code of the zone'}
     - {name: position, type: integer, required: true, description: 'Order of the vertex in the outline'}
-    - {name: areaId, type: text, required: true, description: 'Code of the area the zone is in'}
+    - {name: areaId, required: true, length: 64, description: 'Code of the area the zone is in'}
     - {name: x, type: decimal, required: true, description: 'X coordinate of the vertex'}
     - {name: y, type: decimal, required: true, description: 'Y coordinate of the vertex'}
     - {name: z, type: decimal, required: true, description: 'Z coordinate of the vertex'}
@@ -6192,15 +6289,18 @@ domain:
       entity: Zones
       to: [locationId, code]
     - {name: location, target: zoneVertices, description: 'The location the vertex belongs to'}
+    indexes:
+    - name: idx_area_id
+      fields: [areaId]
   - name: Zones
     description: 'A zone of an area of a location, outlined by its vertices'
     extends: [Audited, Located, LocatedCatalog]
     properties:
-    - {name: zoneTypeId, type: text, description: 'Code of the type of zone'}
-    - {name: areaId, type: text, description: 'Code of the area the zone is in'}
-    - {name: name, required: true, description: 'Name of the zone'}
-    - {name: fullName, type: text, description: 'Full name of the zone'}
-    - {name: logicalName, type: text, description: 'Logical name of the zone'}
+    - {name: zoneTypeId, length: 64, description: 'Code of the type of zone'}
+    - {name: areaId, length: 64, description: 'Code of the area the zone is in'}
+    - {name: name, required: true, length: 255, description: 'Name of the zone'}
+    - {name: fullName, length: 255, description: 'Full name of the zone'}
+    - {name: logicalName, length: 255, description: 'Logical name of the zone'}
     - {name: description, type: text, description: 'Description of the zone'}
     - {name: order, type: integer, description: 'Order of the zone in lists'}
     - {name: enabled, type: boolean, required: true, description: 'Whether the zone is enabled'}
@@ -6221,9 +6321,14 @@ domain:
       entity: Devices
       to: [locationId, zoneId]
       target: zone
+    - {name: area, from: [locationId, areaId], entity: Areas, to: [locationId, code], target: zones, description: 'The area the zone is in'}
     indexes:
     - name: idx_zones_name_normalized
       fields: [nameNormalized]
+    - name: idx_area_id
+      fields: [areaId]
+    - name: idx_zone_type_id
+      fields: [zoneTypeId]
   - name: Quotes
     description: 'A quote a company sends to a customer, a document in FerretDB'
     extends: [Audited, Snapshot]
@@ -6249,20 +6354,24 @@ domain:
     - {name: rejectReason, type: text, description: 'Why the quote was rejected'}
     - {name: cancelledAt, type: dateTime, description: 'When the quote was cancelled'}
     - {name: lastEventAt, type: dateTime, description: 'When the last event of the quote happened'}
-    - {name: currency, type: json, description: 'Currency of the quote'}
-    - {name: language, type: json, description: 'Language of the quote'}
+    - {name: currencyCode, length: 3, description: 'Code of the currency of the quote'}
+    - {name: languageCode, length: 8, description: 'Code of the language of the quote'}
     - {name: areas, type: json, description: 'The areas of the quote with their items'}
     - {name: discountPercent, type: decimal, description: 'Discount over the quote, between 0 and 100'}
     - {name: extras, type: json, description: 'Extra items of the quote'}
     - {name: taxes, type: json, description: 'Taxes of the quote'}
     - {name: totals, type: json, description: 'Totals of the quote'}
     - {name: events, type: json, description: 'History of events of the quote'}
+    - {name: legacyId, length: 64, description: 'Id of the quote in the system it was migrated from'}
     uniqueKey: [companyId, number, version]
     relations:
     - {name: company, from: companyId, entity: Companies, to: id, weak: true, target: quotes, description: 'The company that issues the quote'}
     - {name: customer, from: customerId, entity: Customers, to: id, weak: true, target: quotes, description: 'The customer the quote is for'}
     - {name: location, from: locationId, entity: Locations, to: id, weak: true, target: quotes, description: 'The location the quote is for'}
     - {name: installations, type: manyToOne, from: id, entity: Installations, to: quoteId, target: quote, weak: true, description: 'The installations made from the quote'}
+    - {name: installationReports, type: manyToOne, from: id, entity: InstallationReports, to: quoteId, target: quote, weak: true, description: 'The installation reports of the quote'}
+    - {name: currency, from: currencyCode, entity: Currencies, to: code, weak: true, target: quotes, description: 'The currency of the quote'}
+    - {name: language, from: languageCode, entity: Languages, to: code, weak: true, target: quotes, description: 'The language of the quote'}
     constraints:
     - message: 'discountPercent is between 0 and 100'
       condition: 'isNull(discountPercent) || (discountPercent >= 0 && discountPercent <= 100)'
@@ -6272,7 +6381,7 @@ domain:
       condition: 'isNull(version) || version >= 1'
   - name: InstallationReports
     description: 'The report of an installation, a document in FerretDB'
-    extends: [Located, Schedule, Snapshot]
+    extends: [Audited, Located, Schedule, Snapshot]
     primaryKey: [id]
     properties:
     - {name: id, length: 36, required: true, description: 'Id of the report'}
@@ -6286,7 +6395,7 @@ domain:
     - {name: locationId, required: false, description: 'Id of the location of the installation'}
     - {name: quoteId, length: 36, description: 'Id of the quote of the installation'}
     - {name: contact, type: text, writeValue: 'if(isNull(contact)){null}else{encrypt(stringify(contact),$DATA_SECRET_KEY)}', readValue: 'if(isNull(contact)){null}else{parse(decrypt(contact,$DATA_SECRET_KEY))}', description: 'Contact on site (encrypted)'}
-    - {name: language, type: json, description: 'Language of the report'}
+    - {name: languageCode, length: 8, description: 'Code of the language of the report'}
     - {name: technician, type: text, writeValue: 'if(isNull(technician)){null}else{encrypt(stringify(technician),$DATA_SECRET_KEY)}', readValue: 'if(isNull(technician)){null}else{parse(decrypt(technician,$DATA_SECRET_KEY))}', description: 'Technician who made the installation (encrypted)'}
     - {name: works, type: json, description: 'The works done in the installation'}
     - {name: arrivedAt, type: dateTime, description: 'When the technician arrived'}
@@ -6307,8 +6416,10 @@ domain:
     - {name: company, from: companyId, entity: Companies, to: id, weak: true, target: installationReports, description: 'The company that made the installation'}
     - {name: customer, from: customerId, entity: Customers, to: id, weak: true, target: installationReports, description: 'The customer of the installation'}
     - {name: location, target: installationReports, description: 'The location of the installation'}
-    - {name: installation, from: installationId, entity: Installations, to: id, weak: true, description: 'The installation reported'}
+    - {name: installation, from: installationId, entity: Installations, to: id, weak: true, target: report, description: 'The installation reported'}
     - {name: installations, type: manyToOne, from: id, entity: Installations, to: reportId, target: report, weak: true, description: 'The installations that point to this report'}
+    - {name: quote, from: quoteId, entity: Quotes, to: id, weak: true, target: installationReports, description: 'The quote of the installation'}
+    - {name: language, from: languageCode, entity: Languages, to: code, weak: true, target: installationReports, description: 'The language of the report'}
     constraints:
     - message: 'finishedAt is not before startedAt'
       condition: 'isNull(startedAt) || isNull(finishedAt) || startedAt <= finishedAt'
@@ -6316,7 +6427,7 @@ domain:
       condition: 'isNull(hoursWorked) || hoursWorked >= 0'
   - name: Processes
     description: 'A run of a process of a location over an entity, a document in FerretDB'
-    extends: [Located, Period]
+    extends: [Audited, Located, Period]
     primaryKey: [id]
     properties:
     - {name: id, length: 36, required: true, description: 'Id of the process run'}
@@ -6338,6 +6449,11 @@ domain:
     - {name: search, type: text, description: 'Text for searching the process'}
     relations:
     - {name: location, target: processes, description: 'The location of the process'}
+    - {name: case, from: caseId, entity: Cases, to: code, weak: true, target: processes, description: 'The case the process belongs to'}
+    - {name: parent, from: parentId, entity: Processes, to: id, weak: true, target: children, description: 'The process that started this one'}
+    - {name: root, from: rootId, entity: Processes, to: id, weak: true, target: descendants, description: 'The first process of the chain'}
+    - {name: children, type: manyToOne, from: id, entity: Processes, to: parentId, target: parent, weak: true, description: 'The processes this one started'}
+    - {name: descendants, type: manyToOne, from: id, entity: Processes, to: rootId, target: root, weak: true, description: 'The processes of the chain this one is the first of'}
 application:
   projects:
   - name: base
@@ -6862,6 +6978,15 @@ infrastructure:
       - {name: updatedAt, mapping: updated_at, dbType: timestamptz(3)}
       - {name: updatedBy, mapping: updated_by}
     - name: Named
+      abstract: true
+      properties:
+      - {name: nameNormalized, mapping: name_normalized}
+    # the abstracts that extend Named: the mapping of an entity follows its chain of abstracts
+    - name: Catalog
+      abstract: true
+      properties:
+      - {name: nameNormalized, mapping: name_normalized}
+    - name: LocatedCatalog
       abstract: true
       properties:
       - {name: nameNormalized, mapping: name_normalized}
@@ -8299,7 +8424,7 @@ infrastructure:
       properties:
       - {name: subjectTypeId, mapping: subject_type_id}
       - {name: roleId, mapping: role_id}
-      - {name: identityId, mapping: identity_id}
+      - {name: identityId, mapping: identity_id, dbType: uuid}
       - {name: remoteTwoFactor, mapping: remote_two_factor}
       - {name: attributes, mapping: attributes}
       - {name: lastSeenAt, mapping: last_seen_at, dbType: timestamptz(3)}
