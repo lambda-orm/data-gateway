@@ -8,10 +8,11 @@
 #                                         Docker (lab-ilusor.yml)
 #   scripts/ci-local.sh clients [<image>] the conformance suite (packages/conformance) on its five transports, with the
 #                                         reference runner and the clients (Node, Go, Rust, C#, Java, Python), against the
-#                                         gateway from source, or against <image> (e.g. flaviorita/data-gateway-node:8.3.0).
+#                                         gateway in Rust from source (packages/data-gateway), or against <image> (e.g.
+#                                         flaviorita/data-gateway:9.15.0); the tables with the CLI of λORM in Rust.
 #                                         C# and Java run in Docker when dotnet or mvn is not installed
 #   scripts/ci-local.sh oidc              the tokens of a real Keycloak (packages/conformance/oidc) on the five
-#                                         transports of the gateway from source: roles, the view by a claim, a
+#                                         transports of the gateway in Rust from source: roles, the view by a claim, a
 #                                         token refused, the rotation of the key of the realm (docs/OIDC_LOGIN.md)
 set -euo pipefail
 
@@ -67,6 +68,22 @@ lab () {
 	ok 'ilusor-cloud lab passed'
 }
 
+# The gateway in Rust (packages/data-gateway) built from source and started on the ports of the suite with a configuration
+# of it, then the tables and the data of northwind (conformance.sh data); its log in GATEWAY_LOG
+gateway_from_source () {
+	local suite="$ROOT/packages/conformance" svc
+	(cd "$ROOT/packages/data-gateway" && cargo build -q --locked)
+	GATEWAY_LOG=$(mktemp)
+	# in a process group of its own (setsid), so that the exit stops it
+	setsid env DATA_GATEWAY_CONFIG_PATH="$1" CONFORMANCE_WORKSPACE="$suite/workspace" \
+		NORTHWIND_DB='{"host":"127.0.0.1","port":19432,"user":"northwind","password":"northwind","database":"northwind"}' \
+		CONFORMANCE_HTTP_PORT=19080 CONFORMANCE_MCP_HTTP_PORT=19081 CONFORMANCE_MCP_WS_PORT=19082 CONFORMANCE_WS_PORT=19083 \
+		"$ROOT/packages/data-gateway/target/debug/data-gateway" > "$GATEWAY_LOG" 2>&1 &
+	svc=$!
+	on_exit "kill -- -$svc"
+	"$suite/conformance.sh" data || { cat "$GATEWAY_LOG"; fail 'the gateway from source did not start'; }
+}
+
 clients () {
 	local suite log svc
 	suite="$ROOT/packages/conformance"
@@ -76,26 +93,10 @@ clients () {
 		DATA_GATEWAY_IMAGE=$1 "$suite/conformance.sh" up image
 		DATA_GATEWAY_IMAGE=$1 "$suite/conformance.sh" data
 	else
-		step 'Conformance suite: the gateway from source'
+		step 'Conformance suite: the gateway in Rust from source (packages/data-gateway)'
 		pnpm --dir "$ROOT" build
 		"$suite/conformance.sh" up db
-		log=$(mktemp)
-		# the gateway on Node (archived) has no interactive transactions: its configuration is the suite's without
-		# the section transactions and the action transaction, which it refuses
-		sed -e 's/, transaction \]/ ]/' -e '/^# the interactive transactions/,/^mcp:/{/^mcp:/!d;}' \
-			"$suite/data-gateway.config.yaml" > "$suite/data-gateway.node.config.yaml"
-		on_exit "rm -f '$suite/data-gateway.node.config.yaml'"
-		# in a process group of its own (setsid), so that the exit stops npx, tsx and node together
-		setsid bash -c "cd '$ROOT/packages/data-gateway-node' && exec env DATA_GATEWAY_CONFIG_PATH='$suite/data-gateway.node.config.yaml' \
-			CONFORMANCE_WORKSPACE='$suite/workspace' \
-			NORTHWIND_DB='{\"host\":\"127.0.0.1\",\"port\":19432,\"user\":\"northwind\",\"password\":\"northwind\",\"database\":\"northwind\"}' \
-			CONFORMANCE_HTTP_PORT=19080 CONFORMANCE_MCP_HTTP_PORT=19081 CONFORMANCE_MCP_WS_PORT=19082 CONFORMANCE_WS_PORT=19083 \
-			npx tsx src/lib/index.ts" > "$log" 2>&1 &
-		svc=$!
-		on_exit "kill -- -$svc"
-		"$suite/conformance.sh" data || { cat "$log"; fail 'the gateway from source did not start'; }
-		# nor what only the gateway in Rust does: the cases that require it are left out
-		export CONFORMANCE_SKIP=transactions,every-transport,error-category,insert-row
+		gateway_from_source "$suite/data-gateway.config.yaml"
 	fi
 	step 'Conformance suite: the reference runner (runner/index.mjs)'
 	node "$suite/runner/index.mjs"
@@ -127,20 +128,12 @@ oidc () {
 	(cd "$suite/oidc" && docker compose down -v > /dev/null 2>&1 || true; docker compose up -d)
 	for _ in $(seq 1 120); do curl -sf http://127.0.0.1:19480/realms/data-gateway/.well-known/openid-configuration > /dev/null && break; sleep 2; done
 	curl -sf http://127.0.0.1:19480/realms/data-gateway/.well-known/openid-configuration > /dev/null || fail 'Keycloak did not start'
-	step 'OIDC: the gateway from source, which knows only the issuer'
+	step 'OIDC: the gateway in Rust from source, which knows only the issuer'
 	pnpm --dir "$ROOT" build
 	"$suite/conformance.sh" up db
-	log=$(mktemp)
-	setsid bash -c "cd '$ROOT/packages/data-gateway-node' && exec env DATA_GATEWAY_CONFIG_PATH='$suite/oidc/data-gateway.config.yaml' \
-		CONFORMANCE_WORKSPACE='$suite/workspace' \
-		NORTHWIND_DB='{\"host\":\"127.0.0.1\",\"port\":19432,\"user\":\"northwind\",\"password\":\"northwind\",\"database\":\"northwind\"}' \
-		CONFORMANCE_HTTP_PORT=19080 CONFORMANCE_MCP_HTTP_PORT=19081 CONFORMANCE_MCP_WS_PORT=19082 CONFORMANCE_WS_PORT=19083 \
-		npx tsx src/lib/index.ts" > "$log" 2>&1 &
-	svc=$!
-	on_exit "kill -- -$svc"
-	"$suite/conformance.sh" data || { cat "$log"; fail 'the gateway from source did not start'; }
+	gateway_from_source "$suite/oidc/data-gateway.config.yaml"
 	step 'OIDC: the runner (runner/oidc.mjs)'
-	node "$suite/runner/oidc.mjs" || { tail -40 "$log"; fail 'oidc failed'; }
+	node "$suite/runner/oidc.mjs" || { tail -40 "$GATEWAY_LOG"; fail 'oidc failed'; }
 	ok 'oidc passed'
 }
 

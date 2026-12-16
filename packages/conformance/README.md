@@ -14,15 +14,15 @@ conformance/run.ts`), Go (`packages/client-go`, `go run ./conformance`), Rust (`
 ## Run it
 
 ```sh
-scripts/ci-local.sh clients                                      # against the gateway from source
-scripts/ci-local.sh clients flaviorita/data-gateway-node:8.3.0   # against an image
+scripts/ci-local.sh clients                                  # against the gateway in Rust from source
+scripts/ci-local.sh clients flaviorita/data-gateway:9.15.0   # against an image
 ```
 
 or by hand, from this folder:
 
 ```sh
 ./conformance.sh up image     # Postgres and the gateway of DATA_GATEWAY_IMAGE (fresh)
-./conformance.sh data         # the tables of northwind and its data
+./conformance.sh data         # the tables of northwind (the CLI of λORM in Rust) and its data
 node runner/index.mjs         # every case on every transport (--transport http,ws  --case <text>)
 ./conformance.sh down
 ```
@@ -72,7 +72,7 @@ credential:
   `every-transport`: whoami over WebSocket and MCP, the typings, the named queries and the transactions over MCP;
   `error-category`: the category, the entity and the action of an error of the database; `insert-row`: an insert
   answers the row it wrote, with the key the database gave it); a run with
-  `CONFORMANCE_SKIP=<feature>,…` leaves those cases out (the gateway on Node, which has none of them, runs with
+  `CONFORMANCE_SKIP=<feature>,…` leaves those cases out (the gateway on Node, archived, has none of them:
   `CONFORMANCE_SKIP=transactions,every-transport,error-category,insert-row`). Every runner does the same.
 - In `args` and in the expectations, `"$0"`, `"$1"`… is the result of that step (`"$0.id"` a field of it), and `$transport` (also inside a
   text) is the name of the transport, for values that must not collide between transports.
