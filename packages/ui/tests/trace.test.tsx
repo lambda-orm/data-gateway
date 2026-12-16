@@ -78,6 +78,21 @@ describe('the trace through the gateway', () => {
 		expect(wb.getState().traceSpans).toBeUndefined()
 	})
 
+	test('the check and the option trace are one: checked it is in the options, written in them it checks', () => {
+		const wb = new WorkbenchController(new FakeApi() as any, undefined, { schema: 's', whoami: WHO_READS, query: 'Products', options: '{"stage":"default"}' })
+		expect(wb.getState().trace).toBe(false)
+		wb.setTrace(true)
+		expect(JSON.parse(wb.getState().options)).toEqual({ stage: 'default', trace: true })
+		wb.update({ options: '{"stage":"default"}' })
+		expect(wb.getState().trace).toBe(false)
+		wb.update({ options: '{"trace":true}' })
+		expect(wb.getState().trace).toBe(true)
+		wb.setTrace(false)
+		expect(wb.getState().options).toBe('{}')
+		// one kept with trace (a saved query, the history) starts checked
+		expect(new WorkbenchController(new FakeApi() as any, undefined, { options: '{"trace":true}' }).getState().trace).toBe(true)
+	})
+
 	test('with the check, run streams its trace live, beside its rows', async () => {
 		const api = new FakeApi() as any
 		let asked: unknown

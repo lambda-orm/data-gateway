@@ -4,6 +4,16 @@ All notable changes to this project will be documented in this file.
 
 ## Versions
 
+### 9.16.0 (2026-12-16)
+
+- **The connections and the transaction of an execution** (λORM 0.1.12): `options.maxConnections` and
+  `options.maxConnectionsPerSource`, the connections it takes at once (of all its sources, of each one: the first of
+  each source always; more, to read the includes in parallel, only if they fit); `options.transactional`, `true` in a
+  transaction (a read too), `false` without one (each sentence commits on its own, a script too); without it, as
+  before.
+- **A script takes its `timeout`, `maxIterations` and `rollback`** from its options (`POST /script`): the first two
+  never more than `scripts.timeoutMs` / `scripts.maxIterations`; before, the gateway always used its limits.
+
 ### 9.15.0 (2026-12-16)
 
 - **The trace of an execution** (`options.trace`, docs/TRACE.md, λORM 0.1.11): `execute` also gives what λORM did for
