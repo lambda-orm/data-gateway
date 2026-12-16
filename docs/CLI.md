@@ -2,7 +2,8 @@
 
 > 2026-12-10. Diseño. Lo que falta hacer y en qué orden: [`pending/CLI_PLAN.md`](pending/CLI_PLAN.md).
 
-`@lambdaorm/cli` (`lambdaorm`, en `core/packages/cli`) se depreca. Su lugar lo toma **`dgw`** (`packages/cli`, Go):
+`@lambdaorm/cli` (`lambdaorm`, en `core/packages/cli`) está deprecado, como `@lambdaorm/lib` (`npm deprecate`,
+2026-12-10; lambda-orm/core queda congelado). Su lugar lo toma **`dgw`** (`packages/cli`, Go):
 todo lo que se hacía con `lambdaorm` se hace con `dgw`, **contra una Data Gateway desplegada**. `dgw` no abre una base
 ni lee un workspace local: le pide a la gateway, y la gateway lo hace con su λORM, sus conexiones y sus permisos.
 

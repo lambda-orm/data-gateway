@@ -46,9 +46,10 @@ the IDE with `/health` and its page), pushes `<version>` and `latest`
 `ide-v<version>`. A version already on Docker Hub is skipped; *Run workflow* with
 `force` publishes it again.
 
-The Node gateway image installs the latest `@lambdaorm/cli` from npm, and the gateway depends on `@lambdaorm/base` and
-`@lambdaorm/lib` from npm: when it needs a change of λORM, that change is released from
-[lambda-orm/core](https://github.com/lambda-orm/core) first and its version bumped here.
+The Rust gateway is built on λORM in Rust, its crates from crates.io ([lambda-orm/lambdaorm-rust](https://github.com/lambda-orm/lambdaorm-rust)):
+a change of λORM it needs is released there first and its version bumped here. The Node gateway (archived) stays on the last versions of
+`@lambdaorm/lib` and `@lambdaorm/cli` on npm: [lambda-orm/core](https://github.com/lambda-orm/core) is frozen since
+2026-12-10, its packages deprecated.
 
 ## The desktop IDE
 
