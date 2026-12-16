@@ -10,8 +10,12 @@ the Node gateway does and this one doesn't yet, by priority.
 - ~~CI~~: done. `ci.yml` has a job with cargo (fmt, clippy, test; no `package.json`: the package is not in the pnpm
   workspace).
 - ~~The conformance suite before pushing the image~~: done (2026-12-14). `data-gateway-image.yml` runs
-  `scripts/ci-local.sh clients <image>` (the tables with `CONFORMANCE_CLI_IMAGE=flaviorita/data-gateway-node:8.3.0`):
-  the reference runner (341 on the five transports), the subscriptions and every client.
+  `scripts/ci-local.sh clients <image>`: the reference runner (344 on the five transports), the subscriptions and every
+  client.
+- ~~The conformance suite and OIDC in `ci.yml` on this gateway~~: done (2026-12-16, #259). `ci-local.sh clients` and
+  `oidc` build and start `packages/data-gateway` from source with the whole configuration (no case skipped); the
+  tables of northwind with the CLI of λORM in Rust (`lambdaorm-cli` of the gateway's version, in
+  `packages/conformance/.cli`), not with the image on Node.
 
 ## Transports
 
@@ -22,12 +26,16 @@ the Node gateway does and this one doesn't yet, by priority.
   `traceresponse` of each HTTP answer and `trace=<id>` in the log lines of the request; its spans are not exported yet.
 - ~~`traceparent` in the clients other than Java~~: done (Node `connect({ traceparent })`, Go `WithTraceparent`,
   Rust `Options::traceparent`, C# `GatewayOptions.Traceparent`); the `admin` package of Go has its own client, without it.
-- `X-Forwarded-For` with `trustedProxies`; `rateLimit`; `server.maxConcurrent` and `server.maxStreams`; compression.
+- `X-Forwarded-For` with `trustedProxies`; `rateLimit`; `server.maxStreams`; compression. `server.maxConcurrent` is read
+  (`domain/config.rs`) but nothing limits the requests by it.
+- ~~`options.trace`~~: done (9.15.0, λORM 0.1.11): `{ result, trace }`, `{"@trace"}` lines in streaming, `query.trace`
+  over WebSocket (docs/TRACE.md).
 
 ## Authentication and authorization
 
-- `jwt`: not yet run against the Keycloak of the conformance suite (`packages/conformance/oidc`); keys with `expiresAt`
-  checked as Node does.
+- ~~`jwt` against the Keycloak of the conformance suite~~: done (`ci-local.sh oidc` runs on this gateway, 2026-12-16).
+  Keys with `expiresAt`: not checked yet.
+- `audit.enabled` is read (`domain/config.rs`) but no audit line of the writes is written.
 - `persist`: moving the state of the gateway to another database or mapping from the administration.
 
 ## Administration (`/admin`, 501 today)
@@ -38,17 +46,19 @@ the Node gateway does and this one doesn't yet, by priority.
   audit beyond `orm_state/jobs/` and the log; the jobs are in memory (a restart forgets them, its records stay).
 - `pull` writes the schema as λORM serializes it: what equals a default goes away (`type: string`, the default
   `length`), also from lines the user wrote; the merge only keeps comments and style.
-- `files.zip`, `stages/{stage}/routing`; `build` only for `node` (no `rust`), and the model is not rebuilt by
-  itself when a new version of the schema starts (Node's `refreshModel`).
+- `files.zip`, `stages/{stage}/routing`; the model is not rebuilt by itself when a new version of the schema starts
+  (Node's `refreshModel`). ~~`build` only for `node`~~: `POST …/build` takes node, go, csharp, java, kotlin, rust and
+  python (lambdaorm-base's `ClientLanguage`).
 - Writing files of `data/` and `src/`.
 
 ## Runtime
 
 - `state`: the sessions, the state of the IDE and the users and roles of the administration are in it (`Sessions`,
   `SessionConnections`, `UiStates`, `AccessItems`, `ConfigChanges`, `StateVersions`); the approvals are still in
-  memory, and `state.mapping` is not read. `cluster` /
+  memory; `state.mapping` is not read (a warning at start) and `state.required` is not read at all. `cluster` /
   valkey: not done (the replicas share the sessions through the database of the state).
 - `queue` (`execute-queued`), `outbox`, `approvals`, `cache`: 501 or ignored with a warning. ~~`files`~~: done
   (2026-12-14), URLs signed for S3 (SigV4) and Azure Blob (SAS).
-- Watching the workspaces (reload when `lambdaORM.yaml` changes on disk): only a write through `/admin` reloads.
+- Watching the workspaces (`orm.watch`, reload when `lambdaORM.yaml` changes on disk): not read; only a write through
+  `/admin` reloads.
 - The variables of each schema in its own environment (one process: they share it).
