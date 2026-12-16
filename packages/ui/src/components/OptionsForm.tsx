@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { QueryApiPort } from '../application/ports'
 import { CodeEditor } from './CodeEditor'
-import { OptionsFields, optionsFieldsOf, optionsTextOf, validCount } from '../domain/queryOptions'
+import { CountKey, FlagKey, OptionsFields, optionsFieldsOf, optionsTextOf, validNumber } from '../domain/queryOptions'
 import { optionsMessagesOf } from '../domain/optionsI18n'
 import { format } from '../domain/i18n'
 
@@ -12,7 +12,7 @@ export interface OptionsFormProps {
 	/** the stages of the schema are its choices */
 	api: QueryApiPort
 	schema?: string
-	/** a script has two more options (timeout, maxIterations) */
+	/** a script has its own options (timeout, maxIterations, rollback), a query trace and those of a read */
 	mode: 'query' | 'script'
 	theme: 'light' | 'dark'
 	locale?: string
@@ -28,16 +28,24 @@ export const optionsSummary = (text: string, locale?: string): { text: string, i
 	const read = optionsFieldsOf(text)
 	if (read.error) return { text: m.invalidShort, invalid: true }
 	const f = read.fields
+	const yesNo = (flag: string) => flag === 'true' ? m.yes : m.no
 	const parts = [
 		f.stage && `${m.stage}: ${f.stage}`,
 		f.view && `${m.view}: ${f.view}`,
+		f.maxRows && `${m.maxRows}: ${f.maxRows}`,
+		f.includeNull && `${m.includeNull}: ${yesNo(f.includeNull)}`,
+		f.includeEmpty && `${m.includeEmpty}: ${yesNo(f.includeEmpty)}`,
+		f.includeCacheSize && `${m.includeCacheSize}: ${f.includeCacheSize}`,
+		f.trace && `${m.trace}: ${yesNo(f.trace)}`,
 		f.chunkSize && `${m.chunkSize}: ${f.chunkSize}`,
-		f.tryAllCan && `${m.tryAllCan}: ${f.tryAllCan === 'true' ? m.yes : m.no}`,
-		f.includeNull && `${m.includeNull}: ${f.includeNull === 'true' ? m.yes : m.no}`,
-		f.includeEmpty && `${m.includeEmpty}: ${f.includeEmpty === 'true' ? m.yes : m.no}`,
+		f.tryAllCan && `${m.tryAllCan}: ${yesNo(f.tryAllCan)}`,
+		f.transactional && `${m.transactional}: ${yesNo(f.transactional)}`,
+		f.maxConnections && `${m.maxConnections}: ${f.maxConnections}`,
+		f.maxConnectionsPerSource && `${m.maxConnectionsPerSource}: ${f.maxConnectionsPerSource}`,
 		f.headers.length > 0 && format(m.headersCount, { n: f.headers.length }),
 		f.timeout && `${m.timeout}: ${f.timeout}`,
 		f.maxIterations && `${m.maxIterations}: ${f.maxIterations}`,
+		f.rollback && `${m.rollback}: ${yesNo(f.rollback)}`,
 		...Object.keys(read.extra)
 	].filter(Boolean) as string[]
 	return { text: parts.length ? parts.join(' · ') : m.none, invalid: false }
@@ -45,7 +53,8 @@ export const optionsSummary = (text: string, locale?: string): { text: string, i
 
 /**
  * The options of a query (QueryOptions / ScriptOptions of λORM) as a form: each field may stay empty, and says what is
- * valid; stage offers those of the schema. The JSON stays what is kept, and can be written as such (JSON).
+ * valid; stage offers those of the schema; trace is the check next to run (one option, two places). The JSON stays
+ * what is kept, and can be written as such (JSON).
  */
 export const OptionsForm: React.FC<OptionsFormProps> = ({ value, onChange, api, schema, mode, theme, locale, label, heading = true }) => {
 	const m = optionsMessagesOf(locale)
@@ -106,21 +115,22 @@ export const OptionsForm: React.FC<OptionsFormProps> = ({ value, onChange, api, 
 			</div>
 		)
 	}
-	const count = (key: 'chunkSize' | 'timeout' | 'maxIterations', hint: string) => {
-		const valid = validCount(fields[key])
+	const count = (key: CountKey, hint: string) => {
+		const valid = validNumber(key, fields[key])
+		const rule = key === 'includeCacheSize' ? m.wholeNumberOrZero : m.wholeNumber
 		return (
 			<div className="lw-option">
 				<span className="lw-option-label" aria-hidden="true">{m[key]}</span>
 				<div>
-					<input id={`${id}-${key}`} aria-label={`${label} · ${m[key]}`} inputMode="numeric" value={fields[key]} placeholder={m.byDefault} aria-invalid={!valid} title={m.wholeNumber}
+					<input id={`${id}-${key}`} aria-label={`${label} · ${m[key]}`} inputMode="numeric" value={fields[key]} placeholder={m.byDefault} aria-invalid={!valid} title={rule}
 						className={valid ? '' : 'lw-invalid'} onChange={e => set({ [key]: e.target.value })} />
-					<div className={valid ? 'lw-hint' : 'lw-hint lw-error-text'}>{valid ? hint : m.wholeNumber}</div>
+					<div className={valid ? 'lw-hint' : 'lw-hint lw-error-text'}>{valid ? hint : rule}</div>
 				</div>
 			</div>
 		)
 	}
 	// yes, no or the default (empty)
-	const flag = (key: 'tryAllCan' | 'includeNull' | 'includeEmpty', hint: string) => (
+	const flag = (key: FlagKey, hint: string) => (
 		<div className="lw-option">
 			<span className="lw-option-label" aria-hidden="true">{m[key]}</span>
 			<div>
@@ -157,13 +167,22 @@ export const OptionsForm: React.FC<OptionsFormProps> = ({ value, onChange, api, 
 					<div className="lw-options-form">
 						{choice('stage', choices.stages, m.stageHint)}
 						{(choices.views?.length ?? 0) > 1 && choice('view', choices.views, m.viewHint)}
-						{count('chunkSize', m.chunkSizeHint)}
-						{flag('tryAllCan', m.tryAllCanHint)}
-						{/* a read without the properties null, "" or [] (λORM ≥ 5): these keep them */}
+						{/* a read: its rows, without the properties null, "" or [] (λORM ≥ 5) unless these keep them, its includes */}
+						{mode === 'query' && count('maxRows', m.maxRowsHint)}
 						{mode === 'query' && flag('includeNull', m.includeNullHint)}
 						{mode === 'query' && flag('includeEmpty', m.includeEmptyHint)}
+						{count('includeCacheSize', m.includeCacheSizeHint)}
+						{/* the same as the check next to run */}
+						{mode === 'query' && flag('trace', m.traceHint)}
+						{/* how it runs: in batches, in a transaction or not, with how many connections */}
+						{count('chunkSize', m.chunkSizeHint)}
+						{flag('tryAllCan', m.tryAllCanHint)}
+						{flag('transactional', m.transactionalHint)}
+						{count('maxConnections', m.maxConnectionsHint)}
+						{count('maxConnectionsPerSource', m.maxConnectionsPerSourceHint)}
 						{mode === 'script' && count('timeout', m.timeoutHint)}
 						{mode === 'script' && count('maxIterations', m.maxIterationsHint)}
+						{mode === 'script' && flag('rollback', m.rollbackHint)}
 						<div className="lw-option">
 							<span className="lw-option-label">{m.headers}</span>
 							<div>

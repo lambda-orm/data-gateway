@@ -3,7 +3,7 @@
 import React, { useState } from 'react'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { optionsFieldsOf, optionsTextOf, validCount, EMPTY_OPTIONS } from '../src/domain/queryOptions'
+import { optionsFieldsOf, optionsTextOf, validCount, validSize, tracedIn, withTrace, EMPTY_OPTIONS } from '../src/domain/queryOptions'
 import { OptionsForm } from '../src/components/OptionsForm'
 import { FakeApi } from './fakes'
 
@@ -17,7 +17,7 @@ afterEach(cleanup)
 describe('the options as fields', () => {
 	test('read: the known ones as fields, the others kept; an invalid text says so', () => {
 		const read = optionsFieldsOf('{"stage":"test","chunkSize":500,"tryAllCan":true,"includeNull":true,"headers":[["tenant","a"]],"timeout":2000,"other":{"x":1}}')
-		expect(read.fields).toEqual({ stage: 'test', view: '', chunkSize: '500', tryAllCan: 'true', includeNull: 'true', includeEmpty: '', headers: [['tenant', 'a']], timeout: '2000', maxIterations: '' })
+		expect(read.fields).toEqual({ ...EMPTY_OPTIONS, stage: 'test', chunkSize: '500', tryAllCan: 'true', includeNull: 'true', headers: [['tenant', 'a']], timeout: '2000' })
 		// λORM ≥ 5: includeNull and includeEmpty, written only when said
 		expect(JSON.parse(optionsTextOf({ ...EMPTY_OPTIONS, includeNull: 'true', includeEmpty: 'false' }))).toEqual({ includeNull: true, includeEmpty: false })
 		expect(read.extra).toEqual({ other: { x: 1 } })
@@ -40,6 +40,30 @@ describe('the options as fields', () => {
 		expect(validCount('0')).toBe(false)
 		expect(validCount('-3')).toBe(false)
 		expect(validCount('1.5')).toBe(false)
+	})
+})
+
+describe('every option of λORM the workbench can give', () => {
+	test('read and written: the reads, the connections, the transaction, the trace and the script', () => {
+		const all = { maxRows: 100, includeCacheSize: 0, transactional: false, maxConnections: 4, maxConnectionsPerSource: 2, trace: true, rollback: true }
+		const read = optionsFieldsOf(JSON.stringify(all))
+		expect(read.extra).toEqual({})
+		expect(read.fields).toEqual({ ...EMPTY_OPTIONS, maxRows: '100', includeCacheSize: '0', transactional: 'false', maxConnections: '4', maxConnectionsPerSource: '2', trace: 'true', rollback: 'true' })
+		expect(JSON.parse(optionsTextOf(read.fields))).toEqual(all)
+		// includeCacheSize: 0 is none; the others are greater than 0
+		expect(validSize('0')).toBe(true)
+		expect(validSize('-1')).toBe(false)
+		expect(JSON.parse(optionsTextOf({ ...EMPTY_OPTIONS, maxConnections: '0', includeCacheSize: '0' }))).toEqual({ includeCacheSize: 0 })
+	})
+
+	test('the trace of the check is the option trace: added and taken away, the others kept', () => {
+		expect(withTrace('{"stage":"default"}', true)).toBe(JSON.stringify({ stage: 'default', trace: true }, null, 2))
+		expect(tracedIn(withTrace('{}', true))).toBe(true)
+		expect(withTrace(withTrace('{"stage":"default"}', true), false)).toBe(JSON.stringify({ stage: 'default' }, null, 2))
+		expect(withTrace('{"trace":true}', false)).toBe('{}')
+		// an invalid text stays as it is
+		expect(withTrace('{ nope', true)).toBe('{ nope')
+		expect(tracedIn('{ nope')).toBe(false)
 	})
 })
 
@@ -89,8 +113,16 @@ describe('OptionsForm', () => {
 		expect(JSON.parse(texts.at(-1)!)).toEqual({ stage: 'test' })
 		fireEvent.change(screen.getByLabelText('options · stage'), { target: { value: '' } })
 		expect(texts.at(-1)).toBe('{}')
-		// the script options only for a script
+		// the script options only for a script; trace and the options of a read only for a query
 		expect(screen.queryByLabelText('options · timeout (ms)')).toBeNull()
+		expect(screen.queryByLabelText('options · rollback')).toBeNull()
+		for (const label of ['max rows', 'keep null', 'trace', 'include cache', 'transactional', 'max connections', 'max connections per source']) {
+			expect(screen.getByLabelText(`options · ${label}`)).toBeTruthy()
+		}
+		fireEvent.change(screen.getByLabelText('options · transactional'), { target: { value: 'false' } })
+		fireEvent.change(screen.getByLabelText('options · max connections per source'), { target: { value: '1' } })
+		fireEvent.change(screen.getByLabelText('options · trace'), { target: { value: 'true' } })
+		expect(JSON.parse(texts.at(-1)!)).toEqual({ transactional: false, maxConnectionsPerSource: 1, trace: true })
 	})
 
 	test('a number not valid yet stays in its field, says what is valid, and doesn\'t reach the JSON', async () => {
@@ -115,6 +147,10 @@ describe('OptionsForm', () => {
 		fireEvent.change(screen.getByLabelText('options · headers · value'), { target: { value: 'acme' } })
 		fireEvent.change(screen.getByLabelText('options · max iterations'), { target: { value: '1000' } })
 		expect(JSON.parse(texts.at(-1)!)).toEqual({ custom: true, maxIterations: 1000, headers: [['tenant', 'acme']] })
+		// a script: rollback, and no trace (execute of a query gives it)
+		expect(screen.queryByLabelText('options · trace')).toBeNull()
+		fireEvent.change(screen.getByLabelText('options · rollback'), { target: { value: 'true' } })
+		expect(JSON.parse(texts.at(-1)!)).toMatchObject({ rollback: true })
 	})
 
 	test('as JSON, and an invalid JSON can only be fixed as JSON', async () => {

@@ -1,5 +1,12 @@
 # Changelog
 
+### 1.21.0 (2026-12-16)
+
+- **Every option in Options** (data-gateway in Rust ≥ 9.16): besides stage, view, chunk size, try all can, keep
+  null/empty, headers, timeout and max iterations, now max rows, include cache, trace, transactional, max connections,
+  max connections per source and (a script) rollback. The option trace and the check trace next to run are one
+  (`@lambdaorm/ui`).
+
 ### 1.20.0 (2026-12-16)
 
 - **The trace of a query** (docs/TRACE.md, data-gateway in Rust ≥ 9.15): a check **trace** in Execute (off by
