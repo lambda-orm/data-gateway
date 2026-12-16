@@ -5,6 +5,7 @@ import { MetadataNode, PlanNode, QueryPlanValue } from '../domain/queryPlan'
 import { FileSplit, PartFill, partFileName, partsFileName, saveBaseName, SaveOptions, splitLines } from '../domain/resultFiles'
 import { FileFolder, FileSink, FileSinkPort, HistoryPort, Options, QueryApiPort, SchemaInfo } from './ports'
 import { applyTraceEvent, TraceEvent, TraceSpan, traceOf } from '../domain/trace'
+import { tracedIn, withTrace } from '../domain/queryOptions'
 
 export type Mode = 'query' | 'script'
 
@@ -34,7 +35,7 @@ export interface WorkbenchState {
 	notice?: string
 	/** a read in streaming is running: stop() ends it */
 	streaming?: boolean
-	/** run (execute of a query) asks for its trace too (options.trace, docs/TRACE.md) */
+	/** run (execute of a query) asks for its trace too (docs/TRACE.md): the option trace of options, kept in step */
 	trace?: boolean
 	/** the trace of the last run with trace: its spans, live while it runs */
 	traceSpans?: TraceSpan[]
@@ -79,6 +80,9 @@ export class WorkbenchController {
 		private readonly clock: () => number = () => Date.now()
 	) {
 		this.state = { schemas: [], mode: 'query', query: '', script: '', data: '{}', options: '{}', topic: '', chunk: '', executions: {}, markers: [], history: [], ...initial }
+		// the check of the trace is the option trace: one says what the other does
+		if (initial.trace === true) this.state.options = withTrace(this.state.options, true)
+		this.state.trace = tracedIn(this.state.options)
 	}
 
 	public getState = (): WorkbenchState => this.state
@@ -94,12 +98,13 @@ export class WorkbenchController {
 	}
 
 	public update (patch: Partial<Pick<WorkbenchState, 'query' | 'script' | 'data' | 'options' | 'topic' | 'chunk' | 'mode'>>): void {
-		this.set(patch)
+		// options with trace check it, without it uncheck it
+		this.set(patch.options === undefined ? patch : { ...patch, trace: tracedIn(patch.options) })
 	}
 
-	/** run asks for the trace of the query too, or no longer */
+	/** run asks for the trace of the query too, or no longer: the option trace of its options */
 	public setTrace (trace: boolean): void {
-		this.set({ trace })
+		this.set({ trace, options: withTrace(this.state.options, trace) })
 	}
 
 	/** whether this run of the query asks for its trace */

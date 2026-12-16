@@ -90,7 +90,19 @@ jobs:
           path: ~/.m2/repository
           key: maven-${{ runner.os }}-${{ hashFiles('packages/client-java/pom.xml') }}
           restore-keys: maven-${{ runner.os }}-
-      - name: The suite against the gateway from source
+      # the gateway in Rust from source and the CLI of λORM in Rust (the tables of northwind): the toolchain of its
+      # rust-toolchain.toml, its dependencies compiled, and the CLI installed once per version
+      - name: Toolchain
+        working-directory: packages/data-gateway
+        run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: packages/data-gateway
+      - uses: actions/cache@v4
+        with:
+          path: packages/conformance/.cli
+          key: lambdaorm-cli-${{ runner.os }}-${{ hashFiles('packages/data-gateway/Cargo.toml') }}
+      - name: The suite against the gateway in Rust from source
         run: scripts/ci-local.sh clients
 
   oidc:
@@ -106,7 +118,19 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
       # the tokens of a real Keycloak on the five transports, and the rotation of its key (docs/OIDC_LOGIN.md §1)
-      - name: Keycloak and the gateway from source
+      # the gateway in Rust from source and the CLI of λORM in Rust (the tables of northwind): the toolchain of its
+      # rust-toolchain.toml, its dependencies compiled, and the CLI installed once per version
+      - name: Toolchain
+        working-directory: packages/data-gateway
+        run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: packages/data-gateway
+      - uses: actions/cache@v4
+        with:
+          path: packages/conformance/.cli
+          key: lambdaorm-cli-${{ runner.os }}-${{ hashFiles('packages/data-gateway/Cargo.toml') }}
+      - name: Keycloak and the gateway in Rust from source
         run: scripts/ci-local.sh oidc
 
   commits:

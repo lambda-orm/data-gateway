@@ -7,7 +7,7 @@ La Data Gateway en Rust (su imagen, `flaviorita/data-gateway`) y su IDE **desde 
 | Archivo | Qué es |
 | --- | --- |
 | `DEPLOY.md` | **Los accesos**: cada herramienta (IDE, API, MCP, Grafana, Prometheus, Postgres) con sus direcciones, usuarios y keys |
-| `docker-compose.yaml` | La gateway en Rust (`flaviorita/data-gateway:9.14.0`, otra con `DATA_GATEWAY_IMAGE`) y el IDE (construido al arrancar), en la red del host |
+| `docker-compose.yaml` | La gateway en Rust (`flaviorita/data-gateway:9.15.0`, otra con `DATA_GATEWAY_IMAGE`) y el IDE (construido al arrancar), en la red del host |
 | `workspace/ilusor/lambdaORM.yaml` | El schema de Ilusor Cloud, con sus vistas y sus roles (`catalog`, `crm`, `iot`), copia de la de core |
 | `data-gateway.config.yaml` | Las conexiones de Ilusor, lo que la gateway agrega a los roles de λORM (stages, acciones), los usuarios y sus API keys |
 | `sql/38_views_roles.sql` | Las columnas que leen los roles (`company_id`, `installator_id`, que `48` quita), para la base de Ilusor Cloud |

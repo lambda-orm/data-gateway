@@ -680,11 +680,16 @@ impl ServedSchema {
         let r = self.resolve(ctx, body.get("options"))?;
         r.require(ctx, "script")?;
         let data = to_h3(body.get("data"))?;
+        // its timeout and maxIterations, never more than the limits of the gateway; its rollback (a test of the script)
+        let asked = body.get("options");
+        let number = |key: &str| asked.and_then(|o| o.get(key)).and_then(Value::as_u64);
         let options = ScriptOptions {
             query: r.options.clone(),
-            timeout: Some(scripts.timeout_ms),
-            max_iterations: Some(scripts.max_iterations),
-            rollback: None,
+            timeout: Some(number("timeout").map_or(scripts.timeout_ms, |ms| ms.min(scripts.timeout_ms))),
+            max_iterations: Some(
+                number("maxIterations").map_or(scripts.max_iterations, |n| n.min(scripts.max_iterations)),
+            ),
+            rollback: asked.and_then(|o| o.get("rollback")).and_then(Value::as_bool),
         };
         self.timed(async {
             let result = Box::pin(r.orm.execute_script(script, data, &options)).await?;

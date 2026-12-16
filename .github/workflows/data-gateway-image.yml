@@ -5,8 +5,7 @@ name: Data gateway image
 # version already on Docker Hub is skipped, so merges that don't bump it publish nothing; a prerelease (9.1.0-rc.1)
 # doesn't move latest. The image is built with scripts/docker-build.sh (the crates of λORM in Rust from crates.io).
 # Before pushing, it passes the conformance suite (packages/conformance) with the reference runner, the subscriptions
-# and every client; the tables of northwind are created with the lambdaorm CLI of the Node image
-# (CONFORMANCE_CLI_IMAGE): this one has no CLI.
+# and every client; the tables of northwind are created with the CLI of λORM in Rust (crate lambdaorm-cli).
 # Secrets: DOCKERHUB_TOKEN (a Docker Hub access token, Read & Write, of the user in IMAGE).
 on:
   push:
@@ -69,10 +68,14 @@ jobs:
           path: ~/.m2/repository
           key: maven-${{ runner.os }}-${{ hashFiles('packages/client-java/pom.xml') }}
           restore-keys: maven-${{ runner.os }}-
+      # the CLI of λORM in Rust that creates the tables of northwind (conformance.sh data), installed once per version
+      - uses: actions/cache@v4
+        if: steps.version.outputs.exists == 'false'
+        with:
+          path: packages/conformance/.cli
+          key: lambdaorm-cli-${{ runner.os }}-${{ hashFiles('packages/data-gateway/Cargo.toml') }}
       - name: Test the image (conformance suite)
         if: steps.version.outputs.exists == 'false'
-        env:
-          CONFORMANCE_CLI_IMAGE: flaviorita/data-gateway-node:8.3.0
         run: scripts/ci-local.sh clients $IMAGE:${{ steps.version.outputs.version }}
       - uses: docker/login-action@v3
         if: steps.version.outputs.exists == 'false'

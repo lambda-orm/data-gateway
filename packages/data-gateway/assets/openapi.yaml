@@ -1945,6 +1945,38 @@ components:
           description: >-
             execute also gives what λORM did for it (docs/TRACE.md): as JSON { result, trace } (a failure has its trace
             in details.trace), in streaming lines {"@trace": event} as it runs. Without it, nothing changes
+        includeCacheSize:
+          type: integer
+          minimum: 0
+          description: The children of includes of one a read keeps so as not to read them again (200 000 by default; 0, none)
+        transactional:
+          type: boolean
+          description: >-
+            In a transaction (true: a read, its includes one after the other in its connection) or without one (false:
+            each sentence commits on its own, in a script too; refused where the outbox needs it, and with rollback).
+            Without it, a write of an aggregate, one with listeners in its transaction, one to the outbox and a script
+            open one; a read doesn't
+        maxConnections:
+          type: integer
+          minimum: 1
+          description: >-
+            The connections the execution takes at once, of all its sources (more read the includes in parallel); the
+            first of each source it uses is always taken. Without it, those the pools have free
+        maxConnectionsPerSource:
+          type: integer
+          minimum: 1
+          description: The connections the execution takes at once of each source (1, its includes one after the other)
+        timeout:
+          type: integer
+          minimum: 1
+          description: A script only, ms; never more than scripts.timeoutMs of the gateway
+        maxIterations:
+          type: integer
+          minimum: 1
+          description: A script only, the loops of the script all together; never more than scripts.maxIterations
+        rollback:
+          type: boolean
+          description: A script only, what it did is undone when it gives its value (the test of a script)
         headers:
           type: object
       required:

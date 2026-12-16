@@ -1070,8 +1070,10 @@ aparte.
   (`executeScript`, que puede llamar varias veces a `orm.execute` en una transacción).
 - **Datos:** editor JSON (Monaco) para `data`. El botón **parameters** lo completa con los parámetros que pide la
   consulta, con su tipo.
-- **Opciones:** `stage`, `view` y el resto de `QueryOptions`; para `executeQueued`, `topic` y `chunk`; para scripts,
-  `timeout` y `maxIterations` (nunca más que los límites del gateway).
+- **Opciones:** `stage`, `view` y el resto de `QueryOptions` (`maxRows`, `includeNull`, `includeEmpty`,
+  `includeCacheSize`, `trace` —el mismo check junto a run—, `chunkSize`, `tryAllCan`, `transactional`,
+  `maxConnections`, `maxConnectionsPerSource`, `headers`); para `executeQueued`, `topic` y `chunk`; para scripts,
+  `timeout` y `maxIterations` (nunca más que los límites del gateway) y `rollback`.
 - **Acciones:** plan, metadata, model, parameters, constraints, execute, executeQueued y executeScript. Las que la
   credencial no tiene permitidas (`GET /whoami`) se muestran deshabilitadas con el motivo; executeScript también si el
   esquema tiene `scripts.enabled: false`.
