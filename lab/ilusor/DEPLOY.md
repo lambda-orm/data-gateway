@@ -213,7 +213,7 @@ Para medir un cambio:
 
 | Contenedor | Qué es | Puerto |
 | --- | --- | --- |
-| `ilusor-lab-data-gateway` | La gateway en Rust, `flaviorita/data-gateway:9.15.0` (`DATA_GATEWAY_IMAGE`) | 19790 REST, 19791 MCP, 19792 management, 19793 WebSocket |
+| `ilusor-lab-data-gateway` | La gateway en Rust, `flaviorita/data-gateway:9.16.0` (`DATA_GATEWAY_IMAGE`) | 19790 REST, 19791 MCP, 19792 management, 19793 WebSocket |
 | `ilusor-lab-data-gateway-ide` | El IDE, compilado de `packages/ui` y `packages/ide` al arrancar | 18298 |
 | `ilusor-lab-grafana` | Grafana | 19300 |
 | `ilusor-lab-prometheus` | Prometheus | 19390 |
