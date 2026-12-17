@@ -149,6 +149,9 @@ pub struct SessionService {
     replica: String,
     /// how many sockets of events each session has open in this replica
     connected: Mutex<HashMap<String, usize>>,
+    /// the connections seen by this replica (REST, WebSocket, MCP with a credential, not a session of management):
+    /// by what tells one from another, its session and when it was last written (`seen`)
+    seen: Mutex<HashMap<String, Seen>>,
     /// a session that can't be used any more (logout, revoked, limit): its WebSocket of events closes (in this
     /// replica; the others see it in their check)
     pub ended: broadcast::Sender<(String, GatewayError)>,
@@ -174,6 +177,37 @@ fn random_token() -> String {
     format!("{}{}", uuid::Uuid::new_v4().simple(), uuid::Uuid::new_v4().simple())
 }
 
+/// A connection seen: its session, when it was last written to the store and what it was doing then
+#[derive(Clone, Debug)]
+struct Seen {
+    id: String,
+    written_at: i64,
+    expires_at: i64,
+    activity: Option<Value>,
+}
+
+/// What a session is doing, as it is kept: its schema and its tab (the IDE) or what it called (a connection), 200
+/// characters each
+fn clean_activity(activity: &Value) -> Value {
+    let mut clean = Map::new();
+    for key in ["schema", "tab"] {
+        if let Some(v) = activity.get(key).and_then(Value::as_str).filter(|s| !s.is_empty()) {
+            clean.insert(key.into(), Value::from(v.chars().take(200).collect::<String>()));
+        }
+    }
+    Value::Object(clean)
+}
+
+/// A session that is a connection (REST, WebSocket, MCP), not a login of management: `client.connection`
+pub fn is_connection(session: &Session) -> bool {
+    session
+        .client
+        .as_ref()
+        .and_then(|c| c.get("connection"))
+        .and_then(Value::as_bool)
+        .unwrap_or(false)
+}
+
 impl SessionService {
     pub fn new(settings: SessionsConfig, store: Arc<dyn SessionStore>) -> Self {
         SessionService {
@@ -181,6 +215,7 @@ impl SessionService {
             store,
             replica: uuid::Uuid::new_v4().simple().to_string(),
             connected: Mutex::new(HashMap::new()),
+            seen: Mutex::new(HashMap::new()),
             ended: broadcast::channel(64).0,
             anonymous: true,
         }
@@ -270,7 +305,7 @@ impl SessionService {
                 .active(Some(&principal.name))
                 .await?
                 .into_iter()
-                .filter(|s| self.end_of(s, now).is_none())
+                .filter(|s| self.end_of(s, now).is_none() && !is_connection(s))
                 .map(|s| (s.created_at, s.id))
                 .collect();
             live.sort();
@@ -380,6 +415,104 @@ impl SessionService {
                 connected.remove(id);
             }
         }
+    }
+
+    /// A request of a connection that is not a session of management (REST, WebSocket, MCP, with its credential each
+    /// time): it is listed among the sessions, with its user, its roles, its transport and its client, while it is
+    /// active (docs/DATA_GATEWAY_SESSIONS_PLAN.md §7). One connection = the same credential, key, transport, client and
+    /// IP; written at most once a minute; a new one after the idle timeout. Its token is random and never given: it
+    /// can't be used to enter management. Returns its id (for `connected` of a socket).
+    pub async fn seen(
+        &self,
+        principal: &Principal,
+        client: Value,
+        ip: Option<String>,
+        activity: Option<Value>,
+    ) -> Option<String> {
+        let now = now_ms();
+        let text = |k: &str| client.get(k).and_then(Value::as_str).unwrap_or_default().to_owned();
+        let fingerprint = [
+            principal.name.clone(),
+            principal.key.clone().unwrap_or_default(),
+            principal.via.clone().unwrap_or_default(),
+            text("transport"),
+            text("userAgent"),
+            ip.clone().unwrap_or_default(),
+        ]
+        .join("\u{0}");
+        let activity = activity.map(|a| clean_activity(&a));
+        let known = self.seen.lock().expect("sessions").get(&fingerprint).cloned();
+        if let Some(known) = known {
+            let idle = now - known.written_at >= self.settings.idle_timeout_ms as i64;
+            if !idle && now < known.expires_at {
+                let changed = activity.is_some() && activity != known.activity;
+                if now - known.written_at < TOUCH_EVERY_MS && !changed {
+                    return Some(known.id);
+                }
+                // revoked from the administration: a new one
+                let alive = matches!(self.store.by_id(&known.id).await, Ok(Some(s)) if s.revoked_at.is_none());
+                if alive {
+                    let _ = self.store.touch(&known.id, now, None).await;
+                    if let Some(a) = activity.as_ref().filter(|_| changed) {
+                        let _ = self.store.set_activity(&known.id, a).await;
+                    }
+                    let id = known.id.clone();
+                    self.seen.lock().expect("sessions").insert(
+                        fingerprint,
+                        Seen {
+                            id: known.id,
+                            written_at: now,
+                            expires_at: known.expires_at,
+                            activity: activity.or(known.activity),
+                        },
+                    );
+                    return Some(id);
+                }
+            } else {
+                // ended: kept as ended (purged later), and a new one
+                let _ = self.store.revoke(&known.id, "expired:idle", now).await;
+            }
+        }
+        let mut client = client;
+        if let Value::Object(map) = &mut client {
+            map.insert("connection".into(), Value::Bool(true));
+        }
+        let session = Session {
+            id: uuid::Uuid::new_v4().to_string(),
+            credential: principal.name.clone(),
+            principal: principal.clone(),
+            created_at: now,
+            last_seen_at: now,
+            expires_at: self.until(now, principal),
+            choices: BTreeMap::new(),
+            ip,
+            client: Some(client),
+            activity: activity.clone(),
+            revoked_at: None,
+            revoked_by: None,
+        };
+        if let Err(e) = self.store.create(&session, &token_hash(&random_token())).await {
+            crate::infrastructure::log::warn(&format!(
+                "management: a connection of \"{}\": {}",
+                principal.name, e.message
+            ));
+            return None;
+        }
+        let id = session.id.clone();
+        let mut seen = self.seen.lock().expect("sessions");
+        if seen.len() > 10_000 {
+            seen.retain(|_, s| now - s.written_at < self.settings.idle_timeout_ms as i64);
+        }
+        seen.insert(
+            fingerprint,
+            Seen {
+                id: id.clone(),
+                written_at: now,
+                expires_at: session.expires_at,
+                activity,
+            },
+        );
+        Some(id)
     }
 
     /// The sessions connected now: with a socket here, or seen by any replica lately
@@ -507,20 +640,7 @@ impl SessionService {
 
     /// What the IDE is looking at (session.activity)
     pub async fn activity(&self, id: &str, activity: &Value) {
-        let text = |key: &str| {
-            activity
-                .get(key)
-                .and_then(Value::as_str)
-                .filter(|s| !s.is_empty())
-                .map(|s| Value::from(s.chars().take(200).collect::<String>()))
-        };
-        let mut clean = Map::new();
-        for key in ["schema", "tab"] {
-            if let Some(v) = text(key) {
-                clean.insert(key.into(), v);
-            }
-        }
-        let _ = self.store.set_activity(id, &Value::Object(clean)).await;
+        let _ = self.store.set_activity(id, &clean_activity(activity)).await;
     }
 
     async fn end(&self, id: &str, by: &str, at: i64) -> GatewayResult<()> {
@@ -546,19 +666,20 @@ impl SessionService {
         }
         let now = now_ms();
         let credential = (!all).then_some(auth.session.credential.as_str());
+        let connected = self.connected_now().await;
+        // a connection with its socket open is listed though it says nothing for a while
         let mut live: Vec<Session> = self
             .store
             .active(credential)
             .await?
             .into_iter()
-            .filter(|s| self.end_of(s, now).is_none())
+            .filter(|s| self.end_of(s, now).is_none() || (is_connection(s) && connected.contains(&s.id)))
             .collect();
         live.sort_by(|a, b| {
             a.credential
                 .cmp(&b.credential)
                 .then(b.last_seen_at.cmp(&a.last_seen_at))
         });
-        let connected = self.connected_now().await;
         Ok(Value::Array(
             live.iter()
                 .map(|s| Self::listed(s, &auth.session.id, &connected))
@@ -771,6 +892,48 @@ transports: { http: { port: 1 } }
         let password = format!("{name}-password");
         let user = catalog.by_password(name, &password).expect("the user").clone();
         catalog.principal_of(name, &user, "basic", None)
+    }
+
+    #[tokio::test]
+    async fn connections_are_listed() {
+        let catalog = catalog();
+        let service = SessionService::new(settings(1), Arc::new(MemorySessionStore::default()));
+        let ana = principal(&catalog, "ana");
+        let root = principal(&catalog, "root");
+        let mcp = || json!({ "transport": "mcpHttp", "userAgent": "claude-code/2.1", "app": "claude-code" });
+        let call = |tool: &str| Some(json!({ "schema": "northwind", "tab": format!("tools/call {tool}") }));
+        // the same client: one connection, whatever it calls
+        let one = service
+            .seen(&ana, mcp(), Some("10.0.0.9".into()), call("orm_execute"))
+            .await
+            .unwrap();
+        let again = service
+            .seen(&ana, mcp(), Some("10.0.0.9".into()), call("model_review"))
+            .await
+            .unwrap();
+        assert_eq!(one, again);
+        // another transport: another
+        let rest = json!({ "transport": "http", "userAgent": "curl/8" });
+        let other = service.seen(&ana, rest, Some("10.0.0.9".into()), None).await.unwrap();
+        assert_ne!(one, other);
+        // listed with its user, its roles, its client and what it called; a login is not pushed out by them
+        let (_, token) = service.login(&root, None, None).await.unwrap();
+        let auth = service.authenticate(Some(&token), None, &catalog).await.unwrap();
+        let all = service.list(&auth, true).await.unwrap();
+        let listed = all
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|s| s["id"] == one.as_str())
+            .unwrap();
+        assert_eq!(listed["credential"], "ana");
+        assert_eq!(listed["roles"], json!(["northwind.default"]));
+        assert_eq!(listed["client"]["connection"], true);
+        assert_eq!(listed["activity"]["tab"], "tools/call model_review");
+        assert_eq!(all.as_array().unwrap().len(), 3);
+        // a second login of ana (limit 1) ends nothing of her connections
+        service.login(&ana, None, None).await.unwrap();
+        assert_eq!(service.list(&auth, true).await.unwrap().as_array().unwrap().len(), 4);
     }
 
     /// The same checks on a store: one replica, and two replicas that share it

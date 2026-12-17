@@ -312,6 +312,21 @@ async fn schema_route(t: &Arc<HttpTransport>, req: &Req, schema: &Arc<ServedSche
         Ok(who) => who,
         Err(response) => return response,
     };
+    // listed among the sessions of management (a session of management itself is not)
+    let what = format!("{} /{}", req.method, seg.join("/"));
+    t.gateway
+        .seen(
+            &principal,
+            t.name,
+            &req.headers,
+            req.ip(),
+            super::web::Call {
+                schema: Some(&schema.path),
+                what: Some(what),
+                app: None,
+            },
+        )
+        .await;
     let ctx = t.ctx(principal);
     let body = || req.json();
     match (req.method.clone(), seg.as_slice()) {

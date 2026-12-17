@@ -12,12 +12,21 @@ interface ListedSession {
 	lastSeenAt: string
 	expiresAt: string
 	ip?: string
-	client?: { app?: string, version?: string, kind?: string, userAgent?: string }
+	client?: { app?: string, version?: string, kind?: string, userAgent?: string, connection?: boolean, transport?: string, key?: string }
+	roles?: string[]
+	via?: string
 	activity?: { schema?: string, tab?: string }
 }
 
-/** The browser or app of a session, short: "data-gateway-ide 1.0.0 · web · Firefox" */
+/** How a connection came in, by its transport */
+const TRANSPORTS: Record<string, string> = { http: 'REST', webSocket: 'WebSocket', mcpHttp: 'MCP (HTTP)', mcpWebSocket: 'MCP (WebSocket)', rpc: 'RPC' }
+
+/** The browser or app of a session, short: "data-gateway-ide 1.0.0 · web · Firefox"; a connection: "claude-code 2.1 · MCP (HTTP) · key claude" */
 const clientOf = (s: ListedSession): string => {
+	if (s.client?.connection) {
+		const agent = s.client.app ? `${s.client.app}${s.client.version ? ` ${s.client.version}` : ''}` : (s.client.userAgent ?? '').split(' ')[0]
+		return [agent, TRANSPORTS[s.client.transport ?? ''] ?? s.client.transport, s.client.key && `key ${s.client.key}`].filter(Boolean).join(' · ') || '—'
+	}
 	const ua = s.client?.userAgent ?? ''
 	const browser = /Electron\//.test(ua) ? 'Electron' : /Edg\//.test(ua) ? 'Edge' : /Firefox\//.test(ua) ? 'Firefox' : /Chrome\//.test(ua) ? 'Chrome' : /Safari\//.test(ua) ? 'Safari' : ua ? ua.split(' ')[0] : ''
 	return [s.client?.app && `${s.client.app}${s.client.version ? ` ${s.client.version}` : ''}`, s.client?.kind, browser].filter(Boolean).join(' · ') || '—'
@@ -58,19 +67,20 @@ export const SessionsPanel: React.FC<{ client: ManagementClient, who: Who }> = (
 		setConfirming(undefined)
 		await load()
 	}
-	const others = mine.filter(s => !s.current)
+	const others = mine.filter(s => !s.current && !s.client?.connection)
 	const row = (s: ListedSession, action: React.ReactNode) => (
 		<tr key={s.id}>
 			<td><span className={s.connected ? 'dg-ready' : 'dg-muted'} title={s.connected ? t.connected : t.notConnected}>●</span> {clientOf(s)}{s.current && <span className="dg-chip">{t.thisSession}</span>}</td>
+			<td className="dg-wrap">{s.roles?.length ? s.roles.join(', ') : '—'}</td>
 			<td>{s.ip ?? '—'}</td>
-			<td>{s.activity?.schema || s.activity?.tab ? <span className="dg-muted">{t.lookingAt} </span> : null}{[s.activity?.schema, s.activity?.tab].filter(Boolean).join(' · ')}</td>
+			<td>{s.activity?.schema || s.activity?.tab ? <span className="dg-muted">{s.client?.connection ? t.called : t.lookingAt} </span> : null}{[s.activity?.schema, s.activity?.tab].filter(Boolean).join(' · ')}</td>
 			<td title={`${t.lastActivity}: ${s.lastSeenAt}`}>{when(s.lastSeenAt)}</td>
 			<td title={`${t.endsAt}: ${s.expiresAt}`}>{when(s.expiresAt)}</td>
 			<td>{action}</td>
 		</tr>
 	)
 	const head = (
-		<thead><tr><th>{t.sessions}</th><th>IP</th><th /><th>{t.lastActivity}</th><th>{t.endsAt}</th><th /></tr></thead>
+		<thead><tr><th>{t.sessions}</th><th>{t.roles}</th><th>IP</th><th /><th>{t.lastActivity}</th><th>{t.endsAt}</th><th /></tr></thead>
 	)
 	const byCredential = all.reduce<Record<string, ListedSession[]>>((groups, s) => { (groups[s.credential] ??= []).push(s); return groups }, {})
 	return (
@@ -81,7 +91,7 @@ export const SessionsPanel: React.FC<{ client: ManagementClient, who: Who }> = (
 			<div className="dg-table-scroll">
 				<table className="dg-table">
 					{head}
-					<tbody>{mine.map(s => row(s, s.current ? null : <button type="button" onClick={() => remove(`/sessions/${encodeURIComponent(s.id)}`)}>{t.closeSession}</button>))}</tbody>
+					<tbody>{mine.map(s => row(s, s.current || s.client?.connection ? null : <button type="button" onClick={() => remove(`/sessions/${encodeURIComponent(s.id)}`)}>{t.closeSession}</button>))}</tbody>
 				</table>
 			</div>
 			{others.length > 0
@@ -90,6 +100,7 @@ export const SessionsPanel: React.FC<{ client: ManagementClient, who: Who }> = (
 			{admin && (
 				<>
 					<h3>{t.activeSessions}</h3>
+					<p className="dg-muted">{t.connectionsNote}</p>
 					{Object.entries(byCredential).map(([credential, sessions]) => (
 						<div key={credential} className="dg-session-group">
 							<div className="dg-session-credential">
@@ -104,7 +115,7 @@ export const SessionsPanel: React.FC<{ client: ManagementClient, who: Who }> = (
 							<div className="dg-table-scroll">
 								<table className="dg-table">
 									{head}
-									<tbody>{sessions.map(s => row(s, s.current ? null : <button type="button" className="dg-danger" onClick={() => remove(`/sessions/${encodeURIComponent(s.id)}`)}>{t.revokeSession}</button>))}</tbody>
+									<tbody>{sessions.map(s => row(s, s.current || s.client?.connection ? null : <button type="button" className="dg-danger" onClick={() => remove(`/sessions/${encodeURIComponent(s.id)}`)}>{t.revokeSession}</button>))}</tbody>
 								</table>
 							</div>
 						</div>

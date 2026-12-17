@@ -20,6 +20,14 @@ use crate::domain::config::{AuthenticationConfig, Config, TransportConfig};
 use crate::domain::error::{GatewayError, GatewayResult};
 use crate::infrastructure::auth::{Authenticator, Refusal};
 
+/// What a connection did, for its line among the sessions: its schema, what it called, its client (clientInfo of MCP)
+#[derive(Default)]
+pub struct Call<'a> {
+    pub schema: Option<&'a str>,
+    pub what: Option<String>,
+    pub app: Option<&'a Value>,
+}
+
 /// Everything the transports serve
 pub struct Gateway {
     pub config: Arc<Config>,
@@ -39,6 +47,57 @@ impl std::fmt::Debug for Gateway {
 }
 
 impl Gateway {
+    /// A request of a connection with its credential (REST, WebSocket, MCP; not a session of management): listed among
+    /// the sessions of management with its user, its roles, its transport and its client (SessionService::seen).
+    /// Its id, for a socket that stays open.
+    pub async fn seen(
+        &self,
+        principal: &crate::domain::auth::Principal,
+        transport: &str,
+        headers: &axum::http::HeaderMap,
+        ip: Option<String>,
+        call: Call<'_>,
+    ) -> Option<String> {
+        let Call { schema, what, app } = call;
+        let sessions = self.sessions.as_ref()?;
+        if principal.via.as_deref() == Some("session") {
+            return None;
+        }
+        let mut client = serde_json::Map::new();
+        client.insert("transport".into(), Value::from(transport));
+        if let Some(agent) = headers
+            .get(axum::http::header::USER_AGENT)
+            .and_then(|v| v.to_str().ok())
+        {
+            client.insert(
+                "userAgent".into(),
+                Value::from(agent.chars().take(300).collect::<String>()),
+            );
+        }
+        if let Some(app) = app {
+            for (from, to) in [("name", "app"), ("version", "version")] {
+                if let Some(v) = app.get(from).and_then(Value::as_str) {
+                    client.insert(to.into(), Value::from(v.chars().take(100).collect::<String>()));
+                }
+            }
+        }
+        if let Some(key) = &principal.key {
+            client.insert("key".into(), Value::from(key.as_str()));
+        }
+        let mut activity = serde_json::Map::new();
+        if let Some(schema) = schema {
+            activity.insert(
+                "schema".into(),
+                Value::from(if schema.is_empty() { "/" } else { schema }),
+            );
+        }
+        if let Some(what) = what {
+            activity.insert("tab".into(), Value::from(what));
+        }
+        let activity = (!activity.is_empty()).then_some(Value::Object(activity));
+        sessions.seen(principal, Value::Object(client), ip, activity).await
+    }
+
     /// The authentication of a schema in a transport: the schema's, else the transport's, else the global one
     pub fn authenticator(&self, schema: Option<&ServedSchema>, transport: &TransportConfig) -> Authenticator {
         let config: AuthenticationConfig = schema
