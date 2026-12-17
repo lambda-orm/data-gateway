@@ -4,11 +4,14 @@
 
 use serde_json::{Map, Value, json};
 
+use super::admin::AdminService;
+use super::commands::CommandService;
 use super::domain_text;
 use super::operations::Ctx;
 use super::schemas::ServedSchema;
 use super::tool_examples::{DomainHint, attach, query_examples, schema_examples};
-use super::tool_outputs::{Wrap, named_query, schema_tool, structured};
+use super::tool_outputs::{Wrap, named_query, schema_tool, structured, work_tool};
+use super::work_tools::{Work, is_work_tool, tools as work_tools};
 use crate::domain::config::McpConfig;
 use crate::domain::error::GatewayError;
 
@@ -351,6 +354,7 @@ pub(crate) fn success(result: Value, wrap: Option<Wrap>) -> Value {
 /// How the value of a tool of a schema becomes its structuredContent: a named query (query_…) as the rows of a query
 fn wrap_of(name: &str) -> Option<Wrap> {
     schema_tool(name)
+        .or_else(|| work_tool(name))
         .map(|o| o.wrap)
         .or_else(|| name.starts_with("query_").then_some(Wrap::Rows("row")))
 }
@@ -406,9 +410,34 @@ pub struct McpServer<'a> {
     pub schema: &'a ServedSchema,
     pub config: &'a McpConfig,
     pub uptime: f64,
+    /// the code of management, for the tools of work (docs/AI_MCP_TOOL_WORK.md); none: they aren't offered
+    pub admin: Option<&'a AdminService>,
+    pub commands: Option<&'a std::sync::Arc<CommandService>>,
 }
 
 impl McpServer<'_> {
+    /// The tools of work this caller sees: by its permissions in the schema (the ones management checks), the filter
+    /// of tools, and the ones that write only with mcp.workWrites
+    fn work(&self, ctx: &Ctx) -> Option<(Work<'_>, Vec<&'static str>)> {
+        let (admin, commands) = (self.admin?, self.commands?);
+        let has = admin.permissions_in(&ctx.principal, Some(&self.schema.path));
+        let visible = work_tools()
+            .into_iter()
+            .filter(|t| !t.writes || self.config.work_writes)
+            .filter(|t| t.permissions.iter().any(|p| has.contains(*p)))
+            .filter(|t| allowed(self.config, true, t.name))
+            .map(|t| t.name)
+            .collect();
+        Some((
+            Work {
+                admin,
+                commands,
+                schema: self.schema,
+            },
+            visible,
+        ))
+    }
+
     fn instructions() -> &'static str {
         "λORM data gateway of one schema. Query its domain with orm_execute using λORM lambda expressions (not SQL): read lambdaorm://guide/expressions first. The entities are in the description of orm_execute; in a large schema, find them with schema_search and read them with schema_describe."
     }
@@ -436,6 +465,19 @@ impl McpServer<'_> {
                 tool
             })
             .collect();
+        if let Some((_, visible)) = self.work(ctx) {
+            for t in work_tools().into_iter().filter(|t| visible.contains(&t.name)) {
+                let mut annotations = t.annotations;
+                annotations["title"] = Value::from(t.title);
+                let mut input = json!({ "type": "object", "properties": t.properties, "required": t.required, "additionalProperties": false });
+                attach(&mut input, t.examples);
+                let mut tool = json!({ "name": t.name, "title": t.title, "description": t.description, "inputSchema": input, "annotations": annotations });
+                if let Some(output) = work_tool(t.name) {
+                    tool["outputSchema"] = output.schema;
+                }
+                tools.push(tool);
+            }
+        }
         if let Ok(Value::Array(queries)) = self.schema.queries(ctx) {
             for q in queries {
                 let name = q["name"].as_str().unwrap_or_default();
@@ -484,6 +526,14 @@ impl McpServer<'_> {
                 .filter(|t| !t.is_empty())
                 .ok_or_else(|| GatewayError::bad_request(format!("{key} is required")))
         };
+        if is_work_tool(name) {
+            return match self.work(ctx) {
+                Some((work, visible)) if visible.contains(&name) => work.call(ctx, name, args).await,
+                _ => Err(GatewayError::not_found(format!(
+                    "unknown tool \"{name}\" (the tools of work need management, the permissions for them in the schema and, the ones that write, mcp.workWrites)"
+                ))),
+            };
+        }
         let free = s.settings.free_queries;
         if !allowed(self.config, free, name) {
             return Err(GatewayError::not_found(format!("unknown tool \"{name}\"")));
@@ -666,6 +716,7 @@ mod tests {
             max_rows: 0,
             free_queries: true,
             admin_writes: false,
+            work_writes: false,
         };
         assert!(allowed(&config, true, "orm_execute"));
         assert!(!allowed(&config, false, "orm_execute"));
@@ -736,6 +787,14 @@ mod tests {
         assert_eq!(answer["content"][0]["text"], "[{\"code\":\"ARG\"}]");
         assert_eq!(wrap_of("query_crm__customerByName"), Some(Wrap::Rows("row")));
         assert!(success(json!([1]), None).get("structuredContent").is_none());
+        // the tools of work too, and their lists go under a key
+        for tool in work_tools() {
+            let output = work_tool(tool.name).unwrap_or_else(|| panic!("{} has no output schema", tool.name));
+            crate::application::tool_outputs::tests::check(tool.name, &output);
+        }
+        let jobs = success(json!([{ "id": "j1" }]), wrap_of("job_list"));
+        assert_eq!(jobs["structuredContent"], json!({ "jobs": [{ "id": "j1" }] }));
+        assert_eq!(wrap_of("workbench_list"), Some(Wrap::Object));
     }
 
     #[test]

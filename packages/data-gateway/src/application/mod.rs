@@ -18,4 +18,5 @@ pub mod subscriptions;
 pub mod tool_examples;
 pub mod tool_outputs;
 pub mod transactions;
+pub mod work_tools;
 pub mod yaml_merge;
