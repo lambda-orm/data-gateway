@@ -4,7 +4,7 @@ All notable changes to this project will be documented in this file.
 
 ## Versions
 
-### Unreleased
+### 9.17.0 (2026-12-17)
 
 - `GET /transports` tells `mcpWebSocket` too (as the gateway in Node) and, on `mcpHttp`, `legacySse`: the IDE lists
   them in its Endpoints.
