@@ -9,7 +9,7 @@ import { viaProxy } from './proxy'
  * GET {basePath}/transports; the backend of the IDE reaches them on the host of the connection, or at the URLs the
  * connection fixes. Every URL here goes through the backend of the IDE (viaProxy).
  */
-export interface TransportInfo { name: 'http' | 'webSocket' | 'mcpHttp' | 'mcpWebSocket', port: number, basePath: string, docs?: string, schemaPath?: string }
+export interface TransportInfo { name: 'http' | 'webSocket' | 'mcpHttp' | 'mcpWebSocket', port: number, basePath: string, docs?: string, schemaPath?: string, /** mcpHttp: also the HTTP+SSE of MCP 2024-11-05 */ legacySse?: boolean }
 export interface Endpoints {
 	/** the management of the gateway (the connection's URL): its schemas */
 	management: string

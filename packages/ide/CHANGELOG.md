@@ -1,5 +1,17 @@
 # Changelog
 
+### Unreleased
+
+- **AI › MCP › Tools** in the administration of a connection: the tools of its MCPs — that of the administration (the
+  management port, `/admin/mcp`, always there) and that of each schema (the `mcpHttp` transport) — filtered (name,
+  title, description; `+` is AND), as a grid or as cards. A tool opens in its tab with its name, description, input
+  schema and output schema, as a form or as YAML.
+- **Endpoints** in the administration: HTTP, HTTP SSE (`{schema}/subscribe`), WebSocket, MCP HTTP (and its HTTP+SSE
+  with `legacySse`) and MCP WebSocket, only those the gateway exposes and only when the credential of the connection
+  has a data permission in some schema. Each one says how to connect: its URL, the path of a schema, the protocol,
+  the credential header, its document, the schemas it may use with their permissions, and an example (curl,
+  JSON-RPC, the configuration of an MCP client).
+
 ### 1.21.0 (2026-12-16)
 
 - **Every option in Options** (data-gateway in Rust ≥ 9.16): besides stage, view, chunk size, try all can, keep

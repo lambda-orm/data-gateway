@@ -259,3 +259,22 @@ div.dg-error { border: 1px solid var(--bad); border-radius: 6px; padding: 6px 10
 .dg-schema-scope { border-top: 1px solid var(--border); padding-top: 6px; }
 .dg-schema-scope-body { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; padding: 4px 0 4px 24px; }
 .dg-schema-scope-body > div { display: flex; flex-direction: column; gap: 4px; }
+
+/* AI › MCP › Tools and Endpoints of the administration */
+.dg-toggle { display: inline-flex; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; }
+.dg-toggle button { border: 0; border-radius: 0; background: transparent; display: inline-flex; align-items: center; gap: 4px; padding: 4px 10px; }
+.dg-toggle button + button { border-left: 1px solid var(--border); }
+.dg-toggle button.dg-selected { background: var(--accent); color: var(--bg); }
+.dg-grow { flex: 1; min-width: 160px; }
+.dg-clickable tbody tr { cursor: pointer; }
+.dg-clickable tbody tr:hover, .dg-clickable tbody tr:focus { background: var(--panel); outline: none; }
+.dg-tool-cards { margin: 12px 0; }
+.dg-card-button { text-align: left; cursor: pointer; font: inherit; color: inherit; display: flex; flex-direction: column; gap: 6px; }
+.dg-card-button:hover, .dg-card-button:focus { border-color: var(--accent); outline: none; }
+.dg-card-button h3 { margin: 0; }
+.dg-card-foot { display: flex; align-items: center; gap: 6px; margin-top: auto; flex-wrap: wrap; }
+.dg-chip-warn { border-color: var(--bad); color: var(--bad); }
+.dg-form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 10px 16px; }
+.dg-form-grid label { display: flex; flex-direction: column; gap: 4px; }
+.dg-form-grid .dg-wide { grid-column: 1 / -1; }
+.dg-form-grid textarea { resize: vertical; font: inherit; }

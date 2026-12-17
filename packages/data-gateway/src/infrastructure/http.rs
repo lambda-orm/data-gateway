@@ -55,7 +55,12 @@ pub fn transports_info(gateway: &Gateway) -> Value {
         out.push(json!({ "name": "webSocket", "port": c.port, "basePath": c.base_path, "schemaPath": "/{schema}", "docs": "/asyncapi.json" }));
     }
     if let Some(c) = &t.mcp_http {
-        out.push(json!({ "name": "mcpHttp", "port": c.port, "basePath": c.base_path, "schemaPath": "/{schema}/mcp" }));
+        out.push(json!({ "name": "mcpHttp", "port": c.port, "basePath": c.base_path, "schemaPath": "/{schema}/mcp", "legacySse": c.legacy_sse }));
+    }
+    if let Some(c) = &t.mcp_web_socket {
+        out.push(
+            json!({ "name": "mcpWebSocket", "port": c.port, "basePath": c.base_path, "schemaPath": "/{schema}/mcp" }),
+        );
     }
     Value::Array(out)
 }
