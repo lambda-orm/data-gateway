@@ -140,6 +140,24 @@ transports:
 - Métricas: `data_gateway_management_sessions{state="active|connected"}` y
   `data_gateway_management_logins_total{result}`.
 
+### 7.1 Las conexiones con credencial (9.23.0)
+
+Además de los logins de `management`, **todo cliente que se conecta con su credencial** a un transporte de datos (REST
+`http`, `webSocket`, `mcpHttp`, `mcpWebSocket`; un agente de IA también) aparece entre las sesiones mientras está
+activo, para ver quién se conecta, con qué usuario y con qué roles (`SessionService::seen`, `Gateway::seen`):
+
+- **Una conexión** = la misma credencial, key, forma de entrar, transporte, cliente (`User-Agent`) e IP. Se escribe en
+  el store como una sesión con `client.connection: true`, su `transport`, `userAgent`, `key` y, en MCP, el `clientInfo`
+  de su `initialize` (`app`, `version`); `activity` = su schema y lo último que llamó (`GET /whoami`,
+  `tools/call model_review`, `mcp socket`). Su token es aleatorio y no se entrega: **no sirve para entrar a
+  management**.
+- Se escribe a lo sumo una vez por minuto (o al cambiar lo que llama); tras la inactividad de `sessions.idleTimeout`
+  termina (queda como vencida y se purga) y el próximo pedido abre otra. Un WebSocket abierto se lista como
+  **conectado** aunque no diga nada.
+- **No se cierra desde acá**: trae su credencial en cada pedido; se corta deshabilitando su key o su usuario. El límite
+  de sesiones por credencial (`maxPerCredential`) no las cuenta.
+- El HTTP+SSE viejo de MCP (`legacySse`) no se lista.
+
 ## 8. En el IDE
 
 ### 8.1 La connection
@@ -162,6 +180,8 @@ transports:
 - **Sesiones activas** (con `sessionAdmin`): todas, agrupadas por credencial, con lo que está mirando cada una;
   **Revocar** una, o **Revocar todas** las de una credencial (con confirmación). Se actualiza sola con los eventos.
 - El encabezado de la connection muestra cuántas sesiones hay conectadas.
+- Cada sesión muestra sus **roles**; las conexiones (§7.1) su cliente, transporte y key (`claude-code 2.1.0 · MCP
+  (HTTP) · key agent-analyst`) y lo que llamó, sin botón de cerrar.
 
 ## 9. Decisiones
 

@@ -4,6 +4,14 @@ All notable changes to this project will be documented in this file.
 
 ## Versions
 
+### 9.23.0 (2026-12-17)
+
+- **Every connection among the sessions** (docs/DATA_GATEWAY_SESSIONS_PLAN.md §7.1): besides the logins of management,
+  every client that connects with its credential to REST, WebSocket or MCP (an AI agent too) is listed in
+  `GET /sessions?all=true` while it is active, with its user, its roles, its transport, its client (the `clientInfo`
+  of MCP's initialize), its key and what it called last. Its token is random and never given; the limit of sessions
+  per credential doesn't count them.
+
 ### 9.22.0 (2026-12-17)
 
 - **The AI agents come with every gateway** (docs/AI_MCP_TOOL_WORK.md §10, docs/DATA_GATEWAY_AUTHORIZATION.md §3.4.1):
