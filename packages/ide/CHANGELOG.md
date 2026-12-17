@@ -1,6 +1,6 @@
 # Changelog
 
-### Unreleased
+### 1.23.0 (2026-12-17)
 
 - **The examples of a tool in a combo** (Request): each with its name, its description under it, and its request in the
   editor (YAML or JSON) when picked. From `x-examples` of its input schema (data-gateway ≥ 9.18), else its `examples`,
