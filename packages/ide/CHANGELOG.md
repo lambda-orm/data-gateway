@@ -1,5 +1,13 @@
 # Changelog
 
+### 1.24.0 (2026-12-17)
+
+- **The page of a tool**: its title, name and MCP at the top with an icon of what it does (reads, changes, may
+  destroy), its description and its annotations under them, then the tabs. **Definition** shows only its input and
+  output schemas (Form or YAML, the switch next to the tabs); the values of an enum wrap as chips.
+- **The tools as cards**: an icon and a coloured edge by what it does, its title over its name, its description (three
+  lines), its parameters as chips (`*` required, the first six), its annotations and how many examples it has.
+
 ### 1.23.1 (2026-12-17)
 
 - **Executing a tool failed with "The input schema can't be checked"**: Ajv compiles each schema into JavaScript (`new

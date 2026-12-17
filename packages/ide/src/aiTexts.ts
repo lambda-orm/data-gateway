@@ -77,6 +77,8 @@ export interface AiTexts {
 	noResponse: string
 	tryIt: string
 	examplesCount: string
+	oneExample: string
+	someExamples: string
 	fromSchema: string
 	fromSchemaAbout: string
 }
@@ -157,6 +159,8 @@ const en: AiTexts = {
 	noResponse: 'Execute the tool to see its response.',
 	tryIt: 'Try it',
 	examplesCount: '{n} examples…',
+	oneExample: '1 example',
+	someExamples: '{n} examples',
 	fromSchema: 'From its schema',
 	fromSchemaAbout: 'Its required properties, each with its default or an empty value of its type'
 }
@@ -237,6 +241,8 @@ const es: AiTexts = {
 	noResponse: 'Ejecutá la tool para ver su respuesta.',
 	tryIt: 'Probar',
 	examplesCount: '{n} ejemplos…',
+	oneExample: '1 ejemplo',
+	someExamples: '{n} ejemplos',
 	fromSchema: 'Desde su schema',
 	fromSchemaAbout: 'Sus propiedades obligatorias, cada una con su valor por defecto o uno vacío de su tipo'
 }
