@@ -712,7 +712,9 @@ MCP, pero es una decisión explícita: el agente puede hacer lo mismo que una ap
   de cada campo y `examples`, para que un agente sepa qué va a recibir antes de llamarla. El de una consulta con
   nombre (`query_…`) sale de su modelo (sus campos, con los de sus include). Los esquemas son abiertos (nunca
   `additionalProperties: false`) y piden solo lo que siempre está: λORM agrega campos y un cliente que valida no
-  debe fallar por eso.
+  debe fallar por eso. Y son planos: cada definición escrita en su lugar (sin `$ref` / `$defs`) y sin `anyOf` /
+  `allOf`, para que cualquier cliente lea todos sus campos sin resolver referencias; una tool que da todos o uno por
+  nombre tiene ambos en un objeto (la lista bajo su clave y los campos de uno).
 - Una tool con `outputSchema` responde **siempre** `structuredContent` con esa forma, sea cual sea su tamaño (MCP lo
   exige). Un esquema de salida describe un objeto, así que un resultado que no lo es va bajo una clave propia:
   `orm_execute` y las consultas con nombre `{ rows }` (una lista; recortada, `{ rows, truncated, … }` como abajo),

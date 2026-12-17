@@ -91,38 +91,45 @@ fn object(description: &str, properties: Value, required: &[&str]) -> Value {
     out
 }
 
+/// A definition the schemas share, written in place: no `$ref` / `$defs`, so that any client (an agent, the IDE) reads
+/// every field without resolving references
 fn reference(name: &str) -> Value {
-    json!({ "$ref": format!("#/$defs/{name}") })
+    def(name)
 }
 
-/// The output schema of a tool: an object, with its examples (instances of it) and the definitions it refers to
+/// The output schema of a tool: an object, with its examples (instances of it)
 fn output(description: &str, properties: Value, required: &[&str], examples: Value) -> Value {
     let mut out = object(description, properties, required);
     out["examples"] = examples;
     out
 }
 
-fn with_defs(mut schema: Value, names: &[&str]) -> Value {
-    let mut defs = Map::new();
-    for name in names {
-        defs.insert((*name).to_owned(), def(name));
+/// An answer that is the whole list (under `key`) or one item of it, when the tool is asked for one by its name: one
+/// object with both, the list and the fields of an item (no anyOf: every field in sight, none required)
+fn one_or_all(description: &str, key: &str, items: &[&str], examples: Value) -> Value {
+    let mut properties = Map::new();
+    properties.insert(
+        key.to_owned(),
+        list("All of them (asked without a name)", def(items[0])),
+    );
+    for item in items {
+        if let Some(Value::Object(fields)) = def(item).get("properties") {
+            for (name, field) in fields {
+                properties.entry(name.clone()).or_insert_with(|| field.clone());
+            }
+        }
     }
-    schema["$defs"] = Value::Object(defs);
-    schema
+    let mut out = json!({ "type": "object", "description": description, "properties": properties });
+    out["examples"] = examples;
+    out
 }
 
-/// An answer that is the whole list (under `key`) or one item of it, when the tool is asked for one by its name
-fn one_or_all(description: &str, key: &str, items: &[&str], defs: &[&str], examples: Value) -> Value {
-    let mut choices = vec![json!({
-        "type": "object",
-        "properties": { key: { "type": "array", "items": reference(items[0]), "description": "All of them (without a name)" } },
-        "required": [key]
-    })];
-    choices.extend(items.iter().map(|name| reference(name)));
-    with_defs(
-        json!({ "type": "object", "description": description, "anyOf": choices, "examples": examples }),
-        defs,
-    )
+/// A shared definition as the whole output of a tool, with its own description and examples
+fn defined(name: &str, description: &str, examples: Value) -> Value {
+    let mut out = def(name);
+    out["description"] = Value::from(description);
+    out["examples"] = examples;
+    out
 }
 
 /// The definitions the schemas share
@@ -228,7 +235,7 @@ fn def(name: &str) -> Value {
                 "type": text("Its type (an entity, or Entity[] for a list, when it is an include)"),
                 "required": boolean("It is never null"),
                 "enum": text("The enum of its values"),
-                "children": list("The fields of an include", reference("field"))
+                "children": list("The fields of an include, each in this same shape", json!({ "type": "object" }))
             }),
             &["name", "type"],
         ),
@@ -237,7 +244,7 @@ fn def(name: &str) -> Value {
             json!({
                 "name": text("Its name"),
                 "type": text("Its type (any when the query doesn't fix it)"),
-                "children": list("The parameters of an include", reference("parameter"))
+                "children": list("The parameters of an include, each in this same shape", json!({ "type": "object" }))
             }),
             &["name", "type"],
         ),
@@ -248,7 +255,7 @@ fn def(name: &str) -> Value {
                 "dialect": text("The dialect of its source"),
                 "source": text("The source it runs in"),
                 "sentence": text("The sentence (SQL, or the database equivalent)"),
-                "children": list("The sentences of its includes", reference("plan"))
+                "children": list("The sentences of its includes, each in this same shape", json!({ "type": "object" }))
             }),
             &["entity", "dialect", "source", "sentence"],
         ),
@@ -390,17 +397,13 @@ pub fn schema_tool(name: &str) -> Option<Output> {
         ),
         "orm_plan" => (
             Wrap::Object,
-            with_defs(
-                json!({
-                    "type": "object",
-                    "description": "The sentence the query would run (with those of its includes in children), without running it",
-                    "allOf": [reference("plan")],
-                    "examples": [
-                        { "entity": "Countries", "dialect": "PostgreSQL", "source": "common", "sentence": "SELECT c.code AS \"code\", c.name AS \"name\" FROM cmn_countries c ORDER BY c.code asc OFFSET 0 LIMIT 10" },
-                        { "entity": "Countries", "dialect": "PostgreSQL", "source": "common", "sentence": "SELECT …", "children": [{ "entity": "Currencies", "dialect": "PostgreSQL", "source": "common", "sentence": "SELECT … WHERE c.code IN ($1)" }] }
-                    ]
-                }),
-                &["plan"],
+            defined(
+                "plan",
+                "The sentence the query would run (with those of its includes in children), without running it",
+                json!([
+                    { "entity": "Countries", "dialect": "PostgreSQL", "source": "common", "sentence": "SELECT c.code AS \"code\", c.name AS \"name\" FROM cmn_countries c ORDER BY c.code asc OFFSET 0 LIMIT 10" },
+                    { "entity": "Countries", "dialect": "PostgreSQL", "source": "common", "sentence": "SELECT …", "children": [{ "entity": "Currencies", "dialect": "PostgreSQL", "source": "common", "sentence": "SELECT … WHERE c.code IN ($1)" }] }
+                ]),
             ),
         ),
         "orm_metadata" => (
@@ -441,29 +444,23 @@ pub fn schema_tool(name: &str) -> Option<Output> {
         ),
         "orm_model" => (
             Wrap::Key("fields"),
-            with_defs(
-                output(
-                    "The fields a query returns, in fields (the text content has the list alone)",
-                    json!({ "fields": list("Its fields, in order", reference("field")) }),
-                    &["fields"],
-                    json!([
-                        { "fields": [{ "name": "code", "type": "string", "required": true }, { "name": "alpha2", "type": "string", "required": true }] },
-                        { "fields": [{ "name": "code", "type": "string", "required": true }, { "name": "currency", "type": "Currencies", "children": [{ "name": "name", "type": "string", "required": true }] }] }
-                    ]),
-                ),
-                &["field"],
+            output(
+                "The fields a query returns, in fields (the text content has the list alone)",
+                json!({ "fields": list("Its fields, in order", reference("field")) }),
+                &["fields"],
+                json!([
+                    { "fields": [{ "name": "code", "type": "string", "required": true }, { "name": "alpha2", "type": "string", "required": true }] },
+                    { "fields": [{ "name": "code", "type": "string", "required": true }, { "name": "currency", "type": "Currencies", "children": [{ "name": "name", "type": "string", "required": true }] }] }
+                ]),
             ),
         ),
         "orm_parameters" => (
             Wrap::Key("parameters"),
-            with_defs(
-                output(
-                    "The parameters (variables) a query needs, in parameters (the text content has the list alone): give them in data",
-                    json!({ "parameters": list("Its parameters", reference("parameter")) }),
-                    &["parameters"],
-                    json!([{ "parameters": [{ "name": "text", "type": "string" }] }, { "parameters": [] }]),
-                ),
-                &["parameter"],
+            output(
+                "The parameters (variables) a query needs, in parameters (the text content has the list alone): give them in data",
+                json!({ "parameters": list("Its parameters", reference("parameter")) }),
+                &["parameters"],
+                json!([{ "parameters": [{ "name": "text", "type": "string" }] }, { "parameters": [] }]),
             ),
         ),
         "orm_constraints" => (
@@ -484,10 +481,9 @@ pub fn schema_tool(name: &str) -> Option<Output> {
         ),
         "queries_list" => (
             Wrap::Key("queries"),
-            with_defs(
-                output(
-                    "The named queries this credential can run, in queries (the text content has the list alone); each is also a tool query_<name> (dots as __)",
-                    json!({ "queries": list("The named queries", object("A named query", json!({
+            output(
+                "The named queries this credential can run, in queries (the text content has the list alone); each is also a tool query_<name> (dots as __)",
+                json!({ "queries": list("The named queries", object("A named query", json!({
                         "name": text("Its full name [namespace.]query"),
                         "description": text("What it does"),
                         "signature": text("Its signature: name(parameter:type):Entity"),
@@ -497,15 +493,13 @@ pub fn schema_tool(name: &str) -> Option<Output> {
                         "parameters": list("Its parameters: its tool takes them as arguments", reference("parameter")),
                         "model": list("The fields it returns", reference("field"))
                     }), &["name", "writes", "parameters", "model"])) }),
-                    &["queries"],
-                    json!([{ "queries": [{
+                &["queries"],
+                json!([{ "queries": [{
                         "name": "crm.customerByLikeName", "description": "customers by Name", "signature": "crm.customerByLikeName(name:string):Customers",
                         "entity": "Customers", "writes": false, "reads": ["Customers"],
                         "parameters": [{ "name": "name", "type": "any" }],
                         "model": [{ "name": "name", "type": "string", "required": true }, { "name": "email", "type": "string" }]
                     }] }]),
-                ),
-                &["parameter", "field"],
             ),
         ),
         "schema_typings" => (
@@ -519,17 +513,14 @@ pub fn schema_tool(name: &str) -> Option<Output> {
         ),
         "schema_get" => (
             Wrap::Object,
-            with_defs(
-                output(
-                    "The schema: its version and the domain the credential sees",
-                    json!({
-                        "version": text("The version of the schema"),
-                        "domain": object("Its domain", json!({ "entities": list("Its entities", reference("entity")), "enums": list("Its enums", reference("enum")) }), &[])
-                    }),
-                    &["version", "domain"],
-                    json!([{ "version": "1.0.0", "domain": { "entities": [{ "name": "Currencies", "primaryKey": ["code"], "properties": [{ "name": "code", "type": "string", "required": true }] }], "enums": [] } }]),
-                ),
-                &["entity", "property", "relation", "constraint", "enum"],
+            output(
+                "The schema: its version and the domain the credential sees",
+                json!({
+                    "version": text("The version of the schema"),
+                    "domain": object("Its domain", json!({ "entities": list("Its entities", reference("entity")), "enums": list("Its enums", reference("enum")) }), &[])
+                }),
+                &["version", "domain"],
+                json!([{ "version": "1.0.0", "domain": { "entities": [{ "name": "Currencies", "primaryKey": ["code"], "properties": [{ "name": "code", "type": "string", "required": true }] }], "enums": [] } }]),
             ),
         ),
         "schema_version" => (
@@ -543,14 +534,11 @@ pub fn schema_tool(name: &str) -> Option<Output> {
         ),
         "schema_domain" => (
             Wrap::Object,
-            with_defs(
-                output(
-                    "The domain the credential sees: its entities and enums",
-                    json!({ "entities": list("Its entities", reference("entity")), "enums": list("Its enums", reference("enum")) }),
-                    &[],
-                    json!([{ "entities": [{ "name": "Currencies", "primaryKey": ["code"], "properties": [{ "name": "code", "type": "string", "required": true }, { "name": "name", "type": "string", "required": true }], "relations": [{ "name": "countries", "type": "manyToOne", "from": "code", "entity": "Countries", "to": "currencyCode" }] }], "enums": [{ "name": "Status", "values": [{ "name": "active", "value": "active" }] }] }]),
-                ),
-                &["entity", "property", "relation", "constraint", "enum"],
+            output(
+                "The domain the credential sees: its entities and enums",
+                json!({ "entities": list("Its entities", reference("entity")), "enums": list("Its enums", reference("enum")) }),
+                &[],
+                json!([{ "entities": [{ "name": "Currencies", "primaryKey": ["code"], "properties": [{ "name": "code", "type": "string", "required": true }, { "name": "name", "type": "string", "required": true }], "relations": [{ "name": "countries", "type": "manyToOne", "from": "code", "entity": "Countries", "to": "currencyCode" }] }], "enums": [{ "name": "Status", "values": [{ "name": "active", "value": "active" }] }] }]),
             ),
         ),
         "schema_entities" => (
@@ -559,7 +547,6 @@ pub fn schema_tool(name: &str) -> Option<Output> {
                 "Every entity, in entities (the text content has the list alone); or the entity asked for, as it is",
                 "entities",
                 &["entity"],
-                &["entity", "property", "relation", "constraint"],
                 json!([
                     { "entities": [{ "name": "Currencies", "primaryKey": ["code"], "properties": [{ "name": "code", "type": "string", "required": true }] }] },
                     { "name": "Currencies", "description": "A currency (ISO 4217)", "primaryKey": ["code"], "properties": [{ "name": "code", "type": "string", "length": 3, "required": true }, { "name": "minorUnits", "type": "integer", "required": true }], "relations": [{ "name": "countries", "type": "manyToOne", "from": "code", "entity": "Countries", "to": "currencyCode", "weak": true }] }
@@ -604,7 +591,6 @@ pub fn schema_tool(name: &str) -> Option<Output> {
                 "Every enum, in enums (the text content has the list alone); or the enum asked for, as it is",
                 "enums",
                 &["enum"],
-                &["enum"],
                 json!([
                     { "enums": [{ "name": "ValueType", "values": [{ "name": "number", "value": "number" }, { "name": "string", "value": "string" }] }] },
                     { "name": "ValueType", "description": "Type of a value", "values": [{ "name": "number", "value": "number", "description": "A number" }] }
@@ -616,7 +602,6 @@ pub fn schema_tool(name: &str) -> Option<Output> {
             one_or_all(
                 "Every source, in sources (the text content has the list alone); or the source asked for, as it is",
                 "sources",
-                &["source"],
                 &["source"],
                 json!([
                     { "sources": [{ "name": "common", "dialect": "PostgreSQL", "mapping": "common", "capabilities": { "transactions": true, "locks": true, "joins": true, "sequences": true }, "entities": ["Countries", "Currencies"] }] },
@@ -630,7 +615,6 @@ pub fn schema_tool(name: &str) -> Option<Output> {
                 "Every mapping, in mappings (the text content has the list alone); the mapping asked for; or, with mapping and entity, the entity in it with its table (mapping) and columns",
                 "mappings",
                 &["mapping", "entity"],
-                &["mapping", "entity", "property", "relation", "constraint"],
                 json!([
                     { "mappings": [{ "name": "common", "entities": [{ "name": "Currencies", "mapping": "cmn_currencies" }] }] },
                     { "name": "Currencies", "mapping": "cmn_currencies", "primaryKey": ["code"], "properties": [{ "name": "code", "type": "string", "mapping": "code", "dbType": "char(3)" }, { "name": "minorUnits", "type": "integer", "mapping": "minor_units", "dbType": "smallint" }] }
@@ -651,7 +635,6 @@ pub fn schema_tool(name: &str) -> Option<Output> {
             one_or_all(
                 "Every stage, in stages (the text content has the list alone); or the stage asked for, as it is",
                 "stages",
-                &["stage"],
                 &["stage"],
                 json!([
                     { "stages": [{ "name": "default", "sources": [{ "name": "common", "condition": "entity.in([\"Countries\",\"Currencies\"])" }, { "name": "main" }] }] },
@@ -868,32 +851,26 @@ pub fn admin_tool(name: &str) -> Option<Output> {
         ),
         "admin_schema_put" => (
             Wrap::Object,
-            with_defs(
-                output(
-                    "The lambdaORM.yaml written; the schema reloaded",
-                    json!({ "version": text("Its new version"), "issues": list("Its problems (none: it was written)", reference("issue")) }),
-                    &["version", "issues"],
-                    json!([{ "version": "7d2e…", "issues": [] }]),
-                ),
-                &["issue"],
+            output(
+                "The lambdaORM.yaml written; the schema reloaded",
+                json!({ "version": text("Its new version"), "issues": list("Its problems (none: it was written)", reference("issue")) }),
+                &["version", "issues"],
+                json!([{ "version": "7d2e…", "issues": [] }]),
             ),
         ),
         "admin_schema_patch" => (
             Wrap::Object,
-            with_defs(
-                output(
-                    "The change applied to the lambdaORM.yaml; the schema reloaded",
-                    json!({
-                        "version": text("Its new version"),
-                        "references": texts("Where the element is referred to (rename: the ones renamed too)"),
-                        "added": integer("Lines added"),
-                        "removed": integer("Lines removed"),
-                        "issues": list("Its problems (none: it was written)", reference("issue"))
-                    }),
-                    &["version", "issues"],
-                    json!([{ "version": "7d2e…", "references": ["domain/entities/OrderDetails/relations/order"], "added": 6, "removed": 0, "issues": [] }]),
-                ),
-                &["issue"],
+            output(
+                "The change applied to the lambdaORM.yaml; the schema reloaded",
+                json!({
+                    "version": text("Its new version"),
+                    "references": texts("Where the element is referred to (rename: the ones renamed too)"),
+                    "added": integer("Lines added"),
+                    "removed": integer("Lines removed"),
+                    "issues": list("Its problems (none: it was written)", reference("issue"))
+                }),
+                &["version", "issues"],
+                json!([{ "version": "7d2e…", "references": ["domain/entities/OrderDetails/relations/order"], "added": 6, "removed": 0, "issues": [] }]),
             ),
         ),
         "admin_references" => (
@@ -942,18 +919,15 @@ pub fn admin_tool(name: &str) -> Option<Output> {
         ),
         "admin_commands" => (
             Wrap::Object,
-            with_defs(
-                output(
-                    "The commands of the schema",
-                    json!({
-                        "stages": texts("Its stages"),
-                        "can": { "type": "object", "description": "By command (fetch, push, migrate, seed, …), whether the credential may run it", "additionalProperties": { "type": "boolean" } },
-                        "running": reference("job")
-                    }),
-                    &["stages", "can"],
-                    json!([{ "stages": ["default"], "can": { "fetch": true, "push": false, "export": true } }]),
-                ),
-                &["job"],
+            output(
+                "The commands of the schema",
+                json!({
+                    "stages": texts("Its stages"),
+                    "can": { "type": "object", "description": "By command (fetch, push, migrate, seed, …), whether the credential may run it", "additionalProperties": { "type": "boolean" } },
+                    "running": reference("job")
+                }),
+                &["stages", "can"],
+                json!([{ "stages": ["default"], "can": { "fetch": true, "push": false, "export": true } }]),
             ),
         ),
         "admin_command_preview" => (
@@ -979,46 +953,37 @@ pub fn admin_tool(name: &str) -> Option<Output> {
                 json!([{ "previewId": "b7e2…", "command": "push", "stage": "default", "expiresAt": "2026-12-17T12:45:00.000Z", "sentences": [{ "source": "main", "sentences": ["ALTER TABLE orders ADD COLUMN notes text"] }], "destructive": [] }]),
             ),
         ),
-        "admin_command_run" => (
-            Wrap::Object,
-            with_defs(
-                json!({
-                    "type": "object",
-                    "description": "The job of the command (ask admin_job for its result); version answers at once { version, schema }",
-                    "anyOf": [
-                        reference("job"),
-                        { "type": "object", "properties": { "version": text("The version of λORM"), "schema": text("The schema") }, "required": ["version", "schema"] }
-                    ],
-                    "examples": [
-                        { "id": "4c1d…", "schema": "northwind", "command": "push", "stage": "default", "status": "running", "credential": "owner", "startedAt": "2026-12-17T12:30:00.000Z" },
-                        { "version": "0.1.12", "schema": "northwind" }
-                    ]
-                }),
-                &["job"],
-            ),
-        ),
+        "admin_command_run" => (Wrap::Object, {
+            let mut run = defined(
+                "job",
+                "The job of the command (ask admin_job for its result); the command version answers at once { version, schema }",
+                json!([
+                    { "id": "4c1d…", "schema": "northwind", "command": "push", "stage": "default", "status": "running", "credential": "owner", "startedAt": "2026-12-17T12:30:00.000Z" },
+                    { "version": "0.1.12", "schema": "northwind" }
+                ]),
+            );
+            run["properties"]["version"] = text("The version of λORM (the command version)");
+            // a job, or { version, schema }: neither one's fields required
+            if let Some(o) = run.as_object_mut() {
+                o.remove("required");
+            }
+            run
+        }),
         "admin_jobs" => (
             Wrap::Key("jobs"),
-            with_defs(
-                output(
-                    "The jobs of the schema, the newest first and without their result, in jobs (the text content has the list alone)",
-                    json!({ "jobs": list("The jobs", reference("job")) }),
-                    &["jobs"],
-                    json!([{ "jobs": [{ "id": "4c1d…", "schema": "northwind", "command": "export", "stage": "default", "status": "done", "credential": "owner", "startedAt": "2026-12-17T12:30:00.000Z", "finishedAt": "2026-12-17T12:30:02.000Z" }] }]),
-                ),
-                &["job"],
+            output(
+                "The jobs of the schema, the newest first and without their result, in jobs (the text content has the list alone)",
+                json!({ "jobs": list("The jobs", reference("job")) }),
+                &["jobs"],
+                json!([{ "jobs": [{ "id": "4c1d…", "schema": "northwind", "command": "export", "stage": "default", "status": "done", "credential": "owner", "startedAt": "2026-12-17T12:30:00.000Z", "finishedAt": "2026-12-17T12:30:02.000Z" }] }]),
             ),
         ),
         "admin_job" => (
             Wrap::Object,
-            with_defs(
-                json!({
-                    "type": "object",
-                    "description": "The job, with its result when it ended",
-                    "allOf": [reference("job")],
-                    "examples": [{ "id": "4c1d…", "schema": "northwind", "command": "push", "stage": "default", "status": "done", "credential": "owner", "startedAt": "2026-12-17T12:30:00.000Z", "finishedAt": "2026-12-17T12:30:01.000Z", "result": [{ "source": "main", "sentence": "ALTER TABLE …" }] }]
-                }),
-                &["job"],
+            defined(
+                "job",
+                "The job, with its result when it ended",
+                json!([{ "id": "4c1d…", "schema": "northwind", "command": "push", "stage": "default", "status": "done", "credential": "owner", "startedAt": "2026-12-17T12:30:00.000Z", "finishedAt": "2026-12-17T12:30:01.000Z", "result": [{ "source": "main", "sentence": "ALTER TABLE …" }] }]),
             ),
         ),
         "admin_build" => (
@@ -1070,14 +1035,11 @@ pub fn admin_tool(name: &str) -> Option<Output> {
         ),
         "admin_validate" => (
             Wrap::Object,
-            with_defs(
-                output(
-                    "Whether the lambdaORM.yaml is valid",
-                    json!({ "valid": boolean("It has no errors"), "issues": list("Its problems", reference("issue")) }),
-                    &["valid", "issues"],
-                    json!([{ "valid": true, "issues": [] }, { "valid": false, "issues": [{ "severity": "error", "message": "mapping values are not allowed here", "line": 4, "column": 12 }] }]),
-                ),
-                &["issue"],
+            output(
+                "Whether the lambdaORM.yaml is valid",
+                json!({ "valid": boolean("It has no errors"), "issues": list("Its problems", reference("issue")) }),
+                &["valid", "issues"],
+                json!([{ "valid": true, "issues": [] }, { "valid": false, "issues": [{ "severity": "error", "message": "mapping values are not allowed here", "line": 4, "column": 12 }] }]),
             ),
         ),
         "admin_expressions" => (
@@ -1202,6 +1164,14 @@ pub(crate) mod tests {
             !schema.to_string().contains("\"additionalProperties\":false"),
             "{name}: closed"
         );
+        // flat, so that any client reads every field: properties in sight, no references nor combinations
+        assert!(
+            schema["properties"].as_object().is_some_and(|p| !p.is_empty()),
+            "{name}: no properties"
+        );
+        for word in ["$ref", "$defs", "anyOf", "allOf", "oneOf"] {
+            assert!(!schema.to_string().contains(&format!("\"{word}\"")), "{name}: {word}");
+        }
         let examples = schema["examples"]
             .as_array()
             .unwrap_or_else(|| panic!("{name}: no examples"));
