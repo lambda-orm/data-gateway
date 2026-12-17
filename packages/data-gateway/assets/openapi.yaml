@@ -21,6 +21,8 @@ tags:
   name: schema
 - description: Stage methods
   name: stage
+- description: 'Subscriptions: Server-Sent Events of the changes of an entity or of the result of a query (docs/SUBSCRIPTIONS.md)'
+  name: subscriptions
 security:
 - bearerAuth: []
 - {}
@@ -635,6 +637,38 @@ paths:
           description: Ok
       tags:
       - schema
+  /subscribe:
+    get:
+      operationId: subscribe
+      description: |
+        A stream of Server-Sent Events (text/event-stream) that stays open: first `subscribed` (its subscription; for a query, its first result), then
+        `data.changed` each time a row of the entity changes, or `query.changed` each time the result of the query
+        changes (its new result), `subscription.failed` when the query fails; a comment `: keep-alive` every 25 s. Closing the request ends the subscription. Give
+        `entity`, or `query` (with `data`), or `name` (a named query, with `data`). Needs `read`; a query is authorized as
+        an execute (one that writes is not subscribed). The same events as subscribe.entity / subscribe.query over
+        WebSocket.
+      parameters:
+      - { name: entity, in: query, required: false, schema: { type: string }, description: 'An entity of the domain: its inserts, updates and deletes' }
+      - { name: query, in: query, required: false, schema: { type: string }, description: 'A λORM query that only reads: its result, again when it changes' }
+      - { name: name, in: query, required: false, schema: { type: string }, description: 'A named query of the schema, instead of query' }
+      - { name: data, in: query, required: false, schema: { type: string }, description: 'The parameters of the query, as JSON text' }
+      responses:
+        "200":
+          description: 'The events, one by one: `event: <name>` and `data: <JSON>`'
+          content:
+            text/event-stream:
+              schema:
+                type: string
+                description: 'event: subscribed | data.changed (subscription, entity, action, keys, count) | query.changed (subscription, result) | subscription.failed (subscription, error, message)'
+              examples:
+                entity:
+                  value: "event: subscribed\ndata: {\"subscription\":\"s1\"}\n\nevent: data.changed\ndata: {\"subscription\":\"s1\",\"entity\":\"Orders\",\"action\":\"update\",\"keys\":[10248]}\n\n"
+        "400":
+          description: 'Neither entity, query nor name; data that is not JSON; a query that writes'
+        "403":
+          description: 'The credential has no read in this schema'
+      tags:
+      - subscriptions
   /whoami:
     get:
       operationId: whoami

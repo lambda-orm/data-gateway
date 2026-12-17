@@ -4,6 +4,10 @@ All notable changes to this project will be documented in this file.
 
 ## Versions
 
+### Unreleased
+
+- `GET /transports` tells `legacySse` on `mcpHttp` (the IDE shows its HTTP+SSE in Endpoints).
+
 ### 8.3.0 (2026-12-10)
 
 - **Renamed**: `packages/data-gateway` → `packages/data-gateway-node`, `@lambdaorm/data-gateway` →

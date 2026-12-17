@@ -1,0 +1,589 @@
+import React, { useEffect, useMemo, useState } from 'react'
+import { CodeEditor, toYaml } from '@lambdaorm/ui'
+import { LayoutGrid, Rows3 } from 'lucide-react'
+import { ManagementClient } from './management'
+import { getJson, SchemaState, usePrefs } from './shared'
+import { aiTextsOf, AiTexts } from './aiTexts'
+import { endpointsOf, SwaggerTab, TransportInfo, useTransports } from './tools'
+import { viaProxy } from './proxy'
+
+/**
+ * The AI and Endpoints sections of the administration of a connection: the tools of its MCPs (that of the
+ * administration, on the management port, and that of each schema, on the mcpHttp transport) with their definitions,
+ * and where clients reach the gateway by each transport, with what they need to connect.
+ */
+
+const fill = (template: string, values: Record<string, string | number>) => template.replace(/\{(\w+)\}/g, (_, k) => String(values[k] ?? `{${k}}`))
+const useAi = (): AiTexts => aiTextsOf(usePrefs().locale)
+
+// ─── what is read ───────────────────────────────────────────────────────────
+
+/** A tool as MCP lists it (tools/list) */
+export interface McpTool {
+	name: string
+	title?: string
+	description?: string
+	inputSchema?: JsonSchema
+	outputSchema?: JsonSchema
+	annotations?: { title?: string, readOnlyHint?: boolean, destructiveHint?: boolean, idempotentHint?: boolean, openWorldHint?: boolean, [k: string]: unknown }
+}
+
+interface JsonSchema {
+	type?: string | string[]
+	description?: string
+	properties?: Record<string, JsonSchema>
+	required?: string[]
+	items?: JsonSchema
+	enum?: unknown[]
+	default?: unknown
+	[k: string]: unknown
+}
+
+/** Whose tools: the MCP of the administration (management) or that of a schema (its mcpHttp) */
+export type ToolSource = 'admin' | `schema:${string}`
+export const schemaOfSource = (source: ToolSource): string | undefined => source === 'admin' ? undefined : source.slice('schema:'.length)
+
+/** What a connection gives these pages: its management, where its transports are, its credential */
+export interface AiConnection {
+	client: ManagementClient
+	/** the URL of its management (as the IDE reaches it) */
+	management: string
+	/** the URLs the connection fixes for its transports */
+	fixed: { rest?: string, webSocket?: string, mcp?: string }
+	headers: () => Record<string, string>
+	credential: { kind: string, header?: string }
+}
+
+const failedOf = async (response: Response) => (await response.json().catch(() => undefined))?.message ?? `HTTP ${response.status}`
+
+/** The schemas of the gateway that are ready */
+const useSchemas = (client: ManagementClient): SchemaState[] => {
+	const [schemas, setSchemas] = useState<SchemaState[]>([])
+	useEffect(() => {
+		let alive = true
+		client.fetch(`${client.base}/schemas`).then(r => r.ok ? r.json() : []).then(
+			(all: SchemaState[]) => { if (alive) setSchemas(Array.isArray(all) ? all.filter(s => s.status === 'ready') : []) },
+			() => { if (alive) setSchemas([]) })
+		return () => { alive = false }
+	}, [client])
+	return schemas
+}
+
+/** The data permissions of the credential in each ready schema (its whoami, through the management) */
+const useSchemaPermissions = (client: ManagementClient): Record<string, string[]> | undefined => {
+	const schemas = useSchemas(client)
+	const [permissions, setPermissions] = useState<Record<string, string[]>>()
+	useEffect(() => {
+		let alive = true
+		Promise.all(schemas.map(async s => {
+			const r = await client.fetch(`${client.base}${s.path ? `/${s.path}` : ''}/whoami`).catch(() => undefined)
+			const who = r?.ok ? await r.json().catch(() => undefined) : undefined
+			return [s.path, Array.isArray(who?.permissions) ? who.permissions as string[] : []] as const
+		})).then(all => { if (alive) setPermissions(Object.fromEntries(all)) })
+		return () => { alive = false }
+	}, [schemas, client])
+	return permissions
+}
+
+const DATA = ['read', 'write', 'script', 'queue']
+
+/** tools/list of the MCP of the administration: a JSON-RPC message on the management port */
+const adminTools = async (client: ManagementClient): Promise<McpTool[]> => {
+	const response = await client.fetch(`${client.base}/admin/mcp`, {
+		method: 'POST',
+		headers: { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream' },
+		body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list', params: {} })
+	})
+	if (!response.ok) throw new Error(await failedOf(response))
+	const answer = await response.json()
+	if (answer?.error) throw new Error(answer.error.message ?? JSON.stringify(answer.error))
+	return answer?.result?.tools ?? []
+}
+
+/** tools/list of the MCP of a schema, on its mcpHttp transport (Streamable HTTP, with the credential) */
+const schemaTools = async (url: string, headers: Record<string, string>): Promise<McpTool[]> => {
+	const [{ Client }, { StreamableHTTPClientTransport }] = await Promise.all([
+		import('@modelcontextprotocol/sdk/client/index.js'),
+		import('@modelcontextprotocol/sdk/client/streamableHttp.js')
+	])
+	const c = new Client({ name: 'data-gateway-ide', version: __APP_VERSION__ })
+	try {
+		await c.connect(new StreamableHTTPClientTransport(new URL(url), { requestInit: { headers } }))
+		return ((await c.listTools()).tools ?? []) as McpTool[]
+	} finally {
+		await c.close().catch(() => undefined)
+	}
+}
+
+/** The tools of a source, read again when asked */
+const useTools = (connection: AiConnection, source: ToolSource, refresh: number): { tools?: McpTool[], error?: string } => {
+	const transports = useTransports(connection.management)
+	const endpoints = endpointsOf(connection.management, transports, connection.fixed)
+	const schema = schemaOfSource(source)
+	const url = schema === undefined ? '' : endpoints.mcp ? `${endpoints.mcp}${schema ? `/${schema}` : ''}/mcp` : ''
+	const [state, setState] = useState<{ tools?: McpTool[], error?: string }>({})
+	useEffect(() => {
+		let alive = true
+		setState({})
+		if (schema !== undefined && !url) {
+			if (transports) setState({ error: 'unreachable' })
+			return
+		}
+		const read = schema === undefined ? adminTools(connection.client) : schemaTools(url, connection.headers())
+		read.then(
+			tools => { if (alive) setState({ tools: [...tools].sort((a, b) => a.name.localeCompare(b.name)) }) },
+			e => { if (alive) setState({ error: e?.message === 'Failed to fetch' ? 'unreachable' : (e?.message ?? String(e)) }) })
+		return () => { alive = false }
+	}, [connection.client, source, url, refresh, transports])
+	return state
+}
+
+// ─── shared pieces ──────────────────────────────────────────────────────────
+
+const typeOf = (s?: JsonSchema): string => {
+	if (!s) return ''
+	const type = Array.isArray(s.type) ? s.type.join(' | ') : s.type ?? (s.enum ? 'enum' : s.properties ? 'object' : '')
+	return type === 'array' && s.items ? `${typeOf(s.items)}[]` : type
+}
+const shown = (v: unknown) => v === undefined ? '' : typeof v === 'string' ? v : JSON.stringify(v)
+
+/** Two buttons, one pressed: how a page is shown */
+const Toggle = <T extends string, >({ value, options, onChange, label }: { value: T, options: { value: T, label: string, icon?: React.ReactNode }[], onChange: (v: T) => void, label: string }) => (
+	<div className="dg-toggle" role="group" aria-label={label}>
+		{options.map(o => (
+			<button key={o.value} type="button" aria-pressed={value === o.value} className={value === o.value ? 'dg-selected' : ''} onClick={() => onChange(o.value)}>
+				{o.icon}{o.label}
+			</button>
+		))}
+	</div>
+)
+
+/** A choice kept in this browser (how a page was last seen) */
+const useKept = <T extends string, >(key: string, initial: T): [T, (v: T) => void] => {
+	const [value, setValue] = useState<T>(() => (localStorage.getItem(key) as T | null) ?? initial)
+	return [value, (v: T) => { setValue(v); localStorage.setItem(key, v) }]
+}
+
+const SourcePick: React.FC<{ schemas: SchemaState[], value: ToolSource, onChange: (s: ToolSource) => void }> = ({ schemas, value, onChange }) => {
+	const a = useAi()
+	return (
+		<label className="dg-inline">{a.source}
+			<select aria-label={a.source} value={value} onChange={e => onChange(e.target.value as ToolSource)}>
+				<option value="admin">{a.adminMcp}</option>
+				{schemas.map(s => <option key={s.path} value={`schema:${s.path}`}>{fill(a.schemaMcp, { name: s.path || '/' })}</option>)}
+			</select>
+		</label>
+	)
+}
+
+const Flags: React.FC<{ tool: McpTool }> = ({ tool }) => {
+	const a = useAi()
+	return (
+		<>
+			{tool.annotations?.readOnlyHint && <span className="dg-chip">{a.readOnly}</span>}
+			{tool.annotations?.destructiveHint && <span className="dg-chip dg-chip-warn">{a.destructive}</span>}
+		</>
+	)
+}
+
+// ─── AI › MCP › Tools ───────────────────────────────────────────────────────
+
+/** The tools of an MCP of the connection: filtered, as a grid or as cards; a click opens one */
+export const McpToolsPage: React.FC<{ connection: AiConnection, onOpen: (source: ToolSource, name: string) => void }> = ({ connection, onOpen }) => {
+	const a = useAi()
+	const schemas = useSchemas(connection.client)
+	const [source, setSource] = useState<ToolSource>('admin')
+	const [refresh, setRefresh] = useState(0)
+	const { tools, error } = useTools(connection, source, refresh)
+	const [filter, setFilter] = useState('')
+	const [view, setView] = useKept<'grid' | 'cards'>('data-gateway-ide.ai.tools.view', 'grid')
+	const terms = filter.toLowerCase().split('+').map(x => x.trim()).filter(Boolean)
+	const visible = useMemo(() => (tools ?? []).filter(x => {
+		const text = `${x.name} ${x.title ?? x.annotations?.title ?? ''} ${x.description ?? ''}`.toLowerCase()
+		return terms.every(term => text.includes(term))
+	}), [tools, filter])
+	const titleOf = (x: McpTool) => x.title ?? x.annotations?.title ?? ''
+	const parametersOf = (x: McpTool) => Object.keys(x.inputSchema?.properties ?? {})
+	return (
+		<div className="dg-pane">
+			<h2>{a.tools}</h2>
+			<p className="dg-muted">{source === 'admin' ? a.adminMcpNote : a.mcpHttpAbout}</p>
+			<div className="dg-tool-bar">
+				<SourcePick schemas={schemas} value={source} onChange={setSource} />
+				<input type="search" className="dg-grow" placeholder={a.filter} aria-label={a.filter} value={filter} onChange={e => setFilter(e.target.value)} />
+				<Toggle label={a.tools} value={view} onChange={setView} options={[
+					{ value: 'grid', label: a.grid, icon: <Rows3 size={14} aria-hidden="true" /> },
+					{ value: 'cards', label: a.cards, icon: <LayoutGrid size={14} aria-hidden="true" /> }
+				]} />
+				<button type="button" onClick={() => setRefresh(n => n + 1)}>{a.reload}</button>
+			</div>
+			{error && <div className="dg-error" role="alert">{error === 'unreachable' ? a.notAvailable : error}</div>}
+			{!tools && !error && <p className="dg-muted">{a.loading}</p>}
+			{tools && <p className="dg-muted">{fill(a.toolCount, { shown: visible.length, total: tools.length })}</p>}
+			{tools && visible.length === 0 && <p className="dg-muted">{a.noTools}</p>}
+			{tools && visible.length > 0 && (view === 'grid'
+				? (
+					<div className="dg-table-scroll"><table className="dg-table dg-clickable">
+						<thead><tr><th>{a.name}</th><th>{a.title}</th><th>{a.description}</th><th>{a.parameters}</th><th>{a.annotations}</th></tr></thead>
+						<tbody>
+							{visible.map(x => (
+								<tr key={x.name} tabIndex={0} onClick={() => onOpen(source, x.name)} onKeyDown={e => { if (e.key === 'Enter') onOpen(source, x.name) }}>
+									<td><code>{x.name}</code></td>
+									<td>{titleOf(x)}</td>
+									<td className="dg-muted">{x.description}</td>
+									<td>{parametersOf(x).join(', ')}</td>
+									<td><Flags tool={x} /></td>
+								</tr>
+							))}
+						</tbody>
+					</table></div>
+					)
+				: (
+					<div className="dg-cards dg-tool-cards">
+						{visible.map(x => (
+							<button key={x.name} type="button" className="dg-card dg-card-button" onClick={() => onOpen(source, x.name)}>
+								<h3><code>{x.name}</code></h3>
+								{titleOf(x) && <strong>{titleOf(x)}</strong>}
+								<p className="dg-clamp">{x.description}</p>
+								<div className="dg-card-foot">
+									<span className="dg-muted">{parametersOf(x).length} {a.parameters.toLowerCase()}</span>
+									<Flags tool={x} />
+								</div>
+							</button>
+						))}
+					</div>
+					))}
+		</div>
+	)
+}
+
+/** The properties of a JSON schema as rows, nested ones indented under their parent */
+const SchemaRows: React.FC<{ schema?: JsonSchema, depth?: number, prefix?: string }> = ({ schema, depth = 0, prefix = '' }) => {
+	const a = useAi()
+	const required = new Set(schema?.required ?? [])
+	return (
+		<>
+			{Object.entries(schema?.properties ?? {}).map(([name, p]) => {
+				const nested = p.properties ? p : p.items?.properties ? p.items : undefined
+				return (
+					<React.Fragment key={`${prefix}${name}`}>
+						<tr>
+							<td style={{ paddingLeft: 8 + depth * 16 }}><code>{name}</code>{required.has(name) && <span className="dg-chip">{a.required}</span>}</td>
+							<td><code>{typeOf(p)}</code></td>
+							<td>{shown(p.default)}</td>
+							<td>{p.enum ? p.enum.map(shown).join(' | ') : ''}</td>
+							<td className="dg-muted">{p.description}</td>
+						</tr>
+						{nested && <SchemaRows schema={nested} depth={depth + 1} prefix={`${prefix}${name}.`} />}
+					</React.Fragment>
+				)
+			})}
+		</>
+	)
+}
+
+const SchemaForm: React.FC<{ schema?: JsonSchema, empty: string }> = ({ schema, empty }) => {
+	const a = useAi()
+	if (!schema || !Object.keys(schema.properties ?? {}).length) {
+		return <p className="dg-muted">{schema && typeOf(schema) && typeOf(schema) !== 'object' ? <code>{typeOf(schema)}</code> : empty}</p>
+	}
+	return (
+		<div className="dg-table-scroll"><table className="dg-table">
+			<thead><tr><th>{a.name}</th><th>{a.type}</th><th>{a.defaultValue}</th><th>{a.values}</th><th>{a.description}</th></tr></thead>
+			<tbody><SchemaRows schema={schema} /></tbody>
+		</table></div>
+	)
+}
+
+/** The definition of a tool: its name, description, input and output schemas, as YAML or as a form */
+export const McpToolPage: React.FC<{ connection: AiConnection, source: ToolSource, name: string, theme: 'light' | 'dark' }> = ({ connection, source, name, theme }) => {
+	const a = useAi()
+	const [refresh, setRefresh] = useState(0)
+	const { tools, error } = useTools(connection, source, refresh)
+	const [view, setView] = useKept<'yaml' | 'form'>('data-gateway-ide.ai.tool.view', 'form')
+	const tool = tools?.find(x => x.name === name)
+	const schema = schemaOfSource(source)
+	const definition = tool && {
+		name: tool.name,
+		...(tool.title ? { title: tool.title } : {}),
+		description: tool.description ?? '',
+		inputSchema: tool.inputSchema ?? {},
+		outputSchema: tool.outputSchema ?? null,
+		...(tool.annotations ? { annotations: tool.annotations } : {})
+	}
+	return (
+		<div className="dg-pane">
+			<div className="dg-card-head">
+				<h2><code>{name}</code></h2>
+				<span className="dg-muted">{schema === undefined ? a.adminMcp : fill(a.schemaMcp, { name: schema || '/' })}</span>
+				<span className="dg-spacer" />
+				<Toggle label={a.tools} value={view} onChange={setView} options={[{ value: 'form', label: a.form }, { value: 'yaml', label: a.yaml }]} />
+				<button type="button" onClick={() => setRefresh(n => n + 1)}>{a.reload}</button>
+			</div>
+			{error && <div className="dg-error" role="alert">{error === 'unreachable' ? a.notAvailable : error}</div>}
+			{!tools && !error && <p className="dg-muted">{a.loading}</p>}
+			{tools && !tool && <p className="dg-muted">{fill(a.notFound, { name })}</p>}
+			{definition && view === 'yaml' && (
+				<CodeEditor ariaLabel={name} language="yaml" theme={theme} value={toYaml(definition)} onChange={() => undefined} readOnly height={560} />
+			)}
+			{tool && view === 'form' && (
+				<>
+					<section className="dg-card">
+						<div className="dg-form-grid">
+							<label>{a.name}<input readOnly value={tool.name} /></label>
+							{(tool.title ?? tool.annotations?.title) && <label>{a.title}<input readOnly value={tool.title ?? tool.annotations?.title ?? ''} /></label>}
+							<label className="dg-wide">{a.description}<textarea readOnly rows={Math.min(8, Math.max(2, (tool.description ?? '').split('\n').length + 1))} value={tool.description ?? ''} /></label>
+						</div>
+						<div className="dg-chips"><Flags tool={tool} /></div>
+					</section>
+					<section className="dg-card">
+						<h3>{a.inputSchema}</h3>
+						<SchemaForm schema={tool.inputSchema} empty={a.noParameters} />
+					</section>
+					<section className="dg-card">
+						<h3>{a.outputSchema}</h3>
+						<SchemaForm schema={tool.outputSchema} empty={a.noOutputSchema} />
+					</section>
+				</>
+			)}
+		</div>
+	)
+}
+
+// ─── Endpoints ──────────────────────────────────────────────────────────────
+
+export type EndpointKind = 'http' | 'httpSse' | 'webSocket' | 'mcpHttp' | 'mcpWebSocket'
+export const ENDPOINT_KINDS: EndpointKind[] = ['http', 'httpSse', 'webSocket', 'mcpHttp', 'mcpWebSocket']
+
+/** The transport each endpoint is on */
+const TRANSPORT: Record<EndpointKind, TransportInfo['name']> = { http: 'http', httpSse: 'http', webSocket: 'webSocket', mcpHttp: 'mcpHttp', mcpWebSocket: 'mcpWebSocket' }
+
+interface EndpointInfo {
+	kind: EndpointKind
+	/** the base URL as the IDE's backend reaches it */
+	url: string
+	/** the path of a schema after the base */
+	path: string
+	protocol: string
+	docs?: string
+	legacySse?: boolean
+}
+
+/** The endpoints a gateway exposes (GET /transports), with their URLs on the host of the connection or the fixed ones */
+const endpointInfos = (management: string, transports: TransportInfo[] | undefined, fixed: AiConnection['fixed']): EndpointInfo[] => {
+	if (!transports) return []
+	const url = new URL(management)
+	const secure = url.protocol === 'https:'
+	const clean = (u?: string) => u?.trim().replace(/\/+$/, '') || undefined
+	const at = (t: TransportInfo, scheme: string) => `${scheme}://${url.hostname}:${t.port}${t.basePath}`
+	const of = (name: TransportInfo['name']) => transports.find(t => t.name === name)
+	const out: EndpointInfo[] = []
+	const http = of('http')
+	if (http) {
+		const base = clean(fixed.rest) ?? at(http, secure ? 'https' : 'http')
+		out.push({ kind: 'http', url: base, path: '/{schema}/…', protocol: 'HTTP/1.1, JSON', docs: http.docs ? `${base}${http.docs}` : undefined })
+		if (http.ssePath) out.push({ kind: 'httpSse', url: base, path: http.ssePath, protocol: 'HTTP, text/event-stream', docs: http.docs ? `${base}${http.docs}` : undefined })
+	}
+	const ws = of('webSocket')
+	if (ws) {
+		const base = clean(fixed.webSocket) ?? at(ws, secure ? 'wss' : 'ws')
+		out.push({ kind: 'webSocket', url: base, path: ws.schemaPath ?? '/{schema}', protocol: 'WebSocket, JSON-RPC 2.0', docs: ws.docs ? `${base.replace(/^ws/, 'http')}${ws.docs}` : undefined })
+	}
+	const mcp = of('mcpHttp')
+	if (mcp) {
+		const base = clean(fixed.mcp) ?? at(mcp, secure ? 'https' : 'http')
+		out.push({ kind: 'mcpHttp', url: base, path: mcp.schemaPath ?? '/{schema}/mcp', protocol: 'MCP, Streamable HTTP', legacySse: mcp.legacySse })
+	}
+	const mcpWs = of('mcpWebSocket')
+	if (mcpWs) {
+		const base = at(mcpWs, secure ? 'wss' : 'ws')
+		out.push({ kind: 'mcpWebSocket', url: base, path: mcpWs.schemaPath ?? '/{schema}/mcp', protocol: 'MCP, WebSocket', docs: mcpWs.docs ? `${base.replace(/^ws/, 'http')}${mcpWs.docs}` : undefined })
+	}
+	return out
+}
+
+const nameOf = (a: AiTexts, kind: EndpointKind) => a[kind]
+const aboutOf = (a: AiTexts, kind: EndpointKind) => a[`${kind}About` as const]
+
+/** The schemas a credential may use: those where it has a data permission */
+const usable = (permissions: Record<string, string[]> | undefined) => Object.entries(permissions ?? {}).filter(([, p]) => p.some(x => DATA.includes(x)))
+
+/**
+ * The endpoints of the connection that are exposed and usable by its credential (for the tree of the administration):
+ * its transports (GET /transports) and its data permissions in each schema (whoami); none without a data permission
+ */
+export const availableEndpoints = async (connection: AiConnection): Promise<EndpointKind[]> => {
+	const transports: TransportInfo[] = await connection.client.fetch(`${connection.client.base}/transports`).then(r => r.ok ? r.json() : [], () => [])
+	const schemas: SchemaState[] = await connection.client.fetch(`${connection.client.base}/schemas`).then(r => r.ok ? r.json() : [], () => [])
+	const ready = (Array.isArray(schemas) ? schemas : []).filter(s => s.status === 'ready')
+	const permissions = await Promise.all(ready.map(async s => {
+		const r = await connection.client.fetch(`${connection.client.base}${s.path ? `/${s.path}` : ''}/whoami`).catch(() => undefined)
+		const who = r?.ok ? await r.json().catch(() => undefined) : undefined
+		return (Array.isArray(who?.permissions) ? who.permissions as string[] : [])
+	}))
+	if (!permissions.some(p => p.some(x => DATA.includes(x)))) return []
+	const exposed = new Set((Array.isArray(transports) ? transports : []).map(t => t.name))
+	const sse = (Array.isArray(transports) ? transports : []).some(t => t.name === 'http' && t.ssePath)
+	return ENDPOINT_KINDS.filter(k => exposed.has(TRANSPORT[k]) && (k !== 'httpSse' || sse))
+}
+
+/** The credential of the connection as a header (its value hidden) */
+const credentialHeader = (credential: AiConnection['credential']): { name: string, value: string } | undefined => {
+	switch (credential.kind) {
+	case 'bearer': case 'oidc': return { name: 'Authorization', value: 'Bearer <token>' }
+	case 'apikey': return { name: credential.header || 'x-api-key', value: '<key>' }
+	case 'basic': return { name: 'Authorization', value: 'Basic <base64 user:password>' }
+	default: return undefined
+	}
+}
+
+const exampleOf = (e: EndpointInfo, schema: string, header?: { name: string, value: string }): { language: 'plaintext' | 'json', text: string } => {
+	const prefix = schema ? `/${schema}` : ''
+	const h = header ? ` -H '${header.name}: ${header.value}'` : ''
+	switch (e.kind) {
+	case 'http':
+		return { language: 'plaintext', text: `curl -X POST '${e.url}${prefix}/execute'${h} \\\n  -H 'Content-Type: application/json' \\\n  -d '{"query": "Entities.map(p => p)", "options": {"maxRows": 10}}'` }
+	case 'httpSse':
+		return { language: 'plaintext', text: `curl -N '${e.url}${prefix}/subscribe?entity=Entities'${h} \\\n  -H 'Accept: text/event-stream'` }
+	case 'webSocket':
+		return { language: 'json', text: `// ${e.url}${prefix}\n// the credential: the header in the handshake, or in the subprotocol lambdaorm.headers.<base64url of {"${header?.name ?? 'Authorization'}": "…"}>\n{ "jsonrpc": "2.0", "id": 1, "method": "execute", "params": { "query": "Entities.map(p => p)" } }` }
+	case 'mcpHttp':
+		return { language: 'json', text: JSON.stringify({ mcpServers: { [schema || 'data-gateway']: { type: 'http', url: `${e.url}${prefix}/mcp`, ...(header ? { headers: { [header.name]: header.value } } : {}) } } }, null, 2) }
+	case 'mcpWebSocket':
+		return { language: 'json', text: JSON.stringify({ mcpServers: { [schema || 'data-gateway']: { type: 'websocket', url: `${e.url}${prefix}/mcp`, ...(header ? { headers: { [header.name]: header.value } } : {}) } } }, null, 2) }
+	}
+}
+
+/** The endpoints of the connection, as cards; a click opens one */
+export const EndpointsPage: React.FC<{ connection: AiConnection, onOpen: (kind: EndpointKind) => void }> = ({ connection, onOpen }) => {
+	const a = useAi()
+	const transports = useTransports(connection.management)
+	const permissions = useSchemaPermissions(connection.client)
+	const infos = endpointInfos(connection.management, transports, connection.fixed)
+	const schemas = usable(permissions)
+	return (
+		<div className="dg-pane">
+			<h2>{a.endpoints}</h2>
+			<p className="dg-muted">{a.endpointsNote}</p>
+			{(!transports || !permissions) && <p className="dg-muted">{a.loading}</p>}
+			{transports && permissions && (!schemas.length || !infos.length) && <p className="dg-muted">{a.notAvailable}</p>}
+			{schemas.length > 0 && (
+				<div className="dg-cards">
+					{infos.map(e => (
+						<button key={e.kind} type="button" className="dg-card dg-card-button" onClick={() => onOpen(e.kind)}>
+							<h3>{nameOf(a, e.kind)}</h3>
+							<code className="dg-wrap">{e.url}{e.path}</code>
+							<p className="dg-clamp">{aboutOf(a, e.kind)}</p>
+						</button>
+					))}
+				</div>
+			)}
+		</div>
+	)
+}
+
+// AsyncAPI's own viewer (the standard of event-driven APIs, as OpenAPI is of REST): its standalone bundle for the browser
+// (it brings its React and parses the document there; the ESM build needs Node's fs), loaded only when it shows
+const loadAsyncApi = async (): Promise<{ render: (props: { schema: unknown, config?: unknown }, element: HTMLElement) => void }> => {
+	await import('@asyncapi/react-component/styles/default.min.css')
+	const module: any = await import('@asyncapi/react-component/browser/standalone')
+	return module.default ?? module
+}
+
+/** The AsyncAPI document of a transport (its WebSocket), in AsyncAPI's viewer */
+const AsyncApiView: React.FC<{ url: string }> = ({ url }) => {
+	const a = useAi()
+	const host = React.useRef<HTMLDivElement>(null)
+	const [state, setState] = useState<'loading' | 'shown' | string>('loading')
+	useEffect(() => {
+		let alive = true
+		setState('loading')
+		Promise.all([getJson(url, ''), loadAsyncApi()]).then(([document, viewer]) => {
+			if (!alive || !host.current) return
+			host.current.innerHTML = ''
+			viewer.render({ schema: document, config: { show: { sidebar: true, errors: true } } }, host.current)
+			setState('shown')
+		}, e => { if (alive) setState(e?.message ?? String(e)) })
+		return () => { alive = false }
+	}, [url])
+	return (
+		<>
+			{state === 'loading' && <p className="dg-muted">{a.loading}</p>}
+			{state !== 'loading' && state !== 'shown' && <div className="dg-error" role="alert">{state}</div>}
+			<div className="dg-asyncapi" ref={host} />
+		</>
+	)
+}
+
+/** The definition of an endpoint: OpenAPI (Swagger) for HTTP and its SSE, AsyncAPI for the WebSockets */
+const Definition: React.FC<{ connection: AiConnection, info: EndpointInfo }> = ({ connection, info }) => {
+	const transports = useTransports(connection.management)
+	const endpoints = endpointsOf(connection.management, transports, connection.fixed)
+	if (info.kind === 'http') return <SwaggerTab endpoints={endpoints} headers={connection.headers} />
+	if (info.kind === 'httpSse') return <SwaggerTab endpoints={endpoints} headers={connection.headers} tag="subscriptions" />
+	return info.docs ? <AsyncApiView url={info.kind === 'webSocket' && endpoints.asyncapi ? endpoints.asyncapi : viaProxy(info.docs)} /> : null
+}
+
+/** How to connect to one endpoint: its URL, path, protocol, credential, documentation, schemas and an example */
+export const EndpointPage: React.FC<{ connection: AiConnection, kind: EndpointKind, theme: 'light' | 'dark' }> = ({ connection, kind, theme }) => {
+	const a = useAi()
+	const transports = useTransports(connection.management)
+	const permissions = useSchemaPermissions(connection.client)
+	const info = endpointInfos(connection.management, transports, connection.fixed).find(e => e.kind === kind)
+	const schemas = usable(permissions)
+	const [schema, setSchema] = useState<string>()
+	useEffect(() => { if (schema === undefined && schemas[0]) setSchema(schemas[0][0]) }, [schemas.length])
+	const header = credentialHeader(connection.credential)
+	const [view, setView] = useKept<'connection' | 'definition'>(`data-gateway-ide.ai.endpoint.${kind}.view`, 'connection')
+	if (!transports || !permissions) return <div className="dg-pane"><h2>{nameOf(a, kind)}</h2><p className="dg-muted">{a.loading}</p></div>
+	if (!info || !schemas.length) return <div className="dg-pane"><h2>{nameOf(a, kind)}</h2><p className="dg-muted">{a.notAvailable}</p></div>
+	const example = exampleOf(info, schema ?? '', header)
+	// HTTP and its SSE: OpenAPI; the WebSockets: AsyncAPI, when the gateway publishes it
+	const defined = info.kind !== 'mcpHttp' && !!info.docs
+	return (
+		<div className="dg-pane">
+			<div className="dg-card-head">
+				<h2>{nameOf(a, kind)}</h2>
+				<span className="dg-spacer" />
+				{defined && <Toggle label={nameOf(a, kind)} value={view} onChange={setView} options={[
+					{ value: 'connection', label: a.connection },
+					{ value: 'definition', label: `${a.definition} (${info.kind === 'http' || info.kind === 'httpSse' ? 'OpenAPI' : 'AsyncAPI'})` }
+				]} />}
+			</div>
+			<p className="dg-muted">{aboutOf(a, kind)}</p>
+			{defined && view === 'definition' && <div className="dg-definition"><Definition connection={connection} info={info} /></div>}
+			{(!defined || view === 'connection') && <>
+			<section className="dg-card">
+				<dl className="dg-facts">
+					<dt>{a.url}</dt><dd><code className="dg-wrap">{info.url}</code><div className="dg-muted">{a.via}</div></dd>
+					<dt>{a.path}</dt><dd><code>{info.path}</code></dd>
+					<dt>{a.protocol}</dt><dd>{info.protocol}</dd>
+					<dt>{a.credential}</dt><dd>{header ? <code>{header.name}: {header.value}</code> : '—'}</dd>
+					{info.docs && <><dt>{a.docs}</dt><dd><code className="dg-wrap">{info.docs}</code></dd></>}
+					{kind === 'mcpHttp' && <><dt>HTTP+SSE</dt><dd>{info.legacySse ? <code>GET {info.url}/{'{schema}'}/sse · POST {info.url}/{'{schema}'}/messages</code> : <span className="dg-muted">{a.legacySseOff}</span>}</dd></>}
+					{kind === 'mcpHttp' && <><dt>{a.adminMcp}</dt><dd><code className="dg-wrap">{connection.management}/admin/mcp</code><div className="dg-muted">{a.adminMcpNote}</div></dd></>}
+				</dl>
+			</section>
+			<section className="dg-card">
+				<h3>{a.availableFor}</h3>
+				<div className="dg-table-scroll"><table className="dg-table">
+					<thead><tr><th>{a.schemas}</th><th>{a.url}</th><th>{a.permissions}</th></tr></thead>
+					<tbody>
+						{schemas.map(([path, p]) => (
+							<tr key={path} className={path === schema ? 'dg-selected' : ''} onClick={() => setSchema(path)}>
+								<td><code>{path || '/'}</code></td>
+								<td><code className="dg-wrap">{info.url}{info.path.replace('/{schema}', path ? `/${path}` : '')}</code></td>
+								<td>{p.filter(x => DATA.includes(x)).join(', ')}</td>
+							</tr>
+						))}
+					</tbody>
+				</table></div>
+			</section>
+			<section className="dg-card">
+				<h3>{kind === 'mcpHttp' || kind === 'mcpWebSocket' ? a.clientConfig : a.example}</h3>
+				<CodeEditor ariaLabel={a.example} language={example.language} theme={theme} value={example.text} onChange={() => undefined} readOnly height={180} />
+			</section>
+			</>}
+		</div>
+	)
+}
