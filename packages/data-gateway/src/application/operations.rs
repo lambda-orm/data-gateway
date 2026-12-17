@@ -296,7 +296,7 @@ impl ServedSchema {
         options.view = (!is_owner(&grant.view)).then(|| grant.view.clone());
         options.stage = Some(stage.clone());
         // the context is of the identity, never of the request
-        options.context = ctx.principal.context.clone().map(Value::Object);
+        options.context = Some(Value::Object(identity_context(&ctx.principal)));
         options.actor = Some(Value::Object(ctx.principal.actor.clone()));
         options.max_rows = max_rows;
         let scope = Scope {
@@ -1232,3 +1232,45 @@ fn find_named(list: Value, kind: &str, name: &str) -> GatewayResult<Value> {
 
 /// The batches of a read in streaming serialized (or being serialized) ahead of the one being sent.
 const STREAM_AHEAD: usize = 2;
+
+/// The context of λORM of a request: the one of its identity, with `username` (the name of the user) unless the identity
+/// already says it, so a `default: context.username` or `writeValue: context.username` of the schema (an audited
+/// `createdBy` / `updatedBy`) is filled with who calls.
+fn identity_context(principal: &crate::domain::auth::Principal) -> serde_json::Map<String, Value> {
+    let mut context = principal.context.clone().unwrap_or_default();
+    if !principal.name.is_empty() && !context.contains_key("username") {
+        context.insert("username".into(), Value::String(principal.name.clone()));
+    }
+    context
+}
+
+#[cfg(test)]
+mod identity_context_tests {
+    use super::identity_context;
+    use crate::domain::auth::Principal;
+    use serde_json::{Value, json};
+
+    fn principal(name: &str, context: Option<Value>) -> Principal {
+        Principal {
+            name: name.into(),
+            context: context.and_then(|c| c.as_object().cloned()),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn the_context_says_the_name_of_the_user() {
+        let c = identity_context(&principal("agent-admin", None));
+        assert_eq!(c.get("username"), Some(&json!("agent-admin")));
+    }
+
+    #[test]
+    fn the_context_of_the_identity_is_kept_and_its_own_username_wins() {
+        let c = identity_context(&principal(
+            "ana",
+            Some(json!({ "companyId": 12, "username": "ana@shop" })),
+        ));
+        assert_eq!(c.get("companyId"), Some(&json!(12)));
+        assert_eq!(c.get("username"), Some(&json!("ana@shop")));
+    }
+}

@@ -4,6 +4,13 @@ All notable changes to this project will be documented in this file.
 
 ## Versions
 
+### Unreleased
+
+- **`context.username` is the name of the user**: the context of λORM of every request carries `username` (who calls,
+  unless its identity already says it), as the documentation said: a `default: context.username` or
+  `writeValue: context.username` of the schema (the audited `createdBy` / `updatedBy`) was left null, and an insert
+  into an entity with `updatedBy` required failed (`Cannot be null property updatedBy`).
+
 ### 9.26.0 (2026-12-17)
 
 - **A way in for an agent that knows nothing of λORM**: the guide `lambdaorm://guide/start` (what λORM and the gateway
