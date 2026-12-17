@@ -4,7 +4,7 @@ All notable changes to this project will be documented in this file.
 
 ## Versions
 
-### Unreleased
+### 9.27.0 (2026-12-18)
 
 - **`context.username` is the name of the user**: the context of λORM of every request carries `username` (who calls,
   unless its identity already says it), as the documentation said: a `default: context.username` or
