@@ -4,7 +4,7 @@ import { Eraser, LayoutGrid, Lightbulb, Play, Rows3 } from 'lucide-react'
 import { ManagementClient } from './management'
 import { getJson, SchemaState, usePrefs } from './shared'
 import { aiTextsOf, AiTexts } from './aiTexts'
-import { endpointsOf, SwaggerTab, TransportInfo, useTransports } from './tools'
+import { cspSafeValidator, endpointsOf, SwaggerTab, TransportInfo, useTransports } from './tools'
 import { viaProxy } from './proxy'
 
 /**
@@ -109,7 +109,7 @@ const schemaTools = async (url: string, headers: Record<string, string>): Promis
 		import('@modelcontextprotocol/sdk/client/index.js'),
 		import('@modelcontextprotocol/sdk/client/streamableHttp.js')
 	])
-	const c = new Client({ name: 'data-gateway-ide', version: __APP_VERSION__ })
+	const c = new Client({ name: 'data-gateway-ide', version: __APP_VERSION__ }, { jsonSchemaValidator: await cspSafeValidator() })
 	try {
 		await c.connect(new StreamableHTTPClientTransport(new URL(url), { requestInit: { headers } }))
 		return ((await c.listTools()).tools ?? []) as McpTool[]
@@ -161,7 +161,7 @@ const callSchema = async (url: string, headers: Record<string, string>, name: st
 		import('@modelcontextprotocol/sdk/client/index.js'),
 		import('@modelcontextprotocol/sdk/client/streamableHttp.js')
 	])
-	const c = new Client({ name: 'data-gateway-ide', version: __APP_VERSION__ })
+	const c = new Client({ name: 'data-gateway-ide', version: __APP_VERSION__ }, { jsonSchemaValidator: await cspSafeValidator() })
 	try {
 		await c.connect(new StreamableHTTPClientTransport(new URL(url), { requestInit: { headers } }))
 		return await c.callTool({ name, arguments: args }) as ToolResult
@@ -180,24 +180,19 @@ const valueOfResult = (result: ToolResult): unknown => {
 	return parts.length === 1 ? parts[0] : parts
 }
 
-// the validators of the input schemas, compiled once each (Ajv, loaded only when a tool is executed)
+// the validators of the input schemas, one each (@cfworker/json-schema: it interprets the schema, without generating
+// code — the IDE's Content-Security-Policy forbids eval —; loaded only when a tool is executed)
 const validators = new WeakMap<object, (data: unknown) => { message: string, path: string }[]>()
+// the keywords that only say that something under them failed: the error under them says what
+const WRAPPERS = new Set(['properties', 'items', 'prefixItems', 'allOf', '$ref', 'false'])
 const validatorOf = async (schema: JsonSchema): Promise<(data: unknown) => { message: string, path: string }[]> => {
 	const known = validators.get(schema)
 	if (known) return known
-	const { default: Ajv } = await import('ajv')
-	const ajv = new Ajv({ allErrors: true, strict: false, validateFormats: false })
-	const validate = ajv.compile(schema)
-	const check = (data: unknown) => validate(data)
-		? []
-		: (validate.errors ?? []).map(e => ({
-			path: e.instancePath || '/',
-			message: e.keyword === 'additionalProperties'
-				? `${e.message}: ${(e.params as { additionalProperty?: string }).additionalProperty}`
-				: e.keyword === 'enum'
-					? `${e.message}: ${((e.params as { allowedValues?: unknown[] }).allowedValues ?? []).map(v => JSON.stringify(v)).join(', ')}`
-					: e.message ?? e.keyword
-		}))
+	const { Validator } = await import('@cfworker/json-schema')
+	const validator = new Validator(schema as object, '2020-12', false)
+	const check = (data: unknown) => validator.validate(data).errors
+		.filter(e => !WRAPPERS.has(e.keyword))
+		.map(e => ({ path: e.instanceLocation.replace(/^#/, '') || '/', message: e.error }))
 	validators.set(schema, check)
 	return check
 }

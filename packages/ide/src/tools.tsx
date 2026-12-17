@@ -9,6 +9,13 @@ import { viaProxy } from './proxy'
  * GET {basePath}/transports; the backend of the IDE reaches them on the host of the connection, or at the URLs the
  * connection fixes. Every URL here goes through the backend of the IDE (viaProxy).
  */
+/** The validator of the MCP clients: the SDK's default (Ajv) compiles each schema into JavaScript, which the IDE's
+ * Content-Security-Policy forbids (no unsafe-eval); @cfworker/json-schema interprets them instead */
+export const cspSafeValidator = async () => {
+	const { CfWorkerJsonSchemaValidator } = await import('@modelcontextprotocol/sdk/validation/cfworker')
+	return new CfWorkerJsonSchemaValidator()
+}
+
 export interface TransportInfo { name: 'http' | 'webSocket' | 'mcpHttp' | 'mcpWebSocket', port: number, basePath: string, docs?: string, schemaPath?: string, /** mcpHttp: also the HTTP+SSE of MCP 2024-11-05 */ legacySse?: boolean, /** http: the path of its Server-Sent Events */ ssePath?: string }
 export interface Endpoints {
 	/** the management of the gateway (the connection's URL): its schemas */
@@ -233,7 +240,7 @@ export const McpTab: React.FC<{ endpoints: Endpoints, headers: () => Record<stri
 				import('@modelcontextprotocol/sdk/client/index.js'),
 				import('@modelcontextprotocol/sdk/client/streamableHttp.js')
 			])
-			const c = new Client({ name: 'data-gateway-ide', version: __APP_VERSION__ })
+			const c = new Client({ name: 'data-gateway-ide', version: __APP_VERSION__ }, { jsonSchemaValidator: await cspSafeValidator() })
 			await c.connect(new StreamableHTTPClientTransport(new URL(url), { requestInit: { headers: headers() } }))
 			client.current = c
 			setTools((await c.listTools()).tools ?? [])
