@@ -44,7 +44,7 @@ pub const COMMANDS: &[&str] = &[
 ];
 
 /// The ones that change the databases: they run only the preview they were shown
-const PREVIEWED: &[&str] = &[
+pub const PREVIEWED: &[&str] = &[
     "push",
     "drop",
     "import",

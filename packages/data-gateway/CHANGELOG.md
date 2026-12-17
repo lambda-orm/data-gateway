@@ -4,6 +4,18 @@ All notable changes to this project will be documented in this file.
 
 ## Versions
 
+### Unreleased
+
+- **Every MCP tool in the permissions**: `GET /admin/access` gains `tools` (every tool of the MCP of a schema and of
+  management: its server, title, the permissions that show it, whether it writes and what the configuration must say
+  too: `mcp.workWrites`, `mcp.adminWrites`, `scripts.enabled`, `transactions.enabled`, `freeQueries`) and
+  `toolsByPermission`. The IDE lists them on its page of permissions.
+- **Roles for AI agents** (docs/AI_MCP_TOOL_WORK.md §10): the template of a view `agents` (`pii: mask`) and five
+  roles (security, modeler, developer, performance, analyst) with what each may do besides reading.
+- `command_preview` no longer says that `fetch` has a preview: its `command` lists only the ones that change the
+  databases or the model; the ones that only read (`fetch`, `version`, `export`, `migrations`, `test`) run with
+  `command_run`.
+
 ### 9.20.0 (2026-12-17)
 
 - **The tools of work in the MCP of a schema** (docs/AI_MCP_TOOL_WORK.md): what the IDE does with a connection, for an

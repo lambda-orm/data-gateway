@@ -34,6 +34,39 @@ const WRITES: &[&str] = &[
     "admin_connection_test",
 ];
 
+/// The permissions that let a credential use each tool of the MCP of management (any of them; none: any credential of
+/// management), for the catalog of tools (tool_catalog.rs); each tool checks them again when it runs
+pub(crate) fn tool_permissions(name: &str) -> &'static [&'static str] {
+    const READ_SCHEMA: &[&str] = &["config.read", "domain.read", "infrastructure.read", "application.read"];
+    match name {
+        "admin_workspace_create" | "admin_workspace_remove" => &["schema.admin"],
+        "admin_schema_get" | "admin_references" => READ_SCHEMA,
+        "admin_schema_put" => &["config.write"],
+        "admin_schema_patch" => &[
+            "domain.write",
+            "infrastructure.write",
+            "application.write",
+            "config.write",
+        ],
+        "admin_variables" | "admin_structure" | "admin_sources_check" => &["infrastructure.read"],
+        "admin_variables_set" | "admin_connection_test" => &["infrastructure.write"],
+        "admin_files" | "admin_file_content" => &["state.read", "sourceCode.read"],
+        "admin_commands" | "admin_command_preview" | "admin_jobs" | "admin_job" => &["ddl", "config.read"],
+        "admin_command_run" => &["ddl", "destructive", "config.write", "write"],
+        "admin_build" => &["sourceCode.read"],
+        "admin_validate" => &["config.read"],
+        _ => &[],
+    }
+}
+
+/// The tools of the MCP of management: name, title and whether it changes something (then it needs mcp.adminWrites)
+pub(crate) fn admin_tools() -> Vec<(&'static str, &'static str, bool)> {
+    tools()
+        .into_iter()
+        .map(|t| (t.name, t.title, WRITES.contains(&t.name)))
+        .collect()
+}
+
 struct AdminTool {
     name: &'static str,
     title: &'static str,

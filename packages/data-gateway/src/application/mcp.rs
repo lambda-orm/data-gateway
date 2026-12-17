@@ -73,6 +73,33 @@ struct ToolSpec {
     annotations: Value,
 }
 
+/// The tools of the MCP of a schema, for the catalog of tools (tool_catalog.rs): name, title, the permissions that show
+/// it (any of them) and whether it changes something
+pub(crate) fn schema_tools() -> Vec<(&'static str, &'static str, &'static [&'static str], bool)> {
+    specs(true, "")
+        .into_iter()
+        .map(|s| {
+            let writes = s.annotations["readOnlyHint"] != true;
+            (s.name, s.title, s.permissions, writes)
+        })
+        .collect()
+}
+
+/// The conditions of the configuration a tool of a schema also needs
+pub(crate) fn schema_tool_requires(name: &str) -> Vec<&'static str> {
+    let mut out = Vec::new();
+    if FREE_QUERY_TOOLS.contains(&name) {
+        out.push("freeQueries");
+    }
+    match name {
+        "orm_execute_script" => out.push("scripts.enabled"),
+        "orm_execute_queued" => out.push("a queue in the schema"),
+        n if n.starts_with("transaction_") => out.push("transactions.enabled"),
+        _ => {}
+    }
+    out
+}
+
 /// The domain of who calls as text for a model, cut at a length with a pointer to the schema tools
 fn describe_domain(domain: &Value) -> String {
     let entities: Vec<&Value> = domain

@@ -22,7 +22,8 @@ interface AdminRole { actions: string[] }
 type ListedRole = Listed<SchemaRole | AdminRole> & { schema?: string, role: string, builtIn?: boolean }
 /** a schema: its roles of λORM (view.role, a view, default), its stages and its entities */
 interface Scope { path: string, roles: string[], stages: string[], entities: string[] }
-interface AccessInfo { gatewayActions: string[], schemaActions: string[] }
+interface McpTool { name: string, server: 'schema' | 'management', title: string, permissions: string[], writes: boolean, requires: string[] }
+interface AccessInfo { gatewayActions: string[], schemaActions: string[], tools?: McpTool[], toolsByPermission?: Record<string, string[]> }
 interface Change { id: string, key: string, by: string, at: string, reason?: string, after?: unknown }
 
 /** what the tree of a connection shows of its security */
@@ -495,6 +496,9 @@ export const ActionsPage: React.FC<{ client: ManagementClient, refresh: number }
 	const roles = useAdmin<ListedRole[]>(client, '/admin/roles', refresh)
 	const access = useAdmin<AccessInfo>(client, '/admin/access', refresh)
 	const holders = (a: string) => (roles.value ?? []).filter(r => !r.removed && (r.config as AdminRole | undefined)?.actions?.includes(a)).map(r => r.name)
+	const toolsOf = (a: string) => access.value?.toolsByPermission?.[a] ?? []
+	const toolList = (names: string[]) => names.length ? <span className="dg-wrap">{names.map((n, i) => <React.Fragment key={n}>{i > 0 && ' '}<code>{n}</code></React.Fragment>)}</span> : '—'
+	const dataActions = ['read', 'write']
 	return (
 		<div className="dg-pane">
 			<h2>{s.actions}</h2>
@@ -503,14 +507,30 @@ export const ActionsPage: React.FC<{ client: ManagementClient, refresh: number }
 			<section className="dg-card">
 				<h3>{s.gatewayActions}</h3>
 				<div className="dg-table-scroll"><table className="dg-table">
-					<thead><tr><th>{s.actions}</th><th /><th>{s.whoHasIt}</th></tr></thead>
-					<tbody>{(access.value?.gatewayActions ?? []).map(a => <tr key={a}><td><code>{a}</code></td><td className="dg-wrap">{describePermission(a, locale)}</td><td>{holders(a).join(', ') || '—'}</td></tr>)}</tbody>
+					<thead><tr><th>{s.actions}</th><th /><th>{s.whoHasIt}</th><th>{s.tools}</th></tr></thead>
+					<tbody>{(access.value?.gatewayActions ?? []).map(a => <tr key={a}><td><code>{a}</code></td><td className="dg-wrap">{describePermission(a, locale)}</td><td>{holders(a).join(', ') || '—'}</td><td>{toolList(toolsOf(a))}</td></tr>)}</tbody>
 				</table></div>
 			</section>
 			<section className="dg-card">
 				<h3>{s.schemaActions}</h3>
-				<ul className="dg-list">{(access.value?.schemaActions ?? []).map(a => <li key={a}><code>{a}</code> · {describePermission(a, locale)}</li>)}</ul>
+				<div className="dg-table-scroll"><table className="dg-table">
+					<thead><tr><th>{s.actions}</th><th /><th>{s.tools}</th></tr></thead>
+					<tbody>{[...dataActions, ...(access.value?.schemaActions ?? [])].map(a => <tr key={a}><td><code>{a}</code></td><td className="dg-wrap">{describePermission(a, locale)}</td><td>{toolList(toolsOf(a))}</td></tr>)}</tbody>
+				</table></div>
 			</section>
+			{access.value?.tools && <section className="dg-card">
+				<h3>{s.tools}</h3>
+				<p className="dg-muted">{s.toolsNote}</p>
+				<div className="dg-table-scroll"><table className="dg-table">
+					<thead><tr><th>{s.tools}</th><th>{s.server}</th><th>{s.permissions}</th><th>{s.requires}</th></tr></thead>
+					<tbody>{access.value.tools.map(t => <tr key={`${t.server}:${t.name}`}>
+						<td><code>{t.name}</code>{t.writes && ' ✎'}<div className="dg-muted">{t.title}</div></td>
+						<td>{t.server}</td>
+						<td>{t.permissions.length ? toolList(t.permissions) : s.anyCredential}</td>
+						<td className="dg-wrap">{t.requires.join(', ') || '—'}</td>
+					</tr>)}</tbody>
+				</table></div>
+			</section>}
 		</div>
 	)
 }

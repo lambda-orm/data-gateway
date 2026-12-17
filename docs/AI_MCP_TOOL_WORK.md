@@ -233,3 +233,35 @@ data-gateway 295 KB, IDE 139 KB, en páginas de 5 a 30 KB.
   resources, `docs_search` y `docs_read`. Las instrucciones del servidor (`initialize`) mandan a `lambdaorm://guide/work`.
 - **`prompts` MCP** (pendiente) para los flujos frecuentes (`evaluate_model`, `diagram_of`, `save_script`): opcional, el cliente
   los muestra como comandos (`/mcp__ilusor__evaluate_model` en Claude Code).
+
+## 10. Roles para agentes (9.21.0)
+
+Qué tools ve un agente lo decide su rol: cada tool dice los permisos que la muestran (cualquiera de ellos) y la IDE los
+lista en *Seguridad › Autorización › Permisos* (`GET /admin/access`, `tools` y `toolsByPermission`). Los roles de datos
+de un schema son de λORM (`vista.rol`), así que no vienen con la gateway: cada schema los declara. Esta es la plantilla,
+la que usa Ilusor (`cloud/ci/deploy/files/data-gateway/`), un rol por tipo de agente y un usuario por rol:
+
+- **Una vista `agents`** en el `lambdaORM.yaml` con todas las entidades, `pii: mask` (los datos personales que el
+  dominio marca con `pii` se ven enmascarados; `exclude` las propiedades que no tienen sentido enmascarar: vectores
+  biométricos, JSON con personas) y un rol por tipo de agente, que **solo lee** (`{name: "*", read: true}`): escribir
+  datos no es trabajo de un agente de modelado.
+- **Lo que cada uno puede hacer además**, en `orm.schemas[].authorization.roles` de la configuración:
+
+| Rol | Para | `actions` | Stages |
+| --- | --- | --- | --- |
+| `agents.security` | Las vistas, sus roles y los datos sensibles (`pii`) | `config.read`, `domain.write`, `infrastructure.write`, `metadata.read`, `workbench.write` | `default` |
+| `agents.modeler` | Dominios, modelos, sources, stages; `push` / `pull` con vista previa | `config.write`, `domain.write`, `infrastructure.write`, `application.read`, `sourceCode.write`, `metadata.read`, `ddl`, `workbench.write`, `script`, `transaction` | `*` |
+| `agents.developer` | El workbench y los proyectos: consultas, scripts, diagramas, funciones | `config.read`, `application.write`, `sourceCode.read`, `metadata.read`, `workbench.write`, `script`, `transaction` | `default` |
+| `agents.performance` | Medir consultas (`orm_plan`) y ajustar índices, mappings, sources | `config.read`, `domain.write`, `infrastructure.write`, `metadata.read`, `ddl`, `workbench.write`, `script`, `transaction`, `state.read` | `*` |
+| `agents.analyst` | Consultar los datos, los sensibles enmascarados | `script` | `default` |
+| (todo) | Todo | el rol `default` del schema (el dueño, datos sin enmascarar) + un rol de administración (`gateway_admin`) | `*` |
+
+- **Ninguno tiene `destructive`** (un comando que pierde datos, `drop` o un `push` que borra, lo corre una persona) ni
+  `approve`. `security` cambia el modelo (`domain.write` para los `pii`, `infrastructure.write` para las vistas) pero no
+  las bases: no tiene `ddl`.
+- **Un usuario por rol** (`agent-security`, `agent-modeler`, `agent-developer`, `agent-performance`, `agent-analyst`,
+  `agent-admin`) con su key en una variable de entorno; el agente la manda en `X-Api-Key` al MCP del schema. Lo que se
+  cambia desde la IDE (Seguridad) queda en el estado de la gateway y prevalece sobre el YAML.
+- **Cuidado**: un `pii` sobre una propiedad cifrada (`readValue: decrypt(…)`) hoy vuelve `null` a la vista que
+  enmascara (λORM enmascara la columna, no lo que da `readValue`): no se filtra, pero el agente no ve que hay valor.
+
