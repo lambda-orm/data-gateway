@@ -6,9 +6,11 @@ All notable changes to this project will be documented in this file.
 
 ### Unreleased
 
-- The tools of the MCP of a schema carry `examples` in their input schema (JSON Schema), over the first entity of its
-  domain: `orm_execute`, `orm_plan`, `orm_metadata`, `orm_model`, `orm_parameters`, `orm_constraints`,
-  `schema_entities`, `schema_search`, `schema_describe`, `schema_mappings`.
+- **Every tool of both MCPs (a schema's and the administration's) has several examples** in its input schema: JSON
+  Schema `examples` (the requests) and `x-examples` (`[{ name, description, request }]`), over the entities of the schema
+  (its first entity, its key, a text field, a relation, an enum) and, in the administration, the first schema the
+  credential reads. A named query has one, with a value for each parameter. A test checks that every example fits the
+  input schema of its tool.
 
 ### 9.17.0 (2026-12-17)
 

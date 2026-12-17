@@ -76,6 +76,9 @@ export interface AiTexts {
 	failed: string
 	noResponse: string
 	tryIt: string
+	examplesCount: string
+	fromSchema: string
+	fromSchemaAbout: string
 }
 
 const en: AiTexts = {
@@ -152,7 +155,10 @@ const en: AiTexts = {
 	ok: 'OK',
 	failed: 'Error',
 	noResponse: 'Execute the tool to see its response.',
-	tryIt: 'Try it'
+	tryIt: 'Try it',
+	examplesCount: '{n} examples…',
+	fromSchema: 'From its schema',
+	fromSchemaAbout: 'Its required properties, each with its default or an empty value of its type'
 }
 
 const es: AiTexts = {
@@ -229,7 +235,10 @@ const es: AiTexts = {
 	ok: 'OK',
 	failed: 'Error',
 	noResponse: 'Ejecutá la tool para ver su respuesta.',
-	tryIt: 'Probar'
+	tryIt: 'Probar',
+	examplesCount: '{n} ejemplos…',
+	fromSchema: 'Desde su schema',
+	fromSchemaAbout: 'Sus propiedades obligatorias, cada una con su valor por defecto o uno vacío de su tipo'
 }
 
 const TEXTS: Partial<Record<Locale, AiTexts>> = { en, es }

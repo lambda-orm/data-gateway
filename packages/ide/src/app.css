@@ -291,3 +291,6 @@ div.dg-error { border: 1px solid var(--bad); border-radius: 6px; padding: 6px 10
 .dg-problems code { margin-right: 6px; }
 details.dg-card { margin-top: 10px; }
 details.dg-card summary { cursor: pointer; font-weight: 600; }
+.dg-example-pick { display: inline-flex; align-items: center; gap: 6px; }
+.dg-example-pick select { min-width: 220px; max-width: 360px; }
+.dg-example-about { margin: 0 0 8px; }

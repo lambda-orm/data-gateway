@@ -37,6 +37,8 @@ interface JsonSchema {
 	enum?: unknown[]
 	default?: unknown
 	examples?: unknown[]
+	/** the examples with their names (data-gateway): what a person picks from */
+	'x-examples'?: { name?: string, description?: string, request?: unknown }[]
 	[k: string]: unknown
 }
 
@@ -391,7 +393,7 @@ export const McpToolPage: React.FC<{ connection: AiConnection, source: ToolSourc
 	const [format, setFormat] = useKept<Format>('data-gateway-ide.ai.tool.format', 'yaml')
 	const [responseFormat, setResponseFormat] = useKept<Format>('data-gateway-ide.ai.tool.responseFormat', 'yaml')
 	const [request, setRequest] = useState('')
-	const [example, setExample] = useState(0)
+	const [example, setExample] = useState<number>()
 	const [problems, setProblems] = useState<{ message: string, path: string }[]>()
 	const [running, setRunning] = useState(false)
 	const [response, setResponse] = useState<{ value?: unknown, isError?: boolean, error?: string, ms: number }>()
@@ -399,10 +401,14 @@ export const McpToolPage: React.FC<{ connection: AiConnection, source: ToolSourc
 	const schema = schemaOfSource(source)
 	const transports = useTransports(connection.management)
 	const endpoints = endpointsOf(connection.management, transports, connection.fixed)
-	const examples = useMemo(() => {
-		const declared = Array.isArray(tool?.inputSchema?.examples) ? tool.inputSchema.examples : []
-		return declared.length ? declared : tool ? [skeletonOf({ type: 'object', ...tool.inputSchema })] : []
-	}, [tool])
+	// its examples: with their names (x-examples), else the requests of JSON Schema (examples), else one made from its schema
+	const examples = useMemo((): { name: string, description?: string, request: unknown }[] => {
+		const named = Array.isArray(tool?.inputSchema?.['x-examples']) ? tool.inputSchema['x-examples'] : []
+		if (named.length) return named.map((e, i) => ({ name: e.name || fill(a.exampleOf, { n: i + 1, of: named.length }), description: e.description, request: e.request ?? {} }))
+		const plain = Array.isArray(tool?.inputSchema?.examples) ? tool.inputSchema.examples : []
+		if (plain.length) return plain.map((request, i) => ({ name: fill(a.exampleOf, { n: i + 1, of: plain.length }), request }))
+		return tool ? [{ name: a.fromSchema, description: a.fromSchemaAbout, request: skeletonOf({ type: 'object', ...tool.inputSchema }) }] : []
+	}, [tool, a])
 	const definition = tool && {
 		name: tool.name,
 		...(tool.title ? { title: tool.title } : {}),
@@ -417,13 +423,14 @@ export const McpToolPage: React.FC<{ connection: AiConnection, source: ToolSourc
 		try { if (request.trim()) setRequest(textOf(parseOf(request, format), next)) } catch { /* kept as it is */ }
 		setFormat(next)
 	}
-	const showExample = () => {
-		if (!examples.length) return
-		setRequest(textOf(examples[example % examples.length], format))
-		setExample(n => n + 1)
+	const pickExample = (index: number) => {
+		const chosen = examples[index]
+		if (!chosen) return
+		setExample(index)
+		setRequest(textOf(chosen.request, format))
 		setProblems(undefined)
 	}
-	const clear = () => { setRequest(''); setProblems(undefined) }
+	const clear = () => { setRequest(''); setExample(undefined); setProblems(undefined) }
 	// validated against its input schema first: nothing is sent while it doesn't fit
 	const execute = async () => {
 		if (!tool || running) return
@@ -511,12 +518,18 @@ export const McpToolPage: React.FC<{ connection: AiConnection, source: ToolSourc
 							<div className="dg-tool-bar">
 								<Toggle label={a.request} value={format} onChange={changeFormat} options={[{ value: 'yaml', label: 'YAML' }, { value: 'json', label: 'JSON' }]} />
 								<span className="dg-spacer" />
-								<button type="button" onClick={showExample} disabled={!examples.length} title={examples.length > 1 ? fill(a.exampleOf, { n: (example % examples.length) + 1, of: examples.length }) : undefined}>
-									<Lightbulb size={14} aria-hidden="true" /> {a.example}{examples.length > 1 ? ` ${(example % examples.length) + 1}/${examples.length}` : ''}
-								</button>
+								<label className="dg-example-pick">
+									<Lightbulb size={14} aria-hidden="true" />
+									<span>{a.example}</span>
+									<select aria-label={a.example} value={example ?? ''} disabled={!examples.length} onChange={e => e.target.value !== '' && pickExample(Number(e.target.value))}>
+										<option value="">{fill(a.examplesCount, { n: examples.length })}</option>
+										{examples.map((x, i) => <option key={i} value={i}>{x.name}</option>)}
+									</select>
+								</label>
 								<button type="button" onClick={clear}><Eraser size={14} aria-hidden="true" /> {a.clear}</button>
 								<button type="button" className="dg-primary" disabled={running} onClick={execute}><Play size={14} aria-hidden="true" /> {running ? a.executing : a.execute}</button>
 							</div>
+							{example !== undefined && examples[example]?.description && <p className="dg-muted dg-example-about">{examples[example].description}</p>}
 							{problems && problems.length > 0 && (
 								<div className="dg-error" role="alert">
 									<strong>{a.requestInvalid}</strong>
