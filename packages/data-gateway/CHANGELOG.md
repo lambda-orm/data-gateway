@@ -4,7 +4,7 @@ All notable changes to this project will be documented in this file.
 
 ## Versions
 
-### Unreleased
+### 9.19.0 (2026-12-17)
 
 - **Every tool of both MCPs (a schema's and the administration's) declares its `outputSchema`** in `tools/list`: what it
   answers, each field described, with `examples`, so that an agent knows what it gets before it calls. A named query's
