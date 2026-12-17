@@ -1,5 +1,11 @@
 # Changelog
 
+### 1.23.1 (2026-12-17)
+
+- **Executing a tool failed with "The input schema can't be checked"**: Ajv compiles each schema into JavaScript (`new
+  Function`), which the Content-Security-Policy of the IDE forbids (no `unsafe-eval`). The request is validated with
+  `@cfworker/json-schema` (MIT, no dependencies), which interprets the schema instead; the CSP stays as it is.
+
 ### 1.23.0 (2026-12-17)
 
 - **The examples of a tool in a combo** (Request): each with its name, its description under it, and its request in the
