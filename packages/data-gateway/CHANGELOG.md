@@ -4,7 +4,7 @@ All notable changes to this project will be documented in this file.
 
 ## Versions
 
-### Unreleased
+### 9.22.0 (2026-12-17)
 
 - **The AI agents come with every gateway** (docs/AI_MCP_TOOL_WORK.md §10, docs/DATA_GATEWAY_AUTHORIZATION.md §3.4.1):
   in each schema the roles `agents.security`, `agents.modeler`, `agents.developer`, `agents.performance` and
