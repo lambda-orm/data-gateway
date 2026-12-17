@@ -4,6 +4,10 @@ All notable changes to this project will be documented in this file.
 
 ## Versions
 
+### Unreleased
+
+- The documentation for the agent synced with the wiki (the IDE's AI › MCP › Resources).
+
 ### 9.24.0 (2026-12-17)
 
 - **The documentation of the AI agents** for the agent itself: the pages of the new section *AI agents* of the wiki

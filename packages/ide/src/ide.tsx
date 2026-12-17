@@ -3,7 +3,7 @@ import { OidcSettings, OidcTokens, renew, signIn, signOut as oidcSignOut } from 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AdministrationNode, BrowserSessionStore, Workspace } from '@lambdaorm/ui'
 import { desktopFiles } from './desktopFiles'
-import { Activity, BarChart3, Bot, Cable, Database, FileCode, ClipboardCheck, KeyRound, ListChecks, Lock, Network, Plug, Plus, ScrollText, Settings, Shield, User, UserCog, Users, Waypoints, Wrench } from 'lucide-react'
+import { Activity, BarChart3, Bot, Cable, Database, FileCode, ClipboardCheck, KeyRound, ListChecks, Lock, Network, Plug, Plus, ScrollText, Settings, Shield, User, UserCog, Users, Waypoints, Wrench, BookOpen } from 'lucide-react'
 import { ConnectionPage, Credential, CredentialFields, getJson, headersOf, Kind, PermissionsOf, PreferencesPage, usePrefs, Who } from './shared'
 import { AppMenu } from './appMenu'
 import { ManagementClient, ManagementState, testConnection } from './management'
@@ -13,7 +13,7 @@ import { AccessPage, MeCard, ObservabilityPage, PersistConnectionPage, PersistPa
 import { ActionsPage, AdminRolePage, AdminRolesPage, loadSecurity, SchemaRolePage, SchemaRolesPage, SecurityIndex, UserPage, UsersPage } from './security'
 import { securityTextsOf } from './securityTexts'
 import { endpointsOf, McpTab, SwaggerTab, useTransports, WebSocketTab } from './tools'
-import { AiConnection, availableEndpoints, EndpointKind, EndpointPage, EndpointsPage, McpToolPage, McpToolsPage, schemaOfSource, ToolSource } from './ai'
+import { AiConnection, availableEndpoints, EndpointKind, EndpointPage, EndpointsPage, McpResourcePage, McpResourcesPage, McpToolPage, McpToolsPage, schemaOfSource, ToolSource } from './ai'
 import { aiTextsOf } from './aiTexts'
 import { forbiddenTarget, unreachable, viaProxy } from './proxy'
 
@@ -295,6 +295,14 @@ export const IdeApp: React.FC<{ dark: boolean }> = ({ dark }) => {
 		// the page exists once the state above is rendered
 		setTimeout(() => openOf(toolKey(id, source, name)), 0)
 	}
+	// the resources opened in tabs (connection, source, URI), as the tools
+	const [resourceTabs, setResourceTabs] = useState<{ id: string, source: ToolSource, uri: string }[]>(() => read(tab, 'data-gateway-ide.ai.resourceTabs', []))
+	useEffect(() => { write(tab, 'data-gateway-ide.ai.resourceTabs', resourceTabs) }, [resourceTabs])
+	const resourceKey = (id: string, source: ToolSource, uri: string) => `admin:mcpresource:${id}:${source}:${uri}`
+	const openResource = (id: string, source: ToolSource, uri: string) => {
+		setResourceTabs(all => all.some(x => x.id === id && x.source === source && x.uri === uri) ? all : [...all, { id, source, uri }])
+		setTimeout(() => openOf(resourceKey(id, source, uri)), 0)
+	}
 	/** a user, a role or a permission saved or removed: the tree and the pages read them again */
 	const securityChanged = async (id: string) => { await loadIndex(id); setAdminRefresh(n => n + 1) }
 	const st = securityTextsOf(locale)
@@ -405,7 +413,7 @@ export const IdeApp: React.FC<{ dark: boolean }> = ({ dark }) => {
 		const ai = aiTextsOf(locale)
 		nodes.push({
 			key: 'ai', label: ai.ai, icon: icon(Bot),
-			children: [{ key: 'mcp', label: ai.mcp, icon: icon(Plug), children: [page('mcptools', ai.tools, Wrench)] }]
+			children: [{ key: 'mcp', label: ai.mcp, icon: icon(Plug), children: [page('mcptools', ai.tools, Wrench), page('mcpresources', ai.resources, BookOpen)] }]
 		})
 		nodes.push(page('endpoints', ai.endpoints, Network, {
 			children: (endpointsBy[c.id] ?? []).map(kind => page(`endpoint-${kind}`, ai[kind], Cable))
@@ -488,6 +496,9 @@ export const IdeApp: React.FC<{ dark: boolean }> = ({ dark }) => {
 						of('mcptools', `${ai.mcp} ${ai.tools}`, <Wrench size={14} aria-hidden="true" />, () => <McpToolsPage connection={connection} onOpen={(source, name) => openTool(c.id, source, name)} />),
 						...toolTabs.filter(x => x.id === c.id).map(x => tab(toolKey(c.id, x.source, x.name), `${x.name}${schemaOfSource(x.source) ? ` · ${schemaOfSource(x.source) || '/'}` : ''}`, <Wrench size={14} aria-hidden="true" />,
 							() => <McpToolPage key={toolKey(c.id, x.source, x.name)} connection={connection} source={x.source} name={x.name} theme={theme} />)),
+						of('mcpresources', `${ai.mcp} ${ai.resources}`, <BookOpen size={14} aria-hidden="true" />, () => <McpResourcesPage connection={connection} onOpen={(source, uri) => openResource(c.id, source, uri)} />),
+						...resourceTabs.filter(x => x.id === c.id).map(x => tab(resourceKey(c.id, x.source, x.uri), `${x.uri.replace(/^lambdaorm:\/\//, '')}${schemaOfSource(x.source) ? ` · ${schemaOfSource(x.source) || '/'}` : ''}`, <BookOpen size={14} aria-hidden="true" />,
+							() => <McpResourcePage key={resourceKey(c.id, x.source, x.uri)} connection={connection} source={x.source} uri={x.uri} theme={theme} />)),
 						of('endpoints', ai.endpoints, <Network size={14} aria-hidden="true" />, () => <EndpointsPage connection={connection} onOpen={kind => openOf(`admin:endpoint-${kind}:${c.id}`)} />),
 						...(['http', 'httpSse', 'webSocket', 'mcpHttp', 'mcpWebSocket'] as EndpointKind[]).map(kind =>
 							of(`endpoint-${kind}`, ai[kind], <Cable size={14} aria-hidden="true" />, () => <EndpointPage key={kind} connection={connection} kind={kind} theme={theme}
@@ -505,7 +516,7 @@ export const IdeApp: React.FC<{ dark: boolean }> = ({ dark }) => {
 			icon: <Cable size={14} aria-hidden="true" />,
 			render: () => <ToolTab connection={c} tool={tool} headers={() => headersOf(credentialOf(c, secrets))} theme={dark ? 'dark' : 'light'} />
 		}])))
-	}), [connections, secrets, whos, problems, t, dark, oidcTokens, security, adminRefresh, toolTabs, locale])
+	}), [connections, secrets, whos, problems, t, dark, oidcTokens, security, adminRefresh, toolTabs, resourceTabs, locale])
 	// where the IDE was (its tabs across the connections): in this browser; its active tab, told to the gateways as what
 	// the person is looking at (session.activity)
 	const session = useMemo(() => {

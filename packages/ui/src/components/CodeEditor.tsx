@@ -17,7 +17,7 @@ export interface CodeEditorProps {
 	value: string
 	onChange: (value: string) => void
 	/** 3xpr: an expression of λORM (its colors; its variables in expressionVariables) */
-	language: 'typescript' | 'javascript' | 'json' | 'yaml' | 'sql' | 'plaintext' | '3xpr'
+	language: 'typescript' | 'javascript' | 'json' | 'yaml' | 'sql' | 'plaintext' | 'markdown' | '3xpr'
 	/** the variables of the context of a 3xpr expression, colored apart */
 	expressionVariables?: string[]
 	/** Shown, not edited */
@@ -193,7 +193,7 @@ export const CodeEditor: React.FC<CodeEditorProps> = ({ value, onChange, languag
 			if (disposed || !host.current) return
 			monacoRef.current = monaco
 			if (language === '3xpr') registerExpressions(monaco, expressionVariables)
-			const extension = ({ json: 'json', yaml: 'yaml', typescript: 'ts', javascript: 'js', sql: 'sql', plaintext: 'txt', '3xpr': 'txt' } as const)[language]
+			const extension = ({ json: 'json', yaml: 'yaml', typescript: 'ts', javascript: 'js', sql: 'sql', plaintext: 'txt', markdown: 'md', '3xpr': 'txt' } as const)[language]
 			const model = monaco.editor.createModel(value, language, monaco.Uri.parse(`file:///lambdaorm-${++models}.${extension}`))
 			const instance = monaco.editor.create(host.current, {
 				model,
@@ -205,7 +205,7 @@ export const CodeEditor: React.FC<CodeEditorProps> = ({ value, onChange, languag
 				glyphMargin: false,
 				lineDecorationsWidth: compact ? 4 : undefined,
 				lineNumbersMinChars: compact ? 0 : undefined,
-				wordWrap: compact || language === '3xpr' ? 'on' : 'off',
+				wordWrap: compact || language === '3xpr' || language === 'markdown' ? 'on' : 'off',
 				renderLineHighlight: compact ? 'none' : 'line',
 				overviewRulerLanes: compact ? 0 : undefined,
 				// at its top or its end, the wheel scrolls the page (not three scrolls inside each other)
