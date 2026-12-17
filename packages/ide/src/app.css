@@ -278,3 +278,5 @@ div.dg-error { border: 1px solid var(--bad); border-radius: 6px; padding: 6px 10
 .dg-form-grid label { display: flex; flex-direction: column; gap: 4px; }
 .dg-form-grid .dg-wide { grid-column: 1 / -1; }
 .dg-form-grid textarea { resize: vertical; font: inherit; }
+.dg-definition { margin-top: 8px; }
+.dg-asyncapi { background: #fff; color: #1d1f23; border-radius: 8px; overflow: auto; }

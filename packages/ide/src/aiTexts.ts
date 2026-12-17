@@ -61,6 +61,8 @@ export interface AiTexts {
 	mcpHttpAbout: string
 	mcpWebSocketAbout: string
 	copy: string
+	connection: string
+	definition: string
 }
 
 const en: AiTexts = {
@@ -122,7 +124,9 @@ const en: AiTexts = {
 	webSocketAbout: 'JSON-RPC 2.0 over a WebSocket per schema: the operations of REST as methods, plus subscriptions on the same socket. Its AsyncAPI describes it.',
 	mcpHttpAbout: 'Model Context Protocol over Streamable HTTP (POST {schema}/mcp), for agents: the operations of the schema as tools. With legacySse, also the HTTP+SSE of MCP 2024-11-05.',
 	mcpWebSocketAbout: 'Model Context Protocol over a WebSocket per schema ({schema}/mcp): the same tools as MCP HTTP, on one connection.',
-	copy: 'Copy'
+	copy: 'Copy',
+	connection: 'Connection',
+	definition: 'Definition'
 }
 
 const es: AiTexts = {
@@ -184,7 +188,9 @@ const es: AiTexts = {
 	webSocketAbout: 'JSON-RPC 2.0 sobre un WebSocket por esquema: las operaciones de REST como métodos, y suscripciones en el mismo socket. La describe su AsyncAPI.',
 	mcpHttpAbout: 'Model Context Protocol sobre Streamable HTTP (POST {schema}/mcp), para agentes: las operaciones del esquema como tools. Con legacySse, también el HTTP+SSE de MCP 2024-11-05.',
 	mcpWebSocketAbout: 'Model Context Protocol sobre un WebSocket por esquema ({schema}/mcp): las mismas tools que MCP HTTP, en una sola conexión.',
-	copy: 'Copiar'
+	copy: 'Copiar',
+	connection: 'Conexión',
+	definition: 'Definición'
 }
 
 const TEXTS: Partial<Record<Locale, AiTexts>> = { en, es }

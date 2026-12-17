@@ -8,6 +8,8 @@ All notable changes to this project will be documented in this file.
 
 - `GET /transports` tells `mcpWebSocket` too (as the gateway in Node) and, on `mcpHttp`, `legacySse`: the IDE lists
   them in its Endpoints.
+- The OpenAPI documents `GET /{schema}/subscribe` (tag `subscriptions`): its parameters and its events
+  (`text/event-stream`); `GET /transports` says `ssePath` on `http`.
 
 ### 9.16.0 (2026-12-16)
 

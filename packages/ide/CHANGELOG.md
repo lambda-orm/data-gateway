@@ -11,6 +11,10 @@
   has a data permission in some schema. Each one says how to connect: its URL, the path of a schema, the protocol,
   the credential header, its document, the schemas it may use with their permissions, and an example (curl,
   JSON-RPC, the configuration of an MCP client).
+- **The definition of each endpoint**, a tab next to its connection: HTTP its OpenAPI in Swagger, HTTP SSE the same
+  OpenAPI with only its operation (`subscribe`), WebSocket (and MCP WebSocket, when the gateway publishes it) its
+  AsyncAPI in AsyncAPI's own viewer (`@asyncapi/react-component`, Apache 2.0, its standalone bundle for the browser,
+  loaded only when it shows).
 
 ### 1.21.0 (2026-12-16)
 

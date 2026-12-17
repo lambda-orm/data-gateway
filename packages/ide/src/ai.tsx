@@ -2,9 +2,10 @@ import React, { useEffect, useMemo, useState } from 'react'
 import { CodeEditor, toYaml } from '@lambdaorm/ui'
 import { LayoutGrid, Rows3 } from 'lucide-react'
 import { ManagementClient } from './management'
-import { SchemaState, usePrefs } from './shared'
+import { getJson, SchemaState, usePrefs } from './shared'
 import { aiTextsOf, AiTexts } from './aiTexts'
-import { endpointsOf, TransportInfo, useTransports } from './tools'
+import { endpointsOf, SwaggerTab, TransportInfo, useTransports } from './tools'
+import { viaProxy } from './proxy'
 
 /**
  * The AI and Endpoints sections of the administration of a connection: the tools of its MCPs (that of the
@@ -381,7 +382,7 @@ const endpointInfos = (management: string, transports: TransportInfo[] | undefin
 	if (http) {
 		const base = clean(fixed.rest) ?? at(http, secure ? 'https' : 'http')
 		out.push({ kind: 'http', url: base, path: '/{schema}/…', protocol: 'HTTP/1.1, JSON', docs: http.docs ? `${base}${http.docs}` : undefined })
-		out.push({ kind: 'httpSse', url: base, path: '/{schema}/subscribe', protocol: 'HTTP, text/event-stream' })
+		if (http.ssePath) out.push({ kind: 'httpSse', url: base, path: http.ssePath, protocol: 'HTTP, text/event-stream', docs: http.docs ? `${base}${http.docs}` : undefined })
 	}
 	const ws = of('webSocket')
 	if (ws) {
@@ -422,7 +423,8 @@ export const availableEndpoints = async (connection: AiConnection): Promise<Endp
 	}))
 	if (!permissions.some(p => p.some(x => DATA.includes(x)))) return []
 	const exposed = new Set((Array.isArray(transports) ? transports : []).map(t => t.name))
-	return ENDPOINT_KINDS.filter(k => exposed.has(TRANSPORT[k]))
+	const sse = (Array.isArray(transports) ? transports : []).some(t => t.name === 'http' && t.ssePath)
+	return ENDPOINT_KINDS.filter(k => exposed.has(TRANSPORT[k]) && (k !== 'httpSse' || sse))
 }
 
 /** The credential of the connection as a header (its value hidden) */
@@ -442,7 +444,7 @@ const exampleOf = (e: EndpointInfo, schema: string, header?: { name: string, val
 	case 'http':
 		return { language: 'plaintext', text: `curl -X POST '${e.url}${prefix}/execute'${h} \\\n  -H 'Content-Type: application/json' \\\n  -d '{"query": "Entities.map(p => p)", "options": {"maxRows": 10}}'` }
 	case 'httpSse':
-		return { language: 'plaintext', text: `curl -N '${e.url}${prefix}/subscribe?entities=Entities'${h} \\\n  -H 'Accept: text/event-stream'` }
+		return { language: 'plaintext', text: `curl -N '${e.url}${prefix}/subscribe?entity=Entities'${h} \\\n  -H 'Accept: text/event-stream'` }
 	case 'webSocket':
 		return { language: 'json', text: `// ${e.url}${prefix}\n// the credential: the header in the handshake, or in the subprotocol lambdaorm.headers.<base64url of {"${header?.name ?? 'Authorization'}": "…"}>\n{ "jsonrpc": "2.0", "id": 1, "method": "execute", "params": { "query": "Entities.map(p => p)" } }` }
 	case 'mcpHttp':
@@ -480,6 +482,48 @@ export const EndpointsPage: React.FC<{ connection: AiConnection, onOpen: (kind: 
 	)
 }
 
+// AsyncAPI's own viewer (the standard of event-driven APIs, as OpenAPI is of REST): its standalone bundle for the browser
+// (it brings its React and parses the document there; the ESM build needs Node's fs), loaded only when it shows
+const loadAsyncApi = async (): Promise<{ render: (props: { schema: unknown, config?: unknown }, element: HTMLElement) => void }> => {
+	await import('@asyncapi/react-component/styles/default.min.css')
+	const module: any = await import('@asyncapi/react-component/browser/standalone')
+	return module.default ?? module
+}
+
+/** The AsyncAPI document of a transport (its WebSocket), in AsyncAPI's viewer */
+const AsyncApiView: React.FC<{ url: string }> = ({ url }) => {
+	const a = useAi()
+	const host = React.useRef<HTMLDivElement>(null)
+	const [state, setState] = useState<'loading' | 'shown' | string>('loading')
+	useEffect(() => {
+		let alive = true
+		setState('loading')
+		Promise.all([getJson(url, ''), loadAsyncApi()]).then(([document, viewer]) => {
+			if (!alive || !host.current) return
+			host.current.innerHTML = ''
+			viewer.render({ schema: document, config: { show: { sidebar: true, errors: true } } }, host.current)
+			setState('shown')
+		}, e => { if (alive) setState(e?.message ?? String(e)) })
+		return () => { alive = false }
+	}, [url])
+	return (
+		<>
+			{state === 'loading' && <p className="dg-muted">{a.loading}</p>}
+			{state !== 'loading' && state !== 'shown' && <div className="dg-error" role="alert">{state}</div>}
+			<div className="dg-asyncapi" ref={host} />
+		</>
+	)
+}
+
+/** The definition of an endpoint: OpenAPI (Swagger) for HTTP and its SSE, AsyncAPI for the WebSockets */
+const Definition: React.FC<{ connection: AiConnection, info: EndpointInfo }> = ({ connection, info }) => {
+	const transports = useTransports(connection.management)
+	const endpoints = endpointsOf(connection.management, transports, connection.fixed)
+	if (info.kind === 'http') return <SwaggerTab endpoints={endpoints} headers={connection.headers} />
+	if (info.kind === 'httpSse') return <SwaggerTab endpoints={endpoints} headers={connection.headers} tag="subscriptions" />
+	return info.docs ? <AsyncApiView url={info.kind === 'webSocket' && endpoints.asyncapi ? endpoints.asyncapi : viaProxy(info.docs)} /> : null
+}
+
 /** How to connect to one endpoint: its URL, path, protocol, credential, documentation, schemas and an example */
 export const EndpointPage: React.FC<{ connection: AiConnection, kind: EndpointKind, theme: 'light' | 'dark' }> = ({ connection, kind, theme }) => {
 	const a = useAi()
@@ -490,13 +534,25 @@ export const EndpointPage: React.FC<{ connection: AiConnection, kind: EndpointKi
 	const [schema, setSchema] = useState<string>()
 	useEffect(() => { if (schema === undefined && schemas[0]) setSchema(schemas[0][0]) }, [schemas.length])
 	const header = credentialHeader(connection.credential)
+	const [view, setView] = useKept<'connection' | 'definition'>(`data-gateway-ide.ai.endpoint.${kind}.view`, 'connection')
 	if (!transports || !permissions) return <div className="dg-pane"><h2>{nameOf(a, kind)}</h2><p className="dg-muted">{a.loading}</p></div>
 	if (!info || !schemas.length) return <div className="dg-pane"><h2>{nameOf(a, kind)}</h2><p className="dg-muted">{a.notAvailable}</p></div>
 	const example = exampleOf(info, schema ?? '', header)
+	// HTTP and its SSE: OpenAPI; the WebSockets: AsyncAPI, when the gateway publishes it
+	const defined = info.kind !== 'mcpHttp' && !!info.docs
 	return (
 		<div className="dg-pane">
-			<h2>{nameOf(a, kind)}</h2>
+			<div className="dg-card-head">
+				<h2>{nameOf(a, kind)}</h2>
+				<span className="dg-spacer" />
+				{defined && <Toggle label={nameOf(a, kind)} value={view} onChange={setView} options={[
+					{ value: 'connection', label: a.connection },
+					{ value: 'definition', label: `${a.definition} (${info.kind === 'http' || info.kind === 'httpSse' ? 'OpenAPI' : 'AsyncAPI'})` }
+				]} />}
+			</div>
 			<p className="dg-muted">{aboutOf(a, kind)}</p>
+			{defined && view === 'definition' && <div className="dg-definition"><Definition connection={connection} info={info} /></div>}
+			{(!defined || view === 'connection') && <>
 			<section className="dg-card">
 				<dl className="dg-facts">
 					<dt>{a.url}</dt><dd><code className="dg-wrap">{info.url}</code><div className="dg-muted">{a.via}</div></dd>
@@ -527,6 +583,7 @@ export const EndpointPage: React.FC<{ connection: AiConnection, kind: EndpointKi
 				<h3>{kind === 'mcpHttp' || kind === 'mcpWebSocket' ? a.clientConfig : a.example}</h3>
 				<CodeEditor ariaLabel={a.example} language={example.language} theme={theme} value={example.text} onChange={() => undefined} readOnly height={180} />
 			</section>
+			</>}
 		</div>
 	)
 }
