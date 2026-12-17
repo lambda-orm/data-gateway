@@ -66,7 +66,7 @@ pub fn tools() -> Vec<WorkTool> {
         WorkTool {
             name: "docs_search",
             title: "Search the documentation",
-            description: "Finds pages of the documentation of λORM and the gateway (guides for an agent; the query language, the lambdaORM.yaml, scripts, the gateway, the IDE), the best first, each with its URI and the lines where the words are. Read a page with docs_read (or resources/read). Start with lambdaorm://guide/work.",
+            description: "Finds pages of the documentation of λORM and the gateway (guides for an agent; the query language, the lambdaORM.yaml, scripts, the gateway, the IDE), the best first, each with its URI and the lines where the words are. Read a page with docs_read (or resources/read). Start with lambdaorm://guide/start.",
             properties: json!({
                 "text": text("What to look for: words (in English, as the documentation)"),
                 "section": { "type": "string", "enum": ["guide", "queries", "schema", "usage", "data-gateway", "ide", "ai"], "description": "Only this section" },
@@ -97,7 +97,7 @@ pub fn tools() -> Vec<WorkTool> {
         WorkTool {
             name: "docs_read",
             title: "Read the documentation",
-            description: "One page of the documentation, whole (Markdown), by its URI or name: lambdaorm://guide/work, lambdaorm://guide/schema, lambdaorm://guide/expressions, lambdaorm://guide/scripts, lambdaorm://docs/queries/Select, schema/SchemaDefinition, … (docs_search finds them).",
+            description: "One page of the documentation, whole (Markdown), by its URI or name: lambdaorm://guide/start (read it first), lambdaorm://guide/work, lambdaorm://guide/schema, lambdaorm://guide/expressions, lambdaorm://guide/scripts, lambdaorm://docs/queries/Select, schema/SchemaDefinition, … (docs_search finds them).",
             properties: json!({ "uri": text("Its URI (lambdaorm://docs/queries/Select) or its name (queries/Select)") }),
             required: &["uri"],
             permissions: &[],

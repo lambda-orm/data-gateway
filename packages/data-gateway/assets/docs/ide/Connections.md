@@ -94,7 +94,8 @@ northwind  http://data-gateway:9090
 │  ├─ AI
 │  │  └─ MCP
 │  │     ├─ Tools             the tools of the MCP of the administration or of a schema; each one opened, to execute it
-│  │     └─ Resources         what an MCP gives to read (the domain, an entity, the documentation); each one opened, with its content
+│  │     ├─ Resources         what an MCP gives to read (the domain, an entity, the documentation); each one opened, with its content
+│  │     └─ Prompts           the prompts of the MCP of a schema (start); each one opened, with its messages
 │  ├─ Endpoints                where clients reach it: REST, SSE, WebSocket, MCP
 │  └─ Tools                    REST API · WebSocket · MCP
 └─ Schemas

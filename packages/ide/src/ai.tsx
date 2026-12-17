@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react'
 import { CodeEditor, fromYaml, toJson, toYaml } from '@lambdaorm/ui'
-import { Braces, Eraser, Eye, FileJson, FileText, LayoutGrid, Lightbulb, Pencil, Play, Rows3, ShieldAlert } from 'lucide-react'
+import { Braces, Eraser, MessageSquareText, Eye, FileJson, FileText, LayoutGrid, Lightbulb, Pencil, Play, Rows3, ShieldAlert } from 'lucide-react'
 import { ManagementClient } from './management'
 import { getJson, SchemaState, usePrefs } from './shared'
 import { aiTextsOf, AiTexts } from './aiTexts'
@@ -851,6 +851,8 @@ const mcpRequest = async (connection: AiConnection, source: ToolSource, url: str
 		await c.connect(new StreamableHTTPClientTransport(new URL(url), { requestInit: { headers: connection.headers() } }))
 		if (method === 'resources/list') return await c.listResources()
 		if (method === 'resources/templates/list') return await c.listResourceTemplates()
+		if (method === 'prompts/list') return await c.listPrompts()
+		if (method === 'prompts/get') return await c.getPrompt(params as { name: string, arguments?: Record<string, string> })
 		return await c.readResource(params as { uri: string })
 	} finally {
 		await c.close().catch(() => undefined)
@@ -1054,6 +1056,201 @@ export const McpResourcePage: React.FC<{ connection: AiConnection, source: ToolS
 						<>
 							<p className="dg-muted">{fill(a.readIn, { uri: content.uri ?? uri, ms: Math.round(content.ms ?? 0), size: content.text.length.toLocaleString() })}</p>
 							<CodeEditor ariaLabel={uri} language={language} theme={theme} value={shownText} onChange={() => undefined} readOnly height={620} />
+						</>
+					)}
+				</>
+			)}
+		</div>
+	)
+}
+
+// ─── AI › MCP › Prompts ─────────────────────────────────────────────────────
+
+/** A prompt as MCP lists it (prompts/list): a message ready for an agent, with its arguments */
+export interface McpPrompt {
+	name: string
+	title?: string
+	description?: string
+	arguments?: { name: string, description?: string, required?: boolean }[]
+}
+
+/** The prompts of a source, read again when asked */
+const usePrompts = (connection: AiConnection, source: ToolSource, refresh: number): { prompts?: McpPrompt[], error?: string } => {
+	const { url, transports } = useMcpUrl(connection, source)
+	const schema = schemaOfSource(source)
+	const [state, setState] = useState<{ prompts?: McpPrompt[], error?: string }>({})
+	useEffect(() => {
+		let alive = true
+		setState({})
+		if (schema !== undefined && !url) {
+			if (transports) setState({ error: 'unreachable' })
+			return
+		}
+		mcpRequest(connection, source, url, 'prompts/list', {}).then(
+			answer => { if (alive) setState({ prompts: [...(answer?.prompts ?? [])].sort((a: McpPrompt, b: McpPrompt) => a.name.localeCompare(b.name)) }) },
+			e => { if (alive) setState({ error: e?.message === 'Failed to fetch' ? 'unreachable' : (e?.message ?? String(e)) }) })
+		return () => { alive = false }
+	}, [connection.client, source, url, refresh, transports])
+	return state
+}
+
+const PromptIcon: React.FC<{ size?: number }> = ({ size = 16 }) => (
+	<span className="dg-tool-kind dg-tool-kind-read" aria-hidden="true"><MessageSquareText size={size} /></span>
+)
+
+/** The prompts of an MCP of the connection: filtered, as a grid or as cards; a click opens one */
+export const McpPromptsPage: React.FC<{ connection: AiConnection, onOpen: (source: ToolSource, name: string) => void }> = ({ connection, onOpen }) => {
+	const a = useAi()
+	const schemas = useSchemas(connection.client)
+	const [source, setSource] = useState<ToolSource>('admin')
+	const [refresh, setRefresh] = useState(0)
+	const { prompts, error } = usePrompts(connection, source, refresh)
+	const [filter, setFilter] = useState('')
+	const [view, setView] = useKept<'grid' | 'cards'>('data-gateway-ide.ai.prompts.view', 'grid')
+	const terms = filter.toLowerCase().split('+').map(x => x.trim()).filter(Boolean)
+	const visible = useMemo(() => (prompts ?? []).filter(x => {
+		const text = `${x.name} ${x.title ?? ''} ${x.description ?? ''}`.toLowerCase()
+		return terms.every(term => text.includes(term))
+	}), [prompts, filter])
+	// a schema first, when there is one: the MCP of the administration has no prompts of its own
+	useEffect(() => { if (source === 'admin' && schemas.length) setSource(`schema:${schemas[0].path}`) }, [schemas])
+	const argumentsOf = (x: McpPrompt) => x.arguments ?? []
+	return (
+		<div className="dg-pane">
+			<h2>{a.prompts}</h2>
+			<p className="dg-muted">{a.promptsAbout}</p>
+			<div className="dg-tool-bar">
+				<SourcePick schemas={schemas} value={source} onChange={setSource} />
+				<input type="search" className="dg-grow" placeholder={a.filter} aria-label={a.filter} value={filter} onChange={e => setFilter(e.target.value)} />
+				<Toggle label={a.prompts} value={view} onChange={setView} options={[
+					{ value: 'grid', label: a.grid, icon: <Rows3 size={14} aria-hidden="true" /> },
+					{ value: 'cards', label: a.cards, icon: <LayoutGrid size={14} aria-hidden="true" /> }
+				]} />
+				<button type="button" onClick={() => setRefresh(n => n + 1)}>{a.reload}</button>
+			</div>
+			{error && <div className="dg-error" role="alert">{error === 'unreachable' ? a.notAvailable : error}</div>}
+			{!prompts && !error && <p className="dg-muted">{a.loading}</p>}
+			{prompts && <p className="dg-muted">{fill(a.promptCount, { shown: visible.length, total: prompts.length })}</p>}
+			{prompts && visible.length === 0 && <p className="dg-muted">{a.noPrompts}</p>}
+			{prompts && visible.length > 0 && (view === 'grid'
+				? (
+					<div className="dg-table-scroll"><table className="dg-table dg-clickable">
+						<thead><tr><th>{a.name}</th><th>{a.title}</th><th>{a.description}</th><th>{a.parameters}</th></tr></thead>
+						<tbody>
+							{visible.map(x => (
+								<tr key={x.name} tabIndex={0} onClick={() => onOpen(source, x.name)} onKeyDown={e => { if (e.key === 'Enter') onOpen(source, x.name) }}>
+									<td><code>{x.name}</code></td>
+									<td>{x.title}</td>
+									<td className="dg-muted">{x.description}</td>
+									<td>{argumentsOf(x).map(p => `${p.name}${p.required ? '*' : ''}`).join(', ')}</td>
+								</tr>
+							))}
+						</tbody>
+					</table></div>
+					)
+				: (
+					<div className="dg-tool-cards">
+						{visible.map(x => (
+							<button key={x.name} type="button" className="dg-tool-card dg-tool-card-read" onClick={() => onOpen(source, x.name)}>
+								<div className="dg-tool-card-head">
+									<PromptIcon />
+									<div className="dg-tool-card-names">
+										<strong>{x.title ?? x.name}</strong>
+										<code>{x.name}</code>
+									</div>
+								</div>
+								{x.description && <p className="dg-clamp dg-tool-card-about">{x.description}</p>}
+								<div className="dg-tool-card-params">
+									{argumentsOf(x).length === 0
+										? <span className="dg-muted">{a.noParameters}</span>
+										: argumentsOf(x).map(p => <span key={p.name} className={`dg-param${p.required ? ' dg-param-required' : ''}`} title={p.description}>{p.name}{p.required ? '*' : ''}</span>)}
+								</div>
+							</button>
+						))}
+					</div>
+					))}
+		</div>
+	)
+}
+
+/** A prompt: its arguments, and the messages it gives (prompts/get), as the agent gets them */
+export const McpPromptPage: React.FC<{ connection: AiConnection, source: ToolSource, name: string, theme: 'light' | 'dark' }> = ({ connection, source, name, theme }) => {
+	const a = useAi()
+	const [refresh, setRefresh] = useState(0)
+	const { prompts, error } = usePrompts(connection, source, refresh)
+	const { url } = useMcpUrl(connection, source)
+	const prompt = prompts?.find(x => x.name === name)
+	const [values, setValues] = useState<Record<string, string>>({})
+	const [result, setResult] = useState<{ messages?: { role: string, text: string }[], error?: string, ms?: number }>()
+	const [getting, setGetting] = useState(false)
+	const schema = schemaOfSource(source)
+	const missing = (prompt?.arguments ?? []).some(p => p.required && !values[p.name])
+	const get = async () => {
+		if (getting || missing) return
+		setGetting(true)
+		const started = performance.now()
+		try {
+			const args = Object.fromEntries(Object.entries(values).filter(([, v]) => v.trim() !== ''))
+			const answer = await mcpRequest(connection, source, url, 'prompts/get', { name, arguments: args })
+			const messages = (answer?.messages ?? []).map((m: any) => ({
+				role: String(m.role ?? ''),
+				text: m.content?.type === 'text' ? String(m.content.text ?? '') : m.content?.type === 'resource' ? String(m.content.resource?.text ?? m.content.resource?.uri ?? '') : JSON.stringify(m.content, null, 2)
+			}))
+			setResult({ messages, ms: performance.now() - started })
+		} catch (e: any) {
+			setResult({ error: e?.message === 'Failed to fetch' ? a.notAvailable : (e?.message ?? String(e)), ms: performance.now() - started })
+		} finally {
+			setGetting(false)
+		}
+	}
+	return (
+		<div className="dg-pane">
+			<div className="dg-card-head dg-tool-head">
+				{prompt && <PromptIcon size={20} />}
+				<div className="dg-tool-head-names">
+					<h2>{prompt?.title ?? name}</h2>
+					<span><code>{name}</code> <span className="dg-muted">· {schema === undefined ? a.adminMcp : fill(a.schemaMcp, { name: schema || '/' })}</span></span>
+				</div>
+				<span className="dg-spacer" />
+				<button type="button" onClick={() => { setResult(undefined); setRefresh(n => n + 1) }}>{a.reload}</button>
+				<button type="button" className="dg-primary" disabled={!prompt || getting || missing} onClick={get}><Play size={14} aria-hidden="true" /> {getting ? a.reading : a.getPrompt}</button>
+			</div>
+			{error && <div className="dg-error" role="alert">{error === 'unreachable' ? a.notAvailable : error}</div>}
+			{!prompts && !error && <p className="dg-muted">{a.loading}</p>}
+			{prompts && !prompt && <p className="dg-muted">{fill(a.notFound, { name })}</p>}
+			{prompt && (
+				<>
+					{prompt.description && <p className="dg-tool-about">{prompt.description}</p>}
+					<section className="dg-card">
+						<h3>{a.parameters}</h3>
+						{(prompt.arguments ?? []).length === 0
+							? <p className="dg-muted">{a.noParameters}</p>
+							: (
+								<div className="dg-table-scroll"><table className="dg-table">
+									<thead><tr><th>{a.name}</th><th>{a.values}</th><th>{a.description}</th></tr></thead>
+									<tbody>
+										{(prompt.arguments ?? []).map(p => (
+											<tr key={p.name}>
+												<td><code>{p.name}</code>{p.required && <span className="dg-chip">{a.required}</span>}</td>
+												<td><textarea rows={2} className="dg-grow" aria-label={p.name} value={values[p.name] ?? ''} onChange={e => setValues(v => ({ ...v, [p.name]: e.target.value }))} /></td>
+												<td className="dg-muted">{p.description}</td>
+											</tr>
+										))}
+									</tbody>
+								</table></div>
+								)}
+						<p className="dg-muted">{a.promptHow}</p>
+					</section>
+					{result?.error && <div className="dg-error" role="alert">{result.error}</div>}
+					{result?.messages && (
+						<>
+							<p className="dg-muted">{fill(a.promptMessages, { n: result.messages.length, ms: Math.round(result.ms ?? 0), size: result.messages.reduce((n, m) => n + m.text.length, 0).toLocaleString() })}</p>
+							{result.messages.map((m, i) => (
+								<section key={i} className="dg-card">
+									<h3><span className="dg-chip">{m.role}</span></h3>
+									<CodeEditor ariaLabel={`${name} ${m.role}`} language="markdown" theme={theme} value={m.text} onChange={() => undefined} readOnly height={560} />
+								</section>
+							))}
 						</>
 					)}
 				</>

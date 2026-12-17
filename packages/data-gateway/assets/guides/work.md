@@ -1,5 +1,7 @@
 # Working on a schema through its MCP
 
+(New here? Read `lambdaorm://guide/start` first.)
+
 What a person does in the IDE with a connection, an agent does with the tools of this MCP: the same permissions, the
 same versions (a 412 when someone changed what it changes) and the same audit. The tools that write exist only when the
 gateway has `mcp.workWrites: true` and the credential the permissions for them.
