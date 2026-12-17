@@ -1,6 +1,6 @@
 # Changelog
 
-### Unreleased
+### 1.25.0 (2026-12-17)
 
 - **The MCP tools on the page of permissions** (gateway ≥ 9.21.0): next to each action of the gateway and of a schema,
   the tools it shows; then a table of every tool with its server, the permissions that show it and what else the

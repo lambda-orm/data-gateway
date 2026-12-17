@@ -4,7 +4,7 @@ All notable changes to this project will be documented in this file.
 
 ## Versions
 
-### Unreleased
+### 9.21.0 (2026-12-17)
 
 - **Every MCP tool in the permissions**: `GET /admin/access` gains `tools` (every tool of the MCP of a schema and of
   management: its server, title, the permissions that show it, whether it writes and what the configuration must say
