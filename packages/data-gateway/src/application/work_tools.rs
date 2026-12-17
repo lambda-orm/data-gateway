@@ -12,7 +12,7 @@ use std::sync::Arc;
 use serde_json::{Map, Value, json};
 
 use super::admin::AdminService;
-use super::commands::{COMMANDS, CommandService};
+use super::commands::{COMMANDS, CommandService, PREVIEWED};
 use super::mcp::{destructive, read_only};
 use super::operations::Ctx;
 use super::schemas::ServedSchema;
@@ -505,9 +505,9 @@ pub fn tools() -> Vec<WorkTool> {
         WorkTool {
             name: "command_preview",
             title: "Preview a command",
-            description: "What a command would run on the databases (push: the DDL to reach the model; migrate, seed, import, drop, fetch: the differences, …): its sentences, what loses data (destructive) and a previewId for command_run. Nothing is run.",
+            description: "What a command that changes the databases or the model would run (push: the DDL to reach the model; drop, import, migrate, seed, pull, introspect, incorporate, generate): its sentences, what loses data (destructive) and a previewId for command_run. Nothing is run. The commands that only read (fetch: how the databases differ from the model; version, export, migrations, test) have no preview: run them with command_run.",
             properties: json!({
-                "command": { "type": "string", "enum": COMMANDS, "description": "The command" },
+                "command": { "type": "string", "enum": PREVIEWED, "description": "The command" },
                 "stage": text("Its stage (the first by default)"),
                 "source": text("Only the entities of this source"),
                 "entities": names("Only these entities"),
@@ -524,16 +524,16 @@ pub fn tools() -> Vec<WorkTool> {
                     json!({ "command": "push", "stage": "default" }),
                 ),
                 ex(
-                    "Fetch",
-                    "How the databases differ from the model",
-                    json!({ "command": "fetch" }),
+                    "Seed",
+                    "The data the seed of a stage would insert",
+                    json!({ "command": "seed", "stage": "default" }),
                 ),
             ],
         },
         WorkTool {
             name: "command_run",
             title: "Run a command",
-            description: "Runs a command on the databases. One that changes them runs exactly what its preview showed (previewId of command_preview), if the model didn't change since; what loses data only with allowDestructive. It answers its job: follow it with job_get.",
+            description: "Runs a command on the databases. One that only reads runs at once (fetch: how the databases differ from the model; version, export, migrations, test). One that changes them runs exactly what its preview showed (previewId of command_preview), if the model didn't change since; what loses data only with allowDestructive. It answers its job: follow it with job_get.",
             properties: json!({
                 "command": { "type": "string", "enum": COMMANDS, "description": "The command" },
                 "previewId": text("What command_preview gave (push, migrate, seed, import, drop, …)"),
@@ -548,11 +548,18 @@ pub fn tools() -> Vec<WorkTool> {
             permissions: &["ddl", "destructive", "write"],
             writes: true,
             annotations: destructive(),
-            examples: vec![ex(
-                "Push",
-                "Runs the push its preview showed",
-                json!({ "command": "push", "previewId": "<the previewId of command_preview>" }),
-            )],
+            examples: vec![
+                ex(
+                    "Fetch",
+                    "How the databases differ from the model (it only reads)",
+                    json!({ "command": "fetch" }),
+                ),
+                ex(
+                    "Push",
+                    "Runs the push its preview showed",
+                    json!({ "command": "push", "previewId": "<the previewId of command_preview>" }),
+                ),
+            ],
         },
         WorkTool {
             name: "job_list",

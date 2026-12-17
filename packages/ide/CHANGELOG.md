@@ -1,5 +1,11 @@
 # Changelog
 
+### Unreleased
+
+- **The MCP tools on the page of permissions** (gateway ≥ 9.21.0): next to each action of the gateway and of a schema,
+  the tools it shows; then a table of every tool with its server, the permissions that show it and what else the
+  configuration must say. ✎ marks the ones that write.
+
 ### 1.24.0 (2026-12-17)
 
 - **The page of a tool**: its title, name and MCP at the top with an icon of what it does (reads, changes, may
