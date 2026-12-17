@@ -19,9 +19,15 @@ pub struct Page {
 /// The guides written for an agent: the way in, each one points to the pages that go further
 pub const GUIDES: &[Page] = &[
     Page {
+        name: "guide/start",
+        title: "Start here",
+        description: "Read first: what λORM and the gateway are, the first five calls, the query language in one box (SQL → λORM), where everything else is, the rules",
+        text: include_str!("../../assets/guides/start.md"),
+    },
+    Page {
         name: "guide/work",
         title: "Working on a schema through its MCP",
-        description: "Start here: evaluate the model, save diagrams, queries and scripts in the workbench, change the model and the databases, projects",
+        description: "Work as a person in the IDE: evaluate the model, save diagrams, queries and scripts in the workbench, change the model and the databases, projects",
         text: include_str!("../../assets/guides/work.md"),
     },
     Page {

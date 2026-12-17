@@ -4,6 +4,14 @@ All notable changes to this project will be documented in this file.
 
 ## Versions
 
+### 9.26.0 (2026-12-17)
+
+- **A way in for an agent that knows nothing of λORM**: the guide `lambdaorm://guide/start` (what λORM and the gateway
+  are, the first five calls, the query language in one box with SQL → λORM, where everything else is, the rules), first
+  in the resources and in `docs_search`; the instructions of the MCP send the agent to it first.
+- **The prompt `start`** in the MCP of each schema (`prompts/list`, `prompts/get`; capability `prompts`): the guide, the
+  names of the entities of the schema and, with the argument `task`, the task. In Claude Code, `/mcp__<server>__start`.
+
 ### 9.25.0 (2026-12-17)
 
 - The documentation for the agent synced with the wiki (the IDE's AI › MCP › Resources).
