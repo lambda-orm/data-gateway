@@ -202,24 +202,6 @@ export const ConnectionPage: React.FC<{ name: string, url: string, credential: C
 	)
 }
 
-/** What a connection opens in tabs (with its credential): its REST API, its WebSocket, its MCP */
-export const ConnectionTools: React.FC<{ available: { swagger: boolean, webSocket: boolean, mcp: boolean }, onOpen: (tool: 'swagger' | 'websocket' | 'mcp') => void }> = ({ available, onOpen }) => {
-	const { t } = usePrefs()
-	const tool = (key: 'swagger' | 'websocket' | 'mcp', label: string, on: boolean) => (
-		<button type="button" disabled={!on} title={on ? label : `${label}: ${t.notExposed}`} onClick={() => onOpen(key)}>{label}</button>
-	)
-	return (
-		<section className="dg-card">
-			<h3>{t.tools}</h3>
-			<span className="dg-form-actions">
-				{tool('swagger', t.openSwagger, available.swagger)}
-				{tool('websocket', t.openWebSocket, available.webSocket)}
-				{tool('mcp', t.openMcp, available.mcp)}
-			</span>
-		</section>
-	)
-}
-
 /** A menu of the header (an icon, maybe a name, its items) */
 export const HeaderMenu: React.FC<{ label: string, icon: React.ReactNode, name?: string, title?: string, items: { label: string, icon: React.ReactNode, onClick: () => void }[] }> = ({ label, icon, name, title, items }) => {
 	const [open, setOpen] = useState(false)

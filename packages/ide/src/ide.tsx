@@ -4,7 +4,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AdministrationNode, BrowserSessionStore, Workspace } from '@lambdaorm/ui'
 import { desktopFiles } from './desktopFiles'
 import { Activity, BarChart3, Bot, Cable, Database, FileCode, ClipboardCheck, KeyRound, ListChecks, Lock, Network, Plug, Plus, ScrollText, Settings, Shield, User, UserCog, Users, Waypoints, Wrench } from 'lucide-react'
-import { ConnectionPage, ConnectionTools, Credential, CredentialFields, getJson, headersOf, Kind, PermissionsOf, PreferencesPage, usePrefs, Who } from './shared'
+import { ConnectionPage, Credential, CredentialFields, getJson, headersOf, Kind, PermissionsOf, PreferencesPage, usePrefs, Who } from './shared'
 import { AppMenu } from './appMenu'
 import { ManagementClient, ManagementState, testConnection } from './management'
 import { SessionsPanel } from './sessions'
@@ -168,13 +168,6 @@ const ConnectionEditor: React.FC<{
 		? <ConnectionPage name={initial.name} url={urlOf(initial)} credential={credentialOf(initial, { [initial.id]: givenSecret })} who={who}
 			account={client && who && <MeCard client={client} fallback={<PermissionsOf who={who} />} />}>{form}</ConnectionPage>
 		: <div className="dg-pane"><h2>{t.newConnection}</h2>{form}</div>
-}
-
-/** The tools a connection may open: what its gateway exposes (GET /transports of its management), or the URLs it fixes */
-const ToolsOf: React.FC<{ connection: IdeConnection, onOpen: (tool: 'swagger' | 'websocket' | 'mcp') => void }> = ({ connection, onOpen }) => {
-	const transports = useTransports(urlOf(connection))
-	const endpoints = endpointsOf(urlOf(connection), transports, fixedOf(connection))
-	return <ConnectionTools available={{ swagger: !!endpoints.openapi, webSocket: !!endpoints.webSocket, mcp: !!endpoints.mcp }} onOpen={onOpen} />
 }
 
 /** A tool of a connection in its tab: where its transports are (they are read once the tab opens) */
@@ -408,7 +401,6 @@ export const IdeApp: React.FC<{ dark: boolean }> = ({ dark }) => {
 				children: [page('config', t.stateConfigTitle, FileCode), page('connection', t.persistConnectionTitle, Cable)]
 			}))
 		}
-		nodes.push(page('tools', t.tools, Wrench))
 		// AI: the tools of its MCPs; Endpoints: where clients reach it, by the transports its credential may use
 		const ai = aiTextsOf(locale)
 		nodes.push({
@@ -486,7 +478,6 @@ export const IdeApp: React.FC<{ dark: boolean }> = ({ dark }) => {
 				of('connection', t.persistConnectionTitle, <Cable size={14} aria-hidden="true" />, () => <PersistConnectionPage client={client} canEdit={who.permissions.includes('persist')} />),
 				of('sessions', t.sessions, <Users size={14} aria-hidden="true" />, () => <div className="dg-pane"><h2>{t.sessions}</h2><SessionsPanel client={client} who={who} /></div>),
 				of('approvals', t.approvals, <ClipboardCheck size={14} aria-hidden="true" />, () => <div className="dg-pane"><h2>{t.approvals}</h2><ApprovalsPanel client={client} self={who.name} /></div>),
-				of('tools', t.tools, <Wrench size={14} aria-hidden="true" />, () => <div className="dg-pane"><ToolsOf connection={c} onOpen={tool => openOf(`${tool}:${c.id}`)} /></div>),
 				// AI › MCP › Tools, each tool opened, and the Endpoints
 				...(() => {
 					const ai = aiTextsOf(locale)
@@ -499,7 +490,8 @@ export const IdeApp: React.FC<{ dark: boolean }> = ({ dark }) => {
 							() => <McpToolPage key={toolKey(c.id, x.source, x.name)} connection={connection} source={x.source} name={x.name} theme={theme} />)),
 						of('endpoints', ai.endpoints, <Network size={14} aria-hidden="true" />, () => <EndpointsPage connection={connection} onOpen={kind => openOf(`admin:endpoint-${kind}:${c.id}`)} />),
 						...(['http', 'httpSse', 'webSocket', 'mcpHttp', 'mcpWebSocket'] as EndpointKind[]).map(kind =>
-							of(`endpoint-${kind}`, ai[kind], <Cable size={14} aria-hidden="true" />, () => <EndpointPage key={kind} connection={connection} kind={kind} theme={theme} />))
+							of(`endpoint-${kind}`, ai[kind], <Cable size={14} aria-hidden="true" />, () => <EndpointPage key={kind} connection={connection} kind={kind} theme={theme}
+								onTry={kind === 'webSocket' ? () => openOf(`websocket:${c.id}`) : kind === 'mcpHttp' ? () => openOf(`mcp:${c.id}`) : undefined} />))
 					]
 				})(),
 				signal('metrics', t.obsMetrics, <BarChart3 size={14} aria-hidden="true" />),
