@@ -4,7 +4,7 @@ All notable changes to this project will be documented in this file.
 
 ## Versions
 
-### Unreleased
+### 9.18.0 (2026-12-17)
 
 - **Every tool of both MCPs (a schema's and the administration's) has several examples** in its input schema: JSON
   Schema `examples` (the requests) and `x-examples` (`[{ name, description, request }]`), over the entities of the schema
