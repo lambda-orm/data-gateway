@@ -220,4 +220,9 @@ last activity and when it ends. **Close** closes one; **Close the others**, all 
 With `session.admin`, **Active sessions** lists every session of the gateway by credential: **Revoke** one, or **Revoke
 all** of a credential (asked first; on yours, this session stays).
 
+Since IDE 1.27.0, with data-gateway 9.23.0, both lists also have **every client that connects with its credential**
+(REST, WebSocket, MCP: the [AI agents](../ai/Sessions.md) too), with its user, its **roles**, its client and its key
+(`claude-code 2.1.0 · MCP (HTTP) · key agent-analyst`) and what it called last. They have no **Close**: they bring
+their key in every request; disable the key to cut one.
+
 ![Sessions](images/ide-connection-sessions.png)

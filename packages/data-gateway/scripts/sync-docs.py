@@ -13,7 +13,7 @@ import shutil
 import sys
 from pathlib import Path
 
-SECTIONS = ["queries", "schema", "usage", "data-gateway", "ide"]
+SECTIONS = ["queries", "schema", "usage", "data-gateway", "ide", "ai"]
 # not for an agent: the change log (it has its own tool, gateway_version), downloads, the license
 SKIPPED = {"data-gateway/CHANGELOG", "ide/Download", "usage/License"}
 TRANSLATION = re.compile(r"\.(es|de|pt)\.md$")
