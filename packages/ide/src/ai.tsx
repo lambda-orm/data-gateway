@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react'
 import { CodeEditor, fromYaml, toJson, toYaml } from '@lambdaorm/ui'
-import { Eraser, LayoutGrid, Lightbulb, Play, Rows3 } from 'lucide-react'
+import { Eraser, LayoutGrid, Lightbulb, Pencil, Play, Rows3, ShieldAlert, Eye } from 'lucide-react'
 import { ManagementClient } from './management'
 import { getJson, SchemaState, usePrefs } from './shared'
 import { aiTextsOf, AiTexts } from './aiTexts'
@@ -269,6 +269,19 @@ const Flags: React.FC<{ tool: McpTool }> = ({ tool }) => {
 	)
 }
 
+/** What a tool does to the data, by its annotations: it only reads, it may destroy, or it changes something */
+const kindOf = (tool: McpTool): 'read' | 'destructive' | 'change' =>
+	tool.annotations?.readOnlyHint ? 'read' : tool.annotations?.destructiveHint ? 'destructive' : 'change'
+const KindIcon: React.FC<{ tool: McpTool, size?: number }> = ({ tool, size = 16 }) => {
+	const kind = kindOf(tool)
+	const Icon = kind === 'read' ? Eye : kind === 'destructive' ? ShieldAlert : Pencil
+	return <span className={`dg-tool-kind dg-tool-kind-${kind}`} aria-hidden="true"><Icon size={size} /></span>
+}
+const examplesOf = (tool: McpTool) => {
+	const named = tool.inputSchema?.['x-examples']
+	return Array.isArray(named) ? named.length : Array.isArray(tool.inputSchema?.examples) ? tool.inputSchema.examples.length : 0
+}
+
 // ─── AI › MCP › Tools ───────────────────────────────────────────────────────
 
 /** The tools of an MCP of the connection: filtered, as a grid or as cards; a click opens one */
@@ -322,18 +335,35 @@ export const McpToolsPage: React.FC<{ connection: AiConnection, onOpen: (source:
 					</table></div>
 					)
 				: (
-					<div className="dg-cards dg-tool-cards">
-						{visible.map(x => (
-							<button key={x.name} type="button" className="dg-card dg-card-button" onClick={() => onOpen(source, x.name)}>
-								<h3><code>{x.name}</code></h3>
-								{titleOf(x) && <strong>{titleOf(x)}</strong>}
-								<p className="dg-clamp">{x.description}</p>
-								<div className="dg-card-foot">
-									<span className="dg-muted">{parametersOf(x).length} {a.parameters.toLowerCase()}</span>
-									<Flags tool={x} />
-								</div>
-							</button>
-						))}
+					<div className="dg-tool-cards">
+						{visible.map(x => {
+							const required = new Set(x.inputSchema?.required ?? [])
+							const parameters = parametersOf(x)
+							const examples = examplesOf(x)
+							return (
+								<button key={x.name} type="button" className={`dg-tool-card dg-tool-card-${kindOf(x)}`} onClick={() => onOpen(source, x.name)}>
+									<div className="dg-tool-card-head">
+										<KindIcon tool={x} />
+										<div className="dg-tool-card-names">
+											<strong>{titleOf(x) || x.name}</strong>
+											<code>{x.name}</code>
+										</div>
+									</div>
+									{x.description && <p className="dg-clamp dg-tool-card-about">{x.description}</p>}
+									<div className="dg-tool-card-params">
+										{parameters.length === 0
+											? <span className="dg-muted">{a.noParameters}</span>
+											: parameters.slice(0, 6).map(p => <span key={p} className={`dg-param${required.has(p) ? ' dg-param-required' : ''}`} title={required.has(p) ? a.required : undefined}>{p}{required.has(p) ? '*' : ''}</span>)}
+										{parameters.length > 6 && <span className="dg-muted">+{parameters.length - 6}</span>}
+									</div>
+									<div className="dg-card-foot">
+										<Flags tool={x} />
+										<span className="dg-spacer" />
+										{examples > 0 && <span className="dg-muted"><Lightbulb size={12} aria-hidden="true" /> {fill(examples === 1 ? a.oneExample : a.someExamples, { n: examples })}</span>}
+									</div>
+								</button>
+							)
+						})}
 					</div>
 					))}
 		</div>
@@ -354,8 +384,8 @@ const SchemaRows: React.FC<{ schema?: JsonSchema, depth?: number, prefix?: strin
 							<td style={{ paddingLeft: 8 + depth * 16 }}><code>{name}</code>{required.has(name) && <span className="dg-chip">{a.required}</span>}</td>
 							<td><code>{typeOf(p)}</code></td>
 							<td>{shown(p.default)}</td>
-							<td>{p.enum ? p.enum.map(shown).join(' | ') : ''}</td>
-							<td className="dg-muted">{p.description}</td>
+							<td className="dg-schema-values">{p.enum?.map((v, i) => <span key={i} className="dg-param">{shown(v)}</span>)}</td>
+							<td className="dg-muted dg-schema-about">{p.description}</td>
 						</tr>
 						{nested && <SchemaRows schema={nested} depth={depth + 1} prefix={`${prefix}${name}.`} />}
 					</React.Fragment>
@@ -404,14 +434,8 @@ export const McpToolPage: React.FC<{ connection: AiConnection, source: ToolSourc
 		if (plain.length) return plain.map((request, i) => ({ name: fill(a.exampleOf, { n: i + 1, of: plain.length }), request }))
 		return tool ? [{ name: a.fromSchema, description: a.fromSchemaAbout, request: skeletonOf({ type: 'object', ...tool.inputSchema }) }] : []
 	}, [tool, a])
-	const definition = tool && {
-		name: tool.name,
-		...(tool.title ? { title: tool.title } : {}),
-		description: tool.description ?? '',
-		inputSchema: tool.inputSchema ?? {},
-		outputSchema: tool.outputSchema ?? null,
-		...(tool.annotations ? { annotations: tool.annotations } : {})
-	}
+	// the definition: its input and output schemas (name, title and description are above the tabs)
+	const definition = tool && { inputSchema: tool.inputSchema ?? {}, outputSchema: tool.outputSchema ?? null }
 	// the request in the other format: what it says, written again (as it is when it doesn't parse)
 	const changeFormat = (next: Format) => {
 		if (next === format) return
@@ -456,9 +480,12 @@ export const McpToolPage: React.FC<{ connection: AiConnection, source: ToolSourc
 	}
 	return (
 		<div className="dg-pane">
-			<div className="dg-card-head">
-				<h2><code>{name}</code></h2>
-				<span className="dg-muted">{schema === undefined ? a.adminMcp : fill(a.schemaMcp, { name: schema || '/' })}</span>
+			<div className="dg-card-head dg-tool-head">
+				{tool && <KindIcon tool={tool} size={20} />}
+				<div className="dg-tool-head-names">
+					<h2>{tool?.title ?? tool?.annotations?.title ?? name}</h2>
+					<span><code>{name}</code> <span className="dg-muted">· {schema === undefined ? a.adminMcp : fill(a.schemaMcp, { name: schema || '/' })}</span></span>
+				</div>
 				<span className="dg-spacer" />
 				<button type="button" onClick={() => setRefresh(n => n + 1)}>{a.reload}</button>
 				<button type="button" className="dg-primary" disabled={!tool || running} onClick={() => tab === 'request' ? execute() : setTab('request')}>
@@ -470,32 +497,24 @@ export const McpToolPage: React.FC<{ connection: AiConnection, source: ToolSourc
 			{tools && !tool && <p className="dg-muted">{fill(a.notFound, { name })}</p>}
 			{tool && (
 				<>
+					{tool.description && <p className="dg-tool-about">{tool.description}</p>}
+					<div className="dg-chips"><Flags tool={tool} /></div>
 					<div className="dg-tool-tabs" role="tablist" aria-label={name}>
 						{(['definition', 'request', 'response'] as const).map(t => (
 							<button key={t} type="button" role="tab" aria-selected={tab === t} className={tab === t ? 'dg-active' : ''} onClick={() => setTab(t)}>
 								{a[t]}{t === 'response' && response ? (response.error || response.isError ? ' ●' : '') : ''}
 							</button>
 						))}
+						<span className="dg-spacer" />
+						{tab === 'definition' && <Toggle label={a.definition} value={view} onChange={setView} options={[{ value: 'form', label: a.form }, { value: 'yaml', label: a.yaml }]} />}
 					</div>
 					{tab === 'definition' && (
 						<>
-							<div className="dg-tool-bar">
-								<span className="dg-spacer" />
-								<Toggle label={a.definition} value={view} onChange={setView} options={[{ value: 'form', label: a.form }, { value: 'yaml', label: a.yaml }]} />
-							</div>
 							{view === 'yaml' && definition && (
 								<CodeEditor ariaLabel={name} language="yaml" theme={theme} value={toYaml(definition)} onChange={() => undefined} readOnly height={560} />
 							)}
 							{view === 'form' && (
 								<>
-									<section className="dg-card">
-										<div className="dg-form-grid">
-											<label>{a.name}<input readOnly value={tool.name} /></label>
-											{(tool.title ?? tool.annotations?.title) && <label>{a.title}<input readOnly value={tool.title ?? tool.annotations?.title ?? ''} /></label>}
-											<label className="dg-wide">{a.description}<textarea readOnly rows={Math.min(8, Math.max(2, (tool.description ?? '').split('\n').length + 1))} value={tool.description ?? ''} /></label>
-										</div>
-										<div className="dg-chips"><Flags tool={tool} /></div>
-									</section>
 									<section className="dg-card">
 										<h3>{a.inputSchema}</h3>
 										<SchemaForm schema={tool.inputSchema} empty={a.noParameters} />
