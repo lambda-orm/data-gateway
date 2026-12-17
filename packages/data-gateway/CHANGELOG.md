@@ -4,7 +4,7 @@ All notable changes to this project will be documented in this file.
 
 ## Versions
 
-### Unreleased
+### 9.26.0 (2026-12-17)
 
 - **A way in for an agent that knows nothing of λORM**: the guide `lambdaorm://guide/start` (what λORM and the gateway
   are, the first five calls, the query language in one box with SQL → λORM, where everything else is, the rules), first
