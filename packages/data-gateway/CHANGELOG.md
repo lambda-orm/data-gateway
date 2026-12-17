@@ -4,7 +4,7 @@ All notable changes to this project will be documented in this file.
 
 ## Versions
 
-### Unreleased
+### 9.19.1 (2026-12-17)
 
 - **The output schemas of the MCP tools are flat**: every definition written in place (no `$ref` / `$defs`) and no
   `anyOf` / `allOf`, so that any client reads every field without resolving references (the IDE showed none for
