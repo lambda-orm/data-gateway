@@ -5,6 +5,18 @@ export interface AiTexts {
 	ai: string
 	mcp: string
 	tools: string
+	resources: string
+	resourcesAbout: string
+	resourceCount: string
+	noResources: string
+	group: string
+	mimeType: string
+	template: string
+	templateAbout: string
+	read: string
+	reading: string
+	readIn: string
+	binary: string
 	endpoints: string
 	source: string
 	adminMcp: string
@@ -87,6 +99,18 @@ const en: AiTexts = {
 	ai: 'AI',
 	mcp: 'MCP',
 	tools: 'Tools',
+	resources: 'Resources',
+	resourcesAbout: 'What the MCP of a schema gives an agent to read, besides its tools: the domain, each entity (a template) and the documentation (the guides for an agent and the pages of the wiki), as resources/list gives them. A click opens one with its content (resources/read).',
+	resourceCount: '{shown} of {total} resources',
+	noResources: 'No resources.',
+	group: 'Group',
+	mimeType: 'Type',
+	template: 'template',
+	templateAbout: 'A template: its URI has parameters. Fill them in and read it.',
+	read: 'Read',
+	reading: 'Reading…',
+	readIn: '{uri} · {size} characters · {ms} ms',
+	binary: '(binary content)',
 	endpoints: 'Endpoints',
 	source: 'MCP',
 	adminMcp: 'Administration (management)',
@@ -169,6 +193,18 @@ const es: AiTexts = {
 	ai: 'IA',
 	mcp: 'MCP',
 	tools: 'Tools',
+	resources: 'Resources',
+	resourcesAbout: 'Lo que el MCP de un esquema le da a leer a un agente, además de sus tools: el dominio, cada entidad (una plantilla) y la documentación (las guías para un agente y las páginas de la wiki), como las da resources/list. Un clic abre uno con su contenido (resources/read).',
+	resourceCount: '{shown} de {total} resources',
+	noResources: 'No hay resources.',
+	group: 'Grupo',
+	mimeType: 'Tipo',
+	template: 'plantilla',
+	templateAbout: 'Una plantilla: su URI tiene parámetros. Completalos y leelo.',
+	read: 'Leer',
+	reading: 'Leyendo…',
+	readIn: '{uri} · {size} caracteres · {ms} ms',
+	binary: '(contenido binario)',
 	endpoints: 'Endpoints',
 	source: 'MCP',
 	adminMcp: 'Administración (management)',

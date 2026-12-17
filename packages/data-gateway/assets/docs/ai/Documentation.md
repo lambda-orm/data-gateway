@@ -61,6 +61,11 @@ can rely on `docs_search` + `docs_read`.
 
 For a large schema, `schema_search` and `schema_describe` read only what is needed ([Tools](Tools.md#schema)).
 
+In the IDE (1.28.0), *Administration › AI › MCP › Resources* lists every resource of the MCP of a schema, as a grid or as
+cards, filtered by its words: its URI, title, description, group and type. A click opens one with its content
+(Markdown or JSON); a template (`lambdaorm://entities/{entity}`) asks for its parameters first. It is what the agent
+reads, as the agent reads it.
+
 ## Telling the agent where to start
 
 A line in the prompt, or in the `CLAUDE.md` of the project, saves it guesses:
