@@ -7,11 +7,12 @@ use std::sync::Mutex;
 use lambdaorm_base::schema::model::ViewRoles;
 use sha2::{Digest, Sha256};
 
+use crate::domain::agents::{AGENT_ADMIN_ROLE, AGENT_ADMIN_USER, AGENT_ROLES};
 use crate::domain::auth::{
     Principal, RoleGrant, expand_actions, gateway_actions, is_admin_role, is_owner, is_wildcard, qualify,
     schema_actions, split_role, wildcard_matches, with_implied,
 };
-use crate::domain::config::{AdminRoleConfig, Config, RoleConfig, UserConfig};
+use crate::domain::config::{AdminRoleConfig, Config, RoleConfig, UserConfig, UserKeyConfig};
 
 /// sha256 of a key, base64url: how the state keeps a key, and the index of every key
 pub fn hash_key(value: &str) -> String {
@@ -103,6 +104,62 @@ struct Access {
 }
 
 impl Access {
+    /// The roles and the users of the agents (domain/agents.rs) for the schemas served, where the configuration names
+    /// none of the same name: what the YAML would say if it said them
+    fn with_agents(&self, agents: &Agents, schemas: &[String]) -> Self {
+        let mut access = self.clone();
+        let with_roles: Vec<&String> = schemas.iter().filter(|s| !agents.off.contains(*s)).collect();
+        for schema in &with_roles {
+            for role in AGENT_ROLES {
+                access
+                    .schema_roles
+                    .entry(qualify(schema, &role.local()))
+                    .or_insert_with(|| role.config());
+            }
+        }
+        if agents.users {
+            access
+                .admin_roles
+                .entry(AGENT_ADMIN_ROLE.to_owned())
+                .or_insert_with(|| AdminRoleConfig {
+                    actions: vec!["*".into()],
+                });
+            let key = |user: &str| -> Vec<UserKeyConfig> {
+                agents
+                    .keys
+                    .get(user)
+                    .map(|value| UserKeyConfig {
+                        name: user.to_owned(),
+                        value: Some(value.clone()),
+                        hash: None,
+                    })
+                    .into_iter()
+                    .collect()
+            };
+            for role in AGENT_ROLES {
+                access.users.entry(role.user()).or_insert_with(|| UserConfig {
+                    roles: with_roles.iter().map(|s| qualify(s, &role.local())).collect(),
+                    keys: key(&role.user()),
+                    ..UserConfig::default()
+                });
+            }
+            access
+                .users
+                .entry(AGENT_ADMIN_USER.to_owned())
+                .or_insert_with(|| UserConfig {
+                    roles: schemas
+                        .iter()
+                        .map(|s| qualify(s, "default"))
+                        .chain([AGENT_ADMIN_ROLE.to_owned()])
+                        .collect(),
+                    keys: key(AGENT_ADMIN_USER),
+                    ..UserConfig::default()
+                });
+        }
+        access.index_keys();
+        access
+    }
+
     fn of_config(config: &Config) -> Self {
         let mut schema_roles = BTreeMap::new();
         for schema in &config.orm.schemas {
@@ -197,10 +254,40 @@ impl Access {
     }
 }
 
+/// The roles and the users of the agents as the configuration says: the users on or off, their keys, the schemas
+/// without their roles
+#[derive(Clone, Debug, Default)]
+struct Agents {
+    users: bool,
+    keys: BTreeMap<String, String>,
+    off: Vec<String>,
+}
+
+impl Agents {
+    fn of_config(config: &Config) -> Self {
+        Agents {
+            users: config.authorization.agents != Some(false),
+            keys: config.authorization.agent_keys.clone(),
+            off: config
+                .orm
+                .schemas
+                .iter()
+                .filter(|s| s.authorization.as_ref().and_then(|a| a.agents) == Some(false))
+                .map(|s| s.path.clone())
+                .collect(),
+        }
+    }
+}
+
 #[derive(Debug, Default)]
 pub struct Catalog {
     /// what the YAML says: never changed
-    yaml: Access,
+    config: Access,
+    /// the agents (domain/agents.rs) as the configuration has them
+    agents: Agents,
+    /// what the YAML says with the roles and the users of the agents of the schemas served: again when a schema is
+    /// added or removed
+    yaml: std::sync::RwLock<std::sync::Arc<Access>>,
     /// what applies: the YAML and the state over it
     current: std::sync::RwLock<std::sync::Arc<Access>>,
     /// the items of the state
@@ -214,14 +301,34 @@ pub struct Catalog {
 
 impl Catalog {
     pub fn new(config: &Config, schemas: Vec<String>) -> Self {
-        let yaml = Access::of_config(config);
+        let base = Access::of_config(config);
+        let agents = Agents::of_config(config);
+        let yaml = std::sync::Arc::new(base.with_agents(&agents, &schemas));
         Catalog {
-            current: std::sync::RwLock::new(std::sync::Arc::new(yaml.clone())),
-            yaml,
+            current: std::sync::RwLock::new(std::sync::Arc::clone(&yaml)),
+            yaml: std::sync::RwLock::new(yaml),
+            config: base,
+            agents,
             stored: std::sync::RwLock::new(Vec::new()),
             schemas: std::sync::RwLock::new(schemas),
             verified: Mutex::new(HashSet::new()),
         }
+    }
+
+    fn yaml(&self) -> std::sync::Arc<Access> {
+        std::sync::Arc::clone(&self.yaml.read().expect("catalog"))
+    }
+
+    /// The schemas changed: the roles and the users of the agents again, and the state over them
+    fn schemas_changed(&self) {
+        let yaml = std::sync::Arc::new(self.config.with_agents(&self.agents, &self.schemas()));
+        *self.yaml.write().expect("catalog") = yaml;
+        self.load(self.stored_items());
+    }
+
+    /// Whether a user or a role is one of the agents the gateway gives (domain/agents.rs), not of the YAML
+    pub fn is_builtin(&self, kind: &str, name: &str) -> bool {
+        self.yaml().entries(kind).contains_key(name) && !self.config.entries(kind).contains_key(name)
     }
 
     fn current(&self) -> std::sync::Arc<Access> {
@@ -230,7 +337,7 @@ impl Catalog {
 
     /// The items of the state over the YAML: what applies from now
     pub fn load(&self, items: Vec<StoredAccessItem>) {
-        let merged = self.yaml.merged(&items);
+        let merged = self.yaml().merged(&items);
         *self.current.write().expect("catalog") = std::sync::Arc::new(merged);
         *self.stored.write().expect("catalog") = items;
     }
@@ -238,7 +345,9 @@ impl Catalog {
     /// The same YAML with other items of the state: what a change would leave
     pub fn with_items(&self, items: Vec<StoredAccessItem>) -> Catalog {
         let other = Catalog {
-            yaml: self.yaml.clone(),
+            yaml: std::sync::RwLock::new(self.yaml()),
+            config: self.config.clone(),
+            agents: self.agents.clone(),
             schemas: std::sync::RwLock::new(self.schemas()),
             ..Catalog::default()
         };
@@ -252,12 +361,13 @@ impl Catalog {
 
     /// What the YAML says of a user or a role
     pub fn yaml_of(&self, kind: &str, name: &str) -> Option<serde_json::Value> {
-        self.yaml.entries(kind).remove(name)
+        self.yaml().entries(kind).remove(name)
     }
 
     /// Every user or role: those of the YAML and of the state, with where each one comes from (ListedItem)
     pub fn list(&self, kind: &str) -> Vec<serde_json::Value> {
-        let yaml = self.yaml.entries(kind);
+        let yaml = self.yaml().entries(kind);
+        let config = self.config.entries(kind);
         let current = self.current().entries(kind);
         let stored = self.stored_items();
         let mut names: Vec<String> = yaml.keys().cloned().collect();
@@ -276,6 +386,10 @@ impl Catalog {
                     "source": if item.is_some() { "state" } else { "yaml" },
                     "inYaml": yaml.contains_key(&name),
                 });
+                if yaml.contains_key(&name) && !config.contains_key(&name) {
+                    // one of the agents the gateway gives (domain/agents.rs)
+                    listed["agent"] = serde_json::Value::Bool(true);
+                }
                 if let Some(config) = current.get(&name) {
                     listed["config"] = config.clone();
                 }
@@ -301,10 +415,13 @@ impl Catalog {
         if !schemas.iter().any(|s| s == path) {
             schemas.push(path.to_owned());
         }
+        drop(schemas);
+        self.schemas_changed();
     }
 
     pub fn remove_schema(&self, path: &str) {
         self.schemas.write().expect("catalog schemas").retain(|s| s != path);
+        self.schemas_changed();
     }
 
     pub fn users(&self) -> BTreeMap<String, UserConfig> {
@@ -333,12 +450,20 @@ impl Catalog {
     }
 
     /// Whether some role of the administration has the action roles
+    /// (agent_admin, the one the gateway gives, doesn't count: its user may have no key; changed in the state, it does)
     pub fn administered(&self) -> bool {
-        self.current().admin_roles.values().any(|r| {
-            expand_actions(&r.actions, &gateway_actions())
-                .iter()
-                .any(|a| a == "roles")
-        })
+        let stored = self.stored_items();
+        self.current()
+            .admin_roles
+            .iter()
+            .filter(|(name, _)| {
+                !self.is_builtin("role", name) || stored.iter().any(|i| i.kind == "role" && &i.name == *name)
+            })
+            .any(|(_, r)| {
+                expand_actions(&r.actions, &gateway_actions())
+                    .iter()
+                    .any(|a| a == "roles")
+            })
     }
 
     pub fn split(&self, name: &str) -> Option<(String, String)> {
@@ -667,5 +792,53 @@ transports: { http: { port: 1 } }
             grants[0].actions,
             vec!["stage.export".to_owned(), "stage.import".to_owned()]
         );
+    }
+
+    #[test]
+    fn the_agents_the_gateway_gives() {
+        use crate::domain::config::read_config;
+        let yaml = "authorization:\n  users:\n    agent-analyst: { roles: [northwind.shop.reader] }\norm:\n  schemas:\n    - path: other\n      authorization: { agents: false }\n";
+        let env = |name: &str| (name == "DATA_GATEWAY_AGENT_MODELER_KEY").then(|| "modeler-key".to_owned());
+        let config = read_config(yaml, &env).unwrap().config;
+        let catalog = Catalog::new(&config, vec!["northwind".into(), "other".into()]);
+        // a role per kind of agent in each schema, but not where the configuration turns them off
+        assert_eq!(
+            catalog.schema_role("northwind.agents.analyst").unwrap().actions,
+            vec!["script".to_owned()]
+        );
+        assert!(catalog.role_entry("northwind.agents.modeler").is_some());
+        assert!(catalog.role_entry("other.agents.modeler").is_none());
+        // a user per role, with the key of the environment
+        let (user, modeler, _) = catalog.by_key("modeler-key").unwrap();
+        assert_eq!(user, "agent-modeler");
+        assert_eq!(modeler.roles, vec!["northwind.agents.modeler".to_owned()]);
+        // without a key in the environment: none until one is created
+        assert!(catalog.user("agent-security").unwrap().keys.is_empty());
+        // the configuration names it: the configuration's
+        assert_eq!(
+            catalog.user("agent-analyst").unwrap().roles,
+            vec!["northwind.shop.reader".to_owned()]
+        );
+        // agent-admin: the owner of every schema and agent_admin
+        let admin = catalog.user("agent-admin").unwrap();
+        assert!(
+            admin.roles.contains(&"northwind.default".to_owned()) && admin.roles.contains(&"agent_admin".to_owned())
+        );
+        assert!(catalog.is_builtin("role", "agent_admin") && !catalog.administered());
+        // a schema created in management has them too
+        catalog.add_schema("iot");
+        assert!(catalog.role_entry("iot.agents.developer").is_some());
+        assert!(
+            catalog
+                .user("agent-developer")
+                .unwrap()
+                .roles
+                .contains(&"iot.agents.developer".to_owned())
+        );
+        // and the users off
+        let off = read_config("authorization: { agents: false }\n", &env).unwrap().config;
+        let catalog = Catalog::new(&off, vec!["northwind".into()]);
+        assert!(catalog.user("agent-modeler").is_none() && catalog.admin_role("agent_admin").is_none());
+        assert!(catalog.role_entry("northwind.agents.modeler").is_some());
     }
 }

@@ -14,7 +14,7 @@ import { describePermission } from './permissions'
 
 // ─── what the gateway says ──────────────────────────────────────────────────
 
-interface Listed<T> { name: string, config?: T, source: 'yaml' | 'state', inYaml: boolean, removed?: boolean, updatedAt?: string, updatedBy?: string }
+interface Listed<T> { name: string, config?: T, source: 'yaml' | 'state', inYaml: boolean, agent?: boolean, removed?: boolean, updatedAt?: string, updatedBy?: string }
 interface ShownUser { roles: string[], context?: Record<string, string | number | boolean>, password: boolean, keys: string[] }
 /** what the gateway adds to a role of λORM: none of its stages, the stage of the schema */
 interface SchemaRole { stages?: string[], actions: string[], maxRows?: number, approval?: 'writes' }
@@ -114,7 +114,7 @@ const SourceOf: React.FC<{ item?: Listed<unknown> }> = ({ item }) => {
 	const when = (iso: string) => new Date(iso).toLocaleString(culture, { dateStyle: 'short', timeStyle: 'short' })
 	return (
 		<span className="dg-muted">
-			{[item.inYaml ? s.fromConfig : undefined, item.source === 'state' ? `${s.fromState}${item.updatedBy ? ` · ${fill(s.changedBy, { name: item.updatedBy, time: when(item.updatedAt!) })}` : ''}` : undefined].filter(Boolean).join(' · ')}
+			{[item.agent ? s.fromAgents : item.inYaml ? s.fromConfig : undefined, item.source === 'state' ? `${s.fromState}${item.updatedBy ? ` · ${fill(s.changedBy, { name: item.updatedBy, time: when(item.updatedAt!) })}` : ''}` : undefined].filter(Boolean).join(' · ')}
 		</span>
 	)
 }
@@ -547,11 +547,31 @@ export const SchemaRolesPage: React.FC<{ client: ManagementClient, schema: strin
 	const scopes = useAdmin<Scope[]>(client, '/admin/scopes', refresh)
 	const entries = new Set((roles.value ?? []).map(r => r.role))
 	const plain = ((scopes.value ?? []).find(x => x.path === schema)?.roles ?? []).filter(r => !entries.has(r) && !entries.has(r.split('.')[0]))
+	// the roles of the agents the gateway gives read through the view agents of the lambdaORM.yaml: without it, nothing
+	const lambdaRoles = (scopes.value ?? []).find(x => x.path === schema)?.roles
+	const withoutView = lambdaRoles !== undefined && (roles.value ?? []).some(r => r.agent) && !lambdaRoles.some(r => r.startsWith('agents.'))
+	const [viewBusy, setViewBusy] = useState(false)
+	const [viewError, setViewError] = useState<string>()
+	const addView = async () => {
+		setViewBusy(true)
+		try {
+			const error = await send(client, 'POST', `/admin/workspaces/${segment(schema)}/agents-view`)
+			setViewError(error)
+			if (!error) { scopes.reload(); roles.reload() }
+		} finally { setViewBusy(false) }
+	}
 	return (
 		<div className="dg-pane">
 			<div className="dg-card-head"><h2>{s.roles} · {schema || '/'}</h2><span className="dg-spacer" /><button type="button" className="dg-primary" onClick={onAdd}>{s.addRole}</button></div>
 			<p className="dg-muted">{fill(s.rolesNote, { schema: schema || '/' })}</p>
 			{(roles.error ?? scopes.error) && <div className="dg-error" role="alert">{roles.error ?? scopes.error}</div>}
+			{withoutView && (
+				<section className="dg-card" aria-label={s.agentsView}>
+					<div className="dg-card-head"><h3>{s.agentsView}</h3><span className="dg-spacer" /><button type="button" disabled={viewBusy} onClick={() => { void addView() }}>{s.addAgentsView}</button></div>
+					<p className="dg-muted">{s.agentsViewNote}</p>
+					{viewError && <div className="dg-error" role="alert">{viewError}</div>}
+				</section>
+			)}
 			<div className="dg-table-scroll"><table className="dg-table">
 				<thead><tr><th>{s.roleName}</th><th>{s.stages}</th><th>{s.actions}</th><th>{s.maxRows}</th><th /></tr></thead>
 				<tbody>

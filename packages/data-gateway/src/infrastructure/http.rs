@@ -917,6 +917,9 @@ async fn admin(t: &Arc<HttpTransport>, req: &Req, who: &Principal, rest: &str) -
                 .await,
             false,
         ),
+        (Method::POST, ["workspaces", schema, "agents-view"]) => {
+            answer(admin.add_agents_view(who, &schema_param(schema)).await, false)
+        }
         (Method::PATCH, ["workspaces", schema, "schema"]) => match body() {
             Ok(b) => match admin.patch_schema(who, &schema_param(schema), &b).await {
                 Ok(result) => {

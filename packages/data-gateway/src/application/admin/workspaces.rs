@@ -21,7 +21,7 @@ const RESERVED_SEGMENTS: &[&str] = &[
     "swagger", "asyncapi", "ui", "whoami", "typings", "admin",
 ];
 
-/// The schema of a new workspace (template `empty`)
+/// The schema of a new workspace (template `empty`), without views
 pub const EMPTY_SCHEMA: &str = "# A schema of λORM: https://lambda-orm.github.io/wiki/schema/SchemaDefinition/
 domain:
   entities: []
@@ -34,6 +34,11 @@ infrastructure:
     - name: default
       sources: []
 ";
+
+/// The schema of a new workspace: the empty one with the view of the AI agents (domain/agents.rs)
+pub fn empty_schema() -> String {
+    format!("{EMPTY_SCHEMA}  views:\n{}", crate::domain::agents::agents_view_yaml())
+}
 
 /// Builds the schema of a new workspace: its route and its folder, with the settings of the configuration
 pub type SchemaMaker = Arc<dyn Fn(&str, PathBuf) -> Arc<ServedSchema> + Send + Sync>;
@@ -187,7 +192,7 @@ impl AdminService {
                 Self::read_file(&*self.schema(&from)?, &from)?
             }
             (Some(_), _) => return Err(validation("copyOf is the route of a schema")),
-            (None, None | Some("empty")) => EMPTY_SCHEMA.to_owned(),
+            (None, None | Some("empty")) => empty_schema(),
             (None, Some(other)) => return Err(validation(format!("unknown template \"{other}\" (empty)"))),
         };
         // what the schema is, for people: on top of a new file, or over those of the copied one
@@ -478,6 +483,29 @@ impl AdminService {
             "removed": removed,
             "issues": []
         }))
+    }
+
+    /// Adds to a schema the view of the AI agents (domain/agents.rs: every entity, the personal data masked, one role
+    /// per kind of agent): `added` false when it has one already (as it is: never overwritten)
+    pub async fn add_agents_view(&self, principal: &Principal, path: &str) -> GatewayResult<Value> {
+        use crate::domain::agents::{AGENTS_VIEW, agents_view};
+        self.require(principal, &section_of(&["infrastructure".to_owned()], "write"), path)?;
+        let schema = self.schema(path)?;
+        let current = Self::parsed(&Self::read_file(&schema, path)?)?;
+        let has = current
+            .pointer("/infrastructure/views")
+            .and_then(Value::as_array)
+            .is_some_and(|views| views.iter().any(|v| v["name"] == AGENTS_VIEW));
+        if has {
+            return Ok(json!({
+                "added": false,
+                "message": format!("the schema has a view {AGENTS_VIEW} already: kept as it is")
+            }));
+        }
+        let patch = json!({ "op": "add", "at": ["infrastructure", "views"], "value": agents_view() });
+        let mut result = self.patch_schema(principal, path, &patch).await?;
+        result["added"] = Value::Bool(true);
+        Ok(result)
     }
 
     /// Who uses an element: what to warn about before removing or renaming it
