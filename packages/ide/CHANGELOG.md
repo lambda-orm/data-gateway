@@ -1,6 +1,6 @@
 # Changelog
 
-### Unreleased
+### 1.22.0 (2026-12-17)
 
 - **AI › MCP › Tools** in the administration of a connection: the tools of its MCPs — that of the administration (the
   management port, `/admin/mcp`, always there) and that of each schema (the `mcpHttp` transport) — filtered (name,
