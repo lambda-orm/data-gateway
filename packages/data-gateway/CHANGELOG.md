@@ -4,7 +4,7 @@ All notable changes to this project will be documented in this file.
 
 ## Versions
 
-### 9.20.0 (unreleased)
+### 9.20.0 (2026-12-17)
 
 - **The tools of work in the MCP of a schema** (docs/AI_MCP_TOOL_WORK.md): what the IDE does with a connection, for an
   agent with only the schema's MCP (its key in a header, no session): its workbench (`workbench_list`, `workbench_get`,
