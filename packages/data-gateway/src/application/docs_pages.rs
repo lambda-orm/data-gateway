@@ -421,7 +421,7 @@ pub const PAGES: &[Page] = &[
     Page {
         name: "data-gateway/Mcp",
         title: "MCP",
-        description: "The gateway is a Model Context Protocol server, so AI agents (Claude Code and any MCP client) can explore the domain and query the data with λORM's language.",
+        description: "How to connect an agent, every tool, the roles and users of the agents and the sessions:",
         text: include_str!("../../assets/docs/data-gateway/Mcp.md"),
     },
     Page {
@@ -549,5 +549,47 @@ pub const PAGES: &[Page] = &[
         title: "Data Gateway IDE",
         description: "The IDE of the Data Gateway:",
         text: include_str!("../../assets/docs/ide/index.md"),
+    },
+    Page {
+        name: "ai/Connect",
+        title: "Connect an agent",
+        description: "An agent connects to the MCP of a schema with the key of its user.",
+        text: include_str!("../../assets/docs/ai/Connect.md"),
+    },
+    Page {
+        name: "ai/Documentation",
+        title: "Documentation for the agent",
+        description: "An agent needs more than the tools:",
+        text: include_str!("../../assets/docs/ai/Documentation.md"),
+    },
+    Page {
+        name: "ai/Roles",
+        title: "Roles and users of the agents",
+        description: "What an agent may do is decided by the roles of its user, as for a person.",
+        text: include_str!("../../assets/docs/ai/Roles.md"),
+    },
+    Page {
+        name: "ai/Sessions",
+        title: "Sessions",
+        description: "Everything that connects to the gateway with its credential is listed in the IDE, in the page of the connection,",
+        text: include_str!("../../assets/docs/ai/Sessions.md"),
+    },
+    Page {
+        name: "ai/Tools",
+        title: "Tools",
+        description: "The MCP of a schema has 57 tools (one more for each named query), in families.",
+        text: include_str!("../../assets/docs/ai/Tools.md"),
+    },
+    Page {
+        name: "ai/Workflows",
+        title: "Working with an agent",
+        description: "What a person does in the IDE, an agent does with the tools:",
+        text: include_str!("../../assets/docs/ai/Workflows.md"),
+    },
+    Page {
+        name: "ai/index",
+        title: "AI agents",
+        description: "The Data Gateway is a Model Context Protocol (MCP) server:",
+        text: include_str!("../../assets/docs/ai/index.md"),
     },
 ];

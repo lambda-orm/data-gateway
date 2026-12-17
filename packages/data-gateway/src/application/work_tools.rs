@@ -69,7 +69,7 @@ pub fn tools() -> Vec<WorkTool> {
             description: "Finds pages of the documentation of λORM and the gateway (guides for an agent; the query language, the lambdaORM.yaml, scripts, the gateway, the IDE), the best first, each with its URI and the lines where the words are. Read a page with docs_read (or resources/read). Start with lambdaorm://guide/work.",
             properties: json!({
                 "text": text("What to look for: words (in English, as the documentation)"),
-                "section": { "type": "string", "enum": ["guide", "queries", "schema", "usage", "data-gateway", "ide"], "description": "Only this section" },
+                "section": { "type": "string", "enum": ["guide", "queries", "schema", "usage", "data-gateway", "ide", "ai"], "description": "Only this section" },
                 "limit": { "type": "integer", "minimum": 1, "maximum": 30, "description": "How many pages (8 by default)" }
             }),
             required: &["text"],

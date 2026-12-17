@@ -36,5 +36,5 @@ a script or a function with its tests; `project_function_test` runs the tests. R
 
 ## Documentation
 
-`docs_search` finds pages of the documentation (queries, schema, gateway, IDE); read one with `resources/read` on its
+`docs_search` finds pages of the documentation (queries, schema, gateway, IDE, AI agents: `lambdaorm://docs/ai/Roles`, `ai/Workflows`); read one with `resources/read` on its
 `lambdaorm://docs/...` URI, or call `docs_read` if the client has no resources.

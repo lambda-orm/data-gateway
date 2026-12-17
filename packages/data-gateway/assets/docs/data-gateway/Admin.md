@@ -373,9 +373,10 @@ without its secrets. With the permission `persist` it is changed:
 
 ## Over MCP
 
-The MCP server of each schema adds `admin_schema_get`, `admin_schema_validate` and `admin_stage_fetch` for users
-with `config.read`: an agent reads the schema, checks a change and sees whether the databases are in step. Writing is
-not offered over MCP: a model would do it without the preview and the confirmation of the UI.
+An agent works on a schema with the tools of its MCP: it reads and evaluates the model, changes it (`model_patch`),
+saves in the workbench and runs the commands with a preview (`command_preview`, `command_run`), with the permissions of
+its role; the tools that write only with `mcp.workWrites: true`. Management has its own MCP, `POST /admin/mcp`, with the
+`admin_*` tools (writing with `mcp.adminWrites: true`). See [AI agents](../ai/Tools.md).
 
 ## The API
 
