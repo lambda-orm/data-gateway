@@ -6,6 +6,12 @@ All notable changes to this project will be documented in this file.
 
 ### Unreleased
 
+- The tools of the MCP of a schema carry `examples` in their input schema (JSON Schema), over the first entity of its
+  domain: `orm_execute`, `orm_plan`, `orm_metadata`, `orm_model`, `orm_parameters`, `orm_constraints`,
+  `schema_entities`, `schema_search`, `schema_describe`, `schema_mappings`.
+
+### 9.17.0 (2026-12-17)
+
 - `GET /transports` tells `mcpWebSocket` too (as the gateway in Node) and, on `mcpHttp`, `legacySse`: the IDE lists
   them in its Endpoints.
 - The OpenAPI documents `GET /{schema}/subscribe` (tag `subscriptions`): its parameters and its events

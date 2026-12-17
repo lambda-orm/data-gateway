@@ -135,6 +135,39 @@ fn describe_domain(domain: &Value) -> String {
     )
 }
 
+/// The first entity of the domain that isn't abstract: what the examples of the tools name
+fn first_entity(domain: &Value) -> Option<String> {
+    domain
+        .get("entities")?
+        .as_array()?
+        .iter()
+        .filter(|e| e.get("abstract") != Some(&Value::Bool(true)))
+        .find_map(|e| e.get("name").and_then(Value::as_str).map(str::to_owned))
+}
+
+/// Requests a tool takes, over an entity of this schema (JSON Schema `examples` of its inputSchema): what a client offers
+/// to fill in, never a value the gateway relies on
+fn examples_of(tool: &str, entity: Option<&str>) -> Vec<Value> {
+    let Some(e) = entity else {
+        return Vec::new();
+    };
+    let page = format!("{e}.page(1, 10)");
+    match tool {
+        "orm_execute" => vec![
+            json!({ "query": page }),
+            json!({ "query": format!("{e}.map(p => {{ count: count(1) }})") }),
+        ],
+        "orm_plan" | "orm_metadata" | "orm_model" | "orm_parameters" | "orm_constraints" => {
+            vec![json!({ "query": page })]
+        }
+        "schema_entities" => vec![json!({}), json!({ "entity": e })],
+        "schema_search" => vec![json!({ "text": e.chars().take(4).collect::<String>() })],
+        "schema_describe" => vec![json!({ "entities": [e] })],
+        "schema_mappings" => vec![json!({}), json!({ "entity": e })],
+        _ => Vec::new(),
+    }
+}
+
 fn transaction_schema() -> Value {
     json!({ "type": "string", "description": "The id of an interactive transaction (transaction_begin): the query sees what it wrote, and is undone with it" })
 }
@@ -401,7 +434,9 @@ impl McpServer<'_> {
     fn tools(&self, ctx: &Ctx) -> Result<Vec<Value>, GatewayError> {
         let scope = self.schema.scope(ctx)?;
         let has = |p: &str| scope.permissions.iter().any(|q| q == p);
-        let domain = describe_domain(&self.schema.domain(ctx).unwrap_or_default());
+        let model = self.schema.domain(ctx).unwrap_or_default();
+        let entity = first_entity(&model);
+        let domain = describe_domain(&model);
         let free = self.schema.settings.free_queries;
         let mut tools: Vec<Value> = specs(has("write"), &domain)
             .into_iter()
@@ -410,11 +445,12 @@ impl McpServer<'_> {
             .map(|s| {
                 let mut annotations = s.annotations;
                 annotations["title"] = Value::from(s.title);
-                json!({
-                    "name": s.name, "title": s.title, "description": s.description,
-                    "inputSchema": { "type": "object", "properties": s.properties, "required": s.required, "additionalProperties": false },
-                    "annotations": annotations
-                })
+                let mut input = json!({ "type": "object", "properties": s.properties, "required": s.required, "additionalProperties": false });
+                let examples = examples_of(s.name, entity.as_deref());
+                if !examples.is_empty() {
+                    input["examples"] = Value::Array(examples);
+                }
+                json!({ "name": s.name, "title": s.title, "description": s.description, "inputSchema": input, "annotations": annotations })
             })
             .collect();
         if let Ok(Value::Array(queries)) = self.schema.queries(ctx) {
@@ -652,6 +688,13 @@ mod tests {
 
     #[test]
     fn every_operation_of_a_schema_is_a_tool() {
+        let examples = examples_of("orm_execute", Some("Countries"));
+        assert_eq!(examples[0], json!({ "query": "Countries.page(1, 10)" }));
+        assert!(examples_of("orm_execute", None).is_empty());
+        assert_eq!(
+            first_entity(&json!({ "entities": [{ "name": "Base", "abstract": true }, { "name": "Areas" }] })),
+            Some("Areas".into())
+        );
         let names: Vec<&str> = specs(true, "").iter().map(|s| s.name).collect();
         for tool in [
             "orm_execute",

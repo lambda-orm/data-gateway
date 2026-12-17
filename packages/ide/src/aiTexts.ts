@@ -63,6 +63,19 @@ export interface AiTexts {
 	copy: string
 	connection: string
 	definition: string
+	execute: string
+	executing: string
+	exampleOf: string
+	clear: string
+	request: string
+	response: string
+	requestInvalid: string
+	invalidRequest: string
+	invalidSchema: string
+	ok: string
+	failed: string
+	noResponse: string
+	tryIt: string
 }
 
 const en: AiTexts = {
@@ -126,7 +139,20 @@ const en: AiTexts = {
 	mcpWebSocketAbout: 'Model Context Protocol over a WebSocket per schema ({schema}/mcp): the same tools as MCP HTTP, on one connection.',
 	copy: 'Copy',
 	connection: 'Connection',
-	definition: 'Definition'
+	definition: 'Definition',
+	execute: 'Execute',
+	executing: 'Executing…',
+	exampleOf: 'Example {n} of {of}',
+	clear: 'Clear',
+	request: 'Request',
+	response: 'Response',
+	requestInvalid: "The request doesn't fit the input schema",
+	invalidRequest: 'Not valid',
+	invalidSchema: "The input schema can't be checked",
+	ok: 'OK',
+	failed: 'Error',
+	noResponse: 'Execute the tool to see its response.',
+	tryIt: 'Try it'
 }
 
 const es: AiTexts = {
@@ -190,7 +216,20 @@ const es: AiTexts = {
 	mcpWebSocketAbout: 'Model Context Protocol sobre un WebSocket por esquema ({schema}/mcp): las mismas tools que MCP HTTP, en una sola conexión.',
 	copy: 'Copiar',
 	connection: 'Conexión',
-	definition: 'Definición'
+	definition: 'Definición',
+	execute: 'Ejecutar',
+	executing: 'Ejecutando…',
+	exampleOf: 'Ejemplo {n} de {of}',
+	clear: 'Limpiar',
+	request: 'Request',
+	response: 'Response',
+	requestInvalid: 'El request no cumple el input schema',
+	invalidRequest: 'No es válido',
+	invalidSchema: 'No se puede validar con el input schema',
+	ok: 'OK',
+	failed: 'Error',
+	noResponse: 'Ejecutá la tool para ver su respuesta.',
+	tryIt: 'Probar'
 }
 
 const TEXTS: Partial<Record<Locale, AiTexts>> = { en, es }
