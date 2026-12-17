@@ -8,13 +8,15 @@ use super::domain_text;
 use super::operations::Ctx;
 use super::schemas::ServedSchema;
 use super::tool_examples::{DomainHint, attach, query_examples, schema_examples};
+use super::tool_outputs::{Wrap, named_query, schema_tool, structured};
 use crate::domain::config::McpConfig;
 use crate::domain::error::GatewayError;
 
 pub const EXPRESSIONS_GUIDE: &str = include_str!("../../assets/expressions-guide.md");
 
 pub(crate) const PROTOCOL_VERSIONS: &[&str] = &["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
-/// structuredContent duplicates the payload: only for small results
+/// structuredContent duplicates the payload: only for small results, of a tool without an output schema (one with it
+/// always has structuredContent, as MCP asks)
 const STRUCTURED_CONTENT_MAX_BYTES: usize = 1024 * 1024;
 /// Size of the description of the domain inside a tool description
 const DOMAIN_DESCRIPTION_MAX_LENGTH: usize = 12_000;
@@ -332,13 +334,25 @@ fn json_type(kind: &str) -> &'static str {
     }
 }
 
-pub(crate) fn success(result: Value) -> Value {
+/// What a tool answers: the value as JSON in a text (as REST gives it: the clients read it) and, for a tool with an output
+/// schema (wrap), always its structuredContent in that shape; for one without, the value itself when it is a small object
+pub(crate) fn success(result: Value, wrap: Option<Wrap>) -> Value {
     let text = result.to_string();
+    let small = text.len() < STRUCTURED_CONTENT_MAX_BYTES;
     let mut out = json!({ "content": [{ "type": "text", "text": text }], "isError": false });
-    if result.is_object() && text.len() < STRUCTURED_CONTENT_MAX_BYTES {
-        out["structuredContent"] = result;
+    match wrap {
+        Some(wrap) => out["structuredContent"] = structured(wrap, result),
+        None if result.is_object() && small => out["structuredContent"] = result,
+        None => {}
     }
     out
+}
+
+/// How the value of a tool of a schema becomes its structuredContent: a named query (query_…) as the rows of a query
+fn wrap_of(name: &str) -> Option<Wrap> {
+    schema_tool(name)
+        .map(|o| o.wrap)
+        .or_else(|| name.starts_with("query_").then_some(Wrap::Rows("row")))
 }
 
 pub(crate) fn failure(error: &GatewayError) -> Value {
@@ -415,7 +429,11 @@ impl McpServer<'_> {
                 annotations["title"] = Value::from(s.title);
                 let mut input = json!({ "type": "object", "properties": s.properties, "required": s.required, "additionalProperties": false });
                 attach(&mut input, schema_examples(s.name, hint.as_ref(), has("write")));
-                json!({ "name": s.name, "title": s.title, "description": s.description, "inputSchema": input, "annotations": annotations })
+                let mut tool = json!({ "name": s.name, "title": s.title, "description": s.description, "inputSchema": input, "annotations": annotations });
+                if let Some(output) = schema_tool(s.name) {
+                    tool["outputSchema"] = output.schema;
+                }
+                tool
             })
             .collect();
         if let Ok(Value::Array(queries)) = self.schema.queries(ctx) {
@@ -450,6 +468,7 @@ impl McpServer<'_> {
                 tools.push(json!({
                     "name": tool, "title": name, "description": description,
                     "inputSchema": input,
+                    "outputSchema": named_query(&q["model"]).schema,
                     "annotations": if writes { destructive() } else { read_only() }
                 }));
             }
@@ -595,7 +614,7 @@ impl McpServer<'_> {
                 let name = params.get("name").and_then(Value::as_str).unwrap_or_default();
                 let args = params.get("arguments").cloned().unwrap_or_else(|| json!({}));
                 Ok(match self.call(ctx, name, &args).await {
-                    Ok(result) => success(result),
+                    Ok(result) => success(result, wrap_of(name)),
                     Err(error) if error.status == 404 && error.message.starts_with("unknown tool") => {
                         return Some(rpc_failure(&id, -32602, &error.message));
                     }
@@ -703,6 +722,20 @@ mod tests {
         assert!(execute.properties.get("transaction").is_some());
         let call = specs(true, "").into_iter().find(|s| s.name == "orm_call").unwrap();
         assert_eq!(call.permissions, &["call"]);
+    }
+
+    #[test]
+    fn every_tool_says_what_it_answers() {
+        for spec in specs(true, "") {
+            let output = schema_tool(spec.name).unwrap_or_else(|| panic!("{} has no output schema", spec.name));
+            crate::application::tool_outputs::tests::check(spec.name, &output);
+        }
+        // a value that is not an object still goes as structuredContent, and the text keeps it as it is
+        let answer = success(json!([{ "code": "ARG" }]), wrap_of("orm_execute"));
+        assert_eq!(answer["structuredContent"], json!({ "rows": [{ "code": "ARG" }] }));
+        assert_eq!(answer["content"][0]["text"], "[{\"code\":\"ARG\"}]");
+        assert_eq!(wrap_of("query_crm__customerByName"), Some(Wrap::Rows("row")));
+        assert!(success(json!([1]), None).get("structuredContent").is_none());
     }
 
     #[test]
