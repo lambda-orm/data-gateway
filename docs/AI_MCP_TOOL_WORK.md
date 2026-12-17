@@ -1,7 +1,7 @@
 # Trabajar un esquema desde un agente de IA, solo por MCP
 
-> **Estado (2026-12-17): tools de §5 implementadas (gateway 9.20.0, sin liberar);** la documentación para el agente
-> (§9) es una propuesta. Qué podía hacer un agente (Claude Code) sobre un esquema a través de su MCP, qué hacía la IDE
+> **Estado (2026-12-17): implementado en el gateway 9.20.0 (sin liberar):** las tools de §5 y la documentación para el
+> agente de §9. Qué podía hacer un agente (Claude Code) sobre un esquema a través de su MCP, qué hacía la IDE
 > que el MCP no, y las tools que se agregaron para que el agente haga lo mismo (`DATA_GATEWAY.md` §5.3.1). Decisiones en
 > §6.
 
@@ -206,7 +206,7 @@ ruta, guardar diagramas y scripts en carpetas nuevas, 412 con una versión vieja
 - *"Agregá la consulta con nombre customersByCountry"*: `orm_plan` / `orm_model` para probarla →
   `project_element_save` → queda como tool `query_crm__customersByCountry`.
 
-## 9. La documentación para el agente (propuesta)
+## 9. La documentación para el agente
 
 Un agente necesita saber, además de las tools, cómo es un `lambdaORM.yaml`, el lenguaje de consultas, los scripts 3xpr
 y cómo trabajar con el gateway. Hoy tiene un solo resource, `lambdaorm://guide/expressions` (`assets/expressions-guide.md`,
@@ -228,5 +228,8 @@ data-gateway 295 KB, IDE 139 KB, en páginas de 5 a 30 KB.
 - **Sin RAG** (embeddings + base vectorial): con menos de 1 MB de texto y páginas que ya están separadas por tema, la
   búsqueda por texto + leer la página entera alcanza, es determinística, no necesita un modelo de embeddings ni otro
   servicio, y no se desactualiza. Se reconsidera solo si la documentación crece mucho o la búsqueda por texto falla.
-- **`prompts` MCP** para los flujos frecuentes (`evaluate_model`, `diagram_of`, `save_script`): opcional, el cliente
+- **Implementado (9.20.0):** `scripts/sync-docs.py` copia 91 páginas (834 KB) a `assets/docs/` y genera
+  `src/application/docs_pages.rs`; `src/application/docs.rs` sirve las guías (`assets/guides/`) y las páginas como
+  resources, `docs_search` y `docs_read`. Las instrucciones del servidor (`initialize`) mandan a `lambdaorm://guide/work`.
+- **`prompts` MCP** (pendiente) para los flujos frecuentes (`evaluate_model`, `diagram_of`, `save_script`): opcional, el cliente
   los muestra como comandos (`/mcp__ilusor__evaluate_model` en Claude Code).

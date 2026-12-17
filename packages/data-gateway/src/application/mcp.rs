@@ -15,8 +15,6 @@ use super::work_tools::{Work, is_work_tool, tools as work_tools};
 use crate::domain::config::McpConfig;
 use crate::domain::error::GatewayError;
 
-pub const EXPRESSIONS_GUIDE: &str = include_str!("../../assets/expressions-guide.md");
-
 pub(crate) const PROTOCOL_VERSIONS: &[&str] = &["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
 /// structuredContent duplicates the payload: only for small results, of a tool without an output schema (one with it
 /// always has structuredContent, as MCP asks)
@@ -424,7 +422,7 @@ impl McpServer<'_> {
         let visible = work_tools()
             .into_iter()
             .filter(|t| !t.writes || self.config.work_writes)
-            .filter(|t| t.permissions.iter().any(|p| has.contains(*p)))
+            .filter(|t| t.permissions.is_empty() || t.permissions.iter().any(|p| has.contains(*p)))
             .filter(|t| allowed(self.config, true, t.name))
             .map(|t| t.name)
             .collect();
@@ -439,7 +437,7 @@ impl McpServer<'_> {
     }
 
     fn instructions() -> &'static str {
-        "λORM data gateway of one schema. Query its domain with orm_execute using λORM lambda expressions (not SQL): read lambdaorm://guide/expressions first. The entities are in the description of orm_execute; in a large schema, find them with schema_search and read them with schema_describe."
+        "λORM data gateway of one schema. Query its domain with orm_execute using λORM lambda expressions (not SQL): read lambdaorm://guide/expressions first (docs_read, or resources/read). To work on the schema as the IDE does (the workbench, the model, projects, commands), read lambdaorm://guide/work; docs_search finds the rest of the documentation. The entities are in the description of orm_execute; in a large schema, find them with schema_search and read them with schema_describe."
     }
 
     fn tools(&self, ctx: &Ctx) -> Result<Vec<Value>, GatewayError> {
@@ -622,8 +620,8 @@ impl McpServer<'_> {
     }
 
     fn resource(&self, ctx: &Ctx, uri: &str) -> Result<Value, GatewayError> {
-        if uri == "lambdaorm://guide/expressions" {
-            return Ok(json!({ "uri": uri, "mimeType": "text/markdown", "text": EXPRESSIONS_GUIDE }));
+        if let Some(page) = super::docs::read(uri).filter(|_| uri.starts_with("lambdaorm://")) {
+            return Ok(page);
         }
         if uri == "lambdaorm://schema/domain" {
             return Ok(
@@ -672,10 +670,9 @@ impl McpServer<'_> {
                 })
             }
             "resources/list" => self.schema.domain(ctx).map(|_| {
-                json!({ "resources": [
-                    { "uri": "lambdaorm://schema/domain", "name": "domain", "description": "The domain of the schema: entities (properties, relations), enums", "mimeType": "application/json" },
-                    { "uri": "lambdaorm://guide/expressions", "name": "expressions guide", "description": "The λORM query language: select, aggregations, include, functions, writes", "mimeType": "text/markdown" }
-                ]})
+                let mut resources = vec![json!({ "uri": "lambdaorm://schema/domain", "name": "domain", "description": "The domain of the schema: entities (properties, relations), enums", "mimeType": "application/json" })];
+                resources.extend(super::docs::resources());
+                json!({ "resources": resources })
             }),
             "resources/templates/list" => Ok(json!({ "resourceTemplates": [
                 { "uriTemplate": "lambdaorm://entities/{entity}", "name": "entity", "description": "One entity of the domain with its properties and relations", "mimeType": "application/json" }

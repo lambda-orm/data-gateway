@@ -1097,6 +1097,33 @@ pub fn work_tool(name: &str) -> Option<Output> {
         })
     };
     let (wrap, schema) = match name {
+        "docs_search" => (
+            Wrap::Object,
+            output(
+                "The pages that best match, the best first",
+                json!({
+                    "results": list("The pages", object("A page", json!({
+                        "uri": text("Its URI: read it with docs_read"),
+                        "title": text("Its title"),
+                        "description": text("What it is about"),
+                        "score": number("How well it matches"),
+                        "snippets": texts("The lines where the words are")
+                    }), &["uri", "title", "snippets"])),
+                    "total": integer("How many pages match")
+                }),
+                &["results", "total"],
+                json!([{ "results": [{ "uri": "lambdaorm://docs/schema/SchemaDefinition", "title": "Definition", "description": "This page is the reference of the schema file (lambdaORM.yaml):", "score": 61.2, "snippets": ["#### Target relation", "| target    | Name of the inverse relation created in the related entity. | | |"] }], "total": 14 }]),
+            ),
+        ),
+        "docs_read" => (
+            Wrap::Object,
+            output(
+                "One page of the documentation",
+                json!({ "uri": text("Its URI"), "title": text("Its title"), "mimeType": text("text/markdown"), "text": text("The page (Markdown)") }),
+                &["uri", "title", "text"],
+                json!([{ "uri": "lambdaorm://guide/work", "title": "Working on a schema through its MCP", "mimeType": "text/markdown", "text": "# Working on a schema through its MCP\n…" }]),
+            ),
+        ),
         "workbench_list" => {
             let mut fields = item();
             fields["folder"] = text("The path of its folder: CRM/Presales (empty: the top)");

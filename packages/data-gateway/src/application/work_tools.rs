@@ -26,7 +26,7 @@ pub struct WorkTool {
     pub description: &'static str,
     pub properties: Value,
     pub required: &'static [&'static str],
-    /// any of them (in the scope of the credential in the schema) makes the tool visible
+    /// any of them (in the scope of the credential in the schema) makes the tool visible; none: every credential
     pub permissions: &'static [&'static str],
     /// it changes the workspace or the databases: only with mcp.workWrites
     pub writes: bool,
@@ -62,6 +62,60 @@ pub fn tools() -> Vec<WorkTool> {
     let project = || text("The name of the project (application.projects of the lambdaORM.yaml)");
     let folders = || names("The folders of the element inside the project, from the project down (none: at its top)");
     vec![
+        // ─── documentation ───────────────────────────────────────────────────
+        WorkTool {
+            name: "docs_search",
+            title: "Search the documentation",
+            description: "Finds pages of the documentation of λORM and the gateway (guides for an agent; the query language, the lambdaORM.yaml, scripts, the gateway, the IDE), the best first, each with its URI and the lines where the words are. Read a page with docs_read (or resources/read). Start with lambdaorm://guide/work.",
+            properties: json!({
+                "text": text("What to look for: words (in English, as the documentation)"),
+                "section": { "type": "string", "enum": ["guide", "queries", "schema", "usage", "data-gateway", "ide"], "description": "Only this section" },
+                "limit": { "type": "integer", "minimum": 1, "maximum": 30, "description": "How many pages (8 by default)" }
+            }),
+            required: &["text"],
+            permissions: &[],
+            writes: false,
+            annotations: read_only(),
+            examples: vec![
+                ex(
+                    "Relations",
+                    "How a relation and its target are written",
+                    json!({ "text": "relation target" }),
+                ),
+                ex(
+                    "Group by",
+                    "Aggregations in the query language",
+                    json!({ "text": "group count having", "section": "queries" }),
+                ),
+                ex(
+                    "Push",
+                    "How push changes the databases",
+                    json!({ "text": "push", "section": "schema", "limit": 3 }),
+                ),
+            ],
+        },
+        WorkTool {
+            name: "docs_read",
+            title: "Read the documentation",
+            description: "One page of the documentation, whole (Markdown), by its URI or name: lambdaorm://guide/work, lambdaorm://guide/schema, lambdaorm://guide/expressions, lambdaorm://guide/scripts, lambdaorm://docs/queries/Select, schema/SchemaDefinition, … (docs_search finds them).",
+            properties: json!({ "uri": text("Its URI (lambdaorm://docs/queries/Select) or its name (queries/Select)") }),
+            required: &["uri"],
+            permissions: &[],
+            writes: false,
+            annotations: read_only(),
+            examples: vec![
+                ex(
+                    "The guide",
+                    "How to work on a schema through this MCP",
+                    json!({ "uri": "lambdaorm://guide/work" }),
+                ),
+                ex(
+                    "A page",
+                    "The reference of the lambdaORM.yaml",
+                    json!({ "uri": "schema/SchemaDefinition" }),
+                ),
+            ],
+        },
         // ─── workbench ───────────────────────────────────────────────────────
         WorkTool {
             name: "workbench_list",
@@ -611,6 +665,21 @@ impl Work<'_> {
         let path = self.path().to_owned();
         let a = self.admin;
         match name {
+            "docs_search" => {
+                let limit = args.get("limit").and_then(Value::as_u64).map_or(8, |l| l.clamp(1, 30));
+                let limit = usize::try_from(limit).unwrap_or(8);
+                Ok(super::docs::search(
+                    required(args, "text")?,
+                    str_of(args, "section"),
+                    limit,
+                ))
+            }
+            "docs_read" => {
+                let uri = required(args, "uri")?;
+                super::docs::read(uri).ok_or_else(|| {
+                    GatewayError::not_found(format!("no page {uri} in the documentation (docs_search finds them)"))
+                })
+            }
             "workbench_list" => self.workbench_list(ctx, args),
             "workbench_get" => self.workbench_get(ctx, args),
             "workbench_save" => self.workbench_save(ctx, args),

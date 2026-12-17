@@ -15,6 +15,11 @@ All notable changes to this project will be documented in this file.
   preview's `previewId`, `job_list`, `job_get`). They run the code of management: the same permissions, versions (412)
   and audit. Each with examples and its `outputSchema`. The ones that write only with **`mcp.workWrites: true`** (off by
   default).
+- **The documentation for an agent, in the MCP of a schema**: short guides (`lambdaorm://guide/work`, `…/schema`,
+  `…/scripts`, next to `…/expressions`) and the English pages of the wiki (`lambdaorm://docs/<section>/<page>`:
+  queries, schema, usage, gateway, IDE), embedded in the binary (offline, of the version that answers;
+  `scripts/sync-docs.py` copies them). As resources and as two read-only tools for every credential: `docs_search`
+  (the best pages for a text, with the lines where it is) and `docs_read` (a whole page).
 - **`model_review`**: a deterministic checklist of the domain, each finding with its place (`at`) and severity —
   relations to entities or properties that don't exist, unknown enums (error); no primary key, empty enums (warning);
   no description, texts without a length, relations without a target, unused enums (info).

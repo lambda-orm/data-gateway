@@ -798,6 +798,14 @@ esquema del endpoint. Aparecen según los permisos de la credencial en el esquem
 | `lambdaorm://schema/domain` | dominio completo del esquema (entidades, propiedades, relaciones, enums) en JSON |
 | `lambdaorm://entities/{entity}` | una entidad (template) |
 | `lambdaorm://guide/expressions` | guía corta del lenguaje de consultas (Markdown), para dar contexto al modelo |
+| `lambdaorm://guide/work`, `…/schema`, `…/scripts` | guías cortas para un agente (desde 9.20.0): cómo trabajar el esquema por MCP, el `lambdaORM.yaml` y `model_patch`, los scripts 3xpr |
+| `lambdaorm://docs/{sección}/{página}` | las páginas en inglés de la wiki (`queries`, `schema`, `usage`, `data-gateway`, `ide`; desde 9.20.0), embebidas en el binario: sin internet y de la versión del gateway que contesta |
+
+Las páginas de la wiki se copian con `packages/data-gateway/scripts/sync-docs.py <wiki>/docs` (a `assets/docs/` y a
+`src/application/docs_pages.rs`) antes de liberar. Como muchos clientes MCP no le muestran los resources al modelo,
+también hay dos tools de solo lectura para cualquier credencial: **`docs_search`** (`text`, `section?`, `limit?`: las
+páginas que mejor coinciden, con su URI y las líneas donde están las palabras; búsqueda por texto, sin RAG) y
+**`docs_read`** (`uri`: una página entera). `docs/AI_MCP_TOOL_WORK.md` §9.
 
 `subscribe` / `unsubscribe` son no-op (el esquema no cambia en caliente). Sin prompts en la primera versión.
 

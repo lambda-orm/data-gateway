@@ -6,6 +6,8 @@ pub mod admin;
 pub mod admin_mcp;
 pub mod catalog;
 pub mod commands;
+pub mod docs;
+mod docs_pages;
 pub mod domain_text;
 pub mod files;
 pub mod generate;
