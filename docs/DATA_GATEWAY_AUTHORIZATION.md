@@ -320,8 +320,12 @@ los roles de cada schema, incluidos los del YAML. Los roles de λORM se cambian 
   `/admin/schemas/{path}/roles[/{name}]` (la ruta en un segmento: `iot%2Fv1`, `~` la raíz; el nombre, la `vista.rol`
   o la vista: `crm.company`); `POST …/{name}/revert` vuelve a lo del YAML; `POST /admin/users/{name}/keys { name }`
   crea una key y la muestra una vez; `GET /admin/changes` la historia; `GET /admin/scopes` los roles de λORM
-  (`vista.rol`), los stages y las entidades de cada schema; `GET /admin/access` los métodos de entrada y las acciones
-  de cada tipo de rol.
+  (`vista.rol`), los stages y las entidades de cada schema; `GET /admin/access` los métodos de entrada, las acciones
+  de cada tipo de rol y (9.21.0) **todas las tools de los dos MCP** (`tools`: nombre, servidor `schema` | `management`,
+  título, los permisos que la muestran —cualquiera de ellos; ninguno: toda credencial—, si escribe y qué más tiene que
+  decir la configuración: `mcp.workWrites`, `mcp.adminWrites`, `scripts.enabled`, `transactions.enabled`,
+  `freeQueries`) y `toolsByPermission` (por permiso, las tools que muestra; `*` las de toda credencial). La IDE las
+  lista en *Seguridad › Autorización › Permisos*: al lado de cada acción, sus tools, y la tabla de todas.
 - Un `PUT` de un usuario: `password` nueva (se guarda su hash; sin ella, la que tenía), `keys` los nombres de las que
   conserva.
 - Lo que viene del YAML y se cambia desde la administración queda en el estado de la gateway y prevalece sobre el

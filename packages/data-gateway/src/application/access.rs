@@ -209,11 +209,16 @@ pub fn describe_access(config: &Config) -> Value {
     permissions.extend(SECTION_PERMISSIONS);
     permissions.extend(["workbench.write", "ddl", "approve", "destructive"]);
     permissions.extend(GATEWAY_ACTIONS);
+    let tools = super::tool_catalog::tools();
+    let by_permission = super::tool_catalog::by_permission(&tools);
     json!({
         "permissions": permissions,
         "authentications": authentications,
         "gatewayActions": GATEWAY_ACTIONS,
         "schemaActions": schema_actions(),
+        // every tool of the two MCPs and the permissions that show it (the IDE lists them by permission)
+        "tools": tools,
+        "toolsByPermission": by_permission,
     })
 }
 
