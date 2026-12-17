@@ -116,12 +116,36 @@ async fn handle(State(t): State<Arc<McpWebSocketTransport>>, request: axum::extr
     } else {
         ws
     };
+    // listed among the sessions of management while it is open
+    let seen = t
+        .gateway
+        .seen(
+            &principal,
+            NAME,
+            &parts.headers,
+            ip.clone(),
+            super::web::Call {
+                schema: Some(schema.path.as_str()),
+                what: Some("mcp socket".to_owned()),
+                app: None,
+            },
+        )
+        .await;
     let ctx = Ctx {
         principal: principal.with_actor(&[("ip", ip)]),
         transport: NAME,
     };
-    ws.on_upgrade(move |socket| connection(t, socket, ctx, schema))
-        .into_response()
+    ws.on_upgrade(move |socket| async move {
+        let sessions = t.gateway.sessions.clone();
+        if let (Some(sessions), Some(id)) = (&sessions, &seen) {
+            sessions.connected(id, true);
+        }
+        connection(t, socket, ctx, schema).await;
+        if let (Some(sessions), Some(id)) = (&sessions, &seen) {
+            sessions.connected(id, false);
+        }
+    })
+    .into_response()
 }
 
 async fn connection(t: Arc<McpWebSocketTransport>, socket: WebSocket, ctx: Ctx, schema: Arc<ServedSchema>) {

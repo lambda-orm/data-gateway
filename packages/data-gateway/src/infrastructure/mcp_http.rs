@@ -24,6 +24,9 @@ pub struct McpHttpTransport {
     pub gateway: Arc<Gateway>,
     /// the streams of the legacy SSE open, by their session id
     sessions: Mutex<HashMap<String, SseSession>>,
+    /// the client each caller said it is in its initialize (clientInfo: name, version), by credential, user agent and
+    /// IP: stateless, the other requests don't say it
+    clients: Mutex<HashMap<String, Value>>,
 }
 
 /// A stream of the legacy SSE: where its answers go, its schema and who opened it
@@ -59,6 +62,7 @@ impl McpHttpTransport {
             config,
             gateway,
             sessions: Mutex::default(),
+            clients: Mutex::default(),
         })
     }
 
@@ -162,6 +166,49 @@ async fn handle(State(t): State<Arc<McpHttpTransport>>, request: axum::extract::
             );
         }
     };
+    // listed among the sessions of management: its user, its roles, its client (clientInfo of its initialize)
+    let caller = format!(
+        "{}\u{0}{}\u{0}{}",
+        principal.name,
+        req.header("user-agent").unwrap_or_default(),
+        req.ip().unwrap_or_default()
+    );
+    let first = match &message {
+        Value::Array(list) => list.first(),
+        one => Some(one),
+    };
+    if let Some(info) = first
+        .filter(|m| m["method"] == "initialize")
+        .and_then(|m| m.pointer("/params/clientInfo"))
+        .filter(|i| i.is_object())
+    {
+        let mut clients = t.clients.lock().expect("mcp clients");
+        if clients.len() > 1000 {
+            clients.clear();
+        }
+        clients.insert(caller.clone(), info.clone());
+    }
+    let app = t.clients.lock().expect("mcp clients").get(&caller).cloned();
+    let what = first.map(
+        |m| match (m["method"].as_str(), m.pointer("/params/name").and_then(Value::as_str)) {
+            (Some("tools/call"), Some(tool)) => format!("tools/call {tool}"),
+            (Some(method), _) => method.to_owned(),
+            _ => "mcp".to_owned(),
+        },
+    );
+    t.gateway
+        .seen(
+            &principal,
+            NAME,
+            &req.headers,
+            req.ip(),
+            super::web::Call {
+                schema: Some(&schema.path),
+                what,
+                app: app.as_ref(),
+            },
+        )
+        .await;
     let ctx = Ctx {
         principal,
         transport: NAME,
