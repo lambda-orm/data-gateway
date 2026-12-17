@@ -6,6 +6,13 @@ export interface AiTexts {
 	mcp: string
 	tools: string
 	resources: string
+	prompts: string
+	promptsAbout: string
+	promptCount: string
+	noPrompts: string
+	getPrompt: string
+	promptHow: string
+	promptMessages: string
 	resourcesAbout: string
 	resourceCount: string
 	noResources: string
@@ -100,6 +107,13 @@ const en: AiTexts = {
 	mcp: 'MCP',
 	tools: 'Tools',
 	resources: 'Resources',
+	prompts: 'Prompts',
+	promptsAbout: 'Messages the MCP of a schema has ready for an agent: start gives the guide to begin (what λORM and the gateway are, the first calls, the query language, where the rest is) with the entities of the schema and the task. In Claude Code they are slash commands: /mcp__<server>__start.',
+	promptCount: '{shown} of {total} prompts',
+	noPrompts: 'No prompts.',
+	getPrompt: 'Get',
+	promptHow: 'Fill in its arguments and Get: the messages it gives, as the agent gets them.',
+	promptMessages: '{n} messages · {size} characters · {ms} ms',
 	resourcesAbout: 'What the MCP of a schema gives an agent to read, besides its tools: the domain, each entity (a template) and the documentation (the guides for an agent and the pages of the wiki), as resources/list gives them. A click opens one with its content (resources/read).',
 	resourceCount: '{shown} of {total} resources',
 	noResources: 'No resources.',
@@ -194,6 +208,13 @@ const es: AiTexts = {
 	mcp: 'MCP',
 	tools: 'Tools',
 	resources: 'Resources',
+	prompts: 'Prompts',
+	promptsAbout: 'Mensajes que el MCP de un esquema tiene listos para un agente: start da la guía para empezar (qué son λORM y la gateway, las primeras llamadas, el lenguaje de consultas, dónde está el resto) con las entidades del esquema y la tarea. En Claude Code son comandos con barra: /mcp__<servidor>__start.',
+	promptCount: '{shown} de {total} prompts',
+	noPrompts: 'No hay prompts.',
+	getPrompt: 'Obtener',
+	promptHow: 'Completá sus argumentos y Obtener: los mensajes que da, como los recibe el agente.',
+	promptMessages: '{n} mensajes · {size} caracteres · {ms} ms',
 	resourcesAbout: 'Lo que el MCP de un esquema le da a leer a un agente, además de sus tools: el dominio, cada entidad (una plantilla) y la documentación (las guías para un agente y las páginas de la wiki), como las da resources/list. Un clic abre uno con su contenido (resources/read).',
 	resourceCount: '{shown} de {total} resources',
 	noResources: 'No hay resources.',

@@ -14,12 +14,14 @@ Short pages written for an agent, the door to the rest; each one links the pages
 
 | Resource | What it says |
 | --- | --- |
+| `lambdaorm://guide/start` | **the way in** (data-gateway 9.25.0): what λORM and the gateway are, the first five calls, the query language in one box with SQL → λORM, where everything else is, the rules |
 | `lambdaorm://guide/expressions` | the query language: lambda expressions, not SQL; select, filter, include, group, insert, update, delete |
 | `lambdaorm://guide/work` | how to work as the IDE does: read and evaluate the model, save in the workbench, change the model, run commands with a preview, projects |
 | `lambdaorm://guide/schema` | the sections of the `lambdaORM.yaml` and which `model_patch` changes each |
 | `lambdaorm://guide/scripts` | the 3xpr scripts: several queries and logic in one call |
 
-The instructions the agent gets when it connects send it to `guide/expressions` and `guide/work`.
+The instructions the agent gets when it connects send it to `guide/start` first (before 9.25.0, to `guide/expressions`
+and `guide/work`). An agent that knows nothing of λORM or the gateway reads it and knows where to go.
 
 ## The pages of the wiki
 
@@ -66,12 +68,28 @@ cards, filtered by its words: its URI, title, description, group and type. A cli
 (Markdown or JSON); a template (`lambdaorm://entities/{entity}`) asks for its parameters first. It is what the agent
 reads, as the agent reads it.
 
+## The prompt `start` {#the-prompt-start}
+
+Since data-gateway 9.25.0 the MCP of each schema also has a **prompt**, `start`: the third kind of thing MCP offers,
+besides tools and resources. It is a message ready for the agent: the guide `start`, the names of the entities of the
+schema (so it doesn't guess them) and, if given, the task (argument `task`). The agent doesn't have to decide to read
+anything: it begins with what it needs.
+
+In Claude Code a prompt is a slash command: `/mcp__<server>__start`, with the task after it:
+
+```text
+/mcp__northwind__start how many customers per country, the top ten
+```
+
+In the IDE, *Administration › AI › MCP › Prompts* lists them; open one, fill in its arguments and **Get** shows the
+messages as the agent gets them.
+
 ## Telling the agent where to start
 
 A line in the prompt, or in the `CLAUDE.md` of the project, saves it guesses:
 
 ```markdown
-Work on the schema `northwind` only through its MCP. Start with gateway_whoami and read lambdaorm://guide/work.
+Work on the schema `northwind` only through its MCP. Start with lambdaorm://guide/start and gateway_whoami.
 Queries are λORM lambda expressions, not SQL (lambdaorm://guide/expressions). Before changing the model, run
 model_review and tell me the findings.
 ```

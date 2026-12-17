@@ -1,5 +1,10 @@
 # Changelog
 
+### Unreleased
+
+- **AI › MCP › Prompts** (gateway ≥ 9.25.0): the prompts of the MCP of a schema, as a grid or as cards; one opened, its
+  arguments filled in, **Get** shows the messages as the agent gets them.
+
 ### 1.28.0 (2026-12-17)
 
 - **AI › MCP › Resources**: what the MCP of a schema gives an agent to read (the domain, each entity as a template,
