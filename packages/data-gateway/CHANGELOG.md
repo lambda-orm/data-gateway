@@ -4,6 +4,12 @@ All notable changes to this project will be documented in this file.
 
 ## Versions
 
+### Unreleased
+
+- **The documentation of the AI agents** for the agent itself: the pages of the new section *AI agents* of the wiki
+  (connecting an agent, its tools, the roles and users of the agents, sessions, how to work) served as
+  `lambdaorm://docs/ai/<page>`, in `docs_search` and `docs_read` (`section: "ai"`).
+
 ### 9.23.0 (2026-12-17)
 
 - **Every connection among the sessions** (docs/DATA_GATEWAY_SESSIONS_PLAN.md §7.1): besides the logins of management,
