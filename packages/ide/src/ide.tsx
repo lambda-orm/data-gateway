@@ -3,7 +3,7 @@ import { OidcSettings, OidcTokens, renew, signIn, signOut as oidcSignOut } from 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AdministrationNode, BrowserSessionStore, Workspace } from '@lambdaorm/ui'
 import { desktopFiles } from './desktopFiles'
-import { Activity, BarChart3, Cable, Database, FileCode, ClipboardCheck, KeyRound, ListChecks, Lock, Plus, ScrollText, Settings, Shield, User, UserCog, Users, Waypoints, Wrench } from 'lucide-react'
+import { Activity, BarChart3, Bot, Cable, Database, FileCode, ClipboardCheck, KeyRound, ListChecks, Lock, Network, Plug, Plus, ScrollText, Settings, Shield, User, UserCog, Users, Waypoints, Wrench } from 'lucide-react'
 import { ConnectionPage, ConnectionTools, Credential, CredentialFields, getJson, headersOf, Kind, PermissionsOf, PreferencesPage, usePrefs, Who } from './shared'
 import { AppMenu } from './appMenu'
 import { ManagementClient, ManagementState, testConnection } from './management'
@@ -13,6 +13,8 @@ import { AccessPage, MeCard, ObservabilityPage, PersistConnectionPage, PersistPa
 import { ActionsPage, AdminRolePage, AdminRolesPage, loadSecurity, SchemaRolePage, SchemaRolesPage, SecurityIndex, UserPage, UsersPage } from './security'
 import { securityTextsOf } from './securityTexts'
 import { endpointsOf, McpTab, SwaggerTab, useTransports, WebSocketTab } from './tools'
+import { AiConnection, availableEndpoints, EndpointKind, EndpointPage, EndpointsPage, McpToolPage, McpToolsPage, schemaOfSource, ToolSource } from './ai'
+import { aiTextsOf } from './aiTexts'
 import { forbiddenTarget, unreachable, viaProxy } from './proxy'
 
 /**
@@ -275,6 +277,31 @@ export const IdeApp: React.FC<{ dark: boolean }> = ({ dark }) => {
 		if (index) setSecurity(all => ({ ...all, [id]: index }))
 	}, [])
 	useEffect(() => { for (const id of canRoles.split(',').filter(Boolean)) loadIndex(id).catch(() => undefined) }, [canRoles, adminRefresh, loadIndex])
+	// what the AI and Endpoints pages of a connection need: its management, the URLs of its transports, its credential
+	const aiConnectionOf = (c: IdeConnection): AiConnection | undefined => {
+		const client = clients.current.get(c.id)?.client
+		return client && { client, management: urlOf(c), fixed: fixedOf(c), headers: () => headersOf(credentialOf(c, secrets)), credential: { kind: c.kind, header: c.header } }
+	}
+	// the endpoints each connection may use (its transports and its data permissions): the children of its Endpoints
+	const [endpointsBy, setEndpointsBy] = useState<Record<string, EndpointKind[]>>({})
+	const signedIn = connections.filter(c => whos[c.id]).map(c => `${c.id}|${whos[c.id]?.name}`).join(',')
+	useEffect(() => {
+		let alive = true
+		for (const c of connections) {
+			const ai = whos[c.id] && aiConnectionOf(c)
+			if (ai) availableEndpoints(ai).then(kinds => { if (alive) setEndpointsBy(all => ({ ...all, [c.id]: kinds })) }, () => undefined)
+		}
+		return () => { alive = false }
+	}, [signedIn, addresses])
+	// the tools opened in tabs (connection, source, name): kept in this tab of the browser, as its pages
+	const [toolTabs, setToolTabs] = useState<{ id: string, source: ToolSource, name: string }[]>(() => read(tab, 'data-gateway-ide.ai.toolTabs', []))
+	useEffect(() => { write(tab, 'data-gateway-ide.ai.toolTabs', toolTabs) }, [toolTabs])
+	const toolKey = (id: string, source: ToolSource, name: string) => `admin:mcptool:${id}:${source}:${name}`
+	const openTool = (id: string, source: ToolSource, name: string) => {
+		setToolTabs(all => all.some(x => x.id === id && x.source === source && x.name === name) ? all : [...all, { id, source, name }])
+		// the page exists once the state above is rendered
+		setTimeout(() => openOf(toolKey(id, source, name)), 0)
+	}
 	/** a user, a role or a permission saved or removed: the tree and the pages read them again */
 	const securityChanged = async (id: string) => { await loadIndex(id); setAdminRefresh(n => n + 1) }
 	const st = securityTextsOf(locale)
@@ -382,6 +409,15 @@ export const IdeApp: React.FC<{ dark: boolean }> = ({ dark }) => {
 			}))
 		}
 		nodes.push(page('tools', t.tools, Wrench))
+		// AI: the tools of its MCPs; Endpoints: where clients reach it, by the transports its credential may use
+		const ai = aiTextsOf(locale)
+		nodes.push({
+			key: 'ai', label: ai.ai, icon: icon(Bot),
+			children: [{ key: 'mcp', label: ai.mcp, icon: icon(Plug), children: [page('mcptools', ai.tools, Wrench)] }]
+		})
+		nodes.push(page('endpoints', ai.endpoints, Network, {
+			children: (endpointsBy[c.id] ?? []).map(kind => page(`endpoint-${kind}`, ai[kind], Cable))
+		}))
 		return { title: t.administration, nodes }
 	}
 	const specs = useMemo(() => connections.map(c => {
@@ -406,7 +442,7 @@ export const IdeApp: React.FC<{ dark: boolean }> = ({ dark }) => {
 			// its page (edit, test, remove): a click on its name
 			onOpen: () => openOf(`connection:${c.id}`)
 		}
-	}), [connections, states, problems, whos, explores, security, t])
+	}), [connections, states, problems, whos, explores, security, t, endpointsBy, locale])
 	const pages = useMemo(() => ({
 		preferences: { title: t.preferences, icon: <Settings size={14} aria-hidden="true" />, render: () => <PreferencesPage /> },
 		'connection:new': { title: t.newConnection, icon: <Plus size={14} aria-hidden="true" />, render: () => <ConnectionEditor secret="" onSave={save(undefined)} /> },
@@ -451,6 +487,21 @@ export const IdeApp: React.FC<{ dark: boolean }> = ({ dark }) => {
 				of('sessions', t.sessions, <Users size={14} aria-hidden="true" />, () => <div className="dg-pane"><h2>{t.sessions}</h2><SessionsPanel client={client} who={who} /></div>),
 				of('approvals', t.approvals, <ClipboardCheck size={14} aria-hidden="true" />, () => <div className="dg-pane"><h2>{t.approvals}</h2><ApprovalsPanel client={client} self={who.name} /></div>),
 				of('tools', t.tools, <Wrench size={14} aria-hidden="true" />, () => <div className="dg-pane"><ToolsOf connection={c} onOpen={tool => openOf(`${tool}:${c.id}`)} /></div>),
+				// AI › MCP › Tools, each tool opened, and the Endpoints
+				...(() => {
+					const ai = aiTextsOf(locale)
+					const connection = aiConnectionOf(c)
+					if (!connection) return []
+					const theme = dark ? 'dark' : 'light'
+					return [
+						of('mcptools', `${ai.mcp} ${ai.tools}`, <Wrench size={14} aria-hidden="true" />, () => <McpToolsPage connection={connection} onOpen={(source, name) => openTool(c.id, source, name)} />),
+						...toolTabs.filter(x => x.id === c.id).map(x => tab(toolKey(c.id, x.source, x.name), `${x.name}${schemaOfSource(x.source) ? ` · ${schemaOfSource(x.source) || '/'}` : ''}`, <Wrench size={14} aria-hidden="true" />,
+							() => <McpToolPage key={toolKey(c.id, x.source, x.name)} connection={connection} source={x.source} name={x.name} theme={theme} />)),
+						of('endpoints', ai.endpoints, <Network size={14} aria-hidden="true" />, () => <EndpointsPage connection={connection} onOpen={kind => openOf(`admin:endpoint-${kind}:${c.id}`)} />),
+						...(['http', 'httpSse', 'webSocket', 'mcpHttp', 'mcpWebSocket'] as EndpointKind[]).map(kind =>
+							of(`endpoint-${kind}`, ai[kind], <Cable size={14} aria-hidden="true" />, () => <EndpointPage key={kind} connection={connection} kind={kind} theme={theme} />))
+					]
+				})(),
 				signal('metrics', t.obsMetrics, <BarChart3 size={14} aria-hidden="true" />),
 				signal('logs', t.obsLogs, <ScrollText size={14} aria-hidden="true" />),
 				signal('traces', t.obsTraces, <Waypoints size={14} aria-hidden="true" />)
@@ -462,7 +513,7 @@ export const IdeApp: React.FC<{ dark: boolean }> = ({ dark }) => {
 			icon: <Cable size={14} aria-hidden="true" />,
 			render: () => <ToolTab connection={c} tool={tool} headers={() => headersOf(credentialOf(c, secrets))} theme={dark ? 'dark' : 'light'} />
 		}])))
-	}), [connections, secrets, whos, problems, t, dark, oidcTokens, security, adminRefresh])
+	}), [connections, secrets, whos, problems, t, dark, oidcTokens, security, adminRefresh, toolTabs, locale])
 	// where the IDE was (its tabs across the connections): in this browser; its active tab, told to the gateways as what
 	// the person is looking at (session.activity)
 	const session = useMemo(() => {

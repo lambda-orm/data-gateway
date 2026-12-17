@@ -92,6 +92,7 @@ El detalle en el [análisis](JPA/CLIENT_JAVA_JPA_ANALISYS.md) y la [deuda](JPA/C
 | --- | --- | --- |
 | I1 | Completar el namespace en la firma (D3) | El editor de la firma completa los tipos; podría sugerir los namespaces que ya usa la aplicación |
 | I2 | Probar la vista Plan en un navegador ([METADATA.md](../METADATA.md)) | Publicada en el IDE 1.17.0 sin probarla a mano: el diagrama, el detalle a la derecha, el YAML, y el aviso sin `metadata.read` |
+| I3 | Conexiones predefinidas por el servidor del IDE (pedido de Ilusor, 2026-12-16) | Hoy las conexiones viven solo en el `localStorage` del navegador (`data-gateway-ide.connections`), y Ilusor las precarga con un parche (`~/ilusor/dev/cloud/ci/data-gateway-ide-start.sh`: copia `dist`, inyecta un script en `index.html` que escribe ahí la conexión con la key). Propuesta: `DATA_GATEWAY_IDE_CONNECTIONS` (o un archivo) con nombre, dirección y la variable de la que sale la key; el servidor del IDE las ofrece al navegador **sin la key** y hace él el `POST /sessions` (ya es un proxy con `DATA_GATEWAY_IDE_TARGETS`), de modo que la key nunca llega al navegador; el usuario no las puede borrar, sí agregar las suyas. Cuando salga, Ilusor borra el script y el `entrypoint` de su override |
 
 Lo del IDE de [ROADMAP.md](ROADMAP.md) (guardar en varios archivos, primeras filas, wizard, diagramas, formularios de
 sources) está hecho.

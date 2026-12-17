@@ -68,6 +68,8 @@ export interface TransportInfo {
 	docs?: string
 	/** how a schema is reached: {basePath}/{schema} (webSocket), {basePath}/{schema}/mcp (mcpHttp, mcpWebSocket) */
 	schemaPath?: string
+	/** mcpHttp: also the HTTP+SSE of MCP 2024-11-05 ({schema}/sse, {schema}/messages) */
+	legacySse?: boolean
 }
 
 export interface HttpTransportDeps {
