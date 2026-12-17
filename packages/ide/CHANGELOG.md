@@ -1,6 +1,6 @@
 # Changelog
 
-### Unreleased
+### 1.28.0 (2026-12-17)
 
 - **AI › MCP › Resources**: what the MCP of a schema gives an agent to read (the domain, each entity as a template,
   the guides and the pages of the documentation), as a grid or as cards, filtered like the tools; a click opens one with
