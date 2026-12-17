@@ -1073,6 +1073,316 @@ pub fn admin_tool(name: &str) -> Option<Output> {
     Some(Output { wrap, schema })
 }
 
+/// The outputs of the tools of work of the MCP of a schema (work_tools.rs): the ones that answer as a tool of
+/// management answer as it
+#[allow(clippy::too_many_lines)]
+pub fn work_tool(name: &str) -> Option<Output> {
+    let same = |admin: &str, description: &str| {
+        admin_tool(admin).map(|mut o| {
+            o.schema["description"] = Value::from(description);
+            o
+        })
+    };
+    let item = || {
+        json!({
+            "id": text("Its id"),
+            "schema": text("The schema"),
+            "kind": { "type": "string", "enum": ["folder", "query", "diagram", "panel"], "description": "folder, query (a script is a query in mode script), diagram or panel" },
+            "name": text("Its name"),
+            "parentId": text("The id of its folder (none: at the top)"),
+            "description": text("What it is"),
+            "version": text("Its version: give it to workbench_save to change it"),
+            "createdAt": text("When it was created (ISO 8601)"),
+            "updatedAt": text("When it was last changed (ISO 8601)")
+        })
+    };
+    let (wrap, schema) = match name {
+        "docs_search" => (
+            Wrap::Object,
+            output(
+                "The pages that best match, the best first",
+                json!({
+                    "results": list("The pages", object("A page", json!({
+                        "uri": text("Its URI: read it with docs_read"),
+                        "title": text("Its title"),
+                        "description": text("What it is about"),
+                        "score": number("How well it matches"),
+                        "snippets": texts("The lines where the words are")
+                    }), &["uri", "title", "snippets"])),
+                    "total": integer("How many pages match")
+                }),
+                &["results", "total"],
+                json!([{ "results": [{ "uri": "lambdaorm://docs/schema/SchemaDefinition", "title": "Definition", "description": "This page is the reference of the schema file (lambdaORM.yaml):", "score": 61.2, "snippets": ["#### Target relation", "| target    | Name of the inverse relation created in the related entity. | | |"] }], "total": 14 }]),
+            ),
+        ),
+        "docs_read" => (
+            Wrap::Object,
+            output(
+                "One page of the documentation",
+                json!({ "uri": text("Its URI"), "title": text("Its title"), "mimeType": text("text/markdown"), "text": text("The page (Markdown)") }),
+                &["uri", "title", "text"],
+                json!([{ "uri": "lambdaorm://guide/work", "title": "Working on a schema through its MCP", "mimeType": "text/markdown", "text": "# Working on a schema through its MCP\n…" }]),
+            ),
+        ),
+        "workbench_list" => {
+            let mut fields = item();
+            fields["folder"] = text("The path of its folder: CRM/Presales (empty: the top)");
+            fields["mode"] = text("A query: query or script");
+            (
+                Wrap::Object,
+                output(
+                    "The items of the workbench of the schema, without their content",
+                    json!({
+                        "version": text("The version of the whole workbench"),
+                        "items": list("The items", object("An item", fields, &["id", "kind", "name", "folder"])),
+                        "problems": list("Files of the workbench that couldn't be read", object("A problem", json!({ "file": text("The file"), "message": text("What is wrong") }), &[]))
+                    }),
+                    &["version", "items"],
+                    json!([{ "version": "9a1f…", "items": [
+                        { "id": "f1", "kind": "folder", "name": "Presales", "folder": "CRM", "parentId": "f0" },
+                        { "id": "89061a42", "kind": "diagram", "name": "Presales", "folder": "CRM/Presales", "parentId": "f1", "description": "Leads, opportunities, activities and quotes", "version": "1c2d…" },
+                        { "id": "q1", "kind": "query", "mode": "script", "name": "Count countries", "folder": "", "version": "4e5f…" }
+                    ] }]),
+                ),
+            )
+        }
+        "workbench_get" => {
+            let mut fields = item();
+            for (key, field) in [
+                ("mode", text("A query: query or script")),
+                ("query", text("A query: the λORM query")),
+                ("script", text("A query in mode script: the 3xpr script")),
+                ("data", text("A query: the values of its variables (a JSON text)")),
+                ("options", text("A query: its options (a JSON text)")),
+                (
+                    "wizard",
+                    object("A query: the state of the query wizard that wrote it", json!({}), &[]),
+                ),
+                ("entities", texts("A diagram: its entities (boxes)")),
+                (
+                    "positions",
+                    object(
+                        "A diagram: where each box was left, by entity ({ x, y })",
+                        json!({}),
+                        &[],
+                    ),
+                ),
+                (
+                    "bends",
+                    object("A diagram: the bends of the lines moved by hand", json!({}), &[]),
+                ),
+                ("compact", boolean("A diagram: compact boxes")),
+                ("detail", text("A diagram: all, keys, pk or name")),
+                (
+                    "relationNames",
+                    boolean("A diagram: the names of the relations on their lines"),
+                ),
+                ("descriptions", boolean("A diagram: the descriptions on hover")),
+                (
+                    "hiddenFields",
+                    object("A diagram: the fields each box hides, by entity", json!({}), &[]),
+                ),
+                ("stage", text("A diagram of a stage: the stage")),
+                ("stageView", text("A diagram of a stage: how it is shown")),
+                (
+                    "cards",
+                    list(
+                        "A panel: its cards",
+                        object(
+                            "A card",
+                            json!({ "id": text("Its id"), "title": text("Its title"), "query": text("Its query"), "data": text("Its variables (a JSON text)"), "form": text("table, …"), "label": text("Its label") }),
+                            &["id", "query"],
+                        ),
+                    ),
+                ),
+                ("refresh", integer("A panel: seconds between two refreshes")),
+            ] {
+                fields[key] = field;
+            }
+            (
+                Wrap::Object,
+                output(
+                    "One item of the workbench, whole",
+                    fields,
+                    &["id", "schema", "kind", "name"],
+                    json!([
+                        { "id": "89061a42", "schema": "ilusor", "kind": "diagram", "name": "Presales", "parentId": "f1", "entities": ["Leads", "Opportunities", "Quotes"], "detail": "keys", "relationNames": true, "version": "1c2d…" },
+                        { "id": "q1", "schema": "ilusor", "kind": "query", "name": "Countries by text", "mode": "query", "query": "Countries.filter(p => startsWith(p.name, text))", "script": "", "data": "{ \"text\": \"A\" }", "options": "{}", "version": "4e5f…" }
+                    ]),
+                ),
+            )
+        }
+        "workbench_save" => (
+            Wrap::Object,
+            output(
+                "The items saved (with the folders created for them) and their new versions; the IDE shows them",
+                json!({ "items": list("The items saved", object("An item saved", json!({ "id": text("Its id"), "version": text("Its new version") }), &["id"])) }),
+                &["items"],
+                json!([{ "items": [{ "id": "f9", "version": "" }, { "id": "d3", "version": "7a8b…" }] }]),
+            ),
+        ),
+        "workbench_remove" => (
+            Wrap::Object,
+            output(
+                "The items removed (a folder with what it held)",
+                json!({ "removed": texts("Their ids") }),
+                &["removed"],
+                json!([{ "removed": ["d3"] }]),
+            ),
+        ),
+        "model_get" => {
+            return same(
+                "admin_schema_get",
+                "The lambdaORM.yaml of the schema as it is written, and its version",
+            );
+        }
+        "model_patch" => {
+            return same(
+                "admin_schema_patch",
+                "The change applied to the lambdaORM.yaml; the schema reloaded",
+            );
+        }
+        "model_references" => {
+            return same(
+                "admin_references",
+                "Where the element is referred to in the lambdaORM.yaml",
+            );
+        }
+        "model_validate" => {
+            return same(
+                "admin_validate",
+                "The problems of the lambdaORM.yaml (none: it is valid)",
+            );
+        }
+        "model_history" => (
+            Wrap::Object,
+            output(
+                "The changes of the schema, the newest first",
+                json!({
+                    "items": list("The changes", object("A change", json!({
+                        "id": text("Its id (a ULID: by time); the cursor of the next page"),
+                        "time": text("When (ISO 8601)"),
+                        "schema": text("The schema"),
+                        "actor": object("Who: its credential, and what its context says of it", json!({ "credential": text("The credential") }), &[]),
+                        "kind": text("schema.patch, schema.write, schema.file, env.set, …"),
+                        "target": text("What changed: domain/entities/Orders"),
+                        "op": text("set, add, remove, rename"),
+                        "before": any("What it was"),
+                        "after": any("What it is"),
+                        "diff": any("The difference"),
+                        "result": text("ok"),
+                        "version": any("The versions")
+                    }), &["id", "time", "kind"])),
+                    "nextCursor": text("The cursor of the next page (none: no more)")
+                }),
+                &["items"],
+                json!([{ "items": [{ "id": "01KCQ…", "time": "2026-12-17T10:00:00Z", "schema": "ilusor", "actor": { "credential": "claude" }, "kind": "schema.patch", "target": "domain/entities/Orders/properties", "op": "add", "after": { "name": "notes", "type": "string" }, "result": "ok" }] }]),
+            ),
+        ),
+        "model_review" => (
+            Wrap::Object,
+            output(
+                "The findings of the domain, the worse first",
+                json!({
+                    "summary": object("How many of each severity", json!({ "error": integer("Errors"), "warning": integer("Warnings"), "info": integer("Infos") }), &["error", "warning", "info"]),
+                    "findings": list("The findings", object("A finding", json!({
+                        "severity": { "type": "string", "enum": ["error", "warning", "info"], "description": "error: it is wrong; warning: likely wrong; info: worth a look" },
+                        "rule": text("What was checked: relationEntity, relationFrom, relationTo, unknownEnum, primaryKey, emptyEnum, entityDescription, propertyDescription, stringLength, inverseRelation, unusedEnum"),
+                        "at": texts("Where, as a path of names (model_patch, model_references)"),
+                        "message": text("What was found")
+                    }), &["severity", "rule", "at", "message"]))
+                }),
+                &["summary", "findings"],
+                json!([{ "summary": { "error": 1, "warning": 0, "info": 1 }, "findings": [
+                    { "severity": "error", "rule": "relationTo", "at": ["domain", "entities", "Orders", "relations", "customer"], "message": "Orders.customer: to code is not a property of Customers" },
+                    { "severity": "info", "rule": "entityDescription", "at": ["domain", "entities", "Lines"], "message": "Lines has no description" }
+                ] }]),
+            ),
+        ),
+        "project_list" => (
+            Wrap::Object,
+            output(
+                "The projects of the application",
+                json!({ "projects": list("The projects", object("A project", json!({ "name": text("Its name"), "file": text("Its file in the workspace"), "inline": boolean("It is written in the lambdaORM.yaml") }), &["name", "inline"])) }),
+                &["projects"],
+                json!([{ "projects": [{ "name": "base", "file": "projects/base.yaml", "inline": false }] }]),
+            ),
+        ),
+        "project_get" => (
+            Wrap::Object,
+            output(
+                "The file of a project as it is written",
+                json!({ "name": text("The project"), "file": text("Its file"), "text": text("Its YAML"), "version": text("Its version") }),
+                &["name", "file", "text", "version"],
+                json!([{ "name": "base", "file": "projects/base.yaml", "text": "name: base\ncontent:\n  - name: fullname\n    type: dialectFunction\n", "version": "5b6c…" }]),
+            ),
+        ),
+        "project_create" => (
+            Wrap::Object,
+            output(
+                "The project created",
+                json!({ "name": text("Its name"), "file": text("Its file"), "version": text("Its version") }),
+                &["name", "file", "version"],
+                json!([{ "name": "crm", "file": "projects/crm.yaml", "version": "0a1b…" }]),
+            ),
+        ),
+        "project_element_save" | "project_element_rename" | "project_element_remove" => (
+            Wrap::Object,
+            output(
+                "The project changed",
+                json!({
+                    "project": text("The project"),
+                    "file": text("Its file"),
+                    "version": text("Its new version"),
+                    "element": text("The element (rename, remove)"),
+                    "called": text("rename: the new name in the calls of its tests"),
+                    "tests": list("The results of the tests of a function saved or renamed", object("A result", json!({}), &[]))
+                }),
+                &["project", "file", "version"],
+                json!([{ "project": "crm", "file": "projects/crm.yaml", "version": "2c3d…" }]),
+            ),
+        ),
+        "project_function_test" => (
+            Wrap::Key("results"),
+            output(
+                "The results of the tests, by function and dialect (the text content has the list alone)",
+                json!({ "results": list("The results", object("The tests of a function in a dialect", json!({
+                    "function": text("The function (project.name)"),
+                    "dialect": text("The dialect (3xpr for an expression function)"),
+                    "passed": boolean("Every test passed"),
+                    "date": text("When (ISO 8601)"),
+                    "error": text("Why it failed"),
+                    "tests": list("Each test", object("A test", json!({ "name": text("Its name"), "passed": boolean("It passed"), "result": any("What it gave"), "error": text("Why it failed") }), &["name", "passed"]))
+                }), &["function", "dialect", "passed", "tests"])) }),
+                &["results"],
+                json!([{ "results": [{ "function": "base.distance", "dialect": "3xpr", "passed": true, "date": "2026-12-17T10:00:00Z", "tests": [{ "name": "first", "passed": true, "result": 10044.94 }] }] }]),
+            ),
+        ),
+        "command_list" => {
+            return same(
+                "admin_commands",
+                "The commands on the databases of the schema, its stages and which the credential may run",
+            );
+        }
+        "command_preview" => {
+            return same(
+                "admin_command_preview",
+                "What the command would run, and the previewId to run it",
+            );
+        }
+        "command_run" => return same("admin_command_run", "The job of the command (follow it with job_get)"),
+        "job_list" => {
+            return same(
+                "admin_jobs",
+                "The jobs of the schema (the text content has the list alone)",
+            );
+        }
+        "job_get" => return same("admin_job", "A job of a command, with its result when it ended"),
+        _ => return None,
+    };
+    Some(Output { wrap, schema })
+}
+
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;

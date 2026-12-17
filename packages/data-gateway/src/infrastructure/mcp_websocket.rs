@@ -171,6 +171,8 @@ async fn connection(t: Arc<McpWebSocketTransport>, socket: WebSocket, ctx: Ctx, 
                 schema: &schema,
                 config: &t.gateway.config.mcp,
                 uptime: t.gateway.directory.uptime(),
+                admin: Some(&t.gateway.admin),
+                commands: Some(&t.gateway.commands),
             };
             let trace =
                 crate::domain::trace::TraceContext::under(crate::infrastructure::web::meta_traceparent(&message));

@@ -170,6 +170,8 @@ async fn handle(State(t): State<Arc<McpHttpTransport>>, request: axum::extract::
         schema: &schema,
         config: &t.gateway.config.mcp,
         uptime: t.gateway.directory.uptime(),
+        admin: Some(&t.gateway.admin),
+        commands: Some(&t.gateway.commands),
     };
     let messages = match message {
         Value::Array(list) => list,
@@ -327,6 +329,8 @@ async fn sse_message(t: &Arc<McpHttpTransport>, req: &Req) -> Response {
             schema: &schema,
             config: &gateway.config.mcp,
             uptime: gateway.directory.uptime(),
+            admin: Some(&gateway.admin),
+            commands: Some(&gateway.commands),
         };
         let messages = match message {
             Value::Array(list) => list,

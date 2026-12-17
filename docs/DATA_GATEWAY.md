@@ -751,6 +751,46 @@ pero no escribir, ni correr scripts, ni encolar, ni importar stages, por ningún
 `schemas[].transports` para no exponer un esquema por MCP, `mcp.tools.exclude`, los permisos del usuario de base de
 datos (la garantía de fondo) y las anotaciones MCP.
 
+### 5.3.1 Trabajar el esquema: workbench, modelo, proyectos, comandos (gateway en Rust ≥ 9.20.0)
+
+Lo que la IDE hace con una conexión, un agente lo hace desde el MCP del esquema (`docs/AI_MCP_TOOL_WORK.md`), con la
+clave en un header y sin sesión: las **tools de trabajo** (`packages/data-gateway/src/application/work_tools.rs`) corren
+el código de `management` (`AdminService`, `CommandService`), con sus permisos, versiones (412) y auditoría, sobre el
+esquema del endpoint. Aparecen según los permisos de la credencial en el esquema (los que mira `management`) y
+`mcp.tools`; las que escriben, además, solo con **`mcp.workWrites: true`** (falso por defecto, como `adminWrites`).
+
+| Tool | Argumentos | Endpoint de `management` | Permiso | Escribe |
+| --- | --- | --- | --- | --- |
+| `workbench_list` | `kind?`, `folder?` | `GET /admin/workbench` | `read` o `workbench.write` | — |
+| `workbench_get` | `id` o `path` (`CRM/Presales/Presales`), `kind?` | `GET /admin/workbench` | `read` o `workbench.write` | — |
+| `workbench_save` | `items` (`kind`, `name`, `folder` como ruta, `version?`, y lo de su tipo) | `PUT /admin/workbench` | `workbench.write` | sí |
+| `workbench_remove` | `ids` | `POST /admin/workbench/remove` | `workbench.write` | sí |
+| `model_get` | — | `GET …/schema` | `config.read` o `*.read` | — |
+| `model_patch` | `op`, `at`, `value?`, `to?`, `expected?` | `PATCH …/schema` | el de su sección | sí |
+| `model_references` | `at` | `POST …/references` | `config.read` o `*.read` | — |
+| `model_validate` | `text` | `POST /admin/validate` | `config.read` | — |
+| `model_history` | `since?`, `target?`, `kind?`, `limit?`, `cursor?` | `GET …/history` | `config.read` | — |
+| `model_review` | `entities?`, `severity?` | — (sobre el dominio) | `read`, `config.read` o `domain.read` | — |
+| `project_list`, `project_get` | — / `name` | `GET …/projects[/{name}]` | `config.read` o `application.read` | — |
+| `project_create` | `name`, `file?` | `POST …/projects` | `application.write` | sí |
+| `project_element_save` | `project`, `folders?`, `element`, `replace?`, `expected?` | `POST\|PUT …/project-elements` | `application.write` | sí |
+| `project_element_rename`, `project_element_remove` | `project`, `folders?`, `name`, `to` / —, `expected?` | `POST …/project-elements/rename`, `DELETE …/project-elements` | `application.write` | sí |
+| `project_function_test` | `functions?`, `stage?` | `POST …/function-tests` | `application.write` | sí |
+| `command_list` | — | `GET …/commands` | `ddl` o `config.read` | — |
+| `command_preview` | `command`, `stage?`, `source?`, `entities?`, `data?` | `POST …/commands/{c}/preview` | `ddl` o `config.read` | — |
+| `command_run` | `command`, `previewId?`, `allowDestructive?`, … | `POST …/commands/{c}` | el del comando | sí |
+| `job_list`, `job_get` | — / `id` | `GET …/jobs[/{id}]` | `ddl` o `config.read` | — |
+
+- `workbench_save` acepta la carpeta como ruta (`folder: "CRM/Presales"`, crea las que faltan) y, sin `id`, cambia el
+  ítem del mismo tipo y nombre en esa carpeta (si no hay, crea uno); `data` y `options` de una consulta van como objeto
+  o como texto JSON. Un script es una consulta con `mode: script`. La IDE lo ve al momento (`workspace.changed`).
+- `command_run` corre exactamente lo que mostró su vista previa (`previewId`) si el modelo no cambió, y lo que pierde
+  datos solo con `allowDestructive`: lo mismo que la IDE.
+- `model_review` es una lista de control determinística del dominio, cada hallazgo con su lugar (`at`, el camino de
+  `model_patch`) y su gravedad: relaciones a entidades o propiedades que no existen y enums que no existen (`error`),
+  entidades sin clave primaria y enums vacíos (`warning`), y sin descripción, textos sin `length`, relaciones sin
+  `target` y enums sin uso (`info`).
+
 ### 5.4 Resources
 
 | URI | Contenido |
@@ -758,6 +798,14 @@ datos (la garantía de fondo) y las anotaciones MCP.
 | `lambdaorm://schema/domain` | dominio completo del esquema (entidades, propiedades, relaciones, enums) en JSON |
 | `lambdaorm://entities/{entity}` | una entidad (template) |
 | `lambdaorm://guide/expressions` | guía corta del lenguaje de consultas (Markdown), para dar contexto al modelo |
+| `lambdaorm://guide/work`, `…/schema`, `…/scripts` | guías cortas para un agente (desde 9.20.0): cómo trabajar el esquema por MCP, el `lambdaORM.yaml` y `model_patch`, los scripts 3xpr |
+| `lambdaorm://docs/{sección}/{página}` | las páginas en inglés de la wiki (`queries`, `schema`, `usage`, `data-gateway`, `ide`; desde 9.20.0), embebidas en el binario: sin internet y de la versión del gateway que contesta |
+
+Las páginas de la wiki se copian con `packages/data-gateway/scripts/sync-docs.py <wiki>/docs` (a `assets/docs/` y a
+`src/application/docs_pages.rs`) antes de liberar. Como muchos clientes MCP no le muestran los resources al modelo,
+también hay dos tools de solo lectura para cualquier credencial: **`docs_search`** (`text`, `section?`, `limit?`: las
+páginas que mejor coinciden, con su URI y las líneas donde están las palabras; búsqueda por texto, sin RAG) y
+**`docs_read`** (`uri`: una página entera). `docs/AI_MCP_TOOL_WORK.md` §9.
 
 `subscribe` / `unsubscribe` son no-op (el esquema no cambia en caliente). Sin prompts en la primera versión.
 
@@ -1312,7 +1360,8 @@ Con `management` expuesto, el MCP de cada esquema suma `admin_schema_get` (el `l
 comentarios; las conexiones como `${VARIABLES}`), `admin_schema_validate` (un cambio revisado sin guardarlo) y
 `admin_stage_fetch` (las diferencias entre las bases y el modelo), solo para credenciales con `config.read`. Escribir
 (el esquema, `push`, `drop`, …) no se ofrece por MCP: un modelo lo haría sin la vista previa ni la confirmación de la
-UI. Un agente propone el cambio; una persona lo aplica.
+UI. Un agente propone el cambio; una persona lo aplica. Desde 9.20.0, con `mcp.workWrites: true`, el MCP del
+esquema sí escribe el workbench, el modelo, los proyectos y corre comandos con vista previa (§5.3.1).
 
 **El MCP de management (gateway en Rust ≥ 9.6).** En el puerto `management`, `POST {basePath}/admin/mcp` (Streamable
 HTTP sin estado, con la sesión de `POST /sessions` en `X-Data-Gateway-Session`, como el resto de `/admin`) es un servidor
