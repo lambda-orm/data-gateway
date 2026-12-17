@@ -1,6 +1,6 @@
 # Changelog
 
-### Unreleased
+### 1.27.0 (2026-12-17)
 
 - **Sessions: who connects and with which roles** (gateway ≥ 9.23.0): a column with the roles of each session; the
   connections with a credential (REST, WebSocket, MCP, AI agents) with their client, transport, key and what they

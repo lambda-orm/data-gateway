@@ -4,7 +4,7 @@ All notable changes to this project will be documented in this file.
 
 ## Versions
 
-### Unreleased
+### 9.23.0 (2026-12-17)
 
 - **Every connection among the sessions** (docs/DATA_GATEWAY_SESSIONS_PLAN.md §7.1): besides the logins of management,
   every client that connects with its credential to REST, WebSocket or MCP (an AI agent too) is listed in
