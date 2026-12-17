@@ -637,7 +637,7 @@ autorización y la ejecución de tools, en el schema worker (`McpServerProxy` en
 
 ### 5.1 Tools
 
-Nombres en `[a-z_]`. Las descripciones y los `inputSchema` (JSON Schema) se generan al arrancar el esquema e
+Nombres en `[a-z_]`. Las descripciones, los `inputSchema` y los `outputSchema` (JSON Schema, §5.2) se generan al arrancar el esquema e
 **incluyen su dominio** (entidades, propiedades, relaciones, enums), para que el modelo sepa qué consultar sin una
 llamada previa. Cada tool es una clase que implementa `Tool` (`definition`, `permission`, `execute(args)`), registrada
 en el `ToolCatalog`.
@@ -706,7 +706,23 @@ MCP, pero es una decisión explícita: el agente puede hacer lo mismo que una ap
 ### 5.2 Resultados y errores
 
 - Éxito: `{ content: [{ type: 'text', text: <JSON del resultado> }], isError: false }`, armado en el schema worker.
-  `structuredContent` con el mismo resultado se agrega solo si es chico (menos de 1 MB), para no duplicar el payload.
+  El texto es el resultado como lo da REST (los clientes lo leen).
+- **Esquema de salida.** Cada tool de los dos MCP (el de un esquema y el de administración) declara en `tools/list` su
+  `outputSchema` (JSON Schema, `packages/data-gateway/src/application/tool_outputs.rs`): qué responde, la descripción
+  de cada campo y `examples`, para que un agente sepa qué va a recibir antes de llamarla. El de una consulta con
+  nombre (`query_…`) sale de su modelo (sus campos, con los de sus include). Los esquemas son abiertos (nunca
+  `additionalProperties: false`) y piden solo lo que siempre está: λORM agrega campos y un cliente que valida no
+  debe fallar por eso.
+- Una tool con `outputSchema` responde **siempre** `structuredContent` con esa forma, sea cual sea su tamaño (MCP lo
+  exige). Un esquema de salida describe un objeto, así que un resultado que no lo es va bajo una clave propia:
+  `orm_execute` y las consultas con nombre `{ rows }` (una lista; recortada, `{ rows, truncated, … }` como abajo),
+  `{ row }` (lo que responde una escritura: la entidad insertada o las filas afectadas); `orm_execute_script`
+  `{ rows }` o `{ value }`; `orm_model` `{ fields }`, `orm_parameters` `{ parameters }`, `queries_list` `{ queries }`,
+  `schema_typings` `{ typings }`, `schema_views` `{ views }`; las que dan todos o uno por nombre (`schema_entities`,
+  `schema_enums`, `schema_sources`, `schema_mappings`, `schema_stages`) `{ entities }`… sin nombre y el elemento tal
+  cual con nombre; en administración, `admin_workspaces` `{ workspaces }` y `admin_jobs` `{ jobs }`. Un objeto va tal
+  cual. Una tool sin esquema de salida (ninguna hoy) seguiría con la regla anterior: `structuredContent` solo para un
+  objeto de menos de 1 MB.
 - **Límite de filas (`mcp.maxRows`, 500 por defecto).** Si `orm_execute` u `orm_execute_script` devuelven un array
   más largo, se recorta y se avisa al modelo. Una lectura de `orm_execute` va en streaming (8.2.0, PF9): se leen a lo
   sumo `maxRows + 1` filas y se corta ahí, sin leer el resto; `total` es entonces lo que se leyó y `atLeast: true` dice

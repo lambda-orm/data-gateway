@@ -9,6 +9,7 @@ use super::admin::AdminService;
 use super::commands::{COMMANDS, CommandService};
 use super::mcp::{PROTOCOL_VERSIONS, destructive, failure, read_only, rpc_failure, rpc_result, success};
 use super::tool_examples::{admin_examples, attach};
+use super::tool_outputs::admin_tool;
 use crate::domain::auth::Principal;
 use crate::domain::error::GatewayError;
 
@@ -423,7 +424,11 @@ impl AdminMcpServer<'_> {
                         annotations["title"] = Value::from(t.title);
                         let mut input = json!({ "type": "object", "properties": t.properties, "required": t.required });
                         attach(&mut input, admin_examples(t.name, &schema, entity.as_deref()));
-                        json!({ "name": t.name, "title": t.title, "description": t.description, "inputSchema": input, "annotations": annotations })
+                        let mut tool = json!({ "name": t.name, "title": t.title, "description": t.description, "inputSchema": input, "annotations": annotations });
+                        if let Some(output) = admin_tool(t.name) {
+                            tool["outputSchema"] = output.schema;
+                        }
+                        tool
                     })
                     .collect();
                 json!({ "tools": tools })
@@ -432,7 +437,7 @@ impl AdminMcpServer<'_> {
                 let name = params.get("name").and_then(Value::as_str).unwrap_or_default();
                 let args = params.get("arguments").cloned().unwrap_or_else(|| json!({}));
                 match self.call(who, name, &args).await {
-                    Ok(result) => success(result),
+                    Ok(result) => success(result, admin_tool(name).map(|o| o.wrap)),
                     Err(error) if error.status == 404 && error.message.starts_with("unknown tool") => {
                         return Some(rpc_failure(&id, -32602, &error.message));
                     }
@@ -470,6 +475,14 @@ mod tests {
         assert_eq!(unique.len(), names.len());
         for write in WRITES {
             assert!(names.contains(write), "{write}");
+        }
+    }
+
+    #[test]
+    fn every_tool_says_what_it_answers() {
+        for tool in tools() {
+            let output = admin_tool(tool.name).unwrap_or_else(|| panic!("{} has no output schema", tool.name));
+            crate::application::tool_outputs::tests::check(tool.name, &output);
         }
     }
 
