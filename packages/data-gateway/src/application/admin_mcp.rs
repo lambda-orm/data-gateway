@@ -8,6 +8,7 @@ use serde_json::{Value, json};
 use super::admin::AdminService;
 use super::commands::{COMMANDS, CommandService};
 use super::mcp::{PROTOCOL_VERSIONS, destructive, failure, read_only, rpc_failure, rpc_result, success};
+use super::tool_examples::{admin_examples, attach};
 use crate::domain::auth::Principal;
 use crate::domain::error::GatewayError;
 
@@ -366,6 +367,27 @@ impl AdminMcpServer<'_> {
         })
     }
 
+    /// The schema the examples of the tools name (the first one the credential reads, "" for none) and an entity of it
+    fn example_target(&self, who: &Principal) -> (String, Option<String>) {
+        let schema = self
+            .admin
+            .workspaces(who)
+            .ok()
+            .and_then(|all| all.as_array()?.first()?.get("path")?.as_str().map(str::to_owned))
+            .unwrap_or_default();
+        let entity = self.admin.read_schema(who, &schema).ok().and_then(|(text, _)| {
+            let model: serde_yaml_ng::Value = serde_yaml_ng::from_str(&text).ok()?;
+            let entities = model.get("domain")?.get("entities")?.as_sequence()?;
+            entities
+                .iter()
+                .find(|e| e.get("abstract").and_then(serde_yaml_ng::Value::as_bool) != Some(true))?
+                .get("name")?
+                .as_str()
+                .map(str::to_owned)
+        });
+        (schema, entity)
+    }
+
     /// One JSON-RPC message: its answer, or none for a notification
     pub async fn handle(&self, who: &Principal, message: &Value) -> Option<Value> {
         let method = message.get("method").and_then(Value::as_str)?;
@@ -391,17 +413,17 @@ impl AdminMcpServer<'_> {
             }
             "ping" | "logging/setLevel" => json!({}),
             "tools/list" => {
+                // what the examples name: the first schema this credential sees, and the first entity of its domain
+                let (schema, entity) = self.example_target(who);
                 let tools: Vec<Value> = tools()
                     .into_iter()
                     .filter(|t| self.writes || !WRITES.contains(&t.name))
                     .map(|t| {
                         let mut annotations = t.annotations;
                         annotations["title"] = Value::from(t.title);
-                        json!({
-                            "name": t.name, "title": t.title, "description": t.description,
-                            "inputSchema": { "type": "object", "properties": t.properties, "required": t.required },
-                            "annotations": annotations
-                        })
+                        let mut input = json!({ "type": "object", "properties": t.properties, "required": t.required });
+                        attach(&mut input, admin_examples(t.name, &schema, entity.as_deref()));
+                        json!({ "name": t.name, "title": t.title, "description": t.description, "inputSchema": input, "annotations": annotations })
                     })
                     .collect();
                 json!({ "tools": tools })
@@ -448,6 +470,28 @@ mod tests {
         assert_eq!(unique.len(), names.len());
         for write in WRITES {
             assert!(names.contains(write), "{write}");
+        }
+    }
+
+    #[test]
+    fn every_tool_has_examples_that_fit_its_schema() {
+        for tool in tools() {
+            let examples = admin_examples(tool.name, "northwind", Some("Orders"));
+            assert!(!examples.is_empty(), "{} has no examples", tool.name);
+            for e in examples {
+                let given = e.request.as_object().unwrap();
+                for key in given.keys() {
+                    assert!(
+                        tool.properties.get(key).is_some(),
+                        "{} / {}: {key} isn't a property",
+                        tool.name,
+                        e.name
+                    );
+                }
+                for key in tool.required {
+                    assert!(given.contains_key(*key), "{} / {}: lacks {key}", tool.name, e.name);
+                }
+            }
         }
     }
 }

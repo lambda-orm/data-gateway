@@ -15,5 +15,6 @@ pub mod rpc;
 pub mod schemas;
 pub mod sessions;
 pub mod subscriptions;
+pub mod tool_examples;
 pub mod transactions;
 pub mod yaml_merge;

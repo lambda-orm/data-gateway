@@ -2,6 +2,9 @@
 
 ### Unreleased
 
+- **The examples of a tool in a combo** (Request): each with its name, its description under it, and its request in the
+  editor (YAML or JSON) when picked. From `x-examples` of its input schema (data-gateway ≥ 9.18), else its `examples`,
+  else one made from its schema.
 - **Execute a tool** (AI › MCP › Tools): its page has three tabs, Definition, Request and Response, and **Execute** at
   the top right. Request: the arguments in YAML or JSON (Monaco, the request rewritten when the format changes),
   **Example** (the `examples` of its input schema, one after the other; without them, its required properties),
