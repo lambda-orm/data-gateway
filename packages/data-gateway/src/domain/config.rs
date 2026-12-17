@@ -334,6 +334,9 @@ pub struct McpConfig {
     /// the tools of the MCP of management that write (the schema, the variables, the workspaces, the commands): off
     /// by default, an agent proposes a change and a person applies it (`mcp.adminWrites`)
     pub admin_writes: bool,
+    /// the tools of work of the MCP of a schema that write (its workbench, its model, its projects, the commands on
+    /// its databases; docs/AI_MCP_TOOL_WORK.md): off by default (`mcp.workWrites`)
+    pub work_writes: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -743,6 +746,10 @@ pub fn read_config(text: &str, env: &dyn Fn(&str) -> Option<String>) -> Result<R
             .unwrap_or(true),
         admin_writes: mcp
             .and_then(|m| m.get("adminWrites"))
+            .and_then(Value::as_bool)
+            .unwrap_or(false),
+        work_writes: mcp
+            .and_then(|m| m.get("workWrites"))
             .and_then(Value::as_bool)
             .unwrap_or(false),
     };

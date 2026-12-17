@@ -4,6 +4,26 @@ All notable changes to this project will be documented in this file.
 
 ## Versions
 
+### 9.20.0 (unreleased)
+
+- **The tools of work in the MCP of a schema** (docs/AI_MCP_TOOL_WORK.md): what the IDE does with a connection, for an
+  agent with only the schema's MCP (its key in a header, no session): its workbench (`workbench_list`, `workbench_get`,
+  `workbench_save`, `workbench_remove`: folders, queries, scripts, diagrams, panels), its model (`model_get`,
+  `model_patch`, `model_references`, `model_validate`, `model_history`), its projects (`project_list`, `project_get`,
+  `project_create`, `project_element_save`, `project_element_rename`, `project_element_remove`,
+  `project_function_test`) and the commands on its databases (`command_list`, `command_preview`, `command_run` with the
+  preview's `previewId`, `job_list`, `job_get`). They run the code of management: the same permissions, versions (412)
+  and audit. Each with examples and its `outputSchema`. The ones that write only with **`mcp.workWrites: true`** (off by
+  default).
+- **The documentation for an agent, in the MCP of a schema**: short guides (`lambdaorm://guide/work`, `…/schema`,
+  `…/scripts`, next to `…/expressions`) and the English pages of the wiki (`lambdaorm://docs/<section>/<page>`:
+  queries, schema, usage, gateway, IDE), embedded in the binary (offline, of the version that answers;
+  `scripts/sync-docs.py` copies them). As resources and as two read-only tools for every credential: `docs_search`
+  (the best pages for a text, with the lines where it is) and `docs_read` (a whole page).
+- **`model_review`**: a deterministic checklist of the domain, each finding with its place (`at`) and severity —
+  relations to entities or properties that don't exist, unknown enums (error); no primary key, empty enums (warning);
+  no description, texts without a length, relations without a target, unused enums (info).
+
 ### 9.19.1 (2026-12-17)
 
 - **The output schemas of the MCP tools are flat**: every definition written in place (no `$ref` / `$defs`) and no
