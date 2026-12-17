@@ -1,5 +1,20 @@
 # Changelog
 
+### Unreleased
+
+- **The examples of a tool in a combo** (Request): each with its name, its description under it, and its request in the
+  editor (YAML or JSON) when picked. From `x-examples` of its input schema (data-gateway ≥ 9.18), else its `examples`,
+  else one made from its schema.
+- **Execute a tool** (AI › MCP › Tools): its page has three tabs, Definition, Request and Response, and **Execute** at
+  the top right. Request: the arguments in YAML or JSON (Monaco, the request rewritten when the format changes),
+  **Example** (the `examples` of its input schema, one after the other; without them, its required properties),
+  **Clear** and **Execute**; the request is validated against the input schema first (Ajv, MIT) and each problem is
+  shown with its path, nothing is sent while it doesn't fit. Response: what the tool answered (its `structuredContent`,
+  else its text parsed when it is JSON) as YAML or JSON, with its time and whether it failed.
+- The description of a tool follows the theme (every textarea of the IDE does).
+- **Administration › Tools removed**: the tools are in AI › MCP. Its testers are opened from Endpoints (**Try it** in
+  WebSocket and MCP HTTP); the REST API is the Definition of HTTP.
+
 ### 1.22.0 (2026-12-17)
 
 - **AI › MCP › Tools** in the administration of a connection: the tools of its MCPs — that of the administration (the

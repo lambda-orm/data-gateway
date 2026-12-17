@@ -280,3 +280,17 @@ div.dg-error { border: 1px solid var(--bad); border-radius: 6px; padding: 6px 10
 .dg-form-grid textarea { resize: vertical; font: inherit; }
 .dg-definition { margin-top: 8px; }
 .dg-asyncapi { background: #fff; color: #1d1f23; border-radius: 8px; overflow: auto; }
+.dg-app textarea { font: inherit; color: inherit; background: var(--panel); border: 1px solid var(--border); border-radius: 6px; padding: 5px 12px; }
+.dg-tool-tabs { display: flex; gap: 2px; border-bottom: 1px solid var(--border); margin: 8px 0 10px; }
+.dg-tool-tabs button { border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: none; padding: 6px 14px; }
+.dg-tool-tabs button.dg-active { border-bottom-color: var(--accent); color: var(--accent); font-weight: 600; }
+.dg-tool-bar { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; flex-wrap: wrap; }
+.dg-tool-bar button { display: inline-flex; align-items: center; gap: 6px; }
+.dg-card-head .dg-primary { display: inline-flex; align-items: center; gap: 6px; }
+.dg-problems { margin: 6px 0 0; padding-left: 18px; }
+.dg-problems code { margin-right: 6px; }
+details.dg-card { margin-top: 10px; }
+details.dg-card summary { cursor: pointer; font-weight: 600; }
+.dg-example-pick { display: inline-flex; align-items: center; gap: 6px; }
+.dg-example-pick select { min-width: 220px; max-width: 360px; }
+.dg-example-about { margin: 0 0 8px; }

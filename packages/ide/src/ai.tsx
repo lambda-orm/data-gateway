@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react'
-import { CodeEditor, toYaml } from '@lambdaorm/ui'
-import { LayoutGrid, Rows3 } from 'lucide-react'
+import { CodeEditor, fromYaml, toJson, toYaml } from '@lambdaorm/ui'
+import { Eraser, LayoutGrid, Lightbulb, Play, Rows3 } from 'lucide-react'
 import { ManagementClient } from './management'
 import { getJson, SchemaState, usePrefs } from './shared'
 import { aiTextsOf, AiTexts } from './aiTexts'
@@ -36,6 +36,9 @@ interface JsonSchema {
 	items?: JsonSchema
 	enum?: unknown[]
 	default?: unknown
+	examples?: unknown[]
+	/** the examples with their names (data-gateway): what a person picks from */
+	'x-examples'?: { name?: string, description?: string, request?: unknown }[]
 	[k: string]: unknown
 }
 
@@ -137,6 +140,91 @@ const useTools = (connection: AiConnection, source: ToolSource, refresh: number)
 	}, [connection.client, source, url, refresh, transports])
 	return state
 }
+
+/** tools/call: the answer of the tool (its content, structuredContent and isError), as MCP gives it */
+interface ToolResult { content?: { type: string, text?: string, [k: string]: unknown }[], structuredContent?: unknown, isError?: boolean, [k: string]: unknown }
+
+const callAdmin = async (client: ManagementClient, name: string, args: unknown): Promise<ToolResult> => {
+	const response = await client.fetch(`${client.base}/admin/mcp`, {
+		method: 'POST',
+		headers: { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream' },
+		body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } })
+	})
+	if (!response.ok) throw new Error(await failedOf(response))
+	const answer = await response.json()
+	if (answer?.error) throw new Error(answer.error.message ?? JSON.stringify(answer.error))
+	return answer?.result ?? {}
+}
+
+const callSchema = async (url: string, headers: Record<string, string>, name: string, args: Record<string, unknown>): Promise<ToolResult> => {
+	const [{ Client }, { StreamableHTTPClientTransport }] = await Promise.all([
+		import('@modelcontextprotocol/sdk/client/index.js'),
+		import('@modelcontextprotocol/sdk/client/streamableHttp.js')
+	])
+	const c = new Client({ name: 'data-gateway-ide', version: __APP_VERSION__ })
+	try {
+		await c.connect(new StreamableHTTPClientTransport(new URL(url), { requestInit: { headers } }))
+		return await c.callTool({ name, arguments: args }) as ToolResult
+	} finally {
+		await c.close().catch(() => undefined)
+	}
+}
+
+/** What a result says, to show: structuredContent, else each text content (JSON parsed when it is JSON) */
+const valueOfResult = (result: ToolResult): unknown => {
+	if (result.structuredContent !== undefined) return result.structuredContent
+	const parts = (result.content ?? []).map(c => {
+		if (c.type !== 'text' || typeof c.text !== 'string') return c
+		try { return JSON.parse(c.text) } catch { return c.text }
+	})
+	return parts.length === 1 ? parts[0] : parts
+}
+
+// the validators of the input schemas, compiled once each (Ajv, loaded only when a tool is executed)
+const validators = new WeakMap<object, (data: unknown) => { message: string, path: string }[]>()
+const validatorOf = async (schema: JsonSchema): Promise<(data: unknown) => { message: string, path: string }[]> => {
+	const known = validators.get(schema)
+	if (known) return known
+	const { default: Ajv } = await import('ajv')
+	const ajv = new Ajv({ allErrors: true, strict: false, validateFormats: false })
+	const validate = ajv.compile(schema)
+	const check = (data: unknown) => validate(data)
+		? []
+		: (validate.errors ?? []).map(e => ({
+			path: e.instancePath || '/',
+			message: e.keyword === 'additionalProperties'
+				? `${e.message}: ${(e.params as { additionalProperty?: string }).additionalProperty}`
+				: e.keyword === 'enum'
+					? `${e.message}: ${((e.params as { allowedValues?: unknown[] }).allowedValues ?? []).map(v => JSON.stringify(v)).join(', ')}`
+					: e.message ?? e.keyword
+		}))
+	validators.set(schema, check)
+	return check
+}
+
+/** A request built from a schema when it has no examples: its required properties, each with its default, its first value or an empty one of its type */
+const skeletonOf = (schema?: JsonSchema): unknown => {
+	if (!schema) return {}
+	if (schema.default !== undefined) return schema.default
+	if (schema.enum?.length) return schema.enum[0]
+	const type = Array.isArray(schema.type) ? schema.type[0] : schema.type
+	switch (type) {
+	case 'object': {
+		const out: Record<string, unknown> = {}
+		for (const key of schema.required ?? []) out[key] = skeletonOf(schema.properties?.[key])
+		return out
+	}
+	case 'array': return []
+	case 'string': return ''
+	case 'number': case 'integer': return 0
+	case 'boolean': return false
+	default: return schema.properties ? skeletonOf({ ...schema, type: 'object' }) : null
+	}
+}
+
+type Format = 'yaml' | 'json'
+const textOf = (value: unknown, format: Format) => format === 'yaml' ? toYaml(value) : toJson(value)
+const parseOf = (text: string, format: Format): unknown => text.trim() === '' ? {} : format === 'yaml' ? fromYaml(text) : JSON.parse(text)
 
 // ─── shared pieces ──────────────────────────────────────────────────────────
 
@@ -295,14 +383,32 @@ const SchemaForm: React.FC<{ schema?: JsonSchema, empty: string }> = ({ schema, 
 	)
 }
 
-/** The definition of a tool: its name, description, input and output schemas, as YAML or as a form */
+/** A tool: its definition (as a form or YAML), a request to execute it (validated against its input schema) and its response */
 export const McpToolPage: React.FC<{ connection: AiConnection, source: ToolSource, name: string, theme: 'light' | 'dark' }> = ({ connection, source, name, theme }) => {
 	const a = useAi()
 	const [refresh, setRefresh] = useState(0)
 	const { tools, error } = useTools(connection, source, refresh)
+	const [tab, setTab] = useState<'definition' | 'request' | 'response'>('definition')
 	const [view, setView] = useKept<'yaml' | 'form'>('data-gateway-ide.ai.tool.view', 'form')
+	const [format, setFormat] = useKept<Format>('data-gateway-ide.ai.tool.format', 'yaml')
+	const [responseFormat, setResponseFormat] = useKept<Format>('data-gateway-ide.ai.tool.responseFormat', 'yaml')
+	const [request, setRequest] = useState('')
+	const [example, setExample] = useState<number>()
+	const [problems, setProblems] = useState<{ message: string, path: string }[]>()
+	const [running, setRunning] = useState(false)
+	const [response, setResponse] = useState<{ value?: unknown, isError?: boolean, error?: string, ms: number }>()
 	const tool = tools?.find(x => x.name === name)
 	const schema = schemaOfSource(source)
+	const transports = useTransports(connection.management)
+	const endpoints = endpointsOf(connection.management, transports, connection.fixed)
+	// its examples: with their names (x-examples), else the requests of JSON Schema (examples), else one made from its schema
+	const examples = useMemo((): { name: string, description?: string, request: unknown }[] => {
+		const named = Array.isArray(tool?.inputSchema?.['x-examples']) ? tool.inputSchema['x-examples'] : []
+		if (named.length) return named.map((e, i) => ({ name: e.name || fill(a.exampleOf, { n: i + 1, of: named.length }), description: e.description, request: e.request ?? {} }))
+		const plain = Array.isArray(tool?.inputSchema?.examples) ? tool.inputSchema.examples : []
+		if (plain.length) return plain.map((request, i) => ({ name: fill(a.exampleOf, { n: i + 1, of: plain.length }), request }))
+		return tool ? [{ name: a.fromSchema, description: a.fromSchemaAbout, request: skeletonOf({ type: 'object', ...tool.inputSchema }) }] : []
+	}, [tool, a])
 	const definition = tool && {
 		name: tool.name,
 		...(tool.title ? { title: tool.title } : {}),
@@ -311,39 +417,146 @@ export const McpToolPage: React.FC<{ connection: AiConnection, source: ToolSourc
 		outputSchema: tool.outputSchema ?? null,
 		...(tool.annotations ? { annotations: tool.annotations } : {})
 	}
+	// the request in the other format: what it says, written again (as it is when it doesn't parse)
+	const changeFormat = (next: Format) => {
+		if (next === format) return
+		try { if (request.trim()) setRequest(textOf(parseOf(request, format), next)) } catch { /* kept as it is */ }
+		setFormat(next)
+	}
+	const pickExample = (index: number) => {
+		const chosen = examples[index]
+		if (!chosen) return
+		setExample(index)
+		setRequest(textOf(chosen.request, format))
+		setProblems(undefined)
+	}
+	const clear = () => { setRequest(''); setExample(undefined); setProblems(undefined) }
+	// validated against its input schema first: nothing is sent while it doesn't fit
+	const execute = async () => {
+		if (!tool || running) return
+		setTab('request')
+		let args: unknown
+		try {
+			args = parseOf(request, format)
+		} catch (e: any) {
+			setProblems([{ path: '/', message: `${a.invalidRequest} (${format.toUpperCase()}): ${e?.message ?? String(e)}` }])
+			return
+		}
+		const found = await validatorOf({ type: 'object', ...tool.inputSchema }).then(check => check(args), (e: any) => [{ path: '/', message: `${a.invalidSchema}: ${e?.message ?? String(e)}` }])
+		setProblems(found)
+		if (found.length) return
+		setRunning(true)
+		const started = performance.now()
+		try {
+			const result = schema === undefined
+				? await callAdmin(connection.client, tool.name, args)
+				: await callSchema(`${endpoints.mcp}${schema ? `/${schema}` : ''}/mcp`, connection.headers(), tool.name, args as Record<string, unknown>)
+			setResponse({ value: valueOfResult(result), isError: !!result.isError, ms: performance.now() - started })
+		} catch (e: any) {
+			setResponse({ error: e?.message === 'Failed to fetch' ? a.notAvailable : (e?.message ?? String(e)), ms: performance.now() - started })
+		} finally {
+			setRunning(false)
+			setTab('response')
+		}
+	}
 	return (
 		<div className="dg-pane">
 			<div className="dg-card-head">
 				<h2><code>{name}</code></h2>
 				<span className="dg-muted">{schema === undefined ? a.adminMcp : fill(a.schemaMcp, { name: schema || '/' })}</span>
 				<span className="dg-spacer" />
-				<Toggle label={a.tools} value={view} onChange={setView} options={[{ value: 'form', label: a.form }, { value: 'yaml', label: a.yaml }]} />
 				<button type="button" onClick={() => setRefresh(n => n + 1)}>{a.reload}</button>
+				<button type="button" className="dg-primary" disabled={!tool || running} onClick={() => tab === 'request' ? execute() : setTab('request')}>
+					<Play size={14} aria-hidden="true" /> {running ? a.executing : a.execute}
+				</button>
 			</div>
 			{error && <div className="dg-error" role="alert">{error === 'unreachable' ? a.notAvailable : error}</div>}
 			{!tools && !error && <p className="dg-muted">{a.loading}</p>}
 			{tools && !tool && <p className="dg-muted">{fill(a.notFound, { name })}</p>}
-			{definition && view === 'yaml' && (
-				<CodeEditor ariaLabel={name} language="yaml" theme={theme} value={toYaml(definition)} onChange={() => undefined} readOnly height={560} />
-			)}
-			{tool && view === 'form' && (
+			{tool && (
 				<>
-					<section className="dg-card">
-						<div className="dg-form-grid">
-							<label>{a.name}<input readOnly value={tool.name} /></label>
-							{(tool.title ?? tool.annotations?.title) && <label>{a.title}<input readOnly value={tool.title ?? tool.annotations?.title ?? ''} /></label>}
-							<label className="dg-wide">{a.description}<textarea readOnly rows={Math.min(8, Math.max(2, (tool.description ?? '').split('\n').length + 1))} value={tool.description ?? ''} /></label>
-						</div>
-						<div className="dg-chips"><Flags tool={tool} /></div>
-					</section>
-					<section className="dg-card">
-						<h3>{a.inputSchema}</h3>
-						<SchemaForm schema={tool.inputSchema} empty={a.noParameters} />
-					</section>
-					<section className="dg-card">
-						<h3>{a.outputSchema}</h3>
-						<SchemaForm schema={tool.outputSchema} empty={a.noOutputSchema} />
-					</section>
+					<div className="dg-tool-tabs" role="tablist" aria-label={name}>
+						{(['definition', 'request', 'response'] as const).map(t => (
+							<button key={t} type="button" role="tab" aria-selected={tab === t} className={tab === t ? 'dg-active' : ''} onClick={() => setTab(t)}>
+								{a[t]}{t === 'response' && response ? (response.error || response.isError ? ' ●' : '') : ''}
+							</button>
+						))}
+					</div>
+					{tab === 'definition' && (
+						<>
+							<div className="dg-tool-bar">
+								<span className="dg-spacer" />
+								<Toggle label={a.definition} value={view} onChange={setView} options={[{ value: 'form', label: a.form }, { value: 'yaml', label: a.yaml }]} />
+							</div>
+							{view === 'yaml' && definition && (
+								<CodeEditor ariaLabel={name} language="yaml" theme={theme} value={toYaml(definition)} onChange={() => undefined} readOnly height={560} />
+							)}
+							{view === 'form' && (
+								<>
+									<section className="dg-card">
+										<div className="dg-form-grid">
+											<label>{a.name}<input readOnly value={tool.name} /></label>
+											{(tool.title ?? tool.annotations?.title) && <label>{a.title}<input readOnly value={tool.title ?? tool.annotations?.title ?? ''} /></label>}
+											<label className="dg-wide">{a.description}<textarea readOnly rows={Math.min(8, Math.max(2, (tool.description ?? '').split('\n').length + 1))} value={tool.description ?? ''} /></label>
+										</div>
+										<div className="dg-chips"><Flags tool={tool} /></div>
+									</section>
+									<section className="dg-card">
+										<h3>{a.inputSchema}</h3>
+										<SchemaForm schema={tool.inputSchema} empty={a.noParameters} />
+									</section>
+									<section className="dg-card">
+										<h3>{a.outputSchema}</h3>
+										<SchemaForm schema={tool.outputSchema} empty={a.noOutputSchema} />
+									</section>
+								</>
+							)}
+						</>
+					)}
+					{tab === 'request' && (
+						<>
+							<div className="dg-tool-bar">
+								<Toggle label={a.request} value={format} onChange={changeFormat} options={[{ value: 'yaml', label: 'YAML' }, { value: 'json', label: 'JSON' }]} />
+								<span className="dg-spacer" />
+								<label className="dg-example-pick">
+									<Lightbulb size={14} aria-hidden="true" />
+									<span>{a.example}</span>
+									<select aria-label={a.example} value={example ?? ''} disabled={!examples.length} onChange={e => e.target.value !== '' && pickExample(Number(e.target.value))}>
+										<option value="">{fill(a.examplesCount, { n: examples.length })}</option>
+										{examples.map((x, i) => <option key={i} value={i}>{x.name}</option>)}
+									</select>
+								</label>
+								<button type="button" onClick={clear}><Eraser size={14} aria-hidden="true" /> {a.clear}</button>
+								<button type="button" className="dg-primary" disabled={running} onClick={execute}><Play size={14} aria-hidden="true" /> {running ? a.executing : a.execute}</button>
+							</div>
+							{example !== undefined && examples[example]?.description && <p className="dg-muted dg-example-about">{examples[example].description}</p>}
+							{problems && problems.length > 0 && (
+								<div className="dg-error" role="alert">
+									<strong>{a.requestInvalid}</strong>
+									<ul className="dg-problems">{problems.map((p, i) => <li key={i}><code>{p.path}</code> {p.message}</li>)}</ul>
+								</div>
+							)}
+							<CodeEditor ariaLabel={a.request} language={format} theme={theme} value={request} onChange={v => { setRequest(v); setProblems(undefined) }} height={300} />
+							<details className="dg-card">
+								<summary>{a.inputSchema}</summary>
+								<SchemaForm schema={tool.inputSchema} empty={a.noParameters} />
+							</details>
+						</>
+					)}
+					{tab === 'response' && (
+						<>
+							<div className="dg-tool-bar">
+								<Toggle label={a.response} value={responseFormat} onChange={setResponseFormat} options={[{ value: 'yaml', label: 'YAML' }, { value: 'json', label: 'JSON' }]} />
+								<span className="dg-spacer" />
+								{response && <span className={response.error || response.isError ? 'dg-chip dg-chip-warn' : 'dg-chip'}>{response.error || response.isError ? a.failed : a.ok} · {Math.round(response.ms)} ms</span>}
+							</div>
+							{!response && <p className="dg-muted">{a.noResponse}</p>}
+							{response?.error && <div className="dg-error" role="alert">{response.error}</div>}
+							{response && !response.error && (
+								<CodeEditor ariaLabel={a.response} language={responseFormat} theme={theme} value={textOf(response.value, responseFormat)} onChange={() => undefined} readOnly height={480} />
+							)}
+						</>
+					)}
 				</>
 			)}
 		</div>
@@ -525,7 +738,7 @@ const Definition: React.FC<{ connection: AiConnection, info: EndpointInfo }> = (
 }
 
 /** How to connect to one endpoint: its URL, path, protocol, credential, documentation, schemas and an example */
-export const EndpointPage: React.FC<{ connection: AiConnection, kind: EndpointKind, theme: 'light' | 'dark' }> = ({ connection, kind, theme }) => {
+export const EndpointPage: React.FC<{ connection: AiConnection, kind: EndpointKind, theme: 'light' | 'dark', /** opens its tester (WebSocket, MCP) */ onTry?: () => void }> = ({ connection, kind, theme, onTry }) => {
 	const a = useAi()
 	const transports = useTransports(connection.management)
 	const permissions = useSchemaPermissions(connection.client)
@@ -545,6 +758,7 @@ export const EndpointPage: React.FC<{ connection: AiConnection, kind: EndpointKi
 			<div className="dg-card-head">
 				<h2>{nameOf(a, kind)}</h2>
 				<span className="dg-spacer" />
+				{onTry && <button type="button" className="dg-primary" onClick={onTry}><Play size={14} aria-hidden="true" /> {a.tryIt}</button>}
 				{defined && <Toggle label={nameOf(a, kind)} value={view} onChange={setView} options={[
 					{ value: 'connection', label: a.connection },
 					{ value: 'definition', label: `${a.definition} (${info.kind === 'http' || info.kind === 'httpSse' ? 'OpenAPI' : 'AsyncAPI'})` }

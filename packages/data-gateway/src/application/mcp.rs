@@ -7,6 +7,7 @@ use serde_json::{Map, Value, json};
 use super::domain_text;
 use super::operations::Ctx;
 use super::schemas::ServedSchema;
+use super::tool_examples::{DomainHint, attach, query_examples, schema_examples};
 use crate::domain::config::McpConfig;
 use crate::domain::error::GatewayError;
 
@@ -401,7 +402,9 @@ impl McpServer<'_> {
     fn tools(&self, ctx: &Ctx) -> Result<Vec<Value>, GatewayError> {
         let scope = self.schema.scope(ctx)?;
         let has = |p: &str| scope.permissions.iter().any(|q| q == p);
-        let domain = describe_domain(&self.schema.domain(ctx).unwrap_or_default());
+        let model = self.schema.domain(ctx).unwrap_or_default();
+        let hint = DomainHint::of(&model);
+        let domain = describe_domain(&model);
         let free = self.schema.settings.free_queries;
         let mut tools: Vec<Value> = specs(has("write"), &domain)
             .into_iter()
@@ -410,11 +413,9 @@ impl McpServer<'_> {
             .map(|s| {
                 let mut annotations = s.annotations;
                 annotations["title"] = Value::from(s.title);
-                json!({
-                    "name": s.name, "title": s.title, "description": s.description,
-                    "inputSchema": { "type": "object", "properties": s.properties, "required": s.required, "additionalProperties": false },
-                    "annotations": annotations
-                })
+                let mut input = json!({ "type": "object", "properties": s.properties, "required": s.required, "additionalProperties": false });
+                attach(&mut input, schema_examples(s.name, hint.as_ref(), has("write")));
+                json!({ "name": s.name, "title": s.title, "description": s.description, "inputSchema": input, "annotations": annotations })
             })
             .collect();
         if let Ok(Value::Array(queries)) = self.schema.queries(ctx) {
@@ -443,9 +444,12 @@ impl McpServer<'_> {
                 let description = q["description"]
                     .as_str()
                     .map_or_else(|| format!("The query {name} of the projects"), str::to_owned);
+                let examples = query_examples(name, &properties);
+                let mut input = json!({ "type": "object", "properties": properties, "required": required, "additionalProperties": false });
+                attach(&mut input, examples);
                 tools.push(json!({
                     "name": tool, "title": name, "description": description,
-                    "inputSchema": { "type": "object", "properties": properties, "required": required, "additionalProperties": false },
+                    "inputSchema": input,
                     "annotations": if writes { destructive() } else { read_only() }
                 }));
             }
@@ -652,6 +656,32 @@ mod tests {
 
     #[test]
     fn every_operation_of_a_schema_is_a_tool() {
+        // every example of every tool fits its input schema: only its properties, its required ones
+        let hint = DomainHint {
+            entity: "Countries".into(),
+            key: "code".into(),
+            text: "name".into(),
+            relation: Some(("currency".into(), "Currencies".into())),
+            enumeration: Some("Status".into()),
+        };
+        for spec in specs(true, "") {
+            let examples = schema_examples(spec.name, Some(&hint), true);
+            assert!(!examples.is_empty(), "{} has no examples", spec.name);
+            for e in examples {
+                let given = e.request.as_object().unwrap();
+                for key in given.keys() {
+                    assert!(
+                        spec.properties.get(key).is_some(),
+                        "{} / {}: {key} isn't a property",
+                        spec.name,
+                        e.name
+                    );
+                }
+                for key in spec.required {
+                    assert!(given.contains_key(*key), "{} / {}: lacks {key}", spec.name, e.name);
+                }
+            }
+        }
         let names: Vec<&str> = specs(true, "").iter().map(|s| s.name).collect();
         for tool in [
             "orm_execute",
