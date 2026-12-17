@@ -6,7 +6,7 @@ workspaces of its schemas, and the tools to work with it.
 | Package | Published as | What it is |
 | --- | --- | --- |
 | [`packages/data-gateway`](packages/data-gateway/README.md) | image [`flaviorita/data-gateway`](https://hub.docker.com/r/flaviorita/data-gateway) (from 9.0.0) | The gateway on λORM in Rust: the configuration, ports and transports of `data-gateway-node`, without all its features yet ([docs/pending/DATA_GATEWAY.md](docs/pending/DATA_GATEWAY.md)) |
-| [`packages/data-gateway-node`](packages/data-gateway-node/README.md) | image [`flaviorita/data-gateway-node`](https://hub.docker.com/r/flaviorita/data-gateway-node) (up to 8.2.1, `flaviorita/data-gateway`) | The gateway on Node: the schemas of its workspace over REST, WebSocket, MCP (HTTP and WebSocket) and Kafka, and their administration on an optional `management` port (the API of the IDE) |
+| [`packages/data-gateway-node`](packages/data-gateway-node/README.md) | image [`flaviorita/data-gateway-node`](https://hub.docker.com/r/flaviorita/data-gateway-node) (up to 8.2.1, `flaviorita/data-gateway`; archived, last image 8.3.0) | The gateway on Node: the schemas of its workspace over REST, WebSocket, MCP (HTTP and WebSocket) and Kafka, and their administration on an optional `management` port (the API of the IDE) |
 | [`packages/ide`](packages/ide/README.md) | image [`flaviorita/data-gateway-ide`](https://hub.docker.com/r/flaviorita/data-gateway-ide) | The IDE: connects to several gateways (each with the URL of its `management` and its credential), like a database IDE; its backend is its proxy to them |
 | [`packages/ide-desktop`](packages/ide-desktop/README.md) | GitHub releases `ide-v<version>` | The IDE as a desktop app (Electron) for Linux, Windows and macOS |
 | [`packages/ui`](packages/ui/README.md) | npm [`@lambdaorm/ui`](https://www.npmjs.com/package/@lambdaorm/ui) | React components: the workspace, the query editor with λORM's suggestions, the diagrams |
@@ -22,7 +22,7 @@ workspaces of its schemas, and the tools to work with it.
 ([lambda-orm/lambdaorm-rust](https://github.com/lambda-orm/lambdaorm-rust)); its command line is
 [`dgw`](packages/cli/README.md). The TypeScript λORM ([lambda-orm/core](https://github.com/lambda-orm/core):
 `@lambdaorm/lib`, `@lambdaorm/cli`) is frozen and deprecated on npm since 2026-12-10; `@lambdaorm/base` (its types,
-used by `client-node` and `ui`) stays at its last version. `data-gateway-node` is archived. The design of the gateway: [`docs/DATA_GATEWAY.md`](docs/DATA_GATEWAY.md). The user documentation:
+used by `client-node` and `ui`) stays at its last version. `data-gateway-node` is archived: no more images, its last one is 8.3.0. The design of the gateway: [`docs/DATA_GATEWAY.md`](docs/DATA_GATEWAY.md). The user documentation:
 the [wiki](https://lambda-orm.github.io/wiki/data-gateway/).
 
 ## Development

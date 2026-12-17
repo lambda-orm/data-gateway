@@ -8,7 +8,7 @@ todo lo que se hacía con `lambdaorm` se hace con `dgw`, **contra una Data Gatew
 ni lee un workspace local: le pide a la gateway, y la gateway lo hace con su λORM, sus conexiones y sus permisos.
 
 **La gateway es la de Rust** (`packages/data-gateway`, sobre λORM en Rust). La de Node (`packages/data-gateway-node`)
-queda archivada (2026-12-10): no se le agrega nada, y las rutas de `DATA_GATEWAY.md` (su documento) son la referencia de
+queda archivada (2026-12-10): no se le agrega nada ni se publican más imágenes (la última es la 8.3.0), y las rutas de `DATA_GATEWAY.md` (su documento) son la referencia de
 lo que la de Rust tiene que responder.
 
 ## 1. El cambio de modelo

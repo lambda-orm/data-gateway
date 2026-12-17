@@ -6,6 +6,9 @@ All notable changes to this project will be documented in this file.
 
 ### 8.4.0 (2026-12-17)
 
+Not published as an image: the gateway on Node is archived, its last image is 8.3.0.
+
+
 - `GET /transports` tells `legacySse` on `mcpHttp` (the IDE shows its HTTP+SSE in Endpoints).
 
 ### 8.3.0 (2026-12-10)

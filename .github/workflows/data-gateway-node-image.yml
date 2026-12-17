@@ -5,14 +5,11 @@ name: Data gateway (Node) image
 # Docker Hub is skipped, so merges that don't bump it publish nothing; a prerelease (3.3.0-rc.1) doesn't move latest. Before pushing, the image passes the conformance suite (packages/conformance) on its five
 # transports. The image installs the latest @lambdaorm/cli from npm.
 # Secret: DOCKERHUB_TOKEN (a Docker Hub access token, Read & Write, of the user in IMAGE).
+#
+# The gateway on Node is archived (2026-12-10) and publishes no more versions: its last image is 8.3.0, kept for some
+# tests. The conformance suite has gone on with what only the gateway in Rust has (interactive transactions,
+# metadata.read), so a new version wouldn't pass it. Only by hand, from the Actions tab.
 on:
-  push:
-    branches: [main]
-    paths:
-      - packages/data-gateway-node/**
-      # the suite the image must pass: a fix of it publishes a version that it had stopped
-      - packages/conformance/**
-      - .github/workflows/data-gateway-node-image.yml
   workflow_dispatch:
     inputs:
       force:
