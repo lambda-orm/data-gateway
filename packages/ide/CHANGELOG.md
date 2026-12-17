@@ -1,5 +1,11 @@
 # Changelog
 
+### 1.28.0 (2026-12-17)
+
+- **AI › MCP › Resources**: what the MCP of a schema gives an agent to read (the domain, each entity as a template,
+  the guides and the pages of the documentation), as a grid or as cards, filtered like the tools; a click opens one with
+  its content (Markdown or JSON), a template asks for its parameters first.
+
 ### 1.27.0 (2026-12-17)
 
 - **Sessions: who connects and with which roles** (gateway ≥ 9.23.0): a column with the roles of each session; the
