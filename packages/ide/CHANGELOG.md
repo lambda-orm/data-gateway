@@ -1,6 +1,6 @@
 # Changelog
 
-### Unreleased
+### 1.26.0 (2026-12-17)
 
 - **The AI agents of the gateway** (gateway ≥ 9.22.0): their users and roles marked "Of the AI agents"; on the roles of a
   schema without the view `agents`, a card that adds it.
