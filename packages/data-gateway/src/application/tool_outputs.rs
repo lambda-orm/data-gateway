@@ -1279,6 +1279,20 @@ pub fn work_tool(name: &str) -> Option<Output> {
                 json!([{ "items": [{ "id": "01KCQ…", "time": "2026-12-17T10:00:00Z", "schema": "ilusor", "actor": { "credential": "claude" }, "kind": "schema.patch", "target": "domain/entities/Orders/properties", "op": "add", "after": { "name": "notes", "type": "string" }, "result": "ok" }] }]),
             ),
         ),
+        "model_agents_view" => (
+            Wrap::Object,
+            output(
+                "Whether the view was added; when it was, the change as model_patch gives it",
+                json!({
+                    "added": { "type": "boolean", "description": "false: the schema has a view agents already, kept as it is" },
+                    "message": text("Why nothing was added"),
+                    "version": text("The version of the lambdaORM.yaml after the change"),
+                    "removed": integer("Lines removed (0)")
+                }),
+                &["added"],
+                json!([{ "added": true, "version": "9f2c…", "references": [], "removed": 0, "issues": [] }, { "added": false, "message": "the schema has a view agents already: kept as it is" }]),
+            ),
+        ),
         "model_review" => (
             Wrap::Object,
             output(
@@ -1287,7 +1301,7 @@ pub fn work_tool(name: &str) -> Option<Output> {
                     "summary": object("How many of each severity", json!({ "error": integer("Errors"), "warning": integer("Warnings"), "info": integer("Infos") }), &["error", "warning", "info"]),
                     "findings": list("The findings", object("A finding", json!({
                         "severity": { "type": "string", "enum": ["error", "warning", "info"], "description": "error: it is wrong; warning: likely wrong; info: worth a look" },
-                        "rule": text("What was checked: relationEntity, relationFrom, relationTo, unknownEnum, primaryKey, emptyEnum, entityDescription, propertyDescription, stringLength, inverseRelation, unusedEnum"),
+                        "rule": text("What was checked: relationEntity, relationFrom, relationTo, unknownEnum, primaryKey, emptyEnum, entityDescription, propertyDescription, stringLength, inverseRelation, unusedEnum, piiUnmarked"),
                         "at": texts("Where, as a path of names (model_patch, model_references)"),
                         "message": text("What was found")
                     }), &["severity", "rule", "at", "message"]))

@@ -1,5 +1,10 @@
 # Changelog
 
+### Unreleased
+
+- **The AI agents of the gateway** (gateway ≥ 9.22.0): their users and roles marked "Of the AI agents"; on the roles of a
+  schema without the view `agents`, a card that adds it.
+
 ### 1.25.0 (2026-12-17)
 
 - **The MCP tools on the page of permissions** (gateway ≥ 9.21.0): next to each action of the gateway and of a schema,

@@ -56,6 +56,11 @@ pub struct UserConfig {
 pub struct AuthorizationConfig {
     pub roles: BTreeMap<String, AdminRoleConfig>,
     pub users: BTreeMap<String, UserConfig>,
+    /// the users of the AI agents and the role agent_admin (domain/agents.rs): true by default
+    pub agents: Option<bool>,
+    /// the keys of the users of the agents, from DATA_GATEWAY_AGENT_<ROLE>_KEY: by user
+    #[serde(skip)]
+    pub agent_keys: BTreeMap<String, String>,
 }
 
 /// `none`, or `local` with its type (`apikey`, `bearer`, `basic`); `methods`, several in order.
@@ -191,6 +196,8 @@ pub struct ScriptsOverride {
 pub struct SchemaAuthorizationConfig {
     pub roles: BTreeMap<String, RoleConfig>,
     pub context: BTreeMap<String, Value>,
+    /// the roles of the AI agents in this schema (agents.<role>, domain/agents.rs): true by default
+    pub agents: Option<bool>,
 }
 
 /// A schema to serve (`orm.schemas[]`): its route, its workspace (none: it adjusts a discovered one) and what it
@@ -621,7 +628,21 @@ pub fn read_config(text: &str, env: &dyn Fn(&str) -> Option<String>) -> Result<R
         );
     }
     let files = super::files::read_files(raw.get("files"), "files", &mut r.issues);
-    let authorization: AuthorizationConfig = r.parse(raw.get("authorization"), "authorization");
+    let mut authorization: AuthorizationConfig = r.parse(raw.get("authorization"), "authorization");
+    if authorization.agents != Some(false) {
+        let keys = super::agents::AGENT_ROLES
+            .iter()
+            .map(|a| (a.user(), a.key_variable()))
+            .chain([(
+                super::agents::AGENT_ADMIN_USER.to_owned(),
+                super::agents::AGENT_ADMIN_KEY_VARIABLE.to_owned(),
+            )]);
+        for (user, variable) in keys {
+            if let Some(value) = env(&variable).filter(|v| !v.trim().is_empty()) {
+                authorization.agent_keys.insert(user, value);
+            }
+        }
+    }
     let authentication: AuthenticationConfig = r.parse(raw.get("authentication"), "authentication");
     check_authentication(&authentication, "authentication", &mut r.issues);
     let scripts: ScriptsConfig = r.parse(raw.get("scripts"), "scripts");

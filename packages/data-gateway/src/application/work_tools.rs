@@ -340,7 +340,7 @@ pub fn tools() -> Vec<WorkTool> {
         WorkTool {
             name: "model_review",
             title: "Review the model",
-            description: "Findings of the domain, each with its place (at) and its severity: relations to entities or properties that don't exist (error), properties of enums that don't exist (error), entities without a primary key (warning), empty enums (warning), entities and properties without a description, relations without a target (the other entity has no way back), texts without a length, enums no property uses (info). Deterministic: a checklist for an evaluation of the model, not the whole of it.",
+            description: "Findings of the domain, each with its place (at) and its severity: relations to entities or properties that don't exist (error), properties of enums that don't exist (error), entities without a primary key (warning), empty enums (warning), views that mask the personal data (pii) when no property is marked pii (warning), entities and properties without a description, relations without a target (the other entity has no way back), texts without a length, enums no property uses (info). Deterministic: a checklist for an evaluation of the model, not the whole of it.",
             properties: json!({
                 "entities": names("Only these entities (none: all)"),
                 "severity": { "type": "string", "enum": ["error", "warning", "info"], "description": "Only this severity and the worse ones" }
@@ -362,6 +362,17 @@ pub fn tools() -> Vec<WorkTool> {
                     json!({ "entities": ["Customers", "Locations"] }),
                 ),
             ],
+        },
+        WorkTool {
+            name: "model_agents_view",
+            title: "Add the view of the AI agents",
+            description: "Adds to the lambdaORM.yaml the view agents: every entity, read only, the personal data masked (pii: mask), with one role per kind of agent (security, modeler, developer, performance, analyst). What each role may do besides reading the gateway gives (its roles agents.<role> and users agent-<role>). A schema that has a view agents keeps it as it is (added: false). Then mark the personal data of the domain with pii (model_patch), else the mask hides nothing: model_review warns.",
+            properties: json!({}),
+            required: &[],
+            permissions: &["infrastructure.write"],
+            writes: true,
+            annotations: changes(),
+            examples: vec![ex("Add it", "The view agents in the schema", json!({}))],
         },
         // ─── projects ────────────────────────────────────────────────────────
         WorkTool {
@@ -719,6 +730,7 @@ impl Work<'_> {
                 a.history(who, &path, &query)
             }
             "model_review" => self.review(ctx, args),
+            "model_agents_view" => a.add_agents_view(who, &path).await,
             "project_list" => a.projects(who, &path),
             "project_get" => a.project_content(who, &path, required(args, "name")?),
             "project_create" => a.create_project(who, &path, args).await,
@@ -966,7 +978,8 @@ impl Work<'_> {
             Some("warning") => 1,
             _ => 2,
         };
-        Ok(review(&domain, only.as_ref(), worst))
+        let views = self.schema.views_pii().unwrap_or(Value::Null);
+        Ok(review_with_views(&domain, &views, only.as_ref(), worst))
     }
 }
 
@@ -979,8 +992,14 @@ fn severity_rank(severity: &str) -> u8 {
 }
 
 /// The findings of a domain (as schema_domain gives it): only of some entities, and of a severity or worse
-#[allow(clippy::too_many_lines)]
 pub fn review(domain: &Value, only: Option<&BTreeSet<String>>, worst: u8) -> Value {
+    review_with_views(domain, &Value::Null, only, worst)
+}
+
+/// The same, with the views of the schema (`{ views: [{ name, pii }], piiMarked }`, Operations::views_pii): one that
+/// masks the personal data (pii) when no property says it is (all of the review only)
+#[allow(clippy::too_many_lines)]
+pub fn review_with_views(domain: &Value, views: &Value, only: Option<&BTreeSet<String>>, worst: u8) -> Value {
     let mut findings: Vec<Value> = Vec::new();
     let mut add = |severity: &str, rule: &str, at: Vec<String>, message: String| {
         if severity_rank(severity) <= worst {
@@ -1166,6 +1185,36 @@ pub fn review(domain: &Value, only: Option<&BTreeSet<String>>, worst: u8) -> Val
                 "unusedEnum",
                 place,
                 format!("no property uses the enum {ename}"),
+            );
+        }
+    }
+    let marked = |list: &Value| {
+        list.as_array().into_iter().flatten().any(|e| {
+            e["properties"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .any(|p| p.get("pii").is_some_and(|v| !v.is_null()))
+        })
+    };
+    let pii_marked =
+        views["piiMarked"].as_bool().unwrap_or(false) || marked(&domain["entities"]) || marked(&domain["abstracts"]);
+    for view in views["views"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|_| only.is_none())
+    {
+        let vname = view["name"].as_str().unwrap_or_default();
+        let pii = view["pii"].as_str().unwrap_or_default();
+        if !pii.is_empty() && pii != "none" && !pii_marked {
+            add(
+                "warning",
+                "piiUnmarked",
+                vec!["infrastructure".to_owned(), "views".to_owned(), vname.to_owned()],
+                format!(
+                    "the view {vname} applies pii: {pii}, but no property of the domain says pii: it hides nothing (mark the personal data with pii)"
+                ),
             );
         }
     }
