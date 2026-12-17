@@ -4,6 +4,14 @@ All notable changes to this project will be documented in this file.
 
 ## Versions
 
+### 9.19.1 (2026-12-17)
+
+- **The output schemas of the MCP tools are flat**: every definition written in place (no `$ref` / `$defs`) and no
+  `anyOf` / `allOf`, so that any client reads every field without resolving references (the IDE showed none for
+  `schema_entities`, `schema_enums`, `schema_sources`, `schema_mappings`, `schema_stages`, `orm_plan`, `admin_job`,
+  `admin_command_run`, nor the fields of a list of definitions). A tool that answers all or one by name has both in
+  one object: the list under its key and the fields of one item. A test checks every schema is flat.
+
 ### 9.19.0 (2026-12-17)
 
 - **Every tool of both MCPs (a schema's and the administration's) declares its `outputSchema`** in `tools/list`: what it
