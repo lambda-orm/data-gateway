@@ -1,6 +1,6 @@
 # Changelog
 
-### Unreleased
+### 1.24.0 (2026-12-17)
 
 - **The page of a tool**: its title, name and MCP at the top with an icon of what it does (reads, changes, may
   destroy), its description and its annotations under them, then the tabs. **Definition** shows only its input and
