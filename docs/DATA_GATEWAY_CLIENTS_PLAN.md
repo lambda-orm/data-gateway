@@ -151,8 +151,9 @@ del MCP hace lo mismo que por REST.
 - Implementación propia y chica de JSON-RPC sobre cada canal (`initialize`, `notifications/initialized`,
   `tools/call`, `ping`), **sin depender de un SDK de MCP** en Go y Rust; en Node se evalúa el SDK oficial en la
   fase 1 y se usa solo si no agrega peso.
-- El resultado de `tools/call` viene como JSON en `content[0].text` (y en `structuredContent` si es chico): el
-  cliente lo parsea y devuelve lo mismo que REST.
+- El resultado de `tools/call` viene como JSON en `content[0].text`: el cliente lo parsea y devuelve lo mismo que
+  REST. `structuredContent` (siempre, con la forma del `outputSchema` de la tool: una lista va como `{ rows }`,
+  `{ fields }`…, docs/DATA_GATEWAY.md §5.2) es para un agente; el cliente no lo lee en un éxito.
 - **`mcp.maxRows`:** la gateway corta las listas largas y responde `{ rows, truncated: true, … }`. Por defecto el
   cliente lanza `GatewayError { code: "truncated" }`: un programa no debe recibir datos incompletos sin saberlo. Con
   `onTruncated: 'return'` devuelve las filas y la marca.

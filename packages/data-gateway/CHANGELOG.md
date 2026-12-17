@@ -4,6 +4,18 @@ All notable changes to this project will be documented in this file.
 
 ## Versions
 
+### 9.19.0 (2026-12-17)
+
+- **Every tool of both MCPs (a schema's and the administration's) declares its `outputSchema`** in `tools/list`: what it
+  answers, each field described, with `examples`, so that an agent knows what it gets before it calls. A named query's
+  comes from its model (its fields and those of its includes). The schemas are open (never `additionalProperties:
+  false`) and require only what is always there.
+- A tool with an output schema always answers `structuredContent` in that shape, whatever its size (MCP asks for it): a
+  value that is not an object goes under a key of its own (`orm_execute` and named queries `{ rows }` / `{ row }`,
+  `orm_execute_script` `{ rows }` / `{ value }`, `orm_model` `{ fields }`, `schema_views` `{ views }`, a list of
+  `schema_entities` `{ entities }`, `admin_jobs` `{ jobs }`, …). The text content is unchanged (the value as REST gives
+  it): the clients keep reading it. Tests check that every tool has one and that its examples fit it.
+
 ### 9.18.0 (2026-12-17)
 
 - **Every tool of both MCPs (a schema's and the administration's) has several examples** in its input schema: JSON
