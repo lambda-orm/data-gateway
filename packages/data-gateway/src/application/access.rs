@@ -936,6 +936,9 @@ transports: { http: { port: 1 } }
         assert_eq!(admin.users(&reader).unwrap_err().status, 403);
         let roles = admin.roles(&root, Some("northwind")).unwrap();
         assert_eq!(roles[0]["role"], "default");
-        assert_eq!(roles[1]["name"], "northwind.shop");
+        assert!(roles.iter().any(|r| r["name"] == "northwind.shop"));
+        // the roles of the agents, given by the gateway (domain/agents.rs)
+        let analyst = roles.iter().find(|r| r["name"] == "northwind.agents.analyst").unwrap();
+        assert_eq!(analyst["agent"], true, "{analyst}");
     }
 }

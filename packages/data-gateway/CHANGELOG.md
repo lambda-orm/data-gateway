@@ -4,6 +4,19 @@ All notable changes to this project will be documented in this file.
 
 ## Versions
 
+### 9.22.0 (2026-12-17)
+
+- **The AI agents come with every gateway** (docs/AI_MCP_TOOL_WORK.md §10, docs/DATA_GATEWAY_AUTHORIZATION.md §3.4.1):
+  in each schema the roles `agents.security`, `agents.modeler`, `agents.developer`, `agents.performance` and
+  `agents.analyst`; the role of the administration `agent_admin`; and the users `agent-<role>` and `agent-admin`,
+  without a key unless `DATA_GATEWAY_AGENT_<ROLE>_KEY` gives one (or it is created in the administration). The
+  configuration overrides one by naming it; `authorization.agents: false` and `orm.schemas[].authorization.agents:
+  false` turn them off. A schema created in management gets them.
+- **The view `agents`** (every entity, read only, `pii: mask`, one role per kind of agent): a new workspace is born with
+  it; `model_agents_view` and `POST /admin/workspaces/{path}/agents-view` add it to one without. A role of a view the
+  schema doesn't have reads nothing but keeps its actions (before: every call failed, "View: agents not found").
+- **`model_review` warns of a view that masks the personal data when no property is marked `pii`** (`piiUnmarked`).
+
 ### 9.21.0 (2026-12-17)
 
 - **Every MCP tool in the permissions**: `GET /admin/access` gains `tools` (every tool of the MCP of a schema and of

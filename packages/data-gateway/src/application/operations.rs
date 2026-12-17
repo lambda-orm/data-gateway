@@ -272,6 +272,14 @@ impl ServedSchema {
         let access = match grant.own {
             Some((read, write)) => BTreeMap::from([("*".to_owned(), (read, write))]),
             None if is_owner(&grant.view) => full_access(),
+            // a role of a view the schema doesn't have (the agents', before model_agents_view): reads nothing, but
+            // keeps what the gateway gives it (the security agent adds the view)
+            None if !views
+                .iter()
+                .any(|v| v.view == grant.view.split('.').next().unwrap_or_default()) =>
+            {
+                BTreeMap::new()
+            }
             None => access_of(state.views().access(Some(&grant.view))?),
         };
         let mut permissions = with_implied(&grant.actions);
@@ -1151,6 +1159,29 @@ impl ServedSchema {
 
     pub fn stage(&self, ctx: &Ctx, name: &str) -> GatewayResult<Value> {
         find_named(self.stages(ctx)?, "stage", name)
+    }
+
+    /// What each view of the schema does with the personal data and whether some property of the domain is marked
+    /// `pii`: `{ views: [{ name, pii }], piiMarked }`, of the whole schema whatever the caller's view (for
+    /// model_review: names and words, nothing of what a view lets see)
+    pub fn views_pii(&self) -> GatewayResult<Value> {
+        let orm = self.orm()?;
+        let state = orm.state();
+        let domain = &state.schema.domain;
+        let marked = domain
+            .entities
+            .iter()
+            .chain(domain.abstracts.iter().flatten())
+            .flat_map(|e| e.properties.iter().flatten())
+            .any(|p| p.pii.as_deref().is_some_and(|p| !p.is_empty()));
+        let views: Vec<Value> = state
+            .schema
+            .infrastructure
+            .iter()
+            .flat_map(lambdaorm_base::schema::domain::model::InfrastructureSchema::views)
+            .map(|v| json!({ "name": v.name, "pii": v.pii }))
+            .collect();
+        Ok(json!({ "views": views, "piiMarked": marked }))
     }
 
     /// who has a view sees only it

@@ -258,6 +258,7 @@ metrics: { enabled: true }
 audit: { enabled: true, includeData: false }
 
 authorization:                     # los usuarios y los roles de Administración (docs/DATA_GATEWAY_AUTHORIZATION.md)
+  # agents: false                   # sin los usuarios de los agentes de IA (agent-*) ni agent_admin (§3.4.1 de AUTHORIZATION)
   roles:
     admin: { actions: [ roles, observability, persist, schema.admin, session.admin ] }
   users:                           # por usuario: un rol de λORM por schema (<schema>.<vista>.<rol>; default: todo)

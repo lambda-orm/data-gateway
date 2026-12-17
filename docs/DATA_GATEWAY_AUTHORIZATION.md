@@ -167,6 +167,29 @@ authentication:
 - Ya no tiene `views`: la vista es parte del rol (`crm.company`). Un usuario con `views` no arranca (`views: the view
   is part of the role of each schema: roles: [<schema>.<view>.<role>]`).
 
+### 3.4.1 Los agentes de IA que trae la gateway (9.22.0)
+
+Toda gateway trae, sin configurarlos, los roles y los usuarios de los agentes de IA (`src/domain/agents.rs`,
+`docs/AI_MCP_TOOL_WORK.md` §10):
+
+- **En cada schema**, los roles `agents.security`, `agents.modeler`, `agents.developer`, `agents.performance` y
+  `agents.analyst` con sus `stages`, `actions` y `maxRows` (la tabla de AI_MCP_TOOL_WORK.md §10). Lo que leen es de
+  λORM: la vista `agents` del `lambdaORM.yaml` (todas las entidades, solo lectura, `pii: mask`). Un workspace nuevo nace
+  con ella; a uno que no la tiene se le agrega con `POST /admin/workspaces/{path}/agents-view`, la tool
+  `model_agents_view` o el botón de la IDE. Sin la vista, el rol no lee nada pero conserva sus acciones (el agente de
+  seguridad puede agregarla).
+- **El rol de Administración `agent_admin`** (`actions: ['*']`) y **un usuario por rol**: `agent-security`,
+  `agent-modeler`, `agent-developer`, `agent-performance`, `agent-analyst` (con su rol en cada schema) y `agent-admin`
+  (`<schema>.default` de cada schema y `agent_admin`). **Sin key**: la toman de `DATA_GATEWAY_AGENT_<ROL>_KEY`
+  (`DATA_GATEWAY_AGENT_ADMIN_KEY`) si está en el entorno, o se crea desde la administración (se muestra una vez).
+- Un schema creado desde la administración los recibe al crearse.
+- **La configuración manda**: un rol o un usuario con el mismo nombre es el de la configuración;
+  `authorization.agents: false` saca los usuarios y `agent_admin`; `orm.schemas[].authorization.agents: false` saca los
+  roles de ese schema. Lo cambiado desde la administración queda en el estado, como cualquier otro.
+- Ninguno tiene `destructive` ni `approve`. `agent_admin` no cuenta para "alguien administra los roles" (su usuario
+  puede no tener key) salvo que se cambie desde la administración.
+- La administración los lista con `agent: true` (la IDE: "De los agentes de IA").
+
 ### 3.5 El JWT
 
 - El proveedor se define como hoy ([`JWT.md`](JWT.md) §2): `issuer`, `audience`, `jwksUri`, `algorithms`.

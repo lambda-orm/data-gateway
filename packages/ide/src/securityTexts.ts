@@ -45,6 +45,10 @@ export interface SecurityTexts {
 	confirmRemove: string
 	removedNote: string
 	fromConfig: string
+	fromAgents: string
+	agentsView: string
+	agentsViewNote: string
+	addAgentsView: string
 	fromState: string
 	changedBy: string
 	gone: string
@@ -87,7 +91,7 @@ const en: SecurityTexts = {
 	keys: 'API keys', keyName: 'Name of the key', createKey: 'Create a key', keyCreated: 'Its value, shown only now: copy it.', keepKey: 'keep',
 	edit: 'Edit', save: 'Save', remove: 'Remove', revert: 'Back to the configuration', reason: 'Why (optional)', confirmRemove: 'Remove it?',
 	removedNote: 'Removed from the administration: the configuration has it, it stays removed until it goes back to the configuration.',
-	fromConfig: 'of the configuration', fromState: 'of the administration', changedBy: 'changed by {name} · {time}', gone: 'It is no longer in the gateway.', none: 'None yet.',
+	fromAgents: 'Of the AI agents (the gateway)', agentsView: 'The view of the AI agents', agentsViewNote: 'The roles agents.* (and the users agent-*) are the gateway\'s, but what they read is the view agents of the lambdaORM.yaml, which this schema doesn\'t have: until it has it they read nothing. It adds every entity, read only, the personal data masked (pii: mask); then mark the personal data of the domain with pii.', addAgentsView: 'Add the view agents', fromConfig: 'of the configuration', fromState: 'of the administration', changedBy: 'changed by {name} · {time}', gone: 'It is no longer in the gateway.', none: 'None yet.',
 	roles: 'Roles', rolesNote: 'The roles of λORM of this schema (its lambdaORM.yaml says what each one reads and writes) and what the gateway adds to them: their stages, their actions and their limits. Its users have them as {schema}.<view>.<role>.', newRole: 'New role', addRole: '+ Add a role', roleName: 'Role',
 	stages: 'Stages', everyStage: 'every stage (*)',
 	permissions: 'Permissions',
@@ -109,7 +113,7 @@ const es: SecurityTexts = {
 	keys: 'API keys', keyName: 'Nombre de la key', createKey: 'Crear una key', keyCreated: 'Su valor, solo ahora: copialo.', keepKey: 'conservar',
 	edit: 'Editar', save: 'Guardar', remove: 'Quitar', revert: 'Volver a la configuración', reason: 'Por qué (opcional)', confirmRemove: '¿Quitarlo?',
 	removedNote: 'Quitado desde la administración: la configuración lo tiene, sigue quitado hasta volver a la configuración.',
-	fromConfig: 'de la configuración', fromState: 'de la administración', changedBy: 'cambiado por {name} · {time}', gone: 'Ya no está en la gateway.', none: 'Ninguno todavía.',
+	fromAgents: 'De los agentes de IA (la gateway)', agentsView: 'La vista de los agentes de IA', agentsViewNote: 'Los roles agents.* (y los usuarios agent-*) son de la gateway, pero lo que leen es la vista agents del lambdaORM.yaml, que este schema no tiene: hasta que la tenga no leen nada. Agrega todas las entidades, solo lectura, los datos personales enmascarados (pii: mask); después marcá los datos personales del dominio con pii.', addAgentsView: 'Agregar la vista agents', fromConfig: 'de la configuración', fromState: 'de la administración', changedBy: 'cambiado por {name} · {time}', gone: 'Ya no está en la gateway.', none: 'Ninguno todavía.',
 	roles: 'Roles', rolesNote: 'Los roles de λORM de este schema (su lambdaORM.yaml dice qué lee y escribe cada uno) y lo que la gateway les agrega: sus stages, sus acciones y sus límites. Sus usuarios los tienen como {schema}.<vista>.<rol>.', newRole: 'Nuevo rol', addRole: '+ Agregar un rol', roleName: 'Rol',
 	stages: 'Stages', everyStage: 'todos los stages (*)',
 	permissions: 'Permisos',
@@ -131,7 +135,7 @@ const pt: SecurityTexts = {
 	keys: 'API keys', keyName: 'Nome da key', createKey: 'Criar uma key', keyCreated: 'Seu valor, só agora: copie-o.', keepKey: 'manter',
 	edit: 'Editar', save: 'Salvar', remove: 'Remover', revert: 'Voltar à configuração', reason: 'Por quê (opcional)', confirmRemove: 'Remover?',
 	removedNote: 'Removido pela administração: a configuração o tem, continua removido até voltar à configuração.',
-	fromConfig: 'da configuração', fromState: 'da administração', changedBy: 'alterado por {name} · {time}', gone: 'Já não está no gateway.', none: 'Nenhum ainda.',
+	fromAgents: 'Dos agentes de IA (o gateway)', agentsView: 'A view dos agentes de IA', agentsViewNote: 'Os papéis agents.* (e os usuários agent-*) são do gateway, mas o que leem é a view agents do lambdaORM.yaml, que este schema não tem: até tê-la não leem nada. Adiciona todas as entidades, só leitura, os dados pessoais mascarados (pii: mask); depois marque os dados pessoais do domínio com pii.', addAgentsView: 'Adicionar a view agents', fromConfig: 'da configuração', fromState: 'da administração', changedBy: 'alterado por {name} · {time}', gone: 'Já não está no gateway.', none: 'Nenhum ainda.',
 	roles: 'Papéis', rolesNote: 'Os papéis do λORM deste schema (seu lambdaORM.yaml diz o que cada um lê e escreve) e o que o gateway lhes acrescenta: seus stages, suas ações e seus limites. Seus usuários os têm como {schema}.<vista>.<papel>.', newRole: 'Novo papel', addRole: '+ Adicionar um papel', roleName: 'Papel',
 	stages: 'Stages', everyStage: 'todos os stages (*)',
 	permissions: 'Permissões',
@@ -153,7 +157,7 @@ const fr: SecurityTexts = {
 	keys: 'Clés d’API', keyName: 'Nom de la clé', createKey: 'Créer une clé', keyCreated: 'Sa valeur, seulement maintenant : copiez-la.', keepKey: 'garder',
 	edit: 'Modifier', save: 'Enregistrer', remove: 'Supprimer', revert: 'Revenir à la configuration', reason: 'Pourquoi (facultatif)', confirmRemove: 'Le supprimer ?',
 	removedNote: 'Supprimé depuis l’administration : la configuration l’a, il reste supprimé jusqu’au retour à la configuration.',
-	fromConfig: 'de la configuration', fromState: 'de l’administration', changedBy: 'modifié par {name} · {time}', gone: 'Il n’est plus dans la passerelle.', none: 'Aucun pour l’instant.',
+	fromAgents: 'Des agents IA (la passerelle)', agentsView: 'La vue des agents IA', agentsViewNote: 'Les rôles agents.* (et les utilisateurs agent-*) sont de la passerelle, mais ce qu’ils lisent est la vue agents du lambdaORM.yaml, que ce schéma n’a pas : tant qu’il ne l’a pas, ils ne lisent rien. Elle ajoute toutes les entités, en lecture seule, les données personnelles masquées (pii: mask) ; marquez ensuite les données personnelles du domaine avec pii.', addAgentsView: 'Ajouter la vue agents', fromConfig: 'de la configuration', fromState: 'de l’administration', changedBy: 'modifié par {name} · {time}', gone: 'Il n’est plus dans la passerelle.', none: 'Aucun pour l’instant.',
 	roles: 'Rôles', rolesNote: 'Les rôles de λORM de ce schéma (son lambdaORM.yaml dit ce que chacun lit et écrit) et ce que la gateway leur ajoute : leurs stages, leurs actions et leurs limites. Ses utilisateurs les ont comme {schema}.<vue>.<rôle>.', newRole: 'Nouveau rôle', addRole: '+ Ajouter un rôle', roleName: 'Rôle',
 	stages: 'Stages', everyStage: 'tous les stages (*)',
 	permissions: 'Permissions',
@@ -175,7 +179,7 @@ const it: SecurityTexts = {
 	keys: 'Chiavi API', keyName: 'Nome della chiave', createKey: 'Crea una chiave', keyCreated: 'Il suo valore, solo ora: copialo.', keepKey: 'mantieni',
 	edit: 'Modifica', save: 'Salva', remove: 'Rimuovi', revert: 'Torna alla configurazione', reason: 'Perché (facoltativo)', confirmRemove: 'Rimuoverlo?',
 	removedNote: 'Rimosso dall’amministrazione: la configurazione lo ha, resta rimosso finché non si torna alla configurazione.',
-	fromConfig: 'della configurazione', fromState: 'dell’amministrazione', changedBy: 'modificato da {name} · {time}', gone: 'Non è più nel gateway.', none: 'Nessuno ancora.',
+	fromAgents: 'Degli agenti IA (il gateway)', agentsView: 'La vista degli agenti IA', agentsViewNote: 'I ruoli agents.* (e gli utenti agent-*) sono del gateway, ma ciò che leggono è la vista agents del lambdaORM.yaml, che questo schema non ha: finché non la ha non leggono nulla. Aggiunge tutte le entità, sola lettura, i dati personali mascherati (pii: mask); poi segna i dati personali del dominio con pii.', addAgentsView: 'Aggiungi la vista agents', fromConfig: 'della configurazione', fromState: 'dell’amministrazione', changedBy: 'modificato da {name} · {time}', gone: 'Non è più nel gateway.', none: 'Nessuno ancora.',
 	roles: 'Ruoli', rolesNote: 'I ruoli di λORM di questo schema (il suo lambdaORM.yaml dice cosa legge e scrive ciascuno) e ciò che il gateway aggiunge loro: i loro stage, le loro azioni e i loro limiti. I suoi utenti li hanno come {schema}.<vista>.<ruolo>.', newRole: 'Nuovo ruolo', addRole: '+ Aggiungi un ruolo', roleName: 'Ruolo',
 	stages: 'Stage', everyStage: 'tutti gli stage (*)',
 	permissions: 'Permessi',
@@ -197,7 +201,7 @@ const de: SecurityTexts = {
 	keys: 'API-Schlüssel', keyName: 'Name des Schlüssels', createKey: 'Schlüssel erstellen', keyCreated: 'Sein Wert, nur jetzt: kopieren Sie ihn.', keepKey: 'behalten',
 	edit: 'Bearbeiten', save: 'Speichern', remove: 'Entfernen', revert: 'Zurück zur Konfiguration', reason: 'Warum (optional)', confirmRemove: 'Entfernen?',
 	removedNote: 'Von der Administration entfernt: die Konfiguration hat es, es bleibt entfernt, bis zur Konfiguration zurückgekehrt wird.',
-	fromConfig: 'der Konfiguration', fromState: 'der Administration', changedBy: 'geändert von {name} · {time}', gone: 'Es ist nicht mehr im Gateway.', none: 'Noch keine.',
+	fromAgents: 'Der KI-Agenten (das Gateway)', agentsView: 'Die Sicht der KI-Agenten', agentsViewNote: 'Die Rollen agents.* (und die Benutzer agent-*) gehören dem Gateway, aber was sie lesen, ist die Sicht agents der lambdaORM.yaml, die dieses Schema nicht hat: bis es sie hat, lesen sie nichts. Sie fügt alle Entitäten hinzu, nur lesend, die personenbezogenen Daten maskiert (pii: mask); danach die personenbezogenen Daten der Domäne mit pii markieren.', addAgentsView: 'Sicht agents hinzufügen', fromConfig: 'der Konfiguration', fromState: 'der Administration', changedBy: 'geändert von {name} · {time}', gone: 'Es ist nicht mehr im Gateway.', none: 'Noch keine.',
 	roles: 'Rollen', rolesNote: 'Die Rollen von λORM dieses Schemas (seine lambdaORM.yaml sagt, was jede liest und schreibt) und was das Gateway ihnen hinzufügt: ihre Stages, ihre Aktionen und ihre Grenzen. Seine Benutzer haben sie als {schema}.<Sicht>.<Rolle>.', newRole: 'Neue Rolle', addRole: '+ Rolle hinzufügen', roleName: 'Rolle',
 	stages: 'Stages', everyStage: 'alle Stages (*)',
 	permissions: 'Berechtigungen',
@@ -219,7 +223,7 @@ const nl: SecurityTexts = {
 	keys: 'API-sleutels', keyName: 'Naam van de sleutel', createKey: 'Sleutel aanmaken', keyCreated: 'Zijn waarde, alleen nu: kopieer hem.', keepKey: 'behouden',
 	edit: 'Bewerken', save: 'Opslaan', remove: 'Verwijderen', revert: 'Terug naar de configuratie', reason: 'Waarom (optioneel)', confirmRemove: 'Verwijderen?',
 	removedNote: 'Verwijderd vanuit het beheer: de configuratie heeft het, het blijft verwijderd tot men teruggaat naar de configuratie.',
-	fromConfig: 'van de configuratie', fromState: 'van het beheer', changedBy: 'gewijzigd door {name} · {time}', gone: 'Het staat niet meer in de gateway.', none: 'Nog geen.',
+	fromAgents: 'Van de AI-agenten (de gateway)', agentsView: 'De view van de AI-agenten', agentsViewNote: 'De rollen agents.* (en de gebruikers agent-*) zijn van de gateway, maar wat ze lezen is de view agents van de lambdaORM.yaml, die dit schema niet heeft: tot het die heeft lezen ze niets. Hij voegt alle entiteiten toe, alleen lezen, de persoonsgegevens gemaskeerd (pii: mask); markeer daarna de persoonsgegevens van het domein met pii.', addAgentsView: 'View agents toevoegen', fromConfig: 'van de configuratie', fromState: 'van het beheer', changedBy: 'gewijzigd door {name} · {time}', gone: 'Het staat niet meer in de gateway.', none: 'Nog geen.',
 	roles: 'Rollen', rolesNote: 'De rollen van λORM van dit schema (zijn lambdaORM.yaml zegt wat elk leest en schrijft) en wat de gateway eraan toevoegt: hun stages, hun acties en hun limieten. Zijn gebruikers hebben ze als {schema}.<view>.<rol>.', newRole: 'Nieuwe rol', addRole: '+ Rol toevoegen', roleName: 'Rol',
 	stages: 'Stages', everyStage: 'alle stages (*)',
 	permissions: 'Rechten',
@@ -241,7 +245,7 @@ const ca: SecurityTexts = {
 	keys: 'API keys', keyName: 'Nom de la key', createKey: 'Crear una key', keyCreated: 'El seu valor, només ara: copia’l.', keepKey: 'conservar',
 	edit: 'Editar', save: 'Desar', remove: 'Treure', revert: 'Tornar a la configuració', reason: 'Per què (opcional)', confirmRemove: 'Treure’l?',
 	removedNote: 'Tret des de l’administració: la configuració el té, continua tret fins a tornar a la configuració.',
-	fromConfig: 'de la configuració', fromState: 'de l’administració', changedBy: 'canviat per {name} · {time}', gone: 'Ja no és a la passarel·la.', none: 'Cap encara.',
+	fromAgents: 'Dels agents d’IA (la passarel·la)', agentsView: 'La vista dels agents d’IA', agentsViewNote: 'Els rols agents.* (i els usuaris agent-*) són de la passarel·la, però el que llegeixen és la vista agents del lambdaORM.yaml, que aquest schema no té: fins que la tingui no llegeixen res. Afegeix totes les entitats, només lectura, les dades personals emmascarades (pii: mask); després marca les dades personals del domini amb pii.', addAgentsView: 'Afegir la vista agents', fromConfig: 'de la configuració', fromState: 'de l’administració', changedBy: 'canviat per {name} · {time}', gone: 'Ja no és a la passarel·la.', none: 'Cap encara.',
 	roles: 'Rols', rolesNote: 'Els rols de λORM d’aquest schema (el seu lambdaORM.yaml diu què llegeix i escriu cadascun) i el que la gateway els afegeix: els seus stages, les seves accions i els seus límits. Els seus usuaris els tenen com {schema}.<vista>.<rol>.', newRole: 'Nou rol', addRole: '+ Afegir un rol', roleName: 'Rol',
 	stages: 'Stages', everyStage: 'tots els stages (*)',
 	permissions: 'Permisos',
@@ -263,7 +267,7 @@ const gl: SecurityTexts = {
 	keys: 'API keys', keyName: 'Nome da key', createKey: 'Crear unha key', keyCreated: 'O seu valor, só agora: cópiao.', keepKey: 'conservar',
 	edit: 'Editar', save: 'Gardar', remove: 'Quitar', revert: 'Volver á configuración', reason: 'Por que (opcional)', confirmRemove: 'Quitalo?',
 	removedNote: 'Quitado desde a administración: a configuración téno, segue quitado ata volver á configuración.',
-	fromConfig: 'da configuración', fromState: 'da administración', changedBy: 'cambiado por {name} · {time}', gone: 'Xa non está na pasarela.', none: 'Ningún aínda.',
+	fromAgents: 'Dos axentes de IA (a pasarela)', agentsView: 'A vista dos axentes de IA', agentsViewNote: 'Os roles agents.* (e os usuarios agent-*) son da pasarela, pero o que len é a vista agents do lambdaORM.yaml, que este schema non ten: ata que a teña non len nada. Engade todas as entidades, só lectura, os datos persoais enmascarados (pii: mask); despois marca os datos persoais do dominio con pii.', addAgentsView: 'Engadir a vista agents', fromConfig: 'da configuración', fromState: 'da administración', changedBy: 'cambiado por {name} · {time}', gone: 'Xa non está na pasarela.', none: 'Ningún aínda.',
 	roles: 'Roles', rolesNote: 'Os roles de λORM deste schema (o seu lambdaORM.yaml di que le e escribe cada un) e o que a gateway lles engade: os seus stages, as súas accións e os seus límites. Os seus usuarios téñenos como {schema}.<vista>.<rol>.', newRole: 'Novo rol', addRole: '+ Engadir un rol', roleName: 'Rol',
 	stages: 'Stages', everyStage: 'todos os stages (*)',
 	permissions: 'Permisos',
@@ -285,7 +289,7 @@ const eu: SecurityTexts = {
 	keys: 'API gakoak', keyName: 'Gakoaren izena', createKey: 'Sortu gako bat', keyCreated: 'Bere balioa, orain bakarrik: kopiatu.', keepKey: 'gorde',
 	edit: 'Editatu', save: 'Gorde', remove: 'Kendu', revert: 'Itzuli konfiguraziora', reason: 'Zergatik (aukerakoa)', confirmRemove: 'Kendu?',
 	removedNote: 'Administraziotik kendua: konfigurazioak badu, kenduta jarraitzen du konfiguraziora itzuli arte.',
-	fromConfig: 'konfiguraziokoa', fromState: 'administraziokoa', changedBy: '{name}(e)k aldatua · {time}', gone: 'Jada ez dago pasabidean.', none: 'Bat ere ez oraindik.',
+	fromAgents: 'IA agenteenak (pasabidea)', agentsView: 'IA agenteen ikuspegia', agentsViewNote: 'agents.* rolak (eta agent-* erabiltzaileak) pasabidearenak dira, baina irakurtzen dutena lambdaORM.yaml-eko agents ikuspegia da, schema honek ez duena: izan arte ez dute ezer irakurtzen. Entitate guztiak gehitzen ditu, irakurtzeko soilik, datu pertsonalak ezkutatuta (pii: mask); gero markatu domeinuko datu pertsonalak pii-rekin.', addAgentsView: 'Gehitu agents ikuspegia', fromConfig: 'konfiguraziokoa', fromState: 'administraziokoa', changedBy: '{name}(e)k aldatua · {time}', gone: 'Jada ez dago pasabidean.', none: 'Bat ere ez oraindik.',
 	roles: 'Rolak', rolesNote: 'Schema honetako λORMren rolak (bere lambdaORM.yamlak dio bakoitzak zer irakurtzen eta idazten duen) eta gatewayak gehitzen diena: haien stageak, ekintzak eta mugak. Bere erabiltzaileek {schema}.<ikuspegia>.<rola> gisa dituzte.', newRole: 'Rol berria', addRole: '+ Gehitu rol bat', roleName: 'Rola',
 	stages: 'Stageak', everyStage: 'stage guztiak (*)',
 	permissions: 'Baimenak',
