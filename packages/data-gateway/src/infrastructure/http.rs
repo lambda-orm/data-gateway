@@ -49,13 +49,22 @@ pub fn transports_info(gateway: &Gateway) -> Value {
     let t = &gateway.config.transports;
     let mut out = Vec::new();
     if let Some(c) = &t.http {
-        out.push(json!({ "name": "http", "port": c.port, "basePath": c.base_path, "docs": "/openapi.json" }));
+        out.push(json!({
+            "name": "http", "port": c.port, "basePath": c.base_path, "docs": "/openapi.json",
+            // the Server-Sent Events of its subscriptions (docs/SUBSCRIPTIONS.md §3)
+            "ssePath": "/{schema}/subscribe"
+        }));
     }
     if let Some(c) = &t.web_socket {
         out.push(json!({ "name": "webSocket", "port": c.port, "basePath": c.base_path, "schemaPath": "/{schema}", "docs": "/asyncapi.json" }));
     }
     if let Some(c) = &t.mcp_http {
-        out.push(json!({ "name": "mcpHttp", "port": c.port, "basePath": c.base_path, "schemaPath": "/{schema}/mcp" }));
+        out.push(json!({ "name": "mcpHttp", "port": c.port, "basePath": c.base_path, "schemaPath": "/{schema}/mcp", "legacySse": c.legacy_sse }));
+    }
+    if let Some(c) = &t.mcp_web_socket {
+        out.push(
+            json!({ "name": "mcpWebSocket", "port": c.port, "basePath": c.base_path, "schemaPath": "/{schema}/mcp" }),
+        );
     }
     Value::Array(out)
 }
