@@ -4,6 +4,13 @@ All notable changes to this project will be documented in this file.
 
 ## Versions
 
+### 9.33.0 (2026-12-18)
+
+- **Queries across sources**: a `map`, a `sort`, a `having` or a `filter` with a field of a relation of another source
+  (`p.country.name`) no longer fails with *Not exists entity* or *not found mapping*: the gateway built it as a JOIN to
+  know if it reads or writes, before λORM split it. `plan` gives the sentence of each source and `inMemory`.
+- The prompts `from-sql` and `mock-stage` ask for the mapping of one entity, not for all of them.
+
 ### 9.32.0 (2026-12-18)
 
 - **Prompts of the MCP of a schema**, one for each job that repeats, for any schema: `ask`, `explore-entity`, `from-sql`,
