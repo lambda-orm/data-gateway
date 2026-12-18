@@ -2,12 +2,15 @@
 //! `namedQueryTools.ts`, `resultSerializer.ts`): its tools run the operations of the schema with the same rules as REST.
 //! JSON-RPC 2.0 messages in, answers out; the transport (Streamable HTTP) only carries them.
 
+use std::collections::HashSet;
+
 use serde_json::{Map, Value, json};
 
 use super::admin::AdminService;
 use super::commands::CommandService;
 use super::domain_text;
 use super::operations::Ctx;
+use super::prompts;
 use super::schemas::ServedSchema;
 use super::tool_examples::{DomainHint, attach, query_examples, schema_examples};
 use super::tool_outputs::{Wrap, named_query, schema_tool, structured, work_tool};
@@ -422,54 +425,11 @@ fn limit_rows(result: Value, max_rows: u64) -> Value {
     }
 }
 
-/// The prompts of the MCP of a schema: start, the way in for an agent that knows nothing of λORM
-fn prompts() -> Value {
-    json!([{
-        "name": "start",
-        "title": "Start working on this schema",
-        "description": "What λORM and the gateway are, the first calls, the query language and where the rest is (lambdaorm://guide/start), with the entities of this schema and, if given, the task",
-        "arguments": [{ "name": "task", "description": "What the agent has to do (optional)", "required": false }]
-    }])
-}
-
-/// The prompt start: the guide to begin, the names of the entities of the schema (so none is guessed) and the task
-pub(crate) fn start_prompt(domain: &Value, task: &str) -> Value {
-    let guide = super::docs::page("guide/start").map(|p| p.text).unwrap_or_default();
-    let mut names: Vec<&str> = domain
-        .get("entities")
-        .and_then(Value::as_array)
-        .map(|all| {
-            all.iter()
-                .filter(|e| e.get("abstract") != Some(&Value::Bool(true)))
-                .filter_map(|e| e.get("name").and_then(Value::as_str))
-                .collect()
-        })
-        .unwrap_or_default();
-    names.sort_unstable();
-    let total = names.len();
-    let shown = names.iter().take(400).copied().collect::<Vec<_>>().join(", ");
-    let entities = match total {
-        0 => "This schema has no entities your view can read yet.".to_owned(),
-        n if n > 400 => {
-            format!("The entities of this schema ({n}; the first 400, search the rest with schema_search): {shown}.")
-        }
-        n => format!("The entities of this schema ({n}): {shown}."),
-    };
-    let task = task.trim();
-    let ask = if task.is_empty() {
-        "Read the guide above, call gateway_whoami, and say in a few lines what you can do here and what you need to know to start.".to_owned()
-    } else {
-        format!(
-            "Your task: {task}\n\nFollow the guide above: find the names with schema_search / schema_describe, check queries with orm_plan, and say what you ran and changed."
-        )
-    };
-    json!({
-        "description": "Start working on this schema",
-        "messages": [{
-            "role": "user",
-            "content": { "type": "text", "text": format!("{guide}\n\n---\n\n{entities}\n\n{ask}") }
-        }]
-    })
+/// Every tool a schema may have, whatever the credential
+#[cfg(test)]
+pub(crate) fn tool_names() -> Vec<&'static str> {
+    let own = specs(true, "").into_iter().map(|s| s.name);
+    own.chain(work_tools().into_iter().map(|t| t.name)).collect()
 }
 
 pub(crate) fn rpc_result(id: &Value, result: Value) -> Value {
@@ -515,6 +475,15 @@ impl McpServer<'_> {
 
     fn instructions() -> &'static str {
         "λORM data gateway of one schema. Before anything else read lambdaorm://guide/start (docs_read, or resources/read; or the prompt start): what this is, the first calls, the query language (lambda expressions over the entities of the domain, not SQL) and where the rest of the documentation is. Never guess names: find entities with schema_search and read them with schema_describe."
+    }
+
+    /// The names of the tools the caller has
+    fn names(&self, ctx: &Ctx) -> HashSet<String> {
+        let tools = self.tools(ctx).unwrap_or_default();
+        tools
+            .iter()
+            .filter_map(|t| t["name"].as_str().map(str::to_owned))
+            .collect()
     }
 
     fn tools(&self, ctx: &Ctx) -> Result<Vec<Value>, GatewayError> {
@@ -758,16 +727,15 @@ impl McpServer<'_> {
                 let uri = params.get("uri").and_then(Value::as_str).unwrap_or_default();
                 self.resource(ctx, uri).map(|content| json!({ "contents": [content] }))
             }
-            "prompts/list" => Ok(json!({ "prompts": prompts() })),
+            "prompts/list" => Ok(json!({ "prompts": prompts::list(&self.names(ctx)) })),
             "prompts/get" => {
                 let name = params.get("name").and_then(Value::as_str).unwrap_or_default();
-                let arguments = params.get("arguments").cloned().unwrap_or_else(|| json!({}));
-                if name != "start" {
-                    return Some(rpc_failure(&id, -32602, &format!("unknown prompt \"{name}\"")));
-                }
+                let arguments = params.get("arguments").unwrap_or(&Value::Null);
                 let domain = self.schema.domain(ctx).unwrap_or_default();
-                let task = arguments.get("task").and_then(Value::as_str).unwrap_or_default();
-                Ok(start_prompt(&domain, task))
+                match prompts::get(name, arguments, &domain, &self.names(ctx)) {
+                    Ok(prompt) => Ok(prompt),
+                    Err(message) => return Some(rpc_failure(&id, -32602, &message)),
+                }
             }
             "logging/setLevel" => Ok(json!({})),
             other => return Some(rpc_failure(&id, -32601, &format!("method \"{other}\" not found"))),
@@ -788,19 +756,6 @@ impl McpServer<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn the_prompt_start() {
-        let domain = json!({ "entities": [
-            { "name": "Orders" }, { "name": "Base", "abstract": true }, { "name": "Customers" }
-        ]});
-        let prompt = start_prompt(&domain, "count the orders");
-        let text = prompt["messages"][0]["content"]["text"].as_str().unwrap();
-        assert!(text.starts_with("# Start here"));
-        assert!(text.contains("The entities of this schema (2): Customers, Orders."));
-        assert!(text.contains("Your task: count the orders"));
-        assert_eq!(prompts()[0]["name"], "start");
-    }
 
     #[test]
     fn tool_filters() {
