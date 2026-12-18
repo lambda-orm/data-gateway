@@ -14,8 +14,9 @@ Translate this SQL into a λORM query over the entities of this schema:
 ```
 
 1. Find which entity each table is, and which property each column is: the SQL has the names of the database, the query
-   needs those of the domain. `schema_mappings` pairs them, `schema_search` finds the ones with the same name, and
-   `schema_describe` gives the relations the joins go through.
+   needs those of the domain. `schema_search` finds the ones with the same name and `schema_describe` gives the
+   relations the joins go through. When a name is not enough, `schema_mappings` with `mapping` **and** `entity` pairs the
+   names of one entity; without them it brings every mapping, and in a large schema that is megabytes.
 2. Write the query (`lambdaorm://guide/expressions`):
    - a `JOIN` over a relation of the model is not written: navigate it (`p.customer.name`) or `include` it;
    - there is no `GROUP BY`: the fields of `map` next to an aggregate are the group; `HAVING` is `having`;

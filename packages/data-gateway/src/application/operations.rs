@@ -6,6 +6,8 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::time::Duration;
 
+use lambdaorm::query::QueryPlan;
+use lambdaorm::query::cross_source::CrossSource;
 use lambdaorm::{Orm, QueryOptions, ScriptOptions};
 use lambdaorm_base::domain::model::{SentenceAction, SentenceCategory, SentenceInfo};
 use lambdaorm_base::{EntityAccess, SentenceType, ViewAccess};
@@ -96,9 +98,64 @@ impl Resolved {
                 self.require(ctx, permission)?;
                 Err(lambdaorm::Error::Base(lambdaorm_base::Error::Authorization(refused)).into())
             }
-            Err(error) => Err(error.into()),
+            // a field of a relation of another source (p.country.name) can't be a JOIN: what λORM runs in its place
+            Err(error) => match self.across_sources(query) {
+                Ok(Some(split)) => Ok(self.orm.build(&split.query, &self.options)?),
+                _ => Err(error.into()),
+            },
         }
     }
+
+    /// A query with fields of relations of another source as λORM runs it: its filters by them as an `in` of the keys
+    /// of a query before, its map, sort and having in memory over an include. None: the query has none
+    fn across_sources(&self, query: &str) -> lambdaorm::Result<Option<AcrossSources>> {
+        let cross = CrossSource {
+            state: self.orm.state(),
+            exp: self.orm.expressions(),
+        };
+        let mut split = AcrossSources {
+            query: query.to_owned(),
+            before: Vec::new(),
+            in_memory: None,
+        };
+        if let Some(plan) = cross.filter_plan(query, &self.options)? {
+            // the keys are not known yet: one of each, only to have the shape of the query
+            let keys = plan.steps.iter().map(|_| vec![h3lp::Value::Null]).collect();
+            split.query = plan.solve(keys, &h3lp::Value::Null)?.0;
+            split.before = plan.steps.into_iter().map(|step| step.pre_query).collect();
+        }
+        if let Some(plan) = cross.plan(&split.query, &self.options)? {
+            split.query = plan.fetch;
+            split.in_memory = Some(plan.in_memory);
+        }
+        let found = !split.before.is_empty() || split.in_memory.is_some();
+        Ok(found.then_some(split))
+    }
+
+    /// The plan of a query; across sources, the sentence of each one and what runs in memory after them
+    fn plan(&self, query: &str) -> lambdaorm::Result<QueryPlan> {
+        let Some(split) = self.across_sources(query)? else {
+            return self.orm.plan(query, &self.options);
+        };
+        let mut plan = self.orm.plan(&split.query, &self.options)?;
+        for before in &split.before {
+            plan.children
+                .get_or_insert_default()
+                .push(self.orm.plan(before, &self.options)?);
+        }
+        plan.in_memory = split.in_memory;
+        Ok(plan)
+    }
+}
+
+/// A query across sources, split as λORM runs it
+struct AcrossSources {
+    /// what runs on the source of its entity
+    query: String,
+    /// the queries that run before, on the other sources: the keys of its filters
+    before: Vec<String>,
+    /// what runs in memory after them
+    in_memory: Option<Vec<String>>,
 }
 
 /// a text of the body, required
@@ -385,7 +442,7 @@ impl ServedSchema {
         r.require(ctx, if what == "metadata" { "metadata.read" } else { "read" })?;
         let orm = &r.orm;
         match what {
-            "plan" => json_of(&orm.plan(query, &r.options)?),
+            "plan" => json_of(&r.plan(query)?),
             "metadata" => json_of(&orm.describe(query, &r.options)?),
             "model" => json_of(&orm.model(query, &r.options)?),
             "parameters" => json_of(&orm.parameters(query, &r.options)?),
@@ -1272,5 +1329,98 @@ mod identity_context_tests {
         ));
         assert_eq!(c.get("companyId"), Some(&json!(12)));
         assert_eq!(c.get("username"), Some(&json!("ana@shop")));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Orders in sales and Customers in crm, each source with a mapping of its own
+    fn resolved() -> Resolved {
+        let mut orm = Orm::new();
+        let schema = json!({
+            "domain": { "entities": [
+                { "name": "Customers", "primaryKey": ["id"], "properties": [{ "name": "id", "type": "integer", "required": true }, { "name": "name" }] },
+                { "name": "Orders", "primaryKey": ["id"],
+                  "properties": [{ "name": "id", "type": "integer", "required": true }, { "name": "customerId", "type": "integer" }, { "name": "status" }],
+                  "relations": [{ "name": "customer", "from": "customerId", "entity": "Customers", "to": "id" }] }
+            ] },
+            "infrastructure": {
+                "mappings": [
+                    { "name": "sales", "entities": [{ "name": "Orders", "mapping": "sales_orders" }] },
+                    { "name": "crm", "entities": [{ "name": "Customers", "mapping": "crm_customers" }] }
+                ],
+                "sources": [
+                    { "name": "sales", "dialect": "PostgreSQL", "mapping": "sales", "connection": {} },
+                    { "name": "crm", "dialect": "PostgreSQL", "mapping": "crm", "connection": {} }
+                ],
+                "stages": [{ "name": "default", "sources": [{ "name": "sales", "condition": "entity == \"Orders\"" }, { "name": "crm" }] }]
+            }
+        });
+        orm.init_schema(serde_json::from_value(schema).unwrap()).unwrap();
+        Resolved {
+            orm: Arc::new(orm),
+            options: QueryOptions::stage("default"),
+            scope: Scope {
+                view: String::new(),
+                views: vec![],
+                stage: "default".into(),
+                stages: vec![],
+                permissions: vec![],
+                access: BTreeMap::new(),
+                roles: vec![],
+                max_rows: None,
+            },
+        }
+    }
+
+    #[test]
+    fn a_query_with_a_field_of_another_source_is_built_as_lambdaorm_runs_it() {
+        let r = resolved();
+        let ctx = Ctx {
+            principal: Principal::default(),
+            transport: "test",
+        };
+        for (query, kind) in [
+            (
+                "Orders.map(p => ({ id: p.id, who: p.customer.name }))",
+                SentenceType::Dql,
+            ),
+            (
+                "Orders.filter(p => p.customer.name == name).map(p => ({ id: p.id }))",
+                SentenceType::Dql,
+            ),
+            (
+                "Orders.filter(p => p.customer.name == name).map(p => ({ who: p.customer.name, n: count(p.id) }))",
+                SentenceType::Dql,
+            ),
+            (
+                "Orders.update(p => ({ status: status })).filter(p => p.customer.name == name)",
+                SentenceType::Dml,
+            ),
+        ] {
+            assert!(
+                r.orm.build(query, &r.options).is_err(),
+                "a JOIN to another source: {query}"
+            );
+            assert_eq!(r.build(&ctx, query).unwrap().kind, kind, "{query}");
+        }
+        // a name that doesn't exist is still the error of the query
+        let error = r.build(&ctx, "Orders.map(p => ({ who: p.customer.nme }))").unwrap_err();
+        assert!(error.message.contains("did you mean name?"), "{}", error.message);
+    }
+
+    #[test]
+    fn the_plan_across_sources_gives_the_sentence_of_each_one() {
+        let r = resolved();
+        let query = "Orders.filter(p => p.customer.name == name).map(p => ({ who: p.customer.name })).sort(p => p.who)";
+        let plan = r.plan(query).unwrap();
+        let text = serde_json::to_string(&plan).unwrap();
+        assert!(!text.contains("JOIN"), "{text}");
+        assert_eq!(plan.source, "sales");
+        let sources: Vec<String> = plan.children.unwrap().into_iter().map(|c| c.source).collect();
+        assert_eq!(sources, ["crm", "crm"]);
+        assert_eq!(plan.in_memory.unwrap(), ["map", "sort"]);
     }
 }
