@@ -4,6 +4,15 @@ All notable changes to this project will be documented in this file.
 
 ## Versions
 
+### 9.30.0 (2026-12-18)
+
+- **λORM 0.1.15**: `stage import` (and the seed) inserts each entity in its own step, composite children too (taken
+  out of their parent's rows, once even when they come under two parents), ordered by what they reference, and only the
+  entities that bring rows; so a cycle through composite children is ordered or cut like a direct one (it failed with
+  *cannot be sorted by their relations*).
+- The example of the MCP tool `stage_import` gives the data as `stage_export` returns it
+  (`{ "entities": [{ "entity", "rows" }] }`; it said `{ "Countries": [] }`, which failed with *missing field entities*).
+
 ### 9.29.0 (2026-12-18)
 
 - **λORM 0.1.14**: `stage import` (and the seed) imports entities whose relations make a cycle: the optional relations

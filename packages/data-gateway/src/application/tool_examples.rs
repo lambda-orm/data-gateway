@@ -326,7 +326,7 @@ pub fn schema_examples(tool: &str, hint: Option<&DomainHint>, can_write: bool) -
         "stage_import" => vec![example(
             "Stage default",
             format!("Rows of {e} into the stage default (data as stage_export gives it)"),
-            json!({ "stage": "default", "data": Value::Object(Map::from_iter([(e.clone(), json!([]))])) }),
+            json!({ "stage": "default", "data": { "entities": [{ "entity": e, "rows": [] }] } }),
         )],
         _ => none(),
     }
