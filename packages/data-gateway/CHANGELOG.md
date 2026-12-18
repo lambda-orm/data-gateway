@@ -4,6 +4,12 @@ All notable changes to this project will be documented in this file.
 
 ## Versions
 
+### 9.29.0 (2026-12-18)
+
+- **λORM 0.1.14**: `stage import` (and the seed) imports entities whose relations make a cycle: the optional relations
+  that cut it are inserted null and set once every row is in (it failed with *cannot be sorted by their relations*); a
+  cycle of required relations fails naming each relation once. `stage delete` uses the same order.
+
 ### 9.28.0 (2026-12-18)
 
 - **λORM 0.1.13**: a string in a `json` property that is not JSON text is written as the JSON string it is (`dry` →
