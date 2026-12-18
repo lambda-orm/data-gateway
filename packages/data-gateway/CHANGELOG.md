@@ -4,7 +4,7 @@ All notable changes to this project will be documented in this file.
 
 ## Versions
 
-### Unreleased
+### 9.29.0 (2026-12-18)
 
 - **λORM 0.1.14**: `stage import` (and the seed) imports entities whose relations make a cycle: the optional relations
   that cut it are inserted null and set once every row is in (it failed with *cannot be sorted by their relations*); a
