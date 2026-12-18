@@ -4,6 +4,13 @@ All notable changes to this project will be documented in this file.
 
 ## Versions
 
+### Unreleased
+
+- **λORM 0.1.13**: a string in a `json` property that is not JSON text is written as the JSON string it is (`dry` →
+  `"dry"`; it failed in Postgres with *invalid input syntax for type json*), so what is read from a json column can be
+  written back; the check of the `enum` of an optional property with no value passes (it failed with *invalid value for
+  property*).
+
 ### 9.27.0 (2026-12-18)
 
 - **`context.username` is the name of the user**: the context of λORM of every request carries `username` (who calls,
