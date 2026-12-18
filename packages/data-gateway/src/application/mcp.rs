@@ -309,7 +309,7 @@ fn specs(can_write: bool, domain: &str) -> Vec<ToolSpec> {
             name: "stage_import",
             title: "Stage import",
             description: "Imports data (as stage_export returns it) into a stage.".into(),
-            properties: json!({ "stage": name_schema("stage", true), "data": { "type": "object", "description": "The data, as stage_export returns it" } }),
+            properties: json!({ "stage": name_schema("stage", true), "data": { "type": "object", "description": "The data, as stage_export returns it: { \"entities\": [{ \"entity\": \"Countries\", \"rows\": [...] }] }, each row with its composite children" } }),
             required: &["stage", "data"],
             permissions: &["stage.import"],
             annotations: destructive(),
