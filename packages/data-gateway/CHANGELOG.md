@@ -4,7 +4,7 @@ All notable changes to this project will be documented in this file.
 
 ## Versions
 
-### Unreleased
+### 9.32.0 (2026-12-18)
 
 - **Prompts of the MCP of a schema**, one for each job that repeats, for any schema: `ask`, `explore-entity`, `from-sql`,
   `model-change`, `case-queries` and `mock-stage`, besides `start`. Each one is a file of `assets/prompts/` (a header and
