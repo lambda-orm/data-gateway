@@ -4,7 +4,7 @@ All notable changes to this project will be documented in this file.
 
 ## Versions
 
-### Unreleased
+### 9.31.0 (2026-12-18)
 
 - **λORM 0.1.16**: `stage import` leaves out the rows of an entity the schema doesn't have, as before 0.1.15 (it
   failed with *Entity Employees not found*; 9.30.0 had no image because of it).
