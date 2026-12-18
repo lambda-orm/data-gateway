@@ -4,7 +4,7 @@ All notable changes to this project will be documented in this file.
 
 ## Versions
 
-### Unreleased
+### 9.33.0 (2026-12-18)
 
 - **Queries across sources**: a `map`, a `sort`, a `having` or a `filter` with a field of a relation of another source
   (`p.country.name`) no longer fails with *Not exists entity* or *not found mapping*: the gateway built it as a JOIN to
