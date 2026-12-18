@@ -4,6 +4,13 @@ All notable changes to this project will be documented in this file.
 
 ## Versions
 
+### Unreleased
+
+- **Prompts of the MCP of a schema**, one for each job that repeats, for any schema: `ask`, `explore-entity`, `from-sql`,
+  `model-change`, `case-queries` and `mock-stage`, besides `start`. Each one is a file of `assets/prompts/` (a header and
+  a template): a new prompt is a new file. `prompts/list` gives the ones whose tools the credential has; `prompts/get`
+  answers `-32602` when a required argument or a tool is missing.
+
 ### 9.31.0 (2026-12-18)
 
 - **λORM 0.1.16**: `stage import` leaves out the rows of an entity the schema doesn't have, as before 0.1.15 (it

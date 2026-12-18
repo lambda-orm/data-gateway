@@ -84,6 +84,26 @@ In Claude Code a prompt is a slash command: `/mcp__<server>__start`, with the ta
 In the IDE, *Administration › AI › MCP › Prompts* lists them; open one, fill in its arguments and **Get** shows the
 messages as the agent gets them.
 
+## Prompts for a task {#prompts-for-a-task}
+
+Since data-gateway 9.32.0 there is also a prompt for each job that repeats. They work on any schema: they say how to do
+the job with the tools, and the agent finds the names.
+
+| Prompt | Arguments | What it asks for | Changes |
+| --- | --- | --- | --- |
+| `ask` | `question` | the answer to a question in plain words, with the query that gives it | nothing |
+| `explore-entity` | `entity` | an entity explained: its fields, relations, rules and data | nothing |
+| `from-sql` | `sql` | the λORM query of a SQL statement, compared with the SQL λORM would run | nothing |
+| `model-change` | `change` | the design of a change of the model: what it touches, the databases and the data | nothing without your OK |
+| `case-queries` | `folder` (optional) | a query for each folder of the workbench that has a diagram and no query | the workbench |
+| `mock-stage` | `name`, `dialect` and `rows` (optional) | a stage with a single database and sample rows in every entity | the model and the new database, with your OK |
+
+An agent only sees the prompts whose tools it has: one that doesn't write in the workbench has no `case-queries`.
+
+```text
+/mcp__northwind__explore-entity Orders
+```
+
 ## Telling the agent where to start
 
 A line in the prompt, or in the `CLAUDE.md` of the project, saves it guesses:
