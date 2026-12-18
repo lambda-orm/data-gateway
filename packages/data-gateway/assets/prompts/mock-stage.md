@@ -27,7 +27,9 @@ The dialect of its database: the one most entities use today.
 
 ## 1. The stage
 
-1. `schema_stages`, `schema_sources`, `schema_mappings` and `model_get`: what there is. If `{{name}}` already exists, stop and
+1. `schema_stages` and `schema_sources`: what there is. `schema_mappings`, `schema_domain` and `model_get` are megabytes in a
+   large schema: ask `schema_mappings` for one entity (`mapping` and `entity`), and the other two only if you can keep the
+   answer in a file and read it by parts; if not, go entity by entity with `schema_describe`. If `{{name}}` already exists, stop and
    ask.
 2. You need an empty database (or an empty schema in one) and the variable with its connection. You can't create them: ask
    the person for the name of the variable, never for its value.
@@ -40,7 +42,7 @@ The dialect of its database: the one most entities use today.
 
 Generate it. Copy from another stage only if the person asks: its rows may be personal data.
 
-- Work from `schema_domain`: types, lengths, required fields, enums, constraints (`orm_constraints`), relations.
+- Work from `schema_describe` (or `schema_domain` in a file): types, lengths, required fields, enums, constraints (`orm_constraints`), relations.
 - Values that make sense for the name of the property and its type: an email, a phone with its country code, a city, an
   amount. Invented people and companies, with domains such as `example.com`.
 - Ranges in order (a start before its end), totals that add up, statuses that agree with the dates, unique keys without
