@@ -897,9 +897,9 @@ dependencies = [
 
 [[package]]
 name = "expr3"
-version = "0.1.12"
+version = "0.1.13"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1c151857e6f8acd9d8a770fb629809d619df1c493046410919f1ad15704686f0"
+checksum = "81c906073a97072f7d6c937e8f20327c3e13aa62969cbe5cdc3051fda127545b"
 dependencies = [
  "fastrand",
  "foldhash",
@@ -1159,9 +1159,9 @@ dependencies = [
 
 [[package]]
 name = "h3lp"
-version = "0.1.12"
+version = "0.1.13"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "cd9e84e2b6fdcf796d93e1e3fbc47922a2cf90df80f6cb78a2c978604f189628"
+checksum = "c01b43c99b2a108bb5e1b16e0ba48f875c8664210d62a3cd339bd6430ad6891d"
 dependencies = [
  "foldhash",
  "hashbrown 0.17.2",
@@ -1732,9 +1732,9 @@ dependencies = [
 
 [[package]]
 name = "json-light"
-version = "0.1.12"
+version = "0.1.13"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "cce0391b7a495946a32a24b9419a57f3cd18295c1bb75642048c403efb291175"
+checksum = "be13d880ef7b7f35aedd4b295863e52095a75bfc05080b9f63efbc2630bcfa93"
 dependencies = [
  "h3lp",
  "thiserror",
@@ -1752,9 +1752,9 @@ dependencies = [
 
 [[package]]
 name = "lambdaorm"
-version = "0.1.12"
+version = "0.1.13"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "74caae363a5ae81a2facb4c282be1e1b8de823a7991b780e031d0931ab41a2b1"
+checksum = "e83b4ebe75c08ef09da55b65935d430f96ed9f353ffe6ee04a6b08fa979c7044"
 dependencies = [
  "aes",
  "bytes",
@@ -1811,9 +1811,9 @@ dependencies = [
 
 [[package]]
 name = "lambdaorm-base"
-version = "0.1.12"
+version = "0.1.13"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "46f19207d1f91ce64dafbfc02d68028b214b2b584108139454fc0dc85e63f1fd"
+checksum = "ef2f088f623cc716344f1244678a1f5f44888e8f7354b32c2ce300659b41def3"
 dependencies = [
  "expr3",
  "foldhash",
@@ -1834,9 +1834,9 @@ dependencies = [
 
 [[package]]
 name = "lambdaorm-cli"
-version = "0.1.12"
+version = "0.1.13"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "38eee899950093f95941a5c3e3ed643303007e0ccc9964e2a77afaf549240ebd"
+checksum = "d03c283d6fe0ac3bfafc2d8fedf124cfaabe3b3eab337dcfcedf3ead5cdef90b"
 dependencies = [
  "clap",
  "dotenvy",
@@ -1854,7 +1854,7 @@ dependencies = [
 
 [[package]]
 name = "lambdaorm-data-gateway"
-version = "9.27.0"
+version = "9.28.0"
 dependencies = [
  "axum",
  "base64 0.22.1",
@@ -4194,9 +4194,9 @@ checksum = "86a801b3cea342a06d468c8710662aa29e5e05e4f5c0d62f00bbb7f2ad7941c2"
 
 [[package]]
 name = "typ3s"
-version = "0.1.12"
+version = "0.1.13"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b44c3109628bdeae8c1eca16052fe1f33bde472ecc718250229bc3f5fa937127"
+checksum = "878b6a0e798727ef96ff7668e1d4803828219fdd0dab5e026d4c17475e26e2da"
 dependencies = [
  "foldhash",
  "h3lp",
