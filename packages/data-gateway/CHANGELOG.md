@@ -4,6 +4,12 @@ All notable changes to this project will be documented in this file.
 
 ## Versions
 
+### 9.35.0 (2026-12-19)
+
+- **λORM 0.1.18**: many queries with several includes at once no longer hang until they time out: with every connection
+  of the pool held by a query that waited for another to read its includes, none ended. A query now takes another
+  connection only if one is free, and reads its includes one after the other otherwise.
+
 ### 9.34.0 (2026-12-19)
 
 - **λORM 0.1.17**: an `update` with an include inside an include of compositions
