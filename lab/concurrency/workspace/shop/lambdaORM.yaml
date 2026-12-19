@@ -1,0 +1,102 @@
+# The schema of the concurrency lab (README.md): a shop whose reads have several lists each (the products with their
+# category, supplier, tags, features and images; the orders with their customer and their lines, each with its product),
+# so that many queries at once need more connections than the pool has.
+domain:
+  entities:
+  - name: Categories
+    primaryKey: [id]
+    properties:
+    - { name: id, type: integer, required: true }
+    - { name: name, length: 60, required: true }
+  - name: Suppliers
+    primaryKey: [id]
+    properties:
+    - { name: id, type: integer, required: true }
+    - { name: name, length: 80, required: true }
+    - { name: country, length: 3, required: true }
+  - name: Products
+    primaryKey: [id]
+    indexes:
+    - { name: category, fields: [categoryId] }
+    - { name: supplier, fields: [supplierId] }
+    properties:
+    - { name: id, type: integer, required: true }
+    - { name: name, length: 80, required: true }
+    - { name: categoryId, type: integer, required: true }
+    - { name: supplierId, type: integer, required: true }
+    - { name: price, type: decimal, required: true }
+    - { name: stock, type: integer, required: true }
+    relations:
+    - { name: category, from: categoryId, entity: Categories, to: id }
+    - { name: supplier, from: supplierId, entity: Suppliers, to: id }
+    - { name: tags, type: manyToOne, composite: true, from: id, entity: ProductTags, to: productId }
+    - { name: features, type: manyToOne, composite: true, from: id, entity: ProductFeatures, to: productId }
+    - { name: images, type: manyToOne, composite: true, from: id, entity: ProductImages, to: productId }
+  - name: ProductTags
+    primaryKey: [productId, tag]
+    properties:
+    - { name: productId, type: integer, required: true }
+    - { name: tag, length: 40, required: true }
+    relations:
+    - { name: product, from: productId, entity: Products, to: id }
+  - name: ProductFeatures
+    primaryKey: [productId, name]
+    properties:
+    - { name: productId, type: integer, required: true }
+    - { name: name, length: 40, required: true }
+    - { name: value, length: 80, required: true }
+    relations:
+    - { name: product, from: productId, entity: Products, to: id }
+  - name: ProductImages
+    primaryKey: [productId, position]
+    properties:
+    - { name: productId, type: integer, required: true }
+    - { name: position, type: integer, required: true }
+    - { name: url, length: 200, required: true }
+    relations:
+    - { name: product, from: productId, entity: Products, to: id }
+  - name: Customers
+    primaryKey: [id]
+    indexes:
+    - { name: name, fields: [name] }
+    properties:
+    - { name: id, type: integer, required: true }
+    - { name: name, length: 80, required: true }
+    - { name: country, length: 3, required: true }
+  - name: Orders
+    primaryKey: [id]
+    indexes:
+    - { name: customer, fields: [customerId] }
+    properties:
+    - { name: id, type: integer, required: true }
+    - { name: customerId, type: integer, required: true }
+    - { name: orderedAt, type: dateTime, required: true }
+    - { name: total, type: decimal, required: true }
+    relations:
+    - { name: customer, from: customerId, entity: Customers, to: id }
+    - { name: lines, type: manyToOne, composite: true, from: id, entity: OrderLines, to: orderId }
+  - name: OrderLines
+    primaryKey: [orderId, position]
+    indexes:
+    - { name: product, fields: [productId] }
+    properties:
+    - { name: orderId, type: integer, required: true }
+    - { name: position, type: integer, required: true }
+    - { name: productId, type: integer, required: true }
+    - { name: quantity, type: integer, required: true }
+    - { name: price, type: decimal, required: true }
+    relations:
+    - { name: order, from: orderId, entity: Orders, to: id }
+    - { name: product, from: productId, entity: Products, to: id }
+infrastructure:
+  mappings:
+  - name: default
+  sources:
+  - name: main
+    dialect: PostgreSQL
+    mapping: default
+    connection: ${SHOP_DB}
+  stages:
+  - name: default
+    sources:
+    - name: main
