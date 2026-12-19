@@ -1,5 +1,11 @@
 # @lambdaorm/ui
 
+## 0.16.0
+
+### Minor Changes
+
+- 5ab3eef: CodeEditor shows Markdown (`language: 'markdown'`), wrapping its lines.
+
 ## 0.15.0
 
 ### Minor Changes
