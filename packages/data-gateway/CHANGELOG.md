@@ -4,6 +4,12 @@ All notable changes to this project will be documented in this file.
 
 ## Versions
 
+### 9.34.0 (2026-12-19)
+
+- **λORM 0.1.17**: an `update` with an include inside an include of compositions
+  (`Properties.update().include(p => p.thresholdBands.include(b => b.values))`) saves the children of the children too;
+  it lost them without an error.
+
 ### 9.33.0 (2026-12-18)
 
 - **Queries across sources**: a `map`, a `sort`, a `having` or a `filter` with a field of a relation of another source
