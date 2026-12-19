@@ -1,0 +1,6 @@
+{
+	"_": "Queries of your own for load.mjs (--queries queries.example.json): a name, its query of λORM and its values. A value \"{{int:1..2000}}\" is a whole number of that range and \"{{one:a,b,c}}\" one of those words, each call another.",
+	"product": { "query": "Products.filter(p => p.id == id).include(p => [p.category, p.tags])", "data": { "id": "{{int:1..2000}}" } },
+	"customer-orders": { "query": "Orders.filter(p => p.customerId == id).include(p => p.lines).sort(p => desc(p.orderedAt))", "data": { "id": "{{int:1..1000}}" } },
+	"by-country": { "query": "Customers.filter(p => p.country == country).page(1, 100)", "data": { "country": "{{one:ESP,ARG,PER,MEX}}" } }
+}
