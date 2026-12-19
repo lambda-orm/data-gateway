@@ -48,6 +48,9 @@ mongodb = { version = "3", default-features = false, features = ["compat-3-0-0",
 [dev-dependencies]
 tokio-tungstenite = "0.30"
 
+[profile.dev]
+debug = "line-tables-only"
+
 [profile.release]
 lto = "thin"
 codegen-units = 4
