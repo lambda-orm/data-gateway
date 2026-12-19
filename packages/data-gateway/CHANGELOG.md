@@ -4,6 +4,13 @@ All notable changes to this project will be documented in this file.
 
 ## Versions
 
+### 9.36.0 (2026-12-19)
+
+- **λORM 0.1.19**: a grouped query that sorts or filters by the alias of an aggregate of its map
+  (`map(p => ({ total: sum(p.total) })).sort(p => desc(p.total))`, `having(p => p.total > 10)`) works: the sort used the
+  property of the entity with the alias' name (an error in Postgres, the wrong order in SQLite), and the having named
+  the alias, which Postgres doesn't see there.
+
 ### 9.35.0 (2026-12-19)
 
 - **λORM 0.1.18**: many queries with several includes at once no longer hang until they time out: with every connection
