@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.9.0 (2026-12-21)
 
 - **The trace of OpenTelemetry without writing it**: without `Traceparent`, each request sends the id of
   `Activity.Current` (`GatewayOptions.ActiveTraceparent`), where OpenTelemetry .NET keeps its span; no dependency.

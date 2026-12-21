@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.4.0 (2026-12-21)
 
 - **The trace of OpenTelemetry without writing it**: without `traceparent`, each request sends the `traceparent` of
   the active span when `opentelemetry-api` is installed (`active_traceparent`, the extra `opentelemetry`).

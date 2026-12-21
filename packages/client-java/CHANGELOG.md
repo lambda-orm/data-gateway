@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.9.0 (2026-12-21)
 
 - **The trace of OpenTelemetry without writing it**: without `traceparent(…)`, each request sends the `traceparent` of
   `Span.current()` when `opentelemetry-api` is on the class path (`GatewayOptions.activeTraceparent()`); an optional

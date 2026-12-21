@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.12.0 (2026-12-21)
 
 - **The trace of OpenTelemetry without writing it**: without `WithTraceparent`, each request sends the `traceparent` of
   the span of OpenTelemetry in the `ctx` of the operation (`ActiveTraceparent`); the module requires
