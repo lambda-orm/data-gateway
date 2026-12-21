@@ -1,5 +1,11 @@
 # @lambdaorm/data-gateway-client-node
 
+## 0.12.0
+
+### Minor Changes
+
+- 3e3f5ac: The trace of OpenTelemetry without writing it: without the option `traceparent`, each request sends the `traceparent` of the active span when `@opentelemetry/api` is installed (`activeTraceparent`, an optional peer dependency).
+
 ## 0.11.0
 
 ### Minor Changes
