@@ -1,5 +1,12 @@
 # @lambdaorm/ui
 
+## 0.17.0
+
+### Minor Changes
+
+- 48e6a8f: The form of a mapping: Config, List and Diagram of its tables; a table chosen shows on the right its table and its columns in their order (↑ ↓ move one, the order of the columns of its table), and a column chosen its mapping (column, dbType, length, precision, scale, readMappingExp). Edit on the diagram of a mapping opens its form on the diagram.
+- ae9282b: The order of the properties also in the List of a mapping and in the Properties of an entity: alphabetical by default or as declared, the same choice as their diagram (# stays the place as declared).
+
 ## 0.16.0
 
 ### Minor Changes
