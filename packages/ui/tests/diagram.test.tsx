@@ -340,7 +340,7 @@ describe('DomainDiagram', () => {
 		expect(container.querySelectorAll('.lw-diagram-svg .lw-entity').length).toBe(3)
 		fireEvent.click(within(form).getByRole('button', { name: 'Apply' }))
 		await waitFor(() => expect([...container.querySelectorAll('.lw-diagram-svg [data-entity]')].map(e => e.getAttribute('data-entity'))).toEqual(['Orders']))
-		expect([...container.querySelectorAll('.lw-diagram-svg [data-entity=Orders] [data-field]')].map(e => e.getAttribute('data-field'))).toEqual(['id', 'customerId'])
+		expect([...container.querySelectorAll('.lw-diagram-svg [data-entity=Orders] [data-field]')].map(e => e.getAttribute('data-field'))).toEqual(['customerId', 'id'])
 		expect(filter.querySelector('.lw-tool-dot')).toBeTruthy()
 		// open again: what is applied
 		fireEvent.click(filter)

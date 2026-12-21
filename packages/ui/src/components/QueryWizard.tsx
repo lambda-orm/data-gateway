@@ -7,6 +7,7 @@ import {
 	emptyWizard, entityNameOf, wizardOf, filterExample, isIncluded, isLabel, joinOf, outputsOf, pathOf, queryOf, tableKeys, tidy, variableOf, WizardEntity, wizardBoxesOf,
 	wizardDomainOf, WizardReading, WizardSort, WizardState, withAllFields, withEntity, withField, withoutTable
 } from '../domain/queryWizard'
+import { FieldOrder, orderedProperties } from '../domain/diagramFields'
 import { typeKind } from '../domain/typeKind'
 import { wizardMessagesOf } from '../domain/wizardI18n'
 import { format, Locale } from '../domain/i18n'
@@ -57,6 +58,8 @@ export const QueryWizard: React.FC<QueryWizardProps> = ({ api, schema, domain, i
 	// the table whose form is at the side (the root at first), and the query shown under the diagram
 	const [selected, setSelected] = useState<string>()
 	const [showQuery, setShowQuery] = useState(false)
+	// the order of the fields, in the boxes and in the form (an option of the diagram): by name, or as the entity declares them
+	const [fieldOrder, setFieldOrder] = useState<FieldOrder>('alphabetical')
 	const query = useMemo(() => state.root ? queryOf(state, domain) : '', [state, domain])
 	const boxes = useMemo(() => wizardBoxesOf(state, domain), [state, domain])
 	// each table a box of its own, named as in the wizard (an entity in several parts of the query: relation/entity)
@@ -154,7 +157,7 @@ export const QueryWizard: React.FC<QueryWizardProps> = ({ api, schema, domain, i
 						<DomainDiagram key={state.root} api={api} schema={schema} domain={drawn} theme={theme} locale={locale as Locale | undefined} entities={entities} keep={state.root}
 							positions={state.positions} onPositionsChange={positions => setState(s => ({ ...s, positions }))} boxes={boxes} toolbar={queryButton}
 							onSelectEntity={setSelected} selection={{ entity: chosen }}
-							onAddEntities={addEntities} onRemoveEntity={entity => removeAll([entity])} onRemoveEntities={removeAll} detail="all" height="100%" layout={layout} />
+							onAddEntities={addEntities} onRemoveEntity={entity => removeAll([entity])} onRemoveEntities={removeAll} detail="all" fieldOrder={fieldOrder} onFieldOrderChange={setFieldOrder} height="100%" layout={layout} />
 					)}
 					{notice && <div className="lw-hint lw-error-text" role="status">{notice}</div>}
 					{showQuery && (
@@ -180,7 +183,7 @@ export const QueryWizard: React.FC<QueryWizardProps> = ({ api, schema, domain, i
 						<label className="lw-check"><input type="checkbox" aria-label={`${chosen}: ${m.allFields}`} checked={!spec.fields}
 							onChange={e => setState(s => withAllFields(s, domain, chosen, e.target.checked))} /> {m.allFields}</label>
 						<div className="lw-wizard-fields">
-							{(entityInfo?.properties ?? []).map(property => {
+							{orderedProperties(entityInfo?.properties, fieldOrder).map(property => {
 								const on = isIncluded(spec, property.name)
 								const label = spec.labels?.[property.name] ?? ''
 								const bad = on && badLabel(label)

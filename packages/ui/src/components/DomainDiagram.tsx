@@ -17,7 +17,7 @@ import { DiagramDetail } from '../domain/savedItems'
 import { typeKind } from '../domain/typeKind'
 import { TypeIcon } from './typeIcon'
 import { diagramMessagesOf } from '../domain/diagramI18n'
-import { HiddenFields, showAllFields, showField, shownProperties } from '../domain/diagramFields'
+import { FieldOrder, HiddenFields, orderedProperties, showAllFields, showField, shownProperties } from '../domain/diagramFields'
 
 export interface DomainDiagramProps {
 	/** URL of the data-gateway (its REST transport); or api */
@@ -66,6 +66,9 @@ export interface DomainDiagramProps {
 	/** What each box shows: all its properties, the keys (PK and FK), the primary key, or its name */
 	detail?: DiagramDetail
 	onDetailChange?: (detail: DiagramDetail) => void
+	/** The order of the fields in the boxes and in the panel of a box: by name (the default), or as the entity (its mapping) declares them */
+	fieldOrder?: FieldOrder
+	onFieldOrderChange?: (order: FieldOrder) => void
 	/** A + on each box that has related tables out of the diagram adds them (editable); from: the box of the + */
 	onAddEntities?: (entities: string[], from?: string) => void
 	/** Instead of the type of each field, a note (a view, a role: readExp when it has one), by entity and field: none, nothing */
@@ -450,6 +453,9 @@ export const DomainDiagram: React.FC<DomainDiagramProps> = props => {
 	const [descriptionsState, setDescriptionsState] = useState(props.descriptions ?? false)
 	const descriptions = props.descriptions ?? descriptionsState
 	const setDescriptions = (value: boolean) => { setDescriptionsState(value); props.onDescriptionsChange?.(value) }
+	const [fieldOrderState, setFieldOrderState] = useState<FieldOrder>(props.fieldOrder ?? 'alphabetical')
+	const fieldOrder = props.fieldOrder ?? fieldOrderState
+	const setFieldOrder = (value: FieldOrder) => { setFieldOrderState(value); props.onFieldOrderChange?.(value) }
 	const boxDrag = useRef<{ name: string, x: number, y: number, from: { x: number, y: number }, all: Record<string, { x: number, y: number }>, moved: boolean, group: string[], starts: Record<string, { x: number, y: number }> }>()
 	const [laid, setLaid] = useState<LayoutResult>()
 	const [drawing, setDrawing] = useState(false)
@@ -547,14 +553,14 @@ export const DomainDiagram: React.FC<DomainDiagramProps> = props => {
 	// the fields each box hides (a saved diagram): by its content
 	const hiddenKey = JSON.stringify(props.hiddenFields ?? null)
 	const detailed = useCallback((e: EntityInfo): EntityInfo => {
-		const kept = { ...e, properties: shownProperties(e.properties, props.hiddenFields?.[e.name]) }
+		const kept = { ...e, properties: orderedProperties(shownProperties(e.properties, props.hiddenFields?.[e.name]), fieldOrder) }
 		const shown = detail === 'all' || detail === 'name'
 			? kept
 			: { ...kept, properties: kept.properties.filter(p => (e.primaryKey ?? []).includes(p.name) || (detail === 'keys' && !!foreignKeys.get(e.name)?.has(p.name))) }
 		if (!propertyFilter.trim()) return shown
 		const keep = namePattern(propertyFilter)
 		return { ...shown, properties: (shown.properties ?? []).filter(p => keep(p.name)) }
-	}, [detail, foreignKeys, propertyFilter, hiddenKey])
+	}, [detail, foreignKeys, propertyFilter, hiddenKey, fieldOrder])
 	// what a view or a role says of the boxes, by its content (a new object of the same content draws nothing again)
 	const viaKey = JSON.stringify(props.via ?? null)
 	const notesKey = JSON.stringify(props.fieldNotes ?? null)
@@ -1047,6 +1053,12 @@ export const DomainDiagram: React.FC<DomainDiagramProps> = props => {
 								<option value="name">{m.detailName}</option>
 							</select>
 						</label>
+						<label className="lw-popover-field"><span>{d.fieldOrder}</span>
+							<select aria-label={d.fieldOrder} value={fieldOrder} onChange={e => setFieldOrder(e.target.value as FieldOrder)}>
+								<option value="alphabetical">{d.fieldOrderAlphabetical}</option>
+								<option value="declared">{d.fieldOrderDeclared}</option>
+							</select>
+						</label>
 						<div className="lw-popover-checks" role="group" aria-label={m.diagramOptions}>
 							<label className="lw-check"><input type="checkbox" checked={relationNames} onChange={e => setRelationNames(e.target.checked)} /> {m.relationNames}</label>
 							<label className="lw-check"><input type="checkbox" checked={descriptions} onChange={e => setDescriptions(e.target.checked)} /> {d.descriptions}</label>
@@ -1173,7 +1185,7 @@ export const DomainDiagram: React.FC<DomainDiagramProps> = props => {
 									onChange={e => props.onHiddenFieldsChange!(showAllFields(props.hiddenFields, fieldsEntity.name, all, e.target.checked))} /> {m.allNone}
 							</label>
 							<ul>
-								{(fieldsEntity.properties ?? []).map(p => (
+								{orderedProperties(fieldsEntity.properties, fieldOrder).map(p => (
 									<li key={p.name}>
 										<label className="lw-check">
 											<input type="checkbox" checked={!hidden.includes(p.name)} onChange={e => props.onHiddenFieldsChange!(showField(props.hiddenFields, fieldsEntity.name, p.name, e.target.checked))} />
