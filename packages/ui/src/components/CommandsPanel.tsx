@@ -21,6 +21,8 @@ export interface CommandsPanelProps {
 	children?: React.ReactNode
 	/** its role of λORM or its stage chosen (its session): who shows them follows (the tree) */
 	onChosen?: () => void
+	/** changes when its role or its stage is chosen elsewhere (the options of a query): its choices follow */
+	scopeRevision?: number
 }
 
 const PREVIEWED: CommandName[] = ['push', 'drop', 'import', 'pull', 'introspect', 'incorporate', 'migrate', 'seed']
@@ -51,7 +53,7 @@ const download = (name: string, value: unknown) => {
  * job; push, drop and import first show what they will do (the sentences by source, the rows of each entity) and run
  * exactly that. The last jobs, with their result.
  */
-export const CommandsPanel: React.FC<CommandsPanelProps> = ({ admin, schema, canSave = false, locale, pollMs = 1000, canBuild = false, title, children, onChosen }) => {
+export const CommandsPanel: React.FC<CommandsPanelProps> = ({ admin, schema, canSave = false, locale, pollMs = 1000, canBuild = false, title, children, onChosen, scopeRevision }) => {
 	// the form of a command that needs a file (import, introspect, incorporate) or a choice (build)
 	const [form, setForm] = useState<'import' | 'introspect' | 'incorporate' | 'build'>()
 	const [built, setBuilt] = useState<{ path: string, written?: string }[]>()
@@ -78,7 +80,7 @@ export const CommandsPanel: React.FC<CommandsPanelProps> = ({ admin, schema, can
 			if (now.stage) setStage(now.stage)
 		} catch { setScope(undefined) }
 	}, [admin, schema])
-	useEffect(() => { loadScope() }, [loadScope])
+	useEffect(() => { loadScope() }, [loadScope, scopeRevision])
 	const choose = (choice: { view?: string, stage?: string }) => attempt(async () => {
 		if (!admin.choose) return
 		await admin.choose(schema, choice)

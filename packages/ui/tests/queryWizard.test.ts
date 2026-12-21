@@ -1,7 +1,7 @@
 // The query wizard as logic: the tables joined by their relations (each one an include), and of each table its fields,
 // their labels, its columns, its filter and its order; the page of the root; what is empty is not applied.
 import { describe, expect, test } from 'vitest'
-import { emptyWizard, filterExample, joinOf, outputsOf, queryOf, tidy, WizardState, wizardBoxesOf, wizardFromQuery, wizardOf, withAllFields, withField, withoutTable } from '../src/domain/queryWizard'
+import { emptyWizard, entityNameOf, filterExample, joinOf, keyOf, outputsOf, queryOf, tidy, WizardState, wizardBoxesOf, wizardFromQuery, wizardDomainOf, wizardOf, withAllFields, withField, withoutTable } from '../src/domain/queryWizard'
 import { DomainInfo } from '../src/domain/diagram'
 
 // λORM names a relation to one oneToMany (this entity has the key) and a relation to many manyToOne
@@ -19,8 +19,8 @@ const domain: DomainInfo = {
 	]
 }
 
-const add = (state: WizardState, entity: string): WizardState => {
-	const join = joinOf(domain, state, entity)
+const add = (state: WizardState, entity: string, from?: string): WizardState => {
+	const join = joinOf(domain, state, entity, from)
 	if (!join) throw new Error(`${entity} can't join`)
 	return { ...state, tables: [...state.tables, join] }
 }
@@ -88,6 +88,58 @@ describe('the query wizard', () => {
 		expect(state.tables.map(t => `${t.from}.${t.relation}`)).toEqual(['Customers.orders', 'Orders.details', 'Orders.details.product', 'Products.category'])
 		expect(queryOf({ ...state, entities: { Categories: { fields: ['name'] } } }, domain)).toBe(
 			'Customers\n\t.include(p => p.orders.include(q => q.details.include(r => r.product.include(s => s.category.map(t => ({ name: t.name }))))))')
+	})
+
+	test('an entity in several parts of the query: each time after the first, relation/entity, with what it reads', () => {
+		let state = add(emptyWizard('Orders'), 'Customers')
+		// Orders is the root: from Customers it joins again by orders
+		state = add(state, 'Orders')
+		state = add(state, 'Orders.details')
+		state = add(state, 'Products')
+		// Orders.details is in the query: from Products (its +) it joins again by details
+		state = add(state, 'Orders.details', 'Products')
+		expect(state.tables.map(t => `${t.from}.${t.relation} → ${keyOf(t)}`)).toEqual([
+			'Orders.customer → Customers', 'Customers.orders → orders/Orders', 'Orders.details → Orders.details',
+			'Orders.details.product → Products', 'Products.details → details/Orders.details'
+		])
+		expect(entityNameOf(state, 'orders/Orders')).toBe('Orders')
+		// a relation is included once from a table
+		expect(joinOf(domain, state, 'Orders', 'Customers')).toBeUndefined()
+		// the name can say the relation (the first time in the query, named as its entity)
+		expect(joinOf(domain, emptyWizard('Customers'), 'orders/Orders')).toEqual({ entity: 'Orders', from: 'Customers', relation: 'orders' })
+		expect(joinOf(domain, emptyWizard('Customers'), 'nope/Orders')).toBeUndefined()
+		state = { ...state, entities: { 'orders/Orders': { fields: ['orderDate'], filter: 'r.orderDate > from' }, Customers: { fields: ['name'] }, 'details/Orders.details': { fields: ['quantity'] } } }
+		const query = queryOf(state, domain)
+		expect(query).toBe([
+			'Orders',
+			'\t.include(p => [p.customer.include(q => q.orders.filter(r => r.orderDate > from).map(r => ({ orderDate: r.orderDate }))).map(q => ({ name: q.name })), ' +
+				'p.details.include(q => q.product.include(r => r.details.map(s => ({ quantity: s.quantity }))))])'
+		].join('\n'))
+		// read back as the same wizard, kept and read back too
+		const reading = wizardFromQuery(query, domain)
+		expect(reading?.unread).toEqual([])
+		expect(reading?.state).toEqual(state)
+		expect(wizardOf(JSON.parse(JSON.stringify(state)))).toEqual(state)
+		// taken out by its name: what it reached goes with it
+		expect(withoutTable(state, 'orders/Orders').tables.map(keyOf)).toEqual(['Customers', 'Orders.details', 'Products', 'details/Orders.details'])
+		expect(withoutTable(state, 'orders/Orders').entities['orders/Orders']).toBeUndefined()
+	})
+
+	test('the domain of the diagram: each table an entity by its name in the wizard; a relation to one already in it offered as relation/entity', () => {
+		let state = add(emptyWizard('Orders'), 'Customers')
+		state = add(state, 'Orders')
+		const drawn = wizardDomainOf(state, domain)
+		const of = (name: string) => drawn.entities.find(e => e.name === name)
+		expect(of('Orders')?.relations?.map(r => `${r.name} → ${r.entity}`)).toEqual(['customer → Customers', 'details → Orders.details'])
+		expect(of('Customers')?.relations?.map(r => `${r.name} → ${r.entity}`)).toEqual(['orders → orders/Orders'])
+		// the copy of Orders: its customer, to Customers already in the query, is offered as customer/Customers
+		expect(of('orders/Orders')?.properties).toEqual(of('Orders')?.properties)
+		expect(of('orders/Orders')?.relations?.map(r => `${r.name} → ${r.entity}`)).toEqual(['customer → customer/Customers', 'details → Orders.details'])
+		expect(of('customer/Customers')?.relations).toEqual([])
+		// out of the query, without relations
+		expect(of('Products')?.relations).toEqual([])
+		// what the + offers joins from its box
+		expect(joinOf(domain, state, 'customer/Customers', 'orders/Orders')).toEqual({ key: 'customer/Customers', entity: 'Customers', from: 'orders/Orders', relation: 'customer' })
 	})
 
 	test('a table taken out takes those reached from it and their fields; the order of the root stays', () => {

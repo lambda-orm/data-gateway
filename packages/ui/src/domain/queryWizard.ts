@@ -5,11 +5,18 @@ import { DomainInfo, EntityInfo, PropertyInfo, RelationInfo } from './diagram'
  * include of its own, to one or to many, nested as they are reached), and for each of them what it reads: its fields
  * (all of them at first), the label of each one in the result, columns of its own (a label and an expression), its
  * filter and its order; the page, only of the root. And the query of λORM that reads them. What is left empty is not
- * applied: no map while it reads every field with its own name.
+ * applied: no map while it reads every field with its own name. An entity can be in several parts of a query: each
+ * time after the first, named relation/entity (customer/Customers).
  */
 export interface WizardTable {
+	/**
+	 * Its name in the wizard (what is read of it, its box, the tables reached from it): its entity, or relation/entity
+	 * when that entity is already in the query (an entity can be in several parts of a query: customer/Customers);
+	 * undefined: its entity
+	 */
+	key?: string
 	entity: string
-	/** the table it is reached from, and the relation of that table */
+	/** the table it is reached from (its name in the wizard), and the relation of that table */
 	from: string
 	relation: string
 }
@@ -43,7 +50,7 @@ export interface WizardState {
 	/** the entity the query starts from */
 	root: string
 	tables: WizardTable[]
-	/** what is read of each table (the root and every include), by its entity; none: all of it */
+	/** what is read of each table (the root and every include), by its name in the wizard; none: all of it */
 	entities: Record<string, WizardEntity>
 	/** only of the root */
 	page: { number: string, size: string }
@@ -85,49 +92,112 @@ export const filterExample = (domain: DomainInfo, name: string, v = 'p'): string
 	return parts.length ? parts.join(' && ') : `${v}.${properties[0].name} == ${properties[0].name}`
 }
 
-/** The tables of the wizard as a tree from the root: each one with its relation */
-const childrenOf = (state: WizardState, entity: string): WizardTable[] => state.tables.filter(t => t.from === entity)
+/** The name of a table in the wizard: its entity, or relation/entity */
+export const keyOf = (table: WizardTable): string => table.key ?? table.entity
+/** The names of the tables of the wizard: the root, then the ones it includes */
+export const tableKeys = (state: WizardState): string[] => [state.root, ...state.tables.map(keyOf)]
+const tableOf = (state: WizardState, key: string): WizardTable | undefined => state.tables.find(t => keyOf(t) === key)
+/** The entity of a table of the wizard, by its name in it */
+export const entityNameOf = (state: WizardState, key: string): string => key === state.root ? state.root : tableOf(state, key)?.entity ?? key
 
-const relationOf = (domain: DomainInfo, table: WizardTable): RelationInfo | undefined =>
-	entityOf(domain, table.from)?.relations?.find(r => r.name === table.relation)
+/** The tables of the wizard as a tree from the root: each one with its relation */
+const childrenOf = (state: WizardState, key: string): WizardTable[] => state.tables.filter(t => t.from === key)
+
+const relationOf = (domain: DomainInfo, state: WizardState, table: WizardTable): RelationInfo | undefined =>
+	entityOf(domain, entityNameOf(state, table.from))?.relations?.find(r => r.name === table.relation)
+
+/**
+ * The name a table reached by a relation would have in the wizard: its entity, or relation/entity when that entity is
+ * already in it (relation/entity (2) when that one is taken too)
+ */
+export const keyFor = (state: WizardState, relation: string, entity: string): string => {
+	const taken = new Set(tableKeys(state))
+	if (!taken.has(entity)) return entity
+	const base = `${relation}/${entity}`
+	let key = base
+	for (let n = 2; taken.has(key); n++) key = `${base} (${n})`
+	return key
+}
+
+/** relation/entity, relation/entity (2): the relation and the entity of the name */
+const keyParts = (name: string): { relation?: string, entity: string } => {
+	const m = /^([A-Za-z_$][\w$]*)\/([^/\s]+?)(?: \(\d+\))?$/.exec(name)
+	return m ? { relation: m[1], entity: m[2] } : { entity: name }
+}
 
 /**
  * How a table could join the wizard: through a relation to it of the table whose + was used, else of the first table
- * of the wizard that has one (each relation is an include of its own: to one or to many, from any table).
+ * of the wizard that has one (each relation is an include of its own: to one or to many, from any table). A relation
+ * is included once from a table; an entity already in the query joins again by another relation, as relation/entity
+ * (the name asked can say the relation: customer/Customers).
  */
-export const joinOf = (domain: DomainInfo, state: WizardState, entity: string, prefer?: string): WizardTable | undefined => {
-	if (entity === state.root || state.tables.some(t => t.entity === entity)) return undefined
-	const all = [state.root, ...state.tables.map(t => t.entity)]
-	const present = prefer && all.includes(prefer) ? [prefer, ...all.filter(e => e !== prefer)] : all
+export const joinOf = (domain: DomainInfo, state: WizardState, name: string, prefer?: string): WizardTable | undefined => {
+	const { relation: wanted, entity } = keyParts(name)
+	if (!entityOf(domain, entity)) return undefined
+	const all = tableKeys(state)
+	const present = prefer && all.includes(prefer) ? [prefer, ...all.filter(k => k !== prefer)] : all
 	for (const from of present) {
-		const relation = entityOf(domain, from)?.relations?.find(r => r.entity === entity)
-		if (relation) return { entity, from, relation: relation.name }
+		const relation = entityOf(domain, entityNameOf(state, from))?.relations?.find(r => r.entity === entity && (wanted === undefined || r.name === wanted) &&
+			!state.tables.some(t => t.from === from && t.relation === r.name))
+		if (!relation) continue
+		const key = keyFor(state, relation.name, entity)
+		return { ...(key !== entity ? { key } : {}), entity, from, relation: relation.name }
 	}
 	return undefined
 }
 
 /** A table and every table reached from it, taken out of the wizard (and what was read of them) */
-export const withoutTable = (state: WizardState, entity: string): WizardState => {
-	if (entity === state.root) return state
-	const gone = new Set<string>([entity])
+export const withoutTable = (state: WizardState, key: string): WizardState => {
+	if (key === state.root) return state
+	const gone = new Set<string>([key])
 	let grew = true
 	while (grew) {
 		grew = false
-		for (const t of state.tables) if (gone.has(t.from) && !gone.has(t.entity)) { gone.add(t.entity); grew = true }
+		for (const t of state.tables) if (gone.has(t.from) && !gone.has(keyOf(t))) { gone.add(keyOf(t)); grew = true }
 	}
 	const entities = Object.fromEntries(Object.entries(state.entities).filter(([name]) => !gone.has(name)))
-	return { ...state, tables: state.tables.filter(t => !gone.has(t.entity)), entities }
+	return { ...state, tables: state.tables.filter(t => !gone.has(keyOf(t))), entities }
+}
+
+/**
+ * The domain the diagram of the wizard draws: each table of the wizard an entity named as it is in it (customer/Customers
+ * a copy of Customers), its relations to the tables it includes; a relation not included yet to an entity already in
+ * the query goes to relation/entity (what its + offers, out of the diagram). The entities out of the query, without
+ * relations: a table joins by the relations of the tables in it.
+ */
+export const wizardDomainOf = (state: WizardState, domain: DomainInfo): DomainInfo => {
+	const keys = tableKeys(state)
+	const inQuery = new Set(keys.map(k => entityNameOf(state, k)))
+	const offered = new Map<string, EntityInfo>()
+	const tables: EntityInfo[] = []
+	for (const key of keys) {
+		const entity = entityOf(domain, entityNameOf(state, key))
+		if (!entity) continue
+		const relations = (entity.relations ?? []).map(r => {
+			const joined = state.tables.find(t => t.from === key && t.relation === r.name)
+			if (joined) return { ...r, entity: keyOf(joined) }
+			if (!inQuery.has(r.entity)) return r
+			const name = keyFor(state, r.name, r.entity)
+			const target = entityOf(domain, r.entity)
+			if (target && !offered.has(name)) offered.set(name, { ...target, name, relations: [] })
+			return { ...r, entity: name }
+		})
+		tables.push({ ...entity, name: key, relations })
+	}
+	const named = new Set(keys)
+	const rest = domain.entities.filter(e => !named.has(e.name)).map(e => ({ ...e, relations: [] }))
+	return { ...domain, entities: [...tables, ...rest, ...offered.values()] }
 }
 
 const VARIABLES = ['p', 'q', 'r', 's', 't', 'u', 'v', 'w']
 const variableAt = (depth: number) => VARIABLES[depth] ?? `x${depth}`
 
 /** How many includes a table is from the root (0 the root); -1 when it isn't in the wizard */
-const depthOf = (state: WizardState, entity: string): number => {
+const depthOf = (state: WizardState, key: string): number => {
 	let depth = 0
-	let at = entity
+	let at = key
 	while (at !== state.root) {
-		const table = state.tables.find(t => t.entity === at)
+		const table = tableOf(state, at)
 		if (!table || depth > state.tables.length) return -1
 		at = table.from
 		depth++
@@ -136,12 +206,12 @@ const depthOf = (state: WizardState, entity: string): number => {
 }
 
 /** The variable of a table in the query: p the root, q what it includes, r what those include… */
-export const variableOf = (state: WizardState, entity: string): string => variableAt(Math.max(0, depthOf(state, entity)))
+export const variableOf = (state: WizardState, key: string): string => variableAt(Math.max(0, depthOf(state, key)))
 
 /** How the query reaches a table: Orders, p.details, q.product */
-export const pathOf = (state: WizardState, entity: string): string => {
-	const table = state.tables.find(t => t.entity === entity)
-	return entity === state.root || !table ? entity : `${variableOf(state, table.from)}.${table.relation}`
+export const pathOf = (state: WizardState, key: string): string => {
+	const table = tableOf(state, key)
+	return key === state.root || !table ? key : `${variableOf(state, table.from)}.${table.relation}`
 }
 
 /** A name the result can have: a label of a field, of a column */
@@ -181,19 +251,19 @@ const columnsOk = (spec: WizardEntity, taken: Set<string>): WizardExtraColumn[] 
 }
 
 /** What a table gives to the result, in order: the fields it reads (in the order of the entity), then its columns */
-export const outputsOf = (state: WizardState, domain: DomainInfo, entity: string): WizardOutput[] => {
-	const spec = specOf(state, entity)
-	const fields: WizardOutput[] = (entityOf(domain, entity)?.properties ?? []).filter(p => isIncluded(spec, p.name))
+export const outputsOf = (state: WizardState, domain: DomainInfo, key: string): WizardOutput[] => {
+	const spec = specOf(state, key)
+	const fields: WizardOutput[] = (entityOf(domain, entityNameOf(state, key))?.properties ?? []).filter(p => isIncluded(spec, p.name))
 		.map(property => ({ key: property.name, label: labelOf(spec, property.name), kind: 'field', property }))
 	const taken = new Set(fields.map(f => f.label))
 	return [...fields, ...columnsOk(spec, taken).map(c => ({ key: c.label, label: c.label, kind: 'column' as const, expression: c.expression }))]
 }
 
 /** Whether a table needs a map: a field left out, one with another label, or a column of its own */
-const mapped = (state: WizardState, domain: DomainInfo, entity: string): boolean => {
-	const spec = specOf(state, entity)
-	const outputs = outputsOf(state, domain, entity)
-	const all = entityOf(domain, entity)?.properties ?? []
+const mapped = (state: WizardState, domain: DomainInfo, key: string): boolean => {
+	const spec = specOf(state, key)
+	const outputs = outputsOf(state, domain, key)
+	const all = entityOf(domain, entityNameOf(state, key))?.properties ?? []
 	return outputs.some(o => o.kind === 'column' || o.label !== o.key) || all.some(p => !isIncluded(spec, p.name))
 }
 
@@ -229,8 +299,8 @@ const callsOf = (domain: DomainInfo, state: WizardState, entity: string, depth: 
 
 /** The includes of a table: one for each relation of the wizard from it, with its filter, includes, map and order */
 const includesOf = (domain: DomainInfo, state: WizardState, entity: string, depth: number): string[] =>
-	childrenOf(state, entity).filter(child => relationOf(domain, child))
-		.map(child => `${variableAt(depth)}.${child.relation}${callsOf(domain, state, child.entity, depth + 1).join('')}`)
+	childrenOf(state, entity).filter(child => relationOf(domain, state, child))
+		.map(child => `${variableAt(depth)}.${child.relation}${callsOf(domain, state, keyOf(child), depth + 1).join('')}`)
 
 /** A whole number greater than 0 */
 const count = (text: string): number | undefined => /^[1-9]\d*$/.test(text.trim()) ? Number(text.trim()) : undefined
@@ -265,7 +335,7 @@ export const withEntity = (state: WizardState, entity: string, patch: Partial<Wi
  */
 export const withField = (state: WizardState, domain: DomainInfo, entity: string, field: string, included: boolean): WizardState => {
 	const spec = specOf(state, entity)
-	const order = (entityOf(domain, entity)?.properties ?? []).map(p => p.name)
+	const order = (entityOf(domain, entityNameOf(state, entity))?.properties ?? []).map(p => p.name)
 	const now = order.filter(f => isIncluded(spec, f))
 	const next = included ? order.filter(f => f === field || now.includes(f)) : now.filter(f => f !== field)
 	if (!next.length && !(spec.columns ?? []).some(c => c.label.trim() && c.expression.trim())) return state
@@ -275,8 +345,8 @@ export const withField = (state: WizardState, domain: DomainInfo, entity: string
 /** Every field of a table read, or only its primary key (its first field without one) */
 export const withAllFields = (state: WizardState, domain: DomainInfo, entity: string, all: boolean): WizardState => {
 	if (all) return withEntity(state, entity, { fields: undefined })
-	const order = (entityOf(domain, entity)?.properties ?? []).map(p => p.name)
-	const keys = (entityOf(domain, entity)?.primaryKey ?? []).filter(k => order.includes(k))
+	const order = (entityOf(domain, entityNameOf(state, entity))?.properties ?? []).map(p => p.name)
+	const keys = (entityOf(domain, entityNameOf(state, entity))?.primaryKey ?? []).filter(k => order.includes(k))
 	const only = keys.length ? keys : order.slice(0, 1)
 	if (!only.length || only.length === order.length) return state
 	return tidy(withEntity(state, entity, { fields: only }), domain)
@@ -330,7 +400,10 @@ export const wizardOf = (raw: unknown): WizardState | undefined => {
 	}
 	return {
 		root: o.root,
-		tables: Array.isArray(o.tables) ? o.tables.filter((t: any) => t && typeof t.entity === 'string' && typeof t.from === 'string' && typeof t.relation === 'string') : [],
+		tables: Array.isArray(o.tables)
+			? o.tables.filter((t: any) => t && typeof t.entity === 'string' && typeof t.from === 'string' && typeof t.relation === 'string')
+				.map((t: any) => ({ ...(typeof t.key === 'string' && t.key && t.key !== t.entity ? { key: t.key } : {}), entity: t.entity, from: t.from, relation: t.relation }))
+			: [],
 		entities,
 		page: { number: typeof o.page?.number === 'string' ? o.page.number : '', size: typeof o.page?.size === 'string' ? o.page.size : '' },
 		...(o.positions && typeof o.positions === 'object' ? { positions: o.positions } : {})
@@ -434,7 +507,7 @@ export const wizardFromQuery = (query: string, domain: DomainInfo): WizardReadin
 		let t = body.trim()
 		if (t.startsWith('(') && closing(t, 0) === t.length - 1) t = t.slice(1, -1).trim()
 		if (!t.startsWith('{') || closing(t, 0) !== t.length - 1) { unread.push(`${at}.map(${short(args)})`); return }
-		const order = (entityOf(domain, entity)?.properties ?? []).map(p => p.name)
+		const order = (entityOf(domain, entityNameOf(state, entity))?.properties ?? []).map(p => p.name)
 		const fields: string[] = []
 		const labels: Record<string, string> = {}
 		const columns: WizardExtraColumn[] = []
@@ -491,10 +564,12 @@ export const wizardFromQuery = (query: string, domain: DomainInfo): WizardReadin
 		for (const item of listOf(lambda.body)) {
 			const rel = chainOf(item)
 			const [v, name] = rel?.head.split('.') ?? []
-			const relation = v === lambda.v && name ? entityOf(domain, entity)?.relations?.find(r => r.name === name) : undefined
-			if (!rel || !relation || relation.entity === state.root || state.tables.some(t => t.entity === relation.entity)) { unread.push(short(item)); continue }
-			state.tables.push({ entity: relation.entity, from: entity, relation: relation.name })
-			read(relation.entity, rel.calls, depth + 1, `${v}.${name}`)
+			const relation = v === lambda.v && name ? entityOf(domain, entityNameOf(state, entity))?.relations?.find(r => r.name === name) : undefined
+			// a relation included once from a table; an entity already in the query, again as relation/entity
+			if (!rel || !relation || state.tables.some(t => t.from === entity && t.relation === relation.name)) { unread.push(short(item)); continue }
+			const key = keyFor(state, relation.name, relation.entity)
+			state.tables.push({ ...(key !== relation.entity ? { key } : {}), entity: relation.entity, from: entity, relation: relation.name })
+			read(key, rel.calls, depth + 1, `${v}.${name}`)
 		}
 	}
 
@@ -513,8 +588,8 @@ const cut = (text: string, max = 40): string => { const t = text.replace(/\s+/g,
  */
 export const wizardBoxesOf = (state: WizardState, domain: DomainInfo): Record<string, PropertyInfo[]> => {
 	const boxes: Record<string, PropertyInfo[]> = {}
-	for (const entity of [state.root, ...state.tables.map(t => t.entity)]) {
-		if (!entityOf(domain, entity)) continue
+	for (const entity of tableKeys(state)) {
+		if (!entityOf(domain, entityNameOf(state, entity))) continue
 		const v = variableOf(state, entity)
 		const spec = specOf(state, entity)
 		const outputs = outputsOf(state, domain, entity)

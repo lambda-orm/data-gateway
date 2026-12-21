@@ -569,6 +569,21 @@ export const Workspace: React.FC<WorkspaceProps> = ({ store, workspaceKey, maxTa
 	const [creatingDiagram, setCreatingDiagram] = useState<{ conn: string, schema: string, parentId?: string }>()
 	const [choosingEntities, setChoosingEntities] = useState<Tab>()
 	const [notice, setNotice] = useState<string>()
+	// a role of λORM or a stage chosen in a schema (its tab, the options of a query): the others say it again
+	const [scopeTick, setScopeTick] = useState(0)
+	useEffect(() => {
+		const chosen = () => setScopeTick(n => n + 1)
+		window.addEventListener(SCOPE_CHOSEN, chosen)
+		return () => window.removeEventListener(SCOPE_CHOSEN, chosen)
+	}, [])
+	/** what a schema of a connection works with, chosen in the options of a query: its session, as in the tab of the schema */
+	const chooseScope = (r: Runtime, conn: string) => r.adminApi?.choose
+		? (schema: string, choice: { view?: string, stage?: string }) => {
+			r.adminApi!.choose!(schema, choice).then(
+				() => window.dispatchEvent(new CustomEvent(SCOPE_CHOSEN, { detail: { conn, schema } })),
+				e => setNotice(e?.message ?? String(e)))
+		}
+		: undefined
 	const [newSchema, setNewSchema] = useState<string>()
 	const [removing, setRemoving] = useState<{ conn: string, schema: string }>()
 	const [dirtySchemas, setDirtySchemas] = useState<Set<number>>(new Set())
@@ -1110,7 +1125,7 @@ export const Workspace: React.FC<WorkspaceProps> = ({ store, workspaceKey, maxTa
 										: elementForm
 								})()}
 								{r && tab.kind === 'schema' && adminApi && (
-									<CommandsPanel admin={adminApi} schema={tab.schema ?? ''} canSave={!!can?.workbenchWrite} canBuild={!!can?.sourceCodeWrite} locale={workbench.locale}
+									<CommandsPanel admin={adminApi} schema={tab.schema ?? ''} canSave={!!can?.workbenchWrite} canBuild={!!can?.sourceCodeWrite} locale={workbench.locale} scopeRevision={scopeTick}
 										onChosen={() => window.dispatchEvent(new CustomEvent(SCOPE_CHOSEN, { detail: { conn, schema: tab.schema ?? '' } }))}
 										title={format(a.commandsOf, { name: tab.schema || '/' })}>
 										{can?.configRead && (
@@ -1210,7 +1225,7 @@ export const Workspace: React.FC<WorkspaceProps> = ({ store, workspaceKey, maxTa
 									</div>
 								)}
 								{r && tab.kind === 'query' && (
-									<QueryPanel key={tab.rev ?? 0} tab={tab} workbench={{ ...workbench, baseUrl: undefined, headers: undefined, api: r.api, schemasRevision: r.revision, loadDomain: r.domainOf }} onContent={onContent}
+									<QueryPanel key={tab.rev ?? 0} tab={tab} workbench={{ ...workbench, baseUrl: undefined, headers: undefined, api: r.api, schemasRevision: r.revision, loadDomain: r.domainOf, onScopeChoose: chooseScope(r, conn), scopeRevision: scopeTick }} onContent={onContent}
 										toolbar={history => (
 											<SaveTools texts={x} onSave={() => save(tab)} canSave={contents.current.get(tab.id)?.schema !== undefined}
 												onSaveAs={() => save(tab, true)} canSaveAs={contents.current.get(tab.id)?.schema !== undefined}

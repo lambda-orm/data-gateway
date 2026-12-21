@@ -1,5 +1,16 @@
 # Changelog
 
+### 1.30.0 (2026-12-21)
+
+- **Workbench: drag and drop**: queries, diagrams, panels and folders are dragged from one folder to another, in their
+  project or to another one (into a project itself too); a project is not dragged, and nothing goes out of the projects.
+- **Query wizard: an entity in several parts of a query**: an entity already in the query joins again by another relation
+  (a self relation too) as `relation/entity` (`customer/Customers`), a box of its own with its own fields, labels, filter
+  and order; the + of a box offers it. A query written by hand with an entity in several includes is read the same way.
+- **The stage of a query is the schema's**: in the options of a query, an empty stage or view names the one of the schema
+  (`dev (default)`), the one chosen next to its name in its tab; choosing one in a query chooses it in the schema too, so
+  its tab and the tree show it.
+
 ### 1.29.0 (2026-12-17)
 
 - **AI › MCP › Prompts** (gateway ≥ 9.25.0): the prompts of the MCP of a schema, as a grid or as cards; one opened, its

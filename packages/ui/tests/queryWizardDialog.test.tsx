@@ -100,6 +100,34 @@ describe('QueryWizard', () => {
 		expect(accepted[0].state.tables).toEqual([{ entity: 'Customers', from: 'Orders', relation: 'customer' }])
 	})
 
+	test('an entity already in the query joins again by another relation, as relation/entity, a box of its own', async () => {
+		render(<QueryWizard api={new DomainApi()} schema="northwind/v1" domain={DOMAIN} initial={emptyWizard('Orders')} layout={rowLayout}
+			onClose={() => undefined} onAccept={() => undefined} />)
+		const addFrom = async (box: string, offered: string) => {
+			fireEvent.click(await screen.findByRole('button', { name: new RegExp(`tables ${box.replace('/', '\\/')}$`) }))
+			const related = await screen.findByRole('dialog', { name: new RegExp(box) })
+			fireEvent.click(within(related).getByRole('checkbox', { name: new RegExp(`^${offered.replace('/', '\\/')}`) }))
+			fireEvent.click(within(related).getByRole('button', { name: /\(1\)/ }))
+		}
+		await waitFor(() => expect(document.querySelector('[data-entity="Orders"]')).toBeTruthy())
+		await addFrom('Orders', 'Customers')
+		await waitFor(() => expect(document.querySelector('[data-entity="Customers"]')).toBeTruthy())
+		// Orders is the root: the + of Customers offers it by its relation, as orders/Orders
+		await addFrom('Customers', 'orders/Orders')
+		await waitFor(() => expect(document.querySelector('[data-entity="orders/Orders"]')).toBeTruthy())
+		expect(screen.queryByRole('status')).toBeNull()
+		// its own box and form: the fields of Orders, read apart from the root
+		fireEvent.click(document.querySelector('[data-entity="orders/Orders"]')!)
+		fireEvent.click(await screen.findByRole('checkbox', { name: 'orders/Orders: all the fields' }))
+		await waitFor(() => expect(rowsOf('orders/Orders')).toEqual(['id']))
+		expect(rowsOf('Orders')).toEqual(['id', 'customerId', 'orderDate'])
+		expect(queryText()).toBe('Orders\n\t.include(p => p.customer.include(q => q.orders.map(r => ({ id: r.id }))))')
+		// and from it, Customers again: customer/Customers
+		await addFrom('orders/Orders', 'customer/Customers')
+		await waitFor(() => expect(document.querySelector('[data-entity="customer/Customers"]')).toBeTruthy())
+		expect(queryText()).toBe('Orders\n\t.include(p => p.customer.include(q => q.orders.include(r => r.customer).map(r => ({ id: r.id }))))')
+	})
+
 	test('columns of its own: a label and an expression, in its map and its box; sorted by its label', async () => {
 		render(<QueryWizard api={new DomainApi()} schema="northwind/v1" domain={DOMAIN} start="Orders" layout={rowLayout} onClose={() => undefined} onAccept={() => undefined} />)
 		await screen.findByRole('checkbox', { name: 'Orders.id' })

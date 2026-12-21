@@ -20,6 +20,13 @@ export interface OptionsFormProps {
 	label: string
 	/** show the label over the form (in a dialog its title says it) */
 	heading?: boolean
+	/**
+	 * A stage or a view chosen: the schema works with them too (its session; its tab and the tree follow). Without it,
+	 * they are only of the query
+	 */
+	onChoose?: (choice: { view?: string, stage?: string }) => void
+	/** changes when a stage or a view of the schema is chosen elsewhere: its default is read again */
+	scopeRevision?: number
 }
 
 /** The options in one line: what is set (or that none is), for the bar of a query */
@@ -56,7 +63,7 @@ export const optionsSummary = (text: string, locale?: string): { text: string, i
  * valid; stage offers those of the schema; trace is the check next to run (one option, two places). The JSON stays
  * what is kept, and can be written as such (JSON).
  */
-export const OptionsForm: React.FC<OptionsFormProps> = ({ value, onChange, api, schema, mode, theme, locale, label, heading = true }) => {
+export const OptionsForm: React.FC<OptionsFormProps> = ({ value, onChange, api, schema, mode, theme, locale, label, heading = true, onChoose, scopeRevision }) => {
 	const m = optionsMessagesOf(locale)
 	const [asJson, setAsJson] = useState(false)
 	const read = useMemo(() => optionsFieldsOf(value), [value])
@@ -79,18 +86,25 @@ export const OptionsForm: React.FC<OptionsFormProps> = ({ value, onChange, api, 
 		onChange(text)
 	}
 
-	// the stages and the views the roles of the credential let it choose (data-gateway 4.4); before, the stages of the schema
-	const [choices, setChoices] = useState<{ stages?: string[], views?: string[] }>({})
+	// the stages and the views the roles of the credential let it choose (data-gateway 4.4); before, the stages of the
+	// schema. And the ones the schema works with (chosen in its tab, else its default): what an empty one takes
+	const [choices, setChoices] = useState<{ stages?: string[], views?: string[], stage?: string, view?: string }>({})
 	useEffect(() => {
-		setChoices({})
-		if (schema === undefined) return
+		if (schema === undefined) { setChoices({}); return }
 		let alive = true
 		Promise.resolve(api.whoami(schema)).catch(() => undefined).then(async whoami => {
 			const stages = whoami?.stages ?? await Promise.resolve(api.stages?.(schema)).catch(() => undefined)
-			if (alive) setChoices({ stages, views: whoami?.views })
+			if (alive) setChoices({ stages, views: whoami?.views, stage: whoami?.stage, view: whoami?.view })
 		})
 		return () => { alive = false }
-	}, [api, schema])
+	}, [api, schema, scopeRevision])
+	// one chosen: the schema works with it too, the other one as it is (the one of the query, else the one of the schema)
+	const chooseIn = (key: 'stage' | 'view', name: string) => {
+		if (!onChoose || !name) return
+		const other = key === 'stage' ? 'view' : 'stage'
+		const kept = fields[other].trim() || choices[other]
+		onChoose({ [key]: name, ...(kept ? { [other]: kept } : {}) })
+	}
 
 	const id = useMemo(() => `lw-options-${Math.random().toString(36).slice(2, 8)}`, [])
 	/** a choice of the schema (a name kept that is not in it any more is still shown, marked) */
@@ -103,8 +117,9 @@ export const OptionsForm: React.FC<OptionsFormProps> = ({ value, onChange, api, 
 				<div>
 					{list
 						? (
-							<select id={`${id}-${key}`} aria-label={`${label} · ${m[key]}`} value={current} onChange={e => set({ [key]: e.target.value })}>
-								<option value="">{m.byDefault}</option>
+							<select id={`${id}-${key}`} aria-label={`${label} · ${m[key]}`} value={current} onChange={e => { set({ [key]: e.target.value }); chooseIn(key, e.target.value) }}>
+								{/* empty: the one of the schema, named */}
+								<option value="">{choices[key] ? `${choices[key]} ${m.byDefault}` : m.byDefault}</option>
 								{names.map(name => <option key={name} value={name}>{name}</option>)}
 								{current && !names.includes(current) && <option value={current}>{current} ({m.notInSchema})</option>}
 							</select>

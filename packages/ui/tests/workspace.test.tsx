@@ -1,7 +1,7 @@
 import React from 'react'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { canMove, childrenOf, folderPaths, nameProblem, parseExport, SavedItem, subtreeOf, toExport } from '../src/domain/savedItems'
+import { canDropIn, canMove, childrenOf, folderPaths, nameProblem, parseExport, SavedItem, subtreeOf, toExport } from '../src/domain/savedItems'
 import { WorkspaceController, WorkspaceError } from '../src/application/workspaceController'
 import { IndexedDbWorkspaceStore, MemoryWorkspaceStore } from '../src/infrastructure/workspaceStores'
 import { Workspace } from '../src/components/Workspace'
@@ -44,6 +44,18 @@ describe('saved items (domain)', () => {
 		expect(canMove(TREE, 'q2', 'q1')).toBe(false)
 		expect(canMove(TREE, 'q2', 'o')).toBe(false)
 		expect(canMove(TREE, 'q1', undefined)).toBe(true)
+	})
+
+	test('dragged into any folder of the projects: never a project, never out of them or into itself', () => {
+		const items = [...TREE, query('q3', 'beta', 'r')]
+		expect(canDropIn(items, 'q1', 'r')).toBe(true)
+		expect(canDropIn(items, 'q3', 'y')).toBe(true)
+		expect(canDropIn(items, 'y', 'b')).toBe(true)
+		expect(canDropIn(items, 'y', 'y')).toBe(false)
+		expect(canDropIn(items, 'q1', 'o')).toBe(false)
+		expect(canDropIn(items, 'q1', 'y')).toBe(false)
+		expect(canDropIn(items, 'r', 'b')).toBe(false)
+		expect(canDropIn(items, 'q2', 'r')).toBe(false)
 	})
 
 	test('names: required, not repeated by kind in a folder (case aside)', () => {
@@ -121,6 +133,44 @@ const openProjects = (label = 'workbench') => { if (!row(label).getAttribute('ar
 const add = (rowName: string, label: string) => { fireEvent.click(action(rowName, 'Agregar')); fireEvent.click(screen.getByRole('menuitem', { name: new RegExp(label) })) }
 
 describe('Workspace', () => {
+	test('drag and drop in the workbench: items and folders change of folder, in their project or to another', async () => {
+		const S = 'northwind/v1'
+		const store = new MemoryWorkspaceStore([
+			folder('p1', 'Ventas', undefined, S), folder('f1', 'Mensual', 'p1', S), { ...query('q1', 'Total', 'p1'), schema: S }, folder('p2', 'Compras', undefined, S)
+		], true)
+		render(<Workspace api={new DomainApi()} store={store} history={false} locale="es" />)
+		await waitFor(() => expect(row('northwind/v1')).toBeTruthy())
+		openProjects()
+		await waitFor(() => expect(row('Ventas')).toBeTruthy())
+		fireEvent.click(row('Ventas'))
+		await waitFor(() => expect(row('Total')).toBeTruthy())
+		const transfer = () => { const data: Record<string, string> = {}; return { types: [] as string[], effectAllowed: '', dropEffect: '', setData (k: string, v: string) { data[k] = v; this.types.push(k) }, getData: (k: string) => data[k] ?? '' } }
+		// a project is not dragged
+		expect(row('Ventas').getAttribute('draggable')).toBe('false')
+		const dataTransfer = transfer()
+		fireEvent.dragStart(row('Total'), { dataTransfer })
+		// not out of the projects, not where it is
+		expect(fireEvent.dragOver(row('workbench'), { dataTransfer })).toBe(true)
+		expect(fireEvent.dragOver(row('Ventas'), { dataTransfer })).toBe(true)
+		// into a folder of its project
+		expect(fireEvent.dragOver(row('Mensual'), { dataTransfer })).toBe(false)
+		fireEvent.drop(row('Mensual'), { dataTransfer })
+		await waitFor(async () => expect((await store.all()).find(i => i.id === 'q1')?.parentId).toBe('f1'))
+		// and back to the project itself
+		const back = transfer()
+		await waitFor(() => expect(row('Total')).toBeTruthy())
+		fireEvent.dragStart(row('Total'), { dataTransfer: back })
+		expect(fireEvent.dragOver(row('Ventas'), { dataTransfer: back })).toBe(false)
+		fireEvent.drop(row('Ventas'), { dataTransfer: back })
+		await waitFor(async () => expect((await store.all()).find(i => i.id === 'q1')?.parentId).toBe('p1'))
+		// a folder, with what it has, to another project
+		const other = transfer()
+		fireEvent.dragStart(row('Mensual'), { dataTransfer: other })
+		expect(fireEvent.dragOver(row('Compras'), { dataTransfer: other })).toBe(false)
+		fireEvent.drop(row('Compras'), { dataTransfer: other })
+		await waitFor(async () => expect((await store.all()).find(i => i.id === 'f1')?.parentId).toBe('p2'))
+	})
+
 	test('the query wizard opens in a tab of its own, next to the query; creating, a tab with its query; cancel, back to the query', async () => {
 		render(<Workspace api={new DomainApi()} store={new MemoryWorkspaceStore([], true)} history={false} locale="es" />)
 		await waitFor(() => expect(row('workbench')).toBeTruthy())

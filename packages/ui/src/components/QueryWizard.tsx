@@ -4,8 +4,8 @@ import { DomainInfo, typeText } from '../domain/diagram'
 import { functionsOf, lambdaCompletions } from '../domain/lambdaCompletion'
 import { QUERYABLE_DECLARATIONS } from '../infrastructure/monaco/queryableDeclarations.generated'
 import {
-	emptyWizard, wizardOf, filterExample, isIncluded, isLabel, joinOf, outputsOf, pathOf, queryOf, tidy, variableOf, WizardEntity, wizardBoxesOf,
-	WizardReading, WizardSort, WizardState, withAllFields, withEntity, withField, withoutTable
+	emptyWizard, entityNameOf, wizardOf, filterExample, isIncluded, isLabel, joinOf, outputsOf, pathOf, queryOf, tableKeys, tidy, variableOf, WizardEntity, wizardBoxesOf,
+	wizardDomainOf, WizardReading, WizardSort, WizardState, withAllFields, withEntity, withField, withoutTable
 } from '../domain/queryWizard'
 import { typeKind } from '../domain/typeKind'
 import { wizardMessagesOf } from '../domain/wizardI18n'
@@ -59,12 +59,17 @@ export const QueryWizard: React.FC<QueryWizardProps> = ({ api, schema, domain, i
 	const [showQuery, setShowQuery] = useState(false)
 	const query = useMemo(() => state.root ? queryOf(state, domain) : '', [state, domain])
 	const boxes = useMemo(() => wizardBoxesOf(state, domain), [state, domain])
+	// each table a box of its own, named as in the wizard (an entity in several parts of the query: relation/entity)
+	const tablesKey = JSON.stringify([state.root, state.tables])
+	const drawn = useMemo(() => wizardDomainOf(state, domain), [tablesKey, domain])
 	// read again from the tab, the edits are in the wizard: only what it couldn't read is told (unread)
 	const edited = !reading && !!initial && current !== undefined && current.trim() !== queryOf(initial, domain).trim()
 
-	const entities = [state.root, ...state.tables.map(t => t.entity)]
+	const entities = tableKeys(state)
 	const chosen = selected && entities.includes(selected) ? selected : state.root
-	const entityInfo = domain.entities.find(e => e.name === chosen)
+	// the entity of the chosen table (customer/Customers: Customers)
+	const entityName = entityNameOf(state, chosen)
+	const entityInfo = domain.entities.find(e => e.name === entityName)
 	const spec: WizardEntity = state.entities[chosen] ?? {}
 	const v = variableOf(state, chosen)
 	const outputs = useMemo(() => outputsOf(state, domain, chosen), [state, domain, chosen])
@@ -76,7 +81,7 @@ export const QueryWizard: React.FC<QueryWizardProps> = ({ api, schema, domain, i
 		for (const entity of added) {
 			const join = joinOf(domain, next, entity, from)
 			if (join) next = { ...next, tables: [...next.tables, join] }
-			else if (entity !== next.root && !next.tables.some(t => t.entity === entity)) refused.push(entity)
+			else refused.push(entity)
 		}
 		setState(next)
 		setNotice(refused.length ? format(m.cantJoin, { entity: refused.join(', ') }) : undefined)
@@ -84,7 +89,8 @@ export const QueryWizard: React.FC<QueryWizardProps> = ({ api, schema, domain, i
 	// several boxes selected and removed at once: each one, and those reached from it
 	const removeAll = (gone: string[]) => setState(s => {
 		const next = gone.reduce(withoutTable, s)
-		const positions = next.positions && Object.fromEntries(Object.entries(next.positions).filter(([name]) => name === next.root || next.tables.some(t => t.entity === name)))
+		const keys = new Set(tableKeys(next))
+		const positions = next.positions && Object.fromEntries(Object.entries(next.positions).filter(([name]) => keys.has(name)))
 		return { ...next, positions }
 	})
 	const patch = (change: Partial<WizardEntity>) => setState(s => tidy(withEntity(s, chosen, change), domain))
@@ -93,8 +99,8 @@ export const QueryWizard: React.FC<QueryWizardProps> = ({ api, schema, domain, i
 	const suggest = useCallback((text: string, line: number, column: number) => {
 		const lines = text.split('\n')
 		const before = [...lines.slice(0, line - 1), (lines[line - 1] ?? '').slice(0, column - 1)].join('\n')
-		return lambdaCompletions(`${chosen}.filter(${v} => ${before}`, domain, LAMBDA_FUNCTIONS)
-	}, [chosen, v, domain])
+		return lambdaCompletions(`${entityName}.filter(${v} => ${before}`, domain, LAMBDA_FUNCTIONS)
+	}, [entityName, v, domain])
 
 	// the labels: a name the result can have, that no other field or column of the table has
 	const labelCount = new Map<string, number>()
@@ -145,7 +151,7 @@ export const QueryWizard: React.FC<QueryWizardProps> = ({ api, schema, domain, i
 			<div className="lw-wizard">
 				<div className="lw-wizard-diagram">
 					{state.root && (
-						<DomainDiagram key={state.root} api={api} schema={schema} theme={theme} locale={locale as Locale | undefined} entities={entities} keep={state.root}
+						<DomainDiagram key={state.root} api={api} schema={schema} domain={drawn} theme={theme} locale={locale as Locale | undefined} entities={entities} keep={state.root}
 							positions={state.positions} onPositionsChange={positions => setState(s => ({ ...s, positions }))} boxes={boxes} toolbar={queryButton}
 							onSelectEntity={setSelected} selection={{ entity: chosen }}
 							onAddEntities={addEntities} onRemoveEntity={entity => removeAll([entity])} onRemoveEntities={removeAll} detail="all" height="100%" layout={layout} />
@@ -217,8 +223,8 @@ export const QueryWizard: React.FC<QueryWizardProps> = ({ api, schema, domain, i
 								onChange={filter => patch({ filter: filter || undefined })} height={80} />
 						</div>
 						<div className="lw-hint">{chosen === state.root
-							? format(m.filterHint, { entity: chosen, example: filterExample(domain, chosen) ?? 'p.id == id' })
-							: format(m.includeFilterHint, { v, entity: chosen, example: filterExample(domain, chosen, v) ?? `${v}.id == id` })}</div>
+							? format(m.filterHint, { entity: chosen, example: filterExample(domain, entityName) ?? 'p.id == id' })
+							: format(m.includeFilterHint, { v, entity: chosen, example: filterExample(domain, entityName, v) ?? `${v}.id == id` })}</div>
 					</div>
 					<div className="lw-wizard-field">
 						<span>{m.sort}</span>

@@ -56,7 +56,7 @@ export { WorkspaceController, WorkspaceError } from './application/workspaceCont
 export type { WorkspaceState, NewItem } from './application/workspaceController'
 export type { WorkspaceStore } from './application/ports'
 export { IndexedDbWorkspaceStore, MemoryWorkspaceStore } from './infrastructure/workspaceStores'
-export { parseExport, toExport, childrenOf, folderPaths, canMove, nameProblem } from './domain/savedItems'
+export { parseExport, toExport, childrenOf, folderPaths, canMove, canDropIn, nameProblem } from './domain/savedItems'
 export type { SavedItem, SavedFolder, SavedQuery, SavedDiagram, SavedQueryContent, WorkspaceExport } from './domain/savedItems'
 export { explorerMessagesOf } from './domain/explorerI18n'
 export type { ExplorerMessages } from './domain/explorerI18n'

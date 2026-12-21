@@ -5,6 +5,7 @@ import React from 'react'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { Workspace } from '../src/components/Workspace'
+import { CommandsPanel } from '../src/components/CommandsPanel'
 import { AdminApiPort, AdminCapabilities, SchemaIssue } from '../src/application/ports'
 import { MemoryWorkspaceStore } from '../src/infrastructure/workspaceStores'
 import { RestAdminApi } from '../src/infrastructure/restAdminApi'
@@ -550,6 +551,45 @@ describe('the commands of a workspace', () => {
 		// the commands run on that stage
 		fireEvent.click(screen.getByRole('button', { name: 'fetch' }))
 		await waitFor(() => expect(admin.calls).toContain('run fetch default'))
+	})
+
+	test('the role and the stage chosen elsewhere (the options of a query): its combos follow', async () => {
+		class ScopedAdmin extends FakeAdmin {
+			public chosen: { view?: string, stage?: string } = {}
+			async scope () { return { view: this.chosen.view ?? 'crm.auditor', views: ['crm.company', 'crm.auditor'], stage: this.chosen.stage ?? 'default', stages: ['default', 'test'] } }
+			async choose (_schema: string, choice: { view?: string, stage?: string }) { this.chosen = choice }
+		}
+		const admin = new ScopedAdmin()
+		const { rerender } = render(<CommandsPanel admin={admin} schema="northwind/v1" locale="en" scopeRevision={0} />)
+		await waitFor(() => expect((screen.getByLabelText('view') as HTMLSelectElement).value).toBe('crm.auditor'))
+		expect((screen.getByLabelText('stage') as HTMLSelectElement).value).toBe('default')
+		await admin.choose('northwind/v1', { view: 'crm.company', stage: 'test' })
+		rerender(<CommandsPanel admin={admin} schema="northwind/v1" locale="en" scopeRevision={1} />)
+		await waitFor(() => expect((screen.getByLabelText('view') as HTMLSelectElement).value).toBe('crm.company'))
+		expect((screen.getByLabelText('stage') as HTMLSelectElement).value).toBe('test')
+	})
+
+	test('a stage chosen in the options of a query: the schema works with it (its session), the tree says it', async () => {
+		class ScopedAdmin extends FakeAdmin {
+			public chosen: { view?: string, stage?: string } = {}
+			async scope () { return { view: this.chosen.view ?? 'crm.auditor', views: ['crm.company', 'crm.auditor'], stage: this.chosen.stage ?? 'default', stages: ['default', 'test'] } }
+			async choose (_schema: string, choice: { view?: string, stage?: string }) { this.calls.push(`choose ${choice.view ?? ''} ${choice.stage ?? ''}`); this.chosen = choice }
+		}
+		const admin = new ScopedAdmin()
+		class ScopedApi extends FakeApi {
+			async whoami (schema: string) { return { name: 'ana', permissions: ['read'], schema, scripts: false, view: admin.chosen.view ?? 'crm.auditor', stage: admin.chosen.stage ?? 'default', views: ['crm.company', 'crm.auditor'], stages: ['default', 'test'], roles: [] } }
+		}
+		render(<Workspace api={new ScopedApi()} admin={admin} store={new MemoryWorkspaceStore([], true)} history={false} locale="en" refreshMs={0} />)
+		await waitFor(() => expect(findRow('northwind/v1 crm.auditor · default')).toBeTruthy())
+		fireEvent.click(await rowSoon('workbench'))
+		fireEvent.click(within(row('workbench')).getByRole('button', { name: 'Add' }))
+		fireEvent.click(screen.getByRole('menuitem', { name: /New query/ }))
+		fireEvent.click(await screen.findByRole('button', { name: /^options/i }))
+		const stage = () => screen.getByLabelText('options · stage') as HTMLSelectElement
+		await waitFor(() => expect(stage().options?.[0]?.text).toBe('default (default)'))
+		fireEvent.change(stage(), { target: { value: 'test' } })
+		await waitFor(() => expect(admin.calls).toContain('choose crm.auditor test'))
+		await waitFor(() => expect(findRow('northwind/v1 crm.auditor · test')).toBeTruthy())
 	})
 
 	test('fetch runs at once; the result says the databases are in step', async () => {

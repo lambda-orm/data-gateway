@@ -32,6 +32,8 @@ export interface DomainDiagramProps {
 	onQuery?: (schema: string, entity: string) => void
 	/** A double click on an entity, instead of onQuery (the Workspace opens its form) */
 	onOpenEntity?: (schema: string, entity: string) => void
+	/** The domain to draw, instead of reading it from api (the query wizard: its tables as entities) */
+	domain?: DomainInfo
 	/** Only these entities, always (a saved diagram); without it, an entity and its neighbours, or the whole model */
 	entities?: string[]
 	/** The entity to start on (default: the most connected one) */
@@ -498,8 +500,10 @@ export const DomainDiagram: React.FC<DomainDiagramProps> = props => {
 		}, e => setError(e?.message ?? String(e)))
 	}, [api, fixedSchema])
 
+	// given: drawn as it changes (what was laid out stays)
+	useEffect(() => { if (props.domain) { setDomain(props.domain); setError(undefined) } }, [props.domain])
 	useEffect(() => {
-		if (schema === undefined) return
+		if (schema === undefined || props.domain) return
 		if (!api.domain) { setError(m.noDomain); return }
 		let live = true
 		setDomain(undefined)
@@ -508,7 +512,7 @@ export const DomainDiagram: React.FC<DomainDiagramProps> = props => {
 		setError(undefined)
 		api.domain(schema).then(d => { if (live) { setDomain({ entities: d.entities ?? [], enums: d.enums ?? [] }) } }, e => { if (live) setError(`${e?.name ?? 'Error'}: ${e?.message ?? e}`) })
 		return () => { live = false }
-	}, [api, schema])
+	}, [api, schema, !props.domain])
 
 	const edges = useMemo(() => domain ? edgesOf(domain) : [], [domain])
 	const foreignKeys = useMemo(() => foreignKeysOf(edges), [edges])
