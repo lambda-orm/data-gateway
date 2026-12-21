@@ -136,7 +136,8 @@ impl Options {
     /// carries its trace id. It is asked on every request: over HTTP (REST, MCP) it goes in the header `traceparent`
     /// (and in the handshake of a WebSocket), over a WebSocket in the `params._meta.traceparent` of each message.
     /// None, an empty value or one that is not a valid header sends nothing, and a function that panics too: a trace
-    /// never fails a request.
+    /// never fails a request. Without it, with the feature `opentelemetry`, the span of OpenTelemetry's
+    /// `Context::current()` ([`active_traceparent`]): the one of a future run `with_context`, or of a span made current.
     ///
     /// ```no_run
     /// # use lambdaorm_gateway::Options;
@@ -265,7 +266,7 @@ pub(crate) fn parse(connection: &str, options: Options) -> Result<Target> {
         url: format!("{protocol}://{authority}{}", url.path().trim_end_matches('/')),
         headers: HashMap::new(),
         token_fn: options.token_fn.clone(),
-        traceparent: options.traceparent.clone(),
+        traceparent: options.traceparent.clone().or_else(default_traceparent),
         timeout: options.timeout.filter(|t| !t.is_zero()).unwrap_or_else(|| {
             timeout_param.and_then(|ms| ms.parse::<u64>().ok()).filter(|ms| *ms > 0).map(Duration::from_millis).unwrap_or(DEFAULT_TIMEOUT)
         }),
@@ -318,6 +319,29 @@ impl Target {
     pub fn traceparent(&self) -> Option<String> {
         traceparent_now(self.traceparent.as_ref()?)
     }
+}
+
+/// The traceparent when the options give none: OpenTelemetry's active span, with the feature `opentelemetry`
+fn default_traceparent() -> Option<TraceparentFn> {
+    #[cfg(feature = "opentelemetry")]
+    {
+        Some(Arc::new(active_traceparent))
+    }
+    #[cfg(not(feature = "opentelemetry"))]
+    {
+        None
+    }
+}
+
+/// The traceparent of the span of OpenTelemetry's `Context::current()` (W3C Trace Context), or None when there is no
+/// valid one: what is sent when [`Options::traceparent`] is not given
+#[cfg(feature = "opentelemetry")]
+pub fn active_traceparent() -> Option<String> {
+    use opentelemetry::trace::TraceContextExt;
+    let context = opentelemetry::Context::current();
+    let span = context.span();
+    let span = span.span_context();
+    span.is_valid().then(|| format!("00-{}-{}-{:02x}", span.trace_id(), span.span_id(), span.trace_flags().to_u8()))
 }
 
 /// What a [`TraceparentFn`] gives now, or None: none, empty, not a valid header, or it panicked

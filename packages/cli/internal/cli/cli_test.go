@@ -300,3 +300,19 @@ func TestVariables(t *testing.T) {
 		t.Fatal("name=value")
 	}
 }
+
+func TestTraceparentOfTheEnvironment(t *testing.T) {
+	f := newFakeGateway(t)
+	env := envOf(f)
+	env["TRACEPARENT"] = "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01"
+	if code, _, stderr := run(t, env, "", "execute", "Products"); code != 0 {
+		t.Fatalf("%d %s", code, stderr)
+	}
+	if got := f.requests[len(f.requests)-1].Header.Get("traceparent"); got != env["TRACEPARENT"] {
+		t.Fatalf("traceparent %q", got)
+	}
+	run(t, envOf(f), "", "execute", "Products")
+	if got := f.requests[len(f.requests)-1].Header.Get("traceparent"); got != "" {
+		t.Fatalf("a traceparent without TRACEPARENT: %q", got)
+	}
+}

@@ -49,6 +49,15 @@ public final class GatewayOptions {
 		env = b.env;
 	}
 
+	/**
+	 * @return the traceparent of the current span of OpenTelemetry (W3C Trace Context), or null when there is no valid
+	 * one or {@code opentelemetry-api} is not on the class path: what is sent when {@link Builder#traceparent} is not
+	 * given
+	 */
+	public static String activeTraceparent() {
+		return OpenTelemetryTrace.current();
+	}
+
 	/** @return the options of a connection, to fill */
 	public static Builder builder() {
 		return new Builder();
@@ -132,14 +141,9 @@ public final class GatewayOptions {
 		 * The context of the trace of each request (W3C Trace Context): the gateway continues it, and its log and its
 		 * {@code traceresponse} carry its trace id. It is asked on the thread that calls, on every request: over HTTP it
 		 * goes in the header {@code traceparent} (and in the handshake of a WebSocket), over a WebSocket in the
-		 * {@code params._meta.traceparent} of each message. With OpenTelemetry:
-		 *
-		 * <pre>{@code
-		 * .traceparent(() -> {
-		 *     SpanContext c = Span.current().getSpanContext();
-		 *     return c.isValid() ? "00-" + c.getTraceId() + "-" + c.getSpanId() + "-" + c.getTraceFlags().asHex() : null;
-		 * })
-		 * }</pre>
+		 * {@code params._meta.traceparent} of each message. Without it, the current span of OpenTelemetry when
+		 * {@code opentelemetry-api} is on the class path ({@link GatewayOptions#activeTraceparent()}): nothing to write
+		 * to continue the application's trace. A supplier that gives null sends none.
 		 *
 		 * @param supplier the {@code traceparent} of the moment, or null / empty for none
 		 * @return this

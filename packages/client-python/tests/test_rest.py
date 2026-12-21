@@ -157,6 +157,21 @@ class RestTest(unittest.TestCase):
         self.assertEqual([r.headers["authorization"] for r in server.requests], ["Bearer a", "Bearer b"])
         self.assertEqual(server.requests[0].headers["traceparent"], "00-t-s-01")
 
+    def test_without_a_function_the_active_span_of_opentelemetry(self):
+        from opentelemetry import trace
+        from opentelemetry.trace import NonRecordingSpan, SpanContext, TraceFlags
+
+        server = self.serve(lambda s: Reply(200, {"version": "1"}))
+        c = self.client(server.url + "/n")
+        span = SpanContext(0x4BF92F3577B34DA6A3CE929D0E0E4736, 0x00F067AA0BA902B7, False, TraceFlags(1))
+        with trace.use_span(NonRecordingSpan(span)):
+            c.general.version()
+        c.general.version()
+        self.assertEqual(
+            server.requests[0].headers["traceparent"], "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01"
+        )
+        self.assertNotIn("traceparent", server.requests[1].headers)
+
 
 if __name__ == "__main__":
     unittest.main()

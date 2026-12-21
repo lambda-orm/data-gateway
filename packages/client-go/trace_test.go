@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/coder/websocket"
+	oteltrace "go.opentelemetry.io/otel/trace"
 )
 
 // The traceparent of each request: in the header over HTTP, in params._meta over a WebSocket.
@@ -37,6 +38,22 @@ func TestTraceparentREST(t *testing.T) {
 	panics := connectTest(t, server.URL+"/northwind", WithTraceparent(func(context.Context) string { panic("no span") }))
 	if _, err := panics.Execute(context.Background(), "Categories", nil, nil); err != nil {
 		t.Errorf("a trace failed a request: %v", err)
+	}
+}
+
+func TestTraceparentOfOpenTelemetry(t *testing.T) {
+	server, requests := fake(t, func(w http.ResponseWriter, _ *http.Request, _ seen) { reply(w, 200, []any{}) })
+	c := connectTest(t, server.URL+"/northwind")
+	traceID, _ := oteltrace.TraceIDFromHex("0af7651916cd43dd8448eb211c80319c")
+	spanID, _ := oteltrace.SpanIDFromHex("b7ad6b7169203331")
+	span := oteltrace.NewSpanContext(oteltrace.SpanContextConfig{TraceID: traceID, SpanID: spanID, TraceFlags: oteltrace.FlagsSampled})
+	_, _ = c.Execute(oteltrace.ContextWithSpanContext(context.Background(), span), "Categories", nil, nil)
+	_, _ = c.Execute(context.Background(), "Categories", nil, nil)
+	if got := (*requests)[0].header.Get("traceparent"); got != parent {
+		t.Errorf("traceparent %q", got)
+	}
+	if _, ok := (*requests)[1].header["Traceparent"]; ok {
+		t.Errorf("a traceparent without a span: %v", (*requests)[1].header)
 	}
 }
 

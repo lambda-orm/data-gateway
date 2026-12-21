@@ -53,6 +53,8 @@ pub use client::{
     FileUpload, FileUploadRequest, FileUrl, GeneralOperations, Health, NamedQuery, Object, Off, Pong, QueryOptions, SchemaOperations,
     SchemaState, ScriptOptions, Source, StageOperations, SubscribeTarget, Subscription, VersionInfo, Whoami,
 };
+#[cfg(feature = "opentelemetry")]
+pub use connection::active_traceparent;
 pub use connection::{Options, TokenFn, TokenFuture, TraceparentFn, Transport, DEFAULT_TIMEOUT};
 pub use error::{Error, ErrorCode, Result, Suggestion};
 pub use repository::{Query, Repository, RepositoryOptions};

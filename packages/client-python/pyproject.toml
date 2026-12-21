@@ -22,7 +22,9 @@ classifiers = [
 dependencies = ["websockets>=12"]
 
 [project.optional-dependencies]
-dev = ["build"]
+# the active span as the traceparent of each request
+opentelemetry = ["opentelemetry-api>=1.20"]
+dev = ["build", "opentelemetry-api>=1.20"]
 
 [project.urls]
 Homepage = "https://lambda-orm.github.io/wiki/data-gateway/"

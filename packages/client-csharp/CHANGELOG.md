@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **The trace of OpenTelemetry without writing it**: without `Traceparent`, each request sends the id of
+  `Activity.Current` (`GatewayOptions.ActiveTraceparent`), where OpenTelemetry .NET keeps its span; no dependency.
 - A `501` of the gateway (a route it doesn't serve yet) is the code `Unsupported`, as in the admin client (it was `Internal`).
 - A `412` is `Conflict` and a `428` `Invalid` in `ErrorCode.Of`, as in `AdminClient`.
 

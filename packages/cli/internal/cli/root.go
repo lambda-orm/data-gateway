@@ -213,6 +213,10 @@ func (a *app) resolve() (*connection, error) {
 	if a.truncated {
 		c.options = append(c.options, gateway.WithTruncatedRows())
 	}
+	// the trace of who runs dgw (a pipeline, a script): TRACEPARENT, the carrier of OpenTelemetry in the environment
+	if trace := strings.TrimSpace(a.getenv("TRACEPARENT")); trace != "" {
+		c.options = append(c.options, gateway.WithTraceparent(func(context.Context) string { return trace }))
+	}
 	c.output = pick(a.output, profile.Output, a.getenv("DGW_OUTPUT"))
 	return c, nil
 }

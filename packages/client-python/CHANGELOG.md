@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **The trace of OpenTelemetry without writing it**: without `traceparent`, each request sends the `traceparent` of
+  the active span when `opentelemetry-api` is installed (`active_traceparent`, the extra `opentelemetry`).
 - A `501` of the gateway (a route it doesn't serve yet) is the code `UNSUPPORTED`, as in the admin client (it was `INTERNAL`).
 
 ## 0.3.0 (2026-12-13)
