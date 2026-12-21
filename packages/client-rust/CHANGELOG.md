@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.9.0 (2026-12-21)
 
 - **The trace of OpenTelemetry without writing it** (the feature `opentelemetry`): without `Options::traceparent`,
   each request sends the `traceparent` of the span of OpenTelemetry's `Context::current()` (`active_traceparent`),
