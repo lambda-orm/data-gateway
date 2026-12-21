@@ -1,12 +1,12 @@
 name: CI
-# Every push to develop or main and every pull request: build, lint and test the packages, the integration tests of
+# Every push to main and every pull request: build, lint and test the packages, the integration tests of
 # the gateway, the links to the wiki, the conformance suite against the gateway from source, and the commits of a pull
 # request (commitlint.config.js), and the gateway in Rust with cargo. The same as scripts/ci-local.sh check and clients.
 on:
   push:
-    branches: [develop, main]
+    branches: [main]
   pull_request:
-    branches: [develop, main]
+    branches: [main]
   workflow_dispatch:
 concurrency:
   # a newer push to the same branch or pull request cancels the run in progress

@@ -146,8 +146,8 @@ se hace en el repo de Ilusor.
 - `CLAUDE.md`, `DEPLOY.md` y `docs/HANDOFF.md`: comandos, ramas, releases, el entorno con Ilusor.
 - Antes de cada push: `scripts/ci-local.sh check` (y `clients`, `lab` cuando toque la gateway o λORM). El proveedor
   JPA: `npm run test:jdks` y `npm run test:e2e` en `packages/client-java` (lo mismo que `client-java-jpa.yml`).
-- Git Flow: `feature/…`, `bugfix/…`, `release/…` desde `develop`; PRs a `develop`; nunca push directo a `main` ni a
-  `develop`. Commits Conventional, con el número de ticket.
+- Ramas cortas desde `main` (`feature/…`, `bugfix/…`, `release/…`, `chore/…`) y PRs a `main`; no hay `develop`; nunca
+  push directo a `main`. Commits Conventional, con el número de ticket.
 - Las imágenes las publica el workflow cuando una versión nueva llega a `main`; npm, Changesets; los demás clientes, a
   mano (R3). Nada se publica sin el OK del dueño.
 - Un cambio que necesita λORM se hace primero en lambdaorm-rust; core (Node) está congelado.

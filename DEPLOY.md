@@ -1,6 +1,7 @@
 # Deploy Guide
 
-Everything is published by GitHub Actions from `main`; `main` and `develop` take pull requests only (Git Flow).
+Everything is published by GitHub Actions from `main`, the only long-lived branch: it takes pull requests only, from
+short branches (`feature/`, `bugfix/`, `hotfix/`, `release/`, `chore/`).
 
 | What | Where | Workflow | When |
 | --- | --- | --- | --- |
@@ -12,7 +13,7 @@ Everything is published by GitHub Actions from `main`; `main` and `develop` take
 | The desktop IDE (`packages/ide-desktop`): Linux, Windows, macOS | GitHub release `ide-v<version>` of this repository | `ide-desktop.yml` | a version of `packages/ide/package.json` without its release reaches `main` |
 | The clients of Go, Rust, C# and Java (`packages/client-go`, `client-rust`, `client-csharp`, `client-java`) | a tag of this repository (Go), crates.io, NuGet, Maven Central | by hand for now ([below](#the-clients-of-other-languages)) | their version bumped with their CHANGELOG |
 
-`ci.yml` builds, lints and tests every push to `develop`/`main` and every pull request, runs the integration tests of
+`ci.yml` builds, lints and tests every push to `main` and every pull request, runs the integration tests of
 the gateway and the conformance suite against the gateway from source, and checks the commit messages of a pull
 request. `lab-ilusor.yml` runs the ilusor-cloud lab. `scripts/ci-local.sh check`, `clients` and `lab` do the same
 locally.
@@ -33,14 +34,14 @@ Repository secrets (`Settings → Secrets and variables → Actions`):
 When a change touches `packages/ui/src` or `packages/client-node/src`, run `pnpm changeset`, pick the package and the
 bump, and commit the generated `.changeset/*.md` with the code. On `main`, `release.yml` opens (or updates) the
 **"chore: version packages"** pull request with the versions and the CHANGELOGs; merging it publishes the versions that
-aren't on npm from each package's `dist/` (`scripts/publish.mjs`) and merges `main` back into `develop`.
+aren't on npm from each package's `dist/` (`scripts/publish.mjs`).
 
 ## Images
 
 The gateways and the IDE are not in Changesets (`ignore` in `.changeset/config.json`). To release one, on a
 `release/data-gateway-<version>`, `release/data-gateway-node-<version>` or `release/ide-<version>` branch from
-`develop`: bump the version in its `Cargo.toml` or `package.json`, move its CHANGELOG's *Unreleased* entries under the version, and merge it to `main` (and back to
-`develop`). The workflow builds the image, tests it (both gateways with the conformance suite on their five transports,
+`main`: bump the version in its `Cargo.toml` or `package.json`, move its CHANGELOG's *Unreleased* entries under the
+version, and merge it to `main`. The workflow builds the image, tests it (both gateways with the conformance suite on their five transports,
 the IDE with `/health` and its page), pushes `<version>` and `latest`
 (not for a prerelease such as `3.3.0-rc.1`), and tags `data-gateway-v<version>`, `data-gateway-node-v<version>` or
 `ide-v<version>`. A version already on Docker Hub is skipped; *Run workflow* with
