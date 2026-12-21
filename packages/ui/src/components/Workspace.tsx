@@ -1159,7 +1159,7 @@ export const Workspace: React.FC<WorkspaceProps> = ({ store, workspaceKey, maxTa
 								{r && tab.kind === 'mapping' && tab.mapping && (
 									<MappingView api={r.api} schema={tab.schema ?? ''} name={tab.mapping} theme={theme} locale={workbench.locale} revision={sinceOf(conn, tab.schema)}
 										onOpenEntity={entity => openEntity(conn, tab.schema ?? '', entity)}
-										onEdit={adminApi && can?.infrastructureWrite ? () => openElement(conn, tab.schema ?? '', { section: 'mappings', name: tab.mapping }, true) : undefined}
+										onEdit={adminApi && can?.infrastructureWrite ? from => openElement(conn, tab.schema ?? '', { section: 'mappings', name: tab.mapping, tab: from }, true) : undefined}
 										admin={adminApi && (can?.infrastructureRead || can?.configRead) ? adminApi : undefined} writable={!!can?.infrastructureWrite} />
 								)}
 								{r && tab.kind === 'file' && adminApi && tab.file && (

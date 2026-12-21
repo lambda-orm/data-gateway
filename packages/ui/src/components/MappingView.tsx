@@ -21,8 +21,8 @@ export interface MappingViewProps {
 	revision?: string
 	/** a double click on an entity (its row or its table): its form */
 	onOpenEntity?: (entity: string) => void
-	/** Edit on List or Diagram: the form of the mapping (with infrastructure.write) */
-	onEdit?: () => void
+	/** Edit on List or Diagram: the form of the mapping (with infrastructure.write), in the same tab */
+	onEdit?: (tab: 'entities' | 'diagram') => void
 	/** the administration: the tab Config shows the mapping as the lambdaORM.yaml has it */
 	admin?: AdminApiPort
 	/** with infrastructure.write: Edit on Config edits its YAML there */
@@ -115,7 +115,7 @@ export const MappingView: React.FC<MappingViewProps> = ({ api, schema, name, the
 	}
 	/** Edit: on Config, its YAML right there; on List or Diagram, the form */
 	const edit = () => {
-		if (tab === 'config') { setNotice(undefined); setEditing(true) } else onEdit?.()
+		if (tab === 'config') { setNotice(undefined); setEditing(true) } else onEdit?.(tab)
 	}
 	const canEdit = tab === 'config' ? !!admin && writable && config !== undefined : !!onEdit
 	const [open, setOpen] = useState<Set<string>>(() => new Set())

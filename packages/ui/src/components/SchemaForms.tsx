@@ -3,6 +3,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AdminApiPort, QueryApiPort, SchemaVariable } from '../application/ports'
 import { RoleEditor } from './RoleEditor'
 import { ViewEditor } from './ViewEditor'
+import { MappingEditor, MappingTab } from './MappingEditor'
 import { helpUrl } from '../domain/wikiHelp'
 import { adminMessagesOf, format } from '../domain/adminI18n'
 import { explorerMessagesOf } from '../domain/explorerI18n'
@@ -106,7 +107,7 @@ type Json = any
 type Section = 'entities' | 'abstracts' | 'enums' | 'sources' | 'mappings' | 'stages' | 'views' | 'roles'
 /** What a tab of one element shows: an element of a section, the application section as YAML, or the variables */
 /** abstract: a new entity that starts abstract (Abstracts of the explorer); view: of a role, the view it is of */
-export type FormFocus = { section: Section, name?: string, abstract?: boolean, view?: string } | { section: 'application' } | { section: 'variables' } | { section: 'about' }
+export type FormFocus = { section: Section, name?: string, abstract?: boolean, view?: string, /** a mapping: the tab its editor opens in */ tab?: MappingTab } | { section: 'application' } | { section: 'variables' } | { section: 'about' }
 
 const SECTIONS: { key: Section, at: string[] }[] = [
 	{ key: 'entities', at: ['domain', 'entities'] },
@@ -638,7 +639,16 @@ export const SchemaForms: React.FC<SchemaFormsProps> = ({ admin, theme, schema, 
 			)
 		case 'mappings':
 			// a mapping extends one mapping or several (λORM ≥ 5): the entities of each, in order
-			return <>{isNew && text('name')}{bases(names.mappings.filter(n => n !== draft.name))}{rows('entities', [{ key: 'name', kind: 'select', options: names.entities }, { key: 'mapping' }])}</>
+			// its tables, each with its columns in their order: a list, a diagram, the YAML
+			return (
+				<>
+					{isNew && text('name')}
+					{bases(names.mappings.filter(n => n !== draft.name))}
+					<MappingEditor element={draft} onChange={setDraft} editable={editable} mappings={listAt(doc, ['infrastructure', 'mappings'])}
+						domainEntities={[...listAt(doc, ['domain', 'abstracts']).map((x: Json) => ({ ...x, abstract: true })), ...listAt(doc, ['domain', 'entities'])]}
+						initialTab={(focus as { tab?: MappingTab } | undefined)?.tab} api={api} schema={schema} m={m} theme={theme} locale={locale} />
+				</>
+			)
 		case 'stages': {
 			const list: Json[] = Array.isArray(draft.sources) ? draft.sources : []
 			const setList = (next: Json[]) => setDraft({ ...draft, sources: next })
