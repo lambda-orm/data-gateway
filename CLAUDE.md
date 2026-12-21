@@ -67,5 +67,5 @@ under `src/` (`components/`, `domain/`, `infrastructure/`).
 
 Commits follow **Conventional Commits** plus a ticket number (e.g. `#235`) required in the body (`commitlint.config.js`,
 checked on pull requests). Allowed types: `ci`, `feat`, `fix`, `docs`, `style`, `refactor`, `perf`, `test`, `revert`,
-`chore`. Header max 72 chars. Branches follow Git Flow (`feature/`, `bugfix/`, `hotfix/`, `release/`, `support/`);
-`main` and `develop` take pull requests only.
+`chore`. Header max 72 chars. One long-lived branch, `main`, which takes pull requests only, from short branches
+(`feature/`, `bugfix/`, `hotfix/`, `release/`, `chore/`) made from it; there is no `develop`.

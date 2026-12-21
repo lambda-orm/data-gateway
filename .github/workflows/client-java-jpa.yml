@@ -5,10 +5,10 @@ name: Java client and JPA
 # in Docker (MVN_IN_DOCKER), with one repository for every step.
 on:
   push:
-    branches: [develop, main]
+    branches: [main]
     paths: [packages/client-java/**, .github/workflows/client-java-jpa.yml]
   pull_request:
-    branches: [develop, main]
+    branches: [main]
     paths: [packages/client-java/**, .github/workflows/client-java-jpa.yml]
   workflow_dispatch:
 concurrency:

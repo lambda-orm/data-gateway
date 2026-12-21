@@ -1,10 +1,10 @@
 name: Lab ilusor-cloud
 # The ilusor-cloud lab (lab/ilusor): λORM, from npm, the way Ilusor's Cloud uses it, on a real Postgres and
 # FerretDB (its docker-compose.yaml). Its service specs need a gateway and run by hand (see its README). It runs when
-# the lab or the dependencies change on develop or main, and by hand.
+# the lab or the dependencies change on main, and by hand.
 on:
   push:
-    branches: [develop, main]
+    branches: [main]
     paths: [lab/ilusor/**, pnpm-lock.yaml, .github/workflows/lab-ilusor.yml]
   workflow_dispatch:
 concurrency:

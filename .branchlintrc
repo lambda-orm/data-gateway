@@ -1,8 +1,8 @@
 {
-  allowed: [main, master, develop],
+  allowed: [main],
   disallowed: [],
-  prefixes: [feature, bugfix, hotfix,support, release],
+  prefixes: [feature, bugfix, hotfix, release, chore],
   separator: /,
   maxSections: 2,
-  msgBranchDisallowed: Pushing to %s is not allowed, use git-flow.
+  msgBranchDisallowed: Pushing to %s is not allowed, open a pull request to main from a feature/, bugfix/, hotfix/, release/ or chore/ branch.
 }
