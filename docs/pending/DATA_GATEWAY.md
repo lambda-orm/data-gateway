@@ -21,9 +21,9 @@ the Node gateway does and this one doesn't yet, by priority.
 
 - ~~`mcpWebSocket`; the legacy SSE of MCP~~: done (2026-12-14). Stateful MCP (`Mcp-Session-Id`): not yet.
 - ~~`subscribe` (REST SSE and `subscribe.*` over WebSocket)~~: done (2026-12-14), in memory per replica (no valkey).
-- `/metrics` (Prometheus) and the traces (OTLP): `/metrics` answers an empty text. The context of a trace is already
-  continued (9.6, G9): a `traceparent` (HTTP header, or `params._meta` of a JSON-RPC/MCP message) or a new trace, the
-  `traceresponse` of each HTTP answer and `trace=<id>` in the log lines of the request; its spans are not exported yet.
+- ~~`/metrics` (Prometheus) and the traces (OTLP)~~: done (9.37.0, L73, L74). Traces, metrics and logs by OTLP with
+  the `OTEL_*` variables; `/metrics` with the gateway's and λORM's. Not yet: changing the observability from the
+  administration (`/admin/observability`).
 - ~~`traceparent` in the clients other than Java~~: done (Node `connect({ traceparent })`, Go `WithTraceparent`,
   Rust `Options::traceparent`, C# `GatewayOptions.Traceparent`); the `admin` package of Go has its own client, without it.
 - `X-Forwarded-For` with `trustedProxies`; `rateLimit`; `server.maxStreams`; compression. `server.maxConcurrent` is read
@@ -35,7 +35,8 @@ the Node gateway does and this one doesn't yet, by priority.
 
 - ~~`jwt` against the Keycloak of the conformance suite~~: done (`ci-local.sh oidc` runs on this gateway, 2026-12-16).
   Keys with `expiresAt`: not checked yet.
-- `audit.enabled` is read (`domain/config.rs`) but no audit line of the writes is written.
+- ~~`audit.enabled` is read but no audit line of the writes is written~~: done (9.37.0): execute that writes, script,
+  stage import. Not yet: the sessions of `management` (login, logout) and the commands of the administration.
 - `persist`: moving the state of the gateway to another database or mapping from the administration.
 
 ## Administration (`/admin`, 501 today)

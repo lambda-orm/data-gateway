@@ -1,6 +1,6 @@
 [package]
 name = "lambdaorm-data-gateway"
-version = "9.36.0"
+version = "9.37.0"
 description = "The λORM Data Gateway on the Rust port of λORM: the same transports (REST, WebSocket, MCP, management) as @lambdaorm/data-gateway-node"
 license = "Elastic-2.0"
 edition = "2024"
@@ -15,12 +15,12 @@ path = "src/main.rs"
 
 [dependencies]
 # λORM in Rust (github.com/lambda-orm/lambdaorm-rust), from crates.io
-lambdaorm = "0.1.19"
-lambdaorm-base = "0.1.19"
-expr3 = "0.1.19"
-h3lp = "0.1.19"
+lambdaorm = "0.1.20"
+lambdaorm-base = "0.1.20"
+expr3 = "0.1.20"
+h3lp = "0.1.20"
 # the code of `lambdaorm build` (NodeLanguage), for build and build.zip
-lambdaorm-cli = "0.1.19"
+lambdaorm-cli = "0.1.20"
 
 axum = { version = "0.8", features = ["ws"] }
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "signal", "sync", "time", "fs"] }
@@ -44,9 +44,13 @@ ring = "0.17"
 flate2 = "1.1"
 # the Test of a connection of MongoDB: its ping (the driver of λORM, already built for it)
 mongodb = { version = "3", default-features = false, features = ["compat-3-0-0", "rustls-tls", "dns-resolver"] }
+# OpenTelemetry (L73, L74): the API, the same version λORM starts its SDK with (its exporters are λORM's)
+opentelemetry = { version = "0.33", default-features = false, features = ["trace", "metrics", "logs"] }
 
 [dev-dependencies]
 tokio-tungstenite = "0.30"
+# tests/otel.rs: its requests in JSON
+reqwest = { version = "0.13", default-features = false, features = ["rustls", "json"] }
 
 [profile.dev]
 debug = "line-tables-only"
@@ -54,3 +58,4 @@ debug = "line-tables-only"
 [profile.release]
 lto = "thin"
 codegen-units = 4
+

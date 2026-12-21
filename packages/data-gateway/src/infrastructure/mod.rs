@@ -11,6 +11,7 @@ pub mod log;
 pub mod mcp_http;
 pub mod mcp_websocket;
 pub mod state;
+pub mod telemetry;
 pub mod web;
 pub mod websocket;
 pub mod zip;

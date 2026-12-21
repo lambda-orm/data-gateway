@@ -226,15 +226,8 @@ async fn handle(State(t): State<Arc<McpHttpTransport>>, request: axum::extract::
     };
     let mut answers = Vec::new();
     for message in &messages {
-        let answer = match crate::infrastructure::web::meta_traceparent(message) {
-            Some(traceparent) => {
-                let trace = crate::domain::trace::TraceContext::under(Some(traceparent));
-                crate::infrastructure::log::TRACE
-                    .scope(trace, server.handle(&ctx, message))
-                    .await
-            }
-            None => server.handle(&ctx, message).await,
-        };
+        // its span (L73): under the traceparent of its _meta, else under the span of the HTTP request
+        let answer = crate::infrastructure::telemetry::in_rpc(message, "mcpHttp", server.handle(&ctx, message)).await;
         if let Some(answer) = answer {
             answers.push(answer);
         }
@@ -384,7 +377,9 @@ async fn sse_message(t: &Arc<McpHttpTransport>, req: &Req) -> Response {
             one => vec![one],
         };
         for message in &messages {
-            if let Some(answer) = server.handle(&ctx, message).await {
+            let answer =
+                crate::infrastructure::telemetry::in_rpc(message, "mcpHttp", server.handle(&ctx, message)).await;
+            if let Some(answer) = answer {
                 let _ = sender.send(answer).await;
             }
         }

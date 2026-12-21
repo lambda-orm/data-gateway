@@ -25,6 +25,7 @@ use lambdaorm_data_gateway::infrastructure::mcp_websocket::McpWebSocketTransport
 use lambdaorm_data_gateway::infrastructure::state::{
     OrmAccessStore, OrmSessionStore, OrmState, OrmUiStates, system_schema_text,
 };
+use lambdaorm_data_gateway::infrastructure::telemetry;
 use lambdaorm_data_gateway::infrastructure::web::{Gateway, serve};
 use lambdaorm_data_gateway::infrastructure::websocket::WebSocketTransport;
 
@@ -44,6 +45,8 @@ fn prepare() -> Result<(Config, Vec<SchemaDescriptor>), Vec<String>> {
     })?;
     let read = read_config(&text, &|name| std::env::var(name).ok()).map_err(|e| vec![e])?;
     log::set_level(&read.config.log_level);
+    log::set_format(&read.config.log_format);
+    log::set_audit(read.config.audit, read.config.audit_include_data);
     if !read.issues.is_empty() {
         return Err(read.issues);
     }
@@ -205,11 +208,20 @@ fn main() -> ExitCode {
             return ExitCode::from(1);
         }
     };
+    // OpenTelemetry before the runtime (its exporters have clients and threads of their own) and before the schemas
+    let signals = telemetry::start(config.observability.as_ref());
+    if !signals.is_empty() {
+        log::info(&format!("OpenTelemetry: {}", signals.join(", ")));
+    }
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .enable_all()
         .build()
         .expect("the tokio runtime");
-    runtime.block_on(run(config, schemas))
+    let code = runtime.block_on(run(config, schemas));
+    drop(runtime);
+    // what is pending is exported before the process ends
+    telemetry::shutdown();
+    code
 }
 
 async fn run(config: Config, descriptors: Vec<SchemaDescriptor>) -> ExitCode {
