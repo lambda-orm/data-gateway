@@ -673,10 +673,36 @@ fn read(schema: &str, workspace: &Path) -> (Vec<Map<String, Value>>, Vec<Value>,
     let parent_of = |path: &str, folders: &BTreeMap<String, String>| {
         path.rsplit_once('/').and_then(|(dir, _)| folders.get(dir).cloned())
     };
+    // an id is one item: a second file with it (a copy, or a seed copied again over what was moved) is a problem, and
+    // a folder that is a copy is left out with what it holds
+    let mut ids: HashMap<String, String> = HashMap::new();
+    let mut copies: Vec<String> = Vec::new();
+    let mut copied: Vec<Value> = Vec::new();
+    let in_copy = |path: &str, copies: &[String]| copies.iter().any(|c| path.starts_with(&format!("{c}/")));
+    let mut duplicate = |item: &Map<String, Value>, file: &str, problems: &mut Vec<Value>| -> bool {
+        let id = text_of(item, "id").unwrap_or_default().to_owned();
+        match ids.get(&id) {
+            Some(first) => {
+                problems.push(json!({
+                    "schema": schema,
+                    "file": file,
+                    "message": format!("the same id as {first} ({id}): one of them is a copy, remove it or give it another id"),
+                }));
+                true
+            }
+            None => {
+                ids.insert(id, file.to_owned());
+                false
+            }
+        }
+    };
     // the folders first, from the top: a folder's id is in its .folder.yaml
     let mut dirs: Vec<&Entry> = entries.iter().filter(|e| e.dir).collect();
-    dirs.sort_by_key(|e| e.path.len());
+    dirs.sort_by(|a, b| (a.path.matches('/').count(), &a.path).cmp(&(b.path.matches('/').count(), &b.path)));
     for entry in dirs {
+        if in_copy(&entry.path, &copies) {
+            continue;
+        }
         let meta_file = format!("{}/{FOLDER_FILE}", entry.path);
         let meta = read_file(workspace, &meta_file);
         let content = meta.as_ref().and_then(|(text, _, _)| parse(&meta_file, text));
@@ -690,6 +716,10 @@ fn read(schema: &str, workspace: &Path) -> (Vec<Map<String, Value>>, Vec<Value>,
             version,
             &entry.modified,
         );
+        if duplicate(&folder, &meta_file, &mut copied) {
+            copies.push(entry.path.clone());
+            continue;
+        }
         folders.insert(
             entry.path.clone(),
             text_of(&folder, "id").unwrap_or_default().to_owned(),
@@ -698,7 +728,7 @@ fn read(schema: &str, workspace: &Path) -> (Vec<Map<String, Value>>, Vec<Value>,
     }
     for entry in entries.iter().filter(|e| !e.dir) {
         let name = entry.path.rsplit('/').next().unwrap_or_default();
-        if kind_of(name).is_none() {
+        if kind_of(name).is_none() || in_copy(&entry.path, &copies) {
             continue;
         }
         let Some((text, version, modified)) = read_file(workspace, &entry.path) else {
@@ -708,10 +738,13 @@ fn read(schema: &str, workspace: &Path) -> (Vec<Map<String, Value>>, Vec<Value>,
             continue;
         };
         let parent = parent_of(&entry.path, &folders);
-        if let Some(item) = item_of(schema, &entry.path, &content, parent.as_deref(), &version, &modified) {
+        if let Some(item) = item_of(schema, &entry.path, &content, parent.as_deref(), &version, &modified)
+            && !duplicate(&item, &entry.path, &mut copied)
+        {
             items.push(item);
         }
     }
+    problems.append(&mut copied);
     (items, problems, files)
 }
 
@@ -1130,6 +1163,38 @@ mod tests {
         let (items, problems, _) = read("s", &dir);
         assert_eq!(items.len(), 2);
         assert_eq!(problems[0]["file"], "workbench/bad.query.yaml");
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_copy_of_an_item_or_a_folder_is_a_problem_not_a_second_item() {
+        let dir = std::env::temp_dir().join(format!("workbench-{}", uuid::Uuid::new_v4().simple()));
+        let put = |file: &str, text: &str| {
+            let path = dir.join(WORKBENCH).join(file);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, text).unwrap();
+        };
+        // CRM renamed Backoffice in the IDE, and a seed that wrote CRM again with the same ids
+        put("Backoffice/.folder.yaml", "id: f\n");
+        put("Backoffice/All.query.yaml", "id: q\nquery: Companies\n");
+        put("Backoffice/Other.query.yaml", "id: o\nquery: Companies\n");
+        put("CRM/.folder.yaml", "id: f\n");
+        put("CRM/All.query.yaml", "id: q\nquery: Companies\n");
+        put("Copy.query.yaml", "id: o\nquery: Companies\n");
+        let (items, problems, _) = read("s", &dir);
+        let names: BTreeSet<_> = items.iter().map(|i| text_of(i, "name").unwrap_or_default()).collect();
+        assert_eq!(names, BTreeSet::from(["Backoffice", "All", "Other"]), "{items:?}");
+        let files: BTreeSet<_> = problems
+            .iter()
+            .map(|p| p["file"].as_str().unwrap().to_owned())
+            .collect();
+        assert_eq!(
+            files,
+            BTreeSet::from([
+                "workbench/CRM/.folder.yaml".to_owned(),
+                "workbench/Copy.query.yaml".to_owned()
+            ])
+        );
         std::fs::remove_dir_all(&dir).unwrap();
     }
 }
