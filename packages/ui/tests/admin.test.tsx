@@ -795,8 +795,13 @@ describe('the schema as forms', () => {
 		fireEvent.click(await rowSoon('Products'))
 		// a property with validations has its button, though it has no expressions; id has none
 		const toggles = await screen.findAllByRole('button', { name: 'ƒ Expression' })
-		expect(toggles.map(b => b.getAttribute('title'))).toEqual(['Constraints (2)', 'Constraints (1)'])
-		fireEvent.click(toggles[1])
+		// by name at first: cost, then price; as declared, price first, and # is its place as declared
+		expect(toggles.map(b => b.getAttribute('title'))).toEqual(['Constraints (1)', 'Constraints (2)'])
+		const names = () => [...document.querySelectorAll('.lw-form-table tbody tr')].map(r => [...r.querySelectorAll('td')].slice(0, 2).map(td => td.textContent).join(' '))
+		expect(names()).toEqual(['3 cost', '1 id', '2 price'])
+		fireEvent.change(screen.getByRole('combobox', { name: 'Order of the fields' }), { target: { value: 'declared' } })
+		expect(names()).toEqual(['1 id', '2 price', '3 cost'])
+		fireEvent.click(screen.getAllByRole('button', { name: 'ƒ Expression' })[1])
 		const detail = screen.getByRole('region', { name: 'Expressions of cost' })
 		expect([...detail.querySelectorAll('.lw-validations .lw-constraint-message')].map(d => d.textContent)).toEqual(['cost is not over price'])
 		// the tab: each validation, its condition in colors and the properties it uses

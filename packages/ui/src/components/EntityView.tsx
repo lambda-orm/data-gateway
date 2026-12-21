@@ -7,6 +7,8 @@ import { basesOf, cardinalityOf, constraintsOf, DomainInfo, edgesOf, EntityInfo,
 import { explorerMessagesOf, format } from '../domain/explorerI18n'
 import { format as formatText, Locale, messagesOf } from '../domain/i18n'
 import { DomainDiagram } from './DomainDiagram'
+import { FieldOrder, orderedProperties } from '../domain/diagramFields'
+import { diagramMessagesOf } from '../domain/diagramI18n'
 import { ExpressionView } from './ExpressionView'
 import { abstractEntityOf, inheritanceOf, sourceEntitiesOf, sourceOfDomain } from '../domain/inheritance'
 import { fromYaml } from '../domain/results'
@@ -61,6 +63,8 @@ export const EntityView: React.FC<EntityViewProps> = ({ api, schema, entity: nam
 	const [domain, setDomain] = useState<DomainInfo>()
 	const [error, setError] = useState<string>()
 	const [section, setSection] = useState<Section>('properties')
+	// the order of the properties, in the list and in the diagram: by name (the default), or as the entity declares them
+	const [fieldOrder, setFieldOrder] = useState<FieldOrder>('alphabetical')
 	// the credential may write: the data of the entity is editable (docs/BACKOFFICE.md)
 	const [canWrite, setCanWrite] = useState(false)
 	// the property whose expressions are shown under the table
@@ -177,10 +181,19 @@ export const EntityView: React.FC<EntityViewProps> = ({ api, schema, entity: nam
 			{section === 'history' && admin && <HistoryView admin={admin} schema={schema} target={`domain/entities/${entity.name}`} locale={locale} revision={revision} />}
 			{section === 'properties' && (
 				<div className="lw-view">
+					<div className="lw-mapping-bar">
+						<label className="lw-mapping-order"><span>{diagramMessagesOf(locale).fieldOrder}</span>
+							<select aria-label={diagramMessagesOf(locale).fieldOrder} value={fieldOrder} onChange={e => setFieldOrder(e.target.value as FieldOrder)}>
+								<option value="alphabetical">{diagramMessagesOf(locale).fieldOrderAlphabetical}</option>
+								<option value="declared">{diagramMessagesOf(locale).fieldOrderDeclared}</option>
+							</select>
+						</label>
+					</div>
 					<table className="lw-table lw-form-table">
 						<thead><tr><th>#</th><th>{m.name}</th><th>{m.type}</th><th>{m.length}</th><th>{m.required}</th><th>PK</th><th>{m.auto}</th><th>{m.defaultValue}</th><th>{m.references}</th><th>{m.expressions}</th>{inherits && <th>{m.inherited}</th>}</tr></thead>
 						<tbody>
-							{(entity.properties ?? []).map((p, i) => (
+							{/* #: its place as declared, whatever the order shown */}
+							{orderedProperties((entity.properties ?? []).map((p, i) => ({ ...p, place: i })), fieldOrder).map(({ place: i, ...p }) => (
 								<tr key={p.name} className={expressionsShown === p.name ? 'lw-active' : undefined}>
 									<td className="lw-muted">{i + 1}</td>
 									<td className={keys.has(p.name) ? 'lw-pk' : ''}>{p.name}</td>
@@ -312,7 +325,7 @@ export const EntityView: React.FC<EntityViewProps> = ({ api, schema, entity: nam
 			)}
 
 			{section === 'diagram' && (
-				<DomainDiagram api={api} schema={schema} focus={entity.name} theme={theme} locale={locale} onOpenEntity={onOpenEntity} onQueryText={onQueryText} height="60vh" exportName={`${entity.name}-diagram`}
+				<DomainDiagram api={api} schema={schema} focus={entity.name} theme={theme} locale={locale} onOpenEntity={onOpenEntity} onQueryText={onQueryText} height="60vh" exportName={`${entity.name}-diagram`} fieldOrder={fieldOrder} onFieldOrderChange={setFieldOrder}
 					options source={source?.length ? source : undefined} />
 			)}
 		</div>

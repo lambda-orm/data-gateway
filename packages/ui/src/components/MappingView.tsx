@@ -1,6 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react'
 import { AdminApiPort, MappingInfo, QueryApiPort } from '../application/ports'
 import { DomainInfo, EntityInfo } from '../domain/diagram'
+import { FieldOrder, orderedProperties } from '../domain/diagramFields'
+import { diagramMessagesOf } from '../domain/diagramI18n'
 import { format } from '../domain/i18n'
 import { mappingMessagesOf } from '../domain/mappingI18n'
 import { fromYaml, toYaml } from '../domain/results'
@@ -118,6 +120,9 @@ export const MappingView: React.FC<MappingViewProps> = ({ api, schema, name, the
 	const canEdit = tab === 'config' ? !!admin && writable && config !== undefined : !!onEdit
 	const [open, setOpen] = useState<Set<string>>(() => new Set())
 	const [filter, setFilter] = useState('')
+	// the order of the properties, in the list and in the diagram: by name (the default), or as the mapping declares them
+	const [fieldOrder, setFieldOrder] = useState<FieldOrder>('alphabetical')
+	const d = diagramMessagesOf(locale)
 	useEffect(() => {
 		let live = true
 		if (!api.mapping) { setError('this gateway does not give its mappings'); return }
@@ -166,8 +171,16 @@ export const MappingView: React.FC<MappingViewProps> = ({ api, schema, name, the
 			)}
 			{mapping && tab === 'entities' && (
 				<div className="lw-mapping-entities">
-					<input type="search" className="lw-mapping-filter" value={filter} placeholder={m.filter} aria-label={m.filter} spellCheck={false}
-						onChange={e => setFilter(e.target.value)} onKeyDown={e => { if (e.key === 'Escape') setFilter('') }} />
+					<div className="lw-mapping-bar">
+						<input type="search" className="lw-mapping-filter" value={filter} placeholder={m.filter} aria-label={m.filter} spellCheck={false}
+							onChange={e => setFilter(e.target.value)} onKeyDown={e => { if (e.key === 'Escape') setFilter('') }} />
+						<label className="lw-mapping-order"><span>{d.fieldOrder}</span>
+							<select aria-label={d.fieldOrder} value={fieldOrder} onChange={e => setFieldOrder(e.target.value as FieldOrder)}>
+								<option value="alphabetical">{d.fieldOrderAlphabetical}</option>
+								<option value="declared">{d.fieldOrderDeclared}</option>
+							</select>
+						</label>
+					</div>
 					{shown.length === 0 && <p className="lw-muted">{m.none}</p>}
 					<table className="lw-table lw-mapping-table" aria-label={m.entities}>
 						<thead><tr><th>{m.entity}</th><th>{m.table}</th><th>{m.properties.replace('{n} ', '')}</th></tr></thead>
@@ -175,7 +188,7 @@ export const MappingView: React.FC<MappingViewProps> = ({ api, schema, name, the
 							{shown.flatMap(e => {
 								const unfolded = open.has(e.name) || (!!text && (e.properties ?? []).some(p => matches(p.name) || matches(p.mapping)))
 								// with a filter that is not of the entity itself, the properties that match it
-								const properties = (e.properties ?? []).filter(p => !text || matches(e.name) || matches(e.mapping) || matches(p.name) || matches(p.mapping))
+								const properties = orderedProperties(e.properties, fieldOrder).filter(p => !text || matches(e.name) || matches(e.mapping) || matches(p.name) || matches(p.mapping))
 								return [
 									<tr key={e.name} className="lw-mapping-entity" aria-expanded={unfolded} onClick={() => toggle(e.name)} onDoubleClick={() => onOpenEntity?.(e.name)}>
 										<td><span className={`lw-chevron ${unfolded ? 'lw-open' : ''}`}><Icons.chevron /></span> <strong>{e.name}</strong></td>
@@ -212,7 +225,7 @@ export const MappingView: React.FC<MappingViewProps> = ({ api, schema, name, the
 			{mapping && tab === 'diagram' && (
 				<>
 					<p className="lw-muted lw-mapping-note">{m.diagramNote}</p>
-					<DomainDiagram key={`${name}:${revision ?? ''}`} api={diagramApi} schema={schema} theme={theme} locale={locale as any} entities={entities.map(titleOf)}
+					<DomainDiagram key={`${name}:${revision ?? ''}`} api={diagramApi} schema={schema} theme={theme} locale={locale as any} entities={entities.map(titleOf)} fieldOrder={fieldOrder} onFieldOrderChange={setFieldOrder}
 						onOpenEntity={onOpenEntity ? (_schema, table) => onOpenEntity(entityOfTable(table)) : undefined} />
 				</>
 			)}

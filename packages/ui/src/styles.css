@@ -517,7 +517,9 @@ button.lw-badge-link:hover { color: var(--lw-fg); border-color: var(--lw-accent)
 .lw-mapping-view { display: flex; flex-direction: column; gap: var(--lw-space-2); height: 100%; min-height: 0; overflow: auto; }
 .lw-mapping-view > .lw-header { flex-wrap: wrap; align-items: center; }
 .lw-mapping-view .lw-title { margin: 0; font-size: 1.05rem; }
-.lw-mapping-filter { width: min(28rem, 100%); margin-bottom: var(--lw-space-2); }
+.lw-mapping-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--lw-space-2); margin-bottom: var(--lw-space-2); }
+.lw-mapping-filter { width: min(28rem, 100%); }
+.lw-mapping-order { display: inline-flex; align-items: center; gap: var(--lw-space-1); }
 .lw-mapping-entity { cursor: pointer; }
 .lw-mapping-entity .lw-chevron { display: inline-flex; vertical-align: middle; }
 .lw-mapping-properties > td { padding-left: 2rem; }
