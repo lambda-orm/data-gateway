@@ -8,7 +8,7 @@ import { typeKind } from '../domain/typeKind'
 import { TypeIcon } from './typeIcon'
 import { abstractEntityOf, sourceEntitiesOf } from '../domain/inheritance'
 import { Locale } from '../domain/i18n'
-import { childrenOf, folderPaths, SavedItem, subtreeOf } from '../domain/savedItems'
+import { canDropIn, childrenOf, folderPaths, SavedItem, subtreeOf } from '../domain/savedItems'
 import { ConfirmDialog, Icons, ItemDialog, MenuButton, Modal } from './dialogs'
 import { adminMessagesOf } from '../domain/adminI18n'
 import { FormFocus } from './SchemaForms'
@@ -95,6 +95,8 @@ type Dialog =
 	| { kind: 'import', text: string }
 
 const MIME = 'application/x-lambdaorm-item'
+/** what is being dragged in a tree (the data of a drag can't be read until it is dropped): to say where it can go */
+let dragged: string | undefined
 
 /** The text for a problem of the workspace, or the error as it is */
 export const problemText = (error: unknown, m: ExplorerMessages): string => {
@@ -121,7 +123,7 @@ const INDENT = 14
 
 const Row: React.FC<{
 	level: number, label: React.ReactNode, icon: React.ReactNode, expanded?: boolean, active?: boolean, title?: string, muted?: boolean
-	onToggle?: () => void, onOpen?: () => void, actions?: React.ReactNode, drag?: string, dropTarget?: { onDrop: (id: string) => void }
+	onToggle?: () => void, onOpen?: () => void, actions?: React.ReactNode, drag?: string, dropTarget?: { onDrop: (id: string) => void, accepts?: (id: string) => boolean }
 }> = ({ level, label, icon, expanded, active, title, muted, onToggle, onOpen, actions, drag, dropTarget }) => {
 	const [over, setOver] = useState(false)
 	const depth = useContext(TreeDepth)
@@ -133,10 +135,19 @@ const Row: React.FC<{
 			className={`lw-tree-row ${active ? 'lw-active' : ''} ${over ? 'lw-drop' : ''} ${muted ? 'lw-muted' : ''}`}
 			style={{ paddingLeft: 6 + (level - 1 + depth) * INDENT }}
 			draggable={drag !== undefined}
-			onDragStart={drag !== undefined ? e => { e.dataTransfer.setData(MIME, drag); e.dataTransfer.effectAllowed = 'move' } : undefined}
-			onDragOver={dropTarget ? e => { if (e.dataTransfer.types.includes(MIME)) { e.preventDefault(); setOver(true) } } : undefined}
+			onDragStart={drag !== undefined ? e => { e.stopPropagation(); dragged = drag; e.dataTransfer.setData(MIME, drag); e.dataTransfer.effectAllowed = 'move' } : undefined}
+			onDragEnd={drag !== undefined ? () => { dragged = undefined } : undefined}
+			onDragOver={dropTarget ? e => {
+				if (!e.dataTransfer.types.includes(MIME) || (dropTarget.accepts && !(dragged !== undefined && dropTarget.accepts(dragged)))) return
+				e.preventDefault(); e.dataTransfer.dropEffect = 'move'; setOver(true)
+			} : undefined}
 			onDragLeave={dropTarget ? () => setOver(false) : undefined}
-			onDrop={dropTarget ? e => { e.preventDefault(); setOver(false); const id = e.dataTransfer.getData(MIME); if (id) dropTarget.onDrop(id) } : undefined}
+			onDrop={dropTarget ? e => {
+				e.preventDefault(); setOver(false)
+				const id = e.dataTransfer.getData(MIME) || dragged
+				dragged = undefined
+				if (id && (!dropTarget.accepts || dropTarget.accepts(id))) dropTarget.onDrop(id)
+			} : undefined}
 			onClick={() => { if (onOpen) onOpen(); else onToggle?.() }}
 			onDoubleClick={onToggle && onOpen ? onOpen : undefined}
 			onKeyDown={e => {
@@ -207,7 +218,7 @@ export const AdministrationTree: React.FC<{ title: string, nodes: Administration
 
 /**
  * The schemas on the left: for each, its domain (as YAML, read only), its entities with their properties, and what is
- * saved in it (folders, queries, diagrams) with a name and a description. Folders nest; items are dragged into them.
+ * saved in it (folders, queries, diagrams) with a name and a description. Folders nest; items and folders are dragged from one folder to another, of their project or of another.
  * The whole workspace is exported to and imported from a JSON file.
  */
 /** the nodes of the tree in lowercase, as λORM names them (sources, stages…) */
@@ -623,7 +634,8 @@ export const Explorer: React.FC<ExplorerProps> = ({ refresh, onRefreshSchema, sc
 					icon={isFolder ? <Icons.folder /> : item.kind === 'panel' ? <Icons.dashboard /> : item.kind === 'diagram' ? (item.stage ? <Icons.stages /> : <Icons.diagram />) : <Icons.query />}
 					expanded={isFolder ? expanded.has(key) : undefined} active={item.id === activeId}
 					onToggle={isFolder ? () => toggle(key) : undefined} onOpen={isFolder ? undefined : () => onOpen(item)}
-					drag={item.id} dropTarget={isFolder ? { onDrop: id => { if (id !== item.id) { move(id, item.id); open(key) } } } : undefined}
+					drag={item.parentId ? item.id : undefined}
+					dropTarget={isFolder ? { accepts: id => canDropIn(state.items, id, item.id), onDrop: id => { move(id, item.id); open(key) } } : undefined}
 					actions={isFolder ? <>{creators(schema, item.id)}{edit}</> : edit} />
 			)
 			return isFolder && expanded.has(key) ? [row, ...savedRows(schema, item.id, level + 1)] : [row]
@@ -847,7 +859,7 @@ export const Explorer: React.FC<ExplorerProps> = ({ refresh, onRefreshSchema, sc
 										</>
 									)}
 									<Row level={2} label={a.projects} icon={<Icons.projects />} expanded={expanded.has(k('p'))} onToggle={unfold('p')}
-										dropTarget={{ onDrop: id => move(id, undefined) }} actions={creators(s.path, undefined, true)} />
+										actions={creators(s.path, undefined, true)} />
 									{projects}
 									{expanded.has(k('p')) && state.loaded && projects.length === 0 && <Row level={3} label={m.nothingSaved} icon={null} muted />}
 									{schemaNodes && hostRows(s.path, schemaNodes(s.path), 2)}
