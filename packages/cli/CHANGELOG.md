@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.7.0 (2026-12-21)
 
 - `TRACEPARENT`: the context of the trace of who runs `dgw` (a pipeline, a script, the carrier of OpenTelemetry
   in the environment), sent with each request so that the gateway continues it.
