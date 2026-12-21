@@ -237,3 +237,23 @@ async fn over_a_websocket_the_traceparent_goes_in_the_handshake_and_the_meta() {
     assert_eq!(data, json!({ "id": 1 }));
     gw.close().await;
 }
+
+#[cfg(feature = "opentelemetry")]
+#[tokio::test]
+async fn without_a_traceparent_the_active_span_of_opentelemetry() {
+    use opentelemetry::trace::{FutureExt, SpanContext, SpanId, TraceContextExt, TraceFlags, TraceId, TraceState};
+    let (port, mut seen) = recording(2).await;
+    let gw = Client::connect(&format!("http://127.0.0.1:{port}/northwind"), Options::new()).await.unwrap();
+    let span = SpanContext::new(
+        TraceId::from_hex("4bf92f3577b34da6a3ce929d0e0e4736").unwrap(),
+        SpanId::from_hex("00f067aa0ba902b7").unwrap(),
+        TraceFlags::SAMPLED,
+        true,
+        TraceState::default(),
+    );
+    let cx = opentelemetry::Context::new().with_remote_span_context(span);
+    gw.execute("Products", json!({}), None).with_context(cx).await.unwrap();
+    assert_eq!(seen.recv().await.unwrap().as_deref(), Some("00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01"));
+    gw.execute("Products", json!({}), None).await.unwrap();
+    assert_eq!(seen.recv().await.unwrap(), None);
+}

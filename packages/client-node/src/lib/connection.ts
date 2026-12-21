@@ -43,17 +43,9 @@ export interface ConnectOptions {
 	 * carries its trace id. Asked on every request, in the context of the caller: over HTTP (REST, MCP) it goes in the
 	 * header `traceparent` (also in the handshake of a WebSocket), over a WebSocket (JSON-RPC, MCP) in the
 	 * `params._meta.traceparent` of each message. Null, undefined or empty sends nothing; if it throws, nothing is sent
-	 * (a trace never fails a request). With OpenTelemetry:
-	 *
-	 * ```ts
-	 * import { trace, context } from '@opentelemetry/api'
-	 * connect(url, {
-	 *   traceparent: () => {
-	 *     const c = trace.getSpan(context.active())?.spanContext()
-	 *     return c && trace.isSpanContextValid(c) ? `00-${c.traceId}-${c.spanId}-${c.traceFlags.toString(16).padStart(2, '0')}` : undefined
-	 *   }
-	 * })
-	 * ```
+	 * (a trace never fails a request). Without it, the active span of OpenTelemetry when `@opentelemetry/api` is
+	 * installed (the context the application's SDK keeps): nothing to write to continue the application's trace. A
+	 * function that gives nothing (`() => undefined`) sends none.
 	 */
 	traceparent?: () => string | undefined | null
 }
@@ -119,7 +111,7 @@ export const parseConnection = (connection: string | undefined, options: Connect
 		...options.headers
 	}
 	const given = typeof token === 'function' ? token : undefined
-	const trace = options.traceparent
+	const trace = options.traceparent ?? activeTraceparent
 	return {
 		transport: scheme.transport,
 		url: `${scheme.protocol}://${url.host}${url.pathname.replace(/\/+$/, '')}`,
@@ -130,6 +122,32 @@ export const parseConnection = (connection: string | undefined, options: Connect
 		onTruncated: options.onTruncated ?? 'error',
 		stage: options.stage ?? url.searchParams.get('stage') ?? undefined
 	}
+}
+
+let otelApi: any | null | undefined
+/** @opentelemetry/api when it is installed (an optional peer dependency), or null: looked for once */
+const otel = (): any | null => {
+	if (otelApi === undefined) {
+		try {
+			// eslint-disable-next-line @typescript-eslint/no-var-requires
+			otelApi = require('@opentelemetry/api')
+		} catch {
+			otelApi = null
+		}
+	}
+	return otelApi
+}
+
+/**
+ * The traceparent of the active span of OpenTelemetry (W3C Trace Context), or undefined when `@opentelemetry/api` is
+ * not installed or there is no valid span: its global context is the application's, whichever copy of the API loads it
+ */
+export const activeTraceparent = (): string | undefined => {
+	const api = otel()
+	if (!api) return undefined
+	const span = api.trace.getSpanContext(api.context.active())
+	if (!span || !api.trace.isSpanContextValid(span)) return undefined
+	return `00-${span.traceId}-${span.spanId}-${(span.traceFlags & 0xff).toString(16).padStart(2, '0')}`
 }
 
 /** The value of a traceparent function, or undefined when it gives none or throws: a trace never fails a request */

@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- `TRACEPARENT`: the context of the trace of who runs `dgw` (a pipeline, a script, the carrier of OpenTelemetry
+  in the environment), sent with each request so that the gateway continues it.
+
 ## 0.6.0 (2026-12-13)
 
 - `build -l python` (gateway ≥ 9.6): the code of the Python client.

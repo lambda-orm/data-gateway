@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **The trace of OpenTelemetry without writing it**: without `traceparent(…)`, each request sends the `traceparent` of
+  `Span.current()` when `opentelemetry-api` is on the class path (`GatewayOptions.activeTraceparent()`); an optional
+  dependency.
 - A `501` of the gateway (a route it doesn't serve yet) is the code `UNSUPPORTED`, as in the admin client (it was `INTERNAL`).
 - A `412` is `CONFLICT` and a `428` `INVALID` in `ErrorCode.of`, as in `AdminClient`.
 

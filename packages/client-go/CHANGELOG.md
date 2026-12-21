@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **The trace of OpenTelemetry without writing it**: without `WithTraceparent`, each request sends the `traceparent` of
+  the span of OpenTelemetry in the `ctx` of the operation (`ActiveTraceparent`); the module requires
+  `go.opentelemetry.io/otel/trace` (the API, not the SDK).
 - A `501` of the gateway (a route it doesn't serve yet) is the code `unsupported`, as in the admin client (it was `internal`).
 
 ## 0.11.0 (2026-12-13)

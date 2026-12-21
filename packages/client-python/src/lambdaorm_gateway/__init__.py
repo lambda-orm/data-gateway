@@ -36,7 +36,7 @@ from .client import (  # noqa: E402
     connect,
     is_approval_pending,
 )
-from .connection import DEFAULT_TIMEOUT, Transport  # noqa: E402
+from .connection import DEFAULT_TIMEOUT, Transport, active_traceparent  # noqa: E402
 from .errors import ErrorCode, GatewayError, Suggestion, code_of, is_code  # noqa: E402
 from .operations import TRANSACTION_HEADER  # noqa: E402
 from .options import (  # noqa: E402
@@ -53,6 +53,7 @@ from .stream import Stream  # noqa: E402
 from .transaction import Transaction  # noqa: E402
 
 __all__ = [
+    "active_traceparent",
     "Factory",
     "__version__",
     "connect",

@@ -46,23 +46,15 @@ The path is the route of the schema (`iot/v1`, after a `basePath` if the gateway
 | `token=` | `DATA_GATEWAY_TOKEN` | sent as `Authorization: Bearer <token>` |
 | `basic=(user, password)` | `DATA_GATEWAY_USER`, `DATA_GATEWAY_PASSWORD` | a user of the gateway and its password, sent as `Authorization: Basic`; a token goes before them |
 | `token_fn=` | | a function asked for the token on every request (and on opening a WebSocket): one of an identity provider, refreshed |
-| `traceparent=` | | a function that gives the W3C traceparent of each request (`"00-<trace>-<span>-<flags>"`, `""` for none): over HTTP in the header `traceparent`, over a WebSocket in `params._meta.traceparent`; a trace never fails a request |
+| `traceparent=` | | a function that gives the W3C traceparent of each request (`"00-<trace>-<span>-<flags>"`, `""` for none): over HTTP in the header `traceparent`, over a WebSocket in `params._meta.traceparent`; a trace never fails a request. Without it, the active span of OpenTelemetry |
 | `headers=` | | any other headers |
 | `timeout=` | | the seconds each operation can take (default 30) |
 | `stage=` | | the stage of every query, unless its options say another |
 | `truncated_rows=True` | | MCP: a list cut at the `mcp.maxRows` of the gateway gives its cut rows (`{ rows, truncated, … }`) instead of the error `truncated` |
 
-With OpenTelemetry:
-
-```python
-from opentelemetry import trace
-
-def traceparent() -> str:
-    c = trace.get_current_span().get_span_context()
-    return f"00-{c.trace_id:032x}-{c.span_id:016x}-{c.trace_flags:02x}" if c.is_valid else ""
-
-gw = connect("http://localhost:8080/northwind", traceparent=traceparent)
-```
+With OpenTelemetry (`pip install "lambdaorm-data-gateway-client[opentelemetry]"`, or `opentelemetry-api` already in the
+application), each request sends the `traceparent` of the active span with nothing to write: the gateway's spans are
+under the application's.
 
 ## The API
 

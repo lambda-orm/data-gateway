@@ -130,7 +130,7 @@ final class Target {
 		}
 		if (!empty(token) && options.tokenSupplier == null) target.headers.put("Authorization", "Bearer " + token);
 		target.headers.putAll(options.headers);
-		target.traceparent = options.traceparent;
+		target.traceparent = options.traceparent != null ? options.traceparent : OpenTelemetryTrace::current;
 		return target;
 	}
 

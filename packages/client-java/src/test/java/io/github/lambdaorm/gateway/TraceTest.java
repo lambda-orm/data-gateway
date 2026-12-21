@@ -3,6 +3,11 @@ package io.github.lambdaorm.gateway;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import com.sun.net.httpserver.HttpServer;
+import io.opentelemetry.api.trace.Span;
+import io.opentelemetry.api.trace.SpanContext;
+import io.opentelemetry.api.trace.TraceFlags;
+import io.opentelemetry.api.trace.TraceState;
+import io.opentelemetry.context.Context;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.net.InetSocketAddress;
@@ -50,6 +55,18 @@ class TraceTest {
 			client.execute("Countries", Map.of(), null);
 		}
 		assertEquals(List.of("00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01", "null", "boom"), seen);
+	}
+
+	@Test
+	void withoutASupplierTheCurrentSpanOfOpenTelemetry() throws IOException {
+		GatewayOptions options = GatewayOptions.builder().env(name -> null).build();
+		SpanContext span = SpanContext.create("4bf92f3577b34da6a3ce929d0e0e4736", "00f067aa0ba902b7", TraceFlags.getSampled(),
+				TraceState.getDefault());
+		try (GatewayClient client = GatewayClient.connect(serve(), options)) {
+			Context.root().with(Span.wrap(span)).wrap((Runnable) () -> client.execute("Countries", Map.of(), null)).run();
+			client.execute("Countries", Map.of(), null);
+		}
+		assertEquals(List.of("00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01", "null"), seen);
 	}
 
 	@Test

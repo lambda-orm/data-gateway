@@ -6,7 +6,7 @@ import base64
 import os
 from dataclasses import dataclass, field
 from enum import Enum
-from typing import Callable, Mapping, Optional
+from typing import Any, Callable, Mapping, Optional
 from urllib.parse import parse_qs, urlsplit
 
 from .errors import transport_error
@@ -37,6 +37,30 @@ class Transport(str, Enum):
 TokenFn = Callable[[], str]
 #: gives the traceparent (W3C Trace Context) of the moment, "00-<trace id>-<span id>-<flags>", or "" for none
 TraceparentFn = Callable[[], str]
+
+_otel: Any = None
+
+
+def active_traceparent() -> str:
+    """The traceparent of the active span of OpenTelemetry (W3C Trace Context), or "" when there is no valid one or
+    ``opentelemetry-api`` is not installed (the extra ``opentelemetry``): what is sent when no traceparent function is
+    given."""
+    global _otel
+    if _otel is None:
+        try:
+            from opentelemetry import trace as otel_trace
+        except ImportError:
+            otel_trace = False
+        _otel = otel_trace
+    if not _otel:
+        return ""
+    try:
+        span = _otel.get_current_span().get_span_context()
+    except Exception:  # noqa: BLE001 - a trace never fails a request
+        return ""
+    if not span.is_valid:
+        return ""
+    return f"00-{span.trace_id:032x}-{span.span_id:016x}-{int(span.trace_flags):02x}"
 
 _SCHEMES = {
     "http": (Transport.HTTP, "http"),
@@ -75,9 +99,10 @@ class Target:
     stage: str = ""
 
     def traceparent_of(self) -> str:
-        """The traceparent of the moment, or "": none, or its function failed (a trace never fails a request)."""
+        """The traceparent of the moment, or "": none, or its function failed (a trace never fails a request). Without
+        a function, the active span of OpenTelemetry (``active_traceparent``)."""
         if self.traceparent is None:
-            return ""
+            return active_traceparent()
         try:
             trace = self.traceparent()
         except Exception:  # noqa: BLE001 - a trace never fails a request

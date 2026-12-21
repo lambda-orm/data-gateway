@@ -70,19 +70,18 @@ public sealed record GatewayOptions
     /// <c>traceresponse</c> carry its trace id. It is asked on every request, on the caller's flow: over HTTP (REST and
     /// MCP) it goes in the header <c>traceparent</c> (and in the handshake of a WebSocket), over a WebSocket in the
     /// <c>params._meta.traceparent</c> of each request. Null or empty sends none, and one that throws too: a trace never
-    /// fails a request.
+    /// fails a request. Without it, <see cref="ActiveTraceparent"/>: the current <see cref="System.Diagnostics.Activity"/>
+    /// (OpenTelemetry .NET is on Activity), nothing to write to continue the application's trace. A function that gives
+    /// null (<c>() =&gt; null</c>) sends none.
     /// </summary>
-    /// <example>
-    /// With <see cref="System.Diagnostics.Activity"/> (no dependency: with the W3C id format, the default since .NET 5,
-    /// <c>Activity.Id</c> already is a <c>traceparent</c>; OpenTelemetry .NET is on Activity too):
-    /// <code>
-    /// var options = new GatewayOptions
-    /// {
-    ///     Traceparent = () => Activity.Current is { IdFormat: ActivityIdFormat.W3C } a ? a.Id : null,
-    /// };
-    /// </code>
-    /// </example>
     public Func<string?>? Traceparent { get; init; }
+
+    /// <summary>
+    /// The traceparent of <see cref="System.Diagnostics.Activity.Current"/> (W3C Trace Context), or null when there is
+    /// none or its id is not W3C: what is sent when <see cref="Traceparent"/> is not given
+    /// </summary>
+    public static string? ActiveTraceparent() =>
+        System.Diagnostics.Activity.Current is { IdFormat: System.Diagnostics.ActivityIdFormat.W3C } activity ? activity.Id : null;
 
     /// <summary>How long each operation can take before it fails with <see cref="ErrorCode.Timeout"/>. Default 30 s, or <c>?timeout=&lt;ms&gt;</c>.</summary>
     public TimeSpan? Timeout { get; init; }
@@ -183,7 +182,7 @@ internal sealed class Target
             Transport = transport,
             Url = $"{protocol}://{uri.Authority}{uri.AbsolutePath.TrimEnd('/')}",
             TokenProvider = options.TokenProvider,
-            Traceparent = options.Traceparent,
+            Traceparent = options.Traceparent ?? GatewayOptions.ActiveTraceparent,
             Timeout = timeout,
             TruncatedRows = options.TruncatedRows,
             Stage = !string.IsNullOrEmpty(options.Stage) ? options.Stage : string.IsNullOrEmpty(stageParam) ? null : stageParam,

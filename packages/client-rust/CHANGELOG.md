@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **The trace of OpenTelemetry without writing it** (the feature `opentelemetry`): without `Options::traceparent`,
+  each request sends the `traceparent` of the span of OpenTelemetry's `Context::current()` (`active_traceparent`),
+  with `opentelemetry` 0.33.
 - A `501` of the gateway (a route it doesn't serve yet) is the code `unsupported`, as in the admin client (it was `internal`).
 - A `412` of management (the file changed since it was read) is `conflict` (it was `internal`) and a `428` `invalid`.
 - `Error::details`: what the gateway adds to an error, from REST and from a tool of MCP (a `412` of `write_schema`

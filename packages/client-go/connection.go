@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	oteltrace "go.opentelemetry.io/otel/trace"
 	"net/url"
 	"os"
 	"strconv"
@@ -86,15 +87,8 @@ func WithTokenFunc(token TokenFunc) Option { return func(s *settings) { s.tokenF
 // it, and its log and its traceresponse carry its trace id. It is asked on every request with the ctx of the operation
 // (and with the ctx of Connect for the handshake of a WebSocket): over HTTP (REST, MCP) it goes in the header
 // traceparent (and in the handshake of a WebSocket), over a WebSocket (JSON-RPC, MCP) in the params._meta.traceparent
-// of each message. "" is none; a trace never fails a request (a panic of trace is ignored). With OpenTelemetry:
-//
-//	gateway.WithTraceparent(func(ctx context.Context) string {
-//		c := trace.SpanContextFromContext(ctx)
-//		if !c.IsValid() {
-//			return ""
-//		}
-//		return "00-" + c.TraceID().String() + "-" + c.SpanID().String() + "-" + c.TraceFlags().String()
-//	})
+// of each message. "" is none; a trace never fails a request (a panic of trace is ignored). Without it, the span of
+// OpenTelemetry in the ctx of the operation (ActiveTraceparent): nothing to write to continue the application's trace.
 func WithTraceparent(trace TraceparentFunc) Option {
 	return func(s *settings) { s.traceparent = trace }
 }
@@ -242,10 +236,20 @@ func parse(connection string, options ...Option) (*target, error) {
 	return t, nil
 }
 
+// ActiveTraceparent is the traceparent of the span of OpenTelemetry in ctx (W3C Trace Context), or "" when there is
+// no valid one: what is sent when WithTraceparent is not given.
+func ActiveTraceparent(ctx context.Context) string {
+	c := oteltrace.SpanContextFromContext(ctx)
+	if !c.IsValid() {
+		return ""
+	}
+	return "00-" + c.TraceID().String() + "-" + c.SpanID().String() + "-" + c.TraceFlags().String()
+}
+
 // traceparentOf is the traceparent of the moment, or "": none, or its function panicked (a trace never fails a request)
 func (t *target) traceparentOf(ctx context.Context) (trace string) {
 	if t.traceparent == nil {
-		return ""
+		return ActiveTraceparent(ctx)
 	}
 	defer func() {
 		if recover() != nil {

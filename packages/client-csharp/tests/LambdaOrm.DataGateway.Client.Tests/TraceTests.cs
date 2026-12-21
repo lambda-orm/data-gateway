@@ -90,6 +90,28 @@ public sealed class TraceTests : IDisposable
     }
 
     [Fact]
+    public async Task WithoutAFunctionTheCurrentActivity()
+    {
+        var url = Serve();
+        await using (var gw = await GatewayClient.ConnectAsync($"http://{url}", new GatewayOptions { Environment = _ => null }))
+        {
+            using (var activity = new System.Diagnostics.Activity("caller").SetParentId(Trace).Start())
+                await gw.ExecuteAsync("Countries");
+            await gw.ExecuteAsync("Countries");
+        }
+        await using (var gw = await GatewayClient.ConnectAsync($"ws://{url}", new GatewayOptions { Environment = _ => null }))
+        {
+            using var activity = new System.Diagnostics.Activity("caller").SetParentId(Trace).Start();
+            await gw.ExecuteAsync("Countries");
+        }
+        var seen = headers.ToArray();
+        Assert.StartsWith("00-4bf92f3577b34da6a3ce929d0e0e4736-", seen[0]);
+        Assert.DoesNotContain(",", seen[0]);
+        Assert.Equal("null", seen[1]);
+        Assert.StartsWith("00-4bf92f3577b34da6a3ce929d0e0e4736-", messages.ToArray()[0]?["_meta"]?["traceparent"]?.GetValue<string>());
+    }
+
+    [Fact]
     public async Task AFunctionThatFailsSendsNone()
     {
         await using (var gw = await GatewayClient.ConnectAsync($"http://{Serve()}", Options(() => throw new InvalidOperationException("boom"))))

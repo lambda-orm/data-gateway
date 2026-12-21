@@ -1,7 +1,9 @@
 // The context of the trace (W3C traceparent) of each request: in the header over HTTP, in params._meta over a WebSocket.
 import { createServer, IncomingHttpHeaders, Server } from 'node:http'
 import { AddressInfo } from 'node:net'
-import { parseConnection } from '../../src/lib'
+import { context, trace, TraceFlags } from '@opentelemetry/api'
+import { AsyncLocalStorageContextManager } from '@opentelemetry/context-async-hooks'
+import { activeTraceparent, parseConnection } from '../../src/lib'
 import { RestTransport } from '../../src/lib/transports/rest'
 import { McpHttpTransport, McpWebSocketTransport } from '../../src/lib/transports/mcp'
 import { WebSocketTransport } from '../../src/lib/transports/webSocket'
@@ -33,6 +35,21 @@ describe('REST: the header traceparent (a local HTTP server)', () => {
 		await rest.call('execute', { query: 'Products' })
 		expect(seen.map(h => h.traceparent)).toEqual([TRACE, OTHER])
 		expect(seen[0]['x-api-key']).toBe('k')
+	})
+
+	test('without a function, the active span of OpenTelemetry', async () => {
+		const manager = new AsyncLocalStorageContextManager().enable()
+		context.setGlobalContextManager(manager)
+		try {
+			const span = trace.wrapSpanContext({ traceId: '4bf92f3577b34da6a3ce929d0e0e4736', spanId: '00f067aa0ba902b7', traceFlags: TraceFlags.SAMPLED })
+			const rest = new RestTransport(parseConnection(base, {}, {}))
+			await context.with(trace.setSpan(context.active(), span), () => rest.call('execute', { query: 'Products' }))
+			await rest.call('execute', { query: 'Products' })
+			expect(seen.map(h => h.traceparent)).toEqual([TRACE, undefined])
+			expect(activeTraceparent()).toBeUndefined()
+		} finally {
+			context.disable()
+		}
 	})
 
 	test('none, empty or a function that throws: no header, and the request goes on', async () => {
