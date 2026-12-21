@@ -22,10 +22,15 @@ the Node gateway does and this one doesn't yet, by priority.
 - ~~`mcpWebSocket`; the legacy SSE of MCP~~: done (2026-12-14). Stateful MCP (`Mcp-Session-Id`): not yet.
 - ~~`subscribe` (REST SSE and `subscribe.*` over WebSocket)~~: done (2026-12-14), in memory per replica (no valkey).
 - ~~`/metrics` (Prometheus) and the traces (OTLP)~~: done (9.37.0, L73, L74). Traces, metrics and logs by OTLP with
-  the `OTEL_*` variables; `/metrics` with the gateway's and λORM's. Not yet: changing the observability from the
-  administration (`/admin/observability`).
-- ~~`traceparent` in the clients other than Java~~: done (Node `connect({ traceparent })`, Go `WithTraceparent`,
-  Rust `Options::traceparent`, C# `GatewayOptions.Traceparent`); the `admin` package of Go has its own client, without it.
+  the `OTEL_*` variables; `/metrics` with the gateway's and λORM's. Not yet:
+  - changing the observability from the administration (`/admin/observability`): today the SDK is set once at start
+    (`OTEL_*` and a restart); changing it at run time needs λORM first.
+  - `/{schema}/metrics` with only that schema's metrics: today it shows every schema's (λORM's carry
+    `lambdaorm.schema`; the gateway's HTTP metrics don't).
+  - checked against a real Alloy + Tempo + Loki stack (the lab `lab/ilusor/observability` uses a collector and Tempo).
+- ~~`traceparent` in the clients~~: done (Node 0.12.0, Go 0.12.0, Rust/C#/Java 0.9.0, Python 0.4.0, dgw 0.7.0): an
+  option of each client, and without it the span of OpenTelemetry's context (`TRACEPARENT` in dgw); the `admin`
+  package of Go has its own client, without it.
 - `X-Forwarded-For` with `trustedProxies`; `rateLimit`; `server.maxStreams`; compression. `server.maxConcurrent` is read
   (`domain/config.rs`) but nothing limits the requests by it.
 - ~~`options.trace`~~: done (9.15.0, λORM 0.1.11): `{ result, trace }`, `{"@trace"}` lines in streaming, `query.trace`
