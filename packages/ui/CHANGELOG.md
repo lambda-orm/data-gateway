@@ -1,5 +1,15 @@
 # @lambdaorm/ui
 
+## 0.16.0
+
+### Minor Changes
+
+- c14eb80: Diagrams and the query wizard: the order of the fields of an entity is an option (Options of the diagram), alphabetical by default or as the entity (its mapping) declares them; a saved diagram keeps it.
+- 5ab3eef: CodeEditor shows Markdown (`language: 'markdown'`), wrapping its lines.
+- 1b1eca1: Query options: an empty stage or view says the one of the schema (`reporting (default)`), the one chosen in its tab; choosing one in a query chooses it in the schema too (its session), so its tab and the tree follow. The tab of a schema reads its role and stage again when they are chosen elsewhere.
+- 127a48a: Query wizard: an entity already in the query joins again by another relation (a self relation too), as `relation/entity` (`customer/Customers`): a box of its own in the diagram, with its own fields, labels, filter and order; the + of a box offers it. A query written by hand with an entity in several includes is read back the same way. `DomainDiagram` takes a `domain` to draw instead of reading it.
+- 531f4c5: Workbench: items and folders are dragged from one folder to another, of their project or of another one (into a project itself too); a project is not dragged, and nothing goes out of the projects. `canDropIn` exported.
+
 ## 0.15.0
 
 ### Minor Changes
