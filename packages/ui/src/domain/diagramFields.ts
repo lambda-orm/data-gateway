@@ -36,3 +36,23 @@ export const hiddenFieldsOf = (raw: unknown): HiddenFields | undefined => {
 		.map(([entity, fields]) => [entity, Array.isArray(fields) ? fields.filter((f): f is string => typeof f === 'string') : []] as const)
 	return normalized(Object.fromEntries(entries))
 }
+
+/** The order of the fields of an entity where they are listed: by name (the default), or as its entity (or its mapping) declares them */
+export type FieldOrder = 'alphabetical' | 'declared'
+
+/** The order of the fields of a saved diagram as read from its file: the one it says, else none (the default) */
+export const fieldOrderOf = (raw: unknown): FieldOrder | undefined => raw === 'alphabetical' || raw === 'declared' ? raw : undefined
+
+/**
+ * The properties of an entity in the order chosen: by name (the default), or as declared. The rows that aren't a
+ * property (the wizard's: =column, ·filter, ·sort, ·page) stay after them, as they were.
+ */
+export const orderedProperties = <P extends { name: string }>(properties: P[] | undefined, order: FieldOrder | undefined): P[] => {
+	const list = properties ?? []
+	if (order === 'declared') return list
+	const isProperty = (p: P) => !/^[=·]/.test(p.name)
+	return [
+		...list.filter(isProperty).sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base', numeric: true })),
+		...list.filter(p => !isProperty(p))
+	]
+}

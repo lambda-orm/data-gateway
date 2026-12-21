@@ -51,11 +51,19 @@ describe('QueryWizard', () => {
 		// the root chosen at first: every field read, and the check of all of them
 		expect((await screen.findByRole('checkbox', { name: 'Orders.orderDate' }) as HTMLInputElement).checked).toBe(true)
 		expect(checked('Orders: all the fields')).toBe(true)
-		await waitFor(() => expect(rowsOf('Orders')).toEqual(['id', 'customerId', 'orderDate']))
+		await waitFor(() => expect(rowsOf('Orders')).toEqual(['customerId', 'id', 'orderDate']))
 		// the type of each field as an icon, not its type with its length
-		expect([...document.querySelectorAll('[data-entity="Orders"] [data-field] [data-type-kind]')].map(i => i.getAttribute('data-type-kind'))).toEqual(['key', 'string', 'date'])
+		expect([...document.querySelectorAll('[data-entity="Orders"] [data-field] [data-type-kind]')].map(i => i.getAttribute('data-type-kind'))).toEqual(['string', 'key', 'date'])
 		expect([...document.querySelectorAll('[data-entity="Orders"] text')].map(t => t.textContent).join(' ')).not.toContain('integer')
 		expect(document.querySelector('[data-entity="Orders"] [data-field="id"] title')!.textContent).toBe('integer')
+		// the order of the fields, an option of the diagram: as the entity declares them, in its box and in the form
+		expect([...document.querySelectorAll('.lw-wizard-name')].map(n => n.textContent)).toEqual(['customerId', 'id', 'orderDate'])
+		fireEvent.click(screen.getByRole('button', { name: 'Options' }))
+		fireEvent.change(screen.getByLabelText('Order of the fields'), { target: { value: 'declared' } })
+		await waitFor(() => expect(rowsOf('Orders')).toEqual(['id', 'customerId', 'orderDate']))
+		expect([...document.querySelectorAll('.lw-wizard-name')].map(n => n.textContent)).toEqual(['id', 'customerId', 'orderDate'])
+		fireEvent.change(screen.getByLabelText('Order of the fields'), { target: { value: 'alphabetical' } })
+		await waitFor(() => expect(rowsOf('Orders')).toEqual(['customerId', 'id', 'orderDate']))
 		// all of them off: only its primary key; then orderDate read again: the box shows only those
 		fireEvent.click(screen.getByRole('checkbox', { name: 'Orders: all the fields' }))
 		expect(checked('Orders.customerId')).toBe(false)
@@ -120,7 +128,7 @@ describe('QueryWizard', () => {
 		fireEvent.click(document.querySelector('[data-entity="orders/Orders"]')!)
 		fireEvent.click(await screen.findByRole('checkbox', { name: 'orders/Orders: all the fields' }))
 		await waitFor(() => expect(rowsOf('orders/Orders')).toEqual(['id']))
-		expect(rowsOf('Orders')).toEqual(['id', 'customerId', 'orderDate'])
+		expect(rowsOf('Orders')).toEqual(['customerId', 'id', 'orderDate'])
 		expect(queryText()).toBe('Orders\n\t.include(p => p.customer.include(q => q.orders.map(r => ({ id: r.id }))))')
 		// and from it, Customers again: customer/Customers
 		await addFrom('orders/Orders', 'customer/Customers')
@@ -136,7 +144,7 @@ describe('QueryWizard', () => {
 		fireEvent.change(screen.getByRole('textbox', { name: 'expression 1' }), { target: { value: 'p.id * 2' } })
 		fireEvent.click(screen.getByRole('button', { name: '+ add an order' }))
 		fireEvent.change(screen.getByLabelText('order 1'), { target: { value: 'twice' } })
-		await waitFor(() => expect(rowsOf('Orders')).toEqual(['id', 'customerId', 'orderDate', '=twice', '·sort']))
+		await waitFor(() => expect(rowsOf('Orders')).toEqual(['customerId', 'id', 'orderDate', '=twice', '·sort']))
 		expect(queryText()).toBe('Orders\n\t.map(p => ({ id: p.id, customerId: p.customerId, orderDate: p.orderDate, twice: p.id * 2 }))\n\t.sort(p => p.twice)')
 		// its label renamed: the order follows it; a label a field has is told
 		fireEvent.change(screen.getByRole('textbox', { name: 'label 1' }), { target: { value: 'double' } })

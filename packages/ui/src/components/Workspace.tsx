@@ -10,7 +10,7 @@ import { explorerMessagesOf } from '../domain/explorerI18n'
 import { Locale, messagesOf } from '../domain/i18n'
 import { toYaml } from '../domain/results'
 import { DiagramDetail, SavedDiagram, SavedItem, SavedQuery, SavedQueryContent, folderPaths, toExport } from '../domain/savedItems'
-import { HiddenFields, hiddenFieldsIn } from '../domain/diagramFields'
+import { FieldOrder, HiddenFields, hiddenFieldsIn } from '../domain/diagramFields'
 import { HeadersProvider, RestQueryApi } from '../infrastructure/restQueryApi'
 import { IndexedDbWorkspaceStore } from '../infrastructure/workspaceStores'
 import { CodeEditor, EditorHistory } from './CodeEditor'
@@ -130,7 +130,7 @@ const revisionOf = (schemas: SchemaInfo[]): string => schemas.map(s => `${s.path
 
 type TabKind = 'query' | 'domain' | 'entity' | 'diagram' | 'schemaFile' | 'projectFile' | 'appElement' | 'schema' | 'element' | 'file' | 'page' | 'stageDiagram' | 'panel' | 'mapping' | 'wizard'
 
-interface DiagramDraft { entities: string[], positions?: Record<string, { x: number, y: number }>, bends?: Record<string, number>, compact: boolean, detail?: DiagramDetail, relationNames: boolean, descriptions?: boolean, hiddenFields?: HiddenFields }
+interface DiagramDraft { entities: string[], positions?: Record<string, { x: number, y: number }>, bends?: Record<string, number>, compact: boolean, detail?: DiagramDetail, relationNames: boolean, descriptions?: boolean, fieldOrder?: FieldOrder, hiddenFields?: HiddenFields }
 
 interface Tab {
 	id: number
@@ -181,8 +181,8 @@ const viewKey = (v: StageView | undefined) => ({ orientation: v?.orientation ?? 
 
 const SAME = (a: SavedQueryContent, b: SavedQueryContent) => a.mode === b.mode && a.query === b.query && a.script === b.script && a.data === b.data && a.options === b.options
 const contentOf = (q: SavedQuery): SavedQueryContent => ({ mode: q.mode, query: q.query, script: q.script, data: q.data, options: q.options })
-const draftOf = (d: SavedDiagram): DiagramDraft => ({ entities: d.entities, positions: d.positions, bends: d.bends, compact: d.compact ?? false, detail: d.detail ?? (d.compact ? 'name' : 'all'), relationNames: d.relationNames ?? false, descriptions: d.descriptions ?? false, hiddenFields: d.hiddenFields })
-const sameDraft = (a: DiagramDraft, b: DiagramDraft) => a.compact === b.compact && (a.detail ?? 'all') === (b.detail ?? 'all') && a.relationNames === b.relationNames && (a.descriptions ?? false) === (b.descriptions ?? false) && a.entities.join('\n') === b.entities.join('\n') &&
+const draftOf = (d: SavedDiagram): DiagramDraft => ({ entities: d.entities, positions: d.positions, bends: d.bends, compact: d.compact ?? false, detail: d.detail ?? (d.compact ? 'name' : 'all'), relationNames: d.relationNames ?? false, descriptions: d.descriptions ?? false, fieldOrder: d.fieldOrder, hiddenFields: d.hiddenFields })
+const sameDraft = (a: DiagramDraft, b: DiagramDraft) => a.compact === b.compact && (a.detail ?? 'all') === (b.detail ?? 'all') && a.relationNames === b.relationNames && (a.descriptions ?? false) === (b.descriptions ?? false) && (a.fieldOrder ?? 'alphabetical') === (b.fieldOrder ?? 'alphabetical') && a.entities.join('\n') === b.entities.join('\n') &&
 	JSON.stringify(a.positions ?? null) === JSON.stringify(b.positions ?? null) && JSON.stringify(a.bends ?? null) === JSON.stringify(b.bends ?? null) &&
 	JSON.stringify(a.hiddenFields ?? null) === JSON.stringify(b.hiddenFields ?? null)
 
@@ -904,7 +904,7 @@ export const Workspace: React.FC<WorkspaceProps> = ({ store, workspaceKey, maxTa
 			if (saved?.kind !== 'diagram' || !tab.draft) return
 			// as another one: its name and its folder
 			if (as) { setSaving({ tab, as }); return }
-			try { await controller.update(saved.id, { entities: tab.draft.entities, positions: tab.draft.positions, bends: tab.draft.bends, compact: tab.draft.compact, detail: tab.draft.detail, relationNames: tab.draft.relationNames, descriptions: tab.draft.descriptions, hiddenFields: tab.draft.hiddenFields }) } catch (e) { setNotice(problemText(e, x)) }
+			try { await controller.update(saved.id, { entities: tab.draft.entities, positions: tab.draft.positions, bends: tab.draft.bends, compact: tab.draft.compact, detail: tab.draft.detail, relationNames: tab.draft.relationNames, descriptions: tab.draft.descriptions, fieldOrder: tab.draft.fieldOrder, hiddenFields: tab.draft.hiddenFields }) } catch (e) { setNotice(problemText(e, x)) }
 			return
 		}
 		const content = contents.current.get(tab.id)
@@ -1207,6 +1207,7 @@ export const Workspace: React.FC<WorkspaceProps> = ({ store, workspaceKey, maxTa
 											bends={tab.draft.bends} onBendsChange={bends => setDraft(tab.id, { bends })}
 											relationNames={tab.draft.relationNames} onRelationNamesChange={relationNames => setDraft(tab.id, { relationNames })}
 											descriptions={tab.draft.descriptions ?? false} onDescriptionsChange={descriptions => setDraft(tab.id, { descriptions })}
+											fieldOrder={tab.draft.fieldOrder ?? 'alphabetical'} onFieldOrderChange={fieldOrder => setDraft(tab.id, { fieldOrder })}
 											hiddenFields={tab.draft.hiddenFields} onHiddenFieldsChange={hiddenFields => setDraft(tab.id, { hiddenFields })}
 											detail={tab.draft.detail ?? (tab.draft.compact ? 'name' : 'all')} onDetailChange={detail => setDraft(tab.id, { detail, compact: detail === 'name' })}
 											onAddEntities={entities => setDraft(tab.id, { entities: [...new Set([...(tab.draft?.entities ?? []), ...entities])] })}
@@ -1261,7 +1262,7 @@ export const Workspace: React.FC<WorkspaceProps> = ({ store, workspaceKey, maxTa
 						if (saving.tab.kind === 'diagram' && draft) {
 							try {
 								const diagram = await savingRt.controller.createDiagram({ schema: saving.tab.schema ?? '', ...v },
-									{ entities: draft.entities, positions: draft.positions, bends: draft.bends, compact: draft.compact, detail: draft.detail, relationNames: draft.relationNames, descriptions: draft.descriptions, hiddenFields: draft.hiddenFields })
+									{ entities: draft.entities, positions: draft.positions, bends: draft.bends, compact: draft.compact, detail: draft.detail, relationNames: draft.relationNames, descriptions: draft.descriptions, fieldOrder: draft.fieldOrder, hiddenFields: draft.hiddenFields })
 								setTabs(t => t.map(tab => tab.id === saving.tab.id ? { ...tab, savedId: diagram.id, title: diagram.name, parentId: diagram.parentId } : tab))
 							} catch (e) { return problemText(e, x) }
 							return

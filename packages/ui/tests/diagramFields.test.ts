@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import { typeKind } from '../src/domain/typeKind'
-import { hiddenFieldsIn, hiddenFieldsOf, showAllFields, showField, shownProperties } from '../src/domain/diagramFields'
+import { fieldOrderOf, hiddenFieldsIn, hiddenFieldsOf, orderedProperties, showAllFields, showField, shownProperties } from '../src/domain/diagramFields'
 import { parseExport, toExport } from '../src/domain/savedItems'
 import { boxSize } from '../src/domain/diagram'
 
@@ -67,5 +67,30 @@ describe('the fields each box of a saved diagram hides', () => {
 		expect(items).toHaveLength(2)
 		expect((items[0] as any).hiddenFields).toBeUndefined()
 		expect((items[1] as any).hiddenFields).toEqual({ Orders: ['customerId'] })
+	})
+})
+
+describe('orderedProperties', () => {
+	const props = [{ name: 'id' }, { name: 'name' }, { name: 'Code' }, { name: 'amount2' }, { name: 'amount10' }]
+	test('by name by default, without case, numbers as numbers', () => {
+		expect(orderedProperties(props, undefined).map(p => p.name)).toEqual(['amount2', 'amount10', 'Code', 'id', 'name'])
+		expect(orderedProperties(props, 'alphabetical').map(p => p.name)).toEqual(['amount2', 'amount10', 'Code', 'id', 'name'])
+	})
+	test('as declared', () => {
+		expect(orderedProperties(props, 'declared')).toBe(props)
+	})
+	test('the rows of the wizard that are not properties stay after them, as they were', () => {
+		const rows = [{ name: 'z' }, { name: '=total' }, { name: 'a' }, { name: '·filter' }, { name: '·sort' }]
+		expect(orderedProperties(rows, 'alphabetical').map(p => p.name)).toEqual(['a', 'z', '=total', '·filter', '·sort'])
+	})
+	test('none', () => expect(orderedProperties(undefined, 'alphabetical')).toEqual([]))
+})
+
+describe('fieldOrderOf', () => {
+	test('reads only the known orders', () => {
+		expect(fieldOrderOf('declared')).toBe('declared')
+		expect(fieldOrderOf('alphabetical')).toBe('alphabetical')
+		expect(fieldOrderOf('other')).toBeUndefined()
+		expect(fieldOrderOf(undefined)).toBeUndefined()
 	})
 })
