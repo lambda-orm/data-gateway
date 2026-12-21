@@ -1,5 +1,15 @@
 # Changelog
 
+### 1.32.0 (2026-12-21)
+
+- **The form of a mapping**: Edit on a mapping opens its form on the same tab (List or Diagram); the form has Config
+  (its YAML), List and Diagram (each table as `entity : table`, each row its column and its dbType). A table chosen shows
+  on the right its table and its columns in the order of the columns of its table (↑ ↓ move one: some engines are
+  faster with one order); a column chosen, its mapping (column, dbType, length, precision, scale, readMappingExp). A
+  column mapped for the first time keeps its place.
+- **The order of the properties in the lists**: the List of a mapping and the Properties of an entity, alphabetical
+  (the default) or as declared, the same choice as their diagram; `#` stays the place as declared.
+
 ### 1.31.0 (2026-12-21)
 
 - **The order of the fields**: in the Options of a diagram (of the domain, of an entity, of a mapping, of a source, a
