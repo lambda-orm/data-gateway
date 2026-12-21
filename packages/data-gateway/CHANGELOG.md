@@ -4,6 +4,13 @@ All notable changes to this project will be documented in this file.
 
 ## Versions
 
+### 9.37.1 (2026-12-21)
+
+- **The workbench with a copy of an item**: two files of `workbench/` with the same id (a copy, or a seed copied again
+  over a folder that was renamed) were two items with one id: the tree of the IDE showed them twice, brought back what
+  had been moved, and a click on one opened the other. The second is now a problem of the workbench, not an item (a
+  folder that is a copy, with what it holds).
+
 ### 9.37.0 (2026-12-21)
 
 - **OpenTelemetry** (L73, L74), configured by the standard `OTEL_*` variables (the section `observability` is optional
