@@ -15,6 +15,7 @@ use serde_json::{Value, json};
 
 use super::auth::Authenticator;
 use super::events;
+use super::telemetry;
 use super::web::{
     Gateway, Req, answer, answer_rows, empty, error_response, json_response, percent_decode, refusal_response,
     text_response,
@@ -199,13 +200,31 @@ async fn handle(State(t): State<Arc<HttpTransport>>, request: axum::extract::Req
         return not_a_route(&t, &req);
     }
     if let Some(response) = general(&t, &req, &relative).await {
+        telemetry::route(format!("{base}{}", telemetry::template(&segments_of(&relative))));
         return response;
     }
     let Some((schema, rest)) = t.gateway.schema_of(t.name, &relative) else {
         return not_a_route(&t, &req);
     };
     let rest = if rest.is_empty() { "/" } else { rest };
+    // the route of its span and its metric: the schema as a parameter, never the concrete path
+    let prefix = if schema.path.is_empty() {
+        base.to_owned()
+    } else {
+        format!("{base}/{{schema}}")
+    };
+    let template = telemetry::template(&segments_of(rest));
+    telemetry::route(if template == "/" && !schema.path.is_empty() {
+        prefix
+    } else {
+        format!("{prefix}{template}")
+    });
     schema_route(&t, &req, &schema, rest).await
+}
+
+/// The segments of a path (still encoded: a template doesn't need them decoded)
+fn segments_of(path: &str) -> Vec<&str> {
+    path.split('/').filter(|s| !s.is_empty()).collect()
 }
 
 fn not_a_route(t: &HttpTransport, req: &Req) -> Response {
@@ -213,6 +232,16 @@ fn not_a_route(t: &HttpTransport, req: &Req) -> Response {
         404,
         &json!({ "error": "NotFoundError", "message": format!("{} {} is not a route of this gateway; the schemas are at {}/schemas", req.method, req.path, t.config.base_path) }),
         false,
+    )
+}
+
+/// The metrics in the text of Prometheus: the gateway's (`http.server.request.duration`) and λORM's, of every schema
+/// (an SDK per process); empty with `observability.metrics.enabled: false` or `OTEL_SDK_DISABLED`
+fn metrics() -> Response {
+    text_response(
+        200,
+        "text/plain; version=0.0.4",
+        telemetry::prometheus().unwrap_or_default(),
     )
 }
 
@@ -234,13 +263,7 @@ async fn general(t: &Arc<HttpTransport>, req: &Req, relative: &str) -> Option<Re
             };
             return Some(json_response(200, &body, false));
         }
-        "/metrics" if get => {
-            return Some(text_response(
-                200,
-                "text/plain; version=0.0.4",
-                "# data-gateway: the metrics of Prometheus are pending (docs/pending/DATA_GATEWAY.md)\n",
-            ));
-        }
+        "/metrics" if get => return Some(metrics()),
         "/openapi.json" if get => return Some(json_response(200, &t.openapi, req.beautiful())),
         "/doc" | "/doc/" | "/api-docs" | "/api-docs/" if get => {
             let url = format!("{}/openapi.json", t.config.base_path);
@@ -304,7 +327,7 @@ async fn schema_route(t: &Arc<HttpTransport>, req: &Req, schema: &Arc<ServedSche
                 return json_response(200, &schema.health(t.gateway.directory.uptime()), beautiful);
             }
             ["ping"] => return json_response(200, &schema.ping(), beautiful),
-            ["metrics"] => return text_response(200, "text/plain; version=0.0.4", ""),
+            ["metrics"] => return metrics(),
             _ => {}
         }
     }

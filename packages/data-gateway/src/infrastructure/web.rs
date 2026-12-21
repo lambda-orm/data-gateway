@@ -241,17 +241,21 @@ pub fn parse_query(query: &str) -> BTreeMap<String, String> {
         .collect()
 }
 
-/// The span of a request (G9): under its `traceparent`, or a new trace; it is in the log lines of the request, it is
-/// answered in `traceresponse`, and with `logger.level: debug` each request is a line with its status and time
+/// The span of a request (G9, L73): a `SERVER` span under its `traceparent`, or a new trace; it is in the log lines of
+/// the request, it is answered in `traceresponse`, λORM's spans are under it, and with `logger.level: debug` each
+/// request is a line with its status and time
 pub async fn traced(request: axum::extract::Request, next: axum::middleware::Next) -> Response {
-    let trace =
-        crate::domain::trace::TraceContext::under(request.headers().get("traceparent").and_then(|v| v.to_str().ok()));
-    let header = HeaderValue::from_str(&trace.header()).ok();
-    let line =
-        crate::infrastructure::log::debugging().then(|| format!("{} {}", request.method(), request.uri().path()));
+    let traceparent = request
+        .headers()
+        .get("traceparent")
+        .and_then(|v| v.to_str().ok())
+        .map(str::to_owned);
+    let method = request.method().as_str().to_owned();
+    let path = request.uri().path().to_owned();
+    let line = crate::infrastructure::log::debugging().then(|| format!("{method} {path}"));
     let started = std::time::Instant::now();
-    let mut response = crate::infrastructure::log::TRACE
-        .scope(trace.clone(), async move {
+    let (mut response, trace) =
+        crate::infrastructure::telemetry::http(&method, &path, traceparent.as_deref(), || async move {
             let response = next.run(request).await;
             if let Some(line) = line {
                 crate::infrastructure::log::debug(&format!(
@@ -263,7 +267,7 @@ pub async fn traced(request: axum::extract::Request, next: axum::middleware::Nex
             response
         })
         .await;
-    if let Some(header) = header {
+    if let Ok(header) = HeaderValue::from_str(&trace.header()) {
         response.headers_mut().insert("traceresponse", header);
     }
     response

@@ -404,29 +404,28 @@ authentication:
 
 ## Audit
 
-!!! warning "Not available yet"
-    The gateway doesn't write audit lines yet. What follows describes how they are meant to work.
-
 Every operation that changes data, or may, leaves an audit entry: a JSON line with `"type": "audit"` on the standard
-output, so the log collector (Loki, ELK, CloudWatch, …) can keep it apart.
+output, so the log collector (Loki, ELK, CloudWatch, …) can keep it apart, and, with an
+[OTLP endpoint](Operations.md#opentelemetry), a log record `audit` linked to the trace of its request.
 
 | Operation | Audited |
 | --- | --- |
-| `execute` | when some sentence is not a `select` |
-| `executeScript` | always |
-| `executeQueued` | always (when queued) |
-| `stageImport` | always, also the `import` command of the [administration](Admin.md#the-commands) |
-| `stagePush`, `stageDrop` | the `push` and `drop` commands of the administration |
-| `stageMigrate`, `stageSeed` | the `migrate` and `seed` commands of the administration (4.1.0) |
-| `login`, `logout`, `sessionExpired`, `sessionRevoked`, `loginRejected` | the [sessions](Transports.md#sessions) of `management`, with the id of the session (never its token), the address and who revoked it |
+| `execute` | when some sentence is not a `select`: on every transport, a [named query](Rest.md#named-queries) (with its `name`) and in an interactive transaction (with its `transaction`) |
+| `executeScript` | always (in a transaction too) |
+| `stageImport` | always (`POST /{schema}/stages/{stage}/import`, `stage_import`), with its `stage` and its `entities` |
+
+The `push`, `drop` and `import` commands of the [administration](Admin.md#the-commands) are kept in its jobs; the
+sessions of `management` (login, logout) and the queue (`executeQueued`) are not audited yet.
 
 ```json
 { "type": "audit", "time": "2026-11-17T14:03:22.114Z", "schema": "iot/v1", "transport": "mcpHttp",
   "credential": "agent", "operation": "execute", "actions": ["insert"], "entities": ["Devices"],
-  "query": "Devices.insert()", "rows": 1, "durationMs": 42, "result": "ok" }
+  "query": "Devices.insert()", "rows": 1, "durationMs": 42, "result": "ok",
+  "traceId": "4bf92f3577b34da6a3ce929d0e0e4736", "spanId": "53995c3f42cd8ad8" }
 ```
 
 - It is written after running, also when it fails (`"result": "error"` with the message).
+- `traceId` and `spanId` are those of its request: the audit, the log and the trace of a write are found together.
 - A [named query](Rest.md#named-queries) is audited with its `name` (4.1.0): since 8.0.0, the one its signature says, `[namespace.]name`.
 - It has the name of the user (`credential`), never its secret. The parameters (`data`) are added only with
   `audit.includeData: true`, because they can have personal data. `audit.enabled: false` turns it off.

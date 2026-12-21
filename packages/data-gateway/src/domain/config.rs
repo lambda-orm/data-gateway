@@ -373,8 +373,14 @@ pub struct Config {
     pub admin: AdminConfig,
     pub state: StateConfig,
     pub log_level: String,
+    /// `logger.format`: `text` (a line on stderr, as before) or `json` (the log data model of OpenTelemetry on stdout)
+    pub log_format: String,
     pub audit: bool,
+    /// `audit.includeData`: the `data` of each audited operation in its entry (it may have personal data)
+    pub audit_include_data: bool,
     pub explore: Option<Value>,
+    /// the section `observability` as written (its `OTEL_*` variables win when it is resolved)
+    pub observability: Option<Value>,
     /// the files of some properties (docs/FILES_AND_PANELS.md), of the schemas without their own
     pub files: super::files::FilesConfig,
 }
@@ -388,16 +394,7 @@ pub struct ReadConfig {
 }
 
 /// The sections of `@lambdaorm/data-gateway-node` that data-gateway doesn't do yet: they are read and warned about.
-const PENDING_SECTIONS: &[&str] = &[
-    "cluster",
-    "cache",
-    "outbox",
-    "queue",
-    "observability",
-    "runtime",
-    "rateLimit",
-    "metrics",
-];
+const PENDING_SECTIONS: &[&str] = &["cluster", "cache", "outbox", "queue", "runtime", "rateLimit", "metrics"];
 
 /// The variables of the configuration, as the Node gateway resolves them (orig: `envResolver.ts`): a whole `$VAR` or
 /// `${VAR}` is its value, and when it isn't defined the key is removed (it takes its default, or the transport isn't
@@ -790,8 +787,31 @@ pub fn read_config(text: &str, env: &dyn Fn(&str) -> Option<String>) -> Result<R
         .and_then(Value::as_str)
         .unwrap_or("info")
         .to_owned();
-    let audit = raw.pointer("/audit/enabled").and_then(Value::as_bool).unwrap_or(false);
+    let log_format = match raw.pointer("/logger/format").and_then(Value::as_str) {
+        None | Some("text") => "text".to_owned(),
+        Some("json") => "json".to_owned(),
+        Some(other) => {
+            r.warnings
+                .push(format!("logger.format \"{other}\" is not text nor json: text"));
+            "text".to_owned()
+        }
+    };
+    // the audit of the writes is on unless it is turned off (local development)
+    let audit = raw.pointer("/audit/enabled").and_then(Value::as_bool).unwrap_or(true);
+    let audit_include_data = raw
+        .pointer("/audit/includeData")
+        .and_then(Value::as_bool)
+        .unwrap_or(false);
     let explore = raw.pointer("/observability/explore").cloned();
+    let observability = raw.get("observability").filter(|o| o.is_object()).cloned();
+    // the headers of the exporter carry tokens: only in OTEL_EXPORTER_OTLP_HEADERS, never in a file
+    if raw.pointer("/observability/exporter/headers").is_some() {
+        r.issues.push(
+            "observability.exporter.headers: the headers of the exporter (tokens) go only in \
+             OTEL_EXPORTER_OTLP_HEADERS"
+                .into(),
+        );
+    }
     let refresh_ms = r.duration(raw.pointer("/state/refresh"), 30_000, "state.refresh");
     let state = StateConfig {
         refresh_ms,
@@ -849,8 +869,11 @@ pub fn read_config(text: &str, env: &dyn Fn(&str) -> Option<String>) -> Result<R
             mcp,
             admin,
             log_level,
+            log_format,
             audit,
+            audit_include_data,
             explore,
+            observability,
             state,
             files,
         },
@@ -910,6 +933,35 @@ mod tests {
             .unwrap()
             .config;
         assert_eq!(config.authentication.adapter, "none");
+    }
+
+    #[test]
+    fn observability_logger_and_audit() {
+        let yaml = "observability: { serviceName: gw, traces: { enabled: true }, explore: { grafana: http://g } }\n\
+                    logger: { format: json }\naudit: { includeData: true }\ntransports: { http: { port: 1 } }\n";
+        let read = read_config(yaml, &|_| None).unwrap();
+        assert!(
+            read.issues.is_empty() && read.warnings.is_empty(),
+            "{:?} {:?}",
+            read.issues,
+            read.warnings
+        );
+        let config = read.config;
+        assert_eq!(config.observability.as_ref().unwrap()["serviceName"], "gw");
+        assert_eq!(config.explore.as_ref().unwrap()["grafana"], "http://g");
+        assert_eq!(config.log_format, "json");
+        assert!(config.audit && config.audit_include_data);
+        // the tokens of the exporter, never in the file
+        let yaml = "observability: { exporter: { type: otlp, headers: { authorization: x } } }\n\
+                    audit: { enabled: false }\ntransports: { http: { port: 1 } }\n";
+        let read = read_config(yaml, &|_| None).unwrap();
+        assert!(
+            read.issues.iter().any(|i| i.contains("OTEL_EXPORTER_OTLP_HEADERS")),
+            "{:?}",
+            read.issues
+        );
+        assert!(!read.config.audit);
+        assert_eq!(read.config.log_format, "text");
     }
 
     fn env(name: &str) -> Option<String> {

@@ -198,11 +198,9 @@ async fn connection(t: Arc<McpWebSocketTransport>, socket: WebSocket, ctx: Ctx, 
                 admin: Some(&t.gateway.admin),
                 commands: Some(&t.gateway.commands),
             };
-            let trace =
-                crate::domain::trace::TraceContext::under(crate::infrastructure::web::meta_traceparent(&message));
-            let answer = crate::infrastructure::log::TRACE
-                .scope(trace, server.handle(&ctx, &message))
-                .await;
+            // its span (L73): under the traceparent of its _meta, else a trace of its own
+            let answer =
+                crate::infrastructure::telemetry::in_rpc(&message, "mcpWebSocket", server.handle(&ctx, &message)).await;
             if let Some(answer) = answer {
                 let _ = out.send(Message::Text(answer.to_string().into())).await;
             }

@@ -280,20 +280,20 @@ async fn connection(t: Arc<WebSocketTransport>, socket: WebSocket, ctx: Ctx, sch
                 let streams = Arc::clone(&streams);
                 let subscriptions = subscriptions.clone();
                 // each request runs on its own: a slow one doesn't hold the others
-                // its span (G9): under the traceparent of the message, else a trace of its own
-                let traceparent = if text.contains("traceparent") {
-                    serde_json::from_str::<Value>(&text)
-                        .ok()
-                        .and_then(|m| crate::infrastructure::web::meta_traceparent(&m).map(str::to_string))
-                } else {
-                    None
-                };
-                let trace = crate::domain::trace::TraceContext::under(traceparent.as_deref());
-                tokio::spawn(crate::infrastructure::log::TRACE.scope(trace, async move {
-                    if let Some(answer) = request(&t, &ctx, schema, subscriptions.as_deref(), &text, &out, &streams).await {
+                // its span (G9, L73): a SERVER span named by its method, under the traceparent of the message, else
+                // a trace of its own
+                let message = serde_json::from_str::<Value>(&text).unwrap_or(Value::Null);
+                tokio::spawn(async move {
+                    let answer = crate::infrastructure::telemetry::in_rpc(
+                        &message,
+                        "webSocket",
+                        request(&t, &ctx, schema, subscriptions.as_deref(), &text, &out, &streams),
+                    )
+                    .await;
+                    if let Some(answer) = answer {
                         let _ = out.send(Message::Text(answer.to_string().into())).await;
                     }
-                }));
+                });
             }
         }
     }

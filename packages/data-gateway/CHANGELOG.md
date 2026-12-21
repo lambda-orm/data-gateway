@@ -4,6 +4,31 @@ All notable changes to this project will be documented in this file.
 
 ## Versions
 
+### 9.37.0 (2026-12-21)
+
+- **OpenTelemetry** (L73, L74), configured by the standard `OTEL_*` variables (the section `observability` is optional
+  and they win over it); without an endpoint nothing is exported, `OTEL_SDK_DISABLED=true` turns it all off:
+  - **traces by OTLP**: a `SERVER` span per HTTP request (`POST /{schema}/execute`, with `http.route`), WebSocket message
+    (`query.execute`) and MCP call (`tools/call orm_execute`), child of the caller's `traceparent` (the header, or
+    `params._meta.traceparent`); λORM's spans under it (`lambdaorm.execute` and a `CLIENT` span per sentence with
+    `db.system.name`, `db.namespace`, `db.operation.name`, `db.collection.name`, `db.query.summary`, never the values
+    of the parameters), the reads in streaming too. The sampler respects the caller's decision (`parentbased_*`);
+  - **metrics by OTLP** and at **`/metrics`** (it answered empty): `http.server.request.duration` and λORM's
+    (`db.client.operation.duration`, `lambdaorm.query.duration`…), in Prometheus as
+    `http_server_request_duration_seconds`, `db_client_operation_duration_seconds`…;
+  - **logs**: each line by OTLP linked to its span, and `logger.format: json`, the log data model of OpenTelemetry on
+    stdout;
+  - exporting never holds a query: bounded queues, sent from threads of their own; a collector that is down doesn't
+    slow the requests.
+- **The audit of the writes** (`audit.enabled`, now on by default; `audit.includeData`): a JSON line `type: audit` on
+  stdout for each `execute` that writes (named queries and interactive transactions too), script and stage import, with
+  the credential, the actions and entities, the rows, the time, the result and the `traceId`; with an endpoint, a log
+  record `audit` in the trace of its request.
+- `observability.exporter.headers` in the file stops the start: the tokens of the exporter go only in
+  `OTEL_EXPORTER_OTLP_HEADERS`.
+- **λORM 0.1.20**: the endpoint of each signal, the sampler, the resource and the interval of the metrics of the
+  configuration; `db.query.summary`; the names of Prometheus with the suffix of their unit.
+
 ### 9.36.0 (2026-12-19)
 
 - **λORM 0.1.19**: a grouped query that sorts or filters by the alias of an aggregate of its map

@@ -4,7 +4,7 @@
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use lambdaorm::query::QueryPlan;
 use lambdaorm::query::cross_source::CrossSource;
@@ -574,11 +574,26 @@ impl ServedSchema {
             },
         )?;
         let data = to_h3(body.get("data"))?;
-        if r.options.trace == Some(true) {
-            return self.timed(execute_traced(&r, query, data)).await;
+        let started = Instant::now();
+        let result = if r.options.trace == Some(true) {
+            self.timed(execute_traced(&r, query, data)).await
+        } else {
+            self.timed(async { Ok(Box::pin(r.orm.execute(query, data, &r.options)).await?) })
+                .await
+        };
+        if built.kind != SentenceType::Dql {
+            self.audit(
+                ctx,
+                "execute",
+                Some(&built),
+                query,
+                body,
+                started,
+                rows_of(&result),
+                &[],
+            );
         }
-        self.timed(async { Ok(Box::pin(r.orm.execute(query, data, &r.options)).await?) })
-            .await
+        result
     }
 
     /// A read in streaming: its batches in a channel of one (it reads what the transport sends); a write is 422
@@ -640,7 +655,10 @@ impl ServedSchema {
             lambdaorm::trace::Tracer::with_sink(events)
         });
         let Resolved { orm, options, .. } = r;
-        tokio::spawn(async move {
+        // the read goes on in a task of its own: under the span of its request (L73) and with its trace in the log
+        let cx = opentelemetry::Context::current();
+        let trace = crate::infrastructure::log::TRACE.try_with(Clone::clone).ok();
+        let reading = async move {
             let read = async {
                 let mut stream = match Box::pin(orm.execute_stream(&query, data, &options, batch)).await {
                     Ok(stream) => stream,
@@ -692,7 +710,12 @@ impl ServedSchema {
                     let _ = read.await;
                 }
             }
-        });
+        };
+        let reading = opentelemetry::trace::FutureExt::with_context(reading, cx);
+        match trace {
+            Some(trace) => tokio::spawn(crate::infrastructure::log::TRACE.scope(trace, reading)),
+            None => tokio::spawn(reading),
+        };
         Ok(receiver)
     }
 
@@ -756,11 +779,24 @@ impl ServedSchema {
             ),
             rollback: asked.and_then(|o| o.get("rollback")).and_then(Value::as_bool),
         };
-        self.timed(async {
-            let result = Box::pin(r.orm.execute_script(script, data, &options)).await?;
-            json_of(&result)
-        })
-        .await
+        let started = Instant::now();
+        let result = self
+            .timed(async {
+                let result = Box::pin(r.orm.execute_script(script, data, &options)).await?;
+                json_of(&result)
+            })
+            .await;
+        self.audit(
+            ctx,
+            "executeScript",
+            None,
+            script,
+            body,
+            started,
+            result.as_ref().map(|_| None),
+            &[],
+        );
+        result
     }
 
     // ─── interactive transactions (G1) ──────────────────────────────────────────────────────────────────────────
@@ -854,9 +890,29 @@ impl ServedSchema {
         })?;
         let query = required_text(body, "query")?;
         let data = to_h3(body.get("data"))?;
+        // what it does, for the audit (a read is not audited)
+        let built = self
+            .resolve(ctx, Some(&json!({ "stage": open.stage, "view": open.view })))
+            .and_then(|r| r.build(ctx, query))
+            .ok();
+        let started = Instant::now();
         let result = self
             .timed(async { Ok(Box::pin(open.tx.execute(query, data, None)).await?) })
-            .await?;
+            .await;
+        if built.as_ref().is_none_or(|b| b.kind != SentenceType::Dql) {
+            let transaction = [("transaction", Value::from(id))];
+            self.audit(
+                ctx,
+                "execute",
+                built.as_deref(),
+                query,
+                body,
+                started,
+                rows_of(&result),
+                &transaction,
+            );
+        }
+        let result = result?;
         open.touch();
         json_of(&result)
     }
@@ -894,7 +950,22 @@ impl ServedSchema {
             max_iterations: Some(scripts.max_iterations),
             rollback: None,
         };
-        let result = Box::pin(open.tx.execute_script(script, data, &options)).await?;
+        let started = Instant::now();
+        let result = Box::pin(open.tx.execute_script(script, data, &options))
+            .await
+            .map_err(GatewayError::from);
+        let transaction = [("transaction", Value::from(id))];
+        self.audit(
+            ctx,
+            "executeScript",
+            None,
+            script,
+            body,
+            started,
+            result.as_ref().map(|_| None),
+            &transaction,
+        );
+        let result = result?;
         open.touch();
         json_of(&result)
     }
@@ -1002,8 +1073,24 @@ impl ServedSchema {
             query: r.options.clone(),
             ..ScriptOptions::default()
         };
-        self.timed(async { Ok(Box::pin(r.orm.execute_query_by_name(name, data, &options)).await?) })
-            .await
+        let started = Instant::now();
+        let result = self
+            .timed(async { Ok(Box::pin(r.orm.execute_query_by_name(name, data, &options)).await?) })
+            .await;
+        if built.kind != SentenceType::Dql {
+            let named = [("name", Value::from(name))];
+            self.audit(
+                ctx,
+                "execute",
+                Some(&built),
+                &body_text,
+                body,
+                started,
+                rows_of(&result),
+                &named,
+            );
+        }
+        result
     }
 
     // ─── the schema ──────────────────────────────────────────────────────────
@@ -1271,12 +1358,117 @@ impl ServedSchema {
 
     pub async fn stage_import(&self, ctx: &Ctx, stage: &str, data: &Value) -> GatewayResult<()> {
         let r = self.in_stage(ctx, stage, "stage.import")?;
-        let data = serde_json::from_value(data.clone()).map_err(|e| GatewayError::bad_request(format!("data: {e}")))?;
-        self.timed(async {
-            Box::pin(r.orm.stage_import(&data, &r.options)).await?;
-            Ok(())
-        })
-        .await
+        let entities: Vec<Value> = data
+            .as_object()
+            .and_then(|d| d.get("entities"))
+            .and_then(Value::as_array)
+            .map(|list| list.iter().filter_map(|e| e.get("entity").cloned()).collect())
+            .unwrap_or_default();
+        let parsed =
+            serde_json::from_value(data.clone()).map_err(|e| GatewayError::bad_request(format!("data: {e}")))?;
+        let started = Instant::now();
+        let result = self
+            .timed(async {
+                Box::pin(r.orm.stage_import(&parsed, &r.options)).await?;
+                Ok(())
+            })
+            .await;
+        let extra = [("stage", Value::from(stage)), ("entities", Value::Array(entities))];
+        self.audit(
+            ctx,
+            "stageImport",
+            None,
+            "",
+            &json!({ "data": data }),
+            started,
+            result.as_ref().map(|()| None),
+            &extra,
+        );
+        result
+    }
+
+    /// An entry of the audit of an operation that writes or may write (docs/DATA_GATEWAY.md §8.1): who (the name of
+    /// the credential, never its secret), where, what (its actions and entities, the expression), its rows, its time
+    /// and its result; its `data` only with `audit.includeData`. Linked to the trace of its request.
+    #[allow(clippy::too_many_arguments)]
+    fn audit(
+        &self,
+        ctx: &Ctx,
+        operation: &str,
+        built: Option<&lambdaorm::Query>,
+        text: &str,
+        body: &Value,
+        started: Instant,
+        result: Result<Option<i64>, &GatewayError>,
+        extra: &[(&str, Value)],
+    ) {
+        if !crate::infrastructure::log::auditing() {
+            return;
+        }
+        let mut entry = serde_json::Map::new();
+        entry.insert("schema".into(), Value::from(self.path.clone()));
+        entry.insert("transport".into(), Value::from(ctx.transport));
+        entry.insert("credential".into(), Value::from(ctx.principal.name.clone()));
+        entry.insert("operation".into(), Value::from(operation));
+        if let Some(built) = built {
+            let (mut actions, mut entities) = (Vec::new(), Vec::new());
+            what_it_does(built, &mut actions, &mut entities);
+            entry.insert("actions".into(), Value::from(actions));
+            entry.insert("entities".into(), Value::from(entities));
+        }
+        if !text.is_empty() {
+            entry.insert("query".into(), Value::from(text));
+        }
+        for (key, value) in extra {
+            entry.insert((*key).into(), value.clone());
+        }
+        let ms = started.elapsed().as_secs_f64() * 1000.0;
+        entry.insert("durationMs".into(), Value::from((ms * 1000.0).round() / 1000.0));
+        match result {
+            Ok(rows) => {
+                if let Some(rows) = rows {
+                    entry.insert("rows".into(), Value::from(rows));
+                }
+                entry.insert("result".into(), Value::from("ok"));
+            }
+            Err(error) => {
+                entry.insert("result".into(), Value::from("error"));
+                entry.insert(
+                    "error".into(),
+                    Value::from(format!("{}: {}", error.name, error.message)),
+                );
+            }
+        }
+        if crate::infrastructure::log::audit_data()
+            && let Some(data) = body.get("data").filter(|d| !d.is_null())
+        {
+            entry.insert("data".into(), data.clone());
+        }
+        crate::infrastructure::log::audit(entry);
+    }
+}
+
+/// The actions and the entities of a query and of its includes, once each
+fn what_it_does(query: &lambdaorm::Query, actions: &mut Vec<String>, entities: &mut Vec<String>) {
+    let action = query.action.as_str().to_owned();
+    if !actions.contains(&action) {
+        actions.push(action);
+    }
+    if !query.entity.is_empty() && !entities.contains(&query.entity) {
+        entities.push(query.entity.clone());
+    }
+    for include in &query.includes {
+        what_it_does(&include.query, actions, entities);
+    }
+}
+
+/// The rows a result says (a list: its length; a number: the rows written), for the audit
+fn rows_of(result: &GatewayResult<h3lp::Value>) -> Result<Option<i64>, &GatewayError> {
+    match result {
+        Ok(h3lp::Value::List(list)) => Ok(Some(list.len() as i64)),
+        Ok(h3lp::Value::Int(n)) => Ok(Some(*n)),
+        Ok(_) => Ok(None),
+        Err(error) => Err(error),
     }
 }
 

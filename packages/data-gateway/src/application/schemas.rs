@@ -309,7 +309,19 @@ pub(crate) async fn load_orm(workspace: &Path) -> GatewayResult<Orm> {
     // loading reads and checks the schema (files, expressions): off the threads of the requests
     let orm = tokio::task::spawn_blocking(move || {
         let mut orm = Orm::new();
-        orm.init(&source).map(|_| orm)
+        orm.init(&source)?;
+        // a schema without `infrastructure.observability` is traced and measured as the gateway (L73): its spans
+        // under the request's, its metrics with the gateway's
+        let own = orm
+            .state()
+            .schema
+            .infrastructure
+            .as_ref()
+            .is_some_and(|i| i.observability.is_some());
+        if !own && let Some(config) = crate::infrastructure::telemetry::for_schema() {
+            orm.observe_with(config);
+        }
+        Ok::<_, lambdaorm::Error>(orm)
     })
     .await
     .map_err(|e| GatewayError::internal(format!("the schema could not be loaded: {e}")))??;
