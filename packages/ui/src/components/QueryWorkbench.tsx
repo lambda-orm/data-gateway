@@ -63,6 +63,10 @@ export interface QueryWorkbenchProps {
 	initial?: Partial<SavedQueryContent>
 	/** Every change of the content or the schema (to save it, to know it changed) */
 	onContentChange?: (content: SavedQueryContent & { schema?: string }) => void
+	/** a stage or a view chosen in its options: the schema works with them too (the Workspace: its session, its tab and the tree) */
+	onScopeChoose?: (schema: string, choice: { view?: string, stage?: string }) => void
+	/** changes when a stage or a view of a schema is chosen elsewhere: the default of its options is read again */
+	scopeRevision?: number
 	/** Buttons of the application at the start of the bar (Save, Save as, Undo, Redo) */
 	toolbar?: React.ReactNode
 	/** Buttons of the application after its own (the wizard) */
@@ -341,7 +345,8 @@ export const QueryWorkbench: React.FC<QueryWorkbenchProps> = props => {
 						)}
 						{dockTab === 'options' && (
 							<div className="lw-query-options">
-								<OptionsForm label={m.options} heading={false} value={s.options} onChange={options => controller.update({ options })} api={api} schema={s.schema} mode={s.mode} theme={theme} locale={locale} />
+								<OptionsForm label={m.options} heading={false} value={s.options} onChange={options => controller.update({ options })} api={api} schema={s.schema} mode={s.mode} theme={theme} locale={locale}
+									onChoose={props.onScopeChoose && s.schema !== undefined ? choice => props.onScopeChoose!(s.schema!, choice) : undefined} scopeRevision={props.scopeRevision} />
 								{s.mode === 'query' && operations.includes('executeQueued') && (
 									<div className="lw-queue">
 										<input aria-label="topic" placeholder={m.topic} value={s.topic} onChange={e => controller.update({ topic: e.target.value })} />
