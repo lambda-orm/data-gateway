@@ -119,6 +119,16 @@ export const canMove = (items: SavedItem[], id: string, parentId: string | undef
 	return !subtreeOf(items, id).includes(parentId)
 }
 
+/**
+ * Whether an item can be dragged into a folder: into a project or a folder of any project; a project is not dragged,
+ * and nothing goes out of the projects or into itself
+ */
+export const canDropIn = (items: SavedItem[], id: string, folderId: string): boolean => {
+	const item = items.find(i => i.id === id)
+	if (!item?.parentId || item.parentId === folderId) return false
+	return canMove(items, id, folderId)
+}
+
 export type NameProblem = 'required' | 'taken'
 
 /** A name is required, and two of the same kind in the same folder don't share it */

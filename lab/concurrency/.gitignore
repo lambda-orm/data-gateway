@@ -1,0 +1,3 @@
+# what the gateway writes (the state of the stage) and the runs of load.mjs
+workspace/shop/orm_state
+results/

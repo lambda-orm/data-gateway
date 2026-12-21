@@ -1,0 +1,36 @@
+# The concurrency lab (README.md): a Postgres of its own (in memory) and the gateway of an image, on 127.0.0.1:19490.
+# Postgres published on 127.0.0.1:19432 only for the push of the tables.
+#   LAB_IMAGE   the gateway (default the last published)        LAB_POOL  the connections of its pool (default 10, λORM's)
+#   LAB_CPUS    the cores the gateway may use (default 2)       LAB_PG_MAX_CONNECTIONS  Postgres' max_connections (100)
+name: data-gateway-concurrency-lab
+services:
+  postgres:
+    image: postgres:17-alpine
+    command: ["postgres", "-c", "max_connections=${LAB_PG_MAX_CONNECTIONS:-100}"]
+    environment:
+      POSTGRES_USER: shop
+      POSTGRES_PASSWORD: shop
+      POSTGRES_DB: shop
+    ports:
+      - "127.0.0.1:19432:5432"
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: [ "CMD", "pg_isready", "-U", "shop" ]
+      interval: 2s
+      retries: 30
+
+  data-gateway:
+    image: ${LAB_IMAGE:-flaviorita/data-gateway:latest}
+    # the owner of ./workspace (lab.sh sets it): the gateway writes the state of the stage there
+    user: "${LAB_UID:-1000}:${LAB_GID:-1000}"
+    cpus: ${LAB_CPUS:-2}
+    depends_on:
+      postgres: { condition: service_healthy }
+    environment:
+      SHOP_DB: '{"host":"postgres","port":5432,"user":"shop","password":"shop","database":"shop","max":${LAB_POOL:-10}}'
+    volumes:
+      - ./data-gateway.config.yaml:/config/data-gateway.config.yaml:ro
+      - ./workspace:/workspace
+    ports:
+      - "127.0.0.1:19490:19490"

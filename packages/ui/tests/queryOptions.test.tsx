@@ -100,6 +100,35 @@ describe('OptionsForm', () => {
 		expect(JSON.parse(texts.at(-1)!)).toEqual({ view: 'public' })
 	})
 
+	test('empty, the stage and the view of the schema (named); one chosen, the schema works with it too; chosen elsewhere, read again', async () => {
+		class ScopeApi extends RolesApi {
+			public stage = 'reporting'
+			async whoami (schema: string) { return { ...(await super.whoami(schema)), stage: this.stage } }
+		}
+		const chosen: { view?: string, stage?: string }[] = []
+		const Scoped: React.FC<{ revision: number, api: ScopeApi }> = ({ revision, api }) => {
+			const [text, setText] = useState('{}')
+			return <OptionsForm label="options" value={text} onChange={setText} api={api} schema="shop" mode="query" theme="light" onChoose={c => chosen.push(c)} scopeRevision={revision} />
+		}
+		const api = new ScopeApi()
+		const { rerender } = render(<Scoped revision={0} api={api} />)
+		const stage = () => screen.getByLabelText('options · stage') as HTMLSelectElement
+		await waitFor(() => expect(stage().options[0]?.text).toBe('reporting (default)'))
+		expect((screen.getByLabelText('options · view') as HTMLSelectElement).options[0].text).toBe('support (default)')
+		// chosen in the query: the schema too, with its view as it is
+		fireEvent.change(stage(), { target: { value: 'default' } })
+		expect(chosen).toEqual([{ stage: 'default', view: 'support' }])
+		fireEvent.change(screen.getByLabelText('options · view'), { target: { value: 'public' } })
+		expect(chosen.at(-1)).toEqual({ view: 'public', stage: 'default' })
+		// the empty one takes the schema's: nothing chosen
+		fireEvent.change(stage(), { target: { value: '' } })
+		expect(chosen).toHaveLength(2)
+		// chosen in the tab of the schema: its default says it
+		api.stage = 'default'
+		rerender(<Scoped revision={1} api={api} />)
+		await waitFor(() => expect(stage().options[0].text).toBe('default (default)'))
+	})
+
 	test('stage offers those of the schema, and there is no view; each field says what is valid; an empty one is no option', async () => {
 		const texts: string[] = []
 		render(<Harness initial="{}" onText={t => texts.push(t)} />)
