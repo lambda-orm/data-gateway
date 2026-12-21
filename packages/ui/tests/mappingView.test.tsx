@@ -68,6 +68,16 @@ describe('the view of a mapping', () => {
 		expect(screen.getByText(/The tables of the mapping/)).toBeTruthy()
 	})
 
+	test('the order of the properties: by name at first, or as the mapping declares them', async () => {
+		render(<MappingView api={new MappingApi()} schema="s" name="crm" locale="en" />)
+		await waitFor(() => expect(screen.getByText('crm_locations')).toBeTruthy())
+		fireEvent.click(screen.getByText('Locations'))
+		const rows = () => screen.getAllByRole('row').map(r => r.getAttribute('aria-label')).filter(n => n?.startsWith('Locations.'))
+		expect(rows()).toEqual(['Locations.companyId', 'Locations.id'])
+		fireEvent.change(screen.getByRole('combobox', { name: 'Order of the fields' }), { target: { value: 'declared' } })
+		expect(rows()).toEqual(['Locations.id', 'Locations.companyId'])
+	})
+
 	test('Edit: the form of the mapping', async () => {
 		let edited = 0
 		render(<MappingView api={new MappingApi()} schema="s" name="crm" locale="es" onEdit={() => edited++} />)
