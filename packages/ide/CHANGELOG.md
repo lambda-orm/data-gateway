@@ -1,5 +1,11 @@
 # Changelog
 
+### 1.31.0 (2026-12-21)
+
+- **The order of the fields**: in the Options of a diagram (of the domain, of an entity, of a mapping, of a source, a
+  saved one) and of the query wizard, the fields of each entity alphabetical (the default) or as the entity, or its
+  mapping, declares them (in some engines the order of the columns matters for performance); a saved diagram keeps it.
+
 ### 1.30.0 (2026-12-21)
 
 - **Workbench: drag and drop**: queries, diagrams, panels and folders are dragged from one folder to another, in their
