@@ -116,6 +116,54 @@ describe('the steps', () => {
 		expect(calls.writeSchema).toHaveBeenCalledWith('shop', 'the yaml', 'v1')
 	})
 
+	test('a REST API: its OpenAPI document by its URL or a file, and where it is, from the document', async () => {
+		const { admin, calls } = adminOf()
+		const found: SourceStructure = {
+			...structure, dialect: 'Http', url: 'https://api.shop/v1', warnings: ['the API gives these in pages'],
+			entities: [{ name: 'Customers', mapping: '/customers', primaryKey: ['id'], properties: [{ name: 'id', mapping: 'id', type: 'integer', primaryKey: true }] }]
+		}
+		calls.wizardStructure.mockResolvedValue(found)
+		await open(admin)
+		type('dialect', 'Http')
+		type('source name', 'crm')
+		const able = () => !(screen.getByRole('button', { name: 'Next' }) as HTMLButtonElement).disabled
+		expect(able()).toBe(false)
+		type('openapi', 'https://api.shop/openapi.json')
+		expect(able()).toBe(true)
+		next()
+		expect(await screen.findByText('the API gives these in pages')).toBeTruthy()
+		expect(calls.wizardStructure.mock.calls[0][0]).toMatchObject({ source: { name: 'crm', dialect: 'Http' }, openapi: { url: 'https://api.shop/openapi.json' } })
+		fireEvent.click(screen.getByLabelText('/customers'))
+		// back: the url of the connection is the one of the document, and it is not read again
+		fireEvent.click(screen.getByRole('button', { name: 'Back' }))
+		expect((screen.getByLabelText('url') as HTMLInputElement).value).toBe('https://api.shop/v1')
+		next()
+		await screen.findByLabelText('/customers')
+		expect(calls.wizardStructure).toHaveBeenCalledTimes(1)
+		next()
+		await screen.findByRole('button', { name: /customers/ })
+		next()
+		await screen.findByText(/the API is not called/)
+		expect(calls.wizardPreview.mock.calls[0][0]).toMatchObject({ source: { connection: { url: 'https://api.shop/v1' } }, openapi: { url: 'https://api.shop/openapi.json' }, entities: ['/customers'] })
+	})
+
+	test('a document from a file, that doesn\'t say where the API is', async () => {
+		const { admin, calls } = adminOf()
+		calls.wizardStructure.mockResolvedValue({ ...structure, dialect: 'Http' })
+		await open(admin)
+		type('dialect', 'Http')
+		type('source name', 'crm')
+		const file = Object.assign(new File(['x'], 'shop.yaml'), { text: async () => 'openapi: 3.0.0' })
+		fireEvent.change(screen.getByLabelText('openapi file'), { target: { files: [file] } })
+		await waitFor(() => expect((screen.getByLabelText('openapi') as HTMLInputElement).value).toBe('shop.yaml'))
+		next()
+		expect(await screen.findByText(/fill in the url of the connection/)).toBeTruthy()
+		type('url', 'https://api.shop')
+		next()
+		await screen.findByLabelText('rna')
+		expect(calls.wizardStructure.mock.calls[1][0]).toMatchObject({ source: { connection: { url: 'https://api.shop' } }, openapi: { text: 'openapi: 3.0.0' } })
+	})
+
 	test('back keeps what was chosen; the database is read again only when the source changes', async () => {
 		const { admin, calls } = adminOf()
 		await open(admin, 'rnacentral')

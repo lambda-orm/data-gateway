@@ -9,6 +9,7 @@ use lambdaorm_base::{Dialect, Schema, app_queries};
 use serde_json::{Value, json};
 
 use super::AdminService;
+use super::openapi::Api;
 use super::source_import::{Selection, entity_prefix, free_name, list, name_of, names, text_at, validation};
 use crate::domain::auth::Principal;
 use crate::domain::error::{GatewayError, GatewayResult};
@@ -131,6 +132,19 @@ impl KnownSource {
         })
     }
 
+    /// The entities of an API, from its OpenAPI document (`openapi`), chosen as those of a known schema
+    pub fn api(api: Api) -> GatewayResult<Self> {
+        let known = json!({ "name": api.title, "version": api.version, "category": "", "description": api.title });
+        let mapping = api.schema["infrastructure"]["mappings"][0].clone();
+        Ok(KnownSource {
+            known: serde_json::from_value(known).map_err(|e| GatewayError::internal(e.to_string()))?,
+            dialect: Dialect::Http.as_str().to_owned(),
+            stage: "default".into(),
+            schema: api.schema,
+            mapping,
+        })
+    }
+
     fn mapped(&self, entity: &str) -> Option<&Value> {
         list(&self.mapping, "/entities").iter().find(|e| name_of(e) == entity)
     }
@@ -218,11 +232,19 @@ impl KnownSource {
             }
             let picked = selection.columns.as_ref().and_then(|c| c.get(&table));
             let key = list(entity, "/primaryKey");
+            // the route of a list of an API needs its parameters
+            let route = self
+                .mapped(name_of(entity))
+                .and_then(|m| m.pointer("/http/list"))
+                .and_then(Value::as_str)
+                .unwrap_or_default();
             let properties = list(entity, "/properties")
                 .iter()
                 .map(name_of)
                 .filter(|p| {
-                    picked.is_none_or(|c| c.contains(&columns[*p])) || key.iter().any(|k| k.as_str() == Some(p))
+                    picked.is_none_or(|c| c.contains(&columns[*p]))
+                        || key.iter().any(|k| k.as_str() == Some(p))
+                        || route.contains(&format!("{{{}}}", columns[*p]))
                 })
                 .map(|p| {
                     let name = given(&format!("{table}.{}", columns[p])).unwrap_or_else(|| p.to_owned());
@@ -345,6 +367,23 @@ impl KnownSource {
             })
             .collect();
         let mut out = json!({ "name": name, "mapping": table });
+        if let Some(http) = self.mapped(name_of(entity)).and_then(|m| m.get("http")) {
+            // what it says of its properties, by their names now; one that is not taken is not sent
+            let mut http = http.clone();
+            for key in ["filters", "params"] {
+                if let Some(all) = http.get(key).and_then(Value::as_array) {
+                    let all: Vec<Value> = all.iter().filter_map(|p| renamed(p, taken)).collect();
+                    if all.is_empty() {
+                        http.as_object_mut().expect("an object").remove(key);
+                    } else {
+                        http[key] = Value::from(all);
+                    }
+                }
+            }
+            if http.as_object().is_some_and(|h| !h.is_empty()) {
+                out["http"] = http;
+            }
+        }
         if !properties.is_empty() {
             out["properties"] = Value::from(properties);
         }

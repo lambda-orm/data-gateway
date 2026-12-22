@@ -442,6 +442,8 @@ export interface WizardTarget {
 	source: { name: string, dialect?: string, connection?: unknown }
 	/** its entities are taken from a known schema, not from a database: the source is new, and may have no connection yet */
 	known?: { name: string, version?: string, dialect?: string }
+	/** its entities are taken from the OpenAPI document (or Swagger 2.0) of an API: its URL, or the text of its file */
+	openapi?: { url?: string, text?: string }
 	/** what the name of every entity of a new source starts with: those of another may be called the same */
 	entityPrefix?: string
 	/** variables that are not in the .env yet: the connection may name them */
@@ -529,6 +531,11 @@ export interface SourceStructure {
 	stage: string
 	readAt: string
 	entities: SourceTable[]
+	/** of the OpenAPI document of an API: its title, where the API is, and what to know of it */
+	title?: string
+	version?: string
+	url?: string
+	warnings?: string[]
 }
 
 export type CommandName = 'version' | 'fetch' | 'export' | 'push' | 'drop' | 'import' | 'pull' | 'introspect' | 'incorporate' | 'migrations' | 'migrate' | 'seed' | 'test'

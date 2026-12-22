@@ -541,7 +541,8 @@ El **+** pregunta primero el **origen**:
   quedar para después: el source queda **desconectado** (sin `connection`), marcado así en el árbol y en su vista, sin
   comandos sobre su base hasta que se la complete en **Conexión**.
 - **Desconocido**: **conexión** → **entidades** → **propiedades** → **revisión**, leyendo la base.
-- Un link abre el formulario de siempre, para una API (Http, Grpc) o un source vacío.
+  Con el dialecto **Http**, de una API REST: sus entidades salen de su documento OpenAPI o Swagger (§11.2).
+- Un link abre el formulario de siempre, para una API sin ese documento (Http, Grpc) o un source vacío.
 
 La revisión es el diff del `lambdaORM.yaml`. Nada se escribe hasta ese paso, y la base solo se lee. Un schema nuevo se crea vacío (**Schemas** → nuevo) y se llena
 desde sus sources. El tab no se guarda con el workspace: cerrarlo descarta lo elegido.
@@ -575,6 +576,9 @@ POST /admin/schema-wizard/project    el body de preview       → { name, descri
 Con `known: { name, version?, dialect? }` en el body, la estructura sale del schema conocido y no de una base; `source`
 va sin `connection` si queda desconectado.
 
+Con `openapi: { url }`, o `{ text }` de un archivo, sale del documento de una API (§11.2); la respuesta agrega `title`,
+`version`, `url` (dónde está la API, si el documento lo dice) y `warnings`.
+
 ### 11.1 El proyecto de un schema conocido
 
 Cada schema conocido trae un proyecto con consultas de ejemplo. `schema-wizard/project` arma en memoria el schema como
@@ -588,6 +592,24 @@ Las elegidas se escriben al aplicar, después del `lambdaORM.yaml`, en `projects
 numera si ya existe; una consulta que el schema ya tiene (el mismo producto agregado dos veces) queda deshabilitada.
 Hace falta `application.write`; sin él, el paso no aparece.
 
+### 11.2 Una API REST, desde su OpenAPI
+
+El documento (OpenAPI 3.x o Swagger 2.0, JSON o YAML, hasta 10 MB) se lee de su URL o de un archivo; a la API no se la
+llama. Los headers de la conexión van con la URL solo si es del mismo servidor.
+
+- **Entidades:** cada `GET` que responde una lista, o una página con la lista adentro (`items`), y cada `GET` de un objeto
+  por su clave, que va con su lista. Un `GET` de un objeto sin clave es una entidad de una fila.
+- **Propiedades:** los campos de la respuesta (los objetos y listas de adentro, `json`) y los **parámetros** de la
+  lista: el que es un campo va en `http.filters`; los demás, en `http.params`.
+- **Clave primaria:** el campo que usa la ruta de uno (`/users/{username}`), o `id`.
+- **Relaciones:** por el nombre (`customerId` → `Customers`), con `weak: true`: el documento no las dice. Conviene
+  revisarlas.
+- **Lo que la API no tiene** queda en `none` (`get`, `list`, `insert`, `update`, `delete`): usarlo es un error claro.
+  También las escrituras de una ruta con otro parámetro antes de la clave (`/customers/{id}/orders/{orderId}`).
+- **Avisa** de las listas paginadas (una consulta recibe una página: un `count` es de esa página) y de las rutas cuyos
+  campos el documento no dice.
+
+`http.params`, `none` y los campos de adentro necesitan λORM ≥ 0.1.22.
 
 `source` sin `connection` es uno del schema. Lo que la vista previa devuelve se escribe con lo que ya había: `PUT
 …/variables` y `PUT …/schema` con su `version`. La API sirve también para un schema nuevo (`path` en vez de `schema`),

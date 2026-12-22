@@ -10,6 +10,9 @@ All notable changes to this project will be documented in this file.
   (the tables of a connection that is not saved, or of a source) and `POST /admin/schema-wizard/preview` (the
   `lambdaORM.yaml` with the tables and columns chosen; nothing is written). `POST /admin/workspaces` takes `text` and
   `variables` (its `.env`).
+- **A source of a REST API from its OpenAPI document** (or Swagger 2.0; docs/SOURCE.md §11.2): `openapi: { url }` or
+  `{ text }` in the body of the wizard. Its lists are the entities, with their fields, parameters, keys and routes (λORM ≥
+  0.1.22).
 - **A source of a known product** (docs/SOURCE.md §11): `GET /admin/known-schemas` and `/{name}`, `known` in the body of the
   wizard (its structure comes from the known schema, and its connection may be left for later), and
   `POST /admin/schema-wizard/project`: every query of its project planned on the entities and properties chosen, with why

@@ -38,14 +38,16 @@ type Step = 'origin' | 'version' | 'take' | 'project' | 'connection' | 'source' 
 type Origin = 'known' | 'unknown'
 const FROM_DATABASE: Step[] = ['source', 'entities', 'properties', 'review']
 
-const DIALECTS = ['PostgreSQL', 'MySQL', 'MariaDB', 'SqlServer', 'Oracle', 'MongoDB', 'SQLjs']
+const DIALECTS = ['PostgreSQL', 'MySQL', 'MariaDB', 'SqlServer', 'Oracle', 'MongoDB', 'SQLjs', 'Http']
 const NEW = ''
+/** the url of the connection of an API */
+const urlOf = (connection: any): string => typeof connection === 'object' && connection ? String(connection.url ?? '').trim() : ''
 const errorOf = (e: any): string => e?.message ?? String(e)
 
 /**
  * A new source, step by step (docs/SOURCE.md §11), in a tab of its own. Of a known product: which one, its version and its
  * database, its entities and properties, the queries of its project and, when it is known, its connection. Of any other
- * database: its connection, its tables and the columns of each one. With `source`, more tables of one of the schema.
+ * database: its connection, its tables and the columns of each one; of a REST API, the same from its OpenAPI document. With `source`, more tables of one of the schema.
  * Nothing is written until the last step (what changes in the lambdaORM.yaml), and a database is only read.
  */
 export const SourceWizard: React.FC<SourceWizardProps> = ({ admin, schema, source: initial, theme = 'light', locale, onClose, onDone, onByHand, canProject = true }) => {
@@ -78,6 +80,8 @@ export const SourceWizard: React.FC<SourceWizardProps> = ({ admin, schema, sourc
 	const [saved, setSaved] = useState(initial ?? NEW)
 	const [source, setSource] = useState<{ name: string, dialect: string, connection?: unknown }>({ name: '', dialect: 'PostgreSQL' })
 	const [variables, setVariables] = useState<Record<string, string>>({})
+	// an API: its OpenAPI document, by its URL or a file
+	const [document, setDocument] = useState<{ url: string, file?: string, text?: string }>({ url: '' })
 	const [stage, setStage] = useState<string>()
 	const [entityPrefix, setEntityPrefix] = useState('')
 
@@ -95,6 +99,7 @@ export const SourceWizard: React.FC<SourceWizardProps> = ({ admin, schema, sourc
 
 	// a password goes to a variable of the .env, one that isn't used: only the password when the form of the connection
 	// has it (host, user… are seen in the schema), else the whole connection
+	const isApi = saved === NEW && !isKnown && source.dialect === 'Http'
 	const connects = saved === NEW && !(isKnown && later)
 	const secret = connects && plainSecretIn(source.connection)
 	const alone = secret && passwordInVariable(source.dialect, source.connection, 'X') !== undefined
@@ -106,7 +111,9 @@ export const SourceWizard: React.FC<SourceWizardProps> = ({ admin, schema, sourc
 	}, [source.name, alone, defined, variables])
 
 	const target = (): WizardTarget => {
-		const known = isKnown && product ? { known: { name: product.name, version, dialect: source.dialect } } : {}
+		const known = isKnown && product
+			? { known: { name: product.name, version, dialect: source.dialect } }
+			: isApi ? { openapi: document.text !== undefined ? { text: document.text } : { url: document.url.trim() } } : {}
 		if (!connects) return { schema, source: { name: saved === NEW ? source.name.trim() : saved }, ...known }
 		const kept = !secret
 			? { connection: source.connection }
@@ -125,8 +132,8 @@ export const SourceWizard: React.FC<SourceWizardProps> = ({ admin, schema, sourc
 	}
 
 	// the form of a connection works on a schema: here nothing is saved yet, so its variables are kept until the end
-	const current = useRef({ variables, target })
-	current.current = { variables, target }
+	const current = useRef({ variables, target, source, isApi })
+	current.current = { variables, target, source, isApi }
 	const draft = useMemo<AdminApiPort>(() => Object.assign(Object.create(admin) as AdminApiPort, {
 		variables: async () => ({ variables: [...defined, ...Object.keys(current.current.variables)].map(name => ({ name, defined: true, usedBy: [], used: false })) }),
 		setVariables: async (_schema: string, change: { set?: Record<string, string> }) => {
@@ -137,6 +144,11 @@ export const SourceWizard: React.FC<SourceWizardProps> = ({ admin, schema, sourc
 		// a test that reads what the next step shows
 		testConnection: async () => {
 			const start = Date.now()
+			// an API: only that its server is reached. What it doesn't have in the .env yet goes with it
+			if (current.current.isApi) {
+				const text = Object.entries(current.current.variables).reduce((all, [name, value]) => all.split(`\${${name}}`).join(JSON.stringify(value).slice(1, -1)), JSON.stringify(current.current.source.connection ?? {}))
+				return admin.testConnection!(schema, { dialect: 'Http', connection: JSON.parse(text) })
+			}
 			// the database itself is asked, also of a known product
 			const asked = { ...current.current.target(), known: undefined }
 			try {
@@ -144,7 +156,7 @@ export const SourceWizard: React.FC<SourceWizardProps> = ({ admin, schema, sourc
 				return { ok: true, ms: Date.now() - start }
 			} catch (e) { return { ok: false, ms: Date.now() - start, error: errorOf(e) } }
 		}
-	}), [admin, defined])
+	}), [admin, schema, defined])
 
 	const attempt = async (task: () => Promise<void>) => {
 		setBusy(true)
@@ -203,10 +215,17 @@ export const SourceWizard: React.FC<SourceWizardProps> = ({ admin, schema, sourc
 		: setStep('connection')
 	const toEntities = () => attempt(async () => {
 		const asked = target()
-		const key = JSON.stringify([asked.schema, asked.source, asked.variables])
-		if (read?.key !== key) {
+		const keyOf = (connection: unknown) => JSON.stringify([asked.schema, { ...asked.source, connection }, asked.variables, asked.openapi])
+		if (read?.key !== keyOf(asked.source.connection)) {
 			const structure = await admin.wizardStructure!(asked)
-			setRead({ key, structure })
+			let { connection } = asked.source
+			if (isApi && typeof source.connection !== 'string' && !urlOf(source.connection)) {
+				// where the API is, as its document says
+				if (!structure.url) throw new Error(w.noApiUrl)
+				connection = { ...(source.connection as object ?? {}), url: structure.url }
+				setSource(s => ({ ...s, connection }))
+			}
+			setRead({ key: keyOf(connection), structure })
 			setChoice(emptyChoice())
 		}
 		setStep('entities')
@@ -218,6 +237,7 @@ export const SourceWizard: React.FC<SourceWizardProps> = ({ admin, schema, sourc
 		setStep('review')
 	})
 	const written = useRef(false)
+	const fileInput = useRef<HTMLInputElement>(null)
 	const adds = isKnown && steps.includes('project') && queries.length > 0
 	const apply = () => attempt(async () => {
 		// written already, and its project failed: only the project is tried again
@@ -242,7 +262,7 @@ export const SourceWizard: React.FC<SourceWizardProps> = ({ admin, schema, sourc
 		take: choice.tables.length > 0 && !colliding.length,
 		project: true,
 		connection: later || connected,
-		source: !!doc && (saved !== NEW || (named && connected)),
+		source: !!doc && (saved !== NEW || (named && (isApi ? document.text !== undefined || document.url.trim() !== '' : connected))),
 		entities: choice.tables.length > 0 && !colliding.length,
 		properties: true,
 		review: !!preview
@@ -354,9 +374,28 @@ export const SourceWizard: React.FC<SourceWizardProps> = ({ admin, schema, sourc
 							<>
 								{nameField}
 								<label className="lw-form-field"><span>{w.dialect}</span>
-									<select aria-label="dialect" value={source.dialect} onChange={e => setSource({ ...source, dialect: e.target.value })}>{DIALECTS.map(d => <option key={d} value={d}>{d}</option>)}</select>
+									<select aria-label="dialect" value={source.dialect} onChange={e => setSource({ ...source, dialect: e.target.value, connection: (e.target.value === 'Http') === isApi ? source.connection : undefined })}>{DIALECTS.map(d => <option key={d} value={d}>{d}</option>)}</select>
 								</label>
 								{prefixField}
+								{isApi && (
+									<>
+										<label className="lw-form-field"><span>{w.openapi}</span>
+											<input aria-label="openapi" type="url" placeholder="https://api.example.com/openapi.json" value={document.file ?? document.url} readOnly={document.file !== undefined}
+												onChange={e => setDocument({ url: e.target.value })} />
+										</label>
+										<div className="lw-prefix-suggested">
+											{document.file !== undefined
+												? <button type="button" aria-label={w.none} onClick={() => setDocument({ url: '' })}>×</button>
+												: <button type="button" onClick={() => fileInput.current?.click()}>{w.openapiFile}</button>}
+											<input ref={fileInput} type="file" hidden aria-label="openapi file" accept=".json,.yaml,.yml" onChange={e => {
+												const file = e.target.files?.[0]
+												e.target.value = ''
+												if (file) attempt(async () => setDocument({ url: '', file: file.name, text: await file.text() }))
+											}} />
+										</div>
+										<p className="lw-hint">{w.openapiNote} {w.openapiUrl}</p>
+									</>
+								)}
 								{connection}
 							</>
 						)}
@@ -364,6 +403,7 @@ export const SourceWizard: React.FC<SourceWizardProps> = ({ admin, schema, sourc
 					</div>
 				)}
 
+				{step === 'entities' && structure?.warnings && structure.warnings.length > 0 && <ul className="lw-warning-text">{structure.warnings.map(x => <li key={x}>{x}</li>)}</ul>}
 				{step === 'entities' && structure && <Entities w={w} m={m} structure={structure} tables={tables} choice={choice} known={known} prefix={saved === NEW ? entityPrefix : ''} onChange={setChoice} />}
 				{step === 'properties' && <Properties w={w} m={m} tables={tables.filter(t => choice.tables.includes(t.mapping))} choice={choice} known={known} prefix={saved === NEW ? entityPrefix : ''} onChange={setChoice} />}
 
@@ -374,12 +414,12 @@ export const SourceWizard: React.FC<SourceWizardProps> = ({ admin, schema, sourc
 						{preview.warnings.length > 0 && <ul className="lw-warning-text">{preview.warnings.map(x => <li key={x}>{x}</li>)}</ul>}
 						{adds && project && <p>{format(w.projectAdded, { name: project.name, n: queries.length })}</p>}
 						{isKnown && later && <p className="lw-warning-text">{w.disconnectedText}</p>}
-						<p className="lw-type">{isKnown ? w.noDatabase : w.readOnly}</p>
+						<p className="lw-type">{isKnown ? w.noDatabase : isApi ? w.apiReadOnly : w.readOnly}</p>
 						<SchemaDiff diff={preview.diff} locale={locale} />
 					</div>
 				)}
 			</div>
-			{busy && doc && step !== 'review' && <p className="lw-type" role="status">{step === 'source' ? w.reading : w.preparing}</p>}
+			{busy && doc && step !== 'review' && <p className="lw-type" role="status">{step === 'source' ? isApi ? w.readingApi : w.reading : w.preparing}</p>}
 			{error && <div className="lw-notice" role="alert">{error}</div>}
 			<div className="lw-form-actions">
 				<button type="button" onClick={onClose}>{m.cancel}</button>

@@ -15,6 +15,7 @@ use serde_json::{Value, json};
 
 use super::connections::connection_of;
 use super::known_schemas::KnownSource;
+use super::openapi;
 use super::workspaces::normalize_path;
 use super::{AdminService, tracing_info, version_of};
 use crate::application::schemas::now_iso;
@@ -102,7 +103,8 @@ fn chosen(body: &Value, schema: &Value) -> GatewayResult<Chosen> {
     let saved = list(schema, "/infrastructure/sources")
         .iter()
         .find(|s| name_of(s).eq_ignore_ascii_case(name));
-    let known = body.get("known").is_some_and(Value::is_object);
+    let of_api = body.get("openapi").is_some_and(Value::is_object);
+    let known = of_api || body.get("known").is_some_and(Value::is_object);
     let is_new = known || source.get("connection").is_some_and(|c| !c.is_null());
     let from = match (saved, is_new) {
         (Some(_), true) => return Err(validation(format!("the schema has a source \"{name}\" already"))),
@@ -112,9 +114,9 @@ fn chosen(body: &Value, schema: &Value) -> GatewayResult<Chosen> {
     };
     let dialect = text_at(from, "dialect").ok_or_else(|| validation("dialect is required"))?;
     let dialect = Dialect::parse(dialect).ok_or_else(|| validation(format!("unknown dialect \"{dialect}\"")))?;
-    if matches!(dialect, Dialect::Http | Dialect::Grpc) {
+    if matches!(dialect, Dialect::Http | Dialect::Grpc) && !known {
         return Err(validation(format!(
-            "a source of {} is an API: it has no tables to read",
+            "a source of {} is an API: it has no tables to read (a REST one, from its OpenAPI document: openapi)",
             dialect.as_str()
         )));
     }
@@ -173,6 +175,42 @@ async fn read<T>(orm: &Orm, work: impl Future<Output = lambdaorm::Result<T>>) ->
             format!("the database gave no answer in {} s", READ_TIMEOUT.as_secs()),
         )),
     }
+}
+
+/// The entities of an API, from its document (`openapi: { url }`, or `{ text }` of a file). The headers of the connection
+/// go with the URL only when it is of the same server
+async fn read_api(body: &Value, variables: &BTreeMap<String, String>) -> GatewayResult<openapi::Api> {
+    let asked = &body["openapi"];
+    if let Some(text) = text_at(asked, "text") {
+        return parse_api(text.to_owned(), None).await;
+    }
+    let url = text_at(asked, "url").ok_or_else(|| validation("openapi is { url }, or { text } of the document"))?;
+    let connection = match body
+        .pointer("/source/connection")
+        .filter(|c| !c.is_null() && **c != json!(""))
+    {
+        Some(connection) => {
+            let solved = connection_of(Dialect::Http, connection, variables)?;
+            serde_json::to_value(&solved).map_err(|e| GatewayError::internal(e.to_string()))?
+        }
+        None => Value::Null,
+    };
+    let headers: Vec<(String, String)> = connection
+        .get("headers")
+        .and_then(Value::as_object)
+        .into_iter()
+        .flatten()
+        .filter_map(|(name, value)| Some((name.clone(), value.as_str()?.to_owned())))
+        .collect();
+    let text = openapi::fetch(url, text_at(&connection, "url"), &headers).await?;
+    parse_api(text, Some(url.to_owned())).await
+}
+
+/// A document may have megabytes
+async fn parse_api(text: String, from: Option<String>) -> GatewayResult<openapi::Api> {
+    tokio::task::spawn_blocking(move || openapi::read(&text, from.as_deref()))
+        .await
+        .map_err(|e| GatewayError::internal(format!("the OpenAPI document could not be read: {e}")))?
 }
 
 /// A schema with one source, for the ORM that reads it. Its connection stays as a text without variables: the real one
@@ -412,6 +450,24 @@ impl AdminService {
             return self.known_structure(principal, body).await;
         }
         let (text, _, variables) = self.wizard_target(principal, body, "infrastructure.write")?;
+        if body.get("openapi").is_some_and(Value::is_object) {
+            tracing_info(&format!(
+                "admin: \"{}\" reads the OpenAPI document of a source",
+                principal.name
+            ));
+            let api = read_api(body, &variables).await?;
+            let (url, warnings) = (api.url.clone(), api.warnings.clone());
+            let source = KnownSource::api(api)?;
+            let mut out = json!({
+                "source": text_at(&body["source"], "name").unwrap_or_default(), "dialect": source.dialect,
+                "mapping": DEFAULT, "stage": DEFAULT, "readAt": now_iso(), "entities": source.tables(),
+                "title": source.known.name, "version": source.known.version, "warnings": warnings
+            });
+            if let Some(url) = url {
+                out["url"] = Value::from(url);
+            }
+            return Ok(out);
+        }
         let source = chosen(body, &Self::parsed(&text)?)?;
         tracing_info(&format!(
             "admin: \"{}\" reads the structure of a {} source (\"{}\")",
@@ -445,6 +501,13 @@ impl AdminService {
         let before = Self::parsed(&text)?;
         // a known schema: its entities are taken from it, and its source may have no connection yet
         let known = match body.get("known") {
+            _ if body.get("openapi").is_some_and(Value::is_object) => {
+                // reading its URL makes the gateway connect where it is told
+                if let Some(path) = body.get("schema").and_then(Value::as_str) {
+                    self.require(principal, "infrastructure.write", &normalize_path(path))?;
+                }
+                Some(KnownSource::api(read_api(body, &variables).await?)?)
+            }
             Some(known) if known.is_object() => Some(KnownSource::of(known).await?),
             _ => None,
         };
@@ -873,6 +936,100 @@ mod tests {
         );
 
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[tokio::test]
+    async fn a_source_of_an_api_from_its_openapi_document() {
+        use axum::http::HeaderMap;
+        let document = json!({
+            "openapi": "3.0.3", "info": { "title": "Shop API", "version": "1" }, "servers": [{ "url": "/v1" }],
+            "paths": {
+                "/customers": { "get": {
+                    "parameters": [{ "name": "q", "in": "query", "schema": { "type": "string" } }, { "name": "status", "in": "query", "schema": { "type": "string" } }],
+                    "responses": { "200": { "content": { "application/json": { "schema": { "type": "array", "items": { "$ref": "#/components/schemas/Customer" } } } } } } } },
+                "/customers/{id}": { "get": { "responses": { "200": { "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Customer" } } } } } } }
+            },
+            "components": { "schemas": { "Customer": { "properties": {
+                "id": { "type": "integer" }, "full_name": { "type": "string" }, "status": { "type": "string" }, "notes": { "type": "string" }
+            } } } }
+        });
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let base = format!("http://{}", listener.local_addr().unwrap());
+        let served = document.to_string();
+        let app = axum::Router::new().route(
+            "/openapi.json",
+            axum::routing::get(move |headers: HeaderMap| async move {
+                if headers.get("x-api-key").is_some_and(|k| k == "s3cret") {
+                    (axum::http::StatusCode::OK, served)
+                } else {
+                    (axum::http::StatusCode::UNAUTHORIZED, String::new())
+                }
+            }),
+        );
+        tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+
+        let root = std::env::temp_dir().join(format!("dg-openapi-{}", uuid::Uuid::new_v4().simple()));
+        std::fs::create_dir_all(&root).unwrap();
+        let admin = service(&root);
+        let who = Principal::default();
+        admin.create(&who, &json!({ "path": "shop" })).await.unwrap();
+        let connection = json!({ "url": format!("{base}/v1"), "headers": { "x-api-key": "${DG_SHOP_KEY}" } });
+        let mut asked = json!({
+            "schema": "shop", "source": { "name": "crm", "dialect": "Http", "connection": connection },
+            "openapi": { "url": format!("{base}/openapi.json") }, "variables": { "DG_SHOP_KEY": "s3cret" }
+        });
+        let read = admin.wizard_structure(&who, &asked).await.unwrap();
+        assert_eq!(
+            (&read["title"], &read["url"]),
+            (&json!("Shop API"), &json!(format!("{base}/v1")))
+        );
+        assert_eq!(read["entities"][0]["mapping"], "/customers");
+        // the headers of the connection don't go to another server
+        let mut other = asked.clone();
+        other["source"]["connection"]["url"] = json!("http://api.example");
+        let error = admin.wizard_structure(&who, &other).await.unwrap_err();
+        assert_eq!(error.status, 422);
+        assert!(error.message.contains("401"), "{}", error.message);
+
+        // its properties renamed or left out, also in what is asked to the API
+        asked["entities"] = json!(["/customers"]);
+        asked["columns"] = json!({ "/customers": ["full_name", "status", "q"] });
+        asked["names"] = json!({ "/customers": "Clients", "/customers.status": "state" });
+        asked["entityPrefix"] = json!("Crm");
+        let preview = admin.wizard_preview(&who, &asked).await.unwrap();
+        let after = AdminService::parsed(preview["text"].as_str().unwrap()).unwrap();
+        let mapping = list(&after, "/infrastructure/mappings")
+            .iter()
+            .flat_map(|m| list(m, "/entities"))
+            .find(|e| name_of(e) == "CrmClients")
+            .unwrap();
+        assert_eq!(mapping["mapping"], "/customers");
+        assert_eq!(
+            (&mapping["http"]["filters"], &mapping["http"]["params"]),
+            (&json!(["state"]), &json!(["q"]))
+        );
+        let entity = list(&after, "/domain/entities")
+            .iter()
+            .find(|e| name_of(e) == "CrmClients")
+            .unwrap();
+        assert_eq!(
+            names(list(entity, "/properties")),
+            ["fullName", "id", "q", "state"].map(str::to_owned).into()
+        );
+        let source = list(&after, "/infrastructure/sources")
+            .iter()
+            .find(|s| name_of(s) == "crm")
+            .unwrap();
+        assert_eq!(
+            (&source["dialect"], &source["connection"]),
+            (&json!("Http"), &connection)
+        );
+        assert!(!preview["text"].as_str().unwrap().contains("s3cret"));
+
+        // the text of a file, without a connection
+        let file = json!({ "schema": "shop", "source": { "name": "crm" }, "openapi": { "text": document.to_string() }, "entities": ["/customers"] });
+        assert!(admin.wizard_preview(&who, &file).await.is_ok());
+        std::fs::remove_dir_all(&root).unwrap();
     }
 
     #[tokio::test]

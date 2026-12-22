@@ -9,6 +9,8 @@
   search), its version and database, its entities and properties, the queries of its project that can be planned on
   them, and its connection, which may be left for later (the source is shown disconnected); or of any other database. A
   prefix for all its entities, empty by default; a known product suggests one (λORM ≥ 0.1.22).
+- **A REST API in the wizard of a source** (Unknown → `Http`): it asks for its OpenAPI document (Swagger), by its URL or a
+  file, and its entities and properties are chosen as those of a database.
 - **The known products have their logo**, their site, their source code and its license (λORM ≥ 0.1.22), in cards made again and in the
   list; one without a logo has the icon of its category.
 - **test checks the queries too**: besides the tests of the functions, every query of the projects is planned on the stage,
