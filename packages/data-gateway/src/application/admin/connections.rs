@@ -4,8 +4,7 @@
 //! Testing a connection that is not saved makes the gateway open a connection where it is told: it takes the permission
 //! to change the sources (`infrastructure.write`) and a timeout (10 s by default, 60 s at most).
 
-use std::cell::RefCell;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::time::Duration;
 
 use lambdaorm::CheckConnectionsOptions;
@@ -65,14 +64,6 @@ fn unset_variables(names: &[String]) -> GatewayError {
     ))
 }
 
-/// A connection solved: its value, and the variables taken from the .env of the schema that the gateway doesn't have
-/// in its environment yet
-#[derive(Debug)]
-pub struct Solved {
-    pub connection: h3lp::Value,
-    pub from_dot_env: Vec<String>,
-}
-
 /// The connection of a source as λORM loads it: its variables (`${NAME}`, `$NAME`) solved from the environment of the
 /// gateway (its .env and orm.schemas[].env, read when it started) and then from the .env of the schema as it is now (a
 /// variable just set in the IDE), a text of JSON parsed, the path of the file of SQLite as `{ file }`. A variable that is
@@ -81,32 +72,19 @@ pub fn connection_of(
     dialect: Dialect,
     connection: &Value,
     dot_env: &BTreeMap<String, String>,
-) -> GatewayResult<Solved> {
+) -> GatewayResult<h3lp::Value> {
     let value: h3lp::Value =
         serde_json::from_value(connection.clone()).map_err(|e| validation(format!("connection: {e}")))?;
     if h3lp::validator::is_empty(&value) {
         return Err(validation("the connection is required"));
     }
-    let from_dot_env = RefCell::new(BTreeSet::new());
     let replacer = |name: &str| {
         std::env::var(name)
             .ok()
-            .or_else(|| {
-                let value = dot_env.get(name).cloned();
-                if value.is_some() {
-                    from_dot_env.borrow_mut().insert(name.to_owned());
-                }
-                value
-            })
+            .or_else(|| dot_env.get(name).cloned())
             .map(h3lp::Value::from)
     };
     let solved = h3lp::utils::template(&value, &replacer, true);
-    let done = |connection: h3lp::Value| {
-        Ok(Solved {
-            connection,
-            from_dot_env: from_dot_env.borrow().iter().cloned().collect(),
-        })
-    };
     match &solved {
         h3lp::Value::String(text) => {
             let unset = variables_in(text);
@@ -114,11 +92,11 @@ pub fn connection_of(
                 return Err(unset_variables(&unset));
             }
             if let Some(parsed) = h3lp::utils::try_parse(text).filter(h3lp::Value::is_js_object_type) {
-                done(parsed)
+                Ok(parsed)
             } else if dialect == Dialect::SQLjs {
                 let mut map = h3lp::Map::new();
                 map.insert(std::sync::Arc::from("file"), solved.clone());
-                done(h3lp::Value::object(map))
+                Ok(h3lp::Value::object(map))
             } else {
                 Err(validation(
                     "the connection of this dialect is an object (JSON), or a variable that has one",
@@ -135,7 +113,7 @@ pub fn connection_of(
                 .map(str::to_owned)
                 .collect();
             if unset.is_empty() {
-                done(solved)
+                Ok(solved)
             } else {
                 Err(unset_variables(&unset))
             }
@@ -241,24 +219,15 @@ impl AdminService {
             name,
             dialect: Some(dialect),
             mapping: None,
-            connection: solved.connection,
+            connection: solved,
         };
         let found = probe(&source, Duration::from_millis(timeout)).await;
         let mut out = json!({ "ok": found.ok, "ms": found.ms, "dialect": dialect.as_str() });
         if let Some(error) = found.error {
             out["error"] = Value::from(error);
         }
-        let mut notes: Vec<String> = found.note.into_iter().collect();
-        if !solved.from_dot_env.is_empty() {
-            notes.push(format!(
-                "{} {} in the .env of the schema but not yet in the environment of the gateway: the schema takes {} when the gateway restarts",
-                solved.from_dot_env.join(", "),
-                if solved.from_dot_env.len() > 1 { "are" } else { "is" },
-                if solved.from_dot_env.len() > 1 { "them" } else { "it" }
-            ));
-        }
-        if !notes.is_empty() {
-            out["note"] = Value::from(notes.join("; "));
+        if let Some(note) = found.note {
+            out["note"] = Value::from(note);
         }
         Ok(out)
     }
@@ -275,16 +244,12 @@ mod tests {
         let none = BTreeMap::new();
         let of = |dialect, connection: Value| connection_of(dialect, &connection, &none);
         let solved = of(Dialect::PostgreSQL, json!("${DG_TEST_CONNECTION_PG}")).unwrap();
-        assert_eq!(solved.connection.get("host").and_then(h3lp::Value::as_str), Some("db"));
-        assert!(solved.from_dot_env.is_empty());
+        assert_eq!(solved.get("host").and_then(h3lp::Value::as_str), Some("db"));
         let object = of(Dialect::MySQL, json!({ "host": "x", "port": 3306 })).unwrap();
-        assert!(object.connection.is_js_object_type());
+        assert!(object.is_js_object_type());
         let file = of(Dialect::SQLjs, json!("data/shop.sqlite")).unwrap();
-        assert_eq!(
-            file.connection.get("file").and_then(h3lp::Value::as_str),
-            Some("data/shop.sqlite")
-        );
-        // a variable only in the .env of the schema (set in the IDE): taken, and said
+        assert_eq!(file.get("file").and_then(h3lp::Value::as_str), Some("data/shop.sqlite"));
+        // a variable only in the .env of the schema (set in the IDE): taken
         let dot_env = BTreeMap::from([("DG_TEST_ONLY_IN_FILE".to_owned(), "secret".to_owned())]);
         let in_file = connection_of(
             Dialect::PostgreSQL,
@@ -292,11 +257,7 @@ mod tests {
             &dot_env,
         )
         .unwrap();
-        assert_eq!(
-            in_file.connection.get("password").and_then(h3lp::Value::as_str),
-            Some("secret")
-        );
-        assert_eq!(in_file.from_dot_env, vec!["DG_TEST_ONLY_IN_FILE".to_owned()]);
+        assert_eq!(in_file.get("password").and_then(h3lp::Value::as_str), Some("secret"));
         let unset = of(Dialect::PostgreSQL, json!("${DG_TEST_UNSET_A}")).unwrap_err();
         assert!(
             unset.message.contains("variable DG_TEST_UNSET_A, which is not set"),
@@ -457,7 +418,7 @@ infrastructure:
             .await
             .unwrap();
         assert!(unset["error"].as_str().unwrap().contains("DG_FLOW_UNSET"));
-        // a variable set in the IDE (the .env of the schema) is taken, and the answer says the schema needs a restart
+        // a variable set in the IDE (the .env of the schema) is taken
         admin
             .set_variables(
                 &who,
@@ -475,13 +436,7 @@ infrastructure:
             .await
             .unwrap();
         assert_eq!(from_file["ok"], true, "{from_file}");
-        assert!(
-            from_file["note"]
-                .as_str()
-                .unwrap()
-                .contains("DG_FLOW_FILE is in the .env"),
-            "{from_file}"
-        );
+        assert!(from_file.get("note").is_none());
         assert!(
             admin
                 .test_connection(&who, "shop", &json!({ "dialect": "Nope", "connection": {} }))

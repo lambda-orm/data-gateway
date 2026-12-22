@@ -6,10 +6,11 @@
 //! (docs/pending/DATA_GATEWAY.md).
 
 mod code;
-mod connections;
+pub(crate) mod connections;
 mod elements;
 mod history;
 mod projects;
+mod source_import;
 mod workbench;
 mod workspaces;
 

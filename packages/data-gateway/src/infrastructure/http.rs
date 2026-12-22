@@ -949,6 +949,15 @@ async fn admin(t: &Arc<HttpTransport>, req: &Req, who: &Principal, rest: &str) -
             },
             Err(error) => error_response(&error),
         },
+        // the wizard: the tables of a connection, and the lambdaORM.yaml with the chosen ones (nothing is written)
+        (Method::POST, ["schema-wizard", "structure"]) => match body() {
+            Ok(b) => answer(admin.wizard_structure(who, &b).await, false),
+            Err(error) => error_response(&error),
+        },
+        (Method::POST, ["schema-wizard", "preview"]) => match body() {
+            Ok(b) => answer(admin.wizard_preview(who, &b).await, false),
+            Err(error) => error_response(&error),
+        },
         (Method::DELETE, ["workspaces", schema]) => answer(
             admin
                 .remove(who, &schema_param(schema), req.query.get("confirm").map(String::as_str))

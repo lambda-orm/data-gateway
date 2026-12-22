@@ -4,6 +4,17 @@ All notable changes to this project will be documented in this file.
 
 ## Versions
 
+### Unreleased
+
+- **A schema from a database** (docs/SOURCE.md §11), for the wizard of the IDE: `POST /admin/schema-wizard/structure`
+  (the tables of a connection that is not saved, or of a source) and `POST /admin/schema-wizard/preview` (the
+  `lambdaORM.yaml` with the tables and columns chosen; nothing is written). `POST /admin/workspaces` takes `text` and
+  `variables` (its `.env`).
+- **The `.env` of a schema without restarting**: a connection whose variable the gateway doesn't have in its environment
+  takes it from the `.env` of the schema when the schema loads. One the environment has still wins.
+- λORM 0.1.21: MySQL and SQLite quote more reserved words; in MySQL the date zero is read as null and only `TINYINT(1)`
+  is a boolean.
+
 ### 9.37.1 (2026-12-21)
 
 - **The workbench with a copy of an item**: two files of `workbench/` with the same id (a copy, or a seed copied again

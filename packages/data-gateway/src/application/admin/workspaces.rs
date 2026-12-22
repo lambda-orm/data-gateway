@@ -103,6 +103,37 @@ fn dot_env_value(value: &str) -> GatewayResult<String> {
     Err(validation("a value of .env can't have both ' and \""))
 }
 
+/// Names that are not of a variable are refused
+fn check_variable_names<'n>(names: impl Iterator<Item = &'n str>) -> GatewayResult<()> {
+    let bad: Vec<&str> = names
+        .filter(|n| {
+            !(n.chars().next().is_some_and(|c| c.is_ascii_alphabetic() || c == '_')
+                && n.chars().all(|c| c.is_ascii_alphanumeric() || c == '_'))
+        })
+        .collect();
+    if bad.is_empty() {
+        Ok(())
+    } else {
+        Err(validation(format!("not names of variables: {}", bad.join(", "))))
+    }
+}
+
+/// The variables of a request: `{ NAME: "value" }`
+fn variables_of(given: Option<&Value>, key: &str) -> GatewayResult<Vec<(String, String)>> {
+    let wrong = || validation(format!("{key} is {{ NAME: \"value\" }}"));
+    let set: Vec<(String, String)> = match given {
+        None | Some(Value::Null) => vec![],
+        Some(Value::Object(map)) => map
+            .iter()
+            .map(|(k, v)| v.as_str().map(|v| (k.clone(), v.to_owned())))
+            .collect::<Option<_>>()
+            .ok_or_else(wrong)?,
+        Some(_) => return Err(wrong()),
+    };
+    check_variable_names(set.iter().map(|(n, _)| n.as_str()))?;
+    Ok(set)
+}
+
 fn line_name(line: &str) -> Option<String> {
     dot_env_names(line).into_iter().next()
 }
@@ -153,39 +184,19 @@ impl AdminService {
         self
     }
 
-    fn read_file(schema: &ServedSchema, path: &str) -> GatewayResult<String> {
+    pub(super) fn read_file(schema: &ServedSchema, path: &str) -> GatewayResult<String> {
         std::fs::read_to_string(schema.workspace.join(SCHEMA_FILE))
             .map_err(|_| GatewayError::not_found(format!("schema \"{path}\" has no {SCHEMA_FILE}")))
     }
 
-    fn parsed(text: &str) -> GatewayResult<Value> {
+    pub(super) fn parsed(text: &str) -> GatewayResult<Value> {
         serde_yaml_ng::from_str::<Value>(text)
             .map(|v| if v.is_null() { json!({}) } else { v })
             .map_err(|e| GatewayError::new(422, "SchemaValidationError", format!("{SCHEMA_FILE} is not YAML: {e}")))
     }
 
-    /// A new workspace under orm.workspacePath, from the template empty or a copy of another schema; served at once
-    pub async fn create(&self, principal: &Principal, body: &Value) -> GatewayResult<Value> {
-        self.require_any(principal, &["schema.admin"], None)?;
-        let workspaces = self
-            .workspaces
-            .clone()
-            .ok_or_else(|| GatewayError::new(409, "ConflictError", "new workspaces need orm.workspacePath"))?;
-        let path = normalize_path(
-            body.get("path")
-                .and_then(Value::as_str)
-                .ok_or_else(|| validation("path is required (the route of the new schema, like iot/v1)"))?,
-        );
-        let mut issues = path_issues(&path);
-        let existing: Vec<String> = self.directory.all().iter().map(|s| s.path.clone()).collect();
-        if issues.is_empty()
-            && let Some(issue) = route_issue(existing.iter().map(String::as_str), &path)
-        {
-            issues.push(issue);
-        }
-        if !issues.is_empty() {
-            return Err(validation(issues.join("; ")));
-        }
+    /// The lambdaORM.yaml a new schema starts from: the template empty or a copy, with its name and description
+    pub(super) fn starting_text(&self, body: &Value) -> GatewayResult<String> {
         let mut text = match (body.get("copyOf"), body.get("template").and_then(Value::as_str)) {
             (Some(Value::String(from)), _) => {
                 let from = normalize_path(from);
@@ -227,6 +238,52 @@ impl AdminService {
                 text = out.join("\n") + "\n";
             }
         }
+        Ok(text)
+    }
+
+    /// A new workspace under orm.workspacePath, from the template empty or a copy of another schema; served at once
+    pub async fn create(&self, principal: &Principal, body: &Value) -> GatewayResult<Value> {
+        self.require_any(principal, &["schema.admin"], None)?;
+        let workspaces = self
+            .workspaces
+            .clone()
+            .ok_or_else(|| GatewayError::new(409, "ConflictError", "new workspaces need orm.workspacePath"))?;
+        let path = normalize_path(
+            body.get("path")
+                .and_then(Value::as_str)
+                .ok_or_else(|| validation("path is required (the route of the new schema, like iot/v1)"))?,
+        );
+        let mut issues = path_issues(&path);
+        let existing: Vec<String> = self.directory.all().iter().map(|s| s.path.clone()).collect();
+        if issues.is_empty()
+            && let Some(issue) = route_issue(existing.iter().map(String::as_str), &path)
+        {
+            issues.push(issue);
+        }
+        if !issues.is_empty() {
+            return Err(validation(issues.join("; ")));
+        }
+        // made by the wizard (wizard_preview), or from the template
+        let text = match body.get("text") {
+            None | Some(Value::Null) => self.starting_text(body)?,
+            Some(Value::String(text)) => {
+                if text.len() > self.config.max_file_bytes {
+                    return Err(GatewayError::new(
+                        413,
+                        "PayloadTooLargeError",
+                        "the text is larger than admin.maxFileBytes",
+                    ));
+                }
+                let issues = Self::issues(text);
+                if !issues.is_empty() {
+                    return Err(Self::invalid(&issues));
+                }
+                text.clone()
+            }
+            Some(_) => return Err(validation("text is the lambdaORM.yaml of the new schema")),
+        };
+        let variables = variables_of(body.get("variables"), "variables")?;
+        let env = edit_dot_env("", &variables, &[])?;
         let dir = path
             .split('/')
             .fold(workspaces.root.clone(), |dir, segment| dir.join(segment));
@@ -241,6 +298,9 @@ impl AdminService {
         std::fs::create_dir_all(&dir)
             .map_err(|e| GatewayError::internal(format!("{} could not be created: {e}", dir.display())))?;
         write_atomic(&dir.join(SCHEMA_FILE), text.as_bytes())?;
+        if !env.is_empty() {
+            write_atomic(&dir.join(".env"), env.as_bytes())?;
+        }
         // where its queries and diagrams are saved, as the gateway of Node leaves it
         let _ = std::fs::create_dir_all(dir.join(super::workbench::WORKBENCH)).and_then(|()| {
             std::fs::write(
@@ -338,15 +398,7 @@ impl AdminService {
     pub async fn set_variables(&self, principal: &Principal, path: &str, body: &Value) -> GatewayResult<Value> {
         self.require(principal, "infrastructure.write", path)?;
         let schema = self.schema(path)?;
-        let set: Vec<(String, String)> = match body.get("set") {
-            None | Some(Value::Null) => vec![],
-            Some(Value::Object(map)) => map
-                .iter()
-                .map(|(k, v)| v.as_str().map(|v| (k.clone(), v.to_owned())))
-                .collect::<Option<_>>()
-                .ok_or_else(|| validation("set is { NAME: \"value\" }"))?,
-            _ => return Err(validation("set is { NAME: \"value\" }")),
-        };
+        let set = variables_of(body.get("set"), "set")?;
         let remove: Vec<String> = match body.get("remove") {
             None | Some(Value::Null) => vec![],
             Some(Value::Array(list)) => list
@@ -356,19 +408,7 @@ impl AdminService {
                 .ok_or_else(|| validation("remove is a list of names"))?,
             _ => return Err(validation("remove is a list of names")),
         };
-        let valid = |n: &str| {
-            n.chars().next().is_some_and(|c| c.is_ascii_alphabetic() || c == '_')
-                && n.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
-        };
-        let bad: Vec<&str> = set
-            .iter()
-            .map(|(n, _)| n.as_str())
-            .chain(remove.iter().map(String::as_str))
-            .filter(|n| !valid(n))
-            .collect();
-        if !bad.is_empty() {
-            return Err(validation(format!("not names of variables: {}", bad.join(", "))));
-        }
+        check_variable_names(remove.iter().map(String::as_str))?;
         {
             let _guard = self.lock.lock().await;
             let file = schema.workspace.join(".env");
