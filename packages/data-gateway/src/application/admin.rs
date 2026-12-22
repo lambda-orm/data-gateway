@@ -10,6 +10,7 @@ pub(crate) mod connections;
 mod elements;
 mod history;
 mod projects;
+mod routing;
 mod source_import;
 mod workbench;
 mod workspaces;

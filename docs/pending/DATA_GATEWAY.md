@@ -52,7 +52,7 @@ the Node gateway does and this one doesn't yet, by priority.
   audit beyond `orm_state/jobs/` and the log; the jobs are in memory (a restart forgets them, its records stay).
 - `pull` writes the schema as λORM serializes it: what equals a default goes away (`type: string`, the default
   `length`), also from lines the user wrote; the merge only keeps comments and style.
-- `files.zip`, `stages/{stage}/routing`; the model is not rebuilt by itself when a new version of the schema starts
+- `files.zip`; ~~`stages/{stage}/routing`~~: done (the view of a source, the diagram of a stage); the model is not rebuilt by itself when a new version of the schema starts
   (Node's `refreshModel`). ~~`build` only for `node`~~: `POST …/build` takes node, go, csharp, java, kotlin, rust and
   python (lambdaorm-base's `ClientLanguage`).
 - Writing files of `data/` and `src/`.

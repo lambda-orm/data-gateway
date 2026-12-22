@@ -1104,6 +1104,10 @@ async fn admin(t: &Arc<HttpTransport>, req: &Req, who: &Principal, rest: &str) -
                 .await,
             false,
         ),
+        // where the entities of a stage go: the view of a source, the diagram of a stage
+        (Method::GET, ["workspaces", schema, "stages", stage, "routing"]) => {
+            answer(admin.stage_routing(who, &schema_param(schema), stage), false)
+        }
         (Method::GET, ["workspaces", schema, "structure"]) => answer(
             admin
                 .structure(
