@@ -215,6 +215,25 @@ fn introspected(body: &Value) -> GatewayResult<(h3lp::Value, String)> {
     Ok((data, name.to_owned()))
 }
 
+/// The description of each source is of the file, λORM doesn't have it: the schema it gives has none, and writing it
+/// would take it out
+fn keep_descriptions(current: &str, new_schema: &mut Value) {
+    let before: Value = serde_yaml_ng::from_str(current).unwrap_or(Value::Null);
+    let Some(sources) = new_schema
+        .pointer_mut("/infrastructure/sources")
+        .and_then(Value::as_array_mut)
+    else {
+        return;
+    };
+    for old in before["infrastructure"]["sources"].as_array().into_iter().flatten() {
+        if let Some(description) = old.get("description")
+            && let Some(source) = sources.iter_mut().find(|s| s["name"] == old["name"])
+        {
+            source["description"] = description.clone();
+        }
+    }
+}
+
 /// What a command that writes the lambdaORM.yaml carries from its preview
 struct Written {
     text: String,
@@ -475,7 +494,7 @@ impl CommandService {
                     GatewayError::not_found(format!("schema \"{}\" has no {SCHEMA_FILE}", schema.label()))
                 })?;
                 let mut shown = serde_json::Map::new();
-                let new_schema = if command == "pull" {
+                let mut new_schema = if command == "pull" {
                     json_of(&r.orm.pull_preview(&pull_options(&options, pull.as_ref())).await?)?
                 } else {
                     let (given, root) = introspected(body)?;
@@ -487,6 +506,7 @@ impl CommandService {
                     name = Some(root);
                     json_of(&read.schema)?
                 };
+                keep_descriptions(&current, &mut new_schema);
                 let merged = yaml_merge::merge(&current, &new_schema);
                 shown.insert("diff".into(), json_of(&line_diff(&current, &merged, 3))?);
                 text = Some(merged);
@@ -989,6 +1009,17 @@ fn chrono_now_ms() -> i64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_description_of_a_source_stays() {
+        let text = "infrastructure:\n  sources:\n    - name: main\n      description: The shop\n    - name: other\n";
+        let mut schema = json!({ "infrastructure": { "sources": [{ "name": "other" }, { "name": "main" }] } });
+        keep_descriptions(text, &mut schema);
+        assert_eq!(
+            schema["infrastructure"]["sources"],
+            json!([{ "name": "other" }, { "name": "main", "description": "The shop" }])
+        );
+    }
 
     #[test]
     fn scopes_and_rows() {

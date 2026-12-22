@@ -15,6 +15,8 @@ All notable changes to this project will be documented in this file.
 - **`GET /admin/workspaces/{schema}/stages/{stage}/routing`** (it answered 501): each source of the stage with its
   condition and the entities it takes. Without it the IDE did not know the stages of a source: its commands were off,
   and there was no diagram of a stage.
+- **The `description` of a source** in the `lambdaORM.yaml` stays when pull, introspect or incorporate write it (λORM
+  does not have it and it was taken out).
 - λORM 0.1.21: MySQL and SQLite quote more reserved words; in MySQL the date zero is read as null and only `TINYINT(1)`
   is a boolean.
 
