@@ -9,7 +9,7 @@
   search), its version and database, its entities and properties, the queries of its project that can be planned on
   them, and its connection, which may be left for later (the source is shown disconnected); or of any other database. A
   prefix for all its entities, empty by default; a known product suggests one (λORM ≥ 0.1.22).
-- **The known products have their logo**, their site and their source code (λORM ≥ 0.1.22), in cards made again and in the
+- **The known products have their logo**, their site, their source code and its license (λORM ≥ 0.1.22), in cards made again and in the
   list; one without a logo has the icon of its category.
 - **test checks the queries too**: besides the tests of the functions, every query of the projects is planned on the stage,
   and the ones that can't be are shown first, with why.

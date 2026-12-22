@@ -311,7 +311,7 @@ export const SourceWizard: React.FC<SourceWizardProps> = ({ admin, schema, sourc
 					<div>
 						<div className="lw-known-head lw-known-chosen">
 							<ProductIcon product={product} size={52} />
-							<div><strong>{product.title}</strong><span>{product.description}</span><ProductLinks w={w} product={product} text /></div>
+							<div><strong>{product.title}</strong><span>{product.description}</span><span className="lw-known-under"><ProductLinks w={w} product={product} text />{product.license && <span>{w.license}: {product.license}</span>}</span></div>
 						</div>
 						<label className="lw-form-field"><span>{w.version}</span>
 							<select aria-label={w.version} value={version} disabled={busy} onChange={e => toVersion(product, e.target.value)}>{product.versions.map(v => <option key={v} value={v}>{v}</option>)}</select>

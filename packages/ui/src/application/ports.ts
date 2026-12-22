@@ -409,6 +409,8 @@ export interface KnownSchemaInfo {
 	/** its site, its source code and its logo (an SVG), of the products that have them */
 	website?: string
 	repository?: string
+	/** of its code in that version: SPDX, or its name */
+	license?: string
 	icon?: string
 	/** the one suggested for the names of its entities, next to those of other sources */
 	prefix?: string

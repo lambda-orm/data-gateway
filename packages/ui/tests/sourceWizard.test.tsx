@@ -170,7 +170,7 @@ describe('a known product', () => {
 			knownSchemas: vi.fn(async () => [
 				{ name: 'keycloak', version: '26.0.0', category: 'identity', description: 'Keycloak 26.0.0 — Identidad y acceso único (PostgreSQL, MySQL)' },
 				{ name: 'rna_db', version: '1.0', category: 'science_bio', description: 'RNA DB 1.0 — Secuencias (PostgreSQL)' },
-				{ name: 'rna_db', version: '2.0', category: 'science_bio', description: 'RNA DB 2.0 — Secuencias génicas (PostgreSQL, SQLite)', website: 'https://rna.example', repository: 'javascript:alert(1)', icon: '<svg xmlns="http://www.w3.org/2000/svg"/>', prefix: 'Rna' }
+				{ name: 'rna_db', version: '2.0', category: 'science_bio', description: 'RNA DB 2.0 — Secuencias génicas (PostgreSQL, SQLite)', website: 'https://rna.example', repository: 'javascript:alert(1)', license: 'Apache-2.0', icon: '<svg xmlns="http://www.w3.org/2000/svg"/>', prefix: 'Rna' }
 			]),
 			knownSchema: vi.fn(async (name: string, version?: string) => ({ name, version: version ?? '2.0', category: 'science_bio', description: '', dialects: [{ dialect: 'PostgreSQL', entities: 2 }, { dialect: 'SQLjs', entities: 2 }] })),
 			knownProject: vi.fn(async (_request: any) => PROJECT),
@@ -195,6 +195,7 @@ describe('a known product', () => {
 		expect(card.textContent).toContain('2.0 · +1')
 		// its logo in an image, its links in another tab; only those of the web
 		expect(card.querySelector('img')!.getAttribute('src')).toMatch(/^data:image\/svg\+xml/)
+		expect(within(card).getByTitle('License: Apache-2.0').textContent).toBe('Apache-2.0')
 		expect(within(card).getAllByRole('link').map(a => [a.getAttribute('href'), a.getAttribute('rel')])).toEqual([['https://rna.example', 'noopener noreferrer']])
 		fireEvent.click(screen.getByRole('button', { name: 'List' }))
 		expect(within(screen.getByRole('table', { name: 'Known' })).getAllByRole('row')).toHaveLength(2)

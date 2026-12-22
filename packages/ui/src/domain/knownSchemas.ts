@@ -13,6 +13,8 @@ export interface KnownProduct {
 	/** its site, its source code and its logo (an SVG), of the products that have them */
 	website?: string
 	repository?: string
+	/** of its code in its newest version: SPDX, or its name */
+	license?: string
 	icon?: string
 	/** the one suggested for the names of its entities */
 	prefix?: string
@@ -40,7 +42,7 @@ export const productsOf = (schemas: KnownSchemaInfo[]): KnownProduct[] => {
 	for (const schema of schemas) {
 		const { title, text, dialects } = partsOf(schema)
 		const versions = [schema.version, ...(byName.get(schema.name)?.versions ?? [])]
-		byName.set(schema.name, { name: schema.name, title, category: schema.category, description: text, dialects, versions, website: linkOf(schema.website), repository: linkOf(schema.repository), icon: schema.icon, prefix: schema.prefix || undefined })
+		byName.set(schema.name, { name: schema.name, title, category: schema.category, description: text, dialects, versions, website: linkOf(schema.website), repository: linkOf(schema.repository), license: schema.license || undefined, icon: schema.icon, prefix: schema.prefix || undefined })
 	}
 	return [...byName.values()].sort((a, b) => a.title.localeCompare(b.title))
 }
@@ -54,7 +56,7 @@ export const searchProducts = (products: KnownProduct[], text: string): KnownPro
 	const words = plain(text).split(/\s+/).filter(Boolean)
 	if (!words.length) return products
 	return products.filter(p => {
-		const all = plain([p.name, p.title, p.category, categoryOf(p.category), p.description, ...p.dialects].join(' '))
+		const all = plain([p.name, p.title, p.category, categoryOf(p.category), p.description, p.license ?? '', ...p.dialects].join(' '))
 		return words.every(w => all.includes(w))
 	})
 }

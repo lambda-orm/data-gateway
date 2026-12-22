@@ -4,6 +4,7 @@ import { Locale } from './i18n'
 const ORDER: Locale[] = ['en', 'es', 'pt', 'fr', 'it', 'de', 'nl', 'ca', 'gl', 'eu']
 const TEXTS = {
 	usePrefix: ['Use {prefix}, the suggested one', 'Usar {prefix}, el sugerido', 'Usar {prefix}, o sugerido', 'Utiliser {prefix}, celui suggéré', 'Usa {prefix}, quello suggerito', '{prefix} verwenden (Vorschlag)', '{prefix} gebruiken (voorstel)', 'Fes servir {prefix}, el suggerit', 'Usar {prefix}, o suxerido', 'Erabili {prefix}, iradokitakoa'],
+	license: ['License', 'Licencia', 'Licença', 'Licence', 'Licenza', 'Lizenz', 'Licentie', 'Llicència', 'Licenza', 'Lizentzia'],
 	website: ['Website', 'Sitio web', 'Site', 'Site web', 'Sito web', 'Website', 'Website', 'Lloc web', 'Sitio web', 'Webgunea'],
 	repository: ['Repository', 'Repositorio', 'Repositório', 'Dépôt', 'Repository', 'Repository', 'Repository', 'Repositori', 'Repositorio', 'Biltegia'],
 	entityPrefix: ['Prefix of its entities', 'Prefijo de sus entidades', 'Prefixo das suas entidades', 'Préfixe de ses entités', 'Prefisso delle sue entità', 'Präfix seiner Entitäten', 'Prefix van de entiteiten', 'Prefix de les seves entitats', 'Prefixo das súas entidades', 'Bere entitateen aurrizkia'],

@@ -10,4 +10,4 @@ A new source is made step by step: of a known product (its version, entities and
 
 The action test of a schema also shows whether each query of its projects can be planned.
 
-The catalog of the known products shows the logo, the site and the source code of each one (from λORM 0.1.22), in new cards and in the list.
+The catalog of the known products shows the logo, the site, the source code and the license of each one (from λORM 0.1.22), in new cards and in the list.

@@ -938,11 +938,16 @@ textarea.lw-enum-description { min-height: 56px; width: 100%; box-sizing: border
 .lw-known-tags { display: flex; flex-wrap: wrap; gap: 4px; }
 .lw-known-tags > span { font-size: var(--lw-text-xs); padding: 1px 7px; border: 1px solid var(--lw-border); border-radius: var(--lw-pill); background: var(--lw-panel); color: var(--lw-muted); }
 .lw-known-foot { display: flex; align-items: center; justify-content: space-between; gap: var(--lw-space-2); min-height: 26px; padding-top: var(--lw-space-2); border-top: 1px solid var(--lw-border); font-size: var(--lw-text-sm); color: var(--lw-muted); }
+/* the version and the license; a long one is cut */
+.lw-known-facts { display: flex; min-width: 0; white-space: nowrap; }
+.lw-known-facts > span { overflow: hidden; text-overflow: ellipsis; }
+.lw-known-facts > span + span::before { content: '·'; margin: 0 6px; }
 .lw-known-links { position: relative; z-index: 1; display: inline-flex; gap: 4px; }
 .lw-known-links a { display: inline-flex; align-items: center; gap: 4px; padding: 4px; border-radius: var(--lw-radius-sm); color: var(--lw-muted); text-decoration: none; }
 .lw-known-links a:hover { color: var(--lw-accent); background: var(--lw-hover); }
 .lw-known-name { display: inline-flex; align-items: center; gap: var(--lw-space-2); }
 .lw-known-chosen { margin-bottom: var(--lw-space-4); }
+.lw-known-under { display: flex; flex-wrap: wrap; align-items: center; gap: var(--lw-space-3); color: var(--lw-muted); }
 .lw-known-chosen .lw-known-links { margin-left: -4px; gap: var(--lw-space-2); }
 .lw-product-icon { flex: none; display: inline-flex; align-items: center; justify-content: center; border: 1px solid var(--lw-border); border-radius: 22%; background: #fff; overflow: hidden; }
 .lw-product-icon img { width: 74%; height: 74%; object-fit: contain; }

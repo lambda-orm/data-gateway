@@ -58,7 +58,7 @@ export const KnownCatalog: React.FC<{ w: SourceWizardMessages, products: KnownPr
 							<p className="lw-known-text" title={p.description}>{p.description}</p>
 							<div className="lw-known-tags">{p.dialects.map(d => <span key={d}>{d}</span>)}</div>
 							<div className="lw-known-foot">
-								<span title={p.versions.join(', ')}>{versionsOf(p)}</span>
+								<span className="lw-known-facts"><span title={p.versions.join(', ')}>{versionsOf(p)}</span>{p.license && <span title={`${w.license}: ${p.license}`}>{p.license}</span>}</span>
 								<ProductLinks w={w} product={p} />
 							</div>
 						</li>
@@ -67,7 +67,7 @@ export const KnownCatalog: React.FC<{ w: SourceWizardMessages, products: KnownPr
 			)}
 			{view === 'list' && shown.length > 0 && (
 				<table className="lw-table lw-form-table" aria-label={w.known}>
-					<thead><tr><th>{w.product}</th><th>{w.category}</th><th>{w.description}</th><th>{w.databases}</th><th>{w.versions}</th><th /></tr></thead>
+					<thead><tr><th>{w.product}</th><th>{w.category}</th><th>{w.description}</th><th>{w.databases}</th><th>{w.versions}</th><th>{w.license}</th><th /></tr></thead>
 					<tbody>
 						{shown.map(p => (
 							<tr key={p.name} className="lw-known-row" aria-selected={p.name === chosen} onClick={() => onChoose(p)}>
@@ -76,6 +76,7 @@ export const KnownCatalog: React.FC<{ w: SourceWizardMessages, products: KnownPr
 								<td>{p.description}</td>
 								<td className="lw-type">{p.dialects.join(', ')}</td>
 								<td className="lw-type">{versionsOf(p)}</td>
+								<td className="lw-type">{p.license}</td>
 								<td><ProductLinks w={w} product={p} /></td>
 							</tr>
 						))}
