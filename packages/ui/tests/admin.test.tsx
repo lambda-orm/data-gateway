@@ -409,6 +409,35 @@ describe('new and removed schemas', () => {
 		expect((within(dialog).getByRole('button', { name: 'Create' }) as HTMLButtonElement).disabled).toBe(true)
 	})
 
+	test('the wizard of a source: applied in its tab, the tree shows the new source and its mapping at once', async () => {
+		const admin = new FakeAdmin()
+		admin.text = 'domain:\n  entities: []\ninfrastructure:\n  mappings: []\n  sources: []\n  stages: []\n'
+		const written = 'domain:\n  entities: [ { name: Rnas } ]\ninfrastructure:\n  mappings: [ { name: rfam-map } ]\n  sources: [ { name: rfam, dialect: PostgreSQL, mapping: rfam-map } ]\n  stages: []\n'
+		Object.assign(admin, {
+			wizardStructure: async () => ({ source: 'rfam', dialect: 'PostgreSQL', mapping: 'rfam-map', stage: 'default', readAt: '', entities: [{ name: 'Rnas', mapping: 'rna', properties: [{ name: 'id', mapping: 'id' }] }] }),
+			wizardPreview: async () => ({ text: written, version: (await admin.readSchema('northwind/v1')).version, stage: 'default', source: 'rfam', mapping: 'rfam-map', entities: [{ name: 'Rnas', new: true, properties: 1 }], warnings: [], diff: { added: 1, removed: 0, hunks: [] } })
+		})
+		show(admin)
+		for (const name of ['infrastructure', 'out']) unfold(await rowSoon(name))
+		fireEvent.click(within(await rowSoon('sources')).getByRole('button', { name: 'Entities from a database' }))
+		// in a tab, not in a dialog
+		expect(await screen.findByRole('tab', { name: /Entities from a database/ })).toBeTruthy()
+		expect(screen.queryByRole('dialog')).toBeNull()
+		fireEvent.change(await screen.findByLabelText('source name'), { target: { value: 'rfam' } })
+		fireEvent.change(screen.getByLabelText('host'), { target: { value: 'db' } })
+		const next = screen.getByRole('button', { name: 'Next' }) as HTMLButtonElement
+		await waitFor(() => expect(next.disabled).toBe(false))
+		fireEvent.click(next)
+		fireEvent.click(await screen.findByLabelText('rna'))
+		fireEvent.click(screen.getByRole('button', { name: 'Next' }))
+		fireEvent.click(await screen.findByRole('button', { name: 'Next' }))
+		fireEvent.click(await screen.findByRole('button', { name: 'Apply' }))
+		// the gateway doesn't say here that the schema was reloaded: its file is read again anyway, both unfolded
+		await rowSoon('rfam')
+		await rowSoon('rfam-map')
+		expect(screen.queryByRole('tab', { name: /Entities from a database/ })).toBeNull()
+	})
+
 	test('removed only once its route is typed again', async () => {
 		const admin = new FakeAdmin()
 		show(admin)

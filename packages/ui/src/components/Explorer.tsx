@@ -26,6 +26,8 @@ export interface ExplorerProps {
 	controller: WorkspaceController
 	/** Asked to read again (its Refresh): what it has read of a schema, or of all when schema is undefined */
 	refresh?: { n: number, schema?: string }
+	/** The lambdaORM.yaml of a schema was just written (the wizard): its mappings and sources are read again and unfolded */
+	written?: { n: number, schema: string }
 	/** Its Refresh of a schema (a button on its row) */
 	onRefreshSchema?: (schema: string) => void
 	api: QueryApiPort
@@ -227,7 +229,7 @@ export const AdministrationTree: React.FC<{ title: string, nodes: Administration
 /** the nodes of the tree in lowercase, as λORM names them (sources, stages…) */
 const lower = (label: string): string => label.toLocaleLowerCase()
 
-export const Explorer: React.FC<ExplorerProps> = ({ refresh, onRefreshSchema, schemas, controller, api, locale, theme, activeId, onOpen, onOpenEntity, onOpenDomain, onNewQuery, onNewDiagram, onNewPanel, loadDomain: domainOf, admin, schemaNodes, expanded: expandedProp, onExpandedChange }) => {
+export const Explorer: React.FC<ExplorerProps> = ({ refresh, written, onRefreshSchema, schemas, controller, api, locale, theme, activeId, onOpen, onOpenEntity, onOpenDomain, onNewQuery, onNewDiagram, onNewPanel, loadDomain: domainOf, admin, schemaNodes, expanded: expandedProp, onExpandedChange }) => {
 	const m = explorerMessagesOf(locale)
 	const a = adminMessagesOf(locale)
 	const chevronLabels = useMemo(() => ({ expand: a.gridExpand, collapse: a.gridCollapse }), [locale])
@@ -576,6 +578,14 @@ export const Explorer: React.FC<ExplorerProps> = ({ refresh, onRefreshSchema, sc
 		setDomains(d => ({ ...d, [schema]: m.loading }))
 		read(schema).then(domain => setDomains(d => ({ ...d, [schema]: domain })), e => setDomains(d => ({ ...d, [schema]: e?.message ?? String(e) })))
 	}
+
+	// written by the wizard: its file is read at once (it doesn't wait for the gateway to reload the schema), and what it
+	// added is in sight; the rest of the tree stays as it is
+	useEffect(() => {
+		if (!written?.n) return
+		loadDoc(written.schema)
+		setExpanded(e => new Set([...e, ...['s', 'i', 'out', 'mappings', 'sources'].map(part => `${part}:${written.schema}`)]))
+	}, [written?.n])
 
 	// Refresh: what it read of the schema (or of all) is read again (its domain, its YAML, its folders)
 	useEffect(() => {

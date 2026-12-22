@@ -256,6 +256,8 @@ interface Runtime {
 	domainOf: (schema: string) => Promise<DomainInfo>
 	loaderOf: (schema: string) => () => Promise<DomainInfo>
 	pokeSoon: () => void
+	/** the lambdaORM.yaml of a schema was written by the wizard: the tree shows its mappings and sources as they are now */
+	wrote: (schema: string) => void
 	/** Read again what was read of a schema (or of all): changed elsewhere, by another IDE or user */
 	refresh: (schema?: string) => void
 	/** How many times it was refreshed: the forms and views read again when it changes */
@@ -424,6 +426,8 @@ const ConnectionSection: React.FC<{
 		return () => { off?.() }
 	}, [spec.changes, spec.session, a])
 	const pokeSoon = useCallback(() => { for (const ms of [300, 1500, 4000]) setTimeout(() => setPoke(p => p + 1), ms) }, [])
+	const [written, setWritten] = useState<{ n: number, schema: string }>({ n: 0, schema: '' })
+	const wrote = useCallback((schema: string) => { setWritten(w => ({ n: w.n + 1, schema })); pokeSoon() }, [pokeSoon])
 	// Refresh: the schemas, the domains, what is saved and what the explorer read, again
 	const [refreshing, setRefreshing] = useState<{ n: number, schema?: string }>({ n: 0 })
 	const refresh = useCallback((schema?: string) => {
@@ -453,8 +457,8 @@ const ConnectionSection: React.FC<{
 	const revision = useMemo(() => revisionOf(listed), [listed])
 	const schemas = useMemo(() => listed.filter(s => s.status === 'ready'), [listed])
 
-	const runtime = useMemo<Runtime>(() => ({ id, api, adminApi, can, controller, state, listed, schemas, revision, domainOf, loaderOf, pokeSoon, refresh, refreshes: refreshing.n }),
-		[id, api, adminApi, can, controller, state, listed, schemas, revision, domainOf, loaderOf, pokeSoon, refresh, refreshing.n])
+	const runtime = useMemo<Runtime>(() => ({ id, api, adminApi, can, controller, state, listed, schemas, revision, domainOf, loaderOf, pokeSoon, wrote, refresh, refreshes: refreshing.n }),
+		[id, api, adminApi, can, controller, state, listed, schemas, revision, domainOf, loaderOf, pokeSoon, wrote, refresh, refreshing.n])
 	useEffect(() => { onRuntime(id, runtime) }, [id, runtime, onRuntime])
 	useEffect(() => () => onRuntime(id, undefined), [id, onRuntime])
 
@@ -507,7 +511,7 @@ const ConnectionSection: React.FC<{
 						</div>
 					)}
 					{spec.administration && spec.administration.nodes.length > 0 && <AdministrationTree title={spec.administration.title} nodes={spec.administration.nodes} theme={theme} locale={locale} />}
-					<Explorer schemas={listed} controller={controller} api={api} refresh={refreshing} onRefreshSchema={refresh} locale={locale} theme={theme} activeId={activeId}
+					<Explorer schemas={listed} controller={controller} api={api} refresh={refreshing} written={written} onRefreshSchema={refresh} locale={locale} theme={theme} activeId={activeId}
 						expanded={expanded} onExpandedChange={onExpandedChange}
 						loadDomain={domainOf} onOpen={item => open.saved(id, item)} onOpenDomain={schema => open.domain(id, schema)} onOpenEntity={(schema, entity) => open.entity(id, schema, entity)}
 						onNewQuery={(schema, parentId) => open.newQuery(id, schema, parentId)}
@@ -1163,7 +1167,7 @@ export const Workspace: React.FC<WorkspaceProps> = ({ store, workspaceKey, maxTa
 										onDone={() => {
 											setNotice(format(sourceWizardMessagesOf(workbench.locale).changed, { name: tab.schema || '/' }))
 											close(tab.id)
-											r.pokeSoon()
+											r.wrote(tab.schema ?? '')
 										}} />
 								)}
 								{r && tab.kind === 'wizard' && tab.wizardOf && (
