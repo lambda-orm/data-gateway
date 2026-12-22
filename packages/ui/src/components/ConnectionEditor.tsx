@@ -22,6 +22,8 @@ export interface ConnectionEditorProps {
 	saved: boolean
 	/** who uses it keeps a password out of the lambdaORM.yaml: nothing to warn about */
 	keepsSecrets?: boolean
+	/** its frame and its title, among other fields (by default); alone in a tab that says it already, without them */
+	framed?: boolean
 	locale?: string
 }
 
@@ -126,7 +128,7 @@ const Fields: React.FC<{ fields: ConnectionField[], form: ConnectionForm, editab
  * here. A password written in the form goes to the lambdaORM.yaml: the form says so, and keeps the
  * connection in a variable instead with one click.
  */
-export const ConnectionEditor: React.FC<ConnectionEditorProps> = ({ admin, schema, source, dialect, value, onChange, editable, canAdmin, saved, keepsSecrets = false, locale }) => {
+export const ConnectionEditor: React.FC<ConnectionEditorProps> = ({ admin, schema, source, dialect, value, onChange, editable, canAdmin, saved, keepsSecrets = false, framed = true, locale }) => {
 	const m = connectionMessagesOf(locale)
 	const fields = fieldsOf(dialect)
 	const [mode, setMode] = useState<ConnectionMode>(() => modeFor(dialect, value))
@@ -262,8 +264,8 @@ export const ConnectionEditor: React.FC<ConnectionEditorProps> = ({ admin, schem
 	const testDisabled = testing || !dialect || (!canCheck && !canTest)
 
 	return (
-		<fieldset className="lw-form-group lw-connection-editor" aria-label="connection">
-			<legend>connection</legend>
+		<fieldset className={`lw-form-group lw-connection-editor${framed ? '' : ' lw-unframed'}`} aria-label="connection">
+			{framed && <legend>connection</legend>}
 			{editable && (
 				<div className="lw-toolbar">
 					<span className="lw-segmented" role="group" aria-label="connection mode">

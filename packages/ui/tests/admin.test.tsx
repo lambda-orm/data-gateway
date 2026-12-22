@@ -610,6 +610,8 @@ describe('the commands of a workspace', () => {
 		// Connection has no dialect, and is not being edited: its own Edit
 		go('Connection')
 		expect(screen.queryByLabelText('dialect')).toBeNull()
+		// the tab says what it is: no frame with its title
+		expect(screen.getByRole('group', { name: 'connection' }).querySelector('legend')).toBeNull()
 		expect(inHeader('Save')).toBeNull()
 		fireEvent.click(inHeader('Edit')!)
 		expect((inHeader('Save') as HTMLButtonElement).disabled).toBe(true)

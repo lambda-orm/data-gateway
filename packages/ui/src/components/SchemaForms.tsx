@@ -655,7 +655,7 @@ export const SchemaForms: React.FC<SchemaFormsProps> = ({ admin, theme, schema, 
 					{describes && description}
 					{/* the connection like DBeaver's: a form by dialect, a variable or its JSON, and Test (docs/SOURCE.md §10) */}
 					{connects && (
-						<ConnectionEditor admin={admin} schema={schema} source={draft.name ?? selected?.name} dialect={draft.dialect} value={draft.connection}
+						<ConnectionEditor framed={!part} admin={admin} schema={schema} source={draft.name ?? selected?.name} dialect={draft.dialect} value={draft.connection}
 							onChange={connection => setDraft((d: Json) => ({ ...d, connection: connection === '' ? undefined : connection }))}
 							editable={editable} canAdmin={canAdmin} locale={locale}
 							saved={!isNew && !!read && read.dialect === draft.dialect && JSON.stringify(read.connection) === JSON.stringify(draft.connection)} />
