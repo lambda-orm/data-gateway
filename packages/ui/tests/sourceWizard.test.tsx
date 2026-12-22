@@ -170,7 +170,7 @@ describe('a known product', () => {
 			knownSchemas: vi.fn(async () => [
 				{ name: 'keycloak', version: '26.0.0', category: 'identity', description: 'Keycloak 26.0.0 — Identidad y acceso único (PostgreSQL, MySQL)' },
 				{ name: 'rna_db', version: '1.0', category: 'science_bio', description: 'RNA DB 1.0 — Secuencias (PostgreSQL)' },
-				{ name: 'rna_db', version: '2.0', category: 'science_bio', description: 'RNA DB 2.0 — Secuencias génicas (PostgreSQL, SQLite)', website: 'https://rna.example', repository: 'javascript:alert(1)', icon: '<svg xmlns="http://www.w3.org/2000/svg"/>' }
+				{ name: 'rna_db', version: '2.0', category: 'science_bio', description: 'RNA DB 2.0 — Secuencias génicas (PostgreSQL, SQLite)', website: 'https://rna.example', repository: 'javascript:alert(1)', icon: '<svg xmlns="http://www.w3.org/2000/svg"/>', prefix: 'Rna' }
 			]),
 			knownSchema: vi.fn(async (name: string, version?: string) => ({ name, version: version ?? '2.0', category: 'science_bio', description: '', dialects: [{ dialect: 'PostgreSQL', entities: 2 }, { dialect: 'SQLjs', entities: 2 }] })),
 			knownProject: vi.fn(async (_request: any) => PROJECT),
@@ -205,7 +205,13 @@ describe('a known product', () => {
 		expect([...(screen.getByLabelText('dialect') as HTMLSelectElement).options].map(o => o.textContent)).toEqual(['PostgreSQL · 2 entities', 'SQLite · 2 entities'])
 		expect((screen.getByLabelText('source name') as HTMLInputElement).value).toBe('rna_db')
 		fireEvent.change(screen.getByLabelText('dialect'), { target: { value: 'SQLjs' } })
-		expect((screen.getByLabelText('Prefix of its entities') as HTMLInputElement).value).toBe('')
+		const prefix = screen.getByLabelText('Prefix of its entities') as HTMLInputElement
+		// empty until one wants it: the suggested one, by a click
+		expect(prefix.value).toBe('')
+		fireEvent.click(screen.getByRole('button', { name: 'Use Rna, the suggested one' }))
+		expect(prefix.value).toBe('Rna')
+		expect(screen.queryByRole('button', { name: /the suggested one/ })).toBeNull()
+		fireEvent.change(prefix, { target: { value: '' } })
 		next()
 		// its entities and its properties, in one step
 		fireEvent.click(await screen.findByRole('button', { name: 'Columns: rna' }))

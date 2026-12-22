@@ -948,6 +948,8 @@ textarea.lw-enum-description { min-height: 56px; width: 100%; box-sizing: border
 .lw-product-icon img { width: 74%; height: 74%; object-fit: contain; }
 .lw-product-generic { border-color: transparent; background: color-mix(in srgb, currentColor 13%, var(--lw-bg)); }
 .lw-known-row { cursor: pointer; }
+/* under its field, after its label (.lw-form-field) */
+.lw-prefix-suggested { margin: 4px 0 4px 128px; }
 .lw-known-queries ul { list-style: none; margin: 0; padding: 0; }
 .lw-known-queries li { padding: 3px 0; }
 .lw-known-queries li label { display: flex; align-items: baseline; gap: 8px; }

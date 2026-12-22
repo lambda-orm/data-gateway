@@ -14,6 +14,8 @@ export interface KnownProduct {
 	website?: string
 	repository?: string
 	icon?: string
+	/** the one suggested for the names of its entities */
+	prefix?: string
 }
 
 /** `Keycloak 26.4.6 — Identidad y acceso (PostgreSQL, MySQL)`: its title, what it is, its databases */
@@ -38,7 +40,7 @@ export const productsOf = (schemas: KnownSchemaInfo[]): KnownProduct[] => {
 	for (const schema of schemas) {
 		const { title, text, dialects } = partsOf(schema)
 		const versions = [schema.version, ...(byName.get(schema.name)?.versions ?? [])]
-		byName.set(schema.name, { name: schema.name, title, category: schema.category, description: text, dialects, versions, website: linkOf(schema.website), repository: linkOf(schema.repository), icon: schema.icon })
+		byName.set(schema.name, { name: schema.name, title, category: schema.category, description: text, dialects, versions, website: linkOf(schema.website), repository: linkOf(schema.repository), icon: schema.icon, prefix: schema.prefix || undefined })
 	}
 	return [...byName.values()].sort((a, b) => a.title.localeCompare(b.title))
 }

@@ -170,6 +170,8 @@ export const SourceWizard: React.FC<SourceWizardProps> = ({ admin, schema, sourc
 	const toVersion = (chosen: KnownProduct, wanted: string) => attempt(async () => {
 		const found = await admin.knownSchema!(chosen.name, wanted)
 		setDatabases(found.dialects)
+		// the one suggested for another product
+		if (product && product.name !== chosen.name && entityPrefix === product.prefix) setEntityPrefix('')
 		setProduct(chosen)
 		setVersion(wanted)
 		setSource(s => ({
@@ -261,9 +263,13 @@ export const SourceWizard: React.FC<SourceWizardProps> = ({ admin, schema, sourc
 		</label>
 	)
 	const prefixInput = <input aria-label={w.entityPrefix} size={12} value={entityPrefix} onChange={e => setEntityPrefix(e.target.value.replace(/[^A-Za-z0-9_]/g, '').replace(/^[0-9]+/, ''))} />
+	// of a known product, the one it suggests: by a click, as it is empty until one wants it
+	const suggested = isKnown ? product?.prefix : undefined
+	const suggestion = suggested && suggested !== entityPrefix && <button type="button" onClick={() => setEntityPrefix(suggested)}>{format(w.usePrefix, { prefix: suggested })}</button>
 	const prefixField = (
 		<>
 			<label className="lw-form-field"><span>{w.entityPrefix}</span>{prefixInput}</label>
+			{suggestion && <div className="lw-prefix-suggested">{suggestion}</div>}
 			<p className="lw-hint">{w.entityPrefixNote}</p>
 		</>
 	)
@@ -322,7 +328,7 @@ export const SourceWizard: React.FC<SourceWizardProps> = ({ admin, schema, sourc
 					</div>
 				)}
 
-				{(step === 'take' || step === 'entities') && saved === NEW && <div className="lw-toolbar"><label className="lw-type" title={w.entityPrefixNote}>{w.entityPrefix} {prefixInput}</label></div>}
+				{(step === 'take' || step === 'entities') && saved === NEW && <div className="lw-toolbar"><label className="lw-type" title={w.entityPrefixNote}>{w.entityPrefix} {prefixInput}</label>{suggestion}</div>}
 				{(step === 'take' || step === 'entities') && collisionNotice}
 				{step === 'take' && structure && <Entities w={w} m={m} structure={structure} tables={tables} choice={choice} known={known} prefix={saved === NEW ? entityPrefix : ''} onChange={setChoice} whole />}
 				{step === 'project' && project && <KnownProject w={w} project={project} chosen={queries} onChange={setQueries} />}

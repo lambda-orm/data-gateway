@@ -553,7 +553,8 @@ desde sus sources. El tab no se guarda con el workspace: cerrarlo descarta lo el
 - **Relaciones:** una FK a una tabla que no se eligió ni está en el schema se deja afuera; el wizard ofrece agregarla.
 - **La regla del stage:** un source solo en su stage recibe todo; con otros, `entity.in([...])` con sus entidades,
   antes del que recibe el resto. Si su condición tiene otra forma, se avisa.
-- **Prefijo:** un source nuevo puede tener uno para todas sus entidades (vacío por defecto): va en sus nombres, en las
+- **Prefijo:** un source nuevo puede tener uno para todas sus entidades (vacío por defecto; un producto conocido sugiere
+  el suyo, `prefix`, con un botón): va en sus nombres, en las
   relaciones entre ellas y en las consultas del proyecto; las tablas no cambian. Al schema llega ya escrito en cada
   nombre: no queda guardado como un dato del source.
 - **Nombres repetidos:** una tabla nueva que se llamaría como una entidad de otro source es un error: el wizard lo avisa

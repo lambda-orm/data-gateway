@@ -410,6 +410,8 @@ export interface KnownSchemaInfo {
 	website?: string
 	repository?: string
 	icon?: string
+	/** the one suggested for the names of its entities, next to those of other sources */
+	prefix?: string
 }
 
 /** An element of the project of a known schema: a folder with its content, or a query and whether it can be planned */
