@@ -7,6 +7,7 @@ import { fromYaml } from '../domain/results'
 import { sourceWizardMessagesOf } from '../domain/sourceWizardI18n'
 import { sourceMessagesOf } from '../domain/sourceI18n'
 import { comparisonOf, entitiesByStatus, PullChoice, pullColumnsOf, pullRequestOf, PullStatus, pushByEntity, ruleWith, SourceComparison, sourceDiagramOf, stagesOfSource } from '../domain/sourceView'
+import { FormPlaceContext } from './FormPlace'
 import { ActionItem, ActionList } from './ActionList'
 import { CommandPreviewBox } from './CommandsPanel'
 import { DomainDiagram } from './DomainDiagram'
@@ -15,7 +16,7 @@ import { Icons, Modal } from './dialogs'
 
 /** How the view of a source was left (kept with its tab): its tab, the stage of its diagram, physical or logical */
 export interface SourceViewState {
-	tab?: 'information' | 'diagram' | 'actions'
+	tab?: 'information' | 'connection' | 'diagram' | 'actions'
 	stage?: string
 	logical?: boolean
 }
@@ -29,7 +30,7 @@ export interface SourceViewProps {
 	locale?: string
 	/** it changes when the schema is reloaded: what was read is read again, a comparison is stale */
 	revision?: string | number
-	/** its form (the one of SchemaForms): the tab Information, with Help, Rename, Remove and Edit */
+	/** its form (the one of SchemaForms): the tabs Information and Connection, its buttons (Help, Rename, Remove, Edit) next to the tabs */
 	form: React.ReactNode
 	/** asked to edit or to remove it (its form does it): the tab Information comes to the front */
 	editRequest?: number
@@ -68,7 +69,10 @@ export const SourceView: React.FC<SourceViewProps> = ({ admin, api, schema, sour
 	// an API (Http, Grpc): no tables; push, drop and truncate do nothing on it, read and fetch have nothing to read
 	const isApi = dialect === 'Http' || dialect === 'Grpc'
 	const tab = isApi && view?.tab === 'actions' ? 'information' : view?.tab ?? 'information'
-	useEffect(() => { if (editRequest !== undefined && tab !== 'information') setView({ tab: 'information' }) }, [editRequest])
+	const [bar, setBar] = useState<HTMLElement | null>(null)
+	const inForm = tab === 'information' || tab === 'connection'
+	const showForm = () => { if (!inForm) setView({ tab: 'information' }) }
+	useEffect(() => { if (editRequest !== undefined) showForm() }, [editRequest])
 
 	const [summary, setSummary] = useState<CommandsSummary>()
 	const [routings, setRoutings] = useState<StageRouting[]>()
@@ -242,7 +246,7 @@ export const SourceView: React.FC<SourceViewProps> = ({ admin, api, schema, sour
 	const item = (key: 'fetch' | 'push' | 'pull' | 'drop' | 'introspect' | 'incorporate', icon: React.ReactNode, onRun: () => void): ActionItem =>
 		({ key, name: key === 'fetch' ? m.compare : key, icon, onRun, asks: key !== 'fetch', text: a[`src_${key}`], allowed: !summary || !!summary.can[key], disabled: !can(key) })
 	const actions: ActionItem[] = [
-		...(onWizard ? [{ key: 'wizard', name: sourceWizardMessagesOf(locale).title, icon: <Icons.wizard size={18} />, text: a.src_wizard, allowed: true, asks: true, onRun: onWizard }] : []),
+		...(onWizard ? [{ key: 'wizard', name: sourceWizardMessagesOf(locale).title, icon: <Icons.wizard size={18} />, text: a.src_wizard, allowed: true, onRun: onWizard }] : []),
 		item('fetch', <Icons.compare size={18} />, () => { setAction(undefined); setJob(undefined); compare() }),
 		item('push', <Icons.push size={18} />, () => askPush()),
 		item('pull', <Icons.pull size={18} />, openPull),
@@ -408,16 +412,21 @@ export const SourceView: React.FC<SourceViewProps> = ({ admin, api, schema, sour
 				<h2 className="lw-title">{source}</h2>
 				<code>/{schema}</code>
 				<div className="lw-toolbar" role="tablist" aria-label={source}>
-					{(['information', 'diagram', ...(isApi ? [] : ['actions' as const])] as const).map(key => (
-						<button key={key} type="button" role="tab" aria-selected={tab === key} className={tab === key ? 'lw-active' : ''} onClick={() => setView({ tab: key })}>{key === 'information' ? <Icons.info size={14} /> : key === 'diagram' ? <Icons.diagram size={14} /> : <Icons.run size={14} />}{key === 'actions' ? a.actions : m[key]}</button>
+					{(['information', 'connection', 'diagram', ...(isApi ? [] : ['actions' as const])] as const).map(key => (
+						<button key={key} type="button" role="tab" aria-selected={tab === key} className={tab === key ? 'lw-active' : ''} onClick={() => setView({ tab: key })}>{key === 'information' ? <Icons.info size={14} /> : key === 'connection' ? <Icons.sources size={14} /> : key === 'diagram' ? <Icons.diagram size={14} /> : <Icons.run size={14} />}{key === 'actions' ? a.actions : key === 'connection' ? 'Connection' : m[key]}</button>
 					))}
 				</div>
+				<span className="lw-form-bar" ref={setBar} />
 			</div>
 			{error && <div className="lw-notice" role="alert">{error}</div>}
 
+			{/* kept while another tab is seen: what is half written stays */}
+			<div className="lw-view" hidden={!inForm}>
+				<FormPlaceContext.Provider value={{ bar, show: showForm, part: tab === 'connection' ? 'connection' : 'information' }}>{form}</FormPlaceContext.Provider>
+			</div>
+
 			{tab === 'information' && (
 				<div className="lw-view">
-					{form}
 					<h4>{m.whereTitle}</h4>
 					{routings && where.length === 0 && <p className="lw-muted">{m.inNoStage}</p>}
 					{where.length > 0 && (

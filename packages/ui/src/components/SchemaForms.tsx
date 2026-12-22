@@ -1,5 +1,6 @@
 import { changedByText } from '../domain/changedBy'
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import React, { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { AdminApiPort, QueryApiPort, SchemaVariable } from '../application/ports'
 import { RoleEditor } from './RoleEditor'
 import { ViewEditor } from './ViewEditor'
@@ -14,6 +15,7 @@ import { ExpressionView } from './ExpressionView'
 import { basesOf, EXPRESSION_HELP, PROPERTY_EXPRESSIONS, propertiesIn } from '../domain/diagram'
 import { Icons } from './dialogs'
 import { CodeEditor } from './CodeEditor'
+import { FormPlaceContext } from './FormPlace'
 import { ConnectionEditor } from './ConnectionEditor'
 import { inheritanceOf, inheritedByBase } from '../domain/inheritance'
 
@@ -229,6 +231,7 @@ type About = Record<typeof ABOUT[number], string>
  * form shows what it has now. The gateway writes it keeping the comments and the rest of the file.
  */
 export const SchemaForms: React.FC<SchemaFormsProps> = ({ admin, theme, schema, writable, revision, locale, canAdmin = false, focus, onChanged, editRequest, onDone, removeRequest, onRemoveSchema, onOpenElement, api }) => {
+	const place = useContext(FormPlaceContext)
 	const [showVariables, setShowVariables] = useState(focus?.section === 'variables')
 	const [showApplication] = useState(focus?.section === 'application')
 	// a focused element is read first: Edit to change it; the forms of the whole schema edit at once
@@ -624,10 +627,22 @@ export const SchemaForms: React.FC<SchemaFormsProps> = ({ admin, theme, schema, 
 			)
 		case 'enums':
 			return enumForm(isNew)
-		case 'sources':
+		case 'sources': {
+			const description = (
+				<label className="lw-form-field lw-form-wide">
+					<span>{m.schemaDescription}</span>
+					{editable
+						? <textarea aria-label={m.schemaDescription} rows={3} value={draft.description ?? ''} onChange={x => setDraft({ ...draft, description: x.target.value || undefined })} />
+						: <span className="lw-form-text">{draft.description || '—'}</span>}
+				</label>
+			)
+			const fact = (key: string, value: unknown) => <div className="lw-form-field"><span>{key}</span><span>{typeof value === 'string' && value ? value : '—'}</span></div>
+			// in its view: what it is, or how it connects; both are one draft, saved together
+			if (place?.part === 'information') return <>{description}{fact('dialect', draft.dialect)}{fact('mapping', draft.mapping)}</>
 			return (
 				<>
 					{isNew && text('name')}
+					{!place && description}
 					{select('dialect', DIALECTS)}
 					{select('mapping', names.mappings)}
 					{/* the connection like DBeaver's: a form by dialect, a variable or its JSON, and Test (docs/SOURCE.md §10) */}
@@ -637,6 +652,7 @@ export const SchemaForms: React.FC<SchemaFormsProps> = ({ admin, theme, schema, 
 						saved={!isNew && !!read && read.dialect === draft.dialect && JSON.stringify(read.connection) === JSON.stringify(draft.connection)} />
 				</>
 			)
+		}
 		case 'mappings':
 			// a mapping extends one mapping or several (λORM ≥ 5): the entities of each, in order
 			// its tables, each with its columns in their order: a list, a diagram, the YAML
@@ -707,6 +723,12 @@ export const SchemaForms: React.FC<SchemaFormsProps> = ({ admin, theme, schema, 
 
 	const changed = draft !== undefined && JSON.stringify(clean(draft)) !== JSON.stringify(clean(read ?? {}))
 
+	// its buttons: in the header of the view it is in, at the level of its tabs; alone, in a bar of its own
+	const bar = (title: string, buttons: React.ReactNode) => place
+		? place.bar && createPortal(buttons, place.bar)
+		: <div className="lw-toolbar"><strong>{title}</strong><span className="lw-spacer" />{buttons}</div>
+	const edit = () => { place?.show(); setEditing(true) }
+
 	return (
 		<section className={focus ? 'lw-schema-forms lw-focused' : 'lw-schema-forms'} aria-label={`${m.forms} — ${schema || '/'}`}>
 			{!focus && <nav className="lw-forms-tree" aria-label={m.forms}>
@@ -735,19 +757,19 @@ export const SchemaForms: React.FC<SchemaFormsProps> = ({ admin, theme, schema, 
 				{showVariables && <Variables admin={admin} schema={schema} canAdmin={canAdmin} locale={locale} revision={revision} />}
 				{showAbout && about && (
 					<>
-						<div className="lw-toolbar">
-							<strong>{m.about}</strong>
-							<span className="lw-spacer" />
+						{bar(m.about, (
+							<>
 							<Help section="about" locale={locale} label={m.help} />
 							{onRemoveSchema && !editing && <button type="button" className="lw-danger" onClick={onRemoveSchema}>{m.remove}</button>}
-							{writable && !editing && <button type="button" className="lw-primary" onClick={() => setEditing(true)}>{m.edit}</button>}
+							{writable && !editing && <button type="button" className="lw-primary" onClick={edit}>{m.edit}</button>}
 							{writable && editing && (
 								<>
 									<button type="button" onClick={() => { setEditing(false); setAbout(aboutRead); setError(undefined) }}>{m.cancel}</button>
 									<button type="button" className="lw-primary" disabled={busy} onClick={saveAbout}>{m.save}</button>
 								</>
 							)}
-						</div>
+							</>
+						))}
 						<div className="lw-form">
 							<label>{m.schemaName}<input aria-label={m.schemaName} value={about.name} readOnly={!editable} onChange={e => setAbout({ ...about, name: e.target.value })} /></label>
 							<label>{m.schemaDescription}<textarea aria-label={m.schemaDescription} rows={4} value={about.description} readOnly={!editable} onChange={e => setAbout({ ...about, description: e.target.value })} /></label>
@@ -775,10 +797,8 @@ export const SchemaForms: React.FC<SchemaFormsProps> = ({ admin, theme, schema, 
 						{appText === '' && !editing && <p className="lw-type">{m.empty}</p>}
 					</>
 				)}
-				{selected && (
-					<div className="lw-toolbar">
-						<strong>{m[selected.section]}{selected.view ? ` / ${selected.view}` : ''}{selected.name ? ` / ${selected.name}` : ''}</strong>
-						<span className="lw-spacer" />
+				{selected && bar(`${m[selected.section]}${selected.view ? ` / ${selected.view}` : ''}${selected.name ? ` / ${selected.name}` : ''}`, (
+					<>
 						<Help section={selected.section} locale={locale} label={m.help} />
 						{writable && selected.name && renaming === undefined && <button type="button" disabled={busy} onClick={() => setRenaming(selected.name)}>{m.rename}</button>}
 						{renaming !== undefined && (
@@ -788,14 +808,14 @@ export const SchemaForms: React.FC<SchemaFormsProps> = ({ admin, theme, schema, 
 								<button type="button" onClick={() => setRenaming(undefined)}>{m.cancel}</button>
 							</>
 						)}
-						{writable && selected.name && <button type="button" className="lw-danger" disabled={busy} onClick={askRemove}>{m.remove}</button>}
-						{writable && !editing && <button type="button" className="lw-primary" onClick={() => setEditing(true)}>{m.edit}</button>}
+						{writable && selected.name && <button type="button" className="lw-danger" disabled={busy} onClick={() => { place?.show(); askRemove() }}>{m.remove}</button>}
+						{writable && !editing && <button type="button" className="lw-primary" onClick={edit}>{m.edit}</button>}
 						{writable && editing && focus && selected.name && (
 							<button type="button" onClick={() => { setEditing(false); setDraft(read ? JSON.parse(JSON.stringify(read)) : undefined); setError(undefined); if (editRequest !== undefined) onDone?.() }}>{m.cancel}</button>
 						)}
 						{writable && editing && <button type="button" className="lw-primary" disabled={busy || !changed || (selected.name === undefined && !draft?.name)} onClick={save}>{m.save}</button>}
-					</div>
-				)}
+					</>
+				))}
 				{error && <div className="lw-notice" role="alert">{error}</div>}
 				{notice && <div className="lw-notice lw-toast" role="status">{notice}</div>}
 				{removing && selected?.name && (

@@ -249,6 +249,14 @@ Cada diferencia se resuelve en una de dos direcciones:
   marcadas y piden `destructive`. Ejecutar solo algunas entidades necesita `QueryOptions.entities` en core (§8.2, P8).
 - **Después de resolver**, el diagrama vuelve a comparar solo (las marcas ya estaban) y las resueltas desaparecen.
 
+### Las tabs de un source
+
+**Información** (su `description`, que se escribe con Edit, el dialect, el mapping y los stages donde está),
+**Connection** (dialect, mapping y la conexión, §10), **Diagrama** y **Acciones**. Información y Connection son un solo
+borrador: Save guarda las dos. Help, Rename, Remove y Edit están a la altura de las tabs, también en un stage y en un
+esquema. `description` es una clave del archivo que λORM no conoce: la gateway la conserva cuando pull, introspect o
+incorporate reescriben el `lambdaORM.yaml` (`keep_descriptions` en `commands.rs`).
+
 ### La tab Acciones y la barra del diagrama
 
 Desde 2026-12-22 las acciones tienen su propia tab, **Acciones** (§7.1). La barra del diagrama queda con lo que se ve en
@@ -369,8 +377,8 @@ stage elegido **T**.
 
 ### 7.1 Cada comando en su nivel
 
-La vista de un source, la de un stage y la de un esquema tienen una tab **Acciones** (`ActionList`): cada acción con una
-explicación de una línea y su botón, y debajo de ella lo que pide (vista previa, archivo) o contesta. La que el rol no
+La vista de un source, la de un stage y la de un esquema tienen una tab **Acciones** (`ActionList`): el botón de
+cada acción (su ícono y su nombre) con una explicación de una línea, y debajo de ella lo que pide (vista previa, archivo) o contesta. La que el rol no
 permite se ve, apagada y con el motivo.
 
 | Nivel | Acciones |

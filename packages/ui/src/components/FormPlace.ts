@@ -1,0 +1,14 @@
+import { createContext } from 'react'
+
+/** Where the form of an element is, inside a view with tabs (a source, a stage, a schema) */
+export interface FormPlace {
+	/** the header of the view: Help, Rename, Remove and Edit go there, at the level of its tabs (null: not there yet) */
+	bar: HTMLElement | null
+	/** brings the tab of the form to the front: edited, renamed or removed from another one */
+	show: () => void
+	/** a source: what of its form is shown, its information (its description) or its connection */
+	part?: 'information' | 'connection'
+}
+
+/** None: the form has a bar of its own */
+export const FormPlaceContext = createContext<FormPlace | undefined>(undefined)

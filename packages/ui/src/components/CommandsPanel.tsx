@@ -6,6 +6,7 @@ import { PreviewSentence, sentenceText } from '../domain/sourceView'
 import { toYaml } from '../domain/results'
 import { Icons, Modal } from './dialogs'
 import { BuildDialog } from './BuildDialog'
+import { FormPlaceContext } from './FormPlace'
 import { ActionItem, ActionList } from './ActionList'
 
 export interface CommandsPanelProps {
@@ -71,6 +72,7 @@ export const CommandsPanel: React.FC<CommandsPanelProps> = ({ admin, schema, can
 	const [built, setBuilt] = useState<{ path: string, written?: string }[]>()
 	const m = adminMessagesOf(locale)
 	const [tab, setTab] = useState<'information' | 'actions'>(children ? 'information' : 'actions')
+	const [bar, setBar] = useState<HTMLElement | null>(null)
 	useEffect(() => { if (editRequest !== undefined) setTab('information') }, [editRequest])
 	const [summary, setSummary] = useState<CommandsSummary>()
 	const [chosenStage, setStage] = useState('')
@@ -287,10 +289,11 @@ export const CommandsPanel: React.FC<CommandsPanelProps> = ({ admin, schema, can
 						</select>
 					</label>
 				)}
+				<span className="lw-form-bar" ref={setBar} />
 			</div>
 			{error && <div className="lw-notice" role="alert">{error}</div>}
 			{/* kept while the actions are seen: a form half written stays */}
-			{children && <div hidden={tab !== 'information'}>{children}</div>}
+			{children && <div hidden={tab !== 'information'}><FormPlaceContext.Provider value={{ bar, show: () => setTab('information') }}>{children}</FormPlaceContext.Provider></div>}
 			{form === 'build' && <BuildDialog admin={admin} schema={schema} locale={locale} onClose={() => setForm(undefined)} onBuilt={setBuilt} />}
 			{form === 'import' && (
 				<Modal title="import…" onClose={() => setForm(undefined)}>
