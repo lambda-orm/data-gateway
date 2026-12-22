@@ -1135,6 +1135,8 @@ export const Workspace: React.FC<WorkspaceProps> = ({ store, workspaceKey, maxTa
 									)
 									// a source: its view, with its form in the tab Information and its diagram (docs/SOURCE.md §4)
 									const sourceName = tab.focus.section === 'sources' ? (tab.focus as { name?: string }).name : undefined
+									// a stage: what works on its data and its databases, over its form
+									const stageName = tab.focus.section === 'stages' ? (tab.focus as { name?: string }).name : undefined
 									return sourceName
 										? (
 											<SourceView admin={adminApi} api={r.api} schema={tab.schema ?? ''} source={sourceName} theme={theme} locale={workbench.locale} revision={sinceOf(conn, tab.schema)}
@@ -1143,7 +1145,14 @@ export const Workspace: React.FC<WorkspaceProps> = ({ store, workspaceKey, maxTa
 												view={tab.sourceView} onViewChange={sourceView => setTabs(all => all.map(t => t.id === tab.id ? { ...t, sourceView } : t))}
 												onOpenEntity={entity => openEntity(conn, tab.schema ?? '', entity)} />
 											)
-										: elementForm
+										: stageName
+											? (
+												<CommandsPanel key={stageName} admin={adminApi} schema={tab.schema ?? ''} stageName={stageName} canSave={!!can?.workbenchWrite} locale={workbench.locale}
+													title={`Stage ${stageName}`}>
+													{elementForm}
+												</CommandsPanel>
+												)
+											: elementForm
 								})()}
 								{r && tab.kind === 'schema' && adminApi && (
 									<CommandsPanel admin={adminApi} schema={tab.schema ?? ''} canSave={!!can?.workbenchWrite} canBuild={!!can?.sourceCodeWrite} locale={workbench.locale} scopeRevision={scopeTick}

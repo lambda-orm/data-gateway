@@ -249,9 +249,13 @@ Cada diferencia se resuelve en una de dos direcciones:
   marcadas y piden `destructive`. Ejecutar solo algunas entidades necesita `QueryOptions.entities` en core (§8.2, P8).
 - **Después de resolver**, el diagrama vuelve a comparar solo (las marcas ya estaban) y las resueltas desaparecen.
 
-### Barra del diagrama
+### Barra del source
 
-`[stage ▾] [Físico|Lógico] [detalle ▾] … | Comparar  ⊖1 ⊕3 △4 | Push  Pull  Drop  Incorporate`
+Sobre las dos tabs (desde 2026-12-22; antes solo en Diagrama, y sin Introspect):
+
+`[stage ▾]  Comparar  ⊖1 ⊕3 △4 | Push  Pull  Drop | Introspect  Incorporate`
+
+La barra del diagrama queda con lo que es del dibujo: `[Físico|Lógico]`.
 
 Comparar es el Fetch. Push y Pull se pueden usar sin comparar antes, y su vista previa lee la base igual.
 
@@ -365,6 +369,18 @@ stage elegido **T**.
 | **Pull** | resuelve hacia el esquema (§5.2): el stepper de §6 con las diferencias tildadas | el paso 3 del stepper (el diff del YAML) | `config.write` | `stage.pull({ sources, entities, dryRun })` de core (S1, S7) **[P9, P19]** |
 | **Drop** | elimina de la base de S los objetos de sus entidades | las sentencias, y escribir el nombre del source | `ddl` | ejecutar solo S. Sale del estado guardado, no de la base **[P8]** |
 | **Incorporate** | λORM: un JSON → entidades nuevas → push → import **[P10]** | el diff del YAML (+ las sentencias) | `ddl` + `config.write` + `stage.import` | que las entidades nuevas vayan a S (regla, §6.1) |
+
+### 7.1 Cada comando en su nivel
+
+| Nivel | Dónde se ve | Comandos |
+| --- | --- | --- |
+| **Source** | sobre las tabs de su vista | Comparar (fetch), push, pull, drop, introspect, incorporate, y el wizard (§11) |
+| **Stage** | sobre su formulario (`CommandsPanel` con `stageName`) | fetch, export, import, push, pull, drop, migrations (y migrate), seed: sobre todos sus sources |
+| **Esquema** | su pestaña | test, build, version; el rol y el stage de la sesión |
+
+export, import, migrations y seed no bajan al source: la gateway no los acota (`SCOPED` en `commands.rs`), porque el
+historial y los datos son del stage. Si la regla del stage no lleva la entidad nueva al source, introspect e
+incorporate fallan y lo dicen: hay que cambiar antes su condición.
 
 ## 8. Lo que falta en la gateway y en λORM
 

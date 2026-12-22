@@ -73,7 +73,7 @@ const adminOf = () => {
 	const asked: { op: string, command?: CommandName, body?: any }[] = []
 	let jobs = 0
 	const admin = {
-		commands: async () => ({ stages: ['default'], can: { fetch: true, push: true, pull: true, drop: true, incorporate: true } }),
+		commands: async () => ({ stages: ['default'], can: { fetch: true, push: true, pull: true, drop: true, introspect: true, incorporate: true } }),
 		stageRouting: async () => ROUTING,
 		readSchema: async () => ({ text: SCHEMA_YAML, version: 'v1' }),
 		patchSchema: vi.fn(async () => ({ version: 'v2', references: [], added: 1, removed: 1 })),
@@ -155,6 +155,26 @@ describe('SourceView', () => {
 		const shown = `p${asked.map(a => a.op).lastIndexOf('preview') + 1}`
 		fireEvent.click(screen.getByRole('button', { name: 'Run push' }))
 		await waitFor(() => expect(asked.at(-1)).toMatchObject({ op: 'run', command: 'push', body: { previewId: shown } }))
+	})
+
+	test.each(['introspect', 'incorporate'] as const)('%s: from the tab Information too, waits for the data and its entity, and runs on the source', async command => {
+		const { admin, asked } = adminOf()
+		render(<Harness admin={admin} />)
+		const button = await screen.findByRole('button', { name: `${command}…` }) as HTMLButtonElement
+		await waitFor(() => expect(button.disabled).toBe(false))
+		fireEvent.click(button)
+		const dialog = await screen.findByRole('dialog')
+		const preview = within(dialog).getByRole('button', { name: 'Preview' }) as HTMLButtonElement
+		fireEvent.change(within(dialog).getByRole('textbox', { name: 'Its entity' }), { target: { value: 'Brands' } })
+		expect(preview.disabled).toBe(true)
+		const file = new File(['[{"id":1}]'], 'brands.json', { type: 'application/json' })
+		Object.defineProperty(file, 'text', { value: async () => '[{"id":1}]' })
+		fireEvent.change(within(dialog).getByLabelText('Data (JSON)'), { target: { files: [file] } })
+		await waitFor(() => expect(preview.disabled).toBe(false))
+		fireEvent.click(preview)
+		fireEvent.click(await screen.findByRole('button', { name: `Run ${command}` }))
+		await waitFor(() => expect(asked.at(-1)).toMatchObject({ op: 'run', command }))
+		expect(asked.find(a => a.op === 'preview')).toMatchObject({ command, body: { stage: 'default', source: 'main', name: 'Brands', data: [{ id: 1 }] } })
 	})
 
 	test('drop asks to type the source', async () => {

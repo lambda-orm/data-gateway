@@ -8,6 +8,12 @@ import { BuildDialog } from './BuildDialog'
 export interface CommandsPanelProps {
 	admin: AdminApiPort
 	schema: string
+	/**
+	 * the stage they run on: the panel of a stage, with what works on its data and its databases (fetch, export, import,
+	 * push, pull, drop, migrations, seed) and its jobs. None: the panel of the schema, with what is of all of it (test,
+	 * build, version). What works on one database (introspect, incorporate) is in the view of its source
+	 */
+	stageName?: string
 	/** the credential may save in the workspace (an export to data/) */
 	canSave?: boolean
 	locale?: string
@@ -49,37 +55,35 @@ const download = (name: string, value: unknown) => {
 }
 
 /**
- * The commands of the CLI on a workspace (docs/DATA_GATEWAY_ADMIN_PLAN.md §3.4, §4): fetch and export run at once as a
+ * The commands of a schema or, with `stageName`, of one of its stages (docs/DATA_GATEWAY_ADMIN_PLAN.md §3.4, §4): fetch and export run at once as a
  * job; push, drop and import first show what they will do (the sentences by source, the rows of each entity) and run
  * exactly that. The last jobs, with their result.
  */
-export const CommandsPanel: React.FC<CommandsPanelProps> = ({ admin, schema, canSave = false, locale, pollMs = 1000, canBuild = false, title, children, onChosen, scopeRevision }) => {
-	// the form of a command that needs a file (import, introspect, incorporate) or a choice (build)
-	const [form, setForm] = useState<'import' | 'introspect' | 'incorporate' | 'build'>()
+export const CommandsPanel: React.FC<CommandsPanelProps> = ({ admin, schema, canSave = false, locale, pollMs = 1000, canBuild = false, title, children, onChosen, scopeRevision, stageName }) => {
+	// the form of a command that needs a file (import) or a choice (build)
+	const [form, setForm] = useState<'import' | 'build'>()
 	const [built, setBuilt] = useState<{ path: string, written?: string }[]>()
 	const m = adminMessagesOf(locale)
 	const [summary, setSummary] = useState<CommandsSummary>()
-	const [stage, setStage] = useState('')
+	const [chosenStage, setStage] = useState('')
+	const stage = stageName ?? chosenStage
 	const [jobs, setJobs] = useState<Job[]>([])
 	const [open, setOpen] = useState<Job>()
 	const [preview, setPreview] = useState<CommandPreview>()
 	const [data, setData] = useState<unknown>()
-	// introspect, incorporate: the data to read the entities from, and their entity
-	const [source, setSource] = useState<unknown>()
-	const [entity, setEntity] = useState('')
 	const [error, setError] = useState<string>()
 	const [busy, setBusy] = useState(false)
 	// what it works with in the schema (docs/DATA_GATEWAY_AUTHORIZATION.md §4): its role of λORM and its stage, chosen
 	// among its own; a gateway without them, the stages of the schema
 	const [scope, setScope] = useState<SchemaScope>()
 	const loadScope = useCallback(async () => {
-		if (!admin.scope) return
+		if (!admin.scope || stageName) return
 		try {
 			const now = await admin.scope(schema)
 			setScope(now)
 			if (now.stage) setStage(now.stage)
 		} catch { setScope(undefined) }
-	}, [admin, schema])
+	}, [admin, schema, stageName])
 	useEffect(() => { loadScope() }, [loadScope, scopeRevision])
 	const choose = (choice: { view?: string, stage?: string }) => attempt(async () => {
 		if (!admin.choose) return
@@ -92,14 +96,15 @@ export const CommandsPanel: React.FC<CommandsPanelProps> = ({ admin, schema, can
 
 	const refresh = useCallback(async () => {
 		try {
-			const list = await admin.jobs(schema)
+			const all = await admin.jobs(schema)
+			const list = stageName ? all.filter(j => j.stage === stageName) : all
 			setJobs(list)
 			if (open && open.status === 'running') {
 				const now = list.find(j => j.id === open.id)
 				if (now && now.status !== 'running') setOpen(await admin.job(schema, now.id))
 			}
 		} catch { /* the next time */ }
-	}, [admin, schema, open])
+	}, [admin, schema, stageName, open])
 
 	useEffect(() => {
 		admin.commands(schema).then(s => { setSummary(s); setStage(current => current || (s.stages[0] ?? '')) }, e => setError(e?.message ?? String(e)))
@@ -132,17 +137,16 @@ export const CommandsPanel: React.FC<CommandsPanelProps> = ({ admin, schema, can
 	})
 
 	const ask = (command: CommandName, extra: { version?: string } = {}) => attempt(async () => {
-		const body = command === 'import' ? { data } : command === 'introspect' || command === 'incorporate' ? { data: source, name: entity.trim() } : extra
+		const body = command === 'import' ? { data } : extra
 		setPreview(await admin.previewCommand(schema, command, { stage: stage || undefined, ...body }))
 	})
 
-	const readFile = (set: (value: unknown) => void) => (e: React.ChangeEvent<HTMLInputElement>) => {
+	const chooseFile = (e: React.ChangeEvent<HTMLInputElement>) => {
 		const file = e.target.files?.[0]
 		e.target.value = ''
 		if (!file) return
-		file.text().then(text => { set(JSON.parse(text)); setError(undefined) }).catch(err => setError(String(err?.message ?? err)))
+		file.text().then(text => { setData(JSON.parse(text)); setError(undefined) }).catch(err => setError(String(err?.message ?? err)))
 	}
-	const chooseFile = readFile(setData)
 
 	const can = (command: CommandName) => !!summary?.can[command] && !busy && !anyRunning
 
@@ -163,61 +167,55 @@ export const CommandsPanel: React.FC<CommandsPanelProps> = ({ admin, schema, can
 						</select>
 					</label>
 				)}
-				<label className="lw-type">{m.stage}{' '}
-					<select aria-label="stage" value={stage} onChange={e => {
-						setStage(e.target.value)
-						setPreview(undefined)
-						// what it works with: the stage of its role it chose, kept in its session
-						if (scope?.view && admin.choose) choose({ view: scope.view, stage: e.target.value })
-					}}>
-						{(scope?.stages?.length ? scope.stages : summary?.stages ?? []).map(s => <option key={s} value={s}>{s}</option>)}
-					</select>
-				</label>
-				<span className="lw-tool-group">
-					{tool('fetch', 'fetch', <Icons.compare size={18} />, can('fetch'), () => start('fetch'))}
-					{tool('export', 'export', <Icons.exportData size={18} />, can('export'), () => start('export'))}
-					{canSave && tool('exportSave', 'export → data/', <Icons.saveData size={18} />, can('export'), () => start('export', { save: true }))}
-					{tool('import', 'import…', <Icons.importData size={18} />, can('import'), () => setForm('import'))}
-				</span>
-				<span className="lw-tool-group">
-					{tool('push', 'push…', <Icons.push size={18} />, can('push'), () => ask('push'))}
-					{tool('pull', 'pull…', <Icons.pull size={18} />, can('pull'), () => ask('pull'))}
-					{tool('drop', 'drop…', <Icons.drop size={18} />, can('drop'), () => ask('drop'))}
-				</span>
-				<span className="lw-tool-group">
-					{tool('migrations', 'migrations', <Icons.migrations size={18} />, can('migrations'), () => start('migrations'))}
-					{tool('seed', 'seed…', <Icons.seed size={18} />, can('seed'), () => ask('seed'))}
-					{tool('test', 'test', <Icons.test size={18} />, can('test'), () => start('test'))}
-				</span>
-				<span className="lw-tool-group">
-					{tool('introspect', 'introspect…', <Icons.introspect size={18} />, can('introspect'), () => setForm('introspect'))}
-					{tool('incorporate', 'incorporate…', <Icons.incorporate size={18} />, can('incorporate'), () => setForm('incorporate'))}
-				</span>
-				<span className="lw-tool-group">
-					{canBuild && tool('build', 'build…', <Icons.code size={18} />, !busy, () => setForm('build'))}
-					{tool('version', 'version', <Icons.info size={18} />, !!summary?.can.version && !busy, () => start('version'))}
-				</span>
+				{!stageName && (
+					<label className="lw-type">{m.stage}{' '}
+						<select aria-label="stage" value={stage} onChange={e => {
+							setStage(e.target.value)
+							setPreview(undefined)
+							// what it works with: the stage of its role it chose, kept in its session
+							if (scope?.view && admin.choose) choose({ view: scope.view, stage: e.target.value })
+						}}>
+							{(scope?.stages?.length ? scope.stages : summary?.stages ?? []).map(s => <option key={s} value={s}>{s}</option>)}
+						</select>
+					</label>
+				)}
+				{stageName
+					? (
+						<>
+							<span className="lw-tool-group">
+								{tool('fetch', 'fetch', <Icons.compare size={18} />, can('fetch'), () => start('fetch'))}
+								{tool('export', 'export', <Icons.exportData size={18} />, can('export'), () => start('export'))}
+								{canSave && tool('exportSave', 'export → data/', <Icons.saveData size={18} />, can('export'), () => start('export', { save: true }))}
+								{tool('import', 'import…', <Icons.importData size={18} />, can('import'), () => setForm('import'))}
+							</span>
+							<span className="lw-tool-group">
+								{tool('push', 'push…', <Icons.push size={18} />, can('push'), () => ask('push'))}
+								{tool('pull', 'pull…', <Icons.pull size={18} />, can('pull'), () => ask('pull'))}
+								{tool('drop', 'drop…', <Icons.drop size={18} />, can('drop'), () => ask('drop'))}
+							</span>
+							<span className="lw-tool-group">
+								{tool('migrations', 'migrations', <Icons.migrations size={18} />, can('migrations'), () => start('migrations'))}
+								{tool('seed', 'seed…', <Icons.seed size={18} />, can('seed'), () => ask('seed'))}
+							</span>
+						</>
+						)
+					: (
+						<span className="lw-tool-group">
+							{tool('test', 'test', <Icons.test size={18} />, can('test'), () => start('test'))}
+							{canBuild && tool('build', 'build…', <Icons.code size={18} />, !busy, () => setForm('build'))}
+							{tool('version', 'version', <Icons.info size={18} />, !!summary?.can.version && !busy, () => start('version'))}
+						</span>
+						)}
 			</div>
 			{children}
 			{form === 'build' && <BuildDialog admin={admin} schema={schema} locale={locale} onClose={() => setForm(undefined)} onBuilt={setBuilt} />}
-			{form && form !== 'build' && (
-				<Modal title={`${form}…`} onClose={() => setForm(undefined)}>
+			{form === 'import' && (
+				<Modal title="import…" onClose={() => setForm(undefined)}>
 					<div className="lw-form">
-						{form === 'import' && (
-							<label>{m.chooseExport}<input type="file" accept="application/json,.json" aria-label={m.chooseExport} onChange={chooseFile} /></label>
-						)}
-						{(form === 'introspect' || form === 'incorporate') && (
-							<>
-								<label>{m.dataFile}<input type="file" accept="application/json,.json" aria-label={m.dataFile} onChange={readFile(setSource)} /></label>
-								<label>{m.entityOfData}<input aria-label={m.entityOfData} value={entity} onChange={e => setEntity(e.target.value)} /></label>
-								{form === 'incorporate' && <small className="lw-type">{m.incorporateNote}</small>}
-							</>
-						)}
+						<label>{m.chooseExport}<input type="file" accept="application/json,.json" aria-label={m.chooseExport} onChange={chooseFile} /></label>
 						<div className="lw-form-actions">
 							<button type="button" onClick={() => setForm(undefined)}>{m.cancel}</button>
-							<button type="button" className="lw-primary"
-								disabled={busy || (form === 'import' ? data === undefined : source === undefined || !entity.trim())}
-								onClick={() => { const command = form; setForm(undefined); ask(command) }}>{m.preview}</button>
+							<button type="button" className="lw-primary" disabled={busy || data === undefined} onClick={() => { setForm(undefined); ask('import') }}>{m.preview}</button>
 						</div>
 					</div>
 				</Modal>
