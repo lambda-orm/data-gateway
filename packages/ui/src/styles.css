@@ -928,7 +928,7 @@ textarea.lw-enum-description { min-height: 56px; width: 100%; box-sizing: border
 .lw-known-cards > li:focus-within:has(button:focus-visible) { box-shadow: var(--lw-ring); }
 .lw-known-head { display: flex; align-items: center; gap: var(--lw-space-3); min-width: 0; }
 .lw-known-head > div { min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; }
-.lw-workbench .lw-known-head button { height: auto; min-height: 0; max-width: 100%; padding: 0; border: 0; background: none; box-shadow: none; color: inherit; font-weight: 600; font-size: 14px; line-height: 1.3; text-align: left; white-space: normal; }
+.lw-workbench .lw-known-head > div > button[type=button] { justify-content: flex-start; height: auto; min-height: 0; max-width: 100%; padding: 0 !important; border: 0; background: none; box-shadow: none; color: inherit; font-weight: 600; font-size: 14px; line-height: 1.3; text-align: left; white-space: normal; }
 /* the button of a card takes all of it */
 .lw-known-head button::after { content: ''; position: absolute; inset: 0; border-radius: inherit; }
 .lw-known-category { font-size: var(--lw-text-xs); color: var(--lw-muted); }
