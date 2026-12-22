@@ -1,0 +1,5 @@
+# the schemas made with the wizard, and what the gateway keeps; the one of the lab is versioned
+/workspace/*
+!/workspace/rnacentral/
+/workspace/rnacentral/*
+!/workspace/rnacentral/lambdaORM.yaml

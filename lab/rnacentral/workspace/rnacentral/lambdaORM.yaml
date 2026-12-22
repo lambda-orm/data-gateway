@@ -1,0 +1,399 @@
+# A schema of λORM: https://lambda-orm.github.io/wiki/schema/SchemaDefinition/
+name: RNAcentral
+description: Non-coding RNA sequences of RNAcentral (EMBL-EBI), read from its public Postgres
+domain:
+  entities:
+    - name: Accessions
+      properties:
+        - name: accession
+          length: 200
+          required: true
+        - name: description
+          length: 500
+        - name: species
+          length: 300
+        - name: database
+          length: 40
+        - name: externalId
+          length: 300
+        - name: gene
+          length: 200
+        - name: ncrnaClass
+          length: 100
+        - name: product
+          length: 600
+        - name: url
+          type: text
+      primaryKey: [accession]
+      relations: []
+      indexes:
+        - name: rncAccessions$database
+          fields: [database]
+        - name: rncAccessions$externalId
+          fields: [externalId]
+        - name: rncAccessions$species
+          fields: [species]
+        - name: ncrnaClassIndex
+          fields: [ncrnaClass]
+    - name: Sequences
+      properties:
+        - name: id
+          type: integer
+        - name: urs
+          length: 30
+          required: true
+        - name: timestamp
+          type: dateTime
+        - name: userstamp
+          length: 60
+        - name: crc64
+          length: 16
+        - name: len
+          type: integer
+        - name: seqShort
+          length: 4000
+        - name: seqLong
+          type: text
+        - name: md5
+          length: 64
+      primaryKey: [urs]
+      relations: []
+      indexes:
+        - name: idxRnaUpi
+          fields: [urs]
+        - name: rna$len
+          fields: [len]
+        - name: rna$id
+          fields: [id]
+          unique: true
+        - name: rna$md5
+          fields: [md5]
+          unique: true
+    - name: Databases
+      properties:
+        - name: id
+          type: integer
+          required: true
+        - name: timestamp
+          type: dateTime
+          required: true
+        - name: userstamp
+          length: 30
+          required: true
+        - name: descr
+          length: 60
+          required: true
+        - name: currentRelease
+          type: integer
+        - name: fullDescr
+          length: 1024
+        - name: alive
+          length: 1
+          required: true
+        - name: forRelease
+          length: 1
+        - name: displayName
+          length: 60
+        - name: projectId
+          length: 20
+        - name: avgLength
+          type: integer
+        - name: minLength
+          type: integer
+        - name: maxLength
+          type: integer
+        - name: numSequences
+          type: integer
+        - name: numOrganisms
+          type: integer
+        - name: description
+          length: 1024
+        - name: url
+          length: 500
+        - name: example
+          type: json
+        - name: reference
+          type: json
+        - name: lastImportDate
+          type: dateTime
+      primaryKey: [id]
+      relations: []
+      indexes:
+        - name: rncDatabase$descr
+          fields: [descr]
+          unique: true
+    - name: Taxonomies
+      properties:
+        - name: id
+          type: integer
+          required: true
+        - name: name
+          type: text
+          required: true
+        - name: lineage
+          type: text
+          required: true
+        - name: aliases
+        - name: replacedBy
+          type: integer
+        - name: commonName
+          type: text
+        - name: isDeleted
+          type: boolean
+          required: true
+        - name: rank
+          type: text
+        - name: referenceProteome
+          type: boolean
+          required: true
+      primaryKey: [id]
+      relations:
+        - name: rncTaxonomy
+          type: oneToMany
+          from: replacedBy
+          entity: Taxonomies
+          to: id
+      indexes:
+        - name: idxRncTaxonomyIdName
+          fields: [id, name]
+    - name: PrecomputedSequences
+      properties:
+        - name: ursTaxid
+          length: 44
+          required: true
+        - name: taxid
+          type: integer
+          required: true
+        - name: description
+          length: 500
+        - name: urs
+          length: 26
+          required: true
+        - name: rnaType
+          length: 500
+        - name: updateDate
+          type: date
+        - name: hasCoordinates
+          type: boolean
+        - name: databases
+          type: text
+        - name: isActive
+          type: boolean
+        - name: lastRelease
+          type: integer
+          required: true
+        - name: shortDescription
+          type: text
+        - name: soRnaType
+          type: text
+        - name: isLocusRepresentative
+          type: boolean
+        - name: assignedSoRnaType
+          type: text
+      primaryKey: [ursTaxid]
+      relations:
+        - name: tax
+          type: oneToMany
+          from: taxid
+          entity: Taxonomies
+          to: id
+      indexes:
+        - name: ixRncRnaPrecomputedUpiTaxidLastRelease
+          fields: [urs, taxid, lastRelease]
+        - name: ixRncRnaPrecomputedAssignedRna
+          fields: [assignedSoRnaType]
+        - name: 98db0b07
+          fields: [urs]
+        - name: isActiveIdx
+          fields: [isActive]
+        - name: rnaTypeIdx
+          fields: [rnaType]
+        - name: upiIdx
+          fields: [urs, taxid]
+    - name: CrossReferences
+      properties:
+        - name: dbid
+          type: integer
+          required: true
+        - name: created
+          type: integer
+          required: true
+        - name: last
+          type: integer
+          required: true
+        - name: urs
+          length: 26
+          required: true
+        - name: versionI
+          type: integer
+          required: true
+        - name: deleted
+          length: 1
+          required: true
+        - name: timestamp
+          type: dateTime
+          required: true
+        - name: userstamp
+          length: 20
+          required: true
+        - name: ac
+          length: 300
+          required: true
+        - name: version
+          type: integer
+        - name: taxid
+          type: integer
+          required: true
+        - name: id
+          type: integer
+        - name: ursTaxid
+          type: text
+      relations: []
+  enums: []
+infrastructure:
+  mappings:
+    - name: default
+      entities:
+        - name: Accessions
+          properties:
+            - name: externalId
+              mapping: external_id
+            - name: ncrnaClass
+              mapping: ncrna_class
+          mapping: rnc_accessions
+        - name: Sequences
+          properties:
+            - name: seqShort
+              mapping: seq_short
+            - name: seqLong
+              mapping: seq_long
+          mapping: rna
+        - name: Databases
+          properties:
+            - name: currentRelease
+              mapping: current_release
+            - name: fullDescr
+              mapping: full_descr
+            - name: forRelease
+              mapping: for_release
+            - name: displayName
+              mapping: display_name
+            - name: projectId
+              mapping: project_id
+            - name: avgLength
+              mapping: avg_length
+            - name: minLength
+              mapping: min_length
+            - name: maxLength
+              mapping: max_length
+            - name: numSequences
+              mapping: num_sequences
+            - name: numOrganisms
+              mapping: num_organisms
+            - name: lastImportDate
+              mapping: last_import_date
+          mapping: rnc_database
+        - name: Taxonomies
+          properties:
+            - name: replacedBy
+              mapping: replaced_by
+            - name: commonName
+              mapping: common_name
+            - name: isDeleted
+              mapping: is_deleted
+            - name: referenceProteome
+              mapping: reference_proteome
+          mapping: rnc_taxonomy
+        - name: PrecomputedSequences
+          properties:
+            - name: ursTaxid
+              mapping: urs_taxid
+            - name: rnaType
+              mapping: rna_type
+            - name: updateDate
+              mapping: update_date
+            - name: hasCoordinates
+              mapping: has_coordinates
+            - name: isActive
+              mapping: is_active
+            - name: lastRelease
+              mapping: last_release
+            - name: shortDescription
+              mapping: short_description
+            - name: soRnaType
+              mapping: so_rna_type
+            - name: isLocusRepresentative
+              mapping: is_locus_representative
+            - name: assignedSoRnaType
+              mapping: assigned_so_rna_type
+          mapping: rnc_rna_precomputed
+        - name: CrossReferences
+          properties:
+            - name: versionI
+              mapping: version_i
+            - name: ursTaxid
+              mapping: urs_taxid
+          mapping: xref
+  sources:
+    - name: rnacentral
+      dialect: PostgreSQL
+      mapping: default
+      connection:
+        host: hh-pgsql-public.ebi.ac.uk
+        port: 5432
+        database: pfmegrnargs
+        user: reader
+        password: ${RNACENTRAL_PASSWORD}
+        options: -c search_path=rnacen
+        max: 4
+  stages:
+    - name: default
+      sources:
+        - name: rnacentral
+  views:
+    # who works with RNAcentral; what the gateway adds to each role is in data-gateway.config.yaml
+    - name: science
+      entities:
+        - name: "*"
+      roles:
+        - name: curator
+          description: 'Looks after the model: reads everything, and changes the schema (the wizard, its entities, its sources)'
+          entities:
+            - { name: "*", read: true }
+        - name: researcher
+          description: 'Queries every entity'
+          entities:
+            - { name: "*", read: true }
+        - name: visitor
+          description: 'Reads the catalogs only: the databases and the taxonomies'
+          entities:
+            - { name: Databases, read: true }
+            - { name: Taxonomies, read: true }
+    # the AI agents (data-gateway's docs/AI_MCP_TOOL_WORK.md §10): every entity, the personal data masked (mark
+    # the properties with pii); each role reads only, what else it may do is the gateway's
+    - name: agents
+      description: 'What the AI agents see: every entity, the personal data masked (the properties with pii)'
+      pii: mask
+      entities:
+        - name: "*"
+      roles:
+        - name: security
+          description: 'Configures the views and their roles and protects the personal data (pii); doesn''t touch the databases'
+          entities:
+            - { name: "*", read: true }
+        - name: modeler
+          description: 'Models the domain, mappings, sources and stages and takes them to the databases (push, pull) with a preview; never what loses data'
+          entities:
+            - { name: "*", read: true }
+        - name: developer
+          description: 'Works in the workbench and the projects: queries, scripts, diagrams, functions'
+          entities:
+            - { name: "*", read: true }
+        - name: performance
+          description: 'Measures queries and tunes indexes, mappings and sources (push included)'
+          entities:
+            - { name: "*", read: true }
+        - name: analyst
+          description: 'Queries the data, the personal data masked'
+          entities:
+            - { name: "*", read: true }

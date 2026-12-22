@@ -1,0 +1,28 @@
+# The RNAcentral lab (README.md): the gateway (its image, built from this repository by lab.sh) and its IDE from the
+# source. On the network of the host, both on 127.0.0.1 only.
+name: rnacentral-lab
+services:
+  data-gateway:
+    image: ${DATA_GATEWAY_IMAGE:-lambdaorm-lab/data-gateway:rnacentral}
+    container_name: rnacentral-lab-data-gateway
+    network_mode: host
+    # as the owner of the source: the schemas the wizard writes stay the user's
+    user: "${LAB_UID:-1000}:${LAB_GID:-1000}"
+    volumes:
+      - ./data-gateway.config.yaml:/config/data-gateway.config.yaml:ro
+      - ./workspace:/workspace
+  data-gateway-ide:
+    image: node:24-bookworm-slim
+    container_name: rnacentral-lab-data-gateway-ide
+    network_mode: host
+    user: "${LAB_UID:-1000}:${LAB_GID:-1000}"
+    working_dir: /repo/packages/ide
+    # its library (ui) and the app, built from their source when it starts
+    command: ["sh", "-c", "cd ../ui && npm run build --silent && cd ../ide && npm run build --silent && exec node server/server.mjs"]
+    volumes:
+      - ../..:/repo
+    environment:
+      HOME: /tmp
+      PORT: "19898"
+      HOST: 127.0.0.1
+      DATA_GATEWAY_IDE_TARGETS: http://127.0.0.1:19892
