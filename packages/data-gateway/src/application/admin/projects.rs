@@ -68,6 +68,18 @@ fn project_refs(text: &str) -> GatewayResult<(Value, Vec<ProjectRef>)> {
     Ok((schema, projects))
 }
 
+/// The files of the workspace the projects of a lambdaORM.yaml are in, and what each one has: what a copy of it needs.
+/// One that is not there is left out, as the schema it is copied from says it already.
+pub(super) fn project_files(text: &str, workspace: &std::path::Path) -> GatewayResult<Vec<(String, Vec<u8>)>> {
+    let (_, projects) = project_refs(text)?;
+    Ok(projects
+        .into_iter()
+        .filter_map(|project| project.file)
+        .filter(|file| is_workspace_config_file(file))
+        .filter_map(|file| std::fs::read(workspace.join(&file)).ok().map(|content| (file, content)))
+        .collect())
+}
+
 /// The file of a project in the workspace: relative, inside it, not hidden; a project written in the schema has none
 fn file_of_project(project: &ProjectRef) -> GatewayResult<String> {
     let Some(file) = project.file.as_deref().filter(|f| !f.is_empty()) else {

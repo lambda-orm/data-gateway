@@ -282,6 +282,13 @@ impl AdminService {
             }
             Some(_) => return Err(validation("text is the lambdaORM.yaml of the new schema")),
         };
+        // a copy has its projects too: they are in files of their own
+        let projects = match body.get("copyOf").and_then(Value::as_str) {
+            Some(from) if body.get("text").is_none_or(Value::is_null) => {
+                super::projects::project_files(&text, &self.schema(&normalize_path(from))?.workspace)?
+            }
+            _ => Vec::new(),
+        };
         let variables = variables_of(body.get("variables"), "variables")?;
         let env = edit_dot_env("", &variables, &[])?;
         let dir = path
@@ -298,6 +305,14 @@ impl AdminService {
         std::fs::create_dir_all(&dir)
             .map_err(|e| GatewayError::internal(format!("{} could not be created: {e}", dir.display())))?;
         write_atomic(&dir.join(SCHEMA_FILE), text.as_bytes())?;
+        for (file, content) in &projects {
+            let file = dir.join(file);
+            if let Some(parent) = file.parent() {
+                std::fs::create_dir_all(parent)
+                    .map_err(|e| GatewayError::internal(format!("{} could not be created: {e}", parent.display())))?;
+            }
+            write_atomic(&file, content)?;
+        }
         if !env.is_empty() {
             write_atomic(&dir.join(".env"), env.as_bytes())?;
         }
@@ -692,6 +707,18 @@ mod flow {
             ),
             "{text}"
         );
+
+        // a copy has the files of its projects
+        admin
+            .create_project(&who, "copy", &json!({ "name": "Sales" }))
+            .await
+            .unwrap();
+        let again = admin
+            .create(&who, &json!({ "path": "again", "copyOf": "copy" }))
+            .await
+            .unwrap();
+        assert_eq!(again["status"], "ready");
+        assert!(root.join("again/projects/Sales.yaml").exists());
 
         let add = json!({ "op": "add", "at": ["domain", "entities"], "value": { "name": "Products", "primaryKey": ["id"], "properties": [{ "name": "id", "type": "integer" }] } });
         admin.patch_schema(&who, "shop", &add).await.unwrap();

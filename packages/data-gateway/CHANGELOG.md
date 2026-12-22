@@ -14,6 +14,9 @@ All notable changes to this project will be documented in this file.
   wizard (its structure comes from the known schema, and its connection may be left for later), and
   `POST /admin/schema-wizard/project`: every query of its project planned on the entities and properties chosen, with why
   one can't be. `POST …/projects` takes the `content` of the project.
+- **The command `test` also checks the queries** (`queries: true`): every query of the projects planned on the stage, without
+  its database; the result is then `{ functions, queries }`. Without it, it answers as before.
+- A copy of a schema (`copyOf`) has the files of its projects: without them it did not load.
 - **`entityPrefix`** in the wizard: what the names of all the entities of a new source start with.
 - **The `.env` of a schema without restarting**: a connection whose variable the gateway doesn't have in its environment
   takes it from the `.env` of the schema when the schema loads. One the environment has still wins.
