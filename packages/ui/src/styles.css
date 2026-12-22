@@ -239,7 +239,7 @@ button.lw-badge-link:hover { color: var(--lw-fg); border-color: var(--lw-accent)
 /* the tab Actions of a schema, a stage, a source: what each one does and its button */
 .lw-action-list { list-style: none; margin: 0; padding: 0; border: 1px solid var(--lw-border); border-radius: 6px; max-width: 900px; }
 .lw-action-list > li + li { border-top: 1px solid var(--lw-border); }
-.lw-action { display: flex; align-items: center; gap: 12px; padding: 10px 12px; }
+.lw-action { display: flex; align-items: flex-end; gap: 12px; padding: 10px 12px; }
 .lw-action-text { flex: 1; min-width: 0; }
 .lw-action-text p { margin: 2px 0 0; }
 .lw-action > button { display: inline-flex; align-items: center; gap: 8px; flex: 0 0 auto; white-space: nowrap; }
@@ -665,6 +665,28 @@ button.lw-badge-link:hover { color: var(--lw-fg); border-color: var(--lw-accent)
 .lw-segmented button:first-child { border-radius: var(--lw-radius-sm) 0 0 var(--lw-radius-sm); }
 .lw-segmented button:last-child { border-radius: 0 var(--lw-radius-sm) var(--lw-radius-sm) 0; }
 .lw-source-summary { font-size: var(--lw-text-sm); white-space: nowrap; }
+/* it doesn't scroll: the diagram fills down to the bottom of the window (fillHeight measures what scrolls it) */
+.lw-view.lw-source-diagram { overflow: visible; }
+/* over the diagram of a source, on the right: the entity chosen in it */
+.lw-diagram-panel { position: absolute; top: 8px; right: 8px; z-index: 3; width: 290px; max-width: calc(100% - 16px); max-height: calc(100% - 16px); display: flex; cursor: default; user-select: text; }
+.lw-diagram-view.lw-with-panel .lw-outline { right: 306px; }
+.lw-model-panel { flex: 1; display: flex; flex-direction: column; gap: 8px; min-width: 0; overflow: auto; padding: 10px; box-sizing: border-box; background: var(--lw-bg); color: var(--lw-fg);
+  border: 1px solid var(--lw-border); border-radius: var(--lw-radius); box-shadow: var(--lw-shadow-pop); }
+.lw-model-panel > header { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.lw-model-panel > header strong { overflow-wrap: anywhere; }
+.lw-model-panel > * { flex-shrink: 0; }
+.lw-model-panel .lw-notice { white-space: pre-line; }
+.lw-model-panel ul { list-style: none; margin: 0; padding: 0; }
+.lw-model-panel li { display: flex; align-items: center; gap: 6px; min-height: 26px; }
+.lw-model-panel li code { overflow-wrap: anywhere; }
+.lw-model-panel p, .lw-model-panel h4 { margin: 0; }
+.lw-model-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.lw-model-name.lw-pk { font-weight: 700; }
+.lw-model-panel .lw-actions button { display: inline-flex; align-items: center; gap: 4px; }
+.lw-model-add { display: flex; flex-direction: column; gap: 6px; padding: 8px; border: 1px solid var(--lw-border); border-radius: 6px; }
+.lw-model-add label:not(.lw-check) { display: grid; grid-template-columns: 80px minmax(0, 1fr); align-items: center; gap: 6px; }
+.lw-model-add input:not([type="checkbox"]), .lw-model-add select { width: 100%; min-width: 0; box-sizing: border-box; }
+.lw-model-changes { display: flex; flex-direction: column; gap: 4px; padding-top: 8px; border-top: 1px solid var(--lw-border); }
 /* the connection of a source (ConnectionEditor): its form, its JSON, Test */
 .lw-form-group.lw-unframed { border: 0; margin: 0; padding: 0; }
 .lw-connection-editor textarea { width: 100%; max-width: 488px; box-sizing: border-box; font-family: var(--lw-mono, ui-monospace, Menlo, Consolas, monospace); font-size: 12px; }

@@ -303,6 +303,8 @@ export interface AdminApiPort {
 	 * details.changedBy: who changed it, when the gateway keeps the history)
 	 */
 	patchSchema (schema: string, patch: SchemaPatch): Promise<{ version: string, references: string[], added: number, removed: number }>
+	/** several changes in order and one write: all of them, or none (a gateway before 9.38 doesn't have it) */
+	patchSchemaAll? (schema: string, patches: SchemaPatch[]): Promise<{ version: string, references: string[], added: number, removed: number }>
 	/** the variables of the connections (.env): which are defined and where they are used, never their value */
 	variables (schema: string): Promise<{ variables: SchemaVariable[] }>
 	setVariables (schema: string, change: { set?: Record<string, string>, remove?: string[] }): Promise<{ variables: SchemaVariable[] }>

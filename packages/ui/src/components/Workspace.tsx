@@ -1140,7 +1140,7 @@ export const Workspace: React.FC<WorkspaceProps> = ({ store, workspaceKey, maxTa
 									return sourceName
 										? (
 											<SourceView admin={adminApi} api={r.api} schema={tab.schema ?? ''} source={sourceName} theme={theme} locale={workbench.locale} revision={sinceOf(conn, tab.schema)}
-												form={elementForm} editRequest={tab.editRequest ?? tab.removeRequest}
+												form={elementForm} editRequest={tab.editRequest ?? tab.removeRequest} canEditModel={!!can?.domainWrite && !!can.infrastructureWrite}
 												onWizard={adminApi.wizardStructure && can?.configWrite && can.infrastructureWrite ? () => openSourceWizard(conn, tab.schema ?? '', sourceName) : undefined}
 												view={tab.sourceView} onViewChange={sourceView => setTabs(all => all.map(t => t.id === tab.id ? { ...t, sourceView } : t))}
 												onOpenEntity={entity => openEntity(conn, tab.schema ?? '', entity)} />

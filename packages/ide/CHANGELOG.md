@@ -14,7 +14,8 @@
   the whole stage.
 - **A source has Information and Connection**: its dialect, its mapping, its description (new; the
   gateway keeps it when pull, introspect or incorporate write the file) and the stages it is in; and how it connects.
-  Edit edits the tab where one is. Help,
+  Edit edits the tab where one is; in the diagram, it takes entities and properties out of the schema and adds properties
+  (from a column of the table, or by hand), with the chosen entity on the right. Help,
   Rename, Remove and Edit are next to the tabs, in a source, a stage and a schema.
 - The stage of a source is asked only when it is in several.
 - **The preview of push and drop** with the gateway in Rust: their SQL, by entity (it showed `[object Object]`).

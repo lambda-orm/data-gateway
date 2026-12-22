@@ -116,6 +116,10 @@ export class RestAdminApi implements AdminApiPort {
 		return (await this.request(`/workspaces/${schemaSegment(schema)}/schema`, { method: 'PATCH', body: patch })).body as { version: string, references: string[], added: number, removed: number }
 	}
 
+	public async patchSchemaAll (schema: string, patches: SchemaPatch[]) {
+		return (await this.request(`/workspaces/${schemaSegment(schema)}/schema`, { method: 'PATCH', body: { patches } })).body as { version: string, references: string[], added: number, removed: number }
+	}
+
 	public async variables (schema: string) {
 		return (await this.request(`/workspaces/${schemaSegment(schema)}/variables`)).body as { variables: SchemaVariable[] }
 	}

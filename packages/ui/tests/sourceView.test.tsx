@@ -6,6 +6,8 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { SourceView, SourceViewState } from '../src/components/SourceView'
 import { AdminApiPort, CommandName, MappingInfo, StageRouting } from '../src/application/ports'
 import { DomainInfo } from '../src/domain/diagram'
+import { createPortal } from 'react-dom'
+import { FormPlaceContext } from '../src/components/FormPlace'
 import { FakeApi } from './fakes'
 
 vi.mock('../src/infrastructure/monaco/monacoSetup', () => ({
@@ -108,6 +110,73 @@ const Harness: React.FC<{ admin: AdminApiPort, initial?: SourceViewState }> = ({
 }
 
 describe('SourceView', () => {
+	test('the diagram edited: an entity chosen shows its properties; entities and properties out, one added, all in one write', async () => {
+		const { admin } = adminOf()
+		const yaml = `domain:
+  entities:
+    - { name: Customers, primaryKey: [id], properties: [{ name: id, type: integer }, { name: name, length: 60 }] }
+    - { name: Orders, primaryKey: [id], properties: [{ name: id, type: integer }, { name: customerId, type: integer }], relations: [{ name: customer, from: customerId, entity: Customers, to: id }] }
+infrastructure:
+  mappings:
+    - { name: main, entities: [{ name: Customers, mapping: customers }, { name: Orders, mapping: orders, properties: [{ name: customerId, mapping: customer_id }] }] }
+`
+		const patchSchemaAll = vi.fn(async () => ({ version: 'v2', references: [], added: 1, removed: 1 }))
+		Object.assign(admin, {
+			patchSchemaAll,
+			readSchema: async () => ({ text: yaml, version: 'v1' }),
+			sourceStructure: async () => ({ entities: [{ name: 'Customers', mapping: 'customers', properties: [{ name: 'id', mapping: 'id', type: 'integer' }, { name: 'name', mapping: 'name' }, { name: 'taxId', mapping: 'tax_id', type: 'string', length: 20 }] }] })
+		})
+		const Form = () => {
+			const place = React.useContext(FormPlaceContext)
+			return place?.bar ? createPortal(<button type="button" onClick={place.edit}>Edit</button>, place.bar) : null
+		}
+		const api = new DomainApi()
+		const View = () => {
+			const [view, setView] = React.useState<SourceViewState | undefined>({ tab: 'diagram' })
+			return <SourceView admin={admin} api={api} schema="shop" source="main" locale="en" revision="r1" canEditModel form={<Form />} view={view} onViewChange={setView} />
+		}
+		render(<View />)
+		const box = (name: string) => document.querySelector(`[data-entity="${name}"]`)
+		await waitFor(() => expect(box('Customers')).toBeTruthy())
+		fireEvent.click(box('Customers')!)
+		const panel = screen.getByRole('complementary', { name: 'Entity' })
+		expect(within(panel).getByText('name')).toBeTruthy()
+		// read only until Edit
+		expect(within(panel).queryByRole('button', { name: 'Remove name' })).toBeNull()
+		fireEvent.click(await screen.findByRole('button', { name: 'Edit' }))
+		const side = () => screen.getByRole('complementary', { name: 'Entity' })
+		await within(side()).findByRole('button', { name: 'Remove name' })
+		expect((screen.getByRole('button', { name: 'Physical' }) as HTMLButtonElement).disabled).toBe(true)
+		expect((within(side()).getByRole('button', { name: 'Remove id' }) as HTMLButtonElement).disabled).toBe(true)
+		expect((screen.getByRole('button', { name: 'Save' }) as HTMLButtonElement).disabled).toBe(true)
+		fireEvent.click(within(side()).getByRole('button', { name: 'Remove name' }))
+		// a column of its table that no property has
+		fireEvent.click(within(side()).getByRole('button', { name: 'Add property' }))
+		await within(side()).findByRole('option', { name: 'tax_id : string' })
+		fireEvent.change(within(side()).getByLabelText('Column of the table'), { target: { value: 'tax_id' } })
+		fireEvent.click(within(side()).getByRole('button', { name: 'Add' }))
+		// several chosen (Ctrl+click): listed; not all of them can go
+		await waitFor(() => expect(box('Orders')).toBeTruthy())
+		fireEvent.click(box('Orders')!, { ctrlKey: true })
+		expect(within(side()).getByRole('list', { name: '2 entities selected' }).textContent).toBe('CustomersOrders')
+		expect((within(side()).getByRole('button', { name: 'Remove the 2 selected' }) as HTMLButtonElement).disabled).toBe(true)
+		fireEvent.click(within(side()).getByRole('button', { name: 'Unselect Orders' }))
+		expect(within(side()).getByText('taxId')).toBeTruthy()
+		// another entity out, with its × in the diagram
+		fireEvent.click(await screen.findByRole('button', { name: 'Remove entity Orders' }))
+		await waitFor(() => expect(box('Orders')).toBeNull())
+		expect(within(screen.getByRole('region', { name: 'Changes' })).getByText('− Orders')).toBeTruthy()
+		fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+		await waitFor(() => expect(patchSchemaAll).toHaveBeenCalledTimes(1))
+		const patches = (patchSchemaAll.mock.calls as any)[0][1]
+		expect(patches.map((p: any) => [p.op, p.at.join('/')])).toEqual([
+			['set', 'domain/entities/Customers'], ['remove', 'domain/entities/Orders'], ['set', 'infrastructure/mappings/main/entities/Customers'], ['remove', 'infrastructure/mappings/main/entities/Orders']
+		])
+		expect(patches[0].value.properties).toEqual([{ name: 'id', type: 'integer' }, { name: 'taxId', type: 'string', length: 20 }])
+		expect(patches[2].value).toEqual({ name: 'Customers', mapping: 'customers', properties: [{ name: 'taxId', mapping: 'tax_id' }] })
+		await screen.findByRole('button', { name: 'Edit' })
+	})
+
 	test('Information: its form, and the stages that route to it with their condition and how many entities it takes', async () => {
 		const { admin } = adminOf()
 		render(<Harness admin={admin} />)

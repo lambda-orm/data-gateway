@@ -252,13 +252,32 @@ Cada diferencia se resuelve en una de dos direcciones:
 ### Las tabs de un source
 
 **Información** (dialect, mapping, su `description` y los stages donde está), **Connection** (la conexión, §10),
-**Diagrama** y **Acciones**. Edit habilita la tab donde uno está: Información y Connection se editan, se guardan y se
-cancelan por separado (desde Diagrama o Acciones, Edit lleva a Información). Help, Rename, Remove y Edit están a la altura de las tabs, también en un stage y en un
-esquema. `description` es una clave del archivo que λORM no conoce: la gateway la conserva cuando pull, introspect o
+**Diagrama** y **Acciones**. Edit habilita la tab donde uno está: Información, Connection y Diagrama se
+editan, se guardan y se cancelan por separado (desde Acciones, Edit lleva a Información). Help, Rename, Remove y Edit
+están a la altura de las tabs, también en un stage y en un esquema. `description` es una clave del archivo que λORM no conoce: la gateway la conserva cuando pull, introspect o
 incorporate reescriben el `lambdaORM.yaml` (`keep_descriptions` en `commands.rs`).
 
 El stage se pide (en Acciones y en Diagrama) solo si el source está en **más de uno**: la regla de cada stage puede
 llevarle otras entidades, y el estado y las migraciones se guardan por stage. En uno solo, se usa ese.
+
+### Editar el modelo en el diagrama
+
+El diagrama ocupa toda la vista. Al elegir una entidad, a la derecha, sobre él, se ven sus propiedades (`ModelPanel`). Con Edit (pide `domain.write` e
+`infrastructure.write`) el diagrama pasa a **Lógico** y se puede:
+
+- eliminar una entidad (la × de su caja, o el botón del panel): sale del esquema, no solo del diagrama;
+- eliminar varias juntas: se eligen con Ctrl/Shift+clic, con un recuadro (Shift+arrastrar, o la herramienta seleccionar)
+  o con Ctrl+A; el panel las lista, con un botón que elimina todas (o la tecla Delete). Al menos una queda;
+- eliminar propiedades, y agregarlas: desde una columna de la tabla que ninguna propiedad usa, o a mano. Su columna, si
+  no es su nombre, va al mapping del source.
+
+Nada se escribe hasta Save: el panel lista los cambios, cada uno con su Deshacer, y lo que se va con ellos (relaciones
+de los dos lados, índices, claves únicas, filas de los mappings, vistas y roles). Save los manda juntos
+(`PATCH …/schema` con `patches`): entran todos o ninguno, y si el archivo cambió desde Edit, ninguno. Cambia el
+esquema, no la base: eso lo hace Push.
+
+No deja eliminar (y dice por qué) una clave primaria, una propiedad heredada, una entidad que otra extiende, ni lo último
+que nombra una vista o un rol: una vista sin entidades las muestra todas, y sacarlo abriría datos.
 
 ### La tab Acciones y la barra del diagrama
 

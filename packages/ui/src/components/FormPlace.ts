@@ -6,8 +6,10 @@ export interface FormPlace {
 	bar: HTMLElement | null
 	/** brings the tab of the form to the front: edited, renamed or removed from another one */
 	show: () => void
-	/** a source: what of its form is shown, its information (its description) or its connection */
-	part?: 'information' | 'connection'
+	/** a source: what of its form is shown, its information or its connection; the tab of its diagram shows none */
+	part?: 'information' | 'connection' | 'diagram'
+	/** Edit edits what the tab shows (the diagram of a source), not the form */
+	edit?: () => void
 }
 
 /** None: the form has a bar of its own */

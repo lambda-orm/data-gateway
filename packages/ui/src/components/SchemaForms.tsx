@@ -738,7 +738,7 @@ export const SchemaForms: React.FC<SchemaFormsProps> = ({ admin, theme, schema, 
 	const bar = (title: string, buttons: React.ReactNode) => place
 		? place.bar && createPortal(buttons, place.bar)
 		: <div className="lw-toolbar"><strong>{title}</strong><span className="lw-spacer" />{buttons}</div>
-	const edit = () => { place?.show(); setEditing(true) }
+	const edit = () => { if (place?.edit) { place.edit(); return } place?.show(); setEditing(true) }
 
 	return (
 		<section className={focus ? 'lw-schema-forms lw-focused' : 'lw-schema-forms'} aria-label={`${m.forms} — ${schema || '/'}`}>
