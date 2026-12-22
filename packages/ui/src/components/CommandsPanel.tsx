@@ -332,6 +332,18 @@ export interface CommandPreviewBoxProps {
 	notice?: React.ReactNode
 }
 
+/** The lines of the lambdaORM.yaml that change, with those around them */
+export const SchemaDiff: React.FC<{ diff: NonNullable<CommandPreview['diff']>, locale?: string }> = ({ diff, locale }) => (
+	<>
+		<p className="lw-type">{format(adminMessagesOf(locale).linesChanged, { added: diff.added, removed: diff.removed })}</p>
+		{diff.hunks.map((hunk, i) => (
+			<pre key={i} className="lw-sentences lw-diff" aria-label={`@@ ${hunk.oldStart} ${hunk.newStart} @@`}>
+				{hunk.lines.map((line, n) => <span key={n} className={line.op === '+' ? 'lw-diff-add' : line.op === '-' ? 'lw-diff-remove' : undefined}>{`${line.op}${line.text}`}</span>)}
+			</pre>
+		))}
+	</>
+)
+
 /**
  * What a command will do, and its confirmation (docs/DATA_GATEWAY_ADMIN_PLAN.md §4): the diff of the lambdaORM.yaml
  * (pull, introspect, incorporate), the rows of each entity (import), the sentences by source; what can lose data runs only
@@ -350,16 +362,7 @@ export const CommandPreviewBox: React.FC<CommandPreviewBoxProps> = ({ preview, l
 	return (
 		<div className="lw-preview" role="region" aria-label={format(m.willRun, { name: preview.command, stage: preview.stage })}>
 			<p><strong>{format(preview.diff ? m.schemaChanges : m.willRun, { name: preview.command, stage: preview.stage })}</strong>{preview.source && <span className="lw-type"> · source {preview.source}</span>}</p>
-			{preview.diff && (
-				<>
-					<p className="lw-type">{format(m.linesChanged, { added: preview.diff.added, removed: preview.diff.removed })}</p>
-					{preview.diff.hunks.map((hunk, i) => (
-						<pre key={i} className="lw-sentences lw-diff" aria-label={`@@ ${hunk.oldStart} ${hunk.newStart} @@`}>
-							{hunk.lines.map((line, n) => <span key={n} className={line.op === '+' ? 'lw-diff-add' : line.op === '-' ? 'lw-diff-remove' : undefined}>{`${line.op}${line.text}`}</span>)}
-						</pre>
-					))}
-				</>
-			)}
+			{preview.diff && <SchemaDiff diff={preview.diff} locale={locale} />}
 			{preview.command === 'incorporate' && <p className="lw-type">{m.incorporateNote}</p>}
 			{preview.command === 'seed' && ((preview.files ?? []).length
 				? <><p>{m.seedFiles}</p><ul>{preview.files!.map(f => <li key={f}><code>{f}</code></li>)}</ul></>

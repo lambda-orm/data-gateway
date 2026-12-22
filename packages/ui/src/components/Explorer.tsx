@@ -11,6 +11,7 @@ import { Locale } from '../domain/i18n'
 import { canDropIn, childrenOf, folderPaths, SavedItem, subtreeOf } from '../domain/savedItems'
 import { ConfirmDialog, Icons, ItemDialog, MenuButton, Modal } from './dialogs'
 import { adminMessagesOf } from '../domain/adminI18n'
+import { sourceWizardMessagesOf } from '../domain/sourceWizardI18n'
 import { FormFocus } from './SchemaForms'
 import { AdminApiPort, AdminCapabilities } from '../application/ports'
 import { BuildDialog, downloadBlob } from './BuildDialog'
@@ -82,6 +83,8 @@ export interface ExplorerAdmin {
 	/** the files under a folder of data/ or src/ */
 	loadFiles?: (schema: string, dir?: string) => Promise<{ roots: { data: string, src: string, model: string }, files: { path: string, dir: boolean }[] }>
 	onNewSchema: () => void
+	/** the wizard: entities from the database of a source, or of a new connection */
+	onSourceWizard?: (schema: string, source?: string) => void
 	onRemoveSchema: (schema: string) => void
 }
 
@@ -373,6 +376,10 @@ export const Explorer: React.FC<ExplorerProps> = ({ refresh, onRefreshSchema, sc
 	const newOf = (schema: string, section: 'entities' | 'enums' | 'sources' | 'mappings' | 'stages') => canWriteOf(section)
 		? <Action label={format(a.newNamed, { name: a[section] })} onClick={() => admin!.onOpenElement!(schema, { section })}><Icons.plus /></Action>
 		: null
+	// it reads the database (infrastructure.write) and writes the lambdaORM.yaml (config.write)
+	const wizardOf = (schema: string, source?: string) => admin?.onSourceWizard && admin.can.configWrite && admin.can.infrastructureWrite
+		? <Action label={`${sourceWizardMessagesOf(locale).title}${source === undefined ? '' : `: ${source}`}`} onClick={() => admin.onSourceWizard!(schema, source)}><Icons.wizard /></Action>
+		: null
 	const elementRows = (schema: string, section: 'enums' | 'sources' | 'mappings' | 'stages', names: string[], level: number) => names.length === 0
 		? [<Row key={`${section}-none`} level={level} label={a.empty} icon={null} muted />]
 		: names.map(name => (
@@ -380,7 +387,7 @@ export const Explorer: React.FC<ExplorerProps> = ({ refresh, onRefreshSchema, sc
 				onOpen={section === 'mappings' && admin?.onOpenMapping ? () => admin.onOpenMapping!(schema, name) : admin?.onOpenElement ? () => admin.onOpenElement!(schema, { section, name }) : undefined}
 				actions={section === 'stages' && admin?.onOpenStageDiagram
 					? <Action label={`${a.stageDiagram}: ${name}`} onClick={() => admin.onOpenStageDiagram!(schema, name)}><Icons.diagram /></Action>
-					: undefined} />
+					: section === 'sources' ? wizardOf(schema, name) : undefined} />
 		))
 	/**
 	 * The views of the schema (infrastructure.views, docs/VIEWS.md): each one with the entities it includes (as it lists
@@ -850,7 +857,7 @@ export const Explorer: React.FC<ExplorerProps> = ({ refresh, onRefreshSchema, sc
 										<>
 											{(['mappings', 'sources', 'stages'] as const).flatMap(section => [
 												<Row key={section} level={4} label={lower(a[section])} icon={section === 'mappings' ? <Icons.mappings /> : section === 'sources' ? <Icons.sources /> : <Icons.stages />} expanded={expanded.has(k(section))}
-													onToggle={unfold(section, () => loadDoc(s.path))} actions={newOf(s.path, section)} />,
+													onToggle={unfold(section, () => loadDoc(s.path))} actions={<>{newOf(s.path, section)}{section === 'sources' && wizardOf(s.path)}</>} />,
 												...(expanded.has(k(section)) ? (doc === undefined ? [<Row key={`${section}-loading`} level={5} label={m.loading} icon={null} muted />] : elementRows(s.path, section, namesIn(doc?.infrastructure?.[section]), 5)) : [])
 											])}
 											{admin.onOpenElement && (

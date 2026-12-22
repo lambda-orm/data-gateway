@@ -809,3 +809,25 @@ textarea.lw-enum-description { min-height: 56px; width: 100%; box-sizing: border
 .lw-trace-span dl { display: grid; grid-template-columns: max-content 1fr; gap: 2px 10px; margin: 0; }
 .lw-trace-span dt { color: var(--lw-muted); }
 .lw-trace-span dd { margin: 0; word-break: break-word; }
+
+/* the wizard of a source in its tab (SourceWizard, docs/SOURCE.md §11): its steps on top, its buttons below, what is in
+   between scrolls */
+.lw-source-wizard { height: 100%; min-height: 0; box-sizing: border-box; padding: 10px; display: flex; flex-direction: column; }
+.lw-source-wizard > h3 { margin: 0 0 var(--lw-space-2); }
+.lw-source-wizard-body { flex: 1; min-height: 0; overflow: auto; }
+.lw-source-wizard-top { position: sticky; top: 0; z-index: 2; background: var(--lw-bg); padding-bottom: var(--lw-space-2); }
+.lw-source-wizard-body .lw-table { width: 100%; }
+/* under the filter, which stays: its head goes with the rows */
+.lw-source-wizard-top ~ .lw-table th { position: static; }
+.lw-wizard-columns { display: grid; grid-template-columns: minmax(160px, 260px) minmax(0, 1fr); gap: var(--lw-space-4); }
+.lw-wizard-columns > ul { list-style: none; margin: 0; padding: 0; }
+.lw-wizard-columns > ul button { width: 100%; text-align: left; background: none; border-color: transparent; overflow-wrap: anywhere; }
+.lw-wizard-columns > ul button.lw-active { background: var(--lw-selected); }
+.lw-wizard-summary { columns: 3 200px; }
+/* a field of a connection and its button ${ }: its value from a variable, with its state and a value for it under it */
+.lw-connection-field { display: flex; align-items: center; gap: 6px; }
+.lw-connection-field > .lw-form-field { flex: 0 1 488px; min-width: 0; }
+.lw-variable-toggle { flex: none; height: 26px; padding: 0 6px; font-family: var(--lw-mono, ui-monospace, Menlo, Consolas, monospace); font-size: 11px; color: var(--lw-muted); }
+.lw-variable-toggle.lw-active { color: var(--lw-accent); border-color: var(--lw-accent); }
+.lw-connection-variable { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 2px 0 6px 128px; font-size: 12px; }
+.lw-connection-editor .lw-form-field > span { min-width: 0; overflow-wrap: anywhere; }

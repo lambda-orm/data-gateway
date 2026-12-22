@@ -1,7 +1,9 @@
 // The connection of a source as a form by dialect (docs/SOURCE.md §10): the fields each adapter of λORM reads, what the
 // form doesn't know kept in extra, variables, and the password written in the schema noticed.
 import { describe, expect, test } from 'vitest'
-import { connectionOf, fieldsOf, formForDialect, formOf, fromRaw, initialForm, modeOf, plainSecretIn, rawOf, suggestedVariable, variableOf } from '../src/domain/connectionForm'
+import {
+	connectionOf, fieldsOf, formForDialect, formOf, fromRaw, initialForm, modeOf, passwordInVariable, plainSecretIn, rawOf, suggestedFieldVariable, suggestedVariable, takesVariable, variableOf, variableValueOf
+} from '../src/domain/connectionForm'
 import { connectionMessagesOf } from '../src/domain/connectionI18n'
 import { LOCALES } from '../src/domain/i18n'
 
@@ -117,5 +119,28 @@ describe('variables, JSON and secrets', () => {
 			for (const key of Object.keys(en)) expect((m as any)[key], `${code} ${key}`).toBeTruthy()
 		}
 		expect(connectionMessagesOf('es').test).toBe('Probar')
+	})
+})
+
+describe('a field from a variable', () => {
+	test('the port of MongoDB and Oracle as a variable is read back', () => {
+		for (const dialect of ['MongoDB', 'Oracle']) {
+			const values = { host: '${H}', port: '${P}', user: 'app', password: '${PW}' }
+			expect(formOf(dialect, connectionOf(dialect, { values, extra: {} }))!.values, dialect).toMatchObject(values)
+		}
+	})
+	test('the value of a variable that goes inside a url is encoded', () => {
+		expect(variableValueOf('MongoDB', 'password', 'p@ss/1')).toBe('p%40ss%2F1')
+		expect(variableValueOf('PostgreSQL', 'password', 'p@ss/1')).toBe('p@ss/1')
+	})
+	test('only the password in a variable; a secret the form can\'t show: none', () => {
+		expect(passwordInVariable('SqlServer', connectionOf('SqlServer', { values: { host: 'db', user: 'sa', password: 'x' }, extra: {} }), 'PW'))
+			.toEqual({ connection: { server: 'db', authentication: { type: 'default', options: { userName: 'sa', password: '${PW}' } } }, value: 'x' })
+		expect(passwordInVariable('PostgreSQL', { host: 'db', password: 'x', token: 'y' }, 'PW')).toBeUndefined()
+		expect(passwordInVariable('PostgreSQL', 'postgres://u:p@db/x', 'PW')).toBeUndefined()
+	})
+	test('what an adapter takes only as a number is not a variable', () => {
+		expect(fieldsOf('Http').filter(takesVariable).map(f => f.key)).toEqual(['url'])
+		expect(suggestedFieldVariable('main', 'connectionTimeoutMillis')).toBe('ORM_MAIN_CONNECTION_TIMEOUT_MILLIS')
 	})
 })

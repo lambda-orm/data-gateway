@@ -454,6 +454,11 @@ espera, con un botón **Test**.
 - **Secretos:** una contraseña escrita en el formulario va al `lambdaORM.yaml`; el formulario lo advierte y ofrece
   **guardar la conexión en una variable**: escribe el JSON en el `.env` (`PUT …/variables`, `infrastructure.write`) y
   deja `connection: ${NOMBRE}`. Un campo puede ser también una variable (`password: ${PG_PASSWORD}`).
+- **Una variable por campo:** el botón `${ }` de un campo (texto, número o contraseña) lo toma de una variable
+  (`ORM_<SOURCE>_<CAMPO>`, se puede cambiar), dice si está en el `.env` y deja guardar ahí su valor; volver a apretarlo
+  recupera lo escrito. No lo tienen los checkbox, las listas, el JSON (adentro sí acepta `${NOMBRE}`) ni el `timeout` de
+  Http y Grpc (su adapter solo lee un número). En MongoDB el usuario y la contraseña van dentro de la url: su valor se
+  guarda codificado.
 - **Test:** con el source guardado y sin editar, prueba el del schema; con lo que se está editando, la conexión sin
   guardar.
 
@@ -467,11 +472,42 @@ POST /admin/workspaces/:schema/sources/test    { dialect, connection, name?, tim
 - `check` es `check_connections` de λORM con los pools del schema: toma una conexión de cada source (todos los que
   tienen conexión, los de un stage, o los dados).
 - `test` abre una vez una conexión que no está guardada y la cierra: las variables se resuelven como λORM resuelve
-  las del schema (el entorno de la gateway) y, si no están, del `.env` del schema tal como está ahora, con una nota: la
-  gateway toma el `.env` al arrancar. Después de tomar la conexión le pregunta algo al servidor: `SELECT 1` (Oracle
+  las del schema (el entorno de la gateway) y, si no están, del `.env` del schema tal como está ahora (el
+  schema también lo toma al recargarse, sin reiniciar la gateway). Después de tomar la conexión le pregunta algo al servidor: `SELECT 1` (Oracle
   `FROM DUAL`), `ping` de MongoDB (su cliente no conecta hasta usarse), una conexión TCP al host de una API (Http,
   Grpc). Un archivo de SQLite que no existe no se crea (la nota lo dice). Un error de la conexión (una variable que
   no está, un texto que no es JSON) es su respuesta (`ok: false`), sin repetir el valor.
 - Seguridad: `test` hace que la gateway abra una conexión adonde se le dice, por eso pide `infrastructure.write` (el
   permiso de cambiar los sources) y tiene timeout (10 s por defecto, 60 s como máximo). En el MCP de management es
   `admin_connection_test`, solo con `mcp.adminWrites`; `check` es `admin_sources_check`.
+
+## 11. El wizard: entidades desde una base
+
+La varita está donde se conecta a las bases, en los **sources** de un schema (`infrastructure` → `out` → `sources`): la
+de la carpeta empieza con una conexión nueva, la de un source (o el botón de su vista) con ese source. Se abre en un tab
+principal, con cuatro pasos: **source** → **entidades** → **propiedades** → **revisión** (el diff del `lambdaORM.yaml`).
+Nada se escribe hasta el último, y la base solo se lee. Un schema nuevo se crea vacío (**Schemas** → nuevo) y se llena
+desde sus sources. El tab no se guarda con el workspace: cerrarlo descarta lo elegido.
+
+- **Solo agrega.** Lo que el schema ya tiene se muestra marcado y no se toca; quitar o actualizar es del Pull (§6).
+- **Contraseñas:** la contraseña va a una variable del `.env` (`ORM_<SOURCE>_PASSWORD`), nunca al `lambdaORM.yaml`; si
+  el formulario no puede separarla (está en una url o en un header), va la conexión entera (`ORM_<SOURCE>_CNX`).
+- **Clave primaria:** en una entidad nueva no se puede destildar.
+- **Relaciones:** una FK a una tabla que no se eligió ni está en el schema se deja afuera; el wizard ofrece agregarla.
+- **La regla del stage:** un source solo en su stage recibe todo; con otros, `entity.in([...])` con sus entidades,
+  antes del que recibe el resto. Si su condición tiene otra forma, se avisa.
+- **Nombres repetidos:** una tabla nueva que se llamaría como una entidad de otro source es un error: hay que darle
+  otro nombre.
+
+```
+POST /admin/schema-wizard/structure  { schema?, source: { name, dialect?, connection? }, variables? }
+→ { source, dialect, dbSchema?, entities, … }                 schema nuevo: schema.admin; existente: infrastructure.write
+POST /admin/schema-wizard/preview    { …, path?, name?, description?, stage?, entities, columns?, names?, tablePrefix? }
+→ { text, version?, diff, entities, warnings, … }             schema nuevo: schema.admin; existente: config.write
+                                                              (con una conexión nueva, también infrastructure.write)
+```
+
+`source` sin `connection` es uno del schema. Lo que la vista previa devuelve se escribe con lo que ya había: `PUT
+…/variables` y `PUT …/schema` con su `version`. La API sirve también para un schema nuevo (`path` en vez de `schema`),
+que se crea con `POST /admin/workspaces` (`text` y `variables`); el IDE no lo usa.
+`lab/rnacentral` es el lab para probarlo.

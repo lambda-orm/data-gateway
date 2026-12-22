@@ -32,6 +32,8 @@ export interface ConnectionMessages {
 	plainSecret: string
 	keepInVariable: string
 	setValue: string
+	/** the button of a field: its value from a variable, or written */
+	fromVariable: string
 	saveVariable: string
 	variableSaved: string
 	test: string
@@ -75,6 +77,7 @@ const ROWS: Row[] = [
 	['plainSecret', 'The password will be written in lambdaORM.yaml as it is. Keep the connection in a variable of the .env instead.', 'La contraseña se va a escribir tal cual en lambdaORM.yaml. Mejor guardá la conexión en una variable del .env.', 'A senha será escrita como está no lambdaORM.yaml. Prefira guardar a conexão em uma variável do .env.', 'Le mot de passe sera écrit tel quel dans lambdaORM.yaml. Gardez plutôt la connexion dans une variable du .env.', 'La password verrà scritta così com’è in lambdaORM.yaml. Meglio tenere la connessione in una variabile del .env.', 'Das Passwort wird unverändert in lambdaORM.yaml geschrieben. Lege die Verbindung besser in einer Variable der .env ab.', 'Het wachtwoord wordt zo in lambdaORM.yaml geschreven. Bewaar de verbinding liever in een variabele van de .env.', 'La contrasenya s’escriurà tal qual a lambdaORM.yaml. Millor desa la connexió en una variable del .env.', 'O contrasinal escribirase tal cal en lambdaORM.yaml. Mellor garda a conexión nunha variable do .env.', 'Pasahitza dagoen bezala idatziko da lambdaORM.yaml-en. Hobe da konexioa .env-eko aldagai batean gordetzea.'],
 	['keepInVariable', 'Keep in a variable', 'Guardar en una variable', 'Guardar em uma variável', 'Garder dans une variable', 'Tieni in una variabile', 'In einer Variable ablegen', 'In een variabele bewaren', 'Desar en una variable', 'Gardar nunha variable', 'Aldagai batean gorde'],
 	['setValue', 'Set its value', 'Darle un valor', 'Definir seu valor', 'Définir sa valeur', 'Imposta il suo valore', 'Wert setzen', 'Waarde instellen', 'Donar-li un valor', 'Darlle un valor', 'Balioa ezarri'],
+	['fromVariable', 'From a variable', 'Desde una variable', 'De uma variável', 'Depuis une variable', 'Da una variabile', 'Aus einer Variable', 'Uit een variabele', 'Des d’una variable', 'Desde unha variable', 'Aldagai batetik'],
 	['saveVariable', 'Save in the .env', 'Guardar en el .env', 'Salvar no .env', 'Enregistrer dans le .env', 'Salva nel .env', 'In der .env speichern', 'Opslaan in de .env', 'Desar al .env', 'Gardar no .env', '.env-en gorde'],
 	['variableSaved', '{name} saved in the .env: the source uses it', '{name} guardada en el .env: el source la usa', '{name} salva no .env: o source a usa', '{name} enregistrée dans le .env : le source l’utilise', '{name} salvata nel .env: il source la usa', '{name} in der .env gespeichert: die source verwendet sie', '{name} opgeslagen in de .env: de source gebruikt haar', '{name} desada al .env: el source la fa servir', '{name} gardada no .env: o source úsaa', '{name} .env-en gordeta: source-ak erabiltzen du'],
 	['test', 'Test', 'Probar', 'Testar', 'Tester', 'Prova', 'Testen', 'Testen', 'Provar', 'Probar', 'Probatu'],

@@ -37,6 +37,8 @@ import { problemsOfElement, schemaProblemsOf } from '../domain/schemaProblems'
 import { RestAdminApi } from '../infrastructure/restAdminApi'
 import { GatewayWorkspaceStore } from '../infrastructure/gatewayWorkspaceStore'
 import { adminMessagesOf, format } from '../domain/adminI18n'
+import { sourceWizardMessagesOf } from '../domain/sourceWizardI18n'
+import { SourceWizard } from './SourceWizard'
 import { AdminApiPort, AdminCapabilities, canSection, sectionOfElement } from '../application/ports'
 
 
@@ -128,7 +130,7 @@ const writeFlag = (key: string): void => { try { globalThis.localStorage?.setIte
 /** What tells that the schemas changed: their routes, states and the version each serves */
 const revisionOf = (schemas: SchemaInfo[]): string => schemas.map(s => `${s.path}|${s.status}|${s.since ?? ''}|${s.pending ?? ''}|${s.reason ?? ''}`).join('\n')
 
-type TabKind = 'query' | 'domain' | 'entity' | 'diagram' | 'schemaFile' | 'projectFile' | 'appElement' | 'schema' | 'element' | 'file' | 'page' | 'stageDiagram' | 'panel' | 'mapping' | 'wizard'
+type TabKind = 'query' | 'domain' | 'entity' | 'diagram' | 'schemaFile' | 'projectFile' | 'appElement' | 'schema' | 'element' | 'file' | 'page' | 'stageDiagram' | 'panel' | 'mapping' | 'wizard' | 'sourceWizard'
 
 interface DiagramDraft { entities: string[], positions?: Record<string, { x: number, y: number }>, bends?: Record<string, number>, compact: boolean, detail?: DiagramDetail, relationNames: boolean, descriptions?: boolean, fieldOrder?: FieldOrder, hiddenFields?: HiddenFields }
 
@@ -164,6 +166,8 @@ interface Tab {
 	stageView?: StageView
 	/** How the view of a source was left: its tab, the stage of its diagram, physical or logical */
 	sourceView?: SourceViewState
+	/** The source a source wizard starts with; none: a new connection (the tab is not kept with the workspace) */
+	source?: string
 	/** The page of the application of a page tab (account, preferences) */
 	page?: string
 	/** The connection it belongs to (by default the first) */
@@ -178,6 +182,9 @@ interface Tab {
 
 /** How a diagram of a stage is shown, as compared: what is not set is the default */
 const viewKey = (v: StageView | undefined) => ({ orientation: v?.orientation ?? 'top', detail: v?.detail ?? 'tables', positions: v?.positions ?? {} })
+
+/** a tab kept with the workspace: a wizard half done is not */
+const isKept = (tab: Tab) => tab.kind !== 'wizard' && tab.kind !== 'sourceWizard'
 
 const SAME = (a: SavedQueryContent, b: SavedQueryContent) => a.mode === b.mode && a.query === b.query && a.script === b.script && a.data === b.data && a.options === b.options
 const contentOf = (q: SavedQuery): SavedQueryContent => ({ mode: q.mode, query: q.query, script: q.script, data: q.data, options: q.options })
@@ -274,6 +281,7 @@ interface Openers {
 	stageDiagram: (conn: string, schema: string, stage: string) => void
 	mapping: (conn: string, schema: string, mapping: string) => void
 	newSchema: (conn: string) => void
+	sourceWizard: (conn: string, schema: string, source?: string) => void
 	removeSchema: (conn: string, schema: string) => void
 }
 
@@ -521,6 +529,7 @@ const ConnectionSection: React.FC<{
 							loadFiles,
 							...(adminApi.scope ? { loadScope: (schema: string) => adminApi.scope!(schema), scopeRevision } : {}),
 							onNewSchema: () => open.newSchema(id),
+							...(adminApi.wizardStructure ? { onSourceWizard: (schema: string, source?: string) => open.sourceWizard(id, schema, source) } : {}),
 							onRemoveSchema: schema => open.removeSchema(id, schema)
 						} : undefined} />
 				</>
@@ -637,13 +646,13 @@ export const Workspace: React.FC<WorkspaceProps> = ({ store, workspaceKey, maxTa
 	}, [sessionStore])
 	const snapshot = (): WorkspaceSession => ({
 		version: 1,
-		tabs: tabs.filter(t => t.kind !== 'wizard').map(({ id, ...tab }) => {
+		tabs: tabs.filter(isKept).map(({ id, ...tab }) => {
 			const content = contents.current.get(id)
 			return tab.kind === 'query' && content
 				? { ...tab, schema: content.schema ?? tab.schema, initial: { mode: content.mode, query: content.query, script: content.script, data: content.data, options: content.options } }
 				: tab
 		}),
-		active: Math.max(0, tabs.filter(t => t.kind !== 'wizard').findIndex(t => t.id === active)),
+		active: Math.max(0, tabs.filter(isKept).findIndex(t => t.id === active)),
 		expanded: Object.entries(expandedNow.current).flatMap(([conn, keys]) => heading ? keys.map(k => `${conn}${SEP}${k}`) : keys),
 		collapsed
 	})
@@ -823,9 +832,15 @@ export const Workspace: React.FC<WorkspaceProps> = ({ store, workspaceKey, maxTa
 		if (kept) { openSaved(conn, kept); return }
 		if (!reuse(t => same(conn, t) && t.kind === 'stageDiagram' && t.schema === schema && t.stage === stage)) add({ kind: 'stageDiagram', title: format(a.stageDiagramOf, { name: stage }), schema, stage, connection: conn })
 	}
+	const openSourceWizard = (conn: string, schema: string, source?: string) => {
+		if (!reuse(t => same(conn, t) && t.kind === 'sourceWizard' && t.schema === schema && t.source === source)) {
+			add({ kind: 'sourceWizard', title: `${source ?? (schema || '/')} · ${sourceWizardMessagesOf(workbench.locale).title}`, schema, source, connection: conn })
+		}
+	}
 	const openMapping = (conn: string, schema: string, mapping: string) => {
 		if (!reuse(t => same(conn, t) && t.kind === 'mapping' && t.schema === schema && t.mapping === mapping)) add({ kind: 'mapping', title: mapping, schema, mapping, connection: conn })
 	}
+
 	const openDomain = (conn: string, schema: string) => {
 		if (!reuse(t => same(conn, t) && t.kind === 'domain' && t.schema === schema)) add({ kind: 'domain', title: `${x.domainYaml} ${schema || '/'}`, schema, connection: conn })
 	}
@@ -853,6 +868,7 @@ export const Workspace: React.FC<WorkspaceProps> = ({ store, workspaceKey, maxTa
 		stageDiagram: openStageDiagram,
 		mapping: openMapping,
 		newSchema: conn => setNewSchema(conn),
+		sourceWizard: openSourceWizard,
 		removeSchema: (conn, schema) => setRemoving({ conn, schema })
 	}
 	// a box out of a diagram: its place and the lines that touched it go too
@@ -1000,7 +1016,7 @@ export const Workspace: React.FC<WorkspaceProps> = ({ store, workspaceKey, maxTa
 		if (e.key === 'Enter') { e.preventDefault(); fitWidth() }
 	}
 
-	const iconOf = (tab: Tab) => tab.kind === 'wizard' ? <Icons.wizard /> : tab.kind === 'page' ? pages?.[tab.page ?? '']?.icon ?? null : tab.kind === 'element' ? <Icons.edit /> : tab.kind === 'mapping' ? <Icons.mappings /> : tab.kind === 'stageDiagram' ? <Icons.stages /> : tab.kind === 'schema' ? <Icons.terminal /> : tab.kind === 'file' ? <Icons.query /> : tab.kind === 'appElement' ? <Icons.code /> : tab.kind === 'domain' || tab.kind === 'schemaFile' || tab.kind === 'projectFile' ? <Icons.yaml /> : tab.kind === 'entity' ? <Icons.entity /> : tab.kind === 'diagram' ? <Icons.diagram /> : tab.kind === 'panel' ? <Icons.dashboard /> : savedOf(tab) ? <Icons.query /> : null
+	const iconOf = (tab: Tab) => tab.kind === 'wizard' || tab.kind === 'sourceWizard' ? <Icons.wizard /> : tab.kind === 'page' ? pages?.[tab.page ?? '']?.icon ?? null : tab.kind === 'element' ? <Icons.edit /> : tab.kind === 'mapping' ? <Icons.mappings /> : tab.kind === 'stageDiagram' ? <Icons.stages /> : tab.kind === 'schema' ? <Icons.terminal /> : tab.kind === 'file' ? <Icons.query /> : tab.kind === 'appElement' ? <Icons.code /> : tab.kind === 'domain' || tab.kind === 'schemaFile' || tab.kind === 'projectFile' ? <Icons.yaml /> : tab.kind === 'entity' ? <Icons.entity /> : tab.kind === 'diagram' ? <Icons.diagram /> : tab.kind === 'panel' ? <Icons.dashboard /> : savedOf(tab) ? <Icons.query /> : null
 	const activeTab = tabs.find(t => t.id === active)
 	const saveKeys = (tab: Tab) => (e: React.KeyboardEvent) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); save(tab) } }
 	const texts = { ...x, entities: x.entities }
@@ -1119,6 +1135,7 @@ export const Workspace: React.FC<WorkspaceProps> = ({ store, workspaceKey, maxTa
 										? (
 											<SourceView admin={adminApi} api={r.api} schema={tab.schema ?? ''} source={sourceName} theme={theme} locale={workbench.locale} revision={sinceOf(conn, tab.schema)}
 												form={elementForm} editRequest={tab.editRequest ?? tab.removeRequest}
+												onWizard={adminApi.wizardStructure && can?.configWrite && can.infrastructureWrite ? () => openSourceWizard(conn, tab.schema ?? '', sourceName) : undefined}
 												view={tab.sourceView} onViewChange={sourceView => setTabs(all => all.map(t => t.id === tab.id ? { ...t, sourceView } : t))}
 												onOpenEntity={entity => openEntity(conn, tab.schema ?? '', entity)} />
 											)
@@ -1139,6 +1156,15 @@ export const Workspace: React.FC<WorkspaceProps> = ({ store, workspaceKey, maxTa
 											</details>
 										)}
 									</CommandsPanel>
+								)}
+								{r && tab.kind === 'sourceWizard' && adminApi && (
+									<SourceWizard admin={adminApi} schema={tab.schema ?? ''} source={tab.source} theme={theme} locale={workbench.locale}
+										onClose={() => close(tab.id)}
+										onDone={() => {
+											setNotice(format(sourceWizardMessagesOf(workbench.locale).changed, { name: tab.schema || '/' }))
+											close(tab.id)
+											r.pokeSoon()
+										}} />
 								)}
 								{r && tab.kind === 'wizard' && tab.wizardOf && (
 									<QueryWizard inline api={r.api} schema={tab.schema ?? ''} domain={tab.wizardOf.domain} initial={tab.wizardOf.initial} reading={tab.wizardOf.reading}

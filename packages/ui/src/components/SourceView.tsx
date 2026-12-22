@@ -4,6 +4,7 @@ import { adminMessagesOf } from '../domain/adminI18n'
 import { format } from '../domain/i18n'
 import { namePattern } from '../domain/namePattern'
 import { fromYaml } from '../domain/results'
+import { sourceWizardMessagesOf } from '../domain/sourceWizardI18n'
 import { sourceMessagesOf } from '../domain/sourceI18n'
 import { comparisonOf, entitiesByStatus, PullChoice, pullColumnsOf, pullRequestOf, PullStatus, pushByEntity, ruleWith, SourceComparison, sourceDiagramOf, stagesOfSource } from '../domain/sourceView'
 import { CommandPreviewBox } from './CommandsPanel'
@@ -31,6 +32,8 @@ export interface SourceViewProps {
 	form: React.ReactNode
 	/** asked to edit or to remove it (its form does it): the tab Information comes to the front */
 	editRequest?: number
+	/** opens the wizard that takes entities from its database */
+	onWizard?: () => void
 	view?: SourceViewState
 	onViewChange?: (view: SourceViewState) => void
 	/** a double click on an entity of its diagram */
@@ -55,7 +58,7 @@ const STATUS_ORDER: PullStatus[] = ['new', 'differs', 'onlyInSchema', 'equal']
  * and its diagram with its tables and columns. Compare is λORM's fetch on the source; push, pull, drop and incorporate
  * run on it alone (λORM's sources and entities), each with its preview.
  */
-export const SourceView: React.FC<SourceViewProps> = ({ admin, api, schema, source, theme = 'light', locale, revision, form, editRequest, view, onViewChange, onOpenEntity, pollMs = 500 }) => {
+export const SourceView: React.FC<SourceViewProps> = ({ admin, api, schema, source, theme = 'light', locale, revision, form, editRequest, onWizard, view, onViewChange, onOpenEntity, pollMs = 500 }) => {
 	const m = sourceMessagesOf(locale)
 	const a = adminMessagesOf(locale)
 	const tab = view?.tab ?? 'information'
@@ -237,6 +240,7 @@ export const SourceView: React.FC<SourceViewProps> = ({ admin, api, schema, sour
 						<button key={key} type="button" role="tab" aria-selected={tab === key} className={tab === key ? 'lw-active' : ''} onClick={() => setView({ tab: key })}>{key === 'information' ? <Icons.info size={14} /> : <Icons.diagram size={14} />}{m[key]}</button>
 					))}
 				</div>
+				{onWizard && <button type="button" onClick={onWizard}><Icons.wizard size={16} /> {sourceWizardMessagesOf(locale).title}</button>}
 			</div>
 			{error && <div className="lw-notice" role="alert">{error}</div>}
 

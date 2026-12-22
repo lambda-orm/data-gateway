@@ -58,7 +58,8 @@ describe('the connection of a source', () => {
 		fireEvent.change(input('user'), { target: { value: 'app' } })
 		fireEvent.change(input('password'), { target: { value: '${PG_PASSWORD}' } })
 		expect(last).toEqual({ host: 'localhost', port: 5432, database: 'shop', user: 'app', password: '${PG_PASSWORD}' })
-		expect(input('password').type).toBe('password')
+		// the name of a variable is seen, a password isn't
+		expect(input('password').type).toBe('text')
 		// what the form doesn't know, in extra
 		fireEvent.change(screen.getByLabelText('extra'), { target: { value: '{"application_name": "ide"}' } })
 		expect(last).toMatchObject({ application_name: 'ide', host: 'localhost' })
@@ -69,6 +70,36 @@ describe('the connection of a source', () => {
 		await waitFor(() => expect(input('port').value).toBe('3306'))
 		expect(input('user').value).toBe('app')
 		expect(last).toMatchObject({ port: 3306, user: 'app' })
+	})
+
+	test('one field from a variable: its name suggested, its value kept in the .env, and back to what was written', async () => {
+		const { admin, calls } = adminOf()
+		let last: any
+		render(<Harness admin={admin} seen={v => { last = v }} />)
+		fireEvent.change(input('host'), { target: { value: 'db' } })
+		fireEvent.change(input('password'), { target: { value: 'secret' } })
+		expect(input('password').type).toBe('password')
+		const toggle = screen.getByRole('button', { name: 'From a variable: Password' })
+		fireEvent.click(toggle)
+		expect(toggle.getAttribute('aria-pressed')).toBe('true')
+		expect(last).toEqual({ host: 'db', port: 5432, password: '${ORM_MAIN_PASSWORD}' })
+		await screen.findByText(/not defined in the .env/)
+		// what was written is offered as its value
+		expect(input('value of password').value).toBe('secret')
+		fireEvent.click(screen.getByRole('button', { name: 'Save in the .env' }))
+		await waitFor(() => expect(calls.setVariables).toHaveBeenCalledWith('shop', { set: { ORM_MAIN_PASSWORD: 'secret' } }))
+		await screen.findByText('defined in the .env')
+		fireEvent.click(screen.getByRole('button', { name: 'From a variable: Port' }))
+		expect(last.port).toBe('${ORM_MAIN_PORT}')
+		fireEvent.click(screen.getByRole('button', { name: 'From a variable: Port' }))
+		expect(last.port).toBe(5432)
+	})
+
+	test('a field from a variable without infrastructure.write: its name, not its value', () => {
+		const { admin } = adminOf()
+		render(<Harness admin={admin} canAdmin={false} initial={{ host: '${DB_HOST}' }} />)
+		expect(input('host').value).toBe('${DB_HOST}')
+		expect(screen.queryByRole('button', { name: 'Set its value: Host' })).toBeNull()
 	})
 
 	test('MongoDB builds its url', () => {

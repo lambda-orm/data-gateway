@@ -1,5 +1,14 @@
 # Changelog
 
+### Unreleased
+
+- **A wizard that takes entities from a database**, in the sources of a schema (needs the data-gateway with
+  `/admin/schema-wizard`): the source or a new connection, its tables, their columns, and what changes in the
+  `lambdaORM.yaml`, step by step in a tab.
+- **A field of a connection from a variable**: the button `${ }` of each field of the form of a source (host, port,
+  user, password…) takes it from a variable, says whether the `.env` has it and keeps its value there.
+- **Pull**: the columns of a new table are shown to choose (with the gateway in Rust the step had none).
+
 ### 1.32.0 (2026-12-21)
 
 - **The form of a mapping**: Edit on a mapping opens its form on the same tab (List or Diagram); the form has Config

@@ -362,6 +362,10 @@ export interface AdminApiPort {
 	stageRouting? (schema: string, stage: string): Promise<StageRouting>
 	/** a new schema; its name and description go on top of its lambdaORM.yaml */
 	createWorkspace (path: string, copyOf?: string, about?: { name?: string, description?: string }): Promise<{ path: string, version: string }>
+	/** the tables of a connection that is not saved yet, or of a source of a schema (docs/SOURCE.md §11; data-gateway ≥ 9.38) */
+	wizardStructure? (request: WizardTarget): Promise<SourceStructure>
+	/** the lambdaORM.yaml with the tables and columns chosen; nothing is written (data-gateway ≥ 9.38) */
+	wizardPreview? (request: WizardTarget & PullSelection & { entities: string[], stage?: string }): Promise<WizardPreview>
 	removeWorkspace (path: string): Promise<{ trash: string }>
 	/** what is saved in every workspace; undefined when it didn't change since that version */
 	workbench (version?: string): Promise<{ version: string, items: (SavedItem & { version?: string })[], problems?: WorkbenchProblem[] } | undefined>
@@ -386,6 +390,29 @@ export interface AdminApiPort {
 	testConnection? (schema: string, request: { dialect: string, connection: unknown, name?: string, timeout?: number }): Promise<ConnectionTest>
 	jobs (schema: string): Promise<Job[]>
 	job (schema: string, id: string): Promise<Job>
+}
+
+/** What the wizard works on: a source of a schema, or a new one */
+export interface WizardTarget {
+	schema: string
+	/** a connection: a new source; without it, one of the schema */
+	source: { name: string, dialect?: string, connection?: unknown }
+	/** variables that are not in the .env yet: the connection may name them */
+	variables?: Record<string, string>
+}
+
+/** The lambdaORM.yaml the wizard would leave */
+export interface WizardPreview {
+	text: string
+	/** the version of the schema it was made from */
+	version?: string
+	stage: string
+	source: string
+	mapping: string
+	/** the entities it adds (new) or changes */
+	entities: { name: string, new: boolean, properties: number }[]
+	warnings: string[]
+	diff: NonNullable<CommandPreview['diff']>
 }
 
 /** A source of the stage and some of its entities: a command only on them (docs/SOURCE.md §7) */
