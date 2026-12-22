@@ -445,23 +445,43 @@ impl AdminService {
     }
 
     /// One change of one element, on the lambdaORM.yaml as it is now, if that element is still as it was read
-    /// (expected); written keeping the rest of the file, and only if the schema stays valid and loads
+    /// (expected); written keeping the rest of the file, and only if the schema stays valid and loads. With `patches`,
+    /// several changes in order and one write: all of them or none
     pub async fn patch_schema(&self, principal: &Principal, path: &str, body: &Value) -> GatewayResult<Value> {
-        let patch: SchemaPatch = serde_json::from_value(body.clone())
-            .map_err(|e| validation(format!("a patch is {{ op, at, value?, to?, expected? }}: {e}")))?;
-        self.require(principal, &section_of(&patch.at, "write"), path)?;
+        let several = body.get("patches");
+        let patches: Vec<SchemaPatch> = match several {
+            Some(list) => serde_json::from_value(list.clone()),
+            None => serde_json::from_value(body.clone()).map(|patch| vec![patch]),
+        }
+        .map_err(|e| validation(format!("a patch is {{ op, at, value?, to?, expected? }}: {e}")))?;
+        let Some(patch) = patches.first() else {
+            return Err(validation("patches has at least one change"));
+        };
+        for patch in &patches {
+            self.require(principal, &section_of(&patch.at, "write"), path)?;
+        }
         let schema = self.schema(path)?;
         let file = schema.workspace.join(SCHEMA_FILE);
         let _guard = self.lock.lock().await;
         let before = Self::read_file(&schema, path)?;
         let version = version_of(before.as_bytes());
-        let patched = apply_patch(&Self::parsed(&before)?, &patch).map_err(|error| match error {
-            PatchError::Invalid(message) => validation(message),
-            PatchError::NotFound(message) => GatewayError::not_found(message),
-            PatchError::Conflict(message, current) => GatewayError::new(412, "PreconditionFailedError", message)
-                .with_details(json!({ "current": current, "version": version })),
-        })?;
-        let text = yaml_merge::merge(&before, &patched.schema);
+        let mut after = Self::parsed(&before)?;
+        let mut references: Vec<String> = Vec::new();
+        for patch in &patches {
+            let patched = apply_patch(&after, patch).map_err(|error| match error {
+                PatchError::Invalid(message) => validation(message),
+                PatchError::NotFound(message) => GatewayError::not_found(message),
+                PatchError::Conflict(message, current) => GatewayError::new(412, "PreconditionFailedError", message)
+                    .with_details(json!({ "current": current, "version": version })),
+            })?;
+            after = patched.schema;
+            for reference in patched.references {
+                if !references.contains(&reference) {
+                    references.push(reference);
+                }
+            }
+        }
+        let text = yaml_merge::merge(&before, &after);
         if text.len() > self.config.max_file_bytes {
             return Err(GatewayError::new(
                 413,
@@ -493,32 +513,41 @@ impl AdminService {
         };
         let parsed_before = Self::parsed(&before)?;
         let after_version = version_of(text.as_bytes());
-        self.changed(
-            principal,
-            &schema,
+        let versions =
+            json!({ "before": super::history::short(&version), "after": super::history::short(&after_version) });
+        let diff = super::history::json_diff(&parsed_before, &after, "");
+        let targets: Vec<String> = patches.iter().map(|p| p.at.join("/")).collect();
+        let change = if several.is_some() {
+            json!({ "kind": "schema.patch", "target": targets.join(","), "diff": diff, "version": versions })
+        } else {
             json!({
                 "kind": "schema.patch",
-                "target": patch.at.join("/"),
+                "target": targets[0],
                 "op": patch.op,
                 "before": if patch.op == "add" { None } else { crate::domain::schema_patch::element_at(&parsed_before, &patch.at).cloned() },
-                "after": if patch.op == "remove" { None } else { crate::domain::schema_patch::element_at(&patched.schema, &renamed).cloned() },
-                "diff": super::history::json_diff(&parsed_before, &patched.schema, ""),
-                "version": { "before": super::history::short(&version), "after": super::history::short(&after_version) }
-            }),
-            Some(&super::history::short(&after_version)),
-        );
+                "after": if patch.op == "remove" { None } else { crate::domain::schema_patch::element_at(&after, &renamed).cloned() },
+                "diff": diff,
+                "version": versions
+            })
+        };
+        self.changed(principal, &schema, change, Some(&super::history::short(&after_version)));
         let (added, removed) = lines_changed(&before, &text);
+        let done: Vec<String> = patches
+            .iter()
+            .map(|p| {
+                let to = p.to.as_deref().map(|t| format!(" to {t}")).unwrap_or_default();
+                format!("{} {}{to}", p.op, p.at.join("/"))
+            })
+            .collect();
         tracing_info(&format!(
-            "admin: \"{}\" {} {}{} in {}/{SCHEMA_FILE}",
+            "admin: \"{}\" {} in {}/{SCHEMA_FILE}",
             principal.name,
-            patch.op,
-            patch.at.join("/"),
-            patch.to.as_deref().map(|t| format!(" to {t}")).unwrap_or_default(),
+            done.join(", "),
             schema.label()
         ));
         Ok(json!({
             "version": version_of(text.as_bytes()),
-            "references": patched.references,
+            "references": references,
             "added": added,
             "removed": removed,
             "issues": []
@@ -681,6 +710,33 @@ mod flow {
             .await
             .unwrap_err();
         assert_eq!(error.status, 404);
+        // several changes: all of them, or none
+        let entity =
+            json!({ "name": "Notes", "primaryKey": ["id"], "properties": [{ "name": "id", "type": "integer" }] });
+        let several = |last: &str| {
+            json!({ "patches": [
+                { "op": "add", "at": ["domain", "entities"], "value": entity },
+                { "op": "remove", "at": ["domain", "entities", last] }
+            ] })
+        };
+        let error = admin.patch_schema(&who, "shop", &several("Nope")).await.unwrap_err();
+        assert_eq!(error.status, 404);
+        assert_eq!(
+            std::fs::read_to_string(root.join("shop").join(SCHEMA_FILE)).unwrap(),
+            text
+        );
+        admin.patch_schema(&who, "shop", &several("Products")).await.unwrap();
+        let text = std::fs::read_to_string(root.join("shop").join(SCHEMA_FILE)).unwrap();
+        assert!(
+            text.contains("name: Notes") && !text.contains("name: Products"),
+            "{text}"
+        );
+        assert!(
+            admin
+                .patch_schema(&who, "shop", &json!({ "patches": [] }))
+                .await
+                .is_err()
+        );
 
         let vars = admin
             .set_variables(&who, "shop", &json!({ "set": { "SHOP_DB": "a b" } }))
