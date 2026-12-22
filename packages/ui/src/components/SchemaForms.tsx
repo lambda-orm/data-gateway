@@ -723,7 +723,8 @@ export const SchemaForms: React.FC<SchemaFormsProps> = ({ admin, theme, schema, 
 
 	const changed = draft !== undefined && JSON.stringify(clean(draft)) !== JSON.stringify(clean(read ?? {}))
 
-	// its buttons: in the header of the view it is in, at the level of its tabs; alone, in a bar of its own
+	// its buttons: in the header of the view it is in, at the level of its tabs (edited, only Cancel and Save, so that
+	// they fit); alone, in a bar of its own
 	const bar = (title: string, buttons: React.ReactNode) => place
 		? place.bar && createPortal(buttons, place.bar)
 		: <div className="lw-toolbar"><strong>{title}</strong><span className="lw-spacer" />{buttons}</div>
@@ -800,7 +801,7 @@ export const SchemaForms: React.FC<SchemaFormsProps> = ({ admin, theme, schema, 
 				{selected && bar(`${m[selected.section]}${selected.view ? ` / ${selected.view}` : ''}${selected.name ? ` / ${selected.name}` : ''}`, (
 					<>
 						<Help section={selected.section} locale={locale} label={m.help} />
-						{writable && selected.name && renaming === undefined && <button type="button" disabled={busy} onClick={() => setRenaming(selected.name)}>{m.rename}</button>}
+						{writable && selected.name && renaming === undefined && !(place && editing) && <button type="button" disabled={busy} onClick={() => setRenaming(selected.name)}>{m.rename}</button>}
 						{renaming !== undefined && (
 							<>
 								<input aria-label={m.rename} value={renaming} onChange={e => setRenaming(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') rename(); if (e.key === 'Escape') setRenaming(undefined) }} />
@@ -808,7 +809,7 @@ export const SchemaForms: React.FC<SchemaFormsProps> = ({ admin, theme, schema, 
 								<button type="button" onClick={() => setRenaming(undefined)}>{m.cancel}</button>
 							</>
 						)}
-						{writable && selected.name && <button type="button" className="lw-danger" disabled={busy} onClick={() => { place?.show(); askRemove() }}>{m.remove}</button>}
+						{writable && selected.name && !(place && editing) && <button type="button" className="lw-danger" disabled={busy} onClick={() => { place?.show(); askRemove() }}>{m.remove}</button>}
 						{writable && !editing && <button type="button" className="lw-primary" onClick={edit}>{m.edit}</button>}
 						{writable && editing && focus && selected.name && (
 							<button type="button" onClick={() => { setEditing(false); setDraft(read ? JSON.parse(JSON.stringify(read)) : undefined); setError(undefined); if (editRequest !== undefined) onDone?.() }}>{m.cancel}</button>

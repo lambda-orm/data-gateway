@@ -241,9 +241,8 @@ button.lw-badge-link:hover { color: var(--lw-fg); border-color: var(--lw-accent)
 .lw-action-list > li + li { border-top: 1px solid var(--lw-border); }
 .lw-action { display: flex; align-items: center; gap: 12px; padding: 10px 12px; }
 .lw-action-text { flex: 1; min-width: 0; }
-.lw-action-text p { margin: 0; }
-.lw-action > button { flex: 0 0 auto; min-width: 170px; justify-content: flex-start; }
-@media (max-width: 720px) { .lw-action { flex-wrap: wrap; } .lw-action-text { flex-basis: 100%; } }
+.lw-action-text p { margin: 2px 0 0; }
+.lw-action > button { display: inline-flex; align-items: center; gap: 8px; flex: 0 0 auto; white-space: nowrap; }
 /* the buttons of the form of what is open, at the level of its tabs */
 .lw-form-bar { display: inline-flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-left: auto; }
 .lw-form-bar:empty { display: none; }

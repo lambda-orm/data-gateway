@@ -378,7 +378,7 @@ stage elegido **T**.
 ### 7.1 Cada comando en su nivel
 
 La vista de un source, la de un stage y la de un esquema tienen una tab **Acciones** (`ActionList`): el botón de
-cada acción (su ícono y su nombre) con una explicación de una línea, y debajo de ella lo que pide (vista previa, archivo) o contesta. La que el rol no
+cada acción (su ícono y su nombre) a la derecha de su título y su explicación, y debajo de ella lo que pide (vista previa, archivo) o contesta. La que el rol no
 permite se ve, apagada y con el motivo.
 
 | Nivel | Acciones |

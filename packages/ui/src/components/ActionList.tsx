@@ -25,8 +25,8 @@ const ActionDetail: React.FC<{ children: React.ReactNode }> = ({ children }) => 
 }
 
 /**
- * The tab Actions of a schema, a stage or a source: the button of each action, with its icon and its name, and a short
- * explanation.
+ * The tab Actions of a schema, a stage or a source: each action with its name and a short explanation and, at
+ * the right, its button, with its icon and its name.
  * What an action asks or answers (`detail`) goes under it (`at`).
  */
 export const ActionList: React.FC<{ actions: ActionItem[], at?: string, detail?: React.ReactNode, locale?: string }> = ({ actions, at, detail, locale }) => {
@@ -39,11 +39,12 @@ export const ActionList: React.FC<{ actions: ActionItem[], at?: string, detail?:
 				{actions.map(action => (
 					<li key={action.key}>
 						<div className="lw-action">
-							<button type="button" disabled={!action.allowed || action.disabled} onClick={action.onRun}>{action.icon} {action.name}{action.asks ? '…' : ''}</button>
 							<div className="lw-action-text">
+								<strong>{action.name}</strong>
 								<p>{action.text[0].toUpperCase() + action.text.slice(1)}</p>
 								{!action.allowed && <p className="lw-type">{m.forbidden}</p>}
 							</div>
+							<button type="button" disabled={!action.allowed || action.disabled} onClick={action.onRun}>{action.icon} {action.name}{action.asks ? '…' : ''}</button>
 						</div>
 						{detail && action.key === at && <ActionDetail key={at}>{detail}</ActionDetail>}
 					</li>
