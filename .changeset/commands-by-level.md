@@ -9,3 +9,5 @@ The actions in a tab of their own, each with a short explanation and its button,
 Edit in the diagram of a `SourceView` (`canEditModel`) edits its model: entities and properties out, properties added, saved in one write (`patchSchemaAll`). `DomainDiagram` has `steady` (the boxes stay when one goes) and `removeLabel`.
 
 `MappingView` takes `form` (the `SchemaForms` of the mapping), read and edited in place, in the place of `admin`, `writable` and `onEdit`; `MappingEditor` edits the tables and columns in a grid.
+
+The view of a source has a tab List, before Diagram: the grid of its mapping, where entities and properties are also taken out and added.

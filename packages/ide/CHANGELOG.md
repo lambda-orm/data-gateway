@@ -21,6 +21,8 @@
 - **A mapping is read and edited in one view**: its tabs, Help, Rename, Remove and Edit in its header, and no other tab to edit
   it. Its list is a grid: the table of each entity and, unfolded, its columns, their types, sizes and read expression, edited in
   their cells, moved by ↑ ↓ or by their handle; a column used twice is marked. In the diagram, the chosen table is on its right, from top to bottom, and its width can be changed.
+- **The List of a source**, before its Diagram: its entities with their tables and columns, the grid of a mapping. Edited, also
+  entities and properties are taken out and properties added; List and Diagram edit the same draft, saved in one write.
 - The stage of a source is asked only when it is in several.
 - **The preview of push and drop** with the gateway in Rust: their SQL, by entity (it showed `[object Object]`).
 - **Pull**: the columns of a new table are shown to choose (with the gateway in Rust the step had none).

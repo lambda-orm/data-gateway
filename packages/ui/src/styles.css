@@ -535,7 +535,7 @@ button.lw-badge-link:hover { color: var(--lw-fg); border-color: var(--lw-accent)
 .lw-mapping-note { margin: 0; }
 /* a mapping: its grid, edited in its cells */
 .lw-mapping-view > .lw-schema-forms { flex: 1; min-height: 0; }
-.lw-mapping-view .lw-mapping-table { width: 100%; }
+.lw-mapping-view .lw-mapping-table, .lw-source-list .lw-mapping-table { width: 100%; }
 .lw-mapping-table button.lw-mapping-unfold > strong { line-height: 28px; }
 .lw-mapping-table > thead th { position: sticky; top: 0; z-index: 1; background: var(--lw-bg); }
 .lw-workbench .lw-mapping-table button.lw-mapping-unfold { display: inline-flex; align-items: center; gap: 6px; height: auto; padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
@@ -724,6 +724,16 @@ button.lw-badge-link:hover { color: var(--lw-fg); border-color: var(--lw-accent)
 .lw-model-add { display: flex; flex-direction: column; gap: 6px; padding: 8px; border: 1px solid var(--lw-border); border-radius: 6px; }
 .lw-model-add label:not(.lw-check) { display: grid; grid-template-columns: 80px minmax(0, 1fr); align-items: center; gap: 6px; }
 .lw-model-add input:not([type="checkbox"]), .lw-model-add select { width: 100%; min-width: 0; box-sizing: border-box; }
+.lw-source-list .lw-model-add { max-width: 420px; margin: 8px 0; background: var(--lw-bg); }
+.lw-source-list .lw-mapping-reset { margin-top: 8px; }
+/* a long list: its tabs, Save and Cancel stay in sight; a table unfolded is not lit as a row */
+.lw-source-view:has(> .lw-source-list) > .lw-header { position: sticky; top: 0; z-index: 4; margin-top: -8px; padding-top: 8px; background: var(--lw-bg); }
+.lw-workbench .lw-mapping-table tr.lw-mapping-properties:hover > td { background: var(--lw-panel); }
+.lw-source-changes { max-height: 210px; overflow-y: auto; max-width: 640px; margin-bottom: 10px; padding: 0 12px 10px; border: 1px solid var(--lw-border); border-radius: 6px; }
+.lw-source-changes .lw-model-changes { border-top: 0; }
+.lw-model-changes ul { list-style: none; margin: 0; padding: 0; }
+.lw-model-changes li { display: flex; align-items: center; gap: 6px; }
+.lw-model-changes p, .lw-model-changes h4 { margin: 0; }
 .lw-model-changes { display: flex; flex-direction: column; gap: 4px; padding-top: 8px; border-top: 1px solid var(--lw-border); }
 /* the connection of a source (ConnectionEditor): its form, its JSON, Test */
 .lw-form-group.lw-unframed { border: 0; margin: 0; padding: 0; }

@@ -177,6 +177,62 @@ infrastructure:
 		await screen.findByRole('button', { name: 'Edit' })
 	})
 
+	test('List: the grid of its mapping, edited with the model in one draft; what is undone comes back with its mapping', async () => {
+		const { admin } = adminOf()
+		const yaml = `domain:
+  entities:
+    - { name: Customers, primaryKey: [id], properties: [{ name: id, type: integer }, { name: name, length: 60 }] }
+    - { name: Orders, primaryKey: [id], properties: [{ name: id, type: integer }, { name: customerId, type: integer }] }
+infrastructure:
+  mappings:
+    - { name: main, entities: [{ name: Customers, mapping: customers }, { name: Orders, mapping: orders, properties: [{ name: customerId, mapping: customer_id }] }] }
+`
+		const patchSchemaAll = vi.fn(async () => ({ version: 'v2', references: [], added: 1, removed: 1 }))
+		Object.assign(admin, { patchSchemaAll, readSchema: async () => ({ text: yaml, version: 'v1' }) })
+		const Form = () => {
+			const place = React.useContext(FormPlaceContext)
+			return place?.bar ? createPortal(<button type="button" onClick={place.edit}>Edit</button>, place.bar) : null
+		}
+		const api = new DomainApi()
+		const View = () => {
+			const [view, setView] = React.useState<SourceViewState | undefined>({ tab: 'list' })
+			return <SourceView admin={admin} api={api} schema="shop" source="main" locale="en" revision="r1" canEditModel form={<Form />} view={view} onViewChange={setView} />
+		}
+		render(<View />)
+		await screen.findByRole('button', { name: 'Customers' })
+		expect(screen.getAllByRole('tab').map(x => x.textContent)).toEqual(['Information', 'Connection', 'List (2)', 'Diagram', 'Actions'])
+		// the entities of the source only, read only until Edit
+		expect(screen.queryByRole('button', { name: 'Products' })).toBeNull()
+		expect(screen.queryByLabelText('Customers table')).toBeNull()
+		fireEvent.click(screen.getByRole('button', { name: 'Edit' }))
+		// an entity out, another edited, the first back: with the mapping it had
+		fireEvent.click(await screen.findByRole('button', { name: 'Remove entity Orders' }))
+		expect(screen.queryByRole('button', { name: 'Orders' })).toBeNull()
+		fireEvent.change(screen.getByLabelText('Customers table'), { target: { value: 'clients' } })
+		fireEvent.click(screen.getByRole('button', { name: 'Undo Orders' }))
+		fireEvent.click(screen.getByRole('button', { name: 'Orders' }))
+		expect((screen.getByLabelText('Orders.customerId mapping') as HTMLInputElement).value).toBe('customer_id')
+		fireEvent.click(screen.getByRole('button', { name: 'Orders' }))
+		// a property out and another added
+		fireEvent.click(screen.getByRole('button', { name: 'Customers' }))
+		fireEvent.click(screen.getByRole('button', { name: 'Remove name' }))
+		expect(screen.queryByLabelText('Customers.name mapping')).toBeNull()
+		fireEvent.click(screen.getByRole('button', { name: 'Add property' }))
+		fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'taxId' } })
+		fireEvent.click(screen.getByRole('button', { name: 'Add' }))
+		fireEvent.change(screen.getByLabelText('Customers.taxId mapping'), { target: { value: 'tax_id' } })
+		fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+		await waitFor(() => expect(patchSchemaAll).toHaveBeenCalledTimes(1))
+		const patches = (patchSchemaAll.mock.calls as any)[0][1]
+		expect(patches.map((x: any) => [x.op, x.at.join('/')])).toEqual([['set', 'infrastructure/mappings/main'], ['set', 'domain/entities/Customers']])
+		expect(patches[0].value.entities).toEqual([
+			{ name: 'Customers', mapping: 'clients', properties: [{ name: 'id' }, { name: 'taxId', mapping: 'tax_id' }] },
+			{ name: 'Orders', mapping: 'orders', properties: [{ name: 'customerId', mapping: 'customer_id' }] }
+		])
+		expect(patches[1].value.properties).toEqual([{ name: 'id', type: 'integer' }, { name: 'taxId', type: 'string' }])
+		await screen.findByRole('button', { name: 'Edit' })
+	})
+
 	test('Information: its form, and the stages that route to it with their condition and how many entities it takes', async () => {
 		const { admin } = adminOf()
 		render(<Harness admin={admin} />)

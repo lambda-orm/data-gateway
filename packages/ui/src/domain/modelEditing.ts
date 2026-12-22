@@ -91,6 +91,64 @@ export const editedDomain = (domain: DomainInfo, edits: ModelEdits): DomainInfo 
 			}))
 		}
 
+/** The entities of the lambdaORM.yaml (as written) as they will be: what the list of a source shows while it is edited */
+export const editedEntities = (entities: Json[], edits: ModelEdits): Json[] =>
+	listOf(entities).filter(e => !edits.entities.includes(e.name)).map(e => edits.removed[e.name]?.length || edits.added[e.name]?.length
+		? { ...e, properties: [...listOf(e.properties).filter(p => !edits.removed[e.name]?.includes(p.name)), ...(edits.added[e.name] ?? []).map(propertyOf)] }
+		: e)
+
+/** The mapping with the columns of the added properties, and without the rows of what is out: what the list shows */
+export const editedMapping = (mapping: Json, edits: ModelEdits): Json => {
+	const entities = listOf(mapping?.entities).filter(e => !edits.entities.includes(e.name))
+	const columns = (entity: string, written: Json[]) => (edits.added[entity] ?? []).filter(p => p.column && p.column !== p.name && !written.some(w => w.name === p.name)).map(p => ({ name: p.name, mapping: p.column }))
+	const next = entities.map(e => {
+		const written = listOf(e.properties)
+		const properties = [...written.filter(p => !edits.removed[e.name]?.includes(p.name)), ...columns(e.name, written)]
+		return properties.length || written.length ? { ...e, properties } : e
+	})
+	for (const entity of Object.keys(edits.added)) {
+		const properties = columns(entity, [])
+		if (properties.length && !next.some(e => e.name === entity)) next.push({ name: entity, properties })
+	}
+	return { ...mapping, entities: next }
+}
+
+/**
+ * The mapping edited in the list, with what the list doesn't show put back in its place: what is written of the entities
+ * and properties that are out, so that undoing one brings its mapping too
+ */
+export const withHiddenRows = (was: Json, next: Json, edits: ModelEdits): Json => {
+	const back = (before: Json[], now: Json[], hidden: (name: string) => boolean): Json[] => {
+		const all = [...now]
+		before.forEach((row, i) => { if (hidden(row.name) && !all.some(x => x.name === row.name)) all.splice(i, 0, row) })
+		return all
+	}
+	const entities = listOf(next?.entities).map(e => {
+		const properties = back(listOf(listOf(was?.entities).find(x => x.name === e.name)?.properties), listOf(e.properties), p => !!edits.removed[e.name]?.includes(p))
+		return properties.length ? { ...e, properties } : e
+	})
+	return { ...next, entities: back(listOf(was?.entities), entities, name => edits.entities.includes(name)) }
+}
+
+/** The mapping without what it writes of a property (one added and taken out again) */
+export const withoutMappedProperty = (mapping: Json, entity: string, property: string): Json => ({
+	...mapping, entities: listOf(mapping?.entities).map(e => e.name === entity && listOf(e.properties).some(p => p.name === property) ? { ...e, properties: listOf(e.properties).filter(p => p.name !== property) } : e)
+})
+
+/**
+ * The changes of a mapping edited in the list of a source, and then the ones of the model over it: applied in order.
+ * `mapping`: as it was edited; the same one as in the doc, nothing of it is written
+ */
+export const sourcePlan = (doc: Json, name: string | undefined, mapping: Json, edits: ModelEdits): ModelPlan => {
+	const before = listOf(doc?.infrastructure?.mappings).find(x => x.name === name)
+	if (!name || !mapping || JSON.stringify(mapping) === JSON.stringify(before ?? { name })) return modelPlan(doc, name, edits)
+	const at = ['infrastructure', 'mappings']
+	const all = listOf(doc?.infrastructure?.mappings)
+	const edited = { ...doc, infrastructure: { ...doc?.infrastructure, mappings: before ? all.map(x => x === before ? mapping : x) : [...all, mapping] } }
+	const plan = modelPlan(edited, name, edits)
+	return { ...plan, patches: [before ? { op: 'set', at: [...at, name], value: mapping, expected: before } : { op: 'add', at, value: mapping }, ...plan.patches] }
+}
+
 /**
  * The changes of a lambdaORM.yaml (parsed) for what was edited in the diagram of a source. What names an entity or a
  * property that goes, goes with it: the relations, indexes and unique keys that use it, its rows in the mappings, the
@@ -145,7 +203,7 @@ export const modelPlan = (doc: Json, mapping: string | undefined, edits: ModelEd
 		for (const row of list) {
 			if (gone.has(row.name)) { patches.push({ op: 'remove', at: [...at, row.name], expected: row }); effects.push([...at.slice(1), row.name].join('/')); continue }
 			const removed = goneOf(row.name)
-			const added = columns ? (edits.added[row.name] ?? []).filter(p => p.column && p.column !== p.name) : []
+			const added = columns ? (edits.added[row.name] ?? []).filter(p => p.column && p.column !== p.name && !listOf(row.properties).some(w => w.name === p.name)) : []
 			const before = listOf(row.properties)
 			const properties = [...before.filter(p => !removed.includes(p.name)), ...added.map(p => ({ name: p.name, mapping: p.column }))]
 			if (!added.length && properties.length === before.length) continue

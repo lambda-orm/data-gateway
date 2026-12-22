@@ -8,10 +8,13 @@ import { sourceWizardMessagesOf } from '../domain/sourceWizardI18n'
 import { sourceMessagesOf } from '../domain/sourceI18n'
 import { comparisonOf, entitiesByStatus, PullChoice, pullColumnsOf, pullRequestOf, PullStatus, pushByEntity, ruleWith, SourceComparison, sourceDiagramOf, stagesOfSource } from '../domain/sourceView'
 import { DomainInfo } from '../domain/diagram'
+import { mappedEntities } from '../domain/mappingEditing'
+import { mappingMessagesOf } from '../domain/mappingI18n'
 import { modelEditMessagesOf } from '../domain/modelEditI18n'
-import { editedDomain, hasEdits, ModelEdits, modelPlan, NO_EDITS, withAddedProperty, withEntityBack, withoutEntity, withoutProperty, withPropertyBack } from '../domain/modelEditing'
+import { editedDomain, editedEntities, editedMapping, hasEdits, sourcePlan, withHiddenRows, withoutMappedProperty, ModelEdits, modelPlan, NO_EDITS, withAddedProperty, withEntityBack, withoutEntity, withoutProperty, withPropertyBack } from '../domain/modelEditing'
 import { FormPlaceContext } from './FormPlace'
-import { ModelPanel } from './ModelPanel'
+import { MappingTables } from './MappingTables'
+import { AddProperty, ModelChanges, ModelPanel } from './ModelPanel'
 import { ActionItem, ActionList } from './ActionList'
 import { CommandPreviewBox } from './CommandsPanel'
 import { DomainDiagram } from './DomainDiagram'
@@ -20,7 +23,7 @@ import { Icons, Modal } from './dialogs'
 
 /** How the view of a source was left (kept with its tab): its tab, the stage of its diagram, physical or logical */
 export interface SourceViewState {
-	tab?: 'information' | 'connection' | 'diagram' | 'actions'
+	tab?: 'information' | 'connection' | 'list' | 'diagram' | 'actions'
 	stage?: string
 	logical?: boolean
 }
@@ -76,7 +79,8 @@ export const SourceView: React.FC<SourceViewProps> = ({ admin, api, schema, sour
 	const isApi = dialect === 'Http' || dialect === 'Grpc'
 	const tab = isApi && view?.tab === 'actions' ? 'information' : view?.tab ?? 'information'
 	const [bar, setBar] = useState<HTMLElement | null>(null)
-	const modelHere = tab === 'diagram' && !!canEditModel && !!admin.patchSchemaAll
+	const inModel = tab === 'list' || tab === 'diagram'
+	const modelHere = inModel && !!canEditModel && !!admin.patchSchemaAll
 	const inForm = tab === 'information' || tab === 'connection'
 	const showForm = () => { if (!inForm) setView({ tab: 'information' }) }
 	useEffect(() => { if (editRequest !== undefined) showForm() }, [editRequest])
@@ -119,49 +123,77 @@ export const SourceView: React.FC<SourceViewProps> = ({ admin, api, schema, sour
 	const routing = routings?.find(r => r.stage === stage)
 	const diagram = useMemo(() => mapping ? sourceDiagramOf(source, mapping, routing) : undefined, [source, mapping, routing])
 
-	// the model edited in the diagram: over the lambdaORM.yaml as it was when Edit was pressed; saved, or cancelled
+	// the model edited in the list and in the diagram (one draft): over the lambdaORM.yaml as it was when Edit was pressed; saved, or cancelled
 	const e = modelEditMessagesOf(locale)
 	const [domain, setDomain] = useState<DomainInfo>()
-	const [model, setModel] = useState<{ doc: any, edits: ModelEdits }>()
+	const [model, setModel] = useState<{ doc: any, edits: ModelEdits, mapping: any }>()
+	// the lambdaORM.yaml, for the list: what its mapping writes
+	const [read, setRead] = useState<any>()
+	const mappingIn = (doc: any) => (doc?.infrastructure?.mappings ?? []).find((x: any) => x?.name === mapping?.name) ?? { name: mapping?.name }
+	const [adding, setAdding] = useState<string>()
 	const [chosenNames, setChosen] = useState<string[]>([])
 	const [refused, setRefused] = useState<string>()
 	const [structure, setStructure] = useState<SourceStructure>()
 	const [reading, setReading] = useState(false)
-	const inDiagram = tab === 'diagram'
 	useEffect(() => {
-		if (!inDiagram || !api.domain) return
+		if (!inModel || !api.domain) return
 		let live = true
 		Promise.resolve(api.domain(schema)).then(d => { if (live) setDomain(d) }, x => { if (live) setError(`${x?.name ?? 'Error'}: ${x?.message ?? x}`) })
 		return () => { live = false }
-	}, [api, schema, revision, saves, inDiagram])
+	}, [api, schema, revision, saves, inModel])
+	useEffect(() => {
+		if (tab !== 'list') return
+		let live = true
+		admin.readSchema(schema).then(file => { if (live) setRead(fromYaml(file.text)) }, x => { if (live) setError(`${x?.name ?? 'Error'}: ${x?.message ?? x}`) })
+		return () => { live = false }
+	}, [admin, schema, revision, saves, tab])
 	const edits = model?.edits ?? NO_EDITS
-	const drawn = useMemo(() => domain && editedDomain(domain, edits), [domain, edits])
 	const drawnNames = useMemo(() => diagram?.entities.filter(n => !edits.entities.includes(n)), [diagram, edits])
+	const doc = model?.doc ?? read
+	const listed = useMemo(() => {
+		if (tab !== 'list' || !doc || !mapping || !drawnNames) return undefined
+		const element = editedMapping(model?.mapping ?? mappingIn(doc), edits)
+		const others = (doc?.infrastructure?.mappings ?? []).filter((x: any) => x?.name !== mapping.name)
+		const entities = [...(doc?.domain?.abstracts ?? []).map((x: any) => ({ ...x, abstract: true })), ...editedEntities(doc?.domain?.entities ?? [], edits)]
+		const tables = mappedEntities(element, [element, ...others], entities).filter(x => drawnNames.includes(x.name))
+			.map(x => edits.removed[x.name]?.length ? { ...x, properties: x.properties.filter(p => !edits.removed[x.name].includes(p.name)) } : x)
+		return { element, tables }
+	}, [tab, doc, model, mapping, drawnNames, edits])
+	const mappingChanged = !!model && JSON.stringify(model.mapping) !== JSON.stringify(mappingIn(model.doc))
+	const changedModel = hasEdits(edits) || mappingChanged
+	const drawn = useMemo(() => domain && editedDomain(domain, edits), [domain, edits])
 	const types = useMemo(() => diagram && Object.entries(edits.added).reduce((all, [entity, list]) => ({
 		...all, [entity]: { ...all[entity], ...Object.fromEntries(list.map(p => [p.name, p.length ? `${p.type}(${p.length})` : p.type])) }
 	}), diagram.types), [diagram, edits])
-	const plan = useMemo(() => model && modelPlan(model.doc, mapping?.name, model.edits), [model, mapping])
+	const plan = useMemo(() => model && sourcePlan(model.doc, mapping?.name, model.mapping, model.edits), [model, mapping])
 	const selection = useMemo(() => chosenNames.filter(n => drawnNames?.includes(n)), [chosenNames, drawnNames])
 	const several = selection.length > 1 ? selection : undefined
 	const chosen = selection.length === 1 ? selection[0] : undefined
 	const entity = chosen ? drawn?.entities.find(x => x.name === chosen) : undefined
 	const table = chosen ? diagram?.labels.entities[chosen] : undefined
 	/** a change of the model, unless it can't be: then why */
-	const change = (next: ModelEdits) => {
+	const change = (next: ModelEdits, mapped?: any) => {
 		if (!model) return
 		const why = modelPlan(model.doc, mapping?.name, next).blocked.map(b => format(e[b.why], { name: b.name, of: b.of }))
 		setRefused(why.length ? [...new Set(why)].join('\n') : undefined)
-		if (!why.length) setModel({ ...model, edits: next })
+		if (!why.length) setModel({ ...model, edits: next, mapping: mapped ?? model.mapping })
+	}
+	const removeProperty = (name: string, property: string) =>
+		change(withoutProperty(edits, name, property), edits.added[name]?.some(p => p.name === property) ? withoutMappedProperty(model?.mapping, name, property) : undefined)
+	const changes = {
+		edits, effects: plan?.effects ?? [], onRemoveProperty: removeProperty, mapping: mappingChanged ? mapping?.name : undefined,
+		onEntityBack: (name: string) => change(withEntityBack(edits, name)), onPropertyBack: (name: string, property: string) => change(withPropertyBack(edits, name, property)),
+		onMappingBack: () => { if (model) setModel({ ...model, mapping: mappingIn(model.doc) }) }
 	}
 	const removeEntities = (names: string[]) => change(names.reduce(withoutEntity, edits))
 	const editModel = () => attempt(async () => {
 		const doc = fromYaml((await admin.readSchema(schema)).text)
 		setRefused(undefined)
-		setModel({ doc, edits: NO_EDITS })
+		setModel({ doc, edits: NO_EDITS, mapping: mappingIn(doc) })
 		// what is edited is the model: its names, not those of the tables
 		setView({ logical: true })
 	})
-	const leaveModel = () => { setModel(undefined); setRefused(undefined) }
+	const leaveModel = () => { setModel(undefined); setAdding(undefined); setRefused(undefined) }
 	const saveModel = () => attempt(async () => {
 		if (!plan || !admin.patchSchemaAll) return
 		await admin.patchSchemaAll(schema, plan.patches)
@@ -176,12 +208,13 @@ export const SourceView: React.FC<SourceViewProps> = ({ admin, api, schema, sour
 		setReading(true)
 		admin.sourceStructure(schema, source, stage).then(setStructure, () => undefined).finally(() => setReading(false))
 	}
-	const columns = useMemo(() => {
+	const columnsLeft = (entity: { name: string, properties?: { name: string, column?: string }[] } | undefined, table: string | undefined) => {
 		const found = structure?.entities.find(t => t.mapping === table)
 		if (!found || !entity || !diagram) return undefined
-		const used = new Set((entity.properties ?? []).map(p => edits.added[entity.name]?.find(a => a.name === p.name)?.column ?? diagram.labels.fields[entity.name]?.[p.name] ?? p.name))
+		const used = new Set((entity.properties ?? []).map(p => p.column ?? edits.added[entity.name]?.find(a => a.name === p.name)?.column ?? diagram.labels.fields[entity.name]?.[p.name] ?? p.name))
 		return (found.properties ?? []).filter(c => !used.has(c.mapping ?? c.name))
-	}, [structure, table, entity, diagram, edits])
+	}
+	const columns = columnsLeft(entity, table)
 
 	// the comparisons by stage, with the revision of the schema they were made on (another one: stale)
 	const [comparisons, setComparisons] = useState<Record<string, { comparison: SourceComparison, revision?: string | number }>>({})
@@ -486,15 +519,15 @@ export const SourceView: React.FC<SourceViewProps> = ({ admin, api, schema, sour
 				<h2 className="lw-title">{source}</h2>
 				<code>/{schema}</code>
 				<div className="lw-toolbar" role="tablist" aria-label={source}>
-					{(['information', 'connection', 'diagram', ...(isApi ? [] : ['actions' as const])] as const).map(key => (
-						<button key={key} type="button" role="tab" aria-selected={tab === key} className={tab === key ? 'lw-active' : ''} onClick={() => setView({ tab: key })}>{key === 'information' ? <Icons.info size={14} /> : key === 'connection' ? <Icons.sources size={14} /> : key === 'diagram' ? <Icons.diagram size={14} /> : <Icons.run size={14} />}{key === 'actions' ? a.actions : key === 'connection' ? 'Connection' : m[key]}</button>
+					{(['information', 'connection', 'list', 'diagram', ...(isApi ? [] : ['actions' as const])] as const).map(key => (
+						<button key={key} type="button" role="tab" aria-selected={tab === key} className={tab === key ? 'lw-active' : ''} onClick={() => setView({ tab: key })}>{key === 'information' ? <Icons.info size={14} /> : key === 'connection' ? <Icons.sources size={14} /> : key === 'list' ? <Icons.list size={14} /> : key === 'diagram' ? <Icons.diagram size={14} /> : <Icons.run size={14} />}{key === 'actions' ? a.actions : key === 'connection' ? 'Connection' : key === 'list' ? `${a.viewList}${drawnNames ? ` (${drawnNames.length})` : ''}` : m[key]}</button>
 					))}
 				</div>
 				<span className="lw-form-bar" ref={setBar}>
-					{model && inDiagram && (
+					{model && inModel && (
 						<>
 							<button type="button" disabled={busy} onClick={leaveModel}>{a.cancel}</button>
-							<button type="button" className="lw-primary" disabled={busy || !hasEdits(edits)} onClick={saveModel}>{a.save}</button>
+							<button type="button" className="lw-primary" disabled={busy || !changedModel} onClick={saveModel}>{a.save}</button>
 						</>
 					)}
 				</span>
@@ -503,7 +536,7 @@ export const SourceView: React.FC<SourceViewProps> = ({ admin, api, schema, sour
 
 			{/* kept while another tab is seen: what is half written stays */}
 			<div className="lw-view" hidden={!inForm}>
-				<FormPlaceContext.Provider value={{ bar: model && inDiagram ? null : bar, show: showForm, part: tab === 'connection' ? 'connection' : modelHere ? 'diagram' : 'information', edit: modelHere ? editModel : undefined }}>{form}</FormPlaceContext.Provider>
+				<FormPlaceContext.Provider value={{ bar: model && inModel ? null : bar, show: showForm, part: tab === 'connection' ? 'connection' : modelHere ? 'diagram' : 'information', edit: modelHere ? editModel : undefined }}>{form}</FormPlaceContext.Provider>
 			</div>
 
 			{tab === 'information' && (
@@ -535,6 +568,26 @@ export const SourceView: React.FC<SourceViewProps> = ({ admin, api, schema, sour
 				</div>
 			)}
 
+			{tab === 'list' && (
+				<div className="lw-view lw-source-list">
+					{stageChoice && <div className="lw-toolbar">{stageChoice}</div>}
+					{routings && !diagram?.routed && <p className="lw-muted">{m.inNoStage}</p>}
+					{refused && <div className="lw-notice" role="alert">{refused}</div>}
+					{model && changedModel && <div className="lw-source-changes"><ModelChanges m={e} {...changes} /></div>}
+					{listed && (
+						<MappingTables m={a} t={mappingMessagesOf(locale)} element={listed.element} onChange={mapped => { if (model) setModel({ ...model, mapping: withHiddenRows(model.mapping, mapped, edits) }) }} tables={listed.tables} editable={!!model && !busy}
+							onOpenEntity={onOpenEntity} onRemoveEntity={name => removeEntities([name])} removeLabel={e.removeEntity}
+							onRemoveProperty={model && removeProperty} removePropertyLabel={name => format(e.removeProperty, { name })}
+							footer={x => model && (adding === x.name
+								? (
+									<AddProperty m={e} entity={x} columns={columnsLeft(x, x.table)} reading={reading} onClose={() => setAdding(undefined)}
+										onAdd={property => { change(withAddedProperty(edits, x.name, property)); setAdding(undefined) }} />
+									)
+								: <button type="button" className="lw-mapping-reset" onClick={() => { setAdding(x.name); readTable() }}><Icons.plus size={14} /> {e.addProperty}</button>)} />
+					)}
+				</div>
+			)}
+
 			{tab === 'diagram' && (
 				<div className="lw-view lw-source-diagram">
 					{!isApi && (
@@ -560,10 +613,9 @@ export const SourceView: React.FC<SourceViewProps> = ({ admin, api, schema, sour
 							labels={logical ? undefined : diagram.labels} fieldNotes={logical ? types : diagram.notes} marks={marks}
 							onOpenEntity={onOpenEntity ? (_schema, name) => onOpenEntity(name) : undefined}
 							panelName="source" panel={(entity || several || model) && (
-								<ModelPanel key={chosen ?? ''} m={e} several={several} entity={entity} editable={!!model && !busy} edits={edits} effects={plan?.effects ?? []} refused={refused} columns={columns} reading={reading}
+								<ModelPanel key={chosen ?? ''} m={e} several={several} entity={entity} editable={!!model && !busy} {...changes} refused={refused} columns={columns} reading={reading}
 										removable={drawnNames.length > Math.max(1, selection.length)} onRemoveSelected={() => removeEntities(selection)} onUnselect={name => setChosen(selection.filter(n => n !== name))} onAsk={readTable} onClose={() => setChosen([])}
-										onRemoveEntity={name => change(withoutEntity(edits, name))} onEntityBack={name => change(withEntityBack(edits, name))}
-										onRemoveProperty={(name, property) => change(withoutProperty(edits, name, property))} onPropertyBack={(name, property) => change(withPropertyBack(edits, name, property))}
+										onRemoveEntity={name => change(withoutEntity(edits, name))}
 										onAdd={(name, property) => change(withAddedProperty(edits, name, property))} />
 							)} />
 					)}

@@ -34,30 +34,69 @@ export interface ModelPanelProps {
 	onEntityBack: (entity: string) => void
 	onPropertyBack: (entity: string, property: string) => void
 	onClose: () => void
+	/** the mapping has changes (made in the list): its name */
+	mapping?: string
+	onMappingBack: () => void
 }
 
-/**
- * On the right of the diagram of a source: the entity chosen in it with its properties; editing, each one can be taken
- * out, others added (from a column of its table, or by hand), and the entity taken out. Under it, what will be saved.
- */
-export const ModelPanel: React.FC<ModelPanelProps> = ({ m, several, entity, editable, edits, effects, refused, columns, reading, removable, onAsk, onRemoveSelected, onUnselect, onRemoveEntity, onRemoveProperty, onAdd, onEntityBack, onPropertyBack, onClose }) => {
-	const [draft, setDraft] = useState<AddedProperty>()
-	const keys = new Set(entity?.primaryKey ?? [])
-	const name = draft?.name.trim() ?? ''
-	const taken = !!name && !!entity?.properties?.some(p => p.name === name)
-	const change = (patch: Partial<AddedProperty>) => setDraft(d => ({ ...(d ?? { name: '', type: 'string' }), ...patch }))
+/** A property to add to an entity: from a column of its table that no property has, or by hand */
+export const AddProperty: React.FC<{ m: ModelEditMessages, entity: { name: string, properties?: { name: string }[] }, columns?: SourceColumn[], reading: boolean, onAdd: (property: AddedProperty) => void, onClose: () => void }> = ({ m, entity, columns, reading, onAdd, onClose }) => {
+	const [draft, setDraft] = useState<AddedProperty>({ name: '', type: 'string' })
+	const name = draft.name.trim()
+	const taken = !!name && !!entity.properties?.some(p => p.name === name)
+	const change = (patch: Partial<AddedProperty>) => setDraft(d => ({ ...d, ...patch }))
 	const choose = (column: string) => {
 		const found = columns?.find(c => (c.mapping ?? c.name) === column)
 		if (found) setDraft({ name: found.name, type: found.type ?? 'string', length: found.length, required: found.required || undefined, column })
 		else change({ column: undefined })
 	}
 	const add = () => {
-		if (!entity || !draft || !name || taken) return
-		onAdd(entity.name, {
+		if (!name || taken) return
+		onAdd({
 			name, type: draft.type, ...(draft.length ? { length: draft.length } : {}), ...(draft.required ? { required: true } : {}), ...(draft.column?.trim() ? { column: draft.column.trim() } : {})
 		})
-		setDraft(undefined)
 	}
+	return (
+		<form className="lw-model-add" aria-label={m.addProperty} onSubmit={e => { e.preventDefault(); add() }}>
+			{(reading || columns) && (
+				<label><span>{m.fromTable}</span>
+					<select aria-label={m.fromTable} disabled={!columns?.length} value={columns?.some(c => (c.mapping ?? c.name) === draft.column) ? draft.column : ''} onChange={e => choose(e.target.value)}>
+						<option value="">{reading ? m.reading : columns?.length ? '' : m.none}</option>
+						{columns?.map(c => <option key={c.name} value={c.mapping ?? c.name}>{c.mapping ?? c.name}{c.type ? ` : ${c.type}` : ''}</option>)}
+					</select>
+				</label>
+			)}
+			<label><span>{m.name}</span><input aria-label={m.name} value={draft.name} onChange={e => change({ name: e.target.value.replace(/[^\p{L}\p{N}_]/gu, '') })} /></label>
+			<label><span>{m.type}</span>
+				<select aria-label={m.type} value={draft.type} onChange={e => change({ type: e.target.value })}>
+					{[...new Set([...TYPES, draft.type])].map(t => <option key={t}>{t}</option>)}
+				</select>
+			</label>
+			{draft.type === 'string' && <label><span>{m.length}</span><input type="number" min={1} aria-label={m.length} value={draft.length ?? ''} onChange={e => change({ length: Number(e.target.value) || undefined })} /></label>}
+			<label><span>{m.column}</span><input aria-label={m.column} placeholder={draft.name} value={draft.column ?? ''} onChange={e => change({ column: e.target.value })} /></label>
+			<label className="lw-check"><input type="checkbox" checked={!!draft.required} onChange={e => change({ required: e.target.checked || undefined })} /> {m.required}</label>
+			{taken && <p className="lw-error-text">{format(m.taken, { name })}</p>}
+			<div className="lw-actions">
+				<button type="button" onClick={() => onClose()}>{m.close}</button>
+				<button type="submit" className="lw-primary" disabled={!name || taken}>{m.add}</button>
+			</div>
+		</form>
+	)
+}
+
+export interface ModelChangesProps {
+	m: ModelEditMessages
+	edits: ModelEdits
+	effects: string[]
+	onEntityBack: (entity: string) => void
+	onPropertyBack: (entity: string, property: string) => void
+	onRemoveProperty: (entity: string, property: string) => void
+	mapping?: string
+	onMappingBack: () => void
+}
+
+/** What will be saved, each change with its undo, and what goes along with it */
+export const ModelChanges: React.FC<ModelChangesProps> = ({ m, edits, effects, onEntityBack, onPropertyBack, onRemoveProperty, mapping, onMappingBack }) => {
 	const line = (sign: string, text: string, back: () => void) => (
 		<li key={sign + text}>
 			<span className="lw-model-name">{sign} {text}</span>
@@ -67,8 +106,27 @@ export const ModelPanel: React.FC<ModelPanelProps> = ({ m, several, entity, edit
 	const pending = [
 		...edits.entities.map(e => line('−', e, () => onEntityBack(e))),
 		...Object.entries(edits.removed).flatMap(([e, list]) => list.map(p => line('−', `${e}.${p}`, () => onPropertyBack(e, p)))),
-		...Object.entries(edits.added).flatMap(([e, list]) => list.map(p => line('+', `${e}.${p.name}`, () => onRemoveProperty(e, p.name))))
+		...Object.entries(edits.added).flatMap(([e, list]) => list.map(p => line('+', `${e}.${p.name}`, () => onRemoveProperty(e, p.name)))),
+		...(mapping ? [line('△', `mapping ${mapping}`, onMappingBack)] : [])
 	]
+	if (!pending.length) return null
+	return (
+			<section className="lw-model-changes" aria-label={m.changes}>
+				<h4>{m.changes} ({pending.length})</h4>
+				<ul>{pending}</ul>
+				{effects.length > 0 && <><p className="lw-type">{m.along}</p><ul>{effects.map(e => <li key={e}><code>{e}</code></li>)}</ul></>}
+				<p className="lw-type">{m.note}</p>
+			</section>
+	)
+}
+
+/**
+ * On the right of the diagram of a source: the entity chosen in it with its properties; editing, each one can be taken
+ * out, others added (from a column of its table, or by hand), and the entity taken out. Under it, what will be saved.
+ */
+export const ModelPanel: React.FC<ModelPanelProps> = ({ m, several, entity, editable, edits, effects, refused, columns, reading, removable, onAsk, onRemoveSelected, onUnselect, onRemoveEntity, onRemoveProperty, onAdd, onEntityBack, onPropertyBack, onClose, mapping, onMappingBack }) => {
+	const [adding, setAdding] = useState(false)
+	const keys = new Set(entity?.primaryKey ?? [])
 	return (
 		<aside className="lw-model-panel" aria-label={m.title}>
 			{!entity && !several && <p className="lw-type">{m.choose}</p>}
@@ -101,35 +159,12 @@ export const ModelPanel: React.FC<ModelPanelProps> = ({ m, several, entity, edit
 					</header>
 					{editable && (
 						<div className="lw-actions">
-							<button type="button" onClick={() => { setDraft({ name: '', type: 'string' }); onAsk() }}><Icons.plus size={14} /> {m.addProperty}</button>
+							<button type="button" onClick={() => { setAdding(true); onAsk() }}><Icons.plus size={14} /> {m.addProperty}</button>
 							<button type="button" className="lw-danger" disabled={!removable} onClick={() => onRemoveEntity(entity.name)}><Icons.trash size={14} /> {m.removeEntity}</button>
 						</div>
 					)}
-					{editable && draft && (
-						<form className="lw-model-add" aria-label={m.addProperty} onSubmit={e => { e.preventDefault(); add() }}>
-							{(reading || columns) && (
-								<label><span>{m.fromTable}</span>
-									<select aria-label={m.fromTable} disabled={!columns?.length} value={columns?.some(c => (c.mapping ?? c.name) === draft.column) ? draft.column : ''} onChange={e => choose(e.target.value)}>
-										<option value="">{reading ? m.reading : columns?.length ? '' : m.none}</option>
-										{columns?.map(c => <option key={c.name} value={c.mapping ?? c.name}>{c.mapping ?? c.name}{c.type ? ` : ${c.type}` : ''}</option>)}
-									</select>
-								</label>
-							)}
-							<label><span>{m.name}</span><input aria-label={m.name} value={draft.name} onChange={e => change({ name: e.target.value.replace(/[^\p{L}\p{N}_]/gu, '') })} /></label>
-							<label><span>{m.type}</span>
-								<select aria-label={m.type} value={draft.type} onChange={e => change({ type: e.target.value })}>
-									{[...new Set([...TYPES, draft.type])].map(t => <option key={t}>{t}</option>)}
-								</select>
-							</label>
-							{draft.type === 'string' && <label><span>{m.length}</span><input type="number" min={1} aria-label={m.length} value={draft.length ?? ''} onChange={e => change({ length: Number(e.target.value) || undefined })} /></label>}
-							<label><span>{m.column}</span><input aria-label={m.column} placeholder={draft.name} value={draft.column ?? ''} onChange={e => change({ column: e.target.value })} /></label>
-							<label className="lw-check"><input type="checkbox" checked={!!draft.required} onChange={e => change({ required: e.target.checked || undefined })} /> {m.required}</label>
-							{taken && <p className="lw-error-text">{format(m.taken, { name })}</p>}
-							<div className="lw-actions">
-								<button type="button" onClick={() => setDraft(undefined)}>{m.close}</button>
-								<button type="submit" className="lw-primary" disabled={!name || taken}>{m.add}</button>
-							</div>
-						</form>
+					{editable && adding && (
+						<AddProperty key={entity.name} m={m} entity={entity} columns={columns} reading={reading} onAdd={property => { onAdd(entity.name, property); setAdding(false) }} onClose={() => setAdding(false)} />
 					)}
 					{refused && <div className="lw-notice" role="alert">{refused}</div>}
 					<ul className="lw-model-properties" aria-label={entity.name}>
@@ -148,14 +183,7 @@ export const ModelPanel: React.FC<ModelPanelProps> = ({ m, several, entity, edit
 				</>
 			)}
 			{!entity && refused && <div className="lw-notice" role="alert">{refused}</div>}
-			{editable && pending.length > 0 && (
-				<section className="lw-model-changes" aria-label={m.changes}>
-					<h4>{m.changes} ({pending.length})</h4>
-					<ul>{pending}</ul>
-					{effects.length > 0 && <><p className="lw-type">{m.along}</p><ul>{effects.map(e => <li key={e}><code>{e}</code></li>)}</ul></>}
-					<p className="lw-type">{m.note}</p>
-				</section>
-			)}
+			{editable && <ModelChanges m={m} edits={edits} effects={effects} onEntityBack={onEntityBack} onPropertyBack={onPropertyBack} onRemoveProperty={onRemoveProperty} mapping={mapping} onMappingBack={onMappingBack} />}
 		</aside>
 	)
 }

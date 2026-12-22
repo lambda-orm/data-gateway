@@ -598,7 +598,7 @@ describe('the commands of a workspace', () => {
 		fireEvent.click(await rowSoon('sources'))
 		fireEvent.click(await rowSoon('main'))
 		const tabs = await screen.findByRole('tablist', { name: 'main' })
-		await waitFor(() => expect(within(tabs).getAllByRole('tab').map(t => t.textContent)).toEqual(['Information', 'Connection', 'Diagram', 'Actions']))
+		await waitFor(() => expect(within(tabs).getAllByRole('tab').map(t => t.textContent)).toEqual(['Information', 'Connection', expect.stringMatching(/^List/), 'Diagram', 'Actions']))
 		const header = tabs.closest('.lw-header') as HTMLElement
 		const inHeader = (name: string) => within(header).queryByRole('button', { name })
 		const go = (name: string) => fireEvent.click(within(tabs).getByRole('tab', { name }))

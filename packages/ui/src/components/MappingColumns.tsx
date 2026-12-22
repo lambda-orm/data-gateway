@@ -19,6 +19,9 @@ export interface MappingColumnsProps {
 	editable: boolean
 	moveUp: string
 	moveDown: string
+	/** a source, edited: the property is taken out of its entity */
+	onRemoveProperty?: (property: string) => void
+	removePropertyLabel?: (property: string) => string
 	/** in the panel of the diagram: the property and its column; the rest, unfolded */
 	narrow?: boolean
 	/** only the properties it keeps (a search) */
@@ -32,7 +35,7 @@ export interface MappingColumnsProps {
  * the database, its sizes and its read expression. An empty cell is what it is by default (in grey). ↑ ↓ move a
  * row, and in the wide grid its handle drags it to its place; ↺ takes what the mapping says of it out.
  */
-export const MappingColumns: React.FC<MappingColumnsProps> = ({ m, element, onChange, table, editable, moveUp, moveDown, narrow = false, keep, typesList }) => {
+export const MappingColumns: React.FC<MappingColumnsProps> = ({ m, element, onChange, table, editable, moveUp, moveDown, narrow = false, keep, typesList, onRemoveProperty, removePropertyLabel }) => {
 	const [open, setOpen] = useState<string>()
 	const [dragged, setDragged] = useState<string>()
 	const [over, setOver] = useState<string>()
@@ -110,6 +113,10 @@ export const MappingColumns: React.FC<MappingColumnsProps> = ({ m, element, onCh
 												<>
 													<button type="button" className="lw-icon-button" aria-label={`${moveUp} ${p.name}`} title={moveUp} disabled={index === 0} onClick={() => place(p.name, index - 1)}>↑</button>
 													<button type="button" className="lw-icon-button" aria-label={`${moveDown} ${p.name}`} title={moveDown} disabled={index === table.properties.length - 1} onClick={() => place(p.name, index + 1)}>↓</button>
+													{onRemoveProperty && (
+														<button type="button" className="lw-icon-button" aria-label={removePropertyLabel?.(p.name)} title={removePropertyLabel?.(p.name)} disabled={table.primaryKey.includes(p.name)}
+															onClick={() => onRemoveProperty(p.name)}><Icons.trash size={14} /></button>
+													)}
 												</>
 											)}
 										</span>
