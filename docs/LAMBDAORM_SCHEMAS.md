@@ -12,6 +12,8 @@
 
 - 201 productos en 70 categorías, 221 schemas contando sus versiones. Las categorías tienen nombre en inglés
   (`identity`, `observability`, `erp_inventory`…).
+- Desde λORM 0.1.22 son 274 productos: se suman los que se leen por su API HTTP (sufijo `_api`, 59) y por las tools de su
+  servidor MCP (sufijo `_mcp`, 12), cada uno como un producto aparte del de su base.
 - Cada schema trae su dominio, sus mappings, sus sources y sus stages, y un proyecto con 20 a 50 consultas de ejemplo,
   todas de lectura (`application.projects`).
 - 153 tienen un stage por motor. `default` es el motor principal; los otros se llaman `mysql`, `sqlite` o `pg`.

@@ -21,9 +21,12 @@ export interface KnownTable {
 
 const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase()
 
-/** The sources of a schema whose tables can be read: an API (Http, Grpc) has none */
+/** An API: it has no tables to read */
+export const isApiDialect = (dialect: string | undefined): boolean => ['Http', 'Grpc', 'Mcp'].includes(dialect ?? '')
+
+/** The sources of a schema whose tables can be read: an API has none */
 export const sourcesOf = (doc: any): { name: string, dialect: string }[] =>
-	(doc?.infrastructure?.sources ?? []).filter((s: any) => s?.name && s.dialect && !['Http', 'Grpc'].includes(s.dialect)).map((s: any) => ({ name: s.name, dialect: s.dialect }))
+	(doc?.infrastructure?.sources ?? []).filter((s: any) => s?.name && s.dialect && !isApiDialect(s.dialect)).map((s: any) => ({ name: s.name, dialect: s.dialect }))
 
 export const stagesOf = (doc: any): string[] => (doc?.infrastructure?.stages ?? []).map((s: any) => s?.name).filter(Boolean)
 

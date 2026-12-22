@@ -9,7 +9,7 @@ model gives the same results on every engine, except for the differences below.
 
 The drivers are inside the gateway (the image `flaviorita/data-gateway`): an application installs nothing but a [client](../clients/index.md). The Oracle sources need Oracle's Instant Client, which the image has. MongoDB Atlas also gives `$vectorSearch`.
 
-A REST API can also be a source, with the dialect `Http`: see [A REST API as a source](HttpSource.md). And a gRPC API, with the dialect `Grpc`: see [A gRPC API as a source](GrpcSource.md).
+A REST API can also be a source, with the dialect `Http`: see [A REST API as a source](HttpSource.md). And a gRPC API, with the dialect `Grpc`: see [A gRPC API as a source](GrpcSource.md). And the tools of an MCP server, with the dialect `Mcp`: see [An MCP server as a source](McpSource.md).
 
 ## Dialects {#dialects}
 

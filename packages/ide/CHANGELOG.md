@@ -5,12 +5,14 @@
 - **A wizard that takes entities from a database**, in the sources of a schema (needs the data-gateway with
   `/admin/schema-wizard`): the source or a new connection, its tables, their columns, and what changes in the
   `lambdaORM.yaml`, step by step in a tab.
-- **A new source, step by step** (the + of `sources`): of a known product (201 of them, in cards or in a list, with a
+- **A new source, step by step** (the + of `sources`): of a known product (201 of them, 274 from λORM 0.1.22, in cards or in a list, with a
   search), its version and database, its entities and properties, the queries of its project that can be planned on
   them, and its connection, which may be left for later (the source is shown disconnected); or of any other database. A
   prefix for all its entities, empty by default; a known product suggests one (λORM ≥ 0.1.22).
 - **A REST API in the wizard of a source** (Unknown → `Http`): it asks for its OpenAPI document (Swagger), by its URL or a
   file, and its entities and properties are chosen as those of a database.
+- **An MCP server as a source** (the dialect `Mcp`, λORM ≥ 0.1.22): its form of connection, and the known products with the
+  suffix `_mcp`.
 - **The known products have their logo**, their site, their source code and its license (λORM ≥ 0.1.22), in cards made again and in the
   list; one without a logo has the icon of its category.
 - **test checks the queries too**: besides the tests of the functions, every query of the projects is planned on the stage,

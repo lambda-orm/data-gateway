@@ -21,6 +21,7 @@ import { CommandPreviewBox } from './CommandsPanel'
 import { DomainDiagram } from './DomainDiagram'
 import { ExpressionView } from './ExpressionView'
 import { Icons, Modal } from './dialogs'
+import { isApiDialect } from '../domain/sourceWizard'
 
 /** How the view of a source was left (kept with its tab): its tab, the stage of its diagram, physical or logical */
 export interface SourceViewState {
@@ -76,8 +77,8 @@ export const SourceView: React.FC<SourceViewProps> = ({ admin, api, schema, sour
 	const a = adminMessagesOf(locale)
 	const setView = (patch: SourceViewState) => onViewChange?.({ ...view, ...patch })
 	const [dialect, setDialect] = useState<string>()
-	// an API (Http, Grpc): no tables; push, drop and truncate do nothing on it, read and fetch have nothing to read
-	const isApi = dialect === 'Http' || dialect === 'Grpc'
+	// an API (Http, Grpc, Mcp): no tables; push, drop and truncate do nothing on it, read and fetch have nothing to read
+	const isApi = isApiDialect(dialect)
 	const tab = isApi && view?.tab === 'actions' ? 'information' : view?.tab ?? 'information'
 	const [bar, setBar] = useState<HTMLElement | null>(null)
 	const inModel = tab === 'list' || tab === 'diagram'

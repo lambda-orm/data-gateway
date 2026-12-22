@@ -13,3 +13,5 @@ The action test of a schema also shows whether each query of its projects can be
 The catalog of the known products shows the logo, the site, the source code and the license of each one (from λORM 0.1.22), in new cards and in the list.
 
 The wizard of a new source takes a REST API: its entities come from its OpenAPI document (Swagger), by its URL or a file. `WizardTarget` has `openapi`.
+
+The dialect `Mcp` (an MCP server as a source, from λORM 0.1.22): its form of connection, and a source without tables to read.

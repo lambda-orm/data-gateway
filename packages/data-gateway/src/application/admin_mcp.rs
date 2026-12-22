@@ -311,7 +311,7 @@ fn tools() -> Vec<AdminTool> {
             description: "Opens once a connection that is not saved (a dialect and its connection, ${VARIABLES} solved as in the schema) and closes it: { ok, ms, error?, note? } (infrastructure.write).",
             properties: json!({
                 "schema": schema_arg(),
-                "dialect": { "type": "string", "enum": ["PostgreSQL", "MySQL", "MariaDB", "SqlServer", "Oracle", "MongoDB", "SQLjs", "Http", "Grpc"] },
+                "dialect": { "type": "string", "enum": ["PostgreSQL", "MySQL", "MariaDB", "SqlServer", "Oracle", "MongoDB", "SQLjs", "Http", "Grpc", "Mcp"] },
                 "connection": { "description": "As in the source: an object, or \"${VARIABLE}\" (SQLjs: the path of its file)" },
                 "name": { "type": "string", "description": "The name of the source (for the messages)" },
                 "timeout": { "type": "integer", "description": "ms (10 000 by default, 60 000 at most)" }

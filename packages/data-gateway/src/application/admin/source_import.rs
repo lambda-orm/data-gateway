@@ -114,7 +114,7 @@ fn chosen(body: &Value, schema: &Value) -> GatewayResult<Chosen> {
     };
     let dialect = text_at(from, "dialect").ok_or_else(|| validation("dialect is required"))?;
     let dialect = Dialect::parse(dialect).ok_or_else(|| validation(format!("unknown dialect \"{dialect}\"")))?;
-    if matches!(dialect, Dialect::Http | Dialect::Grpc) && !known {
+    if matches!(dialect.as_str(), "Http" | "Grpc" | "Mcp") && !known {
         return Err(validation(format!(
             "a source of {} is an API: it has no tables to read (a REST one, from its OpenAPI document: openapi)",
             dialect.as_str()

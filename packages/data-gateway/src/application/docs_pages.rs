@@ -167,6 +167,12 @@ pub const PAGES: &[Page] = &[
         text: include_str!("../../assets/docs/schema/HttpSource.md"),
     },
     Page {
+        name: "schema/McpSource",
+        title: "An MCP server as a source",
+        description: "The dialect Mcp makes the tools of an MCP server part of the domain:",
+        text: include_str!("../../assets/docs/schema/McpSource.md"),
+    },
+    Page {
         name: "schema/Observability",
         title: "Observability",
         description: "Logs, metrics and traces with OpenTelemetry, configured by infrastructure.observability.",

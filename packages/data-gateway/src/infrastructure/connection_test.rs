@@ -108,7 +108,9 @@ async fn open(connections: &Connections, source: &Source, dialect: Dialect) -> R
     let mut connection = connections.acquire(&source.name).await.map_err(|e| e.to_string())?;
     let asked = match dialect {
         Dialect::MongoDB => mongo_ping(&source.connection).await,
-        Dialect::Http | Dialect::Grpc => reach(&source.connection).await,
+        // a server of MCP by stdio is a program that λORM starts when it is used
+        _ if dialect.as_str() == "Mcp" && text(&source.connection, "command").is_some() => Ok(()),
+        _ if matches!(dialect.as_str(), "Http" | "Grpc" | "Mcp") => reach(&source.connection).await,
         Dialect::Oracle => connection
             .execute_sentence("SELECT 1 FROM DUAL")
             .await
@@ -150,7 +152,7 @@ async fn mongo_ping(connection: &Value) -> Result<(), String> {
     answer
 }
 
-/// An API (REST or gRPC) is reached when its host takes a TCP connection: what it answers depends on its plan
+/// An API (REST, gRPC or MCP) is reached when its host takes a TCP connection: what it answers depends on its plan
 async fn reach(connection: &Value) -> Result<(), String> {
     let url = text(connection, "url").ok_or("the connection has no url")?;
     let (host, port) = host_and_port(&url)?;

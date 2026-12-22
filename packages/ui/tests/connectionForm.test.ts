@@ -74,6 +74,14 @@ describe('the form of a connection', () => {
 		expect(fieldsOf(undefined)).toEqual([])
 	})
 
+	test('Mcp: a server by its url, or the program of one by stdio', () => {
+		const url = { url: 'https://mcp.example.com/mcp', headers: { Authorization: 'Bearer ${TOKEN}' } }
+		expect(connectionOf('Mcp', formOf('Mcp', url)!)).toEqual(url)
+		const program = { command: 'npx', args: ['-y', '@acme/mcp'], env: { ACME_TOKEN: '${ACME_TOKEN}' } }
+		expect(modeOf('Mcp', program)).toBe('form')
+		expect(connectionOf('Mcp', formOf('Mcp', program)!)).toEqual(program)
+	})
+
 	test('another dialect keeps what both have, with the port of the new one', () => {
 		const pg = { values: { host: 'db', port: '5432', user: 'app', password: 'x', database: 'shop', options: '-c a=b' }, extra: {} }
 		expect(formForDialect('PostgreSQL', 'MySQL', pg).values).toEqual({ host: 'db', port: '3306', user: 'app', password: 'x', database: 'shop' })

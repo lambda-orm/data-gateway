@@ -6,6 +6,8 @@ All notable changes to this project will be documented in this file.
 
 ### Unreleased
 
+- **An MCP server as a source** (the dialect `Mcp`, λORM ≥ 0.1.22): its tools are the operations of the entities, and 12 known
+  products are read that way (`gitea_mcp`, `grafana_mcp`, `netbox_mcp`…). A server by stdio needs `LAMBDAORM_MCP_STDIO=true`.
 - **A schema from a database** (docs/SOURCE.md §11), for the wizard of the IDE: `POST /admin/schema-wizard/structure`
   (the tables of a connection that is not saved, or of a source) and `POST /admin/schema-wizard/preview` (the
   `lambdaORM.yaml` with the tables and columns chosen; nothing is written). `POST /admin/workspaces` takes `text` and
