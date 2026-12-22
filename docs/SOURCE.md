@@ -609,6 +609,9 @@ llama. Los headers de la conexión van con la URL solo si es del mismo servidor.
 - **Avisa** de las listas paginadas (una consulta recibe una página: un `count` es de esa página) y de las rutas cuyos
   campos el documento no dice.
 
+Los productos conocidos que se leen por su API, y no por su base, llevan el sufijo `_api` (`tempo_api`, `loki_api`,
+`victoriametrics_api`): sus entidades y sus consultas son otras. Un producto puede tener los dos.
+
 `http.params`, `none` y los campos de adentro necesitan λORM ≥ 0.1.22.
 
 `source` sin `connection` es uno del schema. Lo que la vista previa devuelve se escribe con lo que ya había: `PUT
