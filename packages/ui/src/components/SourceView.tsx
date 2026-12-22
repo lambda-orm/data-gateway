@@ -8,6 +8,7 @@ import { sourceWizardMessagesOf } from '../domain/sourceWizardI18n'
 import { sourceMessagesOf } from '../domain/sourceI18n'
 import { comparisonOf, entitiesByStatus, PullChoice, pullColumnsOf, pullRequestOf, PullStatus, pushByEntity, ruleWith, SourceComparison, sourceDiagramOf, stagesOfSource } from '../domain/sourceView'
 import { DomainInfo } from '../domain/diagram'
+import { isDisconnected } from '../domain/knownSchemas'
 import { mappedEntities } from '../domain/mappingEditing'
 import { mappingMessagesOf } from '../domain/mappingI18n'
 import { modelEditMessagesOf } from '../domain/modelEditI18n'
@@ -91,6 +92,15 @@ export const SourceView: React.FC<SourceViewProps> = ({ admin, api, schema, sour
 	const [routings, setRoutings] = useState<StageRouting[]>()
 	const [mapping, setMapping] = useState<MappingInfo>()
 	const [error, setError] = useState<string>()
+	// without a connection yet (a known product whose connection was left for later)
+	const [disconnected, setDisconnected] = useState(false)
+	useEffect(() => {
+		let live = true
+		admin.readSchema?.(schema).then(file => {
+			if (live) setDisconnected(isDisconnected(((fromYaml(file.text) as any)?.infrastructure?.sources ?? []).find((s: any) => s?.name === source)))
+		}, () => undefined)
+		return () => { live = false }
+	}, [admin, schema, source, revision, saves])
 	useEffect(() => {
 		let live = true
 		;(async () => {
@@ -324,7 +334,7 @@ export const SourceView: React.FC<SourceViewProps> = ({ admin, api, schema, sour
 	const counts = compared?.comparison.counts
 	const marks = compared && !stale ? compared.comparison.marks : undefined
 	const logical = isApi || !!model || !!view?.logical
-	const can = (command: 'fetch' | 'push' | 'pull' | 'drop' | 'introspect' | 'incorporate') => !!summary?.can[command] && !!stage && !busy && !comparing && job?.status !== 'running'
+	const can = (command: 'fetch' | 'push' | 'pull' | 'drop' | 'introspect' | 'incorporate') => !disconnected && !!summary?.can[command] && !!stage && !busy && !comparing && job?.status !== 'running'
 
 	const summaryLine = compared && (
 		<span className={`lw-source-summary${stale ? ' lw-stale' : ''}`} aria-label={m.compare}>
@@ -353,7 +363,7 @@ export const SourceView: React.FC<SourceViewProps> = ({ admin, api, schema, sour
 	const item = (key: 'fetch' | 'push' | 'pull' | 'drop' | 'introspect' | 'incorporate', icon: React.ReactNode, onRun: () => void): ActionItem =>
 		({ key, name: key === 'fetch' ? m.compare : key, icon, onRun, asks: key !== 'fetch', text: a[`src_${key}`], allowed: !summary || !!summary.can[key], disabled: !can(key) })
 	const actions: ActionItem[] = [
-		...(onWizard ? [{ key: 'wizard', name: sourceWizardMessagesOf(locale).title, icon: <Icons.wizard size={18} />, text: a.src_wizard, allowed: true, onRun: onWizard }] : []),
+		...(onWizard ? [{ key: 'wizard', name: sourceWizardMessagesOf(locale).title, icon: <Icons.wizard size={18} />, text: a.src_wizard, allowed: true, disabled: disconnected, onRun: onWizard }] : []),
 		item('fetch', <Icons.compare size={18} />, () => { setAction(undefined); setJob(undefined); compare() }),
 		item('push', <Icons.push size={18} />, () => askPush()),
 		item('pull', <Icons.pull size={18} />, openPull),
@@ -533,6 +543,7 @@ export const SourceView: React.FC<SourceViewProps> = ({ admin, api, schema, sour
 				</span>
 			</div>
 			{error && <div className="lw-notice" role="alert">{error}</div>}
+			{disconnected && <div className="lw-notice lw-source-off" role="status"><Icons.disconnected size={14} /> <strong>{sourceWizardMessagesOf(locale).disconnected}.</strong> {sourceWizardMessagesOf(locale).disconnectedText}</div>}
 
 			{/* kept while another tab is seen: what is half written stays */}
 			<div className="lw-view" hidden={!inForm}>

@@ -5,3 +5,5 @@
 A wizard in the sources of a schema takes entities from a database, step by step in a tab (the source or a new connection, its tables, their columns, the changes of the `lambdaORM.yaml`). `AdminApiPort` has `wizardStructure` and `wizardPreview`. The structure of a source is read as the gateway in Rust answers it.
 
 In the form of a connection each field can come from a variable of its own (`${ }`), its value kept in the `.env`.
+
+A new source is made step by step: of a known product (its version, entities and properties, the queries of its project that can be planned, its connection now or later) or of any other database, with an optional prefix for its entities. `AdminApiPort` has `knownSchemas`, `knownSchema` and `knownProject`, all optional. A source without a connection is shown disconnected.

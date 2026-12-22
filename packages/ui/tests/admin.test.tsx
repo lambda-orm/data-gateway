@@ -419,10 +419,15 @@ describe('new and removed schemas', () => {
 		})
 		show(admin)
 		for (const name of ['infrastructure', 'out']) unfold(await rowSoon(name))
-		fireEvent.click(within(await rowSoon('sources')).getByRole('button', { name: 'Entities from a database' }))
+		fireEvent.click(within(await rowSoon('sources')).getByRole('button', { name: /^New in / }))
 		// in a tab, not in a dialog
-		expect(await screen.findByRole('tab', { name: /Entities from a database/ })).toBeTruthy()
+		expect(await screen.findByRole('tab', { name: /New source/ })).toBeTruthy()
 		expect(screen.queryByRole('dialog')).toBeNull()
+		// this gateway doesn't know the known schemas
+		expect((await screen.findByRole('button', { name: 'Known' }) as HTMLButtonElement).disabled).toBe(true)
+		fireEvent.click(screen.getByRole('button', { name: 'Unknown' }))
+		await waitFor(() => expect((screen.getByRole('button', { name: 'Next' }) as HTMLButtonElement).disabled).toBe(false))
+		fireEvent.click(screen.getByRole('button', { name: 'Next' }))
 		fireEvent.change(await screen.findByLabelText('source name'), { target: { value: 'rfam' } })
 		fireEvent.change(screen.getByLabelText('host'), { target: { value: 'db' } })
 		const next = screen.getByRole('button', { name: 'Next' }) as HTMLButtonElement
@@ -436,7 +441,9 @@ describe('new and removed schemas', () => {
 		// the wizard of a source is in its tab Actions, not in its row
 		expect(within(await rowSoon('rfam')).queryByRole('button', { name: /Entities from a database/ })).toBeNull()
 		await rowSoon('rfam-map')
-		expect(screen.queryByRole('tab', { name: /Entities from a database/ })).toBeNull()
+		expect(screen.queryByRole('tab', { name: /New source/ })).toBeNull()
+		// written without a connection: the tree says so
+		expect(within(await rowSoon('rfam')).getByRole('img', { name: 'Disconnected' })).toBeTruthy()
 	})
 
 	test('removed only once its route is typed again', async () => {

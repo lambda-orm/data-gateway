@@ -11,6 +11,7 @@ import { Locale } from '../domain/i18n'
 import { canDropIn, childrenOf, folderPaths, SavedItem, subtreeOf } from '../domain/savedItems'
 import { ConfirmDialog, Icons, ItemDialog, MenuButton, Modal } from './dialogs'
 import { adminMessagesOf } from '../domain/adminI18n'
+import { isDisconnected } from '../domain/knownSchemas'
 import { sourceWizardMessagesOf } from '../domain/sourceWizardI18n'
 import { FormFocus } from './SchemaForms'
 import { AdminApiPort, AdminCapabilities } from '../application/ports'
@@ -85,7 +86,7 @@ export interface ExplorerAdmin {
 	/** the files under a folder of data/ or src/ */
 	loadFiles?: (schema: string, dir?: string) => Promise<{ roots: { data: string, src: string, model: string }, files: { path: string, dir: boolean }[] }>
 	onNewSchema: () => void
-	/** the wizard: entities from the database of a source, or of a new connection */
+	/** a new source, step by step (of a known product, or of any database) */
 	onSourceWizard?: (schema: string) => void
 	onRemoveSchema: (schema: string) => void
 }
@@ -127,9 +128,11 @@ const SCHEMAS_FOLDED = '!schemas'
 const INDENT = 14
 
 const Row: React.FC<{
+	/** beside its name: its state */
+	note?: React.ReactNode
 	level: number, label: React.ReactNode, icon: React.ReactNode, expanded?: boolean, active?: boolean, title?: string, muted?: boolean
 	onToggle?: () => void, onOpen?: () => void, actions?: React.ReactNode, drag?: string, dropTarget?: { onDrop: (id: string) => void, accepts?: (id: string) => boolean }
-}> = ({ level, label, icon, expanded, active, title, muted, onToggle, onOpen, actions, drag, dropTarget }) => {
+}> = ({ level, label, note, icon, expanded, active, title, muted, onToggle, onOpen, actions, drag, dropTarget }) => {
 	const [over, setOver] = useState(false)
 	const depth = useContext(TreeDepth)
 	const labels = useContext(ChevronLabels)
@@ -166,7 +169,7 @@ const Row: React.FC<{
 					className={`lw-chevron lw-chevron-button ${expanded ? 'lw-open' : ''}`} onClick={e => { e.stopPropagation(); onToggle?.() }} onDoubleClick={e => e.stopPropagation()}><Icons.chevron /></span>
 				: <span className={`lw-chevron ${expanded ? 'lw-open' : ''}`}>{expanded !== undefined && <Icons.chevron />}</span>}
 			<span className="lw-tree-icon">{icon}</span>
-			<span className="lw-tree-label">{label}</span>
+			<span className="lw-tree-label">{label}</span>{note}
 			{actions && <span className="lw-tree-actions" onClick={e => e.stopPropagation()} onDoubleClick={e => e.stopPropagation()}>{actions}</span>}
 		</div>
 	)
@@ -375,17 +378,17 @@ export const Explorer: React.FC<ExplorerProps> = ({ refresh, written, onRefreshS
 	// a write of the section of what is added: an entity of the domain, a source of the infrastructure
 	const canWriteOf = (section: string) => canSection(admin?.can, sectionOfElement(section), 'write') && !!admin?.onOpenElement
 	const canWrite = canWriteOf('entities')
+	// a new source is made step by step: it reads the database (infrastructure.write) and writes the lambdaORM.yaml
+	const takesSteps = !!admin?.onSourceWizard && admin.can.configWrite && admin.can.infrastructureWrite
 	const newOf = (schema: string, section: 'entities' | 'enums' | 'sources' | 'mappings' | 'stages') => canWriteOf(section)
-		? <Action label={format(a.newNamed, { name: a[section] })} onClick={() => admin!.onOpenElement!(schema, { section })}><Icons.plus /></Action>
+		? <Action label={format(a.newNamed, { name: a[section] })} onClick={() => section === 'sources' && takesSteps ? admin!.onSourceWizard!(schema) : admin!.onOpenElement!(schema, { section })}><Icons.plus /></Action>
 		: null
-	// it reads the database (infrastructure.write) and writes the lambdaORM.yaml (config.write)
-	const wizardOf = (schema: string) => admin?.onSourceWizard && admin.can.configWrite && admin.can.infrastructureWrite
-		? <Action label={sourceWizardMessagesOf(locale).title} onClick={() => admin.onSourceWizard!(schema)}><Icons.wizard /></Action>
-		: null
+	/** a source without its connection yet */
+	const off = (schema: string, section: string, name: string) => section === 'sources' && isDisconnected((docs[schema]?.infrastructure?.sources ?? []).find((s: any) => s?.name === name))
 	const elementRows = (schema: string, section: 'enums' | 'sources' | 'mappings' | 'stages', names: string[], level: number) => names.length === 0
 		? [<Row key={`${section}-none`} level={level} label={a.empty} icon={null} muted />]
 		: names.map(name => (
-			<Row key={`${section}:${name}`} level={level} label={name} icon={section === 'enums' ? <Icons.enums /> : section === 'mappings' ? <Icons.mappings /> : section === 'sources' ? <Icons.sources /> : <Icons.stages />}
+			<Row key={`${section}:${name}`} level={level} label={name} note={off(schema, section, name) ? <span className="lw-disconnected" role="img" aria-label={sourceWizardMessagesOf(locale).disconnected} title={sourceWizardMessagesOf(locale).disconnected}><Icons.disconnected size={13} /></span> : undefined} icon={section === 'enums' ? <Icons.enums /> : section === 'mappings' ? <Icons.mappings /> : section === 'sources' ? <Icons.sources /> : <Icons.stages />}
 				onOpen={section === 'mappings' && admin?.onOpenMapping ? () => admin.onOpenMapping!(schema, name) : admin?.onOpenElement ? () => admin.onOpenElement!(schema, { section, name }) : undefined}
 				actions={section === 'stages' && admin?.onOpenStageDiagram
 					? <Action label={`${a.stageDiagram}: ${name}`} onClick={() => admin.onOpenStageDiagram!(schema, name)}><Icons.diagram /></Action>
@@ -867,7 +870,7 @@ export const Explorer: React.FC<ExplorerProps> = ({ refresh, written, onRefreshS
 										<>
 											{(['mappings', 'sources', 'stages'] as const).flatMap(section => [
 												<Row key={section} level={4} label={lower(a[section])} icon={section === 'mappings' ? <Icons.mappings /> : section === 'sources' ? <Icons.sources /> : <Icons.stages />} expanded={expanded.has(k(section))}
-													onToggle={unfold(section, () => loadDoc(s.path))} actions={<>{newOf(s.path, section)}{section === 'sources' && wizardOf(s.path)}</>} />,
+													onToggle={unfold(section, () => loadDoc(s.path))} actions={newOf(s.path, section)} />,
 												...(expanded.has(k(section)) ? (doc === undefined ? [<Row key={`${section}-loading`} level={5} label={m.loading} icon={null} muted />] : elementRows(s.path, section, namesIn(doc?.infrastructure?.[section]), 5)) : [])
 											])}
 											{admin.onOpenElement && (

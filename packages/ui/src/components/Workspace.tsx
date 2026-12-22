@@ -838,7 +838,7 @@ export const Workspace: React.FC<WorkspaceProps> = ({ store, workspaceKey, maxTa
 	}
 	const openSourceWizard = (conn: string, schema: string, source?: string) => {
 		if (!reuse(t => same(conn, t) && t.kind === 'sourceWizard' && t.schema === schema && t.source === source)) {
-			add({ kind: 'sourceWizard', title: `${source ?? (schema || '/')} · ${sourceWizardMessagesOf(workbench.locale).title}`, schema, source, connection: conn })
+			add({ kind: 'sourceWizard', title: source === undefined ? `${sourceWizardMessagesOf(workbench.locale).newTitle} · ${schema || '/'}` : `${source} · ${sourceWizardMessagesOf(workbench.locale).title}`, schema, source, connection: conn })
 		}
 	}
 	/** the mappings of the lambdaORM.yaml can be read: a mapping is seen in its form */
@@ -1180,7 +1180,8 @@ export const Workspace: React.FC<WorkspaceProps> = ({ store, workspaceKey, maxTa
 								)}
 								{r && tab.kind === 'sourceWizard' && adminApi && (
 									<SourceWizard admin={adminApi} schema={tab.schema ?? ''} source={tab.source} theme={theme} locale={workbench.locale}
-										onClose={() => close(tab.id)}
+										onClose={() => close(tab.id)} canProject={!!can?.applicationWrite}
+										onByHand={() => { close(tab.id); openElement(conn, tab.schema ?? '', { section: 'sources' }) }}
 										onDone={() => {
 											setNotice(format(sourceWizardMessagesOf(workbench.locale).changed, { name: tab.schema || '/' }))
 											close(tab.id)

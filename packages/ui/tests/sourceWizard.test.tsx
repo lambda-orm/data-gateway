@@ -2,7 +2,7 @@
 // is written until the last one, and a password goes to the .env, not to the lambdaORM.yaml.
 import React from 'react'
 import { afterEach, describe, expect, test, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { SourceWizard } from '../src/components/SourceWizard'
 import { AdminApiPort, SourceStructure } from '../src/application/ports'
 import { emptyChoice, flipTable, knownTables, newColumns, relatedTables, selectionOf, withColumns } from '../src/domain/sourceWizard'
@@ -74,7 +74,12 @@ const next = () => fireEvent.click(screen.getByRole('button', { name: 'Next' }))
 describe('the steps', () => {
 	const open = async (admin: AdminApiPort, source?: string, onDone = vi.fn()) => {
 		render(<SourceWizard admin={admin} schema="shop" source={source} locale="en" onClose={vi.fn()} onDone={onDone} />)
-		await waitFor(() => expect((screen.getByLabelText('source') as HTMLSelectElement).options.length).toBe(2))
+		if (source) await waitFor(() => expect((screen.getByLabelText('source') as HTMLSelectElement).options.length).toBe(2))
+		else {
+			fireEvent.click(screen.getByRole('button', { name: 'Unknown' }))
+			await waitFor(() => expect((screen.getByRole('button', { name: 'Next' }) as HTMLButtonElement).disabled).toBe(false))
+			next()
+		}
 	}
 
 	test('a new connection: nothing is written until the end, its password in a variable', async () => {
@@ -147,6 +152,95 @@ describe('the steps', () => {
 		next()
 		expect((await screen.findByRole('alert')).textContent).toBe('no password')
 		expect(screen.getByLabelText('source')).toBeTruthy()
+	})
+})
+
+describe('a known product', () => {
+	const PROJECT = {
+		name: 'RNA',
+		description: 'Its queries',
+		content: [{ name: 'Main', type: 'folder', content: [
+			{ name: 'all', type: 'query', signature: 'rna.all()', body: 'LabRnas', ok: true },
+			{ name: 'refs', type: 'query', signature: 'rna.refs(id:string)', body: 'Xrefs', ok: false, error: 'the entity Xrefs is not chosen' }
+		] }]
+	}
+	const knownAdmin = () => {
+		const { admin, calls } = adminOf()
+		const more = {
+			knownSchemas: vi.fn(async () => [
+				{ name: 'keycloak', version: '26.0.0', category: 'identity', description: 'Keycloak 26.0.0 — Identidad y acceso único (PostgreSQL, MySQL)' },
+				{ name: 'rna_db', version: '1.0', category: 'science_bio', description: 'RNA DB 1.0 — Secuencias (PostgreSQL)' },
+				{ name: 'rna_db', version: '2.0', category: 'science_bio', description: 'RNA DB 2.0 — Secuencias génicas (PostgreSQL, SQLite)' }
+			]),
+			knownSchema: vi.fn(async (name: string, version?: string) => ({ name, version: version ?? '2.0', category: 'science_bio', description: '', dialects: [{ dialect: 'PostgreSQL', entities: 2 }, { dialect: 'SQLjs', entities: 2 }] })),
+			knownProject: vi.fn(async (_request: any) => PROJECT),
+			createProject: vi.fn(async () => ({ name: 'RNA', file: 'projects/RNA.yaml', version: 'v3' }))
+		}
+		Object.assign(admin, more)
+		return { admin, calls: { ...calls, ...more } }
+	}
+
+	test('chosen in cards or in a list, its version and database, its entities, its project, without its connection', async () => {
+		localStorage.clear()
+		const { admin, calls } = knownAdmin()
+		const done = vi.fn()
+		render(<SourceWizard admin={admin} schema="shop" locale="en" onClose={vi.fn()} onDone={done} />)
+		fireEvent.click(await screen.findByRole('button', { name: 'Known' }))
+		// one by product, with its newest version; searched without accents, in its name, category and description
+		expect(await screen.findByRole('button', { name: 'Keycloak' })).toBeTruthy()
+		const search = screen.getByRole('searchbox')
+		fireEvent.change(search, { target: { value: 'genicas SCIENCE' } })
+		expect(screen.queryByRole('button', { name: 'Keycloak' })).toBeNull()
+		expect(screen.getByRole('button', { name: 'RNA DB' }).textContent).toContain('2.0 · +1')
+		fireEvent.click(screen.getByRole('button', { name: 'List' }))
+		expect(within(screen.getByRole('table', { name: 'Known' })).getAllByRole('row')).toHaveLength(2)
+		fireEvent.click(screen.getByRole('button', { name: 'RNA DB' }))
+		// its version and its database, of the ones it has
+		const version = await screen.findByLabelText('Version') as HTMLSelectElement
+		expect([...version.options].map(o => o.value)).toEqual(['2.0', '1.0'])
+		expect([...(screen.getByLabelText('dialect') as HTMLSelectElement).options].map(o => o.textContent)).toEqual(['PostgreSQL · 2 entities', 'SQLite · 2 entities'])
+		expect((screen.getByLabelText('source name') as HTMLInputElement).value).toBe('rna_db')
+		fireEvent.change(screen.getByLabelText('dialect'), { target: { value: 'SQLjs' } })
+		expect((screen.getByLabelText('Prefix of its entities') as HTMLInputElement).value).toBe('')
+		next()
+		// its entities and its properties, in one step
+		fireEvent.click(await screen.findByRole('button', { name: 'Columns: rna' }))
+		fireEvent.click(screen.getByLabelText('rna.seq_long'))
+		const table = screen.getByRole('checkbox', { name: 'rna' }) as HTMLInputElement
+		expect(table.checked).toBe(true)
+		fireEvent.click(table)
+		fireEvent.click(screen.getAllByRole('button', { name: 'All' })[0])
+		// one would be called as an entity of another source: a prefix for all of them
+		type('Entity rna', 'Rna')
+		expect(screen.getByText(/already has entities/)).toBeTruthy()
+		expect((screen.getByRole('button', { name: 'Next' }) as HTMLButtonElement).disabled).toBe(true)
+		type('Prefix of its entities', '1 Lab-')
+		expect(screen.queryByText(/already has entities/)).toBeNull()
+		expect(screen.getByText(/2 of 2/)).toBeTruthy()
+		next()
+		// a query whose plan can't be made can't be added
+		const refs = await screen.findByLabelText('rna.refs') as HTMLInputElement
+		expect(refs.disabled).toBe(true)
+		expect(screen.getByText(/the entity Xrefs is not chosen/)).toBeTruthy()
+		expect(calls.knownProject.mock.calls[0][0]).toMatchObject({ known: { name: 'rna_db', version: '2.0', dialect: 'SQLjs' }, entityPrefix: 'Lab' })
+		fireEvent.click(screen.getByRole('button', { name: 'All' }))
+		expect(refs.checked).toBe(false)
+		next()
+		// the connection, for later
+		expect((screen.getByLabelText(/for later/) as HTMLInputElement).checked).toBe(true)
+		next()
+		expect(await screen.findByText('Project RNA: 1 queries')).toBeTruthy()
+		const asked = calls.wizardPreview.mock.calls[0][0]
+		expect(asked.source).toEqual({ name: 'rna_db' })
+		expect(asked).toMatchObject({ known: { name: 'rna_db', version: '2.0', dialect: 'SQLjs' }, entityPrefix: 'Lab' })
+		// its project fails once: the schema is not written again
+		calls.createProject.mockRejectedValueOnce(new Error('busy'))
+		fireEvent.click(screen.getByRole('button', { name: 'Apply' }))
+		expect((await screen.findByRole('alert')).textContent).toBe('busy')
+		fireEvent.click(screen.getByRole('button', { name: 'Apply' }))
+		await waitFor(() => expect(done).toHaveBeenCalled())
+		expect(calls.writeSchema).toHaveBeenCalledTimes(1)
+		expect(calls.createProject).toHaveBeenLastCalledWith('shop', { name: 'RNA', description: 'Its queries', content: [{ name: 'Main', type: 'folder', content: [{ name: 'all', type: 'query', signature: 'rna.all()', body: 'LabRnas' }] }] })
 	})
 })
 

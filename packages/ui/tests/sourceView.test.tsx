@@ -110,6 +110,14 @@ const Harness: React.FC<{ admin: AdminApiPort, initial?: SourceViewState }> = ({
 }
 
 describe('SourceView', () => {
+	test('a source without its connection is disconnected: nothing runs on its database', async () => {
+		const { admin } = adminOf()
+		Object.assign(admin, { readSchema: async () => ({ text: 'infrastructure:\n  sources: [{ name: main, dialect: PostgreSQL, mapping: main }]\n', version: 'v1' }) })
+		render(<Harness admin={admin} initial={{ tab: 'actions' } as SourceViewState} />)
+		expect((await screen.findByRole('status')).textContent).toMatch(/disconnected/i)
+		expect((screen.getByRole('button', { name: /push/ }) as HTMLButtonElement).disabled).toBe(true)
+	})
+
 	test('the diagram edited: an entity chosen shows its properties; entities and properties out, one added, all in one write', async () => {
 		const { admin } = adminOf()
 		const yaml = `domain:

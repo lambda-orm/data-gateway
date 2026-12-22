@@ -911,3 +911,25 @@ textarea.lw-enum-description { min-height: 56px; width: 100%; box-sizing: border
 .lw-variable-toggle.lw-active { color: var(--lw-accent); border-color: var(--lw-accent); }
 .lw-connection-variable { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 2px 0 6px 128px; font-size: 12px; }
 .lw-connection-editor .lw-form-field > span { min-width: 0; overflow-wrap: anywhere; }
+
+/* a new source: its origin, the catalog of the known products, the queries of its project */
+.lw-origins { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: var(--lw-space-3); margin-bottom: var(--lw-space-3); max-width: 900px; }
+.lw-workbench .lw-origins > button { display: flex; align-items: flex-start; gap: 12px; height: auto; padding: 14px; text-align: left; white-space: normal; }
+.lw-origins > button > svg { flex: none; margin-top: 2px; }
+.lw-origins > button strong { display: block; margin-bottom: 2px; }
+.lw-origins .lw-type { color: var(--lw-muted); }
+.lw-known-search { width: min(26rem, 100%); }
+.lw-known-cards { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: var(--lw-space-3); }
+.lw-workbench .lw-known-cards button { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; width: 100%; height: 100%; padding: 12px; text-align: left; white-space: normal; background: var(--lw-bg); }
+.lw-known-cards button.lw-active { color: inherit; }
+.lw-known-category { font-size: var(--lw-text-xs); padding: 0 6px; border-radius: 8px; background: var(--lw-panel); color: var(--lw-muted); }
+.lw-known-text { flex: 1; }
+.lw-known-row { cursor: pointer; }
+.lw-known-queries ul { list-style: none; margin: 0; padding: 0; }
+.lw-known-queries li { padding: 3px 0; }
+.lw-known-queries li label { display: flex; align-items: baseline; gap: 8px; }
+.lw-known-queries .lw-off code { color: var(--lw-muted); }
+.lw-known-why { display: block; font-size: var(--lw-text-xs); color: var(--lw-error); }
+.lw-wizard-unfolded > td { padding: 8px 8px 12px 2.4rem !important; background: var(--lw-panel); }
+.lw-workbench .lw-table tr.lw-wizard-unfolded:hover > td { background: var(--lw-panel); }
+.lw-disconnected { display: inline-flex; align-items: center; gap: 3px; margin-left: 4px; font-size: var(--lw-text-xs); color: var(--lw-muted); }

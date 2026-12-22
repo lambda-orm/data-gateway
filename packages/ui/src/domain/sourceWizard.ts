@@ -101,3 +101,9 @@ export const selectionOf = (structure: SourceStructure, choice: WizardChoice, kn
 
 /** The type of a column: the native one, with its length */
 export const columnType = (p: { type?: string, dbType?: string, length?: number }): string => `${p.dbType ?? p.type ?? 'string'}${p.length ? `(${p.length})` : ''}`
+
+/** The new entities that would be called as one the schema has (of another source), with their prefix */
+export const collisions = (structure: SourceStructure, choice: WizardChoice, prefix: string, entities: string[]): string[] => {
+	const taken = new Set(entities.map(e => e.toLowerCase()))
+	return structure.entities.filter(e => choice.tables.includes(e.mapping)).map(e => prefix + (choice.names[e.mapping]?.trim() || e.name)).filter(name => taken.has(name.toLowerCase()))
+}
