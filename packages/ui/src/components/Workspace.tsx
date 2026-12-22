@@ -1148,7 +1148,7 @@ export const Workspace: React.FC<WorkspaceProps> = ({ store, workspaceKey, maxTa
 										: stageName
 											? (
 												<CommandsPanel key={stageName} admin={adminApi} schema={tab.schema ?? ''} stageName={stageName} canSave={!!can?.workbenchWrite} locale={workbench.locale}
-													title={`Stage ${stageName}`}>
+													title={`Stage ${stageName}`} editRequest={tab.editRequest ?? tab.removeRequest}>
 													{elementForm}
 												</CommandsPanel>
 												)

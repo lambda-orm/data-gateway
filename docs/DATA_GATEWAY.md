@@ -1386,11 +1386,10 @@ En la UI, cada esquema se muestra como es su workspace: **config** (el `lambdaOR
 **Edit** con `config.write`, y **Save** / **Cancel**), **domain** (entities, enums), **application**, **infrastructure** (mappings,
 sources, stages y las variables del `.env`), **data** y **src** → **model** (sus archivos, en lectura) y **projects**
 (las carpetas de primer nivel de `workbench/`, con consultas, scripts y diagramas). Cada elemento se abre en su pestaña,
-en lectura, con **Edit**; seleccionar el esquema abre su pestaña: arriba los comandos del esquema (test, build, version; los de un stage y los de
-un source están en su pestaña, `SOURCE.md` §7.1) en una barra de íconos (Lucide, del
-color del tema; el nombre del comando y su descripción al pasar el mouse), debajo lo que el esquema es (su `name`,
-`description` y `version`, claves del nivel superior del `lambdaORM.yaml` que λORM no usa salvo `version`) con
-**Edit**; un esquema nuevo puede nacer con su nombre y descripción; `import`, `introspect`,
+en lectura, con **Edit**; seleccionar el esquema abre su pestaña: en **Información**, lo que el
+esquema es (su `name`, `description` y `version`, claves del nivel superior del `lambdaORM.yaml` que λORM no usa salvo
+`version`) con **Edit**; en **Acciones**, sus comandos (test, build, version), cada uno con su explicación y su botón (los
+de un stage y los de un source están en la suya, `SOURCE.md` §7.1); un esquema nuevo puede nacer con su nombre y descripción; `import`, `introspect`,
 `incorporate` y `build` abren un formulario
 para elegir el archivo, la entidad o el lenguaje. Las pestañas se cierran de a una, todas menos la actual o todas (clic
 derecho en una pestaña, o **⋯** al final de la barra).

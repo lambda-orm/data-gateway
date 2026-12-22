@@ -7,6 +7,7 @@ import { fromYaml } from '../domain/results'
 import { sourceWizardMessagesOf } from '../domain/sourceWizardI18n'
 import { sourceMessagesOf } from '../domain/sourceI18n'
 import { comparisonOf, entitiesByStatus, PullChoice, pullColumnsOf, pullRequestOf, PullStatus, pushByEntity, ruleWith, SourceComparison, sourceDiagramOf, stagesOfSource } from '../domain/sourceView'
+import { ActionItem, ActionList } from './ActionList'
 import { CommandPreviewBox } from './CommandsPanel'
 import { DomainDiagram } from './DomainDiagram'
 import { ExpressionView } from './ExpressionView'
@@ -14,7 +15,7 @@ import { Icons, Modal } from './dialogs'
 
 /** How the view of a source was left (kept with its tab): its tab, the stage of its diagram, physical or logical */
 export interface SourceViewState {
-	tab?: 'information' | 'diagram'
+	tab?: 'information' | 'diagram' | 'actions'
 	stage?: string
 	logical?: boolean
 }
@@ -55,21 +56,23 @@ const STATUS_ORDER: PullStatus[] = ['new', 'differs', 'onlyInSchema', 'equal']
 
 /**
  * The view of a source (docs/SOURCE.md §4, §5): its information (its form, and the stages that route entities to it)
- * and its diagram with its tables and columns. What works on its database is above both: Compare (λORM's fetch on the
+ * and its diagram with its tables and columns. What works on its database is in its tab Actions: Compare (λORM's fetch on the
  * source), push, pull, drop, introspect and incorporate, on it alone (λORM's sources and entities), each with its
  * preview.
  */
 export const SourceView: React.FC<SourceViewProps> = ({ admin, api, schema, source, theme = 'light', locale, revision, form, editRequest, onWizard, view, onViewChange, onOpenEntity, pollMs = 500 }) => {
 	const m = sourceMessagesOf(locale)
 	const a = adminMessagesOf(locale)
-	const tab = view?.tab ?? 'information'
 	const setView = (patch: SourceViewState) => onViewChange?.({ ...view, ...patch })
+	const [dialect, setDialect] = useState<string>()
+	// an API (Http, Grpc): no tables; push, drop and truncate do nothing on it, read and fetch have nothing to read
+	const isApi = dialect === 'Http' || dialect === 'Grpc'
+	const tab = isApi && view?.tab === 'actions' ? 'information' : view?.tab ?? 'information'
 	useEffect(() => { if (editRequest !== undefined && tab !== 'information') setView({ tab: 'information' }) }, [editRequest])
 
 	const [summary, setSummary] = useState<CommandsSummary>()
 	const [routings, setRoutings] = useState<StageRouting[]>()
 	const [mapping, setMapping] = useState<MappingInfo>()
-	const [dialect, setDialect] = useState<string>()
 	const [error, setError] = useState<string>()
 	useEffect(() => {
 		let live = true
@@ -210,8 +213,6 @@ export const SourceView: React.FC<SourceViewProps> = ({ admin, api, schema, sour
 
 	const counts = compared?.comparison.counts
 	const marks = compared && !stale ? compared.comparison.marks : undefined
-	// an API (Http, Grpc): no tables; push, drop and truncate do nothing on it, read and fetch have nothing to read
-	const isApi = dialect === 'Http' || dialect === 'Grpc'
 	const logical = isApi || !!view?.logical
 	const can = (command: 'fetch' | 'push' | 'pull' | 'drop' | 'introspect' | 'incorporate') => !!summary?.can[command] && !!stage && !busy && !comparing && job?.status !== 'running'
 
@@ -231,185 +232,188 @@ export const SourceView: React.FC<SourceViewProps> = ({ admin, api, schema, sour
 		</span>
 	)
 
+	const stageChoice = where.length > 0 && (
+		<label className="lw-type">{m.stage}{' '}
+			<select aria-label="stage" value={stage} onChange={e => { setAction(undefined); setView({ stage: e.target.value }) }}>
+				{where.map(w => <option key={w.stage} value={w.stage}>{w.stage}</option>)}
+			</select>
+		</label>
+	)
+	const item = (key: 'fetch' | 'push' | 'pull' | 'drop' | 'introspect' | 'incorporate', icon: React.ReactNode, onRun: () => void): ActionItem =>
+		({ key, name: key === 'fetch' ? m.compare : key, icon, onRun, asks: key !== 'fetch', text: a[`src_${key}`], allowed: !summary || !!summary.can[key], disabled: !can(key) })
+	const actions: ActionItem[] = [
+		...(onWizard ? [{ key: 'wizard', name: sourceWizardMessagesOf(locale).title, icon: <Icons.wizard size={18} />, text: a.src_wizard, allowed: true, asks: true, onRun: onWizard }] : []),
+		item('fetch', <Icons.compare size={18} />, () => { setAction(undefined); setJob(undefined); compare() }),
+		item('push', <Icons.push size={18} />, () => askPush()),
+		item('pull', <Icons.pull size={18} />, openPull),
+		item('drop', <Icons.drop size={18} />, askDrop),
+		item('introspect', <Icons.introspect size={18} />, () => setAction({ kind: 'introspect', name: '' })),
+		item('incorporate', <Icons.incorporate size={18} />, () => setAction({ kind: 'incorporate', name: '' }))
+	]
+	// what an action asks or answers, under it
+	const at = action?.kind ?? job?.command ?? 'fetch'
+	const comparedNote = compareError ? <div className="lw-notice" role="alert">{compareError}</div> : comparing ? <p className="lw-type">{m.comparing}</p> : summaryLine
+	const detail = action || job
+		? (
+			<>
+				{job && !action && (
+					<p className="lw-job-line" role="status">
+						<strong>{job.command}</strong> {job.source ?? ''} · <span className={job.status === 'failed' ? 'lw-error-text' : 'lw-type'}>{a[job.status]}</span>
+						{job.error && <> — {job.error.name}: {job.error.message}</>}
+					</p>
+				)}
+
+				{action?.kind === 'push' && (
+					<CommandPreviewBox key={action.preview.previewId} preview={action.preview} locale={locale} busy={busy} onCancel={() => setAction(undefined)}
+						disabled={action.chosen.length === 0}
+						onRun={options => run(action.preview, options)}
+						notice={counts && counts.extra > 0 ? <p className="lw-type">{format(m.pushNotResolved, { n: counts.extra })}</p> : undefined}
+						sentences={(
+							<div className="lw-push-entities">
+								{action.all.length === 0 && <p>{a.nothingToRun}</p>}
+								{action.all.map(entity => {
+									const group = pushByEntity(action.preview).find(g => g.entity === entity)
+									const on = action.chosen.includes(entity)
+									return (
+										<div key={entity} className="lw-push-entity">
+											<label>
+												<input type="checkbox" checked={on} disabled={busy}
+													onChange={() => {
+														const chosen = on ? action.chosen.filter(e => e !== entity) : [...action.chosen, entity]
+														// its preview again, only of the entities chosen: what runs is what it shows
+														if (chosen.length) askPush(chosen.length === action.all.length ? undefined : chosen, action.all)
+														else setAction({ ...action, chosen })
+													}} /> <strong>{entity}</strong>
+											</label>
+											{on && group && (
+												<pre className="lw-sentences">{group.sentences.map(s => `${s.destructive ? '⚠ ' : ''}${s.sentence};`).join('\n\n')}</pre>
+											)}
+										</div>
+									)
+								})}
+							</div>
+						)} />
+				)}
+
+				{action?.kind === 'drop' && (
+					<CommandPreviewBox key={action.preview.previewId} preview={action.preview} locale={locale} busy={busy} confirmName={source}
+						onCancel={() => setAction(undefined)} onRun={options => run(action.preview, options)} />
+				)}
+
+				{action?.kind === 'pull' && (
+					<div className="lw-preview lw-pull-steps" role="region" aria-label="pull">
+						<ol className="lw-steps">
+							<li className={action.step === 'entities' ? 'lw-active' : ''}>{m.stepEntities}</li>
+							<li className={action.step === 'properties' ? 'lw-active' : ''}>{m.stepProperties}</li>
+							<li className={action.step === 'review' ? 'lw-active' : ''}>{m.stepReview}</li>
+						</ol>
+						{action.structure?.dbSchema && <p className="lw-type">{format(m.dbSchema, { schema: action.structure.dbSchema })}</p>}
+						{action.step === 'entities' && (
+							<>
+								<div className="lw-toolbar">
+									<input type="search" aria-label={m.filter} placeholder={m.filter} value={pullFilter} onChange={e => setPullFilter(e.target.value)} />
+									<label className="lw-type"><input type="checkbox" checked={showEqual} onChange={e => setShowEqual(e.target.checked)} /> {m.showEqual}</label>
+								</div>
+								{comparing && <p className="lw-type">{m.comparing}</p>}
+								<table className="lw-table lw-form-table" aria-label={m.stepEntities}>
+									<thead><tr><th /><th /><th>{m.table}</th><th>{m.entities}</th><th>{m.differences}</th></tr></thead>
+									<tbody>
+										{[...pullRows].sort((x, y) => STATUS_ORDER.indexOf(x.status) - STATUS_ORDER.indexOf(y.status))
+											.filter(r => (showEqual || r.status !== 'equal') && (keep(r.name) || (!!r.table && keep(r.table))))
+											.map(r => {
+												const on = action.chosen.includes(r.name)
+												return (
+													<tr key={r.name} className={`lw-status-${r.status}`}>
+														<td>{r.status !== 'equal' && (
+															<input type="checkbox" aria-label={r.name} checked={on}
+																onChange={() => setAction({ ...action, chosen: on ? action.chosen.filter(e => e !== r.name) : [...action.chosen, r.name] })} />
+														)}</td>
+														<td>{m[`status${r.status[0].toUpperCase()}${r.status.slice(1)}` as 'statusNew']}</td>
+														<td><code>{r.table ?? diagram?.labels.entities[r.name] ?? ''}</code></td>
+														<td>{r.name}</td>
+														<td className="lw-type">{r.differences.filter(d => d !== 'missing in the model' && d !== 'missing in the database').join('; ')}</td>
+													</tr>
+												)
+											})}
+									</tbody>
+								</table>
+								{action.chosen.some(name => pullRows.find(r => r.name === name)?.status === 'onlyInSchema') && <p className="lw-type">{m.removeNote}</p>}
+								<div className="lw-actions">
+									<button type="button" onClick={() => setAction(undefined)}>{m.cancel}</button>
+									<button type="button" className="lw-primary" disabled={busy || comparing || action.chosen.length === 0} title={action.chosen.length ? undefined : m.chooseOne}
+										onClick={() => attempt(async () => {
+											// the properties step, when an entity chosen has columns to choose (new ones, or differences)
+											const chosenRows = pullRows.filter(r => action.chosen.includes(r.name))
+											const structure = chosenRows.some(r => r.status === 'new') && admin.sourceStructure ? await admin.sourceStructure(schema, source, stage) : action.structure
+											if (chosenRows.some(r => pullColumnsOf(r, structure).length > 0)) setAction({ ...action, step: 'properties', structure })
+											else await previewPull({ ...action, structure })
+										})}>{m.next}</button>
+								</div>
+							</>
+						)}
+						{action.step === 'properties' && (
+							<PullProperties m={m} rows={pullRows.filter(r => action.chosen.includes(r.name))} choice={action.choice} structure={action.structure} busy={busy}
+								onChange={choice => setAction({ ...action, choice })}
+								onBack={() => setAction({ ...action, step: 'entities' })}
+								onNext={() => attempt(() => previewPull(action))} />
+						)}
+						{action.step === 'review' && action.preview && (
+							<>
+								<CommandPreviewBox key={action.preview.previewId} preview={action.preview} locale={locale} busy={busy}
+									onCancel={() => setAction({ ...action, step: backFromReview(action), preview: undefined })}
+									onRun={options => run(action.preview!, options, action.addRule && rule.condition ? addToRule : undefined)}
+									notice={newChosen.length > 0 && (
+										rule.condition
+											? <label className="lw-type"><input type="checkbox" checked={action.addRule} onChange={e => setAction({ ...action, addRule: e.target.checked })} /> {format(m.addToRule, { source, stage: stage ?? '' })}</label>
+											: rule.other ? <p className="lw-type">{format(m.ruleOther, { source, stage: stage ?? '' })}</p> : null
+									)} />
+								<div className="lw-actions"><button type="button" onClick={() => setAction({ ...action, step: backFromReview(action), preview: undefined })}>{m.back}</button></div>
+							</>
+						)}
+					</div>
+				)}
+
+				{(action?.kind === 'introspect' || action?.kind === 'incorporate') && !action.preview && (
+					<Modal title={`${action.kind}…`} onClose={() => setAction(undefined)}>
+						<div className="lw-form">
+							<label>{m.dataFile}<input type="file" accept="application/json,.json" aria-label={m.dataFile} onChange={e => {
+								const file = e.target.files?.[0]
+								e.target.value = ''
+								file?.text().then(text => setAction({ ...action, data: JSON.parse(text) })).catch(err => setError(String(err?.message ?? err)))
+							}} /></label>
+							<label>{m.entityOfData}<input aria-label={m.entityOfData} value={action.name} onChange={e => setAction({ ...action, name: e.target.value })} /></label>
+							{action.kind === 'incorporate' && <small className="lw-type">{a.incorporateNote}</small>}
+							<div className="lw-form-actions">
+								<button type="button" onClick={() => setAction(undefined)}>{m.cancel}</button>
+								<button type="button" className="lw-primary" disabled={busy || action.data === undefined || !action.name.trim()}
+									onClick={() => attempt(async () => {
+										const preview = await admin.previewCommand(schema, action.kind, { stage, source, data: action.data, name: action.name.trim() })
+										setAction({ ...action, preview })
+									})}>{m.preview}</button>
+							</div>
+						</div>
+					</Modal>
+				)}
+				{(action?.kind === 'introspect' || action?.kind === 'incorporate') && action.preview && (
+					<CommandPreviewBox key={action.preview.previewId} preview={action.preview} locale={locale} busy={busy}
+						onCancel={() => setAction(undefined)} onRun={options => run(action.preview!, options)} />
+				)}
+			</>
+			)
+		: comparedNote
+
 	return (
 		<div className={`lw-source-view lw-workbench lw-${theme}`}>
 			<div className="lw-header">
 				<h2 className="lw-title">{source}</h2>
 				<code>/{schema}</code>
 				<div className="lw-toolbar" role="tablist" aria-label={source}>
-					{(['information', 'diagram'] as const).map(key => (
-						<button key={key} type="button" role="tab" aria-selected={tab === key} className={tab === key ? 'lw-active' : ''} onClick={() => setView({ tab: key })}>{key === 'information' ? <Icons.info size={14} /> : <Icons.diagram size={14} />}{m[key]}</button>
+					{(['information', 'diagram', ...(isApi ? [] : ['actions' as const])] as const).map(key => (
+						<button key={key} type="button" role="tab" aria-selected={tab === key} className={tab === key ? 'lw-active' : ''} onClick={() => setView({ tab: key })}>{key === 'information' ? <Icons.info size={14} /> : key === 'diagram' ? <Icons.diagram size={14} /> : <Icons.run size={14} />}{key === 'actions' ? a.actions : m[key]}</button>
 					))}
 				</div>
-				{onWizard && <button type="button" onClick={onWizard}><Icons.wizard size={16} /> {sourceWizardMessagesOf(locale).title}</button>}
 			</div>
 			{error && <div className="lw-notice" role="alert">{error}</div>}
-
-			{!isApi && (
-				<div className="lw-toolbar lw-source-actions" role="toolbar" aria-label={a.commands}>
-					{where.length > 0 && (
-						<label className="lw-type">{m.stage}{' '}
-							<select aria-label="stage" value={stage} onChange={e => { setAction(undefined); setView({ stage: e.target.value }) }}>
-								{where.map(w => <option key={w.stage} value={w.stage}>{w.stage}</option>)}
-							</select>
-						</label>
-					)}
-					<button type="button" disabled={!can('fetch')} onClick={compare}><Icons.compare size={16} /> {comparing ? m.comparing : stale ? m.compareAgain : m.compare}</button>
-					{summaryLine}
-					<span className="lw-tool-group">
-						<button type="button" title={a.cmd_push} disabled={!can('push')} onClick={() => askPush()}><Icons.push size={16} /> push…</button>
-						<button type="button" title={a.cmd_pull} disabled={!can('pull')} onClick={openPull}><Icons.pull size={16} /> pull…</button>
-						<button type="button" title={a.cmd_drop} disabled={!can('drop')} onClick={askDrop}><Icons.drop size={16} /> drop…</button>
-					</span>
-					<span className="lw-tool-group">
-						<button type="button" title={a.cmd_introspect} disabled={!can('introspect')} onClick={() => setAction({ kind: 'introspect', name: '' })}><Icons.introspect size={16} /> introspect…</button>
-						<button type="button" title={a.cmd_incorporate} disabled={!can('incorporate')} onClick={() => setAction({ kind: 'incorporate', name: '' })}><Icons.incorporate size={16} /> incorporate…</button>
-					</span>
-				</div>
-			)}
-			{compareError && <div className="lw-notice" role="alert">{compareError}</div>}
-			{job && (
-				<p className="lw-job-line" role="status">
-					<strong>{job.command}</strong> {job.source ?? ''} · <span className={job.status === 'failed' ? 'lw-error-text' : 'lw-type'}>{a[job.status]}</span>
-					{job.error && <> — {job.error.name}: {job.error.message}</>}
-				</p>
-			)}
-
-			{action?.kind === 'push' && (
-				<CommandPreviewBox key={action.preview.previewId} preview={action.preview} locale={locale} busy={busy} onCancel={() => setAction(undefined)}
-					disabled={action.chosen.length === 0}
-					onRun={options => run(action.preview, options)}
-					notice={counts && counts.extra > 0 ? <p className="lw-type">{format(m.pushNotResolved, { n: counts.extra })}</p> : undefined}
-					sentences={(
-						<div className="lw-push-entities">
-							{action.all.length === 0 && <p>{a.nothingToRun}</p>}
-							{action.all.map(entity => {
-								const group = pushByEntity(action.preview).find(g => g.entity === entity)
-								const on = action.chosen.includes(entity)
-								return (
-									<div key={entity} className="lw-push-entity">
-										<label>
-											<input type="checkbox" checked={on} disabled={busy}
-												onChange={() => {
-													const chosen = on ? action.chosen.filter(e => e !== entity) : [...action.chosen, entity]
-													// its preview again, only of the entities chosen: what runs is what it shows
-													if (chosen.length) askPush(chosen.length === action.all.length ? undefined : chosen, action.all)
-													else setAction({ ...action, chosen })
-												}} /> <strong>{entity}</strong>
-										</label>
-										{on && group && (
-											<pre className="lw-sentences">{group.sentences.map(s => `${s.destructive ? '⚠ ' : ''}${s.sentence};`).join('\n\n')}</pre>
-										)}
-									</div>
-								)
-							})}
-						</div>
-					)} />
-			)}
-
-			{action?.kind === 'drop' && (
-				<CommandPreviewBox key={action.preview.previewId} preview={action.preview} locale={locale} busy={busy} confirmName={source}
-					onCancel={() => setAction(undefined)} onRun={options => run(action.preview, options)} />
-			)}
-
-			{action?.kind === 'pull' && (
-				<div className="lw-preview lw-pull-steps" role="region" aria-label="pull">
-					<ol className="lw-steps">
-						<li className={action.step === 'entities' ? 'lw-active' : ''}>{m.stepEntities}</li>
-						<li className={action.step === 'properties' ? 'lw-active' : ''}>{m.stepProperties}</li>
-						<li className={action.step === 'review' ? 'lw-active' : ''}>{m.stepReview}</li>
-					</ol>
-					{action.structure?.dbSchema && <p className="lw-type">{format(m.dbSchema, { schema: action.structure.dbSchema })}</p>}
-					{action.step === 'entities' && (
-						<>
-							<div className="lw-toolbar">
-								<input type="search" aria-label={m.filter} placeholder={m.filter} value={pullFilter} onChange={e => setPullFilter(e.target.value)} />
-								<label className="lw-type"><input type="checkbox" checked={showEqual} onChange={e => setShowEqual(e.target.checked)} /> {m.showEqual}</label>
-							</div>
-							{comparing && <p className="lw-type">{m.comparing}</p>}
-							<table className="lw-table lw-form-table" aria-label={m.stepEntities}>
-								<thead><tr><th /><th /><th>{m.table}</th><th>{m.entities}</th><th>{m.differences}</th></tr></thead>
-								<tbody>
-									{[...pullRows].sort((x, y) => STATUS_ORDER.indexOf(x.status) - STATUS_ORDER.indexOf(y.status))
-										.filter(r => (showEqual || r.status !== 'equal') && (keep(r.name) || (!!r.table && keep(r.table))))
-										.map(r => {
-											const on = action.chosen.includes(r.name)
-											return (
-												<tr key={r.name} className={`lw-status-${r.status}`}>
-													<td>{r.status !== 'equal' && (
-														<input type="checkbox" aria-label={r.name} checked={on}
-															onChange={() => setAction({ ...action, chosen: on ? action.chosen.filter(e => e !== r.name) : [...action.chosen, r.name] })} />
-													)}</td>
-													<td>{m[`status${r.status[0].toUpperCase()}${r.status.slice(1)}` as 'statusNew']}</td>
-													<td><code>{r.table ?? diagram?.labels.entities[r.name] ?? ''}</code></td>
-													<td>{r.name}</td>
-													<td className="lw-type">{r.differences.filter(d => d !== 'missing in the model' && d !== 'missing in the database').join('; ')}</td>
-												</tr>
-											)
-										})}
-								</tbody>
-							</table>
-							{action.chosen.some(name => pullRows.find(r => r.name === name)?.status === 'onlyInSchema') && <p className="lw-type">{m.removeNote}</p>}
-							<div className="lw-actions">
-								<button type="button" onClick={() => setAction(undefined)}>{m.cancel}</button>
-								<button type="button" className="lw-primary" disabled={busy || comparing || action.chosen.length === 0} title={action.chosen.length ? undefined : m.chooseOne}
-									onClick={() => attempt(async () => {
-										// the properties step, when an entity chosen has columns to choose (new ones, or differences)
-										const chosenRows = pullRows.filter(r => action.chosen.includes(r.name))
-										const structure = chosenRows.some(r => r.status === 'new') && admin.sourceStructure ? await admin.sourceStructure(schema, source, stage) : action.structure
-										if (chosenRows.some(r => pullColumnsOf(r, structure).length > 0)) setAction({ ...action, step: 'properties', structure })
-										else await previewPull({ ...action, structure })
-									})}>{m.next}</button>
-							</div>
-						</>
-					)}
-					{action.step === 'properties' && (
-						<PullProperties m={m} rows={pullRows.filter(r => action.chosen.includes(r.name))} choice={action.choice} structure={action.structure} busy={busy}
-							onChange={choice => setAction({ ...action, choice })}
-							onBack={() => setAction({ ...action, step: 'entities' })}
-							onNext={() => attempt(() => previewPull(action))} />
-					)}
-					{action.step === 'review' && action.preview && (
-						<>
-							<CommandPreviewBox key={action.preview.previewId} preview={action.preview} locale={locale} busy={busy}
-								onCancel={() => setAction({ ...action, step: backFromReview(action), preview: undefined })}
-								onRun={options => run(action.preview!, options, action.addRule && rule.condition ? addToRule : undefined)}
-								notice={newChosen.length > 0 && (
-									rule.condition
-										? <label className="lw-type"><input type="checkbox" checked={action.addRule} onChange={e => setAction({ ...action, addRule: e.target.checked })} /> {format(m.addToRule, { source, stage: stage ?? '' })}</label>
-										: rule.other ? <p className="lw-type">{format(m.ruleOther, { source, stage: stage ?? '' })}</p> : null
-								)} />
-							<div className="lw-actions"><button type="button" onClick={() => setAction({ ...action, step: backFromReview(action), preview: undefined })}>{m.back}</button></div>
-						</>
-					)}
-				</div>
-			)}
-
-			{(action?.kind === 'introspect' || action?.kind === 'incorporate') && !action.preview && (
-				<Modal title={`${action.kind}…`} onClose={() => setAction(undefined)}>
-					<div className="lw-form">
-						<label>{m.dataFile}<input type="file" accept="application/json,.json" aria-label={m.dataFile} onChange={e => {
-							const file = e.target.files?.[0]
-							e.target.value = ''
-							file?.text().then(text => setAction({ ...action, data: JSON.parse(text) })).catch(err => setError(String(err?.message ?? err)))
-						}} /></label>
-						<label>{m.entityOfData}<input aria-label={m.entityOfData} value={action.name} onChange={e => setAction({ ...action, name: e.target.value })} /></label>
-						{action.kind === 'incorporate' && <small className="lw-type">{a.incorporateNote}</small>}
-						<div className="lw-form-actions">
-							<button type="button" onClick={() => setAction(undefined)}>{m.cancel}</button>
-							<button type="button" className="lw-primary" disabled={busy || action.data === undefined || !action.name.trim()}
-								onClick={() => attempt(async () => {
-									const preview = await admin.previewCommand(schema, action.kind, { stage, source, data: action.data, name: action.name.trim() })
-									setAction({ ...action, preview })
-								})}>{m.preview}</button>
-						</div>
-					</div>
-				</Modal>
-			)}
-			{(action?.kind === 'introspect' || action?.kind === 'incorporate') && action.preview && (
-				<CommandPreviewBox key={action.preview.previewId} preview={action.preview} locale={locale} busy={busy}
-					onCancel={() => setAction(undefined)} onRun={options => run(action.preview!, options)} />
-			)}
 
 			{tab === 'information' && (
 				<div className="lw-view">
@@ -433,16 +437,29 @@ export const SourceView: React.FC<SourceViewProps> = ({ admin, api, schema, sour
 				</div>
 			)}
 
+			{tab === 'actions' && (
+				<div className="lw-view">
+					{stageChoice && <div className="lw-toolbar">{stageChoice}</div>}
+					{routings && where.length === 0 && <p className="lw-muted">{m.inNoStage}</p>}
+					<ActionList actions={actions} at={at} detail={detail} locale={locale} />
+				</div>
+			)}
+
 			{tab === 'diagram' && (
 				<div className="lw-view lw-source-diagram">
 					{!isApi && (
 						<div className="lw-toolbar" role="toolbar" aria-label={m.diagram}>
+							{stageChoice}
 							<span className="lw-segmented" role="group">
 								<button type="button" aria-pressed={!logical} className={!logical ? 'lw-active' : ''} onClick={() => setView({ logical: false })}>{m.physical}</button>
 								<button type="button" aria-pressed={logical} className={logical ? 'lw-active' : ''} onClick={() => setView({ logical: true })}>{m.logical}</button>
 							</span>
+							{/* its marks are drawn here: it is also here */}
+							<button type="button" disabled={!can('fetch')} onClick={compare}><Icons.compare size={16} /> {comparing ? m.comparing : stale ? m.compareAgain : m.compare}</button>
+							{summaryLine}
 						</div>
 					)}
+					{compareError && <div className="lw-notice" role="alert">{compareError}</div>}
 					{isApi && <p className="lw-muted">{format(m.apiSource, { dialect: dialect! })}</p>}
 					{routings && !diagram?.routed && <p className="lw-muted">{m.inNoStage}</p>}
 					{diagram && (

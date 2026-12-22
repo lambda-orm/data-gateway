@@ -140,12 +140,23 @@ describe('SourceView', () => {
 		expect(within(screen.getByRole('table', { name: 'Only in the database' })).getByText('legacy_notes')).toBeTruthy()
 	}, 30000)
 
+	test('Actions: each one with its explanation; Compare says what differs under it', async () => {
+		const { admin } = adminOf()
+		render(<Harness admin={admin} initial={{ tab: 'actions' }} />)
+		const list = await screen.findByRole('list', { name: 'Actions' })
+		expect(within(list).getAllByRole('button').map(b => b.getAttribute('aria-label'))).toEqual(['Run Compare', 'Run push…', 'Run pull…', 'Run drop…', 'Run introspect…', 'Run incorporate…'])
+		expect(within(list).getByText(/Remove the tables of its entities/)).toBeTruthy()
+		await waitFor(() => expect((screen.getByRole('button', { name: 'Run Compare' }) as HTMLButtonElement).disabled).toBe(false))
+		fireEvent.click(screen.getByRole('button', { name: 'Run Compare' }))
+		expect((await within(list).findByLabelText('Compare')).textContent).toMatch(/⊖ 1 · ⊕ 1 · △ 1/)
+	})
+
 	test('push: its sentences by entity; leaving one out previews again only the others, and runs that preview', async () => {
 		const { admin, asked } = adminOf()
-		render(<Harness admin={admin} initial={{ tab: 'diagram' }} />)
-		await screen.findByRole('button', { name: /push/ })
-		await waitFor(() => expect((screen.getByRole('button', { name: /push/ }) as HTMLButtonElement).disabled).toBe(false))
-		fireEvent.click(screen.getByRole('button', { name: /push/ }))
+		render(<Harness admin={admin} initial={{ tab: 'actions' }} />)
+		await screen.findByRole('button', { name: 'Run push…' })
+		await waitFor(() => expect((screen.getByRole('button', { name: 'Run push…' }) as HTMLButtonElement).disabled).toBe(false))
+		fireEvent.click(screen.getByRole('button', { name: 'Run push…' }))
 		const orders = await screen.findByRole('checkbox', { name: 'Orders' })
 		expect(asked.at(-1)).toMatchObject({ op: 'preview', command: 'push', body: { stage: 'default', source: 'main' } })
 		fireEvent.click(orders)
@@ -157,10 +168,10 @@ describe('SourceView', () => {
 		await waitFor(() => expect(asked.at(-1)).toMatchObject({ op: 'run', command: 'push', body: { previewId: shown } }))
 	})
 
-	test.each(['introspect', 'incorporate'] as const)('%s: from the tab Information too, waits for the data and its entity, and runs on the source', async command => {
+	test.each(['introspect', 'incorporate'] as const)('%s: waits for the data and its entity, and runs on the source', async command => {
 		const { admin, asked } = adminOf()
-		render(<Harness admin={admin} />)
-		const button = await screen.findByRole('button', { name: `${command}…` }) as HTMLButtonElement
+		render(<Harness admin={admin} initial={{ tab: 'actions' }} />)
+		const button = await screen.findByRole('button', { name: `Run ${command}…` }) as HTMLButtonElement
 		await waitFor(() => expect(button.disabled).toBe(false))
 		fireEvent.click(button)
 		const dialog = await screen.findByRole('dialog')
@@ -177,11 +188,27 @@ describe('SourceView', () => {
 		expect(asked.find(a => a.op === 'preview')).toMatchObject({ command, body: { stage: 'default', source: 'main', name: 'Brands', data: [{ id: 1 }] } })
 	})
 
+	test('push and drop with the sentences as the gateway in Rust gives them (each with its entity): their SQL, by entity', async () => {
+		const { admin } = adminOf()
+		;(admin as any).previewCommand = async (_schema: string, command: CommandName, body: any) => ({
+			previewId: 'p1', command, stage: body.stage, source: body.source, expiresAt: '',
+			sentences: [{ source: 'main', sentences: [{ entity: 'Orders', action: 'alterColumn', sentence: `${command} orders`, destructive: 'loses data' }, { entity: 'Customers', action: 'addColumn', sentence: `${command} customers`, destructive: null }] }]
+		})
+		render(<Harness admin={admin} initial={{ tab: 'actions' }} />)
+		await waitFor(() => expect((screen.getByRole('button', { name: 'Run push…' }) as HTMLButtonElement).disabled).toBe(false))
+		fireEvent.click(screen.getByRole('button', { name: 'Run push…' }))
+		expect(await screen.findByRole('checkbox', { name: 'Orders' })).toBeTruthy()
+		expect(screen.getByText('⚠ push orders;')).toBeTruthy()
+		expect(screen.getByText('push customers;')).toBeTruthy()
+		fireEvent.click(screen.getByRole('button', { name: 'Run drop…' }))
+		expect((await screen.findByText(/drop orders;/)).textContent).toContain('drop customers;')
+	})
+
 	test('drop asks to type the source', async () => {
 		const { admin, asked } = adminOf()
-		render(<Harness admin={admin} initial={{ tab: 'diagram' }} />)
-		await waitFor(() => expect((screen.getByRole('button', { name: /drop/ }) as HTMLButtonElement).disabled).toBe(false))
-		fireEvent.click(screen.getByRole('button', { name: /drop/ }))
+		render(<Harness admin={admin} initial={{ tab: 'actions' }} />)
+		await waitFor(() => expect((screen.getByRole('button', { name: 'Run drop…' }) as HTMLButtonElement).disabled).toBe(false))
+		fireEvent.click(screen.getByRole('button', { name: 'Run drop…' }))
 		const run = await screen.findByRole('button', { name: 'Run drop' })
 		expect((run as HTMLButtonElement).disabled).toBe(true)
 		fireEvent.change(screen.getByRole('textbox', { name: 'confirm stage' }), { target: { value: 'main' } })
@@ -191,9 +218,9 @@ describe('SourceView', () => {
 
 	test('pull: the entities by status (new and differs chosen), its preview of those entities, and the rule of the stage takes the new ones', async () => {
 		const { admin, asked } = adminOf()
-		render(<Harness admin={admin} initial={{ tab: 'diagram' }} />)
-		await waitFor(() => expect((screen.getByRole('button', { name: /pull/ }) as HTMLButtonElement).disabled).toBe(false))
-		fireEvent.click(screen.getByRole('button', { name: /pull/ }))
+		render(<Harness admin={admin} initial={{ tab: 'actions' }} />)
+		await waitFor(() => expect((screen.getByRole('button', { name: 'Run pull…' }) as HTMLButtonElement).disabled).toBe(false))
+		fireEvent.click(screen.getByRole('button', { name: 'Run pull…' }))
 		// it compares first
 		const legacy = await screen.findByRole('checkbox', { name: 'LegacyNotes' })
 		await waitFor(() => expect((legacy as HTMLInputElement).checked).toBe(true))
@@ -220,9 +247,9 @@ describe('SourceView', () => {
 	test('pull, the properties step: some columns, the name of a new property and of a new entity, the prefix of the tables', async () => {
 		const { admin, asked } = adminOf()
 		;(admin as any).sourceStructure = async () => ({ source: 'main', dialect: 'PostgreSQL', mapping: 'main', entities: [{ name: 'LegacyNotes', mapping: 'legacy_notes', properties: [{ name: 'code', mapping: 'code' }, { name: 'body', mapping: 'body' }] }] })
-		render(<Harness admin={admin} initial={{ tab: 'diagram' }} />)
-		await waitFor(() => expect((screen.getByRole('button', { name: /pull/ }) as HTMLButtonElement).disabled).toBe(false))
-		fireEvent.click(screen.getByRole('button', { name: /pull/ }))
+		render(<Harness admin={admin} initial={{ tab: 'actions' }} />)
+		await waitFor(() => expect((screen.getByRole('button', { name: 'Run pull…' }) as HTMLButtonElement).disabled).toBe(false))
+		fireEvent.click(screen.getByRole('button', { name: 'Run pull…' }))
 		await waitFor(() => expect((screen.getByRole('checkbox', { name: 'LegacyNotes' }) as HTMLInputElement).checked).toBe(true))
 		fireEvent.click(screen.getByRole('button', { name: 'Next' }))
 		// Customers: the type of name is left as it is; tax_id comes as vat; phone, gone from the database, chosen as the
@@ -256,7 +283,7 @@ describe('SourceView', () => {
 		expect(await screen.findByText(/dialect Grpc is an API/)).toBeTruthy()
 		await waitFor(() => expect(container.querySelector('.lw-diagram-svg [data-entity="Orders"]')!.textContent).toContain('customerId'))
 		expect(screen.queryByRole('button', { name: /Compare/ })).toBeNull()
-		expect(screen.queryByRole('button', { name: /push/ })).toBeNull()
+		expect(screen.queryByRole('tab', { name: 'Actions' })).toBeNull()
 		expect(screen.queryByRole('button', { name: 'Physical' })).toBeNull()
 	})
 })

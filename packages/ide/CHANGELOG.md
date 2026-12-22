@@ -7,10 +7,12 @@
   `lambdaORM.yaml`, step by step in a tab.
 - **A field of a connection from a variable**: the button `${ }` of each field of the form of a source (host, port,
   user, password…) takes it from a variable, says whether the `.env` has it and keeps its value there.
-- **Each command at its level**: a source has what works on its database (Compare, push, pull, drop, introspect,
-  incorporate), over its two tabs; a stage has what works on its data and all its databases (fetch, export, import,
-  push, pull, drop, migrations, seed), over its form; the schema keeps test, build and version. introspect and
-  incorporate were only in the schema and ran on the whole stage.
+- **The actions in a tab of their own**, in a schema, a stage and a source: each one with a short explanation and its
+  button, and what it asks or answers under it. Each at its level: a source has the wizard, Compare, push, pull, drop,
+  introspect and incorporate, on its database; a stage, fetch, push, pull, drop, export, import, seed and migrations, on
+  all its databases; the schema, test, build and version. introspect and incorporate were only in the schema and ran on
+  the whole stage.
+- **The preview of push and drop** with the gateway in Rust: their SQL, by entity (it showed `[object Object]`).
 - **Pull**: the columns of a new table are shown to choose (with the gateway in Rust the step had none).
 
 ### 1.32.0 (2026-12-21)

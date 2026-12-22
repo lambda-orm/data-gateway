@@ -249,13 +249,10 @@ Cada diferencia se resuelve en una de dos direcciones:
   marcadas y piden `destructive`. Ejecutar solo algunas entidades necesita `QueryOptions.entities` en core (§8.2, P8).
 - **Después de resolver**, el diagrama vuelve a comparar solo (las marcas ya estaban) y las resueltas desaparecen.
 
-### Barra del source
+### La tab Acciones y la barra del diagrama
 
-Sobre las dos tabs (desde 2026-12-22; antes solo en Diagrama, y sin Introspect):
-
-`[stage ▾]  Comparar  ⊖1 ⊕3 △4 | Push  Pull  Drop | Introspect  Incorporate`
-
-La barra del diagrama queda con lo que es del dibujo: `[Físico|Lógico]`.
+Desde 2026-12-22 las acciones tienen su propia tab, **Acciones** (§7.1). La barra del diagrama queda con lo que se ve en
+él: `[stage ▾] [Físico|Lógico]  Comparar  ⊖1 ⊕3 △4`. Comparar está en las dos, porque sus marcas se dibujan ahí.
 
 Comparar es el Fetch. Push y Pull se pueden usar sin comparar antes, y su vista previa lee la base igual.
 
@@ -372,11 +369,15 @@ stage elegido **T**.
 
 ### 7.1 Cada comando en su nivel
 
-| Nivel | Dónde se ve | Comandos |
-| --- | --- | --- |
-| **Source** | sobre las tabs de su vista | Comparar (fetch), push, pull, drop, introspect, incorporate, y el wizard (§11) |
-| **Stage** | sobre su formulario (`CommandsPanel` con `stageName`) | fetch, export, import, push, pull, drop, migrations (y migrate), seed: sobre todos sus sources |
-| **Esquema** | su pestaña | test, build, version; el rol y el stage de la sesión |
+La vista de un source, la de un stage y la de un esquema tienen una tab **Acciones** (`ActionList`): cada acción con una
+explicación de una línea y su botón, y debajo de ella lo que pide (vista previa, archivo) o contesta. La que el rol no
+permite se ve, apagada y con el motivo.
+
+| Nivel | Acciones |
+| --- | --- |
+| **Source** (`SourceView`) | el wizard (§11), Comparar (fetch), push, pull, drop, introspect, incorporate |
+| **Stage** (`CommandsPanel` con `stageName`) | fetch, push, pull, drop, export, import, seed, migrations (y migrate): sobre todos sus sources |
+| **Esquema** (`CommandsPanel`) | test, build, version; el rol y el stage de la sesión se eligen arriba de las tabs |
 
 export, import, migrations y seed no bajan al source: la gateway no los acota (`SCOPED` en `commands.rs`), porque el
 historial y los datos son del stage. Si la regla del stage no lleva la entidad nueva al source, introspect e

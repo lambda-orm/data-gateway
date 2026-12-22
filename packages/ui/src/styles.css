@@ -236,8 +236,15 @@ button.lw-badge-link:hover { color: var(--lw-fg); border-color: var(--lw-accent)
 /* the commands of a workspace (admin) */
 .lw-commands { display: flex; flex-direction: column; gap: 8px; padding: 8px; min-width: 0; overflow: auto; }
 .lw-commands .lw-toolbar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
-.lw-command-list { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-.lw-command-toolbar { position: sticky; top: 0; z-index: 2; background: var(--lw-bg, inherit); padding: 4px 0; border-bottom: 1px solid var(--lw-border); }
+/* the tab Actions of a schema, a stage, a source: what each one does and its button */
+.lw-action-list { list-style: none; margin: 0; padding: 0; border: 1px solid var(--lw-border); border-radius: 6px; max-width: 900px; }
+.lw-action-list > li + li { border-top: 1px solid var(--lw-border); }
+.lw-action { display: flex; align-items: center; gap: 12px; padding: 10px 12px; }
+.lw-action-icon { display: inline-flex; flex-shrink: 0; }
+.lw-action-text { flex: 1; min-width: 0; }
+.lw-action-text p { margin: 2px 0 0; }
+.lw-action > button { flex-shrink: 0; }
+.lw-action-detail { padding: 0 12px 12px; min-width: 0; overflow-x: auto; }
 .lw-tool-group { display: inline-flex; gap: 2px; padding-left: 8px; border-left: 1px solid var(--lw-border); }
 .lw-tool { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; min-width: 32px; padding: 0; flex-shrink: 0; font: inherit; color: inherit; background: none; border: 1px solid transparent; border-radius: 4px; cursor: pointer; }
 .lw-tool:hover:not(:disabled), .lw-tool:focus-visible { border-color: var(--lw-border); background: var(--lw-hover); }
@@ -650,7 +657,7 @@ button.lw-badge-link:hover { color: var(--lw-fg); border-color: var(--lw-accent)
 .lw-editor .lw-tok-clause, .lw-tok-clause { color: var(--lw-tok-clause) !important; font-weight: 600; }
 
 /* the view of a source (docs/SOURCE.md): its diagram compared with its database, and the steps of pull */
-.lw-source-diagram .lw-toolbar, .lw-source-actions { flex-wrap: wrap; gap: var(--lw-space-2); }
+.lw-source-diagram .lw-toolbar { flex-wrap: wrap; gap: var(--lw-space-2); }
 .lw-segmented { display: inline-flex; }
 .lw-segmented button { border-radius: 0; }
 .lw-segmented button:first-child { border-radius: var(--lw-radius-sm) 0 0 var(--lw-radius-sm); }
