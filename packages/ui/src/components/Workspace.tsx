@@ -533,7 +533,7 @@ const ConnectionSection: React.FC<{
 							loadFiles,
 							...(adminApi.scope ? { loadScope: (schema: string) => adminApi.scope!(schema), scopeRevision } : {}),
 							onNewSchema: () => open.newSchema(id),
-							...(adminApi.wizardStructure ? { onSourceWizard: (schema: string, source?: string) => open.sourceWizard(id, schema, source) } : {}),
+							...(adminApi.wizardStructure ? { onSourceWizard: (schema: string) => open.sourceWizard(id, schema) } : {}),
 							onRemoveSchema: schema => open.removeSchema(id, schema)
 						} : undefined} />
 				</>

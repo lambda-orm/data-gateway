@@ -530,8 +530,8 @@ POST /admin/workspaces/:schema/sources/test    { dialect, connection, name?, tim
 
 ## 11. El wizard: entidades desde una base
 
-La varita está donde se conecta a las bases, en los **sources** de un schema (`infrastructure` → `out` → `sources`): la
-de la carpeta empieza con una conexión nueva, la de un source (o el botón de su vista) con ese source. Se abre en un tab
+Está donde se conecta a las bases, en los **sources** de un schema (`infrastructure` → `out` → `sources`): la varita de
+la carpeta empieza con una conexión nueva; en la tab **Acciones** de un source, con ese source. Se abre en un tab
 principal, con cuatro pasos: **source** → **entidades** → **propiedades** → **revisión** (el diff del `lambdaORM.yaml`).
 Nada se escribe hasta el último, y la base solo se lee. Un schema nuevo se crea vacío (**Schemas** → nuevo) y se llena
 desde sus sources. El tab no se guarda con el workspace: cerrarlo descarta lo elegido.

@@ -433,7 +433,8 @@ describe('new and removed schemas', () => {
 		fireEvent.click(await screen.findByRole('button', { name: 'Next' }))
 		fireEvent.click(await screen.findByRole('button', { name: 'Apply' }))
 		// the gateway doesn't say here that the schema was reloaded: its file is read again anyway, both unfolded
-		await rowSoon('rfam')
+		// the wizard of a source is in its tab Actions, not in its row
+		expect(within(await rowSoon('rfam')).queryByRole('button', { name: /Entities from a database/ })).toBeNull()
 		await rowSoon('rfam-map')
 		expect(screen.queryByRole('tab', { name: /Entities from a database/ })).toBeNull()
 	})

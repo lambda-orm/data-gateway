@@ -86,7 +86,7 @@ export interface ExplorerAdmin {
 	loadFiles?: (schema: string, dir?: string) => Promise<{ roots: { data: string, src: string, model: string }, files: { path: string, dir: boolean }[] }>
 	onNewSchema: () => void
 	/** the wizard: entities from the database of a source, or of a new connection */
-	onSourceWizard?: (schema: string, source?: string) => void
+	onSourceWizard?: (schema: string) => void
 	onRemoveSchema: (schema: string) => void
 }
 
@@ -379,8 +379,8 @@ export const Explorer: React.FC<ExplorerProps> = ({ refresh, written, onRefreshS
 		? <Action label={format(a.newNamed, { name: a[section] })} onClick={() => admin!.onOpenElement!(schema, { section })}><Icons.plus /></Action>
 		: null
 	// it reads the database (infrastructure.write) and writes the lambdaORM.yaml (config.write)
-	const wizardOf = (schema: string, source?: string) => admin?.onSourceWizard && admin.can.configWrite && admin.can.infrastructureWrite
-		? <Action label={`${sourceWizardMessagesOf(locale).title}${source === undefined ? '' : `: ${source}`}`} onClick={() => admin.onSourceWizard!(schema, source)}><Icons.wizard /></Action>
+	const wizardOf = (schema: string) => admin?.onSourceWizard && admin.can.configWrite && admin.can.infrastructureWrite
+		? <Action label={sourceWizardMessagesOf(locale).title} onClick={() => admin.onSourceWizard!(schema)}><Icons.wizard /></Action>
 		: null
 	const elementRows = (schema: string, section: 'enums' | 'sources' | 'mappings' | 'stages', names: string[], level: number) => names.length === 0
 		? [<Row key={`${section}-none`} level={level} label={a.empty} icon={null} muted />]
@@ -389,7 +389,7 @@ export const Explorer: React.FC<ExplorerProps> = ({ refresh, written, onRefreshS
 				onOpen={section === 'mappings' && admin?.onOpenMapping ? () => admin.onOpenMapping!(schema, name) : admin?.onOpenElement ? () => admin.onOpenElement!(schema, { section, name }) : undefined}
 				actions={section === 'stages' && admin?.onOpenStageDiagram
 					? <Action label={`${a.stageDiagram}: ${name}`} onClick={() => admin.onOpenStageDiagram!(schema, name)}><Icons.diagram /></Action>
-					: section === 'sources' ? wizardOf(schema, name) : undefined} />
+					: undefined} />
 		))
 	/**
 	 * The views of the schema (infrastructure.views, docs/VIEWS.md): each one with the entities it includes (as it lists
