@@ -949,6 +949,14 @@ async fn admin(t: &Arc<HttpTransport>, req: &Req, who: &Principal, rest: &str) -
             },
             Err(error) => error_response(&error),
         },
+        // the schemas of known products, and one of them (docs/LAMBDAORM_SCHEMAS.md)
+        (Method::GET, ["known-schemas"]) => answer(Ok(admin.known_schemas()), false),
+        (Method::GET, ["known-schemas", name]) => answer(
+            admin
+                .known_schema(name, req.query.get("version").map(String::as_str))
+                .await,
+            false,
+        ),
         // the wizard: the tables of a connection, and the lambdaORM.yaml with the chosen ones (nothing is written)
         (Method::POST, ["schema-wizard", "structure"]) => match body() {
             Ok(b) => answer(admin.wizard_structure(who, &b).await, false),
@@ -956,6 +964,11 @@ async fn admin(t: &Arc<HttpTransport>, req: &Req, who: &Principal, rest: &str) -
         },
         (Method::POST, ["schema-wizard", "preview"]) => match body() {
             Ok(b) => answer(admin.wizard_preview(who, &b).await, false),
+            Err(error) => error_response(&error),
+        },
+        // the project of a known schema: each query planned on what was chosen
+        (Method::POST, ["schema-wizard", "project"]) => match body() {
+            Ok(b) => answer(admin.known_project(who, &b).await, false),
             Err(error) => error_response(&error),
         },
         (Method::DELETE, ["workspaces", schema]) => answer(

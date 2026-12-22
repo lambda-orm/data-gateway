@@ -14,6 +14,7 @@ use lambdaorm_base::{Dialect, Schema, Source};
 use serde_json::{Value, json};
 
 use super::connections::connection_of;
+use super::known_schemas::KnownSource;
 use super::workspaces::normalize_path;
 use super::{AdminService, tracing_info, version_of};
 use crate::application::schemas::now_iso;
@@ -27,11 +28,11 @@ use crate::infrastructure::loader::read_dot_env;
 const READ_TIMEOUT: Duration = Duration::from_secs(60);
 const DEFAULT: &str = "default";
 
-fn validation(message: impl Into<String>) -> GatewayError {
+pub(super) fn validation(message: impl Into<String>) -> GatewayError {
     GatewayError::new(400, "ValidationError", message)
 }
 
-fn text_at<'v>(value: &'v Value, key: &str) -> Option<&'v str> {
+pub(super) fn text_at<'v>(value: &'v Value, key: &str) -> Option<&'v str> {
     value
         .get(key)
         .and_then(Value::as_str)
@@ -48,18 +49,18 @@ fn given<T: serde::de::DeserializeOwned>(body: &Value, key: &str, what: &str) ->
     }
 }
 
-fn list<'v>(value: &'v Value, pointer: &str) -> &'v [Value] {
+pub(super) fn list<'v>(value: &'v Value, pointer: &str) -> &'v [Value] {
     value
         .pointer(pointer)
         .and_then(Value::as_array)
         .map_or(&[], Vec::as_slice)
 }
 
-fn name_of(value: &Value) -> &str {
+pub(super) fn name_of(value: &Value) -> &str {
     value.get("name").and_then(Value::as_str).unwrap_or_default()
 }
 
-fn names(values: &[Value]) -> BTreeSet<String> {
+pub(super) fn names(values: &[Value]) -> BTreeSet<String> {
     values.iter().map(|v| name_of(v).to_owned()).collect()
 }
 
@@ -101,7 +102,8 @@ fn chosen(body: &Value, schema: &Value) -> GatewayResult<Chosen> {
     let saved = list(schema, "/infrastructure/sources")
         .iter()
         .find(|s| name_of(s).eq_ignore_ascii_case(name));
-    let is_new = source.get("connection").is_some_and(|c| !c.is_null());
+    let known = body.get("known").is_some_and(Value::is_object);
+    let is_new = known || source.get("connection").is_some_and(|c| !c.is_null());
     let from = match (saved, is_new) {
         (Some(_), true) => return Err(validation(format!("the schema has a source \"{name}\" already"))),
         (None, false) => return Err(GatewayError::not_found(format!("the schema has no source {name}"))),
@@ -208,6 +210,57 @@ fn listed(condition: &str) -> Option<Vec<String>> {
         .collect()
 }
 
+/// What the name of every entity of a new source starts with (`entityPrefix`): those of another source may be called the same
+pub(super) fn entity_prefix(body: &Value) -> GatewayResult<String> {
+    let prefix = given::<String>(
+        body,
+        "entityPrefix",
+        "the text the names of the new entities start with",
+    )?
+    .map(|p| p.trim().to_owned())
+    .unwrap_or_default();
+    let mut chars = prefix.chars();
+    if chars.next().is_some_and(|c| !c.is_ascii_alphabetic() && c != '_')
+        || chars.any(|c| !c.is_ascii_alphanumeric() && c != '_')
+    {
+        return Err(validation(format!(
+            "entityPrefix \"{prefix}\" must be letters, digits and _, and not start with a digit"
+        )));
+    }
+    Ok(prefix)
+}
+
+/// The prefix in the names of the entities, in the relations between them and in their rows of the mapping
+fn prefix_entities(prefix: &str, entities: &mut [Value], mapped: &mut Value) {
+    if prefix.is_empty() {
+        return;
+    }
+    let own = names(entities);
+    let rename = |value: &mut Value| {
+        if let Some(name) = value.as_str().filter(|n| own.contains(*n)) {
+            *value = Value::from(format!("{prefix}{name}"));
+        }
+    };
+    for entity in entities {
+        // without a mapping its table is its name
+        rename(&mut entity["name"]);
+        for relation in entity
+            .get_mut("relations")
+            .and_then(Value::as_array_mut)
+            .into_iter()
+            .flatten()
+        {
+            rename(&mut relation["entity"]);
+        }
+    }
+    for row in mapped.as_array_mut().into_iter().flatten() {
+        if row.get("mapping").is_none_or(Value::is_null) {
+            row["mapping"] = row["name"].clone();
+        }
+        rename(&mut row["name"]);
+    }
+}
+
 fn condition_of(entities: &[String]) -> String {
     let quoted: Vec<String> = entities.iter().map(|n| format!("\"{n}\"")).collect();
     format!("entity.in([{}])", quoted.join(","))
@@ -263,7 +316,7 @@ fn drop_dangling_relations(entities: &mut [Value], known: &BTreeSet<String>) -> 
     dropped
 }
 
-fn free_name(wanted: &str, taken: &BTreeSet<String>) -> String {
+pub(super) fn free_name(wanted: &str, taken: &BTreeSet<String>) -> String {
     let mut name = wanted.to_owned();
     let mut n = 2;
     while taken.contains(&name) {
@@ -274,15 +327,15 @@ fn free_name(wanted: &str, taken: &BTreeSet<String>) -> String {
 }
 
 /// What was chosen of the database, by its names
-struct Selection {
-    tables: Vec<String>,
-    columns: Option<HashMap<String, Vec<String>>>,
-    names: Option<HashMap<String, String>>,
+pub(super) struct Selection {
+    pub tables: Vec<String>,
+    pub columns: Option<HashMap<String, Vec<String>>>,
+    pub names: Option<HashMap<String, String>>,
     table_prefix: Option<String>,
 }
 
 impl Selection {
-    fn of(body: &Value) -> GatewayResult<Self> {
+    pub fn of(body: &Value) -> GatewayResult<Self> {
         let tables: Vec<String> = given(body, "entities", "the list of the tables to take")?.unwrap_or_default();
         if tables.is_empty() {
             return Err(validation("entities is the list of the tables to take: at least one"));
@@ -323,7 +376,7 @@ impl AdminService {
     /// The schema the wizard works on: the text of one that exists (with its version and its .env), or the one a new
     /// schema starts from. An unsaved connection makes the gateway connect where it is told: it needs the permission to
     /// change the sources, or to create schemas.
-    fn wizard_target(
+    pub(super) fn wizard_target(
         &self,
         principal: &Principal,
         body: &Value,
@@ -355,6 +408,9 @@ impl AdminService {
 
     /// The tables of a connection that is not saved yet (or of a source of the schema): what the wizard shows to choose
     pub async fn wizard_structure(&self, principal: &Principal, body: &Value) -> GatewayResult<Value> {
+        if body.get("known").is_some_and(Value::is_object) {
+            return self.known_structure(principal, body).await;
+        }
         let (text, _, variables) = self.wizard_target(principal, body, "infrastructure.write")?;
         let source = chosen(body, &Self::parsed(&text)?)?;
         tracing_info(&format!(
@@ -387,6 +443,16 @@ impl AdminService {
     pub async fn wizard_preview(&self, principal: &Principal, body: &Value) -> GatewayResult<Value> {
         let (text, version, variables) = self.wizard_target(principal, body, "config.write")?;
         let before = Self::parsed(&text)?;
+        // a known schema: its entities are taken from it, and its source may have no connection yet
+        let known = match body.get("known") {
+            Some(known) if known.is_object() => Some(KnownSource::of(known).await?),
+            _ => None,
+        };
+        let mut body = body.clone();
+        if let Some(known) = &known {
+            body["source"]["dialect"] = Value::from(known.dialect.clone());
+        }
+        let body = &body;
         let source = chosen(body, &before)?;
         if source.is_new
             && let Some(path) = body.get("schema").and_then(Value::as_str)
@@ -408,6 +474,7 @@ impl AdminService {
         let mapping_name;
         let added: Vec<Value>;
         let mut warnings: Vec<String> = Vec::new();
+        let mut left_out = 0;
         if source.is_new {
             // read on an empty model: a table is never taken for an entity of another source
             let mappings = list(&before, "/infrastructure/mappings");
@@ -417,29 +484,48 @@ impl AdminService {
             } else {
                 free_name(&source.name, &names(mappings))
             };
-            let schema = reading_schema(
-                json!({ "entities": [] }),
-                json!({ "name": mapping_name }),
-                &source,
-                &stage,
-            );
-            let orm = reader(schema, &source, &variables).await?;
-            let found = read(&orm, Box::pin(orm.pull_preview(&selection.pull(&stage, &source.name)))).await?;
-            let found = serde_json::to_value(&found).map_err(|e| GatewayError::internal(e.to_string()))?;
-            added = list(&found, "/domain/entities").to_vec();
-            let mapped = list(&found, "/infrastructure/mappings")
-                .first()
-                .cloned()
-                .unwrap_or_default();
+            let mut mapped: Value;
+            let mut found: Vec<Value>;
+            if let Some(known) = &known {
+                let taken = known.take(&selection, list(&before, "/domain/enums"))?;
+                left_out = taken.dropped;
+                found = taken.entities;
+                mapped = Value::from(taken.mapped);
+                if !taken.enums.is_empty() {
+                    list_mut(&mut after, "domain", "enums").extend(taken.enums);
+                }
+            } else {
+                let schema = reading_schema(
+                    json!({ "entities": [] }),
+                    json!({ "name": mapping_name }),
+                    &source,
+                    &stage,
+                );
+                let orm = reader(schema, &source, &variables).await?;
+                let pulled = read(&orm, Box::pin(orm.pull_preview(&selection.pull(&stage, &source.name)))).await?;
+                let pulled = serde_json::to_value(&pulled).map_err(|e| GatewayError::internal(e.to_string()))?;
+                found = list(&pulled, "/domain/entities").to_vec();
+                mapped = list(&pulled, "/infrastructure/mappings")
+                    .first()
+                    .map_or(Value::Null, |m| m["entities"].clone());
+            }
+            prefix_entities(&entity_prefix(body)?, &mut found, &mut mapped);
+            added = found;
             let mappings = list_mut(&mut after, "infrastructure", "mappings");
             match mappings.iter_mut().find(|m| name_of(m) == mapping_name) {
-                Some(mapping) => mapping["entities"] = mapped["entities"].clone(),
-                None => mappings.push(json!({ "name": mapping_name, "entities": mapped["entities"] })),
+                Some(mapping) => mapping["entities"] = mapped,
+                None => mappings.push(json!({ "name": mapping_name, "entities": mapped })),
             }
-            list_mut(&mut after, "infrastructure", "sources").push(json!({
-                "name": source.name, "dialect": source.dialect.as_str(), "mapping": mapping_name,
-                "connection": source.connection
-            }));
+            let mut written =
+                json!({ "name": source.name, "dialect": source.dialect.as_str(), "mapping": mapping_name });
+            // without a connection the source is disconnected: it is completed later
+            if !source.connection.is_null() && source.connection != json!("") {
+                written["connection"] = source.connection.clone();
+            }
+            if let Some(known) = &known {
+                written["description"] = Value::from(known.known.description.clone());
+            }
+            list_mut(&mut after, "infrastructure", "sources").push(written);
             let clash: Vec<&str> = added
                 .iter()
                 .map(name_of)
@@ -506,7 +592,7 @@ impl AdminService {
             *list_mut(&mut after, "infrastructure", "mappings") = mapped;
         }
         let known = names(list(&after, "/domain/entities"));
-        let dropped = drop_dangling_relations(list_mut(&mut after, "domain", "entities"), &known);
+        let dropped = left_out + drop_dangling_relations(list_mut(&mut after, "domain", "entities"), &known);
         if dropped > 0 {
             warnings.push(format!(
                 "{dropped} relation{} to tables that are not chosen {} left out",
@@ -562,7 +648,7 @@ impl AdminService {
 
 fn clashes(names: &[&str]) -> GatewayError {
     validation(format!(
-        "the schema has {} already, of another source: give the new ones another name",
+        "the schema has {} already, of another source: give the new ones a prefix, or another name",
         names.join(", ")
     ))
     .with_details(json!({ "entities": names }))
@@ -572,6 +658,8 @@ fn clashes(names: &[&str]) -> GatewayError {
 mod tests {
     use std::path::{Path, PathBuf};
     use std::sync::Arc;
+
+    use lambdaorm_base::app_queries;
 
     use super::*;
     use crate::application::admin::workspaces::Workspaces;
@@ -764,7 +852,128 @@ mod tests {
             json!([{ "name": "copy", "condition": "entity.in([\"CopiedGenes\"])" }, { "name": "lab" }])
         );
         assert_eq!(preview["mapping"], "copy");
+        // or a prefix for all of them: the relations and the mapping follow
+        let mut prefixed = other(json!({}));
+        prefixed["entities"] = json!(["lab_genes", "lab_exons"]);
+        prefixed["entityPrefix"] = json!("Copy");
+        let preview = admin.wizard_preview(&who, &prefixed).await.unwrap();
+        let after = AdminService::parsed(preview["text"].as_str().unwrap()).unwrap();
+        let entities = list(&after, "/domain/entities");
+        let exons = entities.iter().find(|e| name_of(e) == "CopyExons").unwrap();
+        assert_eq!(exons["relations"][0]["entity"], "CopyGenes", "{exons}");
+        let mapping = list(&after, "/infrastructure/mappings")
+            .iter()
+            .find(|m| name_of(m) == "copy")
+            .unwrap();
+        assert!(
+            list(mapping, "/entities")
+                .iter()
+                .any(|e| name_of(e) == "CopyGenes" && e["mapping"] == "lab_genes"),
+            "{mapping}"
+        );
 
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[tokio::test]
+    async fn a_source_of_a_known_schema_without_its_connection() {
+        let root = std::env::temp_dir().join(format!("dg-known-{}", uuid::Uuid::new_v4().simple()));
+        std::fs::create_dir_all(&root).unwrap();
+        let admin = service(&root);
+        let who = Principal::default();
+        let all = admin.known_schemas();
+        assert!(list(&all, "/schemas").len() > 200);
+        let one = admin.known_schema("keycloak", None).await.unwrap();
+        assert_eq!(one["category"], "identity", "{one}");
+        assert!(list(&one, "/dialects").iter().any(|d| d["dialect"] == "MySQL"), "{one}");
+        assert_eq!(admin.known_schema("nothing", None).await.unwrap_err().status, 404);
+
+        admin.create(&who, &json!({ "path": "shop" })).await.unwrap();
+        let known = json!({ "name": "keycloak", "version": one["version"], "dialect": "PostgreSQL" });
+        let asked = json!({ "schema": "shop", "source": { "name": "sso" }, "known": known });
+        let read = admin.wizard_structure(&who, &asked).await.unwrap();
+        assert!(list(&read, "/entities").len() > 50);
+        let mut request = asked.clone();
+        request["entities"] = json!(["user_entity", "user_attribute"]);
+        let preview = admin.wizard_preview(&who, &request).await.unwrap();
+        assert_eq!(list(&preview, "/entities").len(), 2, "{preview}");
+        let after = AdminService::parsed(preview["text"].as_str().unwrap()).unwrap();
+        let source = list(&after, "/infrastructure/sources")
+            .iter()
+            .find(|s| name_of(s) == "sso")
+            .unwrap();
+        assert!(source.get("connection").is_none(), "{source}");
+        assert!(source["description"].as_str().unwrap().contains("Keycloak"));
+        // its project on what was chosen: the queries that use something else are not ok, and say why
+        let project = admin.known_project(&who, &request).await.unwrap();
+        assert_eq!(project["name"], "Keycloak");
+        let queries: Vec<&Value> = list(&project, "/content")
+            .iter()
+            .flat_map(|f| list(f, "/content"))
+            .collect();
+        let query = |name: &str| *queries.iter().find(|q| q["name"] == name).unwrap();
+        assert_eq!(query("realms")["ok"], false, "{}", query("realms"));
+        assert_eq!(query("realms")["error"], "the entity Realms is not chosen");
+        let mut whole = request.clone();
+        whole["entities"] = list(&read, "/entities").iter().map(|e| e["mapping"].clone()).collect();
+        let project = admin.known_project(&who, &whole).await.unwrap();
+        let queries: Vec<&Value> = list(&project, "/content")
+            .iter()
+            .flat_map(|f| list(f, "/content"))
+            .collect();
+        assert!(queries.len() >= 20);
+        for query in &queries {
+            assert_eq!(query["ok"], true, "{query}");
+        }
+        // with a prefix, their queries follow it; what the schema has by the same name is not taken for theirs
+        let mut prefixed = whole.clone();
+        prefixed["entityPrefix"] = json!("Kc");
+        let preview_with = admin.wizard_preview(&who, &prefixed).await.unwrap();
+        for entity in list(&preview_with, "/entities") {
+            assert!(name_of(entity).starts_with("Kc"), "{entity}");
+        }
+        let project = admin.known_project(&who, &prefixed).await.unwrap();
+        for query in list(&project, "/content").iter().flat_map(|f| list(f, "/content")) {
+            assert_eq!(query["ok"], true, "{query}");
+            assert!(query["body"].as_str().unwrap().contains("Kc"), "{query}");
+        }
+        prefixed["entityPrefix"] = json!("1 x");
+        assert_eq!(admin.wizard_preview(&who, &prefixed).await.unwrap_err().status, 400);
+        // all the entities, one of them without a property
+        whole["columns"] = json!({ "realm": ["name"] });
+        let project = admin.known_project(&who, &whole).await.unwrap();
+        let queries: Vec<&Value> = list(&project, "/content")
+            .iter()
+            .flat_map(|f| list(f, "/content"))
+            .collect();
+        let query = |name: &str| *queries.iter().find(|q| q["name"] == name).unwrap();
+        assert_eq!(query("realms")["ok"], false);
+        assert_eq!(query("usersPerRealm")["ok"], true, "{}", query("usersPerRealm"));
+
+        // written, the schema serves though that source is disconnected
+        admin
+            .write_schema(&who, "shop", preview["text"].as_str(), preview["version"].as_str())
+            .await
+            .unwrap();
+        let orm = admin.schema("shop").unwrap().orm().unwrap();
+        assert!(orm.state().schema.domain.entities.len() >= 2);
+        // the project created with its queries in one write
+        let mut chosen = query("usersPerRealm").clone();
+        chosen.as_object_mut().unwrap().remove("ok");
+        let made =
+            json!({ "name": "Keycloak", "content": [{ "name": "Realms", "type": "folder", "content": [chosen] }] });
+        admin.create_project(&who, "shop", &made).await.unwrap();
+        assert_eq!(
+            app_queries(&admin.schema("shop").unwrap().orm().unwrap().state().schema).len(),
+            1
+        );
+        let checks = admin.check_sources(&who, "shop", &json!({ "sources": ["sso"] })).await;
+        assert!(
+            checks.is_err() || checks.as_ref().unwrap()["checks"][0]["ok"] == false,
+            "{checks:?}"
+        );
+        // the name is taken now
+        assert_eq!(admin.wizard_preview(&who, &request).await.unwrap_err().status, 400);
         let _ = std::fs::remove_dir_all(&root);
     }
 }

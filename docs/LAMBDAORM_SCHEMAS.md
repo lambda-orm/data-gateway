@@ -2,7 +2,9 @@
 
 > **Para quien continúa (persona o sesión de Claude) en este repositorio.** Escrito el 2026-12-22 en la sesión de
 > lambdaorm-rust que hizo el catálogo. Lo de λORM ya está publicado (0.1.21); acá queda lo que el gateway tiene que hacer
-> para usarlo. En el gateway **no se hizo nada todavía**: sigue en λORM 0.1.20. Lo que dicen §4 y §5 es una propuesta.
+> para usarlo. **Hecho en el gateway**: λORM 0.1.21,
+> y agregar un source desde un schema conocido, con su proyecto ([SOURCE.md §11](SOURCE.md#11-el-wizard-un-source-nuevo-y-entidades-desde-una-base)).
+> Lo que dicen §4 y §5 es la propuesta original.
 
 ## 1. Qué hay publicado
 

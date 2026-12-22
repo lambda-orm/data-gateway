@@ -10,6 +10,11 @@ All notable changes to this project will be documented in this file.
   (the tables of a connection that is not saved, or of a source) and `POST /admin/schema-wizard/preview` (the
   `lambdaORM.yaml` with the tables and columns chosen; nothing is written). `POST /admin/workspaces` takes `text` and
   `variables` (its `.env`).
+- **A source of a known product** (docs/SOURCE.md §11): `GET /admin/known-schemas` and `/{name}`, `known` in the body of the
+  wizard (its structure comes from the known schema, and its connection may be left for later), and
+  `POST /admin/schema-wizard/project`: every query of its project planned on the entities and properties chosen, with why
+  one can't be. `POST …/projects` takes the `content` of the project.
+- **`entityPrefix`** in the wizard: what the names of all the entities of a new source start with.
 - **The `.env` of a schema without restarting**: a connection whose variable the gateway doesn't have in its environment
   takes it from the `.env` of the schema when the schema loads. One the environment has still wins.
 - **`GET /admin/workspaces/{schema}/stages/{stage}/routing`** (it answered 501): each source of the stage with its

@@ -358,6 +358,12 @@ impl AdminService {
             .and_then(Value::as_str)
             .map(str::trim)
             .filter(|d| !d.is_empty());
+        // what it starts with (the project of a known schema); a schema that doesn't load with it is put back below
+        let elements = match body.get("content") {
+            None | Some(Value::Null) => json!([]),
+            Some(content @ Value::Array(_)) => content.clone(),
+            Some(_) => return Err(GatewayError::bad_request("content is a list of elements")),
+        };
         let schema = self.schema(path)?;
         let label = if path.is_empty() { "/" } else { path };
         let _guard = self.lock.lock().await;
@@ -380,7 +386,7 @@ impl AdminService {
         if let Some(description) = description {
             content.push(("description".to_owned(), Value::from(description)));
         }
-        content.push(("content".to_owned(), json!([])));
+        content.push(("content".to_owned(), elements));
         let project_text = to_yaml(&content);
         // application: written empty (null) or not there: its projects are its first key
         let mut base = doc.clone();

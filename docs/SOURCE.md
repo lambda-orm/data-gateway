@@ -528,12 +528,21 @@ POST /admin/workspaces/:schema/sources/test    { dialect, connection, name?, tim
   permiso de cambiar los sources) y tiene timeout (10 s por defecto, 60 s como máximo). En el MCP de management es
   `admin_connection_test`, solo con `mcp.adminWrites`; `check` es `admin_sources_check`.
 
-## 11. El wizard: entidades desde una base
+## 11. El wizard: un source nuevo, y entidades desde una base
 
-Está donde se conecta a las bases, en los **sources** de un schema (`infrastructure` → `out` → `sources`): la varita de
-la carpeta empieza con una conexión nueva; en la tab **Acciones** de un source, con ese source. Se abre en un tab
-principal, con cuatro pasos: **source** → **entidades** → **propiedades** → **revisión** (el diff del `lambdaORM.yaml`).
-Nada se escribe hasta el último, y la base solo se lee. Un schema nuevo se crea vacío (**Schemas** → nuevo) y se llena
+Está donde se conecta a las bases, en los **sources** de un schema (`infrastructure` → `out` → `sources`): el **+** de la
+carpeta agrega un source; en la tab **Acciones** de un source, más entidades de su base. Se abre en un tab principal.
+El **+** pregunta primero el **origen**:
+
+- **Conocido** (un producto del catálogo de λORM, [LAMBDAORM_SCHEMAS.md](LAMBDAORM_SCHEMAS.md)): el producto, en tarjetas
+  o en lista, con una búsqueda en su nombre, su categoría y su descripción → **versión y base** (las que tiene) →
+  **entidades y propiedades**, en un solo paso → **proyecto** (§11.1) → **conexión** → **revisión**. La conexión puede
+  quedar para después: el source queda **desconectado** (sin `connection`), marcado así en el árbol y en su vista, sin
+  comandos sobre su base hasta que se la complete en **Conexión**.
+- **Desconocido**: **conexión** → **entidades** → **propiedades** → **revisión**, leyendo la base.
+- Un link abre el formulario de siempre, para una API (Http, Grpc) o un source vacío.
+
+La revisión es el diff del `lambdaORM.yaml`. Nada se escribe hasta ese paso, y la base solo se lee. Un schema nuevo se crea vacío (**Schemas** → nuevo) y se llena
 desde sus sources. El tab no se guarda con el workspace: cerrarlo descarta lo elegido.
 
 - **Solo agrega.** Lo que el schema ya tiene se muestra marcado y no se toca; quitar o actualizar es del Pull (§6).
@@ -543,16 +552,40 @@ desde sus sources. El tab no se guarda con el workspace: cerrarlo descarta lo el
 - **Relaciones:** una FK a una tabla que no se eligió ni está en el schema se deja afuera; el wizard ofrece agregarla.
 - **La regla del stage:** un source solo en su stage recibe todo; con otros, `entity.in([...])` con sus entidades,
   antes del que recibe el resto. Si su condición tiene otra forma, se avisa.
-- **Nombres repetidos:** una tabla nueva que se llamaría como una entidad de otro source es un error: hay que darle
-  otro nombre.
+- **Prefijo:** un source nuevo puede tener uno para todas sus entidades (vacío por defecto): va en sus nombres, en las
+  relaciones entre ellas y en las consultas del proyecto; las tablas no cambian. Al schema llega ya escrito en cada
+  nombre: no queda guardado como un dato del source.
+- **Nombres repetidos:** una tabla nueva que se llamaría como una entidad de otro source es un error: el wizard lo avisa
+  al elegirla, y hay que poner un prefijo u otro nombre.
 
 ```
 POST /admin/schema-wizard/structure  { schema?, source: { name, dialect?, connection? }, variables? }
 → { source, dialect, dbSchema?, entities, … }                 schema nuevo: schema.admin; existente: infrastructure.write
-POST /admin/schema-wizard/preview    { …, path?, name?, description?, stage?, entities, columns?, names?, tablePrefix? }
+POST /admin/schema-wizard/preview    { …, path?, name?, description?, stage?, entities, columns?, names?, tablePrefix?,
+                                       entityPrefix? }
 → { text, version?, diff, entities, warnings, … }             schema nuevo: schema.admin; existente: config.write
                                                               (con una conexión nueva, también infrastructure.write)
+GET  /admin/known-schemas                                     { schemas: [{ name, version, category, description }] }
+GET  /admin/known-schemas/{name}?version=                     { …, dialects: [{ dialect, entities }] }
+POST /admin/schema-wizard/project    el body de preview       → { name, description?, content }   no escribe nada
 ```
+
+Con `known: { name, version?, dialect? }` en el body, la estructura sale del schema conocido y no de una base; `source`
+va sin `connection` si queda desconectado.
+
+### 11.1 El proyecto de un schema conocido
+
+Cada schema conocido trae un proyecto con consultas de ejemplo. `schema-wizard/project` arma en memoria el schema como
+quedaría y **planifica todas sus consultas** en el stage y el dialecto elegidos: la que usa una entidad, una propiedad o
+una relación que no se eligió vuelve con `ok: false` y el motivo, y en el wizard no se puede elegir. Las entidades
+renombradas o con prefijo se cambian también en las consultas; una **propiedad** renombrada, no: la consulta que la usa
+queda deshabilitada.
+
+Las elegidas se escriben al aplicar, después del `lambdaORM.yaml`, en `projects/<nombre>.yaml` (`POST …/projects` con
+`content`). Si eso falla, el source ya está escrito y **Aplicar** reintenta solo el proyecto. El nombre del proyecto se
+numera si ya existe; una consulta que el schema ya tiene (el mismo producto agregado dos veces) queda deshabilitada.
+Hace falta `application.write`; sin él, el paso no aparece.
+
 
 `source` sin `connection` es uno del schema. Lo que la vista previa devuelve se escribe con lo que ya había: `PUT
 …/variables` y `PUT …/schema` con su `version`. La API sirve también para un schema nuevo (`path` en vez de `schema`),
