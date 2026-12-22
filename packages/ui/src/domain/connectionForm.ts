@@ -331,7 +331,7 @@ const SPECS: Record<string, Spec> = {
 		at('timeout', 'number', undefined, { literal: true }),
 		// a server by stdio, in the place of the url (the gateway needs LAMBDAORM_MCP_STDIO=true)
 		plain('command', 'text', { placeholder: 'npx' }),
-		plain('args', 'list', { placeholder: '-y @acme/mcp-server' }),
+		plain('args', 'list', { placeholder: '-y, @acme/mcp-server' }),
 		plain('env', 'json', { placeholder: '{"ACME_TOKEN": "${ACME_TOKEN}"}' })
 	], {})
 }
