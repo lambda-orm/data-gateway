@@ -192,7 +192,7 @@ fn param_names(path: &str) -> Vec<&str> {
 fn literals(path: &str) -> Vec<&str> {
     let version = |s: &str| s.len() > 1 && s.starts_with('v') && s[1..].starts_with(|c: char| c.is_ascii_digit());
     path.split('/')
-        .filter(|s| !s.is_empty() && *s != "api" && !is_param(s) && !version(s))
+        .filter(|s| s.chars().any(char::is_alphanumeric) && *s != "api" && !is_param(s) && !version(s))
         .collect()
 }
 
@@ -206,6 +206,19 @@ fn goes_with(list: &str, one: &str) -> bool {
                 list == format!("{parent}{}", plural(last))
             }
         })
+}
+
+/// Whether an object is one of the rows of a list: it has at least half of their fields, or they half of its
+fn alike(row: &Value, one: &Value) -> bool {
+    let fields = |v: &Value| -> BTreeSet<String> {
+        v.get("properties")
+            .and_then(Value::as_object)
+            .map(|p| p.keys().cloned().collect())
+            .unwrap_or_default()
+    };
+    let (row, one) = (fields(row), fields(one));
+    let common = row.intersection(&one).count();
+    common > 0 && common * 2 >= row.len().min(one.len())
 }
 
 /// Of an answer: where its rows are (`None`: it is the list), one of them, and the name of its schema
@@ -366,6 +379,12 @@ impl Document {
             .filter_map(|(name, inner)| Some((name, self.rows(path, inner, depth + 1)?)))
             // a list of objects: one of texts is a field (tags, urls)
             .filter(|(_, (_, item, _))| item.get("properties").is_some())
+            // what went wrong goes beside the rows, and it isn't them (failed_items, errors)
+            .filter(|(name, _)| {
+                !["failed", "error", "warning"]
+                    .iter()
+                    .any(|w| plain(name).starts_with(w))
+            })
             .collect();
         let usual = [
             "data", "items", "results", "result", "content", "value", "values", "records", "rows", "list",
@@ -521,6 +540,28 @@ fn server(root: &Value) -> (Option<String>, String) {
     }
 }
 
+/// Some documents write the query in the route (`/assets{?page,size}`), which its parameters say already: the route is
+/// what goes before it, and the operations of the same one go together. Of two GET of a route, that of more parameters
+/// is its list (`{?pageSize,page,sort}`), and the other looks for one (`{?name}`)
+fn without_query(root: &mut Value) {
+    let Some(paths) = root.get_mut("paths").and_then(Value::as_object_mut) else {
+        return;
+    };
+    let mut templates: Vec<String> = paths.keys().filter(|path| path.contains("{?")).cloned().collect();
+    templates.sort_by_key(|template| std::cmp::Reverse(template.matches(',').count()));
+    for template in templates {
+        let route = template.split("{?").next().unwrap_or_default().to_owned();
+        let Some(Value::Object(operations)) = paths.remove(&template) else {
+            continue;
+        };
+        if let Some(of_the_route) = paths.entry(route).or_insert_with(|| json!({})).as_object_mut() {
+            for (method, operation) in operations {
+                of_the_route.entry(method).or_insert(operation);
+            }
+        }
+    }
+}
+
 /// The entities of an API. `from`: the URL of its document, for a server that is only a path
 pub(super) fn read(text: &str, from: Option<&str>) -> GatewayResult<Api> {
     if text.trim_start().starts_with("<") {
@@ -528,7 +569,7 @@ pub(super) fn read(text: &str, from: Option<&str>) -> GatewayResult<Api> {
             "that is a web page, not an OpenAPI document: give the URL of its JSON or YAML (often /openapi.json or /swagger.json)",
         ));
     }
-    let root = serde_yaml_ng::from_str::<serde_yaml_ng::Value>(text)
+    let mut root = serde_yaml_ng::from_str::<serde_yaml_ng::Value>(text)
         .map(to_json)
         .map_err(|e| validation(format!("the OpenAPI document is not JSON nor YAML: {e}")))?;
     if root.get("openapi").is_none() && root.get("swagger").is_none() {
@@ -536,6 +577,7 @@ pub(super) fn read(text: &str, from: Option<&str>) -> GatewayResult<Api> {
             "it is not an OpenAPI document: it has no openapi (3.x) nor swagger (2.0)",
         ));
     }
+    without_query(&mut root);
     let (url, base) = server(&root);
     let url = url.or_else(|| {
         let mut own = reqwest::Url::parse(from?).ok()?;
@@ -559,7 +601,20 @@ pub(super) fn read(text: &str, from: Option<&str>) -> GatewayResult<Api> {
             }
             continue;
         };
-        if let Some((inside, item, of)) = document.rows(path, answer, 0) {
+        // /users/{id}, and /users/{id}/ too
+        let whole = path.trim_end_matches('/');
+        let last = whole.rsplit('/').next().unwrap_or_default();
+        let parent = is_param(last).then(|| whole[..whole.len() - last.len()].trim_end_matches('/'));
+        let one = document.schema(answer, 0);
+        // one of the rows of its list, that has a list inside (a user and its roles), is not a list
+        let of_its_list = parent.is_some_and(|parent| {
+            [parent.to_owned(), format!("{parent}/")]
+                .iter()
+                .filter_map(|list| Some((list, document.answer(paths.get(list)?.get("get")?)?)))
+                .filter_map(|(list, answer)| document.rows(list, answer, 0))
+                .any(|(_, row, _)| alike(&row, &one))
+        });
+        if let Some((inside, item, of)) = document.rows(path, answer, 0).filter(|_| !of_its_list) {
             listings.push(Listing {
                 path: path.clone(),
                 items: inside,
@@ -569,13 +624,10 @@ pub(super) fn read(text: &str, from: Option<&str>) -> GatewayResult<Api> {
             });
             continue;
         }
-        let one = document.schema(answer, 0);
-        let last = path.rsplit('/').next().unwrap_or_default();
         if one.get("properties").is_none() {
             left_out.push(path);
-        } else if last.starts_with('{') && last.ends_with('}') {
-            let parent = path[..path.len() - last.len()].trim_end_matches('/').to_owned();
-            items.push((parent, path.clone(), one, Document::name_of_schema(answer)));
+        } else if let Some(parent) = parent {
+            items.push((parent.to_owned(), path.clone(), one, Document::name_of_schema(answer)));
         } else {
             listings.push(Listing {
                 path: path.clone(),
@@ -614,12 +666,17 @@ pub(super) fn read(text: &str, from: Option<&str>) -> GatewayResult<Api> {
     }
 
     let mut made = Made::default();
-    for (at, listing) in listings.iter().enumerate() {
-        made.add(&document, paths, Some(listing), keyed.get(&at).map(|i| &items[*i]));
-    }
-    for i in alone {
-        if !made.add(&document, paths, None, Some(&items[i])) {
-            left_out.push(&items[i].1);
+    // the shortest routes first: /users is Users, and /roles/{role}/users is RoleUsers
+    let mut order: Vec<(Option<usize>, Option<usize>, &str)> = listings
+        .iter()
+        .enumerate()
+        .map(|(at, l)| (Some(at), keyed.get(&at).copied(), l.path.as_str()))
+        .chain(alone.iter().map(|i| (None, Some(*i), items[*i].1.as_str())))
+        .collect();
+    order.sort_by_key(|(at, _, path)| (at.is_none(), param_names(path).len(), path.split('/').count()));
+    for (at, one, path) in order {
+        if !made.add(&document, paths, at.map(|at| &listings[at]), one.map(|i| &items[i])) {
+            left_out.push(path);
         }
     }
     if made.entities.is_empty() {
@@ -677,28 +734,29 @@ struct Made {
 }
 
 impl Made {
-    /// The last word of the route, in plural; with the one before it when it is taken or it is a verb (findByTags)
+    /// The last word of the route, in plural; with what it is of when it is taken (/users/{id}/groups: UserGroups), and
+    /// after the one before it when it is a verb (findByTags)
     fn name(&mut self, path: &str, single: bool) -> String {
-        let words = literals(path);
-        let last = words.last().copied().unwrap_or("Root");
-        let before = words.len().checked_sub(2).map(|i| pascal(words[i]));
-        let own = |word: &str| if single { pascal(word) } else { plural(&pascal(word)) };
+        let mut words = literals(path);
+        let last = words.pop().unwrap_or("Root");
+        let word = camel(last);
         let verb = ["find", "search", "list", "get", "query", "by", "all"].iter().any(|v| {
-            camel(last).starts_with(v)
-                && camel(last)[v.len()..]
-                    .chars()
-                    .next()
-                    .is_none_or(|c| c.is_ascii_uppercase())
+            word.strip_prefix(v)
+                .is_some_and(|rest| rest.chars().next().is_none_or(|c| c.is_ascii_uppercase()))
         });
-        let mut name = own(last);
-        if let Some(before) = before
-            && (verb || self.names.contains(&name))
+        let mut name = match words.last() {
+            Some(before) if verb => {
+                let name = format!("{}{}", plural(&pascal(before)), pascal(last));
+                words.pop();
+                name
+            }
+            _ if single => pascal(last),
+            _ => plural(&pascal(last)),
+        };
+        while self.names.contains(&name)
+            && let Some(before) = words.pop()
         {
-            name = if verb {
-                format!("{}{}", plural(&before), pascal(last))
-            } else {
-                format!("{before}{name}")
-            };
+            name = format!("{}{name}", singular(&pascal(before)));
         }
         let name = free_name(&name, &self.names);
         self.names.insert(name.clone());
@@ -795,7 +853,10 @@ impl Made {
                 has(&param)
                     .or_else(|| param.strip_prefix(&singular).filter(|p| !p.is_empty()).and_then(has))
                     .or_else(|| {
-                        (param == singular || param == "id" || param.ends_with(&format!("{singular}id")))
+                        let by_id = ["id", "uuid", "idorname", "nameorid", "idorslug", "idorcode"]
+                            .contains(&param.as_str())
+                            || param.ends_with("orid");
+                        (param == singular || by_id || param.ends_with(&format!("{singular}id")))
                             .then(|| has("id"))
                             .flatten()
                     })
@@ -897,11 +958,29 @@ impl Made {
         let one = by_key
             .map(|(_, path, ..)| path.as_str())
             .filter(|p| param_names(p).len() == 1 && key.is_some());
-        let container = (param_names(route).is_empty() && !single).then_some(route);
+        let slashed = format!("{route}/");
+        let container = (param_names(route).is_empty() && !single).then(|| {
+            if operations(route).is_none() && operations(&slashed).is_some() {
+                slashed.as_str()
+            } else {
+                route
+            }
+        });
         if !has(container, "post") {
             http.insert("insert".into(), json!("none"));
+        } else if container == Some(slashed.as_str()) {
+            http.insert("insert".into(), Value::from(format!("POST {slashed}")));
         }
-        if !has(one, "patch") {
+        // the convention has no / at the end
+        let slash = one.filter(|path| path.ends_with('/'));
+        if let Some(path) = slash {
+            http.insert("get".into(), Value::from(format!("GET {path}")));
+        }
+        if has(one, "patch") {
+            if let Some(path) = slash {
+                http.insert("update".into(), Value::from(format!("PATCH {path}")));
+            }
+        } else {
             let put = one
                 .filter(|_| has(one, "put"))
                 .map_or_else(|| "none".to_owned(), |path| format!("PUT {path}"));
@@ -909,9 +988,11 @@ impl Made {
         }
         if !has(one, "delete") {
             http.insert("delete".into(), json!("none"));
+        } else if let Some(path) = slash {
+            http.insert("delete".into(), Value::from(format!("DELETE {path}")));
         }
         if let Some(key) = &key
-            && let Some(container) = operations(route)
+            && let Some(container) = container.and_then(operations)
             && let Some(post) = container.get("post")
         {
             // the API makes the key when an insert doesn't take it
@@ -1219,6 +1300,89 @@ components:
         // a schema inside itself ends
         let text = r##"{"openapi":"3.0.0","paths":{"/a":{"get":{"responses":{"200":{"content":{"application/json":{"schema":{"$ref":"#/components/schemas/A"}}}}}}}},"components":{"schemas":{"A":{"allOf":[{"$ref":"#/components/schemas/A"}]}}}}"##;
         assert!(read(text, None).is_err());
+    }
+
+    #[test]
+    fn one_with_a_list_inside_and_routes_that_end_in_a_slash() {
+        let user = json!({ "properties": { "id": { "type": "integer" }, "name": { "type": "string" }, "count": { "type": "integer" },
+            "roles": { "type": "array", "items": { "properties": { "code": { "type": "string" } } } } } });
+        let answer = |schema: &Value| json!({ "responses": { "200": { "content": { "application/json": { "schema": schema } } } } });
+        let page =
+            json!({ "properties": { "total": { "type": "integer" }, "users": { "type": "array", "items": user } } });
+        let text = json!({ "openapi": "3.0.0", "paths": {
+            "/users/": { "get": answer(&page), "post": answer(&user) },
+            "/users/{name_or_id}/": { "get": answer(&user), "patch": answer(&user), "delete": answer(&user) }
+        } })
+        .to_string();
+        let api = read(&text, None).unwrap();
+        assert_eq!(api.schema["domain"]["entities"].as_array().unwrap().len(), 1);
+        let (users, mapped) = entity(&api, "Users");
+        assert_eq!(users["primaryKey"], json!(["id"]));
+        assert_eq!(
+            (&mapped["mapping"], &mapped["http"]["list"], &mapped["http"]["insert"]),
+            (&json!("/users"), &json!("GET /users/"), &json!("POST /users/"))
+        );
+        assert_eq!(
+            (
+                &mapped["http"]["get"],
+                &mapped["http"]["update"],
+                &mapped["http"]["delete"]
+            ),
+            (
+                &json!("GET /users/{name_or_id}/"),
+                &json!("PATCH /users/{name_or_id}/"),
+                &json!("DELETE /users/{name_or_id}/")
+            )
+        );
+    }
+
+    #[test]
+    fn a_route_with_its_query_written_in_it() {
+        let rows = json!({ "content": { "application/json": { "schema": { "type": "object", "properties": {
+            "data": { "type": "array", "items": { "type": "object", "properties": { "name": { "type": "string" } } } },
+            "hasNext": { "type": "boolean" }
+        } } } } });
+        let text = json!({ "openapi": "3.1.0", "paths": {
+            "/assets{?name}": { "get": { "responses": { "200": { "content": { "application/json": { "schema": {
+                "type": "object", "properties": { "name": { "type": "string" } } } } } } } } },
+            "/assets{?pageSize,page}": { "get": { "responses": { "200": rows } } },
+            "/assets": { "post": { "requestBody": { "content": { "application/json": { "schema": { "type": "object" } } } },
+                "responses": { "200": { "description": "ok" } } } }
+        } })
+        .to_string();
+        let api = read(&text, None).unwrap();
+        let (_, mapping) = entity(&api, "Assets");
+        assert_eq!(mapping["mapping"], "/assets");
+        assert_eq!(mapping["http"]["items"], "data");
+    }
+
+    #[test]
+    fn the_list_of_what_failed_is_not_the_rows() {
+        let list = |fields: &str| format!(r#"{{"type":"array","items":{{"type":"object","properties":{fields}}}}}"#);
+        let text = format!(
+            r#"{{"openapi":"3.0.0","info":{{"title":"A","version":"1"}},"paths":{{"/rules":{{"get":{{"responses":{{"200":{{"content":{{"application/json":{{"schema":{{"type":"object","properties":{{"data":{{"type":"object","properties":{{"failed_items":{},"affected_items":{},"total_affected_items":{{"type":"integer"}}}}}}}}}}}}}}}}}}}}}}}}}}"#,
+            list(r#"{"error":{"type":"string"}}"#),
+            list(r#"{"id":{"type":"integer"},"level":{"type":"integer"}}"#)
+        );
+        let api = read(&text, None).unwrap();
+        let (_, mapping) = entity(&api, "Rules");
+        assert_eq!(mapping["http"]["items"], "data.affected_items");
+    }
+
+    #[test]
+    fn a_name_that_is_taken_says_what_it_is_of() {
+        let mut made = Made::default();
+        for (path, single, name) in [
+            ("/admin/users", false, "Users"),
+            ("/admin/groups", false, "Groups"),
+            ("/admin/users/{id}/groups", false, "UserGroups"),
+            ("/admin/teams/{id}/users/{user}/groups", false, "TeamUserGroups"),
+            ("/admin/groups/{id}/settings", true, "Settings"),
+            ("/admin/users/{id}/settings", true, "UserSettings"),
+            ("/pet/findByStatus", false, "PetsFindByStatus"),
+        ] {
+            assert_eq!(made.name(path, single), name);
+        }
     }
 
     #[test]
