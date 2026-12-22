@@ -1,5 +1,7 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { DiagramPanel } from './DiagramPanel'
 import { fillHeightOf } from './fillHeight'
+import { adminMessagesOf } from '../domain/adminI18n'
 import { basesOf, boxSize, DiagramEdge, DomainInfo, edgesOf, EntityInfo, foreignKeysOf, HEADER, hubOf, neighbourhood, Placed, PropertyInfo, RelationInfo, routeOrthogonal, ROW, TYPE_ICON, typeText } from '../domain/diagram'
 import { format, Locale, messagesOf } from '../domain/i18n'
 import { QueryApiPort, SchemaInfo } from '../application/ports'
@@ -68,6 +70,8 @@ export interface DomainDiagramProps {
 	hint?: string
 	/** On the right, over the drawing: what is seen or changed of the chosen entity (the diagram of a source) */
 	panel?: React.ReactNode
+	/** its width is kept by this name */
+	panelName?: string
 	/** The query that reads what the diagram shows (a button of its bar): the Workspace opens it in a tab */
 	onQueryText?: (schema: string, query: string) => void
 	/** Several out at once: the selected boxes (Delete, or the button of the bar) */
@@ -1191,7 +1195,7 @@ export const DomainDiagram: React.FC<DomainDiagramProps> = props => {
 						colors={colors} label={m.outline} onCenter={outlineTo}>{world}</DiagramOutline>
 				)}
 				{props.panel && (
-					<div className="lw-diagram-panel" onPointerDown={e => e.stopPropagation()} onPointerUp={e => e.stopPropagation()} onKeyDown={e => e.stopPropagation()}>{props.panel}</div>
+					<DiagramPanel name={props.panelName ?? 'diagram'} resizeLabel={adminMessagesOf(locale).gridResize}>{props.panel}</DiagramPanel>
 				)}
 				{fieldsEntity && (() => {
 					const all = (fieldsEntity.properties ?? []).map(p => p.name)

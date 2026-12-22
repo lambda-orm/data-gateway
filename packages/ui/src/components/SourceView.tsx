@@ -559,7 +559,7 @@ export const SourceView: React.FC<SourceViewProps> = ({ admin, api, schema, sour
 							removeLabel={e.removeEntity} onRemoveEntity={model && !busy ? name => change(withoutEntity(edits, name)) : undefined} exportName={`${source}-diagram`}
 							labels={logical ? undefined : diagram.labels} fieldNotes={logical ? types : diagram.notes} marks={marks}
 							onOpenEntity={onOpenEntity ? (_schema, name) => onOpenEntity(name) : undefined}
-							panel={(entity || several || model) && (
+							panelName="source" panel={(entity || several || model) && (
 								<ModelPanel key={chosen ?? ''} m={e} several={several} entity={entity} editable={!!model && !busy} edits={edits} effects={plan?.effects ?? []} refused={refused} columns={columns} reading={reading}
 										removable={drawnNames.length > Math.max(1, selection.length)} onRemoveSelected={() => removeEntities(selection)} onUnselect={name => setChosen(selection.filter(n => n !== name))} onAsk={readTable} onClose={() => setChosen([])}
 										onRemoveEntity={name => change(withoutEntity(edits, name))} onEntityBack={name => change(withEntityBack(edits, name))}

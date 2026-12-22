@@ -669,10 +669,11 @@ export const SchemaForms: React.FC<SchemaFormsProps> = ({ admin, theme, schema, 
 			return (
 				<>
 					{isNew && text('name')}
-					{bases(names.mappings.filter(n => n !== draft.name))}
+					{(editable || basesOf(draft.extends).length > 0) && bases(names.mappings.filter(n => n !== draft.name))}
 					<MappingEditor element={draft} onChange={setDraft} editable={editable} mappings={listAt(doc, ['infrastructure', 'mappings'])}
 						domainEntities={[...listAt(doc, ['domain', 'abstracts']).map((x: Json) => ({ ...x, abstract: true })), ...listAt(doc, ['domain', 'entities'])]}
-						initialTab={(focus as { tab?: MappingTab } | undefined)?.tab} api={api} schema={schema} m={m} theme={theme} locale={locale} />
+						initialTab={(focus as { tab?: MappingTab } | undefined)?.tab} api={api} schema={schema} m={m} theme={theme} locale={locale}
+						onOpenEntity={onOpenElement && (entity => onOpenElement({ section: 'entities', name: entity }))} />
 				</>
 			)
 		case 'stages': {

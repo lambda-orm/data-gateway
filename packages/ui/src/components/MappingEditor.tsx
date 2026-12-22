@@ -1,13 +1,18 @@
-import React, { useEffect, useMemo, useState } from 'react'
+import React, { useContext, useEffect, useId, useMemo, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { Icons } from './dialogs'
 import { QueryApiPort } from '../application/ports'
 import { AdminMessages, format } from '../domain/adminI18n'
 import { DomainInfo } from '../domain/diagram'
 import { Locale } from '../domain/i18n'
-import { MappedEntity, mappedEntities, withProperty, withPropertyMoved, withTable, withoutPropertyMapping } from '../domain/mappingEditing'
+import { MappedEntity, MappedProperty, mappedEntities, withTable } from '../domain/mappingEditing'
+import { mappingMessagesOf } from '../domain/mappingI18n'
+import { modelEditMessagesOf } from '../domain/modelEditI18n'
 import { fromYaml, toYaml } from '../domain/results'
 import { CodeEditor } from './CodeEditor'
 import { DomainDiagram } from './DomainDiagram'
+import { FormPlaceContext } from './FormPlace'
+import { MappingColumns } from './MappingColumns'
 import type { LayoutPort } from '../infrastructure/elkLayout'
 
 type Json = any
@@ -32,19 +37,19 @@ export interface MappingEditorProps {
 	theme?: 'light' | 'dark'
 	locale?: string
 	layout?: LayoutPort
+	/** a double click on an entity (its row or its box) */
+	onOpenEntity?: (entity: string) => void
 }
 
-type Selection = { entity: string, field?: string }
-
-const NUMBERS = new Set(['length', 'precision', 'scale'])
-
 /**
- * The tables of a mapping, three ways: Config, its YAML; List, a row by table; Diagram, the boxes of its tables with their
- * columns. A table chosen (its row, the header of its box) shows its mapping on the right: its table and its columns in
- * their order (↑ ↓ move one), and a column chosen, its mapping (column, dbType, length, precision, scale, readMappingExp).
- * A column mapped for the first time stays where it was. Read only until Edit.
+ * The tables of a mapping, three ways: Config, its YAML; List, a row by table that unfolds its columns, both edited in
+ * their cells (MappingColumns); Diagram, the boxes of its tables over the whole view, the chosen one on its right with
+ * the same grid. A column mapped for the first time stays where it was. Read only until Edit. In the view of a mapping,
+ * its tabs go in the header (FormPlace).
  */
-export const MappingEditor: React.FC<MappingEditorProps> = ({ element, onChange, editable, mappings, domainEntities, initialTab, api, schema, m, theme, locale, layout }) => {
+export const MappingEditor: React.FC<MappingEditorProps> = ({ element, onChange, editable, mappings, domainEntities, initialTab, api, schema, m, theme, locale, layout, onOpenEntity }) => {
+	const place = useContext(FormPlaceContext)
+	const t = mappingMessagesOf(locale)
 	const [tab, setTab] = useState<MappingTab>(initialTab ?? 'config')
 	const [configText, setConfigText] = useState(() => toYaml(element))
 	const [configError, setConfigError] = useState<string>()
@@ -59,11 +64,13 @@ export const MappingEditor: React.FC<MappingEditorProps> = ({ element, onChange,
 		setConfigError(undefined)
 		onChange(value)
 	}
-	const [selection, setSelection] = useState<Selection>()
+	const [chosen, setChosen] = useState<string>()
+	const [open, setOpen] = useState<Set<string>>(() => new Set())
+	const [filter, setFilter] = useState('')
 	// the mappings it extends as they are in the schema, this one as it is being edited
 	const others = useMemo(() => mappings.filter(x => x?.name !== element?.name), [mappings, element?.name])
 	const tables = useMemo(() => mappedEntities(element, [element, ...others], domainEntities), [element, others, domainEntities])
-	const selected = selection ? tables.find(t => t.name === selection.entity) : undefined
+	const selected = chosen ? tables.find(x => x.name === chosen) : undefined
 
 	// the diagram: a box by table (entity : table), a row by column (property, its column and its dbType instead of its type)
 	const names = useMemo(() => tables.map(t => t.name), [tables])
@@ -82,84 +89,43 @@ export const MappingEditor: React.FC<MappingEditorProps> = ({ element, onChange,
 	const labels = useMemo(() => ({ entities: Object.fromEntries(tables.map(t => [t.name, `${t.name} : ${t.table}`])) }), [tables])
 	const notes = useMemo(() => Object.fromEntries(tables.map(t => [t.name, Object.fromEntries(t.properties.map(p => [p.name, [p.column, p.row?.dbType].filter(Boolean).join(' ')]))])), [tables])
 
-	const row = (key: string, value: React.ReactNode) => <tr key={key}><th scope="row">{key}</th><td>{value}</td></tr>
-
-	const tableGrid = (t: MappedEntity) => (
-		<>
-			<h4>{t.name}</h4>
-			<table className="lw-property-grid" aria-label={`${t.name}: ${m.roleSelection}`}>
-				<tbody>
-					{row(m.mappingTable, <input aria-label={`${t.name} ${m.mappingTable}`} readOnly={!editable} placeholder={t.name} value={t.row?.mapping ?? ''}
-						onChange={e => onChange(withTable(element, t.name, e.target.value))} />)}
-				</tbody>
-			</table>
-			<fieldset className="lw-form-group"><legend>{m.mappingColumns} ({t.properties.length})</legend>
-				<p className="lw-type">{m.mappingOrderHint}</p>
-				<ol className="lw-role-fields lw-mapping-columns" aria-label={`${t.name}: ${m.mappingColumns}`}>
-					{t.properties.map((p, i) => (
-						<li key={p.name}>
-							<button type="button" className="lw-link" onClick={() => setSelection({ entity: t.name, field: p.name })}>{p.name}</button>
-							<span className="lw-type" title={p.row ? m.mappingOwn : undefined}>{p.column}{p.row?.dbType ? ` ${p.row.dbType}` : ''}{p.row && Object.keys(p.row).length > 1 ? ' ✎' : ''}</span>
-							{editable && (
-								<span className="lw-row-actions">
-									<button type="button" className="lw-icon-button" aria-label={`${m.moveUp} ${p.name}`} title={m.moveUp} disabled={i === 0}
-										onClick={() => onChange(withPropertyMoved(element, t, p.name, -1))}>↑</button>
-									<button type="button" className="lw-icon-button" aria-label={`${m.moveDown} ${p.name}`} title={m.moveDown} disabled={i === t.properties.length - 1}
-										onClick={() => onChange(withPropertyMoved(element, t, p.name, 1))}>↓</button>
-								</span>
-							)}
-						</li>
-					))}
-				</ol>
-			</fieldset>
-		</>
-	)
-
-	const fieldGrid = (t: MappedEntity, field: string) => {
-		const p = t.properties.find(x => x.name === field)
-		if (!p) return tableGrid(t)
-		const set = (key: string, value: string) => onChange(withProperty(element, t, field, r => ({ ...r, [key]: value === '' ? undefined : NUMBERS.has(key) ? Number(value) : value })))
-		const input = (key: string, placeholder = '') => row(key, (
-			<input aria-label={`${t.name}.${field} ${key}`} readOnly={!editable} type={NUMBERS.has(key) ? 'number' : undefined} placeholder={placeholder}
-				value={p.row?.[key] ?? ''} onChange={e => set(key, e.target.value)} />
-		))
-		return (
-			<>
-				<button type="button" className="lw-link" onClick={() => setSelection({ entity: t.name })}>← {t.name}</button>
-				<h4>{t.name}.{field}</h4>
-				<table className="lw-property-grid" aria-label={`${t.name}.${field}: ${m.roleSelection}`}>
-					<tbody>
-						{input('mapping', field)}
-						{input('dbType')}
-						{input('length')}
-						{input('precision')}
-						{input('scale')}
-						{input('readMappingExp')}
-					</tbody>
-				</table>
-				{editable && p.row && Object.keys(p.row).length > 1 && (
-					<button type="button" className="lw-danger" onClick={() => onChange(withoutPropertyMapping(element, t, field))}>{m.mappingClear}</button>
-				)}
-			</>
-		)
-	}
-
-	const side = (
-		<aside className="lw-role-side" aria-label={m.roleSelection}>
-			<div className="lw-grid-head"><strong>{m.roleSelection}</strong></div>
-			{!selected && <p className="lw-type">{m.mappingChooseHint}</p>}
-			{selected && !selection?.field && tableGrid(selected)}
-			{selected && selection?.field && fieldGrid(selected, selection.field)}
+	// the types of the database already written, offered in the others
+	const typesList = useId()
+	const dbTypes = useMemo(() => [...new Set(tables.flatMap(x => x.properties.map(p => p.row?.dbType)).filter((x): x is string => typeof x === 'string'))].sort(), [tables])
+	const text = filter.trim().toLowerCase()
+	const has = (value: string) => value.toLowerCase().includes(text)
+	const ofTable = (x: MappedEntity) => has(x.name) || has(x.table)
+	const ofColumn = (p: MappedProperty) => has(p.name) || has(p.column)
+	const shown = text ? tables.filter(x => ofTable(x) || x.properties.some(ofColumn)) : tables
+	const toggle = (name: string) => setOpen(now => { const next = new Set(now); if (next.has(name)) next.delete(name); else next.add(name); return next })
+	const tableCell = (x: MappedEntity) => editable
+		? (
+			<input className="lw-cell" aria-label={`${x.name} ${m.mappingTable}`} placeholder={x.table} value={x.row?.mapping ?? ''} spellCheck={false}
+				onClick={e => e.stopPropagation()} onDoubleClick={e => e.stopPropagation()} onChange={e => onChange(withTable(element, x.name, e.target.value))} />
+			)
+		: <code>{x.table}</code>
+	const panel = selected && (
+		<aside className="lw-model-panel lw-mapping-panel" aria-label={m.roleSelection}>
+			<header>
+				<strong>{selected.name}</strong>
+				<button type="button" className="lw-icon-button" aria-label={modelEditMessagesOf(locale).close} title={modelEditMessagesOf(locale).close} onClick={() => setChosen(undefined)}><Icons.close size={16} /></button>
+			</header>
+			<label className="lw-mapping-table-field"><span>{t.table}</span>{tableCell(selected)}</label>
+			<MappingColumns key={selected.name} m={t} element={element} onChange={onChange} table={selected} moveUp={m.moveUp} moveDown={m.moveDown} editable={editable} narrow typesList={typesList} />
 		</aside>
+	)
+	const tabs = (
+		<>
+			<button type="button" role="tab" aria-selected={tab === 'config'} className={tab === 'config' ? 'lw-active' : ''} onClick={openConfig}><Icons.config size={14} />{m.viewConfig}</button>
+			<button type="button" role="tab" aria-selected={tab === 'entities'} className={tab === 'entities' ? 'lw-active' : ''} onClick={() => setTab('entities')}><Icons.list size={14} />{m.viewList} ({tables.length})</button>
+			<button type="button" role="tab" aria-selected={tab === 'diagram'} className={tab === 'diagram' ? 'lw-active' : ''} onClick={() => setTab('diagram')}><Icons.diagram size={14} />{m.roleDiagram}</button>
+		</>
 	)
 
 	return (
 		<div className="lw-role-editor lw-mapping-editor">
-			<div className="lw-toolbar lw-entity-tabs" role="tablist" aria-label={element?.name ?? ''}>
-				<button type="button" role="tab" aria-selected={tab === 'config'} className={tab === 'config' ? 'lw-active' : ''} onClick={openConfig}><Icons.config size={14} />{m.viewConfig}</button>
-				<button type="button" role="tab" aria-selected={tab === 'entities'} className={tab === 'entities' ? 'lw-active' : ''} onClick={() => setTab('entities')}><Icons.list size={14} />{m.viewList} ({tables.length})</button>
-				<button type="button" role="tab" aria-selected={tab === 'diagram'} className={tab === 'diagram' ? 'lw-active' : ''} onClick={() => setTab('diagram')}><Icons.diagram size={14} />{m.roleDiagram}</button>
-			</div>
+			{place ? place.tabs && createPortal(tabs, place.tabs) : <div className="lw-toolbar lw-entity-tabs" role="tablist" aria-label={element?.name ?? ''}>{tabs}</div>}
+			<datalist id={typesList}>{dbTypes.map(x => <option key={x} value={x} />)}</datalist>
 			{tab === 'config' && (
 				<div className="lw-view-config">
 					{configError && <div className="lw-notice" role="alert">{configError}</div>}
@@ -167,30 +133,52 @@ export const MappingEditor: React.FC<MappingEditorProps> = ({ element, onChange,
 						height="fill" theme={theme} ariaLabel={`${m.viewConfig} ${element?.name ?? ''}`} />
 				</div>
 			)}
-			{tab !== 'config' && (
-				<div className="lw-role-body">
-					<div className="lw-role-main">
-						{tab === 'entities' && (
-							<table className="lw-table" aria-label="tables">
-								<thead><tr><th>entity</th><th>{m.mappingTable}</th><th>{m.mappingColumns}</th></tr></thead>
-								<tbody>
-									{tables.map(t => (
-										<tr key={t.name} className={selection?.entity === t.name ? 'lw-active' : undefined} onClick={() => setSelection({ entity: t.name })}>
-											<td><button type="button" className="lw-link">{t.name}</button></td>
-											<td><code>{t.table}</code></td>
-											<td className="lw-type">{t.properties.length}</td>
-										</tr>
-									))}
-								</tbody>
-							</table>
-						)}
-						{tab === 'diagram' && api && (
-							<DomainDiagram key="mapping" api={api} schema={schema} domain={drawn} theme={theme} locale={locale as Locale | undefined} entities={names} detail="all" height="fill" layout={layout}
-								labels={labels} fieldNotes={notes} onSelectEntity={entity => setSelection({ entity })} selection={selection} />
-						)}
+			{tab === 'entities' && (
+				<>
+					<div className="lw-mapping-bar">
+						<input type="search" className="lw-mapping-filter" value={filter} placeholder={t.filter} aria-label={t.filter} spellCheck={false}
+							onChange={e => setFilter(e.target.value)} onKeyDown={e => { if (e.key === 'Escape') setFilter('') }} />
+						<span className="lw-muted">{format(t.summary, { tables: shown.length, columns: shown.reduce((n, x) => n + x.properties.length, 0) })}</span>
 					</div>
-					{side}
-				</div>
+					{shown.length === 0 && <p className="lw-muted">{t.none}</p>}
+					{shown.length > 0 && (
+						<table className="lw-table lw-mapping-table" aria-label="tables">
+							<thead><tr><th>{t.entity}</th><th>{t.table}</th><th className="lw-cell-number">{t.columns}</th></tr></thead>
+							<tbody>
+								{shown.map(x => {
+									// a search that finds a column unfolds its table, with the columns it finds
+									const found = !!text && !ofTable(x)
+									const unfolded = open.has(x.name) || found
+									return (
+										<React.Fragment key={x.name}>
+											<tr className="lw-mapping-entity" onClick={() => toggle(x.name)} onDoubleClick={() => onOpenEntity?.(x.name)}>
+												<td>
+													<button type="button" className="lw-mapping-unfold" aria-expanded={unfolded} onClick={e => { e.stopPropagation(); toggle(x.name) }}>
+														<span className={`lw-chevron ${unfolded ? 'lw-open' : ''}`}><Icons.chevron /></span> <strong>{x.name}</strong>
+													</button>
+												</td>
+												<td>{tableCell(x)}</td>
+												<td className="lw-cell-number lw-muted">{x.properties.length}</td>
+											</tr>
+											{unfolded && (
+												<tr className="lw-mapping-properties">
+													<td colSpan={3}>
+														<MappingColumns m={t} element={element} onChange={onChange} table={x} moveUp={m.moveUp} moveDown={m.moveDown} editable={editable} keep={found ? ofColumn : undefined} typesList={typesList} />
+													</td>
+												</tr>
+											)}
+										</React.Fragment>
+									)
+								})}
+							</tbody>
+						</table>
+					)}
+				</>
+			)}
+			{tab === 'diagram' && api && (
+				<DomainDiagram key="mapping" api={api} schema={schema} domain={drawn} theme={theme} locale={locale as Locale | undefined} entities={names} detail="all" height="fill" layout={layout} steady={editable}
+					labels={labels} fieldNotes={notes} onSelectEntity={setChosen} selection={selected && { entity: selected.name }} hint={t.diagramHint} panelName="mapping" panel={panel}
+					onOpenEntity={onOpenEntity ? (_schema, entity) => onOpenEntity(entity) : undefined} />
 			)}
 		</div>
 	)

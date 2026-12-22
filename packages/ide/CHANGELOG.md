@@ -15,8 +15,12 @@
 - **A source has Information and Connection**: its dialect, its mapping, its description (new; the
   gateway keeps it when pull, introspect or incorporate write the file) and the stages it is in; and how it connects.
   Edit edits the tab where one is; in the diagram, it takes entities and properties out of the schema and adds properties
-  (from a column of the table, or by hand), with the chosen entity on the right. Help,
+  (from a column of the table, or by hand), with the chosen entity on the right. The diagrams of a source
+  and of a mapping fill the view. Help,
   Rename, Remove and Edit are next to the tabs, in a source, a stage and a schema.
+- **A mapping is read and edited in one view**: its tabs, Help, Rename, Remove and Edit in its header, and no other tab to edit
+  it. Its list is a grid: the table of each entity and, unfolded, its columns, their types, sizes and read expression, edited in
+  their cells, moved by ↑ ↓ or by their handle; a column used twice is marked. In the diagram, the chosen table is on its right, from top to bottom, and its width can be changed.
 - The stage of a source is asked only when it is in several.
 - **The preview of push and drop** with the gateway in Rust: their SQL, by entity (it showed `[object Object]`).
 - **Pull**: the columns of a new table are shown to choose (with the gateway in Rust the step had none).

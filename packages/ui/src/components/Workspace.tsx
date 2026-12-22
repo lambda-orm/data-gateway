@@ -820,7 +820,7 @@ export const Workspace: React.FC<WorkspaceProps> = ({ store, workspaceKey, maxTa
 			if (gone.has(active)) setActive(rest[Math.max(0, Math.min(index, rest.length) - 1)]?.id ?? -1)
 			return
 		}
-		setTabs(all => all.map(t => t.id === id ? { ...t, focus, title: focusTitle(focus) } : t))
+		setTabs(all => all.map(t => t.id === id ? { ...t, kind: 'element', mapping: undefined, focus, title: focusTitle(focus) } : t))
 	}
 	const openFile = (conn: string, schema: string, file: string) => {
 		if (!reuse(t => same(conn, t) && t.kind === 'file' && t.schema === schema && t.file === file)) add({ kind: 'file', title: file.split('/').pop() ?? file, schema, file, connection: conn })
@@ -841,7 +841,10 @@ export const Workspace: React.FC<WorkspaceProps> = ({ store, workspaceKey, maxTa
 			add({ kind: 'sourceWizard', title: `${source ?? (schema || '/')} · ${sourceWizardMessagesOf(workbench.locale).title}`, schema, source, connection: conn })
 		}
 	}
+	/** the mappings of the lambdaORM.yaml can be read: a mapping is seen in its form */
+	const readsMappings = (conn: string) => !!rt(conn)?.adminApi && !!(rt(conn)?.can?.infrastructureRead || rt(conn)?.can?.configRead)
 	const openMapping = (conn: string, schema: string, mapping: string) => {
+		if (readsMappings(conn)) { openElement(conn, schema, { section: 'mappings', name: mapping }); return }
 		if (!reuse(t => same(conn, t) && t.kind === 'mapping' && t.schema === schema && t.mapping === mapping)) add({ kind: 'mapping', title: mapping, schema, mapping, connection: conn })
 	}
 
@@ -1020,7 +1023,7 @@ export const Workspace: React.FC<WorkspaceProps> = ({ store, workspaceKey, maxTa
 		if (e.key === 'Enter') { e.preventDefault(); fitWidth() }
 	}
 
-	const iconOf = (tab: Tab) => tab.kind === 'wizard' || tab.kind === 'sourceWizard' ? <Icons.wizard /> : tab.kind === 'page' ? pages?.[tab.page ?? '']?.icon ?? null : tab.kind === 'element' ? <Icons.edit /> : tab.kind === 'mapping' ? <Icons.mappings /> : tab.kind === 'stageDiagram' ? <Icons.stages /> : tab.kind === 'schema' ? <Icons.terminal /> : tab.kind === 'file' ? <Icons.query /> : tab.kind === 'appElement' ? <Icons.code /> : tab.kind === 'domain' || tab.kind === 'schemaFile' || tab.kind === 'projectFile' ? <Icons.yaml /> : tab.kind === 'entity' ? <Icons.entity /> : tab.kind === 'diagram' ? <Icons.diagram /> : tab.kind === 'panel' ? <Icons.dashboard /> : savedOf(tab) ? <Icons.query /> : null
+	const iconOf = (tab: Tab) => tab.kind === 'wizard' || tab.kind === 'sourceWizard' ? <Icons.wizard /> : tab.kind === 'page' ? pages?.[tab.page ?? '']?.icon ?? null : tab.kind === 'element' ? (tab.focus?.section === 'mappings' ? <Icons.mappings /> : <Icons.edit />) : tab.kind === 'mapping' ? <Icons.mappings /> : tab.kind === 'stageDiagram' ? <Icons.stages /> : tab.kind === 'schema' ? <Icons.terminal /> : tab.kind === 'file' ? <Icons.query /> : tab.kind === 'appElement' ? <Icons.code /> : tab.kind === 'domain' || tab.kind === 'schemaFile' || tab.kind === 'projectFile' ? <Icons.yaml /> : tab.kind === 'entity' ? <Icons.entity /> : tab.kind === 'diagram' ? <Icons.diagram /> : tab.kind === 'panel' ? <Icons.dashboard /> : savedOf(tab) ? <Icons.query /> : null
 	const activeTab = tabs.find(t => t.id === active)
 	const saveKeys = (tab: Tab) => (e: React.KeyboardEvent) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); save(tab) } }
 	const texts = { ...x, entities: x.entities }
@@ -1127,16 +1130,21 @@ export const Workspace: React.FC<WorkspaceProps> = ({ store, workspaceKey, maxTa
 								onKeyDownCapture={tab.kind === 'query' || tab.kind === 'diagram' || tab.kind === 'stageDiagram' ? saveKeys(tab) : undefined}>
 								{tab.kind === 'page' && pages?.[tab.page ?? ''] && <div className="lw-page">{pages[tab.page!].render()}</div>}
 								{tab.kind !== 'page' && !r && <div className={`lw-workbench lw-${theme}`}><p className="lw-muted">{x.loading}</p></div>}
-								{r && tab.kind === 'element' && adminApi && tab.focus && (() => {
+								{r && adminApi && (tab.kind === 'element' || (tab.kind === 'mapping' && readsMappings(conn))) && (() => {
+									// a tab kept from when a mapping had a view and a form apart
+									const focus: FormFocus | undefined = tab.focus ?? (tab.mapping ? { section: 'mappings', name: tab.mapping } : undefined)
+									if (!focus) return null
 									const elementForm = (
-										<SchemaForms admin={adminApi} api={r.api} theme={theme} schema={tab.schema ?? ''} writable={canSection(can, sectionOfElement(tab.focus.section), 'write')} canAdmin={!!can?.infrastructureWrite} revision={sinceOf(conn, tab.schema)} locale={workbench.locale}
-											focus={tab.focus} editRequest={tab.editRequest} removeRequest={tab.removeRequest} onChanged={focus => elementChanged(tab.id, focus)}
-											onDone={() => elementDone(conn, tab)} onOpenElement={focus => openElement(conn, tab.schema ?? '', focus)} />
+										<SchemaForms admin={adminApi} api={r.api} theme={theme} schema={tab.schema ?? ''} writable={canSection(can, sectionOfElement(focus.section), 'write')} canAdmin={!!can?.infrastructureWrite} revision={sinceOf(conn, tab.schema)} locale={workbench.locale}
+											focus={focus} editRequest={tab.editRequest} removeRequest={tab.removeRequest} onChanged={changed => elementChanged(tab.id, changed)}
+											onDone={focus.section === 'mappings' ? undefined : () => elementDone(conn, tab)} onOpenElement={other => openElement(conn, tab.schema ?? '', other)} />
 									)
 									// a source: its view, with its form in the tab Information and its diagram (docs/SOURCE.md §4)
-									const sourceName = tab.focus.section === 'sources' ? (tab.focus as { name?: string }).name : undefined
+									const sourceName = focus.section === 'sources' ? (focus as { name?: string }).name : undefined
 									// a stage: what works on its data and its databases, over its form
-									const stageName = tab.focus.section === 'stages' ? (tab.focus as { name?: string }).name : undefined
+									const stageName = focus.section === 'stages' ? (focus as { name?: string }).name : undefined
+									const mappingName = focus.section === 'mappings' ? (focus as { name?: string }).name : undefined
+									if (mappingName) return <MappingView api={r.api} schema={tab.schema ?? ''} name={mappingName} theme={theme} locale={workbench.locale} form={elementForm} />
 									return sourceName
 										? (
 											<SourceView admin={adminApi} api={r.api} schema={tab.schema ?? ''} source={sourceName} theme={theme} locale={workbench.locale} revision={sinceOf(conn, tab.schema)}
@@ -1195,11 +1203,9 @@ export const Workspace: React.FC<WorkspaceProps> = ({ store, workspaceKey, maxTa
 											</span>
 										)} />
 								)}
-								{r && tab.kind === 'mapping' && tab.mapping && (
+								{r && tab.kind === 'mapping' && tab.mapping && !readsMappings(conn) && (
 									<MappingView api={r.api} schema={tab.schema ?? ''} name={tab.mapping} theme={theme} locale={workbench.locale} revision={sinceOf(conn, tab.schema)}
-										onOpenEntity={entity => openEntity(conn, tab.schema ?? '', entity)}
-										onEdit={adminApi && can?.infrastructureWrite ? from => openElement(conn, tab.schema ?? '', { section: 'mappings', name: tab.mapping, tab: from }, true) : undefined}
-										admin={adminApi && (can?.infrastructureRead || can?.configRead) ? adminApi : undefined} writable={!!can?.infrastructureWrite} />
+										onOpenEntity={entity => openEntity(conn, tab.schema ?? '', entity)} />
 								)}
 								{r && tab.kind === 'file' && adminApi && tab.file && (
 									<FileView admin={adminApi} schema={tab.schema ?? ''} path={tab.file} theme={theme} revision={sinceOf(conn, tab.schema)} />

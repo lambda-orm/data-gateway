@@ -128,15 +128,26 @@ export const withProperty = (mapping: Json, table: MappedEntity, property: strin
 export const withoutPropertyMapping = (mapping: Json, table: MappedEntity, property: string): Json =>
 	withProperty(mapping, table, property, () => ({ name: property }))
 
-/** a property one place before (-1) or after (+1): every property of the entity is written, in the new order */
-export const withPropertyMoved = (mapping: Json, table: MappedEntity, property: string, by: -1 | 1): Json => {
+/** a property in another place of its table (0, the first): every property of the entity is written, in the new order */
+export const withPropertyAt = (mapping: Json, table: MappedEntity, property: string, index: number): Json => {
 	const list = materialized(table)
 	const from = list.findIndex(p => p.name === property)
-	const to = from + by
-	if (from < 0 || to < 0 || to >= list.length) return mapping
+	if (from < 0 || index < 0 || index >= list.length || index === from) return mapping
 	const next = [...list]
 	const [item] = next.splice(from, 1)
-	next.splice(to, 0, item)
+	next.splice(index, 0, item)
 	const own = listOf(listAt(listOf(mapping?.entities), table.name)?.properties)
 	return withEntity(mapping, table.name, row => ({ ...row, properties: next.map(p => own.find(o => o.name === p.name) ?? { name: p.name }) }))
+}
+
+/** the mapping itself (not the ones it extends) says something of a property: its column, its type… */
+export const isMapped = (mapping: Json, entity: string, property: string): boolean => {
+	const row = listAt(listOf(listAt(listOf(mapping?.entities), entity)?.properties), property)
+	return !!row && Object.keys(tidy(row)).length > 1
+}
+
+/** the columns that two properties of a table have */
+export const columnsUsedTwice = (table: MappedEntity): Set<string> => {
+	const seen = new Set<string>()
+	return new Set(table.properties.map(p => p.column).filter(c => { const again = seen.has(c); seen.add(c); return again }))
 }
