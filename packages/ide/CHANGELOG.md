@@ -12,8 +12,9 @@
   introspect and incorporate, on its database; a stage, fetch, push, pull, drop, export, import, seed and migrations, on
   all its databases; the schema, test, build and version. introspect and incorporate were only in the schema and ran on
   the whole stage.
-- **A source has Information and Connection**: its description (new, edited there; the gateway keeps it when pull,
-  introspect or incorporate write the file), its dialect, its mapping and the stages it is in; and how it connects. Help,
+- **A source has Information and Connection**: its dialect, its mapping, its description (new; the
+  gateway keeps it when pull, introspect or incorporate write the file) and the stages it is in; and how it connects.
+  Edit edits the tab where one is. Help,
   Rename, Remove and Edit are next to the tabs, in a source, a stage and a schema.
 - The stage of a source is asked only when it is in several.
 - **The preview of push and drop** with the gateway in Rust: their SQL, by entity (it showed `[object Object]`).

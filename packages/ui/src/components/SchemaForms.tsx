@@ -237,7 +237,18 @@ export const SchemaForms: React.FC<SchemaFormsProps> = ({ admin, theme, schema, 
 	// a focused element is read first: Edit to change it; the forms of the whole schema edit at once
 	// a new element (focused on a section without a name) starts blank, in edit
 	const creating = !!focus && focus.section !== 'application' && focus.section !== 'variables' && focus.section !== 'about' && (focus as any).name === undefined
-	const [editing, setEditing] = useState(!focus || creating || editRequest !== undefined)
+	const [editingAll, setEditingAll] = useState(!focus || creating || editRequest !== undefined)
+	// a source in its view: each of its tabs (its information, its connection) is edited, saved and cancelled on its own
+	const part = place?.part
+	const [editingParts, setEditingParts] = useState<string[]>(part && editRequest !== undefined ? [part] : [])
+	const editing = part ? editingParts.includes(part) : editingAll
+	const setEditing = (on: boolean) => part ? setEditingParts(all => [...all.filter(x => x !== part), ...(on ? [part] : [])]) : setEditingAll(on)
+	/** an element with what this tab edits taken from another one: the connection, or all the rest */
+	const withPart = (base: Json, from: Json): Json => {
+		if (!part) return from
+		const ofPart = (key: string) => (key === 'connection') === (part === 'connection')
+		return Object.fromEntries([...new Set([...Object.keys(base ?? {}), ...Object.keys(from ?? {})])].map(key => [key, (ofPart(key) ? from : base)?.[key]]))
+	}
 	useEffect(() => { if (editRequest !== undefined) setEditing(true) }, [editRequest])
 	const m = adminMessagesOf(locale)
 	const e = explorerMessagesOf(locale)
@@ -331,13 +342,13 @@ export const SchemaForms: React.FC<SchemaFormsProps> = ({ admin, theme, schema, 
 			setSelected({ section: selected.section, name: draft.name, view: selected.view })
 			onChanged?.({ section: selected.section, name: draft.name, ...(selected.view ? { view: selected.view } : {}) })
 		} else {
-			await admin.patchSchema(schema, { op: 'set', at: [...at, selected.name], value: clean(draft), expected: read })
+			await admin.patchSchema(schema, { op: 'set', at: [...at, selected.name], value: clean(withPart(read, draft)), expected: read })
 		}
 		setNotice(m.saved)
 		if (focus) setEditing(false)
 		await load()
 		// opened by Edit: saved, back to the view
-		if (editRequest !== undefined && selected.name !== undefined) onDone?.()
+		if (editRequest !== undefined && selected.name !== undefined && !part) onDone?.()
 	})
 
 	// what the schema is: its name, description and version (keys of the top of the lambdaORM.yaml)
@@ -631,25 +642,24 @@ export const SchemaForms: React.FC<SchemaFormsProps> = ({ admin, theme, schema, 
 			const description = (
 				<label className="lw-form-field lw-form-wide">
 					<span>{m.schemaDescription}</span>
-					{editable
-						? <textarea aria-label={m.schemaDescription} rows={3} value={draft.description ?? ''} onChange={x => setDraft({ ...draft, description: x.target.value || undefined })} />
-						: <span className="lw-form-text">{draft.description || '—'}</span>}
+					<textarea aria-label={m.schemaDescription} rows={4} readOnly={!editable} value={draft.description ?? ''} onChange={x => setDraft({ ...draft, description: x.target.value || undefined })} />
 				</label>
 			)
-			const fact = (key: string, value: unknown) => <div className="lw-form-field"><span>{key}</span><span>{typeof value === 'string' && value ? value : '—'}</span></div>
-			// in its view: what it is, or how it connects; both are one draft, saved together
-			if (place?.part === 'information') return <>{description}{fact('dialect', draft.dialect)}{fact('mapping', draft.mapping)}</>
+			const connects = part !== 'information'
+			const describes = part !== 'connection'
 			return (
 				<>
 					{isNew && text('name')}
-					{!place && description}
-					{select('dialect', DIALECTS)}
-					{select('mapping', names.mappings)}
+					{describes && select('dialect', DIALECTS)}
+					{describes && select('mapping', names.mappings)}
+					{describes && description}
 					{/* the connection like DBeaver's: a form by dialect, a variable or its JSON, and Test (docs/SOURCE.md §10) */}
-					<ConnectionEditor admin={admin} schema={schema} source={draft.name ?? selected?.name} dialect={draft.dialect} value={draft.connection}
-						onChange={connection => setDraft((d: Json) => ({ ...d, connection: connection === '' ? undefined : connection }))}
-						editable={editable} canAdmin={canAdmin} locale={locale}
-						saved={!isNew && !!read && read.dialect === draft.dialect && JSON.stringify(read.connection) === JSON.stringify(draft.connection)} />
+					{connects && (
+						<ConnectionEditor admin={admin} schema={schema} source={draft.name ?? selected?.name} dialect={draft.dialect} value={draft.connection}
+							onChange={connection => setDraft((d: Json) => ({ ...d, connection: connection === '' ? undefined : connection }))}
+							editable={editable} canAdmin={canAdmin} locale={locale}
+							saved={!isNew && !!read && read.dialect === draft.dialect && JSON.stringify(read.connection) === JSON.stringify(draft.connection)} />
+					)}
 				</>
 			)
 		}
@@ -721,7 +731,7 @@ export const SchemaForms: React.FC<SchemaFormsProps> = ({ admin, theme, schema, 
 		}
 	}
 
-	const changed = draft !== undefined && JSON.stringify(clean(draft)) !== JSON.stringify(clean(read ?? {}))
+	const changed = draft !== undefined && JSON.stringify(clean(withPart(read, draft))) !== JSON.stringify(clean(read ?? {}))
 
 	// its buttons: in the header of the view it is in, at the level of its tabs (edited, only Cancel and Save, so that
 	// they fit); alone, in a bar of its own
@@ -801,7 +811,7 @@ export const SchemaForms: React.FC<SchemaFormsProps> = ({ admin, theme, schema, 
 				{selected && bar(`${m[selected.section]}${selected.view ? ` / ${selected.view}` : ''}${selected.name ? ` / ${selected.name}` : ''}`, (
 					<>
 						<Help section={selected.section} locale={locale} label={m.help} />
-						{writable && selected.name && renaming === undefined && !(place && editing) && <button type="button" disabled={busy} onClick={() => setRenaming(selected.name)}>{m.rename}</button>}
+						{writable && selected.name && renaming === undefined && !(place && (editing || editingParts.length > 0)) && <button type="button" disabled={busy} onClick={() => setRenaming(selected.name)}>{m.rename}</button>}
 						{renaming !== undefined && (
 							<>
 								<input aria-label={m.rename} value={renaming} onChange={e => setRenaming(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') rename(); if (e.key === 'Escape') setRenaming(undefined) }} />
@@ -809,10 +819,10 @@ export const SchemaForms: React.FC<SchemaFormsProps> = ({ admin, theme, schema, 
 								<button type="button" onClick={() => setRenaming(undefined)}>{m.cancel}</button>
 							</>
 						)}
-						{writable && selected.name && !(place && editing) && <button type="button" className="lw-danger" disabled={busy} onClick={() => { place?.show(); askRemove() }}>{m.remove}</button>}
+						{writable && selected.name && !(place && (editing || editingParts.length > 0)) && <button type="button" className="lw-danger" disabled={busy} onClick={() => { place?.show(); askRemove() }}>{m.remove}</button>}
 						{writable && !editing && <button type="button" className="lw-primary" onClick={edit}>{m.edit}</button>}
 						{writable && editing && focus && selected.name && (
-							<button type="button" onClick={() => { setEditing(false); setDraft(read ? JSON.parse(JSON.stringify(read)) : undefined); setError(undefined); if (editRequest !== undefined) onDone?.() }}>{m.cancel}</button>
+							<button type="button" onClick={() => { setEditing(false); setDraft(read ? JSON.parse(JSON.stringify(withPart(draft, read))) : undefined); setError(undefined); if (editRequest !== undefined && !part) onDone?.() }}>{m.cancel}</button>
 						)}
 						{writable && editing && <button type="button" className="lw-primary" disabled={busy || !changed || (selected.name === undefined && !draft?.name)} onClick={save}>{m.save}</button>}
 					</>

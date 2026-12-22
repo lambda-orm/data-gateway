@@ -589,7 +589,7 @@ describe('the commands of a workspace', () => {
 		expect(screen.queryByRole('list', { name: 'Actions' })).toBeNull()
 	})
 
-	test('a source: Information with its description, that is edited, and Connection; one draft, its buttons next to the tabs', async () => {
+	test('a source: Information (dialect, mapping, description) and Connection, each edited and saved on its own, the buttons next to the tabs', async () => {
 		const admin = new FakeAdmin()
 		admin.text = 'domain:\n  entities: []\ninfrastructure:\n  mappings: [{ name: shop }]\n  sources:\n    - { name: main, dialect: PostgreSQL, mapping: shop, connection: "${SHOP_CNX}" }\n  stages:\n    - { name: default, sources: [{ name: main }] }\n'
 		show(admin)
@@ -600,12 +600,25 @@ describe('the commands of a workspace', () => {
 		const tabs = await screen.findByRole('tablist', { name: 'main' })
 		await waitFor(() => expect(within(tabs).getAllByRole('tab').map(t => t.textContent)).toEqual(['Information', 'Connection', 'Diagram', 'Actions']))
 		const header = tabs.closest('.lw-header') as HTMLElement
-		fireEvent.click(await within(header).findByRole('button', { name: 'Edit' }))
-		fireEvent.change(screen.getByLabelText('Description'), { target: { value: 'The shop' } })
-		expect(screen.queryByLabelText('dialect')).toBeNull()
-		fireEvent.click(within(tabs).getByRole('tab', { name: 'Connection' }))
+		const inHeader = (name: string) => within(header).queryByRole('button', { name })
+		const go = (name: string) => fireEvent.click(within(tabs).getByRole('tab', { name }))
+		await within(header).findByRole('button', { name: 'Edit' })
+		// Edit in Information: only what is there
+		fireEvent.click(inHeader('Edit')!)
 		fireEvent.change(screen.getByLabelText('dialect'), { target: { value: 'MySQL' } })
-		fireEvent.click(within(header).getByRole('button', { name: 'Save' }))
+		fireEvent.change(screen.getByLabelText('Description'), { target: { value: 'The shop' } })
+		// Connection has no dialect, and is not being edited: its own Edit
+		go('Connection')
+		expect(screen.queryByLabelText('dialect')).toBeNull()
+		expect(inHeader('Save')).toBeNull()
+		fireEvent.click(inHeader('Edit')!)
+		expect((inHeader('Save') as HTMLButtonElement).disabled).toBe(true)
+		fireEvent.click(inHeader('Cancel')!)
+		expect(inHeader('Edit')).toBeTruthy()
+		// what was half written in Information is still there, and is saved without the connection
+		go('Information')
+		expect((screen.getByLabelText('Description') as HTMLTextAreaElement).value).toBe('The shop')
+		fireEvent.click(inHeader('Save')!)
 		await waitFor(() => expect(admin.patches[0]).toMatchObject({ op: 'set', at: ['infrastructure', 'sources', 'main'], value: { name: 'main', dialect: 'MySQL', mapping: 'shop', connection: '${SHOP_CNX}', description: 'The shop' } }))
 	})
 

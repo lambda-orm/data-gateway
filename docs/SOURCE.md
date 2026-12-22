@@ -251,9 +251,9 @@ Cada diferencia se resuelve en una de dos direcciones:
 
 ### Las tabs de un source
 
-**Información** (su `description`, que se escribe con Edit, el dialect, el mapping y los stages donde está),
-**Connection** (dialect, mapping y la conexión, §10), **Diagrama** y **Acciones**. Información y Connection son un solo
-borrador: Save guarda las dos. Help, Rename, Remove y Edit están a la altura de las tabs, también en un stage y en un
+**Información** (dialect, mapping, su `description` y los stages donde está), **Connection** (la conexión, §10),
+**Diagrama** y **Acciones**. Edit habilita la tab donde uno está: Información y Connection se editan, se guardan y se
+cancelan por separado (desde Diagrama o Acciones, Edit lleva a Información). Help, Rename, Remove y Edit están a la altura de las tabs, también en un stage y en un
 esquema. `description` es una clave del archivo que λORM no conoce: la gateway la conserva cuando pull, introspect o
 incorporate reescriben el `lambdaORM.yaml` (`keep_descriptions` en `commands.rs`).
 

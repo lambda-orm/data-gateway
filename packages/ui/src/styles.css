@@ -246,7 +246,6 @@ button.lw-badge-link:hover { color: var(--lw-fg); border-color: var(--lw-accent)
 /* the buttons of the form of what is open, at the level of its tabs */
 .lw-form-bar { display: inline-flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-left: auto; }
 .lw-form-bar:empty { display: none; }
-.lw-form-text { white-space: pre-wrap; overflow-wrap: anywhere; }
 .lw-action-detail { padding: 0 12px 12px; min-width: 0; overflow-x: auto; }
 .lw-tool-group { display: inline-flex; gap: 2px; padding-left: 8px; border-left: 1px solid var(--lw-border); }
 .lw-tool { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; min-width: 32px; padding: 0; flex-shrink: 0; font: inherit; color: inherit; background: none; border: 1px solid transparent; border-radius: 4px; cursor: pointer; }
