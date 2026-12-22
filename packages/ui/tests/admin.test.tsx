@@ -28,6 +28,10 @@ const ALL: AdminCapabilities = {
 const READ_ONLY: Partial<AdminCapabilities> = { configWrite: false, domainWrite: false, infrastructureWrite: false, applicationWrite: false }
 const status = (code: number, message: string, details?: unknown) => Object.assign(new Error(message), { status: code, details })
 
+const QUERIES = [
+	{ query: 'crm.all', project: 'Crm', passed: true },
+	{ query: 'crm.old', project: 'Crm', passed: false, error: 'the entity Old not found' }
+]
 class FakeAdmin implements AdminApiPort {
 	public text = 'domain:\n  entities: []\n'
 	public version = 'v1'
@@ -132,6 +136,8 @@ class FakeAdmin implements AdminApiPort {
 		return { previewId: `p-${command}`, command, stage: body.stage ?? 'default', expiresAt: 'later', destructive, sentences: command === 'push' ? [{ source: 'main', sentences: ['CREATE TABLE Categories (id INTEGER)'] }] : ['DROP TABLE Categories'] }
 	}
 
+	/** false: an older gateway, whose test answers only the functions */
+	checksQueries = true
 	async runCommand (_schema: string, command: any, body: any): Promise<any> {
 		this.calls.push(`run ${command} ${body.stage} ${body.previewId ?? ''} ${body.force ? 'force' : ''} ${body.allowDestructive ? 'allowDestructive' : ''}`.trim().replace(/ +/g, ' '))
 		const migrations = [
@@ -142,7 +148,7 @@ class FakeAdmin implements AdminApiPort {
 			{ function: 'Crm.fullName', dialect: '3xpr', passed: true, date: '2026-12-02', tests: [] },
 			{ function: 'Crm.fullName', dialect: 'Oracle', passed: false, date: '2026-12-02', error: 'simpleName: ORA-00909', tests: [] }
 		]
-		const result = command === 'fetch' ? [{ name: 'default', entities: [] }] : command === 'migrations' ? migrations : command === 'test' ? tests : []
+		const result = command === 'fetch' ? [{ name: 'default', entities: [] }] : command === 'migrations' ? migrations : command === 'test' ? (body.queries && this.checksQueries ? { functions: tests, queries: QUERIES } : tests) : []
 		const job = { id: `j${this.jobList.length + 1}`, schema: 'northwind/v1', command, stage: body.stage, status: 'done', credential: 'admin', startedAt: new Date().toISOString(), result }
 		this.jobList.unshift(job)
 		return job
@@ -763,6 +769,25 @@ describe('the commands of a workspace', () => {
 			['Crm.fullName', 'Oracle', 'failed: simpleName: ORA-00909']
 		])
 		expect(admin.calls).toContain('run test default')
+	})
+
+	test('test also checks every query of the projects, what fails first; an older gateway answers only the functions', async () => {
+		const admin = new FakeAdmin()
+		await openCommands(admin)
+		fireEvent.click(await screen.findByRole('button', { name: 'test' }))
+		const table = await screen.findByRole('table', { name: 'queries' })
+		expect([...table.querySelectorAll('tbody tr')].map(tr => [...tr.children].map(td => td.textContent))).toEqual([
+			['crm.old', 'Crm', 'failed: the entity Old not found'],
+			['crm.all', 'Crm', 'passed']
+		])
+		expect(screen.getByText('1 of 2 queries valid')).toBeTruthy()
+		cleanup()
+		const older = new FakeAdmin()
+		older.checksQueries = false
+		await openCommands(older)
+		fireEvent.click(await screen.findByRole('button', { name: 'test' }))
+		expect(await screen.findByRole('table', { name: 'tests' })).toBeTruthy()
+		expect(screen.queryByRole('table', { name: 'queries' })).toBeNull()
 	})
 
 	test('seed shows its files and runs that', async () => {

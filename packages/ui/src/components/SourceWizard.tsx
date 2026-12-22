@@ -14,8 +14,9 @@ import { SourceMessages, sourceMessagesOf } from '../domain/sourceI18n'
 import { ConnectionEditor } from './ConnectionEditor'
 import { SchemaDiff } from './CommandsPanel'
 import { Icons } from './dialogs'
-import { KnownCatalog } from './KnownCatalog'
+import { KnownCatalog, ProductLinks } from './KnownCatalog'
 import { KnownProject } from './KnownProject'
+import { ProductIcon } from './ProductIcon'
 
 export interface SourceWizardProps {
 	admin: AdminApiPort
@@ -302,7 +303,10 @@ export const SourceWizard: React.FC<SourceWizardProps> = ({ admin, schema, sourc
 
 				{step === 'version' && product && (
 					<div>
-						<p>{product.description}</p>
+						<div className="lw-known-head lw-known-chosen">
+							<ProductIcon product={product} size={52} />
+							<div><strong>{product.title}</strong><span>{product.description}</span><ProductLinks w={w} product={product} text /></div>
+						</div>
 						<label className="lw-form-field"><span>{w.version}</span>
 							<select aria-label={w.version} value={version} disabled={busy} onChange={e => toVersion(product, e.target.value)}>{product.versions.map(v => <option key={v} value={v}>{v}</option>)}</select>
 						</label>

@@ -406,6 +406,10 @@ export interface KnownSchemaInfo {
 	version: string
 	category: string
 	description: string
+	/** its site, its source code and its logo (an SVG), of the products that have them */
+	website?: string
+	repository?: string
+	icon?: string
 }
 
 /** An element of the project of a known schema: a folder with its content, or a query and whether it can be planned */

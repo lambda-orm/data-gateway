@@ -535,7 +535,8 @@ carpeta agrega un source; en la tab **Acciones** de un source, más entidades de
 El **+** pregunta primero el **origen**:
 
 - **Conocido** (un producto del catálogo de λORM, [LAMBDAORM_SCHEMAS.md](LAMBDAORM_SCHEMAS.md)): el producto, en tarjetas
-  o en lista, con una búsqueda en su nombre, su categoría y su descripción → **versión y base** (las que tiene) →
+  o en lista, con su logo (o el ícono de su categoría), sus bases, sus versiones, su sitio y su repositorio, y una
+  búsqueda en su nombre, su categoría y su descripción → **versión y base** (las que tiene) →
   **entidades y propiedades**, en un solo paso → **proyecto** (§11.1) → **conexión** → **revisión**. La conexión puede
   quedar para después: el source queda **desconectado** (sin `connection`), marcado así en el árbol y en su vista, sin
   comandos sobre su base hasta que se la complete en **Conexión**.

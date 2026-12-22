@@ -10,6 +10,10 @@ export interface KnownProduct {
 	/** the databases it is known on, the main one first, as its description says them */
 	dialects: string[]
 	versions: string[]
+	/** its site, its source code and its logo (an SVG), of the products that have them */
+	website?: string
+	repository?: string
+	icon?: string
 }
 
 /** `Keycloak 26.4.6 — Identidad y acceso (PostgreSQL, MySQL)`: its title, what it is, its databases */
@@ -25,13 +29,16 @@ export const partsOf = (schema: KnownSchemaInfo): { title: string, text: string,
 	}
 }
 
+/** Only a link of the web is opened */
+const linkOf = (url?: string) => url !== undefined && /^https?:\/\//i.test(url) ? url : undefined
+
 /** The products of the list (by category, name and version, the oldest first), as the newest version says them */
 export const productsOf = (schemas: KnownSchemaInfo[]): KnownProduct[] => {
 	const byName = new Map<string, KnownProduct>()
 	for (const schema of schemas) {
 		const { title, text, dialects } = partsOf(schema)
 		const versions = [schema.version, ...(byName.get(schema.name)?.versions ?? [])]
-		byName.set(schema.name, { name: schema.name, title, category: schema.category, description: text, dialects, versions })
+		byName.set(schema.name, { name: schema.name, title, category: schema.category, description: text, dialects, versions, website: linkOf(schema.website), repository: linkOf(schema.repository), icon: schema.icon })
 	}
 	return [...byName.values()].sort((a, b) => a.title.localeCompare(b.title))
 }

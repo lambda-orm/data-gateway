@@ -42,6 +42,59 @@ const PREVIEWED: CommandName[] = ['push', 'drop', 'import', 'pull', 'introspect'
 /** the result of the tests of a function on a dialect (λORM's orm.executeTests): what the command test answers */
 interface FunctionTestReport { function: string, dialect: string, passed: boolean, error?: string }
 
+/** a query of the projects planned on the stage */
+interface QueryCheck { query: string, project: string, passed: boolean, error?: string }
+
+/** what test answers: the functions, and the queries when the gateway checks them (an older one, only the functions) */
+type TestResult = FunctionTestReport[] | { functions: FunctionTestReport[], queries: QueryCheck[] }
+
+const TestReport: React.FC<{ m: ReturnType<typeof adminMessagesOf>, result: TestResult }> = ({ m, result }) => {
+	const functions = Array.isArray(result) ? result : result.functions
+	const queries = Array.isArray(result) ? undefined : result.queries
+	const outcome = (report: { passed: boolean, error?: string }) =>
+		<td className={report.passed ? undefined : 'lw-error-text'}>{report.passed ? m.testPassed : `${m.testFailed}: ${report.error ?? ''}`}</td>
+	return (
+		<>
+			{functions.length === 0
+				? <p>{m.testsNone}</p>
+				: (
+					<table className="lw-table" aria-label="tests">
+						<thead><tr><th>{m.testFunction}</th><th>{m.testDialect}</th><th>{m.testResult}</th></tr></thead>
+						<tbody>
+							{functions.map(report => (
+								<tr key={`${report.function}-${report.dialect}`}>
+									<td><code>{report.function}</code></td>
+									<td>{report.dialect}</td>
+									{outcome(report)}
+								</tr>
+							))}
+						</tbody>
+					</table>
+				)}
+			{queries && (queries.length === 0
+				? <p>{m.queriesNone}</p>
+				: (
+					<>
+						<p role="status">{format(m.queriesValid, { n: queries.filter(q => q.passed).length, total: queries.length })}</p>
+						<table className="lw-table" aria-label="queries">
+							<thead><tr><th>{m.testQuery}</th><th>{m.testProject}</th><th>{m.testResult}</th></tr></thead>
+							<tbody>
+								{/* what fails, first */}
+								{[...queries.filter(q => !q.passed), ...queries.filter(q => q.passed)].map(q => (
+									<tr key={`${q.project}-${q.query}`}>
+										<td><code>{q.query}</code></td>
+										<td>{q.project}</td>
+										{outcome(q)}
+									</tr>
+								))}
+							</tbody>
+						</table>
+					</>
+				))}
+		</>
+	)
+}
+
 /** The sentences of a preview as lines: push gives them by source, migrate by source and migration, drop as a list */
 const sentencesOf = (preview: CommandPreview): { source?: string, version?: string, sentences: string[] }[] => {
 	const list = (preview.sentences ?? []) as (PreviewSentence | { source: string, version?: string, sentences: PreviewSentence[] })[]
@@ -176,7 +229,7 @@ export const CommandsPanel: React.FC<CommandsPanelProps> = ({ admin, schema, can
 			item('migrations', 'migrations', <Icons.migrations size={18} />, () => start('migrations'))
 			]
 		: [
-			item('test', 'test', <Icons.test size={18} />, () => start('test')),
+			item('test', 'test', <Icons.test size={18} />, () => start('test', { queries: true })),
 			...(canBuild ? [{ ...item('build', 'build', <Icons.code size={18} />, () => setForm('build'), true), allowed: true, disabled: busy }] : []),
 			{ ...item('version', 'version', <Icons.info size={18} />, () => start('version')), disabled: !summary || busy }
 			]
@@ -233,24 +286,7 @@ export const CommandsPanel: React.FC<CommandsPanelProps> = ({ admin, schema, can
 								</table>
 								)
 					)}
-					{open.status === 'done' && open.command === 'test' && Array.isArray(open.result) && (
-						open.result.length === 0
-							? <p>{m.testsNone}</p>
-							: (
-								<table className="lw-table" aria-label="tests">
-									<thead><tr><th>{m.testFunction}</th><th>{m.testDialect}</th><th>{m.testResult}</th></tr></thead>
-									<tbody>
-										{(open.result as FunctionTestReport[]).map(report => (
-											<tr key={`${report.function}-${report.dialect}`}>
-												<td><code>{report.function}</code></td>
-												<td>{report.dialect}</td>
-												<td className={report.passed ? undefined : 'lw-error-text'}>{report.passed ? m.testPassed : `${m.testFailed}: ${report.error ?? ''}`}</td>
-											</tr>
-										))}
-									</tbody>
-								</table>
-								)
-					)}
+					{open.status === 'done' && open.command === 'test' && !!open.result && <TestReport m={m} result={open.result as TestResult} />}
 					{open.status === 'done' && open.result !== undefined && open.command !== 'migrations' && open.command !== 'test' && <pre className="lw-sentences">{toYaml(open.result).slice(0, 20000)}</pre>}
 				</div>
 			)}

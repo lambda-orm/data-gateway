@@ -7,3 +7,7 @@ A wizard in the sources of a schema takes entities from a database, step by step
 In the form of a connection each field can come from a variable of its own (`${ }`), its value kept in the `.env`.
 
 A new source is made step by step: of a known product (its version, entities and properties, the queries of its project that can be planned, its connection now or later) or of any other database, with an optional prefix for its entities. `AdminApiPort` has `knownSchemas`, `knownSchema` and `knownProject`, all optional. A source without a connection is shown disconnected.
+
+The action test of a schema also shows whether each query of its projects can be planned.
+
+The catalog of the known products shows the logo, the site and the source code of each one (from λORM 0.1.22), in new cards and in the list.

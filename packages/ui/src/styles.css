@@ -918,12 +918,35 @@ textarea.lw-enum-description { min-height: 56px; width: 100%; box-sizing: border
 .lw-origins > button > svg { flex: none; margin-top: 2px; }
 .lw-origins > button strong { display: block; margin-bottom: 2px; }
 .lw-origins .lw-type { color: var(--lw-muted); }
-.lw-known-search { width: min(26rem, 100%); }
-.lw-known-cards { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: var(--lw-space-3); }
-.lw-workbench .lw-known-cards button { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; width: 100%; height: 100%; padding: 12px; text-align: left; white-space: normal; background: var(--lw-bg); }
-.lw-known-cards button.lw-active { color: inherit; }
-.lw-known-category { font-size: var(--lw-text-xs); padding: 0 6px; border-radius: 8px; background: var(--lw-panel); color: var(--lw-muted); }
-.lw-known-text { flex: 1; }
+.lw-known-bar { display: flex; align-items: center; gap: var(--lw-space-3); width: 100%; }
+.lw-workbench .lw-known-bar .lw-known-search { flex: 1 1 12rem; width: auto; min-width: 0; max-width: none; }
+.lw-known-bar > :not(.lw-known-search) { flex: none; white-space: nowrap; }
+.lw-known-cards { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); gap: var(--lw-space-3); }
+.lw-known-cards > li { position: relative; display: flex; flex-direction: column; gap: var(--lw-space-2); padding: 14px; border: 1px solid var(--lw-border); border-radius: var(--lw-radius-lg); background: var(--lw-bg); transition: border-color .12s, box-shadow .12s; }
+.lw-known-cards > li:hover { border-color: var(--lw-accent); box-shadow: var(--lw-shadow-pop); }
+.lw-known-cards > li.lw-active { border-color: var(--lw-accent); background: var(--lw-selected); }
+.lw-known-cards > li:focus-within:has(button:focus-visible) { box-shadow: var(--lw-ring); }
+.lw-known-head { display: flex; align-items: center; gap: var(--lw-space-3); min-width: 0; }
+.lw-known-head > div { min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; }
+.lw-workbench .lw-known-head button { height: auto; min-height: 0; max-width: 100%; padding: 0; border: 0; background: none; box-shadow: none; color: inherit; font-weight: 600; font-size: 14px; line-height: 1.3; text-align: left; white-space: normal; }
+/* the button of a card takes all of it */
+.lw-known-head button::after { content: ''; position: absolute; inset: 0; border-radius: inherit; }
+.lw-known-category { font-size: var(--lw-text-xs); color: var(--lw-muted); }
+.lw-known-category::first-letter { text-transform: uppercase; }
+.lw-known-category { display: inline-block; }
+.lw-known-text { flex: 1; margin: 0; line-height: 1.45; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+.lw-known-tags { display: flex; flex-wrap: wrap; gap: 4px; }
+.lw-known-tags > span { font-size: var(--lw-text-xs); padding: 1px 7px; border: 1px solid var(--lw-border); border-radius: var(--lw-pill); background: var(--lw-panel); color: var(--lw-muted); }
+.lw-known-foot { display: flex; align-items: center; justify-content: space-between; gap: var(--lw-space-2); min-height: 26px; padding-top: var(--lw-space-2); border-top: 1px solid var(--lw-border); font-size: var(--lw-text-sm); color: var(--lw-muted); }
+.lw-known-links { position: relative; z-index: 1; display: inline-flex; gap: 4px; }
+.lw-known-links a { display: inline-flex; align-items: center; gap: 4px; padding: 4px; border-radius: var(--lw-radius-sm); color: var(--lw-muted); text-decoration: none; }
+.lw-known-links a:hover { color: var(--lw-accent); background: var(--lw-hover); }
+.lw-known-name { display: inline-flex; align-items: center; gap: var(--lw-space-2); }
+.lw-known-chosen { margin-bottom: var(--lw-space-4); }
+.lw-known-chosen .lw-known-links { margin-left: -4px; gap: var(--lw-space-2); }
+.lw-product-icon { flex: none; display: inline-flex; align-items: center; justify-content: center; border: 1px solid var(--lw-border); border-radius: 22%; background: #fff; overflow: hidden; }
+.lw-product-icon img { width: 74%; height: 74%; object-fit: contain; }
+.lw-product-generic { border-color: transparent; background: color-mix(in srgb, currentColor 13%, var(--lw-bg)); }
 .lw-known-row { cursor: pointer; }
 .lw-known-queries ul { list-style: none; margin: 0; padding: 0; }
 .lw-known-queries li { padding: 3px 0; }

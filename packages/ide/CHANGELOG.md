@@ -9,6 +9,10 @@
   search), its version and database, its entities and properties, the queries of its project that can be planned on
   them, and its connection, which may be left for later (the source is shown disconnected); or of any other database. A
   prefix for all its entities, empty by default.
+- **The known products have their logo**, their site and their source code (λORM ≥ 0.1.22), in cards made again and in the
+  list; one without a logo has the icon of its category.
+- **test checks the queries too**: besides the tests of the functions, every query of the projects is planned on the stage,
+  and the ones that can't be are shown first, with why.
 - **A field of a connection from a variable**: the button `${ }` of each field of the form of a source (host, port,
   user, password…) takes it from a variable, says whether the `.env` has it and keeps its value there.
 - **The actions in a tab of their own**, in a schema, a stage and a source: each one its button with a short
