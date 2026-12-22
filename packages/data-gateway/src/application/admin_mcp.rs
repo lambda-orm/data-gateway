@@ -244,7 +244,8 @@ fn tools() -> Vec<AdminTool> {
                 "entities": { "type": "array", "items": { "type": "string" } },
                 "allowDestructive": { "type": "boolean", "description": "push, migrate: also what loses data (the action destructive)" },
                 "save": { "type": "boolean", "description": "export: also keep it in the workspace" },
-                "functions": { "description": "test: the functions to test" }
+                "functions": { "description": "test: the functions to test" },
+                "queries": { "type": "boolean", "description": "test: also plan every query of the projects; the result is then { functions, queries }" }
             }),
             required: &["command"],
             annotations: destructive(),

@@ -553,7 +553,8 @@ pub fn tools() -> Vec<WorkTool> {
                 "entities": names("Only these entities"),
                 "allowDestructive": { "type": "boolean", "description": "push, migrate: also what loses data" },
                 "save": { "type": "boolean", "description": "export: also keep it in the workspace" },
-                "functions": { "description": "test: the functions to test" }
+                "functions": { "description": "test: the functions to test" },
+                "queries": { "type": "boolean", "description": "test: also plan every query of the projects; the result is then { functions, queries }" }
             }),
             required: &["command"],
             permissions: &["ddl", "destructive", "write"],

@@ -18,6 +18,7 @@ use serde::Serialize;
 use serde_json::{Value, json};
 
 use super::admin::version_of;
+use super::operations::check_queries;
 use super::operations::{Ctx, Resolved};
 use super::schemas::{Directory, GatewayEvent, SCHEMA_FILE, ServedSchema, load_orm, now_iso};
 use super::yaml_merge;
@@ -693,7 +694,7 @@ impl CommandService {
         } else {
             scope = scope_of(command, body)?;
             if command == "test" {
-                data = body.get("functions").filter(|f| !f.is_null()).cloned();
+                data = Some(json!({ "functions": body.get("functions"), "queries": body.get("queries") }));
             }
         }
         let r = Self::resolved(&schema, &ctx, stage.as_deref(), command)?;
@@ -787,12 +788,13 @@ impl CommandService {
     }
 
     async fn work(
-        orm: &Orm,
+        shared: &Arc<Orm>,
         command: &str,
         options: &QueryOptions,
         data: Option<Value>,
         version: Option<String>,
     ) -> GatewayResult<Value> {
+        let orm: &Orm = shared;
         match command {
             "fetch" => json_of(&orm.stage_fetch(options).await?),
             "export" => json_of(&Box::pin(orm.stage_export(options)).await?),
@@ -810,7 +812,11 @@ impl CommandService {
             )),
             "seed" => json_of(&Box::pin(orm.stage_seed(options)).await?),
             "test" => {
+                let data = data.unwrap_or_default();
                 let functions = data
+                    .get("functions")
+                    .filter(|f| !f.is_null())
+                    .cloned()
                     .map(serde_json::from_value::<Vec<String>>)
                     .transpose()
                     .map_err(|_| validation("functions is a list of names of functions, namespaces or projects"))?;
@@ -818,7 +824,16 @@ impl CommandService {
                     functions,
                     stage: options.stage.clone(),
                 };
-                json_of(&Box::pin(orm.execute_tests(&tests)).await?)
+                // first the functions: one is blocked, and so are its queries, until its tests pass
+                let functions = json_of(&Box::pin(orm.execute_tests(&tests)).await?)?;
+                if data["queries"] != true {
+                    return Ok(functions);
+                }
+                let (orm, stage) = (Arc::clone(shared), options.stage.clone());
+                let queries = tokio::task::spawn_blocking(move || check_queries(&orm, stage.as_deref()))
+                    .await
+                    .map_err(|e| GatewayError::internal(format!("the queries could not be checked: {e}")))??;
+                Ok(json!({ "functions": functions, "queries": queries }))
             }
             other => Err(GatewayError::not_found(format!("no command \"{other}\""))),
         }

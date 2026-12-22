@@ -99,53 +99,109 @@ impl Resolved {
                 Err(lambdaorm::Error::Base(lambdaorm_base::Error::Authorization(refused)).into())
             }
             // a field of a relation of another source (p.country.name) can't be a JOIN: what λORM runs in its place
-            Err(error) => match self.across_sources(query) {
+            Err(error) => match across_sources(&self.orm, query, &self.options) {
                 Ok(Some(split)) => Ok(self.orm.build(&split.query, &self.options)?),
                 _ => Err(error.into()),
             },
         }
     }
 
-    /// A query with fields of relations of another source as λORM runs it: its filters by them as an `in` of the keys
-    /// of a query before, its map, sort and having in memory over an include. None: the query has none
-    fn across_sources(&self, query: &str) -> lambdaorm::Result<Option<AcrossSources>> {
-        let cross = CrossSource {
-            state: self.orm.state(),
-            exp: self.orm.expressions(),
-        };
-        let mut split = AcrossSources {
-            query: query.to_owned(),
-            before: Vec::new(),
-            in_memory: None,
-        };
-        if let Some(plan) = cross.filter_plan(query, &self.options)? {
-            // the keys are not known yet: one of each, only to have the shape of the query
-            let keys = plan.steps.iter().map(|_| vec![h3lp::Value::Null]).collect();
-            split.query = plan.solve(keys, &h3lp::Value::Null)?.0;
-            split.before = plan.steps.into_iter().map(|step| step.pre_query).collect();
-        }
-        if let Some(plan) = cross.plan(&split.query, &self.options)? {
-            split.query = plan.fetch;
-            split.in_memory = Some(plan.in_memory);
-        }
-        let found = !split.before.is_empty() || split.in_memory.is_some();
-        Ok(found.then_some(split))
-    }
-
-    /// The plan of a query; across sources, the sentence of each one and what runs in memory after them
     fn plan(&self, query: &str) -> lambdaorm::Result<QueryPlan> {
-        let Some(split) = self.across_sources(query)? else {
-            return self.orm.plan(query, &self.options);
-        };
-        let mut plan = self.orm.plan(&split.query, &self.options)?;
-        for before in &split.before {
-            plan.children
-                .get_or_insert_default()
-                .push(self.orm.plan(before, &self.options)?);
-        }
-        plan.in_memory = split.in_memory;
-        Ok(plan)
+        plan_of(&self.orm, query, &self.options)
     }
+}
+
+/// A query with fields of relations of another source as λORM runs it: its filters by them as an `in` of the keys
+/// of a query before, its map, sort and having in memory over an include. None: the query has none
+fn across_sources(orm: &Orm, query: &str, options: &QueryOptions) -> lambdaorm::Result<Option<AcrossSources>> {
+    let cross = CrossSource {
+        state: orm.state(),
+        exp: orm.expressions(),
+    };
+    let mut split = AcrossSources {
+        query: query.to_owned(),
+        before: Vec::new(),
+        in_memory: None,
+    };
+    if let Some(plan) = cross.filter_plan(query, options)? {
+        // the keys are not known yet: one of each, only to have the shape of the query
+        let keys = plan.steps.iter().map(|_| vec![h3lp::Value::Null]).collect();
+        split.query = plan.solve(keys, &h3lp::Value::Null)?.0;
+        split.before = plan.steps.into_iter().map(|step| step.pre_query).collect();
+    }
+    if let Some(plan) = cross.plan(&split.query, options)? {
+        split.query = plan.fetch;
+        split.in_memory = Some(plan.in_memory);
+    }
+    let found = !split.before.is_empty() || split.in_memory.is_some();
+    Ok(found.then_some(split))
+}
+
+/// The plan of a query; across sources, the sentence of each one and what runs in memory after them
+fn plan_of(orm: &Orm, query: &str, options: &QueryOptions) -> lambdaorm::Result<QueryPlan> {
+    let Some(split) = across_sources(orm, query, options)? else {
+        return orm.plan(query, options);
+    };
+    let mut plan = orm.plan(&split.query, options)?;
+    for before in &split.before {
+        plan.children.get_or_insert_default().push(orm.plan(before, options)?);
+    }
+    plan.in_memory = split.in_memory;
+    Ok(plan)
+}
+
+/// λORM leaves out a source without a connection, and nothing can be planned on it. The same schema with a connection
+/// that is never opened in those sources, only to plan; None: every source has its own.
+fn with_every_source(orm: &Orm) -> lambdaorm::Result<Option<Orm>> {
+    let state = orm.state();
+    let mut schema = (*state.schema).clone();
+    let Some(infrastructure) = schema.infrastructure.as_mut() else {
+        return Ok(None);
+    };
+    let mut disconnected = false;
+    for source in infrastructure.sources.iter_mut().flatten() {
+        if h3lp::validator::is_empty(&source.connection) {
+            source.connection = serde_json::from_value(json!({ "host": "127.0.0.1" }))
+                .map_err(|e| lambdaorm::Error::Other(e.to_string()))?;
+            disconnected = true;
+        }
+    }
+    if !disconnected {
+        return Ok(None);
+    }
+    infrastructure.observability = None;
+    // where the results of the tests of the functions are: without them they would be blocked
+    let base = state.schema_path.as_deref().and_then(std::path::Path::parent);
+    if let Some(base) = base {
+        let paths = infrastructure.paths.get_or_insert_default();
+        let kept = paths.state.as_deref().filter(|s| !s.is_empty()).unwrap_or("orm_state");
+        paths.state = Some(base.join(kept).to_string_lossy().into_owned());
+    }
+    let mut planner = Orm::new();
+    planner.init_schema(schema)?;
+    Ok(Some(planner))
+}
+
+/// Every query of the projects planned on a stage, without its database: `{ query, project, passed, error? }`. The
+/// schema is what is checked, not a role: what a role may not read is no error of the query.
+pub fn check_queries(orm: &Orm, stage: Option<&str>) -> lambdaorm::Result<Vec<Value>> {
+    let stand_in = with_every_source(orm)?;
+    let orm = stand_in.as_ref().unwrap_or(orm);
+    let options = QueryOptions {
+        stage: stage.map(str::to_owned),
+        ..QueryOptions::default()
+    };
+    Ok(lambdaorm_base::app_queries(&orm.state().schema)
+        .into_iter()
+        .map(|info| {
+            let error = plan_of(orm, info.element.body.as_deref().unwrap_or_default(), &options).err();
+            let mut report = json!({ "query": info.full_name, "project": info.project, "passed": error.is_none() });
+            if let Some(error) = error {
+                report["error"] = Value::from(error.to_string());
+            }
+            report
+        })
+        .collect())
 }
 
 /// A query across sources, split as λORM runs it
@@ -1601,6 +1657,47 @@ mod tests {
         // a name that doesn't exist is still the error of the query
         let error = r.build(&ctx, "Orders.map(p => ({ who: p.customer.nme }))").unwrap_err();
         assert!(error.message.contains("did you mean name?"), "{}", error.message);
+    }
+
+    #[test]
+    fn every_query_of_the_projects_is_checked() {
+        let mut orm = Orm::new();
+        let query = |name: &str, body: &str| json!({ "name": name, "type": "query", "signature": format!("shop.{name}()"), "body": body });
+        let mut schema = serde_json::to_value(&*resolved().orm.state().schema).unwrap();
+        // one of them disconnected: a plan needs no connection
+        schema["infrastructure"]["sources"][0]
+            .as_object_mut()
+            .unwrap()
+            .remove("connection");
+        schema["application"] = json!({ "projects": [{ "name": "Shop", "content": [
+            query("across", "Orders.filter(p => p.customer.name == name).map(p => ({ who: p.customer.name }))"),
+            query("create", "Orders.insert()"),
+            { "name": "More", "type": "folder", "content": [
+                query("noProperty", "Orders.map(p => ({ s: p.state }))"),
+                query("noEntity", "Invoices.map(p => p.id)")
+            ] }
+        ] }] });
+        orm.init_schema(serde_json::from_value(schema).unwrap()).unwrap();
+        let checked = check_queries(&orm, Some("default")).unwrap();
+        let passed: Vec<_> = checked
+            .iter()
+            .map(|q| (q["query"].as_str().unwrap(), q["passed"] == true))
+            .collect();
+        assert_eq!(
+            passed,
+            [
+                ("shop.across", true),
+                ("shop.create", true),
+                ("shop.noProperty", false),
+                ("shop.noEntity", false)
+            ],
+            "{checked:?}"
+        );
+        assert!(
+            checked[3]["error"].as_str().unwrap().contains("Invoices"),
+            "{checked:?}"
+        );
+        assert_eq!(checked[2]["project"], "Shop");
     }
 
     #[test]
