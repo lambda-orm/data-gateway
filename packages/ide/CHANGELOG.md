@@ -15,6 +15,7 @@
 - **A source has Information and Connection**: its description (new, edited there; the gateway keeps it when pull,
   introspect or incorporate write the file), its dialect, its mapping and the stages it is in; and how it connects. Help,
   Rename, Remove and Edit are next to the tabs, in a source, a stage and a schema.
+- The stage of a source is asked only when it is in several.
 - **The preview of push and drop** with the gateway in Rust: their SQL, by entity (it showed `[object Object]`).
 - **Pull**: the columns of a new table are shown to choose (with the gateway in Rust the step had none).
 

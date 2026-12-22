@@ -257,6 +257,9 @@ borrador: Save guarda las dos. Help, Rename, Remove y Edit están a la altura de
 esquema. `description` es una clave del archivo que λORM no conoce: la gateway la conserva cuando pull, introspect o
 incorporate reescriben el `lambdaORM.yaml` (`keep_descriptions` en `commands.rs`).
 
+El stage se pide (en Acciones y en Diagrama) solo si el source está en **más de uno**: la regla de cada stage puede
+llevarle otras entidades, y el estado y las migraciones se guardan por stage. En uno solo, se usa ese.
+
 ### La tab Acciones y la barra del diagrama
 
 Desde 2026-12-22 las acciones tienen su propia tab, **Acciones** (§7.1). La barra del diagrama queda con lo que se ve en

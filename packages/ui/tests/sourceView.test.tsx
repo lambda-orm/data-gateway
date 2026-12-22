@@ -151,6 +151,21 @@ describe('SourceView', () => {
 		expect((await within(list).findByLabelText('Compare')).textContent).toMatch(/⊖ 1 · ⊕ 1 · △ 1/)
 	})
 
+	test('its stage is asked only when it is in several', async () => {
+		const { admin, asked } = adminOf()
+		const { unmount } = render(<Harness admin={admin} initial={{ tab: 'actions' }} />)
+		await waitFor(() => expect((screen.getByRole('button', { name: 'push…' }) as HTMLButtonElement).disabled).toBe(false))
+		expect(screen.queryByLabelText('stage')).toBeNull()
+		unmount()
+		const commands = await admin.commands('shop')
+		;(admin as any).commands = async () => ({ ...commands, stages: ['default', 'test'] })
+		;(admin as any).stageRouting = async (_schema: string, stage: string) => ({ ...ROUTING, stage })
+		render(<Harness admin={admin} initial={{ tab: 'actions' }} />)
+		fireEvent.change(await screen.findByLabelText('stage'), { target: { value: 'test' } })
+		fireEvent.click(screen.getByRole('button', { name: 'push…' }))
+		await waitFor(() => expect(asked.at(-1)).toMatchObject({ command: 'push', body: { stage: 'test', source: 'main' } }))
+	})
+
 	test('push: its sentences by entity; leaving one out previews again only the others, and runs that preview', async () => {
 		const { admin, asked } = adminOf()
 		render(<Harness admin={admin} initial={{ tab: 'actions' }} />)

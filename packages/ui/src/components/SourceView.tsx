@@ -236,7 +236,8 @@ export const SourceView: React.FC<SourceViewProps> = ({ admin, api, schema, sour
 		</span>
 	)
 
-	const stageChoice = where.length > 0 && (
+	// asked only when it changes something: in several stages, each one may route other entities to it and has its own history
+	const stageChoice = where.length > 1 && (
 		<label className="lw-type">{m.stage}{' '}
 			<select aria-label="stage" value={stage} onChange={e => { setAction(undefined); setView({ stage: e.target.value }) }}>
 				{where.map(w => <option key={w.stage} value={w.stage}>{w.stage}</option>)}
