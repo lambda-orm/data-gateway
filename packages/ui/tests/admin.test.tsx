@@ -183,6 +183,16 @@ const show = (admin: FakeAdmin) => render(<Workspace api={new FakeApi()} admin={
 const tool = (name: string) => within(screen.getByRole('toolbar', { name: 'Actions of the tab' })).getByRole('button', { name }) as HTMLButtonElement
 const press = async (name: string) => { await waitFor(() => expect(tool(name).disabled).toBe(false)); fireEvent.click(tool(name)) }
 
+/** the + of the tabs: a query or a script, with its name */
+const newTab = async (what: 'New query' | 'New script', name: string) => {
+	fireEvent.click(screen.getByRole('button', { name: 'new tab' }))
+	fireEvent.click(screen.getByRole('menuitem', { name: what }))
+	const dialog = await screen.findByRole('dialog', { name: `${what} · /northwind/v1` })
+	fireEvent.change(within(dialog).getByRole('textbox', { name: 'name' }), { target: { value: name } })
+	fireEvent.click(within(dialog).getByRole('button', { name: 'Create' }))
+	await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+}
+
 describe('the schema as YAML, editable', () => {
 	test('opened from the explorer, saved with the version it read; while typed, the issues show', async () => {
 		const admin = new FakeAdmin()
@@ -263,7 +273,8 @@ describe('the schema as YAML, editable', () => {
 		type('projects/crm.yaml', 'name: Crm\ncontent: [] # first\n')
 		// typed again: the bar is the same, what is saved is the last text
 		type('projects/crm.yaml', 'name: Crm\ncontent: [] # last\n')
-		fireEvent.click(screen.getByRole('button', { name: 'new tab' }))
+		// the tab the workspace starts with: a query without a name yet
+		fireEvent.click(tabOf('Query 1'))
 		await waitFor(() => expect((within(screen.getAllByRole('tabpanel').find(p => !p.hidden)!).getByRole('combobox', { name: 'schema' }) as HTMLSelectElement).value).toBe('northwind/v1'))
 		type('query', 'Products')
 		await waitFor(() => expect(tool('Save all').title).toBe('Save all (3)'))
@@ -1523,7 +1534,7 @@ describe('what the schema is, and the tabs', () => {
 		await waitFor(() => expect(row('northwind/v1')).toBeTruthy())
 		fireEvent.doubleClick(row('northwind/v1'))
 		await screen.findByRole('tab', { name: 'Actions' })
-		fireEvent.click(screen.getByRole('button', { name: 'new tab' }))
+		await newTab('New query', 'one')
 		const tabs = () => openTabs().map(t => t.textContent)
 		expect(tabs()).toHaveLength(3)
 		// the menu of the second tab: close the others
@@ -1531,7 +1542,7 @@ describe('what the schema is, and the tabs', () => {
 		fireEvent.click(screen.getByRole('menuitem', { name: 'Close others' }))
 		expect(tabs()).toHaveLength(1)
 		expect(openTabs()[0].getAttribute('aria-selected')).toBe('true')
-		fireEvent.click(screen.getByRole('button', { name: 'new tab' }))
+		await newTab('New script', 'two')
 		// no button for them: the right click of a tab
 		expect(screen.queryByRole('button', { name: 'tab actions' })).toBeNull()
 		fireEvent.contextMenu(openTabs()[0].parentElement!)

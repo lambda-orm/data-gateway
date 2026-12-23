@@ -11,6 +11,7 @@ import { Locale, messagesOf } from '../domain/i18n'
 import { toYaml } from '../domain/results'
 import { DiagramDetail, SavedDiagram, SavedItem, SavedQuery, SavedQueryContent, folderPaths, toExport } from '../domain/savedItems'
 import { FieldOrder, HiddenFields, hiddenFieldsIn } from '../domain/diagramFields'
+import { ALL_OPERATIONS } from '../domain/operations'
 import { formatQuery } from '../domain/queryFormat'
 import { FIXED_ACTIONS, shapeOfActions, TabActions, TEXT_ACTIONS } from '../domain/tabActions'
 import { HeadersProvider, RestQueryApi } from '../infrastructure/restQueryApi'
@@ -275,6 +276,7 @@ interface Openers {
 	domain: (conn: string, schema: string) => void
 	entity: (conn: string, schema: string, entity: string) => void
 	newQuery: (conn: string, schema: string, parentId?: string) => void
+	newScript: (conn: string, schema: string, parentId?: string) => void
 	newDiagram: (conn: string, schema: string, parentId?: string) => void
 	newPanel: (conn: string, schema: string, parentId?: string) => void
 	schemaFile: (conn: string, schema: string) => void
@@ -302,6 +304,8 @@ const ConnectionSection: React.FC<{
 	spec: WorkspaceConnection
 	heading: boolean
 	refreshMs: number
+	/** scripts can be run: they can be created */
+	scripts: boolean
 	theme: 'light' | 'dark'
 	locale?: WorkspaceProps['locale']
 	activeId?: string
@@ -310,7 +314,7 @@ const ConnectionSection: React.FC<{
 	open: Openers
 	onRuntime: (id: string, runtime: Runtime | undefined) => void
 	onNotice: (notice: string) => void
-}> = ({ spec, heading, refreshMs: workspaceRefreshMs, theme, locale, activeId, expanded, onExpandedChange, open, onRuntime, onNotice }) => {
+}> = ({ spec, heading, refreshMs: workspaceRefreshMs, scripts, theme, locale, activeId, expanded, onExpandedChange, open, onRuntime, onNotice }) => {
 	const refreshMs = spec.refreshMs ?? workspaceRefreshMs
 	const x = explorerMessagesOf(locale)
 	const a = adminMessagesOf(locale)
@@ -521,6 +525,7 @@ const ConnectionSection: React.FC<{
 						expanded={expanded} onExpandedChange={onExpandedChange}
 						loadDomain={domainOf} onOpen={item => open.saved(id, item)} onOpenDomain={schema => open.domain(id, schema)} onOpenEntity={(schema, entity) => open.entity(id, schema, entity)}
 						onNewQuery={(schema, parentId) => open.newQuery(id, schema, parentId)}
+						onNewScript={scripts ? (schema, parentId) => open.newScript(id, schema, parentId) : undefined}
 						onNewDiagram={(schema, parentId) => open.newDiagram(id, schema, parentId)}
 						onNewPanel={(schema, parentId) => open.newPanel(id, schema, parentId)}
 						schemaNodes={spec.schemaAdministration}
@@ -586,6 +591,9 @@ export const Workspace: React.FC<WorkspaceProps> = ({ store, workspaceKey, maxTa
 	const [collapsed, setCollapsed] = useState(false)
 	const [rootFolded, setRootFolded] = useState(false)
 	const [saving, setSaving] = useState<{ tab: Tab, as: boolean }>()
+	// a query or a script: its name first (its description, its folder), as the other items
+	const [creatingQuery, setCreatingQuery] = useState<{ conn: string, schema: string, parentId?: string, mode: 'query' | 'script' }>()
+	const scripts = (workbench.operations ?? ALL_OPERATIONS).includes('executeScript')
 	const [creatingDiagram, setCreatingDiagram] = useState<{ conn: string, schema: string, parentId?: string }>()
 	const [choosingEntities, setChoosingEntities] = useState<Tab>()
 	const [notice, setNotice] = useState<string>()
@@ -864,7 +872,8 @@ export const Workspace: React.FC<WorkspaceProps> = ({ store, workspaceKey, maxTa
 		saved: openSaved,
 		domain: openDomain,
 		entity: openEntity,
-		newQuery: (conn, schema, parentId) => newQuery(conn, schema, parentId),
+		newQuery: (conn, schema, parentId) => setCreatingQuery({ conn, schema, parentId, mode: 'query' }),
+		newScript: (conn, schema, parentId) => setCreatingQuery({ conn, schema, parentId, mode: 'script' }),
 		newDiagram: (conn, schema, parentId) => setCreatingDiagram({ conn, schema, parentId }),
 		// a panel is made at once with a name of its own (renamed from the explorer) and opened
 		newPanel: (conn, schema, parentId) => {
@@ -1067,7 +1076,7 @@ export const Workspace: React.FC<WorkspaceProps> = ({ store, workspaceKey, maxTa
 		if (e.key === 'Enter') { e.preventDefault(); fitWidth() }
 	}
 
-	const iconOf = (tab: Tab) => tab.kind === 'wizard' || tab.kind === 'sourceWizard' ? <Icons.wizard /> : tab.kind === 'page' ? pages?.[tab.page ?? '']?.icon ?? null : tab.kind === 'element' ? (tab.focus?.section === 'mappings' ? <Icons.mappings /> : tab.focus?.section === 'sources' ? <Icons.sources /> : <Icons.edit />) : tab.kind === 'mapping' ? <Icons.mappings /> : tab.kind === 'stageDiagram' ? <Icons.stages /> : tab.kind === 'schema' ? <Icons.terminal /> : tab.kind === 'file' ? <Icons.query /> : tab.kind === 'appElement' ? <Icons.code /> : tab.kind === 'domain' || tab.kind === 'schemaFile' || tab.kind === 'projectFile' ? <Icons.yaml /> : tab.kind === 'entity' ? <Icons.entity /> : tab.kind === 'diagram' ? <Icons.diagram /> : tab.kind === 'panel' ? <Icons.dashboard /> : savedOf(tab) ? <Icons.query /> : null
+	const iconOf = (tab: Tab) => tab.kind === 'wizard' || tab.kind === 'sourceWizard' ? <Icons.wizard /> : tab.kind === 'page' ? pages?.[tab.page ?? '']?.icon ?? null : tab.kind === 'element' ? (tab.focus?.section === 'mappings' ? <Icons.mappings /> : tab.focus?.section === 'sources' ? <Icons.sources /> : <Icons.edit />) : tab.kind === 'mapping' ? <Icons.mappings /> : tab.kind === 'stageDiagram' ? <Icons.stages /> : tab.kind === 'schema' ? <Icons.terminal /> : tab.kind === 'file' ? <Icons.query /> : tab.kind === 'appElement' ? <Icons.code /> : tab.kind === 'domain' || tab.kind === 'schemaFile' || tab.kind === 'projectFile' ? <Icons.yaml /> : tab.kind === 'entity' ? <Icons.entity /> : tab.kind === 'diagram' ? <Icons.diagram /> : tab.kind === 'panel' ? <Icons.dashboard /> : tab.kind === 'query' && (contents.current.get(tab.id)?.mode ?? tab.initial?.mode) === 'script' ? <Icons.terminal /> : savedOf(tab) ? <Icons.query /> : null
 	const activeTab = tabs.find(t => t.id === active)
 	// what can be done with a tab, for the bar over the tabs: of what the workspace keeps (queries, diagrams), here; of the
 	// others, what each view says of itself (onActions)
@@ -1088,7 +1097,8 @@ export const Workspace: React.FC<WorkspaceProps> = ({ store, workspaceKey, maxTa
 				redo: { run: () => history.current?.redo() },
 				copy: { run: () => { navigator.clipboard?.writeText(text).catch(() => undefined) }, disabled: !text.trim() },
 				...(content?.mode === 'script' ? {} : { format: { run: () => history.current?.replace(formatQuery(text)), disabled: !text.trim() } }),
-				wizard: { run: () => openWizard(tab), disabled }
+				// it writes a query
+				...(content?.mode === 'script' ? {} : { wizard: { run: () => openWizard(tab), disabled } })
 			}
 		}
 		case 'diagram': return {
@@ -1172,11 +1182,25 @@ export const Workspace: React.FC<WorkspaceProps> = ({ store, workspaceKey, maxTa
 	}
 	const texts = { ...x, entities: x.entities }
 	const nameOf = (conn: string) => connections.find(c => c.id === conn)?.name ?? conn
-	// a new tab: in the connection of the active one (or the first), on its first schema ready
-	const newTab = () => {
+	// the + of the tabs: a query or a script, in the schema of the active tab (or the first one ready)
+	const [newMenu, setNewMenu] = useState<{ x: number, y: number }>()
+	useEffect(() => {
+		if (!newMenu) return
+		const hide = () => setNewMenu(undefined)
+		const key = (e: KeyboardEvent) => { if (e.key === 'Escape') hide() }
+		window.addEventListener('click', hide)
+		window.addEventListener('keydown', key)
+		return () => { window.removeEventListener('click', hide); window.removeEventListener('keydown', key) }
+	}, [newMenu])
+	const newOf = (mode: 'query' | 'script') => {
+		setNewMenu(undefined)
 		const conn = activeTab && activeTab.kind !== 'page' ? connOf(activeTab) : first
-		newQuery(conn, rt(conn)?.schemas[0]?.path ?? '')
+		const ready = rt(conn)?.schemas ?? []
+		const schema = ready.find(s => activeTab?.kind !== 'page' && s.path === activeTab?.schema)?.path ?? ready[0]?.path
+		if (schema !== undefined) setCreatingQuery({ conn, schema, mode })
 	}
+	const canNew = (rt(activeTab && activeTab.kind !== 'page' ? connOf(activeTab) : first)?.schemas.length ?? 0) > 0
+	const creatingQueryRt = creatingQuery ? rt(creatingQuery.conn) : undefined
 	const savingRt = saving ? rt(connOf(saving.tab)) : undefined
 	const creatingRt = creatingDiagram ? rt(creatingDiagram.conn) : undefined
 	const newSchemaRt = newSchema !== undefined ? rt(newSchema) : undefined
@@ -1216,7 +1240,7 @@ export const Workspace: React.FC<WorkspaceProps> = ({ store, workspaceKey, maxTa
 						{/* the sections stay mounted while folded: what each connection knows (its schemas) is kept */}
 						<div className={connectionsHeading ? 'lw-connections-list' : undefined} hidden={!!connectionsHeading && !connectionsHeading.lead && rootFolded}>
 							{connections.map(spec => (
-								<ConnectionSection key={spec.id} spec={spec} heading={heading} refreshMs={refreshMs} theme={theme} locale={workbench.locale}
+								<ConnectionSection key={spec.id} spec={spec} heading={heading} refreshMs={refreshMs} theme={theme} locale={workbench.locale} scripts={scripts}
 									activeId={activeTab && connOf(activeTab) === spec.id ? activeTab.savedId : undefined}
 									expanded={restoredExpanded?.[spec.id]} onExpandedChange={keys => { expandedNow.current = { ...expandedNow.current, [spec.id]: keys }; setExpandedTick(n => n + 1) }}
 									open={openers} onRuntime={onRuntime} onNotice={setNotice} />
@@ -1260,8 +1284,15 @@ export const Workspace: React.FC<WorkspaceProps> = ({ store, workspaceKey, maxTa
 								</div>
 							)
 						})}
-						<button className="lw-tab-add" aria-label="new tab" title={m.newTab} onClick={newTab}>+</button>
+						<button className="lw-tab-add" aria-label="new tab" title={scripts ? `${x.newQuery} / ${x.newScript}` : x.newQuery} disabled={!canNew} aria-haspopup="menu" aria-expanded={!!newMenu}
+							onClick={e => { e.stopPropagation(); const at = e.currentTarget.getBoundingClientRect(); setTabMenu(undefined); setNewMenu(newMenu ? undefined : { x: at.left, y: at.bottom }) }}>+</button>
 					</div>
+					{newMenu && (
+						<div className="lw-tab-menu" role="menu" style={{ position: 'fixed', left: newMenu.x, top: newMenu.y }} onClick={e => e.stopPropagation()}>
+							<button role="menuitem" onClick={() => newOf('query')}><Icons.queryPlus /> {x.newQuery}</button>
+							{scripts && <button role="menuitem" onClick={() => newOf('script')}><Icons.terminal /> {x.newScript}</button>}
+						</div>
+					)}
 					{tabMenu && (
 						<div className="lw-tab-menu" role="menu" style={{ position: 'fixed', left: tabMenu.x, top: tabMenu.y }} onClick={e => e.stopPropagation()}>
 							{tabMenu.id !== undefined && tabs.some(t => t.id === tabMenu.id) && (
@@ -1477,6 +1508,17 @@ export const Workspace: React.FC<WorkspaceProps> = ({ store, workspaceKey, maxTa
 						onConfirm={() => { r.controller.remove(item.id).then(() => close(removingItem.id), e => setNotice(problemText(e, x))) }} onClose={() => setRemovingItem(undefined)} />
 				)
 			})()}
+			{creatingQuery && creatingQueryRt && (
+				<ItemDialog title={`${creatingQuery.mode === 'script' ? x.newScript : x.newQuery} · /${creatingQuery.schema}`} submit={x.create} texts={x} theme={theme}
+					initial={{ parentId: creatingQuery.parentId }} folders={folderPaths(creatingQueryRt.state.items, creatingQuery.schema)}
+					onClose={() => setCreatingQuery(undefined)}
+					onSubmit={async v => {
+						try {
+							const query = await creatingQueryRt.controller.createQuery({ schema: creatingQuery.schema, ...v }, { mode: creatingQuery.mode, query: '', script: '', data: '{}', options: '{}' })
+							openSaved(creatingQuery.conn, query)
+						} catch (e) { return problemText(e, x) }
+					}} />
+			)}
 			{creatingDiagram && creatingRt && (
 				<DiagramDialog title={x.newDiagram} submit={x.create} texts={texts} theme={theme} domain={pickerDomain(creatingDiagram.conn, creatingDiagram.schema)}
 					initial={{ parentId: creatingDiagram.parentId }} folders={folderPaths(creatingRt.state.items, creatingDiagram.schema)}
@@ -1525,5 +1567,5 @@ export const Workspace: React.FC<WorkspaceProps> = ({ store, workspaceKey, maxTa
 const QueryPanel: React.FC<{ tab: Tab, workbench: QueryWorkbenchProps, history: React.MutableRefObject<EditorHistory | undefined>, onContent: (id: number, content: SavedQueryContent & { schema?: string }) => void }> =
 	({ tab, workbench, history, onContent }) => {
 		const report = useCallback((content: SavedQueryContent & { schema?: string }) => onContent(tab.id, content), [tab.id, onContent])
-		return <QueryWorkbench {...workbench} initialSchema={tab.schema} initial={tab.initial} onContentChange={report} hideTextTools editorHistory={history} showWho={false} />
+		return <QueryWorkbench {...workbench} initialSchema={tab.schema} initial={tab.initial} decided={tab.schema !== undefined} onContentChange={report} hideTextTools editorHistory={history} showWho={false} />
 	}

@@ -46,6 +46,8 @@ export interface ExplorerProps {
 	loadDomain?: (schema: string) => Promise<DomainInfo>
 	onOpenDomain: (schema: string) => void
 	onNewQuery: (schema: string, parentId?: string) => void
+	/** a script, apart: what an item is, is decided when it is created */
+	onNewScript?: (schema: string, parentId?: string) => void
 	/** Without it, no diagrams are offered */
 	onNewDiagram?: (schema: string, parentId?: string) => void
 	/** Without it, no panels are offered (docs/FILES_AND_PANELS.md §2) */
@@ -234,7 +236,7 @@ export const AdministrationTree: React.FC<{ title: string, nodes: Administration
 /** the nodes of the tree in lowercase, as λORM names them (sources, stages…) */
 const lower = (label: string): string => label.toLocaleLowerCase()
 
-export const Explorer: React.FC<ExplorerProps> = ({ refresh, written, onRefreshSchema, schemas, controller, api, locale, theme, activeId, onOpen, onOpenEntity, onOpenDomain, onNewQuery, onNewDiagram, onNewPanel, loadDomain: domainOf, admin, schemaNodes, expanded: expandedProp, onExpandedChange }) => {
+export const Explorer: React.FC<ExplorerProps> = ({ refresh, written, onRefreshSchema, schemas, controller, api, locale, theme, activeId, onOpen, onOpenEntity, onOpenDomain, onNewQuery, onNewScript, onNewDiagram, onNewPanel, loadDomain: domainOf, admin, schemaNodes, expanded: expandedProp, onExpandedChange }) => {
 	const m = explorerMessagesOf(locale)
 	const a = adminMessagesOf(locale)
 	const chevronLabels = useMemo(() => ({ expand: a.gridExpand, collapse: a.gridCollapse }), [locale])
@@ -644,6 +646,7 @@ export const Explorer: React.FC<ExplorerProps> = ({ refresh, written, onRefreshS
 		<MenuButton label={m.add} icon={<Icons.plus />} items={[
 			{ label: top ? a.newProject : m.newFolder, icon: <Icons.folderPlus />, onClick: () => setDialog({ kind: 'folder', schema, parentId, project: top }) },
 			{ label: m.newQuery, icon: <Icons.queryPlus />, onClick: () => onNewQuery(schema, parentId) },
+			...(onNewScript ? [{ label: m.newScript, icon: <Icons.terminal />, onClick: () => onNewScript(schema, parentId) }] : []),
 			...(onNewDiagram ? [{ label: m.newDiagram, icon: <Icons.diagramPlus />, onClick: () => onNewDiagram(schema, parentId) }] : []),
 			...(onNewPanel ? [{ label: m.newPanel, icon: <Icons.dashboard />, onClick: () => onNewPanel(schema, parentId) }] : [])
 		]} />
@@ -661,7 +664,7 @@ export const Explorer: React.FC<ExplorerProps> = ({ refresh, written, onRefreshS
 			)
 			const row = (
 				<Row key={item.id} level={level} label={item.name} title={item.description ? `${item.name}\n${item.description}` : item.name}
-					icon={isFolder ? <Icons.folder /> : item.kind === 'panel' ? <Icons.dashboard /> : item.kind === 'diagram' ? (item.stage ? <Icons.stages /> : <Icons.diagram />) : <Icons.query />}
+					icon={isFolder ? <Icons.folder /> : item.kind === 'panel' ? <Icons.dashboard /> : item.kind === 'diagram' ? (item.stage ? <Icons.stages /> : <Icons.diagram />) : item.kind === 'query' && item.mode === 'script' ? <Icons.terminal /> : <Icons.query />}
 					expanded={isFolder ? expanded.has(key) : undefined} active={item.id === activeId}
 					onToggle={isFolder ? () => toggle(key) : undefined} onOpen={isFolder ? undefined : () => onOpen(item)}
 					drag={item.parentId ? item.id : undefined}

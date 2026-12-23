@@ -12,6 +12,7 @@ export interface ExplorerMessages {
 	add: string
 	newFolder: string
 	newQuery: string
+	newScript: string
 	newDiagram: string
 	edit: string
 	remove: string
@@ -180,6 +181,7 @@ const ROWS: Row[] = [
 	['add', 'Add', 'Agregar', 'Adicionar', 'Ajouter', 'Aggiungi', 'Hinzufügen', 'Toevoegen', 'Afegeix', 'Engadir', 'Gehitu'],
 	['newFolder', 'New folder', 'Nueva carpeta', 'Nova pasta', 'Nouveau dossier', 'Nuova cartella', 'Neuer Ordner', 'Nieuwe map', 'Carpeta nova', 'Novo cartafol', 'Karpeta berria'],
 	['newQuery', 'New query', 'Nueva consulta', 'Nova consulta', 'Nouvelle requête', 'Nuova query', 'Neue Abfrage', 'Nieuwe query', 'Consulta nova', 'Nova consulta', 'Kontsulta berria'],
+	['newScript', 'New script', 'Nuevo script', 'Novo script', 'Nouveau script', 'Nuovo script', 'Neues Skript', 'Nieuw script', 'Script nou', 'Novo script', 'Script berria'],
 	['newDiagram', 'New diagram', 'Nuevo diagrama', 'Novo diagrama', 'Nouveau diagramme', 'Nuovo diagramma', 'Neues Diagramm', 'Nieuw diagram', 'Diagrama nou', 'Novo diagrama', 'Diagrama berria'],
 	['edit', 'Edit', 'Editar', 'Editar', 'Modifier', 'Modifica', 'Bearbeiten', 'Bewerken', 'Edita', 'Editar', 'Editatu'],
 	['remove', 'Delete', 'Eliminar', 'Excluir', 'Supprimer', 'Elimina', 'Löschen', 'Verwijderen', 'Elimina', 'Eliminar', 'Ezabatu'],

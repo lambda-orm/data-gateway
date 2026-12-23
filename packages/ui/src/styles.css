@@ -287,6 +287,7 @@ button.lw-badge-link:hover { color: var(--lw-fg); border-color: var(--lw-accent)
 .lw-tool svg, .lw-icon-button svg { flex-shrink: 0; }
 .lw-tab-menu { position: absolute; z-index: 20; display: flex; flex-direction: column; min-width: 180px; background: var(--lw-bg); border: 1px solid var(--lw-border); border-radius: var(--lw-radius); box-shadow: var(--lw-shadow-pop); padding: var(--lw-space-1); }
 .lw-tab-menu button { text-align: left; font: inherit; color: inherit; background: none; border: 0; border-radius: var(--lw-radius-sm); padding: 6px 10px; cursor: pointer; }
+.lw-tab-menu button svg { vertical-align: -2px; margin-right: 4px; }
 .lw-tab-menu button:hover, .lw-tab-menu button:focus-visible { background: var(--lw-hover); }
 .lw-command-group { display: inline-flex; gap: 6px; align-items: center; flex-wrap: wrap; }
 .lw-preview, .lw-job { border: 1px solid var(--lw-border); border-radius: 6px; padding: 8px; display: flex; flex-direction: column; gap: 6px; }

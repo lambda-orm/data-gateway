@@ -121,6 +121,14 @@ class DomainApi extends FakeApi { async domain () { return DOMAIN } }
 const findRow = (name: string) => screen.queryAllByRole('treeitem').find(r => r.querySelector('.lw-tree-label')?.textContent === name)
 /** unfolds or folds a row: by its chevron when its name opens a form, else by a click on it */
 const unfold = (el: Element) => fireEvent.click(el.querySelector('.lw-chevron-button') ?? el)
+/** the dialog of what is created: its name, its description */
+const named = async (name: string, description?: string) => {
+	const dialog = await screen.findByRole('dialog')
+	fireEvent.change(within(dialog).getByRole('textbox', { name: 'name' }), { target: { value: name } })
+	if (description) fireEvent.change(within(dialog).getByRole('textbox', { name: 'description' }), { target: { value: description } })
+	fireEvent.click(within(dialog).getByRole('button', { name: 'Crear' }))
+	await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+}
 /** the bar over the tabs: what is done with the active one */
 const bar = () => within(screen.getByRole('toolbar', { name: 'Acciones de la solapa' }))
 /** a row of the tree: application, domain and infrastructure are right under the schema */
@@ -179,7 +187,8 @@ describe('Workspace', () => {
 		openProjects()
 		add('workbench', 'Nueva consulta')
 		const panel = () => screen.getAllByRole('tabpanel').find(p => !p.hidden)!
-		await waitFor(() => expect((within(panel()).getByRole('combobox', { name: 'schema' }) as HTMLSelectElement).value).toBe('northwind/v1'))
+		await named('Compradores')
+		await waitFor(() => expect(screen.getByRole('tab', { selected: true }).textContent).toContain('Compradores'))
 		const queryTab = screen.getByRole('tab', { selected: true }).textContent
 		fireEvent.click(bar().getByRole('button', { name: /asistente/ }))
 		// its tab, selected; no dialog over the page
@@ -299,19 +308,21 @@ describe('Workspace', () => {
 		fireEvent.click(screen.getByRole('button', { name: 'Crear' }))
 		await waitFor(() => expect(row('Reportes')).toBeTruthy())
 
-		// a new query in the folder: typed, unsaved (•), saved with a name and a description
+		// a new query in the folder: its name first (its description, its folder); created, its tab, empty
 		add('Reportes', 'Nueva consulta')
 		const panel = () => screen.getAllByRole('tabpanel').find(p => !p.hidden)!
-		await waitFor(() => expect((within(panel()).getByRole('combobox', { name: 'schema' }) as HTMLSelectElement).value).toBe('northwind/v1'))
+		const dialog = await screen.findByRole('dialog', { name: 'Nueva consulta · /northwind/v1' })
+		expect((within(dialog).getByRole('combobox', { name: 'folder' }) as HTMLSelectElement).value).not.toBe('')
+		await named('Productos', 'todos')
+		await waitFor(() => expect(screen.getByRole('tab', { selected: true }).textContent).toBe(' Productos'))
+		// its schema and that it is a query were decided: neither is asked
+		expect(within(panel()).queryByRole('combobox', { name: 'schema' })).toBeNull()
+		expect(within(panel()).queryByRole('radiogroup')).toBeNull()
+		expect((await store.all()).find(i => i.name === 'Productos')).toMatchObject({ kind: 'query', mode: 'query', query: '', description: 'todos', schema: 'northwind/v1' })
 		fireEvent.change(within(panel()).getByRole('textbox', { name: 'query' }), { target: { value: 'Products' } })
 		await waitFor(() => expect(screen.getByRole('tab', { selected: true }).textContent).toContain('•'))
 		fireEvent.click(bar().getByRole('button', { name: 'Guardar' }))
-		const dialog = await screen.findByRole('dialog')
-		expect((within(dialog).getByRole('combobox', { name: 'folder' }) as HTMLSelectElement).value).not.toBe('')
-		fireEvent.change(within(dialog).getByRole('textbox', { name: 'name' }), { target: { value: 'Productos' } })
-		fireEvent.change(within(dialog).getByRole('textbox', { name: 'description' }), { target: { value: 'todos' } })
-		fireEvent.click(within(dialog).getByRole('button', { name: 'Guardar' }))
-		await waitFor(() => expect(screen.getByRole('tab', { selected: true }).textContent).toBe(' Productos'))
+		await waitFor(async () => expect((await store.all()).find(i => i.name === 'Productos')).toMatchObject({ query: 'Products' }))
 		expect(row('Productos').getAttribute('aria-level')).toBe('5')
 		expect((await store.all()).find(i => i.name === 'Productos')).toMatchObject({ kind: 'query', query: 'Products', description: 'todos', schema: 'northwind/v1' })
 
@@ -340,6 +351,17 @@ describe('Workspace', () => {
 		fireEvent.click(bar().getByRole('button', { name: 'Renombrar' }))
 		fireEvent.change(within(await screen.findByRole('dialog')).getByRole('textbox', { name: 'name' }), { target: { value: 'Productos' } })
 		fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Guardar' }))
+		await waitFor(() => expect(screen.getByRole('tab', { selected: true }).textContent).toBe(' Productos'))
+
+		// a script: the same, with its editor, and what is only of a query isn't in the bar
+		add('Reportes', 'Nuevo script')
+		await named('Cierre')
+		await waitFor(() => expect(screen.getByRole('tab', { selected: true }).textContent).toBe(' Cierre'))
+		expect(within(panel()).getByRole('textbox', { name: 'script' })).toBeTruthy()
+		expect(within(panel()).queryByRole('textbox', { name: 'query' })).toBeNull()
+		expect(bar().queryByRole('button', { name: /asistente/ })).toBeNull()
+		expect((await store.all()).find(i => i.name === 'Cierre')).toMatchObject({ kind: 'query', mode: 'script' })
+		fireEvent.click(screen.getByRole('button', { name: 'close Cierre' }))
 		await waitFor(() => expect(screen.getByRole('tab', { selected: true }).textContent).toBe(' Productos'))
 
 		// the same name again in the folder is refused
@@ -390,7 +412,7 @@ describe('Workspace', () => {
 
 		// deleting the folder takes the query; the open tab stays, unsaved
 		fireEvent.click(action('Reportes', 'Eliminar'))
-		expect(screen.getByRole('dialog').textContent).toContain('los 1 elementos')
+		expect(screen.getByRole('dialog').textContent).toContain('los 2 elementos')
 		fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Eliminar' }))
 		await waitFor(async () => expect(await store.all()).toEqual([]))
 	}, 30000)
