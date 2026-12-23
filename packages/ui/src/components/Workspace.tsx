@@ -83,8 +83,10 @@ export interface WorkspaceProps extends Omit<QueryWorkbenchProps, 'initial' | 'o
 	 * current one). Without it, one: baseUrl / headers / api / admin / store of these props, and no heading
 	 */
 	connections?: WorkspaceConnection[]
-	/** The root of the connections in the explorer (an IDE): its title and its buttons (add one) */
-	/** the root of the connections in the explorer: its title, what goes before it (the menu of the app) and its actions */
+	/**
+	 * its title and its actions, over the connections; with lead (the menu of the app), they have no root: lead and the
+	 * actions start the bar over the workspace
+	 */
 	connectionsHeading?: { title: string, lead?: React.ReactNode, actions?: React.ReactNode }
 	/** what the application can create too, in the + of the bar (an IDE: a new connection) */
 	newItems?: { label: string, icon?: React.ReactNode, onClick: () => void }[]
@@ -1211,31 +1213,51 @@ export const Workspace: React.FC<WorkspaceProps> = ({ store, workspaceKey, maxTa
 
 	return (
 		<div className={`lw-space lw-${theme}`}>
+			{/* over all: the menu of the app, what is created, what is done with the active tab, its search and its export */}
+			<div className="lw-header lw-general-bar" role="toolbar" aria-label={x.toolbar}>
+				{connectionsHeading?.lead && <span className="lw-bar-lead">{connectionsHeading.lead}{connectionsHeading.actions}</span>}
+				{/* the explorer, and what is created: whatever the tab */}
+				<span className="lw-save lw-save-tools">
+					<button type="button" className="lw-tool" aria-label={collapsed ? x.showExplorer : x.hideExplorer} title={collapsed ? x.showExplorer : x.hideExplorer}
+						aria-pressed={!collapsed} onClick={() => setCollapsed(!collapsed)}><Icons.panel size={18} /></button>
+					<CreateMenu hostItems={newItems} schema={createSchema} can={createRt?.can} api={createRt?.adminApi} locale={workbench.locale}
+						onCreating={what => createIn((conn, schema) => setCreating({ conn, schema, what }))()}
+						onElement={focus => createIn((conn, schema) => openElement(conn, schema, focus))()}
+						onSource={createIn((conn, schema) => {
+							const { can, adminApi } = createRt ?? {}
+							// step by step when the gateway reads the database and its file can be written, as in the tree
+							if (adminApi?.wizardStructure && can?.configWrite && can.infrastructureWrite) openSourceWizard(conn, schema)
+							else openElement(conn, schema, { section: 'sources' })
+						})}
+						onNewSchema={() => setNewSchema(createConn)}
+						onFolder={createIn((conn, schema) => setCreatingFolder({ conn, schema }))}
+						onQuery={createIn(openers.newQuery)} onScript={scripts ? createIn(openers.newScript) : undefined}
+						onDiagram={createIn(openers.newDiagram)} onPanel={createIn(openers.newPanel)} />
+				</span>
+				<ActionBar fixed actions={activeTab ? actionsOf(activeTab) : {}} saveAll={{ count: unsaved.length, busy: savingAll, run: saveAll }} locale={workbench.locale} />
+				<span className={`lw-bar-tools lw-workbench lw-${theme}`} ref={setBarTools} />
+				{/* on the right, always in the same place: the search of what the tab shows (its text, its rows, its diagram),
+				which puts its own box here, and what it can be exported as */}
+				<span className="lw-bar-end">
+					<span className="lw-bar-search">
+						<Icons.search size={16} />
+						<span className={`lw-bar-search-of lw-workbench lw-${theme}`} ref={setBarSearch} />
+						<input type="search" className="lw-bar-search-none" disabled aria-label={x.searchNone} placeholder={x.searchNone} />
+					</span>
+					<ExportButton items={activeTab ? exportsOf(activeTab) : []} locale={workbench.locale} />
+				</span>
+			</div>
 			{/* hidden, it stays mounted: the connections (their schemas, what may be done) are of the tabs too */}
 			<div className="lw-space-side" style={{ width, ...(collapsed ? { display: 'none' } : {}) }} ref={side}>
-				{connectionsHeading && (
+				{connectionsHeading && !connectionsHeading.lead && (
 					<div className="lw-connections-root">
-						{connectionsHeading.lead}
-						{connectionsHeading.lead
-							? (
-								<>
-									{/* by the menu of the app: their title and count, nothing to fold */}
-									<span className="lw-spacer" />
-									<strong className="lw-connections-title">{connectionsHeading.title}</strong>
-									<span className="lw-type">{connections.length}</span>
-								</>
-								)
-							: (
-								<>
-									<button type="button" className="lw-icon-button" aria-expanded={!rootFolded} aria-label={`${rootFolded ? x.showExplorer : x.hideExplorer} ${connectionsHeading.title}`} onClick={() => setRootFolded(!rootFolded)}>
-										<span className={`lw-chevron ${rootFolded ? '' : 'lw-open'}`} aria-hidden="true"><Icons.chevron /></span>
-									</button>
-									<Icons.connections />
-									<strong className="lw-connections-title">{connectionsHeading.title}</strong>
-									<span className="lw-type">{connections.length}</span>
-									<span className="lw-spacer" />
-								</>
-								)}
+						<button type="button" className="lw-icon-button" aria-expanded={!rootFolded} aria-label={`${rootFolded ? x.showExplorer : x.hideExplorer} ${connectionsHeading.title}`} onClick={() => setRootFolded(!rootFolded)}>
+							<span className={`lw-chevron ${rootFolded ? '' : 'lw-open'}`} aria-hidden="true"><Icons.chevron /></span>
+						</button>
+						<Icons.connections />
+						<strong className="lw-connections-title">{connectionsHeading.title}</strong>
+						<span className="lw-type">{connections.length}</span>
+						<span className="lw-spacer" />
 						<span className="lw-connection-actions"><button type="button" className="lw-icon-button" aria-label={format(x.refreshOf, { name: connectionsHeading.title })} title={format(x.refreshOf, { name: connectionsHeading.title })} onClick={() => { for (const r of Object.values(runtimes)) r.refresh() }}><Icons.refresh /></button>{connectionsHeading.actions}</span>
 					</div>
 				)}
@@ -1254,39 +1276,6 @@ export const Workspace: React.FC<WorkspaceProps> = ({ store, workspaceKey, maxTa
 				onPointerDown={startResize} onDoubleClick={fitWidth} onKeyDown={resizeKeys} />
 			<div className="lw-space-main">
 				<div className={`lw-tabs lw-${theme}`}>
-					{/* what is done with the active tab, whatever it shows */}
-					<div className="lw-header lw-general-bar" role="toolbar" aria-label={x.toolbar}>
-						{/* the explorer, and what is created: whatever the tab */}
-						<span className="lw-save lw-save-tools">
-							<button type="button" className="lw-tool" aria-label={collapsed ? x.showExplorer : x.hideExplorer} title={collapsed ? x.showExplorer : x.hideExplorer}
-								aria-pressed={!collapsed} onClick={() => setCollapsed(!collapsed)}><Icons.panel size={18} /></button>
-							<CreateMenu hostItems={newItems} schema={createSchema} can={createRt?.can} api={createRt?.adminApi} locale={workbench.locale}
-								onCreating={what => createIn((conn, schema) => setCreating({ conn, schema, what }))()}
-								onElement={focus => createIn((conn, schema) => openElement(conn, schema, focus))()}
-								onSource={createIn((conn, schema) => {
-									const { can, adminApi } = createRt ?? {}
-									// step by step when the gateway reads the database and its file can be written, as in the tree
-									if (adminApi?.wizardStructure && can?.configWrite && can.infrastructureWrite) openSourceWizard(conn, schema)
-									else openElement(conn, schema, { section: 'sources' })
-								})}
-								onNewSchema={() => setNewSchema(createConn)}
-								onFolder={createIn((conn, schema) => setCreatingFolder({ conn, schema }))}
-								onQuery={createIn(openers.newQuery)} onScript={scripts ? createIn(openers.newScript) : undefined}
-								onDiagram={createIn(openers.newDiagram)} onPanel={createIn(openers.newPanel)} />
-						</span>
-						<ActionBar fixed actions={activeTab ? actionsOf(activeTab) : {}} saveAll={{ count: unsaved.length, busy: savingAll, run: saveAll }} locale={workbench.locale} />
-						<span className={`lw-bar-tools lw-workbench lw-${theme}`} ref={setBarTools} />
-						{/* on the right, always in the same place: the search of what the tab shows (its text, its rows, its diagram),
-						which puts its own box here, and what it can be exported as */}
-						<span className="lw-bar-end">
-							<span className="lw-bar-search">
-								<Icons.search size={16} />
-								<span className={`lw-bar-search-of lw-workbench lw-${theme}`} ref={setBarSearch} />
-								<input type="search" className="lw-bar-search-none" disabled aria-label={x.searchNone} placeholder={x.searchNone} />
-							</span>
-							<ExportButton items={activeTab ? exportsOf(activeTab) : []} locale={workbench.locale} />
-						</span>
-					</div>
 					<div className="lw-tabbar" role="tablist" aria-label="tabs">
 						{tabs.map(tab => {
 							const saved = savedOf(tab)

@@ -1683,6 +1683,18 @@ infrastructure:
 		expect(screen.queryByRole('menu')).toBeNull()
 	})
 
+	test('the menu of the application starts the bar; the connections have no title, count nor refresh of all', async () => {
+		const connection = { id: 'a', name: 'local', api: new FakeApi(), admin: false as const, store: new MemoryWorkspaceStore([], true) }
+		render(<Workspace locale="en" refreshMs={0} history={false} connections={[connection]} connectionsHeading={{ title: 'Connections', lead: <button>the app</button> }} />)
+		await waitFor(() => expect(screen.getAllByRole('treeitem').length).toBeGreaterThan(0))
+		const bar = screen.getByRole('toolbar', { name: 'Actions of the tab' })
+		expect(within(bar).getAllByRole('button')[0].textContent).toBe('the app')
+		expect(screen.queryByText('Connections')).toBeNull()
+		expect(screen.queryByRole('button', { name: /^Refresh Connections/ })).toBeNull()
+		// each connection has its own
+		expect(screen.getByRole('button', { name: /^Refresh local/ })).toBeTruthy()
+	})
+
 	test('a role asks its view', async () => {
 		show(withProjects())
 		await waitFor(() => expect(row('northwind/v1')).toBeTruthy())

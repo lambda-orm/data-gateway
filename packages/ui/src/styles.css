@@ -166,12 +166,15 @@
 .lw-type-icon { display: inline-block; vertical-align: middle; overflow: visible; }
 .lw-tab-model button { font-weight: 600; }
 /* workspace: explorer on the left, tabs on the right */
-.lw-space { display: flex; align-items: stretch; min-height: calc(100vh - 60px); color: var(--lw-fg); background: var(--lw-bg); }
+.lw-space { display: grid; grid-template-columns: auto auto minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); align-items: stretch; min-height: calc(100vh - 60px); color: var(--lw-fg); background: var(--lw-bg); }
 .lw-space-side { flex: none; overflow: auto; max-height: calc(100vh - 60px); position: sticky; top: 0; border-right: 1px solid var(--lw-border); background: var(--lw-bg); box-sizing: border-box; }
 .lw-space-resizer { flex: none; width: 5px; cursor: col-resize; margin-left: -3px; z-index: 1; }
 .lw-space-resizer:hover { background: var(--lw-accent); opacity: .4; }
 .lw-space-resizer:focus-visible { background: var(--lw-accent); opacity: .6; outline: none; }
-.lw-space-main { flex: 1; min-width: 0; }
+.lw-space-main { grid-column: 3; min-width: 0; }
+/* over the explorer and the tabs */
+.lw-space > .lw-general-bar { grid-column: 1 / -1; }
+.lw-bar-lead { display: inline-flex; align-items: center; gap: 4px; padding-right: 8px; margin-right: 6px; border-right: 1px solid var(--lw-border); }
 .lw-dirty { color: var(--lw-accent); font-weight: 700; }
 .lw-save { display: inline-flex; gap: 6px; align-items: center; margin-left: 8px; }
 /* Save, Save as, Undo and Redo: at the start of the bar of a query or a diagram */
