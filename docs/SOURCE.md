@@ -249,9 +249,40 @@ Cada diferencia se resuelve en una de dos direcciones:
   marcadas y piden `destructive`. Ejecutar solo algunas entidades necesita `QueryOptions.entities` en core (§8.2, P8).
 - **Después de resolver**, el diagrama vuelve a comparar solo (las marcas ya estaban) y las resueltas desaparecen.
 
-### Barra del diagrama
+### Las tabs de un source
 
-`[stage ▾] [Físico|Lógico] [detalle ▾] … | Comparar  ⊖1 ⊕3 △4 | Push  Pull  Drop  Incorporate`
+**Información** (dialect, mapping, su `description` y los stages donde está), **Connection** (la conexión, §10),
+**List**, **Diagrama** y **Acciones** (List: la grilla del mapping, en el mismo borrador que el diagrama). Edit habilita la tab donde uno está: Información, Connection y Diagrama se
+editan, se guardan y se cancelan por separado (desde Acciones, Edit lleva a Información). Help, Rename, Remove y Edit
+están a la altura de las tabs, también en un stage y en un esquema. `description` es una clave del archivo que λORM no conoce: la gateway la conserva cuando pull, introspect o
+incorporate reescriben el `lambdaORM.yaml` (`keep_descriptions` en `commands.rs`).
+
+El stage se pide (en Acciones y en Diagrama) solo si el source está en **más de uno**: la regla de cada stage puede
+llevarle otras entidades, y el estado y las migraciones se guardan por stage. En uno solo, se usa ese.
+
+### Editar el modelo en el diagrama
+
+El diagrama ocupa toda la vista. Al elegir una entidad, a la derecha, sobre él, se ven sus propiedades (`ModelPanel`). Con Edit (pide `domain.write` e
+`infrastructure.write`) el diagrama pasa a **Lógico** y se puede:
+
+- eliminar una entidad (la × de su caja, o el botón del panel): sale del esquema, no solo del diagrama;
+- eliminar varias juntas: se eligen con Ctrl/Shift+clic, con un recuadro (Shift+arrastrar, o la herramienta seleccionar)
+  o con Ctrl+A; el panel las lista, con un botón que elimina todas (o la tecla Delete). Al menos una queda;
+- eliminar propiedades, y agregarlas: desde una columna de la tabla que ninguna propiedad usa, o a mano. Su columna, si
+  no es su nombre, va al mapping del source.
+
+Nada se escribe hasta Save: el panel lista los cambios, cada uno con su Deshacer, y lo que se va con ellos (relaciones
+de los dos lados, índices, claves únicas, filas de los mappings, vistas y roles). Save los manda juntos
+(`PATCH …/schema` con `patches`): entran todos o ninguno, y si el archivo cambió desde Edit, ninguno. Cambia el
+esquema, no la base: eso lo hace Push.
+
+No deja eliminar (y dice por qué) una clave primaria, una propiedad heredada, una entidad que otra extiende, ni lo último
+que nombra una vista o un rol: una vista sin entidades las muestra todas, y sacarlo abriría datos.
+
+### La tab Acciones y la barra del diagrama
+
+Desde 2026-12-22 las acciones tienen su propia tab, **Acciones** (§7.1). La barra del diagrama queda con lo que se ve en
+él: `[stage ▾] [Físico|Lógico]  Comparar  ⊖1 ⊕3 △4`. Comparar está en las dos, porque sus marcas se dibujan ahí.
 
 Comparar es el Fetch. Push y Pull se pueden usar sin comparar antes, y su vista previa lee la base igual.
 
@@ -366,6 +397,22 @@ stage elegido **T**.
 | **Drop** | elimina de la base de S los objetos de sus entidades | las sentencias, y escribir el nombre del source | `ddl` | ejecutar solo S. Sale del estado guardado, no de la base **[P8]** |
 | **Incorporate** | λORM: un JSON → entidades nuevas → push → import **[P10]** | el diff del YAML (+ las sentencias) | `ddl` + `config.write` + `stage.import` | que las entidades nuevas vayan a S (regla, §6.1) |
 
+### 7.1 Cada comando en su nivel
+
+La vista de un source, la de un stage y la de un esquema tienen una tab **Acciones** (`ActionList`): el botón de
+cada acción (su ícono y su nombre) a la derecha de su título y su explicación, y debajo de ella lo que pide (vista previa, archivo) o contesta. La que el rol no
+permite se ve, apagada y con el motivo.
+
+| Nivel | Acciones |
+| --- | --- |
+| **Source** (`SourceView`) | el wizard (§11), Comparar (fetch), push, pull, drop, introspect, incorporate |
+| **Stage** (`CommandsPanel` con `stageName`) | fetch, push, pull, drop, export, import, seed, migrations (y migrate): sobre todos sus sources |
+| **Esquema** (`CommandsPanel`) | test, build, version; el rol y el stage de la sesión se eligen arriba de las tabs |
+
+export, import, migrations y seed no bajan al source: la gateway no los acota (`SCOPED` en `commands.rs`), porque el
+historial y los datos son del stage. Si la regla del stage no lleva la entidad nueva al source, introspect e
+incorporate fallan y lo dicen: hay que cambiar antes su condición.
+
 ## 8. Lo que falta en la gateway y en λORM
 
 ### 8.1 Leer la estructura de un source
@@ -454,6 +501,11 @@ espera, con un botón **Test**.
 - **Secretos:** una contraseña escrita en el formulario va al `lambdaORM.yaml`; el formulario lo advierte y ofrece
   **guardar la conexión en una variable**: escribe el JSON en el `.env` (`PUT …/variables`, `infrastructure.write`) y
   deja `connection: ${NOMBRE}`. Un campo puede ser también una variable (`password: ${PG_PASSWORD}`).
+- **Una variable por campo:** el botón `${ }` de un campo (texto, número o contraseña) lo toma de una variable
+  (`ORM_<SOURCE>_<CAMPO>`, se puede cambiar), dice si está en el `.env` y deja guardar ahí su valor; volver a apretarlo
+  recupera lo escrito. No lo tienen los checkbox, las listas, el JSON (adentro sí acepta `${NOMBRE}`) ni el `timeout` de
+  Http y Grpc (su adapter solo lee un número). En MongoDB el usuario y la contraseña van dentro de la url: su valor se
+  guarda codificado.
 - **Test:** con el source guardado y sin editar, prueba el del schema; con lo que se está editando, la conexión sin
   guardar.
 
@@ -467,11 +519,102 @@ POST /admin/workspaces/:schema/sources/test    { dialect, connection, name?, tim
 - `check` es `check_connections` de λORM con los pools del schema: toma una conexión de cada source (todos los que
   tienen conexión, los de un stage, o los dados).
 - `test` abre una vez una conexión que no está guardada y la cierra: las variables se resuelven como λORM resuelve
-  las del schema (el entorno de la gateway) y, si no están, del `.env` del schema tal como está ahora, con una nota: la
-  gateway toma el `.env` al arrancar. Después de tomar la conexión le pregunta algo al servidor: `SELECT 1` (Oracle
+  las del schema (el entorno de la gateway) y, si no están, del `.env` del schema tal como está ahora (el
+  schema también lo toma al recargarse, sin reiniciar la gateway). Después de tomar la conexión le pregunta algo al servidor: `SELECT 1` (Oracle
   `FROM DUAL`), `ping` de MongoDB (su cliente no conecta hasta usarse), una conexión TCP al host de una API (Http,
   Grpc). Un archivo de SQLite que no existe no se crea (la nota lo dice). Un error de la conexión (una variable que
   no está, un texto que no es JSON) es su respuesta (`ok: false`), sin repetir el valor.
 - Seguridad: `test` hace que la gateway abra una conexión adonde se le dice, por eso pide `infrastructure.write` (el
   permiso de cambiar los sources) y tiene timeout (10 s por defecto, 60 s como máximo). En el MCP de management es
   `admin_connection_test`, solo con `mcp.adminWrites`; `check` es `admin_sources_check`.
+
+## 11. El wizard: un source nuevo, y entidades desde una base
+
+Está donde se conecta a las bases, en los **sources** de un schema (`infrastructure` → `out` → `sources`): el **+** de la
+carpeta agrega un source; en la tab **Acciones** de un source, más entidades de su base. Se abre en un tab principal.
+El **+** pregunta primero el **origen**:
+
+- **Conocido** (un producto del catálogo de λORM, [LAMBDAORM_SCHEMAS.md](LAMBDAORM_SCHEMAS.md)): el producto, en tarjetas
+  o en lista, con su logo (o el ícono de su categoría), sus bases, sus versiones, su licencia, su sitio y su repositorio, y una
+  búsqueda en su nombre, su categoría y su descripción → **versión y base** (las que tiene) →
+  **entidades y propiedades**, en un solo paso → **proyecto** (§11.1) → **conexión** → **revisión**. La conexión puede
+  quedar para después: el source queda **desconectado** (sin `connection`), marcado así en el árbol y en su vista, sin
+  comandos sobre su base hasta que se la complete en **Conexión**.
+- **Desconocido**: **conexión** → **entidades** → **propiedades** → **revisión**, leyendo la base.
+  Con el dialecto **Http**, de una API REST: sus entidades salen de su documento OpenAPI o Swagger (§11.2).
+- Un link abre el formulario de siempre, para una API sin ese documento (Http, Grpc) o un source vacío.
+
+La revisión es el diff del `lambdaORM.yaml`. Nada se escribe hasta ese paso, y la base solo se lee. Un schema nuevo se crea vacío (**Schemas** → nuevo) y se llena
+desde sus sources. El tab no se guarda con el workspace: cerrarlo descarta lo elegido.
+
+- **Solo agrega.** Lo que el schema ya tiene se muestra marcado y no se toca; quitar o actualizar es del Pull (§6).
+- **Contraseñas:** la contraseña va a una variable del `.env` (`ORM_<SOURCE>_PASSWORD`), nunca al `lambdaORM.yaml`; si
+  el formulario no puede separarla (está en una url o en un header), va la conexión entera (`ORM_<SOURCE>_CNX`).
+- **Clave primaria:** en una entidad nueva no se puede destildar.
+- **Relaciones:** una FK a una tabla que no se eligió ni está en el schema se deja afuera; el wizard ofrece agregarla.
+- **La regla del stage:** un source solo en su stage recibe todo; con otros, `entity.in([...])` con sus entidades,
+  antes del que recibe el resto. Si su condición tiene otra forma, se avisa.
+- **Prefijo:** un source nuevo puede tener uno para todas sus entidades (vacío por defecto; un producto conocido sugiere
+  el suyo, `prefix`, con un botón): va en sus nombres, en las
+  relaciones entre ellas y en las consultas del proyecto; las tablas no cambian. Al schema llega ya escrito en cada
+  nombre: no queda guardado como un dato del source.
+- **Nombres repetidos:** una tabla nueva que se llamaría como una entidad de otro source es un error: el wizard lo avisa
+  al elegirla, y hay que poner un prefijo u otro nombre.
+
+```
+POST /admin/schema-wizard/structure  { schema?, source: { name, dialect?, connection? }, variables? }
+→ { source, dialect, dbSchema?, entities, … }                 schema nuevo: schema.admin; existente: infrastructure.write
+POST /admin/schema-wizard/preview    { …, path?, name?, description?, stage?, entities, columns?, names?, tablePrefix?,
+                                       entityPrefix? }
+→ { text, version?, diff, entities, warnings, … }             schema nuevo: schema.admin; existente: config.write
+                                                              (con una conexión nueva, también infrastructure.write)
+GET  /admin/known-schemas                                     { schemas: [{ name, version, category, description }] }
+GET  /admin/known-schemas/{name}?version=                     { …, dialects: [{ dialect, entities }] }
+POST /admin/schema-wizard/project    el body de preview       → { name, description?, content }   no escribe nada
+```
+
+Con `known: { name, version?, dialect? }` en el body, la estructura sale del schema conocido y no de una base; `source`
+va sin `connection` si queda desconectado.
+
+Con `openapi: { url }`, o `{ text }` de un archivo, sale del documento de una API (§11.2); la respuesta agrega `title`,
+`version`, `url` (dónde está la API, si el documento lo dice) y `warnings`.
+
+### 11.1 El proyecto de un schema conocido
+
+Cada schema conocido trae un proyecto con consultas de ejemplo. `schema-wizard/project` arma en memoria el schema como
+quedaría y **planifica todas sus consultas** en el stage y el dialecto elegidos: la que usa una entidad, una propiedad o
+una relación que no se eligió vuelve con `ok: false` y el motivo, y en el wizard no se puede elegir. Las entidades
+renombradas o con prefijo se cambian también en las consultas; una **propiedad** renombrada, no: la consulta que la usa
+queda deshabilitada.
+
+Las elegidas se escriben al aplicar, después del `lambdaORM.yaml`, en `projects/<nombre>.yaml` (`POST …/projects` con
+`content`). Si eso falla, el source ya está escrito y **Aplicar** reintenta solo el proyecto. El nombre del proyecto se
+numera si ya existe; una consulta que el schema ya tiene (el mismo producto agregado dos veces) queda deshabilitada.
+Hace falta `application.write`; sin él, el paso no aparece.
+
+### 11.2 Una API REST, desde su OpenAPI
+
+El documento (OpenAPI 3.x o Swagger 2.0, JSON o YAML, hasta 10 MB) se lee de su URL o de un archivo; a la API no se la
+llama. Los headers de la conexión van con la URL solo si es del mismo servidor.
+
+- **Entidades:** cada `GET` que responde una lista, o una página con la lista adentro (`items`), y cada `GET` de un objeto
+  por su clave, que va con su lista. Un `GET` de un objeto sin clave es una entidad de una fila.
+- **Propiedades:** los campos de la respuesta (los objetos y listas de adentro, `json`) y los **parámetros** de la
+  lista: el que es un campo va en `http.filters`; los demás, en `http.params`.
+- **Clave primaria:** el campo que usa la ruta de uno (`/users/{username}`), o `id`.
+- **Relaciones:** por el nombre (`customerId` → `Customers`), con `weak: true`: el documento no las dice. Conviene
+  revisarlas.
+- **Lo que la API no tiene** queda en `none` (`get`, `list`, `insert`, `update`, `delete`): usarlo es un error claro.
+  También las escrituras de una ruta con otro parámetro antes de la clave (`/customers/{id}/orders/{orderId}`).
+- **Avisa** de las listas paginadas (una consulta recibe una página: un `count` es de esa página) y de las rutas cuyos
+  campos el documento no dice.
+
+Los productos conocidos que se leen por su API, y no por su base, llevan el sufijo `_api` (`tempo_api`, `loki_api`,
+`victoriametrics_api`): sus entidades y sus consultas son otras. Un producto puede tener los dos.
+
+`http.params`, `none` y los campos de adentro necesitan λORM ≥ 0.1.22.
+
+`source` sin `connection` es uno del schema. Lo que la vista previa devuelve se escribe con lo que ya había: `PUT
+…/variables` y `PUT …/schema` con su `version`. La API sirve también para un schema nuevo (`path` en vez de `schema`),
+que se crea con `POST /admin/workspaces` (`text` y `variables`); el IDE no lo usa.
+`lab/rnacentral` es el lab para probarlo.

@@ -103,6 +103,37 @@ fn dot_env_value(value: &str) -> GatewayResult<String> {
     Err(validation("a value of .env can't have both ' and \""))
 }
 
+/// Names that are not of a variable are refused
+fn check_variable_names<'n>(names: impl Iterator<Item = &'n str>) -> GatewayResult<()> {
+    let bad: Vec<&str> = names
+        .filter(|n| {
+            !(n.chars().next().is_some_and(|c| c.is_ascii_alphabetic() || c == '_')
+                && n.chars().all(|c| c.is_ascii_alphanumeric() || c == '_'))
+        })
+        .collect();
+    if bad.is_empty() {
+        Ok(())
+    } else {
+        Err(validation(format!("not names of variables: {}", bad.join(", "))))
+    }
+}
+
+/// The variables of a request: `{ NAME: "value" }`
+fn variables_of(given: Option<&Value>, key: &str) -> GatewayResult<Vec<(String, String)>> {
+    let wrong = || validation(format!("{key} is {{ NAME: \"value\" }}"));
+    let set: Vec<(String, String)> = match given {
+        None | Some(Value::Null) => vec![],
+        Some(Value::Object(map)) => map
+            .iter()
+            .map(|(k, v)| v.as_str().map(|v| (k.clone(), v.to_owned())))
+            .collect::<Option<_>>()
+            .ok_or_else(wrong)?,
+        Some(_) => return Err(wrong()),
+    };
+    check_variable_names(set.iter().map(|(n, _)| n.as_str()))?;
+    Ok(set)
+}
+
 fn line_name(line: &str) -> Option<String> {
     dot_env_names(line).into_iter().next()
 }
@@ -153,39 +184,19 @@ impl AdminService {
         self
     }
 
-    fn read_file(schema: &ServedSchema, path: &str) -> GatewayResult<String> {
+    pub(super) fn read_file(schema: &ServedSchema, path: &str) -> GatewayResult<String> {
         std::fs::read_to_string(schema.workspace.join(SCHEMA_FILE))
             .map_err(|_| GatewayError::not_found(format!("schema \"{path}\" has no {SCHEMA_FILE}")))
     }
 
-    fn parsed(text: &str) -> GatewayResult<Value> {
+    pub(super) fn parsed(text: &str) -> GatewayResult<Value> {
         serde_yaml_ng::from_str::<Value>(text)
             .map(|v| if v.is_null() { json!({}) } else { v })
             .map_err(|e| GatewayError::new(422, "SchemaValidationError", format!("{SCHEMA_FILE} is not YAML: {e}")))
     }
 
-    /// A new workspace under orm.workspacePath, from the template empty or a copy of another schema; served at once
-    pub async fn create(&self, principal: &Principal, body: &Value) -> GatewayResult<Value> {
-        self.require_any(principal, &["schema.admin"], None)?;
-        let workspaces = self
-            .workspaces
-            .clone()
-            .ok_or_else(|| GatewayError::new(409, "ConflictError", "new workspaces need orm.workspacePath"))?;
-        let path = normalize_path(
-            body.get("path")
-                .and_then(Value::as_str)
-                .ok_or_else(|| validation("path is required (the route of the new schema, like iot/v1)"))?,
-        );
-        let mut issues = path_issues(&path);
-        let existing: Vec<String> = self.directory.all().iter().map(|s| s.path.clone()).collect();
-        if issues.is_empty()
-            && let Some(issue) = route_issue(existing.iter().map(String::as_str), &path)
-        {
-            issues.push(issue);
-        }
-        if !issues.is_empty() {
-            return Err(validation(issues.join("; ")));
-        }
+    /// The lambdaORM.yaml a new schema starts from: the template empty or a copy, with its name and description
+    pub(super) fn starting_text(&self, body: &Value) -> GatewayResult<String> {
         let mut text = match (body.get("copyOf"), body.get("template").and_then(Value::as_str)) {
             (Some(Value::String(from)), _) => {
                 let from = normalize_path(from);
@@ -227,6 +238,59 @@ impl AdminService {
                 text = out.join("\n") + "\n";
             }
         }
+        Ok(text)
+    }
+
+    /// A new workspace under orm.workspacePath, from the template empty or a copy of another schema; served at once
+    pub async fn create(&self, principal: &Principal, body: &Value) -> GatewayResult<Value> {
+        self.require_any(principal, &["schema.admin"], None)?;
+        let workspaces = self
+            .workspaces
+            .clone()
+            .ok_or_else(|| GatewayError::new(409, "ConflictError", "new workspaces need orm.workspacePath"))?;
+        let path = normalize_path(
+            body.get("path")
+                .and_then(Value::as_str)
+                .ok_or_else(|| validation("path is required (the route of the new schema, like iot/v1)"))?,
+        );
+        let mut issues = path_issues(&path);
+        let existing: Vec<String> = self.directory.all().iter().map(|s| s.path.clone()).collect();
+        if issues.is_empty()
+            && let Some(issue) = route_issue(existing.iter().map(String::as_str), &path)
+        {
+            issues.push(issue);
+        }
+        if !issues.is_empty() {
+            return Err(validation(issues.join("; ")));
+        }
+        // made by the wizard (wizard_preview), or from the template
+        let text = match body.get("text") {
+            None | Some(Value::Null) => self.starting_text(body)?,
+            Some(Value::String(text)) => {
+                if text.len() > self.config.max_file_bytes {
+                    return Err(GatewayError::new(
+                        413,
+                        "PayloadTooLargeError",
+                        "the text is larger than admin.maxFileBytes",
+                    ));
+                }
+                let issues = Self::issues(text);
+                if !issues.is_empty() {
+                    return Err(Self::invalid(&issues));
+                }
+                text.clone()
+            }
+            Some(_) => return Err(validation("text is the lambdaORM.yaml of the new schema")),
+        };
+        // a copy has its projects too: they are in files of their own
+        let projects = match body.get("copyOf").and_then(Value::as_str) {
+            Some(from) if body.get("text").is_none_or(Value::is_null) => {
+                super::projects::project_files(&text, &self.schema(&normalize_path(from))?.workspace)?
+            }
+            _ => Vec::new(),
+        };
+        let variables = variables_of(body.get("variables"), "variables")?;
+        let env = edit_dot_env("", &variables, &[])?;
         let dir = path
             .split('/')
             .fold(workspaces.root.clone(), |dir, segment| dir.join(segment));
@@ -241,6 +305,17 @@ impl AdminService {
         std::fs::create_dir_all(&dir)
             .map_err(|e| GatewayError::internal(format!("{} could not be created: {e}", dir.display())))?;
         write_atomic(&dir.join(SCHEMA_FILE), text.as_bytes())?;
+        for (file, content) in &projects {
+            let file = dir.join(file);
+            if let Some(parent) = file.parent() {
+                std::fs::create_dir_all(parent)
+                    .map_err(|e| GatewayError::internal(format!("{} could not be created: {e}", parent.display())))?;
+            }
+            write_atomic(&file, content)?;
+        }
+        if !env.is_empty() {
+            write_atomic(&dir.join(".env"), env.as_bytes())?;
+        }
         // where its queries and diagrams are saved, as the gateway of Node leaves it
         let _ = std::fs::create_dir_all(dir.join(super::workbench::WORKBENCH)).and_then(|()| {
             std::fs::write(
@@ -338,15 +413,7 @@ impl AdminService {
     pub async fn set_variables(&self, principal: &Principal, path: &str, body: &Value) -> GatewayResult<Value> {
         self.require(principal, "infrastructure.write", path)?;
         let schema = self.schema(path)?;
-        let set: Vec<(String, String)> = match body.get("set") {
-            None | Some(Value::Null) => vec![],
-            Some(Value::Object(map)) => map
-                .iter()
-                .map(|(k, v)| v.as_str().map(|v| (k.clone(), v.to_owned())))
-                .collect::<Option<_>>()
-                .ok_or_else(|| validation("set is { NAME: \"value\" }"))?,
-            _ => return Err(validation("set is { NAME: \"value\" }")),
-        };
+        let set = variables_of(body.get("set"), "set")?;
         let remove: Vec<String> = match body.get("remove") {
             None | Some(Value::Null) => vec![],
             Some(Value::Array(list)) => list
@@ -356,19 +423,7 @@ impl AdminService {
                 .ok_or_else(|| validation("remove is a list of names"))?,
             _ => return Err(validation("remove is a list of names")),
         };
-        let valid = |n: &str| {
-            n.chars().next().is_some_and(|c| c.is_ascii_alphabetic() || c == '_')
-                && n.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
-        };
-        let bad: Vec<&str> = set
-            .iter()
-            .map(|(n, _)| n.as_str())
-            .chain(remove.iter().map(String::as_str))
-            .filter(|n| !valid(n))
-            .collect();
-        if !bad.is_empty() {
-            return Err(validation(format!("not names of variables: {}", bad.join(", "))));
-        }
+        check_variable_names(remove.iter().map(String::as_str))?;
         {
             let _guard = self.lock.lock().await;
             let file = schema.workspace.join(".env");
@@ -405,23 +460,43 @@ impl AdminService {
     }
 
     /// One change of one element, on the lambdaORM.yaml as it is now, if that element is still as it was read
-    /// (expected); written keeping the rest of the file, and only if the schema stays valid and loads
+    /// (expected); written keeping the rest of the file, and only if the schema stays valid and loads. With `patches`,
+    /// several changes in order and one write: all of them or none
     pub async fn patch_schema(&self, principal: &Principal, path: &str, body: &Value) -> GatewayResult<Value> {
-        let patch: SchemaPatch = serde_json::from_value(body.clone())
-            .map_err(|e| validation(format!("a patch is {{ op, at, value?, to?, expected? }}: {e}")))?;
-        self.require(principal, &section_of(&patch.at, "write"), path)?;
+        let several = body.get("patches");
+        let patches: Vec<SchemaPatch> = match several {
+            Some(list) => serde_json::from_value(list.clone()),
+            None => serde_json::from_value(body.clone()).map(|patch| vec![patch]),
+        }
+        .map_err(|e| validation(format!("a patch is {{ op, at, value?, to?, expected? }}: {e}")))?;
+        let Some(patch) = patches.first() else {
+            return Err(validation("patches has at least one change"));
+        };
+        for patch in &patches {
+            self.require(principal, &section_of(&patch.at, "write"), path)?;
+        }
         let schema = self.schema(path)?;
         let file = schema.workspace.join(SCHEMA_FILE);
         let _guard = self.lock.lock().await;
         let before = Self::read_file(&schema, path)?;
         let version = version_of(before.as_bytes());
-        let patched = apply_patch(&Self::parsed(&before)?, &patch).map_err(|error| match error {
-            PatchError::Invalid(message) => validation(message),
-            PatchError::NotFound(message) => GatewayError::not_found(message),
-            PatchError::Conflict(message, current) => GatewayError::new(412, "PreconditionFailedError", message)
-                .with_details(json!({ "current": current, "version": version })),
-        })?;
-        let text = yaml_merge::merge(&before, &patched.schema);
+        let mut after = Self::parsed(&before)?;
+        let mut references: Vec<String> = Vec::new();
+        for patch in &patches {
+            let patched = apply_patch(&after, patch).map_err(|error| match error {
+                PatchError::Invalid(message) => validation(message),
+                PatchError::NotFound(message) => GatewayError::not_found(message),
+                PatchError::Conflict(message, current) => GatewayError::new(412, "PreconditionFailedError", message)
+                    .with_details(json!({ "current": current, "version": version })),
+            })?;
+            after = patched.schema;
+            for reference in patched.references {
+                if !references.contains(&reference) {
+                    references.push(reference);
+                }
+            }
+        }
+        let text = yaml_merge::merge(&before, &after);
         if text.len() > self.config.max_file_bytes {
             return Err(GatewayError::new(
                 413,
@@ -453,32 +528,41 @@ impl AdminService {
         };
         let parsed_before = Self::parsed(&before)?;
         let after_version = version_of(text.as_bytes());
-        self.changed(
-            principal,
-            &schema,
+        let versions =
+            json!({ "before": super::history::short(&version), "after": super::history::short(&after_version) });
+        let diff = super::history::json_diff(&parsed_before, &after, "");
+        let targets: Vec<String> = patches.iter().map(|p| p.at.join("/")).collect();
+        let change = if several.is_some() {
+            json!({ "kind": "schema.patch", "target": targets.join(","), "diff": diff, "version": versions })
+        } else {
             json!({
                 "kind": "schema.patch",
-                "target": patch.at.join("/"),
+                "target": targets[0],
                 "op": patch.op,
                 "before": if patch.op == "add" { None } else { crate::domain::schema_patch::element_at(&parsed_before, &patch.at).cloned() },
-                "after": if patch.op == "remove" { None } else { crate::domain::schema_patch::element_at(&patched.schema, &renamed).cloned() },
-                "diff": super::history::json_diff(&parsed_before, &patched.schema, ""),
-                "version": { "before": super::history::short(&version), "after": super::history::short(&after_version) }
-            }),
-            Some(&super::history::short(&after_version)),
-        );
+                "after": if patch.op == "remove" { None } else { crate::domain::schema_patch::element_at(&after, &renamed).cloned() },
+                "diff": diff,
+                "version": versions
+            })
+        };
+        self.changed(principal, &schema, change, Some(&super::history::short(&after_version)));
         let (added, removed) = lines_changed(&before, &text);
+        let done: Vec<String> = patches
+            .iter()
+            .map(|p| {
+                let to = p.to.as_deref().map(|t| format!(" to {t}")).unwrap_or_default();
+                format!("{} {}{to}", p.op, p.at.join("/"))
+            })
+            .collect();
         tracing_info(&format!(
-            "admin: \"{}\" {} {}{} in {}/{SCHEMA_FILE}",
+            "admin: \"{}\" {} in {}/{SCHEMA_FILE}",
             principal.name,
-            patch.op,
-            patch.at.join("/"),
-            patch.to.as_deref().map(|t| format!(" to {t}")).unwrap_or_default(),
+            done.join(", "),
             schema.label()
         ));
         Ok(json!({
             "version": version_of(text.as_bytes()),
-            "references": patched.references,
+            "references": references,
             "added": added,
             "removed": removed,
             "issues": []
@@ -624,6 +708,18 @@ mod flow {
             "{text}"
         );
 
+        // a copy has the files of its projects
+        admin
+            .create_project(&who, "copy", &json!({ "name": "Sales" }))
+            .await
+            .unwrap();
+        let again = admin
+            .create(&who, &json!({ "path": "again", "copyOf": "copy" }))
+            .await
+            .unwrap();
+        assert_eq!(again["status"], "ready");
+        assert!(root.join("again/projects/Sales.yaml").exists());
+
         let add = json!({ "op": "add", "at": ["domain", "entities"], "value": { "name": "Products", "primaryKey": ["id"], "properties": [{ "name": "id", "type": "integer" }] } });
         admin.patch_schema(&who, "shop", &add).await.unwrap();
         let text = std::fs::read_to_string(root.join("shop").join(SCHEMA_FILE)).unwrap();
@@ -641,6 +737,33 @@ mod flow {
             .await
             .unwrap_err();
         assert_eq!(error.status, 404);
+        // several changes: all of them, or none
+        let entity =
+            json!({ "name": "Notes", "primaryKey": ["id"], "properties": [{ "name": "id", "type": "integer" }] });
+        let several = |last: &str| {
+            json!({ "patches": [
+                { "op": "add", "at": ["domain", "entities"], "value": entity },
+                { "op": "remove", "at": ["domain", "entities", last] }
+            ] })
+        };
+        let error = admin.patch_schema(&who, "shop", &several("Nope")).await.unwrap_err();
+        assert_eq!(error.status, 404);
+        assert_eq!(
+            std::fs::read_to_string(root.join("shop").join(SCHEMA_FILE)).unwrap(),
+            text
+        );
+        admin.patch_schema(&who, "shop", &several("Products")).await.unwrap();
+        let text = std::fs::read_to_string(root.join("shop").join(SCHEMA_FILE)).unwrap();
+        assert!(
+            text.contains("name: Notes") && !text.contains("name: Products"),
+            "{text}"
+        );
+        assert!(
+            admin
+                .patch_schema(&who, "shop", &json!({ "patches": [] }))
+                .await
+                .is_err()
+        );
 
         let vars = admin
             .set_variables(&who, "shop", &json!({ "set": { "SHOP_DB": "a b" } }))

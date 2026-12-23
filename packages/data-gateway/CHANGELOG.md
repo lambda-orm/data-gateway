@@ -4,6 +4,37 @@ All notable changes to this project will be documented in this file.
 
 ## Versions
 
+### Unreleased
+
+- **An MCP server as a source** (the dialect `Mcp`, λORM ≥ 0.1.22): its tools are the operations of the entities, and 12 known
+  products are read that way (`gitea_mcp`, `grafana_mcp`, `netbox_mcp`…). A server by stdio needs `LAMBDAORM_MCP_STDIO=true`.
+- **A schema from a database** (docs/SOURCE.md §11), for the wizard of the IDE: `POST /admin/schema-wizard/structure`
+  (the tables of a connection that is not saved, or of a source) and `POST /admin/schema-wizard/preview` (the
+  `lambdaORM.yaml` with the tables and columns chosen; nothing is written). `POST /admin/workspaces` takes `text` and
+  `variables` (its `.env`).
+- **A source of a REST API from its OpenAPI document** (or Swagger 2.0; docs/SOURCE.md §11.2): `openapi: { url }` or
+  `{ text }` in the body of the wizard. Its lists are the entities, with their fields, parameters, keys and routes (λORM ≥
+  0.1.22).
+- **A source of a known product** (docs/SOURCE.md §11): `GET /admin/known-schemas` and `/{name}`, `known` in the body of the
+  wizard (its structure comes from the known schema, and its connection may be left for later), and
+  `POST /admin/schema-wizard/project`: every query of its project planned on the entities and properties chosen, with why
+  one can't be. `POST …/projects` takes the `content` of the project.
+- **The command `test` also checks the queries** (`queries: true`): every query of the projects planned on the stage, without
+  its database; the result is then `{ functions, queries }`. Without it, it answers as before.
+- A copy of a schema (`copyOf`) has the files of its projects: without them it did not load.
+- **`entityPrefix`** in the wizard: what the names of all the entities of a new source start with.
+- **The `.env` of a schema without restarting**: a connection whose variable the gateway doesn't have in its environment
+  takes it from the `.env` of the schema when the schema loads. One the environment has still wins.
+- **`GET /admin/workspaces/{schema}/stages/{stage}/routing`** (it answered 501): each source of the stage with its
+  condition and the entities it takes. Without it the IDE did not know the stages of a source: its commands were off,
+  and there was no diagram of a stage.
+- **Several changes of a schema in one write**: `PATCH /admin/workspaces/{schema}/schema` takes `{ patches: [ … ] }`, applied
+  in order: all of them, or none.
+- **The `description` of a source** in the `lambdaORM.yaml` stays when pull, introspect or incorporate write it (λORM
+  does not have it and it was taken out).
+- λORM 0.1.21: MySQL and SQLite quote more reserved words; in MySQL the date zero is read as null and only `TINYINT(1)`
+  is a boolean.
+
 ### 9.37.1 (2026-12-21)
 
 - **The workbench with a copy of an item**: two files of `workbench/` with the same id (a copy, or a seed copied again

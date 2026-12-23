@@ -3,7 +3,7 @@ import { AdminApiPort, ConnectionTest, SchemaVariable } from '../application/por
 import { connectionMessagesOf, ConnectionMessages, format } from '../domain/connectionI18n'
 import {
 	ConnectionField, ConnectionForm, ConnectionMode, connectionOf, fieldsOf, formForDialect, formOf, fromRaw, initialForm,
-	modeOf, plainSecretIn, rawOf, suggestedVariable, variableOf
+	modeOf, plainSecretIn, rawOf, suggestedFieldVariable, suggestedVariable, takesVariable, variableOf, variableValueOf
 } from '../domain/connectionForm'
 
 export interface ConnectionEditorProps {
@@ -20,6 +20,10 @@ export interface ConnectionEditorProps {
 	canAdmin: boolean
 	/** the source is saved and its connection is the one the schema has: Test checks it as the schema serves it */
 	saved: boolean
+	/** who uses it keeps a password out of the lambdaORM.yaml: nothing to warn about */
+	keepsSecrets?: boolean
+	/** its frame and its title, among other fields (by default); alone in a tab that says it already, without them */
+	framed?: boolean
 	locale?: string
 }
 
@@ -29,34 +33,102 @@ const modeFor = (dialect: string | undefined, value: unknown): ConnectionMode =>
 const VARIABLE_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/
 const errorOf = (e: any): string => e?.message ?? String(e)
 
-/** the fields of a form of a connection */
-const Fields: React.FC<{ fields: ConnectionField[], form: ConnectionForm, editable: boolean, m: ConnectionMessages, prefix: string, onChange: (form: ConnectionForm) => void }> = ({ fields, form, editable, m, prefix, onChange }) => (
-	<>
-		{fields.map(f => {
-			const label = f.label && (m as any)[f.label] ? (m as any)[f.label] as string : f.key
-			const value = form.values[f.key]
-			const set = (v: string | boolean) => onChange({ ...form, values: { ...form.values, [f.key]: v } })
-			const aria = `${prefix}${f.key}`
-			return (
-				<label key={f.key} className="lw-form-field">
+/** what a field needs to take its value from a variable; without it (the value of a variable) it is only written */
+interface FieldVariables {
+	source?: string
+	/** the variables of the .env; undefined: not read */
+	names?: string[]
+	/** Test connected: a variable that isn't in the .env is in the environment of the gateway */
+	connects: boolean
+	/** keeps a value in the .env; absent: the credential can't */
+	save?: (name: string, field: string, text: string) => Promise<boolean>
+}
+
+/** a field: its value, or the variable that has it (${NAME}) with its state in the .env and a value for it */
+const Field: React.FC<{ field: ConnectionField, value: string | boolean | undefined, editable: boolean, m: ConnectionMessages, prefix: string, variables?: FieldVariables, onChange: (value: string | boolean) => void }> = ({ field: f, value, editable, m, prefix, variables, onChange }) => {
+	const label = f.label && (m as any)[f.label] ? (m as any)[f.label] as string : f.key
+	const aria = `${prefix}${f.key}`
+	const text = typeof value === 'string' ? value : ''
+	const variable = variables ? variableOf(text) : undefined
+	// what was written before it was a variable: it comes back, and is offered as the value of the variable
+	const written = useRef('')
+	const [given, setGiven] = useState<string>()
+
+	if (f.kind === 'checkbox') {
+		return (
+			<label className="lw-form-field">
+				<span>{label}</span>
+				<input type="checkbox" aria-label={aria} disabled={!editable} checked={typeof value === 'boolean' ? value : f.default === true} onChange={e => onChange(e.target.checked)} />
+			</label>
+		)
+	}
+	const toggle = () => {
+		if (variable) {
+			onChange(written.current)
+			setGiven(undefined)
+			return
+		}
+		written.current = text
+		onChange(`\${${suggestedFieldVariable(variables?.source, f.key)}}`)
+		if (text && variables?.save) setGiven(text)
+	}
+	const save = async () => {
+		if (variable && given && await variables!.save!(variable, f.key, given)) setGiven(undefined)
+	}
+	const defined = variable && variables?.names ? variables.names.includes(variable) : undefined
+	return (
+		<>
+			<div className="lw-connection-field">
+				<label className="lw-form-field">
 					<span>{label}</span>
-					{f.kind === 'checkbox'
-						? <input type="checkbox" aria-label={aria} disabled={!editable} checked={typeof value === 'boolean' ? value : f.default === true} onChange={e => set(e.target.checked)} />
-						: <input aria-label={aria} type={f.kind === 'password' ? 'password' : 'text'} autoComplete="off" inputMode={f.kind === 'number' ? 'numeric' : undefined}
-							readOnly={!editable} placeholder={f.placeholder} value={typeof value === 'string' ? value : ''} onChange={e => set(e.target.value)} />}
+					{/* the name of a variable is not a secret: it is shown */}
+					<input aria-label={aria} type={f.kind === 'password' && !variable ? 'password' : 'text'} autoComplete="off" inputMode={f.kind === 'number' && !variable ? 'numeric' : undefined}
+						readOnly={!editable} placeholder={f.placeholder} value={text} onChange={e => onChange(e.target.value)} />
 				</label>
-			)
-		})}
+				{variables && editable && takesVariable(f) && (
+					<button type="button" className={`lw-variable-toggle ${variable ? 'lw-active' : ''}`} aria-pressed={!!variable} aria-label={`${m.fromVariable}: ${label}`} title={m.fromVariable} onClick={toggle}>{'${ }'}</button>
+				)}
+			</div>
+			{variable && (
+				<div className="lw-connection-variable">
+					{defined !== undefined && (
+						<span className={defined || variables!.connects ? 'lw-hint' : 'lw-warning-text'}>
+							{defined ? m.variableDefined : variables!.connects ? m.variableFromEnvironment : m.variableNotDefined}
+						</span>
+					)}
+					{editable && variables!.save && (given === undefined
+						? <button type="button" aria-label={`${m.setValue}: ${label}`} onClick={() => setGiven('')}>{m.setValue}</button>
+						: (
+							<>
+								<input aria-label={`value of ${aria}`} type={f.kind === 'password' ? 'password' : 'text'} autoComplete="off" value={given} onChange={e => setGiven(e.target.value)} />
+								<button type="button" disabled={!given} onClick={save}>{m.saveVariable}</button>
+								<button type="button" aria-label={`cancel ${aria}`} onClick={() => setGiven(undefined)}>✕</button>
+							</>
+						))}
+				</div>
+			)}
+		</>
+	)
+}
+
+/** the fields of a form of a connection */
+const Fields: React.FC<{ fields: ConnectionField[], form: ConnectionForm, editable: boolean, m: ConnectionMessages, prefix: string, variables?: FieldVariables, onChange: (form: ConnectionForm) => void }> = ({ fields, form, onChange, ...rest }) => (
+	<>
+		{fields.map(f => (
+			<Field key={f.key} field={f} value={form.values[f.key]} {...rest}
+				onChange={v => onChange({ ...form, values: { ...form.values, [f.key]: v } })} />
+		))}
 	</>
 )
 
 /**
  * The connection of a source (docs/SOURCE.md §10), like DBeaver's: a form by dialect (host, port with its default,
  * database, user, password, its options), a variable of the .env that has it, or its JSON as it is; and Test, which asks
- * the gateway to open it. A password written in the form goes to the lambdaORM.yaml: the form says so, and keeps the
+ * the gateway to open it. A field alone can be a variable too (its button ${ }), with its value kept in the .env from
+ * here. A password written in the form goes to the lambdaORM.yaml: the form says so, and keeps the
  * connection in a variable instead with one click.
  */
-export const ConnectionEditor: React.FC<ConnectionEditorProps> = ({ admin, schema, source, dialect, value, onChange, editable, canAdmin, saved, locale }) => {
+export const ConnectionEditor: React.FC<ConnectionEditorProps> = ({ admin, schema, source, dialect, value, onChange, editable, canAdmin, saved, keepsSecrets = false, framed = true, locale }) => {
 	const m = connectionMessagesOf(locale)
 	const fields = fieldsOf(dialect)
 	const [mode, setMode] = useState<ConnectionMode>(() => modeFor(dialect, value))
@@ -110,7 +182,8 @@ export const ConnectionEditor: React.FC<ConnectionEditorProps> = ({ admin, schem
 		if (!admin.variables) return
 		admin.variables(schema).then(r => setVariables(r.variables), () => setVariables(undefined))
 	}
-	useEffect(() => { if (mode === 'variable') loadVariables() }, [mode, schema])
+	const usesVariables = mode === 'variable' || (mode === 'form' && fields.some(f => variableOf(form.values[f.key])))
+	useEffect(() => { if (usesVariables) loadVariables() }, [usesVariables, schema])
 
 	useEffect(() => { if (!notice) return; const t = setTimeout(() => setNotice(undefined), 4000); return () => clearTimeout(t) }, [notice])
 
@@ -191,8 +264,8 @@ export const ConnectionEditor: React.FC<ConnectionEditorProps> = ({ admin, schem
 	const testDisabled = testing || !dialect || (!canCheck && !canTest)
 
 	return (
-		<fieldset className="lw-form-group lw-connection-editor" aria-label="connection">
-			<legend>connection</legend>
+		<fieldset className={`lw-form-group lw-connection-editor${framed ? '' : ' lw-unframed'}`} aria-label="connection">
+			{framed && <legend>connection</legend>}
 			{editable && (
 				<div className="lw-toolbar">
 					<span className="lw-segmented" role="group" aria-label="connection mode">
@@ -207,7 +280,12 @@ export const ConnectionEditor: React.FC<ConnectionEditorProps> = ({ admin, schem
 
 			{mode === 'form' && (
 				<>
-					<Fields fields={fields} form={form} editable={editable} m={m} prefix="" onChange={changeForm} />
+					<Fields fields={fields} form={form} editable={editable} m={m} prefix="" onChange={changeForm} variables={{
+						source,
+						names: variables?.filter(v => v.defined).map(v => v.name),
+						connects: result?.ok === true,
+						...(canAdmin ? { save: (name: string, field: string, text: string) => saveInVariable(name, variableValueOf(dialect, field, text)) } : {})
+					}} />
 					{(editable || extraText) && (
 						<label className="lw-form-field">
 							<span>{m.extra}</span>
@@ -249,7 +327,7 @@ export const ConnectionEditor: React.FC<ConnectionEditorProps> = ({ admin, schem
 				</>
 			)}
 
-			{secret && editable && (
+			{secret && editable && !keepsSecrets && (
 				<div className="lw-notice lw-warning-text" role="note">
 					{m.plainSecret}{' '}
 					{canAdmin && (keeping === undefined

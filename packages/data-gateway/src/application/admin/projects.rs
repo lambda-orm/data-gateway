@@ -68,6 +68,18 @@ fn project_refs(text: &str) -> GatewayResult<(Value, Vec<ProjectRef>)> {
     Ok((schema, projects))
 }
 
+/// The files of the workspace the projects of a lambdaORM.yaml are in, and what each one has: what a copy of it needs.
+/// One that is not there is left out, as the schema it is copied from says it already.
+pub(super) fn project_files(text: &str, workspace: &std::path::Path) -> GatewayResult<Vec<(String, Vec<u8>)>> {
+    let (_, projects) = project_refs(text)?;
+    Ok(projects
+        .into_iter()
+        .filter_map(|project| project.file)
+        .filter(|file| is_workspace_config_file(file))
+        .filter_map(|file| std::fs::read(workspace.join(&file)).ok().map(|content| (file, content)))
+        .collect())
+}
+
 /// The file of a project in the workspace: relative, inside it, not hidden; a project written in the schema has none
 fn file_of_project(project: &ProjectRef) -> GatewayResult<String> {
     let Some(file) = project.file.as_deref().filter(|f| !f.is_empty()) else {
@@ -358,6 +370,12 @@ impl AdminService {
             .and_then(Value::as_str)
             .map(str::trim)
             .filter(|d| !d.is_empty());
+        // what it starts with (the project of a known schema); a schema that doesn't load with it is put back below
+        let elements = match body.get("content") {
+            None | Some(Value::Null) => json!([]),
+            Some(content @ Value::Array(_)) => content.clone(),
+            Some(_) => return Err(GatewayError::bad_request("content is a list of elements")),
+        };
         let schema = self.schema(path)?;
         let label = if path.is_empty() { "/" } else { path };
         let _guard = self.lock.lock().await;
@@ -380,7 +398,7 @@ impl AdminService {
         if let Some(description) = description {
             content.push(("description".to_owned(), Value::from(description)));
         }
-        content.push(("content".to_owned(), json!([])));
+        content.push(("content".to_owned(), elements));
         let project_text = to_yaml(&content);
         // application: written empty (null) or not there: its projects are its first key
         let mut base = doc.clone();

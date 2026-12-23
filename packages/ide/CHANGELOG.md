@@ -1,5 +1,44 @@
 # Changelog
 
+### Unreleased
+
+- **A wizard that takes entities from a database**, in the sources of a schema (needs the data-gateway with
+  `/admin/schema-wizard`): the source or a new connection, its tables, their columns, and what changes in the
+  `lambdaORM.yaml`, step by step in a tab.
+- **A new source, step by step** (the + of `sources`): of a known product (201 of them, 274 from λORM 0.1.22, in cards or in a list, with a
+  search), its version and database, its entities and properties, the queries of its project that can be planned on
+  them, and its connection, which may be left for later (the source is shown disconnected); or of any other database. A
+  prefix for all its entities, empty by default; a known product suggests one (λORM ≥ 0.1.22).
+- **A REST API in the wizard of a source** (Unknown → `Http`): it asks for its OpenAPI document (Swagger), by its URL or a
+  file, and its entities and properties are chosen as those of a database.
+- **An MCP server as a source** (the dialect `Mcp`, λORM ≥ 0.1.22): its form of connection, and the known products with the
+  suffix `_mcp`.
+- **The known products have their logo**, their site, their source code and its license (λORM ≥ 0.1.22), in cards made again and in the
+  list; one without a logo has the icon of its category.
+- **test checks the queries too**: besides the tests of the functions, every query of the projects is planned on the stage,
+  and the ones that can't be are shown first, with why.
+- **A field of a connection from a variable**: the button `${ }` of each field of the form of a source (host, port,
+  user, password…) takes it from a variable, says whether the `.env` has it and keeps its value there.
+- **The actions in a tab of their own**, in a schema, a stage and a source: each one its button with a short
+  explanation, and what it asks or answers under it. Each at its level: a source has the wizard, Compare, push, pull, drop,
+  introspect and incorporate, on its database; a stage, fetch, push, pull, drop, export, import, seed and migrations, on
+  all its databases; the schema, test, build and version. introspect and incorporate were only in the schema and ran on
+  the whole stage.
+- **A source has Information and Connection**: its dialect, its mapping, its description (new; the
+  gateway keeps it when pull, introspect or incorporate write the file) and the stages it is in; and how it connects.
+  Edit edits the tab where one is; in the diagram, it takes entities and properties out of the schema and adds properties
+  (from a column of the table, or by hand), with the chosen entity on the right. The diagrams of a source
+  and of a mapping fill the view. Help,
+  Rename, Remove and Edit are next to the tabs, in a source, a stage and a schema.
+- **A mapping is read and edited in one view**: its tabs, Help, Rename, Remove and Edit in its header, and no other tab to edit
+  it. Its list is a grid: the table of each entity and, unfolded, its columns, their types, sizes and read expression, edited in
+  their cells, moved by ↑ ↓ or by their handle; a column used twice is marked. In the diagram, the chosen table is on its right, from top to bottom, and its width can be changed.
+- **The List of a source**, before its Diagram: its entities with their tables and columns, the grid of a mapping. Edited, also
+  entities and properties are taken out and properties added; List and Diagram edit the same draft, saved in one write.
+- The stage of a source is asked only when it is in several.
+- **The preview of push and drop** with the gateway in Rust: their SQL, by entity (it showed `[object Object]`).
+- **Pull**: the columns of a new table are shown to choose (with the gateway in Rust the step had none).
+
 ### 1.32.0 (2026-12-21)
 
 - **The form of a mapping**: Edit on a mapping opens its form on the same tab (List or Diagram); the form has Config

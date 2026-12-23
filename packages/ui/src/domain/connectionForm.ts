@@ -17,6 +17,8 @@ export interface ConnectionField {
 	kind: FieldKind
 	label?: string
 	placeholder?: string
+	/** its value can't come from a variable: the adapter takes only a number, and a variable is a text */
+	literal?: boolean
 	/** of a checkbox: what the adapter takes when it isn't written */
 	default?: boolean
 }
@@ -57,6 +59,17 @@ export const suggestedVariable = (source: string | undefined): string => {
 	const name = (source ?? '').replace(/([a-z0-9])([A-Z])/g, '$1_$2').replace(/[^A-Za-z0-9]+/g, '_').replace(/^_+|_+$/g, '').toUpperCase()
 	return `ORM_${name || 'SOURCE'}_CNX`
 }
+
+/** a name for the variable of one field of the connection of a source: ORM_MAIN_PASSWORD */
+export const suggestedFieldVariable = (source: string | undefined, field: string): string =>
+	`${suggestedVariable(source).replace(/_CNX$/, '')}_${field.replace(/([a-z0-9])([A-Z])/g, '$1_$2').toUpperCase()}`
+
+/** whether a field can be a variable of its own (a checkbox, a list or a JSON can't; a JSON takes them inside) */
+export const takesVariable = (field: ConnectionField): boolean => !field.literal && ['text', 'number', 'password'].includes(field.kind)
+
+/** what the variable of a field keeps: in MongoDB the user and the password go inside a url, encoded */
+export const variableValueOf = (dialect: string | undefined, field: string, text: string): string =>
+	dialect === 'MongoDB' && ['user', 'password', 'authSource', 'replicaSet'].includes(field) ? encodeURIComponent(text) : text
 
 const getAt = (object: Json, path: string[]): Json => path.reduce((v, k) => isObject(v) ? v[k] : undefined, object)
 const setAt = (object: Record<string, Json>, path: string[], value: Json) => {
@@ -225,7 +238,7 @@ const mongo: Spec = {
 			if (match[3]) values.password = decode(match[3])
 			// one host with its port; several (a replica set) stay as they are
 			const hosts = match[4] ?? ''
-			const one = !hosts.includes(',') ? /^(.*?)(?::(\d+))?$/.exec(hosts) : null
+			const one = !hosts.includes(',') ? /^(.*?)(?::(\d+|\$\{?\w+\}?))?$/.exec(hosts) : null
 			values.host = one ? one[1] : hosts
 			if (one?.[2]) values.port = one[2]
 			const rest: string[] = []
@@ -302,15 +315,24 @@ const SPECS: Record<string, Spec> = {
 	Http: byPaths([
 		at('url', 'text', undefined, { placeholder: 'https://api.example.com/v1' }),
 		plain('headers', 'json', { placeholder: '{"x-api-key": "${API_KEY}"}' }),
-		at('timeout', 'number')
+		at('timeout', 'number', undefined, { literal: true })
 	], {}),
 	Grpc: byPaths([
 		at('url', 'text', undefined, { placeholder: 'localhost:50051' }),
 		plain('proto', 'list', { placeholder: 'protos/orders.proto' }),
 		plain('service', 'text', { placeholder: 'shop.Orders' }),
 		at('tls', 'checkbox', undefined, { default: false }),
-		at('timeout', 'number'),
+		at('timeout', 'number', undefined, { literal: true }),
 		plain('includeDirs', 'list', { placeholder: 'protos' })
+	], {}),
+	Mcp: byPaths([
+		at('url', 'text', undefined, { placeholder: 'https://mcp.example.com/mcp' }),
+		plain('headers', 'json', { placeholder: '{"Authorization": "Bearer ${MCP_TOKEN}"}' }),
+		at('timeout', 'number', undefined, { literal: true }),
+		// a server by stdio, in the place of the url (the gateway needs LAMBDAORM_MCP_STDIO=true)
+		plain('command', 'text', { placeholder: 'npx' }),
+		plain('args', 'list', { placeholder: '-y, @acme/mcp-server' }),
+		plain('env', 'json', { placeholder: '{"ACME_TOKEN": "${ACME_TOKEN}"}' })
 	], {})
 }
 
@@ -374,6 +396,18 @@ export const plainSecretIn = (connection: unknown): boolean => {
 	}
 	walk(value)
 	return found
+}
+
+/**
+ * The connection with only its password in a variable, and what the variable keeps; undefined when the form can't show
+ * it or its secret is somewhere else (a header, a url): then the whole connection is kept in one
+ */
+export const passwordInVariable = (dialect: string | undefined, connection: unknown, name: string): { connection: Json, value: string } | undefined => {
+	const form = formOf(dialect, connection)
+	const password = form?.values.password
+	if (!form || typeof password !== 'string' || !password || isReference(password)) return undefined
+	const kept = connectionOf(dialect, { ...form, values: { ...form.values, password: `\${${name}}` } })
+	return plainSecretIn(kept) ? undefined : { connection: kept, value: variableValueOf(dialect, 'password', password) }
 }
 
 /** the initial values of a new connection of a dialect (its port) */

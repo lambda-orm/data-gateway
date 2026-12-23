@@ -1,13 +1,23 @@
 import React, { useCallback, useEffect, useState } from 'react'
 import { AdminApiPort, CommandName, CommandPreview, CommandsSummary, Job, Migration, SchemaScope } from '../application/ports'
 import { adminMessagesOf, format } from '../domain/adminI18n'
+import { sourceMessagesOf } from '../domain/sourceI18n'
+import { PreviewSentence, sentenceText } from '../domain/sourceView'
 import { toYaml } from '../domain/results'
 import { Icons, Modal } from './dialogs'
 import { BuildDialog } from './BuildDialog'
+import { FormPlaceContext } from './FormPlace'
+import { ActionItem, ActionList } from './ActionList'
 
 export interface CommandsPanelProps {
 	admin: AdminApiPort
 	schema: string
+	/**
+	 * the stage they run on: the panel of a stage, with what works on its data and its databases (fetch, export, import,
+	 * push, pull, drop, migrations, seed) and its jobs. None: the panel of the schema, with what is of all of it (test,
+	 * build, version). What works on one database (introspect, incorporate) is in the view of its source
+	 */
+	stageName?: string
 	/** the credential may save in the workspace (an export to data/) */
 	canSave?: boolean
 	locale?: string
@@ -17,7 +27,9 @@ export interface CommandsPanelProps {
 	canBuild?: boolean
 	/** the heading (the tab of a schema: its name); Commands by default */
 	title?: string
-	/** shown under the toolbar, before what the commands answer (what the schema is) */
+	/** changes when it is asked to be edited: the tab Information comes to the front */
+	editRequest?: number
+	/** the tab Information (what the schema or the stage is: its form) */
 	children?: React.ReactNode
 	/** its role of λORM or its stage chosen (its session): who shows them follows (the tree) */
 	onChosen?: () => void
@@ -30,11 +42,65 @@ const PREVIEWED: CommandName[] = ['push', 'drop', 'import', 'pull', 'introspect'
 /** the result of the tests of a function on a dialect (λORM's orm.executeTests): what the command test answers */
 interface FunctionTestReport { function: string, dialect: string, passed: boolean, error?: string }
 
+/** a query of the projects planned on the stage */
+interface QueryCheck { query: string, project: string, passed: boolean, error?: string }
+
+/** what test answers: the functions, and the queries when the gateway checks them (an older one, only the functions) */
+type TestResult = FunctionTestReport[] | { functions: FunctionTestReport[], queries: QueryCheck[] }
+
+const TestReport: React.FC<{ m: ReturnType<typeof adminMessagesOf>, result: TestResult }> = ({ m, result }) => {
+	const functions = Array.isArray(result) ? result : result.functions
+	const queries = Array.isArray(result) ? undefined : result.queries
+	const outcome = (report: { passed: boolean, error?: string }) =>
+		<td className={report.passed ? undefined : 'lw-error-text'}>{report.passed ? m.testPassed : `${m.testFailed}: ${report.error ?? ''}`}</td>
+	return (
+		<>
+			{functions.length === 0
+				? <p>{m.testsNone}</p>
+				: (
+					<table className="lw-table" aria-label="tests">
+						<thead><tr><th>{m.testFunction}</th><th>{m.testDialect}</th><th>{m.testResult}</th></tr></thead>
+						<tbody>
+							{functions.map(report => (
+								<tr key={`${report.function}-${report.dialect}`}>
+									<td><code>{report.function}</code></td>
+									<td>{report.dialect}</td>
+									{outcome(report)}
+								</tr>
+							))}
+						</tbody>
+					</table>
+				)}
+			{queries && (queries.length === 0
+				? <p>{m.queriesNone}</p>
+				: (
+					<>
+						<p role="status">{format(m.queriesValid, { n: queries.filter(q => q.passed).length, total: queries.length })}</p>
+						<table className="lw-table" aria-label="queries">
+							<thead><tr><th>{m.testQuery}</th><th>{m.testProject}</th><th>{m.testResult}</th></tr></thead>
+							<tbody>
+								{/* what fails, first */}
+								{[...queries.filter(q => !q.passed), ...queries.filter(q => q.passed)].map(q => (
+									<tr key={`${q.project}-${q.query}`}>
+										<td><code>{q.query}</code></td>
+										<td>{q.project}</td>
+										{outcome(q)}
+									</tr>
+								))}
+							</tbody>
+						</table>
+					</>
+				))}
+		</>
+	)
+}
+
 /** The sentences of a preview as lines: push gives them by source, migrate by source and migration, drop as a list */
 const sentencesOf = (preview: CommandPreview): { source?: string, version?: string, sentences: string[] }[] => {
-	const list = preview.sentences ?? []
-	if (list.every(s => s && typeof s === 'object' && 'source' in (s as any))) return list as { source: string, version?: string, sentences: string[] }[]
-	return [{ sentences: list.map(s => typeof s === 'string' ? s : (s as any)?.sentence ?? JSON.stringify(s)) }]
+	const list = (preview.sentences ?? []) as (PreviewSentence | { source: string, version?: string, sentences: PreviewSentence[] })[]
+	const grouped = (s: typeof list[number]): s is { source: string, version?: string, sentences: PreviewSentence[] } => !!s && typeof s === 'object' && 'source' in s
+	if (list.every(grouped)) return list.map(group => ({ ...group, sentences: group.sentences.map(sentenceText) }))
+	return [{ sentences: list.map(s => sentenceText(s as PreviewSentence)) }]
 }
 
 const download = (name: string, value: unknown) => {
@@ -49,37 +115,38 @@ const download = (name: string, value: unknown) => {
 }
 
 /**
- * The commands of the CLI on a workspace (docs/DATA_GATEWAY_ADMIN_PLAN.md §3.4, §4): fetch and export run at once as a
+ * The commands of a schema or, with `stageName`, of one of its stages (docs/DATA_GATEWAY_ADMIN_PLAN.md §3.4, §4): fetch and export run at once as a
  * job; push, drop and import first show what they will do (the sentences by source, the rows of each entity) and run
  * exactly that. The last jobs, with their result.
  */
-export const CommandsPanel: React.FC<CommandsPanelProps> = ({ admin, schema, canSave = false, locale, pollMs = 1000, canBuild = false, title, children, onChosen, scopeRevision }) => {
-	// the form of a command that needs a file (import, introspect, incorporate) or a choice (build)
-	const [form, setForm] = useState<'import' | 'introspect' | 'incorporate' | 'build'>()
+export const CommandsPanel: React.FC<CommandsPanelProps> = ({ admin, schema, canSave = false, locale, pollMs = 1000, canBuild = false, title, children, onChosen, scopeRevision, stageName, editRequest }) => {
+	// the form of a command that needs a file (import) or a choice (build)
+	const [form, setForm] = useState<'import' | 'build'>()
 	const [built, setBuilt] = useState<{ path: string, written?: string }[]>()
 	const m = adminMessagesOf(locale)
+	const [tab, setTab] = useState<'information' | 'actions'>(children ? 'information' : 'actions')
+	const [bar, setBar] = useState<HTMLElement | null>(null)
+	useEffect(() => { if (editRequest !== undefined) setTab('information') }, [editRequest])
 	const [summary, setSummary] = useState<CommandsSummary>()
-	const [stage, setStage] = useState('')
+	const [chosenStage, setStage] = useState('')
+	const stage = stageName ?? chosenStage
 	const [jobs, setJobs] = useState<Job[]>([])
 	const [open, setOpen] = useState<Job>()
 	const [preview, setPreview] = useState<CommandPreview>()
 	const [data, setData] = useState<unknown>()
-	// introspect, incorporate: the data to read the entities from, and their entity
-	const [source, setSource] = useState<unknown>()
-	const [entity, setEntity] = useState('')
 	const [error, setError] = useState<string>()
 	const [busy, setBusy] = useState(false)
 	// what it works with in the schema (docs/DATA_GATEWAY_AUTHORIZATION.md §4): its role of λORM and its stage, chosen
 	// among its own; a gateway without them, the stages of the schema
 	const [scope, setScope] = useState<SchemaScope>()
 	const loadScope = useCallback(async () => {
-		if (!admin.scope) return
+		if (!admin.scope || stageName) return
 		try {
 			const now = await admin.scope(schema)
 			setScope(now)
 			if (now.stage) setStage(now.stage)
 		} catch { setScope(undefined) }
-	}, [admin, schema])
+	}, [admin, schema, stageName])
 	useEffect(() => { loadScope() }, [loadScope, scopeRevision])
 	const choose = (choice: { view?: string, stage?: string }) => attempt(async () => {
 		if (!admin.choose) return
@@ -92,14 +159,15 @@ export const CommandsPanel: React.FC<CommandsPanelProps> = ({ admin, schema, can
 
 	const refresh = useCallback(async () => {
 		try {
-			const list = await admin.jobs(schema)
+			const all = await admin.jobs(schema)
+			const list = stageName ? all.filter(j => j.stage === stageName) : all
 			setJobs(list)
 			if (open && open.status === 'running') {
 				const now = list.find(j => j.id === open.id)
 				if (now && now.status !== 'running') setOpen(await admin.job(schema, now.id))
 			}
 		} catch { /* the next time */ }
-	}, [admin, schema, open])
+	}, [admin, schema, stageName, open])
 
 	useEffect(() => {
 		admin.commands(schema).then(s => { setSummary(s); setStage(current => current || (s.stages[0] ?? '')) }, e => setError(e?.message ?? String(e)))
@@ -121,6 +189,7 @@ export const CommandsPanel: React.FC<CommandsPanelProps> = ({ admin, schema, can
 	}
 
 	const start = (command: CommandName, body: Record<string, unknown> = {}) => attempt(async () => {
+		setBuilt(undefined)
 		const answer = await admin.runCommand(schema, command, { stage: stage || undefined, ...body }) as Job
 		setPreview(undefined)
 		if ((answer as any).id) {
@@ -132,108 +201,55 @@ export const CommandsPanel: React.FC<CommandsPanelProps> = ({ admin, schema, can
 	})
 
 	const ask = (command: CommandName, extra: { version?: string } = {}) => attempt(async () => {
-		const body = command === 'import' ? { data } : command === 'introspect' || command === 'incorporate' ? { data: source, name: entity.trim() } : extra
+		const body = command === 'import' ? { data } : extra
+		setBuilt(undefined)
 		setPreview(await admin.previewCommand(schema, command, { stage: stage || undefined, ...body }))
 	})
 
-	const readFile = (set: (value: unknown) => void) => (e: React.ChangeEvent<HTMLInputElement>) => {
+	const chooseFile = (e: React.ChangeEvent<HTMLInputElement>) => {
 		const file = e.target.files?.[0]
 		e.target.value = ''
 		if (!file) return
-		file.text().then(text => { set(JSON.parse(text)); setError(undefined) }).catch(err => setError(String(err?.message ?? err)))
+		file.text().then(text => { setData(JSON.parse(text)); setError(undefined) }).catch(err => setError(String(err?.message ?? err)))
 	}
-	const chooseFile = readFile(setData)
 
-	const can = (command: CommandName) => !!summary?.can[command] && !busy && !anyRunning
+	const waits = busy || anyRunning
+	const item = (key: string, name: string, icon: React.ReactNode, onRun: () => void, asks = false, command = key as CommandName): ActionItem =>
+		({ key, name, icon, onRun, asks, text: (m as any)[`cmd_${key}`], allowed: !summary || !!summary.can[command], disabled: !summary || waits })
+	const actions: ActionItem[] = stageName
+		? [
+			item('fetch', 'fetch', <Icons.compare size={18} />, () => start('fetch')),
+			item('push', 'push', <Icons.push size={18} />, () => ask('push'), true),
+			item('pull', 'pull', <Icons.pull size={18} />, () => ask('pull'), true),
+			item('drop', 'drop', <Icons.drop size={18} />, () => ask('drop'), true),
+			item('export', 'export', <Icons.exportData size={18} />, () => start('export')),
+			...(canSave ? [item('exportSave', 'export → data/', <Icons.saveData size={18} />, () => start('export', { save: true }), false, 'export')] : []),
+			item('import', 'import', <Icons.importData size={18} />, () => setForm('import'), true),
+			item('seed', 'seed', <Icons.seed size={18} />, () => ask('seed'), true),
+			item('migrations', 'migrations', <Icons.migrations size={18} />, () => start('migrations'))
+			]
+		: [
+			item('test', 'test', <Icons.test size={18} />, () => start('test', { queries: true })),
+			...(canBuild ? [{ ...item('build', 'build', <Icons.code size={18} />, () => setForm('build'), true), allowed: true, disabled: busy }] : []),
+			{ ...item('version', 'version', <Icons.info size={18} />, () => start('version')), disabled: !summary || busy }
+			]
+	// what an action asks or answers goes under it: migrate comes from the list of migrations, an export saved is its own
+	const shown = preview?.command ?? (built ? 'build' : open?.command)
+	const at = shown === 'migrate' ? 'migrations' : shown === 'export' && open?.file ? 'exportSave' : shown
 
-	// a command of the toolbar: its icon, its name to be read, its description on hover
-	const tool = (command: string, label: string, icon: React.ReactNode, enabled: boolean, onClick: () => void) => (
-		<button type="button" className="lw-tool" aria-label={label} title={`${label} — ${(m as any)[`cmd_${command}`] ?? ''}`} disabled={!enabled} onClick={onClick}>{icon}</button>
-	)
-
-
-	return (
-		<section className="lw-commands" aria-label={`${m.commands} — ${schema || '/'}`}>
-			<div className="lw-toolbar lw-command-toolbar" role="toolbar" aria-label={m.commands}>
-				<strong>{title ?? m.commands}</strong>
-				{scope?.view && admin.choose && (
-					<label className="lw-type">{m.viewChoice}{' '}
-						<select aria-label="view" value={scope.view} disabled={busy} onChange={e => choose({ view: e.target.value })}>
-							{(views.length ? views : [scope.view]).map(v => <option key={v} value={v}>{v}</option>)}
-						</select>
-					</label>
-				)}
-				<label className="lw-type">{m.stage}{' '}
-					<select aria-label="stage" value={stage} onChange={e => {
-						setStage(e.target.value)
-						setPreview(undefined)
-						// what it works with: the stage of its role it chose, kept in its session
-						if (scope?.view && admin.choose) choose({ view: scope.view, stage: e.target.value })
-					}}>
-						{(scope?.stages?.length ? scope.stages : summary?.stages ?? []).map(s => <option key={s} value={s}>{s}</option>)}
-					</select>
-				</label>
-				<span className="lw-tool-group">
-					{tool('fetch', 'fetch', <Icons.compare size={18} />, can('fetch'), () => start('fetch'))}
-					{tool('export', 'export', <Icons.exportData size={18} />, can('export'), () => start('export'))}
-					{canSave && tool('exportSave', 'export → data/', <Icons.saveData size={18} />, can('export'), () => start('export', { save: true }))}
-					{tool('import', 'import…', <Icons.importData size={18} />, can('import'), () => setForm('import'))}
-				</span>
-				<span className="lw-tool-group">
-					{tool('push', 'push…', <Icons.push size={18} />, can('push'), () => ask('push'))}
-					{tool('pull', 'pull…', <Icons.pull size={18} />, can('pull'), () => ask('pull'))}
-					{tool('drop', 'drop…', <Icons.drop size={18} />, can('drop'), () => ask('drop'))}
-				</span>
-				<span className="lw-tool-group">
-					{tool('migrations', 'migrations', <Icons.migrations size={18} />, can('migrations'), () => start('migrations'))}
-					{tool('seed', 'seed…', <Icons.seed size={18} />, can('seed'), () => ask('seed'))}
-					{tool('test', 'test', <Icons.test size={18} />, can('test'), () => start('test'))}
-				</span>
-				<span className="lw-tool-group">
-					{tool('introspect', 'introspect…', <Icons.introspect size={18} />, can('introspect'), () => setForm('introspect'))}
-					{tool('incorporate', 'incorporate…', <Icons.incorporate size={18} />, can('incorporate'), () => setForm('incorporate'))}
-				</span>
-				<span className="lw-tool-group">
-					{canBuild && tool('build', 'build…', <Icons.code size={18} />, !busy, () => setForm('build'))}
-					{tool('version', 'version', <Icons.info size={18} />, !!summary?.can.version && !busy, () => start('version'))}
-				</span>
-			</div>
-			{children}
-			{form === 'build' && <BuildDialog admin={admin} schema={schema} locale={locale} onClose={() => setForm(undefined)} onBuilt={setBuilt} />}
-			{form && form !== 'build' && (
-				<Modal title={`${form}…`} onClose={() => setForm(undefined)}>
-					<div className="lw-form">
-						{form === 'import' && (
-							<label>{m.chooseExport}<input type="file" accept="application/json,.json" aria-label={m.chooseExport} onChange={chooseFile} /></label>
-						)}
-						{(form === 'introspect' || form === 'incorporate') && (
-							<>
-								<label>{m.dataFile}<input type="file" accept="application/json,.json" aria-label={m.dataFile} onChange={readFile(setSource)} /></label>
-								<label>{m.entityOfData}<input aria-label={m.entityOfData} value={entity} onChange={e => setEntity(e.target.value)} /></label>
-								{form === 'incorporate' && <small className="lw-type">{m.incorporateNote}</small>}
-							</>
-						)}
-						<div className="lw-form-actions">
-							<button type="button" onClick={() => setForm(undefined)}>{m.cancel}</button>
-							<button type="button" className="lw-primary"
-								disabled={busy || (form === 'import' ? data === undefined : source === undefined || !entity.trim())}
-								onClick={() => { const command = form; setForm(undefined); ask(command) }}>{m.preview}</button>
-						</div>
-					</div>
-				</Modal>
-			)}
-			{built && (
+	const detail = (preview || built || open) && (
+		<>
+			{built && !preview && (
 				<div className="lw-job" role="region" aria-label={m.build}>
 					<p className="lw-type">{format(m.written, { n: built.filter(f => f.written === 'created' || f.written === 'updated').length })}</p>
 					<ul>{built.map(f => <li key={f.path}><code>{f.path}</code> <span className="lw-type">{f.written}</span></li>)}</ul>
 				</div>
 			)}
-			{error && <div className="lw-notice" role="alert">{error}</div>}
 			{preview && (
 				<CommandPreviewBox key={preview.previewId} preview={preview} locale={locale} busy={busy} onCancel={() => setPreview(undefined)}
 					onRun={({ force, allowDestructive }) => start(preview.command, { previewId: preview.previewId, force, stage: preview.stage, ...(allowDestructive !== undefined ? { allowDestructive } : {}) })} />
 			)}
-			{open && (
+			{open && !preview && !built && (
 				<div className="lw-job" role="region" aria-label={`${open.command} ${open.id}`}>
 					<p>
 						<strong>{open.command}{open.stage ? ` ${open.stage}` : ''}</strong>{' '}
@@ -262,7 +278,7 @@ export const CommandsPanel: React.FC<CommandsPanelProps> = ({ admin, schema, can
 												<td>
 													{/* back to an applied version that has a later one applied (the first row of each version) */}
 													{mig.status === 'applied' && all.findIndex(x => x.version === mig.version) === i && all.some(x => x.status === 'applied' && x.version > mig.version) &&
-														<button type="button" disabled={!can('migrate')} title={m.cmd_migrate} onClick={() => ask('migrate', { version: mig.version })}>{m.migrateTo}</button>}
+														<button type="button" disabled={!summary?.can.migrate || waits} title={m.cmd_migrate} onClick={() => ask('migrate', { version: mig.version })}>{m.migrateTo}</button>}
 												</td>
 											</tr>
 										))}
@@ -270,45 +286,85 @@ export const CommandsPanel: React.FC<CommandsPanelProps> = ({ admin, schema, can
 								</table>
 								)
 					)}
-					{open.status === 'done' && open.command === 'test' && Array.isArray(open.result) && (
-						open.result.length === 0
-							? <p>{m.testsNone}</p>
-							: (
-								<table className="lw-table" aria-label="tests">
-									<thead><tr><th>{m.testFunction}</th><th>{m.testDialect}</th><th>{m.testResult}</th></tr></thead>
-									<tbody>
-										{(open.result as FunctionTestReport[]).map(report => (
-											<tr key={`${report.function}-${report.dialect}`}>
-												<td><code>{report.function}</code></td>
-												<td>{report.dialect}</td>
-												<td className={report.passed ? undefined : 'lw-error-text'}>{report.passed ? m.testPassed : `${m.testFailed}: ${report.error ?? ''}`}</td>
-											</tr>
-										))}
-									</tbody>
-								</table>
-								)
-					)}
+					{open.status === 'done' && open.command === 'test' && !!open.result && <TestReport m={m} result={open.result as TestResult} />}
 					{open.status === 'done' && open.result !== undefined && open.command !== 'migrations' && open.command !== 'test' && <pre className="lw-sentences">{toYaml(open.result).slice(0, 20000)}</pre>}
 				</div>
 			)}
-			<h4>{m.jobs}</h4>
-			{jobs.length === 0
-				? <p className="lw-type">{m.noJobs}</p>
-				: (
-					<table className="lw-table lw-jobs">
-						<tbody>
-							{jobs.map(job => (
-								<tr key={job.id} onClick={() => admin.job(schema, job.id).then(setOpen, () => undefined)} className={open?.id === job.id ? 'lw-active' : undefined}>
-									<td>{job.command}</td>
-									<td>{job.stage ?? ''}</td>
-									<td className={job.status === 'failed' ? 'lw-error-text' : undefined}>{m[job.status]}</td>
-									<td>{job.credential}</td>
-									<td>{new Date(job.startedAt).toLocaleString()}</td>
-								</tr>
-							))}
-						</tbody>
-					</table>
-					)}
+		</>
+	)
+
+	return (
+		<section className="lw-commands" aria-label={`${m.commands} — ${schema || '/'}`}>
+			<div className="lw-header">
+				<h2 className="lw-title">{title ?? m.commands}</h2>
+				{children && (
+					<div className="lw-toolbar" role="tablist" aria-label={title ?? m.commands}>
+						{(['information', 'actions'] as const).map(key => (
+							<button key={key} type="button" role="tab" aria-selected={tab === key} className={tab === key ? 'lw-active' : ''} onClick={() => setTab(key)}>
+								{key === 'information' ? <Icons.info size={14} /> : <Icons.run size={14} />}{key === 'information' ? sourceMessagesOf(locale).information : m.actions}
+							</button>
+						))}
+					</div>
+				)}
+				{scope?.view && admin.choose && (
+					<label className="lw-type">{m.viewChoice}{' '}
+						<select aria-label="view" value={scope.view} disabled={busy} onChange={e => choose({ view: e.target.value })}>
+							{(views.length ? views : [scope.view]).map(v => <option key={v} value={v}>{v}</option>)}
+						</select>
+					</label>
+				)}
+				{!stageName && (
+					<label className="lw-type">{m.stage}{' '}
+						<select aria-label="stage" value={stage} onChange={e => {
+							setStage(e.target.value)
+							setPreview(undefined)
+							// what it works with: the stage of its role it chose, kept in its session
+							if (scope?.view && admin.choose) choose({ view: scope.view, stage: e.target.value })
+						}}>
+							{(scope?.stages?.length ? scope.stages : summary?.stages ?? []).map(s => <option key={s} value={s}>{s}</option>)}
+						</select>
+					</label>
+				)}
+				<span className="lw-form-bar" ref={setBar} />
+			</div>
+			{error && <div className="lw-notice" role="alert">{error}</div>}
+			{/* kept while the actions are seen: a form half written stays */}
+			{children && <div hidden={tab !== 'information'}><FormPlaceContext.Provider value={{ bar, show: () => setTab('information') }}>{children}</FormPlaceContext.Provider></div>}
+			{form === 'build' && <BuildDialog admin={admin} schema={schema} locale={locale} onClose={() => setForm(undefined)} onBuilt={setBuilt} />}
+			{form === 'import' && (
+				<Modal title="import…" onClose={() => setForm(undefined)}>
+					<div className="lw-form">
+						<label>{m.chooseExport}<input type="file" accept="application/json,.json" aria-label={m.chooseExport} onChange={chooseFile} /></label>
+						<div className="lw-form-actions">
+							<button type="button" onClick={() => setForm(undefined)}>{m.cancel}</button>
+							<button type="button" className="lw-primary" disabled={busy || data === undefined} onClick={() => { setForm(undefined); ask('import') }}>{m.preview}</button>
+						</div>
+					</div>
+				</Modal>
+			)}
+			{tab === 'actions' && (
+				<>
+					<ActionList actions={actions} at={at} detail={detail} locale={locale} />
+					<h4>{m.jobs}</h4>
+					{jobs.length === 0
+						? <p className="lw-type">{m.noJobs}</p>
+						: (
+							<table className="lw-table lw-jobs">
+								<tbody>
+									{jobs.map(job => (
+										<tr key={job.id} onClick={() => admin.job(schema, job.id).then(found => { setBuilt(undefined); setPreview(undefined); setOpen(found) }, () => undefined)} className={open?.id === job.id ? 'lw-active' : undefined}>
+											<td>{job.command}</td>
+											<td>{job.stage ?? ''}</td>
+											<td className={job.status === 'failed' ? 'lw-error-text' : undefined}>{m[job.status]}</td>
+											<td>{job.credential}</td>
+											<td>{new Date(job.startedAt).toLocaleString()}</td>
+										</tr>
+									))}
+								</tbody>
+							</table>
+							)}
+				</>
+			)}
 		</section>
 	)
 }
@@ -332,6 +388,18 @@ export interface CommandPreviewBoxProps {
 	notice?: React.ReactNode
 }
 
+/** The lines of the lambdaORM.yaml that change, with those around them */
+export const SchemaDiff: React.FC<{ diff: NonNullable<CommandPreview['diff']>, locale?: string }> = ({ diff, locale }) => (
+	<>
+		<p className="lw-type">{format(adminMessagesOf(locale).linesChanged, { added: diff.added, removed: diff.removed })}</p>
+		{diff.hunks.map((hunk, i) => (
+			<pre key={i} className="lw-sentences lw-diff" aria-label={`@@ ${hunk.oldStart} ${hunk.newStart} @@`}>
+				{hunk.lines.map((line, n) => <span key={n} className={line.op === '+' ? 'lw-diff-add' : line.op === '-' ? 'lw-diff-remove' : undefined}>{`${line.op}${line.text}`}</span>)}
+			</pre>
+		))}
+	</>
+)
+
 /**
  * What a command will do, and its confirmation (docs/DATA_GATEWAY_ADMIN_PLAN.md §4): the diff of the lambdaORM.yaml
  * (pull, introspect, incorporate), the rows of each entity (import), the sentences by source; what can lose data runs only
@@ -350,16 +418,7 @@ export const CommandPreviewBox: React.FC<CommandPreviewBoxProps> = ({ preview, l
 	return (
 		<div className="lw-preview" role="region" aria-label={format(m.willRun, { name: preview.command, stage: preview.stage })}>
 			<p><strong>{format(preview.diff ? m.schemaChanges : m.willRun, { name: preview.command, stage: preview.stage })}</strong>{preview.source && <span className="lw-type"> · source {preview.source}</span>}</p>
-			{preview.diff && (
-				<>
-					<p className="lw-type">{format(m.linesChanged, { added: preview.diff.added, removed: preview.diff.removed })}</p>
-					{preview.diff.hunks.map((hunk, i) => (
-						<pre key={i} className="lw-sentences lw-diff" aria-label={`@@ ${hunk.oldStart} ${hunk.newStart} @@`}>
-							{hunk.lines.map((line, n) => <span key={n} className={line.op === '+' ? 'lw-diff-add' : line.op === '-' ? 'lw-diff-remove' : undefined}>{`${line.op}${line.text}`}</span>)}
-						</pre>
-					))}
-				</>
-			)}
+			{preview.diff && <SchemaDiff diff={preview.diff} locale={locale} />}
 			{preview.command === 'incorporate' && <p className="lw-type">{m.incorporateNote}</p>}
 			{preview.command === 'seed' && ((preview.files ?? []).length
 				? <><p>{m.seedFiles}</p><ul>{preview.files!.map(f => <li key={f}><code>{f}</code></li>)}</ul></>

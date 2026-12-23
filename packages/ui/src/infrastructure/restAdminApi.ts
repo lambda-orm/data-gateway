@@ -1,4 +1,4 @@
-import { FunctionTestReport, ProjectElementSaved, AdminApiPort, AdminCapabilities, SchemaChange, SchemaHistoryQuery, CommandName, CommandPreview, CommandsSummary, ExpressionCheck, ExpressionLanguage, Job, SchemaIssue, SchemaPatch, SchemaVariable, StageRouting, WorkbenchProblem, CommandScope, SourceStructure, CodeParts, SchemaScope, ConnectionCheck, ConnectionTest } from '../application/ports'
+import { FunctionTestReport, ProjectElementSaved, AdminApiPort, AdminCapabilities, SchemaChange, SchemaHistoryQuery, CommandName, CommandPreview, CommandsSummary, ExpressionCheck, ExpressionLanguage, Job, SchemaIssue, SchemaPatch, SchemaVariable, StageRouting, WorkbenchProblem, CommandScope, SourceStructure, CodeParts, SchemaScope, ConnectionCheck, ConnectionTest, WizardPreview, KnownProjectPlan, KnownSchemaInfo, WizardTarget, PullSelection } from '../application/ports'
 import { SavedItem } from '../domain/savedItems'
 import { GatewayRequestError, HeadersProvider } from './restQueryApi'
 
@@ -76,7 +76,7 @@ export class RestAdminApi implements AdminApiPort {
 		return (await this.request(`/workspaces/${schemaSegment(schema)}/project-file?file=${encodeURIComponent(file)}`, { method: 'PUT', body: { text }, headers: { 'If-Match': `"${version}"` } })).body as { path: string, version: string }
 	}
 
-	public async createProject (schema: string, project: { name: string, file?: string, description?: string }) {
+	public async createProject (schema: string, project: { name: string, file?: string, description?: string, content?: Record<string, unknown>[] }) {
 		return (await this.request(`/workspaces/${schemaSegment(schema)}/projects`, { method: 'POST', body: project })).body as { name: string, file: string, version: string }
 	}
 
@@ -114,6 +114,10 @@ export class RestAdminApi implements AdminApiPort {
 
 	public async patchSchema (schema: string, patch: SchemaPatch) {
 		return (await this.request(`/workspaces/${schemaSegment(schema)}/schema`, { method: 'PATCH', body: patch })).body as { version: string, references: string[], added: number, removed: number }
+	}
+
+	public async patchSchemaAll (schema: string, patches: SchemaPatch[]) {
+		return (await this.request(`/workspaces/${schemaSegment(schema)}/schema`, { method: 'PATCH', body: { patches } })).body as { version: string, references: string[], added: number, removed: number }
 	}
 
 	public async variables (schema: string) {
@@ -182,7 +186,30 @@ export class RestAdminApi implements AdminApiPort {
 
 	public async sourceStructure (schema: string, source: string, stage?: string) {
 		const query = stage ? `?stage=${encodeURIComponent(stage)}` : ''
-		return (await this.request(`/workspaces/${schemaSegment(schema)}/sources/${encodeURIComponent(source)}/structure${query}`)).body as SourceStructure
+		const read = (await this.request(`/workspaces/${schemaSegment(schema)}/sources/${encodeURIComponent(source)}/structure${query}`)).body as any
+		// the gateway in Rust answers it as λORM reads it: by mapping
+		const mapping = read?.entities ? undefined : read?.mappings?.[0]
+		return (mapping ? { ...read, mapping: mapping.name, dbSchema: mapping.dbSchema, entities: mapping.entities ?? [] } : read) as SourceStructure
+	}
+
+	public async knownSchemas () {
+		return ((await this.request('/known-schemas')).body as { schemas: KnownSchemaInfo[] }).schemas
+	}
+
+	public async knownSchema (name: string, version?: string) {
+		return (await this.request(`/known-schemas/${encodeURIComponent(name)}${version ? `?version=${encodeURIComponent(version)}` : ''}`)).body as KnownSchemaInfo & { dialects: { dialect: string, entities: number }[] }
+	}
+
+	public async knownProject (request: WizardTarget & PullSelection & { entities: string[], stage?: string }) {
+		return (await this.request('/schema-wizard/project', { body: request })).body as KnownProjectPlan
+	}
+
+	public async wizardStructure (request: WizardTarget) {
+		return (await this.request('/schema-wizard/structure', { body: request })).body as SourceStructure
+	}
+
+	public async wizardPreview (request: WizardTarget & PullSelection & { entities: string[], stage?: string }) {
+		return (await this.request('/schema-wizard/preview', { body: request })).body as WizardPreview
 	}
 
 	public async checkSources (schema: string, request: { stage?: string, sources?: string[], timeout?: number } = {}) {

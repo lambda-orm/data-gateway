@@ -158,14 +158,21 @@ export const entitiesByStatus = (comparison: SourceComparison, entities: string[
 	})
 ]
 
+/** A sentence of a preview: its text (the gateway on Node), or with its entity and what it can lose (the one in Rust) */
+export type PreviewSentence = string | { entity?: string, action?: string, sentence: string, destructive?: string | null }
+
+export const sentenceText = (sentence: PreviewSentence): string => typeof sentence === 'string' ? sentence : sentence?.sentence ?? JSON.stringify(sentence)
+
 /** The sentences of a preview of push by entity (the gateway gives the entity of each one), the destructive ones marked */
 export const pushByEntity = (preview: Pick<CommandPreview, 'sentences' | 'destructive'>): { entity: string, sentences: { sentence: string, destructive?: string }[] }[] => {
 	const groups = new Map<string, { sentence: string, destructive?: string }[]>()
 	const destructive = new Map((preview.destructive ?? []).map(d => [`${d.source}\n${d.sentence}`, d.reason]))
-	for (const group of (preview.sentences ?? []) as { source: string, sentences: string[], entities?: string[] }[]) {
-		group.sentences.forEach((sentence, i) => {
-			const entity = group.entities?.[i] ?? group.source
-			const reason = destructive.get(`${group.source}\n${sentence}`)
+	for (const group of (preview.sentences ?? []) as { source: string, sentences: PreviewSentence[], entities?: string[] }[]) {
+		group.sentences.forEach((given, i) => {
+			const sentence = sentenceText(given)
+			const own = typeof given === 'string' ? undefined : given
+			const entity = own?.entity ?? group.entities?.[i] ?? group.source
+			const reason = own?.destructive ?? destructive.get(`${group.source}\n${sentence}`)
 			const list = groups.get(entity) ?? groups.set(entity, []).get(entity)!
 			list.push({ sentence, ...(reason ? { destructive: reason } : {}) })
 		})

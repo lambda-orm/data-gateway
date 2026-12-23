@@ -785,6 +785,7 @@ Entities and properties that are not listed are mapped to a table or column with
 | filter     | Expression that filters the records of the table, for every view. It can read the [context](Context.md). |  |  |
 | http       | On an Http source, what differs from the REST convention (see [A REST API as a source](HttpSource.md)). |  |  |
 | grpc       | On a Grpc source, what differs from the AIP convention (see [A gRPC API as a source](GrpcSource.md)). |  |  |
+| mcp        | On an Mcp source, the tools of the entity (see [An MCP server as a source](McpSource.md)). |  |  |
 | properties | Property mappings.                                           |          |                 |
 
 ##### Abstract and extends in Entity Mapping
@@ -940,7 +941,7 @@ infrastructure:
 
 ### Source
 
-A source is a database (or a REST or gRPC API) and its connection.
+A source is a database (or a REST or gRPC API, or an MCP server) and its connection.
 
 | Key        | Description                                                              | Required | Default           |
 |------------|--------------------------------------------------------------------------|:--------:|:-----------------:|
@@ -961,6 +962,7 @@ The connection is the one of the driver of each engine:
 | SQLjs (SQLite)   | The path of the file, or `{ file }`; `{}` or `":memory:"` for a database in memory               |
 | Http             | `{ url, headers, timeout, auth, forward }` (see [A REST API as a source](HttpSource.md))         |
 | Grpc             | `{ url, proto, includeDirs, service, tls, metadata, timeout, auth, forward }` (see [A gRPC API as a source](GrpcSource.md)) |
+| Mcp              | `{ url, headers, timeout, auth, forward }` or `{ command, args, env }` (see [An MCP server as a source](McpSource.md)) |
 
 Each engine with a server keeps the connections of a source in a pool, whose size and timeouts also go in the
 connection (`max`, `connectionTimeoutMillis`, `poolMax`, …): see [Connections and pools](Engines.md#connections-and-pools).

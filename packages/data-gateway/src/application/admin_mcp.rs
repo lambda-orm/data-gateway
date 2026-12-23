@@ -244,7 +244,8 @@ fn tools() -> Vec<AdminTool> {
                 "entities": { "type": "array", "items": { "type": "string" } },
                 "allowDestructive": { "type": "boolean", "description": "push, migrate: also what loses data (the action destructive)" },
                 "save": { "type": "boolean", "description": "export: also keep it in the workspace" },
-                "functions": { "description": "test: the functions to test" }
+                "functions": { "description": "test: the functions to test" },
+                "queries": { "type": "boolean", "description": "test: also plan every query of the projects; the result is then { functions, queries }" }
             }),
             required: &["command"],
             annotations: destructive(),
@@ -310,7 +311,7 @@ fn tools() -> Vec<AdminTool> {
             description: "Opens once a connection that is not saved (a dialect and its connection, ${VARIABLES} solved as in the schema) and closes it: { ok, ms, error?, note? } (infrastructure.write).",
             properties: json!({
                 "schema": schema_arg(),
-                "dialect": { "type": "string", "enum": ["PostgreSQL", "MySQL", "MariaDB", "SqlServer", "Oracle", "MongoDB", "SQLjs", "Http", "Grpc"] },
+                "dialect": { "type": "string", "enum": ["PostgreSQL", "MySQL", "MariaDB", "SqlServer", "Oracle", "MongoDB", "SQLjs", "Http", "Grpc", "Mcp"] },
                 "connection": { "description": "As in the source: an object, or \"${VARIABLE}\" (SQLjs: the path of its file)" },
                 "name": { "type": "string", "description": "The name of the source (for the messages)" },
                 "timeout": { "type": "integer", "description": "ms (10 000 by default, 60 000 at most)" }

@@ -18,6 +18,7 @@ use serde::Serialize;
 use serde_json::{Value, json};
 
 use super::admin::version_of;
+use super::operations::check_queries;
 use super::operations::{Ctx, Resolved};
 use super::schemas::{Directory, GatewayEvent, SCHEMA_FILE, ServedSchema, load_orm, now_iso};
 use super::yaml_merge;
@@ -213,6 +214,25 @@ fn introspected(body: &Value) -> GatewayResult<(h3lp::Value, String)> {
         .ok_or_else(|| validation("name is the name of the entity of the data"))?;
     let data = h3lp::Value::from_json(&data.to_string()).map_err(|e| validation(format!("data: {e}")))?;
     Ok((data, name.to_owned()))
+}
+
+/// The description of each source is of the file, λORM doesn't have it: the schema it gives has none, and writing it
+/// would take it out
+fn keep_descriptions(current: &str, new_schema: &mut Value) {
+    let before: Value = serde_yaml_ng::from_str(current).unwrap_or(Value::Null);
+    let Some(sources) = new_schema
+        .pointer_mut("/infrastructure/sources")
+        .and_then(Value::as_array_mut)
+    else {
+        return;
+    };
+    for old in before["infrastructure"]["sources"].as_array().into_iter().flatten() {
+        if let Some(description) = old.get("description")
+            && let Some(source) = sources.iter_mut().find(|s| s["name"] == old["name"])
+        {
+            source["description"] = description.clone();
+        }
+    }
 }
 
 /// What a command that writes the lambdaORM.yaml carries from its preview
@@ -475,7 +495,7 @@ impl CommandService {
                     GatewayError::not_found(format!("schema \"{}\" has no {SCHEMA_FILE}", schema.label()))
                 })?;
                 let mut shown = serde_json::Map::new();
-                let new_schema = if command == "pull" {
+                let mut new_schema = if command == "pull" {
                     json_of(&r.orm.pull_preview(&pull_options(&options, pull.as_ref())).await?)?
                 } else {
                     let (given, root) = introspected(body)?;
@@ -487,6 +507,7 @@ impl CommandService {
                     name = Some(root);
                     json_of(&read.schema)?
                 };
+                keep_descriptions(&current, &mut new_schema);
                 let merged = yaml_merge::merge(&current, &new_schema);
                 shown.insert("diff".into(), json_of(&line_diff(&current, &merged, 3))?);
                 text = Some(merged);
@@ -673,7 +694,7 @@ impl CommandService {
         } else {
             scope = scope_of(command, body)?;
             if command == "test" {
-                data = body.get("functions").filter(|f| !f.is_null()).cloned();
+                data = Some(json!({ "functions": body.get("functions"), "queries": body.get("queries") }));
             }
         }
         let r = Self::resolved(&schema, &ctx, stage.as_deref(), command)?;
@@ -767,12 +788,13 @@ impl CommandService {
     }
 
     async fn work(
-        orm: &Orm,
+        shared: &Arc<Orm>,
         command: &str,
         options: &QueryOptions,
         data: Option<Value>,
         version: Option<String>,
     ) -> GatewayResult<Value> {
+        let orm: &Orm = shared;
         match command {
             "fetch" => json_of(&orm.stage_fetch(options).await?),
             "export" => json_of(&Box::pin(orm.stage_export(options)).await?),
@@ -790,7 +812,11 @@ impl CommandService {
             )),
             "seed" => json_of(&Box::pin(orm.stage_seed(options)).await?),
             "test" => {
+                let data = data.unwrap_or_default();
                 let functions = data
+                    .get("functions")
+                    .filter(|f| !f.is_null())
+                    .cloned()
                     .map(serde_json::from_value::<Vec<String>>)
                     .transpose()
                     .map_err(|_| validation("functions is a list of names of functions, namespaces or projects"))?;
@@ -798,7 +824,16 @@ impl CommandService {
                     functions,
                     stage: options.stage.clone(),
                 };
-                json_of(&Box::pin(orm.execute_tests(&tests)).await?)
+                // first the functions: one is blocked, and so are its queries, until its tests pass
+                let functions = json_of(&Box::pin(orm.execute_tests(&tests)).await?)?;
+                if data["queries"] != true {
+                    return Ok(functions);
+                }
+                let (orm, stage) = (Arc::clone(shared), options.stage.clone());
+                let queries = tokio::task::spawn_blocking(move || check_queries(&orm, stage.as_deref()))
+                    .await
+                    .map_err(|e| GatewayError::internal(format!("the queries could not be checked: {e}")))??;
+                Ok(json!({ "functions": functions, "queries": queries }))
             }
             other => Err(GatewayError::not_found(format!("no command \"{other}\""))),
         }
@@ -989,6 +1024,17 @@ fn chrono_now_ms() -> i64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_description_of_a_source_stays() {
+        let text = "infrastructure:\n  sources:\n    - name: main\n      description: The shop\n    - name: other\n";
+        let mut schema = json!({ "infrastructure": { "sources": [{ "name": "other" }, { "name": "main" }] } });
+        keep_descriptions(text, &mut schema);
+        assert_eq!(
+            schema["infrastructure"]["sources"],
+            json!([{ "name": "other" }, { "name": "main", "description": "The shop" }])
+        );
+    }
 
     #[test]
     fn scopes_and_rows() {

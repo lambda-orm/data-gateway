@@ -3,7 +3,7 @@
 
 use serde_json::{Value, json};
 
-/// The capabilities of a dialect of λORM; MongoDB, Http, Grpc and an unknown
+/// The capabilities of a dialect of λORM; MongoDB, Http, Grpc, Mcp and an unknown
 /// dialect can do nothing of this.
 ///
 /// - `transactions`: the writes of a script commit or roll back together.

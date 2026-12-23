@@ -303,6 +303,8 @@ export interface AdminApiPort {
 	 * details.changedBy: who changed it, when the gateway keeps the history)
 	 */
 	patchSchema (schema: string, patch: SchemaPatch): Promise<{ version: string, references: string[], added: number, removed: number }>
+	/** several changes in order and one write: all of them, or none (a gateway before 9.38 doesn't have it) */
+	patchSchemaAll? (schema: string, patches: SchemaPatch[]): Promise<{ version: string, references: string[], added: number, removed: number }>
 	/** the variables of the connections (.env): which are defined and where they are used, never their value */
 	variables (schema: string): Promise<{ variables: SchemaVariable[] }>
 	setVariables (schema: string, change: { set?: Record<string, string>, remove?: string[] }): Promise<{ variables: SchemaVariable[] }>
@@ -327,7 +329,7 @@ export interface AdminApiPort {
 	/** writes the file of a project if it is still the version read (412 with the current text when not) */
 	writeProjectFile? (schema: string, file: string, text: string, version: string): Promise<{ path: string, version: string }>
 	/** a new project of the application in its own file (projects/<name>.yaml by default) and its reference */
-	createProject? (schema: string, project: { name: string, file?: string, description?: string }): Promise<{ name: string, file: string, version: string }>
+	createProject? (schema: string, project: { name: string, file?: string, description?: string, content?: Record<string, unknown>[] }): Promise<{ name: string, file: string, version: string }>
 	/**
 	 * adds an element to a project, or to a folder of it (folders: their names from the project down). A function is saved
 	 * only if its tests pass (data-gateway ≥ 8.0; a script too): tests are their results; 422 FunctionTestsError with details.tests when not
@@ -362,6 +364,16 @@ export interface AdminApiPort {
 	stageRouting? (schema: string, stage: string): Promise<StageRouting>
 	/** a new schema; its name and description go on top of its lambdaORM.yaml */
 	createWorkspace (path: string, copyOf?: string, about?: { name?: string, description?: string }): Promise<{ path: string, version: string }>
+	/** the schemas of known products λORM has (docs/LAMBDAORM_SCHEMAS.md; data-gateway ≥ 9.38) */
+	knownSchemas? (): Promise<KnownSchemaInfo[]>
+	/** one of them: the databases it is known on, the main one first */
+	knownSchema? (name: string, version?: string): Promise<KnownSchemaInfo & { dialects: { dialect: string, entities: number }[] }>
+	/** its project on what was chosen: each of its queries planned (`ok`), nothing is written */
+	knownProject? (request: WizardTarget & PullSelection & { entities: string[], stage?: string }): Promise<KnownProjectPlan>
+	/** the tables of a connection that is not saved yet, or of a source of a schema (docs/SOURCE.md §11; data-gateway ≥ 9.38) */
+	wizardStructure? (request: WizardTarget): Promise<SourceStructure>
+	/** the lambdaORM.yaml with the tables and columns chosen; nothing is written (data-gateway ≥ 9.38) */
+	wizardPreview? (request: WizardTarget & PullSelection & { entities: string[], stage?: string }): Promise<WizardPreview>
 	removeWorkspace (path: string): Promise<{ trash: string }>
 	/** what is saved in every workspace; undefined when it didn't change since that version */
 	workbench (version?: string): Promise<{ version: string, items: (SavedItem & { version?: string })[], problems?: WorkbenchProblem[] } | undefined>
@@ -386,6 +398,70 @@ export interface AdminApiPort {
 	testConnection? (schema: string, request: { dialect: string, connection: unknown, name?: string, timeout?: number }): Promise<ConnectionTest>
 	jobs (schema: string): Promise<Job[]>
 	job (schema: string, id: string): Promise<Job>
+}
+
+/** A schema of a known product, in one of its versions */
+export interface KnownSchemaInfo {
+	name: string
+	version: string
+	category: string
+	description: string
+	/** its site, its source code and its logo (an SVG), of the products that have them */
+	website?: string
+	repository?: string
+	/** of its code in that version: SPDX, or its name */
+	license?: string
+	icon?: string
+	/** the one suggested for the names of its entities, next to those of other sources */
+	prefix?: string
+}
+
+/** An element of the project of a known schema: a folder with its content, or a query and whether it can be planned */
+export interface KnownElement {
+	name: string
+	type: string
+	description?: string
+	signature?: string
+	body?: string
+	content?: KnownElement[]
+	ok?: boolean
+	/** why it can't: what it uses is not chosen */
+	error?: string
+}
+
+export interface KnownProjectPlan {
+	name: string
+	description?: string
+	content: KnownElement[]
+}
+
+/** What the wizard works on: a source of a schema, or a new one */
+export interface WizardTarget {
+	schema: string
+	/** a connection: a new source; without it, one of the schema */
+	source: { name: string, dialect?: string, connection?: unknown }
+	/** its entities are taken from a known schema, not from a database: the source is new, and may have no connection yet */
+	known?: { name: string, version?: string, dialect?: string }
+	/** its entities are taken from the OpenAPI document (or Swagger 2.0) of an API: its URL, or the text of its file */
+	openapi?: { url?: string, text?: string }
+	/** what the name of every entity of a new source starts with: those of another may be called the same */
+	entityPrefix?: string
+	/** variables that are not in the .env yet: the connection may name them */
+	variables?: Record<string, string>
+}
+
+/** The lambdaORM.yaml the wizard would leave */
+export interface WizardPreview {
+	text: string
+	/** the version of the schema it was made from */
+	version?: string
+	stage: string
+	source: string
+	mapping: string
+	/** the entities it adds (new) or changes */
+	entities: { name: string, new: boolean, properties: number }[]
+	warnings: string[]
+	diff: NonNullable<CommandPreview['diff']>
 }
 
 /** A source of the stage and some of its entities: a command only on them (docs/SOURCE.md §7) */
@@ -455,6 +531,11 @@ export interface SourceStructure {
 	stage: string
 	readAt: string
 	entities: SourceTable[]
+	/** of the OpenAPI document of an API: its title, where the API is, and what to know of it */
+	title?: string
+	version?: string
+	url?: string
+	warnings?: string[]
 }
 
 export type CommandName = 'version' | 'fetch' | 'export' | 'push' | 'drop' | 'import' | 'pull' | 'introspect' | 'incorporate' | 'migrations' | 'migrate' | 'seed' | 'test'

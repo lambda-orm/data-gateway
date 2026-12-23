@@ -4,7 +4,7 @@ import { DomainInfo } from './diagram'
 /** The types of λORM a parameter or a result can have (besides an entity or an enum of the domain) */
 export const PRIMITIVE_TYPES = ['string', 'integer', 'decimal', 'number', 'boolean', 'date', 'dateTime', 'time', 'json', 'any']
 
-/** The dialects a dialect function can have a template for: the ones that solve functions (not Http, Grpc) */
+/** The dialects a dialect function can have a template for: the ones that solve functions (not Http, Grpc, Mcp) */
 export const FUNCTION_DIALECTS = ['PostgreSQL', 'MySQL', 'MariaDB', 'SqlServer', 'Oracle', 'MongoDB', 'SQLjs']
 
 export interface SignatureParam { name: string, type: string }

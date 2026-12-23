@@ -304,6 +304,38 @@ impl ServedSchema {
     }
 }
 
+/// The connections that need a variable the environment of the gateway doesn't have, with the .env of the schema as it
+/// is now: one set in management (the IDE, a schema just created) is used without restarting the gateway. Only the pool
+/// gets the value: the schema keeps its `${NAME}`, so nothing that writes it shows the value.
+fn connect_with_dot_env(orm: &Orm, workspace: &Path) -> Result<(), lambdaorm::Error> {
+    let Ok(text) = std::fs::read_to_string(workspace.join(".env")) else {
+        return Ok(());
+    };
+    let variables = crate::infrastructure::loader::read_dot_env(&text).into_iter().collect();
+    let sources = orm
+        .state()
+        .schema
+        .infrastructure
+        .iter()
+        .flat_map(lambdaorm_base::InfrastructureSchema::sources);
+    for source in sources {
+        let (Some(dialect), Ok(connection)) = (source.dialect, serde_json::to_value(&source.connection)) else {
+            continue;
+        };
+        if !connection.to_string().contains("${") {
+            continue;
+        }
+        // a variable that is nowhere: λORM says which one when the source is used
+        if let Ok(solved) = super::admin::connections::connection_of(dialect, &connection, &variables) {
+            orm.connections().load(&lambdaorm_base::Source {
+                connection: solved,
+                ..source.clone()
+            })?;
+        }
+    }
+    Ok(())
+}
+
 pub(crate) async fn load_orm(workspace: &Path) -> GatewayResult<Orm> {
     let source = workspace.to_string_lossy().into_owned();
     // loading reads and checks the schema (files, expressions): off the threads of the requests
@@ -321,6 +353,7 @@ pub(crate) async fn load_orm(workspace: &Path) -> GatewayResult<Orm> {
         if !own && let Some(config) = crate::infrastructure::telemetry::for_schema() {
             orm.observe_with(config);
         }
+        connect_with_dot_env(&orm, Path::new(&source))?;
         Ok::<_, lambdaorm::Error>(orm)
     })
     .await

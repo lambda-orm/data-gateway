@@ -28,6 +28,10 @@ const ALL: AdminCapabilities = {
 const READ_ONLY: Partial<AdminCapabilities> = { configWrite: false, domainWrite: false, infrastructureWrite: false, applicationWrite: false }
 const status = (code: number, message: string, details?: unknown) => Object.assign(new Error(message), { status: code, details })
 
+const QUERIES = [
+	{ query: 'crm.all', project: 'Crm', passed: true },
+	{ query: 'crm.old', project: 'Crm', passed: false, error: 'the entity Old not found' }
+]
 class FakeAdmin implements AdminApiPort {
 	public text = 'domain:\n  entities: []\n'
 	public version = 'v1'
@@ -132,6 +136,8 @@ class FakeAdmin implements AdminApiPort {
 		return { previewId: `p-${command}`, command, stage: body.stage ?? 'default', expiresAt: 'later', destructive, sentences: command === 'push' ? [{ source: 'main', sentences: ['CREATE TABLE Categories (id INTEGER)'] }] : ['DROP TABLE Categories'] }
 	}
 
+	/** false: an older gateway, whose test answers only the functions */
+	checksQueries = true
 	async runCommand (_schema: string, command: any, body: any): Promise<any> {
 		this.calls.push(`run ${command} ${body.stage} ${body.previewId ?? ''} ${body.force ? 'force' : ''} ${body.allowDestructive ? 'allowDestructive' : ''}`.trim().replace(/ +/g, ' '))
 		const migrations = [
@@ -142,7 +148,7 @@ class FakeAdmin implements AdminApiPort {
 			{ function: 'Crm.fullName', dialect: '3xpr', passed: true, date: '2026-12-02', tests: [] },
 			{ function: 'Crm.fullName', dialect: 'Oracle', passed: false, date: '2026-12-02', error: 'simpleName: ORA-00909', tests: [] }
 		]
-		const result = command === 'fetch' ? [{ name: 'default', entities: [] }] : command === 'migrations' ? migrations : command === 'test' ? tests : []
+		const result = command === 'fetch' ? [{ name: 'default', entities: [] }] : command === 'migrations' ? migrations : command === 'test' ? (body.queries && this.checksQueries ? { functions: tests, queries: QUERIES } : tests) : []
 		const job = { id: `j${this.jobList.length + 1}`, schema: 'northwind/v1', command, stage: body.stage, status: 'done', credential: 'admin', startedAt: new Date().toISOString(), result }
 		this.jobList.unshift(job)
 		return job
@@ -409,6 +415,43 @@ describe('new and removed schemas', () => {
 		expect((within(dialog).getByRole('button', { name: 'Create' }) as HTMLButtonElement).disabled).toBe(true)
 	})
 
+	test('the wizard of a source: applied in its tab, the tree shows the new source and its mapping at once', async () => {
+		const admin = new FakeAdmin()
+		admin.text = 'domain:\n  entities: []\ninfrastructure:\n  mappings: []\n  sources: []\n  stages: []\n'
+		const written = 'domain:\n  entities: [ { name: Rnas } ]\ninfrastructure:\n  mappings: [ { name: rfam-map } ]\n  sources: [ { name: rfam, dialect: PostgreSQL, mapping: rfam-map } ]\n  stages: []\n'
+		Object.assign(admin, {
+			wizardStructure: async () => ({ source: 'rfam', dialect: 'PostgreSQL', mapping: 'rfam-map', stage: 'default', readAt: '', entities: [{ name: 'Rnas', mapping: 'rna', properties: [{ name: 'id', mapping: 'id' }] }] }),
+			wizardPreview: async () => ({ text: written, version: (await admin.readSchema('northwind/v1')).version, stage: 'default', source: 'rfam', mapping: 'rfam-map', entities: [{ name: 'Rnas', new: true, properties: 1 }], warnings: [], diff: { added: 1, removed: 0, hunks: [] } })
+		})
+		show(admin)
+		for (const name of ['infrastructure', 'out']) unfold(await rowSoon(name))
+		fireEvent.click(within(await rowSoon('sources')).getByRole('button', { name: /^New in / }))
+		// in a tab, not in a dialog
+		expect(await screen.findByRole('tab', { name: /New source/ })).toBeTruthy()
+		expect(screen.queryByRole('dialog')).toBeNull()
+		// this gateway doesn't know the known schemas
+		expect((await screen.findByRole('button', { name: 'Known' }) as HTMLButtonElement).disabled).toBe(true)
+		fireEvent.click(screen.getByRole('button', { name: 'Unknown' }))
+		await waitFor(() => expect((screen.getByRole('button', { name: 'Next' }) as HTMLButtonElement).disabled).toBe(false))
+		fireEvent.click(screen.getByRole('button', { name: 'Next' }))
+		fireEvent.change(await screen.findByLabelText('source name'), { target: { value: 'rfam' } })
+		fireEvent.change(screen.getByLabelText('host'), { target: { value: 'db' } })
+		const next = screen.getByRole('button', { name: 'Next' }) as HTMLButtonElement
+		await waitFor(() => expect(next.disabled).toBe(false))
+		fireEvent.click(next)
+		fireEvent.click(await screen.findByLabelText('rna'))
+		fireEvent.click(screen.getByRole('button', { name: 'Next' }))
+		fireEvent.click(await screen.findByRole('button', { name: 'Next' }))
+		fireEvent.click(await screen.findByRole('button', { name: 'Apply' }))
+		// the gateway doesn't say here that the schema was reloaded: its file is read again anyway, both unfolded
+		// the wizard of a source is in its tab Actions, not in its row
+		expect(within(await rowSoon('rfam')).queryByRole('button', { name: /Entities from a database/ })).toBeNull()
+		await rowSoon('rfam-map')
+		expect(screen.queryByRole('tab', { name: /New source/ })).toBeNull()
+		// written without a connection: the tree says so
+		expect(within(await rowSoon('rfam')).getByRole('img', { name: 'Disconnected' })).toBeTruthy()
+	})
+
 	test('removed only once its route is typed again', async () => {
 		const admin = new FakeAdmin()
 		show(admin)
@@ -507,13 +550,93 @@ describe('what is saved, in the workspaces of the gateway', () => {
 	})
 })
 
+/** the tabs of the workspace (not those inside one) */
+const openTabs = () => within(screen.getByRole('tablist', { name: 'tabs' })).getAllByRole('tab')
+
+/** the tab Actions of what is open: its list */
+const showActions = async () => {
+	fireEvent.click(await screen.findByRole('tab', { name: 'Actions' }))
+	return screen.findByRole('list', { name: 'Actions' })
+}
+
+const STAGES_SCHEMA = 'domain:\n  entities: []\ninfrastructure:\n  stages:\n    - name: default\n      sources: [{ name: main }]\n    - name: test\n      sources: [{ name: main }]\n'
+
 describe('the commands of a workspace', () => {
+	/** the tab of a stage, opened from the tree: its commands over its form */
+	const openStage = async (admin: FakeAdmin, stage = 'default') => {
+		admin.text = STAGES_SCHEMA
+		show(admin)
+		await waitFor(() => expect(row('northwind/v1')).toBeTruthy())
+		unfold(await rowSoon('infrastructure'))
+		fireEvent.click(await rowSoon('stages'))
+		fireEvent.click(await rowSoon(stage))
+		return showActions()
+	}
+	/** the tab of the schema */
 	const openCommands = async (admin: FakeAdmin) => {
 		show(admin)
 		await waitFor(() => expect(row('northwind/v1')).toBeTruthy())
 		fireEvent.doubleClick(row('northwind/v1'))
-		return screen.findByRole('region', { name: /Commands — northwind\/v1/ }).catch(() => screen.findByLabelText('Commands — northwind/v1'))
+		return showActions()
 	}
+	const names = (list: HTMLElement) => within(list).getAllByRole('button').map(b => b.textContent?.trim())
+
+	test('the actions in a tab of their own, each at its level with its explanation: the schema, what is of all of it; a stage, what works on its data and its databases', async () => {
+		const ofSchema = await openCommands(new FakeAdmin())
+		expect(names(ofSchema).filter(n => n !== 'build…')).toEqual(['test', 'version'])
+		cleanup()
+		const ofStage = await openStage(new FakeAdmin())
+		expect(names(ofStage).filter(n => n !== 'export → data/')).toEqual(['fetch', 'push…', 'pull…', 'drop…', 'export', 'import…', 'seed…', 'migrations'])
+		expect(within(ofStage).getByText('Apply the model to the databases')).toBeTruthy()
+		// its form is in the other tab, kept
+		const form = document.querySelector('[role=tabpanel]:not([hidden]) .lw-schema-forms')!
+		expect(form.closest('[hidden]')).toBeTruthy()
+		fireEvent.click(screen.getByRole('tab', { name: 'Information' }))
+		expect(form.closest('[hidden]')).toBeNull()
+		// the buttons of the form are in the header, next to the tabs; from Actions, Edit brings the form
+		const header = document.querySelector('[role=tabpanel]:not([hidden]) .lw-header') as HTMLElement
+		expect(within(header).getAllByRole('button').map(b => b.textContent)).toEqual(['Help', 'Rename', 'Remove', 'Edit'])
+		await showActions()
+		fireEvent.click(within(header).getByRole('button', { name: 'Edit' }))
+		expect(form.closest('[hidden]')).toBeNull()
+		expect(within(header).getByRole('button', { name: 'Save' })).toBeTruthy()
+		expect(screen.queryByRole('list', { name: 'Actions' })).toBeNull()
+	})
+
+	test('a source: Information (dialect, mapping, description) and Connection, each edited and saved on its own, the buttons next to the tabs', async () => {
+		const admin = new FakeAdmin()
+		admin.text = 'domain:\n  entities: []\ninfrastructure:\n  mappings: [{ name: shop }]\n  sources:\n    - { name: main, dialect: PostgreSQL, mapping: shop, connection: "${SHOP_CNX}" }\n  stages:\n    - { name: default, sources: [{ name: main }] }\n'
+		show(admin)
+		await waitFor(() => expect(row('northwind/v1')).toBeTruthy())
+		unfold(await rowSoon('infrastructure'))
+		fireEvent.click(await rowSoon('sources'))
+		fireEvent.click(await rowSoon('main'))
+		const tabs = await screen.findByRole('tablist', { name: 'main' })
+		await waitFor(() => expect(within(tabs).getAllByRole('tab').map(t => t.textContent)).toEqual(['Information', 'Connection', expect.stringMatching(/^List/), 'Diagram', 'Actions']))
+		const header = tabs.closest('.lw-header') as HTMLElement
+		const inHeader = (name: string) => within(header).queryByRole('button', { name })
+		const go = (name: string) => fireEvent.click(within(tabs).getByRole('tab', { name }))
+		await within(header).findByRole('button', { name: 'Edit' })
+		// Edit in Information: only what is there
+		fireEvent.click(inHeader('Edit')!)
+		fireEvent.change(screen.getByLabelText('dialect'), { target: { value: 'MySQL' } })
+		fireEvent.change(screen.getByLabelText('Description'), { target: { value: 'The shop' } })
+		// Connection has no dialect, and is not being edited: its own Edit
+		go('Connection')
+		expect(screen.queryByLabelText('dialect')).toBeNull()
+		// the tab says what it is: no frame with its title
+		expect(screen.getByRole('group', { name: 'connection' }).querySelector('legend')).toBeNull()
+		expect(inHeader('Save')).toBeNull()
+		fireEvent.click(inHeader('Edit')!)
+		expect((inHeader('Save') as HTMLButtonElement).disabled).toBe(true)
+		fireEvent.click(inHeader('Cancel')!)
+		expect(inHeader('Edit')).toBeTruthy()
+		// what was half written in Information is still there, and is saved without the connection
+		go('Information')
+		expect((screen.getByLabelText('Description') as HTMLTextAreaElement).value).toBe('The shop')
+		fireEvent.click(inHeader('Save')!)
+		await waitFor(() => expect(admin.patches[0]).toMatchObject({ op: 'set', at: ['infrastructure', 'sources', 'main'], value: { name: 'main', dialect: 'MySQL', mapping: 'shop', connection: '${SHOP_CNX}', description: 'The shop' } }))
+	})
 
 	test('the role of λORM and the stage it works with: next to the schema in the tree, chosen in its tab among its own (by name); the tree of the schema read again', async () => {
 		class ScopedAdmin extends FakeAdmin {
@@ -548,9 +671,10 @@ describe('the commands of a workspace', () => {
 		fireEvent.change(screen.getByLabelText('stage'), { target: { value: 'default' } })
 		await waitFor(() => expect(admin.calls).toContain('choose crm.company default'))
 		await waitFor(() => expect(findRow('northwind/v1 crm.company · default')).toBeTruthy())
-		// the commands run on that stage
-		fireEvent.click(screen.getByRole('button', { name: 'fetch' }))
-		await waitFor(() => expect(admin.calls).toContain('run fetch default'))
+		// the tests run on that stage
+		await showActions()
+		fireEvent.click(screen.getByRole('button', { name: 'test' }))
+		await waitFor(() => expect(admin.calls).toContain('run test default'))
 	})
 
 	test('the role and the stage chosen elsewhere (the options of a query): its combos follow', async () => {
@@ -594,17 +718,16 @@ describe('the commands of a workspace', () => {
 
 	test('fetch runs at once; the result says the databases are in step', async () => {
 		const admin = new FakeAdmin()
-		await openCommands(admin)
+		await openStage(admin)
 		fireEvent.click(await screen.findByRole('button', { name: 'fetch' }))
 		await screen.findByText('No differences: the databases are in step with the model')
 		expect(admin.calls).toContain('run fetch default')
 		expect(screen.getAllByText('done').length).toBeGreaterThan(0)
 	})
 
-	test('push shows its sentences first and runs that preview, on the chosen stage', async () => {
+	test('push shows its sentences first and runs that preview, on its stage', async () => {
 		const admin = new FakeAdmin()
-		await openCommands(admin)
-		fireEvent.change(await screen.findByLabelText('stage'), { target: { value: 'test' } })
+		await openStage(admin, 'test')
 		fireEvent.click(screen.getByRole('button', { name: 'push…' }))
 		await screen.findByText(/CREATE TABLE Categories/)
 		expect(screen.getByText('What push will run on stage test')).toBeTruthy()
@@ -621,7 +744,7 @@ describe('the commands of a workspace', () => {
 
 	test('migrations lists the history; migrate goes back to a version from it, after its preview', async () => {
 		const admin = new FakeAdmin()
-		await openCommands(admin)
+		await openStage(admin)
 		fireEvent.click(await screen.findByRole('button', { name: 'migrations' }))
 		const table = await screen.findByRole('table', { name: 'migrations' })
 		expect(table.textContent).toContain('261125120000')
@@ -648,9 +771,28 @@ describe('the commands of a workspace', () => {
 		expect(admin.calls).toContain('run test default')
 	})
 
-	test('seed shows its files and runs that', async () => {
+	test('test also checks every query of the projects, what fails first; an older gateway answers only the functions', async () => {
 		const admin = new FakeAdmin()
 		await openCommands(admin)
+		fireEvent.click(await screen.findByRole('button', { name: 'test' }))
+		const table = await screen.findByRole('table', { name: 'queries' })
+		expect([...table.querySelectorAll('tbody tr')].map(tr => [...tr.children].map(td => td.textContent))).toEqual([
+			['crm.old', 'Crm', 'failed: the entity Old not found'],
+			['crm.all', 'Crm', 'passed']
+		])
+		expect(screen.getByText('1 of 2 queries valid')).toBeTruthy()
+		cleanup()
+		const older = new FakeAdmin()
+		older.checksQueries = false
+		await openCommands(older)
+		fireEvent.click(await screen.findByRole('button', { name: 'test' }))
+		expect(await screen.findByRole('table', { name: 'tests' })).toBeTruthy()
+		expect(screen.queryByRole('table', { name: 'queries' })).toBeNull()
+	})
+
+	test('seed shows its files and runs that', async () => {
+		const admin = new FakeAdmin()
+		await openStage(admin)
 		fireEvent.click(await screen.findByRole('button', { name: 'seed…' }))
 		expect(await screen.findByText('data/categories.json')).toBeTruthy()
 		fireEvent.click(screen.getByRole('button', { name: 'Run seed' }))
@@ -659,7 +801,7 @@ describe('the commands of a workspace', () => {
 
 	test('drop runs only once its stage is typed again', async () => {
 		const admin = new FakeAdmin()
-		await openCommands(admin)
+		await openStage(admin)
 		fireEvent.click(await screen.findByRole('button', { name: 'drop…' }))
 		await screen.findByText(/DROP TABLE Categories/)
 		const run = screen.getByRole('button', { name: 'Run drop' }) as HTMLButtonElement
@@ -674,10 +816,9 @@ describe('the commands of a workspace', () => {
 describe('commands that change the schema', () => {
 	test('pull shows what changes in the lambdaORM.yaml and runs that', async () => {
 		const admin = new FakeAdmin()
-		show(admin)
-		await waitFor(() => expect(row('northwind/v1')).toBeTruthy())
-		fireEvent.doubleClick(row('northwind/v1'))
-		fireEvent.click(await screen.findByRole('button', { name: 'pull…' }))
+		render(<CommandsPanel admin={admin} schema="northwind/v1" stageName="default" locale="en" />)
+		await waitFor(() => expect((screen.getByRole('button', { name: 'pull…' }) as HTMLButtonElement).disabled).toBe(false))
+		fireEvent.click(screen.getByRole('button', { name: 'pull…' }))
 		await screen.findByText('What pull will change in lambdaORM.yaml (stage default)')
 		expect(screen.getByText('+2 −0 lines; the rest of the file (and its comments) stays as it is')).toBeTruthy()
 		const added = [...document.querySelectorAll('.lw-diff span')].find(s => s.textContent === '+  - name: Suppliers')!
@@ -687,29 +828,12 @@ describe('commands that change the schema', () => {
 		await waitFor(() => expect(admin.calls).toContain('run pull default p-pull'))
 	})
 
-	test('introspect and incorporate wait for the data and its entity', async () => {
-		show(new FakeAdmin())
-		await waitFor(() => expect(row('northwind/v1')).toBeTruthy())
-		fireEvent.doubleClick(row('northwind/v1'))
-		// a command that needs a file opens its form; its preview waits for the file and the entity
-		fireEvent.click(await screen.findByRole('button', { name: 'introspect…' }))
-		const dialog = await screen.findByRole('dialog')
-		const preview = within(dialog).getByRole('button', { name: 'See what it will do' }) as HTMLButtonElement
-		expect(preview.disabled).toBe(true)
-		fireEvent.change(within(dialog).getByLabelText('Entity of the data'), { target: { value: 'Brands' } })
-		expect(preview.disabled).toBe(true)
-		fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }))
-		expect(screen.queryByRole('dialog')).toBeNull()
-	})
-
-	test('the commands are a toolbar of icons: the name is read, the description shows on hover', async () => {
-		show(new FakeAdmin())
-		await waitFor(() => expect(row('northwind/v1')).toBeTruthy())
-		fireEvent.doubleClick(row('northwind/v1'))
-		const toolbar = await screen.findByRole('toolbar', { name: 'Commands' })
-		const push = within(toolbar).getByRole('button', { name: 'push…' })
-		expect(push.getAttribute('title')).toBe('push… — apply the model to the databases')
-		expect(push.textContent).toBe('')
+	test('an action its role does not let: said, and its button off', async () => {
+		class ReadsOnly extends FakeAdmin { async commands () { const all = await super.commands(); return { ...all, can: { ...all.can, push: false } } } }
+		render(<CommandsPanel admin={new ReadsOnly()} schema="northwind/v1" stageName="default" locale="en" />)
+		await screen.findByText('Your role doesn\'t allow it')
+		expect((screen.getByRole('button', { name: 'push…' }) as HTMLButtonElement).disabled).toBe(true)
+		expect((screen.getByRole('button', { name: 'fetch' }) as HTMLButtonElement).disabled).toBe(false)
 	})
 })
 
@@ -1164,6 +1288,7 @@ describe('the variables of the connections and the code of the domain', () => {
 		show(admin)
 		await waitFor(() => expect(row('northwind/v1')).toBeTruthy())
 		fireEvent.doubleClick(row('northwind/v1'))
+		await showActions()
 		fireEvent.click(await screen.findByRole('button', { name: 'build…' }))
 		fireEvent.click(await screen.findByRole('button', { name: 'Write in src/ of the workspace' }))
 		await screen.findByText('src/domain/model.ts')
@@ -1246,7 +1371,8 @@ describe('the explorer as the workspace is', () => {
 		// selecting the schema (folded) opens its tab, with the commands
 		fireEvent.click(row('northwind/v1'))
 		fireEvent.click(row('northwind/v1'))
-		expect(await screen.findByRole('button', { name: 'fetch' })).toBeTruthy()
+		await showActions()
+		expect(await screen.findByRole('button', { name: 'version' })).toBeTruthy()
 		expect(screen.getAllByText('Schema northwind/v1').length).toBe(2) // its tab and its heading
 	})
 })
@@ -1259,7 +1385,7 @@ describe('what the schema is, and the tabs', () => {
 		// what the schema is: in its tab, under the toolbar of its commands
 		await waitFor(() => expect(row('northwind/v1')).toBeTruthy())
 		fireEvent.doubleClick(row('northwind/v1'))
-		await screen.findByRole('toolbar', { name: 'Commands' })
+		await screen.findByRole('tab', { name: 'Actions' })
 		const name = await screen.findByLabelText('Name') as HTMLInputElement
 		await waitFor(() => expect(name.value).toBe('Shop'))
 		expect(name.readOnly).toBe(true)
@@ -1280,19 +1406,19 @@ describe('what the schema is, and the tabs', () => {
 		show(new FakeAdmin())
 		await waitFor(() => expect(row('northwind/v1')).toBeTruthy())
 		fireEvent.doubleClick(row('northwind/v1'))
-		await screen.findByRole('toolbar', { name: 'Commands' })
+		await screen.findByRole('tab', { name: 'Actions' })
 		fireEvent.click(screen.getByRole('button', { name: 'new tab' }))
-		const tabs = () => screen.getAllByRole('tab').map(t => t.textContent)
+		const tabs = () => openTabs().map(t => t.textContent)
 		expect(tabs()).toHaveLength(3)
 		// the menu of the second tab: close the others
-		fireEvent.contextMenu(screen.getAllByRole('tab')[1].parentElement!)
+		fireEvent.contextMenu(openTabs()[1].parentElement!)
 		fireEvent.click(screen.getByRole('menuitem', { name: 'Close others' }))
 		expect(tabs()).toHaveLength(1)
-		expect(screen.getAllByRole('tab')[0].getAttribute('aria-selected')).toBe('true')
+		expect(openTabs()[0].getAttribute('aria-selected')).toBe('true')
 		fireEvent.click(screen.getByRole('button', { name: 'new tab' }))
 		// no button for them: the right click of a tab
 		expect(screen.queryByRole('button', { name: 'tab actions' })).toBeNull()
-		fireEvent.contextMenu(screen.getAllByRole('tab')[0].parentElement!)
+		fireEvent.contextMenu(openTabs()[0].parentElement!)
 		fireEvent.click(screen.getByRole('menuitem', { name: 'Close all' }))
 		expect(screen.queryAllByRole('tab')).toHaveLength(0)
 	})
@@ -1315,12 +1441,12 @@ describe('where the workspace was', () => {
 			collapsed: false
 		})
 		render(<Workspace api={new FakeApi()} admin={new FakeAdmin()} session={session} store={new MemoryWorkspaceStore([], true)} history={false} locale="en" refreshMs={0} />)
-		await waitFor(() => expect(screen.getAllByRole('tab').map(t => t.textContent?.trim())).toEqual(['Prices', 'Schema northwind/v1']))
-		expect(screen.getAllByRole('tab')[1].getAttribute('aria-selected')).toBe('true')
-		await screen.findByRole('toolbar', { name: 'Commands' })
+		await waitFor(() => expect(openTabs().map(t => t.textContent?.trim())).toEqual(['Prices', 'Schema northwind/v1']))
+		expect(openTabs()[1].getAttribute('aria-selected')).toBe('true')
+		await screen.findByRole('tab', { name: 'Actions' })
 		// the metadata of the schema, unfolded as it was
 		expect(findRow('domain')).toBeTruthy()
-		fireEvent.click(screen.getAllByRole('tab')[0])
+		fireEvent.click(openTabs()[0])
 		expect((screen.getAllByLabelText('query', { selector: 'textarea' })[0] as HTMLTextAreaElement).value).toBe('Products.map(p => p.price)')
 		// and it is kept as it changes
 		await waitFor(() => expect(session.saved.at(-1)?.active).toBe(0), { timeout: 2000 })
@@ -1343,7 +1469,7 @@ describe('where the workspace was', () => {
 		// its chevron unfolds it; its only action, Refresh
 		expect(within(row('northwind/v1')).queryAllByRole('button').map(b => b.getAttribute('aria-label'))).toEqual(['Collapse', 'Refresh northwind/v1: read again what changed elsewhere'])
 		fireEvent.doubleClick(row('northwind/v1'))
-		expect(await screen.findByRole('toolbar', { name: 'Commands' })).toBeTruthy()
+		expect(await screen.findByRole('tab', { name: 'Actions' })).toBeTruthy()
 	})
 })
 

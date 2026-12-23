@@ -1,0 +1,48 @@
+# The RNAcentral lab (README.md): the gateway on RNAcentral's public Postgres (read only), to try the wizard of the IDE
+# that takes entities from a database. A user for each role, with its name as its password: only for this lab, which
+# listens on 127.0.0.1.
+orm:
+  # the schemas made with the wizard go here too
+  workspacePath: /workspace
+  schemas:
+    - path: rnacentral
+      env:
+        # the variable of the password in the connection of the source (lambdaORM.yaml); published by RNAcentral for
+        # everyone: https://rnacentral.org/help/public-database
+        RNACENTRAL_PASSWORD: NWDMCE5xdipIjRrp
+      # what the gateway adds to the roles of the schema (its view science, workspace/rnacentral/lambdaORM.yaml)
+      authorization:
+        roles:
+          science.curator:
+            stages: [default]
+            actions: [config.write, domain.write, infrastructure.write, application.write, workbench.write, metadata.read, script]
+          science.researcher:
+            stages: [default]
+            actions: [domain.read, application.read, workbench.write, script]
+            maxRows: 1000
+          science.visitor:
+            stages: [default]
+            actions: [domain.read]
+            maxRows: 100
+authorization:
+  roles:
+    # creates and removes schemas, users and roles
+    administrator: { actions: ['*'] }
+    # watches the gateway: its observability and its sessions; no data
+    operator: { actions: [observability, session.admin] }
+  users:
+    administrator: { password: administrator, roles: [administrator, rnacentral.default.owner] }
+    operator: { password: operator, roles: [operator] }
+    curator: { password: curator, roles: [rnacentral.science.curator] }
+    researcher: { password: researcher, roles: [rnacentral.science.researcher] }
+    visitor: { password: visitor, roles: [rnacentral.science.visitor] }
+authentication:
+  adapter: local
+  type: basic
+scripts: { enabled: true }
+logger: { level: info }
+transports:
+  http: { port: 19890, host: 127.0.0.1 }
+  mcpHttp: { port: 19891, host: 127.0.0.1 }
+  # the API of the IDE (data-gateway-ide)
+  management: { port: 19892, host: 127.0.0.1, trustedProxies: [ 127.0.0.1 ] }

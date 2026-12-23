@@ -1,5 +1,7 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { DiagramPanel } from './DiagramPanel'
 import { fillHeightOf } from './fillHeight'
+import { adminMessagesOf } from '../domain/adminI18n'
 import { basesOf, boxSize, DiagramEdge, DomainInfo, edgesOf, EntityInfo, foreignKeysOf, HEADER, hubOf, neighbourhood, Placed, PropertyInfo, RelationInfo, routeOrthogonal, ROW, TYPE_ICON, typeText } from '../domain/diagram'
 import { format, Locale, messagesOf } from '../domain/i18n'
 import { QueryApiPort, SchemaInfo } from '../application/ports'
@@ -56,10 +58,26 @@ export interface DomainDiagramProps {
 	onDescriptionsChange?: (show: boolean) => void
 	/** A × on each box (and the Delete key on the chosen one) takes an entity out of the diagram (editable) */
 	onRemoveEntity?: (entity: string) => void
+	/** What that × says it does (by default: out of the diagram) */
+	removeLabel?: string
+	/**
+	 * The chosen boxes, kept by who uses it: a click chooses one, Ctrl/Shift+click one more, a rectangle several, without
+	 * moving the boxes (the diagram of a source); without it, the boxes of an editable one are chosen here
+	 */
+	chosenEntities?: string[]
+	onChosenEntitiesChange?: (entities: string[]) => void
+	/** What can be done with the pointer, under the drawing (by default, that of the diagram) */
+	hint?: string
+	/** On the right, over the drawing: what is seen or changed of the chosen entity (the diagram of a source) */
+	panel?: React.ReactNode
+	/** its width is kept by this name */
+	panelName?: string
 	/** The query that reads what the diagram shows (a button of its bar): the Workspace opens it in a tab */
 	onQueryText?: (schema: string, query: string) => void
 	/** Several out at once: the selected boxes (Delete, or the button of the bar) */
 	onRemoveEntities?: (entities: string[]) => void
+	/** The boxes stay where they are when one goes or changes (a model being edited): only a new one lays them out again */
+	steady?: boolean
 	/** Names only at the start (detail 'name') */
 	compact?: boolean
 	onCompactChange?: (compact: boolean) => void
@@ -469,7 +487,14 @@ export const DomainDiagram: React.FC<DomainDiagramProps> = props => {
 	const fitted = useRef<View>()
 	const drag = useRef<{ x: number, y: number, view: View, moved: boolean }>()
 	// the boxes selected (editable): moved together, removed together
-	const [selected, setSelected] = useState<Set<string>>(new Set())
+	const [selectedHere, setSelectedHere] = useState<Set<string>>(new Set())
+	const chooses = !!props.onChosenEntitiesChange
+	const selectable = editable || chooses
+	const selected = useMemo(() => chooses ? new Set(props.chosenEntities ?? []) : selectedHere, [chooses, props.chosenEntities, selectedHere])
+	const setSelected = (next: Set<string> | ((now: Set<string>) => Set<string>)) => {
+		if (chooses) props.onChosenEntitiesChange!([...(typeof next === 'function' ? next(selected) : next)])
+		else setSelectedHere(next)
+	}
 	// what dragging the background does: move the drawing, or select the boxes it encloses (Shift: select with any)
 	const [tool, setTool] = useState<'move' | 'select'>('move')
 	const [band, setBand] = useState<{ x0: number, y0: number, x1: number, y1: number, add: boolean }>()
@@ -654,6 +679,11 @@ export const DomainDiagram: React.FC<DomainDiagramProps> = props => {
 	useEffect(() => {
 		// nothing to draw (a filter no entity matches): not drawing, the status says so
 		if (!shownEntities.length) { setBase(undefined); setDrawing(false); return }
+		if (props.steady && base && !arranged.current && shownEntities.every(e => base.nodes.has(e.name))) {
+			const boxes = new Map<string, Placed>(shownEntities.map(e => [e.name, { ...base.nodes.get(e.name)!, ...boxSize(e, compact, checks) }]))
+			setBase({ ...base, edges: routeOrthogonal(shownEdges, boxes, entityMap, compact, bends) })
+			return
+		}
 		let live = true
 		setDrawing(true)
 		layout({
@@ -714,7 +744,7 @@ export const DomainDiagram: React.FC<DomainDiagramProps> = props => {
 		if (!box) return
 		const wheel = (e: WheelEvent) => {
 			// the panel of the fields scrolls its list
-			if ((e.target as Element | null)?.closest?.('.lw-diagram-fields')) return
+			if ((e.target as Element | null)?.closest?.('.lw-diagram-fields, .lw-diagram-panel')) return
 			e.preventDefault()
 			const rect = box.getBoundingClientRect()
 			const cx = e.clientX - rect.left
@@ -747,12 +777,13 @@ export const DomainDiagram: React.FC<DomainDiagramProps> = props => {
 	}
 	const click = (name: string, e?: React.MouseEvent) => {
 		if (drag.current?.moved) return
-		if (editable && e && (e.shiftKey || e.ctrlKey || e.metaKey)) {
+		if (selectable && e && (e.shiftKey || e.ctrlKey || e.metaKey)) {
 			// one more, or one less, in the selection
 			setSelected(s => { const n = new Set(s); if (n.has(name)) n.delete(name); else n.add(name); return n })
 			return
 		}
-		if (editable) setSelected(new Set([name]))
+		if (selectable) setSelected(new Set([name]))
+		if (chooses) return
 		// a box that is chosen to be shown elsewhere (the form of a view or a role): neither centered nor refocused
 		if (props.onSelectEntity) { props.onSelectEntity(name); return }
 		clearTimeout(clickTimer.current)
@@ -892,7 +923,7 @@ export const DomainDiagram: React.FC<DomainDiagramProps> = props => {
 
 	const pointerDown = (e: React.PointerEvent) => {
 		// select by a rectangle: the select tool, or Shift with any (the middle button always moves the drawing)
-		if (editable && e.button === 0 && (tool === 'select' || e.shiftKey)) {
+		if (selectable && e.button === 0 && (tool === 'select' || e.shiftKey)) {
 			const rect = viewport.current!.getBoundingClientRect()
 			const x = e.clientX - rect.left
 			const y = e.clientY - rect.top
@@ -956,7 +987,7 @@ export const DomainDiagram: React.FC<DomainDiagramProps> = props => {
 	}
 	// the selected ones out of the diagram (at least one box stays)
 	const removable = [...selected].filter(n => visible.has(n))
-	const canRemoveSelected = editable && !!(props.onRemoveEntities || props.onRemoveEntity) && removable.length > 0 && removable.length < shownEntities.length
+	const canRemoveSelected = selectable && !!(props.onRemoveEntities || props.onRemoveEntity) && removable.length > 0 && removable.length < shownEntities.length
 	const removeSelected = () => {
 		if (!canRemoveSelected) return
 		if (props.onRemoveEntities) props.onRemoveEntities(removable)
@@ -972,15 +1003,15 @@ export const DomainDiagram: React.FC<DomainDiagramProps> = props => {
 	const world = (
 		<>
 			{laid && shownEdges.map(edge => (
-				<Line key={edge.id} edge={edge} points={laid.edges.get(edge.id) ?? []} colors={colors} highlighted={edge.parent === focus || edge.child === focus}
+				<Line key={edge.id} edge={edge} points={laid.edges.get(edge.id) ?? []} colors={colors} highlighted={chooses ? selected.has(edge.parent) || selected.has(edge.child) : edge.parent === focus || edge.child === focus}
 					showName={relationNames} descriptions={descriptions} onPointerDown={editable && edge.kind === 'relation' ? lineDown(edge.id) : undefined} onReset={() => resetLine(edge.id)} />
 			))}
 			{laid && shownEntities.map(entity => {
 				const at = laid.nodes.get(entity.name)
 				return at && (
-					<Box key={entity.name} entity={entity} at={at} compact={compact} focused={entity.name === focus || selected.has(entity.name) || props.selection?.entity === entity.name} foreignKeys={foreignKeys.get(entity.name)}
+					<Box key={entity.name} entity={entity} at={at} compact={compact} focused={(!chooses && entity.name === focus) || selected.has(entity.name) || props.selection?.entity === entity.name} foreignKeys={foreignKeys.get(entity.name)}
 						colors={colors} onClick={e => click(entity.name, e)} onDoubleClick={() => doubleClick(entity)} onPointerDown={editable ? boxDown(entity.name) : undefined}
-						onRemove={props.onRemoveEntity && shownEntities.length > 1 && entity.name !== props.keep ? () => props.onRemoveEntity!(entity.name) : undefined} removeLabel={m.removeFromDiagram}
+						onRemove={props.onRemoveEntity && shownEntities.length > 1 && entity.name !== props.keep ? () => props.onRemoveEntity!(entity.name) : undefined} removeLabel={props.removeLabel ?? m.removeFromDiagram}
 						onAddRelated={props.onAddEntities && outside.get(entity.name)?.size ? () => setAdding({ entity: entity.name, chosen: new Set() }) : undefined} addRelatedLabel={m.addRelated}
 						// no field chosen: every field (no map), all of them ticked
 						chosen={props.fieldSelection ? new Set(props.fieldSelection.chosen[entity.name]?.length ? props.fieldSelection.chosen[entity.name] : (entity.properties ?? []).map(p => p.name)) : undefined}
@@ -1068,7 +1099,7 @@ export const DomainDiagram: React.FC<DomainDiagramProps> = props => {
 					</div>
 				</ToolForm>
 				<span className="lw-tool-group" role="group" aria-label={m.zoomIn}>
-					{editable && (
+					{selectable && (
 						<>
 							<button className="lw-tool" aria-label={m.toolSelect} title={m.toolSelect} aria-pressed={tool === 'select'} onClick={() => setTool('select')}><Icons.pointer size={18} /></button>
 							<button className="lw-tool" aria-label={m.toolMove} title={m.toolMove} aria-pressed={tool === 'move'} onClick={() => setTool('move')}><Icons.hand size={18} /></button>
@@ -1088,7 +1119,7 @@ export const DomainDiagram: React.FC<DomainDiagramProps> = props => {
 							props.onQueryText!(schema ?? '', diagramQuery(domain!, shownEntities.map(e => e.name), chosen.length === 1 ? chosen[0] : undefined))
 						}}><Icons.query size={18} /></button>
 				)}
-				{canRemoveSelected && <button onClick={removeSelected}><Icons.trash /> {format(m.removeSelected, { n: removable.length })}</button>}
+				{canRemoveSelected && !props.panel && <button onClick={removeSelected}><Icons.trash /> {format(m.removeSelected, { n: removable.length })}</button>}
 				<MenuButton label={m.arrange} icon={<Icons.arrange />} text disabled={!laid} items={ARRANGEMENTS.map(how => ({
 					label: `${how === arrange ? '✓ ' : ''}${m[`arrange${how[0].toUpperCase()}${how.slice(1)}` as 'arrangeLayered']}`,
 					onClick: () => arrangeAs(how)
@@ -1137,14 +1168,14 @@ export const DomainDiagram: React.FC<DomainDiagramProps> = props => {
 					<strong>{m.forbiddenTitle}.</strong> {format(roleName ? m.notInRole : m.notInRoleUnknown, { role: roleName ?? '', names: missing.join(', ') })}
 				</div>
 			)}
-			<div ref={viewport} className={`lw-diagram-view${fieldsEntity ? ' lw-with-fields' : ''}`} style={{ height: height === 'fill' ? fillHeight ?? 480 : height, background: colors.canvas }} tabIndex={editable ? 0 : undefined}
+			<div ref={viewport} className={`lw-diagram-view${fieldsEntity ? ' lw-with-fields' : props.panel ? ' lw-with-panel' : ''}`} style={{ height: height === 'fill' ? fillHeight ?? 480 : height, background: colors.canvas }} tabIndex={selectable ? 0 : undefined}
 				data-tool={tool}
-				onKeyDown={editable ? e => {
+				onKeyDown={selectable ? e => {
 					if (e.key === 'Escape') { setSelected(new Set()); return }
 					if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a') { e.preventDefault(); setSelected(new Set(shownEntities.map(x => x.name))); return }
 					if (e.key !== 'Delete' && e.key !== 'Backspace') return
-					if (canRemoveSelected && removable.length > 1) { e.preventDefault(); removeSelected(); return }
-					if (props.onRemoveEntity && focus && visible.has(focus) && shownEntities.length > 1) { e.preventDefault(); props.onRemoveEntity(focus); setSelected(new Set()) }
+					if (canRemoveSelected && (chooses || removable.length > 1)) { e.preventDefault(); removeSelected(); return }
+					if (!chooses && props.onRemoveEntity && focus && visible.has(focus) && shownEntities.length > 1) { e.preventDefault(); props.onRemoveEntity(focus); setSelected(new Set()) }
 				} : undefined}
 				onPointerDown={pointerDown} onPointerMove={pointerMove} onPointerUp={pointerUp} onPointerCancel={pointerUp}>
 				{domain && !shownEntities.length && !error
@@ -1162,6 +1193,9 @@ export const DomainDiagram: React.FC<DomainDiagramProps> = props => {
 				{outline && outlineBounds && (
 					<DiagramOutline bounds={outlineBounds} view={view} viewport={{ width: viewport.current?.clientWidth ?? 0, height: viewport.current?.clientHeight ?? 0 }}
 						colors={colors} label={m.outline} onCenter={outlineTo}>{world}</DiagramOutline>
+				)}
+				{props.panel && (
+					<DiagramPanel name={props.panelName ?? 'diagram'} resizeLabel={adminMessagesOf(locale).gridResize}>{props.panel}</DiagramPanel>
 				)}
 				{fieldsEntity && (() => {
 					const all = (fieldsEntity.properties ?? []).map(p => p.name)
@@ -1230,7 +1264,7 @@ export const DomainDiagram: React.FC<DomainDiagramProps> = props => {
 					)
 				})()}
 			</div>
-			<div className="lw-hint">{editable ? `${m.diagramEditHint} · ${m.selectHint}` : m.diagramHint}</div>
+			<div className="lw-hint">{props.hint ?? (editable ? `${m.diagramEditHint} · ${m.selectHint}` : m.diagramHint)}</div>
 		</div>
 	)
 }

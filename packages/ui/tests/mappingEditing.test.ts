@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { mappedEntities, withProperty, withPropertyMoved, withTable, withoutPropertyMapping } from '../src/domain/mappingEditing'
+import { mappedEntities, withProperty, withPropertyAt, withTable, withoutPropertyMapping } from '../src/domain/mappingEditing'
 
 const DOMAIN = [
 	{ name: 'Audited', abstract: true, properties: [{ name: 'createdAt', type: 'dateTime' }] },
@@ -48,10 +48,10 @@ describe('editing a mapping', () => {
 
 	test('a column moved: every column written in the new order, what it had kept', () => {
 		const start = { name: 'm', entities: [{ name: 'Customers', mapping: 'CUSTOMERS', properties: [{ name: 'email', mapping: 'MAIL' }] }] }
-		const moved = withPropertyMoved(start, table(start, 'Customers'), 'id', -1)
+		const moved = withPropertyAt(start, table(start, 'Customers'), 'id', 1)
 		expect(names(moved)[0]).toBe('Customers:CUSTOMERS(MAIL,id,createdAt,name)')
 		expect(moved.entities[0]).toEqual({ name: 'Customers', mapping: 'CUSTOMERS', properties: [{ name: 'email', mapping: 'MAIL' }, { name: 'id' }, { name: 'createdAt' }, { name: 'name' }] })
-		const first = withPropertyMoved(moved, table(moved, 'Customers'), 'email', -1)
+		const first = withPropertyAt(moved, table(moved, 'Customers'), 'email', -1)
 		expect(first).toBe(moved)
 	})
 })
