@@ -155,8 +155,21 @@ div.dg-error { border: 1px solid var(--bad); border-radius: 6px; padding: 6px 10
 .dg-table th, .dg-table td { text-align: left; padding: 5px 8px; border-bottom: 1px solid var(--border); white-space: nowrap; }
 .dg-table th { color: var(--muted); font-weight: 600; }
 .dg-table .dg-chip { margin-left: 6px; }
-.dg-session-group { margin: 10px 0 14px; }
-.dg-session-credential { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 4px; }
+.dg-session-group { margin: 0 0 10px; }
+.dg-session-group > summary { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.dg-session-group > summary::before { content: '▸'; color: var(--muted); }
+.dg-session-group[open] > summary::before { content: '▾'; }
+.dg-session-group > summary > .dg-muted { font-weight: 400; }
+.dg-sessions .dg-session-roles { margin: 6px 0 8px; color: inherit; }
+/* the columns at the same place in every table; a long text goes on in another line */
+.dg-session-table { table-layout: fixed; min-width: 760px; }
+.dg-session-table + .dg-session-table, .dg-sessions .dg-table-scroll + .dg-table-scroll { margin-top: 14px; }
+.dg-session-table td, .dg-session-table th { white-space: normal; overflow-wrap: anywhere; }
+.dg-session-table .dg-col-client { width: 32%; }
+.dg-session-table .dg-col-ip { width: 120px; }
+.dg-session-table .dg-col-time { width: 110px; }
+.dg-session-table .dg-col-action { width: 48px; }
+.dg-session-off > td { color: var(--muted); }
 /* the sections of the page of a connection, as tabs: connection, tools, roles, sessions */
 .dg-sections { display: flex; gap: 2px; border-bottom: 1px solid var(--border); flex-wrap: wrap; }
 .dg-app .dg-sections button { border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: none; padding: 6px 12px; color: var(--muted); }
