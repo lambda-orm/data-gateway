@@ -5,12 +5,13 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use lambdaorm::{KnownSchema, KnownSchemaFilter, Orm, QueryOptions};
-use lambdaorm_base::{Dialect, Schema, app_queries};
+use lambdaorm_base::{Dialect, app_queries};
 use serde_json::{Value, json};
 
 use super::AdminService;
 use super::openapi::Api;
 use super::source_import::{Selection, entity_prefix, free_name, list, name_of, names, text_at, validation};
+use crate::application::yaml_merge::schema_of;
 use crate::domain::auth::Principal;
 use crate::domain::error::{GatewayError, GatewayResult};
 
@@ -550,8 +551,7 @@ impl AdminService {
                 .cloned()
                 .unwrap_or_default();
             let mut content = list(&project, "/content").to_vec();
-            let schema: Schema =
-                serde_json::from_value(schema).map_err(|e| validation(format!("the schema can't be read: {e}")))?;
+            let schema = schema_of(&schema).map_err(|e| validation(format!("the schema can't be read: {e}")))?;
             let mut orm = Orm::new();
             orm.init_schema(schema)?;
             let options = QueryOptions::stage(stage.as_str());

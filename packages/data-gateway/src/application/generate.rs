@@ -8,7 +8,7 @@
 use serde_json::{Map, Value, json};
 
 use super::schemas::{SCHEMA_FILE, ServedSchema, load_orm};
-use super::yaml_merge;
+use super::yaml_merge::{self, schema_of};
 use crate::domain::auth::{Principal, is_owner};
 use crate::domain::error::{GatewayError, GatewayResult};
 use crate::domain::line_diff::line_diff;
@@ -190,8 +190,8 @@ pub async fn preview(orm: &Orm, current: &str, body: &Value, options: &QueryOpti
     }
     let stage = options.stage.clone().unwrap_or_default();
     let (text, value, entities) = merged(current, body, &stage)?;
-    let schema: lambdaorm_base::Schema = serde_json::from_value(value)
-        .map_err(|e| validation(format!("the schema generated is not a schema of λORM: {e}")))?;
+    let schema =
+        schema_of(&value).map_err(|e| validation(format!("the schema generated is not a schema of λORM: {e}")))?;
     let scoped = QueryOptions {
         entities: Some(entities.clone()),
         ..options.clone()

@@ -10,7 +10,7 @@ use std::time::Duration;
 
 use lambdaorm::stage::pull::PullOptions;
 use lambdaorm::{Orm, QueryOptions};
-use lambdaorm_base::{Dialect, Schema, Source};
+use lambdaorm_base::{Dialect, Source};
 use serde_json::{Value, json};
 
 use super::connections::connection_of;
@@ -19,7 +19,7 @@ use super::openapi;
 use super::workspaces::normalize_path;
 use super::{AdminService, tracing_info, version_of};
 use crate::application::schemas::now_iso;
-use crate::application::yaml_merge;
+use crate::application::yaml_merge::{self, schema_of};
 use crate::domain::auth::Principal;
 use crate::domain::error::{GatewayError, GatewayResult};
 use crate::domain::line_diff::line_diff;
@@ -146,8 +146,7 @@ async fn reader(schema: Value, source: &Chosen, variables: &BTreeMap<String, Str
         return Err(validation(format!("the file {file} doesn't exist")));
     }
     tokio::task::spawn_blocking(move || {
-        let schema: Schema =
-            serde_json::from_value(schema).map_err(|e| validation(format!("the schema can't be read: {e}")))?;
+        let schema = schema_of(&schema).map_err(|e| validation(format!("the schema can't be read: {e}")))?;
         let mut orm = Orm::new();
         orm.init_schema(schema)?;
         orm.connections().load(&solved)?;
@@ -1106,6 +1105,18 @@ mod tests {
         let query = |name: &str| *queries.iter().find(|q| q["name"] == name).unwrap();
         assert_eq!(query("realms")["ok"], false);
         assert_eq!(query("usersPerRealm")["ok"], true, "{}", query("usersPerRealm"));
+
+        // a default the user wrote without quotes, as λORM takes it
+        let text = "domain:\n  entities:\n    - name: Items\n      primaryKey: [id]\n      properties:\n        \
+                    - { name: id, type: integer }\n        - { name: stock, type: integer, default: 0 }\n";
+        admin
+            .create(&who, &json!({ "path": "stock", "text": text }))
+            .await
+            .unwrap();
+        let mut unquoted = request.clone();
+        unquoted["schema"] = json!("stock");
+        let project = admin.known_project(&who, &unquoted).await.unwrap();
+        assert_eq!(project["name"], "Keycloak");
 
         // written, the schema serves though that source is disconnected
         admin
