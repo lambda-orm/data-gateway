@@ -302,7 +302,7 @@ export const AppElementView: React.FC<AppElementViewProps> = ({ admin, schema, p
 	// a body of 3xpr: suggestions, the tooltip of a name and the parameters of a call (the help of the editor)
 	const code = (key: string, label: string, language: 'typescript' | '3xpr', height: number | 'fill' = 160, titled = true) => (
 		<div className="lw-form-code">{titled && <span className="lw-type">{label}</span>}
-			<CodeEditor key={`${key}:${editing}`} value={textOf(draft?.[key])} onChange={v => set({ [key]: v })} language={language} readOnly={readOnly} height={height} theme={theme} ariaLabel={label}
+			<CodeEditor searchable={(key === 'body' || key === 'expression') && (kind !== 'query' || (queryPart === 'definition' && !wizardOpen))} locale={locale} key={`${key}:${editing}`} value={textOf(draft?.[key])} onChange={v => set({ [key]: v })} language={language} readOnly={readOnly} height={height} theme={theme} ariaLabel={label}
 				{...(kind === 'query' && language === 'typescript' ? { lambda: true, completion: queryCompletion, triggerCharacters: ['.'], decorations: queryDecorations, history: bodyHistory } : {})}
 				{...(language === '3xpr' ? { completion: bodyCompletion, triggerCharacters: ['.', '('], expressionVariables: parseSignature(textOf(draft?.signature))?.params.map(p => p.name) ?? [] } : {})} />
 		</div>

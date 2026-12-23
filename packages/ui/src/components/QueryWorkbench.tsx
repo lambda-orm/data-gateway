@@ -193,9 +193,9 @@ export const QueryWorkbench: React.FC<QueryWorkbenchProps> = props => {
 			{/* the query takes the room the panel under it leaves */}
 			<div className="lw-query-editor">
 				{s.mode === 'query'
-					? <CodeEditor ariaLabel="query" language="typescript" theme={theme} value={s.query} markers={s.markers} lambda completion={suggest} triggerCharacters={['.']}
+					? <CodeEditor searchable locale={locale} ariaLabel="query" language="typescript" theme={theme} value={s.query} markers={s.markers} lambda completion={suggest} triggerCharacters={['.']}
 						decorations={queryDecorations} onChange={query => { controller.update({ query }); controller.scheduleValidation() }} onRun={() => runner.current?.()} height="100%" history={props.editorHistory} />
-					: <CodeEditor ariaLabel="script" language="javascript" theme={theme} value={s.script} lambda completion={suggest} triggerCharacters={['.']} onChange={script => controller.update({ script })} onRun={() => runner.current?.()} height="100%" history={props.editorHistory} />}
+					: <CodeEditor searchable locale={locale} ariaLabel="script" language="javascript" theme={theme} value={s.script} lambda completion={suggest} triggerCharacters={['.']} onChange={script => controller.update({ script })} onRun={() => runner.current?.()} height="100%" history={props.editorHistory} />}
 			</div>
 			<QueryDock controller={controller} api={api} operations={operations} runner={runner} theme={theme} locale={locale} culture={props.culture} maxViewRows={maxViewRows}
 				files={props.files} history={props.history !== false} onScopeChoose={props.onScopeChoose} scopeRevision={props.scopeRevision}

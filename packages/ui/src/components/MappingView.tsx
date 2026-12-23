@@ -1,3 +1,4 @@
+import { BarFilter } from './BarPlace'
 import React, { useEffect, useMemo, useState } from 'react'
 import { MappingInfo, QueryApiPort } from '../application/ports'
 import { DomainInfo, EntityInfo } from '../domain/diagram'
@@ -121,8 +122,7 @@ const MappingRead: React.FC<Omit<MappingViewProps, 'form'>> = ({ api, schema, na
 			{mapping && tab === 'entities' && (
 				<div className="lw-mapping-entities">
 					<div className="lw-mapping-bar">
-						<input type="search" className="lw-mapping-filter" value={filter} placeholder={m.filter} aria-label={m.filter} spellCheck={false}
-							onChange={e => setFilter(e.target.value)} onKeyDown={e => { if (e.key === 'Escape') setFilter('') }} />
+						<BarFilter value={filter} onChange={setFilter} label={m.filter} />
 						<label className="lw-mapping-order"><span>{d.fieldOrder}</span>
 							<select aria-label={d.fieldOrder} value={fieldOrder} onChange={e => setFieldOrder(e.target.value as FieldOrder)}>
 								<option value="alphabetical">{d.fieldOrderAlphabetical}</option>

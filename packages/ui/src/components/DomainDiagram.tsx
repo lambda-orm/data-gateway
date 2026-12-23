@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import React, { useContext, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { DiagramPanel } from './DiagramPanel'
 import { fillHeightOf } from './fillHeight'
 import { adminMessagesOf } from '../domain/adminI18n'
@@ -8,9 +8,10 @@ import { QueryApiPort, SchemaInfo } from '../application/ports'
 import { Arrangement, ARRANGEMENTS, elkLayout, LayoutPort, LayoutResult, Point } from '../infrastructure/elkLayout'
 import { HeadersProvider, RestQueryApi } from '../infrastructure/restQueryApi'
 import { SchemaSelector } from './QueryWorkbench'
-import { Icons, MenuButton, Modal } from './dialogs'
+import { Icons, MenuButton, Modal, useInside } from './dialogs'
 import { DiagramOutline } from './DiagramOutline'
 import { sourceOfDomain } from '../domain/inheritance'
+import { BarPlaceContext, InBar } from './BarPlace'
 import { EntitySearch } from './EntitySearch'
 import { namePattern } from '../domain/namePattern'
 import { pdfOfJpeg } from '../infrastructure/pdf'
@@ -324,6 +325,8 @@ const Box: React.FC<{
  */
 const ToolForm: React.FC<{ label: string, icon: React.ReactNode, open: boolean, setOpen: (open: boolean) => void, active?: boolean, activeLabel?: string, children: React.ReactNode }> = ({ label, icon, open, setOpen, active, activeLabel, children }) => {
 	const ref = useRef<HTMLSpanElement>(null)
+	const form = useRef<HTMLDivElement>(null)
+	useInside(form, open)
 	useEffect(() => {
 		if (!open) return
 		const away = (e: PointerEvent) => { if (!ref.current?.contains(e.target as Node)) setOpen(false) }
@@ -338,7 +341,7 @@ const ToolForm: React.FC<{ label: string, icon: React.ReactNode, open: boolean, 
 				{icon}{active && <span className="lw-tool-dot" aria-hidden="true" />}
 			</button>
 			{open && (
-				<div className="lw-popover" role="dialog" aria-label={label} onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); setOpen(false) } }}>
+				<div ref={form} className="lw-popover" role="dialog" aria-label={label} onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); setOpen(false) } }}>
 					{children}
 				</div>
 			)}
@@ -489,6 +492,7 @@ export const DomainDiagram: React.FC<DomainDiagramProps> = props => {
 	// the boxes selected (editable): moved together, removed together
 	const [selectedHere, setSelectedHere] = useState<Set<string>>(new Set())
 	const chooses = !!props.onChosenEntitiesChange
+	const barred = useContext(BarPlaceContext) !== undefined && fixedSchema !== undefined
 	const selectable = editable || chooses
 	const selected = useMemo(() => chooses ? new Set(props.chosenEntities ?? []) : selectedHere, [chooses, props.chosenEntities, selectedHere])
 	const setSelected = (next: Set<string> | ((now: Set<string>) => Set<string>)) => {
@@ -1038,15 +1042,29 @@ export const DomainDiagram: React.FC<DomainDiagramProps> = props => {
 		if (!box) return
 		setView(v => ({ k: v.k, x: box.clientWidth / 2 - p.x * v.k, y: box.clientHeight / 2 - p.y * v.k }))
 	}
-	return (
-		<div className={`lw-diagram lw-workbench lw-${theme}`}>
-			<div className="lw-header">
-				{toolbar}
-				{fixedSchema === undefined && <SchemaSelector schemas={schemas} value={schema} onChange={setSchema} locale={locale} />}
-				{/* an entity: of the whole domain (it is centered on), or of the ones drawn (the view goes to it, its zoom kept) */}
+	// its search and its tools, grouped by what they do: how it is looked at, what it shows, what is done with it; in the bar
+	// over the tabs, or in its own
+	const search = (
 				<EntitySearch label={m.findEntity} placeholder={m.findEntity} empty={m.noEntityFound}
 					names={only ? (domain?.entities ?? []).filter(e => visible.has(e.name)).map(e => e.name) : domain?.entities.map(e => e.name) ?? []}
 					onChoose={name => only ? find(name) : choose(name)} />
+	)
+	const tools = (
+		<>
+			<span className="lw-tool-group" role="group" aria-label={m.zoomIn}>
+				{selectable && (
+					<>
+						<button type="button" className="lw-tool" aria-label={m.toolSelect} title={m.toolSelect} aria-pressed={tool === 'select'} onClick={() => setTool('select')}><Icons.pointer size={18} /></button>
+						<button type="button" className="lw-tool" aria-label={m.toolMove} title={m.toolMove} aria-pressed={tool === 'move'} onClick={() => setTool('move')}><Icons.hand size={18} /></button>
+					</>
+				)}
+				<button type="button" className="lw-tool" aria-label={m.zoomOut} title={m.zoomOut} onClick={() => zoomBy(1 / 1.25)}><Icons.zoomOut size={18} /></button>
+				<span className="lw-zoom" aria-live="polite">{Math.round(view.k * 100)}%</span>
+				<button type="button" className="lw-tool" aria-label={m.zoomIn} title={m.zoomIn} onClick={() => zoomBy(1.25)}><Icons.zoomIn size={18} /></button>
+				<button type="button" className="lw-tool" aria-label={m.fit} title={m.fit} onClick={() => fit()}><Icons.fit size={18} /></button>
+				<button type="button" className="lw-tool" aria-label={m.outline} title={m.outline} aria-pressed={outline} onClick={() => setOutline(o => !o)}><Icons.outline size={18} /></button>
+			</span>
+			<span className="lw-tool-group" role="group" aria-label={d.options}>
 				{/* the filters of entities and of properties, in a form: applied by its Apply */}
 				<ToolForm label={d.filter} icon={<Icons.filter size={18} />} open={!!filtering} setOpen={openFilter} active={!!entityFilter || !!propertyFilter} activeLabel={d.filterOn}>
 					<form className="lw-popover-form" onSubmit={e => {
@@ -1068,14 +1086,14 @@ export const DomainDiagram: React.FC<DomainDiagramProps> = props => {
 						</div>
 					</form>
 				</ToolForm>
-				{!only && <select aria-label="depth" value={String(depth)} onChange={e => setDepth(e.target.value === 'all' ? 'all' : Number(e.target.value) as Depth)}>
-					<option value="1">{m.depth1}</option>
-					<option value="2">{m.depth2}</option>
-					<option value="all">{m.wholeModel}</option>
-				</select>}
 				{/* what the boxes show, and the names of the relations (with options, the entities around too) */}
 				<ToolForm label={d.options} icon={<Icons.options size={18} />} open={optionsOpen} setOpen={setOptionsOpen}>
 					<div className="lw-popover-form">
+						{!only && <label className="lw-popover-field"><span>{m.around}</span><select aria-label="depth" value={String(depth)} onChange={e => setDepth(e.target.value === 'all' ? 'all' : Number(e.target.value) as Depth)}>
+					<option value="1">{m.depth1}</option>
+					<option value="2">{m.depth2}</option>
+					<option value="all">{m.wholeModel}</option>
+				</select></label>}
 						<label className="lw-popover-field"><span>{m.detail}</span>
 							<select aria-label={m.detail} value={detail} onChange={e => setDetail(e.target.value as DiagramDetail)}>
 								<option value="all">{m.detailAll}</option>
@@ -1098,19 +1116,16 @@ export const DomainDiagram: React.FC<DomainDiagramProps> = props => {
 						</div>
 					</div>
 				</ToolForm>
-				<span className="lw-tool-group" role="group" aria-label={m.zoomIn}>
-					{selectable && (
-						<>
-							<button className="lw-tool" aria-label={m.toolSelect} title={m.toolSelect} aria-pressed={tool === 'select'} onClick={() => setTool('select')}><Icons.pointer size={18} /></button>
-							<button className="lw-tool" aria-label={m.toolMove} title={m.toolMove} aria-pressed={tool === 'move'} onClick={() => setTool('move')}><Icons.hand size={18} /></button>
-						</>
-					)}
-					<button className="lw-tool" aria-label={m.zoomOut} title={m.zoomOut} onClick={() => zoomBy(1 / 1.25)}><Icons.zoomOut size={18} /></button>
-					<span className="lw-zoom" aria-live="polite">{Math.round(view.k * 100)}%</span>
-					<button className="lw-tool" aria-label={m.zoomIn} title={m.zoomIn} onClick={() => zoomBy(1.25)}><Icons.zoomIn size={18} /></button>
-				</span>
-				<button onClick={() => fit()}>{m.fit}</button>
-				<button className="lw-tool" aria-label={m.outline} title={m.outline} aria-pressed={outline} onClick={() => setOutline(o => !o)}><Icons.outline size={18} /></button>
+				<MenuButton label={m.arrange} icon={<Icons.arrange size={18} />} tool disabled={!laid} items={ARRANGEMENTS.map(how => ({
+					label: `${how === arrange ? '✓ ' : ''}${m[`arrange${how[0].toUpperCase()}${how.slice(1)}` as 'arrangeLayered']}`,
+					onClick: () => arrangeAs(how)
+				}))} />
+			</span>
+			<span className="lw-tool-group" role="group" aria-label={m.model}>
+				{toolbar}
+				{canRemoveSelected && !props.panel && (
+					<button type="button" className="lw-tool" aria-label={format(m.removeSelected, { n: removable.length })} title={format(m.removeSelected, { n: removable.length })} onClick={removeSelected}><Icons.trash size={18} /></button>
+				)}
 				{props.onQueryText && (
 					<button className="lw-tool" aria-label={m.diagramQuery} title={m.diagramQuery} disabled={!domain || shownEntities.length === 0}
 						onClick={() => {
@@ -1119,18 +1134,23 @@ export const DomainDiagram: React.FC<DomainDiagramProps> = props => {
 							props.onQueryText!(schema ?? '', diagramQuery(domain!, shownEntities.map(e => e.name), chosen.length === 1 ? chosen[0] : undefined))
 						}}><Icons.query size={18} /></button>
 				)}
-				{canRemoveSelected && !props.panel && <button onClick={removeSelected}><Icons.trash /> {format(m.removeSelected, { n: removable.length })}</button>}
-				<MenuButton label={m.arrange} icon={<Icons.arrange />} text disabled={!laid} items={ARRANGEMENTS.map(how => ({
-					label: `${how === arrange ? '✓ ' : ''}${m[`arrange${how[0].toUpperCase()}${how.slice(1)}` as 'arrangeLayered']}`,
-					onClick: () => arrangeAs(how)
-				}))} />
-				<MenuButton label={m.exportAs} icon={<Icons.download />} disabled={!laid} text items={[
+				<MenuButton label={m.exportAs} icon={<Icons.download size={18} />} disabled={!laid} tool items={[
 					{ label: 'PDF', onClick: () => exportAs('pdf') },
 					{ label: 'PNG', onClick: () => exportAs('png') },
 					{ label: 'SVG', onClick: () => exportAs('svg') }
 				]} />
-				<span className="lw-who">{domain && format(m.summary, { entities: shownEntities.length, relations })}</span>
-			</div>
+			</span>
+		</>
+	)
+	return (
+		<div className={`lw-diagram lw-workbench lw-${theme}`}>
+			{barred || <div className="lw-header">
+				{fixedSchema === undefined && <SchemaSelector schemas={schemas} value={schema} onChange={setSchema} locale={locale} />}
+				{search}
+				{tools}
+			</div>}
+			{barred && <InBar place="search">{search}</InBar>}
+			{barred && <InBar place="tools">{tools}</InBar>}
 			{adding && outside.get(adding.entity) && (() => {
 				const options = [...outside.get(adding.entity)!].sort(([a], [b]) => a.localeCompare(b))
 				const all = options.length > 0 && options.every(([name]) => adding.chosen.has(name))
@@ -1181,6 +1201,7 @@ export const DomainDiagram: React.FC<DomainDiagramProps> = props => {
 				{domain && !shownEntities.length && !error
 					? <div className="lw-diagram-status">{m.noEntityFound}</div>
 					: (drawing || (!laid && !error)) && <div className="lw-diagram-status">{m.loadingModel}</div>}
+				{domain && <span className="lw-diagram-summary">{format(m.summary, { entities: shownEntities.length, relations })}</span>}
 				<svg ref={svg} className="lw-diagram-svg" role="img" aria-label={m.model}>
 					<g data-view="" transform={`translate(${view.x},${view.y}) scale(${view.k})`}>
 						{world}

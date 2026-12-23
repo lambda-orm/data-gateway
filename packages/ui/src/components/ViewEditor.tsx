@@ -1,3 +1,5 @@
+import { explorerMessagesOf } from '../domain/explorerI18n'
+import { BarFilter, rowHas } from './BarPlace'
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { Icons } from './dialogs'
 import { AdminApiPort, QueryApiPort } from '../application/ports'
@@ -137,6 +139,7 @@ export const ViewEditor: React.FC<ViewEditorProps> = ({ kind, element, onChange,
 	const [grid, setGrid] = useState(readGrid)
 	useEffect(() => writeGrid(grid), [grid])
 	const entities: ViewEntity[] = Array.isArray(element?.entities) ? element.entities : []
+	const [filter, setFilter] = useState('')
 	const known = useMemo(() => new Set(domainEntities.map((e: Json) => e?.name).filter(Boolean)), [domainEntities])
 	const fieldsOf = (entity: string): string[] => inheritanceOf(domainEntities, entity).properties.map(i => i.row?.name).filter(Boolean)
 	const childs = (entity: string) => childsOf(domainEntities, entity)
@@ -424,7 +427,7 @@ export const ViewEditor: React.FC<ViewEditorProps> = ({ kind, element, onChange,
 			{tab === 'config' && (
 				<div className="lw-view-config">
 					{configError && <div className="lw-notice" role="alert">{configError}</div>}
-					<CodeEditor key={editable ? 'editing' : 'reading'} value={configText} onChange={changeConfig} language="yaml" locale={locale} readOnly={!editable}
+					<CodeEditor key={editable ? 'editing' : 'reading'} searchable value={configText} onChange={changeConfig} language="yaml" locale={locale} readOnly={!editable}
 						height="fill" theme={theme} ariaLabel={`${m.viewConfig} ${element?.name ?? ''}`} />
 				</div>
 			)}
@@ -432,6 +435,7 @@ export const ViewEditor: React.FC<ViewEditorProps> = ({ kind, element, onChange,
 				<div className="lw-role-main">
 					{tab === 'entities' && (
 						<>
+							<BarFilter barOnly value={filter} onChange={setFilter} label={explorerMessagesOf(locale).searchRows} />
 							<table className="lw-table" aria-label="entities">
 								<thead>
 									<tr>
@@ -441,7 +445,7 @@ export const ViewEditor: React.FC<ViewEditorProps> = ({ kind, element, onChange,
 									</tr>
 								</thead>
 								<tbody>
-									{entities.map(e => (
+									{entities.filter(e => rowHas(filter, e.name)).map(e => (
 										<tr key={e.name} className={selection?.entity === e.name ? 'lw-active' : undefined} onClick={() => setSelection({ entity: e.name })}>
 											<td><button type="button" className="lw-link">{e.name}</button></td>
 											{view

@@ -76,6 +76,30 @@
 /* Save All: how many tabs, next to its icon */
 .lw-header.lw-general-bar .lw-tool.lw-save-all { width: auto; min-width: 30px; padding: 0 6px !important; gap: 4px; }
 .lw-count { font-size: 11px; font-weight: 600; color: var(--lw-accent); }
+/* the places of the active tab in the bar: one search box, always there, and the tools of its diagram; what doesn't fit
+   goes to a second line, by groups */
+.lw-general-bar { flex-wrap: wrap; }
+.lw-general-bar .lw-workbench { padding: 0; margin: 0; background: none; min-height: 0; border: 0; }
+.lw-bar-search { position: relative; display: inline-flex; align-items: center; flex: 0 1 240px; min-width: 160px; height: 30px; padding-right: 10px; margin-right: 2px; border-right: 1px solid var(--lw-border); }
+.lw-bar-search > svg { position: absolute; left: 8px; color: var(--lw-muted); pointer-events: none; z-index: 1; }
+.lw-general-bar .lw-bar-search-of { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: row; align-items: center; gap: 4px; }
+.lw-general-bar .lw-bar-search-of:empty { display: none; }
+.lw-bar-search-of:not(:empty) + .lw-bar-search-none { display: none; }
+.lw-bar-search .lw-entity-search { flex: 1 1 auto; min-width: 0; }
+.lw-general-bar .lw-bar-search input { flex: 1 1 auto; width: 100%; min-width: 0; height: 30px; box-sizing: border-box; padding: 0 8px 0 28px !important; font: inherit; color: var(--lw-fg); background: var(--lw-bg); border: 1px solid var(--lw-border); border-radius: 6px; }
+.lw-general-bar .lw-bar-search input:disabled { opacity: .5; }
+.lw-bar-search .lw-entity-search-list { z-index: 40; }
+.lw-found-count { flex: none; }
+.lw-general-bar .lw-bar-tools { display: contents; }
+.lw-general-bar > :has(+ .lw-bar-tools:empty) { border-right: 0; }
+.lw-bar-tools > .lw-tool-group:first-child { border-left: 0; padding-left: 0; }
+.lw-general-bar .lw-tool-group { align-items: center; margin-right: 8px; }
+.lw-general-bar .lw-popover, .lw-general-bar .lw-menu-list { z-index: 40; }
+/* what the search finds in a text, the one it is at */
+.lw-found { background: color-mix(in srgb, #f5b800 35%, transparent); border-radius: 2px; }
+.lw-found-at { background: color-mix(in srgb, #f5b800 80%, transparent); }
+/* how much a diagram has: on it, at its foot */
+.lw-diagram-summary { position: absolute; left: 10px; bottom: 8px; z-index: 1; padding: 2px 8px; font-size: 12px; color: var(--lw-muted); background: color-mix(in srgb, var(--lw-panel) 85%, transparent); border-radius: 4px; pointer-events: none; }
 /* a tab: flat, its title cut with an ellipsis; the active one joins the content below and has a line of the accent on top */
 .lw-tab { position: relative; display: flex; align-items: center; flex: none; max-width: 260px; background: transparent; border-right: 1px solid var(--lw-border); }
 .lw-tab:hover { background: var(--lw-bg); }

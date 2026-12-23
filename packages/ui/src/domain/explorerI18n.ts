@@ -27,6 +27,10 @@ export interface ExplorerMessages {
 	redo: string
 	/** the bar over the tabs */
 	toolbar: string
+	/** its search box: nothing to look for in what is shown; in a text; in the rows of a table */
+	searchNone: string
+	searchText: string
+	searchRows: string
 	saveQuery: string
 	create: string
 	cancel: string
@@ -181,6 +185,9 @@ const ROWS: Row[] = [
 	['remove', 'Delete', 'Eliminar', 'Excluir', 'Supprimer', 'Elimina', 'Löschen', 'Verwijderen', 'Elimina', 'Eliminar', 'Ezabatu'],
 	['save', 'Save', 'Guardar', 'Salvar', 'Enregistrer', 'Salva', 'Speichern', 'Opslaan', 'Desa', 'Gardar', 'Gorde'],
 	['saveAs', 'Save as…', 'Guardar como…', 'Salvar como…', 'Enregistrer sous…', 'Salva come…', 'Speichern unter…', 'Opslaan als…', 'Desa com a…', 'Gardar como…', 'Gorde honela…'],
+	['searchNone', 'Search', 'Buscar', 'Buscar', 'Rechercher', 'Cerca', 'Suchen', 'Zoeken', 'Cerca', 'Buscar', 'Bilatu'],
+	['searchText', 'Search in the text', 'Buscar en el texto', 'Buscar no texto', 'Rechercher dans le texte', 'Cerca nel testo', 'Im Text suchen', 'Zoeken in de tekst', 'Cerca al text', 'Buscar no texto', 'Bilatu testuan'],
+	['searchRows', 'Search in the list', 'Buscar en la lista', 'Buscar na lista', 'Rechercher dans la liste', 'Cerca nella lista', 'In der Liste suchen', 'Zoeken in de lijst', 'Cerca a la llista', 'Buscar na lista', 'Bilatu zerrendan'],
 	['toolbar', 'Actions of the tab', 'Acciones de la solapa', 'Ações da aba', 'Actions de l’onglet', 'Azioni della scheda', 'Aktionen des Tabs', 'Acties van het tabblad', 'Accions de la pestanya', 'Accións da lapela', 'Fitxaren ekintzak'],
 	['undo', 'Undo', 'Deshacer', 'Desfazer', 'Annuler', 'Annulla', 'Rückgängig', 'Ongedaan maken', 'Desfés', 'Desfacer', 'Desegin'],
 	['redo', 'Redo', 'Rehacer', 'Refazer', 'Rétablir', 'Ripeti', 'Wiederholen', 'Opnieuw', 'Refés', 'Refacer', 'Berregin'],

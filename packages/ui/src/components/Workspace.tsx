@@ -17,6 +17,7 @@ import { HeadersProvider, RestQueryApi } from '../infrastructure/restQueryApi'
 import { IndexedDbWorkspaceStore } from '../infrastructure/workspaceStores'
 import { CodeEditor, EditorHistory } from './CodeEditor'
 import { ActionBar } from './ActionBar'
+import { BarPlaceContext, HIDDEN_PLACE } from './BarPlace'
 import { GiveTabActions, TabActionsContext } from './TabActionsContext'
 import { ConfirmDialog, DiagramDialog, Icons, ItemDialog, NewSchemaDialog, RemoveSchemaDialog } from './dialogs'
 import { DomainDiagram } from './DomainDiagram'
@@ -221,7 +222,7 @@ const DomainYaml: React.FC<{ domain: () => Promise<DomainInfo>, schema: string, 
 					<button key={key} role="tab" aria-selected={section === key} className={section === key ? 'lw-active' : ''} onClick={() => setSection(key)}>{icon} {label}</button>
 				))}
 			</div>
-			{section === 'config' && (text === undefined ? <div className="lw-muted">{loading}</div> : <CodeEditor ariaLabel="domain" language="yaml" readOnly value={text} onChange={() => undefined} theme={theme} height="fill" />)}
+			{section === 'config' && (text === undefined ? <div className="lw-muted">{loading}</div> : <CodeEditor searchable locale={locale} ariaLabel="domain" language="yaml" readOnly value={text} onChange={() => undefined} theme={theme} height="fill" />)}
 			{section === 'diagram' && (entities === undefined ? <div className="lw-muted">{loading}</div> : (
 				<div tabIndex={-1} className="lw-diagram-tab lw-domain-diagram">
 					<DomainDiagram api={api} schema={schema} theme={theme} locale={locale} entities={entities} height="fill"
@@ -1117,6 +1118,9 @@ export const Workspace: React.FC<WorkspaceProps> = ({ store, workspaceKey, maxTa
 	// Save All: the tabs with changes, one at a time (each save of a schema is read again by the others); one that fails keeps
 	// its changes; the ones without a name yet, asked at the end
 	const unsaved = tabs.filter(dirty)
+	const [barSearch, setBarSearch] = useState<HTMLElement | null>(null)
+	const [barTools, setBarTools] = useState<HTMLElement | null>(null)
+	const barPlace = useMemo(() => ({ search: barSearch, tools: barTools }), [barSearch, barTools])
 	const [savingAll, setSavingAll] = useState(false)
 	const toName = useRef<Tab[]>([])
 	const named = useRef(false)
@@ -1228,7 +1232,15 @@ export const Workspace: React.FC<WorkspaceProps> = ({ store, workspaceKey, maxTa
 				<div className={`lw-tabs lw-${theme}`}>
 					{/* what is done with the active tab, whatever it shows */}
 					<div className="lw-header lw-general-bar" role="toolbar" aria-label={x.toolbar}>
-						<ActionBar fixed key={active} actions={activeTab ? actionsOf(activeTab) : {}} saveAll={{ count: unsaved.length, busy: savingAll, run: saveAll }} locale={workbench.locale} />
+						<ActionBar fixed actions={activeTab ? actionsOf(activeTab) : {}} saveAll={{ count: unsaved.length, busy: savingAll, run: saveAll }} locale={workbench.locale}>
+							{/* one search box: of what the tab shows (its text, its rows, its diagram), which puts its own here */}
+							<span className="lw-bar-search">
+								<Icons.search size={16} />
+								<span className={`lw-bar-search-of lw-workbench lw-${theme}`} ref={setBarSearch} />
+								<input type="search" className="lw-bar-search-none" disabled aria-label={x.searchNone} placeholder={x.searchNone} />
+							</span>
+						</ActionBar>
+						<span className={`lw-bar-tools lw-workbench lw-${theme}`} ref={setBarTools} />
 					</div>
 					<div className="lw-tabbar" role="tablist" aria-label="tabs">
 						<button className="lw-icon-button lw-side-toggle" aria-label={collapsed ? x.showExplorer : x.hideExplorer} title={collapsed ? x.showExplorer : x.hideExplorer}
@@ -1272,7 +1284,7 @@ export const Workspace: React.FC<WorkspaceProps> = ({ store, workspaceKey, maxTa
 						return (
 							<div key={tab.id} role="tabpanel" aria-label={saved?.name ?? tab.title} hidden={tab.id !== active}
 								onKeyDownCapture={saveKeys(tab)}>
-								<TabActionsContext.Provider value={giveActions(tab.id)}>
+								<TabActionsContext.Provider value={giveActions(tab.id)}><BarPlaceContext.Provider value={tab.id === active ? barPlace : HIDDEN_PLACE}>
 								{tab.kind === 'page' && pages?.[tab.page ?? ''] && <div className="lw-page">{pages[tab.page!].render()}</div>}
 								{tab.kind !== 'page' && !r && <div className={`lw-workbench lw-${theme}`}><p className="lw-muted">{x.loading}</p></div>}
 								{r && adminApi && (tab.kind === 'element' || (tab.kind === 'mapping' && readsMappings(conn))) && (() => {
@@ -1398,17 +1410,13 @@ export const Workspace: React.FC<WorkspaceProps> = ({ store, workspaceKey, maxTa
 											onAddEntities={entities => setDraft(tab.id, { entities: [...new Set([...(tab.draft?.entities ?? []), ...entities])] })}
 											onOpenEntity={(schema, entity) => openEntity(conn, schema, entity)} exportName={saved?.name ?? tab.title}
 											onRemoveEntity={entity => removeFromDiagram(tab, entity)} onRemoveEntities={entities => removeFromDiagram(tab, entities)}
-											toolbar={(
-													<span className="lw-save">
-														<button className="lw-tool" onClick={() => setChoosingEntities(tab)} aria-label={x.editEntities} title={x.editEntities}><Icons.entity size={18} /></button>
-													</span>
-											)} />
+											toolbar={<button className="lw-tool" onClick={() => setChoosingEntities(tab)} aria-label={x.editEntities} title={x.editEntities}><Icons.entity size={18} /></button>} />
 									</div>
 								)}
 								{r && tab.kind === 'query' && (
 									<QueryPanel key={tab.rev ?? 0} tab={tab} workbench={{ ...workbench, baseUrl: undefined, headers: undefined, api: r.api, schemasRevision: r.revision, loadDomain: r.domainOf, onScopeChoose: chooseScope(r, conn), scopeRevision: scopeTick }} onContent={onContent} history={historyOf(tab.id)} />
 								)}
-								</TabActionsContext.Provider>
+								</BarPlaceContext.Provider></TabActionsContext.Provider>
 							</div>
 						)
 					})}

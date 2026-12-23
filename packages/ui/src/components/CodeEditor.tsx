@@ -9,6 +9,7 @@ import { formatYaml } from '../domain/yamlFormat'
 import { Check, ChevronsDownUp, ChevronsUpDown, Copy, ListOrdered, Map as MapIcon, Redo2, Search, TextWrap, Undo2 } from 'lucide-react'
 import { fillHeightOf } from './fillHeight'
 import { activeParameterOf, callAt, hoverOf, itemOf, parametersOf, wordAt } from '../domain/editorHelp'
+import { FindInText, TextSearch } from './TextSearch'
 
 /** The undo and the redo of an editor, for buttons outside it */
 export interface EditorHistory {
@@ -46,6 +47,8 @@ export interface CodeEditorProps {
 	inserter?: React.MutableRefObject<((text: string) => void) | undefined>
 	/** set to its undo and redo (the ones of the editor, or of the text area while the editor is not there) */
 	history?: React.MutableRefObject<EditorHistory | undefined>
+	/** the main text of its view: the search box of the bar over the tabs looks in it */
+	searchable?: boolean
 	/** a query or a script of λORM: its suggestions show what each one is (the icons of the types, lw-lambda) */
 	lambda?: boolean
 	/** one short text (an expression): no line numbers, no folding */
@@ -150,7 +153,7 @@ const registerExpressions = (monaco: typeof Monaco, given: string[]) => {
  * Monaco when it loads; a plain text area before (and if it can't load, e.g. no browser workers). The text area keeps
  * the workbench usable and is what the tests type in.
  */
-export const CodeEditor: React.FC<CodeEditorProps> = ({ value, onChange, language, readOnly = false, markers = [], decorations, onRun, height = 160, theme = 'light', ariaLabel, completion, triggerCharacters = [' ', ':'], compact = false, expressionVariables = STAGE_SOURCE_VARIABLES, inserter, history, listMarkers = true, lambda = false, formattable = true, locale }) => {
+export const CodeEditor: React.FC<CodeEditorProps> = ({ value, onChange, language, readOnly = false, markers = [], decorations, onRun, height = 160, theme = 'light', ariaLabel, completion, triggerCharacters = [' ', ':'], compact = false, expressionVariables = STAGE_SOURCE_VARIABLES, inserter, history, listMarkers = true, lambda = false, formattable = true, searchable = false, locale }) => {
 	const host = useRef<HTMLDivElement>(null)
 	const editor = useRef<Monaco.editor.IStandaloneCodeEditor>()
 	const monacoRef = useRef<typeof Monaco>()
@@ -398,6 +401,26 @@ export const CodeEditor: React.FC<CodeEditorProps> = ({ value, onChange, languag
 	const toggleOverview = () => { const on = !overview; setOverview(on); editor.current?.updateOptions({ minimap: { enabled: on } }) }
 	const toggleWrap = () => { const on = !wrapped; setWrapped(on); editor.current?.updateOptions({ wordWrap: on ? 'on' : 'off' }) }
 	const inner = tooled && typeof size === 'number' ? size - TOOLBAR : tooled ? `calc(${typeof size === 'string' ? size : `${size}px`} - ${TOOLBAR}px)` : size
+	const area = useRef<HTMLTextAreaElement>(null)
+	const marks = useRef<Monaco.editor.IEditorDecorationsCollection>()
+	const find: FindInText = (text, n) => {
+		const instance = editor.current
+		const model = instance?.getModel()
+		if (instance && model) {
+			const ranges = text ? model.findMatches(text, false, false, false, null, false).map(x => x.range) : []
+			const at = ranges.length ? (n + ranges.length) % ranges.length : 0
+			marks.current ??= instance.createDecorationsCollection()
+			marks.current.set(ranges.map((range, i) => ({ range, options: { inlineClassName: i === at ? 'lw-found lw-found-at' : 'lw-found' } })))
+			if (ranges[at]) { instance.setSelection(ranges[at]); instance.revealRangeInCenterIfOutsideViewport(ranges[at]) }
+			return { at, total: ranges.length }
+		}
+		const places: number[] = []
+		const looked = text.toLowerCase()
+		if (looked) for (let i = value.toLowerCase().indexOf(looked); i >= 0; i = value.toLowerCase().indexOf(looked, i + looked.length)) places.push(i)
+		const at = places.length ? (n + places.length) % places.length : 0
+		if (places.length) area.current?.setSelectionRange(places[at], places[at] + text.length)
+		return { at, total: places.length }
+	}
 	return (
 		<div ref={box} className={lambda ? 'lw-editor lw-lambda' : 'lw-editor'} style={{ height: size }}>
 			{tooled && (
@@ -429,9 +452,11 @@ export const CodeEditor: React.FC<CodeEditorProps> = ({ value, onChange, languag
 					)}
 				</div>
 			)}
+			{searchable && <TextSearch find={find} locale={locale} />}
 			<div ref={host} className="lw-editor-host" style={{ height: inner, display: ready ? 'block' : 'none' }} />
 			{!ready && (
 				<textarea
+					ref={area}
 					className="lw-editor-fallback"
 					aria-label={ariaLabel}
 					value={value}

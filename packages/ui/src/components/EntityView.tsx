@@ -1,3 +1,4 @@
+import { BarFilter, rowHas } from './BarPlace'
 import { useTabActions } from './TabActionsContext'
 import React, { useEffect, useMemo, useState } from 'react'
 import { DataTable } from './DataTable'
@@ -71,6 +72,9 @@ export const EntityView: React.FC<EntityViewProps> = ({ api, schema, entity: nam
 	// the property whose expressions are shown under the table
 	const [expressionsShown, setExpressionsShown] = useState<string>()
 
+	// the rows of the section shown, by the search of the bar; another section, all of them
+	const [filter, setFilter] = useState('')
+	useEffect(() => { setFilter('') }, [section])
 	const barred = useTabActions({
 		...(onEdit ? { edit: { run: () => onEdit(schema, name) } } : {}),
 		...(onRemove ? { remove: { run: () => onRemove(schema, name) } } : {})
@@ -184,6 +188,7 @@ export const EntityView: React.FC<EntityViewProps> = ({ api, schema, entity: nam
 				))}
 			</div>
 
+			{(section === 'properties' || section === 'relations' || section === 'extendedBy') && <BarFilter barOnly value={filter} onChange={setFilter} label={m.searchRows} />}
 			{section === 'history' && admin && <HistoryView admin={admin} schema={schema} target={`domain/entities/${entity.name}`} locale={locale} revision={revision} />}
 			{section === 'properties' && (
 				<div className="lw-view">
@@ -199,7 +204,7 @@ export const EntityView: React.FC<EntityViewProps> = ({ api, schema, entity: nam
 						<thead><tr><th>#</th><th>{m.name}</th><th>{m.type}</th><th>{m.length}</th><th>{m.required}</th><th>PK</th><th>{m.auto}</th><th>{m.defaultValue}</th><th>{m.references}</th><th>{m.expressions}</th>{inherits && <th>{m.inherited}</th>}</tr></thead>
 						<tbody>
 							{/* #: its place as declared, whatever the order shown */}
-							{orderedProperties((entity.properties ?? []).map((p, i) => ({ ...p, place: i })), fieldOrder).map(({ place: i, ...p }) => (
+							{orderedProperties((entity.properties ?? []).map((p, i) => ({ ...p, place: i })), fieldOrder).filter(p => rowHas(filter, p.name, p.enum, p.type, references.get(p.name))).map(({ place: i, ...p }) => (
 								<tr key={p.name} className={expressionsShown === p.name ? 'lw-active' : undefined}>
 									<td className="lw-muted">{i + 1}</td>
 									<td className={keys.has(p.name) ? 'lw-pk' : ''}>{p.name}</td>
@@ -251,7 +256,7 @@ export const EntityView: React.FC<EntityViewProps> = ({ api, schema, entity: nam
 						<table className="lw-table lw-form-table" aria-label={m.extendedBy}>
 							<thead><tr><th>#</th><th>{m.entity}</th><th>{format(m.extendsEntity, { name: '' }).trim()}</th></tr></thead>
 							<tbody>
-								{extendedBy.map((e, i) => (
+								{extendedBy.filter(e => rowHas(filter, e.name, e.base)).map((e, i) => (
 									<tr key={e.name}>
 										<td className="lw-muted">{i + 1}</td>
 										<td>{link(e.name)}{e.abstract && <> <span className="lw-badge">{m.abstract}</span></>}</td>
@@ -270,7 +275,7 @@ export const EntityView: React.FC<EntityViewProps> = ({ api, schema, entity: nam
 						<table className="lw-table lw-form-table">
 							<thead><tr><th>{m.name}</th><th>{m.type}</th><th>{m.entity}</th><th>{m.from}</th><th>{m.to}</th><th>{m.cardinality}</th><th>{m.weak}</th>{inherits && <th>{m.inherited}</th>}</tr></thead>
 							<tbody>
-								{(entity.relations ?? []).map(r => (
+								{(entity.relations ?? []).filter(r => rowHas(filter, r.name, r.entity, r.from, r.to)).map(r => (
 									<tr key={r.name}><td>{r.name}</td><td>{r.type}</td><td>{link(r.entity)}</td><td>{r.from}</td><td>{r.to}</td><td>{cardinalityOf(r)}</td><td><Check on={r.weak} /></td>{inherits && <td>{originOf('relations', r.name)}</td>}</tr>
 								))}
 							</tbody>
@@ -281,7 +286,7 @@ export const EntityView: React.FC<EntityViewProps> = ({ api, schema, entity: nam
 						<table className="lw-table lw-form-table">
 							<thead><tr><th>{m.entity}</th><th>{m.name}</th><th>{m.type}</th><th>{m.from}</th><th>{m.to}</th><th>{m.cardinality}</th></tr></thead>
 							<tbody>
-								{referencedBy.map(({ entity: other, relation: r }) => (
+								{referencedBy.filter(x => rowHas(filter, x.entity, x.relation.name, x.relation.from, x.relation.to)).map(({ entity: other, relation: r }) => (
 									<tr key={`${other}.${r.name}`}><td>{link(other)}</td><td>{r.name}</td><td>{r.type}</td><td>{r.from}</td><td>{r.to}</td><td>{cardinalityOf(r)}</td></tr>
 								))}
 							</tbody>

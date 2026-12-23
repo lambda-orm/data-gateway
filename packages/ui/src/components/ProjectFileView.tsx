@@ -118,7 +118,7 @@ export const ProjectFileView: React.FC<ProjectFileViewProps> = ({ admin, schema,
 				</div>
 			)}
 			{base !== undefined && !theirs && (
-				<CodeEditor key={editing ? 'editing' : 'reading'} value={draft} onChange={setDraft} language="yaml" locale={locale} readOnly={!canWrite || !editing} height="fill" theme={theme} ariaLabel={file} />
+				<CodeEditor searchable key={editing ? 'editing' : 'reading'} value={draft} onChange={setDraft} language="yaml" locale={locale} readOnly={!canWrite || !editing} height="fill" theme={theme} ariaLabel={file} />
 			)}
 		</section>
 	)

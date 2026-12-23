@@ -12,11 +12,13 @@ export interface ActionBarProps {
 	fixed?: boolean
 	/** Save All: how many tabs have changes not saved */
 	saveAll?: { count: number, busy?: boolean, run: () => void }
+	/** what goes after what is always there, before the tools of a text: the search box */
+	children?: React.ReactNode
 	locale?: string
 }
 
 /** What can be done with an element, as icons with their tooltips: with it, with its changes, with its text */
-export const ActionBar: React.FC<ActionBarProps> = ({ actions, fixed = false, saveAll, locale }) => {
+export const ActionBar: React.FC<ActionBarProps> = ({ actions, fixed = false, saveAll, locale, children }) => {
 	const m = applicationMessagesOf(locale)
 	const x = explorerMessagesOf(locale)
 	const w = messagesOf(locale)
@@ -48,15 +50,12 @@ export const ActionBar: React.FC<ActionBarProps> = ({ actions, fixed = false, sa
 				tool('cancel', m.cancel, Icons.close))}
 			{group(tool('undo', x.undo, Icons.undo, 'Ctrl+Z'), tool('redo', x.redo, Icons.redo, 'Ctrl+Y'))}
 			{group(tool('rename', m.renameElement, Icons.rename), tool('remove', m.deleteElement, Icons.trash))}
+			{children}
 			{group(
 				copy && <button key="copy" type="button" className="lw-tool" aria-label={w.copyQuery} title={copied ? w.copiedQuery : w.copyQuery} disabled={copy.disabled} onClick={copy.run}><Icons.copy size={18} /></button>,
 				tool('format', w.formatQueryText, Icons.format, undefined, false),
+				actions.wizard && <button key="wizard" type="button" className="lw-tool" aria-label={wz.wizard} title={wz.title} disabled={actions.wizard.disabled} onClick={actions.wizard.run}><Icons.wizard size={18} /></button>,
 				copied && <span key="copied" className="lw-type" role="status">{w.copiedQuery}</span>
-			)}
-			{actions.wizard && (
-				<span className="lw-save">
-					<button type="button" onClick={actions.wizard.run} disabled={actions.wizard.disabled} title={wz.title}><Icons.wizard /> {wz.wizard}</button>
-				</span>
 			)}
 		</>
 	)

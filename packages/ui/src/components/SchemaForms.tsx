@@ -16,6 +16,7 @@ import { basesOf, EXPRESSION_HELP, PROPERTY_EXPRESSIONS, propertiesIn } from '..
 import { Icons } from './dialogs'
 import { CodeEditor } from './CodeEditor'
 import { TabActions } from '../domain/tabActions'
+import { BarFilter, rowHas } from './BarPlace'
 import { FormPlaceContext } from './FormPlace'
 import { useTabActions } from './TabActionsContext'
 import { ConnectionEditor } from './ConnectionEditor'
@@ -171,17 +172,23 @@ const Rows: React.FC<{
 	detail?: (row: Json, set: (key: string, value: unknown) => void) => React.ReactNode
 	/** a note after the first cell of a row (an own property that redefines an inherited one) */
 	rowNote?: (row: Json) => string | undefined
-}> = ({ rows, columns, readOnly, addLabel, onChange, label, expressionLabel = 'ƒ', detail, rowNote }) => {
+	/** the search box of the bar looks in these rows: its label */
+	searchable?: string
+}> = ({ rows, columns, readOnly, addLabel, onChange, label, expressionLabel = 'ƒ', detail, rowNote, searchable }) => {
 	const [open, setOpen] = useState<number>()
+	// looked for in the bar: the rows it finds as they were when it was typed (what is written in one doesn't take it away)
+	const [filter, setFilter] = useState('')
+	const found = useMemo(() => filter ? new Set(rows.flatMap((row, i) => rowHas(filter, ...Object.values(row ?? {})) ? [i] : [])) : undefined, [filter, rows.length])
 	const set = (i: number, key: string, value: unknown) => onChange(rows.map((row, k) => k === i ? { ...row, [key]: value } : row))
 	// what a row has of keys: an expression written, or a list with items (the properties of an entity of a role)
 	const has = (row: Json, keys: readonly string[] = []) => keys.filter(k => (typeof row[k] === 'string' && row[k].trim() !== '') || (Array.isArray(row[k]) && row[k].length > 0))
 	return (
 		<>
+			{searchable && <BarFilter barOnly value={filter} onChange={setFilter} label={searchable} />}
 			<table className="lw-table lw-form-rows" aria-label={label}>
 				<thead><tr>{columns.map(c => <th key={c.key} className={`lw-col-${c.kind ?? 'text'}`}>{c.key}</th>)}{!readOnly && <th className="lw-col-remove" />}</tr></thead>
 				<tbody>
-					{rows.map((row, i) => (
+					{rows.map((row, i) => (!found || found.has(i)) && (
 						<tr key={i} className={open === i ? 'lw-active' : undefined}>
 							{columns.map((c, ci) => (
 								<td key={c.key} className={`lw-col-${c.kind ?? 'text'}`}>
@@ -470,7 +477,7 @@ export const SchemaForms: React.FC<SchemaFormsProps> = ({ admin, theme, schema, 
 	))
 	const rows = (key: string, columns: RowColumn[], detail?: Parameters<typeof Rows>[0]['detail'], legend = true, rowNote?: (row: Json) => string | undefined) => (
 		<fieldset className="lw-form-group">{legend && <legend>{key}</legend>}
-			<Rows label={key} rows={Array.isArray(draft?.[key]) ? draft[key] : []} columns={columns} readOnly={!editable} addLabel={m.addRow}
+			<Rows key={key} searchable={legend ? undefined : e.searchRows} label={key} rows={Array.isArray(draft?.[key]) ? draft[key] : []} columns={columns} readOnly={!editable} addLabel={m.addRow}
 				expressionLabel={m.expression} detail={detail} rowNote={rowNote} onChange={value => setDraft({ ...draft, [key]: value })} />
 		</fieldset>
 	)
@@ -575,7 +582,7 @@ export const SchemaForms: React.FC<SchemaFormsProps> = ({ admin, theme, schema, 
 	const yamlEditor = (element: Json) => (
 		<div className="lw-view-config">
 			{yamlError && <div className="lw-notice" role="alert">{yamlError}</div>}
-			<CodeEditor key={editable ? 'editing' : 'reading'} value={yamlText ?? toYaml(element ?? {})} onChange={changeYaml} language="yaml" locale={locale} readOnly={!editable}
+			<CodeEditor searchable key={editable ? 'editing' : 'reading'} value={yamlText ?? toYaml(element ?? {})} onChange={changeYaml} language="yaml" locale={locale} readOnly={!editable}
 				height="fill" theme={theme} ariaLabel={`${m.viewConfig} ${element?.name ?? ''}`} />
 		</div>
 	)
@@ -895,7 +902,7 @@ export const SchemaForms: React.FC<SchemaFormsProps> = ({ admin, theme, schema, 
 							)}
 						</div>
 						{appText !== undefined && (
-							<CodeEditor key={editing ? 'editing' : 'reading'} value={appText} onChange={setAppText} language="yaml" locale={locale} readOnly={!editable} height="fill" theme={theme} ariaLabel={m.application} />
+							<CodeEditor searchable key={editing ? 'editing' : 'reading'} value={appText} onChange={setAppText} language="yaml" locale={locale} readOnly={!editable} height="fill" theme={theme} ariaLabel={m.application} />
 						)}
 						{appText === '' && !editing && <p className="lw-type">{m.empty}</p>}
 					</>

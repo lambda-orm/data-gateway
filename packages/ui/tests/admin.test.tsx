@@ -909,6 +909,17 @@ describe('the schema as forms', () => {
 		fireEvent.click(await rowSoon('Products'))
 		const tabs = await screen.findByRole('tablist', { name: 'Products' })
 		expect(within(tabs).getAllByRole('tab').map(t => t.textContent)).toEqual(['Properties (1)', 'Relations (0)', 'Keys and indexes', 'Constraints (0)', 'Data', 'Diagram'])
+		// the search box of the bar: of the rows of the section shown
+		const search = () => within(screen.getByRole('toolbar', { name: 'Actions of the tab' })).getAllByRole('searchbox')[0] as HTMLInputElement
+		const listed = () => document.querySelectorAll('[role=tabpanel]:not([hidden]) .lw-entity-view .lw-form-table tbody tr').length
+		expect(listed()).toBe(1)
+		fireEvent.change(search(), { target: { value: 'nothing like this' } })
+		expect(listed()).toBe(0)
+		fireEvent.change(search(), { target: { value: 'ID' } })
+		expect(listed()).toBe(1)
+		// another section: nothing to look for there
+		fireEvent.click(within(tabs).getByRole('tab', { name: 'Keys and indexes' }))
+		expect(search().disabled).toBe(true)
 		await press('Edit')
 		// its form, in a tab of its own, already in edit: Cancel and Save
 		const form = await waitFor(() => { const found = document.querySelector('[role=tabpanel]:not([hidden]) .lw-schema-forms'); expect(found).toBeTruthy(); return found as HTMLElement })

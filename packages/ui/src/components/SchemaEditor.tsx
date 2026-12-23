@@ -195,7 +195,7 @@ export const SchemaEditor: React.FC<SchemaEditorProps> = ({ admin, schema, writa
 				</div>
 			)}
 			{base !== undefined && !theirs && (
-				<CodeEditor key={editing ? 'editing' : 'reading'} value={draft} onChange={setDraft} language="yaml" locale={locale} readOnly={!writable || !editing} markers={markersOf(issues)} height="fill" theme={theme} ariaLabel={title} completion={project !== undefined ? undefined : schemaCompletions} />
+				<CodeEditor searchable key={editing ? 'editing' : 'reading'} value={draft} onChange={setDraft} language="yaml" locale={locale} readOnly={!writable || !editing} markers={markersOf(issues)} height="fill" theme={theme} ariaLabel={title} completion={project !== undefined ? undefined : schemaCompletions} />
 			)}
 			{!error && issues.length > 0 && (
 				<ul className="lw-issues">
