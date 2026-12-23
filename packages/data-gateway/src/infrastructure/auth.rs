@@ -84,23 +84,6 @@ impl Authenticator {
         self.config.adapter == "none"
     }
 
-    /// How a client sends its credential (for the OpenAPI document): apikey and its header, bearer, basic
-    pub fn scheme(&self) -> (&str, String) {
-        let kind = if self.config.adapter == "jwt" {
-            "bearer"
-        } else {
-            self.config.kind.as_deref().unwrap_or("apikey")
-        };
-        (
-            kind,
-            self.config
-                .header
-                .clone()
-                .unwrap_or_else(|| "x-api-key".into())
-                .to_lowercase(),
-        )
-    }
-
     pub async fn authenticate(&self, headers: &HeaderMap) -> Result<Principal, Refusal> {
         let outcome = match &self.method {
             Method::Methods(methods) => {

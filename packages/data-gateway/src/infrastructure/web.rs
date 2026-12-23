@@ -99,12 +99,15 @@ impl Gateway {
     }
 
     /// The authentication of a schema in a transport: the schema's, else the transport's, else the global one
-    pub fn authenticator(&self, schema: Option<&ServedSchema>, transport: &TransportConfig) -> Authenticator {
-        let config: AuthenticationConfig = schema
+    pub fn authentication(&self, schema: Option<&ServedSchema>, transport: &TransportConfig) -> AuthenticationConfig {
+        schema
             .and_then(|s| s.settings.authentication.clone())
             .or_else(|| transport.authentication.clone())
-            .unwrap_or_else(|| self.config.authentication.clone());
-        Authenticator::new(config, Arc::clone(&self.catalog))
+            .unwrap_or_else(|| self.config.authentication.clone())
+    }
+
+    pub fn authenticator(&self, schema: Option<&ServedSchema>, transport: &TransportConfig) -> Authenticator {
+        Authenticator::new(self.authentication(schema, transport), Arc::clone(&self.catalog))
     }
 
     /// The schema of a path (relative to the base of the transport) exposed on it: the longest route that is a prefix;

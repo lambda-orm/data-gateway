@@ -9,6 +9,8 @@ All notable changes to this project will be documented in this file.
 - **A `default` without quotes** (`default: 0`) in the `lambdaORM.yaml` is a string also for the wizard of a source, the
   project of a known product and the preview of `generate`, as λORM takes it when it reads the file: they answered
   "invalid type: integer `0`, expected a string".
+- **Authorize of Swagger** (`/doc`) and `/openapi.json` offer the credentials the configuration takes: the API key in its
+  header, a token, a user and its password. They always said a bearer token.
 - **The documentation an agent reads** (`docs_search`, `docs_read`) is the wiki of today: the new IDE, the known products,
   the wizard of a source, and an MCP server as a source.
 
