@@ -1,5 +1,27 @@
 # Changelog
 
+### 1.38.0 (2026-12-23)
+
+- **The schemas have a tab of their own**, a click on Schemas in the tree: Information, the list of them with their
+  descriptions, as a grid or as cards; and Actions, the import and the export of the workbench. The tree no longer has
+  their buttons (a new schema is in the +).
+- **View**, in the bar: how what the tab shows can be seen. A list as a grid or cards (the schemas, the tools, resources
+  and prompts of MCP), the detail and the arrangement of a diagram, the form of a result.
+- **Import**, next to Export: what is saved in the workbench, in the schemas; the rows, in a stage. View, Import and Export
+  are before the search, and Help is the last one.
+- **The administration in the bar**: edit, save, cancel, delete and go back to the configuration of the users and the
+  roles, of the observability, of where the state is kept and of the connections; add, reload and execute as its icons,
+  and the filters in its search box. Save all saves them too, but where the state is kept.
+- **The + creates in the administration**: a user, an API key (its user is chosen there), a role of the administration and
+  a role of the schema. It creates in the connection of the active tab, whatever it shows.
+- **The sessions, better organized**: one's own and, by user, everyone's, in two tabs; the connected ones or all of them;
+  the sessions of the IDE apart from the connections of the clients; the roles said once, and a filter. Closing the
+  others asks first.
+- **The diagram of an entity** has it in the centre, with every entity it is related to directly and the names of the
+  relations.
+- **The editors take all the height there is**, in every view that has one.
+- **The name of a schema is over its tabs**, as the one of a stage, a mapping and a source.
+
 ### 1.37.0 (2026-12-23)
 
 - **One bar over all**, the explorer and the tabs, which starts with the menu of the app; the count of the connections and
