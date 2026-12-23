@@ -4,6 +4,11 @@ All notable changes to this project will be documented in this file.
 
 ## Versions
 
+### Unreleased
+
+- **The `description` of a stage** in the `lambdaORM.yaml` stays when pull, introspect or incorporate write it, as that of
+  a source.
+
 ### 9.38.0 (2026-12-23)
 
 - **A view with its roles in a file of its own** (`infrastructure.views: [{ name: crm, file: views/crm.yaml }]`, λORM ≥

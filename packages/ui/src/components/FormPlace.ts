@@ -8,8 +8,8 @@ export interface FormPlace {
 	tabs?: HTMLElement | null
 	/** brings the tab of the form to the front: edited, renamed or removed from another one */
 	show: () => void
-	/** a source: what of its form is shown, its information or its connection; the tab of its diagram shows none */
-	part?: 'information' | 'connection' | 'diagram'
+	/** what of its form is shown: of a source, its information or its connection (the tab of its diagram shows none); of a stage, its information or its rules */
+	part?: 'information' | 'connection' | 'diagram' | 'rules'
 	/** Edit edits what the tab shows (the diagram of a source), not the form */
 	edit?: () => void
 }
