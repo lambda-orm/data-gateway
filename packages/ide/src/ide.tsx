@@ -3,9 +3,10 @@ import { OidcSettings, OidcTokens, renew, signIn, signOut as oidcSignOut } from 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AdministrationNode, BrowserSessionStore, Workspace } from '@lambdaorm/ui'
 import { desktopFiles } from './desktopFiles'
-import { Activity, BarChart3, Bot, Cable, Database, FileCode, ClipboardCheck, KeyRound, ListChecks, Lock, Network, Plug, Plus, ScrollText, Settings, Shield, User, UserCog, Users, Waypoints, Wrench, BookOpen, MessageSquareText } from 'lucide-react'
+import { Activity, BarChart3, Bot, Cable, Database, FileCode, ClipboardCheck, KeyRound, ListChecks, Lock, Network, Plug, PlugZap, Plus, ScrollText, Settings, Shield, User, UserCog, Users, Waypoints, Wrench, BookOpen, MessageSquareText } from 'lucide-react'
 import { ConnectionPage, Credential, CredentialFields, getJson, headersOf, Kind, PermissionsOf, PreferencesPage, usePrefs, Who } from './shared'
 import { AppMenu } from './appMenu'
+import { PageTools, useItemActions } from './pageBar'
 import { withHelp } from './pageHelp'
 import { ManagementClient, ManagementState, testConnection } from './management'
 import { SessionsPanel } from './sessions'
@@ -87,7 +88,6 @@ const ConnectionEditor: React.FC<{
 	const [secret, setSecret] = useState(givenSecret)
 	const [tested, setTested] = useState<{ ok: boolean, text: string }>()
 	const [busy, setBusy] = useState(false)
-	const [removing, setRemoving] = useState(false)
 	const credential: Credential = { kind: draft.kind, header: draft.header, user: draft.user, secret }
 	const set = (patch: Partial<IdeConnection>) => { setDraft({ ...draft, ...patch }); setTested(undefined) }
 	const test = async () => {
@@ -102,6 +102,21 @@ const ConnectionEditor: React.FC<{
 		} finally { setBusy(false) }
 	}
 	const valid = draft.name.trim() && draft.address.trim() && (draft.kind !== 'oidc' || (!!draft.issuer?.trim() && !!draft.clientId?.trim()))
+	const submit = async (): Promise<boolean> => {
+		if (!valid) return false
+		onSave({ ...draft, name: draft.name.trim() }, secret)
+		return true
+	}
+	// one that is saved, in the bar; a new one is a form with its buttons
+	const bar = useItemActions({
+		name: `${t.connection}: ${initial?.name ?? ''}`,
+		draft: { draft, secret },
+		saved: { draft: initial ?? draft, secret: initial ? givenSecret : secret },
+		busy: false,
+		valid: !!valid,
+		...(initial ? { onSave: submit, onCancel: () => { setDraft(initial); setSecret(givenSecret); setTested(undefined) } } : {}),
+		...(onRemove ? { onRemove } : {})
+	})
 	const [signing, setSigning] = useState(false)
 	const [signError, setSignError] = useState<string>()
 	const { culture } = usePrefs()
@@ -113,7 +128,9 @@ const ConnectionEditor: React.FC<{
 	}
 	const form = (
 		<section className="dg-card">
-			<form className="dg-form dg-connection-form" onSubmit={e => { e.preventDefault(); if (valid) onSave({ ...draft, name: draft.name.trim() }, secret) }}>
+			<form className="dg-form dg-connection-form" onSubmit={e => { e.preventDefault(); void submit() }}>
+				{bar}
+				{initial && <PageTools tools={[{ label: busy ? t.checking : t.test, icon: PlugZap, disabled: busy || !valid, run: () => { void test() } }]} />}
 				<label>{t.connectionName}<input aria-label={t.connectionName} value={draft.name} onChange={e => set({ name: e.target.value })} placeholder="local" autoFocus={!initial} /></label>
 				<span className="dg-url">
 					<label>{t.protocol}
@@ -154,14 +171,15 @@ const ConnectionEditor: React.FC<{
 				<span className="dg-muted">{t.connectionNote}</span>
 				{tested && <div className={tested.ok ? 'dg-ok' : 'dg-error'} role="status">{tested.text}</div>}
 				{!tested && problem && <div className="dg-error" role="alert">{problem}</div>}
-				<span className="dg-form-actions">
-					{onRemove && (removing
-						? <><span className="dg-muted">{t.confirmRemove}</span><button type="button" onClick={() => setRemoving(false)}>{t.cancel}</button><button type="button" className="dg-danger" onClick={onRemove}>{t.removeConnection}</button></>
-						: <button type="button" className="dg-danger" onClick={() => setRemoving(true)}>{t.removeConnection}</button>)}
-					<span className="dg-spacer" />
-					<button type="button" onClick={test} disabled={busy || !valid}>{busy ? t.checking : t.test}</button>
-					<button type="submit" className="dg-primary" disabled={!valid}>{initial ? t.saveConnection : t.addConnection}</button>
-				</span>
+				{initial
+					? <button type="submit" hidden disabled={!valid} />
+					: (
+						<span className="dg-form-actions">
+							<span className="dg-spacer" />
+							<button type="button" onClick={test} disabled={busy || !valid}>{busy ? t.checking : t.test}</button>
+							<button type="submit" className="dg-primary" disabled={!valid}>{t.addConnection}</button>
+						</span>
+						)}
 			</form>
 		</section>
 	)
