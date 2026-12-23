@@ -9,7 +9,7 @@ model gives the same results on every engine, except for the differences below.
 
 The drivers are inside the gateway (the image `flaviorita/data-gateway`): an application installs nothing but a [client](../clients/index.md). The Oracle sources need Oracle's Instant Client, which the image has. MongoDB Atlas also gives `$vectorSearch`.
 
-A REST API can also be a source, with the dialect `Http`: see [A REST API as a source](HttpSource.md). And a gRPC API, with the dialect `Grpc`: see [A gRPC API as a source](GrpcSource.md). And the tools of an MCP server, with the dialect `Mcp`: see [An MCP server as a source](McpSource.md).
+A REST API can also be a source, with the dialect `Http`: see [A REST API as a source](HttpSource.md). And a gRPC API, with the dialect `Grpc`: see [A gRPC API as a source](GrpcSource.md). And an MCP server, with the dialect `Mcp`: see [An MCP server as a source](McpSource.md).
 
 ## Dialects {#dialects}
 
@@ -28,7 +28,7 @@ The value of `dialect` of a [source](SchemaDefinition.md), by kind:
 | Documents, over HTTP | CouchDB, Couchbase, CosmosDBNoSQL, DynamoDB |
 | Key-value | Redis, Valkey, Etcd |
 | Text search | Elasticsearch, OpenSearch, Solr |
-| APIs | Http (REST), Grpc |
+| APIs | Http (REST), Grpc, Mcp (the tools of an MCP server) |
 
 ## Summary
 
@@ -141,4 +141,4 @@ accepts. See [Performance](../Performance.md).
 - On every SQL engine a transaction uses one connection per source and commits or rolls back source by source (there is no two-phase commit).
 - SQLite has real transactions (`BEGIN`, `COMMIT`, `ROLLBACK`). All its connections share the same database: the file of `file` in the `connection` (each write out of a transaction and each commit are written to it), or one in memory without it.
 - MongoDB transactions need a replica set.
-- An Http or Grpc source has no rollback: inside a transaction its writes wait for the commit, which it does before the databases (see [A REST API as a source](HttpSource.md)).
+- An Http, Grpc or Mcp source has no rollback: inside a transaction its writes wait for the commit, which it does before the databases (see [A REST API as a source](HttpSource.md)).

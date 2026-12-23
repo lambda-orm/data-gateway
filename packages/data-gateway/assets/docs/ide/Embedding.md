@@ -36,7 +36,8 @@ import '@lambdaorm/ui/styles.css'
 | `ExpressionInput` | an editor of one expression of 3xpr, checked by the gateway |
 | `SchemaEditor` | the `lambdaORM.yaml` of a schema, checked while it is written ([Administration](Administration.md#the-yaml)) |
 | `SchemaForms` | the forms of the elements of a schema ([Administration](Administration.md#forms)) |
-| `CommandsPanel` | the commands of a schema on its stages, with their previews and jobs |
+| `CommandsPanel` | the actions of a schema, a stage or a source, with their previews and jobs |
+| `SourceView` | the view of a source: its connection, its tables, its diagram and its actions ([Sources](Sources.md)) |
 | `StageDiagram` | the diagram of a stage ([Administration](Administration.md#the-diagram-of-a-stage)) |
 | `HistoryView` | the history of a schema, or of one of its elements |
 
@@ -47,7 +48,7 @@ preferences) as tabs.
 
 ## Large results and files {#large-results-and-files}
 
-Since `@lambdaorm/ui` 0.10.0 (the IDE 1.11.0 to 1.13.0), the workbench reads a query in streaming and saves it to a
+The workbench reads a query in streaming and saves it to a
 file ([Queries](Queries.md#large-results)):
 
 | Name | What it is |

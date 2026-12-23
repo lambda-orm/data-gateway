@@ -1,27 +1,36 @@
 # Sources {#sources}
 
-**Since IDE 1.8.0, with data-gateway 6.1.0.** Each source of the schema has a view, like a connection in a database
-IDE: its form, the stages that send entities to it, and the diagram of its database, compared with the model, from
-where its tables are created, brought into the schema or dropped. A click on a source in the
-[explorer](Explorer.md) opens it in its own tab.
+Each source of the schema has a view, like a connection in a database IDE: its connection, its tables, the diagram of
+its database compared with the model, and the actions that create its tables, bring them into the schema or drop them. A
+click on a source in the [explorer](Explorer.md) opens it in its own tab.
 
-Its header has the name of the source and its schema, and two tabs: **Information** and **Diagram**. The tab, the stage
-and **Physical**/**Logical** are kept with the tab.
+A new one is added with a [wizard](SourceWizard.md): from a product λORM knows, any other database or a REST API.
+
+| Tab | What it has |
+| --- | --- |
+| [**Information**](#information) | what it is, and where it is |
+| [**Connection**](#the-connection) | how it connects, and **Test** |
+| [**List (n)**](#list) | its entities, with their tables and columns |
+| [**Diagram**](#diagram) | the same, drawn, and compared with the database |
+| [**Actions**](#actions) | what is run on its database |
+
+**Edit** of the bar edits the tab it is on. The tab, the stage and **Physical**/**Logical** are kept.
 
 ## Information
 
-Its [form](Administration.md#forms), with **Help**, **Rename**, **Remove** and **Edit** (`infrastructure.write`), and
-**Where it is**: each stage that has the source, the condition of its rule there (empty: it takes the rest) and how
-many entities it receives. A source in no stage says so: no rule sends it entities.
+Its **Name**, its dialect, its **mapping** and its **Description**, and **Where it is**: each stage that has the source, the
+condition of its rule there (empty: it takes the rest) and how many entities it receives. A source in no stage says so:
+no rule sends it entities.
 
-### The connection {#the-connection}
+![A source](images/ide-source-information.png)
 
-Since the IDE 1.14.0, creating or editing a source (**Edit**, or the **+** of **sources**) edits its connection as a
-database IDE does, in one of three ways:
+## Connection {#the-connection}
+
+It is edited as in a database IDE, in one of three ways:
 
 | Mode | What it has |
 | --- | --- |
-| **Form** | the fields of its dialect: host, port (the default of the dialect: 5432, 3306, 1433, 1521, 27017), database, user, password and its options; for MongoDB its parts make the url (also `mongodb+srv`); for SQLjs the file; for Http and Grpc the url, the proto and the service. What the form doesn't know stays in **Extra parameters (JSON)** |
+| **Form** | the fields of its dialect: host, port (the default of the dialect: 5432, 3306, 1433, 1521, 27017), database, user, password and its options; for MongoDB its parts make the url (also `mongodb+srv`); for SQLjs the file; for Http, Grpc and Mcp the url, and what each one needs. The button **${ }** of a field takes it from a variable. What the form doesn't know stays in **Extra parameters (JSON)** |
 | **Variable** | a variable of the `.env` of the workspace (`${ORM_TPCH_CNX}`): its name, whether it is defined, and **Set its value** with the form of the dialect (**Save in the .env**) |
 | **JSON** | the connection as it is: an object, or `${VARIABLE}` |
 
@@ -31,23 +40,39 @@ database IDE does, in one of three ways:
   writes the connection in the `.env` (a name like `ORM_MAIN_CNX` is suggested) and leaves `${NAME}` in the source.
 - **Test** asks the gateway to open the connection and says in how many ms (`Connected in 12 ms`), or why not
   (`Failed after 30 ms: …`). On a source saved as the schema serves it, it opens that one; on a connection being edited,
-  it opens it once without saving it. It needs data-gateway ≥ 9.7 and `infrastructure.write`; with an older gateway it
-  is disabled and says so.
+  it opens it once without saving it. It needs `infrastructure.write`.
 - **A variable that is not in the `.env`** is a warning (`not defined in the .env`), unless Test connects: then the
   gateway has it from its environment, as in a container, and the IDE says so (`ORM_TPCH_CNX not in the .env: the
-  gateway has it from its environment`) (IDE 1.15.0).
+  gateway has it from its environment`).
+
+**A source without a connection** <span id="disconnected"></span>is *disconnected*: the wizard can leave it so, to
+complete it later. Its entities can be modelled, planned and drawn; no command runs on its database, nor any query on
+its entities. The explorer marks it, and its view says so until its connection is completed here.
+
+![A disconnected source](images/ide-source-disconnected.png)
+
+## List {#list}
+
+The entities the chosen stage sends to the source (**Stage** is asked when it is in several), each with its table and,
+unfolded, its columns: the same grid as a [mapping](Administration.md#mappings). Edited, entities and properties are
+also taken out of the schema, and properties added. **List** and **Diagram** edit the same draft, and one **Save** writes
+it.
 
 ## Diagram
 
-The entities the chosen stage sends to the source (**Stage**, when it is in several), drawn as in the
-[diagrams](Diagrams.md), and exported as `<source>-diagram`:
+The same entities, drawn as in the [diagrams](Diagrams.md), with its tools in the [bar](index.md#the-bar):
 
 - **Physical**: each box is a table, with its columns and their native type (`varchar(80)`, `numeric(10,2)`,
   `timestamptz(3)`) when the mapping has it; the search finds a table by its name or by its entity's.
 - **Logical**: the entities, with their properties and λORM's types.
 
-A double click on a box opens its entity. A source of dialect `Http` or `Grpc` is an API, without tables: its diagram
-shows its entities, and **Compare**, **push**, **pull**, **drop** and **incorporate** are not there.
+Edited, its model is changed on the drawing: entities and properties are taken out, and a property is added from a column
+the table has, or by hand; what is chosen is on the right.
+
+![The diagram of a source](images/ide-source-diagram.png)
+
+A double click on a box opens its entity. A source of dialect `Http`, `Grpc` or `Mcp` is an API, without tables: its diagram
+shows its entities, and **Compare**, **push**, **pull**, **drop** and **incorporate** (its tab **Actions**) are not there.
 
 ### Compare {#compare}
 
@@ -66,6 +91,21 @@ comparison (**✓ in step** when nothing differs). The tables of the database th
 the diagram (**Only in the database**); the columns a table has and the model doesn't, on hover of its box. When the
 schema changes, the comparison says it is stale: **Compare again**.
 
+## Actions {#actions}
+
+What is run on the database of this source alone (on all those of a stage, they are in the
+[stage](Administration.md#stages)). Each action is a button with what it does; what it asks and what it answers show
+under it.
+
+| Action | What it does |
+| --- | --- |
+| **Entities from a database** | the [wizard](SourceWizard.md) on this source: chooses tables of its database and adds their entities to the schema |
+| [**Compare**](#compare) | what differs between the model and the database |
+| [**push…**](#push) | creates and alters its tables |
+| [**pull…**](#pull) | brings its tables into the schema, and takes out what is gone |
+| [**drop…**](#drop) | drops its tables |
+| [**introspect…**, **incorporate…**](#drop) | an entity from a data file |
+
 ### push {#push}
 
 **push…** (`ddl`) creates or alters in the database of this source what the model has. Its preview has the
@@ -75,8 +115,8 @@ remove what is only in the database.
 
 ### pull {#pull}
 
-**pull…** (`config.write`) brings the database into the schema, in three steps (it compares first, if it wasn't); since
-IDE 1.9.0 it shows the schema of the database it reads (`Database schema: public`, λORM 6.1.0):
+**pull…** (`config.write`) brings the database into the schema, in three steps (it compares first, if it wasn't), and says
+the schema of the database it reads (`Database schema: public`):
 
 1. **Entities**: the tables of the database and the entities of the source, by their state: **new** (only in the
    database), **differs**, **only in the schema** and, with **Show also what matches**, **equal**; a filter by name.
@@ -88,13 +128,16 @@ IDE 1.9.0 it shows the schema of the database it reads (`Database schema: public
    the property stays. Without columns to choose, this step is skipped.
 3. **Review**: the diff of the `lambdaORM.yaml` it will write (keeping its comments). When the rule of the source in
    the stage is `entity.in([...])`, **Add the new entities to the rule** puts them in it; another condition is changed
-   by hand ([Administration](Administration.md#the-diagram-of-a-stage)).
+   by hand ([Administration](Administration.md#stages)).
 
-### drop and incorporate {#drop}
+### drop, introspect and incorporate {#drop}
 
 **drop…** (`ddl`) drops the tables of this source, with the foreign keys the database has: its preview, and the name
-of the source typed to confirm. **incorporate…** (`config.write`, `ddl`, `stage.import`) reads a JSON file of data,
+of the source typed to confirm.
+
+**introspect…** (`config.write`) creates an entity from a data file (JSON): asks for the file and the entity, then shows how
+`lambdaORM.yaml` will change. **incorporate…** (`config.write`, `ddl`, `stage.import`) reads a JSON file of data,
 its entities into the schema of this source, its tables created and its rows imported, with its preview.
 
-Each command shows its job under the toolbar (running, done, failed) and, when it ends, compares again if there was a
+Each command shows its job under its button (running, done, failed) and, when it ends, compares again if there was a
 comparison.

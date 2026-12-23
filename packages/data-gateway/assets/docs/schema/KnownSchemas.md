@@ -1,0 +1,55 @@
+# Known products {#known-schemas}
+
+λORM comes with the schemas of **389 known products**, in 73 categories: identity (Keycloak), observability (Grafana),
+ERP (Odoo), e-learning (Moodle), e-commerce, billing, DevOps, AI… With one of them you query the data of a product you
+already have installed, relate it with your own entities and give it views and roles, without modelling its tables.
+
+Each one has, by version, its entities with their relations, the mapping of each database it runs on, and a project of
+example queries, all of them reads.
+
+## How a product is read {#kinds}
+
+The same product can be there up to three times, with different entities and queries:
+
+| Its name | It is read | How many |
+| --- | --- | --- |
+| `keycloak` | from its **database** (PostgreSQL, MySQL, SQLite, MongoDB…: those the product supports) | 204 |
+| `keycloak_api` | by its **REST API**: a [source `Http`](HttpSource.md) | 169 |
+| `gitea_mcp` | by the tools of its **MCP server**: a [source `Mcp`](McpSource.md) | 16 |
+
+Those with an MCP server: `clickhouse`, `directus`, `gitea`, `grafana`, `kubernetes`, `mlflow`, `mongodb`, `n8n`,
+`netbox`, `sonarqube`, `superset`, `tempo`, `temporal`, `twenty`, `umami` and `victoriametrics`.
+
+A product may have several versions (`keycloak` has 14): counting them, there are 409 schemas. Some are not of a
+product but a generic model of a business (access control, a clinic, a fleet), to start from.
+
+The whole list, with what each one has, is in the
+[README of the schemas](https://github.com/lambda-orm/lambdaorm-rust/blob/main/crates/lambdaorm/schemas/README.md) of
+λORM, with a page for each category.
+
+## Adding one to a schema {#adding}
+
+**From the IDE:** the **+** → **source** → **Known**. The wizard asks for the version, the entities and properties, the
+queries and the connection, step by step: [New source](../ide/SourceWizard.md#known).
+
+![The catalogue in the IDE](../ide/images/ide-source-wizard-catalog.png)
+
+**From the API** of the administration, the same steps ([Administration](../data-gateway/Admin.md#schema-wizard)):
+
+```sh
+curl http://data-gateway:9090/admin/known-schemas -H "X-Data-Gateway-Session: $TOKEN"
+curl "http://data-gateway:9090/admin/known-schemas/keycloak?version=26.4.6" -H "X-Data-Gateway-Session: $TOKEN"
+```
+
+## Before connecting it {#care}
+
+- **Choose the version you have installed.** The tables of a product change between versions; when yours is not there,
+  take the nearest one and use **Compare** in its [source](../ide/Sources.md#compare).
+- **Its structure belongs to the product.** Don't run `push`, `drop` nor `migrate` on its database: they would change
+  its tables.
+- **Use a user of its database that only reads.** The example queries only read, but the entities can be written by
+  whoever has a role that writes.
+- **Narrow it with views and roles.** A schema has every table of the product, those that keep passwords, sessions and
+  tokens too: leave them out when adding it, or out of the [views](Views.md).
+- **Write through its API**, not in its tables, when you have to change something: the product has rules its
+  database doesn't know.

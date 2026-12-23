@@ -11,7 +11,7 @@ use axum::body::Body;
 use axum::extract::{FromRequestParts, State, WebSocketUpgrade};
 use axum::http::{HeaderValue, Method, header};
 use axum::response::{IntoResponse, Response};
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 
 use super::auth::Authenticator;
 use super::events;
@@ -24,7 +24,7 @@ use crate::application::operations::Ctx;
 use crate::application::schemas::ServedSchema;
 use crate::application::sessions::Authenticated;
 use crate::domain::auth::{Principal, qualify};
-use crate::domain::config::TransportConfig;
+use crate::domain::config::{AuthenticationConfig, TransportConfig};
 use crate::domain::error::{GatewayError, GatewayResult};
 
 const SESSION_HEADER: &str = "x-data-gateway-session";
@@ -84,7 +84,66 @@ fn openapi_of(gateway: &Gateway, transport: &'static str, config: &TransportConf
         })
         .collect();
     document["servers"] = Value::Array(servers);
+    let schemas: Vec<_> = gateway.directory.exposed_on(transport).collect();
+    let mut authentications: Vec<AuthenticationConfig> = schemas
+        .iter()
+        .map(|s| gateway.authentication(Some(s), config))
+        .collect();
+    if authentications.is_empty() {
+        authentications.push(gateway.authentication(None, config));
+    }
+    with_security(&mut document, &authentications);
     document
+}
+
+/// The security of the OpenAPI document as the schemas served are configured: the schemes they use (a bearer token, an
+/// API key in its header, basic), offered by Authorize, and any of them for every operation (the routes that need none
+/// keep `security: []`). One that lets in who brings no credential adds the empty requirement.
+fn with_security(document: &mut Value, authentications: &[AuthenticationConfig]) {
+    fn add(config: &AuthenticationConfig, schemes: &mut Map<String, Value>, names: &mut Vec<String>) {
+        let kind = match config.adapter.as_str() {
+            "none" => return,
+            "methods" => {
+                return config.methods.iter().for_each(|m| add(m, schemes, names));
+            }
+            "jwt" => "bearer",
+            _ => config.kind.as_deref().unwrap_or("apikey"),
+        };
+        let (name, scheme) = match kind {
+            "bearer" => (
+                "bearerAuth".to_owned(),
+                json!({ "type": "http", "scheme": "bearer", "description": "The token (Authorization: Bearer <token>)" }),
+            ),
+            "basic" => (
+                "basicAuth".to_owned(),
+                json!({ "type": "http", "scheme": "basic", "description": "The user and the password (Authorization: Basic)" }),
+            ),
+            _ => {
+                let header = config.header.as_deref().unwrap_or("x-api-key");
+                let scheme = json!({ "type": "apiKey", "in": "header", "name": header, "description": format!("The API key, in the {header} header") });
+                // the API keys of two schemas in different headers: a scheme for each header
+                let name = match schemes.get("apiKeyAuth") {
+                    Some(other) if *other != scheme => format!("apiKeyAuth_{header}"),
+                    _ => "apiKeyAuth".to_owned(),
+                };
+                (name, scheme)
+            }
+        };
+        if schemes.insert(name.clone(), scheme).is_none() {
+            names.push(name);
+        }
+    }
+    let mut schemes = Map::new();
+    let mut names = Vec::new();
+    for config in authentications {
+        add(config, &mut schemes, &mut names);
+    }
+    let mut security: Vec<Value> = names.into_iter().map(|name| json!({ name: [] })).collect();
+    if authentications.iter().any(AuthenticationConfig::admits_anonymous) {
+        security.push(json!({}));
+    }
+    document["components"]["securitySchemes"] = Value::Object(schemes);
+    document["security"] = Value::Array(security);
 }
 
 const SWAGGER_UI: &str = r#"<!DOCTYPE html>
@@ -1366,4 +1425,41 @@ async fn subscribe(
         axum::http::HeaderValue::from_static("no-cache"),
     );
     response
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn security_of(authentications: Value) -> Value {
+        let configs: Vec<AuthenticationConfig> = serde_json::from_value(authentications).unwrap();
+        let mut document = json!({ "components": { "securitySchemes": { "old": {} }, "schemas": {} } });
+        with_security(&mut document, &configs);
+        document
+    }
+
+    #[test]
+    fn openapi_offers_the_credentials_of_the_configuration() {
+        let document = security_of(json!([{ "adapter": "local", "type": "apikey", "header": "X-Api-Key" }]));
+        assert_eq!(
+            document["components"]["securitySchemes"],
+            json!({ "apiKeyAuth": { "type": "apiKey", "in": "header", "name": "X-Api-Key", "description": "The API key, in the X-Api-Key header" } })
+        );
+        assert_eq!(document["security"], json!([{ "apiKeyAuth": [] }]));
+        assert_eq!(document["components"]["schemas"], json!({}));
+    }
+
+    #[test]
+    fn openapi_offers_each_method_once_and_none_as_optional() {
+        let document = security_of(json!([
+            { "methods": [{ "adapter": "jwt", "issuer": "http://idp.test" }, { "adapter": "local", "type": "basic" }, { "adapter": "local" }] },
+            { "adapter": "local", "type": "apikey" },
+            { "adapter": "local", "type": "apikey", "header": "x-other" },
+            { "adapter": "none" }
+        ]));
+        assert_eq!(
+            document["security"],
+            json!([{ "bearerAuth": [] }, { "basicAuth": [] }, { "apiKeyAuth": [] }, { "apiKeyAuth_x-other": [] }, {}])
+        );
+    }
 }

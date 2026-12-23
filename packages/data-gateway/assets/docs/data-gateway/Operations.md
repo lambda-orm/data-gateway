@@ -13,7 +13,7 @@ The image is [`flaviorita/data-gateway`](https://hub.docker.com/r/flaviorita/dat
 # docker-compose.yml
 services:
   data-gateway:
-    image: flaviorita/data-gateway:9.15.0
+    image: flaviorita/data-gateway:9.38.2
     environment:
       DATA_GATEWAY_HTTP_PORT: "8080"
       DATA_GATEWAY_MCP_PORT: "8081"
@@ -43,10 +43,10 @@ it, and it reaches the `management` port, which is published to nobody else.
 ```yaml
 services:
   data-gateway:
-    image: flaviorita/data-gateway:9.15.0
+    image: flaviorita/data-gateway:9.38.2
     # … as above, with transports.management.port: 9090 in its configuration, and no port 9090 published
   ide:
-    image: flaviorita/data-gateway-ide:1.20.0
+    image: flaviorita/data-gateway-ide:1.38.1
     environment:
       DATA_GATEWAY_IDE_TARGETS: "http://data-gateway:9090,http://data-gateway:8080,http://data-gateway:8081"
     ports: [ "127.0.0.1:8090:8080" ]

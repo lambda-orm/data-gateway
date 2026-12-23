@@ -43,7 +43,7 @@ domain:
     - { name: id, type: integer, required: true, autoIncrement: true }
     - { name: name, required: true }
     - { name: categoryId, type: integer }
-    - { name: price, type: decimal, default: 0 }
+    - { name: price, type: decimal, default: "0" }
     relations:
     - { name: category, from: categoryId, entity: Categories, to: id, target: products }
   # … Categories, Customers, Orders, Orders.details
@@ -135,7 +135,7 @@ services:
       retries: 30
 
   data-gateway:
-    image: flaviorita/data-gateway:9.15.0
+    image: flaviorita/data-gateway:9.38.2
     depends_on:
       postgres: { condition: service_healthy }
     environment:
@@ -152,7 +152,7 @@ services:
       - "127.0.0.1:${ADMIN_PORT:-9090}:9090"
 
   ide:
-    image: flaviorita/data-gateway-ide:1.20.0
+    image: flaviorita/data-gateway-ide:1.38.1
     environment:
       DATA_GATEWAY_IDE_TARGETS: "http://data-gateway:9090,http://data-gateway:8080,http://data-gateway:8081,http://data-gateway:8083"
     ports:
@@ -312,28 +312,30 @@ Open `http://localhost:8090`: the IDE opens on a **New connection**. Fill it in:
 - **Authentication:** API key, the header `X-Api-Key` and the key `reader-demo-key` (**Show** shows what was typed).
 
 **Test** says who the key is; **Connect** adds the connection. Its page shows who the key is there: its role in the
-schema, what it reads and writes and its actions. Its REST API, WebSocket and MCP can be tried from **Administration › Tools** in the explorer.
+schema, what it reads and writes and its actions. Its REST API, WebSocket and
+MCP can be tried from **Administration › Endpoints** in the explorer.
 
-On the left, the **explorer**: the connection, its schema, the domain, its entities with their properties and relations. Choose the
-schema `/`, write a query (the editor completes the entities and properties as you type), its data, and **execute**
+On the left, the **explorer**: the connection, its schema, the domain, its entities with their properties and relations. The
+**+** of the bar → **New query** asks for its name and opens it, on the schema `/`: write it (the editor completes the entities and properties as you type), its data, and **execute**
 (Ctrl+Enter). The result can be seen as a table, tree, JSON or YAML, copied and exported:
 
 ![A query](../ide/images/ide-query.png)
 
 ![Autocompletion](../ide/images/ide-autocomplete.png)
 
-**Save it** with Ctrl+S: a name, a description and a folder (folders are created with the **+** of the schema):
+**Save it** with Ctrl+S. One that has no name yet asks for it, with a description and a folder (folders are created with
+the **+** of the bar too):
 
 ![Save a query](../ide/images/ide-save-query.png)
 
-A double click on an entity (or its **Open** button) shows its **form**: properties, relations, keys and indexes, its
+A click on an entity shows its **form**: its information, properties, relations, keys and indexes, its
 rows and its diagram.
 
 ![Entity form](../ide/images/ide-entity-properties.png)
 
 ![Relations of an entity](../ide/images/ide-entity-relations.png)
 
-**A diagram:** the **+** of a folder → **New diagram**, choose `Orders` and **Add their neighbours**:
+**A diagram:** the **+** of the bar → **New diagram**, choose `Orders` and **Add their neighbours**:
 
 ![New diagram](../ide/images/ide-new-diagram.png)
 

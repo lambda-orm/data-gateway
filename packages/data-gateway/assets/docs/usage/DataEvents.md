@@ -1,17 +1,17 @@
 # Changes of the data and outbox {#changes-of-the-data-and-outbox}
 
 Every write that goes through λORM can be announced as a **change of the data**: which entity changed, how, and the
-keys of the rows. Use it to invalidate a cache, notify other services or feed a search index. There are three ways, and
-not all of them are available yet:
+keys of the rows. Use it to invalidate a cache, notify other services or feed a search index. There are three ways; the
+delivery of the outbox is the one not available yet:
 
 | Way | In the Data Gateway 9.x |
 | --- | --- |
 | [Listeners](#listeners) of the schema | yes |
 | [Outbox](#outbox): the events written in `LambdaOrmOutbox` | yes, written |
 | The delivery of the outbox (webhook, Kafka) | not available yet: the `outbox` section of the configuration is ignored with a warning |
-| [Subscriptions](#subscriptions) (WebSocket, SSE) | not available yet: refused with `501` |
+| [Subscriptions](#subscriptions) (WebSocket, SSE) | yes |
 
-[Data changes](../data-gateway/Changes.md) describes how the subscriptions and the delivery of the outbox are meant to
+[Data changes](../data-gateway/Changes.md) explains the subscriptions, and how the delivery of the outbox is meant to
 work ([Not available yet](../data-gateway/Comparison.md#not-yet)).
 
 ## Listeners {#listeners}
@@ -88,5 +88,5 @@ const { unsubscribe } = await gateway.subscribe({ entity: 'Orders' }, event => c
 dgw subscribe --entity Orders
 ```
 
-The subscriptions are **not available yet**: the gateway answers them with `501` (not implemented). Until they are, use a
-listener or the outbox, or read again what changed.
+They tell of the writes made through the same gateway: with several replicas, each one tells of its own. See
+[Subscriptions](../data-gateway/Changes.md#subscriptions).

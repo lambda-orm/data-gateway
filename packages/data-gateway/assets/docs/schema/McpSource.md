@@ -1,74 +1,82 @@
-# An MCP server as a source
+# An MCP server as a source {#mcp-source}
 
-The dialect **`Mcp`** makes the tools of a server of the [Model Context Protocol](https://modelcontextprotocol.io) the
-operations of the entities of the domain: relations, `include`, validations, views and observability, as with a
-database. It is the [REST API source](HttpSource.md) with another transport: the same plan (the key, the arguments the
-tool filters by, the rest in memory). It needs λORM 0.1.22 or later.
+The dialect **`Mcp`** makes the tools of an [MCP](https://modelcontextprotocol.io) server the operations of the entities
+of the domain: a tool lists the rows, another gives one by its key, others write. Use it for a product that has an MCP
+server and no API or database at hand: its data is queried and related with the same expressions as your tables.
+
+It works as [a REST API](HttpSource.md): what the tool can't filter, sort or group is done in memory. It needs
+data-gateway ≥ 9.38.0.
+
+!!! note
+    This is a source λORM reads **from**. The MCP the gateway **serves** to the AI agents is another thing:
+    [MCP](../data-gateway/Mcp.md).
 
 ```yaml
 infrastructure:
   mappings:
     - name: gitea
       entities:
-        - name: Issues
-          mapping: list_issues                          # the tool of the list
+        - name: Repos
+          mapping: repo_read                        # the tool that lists its rows
           mcp:
-            get: issue_read?method=get&index={id}       # a fixed argument, and the one of the key
-            insert: issue_write?method=create
-            items: issues                               # where the rows are in the answer
-            filters: [state]                            # the properties the tool filters by
-            params: [owner, repo]                       # arguments that the answer doesn't have
+            list: "repo_read?method=list_my_repos"  # with a fixed argument
+            params: [page, perPage]                 # the arguments of the list that are not a field
+          properties:
+            - { name: fullName, mapping: full_name }
+            - { name: perPage, mapping: per_page }
+        - name: Issues
+          mapping: list_issues
+          mcp:
+            get: "issue_read?method=get&number={id}"   # the tool of one, with its key
+            filters: [state]                           # the fields the tool filters by
+            insert: none                               # it has none: an insert is an error
   sources:
     - name: gitea
       dialect: Mcp
       mapping: gitea
-      connection:
-        url: http://localhost:8080/mcp
-        headers: { Authorization: "Bearer ${GITEA_TOKEN}" }
+      connection: { url: https://gitea.example.com/mcp, headers: { Authorization: 'Bearer ${GITEA_TOKEN}' } }
 ```
 
-## The tools of an entity
+16 [known products](KnownSchemas.md#kinds) come with this mapping done (`gitea_mcp`, `grafana_mcp`, `netbox_mcp`…).
 
-Tools have no convention of names, so **what an entity doesn't declare doesn't exist**, except its list (`list`, or its
-`mapping`). An `insert` on an entity without `insert` is an error, before calling anything.
+## The tools of an entity {#tools}
 
-| Key | Description | Example |
-| --- | --- | --- |
-| `list` | The tool of the list, when it isn't the mapping; `none`: only read by its key | `issues?state=all` |
-| `get` | The tool of one row; without it, the key is looked for in the list | `issue_read?index={id}` |
-| `insert`, `update`, `delete` | The tools that write | `issue_write?method=create` |
-| `items` | Where the rows are in the answer | `result.records` |
-| `filters` | The properties the tool of the list filters by; the rest of the filter runs in memory | `[state]` |
-| `params` | Arguments that the answer doesn't have: properties that are only compared by equality | `[owner, repo]` |
-| `body` | The argument that takes the row in a write; without it, each property is an argument | `issue` |
-
-The fixed arguments go after `?`, as in a URL; `{id}` is the value of the key. Each value goes with the type the tool asks
-for. A fixed argument may be an object or a list (`filters={}`), and a name with dots goes inside an object
-(`request.page`).
-
-## What it answers
-
-- The rows come from `structuredContent`, or from the JSON of the text. A text that isn't JSON is a row with `text`.
-- A list has what the tool gives in one answer: another page is asked with its arguments (`page`, `limit`), in `params`.
-  A count or a sort is of that page.
-- A row that doesn't exist is an **error**, the one the tool says: MCP doesn't tell "not found" from another failure.
-- A text that starts with `Error:` is an error too, even when the server doesn't mark it.
-
-## Connection
+The `mapping` of the entity is the tool that lists its rows. The key `mcp` of the entity mapping says the rest:
 
 | Key | Description |
 | --- | --- |
-| `url` | The address of the server (Streamable HTTP). The old transport, HTTP+SSE with two addresses, isn't supported. |
-| `headers` | The headers of every call, with the secrets in environment variables. |
-| `timeout` | The deadline of a call, in milliseconds (default 30000). |
-| `auth`, `forward` | As on an [Http source](HttpSource.md#authentication): OAuth2 client credentials, and headers of the [context](Context.md). There is a session for each identity. |
-| `command`, `args`, `env` | A server by stdio, in the place of `url`: a program that the gateway starts. |
+| `list` | the tool of the list, when it needs fixed arguments: `tool?argument=value` |
+| `get` | the tool of one row, with its key: `issue_read?method=get&number={id}`. Without it, the row is looked for in the list |
+| `insert`, `update`, `delete` | the tools that write. What is not declared doesn't exist: writing is an error |
+| `items` | where the rows are in the answer, when they are inside an object (`data.items`) |
+| `filters` | the properties the tool filters by, as arguments; the rest of the filter runs in memory |
+| `params` | the properties that are arguments of the list and not fields of the answer (`page`, `perPage`): they are given in the filter, by equality, joined with `&&` |
+| `none` (as the value of `list`, `get`, `insert`, `update` or `delete`) | the server doesn't have it |
 
-A program runs in the machine of the gateway, and whoever edits a schema could run any: it needs
-**`LAMBDAORM_MCP_STDIO=true`** in the environment of the gateway. The program doesn't get the environment of the gateway,
-which has the connections of the other sources: only `PATH`, `HOME` and what `env` says.
+## The connection {#connection}
 
-## Known products
+By HTTP (Streamable HTTP):
 
-Those with the suffix `_mcp` (`gitea_mcp`, `grafana_mcp`, `netbox_mcp`…) are read by the MCP server of the product, next to
-the ones of its database (`gitea`) and of its API (`gitea_api`).
+| Key | Description |
+| --- | --- |
+| `url` | the address of the server |
+| `headers` | its headers, with the token in a [variable](SchemaDefinition-EnvironmentVariables.md) |
+| `auth` | OAuth2 client credentials, as [an API](HttpSource.md#authentication) |
+| `forward` | headers taken from the [context](Context.md) of who runs the query, as [an API](HttpSource.md#authentication) |
+| `timeout` | ms to wait for a tool |
+
+As a program (stdio), started by the gateway in its own container:
+
+```yaml
+connection: { command: gitea-mcp, args: [-t, stdio], env: { GITEA_ACCESS_TOKEN: '${GITEA_TOKEN}' } }
+```
+
+Whoever edits a schema could run any program of the machine this way, so it is off: the gateway needs
+`LAMBDAORM_MCP_STDIO=true` in its environment, and the program in its image. `forward` needs a `url`.
+
+## What it can't do {#limits}
+
+- There is no rollback: inside a transaction its writes wait for the commit, as [those of an
+  API](HttpSource.md#transactions).
+- `push`, `pull`, `drop` and `fetch` have nothing to compare: it has no tables.
+- A list that comes in pages gives one page: a `count` or a `sum` is of that page.

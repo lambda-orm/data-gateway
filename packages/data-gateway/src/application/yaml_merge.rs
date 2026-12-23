@@ -11,6 +11,12 @@
 use saphyr_parser::{Event, Parser, ScalarStyle};
 use serde_json::{Map, Value};
 
+/// The schema of a YAML read as a value, as λORM takes it from its file: a scalar the user wrote without quotes is also
+/// a string where the schema has one (`default: 0`), what a value alone (`serde_json::from_value`) refuses.
+pub fn schema_of(value: &Value) -> Result<lambdaorm_base::Schema, serde_yaml_ng::Error> {
+    serde_yaml_ng::from_str(&serde_yaml_ng::to_string(value)?)
+}
+
 /// A node of the text: where it is (bytes) and what it holds
 struct Node {
     kind: Kind,
@@ -764,6 +770,22 @@ fn plain_or_quoted(s: &str, in_flow: bool) -> String {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn a_plain_scalar_is_also_a_string() {
+        let value: Value = serde_yaml_ng::from_str(
+            "domain: { entities: [{ name: A, properties: [{ name: n, type: integer, default: 0 }, { name: t, default: '0' }, { name: b, default: true }] }] }",
+        )
+        .unwrap();
+        let schema = schema_of(&value).unwrap();
+        let defaults: Vec<_> = schema.domain.entities[0]
+            .properties
+            .iter()
+            .flatten()
+            .map(|p| p.default.as_deref())
+            .collect();
+        assert_eq!(defaults, [Some("0"), Some("0"), Some("true")]);
+    }
 
     fn yaml(text: &str) -> Value {
         serde_yaml_ng::from_str(text).unwrap()

@@ -94,6 +94,7 @@ infrastructure:
           filter: expression
           http: object
           grpc: object
+          mcp: object
           properties:
             - name: string
               mapping: string
@@ -102,7 +103,7 @@ infrastructure:
               previousMapping: string
   sources:
     - name: string
-      dialect: MySQL | PostgreSQL | SQLjs | MongoDB | Http | Grpc | …   # every dialect: Engines
+      dialect: MySQL | PostgreSQL | SQLjs | MongoDB | Http | Grpc | Mcp | …   # every dialect: Engines
       mapping: string
       connection: object | string | environment variable
   stages:
@@ -941,14 +942,15 @@ infrastructure:
 
 ### Source
 
-A source is a database (or a REST or gRPC API, or an MCP server) and its connection.
+A source is a database (or a REST API, a gRPC API or an MCP server) and its connection.
 
 | Key        | Description                                                              | Required | Default           |
 |------------|--------------------------------------------------------------------------|:--------:|:-----------------:|
 | name       | Name of the source.                                                      | yes      |                   |
-| dialect    | Dialect: one of the [dialects of λORM](Engines.md#dialects), by kind (`MySQL`, `PostgreSQL`, `SQLjs`, `MongoDB`, `Http`, `Grpc`…). | yes |  |
+| dialect    | Dialect: one of the [dialects of λORM](Engines.md#dialects), by kind (`MySQL`, `PostgreSQL`, `SQLjs`, `MongoDB`, `Http`, `Grpc`, `Mcp`…). | yes |  |
 | mapping    | Name of the mapping used by the source.                                  |          | the first mapping |
-| connection | Connection: an object, a JSON text or an environment variable that holds it. | yes  |                   |
+| connection | Connection: an object, a JSON text or an environment variable that holds it. Without it the source is *disconnected*: its entities can be modelled and planned, not executed. |  |                   |
+| description | What it is, for people (the IDE shows it).                              |          |                   |
 
 The connection is the one of the driver of each engine:
 
@@ -962,7 +964,7 @@ The connection is the one of the driver of each engine:
 | SQLjs (SQLite)   | The path of the file, or `{ file }`; `{}` or `":memory:"` for a database in memory               |
 | Http             | `{ url, headers, timeout, auth, forward }` (see [A REST API as a source](HttpSource.md))         |
 | Grpc             | `{ url, proto, includeDirs, service, tls, metadata, timeout, auth, forward }` (see [A gRPC API as a source](GrpcSource.md)) |
-| Mcp              | `{ url, headers, timeout, auth, forward }` or `{ command, args, env }` (see [An MCP server as a source](McpSource.md)) |
+| Mcp              | `{ url, headers, timeout, auth, forward }`, or `{ command, args, env }` (see [An MCP server as a source](McpSource.md)) |
 
 Each engine with a server keeps the connections of a source in a pool, whose size and timeouts also go in the
 connection (`max`, `connectionTimeoutMillis`, `poolMax`, …): see [Connections and pools](Engines.md#connections-and-pools).
@@ -1023,6 +1025,7 @@ A query runs on the stage given in its options; without one, it runs on the firs
 | Key     | Description                                                                  | Required |
 |---------|------------------------------------------------------------------------------|:--------:|
 | name    | Name of the stage.                                                           | yes      |
+| description | What the stage is for.                                                   |          |
 | sources | Source rules.                                                                | yes      |
 | seed    | Data files the stage starts with, relative to the schema, applied in order (see [Seed](SchemaSynchronization-Seed.md)). |  |
 
@@ -1095,6 +1098,7 @@ whole domain. When the schema doesn't have the view `default`, λORM assumes it 
 | name     | Name of the view (without `.`).                                             | yes      |
 | description | What the view is for.                                                      |          |
 | pii      | What the view does with every property of the domain that has `pii`: `mask`, `hash` or `exclude`. |  |
+| file     | The file of the workspace where the view and its roles are kept (`views/crm.yaml`), in place of being written here ([Views](Views.md#file)). |  |
 | entities | The entities the view includes. Without `entities`, all those of the domain. |          |
 | roles    | The [roles](#role) of the view. With roles, a query must name one (`view.role`). |      |
 

@@ -4,32 +4,29 @@ Each entity of the domain has a view, like a table in a database IDE: its proper
 constraints, its rows, its diagram and the history of its changes. A click on its row in the [explorer](Explorer.md)
 opens it in its own tab; a link to another entity (a relation, a reference) opens that one.
 
-Its header has the name of the entity, its schema, and **abstract**, **view** or **extends Entity** when it is one.
-Its buttons:
+Its header has the name of the entity, its schema and **Query**, which opens a query tab with `Entity.page(1, 10)` (not on
+an abstract entity). The rest is in the [bar](index.md#the-bar), with `domain.write`: **Edit** opens its
+[form](Administration.md#forms), already in edit (**Cancel** or **Save** come back to this view); **Rename**; **Delete** says
+what uses the entity and, confirmed, removes it from the schema. **Export** saves its definition (YAML) or its rows.
 
-| Button | Does | Needs |
-| --- | --- | --- |
-| **View traces** | opens the traces of this entity in Grafana (Tempo, filtered by `lambdaorm.entity`) | `observability.explore` of the gateway ([Observability](Connections.md#observability); before IDE 1.5.0, of the connection) |
-| **Remove** | says what uses the entity and, confirmed, removes it from the schema | `domain.write` |
-| **Edit** | opens its [form](Administration.md#forms), already in edit: **Cancel** or **Save** come back to this view | `domain.write` |
-| **Query** | opens a query tab with `Entity.page(1, 10)` (not on an abstract entity) | |
+Its tabs: **Information**, **Properties (n)**, **Relations (n)**, **Keys and indexes**, **Constraints (n)**, **Data**,
+**Diagram** and **History** (an abstract entity: **Extended by (n)** in place of **Data**).
 
-Under the header, its tabs: **Properties (n)**, **Relations (n)**, **Keys and indexes**, **Constraints (n)**, **Data**,
-**Diagram** and **History** (an abstract entity: **Extended by (n)** in place of **Data**, **Diagram** and **Query**). The count of **Relations** includes the relations of other entities that point to this one
-(**Referenced by**), so it can be higher than the one in the explorer.
+## Information {#information}
+
+Its description, its **Kind** (an entity, abstract, a view, the ones it extends), its schema, its primary and unique keys,
+how many properties, relations, indexes and constraints it has, and **Referenced by**: the entities with a relation to
+this one, each a link.
 
 ## Abstract entities and what an entity inherits {#abstract}
 
-**Since IDE 1.5.0.** An abstract entity is the base other entities extend (`extends: Audited`, or several bases since
-λORM 5: `extends: [Audited, Located]`): its properties and relations reach them. Since IDE 1.6.0, with data-gateway
-6.0, it is read from the domain the gateway gives (`domain.abstracts`, and `inheritedFrom` on what an entity inherits),
-with only `read`; with an older gateway, from the `lambdaORM.yaml`, with `domain.read`.
+An abstract entity is the base other entities extend (`extends: Audited`, or several bases: `extends: [Audited,
+Located]`): its properties and relations reach them. It is seen with only `read`.
 
-- **In the explorer** it is in **Abstracts**, and its view is the one of an entity, with **Edit** and **Remove**, plus
+- **In the explorer** it is in **Abstracts**, and its view is the one of an entity, with
   the tab **Extended by (n)**: every entity that extends it, also through another abstract one (`Areas → LocatedCatalog
   → Located`), with the base each one extends; a click opens its view.
-- **An entity that extends** says `extends <base>` in its header (the whole chain in its title; a click opens the
-  base), and its **Properties** and **Relations** have the column **Inherited** with where each one comes from.
+- **An entity that extends** says the base in its **Information** (a click opens it), and its **Properties** and **Relations** have the column **Inherited** with where each one comes from.
 - **In its form**, the inherited properties and relations are apart, by the base that declares them, read only, with a
   link to that base (opened in a tab of its own, keeping what is being edited); an own one that redefines an inherited
   one says so.
@@ -38,9 +35,12 @@ with only `read`; with an older gateway, from the `lambdaORM.yaml`, with `domain
 
 ## Properties
 
+**Order of the fields** shows them alphabetically (at first) or **as in the entity**, the order in which it declares them (in
+some engines the order of the columns matters for performance); **#** is always the declared one.
+
 | Column | What it is |
 | --- | --- |
-| **#** | its position |
+| **#** | its position, as declared |
 | **Name** | in bold, the primary key |
 | **Type** | `string`, `integer`, `decimal`, `dateTime`…, or the enum it takes its values from (`Status (enum)`) |
 | **Length** | of a string |
@@ -89,13 +89,11 @@ Its rows, 50 per page, **◀ Previous** and **Next ▶**. An abstract entity has
 
 - **Sort** by a column: a click on its header (ascending ▲, descending ▼, none). **Filter** with a condition on `p`
   (`p.price > 18`) and **Apply** (or Enter).
-- **Export** the page (**CSV**, **JSON**, **XLSX**) or everything (**CSV ∀**, **JSON ∀**, **XLSX ∀**): every page, with
-  its sort and its filter, up to 100 000 rows, with the rows read so far and **Cancel**. The `.xlsx` is a real Excel
-  file (`Orders.xlsx`, `Orders-page-1.csv`). Since the IDE 1.11.0, with a data-gateway ≥ 8.2, everything comes in
-  one read in streaming instead of page by page.
+- **Export**, in the bar, saves **the page** or **all the rows** as **CSV**, **JSON** or **XLSX** (`Orders.xlsx`,
+  `Orders-page-1.csv`). All of them: every page, with its sort and its filter, up to 100 000 rows, in one read in
+  streaming, with the rows read so far and **Cancel**.
 
-With a credential that has `write` and an entity with a primary key, the table is also a **backoffice** (since IDE
-1.2.0):
+With a credential that has `write` and an entity with a primary key, the table is also a **backoffice**:
 
 - **Change a cell:** a double click, the new value, Enter (Escape leaves it). It changes only while the cell still has
   what was read: if someone changed it meanwhile, nothing is changed and the table says so and shows it now. The key,
@@ -107,12 +105,10 @@ With a credential that has `write` and an entity with a primary key, the table i
 Everything goes through the gateway with the credential of the connection: its permissions, its
 [view](../data-gateway/Security.md#views) and the audit. Without `write`, the table is read only.
 
-Since IDE 1.3.0:
-
 - **Points** (`point`) show as longitude, latitude with **↗** to a map, and are edited in two fields; **vectors**
   (`vector`) show their first numbers and how many (`[0.12, -0.03, 0.5, …] (1536)`), and are written as JSON in the form
   of a row, checked against their dimensions.
-- A property that keeps [files](../data-gateway/Configuration.md#files) (data-gateway 4.3.0) shows its file: a click
+- A property that keeps [files](../data-gateway/Configuration.md#files) shows its file: a click
   opens it (a URL of short life); with `write`, **⤒** uploads another, straight to the storage, and **✕** removes it
   from the row.
 
@@ -120,18 +116,22 @@ Since IDE 1.3.0:
 
 ## Diagram {#diagram}
 
-The entity and its neighbours, read only. The **entity** box centres the diagram on another one, and the depth goes
-from **neighbours** to **2 levels** or the **whole model**. Its **options** (IDE 1.5.0), several at once: the **names
-of the relations**, its **related entities** (without them, only the entity) and the **entities it extends** (the
-abstract bases up its chain, never the other entities of the same base); at first only the entities it extends are
-checked. A click on a box centres it; a double click opens its view.
-The rest of the diagram (zoom, show, outline, export) is as in [Diagrams](Diagrams.md).
+The entity in the centre, with every entity it is related to directly and the names of the relations, read only. A
+click on a box centres it; a double click opens a query on it. **View**, in the bar, has:
+
+- **around:** the **neighbours** (at first), **2 levels** or the **whole model**;
+- **show** and the **order of the fields**;
+- **options**, several at once: the **relation names**, the descriptions, the **related entities** and the **entities it
+  extends** (the abstract bases up its chain, never the other entities of the same base);
+- **Arrange:** the entity in the centre, or one of the layouts of a [diagram](Diagrams.md#in-a-diagram).
+
+The rest (zoom, outline, filter, export) is as in [Diagrams](Diagrams.md).
 
 ![Diagram](images/ide-entity-diagram.png)
 
 ## History
 
-With `config.read` (the gateway keeps the history of its schemas since data-gateway 4.1.0): the changes of this entity, the newest first, with **When**, **Who** (the credential and its client: the IDE, the CLI) and **What**.
+With `config.read`: the changes of this entity, the newest first, with **When**, **Who** (the credential and its client: the IDE, the CLI) and **What**.
 A click on a change shows its **Changes** (`+` added, `-` removed, `~` replaced) and the entity **Before** and
 **After**; **Older changes** reads more. The whole schema has its history too
 ([Administration](Administration.md#history)).

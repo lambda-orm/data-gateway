@@ -54,6 +54,33 @@ infrastructure:
   restrictions.
 - It can be written differently (narrowed, or with more roles); written with roles, one of them must be `owner`.
 
+## A file of its own {#file}
+
+A view with its roles can be long. With `file`, it is kept in a file of the workspace, as a project of the
+application is (data-gateway ≥ 9.38.0):
+
+```yaml
+infrastructure:
+  views:
+    - { name: crm, file: views/crm.yaml }
+```
+
+```yaml
+# views/crm.yaml
+name: crm
+description: What the applications of the CRM see
+entities:
+  - { name: Customers }
+  - { name: Order* }
+roles:
+  - name: company
+    entities:
+      - { name: "*", read: true }
+```
+
+A schema whose view names a file that isn't there, or a wrong one, doesn't load. A file is of one view only. In the
+[IDE](../ide/Administration.md#views-and-roles), **File of its own** in the form of the view moves it there, or back.
+
 ## Entities
 
 `entities` lists **the entities the view includes**. An entity that isn't listed (by name, by pattern or by `childs`)

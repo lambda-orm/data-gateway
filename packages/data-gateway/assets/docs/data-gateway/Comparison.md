@@ -205,8 +205,9 @@ Where the others are stronger:
 
 - **Maturity, hosting and community.** Hasura and Supabase are used in production by many teams, with managed cloud
   offerings, large communities and integrations. Data API builder is backed by Microsoft and integrated with Azure.
-- **Realtime.** Hasura has GraphQL subscriptions and event triggers, Supabase has realtime. The Data Gateway doesn't
-  have subscriptions to the changes of the data yet ([below](#not-yet)).
+- **Realtime.** Hasura has GraphQL subscriptions and event triggers, and Supabase's realtime also sees what other
+  applications write in the database. The [subscriptions](Changes.md#subscriptions) of the Data Gateway see only the
+  writes made through it, and it doesn't deliver the changes to other systems (webhook, Kafka) yet ([below](#not-yet)).
 - **GraphQL's ecosystem.** Client libraries with caches, code generators and tools work with any GraphQL API.
 - **Security in the database.** PostgREST and Supabase rely on the roles and the row level security of PostgreSQL: one
   set of rules, also for whoever connects to the database directly. The roles of λORM are checked by the gateway, not
@@ -228,7 +229,10 @@ several of them.
 | Documents | with the MongoDB protocol: `MongoDB`, `FerretDB`, `CosmosDB` (its MongoDB API); over HTTP: `CouchDB`, `Couchbase`, `CosmosDBNoSQL`, `DynamoDB` |
 | Key-value | `Redis`, `Valkey`, `Etcd` |
 | Text search | `Elasticsearch`, `OpenSearch`, `Solr` |
-| APIs | `Http` (REST), `Grpc` |
+| APIs | `Http` (REST), `Grpc`, `Mcp` (the tools of an MCP server) |
+
+And 389 [known products](../schema/KnownSchemas.md) (Keycloak, Grafana, Odoo…) come with their schema: their entities, their
+mapping and example queries, to read them without modelling their tables.
 
 See [λORM](LambdaOrm.md#dialects) and [Engines](../schema/Engines.md).
 
@@ -253,15 +257,15 @@ See [Performance](../Performance.md).
 
 ## Not available yet {#not-yet}
 
-What the Data Gateway (9.15.0) doesn't do yet. A section of the configuration it doesn't support is warned about in its
+What the Data Gateway (9.38.2) doesn't do yet. A section of the configuration it doesn't support is warned about in its
 log when it starts, never silently ignored.
 
 | Area | Not available yet |
 | --- | --- |
-| Transports | stateful MCP (`Mcp-Session-Id`); `/metrics` (it answers an empty text) and exporting the traces (the context of a trace is continued, not exported); `trustedProxies`, `rateLimit`, `server.maxConcurrent`, `server.maxStreams` and compression |
-| Security | the audit lines of the writes; the expiry of keys (`expiresAt`) |
-| Administration | writing files of `data/` and `src/`; `files.zip`; the routing of a stage; moving the state to another database or mapping (`persist`); the observability and the outbox from the administration; reloading a schema when its files change on disk (only a write through the administration reloads it) |
-| Runtime | `queue` (queued executions, Kafka: 501), the dispatcher of the `outbox` (λORM still writes its events, and listeners work), approvals of writes, `cache`, `cluster` (Valkey), `observability`, `metrics`, `runtime` |
+| Transports | stateful MCP (`Mcp-Session-Id`); `trustedProxies`, `rateLimit`, `server.maxConcurrent`, `server.maxStreams` and compression |
+| Security | the expiry of keys (`expiresAt`); auditing the logins and logouts of `management` |
+| Administration | writing files of `data/` and `src/`; `files.zip`; moving the state to another database or mapping (`persist`); the observability and the outbox from the administration; reloading a schema when its files change on disk (only a write through the administration reloads it) |
+| Runtime | `queue` (queued executions, Kafka: 501), the dispatcher of the `outbox` (λORM still writes its events, and listeners work), approvals of writes, `cache`, `cluster` (Valkey), `runtime` |
 
 CQRS with a [listener](../schema/SchemaExample-Listener.md) works. [CQRS with Kafka](../usage/CqrsKafka.md) is not
 available yet. The [subscriptions](Changes.md#subscriptions) work: each replica tells of the writes made through it.
