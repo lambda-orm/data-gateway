@@ -1,4 +1,4 @@
-import { defineConfig, Plugin } from 'vite'
+import { defineConfig, normalizePath, Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
 import { readFileSync, realpathSync } from 'fs'
 import { fileURLToPath } from 'url'
@@ -12,9 +12,11 @@ const ui = JSON.parse(readFileSync(new URL('../ui/package.json', import.meta.url
  * parser does to a document, src/asyncapi.ts does.
  */
 const asyncApiViewer = (): Plugin => {
-	const viewer = realpathSync(fileURLToPath(new URL('./node_modules/@asyncapi/react-component', import.meta.url)))
-	const parser = realpathSync(`${viewer}/../parser`)
-	const models = fileURLToPath(new URL('./src/asyncapiParser.ts', import.meta.url))
+	// with slashes, as Vite gives the importers: on Windows these come with backslashes
+	const real = (path: string) => normalizePath(realpathSync(path))
+	const viewer = real(fileURLToPath(new URL('./node_modules/@asyncapi/react-component', import.meta.url)))
+	const parser = real(`${viewer}/../parser`)
+	const models = normalizePath(fileURLToPath(new URL('./src/asyncapiParser.ts', import.meta.url)))
 	const from = (importer: string | undefined, dir: string) => !!importer?.split('?')[0].startsWith(`${dir}/`)
 	return {
 		name: 'asyncapi-viewer',
