@@ -1,5 +1,9 @@
 # Changelog
 
+### 1.36.1 (2026-12-23)
+
+- **The tab Config of a stage**: its editor takes all the height of the view.
+
 ### 1.36.0 (2026-12-23)
 
 - **The view of a stage has a tab Config**, its YAML, between Rules and Actions. Edit is now of the whole stage: what is
