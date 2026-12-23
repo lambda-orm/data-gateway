@@ -8,7 +8,7 @@ import { ConnectionPage, Credential, CredentialFields, getJson, headersOf, Kind,
 import { AppMenu } from './appMenu'
 import { PageTools, useItemActions } from './pageBar'
 import { withHelp } from './pageHelp'
-import { ManagementClient, ManagementState, testConnection } from './management'
+import { ManagementClient, ManagementState, testConnection, missingIn } from './management'
 import { SessionsPanel } from './sessions'
 import { ApprovalsPanel } from './approvals'
 import { AccessPage, MeCard, ObservabilityPage, PersistConnectionPage, PersistPage, Signal, StateConfigPage } from './administration'
@@ -278,6 +278,18 @@ export const IdeApp: React.FC<{ dark: boolean }> = ({ dark }) => {
 		}
 		return () => { alive = false }
 	}, [addresses])
+	// what the administration of each gateway answers it doesn't have (501): its pages are not in the tree
+	const [missing, setMissing] = useState<Record<string, string[]>>({})
+	const signedIn = connections.filter(c => whos[c.id]).map(c => `${c.id}|${whos[c.id]?.name}`).join(',')
+	useEffect(() => {
+		let alive = true
+		for (const c of connections) {
+			const client = whos[c.id] && clients.current.get(c.id)?.client
+			if (!client) continue
+			missingIn(client, whos[c.id]!.permissions).then(pages => { if (alive) setMissing(all => ({ ...all, [c.id]: pages })) }, () => undefined)
+		}
+		return () => { alive = false }
+	}, [signedIn, addresses])
 	// the users, the roles and the permissions of each gateway (with the action roles): the children of its Security
 	const [security, setSecurity] = useState<Record<string, SecurityIndex>>({})
 	const [adminRefresh, setAdminRefresh] = useState(0)
@@ -296,7 +308,6 @@ export const IdeApp: React.FC<{ dark: boolean }> = ({ dark }) => {
 	}
 	// the endpoints each connection may use (its transports and its data permissions): the children of its Endpoints
 	const [endpointsBy, setEndpointsBy] = useState<Record<string, EndpointKind[]>>({})
-	const signedIn = connections.filter(c => whos[c.id]).map(c => `${c.id}|${whos[c.id]?.name}`).join(',')
 	useEffect(() => {
 		let alive = true
 		for (const c of connections) {
@@ -384,6 +395,7 @@ export const IdeApp: React.FC<{ dark: boolean }> = ({ dark }) => {
 		const who = whos[c.id]
 		if (!who) return undefined
 		const has = (p: string) => who.permissions.includes(p)
+		const lacks = (page: string) => missing[c.id]?.includes(page)
 		const icon = (I: React.FC<any>) => <I size={14} aria-hidden="true" />
 		const page = (key: string, label: string, I: React.FC<any>, extra: Partial<AdministrationNode> = {}): AdministrationNode => ({ key, label, icon: icon(I), onOpen: () => openOf(`admin:${key}:${c.id}`), ...extra })
 		const index = security[c.id]
@@ -422,9 +434,9 @@ export const IdeApp: React.FC<{ dark: boolean }> = ({ dark }) => {
 		}
 		nodes.push({
 			key: 'activity', label: st.activity, icon: icon(Activity),
-			children: [page('sessions', t.sessions, Users), page('approvals', t.approvals, ClipboardCheck)]
+			children: [page('sessions', t.sessions, Users), ...(lacks('approvals') ? [] : [page('approvals', t.approvals, ClipboardCheck)])]
 		})
-		if (has('observability')) {
+		if (has('observability') && !lacks('observability')) {
 			nodes.push({
 				key: 'observability', label: t.obsTitle, icon: icon(BarChart3),
 				children: [page('metrics', t.obsMetrics, BarChart3), page('logs', t.obsLogs, ScrollText), page('traces', t.obsTraces, Waypoints)]
@@ -480,7 +492,7 @@ export const IdeApp: React.FC<{ dark: boolean }> = ({ dark }) => {
 			// its page (edit, test, remove): a click on its name
 			onOpen: () => openOf(`connection:${c.id}`)
 		}
-	}), [connections, states, problems, whos, explores, security, t, endpointsBy, locale])
+	}), [connections, states, problems, whos, explores, missing, security, t, endpointsBy, locale])
 	const pages = useMemo(() => withHelp({
 		preferences: { title: t.preferences, icon: <Settings size={14} aria-hidden="true" />, render: () => <PreferencesPage /> },
 		'connection:new': { title: t.newConnection, icon: <Plus size={14} aria-hidden="true" />, render: () => <ConnectionEditor secret="" onSave={save(undefined)} /> },
@@ -502,7 +514,10 @@ export const IdeApp: React.FC<{ dark: boolean }> = ({ dark }) => {
 			const tab = (key: string, title: string, icon: React.ReactNode, render: () => React.ReactNode, schema?: string) => [key, { title: `${title} · ${c.name}`, icon, of: { connection: c.id, schema }, render }] as const
 			const userIcon = <User size={14} aria-hidden="true" />
 			const roleIcon = <UserCog size={14} aria-hidden="true" />
-			const signal = (s: Signal, title: string, icon: React.ReactNode) => of(s, title, icon, () => <ObservabilityPage key={`${c.id}:${s}`} client={client} signal={s} />)
+			// a tab of an earlier session, or of another version of the gateway
+			const lacks = (page: string) => missing[c.id]?.includes(page)
+			const notInGateway = (title: string) => <div className="dg-pane"><h2>{title}</h2><p className="dg-muted">{t.notInGateway}</p></div>
+			const signal = (s: Signal, title: string, icon: React.ReactNode) => of(s, title, icon, () => lacks('observability') ? notInGateway(`${t.obsTitle}: ${title}`) : <ObservabilityPage key={`${c.id}:${s}`} client={client} signal={s} />)
 			const schemas = Object.entries(index?.schemas ?? {})
 			return [
 				// its users and its roles of the administration
@@ -525,7 +540,7 @@ export const IdeApp: React.FC<{ dark: boolean }> = ({ dark }) => {
 				of('config', t.stateConfigTitle, <FileCode size={14} aria-hidden="true" />, () => <StateConfigPage client={client} theme={dark ? 'dark' : 'light'} canEdit={who.permissions.includes('persist')} />),
 				of('connection', t.persistConnectionTitle, <Cable size={14} aria-hidden="true" />, () => <PersistConnectionPage client={client} canEdit={who.permissions.includes('persist')} />),
 				of('sessions', t.sessions, <Users size={14} aria-hidden="true" />, () => <div className="dg-pane"><h2>{t.sessions}</h2><SessionsPanel client={client} who={who} /></div>),
-				of('approvals', t.approvals, <ClipboardCheck size={14} aria-hidden="true" />, () => <div className="dg-pane"><h2>{t.approvals}</h2><ApprovalsPanel client={client} self={who.name} /></div>),
+				of('approvals', t.approvals, <ClipboardCheck size={14} aria-hidden="true" />, () => lacks('approvals') ? notInGateway(t.approvals) : <div className="dg-pane"><h2>{t.approvals}</h2><ApprovalsPanel client={client} self={who.name} /></div>),
 				// AI › MCP › Tools, each tool opened, and the Endpoints
 				...(() => {
 					const ai = aiTextsOf(locale)
@@ -560,7 +575,7 @@ export const IdeApp: React.FC<{ dark: boolean }> = ({ dark }) => {
 			of: { connection: c.id },
 			render: () => <ToolTab connection={c} tool={tool} headers={() => headersOf(credentialOf(c, secrets))} theme={dark ? 'dark' : 'light'} />
 		}])))
-	}), [connections, secrets, whos, problems, t, dark, oidcTokens, security, adminRefresh, toolTabs, resourceTabs, promptTabs, locale])
+	}), [connections, secrets, whos, problems, t, dark, oidcTokens, missing, security, adminRefresh, toolTabs, resourceTabs, promptTabs, locale])
 	// where the IDE was (its tabs across the connections): in this browser; its active tab, told to the gateways as what
 	// the person is looking at (session.activity)
 	const session = useMemo(() => {

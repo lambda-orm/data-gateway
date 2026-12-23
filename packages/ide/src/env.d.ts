@@ -11,4 +11,5 @@ declare module 'swagger-ui-react' {
 }
 declare module 'swagger-ui-react/swagger-ui.css'
 declare module '@asyncapi/react-component/styles/default.min.css'
-declare module '@asyncapi/react-component/browser/standalone'
+declare module '@asyncapi/react-component/lib/esm/without-parser'
+declare module 'asyncapi-models:*'

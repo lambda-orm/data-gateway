@@ -16,7 +16,7 @@
     "lint": "eslint -c ../../eslint.config.js \"src/**/*.{ts,tsx}\"",
     "typecheck": "tsc -p tsconfig.json",
     "build": "vite build",
-    "test": "node --test server/server.test.mjs",
+    "test": "node --test server/server.test.mjs src/asyncapi.test.mjs",
     "start": "node server/server.mjs",
     "dev": "vite",
     "dist": "npm run lint && npm run typecheck && npm test && npm run build"
