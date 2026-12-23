@@ -1,8 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react'
 import { CodeEditor, fromYaml, toJson, toYaml } from '@lambdaorm/ui'
-import { Braces, Eraser, MessageSquareText, Eye, FileJson, FileText, LayoutGrid, Lightbulb, Pencil, Play, RefreshCw, Rows3, ShieldAlert } from 'lucide-react'
+import { Braces, Eraser, MessageSquareText, Eye, FileJson, FileText, Lightbulb, Pencil, Play, RefreshCw, ShieldAlert } from 'lucide-react'
 import { ManagementClient } from './management'
-import { PageFilter, PageTools } from './pageBar'
+import { PageFilter, PageTools, PageView } from './pageBar'
 import { getJson, SchemaState, usePrefs } from './shared'
 import { aiTextsOf, AiTexts } from './aiTexts'
 import { cspSafeValidator, endpointsOf, SwaggerTab, TransportInfo, useTransports } from './tools'
@@ -309,9 +309,9 @@ export const McpToolsPage: React.FC<{ connection: AiConnection, onOpen: (source:
 				<SourcePick schemas={schemas} value={source} onChange={setSource} />
 				<span className="dg-spacer" />
 				<PageFilter value={filter} onChange={setFilter} label={a.filter} />
-				<Toggle label={a.tools} value={view} onChange={setView} options={[
-					{ value: 'grid', label: a.grid, icon: <Rows3 size={14} aria-hidden="true" /> },
-					{ value: 'cards', label: a.cards, icon: <LayoutGrid size={14} aria-hidden="true" /> }
+				<PageView label={a.tools} value={view} onChange={setView} options={[
+					{ value: 'grid', label: a.grid },
+					{ value: 'cards', label: a.cards }
 				]} />
 				<PageTools tools={[{ label: a.reload, icon: RefreshCw, run: () => setRefresh(n => n + 1) }]} />
 			</div>
@@ -508,7 +508,7 @@ export const McpToolPage: React.FC<{ connection: AiConnection, source: ToolSourc
 							</button>
 						))}
 						<span className="dg-spacer" />
-						{tab === 'definition' && <Toggle label={a.definition} value={view} onChange={setView} options={[{ value: 'form', label: a.form }, { value: 'yaml', label: a.yaml }]} />}
+						{tab === 'definition' && <PageView label={a.definition} value={view} onChange={setView} options={[{ value: 'form', label: a.form }, { value: 'yaml', label: a.yaml }]} />}
 					</div>
 					{tab === 'definition' && (
 						<>
@@ -930,9 +930,9 @@ export const McpResourcesPage: React.FC<{ connection: AiConnection, onOpen: (sou
 				<SourcePick schemas={schemas} value={source} onChange={setSource} />
 				<span className="dg-spacer" />
 				<PageFilter value={filter} onChange={setFilter} label={a.filter} />
-				<Toggle label={a.resources} value={view} onChange={setView} options={[
-					{ value: 'grid', label: a.grid, icon: <Rows3 size={14} aria-hidden="true" /> },
-					{ value: 'cards', label: a.cards, icon: <LayoutGrid size={14} aria-hidden="true" /> }
+				<PageView label={a.resources} value={view} onChange={setView} options={[
+					{ value: 'grid', label: a.grid },
+					{ value: 'cards', label: a.cards }
 				]} />
 				<PageTools tools={[{ label: a.reload, icon: RefreshCw, run: () => setRefresh(n => n + 1) }]} />
 			</div>
@@ -1125,9 +1125,9 @@ export const McpPromptsPage: React.FC<{ connection: AiConnection, onOpen: (sourc
 				<SourcePick schemas={schemas} value={source} onChange={setSource} />
 				<span className="dg-spacer" />
 				<PageFilter value={filter} onChange={setFilter} label={a.filter} />
-				<Toggle label={a.prompts} value={view} onChange={setView} options={[
-					{ value: 'grid', label: a.grid, icon: <Rows3 size={14} aria-hidden="true" /> },
-					{ value: 'cards', label: a.cards, icon: <LayoutGrid size={14} aria-hidden="true" /> }
+				<PageView label={a.prompts} value={view} onChange={setView} options={[
+					{ value: 'grid', label: a.grid },
+					{ value: 'cards', label: a.cards }
 				]} />
 				<PageTools tools={[{ label: a.reload, icon: RefreshCw, run: () => setRefresh(n => n + 1) }]} />
 			</div>

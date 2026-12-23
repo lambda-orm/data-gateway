@@ -5,6 +5,7 @@ import { format, messagesOf } from '../domain/i18n'
 import { DiagramOutline } from './DiagramOutline'
 import { ExpressionView } from './ExpressionView'
 import { Icons } from './dialogs'
+import { useBarViews } from './BarMenu'
 import { BarPlaceContext, InBar } from './BarPlace'
 import { DIAGRAM_FILES, saveDiagram } from '../infrastructure/diagramFile'
 import { useBarExports } from './Exports'
@@ -275,6 +276,10 @@ export const StageDiagram: React.FC<StageDiagramProps> = ({ admin, schema, stage
 
 	const svg = useRef<SVGSVGElement>(null)
 	const drawn = !error && !!routing && !!layout
+	const inView = useBarViews([
+		{ label: m.stageShow, options: [{ label: m.stageShowTables, on: detail === 'tables', run: () => show('tables') }, { label: m.stageShowNames, on: detail === 'names', run: () => show('names') }] },
+		{ label: 'gateway', options: [{ label: m.stageGatewayTop, on: orientation === 'top', run: () => turn('top') }, { label: m.stageGatewayLeft, on: orientation === 'left', run: () => turn('left') }] }
+	])
 	useBarExports(DIAGRAM_FILES.map(kind => ({
 		of: 'diagram',
 		label: kind.toUpperCase(),
@@ -387,14 +392,14 @@ export const StageDiagram: React.FC<StageDiagramProps> = ({ admin, schema, stage
 					<button className="lw-tool" aria-label={d.fit} title={d.fit} onClick={fit}><Icons.fit size={18} /></button>
 					<button className="lw-tool" aria-label={d.outline} title={d.outline} aria-pressed={outline} onClick={() => setOutline(o => !o)}><Icons.outline size={18} /></button>
 				</span>
-				<span className="lw-tool-group" role="group" aria-label={m.stageShow}>
+				{!inView && <span className="lw-tool-group" role="group" aria-label={m.stageShow}>
 					{([['tables', m.stageShowTables, Icons.entity], ['names', m.stageShowNames, Icons.list]] as const).map(([key, label, Icon]) => (
 						<button key={key} className="lw-tool" aria-label={`${m.stageShow}: ${label}`} title={`${m.stageShow}: ${label}`} aria-pressed={detail === key} onClick={() => show(key)}><Icon size={18} /></button>
 					))}
-				</span>
+				</span>}
 				<span className="lw-tool-group" role="group" aria-label={m.stageGatewayTop}>
-					<button className="lw-tool" aria-label={m.stageGatewayTop} title={m.stageGatewayTop} aria-pressed={orientation === 'top'} onClick={() => turn('top')}><Icons.gatewayTop size={18} /></button>
-					<button className="lw-tool" aria-label={m.stageGatewayLeft} title={m.stageGatewayLeft} aria-pressed={orientation === 'left'} onClick={() => turn('left')}><Icons.gatewayLeft size={18} /></button>
+					{!inView && <button className="lw-tool" aria-label={m.stageGatewayTop} title={m.stageGatewayTop} aria-pressed={orientation === 'top'} onClick={() => turn('top')}><Icons.gatewayTop size={18} /></button>}
+					{!inView && <button className="lw-tool" aria-label={m.stageGatewayLeft} title={m.stageGatewayLeft} aria-pressed={orientation === 'left'} onClick={() => turn('left')}><Icons.gatewayLeft size={18} /></button>}
 					<button className="lw-tool" aria-label={d.relayout} title={d.relayout} onClick={relayout} disabled={Object.keys(moved).length === 0}><Icons.relayout size={18} /></button>
 				</span>
 				{toolbar}

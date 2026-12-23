@@ -11,6 +11,7 @@ import { SchemaSelector } from './QueryWorkbench'
 import { Icons, MenuButton, Modal, useInside } from './dialogs'
 import { DiagramOutline } from './DiagramOutline'
 import { sourceOfDomain } from '../domain/inheritance'
+import { useBarViews } from './BarMenu'
 import { BarPlaceContext, InBar } from './BarPlace'
 import { useBarExports } from './Exports'
 import { EntitySearch } from './EntitySearch'
@@ -883,6 +884,31 @@ export const DomainDiagram: React.FC<DomainDiagramProps> = props => {
 	}
 	const exported = useBarExports(DIAGRAM_FILES.map(kind => ({ of: 'diagram', label: kind.toUpperCase(), disabled: !laid, run: () => exportAs(kind) }))) && barred
 
+	// how it is seen: in the View of the bar, or in its own Options and Arrange
+	const arrangements = [...(props.options ? ['centered' as const] : []), ...ARRANGEMENTS].map(how => ({
+		label: how === 'centered' ? d.arrangeCentered : m[`arrange${how[0].toUpperCase()}${how.slice(1)}` as 'arrangeLayered'],
+		on: how === arrange,
+		disabled: !laid,
+		run: () => arrangeAs(how)
+	}))
+	const oneOf = <T, >(label: string, value: T, set: (value: T) => void, options: [T, string][]) => ({ label, options: options.map(([key, name]) => ({ label: name, on: key === value, run: () => set(key) })) })
+	const inView = useBarViews([
+		...(only ? [] : [oneOf<Depth>(m.around, depth, setDepth, [[1, m.depth1], [2, m.depth2], ['all', m.wholeModel]])]),
+		oneOf<DiagramDetail>(m.detail, detail, setDetail, [['all', m.detailAll], ['keys', m.detailKeys], ['pk', m.detailPk], ['name', m.detailName]]),
+		oneOf<FieldOrder>(d.fieldOrder, fieldOrder, setFieldOrder, [['alphabetical', d.fieldOrderAlphabetical], ['declared', d.fieldOrderDeclared]]),
+		{
+			label: m.diagramOptions,
+			any: true,
+			options: [
+				{ label: m.relationNames, on: relationNames, run: () => setRelationNames(!relationNames) },
+				{ label: d.descriptions, on: descriptions, run: () => setDescriptions(!descriptions) },
+				...(props.options ? [{ label: m.relatedEntities, on: related, run: () => setRelated(!related) }] : []),
+				...(props.options && source?.length ? [{ label: m.extendedEntities, on: extended, run: () => setExtended(!extended) }] : [])
+			]
+		},
+		{ label: m.arrange, options: arrangements }
+	])
+
 	const pointerDown = (e: React.PointerEvent) => {
 		// select by a rectangle: the select tool, or Shift with any (the middle button always moves the drawing)
 		if (selectable && e.button === 0 && (tool === 'select' || e.shiftKey)) {
@@ -1045,7 +1071,7 @@ export const DomainDiagram: React.FC<DomainDiagramProps> = props => {
 					</form>
 				</ToolForm>
 				{/* what the boxes show, and the names of the relations (with options, the entities around too) */}
-				<ToolForm label={d.options} icon={<Icons.options size={18} />} open={optionsOpen} setOpen={setOptionsOpen}>
+				{!inView && <ToolForm label={d.options} icon={<Icons.options size={18} />} open={optionsOpen} setOpen={setOptionsOpen}>
 					<div className="lw-popover-form">
 						{!only && <label className="lw-popover-field"><span>{m.around}</span><select aria-label="depth" value={String(depth)} onChange={e => setDepth(e.target.value === 'all' ? 'all' : Number(e.target.value) as Depth)}>
 					<option value="1">{m.depth1}</option>
@@ -1073,11 +1099,8 @@ export const DomainDiagram: React.FC<DomainDiagramProps> = props => {
 							{props.options && !!source?.length && <label className="lw-check"><input type="checkbox" checked={extended} onChange={e => setExtended(e.target.checked)} /> {m.extendedEntities}</label>}
 						</div>
 					</div>
-				</ToolForm>
-				<MenuButton label={m.arrange} icon={<Icons.arrange size={18} />} tool disabled={!laid} items={[...(props.options ? ['centered' as const] : []), ...ARRANGEMENTS].map(how => ({
-					label: `${how === arrange ? '✓ ' : ''}${how === 'centered' ? d.arrangeCentered : m[`arrange${how[0].toUpperCase()}${how.slice(1)}` as 'arrangeLayered']}`,
-					onClick: () => arrangeAs(how)
-				}))} />
+				</ToolForm>}
+				{!inView && <MenuButton label={m.arrange} icon={<Icons.arrange size={18} />} tool disabled={!laid} items={arrangements.map(({ label, on, run }) => ({ label: `${on ? '✓ ' : ''}${label}`, onClick: run }))} />}
 			</span>
 			<span className="lw-tool-group" role="group" aria-label={m.model}>
 				{toolbar}

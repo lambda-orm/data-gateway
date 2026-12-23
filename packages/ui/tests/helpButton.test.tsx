@@ -21,7 +21,7 @@ describe('the Help of the bar', () => {
 
 	test('every kind of tab, section and element of a project has its own', () => {
 		const general = helpTopicsOf()
-		for (const kind of ['query', 'script', 'wizard', 'entity', 'domain', 'diagram', 'stageDiagram', 'panel', 'mapping', 'schema', 'schemaFile', 'projectFile', 'viewFile', 'file', 'sourceWizard']) expect(helpTopicsOf({ kind }), kind).not.toBe(general)
+		for (const kind of ['query', 'script', 'wizard', 'entity', 'domain', 'diagram', 'stageDiagram', 'panel', 'mapping', 'schemas', 'schema', 'schemaFile', 'projectFile', 'viewFile', 'file', 'sourceWizard']) expect(helpTopicsOf({ kind }), kind).not.toBe(general)
 		for (const section of ['about', 'entities', 'abstracts', 'enums', 'sources', 'mappings', 'stages', 'views', 'roles', 'application', 'variables']) expect(helpTopicsOf({ kind: 'element', section }), section).not.toBe(general)
 		for (const element of APP_ELEMENT_KINDS.filter(k => k !== 'folder')) expect(helpTopicsOf({ kind: 'appElement', element }), element).not.toBe(general)
 	})
@@ -30,7 +30,7 @@ describe('the Help of the bar', () => {
 		const pages = { mcp: { title: 'MCP', render: () => <p>mcp</p>, help: ['ai/Connect' as const] } }
 		const { rerender } = render(<Workspace locale="en" history={false} connections={[]} pages={pages} />)
 		const names = [...document.querySelectorAll('.lw-bar-end input, .lw-bar-end button')].map(e => e.getAttribute('aria-label'))
-		expect(names.slice(-2)).toEqual(['Help', 'export'])
+		expect(names.slice(-4)).toEqual(['View', 'Help', 'Import', 'export'])
 		const items = () => {
 			fireEvent.click(screen.getByRole('button', { name: 'Help' }))
 			const found = within(screen.getByRole('menu', { name: 'Help' })).getAllByRole('menuitem').map(i => i.textContent)

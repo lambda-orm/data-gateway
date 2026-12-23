@@ -1,5 +1,5 @@
 import React, { useRef, useState } from 'react'
-import { ConfirmDialog, InBar, useTabActions } from '@lambdaorm/ui'
+import { ConfirmDialog, InBar, useBarViews, useTabActions } from '@lambdaorm/ui'
 import { LucideIcon, RotateCcw } from 'lucide-react'
 import { securityTextsOf } from './securityTexts'
 import { usePrefs } from './shared'
@@ -34,6 +34,12 @@ export const PageFilter: React.FC<{ value: string, onChange: (value: string) => 
 			onChange={e => onChange(e.target.value)} onKeyDown={e => { if (e.key === 'Escape') onChange('') }} />
 	</InBar>
 )
+
+/** How this page is seen (as a grid, as cards), in the View of the bar */
+export const PageView = <T extends string, >({ label, value, options, onChange }: { label: string, value: T, options: { value: T, label: string }[], onChange: (value: T) => void }) => {
+	useBarViews([{ label, options: options.map(o => ({ label: o.label, on: o.value === value, run: () => onChange(o.value) })) }])
+	return null
+}
 
 export interface ItemActions {
 	/** how it is called where it is asked to be deleted */

@@ -9,7 +9,7 @@ import { TypeIcon } from './typeIcon'
 import { abstractEntityOf, sourceEntitiesOf } from '../domain/inheritance'
 import { Locale } from '../domain/i18n'
 import { canDropIn, childrenOf, folderPaths, SavedItem, subtreeOf } from '../domain/savedItems'
-import { ConfirmDialog, Icons, ItemDialog, MenuButton, Modal } from './dialogs'
+import { ConfirmDialog, Icons, ItemDialog, MenuButton } from './dialogs'
 import { adminMessagesOf } from '../domain/adminI18n'
 import { isDisconnected } from '../domain/knownSchemas'
 import { sourceWizardMessagesOf } from '../domain/sourceWizardI18n'
@@ -31,6 +31,8 @@ export interface ExplorerProps {
 	written?: { n: number, schema: string }
 	/** Its Refresh of a schema (a button on its row) */
 	onRefreshSchema?: (schema: string) => void
+	/** the node of all the schemas: their list */
+	onOpenSchemas?: () => void
 	api: QueryApiPort
 	locale?: Locale
 	theme?: 'light' | 'dark'
@@ -89,7 +91,6 @@ export interface ExplorerAdmin {
 	scopeRevision?: number
 	/** the files under a folder of data/ or src/ */
 	loadFiles?: (schema: string, dir?: string) => Promise<{ roots: { data: string, src: string, model: string }, files: { path: string, dir: boolean }[] }>
-	onNewSchema: () => void
 	/** a new source, step by step (of a known product, or of any database) */
 	onSourceWizard?: (schema: string) => void
 	onRemoveSchema: (schema: string) => void
@@ -102,7 +103,6 @@ type Dialog =
 	| { kind: 'folder', schema: string, parentId?: string, project?: boolean }
 	| { kind: 'edit', item: SavedItem }
 	| { kind: 'delete', item: SavedItem }
-	| { kind: 'import', text: string }
 
 const MIME = 'application/x-lambdaorm-item'
 /** what is being dragged in a tree (the data of a drag can't be read until it is dropped): to say where it can go */
@@ -231,12 +231,12 @@ export const AdministrationTree: React.FC<{ title: string, nodes: Administration
 /**
  * The schemas on the left: for each, its domain (as YAML, read only), its entities with their properties, and what is
  * saved in it (folders, queries, diagrams) with a name and a description. Folders nest; items and folders are dragged from one folder to another, of their project or of another.
- * The whole workspace is exported to and imported from a JSON file.
+ * The node of all of them opens their list (SchemasView), where what is saved is exported and imported.
  */
 /** the nodes of the tree in lowercase, as λORM names them (sources, stages…) */
 const lower = (label: string): string => label.toLocaleLowerCase()
 
-export const Explorer: React.FC<ExplorerProps> = ({ refresh, written, onRefreshSchema, schemas, controller, api, locale, theme, activeId, onOpen, onOpenEntity, onOpenDomain, onNewQuery, onNewScript, onNewDiagram, onNewPanel, loadDomain: domainOf, admin, schemaNodes, expanded: expandedProp, onExpandedChange }) => {
+export const Explorer: React.FC<ExplorerProps> = ({ refresh, written, onRefreshSchema, onOpenSchemas, schemas, controller, api, locale, theme, activeId, onOpen, onOpenEntity, onOpenDomain, onNewQuery, onNewScript, onNewDiagram, onNewPanel, loadDomain: domainOf, admin, schemaNodes, expanded: expandedProp, onExpandedChange }) => {
 	const m = explorerMessagesOf(locale)
 	const a = adminMessagesOf(locale)
 	const chevronLabels = useMemo(() => ({ expand: a.gridExpand, collapse: a.gridCollapse }), [locale])
@@ -543,7 +543,6 @@ export const Explorer: React.FC<ExplorerProps> = ({ refresh, written, onRefreshS
 	const [domains, setDomains] = useState<Record<string, DomainInfo | string>>({})
 	const [dialog, setDialog] = useState<Dialog>()
 	const [message, setMessage] = useState<string>()
-	const file = useRef<HTMLInputElement>(null)
 
 	// the first schema starts open
 	const first = schemas[0]?.path
@@ -619,28 +618,6 @@ export const Explorer: React.FC<ExplorerProps> = ({ refresh, written, onRefreshS
 	}, [refresh?.n])
 
 	const move = (id: string, parentId: string | undefined) => { controller.move(id, parentId).catch(e => setMessage(problemText(e, m))) }
-
-	const download = () => {
-		const url = URL.createObjectURL(new Blob([controller.exportText()], { type: 'application/json' }))
-		const link = document.createElement('a')
-		link.href = url
-		link.download = `lambdaorm-workspace-${new Date().toISOString().slice(0, 10)}.json`
-		document.body.appendChild(link)
-		link.click()
-		link.remove()
-		setTimeout(() => URL.revokeObjectURL(url), 1000)
-	}
-	const chooseFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
-		const chosen = e.target.files?.[0]
-		e.target.value = ''
-		if (!chosen) return
-		const text = await chosen.text()
-		setDialog({ kind: 'import', text })
-	}
-	const importAs = (text: string, mode: 'merge' | 'replace') => {
-		setDialog(undefined)
-		controller.importText(text, mode).then(n => setMessage(format(m.importDone, { n })), e => setMessage(problemText(e, m)))
-	}
 
 	const creators = (schema: string, parentId?: string, top = false) => (
 		<MenuButton label={m.add} icon={<Icons.plus />} items={[
@@ -754,15 +731,9 @@ export const Explorer: React.FC<ExplorerProps> = ({ refresh, written, onRefreshS
 	return (
 		<ChevronLabels.Provider value={chevronLabels}>
 		<nav className={`lw-explorer lw-workbench lw-${theme ?? 'light'}`} aria-label={m.explorer}>
-			<input ref={file} type="file" accept="application/json,.json" hidden onChange={chooseFile} aria-label={m.importWorkspace} />
 			<div role="tree" aria-label={m.explorer} className="lw-tree">
 				{/* the node Schemas of the connection, next to its Administration: its schemas one level in */}
-				<Row level={1} label={<strong>{a.schemas}</strong>} icon={<Icons.schemas />} expanded={!expanded.has(SCHEMAS_FOLDED)} onToggle={() => toggle(SCHEMAS_FOLDED)}
-					actions={<>
-						{admin?.can.schemaAdmin && <Action label={a.newSchema} onClick={admin.onNewSchema}><Icons.schemaPlus /></Action>}
-						<Action label={m.exportWorkspace} onClick={download}><Icons.exportFolder /></Action>
-						<Action label={m.importWorkspace} onClick={() => file.current?.click()}><Icons.importFolder /></Action>
-					</>} />
+				<Row level={1} label={<strong>{a.schemas}</strong>} icon={<Icons.schemas />} expanded={!expanded.has(SCHEMAS_FOLDED)} onToggle={() => toggle(SCHEMAS_FOLDED)} onOpen={onOpenSchemas} />
 				{!state.durable && <div className="lw-notice">{m.notDurable}</div>}
 				{state.error && <div className="lw-notice" role="alert">{state.error}</div>}
 				{message && <div className="lw-notice lw-toast" role="status">{message}</div>}
@@ -976,15 +947,6 @@ export const Explorer: React.FC<ExplorerProps> = ({ refresh, written, onRefreshS
 						: format(m.confirmDelete, { name: dialog.item.name })}
 					onConfirm={() => { controller.remove(dialog.item.id).catch(e => setMessage(problemText(e, m))) }}
 					onClose={() => setDialog(undefined)} />
-			)}
-			{dialog?.kind === 'import' && (
-				<Modal title={m.importWorkspace} onClose={() => setDialog(undefined)} theme={theme}>
-					<div className="lw-form-actions lw-column">
-						<button className="lw-primary" onClick={() => importAs(dialog.text, 'merge')}>{m.importMerge}</button>
-						<button className="lw-danger" onClick={() => importAs(dialog.text, 'replace')}>{m.importReplace}</button>
-						<button onClick={() => setDialog(undefined)}>{m.cancel}</button>
-					</div>
-				</Modal>
 			)}
 		</nav>
 		</ChevronLabels.Provider>

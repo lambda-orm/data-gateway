@@ -1,4 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
+import { explorerMessagesOf } from '../domain/explorerI18n'
+import { useBarViews } from './BarMenu'
 import { useBarExports } from './Exports'
 import { CodeEditor } from './CodeEditor'
 import { format, Locale, messagesOf } from '../domain/i18n'
@@ -172,6 +174,9 @@ export const ResultViewer: React.FC<ResultViewerProps> = ({ result, maxRows = FI
 	}
 	const formats: { format: Format, label: string }[] = [{ format: 'json', label: 'JSON' }, { format: 'yaml', label: 'YAML' }, { format: 'tsv', label: m.tsv }]
 	const barred = useBarExports(result?.ok && !result.saved ? formats.map(f => ({ of: 'result', label: f.label, run: () => exportAll(f.format) })) : [])
+	const kinds = (['tree', 'table', 'json', 'yaml'] as View[]).filter(v => v !== 'table' || table).map(v => ({ view: v, label: v === 'tree' ? m.viewTree : v === 'table' ? m.viewTable : v }))
+	// its tabs, in the View of the bar too
+	useBarViews(result?.ok && !result.saved ? [{ label: explorerMessagesOf(locale).exportResult, options: kinds.map(k => ({ label: k.label, on: view === k.view, run: () => setView(k.view) })) }] : [])
 	if (!result) return <div className="lw-result lw-empty">{m.runToSee}</div>
 	const meta = (
 		<div className="lw-meta" role="status">
@@ -240,8 +245,8 @@ export const ResultViewer: React.FC<ResultViewerProps> = ({ result, maxRows = FI
 		<div className="lw-result">
 			{meta}
 			<div className="lw-toolbar" role="tablist">
-				{(['tree', 'table', 'json', 'yaml'] as View[]).filter(v => v !== 'table' || table).map(v => (
-					<button key={v} role="tab" aria-selected={view === v} className={view === v ? 'lw-active' : ''} onClick={() => setView(v)}>{v === 'tree' ? m.viewTree : v === 'table' ? m.viewTable : v}</button>
+				{kinds.map(({ view: v, label }) => (
+					<button key={v} role="tab" aria-selected={view === v} className={view === v ? 'lw-active' : ''} onClick={() => setView(v)}>{label}</button>
 				))}
 				<span className="lw-spacer" />
 				{/* a list longer than the fewest rows: how many the views show */}

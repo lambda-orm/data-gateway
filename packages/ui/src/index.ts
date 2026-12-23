@@ -107,6 +107,7 @@ export type { MappingViewProps } from './components/MappingView'
 export type { HelpTopic } from './domain/wikiHelp'
 // the bar over the tabs, for the pages of the application
 export { useTabActions } from './components/TabActionsContext'
-export type { TabAction, TabActions } from './domain/tabActions'
+export type { TabAction, TabActions, TabView } from './domain/tabActions'
 export { InBar } from './components/BarPlace'
+export { useBarViews } from './components/BarMenu'
 export { ConfirmDialog } from './components/dialogs'

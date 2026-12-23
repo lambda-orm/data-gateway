@@ -248,7 +248,7 @@ describe('the schema as YAML, editable', () => {
 		const reader = new FakeAdmin({ ...ALL, ...READ_ONLY, schemaAdmin: false })
 		show(reader)
 		await waitFor(() => expect(row('lambdaORM.yaml')).toBeTruthy())
-		expect(screen.queryByRole('button', { name: 'New schema' })).toBeNull()
+		expect(within(addMenu()).queryByRole('menuitem', { name: 'New schema' })).toBeNull()
 		fireEvent.click(row('lambdaORM.yaml'))
 		await screen.findByText('Read only: this credential can’t change the schema')
 		expect(tool('Save').disabled).toBe(true)
@@ -455,7 +455,8 @@ describe('new and removed schemas', () => {
 	test('a new schema: its route and what it starts from; a refused route says why', async () => {
 		const admin = new FakeAdmin()
 		show(admin)
-		fireEvent.click(await screen.findByRole('button', { name: 'New schema' }))
+		await waitFor(() => expect(within(addMenu()).getByRole('menuitem', { name: 'New schema' })).toBeTruthy())
+		fireEvent.click(screen.getByRole('menuitem', { name: 'New schema' }))
 		const dialog = screen.getByRole('dialog')
 		fireEvent.change(within(dialog).getByLabelText('route'), { target: { value: 'admin' } })
 		fireEvent.click(within(dialog).getByRole('button', { name: 'Create' }))
@@ -472,7 +473,8 @@ describe('new and removed schemas', () => {
 	test('with a schema at the root, a new one is not offered to be created: the dialog says why', async () => {
 		class RootApi extends FakeApi { async schemas () { return [{ path: '', status: 'ready' }] as any } }
 		render(<Workspace api={new RootApi()} admin={new FakeAdmin()} store={new MemoryWorkspaceStore([], true)} history={false} locale="en" refreshMs={0} />)
-		fireEvent.click(await screen.findByRole('button', { name: 'New schema' }))
+		await waitFor(() => expect(within(addMenu()).getByRole('menuitem', { name: 'New schema' })).toBeTruthy())
+		fireEvent.click(screen.getByRole('menuitem', { name: 'New schema' }))
 		const dialog = screen.getByRole('dialog')
 		fireEvent.change(within(dialog).getByLabelText('route'), { target: { value: 'sales' } })
 		expect(within(dialog).getByText(/move it to a folder of the workspace/)).toBeTruthy()
@@ -1384,8 +1386,6 @@ describe('the schema as forms', () => {
 
 describe('the diagram of a stage', () => {
 	const SCHEMA = 'domain:\n  entities:\n    - name: Products\n      primaryKey: [id]\n      properties:\n        - { name: id, type: integer }\ninfrastructure:\n  sources:\n    - { name: main, dialect: PostgreSQL }\n  stages:\n    - name: default\n      sources: [{ name: main }]\n'
-	const shown = (name: string) => screen.getAllByRole('button', { name }).find(b => !b.closest('[hidden]'))!
-
 	test('opened from its stage, turned and saved with a name in a project; its stage opens the one saved, as it was left', async () => {
 		const admin = new FakeAdmin()
 		admin.text = SCHEMA
@@ -1397,7 +1397,8 @@ describe('the diagram of a stage', () => {
 		expect(await screen.findByRole('img', { name: 'Stage default' })).toBeTruthy()
 		// not saved yet, and not changed: no mark
 		expect(screen.getByRole('tab', { name: /Stage default/ }).textContent).not.toContain('•')
-		fireEvent.click(shown('the gateway on the left, the sources on the right'))
+		fireEvent.click(tool('View'))
+		fireEvent.click(screen.getByRole('menuitemradio', { name: 'the gateway on the left, the sources on the right' }))
 		await waitFor(() => expect(screen.getByRole('tab', { name: /Stage default/ }).textContent).toContain('•'))
 		await press('Save')
 		const dialog = await screen.findByRole('dialog', { name: 'Diagram of the stage' })
@@ -1411,7 +1412,8 @@ describe('the diagram of a stage', () => {
 		await waitFor(() => expect(screen.queryByRole('img', { name: 'Stage default' })).toBeNull())
 		fireEvent.click(within(row('default')!).getByRole('button', { name: 'Diagram of the stage: default' }))
 		await screen.findByRole('img', { name: 'Stage default' })
-		expect(shown('the gateway on the left, the sources on the right').getAttribute('aria-pressed')).toBe('true')
+		fireEvent.click(tool('View'))
+		await waitFor(() => expect(screen.getByRole('menuitemradio', { name: 'the gateway on the left, the sources on the right' }).getAttribute('aria-checked')).toBe('true'))
 	})
 })
 
@@ -1723,6 +1725,35 @@ infrastructure:
 		add()
 		expect(made.map(x => x.split(':')[0])).toEqual(['a', 'b'])
 		expect(made[1]).not.toBe('b:undefined')
+	})
+
+	test('the node of the schemas opens their list, as a grid or cards by the View; Import and Export are its actions', async () => {
+		localStorage.removeItem('lambdaorm.schemas.view')
+		const admin = new FakeAdmin()
+		admin.text = 'description: Orders and invoices\ndomain:\n  entities: [{ name: Orders }]\n'
+		const store = new MemoryWorkspaceStore([], true)
+		render(<Workspace api={new FakeApi()} admin={admin} store={store} history={false} locale="en" refreshMs={0} />)
+		const node = await waitFor(() => screen.getAllByRole('treeitem').find(r => r.textContent?.trim() === 'Schemas')!)
+		expect(within(node).queryAllByRole('button').filter(b => /import|export|new schema/i.test(b.getAttribute('aria-label') ?? ''))).toEqual([])
+		expect(tool('Import').disabled).toBe(true)
+		fireEvent.click(node)
+		const grid = await screen.findByRole('table', { name: 'Schemas' })
+		await within(grid).findAllByText('Orders and invoices')
+		fireEvent.click(tool('View'))
+		expect(screen.getByRole('menuitemradio', { name: 'Grid' }).getAttribute('aria-checked')).toBe('true')
+		fireEvent.click(screen.getByRole('menuitemradio', { name: 'Cards' }))
+		expect(screen.queryByRole('menu')).toBeNull()
+		expect(screen.queryByRole('table', { name: 'Schemas' })).toBeNull()
+		expect(within(screen.getByRole('list', { name: 'Schemas' })).getAllByText('Orders and invoices').length).toBeGreaterThan(0)
+		fireEvent.click(screen.getByRole('tab', { name: 'Actions' }))
+		expect(screen.getByText(/Downloads a JSON file/)).toBeTruthy()
+		expect(screen.getByText(/Reads a JSON file/)).toBeTruthy()
+		expect(tool('View').disabled).toBe(true)
+		expect(tool('Import').disabled).toBe(false)
+		const file = new File([JSON.stringify({ version: 1, items: [] })], 'w.json', { type: 'application/json' })
+		Object.defineProperty(file, 'text', { value: async () => '{}' })
+		fireEvent.change(screen.getByLabelText('Import', { selector: 'input' }), { target: { files: [file] } })
+		expect(await screen.findByRole('dialog')).toBeTruthy()
 	})
 
 	test('the menu of the application starts the bar; the connections have no title, count nor refresh of all', async () => {

@@ -237,6 +237,10 @@ button.lw-badge-link:hover { color: var(--lw-fg); border-color: var(--lw-accent)
 .lw-create-group { display: flex; flex-direction: column; min-width: 150px; }
 .lw-create-group > strong { padding: 2px 8px 4px; color: var(--lw-muted); font-size: 12px; }
 .lw-general-bar .lw-create-menu button, .lw-general-bar .lw-export-menu button { display: flex; align-items: center; gap: 6px; font: inherit; color: inherit; border: 0 !important; background: transparent; text-align: left; border-radius: 4px; padding: 5px 8px; white-space: nowrap; cursor: pointer; }
+.lw-view-menu { flex-direction: row; flex-wrap: wrap; gap: 4px 12px; width: max-content; max-width: min(620px, calc(100vw - 48px)); }
+.lw-view-mark { display: inline-flex; width: 14px; flex: none; color: var(--lw-accent); }
+.lw-schemas-grid td { vertical-align: top; }
+.lw-schemas-grid .lw-schemas-text { white-space: normal; min-width: 16rem; }
 .lw-help-menu a { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 5px 8px; border-radius: 4px; color: inherit; text-decoration: none; white-space: nowrap; }
 .lw-help-menu a > svg { flex: none; color: var(--lw-muted); }
 .lw-help-menu a:hover, .lw-help-menu a:focus-visible { background: var(--lw-hover); }
