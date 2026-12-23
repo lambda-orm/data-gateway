@@ -1,7 +1,7 @@
 // Format in the editors of YAML: a YAML that is edited is written well, its comments kept; read only, no Format
 import React from 'react'
 import { afterEach, describe, expect, test, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { ProjectFileView } from '../src/components/ProjectFileView'
 
 vi.mock('../src/infrastructure/monaco/monacoSetup', () => ({ loadMonaco: () => Promise.reject(new Error('no browser')), setSchemaTypings: () => Promise.resolve() }))
@@ -14,7 +14,8 @@ describe('Format of a YAML', () => {
 			writeProjectFile: async () => ({ path: 'projects/base.yaml', version: 'v2' })
 		}
 		render(<ProjectFileView admin={admin} schema="ilusor" file="projects/base.yaml" writable locale="es" />)
-		await screen.findByLabelText('projects/base.yaml')
+		await waitFor(() => expect((screen.getByLabelText('Nombre') as HTMLInputElement).value).toBe('base'))
+		fireEvent.click(screen.getByRole('tab', { name: 'Config' }))
 		expect(screen.queryByRole('button', { name: 'Formatear' })).toBeNull()
 		fireEvent.click(screen.getByRole('button', { name: 'Editar' }))
 		fireEvent.click(await screen.findByRole('button', { name: 'Formatear' }))

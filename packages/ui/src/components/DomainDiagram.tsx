@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import React, { useContext, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { DiagramPanel } from './DiagramPanel'
 import { fillHeightOf } from './fillHeight'
 import { adminMessagesOf } from '../domain/adminI18n'
@@ -8,12 +8,14 @@ import { QueryApiPort, SchemaInfo } from '../application/ports'
 import { Arrangement, ARRANGEMENTS, elkLayout, LayoutPort, LayoutResult, Point } from '../infrastructure/elkLayout'
 import { HeadersProvider, RestQueryApi } from '../infrastructure/restQueryApi'
 import { SchemaSelector } from './QueryWorkbench'
-import { Icons, MenuButton, Modal } from './dialogs'
+import { Icons, MenuButton, Modal, useInside } from './dialogs'
 import { DiagramOutline } from './DiagramOutline'
 import { sourceOfDomain } from '../domain/inheritance'
+import { BarPlaceContext, InBar } from './BarPlace'
+import { useBarExports } from './Exports'
 import { EntitySearch } from './EntitySearch'
 import { namePattern } from '../domain/namePattern'
-import { pdfOfJpeg } from '../infrastructure/pdf'
+import { DIAGRAM_FILES, DiagramFile, saveDiagram } from '../infrastructure/diagramFile'
 import { diagramQuery } from '../domain/queryFormat'
 import { DiagramDetail } from '../domain/savedItems'
 import { typeKind } from '../domain/typeKind'
@@ -156,37 +158,6 @@ const MARGIN = 24
 /** The smallest zoom where the properties can be read */
 const READABLE = 0.75
 
-const download = (url: string, name: string) => {
-	const link = document.createElement('a')
-	link.href = url
-	link.download = name
-	document.body.appendChild(link)
-	link.click()
-	link.remove()
-}
-
-/** The drawing as a standalone SVG: the whole diagram at scale 1, with its background */
-const standaloneSvg = (svg: SVGSVGElement, laid: LayoutResult, background: string): { text: string, width: number, height: number } => {
-	const width = Math.ceil(laid.width + MARGIN * 2)
-	const height = Math.ceil(laid.height + MARGIN * 2)
-	const copy = svg.cloneNode(true) as SVGSVGElement
-	copy.setAttribute('xmlns', 'http://www.w3.org/2000/svg')
-	copy.setAttribute('width', String(width))
-	copy.setAttribute('height', String(height))
-	copy.setAttribute('viewBox', `0 0 ${width} ${height}`)
-	copy.removeAttribute('class')
-	copy.removeAttribute('style')
-	copy.querySelector('[data-view]')?.setAttribute('transform', `translate(${MARGIN},${MARGIN})`)
-	// the controls of the screen are not part of the drawing
-	copy.querySelectorAll('.lw-box-remove, .lw-line-handle').forEach(control => control.remove())
-	const rect = document.createElementNS('http://www.w3.org/2000/svg', 'rect')
-	rect.setAttribute('width', '100%')
-	rect.setAttribute('height', '100%')
-	rect.setAttribute('fill', background)
-	copy.insertBefore(rect, copy.firstChild)
-	return { text: new XMLSerializer().serializeToString(copy), width, height }
-}
-
 /** Where a cardinality goes: just off the end of the line, above it */
 const labelAt = (from: Point, toward: Point): Point => {
 	const dx = toward.x - from.x
@@ -324,6 +295,8 @@ const Box: React.FC<{
  */
 const ToolForm: React.FC<{ label: string, icon: React.ReactNode, open: boolean, setOpen: (open: boolean) => void, active?: boolean, activeLabel?: string, children: React.ReactNode }> = ({ label, icon, open, setOpen, active, activeLabel, children }) => {
 	const ref = useRef<HTMLSpanElement>(null)
+	const form = useRef<HTMLDivElement>(null)
+	useInside(form, open)
 	useEffect(() => {
 		if (!open) return
 		const away = (e: PointerEvent) => { if (!ref.current?.contains(e.target as Node)) setOpen(false) }
@@ -338,7 +311,7 @@ const ToolForm: React.FC<{ label: string, icon: React.ReactNode, open: boolean, 
 				{icon}{active && <span className="lw-tool-dot" aria-hidden="true" />}
 			</button>
 			{open && (
-				<div className="lw-popover" role="dialog" aria-label={label} onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); setOpen(false) } }}>
+				<div ref={form} className="lw-popover" role="dialog" aria-label={label} onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); setOpen(false) } }}>
 					{children}
 				</div>
 			)}
@@ -489,6 +462,7 @@ export const DomainDiagram: React.FC<DomainDiagramProps> = props => {
 	// the boxes selected (editable): moved together, removed together
 	const [selectedHere, setSelectedHere] = useState<Set<string>>(new Set())
 	const chooses = !!props.onChosenEntitiesChange
+	const barred = useContext(BarPlaceContext) !== undefined && fixedSchema !== undefined
 	const selectable = editable || chooses
 	const selected = useMemo(() => chooses ? new Set(props.chosenEntities ?? []) : selectedHere, [chooses, props.chosenEntities, selectedHere])
 	const setSelected = (next: Set<string> | ((now: Set<string>) => Set<string>)) => {
@@ -878,48 +852,11 @@ export const DomainDiagram: React.FC<DomainDiagramProps> = props => {
 	const arrangeAs = (how: Arrangement) => { setMoving(undefined); setMovingBends(undefined); arranged.current = true; if (how === arrange) setArrangeAgain(n => n + 1); else setArrange(how) }
 	useEffect(() => () => clearTimeout(clickTimer.current), [])
 
-	const exportAs = (kind: 'svg' | 'png' | 'pdf') => {
+	const exportAs = (kind: DiagramFile) => {
 		if (!svg.current || !laid) return
-		const { text, width, height: h } = standaloneSvg(svg.current, laid, colors.canvas)
-		const name = props.exportName ?? `${(schema || 'root').replace(/\//g, '-')}-model`
-		const url = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(text)}`
-		if (kind === 'svg') { download(url, `${name}.svg`); return }
-		const image = new Image()
-		image.onload = () => {
-			const scale = Math.min(2, 16000 / width, 16000 / h)
-			const canvas = document.createElement('canvas')
-			canvas.width = Math.round(width * scale)
-			canvas.height = Math.round(h * scale)
-			const context = canvas.getContext('2d')
-			if (!context) return
-			context.scale(scale, scale)
-			context.drawImage(image, 0, 0)
-			if (kind === 'pdf') {
-				// a page of the size of the diagram (1 px = 1 pt) with its image, on white (JPEG has no transparency)
-				const flat = document.createElement('canvas')
-				flat.width = canvas.width
-				flat.height = canvas.height
-				const paper = flat.getContext('2d')
-				if (!paper) return
-				paper.fillStyle = colors.canvas
-				paper.fillRect(0, 0, flat.width, flat.height)
-				paper.drawImage(canvas, 0, 0)
-				const jpeg = atob(flat.toDataURL('image/jpeg', 0.92).split(',')[1])
-				const bytes = Uint8Array.from(jpeg, c => c.charCodeAt(0))
-				const blobUrl = URL.createObjectURL(new Blob([pdfOfJpeg(bytes, flat.width, flat.height, width, h)], { type: 'application/pdf' }))
-				download(blobUrl, `${name}.pdf`)
-				setTimeout(() => URL.revokeObjectURL(blobUrl), 1000)
-				return
-			}
-			canvas.toBlob(blob => {
-				if (!blob) return
-				const blobUrl = URL.createObjectURL(blob)
-				download(blobUrl, `${name}.png`)
-				setTimeout(() => URL.revokeObjectURL(blobUrl), 1000)
-			}, 'image/png')
-		}
-		image.src = url
+		saveDiagram(svg.current, { x: 0, y: 0, width: laid.width, height: laid.height }, colors.canvas, props.exportName ?? `${(schema || 'root').replace(/\//g, '-')}-model`, kind)
 	}
+	const exported = useBarExports(DIAGRAM_FILES.map(kind => ({ of: 'diagram', label: kind.toUpperCase(), disabled: !laid, run: () => exportAs(kind) }))) && barred
 
 	const pointerDown = (e: React.PointerEvent) => {
 		// select by a rectangle: the select tool, or Shift with any (the middle button always moves the drawing)
@@ -1038,15 +975,29 @@ export const DomainDiagram: React.FC<DomainDiagramProps> = props => {
 		if (!box) return
 		setView(v => ({ k: v.k, x: box.clientWidth / 2 - p.x * v.k, y: box.clientHeight / 2 - p.y * v.k }))
 	}
-	return (
-		<div className={`lw-diagram lw-workbench lw-${theme}`}>
-			<div className="lw-header">
-				{toolbar}
-				{fixedSchema === undefined && <SchemaSelector schemas={schemas} value={schema} onChange={setSchema} locale={locale} />}
-				{/* an entity: of the whole domain (it is centered on), or of the ones drawn (the view goes to it, its zoom kept) */}
+	// its search and its tools, grouped by what they do: how it is looked at, what it shows, what is done with it; in the bar
+	// over the tabs, or in its own
+	const search = (
 				<EntitySearch label={m.findEntity} placeholder={m.findEntity} empty={m.noEntityFound}
 					names={only ? (domain?.entities ?? []).filter(e => visible.has(e.name)).map(e => e.name) : domain?.entities.map(e => e.name) ?? []}
 					onChoose={name => only ? find(name) : choose(name)} />
+	)
+	const tools = (
+		<>
+			<span className="lw-tool-group" role="group" aria-label={m.zoomIn}>
+				{selectable && (
+					<>
+						<button type="button" className="lw-tool" aria-label={m.toolSelect} title={m.toolSelect} aria-pressed={tool === 'select'} onClick={() => setTool('select')}><Icons.pointer size={18} /></button>
+						<button type="button" className="lw-tool" aria-label={m.toolMove} title={m.toolMove} aria-pressed={tool === 'move'} onClick={() => setTool('move')}><Icons.hand size={18} /></button>
+					</>
+				)}
+				<button type="button" className="lw-tool" aria-label={m.zoomOut} title={m.zoomOut} onClick={() => zoomBy(1 / 1.25)}><Icons.zoomOut size={18} /></button>
+				<span className="lw-zoom" aria-live="polite">{Math.round(view.k * 100)}%</span>
+				<button type="button" className="lw-tool" aria-label={m.zoomIn} title={m.zoomIn} onClick={() => zoomBy(1.25)}><Icons.zoomIn size={18} /></button>
+				<button type="button" className="lw-tool" aria-label={m.fit} title={m.fit} onClick={() => fit()}><Icons.fit size={18} /></button>
+				<button type="button" className="lw-tool" aria-label={m.outline} title={m.outline} aria-pressed={outline} onClick={() => setOutline(o => !o)}><Icons.outline size={18} /></button>
+			</span>
+			<span className="lw-tool-group" role="group" aria-label={d.options}>
 				{/* the filters of entities and of properties, in a form: applied by its Apply */}
 				<ToolForm label={d.filter} icon={<Icons.filter size={18} />} open={!!filtering} setOpen={openFilter} active={!!entityFilter || !!propertyFilter} activeLabel={d.filterOn}>
 					<form className="lw-popover-form" onSubmit={e => {
@@ -1068,14 +1019,14 @@ export const DomainDiagram: React.FC<DomainDiagramProps> = props => {
 						</div>
 					</form>
 				</ToolForm>
-				{!only && <select aria-label="depth" value={String(depth)} onChange={e => setDepth(e.target.value === 'all' ? 'all' : Number(e.target.value) as Depth)}>
-					<option value="1">{m.depth1}</option>
-					<option value="2">{m.depth2}</option>
-					<option value="all">{m.wholeModel}</option>
-				</select>}
 				{/* what the boxes show, and the names of the relations (with options, the entities around too) */}
 				<ToolForm label={d.options} icon={<Icons.options size={18} />} open={optionsOpen} setOpen={setOptionsOpen}>
 					<div className="lw-popover-form">
+						{!only && <label className="lw-popover-field"><span>{m.around}</span><select aria-label="depth" value={String(depth)} onChange={e => setDepth(e.target.value === 'all' ? 'all' : Number(e.target.value) as Depth)}>
+					<option value="1">{m.depth1}</option>
+					<option value="2">{m.depth2}</option>
+					<option value="all">{m.wholeModel}</option>
+				</select></label>}
 						<label className="lw-popover-field"><span>{m.detail}</span>
 							<select aria-label={m.detail} value={detail} onChange={e => setDetail(e.target.value as DiagramDetail)}>
 								<option value="all">{m.detailAll}</option>
@@ -1098,19 +1049,16 @@ export const DomainDiagram: React.FC<DomainDiagramProps> = props => {
 						</div>
 					</div>
 				</ToolForm>
-				<span className="lw-tool-group" role="group" aria-label={m.zoomIn}>
-					{selectable && (
-						<>
-							<button className="lw-tool" aria-label={m.toolSelect} title={m.toolSelect} aria-pressed={tool === 'select'} onClick={() => setTool('select')}><Icons.pointer size={18} /></button>
-							<button className="lw-tool" aria-label={m.toolMove} title={m.toolMove} aria-pressed={tool === 'move'} onClick={() => setTool('move')}><Icons.hand size={18} /></button>
-						</>
-					)}
-					<button className="lw-tool" aria-label={m.zoomOut} title={m.zoomOut} onClick={() => zoomBy(1 / 1.25)}><Icons.zoomOut size={18} /></button>
-					<span className="lw-zoom" aria-live="polite">{Math.round(view.k * 100)}%</span>
-					<button className="lw-tool" aria-label={m.zoomIn} title={m.zoomIn} onClick={() => zoomBy(1.25)}><Icons.zoomIn size={18} /></button>
-				</span>
-				<button onClick={() => fit()}>{m.fit}</button>
-				<button className="lw-tool" aria-label={m.outline} title={m.outline} aria-pressed={outline} onClick={() => setOutline(o => !o)}><Icons.outline size={18} /></button>
+				<MenuButton label={m.arrange} icon={<Icons.arrange size={18} />} tool disabled={!laid} items={ARRANGEMENTS.map(how => ({
+					label: `${how === arrange ? '✓ ' : ''}${m[`arrange${how[0].toUpperCase()}${how.slice(1)}` as 'arrangeLayered']}`,
+					onClick: () => arrangeAs(how)
+				}))} />
+			</span>
+			<span className="lw-tool-group" role="group" aria-label={m.model}>
+				{toolbar}
+				{canRemoveSelected && !props.panel && (
+					<button type="button" className="lw-tool" aria-label={format(m.removeSelected, { n: removable.length })} title={format(m.removeSelected, { n: removable.length })} onClick={removeSelected}><Icons.trash size={18} /></button>
+				)}
 				{props.onQueryText && (
 					<button className="lw-tool" aria-label={m.diagramQuery} title={m.diagramQuery} disabled={!domain || shownEntities.length === 0}
 						onClick={() => {
@@ -1119,18 +1067,19 @@ export const DomainDiagram: React.FC<DomainDiagramProps> = props => {
 							props.onQueryText!(schema ?? '', diagramQuery(domain!, shownEntities.map(e => e.name), chosen.length === 1 ? chosen[0] : undefined))
 						}}><Icons.query size={18} /></button>
 				)}
-				{canRemoveSelected && !props.panel && <button onClick={removeSelected}><Icons.trash /> {format(m.removeSelected, { n: removable.length })}</button>}
-				<MenuButton label={m.arrange} icon={<Icons.arrange />} text disabled={!laid} items={ARRANGEMENTS.map(how => ({
-					label: `${how === arrange ? '✓ ' : ''}${m[`arrange${how[0].toUpperCase()}${how.slice(1)}` as 'arrangeLayered']}`,
-					onClick: () => arrangeAs(how)
-				}))} />
-				<MenuButton label={m.exportAs} icon={<Icons.download />} disabled={!laid} text items={[
-					{ label: 'PDF', onClick: () => exportAs('pdf') },
-					{ label: 'PNG', onClick: () => exportAs('png') },
-					{ label: 'SVG', onClick: () => exportAs('svg') }
-				]} />
-				<span className="lw-who">{domain && format(m.summary, { entities: shownEntities.length, relations })}</span>
-			</div>
+				{!exported && <MenuButton label={m.exportAs} icon={<Icons.download size={18} />} disabled={!laid} tool items={DIAGRAM_FILES.map(kind => ({ label: kind.toUpperCase(), onClick: () => exportAs(kind) }))} />}
+			</span>
+		</>
+	)
+	return (
+		<div className={`lw-diagram lw-workbench lw-${theme}`}>
+			{barred || <div className="lw-header">
+				{fixedSchema === undefined && <SchemaSelector schemas={schemas} value={schema} onChange={setSchema} locale={locale} />}
+				{search}
+				{tools}
+			</div>}
+			{barred && <InBar place="search">{search}</InBar>}
+			{barred && <InBar place="tools">{tools}</InBar>}
 			{adding && outside.get(adding.entity) && (() => {
 				const options = [...outside.get(adding.entity)!].sort(([a], [b]) => a.localeCompare(b))
 				const all = options.length > 0 && options.every(([name]) => adding.chosen.has(name))
@@ -1181,6 +1130,7 @@ export const DomainDiagram: React.FC<DomainDiagramProps> = props => {
 				{domain && !shownEntities.length && !error
 					? <div className="lw-diagram-status">{m.noEntityFound}</div>
 					: (drawing || (!laid && !error)) && <div className="lw-diagram-status">{m.loadingModel}</div>}
+				{domain && <span className="lw-diagram-summary">{format(m.summary, { entities: shownEntities.length, relations })}</span>}
 				<svg ref={svg} className="lw-diagram-svg" role="img" aria-label={m.model}>
 					<g data-view="" transform={`translate(${view.x},${view.y}) scale(${view.k})`}>
 						{world}

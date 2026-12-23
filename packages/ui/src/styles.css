@@ -76,6 +76,34 @@
 /* Save All: how many tabs, next to its icon */
 .lw-header.lw-general-bar .lw-tool.lw-save-all { width: auto; min-width: 30px; padding: 0 6px !important; gap: 4px; }
 .lw-count { font-size: 11px; font-weight: 600; color: var(--lw-accent); }
+/* the places of the active tab in the bar: one search box, always there, and the tools of its diagram; what doesn't fit
+   goes to a second line, by groups */
+.lw-general-bar { flex-wrap: wrap; }
+.lw-general-bar .lw-workbench { padding: 0; margin: 0; background: none; min-height: 0; border: 0; }
+.lw-bar-search { position: relative; display: inline-flex; align-items: center; flex: 0 1 240px; min-width: 160px; height: 30px; }
+/* the search and the export: on the right, in the second line too */
+.lw-bar-end { margin-left: auto; display: inline-flex; align-items: center; justify-content: flex-end; gap: 6px; flex: 0 1 316px; min-width: 236px; }
+.lw-general-bar .lw-export-menu { left: auto; right: 0; min-width: 160px; max-height: calc(100vh - 80px); overflow: auto; }
+.lw-bar-search > svg { position: absolute; left: 8px; color: var(--lw-muted); pointer-events: none; z-index: 1; }
+.lw-general-bar .lw-bar-search-of { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: row; align-items: center; gap: 4px; }
+.lw-general-bar .lw-bar-search-of:empty { display: none; }
+.lw-bar-search-of:not(:empty) + .lw-bar-search-none { display: none; }
+.lw-bar-search .lw-entity-search { flex: 1 1 auto; min-width: 0; }
+.lw-general-bar .lw-bar-search input { flex: 1 1 auto; width: 100%; min-width: 0; height: 30px; box-sizing: border-box; padding: 0 8px 0 28px !important; font: inherit; color: var(--lw-fg); background: var(--lw-bg); border: 1px solid var(--lw-border); border-radius: 6px; }
+.lw-general-bar .lw-bar-search input:disabled { opacity: .5; }
+.lw-bar-search .lw-entity-search-list { z-index: 40; }
+.lw-found-count { flex: none; }
+.lw-general-bar .lw-bar-tools { display: contents; }
+.lw-general-bar > :has(+ .lw-bar-tools:empty) { border-right: 0; }
+.lw-bar-tools > .lw-tool-group:first-child { border-left: 0; padding-left: 0; }
+.lw-general-bar .lw-tool-group { align-items: center; margin-right: 8px; }
+.lw-general-bar .lw-popover, .lw-general-bar .lw-menu-list { z-index: 40; }
+/* what the search finds in a text, the one it is at */
+.lw-found { background: color-mix(in srgb, #f5b800 35%, transparent); border-radius: 2px; }
+.lw-found-at { background: color-mix(in srgb, #f5b800 80%, transparent); }
+/* how much a diagram has: on it, at its foot */
+.lw-diagram-summary { position: absolute; left: 10px; bottom: 8px; z-index: 1; padding: 2px 8px; font-size: 12px; color: var(--lw-muted); background: color-mix(in srgb, var(--lw-panel) 85%, transparent); border-radius: 4px; pointer-events: none; }
+.lw-tabbar:empty { display: none; }
 /* a tab: flat, its title cut with an ellipsis; the active one joins the content below and has a line of the accent on top */
 .lw-tab { position: relative; display: flex; align-items: center; flex: none; max-width: 260px; background: transparent; border-right: 1px solid var(--lw-border); }
 .lw-tab:hover { background: var(--lw-bg); }
@@ -138,13 +166,15 @@
 .lw-type-icon { display: inline-block; vertical-align: middle; overflow: visible; }
 .lw-tab-model button { font-weight: 600; }
 /* workspace: explorer on the left, tabs on the right */
-.lw-space { display: flex; align-items: stretch; min-height: calc(100vh - 60px); color: var(--lw-fg); background: var(--lw-bg); }
+.lw-space { display: grid; grid-template-columns: auto auto minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); align-items: stretch; min-height: calc(100vh - 60px); color: var(--lw-fg); background: var(--lw-bg); }
 .lw-space-side { flex: none; overflow: auto; max-height: calc(100vh - 60px); position: sticky; top: 0; border-right: 1px solid var(--lw-border); background: var(--lw-bg); box-sizing: border-box; }
 .lw-space-resizer { flex: none; width: 5px; cursor: col-resize; margin-left: -3px; z-index: 1; }
 .lw-space-resizer:hover { background: var(--lw-accent); opacity: .4; }
 .lw-space-resizer:focus-visible { background: var(--lw-accent); opacity: .6; outline: none; }
-.lw-space-main { flex: 1; min-width: 0; }
-.lw-side-toggle { flex: none; align-self: center; margin: 0 4px 0 6px; color: var(--lw-muted); }
+.lw-space-main { grid-column: 3; min-width: 0; }
+/* over the explorer and the tabs */
+.lw-space > .lw-general-bar { grid-column: 1 / -1; }
+.lw-bar-lead { display: inline-flex; align-items: center; gap: 4px; padding-right: 8px; margin-right: 6px; border-right: 1px solid var(--lw-border); }
 .lw-dirty { color: var(--lw-accent); font-weight: 700; }
 .lw-save { display: inline-flex; gap: 6px; align-items: center; margin-left: 8px; }
 /* Save, Save as, Undo and Redo: at the start of the bar of a query or a diagram */
@@ -198,6 +228,21 @@ button.lw-badge-link:hover { color: var(--lw-fg); border-color: var(--lw-accent)
 .lw-form-actions { display: flex; justify-content: flex-end; gap: var(--lw-space-2); margin-top: var(--lw-space-3); }
 .lw-form-actions.lw-column { flex-direction: column; align-items: stretch; }
 .lw-workbench button.lw-danger { background: var(--lw-error); border-color: var(--lw-error); color: #fff; }
+/* the + of the bar: a column for each place, as many as fit in a line */
+.lw-general-bar .lw-create-menu { left: 0; right: auto; width: max-content; max-width: calc(100vw - 48px); max-height: calc(100vh - 80px); overflow: auto; }
+.lw-create-head:last-child { border-bottom: 0; padding-bottom: 2px; }
+.lw-create-head { display: flex; align-items: center; gap: 6px; padding: 2px 4px 6px; border-bottom: 1px solid var(--lw-border); }
+.lw-create-schema { display: inline-flex; align-items: center; gap: 6px; color: var(--lw-muted); }
+.lw-create-groups { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 4px 12px; padding-top: 6px; }
+.lw-create-group { display: flex; flex-direction: column; min-width: 150px; }
+.lw-create-group > strong { padding: 2px 8px 4px; color: var(--lw-muted); font-size: 12px; }
+.lw-general-bar .lw-create-menu button, .lw-general-bar .lw-export-menu button { display: flex; align-items: center; gap: 6px; font: inherit; color: inherit; border: 0 !important; background: transparent; text-align: left; border-radius: 4px; padding: 5px 8px; white-space: nowrap; cursor: pointer; }
+.lw-help-menu a { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 5px 8px; border-radius: 4px; color: inherit; text-decoration: none; white-space: nowrap; }
+.lw-help-menu a > svg { flex: none; color: var(--lw-muted); }
+.lw-help-menu a:hover, .lw-help-menu a:focus-visible { background: var(--lw-hover); }
+.lw-help-menu .lw-help-wiki { margin-top: 4px; padding-top: 4px; border-top: 1px solid var(--lw-border); }
+.lw-general-bar .lw-export-menu button:disabled { opacity: .5; cursor: not-allowed; }
+.lw-general-bar .lw-create-menu button:hover, .lw-general-bar .lw-create-menu button:focus-visible, .lw-general-bar .lw-export-menu button:not(:disabled):hover, .lw-general-bar .lw-export-menu button:focus-visible { background: var(--lw-hover); }
 .lw-tree-actions .lw-menu { position: relative; display: inline-flex; }
 .lw-tree-actions .lw-menu-list { min-width: 170px; }
 .lw-tree-actions .lw-menu-list button { display: flex; align-items: center; gap: 6px; }
@@ -1016,3 +1061,14 @@ textarea.lw-enum-description { min-height: 56px; width: 100%; box-sizing: border
 .lw-wizard-unfolded > td { padding: 8px 8px 12px 2.4rem !important; background: var(--lw-panel); }
 .lw-workbench .lw-table tr.lw-wizard-unfolded:hover > td { background: var(--lw-panel); }
 .lw-disconnected { display: inline-flex; align-items: center; gap: 3px; margin-left: 4px; font-size: var(--lw-text-xs); color: var(--lw-muted); }
+/* the tab Information of an item: its name, its description and what is relevant of it */
+.lw-information { padding: 4px 0; }
+.lw-facts { margin: 8px 0; }
+.lw-facts > div { display: grid; grid-template-columns: 120px minmax(0, 1fr); gap: 8px; align-items: baseline; padding: 4px 0; }
+.lw-facts dt { color: var(--lw-muted); overflow-wrap: anywhere; }
+.lw-facts dd { margin: 0; overflow-wrap: anywhere; }
+.lw-item-content[hidden], .lw-view[hidden] { display: none; }
+.lw-item-tabs { padding: 0 8px; }
+.lw-item-information { padding: 0 8px; }
+/* short, as they are: no box of another color that ends before the page */
+[role="tabpanel"] .lw-workbench:has(.lw-information) { background: transparent; }

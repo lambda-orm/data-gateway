@@ -1,3 +1,4 @@
+import { BarFilter } from './BarPlace'
 import React, { useId, useMemo, useState } from 'react'
 import { AdminMessages } from '../domain/adminI18n'
 import { format } from '../domain/i18n'
@@ -59,8 +60,7 @@ export const MappingTables: React.FC<MappingTablesProps> = ({ m, t, element, onC
 		<>
 			<TypesList id={typesList} tables={tables} />
 			<div className="lw-mapping-bar">
-				<input type="search" className="lw-mapping-filter" value={filter} placeholder={t.filter} aria-label={t.filter} spellCheck={false}
-					onChange={e => setFilter(e.target.value)} onKeyDown={e => { if (e.key === 'Escape') setFilter('') }} />
+				<BarFilter value={filter} onChange={setFilter} label={t.filter} />
 				<span className="lw-muted">{format(t.summary, { tables: shown.length, columns: shown.reduce((n, x) => n + x.properties.length, 0) })}</span>
 			</div>
 			{shown.length === 0 && <p className="lw-muted">{t.none}</p>}

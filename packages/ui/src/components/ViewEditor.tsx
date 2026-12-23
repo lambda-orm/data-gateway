@@ -1,5 +1,8 @@
+import { explorerMessagesOf } from '../domain/explorerI18n'
+import { BarFilter, rowHas } from './BarPlace'
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { Icons } from './dialogs'
+import { InformationTab } from './Information'
 import { AdminApiPort, QueryApiPort } from '../application/ports'
 import { AdminMessages, format } from '../domain/adminI18n'
 import { inheritanceOf } from '../domain/inheritance'
@@ -56,6 +59,8 @@ export interface ViewEditorProps {
 	/** the view or the role as it is being edited: its entities change it */
 	element: Json
 	onChange: (element: Json) => void
+	/** its tab Information, the first one: its name, its description and what is relevant of it */
+	information?: React.ReactNode
 	/** Edit: its entities, their properties and their expressions can be changed */
 	editable: boolean
 	/** the entities of the domain as the lambdaORM.yaml says them (their properties and relations, inherited ones too) */
@@ -113,10 +118,10 @@ export const childsOf = (domainEntities: Json[], entity: string): string[] => {
  * is resized: a view, its childs and filter, and of a property, its mask (readExp), exclude and default, or a new one;
  * a role, its read, write, readExp and writeExp, and of a property its read and write. Read only until Edit.
  */
-export const ViewEditor: React.FC<ViewEditorProps> = ({ kind, element, onChange, editable, domainEntities, offered = [], api, admin, schema, m, theme, locale, layout }) => {
+export const ViewEditor: React.FC<ViewEditorProps> = ({ kind, information, element, onChange, editable, domainEntities, offered = [], api, admin, schema, m, theme, locale, layout }) => {
 	const view = kind === 'view'
 	// the first tab, Config, at first
-	const [tab, setTab] = useState<'entities' | 'diagram' | 'config'>('config')
+	const [tab, setTab] = useState<'information' | 'entities' | 'diagram' | 'config'>(information ? 'information' : 'config')
 	// Config: the view or the role in YAML, as it is being edited; a text that isn't one of the same name changes nothing
 	const [configText, setConfigText] = useState(() => toYaml(element))
 	const [configError, setConfigError] = useState<string>()
@@ -137,6 +142,7 @@ export const ViewEditor: React.FC<ViewEditorProps> = ({ kind, element, onChange,
 	const [grid, setGrid] = useState(readGrid)
 	useEffect(() => writeGrid(grid), [grid])
 	const entities: ViewEntity[] = Array.isArray(element?.entities) ? element.entities : []
+	const [filter, setFilter] = useState('')
 	const known = useMemo(() => new Set(domainEntities.map((e: Json) => e?.name).filter(Boolean)), [domainEntities])
 	const fieldsOf = (entity: string): string[] => inheritanceOf(domainEntities, entity).properties.map(i => i.row?.name).filter(Boolean)
 	const childs = (entity: string) => childsOf(domainEntities, entity)
@@ -417,21 +423,24 @@ export const ViewEditor: React.FC<ViewEditorProps> = ({ kind, element, onChange,
 	return (
 		<div className="lw-role-editor">
 			<div className="lw-toolbar lw-entity-tabs" role="tablist" aria-label={element?.name ?? ''}>
+				{information && <InformationTab selected={tab === 'information'} onSelect={() => setTab('information')} locale={locale} />}
 				<button type="button" role="tab" aria-selected={tab === 'config'} className={tab === 'config' ? 'lw-active' : ''} onClick={openConfig}><Icons.config size={14} />{m.viewConfig}</button>
 				<button type="button" role="tab" aria-selected={tab === 'entities'} className={tab === 'entities' ? 'lw-active' : ''} onClick={() => setTab('entities')}><Icons.list size={14} />{m.viewList} ({entities.length})</button>
 				<button type="button" role="tab" aria-selected={tab === 'diagram'} className={tab === 'diagram' ? 'lw-active' : ''} onClick={() => setTab('diagram')}><Icons.diagram size={14} />{m.roleDiagram}</button>
 			</div>
+			{tab === 'information' && information}
 			{tab === 'config' && (
 				<div className="lw-view-config">
 					{configError && <div className="lw-notice" role="alert">{configError}</div>}
-					<CodeEditor key={editable ? 'editing' : 'reading'} value={configText} onChange={changeConfig} language="yaml" locale={locale} readOnly={!editable}
+					<CodeEditor key={editable ? 'editing' : 'reading'} searchable exportable={false} value={configText} onChange={changeConfig} language="yaml" locale={locale} readOnly={!editable}
 						height="fill" theme={theme} ariaLabel={`${m.viewConfig} ${element?.name ?? ''}`} />
 				</div>
 			)}
-			{tab !== 'config' && <div className="lw-role-body" style={{ ['--lw-grid-width' as string]: `${grid.collapsed ? 36 : grid.width}px` } as React.CSSProperties}>
+			{(tab === 'entities' || tab === 'diagram') && <div className="lw-role-body" style={{ ['--lw-grid-width' as string]: `${grid.collapsed ? 36 : grid.width}px` } as React.CSSProperties}>
 				<div className="lw-role-main">
 					{tab === 'entities' && (
 						<>
+							<BarFilter barOnly value={filter} onChange={setFilter} label={explorerMessagesOf(locale).searchRows} />
 							<table className="lw-table" aria-label="entities">
 								<thead>
 									<tr>
@@ -441,7 +450,7 @@ export const ViewEditor: React.FC<ViewEditorProps> = ({ kind, element, onChange,
 									</tr>
 								</thead>
 								<tbody>
-									{entities.map(e => (
+									{entities.filter(e => rowHas(filter, e.name)).map(e => (
 										<tr key={e.name} className={selection?.entity === e.name ? 'lw-active' : undefined} onClick={() => setSelection({ entity: e.name })}>
 											<td><button type="button" className="lw-link">{e.name}</button></td>
 											{view

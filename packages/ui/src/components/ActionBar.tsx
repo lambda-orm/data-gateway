@@ -45,18 +45,14 @@ export const ActionBar: React.FC<ActionBarProps> = ({ actions, fixed = false, sa
 						<Icons.saveAll size={18} />{saveAll.count > 0 && <span className="lw-count" aria-hidden="true">{saveAll.count}</span>}
 					</button>
 				),
-				tool('cancel', m.cancel, Icons.close))}
+				tool('cancel', m.cancel, Icons.close),
+				tool('rename', m.renameElement, Icons.rename), tool('remove', m.deleteElement, Icons.trash))}
 			{group(tool('undo', x.undo, Icons.undo, 'Ctrl+Z'), tool('redo', x.redo, Icons.redo, 'Ctrl+Y'))}
-			{group(tool('rename', m.renameElement, Icons.rename), tool('remove', m.deleteElement, Icons.trash))}
 			{group(
 				copy && <button key="copy" type="button" className="lw-tool" aria-label={w.copyQuery} title={copied ? w.copiedQuery : w.copyQuery} disabled={copy.disabled} onClick={copy.run}><Icons.copy size={18} /></button>,
 				tool('format', w.formatQueryText, Icons.format, undefined, false),
+				actions.wizard && <button key="wizard" type="button" className="lw-tool" aria-label={wz.wizard} title={wz.title} disabled={actions.wizard.disabled} onClick={actions.wizard.run}><Icons.wizard size={18} /></button>,
 				copied && <span key="copied" className="lw-type" role="status">{w.copiedQuery}</span>
-			)}
-			{actions.wizard && (
-				<span className="lw-save">
-					<button type="button" onClick={actions.wizard.run} disabled={actions.wizard.disabled} title={wz.title}><Icons.wizard /> {wz.wizard}</button>
-				</span>
 			)}
 		</>
 	)

@@ -48,7 +48,8 @@ describe('the file of a view', () => {
 		const writeViewFile = vi.fn(async () => ({ path: 'views/crm.yaml', version: 'v2' }))
 		const admin: any = { viewFile: async () => ({ path: 'views/crm.yaml', view: 'crm', text: 'name: crm\n', version: 'v1' }), writeViewFile }
 		render(<ProjectFileView of="view" admin={admin} schema="s" file="views/crm.yaml" writable locale="en" />)
-		await screen.findByLabelText('views/crm.yaml')
+		// what it is, first; Edit goes to its YAML
+		await waitFor(() => expect((screen.getByLabelText('Name') as HTMLInputElement).value).toBe('crm'))
 		fireEvent.click(screen.getByRole('button', { name: 'Edit' }))
 		fireEvent.change(screen.getByLabelText('views/crm.yaml'), { target: { value: 'name: crm\nentities: []\n' } })
 		fireEvent.click(screen.getByRole('button', { name: 'Save' }))

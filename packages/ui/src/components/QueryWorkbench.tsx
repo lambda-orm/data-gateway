@@ -61,6 +61,8 @@ export interface QueryWorkbenchProps {
 	toolbar?: React.ReactNode
 	/** Buttons of the application after its own (the wizard) */
 	tools?: React.ReactNode
+	/** its schema and whether it is a query or a script were chosen when it was created: neither is asked here */
+	decided?: boolean
 	/** the application has copy and format in its own bar */
 	hideTextTools?: boolean
 	/** set to the undo and the redo of the editor shown (the query or the script) */
@@ -164,15 +166,15 @@ export const QueryWorkbench: React.FC<QueryWorkbenchProps> = props => {
 	const queryDecorations = useMemo(() => queryTokens(s.query, (domain?.entities ?? []).map(e => e.name)), [s.query, domain])
 	return (
 		<div ref={root} className={`lw-workbench lw-query-layout lw-${theme}`} style={{ height: fillHeight ?? '75vh' }}>
-			<div className="lw-header">
+			{!(props.decided && !props.toolbar && !props.tools && props.hideTextTools && props.showWho === false) && <div className="lw-header">
 				{props.toolbar}
-				{fixedSchema === undefined && <SchemaSelector schemas={s.schemas} value={s.schema} onChange={schema => controller.selectSchema(schema)} locale={locale} />}
-				<div className="lw-modes" role="radiogroup" aria-label="mode" title={m.mode}>
+				{!props.decided && fixedSchema === undefined && <SchemaSelector schemas={s.schemas} value={s.schema} onChange={schema => controller.selectSchema(schema)} locale={locale} />}
+				{!props.decided && <div className="lw-modes" role="radiogroup" aria-label="mode" title={m.mode}>
 					<button role="radio" aria-checked={s.mode === 'query'} className={s.mode === 'query' ? 'lw-active' : ''} onClick={() => controller.update({ mode: 'query' })}>{m.query}</button>
 					{operations.includes('executeScript') && (
 						<button role="radio" aria-checked={s.mode === 'script'} className={s.mode === 'script' ? 'lw-active' : ''} onClick={() => controller.update({ mode: 'script' })}>{m.script}</button>
 					)}
-				</div>
+				</div>}
 				{!props.hideTextTools && <span className="lw-tool-group">
 					<button className="lw-tool" aria-label={m.copyQuery} title={copied ? m.copiedQuery : m.copyQuery} disabled={!(s.mode === 'query' ? s.query : s.script).trim()}
 						onClick={() => navigator.clipboard?.writeText(s.mode === 'query' ? s.query : s.script).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500) }, () => undefined)}>
@@ -188,14 +190,14 @@ export const QueryWorkbench: React.FC<QueryWorkbenchProps> = props => {
 				</span>}
 				{props.tools}
 				{s.whoami && props.showWho !== false && <span className="lw-who">{s.whoami.name} · {s.whoami.permissions.join(', ')}{s.whoami.view ? ` · view ${s.whoami.view}` : ''}</span>}
-			</div>
+			</div>}
 			{s.notice && <div className="lw-notice" role="alert">{localize(s.notice, m)}</div>}
 			{/* the query takes the room the panel under it leaves */}
 			<div className="lw-query-editor">
 				{s.mode === 'query'
-					? <CodeEditor ariaLabel="query" language="typescript" theme={theme} value={s.query} markers={s.markers} lambda completion={suggest} triggerCharacters={['.']}
+					? <CodeEditor searchable locale={locale} ariaLabel="query" language="typescript" theme={theme} value={s.query} markers={s.markers} lambda completion={suggest} triggerCharacters={['.']}
 						decorations={queryDecorations} onChange={query => { controller.update({ query }); controller.scheduleValidation() }} onRun={() => runner.current?.()} height="100%" history={props.editorHistory} />
-					: <CodeEditor ariaLabel="script" language="javascript" theme={theme} value={s.script} lambda completion={suggest} triggerCharacters={['.']} onChange={script => controller.update({ script })} onRun={() => runner.current?.()} height="100%" history={props.editorHistory} />}
+					: <CodeEditor searchable locale={locale} ariaLabel="script" language="javascript" theme={theme} value={s.script} lambda completion={suggest} triggerCharacters={['.']} onChange={script => controller.update({ script })} onRun={() => runner.current?.()} height="100%" history={props.editorHistory} />}
 			</div>
 			<QueryDock controller={controller} api={api} operations={operations} runner={runner} theme={theme} locale={locale} culture={props.culture} maxViewRows={maxViewRows}
 				files={props.files} history={props.history !== false} onScopeChoose={props.onScopeChoose} scopeRevision={props.scopeRevision}

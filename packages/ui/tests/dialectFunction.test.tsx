@@ -31,6 +31,7 @@ const domain = async (): Promise<any> => ({ entities: [{ name: 'Customers', prim
 describe('a dialect function', () => {
 	test('its definition (signature, deterministic, base, a card for each dialect) and its tests in another tab; a dialect added, one removed', async () => {
 		render(<AppElementView admin={admin} schema="crm" project="Crm" folders={[]} name="fullName" kind="dialectFunction" writable domain={domain} />)
+		fireEvent.click(await screen.findByRole('tab', { name: 'Definition' }))
 		expect(((await screen.findByLabelText('Signature')) as HTMLTextAreaElement).value).toBe('Crm.fullName(c:Customers):string')
 		expect(screen.getByRole('checkbox', { name: 'Deterministic' })).toBeTruthy()
 		expect(screen.getByRole('tab', { name: 'Definition' }).getAttribute('aria-selected')).toBe('true')
@@ -50,6 +51,7 @@ describe('a dialect function', () => {
 	test('a signature that is not one says so', async () => {
 		const wrong: any = { ...admin, readSchema: async () => ({ text: SCHEMA.replace('Crm.fullName(c:Customers):string', 'fullName(c)'), version: 'v1' }) }
 		render(<AppElementView admin={wrong} schema="crm" project="Crm" folders={[]} name="fullName" kind="dialectFunction" domain={domain} />)
+		fireEvent.click(await screen.findByRole('tab', { name: 'Definition' }))
 		expect(await screen.findByText('Not a signature: [namespace.]name(param:type, …):type')).toBeTruthy()
 	})
 
@@ -109,6 +111,7 @@ describe('a dialect function', () => {
 		const text = SCHEMA.replace('Crm.fullName(c:Customers):string', 'fullName(person:PersonName):string').replace("concat(c.firstName, ' ', c.lastName)", 'concat(person.title, person.nick)')
 		const checking: any = { ...admin, readSchema: async () => ({ text, version: 'v1' }), checkExpression: async () => ({ valid: true, variables: ['person.title', 'person.nick'], unknown: [] }) }
 		render(<AppElementView admin={checking} schema="crm" project="Crm" folders={[]} name="fullName" kind="dialectFunction" writable domain={abstract} />)
+		fireEvent.click(await screen.findByRole('tab', { name: 'Definition' }))
 		expect(await screen.findByText('nick: not a property of PersonName (title, firstname, lastname)', {}, { timeout: 3000 })).toBeTruthy()
 	})
 })

@@ -12,18 +12,21 @@ import { fromYaml, toYaml } from '../domain/results'
 import { CodeEditor } from './CodeEditor'
 import { DomainDiagram } from './DomainDiagram'
 import { FormPlaceContext } from './FormPlace'
+import { InformationTab } from './Information'
 import { MappingColumns } from './MappingColumns'
 import { MappingTables, TableName, TypesList } from './MappingTables'
 import type { LayoutPort } from '../infrastructure/elkLayout'
 
 type Json = any
 
-export type MappingTab = 'config' | 'entities' | 'diagram'
+export type MappingTab = 'information' | 'config' | 'entities' | 'diagram'
 
 export interface MappingEditorProps {
 	/** the mapping (infrastructure.mappings[]) as it is being edited */
 	element: Json
 	onChange: (element: Json) => void
+	/** its tab Information, the first one: its name, its description and what is relevant of it */
+	information?: React.ReactNode
 	/** Edit: its tables, their columns and their order can be changed */
 	editable: boolean
 	/** the mappings of the schema (the ones it extends give it their entities) */
@@ -48,10 +51,10 @@ export interface MappingEditorProps {
  * the same grid. A column mapped for the first time stays where it was. Read only until Edit. In the view of a mapping,
  * its tabs go in the header (FormPlace).
  */
-export const MappingEditor: React.FC<MappingEditorProps> = ({ element, onChange, editable, mappings, domainEntities, initialTab, api, schema, m, theme, locale, layout, onOpenEntity }) => {
+export const MappingEditor: React.FC<MappingEditorProps> = ({ element, information, onChange, editable, mappings, domainEntities, initialTab, api, schema, m, theme, locale, layout, onOpenEntity }) => {
 	const place = useContext(FormPlaceContext)
 	const t = mappingMessagesOf(locale)
-	const [tab, setTab] = useState<MappingTab>(initialTab ?? 'config')
+	const [tab, setTab] = useState<MappingTab>(initialTab ?? (information ? 'information' : 'config'))
 	const [configText, setConfigText] = useState(() => toYaml(element))
 	const [configError, setConfigError] = useState<string>()
 	useEffect(() => { if (tab === 'config' && !editable) { setConfigText(toYaml(element)); setConfigError(undefined) } }, [tab, element, editable])
@@ -101,6 +104,7 @@ export const MappingEditor: React.FC<MappingEditorProps> = ({ element, onChange,
 	)
 	const tabs = (
 		<>
+			{information && <InformationTab selected={tab === 'information'} onSelect={() => setTab('information')} locale={locale} />}
 			<button type="button" role="tab" aria-selected={tab === 'config'} className={tab === 'config' ? 'lw-active' : ''} onClick={openConfig}><Icons.config size={14} />{m.viewConfig}</button>
 			<button type="button" role="tab" aria-selected={tab === 'entities'} className={tab === 'entities' ? 'lw-active' : ''} onClick={() => setTab('entities')}><Icons.list size={14} />{m.viewList} ({tables.length})</button>
 			<button type="button" role="tab" aria-selected={tab === 'diagram'} className={tab === 'diagram' ? 'lw-active' : ''} onClick={() => setTab('diagram')}><Icons.diagram size={14} />{m.roleDiagram}</button>
@@ -111,10 +115,11 @@ export const MappingEditor: React.FC<MappingEditorProps> = ({ element, onChange,
 		<div className="lw-role-editor lw-mapping-editor">
 			{place ? place.tabs && createPortal(tabs, place.tabs) : <div className="lw-toolbar lw-entity-tabs" role="tablist" aria-label={element?.name ?? ''}>{tabs}</div>}
 			<TypesList id={typesList} tables={tables} />
+			{tab === 'information' && information}
 			{tab === 'config' && (
 				<div className="lw-view-config">
 					{configError && <div className="lw-notice" role="alert">{configError}</div>}
-					<CodeEditor key={editable ? 'editing' : 'reading'} value={configText} onChange={changeConfig} language="yaml" locale={locale} readOnly={!editable}
+					<CodeEditor key={editable ? 'editing' : 'reading'} searchable exportable={false} value={configText} onChange={changeConfig} language="yaml" locale={locale} readOnly={!editable}
 						height="fill" theme={theme} ariaLabel={`${m.viewConfig} ${element?.name ?? ''}`} />
 				</div>
 			)}

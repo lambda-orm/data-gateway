@@ -3,7 +3,7 @@
 // from, and an abstract one as an entity of its own.
 import React from 'react'
 import { afterEach, describe, expect, test, vi } from 'vitest'
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { EntityView } from '../src/components/EntityView'
 import { DomainInfo } from '../src/domain/diagram'
 import { FakeApi } from './fakes'
@@ -27,6 +27,7 @@ describe('the inheritance from /domain', () => {
 	test('an entity: extends Audited, and where each property comes from; without the lambdaORM.yaml', async () => {
 		view('Customers')
 		await screen.findByText('extends Audited')
+		fireEvent.click(await screen.findByRole('tab', { name: /^Properties/ }))
 		const table = document.querySelector('.lw-form-table') as HTMLElement
 		const origin = (name: string) => [...table.querySelectorAll('tbody tr')].find(tr => tr.children[1]?.textContent === name)?.lastElementChild?.textContent
 		await waitFor(() => expect(origin('createdAt')).toBe('Audited'))

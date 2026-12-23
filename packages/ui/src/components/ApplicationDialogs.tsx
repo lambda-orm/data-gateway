@@ -52,11 +52,16 @@ export const NewAppElementDialog: React.FC<{
 	kind: AppElementKind
 	/** where it goes, as the tree says it: Crm, or Crm / Customers */
 	where: string
+	/** the projects and folders it can go in, to choose one here; without them, where it is asked from */
+	places?: string[]
+	/** why there are none (reading them, or no project yet) */
+	placesNote?: string
+	onPlace?: (place: string) => void
 	locale?: string
 	theme?: 'light' | 'dark'
 	onCreate: (element: { name: string, description?: string }) => Promise<void>
 	onClose: () => void
-}> = ({ kind, where, locale, theme, onCreate, onClose }) => {
+}> = ({ kind, where, places, placesNote, onPlace, locale, theme, onCreate, onClose }) => {
 	const m = applicationMessagesOf(locale)
 	const [name, setName] = useState('')
 	const [description, setDescription] = useState('')
@@ -71,12 +76,19 @@ export const NewAppElementDialog: React.FC<{
 	return (
 		<Modal title={format(m.newIn, { kind, where })} onClose={onClose} theme={theme}>
 			<div className="lw-form">
+				{places && (
+					<label>project
+						<select aria-label="project" value={where} disabled={!places.length} onChange={e => onPlace?.(e.target.value)}>
+							{places.length ? places.map(p => <option key={p} value={p}>{p}</option>) : <option value={where}>{placesNote}</option>}
+						</select>
+					</label>
+				)}
 				<label>{m.name}<input aria-label={m.name} value={name} onChange={e => setName(e.target.value)} autoFocus /></label>
 				<label>{m.description}<input aria-label={m.description} value={description} onChange={e => setDescription(e.target.value)} /></label>
 				{error && <div className="lw-notice" role="alert">{error}</div>}
 				<div className="lw-form-actions">
 					<button type="button" onClick={onClose}>{m.cancel}</button>
-					<button type="button" className="lw-primary" disabled={busy || !valid} onClick={create}>{m.create}</button>
+					<button type="button" className="lw-primary" disabled={busy || !valid || places?.length === 0} onClick={create}>{m.create}</button>
 				</div>
 			</div>
 		</Modal>

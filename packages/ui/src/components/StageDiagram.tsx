@@ -1,10 +1,13 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react'
+import React, { useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { AdminApiPort, StageRouting } from '../application/ports'
 import { adminMessagesOf } from '../domain/adminI18n'
 import { format, messagesOf } from '../domain/i18n'
 import { DiagramOutline } from './DiagramOutline'
 import { ExpressionView } from './ExpressionView'
 import { Icons } from './dialogs'
+import { BarPlaceContext, InBar } from './BarPlace'
+import { DIAGRAM_FILES, saveDiagram } from '../infrastructure/diagramFile'
+import { useBarExports } from './Exports'
 import { EntitySearch } from './EntitySearch'
 import { isNamePattern, namePattern } from '../domain/namePattern'
 
@@ -127,6 +130,7 @@ export const StageDiagram: React.FC<StageDiagramProps> = ({ admin, schema, stage
 	const [detail, setDetail] = useState<'tables' | 'names'>(kept?.detail ?? 'tables')
 	// the entities it shows: a pattern (case*, *case*, a+b) or one chosen; its sources without any of them, out
 	const [entityFilter, setEntityFilter] = useState('')
+	const barred = useContext(BarPlaceContext) !== undefined
 	const [moved, setMoved] = useState<Record<string, Point>>(kept?.positions ?? {})
 	const [tool, setTool] = useState<'select' | 'move'>('select')
 	const [selected, setSelected] = useState<Set<string>>(new Set())
@@ -269,6 +273,18 @@ export const StageDiagram: React.FC<StageDiagramProps> = ({ admin, schema, stage
 	const show = (next: 'tables' | 'names') => { setDetail(next); fitted.current = false; tell({ detail: next }) }
 	const relayout = () => { setMoved({}); fitted.current = false; tell({ positions: {} }) }
 
+	const svg = useRef<SVGSVGElement>(null)
+	const drawn = !error && !!routing && !!layout
+	useBarExports(DIAGRAM_FILES.map(kind => ({
+		of: 'diagram',
+		label: kind.toUpperCase(),
+		disabled: !drawn,
+		run: () => {
+			const b = bounds()
+			if (svg.current && b) saveDiagram(svg.current, { x: b.x0, y: b.y0, width: b.x1 - b.x0, height: b.y1 - b.y0 }, colors.canvas, `stage-${stage}`, kind)
+		}
+	})))
+
 	if (error) return <div className="lw-stage-diagram"><p className="lw-error-text" role="alert">{error}</p></div>
 	if (!routing || !layout) return <div className="lw-stage-diagram"><p className="lw-muted">…</p></div>
 
@@ -351,41 +367,48 @@ export const StageDiagram: React.FC<StageDiagramProps> = ({ admin, schema, stage
 		setView(v => ({ k: v.k, x: box.clientWidth / 2 - p.x * v.k, y: box.clientHeight / 2 - p.y * v.k }))
 	}
 
-	return (
-		<div className={`lw-stage-diagram lw-diagram lw-workbench lw-${theme}`}>
-			<div className="lw-header">
-				{toolbar}
-				<span className="lw-tool-group" role="group" aria-label={d.toolSelect}>
-					<button className="lw-tool" aria-label={d.toolSelect} title={d.toolSelect} aria-pressed={tool === 'select'} onClick={() => setTool('select')}><Icons.pointer size={18} /></button>
-					<button className="lw-tool" aria-label={d.toolMove} title={d.toolMove} aria-pressed={tool === 'move'} onClick={() => setTool('move')}><Icons.hand size={18} /></button>
-				</span>
-				<span className="lw-tool-group" role="group" aria-label={d.zoomIn}>
-					<button className="lw-tool" aria-label={d.zoomOut} title={d.zoomOut} onClick={() => zoomBy(1 / 1.25)}><Icons.zoomOut size={18} /></button>
-					<span className="lw-zoom" aria-live="polite">{Math.round(view.k * 100)}%</span>
-					<button className="lw-tool" aria-label={d.zoomIn} title={d.zoomIn} onClick={() => zoomBy(1.25)}><Icons.zoomIn size={18} /></button>
-				</span>
-				<button onClick={fit}>{d.fit}</button>
-				<button className="lw-tool" aria-label={d.outline} title={d.outline} aria-pressed={outline} onClick={() => setOutline(o => !o)}><Icons.outline size={18} /></button>
+	// its search and its tools: in the bar over the tabs, or in its own
+	const search = (
+		<>
 				<EntitySearch label={d.findEntity} placeholder={`${d.findEntity} (*, +)`} empty={d.noEntityFound}
 					names={[...new Set((routing?.sources ?? []).flatMap(s => s.entities.map(e => e.entity)))]}
 					onChoose={setEntityFilter} onFilter={setEntityFilter} />
 				{entityFilter && !isNamePattern(entityFilter) && <button type="button" className="lw-chip" aria-label={`${d.findEntity}: ${entityFilter} ×`} onClick={() => setEntityFilter('')}>{entityFilter} ×</button>}
-				<label className="lw-check">{m.stageShow}{' '}
-					<select aria-label={m.stageShow} value={detail} onChange={e => show(e.target.value as 'tables' | 'names')}>
-						<option value="tables">{m.stageShowTables}</option>
-						<option value="names">{m.stageShowNames}</option>
-					</select>
-				</label>
+		</>
+	)
+	const tools = (
+		<>
+				<span className="lw-tool-group" role="group" aria-label={d.toolSelect}>
+					<button className="lw-tool" aria-label={d.toolSelect} title={d.toolSelect} aria-pressed={tool === 'select'} onClick={() => setTool('select')}><Icons.pointer size={18} /></button>
+					<button className="lw-tool" aria-label={d.toolMove} title={d.toolMove} aria-pressed={tool === 'move'} onClick={() => setTool('move')}><Icons.hand size={18} /></button>
+					<button className="lw-tool" aria-label={d.zoomOut} title={d.zoomOut} onClick={() => zoomBy(1 / 1.25)}><Icons.zoomOut size={18} /></button>
+					<span className="lw-zoom" aria-live="polite">{Math.round(view.k * 100)}%</span>
+					<button className="lw-tool" aria-label={d.zoomIn} title={d.zoomIn} onClick={() => zoomBy(1.25)}><Icons.zoomIn size={18} /></button>
+					<button className="lw-tool" aria-label={d.fit} title={d.fit} onClick={fit}><Icons.fit size={18} /></button>
+					<button className="lw-tool" aria-label={d.outline} title={d.outline} aria-pressed={outline} onClick={() => setOutline(o => !o)}><Icons.outline size={18} /></button>
+				</span>
+				<span className="lw-tool-group" role="group" aria-label={m.stageShow}>
+					{([['tables', m.stageShowTables, Icons.entity], ['names', m.stageShowNames, Icons.list]] as const).map(([key, label, Icon]) => (
+						<button key={key} className="lw-tool" aria-label={`${m.stageShow}: ${label}`} title={`${m.stageShow}: ${label}`} aria-pressed={detail === key} onClick={() => show(key)}><Icon size={18} /></button>
+					))}
+				</span>
 				<span className="lw-tool-group" role="group" aria-label={m.stageGatewayTop}>
 					<button className="lw-tool" aria-label={m.stageGatewayTop} title={m.stageGatewayTop} aria-pressed={orientation === 'top'} onClick={() => turn('top')}><Icons.gatewayTop size={18} /></button>
 					<button className="lw-tool" aria-label={m.stageGatewayLeft} title={m.stageGatewayLeft} aria-pressed={orientation === 'left'} onClick={() => turn('left')}><Icons.gatewayLeft size={18} /></button>
+					<button className="lw-tool" aria-label={d.relayout} title={d.relayout} onClick={relayout} disabled={Object.keys(moved).length === 0}><Icons.relayout size={18} /></button>
 				</span>
-				<button onClick={relayout} disabled={Object.keys(moved).length === 0}>{d.relayout}</button>
-			</div>
+				{toolbar}
+		</>
+	)
+	return (
+		<div className={`lw-stage-diagram lw-diagram lw-workbench lw-${theme}`}>
+			{!barred && <div className="lw-header">{search}{tools}</div>}
+			{barred && <InBar place="search">{search}</InBar>}
+			{barred && <InBar place="tools">{tools}</InBar>}
 			{routing.unrouted.length > 0 && <p className="lw-hint lw-warning-text" role="status">{format(m.stageUnrouted, { names: routing.unrouted.join(', ') })}</p>}
 			<div ref={canvas} className={`lw-stage-canvas ${tool === 'move' ? 'lw-tool-move' : ''}`} style={{ background: colors.canvas }} tabIndex={0} onKeyDown={keys}
 				onPointerDown={backgroundDown} onPointerMove={pointerMove} onPointerUp={pointerUp} onPointerCancel={pointerUp}>
-				<svg width="100%" height="100%" role="img" aria-label={format(m.stageDiagramOf, { name: stage })} style={{ display: 'block' }}>
+				<svg ref={svg} width="100%" height="100%" role="img" aria-label={format(m.stageDiagramOf, { name: stage })} style={{ display: 'block' }}>
 					<defs>
 						<marker id="lw-stage-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
 							<path d="M0,0 L10,5 L0,10 z" fill={colors.line} />
@@ -394,7 +417,7 @@ export const StageDiagram: React.FC<StageDiagramProps> = ({ admin, schema, stage
 							<path d="M0,0 L10,5 L0,10 z" fill={colors.accent} />
 						</marker>
 					</defs>
-					<g transform={`translate(${view.x},${view.y}) scale(${view.k})`}>
+					<g data-view="" transform={`translate(${view.x},${view.y}) scale(${view.k})`}>
 						{drawing}
 						{band && (
 							<rect x={Math.min(band.from.x, band.to.x)} y={Math.min(band.from.y, band.to.y)} width={Math.abs(band.to.x - band.from.x)} height={Math.abs(band.to.y - band.from.y)}

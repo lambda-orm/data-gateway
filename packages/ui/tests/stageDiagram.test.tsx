@@ -83,7 +83,7 @@ describe('StageDiagram', () => {
 		await screen.findByRole('img', { name: 'Stage default' })
 		const translateOf = (key: string) => container.querySelector(`[data-source="${key}"]`)!.getAttribute('transform')
 		// only the names: no table
-		fireEvent.change(screen.getByLabelText('show'), { target: { value: 'names' } })
+		fireEvent.click(screen.getByRole('button', { name: 'show: the name of each source only' }))
 		expect(container.querySelector('[data-source="main"]')!.textContent).not.toContain('TBL_CUSTOMERS')
 		expect(views.at(-1)).toMatchObject({ detail: 'names' })
 		// the gateway on the left: the sources in a column

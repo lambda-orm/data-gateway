@@ -121,6 +121,14 @@ class DomainApi extends FakeApi { async domain () { return DOMAIN } }
 const findRow = (name: string) => screen.queryAllByRole('treeitem').find(r => r.querySelector('.lw-tree-label')?.textContent === name)
 /** unfolds or folds a row: by its chevron when its name opens a form, else by a click on it */
 const unfold = (el: Element) => fireEvent.click(el.querySelector('.lw-chevron-button') ?? el)
+/** the dialog of what is created: its name, its description */
+const named = async (name: string, description?: string) => {
+	const dialog = await screen.findByRole('dialog')
+	fireEvent.change(within(dialog).getByRole('textbox', { name: 'name' }), { target: { value: name } })
+	if (description) fireEvent.change(within(dialog).getByRole('textbox', { name: 'description' }), { target: { value: description } })
+	fireEvent.click(within(dialog).getByRole('button', { name: 'Crear' }))
+	await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+}
 /** the bar over the tabs: what is done with the active one */
 const bar = () => within(screen.getByRole('toolbar', { name: 'Acciones de la solapa' }))
 /** a row of the tree: application, domain and infrastructure are right under the schema */
@@ -133,6 +141,10 @@ const openProjects = (label = 'workbench') => { if (!row(label).getAttribute('ar
 
 /** The + of a row, then one of its items */
 const add = (rowName: string, label: string) => { fireEvent.click(action(rowName, 'Agregar')); fireEvent.click(screen.getByRole('menuitem', { name: new RegExp(label) })) }
+
+/** the open tab (each one has tabs of its own inside) */
+const openTabs = () => within(screen.getByRole('tablist', { name: 'tabs' })).getAllByRole('tab')
+const activeTab = () => within(screen.getByRole('tablist', { name: 'tabs' })).getByRole('tab', { selected: true })
 
 describe('Workspace', () => {
 	test('drag and drop in the workbench: items and folders change of folder, in their project or to another', async () => {
@@ -179,27 +191,28 @@ describe('Workspace', () => {
 		openProjects()
 		add('workbench', 'Nueva consulta')
 		const panel = () => screen.getAllByRole('tabpanel').find(p => !p.hidden)!
-		await waitFor(() => expect((within(panel()).getByRole('combobox', { name: 'schema' }) as HTMLSelectElement).value).toBe('northwind/v1'))
-		const queryTab = screen.getByRole('tab', { selected: true }).textContent
+		await named('Compradores')
+		await waitFor(() => expect(activeTab().textContent).toContain('Compradores'))
+		const queryTab = activeTab().textContent
 		fireEvent.click(bar().getByRole('button', { name: /asistente/ }))
 		// its tab, selected; no dialog over the page
-		await waitFor(() => expect(screen.getByRole('tab', { selected: true }).textContent).toContain('Asistente de consultas'))
+		await waitFor(() => expect(activeTab().textContent).toContain('Asistente de consultas'))
 		expect(screen.queryByRole('dialog')).toBeNull()
 		expect(within(panel()).getByRole('region', { name: 'Asistente de consultas' })).toBeTruthy()
 		// the same button again: the same tab
-		const tabs = screen.getAllByRole('tab').length
+		const tabs = openTabs().length
 		// cancel: its tab goes, the query shows again
 		fireEvent.click(within(panel()).getByRole('button', { name: 'cancelar' }))
-		await waitFor(() => expect(screen.getAllByRole('tab')).toHaveLength(tabs - 1))
-		expect(screen.getByRole('tab', { selected: true }).textContent).toBe(queryTab)
+		await waitFor(() => expect(openTabs()).toHaveLength(tabs - 1))
+		expect(activeTab().textContent).toBe(queryTab)
 		// again, and create: the query it wrote, in the same tab (its name kept, no other tab)
 		fireEvent.click(bar().getByRole('button', { name: /asistente/ }))
-		await waitFor(() => expect(screen.getByRole('tab', { selected: true }).textContent).toContain('Asistente de consultas'))
+		await waitFor(() => expect(activeTab().textContent).toContain('Asistente de consultas'))
 		fireEvent.click(within(panel()).getByRole('button', { name: 'crear la consulta' }))
 		await waitFor(() => expect(screen.queryAllByRole('tab').some(t => t.textContent?.includes('Asistente de consultas'))).toBe(false))
-		expect(screen.getAllByRole('tab')).toHaveLength(tabs - 1)
+		expect(openTabs()).toHaveLength(tabs - 1)
 		// changed: not saved (•)
-		expect(screen.getByRole('tab', { selected: true }).textContent).toBe(`${queryTab} •`)
+		expect(activeTab().textContent).toBe(`${queryTab} •`)
 		expect((within(panel()).getByRole('textbox', { name: 'query' }) as HTMLTextAreaElement).value).toMatch(/^\w+/)
 	})
 
@@ -299,30 +312,32 @@ describe('Workspace', () => {
 		fireEvent.click(screen.getByRole('button', { name: 'Crear' }))
 		await waitFor(() => expect(row('Reportes')).toBeTruthy())
 
-		// a new query in the folder: typed, unsaved (•), saved with a name and a description
+		// a new query in the folder: its name first (its description, its folder); created, its tab, empty
 		add('Reportes', 'Nueva consulta')
 		const panel = () => screen.getAllByRole('tabpanel').find(p => !p.hidden)!
-		await waitFor(() => expect((within(panel()).getByRole('combobox', { name: 'schema' }) as HTMLSelectElement).value).toBe('northwind/v1'))
-		fireEvent.change(within(panel()).getByRole('textbox', { name: 'query' }), { target: { value: 'Products' } })
-		await waitFor(() => expect(screen.getByRole('tab', { selected: true }).textContent).toContain('•'))
-		fireEvent.click(bar().getByRole('button', { name: 'Guardar' }))
-		const dialog = await screen.findByRole('dialog')
+		const dialog = await screen.findByRole('dialog', { name: 'Nueva consulta · /northwind/v1' })
 		expect((within(dialog).getByRole('combobox', { name: 'folder' }) as HTMLSelectElement).value).not.toBe('')
-		fireEvent.change(within(dialog).getByRole('textbox', { name: 'name' }), { target: { value: 'Productos' } })
-		fireEvent.change(within(dialog).getByRole('textbox', { name: 'description' }), { target: { value: 'todos' } })
-		fireEvent.click(within(dialog).getByRole('button', { name: 'Guardar' }))
-		await waitFor(() => expect(screen.getByRole('tab', { selected: true }).textContent).toBe(' Productos'))
+		await named('Productos', 'todos')
+		await waitFor(() => expect(activeTab().textContent).toBe(' Productos'))
+		// its schema and that it is a query were decided: neither is asked
+		expect(within(panel()).queryByRole('combobox', { name: 'schema' })).toBeNull()
+		expect(within(panel()).queryByRole('radiogroup')).toBeNull()
+		expect((await store.all()).find(i => i.name === 'Productos')).toMatchObject({ kind: 'query', mode: 'query', query: '', description: 'todos', schema: 'northwind/v1' })
+		fireEvent.change(within(panel()).getByRole('textbox', { name: 'query' }), { target: { value: 'Products' } })
+		await waitFor(() => expect(activeTab().textContent).toContain('•'))
+		fireEvent.click(bar().getByRole('button', { name: 'Guardar' }))
+		await waitFor(async () => expect((await store.all()).find(i => i.name === 'Productos')).toMatchObject({ query: 'Products' }))
 		expect(row('Productos').getAttribute('aria-level')).toBe('5')
 		expect((await store.all()).find(i => i.name === 'Productos')).toMatchObject({ kind: 'query', query: 'Products', description: 'todos', schema: 'northwind/v1' })
 
 		fireEvent.change(within(panel()).getByRole('textbox', { name: 'query' }), { target: { value: 'Products.page(1, 2)' } })
-		await waitFor(() => expect(screen.getByRole('tab', { selected: true }).textContent).toContain('•'))
+		await waitFor(() => expect(activeTab().textContent).toContain('•'))
 		fireEvent.keyDown(within(panel()).getByRole('textbox', { name: 'query' }), { key: 's', ctrlKey: true })
 		await waitFor(async () => expect((await store.all()).find(i => i.name === 'Productos')).toMatchObject({ query: 'Products.page(1, 2)' }))
-		await waitFor(() => expect(screen.getByRole('tab', { selected: true }).textContent).not.toContain('•'))
+		await waitFor(() => expect(activeTab().textContent).not.toContain('•'))
 
 		// Save, Save as, Undo and Redo: icons with their tooltips, the first of its bar
-		expect(bar().getAllByRole('button').slice(0, 9).map(b => b.getAttribute('aria-label'))).toEqual(['Editar', 'Guardar', 'Guardar como…', 'Guardar todo', 'Cancelar', 'Deshacer', 'Rehacer', 'Renombrar', 'Eliminar'])
+		expect(bar().getAllByRole('button').slice(2, 11).map(b => b.getAttribute('aria-label'))).toEqual(['Editar', 'Guardar', 'Guardar como…', 'Guardar todo', 'Cancelar', 'Renombrar', 'Eliminar', 'Deshacer', 'Rehacer'])
 		expect(bar().getByRole('button', { name: 'Deshacer' }).getAttribute('title')).toBe('Deshacer (Ctrl+Z)')
 		fireEvent.change(within(panel()).getByRole('textbox', { name: 'query' }), { target: { value: 'Products.page(1, 3)' } })
 		fireEvent.click(bar().getByRole('button', { name: 'Deshacer' }))
@@ -330,17 +345,28 @@ describe('Workspace', () => {
 		fireEvent.click(bar().getByRole('button', { name: 'Rehacer' }))
 		await waitFor(() => expect((within(panel()).getByRole('textbox', { name: 'query' }) as HTMLTextAreaElement).value).toBe('Products.page(1, 3)'))
 		fireEvent.click(bar().getByRole('button', { name: 'Deshacer' }))
-		await waitFor(() => expect(screen.getByRole('tab', { selected: true }).textContent).not.toContain('•'))
+		await waitFor(() => expect(activeTab().textContent).not.toContain('•'))
 
 		// renamed from the bar
 		fireEvent.click(bar().getByRole('button', { name: 'Renombrar' }))
 		fireEvent.change(within(await screen.findByRole('dialog')).getByRole('textbox', { name: 'name' }), { target: { value: 'Productos 2' } })
 		fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Guardar' }))
-		await waitFor(() => expect(screen.getByRole('tab', { selected: true }).textContent).toBe(' Productos 2'))
+		await waitFor(() => expect(activeTab().textContent).toBe(' Productos 2'))
 		fireEvent.click(bar().getByRole('button', { name: 'Renombrar' }))
 		fireEvent.change(within(await screen.findByRole('dialog')).getByRole('textbox', { name: 'name' }), { target: { value: 'Productos' } })
 		fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Guardar' }))
-		await waitFor(() => expect(screen.getByRole('tab', { selected: true }).textContent).toBe(' Productos'))
+		await waitFor(() => expect(activeTab().textContent).toBe(' Productos'))
+
+		// a script: the same, with its editor, and what is only of a query isn't in the bar
+		add('Reportes', 'Nuevo script')
+		await named('Cierre')
+		await waitFor(() => expect(activeTab().textContent).toBe(' Cierre'))
+		expect(within(panel()).getByRole('textbox', { name: 'script' })).toBeTruthy()
+		expect(within(panel()).queryByRole('textbox', { name: 'query' })).toBeNull()
+		expect(bar().queryByRole('button', { name: /asistente/ })).toBeNull()
+		expect((await store.all()).find(i => i.name === 'Cierre')).toMatchObject({ kind: 'query', mode: 'script' })
+		fireEvent.click(screen.getByRole('button', { name: 'close Cierre' }))
+		await waitFor(() => expect(activeTab().textContent).toBe(' Productos'))
 
 		// the same name again in the folder is refused
 		fireEvent.click(bar().getByRole('button', { name: 'Guardar como…' }))
@@ -360,8 +386,9 @@ describe('Workspace', () => {
 		expect(screen.getAllByRole('treeitem').some(r => r.textContent === 'customer→ Customers · N — 1')).toBe(true)
 		// a double click opens it (its row has no actions: they are in its view)
 		fireEvent.doubleClick(row('Orders'))
-		await waitFor(() => expect(screen.getByRole('tab', { selected: true }).textContent).toContain('Orders'))
+		await waitFor(() => expect(activeTab().textContent).toContain('Orders'))
 		expect(within(panel()).getByRole('heading', { name: 'Orders' })).toBeTruthy()
+		fireEvent.click(within(panel()).getByRole('tab', { name: 'Propiedades (2)' }))
 		expect(within(panel()).getAllByRole('row').map(r => r.textContent)).toContain('2customerIdstringCustomers.id')
 		fireEvent.click(within(panel()).getByRole('tab', { name: 'Relaciones (1)' }))
 		expect(within(panel()).getByRole('button', { name: 'Customers' })).toBeTruthy()
@@ -379,6 +406,7 @@ describe('Workspace', () => {
 
 		// the domain as YAML, read only
 		fireEvent.doubleClick(row('domain'))
+		fireEvent.click(await within(panel()).findByRole('tab', { name: /Config/ }))
 		const yaml = await waitFor(() => within(panel()).getByRole('textbox', { name: 'domain' }) as HTMLTextAreaElement)
 		expect(yaml.readOnly).toBe(true)
 		expect(yaml.value).toContain('entities:')
@@ -390,10 +418,50 @@ describe('Workspace', () => {
 
 		// deleting the folder takes the query; the open tab stays, unsaved
 		fireEvent.click(action('Reportes', 'Eliminar'))
-		expect(screen.getByRole('dialog').textContent).toContain('los 1 elementos')
+		expect(screen.getByRole('dialog').textContent).toContain('los 2 elementos')
 		fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Eliminar' }))
 		await waitFor(async () => expect(await store.all()).toEqual([]))
 	}, 30000)
+})
+
+describe('the tab Information of what is saved', () => {
+	test('first when it is opened: what it is; its name and its description edited there, apart from its text', async () => {
+		const store = new MemoryWorkspaceStore([{ ...query('q', 'Productos'), schema: 'northwind/v1', description: 'todos', query: 'Products' } as any], true)
+		render(<Workspace api={new DomainApi()} store={store} history={false} locale="es" />)
+		await waitFor(() => expect(row('workbench')).toBeTruthy())
+		openProjects()
+		fireEvent.click(await waitFor(() => { const r = row('Productos'); expect(r).toBeTruthy(); return r }))
+		await waitFor(() => expect(activeTab().textContent).toBe(' Productos'))
+		const panel = () => screen.getAllByRole('tabpanel').find(p => !p.hidden)!
+		const shown = () => within(panel()).getByRole('tab', { selected: true }).textContent
+		expect(shown()).toBe('Información')
+		const description = () => within(panel()).getByLabelText('Descripción') as HTMLTextAreaElement
+		expect(description().value).toBe('todos')
+		expect(description().readOnly).toBe(true)
+		expect(panel().querySelector('.lw-facts')?.textContent).toContain('TipoConsulta')
+		// what is done with its text is not for its Information
+		expect(bar().queryByRole('button', { name: /asistente/ })).toBeNull()
+		fireEvent.click(bar().getByRole('button', { name: 'Editar' }))
+		fireEvent.change(description(), { target: { value: 'los productos' } })
+		await waitFor(() => expect(activeTab().textContent).toContain('•'))
+		// its query, meanwhile: what is half written in its Information stays
+		fireEvent.click(within(panel()).getByRole('tab', { name: /Consulta/ }))
+		expect((within(panel()).getByRole('textbox', { name: 'query' }) as HTMLTextAreaElement).value).toBe('Products')
+		expect(bar().getByRole('button', { name: /asistente/ })).toBeTruthy()
+		expect((bar().getByRole('button', { name: 'Guardar' }) as HTMLButtonElement).disabled).toBe(true)
+		fireEvent.click(within(panel()).getByRole('tab', { name: 'Información' }))
+		expect(description().value).toBe('los productos')
+		fireEvent.click(bar().getByRole('button', { name: 'Guardar' }))
+		await waitFor(async () => expect((await store.all())[0]).toMatchObject({ name: 'Productos', description: 'los productos', query: 'Products' }))
+		await waitFor(() => expect(activeTab().textContent).toBe(' Productos'))
+		expect(description().readOnly).toBe(true)
+		// Save All keeps it too
+		fireEvent.click(bar().getByRole('button', { name: 'Editar' }))
+		fireEvent.change(description(), { target: { value: 'otros' } })
+		fireEvent.change(within(panel()).getByRole('textbox', { name: 'query', hidden: true }), { target: { value: 'Products.page(1, 2)' } })
+		fireEvent.click(await waitFor(() => { const b = bar().getByRole('button', { name: /^Guardar todo/ }) as HTMLButtonElement; expect(b.disabled).toBe(false); return b }))
+		await waitFor(async () => expect((await store.all())[0]).toMatchObject({ description: 'otros', query: 'Products.page(1, 2)' }))
+	})
 })
 
 describe('saved diagrams', () => {
@@ -412,31 +480,31 @@ describe('saved diagrams', () => {
 		await waitFor(() => expect(container.querySelectorAll('[role=tabpanel]:not([hidden]) [data-entity]')).toHaveLength(2), { timeout: 20000 })
 		const visible = () => within(screen.getAllByRole('tabpanel').find(p => !p.hidden)!)
 		// Save, Save as, Undo and Redo: icons, the first of its bar
-		expect(bar().getAllByRole('button').slice(0, 9).map(b => b.getAttribute('aria-label'))).toEqual(['Editar', 'Guardar', 'Guardar como…', 'Guardar todo', 'Cancelar', 'Deshacer', 'Rehacer', 'Renombrar', 'Eliminar'])
+		expect(bar().getAllByRole('button').slice(2, 11).map(b => b.getAttribute('aria-label'))).toEqual(['Editar', 'Guardar', 'Guardar como…', 'Guardar todo', 'Cancelar', 'Renombrar', 'Eliminar', 'Deshacer', 'Rehacer'])
 		expect(bar().getByRole('button', { name: 'Deshacer' }).hasAttribute('disabled')).toBe(true)
 		fireEvent.click(visible().getByRole('button', { name: 'quitar del diagrama Customers' }))
 		await waitFor(() => expect(container.querySelectorAll('[role=tabpanel]:not([hidden]) [data-entity]')).toHaveLength(1))
 		fireEvent.click(bar().getByRole('button', { name: 'Guardar como…' }))
 		fireEvent.change(within(await screen.findByRole('dialog')).getByRole('textbox', { name: 'name' }), { target: { value: 'Pedidos' } })
 		fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Guardar' }))
-		await waitFor(() => expect(screen.getByRole('tab', { selected: true }).textContent).toContain('Pedidos'))
+		await waitFor(() => expect(activeTab().textContent).toContain('Pedidos'))
 		expect((await store.all()).find(i => i.name === 'Pedidos')).toMatchObject({ kind: 'diagram', entities: ['Orders'] })
 		expect((await store.all()).find(i => i.name === 'Ventas')).toMatchObject({ entities: ['Customers', 'Orders'] })
-		expect(screen.getByRole('tab', { selected: true }).textContent).not.toContain('•')
+		expect(activeTab().textContent).not.toContain('•')
 		// removed from the bar, asked first: it goes with its tab (the other one stays)
-		const tabs = screen.getAllByRole('tab').length
+		const tabs = openTabs().length
 		fireEvent.click(bar().getByRole('button', { name: 'Eliminar' }))
 		fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Cancelar' }))
-		expect(screen.getAllByRole('tab')).toHaveLength(tabs)
+		expect(openTabs()).toHaveLength(tabs)
 		expect((await store.all()).some(i => i.name === 'Pedidos')).toBe(true)
 		// its history goes on: Undo, the box of before (a change of Pedidos)
 		fireEvent.click(bar().getByRole('button', { name: 'Deshacer' }))
 		await waitFor(() => expect(container.querySelectorAll('[role=tabpanel]:not([hidden]) [data-entity]')).toHaveLength(2))
-		await waitFor(() => expect(screen.getByRole('tab', { selected: true }).textContent).toContain('•'))
+		await waitFor(() => expect(activeTab().textContent).toContain('•'))
 		fireEvent.click(bar().getByRole('button', { name: 'Eliminar' }))
 		fireEvent.click(within(await screen.findByRole('dialog')).getAllByRole('button').at(-1)!)
 		await waitFor(async () => expect((await store.all()).some(i => i.name === 'Pedidos')).toBe(false))
-		await waitFor(() => expect(screen.getAllByRole('tab')).toHaveLength(tabs - 1))
+		await waitFor(() => expect(openTabs()).toHaveLength(tabs - 1))
 	}, 30000)
 
 	test('created from the explorer with the chosen entities; a box moved by hand is saved with its place', async () => {
@@ -455,7 +523,7 @@ describe('saved diagrams', () => {
 		expect((within(dialog).getByRole('checkbox', { name: 'Customers' }) as HTMLInputElement).checked).toBe(true)
 		expect((within(dialog).getByRole('checkbox', { name: 'Products' }) as HTMLInputElement).checked).toBe(false)
 		fireEvent.click(within(dialog).getByRole('button', { name: 'Crear' }))
-		await waitFor(() => expect(screen.getByRole('tab', { selected: true }).textContent).toContain('Ventas'))
+		await waitFor(() => expect(activeTab().textContent).toContain('Ventas'))
 		expect(row('Ventas')).toBeTruthy()
 		expect((await store.all()).find(i => i.name === 'Ventas')).toMatchObject({ kind: 'diagram', entities: ['Customers', 'Orders'] })
 		await waitFor(() => expect(container.querySelectorAll('[role=tabpanel]:not([hidden]) [data-entity]')).toHaveLength(2), { timeout: 20000 })
@@ -467,10 +535,10 @@ describe('saved diagrams', () => {
 		fireEvent.pointerMove(box, { clientX: 220, clientY: 100, buttons: 1, pointerId: 1 })
 		fireEvent.pointerUp(box, { clientX: 220, clientY: 100, pointerId: 1 })
 		await waitFor(() => expect(container.querySelector('[role=tabpanel]:not([hidden]) [data-entity=Orders]')!.getAttribute('transform')).not.toBe(before))
-		await waitFor(() => expect(screen.getByRole('tab', { selected: true }).textContent).toContain('•'))
+		await waitFor(() => expect(activeTab().textContent).toContain('•'))
 		fireEvent.click(bar().getByRole('button', { name: 'Guardar' }))
 		await waitFor(async () => expect((await store.all()).find(i => i.name === 'Ventas')).toMatchObject({ positions: { Orders: expect.any(Object), Customers: expect.any(Object) } }))
-		await waitFor(() => expect(screen.getByRole('tab', { selected: true }).textContent).not.toContain('•'))
+		await waitFor(() => expect(activeTab().textContent).not.toContain('•'))
 
 		// the line sideways, and the names of the relations: saved with the diagram
 		const handle = container.querySelector('[role=tabpanel]:not([hidden]) [data-edge] .lw-line-handle')!
@@ -480,11 +548,11 @@ describe('saved diagrams', () => {
 		await waitFor(() => expect(container.querySelector('[role=tabpanel]:not([hidden]) [data-edge] path')!.getAttribute('d')).toContain('777'))
 		const visible = () => within(screen.getAllByRole('tabpanel').find(p => !p.hidden)!)
 		// the options: an icon of the bar that opens its form
-		fireEvent.click(visible().getByRole('button', { name: 'Opciones' }))
-		fireEvent.click(visible().getByRole('checkbox', { name: 'nombres de relaciones' }))
+		fireEvent.click(bar().getByRole('button', { name: 'Opciones' }))
+		fireEvent.click(bar().getByRole('checkbox', { name: 'nombres de relaciones' }))
 		// Esc closes its form
-		fireEvent.keyDown(visible().getByRole('checkbox', { name: 'nombres de relaciones' }), { key: 'Escape' })
-		expect(visible().queryByRole('dialog', { name: 'Opciones' })).toBeNull()
+		fireEvent.keyDown(bar().getByRole('checkbox', { name: 'nombres de relaciones' }), { key: 'Escape' })
+		expect(bar().queryByRole('dialog', { name: 'Opciones' })).toBeNull()
 		expect(container.querySelector('[role=tabpanel]:not([hidden]) .lw-line-name')!.textContent).toBe('customer')
 		fireEvent.click(bar().getByRole('button', { name: 'Guardar' }))
 		await waitFor(async () => expect((await store.all()).find(i => i.name === 'Ventas')).toMatchObject({ relationNames: true, bends: { 'rel:Customers.id>Orders.customerId': 777 } }))
@@ -534,13 +602,13 @@ describe('saved diagrams', () => {
 		expect(visible().queryByRole('complementary', { name: 'Campos de Orders' })).toBeNull()
 		// what the boxes show: all, the keys, the primary key, the name (in the form of the options)
 		expect(orders()).toContain('customerId')
-		fireEvent.click(visible().getByRole('button', { name: 'Opciones' }))
-		fireEvent.change(visible().getByRole('combobox', { name: 'mostrar' }), { target: { value: 'pk' } })
+		fireEvent.click(bar().getByRole('button', { name: 'Opciones' }))
+		fireEvent.change(bar().getByRole('combobox', { name: 'mostrar' }), { target: { value: 'pk' } })
 		await waitFor(() => expect(orders()).not.toContain('customerId'))
 		expect(orders()).toContain('id')
-		fireEvent.change(visible().getByRole('combobox', { name: 'mostrar' }), { target: { value: 'keys' } })
+		fireEvent.change(bar().getByRole('combobox', { name: 'mostrar' }), { target: { value: 'keys' } })
 		await waitFor(() => expect(orders()).toContain('customerId'))
-		fireEvent.change(visible().getByRole('combobox', { name: 'mostrar' }), { target: { value: 'name' } })
+		fireEvent.change(bar().getByRole('combobox', { name: 'mostrar' }), { target: { value: 'name' } })
 		await waitFor(() => expect(orders()).not.toContain('customerId'))
 		expect(orders()).not.toContain('integer')
 		// a click out of it closes it
@@ -548,24 +616,24 @@ describe('saved diagrams', () => {
 		fireEvent.click(bar().getByRole('button', { name: 'Guardar' }))
 		await waitFor(async () => expect((await store.all()).find(i => i.name === 'Ventas')).toMatchObject({ entities: ['Orders', 'Customers'], detail: 'name', compact: true }))
 		// export: PDF, PNG or SVG
-		fireEvent.click(visible().getByRole('button', { name: 'exportar' }))
-		expect(visible().getAllByRole('menuitem').map(i => i.textContent?.trim())).toEqual(['PDF', 'PNG', 'SVG'])
+		fireEvent.click(bar().getByRole('button', { name: 'exportar' }))
+		expect(bar().getAllByRole('menuitem').map(i => i.textContent?.trim())).toEqual(['PDF', 'PNG', 'SVG'])
 		fireEvent.keyDown(document, { key: 'Escape' })
 
 		// the zoom from the bar, besides the wheel
-		const zoom = () => Number(visible().getByText(/^\d+%$/).textContent!.replace('%', ''))
+		const zoom = () => Number(bar().getByText(/^\d+%$/).textContent!.replace('%', ''))
 		const zoomBefore = zoom()
-		fireEvent.click(visible().getByRole('button', { name: 'acercar' }))
+		fireEvent.click(bar().getByRole('button', { name: 'acercar' }))
 		expect(zoom()).toBeGreaterThan(zoomBefore)
-		fireEvent.click(visible().getByRole('button', { name: 'alejar' }))
+		fireEvent.click(bar().getByRole('button', { name: 'alejar' }))
 		expect(zoom()).toBe(zoomBefore)
-		expect(visible().getByRole('button', { name: 'mover' }).getAttribute('aria-pressed')).toBe('true')
+		expect(bar().getByRole('button', { name: 'mover' }).getAttribute('aria-pressed')).toBe('true')
 
 		// several boxes selected (Ctrl+A), moved together by dragging one
 		const view = container.querySelector('[role=tabpanel]:not([hidden]) .lw-diagram-view')!
 		fireEvent.keyDown(view, { key: 'a', ctrlKey: true })
 		// not all of them can go: one box stays
-		expect(visible().queryByRole('button', { name: /quitar las seleccionadas/ })).toBeNull()
+		expect(bar().queryByRole('button', { name: /quitar las seleccionadas/ })).toBeNull()
 		const place = (name: string) => container.querySelector(`[role=tabpanel]:not([hidden]) [data-entity=${name}]`)!.getAttribute('transform')
 		const customersAt = place('Customers')
 		const ordersBox = container.querySelector('[role=tabpanel]:not([hidden]) [data-entity=Orders]')!
@@ -575,10 +643,10 @@ describe('saved diagrams', () => {
 		await waitFor(() => expect(place('Customers')).not.toBe(customersAt))
 		// Ctrl+click takes one out of the selection; the rest goes with Delete
 		fireEvent.click(container.querySelector('[role=tabpanel]:not([hidden]) [data-entity=Customers]')!, { ctrlKey: true })
-		expect(visible().getByRole('button', { name: 'quitar las seleccionadas (1)' })).toBeTruthy()
+		expect(bar().getByRole('button', { name: 'quitar las seleccionadas (1)' })).toBeTruthy()
 		fireEvent.keyDown(view, { key: 'a', ctrlKey: true })
 		fireEvent.click(container.querySelector('[role=tabpanel]:not([hidden]) [data-entity=Orders]')!, { ctrlKey: true })
-		fireEvent.click(visible().getByRole('button', { name: 'quitar las seleccionadas (1)' }))
+		fireEvent.click(bar().getByRole('button', { name: 'quitar las seleccionadas (1)' }))
 		await waitFor(() => expect(container.querySelectorAll('[role=tabpanel]:not([hidden]) [data-entity]')).toHaveLength(1))
 		expect(container.querySelector('[role=tabpanel]:not([hidden]) [data-entity=Orders]')).toBeTruthy()
 
@@ -588,9 +656,24 @@ describe('saved diagrams', () => {
 		fireEvent.click(within(again).getByRole('checkbox', { name: /Customers/ }))
 		fireEvent.click(within(again).getByRole('button', { name: 'agregar (1)' }))
 		await waitFor(() => expect(container.querySelectorAll('[role=tabpanel]:not([hidden]) [data-entity]')).toHaveLength(2))
-		fireEvent.click(visible().getByRole('button', { name: 'consulta del diagrama: sus datos' }))
+		fireEvent.click(bar().getByRole('button', { name: 'consulta del diagrama: sus datos' }))
 		const query = await waitFor(() => { const q = visible().getByLabelText('query', { selector: 'textarea' }) as HTMLTextAreaElement; expect(q.value).not.toBe(''); return q })
 		expect(query.value).toMatch(/^(Orders\n\t\.include\(p => p\.customer\)|Customers\n\t\.include\(p => p\.orders\))$/)
+		// the tools of the diagram went with it; the search box looks in the text now
+		expect(bar().queryByRole('button', { name: 'Opciones' })).toBeNull()
+		const look = bar().getByRole('searchbox', { name: 'Buscar en el texto' })
+		fireEvent.change(query, { target: { value: 'Orders.map(p => p.id)' } })
+		fireEvent.change(look, { target: { value: 'P' } })
+		expect(bar().getByRole('status').textContent).toBe('1/3')
+		fireEvent.keyDown(look, { key: 'Enter' })
+		expect(bar().getByRole('status').textContent).toBe('2/3')
+		fireEvent.keyDown(look, { key: 'Enter', shiftKey: true })
+		fireEvent.keyDown(look, { key: 'Enter', shiftKey: true })
+		expect(bar().getByRole('status').textContent).toBe('3/3')
+		expect(query.selectionStart).toBe(16)
+		fireEvent.change(look, { target: { value: 'nope' } })
+		expect(bar().getByRole('status').textContent).toBe('0/0')
+		fireEvent.keyDown(look, { key: 'Escape' })
 		// the query written to be read, and copied
 		fireEvent.change(query, { target: { value: 'Orders.filter(p=>p.id>1).map(p=>[p.id,p.customerId])' } })
 		fireEvent.click(bar().getByRole('button', { name: 'formatear la consulta' }))

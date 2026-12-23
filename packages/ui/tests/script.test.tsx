@@ -30,6 +30,7 @@ const domain = async (): Promise<any> => ({ entities: [] })
 describe('a script', () => {
 	test('its definition (signature, body; not deterministic) and its tests with their data in another tab', async () => {
 		render(<AppElementView admin={admin} schema="crm" project="Crm" folders={[]} name="renameCountry" kind="script" writable domain={domain} />)
+		fireEvent.click(await screen.findByRole('tab', { name: 'Definition' }))
 		expect(((await screen.findByLabelText('Signature')) as HTMLTextAreaElement).value).toBe('crm.renameCountry(from:string, to:string):number')
 		expect(screen.queryByRole('checkbox', { name: 'Deterministic' })).toBeNull()
 		expect((screen.getByLabelText('Body') as HTMLTextAreaElement).value).toContain('orm.execute')

@@ -16,13 +16,16 @@ import { fieldOfProblem } from '../domain/schemaProblems'
 import { format } from '../domain/i18n'
 import { formatQuery } from '../domain/queryFormat'
 import { WizardStart, WizardState, wizardStartOf } from '../domain/queryWizard'
-import { fromYaml } from '../domain/results'
+import { fromYaml, toYaml } from '../domain/results'
+import { informationMessagesOf } from '../domain/informationI18n'
 import { CodeEditor, EditorHistory } from './CodeEditor'
+import { Information, InformationTab } from './Information'
 import { QueryElementTest } from './QueryElementTest'
 import { QueryWizard } from './QueryWizard'
 import { useFillHeight } from './useFillHeight'
 import { TabActions } from '../domain/tabActions'
 import { ActionBar } from './ActionBar'
+import { saveText, useBarExports } from './Exports'
 import { useTabActions } from './TabActionsContext'
 import { ConfirmDialog, Modal } from './dialogs'
 
@@ -126,9 +129,10 @@ export const AppElementView: React.FC<AppElementViewProps> = ({ admin, schema, p
 	const [notice, setNotice] = useState<string>()
 	const dirty = editing && JSON.stringify(draft) !== JSON.stringify(original)
 	// a function in two tabs: its definition (signature, body or dialects) and its tests
-	const [part, setPart] = useState<'definition' | 'tests'>('definition')
+	// (what it is, first; a new one, whose name and description were asked, starts in its definition)
+	const [part, setPart] = useState<'information' | 'definition' | 'tests'>(isNew ? 'definition' : 'information')
 	// a query: its definition, or its tab Test (there since it is opened first); its wizard takes the place of both
-	const [queryPart, setQueryPart] = useState<'definition' | 'test'>('definition')
+	const [queryPart, setQueryPart] = useState<'information' | 'definition' | 'test'>(isNew ? 'definition' : 'information')
 	const [tested, setTested] = useState(false)
 	const bodyHistory = useRef<EditorHistory>()
 	const [wizard, setWizard] = useState<WizardState>()
@@ -302,7 +306,7 @@ export const AppElementView: React.FC<AppElementViewProps> = ({ admin, schema, p
 	// a body of 3xpr: suggestions, the tooltip of a name and the parameters of a call (the help of the editor)
 	const code = (key: string, label: string, language: 'typescript' | '3xpr', height: number | 'fill' = 160, titled = true) => (
 		<div className="lw-form-code">{titled && <span className="lw-type">{label}</span>}
-			<CodeEditor key={`${key}:${editing}`} value={textOf(draft?.[key])} onChange={v => set({ [key]: v })} language={language} readOnly={readOnly} height={height} theme={theme} ariaLabel={label}
+			<CodeEditor searchable={(key === 'body' || key === 'expression') && (kind !== 'query' || (queryPart === 'definition' && !wizardOpen))} locale={locale} key={`${key}:${editing}`} value={textOf(draft?.[key])} onChange={v => set({ [key]: v })} language={language} readOnly={readOnly} height={height} theme={theme} ariaLabel={label}
 				{...(kind === 'query' && language === 'typescript' ? { lambda: true, completion: queryCompletion, triggerCharacters: ['.'], decorations: queryDecorations, history: bodyHistory } : {})}
 				{...(language === '3xpr' ? { completion: bodyCompletion, triggerCharacters: ['.', '('], expressionVariables: parseSignature(textOf(draft?.signature))?.params.map(p => p.name) ?? [] } : {})} />
 		</div>
@@ -341,8 +345,13 @@ export const AppElementView: React.FC<AppElementViewProps> = ({ admin, schema, p
 
 	// (with its wizard open, what it writes isn't in the query yet)
 	const canSave = (!created || dirty) && !wizardOpen
-	const descriptionField = (
-		<label>{m.description}<textarea className="lw-description" aria-label={m.description} readOnly={readOnly} rows={3} value={textOf(draft?.description)} onChange={e => set({ description: e.target.value || undefined })} /></label>
+	const t = informationMessagesOf(locale)
+	const information = (
+		<Information name={name} description={textOf(draft?.description)} onDescription={readOnly ? undefined : value => set({ description: value || undefined })} locale={locale} facts={[
+			[t.kind, kind], [t.project, project], [t.folder, folders.join(' / ')], [t.signature, draft?.signature ? <code>{textOf(draft.signature)}</code> : undefined],
+			[t.on, kind === 'listener' || kind === 'task' ? (Array.isArray(draft?.on) ? draft!.on.join(', ') : textOf(draft?.on ?? (kind === 'task' ? 'start' : undefined))) : undefined],
+			[t.dialects, draft?.dialects && typeof draft.dialects === 'object' ? Object.keys(draft.dialects).join(', ') : undefined], [t.tests, isTestedKind(kind) ? (Array.isArray(draft?.tests) ? draft!.tests.length : 0) : undefined]
+		]} />
 	)
 	const waits = busy || !draft
 	// what is done with its text, only while it is edited (and not in its wizard)
@@ -366,6 +375,7 @@ export const AppElementView: React.FC<AppElementViewProps> = ({ admin, schema, p
 			: {})
 	}
 	const barred = useTabActions(actions)
+	useBarExports(draft ? [{ of: 'definition', label: 'YAML', run: () => saveText(toYaml(draft), `${project}.${name}`, 'yaml') }] : [])
 
 	return (
 		<section className="lw-app-element lw-workbench" aria-label={`${project}.${name}`}
@@ -425,16 +435,15 @@ export const AppElementView: React.FC<AppElementViewProps> = ({ admin, schema, p
 						</FillHeight>
 					)}
 					<div className="lw-query-element" hidden={!!wizardOpen}>
-						{api && (
-							<div className="lw-toolbar lw-function-tabs" role="tablist" aria-label={`${project}.${name}`}>
-								{([['definition', m.definition], ['test', m.testQuery]] as const).map(([key, label]) => (
-									<button key={key} type="button" role="tab" aria-selected={queryPart === key} className={queryPart === key ? 'lw-active' : ''}
-										onClick={() => { setQueryPart(key); if (key === 'test') setTested(true) }}>{label}</button>
-								))}
-							</div>
-						)}
+						<div className="lw-toolbar lw-function-tabs" role="tablist" aria-label={`${project}.${name}`}>
+							<InformationTab selected={queryPart === 'information'} onSelect={() => setQueryPart('information')} locale={locale} />
+							{([['definition', m.definition], ...(api ? [['test', m.testQuery]] : [])] as ['definition' | 'test', string][]).map(([key, label]) => (
+								<button key={key} type="button" role="tab" aria-selected={queryPart === key} className={queryPart === key ? 'lw-active' : ''}
+									onClick={() => { setQueryPart(key); if (key === 'test') setTested(true) }}>{label}</button>
+							))}
+						</div>
+						{queryPart === 'information' && information}
 						<div className="lw-form lw-query-element" hidden={queryPart !== 'definition'}>
-							{descriptionField}
 							<div className="lw-form-code lw-query-signature"><span className="lw-type">{m.signatureOptional}</span>{signatureEditor(m.signatureOptional)}</div>
 							{code('body', m.body, 'typescript', 'fill')}
 						</div>
@@ -449,8 +458,15 @@ export const AppElementView: React.FC<AppElementViewProps> = ({ admin, schema, p
 			)}
 			{draft && kind !== 'query' && (
 				<div className="lw-form">
-					{descriptionField}
-					{kind === 'listener' && (
+					<div className="lw-toolbar lw-function-tabs" role="tablist" aria-label={`${project}.${name}`}>
+						<InformationTab selected={part === 'information'} onSelect={() => setPart('information')} locale={locale} />
+						{([['definition', m.definition], ...(isTestedKind(kind) ? [['tests', `${m.tests} (${tests.length})`]] : [])] as ['definition' | 'tests', string][]).map(([key, label]) => (
+							<button key={key} type="button" role="tab" aria-selected={part === key} className={`${part === key ? 'lw-active' : ''}${(key === 'tests' ? problemsAt('tests') : problems.filter(p => fieldOfProblem(p)?.field !== 'tests')).length ? ' lw-invalid' : ''}`}
+								onClick={() => setPart(key)}>{label}</button>
+						))}
+					</div>
+					{part === 'information' && information}
+					{part === 'definition' && kind === 'listener' && (
 						<>
 							<label>{m.onListener}<input aria-label={m.on} readOnly={readOnly} value={Array.isArray(draft.on) ? draft.on.join(', ') : textOf(draft.on)}
 								onChange={e => set({ on: e.target.value.split(',').map(x => x.trim()).filter(Boolean) })} /></label>
@@ -461,7 +477,7 @@ export const AppElementView: React.FC<AppElementViewProps> = ({ admin, schema, p
 							{check('transactional', m.transactional)}
 						</>
 					)}
-					{kind === 'task' && (
+					{part === 'definition' && kind === 'task' && (
 						<>
 							<label>{m.on}<select aria-label={m.on} disabled={readOnly} value={draft.on ?? 'start'} onChange={e => set({ on: e.target.value })}><option value="start">start</option><option value="end">end</option></select></label>
 							{input('condition', m.condition)}
@@ -473,12 +489,6 @@ export const AppElementView: React.FC<AppElementViewProps> = ({ admin, schema, p
 						const paths = parameterPathsOf(signature, domain)
 						return (
 							<>
-								<div className="lw-toolbar lw-function-tabs" role="tablist" aria-label={`${project}.${name}`}>
-									{([['definition', m.definition], ['tests', `${m.tests} (${tests.length})`]] as const).map(([key, label]) => (
-										<button key={key} type="button" role="tab" aria-selected={part === key} className={`${part === key ? 'lw-active' : ''}${(key === 'tests' ? problemsAt('tests') : problems.filter(p => fieldOfProblem(p)?.field !== 'tests')).length ? ' lw-invalid' : ''}`}
-											onClick={() => setPart(key)}>{label}</button>
-									))}
-								</div>
 								{part === 'definition' && <>
 								<fieldset className={`lw-form-group lw-function-signature${invalid(problemsAt('signature'))}`}><legend>{m.signature}</legend>
 									<div className="lw-function-signature-row">

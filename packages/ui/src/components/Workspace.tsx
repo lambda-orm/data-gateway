@@ -11,12 +11,21 @@ import { Locale, messagesOf } from '../domain/i18n'
 import { toYaml } from '../domain/results'
 import { DiagramDetail, SavedDiagram, SavedItem, SavedQuery, SavedQueryContent, folderPaths, toExport } from '../domain/savedItems'
 import { FieldOrder, HiddenFields, hiddenFieldsIn } from '../domain/diagramFields'
+import { CreateDialog, CreateMenu, Creating } from './CreateMenu'
+import { ALL_OPERATIONS } from '../domain/operations'
 import { formatQuery } from '../domain/queryFormat'
-import { FIXED_ACTIONS, shapeOfActions, TabActions, TEXT_ACTIONS } from '../domain/tabActions'
+import { FIXED_ACTIONS, shapeOfActions, TabActions, TabExport, TEXT_ACTIONS } from '../domain/tabActions'
 import { HeadersProvider, RestQueryApi } from '../infrastructure/restQueryApi'
 import { IndexedDbWorkspaceStore } from '../infrastructure/workspaceStores'
 import { CodeEditor, EditorHistory } from './CodeEditor'
 import { ActionBar } from './ActionBar'
+import { BarPlaceContext, HIDDEN_PLACE } from './BarPlace'
+import { HelpTopic, helpTopicsOf } from '../domain/wikiHelp'
+import { ExportButton } from './Exports'
+import { HelpButton } from './HelpButton'
+import { informationMessagesOf } from '../domain/informationI18n'
+import { Fact, Information, InformationTab, namesFact } from './Information'
+import { SavedInformation } from './SavedInformation'
 import { GiveTabActions, TabActionsContext } from './TabActionsContext'
 import { ConfirmDialog, DiagramDialog, Icons, ItemDialog, NewSchemaDialog, RemoveSchemaDialog } from './dialogs'
 import { DomainDiagram } from './DomainDiagram'
@@ -71,7 +80,7 @@ export interface WorkspaceProps extends Omit<QueryWorkbenchProps, 'initial' | 'o
 	 */
 	session?: SessionStorePort | false
 	/** Pages of the application shown as tabs (an account, the preferences): their title, icon and content */
-	pages?: Record<string, { title: string, icon?: React.ReactNode, render: () => React.ReactNode }>
+	pages?: Record<string, { title: string, icon?: React.ReactNode, render: () => React.ReactNode, /** what its Help offers of the wiki */ help?: HelpTopic[] }>
 	/** Opens one of the pages in a tab (or shows the one open): a new value each time, { key, at: Date.now() } */
 	openPage?: { key: string, at: number }
 	/**
@@ -79,9 +88,13 @@ export interface WorkspaceProps extends Omit<QueryWorkbenchProps, 'initial' | 'o
 	 * current one). Without it, one: baseUrl / headers / api / admin / store of these props, and no heading
 	 */
 	connections?: WorkspaceConnection[]
-	/** The root of the connections in the explorer (an IDE): its title and its buttons (add one) */
-	/** the root of the connections in the explorer: its title, what goes before it (the menu of the app) and its actions */
+	/**
+	 * its title and its actions, over the connections; with lead (the menu of the app), they have no root: lead and the
+	 * actions start the bar over the workspace
+	 */
 	connectionsHeading?: { title: string, lead?: React.ReactNode, actions?: React.ReactNode }
+	/** what the application can create too, in the + of the bar (an IDE: a new connection) */
+	newItems?: { label: string, icon?: React.ReactNode, onClick: () => void }[]
 }
 
 /** A data-gateway the workspace is connected to: its workspaces stay in it (the IDE only connects) */
@@ -146,6 +159,8 @@ interface Tab {
 	schema?: string
 	/** The saved query or diagram it shows */
 	savedId?: string
+	/** Of a saved item, its tab Information is the one shown (none: what it is, its query or its diagram) */
+	information?: boolean
 	/** The folder a new query is saved in by default */
 	parentId?: string
 	initial?: Partial<SavedQueryContent>
@@ -187,6 +202,9 @@ interface Tab {
 /** How a diagram of a stage is shown, as compared: what is not set is the default */
 const viewKey = (v: StageView | undefined) => ({ orientation: v?.orientation ?? 'top', detail: v?.detail ?? 'tables', positions: v?.positions ?? {} })
 
+/** what the tab Information of a saved item can do, apart from what its content does: the key of its actions */
+const informationId = (id: number) => -1 - id
+
 /** a tab kept with the workspace: a wizard half done is not */
 const isKept = (tab: Tab) => tab.kind !== 'wizard' && tab.kind !== 'sourceWizard'
 
@@ -198,30 +216,42 @@ const sameDraft = (a: DiagramDraft, b: DiagramDraft) => a.compact === b.compact 
 	JSON.stringify(a.hiddenFields ?? null) === JSON.stringify(b.hiddenFields ?? null)
 
 /**
- * The domain of a schema, read only, in two tabs: Config (its YAML, the editor down to the bottom of the window) and
+ * The domain of a schema, read only, in three tabs: Information, Config (its YAML, the editor down to the bottom of the window) and
  * Diagram (all its entities; their boxes can be moved, not saved: a saved diagram keeps them).
  */
 const DomainYaml: React.FC<{ domain: () => Promise<DomainInfo>, schema: string, theme: 'light' | 'dark', loading: string, readOnly: string, locale?: Locale, api: QueryApiPort, onOpenEntity: (schema: string, entity: string) => void }> = ({ domain, schema, theme, loading, readOnly, locale, api, onOpenEntity }) => {
 	const x = explorerMessagesOf(locale)
 	const [text, setText] = useState<string>()
 	const [entities, setEntities] = useState<string[]>()
-	const [section, setSection] = useState<'config' | 'diagram'>('config')
+	const [section, setSection] = useState<'information' | 'config' | 'diagram'>('information')
+	const [read, setRead] = useState<DomainInfo>()
+	const t = informationMessagesOf(locale)
 	const [positions, setPositions] = useState<Record<string, { x: number, y: number }>>()
 	useEffect(() => {
 		let live = true
 		// only the domain: the gateway never gives the sources, connections nor the rest of the schema here
-		domain().then(d => { if (live) { setText(toYaml(d)); setEntities((d.entities ?? []).map(e => e.name)) } }, e => { if (live) setText(`# ${e?.message ?? e}`) })
+		domain().then(d => { if (live) { setRead(d); setText(toYaml(d)); setEntities((d.entities ?? []).map(e => e.name)) } }, e => { if (live) setText(`# ${e?.message ?? e}`) })
 		return () => { live = false }
 	}, [domain])
 	return (
 		<div className={`lw-workbench lw-${theme}`}>
 			<div className="lw-header"><span className="lw-badge">{readOnly}</span><code>/{schema}</code></div>
 			<div className="lw-toolbar" role="tablist" aria-label={`domain /${schema}`}>
+				<InformationTab selected={section === 'information'} onSelect={() => setSection('information')} locale={locale} />
 				{([['config', x.domainConfig, <Icons.config key="i" size={14} />], ['diagram', x.diagram, <Icons.diagram key="i" size={14} />]] as const).map(([key, label, icon]) => (
 					<button key={key} role="tab" aria-selected={section === key} className={section === key ? 'lw-active' : ''} onClick={() => setSection(key)}>{icon} {label}</button>
 				))}
 			</div>
-			{section === 'config' && (text === undefined ? <div className="lw-muted">{loading}</div> : <CodeEditor ariaLabel="domain" language="yaml" readOnly value={text} onChange={() => undefined} theme={theme} height="fill" />)}
+			{section === 'information' && (
+				<Information name="domain" noDescription locale={locale} facts={[
+					[t.schema, `/${schema}`],
+					...(read
+						? [[t.entities, read.entities?.length ?? 0], [t.abstracts, namesFact((read.abstracts ?? []).map(e => e.name)) ?? 0], [t.enums, namesFact((read.enums ?? []).map(e => e.name)) ?? 0],
+							[t.relations, (read.entities ?? []).reduce((n, e) => n + (e.relations?.length ?? 0), 0)]] as Fact[]
+						: [])
+				]} />
+			)}
+			{section === 'config' && (text === undefined ? <div className="lw-muted">{loading}</div> : <CodeEditor searchable locale={locale} ariaLabel="domain" language="yaml" readOnly value={text} onChange={() => undefined} theme={theme} height="fill" />)}
 			{section === 'diagram' && (entities === undefined ? <div className="lw-muted">{loading}</div> : (
 				<div tabIndex={-1} className="lw-diagram-tab lw-domain-diagram">
 					<DomainDiagram api={api} schema={schema} theme={theme} locale={locale} entities={entities} height="fill"
@@ -274,6 +304,7 @@ interface Openers {
 	domain: (conn: string, schema: string) => void
 	entity: (conn: string, schema: string, entity: string) => void
 	newQuery: (conn: string, schema: string, parentId?: string) => void
+	newScript: (conn: string, schema: string, parentId?: string) => void
 	newDiagram: (conn: string, schema: string, parentId?: string) => void
 	newPanel: (conn: string, schema: string, parentId?: string) => void
 	schemaFile: (conn: string, schema: string) => void
@@ -301,6 +332,8 @@ const ConnectionSection: React.FC<{
 	spec: WorkspaceConnection
 	heading: boolean
 	refreshMs: number
+	/** scripts can be run: they can be created */
+	scripts: boolean
 	theme: 'light' | 'dark'
 	locale?: WorkspaceProps['locale']
 	activeId?: string
@@ -309,7 +342,7 @@ const ConnectionSection: React.FC<{
 	open: Openers
 	onRuntime: (id: string, runtime: Runtime | undefined) => void
 	onNotice: (notice: string) => void
-}> = ({ spec, heading, refreshMs: workspaceRefreshMs, theme, locale, activeId, expanded, onExpandedChange, open, onRuntime, onNotice }) => {
+}> = ({ spec, heading, refreshMs: workspaceRefreshMs, scripts, theme, locale, activeId, expanded, onExpandedChange, open, onRuntime, onNotice }) => {
 	const refreshMs = spec.refreshMs ?? workspaceRefreshMs
 	const x = explorerMessagesOf(locale)
 	const a = adminMessagesOf(locale)
@@ -520,6 +553,7 @@ const ConnectionSection: React.FC<{
 						expanded={expanded} onExpandedChange={onExpandedChange}
 						loadDomain={domainOf} onOpen={item => open.saved(id, item)} onOpenDomain={schema => open.domain(id, schema)} onOpenEntity={(schema, entity) => open.entity(id, schema, entity)}
 						onNewQuery={(schema, parentId) => open.newQuery(id, schema, parentId)}
+						onNewScript={scripts ? (schema, parentId) => open.newScript(id, schema, parentId) : undefined}
 						onNewDiagram={(schema, parentId) => open.newDiagram(id, schema, parentId)}
 						onNewPanel={(schema, parentId) => open.newPanel(id, schema, parentId)}
 						schemaNodes={spec.schemaAdministration}
@@ -551,10 +585,11 @@ const ConnectionSection: React.FC<{
 /** The key of what a connection unfolded, kept with the others in the session (one connection: as it is) */
 const SEP = '␟'
 
-export const Workspace: React.FC<WorkspaceProps> = ({ store, workspaceKey, maxTabs = 20, refreshMs = 5000, admin, session, pages, openPage, connections: given, connectionsHeading, ...workbench }) => {
+export const Workspace: React.FC<WorkspaceProps> = ({ store, workspaceKey, maxTabs = 20, refreshMs = 5000, admin, session, pages, openPage, connections: given, connectionsHeading, newItems, ...workbench }) => {
 	const theme = workbench.theme ?? 'light'
 	const m = messagesOf(workbench.locale)
 	const x = explorerMessagesOf(workbench.locale)
+	const t = informationMessagesOf(workbench.locale)
 	const a = adminMessagesOf(workbench.locale)
 	// the connections; without them, one made of these props (as the workspace always was)
 	const connections = useMemo<WorkspaceConnection[]>(() => given ?? [{ id: 'current', name: 'current', baseUrl: workbench.baseUrl, headers: workbench.headers, api: workbench.api, admin, store, workspaceKey }],
@@ -585,6 +620,9 @@ export const Workspace: React.FC<WorkspaceProps> = ({ store, workspaceKey, maxTa
 	const [collapsed, setCollapsed] = useState(false)
 	const [rootFolded, setRootFolded] = useState(false)
 	const [saving, setSaving] = useState<{ tab: Tab, as: boolean }>()
+	// a query or a script: its name first (its description, its folder), as the other items
+	const [creatingQuery, setCreatingQuery] = useState<{ conn: string, schema: string, parentId?: string, mode: 'query' | 'script' }>()
+	const scripts = (workbench.operations ?? ALL_OPERATIONS).includes('executeScript')
 	const [creatingDiagram, setCreatingDiagram] = useState<{ conn: string, schema: string, parentId?: string }>()
 	const [choosingEntities, setChoosingEntities] = useState<Tab>()
 	const [notice, setNotice] = useState<string>()
@@ -708,7 +746,10 @@ export const Workspace: React.FC<WorkspaceProps> = ({ store, workspaceKey, maxTa
 
 	const viewActions = useRef(new Map<number, Map<object, TabActions>>())
 	const savedOf = (tab: Tab): SavedItem | undefined => tab.savedId ? rt(connOf(tab))?.state.items.find(i => i.id === tab.savedId) : undefined
-	const dirty = (tab: Tab): boolean => {
+	/** its tab Information was changed: its name or its description, not saved yet */
+	const informationPending = (tab: Tab) => [...viewActions.current.get(informationId(tab.id))?.values() ?? []].some(actions => actions.pending)
+	const dirty = (tab: Tab): boolean => informationPending(tab) || contentDirty(tab)
+	const contentDirty = (tab: Tab): boolean => {
 		const saved = savedOf(tab)
 		if (tab.kind === 'diagram') return saved?.kind === 'diagram' && !!tab.draft && !sameDraft(tab.draft, draftOf(saved))
 		// not saved yet: changed once it is turned, shown otherwise or a box moved
@@ -733,15 +774,14 @@ export const Workspace: React.FC<WorkspaceProps> = ({ store, workspaceKey, maxTa
 		const rest = tabs.filter(t => t.id !== id)
 		contents.current.delete(id)
 		histories.current.delete(id)
-		viewActions.current.delete(id)
-		givers.current.delete(id)
+		for (const key of [id, informationId(id)]) { viewActions.current.delete(key); givers.current.delete(key) }
 		setTabs(rest)
 		if (active === id) setActive(rest[Math.max(0, index - 1)]?.id ?? -1)
 	}
 	// close all the tabs, or all but one (that one becomes the active)
 	const closeAllBut = (keep?: number) => {
 		const rest = tabs.filter(t => t.id === keep)
-		for (const tab of tabs) if (tab.id !== keep) { contents.current.delete(tab.id); histories.current.delete(tab.id); viewActions.current.delete(tab.id); givers.current.delete(tab.id) }
+		for (const tab of tabs) if (tab.id !== keep) { contents.current.delete(tab.id); histories.current.delete(tab.id); for (const key of [tab.id, informationId(tab.id)]) { viewActions.current.delete(key); givers.current.delete(key) } }
 		setTabs(rest)
 		setActive(rest[0]?.id ?? -1)
 	}
@@ -768,12 +808,15 @@ export const Workspace: React.FC<WorkspaceProps> = ({ store, workspaceKey, maxTa
 		return !!already
 	}
 	const same = (conn: string, t: Tab) => connOf(t) === conn
-	const openSaved = (conn: string, item: SavedItem) => {
+	/** content: what it holds is asked (a new one, the diagram of a stage), not what it is */
+	const showInformation = (tab: Tab, information: boolean) => setTabs(all => all.map(o => o.id === tab.id ? { ...o, information } : o))
+	const openSaved = (conn: string, item: SavedItem, content = false) => {
+		const information = !content
 		if (item.kind === 'folder' || reuse(t => same(conn, t) && t.savedId === item.id)) return
-		if (item.kind === 'panel') { add({ kind: 'panel', title: item.name, schema: item.schema, savedId: item.id, connection: conn }); return }
-		if (item.kind === 'query') add({ kind: 'query', title: item.name, schema: item.schema, savedId: item.id, initial: contentOf(item), wizard: item.wizard, connection: conn })
-		else if (item.stage) add({ kind: 'stageDiagram', title: item.name, schema: item.schema, stage: item.stage, stageView: item.stageView, savedId: item.id, connection: conn })
-		else add({ kind: 'diagram', title: item.name, schema: item.schema, savedId: item.id, draft: draftOf(item), connection: conn })
+		if (item.kind === 'panel') { add({ kind: 'panel', title: item.name, schema: item.schema, savedId: item.id, information, connection: conn }); return }
+		if (item.kind === 'query') add({ kind: 'query', title: item.name, schema: item.schema, savedId: item.id, information, initial: contentOf(item), wizard: item.wizard, connection: conn })
+		else if (item.stage) add({ kind: 'stageDiagram', title: item.name, schema: item.schema, stage: item.stage, stageView: item.stageView, savedId: item.id, information, connection: conn })
+		else add({ kind: 'diagram', title: item.name, schema: item.schema, savedId: item.id, information, draft: draftOf(item), connection: conn })
 	}
 	const newQuery = (conn: string, schema: string, parentId?: string, initial?: Partial<SavedQueryContent>, title?: string) =>
 		add({ kind: 'query', title: title ?? `${m.tabNamed} ${next}`, schema, parentId, initial, connection: conn })
@@ -841,7 +884,7 @@ export const Workspace: React.FC<WorkspaceProps> = ({ store, workspaceKey, maxTa
 	}
 	const openStageDiagram = (conn: string, schema: string, stage: string) => {
 		const kept = rt(conn)?.state.items.find(i => i.kind === 'diagram' && i.schema === schema && i.stage === stage)
-		if (kept) { openSaved(conn, kept); return }
+		if (kept) { openSaved(conn, kept, true); return }
 		if (!reuse(t => same(conn, t) && t.kind === 'stageDiagram' && t.schema === schema && t.stage === stage)) add({ kind: 'stageDiagram', title: format(a.stageDiagramOf, { name: stage }), schema, stage, connection: conn })
 	}
 	const openSourceWizard = (conn: string, schema: string, source?: string) => {
@@ -863,7 +906,8 @@ export const Workspace: React.FC<WorkspaceProps> = ({ store, workspaceKey, maxTa
 		saved: openSaved,
 		domain: openDomain,
 		entity: openEntity,
-		newQuery: (conn, schema, parentId) => newQuery(conn, schema, parentId),
+		newQuery: (conn, schema, parentId) => setCreatingQuery({ conn, schema, parentId, mode: 'query' }),
+		newScript: (conn, schema, parentId) => setCreatingQuery({ conn, schema, parentId, mode: 'script' }),
 		newDiagram: (conn, schema, parentId) => setCreatingDiagram({ conn, schema, parentId }),
 		// a panel is made at once with a name of its own (renamed from the explorer) and opened
 		newPanel: (conn, schema, parentId) => {
@@ -872,7 +916,7 @@ export const Workspace: React.FC<WorkspaceProps> = ({ store, workspaceKey, maxTa
 			const taken = new Set((rt(conn)?.state.items ?? []).filter(i => i.kind === 'panel' && i.schema === schema && i.parentId === parentId).map(i => i.name))
 			let name = x.newPanel
 			for (let n = 2; taken.has(name); n++) name = `${x.newPanel} ${n}`
-			controller.createPanel({ schema, parentId, name }, { cards: [] }).then(panel => openSaved(conn, panel)).catch(() => undefined)
+			controller.createPanel({ schema, parentId, name }, { cards: [] }).then(panel => openSaved(conn, panel, true)).catch(() => undefined)
 		},
 		schemaFile: openSchemaFile,
 		schema: openSchema,
@@ -943,6 +987,20 @@ export const Workspace: React.FC<WorkspaceProps> = ({ store, workspaceKey, maxTa
 		return give
 	}
 	const givenBy = (id: number): TabActions => Object.assign({}, ...viewActions.current.get(id)?.values() ?? [])
+	/** what the wiki explains of what a tab shows */
+	const helpOf = (tab: Tab | undefined): HelpTopic[] => {
+		if (!tab) return helpTopicsOf()
+		if (tab.kind === 'page') return pages?.[tab.page ?? '']?.help ?? helpTopicsOf()
+		const script = tab.kind === 'query' && (contents.current.get(tab.id)?.mode ?? tab.initial?.mode) === 'script'
+		return helpTopicsOf({ kind: script ? 'script' : tab.kind, section: tab.focus?.section, element: tab.appElement?.kind })
+	}
+	/** what the views of a tab can be exported as, each once; as it is when it is asked */
+	const exportsOf = (tab: Tab): TabExport[] => {
+		const now = () => [...viewActions.current.get(tab.id)?.values() ?? []].flatMap(given => given.exports ?? [])
+		const title = (savedOf(tab)?.name ?? tab.title).trim().replace(/[^\p{L}\p{N}._-]+/gu, '-').replace(/^-+|-+$/g, '')
+		return now().filter((e, i, all) => all.findIndex(o => o.of === e.of && o.label === e.label) === i)
+			.map(e => ({ ...e, run: () => now().find(o => o.of === e.of && o.label === e.label)?.run(title || undefined) }))
+	}
 	/** what they say, each one done as it is when it is asked (what was typed since the bar was drawn too) */
 	const viewActionsOf = (id: number): TabActions => {
 		const given = givenBy(id)
@@ -1066,11 +1124,18 @@ export const Workspace: React.FC<WorkspaceProps> = ({ store, workspaceKey, maxTa
 		if (e.key === 'Enter') { e.preventDefault(); fitWidth() }
 	}
 
-	const iconOf = (tab: Tab) => tab.kind === 'wizard' || tab.kind === 'sourceWizard' ? <Icons.wizard /> : tab.kind === 'page' ? pages?.[tab.page ?? '']?.icon ?? null : tab.kind === 'element' ? (tab.focus?.section === 'mappings' ? <Icons.mappings /> : tab.focus?.section === 'sources' ? <Icons.sources /> : <Icons.edit />) : tab.kind === 'mapping' ? <Icons.mappings /> : tab.kind === 'stageDiagram' ? <Icons.stages /> : tab.kind === 'schema' ? <Icons.terminal /> : tab.kind === 'file' ? <Icons.query /> : tab.kind === 'appElement' ? <Icons.code /> : tab.kind === 'domain' || tab.kind === 'schemaFile' || tab.kind === 'projectFile' ? <Icons.yaml /> : tab.kind === 'entity' ? <Icons.entity /> : tab.kind === 'diagram' ? <Icons.diagram /> : tab.kind === 'panel' ? <Icons.dashboard /> : savedOf(tab) ? <Icons.query /> : null
+	const iconOf = (tab: Tab) => tab.kind === 'wizard' || tab.kind === 'sourceWizard' ? <Icons.wizard /> : tab.kind === 'page' ? pages?.[tab.page ?? '']?.icon ?? null : tab.kind === 'element' ? (tab.focus?.section === 'mappings' ? <Icons.mappings /> : tab.focus?.section === 'sources' ? <Icons.sources /> : <Icons.edit />) : tab.kind === 'mapping' ? <Icons.mappings /> : tab.kind === 'stageDiagram' ? <Icons.stages /> : tab.kind === 'schema' ? <Icons.terminal /> : tab.kind === 'file' ? <Icons.query /> : tab.kind === 'appElement' ? <Icons.code /> : tab.kind === 'domain' || tab.kind === 'schemaFile' || tab.kind === 'projectFile' ? <Icons.yaml /> : tab.kind === 'entity' ? <Icons.entity /> : tab.kind === 'diagram' ? <Icons.diagram /> : tab.kind === 'panel' ? <Icons.dashboard /> : tab.kind === 'query' && (contents.current.get(tab.id)?.mode ?? tab.initial?.mode) === 'script' ? <Icons.terminal /> : savedOf(tab) ? <Icons.query /> : null
 	const activeTab = tabs.find(t => t.id === active)
 	// what can be done with a tab, for the bar over the tabs: of what the workspace keeps (queries, diagrams), here; of the
 	// others, what each view says of itself (onActions)
 	const actionsOf = (tab: Tab): TabActions => {
+		const all = contentActionsOf(tab)
+		if (!tab.information || !savedOf(tab)) return all
+		// its Information shown: what is done with its text or with its boxes isn't there
+		const ofItem = Object.fromEntries((['save', 'saveAs', 'rename', 'remove'] as const).filter(name => all[name]).map(name => [name, all[name]]))
+		return { ...ofItem, ...viewActionsOf(informationId(tab.id)) }
+	}
+	const contentActionsOf = (tab: Tab): TabActions => {
 		const saved = savedOf(tab)
 		const ofSaved: TabActions = saved ? { rename: { run: () => setRenamingItem(tab) }, remove: { run: () => setRemovingItem(tab) } } : {}
 		switch (tab.kind) {
@@ -1081,25 +1146,26 @@ export const Workspace: React.FC<WorkspaceProps> = ({ store, workspaceKey, maxTa
 			const disabled = content?.schema === undefined
 			return {
 				...ofSaved,
-				save: { run: () => save(tab), disabled: disabled || (!!saved && !dirty(tab)) },
+				save: { run: () => save(tab), disabled: disabled || (!!saved && !contentDirty(tab)) },
 				saveAs: { run: () => save(tab, true), disabled },
 				undo: { run: () => history.current?.undo() },
 				redo: { run: () => history.current?.redo() },
 				copy: { run: () => { navigator.clipboard?.writeText(text).catch(() => undefined) }, disabled: !text.trim() },
 				...(content?.mode === 'script' ? {} : { format: { run: () => history.current?.replace(formatQuery(text)), disabled: !text.trim() } }),
-				wizard: { run: () => openWizard(tab), disabled }
+				// it writes a query
+				...(content?.mode === 'script' ? {} : { wizard: { run: () => openWizard(tab), disabled } })
 			}
 		}
 		case 'diagram': return {
 			...ofSaved,
-			save: { run: () => save(tab), disabled: !dirty(tab) },
+			save: { run: () => save(tab), disabled: !contentDirty(tab) },
 			saveAs: { run: () => save(tab, true) },
 			undo: { run: () => undoDraft(tab), disabled: !drafts.current.get(tab.id)?.past.length },
 			redo: { run: () => redoDraft(tab), disabled: !drafts.current.get(tab.id)?.future.length }
 		}
 		case 'stageDiagram': return {
 			...ofSaved,
-			save: { run: () => save(tab), disabled: !!saved && !dirty(tab) },
+			save: { run: () => save(tab), disabled: !!saved && !contentDirty(tab) },
 			...(saved ? { saveAs: { run: () => save(tab, true) } } : {})
 		}
 		case 'panel': return { ...viewActionsOf(tab.id), ...ofSaved }
@@ -1117,6 +1183,9 @@ export const Workspace: React.FC<WorkspaceProps> = ({ store, workspaceKey, maxTa
 	// Save All: the tabs with changes, one at a time (each save of a schema is read again by the others); one that fails keeps
 	// its changes; the ones without a name yet, asked at the end
 	const unsaved = tabs.filter(dirty)
+	const [barSearch, setBarSearch] = useState<HTMLElement | null>(null)
+	const [barTools, setBarTools] = useState<HTMLElement | null>(null)
+	const barPlace = useMemo(() => ({ search: barSearch, tools: barTools }), [barSearch, barTools])
 	const [savingAll, setSavingAll] = useState(false)
 	const toName = useRef<Tab[]>([])
 	const named = useRef(false)
@@ -1133,11 +1202,11 @@ export const Workspace: React.FC<WorkspaceProps> = ({ store, workspaceKey, maxTa
 				continue
 			}
 			let problem: string | undefined
-			if (tab.kind === 'query' || tab.kind === 'diagram' || tab.kind === 'stageDiagram') problem = await keep(tab)
-			else {
-				for (const source of [...viewActions.current.get(tab.id)?.keys() ?? []]) {
+			if (contentDirty(tab) && (tab.kind === 'query' || tab.kind === 'diagram' || tab.kind === 'stageDiagram')) problem = await keep(tab)
+			for (const id of [informationId(tab.id), tab.id]) {
+				for (const source of [...viewActions.current.get(id)?.keys() ?? []]) {
 					// as it is now: the one before may have changed it
-					const pending = viewActions.current.get(tab.id)?.get(source)?.pending
+					const pending = viewActions.current.get(id)?.get(source)?.pending
 					if (pending && !await pending().catch(() => false)) problem = ''
 				}
 			}
@@ -1168,11 +1237,17 @@ export const Workspace: React.FC<WorkspaceProps> = ({ store, workspaceKey, maxTa
 	}
 	const texts = { ...x, entities: x.entities }
 	const nameOf = (conn: string) => connections.find(c => c.id === conn)?.name ?? conn
-	// a new tab: in the connection of the active one (or the first), on its first schema ready
-	const newTab = () => {
-		const conn = activeTab && activeTab.kind !== 'page' ? connOf(activeTab) : first
-		newQuery(conn, rt(conn)?.schemas[0]?.path ?? '')
-	}
+	// the + of the bar: what it creates goes in the schema of the active tab (or the first one ready)
+	const [creating, setCreating] = useState<{ conn: string, schema: string, what: Creating }>()
+	const [creatingFolder, setCreatingFolder] = useState<{ conn: string, schema: string }>()
+	const createConn = activeTab && activeTab.kind !== 'page' ? connOf(activeTab) : first
+	const createRt = rt(createConn)
+	const createSchema = createRt?.listed.find(s => activeTab?.kind !== 'page' && s.path === activeTab?.schema)?.path ?? createRt?.schemas[0]?.path ?? createRt?.listed[0]?.path
+	const createIn = (run: (conn: string, schema: string) => void) => () => { if (createSchema !== undefined) run(createConn, createSchema) }
+	const creatingOnRt = creating ? rt(creating.conn) : undefined
+	const creatingFolderRt = creatingFolder ? rt(creatingFolder.conn) : undefined
+	const activeFocus = activeTab?.focus as { section?: string, name?: string, view?: string } | undefined
+	const creatingQueryRt = creatingQuery ? rt(creatingQuery.conn) : undefined
 	const savingRt = saving ? rt(connOf(saving.tab)) : undefined
 	const creatingRt = creatingDiagram ? rt(creatingDiagram.conn) : undefined
 	const newSchemaRt = newSchema !== undefined ? rt(newSchema) : undefined
@@ -1180,59 +1255,71 @@ export const Workspace: React.FC<WorkspaceProps> = ({ store, workspaceKey, maxTa
 
 	return (
 		<div className={`lw-space lw-${theme}`}>
-			{!collapsed && (
-				<>
-					<div className="lw-space-side" style={{ width }} ref={side}>
-						{connectionsHeading && (
-							<div className="lw-connections-root">
-								{connectionsHeading.lead}
-								{connectionsHeading.lead
-									? (
-										<>
-											{/* by the menu of the app: their title and count, nothing to fold */}
-											<span className="lw-spacer" />
-											<strong className="lw-connections-title">{connectionsHeading.title}</strong>
-											<span className="lw-type">{connections.length}</span>
-										</>
-										)
-									: (
-										<>
-											<button type="button" className="lw-icon-button" aria-expanded={!rootFolded} aria-label={`${rootFolded ? x.showExplorer : x.hideExplorer} ${connectionsHeading.title}`} onClick={() => setRootFolded(!rootFolded)}>
-												<span className={`lw-chevron ${rootFolded ? '' : 'lw-open'}`} aria-hidden="true"><Icons.chevron /></span>
-											</button>
-											<Icons.connections />
-											<strong className="lw-connections-title">{connectionsHeading.title}</strong>
-											<span className="lw-type">{connections.length}</span>
-											<span className="lw-spacer" />
-										</>
-										)}
-								<span className="lw-connection-actions"><button type="button" className="lw-icon-button" aria-label={format(x.refreshOf, { name: connectionsHeading.title })} title={format(x.refreshOf, { name: connectionsHeading.title })} onClick={() => { for (const r of Object.values(runtimes)) r.refresh() }}><Icons.refresh /></button>{connectionsHeading.actions}</span>
-							</div>
-						)}
-						{/* the sections stay mounted while folded: what each connection knows (its schemas) is kept */}
-						<div className={connectionsHeading ? 'lw-connections-list' : undefined} hidden={!!connectionsHeading && !connectionsHeading.lead && rootFolded}>
-							{connections.map(spec => (
-								<ConnectionSection key={spec.id} spec={spec} heading={heading} refreshMs={refreshMs} theme={theme} locale={workbench.locale}
-									activeId={activeTab && connOf(activeTab) === spec.id ? activeTab.savedId : undefined}
-									expanded={restoredExpanded?.[spec.id]} onExpandedChange={keys => { expandedNow.current = { ...expandedNow.current, [spec.id]: keys }; setExpandedTick(n => n + 1) }}
-									open={openers} onRuntime={onRuntime} onNotice={setNotice} />
-							))}
-						</div>
+			{/* over all: the menu of the app, what is created, what is done with the active tab, its search and its export */}
+			<div className="lw-header lw-general-bar" role="toolbar" aria-label={x.toolbar}>
+				{connectionsHeading?.lead && <span className="lw-bar-lead">{connectionsHeading.lead}{connectionsHeading.actions}</span>}
+				{/* the explorer, and what is created: whatever the tab */}
+				<span className="lw-save lw-save-tools">
+					<button type="button" className="lw-tool" aria-label={collapsed ? x.showExplorer : x.hideExplorer} title={collapsed ? x.showExplorer : x.hideExplorer}
+						aria-pressed={!collapsed} onClick={() => setCollapsed(!collapsed)}><Icons.panel size={18} /></button>
+					<CreateMenu hostItems={newItems} schema={createSchema} can={createRt?.can} api={createRt?.adminApi} locale={workbench.locale}
+						onCreating={what => createIn((conn, schema) => setCreating({ conn, schema, what }))()}
+						onElement={focus => createIn((conn, schema) => openElement(conn, schema, focus))()}
+						onSource={createIn((conn, schema) => {
+							const { can, adminApi } = createRt ?? {}
+							// step by step when the gateway reads the database and its file can be written, as in the tree
+							if (adminApi?.wizardStructure && can?.configWrite && can.infrastructureWrite) openSourceWizard(conn, schema)
+							else openElement(conn, schema, { section: 'sources' })
+						})}
+						onNewSchema={() => setNewSchema(createConn)}
+						onFolder={createIn((conn, schema) => setCreatingFolder({ conn, schema }))}
+						onQuery={createIn(openers.newQuery)} onScript={scripts ? createIn(openers.newScript) : undefined}
+						onDiagram={createIn(openers.newDiagram)} onPanel={createIn(openers.newPanel)} />
+				</span>
+				<ActionBar fixed actions={activeTab ? actionsOf(activeTab) : {}} saveAll={{ count: unsaved.length, busy: savingAll, run: saveAll }} locale={workbench.locale} />
+				<span className={`lw-bar-tools lw-workbench lw-${theme}`} ref={setBarTools} />
+				{/* on the right, always in the same place: the search of what the tab shows (its text, its rows, its diagram),
+				which puts its own box here, and what it can be exported as */}
+				<span className="lw-bar-end">
+					<span className="lw-bar-search">
+						<Icons.search size={16} />
+						<span className={`lw-bar-search-of lw-workbench lw-${theme}`} ref={setBarSearch} />
+						<input type="search" className="lw-bar-search-none" disabled aria-label={x.searchNone} placeholder={x.searchNone} />
+					</span>
+					<HelpButton topics={helpOf(activeTab)} locale={workbench.locale} />
+					<ExportButton items={activeTab ? exportsOf(activeTab) : []} locale={workbench.locale} />
+				</span>
+			</div>
+			{/* hidden, it stays mounted: the connections (their schemas, what may be done) are of the tabs too */}
+			<div className="lw-space-side" style={{ width, ...(collapsed ? { display: 'none' } : {}) }} ref={side}>
+				{connectionsHeading && !connectionsHeading.lead && (
+					<div className="lw-connections-root">
+						<button type="button" className="lw-icon-button" aria-expanded={!rootFolded} aria-label={`${rootFolded ? x.showExplorer : x.hideExplorer} ${connectionsHeading.title}`} onClick={() => setRootFolded(!rootFolded)}>
+							<span className={`lw-chevron ${rootFolded ? '' : 'lw-open'}`} aria-hidden="true"><Icons.chevron /></span>
+						</button>
+						<Icons.connections />
+						<strong className="lw-connections-title">{connectionsHeading.title}</strong>
+						<span className="lw-type">{connections.length}</span>
+						<span className="lw-spacer" />
+						<span className="lw-connection-actions"><button type="button" className="lw-icon-button" aria-label={format(x.refreshOf, { name: connectionsHeading.title })} title={format(x.refreshOf, { name: connectionsHeading.title })} onClick={() => { for (const r of Object.values(runtimes)) r.refresh() }}><Icons.refresh /></button>{connectionsHeading.actions}</span>
 					</div>
-					<div className="lw-space-resizer" role="separator" aria-orientation="vertical" aria-label={x.resizeExplorer} title={x.resizeExplorer}
-						tabIndex={0} aria-valuenow={width} aria-valuemin={MIN_WIDTH} aria-valuemax={MAX_WIDTH}
-						onPointerDown={startResize} onDoubleClick={fitWidth} onKeyDown={resizeKeys} />
-				</>
-			)}
+				)}
+				{/* the sections stay mounted while folded: what each connection knows (its schemas) is kept */}
+				<div className={connectionsHeading ? 'lw-connections-list' : undefined} hidden={!!connectionsHeading && !connectionsHeading.lead && rootFolded}>
+					{connections.map(spec => (
+						<ConnectionSection key={spec.id} spec={spec} heading={heading} refreshMs={refreshMs} theme={theme} locale={workbench.locale} scripts={scripts}
+							activeId={activeTab && connOf(activeTab) === spec.id ? activeTab.savedId : undefined}
+							expanded={restoredExpanded?.[spec.id]} onExpandedChange={keys => { expandedNow.current = { ...expandedNow.current, [spec.id]: keys }; setExpandedTick(n => n + 1) }}
+							open={openers} onRuntime={onRuntime} onNotice={setNotice} />
+					))}
+				</div>
+			</div>
+			<div className="lw-space-resizer" style={collapsed ? { display: 'none' } : undefined} role="separator" aria-orientation="vertical" aria-label={x.resizeExplorer} title={x.resizeExplorer}
+				tabIndex={0} aria-valuenow={width} aria-valuemin={MIN_WIDTH} aria-valuemax={MAX_WIDTH}
+				onPointerDown={startResize} onDoubleClick={fitWidth} onKeyDown={resizeKeys} />
 			<div className="lw-space-main">
 				<div className={`lw-tabs lw-${theme}`}>
-					{/* what is done with the active tab, whatever it shows */}
-					<div className="lw-header lw-general-bar" role="toolbar" aria-label={x.toolbar}>
-						<ActionBar fixed key={active} actions={activeTab ? actionsOf(activeTab) : {}} saveAll={{ count: unsaved.length, busy: savingAll, run: saveAll }} locale={workbench.locale} />
-					</div>
 					<div className="lw-tabbar" role="tablist" aria-label="tabs">
-						<button className="lw-icon-button lw-side-toggle" aria-label={collapsed ? x.showExplorer : x.hideExplorer} title={collapsed ? x.showExplorer : x.hideExplorer}
-							aria-pressed={!collapsed} onClick={() => setCollapsed(!collapsed)}><Icons.panel /></button>
 						{tabs.map(tab => {
 							const saved = savedOf(tab)
 							const title = tab.kind === 'page' ? pages?.[tab.page ?? '']?.title ?? tab.title : saved?.name ?? tab.title
@@ -1248,7 +1335,6 @@ export const Workspace: React.FC<WorkspaceProps> = ({ store, workspaceKey, maxTa
 								</div>
 							)
 						})}
-						<button className="lw-tab-add" aria-label="new tab" title={m.newTab} onClick={newTab}>+</button>
 					</div>
 					{tabMenu && (
 						<div className="lw-tab-menu" role="menu" style={{ position: 'fixed', left: tabMenu.x, top: tabMenu.y }} onClick={e => e.stopPropagation()}>
@@ -1272,7 +1358,23 @@ export const Workspace: React.FC<WorkspaceProps> = ({ store, workspaceKey, maxTa
 						return (
 							<div key={tab.id} role="tabpanel" aria-label={saved?.name ?? tab.title} hidden={tab.id !== active}
 								onKeyDownCapture={saveKeys(tab)}>
-								<TabActionsContext.Provider value={giveActions(tab.id)}>
+								{r && saved && (
+									<>
+										<div className="lw-toolbar lw-item-tabs" role="tablist" aria-label={saved.name}>
+											<InformationTab selected={!!tab.information} onSelect={() => showInformation(tab, true)} locale={workbench.locale} />
+											<button type="button" role="tab" aria-selected={!tab.information} className={tab.information ? '' : 'lw-active'} onClick={() => showInformation(tab, false)}>
+												{iconOf(tab)}{tab.kind === 'panel' ? t.panel : tab.kind !== 'query' ? t.diagram : (contents.current.get(tab.id)?.mode ?? tab.initial?.mode) === 'script' ? t.script : t.query}
+											</button>
+										</div>
+										<TabActionsContext.Provider value={giveActions(informationId(tab.id))}>
+											<SavedInformation item={saved} shown={!!tab.information} locale={workbench.locale} culture={workbench.culture}
+												folder={saved.parentId ? folderPaths(r.state.items, saved.schema).find(f => f.id === saved.parentId)?.path : undefined}
+												onSave={async values => { try { await r.controller.update(saved.id, values) } catch (e) { return problemText(e, x) } }} />
+										</TabActionsContext.Provider>
+									</>
+								)}
+								<div className="lw-item-content" hidden={!!saved && !!tab.information}>
+								<TabActionsContext.Provider value={giveActions(tab.id)}><BarPlaceContext.Provider value={tab.id === active && !(saved && tab.information) ? barPlace : HIDDEN_PLACE}>
 								{tab.kind === 'page' && pages?.[tab.page ?? ''] && <div className="lw-page">{pages[tab.page!].render()}</div>}
 								{tab.kind !== 'page' && !r && <div className={`lw-workbench lw-${theme}`}><p className="lw-muted">{x.loading}</p></div>}
 								{r && adminApi && (tab.kind === 'element' || (tab.kind === 'mapping' && readsMappings(conn))) && (() => {
@@ -1308,7 +1410,7 @@ export const Workspace: React.FC<WorkspaceProps> = ({ store, workspaceKey, maxTa
 											: elementForm
 								})()}
 								{r && tab.kind === 'schema' && adminApi && (
-									<CommandsPanel admin={adminApi} schema={tab.schema ?? ''} canSave={!!can?.workbenchWrite} canBuild={!!can?.sourceCodeWrite} locale={workbench.locale} scopeRevision={scopeTick}
+									<CommandsPanel admin={adminApi} schema={tab.schema ?? ''} canSave={!!can?.workbenchWrite} canBuild={!!can?.sourceCodeWrite} locale={workbench.locale} scopeRevision={scopeTick} described={!!can?.configRead}
 										onChosen={() => window.dispatchEvent(new CustomEvent(SCOPE_CHOSEN, { detail: { conn, schema: tab.schema ?? '' } }))}
 										title={format(a.commandsOf, { name: tab.schema || '/' })}>
 										{can?.configRead && (
@@ -1338,7 +1440,7 @@ export const Workspace: React.FC<WorkspaceProps> = ({ store, workspaceKey, maxTa
 										current={tab.wizardOf.current} start={tab.wizardOf.start} theme={theme} locale={workbench.locale}
 										onClose={() => closeWizard(tab)} onAccept={(state, query) => acceptWizard(tab, state, query)} />
 								)}
-								{r && tab.kind === 'stageDiagram' && adminApi && tab.stage && (
+								{r && tab.kind === 'stageDiagram' && adminApi && tab.stage && !(saved && tab.information) && (
 									<StageDiagram admin={adminApi} schema={tab.schema ?? ''} stage={tab.stage} theme={theme} locale={workbench.locale} revision={sinceOf(conn, tab.schema)}
 										view={tab.stageView} onViewChange={stageView => setTabs(all => all.map(t => t.id === tab.id ? { ...t, stageView } : t))} />
 								)}
@@ -1347,7 +1449,7 @@ export const Workspace: React.FC<WorkspaceProps> = ({ store, workspaceKey, maxTa
 										onOpenEntity={entity => openEntity(conn, tab.schema ?? '', entity)} />
 								)}
 								{r && tab.kind === 'file' && adminApi && tab.file && (
-									<FileView admin={adminApi} schema={tab.schema ?? ''} path={tab.file} theme={theme} revision={sinceOf(conn, tab.schema)} />
+									<FileView admin={adminApi} schema={tab.schema ?? ''} path={tab.file} theme={theme} locale={workbench.locale} revision={sinceOf(conn, tab.schema)} />
 								)}
 								{r && tab.kind === 'appElement' && adminApi && tab.appElement && (
 									<AppElementView key={`${tab.appElement.project}.${tab.appElement.name}`} admin={adminApi} schema={tab.schema ?? ''} {...tab.appElement}
@@ -1385,7 +1487,7 @@ export const Workspace: React.FC<WorkspaceProps> = ({ store, workspaceKey, maxTa
 										content={{ cards: saved.cards, ...(saved.refresh ? { refresh: saved.refresh } : {}) }}
 										onSave={async content => { await r.controller.update(saved.id, { cards: content.cards, refresh: content.refresh }) }} />
 								)}
-								{r && tab.kind === 'diagram' && tab.draft && (
+								{r && tab.kind === 'diagram' && tab.draft && !(saved && tab.information) && (
 									<div tabIndex={-1} className="lw-diagram-tab">
 										<DomainDiagram api={r.api} schema={tab.schema ?? ''} theme={theme} locale={workbench.locale} entities={tab.draft.entities} onQueryText={queryOfDiagram(conn)}
 											positions={tab.draft.positions} onPositionsChange={positions => setDraft(tab.id, { positions })}
@@ -1398,17 +1500,14 @@ export const Workspace: React.FC<WorkspaceProps> = ({ store, workspaceKey, maxTa
 											onAddEntities={entities => setDraft(tab.id, { entities: [...new Set([...(tab.draft?.entities ?? []), ...entities])] })}
 											onOpenEntity={(schema, entity) => openEntity(conn, schema, entity)} exportName={saved?.name ?? tab.title}
 											onRemoveEntity={entity => removeFromDiagram(tab, entity)} onRemoveEntities={entities => removeFromDiagram(tab, entities)}
-											toolbar={(
-													<span className="lw-save">
-														<button className="lw-tool" onClick={() => setChoosingEntities(tab)} aria-label={x.editEntities} title={x.editEntities}><Icons.entity size={18} /></button>
-													</span>
-											)} />
+											toolbar={<button className="lw-tool" onClick={() => setChoosingEntities(tab)} aria-label={x.editEntities} title={x.editEntities}><Icons.entity size={18} /></button>} />
 									</div>
 								)}
 								{r && tab.kind === 'query' && (
 									<QueryPanel key={tab.rev ?? 0} tab={tab} workbench={{ ...workbench, baseUrl: undefined, headers: undefined, api: r.api, schemasRevision: r.revision, loadDomain: r.domainOf, onScopeChoose: chooseScope(r, conn), scopeRevision: scopeTick }} onContent={onContent} history={historyOf(tab.id)} />
 								)}
-								</TabActionsContext.Provider>
+								</BarPlaceContext.Provider></TabActionsContext.Provider>
+								</div>
 							</div>
 						)
 					})}
@@ -1469,6 +1568,30 @@ export const Workspace: React.FC<WorkspaceProps> = ({ store, workspaceKey, maxTa
 						onConfirm={() => { r.controller.remove(item.id).then(() => close(removingItem.id), e => setNotice(problemText(e, x))) }} onClose={() => setRemovingItem(undefined)} />
 				)
 			})()}
+			{creating && creatingOnRt?.adminApi && (
+				<CreateDialog creating={creating.what} schema={creating.schema} api={creatingOnRt.adminApi} locale={workbench.locale} theme={theme}
+					at={{ project: activeTab?.appElement?.project, folders: activeTab?.appElement?.folders, view: activeFocus?.section === 'views' ? activeFocus.name : activeFocus?.view }}
+					onAppElement={element => openAppElement(creating.conn, creating.schema, element)}
+					onElement={focus => openElement(creating.conn, creating.schema, focus)}
+					onCreated={text => { setNotice(text); creatingOnRt.pokeSoon(); creatingOnRt.refresh(creating.schema) }}
+					onClose={() => setCreating(undefined)} />
+			)}
+			{creatingFolder && creatingFolderRt && (
+				<ItemDialog title={`${x.newFolder} · /${creatingFolder.schema}`} submit={x.create} texts={x} theme={theme} folders={folderPaths(creatingFolderRt.state.items, creatingFolder.schema)}
+					onClose={() => setCreatingFolder(undefined)}
+					onSubmit={async v => { try { await creatingFolderRt.controller.createFolder({ schema: creatingFolder.schema, ...v }) } catch (e) { return problemText(e, x) } }} />
+			)}
+			{creatingQuery && creatingQueryRt && (
+				<ItemDialog title={`${creatingQuery.mode === 'script' ? x.newScript : x.newQuery} · /${creatingQuery.schema}`} submit={x.create} texts={x} theme={theme}
+					initial={{ parentId: creatingQuery.parentId }} folders={folderPaths(creatingQueryRt.state.items, creatingQuery.schema)}
+					onClose={() => setCreatingQuery(undefined)}
+					onSubmit={async v => {
+						try {
+							const query = await creatingQueryRt.controller.createQuery({ schema: creatingQuery.schema, ...v }, { mode: creatingQuery.mode, query: '', script: '', data: '{}', options: '{}' })
+							openSaved(creatingQuery.conn, query, true)
+						} catch (e) { return problemText(e, x) }
+					}} />
+			)}
 			{creatingDiagram && creatingRt && (
 				<DiagramDialog title={x.newDiagram} submit={x.create} texts={texts} theme={theme} domain={pickerDomain(creatingDiagram.conn, creatingDiagram.schema)}
 					initial={{ parentId: creatingDiagram.parentId }} folders={folderPaths(creatingRt.state.items, creatingDiagram.schema)}
@@ -1476,7 +1599,7 @@ export const Workspace: React.FC<WorkspaceProps> = ({ store, workspaceKey, maxTa
 					onSubmit={async v => {
 						try {
 							const diagram = await creatingRt.controller.createDiagram({ schema: creatingDiagram.schema, name: v.name, description: v.description, parentId: v.parentId }, { entities: v.entities, compact: false, relationNames: false })
-							openSaved(creatingDiagram.conn, diagram)
+							openSaved(creatingDiagram.conn, diagram, true)
 						} catch (e) { return problemText(e, x) }
 					}} />
 			)}
@@ -1517,5 +1640,5 @@ export const Workspace: React.FC<WorkspaceProps> = ({ store, workspaceKey, maxTa
 const QueryPanel: React.FC<{ tab: Tab, workbench: QueryWorkbenchProps, history: React.MutableRefObject<EditorHistory | undefined>, onContent: (id: number, content: SavedQueryContent & { schema?: string }) => void }> =
 	({ tab, workbench, history, onContent }) => {
 		const report = useCallback((content: SavedQueryContent & { schema?: string }) => onContent(tab.id, content), [tab.id, onContent])
-		return <QueryWorkbench {...workbench} initialSchema={tab.schema} initial={tab.initial} onContentChange={report} hideTextTools editorHistory={history} showWho={false} />
+		return <QueryWorkbench {...workbench} initialSchema={tab.schema} initial={tab.initial} decided={tab.schema !== undefined} onContentChange={report} hideTextTools editorHistory={history} showWho={false} />
 	}

@@ -1,9 +1,12 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react'
+import React, { useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { format } from '../domain/i18n'
 import { planMessagesOf } from '../domain/planI18n'
 import { DetailRow, isQueryPlanValue, isWholeMetadata, PLAN_LINE, PLAN_ROW, planDocument, planLayout, PlanTableKind, planTables, QueryPlanValue } from '../domain/queryPlan'
 import { isForbidden, toYaml } from '../domain/results'
 import { Point } from '../infrastructure/elkLayout'
+import { BarPlaceContext } from './BarPlace'
+import { DIAGRAM_FILES, saveDiagram } from '../infrastructure/diagramFile'
+import { saveText, useBarExports } from './Exports'
 import { CodeEditor } from './CodeEditor'
 import { ExpressionView } from './ExpressionView'
 import { Icons } from './dialogs'
@@ -49,6 +52,7 @@ export const QueryPlanView: React.FC<QueryPlanViewProps> = ({ value: given, them
 	const notice = value.metadataError
 		? isForbidden(value.metadataError) ? format(m.onlyPlanForbidden, { name: who ?? '' }) : format(m.metadataFailed, { message: value.metadataError.message })
 		: !isWholeMetadata(value.metadata) ? m.onlyPlanOlder : undefined
+	useBarExports([{ of: 'plan', label: 'YAML', run: () => saveText(toYaml(planDocument(value)), fileName ?? 'plan', 'yaml') }])
 	return (
 		<div className={`lw-plan-view lw-${theme}`}>
 			<div className="lw-plan-tabs" role="tablist">
@@ -58,7 +62,7 @@ export const QueryPlanView: React.FC<QueryPlanViewProps> = ({ value: given, them
 			{notice && <p className="lw-hint lw-warning-text" role="status">{notice}</p>}
 			{tab === 'yaml'
 				? <PlanYaml value={value} theme={theme} locale={locale} fileName={fileName} />
-				: <PlanDiagramView value={value} theme={theme} locale={locale} />}
+				: <PlanDiagramView value={value} theme={theme} locale={locale} fileName={fileName} />}
 		</div>
 	)
 }
@@ -76,11 +80,13 @@ const PlanYaml: React.FC<{ value: QueryPlanValue, theme: 'light' | 'dark', local
 		a.click()
 		URL.revokeObjectURL(url)
 	}
+	// the bar has it whichever of its two views is shown
+	const barred = useContext(BarPlaceContext) !== undefined
 	return (
 		<div className="lw-plan-yaml">
 			<div className="lw-plan-toolbar">
 				<button onClick={copy}>{copied ? m.copied : m.copy}</button>
-				<button onClick={download}>{m.download}</button>
+				{!barred && <button onClick={download}>{m.download}</button>}
 			</div>
 			<CodeEditor ariaLabel="plan yaml" language="yaml" theme={theme} value={text} onChange={() => undefined} readOnly height="100%" formattable={false} />
 		</div>
@@ -90,7 +96,7 @@ const PlanYaml: React.FC<{ value: QueryPlanValue, theme: 'light' | 'dark', local
 /** what was chosen: a table, a row or a section of it */
 type Chosen = { title: string, kind: string, detail: DetailRow[] }
 
-const PlanDiagramView: React.FC<{ value: QueryPlanValue, theme: 'light' | 'dark', locale?: string }> = ({ value, theme, locale }) => {
+const PlanDiagramView: React.FC<{ value: QueryPlanValue, theme: 'light' | 'dark', locale?: string, fileName?: string }> = ({ value, theme, locale, fileName }) => {
 	const m = planMessagesOf(locale)
 	const colors = PALETTES[theme]
 	const kinds = KIND_COLORS[theme]
@@ -204,6 +210,13 @@ const PlanDiagramView: React.FC<{ value: QueryPlanValue, theme: 'light' | 'dark'
 		return <path key={i} d={curve(from.x + from.width, y1, to.x, y2)} fill="none" stroke={colors.line} strokeDasharray={link.kind === 'memory' ? '4 3' : undefined} strokeWidth={1.2} markerEnd="url(#lw-plan-arrow)" />
 	})
 
+	const svg = useRef<SVGSVGElement>(null)
+	useBarExports(DIAGRAM_FILES.map(kind => ({
+		of: 'diagram',
+		label: kind.toUpperCase(),
+		run: () => { if (svg.current) saveDiagram(svg.current, { x: 0, y: top, width: laid.width, height: laid.height - top + 16 }, colors.canvas, fileName ?? 'plan', kind) }
+	})))
+
 	return (
 		<div className="lw-plan-diagram">
 			<div className="lw-plan-toolbar">
@@ -218,13 +231,13 @@ const PlanDiagramView: React.FC<{ value: QueryPlanValue, theme: 'light' | 'dark'
 			<div className="lw-plan-body">
 				<div ref={canvas} className="lw-plan-canvas" style={{ background: colors.canvas }} tabIndex={0} onKeyDown={keys}
 					onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}>
-					<svg width="100%" height="100%" role="img" aria-label={m.diagram} style={{ display: 'block' }}>
+					<svg ref={svg} width="100%" height="100%" role="img" aria-label={m.diagram} style={{ display: 'block' }}>
 						<defs>
 							<marker id="lw-plan-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
 								<path d="M0,0 L10,5 L0,10 z" fill={colors.line} />
 							</marker>
 						</defs>
-						<g transform={`translate(${view.x},${view.y}) scale(${view.k})`}>
+						<g data-view="" transform={`translate(${view.x},${view.y}) scale(${view.k})`}>
 							{laid.lanes.map((lane, i) => (
 								<g key={lane.kind} className="lw-plan-lane" aria-label={`lane ${lane.name}`}>
 									<rect x={lane.x} y={top} width={lane.width} height={laid.height - top + 16} fill={i % 2 === 0 ? colors.lane : colors.laneAlt} />

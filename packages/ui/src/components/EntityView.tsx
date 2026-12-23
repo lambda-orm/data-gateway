@@ -1,3 +1,5 @@
+import { BarFilter, rowHas } from './BarPlace'
+import { saveText, useBarExports } from './Exports'
 import { useTabActions } from './TabActionsContext'
 import React, { useEffect, useMemo, useState } from 'react'
 import { DataTable } from './DataTable'
@@ -7,12 +9,14 @@ import { HistoryView } from './HistoryView'
 import { basesOf, cardinalityOf, constraintsOf, DomainInfo, edgesOf, EntityInfo, EXPRESSION_HELP, expressionsOf, propertiesIn, referencesTo } from '../domain/diagram'
 import { explorerMessagesOf, format } from '../domain/explorerI18n'
 import { format as formatText, Locale, messagesOf } from '../domain/i18n'
+import { informationMessagesOf } from '../domain/informationI18n'
+import { Information, InformationTab, namesFact } from './Information'
 import { DomainDiagram } from './DomainDiagram'
 import { FieldOrder, orderedProperties } from '../domain/diagramFields'
 import { diagramMessagesOf } from '../domain/diagramI18n'
 import { ExpressionView } from './ExpressionView'
 import { abstractEntityOf, inheritanceOf, sourceEntitiesOf, sourceOfDomain } from '../domain/inheritance'
-import { fromYaml } from '../domain/results'
+import { fromYaml, toYaml } from '../domain/results'
 
 export interface EntityViewProps {
 	api: QueryApiPort
@@ -48,7 +52,7 @@ export interface EntityViewProps {
 	revision?: string | number
 }
 
-type Section = 'properties' | 'relations' | 'keys' | 'constraints' | 'extendedBy' | 'data' | 'diagram' | 'history'
+type Section = 'information' | 'properties' | 'relations' | 'keys' | 'constraints' | 'extendedBy' | 'data' | 'diagram' | 'history'
 
 const Check: React.FC<{ on?: boolean }> = ({ on }) => <>{on ? '✓' : ''}</>
 
@@ -61,9 +65,10 @@ export const EntityView: React.FC<EntityViewProps> = ({ api, schema, entity: nam
 	const m = explorerMessagesOf(locale)
 	const a = adminMessagesOf(locale)
 	const q = messagesOf(locale)
+	const t = informationMessagesOf(locale)
 	const [domain, setDomain] = useState<DomainInfo>()
 	const [error, setError] = useState<string>()
-	const [section, setSection] = useState<Section>('properties')
+	const [section, setSection] = useState<Section>('information')
 	// the order of the properties, in the list and in the diagram: by name (the default), or as the entity declares them
 	const [fieldOrder, setFieldOrder] = useState<FieldOrder>('alphabetical')
 	// the credential may write: the data of the entity is editable (docs/BACKOFFICE.md)
@@ -71,10 +76,17 @@ export const EntityView: React.FC<EntityViewProps> = ({ api, schema, entity: nam
 	// the property whose expressions are shown under the table
 	const [expressionsShown, setExpressionsShown] = useState<string>()
 
+	// the rows of the section shown, by the search of the bar; another section, all of them
+	const [filter, setFilter] = useState('')
+	useEffect(() => { setFilter('') }, [section])
 	const barred = useTabActions({
 		...(onEdit ? { edit: { run: () => onEdit(schema, name) } } : {}),
 		...(onRemove ? { remove: { run: () => onRemove(schema, name) } } : {})
 	})
+
+	// as the domain has it (what it extends, included)
+	const inDomain = domain?.entities.find(e => e.name === name)
+	useBarExports(inDomain ? [{ of: 'definition', label: 'YAML', run: () => saveText(toYaml(inDomain), name, 'yaml') }] : [])
 
 	useEffect(() => { loadDomain().then(setDomain, e => setError(e?.message ?? String(e))) }, [loadDomain])
 
@@ -178,13 +190,23 @@ export const EntityView: React.FC<EntityViewProps> = ({ api, schema, entity: nam
 				{!entity.abstract && <button className="lw-primary" onClick={() => onQuery(schema, entity.name)}>{m.queryIt}</button>}
 			</div>
 			<div className="lw-toolbar" role="tablist" aria-label={entity.name}>
+				<InformationTab selected={section === 'information'} onSelect={() => setSection('information')} locale={locale} />
 				{([['properties', `${m.properties} (${entity.properties?.length ?? 0})`], ['relations', `${m.relations} (${entity.relations?.length ?? 0})`],
 					['keys', m.keysIndexes], ['constraints', `${m.constraints} (${entity.constraints?.length ?? 0})`], ...(entity.abstract ? [['extendedBy', `${m.extendedBy} (${extendedBy.length})`]] : [['data', m.data]]), ...(served ? [['diagram', m.diagram]] : []), ...(admin?.history ? [['history', a.history]] : [])] as [Section, string][]).map(([key, label]) => (
 					<button key={key} role="tab" aria-selected={section === key} className={section === key ? 'lw-active' : ''} onClick={() => setSection(key)}>{label}</button>
 				))}
 			</div>
 
+			{(section === 'properties' || section === 'relations' || section === 'extendedBy') && <BarFilter barOnly value={filter} onChange={setFilter} label={m.searchRows} />}
 			{section === 'history' && admin && <HistoryView admin={admin} schema={schema} target={`domain/entities/${entity.name}`} locale={locale} revision={revision} />}
+			{section === 'information' && (
+				<Information name={entity.name} description={entity.description} locale={locale} facts={[
+					[t.kind, entity.abstract ? t.abstractEntity : entity.view ? t.viewEntity : t.entity], [t.schema, `/${schema}`], [t.extends, (inheritance?.bases.length ? inheritance.bases : basesOf(entity.extends)).join(', ')],
+					[t.primaryKey, entity.primaryKey?.join(', ')], [t.uniqueKey, entity.uniqueKey?.join(', ')],
+					[t.properties, entity.properties?.length ?? 0], [t.relations, namesFact((entity.relations ?? []).map(r => r.name)) ?? 0], [t.indexes, entity.indexes?.length ?? 0], [t.constraints, entity.constraints?.length ?? 0],
+					[t.referencedBy, namesFact([...new Set(referencedBy.map(r => r.entity))])], [t.extendedBy, namesFact(extendedBy.map(e => e.name))]
+				]} />
+			)}
 			{section === 'properties' && (
 				<div className="lw-view">
 					<div className="lw-mapping-bar">
@@ -199,7 +221,7 @@ export const EntityView: React.FC<EntityViewProps> = ({ api, schema, entity: nam
 						<thead><tr><th>#</th><th>{m.name}</th><th>{m.type}</th><th>{m.length}</th><th>{m.required}</th><th>PK</th><th>{m.auto}</th><th>{m.defaultValue}</th><th>{m.references}</th><th>{m.expressions}</th>{inherits && <th>{m.inherited}</th>}</tr></thead>
 						<tbody>
 							{/* #: its place as declared, whatever the order shown */}
-							{orderedProperties((entity.properties ?? []).map((p, i) => ({ ...p, place: i })), fieldOrder).map(({ place: i, ...p }) => (
+							{orderedProperties((entity.properties ?? []).map((p, i) => ({ ...p, place: i })), fieldOrder).filter(p => rowHas(filter, p.name, p.enum, p.type, references.get(p.name))).map(({ place: i, ...p }) => (
 								<tr key={p.name} className={expressionsShown === p.name ? 'lw-active' : undefined}>
 									<td className="lw-muted">{i + 1}</td>
 									<td className={keys.has(p.name) ? 'lw-pk' : ''}>{p.name}</td>
@@ -251,7 +273,7 @@ export const EntityView: React.FC<EntityViewProps> = ({ api, schema, entity: nam
 						<table className="lw-table lw-form-table" aria-label={m.extendedBy}>
 							<thead><tr><th>#</th><th>{m.entity}</th><th>{format(m.extendsEntity, { name: '' }).trim()}</th></tr></thead>
 							<tbody>
-								{extendedBy.map((e, i) => (
+								{extendedBy.filter(e => rowHas(filter, e.name, e.base)).map((e, i) => (
 									<tr key={e.name}>
 										<td className="lw-muted">{i + 1}</td>
 										<td>{link(e.name)}{e.abstract && <> <span className="lw-badge">{m.abstract}</span></>}</td>
@@ -270,7 +292,7 @@ export const EntityView: React.FC<EntityViewProps> = ({ api, schema, entity: nam
 						<table className="lw-table lw-form-table">
 							<thead><tr><th>{m.name}</th><th>{m.type}</th><th>{m.entity}</th><th>{m.from}</th><th>{m.to}</th><th>{m.cardinality}</th><th>{m.weak}</th>{inherits && <th>{m.inherited}</th>}</tr></thead>
 							<tbody>
-								{(entity.relations ?? []).map(r => (
+								{(entity.relations ?? []).filter(r => rowHas(filter, r.name, r.entity, r.from, r.to)).map(r => (
 									<tr key={r.name}><td>{r.name}</td><td>{r.type}</td><td>{link(r.entity)}</td><td>{r.from}</td><td>{r.to}</td><td>{cardinalityOf(r)}</td><td><Check on={r.weak} /></td>{inherits && <td>{originOf('relations', r.name)}</td>}</tr>
 								))}
 							</tbody>
@@ -281,7 +303,7 @@ export const EntityView: React.FC<EntityViewProps> = ({ api, schema, entity: nam
 						<table className="lw-table lw-form-table">
 							<thead><tr><th>{m.entity}</th><th>{m.name}</th><th>{m.type}</th><th>{m.from}</th><th>{m.to}</th><th>{m.cardinality}</th></tr></thead>
 							<tbody>
-								{referencedBy.map(({ entity: other, relation: r }) => (
+								{referencedBy.filter(x => rowHas(filter, x.entity, x.relation.name, x.relation.from, x.relation.to)).map(({ entity: other, relation: r }) => (
 									<tr key={`${other}.${r.name}`}><td>{link(other)}</td><td>{r.name}</td><td>{r.type}</td><td>{r.from}</td><td>{r.to}</td><td>{cardinalityOf(r)}</td></tr>
 								))}
 							</tbody>

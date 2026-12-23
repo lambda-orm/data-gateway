@@ -183,12 +183,28 @@ const show = (admin: FakeAdmin) => render(<Workspace api={new FakeApi()} admin={
 const tool = (name: string) => within(screen.getByRole('toolbar', { name: 'Actions of the tab' })).getByRole('button', { name }) as HTMLButtonElement
 const press = async (name: string) => { await waitFor(() => expect(tool(name).disabled).toBe(false)); fireEvent.click(tool(name)) }
 
+/** the + of the bar: everything that can be created */
+const addMenu = () => {
+	fireEvent.click(within(screen.getByRole('toolbar', { name: 'Actions of the tab' })).getByRole('button', { name: 'Add' }))
+	return screen.getByRole('menu', { name: 'Add' })
+}
+/** a query or a script of the workbench, with its name */
+const newTab = async (what: 'New query' | 'New script', name: string) => {
+	addMenu()
+	fireEvent.click(screen.getByRole('menuitem', { name: what }))
+	const dialog = await screen.findByRole('dialog', { name: `${what} · /northwind/v1` })
+	fireEvent.change(within(dialog).getByRole('textbox', { name: 'name' }), { target: { value: name } })
+	fireEvent.click(within(dialog).getByRole('button', { name: 'Create' }))
+	await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+}
+
 describe('the schema as YAML, editable', () => {
 	test('opened from the explorer, saved with the version it read; while typed, the issues show', async () => {
 		const admin = new FakeAdmin()
 		show(admin)
 		await waitFor(() => expect(row('lambdaORM.yaml')).toBeTruthy())
 		fireEvent.click(row('lambdaORM.yaml'))
+		fireEvent.click(await screen.findByRole('tab', { name: 'Config' }))
 		const reading = await screen.findByLabelText('Schema (lambdaORM.yaml)', { selector: 'textarea' }) as HTMLTextAreaElement
 		expect(reading.value).toBe(admin.text)
 		expect(reading.readOnly).toBe(true)
@@ -263,7 +279,8 @@ describe('the schema as YAML, editable', () => {
 		type('projects/crm.yaml', 'name: Crm\ncontent: [] # first\n')
 		// typed again: the bar is the same, what is saved is the last text
 		type('projects/crm.yaml', 'name: Crm\ncontent: [] # last\n')
-		fireEvent.click(screen.getByRole('button', { name: 'new tab' }))
+		// the tab the workspace starts with: a query without a name yet
+		fireEvent.click(tabOf('Query 1'))
 		await waitFor(() => expect((within(screen.getAllByRole('tabpanel').find(p => !p.hidden)!).getByRole('combobox', { name: 'schema' }) as HTMLSelectElement).value).toBe('northwind/v1'))
 		type('query', 'Products')
 		await waitFor(() => expect(tool('Save all').title).toBe('Save all (3)'))
@@ -306,6 +323,7 @@ describe('the files of the projects (λORM ≥ 6)', () => {
 		// a project written in the lambdaORM.yaml has no file of its own
 		expect(level(6)).toEqual(['lambdaORM.yaml', 'projects/crm.yaml'])
 		fireEvent.click(row('projects/crm.yaml'))
+		fireEvent.click(await screen.findByRole('tab', { name: 'Config' }))
 		const reading = await screen.findByLabelText('projects/crm.yaml', { selector: 'textarea' }) as HTMLTextAreaElement
 		expect(reading.value).toBe('name: Crm\ncontent: []\n')
 		expect(reading.readOnly).toBe(true)
@@ -381,6 +399,7 @@ describe('the projects of the application in the tree (λORM ≥ 6)', () => {
 		fireEvent.click(element)
 		const form = await screen.findByRole('region', { name: 'Crm.fullName' })
 		expect(within(form).getByRole('alert', { name: 'The schema did not start because of this element' })).toBeTruthy()
+		fireEvent.click(within(form).getByRole('tab', { name: 'Definition' }))
 		await waitFor(() => expect(form.querySelector('.lw-function-dialect.lw-invalid')?.textContent).toContain('PostgreSQL'))
 	})
 
@@ -421,6 +440,7 @@ describe('the projects of the application in the tree (λORM ≥ 6)', () => {
 		unfold(row('application'))
 		unfold(await rowSoon('Crm'))
 		fireEvent.click(await rowSoon('warm'))
+		fireEvent.click(await screen.findByRole('tab', { name: 'Definition' }))
 		const expression = await screen.findByLabelText('Expression', { selector: 'textarea' }) as HTMLTextAreaElement
 		expect(expression.value).toBe('console("a")')
 		expect(expression.readOnly).toBe(true)
@@ -639,7 +659,7 @@ describe('the commands of a workspace', () => {
 		expect(form.closest('[hidden]')).toBeNull()
 		// the buttons of the form are in the header, next to the tabs; from Actions, Edit brings the form
 		const header = document.querySelector('[role=tabpanel]:not([hidden]) .lw-header') as HTMLElement
-		expect(within(header).getAllByRole('button').map(b => b.textContent)).toEqual(['Help'])
+		expect(within(header).queryAllByRole('button')).toHaveLength(0)
 		for (const name of ['Edit', 'Rename', 'Delete']) expect(tool(name).disabled).toBe(false)
 		await showActions()
 		await press('Edit')
@@ -700,12 +720,17 @@ describe('the commands of a workspace', () => {
 		await waitFor(() => expect(findRow('northwind/v1 crm.auditor · default')).toBeTruthy())
 		fireEvent.doubleClick(findRow('northwind/v1 crm.auditor · default')!)
 		const view = await screen.findByLabelText('view') as HTMLSelectElement
-		await waitFor(() => expect(view.value).toBe('crm.auditor'))
-		expect([...view.options].map(o => o.value)).toEqual(['crm.auditor', 'crm.company', 'default.owner'])
+		await waitFor(() => expect(view.value).toBe('crm'))
+		const role = () => screen.getByLabelText('role') as HTMLSelectElement
+		expect([...view.options].map(o => o.value)).toEqual(['crm', 'default'])
+		expect([role().value, ...[...role().options].map(o => o.value)]).toEqual(['auditor', 'auditor', 'company'])
+		// in its information, in this order; none next to its tabs
+		expect([...document.querySelectorAll('[role=tabpanel]:not([hidden]) .lw-information select')].map(s => s.getAttribute('aria-label'))).toEqual(['view', 'role', 'stage'])
+		expect(document.querySelector('[role=tabpanel]:not([hidden]) .lw-header select')).toBeNull()
 		// its domain read, as the role sees it
 		unfold(await rowSoon('domain'))
 		await waitFor(() => expect(api.reads).toBe(1))
-		fireEvent.change(view, { target: { value: 'crm.company' } })
+		fireEvent.change(role(), { target: { value: 'company' } })
 		await waitFor(() => expect(admin.calls).toContain('choose crm.company '))
 		// another role: the tree of the schema reads its domain again
 		await waitFor(() => expect(api.reads).toBe(2))
@@ -715,6 +740,10 @@ describe('the commands of a workspace', () => {
 		fireEvent.change(screen.getByLabelText('stage'), { target: { value: 'default' } })
 		await waitFor(() => expect(admin.calls).toContain('choose crm.company default'))
 		await waitFor(() => expect(findRow('northwind/v1 crm.company · default')).toBeTruthy())
+		// another view: its roles, the first one (it has no company)
+		fireEvent.change(view, { target: { value: 'default' } })
+		await waitFor(() => expect(admin.calls).toContain('choose default.owner '))
+		await waitFor(() => expect([...role().options].map(o => o.value)).toEqual(['owner']))
 		// the tests run on that stage
 		await showActions()
 		fireEvent.click(screen.getByRole('button', { name: 'test' }))
@@ -729,11 +758,11 @@ describe('the commands of a workspace', () => {
 		}
 		const admin = new ScopedAdmin()
 		const { rerender } = render(<CommandsPanel admin={admin} schema="northwind/v1" locale="en" scopeRevision={0} />)
-		await waitFor(() => expect((screen.getByLabelText('view') as HTMLSelectElement).value).toBe('crm.auditor'))
+		await waitFor(() => expect((screen.getByLabelText('role') as HTMLSelectElement).value).toBe('auditor'))
 		expect((screen.getByLabelText('stage') as HTMLSelectElement).value).toBe('default')
 		await admin.choose('northwind/v1', { view: 'crm.company', stage: 'test' })
 		rerender(<CommandsPanel admin={admin} schema="northwind/v1" locale="en" scopeRevision={1} />)
-		await waitFor(() => expect((screen.getByLabelText('view') as HTMLSelectElement).value).toBe('crm.company'))
+		await waitFor(() => expect((screen.getByLabelText('role') as HTMLSelectElement).value).toBe('company'))
 		expect((screen.getByLabelText('stage') as HTMLSelectElement).value).toBe('test')
 	})
 
@@ -908,7 +937,19 @@ describe('the schema as forms', () => {
 		fireEvent.click(await rowSoon('Entities'))
 		fireEvent.click(await rowSoon('Products'))
 		const tabs = await screen.findByRole('tablist', { name: 'Products' })
-		expect(within(tabs).getAllByRole('tab').map(t => t.textContent)).toEqual(['Properties (1)', 'Relations (0)', 'Keys and indexes', 'Constraints (0)', 'Data', 'Diagram'])
+		expect(within(tabs).getAllByRole('tab').map(t => t.textContent)).toEqual(['Information', 'Properties (1)', 'Relations (0)', 'Keys and indexes', 'Constraints (0)', 'Data', 'Diagram'])
+		fireEvent.click(within(tabs).getByRole('tab', { name: 'Properties (1)' }))
+		// the search box of the bar: of the rows of the section shown
+		const search = () => within(screen.getByRole('toolbar', { name: 'Actions of the tab' })).getAllByRole('searchbox')[0] as HTMLInputElement
+		const listed = () => document.querySelectorAll('[role=tabpanel]:not([hidden]) .lw-entity-view .lw-form-table tbody tr').length
+		expect(listed()).toBe(1)
+		fireEvent.change(search(), { target: { value: 'nothing like this' } })
+		expect(listed()).toBe(0)
+		fireEvent.change(search(), { target: { value: 'ID' } })
+		expect(listed()).toBe(1)
+		// another section: nothing to look for there
+		fireEvent.click(within(tabs).getByRole('tab', { name: 'Keys and indexes' }))
+		expect(search().disabled).toBe(true)
 		await press('Edit')
 		// its form, in a tab of its own, already in edit: Cancel and Save
 		const form = await waitFor(() => { const found = document.querySelector('[role=tabpanel]:not([hidden]) .lw-schema-forms'); expect(found).toBeTruthy(); return found as HTMLElement })
@@ -917,7 +958,7 @@ describe('the schema as forms', () => {
 		expect(tool('Save').disabled).toBe(true)
 		expect(tool('Edit').disabled).toBe(true)
 		// its parts in tabs
-		expect(within(form).getAllByRole('tab').map(t => t.textContent)).toEqual(['Properties (1)', 'Relations (0)', 'Keys and indexes', 'Constraints (0)'])
+		expect(within(form).getAllByRole('tab').map(t => t.textContent)).toEqual(['Information', 'Properties (1)', 'Relations (0)', 'Keys and indexes', 'Constraints (0)'])
 		expect(screen.getAllByRole('tab').filter(t => t.textContent?.trim() === 'Products')).toHaveLength(2)
 	})
 
@@ -932,6 +973,7 @@ describe('the schema as forms', () => {
 		unfold(row('domain'))
 		fireEvent.click(await rowSoon('Entities'))
 		fireEvent.click(await rowSoon('Products'))
+		fireEvent.click(await screen.findByRole('tab', { name: /^Properties/ }))
 		const toggles = await screen.findAllByRole('button', { name: 'ƒ Expression' })
 		expect(toggles).toHaveLength(1)
 		expect(toggles[0].getAttribute('title')).toBe('readValue, writeValue')
@@ -963,6 +1005,7 @@ describe('the schema as forms', () => {
 		fireEvent.click(await rowSoon('Entities'))
 		fireEvent.click(await rowSoon('Products'))
 		// a property with validations has its button, though it has no expressions; id has none
+		fireEvent.click(await screen.findByRole('tab', { name: /^Properties/ }))
 		const toggles = await screen.findAllByRole('button', { name: 'ƒ Expression' })
 		// by name at first: cost, then price; as declared, price first, and # is its place as declared
 		expect(toggles.map(b => b.getAttribute('title'))).toEqual(['Constraints (1)', 'Constraints (2)'])
@@ -1100,11 +1143,13 @@ describe('the schema as forms', () => {
 		expect(findRow('Roles')).toBeFalsy()
 		// its tabs: Config, List and Diagram
 		expect(screen.getAllByRole('tab').map(t => t.textContent).filter(t => ['Diagram', 'List (1)', 'Config'].includes(t ?? ''))).toEqual(['Config', 'List (1)', 'Diagram'])
-		// no note: Help, its page of the wiki
-		const opened = vi.spyOn(window, 'open').mockImplementation(() => null)
+		// no note: Help, in the bar, with what the wiki says of a view
 		fireEvent.click(screen.getByRole('button', { name: 'Help' }))
-		expect(opened).toHaveBeenCalledWith('https://lambda-orm.github.io/wiki/schema/Views/', '_blank', 'noopener,noreferrer')
-		opened.mockRestore()
+		const helps = within(screen.getByRole('menu', { name: 'Help' })).getAllByRole('menuitem') as HTMLAnchorElement[]
+		expect(helps.map(h => h.textContent)).toEqual(['Views and roles', 'The diagram of a view or of a role', 'Views', 'Roles', 'Open the wiki'])
+		expect(helps[2].href).toBe('https://lambda-orm.github.io/wiki/schema/Views/')
+		expect(helps[2].target).toBe('_blank')
+		fireEvent.keyDown(document, { key: 'Escape' })
 		fireEvent.click(await screen.findByRole('tab', { name: /^List \(/ }))
 		const entities = await screen.findByRole('table', { name: 'entities' })
 		expect((within(entities).getByLabelText('Products childs') as HTMLInputElement).disabled).toBe(true)
@@ -1129,6 +1174,7 @@ describe('the schema as forms', () => {
 		const admin = new FakeAdmin()
 		await openForms(admin)
 		await editEntity('Products')
+		fireEvent.click(await within(document.querySelector('[role=tabpanel]:not([hidden]) .lw-schema-forms') as HTMLElement).findByRole('tab', { name: /^Properties/ }))
 		const properties = await screen.findByRole('table', { name: 'properties' })
 		fireEvent.click(within(properties).getByRole('button', { name: 'Add' }))
 		fireEvent.change(within(properties).getByLabelText('1 name'), { target: { value: 'price' } })
@@ -1147,6 +1193,7 @@ describe('the schema as forms', () => {
 		const admin = new FakeAdmin()
 		await openForms(admin)
 		await editEntity('Products')
+		fireEvent.click(await within(document.querySelector('[role=tabpanel]:not([hidden]) .lw-schema-forms') as HTMLElement).findByRole('tab', { name: /^Properties/ }))
 		const properties = await screen.findByRole('table', { name: 'properties' })
 		// no type: string, as λORM takes it
 		expect((within(properties).getByLabelText('id type') as HTMLSelectElement).selectedOptions[0].textContent).toBe('integer')
@@ -1286,27 +1333,26 @@ describe('the schema as forms', () => {
 		await waitFor(() => expect(admin.patches[0]).toEqual({ op: 'add', at: ['infrastructure', 'mappings'], value: { name: 'crm', extends: ['postal', 'geo'] } }))
 	})
 
-	test('an enum: Config (its YAML, with its description) and List (its description, then its values), and its buttons', async () => {
+	test('an enum: Information (its description), Config (its YAML) and List (its values), and its buttons', async () => {
 		const admin = new FakeAdmin()
 		await openForms(admin)
 		unfold(row('domain'))
 		fireEvent.click(await rowSoon('Enums'))
 		fireEvent.click(await rowSoon('States'))
-		await waitFor(() => expect(screen.getAllByRole('tab').map(t => t.textContent).filter(t => ['Config', 'List (1)'].includes(t ?? ''))).toEqual(['Config', 'List (1)']))
+		await waitFor(() => expect(screen.getAllByRole('tab').map(t => t.textContent).filter(t => ['Information', 'Config', 'List (1)'].includes(t ?? ''))).toEqual(['Information', 'Config', 'List (1)']))
 		expect(screen.getByRole('button', { name: 'Help' })).toBeTruthy()
 		for (const name of ['Rename', 'Delete', 'Edit']) expect(tool(name).disabled).toBe(false)
+		expect((await screen.findByLabelText('Description') as HTMLTextAreaElement).value).toBe('Of a product')
+		fireEvent.click(screen.getByRole('tab', { name: 'Config' }))
 		const config = screen.getByLabelText('Config States') as HTMLTextAreaElement
 		expect(config.value).toContain('description: Of a product')
 		expect(config.value).toContain('For sale')
 		fireEvent.click(screen.getByRole('tab', { name: /^List \(/ }))
-		const description = await screen.findByLabelText('description')
-		expect(description.textContent).toBe('Of a product')
 		const values = screen.getByRole('table', { name: 'values' })
-		// the description before the list
-		expect(description.compareDocumentPosition(values) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
 		expect(within(values).getAllByRole('columnheader').map(h => h.textContent)).toEqual(['name', 'value', 'description'])
 		await press('Edit')
-		fireEvent.change(screen.getByLabelText('description'), { target: { value: 'The states of a product' } })
+		fireEvent.click(screen.getByRole('tab', { name: 'Information' }))
+		fireEvent.change(screen.getByLabelText('Description'), { target: { value: 'The states of a product' } })
 		await press('Save')
 		await waitFor(() => expect(admin.patches).toHaveLength(1))
 		expect(admin.patches[0]).toMatchObject({ op: 'set', at: ['domain', 'enums', 'States'], value: { name: 'States', description: 'The states of a product', values: [{ name: 'on', value: 1, description: 'For sale' }] } })
@@ -1377,6 +1423,7 @@ describe('the variables of the connections and the code of the domain', () => {
 		await waitFor(() => expect(row('infrastructure')).toBeTruthy())
 		fireEvent.click(row('infrastructure'))
 		fireEvent.click(await rowSoon('variables (.env)'))
+		fireEvent.click(await screen.findByRole('tab', { name: /^List \(/ }))
 		await screen.findByText('not in .env')
 		// each column says what it is
 		expect(screen.getAllByRole('columnheader').map(h => h.textContent)).toEqual(['variable', 'state', 'used in', 'value', ''])
@@ -1435,6 +1482,7 @@ describe('the explorer as the workspace is', () => {
 		fireEvent.click(row('state'))
 		fireEvent.click(await rowSoon('data'))
 		fireEvent.click(await rowSoon('seed.sql'))
+		fireEvent.click(await screen.findByRole('tab', { name: 'Content' }))
 		const file = await screen.findByLabelText('data/seed.sql', { selector: 'textarea' }) as HTMLTextAreaElement
 		expect(file.value).toBe('INSERT INTO x VALUES (1);')
 		expect(file.readOnly).toBe(true)
@@ -1470,6 +1518,7 @@ describe('the explorer as the workspace is', () => {
 		expect(await screen.findByRole('dialog', { name: 'Code (build)' })).toBeTruthy()
 		fireEvent.click(within(screen.getByRole('dialog', { name: 'Code (build)' })).getByRole('button', { name: 'Cancel' }))
 		fireEvent.click(row('application'))
+		fireEvent.click(await within(await screen.findByRole('tablist', { name: 'application — northwind/v1' })).findByRole('tab', { name: 'Config' }))
 		const app = await screen.findByLabelText('application', { selector: 'textarea' }) as HTMLTextAreaElement
 		expect(app.value).toContain('projects: []')
 		expect(app.readOnly).toBe(true)
@@ -1512,7 +1561,7 @@ describe('what the schema is, and the tabs', () => {
 		await waitFor(() => expect(row('northwind/v1')).toBeTruthy())
 		fireEvent.doubleClick(row('northwind/v1'))
 		await screen.findByRole('tab', { name: 'Actions' })
-		fireEvent.click(screen.getByRole('button', { name: 'new tab' }))
+		await newTab('New query', 'one')
 		const tabs = () => openTabs().map(t => t.textContent)
 		expect(tabs()).toHaveLength(3)
 		// the menu of the second tab: close the others
@@ -1520,12 +1569,163 @@ describe('what the schema is, and the tabs', () => {
 		fireEvent.click(screen.getByRole('menuitem', { name: 'Close others' }))
 		expect(tabs()).toHaveLength(1)
 		expect(openTabs()[0].getAttribute('aria-selected')).toBe('true')
-		fireEvent.click(screen.getByRole('button', { name: 'new tab' }))
+		await newTab('New script', 'two')
 		// no button for them: the right click of a tab
 		expect(screen.queryByRole('button', { name: 'tab actions' })).toBeNull()
 		fireEvent.contextMenu(openTabs()[0].parentElement!)
 		fireEvent.click(screen.getByRole('menuitem', { name: 'Close all' }))
 		expect(screen.queryAllByRole('tab')).toHaveLength(0)
+	})
+})
+
+describe('the + of the bar', () => {
+	const items = (menu: HTMLElement) => Object.fromEntries(within(menu).getAllByRole('group').map(g => [g.getAttribute('aria-label'), within(g).getAllByRole('menuitem').map(b => b.textContent?.trim())]))
+	const text = `application:
+  projects:
+    - name: Crm
+      file: ./projects/crm.yaml
+    - name: Sales
+      content: []
+infrastructure:
+  views:
+    - name: default
+    - name: crm
+`
+	const withProjects = () => {
+		const admin = new FakeAdmin()
+		admin.text = text
+		admin.projectTexts['projects/crm.yaml'] = { version: 'v1', text: 'content:\n  - name: customers\n    type: folder\n    content: []\n' }
+		return admin
+	}
+
+	test('everything that can be created, by where it goes; with the explorer hidden too', async () => {
+		show(new FakeAdmin())
+		await waitFor(() => expect(row('northwind/v1')).toBeTruthy())
+		fireEvent.click(screen.getByRole('button', { name: 'hide the explorer' }))
+		const menu = addMenu()
+		expect(items(menu)).toEqual({
+			application: ['project', 'folder', 'query', 'script', 'listener', 'task', 'expressionFunction', 'dialectFunction', 'transformationFunction'],
+			domain: ['entity', 'abstract', 'enum'],
+			infrastructure: ['view', 'role', 'mapping', 'source', 'stage'],
+			workbench: ['New folder', 'New query', 'New script', 'New diagram', 'New panel']
+		})
+		expect(menu.textContent).toContain('/northwind/v1')
+		fireEvent.click(within(menu).getByRole('menuitem', { name: 'entity' }))
+		expect(screen.queryByRole('menu')).toBeNull()
+		expect(openTabs().find(t => t.getAttribute('aria-selected') === 'true')?.textContent).toContain('New in Entities')
+	})
+
+	test('only what the credential may write', async () => {
+		show(new FakeAdmin({ ...ALL, applicationWrite: false, domainWrite: false, infrastructureWrite: false, schemaAdmin: false } as AdminCapabilities))
+		await waitFor(() => expect(row('northwind/v1')).toBeTruthy())
+		const menu = addMenu()
+		expect(Object.keys(items(menu))).toEqual(['workbench'])
+		expect(within(menu).queryByRole('menuitem', { name: 'New schema' })).toBeNull()
+	})
+
+	test('an element of a project asks which one, and its folder; a folder is created at once', async () => {
+		const admin = withProjects()
+		show(admin)
+		await waitFor(() => expect(row('northwind/v1')).toBeTruthy())
+		fireEvent.click(within(within(addMenu()).getByRole('group', { name: 'application' })).getByRole('menuitem', { name: 'folder' }))
+		const dialog = await screen.findByRole('dialog')
+		const project = () => within(dialog).getByRole('combobox', { name: 'project' }) as HTMLSelectElement
+		await waitFor(() => expect([...project().options].map(o => o.value)).toEqual(['Crm', 'Crm / customers', 'Sales']))
+		fireEvent.change(project(), { target: { value: 'Crm / customers' } })
+		fireEvent.change(within(dialog).getByRole('textbox', { name: 'Name' }), { target: { value: 'vip' } })
+		fireEvent.click(within(dialog).getByRole('button', { name: 'Create' }))
+		await waitFor(() => expect(admin.created).toEqual([{ schema: 'northwind/v1', project: 'Crm', folders: ['customers'], element: { name: 'vip', type: 'folder', content: [] } }]))
+		await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+		// a query: its form in a tab, created by its Save
+		fireEvent.click(within(within(addMenu()).getByRole('group', { name: 'application' })).getByRole('menuitem', { name: 'query' }))
+		const other = await screen.findByRole('dialog')
+		await waitFor(() => expect((within(other).getByRole('combobox', { name: 'project' }) as HTMLSelectElement).value).toBe('Crm'))
+		fireEvent.change(within(other).getByRole('textbox', { name: 'Name' }), { target: { value: 'top' } })
+		fireEvent.click(within(other).getByRole('button', { name: 'Create' }))
+		await waitFor(() => expect(openTabs().find(t => t.getAttribute('aria-selected') === 'true')?.textContent).toContain('Crm.top'))
+		expect(admin.created).toHaveLength(1)
+	})
+
+	test('without projects, an element can’t be created; a project can', async () => {
+		const admin = new FakeAdmin()
+		show(admin)
+		await waitFor(() => expect(row('northwind/v1')).toBeTruthy())
+		fireEvent.click(within(addMenu()).getByRole('menuitem', { name: 'task' }))
+		const dialog = await screen.findByRole('dialog')
+		await waitFor(() => expect(within(dialog).getByRole('combobox', { name: 'project' }).textContent).toBe('(empty)'))
+		fireEvent.change(within(dialog).getByRole('textbox', { name: 'Name' }), { target: { value: 'x' } })
+		expect((within(dialog).getByRole('button', { name: 'Create' }) as HTMLButtonElement).disabled).toBe(true)
+		fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+		fireEvent.click(within(addMenu()).getByRole('menuitem', { name: 'project' }))
+		const project = await screen.findByRole('dialog')
+		fireEvent.change(within(project).getByRole('textbox', { name: 'Name' }), { target: { value: 'Crm' } })
+		fireEvent.click(within(project).getByRole('button', { name: 'Create' }))
+		await waitFor(() => expect(admin.created).toEqual([{ schema: 'northwind/v1', name: 'Crm' }]))
+	})
+
+	test('export has all that what the tab shows can be saved as, on the right with the search', async () => {
+		const saved: { name: string, text: Promise<string> }[] = []
+		let blob: Blob | undefined
+		URL.createObjectURL = (b: any) => { blob = b; return 'blob:x' }
+		URL.revokeObjectURL = () => undefined
+		vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) { saved.push({ name: this.download, text: new Response(blob).text() }) })
+		try {
+			show(withProjects())
+			await waitFor(() => expect(row('northwind/v1')).toBeTruthy())
+			const bar = within(screen.getByRole('toolbar', { name: 'Actions of the tab' }))
+			const button = () => bar.getByRole('button', { name: 'export' }) as HTMLButtonElement
+			await newTab('New query', 'top sales')
+			// an empty query: nothing to save yet
+			const options = () => {
+				if (!screen.queryByRole('menu', { name: 'export' })) fireEvent.click(button())
+				return within(screen.getByRole('menu', { name: 'export' })).getAllByRole('menuitem') as HTMLButtonElement[]
+			}
+			await waitFor(() => expect(button().disabled).toBe(false))
+			expect(options().map(o => [o.textContent, o.disabled])).toEqual([['TXT', true]])
+			const panel = screen.getAllByRole('tabpanel').find(p => !p.hidden)!
+			fireEvent.change(within(panel).getByRole('textbox', { name: 'query' }), { target: { value: 'Products' } })
+			await waitFor(() => expect(options()[0].disabled).toBe(false))
+			fireEvent.click(options()[0])
+			expect(saved.map(s => s.name)).toEqual(['top-sales.txt'])
+			// a form without a name yet: another tab, its own
+			expect(screen.queryByRole('menu')).toBeNull()
+			fireEvent.click(within(addMenu()).getByRole('menuitem', { name: 'stage' }))
+			await waitFor(() => expect(options().map(o => o.textContent)).toEqual(['YAML']))
+			expect(screen.getByRole('group', { name: 'Definition' })).toBeTruthy()
+		} finally { vi.restoreAllMocks() }
+	})
+
+	test('what the application creates too is there, even without a connection', async () => {
+		const onClick = vi.fn()
+		render(<Workspace locale="en" history={false} connections={[]} newItems={[{ label: 'New connection', onClick }]} />)
+		const menu = addMenu()
+		expect(within(menu).getAllByRole('menuitem').map(b => b.textContent?.trim())).toEqual(['New connection'])
+		fireEvent.click(within(menu).getByRole('menuitem', { name: 'New connection' }))
+		expect(onClick).toHaveBeenCalledTimes(1)
+		expect(screen.queryByRole('menu')).toBeNull()
+	})
+
+	test('the menu of the application starts the bar; the connections have no title, count nor refresh of all', async () => {
+		const connection = { id: 'a', name: 'local', api: new FakeApi(), admin: false as const, store: new MemoryWorkspaceStore([], true) }
+		render(<Workspace locale="en" refreshMs={0} history={false} connections={[connection]} connectionsHeading={{ title: 'Connections', lead: <button>the app</button> }} />)
+		await waitFor(() => expect(screen.getAllByRole('treeitem').length).toBeGreaterThan(0))
+		const bar = screen.getByRole('toolbar', { name: 'Actions of the tab' })
+		expect(within(bar).getAllByRole('button')[0].textContent).toBe('the app')
+		expect(screen.queryByText('Connections')).toBeNull()
+		expect(screen.queryByRole('button', { name: /^Refresh Connections/ })).toBeNull()
+		// each connection has its own
+		expect(screen.getByRole('button', { name: /^Refresh local/ })).toBeTruthy()
+	})
+
+	test('a role asks its view', async () => {
+		show(withProjects())
+		await waitFor(() => expect(row('northwind/v1')).toBeTruthy())
+		fireEvent.click(within(addMenu()).getByRole('menuitem', { name: 'role' }))
+		const dialog = await screen.findByRole('dialog')
+		await waitFor(() => expect((within(dialog).getByRole('combobox', { name: 'view' }) as HTMLSelectElement).value).toBe('default'))
+		fireEvent.change(within(dialog).getByRole('combobox', { name: 'view' }), { target: { value: 'crm' } })
+		fireEvent.click(within(dialog).getByRole('button', { name: 'Create' }))
+		await waitFor(() => expect(openTabs().find(t => t.getAttribute('aria-selected') === 'true')?.textContent).toContain('crm · Roles'))
 	})
 })
 
@@ -1702,6 +1902,7 @@ describe('what an entity inherits from the abstract one it extends', () => {
 	test('its view: extends Audited, and where each property comes from', async () => {
 		const view = await openCustomers()
 		await within(view).findByText('extends Audited')
+		fireEvent.click(within(view).getByRole('tab', { name: /^Properties/ }))
 		const table = view.querySelector('.lw-form-table') as HTMLElement
 		expect([...table.querySelectorAll('th')].map(th => th.textContent).at(-1)).toBe('Inherited')
 		const origin = (name: string) => [...table.querySelectorAll('tbody tr')].find(tr => tr.children[1]?.textContent === name)?.lastElementChild?.textContent
@@ -1715,7 +1916,8 @@ describe('what an entity inherits from the abstract one it extends', () => {
 		await press('Edit')
 		const form = await waitFor(() => { const f = document.querySelector('[role=tabpanel]:not([hidden]) .lw-schema-forms'); expect(f).toBeTruthy(); return f as HTMLElement })
 		await waitFor(() => expect(tool('Edit').disabled).toBe(true))
-		expect(within(form).getAllByRole('tab').map(t => t.textContent)[0]).toBe('Properties (2 + 1)')
+		expect(within(form).getAllByRole('tab').map(t => t.textContent).slice(0, 2)).toEqual(['Information', 'Properties (2 + 1)'])
+		fireEvent.click(within(form).getByRole('tab', { name: 'Properties (2 + 1)' }))
 		const inherited = within(form).getByRole('group', { name: 'properties Inherited from Audited' })
 		expect(inherited.textContent).toContain('Read only here: it is changed in Audited.')
 		const name = within(inherited).getByRole('textbox', { name: 'createdAt name' }) as HTMLInputElement
@@ -1746,7 +1948,8 @@ describe('what an entity inherits from the abstract one it extends', () => {
 		fireEvent.click(await within(view).findByRole('button', { name: 'extends Audited' }))
 		const abstract = await viewOf('Audited')
 		expect(within(abstract).getByText('abstract')).toBeTruthy()
-		expect(within(abstract).getAllByRole('tab').map(t => t.textContent)).toEqual(['Properties (2)', 'Relations (0)', 'Keys and indexes', 'Constraints (0)', 'Extended by (1)'])
+		expect(within(abstract).getAllByRole('tab').map(t => t.textContent)).toEqual(['Information', 'Properties (2)', 'Relations (0)', 'Keys and indexes', 'Constraints (0)', 'Extended by (1)'])
+		fireEvent.click(within(abstract).getByRole('tab', { name: 'Properties (2)' }))
 		expect(within(abstract).queryByRole('button', { name: 'Query' })).toBeNull()
 		const table = abstract.querySelector('.lw-form-table') as HTMLElement
 		expect([...table.querySelectorAll('tbody tr')].map(tr => [tr.children[1]?.textContent, tr.children[2]?.textContent])).toEqual([['createdAt', 'dateTime'], ['createdBy', 'string']])
@@ -1760,6 +1963,7 @@ describe('what an entity inherits from the abstract one it extends', () => {
 		const view = await openCustomers()
 		await press('Edit')
 		const form = await formOf('Customers')
+		fireEvent.click(await within(form).findByRole('tab', { name: 'Properties (2 + 1)' }))
 		fireEvent.click(within(within(form).getByRole('group', { name: 'properties Inherited from Audited' })).getByRole('button', { name: 'Open Audited' }))
 		await formOf('Audited')
 		expect(screen.getAllByRole('tab').map(t => t.textContent)).toEqual(expect.arrayContaining([expect.stringContaining('Customers'), expect.stringContaining('Audited')]))

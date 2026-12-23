@@ -135,7 +135,7 @@ export const QueryWizard: React.FC<QueryWizardProps> = ({ api, schema, domain, i
 	const unsorted = outputs.filter(o => !sorts.some(s => s.column === o.key))
 
 	const queryButton = (
-		<button type="button" aria-pressed={showQuery} title={m.query} onClick={() => setShowQuery(s => !s)}><Icons.query /> {m.queryButton}</button>
+		<button type="button" className="lw-tool" aria-pressed={showQuery} aria-label={m.queryButton} title={m.query} onClick={() => setShowQuery(s => !s)}><Icons.query size={18} /></button>
 	)
 
 	const body = (

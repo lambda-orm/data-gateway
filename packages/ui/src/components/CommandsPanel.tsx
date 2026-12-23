@@ -3,6 +3,8 @@ import { AdminApiPort, CommandName, CommandPreview, CommandsSummary, Job, Migrat
 import { adminMessagesOf, format } from '../domain/adminI18n'
 import { sourceMessagesOf } from '../domain/sourceI18n'
 import { PreviewSentence, sentenceText } from '../domain/sourceView'
+import { informationMessagesOf } from '../domain/informationI18n'
+import { viewRoleOf } from '../domain/queryOptions'
 import { toYaml } from '../domain/results'
 import { Icons, Modal } from './dialogs'
 import { BuildDialog } from './BuildDialog'
@@ -31,6 +33,8 @@ export interface CommandsPanelProps {
 	editRequest?: number
 	/** the tab Information (what the schema or the stage is: its form) */
 	children?: React.ReactNode
+	/** its form says what the schema is, with the view, the role and the stage it works with; false: they are shown without it */
+	described?: boolean
 	/** its role of λORM or its stage chosen (its session): who shows them follows (the tree) */
 	onChosen?: () => void
 	/** changes when its role or its stage is chosen elsewhere (the options of a query): its choices follow */
@@ -119,7 +123,7 @@ const download = (name: string, value: unknown) => {
  * job; push, drop and import first show what they will do (the sentences by source, the rows of each entity) and run
  * exactly that. The last jobs, with their result.
  */
-export const CommandsPanel: React.FC<CommandsPanelProps> = ({ admin, schema, canSave = false, locale, pollMs = 1000, canBuild = false, title, children, onChosen, scopeRevision, stageName, editRequest }) => {
+export const CommandsPanel: React.FC<CommandsPanelProps> = ({ admin, schema, canSave = false, locale, pollMs = 1000, canBuild = false, title, children, onChosen, scopeRevision, stageName, editRequest, described }) => {
 	// the form of a command that needs a file (import) or a choice (build)
 	const [form, setForm] = useState<'import' | 'build'>()
 	const [built, setBuilt] = useState<{ path: string, written?: string }[]>()
@@ -293,6 +297,46 @@ export const CommandsPanel: React.FC<CommandsPanelProps> = ({ admin, schema, can
 		</>
 	)
 
+	// what it works with, in its information: the view, a role of it among the person's own (the option view is both:
+	// view.role) and a stage of that role
+	const t = informationMessagesOf(locale)
+	const all = (views.length ? views : scope?.view ? [scope.view] : []).map(name => ({ name, ...viewRoleOf(name) }))
+	const current = viewRoleOf(scope?.view ?? '')
+	const roles = all.filter(v => v.view === current.view && v.role)
+	const works = !stageName && (
+		<>
+			{scope?.view && admin.choose && (
+				<>
+					<label className="lw-form-field"><span>{m.viewChoice}</span>
+						{/* another view: with the same role when it is there too, else its first one */}
+						<select aria-label="view" value={current.view} disabled={busy} onChange={e => {
+							const of = all.filter(v => v.view === e.target.value)
+							choose({ view: (of.find(v => v.role === current.role) ?? of[0]).name })
+						}}>
+							{[...new Set(all.map(v => v.view))].map(v => <option key={v} value={v}>{v}</option>)}
+						</select>
+					</label>
+					<label className="lw-form-field"><span>{t.role}</span>
+						<select aria-label="role" value={current.role} disabled={busy || roles.length === 0} onChange={e => choose({ view: roles.find(v => v.role === e.target.value)!.name })}>
+							{roles.map(v => <option key={v.role} value={v.role}>{v.role}</option>)}
+						</select>
+					</label>
+				</>
+			)}
+			<label className="lw-form-field"><span>{m.stage}</span>
+				<select aria-label="stage" value={stage} disabled={busy} onChange={e => {
+					setStage(e.target.value)
+					setPreview(undefined)
+					// what it works with: the stage of its role it chose, kept in its session
+					if (scope?.view && admin.choose) choose({ view: scope.view, stage: e.target.value })
+				}}>
+					{(scope?.stages?.length ? scope.stages : summary?.stages ?? []).map(s => <option key={s} value={s}>{s}</option>)}
+				</select>
+			</label>
+		</>
+	)
+	const inForm = described ?? !!children
+
 	return (
 		<section className="lw-commands" aria-label={`${m.commands} — ${schema || '/'}`}>
 			<div className="lw-header">
@@ -306,30 +350,12 @@ export const CommandsPanel: React.FC<CommandsPanelProps> = ({ admin, schema, can
 						))}
 					</div>
 				)}
-				{scope?.view && admin.choose && (
-					<label className="lw-type">{m.viewChoice}{' '}
-						<select aria-label="view" value={scope.view} disabled={busy} onChange={e => choose({ view: e.target.value })}>
-							{(views.length ? views : [scope.view]).map(v => <option key={v} value={v}>{v}</option>)}
-						</select>
-					</label>
-				)}
-				{!stageName && (
-					<label className="lw-type">{m.stage}{' '}
-						<select aria-label="stage" value={stage} onChange={e => {
-							setStage(e.target.value)
-							setPreview(undefined)
-							// what it works with: the stage of its role it chose, kept in its session
-							if (scope?.view && admin.choose) choose({ view: scope.view, stage: e.target.value })
-						}}>
-							{(scope?.stages?.length ? scope.stages : summary?.stages ?? []).map(s => <option key={s} value={s}>{s}</option>)}
-						</select>
-					</label>
-				)}
 				<span className="lw-form-bar" ref={setBar} />
 			</div>
 			{error && <div className="lw-notice" role="alert">{error}</div>}
+			{!inForm && (tab === 'information' || !children) && works}
 			{/* kept while the actions are seen: a form half written stays */}
-			{children && <div hidden={tab === 'actions'}><FormPlaceContext.Provider value={{ bar, show: () => setTab(now => now === 'actions' ? 'information' : now), part: stageName ? tab === 'actions' ? 'information' : tab : undefined }}>{children}</FormPlaceContext.Provider></div>}
+			{children && <div hidden={tab === 'actions'}><FormPlaceContext.Provider value={{ bar, show: () => setTab(now => now === 'actions' ? 'information' : now), part: stageName ? tab === 'actions' ? 'information' : tab : undefined, works }}>{children}</FormPlaceContext.Provider></div>}
 			{form === 'build' && <BuildDialog admin={admin} schema={schema} locale={locale} onClose={() => setForm(undefined)} onBuilt={setBuilt} />}
 			{form === 'import' && (
 				<Modal title="import…" onClose={() => setForm(undefined)}>

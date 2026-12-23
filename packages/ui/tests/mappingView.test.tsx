@@ -52,8 +52,10 @@ describe('the view of a mapping', () => {
 	test('its entities with their tables; one unfolded, its properties with their columns; the filter; the diagram', async () => {
 		const opened: string[] = []
 		render(<MappingView api={new MappingApi()} schema="northwind/v1" name="crm" locale="en" onOpenEntity={e => opened.push(e)} />)
-		// the first tab is List, and it opens with it (Config only with the administration)
-		await waitFor(() => expect(screen.getAllByRole('tab').map(t => t.textContent)).toEqual(['List (2)', 'Diagram']))
+		// Information first; Config only with the administration
+		await waitFor(() => expect(screen.getAllByRole('tab').map(t => t.textContent)).toEqual(['Information', 'List (2)', 'Diagram']))
+		await screen.findByText('2: crm_companies, crm_locations')
+		fireEvent.click(screen.getByRole('tab', { name: 'List (2)' }))
 		expect(screen.getByRole('tab', { name: 'List (2)' }).getAttribute('aria-selected')).toBe('true')
 		await waitFor(() => expect(screen.getByText('crm_companies')).toBeTruthy())
 		expect(screen.queryByText('legal_name')).toBeNull()
@@ -71,6 +73,7 @@ describe('the view of a mapping', () => {
 
 	test('the order of the properties: by name at first, or as the mapping declares them', async () => {
 		render(<MappingView api={new MappingApi()} schema="s" name="crm" locale="en" />)
+		fireEvent.click(await screen.findByRole('tab', { name: 'List (2)' }))
 		await waitFor(() => expect(screen.getByText('crm_locations')).toBeTruthy())
 		fireEvent.click(screen.getByText('Locations'))
 		const rows = () => screen.getAllByRole('row').map(r => r.getAttribute('aria-label')).filter(n => n?.startsWith('Locations.'))
@@ -87,7 +90,7 @@ describe('the view of a mapping', () => {
 		const focus = { section: 'mappings' as const, name: 'crm' }
 		render(<MappingView api={api} schema="s" name="crm" locale="en" form={<SchemaForms admin={admin} api={api} schema="s" writable locale="en" focus={focus} />} />)
 		const tabs = await screen.findByRole('tablist', { name: 'crm' })
-		await waitFor(() => expect(within(tabs).getAllByRole('tab').map(t => t.textContent)).toEqual(['Config', 'List (1)', 'Diagram']))
+		await waitFor(() => expect(within(tabs).getAllByRole('tab').map(t => t.textContent)).toEqual(['Information', 'Config', 'List (1)', 'Diagram']))
 		fireEvent.click(within(tabs).getByRole('tab', { name: 'List (1)' }))
 		expect(screen.queryByLabelText('Companies table')).toBeNull()
 		fireEvent.click(screen.getByRole('button', { name: 'Edit' }))

@@ -1,5 +1,6 @@
-import React, { useEffect, useRef, useState } from 'react'
-import { Check, ChevronLeft, Play, ArrowDownToLine, Funnel, Save, SlidersHorizontal, ArrowUpToLine, Boxes, Braces, ChartNetwork, ChevronRight, Code, Database, DatabasePlus, Download, Ellipsis, Eraser, FileCode, FileCog, FilePlus, FileSpreadsheet, FileText, Folder, FolderCode, FolderDown, FolderInput, FolderKanban, FolderOutput, FolderPlus, GitCompareArrows, GripVertical, PackageSearch, Unplug, Globe, HardDriveDownload, HardDriveUpload, Info, KeyRound, Layers, ListTree, Merge, PanelLeft, Pencil, Plug, Plus, Route, ScanSearch, Server, Settings2, SquareArrowOutUpRight, SquareTerminal, Table2, Trash2, Upload, Workflow, X, Cable, Copy, Hand, Library, MousePointer2, Network, TriangleAlert, WandSparkles, ListIndentIncrease, ZoomIn, ZoomOut, PanelTop, LayoutGrid, LayoutDashboard, Map as MapIcon, HardDrive, RefreshCw, RotateCw, History, Undo2, Redo2, SaveAll, FilePen as SavePlus, Sprout, FlaskConical, Shield, Eye, UserCog, SquareFunction, DatabaseZap, Shuffle, List as ListIcon, TextCursorInput, type LucideIcon } from 'lucide-react'
+import React, { useLayoutEffect, useEffect, useRef, useState } from 'react'
+import { CircleHelp, ExternalLink, Check, ChevronLeft, Play, ArrowDownToLine, Funnel, Save, SlidersHorizontal, ArrowUpToLine, Boxes, Braces, ChartNetwork, ChevronRight, Code, Database, DatabasePlus, Download, Ellipsis, Eraser, FileCode, FileCog, FilePlus, FileSpreadsheet, FileText, Folder, FolderCode, FolderDown, FolderInput, FolderKanban, FolderOutput, FolderPlus, GitCompareArrows, GripVertical, PackageSearch, Unplug, Globe, HardDriveDownload, HardDriveUpload, Info, KeyRound, Layers, ListTree, Merge, PanelLeft, Pencil, Plug, Plus, Route, ScanSearch, Server, Settings2, SquareArrowOutUpRight, SquareTerminal, Table2, Trash2, Upload, Workflow, X, Cable, Copy, Hand, Library, MousePointer2, Network, TriangleAlert, WandSparkles, ListIndentIncrease, ZoomIn, ZoomOut, PanelTop, LayoutGrid, LayoutDashboard, Map as MapIcon, HardDrive, RefreshCw, RotateCw, History, Undo2, Redo2, SaveAll, Maximize, Search, FilePen as SavePlus, Sprout, FlaskConical, Shield, Eye, UserCog, SquareFunction, DatabaseZap, Shuffle, List as ListIcon, TextCursorInput, type LucideIcon } from 'lucide-react'
+import { BarPlaceContext } from './BarPlace'
 import { createPortal } from 'react-dom'
 
 /** A modal: the page behind can't be used; Escape or Cancel closes it. On the body: no panel clips it or covers it */
@@ -25,7 +26,8 @@ export const Modal: React.FC<{ title: string, onClose: () => void, children: Rea
 		<div className={`lw-modal-back lw-workbench lw-${theme}`} onMouseDown={e => { if (e.target === e.currentTarget) onClose() }}>
 			<div className="lw-modal" role="dialog" aria-modal="true" aria-label={title} ref={box}>
 				<h3>{title}</h3>
-				{children}
+				{/* over the page: what it shows has its own bars */}
+				<BarPlaceContext.Provider value={undefined}>{children}</BarPlaceContext.Provider>
 			</div>
 		</div>,
 		document.body
@@ -131,6 +133,8 @@ export const Icons = {
 	back: icon(ChevronLeft),
 	upload: icon(Upload),
 	download: icon(Download),
+	help: icon(CircleHelp),
+	external: icon(ExternalLink),
 	open: icon(SquareArrowOutUpRight),
 	plus: icon(Plus),
 	panel: icon(PanelLeft),
@@ -186,7 +190,11 @@ export const Icons = {
 	model: icon(Braces),
 	projects: icon(FolderKanban),
 	metadata: icon(Library),
+	search: icon(Search),
 	arrange: icon(LayoutGrid),
+	/** a diagram: all of it in the view; its boxes back to their places */
+	fit: icon(Maximize),
+	relayout: icon(RefreshCw),
 	zoomIn: icon(ZoomIn),
 	zoomOut: icon(ZoomOut),
 	pointer: icon(MousePointer2),
@@ -218,9 +226,23 @@ export const Icons = {
 }
 
 /** A small button that opens a list of actions; a click outside or Escape closes it */
-export const MenuButton: React.FC<{ label: string, icon: React.ReactNode, items: { label: string, icon?: React.ReactNode, onClick: () => void }[], disabled?: boolean, text?: boolean }> = ({ label, icon: content, items, disabled, text }) => {
+/** what opens under a button of a bar, kept inside the window: it opens to the other side when it doesn't fit */
+export const useInside = (box: React.RefObject<HTMLElement>, open: boolean) => {
+	useLayoutEffect(() => {
+		const el = box.current
+		if (!open || !el) return
+		el.style.left = el.style.right = ''
+		const edge = el.closest('.lw-general-bar')?.getBoundingClientRect().left ?? 0
+		const { left, right } = el.getBoundingClientRect()
+		if (left < edge) { el.style.left = '0'; el.style.right = 'auto' } else if (right > window.innerWidth) { el.style.left = 'auto'; el.style.right = '0' }
+	}, [open])
+}
+
+export const MenuButton: React.FC<{ label: string, icon: React.ReactNode, items: { label: string, icon?: React.ReactNode, onClick: () => void }[], disabled?: boolean, text?: boolean, tool?: boolean }> = ({ label, icon: content, items, disabled, text, tool }) => {
 	const [open, setOpen] = useState(false)
 	const box = useRef<HTMLSpanElement>(null)
+	const list = useRef<HTMLSpanElement>(null)
+	useInside(list, open)
 	useEffect(() => {
 		if (!open) return
 		const outside = (e: MouseEvent) => { if (!box.current?.contains(e.target as Node)) setOpen(false) }
@@ -231,11 +253,11 @@ export const MenuButton: React.FC<{ label: string, icon: React.ReactNode, items:
 	}, [open])
 	return (
 		<span className="lw-menu" ref={box}>
-			<button className={text ? 'lw-menu-text' : 'lw-icon-button'} aria-label={label} title={label} aria-haspopup="menu" aria-expanded={open} disabled={disabled} onClick={() => setOpen(!open)}>
+			<button className={tool ? 'lw-tool' : text ? 'lw-menu-text' : 'lw-icon-button'} aria-label={label} title={label} aria-haspopup="menu" aria-expanded={open} disabled={disabled} onClick={() => setOpen(!open)}>
 				{content}{text && <> {label} ▾</>}
 			</button>
 			{open && (
-				<span role="menu" className="lw-menu-list">
+				<span role="menu" className="lw-menu-list" ref={list}>
 					{items.map(item => (
 						<button key={item.label} role="menuitem" onClick={() => { setOpen(false); item.onClick() }}>{item.icon} {item.label}</button>
 					))}
