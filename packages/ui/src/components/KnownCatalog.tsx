@@ -60,7 +60,9 @@ export const KnownCatalog: React.FC<{ w: SourceWizardMessages, products: KnownPr
 		<section ref={top} className="lw-known" aria-label={w.known}>
 			<div className="lw-toolbar lw-source-wizard-top lw-known-bar">
 				<input type="search" className="lw-known-search" autoFocus aria-label={w.search} placeholder={w.search} value={text} onChange={e => { setText(e.target.value); toPage(1) }} />
-				<span className="lw-type" role="status">{format(w.found, { n: found.length, total: products.length })}</span>
+				{found.length > SIZES[0]
+					? <Pager w={w} page={page} size={size} sizes={SIZES} total={found.length} onPage={toPage} onSize={bySize} />
+					: <span className="lw-type" role="status">{format(w.found, { n: found.length, total: products.length })}</span>}
 				<span className="lw-segmented" role="group">
 					<button type="button" aria-pressed={view === 'cards'} className={view === 'cards' ? 'lw-active' : ''} onClick={() => show('cards')}><Icons.arrange size={14} /> {w.asCards}</button>
 					<button type="button" aria-pressed={view === 'list'} className={view === 'list' ? 'lw-active' : ''} onClick={() => show('list')}><Icons.list size={14} /> {w.asList}</button>
@@ -107,7 +109,6 @@ export const KnownCatalog: React.FC<{ w: SourceWizardMessages, products: KnownPr
 					</tbody>
 				</table>
 			)}
-			{found.length > SIZES[0] && <Pager w={w} page={page} size={size} sizes={SIZES} total={found.length} onPage={toPage} onSize={bySize} />}
 		</section>
 	)
 }
