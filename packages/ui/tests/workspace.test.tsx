@@ -139,7 +139,7 @@ describe('Workspace', () => {
 			folder('p1', 'Ventas', undefined, S), folder('f1', 'Mensual', 'p1', S), { ...query('q1', 'Total', 'p1'), schema: S }, folder('p2', 'Compras', undefined, S)
 		], true)
 		render(<Workspace api={new DomainApi()} store={store} history={false} locale="es" />)
-		await waitFor(() => expect(row('northwind/v1')).toBeTruthy())
+		await waitFor(() => expect(row('workbench')).toBeTruthy())
 		openProjects()
 		await waitFor(() => expect(row('Ventas')).toBeTruthy())
 		fireEvent.click(row('Ventas'))
