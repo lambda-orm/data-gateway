@@ -1,9 +1,10 @@
 # Changelog
 
-### Unreleased
+### 1.35.0 (2026-12-23)
 
 - **A stage has three tabs**: Information (its name and its description, new), Rules (its sources in order, with their
   conditions) and Actions. Information and Rules are edited and saved each on its own; another name renames the stage.
+  Its description stays after a pull with the data-gateway ≥ 9.38.1.
 
 ### 1.34.0 (2026-12-23)
 
