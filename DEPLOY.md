@@ -65,7 +65,8 @@ for both architectures (x64, arm64), and smoke-tests each architecture on a nati
 
 With the `latest*.yml` and `.blockmap` files of the updater, they are published as the GitHub release `ide-v<version>`
 of this repository (its notes: the entry of that version in `packages/ide/CHANGELOG.md`), with the `GITHUB_TOKEN`. The
-version is the IDE's: the same release bumps the image and the executables.
+version is the IDE's: the same release bumps the image and the executables. When GitHub has no macOS runner free, the
+release goes out without the files of macOS: *Re-run failed jobs* in that run builds them and adds them to it.
 
 **The latest release of this repository is always the IDE's**: the updater of the app (Windows, AppImage) and the IDE
 page of the wiki read it. So Changesets creates no GitHub releases (`createGithubReleases: false` in `release.yml`), the
