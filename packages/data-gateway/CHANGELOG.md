@@ -32,7 +32,7 @@ All notable changes to this project will be documented in this file.
   in order: all of them, or none.
 - **The `description` of a source** in the `lambdaORM.yaml` stays when pull, introspect or incorporate write it (λORM
   does not have it and it was taken out).
-- λORM 0.1.21: MySQL and SQLite quote more reserved words; in MySQL the date zero is read as null and only `TINYINT(1)`
+- λORM 0.1.22, and from 0.1.21: MySQL and SQLite quote more reserved words; in MySQL the date zero is read as null and only `TINYINT(1)`
   is a boolean.
 
 ### 9.37.1 (2026-12-21)
