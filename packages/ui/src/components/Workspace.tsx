@@ -1300,18 +1300,18 @@ export const Workspace: React.FC<WorkspaceProps> = ({ store, workspaceKey, maxTa
 				</span>
 				<ActionBar fixed actions={activeTab ? actionsOf(activeTab) : {}} saveAll={{ count: unsaved.length, busy: savingAll, run: saveAll }} locale={workbench.locale} />
 				<span className={`lw-bar-tools lw-workbench lw-${theme}`} ref={setBarTools} />
-				{/* on the right, always in the same place: the search of what the tab shows (its text, its rows, its diagram),
-				which puts its own box here, and what it can be exported as */}
+				{/* on the right, always in the same place: how it is seen, what is imported and exported; the search of what the tab shows,
+				which puts its own box here (its text, its rows, its diagram); its help */}
 				<span className="lw-bar-end">
+					<ViewButton views={activeTab ? viewsOf(activeTab) : []} locale={workbench.locale} />
+					<ImportButton items={activeTab ? importsOf(activeTab) : []} locale={workbench.locale} />
+					<ExportButton items={activeTab ? exportsOf(activeTab) : []} locale={workbench.locale} />
 					<span className="lw-bar-search">
 						<Icons.search size={16} />
 						<span className={`lw-bar-search-of lw-workbench lw-${theme}`} ref={setBarSearch} />
 						<input type="search" className="lw-bar-search-none" disabled aria-label={x.searchNone} placeholder={x.searchNone} />
 					</span>
-					<ViewButton views={activeTab ? viewsOf(activeTab) : []} locale={workbench.locale} />
 					<HelpButton topics={helpOf(activeTab)} locale={workbench.locale} />
-					<ImportButton items={activeTab ? importsOf(activeTab) : []} locale={workbench.locale} />
-					<ExportButton items={activeTab ? exportsOf(activeTab) : []} locale={workbench.locale} />
 				</span>
 			</div>
 			{/* hidden, it stays mounted: the connections (their schemas, what may be done) are of the tabs too */}
