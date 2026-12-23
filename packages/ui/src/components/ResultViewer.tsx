@@ -287,9 +287,9 @@ export const ResultViewer: React.FC<ResultViewerProps> = ({ result, maxRows = FI
 					</table>
 				)}
 				{(view === 'json' || view === 'yaml') && !tooLarge && !result.streaming && (
-					// in Monaco, read only: colors, folding, search; as tall as the text (up to 600 px)
+					// in Monaco, read only: colors, folding, search; in all the room there is
 					<CodeEditor key={view} ariaLabel={`result ${view}`} language={view} readOnly theme={theme} value={view === 'json' ? json : yaml} onChange={() => undefined}
-						height={Math.max(120, Math.min(Math.round((typeof window === 'undefined' ? 800 : window.innerHeight) * 0.75), (view === 'json' ? json : yaml).split('\n').length * 19 + 12))} />
+						height="fill" minHeight={120} />
 				)}
 			</div>
 		</div>

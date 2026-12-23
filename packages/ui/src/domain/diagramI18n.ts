@@ -17,6 +17,7 @@ export interface DiagramMessages {
 	fieldOrder: string
 	fieldOrderAlphabetical: string
 	fieldOrderDeclared: string
+	arrangeCentered: string
 }
 
 type Row = [keyof DiagramMessages, string, string, string, string, string, string, string, string, string, string]
@@ -37,7 +38,8 @@ const ROWS: Row[] = [
 	['relationsHint', 'Checked: its entity is in the diagram', 'Marcada: su entidad está en el diagrama', 'Marcada: sua entidade está no diagrama', 'Cochée : son entité est dans le diagramme', 'Selezionata: la sua entità è nel diagramma', 'Markiert: ihre Entität ist im Diagramm', 'Aangevinkt: de entiteit staat in het diagram', 'Marcada: la seva entitat és al diagrama', 'Marcada: a súa entidade está no diagrama', 'Markatuta: bere entitatea diagraman dago'],
 	['fieldOrder', 'Order of the fields', 'Orden de los campos', 'Ordem dos campos', 'Ordre des champs', 'Ordine dei campi', 'Reihenfolge der Felder', 'Volgorde van de velden', 'Ordre dels camps', 'Orde dos campos', 'Eremuen ordena'],
 	['fieldOrderAlphabetical', 'alphabetical', 'alfabético', 'alfabética', 'alphabétique', 'alfabetico', 'alphabetisch', 'alfabetisch', 'alfabètic', 'alfabética', 'alfabetikoa'],
-	['fieldOrderDeclared', 'as in the entity', 'como en la entidad', 'como na entidade', "comme dans l'entité", "come nell'entità", 'wie in der Entität', 'zoals in de entiteit', "com a l'entitat", 'como na entidade', 'entitatean bezala']
+	['fieldOrderDeclared', 'as in the entity', 'como en la entidad', 'como na entidade', "comme dans l'entité", "come nell'entità", 'wie in der Entität', 'zoals in de entiteit', "com a l'entitat", 'como na entidade', 'entitatean bezala'],
+	['arrangeCentered', 'the entity in the centre', 'la entidad en el centro', 'a entidade no centro', "l'entité au centre", "l'entità al centro", 'die Entität in der Mitte', 'de entiteit in het midden', "l'entitat al centre", 'a entidade no centro', 'entitatea erdian']
 ]
 
 const ORDER: Locale[] = ['en', 'es', 'pt', 'fr', 'it', 'de', 'nl', 'ca', 'gl', 'eu']

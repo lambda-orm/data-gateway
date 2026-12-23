@@ -24,25 +24,42 @@ const belowOf = (el: HTMLElement, scroller: HTMLElement): number => {
 	return below
 }
 
-/** the closest one that scrolls what holds an element (the page when none does) */
-const scrollerOf = (el: HTMLElement): HTMLElement => {
+/** the ones that scroll what holds an element, the closest first; the page, last */
+const scrollersOf = (el: HTMLElement): HTMLElement[] => {
+	const found: HTMLElement[] = []
 	for (let at = el.parentElement; at; at = at.parentElement) {
 		const overflow = getComputedStyle(at).overflowY
-		if ((overflow === 'auto' || overflow === 'scroll') && at.scrollHeight > 0) return at
+		if ((overflow === 'auto' || overflow === 'scroll') && at.scrollHeight > 0) found.push(at)
 	}
-	return (document.scrollingElement ?? document.documentElement) as HTMLElement
+	const page = (document.scrollingElement ?? document.documentElement) as HTMLElement
+	return found.includes(page) ? found : [...found, page]
 }
+
+/** Higher than any window: what grows with it is as high as what it holds */
+const ENDLESS = '100000px'
 
 /**
  * The height (inside its borders) from the top of an element to the bottom of the window or of what scrolls it, less
- * what goes under it.
+ * what goes under it. One that scrolls but is only as high as what it holds is no limit (it grows with the element, up
+ * to its own maximum): the next one is.
  */
 export const fillHeightOf = (el: HTMLElement): number => {
-	const scroller = scrollerOf(el)
-	const rect = el.getBoundingClientRect()
-	const page = scroller === document.scrollingElement || scroller === document.documentElement
-	const visibleBottom = page ? window.innerHeight : Math.min(window.innerHeight, scroller.getBoundingClientRect().bottom)
 	const own = getComputedStyle(el)
 	const borders = (parseFloat(own.borderTopWidth) || 0) + (parseFloat(own.borderBottomWidth) || 0)
-	return Math.floor(visibleBottom - rect.top - belowOf(el, scroller) - borders - 1)
+	const top = el.getBoundingClientRect().top
+	const scrollers = scrollersOf(el)
+	const bottoms = () => scrollers.map(s => s.getBoundingClientRect().bottom)
+	const now = bottoms()
+	const height = el.style.height
+	el.style.height = ENDLESS
+	const grown = bottoms()
+	el.style.height = height
+	let room = Infinity
+	for (const [i, scroller] of scrollers.entries()) {
+		const page = i === scrollers.length - 1
+		const bottom = page ? window.innerHeight : Math.min(window.innerHeight, grown[i])
+		room = Math.min(room, bottom - top - belowOf(el, scroller))
+		if (grown[i] - now[i] <= 1) break
+	}
+	return Math.floor(room - borders - 1)
 }

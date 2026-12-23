@@ -38,6 +38,8 @@ export interface CodeEditorProps {
 	/** its height; 'fill': down to the bottom of the window (again as the window or the page change), so that only the
 	 * editor scrolls, not the page with it */
 	height?: number | string | 'fill'
+	/** The least of 'fill', when there is less room (what holds it scrolls then) */
+	minHeight?: number
 	theme?: 'light' | 'dark'
 	ariaLabel: string
 	/** Suggestions of its own at a position (1-based): keys and values of a lambdaORM.yaml */
@@ -168,7 +170,7 @@ const TextExport: React.FC<{ text: string, language: CodeEditorProps['language']
 	return null
 }
 
-export const CodeEditor: React.FC<CodeEditorProps> = ({ value, onChange, language, readOnly = false, markers = [], decorations, onRun, height = 160, theme = 'light', ariaLabel, completion, triggerCharacters = [' ', ':'], compact = false, expressionVariables = STAGE_SOURCE_VARIABLES, inserter, history, listMarkers = true, lambda = false, formattable = true, searchable = false, exportable = searchable, locale }) => {
+export const CodeEditor: React.FC<CodeEditorProps> = ({ value, onChange, language, readOnly = false, markers = [], decorations, onRun, height = 160, minHeight = 200, theme = 'light', ariaLabel, completion, triggerCharacters = [' ', ':'], compact = false, expressionVariables = STAGE_SOURCE_VARIABLES, inserter, history, listMarkers = true, lambda = false, formattable = true, searchable = false, exportable = searchable, locale }) => {
 	const host = useRef<HTMLDivElement>(null)
 	const editor = useRef<Monaco.editor.IStandaloneCodeEditor>()
 	const monacoRef = useRef<typeof Monaco>()
@@ -389,7 +391,7 @@ export const CodeEditor: React.FC<CodeEditorProps> = ({ value, onChange, languag
 		const update = () => {
 			const el = box.current
 			if (!el || !el.offsetParent) return
-			setFillHeight(Math.max(200, fillHeightOf(el)))
+			setFillHeight(Math.max(minHeight, fillHeightOf(el)))
 		}
 		update()
 		window.addEventListener('resize', update)
@@ -397,7 +399,7 @@ export const CodeEditor: React.FC<CodeEditorProps> = ({ value, onChange, languag
 		if (box.current?.parentElement) observer?.observe(box.current.parentElement)
 		observer?.observe(document.body)
 		return () => { window.removeEventListener('resize', update); observer?.disconnect() }
-	}, [height])
+	}, [height, minHeight])
 	const size = height === 'fill' ? (fillHeight ?? 400) : height
 	// a YAML (not a line of a form) has a toolbar above it: expand, collapse (all, to a level), find, copy, wrap, format
 	const tooled = language === 'yaml' && !compact

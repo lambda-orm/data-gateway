@@ -481,7 +481,7 @@ export const AppElementView: React.FC<AppElementViewProps> = ({ admin, schema, p
 						<>
 							<label>{m.on}<select aria-label={m.on} disabled={readOnly} value={draft.on ?? 'start'} onChange={e => set({ on: e.target.value })}><option value="start">start</option><option value="end">end</option></select></label>
 							{input('condition', m.condition)}
-							{code('expression', m.expression, '3xpr', 220)}
+							{code('expression', m.expression, '3xpr', 'fill')}
 						</>
 					)}
 					{isTestedKind(kind) && (() => {
