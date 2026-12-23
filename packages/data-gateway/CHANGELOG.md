@@ -4,7 +4,7 @@ All notable changes to this project will be documented in this file.
 
 ## Versions
 
-### Unreleased
+### 9.38.1 (2026-12-23)
 
 - **The `description` of a stage** in the `lambdaORM.yaml` stays when pull, introspect or incorporate write it, as that of
   a source.
