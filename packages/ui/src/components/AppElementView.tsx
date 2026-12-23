@@ -1,5 +1,5 @@
-import React, { useEffect, useMemo, useState } from 'react'
-import { AdminApiPort, FunctionTestReport } from '../application/ports'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
+import { AdminApiPort, FileSinkPort, FunctionTestReport, HistoryPort, QueryApiPort } from '../application/ports'
 import { applicationMessagesOf } from '../domain/applicationI18n'
 import { AppElementKind, isFunctionKind, isTestedKind } from '../domain/appProjects'
 import { DomainInfo } from '../domain/diagram'
@@ -13,11 +13,15 @@ import { AppFunctionInfo, appCallsOf, appFunctionsOf, scriptCompletions } from '
 import { queryCallsOf } from '../domain/queryCalls'
 import { ExpressionLanguage } from '../application/ports'
 import { fieldOfProblem } from '../domain/schemaProblems'
-import { format, Locale } from '../domain/i18n'
-import { failure, fromYaml, measure, QueryResult } from '../domain/results'
-import { errorOf } from '../application/workbench'
-import { ResultViewer } from './ResultViewer'
-import { CodeEditor } from './CodeEditor'
+import { format } from '../domain/i18n'
+import { formatQuery } from '../domain/queryFormat'
+import { WizardStart, WizardState, wizardStartOf } from '../domain/queryWizard'
+import { fromYaml } from '../domain/results'
+import { CodeEditor, EditorHistory } from './CodeEditor'
+import { QueryElementTest } from './QueryElementTest'
+import { QueryElementToolbar } from './QueryElementToolbar'
+import { QueryWizard } from './QueryWizard'
+import { useFillHeight } from './useFillHeight'
 import { ConfirmDialog, Modal } from './dialogs'
 
 type Json = Record<string, any>
@@ -46,10 +50,13 @@ export interface AppElementViewProps {
 	domain?: () => Promise<DomainInfo>
 	/** the domain as TypeScript declarations (GET /{schema}/typings): the hovers and the errors of the body of a query */
 	typings?: () => Promise<string>
-	/** a query saved, run by the name its signature says (POST /{schema}/queries/{name}): its tab Run */
-	runQuery?: (name: string, data: unknown, options?: Record<string, unknown>) => Promise<unknown>
-	/** the views (roles of λORM) the credential may run it with; none chosen, the one of its session */
-	views?: () => Promise<string[]>
+	/** the API of the gateway: a query has its tab Test (run, plan…) and its wizard */
+	api?: QueryApiPort
+	/** of the results of its tab Test, as in a query of the workbench */
+	culture?: string
+	maxViewRows?: number
+	files?: FileSinkPort | false
+	history?: HistoryPort | false
 	/** of a schema that didn't start: what λORM found wrong in this element, shown where it is */
 	problems?: string[]
 	/** saved: a new one is in the project from now on */
@@ -59,6 +66,13 @@ export interface AppElementViewProps {
 	/** removed from its project: the tab closes */
 	onRemoved?: () => void
 	onDirty?: (dirty: boolean) => void
+}
+
+/** down to the bottom of the window: what it holds has its own scrolls */
+const FillHeight: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+	const box = useRef<HTMLDivElement>(null)
+	const height = useFillHeight(box)
+	return <div ref={box} style={{ height: height ?? '75vh' }}>{children}</div>
 }
 
 /** what a new element of each kind starts with, besides its name and description */
@@ -99,7 +113,7 @@ const textOf = (value: unknown): string => value === undefined ? '' : typeof val
  * tests). A new one is created by its Save; an existing one is
  * read only until Edit, and saved with the version read.
  */
-export const AppElementView: React.FC<AppElementViewProps> = ({ admin, schema, project, folders, name, kind, isNew = false, description, writable = false, theme = 'light', locale, revision, domain: loadDomain, typings: loadTypings, runQuery, views: loadViews, problems = [], onSaved, onRenamed, onRemoved, onDirty }) => {
+export const AppElementView: React.FC<AppElementViewProps> = ({ admin, schema, project, folders, name, kind, isNew = false, description, writable = false, theme = 'light', locale, revision, domain: loadDomain, typings: loadTypings, api, culture, maxViewRows, files, history, problems = [], onSaved, onRenamed, onRemoved, onDirty }) => {
 	const m = applicationMessagesOf(locale)
 	const [created, setCreated] = useState(!isNew)
 	const [original, setOriginal] = useState<Json>()
@@ -111,37 +125,17 @@ export const AppElementView: React.FC<AppElementViewProps> = ({ admin, schema, p
 	const dirty = editing && JSON.stringify(draft) !== JSON.stringify(original)
 	// a function in two tabs: its definition (signature, body or dialects) and its tests
 	const [part, setPart] = useState<'definition' | 'tests'>('definition')
-	// a query: its definition, or run with its parameters
-	const [queryPart, setQueryPart] = useState<'definition' | 'run'>('definition')
-	const [runData, setRunData] = useState('')
-	const [runView, setRunView] = useState('')
-	const [runViews, setRunViews] = useState<string[]>([])
-	const [runResult, setRunResult] = useState<QueryResult>()
-	const [running, setRunning] = useState(false)
-	// once, when its tab Run opens (loadViews is a new function at each render of the workspace)
-	useEffect(() => { if (kind === 'query' && queryPart === 'run' && !runViews.length) loadViews?.().then(setRunViews, () => undefined) }, [kind, queryPart])
+	// a query: its definition, or its tab Test (there since it is opened first); its wizard takes the place of both
+	const [queryPart, setQueryPart] = useState<'definition' | 'test'>('definition')
+	const [tested, setTested] = useState(false)
+	const bodyHistory = useRef<EditorHistory>()
+	const [wizard, setWizard] = useState<WizardState>()
+	const [wizardOpen, setWizardOpen] = useState<WizardStart>()
 	useEffect(() => { onDirty?.(dirty) }, [dirty])
 	// the last run of its tests (the gateway runs them as saved)
 	const [reports, setReports] = useState<FunctionTestReport[]>()
 	const [testing, setTesting] = useState(false)
 	const [testError, setTestError] = useState<string>()
-	// the data of a run: what is written, else the parameters of its signature empty
-	const runDataText = () => runData || JSON.stringify(Object.fromEntries((parseSignature(textOf(original?.signature))?.params ?? []).map(p => [p.name, null])), null, 2)
-	const run = async () => {
-		if (!runQuery) return
-		const started = Date.now()
-		setRunning(true)
-		try {
-			const text = runDataText().trim()
-			const data = text ? JSON.parse(text) : {}
-			const value = await runQuery(callNameOf(original?.signature, name), data, runView ? { view: runView } : undefined)
-			setRunResult(measure('execute', value, Date.now() - started))
-		} catch (e) {
-			setRunResult(failure('execute', errorOf(e), Date.now() - started))
-		} finally {
-			setRunning(false)
-		}
-	}
 	const runTests = async () => {
 		if (!admin.functionTests) return
 		setTesting(true)
@@ -292,6 +286,11 @@ export const AppElementView: React.FC<AppElementViewProps> = ({ admin, schema, p
 	}
 
 	const readOnly = !editing
+	// what the bar does to the text of a query is seen in its definition
+	const onBody = (change: (history: EditorHistory | undefined) => void) => { setQueryPart('definition'); change(bodyHistory.current) }
+	const setBody = (text: string) => onBody(history => history ? history.replace(text) : set({ body: text }))
+	const cancel = () => { setDraft(original); setEditing(false); setError(undefined); setWizardOpen(undefined) }
+	const startEditing = () => { setNotice(undefined); setEditing(true) }
 	const canWrite = writable && (created ? !!admin.updateProjectElement : !!admin.addProjectElement)
 	const input = (key: string, label: string, placeholder?: string) => (
 		<label>{label}<input aria-label={label} readOnly={readOnly} value={textOf(draft?.[key])} placeholder={placeholder} onChange={e => set({ [key]: e.target.value || undefined })} /></label>
@@ -300,7 +299,7 @@ export const AppElementView: React.FC<AppElementViewProps> = ({ admin, schema, p
 	const code = (key: string, label: string, language: 'typescript' | '3xpr', height: number | 'fill' = 160, titled = true) => (
 		<div className="lw-form-code">{titled && <span className="lw-type">{label}</span>}
 			<CodeEditor key={`${key}:${editing}`} value={textOf(draft?.[key])} onChange={v => set({ [key]: v })} language={language} readOnly={readOnly} height={height} theme={theme} ariaLabel={label}
-				{...(kind === 'query' && language === 'typescript' ? { lambda: true, completion: queryCompletion, triggerCharacters: ['.'], decorations: queryDecorations } : {})}
+				{...(kind === 'query' && language === 'typescript' ? { lambda: true, completion: queryCompletion, triggerCharacters: ['.'], decorations: queryDecorations, history: bodyHistory } : {})}
 				{...(language === '3xpr' ? { completion: bodyCompletion, triggerCharacters: ['.', '('], expressionVariables: parseSignature(textOf(draft?.signature))?.params.map(p => p.name) ?? [] } : {})} />
 		</div>
 	)
@@ -336,22 +335,59 @@ export const AppElementView: React.FC<AppElementViewProps> = ({ admin, schema, p
 	const marks = (found: string[]) => found.map(p => <small key={p} className="lw-error" role="alert">{p}</small>)
 	const invalid = (found: string[]) => found.length ? ' lw-invalid' : ''
 
-	return (
-		<section className="lw-app-element lw-workbench" aria-label={`${project}.${name}`}>
-			<div className="lw-header">
+	// (with its wizard open, what it writes isn't in the query yet)
+	const canSave = (!created || dirty) && !wizardOpen
+	const descriptionField = (
+		<label>{m.description}<textarea className="lw-description" aria-label={m.description} readOnly={readOnly} rows={3} value={textOf(draft?.description)} onChange={e => set({ description: e.target.value || undefined })} /></label>
+	)
+	const titles = (
+		<>
 				<h2 className="lw-title">{project}.{name}</h2>
 				<span className="lw-badge">{kind}</span>
 				{folders.length > 0 && <span className="lw-type">{format(m.inFolder, { where: [project, ...folders].join(' / ') })}</span>}
-				<span className="lw-spacer" />
-				{canWrite && !editing && <button type="button" className="lw-primary" onClick={() => { setNotice(undefined); setEditing(true) }} disabled={!draft}>{m.edit}</button>}
-				{writable && created && !editing && admin.renameProjectElement && <button type="button" onClick={() => { setNewName(name); setAsking('rename') }} disabled={!draft || busy}>{m.renameElement}</button>}
-				{writable && created && !editing && admin.removeProjectElement && <button type="button" className="lw-danger" onClick={() => setAsking('delete')} disabled={!draft || busy}>{m.deleteElement}</button>}
-				{canWrite && editing && (
-					<>
-						{created && <button type="button" onClick={() => { setDraft(original); setEditing(false); setError(undefined) }} disabled={busy}>{m.cancel}</button>}
-						<button type="button" className="lw-primary" onClick={save} disabled={busy || (created && !dirty)}>{created ? m.save : m.create}</button>
-					</>
-				)}
+		</>
+	)
+
+	return (
+		<section className="lw-app-element lw-workbench" aria-label={`${project}.${name}`}
+			onKeyDownCapture={kind === 'query'
+				? e => {
+					if (!(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== 's') return
+					e.preventDefault()
+					if (canWrite && editing && canSave && !busy) save()
+				}
+				: undefined}>
+			<div className="lw-header">
+				{kind === 'query'
+					? (
+						<>
+							<QueryElementToolbar locale={locale} text={textOf(draft?.body)} editing={editing && !wizardOpen} created={created} busy={busy || !draft}
+								onEdit={canWrite && !editing ? startEditing : undefined}
+								onRename={writable && created && !editing && admin.renameProjectElement ? () => { setNewName(name); setAsking('rename') } : undefined}
+								onSave={canWrite && editing ? save : undefined} canSave={canSave}
+								onCancel={canWrite && editing && created ? cancel : undefined}
+								onDelete={writable && created && !editing && admin.removeProjectElement ? () => setAsking('delete') : undefined}
+								onUndo={() => onBody(h => h?.undo())} onRedo={() => onBody(h => h?.redo())} onFormat={() => setBody(formatQuery(textOf(draft?.body)))}
+								onWizard={() => { if (domain) setWizardOpen(wizardStartOf(textOf(draft?.body), domain, wizard)) }} canWizard={!!api && !!domain} />
+							<span className="lw-spacer" />
+							{titles}
+						</>
+					)
+					: (
+						<>
+							{titles}
+							<span className="lw-spacer" />
+							{canWrite && !editing && <button type="button" className="lw-primary" onClick={startEditing} disabled={!draft}>{m.edit}</button>}
+							{writable && created && !editing && admin.renameProjectElement && <button type="button" onClick={() => { setNewName(name); setAsking('rename') }} disabled={!draft || busy}>{m.renameElement}</button>}
+							{writable && created && !editing && admin.removeProjectElement && <button type="button" className="lw-danger" onClick={() => setAsking('delete')} disabled={!draft || busy}>{m.deleteElement}</button>}
+							{canWrite && editing && (
+								<>
+									{created && <button type="button" onClick={cancel} disabled={busy}>{m.cancel}</button>}
+									<button type="button" className="lw-primary" onClick={save} disabled={busy || !canSave}>{created ? m.save : m.create}</button>
+								</>
+							)}
+						</>
+					)}
 			</div>
 			{asking === 'rename' && (
 				<Modal title={format(m.renameTitle, { name })} onClose={() => setAsking(undefined)} theme={theme}>
@@ -376,34 +412,41 @@ export const AppElementView: React.FC<AppElementViewProps> = ({ admin, schema, p
 					<ul>{problems.map(p => <li key={p}>{p}</li>)}</ul>
 				</div>
 			)}
-			{draft && (
+			{draft && kind === 'query' && (
+				<>
+					{wizardOpen && api && domain && (
+						<FillHeight>
+							<QueryWizard inline api={api} schema={schema} domain={domain} {...wizardOpen} theme={theme} locale={locale}
+								onClose={() => setWizardOpen(undefined)}
+								onAccept={(state, query) => { setWizard(state); setWizardOpen(undefined); setBody(query) }} />
+						</FillHeight>
+					)}
+					<div className="lw-query-element" hidden={!!wizardOpen}>
+						{api && (
+							<div className="lw-toolbar lw-function-tabs" role="tablist" aria-label={`${project}.${name}`}>
+								{([['definition', m.definition], ['test', m.testQuery]] as const).map(([key, label]) => (
+									<button key={key} type="button" role="tab" aria-selected={queryPart === key} className={queryPart === key ? 'lw-active' : ''}
+										onClick={() => { setQueryPart(key); if (key === 'test') setTested(true) }}>{label}</button>
+								))}
+							</div>
+						)}
+						<div className="lw-form lw-query-element" hidden={queryPart !== 'definition'}>
+							{descriptionField}
+							<div className="lw-form-code lw-query-signature"><span className="lw-type">{m.signatureOptional}</span>{signatureEditor(m.signatureOptional)}</div>
+							{code('body', m.body, 'typescript', 'fill')}
+						</div>
+						{api && tested && (
+							<QueryElementTest api={api} schema={schema} path={[project, ...folders, name].join('/')} hidden={queryPart !== 'test' || !!wizardOpen}
+								query={textOf(draft.body)} signature={textOf(draft.signature)} savedName={created && !dirty ? callNameOf(textOf(original?.signature), name) : undefined}
+								revision={revision} theme={theme} locale={locale} culture={culture} maxViewRows={maxViewRows} files={files} history={history}
+								onQueryChange={editing ? body => set({ body }) : undefined} />
+						)}
+					</div>
+				</>
+			)}
+			{draft && kind !== 'query' && (
 				<div className="lw-form">
-					<label>{m.description}<textarea className="lw-description" aria-label={m.description} readOnly={readOnly} rows={3} value={textOf(draft.description)} onChange={e => set({ description: e.target.value || undefined })} /></label>
-					{kind === 'query' && runQuery && (
-						<div className="lw-toolbar lw-function-tabs" role="tablist" aria-label={`${project}.${name}`}>
-							{([['definition', m.definition], ['run', m.runQuery]] as const).map(([key, label]) => (
-								<button key={key} type="button" role="tab" aria-selected={queryPart === key} className={queryPart === key ? 'lw-active' : ''} onClick={() => setQueryPart(key)}>{label}</button>
-							))}
-						</div>
-					)}
-					{kind === 'query' && (queryPart === 'definition' || !runQuery) && <><div className="lw-form-code lw-query-signature"><span className="lw-type">{m.signatureOptional}</span>{signatureEditor(m.signatureOptional)}</div>{code('body', m.body, 'typescript', 'fill')}</>}
-					{kind === 'query' && queryPart === 'run' && runQuery && (
-						<div className="lw-query-run">
-							<div className="lw-form-code"><span className="lw-type">{m.testData}</span>
-								<CodeEditor ariaLabel={m.testData} language="json" value={runDataText()} onChange={setRunData} height={110} theme={theme} />
-							</div>
-							<div className="lw-toolbar">
-								<label>{m.runView}<select aria-label={m.runView} value={runView} onChange={e => setRunView(e.target.value)}>
-									<option value="">{m.runViewSession}</option>
-									{runViews.map(v => <option key={v} value={v}>{v}</option>)}
-								</select></label>
-								<code>{callNameOf(textOf(original?.signature), name)}</code>
-								<button type="button" className="lw-primary" onClick={run} disabled={running || !created || dirty}
-									title={!created || dirty ? m.saveToRun : undefined}>{running ? m.runningQuery : m.runQuery}</button>
-							</div>
-							<ResultViewer result={runResult} locale={locale as Locale | undefined} theme={theme} fileName={name} />
-						</div>
-					)}
+					{descriptionField}
 					{kind === 'listener' && (
 						<>
 							<label>{m.onListener}<input aria-label={m.on} readOnly={readOnly} value={Array.isArray(draft.on) ? draft.on.join(', ') : textOf(draft.on)}

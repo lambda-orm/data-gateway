@@ -30,7 +30,7 @@ import { QueryWizard } from './QueryWizard'
 import { MappingView } from './MappingView'
 import { StageDiagram, StageView } from './StageDiagram'
 import { SourceView, SourceViewState } from './SourceView'
-import { queryOf, WizardReading, WizardState, wizardFromQuery, wizardOf } from '../domain/queryWizard'
+import { WizardStart, WizardState, wizardOf, wizardStartOf } from '../domain/queryWizard'
 import { wizardMessagesOf } from '../domain/wizardI18n'
 import { fromYaml } from '../domain/results'
 import { problemsOfElement, schemaProblemsOf } from '../domain/schemaProblems'
@@ -177,7 +177,7 @@ interface Tab {
 	/** The query rewritten in place (by the wizard): its editor starts again with the new text */
 	rev?: number
 	/** A wizard tab: the query tab it was opened from, and what it starts with (not kept with the workspace) */
-	wizardOf?: { source: number, domain: DomainInfo, reading?: WizardReading, initial?: WizardState, current?: string, start?: string }
+	wizardOf?: { source: number, domain: DomainInfo } & WizardStart
 }
 
 /** How a diagram of a stage is shown, as compared: what is not set is the default */
@@ -953,22 +953,16 @@ export const Workspace: React.FC<WorkspaceProps> = ({ store, workspaceKey, maxTa
 		if (schema === undefined || !r) return
 		try {
 			const domain = await r.domainOf(schema)
-			// a query not written by the wizard: read as far as it can show it (its tables, fields, filter, order and page)
 			const query = contents.current.get(tab.id)
-			// one it wrote and was edited by hand since: read too, with its boxes where they were
-			const text = query?.query ?? ''
-			const edited = !tab.wizard || text.trim() !== queryOf(tab.wizard, domain).trim()
-			const read = query?.mode === 'script' || !edited ? undefined : wizardFromQuery(text, domain)
-			const reading = read && tab.wizard?.positions ? { ...read, state: { ...read.state, positions: tab.wizard.positions } } : read
 			// in a tab of its own, next to the query (one by query: open already, it is shown)
 			const open = tabs.find(t => t.kind === 'wizard' && t.wizardOf?.source === tab.id)
 			if (open) { setActive(open.id); return }
 			add({
 				kind: 'wizard', title: `${wz.title} · ${tab.title}`, schema, connection: connOf(tab),
 				wizardOf: {
-					source: tab.id, domain, reading, initial: tab.wizard,
-					current: tab.wizard ? query?.query : undefined,
-					start: /^\s*([\w.]+)/.exec(text)?.[1]?.replace(/\.(filter|map|include|sort|page|first|having|groupBy|distinct)$/, '')
+					source: tab.id, domain,
+					// a script has nothing to read
+					...wizardStartOf(query?.mode === 'script' ? '' : query?.query ?? '', domain, tab.wizard)
 				}
 			})
 		} catch (e) { setNotice(problemText(e, x)) }
@@ -1217,7 +1211,7 @@ export const Workspace: React.FC<WorkspaceProps> = ({ store, workspaceKey, maxTa
 								{r && tab.kind === 'appElement' && adminApi && tab.appElement && (
 									<AppElementView key={`${tab.appElement.project}.${tab.appElement.name}`} admin={adminApi} schema={tab.schema ?? ''} {...tab.appElement}
 										writable={!!can?.applicationWrite} theme={theme} locale={workbench.locale} revision={sinceOf(conn, tab.schema)} domain={r.loaderOf(tab.schema ?? '')} typings={() => r.api.typings(tab.schema ?? '')}
-										runQuery={r.api.query ? (n, d, o) => r.api.query!(tab.schema ?? '', n, d, o) : undefined} views={() => r.api.whoami(tab.schema ?? '').then(w => w.views ?? [])}
+										api={r.api} culture={workbench.culture} maxViewRows={workbench.maxViewRows} files={workbench.files} history={workbench.history}
 										problems={problemsOfTab(r, tab)}
 										onSaved={() => setTabs(all => all.map(t => t.id === tab.id && t.appElement ? { ...t, appElement: { ...t.appElement, isNew: false } } : t))}
 										onRenamed={to => setTabs(all => all.map(t => t.id === tab.id && t.appElement ? { ...t, title: `${t.appElement.project}.${to}`, appElement: { ...t.appElement, name: to } } : t))}

@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react'
-import { Check, ChevronLeft, Play, ArrowDownToLine, Funnel, Save, SlidersHorizontal, ArrowUpToLine, Boxes, Braces, ChartNetwork, ChevronRight, Code, Database, DatabasePlus, Download, Ellipsis, Eraser, FileCode, FileCog, FilePlus, FileSpreadsheet, FileText, Folder, FolderCode, FolderDown, FolderInput, FolderKanban, FolderOutput, FolderPlus, GitCompareArrows, GripVertical, PackageSearch, Unplug, Globe, HardDriveDownload, HardDriveUpload, Info, KeyRound, Layers, ListTree, Merge, PanelLeft, Pencil, Plug, Plus, Route, ScanSearch, Server, Settings2, SquareArrowOutUpRight, SquareTerminal, Table2, Trash2, Upload, Workflow, X, Cable, Copy, Hand, Library, MousePointer2, Network, TriangleAlert, WandSparkles, ListIndentIncrease, ZoomIn, ZoomOut, PanelTop, LayoutGrid, LayoutDashboard, Map as MapIcon, HardDrive, RefreshCw, RotateCw, History, Undo2, Redo2, SaveAll, Sprout, FlaskConical, Shield, Eye, UserCog, SquareFunction, DatabaseZap, Shuffle, List as ListIcon, type LucideIcon } from 'lucide-react'
+import { Check, ChevronLeft, Play, ArrowDownToLine, Funnel, Save, SlidersHorizontal, ArrowUpToLine, Boxes, Braces, ChartNetwork, ChevronRight, Code, Database, DatabasePlus, Download, Ellipsis, Eraser, FileCode, FileCog, FilePlus, FileSpreadsheet, FileText, Folder, FolderCode, FolderDown, FolderInput, FolderKanban, FolderOutput, FolderPlus, GitCompareArrows, GripVertical, PackageSearch, Unplug, Globe, HardDriveDownload, HardDriveUpload, Info, KeyRound, Layers, ListTree, Merge, PanelLeft, Pencil, Plug, Plus, Route, ScanSearch, Server, Settings2, SquareArrowOutUpRight, SquareTerminal, Table2, Trash2, Upload, Workflow, X, Cable, Copy, Hand, Library, MousePointer2, Network, TriangleAlert, WandSparkles, ListIndentIncrease, ZoomIn, ZoomOut, PanelTop, LayoutGrid, LayoutDashboard, Map as MapIcon, HardDrive, RefreshCw, RotateCw, History, Undo2, Redo2, SaveAll, Sprout, FlaskConical, Shield, Eye, UserCog, SquareFunction, DatabaseZap, Shuffle, List as ListIcon, TextCursorInput, type LucideIcon } from 'lucide-react'
 import { createPortal } from 'react-dom'
 
 /** A modal: the page behind can't be used; Escape or Cancel closes it. On the body: no panel clips it or covers it */
@@ -124,6 +124,7 @@ export const Icons = {
 	administration: icon(Shield),
 	yaml: icon(FileText),
 	edit: icon(Pencil),
+	rename: icon(TextCursorInput),
 	trash: icon(Trash2),
 	check: icon(Check),
 	chevron: icon(ChevronRight),

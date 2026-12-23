@@ -607,3 +607,21 @@ export const wizardBoxesOf = (state: WizardState, domain: DomainInfo): Record<st
 	}
 	return boxes
 }
+
+/** What the wizard opens with on a query */
+export interface WizardStart { reading?: WizardReading, initial?: WizardState, current?: string, start?: string }
+
+/**
+ * The wizard on the text of a query: as it was left when it wrote that text; else (written by hand, or edited since) read
+ * as far as it can show it, its boxes where they were
+ */
+export const wizardStartOf = (text: string, domain: DomainInfo, wizard?: WizardState): WizardStart => {
+	const edited = !wizard || text.trim() !== queryOf(wizard, domain).trim()
+	const read = edited ? wizardFromQuery(text, domain) : undefined
+	return {
+		reading: read && wizard?.positions ? { ...read, state: { ...read.state, positions: wizard.positions } } : read,
+		initial: wizard,
+		current: wizard ? text : undefined,
+		start: /^\s*([\w.]+)/.exec(text)?.[1]?.replace(/\.(filter|map|include|sort|page|first|having|groupBy|distinct)$/, '')
+	}
+}

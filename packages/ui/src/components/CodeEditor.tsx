@@ -11,7 +11,12 @@ import { fillHeightOf } from './fillHeight'
 import { activeParameterOf, callAt, hoverOf, itemOf, parametersOf, wordAt } from '../domain/editorHelp'
 
 /** The undo and the redo of an editor, for buttons outside it */
-export interface EditorHistory { undo: () => void, redo: () => void }
+export interface EditorHistory {
+	undo: () => void
+	redo: () => void
+	/** all its text by another (formatted, written by the wizard), as an edit: undo takes it back */
+	replace: (text: string) => void
+}
 
 export interface CodeEditorProps {
 	value: string
@@ -183,7 +188,8 @@ export const CodeEditor: React.FC<CodeEditorProps> = ({ value, onChange, languag
 		if (!history || ready) return
 		history.current = {
 			undo: () => { const t = typed.current; const last = t.past[t.past.length - 1]; if (last === undefined) return; typed.current = { past: t.past.slice(0, -1), future: [value, ...t.future] }; handlers.current.onChange(last) },
-			redo: () => { const t = typed.current; const next = t.future[0]; if (next === undefined) return; typed.current = { past: [...t.past, value], future: t.future.slice(1) }; handlers.current.onChange(next) }
+			redo: () => { const t = typed.current; const next = t.future[0]; if (next === undefined) return; typed.current = { past: [...t.past, value], future: t.future.slice(1) }; handlers.current.onChange(next) },
+			replace: text => { if (text !== value) typeText(text) }
 		}
 	}, [history, ready, value])
 
@@ -289,7 +295,19 @@ export const CodeEditor: React.FC<CodeEditorProps> = ({ value, onChange, languag
 				]
 			}
 			editor.current = instance
-			if (history) history.current = { undo: () => { instance.focus(); instance.trigger('toolbar', 'undo', null) }, redo: () => { instance.focus(); instance.trigger('toolbar', 'redo', null) } }
+			if (history) {
+				history.current = {
+					undo: () => { instance.focus(); instance.trigger('toolbar', 'undo', null) },
+					redo: () => { instance.focus(); instance.trigger('toolbar', 'redo', null) },
+					replace: text => {
+						const range = instance.getModel()?.getFullModelRange()
+						if (!range || instance.getValue() === text) return
+						instance.pushUndoStop()
+						instance.executeEdits('replace', [{ range, text }])
+						instance.pushUndoStop()
+					}
+				}
+			}
 			if (inserter) {
 				inserter.current = (text: string) => {
 					const selection = instance.getSelection()

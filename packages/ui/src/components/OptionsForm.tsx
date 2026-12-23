@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { QueryApiPort } from '../application/ports'
 import { CodeEditor } from './CodeEditor'
-import { CountKey, FlagKey, OptionsFields, optionsFieldsOf, optionsTextOf, validNumber } from '../domain/queryOptions'
+import { CountKey, FlagKey, OptionsFields, optionsFieldsOf, optionsTextOf, validNumber, viewRoleOf } from '../domain/queryOptions'
 import { optionsMessagesOf } from '../domain/optionsI18n'
 import { format } from '../domain/i18n'
 
@@ -107,27 +107,49 @@ export const OptionsForm: React.FC<OptionsFormProps> = ({ value, onChange, api, 
 	}
 
 	const id = useMemo(() => `lw-options-${Math.random().toString(36).slice(2, 8)}`, [])
-	/** a choice of the schema (a name kept that is not in it any more is still shown, marked) */
-	const choice = (key: 'stage' | 'view', list: string[] | undefined, hint: string) => {
-		const current = fields[key]
-		const names = list ?? []
-		return (
+	/** a choice of the schema (a name kept that is not in it any more is still shown, marked); empty, the one of the schema, named */
+	const selectOf = (key: 'stage' | 'view' | 'role', current: string, names: string[], byDefault: string | undefined, hint: string, onSelect: (name: string) => void, optional = true) => (
+		<div className="lw-option">
+			<span className="lw-option-label" aria-hidden="true">{m[key]}</span>
+			<div>
+				<select id={`${id}-${key}`} aria-label={`${label} · ${m[key]}`} value={current} onChange={e => onSelect(e.target.value)}>
+					{(optional || !current) && <option value="">{byDefault ? `${byDefault} ${m.byDefault}` : m.byDefault}</option>}
+					{names.map(name => <option key={name} value={name}>{name}</option>)}
+					{current && !names.includes(current) && <option value={current}>{current} ({m.notInSchema})</option>}
+				</select>
+				<div className="lw-hint">{hint}</div>
+			</div>
+		</div>
+	)
+	const stageHint = onChoose ? m.stageHint : m.stageHintQuery
+	const stageChoice = () => choices.stages
+		? selectOf('stage', fields.stage, choices.stages, choices.stage, stageHint, name => { set({ stage: name }); chooseIn('stage', name) })
+		: (
 			<div className="lw-option">
-				<span className="lw-option-label" aria-hidden="true">{m[key]}</span>
+				<span className="lw-option-label" aria-hidden="true">{m.stage}</span>
 				<div>
-					{list
-						? (
-							<select id={`${id}-${key}`} aria-label={`${label} · ${m[key]}`} value={current} onChange={e => { set({ [key]: e.target.value }); chooseIn(key, e.target.value) }}>
-								{/* empty: the one of the schema, named */}
-								<option value="">{choices[key] ? `${choices[key]} ${m.byDefault}` : m.byDefault}</option>
-								{names.map(name => <option key={name} value={name}>{name}</option>)}
-								{current && !names.includes(current) && <option value={current}>{current} ({m.notInSchema})</option>}
-							</select>
-						)
-						: <input id={`${id}-${key}`} aria-label={`${label} · ${m[key]}`} value={current} onChange={e => set({ [key]: e.target.value })} placeholder={m.byDefault} spellCheck={false} />}
-					<div className="lw-hint">{hint}</div>
+					<input id={`${id}-stage`} aria-label={`${label} · ${m.stage}`} value={fields.stage} onChange={e => set({ stage: e.target.value })} placeholder={m.byDefault} spellCheck={false} />
+					<div className="lw-hint">{stageHint}</div>
 				</div>
 			</div>
+		)
+	// the option view is the view and the role together (view.role): a choice of each, among those of the credential
+	const viewChoices = (views: string[]) => {
+		const all = views.map(name => ({ name, ...viewRoleOf(name) }))
+		const current = viewRoleOf(fields.view.trim())
+		const byDefault = viewRoleOf(choices.view ?? '')
+		// no view chosen: the roles of the one it takes
+		const within = current.view || byDefault.view
+		const pick = (name: string) => { set({ view: name }); chooseIn('view', name) }
+		const nameOf = (view: string, role: string) => all.find(v => v.view === view && v.role === role)?.name
+		return (
+			<>
+				{/* another view: with the role it has by default there, else its first one */}
+				{selectOf('view', current.view, [...new Set(all.map(v => v.view))], byDefault.view, m.viewHint,
+					view => pick(view && ((view === byDefault.view ? nameOf(view, byDefault.role) : undefined) ?? all.find(v => v.view === view)?.name ?? view)))}
+				{selectOf('role', current.role, all.filter(v => v.view === within && v.role).map(v => v.role), current.view ? undefined : byDefault.role, m.roleHint,
+					role => pick(role && (nameOf(within, role) ?? `${within}.${role}`)), !current.view)}
+			</>
 		)
 	}
 	const count = (key: CountKey, hint: string) => {
@@ -180,8 +202,8 @@ export const OptionsForm: React.FC<OptionsFormProps> = ({ value, onChange, api, 
 				)
 				: (
 					<div className="lw-options-form">
-						{choice('stage', choices.stages, m.stageHint)}
-						{(choices.views?.length ?? 0) > 1 && choice('view', choices.views, m.viewHint)}
+						{stageChoice()}
+						{choices.views && viewChoices(choices.views)}
 						{/* a read: its rows, without the properties null, "" or [] (λORM ≥ 5) unless these keep them, its includes */}
 						{mode === 'query' && count('maxRows', m.maxRowsHint)}
 						{mode === 'query' && flag('includeNull', m.includeNullHint)}
