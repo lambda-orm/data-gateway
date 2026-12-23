@@ -1,5 +1,10 @@
 # Changelog
 
+### Unreleased
+
+- **A stage has three tabs**: Information (its name and its description, new), Rules (its sources in order, with their
+  conditions) and Actions. Information and Rules are edited and saved each on its own; another name renames the stage.
+
 ### 1.34.0 (2026-12-23)
 
 - **The known products by pages** (24, 48 or 96, the choice is kept), in cards and in the list, in the line of the search,

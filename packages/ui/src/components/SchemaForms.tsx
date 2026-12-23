@@ -1,7 +1,7 @@
 import { changedByText } from '../domain/changedBy'
 import React, { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { AdminApiPort, QueryApiPort, SchemaVariable } from '../application/ports'
+import { AdminApiPort, QueryApiPort, SchemaPatch, SchemaVariable } from '../application/ports'
 import { RoleEditor } from './RoleEditor'
 import { ViewEditor } from './ViewEditor'
 import { MappingEditor, MappingTab } from './MappingEditor'
@@ -238,15 +238,17 @@ export const SchemaForms: React.FC<SchemaFormsProps> = ({ admin, theme, schema, 
 	// a new element (focused on a section without a name) starts blank, in edit
 	const creating = !!focus && focus.section !== 'application' && focus.section !== 'variables' && focus.section !== 'about' && (focus as any).name === undefined
 	const [editingAll, setEditingAll] = useState(!focus || creating || editRequest !== undefined)
-	// a source in its view: each of its tabs (its information, its connection) is edited, saved and cancelled on its own
+	// a source or a stage in its view: each of its tabs (its information, its connection or its rules) is edited, saved and
+	// cancelled on its own
 	const part = place?.part
 	const [editingParts, setEditingParts] = useState<string[]>(part && editRequest !== undefined ? [part] : [])
 	const editing = part ? editingParts.includes(part) : editingAll
 	const setEditing = (on: boolean) => part ? setEditingParts(all => [...all.filter(x => x !== part), ...(on ? [part] : [])]) : setEditingAll(on)
-	/** an element with what this tab edits taken from another one: the connection, or all the rest */
+	/** an element with what this tab edits taken from another one: the connection or the rules, or all the rest */
 	const withPart = (base: Json, from: Json): Json => {
 		if (!part) return from
-		const ofPart = (key: string) => (key === 'connection') === (part === 'connection')
+		const apart = selected?.section === 'stages' ? 'sources' : 'connection'
+		const ofPart = (key: string) => (key === apart) === (part === 'connection' || part === 'rules')
 		return Object.fromEntries([...new Set([...Object.keys(base ?? {}), ...Object.keys(from ?? {})])].map(key => [key, (ofPart(key) ? from : base)?.[key]]))
 	}
 	useEffect(() => { if (editRequest !== undefined) setEditing(true) }, [editRequest])
@@ -271,6 +273,8 @@ export const SchemaForms: React.FC<SchemaFormsProps> = ({ admin, theme, schema, 
 	const [busy, setBusy] = useState(false)
 	const [removing, setRemoving] = useState<string[]>()
 	const [renaming, setRenaming] = useState<string>()
+	// the name of a stage, changed in its information: it is renamed when it is saved
+	const [newName, setNewName] = useState<string>()
 	// the source of the stage whose condition is being written (its form)
 	const [conditionOf, setConditionOf] = useState<number>()
 
@@ -342,7 +346,22 @@ export const SchemaForms: React.FC<SchemaFormsProps> = ({ admin, theme, schema, 
 			setSelected({ section: selected.section, name: draft.name, view: selected.view })
 			onChanged?.({ section: selected.section, name: draft.name, ...(selected.view ? { view: selected.view } : {}) })
 		} else {
-			await admin.patchSchema(schema, { op: 'set', at: [...at, selected.name], value: clean(withPart(read, draft)), expected: read })
+			const to = newName?.trim()
+			const value = clean(withPart(read, draft))
+			if (to && to !== selected.name) {
+				const rename: SchemaPatch = { op: 'rename', at: [...at, selected.name], to, expected: read }
+				const set: SchemaPatch = { op: 'set', at: [...at, to], value: { ...value, name: to } }
+				const same = JSON.stringify(value) === JSON.stringify(clean(read))
+				if (same) await admin.patchSchema(schema, rename)
+				else if (admin.patchSchemaAll) await admin.patchSchemaAll(schema, [rename, set])
+				else { await admin.patchSchema(schema, rename); await admin.patchSchema(schema, set) }
+				setNewName(undefined)
+				setDraft(undefined)
+				setSelected({ ...selected, name: to })
+				onChanged?.({ section: selected.section, name: to })
+			} else {
+				await admin.patchSchema(schema, { op: 'set', at: [...at, selected.name], value, expected: read })
+			}
 		}
 		setNotice(m.saved)
 		if (focus) setEditing(false)
@@ -423,6 +442,12 @@ export const SchemaForms: React.FC<SchemaFormsProps> = ({ admin, theme, schema, 
 		<input aria-label={key} readOnly={!editable} value={opts.fields ? fieldsText(draft?.[key]) : draft?.[key] ?? ''}
 			onChange={e => setDraft({ ...draft, [key]: opts.fields ? textFields(e.target.value, false) : e.target.value || undefined })} />
 	))
+	const description = (
+		<label className="lw-form-field lw-form-wide">
+			<span>{m.schemaDescription}</span>
+			<textarea aria-label={m.schemaDescription} rows={4} readOnly={!editable} value={draft?.description ?? ''} onChange={x => setDraft({ ...draft, description: x.target.value || undefined })} />
+		</label>
+	)
 	const check = (key: string) => field(key, <input type="checkbox" aria-label={key} disabled={!editable} checked={draft?.[key] === true} onChange={e => setDraft({ ...draft, [key]: e.target.checked ? true : undefined })} />)
 	const select = (key: string, options: string[]) => field(key, (
 		<select aria-label={key} disabled={!editable} value={draft?.[key] ?? ''} onChange={e => setDraft({ ...draft, [key]: e.target.value || undefined })}>
@@ -647,12 +672,6 @@ export const SchemaForms: React.FC<SchemaFormsProps> = ({ admin, theme, schema, 
 		case 'enums':
 			return enumForm(isNew)
 		case 'sources': {
-			const description = (
-				<label className="lw-form-field lw-form-wide">
-					<span>{m.schemaDescription}</span>
-					<textarea aria-label={m.schemaDescription} rows={4} readOnly={!editable} value={draft.description ?? ''} onChange={x => setDraft({ ...draft, description: x.target.value || undefined })} />
-				</label>
-			)
 			const connects = part !== 'information'
 			const describes = part !== 'connection'
 			return (
@@ -690,56 +709,67 @@ export const SchemaForms: React.FC<SchemaFormsProps> = ({ admin, theme, schema, 
 			const at = (i: number, patch: Json) => setList(list.map((x, j) => j === i ? { ...x, ...patch } : x))
 			const move = (i: number, to: number) => { const next = [...list]; const [x] = next.splice(i, 1); next.splice(to, 0, x); setList(next) }
 			const used = new Set(list.map(s => s?.name))
+			const rules = (
+				<fieldset className="lw-form-group"><legend>sources</legend>
+					<ol className="lw-stage-sources">
+						{list.map((item, i) => (
+							<li key={i} className="lw-stage-source">
+								{editable
+									? (
+										<select aria-label={`source ${i + 1}`} value={item?.name ?? ''} onChange={e => at(i, { name: e.target.value })}>
+											<option value="" disabled>—</option>
+											{[...new Set([...names.sources, ...(item?.name ? [item.name] : [])])].map(s => <option key={s} value={s} disabled={s !== item?.name && used.has(s)}>{s}</option>)}
+										</select>
+										)
+									: <strong aria-label={`source ${i + 1}`}>{item?.name}</strong>}
+								<span className="lw-stage-condition" aria-label={`${m.condition} ${i + 1}`}>
+									<ExpressionView expression={typeof item?.condition === 'string' ? item.condition : ''} empty={m.theRest} />
+								</span>
+								<span className="lw-row-actions">
+									{writable && (
+										<button type="button" className="lw-icon-button" aria-label={format(m.editCondition, { name: item?.name ?? i + 1 })} title={format(m.editCondition, { name: item?.name ?? i + 1 })}
+											onClick={() => { if (!editing) setEditing(true); setConditionOf(i) }}><Icons.edit /></button>
+									)}
+									{editable && (
+										<>
+											<button type="button" className="lw-icon-button" aria-label={`${m.moveUp} ${i + 1}`} title={m.moveUp} disabled={i === 0} onClick={() => move(i, i - 1)}>↑</button>
+											<button type="button" className="lw-icon-button" aria-label={`${m.moveDown} ${i + 1}`} title={m.moveDown} disabled={i === list.length - 1} onClick={() => move(i, i + 1)}>↓</button>
+											<button type="button" className="lw-icon-button" aria-label={`${m.remove} ${i + 1}`} title={m.remove} onClick={() => setList(list.filter((_x, j) => j !== i))}><Icons.close /></button>
+										</>
+									)}
+								</span>
+							</li>
+						))}
+					</ol>
+					{conditionOf !== undefined && list[conditionOf] && (
+						<ExpressionDialog admin={admin} locale={locale} theme={theme} title={format(m.conditionOf, { name: list[conditionOf]?.name ?? '' })}
+							value={typeof list[conditionOf]?.condition === 'string' ? list[conditionOf].condition : ''} entities={names.entities}
+							onApply={value => at(conditionOf, { condition: value || undefined })} onClose={() => setConditionOf(undefined)} />
+					)}
+					{editable && (
+						<button type="button" disabled={names.sources.every(s => used.has(s))}
+							onClick={() => setList([...list, { name: names.sources.find(s => !used.has(s)) }])}>{m.addSource}</button>
+					)}
+				</fieldset>
+			)
 			return (
 				<>
 					{isNew && text('name')}
-					<fieldset className="lw-form-group"><legend>sources</legend>
-						<ol className="lw-stage-sources">
-							{list.map((item, i) => (
-								<li key={i} className="lw-stage-source">
-									{editable
-										? (
-											<select aria-label={`source ${i + 1}`} value={item?.name ?? ''} onChange={e => at(i, { name: e.target.value })}>
-												<option value="" disabled>—</option>
-												{[...new Set([...names.sources, ...(item?.name ? [item.name] : [])])].map(s => <option key={s} value={s} disabled={s !== item?.name && used.has(s)}>{s}</option>)}
-											</select>
-											)
-										: <strong aria-label={`source ${i + 1}`}>{item?.name}</strong>}
-									<span className="lw-stage-condition" aria-label={`${m.condition} ${i + 1}`}>
-										<ExpressionView expression={typeof item?.condition === 'string' ? item.condition : ''} empty={m.theRest} />
-									</span>
-									<span className="lw-row-actions">
-										{writable && (
-											<button type="button" className="lw-icon-button" aria-label={format(m.editCondition, { name: item?.name ?? i + 1 })} title={format(m.editCondition, { name: item?.name ?? i + 1 })}
-												onClick={() => { if (!editing) setEditing(true); setConditionOf(i) }}><Icons.edit /></button>
-										)}
-										{editable && (
-											<>
-												<button type="button" className="lw-icon-button" aria-label={`${m.moveUp} ${i + 1}`} title={m.moveUp} disabled={i === 0} onClick={() => move(i, i - 1)}>↑</button>
-												<button type="button" className="lw-icon-button" aria-label={`${m.moveDown} ${i + 1}`} title={m.moveDown} disabled={i === list.length - 1} onClick={() => move(i, i + 1)}>↓</button>
-												<button type="button" className="lw-icon-button" aria-label={`${m.remove} ${i + 1}`} title={m.remove} onClick={() => setList(list.filter((_x, j) => j !== i))}><Icons.close /></button>
-											</>
-										)}
-									</span>
-								</li>
-							))}
-						</ol>
-						{conditionOf !== undefined && list[conditionOf] && (
-							<ExpressionDialog admin={admin} locale={locale} theme={theme} title={format(m.conditionOf, { name: list[conditionOf]?.name ?? '' })}
-								value={typeof list[conditionOf]?.condition === 'string' ? list[conditionOf].condition : ''} entities={names.entities}
-								onApply={value => at(conditionOf, { condition: value || undefined })} onClose={() => setConditionOf(undefined)} />
-						)}
-						{editable && (
-							<button type="button" disabled={names.sources.every(s => used.has(s))}
-								onClick={() => setList([...list, { name: names.sources.find(s => !used.has(s)) }])}>{m.addSource}</button>
-						)}
-					</fieldset>
+					{part === 'information' && !isNew && field('name', (
+						<input aria-label="name" readOnly={!editable || rulesOpen} value={newName ?? draft.name ?? ''} onChange={x => setNewName(x.target.value)} />
+					))}
+					{editable && rulesOpen && !isNew && <p className="lw-hint">{m.rulesFirst}</p>}
+					{part !== 'rules' && description}
+					{part !== 'information' && rules}
 				</>
 			)
 		}
 		}
 	}
 
+	const renamed = newName !== undefined && newName.trim() !== selected?.name
+	// a rename opens the stage by its new name: what its rules have unsaved would be lost
+	const rulesOpen = part === 'information' && editingParts.includes('rules')
 	const changed = draft !== undefined && JSON.stringify(clean(withPart(read, draft))) !== JSON.stringify(clean(read ?? {}))
 
 	// its buttons: in the header of the view it is in, at the level of its tabs (edited, only Cancel and Save, so that
@@ -831,9 +861,9 @@ export const SchemaForms: React.FC<SchemaFormsProps> = ({ admin, theme, schema, 
 						{writable && selected.name && !(place && (editing || editingParts.length > 0)) && <button type="button" className="lw-danger" disabled={busy} onClick={() => { place?.show(); askRemove() }}>{m.remove}</button>}
 						{writable && !editing && <button type="button" className="lw-primary" onClick={edit}>{m.edit}</button>}
 						{writable && editing && focus && selected.name && (
-							<button type="button" onClick={() => { setEditing(false); setDraft(read ? JSON.parse(JSON.stringify(withPart(draft, read))) : undefined); setError(undefined); if (editRequest !== undefined && !part) onDone?.() }}>{m.cancel}</button>
+							<button type="button" onClick={() => { setEditing(false); setNewName(undefined); setDraft(read ? JSON.parse(JSON.stringify(withPart(draft, read))) : undefined); setError(undefined); if (editRequest !== undefined && !part) onDone?.() }}>{m.cancel}</button>
 						)}
-						{writable && editing && <button type="button" className="lw-primary" disabled={busy || !changed || (selected.name === undefined && !draft?.name)} onClick={save}>{m.save}</button>}
+						{writable && editing && <button type="button" className="lw-primary" disabled={busy || (!changed && !renamed) || (renamed && (!newName.trim() || rulesOpen)) || (selected.name === undefined && !draft?.name)} onClick={save}>{m.save}</button>}
 					</>
 				))}
 				{error && <div className="lw-notice" role="alert">{error}</div>}
