@@ -237,7 +237,7 @@ pub fn tools() -> Vec<WorkTool> {
         WorkTool {
             name: "model_get",
             title: "Model",
-            description: "The lambdaORM.yaml of the schema as it is written (its comments; the connections as ${VARIABLES}), and its version.",
+            description: "The lambdaORM.yaml of the schema as it is written (its comments; the connections as ${VARIABLES}), and its version. A view in a file of its own has its content and its file here: model_patch changes it there, and a view with a new file (views/<name>.yaml) moves to it.",
             properties: json!({}),
             required: &[],
             permissions: &["config.read", "domain.read", "infrastructure.read", "application.read"],
@@ -704,7 +704,7 @@ impl Work<'_> {
             "workbench_save" => self.workbench_save(ctx, args),
             "workbench_remove" => self.workbench_remove(ctx, args),
             "model_get" => {
-                let (text, version) = a.read_schema(who, &path)?;
+                let (text, version) = a.read_schema(who, &path, true)?;
                 Ok(json!({ "text": text, "version": version }))
             }
             "model_patch" => {

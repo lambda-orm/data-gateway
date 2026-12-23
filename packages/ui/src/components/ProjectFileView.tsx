@@ -6,8 +6,10 @@ import { CodeEditor } from './CodeEditor'
 export interface ProjectFileViewProps {
 	admin: AdminApiPort
 	schema: string
-	/** the file of the project, as application.projects[].file of the lambdaORM.yaml says it */
+	/** the file, as application.projects[].file (or infrastructure.views[].file) of the lambdaORM.yaml says it */
 	file: string
+	/** what the file is of: a project (by default), or a view with its roles */
+	of?: 'project' | 'view'
 	/** with config.write: Edit and Save */
 	writable?: boolean
 	theme?: 'light' | 'dark'
@@ -21,11 +23,12 @@ const statusOf = (error: any): number | undefined => typeof error?.status === 'n
 
 /**
  * The file of a project of the application (λORM ≥ 6, docs/info/APPLICATION.md of core): its queries, listeners, tasks
- * and functions in YAML, edited as the lambdaORM.yaml is (the version read; a conflict shows both). The gateway reloads
- * the schema when it changes.
+ * and functions in YAML; or the one of a view with its roles. It is edited as the lambdaORM.yaml is (the version read; a
+ * conflict shows both). The gateway reloads the schema when it changes.
  */
-export const ProjectFileView: React.FC<ProjectFileViewProps> = ({ admin, schema, file, writable = false, theme = 'light', locale, revision, onDirty }) => {
+export const ProjectFileView: React.FC<ProjectFileViewProps> = ({ admin, schema, file, of = 'project', writable = false, theme = 'light', locale, revision, onDirty }) => {
 	const m = adminMessagesOf(locale)
+	const api: { read?: (schema: string, file: string) => Promise<{ text: string, version: string }>, write?: AdminApiPort['writeProjectFile'] } = of === 'view' ? { read: admin.viewFile, write: admin.writeViewFile } : { read: admin.projectFile, write: admin.writeProjectFile }
 	const [base, setBase] = useState<{ text: string, version: string }>()
 	const [draft, setDraft] = useState('')
 	const [editing, setEditing] = useState(false)
@@ -37,23 +40,23 @@ export const ProjectFileView: React.FC<ProjectFileViewProps> = ({ admin, schema,
 
 	useEffect(() => { onDirty?.(dirty) }, [dirty])
 	useEffect(() => {
-		if (!admin.projectFile) return
+		if (!api.read) return
 		let live = true
-		admin.projectFile(schema, file).then(read => {
+		api.read.call(admin, schema, file).then(read => {
 			if (!live) return
 			setBase({ text: read.text, version: read.version })
 			if (!editing) setDraft(read.text)
 			setError(undefined)
 		}, e => { if (live) setError(e?.message ?? String(e)) })
 		return () => { live = false }
-	}, [admin, schema, file, revision])
+	}, [admin, schema, file, of, revision])
 
 	const save = async (version = base?.version) => {
-		if (!admin.writeProjectFile || version === undefined) return
+		if (!api.write || version === undefined) return
 		setSaving(true)
 		setError(undefined)
 		try {
-			const written = await admin.writeProjectFile(schema, file, draft, version)
+			const written = await api.write.call(admin, schema, file, draft, version)
 			setBase({ text: draft, version: written.version })
 			setTheirs(undefined)
 			setEditing(false)
@@ -66,7 +69,7 @@ export const ProjectFileView: React.FC<ProjectFileViewProps> = ({ admin, schema,
 		}
 	}
 
-	const canWrite = writable && !!admin.writeProjectFile
+	const canWrite = writable && !!api.write
 	return (
 		<section className="lw-schema-editor lw-project-file" aria-label={`${file} — ${schema || '/'}`}>
 			<div className="lw-toolbar">
@@ -82,7 +85,7 @@ export const ProjectFileView: React.FC<ProjectFileViewProps> = ({ admin, schema,
 					</>
 				)}
 			</div>
-			{!admin.projectFile && <div className="lw-notice" role="note">{m.projectFileUnsupported}</div>}
+			{!api.read && <div className="lw-notice" role="note">{m.projectFileUnsupported}</div>}
 			{notice && <div className="lw-notice lw-toast" role="status">{notice}</div>}
 			{error && <div className="lw-notice" role="alert">{error}</div>}
 			{theirs && (

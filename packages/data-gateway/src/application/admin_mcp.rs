@@ -132,8 +132,11 @@ fn tools() -> Vec<AdminTool> {
         AdminTool {
             name: "admin_schema_get",
             title: "Schema",
-            description: "The lambdaORM.yaml of a schema: { text, version } (version for admin_schema_put).",
-            properties: schema_only(),
+            description: "The lambdaORM.yaml of a schema: { text, version } (version for admin_schema_put). A view in a file of its own is only its name and its file, unless complete.",
+            properties: json!({
+                "schema": schema_arg(),
+                "complete": { "type": "boolean", "description": "With the views as they are in their files: to read them or for admin_schema_patch, not for admin_schema_put" }
+            }),
             required: &[],
             annotations: read_only(),
         },
@@ -376,7 +379,8 @@ impl AdminMcpServer<'_> {
             "admin_workspace_create" => a.create(who, args).await?,
             "admin_workspace_remove" => a.remove(who, &schema, text("confirm")).await?,
             "admin_schema_get" => {
-                let (text, version) = a.read_schema(who, &schema)?;
+                let complete = args.get("complete").and_then(Value::as_bool).unwrap_or(false);
+                let (text, version) = a.read_schema(who, &schema, complete)?;
                 json!({ "text": text, "version": version })
             }
             "admin_schema_put" => a.write_schema(who, &schema, text("text"), text("version")).await?,
@@ -410,7 +414,7 @@ impl AdminMcpServer<'_> {
             .ok()
             .and_then(|all| all.as_array()?.first()?.get("path")?.as_str().map(str::to_owned))
             .unwrap_or_default();
-        let entity = self.admin.read_schema(who, &schema).ok().and_then(|(text, _)| {
+        let entity = self.admin.read_schema(who, &schema, false).ok().and_then(|(text, _)| {
             let model: serde_yaml_ng::Value = serde_yaml_ng::from_str(&text).ok()?;
             let entities = model.get("domain")?.get("entities")?.as_sequence()?;
             entities

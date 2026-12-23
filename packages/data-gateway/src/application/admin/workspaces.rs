@@ -282,11 +282,9 @@ impl AdminService {
             }
             Some(_) => return Err(validation("text is the lambdaORM.yaml of the new schema")),
         };
-        // a copy has its projects too: they are in files of their own
+        // a copy has its projects and its views too: they are in files of their own
         let projects = match body.get("copyOf").and_then(Value::as_str) {
-            Some(from) if body.get("text").is_none_or(Value::is_null) => {
-                super::projects::project_files(&text, &self.schema(&normalize_path(from))?.workspace)?
-            }
+            Some(from) => super::projects::element_files(&text, &self.schema(&normalize_path(from))?.workspace)?,
             _ => Vec::new(),
         };
         let variables = variables_of(body.get("variables"), "variables")?;
@@ -476,11 +474,13 @@ impl AdminService {
             self.require(principal, &section_of(&patch.at, "write"), path)?;
         }
         let schema = self.schema(path)?;
-        let file = schema.workspace.join(SCHEMA_FILE);
         let _guard = self.lock.lock().await;
         let before = Self::read_file(&schema, path)?;
         let version = version_of(before.as_bytes());
-        let mut after = Self::parsed(&before)?;
+        // the views in files of their own are changed there: a patch sees the whole schema
+        let written = Self::parsed(&before)?;
+        let parsed_before = super::view_files::with_views(written.clone(), &schema.workspace);
+        let mut after = parsed_before.clone();
         let mut references: Vec<String> = Vec::new();
         for patch in &patches {
             let patched = apply_patch(&after, patch).map_err(|error| match error {
@@ -496,8 +496,15 @@ impl AdminService {
                 }
             }
         }
-        let text = yaml_merge::merge(&before, &after);
-        if text.len() > self.config.max_file_bytes {
+        let wrong = super::view_files::file_issues(&after);
+        if !wrong.is_empty() {
+            return Err(Self::invalid(&wrong));
+        }
+        let (to_write, mut files) =
+            super::view_files::split_views(&written, &parsed_before, &after, &schema.workspace)?;
+        let text = yaml_merge::merge(&before, &to_write);
+        let largest = files.iter().filter_map(|f| f.content.as_ref()).map(String::len).max();
+        if text.len().max(largest.unwrap_or(0)) > self.config.max_file_bytes {
             return Err(GatewayError::new(
                 413,
                 "PayloadTooLargeError",
@@ -508,15 +515,20 @@ impl AdminService {
         if !issues.is_empty() {
             return Err(Self::invalid(&issues));
         }
-        write_atomic(&file, text.as_bytes())?;
+        files.push(super::view_files::FileChange {
+            file: SCHEMA_FILE.to_owned(),
+            content: Some(text.clone()),
+        });
+        let saved = super::view_files::Written::write(&schema.workspace, &files)?;
         if let Err(error) = schema.load().await {
-            write_atomic(&file, before.as_bytes())?;
+            saved.restore()?;
             let _ = schema.load().await;
             return Err(Self::invalid(&[
                 json!({ "severity": "error", "message": error.message }),
             ]));
         }
-        schema.workspace_changed("schema", &[SCHEMA_FILE.to_owned()]);
+        let changed_files: Vec<String> = files.into_iter().map(|f| f.file).collect();
+        schema.workspace_changed("schema", &changed_files);
         // the element before and after, as written (variables unsolved), and the diff of the schema
         let renamed: Vec<String> = match (patch.op.as_str(), &patch.to) {
             ("rename", Some(to)) => patch.at[..patch.at.len() - 1]
@@ -526,7 +538,6 @@ impl AdminService {
                 .collect(),
             _ => patch.at.clone(),
         };
-        let parsed_before = Self::parsed(&before)?;
         let after_version = version_of(text.as_bytes());
         let versions =
             json!({ "before": super::history::short(&version), "after": super::history::short(&after_version) });
@@ -600,7 +611,7 @@ impl AdminService {
             .ok_or_else(|| validation("at is the path of names of the element"))?;
         self.require(principal, &section_of(&at, "read"), path)?;
         let schema = self.schema(path)?;
-        let value = Self::parsed(&Self::read_file(&schema, path)?)?;
+        let value = Self::complete_schema(&schema, path)?;
         Ok(json!({ "references": references_of(&value, &at) }))
     }
 }
@@ -765,6 +776,8 @@ mod flow {
                 .is_err()
         );
 
+        views_in_files(&admin, &who, &root).await;
+
         let vars = admin
             .set_variables(&who, "shop", &json!({ "set": { "SHOP_DB": "a b" } }))
             .await
@@ -787,5 +800,99 @@ mod flow {
         assert!(directory.find("shop").is_none());
         assert!(!root.join("shop").exists());
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// A view to a file of its own, changed there, copied with its schema, and back
+    async fn views_in_files(admin: &AdminService, who: &Principal, root: &std::path::Path) {
+        let shop = root.join("shop");
+        let read = |file: &str| std::fs::read_to_string(shop.join(file)).unwrap_or_default();
+        let at = json!(["infrastructure", "views", "crm"]);
+        let crm = json!({
+            "name": "crm",
+            "entities": [{ "name": "Notes" }],
+            "roles": [{ "name": "reader", "entities": [{ "name": "Notes", "read": true }] }]
+        });
+        let add = json!({ "op": "add", "at": ["infrastructure", "views"], "value": crm });
+        admin.patch_schema(who, "shop", &add).await.unwrap();
+        let mut in_file = crm.clone();
+        in_file["file"] = json!("views/crm.yaml");
+        let set =
+            |value: &Value, expected: &Value| json!({ "op": "set", "at": at, "value": value, "expected": expected });
+        admin.patch_schema(who, "shop", &set(&in_file, &crm)).await.unwrap();
+        assert!(read(SCHEMA_FILE).contains("file: views/crm.yaml") && !read(SCHEMA_FILE).contains("reader"));
+        assert!(
+            read("views/crm.yaml").starts_with("name: crm\n"),
+            "{}",
+            read("views/crm.yaml")
+        );
+
+        // the schema as it is written has the reference; complete, the view with its roles
+        let raw = admin.read_schema(who, "shop", false).unwrap();
+        let whole = admin.read_schema(who, "shop", true).unwrap();
+        assert!(!raw.0.contains("reader") && whole.0.contains("reader"));
+        assert_eq!(raw.1, whole.1);
+        // who uses an entity: also a view in its file
+        let used = admin
+            .references(who, "shop", Some(&json!(["domain", "entities", "Notes"])))
+            .unwrap();
+        assert!(used.to_string().contains("views/crm"), "{used}");
+
+        // an entity renamed is renamed in the file of the view, and back
+        for (from, to) in [("Notes", "Memos"), ("Memos", "Notes")] {
+            let rename = json!({ "op": "rename", "at": ["domain", "entities", from], "to": to });
+            admin.patch_schema(who, "shop", &rename).await.unwrap();
+            assert!(read("views/crm.yaml").contains(&format!("name: {to}")));
+            assert!(!read("views/crm.yaml").contains(from));
+        }
+
+        // one that doesn't load: nothing is written
+        let before = read("views/crm.yaml");
+        let mut bad = in_file.clone();
+        bad["entities"] = json!([{ "name": "Nothing" }]);
+        assert_eq!(
+            admin
+                .patch_schema(who, "shop", &set(&bad, &in_file))
+                .await
+                .unwrap_err()
+                .status,
+            422
+        );
+        assert_eq!(read("views/crm.yaml"), before);
+
+        // the file as text
+        let file = admin.read_view_file(who, "shop", Some("views/crm.yaml")).unwrap();
+        let version = file["version"].as_str();
+        let text = format!("# who reads\n{before}");
+        for (text, status) in [
+            ("name: other\nentities: []\n", 422),
+            ("name: crm\n", 422),
+            ("name: crm\nentities: []\nrols: []\n", 422),
+        ] {
+            let error = admin
+                .write_view_file(who, "shop", Some("views/crm.yaml"), Some(text), version)
+                .await;
+            assert_eq!(error.unwrap_err().status, status);
+        }
+        admin
+            .write_view_file(who, "shop", Some("views/crm.yaml"), Some(&text), version)
+            .await
+            .unwrap();
+        assert_eq!(read("views/crm.yaml"), text);
+        assert!(admin.read_view_file(who, "shop", Some(SCHEMA_FILE)).is_err());
+
+        // a project can't have the file of a view: who edits queries would change what a role reads
+        let steal = json!({ "op": "set", "at": ["application"], "value": { "projects": [{ "name": "crm", "file": "./views/crm.yaml" }] } });
+        assert_eq!(admin.patch_schema(who, "shop", &steal).await.unwrap_err().status, 422);
+
+        // a copy has the files of its views
+        let copy = json!({ "path": "views-copy", "copyOf": "shop" });
+        assert_eq!(admin.create(who, &copy).await.unwrap()["status"], "ready");
+        assert!(root.join("views-copy/views/crm.yaml").exists());
+
+        // back to the schema: its file goes
+        admin.patch_schema(who, "shop", &set(&crm, &in_file)).await.unwrap();
+        assert!(!shop.join("views/crm.yaml").exists() && read(SCHEMA_FILE).contains("reader"));
+        let remove = json!({ "op": "remove", "at": at });
+        admin.patch_schema(who, "shop", &remove).await.unwrap();
     }
 }

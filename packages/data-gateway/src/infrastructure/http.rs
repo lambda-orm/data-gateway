@@ -1004,7 +1004,11 @@ async fn admin(t: &Arc<HttpTransport>, req: &Req, who: &Principal, rest: &str) -
             Ok(b) => answer(admin.set_variables(who, &schema_param(schema), &b).await, false),
             Err(error) => error_response(&error),
         },
-        (Method::GET, ["workspaces", schema, "schema"]) => with_etag(admin.read_schema(who, &schema_param(schema))),
+        (Method::GET, ["workspaces", schema, "schema"]) => {
+            // ?complete=true: with the views as they are in their files
+            let complete = req.query.get("complete").is_some_and(|v| v == "true");
+            with_etag(admin.read_schema(who, &schema_param(schema), complete))
+        }
         (Method::PUT, ["workspaces", schema, "schema"]) => {
             let b = body().unwrap_or_default();
             let if_match = req
@@ -1259,6 +1263,27 @@ async fn admin(t: &Arc<HttpTransport>, req: &Req, who: &Principal, rest: &str) -
                         who,
                         &schema_param(schema),
                         file.as_deref(),
+                        b.get("text").and_then(Value::as_str),
+                        if_match.as_deref(),
+                    )
+                    .await,
+            )
+        }
+        // the file of a view, with its roles (infrastructure.views[].file)
+        (Method::GET, ["workspaces", schema, "view-file"]) => {
+            versioned(admin.read_view_file(who, &schema_param(schema), req.query.get("file").map(String::as_str)))
+        }
+        (Method::PUT, ["workspaces", schema, "view-file"]) => {
+            let b = body().unwrap_or_default();
+            let if_match = req
+                .if_match()
+                .or_else(|| b.get("version").and_then(Value::as_str).map(str::to_owned));
+            versioned(
+                admin
+                    .write_view_file(
+                        who,
+                        &schema_param(schema),
+                        req.query.get("file").map(String::as_str),
                         b.get("text").and_then(Value::as_str),
                         if_match.as_deref(),
                     )

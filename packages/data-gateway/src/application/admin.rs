@@ -14,6 +14,7 @@ mod openapi;
 mod projects;
 mod routing;
 mod source_import;
+mod view_files;
 mod workbench;
 mod workspaces;
 
@@ -344,8 +345,9 @@ impl AdminService {
         Ok(Value::Array(out))
     }
 
-    /// What it can see of the lambdaORM.yaml: all with config.read, else the sections it reads
-    pub fn read_schema(&self, principal: &Principal, path: &str) -> GatewayResult<(String, String)> {
+    /// What it can see of the lambdaORM.yaml: all with config.read, else the sections it reads. `complete`: with its
+    /// views as they are in their files (to read the model or patch it, not to write the text back)
+    pub fn read_schema(&self, principal: &Principal, path: &str, complete: bool) -> GatewayResult<(String, String)> {
         let reads: Vec<&str> = SECTION_PERMISSIONS
             .iter()
             .filter(|p| p.ends_with(".read"))
@@ -356,8 +358,15 @@ impl AdminService {
         let content = std::fs::read(schema.workspace.join(SCHEMA_FILE))
             .map_err(|_| GatewayError::not_found(format!("schema \"{path}\" has no {SCHEMA_FILE}")))?;
         let version = version_of(&content);
-        let text = String::from_utf8_lossy(&content).into_owned();
+        let mut text = String::from_utf8_lossy(&content).into_owned();
         let has = self.permissions_in(principal, Some(path));
+        if complete
+            && let Ok(written) = Self::parsed(&text)
+            && !view_files::view_files(&written).is_empty()
+        {
+            let whole = view_files::with_views(written, &schema.workspace);
+            text = serde_yaml_ng::to_string(&whole).unwrap_or(text);
+        }
         if has.contains("config.read") {
             return Ok((text, version));
         }
@@ -391,7 +400,7 @@ impl AdminService {
             }
             // as λORM reads it (from the text: a plain scalar is also a string)
             Ok(_) => match serde_yaml_ng::from_str::<lambdaorm_base::Schema>(text) {
-                Ok(_) => vec![],
+                Ok(_) => view_files::file_issues(&serde_yaml_ng::from_str(text).unwrap_or(Value::Null)),
                 Err(e) => vec![json!({ "severity": "error", "message": e.to_string() })],
             },
         }
@@ -585,7 +594,11 @@ impl AdminService {
         let doc: serde_yaml_ng::Value = serde_yaml_ng::from_str(&text).unwrap_or(serde_yaml_ng::Value::Null);
         // by variable, the sources that use it
         let mut used: BTreeMap<String, Vec<String>> = BTreeMap::new();
-        for name in variables_of(&text) {
+        let in_views = view_files::view_files(&serde_yaml_ng::from_str(&text).unwrap_or(Value::Null))
+            .into_iter()
+            .filter_map(|file| std::fs::read_to_string(schema.workspace.join(file)).ok())
+            .collect::<String>();
+        for name in variables_of(&text).into_iter().chain(variables_of(&in_views)) {
             used.entry(name).or_default();
         }
         let sources = doc
@@ -652,10 +665,7 @@ impl AdminService {
             .all()
             .iter()
             .map(|schema| {
-                let doc: Value = std::fs::read_to_string(schema.workspace.join(SCHEMA_FILE))
-                    .ok()
-                    .and_then(|t| serde_yaml_ng::from_str(&t).ok())
-                    .unwrap_or(Value::Null);
+                let doc = Self::complete_schema(schema, &schema.path).unwrap_or(Value::Null);
                 let mut roles = vec!["default".to_owned()];
                 for view in doc.pointer("/infrastructure/views").and_then(Value::as_array).into_iter().flatten() {
                     let Some(name) = view.get("name").and_then(Value::as_str).filter(|n| !n.is_empty() && *n != "default") else { continue };

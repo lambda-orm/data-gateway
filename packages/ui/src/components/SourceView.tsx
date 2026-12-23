@@ -97,7 +97,7 @@ export const SourceView: React.FC<SourceViewProps> = ({ admin, api, schema, sour
 	const [disconnected, setDisconnected] = useState(false)
 	useEffect(() => {
 		let live = true
-		admin.readSchema?.(schema).then(file => {
+		admin.readSchema?.(schema, true).then(file => {
 			if (live) setDisconnected(isDisconnected(((fromYaml(file.text) as any)?.infrastructure?.sources ?? []).find((s: any) => s?.name === source)))
 		}, () => undefined)
 		return () => { live = false }
@@ -113,7 +113,7 @@ export const SourceView: React.FC<SourceViewProps> = ({ admin, api, schema, sour
 			let mappingName = routed?.mapping
 			let sourceDialect = routed?.dialect
 			if (!mappingName || !sourceDialect) {
-				const doc: any = fromYaml((await admin.readSchema(schema)).text)
+				const doc: any = fromYaml((await admin.readSchema(schema, true)).text)
 				const element = (doc?.infrastructure?.sources ?? []).find((s: any) => s?.name === source)
 				mappingName = mappingName ?? element?.mapping
 				sourceDialect = sourceDialect ?? element?.dialect
@@ -155,7 +155,7 @@ export const SourceView: React.FC<SourceViewProps> = ({ admin, api, schema, sour
 	useEffect(() => {
 		if (tab !== 'list') return
 		let live = true
-		admin.readSchema(schema).then(file => { if (live) setRead(fromYaml(file.text)) }, x => { if (live) setError(`${x?.name ?? 'Error'}: ${x?.message ?? x}`) })
+		admin.readSchema(schema, true).then(file => { if (live) setRead(fromYaml(file.text)) }, x => { if (live) setError(`${x?.name ?? 'Error'}: ${x?.message ?? x}`) })
 		return () => { live = false }
 	}, [admin, schema, revision, saves, tab])
 	const edits = model?.edits ?? NO_EDITS
@@ -198,7 +198,7 @@ export const SourceView: React.FC<SourceViewProps> = ({ admin, api, schema, sour
 	}
 	const removeEntities = (names: string[]) => change(names.reduce(withoutEntity, edits))
 	const editModel = () => attempt(async () => {
-		const doc = fromYaml((await admin.readSchema(schema)).text)
+		const doc = fromYaml((await admin.readSchema(schema, true)).text)
 		setRefused(undefined)
 		setModel({ doc, edits: NO_EDITS, mapping: mappingIn(doc) })
 		// what is edited is the model: its names, not those of the tables
@@ -316,7 +316,7 @@ export const SourceView: React.FC<SourceViewProps> = ({ admin, api, schema, sour
 	/** the rule of the stage takes the new entities (P6): the stage as it is in the lambdaORM.yaml, its condition changed */
 	const addToRule = async () => {
 		if (!rule.condition || !stage) return
-		const doc: any = fromYaml((await admin.readSchema(schema)).text)
+		const doc: any = fromYaml((await admin.readSchema(schema, true)).text)
 		const element = (doc?.infrastructure?.stages ?? []).find((s: any) => s?.name === stage)
 		if (!element) return
 		const changed = { ...element, sources: (element.sources ?? []).map((s: any) => s?.name === source ? { ...s, condition: rule.condition } : s) }

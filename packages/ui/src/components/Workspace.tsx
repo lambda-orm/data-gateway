@@ -130,7 +130,7 @@ const writeFlag = (key: string): void => { try { globalThis.localStorage?.setIte
 /** What tells that the schemas changed: their routes, states and the version each serves */
 const revisionOf = (schemas: SchemaInfo[]): string => schemas.map(s => `${s.path}|${s.status}|${s.since ?? ''}|${s.pending ?? ''}|${s.reason ?? ''}`).join('\n')
 
-type TabKind = 'query' | 'domain' | 'entity' | 'diagram' | 'schemaFile' | 'projectFile' | 'appElement' | 'schema' | 'element' | 'file' | 'page' | 'stageDiagram' | 'panel' | 'mapping' | 'wizard' | 'sourceWizard'
+type TabKind = 'query' | 'domain' | 'entity' | 'diagram' | 'schemaFile' | 'projectFile' | 'viewFile' | 'appElement' | 'schema' | 'element' | 'file' | 'page' | 'stageDiagram' | 'panel' | 'mapping' | 'wizard' | 'sourceWizard'
 
 interface DiagramDraft { entities: string[], positions?: Record<string, { x: number, y: number }>, bends?: Record<string, number>, compact: boolean, detail?: DiagramDetail, relationNames: boolean, descriptions?: boolean, fieldOrder?: FieldOrder, hiddenFields?: HiddenFields }
 
@@ -278,6 +278,7 @@ interface Openers {
 	file: (conn: string, schema: string, file: string) => void
 	/** the file of a project of the application (λORM ≥ 6) */
 	projectFile: (conn: string, schema: string, file: string) => void
+	viewFile: (conn: string, schema: string, file: string) => void
 	/** the form of an element of a project (λORM ≥ 6) */
 	appElement: (conn: string, schema: string, element: AppElementRef) => void
 	stageDiagram: (conn: string, schema: string, stage: string) => void
@@ -463,7 +464,7 @@ const ConnectionSection: React.FC<{
 	useEffect(() => () => onRuntime(id, undefined), [id, onRuntime])
 
 	const [folded, setFolded] = useState(false)
-	const loadSchemaDoc = async (schema: string) => fromYaml((await adminApi!.readSchema(schema)).text)
+	const loadSchemaDoc = async (schema: string) => fromYaml((await adminApi!.readSchema(schema, true)).text)
 	const loadFiles = (schema: string, dir?: string) => adminApi!.files(schema, dir)
 	return (
 		<section className="lw-connection" aria-label={spec.name}>
@@ -525,6 +526,7 @@ const ConnectionSection: React.FC<{
 							onOpenElement: (schema, focus, edit) => open.element(id, schema, focus, edit),
 							onOpenFile: (schema, file) => open.file(id, schema, file),
 							onOpenProjectFile: (schema, file) => open.projectFile(id, schema, file),
+							onOpenViewFile: (schema, file) => open.viewFile(id, schema, file),
 							onOpenAppElement: (schema, element) => open.appElement(id, schema, element),
 							onOpenStageDiagram: (schema, stage) => open.stageDiagram(id, schema, stage),
 							onOpenMapping: (schema, mapping) => open.mapping(id, schema, mapping),
@@ -705,7 +707,7 @@ export const Workspace: React.FC<WorkspaceProps> = ({ store, workspaceKey, maxTa
 	const dirty = (tab: Tab): boolean => {
 		const saved = savedOf(tab)
 		if (tab.kind === 'diagram') return saved?.kind === 'diagram' && !!tab.draft && !sameDraft(tab.draft, draftOf(saved))
-		if (tab.kind === 'schemaFile' || tab.kind === 'projectFile' || tab.kind === 'appElement') return dirtySchemas.has(tab.id)
+		if (tab.kind === 'schemaFile' || tab.kind === 'projectFile' || tab.kind === 'viewFile' || tab.kind === 'appElement') return dirtySchemas.has(tab.id)
 		// not saved yet: changed once it is turned, shown otherwise or a box moved
 		if (tab.kind === 'stageDiagram') return saved?.kind !== 'diagram' ? !!tab.stageView : JSON.stringify(viewKey(tab.stageView)) !== JSON.stringify(viewKey(saved.stageView))
 		if (tab.kind !== 'query') return false
@@ -825,8 +827,8 @@ export const Workspace: React.FC<WorkspaceProps> = ({ store, workspaceKey, maxTa
 	const openFile = (conn: string, schema: string, file: string) => {
 		if (!reuse(t => same(conn, t) && t.kind === 'file' && t.schema === schema && t.file === file)) add({ kind: 'file', title: file.split('/').pop() ?? file, schema, file, connection: conn })
 	}
-	const openProjectFile = (conn: string, schema: string, file: string) => {
-		if (!reuse(t => same(conn, t) && t.kind === 'projectFile' && t.schema === schema && t.file === file)) add({ kind: 'projectFile', title: file.split('/').pop() ?? file, schema, file, connection: conn })
+	const openProjectFile = (conn: string, schema: string, file: string, kind: 'projectFile' | 'viewFile' = 'projectFile') => {
+		if (!reuse(t => same(conn, t) && t.kind === kind && t.schema === schema && t.file === file)) add({ kind, title: file.split('/').pop() ?? file, schema, file, connection: conn })
 	}
 	const openAppElement = (conn: string, schema: string, element: AppElementRef) => {
 		if (!reuse(t => same(conn, t) && t.kind === 'appElement' && t.schema === schema && t.appElement?.project === element.project && t.appElement?.name === element.name)) add({ kind: 'appElement', title: `${element.project}.${element.name}`, schema, appElement: element, connection: conn })
@@ -870,7 +872,8 @@ export const Workspace: React.FC<WorkspaceProps> = ({ store, workspaceKey, maxTa
 		schema: openSchema,
 		element: openElement,
 		file: openFile,
-		projectFile: openProjectFile,
+		projectFile: (conn, schema, file) => openProjectFile(conn, schema, file),
+		viewFile: (conn, schema, file) => openProjectFile(conn, schema, file, 'viewFile'),
 		appElement: openAppElement,
 		stageDiagram: openStageDiagram,
 		mapping: openMapping,
@@ -1223,6 +1226,11 @@ export const Workspace: React.FC<WorkspaceProps> = ({ store, workspaceKey, maxTa
 								)}
 								{r && tab.kind === 'projectFile' && adminApi && tab.file && (
 									<ProjectFileView admin={adminApi} schema={tab.schema ?? ''} file={tab.file} writable={!!can?.configWrite} theme={theme} locale={workbench.locale}
+										revision={sinceOf(conn, tab.schema)}
+										onDirty={d => setDirtySchemas(set => { const n = new Set(set); if (d) n.add(tab.id); else n.delete(tab.id); return n })} />
+								)}
+								{r && tab.kind === 'viewFile' && adminApi && tab.file && (
+									<ProjectFileView of="view" admin={adminApi} schema={tab.schema ?? ''} file={tab.file} writable={!!can?.infrastructureWrite} theme={theme} locale={workbench.locale}
 										revision={sinceOf(conn, tab.schema)}
 										onDirty={d => setDirtySchemas(set => { const n = new Set(set); if (d) n.add(tab.id); else n.delete(tab.id); return n })} />
 								)}

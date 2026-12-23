@@ -62,6 +62,8 @@ export interface ExplorerAdmin {
 	onOpenSchemaFile: (schema: string) => void
 	/** the file of a project of the application (λORM ≥ 6, application.projects[].file), in infrastructure › config */
 	onOpenProjectFile?: (schema: string, file: string) => void
+	/** the file of a view with its roles (infrastructure.views[].file) */
+	onOpenViewFile?: (schema: string, file: string) => void
 	/** the form of an element of a project (a query, a listener, a task, a function); a new one, created by its Save */
 	onOpenAppElement?: (schema: string, element: AppElementRef) => void
 	/** the schema itself: its tab with the commands in a toolbar */
@@ -325,6 +327,14 @@ export const Explorer: React.FC<ExplorerProps> = ({ refresh, written, onRefreshS
 			return <Row key={`project:${p.file}`} level={level} label={problems.length ? <span className="lw-has-problem">{file} <ProblemMark problems={problems} /></span> : file} icon={<Icons.yaml />} title={p.name}
 				onOpen={admin?.onOpenProjectFile ? () => admin.onOpenProjectFile!(schema, file) : undefined} />
 		})
+	}
+	/** the files of its views (infrastructure.views[].file), with their roles */
+	const viewFileRows = (schema: string, doc: any, level: number) => {
+		const views: { name?: string, file?: string }[] = Array.isArray(doc?.infrastructure?.views) ? doc.infrastructure.views : []
+		return views.filter(v => typeof v?.file === 'string' && v.file).map(v => (
+			<Row key={`view:${v.file}`} level={level} label={v.file!} icon={<Icons.yaml />} title={v.name}
+				onOpen={admin?.onOpenViewFile ? () => admin.onOpenViewFile!(schema, v.file!) : undefined} />
+		))
 	}
 	// what the workspace has that the domain doesn't say: the lambdaORM.yaml as written, the files of data/ and src/
 	const [docs, setDocs] = useState<Record<string, any>>({})
@@ -856,11 +866,12 @@ export const Explorer: React.FC<ExplorerProps> = ({ refresh, written, onRefreshS
 									)}
 									{expanded.has(k('i')) && expanded.has(k('out')) && admin?.can.configRead && (
 										<>
-											{/* the configuration files: the lambdaORM.yaml and the file of each project of its application */}
+											{/* the configuration files: the lambdaORM.yaml, and the files of its views and of the projects of its application */}
 											<Row level={4} label={lower(a.config)} icon={<Icons.config />} expanded={expanded.has(k('cf'))} onToggle={unfold('cf', () => loadDoc(s.path))} />
 											{expanded.has(k('cf')) && (
 												<>
 													{schemaFileRow(s.path, 5)}
+													{viewFileRows(s.path, doc, 5)}
 													{projectFileRows(s.path, doc, 5)}
 												</>
 											)}

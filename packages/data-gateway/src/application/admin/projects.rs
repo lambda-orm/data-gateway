@@ -20,6 +20,17 @@ pub struct ProjectRef {
     pub file: Option<String>,
 }
 
+/// The file of an element of the schema that is written whole: a project, or a view
+#[derive(Clone, Copy)]
+pub(super) struct ElementFile<'a> {
+    pub what: &'a str,
+    pub keys: &'a str,
+    pub name: &'a str,
+    pub file: &'a str,
+    /// the kind of its change in the history
+    pub kind: &'a str,
+}
+
 /// A name of a project or of an element: an identifier (letters, digits, _)
 pub fn is_app_name(name: &str) -> bool {
     let mut chars = name.chars();
@@ -68,13 +79,14 @@ fn project_refs(text: &str) -> GatewayResult<(Value, Vec<ProjectRef>)> {
     Ok((schema, projects))
 }
 
-/// The files of the workspace the projects of a lambdaORM.yaml are in, and what each one has: what a copy of it needs.
+/// The files of the workspace the projects and the views of a lambdaORM.yaml are in, and what each one has: what a copy of it needs.
 /// One that is not there is left out, as the schema it is copied from says it already.
-pub(super) fn project_files(text: &str, workspace: &std::path::Path) -> GatewayResult<Vec<(String, Vec<u8>)>> {
-    let (_, projects) = project_refs(text)?;
+pub(super) fn element_files(text: &str, workspace: &std::path::Path) -> GatewayResult<Vec<(String, Vec<u8>)>> {
+    let (schema, projects) = project_refs(text)?;
     Ok(projects
         .into_iter()
         .filter_map(|project| project.file)
+        .chain(super::view_files::view_files(&schema))
         .filter(|file| is_workspace_config_file(file))
         .filter_map(|file| std::fs::read(workspace.join(&file)).ok().map(|content| (file, content)))
         .collect())
@@ -245,8 +257,7 @@ impl AdminService {
         Ok(json!({ "version": version }))
     }
 
-    /// The text of a project to its file: YAML (or JSON) of that project, the version read, and the schema still loads
-    /// with it (else what there was is put back: 422 with why)
+    /// The text of a project to its file (`write_element_file`)
     #[allow(clippy::too_many_arguments)]
     async fn write_project_text(
         &self,
@@ -259,7 +270,37 @@ impl AdminService {
         if_match: Option<&str>,
         kind: &str,
     ) -> GatewayResult<String> {
-        let text = text.ok_or_else(|| GatewayError::bad_request("text is required (the file of the project)"))?;
+        let element = ElementFile {
+            what: "project",
+            keys: "name, description, content",
+            name: &project.name,
+            file,
+            kind,
+        };
+        self.write_element_file(principal, schema, path, &element, text, if_match)
+            .await
+    }
+
+    /// The text of a project or of a view to its file: YAML (or JSON) of that element, the version read, and the schema
+    /// still loads with it (else what there was is put back: 422 with why)
+    pub(super) async fn write_element_file(
+        &self,
+        principal: &Principal,
+        schema: &ServedSchema,
+        path: &str,
+        element: &ElementFile<'_>,
+        text: Option<&str>,
+        if_match: Option<&str>,
+    ) -> GatewayResult<String> {
+        let ElementFile {
+            what,
+            keys,
+            name,
+            file,
+            kind,
+        } = *element;
+        let text =
+            text.ok_or_else(|| GatewayError::bad_request(format!("text is required (the file of the {what})")))?;
         let if_match = if_match.filter(|v| !v.is_empty()).ok_or_else(|| {
             GatewayError::new(
                 428,
@@ -282,17 +323,13 @@ impl AdminService {
         })?;
         if !content.is_object() {
             return Err(Self::invalid(&[
-                json!({ "severity": "error", "message": "a project is an object (name, description, content)" }),
+                json!({ "severity": "error", "message": format!("a {what} is an object ({keys})") }),
             ]));
         }
-        if let Some(other) = content
-            .get("name")
-            .and_then(Value::as_str)
-            .filter(|n| *n != project.name)
-        {
+        if let Some(other) = content.get("name").and_then(Value::as_str).filter(|n| *n != name) {
             return Err(Self::invalid(&[json!({
                 "severity": "error",
-                "message": format!("the file is the one of the project {other}, not {}", project.name)
+                "message": format!("the file is the one of the {what} {other}, not {name}")
             })]));
         }
         let full = schema.workspace.join(file);

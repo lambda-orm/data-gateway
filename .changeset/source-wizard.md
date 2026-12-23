@@ -15,3 +15,5 @@ The catalog of the known products shows the logo, the site, the source code and 
 The wizard of a new source takes a REST API: its entities come from its OpenAPI document (Swagger), by its URL or a file. `WizardTarget` has `openapi`.
 
 The dialect `Mcp` (an MCP server as a source, from λORM 0.1.22): its form of connection, and a source without tables to read.
+
+A view with its roles can be in a file of its own (`infrastructure.views[].file`, from λORM 0.1.23): its form says and changes where it is written, and the file is edited as text. `AdminApiPort` has `viewFile` and `writeViewFile`, optional, and `readSchema` takes `complete`.
