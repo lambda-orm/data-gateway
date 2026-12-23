@@ -499,7 +499,7 @@ export const StateConfigPage: React.FC<{ client: ManagementClient, theme: 'light
 			{(state.error ?? change.error) && <div className="dg-error" role="alert">{state.error ?? change.error}</div>}
 			{change.moved && <div className="dg-ok" role="status">{fmt(t.persistMoved, { rows: change.moved.rows, where: change.moved.where })}</div>}
 			{state.value && (text !== undefined
-				? <CodeEditor value={text} onChange={editable ? setText : () => undefined} language="yaml" readOnly={!editable} height="calc(100vh - 190px)" theme={theme} ariaLabel="lambdaORM.yaml" />
+				? <CodeEditor value={text} onChange={editable ? setText : () => undefined} language="yaml" readOnly={!editable} height="fill" theme={theme} ariaLabel="lambdaORM.yaml" />
 				: <p className="dg-muted">{t.persistMemoryNote}</p>)}
 		</div>
 	)

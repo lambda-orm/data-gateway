@@ -511,7 +511,7 @@ export const McpToolPage: React.FC<{ connection: AiConnection, source: ToolSourc
 					{tab === 'definition' && (
 						<>
 							{view === 'yaml' && definition && (
-								<CodeEditor ariaLabel={name} language="yaml" theme={theme} value={toYaml(definition)} onChange={() => undefined} readOnly height={560} />
+								<CodeEditor ariaLabel={name} language="yaml" theme={theme} value={toYaml(definition)} onChange={() => undefined} readOnly height="fill" minHeight={320} />
 							)}
 							{view === 'form' && (
 								<>
@@ -550,7 +550,7 @@ export const McpToolPage: React.FC<{ connection: AiConnection, source: ToolSourc
 									<ul className="dg-problems">{problems.map((p, i) => <li key={i}><code>{p.path}</code> {p.message}</li>)}</ul>
 								</div>
 							)}
-							<CodeEditor ariaLabel={a.request} language={format} theme={theme} value={request} onChange={v => { setRequest(v); setProblems(undefined) }} height={300} />
+							<CodeEditor ariaLabel={a.request} language={format} theme={theme} value={request} onChange={v => { setRequest(v); setProblems(undefined) }} height="fill" minHeight={300} />
 							<details className="dg-card">
 								<summary>{a.inputSchema}</summary>
 								<SchemaForm schema={tool.inputSchema} empty={a.noParameters} />
@@ -567,7 +567,7 @@ export const McpToolPage: React.FC<{ connection: AiConnection, source: ToolSourc
 							{!response && <p className="dg-muted">{a.noResponse}</p>}
 							{response?.error && <div className="dg-error" role="alert">{response.error}</div>}
 							{response && !response.error && (
-								<CodeEditor ariaLabel={a.response} language={responseFormat} theme={theme} value={textOf(response.value, responseFormat)} onChange={() => undefined} readOnly height={480} />
+								<CodeEditor ariaLabel={a.response} language={responseFormat} theme={theme} value={textOf(response.value, responseFormat)} onChange={() => undefined} readOnly height="fill" minHeight={320} />
 							)}
 						</>
 					)}
@@ -1055,7 +1055,7 @@ export const McpResourcePage: React.FC<{ connection: AiConnection, source: ToolS
 					{content?.text !== undefined && (
 						<>
 							<p className="dg-muted">{fill(a.readIn, { uri: content.uri ?? uri, ms: Math.round(content.ms ?? 0), size: content.text.length.toLocaleString() })}</p>
-							<CodeEditor ariaLabel={uri} language={language} theme={theme} value={shownText} onChange={() => undefined} readOnly height={620} />
+							<CodeEditor ariaLabel={uri} language={language} theme={theme} value={shownText} onChange={() => undefined} readOnly height="fill" minHeight={320} />
 						</>
 					)}
 				</>
@@ -1248,7 +1248,7 @@ export const McpPromptPage: React.FC<{ connection: AiConnection, source: ToolSou
 							{result.messages.map((m, i) => (
 								<section key={i} className="dg-card">
 									<h3><span className="dg-chip">{m.role}</span></h3>
-									<CodeEditor ariaLabel={`${name} ${m.role}`} language="markdown" theme={theme} value={m.text} onChange={() => undefined} readOnly height={560} />
+									<CodeEditor ariaLabel={`${name} ${m.role}`} language="markdown" theme={theme} value={m.text} onChange={() => undefined} readOnly height={result.messages!.length === 1 ? 'fill' : 560} minHeight={320} />
 								</section>
 							))}
 						</>
