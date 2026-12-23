@@ -210,9 +210,10 @@ transports**; one that isn't exposed says so.
 ### Observability {#observability}
 
 !!! note "Not available yet"
-    The gateway doesn't let the observability be read or changed from the administration yet, so its pages are not in the
-    tree (IDE ≥ 1.38.1; an earlier one shows them and they say `not implemented`). The metrics, the logs and the traces themselves work: they are configured in the gateway, with
-    the `OTEL_*` variables or its section `observability` ([Operations](../data-gateway/Operations.md#opentelemetry)).
+    The gateway doesn't let the observability be read or changed from the administration yet, so its pages are not in
+    the tree (IDE ≥ 1.38.1; an earlier one shows them and they say `not implemented`). The metrics, the logs and the
+    traces themselves work: they are configured in the gateway, with the `OTEL_*` variables or its section
+    `observability` ([Operations](../data-gateway/Operations.md#opentelemetry)).
 
 With `observability`, three pages are meant to show and change what the gateway sends and where: **Metrics**, **Logs** and
 **Traces**.
