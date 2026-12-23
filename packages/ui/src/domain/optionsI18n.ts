@@ -6,9 +6,13 @@ export interface OptionsMessages {
 	json: string
 	stage: string
 	stageHint: string
-	/** the view, when the roles of the credential give more than one (data-gateway 4.4) */
+	/** when it is chosen only for the query (not for its schema too) */
+	stageHintQuery: string
+	/** the view and the role in it, of those the credential has (data-gateway 4.4) */
 	view: string
 	viewHint: string
+	role: string
+	roleHint: string
 	chunkSize: string
 	chunkSizeHint: string
 	tryAllCan: string
@@ -58,8 +62,9 @@ export interface OptionsMessages {
 
 const en: OptionsMessages = {
 	form: 'form', json: 'JSON',
-	stage: 'stage', stageHint: 'where it runs: a stage of the schema; empty, the one of the schema (next to its name, in its tab); choosing one chooses it in the schema too',
+	stage: 'stage', stageHint: 'where it runs: a stage of the schema; empty, the one of the schema (next to its name, in its tab); choosing one chooses it in the schema too', stageHintQuery: 'where it runs; empty, the default stage',
 	view: 'view', viewHint: 'what of the domain it sees: one of the views of your roles; empty, the one of your roles',
+	role: 'role', roleHint: 'what it can read and write in that view: one of your roles in it',
 	chunkSize: 'chunk size', chunkSizeHint: 'rows per batch of a bulk operation: a whole number greater than 0; empty, all at once',
 	tryAllCan: 'try all it can', tryAllCanHint: 'go on when a sentence fails; empty, the default (stop)', includeNull: 'keep null', includeNullHint: 'a read keeps the properties whose value is null; empty, the default (left out)', includeEmpty: 'keep empty', includeEmptyHint: 'a read keeps the properties whose value is "" or [] (an include without rows); empty, the default (left out)',
 	byDefault: '(default)', yes: 'yes', no: 'no',
@@ -86,8 +91,9 @@ const MESSAGES: Record<Locale, OptionsMessages> = {
 	en,
 	es: {
 		form: 'formulario', json: 'JSON',
-		stage: 'stage', stageHint: 'dónde se ejecuta: un stage del esquema; vacío, el del esquema (junto a su nombre, en su pestaña); elegir uno lo elige también en el esquema',
+		stage: 'stage', stageHint: 'dónde se ejecuta: un stage del esquema; vacío, el del esquema (junto a su nombre, en su pestaña); elegir uno lo elige también en el esquema', stageHintQuery: 'dónde se ejecuta; vacío, el stage por defecto',
 		view: 'view', viewHint: 'qué ve del dominio: una de las vistas de tus roles; vacío, la de tus roles',
+		role: 'rol', roleHint: 'qué puede leer y escribir en esa vista: uno de tus roles en ella',
 		chunkSize: 'tamaño de lote', chunkSizeHint: 'filas por lote de una operación masiva: un entero mayor que 0; vacío, todo junto',
 		tryAllCan: 'intentar todo lo posible', tryAllCanHint: 'seguir cuando falla una sentencia; vacío, lo de por defecto (frenar)', includeNull: 'conservar null', includeNullHint: 'una lectura conserva las propiedades con null; vacío, lo de por defecto (se omiten)', includeEmpty: 'conservar vacíos', includeEmptyHint: 'una lectura conserva las propiedades con "" o [] (un include sin filas); vacío, lo de por defecto (se omiten)',
 		byDefault: '(por defecto)', yes: 'sí', no: 'no',
@@ -111,8 +117,9 @@ const MESSAGES: Record<Locale, OptionsMessages> = {
 	},
 	pt: {
 		form: 'formulário', json: 'JSON',
-		stage: 'stage', stageHint: 'onde roda: um stage do esquema; vazio, o do esquema (ao lado do seu nome, na sua aba); escolher um o escolhe também no esquema',
+		stage: 'stage', stageHint: 'onde roda: um stage do esquema; vazio, o do esquema (ao lado do seu nome, na sua aba); escolher um o escolhe também no esquema', stageHintQuery: 'onde é executada; vazio, o stage padrão',
 		view: 'view', viewHint: 'o que vê do domínio: uma das views dos seus papéis; vazio, a dos seus papéis',
+		role: 'papel', roleHint: 'o que pode ler e escrever nessa view: um dos seus papéis nela',
 		chunkSize: 'tamanho do lote', chunkSizeHint: 'linhas por lote de uma operação em massa: um inteiro maior que 0; vazio, tudo de uma vez',
 		tryAllCan: 'tentar tudo o possível', tryAllCanHint: 'continuar quando uma sentença falha; vazio, o padrão (parar)', includeNull: 'manter null', includeNullHint: 'uma leitura mantém as propriedades com null; vazio, o padrão (omitidas)', includeEmpty: 'manter vazios', includeEmptyHint: 'uma leitura mantém as propriedades com "" ou [] (um include sem linhas); vazio, o padrão (omitidas)',
 		byDefault: '(padrão)', yes: 'sim', no: 'não',
@@ -136,8 +143,9 @@ const MESSAGES: Record<Locale, OptionsMessages> = {
 	},
 	fr: {
 		form: 'formulaire', json: 'JSON',
-		stage: 'stage', stageHint: 'où elle s’exécute : un stage du schéma ; vide, celui du schéma (à côté de son nom, dans son onglet) ; en choisir un le choisit aussi dans le schéma',
+		stage: 'stage', stageHint: 'où elle s’exécute : un stage du schéma ; vide, celui du schéma (à côté de son nom, dans son onglet) ; en choisir un le choisit aussi dans le schéma', stageHintQuery: 'où elle s’exécute ; vide, le stage par défaut',
 		view: 'view', viewHint: 'ce qu’elle voit du domaine : une des vues de vos rôles ; vide, celle de vos rôles',
+		role: 'rôle', roleHint: 'ce qu’elle peut lire et écrire dans cette view : un de vos rôles dans celle-ci',
 		chunkSize: 'taille de lot', chunkSizeHint: 'lignes par lot d’une opération en masse : un entier supérieur à 0 ; vide, tout d’un coup',
 		tryAllCan: 'tenter tout le possible', tryAllCanHint: 'continuer quand une instruction échoue ; vide, par défaut (s’arrêter)', includeNull: 'garder null', includeNullHint: 'une lecture garde les propriétés à null ; vide, le défaut (omises)', includeEmpty: 'garder les vides', includeEmptyHint: 'une lecture garde les propriétés à "" ou [] (un include sans lignes) ; vide, le défaut (omises)',
 		byDefault: '(par défaut)', yes: 'oui', no: 'non',
@@ -161,8 +169,9 @@ const MESSAGES: Record<Locale, OptionsMessages> = {
 	},
 	it: {
 		form: 'modulo', json: 'JSON',
-		stage: 'stage', stageHint: 'dove viene eseguita: uno stage dello schema; vuoto, quello dello schema (accanto al suo nome, nella sua scheda); sceglierne uno lo sceglie anche nello schema',
+		stage: 'stage', stageHint: 'dove viene eseguita: uno stage dello schema; vuoto, quello dello schema (accanto al suo nome, nella sua scheda); sceglierne uno lo sceglie anche nello schema', stageHintQuery: 'dove viene eseguita; vuoto, lo stage predefinito',
 		view: 'view', viewHint: 'cosa vede del dominio: una delle viste dei tuoi ruoli; vuoto, quella dei tuoi ruoli',
+		role: 'ruolo', roleHint: 'cosa può leggere e scrivere in quella view: uno dei tuoi ruoli in essa',
 		chunkSize: 'dimensione del blocco', chunkSizeHint: 'righe per blocco di un’operazione massiva: un intero maggiore di 0; vuoto, tutto insieme',
 		tryAllCan: 'tentare tutto il possibile', tryAllCanHint: 'continuare quando un’istruzione fallisce; vuoto, il predefinito (fermarsi)', includeNull: 'mantieni null', includeNullHint: 'una lettura mantiene le proprietà con null; vuoto, il predefinito (omesse)', includeEmpty: 'mantieni vuoti', includeEmptyHint: 'una lettura mantiene le proprietà con "" o [] (un include senza righe); vuoto, il predefinito (omesse)',
 		byDefault: '(predefinito)', yes: 'sì', no: 'no',
@@ -186,8 +195,9 @@ const MESSAGES: Record<Locale, OptionsMessages> = {
 	},
 	de: {
 		form: 'Formular', json: 'JSON',
-		stage: 'Stage', stageHint: 'wo sie läuft: eine Stage des Schemas; leer, die des Schemas (neben seinem Namen, in seinem Tab); eine zu wählen wählt sie auch im Schema',
+		stage: 'Stage', stageHint: 'wo sie läuft: eine Stage des Schemas; leer, die des Schemas (neben seinem Namen, in seinem Tab); eine zu wählen wählt sie auch im Schema', stageHintQuery: 'wo sie ausgeführt wird; leer, die Standard-Stage',
 		view: 'View', viewHint: 'was sie von der Domäne sieht: eine der Views Ihrer Rollen; leer, die Ihrer Rollen',
+		role: 'Rolle', roleHint: 'was sie in dieser View lesen und schreiben kann: eine Ihrer Rollen darin',
 		chunkSize: 'Blockgröße', chunkSizeHint: 'Zeilen pro Block einer Massenoperation: eine ganze Zahl größer als 0; leer, alles auf einmal',
 		tryAllCan: 'so viel wie möglich versuchen', tryAllCanHint: 'weitermachen, wenn eine Anweisung fehlschlägt; leer, der Standard (anhalten)', includeNull: 'null behalten', includeNullHint: 'ein Lesen behält die Eigenschaften mit null; leer, der Standard (weggelassen)', includeEmpty: 'Leere behalten', includeEmptyHint: 'ein Lesen behält die Eigenschaften mit "" oder [] (ein include ohne Zeilen); leer, der Standard (weggelassen)',
 		byDefault: '(Standard)', yes: 'ja', no: 'nein',
@@ -211,8 +221,9 @@ const MESSAGES: Record<Locale, OptionsMessages> = {
 	},
 	nl: {
 		form: 'formulier', json: 'JSON',
-		stage: 'stage', stageHint: 'waar ze draait: een stage van het schema; leeg, die van het schema (naast zijn naam, in zijn tabblad); er een kiezen kiest hem ook in het schema',
+		stage: 'stage', stageHint: 'waar ze draait: een stage van het schema; leeg, die van het schema (naast zijn naam, in zijn tabblad); er een kiezen kiest hem ook in het schema', stageHintQuery: 'waar ze wordt uitgevoerd; leeg, de standaard-stage',
 		view: 'view', viewHint: 'wat ze van het domein ziet: een van de views van je rollen; leeg, die van je rollen',
+		role: 'rol', roleHint: 'wat ze in die view kan lezen en schrijven: een van je rollen erin',
 		chunkSize: 'blokgrootte', chunkSizeHint: 'rijen per blok van een bulkbewerking: een geheel getal groter dan 0; leeg, alles tegelijk',
 		tryAllCan: 'alles proberen wat kan', tryAllCanHint: 'doorgaan als een opdracht mislukt; leeg, de standaard (stoppen)', includeNull: 'null behouden', includeNullHint: 'een lezing behoudt de eigenschappen met null; leeg, de standaard (weggelaten)', includeEmpty: 'lege behouden', includeEmptyHint: 'een lezing behoudt de eigenschappen met "" of [] (een include zonder rijen); leeg, de standaard (weggelaten)',
 		byDefault: '(standaard)', yes: 'ja', no: 'nee',
@@ -236,8 +247,9 @@ const MESSAGES: Record<Locale, OptionsMessages> = {
 	},
 	ca: {
 		form: 'formulari', json: 'JSON',
-		stage: 'stage', stageHint: 'on s’executa: un stage de l’esquema; buit, el de l’esquema (al costat del seu nom, a la seva pestanya); triar-ne un el tria també a l’esquema',
+		stage: 'stage', stageHint: 'on s’executa: un stage de l’esquema; buit, el de l’esquema (al costat del seu nom, a la seva pestanya); triar-ne un el tria també a l’esquema', stageHintQuery: 'on s’executa; buit, el stage per defecte',
 		view: 'view', viewHint: 'què veu del domini: una de les vistes dels teus rols; buit, la dels teus rols',
+		role: 'rol', roleHint: 'què pot llegir i escriure en aquesta vista: un dels teus rols en ella',
 		chunkSize: 'mida del lot', chunkSizeHint: 'files per lot d’una operació massiva: un enter més gran que 0; buit, tot de cop',
 		tryAllCan: 'intentar tot el possible', tryAllCanHint: 'continuar quan falla una sentència; buit, el per defecte (aturar-se)', includeNull: 'conservar null', includeNullHint: 'una lectura conserva les propietats amb null; buit, el per defecte (s’ometen)', includeEmpty: 'conservar buits', includeEmptyHint: 'una lectura conserva les propietats amb "" o [] (un include sense files); buit, el per defecte (s’ometen)',
 		byDefault: '(per defecte)', yes: 'sí', no: 'no',
@@ -261,8 +273,9 @@ const MESSAGES: Record<Locale, OptionsMessages> = {
 	},
 	gl: {
 		form: 'formulario', json: 'JSON',
-		stage: 'stage', stageHint: 'onde se executa: un stage do esquema; baleiro, o do esquema (xunto ao seu nome, na súa lapela); escoller un escólleo tamén no esquema',
+		stage: 'stage', stageHint: 'onde se executa: un stage do esquema; baleiro, o do esquema (xunto ao seu nome, na súa lapela); escoller un escólleo tamén no esquema', stageHintQuery: 'onde se executa; baleiro, o stage por defecto',
 		view: 'view', viewHint: 'que ve do dominio: unha das vistas dos teus roles; baleiro, a dos teus roles',
+		role: 'rol', roleHint: 'que pode ler e escribir nesa vista: un dos teus roles nela',
 		chunkSize: 'tamaño do lote', chunkSizeHint: 'filas por lote dunha operación masiva: un enteiro maior que 0; baleiro, todo xunto',
 		tryAllCan: 'intentar todo o posible', tryAllCanHint: 'seguir cando falla unha sentenza; baleiro, o predeterminado (parar)', includeNull: 'conservar null', includeNullHint: 'unha lectura conserva as propiedades con null; baleiro, o predeterminado (omítense)', includeEmpty: 'conservar baleiros', includeEmptyHint: 'unha lectura conserva as propiedades con "" ou [] (un include sen filas); baleiro, o predeterminado (omítense)',
 		byDefault: '(predeterminado)', yes: 'si', no: 'non',
@@ -286,8 +299,9 @@ const MESSAGES: Record<Locale, OptionsMessages> = {
 	},
 	eu: {
 		form: 'formularioa', json: 'JSON',
-		stage: 'stage', stageHint: 'non exekutatzen den: eskemaren stage bat; hutsik, eskemarena (bere izenaren ondoan, bere fitxan); bat aukeratzeak eskeman ere aukeratzen du',
+		stage: 'stage', stageHint: 'non exekutatzen den: eskemaren stage bat; hutsik, eskemarena (bere izenaren ondoan, bere fitxan); bat aukeratzeak eskeman ere aukeratzen du', stageHintQuery: 'non exekutatzen den; hutsik, stage lehenetsia',
 		view: 'view', viewHint: 'domeinutik zer ikusten duen: zure rolen view bat; hutsik, zure rolena',
+		role: 'rola', roleHint: 'view horretan zer irakur eta idatz dezakeen: bertan duzun roletako bat',
 		chunkSize: 'sortaren tamaina', chunkSizeHint: 'eragiketa masibo baten sorta bakoitzeko errenkadak: 0 baino handiagoa den zenbaki oso bat; hutsik, dena batera',
 		tryAllCan: 'ahal den guztia saiatu', tryAllCanHint: 'jarraitu sententzia batek huts egiten duenean; hutsik, lehenetsia (gelditu)', includeNull: 'null mantendu', includeNullHint: 'irakurketak null duten propietateak mantentzen ditu; hutsik, lehenetsia (kendu egiten dira)', includeEmpty: 'hutsak mantendu', includeEmptyHint: 'irakurketak "" edo [] duten propietateak mantentzen ditu (errenkadarik gabeko include bat); hutsik, lehenetsia (kendu egiten dira)',
 		byDefault: '(lehenetsia)', yes: 'bai', no: 'ez',

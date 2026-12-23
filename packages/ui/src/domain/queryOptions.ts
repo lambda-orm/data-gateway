@@ -101,6 +101,12 @@ export const optionsTextOf = (fields: OptionsFields, extra: Record<string, unkno
 	return Object.keys(options).length ? JSON.stringify(options, null, 2) : '{}'
 }
 
+/** A view as the gateway names it (view.role, λORM ≥ 4): the view and the role in it. default alone is its owner */
+export const viewRoleOf = (name: string): { view: string, role: string } => {
+	const dot = name.indexOf('.')
+	return dot < 0 ? { view: name, role: name === 'default' ? 'owner' : '' } : { view: name.slice(0, dot), role: name.slice(dot + 1) }
+}
+
 /** Whether the options (JSON text) ask for the trace; an invalid text doesn't */
 export const tracedIn = (text: string): boolean => {
 	const read = optionsFieldsOf(text)

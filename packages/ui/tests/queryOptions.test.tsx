@@ -84,7 +84,7 @@ class RolesApi extends ChoicesApi {
 }
 
 describe('OptionsForm', () => {
-	test('with roles (data-gateway 4.4): the stages and the views they allow; a view only when there is more than one', async () => {
+	test('with roles (data-gateway 4.4): the stages and the views they allow', async () => {
 		const texts: string[] = []
 		const Roles: React.FC = () => {
 			const [text, setText] = useState('{}')
@@ -98,6 +98,37 @@ describe('OptionsForm', () => {
 		expect([...view.options].map(o => o.value)).toEqual(['', 'support', 'public'])
 		fireEvent.change(view, { target: { value: 'public' } })
 		expect(JSON.parse(texts.at(-1)!)).toEqual({ view: 'public' })
+	})
+
+	test('the view and the role in it, apart: the option view has both; without any, those of the credential', async () => {
+		class ViewRolesApi extends ChoicesApi {
+			async whoami (schema: string) { return { name: 'ana', permissions: ['read'], schema, scripts: false, view: 'science.curator', views: ['science.curator', 'science.visitor', 'crm.seller', 'default'], stage: 'default', stages: ['default'] } }
+		}
+		const texts: string[] = []
+		const Roles: React.FC = () => {
+			const [text, setText] = useState('{}')
+			const [api] = useState(() => new ViewRolesApi())
+			return <OptionsForm label="options" value={text} onChange={t => { setText(t); texts.push(t) }} api={api} schema="shop" mode="query" theme="light" />
+		}
+		render(<Roles />)
+		const select = (name: string) => screen.getByLabelText(`options · ${name}`) as HTMLSelectElement
+		const textsOf = (name: string) => [...select(name).options].map(o => o.text)
+		await waitFor(() => expect(textsOf('view')).toEqual(['science (default)', 'science', 'crm', 'default']))
+		expect(textsOf('role')).toEqual(['curator (default)', 'curator', 'visitor'])
+		// a role alone: in the view it has by default
+		fireEvent.change(select('role'), { target: { value: 'visitor' } })
+		expect(JSON.parse(texts.at(-1)!)).toEqual({ view: 'science.visitor' })
+		expect(select('view').value).toBe('science')
+		// another view: a role of it, and only its roles
+		fireEvent.change(select('view'), { target: { value: 'crm' } })
+		expect(JSON.parse(texts.at(-1)!)).toEqual({ view: 'crm.seller' })
+		expect(textsOf('role')).toEqual(['seller'])
+		// the whole schema: default, its owner
+		fireEvent.change(select('view'), { target: { value: 'default' } })
+		expect(JSON.parse(texts.at(-1)!)).toEqual({ view: 'default' })
+		expect(select('role').value).toBe('owner')
+		fireEvent.change(select('view'), { target: { value: '' } })
+		expect(texts.at(-1)).toBe('{}')
 	})
 
 	test('empty, the stage and the view of the schema (named); one chosen, the schema works with it too; chosen elsewhere, read again', async () => {
@@ -115,6 +146,7 @@ describe('OptionsForm', () => {
 		const stage = () => screen.getByLabelText('options · stage') as HTMLSelectElement
 		await waitFor(() => expect(stage().options[0]?.text).toBe('reporting (default)'))
 		expect((screen.getByLabelText('options · view') as HTMLSelectElement).options[0].text).toBe('support (default)')
+		expect(screen.getByText(/choosing one chooses it in the schema too/)).toBeTruthy()
 		// chosen in the query: the schema too, with its view as it is
 		fireEvent.change(stage(), { target: { value: 'default' } })
 		expect(chosen).toEqual([{ stage: 'default', view: 'support' }])
@@ -137,7 +169,8 @@ describe('OptionsForm', () => {
 		const stage = screen.getByLabelText('options · stage') as HTMLSelectElement
 		expect([...stage.options].map(o => o.value)).toEqual(['', 'default', 'test'])
 		expect(screen.queryByLabelText('options · view')).toBeNull()
-		expect(screen.getByText(/where it runs: a stage of the schema/)).toBeTruthy()
+		// only of the query: nothing is said of the schema
+		expect(screen.getByText('where it runs; empty, the default stage')).toBeTruthy()
 		fireEvent.change(stage, { target: { value: 'test' } })
 		expect(JSON.parse(texts.at(-1)!)).toEqual({ stage: 'test' })
 		fireEvent.change(screen.getByLabelText('options · stage'), { target: { value: '' } })
