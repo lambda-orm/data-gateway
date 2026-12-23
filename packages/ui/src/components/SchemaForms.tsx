@@ -16,7 +16,7 @@ import { basesOf, EXPRESSION_HELP, PROPERTY_EXPRESSIONS, propertiesIn } from '..
 import { Icons } from './dialogs'
 import { CodeEditor } from './CodeEditor'
 import { TabActions } from '../domain/tabActions'
-import { BarFilter, rowHas } from './BarPlace'
+import { BarFilter, rowHas, BarPlaceContext } from './BarPlace'
 import { FormPlaceContext } from './FormPlace'
 import { saveText, useBarExports } from './Exports'
 import { useTabActions } from './TabActionsContext'
@@ -54,8 +54,10 @@ export interface SchemaFormsProps {
 
 /** The variables of the connections (.env): defined or not, and where used; a value is set, never shown */
 /** Help: the page of the wiki of a form, in another tab */
-const Help: React.FC<{ section: string, locale?: string, label: string }> = ({ section, locale, label }) =>
-	<button type="button" className="lw-help" title={helpUrl(section, locale)} onClick={() => window.open(helpUrl(section, locale), '_blank', 'noopener,noreferrer')}>{label}</button>
+/** Its page of the wiki; with the bar over the tabs, the Help there has it */
+const Help: React.FC<{ section: string, locale?: string, label: string }> = ({ section, locale, label }) => useContext(BarPlaceContext)
+	? null
+	: <button type="button" className="lw-help" title={helpUrl(section, locale)} onClick={() => window.open(helpUrl(section, locale), '_blank', 'noopener,noreferrer')}>{label}</button>
 
 const Variables: React.FC<{ admin: AdminApiPort, schema: string, canAdmin: boolean, locale?: string, revision?: string }> = ({ admin, schema, canAdmin, locale, revision }) => {
 	const m = adminMessagesOf(locale)

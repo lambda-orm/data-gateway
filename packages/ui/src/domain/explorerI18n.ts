@@ -13,6 +13,8 @@ export interface ExplorerMessages {
 	newFolder: string
 	newQuery: string
 	newScript: string
+	helpOf: string
+	openWiki: string
 	exportDefinition: string
 	exportText: string
 	exportDiagram: string
@@ -188,6 +190,8 @@ const ROWS: Row[] = [
 	['newFolder', 'New folder', 'Nueva carpeta', 'Nova pasta', 'Nouveau dossier', 'Nuova cartella', 'Neuer Ordner', 'Nieuwe map', 'Carpeta nova', 'Novo cartafol', 'Karpeta berria'],
 	['newQuery', 'New query', 'Nueva consulta', 'Nova consulta', 'Nouvelle requête', 'Nuova query', 'Neue Abfrage', 'Nieuwe query', 'Consulta nova', 'Nova consulta', 'Kontsulta berria'],
 	['newScript', 'New script', 'Nuevo script', 'Novo script', 'Nouveau script', 'Nuovo script', 'Neues Skript', 'Nieuw script', 'Script nou', 'Novo script', 'Script berria'],
+	['helpOf', 'Help', 'Ayuda', 'Ajuda', 'Aide', 'Aiuto', 'Hilfe', 'Help', 'Ajuda', 'Axuda', 'Laguntza'],
+	['openWiki', 'Open the wiki', 'Abrir la wiki', 'Abrir a wiki', 'Ouvrir le wiki', 'Apri il wiki', 'Wiki öffnen', 'Wiki openen', 'Obre el wiki', 'Abrir a wiki', 'Ireki wikia'],
 	['exportDefinition', 'Definition', 'Definición', 'Definição', 'Définition', 'Definizione', 'Definition', 'Definitie', 'Definició', 'Definición', 'Definizioa'],
 	['exportText', 'Text', 'Texto', 'Texto', 'Texte', 'Testo', 'Text', 'Tekst', 'Text', 'Texto', 'Testua'],
 	['exportDiagram', 'Diagram', 'Diagrama', 'Diagrama', 'Diagramme', 'Diagramma', 'Diagramm', 'Diagram', 'Diagrama', 'Diagrama', 'Diagrama'],

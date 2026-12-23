@@ -1,5 +1,5 @@
 import React, { useLayoutEffect, useEffect, useRef, useState } from 'react'
-import { Check, ChevronLeft, Play, ArrowDownToLine, Funnel, Save, SlidersHorizontal, ArrowUpToLine, Boxes, Braces, ChartNetwork, ChevronRight, Code, Database, DatabasePlus, Download, Ellipsis, Eraser, FileCode, FileCog, FilePlus, FileSpreadsheet, FileText, Folder, FolderCode, FolderDown, FolderInput, FolderKanban, FolderOutput, FolderPlus, GitCompareArrows, GripVertical, PackageSearch, Unplug, Globe, HardDriveDownload, HardDriveUpload, Info, KeyRound, Layers, ListTree, Merge, PanelLeft, Pencil, Plug, Plus, Route, ScanSearch, Server, Settings2, SquareArrowOutUpRight, SquareTerminal, Table2, Trash2, Upload, Workflow, X, Cable, Copy, Hand, Library, MousePointer2, Network, TriangleAlert, WandSparkles, ListIndentIncrease, ZoomIn, ZoomOut, PanelTop, LayoutGrid, LayoutDashboard, Map as MapIcon, HardDrive, RefreshCw, RotateCw, History, Undo2, Redo2, SaveAll, Maximize, Search, FilePen as SavePlus, Sprout, FlaskConical, Shield, Eye, UserCog, SquareFunction, DatabaseZap, Shuffle, List as ListIcon, TextCursorInput, type LucideIcon } from 'lucide-react'
+import { CircleHelp, ExternalLink, Check, ChevronLeft, Play, ArrowDownToLine, Funnel, Save, SlidersHorizontal, ArrowUpToLine, Boxes, Braces, ChartNetwork, ChevronRight, Code, Database, DatabasePlus, Download, Ellipsis, Eraser, FileCode, FileCog, FilePlus, FileSpreadsheet, FileText, Folder, FolderCode, FolderDown, FolderInput, FolderKanban, FolderOutput, FolderPlus, GitCompareArrows, GripVertical, PackageSearch, Unplug, Globe, HardDriveDownload, HardDriveUpload, Info, KeyRound, Layers, ListTree, Merge, PanelLeft, Pencil, Plug, Plus, Route, ScanSearch, Server, Settings2, SquareArrowOutUpRight, SquareTerminal, Table2, Trash2, Upload, Workflow, X, Cable, Copy, Hand, Library, MousePointer2, Network, TriangleAlert, WandSparkles, ListIndentIncrease, ZoomIn, ZoomOut, PanelTop, LayoutGrid, LayoutDashboard, Map as MapIcon, HardDrive, RefreshCw, RotateCw, History, Undo2, Redo2, SaveAll, Maximize, Search, FilePen as SavePlus, Sprout, FlaskConical, Shield, Eye, UserCog, SquareFunction, DatabaseZap, Shuffle, List as ListIcon, TextCursorInput, type LucideIcon } from 'lucide-react'
 import { BarPlaceContext } from './BarPlace'
 import { createPortal } from 'react-dom'
 
@@ -133,6 +133,8 @@ export const Icons = {
 	back: icon(ChevronLeft),
 	upload: icon(Upload),
 	download: icon(Download),
+	help: icon(CircleHelp),
+	external: icon(ExternalLink),
 	open: icon(SquareArrowOutUpRight),
 	plus: icon(Plus),
 	panel: icon(PanelLeft),

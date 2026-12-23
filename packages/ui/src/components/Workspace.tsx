@@ -20,7 +20,9 @@ import { IndexedDbWorkspaceStore } from '../infrastructure/workspaceStores'
 import { CodeEditor, EditorHistory } from './CodeEditor'
 import { ActionBar } from './ActionBar'
 import { BarPlaceContext, HIDDEN_PLACE } from './BarPlace'
+import { HelpTopic, helpTopicsOf } from '../domain/wikiHelp'
 import { ExportButton } from './Exports'
+import { HelpButton } from './HelpButton'
 import { GiveTabActions, TabActionsContext } from './TabActionsContext'
 import { ConfirmDialog, DiagramDialog, Icons, ItemDialog, NewSchemaDialog, RemoveSchemaDialog } from './dialogs'
 import { DomainDiagram } from './DomainDiagram'
@@ -75,7 +77,7 @@ export interface WorkspaceProps extends Omit<QueryWorkbenchProps, 'initial' | 'o
 	 */
 	session?: SessionStorePort | false
 	/** Pages of the application shown as tabs (an account, the preferences): their title, icon and content */
-	pages?: Record<string, { title: string, icon?: React.ReactNode, render: () => React.ReactNode }>
+	pages?: Record<string, { title: string, icon?: React.ReactNode, render: () => React.ReactNode, /** what its Help offers of the wiki */ help?: HelpTopic[] }>
 	/** Opens one of the pages in a tab (or shows the one open): a new value each time, { key, at: Date.now() } */
 	openPage?: { key: string, at: number }
 	/**
@@ -959,6 +961,13 @@ export const Workspace: React.FC<WorkspaceProps> = ({ store, workspaceKey, maxTa
 		return give
 	}
 	const givenBy = (id: number): TabActions => Object.assign({}, ...viewActions.current.get(id)?.values() ?? [])
+	/** what the wiki explains of what a tab shows */
+	const helpOf = (tab: Tab | undefined): HelpTopic[] => {
+		if (!tab) return helpTopicsOf()
+		if (tab.kind === 'page') return pages?.[tab.page ?? '']?.help ?? helpTopicsOf()
+		const script = tab.kind === 'query' && (contents.current.get(tab.id)?.mode ?? tab.initial?.mode) === 'script'
+		return helpTopicsOf({ kind: script ? 'script' : tab.kind, section: tab.focus?.section, element: tab.appElement?.kind })
+	}
 	/** what the views of a tab can be exported as, each once; as it is when it is asked */
 	const exportsOf = (tab: Tab): TabExport[] => {
 		const now = () => [...viewActions.current.get(tab.id)?.values() ?? []].flatMap(given => given.exports ?? [])
@@ -1244,6 +1253,7 @@ export const Workspace: React.FC<WorkspaceProps> = ({ store, workspaceKey, maxTa
 						<span className={`lw-bar-search-of lw-workbench lw-${theme}`} ref={setBarSearch} />
 						<input type="search" className="lw-bar-search-none" disabled aria-label={x.searchNone} placeholder={x.searchNone} />
 					</span>
+					<HelpButton topics={helpOf(activeTab)} locale={workbench.locale} />
 					<ExportButton items={activeTab ? exportsOf(activeTab) : []} locale={workbench.locale} />
 				</span>
 			</div>

@@ -655,7 +655,7 @@ describe('the commands of a workspace', () => {
 		expect(form.closest('[hidden]')).toBeNull()
 		// the buttons of the form are in the header, next to the tabs; from Actions, Edit brings the form
 		const header = document.querySelector('[role=tabpanel]:not([hidden]) .lw-header') as HTMLElement
-		expect(within(header).getAllByRole('button').map(b => b.textContent)).toEqual(['Help'])
+		expect(within(header).queryAllByRole('button')).toHaveLength(0)
 		for (const name of ['Edit', 'Rename', 'Delete']) expect(tool(name).disabled).toBe(false)
 		await showActions()
 		await press('Edit')
@@ -1127,11 +1127,13 @@ describe('the schema as forms', () => {
 		expect(findRow('Roles')).toBeFalsy()
 		// its tabs: Config, List and Diagram
 		expect(screen.getAllByRole('tab').map(t => t.textContent).filter(t => ['Diagram', 'List (1)', 'Config'].includes(t ?? ''))).toEqual(['Config', 'List (1)', 'Diagram'])
-		// no note: Help, its page of the wiki
-		const opened = vi.spyOn(window, 'open').mockImplementation(() => null)
+		// no note: Help, in the bar, with what the wiki says of a view
 		fireEvent.click(screen.getByRole('button', { name: 'Help' }))
-		expect(opened).toHaveBeenCalledWith('https://lambda-orm.github.io/wiki/schema/Views/', '_blank', 'noopener,noreferrer')
-		opened.mockRestore()
+		const helps = within(screen.getByRole('menu', { name: 'Help' })).getAllByRole('menuitem') as HTMLAnchorElement[]
+		expect(helps.map(h => h.textContent)).toEqual(['Views and roles', 'The diagram of a view or of a role', 'Views', 'Roles', 'Open the wiki'])
+		expect(helps[2].href).toBe('https://lambda-orm.github.io/wiki/schema/Views/')
+		expect(helps[2].target).toBe('_blank')
+		fireEvent.keyDown(document, { key: 'Escape' })
 		fireEvent.click(await screen.findByRole('tab', { name: /^List \(/ }))
 		const entities = await screen.findByRole('table', { name: 'entities' })
 		expect((within(entities).getByLabelText('Products childs') as HTMLInputElement).disabled).toBe(true)

@@ -6,6 +6,7 @@ import { desktopFiles } from './desktopFiles'
 import { Activity, BarChart3, Bot, Cable, Database, FileCode, ClipboardCheck, KeyRound, ListChecks, Lock, Network, Plug, Plus, ScrollText, Settings, Shield, User, UserCog, Users, Waypoints, Wrench, BookOpen, MessageSquareText } from 'lucide-react'
 import { ConnectionPage, Credential, CredentialFields, getJson, headersOf, Kind, PermissionsOf, PreferencesPage, usePrefs, Who } from './shared'
 import { AppMenu } from './appMenu'
+import { withHelp } from './pageHelp'
 import { ManagementClient, ManagementState, testConnection } from './management'
 import { SessionsPanel } from './sessions'
 import { ApprovalsPanel } from './approvals'
@@ -451,7 +452,7 @@ export const IdeApp: React.FC<{ dark: boolean }> = ({ dark }) => {
 			onOpen: () => openOf(`connection:${c.id}`)
 		}
 	}), [connections, states, problems, whos, explores, security, t, endpointsBy, locale])
-	const pages = useMemo(() => ({
+	const pages = useMemo(() => withHelp({
 		preferences: { title: t.preferences, icon: <Settings size={14} aria-hidden="true" />, render: () => <PreferencesPage /> },
 		'connection:new': { title: t.newConnection, icon: <Plus size={14} aria-hidden="true" />, render: () => <ConnectionEditor secret="" onSave={save(undefined)} /> },
 		...Object.fromEntries(connections.map(c => [`connection:${c.id}`, {
