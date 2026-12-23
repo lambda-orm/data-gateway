@@ -1,5 +1,49 @@
 # @lambdaorm/ui
 
+## 0.18.0
+
+### Minor Changes
+
+- a58e15c: The actions in a tab of their own, each with a short explanation and its button, at their level: `SourceView` has a tab Actions (Compare, push, pull, drop, introspect, incorporate and the wizard); `CommandsPanel` with `stageName` is the panel of a stage (fetch, push, pull, drop, export, import, seed, migrations), and without it, that of the schema (test, build, version), with its `children` as the tab Information.
+
+  `SourceView` has the tabs Information (dialect, mapping, description and stages) and Connection, and the buttons of a form (`SchemaForms`) inside `SourceView` or `CommandsPanel` go in the header, next to the tabs.
+
+  Edit in the diagram of a `SourceView` (`canEditModel`) edits its model: entities and properties out, properties added, saved in one write (`patchSchemaAll`). `DomainDiagram` has `steady` (the boxes stay when one goes) and `removeLabel`.
+
+  `MappingView` takes `form` (the `SchemaForms` of the mapping), read and edited in place, in the place of `admin`, `writable` and `onEdit`; `MappingEditor` edits the tables and columns in a grid.
+
+  The view of a source has a tab List, before Diagram: the grid of its mapping, where entities and properties are also taken out and added.
+
+- 6d5bbe2: Workspace: the tools of a diagram are in the bar over the tabs, as icons grouped by what they do (a second line when they don't fit), and one search box looks in what the tab shows: the entities of a diagram, the rows of a list, the text of a query, a script or a YAML. How many entities and relations a diagram has is shown on it. The button of the explorer and the one that creates a query or a script are there too. The search box and Export are on its right: Export has all that what the tab shows can be saved as (the definition of an element, a text, a diagram, a result, a plan, the rows of an entity).
+- edcfbde: Workspace: a bar over the tabs with what can be done with the active one (edit, save, save as, cancel, undo, redo, rename, delete; copy, format and the wizard of a query), in the place of the buttons of each view, and Save all, which saves the tabs with changes one at a time. A form with changes shows its • too. The bar is over the explorer and the tabs; `connectionsHeading.lead` (the menu of the application) starts it, and the connections then have no title, count nor refresh of all. Help, the last one, after the search, has what the wiki explains of what the tab shows; a page of the application gives its own (`help`). Every item opens in a tab Information, the first one: its name, its description and what is relevant of it; then the tabs it had. The view, the role (of that view) and the stage a schema works with are chosen in its Information. The name of a schema, a stage, a mapping and a source is over its tabs. The diagram of an entity: it in the centre, with every entity it is related to directly and the names of the relations. The editors take all the height there is, wherever what holds them is only as high as its content. The bar is for the pages of the application too (`useTabActions`, `InBar`). The + creates in the administration of the connection too, what its host gives (`administration.create`), and in the connection a page is of (`pages[…].of`). View has how what the tab shows can be seen (`useBarViews`: the detail and the arrangement of a diagram, a grid or cards, the forms of a result), and Import what can be imported in it: View, Import and Export are before the search. The node of the schemas opens their list, with their descriptions, and its Actions: the import and the export of the workbench, no longer in the tree.
+- 8dfd5c0: Workspace: a query and a script are created apart (New query, New script), each asking its name first (and its description and folder), as the other items; its tab no longer has the selector of the schema nor the choice of query or script. `Explorer` takes `onNewScript`, `QueryWorkbench` takes `decided`. The + of the bar lists everything that can be created in the schema of the active tab, by where it goes (application, domain, infrastructure, workbench); an element of a project asks which one, a role its view. `Workspace` takes `newItems`: what the application creates too (a connection).
+- e4658a2: A query of a project has the bar of a query of the workbench: edit, rename, save, cancel and delete (each one when it can be done), undo and redo, copy, format and the wizard. Its tab Run is now Test, with the data, the options, run, the plan and the history of the workbench: the saved query runs by its name, one with changes runs its text. `AppElementView` takes `api` instead of `runQuery` and `views`.
+
+  The options of a query have the view and the role in it under the stage, each in its own list, always (before, only the view, with more than one).
+
+- 7437001: A wizard in the sources of a schema takes entities from a database, step by step in a tab (the source or a new connection, its tables, their columns, the changes of the `lambdaORM.yaml`). `AdminApiPort` has `wizardStructure` and `wizardPreview`. The structure of a source is read as the gateway in Rust answers it.
+
+  In the form of a connection each field can come from a variable of its own (`${ }`), its value kept in the `.env`.
+
+  A new source is made step by step: of a known product (its version, entities and properties, the queries of its project that can be planned, its connection now or later) or of any other database, with an optional prefix for its entities. `AdminApiPort` has `knownSchemas`, `knownSchema` and `knownProject`, all optional. A source without a connection is shown disconnected.
+
+  The action test of a schema also shows whether each query of its projects can be planned.
+
+  The catalog of the known products shows the logo, the site, the source code and the license of each one (from λORM 0.1.22), in new cards and in the list.
+
+  The wizard of a new source takes a REST API: its entities come from its OpenAPI document (Swagger), by its URL or a file. `WizardTarget` has `openapi`.
+
+  The dialect `Mcp` (an MCP server as a source, from λORM 0.1.22): its form of connection, and a source without tables to read.
+
+  A view with its roles can be in a file of its own (`infrastructure.views[].file`, from λORM 0.1.23): its form says and changes where it is written, and the file is edited as text. `AdminApiPort` has `viewFile` and `writeViewFile`, optional, and `readSchema` takes `complete`.
+
+- 259e80a: The view of a stage has four tabs: Information (its name and its description), Rules (its sources with their conditions), Config (its YAML) and Actions. It is edited as a whole, with one Save; another name renames it.
+- fd88d18: The known products of the wizard of a source are listed by pages (24, 48 or 96, the choice is kept), in the line of the search. The steps of the wizard are a line with a mark for each one: the ones done with a check, and a click on them goes back; its buttons are in the same line, on the right.
+
+### Patch Changes
+
+- cf180b4: The editor of the tab Config of a stage takes all the height of the view.
+
 ## 0.17.0
 
 ### Minor Changes
