@@ -256,7 +256,7 @@ Cada diferencia se resuelve en una de dos direcciones:
 editan, se guardan y se cancelan por separado (desde Acciones, Edit lleva a Información). Help, Rename, Remove y Edit
 están a la altura de las tabs, también en un stage y en un esquema. `description` es una clave del archivo que λORM no conoce: la gateway la conserva cuando pull, introspect o
 incorporate reescriben el `lambdaORM.yaml` (`keep_descriptions` en `commands.rs`). Un stage tiene **Información** (su nombre y su `description`,
-que la gateway también conserva), **Reglas** (sus sources en orden, con su condición) y **Acciones**.
+que la gateway también conserva), **Reglas** (sus sources en orden, con su condición), **Config** (su YAML) y **Acciones**; se edita entero, con un solo Save.
 
 El stage se pide (en Acciones y en Diagrama) solo si el source está en **más de uno**: la regla de cada stage puede
 llevarle otras entidades, y el estado y las migraciones se guardan por stage. En uno solo, se usa ese.

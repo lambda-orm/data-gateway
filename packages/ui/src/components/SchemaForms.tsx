@@ -238,17 +238,17 @@ export const SchemaForms: React.FC<SchemaFormsProps> = ({ admin, theme, schema, 
 	// a new element (focused on a section without a name) starts blank, in edit
 	const creating = !!focus && focus.section !== 'application' && focus.section !== 'variables' && focus.section !== 'about' && (focus as any).name === undefined
 	const [editingAll, setEditingAll] = useState(!focus || creating || editRequest !== undefined)
-	// a source or a stage in its view: each of its tabs (its information, its connection or its rules) is edited, saved and
-	// cancelled on its own
-	const part = place?.part
+	// a source in its view: each of its tabs (its information, its connection) is edited, saved and cancelled on its own; a
+	// stage, all of them at once (its Config has everything)
+	const shownPart = place?.part
+	const part = focus?.section === 'stages' ? undefined : shownPart
 	const [editingParts, setEditingParts] = useState<string[]>(part && editRequest !== undefined ? [part] : [])
 	const editing = part ? editingParts.includes(part) : editingAll
 	const setEditing = (on: boolean) => part ? setEditingParts(all => [...all.filter(x => x !== part), ...(on ? [part] : [])]) : setEditingAll(on)
-	/** an element with what this tab edits taken from another one: the connection or the rules, or all the rest */
+	/** an element with what this tab edits taken from another one: the connection, or all the rest */
 	const withPart = (base: Json, from: Json): Json => {
 		if (!part) return from
-		const apart = selected?.section === 'stages' ? 'sources' : 'connection'
-		const ofPart = (key: string) => (key === apart) === (part === 'connection' || part === 'rules')
+		const ofPart = (key: string) => (key === 'connection') === (part === 'connection')
 		return Object.fromEntries([...new Set([...Object.keys(base ?? {}), ...Object.keys(from ?? {})])].map(key => [key, (ofPart(key) ? from : base)?.[key]]))
 	}
 	useEffect(() => { if (editRequest !== undefined) setEditing(true) }, [editRequest])
@@ -258,8 +258,8 @@ export const SchemaForms: React.FC<SchemaFormsProps> = ({ admin, theme, schema, 
 	const [entityTab, setEntityTab] = useState<EntityTab>('properties')
 	// an enum: Config (its YAML, its description too) and List (its description and its values), Config first, as a view
 	const [enumTab, setEnumTab] = useState<'config' | 'list'>('config')
-	const [enumText, setEnumText] = useState<string>()
-	const [enumError, setEnumError] = useState<string>()
+	const [yamlText, setYamlText] = useState<string>()
+	const [yamlError, setYamlError] = useState<string>()
 	const [doc, setDoc] = useState<Json>()
 	const [selected, setSelected] = useState<{ section: Section, name?: string, view?: string } | undefined>(
 		focus && focus.section !== 'application' && focus.section !== 'variables' && focus.section !== 'about'
@@ -549,17 +549,31 @@ export const SchemaForms: React.FC<SchemaFormsProps> = ({ admin, theme, schema, 
 	}
 
 	// the YAML of an enum follows the draft while it isn't being written there (reading, another tab, a cancel)
-	useEffect(() => { if (selected?.section === 'enums' && (!editable || enumTab !== 'config')) { setEnumText(undefined); setEnumError(undefined) } }, [selected?.section, selected?.name, editable, enumTab, draft])
-	const changeEnumText = (value: string) => {
-		setEnumText(value)
+	useEffect(() => { if (!editable || !(selected?.section === 'enums' ? enumTab === 'config' : shownPart === 'config')) { setYamlText(undefined); setYamlError(undefined) } }, [selected?.section, selected?.name, editable, enumTab, shownPart, draft])
+	const changeYaml = (value: string) => {
+		setYamlText(value)
 		let parsed: any
-		try { parsed = fromYaml(value) } catch (x: any) { setEnumError(x?.message ?? String(x)); return }
-		if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) { setEnumError(m.viewConfigObject); return }
+		try { parsed = fromYaml(value) } catch (x: any) { setYamlError(x?.message ?? String(x)); return }
+		if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) { setYamlError(m.viewConfigObject); return }
 		// its name is changed with Rename
-		if (selected?.name !== undefined && parsed.name !== selected.name) { setEnumError(format(m.viewConfigName, { name: selected.name })); return }
-		setEnumError(undefined)
+		// a stage: another name renames it, as in its information
+		if (selected?.section === 'stages' && selected.name !== undefined) {
+			setYamlError(undefined)
+			setNewName(String(parsed.name ?? ''))
+			setDraft({ ...parsed, name: selected.name })
+			return
+		}
+		if (selected?.name !== undefined && parsed.name !== selected.name) { setYamlError(format(m.viewConfigName, { name: selected.name })); return }
+		setYamlError(undefined)
 		setDraft(parsed)
 	}
+	const yamlEditor = (element: Json) => (
+		<div className="lw-view-config">
+			{yamlError && <div className="lw-notice" role="alert">{yamlError}</div>}
+			<CodeEditor key={editable ? 'editing' : 'reading'} value={yamlText ?? toYaml(element ?? {})} onChange={changeYaml} language="yaml" locale={locale} readOnly={!editable}
+				height="fill" theme={theme} ariaLabel={`${m.viewConfig} ${element?.name ?? ''}`} />
+		</div>
+	)
 	const enumForm = (isNew: boolean) => {
 		const values: Json[] = Array.isArray(draft?.values) ? draft.values : []
 		const description = typeof draft?.description === 'string' ? draft.description : ''
@@ -571,11 +585,7 @@ export const SchemaForms: React.FC<SchemaFormsProps> = ({ admin, theme, schema, 
 					<button type="button" role="tab" aria-selected={enumTab === 'list'} className={enumTab === 'list' ? 'lw-active' : ''} onClick={() => setEnumTab('list')}><Icons.list size={14} />{m.viewList} ({values.length})</button>
 				</div>
 				{enumTab === 'config' && (
-					<div className="lw-view-config">
-						{enumError && <div className="lw-notice" role="alert">{enumError}</div>}
-						<CodeEditor key={editable ? 'editing' : 'reading'} value={enumText ?? toYaml(draft ?? {})} onChange={changeEnumText} language="yaml" locale={locale} readOnly={!editable}
-							height="fill" theme={theme} ariaLabel={`${m.viewConfig} ${draft?.name ?? ''}`} />
-					</div>
+					yamlEditor(draft)
 				)}
 				{enumTab === 'list' && (
 					<>
@@ -755,12 +765,12 @@ export const SchemaForms: React.FC<SchemaFormsProps> = ({ admin, theme, schema, 
 			return (
 				<>
 					{isNew && text('name')}
-					{part === 'information' && !isNew && field('name', (
-						<input aria-label="name" readOnly={!editable || rulesOpen} value={newName ?? draft.name ?? ''} onChange={x => setNewName(x.target.value)} />
+					{shownPart === 'information' && !isNew && field('name', (
+						<input aria-label="name" readOnly={!editable} value={newName ?? draft.name ?? ''} onChange={x => setNewName(x.target.value)} />
 					))}
-					{editable && rulesOpen && !isNew && <p className="lw-hint">{m.rulesFirst}</p>}
-					{part !== 'rules' && description}
-					{part !== 'information' && rules}
+					{(!shownPart || shownPart === 'information') && description}
+					{(!shownPart || shownPart === 'rules') && rules}
+					{shownPart === 'config' && yamlEditor({ ...draft, name: newName ?? draft.name })}
 				</>
 			)
 		}
@@ -768,8 +778,6 @@ export const SchemaForms: React.FC<SchemaFormsProps> = ({ admin, theme, schema, 
 	}
 
 	const renamed = newName !== undefined && newName.trim() !== selected?.name
-	// a rename opens the stage by its new name: what its rules have unsaved would be lost
-	const rulesOpen = part === 'information' && editingParts.includes('rules')
 	const changed = draft !== undefined && JSON.stringify(clean(withPart(read, draft))) !== JSON.stringify(clean(read ?? {}))
 
 	// its buttons: in the header of the view it is in, at the level of its tabs (edited, only Cancel and Save, so that
@@ -863,7 +871,7 @@ export const SchemaForms: React.FC<SchemaFormsProps> = ({ admin, theme, schema, 
 						{writable && editing && focus && selected.name && (
 							<button type="button" onClick={() => { setEditing(false); setNewName(undefined); setDraft(read ? JSON.parse(JSON.stringify(withPart(draft, read))) : undefined); setError(undefined); if (editRequest !== undefined && !part) onDone?.() }}>{m.cancel}</button>
 						)}
-						{writable && editing && <button type="button" className="lw-primary" disabled={busy || (!changed && !renamed) || (renamed && (!newName.trim() || rulesOpen)) || (selected.name === undefined && !draft?.name)} onClick={save}>{m.save}</button>}
+						{writable && editing && <button type="button" className="lw-primary" disabled={busy || (!changed && !renamed) || (renamed && !newName.trim()) || yamlError !== undefined || (selected.name === undefined && !draft?.name)} onClick={save}>{m.save}</button>}
 					</>
 				))}
 				{error && <div className="lw-notice" role="alert">{error}</div>}

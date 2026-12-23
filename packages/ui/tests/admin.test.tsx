@@ -1172,7 +1172,7 @@ describe('the schema as forms', () => {
 		})
 	})
 
-	test('a stage: Information (its name and its description), Rules and Actions; each one edited on its own', async () => {
+	test('a stage: Information (its name and its description), Rules, Config (its YAML) and Actions', async () => {
 		const admin = new FakeAdmin()
 		await openForms(admin)
 		const together = vi.fn(async (_schema: string, _patches: any[]) => ({ version: 'v', references: [], added: 1, removed: 1 }))
@@ -1182,7 +1182,7 @@ describe('the schema as forms', () => {
 		fireEvent.click(await rowSoon('default'))
 		const name = await screen.findByLabelText('name') as HTMLInputElement
 		const tabs = within(screen.getByRole('tablist', { name: 'Stage default' })).getAllByRole('tab')
-		expect(tabs.map(t => t.textContent)).toEqual(['Information', 'Rules', 'Actions'])
+		expect(tabs.map(t => t.textContent)).toEqual(['Information', 'Rules', 'Config', 'Actions'])
 		expect([name.value, name.readOnly]).toEqual(['default', true])
 		expect(screen.queryByLabelText('source 1')).toBeNull()
 		// the description: the rest of the stage as it was
@@ -1195,18 +1195,28 @@ describe('the schema as forms', () => {
 			value: { name: 'default', description: 'Production', sources: [{ name: 'main' }] },
 			expected: { name: 'default', sources: [{ name: 'main' }] }
 		})
-		// its rules being edited, its name stays
-		await screen.findByRole('button', { name: 'Edit' })
+		// its YAML: all of it, and what is changed there is in the other tabs
+		fireEvent.click(await screen.findByRole('button', { name: 'Edit' }))
+		fireEvent.click(tabs[2])
+		const yaml = await screen.findByLabelText('Config default', { selector: 'textarea' }) as HTMLTextAreaElement
+		expect(yaml.value).toContain('sources:')
+		fireEvent.change(yaml, { target: { value: 'name: [' } })
+		expect(await screen.findByRole('alert')).toBeTruthy()
+		expect((screen.getByRole('button', { name: 'Save' }) as HTMLButtonElement).disabled).toBe(true)
+		fireEvent.change(yaml, { target: { value: 'name: live\ndescription: Real\nsources:\n  - name: main\n    condition: read\n' } })
+		expect(screen.queryByRole('alert')).toBeNull()
 		fireEvent.click(tabs[1])
-		expect(screen.queryByLabelText('Description')).toBeNull()
-		fireEvent.click(screen.getByRole('button', { name: 'Edit' }))
+		expect(screen.getByLabelText('Condition 1').textContent).toBe('read')
 		fireEvent.click(tabs[0])
-		fireEvent.click(screen.getByRole('button', { name: 'Edit' }))
-		expect((screen.getByLabelText('name') as HTMLInputElement).readOnly).toBe(true)
-		expect(screen.getByText(/first save or cancel the rules/)).toBeTruthy()
-		fireEvent.click(tabs[1])
+		expect((screen.getByLabelText('name') as HTMLInputElement).value).toBe('live')
+		expect((screen.getByLabelText('Description') as HTMLTextAreaElement).value).toBe('Real')
+		// one edition of the whole stage: cancelled, it is as it was
 		fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+		expect((screen.getByLabelText('name') as HTMLInputElement).value).toBe('default')
+		fireEvent.click(tabs[1])
+		expect(screen.getByLabelText('Condition 1').textContent).toBe('no condition: the rest')
 		fireEvent.click(tabs[0])
+		fireEvent.click(screen.getByRole('button', { name: 'Edit' }))
 		// another name and description: one write
 		fireEvent.change(screen.getByLabelText('name'), { target: { value: ' ' } })
 		expect((screen.getByRole('button', { name: 'Save' }) as HTMLButtonElement).disabled).toBe(true)

@@ -124,7 +124,7 @@ export const CommandsPanel: React.FC<CommandsPanelProps> = ({ admin, schema, can
 	const [form, setForm] = useState<'import' | 'build'>()
 	const [built, setBuilt] = useState<{ path: string, written?: string }[]>()
 	const m = adminMessagesOf(locale)
-	const [tab, setTab] = useState<'information' | 'rules' | 'actions'>(children ? 'information' : 'actions')
+	const [tab, setTab] = useState<'information' | 'rules' | 'config' | 'actions'>(children ? 'information' : 'actions')
 	const [bar, setBar] = useState<HTMLElement | null>(null)
 	useEffect(() => { if (editRequest !== undefined) setTab('information') }, [editRequest])
 	const [summary, setSummary] = useState<CommandsSummary>()
@@ -299,9 +299,9 @@ export const CommandsPanel: React.FC<CommandsPanelProps> = ({ admin, schema, can
 				<h2 className="lw-title">{title ?? m.commands}</h2>
 				{children && (
 					<div className="lw-toolbar" role="tablist" aria-label={title ?? m.commands}>
-						{(stageName ? ['information', 'rules', 'actions'] as const : ['information', 'actions'] as const).map(key => (
+						{(stageName ? ['information', 'rules', 'config', 'actions'] as const : ['information', 'actions'] as const).map(key => (
 							<button key={key} type="button" role="tab" aria-selected={tab === key} className={tab === key ? 'lw-active' : ''} onClick={() => setTab(key)}>
-								{key === 'information' ? <Icons.info size={14} /> : key === 'rules' ? <Icons.mappings size={14} /> : <Icons.run size={14} />}{key === 'information' ? sourceMessagesOf(locale).information : key === 'rules' ? m.rules : m.actions}
+								{key === 'information' ? <Icons.info size={14} /> : key === 'rules' ? <Icons.mappings size={14} /> : key === 'config' ? <Icons.config size={14} /> : <Icons.run size={14} />}{key === 'information' ? sourceMessagesOf(locale).information : key === 'rules' ? m.rules : key === 'config' ? m.viewConfig : m.actions}
 							</button>
 						))}
 					</div>
@@ -329,7 +329,7 @@ export const CommandsPanel: React.FC<CommandsPanelProps> = ({ admin, schema, can
 			</div>
 			{error && <div className="lw-notice" role="alert">{error}</div>}
 			{/* kept while the actions are seen: a form half written stays */}
-			{children && <div hidden={tab === 'actions'}><FormPlaceContext.Provider value={{ bar, show: () => setTab(now => now === 'actions' ? 'information' : now), part: stageName ? tab === 'rules' ? 'rules' : 'information' : undefined }}>{children}</FormPlaceContext.Provider></div>}
+			{children && <div hidden={tab === 'actions'}><FormPlaceContext.Provider value={{ bar, show: () => setTab(now => now === 'actions' ? 'information' : now), part: stageName ? tab === 'actions' ? 'information' : tab : undefined }}>{children}</FormPlaceContext.Provider></div>}
 			{form === 'build' && <BuildDialog admin={admin} schema={schema} locale={locale} onClose={() => setForm(undefined)} onBuilt={setBuilt} />}
 			{form === 'import' && (
 				<Modal title="import…" onClose={() => setForm(undefined)}>
