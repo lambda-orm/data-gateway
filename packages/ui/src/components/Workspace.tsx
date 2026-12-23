@@ -1256,6 +1256,13 @@ export const Workspace: React.FC<WorkspaceProps> = ({ store, workspaceKey, maxTa
 				<div className={`lw-tabs lw-${theme}`}>
 					{/* what is done with the active tab, whatever it shows */}
 					<div className="lw-header lw-general-bar" role="toolbar" aria-label={x.toolbar}>
+						{/* the explorer, and what is created: whatever the tab */}
+						<span className="lw-save lw-save-tools">
+							<button type="button" className="lw-tool" aria-label={collapsed ? x.showExplorer : x.hideExplorer} title={collapsed ? x.showExplorer : x.hideExplorer}
+								aria-pressed={!collapsed} onClick={() => setCollapsed(!collapsed)}><Icons.panel size={18} /></button>
+							<button type="button" className="lw-tool" aria-label="new tab" title={scripts ? `${x.newQuery} / ${x.newScript}` : x.newQuery} disabled={!canNew} aria-haspopup="menu" aria-expanded={!!newMenu}
+								onClick={e => { e.stopPropagation(); const at = e.currentTarget.getBoundingClientRect(); setTabMenu(undefined); setNewMenu(newMenu ? undefined : { x: at.left, y: at.bottom + 4 }) }}><Icons.plus size={18} /></button>
+						</span>
 						<ActionBar fixed actions={activeTab ? actionsOf(activeTab) : {}} saveAll={{ count: unsaved.length, busy: savingAll, run: saveAll }} locale={workbench.locale}>
 							{/* one search box: of what the tab shows (its text, its rows, its diagram), which puts its own here */}
 							<span className="lw-bar-search">
@@ -1267,8 +1274,6 @@ export const Workspace: React.FC<WorkspaceProps> = ({ store, workspaceKey, maxTa
 						<span className={`lw-bar-tools lw-workbench lw-${theme}`} ref={setBarTools} />
 					</div>
 					<div className="lw-tabbar" role="tablist" aria-label="tabs">
-						<button className="lw-icon-button lw-side-toggle" aria-label={collapsed ? x.showExplorer : x.hideExplorer} title={collapsed ? x.showExplorer : x.hideExplorer}
-							aria-pressed={!collapsed} onClick={() => setCollapsed(!collapsed)}><Icons.panel /></button>
 						{tabs.map(tab => {
 							const saved = savedOf(tab)
 							const title = tab.kind === 'page' ? pages?.[tab.page ?? '']?.title ?? tab.title : saved?.name ?? tab.title
@@ -1284,8 +1289,6 @@ export const Workspace: React.FC<WorkspaceProps> = ({ store, workspaceKey, maxTa
 								</div>
 							)
 						})}
-						<button className="lw-tab-add" aria-label="new tab" title={scripts ? `${x.newQuery} / ${x.newScript}` : x.newQuery} disabled={!canNew} aria-haspopup="menu" aria-expanded={!!newMenu}
-							onClick={e => { e.stopPropagation(); const at = e.currentTarget.getBoundingClientRect(); setTabMenu(undefined); setNewMenu(newMenu ? undefined : { x: at.left, y: at.bottom }) }}>+</button>
 					</div>
 					{newMenu && (
 						<div className="lw-tab-menu" role="menu" style={{ position: 'fixed', left: newMenu.x, top: newMenu.y }} onClick={e => e.stopPropagation()}>
