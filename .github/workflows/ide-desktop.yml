@@ -65,9 +65,8 @@ jobs:
         include:
           - { os: linux, runner: ubuntu-latest, targets: --linux AppImage deb --x64 --arm64 }
           - { os: win, runner: windows-latest, targets: --win nsis --x64 --arm64 }
-          - { os: mac, runner: macos-latest, targets: --mac dmg zip --x64 --arm64 }
     runs-on: ${{ matrix.runner }}
-    steps:
+    steps: &build
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v6
@@ -109,6 +108,18 @@ jobs:
             packages/ide-desktop/release/*.blockmap
             packages/ide-desktop/release/latest*.yml
 
+  # apart from the others: when GitHub has no macOS runner free (it cancels the job after 15 minutes), the release goes
+  # out without its files, and "Re-run failed jobs" adds them later
+  build_mac:
+    name: Build (${{ matrix.os }})
+    needs: version
+    strategy:
+      matrix:
+        include:
+          - { os: mac, runner: macos-latest, targets: --mac dmg zip --x64 --arm64 }
+    runs-on: ${{ matrix.runner }}
+    steps: *build
+
   # the other architecture of each OS, on its own runner, from the executables built above
   smoke:
     name: Smoke test (${{ matrix.name }})
@@ -119,10 +130,8 @@ jobs:
         include:
           - { name: linux arm64, os: linux, runner: ubuntu-24.04-arm }
           - { name: windows arm64, os: win, runner: windows-11-arm }
-          # the Intel runner (macos-13 is retired)
-          - { name: macOS x64, os: mac, runner: macos-15-intel }
     runs-on: ${{ matrix.runner }}
-    steps:
+    steps: &smoke
       - uses: actions/download-artifact@v4
         with:
           name: ide-desktop-${{ matrix.os }}
@@ -155,10 +164,25 @@ jobs:
               "./x64/Data Gateway IDE.app/Contents/MacOS/Data Gateway IDE" --smoke-test ;;
           esac
 
+  smoke_mac:
+    name: Smoke test (${{ matrix.name }})
+    needs: build_mac
+    strategy:
+      matrix:
+        include:
+          # the Intel runner (macos-13 is retired)
+          - { name: macOS x64, os: mac, runner: macos-15-intel }
+    runs-on: ${{ matrix.runner }}
+    steps: *smoke
+
   release:
     name: Release ide-v${{ needs.version.outputs.version }}
-    needs: [version, build, smoke]
-    if: needs.version.outputs.publish == 'true'
+    needs: [version, build, smoke, build_mac, smoke_mac]
+    # macOS without a runner (cancelled) doesn't stop it; a build or a test of macOS that fails does
+    if: >-
+      ${{ !cancelled() && needs.version.outputs.publish == 'true'
+      && needs.build.result == 'success' && needs.smoke.result == 'success'
+      && needs.build_mac.result != 'failure' && needs.smoke_mac.result != 'failure' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -172,14 +196,22 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           V: ${{ needs.version.outputs.version }}
           PRERELEASE: ${{ needs.version.outputs.prerelease }}
+          MAC: ${{ needs.build_mac.result == 'success' && needs.smoke_mac.result == 'success' }}
         run: |
           T="ide-v$V"
           # its notes: the entry of this version in the CHANGELOG of the IDE
           awk -v v="$V" '$0 ~ "^### " v "( |$)" {on=1; next} on && /^### / {exit} on {print}' packages/ide/CHANGELOG.md > notes.md
           [ -s notes.md ] || echo "Data Gateway IDE $V." > notes.md
+          if [ "$MAC" != "true" ]; then
+            # built but not tested: not published either
+            rm -f release/*-mac-* release/latest-mac.yml
+            echo "::warning::no macOS runner: ide-v$V goes out without its files; Re-run failed jobs adds them"
+            printf '\nThe files for macOS come later.\n' >> notes.md
+          fi
           printf '\n---\nDownloads for Linux, Windows and macOS: https://lambda-orm.github.io/wiki/ide/\n' >> notes.md
           if gh release view "$T" > /dev/null 2>&1; then
             gh release upload "$T" release/* --clobber
+            gh release edit "$T" --notes-file notes.md
           else
             # created as a draft with every file, then published: the updater never sees it half uploaded
             gh release create "$T" release/* --draft --target "$GITHUB_SHA" --title "Data Gateway IDE $V" --notes-file notes.md
