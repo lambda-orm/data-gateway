@@ -236,6 +236,10 @@ button.lw-badge-link:hover { color: var(--lw-fg); border-color: var(--lw-accent)
 /* the commands of a workspace (admin) */
 .lw-commands { display: flex; flex-direction: column; gap: 8px; padding: 8px; min-width: 0; overflow: auto; }
 .lw-commands .lw-toolbar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+/* the YAML of a stage (its tab Config): its editor takes all the height there is */
+.lw-commands:has(> div:not([hidden]) .lw-view-config) { height: 100%; box-sizing: border-box; overflow: hidden; }
+.lw-commands > div:has(.lw-view-config) { flex: 1; min-height: 0; }
+.lw-commands > div:has(.lw-view-config) > .lw-schema-forms { box-sizing: border-box; }
 /* the tab Actions of a schema, a stage, a source: what each one does and its button */
 .lw-action-list { list-style: none; margin: 0; padding: 0; border: 1px solid var(--lw-border); border-radius: 6px; max-width: 900px; }
 .lw-action-list > li + li { border-top: 1px solid var(--lw-border); }
