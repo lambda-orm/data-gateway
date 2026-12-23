@@ -19,9 +19,11 @@ import { WizardStart, WizardState, wizardStartOf } from '../domain/queryWizard'
 import { fromYaml } from '../domain/results'
 import { CodeEditor, EditorHistory } from './CodeEditor'
 import { QueryElementTest } from './QueryElementTest'
-import { QueryElementToolbar } from './QueryElementToolbar'
 import { QueryWizard } from './QueryWizard'
 import { useFillHeight } from './useFillHeight'
+import { TabActions } from '../domain/tabActions'
+import { ActionBar } from './ActionBar'
+import { useTabActions } from './TabActionsContext'
 import { ConfirmDialog, Modal } from './dialogs'
 
 type Json = Record<string, any>
@@ -259,8 +261,8 @@ export const AppElementView: React.FC<AppElementViewProps> = ({ admin, schema, p
 		scriptCompletions(language, [...appFunctions, ...appCalls], parseSignature(textOf(draft?.signature))?.params ?? [], (domain?.entities ?? []).map(e => e.name), text.split('\n')[line - 1] ?? '', column, domain)
 
 	const set = (patch: Json) => setDraft(d => ({ ...d, ...patch }))
-	const save = async () => {
-		if (!draft) return
+	const save = async (): Promise<boolean> => {
+		if (!draft) return false
 		setBusy(true)
 		setError(undefined)
 		try {
@@ -274,12 +276,14 @@ export const AppElementView: React.FC<AppElementViewProps> = ({ admin, schema, p
 			setEditing(false)
 			setNotice(m.saved)
 			onSaved?.()
+			return true
 		} catch (e: any) {
 			setError(e?.message ?? String(e))
 			if (Array.isArray(e?.details?.tests)) {
 				setReports(e.details.tests)
 				setPart('tests')
 			}
+			return false
 		} finally {
 			setBusy(false)
 		}
@@ -340,17 +344,32 @@ export const AppElementView: React.FC<AppElementViewProps> = ({ admin, schema, p
 	const descriptionField = (
 		<label>{m.description}<textarea className="lw-description" aria-label={m.description} readOnly={readOnly} rows={3} value={textOf(draft?.description)} onChange={e => set({ description: e.target.value || undefined })} /></label>
 	)
-	const titles = (
-		<>
-				<h2 className="lw-title">{project}.{name}</h2>
-				<span className="lw-badge">{kind}</span>
-				{folders.length > 0 && <span className="lw-type">{format(m.inFolder, { where: [project, ...folders].join(' / ') })}</span>}
-		</>
-	)
+	const waits = busy || !draft
+	// what is done with its text, only while it is edited (and not in its wizard)
+	const onText = editing && !wizardOpen
+	const body = textOf(draft?.body)
+	const actions: TabActions = {
+		...(dirty ? { pending: async () => canSave && !waits ? save() : false } : {}),
+		...(canWrite && !editing ? { edit: { run: startEditing, disabled: waits } } : {}),
+		...(canWrite && editing ? { save: { run: save, disabled: waits || !canSave, label: created ? m.save : m.create } } : {}),
+		...(canWrite && editing && created ? { cancel: { run: cancel, disabled: waits } } : {}),
+		...(writable && created && !editing && admin.renameProjectElement ? { rename: { run: () => { setNewName(name); setAsking('rename') }, disabled: waits } } : {}),
+		...(writable && created && !editing && admin.removeProjectElement ? { remove: { run: () => setAsking('delete'), disabled: waits } } : {}),
+		...(kind === 'query'
+			? {
+				undo: { run: () => onBody(h => h?.undo()), disabled: !onText },
+				redo: { run: () => onBody(h => h?.redo()), disabled: !onText },
+				copy: { run: () => { navigator.clipboard?.writeText(body).catch(() => undefined) }, disabled: !body.trim() },
+				format: { run: () => setBody(formatQuery(body)), disabled: !onText || !body.trim() },
+				wizard: { run: () => { if (domain) setWizardOpen(wizardStartOf(body, domain, wizard)) }, disabled: !onText || !api || !domain }
+			}
+			: {})
+	}
+	const barred = useTabActions(actions)
 
 	return (
 		<section className="lw-app-element lw-workbench" aria-label={`${project}.${name}`}
-			onKeyDownCapture={kind === 'query'
+			onKeyDownCapture={kind === 'query' && !barred
 				? e => {
 					if (!(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== 's') return
 					e.preventDefault()
@@ -358,36 +377,20 @@ export const AppElementView: React.FC<AppElementViewProps> = ({ admin, schema, p
 				}
 				: undefined}>
 			<div className="lw-header">
-				{kind === 'query'
-					? (
-						<>
-							<QueryElementToolbar locale={locale} text={textOf(draft?.body)} editing={editing && !wizardOpen} created={created} busy={busy || !draft}
-								onEdit={canWrite && !editing ? startEditing : undefined}
-								onRename={writable && created && !editing && admin.renameProjectElement ? () => { setNewName(name); setAsking('rename') } : undefined}
-								onSave={canWrite && editing ? save : undefined} canSave={canSave}
-								onCancel={canWrite && editing && created ? cancel : undefined}
-								onDelete={writable && created && !editing && admin.removeProjectElement ? () => setAsking('delete') : undefined}
-								onUndo={() => onBody(h => h?.undo())} onRedo={() => onBody(h => h?.redo())} onFormat={() => setBody(formatQuery(textOf(draft?.body)))}
-								onWizard={() => { if (domain) setWizardOpen(wizardStartOf(textOf(draft?.body), domain, wizard)) }} canWizard={!!api && !!domain} />
-							<span className="lw-spacer" />
-							{titles}
-						</>
-					)
-					: (
-						<>
-							{titles}
-							<span className="lw-spacer" />
-							{canWrite && !editing && <button type="button" className="lw-primary" onClick={startEditing} disabled={!draft}>{m.edit}</button>}
-							{writable && created && !editing && admin.renameProjectElement && <button type="button" onClick={() => { setNewName(name); setAsking('rename') }} disabled={!draft || busy}>{m.renameElement}</button>}
-							{writable && created && !editing && admin.removeProjectElement && <button type="button" className="lw-danger" onClick={() => setAsking('delete')} disabled={!draft || busy}>{m.deleteElement}</button>}
-							{canWrite && editing && (
-								<>
-									{created && <button type="button" onClick={cancel} disabled={busy}>{m.cancel}</button>}
-									<button type="button" className="lw-primary" onClick={save} disabled={busy || !canSave}>{created ? m.save : m.create}</button>
-								</>
-							)}
-						</>
-					)}
+				{!barred && kind === 'query' && <><ActionBar actions={actions} locale={locale} /><span className="lw-spacer" /></>}
+				<h2 className="lw-title">{project}.{name}</h2>
+				<span className="lw-badge">{kind}</span>
+				{folders.length > 0 && <span className="lw-type">{format(m.inFolder, { where: [project, ...folders].join(' / ') })}</span>}
+				{!barred && kind !== 'query' && (
+					<>
+						<span className="lw-spacer" />
+						{actions.edit && <button type="button" className="lw-primary" onClick={actions.edit.run} disabled={actions.edit.disabled}>{m.edit}</button>}
+						{actions.rename && <button type="button" onClick={actions.rename.run} disabled={actions.rename.disabled}>{m.renameElement}</button>}
+						{actions.remove && <button type="button" className="lw-danger" onClick={actions.remove.run} disabled={actions.remove.disabled}>{m.deleteElement}</button>}
+						{actions.cancel && <button type="button" onClick={actions.cancel.run} disabled={actions.cancel.disabled}>{m.cancel}</button>}
+						{actions.save && <button type="button" className="lw-primary" onClick={actions.save.run} disabled={actions.save.disabled}>{actions.save.label}</button>}
+					</>
+				)}
 			</div>
 			{asking === 'rename' && (
 				<Modal title={format(m.renameTitle, { name })} onClose={() => setAsking(undefined)} theme={theme}>

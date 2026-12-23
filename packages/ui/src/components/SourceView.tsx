@@ -14,6 +14,7 @@ import { mappingMessagesOf } from '../domain/mappingI18n'
 import { modelEditMessagesOf } from '../domain/modelEditI18n'
 import { editedDomain, editedEntities, editedMapping, hasEdits, sourcePlan, withHiddenRows, withoutMappedProperty, ModelEdits, modelPlan, NO_EDITS, withAddedProperty, withEntityBack, withoutEntity, withoutProperty, withPropertyBack } from '../domain/modelEditing'
 import { FormPlaceContext } from './FormPlace'
+import { useTabActions } from './TabActionsContext'
 import { MappingTables } from './MappingTables'
 import { AddProperty, ModelChanges, ModelPanel } from './ModelPanel'
 import { ActionItem, ActionList } from './ActionList'
@@ -262,10 +263,10 @@ export const SourceView: React.FC<SourceViewProps> = ({ admin, api, schema, sour
 		}
 	}, [admin, schema, source, stage, diagram, revision, waitFor, m])
 
-	const attempt = async (task: () => Promise<void>) => {
+	const attempt = async (task: () => Promise<void>): Promise<boolean> => {
 		setBusy(true)
 		setError(undefined)
-		try { await task() } catch (e: any) { setError(`${e?.name ?? 'Error'}: ${e?.message ?? e}`) } finally { setBusy(false) }
+		try { await task(); return true } catch (e: any) { setError(`${e?.name ?? 'Error'}: ${e?.message ?? e}`); return false } finally { setBusy(false) }
 	}
 
 	/** runs a preview; when it ends, what follows (the rule of pull), and a comparison again when there was one */
@@ -521,6 +522,11 @@ export const SourceView: React.FC<SourceViewProps> = ({ admin, api, schema, sour
 			)
 		: comparedNote
 
+	const barred = useTabActions({
+		...(model && inModel ? { save: { run: () => { saveModel() }, disabled: busy || !changedModel }, cancel: { run: leaveModel, disabled: busy } } : {}),
+		...(model && changedModel ? { pending: saveModel } : {})
+	})
+
 	return (
 		<div className={`lw-source-view lw-workbench lw-${theme}`}>
 			<div className="lw-header">
@@ -532,7 +538,7 @@ export const SourceView: React.FC<SourceViewProps> = ({ admin, api, schema, sour
 					))}
 				</div>
 				<span className="lw-form-bar" ref={setBar}>
-					{model && inModel && (
+					{!barred && model && inModel && (
 						<>
 							<button type="button" disabled={busy} onClick={leaveModel}>{a.cancel}</button>
 							<button type="button" className="lw-primary" disabled={busy || !changedModel} onClick={saveModel}>{a.save}</button>

@@ -179,6 +179,10 @@ const row = (name: string) => {
 const rowSoon = (name: string) => waitFor(() => { const found = row(name); expect(found).toBeTruthy(); return found })
 const show = (admin: FakeAdmin) => render(<Workspace api={new FakeApi()} admin={admin} store={new MemoryWorkspaceStore([], true)} history={false} locale="en" refreshMs={0} />)
 
+/** the bar over the tabs: what can be done with the active one */
+const tool = (name: string) => within(screen.getByRole('toolbar', { name: 'Actions of the tab' })).getByRole('button', { name }) as HTMLButtonElement
+const press = async (name: string) => { await waitFor(() => expect(tool(name).disabled).toBe(false)); fireEvent.click(tool(name)) }
+
 describe('the schema as YAML, editable', () => {
 	test('opened from the explorer, saved with the version it read; while typed, the issues show', async () => {
 		const admin = new FakeAdmin()
@@ -188,20 +192,20 @@ describe('the schema as YAML, editable', () => {
 		const reading = await screen.findByLabelText('Schema (lambdaORM.yaml)', { selector: 'textarea' }) as HTMLTextAreaElement
 		expect(reading.value).toBe(admin.text)
 		expect(reading.readOnly).toBe(true)
-		expect(screen.queryByRole('button', { name: 'Save' })).toBeNull()
-		fireEvent.click(screen.getByRole('button', { name: 'Edit' }))
+		expect(tool('Save').disabled).toBe(true)
+		await press('Edit')
 		const editor = screen.getByLabelText('Schema (lambdaORM.yaml)', { selector: 'textarea' }) as HTMLTextAreaElement
 		expect(editor.readOnly).toBe(false)
 		fireEvent.change(editor, { target: { value: 'domain:\n  nope: 1\n' } })
 		await waitFor(() => expect(screen.getByText('2: bad indentation')).toBeTruthy(), { timeout: 2000 })
 		expect(screen.getByText('1 errors')).toBeTruthy()
 		fireEvent.change(editor, { target: { value: 'domain:\n  entities: [ { name: A } ]\n' } })
-		fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+		await press('Save')
 		await waitFor(() => expect(admin.calls).toContain('write northwind/v1 v1'))
 		await screen.findByText('Saved: the gateway reloads the schema')
 		expect(admin.text).toBe('domain:\n  entities: [ { name: A } ]\n')
 		// saved, it is read only again
-		expect(screen.getByRole('button', { name: 'Edit' })).toBeTruthy()
+		expect(tool('Edit').disabled).toBe(false)
 	})
 
 	test('someone else saved meanwhile: both side by side, and either is taken', async () => {
@@ -209,7 +213,7 @@ describe('the schema as YAML, editable', () => {
 		show(admin)
 		await waitFor(() => expect(row('lambdaORM.yaml')).toBeTruthy())
 		fireEvent.click(row('lambdaORM.yaml'))
-		fireEvent.click(await screen.findByRole('button', { name: 'Edit' }))
+		await press('Edit')
 		const editor = screen.getByLabelText('Schema (lambdaORM.yaml)', { selector: 'textarea' }) as HTMLTextAreaElement
 		// another person saves version 2
 		admin.text = 'domain:\n  entities: [ { name: Theirs } ]\n'
@@ -231,14 +235,54 @@ describe('the schema as YAML, editable', () => {
 		expect(screen.queryByRole('button', { name: 'New schema' })).toBeNull()
 		fireEvent.click(row('lambdaORM.yaml'))
 		await screen.findByText('Read only: this credential can’t change the schema')
-		expect(screen.queryByRole('button', { name: 'Save' })).toBeNull()
-		expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull()
+		expect(tool('Save').disabled).toBe(true)
+		expect(tool('Edit').disabled).toBe(true)
 		cleanup()
 		const none = new FakeAdmin()
 		none.can = undefined
 		show(none)
 		await waitFor(() => expect(row('northwind/v1')).toBeTruthy())
 		expect(screen.queryByText('lambdaORM.yaml')).toBeNull()
+	})
+
+	test('Save all: the tabs with changes, one at a time; the one that fails keeps them, the one without a name is asked for it', async () => {
+		const admin = new FakeAdmin()
+		admin.text = 'domain: {}\napplication:\n  projects:\n    - { name: Crm, file: projects/crm.yaml }\n'
+		admin.projectTexts['projects/crm.yaml'] = { text: 'name: Crm\ncontent: []\n', version: 'v1' }
+		show(admin)
+		await waitFor(() => expect(row('projects/crm.yaml')).toBeTruthy())
+		expect(tool('Save all').disabled).toBe(true)
+		const tabOf = (name: string) => screen.getAllByRole('tab').find(t => t.closest('.lw-tab') && t.textContent!.includes(name))!
+		const type = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label, { selector: '[role=tabpanel]:not([hidden]) textarea' }), { target: { value } })
+
+		fireEvent.click(row('lambdaORM.yaml'))
+		await press('Edit')
+		type('Schema (lambdaORM.yaml)', 'domain:\n  entities: [ { name: Mine } ]\n')
+		fireEvent.click(row('projects/crm.yaml'))
+		await press('Edit')
+		type('projects/crm.yaml', 'name: Crm\ncontent: [] # first\n')
+		// typed again: the bar is the same, what is saved is the last text
+		type('projects/crm.yaml', 'name: Crm\ncontent: [] # last\n')
+		fireEvent.click(screen.getByRole('button', { name: 'new tab' }))
+		await waitFor(() => expect((within(screen.getAllByRole('tabpanel').find(p => !p.hidden)!).getByRole('combobox', { name: 'schema' }) as HTMLSelectElement).value).toBe('northwind/v1'))
+		type('query', 'Products')
+		await waitFor(() => expect(tool('Save all').title).toBe('Save all (3)'))
+
+		// someone else saves the lambdaORM.yaml
+		admin.text = 'domain:\n  entities: [ { name: Theirs } ]\n'
+		admin.version = 'v2'
+		await press('Save all')
+		const dialog = await screen.findByRole('dialog')
+		expect(screen.getByText(/^1 saved · 1 not saved: /)).toBeTruthy()
+		expect(admin.projectTexts['projects/crm.yaml'].text).toContain('# last')
+		expect(admin.text).toContain('Theirs')
+		expect(tabOf('lambdaORM.yaml').textContent).toContain('•')
+		expect(tabOf('crm.yaml').textContent).not.toContain('•')
+		fireEvent.change(within(dialog).getByRole('textbox', { name: 'name' }), { target: { value: 'all products' } })
+		fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }))
+		await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+		await waitFor(() => expect(tabOf('all products').textContent).not.toContain('•'))
+		expect(tool('Save all').title).toBe('Save all (1)')
 	})
 
 	test('a schema that did not start can be opened to fix it', async () => {
@@ -265,12 +309,12 @@ describe('the files of the projects (λORM ≥ 6)', () => {
 		const reading = await screen.findByLabelText('projects/crm.yaml', { selector: 'textarea' }) as HTMLTextAreaElement
 		expect(reading.value).toBe('name: Crm\ncontent: []\n')
 		expect(reading.readOnly).toBe(true)
-		fireEvent.click(screen.getByRole('button', { name: 'Edit' }))
+		await press('Edit')
 		fireEvent.change(screen.getByLabelText('projects/crm.yaml', { selector: 'textarea' }), { target: { value: 'name: Crm\ncontent:\n  - { name: byName, type: query, body: Customers }\n' } })
-		fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+		await press('Save')
 		await waitFor(() => expect(admin.calls).toContain('write project northwind/v1 projects/crm.yaml v1'))
 		expect(admin.projectTexts['projects/crm.yaml'].text).toContain('byName')
-		expect(screen.getByRole('button', { name: 'Edit' })).toBeTruthy()
+		expect(tool('Edit').disabled).toBe(false)
 	})
 })
 
@@ -365,7 +409,7 @@ describe('the projects of the application in the tree (λORM ≥ 6)', () => {
 		fireEvent.click(screen.getByRole('button', { name: 'Create' }))
 		await waitFor(() => expect(admin.created).toEqual([{ schema: 'northwind/v1', project: 'Crm', folders: ['Customers'], element: { name: 'byName', type: 'query', description: 'by its name', body: 'Customers.filter(p => p.name == name)' } }]))
 		await screen.findByText('Saved: the gateway reloads the schema')
-		expect(screen.getByRole('button', { name: 'Edit' })).toBeTruthy()
+		expect(tool('Edit').disabled).toBe(false)
 	})
 
 	test('an element of the tree opens its form, read only; Edit and Save change it with the one read', async () => {
@@ -380,9 +424,9 @@ describe('the projects of the application in the tree (λORM ≥ 6)', () => {
 		const expression = await screen.findByLabelText('Expression', { selector: 'textarea' }) as HTMLTextAreaElement
 		expect(expression.value).toBe('console("a")')
 		expect(expression.readOnly).toBe(true)
-		fireEvent.click(screen.getByRole('button', { name: 'Edit' }))
+		await press('Edit')
 		fireEvent.change(screen.getByLabelText('Expression', { selector: 'textarea' }), { target: { value: 'console("b")' } })
-		fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+		await press('Save')
 		await waitFor(() => expect(admin.created).toEqual([{ schema: 'northwind/v1', update: true, project: 'Crm', element: { name: 'warm', type: 'task', on: 'start', expression: 'console("b")' }, expected: { name: 'warm', type: 'task', on: 'start', expression: 'console("a")' } }]))
 	})
 })
@@ -458,7 +502,7 @@ describe('new and removed schemas', () => {
 		await waitFor(() => expect(row('northwind/v1')).toBeTruthy())
 		// its Remove is in its view, next to Edit
 		fireEvent.doubleClick(row('northwind/v1'))
-		fireEvent.click(await screen.findByRole('button', { name: 'Remove' }))
+		await press('Delete')
 		const dialog = screen.getByRole('dialog')
 		const remove = within(dialog).getByRole('button', { name: 'Remove' }) as HTMLButtonElement
 		expect(remove.disabled).toBe(true)
@@ -595,11 +639,12 @@ describe('the commands of a workspace', () => {
 		expect(form.closest('[hidden]')).toBeNull()
 		// the buttons of the form are in the header, next to the tabs; from Actions, Edit brings the form
 		const header = document.querySelector('[role=tabpanel]:not([hidden]) .lw-header') as HTMLElement
-		expect(within(header).getAllByRole('button').map(b => b.textContent)).toEqual(['Help', 'Rename', 'Remove', 'Edit'])
+		expect(within(header).getAllByRole('button').map(b => b.textContent)).toEqual(['Help'])
+		for (const name of ['Edit', 'Rename', 'Delete']) expect(tool(name).disabled).toBe(false)
 		await showActions()
-		fireEvent.click(within(header).getByRole('button', { name: 'Edit' }))
+		await press('Edit')
 		expect(form.closest('[hidden]')).toBeNull()
-		expect(within(header).getByRole('button', { name: 'Save' })).toBeTruthy()
+		expect(tool('Edit').disabled).toBe(true)
 		expect(screen.queryByRole('list', { name: 'Actions' })).toBeNull()
 	})
 
@@ -614,11 +659,10 @@ describe('the commands of a workspace', () => {
 		const tabs = await screen.findByRole('tablist', { name: 'main' })
 		await waitFor(() => expect(within(tabs).getAllByRole('tab').map(t => t.textContent)).toEqual(['Information', 'Connection', expect.stringMatching(/^List/), 'Diagram', 'Actions']))
 		const header = tabs.closest('.lw-header') as HTMLElement
-		const inHeader = (name: string) => within(header).queryByRole('button', { name })
 		const go = (name: string) => fireEvent.click(within(tabs).getByRole('tab', { name }))
-		await within(header).findByRole('button', { name: 'Edit' })
+		await waitFor(() => expect(tool('Edit').disabled).toBe(false))
 		// Edit in Information: only what is there
-		fireEvent.click(inHeader('Edit')!)
+		await press('Edit')
 		fireEvent.change(screen.getByLabelText('dialect'), { target: { value: 'MySQL' } })
 		fireEvent.change(screen.getByLabelText('Description'), { target: { value: 'The shop' } })
 		// Connection has no dialect, and is not being edited: its own Edit
@@ -626,15 +670,15 @@ describe('the commands of a workspace', () => {
 		expect(screen.queryByLabelText('dialect')).toBeNull()
 		// the tab says what it is: no frame with its title
 		expect(screen.getByRole('group', { name: 'connection' }).querySelector('legend')).toBeNull()
-		expect(inHeader('Save')).toBeNull()
-		fireEvent.click(inHeader('Edit')!)
-		expect((inHeader('Save') as HTMLButtonElement).disabled).toBe(true)
-		fireEvent.click(inHeader('Cancel')!)
-		expect(inHeader('Edit')).toBeTruthy()
+		expect(tool('Save').disabled).toBe(true)
+		await press('Edit')
+		expect(tool('Save').disabled).toBe(true)
+		await press('Cancel')
+		expect(tool('Edit').disabled).toBe(false)
 		// what was half written in Information is still there, and is saved without the connection
 		go('Information')
 		expect((screen.getByLabelText('Description') as HTMLTextAreaElement).value).toBe('The shop')
-		fireEvent.click(inHeader('Save')!)
+		await press('Save')
 		await waitFor(() => expect(admin.patches[0]).toMatchObject({ op: 'set', at: ['infrastructure', 'sources', 'main'], value: { name: 'main', dialect: 'MySQL', mapping: 'shop', connection: '${SHOP_CNX}', description: 'The shop' } }))
 	})
 
@@ -853,8 +897,8 @@ describe('the schema as forms', () => {
 		fireEvent.click(await rowSoon('Entities'))
 		fireEvent.click(await rowSoon(name))
 		const view = await waitFor(() => { const v = document.querySelector('[role=tabpanel]:not([hidden]) .lw-entity-view'); expect(v).toBeTruthy(); return v as HTMLElement })
-		fireEvent.click(await within(view).findByRole('button', { name: 'Edit' }))
-		await screen.findByRole('button', { name: 'Save' })
+		await press('Edit')
+		await waitFor(() => expect(tool('Edit').disabled).toBe(true))
 	}
 
 	test('a click on an entity opens it as before (properties, relations, keys, data, diagram); its Edit opens its form', async () => {
@@ -865,12 +909,13 @@ describe('the schema as forms', () => {
 		fireEvent.click(await rowSoon('Products'))
 		const tabs = await screen.findByRole('tablist', { name: 'Products' })
 		expect(within(tabs).getAllByRole('tab').map(t => t.textContent)).toEqual(['Properties (1)', 'Relations (0)', 'Keys and indexes', 'Constraints (0)', 'Data', 'Diagram'])
-		fireEvent.click(screen.getByRole('button', { name: 'Edit' }))
+		await press('Edit')
 		// its form, in a tab of its own, already in edit: Cancel and Save
 		const form = await waitFor(() => { const found = document.querySelector('[role=tabpanel]:not([hidden]) .lw-schema-forms'); expect(found).toBeTruthy(); return found as HTMLElement })
-		expect(within(form).getByRole('button', { name: 'Cancel' })).toBeTruthy()
-		expect(within(form).getByRole('button', { name: 'Save' })).toBeTruthy()
-		expect(within(form).queryByRole('button', { name: 'Edit' })).toBeNull()
+		expect(tool('Cancel').disabled).toBe(false)
+		// nothing changed yet
+		expect(tool('Save').disabled).toBe(true)
+		expect(tool('Edit').disabled).toBe(true)
 		// its parts in tabs
 		expect(within(form).getAllByRole('tab').map(t => t.textContent)).toEqual(['Properties (1)', 'Relations (0)', 'Keys and indexes', 'Constraints (0)'])
 		expect(screen.getAllByRole('tab').filter(t => t.textContent?.trim() === 'Products')).toHaveLength(2)
@@ -948,7 +993,7 @@ describe('the schema as forms', () => {
 		fireEvent.click(within(constraints).getByRole('button', { name: '0 condition' }))
 		const detail = await screen.findByRole('region', { name: 'id is positive' })
 		fireEvent.change(within(detail).getByLabelText('id is positive condition', { selector: 'textarea' }), { target: { value: 'id > 0' } })
-		fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+		await press('Save')
 		await waitFor(() => expect(admin.patches).toHaveLength(1))
 		expect(admin.patches[0].value.constraints).toEqual([{ message: 'id is positive', condition: 'id > 0' }])
 	})
@@ -961,11 +1006,11 @@ describe('the schema as forms', () => {
 		fireEvent.click(await rowSoon('Products'))
 		const activeView = () => document.querySelector('[role=tabpanel]:not([hidden])') as HTMLElement
 		const edit = async () => {
-			fireEvent.click(await within(activeView()).findByRole('button', { name: 'Edit' }))
+			await press('Edit')
 			await waitFor(() => expect(activeView().querySelector('.lw-schema-forms')).toBeTruthy())
 		}
 		await edit()
-		fireEvent.click(within(activeView()).getByRole('button', { name: 'Cancel' }))
+		await press('Cancel')
 		// the form closed: the view of the entity, its tabs
 		await waitFor(() => expect(within(activeView()).getByRole('tablist', { name: 'Products' })).toBeTruthy())
 		expect(document.querySelectorAll('.lw-schema-forms')).toHaveLength(0)
@@ -973,7 +1018,7 @@ describe('the schema as forms', () => {
 		// the keys are with the indexes, as in the view of the entity
 		fireEvent.click(within(activeView()).getByRole('tab', { name: 'Keys and indexes' }))
 		fireEvent.change(within(activeView()).getByLabelText('primaryKey'), { target: { value: 'id, code' } })
-		fireEvent.click(within(activeView()).getByRole('button', { name: 'Save' }))
+		await press('Save')
 		await waitFor(() => expect(admin.patches).toHaveLength(1))
 		await waitFor(() => expect(within(activeView()).getByRole('tablist', { name: 'Products' })).toBeTruthy())
 		expect(document.querySelectorAll('.lw-schema-forms')).toHaveLength(0)
@@ -988,7 +1033,7 @@ describe('the schema as forms', () => {
 		expect((await rowSoon('Products')).querySelector('.lw-tree-actions')).toBeNull()
 		fireEvent.click(row('Products'))
 		const view = await waitFor(() => { const v = document.querySelector('[role=tabpanel]:not([hidden]) .lw-entity-view'); expect(v).toBeTruthy(); return v as HTMLElement })
-		fireEvent.click(await within(view).findByRole('button', { name: 'Remove' }))
+		await press('Delete')
 		// its form asks to confirm (and says what uses it)
 		const confirm = await screen.findByRole('alert')
 		fireEvent.click(within(confirm).getByRole('button', { name: 'Remove' }))
@@ -1017,10 +1062,10 @@ describe('the schema as forms', () => {
 		fireEvent.click(await screen.findByRole('tab', { name: /^List \(/ }))
 		const entities = await screen.findByRole('table', { name: 'entities' })
 		expect((within(entities).getByLabelText('Products read') as HTMLInputElement).disabled).toBe(true)
-		expect(screen.getByRole('button', { name: 'Remove' })).toBeTruthy()
-		fireEvent.click(screen.getByRole('button', { name: 'Edit' }))
+		expect(tool('Delete').disabled).toBe(false)
+		await press('Edit')
 		fireEvent.click(within(entities).getByLabelText('Products write'))
-		fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+		await press('Save')
 		await waitFor(() => expect(admin.patches).toHaveLength(1))
 		expect(admin.patches[0]).toMatchObject({
 			op: 'set',
@@ -1028,7 +1073,7 @@ describe('the schema as forms', () => {
 			value: { name: 'company', extends: 'auditor', entities: [{ name: 'Products', readExp: 'id > 0', write: true }] },
 			expected: { name: 'company', extends: 'auditor', entities: [{ name: 'Products', readExp: 'id > 0' }] }
 		})
-		fireEvent.click(await screen.findByRole('button', { name: 'Remove' }))
+		await press('Delete')
 		const confirm = await screen.findByRole('alert')
 		fireEvent.click(within(confirm).getByRole('button', { name: 'Remove' }))
 		await waitFor(() => expect(admin.patches).toHaveLength(2))
@@ -1063,17 +1108,17 @@ describe('the schema as forms', () => {
 		fireEvent.click(await screen.findByRole('tab', { name: /^List \(/ }))
 		const entities = await screen.findByRole('table', { name: 'entities' })
 		expect((within(entities).getByLabelText('Products childs') as HTMLInputElement).disabled).toBe(true)
-		expect(screen.getByRole('button', { name: 'Remove' })).toBeTruthy()
-		fireEvent.click(screen.getByRole('button', { name: 'Edit' }))
+		expect(tool('Delete').disabled).toBe(false)
+		await press('Edit')
 		fireEvent.click(within(entities).getByLabelText('Products childs'))
-		fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+		await press('Save')
 		await waitFor(() => expect(admin.patches).toHaveLength(1))
 		expect(admin.patches[0]).toMatchObject({
 			op: 'set',
 			at: ['infrastructure', 'views', 'crm'],
 			value: { name: 'crm', entities: [{ name: 'Products' }], roles: [{ name: 'auditor', entities: [{ name: '*', read: true }] }] }
 		})
-		fireEvent.click(await screen.findByRole('button', { name: 'Remove' }))
+		await press('Delete')
 		const confirm = await screen.findByRole('alert')
 		fireEvent.click(within(confirm).getByRole('button', { name: 'Remove' }))
 		await waitFor(() => expect(admin.patches).toHaveLength(2))
@@ -1088,7 +1133,7 @@ describe('the schema as forms', () => {
 		fireEvent.click(within(properties).getByRole('button', { name: 'Add' }))
 		fireEvent.change(within(properties).getByLabelText('1 name'), { target: { value: 'price' } })
 		fireEvent.change(within(properties).getByLabelText('price type'), { target: { value: 'decimal' } })
-		fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+		await press('Save')
 		await waitFor(() => expect(admin.patches).toHaveLength(1))
 		expect(admin.patches[0]).toEqual({
 			op: 'set',
@@ -1110,7 +1155,7 @@ describe('the schema as forms', () => {
 		const writeValue = within(detail).getByLabelText('id writeValue', { selector: 'textarea' })
 		fireEvent.change(writeValue, { target: { value: 'encrypt(id,"${KEY}")' } })
 		expect(within(properties).getByRole('button', { name: 'id expressions' }).textContent).toContain('ƒ 1')
-		fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+		await press('Save')
 		await waitFor(() => expect(admin.patches).toHaveLength(1))
 		expect(admin.patches[0].value.properties).toEqual([{ name: 'id', type: 'integer', writeValue: 'encrypt(id,"${KEY}")' }])
 	})
@@ -1122,7 +1167,7 @@ describe('the schema as forms', () => {
 		fireEvent.click(await screen.findByRole('tab', { name: 'Keys and indexes' }))
 		fireEvent.change(await screen.findByLabelText('primaryKey'), { target: { value: 'id, code' } })
 		admin.conflictOnce = true
-		fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+		await press('Save')
 		await screen.findByText('Someone else changed it meanwhile: this is what it has now')
 		fireEvent.click(screen.getByRole('tab', { name: /^Properties/ }))
 		expect((screen.getByLabelText('price name') as HTMLInputElement).value).toBe('price')
@@ -1162,7 +1207,7 @@ describe('the schema as forms', () => {
 		expect((screen.getByLabelText('source 2') as HTMLSelectElement).value).toBe('replica')
 		expect((screen.getByRole('button', { name: 'Add source' }) as HTMLButtonElement).disabled).toBe(true)
 		fireEvent.click(screen.getByRole('button', { name: 'Move up 2' }))
-		fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+		await press('Save')
 		await waitFor(() => expect(admin.patches).toHaveLength(1))
 		expect(admin.patches[0]).toEqual({
 			op: 'set',
@@ -1186,9 +1231,9 @@ describe('the schema as forms', () => {
 		expect([name.value, name.readOnly]).toEqual(['default', true])
 		expect(screen.queryByLabelText('source 1')).toBeNull()
 		// the description: the rest of the stage as it was
-		fireEvent.click(screen.getByRole('button', { name: 'Edit' }))
+		await press('Edit')
 		fireEvent.change(screen.getByLabelText('Description'), { target: { value: 'Production' } })
-		fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+		await press('Save')
 		await waitFor(() => expect(admin.patches).toHaveLength(1))
 		expect(admin.patches[0]).toEqual({
 			op: 'set', at: ['infrastructure', 'stages', 'default'],
@@ -1196,13 +1241,13 @@ describe('the schema as forms', () => {
 			expected: { name: 'default', sources: [{ name: 'main' }] }
 		})
 		// its YAML: all of it, and what is changed there is in the other tabs
-		fireEvent.click(await screen.findByRole('button', { name: 'Edit' }))
+		await press('Edit')
 		fireEvent.click(tabs[2])
 		const yaml = await screen.findByLabelText('Config default', { selector: 'textarea' }) as HTMLTextAreaElement
 		expect(yaml.value).toContain('sources:')
 		fireEvent.change(yaml, { target: { value: 'name: [' } })
 		expect(await screen.findByRole('alert')).toBeTruthy()
-		expect((screen.getByRole('button', { name: 'Save' }) as HTMLButtonElement).disabled).toBe(true)
+		expect(tool('Save').disabled).toBe(true)
 		fireEvent.change(yaml, { target: { value: 'name: live\ndescription: Real\nsources:\n  - name: main\n    condition: read\n' } })
 		expect(screen.queryByRole('alert')).toBeNull()
 		fireEvent.click(tabs[1])
@@ -1211,18 +1256,18 @@ describe('the schema as forms', () => {
 		expect((screen.getByLabelText('name') as HTMLInputElement).value).toBe('live')
 		expect((screen.getByLabelText('Description') as HTMLTextAreaElement).value).toBe('Real')
 		// one edition of the whole stage: cancelled, it is as it was
-		fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+		await press('Cancel')
 		expect((screen.getByLabelText('name') as HTMLInputElement).value).toBe('default')
 		fireEvent.click(tabs[1])
 		expect(screen.getByLabelText('Condition 1').textContent).toBe('no condition: the rest')
 		fireEvent.click(tabs[0])
-		fireEvent.click(screen.getByRole('button', { name: 'Edit' }))
+		await press('Edit')
 		// another name and description: one write
 		fireEvent.change(screen.getByLabelText('name'), { target: { value: ' ' } })
-		expect((screen.getByRole('button', { name: 'Save' }) as HTMLButtonElement).disabled).toBe(true)
+		expect(tool('Save').disabled).toBe(true)
 		fireEvent.change(screen.getByLabelText('name'), { target: { value: 'production' } })
 		fireEvent.change(screen.getByLabelText('Description'), { target: { value: 'Live' } })
-		fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+		await press('Save')
 		await waitFor(() => expect(together).toHaveBeenCalledTimes(1))
 		expect(together.mock.calls[0][1]).toMatchObject([
 			{ op: 'rename', at: ['infrastructure', 'stages', 'default'], to: 'production' },
@@ -1237,7 +1282,7 @@ describe('the schema as forms', () => {
 		fireEvent.click(within(await rowSoon('mappings')).getByRole('button', { name: 'New in Mappings' }))
 		fireEvent.change(screen.getByLabelText('name'), { target: { value: 'crm' } })
 		fireEvent.change(screen.getByLabelText('extends'), { target: { value: 'postal, geo' } })
-		fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+		await press('Save')
 		await waitFor(() => expect(admin.patches[0]).toEqual({ op: 'add', at: ['infrastructure', 'mappings'], value: { name: 'crm', extends: ['postal', 'geo'] } }))
 	})
 
@@ -1248,7 +1293,8 @@ describe('the schema as forms', () => {
 		fireEvent.click(await rowSoon('Enums'))
 		fireEvent.click(await rowSoon('States'))
 		await waitFor(() => expect(screen.getAllByRole('tab').map(t => t.textContent).filter(t => ['Config', 'List (1)'].includes(t ?? ''))).toEqual(['Config', 'List (1)']))
-		for (const name of ['Help', 'Rename', 'Remove', 'Edit']) expect(screen.getByRole('button', { name })).toBeTruthy()
+		expect(screen.getByRole('button', { name: 'Help' })).toBeTruthy()
+		for (const name of ['Rename', 'Delete', 'Edit']) expect(tool(name).disabled).toBe(false)
 		const config = screen.getByLabelText('Config States') as HTMLTextAreaElement
 		expect(config.value).toContain('description: Of a product')
 		expect(config.value).toContain('For sale')
@@ -1259,9 +1305,9 @@ describe('the schema as forms', () => {
 		// the description before the list
 		expect(description.compareDocumentPosition(values) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
 		expect(within(values).getAllByRole('columnheader').map(h => h.textContent)).toEqual(['name', 'value', 'description'])
-		fireEvent.click(screen.getByRole('button', { name: 'Edit' }))
+		await press('Edit')
 		fireEvent.change(screen.getByLabelText('description'), { target: { value: 'The states of a product' } })
-		fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+		await press('Save')
 		await waitFor(() => expect(admin.patches).toHaveLength(1))
 		expect(admin.patches[0]).toMatchObject({ op: 'set', at: ['domain', 'enums', 'States'], value: { name: 'States', description: 'The states of a product', values: [{ name: 'on', value: 1, description: 'For sale' }] } })
 	})
@@ -1273,17 +1319,17 @@ describe('the schema as forms', () => {
 		fireEvent.click(within(await rowSoon('sources')).getByRole('button', { name: 'New in Sources' }))
 		fireEvent.change(screen.getByLabelText('name'), { target: { value: 'replica' } })
 		fireEvent.change(screen.getByLabelText('dialect'), { target: { value: 'MySQL' } })
-		fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+		await press('Save')
 		await waitFor(() => expect(admin.patches[0]).toEqual({ op: 'add', at: ['infrastructure', 'sources'], value: { name: 'replica', dialect: 'MySQL' } }))
 		unfold(row('domain'))
 		fireEvent.click(await rowSoon('Enums'))
 		fireEvent.click(await rowSoon('States'))
-		fireEvent.click(await screen.findByRole('button', { name: 'Rename' }))
-		fireEvent.change(screen.getByLabelText('Rename'), { target: { value: 'Status' } })
+		await press('Rename')
+		fireEvent.change(screen.getByRole('textbox', { name: 'Rename' }), { target: { value: 'Status' } })
 		fireEvent.click(screen.getAllByRole('button', { name: 'Rename' }).at(-1)!)
 		await waitFor(() => expect(admin.patches.at(-1)).toMatchObject({ op: 'rename', at: ['domain', 'enums', 'States'], to: 'Status' }))
 		fireEvent.click(row('States'))
-		fireEvent.click(await screen.findByRole('button', { name: 'Remove' }))
+		await press('Delete')
 		await screen.findByText('domain/entities/Products/properties/state')
 		fireEvent.click(screen.getAllByRole('button', { name: 'Remove' }).at(-1)!)
 		await waitFor(() => expect(admin.patches.at(-1)).toMatchObject({ op: 'remove', at: ['domain', 'enums', 'States'] }))
@@ -1307,13 +1353,13 @@ describe('the diagram of a stage', () => {
 		expect(screen.getByRole('tab', { name: /Stage default/ }).textContent).not.toContain('•')
 		fireEvent.click(shown('the gateway on the left, the sources on the right'))
 		await waitFor(() => expect(screen.getByRole('tab', { name: /Stage default/ }).textContent).toContain('•'))
-		fireEvent.click(shown('Save'))
+		await press('Save')
 		const dialog = await screen.findByRole('dialog', { name: 'Diagram of the stage' })
 		expect((within(dialog).getByRole('textbox', { name: 'name' }) as HTMLInputElement).value).toBe('Stage default')
 		fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }))
 		await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
 		await waitFor(() => expect(screen.getByRole('tab', { name: /Stage default/ }).textContent).not.toContain('•'))
-		expect(screen.getAllByText('saved').length).toBeGreaterThan(0)
+		expect(tool('Save').disabled).toBe(true)
 		// closed, and opened again from its stage: the one saved, turned as it was left
 		fireEvent.click(screen.getByRole('button', { name: 'close Stage default' }))
 		await waitFor(() => expect(screen.queryByRole('img', { name: 'Stage default' })).toBeNull())
@@ -1448,11 +1494,11 @@ describe('what the schema is, and the tabs', () => {
 		const name = await screen.findByLabelText('Name') as HTMLInputElement
 		await waitFor(() => expect(name.value).toBe('Shop'))
 		expect(name.readOnly).toBe(true)
-		fireEvent.click(screen.getByRole('button', { name: 'Edit' }))
+		await press('Edit')
 		fireEvent.change(screen.getByLabelText('Name'), { target: { value: '' } })
 		fireEvent.change(screen.getByLabelText('Description'), { target: { value: 'The shop' } })
 		fireEvent.change(screen.getByLabelText('Version'), { target: { value: '1.1.0' } })
-		fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+		await press('Save')
 		await waitFor(() => expect(admin.patches).toHaveLength(3))
 		expect(admin.patches).toEqual([
 			{ op: 'remove', at: ['name'], expected: 'Shop' },
@@ -1666,9 +1712,9 @@ describe('what an entity inherits from the abstract one it extends', () => {
 
 	test('its form: the inherited ones read only, apart; the own ones editable, the redefined one says so', async () => {
 		const view = await openCustomers()
-		fireEvent.click(await within(view).findByRole('button', { name: 'Edit' }))
+		await press('Edit')
 		const form = await waitFor(() => { const f = document.querySelector('[role=tabpanel]:not([hidden]) .lw-schema-forms'); expect(f).toBeTruthy(); return f as HTMLElement })
-		await within(form).findByRole('button', { name: 'Save' })
+		await waitFor(() => expect(tool('Edit').disabled).toBe(true))
 		expect(within(form).getAllByRole('tab').map(t => t.textContent)[0]).toBe('Properties (2 + 1)')
 		const inherited = within(form).getByRole('group', { name: 'properties Inherited from Audited' })
 		expect(inherited.textContent).toContain('Read only here: it is changed in Audited.')
@@ -1704,15 +1750,15 @@ describe('what an entity inherits from the abstract one it extends', () => {
 		expect(within(abstract).queryByRole('button', { name: 'Query' })).toBeNull()
 		const table = abstract.querySelector('.lw-form-table') as HTMLElement
 		expect([...table.querySelectorAll('tbody tr')].map(tr => [tr.children[1]?.textContent, tr.children[2]?.textContent])).toEqual([['createdAt', 'dateTime'], ['createdBy', 'string']])
-		fireEvent.click(within(abstract).getByRole('button', { name: 'Edit' }))
+		await press('Edit')
 		const form = await formOf('Audited')
-		await within(form).findByRole('button', { name: 'Save' })
+		await waitFor(() => expect(tool('Edit').disabled).toBe(true))
 		expect((within(form).getByRole('checkbox', { name: 'abstract' }) as HTMLInputElement).checked).toBe(true)
 	})
 
 	test('its form opens the form of the abstract in a tab of its own, keeping what is being edited', async () => {
 		const view = await openCustomers()
-		fireEvent.click(await within(view).findByRole('button', { name: 'Edit' }))
+		await press('Edit')
 		const form = await formOf('Customers')
 		fireEvent.click(within(within(form).getByRole('group', { name: 'properties Inherited from Audited' })).getByRole('button', { name: 'Open Audited' }))
 		await formOf('Audited')
@@ -1777,7 +1823,7 @@ describe('what an entity inherits from the abstract one it extends', () => {
 		expect(within(form).queryByRole('checkbox', { name: 'abstract' })).toBeNull()
 		fireEvent.change(within(form).getByLabelText('name'), { target: { value: 'Located' } })
 		fireEvent.change(within(form).getByLabelText('extends'), { target: { value: 'Audited, Tagged' } })
-		fireEvent.click(within(form).getByRole('button', { name: 'Save' }))
+		await press('Save')
 		await waitFor(() => expect(admin.patches[0]).toMatchObject({ op: 'add', at: ['domain', 'abstracts'], value: { name: 'Located', extends: ['Audited', 'Tagged'] } }))
 	})
 })

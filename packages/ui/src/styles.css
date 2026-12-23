@@ -71,6 +71,11 @@
 .lw-tabs { color: var(--lw-fg); background: var(--lw-bg); }
 .lw-tabbar { display: flex; flex-wrap: nowrap; align-items: stretch; gap: 0; min-height: 36px; padding: 0 6px 0 0; overflow-x: auto; overflow-y: hidden; scrollbar-width: thin;
   background: var(--lw-panel); border-bottom: 1px solid var(--lw-border); font: 13px system-ui, -apple-system, "Segoe UI", sans-serif; }
+/* the bar over the tabs: what is done with the active one */
+.lw-general-bar { flex: none; min-height: 40px; margin: 0; padding: 4px 8px; box-sizing: border-box; background: var(--lw-panel); border-bottom: 1px solid var(--lw-border); }
+/* Save All: how many tabs, next to its icon */
+.lw-header.lw-general-bar .lw-tool.lw-save-all { width: auto; min-width: 30px; padding: 0 6px !important; gap: 4px; }
+.lw-count { font-size: 11px; font-weight: 600; color: var(--lw-accent); }
 /* a tab: flat, its title cut with an ellipsis; the active one joins the content below and has a line of the accent on top */
 .lw-tab { position: relative; display: flex; align-items: center; flex: none; max-width: 260px; background: transparent; border-right: 1px solid var(--lw-border); }
 .lw-tab:hover { background: var(--lw-bg); }

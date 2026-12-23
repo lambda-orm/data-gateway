@@ -1,3 +1,4 @@
+import { useTabActions } from './TabActionsContext'
 import React, { useCallback, useEffect, useMemo, useState } from 'react'
 import { QueryApiPort } from '../application/ports'
 import { newId } from '../domain/savedItems'
@@ -64,13 +65,15 @@ export const PanelView: React.FC<PanelViewProps> = ({ api, schema, content, onSa
 		setCards([...cards, card])
 		setEditing(card.id)
 	}
-	const save = async () => {
+	const save = async (): Promise<boolean> => {
 		setSaving(true)
 		try {
 			await onSave({ cards, ...(refresh ? { refresh } : {}) })
 			setError(undefined)
-		} catch (e: any) { setError(e?.message ?? String(e)) } finally { setSaving(false) }
+			return true
+		} catch (e: any) { setError(e?.message ?? String(e)); return false } finally { setSaving(false) }
 	}
+	const barred = useTabActions({ save: { run: () => { save() }, disabled: !dirty || saving }, ...(dirty ? { pending: save } : {}) })
 	const formLabel: Record<PanelForm, string> = { number: m.formNumber, table: m.formTable, bar: m.formBar, line: m.formLine, pie: m.formPie }
 
 	const body = (card: PanelCard) => {
@@ -112,7 +115,7 @@ export const PanelView: React.FC<PanelViewProps> = ({ api, schema, content, onSa
 				</label>
 				<button type="button" onClick={add}>{m.addCard}</button>
 				<span className="lw-spacer" />
-				<button type="button" className="lw-primary" onClick={save} disabled={!dirty || saving}>{m.save}</button>
+				{!barred && <button type="button" className="lw-primary" onClick={save} disabled={!dirty || saving}>{m.save}</button>}
 				{!dirty && <span className="lw-muted">{m.saved}</span>}
 			</div>
 			{error && <div className="lw-notice lw-error-text" role="alert">{error}</div>}
