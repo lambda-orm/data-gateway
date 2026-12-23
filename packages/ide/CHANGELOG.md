@@ -1,5 +1,31 @@
 # Changelog
 
+### 1.37.0 (2026-12-23)
+
+- **One bar over all**, the explorer and the tabs, which starts with the menu of the app; the count of the connections and
+  their refresh go (each connection has its own). It is for the active tab: edit, save, save as, cancel, rename, delete, undo and redo, always in
+  the same place and disabled when they don't apply; copy, format and the wizard for a query. The buttons of each view are
+  there now, as the one that shows or hides the explorer and the + that creates.
+- **Save all**: saves the tabs with changes, one at a time. The one that fails keeps its changes and is named; the ones
+  without a name are asked for it at the end. The forms show the • of their changes too.
+- **The tools of a diagram in the bar**, as icons grouped by what they do; a second line when they don't fit. How many
+  entities and relations it has is shown on the diagram.
+- **One search box**, which looks in what the tab shows: the entities of a diagram, the rows of a list, or the text of a
+  query, a script, a function or a YAML (Enter and Shift+Enter go through the matches).
+- **The + of the bar creates everything**: what goes in the application, the domain, the infrastructure and the workbench
+  of the schema of the active tab, only what the credential may write; and a connection, no longer at the top of the tree.
+- **Export**, on the right with the search: all that what the tab shows can be saved as (the YAML of an element, a text, a
+  diagram, a result, a plan, the rows of an entity). The diagrams of a stage and of a plan can be exported too.
+- **Information**, the first tab of every item: its name, its description and what is relevant of it; then the tabs it had. Of a
+  schema, the view, the role of that view and the stage it works with are chosen there.
+- **Help**, between the search and Export: the pages of the wiki of what the tab shows (how it is done in the IDE, what it is
+  in λORM), in the language of the IDE or the nearest one the wiki has. The Help of each form is now there.
+- **A query and a script are created apart** (New query, New script), each with its name, its description and its folder.
+  Their tab no longer asks the schema, nor whether it is a query or a script.
+- **A query of a project**: the same bar, with undo, format and the wizard, and its tab Run is now **Test**, with the data,
+  the options, the plan and the history of the workbench.
+- **The options of a query have the view and the role**, under the stage: only the ones the credential has.
+
 ### 1.36.1 (2026-12-23)
 
 - **The tab Config of a stage**: its editor takes all the height of the view.
