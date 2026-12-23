@@ -4,7 +4,7 @@ All notable changes to this project will be documented in this file.
 
 ## Versions
 
-### Unreleased
+### 9.38.0 (2026-12-23)
 
 - **A view with its roles in a file of its own** (`infrastructure.views: [{ name: crm, file: views/crm.yaml }]`, λORM ≥
   0.1.23), as the projects have theirs. A schema whose view has no file, or a wrong one, doesn't load. The changes of
