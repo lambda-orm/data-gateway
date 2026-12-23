@@ -7,7 +7,7 @@ transport, at `{basePath}/{schema}/mcp`; with a single schema at the root, at `{
 
 | | Where it comes from |
 | --- | --- |
-| **The URL** | the port of `transports.mcpHttp` (or `mcpWebSocket`) of the gateway, its `basePath` and the route of the schema: `http://localhost:8081/northwind/mcp`. The IDE shows it in the page of the connection, *Tools › MCP* |
+| **The URL** | the port of `transports.mcpHttp` (or `mcpWebSocket`) of the gateway, its `basePath` and the route of the schema: `http://localhost:8081/northwind/mcp`. The IDE shows it in *Administration › Endpoints › MCP HTTP* |
 | **A key** | the key of a user, ideally one of the [agents](Roles.md) (`agent-analyst`, `agent-developer`, …): from a variable of the gateway or created in the IDE ([Keys](Roles.md#keys)) |
 | **The header** | `X-Api-Key: <key>`. With a gateway that takes tokens of an identity provider: `Authorization: Bearer <JWT>` ([Security](../data-gateway/Security.md#authentication)) |
 
@@ -61,8 +61,8 @@ Ask the agent to call **`gateway_whoami`**: it answers its user, its roles, its 
 ```
 
 From then on the connection is listed in the IDE, *Administration › Activity › Sessions* ([Sessions](Sessions.md)).
-To try the tools without an agent: the page of the connection in the IDE, *Tools › MCP*: a schema, **Connect**, a tool,
-its arguments and **Call** ([IDE](../ide/Connections.md#tools)).
+To try the tools without an agent: *Administration › AI › MCP › Tools* in the IDE: a schema, a tool, its **Request** and
+**Execute** ([IDE](../ide/Connections.md#mcp)).
 
 ## What the agent receives when it connects
 

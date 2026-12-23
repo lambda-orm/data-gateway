@@ -4,6 +4,14 @@ All notable changes to this project will be documented in this file.
 
 ## Versions
 
+### 9.38.2 (2026-12-23)
+
+- **A `default` without quotes** (`default: 0`) in the `lambdaORM.yaml` is a string also for the wizard of a source, the
+  project of a known product and the preview of `generate`, as λORM takes it when it reads the file: they answered
+  "invalid type: integer `0`, expected a string".
+- **The documentation an agent reads** (`docs_search`, `docs_read`) is the wiki of today: the new IDE, the known products,
+  the wizard of a source, and an MCP server as a source.
+
 ### 9.38.1 (2026-12-23)
 
 - **The `description` of a stage** in the `lambdaORM.yaml` stays when pull, introspect or incorporate write it, as that of

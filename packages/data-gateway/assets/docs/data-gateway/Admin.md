@@ -114,7 +114,9 @@ Two people, or a person and an agent, don't overwrite each other:
   with Ctrl+S.
 - **As forms:** each section (entities, enums, sources, mappings, stages) and each element in a form; the properties,
   relations, indexes and values in tables. **Rename** renames what names the element too (relations, keys, indexes,
-  mappings, stages); **Remove** first shows who uses it.
+  mappings, stages, views and their roles); **Remove** first shows who uses it.
+- **A view with a file of its own** ([`file`](../schema/Views.md#file)) is changed as the others: the gateway writes it where
+  it is. Its text is read and written with `GET` / `PUT …/view-file?file=`.
 - What the gateway writes keeps the **comments, the order and the style** of the file: only what changed is new.
 - An invalid schema is not written: the validation checks the YAML, the shape, a name repeated in a list, the types
   (a type λORM doesn't know is a warning) and λORM completing the schema, without connecting and without running
@@ -125,12 +127,29 @@ Two people, or a person and an agent, don't overwrite each other:
 The variables a schema names (`connection: ${SHOP_CNX}`) are set in the `.env` of its workspace from the UI (or the
 API), which shows which ones the schema names, which ones the `.env` defines and the sources that use them. **A value is
 never shown** once it is set. Changing them reloads the schema. A variable can also come from the configuration of
-the gateway (`orm.schemas[].env`) or its environment.
+the gateway (`orm.schemas[].env`) or its environment, which wins over the `.env`.
+
+## A source from a database {#schema-wizard}
+
+The [wizard of a new source](../ide/SourceWizard.md) of the IDE works on these routes. Each one answers what it would do, and
+writes nothing: the schema is written afterwards, as any other change.
+
+| Method | Route | | Permission |
+| --- | --- | --- | --- |
+| `GET` | `/admin/known-schemas` | the [known products](../schema/KnownSchemas.md), each version of one apart (`name`, `version`, `category`, `description`, `license`…) | a session of `management` |
+| `GET` | `/admin/known-schemas/{name}?version=` | one: its databases, each with its entities; without `version`, the newest | a session of `management` |
+| `POST` | `/admin/schema-wizard/structure` | the tables of a source, with their columns: of its connection, or of `known: { name, version?, dialect? }`, or of `openapi: { url }` or `{ text }` | `infrastructure.write` (a new schema, `schema.admin`) |
+| `POST` | `/admin/schema-wizard/preview` | the `lambdaORM.yaml` with the tables and columns chosen, its diff and its warnings | `config.write`, and `infrastructure.write` with a new connection (a new schema, `schema.admin`) |
+| `POST` | `/admin/schema-wizard/project` | the queries of a known product, each planned on what was chosen, with why one can't be | as `preview` |
+
+`structure` and `preview` take the `schema` they go to and the `source` (`{ name, dialect?, connection? }`, with the
+`variables` it uses), or `known` or `openapi`; `preview` also `stage`, `entities`, `columns`, `names`, `tablePrefix` (left
+out of the names of the entities) and `entityPrefix` (put before them).
 
 ## The commands
 
 The commands of the [CLI](../clients/cli/index.md) run in the worker of the schema, with its connections, as **jobs** (one at
-a time per schema), from the **Commands** panel of the UI:
+a time per schema), from the **Actions** of a [schema, a stage](../ide/Administration.md#the-schema-tab) or a [source](../ide/Sources.md#actions) in the IDE:
 
 | Command | Before running it, the UI shows | Permission |
 | --- | --- | --- |
@@ -147,7 +166,7 @@ a time per schema), from the **Commands** panel of the UI:
 | `migrations` (4.1.0) | — (the [history of the migrations](../schema/SchemaSynchronization-Migrations.md) of the stage) | `read` |
 | `migrate` (4.1.0) | the undo of each migration after the `version`, and what of it can lose data | `ddl` |
 | `seed` (4.1.0) | the files of the [seed](../schema/SchemaSynchronization-Seed.md) of the stage | `stage.import` |
-| `test` (7.0.0) | — (the tests of the functions and the scripts of the [projects](#projects); `{ functions? }`) | `config.write` |
+| `test` | — (the tests of the functions and the scripts of the [projects](#projects); `{ functions? }`; with `queries: true`, also that every query of the projects can be planned on the stage, and it answers `{ functions, queries }`) | `config.write` |
 
 A command that changes the databases or the schema runs **exactly the preview that was shown**, once, within 10
 minutes, and only while the `lambdaORM.yaml` is the one it was made with (otherwise `409 PreviewRequiredError`); another
@@ -267,12 +286,9 @@ with, `domain/entities/Orders`), `kind`, `limit` (50 by default, 500 at most) an
 
 ## Since 4.1.0 {#since-4-1-0}
 
-!!! note
-    Not available yet: the routing of a stage answers `501`.
-
 Since data-gateway 4.1.0: the commands `migrations`, `migrate` and `seed`, and the changes that can lose data in `push`
-(above); the [history of a schema](#history); the **routing of a stage** (where each entity goes,
-`…/stages/{stage}/routing`), and `build` per language (`src/<language>/domain/`), with only the model or only the
+(above); the [history of a schema](#history); the **routing of a stage** (`…/stages/{stage}/routing`: each source with its
+condition and the entities it takes, and the ones no source takes), and `build` per language (`src/<language>/domain/`), with only the model or only the
 repositories, a generated code downloaded as a zip or removed.
 
 ## Since 4.2.0 {#since-4-2-0}

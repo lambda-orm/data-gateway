@@ -1,6 +1,6 @@
 # Sessions
 
-Everything that connects to the gateway with its credential is listed in the IDE, in the page of the connection,
+Everything that connects to the gateway with its credential is listed in the IDE, in
 **Administration › Activity › Sessions** (data-gateway ≥ 9.23.0, IDE ≥ 1.27.0): the people in the IDE and every agent,
 with its user and its roles.
 
@@ -8,14 +8,14 @@ with its user and its roles.
 
 | Column | Example |
 | --- | --- |
-| **Sessions** (its client) | `claude-code 2.1.0 · MCP (HTTP) · key agent-analyst`, a green ● while a WebSocket is open |
-| **Roles** | `northwind.agents.analyst` |
+| **Client connections** (its client) | `claude-code 2.1.0 · MCP (HTTP) · key agent-analyst`, a green ● while a WebSocket is open |
+| **Roles** (once, over its connections) | `northwind.agents.analyst` |
 | **IP** | where it comes from |
 | *called* | its schema and the last thing it called: `northwind · tools/call model_review`, `GET /whoami`, `mcp socket` |
 | **Last activity** / **Ends** | when it was last seen, and when it ends if it says nothing more |
 
-- **My sessions** has those of the same credential; **Active sessions** (with `session.admin`) has every session of the
-  gateway, grouped by user.
+- **My sessions** has those of the same credential; **By user** (with `session.admin`), every session of the gateway. In
+  both, the sessions of the IDE are apart from the **Client connections**, where the agents are.
 - The client is the `clientInfo` the agent sends when it connects (`initialize`); a REST client is known by its
   `User-Agent`. The transport: `REST`, `WebSocket`, `MCP (HTTP)`, `MCP (WebSocket)`.
 
@@ -49,10 +49,8 @@ an agent:
   person saves.
 - **Traces**: its requests are traced as any other ([Observability](../data-gateway/Admin.md#observability)).
 - **The commands** it ran on the databases are jobs: `job_list`, `job_get`, with their result.
-
-!!! warning "Audit: not available yet"
-    The [audit lines](../data-gateway/Security.md#audit) (every write with its user and `"transport": "mcpHttp"`) are
-    not written by the gateway yet.
+- **The audit:** every write of an agent leaves a line with its user and `"transport": "mcpHttp"`
+  ([the audit](../data-gateway/Security.md#audit)).
 
 ## Writes that wait for a person
 

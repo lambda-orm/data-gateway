@@ -16,7 +16,7 @@ It is meant for:
 
 ## Opening it
 
-The **wizard** button of a query tab opens it in a tab of its own, next to its query (`Query wizard · Query 3`; one
+The **wizard** button of the [bar](index.md#the-bar), on a query, opens it in a tab of its own, next to its query (`Query wizard · Query 3`; one
 for each query: opened again, its tab is shown), on the schema of that tab. It always opens on what the tab has:
 
 | The tab has | The wizard opens |
@@ -26,12 +26,11 @@ for each query: opened again, its tab is shown), on the schema of that tab. It a
 | a query the wizard wrote | as it was left: the same tables, what each one reads, the page, and the boxes where they were |
 | a query the wizard wrote, edited by hand since | with what the query has now (as for one written by hand), the boxes where they were |
 
-The tab needs a schema; the wizard reads its domain from the gateway. A wizard saved before the IDE 1.14.0 (or the
-wizard tab of a session of the IDE 1.13) opens as the same query.
+The tab needs a schema; the wizard reads its domain from the gateway.
 
 ## The parts of the wizard
 
-Since the IDE 1.14.0 the wizard works **table by table**: a click on a box of its diagram opens, on the right, the form
+The wizard works **table by table**: a click on a box of its diagram opens, on the right, the form
 of that table.
 
 | Part | Where | What it does |
@@ -83,6 +82,10 @@ its `part`. Nothing is flattened into columns of the order.
 relation to the table chosen, it is not added, and the wizard says so (`<Entity> can’t join: no table of the wizard has
 a relation to it`): add first the table that has that relation.
 
+**An entity more than once.** An entity already in the query can join again through another relation, also a relation to
+itself: the **+** offers it as `relation/Entity` (`customer/Customers`), and it is a box of its own, with its own fields,
+labels, filter and order.
+
 **Taking a table out.** The **×** of a box takes that table out, together with every table reached through it and what
 was chosen of them. The entity the query starts from has no ×: to start from another one, change **start from**.
 Several boxes can be selected (Shift or Ctrl and click, or Shift and drag the background) and taken out at once with
@@ -98,6 +101,7 @@ of its type, and the **label** it has in the result (empty: its name).
   domain.
 - **all the fields** unticked leaves only the primary key, to tick then only the fields you want; ticked again, it reads
   them all.
+- The fields come alphabetically, or in the order the entity declares them: **View** → **Order of the fields**.
 - A **label** renames the field in the result (`segment: q.mktSegment`): a name (letters, digits and `_`, not first a
   digit) that no other field or column of the table has.
 

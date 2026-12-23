@@ -34,12 +34,13 @@ connection**:
 
 ![New connection](images/ide-new-connection.png)
 
-The page of the connection opens. Its **Roles** tab shows what `reader` may do: `read`, nothing else. With it you read
+The page of the connection opens. **Who I am here** shows what `reader` may do: `read`, nothing else. With it you read
 and query; what you save stays in your browser ([Workbench](Projects.md#where-it-is-saved)).
 
 ## 3. The explorer
 
-On the left, the connection and its schema (`/`, the only one of this gateway). Unfold **domain →
+On the left, the connection and its schema (`/`, the only one of this gateway). A click on it opens its
+**Information**: what it has, and the view, the role and the stage you work with. Unfold **domain →
 Entities**: the entities of Northwind. A click on `Orders` opens its view: its properties, its relations, its keys, its
 rows and its diagram ([Entities](Entities.md)).
 
@@ -64,7 +65,7 @@ The editor suggests while you type: after `Customers.` the clauses, after `p.` t
 
 ## 5. A query of the wizard
 
-A new tab (**+**), then **wizard**:
+The **+** of the bar → **New query**, a name and **Create**; then **wizard**, in the bar:
 
 1. **start from** `Orders`;
 2. the **+** of `Orders`: tick `Customers` and `Orders.details`, **add (2)**; the **+** of `Orders.details`: `Products`;
@@ -82,14 +83,14 @@ explains every step (its pictures are of the same steps on the TPC-H lab).
 
 ## 6. Save it
 
-**Save** (Ctrl+S) asks for a name, a description and a folder. A folder is created first with the **+** of
-**workbench** → **New project**. The saved query keeps its wizard: its **wizard** button opens it as it was left.
+**save** (Ctrl+S) keeps it. The query of `Orders`, which has no name yet, asks for one, with a description and a folder. A
+folder is created first with the **+** → **New folder**. The saved query keeps its wizard: its **wizard** button opens it as it was left.
 
 ![Save the query](images/ide-save-query.png)
 
 ## 7. A diagram
 
-The **+** of the folder → **New diagram**: a name, tick `Orders` and **Add their neighbours** (its customer and its
+The **+** → **New diagram**: a name, tick `Orders` and **Add their neighbours** (its customer and its
 lines), **Create**. The boxes are laid out by themselves; drag them and **Save** keeps them where they were left
 ([Diagrams](Diagrams.md)).
 
@@ -97,8 +98,9 @@ lines), **Create**. The boxes are laid out by themselves; drag them and **Save**
 
 ## Next
 
-- The connection page: its sessions, and the REST API, WebSocket and MCP of the gateway in tabs
-  ([Connections](Connections.md)).
+- The administration of the connection: its users, roles and sessions, the tools of its MCP and its endpoints
+  ([Connections](Connections.md#administration)).
+- A source from a database you already have, or from a product λORM knows ([New source](SourceWizard.md)).
 - Administering the schemas from the IDE needs a credential with the permissions of their sections (`config.read`,
   `domain.write`…) ([Administration](Administration.md)).
 - A web IDE for a team, next to the gateways ([Deploying](Deploying.md)).

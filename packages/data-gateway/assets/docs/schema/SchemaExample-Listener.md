@@ -141,7 +141,7 @@ domain:
     - name: quantity
     - name: price
       type: decimal
-      default: 0
+      default: "0"
     relations:
     - name: category
       from: categoryId

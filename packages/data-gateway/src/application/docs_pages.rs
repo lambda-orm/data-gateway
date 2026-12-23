@@ -167,9 +167,15 @@ pub const PAGES: &[Page] = &[
         text: include_str!("../../assets/docs/schema/HttpSource.md"),
     },
     Page {
+        name: "schema/KnownSchemas",
+        title: "Known products",
+        description: "λORM comes with the schemas of 389 known products, in 73 categories:",
+        text: include_str!("../../assets/docs/schema/KnownSchemas.md"),
+    },
+    Page {
         name: "schema/McpSource",
         title: "An MCP server as a source",
-        description: "The dialect Mcp makes the tools of an MCP server part of the domain:",
+        description: "The dialect Mcp makes the tools of an MCP server the operations of the entities of the domain:",
         text: include_str!("../../assets/docs/schema/McpSource.md"),
     },
     Page {
@@ -539,9 +545,15 @@ pub const PAGES: &[Page] = &[
         text: include_str!("../../assets/docs/ide/QueryWizard.md"),
     },
     Page {
+        name: "ide/SourceWizard",
+        title: "New source, step by step",
+        description: "A source of a schema is added by a wizard:",
+        text: include_str!("../../assets/docs/ide/SourceWizard.md"),
+    },
+    Page {
         name: "ide/Sources",
         title: "Sources",
-        description: "IDE:",
+        description: "Each source of the schema has a view, like a connection in a database IDE:",
         text: include_str!("../../assets/docs/ide/Sources.md"),
     },
     Page {
@@ -577,7 +589,7 @@ pub const PAGES: &[Page] = &[
     Page {
         name: "ai/Sessions",
         title: "Sessions",
-        description: "Everything that connects to the gateway with its credential is listed in the IDE, in the page of the connection,",
+        description: "Everything that connects to the gateway with its credential is listed in the IDE, in",
         text: include_str!("../../assets/docs/ai/Sessions.md"),
     },
     Page {

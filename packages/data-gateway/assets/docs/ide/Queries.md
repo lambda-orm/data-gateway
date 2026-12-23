@@ -2,22 +2,35 @@
 
 A query tab is where a query of λORM's [language](../queries/Query-Language.md) is written, checked and run against a
 schema of the gateway, with its data and options, and its result seen as a tree, a table, JSON or YAML. Each tab has its
-own schema, text, data, options and result; switching tabs loses nothing. A tab is opened with the **+** of the tabs,
-with **Query** of an [entity](Entities.md), from a saved query, from **query of the diagram** of a
+own text, data, options and result; switching tabs loses nothing. A tab is opened with the **+** of the
+[bar](index.md#the-bar), with **Query** of an [entity](Entities.md), from a saved query, from **query of the diagram** of a
 [diagram](Diagrams.md), or by the [query wizard](QueryWizard.md), which writes one from a diagram.
 
 ![A query and its result](images/ide-query.png)
 
+## A new query, a new script {#new}
+
+The **+** of the bar has **New query** and **New script**, for the schema of the active tab. Each asks for its **Name**, its
+**Description** and its **Folder** of the [workbench](Projects.md), and **Create** opens it. A
+[script](../data-gateway/Rest.md#script) is several queries in one transaction; it runs where the schema has scripts
+enabled.
+
+Its tab has two tabs: **Information** (its name, its description, its schema, when it was made and changed) and **Query** (or
+**Script**). A saved one opens on Information; a query opened from an entity has only its text until it is saved.
+
 ## The toolbar
+
+What is done with the query is in the [bar](index.md#the-bar) of the window:
 
 | Control | What it does |
 | --- | --- |
-| **Save** (Ctrl+S), **Save as…**, **Undo** (Ctrl+Z), **Redo** (Ctrl+Y) | icons at the start of the bar, with their tooltips, the same as in a [diagram](Diagrams.md#in-a-diagram): keep the query in the [workbench](Projects.md) (**saved** says it has no changes), or a copy with another name; undo and redo the changes of the editor |
-| **schema** | the schema the query runs on (only those that are ready; `/` is the one at the root) |
-| **query** / **script** | the mode: a query, or a [script](../data-gateway/Rest.md#script), several queries in one transaction (it runs where the schema has scripts enabled). Each mode keeps its own text |
+| **save** (Ctrl+S), **save as…**, **undo** (Ctrl+Z), **redo** (Ctrl+Y) | keep the query in the [workbench](Projects.md) (a **•** in its tab says it has changes), or a copy with another name; undo and redo the changes of the editor |
 | copy | copies the query (or the script) |
 | format | puts each clause of the query on its own line ([below](#format)) |
 | **wizard** | opens the [query wizard](QueryWizard.md) on this query |
+| **View** | the form of the result: tree, table, JSON or YAML |
+| **Export** | the text of the query, or its result |
+| **Search in the text** | finds in the query; Enter and Shift+Enter go through the matches |
 
 ## The editor
 
@@ -59,7 +72,7 @@ Orders
 
 Under the query, the tabs of a panel: **data**, **options**, **execute** (the one it opens on), **plan**
 ([Plan](Plan.md)), **trace** when the check **trace** of execute is on ([Trace](Trace.md)), and **history**
-([below](#history)). **plan** and **trace** are only in query mode. The panel folds to its tabs (▾) and its height is
+([below](#history)). **plan** and **trace** are only of a query, not of a script. The panel folds to its tabs (▾) and its height is
 dragged (or set with the arrow keys); the browser remembers both. A • on data or options says it has something.
 
 ## Data
@@ -68,21 +81,29 @@ The values of the parameters of the query, as a JSON object: in `Orders.filter(p
 `customer` is a parameter, and **data** gives it, `{ "customer": "ALFKI" }`. It is folded while it is empty, with its
 text on one line; it opens when something fills it. The **parameters** action fills it with the parameters of the
 query, each with a value of its type (`0`, `""`, today…), keeping those already there. It is a button of the tab
-(query mode) and needs only `read`.
+(not in a script) and needs only `read`.
 
 ## Options
 
-The options the query runs with, on one line (`none: the defaults`, or `stage: default · view: sales`), and **edit**,
-which opens them as a **form** or as **JSON**; **done** closes them:
+The options the query runs with, as a **form** or as **JSON**:
 
 | Option | What it is |
 | --- | --- |
-| **stage** | where it runs: a stage of the schema, to choose (with data-gateway 4.4, those the roles of the credential allow); empty, its default one |
-| **view** | with data-gateway 4.4, when the roles of the credential give more than one: which of them; empty, the one of its roles |
-| **chunk size** | rows per batch of a bulk operation |
-| **try all it can** | go on when a sentence fails: (default), yes or no |
-| **timeout (ms)** | of a script: it stops after this time (script mode) |
-| **max iterations** | of a script: its loops, all together (script mode) |
+| **stage** | where it runs: a stage of the schema. At first, the one of the schema (`default (default)`); choosing another chooses it in the [schema](Administration.md#the-schema-tab) too |
+| **view** | what of the domain it sees: one of the views of your roles |
+| **role** | what it can read and write in that view: one of your roles in it |
+| **max rows** | a read gives at most these rows, and one more is an error; empty, the limit of your role |
+| **keep null** / **keep empty** | a read keeps the properties whose value is null / is `""` or `[]` (an include without rows); empty, they are left out |
+| **include cache** | how many children of includes of one a read keeps, so as not to read them again (0, none); empty, 200 000 |
+| **trace** | **run** gives its trace too: the same as the check next to it |
+| **chunk size** | rows per batch of a bulk operation; empty, all at once |
+| **try all it can** | go on when a sentence fails; empty, it stops |
+| **transactional** | in a transaction, or without one (each sentence commits on its own); empty, λORM decides: a write of an aggregate and a script, yes; a read, no |
+| **max connections** | how many connections it takes at once, of all its sources (more read the includes in parallel); empty, those the pools have free |
+| **max connections per source** | the same, of each source (1: its includes one after the other) |
+| **timeout (ms)** | of a script: it stops after this time |
+| **max iterations** | of a script: its loops, all together |
+| **rollback** | of a script: what it did is undone when it gives its value, to test it |
 | **headers** | pairs of name and value that go with the query (**add a header**) |
 
 An empty field is not sent. Options the form doesn't know are kept as they are in the JSON.
@@ -103,15 +124,15 @@ The tab **execute** has what executes the query in one bar, and under it the [re
 | **run** (Ctrl+Enter) | runs the query and shows its rows under the bar | `read`, or `write` for a query that writes |
 | **execute queued** | sends it to the queue of **topic**, to run later (not available yet: the gateway answers 501) | `queue` |
 | **save to file…** | runs the query into one or several JSON Lines files ([below](#save-to-file)); a query, not a script | as **run** |
-| **trace** | a check, off by default: **run** asks for the trace of the query too, and the tab **trace** appears ([Trace](Trace.md)) | as **run**; data-gateway ≥ 9.15 |
-| **execute script** | runs the script (script mode; the only one there) | `script`, and scripts enabled in the schema |
+| **trace** | a check, off by default: **run** asks for the trace of the query too, and the tab **trace** appears ([Trace](Trace.md)) | as **run** |
+| **execute script** | runs the script (the only one there) | `script`, and scripts enabled in the schema |
 
 A button the credential can't use is disabled, and its tooltip says why (`"reader" has no queue permission`). What
 λORM does with the query without running it is in the tab [plan](Plan.md).
 
 ## Plan {#plan}
 
-**plan** is a tab of the query, between **execute** and **history** (query mode only): what λORM does with the query,
+**plan** is a tab of the query, between **execute** and **history** (not of a script): what λORM does with the query,
 without running it. It has its own page: [Plan](Plan.md).
 
 ## Trace {#trace}
@@ -132,8 +153,8 @@ the time until the first rows, `first rows 120 ms`), the rows and the size; then
 
 ### How many rows it shows {#rows-to-show}
 
-Since the IDE 1.15.0 the views show **the first 20 rows** of a list longer than that. The choice in the bar of the
-result, next to copy and export, shows more: **20**, **50**, **100**, **500**, **1,000**, **5,000** or **all**. The
+The views show **the first 20 rows** of a list longer than that. The choice over the
+result, next to copy, shows more: **20**, **50**, **100**, **500**, **1,000**, **5,000** or **all**. The
 result keeps every row it read: the choice changes only what the views draw.
 
 When the views show fewer rows than the result has, a banner above them says so, with what gives you all of them:
@@ -152,7 +173,7 @@ When the views show fewer rows than the result has, a banner above them says so,
 - **clear**, next to the size (not while it reads), lets go of the results of the tab kept in the browser: a large read
   takes hundreds of MB until another replaces it. A new run lets go of the previous result when it starts.
 - **copy** copies what is shown; the table, as tab-separated text, ready to paste in a spreadsheet.
-- **export** downloads the whole result as **JSON**, **YAML** or **TXT (tab-separated)**.
+- **Export**, in the bar, downloads the whole result as **JSON**, **YAML** or **TXT (tab-separated)**.
 - **An error** shows its name, code and message. When the gateway suggests a name (`entity Area not found; did you
   mean Areas?`), **use Areas** replaces it in the query.
 
@@ -172,7 +193,7 @@ When the views show fewer rows than the result has, a banner above them says so,
 
 **save to file…**, next to **run** (or **save to file(s)…** in the banner of a result), runs the query in streaming
 into [JSON Lines](https://jsonlines.org/) files: a row per line, as the gateway sends them, never kept in the IDE.
-Since the IDE 1.14.0 it opens a dialog first:
+It opens a dialog first:
 
 ![Save to file](images/ide-save-to-file.png)
 

@@ -107,7 +107,6 @@ The capabilities of the most used ones:
 | `MongoDB` | MongoDB | no | no | no | no |
 | `Http` | a REST API ([REST API source](../schema/HttpSource.md)) | no | no | no | no |
 | `Grpc` | a gRPC API ([gRPC API source](../schema/GrpcSource.md)) | no | no | no | no |
-| `Mcp` | an MCP server ([MCP server source](../schema/McpSource.md)) | no | no | no | no |
 
 The table is what `GET /sources` answers for each source (`capabilities`), so that a client checks an operation
 before sending it: a pessimistic lock on MongoDB fails with a clear message instead of the error of the source. The
