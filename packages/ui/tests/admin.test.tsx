@@ -204,6 +204,7 @@ describe('the schema as YAML, editable', () => {
 		show(admin)
 		await waitFor(() => expect(row('lambdaORM.yaml')).toBeTruthy())
 		fireEvent.click(row('lambdaORM.yaml'))
+		fireEvent.click(await screen.findByRole('tab', { name: 'Config' }))
 		const reading = await screen.findByLabelText('Schema (lambdaORM.yaml)', { selector: 'textarea' }) as HTMLTextAreaElement
 		expect(reading.value).toBe(admin.text)
 		expect(reading.readOnly).toBe(true)
@@ -322,6 +323,7 @@ describe('the files of the projects (λORM ≥ 6)', () => {
 		// a project written in the lambdaORM.yaml has no file of its own
 		expect(level(6)).toEqual(['lambdaORM.yaml', 'projects/crm.yaml'])
 		fireEvent.click(row('projects/crm.yaml'))
+		fireEvent.click(await screen.findByRole('tab', { name: 'Config' }))
 		const reading = await screen.findByLabelText('projects/crm.yaml', { selector: 'textarea' }) as HTMLTextAreaElement
 		expect(reading.value).toBe('name: Crm\ncontent: []\n')
 		expect(reading.readOnly).toBe(true)
@@ -397,6 +399,7 @@ describe('the projects of the application in the tree (λORM ≥ 6)', () => {
 		fireEvent.click(element)
 		const form = await screen.findByRole('region', { name: 'Crm.fullName' })
 		expect(within(form).getByRole('alert', { name: 'The schema did not start because of this element' })).toBeTruthy()
+		fireEvent.click(within(form).getByRole('tab', { name: 'Definition' }))
 		await waitFor(() => expect(form.querySelector('.lw-function-dialect.lw-invalid')?.textContent).toContain('PostgreSQL'))
 	})
 
@@ -437,6 +440,7 @@ describe('the projects of the application in the tree (λORM ≥ 6)', () => {
 		unfold(row('application'))
 		unfold(await rowSoon('Crm'))
 		fireEvent.click(await rowSoon('warm'))
+		fireEvent.click(await screen.findByRole('tab', { name: 'Definition' }))
 		const expression = await screen.findByLabelText('Expression', { selector: 'textarea' }) as HTMLTextAreaElement
 		expect(expression.value).toBe('console("a")')
 		expect(expression.readOnly).toBe(true)
@@ -716,12 +720,17 @@ describe('the commands of a workspace', () => {
 		await waitFor(() => expect(findRow('northwind/v1 crm.auditor · default')).toBeTruthy())
 		fireEvent.doubleClick(findRow('northwind/v1 crm.auditor · default')!)
 		const view = await screen.findByLabelText('view') as HTMLSelectElement
-		await waitFor(() => expect(view.value).toBe('crm.auditor'))
-		expect([...view.options].map(o => o.value)).toEqual(['crm.auditor', 'crm.company', 'default.owner'])
+		await waitFor(() => expect(view.value).toBe('crm'))
+		const role = () => screen.getByLabelText('role') as HTMLSelectElement
+		expect([...view.options].map(o => o.value)).toEqual(['crm', 'default'])
+		expect([role().value, ...[...role().options].map(o => o.value)]).toEqual(['auditor', 'auditor', 'company'])
+		// in its information, in this order; none next to its tabs
+		expect([...document.querySelectorAll('[role=tabpanel]:not([hidden]) .lw-information select')].map(s => s.getAttribute('aria-label'))).toEqual(['view', 'role', 'stage'])
+		expect(document.querySelector('[role=tabpanel]:not([hidden]) .lw-header select')).toBeNull()
 		// its domain read, as the role sees it
 		unfold(await rowSoon('domain'))
 		await waitFor(() => expect(api.reads).toBe(1))
-		fireEvent.change(view, { target: { value: 'crm.company' } })
+		fireEvent.change(role(), { target: { value: 'company' } })
 		await waitFor(() => expect(admin.calls).toContain('choose crm.company '))
 		// another role: the tree of the schema reads its domain again
 		await waitFor(() => expect(api.reads).toBe(2))
@@ -731,6 +740,10 @@ describe('the commands of a workspace', () => {
 		fireEvent.change(screen.getByLabelText('stage'), { target: { value: 'default' } })
 		await waitFor(() => expect(admin.calls).toContain('choose crm.company default'))
 		await waitFor(() => expect(findRow('northwind/v1 crm.company · default')).toBeTruthy())
+		// another view: its roles, the first one (it has no company)
+		fireEvent.change(view, { target: { value: 'default' } })
+		await waitFor(() => expect(admin.calls).toContain('choose default.owner '))
+		await waitFor(() => expect([...role().options].map(o => o.value)).toEqual(['owner']))
 		// the tests run on that stage
 		await showActions()
 		fireEvent.click(screen.getByRole('button', { name: 'test' }))
@@ -745,11 +758,11 @@ describe('the commands of a workspace', () => {
 		}
 		const admin = new ScopedAdmin()
 		const { rerender } = render(<CommandsPanel admin={admin} schema="northwind/v1" locale="en" scopeRevision={0} />)
-		await waitFor(() => expect((screen.getByLabelText('view') as HTMLSelectElement).value).toBe('crm.auditor'))
+		await waitFor(() => expect((screen.getByLabelText('role') as HTMLSelectElement).value).toBe('auditor'))
 		expect((screen.getByLabelText('stage') as HTMLSelectElement).value).toBe('default')
 		await admin.choose('northwind/v1', { view: 'crm.company', stage: 'test' })
 		rerender(<CommandsPanel admin={admin} schema="northwind/v1" locale="en" scopeRevision={1} />)
-		await waitFor(() => expect((screen.getByLabelText('view') as HTMLSelectElement).value).toBe('crm.company'))
+		await waitFor(() => expect((screen.getByLabelText('role') as HTMLSelectElement).value).toBe('company'))
 		expect((screen.getByLabelText('stage') as HTMLSelectElement).value).toBe('test')
 	})
 
@@ -924,7 +937,8 @@ describe('the schema as forms', () => {
 		fireEvent.click(await rowSoon('Entities'))
 		fireEvent.click(await rowSoon('Products'))
 		const tabs = await screen.findByRole('tablist', { name: 'Products' })
-		expect(within(tabs).getAllByRole('tab').map(t => t.textContent)).toEqual(['Properties (1)', 'Relations (0)', 'Keys and indexes', 'Constraints (0)', 'Data', 'Diagram'])
+		expect(within(tabs).getAllByRole('tab').map(t => t.textContent)).toEqual(['Information', 'Properties (1)', 'Relations (0)', 'Keys and indexes', 'Constraints (0)', 'Data', 'Diagram'])
+		fireEvent.click(within(tabs).getByRole('tab', { name: 'Properties (1)' }))
 		// the search box of the bar: of the rows of the section shown
 		const search = () => within(screen.getByRole('toolbar', { name: 'Actions of the tab' })).getAllByRole('searchbox')[0] as HTMLInputElement
 		const listed = () => document.querySelectorAll('[role=tabpanel]:not([hidden]) .lw-entity-view .lw-form-table tbody tr').length
@@ -944,7 +958,7 @@ describe('the schema as forms', () => {
 		expect(tool('Save').disabled).toBe(true)
 		expect(tool('Edit').disabled).toBe(true)
 		// its parts in tabs
-		expect(within(form).getAllByRole('tab').map(t => t.textContent)).toEqual(['Properties (1)', 'Relations (0)', 'Keys and indexes', 'Constraints (0)'])
+		expect(within(form).getAllByRole('tab').map(t => t.textContent)).toEqual(['Information', 'Properties (1)', 'Relations (0)', 'Keys and indexes', 'Constraints (0)'])
 		expect(screen.getAllByRole('tab').filter(t => t.textContent?.trim() === 'Products')).toHaveLength(2)
 	})
 
@@ -959,6 +973,7 @@ describe('the schema as forms', () => {
 		unfold(row('domain'))
 		fireEvent.click(await rowSoon('Entities'))
 		fireEvent.click(await rowSoon('Products'))
+		fireEvent.click(await screen.findByRole('tab', { name: /^Properties/ }))
 		const toggles = await screen.findAllByRole('button', { name: 'ƒ Expression' })
 		expect(toggles).toHaveLength(1)
 		expect(toggles[0].getAttribute('title')).toBe('readValue, writeValue')
@@ -990,6 +1005,7 @@ describe('the schema as forms', () => {
 		fireEvent.click(await rowSoon('Entities'))
 		fireEvent.click(await rowSoon('Products'))
 		// a property with validations has its button, though it has no expressions; id has none
+		fireEvent.click(await screen.findByRole('tab', { name: /^Properties/ }))
 		const toggles = await screen.findAllByRole('button', { name: 'ƒ Expression' })
 		// by name at first: cost, then price; as declared, price first, and # is its place as declared
 		expect(toggles.map(b => b.getAttribute('title'))).toEqual(['Constraints (1)', 'Constraints (2)'])
@@ -1158,6 +1174,7 @@ describe('the schema as forms', () => {
 		const admin = new FakeAdmin()
 		await openForms(admin)
 		await editEntity('Products')
+		fireEvent.click(await within(document.querySelector('[role=tabpanel]:not([hidden]) .lw-schema-forms') as HTMLElement).findByRole('tab', { name: /^Properties/ }))
 		const properties = await screen.findByRole('table', { name: 'properties' })
 		fireEvent.click(within(properties).getByRole('button', { name: 'Add' }))
 		fireEvent.change(within(properties).getByLabelText('1 name'), { target: { value: 'price' } })
@@ -1176,6 +1193,7 @@ describe('the schema as forms', () => {
 		const admin = new FakeAdmin()
 		await openForms(admin)
 		await editEntity('Products')
+		fireEvent.click(await within(document.querySelector('[role=tabpanel]:not([hidden]) .lw-schema-forms') as HTMLElement).findByRole('tab', { name: /^Properties/ }))
 		const properties = await screen.findByRole('table', { name: 'properties' })
 		// no type: string, as λORM takes it
 		expect((within(properties).getByLabelText('id type') as HTMLSelectElement).selectedOptions[0].textContent).toBe('integer')
@@ -1315,27 +1333,26 @@ describe('the schema as forms', () => {
 		await waitFor(() => expect(admin.patches[0]).toEqual({ op: 'add', at: ['infrastructure', 'mappings'], value: { name: 'crm', extends: ['postal', 'geo'] } }))
 	})
 
-	test('an enum: Config (its YAML, with its description) and List (its description, then its values), and its buttons', async () => {
+	test('an enum: Information (its description), Config (its YAML) and List (its values), and its buttons', async () => {
 		const admin = new FakeAdmin()
 		await openForms(admin)
 		unfold(row('domain'))
 		fireEvent.click(await rowSoon('Enums'))
 		fireEvent.click(await rowSoon('States'))
-		await waitFor(() => expect(screen.getAllByRole('tab').map(t => t.textContent).filter(t => ['Config', 'List (1)'].includes(t ?? ''))).toEqual(['Config', 'List (1)']))
+		await waitFor(() => expect(screen.getAllByRole('tab').map(t => t.textContent).filter(t => ['Information', 'Config', 'List (1)'].includes(t ?? ''))).toEqual(['Information', 'Config', 'List (1)']))
 		expect(screen.getByRole('button', { name: 'Help' })).toBeTruthy()
 		for (const name of ['Rename', 'Delete', 'Edit']) expect(tool(name).disabled).toBe(false)
+		expect((await screen.findByLabelText('Description') as HTMLTextAreaElement).value).toBe('Of a product')
+		fireEvent.click(screen.getByRole('tab', { name: 'Config' }))
 		const config = screen.getByLabelText('Config States') as HTMLTextAreaElement
 		expect(config.value).toContain('description: Of a product')
 		expect(config.value).toContain('For sale')
 		fireEvent.click(screen.getByRole('tab', { name: /^List \(/ }))
-		const description = await screen.findByLabelText('description')
-		expect(description.textContent).toBe('Of a product')
 		const values = screen.getByRole('table', { name: 'values' })
-		// the description before the list
-		expect(description.compareDocumentPosition(values) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
 		expect(within(values).getAllByRole('columnheader').map(h => h.textContent)).toEqual(['name', 'value', 'description'])
 		await press('Edit')
-		fireEvent.change(screen.getByLabelText('description'), { target: { value: 'The states of a product' } })
+		fireEvent.click(screen.getByRole('tab', { name: 'Information' }))
+		fireEvent.change(screen.getByLabelText('Description'), { target: { value: 'The states of a product' } })
 		await press('Save')
 		await waitFor(() => expect(admin.patches).toHaveLength(1))
 		expect(admin.patches[0]).toMatchObject({ op: 'set', at: ['domain', 'enums', 'States'], value: { name: 'States', description: 'The states of a product', values: [{ name: 'on', value: 1, description: 'For sale' }] } })
@@ -1406,6 +1423,7 @@ describe('the variables of the connections and the code of the domain', () => {
 		await waitFor(() => expect(row('infrastructure')).toBeTruthy())
 		fireEvent.click(row('infrastructure'))
 		fireEvent.click(await rowSoon('variables (.env)'))
+		fireEvent.click(await screen.findByRole('tab', { name: /^List \(/ }))
 		await screen.findByText('not in .env')
 		// each column says what it is
 		expect(screen.getAllByRole('columnheader').map(h => h.textContent)).toEqual(['variable', 'state', 'used in', 'value', ''])
@@ -1464,6 +1482,7 @@ describe('the explorer as the workspace is', () => {
 		fireEvent.click(row('state'))
 		fireEvent.click(await rowSoon('data'))
 		fireEvent.click(await rowSoon('seed.sql'))
+		fireEvent.click(await screen.findByRole('tab', { name: 'Content' }))
 		const file = await screen.findByLabelText('data/seed.sql', { selector: 'textarea' }) as HTMLTextAreaElement
 		expect(file.value).toBe('INSERT INTO x VALUES (1);')
 		expect(file.readOnly).toBe(true)
@@ -1499,6 +1518,7 @@ describe('the explorer as the workspace is', () => {
 		expect(await screen.findByRole('dialog', { name: 'Code (build)' })).toBeTruthy()
 		fireEvent.click(within(screen.getByRole('dialog', { name: 'Code (build)' })).getByRole('button', { name: 'Cancel' }))
 		fireEvent.click(row('application'))
+		fireEvent.click(await within(await screen.findByRole('tablist', { name: 'application — northwind/v1' })).findByRole('tab', { name: 'Config' }))
 		const app = await screen.findByLabelText('application', { selector: 'textarea' }) as HTMLTextAreaElement
 		expect(app.value).toContain('projects: []')
 		expect(app.readOnly).toBe(true)
@@ -1882,6 +1902,7 @@ describe('what an entity inherits from the abstract one it extends', () => {
 	test('its view: extends Audited, and where each property comes from', async () => {
 		const view = await openCustomers()
 		await within(view).findByText('extends Audited')
+		fireEvent.click(within(view).getByRole('tab', { name: /^Properties/ }))
 		const table = view.querySelector('.lw-form-table') as HTMLElement
 		expect([...table.querySelectorAll('th')].map(th => th.textContent).at(-1)).toBe('Inherited')
 		const origin = (name: string) => [...table.querySelectorAll('tbody tr')].find(tr => tr.children[1]?.textContent === name)?.lastElementChild?.textContent
@@ -1895,7 +1916,8 @@ describe('what an entity inherits from the abstract one it extends', () => {
 		await press('Edit')
 		const form = await waitFor(() => { const f = document.querySelector('[role=tabpanel]:not([hidden]) .lw-schema-forms'); expect(f).toBeTruthy(); return f as HTMLElement })
 		await waitFor(() => expect(tool('Edit').disabled).toBe(true))
-		expect(within(form).getAllByRole('tab').map(t => t.textContent)[0]).toBe('Properties (2 + 1)')
+		expect(within(form).getAllByRole('tab').map(t => t.textContent).slice(0, 2)).toEqual(['Information', 'Properties (2 + 1)'])
+		fireEvent.click(within(form).getByRole('tab', { name: 'Properties (2 + 1)' }))
 		const inherited = within(form).getByRole('group', { name: 'properties Inherited from Audited' })
 		expect(inherited.textContent).toContain('Read only here: it is changed in Audited.')
 		const name = within(inherited).getByRole('textbox', { name: 'createdAt name' }) as HTMLInputElement
@@ -1926,7 +1948,8 @@ describe('what an entity inherits from the abstract one it extends', () => {
 		fireEvent.click(await within(view).findByRole('button', { name: 'extends Audited' }))
 		const abstract = await viewOf('Audited')
 		expect(within(abstract).getByText('abstract')).toBeTruthy()
-		expect(within(abstract).getAllByRole('tab').map(t => t.textContent)).toEqual(['Properties (2)', 'Relations (0)', 'Keys and indexes', 'Constraints (0)', 'Extended by (1)'])
+		expect(within(abstract).getAllByRole('tab').map(t => t.textContent)).toEqual(['Information', 'Properties (2)', 'Relations (0)', 'Keys and indexes', 'Constraints (0)', 'Extended by (1)'])
+		fireEvent.click(within(abstract).getByRole('tab', { name: 'Properties (2)' }))
 		expect(within(abstract).queryByRole('button', { name: 'Query' })).toBeNull()
 		const table = abstract.querySelector('.lw-form-table') as HTMLElement
 		expect([...table.querySelectorAll('tbody tr')].map(tr => [tr.children[1]?.textContent, tr.children[2]?.textContent])).toEqual([['createdAt', 'dateTime'], ['createdBy', 'string']])
@@ -1940,6 +1963,7 @@ describe('what an entity inherits from the abstract one it extends', () => {
 		const view = await openCustomers()
 		await press('Edit')
 		const form = await formOf('Customers')
+		fireEvent.click(await within(form).findByRole('tab', { name: 'Properties (2 + 1)' }))
 		fireEvent.click(within(within(form).getByRole('group', { name: 'properties Inherited from Audited' })).getByRole('button', { name: 'Open Audited' }))
 		await formOf('Audited')
 		expect(screen.getAllByRole('tab').map(t => t.textContent)).toEqual(expect.arrayContaining([expect.stringContaining('Customers'), expect.stringContaining('Audited')]))

@@ -1,4 +1,4 @@
-import { createContext } from 'react'
+import { createContext, ReactNode } from 'react'
 
 /** Where the form of an element is, inside a view with tabs (a source, a stage, a schema) */
 export interface FormPlace {
@@ -10,6 +10,8 @@ export interface FormPlace {
 	show: () => void
 	/** what of its form is shown: of a source, its information or its connection (the tab of its diagram shows none); of a stage, its information, its rules or its YAML */
 	part?: 'information' | 'connection' | 'diagram' | 'rules' | 'config'
+	/** in the information of a schema, after what it is: the view, the role and the stage it works with */
+	works?: ReactNode
 	/** Edit edits what the tab shows (the diagram of a source), not the form */
 	edit?: () => void
 }

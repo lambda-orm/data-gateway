@@ -1,7 +1,11 @@
-import React, { useEffect, useState } from 'react'
+import React, { useEffect, useMemo, useState } from 'react'
 import { AdminApiPort } from '../application/ports'
 import { adminMessagesOf } from '../domain/adminI18n'
 import { useTabActions } from './TabActionsContext'
+import { informationMessagesOf } from '../domain/informationI18n'
+import { fromYaml } from '../domain/results'
+import { Icons } from './dialogs'
+import { Information, InformationTab, namesFact, namesIn, Fact } from './Information'
 import { CodeEditor } from './CodeEditor'
 
 export interface ProjectFileViewProps {
@@ -20,6 +24,19 @@ export interface ProjectFileViewProps {
 	onDirty?: (dirty: boolean) => void
 }
 
+/** the elements of a project by their kind, the ones in its folders too */
+const elementsOf = (content: unknown): [string, string[]][] => {
+	const kinds = new Map<string, string[]>()
+	const read = (list: unknown) => {
+		for (const element of Array.isArray(list) ? list : []) {
+			if (element?.type === 'folder') read(element.content)
+			else if (element?.name) kinds.set(String(element.type), [...kinds.get(String(element.type)) ?? [], String(element.name)])
+		}
+	}
+	read(content)
+	return [...kinds]
+}
+
 const statusOf = (error: any): number | undefined => typeof error?.status === 'number' ? error.status : undefined
 
 /**
@@ -33,6 +50,11 @@ export const ProjectFileView: React.FC<ProjectFileViewProps> = ({ admin, schema,
 	const [base, setBase] = useState<{ text: string, version: string }>()
 	const [draft, setDraft] = useState('')
 	const [editing, setEditing] = useState(false)
+	// what it is, first; its YAML is edited in Config
+	const [tab, setTab] = useState<'information' | 'config'>('information')
+	const startEditing = () => { setTab('config'); setEditing(true) }
+	const t = informationMessagesOf(locale)
+	const content = useMemo(() => { try { return fromYaml(draft) as any } catch { return undefined } }, [draft])
 	const [saving, setSaving] = useState(false)
 	const [error, setError] = useState<string>()
 	const [notice, setNotice] = useState<string>()
@@ -75,7 +97,7 @@ export const ProjectFileView: React.FC<ProjectFileViewProps> = ({ admin, schema,
 	const canWrite = writable && !!api.write
 	const cancel = () => { setDraft(base?.text ?? ''); setEditing(false); setTheirs(undefined); setError(undefined) }
 	const barred = useTabActions({
-		...(canWrite && !editing ? { edit: { run: () => setEditing(true), disabled: base === undefined } } : {}),
+		...(canWrite && !editing ? { edit: { run: startEditing, disabled: base === undefined } } : {}),
 		...(canWrite && editing ? { save: { run: () => { save() }, disabled: !dirty || saving }, cancel: { run: cancel, disabled: saving } } : {}),
 		...(dirty ? { pending: () => save() } : {})
 	})
@@ -87,7 +109,7 @@ export const ProjectFileView: React.FC<ProjectFileViewProps> = ({ admin, schema,
 				{dirty && <span className="lw-type">• {m.unsaved}</span>}
 				<span className="lw-spacer" />
 				{!canWrite && <span className="lw-type">{m.readOnlySchema}</span>}
-				{!barred && canWrite && !editing && <button type="button" className="lw-primary" onClick={() => setEditing(true)} disabled={base === undefined}>{m.edit}</button>}
+				{!barred && canWrite && !editing && <button type="button" className="lw-primary" onClick={startEditing} disabled={base === undefined}>{m.edit}</button>}
 				{!barred && canWrite && editing && (
 					<>
 						<button type="button" onClick={cancel} disabled={saving}>{m.cancel}</button>
@@ -117,7 +139,19 @@ export const ProjectFileView: React.FC<ProjectFileViewProps> = ({ admin, schema,
 					</div>
 				</div>
 			)}
-			{base !== undefined && !theirs && (
+			<div className="lw-toolbar" role="tablist" aria-label={`${file} — ${schema || '/'}`}>
+				<InformationTab selected={tab === 'information'} onSelect={() => setTab('information')} locale={locale} />
+				<button type="button" role="tab" aria-selected={tab === 'config'} className={tab === 'config' ? 'lw-active' : ''} onClick={() => setTab('config')}><Icons.config size={14} />{m.viewConfig}</button>
+			</div>
+			{tab === 'information' && base !== undefined && (
+				<Information name={String(content?.name ?? file)} description={content?.description} locale={locale} facts={[
+					[t.kind, of === 'view' ? 'view' : t.project], [t.schema, `/${schema}`], [t.file, file],
+					...(of === 'view'
+						? [[t.entities, namesFact(namesIn(content?.entities)) ?? 0], [t.roles, namesFact(namesIn(content?.roles))]] as Fact[]
+						: elementsOf(content?.content).map(([kind, names]): Fact => [kind, namesFact(names)]))
+				]} />
+			)}
+			{tab === 'config' && base !== undefined && !theirs && (
 				<CodeEditor searchable key={editing ? 'editing' : 'reading'} value={draft} onChange={setDraft} language="yaml" locale={locale} readOnly={!canWrite || !editing} height="fill" theme={theme} ariaLabel={file} />
 			)}
 		</section>

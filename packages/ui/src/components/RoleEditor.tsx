@@ -17,6 +17,8 @@ export interface RoleEditorProps {
 	domainEntities: any[]
 	/** the entities the view lists (names and patterns): what is offered to add first */
 	viewEntities: string[]
+	/** its tab Information, the first one */
+	information?: React.ReactNode
 	api?: QueryApiPort
 	admin: AdminApiPort
 	schema: string

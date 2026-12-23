@@ -3,6 +3,8 @@ import React, { useCallback, useContext, useEffect, useMemo, useRef, useState } 
 import { createPortal } from 'react-dom'
 import { AdminApiPort, QueryApiPort, SchemaPatch, SchemaVariable } from '../application/ports'
 import { RoleEditor } from './RoleEditor'
+import { informationMessagesOf } from '../domain/informationI18n'
+import { Fact, Facts, Information, InformationTab, namesFact, namesIn } from './Information'
 import { ViewEditor } from './ViewEditor'
 import { MappingEditor, MappingTab } from './MappingEditor'
 import { helpUrl } from '../domain/wikiHelp'
@@ -61,6 +63,8 @@ const Help: React.FC<{ section: string, locale?: string, label: string }> = ({ s
 
 const Variables: React.FC<{ admin: AdminApiPort, schema: string, canAdmin: boolean, locale?: string, revision?: string }> = ({ admin, schema, canAdmin, locale, revision }) => {
 	const m = adminMessagesOf(locale)
+	const t = informationMessagesOf(locale)
+	const [tab, setTab] = useState<'information' | 'list'>('information')
 	const [variables, setVariables] = useState<SchemaVariable[]>()
 	const [values, setValues] = useState<Record<string, string>>({})
 	const [added, setAdded] = useState('')
@@ -80,7 +84,12 @@ const Variables: React.FC<{ admin: AdminApiPort, schema: string, canAdmin: boole
 		<div>
 			<div className="lw-toolbar"><strong>{m.variables}</strong><span className="lw-spacer" /><Help section="variables" locale={locale} label={m.help} /></div>
 			{error && <div className="lw-notice" role="alert">{error}</div>}
-			<table className="lw-table lw-form-rows" aria-label={m.variables}>
+			<div className="lw-toolbar" role="tablist" aria-label={`${m.variables} — ${schema || '/'}`}>
+				<InformationTab selected={tab === 'information'} onSelect={() => setTab('information')} locale={locale} />
+				<button type="button" role="tab" aria-selected={tab === 'list'} className={tab === 'list' ? 'lw-active' : ''} onClick={() => setTab('list')}><Icons.list size={14} />{m.viewList} ({rows.length})</button>
+			</div>
+			{tab === 'information' && <Information name=".env" noDescription locale={locale} facts={[[t.schema, `/${schema}`], [t.defined, namesFact(rows.filter(v => v.defined).map(v => v.name)) ?? 0], [t.notDefined, namesFact(rows.filter(v => !v.defined).map(v => v.name)) ?? 0]]} />}
+			{tab === 'list' && <><table className="lw-table lw-form-rows" aria-label={m.variables}>
 				<thead>
 					<tr>
 						<th>{m.varName}</th><th>{m.varState}</th><th>{m.varUsedIn}</th>
@@ -106,7 +115,7 @@ const Variables: React.FC<{ admin: AdminApiPort, schema: string, canAdmin: boole
 					))}
 				</tbody>
 			</table>
-			{canAdmin && <label className="lw-form-field"><span>{m.addRow}</span><input aria-label="new variable" placeholder="MY_CONNECTION" value={added} onChange={e => setAdded(e.target.value.replace(/[^A-Za-z0-9_]/g, ''))} /></label>}
+			{canAdmin && <label className="lw-form-field"><span>{m.addRow}</span><input aria-label="new variable" placeholder="MY_CONNECTION" value={added} onChange={e => setAdded(e.target.value.replace(/[^A-Za-z0-9_]/g, ''))} /></label>}</>}
 		</div>
 	)
 }
@@ -231,7 +240,7 @@ const Rows: React.FC<{
 	)
 }
 
-type EntityTab = 'properties' | 'relations' | 'indexes' | 'constraints'
+type EntityTab = 'information' | 'properties' | 'relations' | 'indexes' | 'constraints'
 
 const ABOUT = ['name', 'description', 'version'] as const
 type About = Record<typeof ABOUT[number], string>
@@ -267,9 +276,9 @@ export const SchemaForms: React.FC<SchemaFormsProps> = ({ admin, theme, schema, 
 	const m = adminMessagesOf(locale)
 	const e = explorerMessagesOf(locale)
 	// the tab of the form of an entity: its properties, relations, indexes or constraints
-	const [entityTab, setEntityTab] = useState<EntityTab>('properties')
-	// an enum: Config (its YAML, its description too) and List (its description and its values), Config first, as a view
-	const [enumTab, setEnumTab] = useState<'config' | 'list'>('config')
+	const [entityTab, setEntityTab] = useState<EntityTab>('information')
+	// an enum: Information (its description), Config (its YAML) and List (its values), as a view
+	const [enumTab, setEnumTab] = useState<'information' | 'config' | 'list'>('information')
 	const [yamlText, setYamlText] = useState<string>()
 	const [yamlError, setYamlError] = useState<string>()
 	const [doc, setDoc] = useState<Json>()
@@ -405,6 +414,7 @@ export const SchemaForms: React.FC<SchemaFormsProps> = ({ admin, theme, schema, 
 
 	// the application section, as YAML: its projects (λORM ≥ 6), each in its file or written here
 	const [appText, setAppText] = useState<string>()
+	const [appTab, setAppTab] = useState<'information' | 'config'>('information')
 	const appRead = doc?.application
 	useEffect(() => { if (showApplication && appText === undefined && doc) setAppText(appRead == null ? '' : toYaml(appRead)) }, [doc, showApplication])
 	const saveApplication = () => attempt(async () => {
@@ -452,7 +462,7 @@ export const SchemaForms: React.FC<SchemaFormsProps> = ({ admin, theme, schema, 
 	})
 
 	const editable = writable && editing
-	const field = (key: string, input: React.ReactNode) => <label className="lw-form-field"><span>{key}</span>{input}</label>
+	const field = (key: string, input: React.ReactNode) => <label className="lw-form-field"><span>{key === 'name' ? informationMessagesOf(locale).name : key}</span>{input}</label>
 	const text = (key: string, opts: { fields?: boolean } = {}) => field(key, (
 		<input aria-label={key} readOnly={!editable} value={opts.fields ? fieldsText(draft?.[key]) : draft?.[key] ?? ''}
 			onChange={e => setDraft({ ...draft, [key]: opts.fields ? textFields(e.target.value, false) : e.target.value || undefined })} />
@@ -589,32 +599,34 @@ export const SchemaForms: React.FC<SchemaFormsProps> = ({ admin, theme, schema, 
 				height="fill" theme={theme} ariaLabel={`${m.viewConfig} ${element?.name ?? ''}`} />
 		</div>
 	)
-	const enumForm = (isNew: boolean) => {
+	const t = informationMessagesOf(locale)
+	const count = (value: unknown) => Array.isArray(value) ? value.length : 0
+	/** the tab Information of an element: its name (of a new one, asked), its description, its own fields and what is relevant */
+	const information = (facts: Fact[], fields?: React.ReactNode) => (
+		<div className="lw-information">
+			{selected?.name === undefined ? text('name') : field('name', <input aria-label="name" readOnly value={draft?.name ?? ''} />)}
+			{description}
+			{fields}
+			<Facts facts={facts} />
+		</div>
+	)
+	const enumForm = () => {
 		const values: Json[] = Array.isArray(draft?.values) ? draft.values : []
-		const description = typeof draft?.description === 'string' ? draft.description : ''
+		// the properties of it: Entity.property
+		const uses = [...listAt(doc, ['domain', 'abstracts']), ...listAt(doc, ['domain', 'entities'])]
+			.flatMap((x: Json) => (Array.isArray(x?.properties) ? x.properties : []).filter((p: Json) => p?.enum && p.enum === draft?.name).map((p: Json) => `${x.name}.${p.name}`))
 		return (
 			<>
-				{isNew && text('name')}
 				<div className="lw-toolbar lw-entity-tabs" role="tablist" aria-label={draft?.name ?? ''}>
+					<InformationTab selected={enumTab === 'information'} onSelect={() => setEnumTab('information')} locale={locale} />
 					<button type="button" role="tab" aria-selected={enumTab === 'config'} className={enumTab === 'config' ? 'lw-active' : ''} onClick={() => setEnumTab('config')}><Icons.config size={14} />{m.viewConfig}</button>
 					<button type="button" role="tab" aria-selected={enumTab === 'list'} className={enumTab === 'list' ? 'lw-active' : ''} onClick={() => setEnumTab('list')}><Icons.list size={14} />{m.viewList} ({values.length})</button>
 				</div>
+				{enumTab === 'information' && information([[t.values, namesFact(namesIn(values)) ?? 0], [t.usedBy, namesFact(uses)]])}
 				{enumTab === 'config' && (
 					yamlEditor(draft)
 				)}
-				{enumTab === 'list' && (
-					<>
-						{editable
-							? (
-								<label className="lw-form-field lw-form-wide">
-									<span>description</span>
-									<textarea aria-label="description" className="lw-enum-description" rows={3} value={description} onChange={x => setDraft({ ...draft, description: x.target.value || undefined })} />
-								</label>
-								)
-							: description.trim() && <p className="lw-description lw-enum-description" aria-label="description">{description}</p>}
-						{rows('values', [{ key: 'name' }, { key: 'value' }, { key: 'description' }], undefined, false)}
-					</>
-				)}
+				{enumTab === 'list' && rows('values', [{ key: 'name' }, { key: 'value' }, { key: 'description' }], undefined, false)}
 			</>
 		)
 	}
@@ -627,25 +639,36 @@ export const SchemaForms: React.FC<SchemaFormsProps> = ({ admin, theme, schema, 
 		case 'abstracts':
 			return (
 				<>
-					{isNew && text('name')}
-					{/* what it extends: one, or several separated by commas (λORM ≥ 5), among the abstract ones and the entities */}
-					{bases([...names.abstracts, ...names.entities].filter(n => n !== draft.name))}
-					<div className="lw-form-inline">{selected.section === 'entities' && check('abstract')}{check('view')}</div>
 					{(() => {
 						const own = (key: string) => Array.isArray(draft?.[key]) ? draft[key].length : 0
 						const inheritedCount = (key: string) => key === 'properties' || key === 'relations' ? inheritedByBase(inheritance, key).reduce((n, [, list]) => n + list.length, 0) : 0
-						const count = (key: string) => inheritedCount(key) ? `${own(key)} + ${inheritedCount(key)}` : String(own(key))
+						const counted = (key: string) => inheritedCount(key) ? `${own(key)} + ${inheritedCount(key)}` : String(own(key))
 						const propertyColumns: RowColumn[] = [{ key: 'name' }, { key: 'type', kind: 'select', options: TYPES, placeholder: 'string' }, { key: 'length', kind: 'number' }, { key: 'required', kind: 'check' }, { key: 'autoIncrement', kind: 'check' }, { key: 'default' }, { key: 'enum', kind: 'select', options: names.enums }, { key: 'expressions', kind: 'expressions', keys: PROPERTY_EXPRESSIONS }]
 						const relationColumns: RowColumn[] = [{ key: 'name' }, { key: 'type', kind: 'select', options: RELATION_TYPES, placeholder: 'oneToMany' }, { key: 'from', kind: 'fields' }, { key: 'entity', kind: 'select', options: names.entities }, { key: 'to', kind: 'fields' }, { key: 'target' }, { key: 'weak', kind: 'check' }]
 						// as the view of the entity: its keys and its indexes in one tab, which counts nothing (as there)
+						const mapped = listAt(doc, ['infrastructure', 'mappings']).filter((x: Json) => count(x?.entities) && x.entities.some((y: Json) => y?.name === draft.name)).map((x: Json) => x.name)
+						const extending = [...listAt(doc, ['domain', 'abstracts']), ...listAt(doc, ['domain', 'entities'])].filter((x: Json) => draft.name && basesOf(x?.extends).includes(draft.name)).map((x: Json) => x.name)
+						const facts: Fact[] = [
+							[t.primaryKey, fieldsText(draft.primaryKey)], [t.uniqueKey, fieldsText(draft.uniqueKey)],
+							[t.properties, counted('properties')], [t.relations, counted('relations')], [t.indexes, own('indexes')], [t.constraints, own('constraints')],
+							[t.extendedBy, namesFact(extending)], ['mappings', namesFact(mapped)]
+						]
 						const tabs: [EntityTab, string][] = [['properties', e.properties], ['relations', e.relations], ['indexes', e.keysIndexes], ['constraints', e.constraints]]
 						return (
 							<>
 								<div className="lw-toolbar lw-entity-tabs" role="tablist" aria-label={draft.name ?? ''}>
+									<InformationTab selected={entityTab === 'information'} onSelect={() => setEntityTab('information')} locale={locale} />
 									{tabs.map(([key, label]) => (
-										<button key={key} type="button" role="tab" aria-selected={entityTab === key} className={entityTab === key ? 'lw-active' : ''} onClick={() => setEntityTab(key)}>{label}{key === 'indexes' ? '' : ` (${count(key)})`}</button>
+										<button key={key} type="button" role="tab" aria-selected={entityTab === key} className={entityTab === key ? 'lw-active' : ''} onClick={() => setEntityTab(key)}>{label}{key === 'indexes' ? '' : ` (${counted(key)})`}</button>
 									))}
 								</div>
+								{entityTab === 'information' && information(facts, (
+									<>
+										{/* what it extends: one, or several separated by commas (λORM ≥ 5), among the abstract ones and the entities */}
+										{bases([...names.abstracts, ...names.entities].filter(n => n !== draft.name))}
+										<div className="lw-form-inline">{selected.section === 'entities' && check('abstract')}{check('view')}</div>
+									</>
+								))}
 								{entityTab === 'properties' && rows('properties', propertyColumns, propertyExpressions, false, redefinedNote('properties'))}
 								{entityTab === 'properties' && inheritedRows('properties', propertyColumns, (row, set) => propertyExpressions(row, set, true))}
 								{entityTab === 'relations' && rows('relations', relationColumns, undefined, false, redefinedNote('relations'))}
@@ -669,9 +692,10 @@ export const SchemaForms: React.FC<SchemaFormsProps> = ({ admin, theme, schema, 
 			const viewEntities = (Array.isArray(view?.entities) ? view.entities : []).map((x: Json) => x?.name).filter((n: unknown): n is string => typeof n === 'string' && n !== '*')
 			return (
 				<>
-					{isNew && text('name')}
-					{select('extends', names.roles.filter(n => n !== draft.name && n !== selected.name))}
-					<RoleEditor role={draft} onChange={setDraft} editable={editable} domainEntities={listAt(doc, ['domain', 'entities'])} viewEntities={viewEntities}
+					<RoleEditor role={draft} onChange={setDraft} editable={editable}
+						information={information([['view', selected.view], [t.entities, namesFact(namesIn(draft.entities)) ?? 0]],
+							select('extends', names.roles.filter(n => n !== draft.name && n !== selected.name)))}
+						domainEntities={listAt(doc, ['domain', 'entities'])} viewEntities={viewEntities}
 						api={api} admin={admin} schema={schema} m={m} theme={theme} locale={locale} />
 				</>
 			)
@@ -680,28 +704,34 @@ export const SchemaForms: React.FC<SchemaFormsProps> = ({ admin, theme, schema, 
 			// what the view includes of the domain (docs/VIEWS.md): its roles are in it, each one with its own form
 			return (
 				<>
-					{isNew && text('name')}
-					{select('pii', ['mask', 'hash', 'exclude'])}
-					{/* where it is written: a file of its own (it moves there with its roles), or the lambdaORM.yaml */}
-					{(editable || draft.file) && (
-						<label className="lw-form-field" title={m.viewFileHint}>
-							<span>{m.viewFile}</span>
-							<input aria-label={m.viewFile} readOnly={!editable} value={draft.file ?? ''} placeholder={`views/${draft.name || 'name'}.yaml`}
-								onChange={e => setDraft({ ...draft, file: e.target.value.trim() || undefined })} />
-						</label>
-					)}
-					<ViewEditor kind="view" element={draft} onChange={setDraft} editable={editable} domainEntities={listAt(doc, ['domain', 'entities'])}
+					<ViewEditor kind="view" information={information([
+						[t.entities, namesFact(namesIn(draft.entities)) ?? 0],
+						[t.roles, namesFact(namesIn(draft.roles))]
+					], (
+						<>
+							{select('pii', ['mask', 'hash', 'exclude'])}
+							{/* where it is written: a file of its own (it moves there with its roles), or the lambdaORM.yaml */}
+							{(editable || draft.file) && (
+								<label className="lw-form-field" title={m.viewFileHint}>
+									<span>{m.viewFile}</span>
+									<input aria-label={m.viewFile} readOnly={!editable} value={draft.file ?? ''} placeholder={`views/${draft.name || 'name'}.yaml`}
+										onChange={e => setDraft({ ...draft, file: e.target.value.trim() || undefined })} />
+								</label>
+							)}
+						</>
+					))}
+						element={draft} onChange={setDraft} editable={editable} domainEntities={listAt(doc, ['domain', 'entities'])}
 						api={api} admin={admin} schema={schema} m={m} theme={theme} locale={locale} />
 				</>
 			)
 		case 'enums':
-			return enumForm(isNew)
+			return enumForm()
 		case 'sources': {
 			const connects = part !== 'information'
 			const describes = part !== 'connection'
 			return (
 				<>
-					{isNew && text('name')}
+					{describes && (isNew ? text('name') : shownPart && field('name', <input aria-label="name" readOnly value={draft.name ?? ''} />))}
 					{describes && select('dialect', DIALECTS)}
 					{describes && select('mapping', names.mappings)}
 					{describes && description}
@@ -720,9 +750,11 @@ export const SchemaForms: React.FC<SchemaFormsProps> = ({ admin, theme, schema, 
 			// its tables, each with its columns in their order: a list, a diagram, the YAML
 			return (
 				<>
-					{isNew && text('name')}
-					{(editable || basesOf(draft.extends).length > 0) && bases(names.mappings.filter(n => n !== draft.name))}
-					<MappingEditor element={draft} onChange={setDraft} editable={editable} mappings={listAt(doc, ['infrastructure', 'mappings'])}
+					<MappingEditor information={information([
+						[t.entities, namesFact(namesIn(draft.entities)) ?? 0],
+						['sources', namesFact(listAt(doc, ['infrastructure', 'sources']).filter((x: Json) => x?.mapping && x.mapping === draft.name).map((x: Json) => x.name))]
+					], (editable || basesOf(draft.extends).length > 0) && bases(names.mappings.filter(n => n !== draft.name)))}
+						element={draft} onChange={setDraft} editable={editable} mappings={listAt(doc, ['infrastructure', 'mappings'])}
 						domainEntities={[...listAt(doc, ['domain', 'abstracts']).map((x: Json) => ({ ...x, abstract: true })), ...listAt(doc, ['domain', 'entities'])]}
 						initialTab={(focus as { tab?: MappingTab } | undefined)?.tab} api={api} schema={schema} m={m} theme={theme} locale={locale}
 						onOpenEntity={onOpenElement && (entity => onOpenElement({ section: 'entities', name: entity }))} />
@@ -784,6 +816,7 @@ export const SchemaForms: React.FC<SchemaFormsProps> = ({ admin, theme, schema, 
 						<input aria-label="name" readOnly={!editable} value={newName ?? draft.name ?? ''} onChange={x => setNewName(x.target.value)} />
 					))}
 					{(!shownPart || shownPart === 'information') && description}
+					{shownPart === 'information' && <Facts facts={[['sources', namesFact(namesIn(list))]]} />}
 					{(!shownPart || shownPart === 'rules') && rules}
 					{shownPart === 'config' && yamlEditor({ ...draft, name: newName ?? draft.name })}
 				</>
@@ -804,7 +837,12 @@ export const SchemaForms: React.FC<SchemaFormsProps> = ({ admin, theme, schema, 
 	const cancelApplication = () => { setEditing(false); setAppText(appRead == null ? '' : toYaml(appRead)) }
 	const cancel = () => { setEditing(false); setNewName(undefined); setDraft(read ? JSON.parse(JSON.stringify(withPart(draft, read))) : undefined); setError(undefined); if (editRequest !== undefined && !part) onDone?.() }
 	const savable = !(renamed && !newName?.trim()) && yamlError === undefined && (selected?.name !== undefined || !!draft?.name)
-	const edit = () => { if (place?.edit) { place.edit(); return } place?.show(); setEditing(true) }
+	const edit = () => {
+		if (place?.edit) { place.edit(); return }
+		place?.show()
+		if (showApplication) setAppTab('config')
+		setEditing(true)
+	}
 
 	// the bar over the tabs: what its own buttons do, when they would be shown (a view may have its own there now); its
 	// changes, in all its tabs
@@ -886,11 +924,16 @@ export const SchemaForms: React.FC<SchemaFormsProps> = ({ admin, theme, schema, 
 							)}
 							</>
 						))}
-						<div className="lw-form">
-							<label>{m.schemaName}<input aria-label={m.schemaName} value={about.name} readOnly={!editable} onChange={e => setAbout({ ...about, name: e.target.value })} /></label>
-							<label>{m.schemaDescription}<textarea aria-label={m.schemaDescription} rows={4} value={about.description} readOnly={!editable} onChange={e => setAbout({ ...about, description: e.target.value })} /></label>
-							<label>{m.schemaVersion}<input aria-label={m.schemaVersion} value={about.version} readOnly={!editable} onChange={e => setAbout({ ...about, version: e.target.value })} size={12} /></label>
+						<div className="lw-information">
+							<label className="lw-form-field"><span>{m.schemaName}</span><input aria-label={m.schemaName} value={about.name} readOnly={!editable} onChange={e => setAbout({ ...about, name: e.target.value })} /></label>
+							<label className="lw-form-field lw-form-wide"><span>{m.schemaDescription}</span><textarea aria-label={m.schemaDescription} rows={4} value={about.description} readOnly={!editable} onChange={e => setAbout({ ...about, description: e.target.value })} /></label>
+							<label className="lw-form-field"><span>{m.schemaVersion}</span><input aria-label={m.schemaVersion} value={about.version} readOnly={!editable} onChange={e => setAbout({ ...about, version: e.target.value })} /></label>
+							{place?.works}
 						</div>
+						<Facts facts={[
+							[t.entities, names.entities.length], [t.abstracts, names.abstracts.length], [t.enums, names.enums.length], ['mappings', namesFact(names.mappings)], ['sources', namesFact(names.sources)],
+							['stages', namesFact(names.stages)], ['views', namesFact(names.views)], [t.projects, namesFact(namesIn(listAt(doc, ['application', 'projects'])))]
+						]} />
 					</>
 				)}
 				{showApplication && (
@@ -907,10 +950,15 @@ export const SchemaForms: React.FC<SchemaFormsProps> = ({ admin, theme, schema, 
 								</>
 							)}
 						</div>
-						{appText !== undefined && (
+						<div className="lw-toolbar" role="tablist" aria-label={`${m.application} — ${schema || '/'}`}>
+							<InformationTab selected={appTab === 'information'} onSelect={() => setAppTab('information')} locale={locale} />
+							<button type="button" role="tab" aria-selected={appTab === 'config'} className={appTab === 'config' ? 'lw-active' : ''} onClick={() => setAppTab('config')}><Icons.config size={14} />{m.viewConfig}</button>
+						</div>
+						{appTab === 'information' && <Information name="application" noDescription locale={locale} facts={[[t.schema, `/${schema}`], [t.projects, namesFact(namesIn(appRead?.projects)) ?? 0]]} />}
+						{appTab === 'config' && appText !== undefined && (
 							<CodeEditor searchable key={editing ? 'editing' : 'reading'} value={appText} onChange={setAppText} language="yaml" locale={locale} readOnly={!editable} height="fill" theme={theme} ariaLabel={m.application} />
 						)}
-						{appText === '' && !editing && <p className="lw-type">{m.empty}</p>}
+						{appTab === 'config' && appText === '' && !editing && <p className="lw-type">{m.empty}</p>}
 					</>
 				)}
 				{selected && bar(`${m[selected.section]}${selected.view ? ` / ${selected.view}` : ''}${selected.name ? ` / ${selected.name}` : ''}`, (

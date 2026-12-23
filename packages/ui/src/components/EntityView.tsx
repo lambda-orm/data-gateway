@@ -9,6 +9,8 @@ import { HistoryView } from './HistoryView'
 import { basesOf, cardinalityOf, constraintsOf, DomainInfo, edgesOf, EntityInfo, EXPRESSION_HELP, expressionsOf, propertiesIn, referencesTo } from '../domain/diagram'
 import { explorerMessagesOf, format } from '../domain/explorerI18n'
 import { format as formatText, Locale, messagesOf } from '../domain/i18n'
+import { informationMessagesOf } from '../domain/informationI18n'
+import { Information, InformationTab, namesFact } from './Information'
 import { DomainDiagram } from './DomainDiagram'
 import { FieldOrder, orderedProperties } from '../domain/diagramFields'
 import { diagramMessagesOf } from '../domain/diagramI18n'
@@ -50,7 +52,7 @@ export interface EntityViewProps {
 	revision?: string | number
 }
 
-type Section = 'properties' | 'relations' | 'keys' | 'constraints' | 'extendedBy' | 'data' | 'diagram' | 'history'
+type Section = 'information' | 'properties' | 'relations' | 'keys' | 'constraints' | 'extendedBy' | 'data' | 'diagram' | 'history'
 
 const Check: React.FC<{ on?: boolean }> = ({ on }) => <>{on ? '✓' : ''}</>
 
@@ -63,9 +65,10 @@ export const EntityView: React.FC<EntityViewProps> = ({ api, schema, entity: nam
 	const m = explorerMessagesOf(locale)
 	const a = adminMessagesOf(locale)
 	const q = messagesOf(locale)
+	const t = informationMessagesOf(locale)
 	const [domain, setDomain] = useState<DomainInfo>()
 	const [error, setError] = useState<string>()
-	const [section, setSection] = useState<Section>('properties')
+	const [section, setSection] = useState<Section>('information')
 	// the order of the properties, in the list and in the diagram: by name (the default), or as the entity declares them
 	const [fieldOrder, setFieldOrder] = useState<FieldOrder>('alphabetical')
 	// the credential may write: the data of the entity is editable (docs/BACKOFFICE.md)
@@ -187,6 +190,7 @@ export const EntityView: React.FC<EntityViewProps> = ({ api, schema, entity: nam
 				{!entity.abstract && <button className="lw-primary" onClick={() => onQuery(schema, entity.name)}>{m.queryIt}</button>}
 			</div>
 			<div className="lw-toolbar" role="tablist" aria-label={entity.name}>
+				<InformationTab selected={section === 'information'} onSelect={() => setSection('information')} locale={locale} />
 				{([['properties', `${m.properties} (${entity.properties?.length ?? 0})`], ['relations', `${m.relations} (${entity.relations?.length ?? 0})`],
 					['keys', m.keysIndexes], ['constraints', `${m.constraints} (${entity.constraints?.length ?? 0})`], ...(entity.abstract ? [['extendedBy', `${m.extendedBy} (${extendedBy.length})`]] : [['data', m.data]]), ...(served ? [['diagram', m.diagram]] : []), ...(admin?.history ? [['history', a.history]] : [])] as [Section, string][]).map(([key, label]) => (
 					<button key={key} role="tab" aria-selected={section === key} className={section === key ? 'lw-active' : ''} onClick={() => setSection(key)}>{label}</button>
@@ -195,6 +199,14 @@ export const EntityView: React.FC<EntityViewProps> = ({ api, schema, entity: nam
 
 			{(section === 'properties' || section === 'relations' || section === 'extendedBy') && <BarFilter barOnly value={filter} onChange={setFilter} label={m.searchRows} />}
 			{section === 'history' && admin && <HistoryView admin={admin} schema={schema} target={`domain/entities/${entity.name}`} locale={locale} revision={revision} />}
+			{section === 'information' && (
+				<Information name={entity.name} description={entity.description} locale={locale} facts={[
+					[t.kind, entity.abstract ? t.abstractEntity : entity.view ? t.viewEntity : t.entity], [t.schema, `/${schema}`], [t.extends, (inheritance?.bases.length ? inheritance.bases : basesOf(entity.extends)).join(', ')],
+					[t.primaryKey, entity.primaryKey?.join(', ')], [t.uniqueKey, entity.uniqueKey?.join(', ')],
+					[t.properties, entity.properties?.length ?? 0], [t.relations, namesFact((entity.relations ?? []).map(r => r.name)) ?? 0], [t.indexes, entity.indexes?.length ?? 0], [t.constraints, entity.constraints?.length ?? 0],
+					[t.referencedBy, namesFact([...new Set(referencedBy.map(r => r.entity))])], [t.extendedBy, namesFact(extendedBy.map(e => e.name))]
+				]} />
+			)}
 			{section === 'properties' && (
 				<div className="lw-view">
 					<div className="lw-mapping-bar">

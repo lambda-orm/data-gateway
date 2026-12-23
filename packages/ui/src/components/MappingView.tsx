@@ -5,7 +5,9 @@ import { DomainInfo, EntityInfo } from '../domain/diagram'
 import { FieldOrder, orderedProperties } from '../domain/diagramFields'
 import { diagramMessagesOf } from '../domain/diagramI18n'
 import { format } from '../domain/i18n'
+import { informationMessagesOf } from '../domain/informationI18n'
 import { mappingMessagesOf } from '../domain/mappingI18n'
+import { Information, InformationTab, namesFact } from './Information'
 import { DomainDiagram } from './DomainDiagram'
 import { Icons } from './dialogs'
 import { FormPlaceContext } from './FormPlace'
@@ -87,12 +89,13 @@ const MappingRead: React.FC<Omit<MappingViewProps, 'form'>> = ({ api, schema, na
 	const m = mappingMessagesOf(locale)
 	const [mapping, setMapping] = useState<MappingInfo>()
 	const [error, setError] = useState<string>()
-	const [tab, setTab] = useState<'entities' | 'diagram'>('entities')
+	const [tab, setTab] = useState<'information' | 'entities' | 'diagram'>('information')
 	const [open, setOpen] = useState<Set<string>>(() => new Set())
 	const [filter, setFilter] = useState('')
 	// the order of the properties, in the list and in the diagram: by name (the default), or as the mapping declares them
 	const [fieldOrder, setFieldOrder] = useState<FieldOrder>('alphabetical')
 	const d = diagramMessagesOf(locale)
+	const t = informationMessagesOf(locale)
 	useEffect(() => {
 		let live = true
 		if (!api.mapping) { setError('this gateway does not give its mappings'); return }
@@ -114,11 +117,15 @@ const MappingRead: React.FC<Omit<MappingViewProps, 'form'>> = ({ api, schema, na
 			<div className="lw-header">
 				<h2 className="lw-title">{format(m.title, { name })}</h2>
 				<div className="lw-toolbar" role="tablist" aria-label={name}>
+					<InformationTab selected={tab === 'information'} onSelect={() => setTab('information')} locale={locale} />
 					<button type="button" role="tab" aria-selected={tab === 'entities'} className={tab === 'entities' ? 'lw-active' : ''} onClick={() => setTab('entities')}><Icons.list size={14} />{m.list} ({entities.length})</button>
 					<button type="button" role="tab" aria-selected={tab === 'diagram'} className={tab === 'diagram' ? 'lw-active' : ''} onClick={() => setTab('diagram')}><Icons.diagram size={14} />{m.diagram}</button>
 				</div>
 			</div>
 			{error && <div className="lw-notice" role="alert">{error}</div>}
+			{mapping && tab === 'information' && (
+				<Information name={name} noDescription locale={locale} facts={[[t.schema, `/${schema}`], [t.entities, entities.length], [m.table, namesFact(entities.map(tableOf))]]} />
+			)}
 			{mapping && tab === 'entities' && (
 				<div className="lw-mapping-entities">
 					<div className="lw-mapping-bar">

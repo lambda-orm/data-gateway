@@ -1061,3 +1061,14 @@ textarea.lw-enum-description { min-height: 56px; width: 100%; box-sizing: border
 .lw-wizard-unfolded > td { padding: 8px 8px 12px 2.4rem !important; background: var(--lw-panel); }
 .lw-workbench .lw-table tr.lw-wizard-unfolded:hover > td { background: var(--lw-panel); }
 .lw-disconnected { display: inline-flex; align-items: center; gap: 3px; margin-left: 4px; font-size: var(--lw-text-xs); color: var(--lw-muted); }
+/* the tab Information of an item: its name, its description and what is relevant of it */
+.lw-information { padding: 4px 0; }
+.lw-facts { margin: 8px 0; }
+.lw-facts > div { display: grid; grid-template-columns: 120px minmax(0, 1fr); gap: 8px; align-items: baseline; padding: 4px 0; }
+.lw-facts dt { color: var(--lw-muted); overflow-wrap: anywhere; }
+.lw-facts dd { margin: 0; overflow-wrap: anywhere; }
+.lw-item-content[hidden], .lw-view[hidden] { display: none; }
+.lw-item-tabs { padding: 0 8px; }
+.lw-item-information { padding: 0 8px; }
+/* short, as they are: no box of another color that ends before the page */
+[role="tabpanel"] .lw-workbench:has(.lw-information) { background: transparent; }

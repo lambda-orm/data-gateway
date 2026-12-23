@@ -1,9 +1,13 @@
 import { changedByText, ChangedBy } from '../domain/changedBy'
-import React, { useCallback, useEffect, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AdminApiPort, SchemaIssue } from '../application/ports'
 import { adminMessagesOf, format } from '../domain/adminI18n'
 import { EditorMarker } from '../domain/workspace'
 import { useTabActions } from './TabActionsContext'
+import { informationMessagesOf } from '../domain/informationI18n'
+import { fromYaml } from '../domain/results'
+import { Icons } from './dialogs'
+import { Information, InformationTab, namesFact, namesIn } from './Information'
 import { CodeEditor } from './CodeEditor'
 import { schemaCompletions } from '../domain/schemaCompletion'
 
@@ -55,6 +59,7 @@ export const SchemaEditor: React.FC<SchemaEditorProps> = ({ admin, schema, writa
 	const [theirs, setTheirs] = useState<{ text: string, version: string, why: 'conflict' | 'changed', by?: ChangedBy }>()
 	// read first; Edit (with config.write) to change it, then Save or Cancel
 	const [editing, setEditing] = useState(false)
+	const [tab, setTab] = useState<'information' | 'config'>('information')
 	const dirty = base !== undefined && draft !== base.text
 	const state = useRef({ base, draft })
 	state.current = { base, draft }
@@ -137,6 +142,10 @@ export const SchemaEditor: React.FC<SchemaEditorProps> = ({ admin, schema, writa
 		setTheirs(undefined)
 	}
 
+	// what it is, first; its YAML is edited in Config
+	const startEditing = () => { setTab('config'); setEditing(true) }
+	const t = informationMessagesOf(locale)
+	const content = useMemo(() => { try { return fromYaml(draft) as any } catch { return undefined } }, [draft])
 	const title = project !== undefined ? format(m.projectFile, { name: project }) : m.schemaFile
 	const errors = issues.filter(i => i.severity === 'error').length
 	const warnings = issues.length - errors
@@ -149,7 +158,7 @@ export const SchemaEditor: React.FC<SchemaEditorProps> = ({ admin, schema, writa
 
 	const cancel = () => { setDraft(base?.text ?? ''); setEditing(false); setTheirs(undefined); setError(undefined) }
 	const barred = useTabActions({
-		...(writable && !editing ? { edit: { run: () => setEditing(true), disabled: base === undefined } } : {}),
+		...(writable && !editing ? { edit: { run: startEditing, disabled: base === undefined } } : {}),
 		...(writable && editing ? { save: { run: () => { save() }, disabled: !dirty || saving }, cancel: { run: cancel, disabled: saving } } : {}),
 		...(dirty ? { pending: () => save() } : {})
 	})
@@ -164,7 +173,7 @@ export const SchemaEditor: React.FC<SchemaEditorProps> = ({ admin, schema, writa
 				{dirty && <span className="lw-type">• {m.unsaved}</span>}
 				<span className="lw-spacer" />
 				{!writable && <span className="lw-type">{m.readOnlySchema}</span>}
-				{!barred && writable && !editing && <button type="button" className="lw-primary" onClick={() => setEditing(true)} disabled={base === undefined}>{m.edit}</button>}
+				{!barred && writable && !editing && <button type="button" className="lw-primary" onClick={startEditing} disabled={base === undefined}>{m.edit}</button>}
 				{!barred && writable && editing && (
 					<>
 						<button type="button" onClick={cancel} disabled={saving}>{m.cancel}</button>
@@ -194,7 +203,20 @@ export const SchemaEditor: React.FC<SchemaEditorProps> = ({ admin, schema, writa
 					</div>
 				</div>
 			)}
-			{base !== undefined && !theirs && (
+			<div className="lw-toolbar" role="tablist" aria-label={`${title} — ${schema || '/'}`}>
+				<InformationTab selected={tab === 'information'} onSelect={() => setTab('information')} locale={locale} />
+				<button type="button" role="tab" aria-selected={tab === 'config'} className={tab === 'config' ? 'lw-active' : ''} onClick={() => setTab('config')}><Icons.config size={14} />{m.viewConfig}</button>
+			</div>
+			{tab === 'information' && base !== undefined && (
+				<Information name={String(content?.name ?? project ?? (schema || '/'))} description={content?.description} locale={locale} facts={project !== undefined
+					? [[t.kind, t.project], [t.schema, `/${schema}`], [t.elements, namesFact(namesIn(content?.content)) ?? 0]]
+					: [
+						[t.version, content?.version], [t.file, 'lambdaORM.yaml'], [t.entities, namesIn(content?.domain?.entities).length], [t.enums, namesIn(content?.domain?.enums).length],
+						['mappings', namesFact(namesIn(content?.infrastructure?.mappings))], ['sources', namesFact(namesIn(content?.infrastructure?.sources))], ['stages', namesFact(namesIn(content?.infrastructure?.stages))],
+						['views', namesFact(namesIn(content?.infrastructure?.views))], [t.projects, namesFact(namesIn(content?.application?.projects))]
+						]} />
+			)}
+			{tab === 'config' && base !== undefined && !theirs && (
 				<CodeEditor searchable key={editing ? 'editing' : 'reading'} value={draft} onChange={setDraft} language="yaml" locale={locale} readOnly={!writable || !editing} markers={markersOf(issues)} height="fill" theme={theme} ariaLabel={title} completion={project !== undefined ? undefined : schemaCompletions} />
 			)}
 			{!error && issues.length > 0 && (
