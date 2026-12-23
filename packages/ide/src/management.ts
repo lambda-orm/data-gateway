@@ -347,3 +347,16 @@ export const testConnection = async (url: string, credential: Credential): Promi
 	await fetch(`${base}/sessions/current`, { method: 'DELETE', headers: { [SESSION_HEADER]: session.token } }).catch(() => undefined)
 	return { name: session.credential, permissions: session.permissions ?? [] }
 }
+
+/**
+ * The pages of the administration this gateway doesn't have: their route answers 501. What can't be known (an error,
+ * another answer) is taken as there: the page says what happens.
+ */
+export const missingIn = async (client: ManagementClient, permissions: string[]): Promise<string[]> => {
+	const lacks = async (path: string) => (await client.fetch(`${client.base}${path}`).catch(() => undefined))?.status === 501
+	const [approvals, observability] = await Promise.all([
+		lacks('/admin/workspaces/~/approvals?status=pending'),
+		permissions.includes('observability') ? lacks('/admin/observability') : false
+	])
+	return [...(approvals ? ['approvals'] : []), ...(observability ? ['observability'] : [])]
+}

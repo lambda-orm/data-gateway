@@ -7,6 +7,7 @@ import { getJson, SchemaState, usePrefs } from './shared'
 import { aiTextsOf, AiTexts } from './aiTexts'
 import { cspSafeValidator, endpointsOf, SwaggerTab, TransportInfo, useTransports } from './tools'
 import { viaProxy } from './proxy'
+import { readyAsyncApi } from './asyncapi'
 
 /**
  * The AI and Endpoints sections of the administration of a connection: the tools of its MCPs (that of the
@@ -709,37 +710,30 @@ export const EndpointsPage: React.FC<{ connection: AiConnection, onOpen: (kind: 
 	)
 }
 
-// AsyncAPI's own viewer (the standard of event-driven APIs, as OpenAPI is of REST): its standalone bundle for the browser
-// (it brings its React and parses the document there; the ESM build needs Node's fs), loaded only when it shows
-const loadAsyncApi = async (): Promise<{ render: (props: { schema: unknown, config?: unknown }, element: HTMLElement) => void }> => {
+// AsyncAPI's own viewer (the standard of event-driven APIs, as OpenAPI is of REST), loaded only when it shows; without its
+// parser, which the Content-Security-Policy stops: readyAsyncApi does what the viewer takes of it
+const AsyncApiViewer = React.lazy(async (): Promise<{ default: React.ComponentType<{ schema: unknown, config?: unknown }> }> => {
 	await import('@asyncapi/react-component/styles/default.min.css')
-	const module: any = await import('@asyncapi/react-component/browser/standalone')
-	return module.default ?? module
-}
+	return import('@asyncapi/react-component/lib/esm/without-parser')
+})
+const ASYNC_API_CONFIG = { show: { sidebar: true, errors: true } }
 
 /** The AsyncAPI document of a transport (its WebSocket), in AsyncAPI's viewer */
 const AsyncApiView: React.FC<{ url: string }> = ({ url }) => {
 	const a = useAi()
-	const host = React.useRef<HTMLDivElement>(null)
-	const [state, setState] = useState<'loading' | 'shown' | string>('loading')
+	const [document, setDocument] = useState<unknown>()
+	const [error, setError] = useState<string>()
 	useEffect(() => {
 		let alive = true
-		setState('loading')
-		Promise.all([getJson(url, ''), loadAsyncApi()]).then(([document, viewer]) => {
-			if (!alive || !host.current) return
-			host.current.innerHTML = ''
-			viewer.render({ schema: document, config: { show: { sidebar: true, errors: true } } }, host.current)
-			setState('shown')
-		}, e => { if (alive) setState(e?.message ?? String(e)) })
+		setDocument(undefined)
+		setError(undefined)
+		getJson(url, '').then(d => { if (alive) setDocument(readyAsyncApi(d)) }).catch(e => { if (alive) setError(e?.message ?? String(e)) })
 		return () => { alive = false }
 	}, [url])
-	return (
-		<>
-			{state === 'loading' && <p className="dg-muted">{a.loading}</p>}
-			{state !== 'loading' && state !== 'shown' && <div className="dg-error" role="alert">{state}</div>}
-			<div className="dg-asyncapi" ref={host} />
-		</>
-	)
+	const loading = <p className="dg-muted">{a.loading}</p>
+	if (error) return <div className="dg-error" role="alert">{error}</div>
+	if (!document) return loading
+	return <React.Suspense fallback={loading}><div className="dg-asyncapi"><AsyncApiViewer schema={document} config={ASYNC_API_CONFIG} /></div></React.Suspense>
 }
 
 /** The definition of an endpoint: OpenAPI (Swagger) for HTTP and its SSE, AsyncAPI for the WebSockets */

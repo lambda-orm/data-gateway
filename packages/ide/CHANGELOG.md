@@ -1,5 +1,13 @@
 # Changelog
 
+### 1.38.1 (2026-12-23)
+
+- **The definition of the WebSocket** (Endpoints) shows its AsyncAPI document again: its viewer compiled code, which the
+  security of the page stops.
+- **Observability and Writes that wait** are in the administration only when the gateway has them; before, they opened to
+  say "not implemented".
+- **AI › MCP and Endpoints** are in the ten languages of the IDE; they were only in English and Spanish.
+
 ### 1.38.0 (2026-12-23)
 
 - **The schemas have a tab of their own**, a click on Schemas in the tree: Information, the list of them with their
