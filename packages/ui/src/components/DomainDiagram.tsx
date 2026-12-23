@@ -12,9 +12,10 @@ import { Icons, MenuButton, Modal, useInside } from './dialogs'
 import { DiagramOutline } from './DiagramOutline'
 import { sourceOfDomain } from '../domain/inheritance'
 import { BarPlaceContext, InBar } from './BarPlace'
+import { useBarExports } from './Exports'
 import { EntitySearch } from './EntitySearch'
 import { namePattern } from '../domain/namePattern'
-import { pdfOfJpeg } from '../infrastructure/pdf'
+import { DIAGRAM_FILES, DiagramFile, saveDiagram } from '../infrastructure/diagramFile'
 import { diagramQuery } from '../domain/queryFormat'
 import { DiagramDetail } from '../domain/savedItems'
 import { typeKind } from '../domain/typeKind'
@@ -156,37 +157,6 @@ const SANS = 'system-ui, -apple-system, "Segoe UI", sans-serif'
 const MARGIN = 24
 /** The smallest zoom where the properties can be read */
 const READABLE = 0.75
-
-const download = (url: string, name: string) => {
-	const link = document.createElement('a')
-	link.href = url
-	link.download = name
-	document.body.appendChild(link)
-	link.click()
-	link.remove()
-}
-
-/** The drawing as a standalone SVG: the whole diagram at scale 1, with its background */
-const standaloneSvg = (svg: SVGSVGElement, laid: LayoutResult, background: string): { text: string, width: number, height: number } => {
-	const width = Math.ceil(laid.width + MARGIN * 2)
-	const height = Math.ceil(laid.height + MARGIN * 2)
-	const copy = svg.cloneNode(true) as SVGSVGElement
-	copy.setAttribute('xmlns', 'http://www.w3.org/2000/svg')
-	copy.setAttribute('width', String(width))
-	copy.setAttribute('height', String(height))
-	copy.setAttribute('viewBox', `0 0 ${width} ${height}`)
-	copy.removeAttribute('class')
-	copy.removeAttribute('style')
-	copy.querySelector('[data-view]')?.setAttribute('transform', `translate(${MARGIN},${MARGIN})`)
-	// the controls of the screen are not part of the drawing
-	copy.querySelectorAll('.lw-box-remove, .lw-line-handle').forEach(control => control.remove())
-	const rect = document.createElementNS('http://www.w3.org/2000/svg', 'rect')
-	rect.setAttribute('width', '100%')
-	rect.setAttribute('height', '100%')
-	rect.setAttribute('fill', background)
-	copy.insertBefore(rect, copy.firstChild)
-	return { text: new XMLSerializer().serializeToString(copy), width, height }
-}
 
 /** Where a cardinality goes: just off the end of the line, above it */
 const labelAt = (from: Point, toward: Point): Point => {
@@ -882,48 +852,11 @@ export const DomainDiagram: React.FC<DomainDiagramProps> = props => {
 	const arrangeAs = (how: Arrangement) => { setMoving(undefined); setMovingBends(undefined); arranged.current = true; if (how === arrange) setArrangeAgain(n => n + 1); else setArrange(how) }
 	useEffect(() => () => clearTimeout(clickTimer.current), [])
 
-	const exportAs = (kind: 'svg' | 'png' | 'pdf') => {
+	const exportAs = (kind: DiagramFile) => {
 		if (!svg.current || !laid) return
-		const { text, width, height: h } = standaloneSvg(svg.current, laid, colors.canvas)
-		const name = props.exportName ?? `${(schema || 'root').replace(/\//g, '-')}-model`
-		const url = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(text)}`
-		if (kind === 'svg') { download(url, `${name}.svg`); return }
-		const image = new Image()
-		image.onload = () => {
-			const scale = Math.min(2, 16000 / width, 16000 / h)
-			const canvas = document.createElement('canvas')
-			canvas.width = Math.round(width * scale)
-			canvas.height = Math.round(h * scale)
-			const context = canvas.getContext('2d')
-			if (!context) return
-			context.scale(scale, scale)
-			context.drawImage(image, 0, 0)
-			if (kind === 'pdf') {
-				// a page of the size of the diagram (1 px = 1 pt) with its image, on white (JPEG has no transparency)
-				const flat = document.createElement('canvas')
-				flat.width = canvas.width
-				flat.height = canvas.height
-				const paper = flat.getContext('2d')
-				if (!paper) return
-				paper.fillStyle = colors.canvas
-				paper.fillRect(0, 0, flat.width, flat.height)
-				paper.drawImage(canvas, 0, 0)
-				const jpeg = atob(flat.toDataURL('image/jpeg', 0.92).split(',')[1])
-				const bytes = Uint8Array.from(jpeg, c => c.charCodeAt(0))
-				const blobUrl = URL.createObjectURL(new Blob([pdfOfJpeg(bytes, flat.width, flat.height, width, h)], { type: 'application/pdf' }))
-				download(blobUrl, `${name}.pdf`)
-				setTimeout(() => URL.revokeObjectURL(blobUrl), 1000)
-				return
-			}
-			canvas.toBlob(blob => {
-				if (!blob) return
-				const blobUrl = URL.createObjectURL(blob)
-				download(blobUrl, `${name}.png`)
-				setTimeout(() => URL.revokeObjectURL(blobUrl), 1000)
-			}, 'image/png')
-		}
-		image.src = url
+		saveDiagram(svg.current, { x: 0, y: 0, width: laid.width, height: laid.height }, colors.canvas, props.exportName ?? `${(schema || 'root').replace(/\//g, '-')}-model`, kind)
 	}
+	const exported = useBarExports(DIAGRAM_FILES.map(kind => ({ of: 'diagram', label: kind.toUpperCase(), disabled: !laid, run: () => exportAs(kind) }))) && barred
 
 	const pointerDown = (e: React.PointerEvent) => {
 		// select by a rectangle: the select tool, or Shift with any (the middle button always moves the drawing)
@@ -1134,11 +1067,7 @@ export const DomainDiagram: React.FC<DomainDiagramProps> = props => {
 							props.onQueryText!(schema ?? '', diagramQuery(domain!, shownEntities.map(e => e.name), chosen.length === 1 ? chosen[0] : undefined))
 						}}><Icons.query size={18} /></button>
 				)}
-				<MenuButton label={m.exportAs} icon={<Icons.download size={18} />} disabled={!laid} tool items={[
-					{ label: 'PDF', onClick: () => exportAs('pdf') },
-					{ label: 'PNG', onClick: () => exportAs('png') },
-					{ label: 'SVG', onClick: () => exportAs('svg') }
-				]} />
+				{!exported && <MenuButton label={m.exportAs} icon={<Icons.download size={18} />} disabled={!laid} tool items={DIAGRAM_FILES.map(kind => ({ label: kind.toUpperCase(), onClick: () => exportAs(kind) }))} />}
 			</span>
 		</>
 	)

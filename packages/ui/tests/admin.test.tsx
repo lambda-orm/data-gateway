@@ -183,9 +183,14 @@ const show = (admin: FakeAdmin) => render(<Workspace api={new FakeApi()} admin={
 const tool = (name: string) => within(screen.getByRole('toolbar', { name: 'Actions of the tab' })).getByRole('button', { name }) as HTMLButtonElement
 const press = async (name: string) => { await waitFor(() => expect(tool(name).disabled).toBe(false)); fireEvent.click(tool(name)) }
 
-/** the + of the tabs: a query or a script, with its name */
+/** the + of the bar: everything that can be created */
+const addMenu = () => {
+	fireEvent.click(within(screen.getByRole('toolbar', { name: 'Actions of the tab' })).getByRole('button', { name: 'Add' }))
+	return screen.getByRole('menu', { name: 'Add' })
+}
+/** a query or a script of the workbench, with its name */
 const newTab = async (what: 'New query' | 'New script', name: string) => {
-	fireEvent.click(screen.getByRole('button', { name: 'new tab' }))
+	addMenu()
 	fireEvent.click(screen.getByRole('menuitem', { name: what }))
 	const dialog = await screen.findByRole('dialog', { name: `${what} · /northwind/v1` })
 	fireEvent.change(within(dialog).getByRole('textbox', { name: 'name' }), { target: { value: name } })
@@ -1548,6 +1553,145 @@ describe('what the schema is, and the tabs', () => {
 		fireEvent.contextMenu(openTabs()[0].parentElement!)
 		fireEvent.click(screen.getByRole('menuitem', { name: 'Close all' }))
 		expect(screen.queryAllByRole('tab')).toHaveLength(0)
+	})
+})
+
+describe('the + of the bar', () => {
+	const items = (menu: HTMLElement) => Object.fromEntries(within(menu).getAllByRole('group').map(g => [g.getAttribute('aria-label'), within(g).getAllByRole('menuitem').map(b => b.textContent?.trim())]))
+	const text = `application:
+  projects:
+    - name: Crm
+      file: ./projects/crm.yaml
+    - name: Sales
+      content: []
+infrastructure:
+  views:
+    - name: default
+    - name: crm
+`
+	const withProjects = () => {
+		const admin = new FakeAdmin()
+		admin.text = text
+		admin.projectTexts['projects/crm.yaml'] = { version: 'v1', text: 'content:\n  - name: customers\n    type: folder\n    content: []\n' }
+		return admin
+	}
+
+	test('everything that can be created, by where it goes; with the explorer hidden too', async () => {
+		show(new FakeAdmin())
+		await waitFor(() => expect(row('northwind/v1')).toBeTruthy())
+		fireEvent.click(screen.getByRole('button', { name: 'hide the explorer' }))
+		const menu = addMenu()
+		expect(items(menu)).toEqual({
+			application: ['project', 'folder', 'query', 'script', 'listener', 'task', 'expressionFunction', 'dialectFunction', 'transformationFunction'],
+			domain: ['entity', 'abstract', 'enum'],
+			infrastructure: ['view', 'role', 'mapping', 'source', 'stage'],
+			workbench: ['New folder', 'New query', 'New script', 'New diagram', 'New panel']
+		})
+		expect(menu.textContent).toContain('/northwind/v1')
+		fireEvent.click(within(menu).getByRole('menuitem', { name: 'entity' }))
+		expect(screen.queryByRole('menu')).toBeNull()
+		expect(openTabs().find(t => t.getAttribute('aria-selected') === 'true')?.textContent).toContain('New in Entities')
+	})
+
+	test('only what the credential may write', async () => {
+		show(new FakeAdmin({ ...ALL, applicationWrite: false, domainWrite: false, infrastructureWrite: false, schemaAdmin: false } as AdminCapabilities))
+		await waitFor(() => expect(row('northwind/v1')).toBeTruthy())
+		const menu = addMenu()
+		expect(Object.keys(items(menu))).toEqual(['workbench'])
+		expect(within(menu).queryByRole('menuitem', { name: 'New schema' })).toBeNull()
+	})
+
+	test('an element of a project asks which one, and its folder; a folder is created at once', async () => {
+		const admin = withProjects()
+		show(admin)
+		await waitFor(() => expect(row('northwind/v1')).toBeTruthy())
+		fireEvent.click(within(within(addMenu()).getByRole('group', { name: 'application' })).getByRole('menuitem', { name: 'folder' }))
+		const dialog = await screen.findByRole('dialog')
+		const project = () => within(dialog).getByRole('combobox', { name: 'project' }) as HTMLSelectElement
+		await waitFor(() => expect([...project().options].map(o => o.value)).toEqual(['Crm', 'Crm / customers', 'Sales']))
+		fireEvent.change(project(), { target: { value: 'Crm / customers' } })
+		fireEvent.change(within(dialog).getByRole('textbox', { name: 'Name' }), { target: { value: 'vip' } })
+		fireEvent.click(within(dialog).getByRole('button', { name: 'Create' }))
+		await waitFor(() => expect(admin.created).toEqual([{ schema: 'northwind/v1', project: 'Crm', folders: ['customers'], element: { name: 'vip', type: 'folder', content: [] } }]))
+		await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+		// a query: its form in a tab, created by its Save
+		fireEvent.click(within(within(addMenu()).getByRole('group', { name: 'application' })).getByRole('menuitem', { name: 'query' }))
+		const other = await screen.findByRole('dialog')
+		await waitFor(() => expect((within(other).getByRole('combobox', { name: 'project' }) as HTMLSelectElement).value).toBe('Crm'))
+		fireEvent.change(within(other).getByRole('textbox', { name: 'Name' }), { target: { value: 'top' } })
+		fireEvent.click(within(other).getByRole('button', { name: 'Create' }))
+		await waitFor(() => expect(openTabs().find(t => t.getAttribute('aria-selected') === 'true')?.textContent).toContain('Crm.top'))
+		expect(admin.created).toHaveLength(1)
+	})
+
+	test('without projects, an element can’t be created; a project can', async () => {
+		const admin = new FakeAdmin()
+		show(admin)
+		await waitFor(() => expect(row('northwind/v1')).toBeTruthy())
+		fireEvent.click(within(addMenu()).getByRole('menuitem', { name: 'task' }))
+		const dialog = await screen.findByRole('dialog')
+		await waitFor(() => expect(within(dialog).getByRole('combobox', { name: 'project' }).textContent).toBe('(empty)'))
+		fireEvent.change(within(dialog).getByRole('textbox', { name: 'Name' }), { target: { value: 'x' } })
+		expect((within(dialog).getByRole('button', { name: 'Create' }) as HTMLButtonElement).disabled).toBe(true)
+		fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+		fireEvent.click(within(addMenu()).getByRole('menuitem', { name: 'project' }))
+		const project = await screen.findByRole('dialog')
+		fireEvent.change(within(project).getByRole('textbox', { name: 'Name' }), { target: { value: 'Crm' } })
+		fireEvent.click(within(project).getByRole('button', { name: 'Create' }))
+		await waitFor(() => expect(admin.created).toEqual([{ schema: 'northwind/v1', name: 'Crm' }]))
+	})
+
+	test('export has all that what the tab shows can be saved as, on the right with the search', async () => {
+		const saved: { name: string, text: Promise<string> }[] = []
+		let blob: Blob | undefined
+		URL.createObjectURL = (b: any) => { blob = b; return 'blob:x' }
+		URL.revokeObjectURL = () => undefined
+		vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) { saved.push({ name: this.download, text: new Response(blob).text() }) })
+		try {
+			show(withProjects())
+			await waitFor(() => expect(row('northwind/v1')).toBeTruthy())
+			const bar = within(screen.getByRole('toolbar', { name: 'Actions of the tab' }))
+			const button = () => bar.getByRole('button', { name: 'export' }) as HTMLButtonElement
+			await newTab('New query', 'top sales')
+			// an empty query: nothing to save yet
+			const options = () => {
+				if (!screen.queryByRole('menu', { name: 'export' })) fireEvent.click(button())
+				return within(screen.getByRole('menu', { name: 'export' })).getAllByRole('menuitem') as HTMLButtonElement[]
+			}
+			await waitFor(() => expect(button().disabled).toBe(false))
+			expect(options().map(o => [o.textContent, o.disabled])).toEqual([['TXT', true]])
+			const panel = screen.getAllByRole('tabpanel').find(p => !p.hidden)!
+			fireEvent.change(within(panel).getByRole('textbox', { name: 'query' }), { target: { value: 'Products' } })
+			await waitFor(() => expect(options()[0].disabled).toBe(false))
+			fireEvent.click(options()[0])
+			expect(saved.map(s => s.name)).toEqual(['top-sales.txt'])
+			// a form without a name yet: another tab, its own
+			expect(screen.queryByRole('menu')).toBeNull()
+			fireEvent.click(within(addMenu()).getByRole('menuitem', { name: 'stage' }))
+			await waitFor(() => expect(options().map(o => o.textContent)).toEqual(['YAML']))
+			expect(screen.getByRole('group', { name: 'Definition' })).toBeTruthy()
+		} finally { vi.restoreAllMocks() }
+	})
+
+	test('what the application creates too is there, even without a connection', async () => {
+		const onClick = vi.fn()
+		render(<Workspace locale="en" history={false} connections={[]} newItems={[{ label: 'New connection', onClick }]} />)
+		const menu = addMenu()
+		expect(within(menu).getAllByRole('menuitem').map(b => b.textContent?.trim())).toEqual(['New connection'])
+		fireEvent.click(within(menu).getByRole('menuitem', { name: 'New connection' }))
+		expect(onClick).toHaveBeenCalledTimes(1)
+		expect(screen.queryByRole('menu')).toBeNull()
+	})
+
+	test('a role asks its view', async () => {
+		show(withProjects())
+		await waitFor(() => expect(row('northwind/v1')).toBeTruthy())
+		fireEvent.click(within(addMenu()).getByRole('menuitem', { name: 'role' }))
+		const dialog = await screen.findByRole('dialog')
+		await waitFor(() => expect((within(dialog).getByRole('combobox', { name: 'view' }) as HTMLSelectElement).value).toBe('default'))
+		fireEvent.change(within(dialog).getByRole('combobox', { name: 'view' }), { target: { value: 'crm' } })
+		fireEvent.click(within(dialog).getByRole('button', { name: 'Create' }))
+		await waitFor(() => expect(openTabs().find(t => t.getAttribute('aria-selected') === 'true')?.textContent).toContain('crm · Roles'))
 	})
 })
 

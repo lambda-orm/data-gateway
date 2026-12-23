@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
+import { useBarExports } from './Exports'
 import { CodeEditor } from './CodeEditor'
 import { format, Locale, messagesOf } from '../domain/i18n'
 import { formatValue } from '../domain/culture'
@@ -163,6 +164,14 @@ export const ResultViewer: React.FC<ResultViewerProps> = ({ result, maxRows = FI
 	const tooLarge = wholeTooLarge || json.length > maxTextBytes || yaml.length > maxTextBytes
 	// the size of the text that would be shown: of the whole result, or of the rows chosen
 	const textBytes = wholeTooLarge ? (result?.bytes ?? 0) : Math.max(json.length, yaml.length)
+	const exportAll = (format: Format) => {
+		const value = result?.value
+		if (format === 'json') download(toJson(value), `${fileName}.json`, 'application/json')
+		else if (format === 'yaml') download(toYaml(value), `${fileName}.yaml`, 'application/yaml')
+		else download(toTsv(value), `${fileName}.txt`, 'text/tab-separated-values')
+	}
+	const formats: { format: Format, label: string }[] = [{ format: 'json', label: 'JSON' }, { format: 'yaml', label: 'YAML' }, { format: 'tsv', label: m.tsv }]
+	const barred = useBarExports(result?.ok && !result.saved ? formats.map(f => ({ of: 'result', label: f.label, run: () => exportAll(f.format) })) : [])
 	if (!result) return <div className="lw-result lw-empty">{m.runToSee}</div>
 	const meta = (
 		<div className="lw-meta" role="status">
@@ -227,12 +236,6 @@ export const ResultViewer: React.FC<ResultViewerProps> = ({ result, maxRows = FI
 	const value = result.value
 	const { shown, cut, total } = first
 	const count = (n: number) => { try { return new Intl.NumberFormat(culture ?? locale ?? 'en').format(n) } catch { return String(n) } }
-	const exportAll = (format: Format) => {
-		if (format === 'json') download(toJson(value), `${fileName}.json`, 'application/json')
-		else if (format === 'yaml') download(toYaml(value), `${fileName}.yaml`, 'application/yaml')
-		else download(toTsv(value), `${fileName}.txt`, 'text/tab-separated-values')
-	}
-	const formats: { format: Format, label: string }[] = [{ format: 'json', label: 'JSON' }, { format: 'yaml', label: 'YAML' }, { format: 'tsv', label: m.tsv }]
 	return (
 		<div className="lw-result">
 			{meta}
@@ -256,7 +259,7 @@ export const ResultViewer: React.FC<ResultViewerProps> = ({ result, maxRows = FI
 					onClick={() => navigator.clipboard?.writeText(view === 'yaml' ? toYaml(value) : view === 'table' ? toTsv(value) : toJson(value)).then(() => setCopied(true), () => undefined)}>
 					{copied ? <CheckIcon /> : <CopyIcon />}
 				</button>
-				<ExportMenu label={m.export} formats={formats} onChoose={exportAll} />
+				{!barred && <ExportMenu label={m.export} formats={formats} onChoose={exportAll} />}
 			</div>
 			{result.stopped === 'stopped' && <div className="lw-notice">{format(m.stoppedAt, { n: result.rows ?? 0 })}</div>}
 			{result.stopped === 'cut' && <div className="lw-notice">{format(m.cutAt, { n: result.rows ?? 0 })}</div>}

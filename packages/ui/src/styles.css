@@ -80,7 +80,10 @@
    goes to a second line, by groups */
 .lw-general-bar { flex-wrap: wrap; }
 .lw-general-bar .lw-workbench { padding: 0; margin: 0; background: none; min-height: 0; border: 0; }
-.lw-bar-search { position: relative; display: inline-flex; align-items: center; flex: 0 1 240px; min-width: 160px; height: 30px; padding-right: 10px; margin-right: 2px; border-right: 1px solid var(--lw-border); }
+.lw-bar-search { position: relative; display: inline-flex; align-items: center; flex: 0 1 240px; min-width: 160px; height: 30px; }
+/* the search and the export: on the right, in the second line too */
+.lw-bar-end { margin-left: auto; display: inline-flex; align-items: center; justify-content: flex-end; gap: 6px; flex: 0 1 280px; min-width: 200px; }
+.lw-general-bar .lw-export-menu { left: auto; right: 0; min-width: 160px; max-height: calc(100vh - 80px); overflow: auto; }
 .lw-bar-search > svg { position: absolute; left: 8px; color: var(--lw-muted); pointer-events: none; z-index: 1; }
 .lw-general-bar .lw-bar-search-of { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: row; align-items: center; gap: 4px; }
 .lw-general-bar .lw-bar-search-of:empty { display: none; }
@@ -222,6 +225,17 @@ button.lw-badge-link:hover { color: var(--lw-fg); border-color: var(--lw-accent)
 .lw-form-actions { display: flex; justify-content: flex-end; gap: var(--lw-space-2); margin-top: var(--lw-space-3); }
 .lw-form-actions.lw-column { flex-direction: column; align-items: stretch; }
 .lw-workbench button.lw-danger { background: var(--lw-error); border-color: var(--lw-error); color: #fff; }
+/* the + of the bar: a column for each place, as many as fit in a line */
+.lw-general-bar .lw-create-menu { left: 0; right: auto; width: max-content; max-width: calc(100vw - 48px); max-height: calc(100vh - 80px); overflow: auto; }
+.lw-create-head:last-child { border-bottom: 0; padding-bottom: 2px; }
+.lw-create-head { display: flex; align-items: center; gap: 6px; padding: 2px 4px 6px; border-bottom: 1px solid var(--lw-border); }
+.lw-create-schema { display: inline-flex; align-items: center; gap: 6px; color: var(--lw-muted); }
+.lw-create-groups { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 4px 12px; padding-top: 6px; }
+.lw-create-group { display: flex; flex-direction: column; min-width: 150px; }
+.lw-create-group > strong { padding: 2px 8px 4px; color: var(--lw-muted); font-size: 12px; }
+.lw-general-bar .lw-create-menu button, .lw-general-bar .lw-export-menu button { display: flex; align-items: center; gap: 6px; font: inherit; color: inherit; border: 0 !important; background: transparent; text-align: left; border-radius: 4px; padding: 5px 8px; white-space: nowrap; cursor: pointer; }
+.lw-general-bar .lw-export-menu button:disabled { opacity: .5; cursor: not-allowed; }
+.lw-general-bar .lw-create-menu button:hover, .lw-general-bar .lw-create-menu button:focus-visible, .lw-general-bar .lw-export-menu button:not(:disabled):hover, .lw-general-bar .lw-export-menu button:focus-visible { background: var(--lw-hover); }
 .lw-tree-actions .lw-menu { position: relative; display: inline-flex; }
 .lw-tree-actions .lw-menu-list { min-width: 170px; }
 .lw-tree-actions .lw-menu-list button { display: flex; align-items: center; gap: 6px; }
@@ -287,7 +301,6 @@ button.lw-badge-link:hover { color: var(--lw-fg); border-color: var(--lw-accent)
 .lw-tool svg, .lw-icon-button svg { flex-shrink: 0; }
 .lw-tab-menu { position: absolute; z-index: 20; display: flex; flex-direction: column; min-width: 180px; background: var(--lw-bg); border: 1px solid var(--lw-border); border-radius: var(--lw-radius); box-shadow: var(--lw-shadow-pop); padding: var(--lw-space-1); }
 .lw-tab-menu button { text-align: left; font: inherit; color: inherit; background: none; border: 0; border-radius: var(--lw-radius-sm); padding: 6px 10px; cursor: pointer; }
-.lw-tab-menu button svg { vertical-align: -2px; margin-right: 4px; }
 .lw-tab-menu button:hover, .lw-tab-menu button:focus-visible { background: var(--lw-hover); }
 .lw-command-group { display: inline-flex; gap: 6px; align-items: center; flex-wrap: wrap; }
 .lw-preview, .lw-job { border: 1px solid var(--lw-border); border-radius: 6px; padding: 8px; display: flex; flex-direction: column; gap: 6px; }

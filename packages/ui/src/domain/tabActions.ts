@@ -14,12 +14,24 @@ export const TEXT_ACTIONS = ['copy', 'format', 'wizard'] as const
 
 export type TabActionName = typeof FIXED_ACTIONS[number] | typeof TEXT_ACTIONS[number]
 
+/** Something that what a tab shows can be exported as: a file of its definition, its text, its diagram, its result… */
+export interface TabExport {
+	of: 'definition' | 'text' | 'diagram' | 'result' | 'plan' | 'rows'
+	/** its format: YAML, PNG, CSV… */
+	label: string
+	disabled?: boolean
+	/** name: the one of the tab, for a file without one of its own */
+	run: (name?: string) => void
+}
+
 /** What can be done with a tab now: the bar over the tabs shows it, for the active one */
 export interface TabActions extends Partial<Record<TabActionName, TabAction>> {
 	/** there are changes not saved: saves them all (Save All); false when they couldn't be, and the view says why */
 	pending?: () => Promise<boolean>
+	exports?: TabExport[]
 }
 
 /** What the bar shows of the actions: it is drawn again only when this changes (run is always the last one given) */
 export const shapeOfActions = (actions: TabActions | undefined): string =>
-	[...FIXED_ACTIONS, ...TEXT_ACTIONS].map(name => { const a = actions?.[name]; return a ? `${name}:${a.disabled ? 0 : 1}:${a.label ?? ''}` : '' }).join('|') + (actions?.pending ? '|pending' : '')
+	[...FIXED_ACTIONS, ...TEXT_ACTIONS].map(name => { const a = actions?.[name]; return a ? `${name}:${a.disabled ? 0 : 1}:${a.label ?? ''}` : '' }).join('|') + (actions?.pending ? '|pending' : '') +
+	(actions?.exports ?? []).map(e => `|${e.of}:${e.label}:${e.disabled ? 0 : 1}`).join('')

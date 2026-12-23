@@ -5,6 +5,7 @@ import { cellOf, deleteRow, insertRow, isPoint, mapUrlOf, pageQuery, pointOf, te
 import { columnsOf, toCsv, toXlsx } from '../domain/exporters'
 import { explorerMessagesOf, format } from '../domain/explorerI18n'
 import { Modal } from './dialogs'
+import { useBarExports } from './Exports'
 
 export interface DataTableProps {
 	api: QueryApiPort
@@ -228,6 +229,11 @@ export const DataTable: React.FC<DataTableProps> = ({ api, schema, entity, canWr
 		}
 	}
 
+	const KINDS = ['csv', 'json', 'xlsx'] as const
+	const barred = useBarExports([false, true].flatMap(all => KINDS.map(kind => ({
+		of: 'rows' as const, label: `${kind.toUpperCase()} · ${all ? m.exportAll : m.exportPage}`, disabled: !rows || !!exporting, run: () => { exportAs(kind, all) }
+	}))))
+
 	const header = (column: string) => {
 		const on = sort?.field === column
 		return (
@@ -250,7 +256,7 @@ export const DataTable: React.FC<DataTableProps> = ({ api, schema, entity, canWr
 				<button onClick={() => { setPage(1); setApplied(filter) }}>{m.applyFilter}</button>
 				{writable && <button className="lw-primary" onClick={() => setAdding({})}>+ {m.addRow}</button>}
 				<span className="lw-spacer" />
-				{(['csv', 'json', 'xlsx'] as const).map(kind => (
+				{!barred && KINDS.map(kind => (
 					<span key={kind}>
 						<button title={m.exportPage} aria-label={`${m.exportPage} ${kind}`} onClick={() => exportAs(kind, false)}>{kind.toUpperCase()}</button>
 						<button title={m.exportAll} aria-label={`${m.exportAll} ${kind}`} onClick={() => exportAs(kind, true)} disabled={!!exporting}>{kind.toUpperCase()} ∀</button>

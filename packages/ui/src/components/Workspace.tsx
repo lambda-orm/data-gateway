@@ -11,14 +11,16 @@ import { Locale, messagesOf } from '../domain/i18n'
 import { toYaml } from '../domain/results'
 import { DiagramDetail, SavedDiagram, SavedItem, SavedQuery, SavedQueryContent, folderPaths, toExport } from '../domain/savedItems'
 import { FieldOrder, HiddenFields, hiddenFieldsIn } from '../domain/diagramFields'
+import { CreateDialog, CreateMenu, Creating } from './CreateMenu'
 import { ALL_OPERATIONS } from '../domain/operations'
 import { formatQuery } from '../domain/queryFormat'
-import { FIXED_ACTIONS, shapeOfActions, TabActions, TEXT_ACTIONS } from '../domain/tabActions'
+import { FIXED_ACTIONS, shapeOfActions, TabActions, TabExport, TEXT_ACTIONS } from '../domain/tabActions'
 import { HeadersProvider, RestQueryApi } from '../infrastructure/restQueryApi'
 import { IndexedDbWorkspaceStore } from '../infrastructure/workspaceStores'
 import { CodeEditor, EditorHistory } from './CodeEditor'
 import { ActionBar } from './ActionBar'
 import { BarPlaceContext, HIDDEN_PLACE } from './BarPlace'
+import { ExportButton } from './Exports'
 import { GiveTabActions, TabActionsContext } from './TabActionsContext'
 import { ConfirmDialog, DiagramDialog, Icons, ItemDialog, NewSchemaDialog, RemoveSchemaDialog } from './dialogs'
 import { DomainDiagram } from './DomainDiagram'
@@ -84,6 +86,8 @@ export interface WorkspaceProps extends Omit<QueryWorkbenchProps, 'initial' | 'o
 	/** The root of the connections in the explorer (an IDE): its title and its buttons (add one) */
 	/** the root of the connections in the explorer: its title, what goes before it (the menu of the app) and its actions */
 	connectionsHeading?: { title: string, lead?: React.ReactNode, actions?: React.ReactNode }
+	/** what the application can create too, in the + of the bar (an IDE: a new connection) */
+	newItems?: { label: string, icon?: React.ReactNode, onClick: () => void }[]
 }
 
 /** A data-gateway the workspace is connected to: its workspaces stay in it (the IDE only connects) */
@@ -557,7 +561,7 @@ const ConnectionSection: React.FC<{
 /** The key of what a connection unfolded, kept with the others in the session (one connection: as it is) */
 const SEP = '␟'
 
-export const Workspace: React.FC<WorkspaceProps> = ({ store, workspaceKey, maxTabs = 20, refreshMs = 5000, admin, session, pages, openPage, connections: given, connectionsHeading, ...workbench }) => {
+export const Workspace: React.FC<WorkspaceProps> = ({ store, workspaceKey, maxTabs = 20, refreshMs = 5000, admin, session, pages, openPage, connections: given, connectionsHeading, newItems, ...workbench }) => {
 	const theme = workbench.theme ?? 'light'
 	const m = messagesOf(workbench.locale)
 	const x = explorerMessagesOf(workbench.locale)
@@ -953,6 +957,13 @@ export const Workspace: React.FC<WorkspaceProps> = ({ store, workspaceKey, maxTa
 		return give
 	}
 	const givenBy = (id: number): TabActions => Object.assign({}, ...viewActions.current.get(id)?.values() ?? [])
+	/** what the views of a tab can be exported as, each once; as it is when it is asked */
+	const exportsOf = (tab: Tab): TabExport[] => {
+		const now = () => [...viewActions.current.get(tab.id)?.values() ?? []].flatMap(given => given.exports ?? [])
+		const title = (savedOf(tab)?.name ?? tab.title).trim().replace(/[^\p{L}\p{N}._-]+/gu, '-').replace(/^-+|-+$/g, '')
+		return now().filter((e, i, all) => all.findIndex(o => o.of === e.of && o.label === e.label) === i)
+			.map(e => ({ ...e, run: () => now().find(o => o.of === e.of && o.label === e.label)?.run(title || undefined) }))
+	}
 	/** what they say, each one done as it is when it is asked (what was typed since the bar was drawn too) */
 	const viewActionsOf = (id: number): TabActions => {
 		const given = givenBy(id)
@@ -1182,24 +1193,16 @@ export const Workspace: React.FC<WorkspaceProps> = ({ store, workspaceKey, maxTa
 	}
 	const texts = { ...x, entities: x.entities }
 	const nameOf = (conn: string) => connections.find(c => c.id === conn)?.name ?? conn
-	// the + of the tabs: a query or a script, in the schema of the active tab (or the first one ready)
-	const [newMenu, setNewMenu] = useState<{ x: number, y: number }>()
-	useEffect(() => {
-		if (!newMenu) return
-		const hide = () => setNewMenu(undefined)
-		const key = (e: KeyboardEvent) => { if (e.key === 'Escape') hide() }
-		window.addEventListener('click', hide)
-		window.addEventListener('keydown', key)
-		return () => { window.removeEventListener('click', hide); window.removeEventListener('keydown', key) }
-	}, [newMenu])
-	const newOf = (mode: 'query' | 'script') => {
-		setNewMenu(undefined)
-		const conn = activeTab && activeTab.kind !== 'page' ? connOf(activeTab) : first
-		const ready = rt(conn)?.schemas ?? []
-		const schema = ready.find(s => activeTab?.kind !== 'page' && s.path === activeTab?.schema)?.path ?? ready[0]?.path
-		if (schema !== undefined) setCreatingQuery({ conn, schema, mode })
-	}
-	const canNew = (rt(activeTab && activeTab.kind !== 'page' ? connOf(activeTab) : first)?.schemas.length ?? 0) > 0
+	// the + of the bar: what it creates goes in the schema of the active tab (or the first one ready)
+	const [creating, setCreating] = useState<{ conn: string, schema: string, what: Creating }>()
+	const [creatingFolder, setCreatingFolder] = useState<{ conn: string, schema: string }>()
+	const createConn = activeTab && activeTab.kind !== 'page' ? connOf(activeTab) : first
+	const createRt = rt(createConn)
+	const createSchema = createRt?.listed.find(s => activeTab?.kind !== 'page' && s.path === activeTab?.schema)?.path ?? createRt?.schemas[0]?.path ?? createRt?.listed[0]?.path
+	const createIn = (run: (conn: string, schema: string) => void) => () => { if (createSchema !== undefined) run(createConn, createSchema) }
+	const creatingOnRt = creating ? rt(creating.conn) : undefined
+	const creatingFolderRt = creatingFolder ? rt(creatingFolder.conn) : undefined
+	const activeFocus = activeTab?.focus as { section?: string, name?: string, view?: string } | undefined
 	const creatingQueryRt = creatingQuery ? rt(creatingQuery.conn) : undefined
 	const savingRt = saving ? rt(connOf(saving.tab)) : undefined
 	const creatingRt = creatingDiagram ? rt(creatingDiagram.conn) : undefined
@@ -1208,50 +1211,47 @@ export const Workspace: React.FC<WorkspaceProps> = ({ store, workspaceKey, maxTa
 
 	return (
 		<div className={`lw-space lw-${theme}`}>
-			{!collapsed && (
-				<>
-					<div className="lw-space-side" style={{ width }} ref={side}>
-						{connectionsHeading && (
-							<div className="lw-connections-root">
-								{connectionsHeading.lead}
-								{connectionsHeading.lead
-									? (
-										<>
-											{/* by the menu of the app: their title and count, nothing to fold */}
-											<span className="lw-spacer" />
-											<strong className="lw-connections-title">{connectionsHeading.title}</strong>
-											<span className="lw-type">{connections.length}</span>
-										</>
-										)
-									: (
-										<>
-											<button type="button" className="lw-icon-button" aria-expanded={!rootFolded} aria-label={`${rootFolded ? x.showExplorer : x.hideExplorer} ${connectionsHeading.title}`} onClick={() => setRootFolded(!rootFolded)}>
-												<span className={`lw-chevron ${rootFolded ? '' : 'lw-open'}`} aria-hidden="true"><Icons.chevron /></span>
-											</button>
-											<Icons.connections />
-											<strong className="lw-connections-title">{connectionsHeading.title}</strong>
-											<span className="lw-type">{connections.length}</span>
-											<span className="lw-spacer" />
-										</>
-										)}
-								<span className="lw-connection-actions"><button type="button" className="lw-icon-button" aria-label={format(x.refreshOf, { name: connectionsHeading.title })} title={format(x.refreshOf, { name: connectionsHeading.title })} onClick={() => { for (const r of Object.values(runtimes)) r.refresh() }}><Icons.refresh /></button>{connectionsHeading.actions}</span>
-							</div>
-						)}
-						{/* the sections stay mounted while folded: what each connection knows (its schemas) is kept */}
-						<div className={connectionsHeading ? 'lw-connections-list' : undefined} hidden={!!connectionsHeading && !connectionsHeading.lead && rootFolded}>
-							{connections.map(spec => (
-								<ConnectionSection key={spec.id} spec={spec} heading={heading} refreshMs={refreshMs} theme={theme} locale={workbench.locale} scripts={scripts}
-									activeId={activeTab && connOf(activeTab) === spec.id ? activeTab.savedId : undefined}
-									expanded={restoredExpanded?.[spec.id]} onExpandedChange={keys => { expandedNow.current = { ...expandedNow.current, [spec.id]: keys }; setExpandedTick(n => n + 1) }}
-									open={openers} onRuntime={onRuntime} onNotice={setNotice} />
-							))}
-						</div>
+			{/* hidden, it stays mounted: the connections (their schemas, what may be done) are of the tabs too */}
+			<div className="lw-space-side" style={{ width, ...(collapsed ? { display: 'none' } : {}) }} ref={side}>
+				{connectionsHeading && (
+					<div className="lw-connections-root">
+						{connectionsHeading.lead}
+						{connectionsHeading.lead
+							? (
+								<>
+									{/* by the menu of the app: their title and count, nothing to fold */}
+									<span className="lw-spacer" />
+									<strong className="lw-connections-title">{connectionsHeading.title}</strong>
+									<span className="lw-type">{connections.length}</span>
+								</>
+								)
+							: (
+								<>
+									<button type="button" className="lw-icon-button" aria-expanded={!rootFolded} aria-label={`${rootFolded ? x.showExplorer : x.hideExplorer} ${connectionsHeading.title}`} onClick={() => setRootFolded(!rootFolded)}>
+										<span className={`lw-chevron ${rootFolded ? '' : 'lw-open'}`} aria-hidden="true"><Icons.chevron /></span>
+									</button>
+									<Icons.connections />
+									<strong className="lw-connections-title">{connectionsHeading.title}</strong>
+									<span className="lw-type">{connections.length}</span>
+									<span className="lw-spacer" />
+								</>
+								)}
+						<span className="lw-connection-actions"><button type="button" className="lw-icon-button" aria-label={format(x.refreshOf, { name: connectionsHeading.title })} title={format(x.refreshOf, { name: connectionsHeading.title })} onClick={() => { for (const r of Object.values(runtimes)) r.refresh() }}><Icons.refresh /></button>{connectionsHeading.actions}</span>
 					</div>
-					<div className="lw-space-resizer" role="separator" aria-orientation="vertical" aria-label={x.resizeExplorer} title={x.resizeExplorer}
-						tabIndex={0} aria-valuenow={width} aria-valuemin={MIN_WIDTH} aria-valuemax={MAX_WIDTH}
-						onPointerDown={startResize} onDoubleClick={fitWidth} onKeyDown={resizeKeys} />
-				</>
-			)}
+				)}
+				{/* the sections stay mounted while folded: what each connection knows (its schemas) is kept */}
+				<div className={connectionsHeading ? 'lw-connections-list' : undefined} hidden={!!connectionsHeading && !connectionsHeading.lead && rootFolded}>
+					{connections.map(spec => (
+						<ConnectionSection key={spec.id} spec={spec} heading={heading} refreshMs={refreshMs} theme={theme} locale={workbench.locale} scripts={scripts}
+							activeId={activeTab && connOf(activeTab) === spec.id ? activeTab.savedId : undefined}
+							expanded={restoredExpanded?.[spec.id]} onExpandedChange={keys => { expandedNow.current = { ...expandedNow.current, [spec.id]: keys }; setExpandedTick(n => n + 1) }}
+							open={openers} onRuntime={onRuntime} onNotice={setNotice} />
+					))}
+				</div>
+			</div>
+			<div className="lw-space-resizer" style={collapsed ? { display: 'none' } : undefined} role="separator" aria-orientation="vertical" aria-label={x.resizeExplorer} title={x.resizeExplorer}
+				tabIndex={0} aria-valuenow={width} aria-valuemin={MIN_WIDTH} aria-valuemax={MAX_WIDTH}
+				onPointerDown={startResize} onDoubleClick={fitWidth} onKeyDown={resizeKeys} />
 			<div className="lw-space-main">
 				<div className={`lw-tabs lw-${theme}`}>
 					{/* what is done with the active tab, whatever it shows */}
@@ -1260,18 +1260,32 @@ export const Workspace: React.FC<WorkspaceProps> = ({ store, workspaceKey, maxTa
 						<span className="lw-save lw-save-tools">
 							<button type="button" className="lw-tool" aria-label={collapsed ? x.showExplorer : x.hideExplorer} title={collapsed ? x.showExplorer : x.hideExplorer}
 								aria-pressed={!collapsed} onClick={() => setCollapsed(!collapsed)}><Icons.panel size={18} /></button>
-							<button type="button" className="lw-tool" aria-label="new tab" title={scripts ? `${x.newQuery} / ${x.newScript}` : x.newQuery} disabled={!canNew} aria-haspopup="menu" aria-expanded={!!newMenu}
-								onClick={e => { e.stopPropagation(); const at = e.currentTarget.getBoundingClientRect(); setTabMenu(undefined); setNewMenu(newMenu ? undefined : { x: at.left, y: at.bottom + 4 }) }}><Icons.plus size={18} /></button>
+							<CreateMenu hostItems={newItems} schema={createSchema} can={createRt?.can} api={createRt?.adminApi} locale={workbench.locale}
+								onCreating={what => createIn((conn, schema) => setCreating({ conn, schema, what }))()}
+								onElement={focus => createIn((conn, schema) => openElement(conn, schema, focus))()}
+								onSource={createIn((conn, schema) => {
+									const { can, adminApi } = createRt ?? {}
+									// step by step when the gateway reads the database and its file can be written, as in the tree
+									if (adminApi?.wizardStructure && can?.configWrite && can.infrastructureWrite) openSourceWizard(conn, schema)
+									else openElement(conn, schema, { section: 'sources' })
+								})}
+								onNewSchema={() => setNewSchema(createConn)}
+								onFolder={createIn((conn, schema) => setCreatingFolder({ conn, schema }))}
+								onQuery={createIn(openers.newQuery)} onScript={scripts ? createIn(openers.newScript) : undefined}
+								onDiagram={createIn(openers.newDiagram)} onPanel={createIn(openers.newPanel)} />
 						</span>
-						<ActionBar fixed actions={activeTab ? actionsOf(activeTab) : {}} saveAll={{ count: unsaved.length, busy: savingAll, run: saveAll }} locale={workbench.locale}>
-							{/* one search box: of what the tab shows (its text, its rows, its diagram), which puts its own here */}
+						<ActionBar fixed actions={activeTab ? actionsOf(activeTab) : {}} saveAll={{ count: unsaved.length, busy: savingAll, run: saveAll }} locale={workbench.locale} />
+						<span className={`lw-bar-tools lw-workbench lw-${theme}`} ref={setBarTools} />
+						{/* on the right, always in the same place: the search of what the tab shows (its text, its rows, its diagram),
+						which puts its own box here, and what it can be exported as */}
+						<span className="lw-bar-end">
 							<span className="lw-bar-search">
 								<Icons.search size={16} />
 								<span className={`lw-bar-search-of lw-workbench lw-${theme}`} ref={setBarSearch} />
 								<input type="search" className="lw-bar-search-none" disabled aria-label={x.searchNone} placeholder={x.searchNone} />
 							</span>
-						</ActionBar>
-						<span className={`lw-bar-tools lw-workbench lw-${theme}`} ref={setBarTools} />
+							<ExportButton items={activeTab ? exportsOf(activeTab) : []} locale={workbench.locale} />
+						</span>
 					</div>
 					<div className="lw-tabbar" role="tablist" aria-label="tabs">
 						{tabs.map(tab => {
@@ -1290,12 +1304,6 @@ export const Workspace: React.FC<WorkspaceProps> = ({ store, workspaceKey, maxTa
 							)
 						})}
 					</div>
-					{newMenu && (
-						<div className="lw-tab-menu" role="menu" style={{ position: 'fixed', left: newMenu.x, top: newMenu.y }} onClick={e => e.stopPropagation()}>
-							<button role="menuitem" onClick={() => newOf('query')}><Icons.queryPlus /> {x.newQuery}</button>
-							{scripts && <button role="menuitem" onClick={() => newOf('script')}><Icons.terminal /> {x.newScript}</button>}
-						</div>
-					)}
 					{tabMenu && (
 						<div className="lw-tab-menu" role="menu" style={{ position: 'fixed', left: tabMenu.x, top: tabMenu.y }} onClick={e => e.stopPropagation()}>
 							{tabMenu.id !== undefined && tabs.some(t => t.id === tabMenu.id) && (
@@ -1511,6 +1519,19 @@ export const Workspace: React.FC<WorkspaceProps> = ({ store, workspaceKey, maxTa
 						onConfirm={() => { r.controller.remove(item.id).then(() => close(removingItem.id), e => setNotice(problemText(e, x))) }} onClose={() => setRemovingItem(undefined)} />
 				)
 			})()}
+			{creating && creatingOnRt?.adminApi && (
+				<CreateDialog creating={creating.what} schema={creating.schema} api={creatingOnRt.adminApi} locale={workbench.locale} theme={theme}
+					at={{ project: activeTab?.appElement?.project, folders: activeTab?.appElement?.folders, view: activeFocus?.section === 'views' ? activeFocus.name : activeFocus?.view }}
+					onAppElement={element => openAppElement(creating.conn, creating.schema, element)}
+					onElement={focus => openElement(creating.conn, creating.schema, focus)}
+					onCreated={text => { setNotice(text); creatingOnRt.pokeSoon(); creatingOnRt.refresh(creating.schema) }}
+					onClose={() => setCreating(undefined)} />
+			)}
+			{creatingFolder && creatingFolderRt && (
+				<ItemDialog title={`${x.newFolder} · /${creatingFolder.schema}`} submit={x.create} texts={x} theme={theme} folders={folderPaths(creatingFolderRt.state.items, creatingFolder.schema)}
+					onClose={() => setCreatingFolder(undefined)}
+					onSubmit={async v => { try { await creatingFolderRt.controller.createFolder({ schema: creatingFolder.schema, ...v }) } catch (e) { return problemText(e, x) } }} />
+			)}
 			{creatingQuery && creatingQueryRt && (
 				<ItemDialog title={`${creatingQuery.mode === 'script' ? x.newScript : x.newQuery} · /${creatingQuery.schema}`} submit={x.create} texts={x} theme={theme}
 					initial={{ parentId: creatingQuery.parentId }} folders={folderPaths(creatingQueryRt.state.items, creatingQuery.schema)}

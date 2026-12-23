@@ -18,6 +18,7 @@ import { CodeEditor } from './CodeEditor'
 import { TabActions } from '../domain/tabActions'
 import { BarFilter, rowHas } from './BarPlace'
 import { FormPlaceContext } from './FormPlace'
+import { saveText, useBarExports } from './Exports'
 import { useTabActions } from './TabActionsContext'
 import { ConnectionEditor } from './ConnectionEditor'
 import { inheritanceOf, inheritedByBase } from '../domain/inheritance'
@@ -582,7 +583,7 @@ export const SchemaForms: React.FC<SchemaFormsProps> = ({ admin, theme, schema, 
 	const yamlEditor = (element: Json) => (
 		<div className="lw-view-config">
 			{yamlError && <div className="lw-notice" role="alert">{yamlError}</div>}
-			<CodeEditor searchable key={editable ? 'editing' : 'reading'} value={yamlText ?? toYaml(element ?? {})} onChange={changeYaml} language="yaml" locale={locale} readOnly={!editable}
+			<CodeEditor searchable exportable={false} key={editable ? 'editing' : 'reading'} value={yamlText ?? toYaml(element ?? {})} onChange={changeYaml} language="yaml" locale={locale} readOnly={!editable}
 				height="fill" theme={theme} ariaLabel={`${m.viewConfig} ${element?.name ?? ''}`} />
 		</div>
 	)
@@ -838,6 +839,9 @@ export const SchemaForms: React.FC<SchemaFormsProps> = ({ admin, theme, schema, 
 					? async () => savable && !busy ? save(true) : false
 					: undefined
 	const barred = useTabActions({ ...shownActions(), ...(pending ? { pending } : {}) })
+	// an element, whichever of its tabs is shown: its YAML, as it is now
+	const definition = selected && !showAbout && !showApplication && !showVariables && draft ? clean(withPart(read, draft)) : undefined
+	useBarExports(definition ? [{ of: 'definition', label: 'YAML', run: name => saveText(toYaml(definition), selected?.name ?? name ?? 'element', 'yaml') }] : [])
 
 	return (
 		<section className={focus ? 'lw-schema-forms lw-focused' : 'lw-schema-forms'} aria-label={`${m.forms} — ${schema || '/'}`}>

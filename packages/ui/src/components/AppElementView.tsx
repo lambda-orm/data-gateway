@@ -16,13 +16,14 @@ import { fieldOfProblem } from '../domain/schemaProblems'
 import { format } from '../domain/i18n'
 import { formatQuery } from '../domain/queryFormat'
 import { WizardStart, WizardState, wizardStartOf } from '../domain/queryWizard'
-import { fromYaml } from '../domain/results'
+import { fromYaml, toYaml } from '../domain/results'
 import { CodeEditor, EditorHistory } from './CodeEditor'
 import { QueryElementTest } from './QueryElementTest'
 import { QueryWizard } from './QueryWizard'
 import { useFillHeight } from './useFillHeight'
 import { TabActions } from '../domain/tabActions'
 import { ActionBar } from './ActionBar'
+import { saveText, useBarExports } from './Exports'
 import { useTabActions } from './TabActionsContext'
 import { ConfirmDialog, Modal } from './dialogs'
 
@@ -366,6 +367,7 @@ export const AppElementView: React.FC<AppElementViewProps> = ({ admin, schema, p
 			: {})
 	}
 	const barred = useTabActions(actions)
+	useBarExports(draft ? [{ of: 'definition', label: 'YAML', run: () => saveText(toYaml(draft), `${project}.${name}`, 'yaml') }] : [])
 
 	return (
 		<section className="lw-app-element lw-workbench" aria-label={`${project}.${name}`}

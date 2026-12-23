@@ -13,6 +13,12 @@ export interface ExplorerMessages {
 	newFolder: string
 	newQuery: string
 	newScript: string
+	exportDefinition: string
+	exportText: string
+	exportDiagram: string
+	exportResult: string
+	exportPlan: string
+	exportRows: string
 	newDiagram: string
 	edit: string
 	remove: string
@@ -182,6 +188,12 @@ const ROWS: Row[] = [
 	['newFolder', 'New folder', 'Nueva carpeta', 'Nova pasta', 'Nouveau dossier', 'Nuova cartella', 'Neuer Ordner', 'Nieuwe map', 'Carpeta nova', 'Novo cartafol', 'Karpeta berria'],
 	['newQuery', 'New query', 'Nueva consulta', 'Nova consulta', 'Nouvelle requête', 'Nuova query', 'Neue Abfrage', 'Nieuwe query', 'Consulta nova', 'Nova consulta', 'Kontsulta berria'],
 	['newScript', 'New script', 'Nuevo script', 'Novo script', 'Nouveau script', 'Nuovo script', 'Neues Skript', 'Nieuw script', 'Script nou', 'Novo script', 'Script berria'],
+	['exportDefinition', 'Definition', 'Definición', 'Definição', 'Définition', 'Definizione', 'Definition', 'Definitie', 'Definició', 'Definición', 'Definizioa'],
+	['exportText', 'Text', 'Texto', 'Texto', 'Texte', 'Testo', 'Text', 'Tekst', 'Text', 'Texto', 'Testua'],
+	['exportDiagram', 'Diagram', 'Diagrama', 'Diagrama', 'Diagramme', 'Diagramma', 'Diagramm', 'Diagram', 'Diagrama', 'Diagrama', 'Diagrama'],
+	['exportResult', 'Result', 'Resultado', 'Resultado', 'Résultat', 'Risultato', 'Ergebnis', 'Resultaat', 'Resultat', 'Resultado', 'Emaitza'],
+	['exportPlan', 'Plan', 'Plan', 'Plano', 'Plan', 'Piano', 'Plan', 'Plan', 'Pla', 'Plan', 'Plana'],
+	['exportRows', 'Rows', 'Filas', 'Linhas', 'Lignes', 'Righe', 'Zeilen', 'Rijen', 'Files', 'Filas', 'Errenkadak'],
 	['newDiagram', 'New diagram', 'Nuevo diagrama', 'Novo diagrama', 'Nouveau diagramme', 'Nuovo diagramma', 'Neues Diagramm', 'Nieuw diagram', 'Diagrama nou', 'Novo diagrama', 'Diagrama berria'],
 	['edit', 'Edit', 'Editar', 'Editar', 'Modifier', 'Modifica', 'Bearbeiten', 'Bewerken', 'Edita', 'Editar', 'Editatu'],
 	['remove', 'Delete', 'Eliminar', 'Excluir', 'Supprimer', 'Elimina', 'Löschen', 'Verwijderen', 'Elimina', 'Eliminar', 'Ezabatu'],

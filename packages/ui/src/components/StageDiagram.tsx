@@ -6,6 +6,8 @@ import { DiagramOutline } from './DiagramOutline'
 import { ExpressionView } from './ExpressionView'
 import { Icons } from './dialogs'
 import { BarPlaceContext, InBar } from './BarPlace'
+import { DIAGRAM_FILES, saveDiagram } from '../infrastructure/diagramFile'
+import { useBarExports } from './Exports'
 import { EntitySearch } from './EntitySearch'
 import { isNamePattern, namePattern } from '../domain/namePattern'
 
@@ -271,6 +273,18 @@ export const StageDiagram: React.FC<StageDiagramProps> = ({ admin, schema, stage
 	const show = (next: 'tables' | 'names') => { setDetail(next); fitted.current = false; tell({ detail: next }) }
 	const relayout = () => { setMoved({}); fitted.current = false; tell({ positions: {} }) }
 
+	const svg = useRef<SVGSVGElement>(null)
+	const drawn = !error && !!routing && !!layout
+	useBarExports(DIAGRAM_FILES.map(kind => ({
+		of: 'diagram',
+		label: kind.toUpperCase(),
+		disabled: !drawn,
+		run: () => {
+			const b = bounds()
+			if (svg.current && b) saveDiagram(svg.current, { x: b.x0, y: b.y0, width: b.x1 - b.x0, height: b.y1 - b.y0 }, colors.canvas, `stage-${stage}`, kind)
+		}
+	})))
+
 	if (error) return <div className="lw-stage-diagram"><p className="lw-error-text" role="alert">{error}</p></div>
 	if (!routing || !layout) return <div className="lw-stage-diagram"><p className="lw-muted">…</p></div>
 
@@ -394,7 +408,7 @@ export const StageDiagram: React.FC<StageDiagramProps> = ({ admin, schema, stage
 			{routing.unrouted.length > 0 && <p className="lw-hint lw-warning-text" role="status">{format(m.stageUnrouted, { names: routing.unrouted.join(', ') })}</p>}
 			<div ref={canvas} className={`lw-stage-canvas ${tool === 'move' ? 'lw-tool-move' : ''}`} style={{ background: colors.canvas }} tabIndex={0} onKeyDown={keys}
 				onPointerDown={backgroundDown} onPointerMove={pointerMove} onPointerUp={pointerUp} onPointerCancel={pointerUp}>
-				<svg width="100%" height="100%" role="img" aria-label={format(m.stageDiagramOf, { name: stage })} style={{ display: 'block' }}>
+				<svg ref={svg} width="100%" height="100%" role="img" aria-label={format(m.stageDiagramOf, { name: stage })} style={{ display: 'block' }}>
 					<defs>
 						<marker id="lw-stage-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
 							<path d="M0,0 L10,5 L0,10 z" fill={colors.line} />
@@ -403,7 +417,7 @@ export const StageDiagram: React.FC<StageDiagramProps> = ({ admin, schema, stage
 							<path d="M0,0 L10,5 L0,10 z" fill={colors.accent} />
 						</marker>
 					</defs>
-					<g transform={`translate(${view.x},${view.y}) scale(${view.k})`}>
+					<g data-view="" transform={`translate(${view.x},${view.y}) scale(${view.k})`}>
 						{drawing}
 						{band && (
 							<rect x={Math.min(band.from.x, band.to.x)} y={Math.min(band.from.y, band.to.y)} width={Math.abs(band.to.x - band.from.x)} height={Math.abs(band.to.y - band.from.y)}

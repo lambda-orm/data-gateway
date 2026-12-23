@@ -114,7 +114,7 @@ export const MappingEditor: React.FC<MappingEditorProps> = ({ element, onChange,
 			{tab === 'config' && (
 				<div className="lw-view-config">
 					{configError && <div className="lw-notice" role="alert">{configError}</div>}
-					<CodeEditor key={editable ? 'editing' : 'reading'} searchable value={configText} onChange={changeConfig} language="yaml" locale={locale} readOnly={!editable}
+					<CodeEditor key={editable ? 'editing' : 'reading'} searchable exportable={false} value={configText} onChange={changeConfig} language="yaml" locale={locale} readOnly={!editable}
 						height="fill" theme={theme} ariaLabel={`${m.viewConfig} ${element?.name ?? ''}`} />
 				</div>
 			)}

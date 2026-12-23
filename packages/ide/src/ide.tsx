@@ -547,9 +547,9 @@ export const IdeApp: React.FC<{ dark: boolean }> = ({ dark }) => {
 			<Workspace connections={specs} theme={dark ? 'dark' : 'light'} locale={locale} culture={culture} pages={pages} openPage={openPage} session={session} files={files}
 				connectionsHeading={{
 					title: t.connections,
-					lead: <AppMenu onPreferences={() => openOf('preferences')} />,
-					actions: <button type="button" className="lw-icon-button" aria-label={t.newConnection} title={t.newConnection} onClick={() => openOf('connection:new')}><Plus size={14} aria-hidden="true" /></button>
-				}} />
+					lead: <AppMenu onPreferences={() => openOf('preferences')} />
+				}}
+				newItems={[{ label: t.newConnection, icon: <Plug size={16} aria-hidden="true" />, onClick: () => openOf('connection:new') }]} />
 		</div>
 	)
 }

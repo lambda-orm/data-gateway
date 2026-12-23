@@ -1,4 +1,5 @@
 import { BarFilter, rowHas } from './BarPlace'
+import { saveText, useBarExports } from './Exports'
 import { useTabActions } from './TabActionsContext'
 import React, { useEffect, useMemo, useState } from 'react'
 import { DataTable } from './DataTable'
@@ -13,7 +14,7 @@ import { FieldOrder, orderedProperties } from '../domain/diagramFields'
 import { diagramMessagesOf } from '../domain/diagramI18n'
 import { ExpressionView } from './ExpressionView'
 import { abstractEntityOf, inheritanceOf, sourceEntitiesOf, sourceOfDomain } from '../domain/inheritance'
-import { fromYaml } from '../domain/results'
+import { fromYaml, toYaml } from '../domain/results'
 
 export interface EntityViewProps {
 	api: QueryApiPort
@@ -79,6 +80,10 @@ export const EntityView: React.FC<EntityViewProps> = ({ api, schema, entity: nam
 		...(onEdit ? { edit: { run: () => onEdit(schema, name) } } : {}),
 		...(onRemove ? { remove: { run: () => onRemove(schema, name) } } : {})
 	})
+
+	// as the domain has it (what it extends, included)
+	const inDomain = domain?.entities.find(e => e.name === name)
+	useBarExports(inDomain ? [{ of: 'definition', label: 'YAML', run: () => saveText(toYaml(inDomain), name, 'yaml') }] : [])
 
 	useEffect(() => { loadDomain().then(setDomain, e => setError(e?.message ?? String(e))) }, [loadDomain])
 
