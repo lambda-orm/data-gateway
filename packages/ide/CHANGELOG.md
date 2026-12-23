@@ -1,5 +1,10 @@
 # Changelog
 
+### 1.36.0 (2026-12-23)
+
+- **The view of a stage has a tab Config**, its YAML, between Rules and Actions. Edit is now of the whole stage: what is
+  changed in a tab is in the others, and one Save writes it; another name, in Information or in the YAML, renames it.
+
 ### 1.35.0 (2026-12-23)
 
 - **A stage has three tabs**: Information (its name and its description, new), Rules (its sources in order, with their
