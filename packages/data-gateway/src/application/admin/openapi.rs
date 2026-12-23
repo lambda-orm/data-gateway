@@ -569,8 +569,9 @@ pub(super) fn read(text: &str, from: Option<&str>) -> GatewayResult<Api> {
             "that is a web page, not an OpenAPI document: give the URL of its JSON or YAML (often /openapi.json or /swagger.json)",
         ));
     }
-    let mut root = serde_yaml_ng::from_str::<serde_yaml_ng::Value>(text)
-        .map(to_json)
+    // a JSON document as JSON: read as YAML, an emoji of its texts (`\\ud83d\\ude80`) is an error
+    let mut root = serde_json::from_str::<Value>(text)
+        .or_else(|_| serde_yaml_ng::from_str::<serde_yaml_ng::Value>(text).map(to_json))
         .map_err(|e| validation(format!("the OpenAPI document is not JSON nor YAML: {e}")))?;
     if root.get("openapi").is_none() && root.get("swagger").is_none() {
         return Err(validation(
@@ -1406,5 +1407,14 @@ components:
             assert_eq!((plural(one).as_str(), singular(many).as_str()), (many, one));
         }
         assert_eq!(plural("Pets"), "Pets");
+    }
+
+    #[test]
+    fn a_json_document_with_an_emoji() {
+        let text = r#"{ "openapi": "3.0.0", "info": { "title": "Deploys \ud83d\ude80" }, "paths": { "/pets": { "get": { "responses": { "200": {
+            "content": { "application/json": { "schema": { "type": "array", "items": { "type": "object", "properties": {
+                "id": { "type": "integer" }, "name": { "type": "string" } } } } } } } } } } } }"#;
+        let api = read(text, None).unwrap();
+        assert_eq!(api.title, "Deploys \u{1F680}");
     }
 }
