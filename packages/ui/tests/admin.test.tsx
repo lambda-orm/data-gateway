@@ -1705,6 +1705,26 @@ infrastructure:
 		expect(screen.queryByRole('menu')).toBeNull()
 	})
 
+	test('the administration of the connection of the tab is there, for its schema', async () => {
+		const made: string[] = []
+		const of = (id: string) => ({
+			id, name: id, api: new FakeApi(), admin: false as const, store: new MemoryWorkspaceStore([], true),
+			administration: { title: 'Administration', nodes: [], create: (schema?: string) => [{ label: 'New user', onClick: () => { made.push(`${id}:${schema}`) } }] }
+		})
+		const pages = { mine: { title: 'Users of b', of: { connection: 'b' }, render: () => <p>its users</p> } }
+		const view = (openPage?: { key: string, at: number }) => <Workspace locale="en" refreshMs={0} history={false} connections={connections} pages={pages} openPage={openPage} />
+		const connections = [of('a'), of('b')]
+		const { rerender } = render(view())
+		await waitFor(() => expect(screen.getAllByRole('treeitem').length).toBeGreaterThan(0))
+		const add = () => fireEvent.click(within(within(addMenu()).getByRole('group', { name: 'Administration' })).getByRole('menuitem', { name: 'New user' }))
+		add()
+		rerender(view({ key: 'mine', at: 1 }))
+		await screen.findByText('its users')
+		add()
+		expect(made.map(x => x.split(':')[0])).toEqual(['a', 'b'])
+		expect(made[1]).not.toBe('b:undefined')
+	})
+
 	test('the menu of the application starts the bar; the connections have no title, count nor refresh of all', async () => {
 		const connection = { id: 'a', name: 'local', api: new FakeApi(), admin: false as const, store: new MemoryWorkspaceStore([], true) }
 		render(<Workspace locale="en" refreshMs={0} history={false} connections={[connection]} connectionsHeading={{ title: 'Connections', lead: <button>the app</button> }} />)

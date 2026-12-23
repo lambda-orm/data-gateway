@@ -1,9 +1,9 @@
 import { Explore, tracesOfEntity } from './observability'
 import { OidcSettings, OidcTokens, renew, signIn, signOut as oidcSignOut } from './oidc'
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { AdministrationNode, BrowserSessionStore, Workspace } from '@lambdaorm/ui'
+import { AdministrationNode, BrowserSessionStore, Workspace, WorkspaceConnection } from '@lambdaorm/ui'
 import { desktopFiles } from './desktopFiles'
-import { Activity, BarChart3, Bot, Cable, Database, FileCode, ClipboardCheck, KeyRound, ListChecks, Lock, Network, Plug, PlugZap, Plus, ScrollText, Settings, Shield, User, UserCog, Users, Waypoints, Wrench, BookOpen, MessageSquareText } from 'lucide-react'
+import { Activity, BarChart3, BookOpen, Bot, Cable, ClipboardCheck, Database, FileCode, KeyRound, ListChecks, Lock, MessageSquareText, Network, Plug, PlugZap, Plus, ScrollText, Settings, Shield, ShieldPlus, User, UserCog, UserPlus, Users, Waypoints, Wrench } from 'lucide-react'
 import { ConnectionPage, Credential, CredentialFields, getJson, headersOf, Kind, PermissionsOf, PreferencesPage, usePrefs, Who } from './shared'
 import { AppMenu } from './appMenu'
 import { PageTools, useItemActions } from './pageBar'
@@ -12,7 +12,7 @@ import { ManagementClient, ManagementState, testConnection } from './management'
 import { SessionsPanel } from './sessions'
 import { ApprovalsPanel } from './approvals'
 import { AccessPage, MeCard, ObservabilityPage, PersistConnectionPage, PersistPage, Signal, StateConfigPage } from './administration'
-import { ActionsPage, AdminRolePage, AdminRolesPage, loadSecurity, SchemaRolePage, SchemaRolesPage, SecurityIndex, UserPage, UsersPage } from './security'
+import { ActionsPage, AdminRolePage, AdminRolesPage, loadSecurity, NewKeyPage, SchemaRolePage, SchemaRolesPage, SecurityIndex, UserPage, UsersPage } from './security'
 import { securityTextsOf } from './securityTexts'
 import { endpointsOf, McpTab, SwaggerTab, useTransports, WebSocketTab } from './tools'
 import { AiConnection, availableEndpoints, EndpointKind, EndpointPage, EndpointsPage, McpPromptPage, McpPromptsPage, McpResourcePage, McpResourcesPage, McpToolPage, McpToolsPage, schemaOfSource, ToolSource } from './ai'
@@ -380,7 +380,7 @@ export const IdeApp: React.FC<{ dark: boolean }> = ({ dark }) => {
 	 * may do: its users, its security (how one comes in, its roles of the administration and its actions), its activity
 	 * (sessions, the writes that wait), its observability, where it keeps its state, its tools
 	 */
-	const administrationOf = (c: IdeConnection): { title: string, nodes: AdministrationNode[] } | undefined => {
+	const administrationOf = (c: IdeConnection): WorkspaceConnection['administration'] => {
 		const who = whos[c.id]
 		if (!who) return undefined
 		const has = (p: string) => who.permissions.includes(p)
@@ -445,7 +445,18 @@ export const IdeApp: React.FC<{ dark: boolean }> = ({ dark }) => {
 		nodes.push(page('endpoints', ai.endpoints, Network, {
 			children: (endpointsBy[c.id] ?? []).map(kind => page(`endpoint-${kind}`, ai[kind], Cable))
 		}))
-		return { title: t.administration, nodes }
+		// the same, in the + of the bar
+		const create = (schema?: string) => !has('roles')
+			? []
+			: [
+					{ label: st.newUser, icon: icon(UserPlus), onClick: () => openOf(`admin:user-new:${c.id}`) },
+					{ label: st.newKey, icon: icon(KeyRound), onClick: () => openOf(`admin:key-new:${c.id}`) },
+					{ label: st.newAdminRole, icon: icon(ShieldPlus), onClick: () => openOf(`admin:adminrole-new:${c.id}`) },
+					...(schema !== undefined && index?.schemas[schema]
+						? [{ label: st.newSchemaRole.replace('{schema}', schema || '/'), icon: icon(UserCog), onClick: () => openOf(`admin:schemarole-new:${c.id}:${schema}`) }]
+						: [])
+				]
+		return { title: t.administration, nodes, create }
 	}
 	const specs = useMemo(() => connections.map(c => {
 		return {
@@ -476,6 +487,7 @@ export const IdeApp: React.FC<{ dark: boolean }> = ({ dark }) => {
 		...Object.fromEntries(connections.map(c => [`connection:${c.id}`, {
 			title: `${t.connection}: ${c.name}`,
 			icon: <Cable size={14} aria-hidden="true" />,
+			of: { connection: c.id },
 			render: () => <ConnectionEditor key={c.id} initial={c} secret={credentialOf(c, secrets).secret} who={whos[c.id]} problem={problems[c.id]} onSave={save(c)} onRemove={() => remove(c.id)}
 				client={clients.current.get(c.id)?.client} oidc={oidcOf(c)} />
 		}])),
@@ -484,10 +496,10 @@ export const IdeApp: React.FC<{ dark: boolean }> = ({ dark }) => {
 			const client = clients.current.get(c.id)?.client
 			const who = whos[c.id]
 			if (!client || !who) return []
-			const of = (key: string, title: string, icon: React.ReactNode, render: () => React.ReactNode) => [`admin:${key}:${c.id}`, { title: `${title} · ${c.name}`, icon, render }] as const
+			const of = (key: string, title: string, icon: React.ReactNode, render: () => React.ReactNode) => [`admin:${key}:${c.id}`, { title: `${title} · ${c.name}`, icon, of: { connection: c.id }, render }] as const
 			const changed = () => { securityChanged(c.id).catch(() => undefined) }
 			const index = security[c.id]
-			const tab = (key: string, title: string, icon: React.ReactNode, render: () => React.ReactNode) => [key, { title: `${title} · ${c.name}`, icon, render }] as const
+			const tab = (key: string, title: string, icon: React.ReactNode, render: () => React.ReactNode, schema?: string) => [key, { title: `${title} · ${c.name}`, icon, of: { connection: c.id, schema }, render }] as const
 			const userIcon = <User size={14} aria-hidden="true" />
 			const roleIcon = <UserCog size={14} aria-hidden="true" />
 			const signal = (s: Signal, title: string, icon: React.ReactNode) => of(s, title, icon, () => <ObservabilityPage key={`${c.id}:${s}`} client={client} signal={s} />)
@@ -497,6 +509,7 @@ export const IdeApp: React.FC<{ dark: boolean }> = ({ dark }) => {
 				of('users', st.users, <Users size={14} aria-hidden="true" />, () => <UsersPage client={client} refresh={adminRefresh} onOpen={name => openOf(`admin:user:${c.id}:${name}`)} onAdd={() => openOf(`admin:user-new:${c.id}`)} />),
 				tab(`admin:user-new:${c.id}`, st.newUser, userIcon, () => <UserPage client={client} refresh={adminRefresh} onSaved={name => { securityChanged(c.id).then(() => openOf(`admin:user:${c.id}:${name}`), () => undefined) }} onRemoved={() => undefined} />),
 				...(index?.users ?? []).map(name => tab(`admin:user:${c.id}:${name}`, `${st.userName}: ${name}`, userIcon, () => <UserPage key={name} client={client} name={name} refresh={adminRefresh} onSaved={changed} onRemoved={changed} />)),
+				of('key-new', st.newKey, <KeyRound size={14} aria-hidden="true" />, () => <NewKeyPage client={client} users={index?.users ?? []} onCreated={changed} />),
 				of('access', t.authentication, <KeyRound size={14} aria-hidden="true" />, () => <AccessPage client={client} />),
 				of('adminroles', st.adminRoles, roleIcon, () => <AdminRolesPage client={client} refresh={adminRefresh} onOpen={name => openOf(`admin:adminrole:${c.id}:${name}`)} onAdd={() => openOf(`admin:adminrole-new:${c.id}`)} />),
 				tab(`admin:adminrole-new:${c.id}`, st.newRole, roleIcon, () => <AdminRolePage client={client} refresh={adminRefresh} onSaved={name => { securityChanged(c.id).then(() => openOf(`admin:adminrole:${c.id}:${name}`), () => undefined) }} onRemoved={() => undefined} />),
@@ -504,9 +517,9 @@ export const IdeApp: React.FC<{ dark: boolean }> = ({ dark }) => {
 				of('actions', st.actions, <ListChecks size={14} aria-hidden="true" />, () => <ActionsPage client={client} refresh={adminRefresh} />),
 				// the roles of each schema
 				...schemas.flatMap(([schema, x]) => [
-					tab(`admin:schemaroles:${c.id}:${schema}`, `${st.roles} · ${schema || '/'}`, roleIcon, () => <SchemaRolesPage client={client} schema={schema} refresh={adminRefresh} onOpen={name => openOf(`admin:schemarole:${c.id}:${schema}:${name}`)} onAdd={() => openOf(`admin:schemarole-new:${c.id}:${schema}`)} />),
-					tab(`admin:schemarole-new:${c.id}:${schema}`, `${st.newRole} · ${schema || '/'}`, roleIcon, () => <SchemaRolePage client={client} schema={schema} refresh={adminRefresh} onSaved={name => { securityChanged(c.id).then(() => openOf(`admin:schemarole:${c.id}:${schema}:${name}`), () => undefined) }} onRemoved={() => undefined} />),
-					...x.roles.map(name => tab(`admin:schemarole:${c.id}:${schema}:${name}`, `${st.roleName}: ${schema || '/'}.${name}`, roleIcon, () => <SchemaRolePage key={`${schema}.${name}`} client={client} schema={schema} name={name} refresh={adminRefresh} onSaved={changed} onRemoved={changed} />))
+					tab(`admin:schemaroles:${c.id}:${schema}`, `${st.roles} · ${schema || '/'}`, roleIcon, () => <SchemaRolesPage client={client} schema={schema} refresh={adminRefresh} onOpen={name => openOf(`admin:schemarole:${c.id}:${schema}:${name}`)} onAdd={() => openOf(`admin:schemarole-new:${c.id}:${schema}`)} />, schema),
+					tab(`admin:schemarole-new:${c.id}:${schema}`, `${st.newRole} · ${schema || '/'}`, roleIcon, () => <SchemaRolePage client={client} schema={schema} refresh={adminRefresh} onSaved={name => { securityChanged(c.id).then(() => openOf(`admin:schemarole:${c.id}:${schema}:${name}`), () => undefined) }} onRemoved={() => undefined} />, schema),
+					...x.roles.map(name => tab(`admin:schemarole:${c.id}:${schema}:${name}`, `${st.roleName}: ${schema || '/'}.${name}`, roleIcon, () => <SchemaRolePage key={`${schema}.${name}`} client={client} schema={schema} name={name} refresh={adminRefresh} onSaved={changed} onRemoved={changed} />, schema))
 				]),
 				of('persist', t.persistTitle, <Database size={14} aria-hidden="true" />, () => <PersistPage client={client} />),
 				of('config', t.stateConfigTitle, <FileCode size={14} aria-hidden="true" />, () => <StateConfigPage client={client} theme={dark ? 'dark' : 'light'} canEdit={who.permissions.includes('persist')} />),
@@ -544,6 +557,7 @@ export const IdeApp: React.FC<{ dark: boolean }> = ({ dark }) => {
 		...Object.fromEntries(connections.flatMap(c => (['swagger', 'websocket', 'mcp'] as const).map(tool => [`${tool}:${c.id}`, {
 			title: `${tool === 'swagger' ? 'REST API' : tool === 'websocket' ? 'WebSocket' : 'MCP'} · ${c.name}`,
 			icon: <Cable size={14} aria-hidden="true" />,
+			of: { connection: c.id },
 			render: () => <ToolTab connection={c} tool={tool} headers={() => headersOf(credentialOf(c, secrets))} theme={dark ? 'dark' : 'light'} />
 		}])))
 	}), [connections, secrets, whos, problems, t, dark, oidcTokens, security, adminRefresh, toolTabs, resourceTabs, promptTabs, locale])

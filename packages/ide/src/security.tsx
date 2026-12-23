@@ -386,6 +386,43 @@ export const UserPage: React.FC<{ client: ManagementClient, name?: string, refre
 // ─── roles of the administration ────────────────────────────────────────────
 
 /** The roles of the administration: by role, its actions (those of the gateway) */
+/** A new key of a user, chosen here: its value is shown only once */
+export const NewKeyPage: React.FC<{ client: ManagementClient, users: string[], onCreated: () => void }> = ({ client, users, onCreated }) => {
+	const s = useSecurityTexts()
+	const [chosen, setChosen] = useState('')
+	const [name, setName] = useState('')
+	const [error, setError] = useState<string>()
+	const [busy, setBusy] = useState(false)
+	const [created, setCreated] = useState<{ user: string, name: string, value: string }>()
+	const user = users.includes(chosen) ? chosen : users[0] ?? ''
+	const create = async () => {
+		if (!user || !name.trim() || busy) return
+		setBusy(true)
+		setError(undefined)
+		try {
+			const response = await client.fetch(`${client.base}/admin/users/${encodeURIComponent(user)}/keys`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: name.trim() }) })
+			if (!response.ok) { setError(await failed(response)); return }
+			setCreated({ user, ...await response.json() })
+			setName('')
+			onCreated()
+		} catch (e: any) { setError(e?.message ?? String(e)) } finally { setBusy(false) }
+	}
+	return (
+		<div className="dg-pane">
+			<h2>{s.newKey}</h2>
+			<form className="dg-form" aria-label={s.newKey} onSubmit={e => { e.preventDefault(); void create() }}>
+				<label>{s.userName}
+					<select aria-label={s.userName} value={user} onChange={e => setChosen(e.target.value)}>{users.map(u => <option key={u} value={u}>{u}</option>)}</select>
+				</label>
+				<label>{s.keyName}<input aria-label={s.keyName} value={name} onChange={e => setName(e.target.value)} spellCheck={false} autoFocus /></label>
+				<div className="dg-form-actions"><button type="submit" className="dg-primary" disabled={busy || !user || !name.trim()}>{s.createKey}</button></div>
+			</form>
+			{error && <div className="dg-error" role="alert">{error}</div>}
+			{created && <p role="status">{created.user} · <strong>{created.name}</strong>: <code className="dg-secret">{created.value}</code> · <span className="dg-muted">{s.keyCreated}</span></p>}
+		</div>
+	)
+}
+
 export const AdminRolesPage: React.FC<{ client: ManagementClient, refresh: number, onOpen: (name: string) => void, onAdd: () => void }> = ({ client, refresh, onOpen, onAdd }) => {
 	const s = useSecurityTexts()
 	const roles = useAdmin<ListedRole[]>(client, '/admin/roles', refresh)

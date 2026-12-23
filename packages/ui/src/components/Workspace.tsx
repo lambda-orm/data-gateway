@@ -80,7 +80,7 @@ export interface WorkspaceProps extends Omit<QueryWorkbenchProps, 'initial' | 'o
 	 */
 	session?: SessionStorePort | false
 	/** Pages of the application shown as tabs (an account, the preferences): their title, icon and content */
-	pages?: Record<string, { title: string, icon?: React.ReactNode, render: () => React.ReactNode, /** what its Help offers of the wiki */ help?: HelpTopic[] }>
+	pages?: Record<string, { title: string, icon?: React.ReactNode, render: () => React.ReactNode, /** what its Help offers of the wiki */ help?: HelpTopic[], /** the connection (and the schema) it is of: where the + of the bar creates */ of?: { connection: string, schema?: string } }>
 	/** Opens one of the pages in a tab (or shows the one open): a new value each time, { key, at: Date.now() } */
 	openPage?: { key: string, at: number }
 	/**
@@ -135,7 +135,12 @@ export interface WorkspaceConnection {
 	/** where to see the traces of an entity (Grafana / Tempo filtered by lambdaorm.entity), when the connection has it */
 	tracesUrl?: (schema: string, entity: string) => string | undefined
 	/** the administration of the gateway, above its schemas (an IDE: roles, sessions, observability…): its title and nodes */
-	administration?: { title: string, nodes: AdministrationNode[] }
+	administration?: {
+		title: string
+		nodes: AdministrationNode[]
+		/** what the + of the bar creates in it; the schema is the one the + works with */
+		create?: (schema?: string) => { label: string, icon?: React.ReactNode, onClick: () => void }[]
+	}
 	/** what the host adds inside each of its schemas (an IDE: its Security, with its roles and permissions) */
 	schemaAdministration?: (schema: string) => AdministrationNode[]
 }
@@ -1240,9 +1245,12 @@ export const Workspace: React.FC<WorkspaceProps> = ({ store, workspaceKey, maxTa
 	// the + of the bar: what it creates goes in the schema of the active tab (or the first one ready)
 	const [creating, setCreating] = useState<{ conn: string, schema: string, what: Creating }>()
 	const [creatingFolder, setCreatingFolder] = useState<{ conn: string, schema: string }>()
-	const createConn = activeTab && activeTab.kind !== 'page' ? connOf(activeTab) : first
+	const pageOf = activeTab?.kind === 'page' ? pages?.[activeTab.page ?? '']?.of : undefined
+	const createConn = activeTab?.kind === 'page' ? (pageOf && connections.some(c => c.id === pageOf.connection) ? pageOf.connection : first) : activeTab ? connOf(activeTab) : first
+	const createAt = activeTab?.kind === 'page' ? pageOf?.schema : activeTab?.schema
+	const createAdministration = connections.find(c => c.id === createConn)?.administration
 	const createRt = rt(createConn)
-	const createSchema = createRt?.listed.find(s => activeTab?.kind !== 'page' && s.path === activeTab?.schema)?.path ?? createRt?.schemas[0]?.path ?? createRt?.listed[0]?.path
+	const createSchema = createRt?.listed.find(s => s.path === createAt)?.path ?? createRt?.schemas[0]?.path ?? createRt?.listed[0]?.path
 	const createIn = (run: (conn: string, schema: string) => void) => () => { if (createSchema !== undefined) run(createConn, createSchema) }
 	const creatingOnRt = creating ? rt(creating.conn) : undefined
 	const creatingFolderRt = creatingFolder ? rt(creatingFolder.conn) : undefined
@@ -1271,6 +1279,7 @@ export const Workspace: React.FC<WorkspaceProps> = ({ store, workspaceKey, maxTa
 							if (adminApi?.wizardStructure && can?.configWrite && can.infrastructureWrite) openSourceWizard(conn, schema)
 							else openElement(conn, schema, { section: 'sources' })
 						})}
+						administration={createAdministration?.create && { title: createAdministration.title, items: createAdministration.create(createSchema) }}
 						onNewSchema={() => setNewSchema(createConn)}
 						onFolder={createIn((conn, schema) => setCreatingFolder({ conn, schema }))}
 						onQuery={createIn(openers.newQuery)} onScript={scripts ? createIn(openers.newScript) : undefined}
