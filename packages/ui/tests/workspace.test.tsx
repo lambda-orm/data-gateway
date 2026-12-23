@@ -333,7 +333,7 @@ describe('Workspace', () => {
 		await waitFor(() => expect(screen.getByRole('tab', { selected: true }).textContent).not.toContain('•'))
 
 		// Save, Save as, Undo and Redo: icons with their tooltips, the first of its bar
-		expect(bar().getAllByRole('button').slice(2, 11).map(b => b.getAttribute('aria-label'))).toEqual(['Editar', 'Guardar', 'Guardar como…', 'Guardar todo', 'Cancelar', 'Deshacer', 'Rehacer', 'Renombrar', 'Eliminar'])
+		expect(bar().getAllByRole('button').slice(2, 11).map(b => b.getAttribute('aria-label'))).toEqual(['Editar', 'Guardar', 'Guardar como…', 'Guardar todo', 'Cancelar', 'Renombrar', 'Eliminar', 'Deshacer', 'Rehacer'])
 		expect(bar().getByRole('button', { name: 'Deshacer' }).getAttribute('title')).toBe('Deshacer (Ctrl+Z)')
 		fireEvent.change(within(panel()).getByRole('textbox', { name: 'query' }), { target: { value: 'Products.page(1, 3)' } })
 		fireEvent.click(bar().getByRole('button', { name: 'Deshacer' }))
@@ -434,7 +434,7 @@ describe('saved diagrams', () => {
 		await waitFor(() => expect(container.querySelectorAll('[role=tabpanel]:not([hidden]) [data-entity]')).toHaveLength(2), { timeout: 20000 })
 		const visible = () => within(screen.getAllByRole('tabpanel').find(p => !p.hidden)!)
 		// Save, Save as, Undo and Redo: icons, the first of its bar
-		expect(bar().getAllByRole('button').slice(2, 11).map(b => b.getAttribute('aria-label'))).toEqual(['Editar', 'Guardar', 'Guardar como…', 'Guardar todo', 'Cancelar', 'Deshacer', 'Rehacer', 'Renombrar', 'Eliminar'])
+		expect(bar().getAllByRole('button').slice(2, 11).map(b => b.getAttribute('aria-label'))).toEqual(['Editar', 'Guardar', 'Guardar como…', 'Guardar todo', 'Cancelar', 'Renombrar', 'Eliminar', 'Deshacer', 'Rehacer'])
 		expect(bar().getByRole('button', { name: 'Deshacer' }).hasAttribute('disabled')).toBe(true)
 		fireEvent.click(visible().getByRole('button', { name: 'quitar del diagrama Customers' }))
 		await waitFor(() => expect(container.querySelectorAll('[role=tabpanel]:not([hidden]) [data-entity]')).toHaveLength(1))

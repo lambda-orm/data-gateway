@@ -45,9 +45,9 @@ export const ActionBar: React.FC<ActionBarProps> = ({ actions, fixed = false, sa
 						<Icons.saveAll size={18} />{saveAll.count > 0 && <span className="lw-count" aria-hidden="true">{saveAll.count}</span>}
 					</button>
 				),
-				tool('cancel', m.cancel, Icons.close))}
+				tool('cancel', m.cancel, Icons.close),
+				tool('rename', m.renameElement, Icons.rename), tool('remove', m.deleteElement, Icons.trash))}
 			{group(tool('undo', x.undo, Icons.undo, 'Ctrl+Z'), tool('redo', x.redo, Icons.redo, 'Ctrl+Y'))}
-			{group(tool('rename', m.renameElement, Icons.rename), tool('remove', m.deleteElement, Icons.trash))}
 			{group(
 				copy && <button key="copy" type="button" className="lw-tool" aria-label={w.copyQuery} title={copied ? w.copiedQuery : w.copyQuery} disabled={copy.disabled} onClick={copy.run}><Icons.copy size={18} /></button>,
 				tool('format', w.formatQueryText, Icons.format, undefined, false),
