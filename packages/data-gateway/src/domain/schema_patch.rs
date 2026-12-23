@@ -127,6 +127,17 @@ pub fn references_of(schema: &Value, at: &[String]) -> Vec<String> {
                 }
             }
         }
+        for v in infrastructure(schema, "views") {
+            for r in list(v, "roles") {
+                if list(r, "entities").iter().any(|e| name(e) == element) {
+                    found.push(format!(
+                        "infrastructure/views/{}/roles/{}/entities/{element}",
+                        name(v),
+                        name(r)
+                    ));
+                }
+            }
+        }
     }
     if section == "domain" && collection == "entities" && sub == "properties" && at.len() == 5 {
         if let Some(owner) = entities(schema).iter().find(|e| name(e) == element) {
@@ -152,6 +163,25 @@ pub fn references_of(schema: &Value, at: &[String]) -> Vec<String> {
                     found.push(format!("domain/entities/{}/relations/{}", name(e), name(r)));
                 }
             }
+        }
+        for v in infrastructure(schema, "views") {
+            let says = |of: &Value| {
+                list(of, "entities")
+                    .iter()
+                    .any(|e| name(e) == element && list(e, "properties").iter().any(|p| name(p) == sub_name))
+            };
+            let mut places = Vec::new();
+            if says(v) {
+                places.push(format!("infrastructure/views/{}", name(v)));
+            }
+            for r in list(v, "roles").iter().filter(|r| says(r)) {
+                places.push(format!("infrastructure/views/{}/roles/{}", name(v), name(r)));
+            }
+            found.extend(
+                places
+                    .into_iter()
+                    .map(|p| format!("{p}/entities/{element}/properties/{sub_name}")),
+            );
         }
         for m in infrastructure(schema, "mappings") {
             for e in list(m, "entities") {
@@ -247,6 +277,12 @@ fn set_if(value: &mut Value, key: &str, from: &str, to: &str) {
     }
 }
 
+/// What a view and each of its roles say of the entities
+const VIEW_ENTITIES: [&[&str]; 2] = [
+    &["infrastructure", "views", "entities"],
+    &["infrastructure", "views", "roles", "entities"],
+];
+
 /// A rename and what points to the element, renamed too
 fn rename_references(schema: &mut Value, at: &[String], to: &str) {
     let seg = |i: usize| at.get(i).cloned().unwrap_or_default();
@@ -262,8 +298,10 @@ fn rename_references(schema: &mut Value, at: &[String], to: &str) {
         for e in each_mut(schema, &["infrastructure", "mappings", "entities"]) {
             set_if(e, "name", &element, to);
         }
-        for e in each_mut(schema, &["infrastructure", "views", "entities"]) {
-            set_if(e, "name", &element, to);
+        for path in VIEW_ENTITIES {
+            for e in each_mut(schema, path) {
+                set_if(e, "name", &element, to);
+            }
         }
     }
     if section == "domain" && collection == "entities" && sub == "properties" && at.len() == 5 {
@@ -293,10 +331,16 @@ fn rename_references(schema: &mut Value, at: &[String], to: &str) {
                 }
             }
         }
-        for e in each_mut(schema, &["infrastructure", "mappings", "entities"]) {
-            if name(e) == element {
-                for p in each_mut(e, &["properties"]) {
-                    set_if(p, "name", &sub_name, to);
+        for path in [
+            VIEW_ENTITIES[0],
+            VIEW_ENTITIES[1],
+            &["infrastructure", "mappings", "entities"],
+        ] {
+            for e in each_mut(schema, path) {
+                if name(e) == element {
+                    for p in each_mut(e, &["properties"]) {
+                        set_if(p, "name", &sub_name, to);
+                    }
                 }
             }
         }
@@ -566,6 +610,40 @@ mod tests {
             apply_patch(&schema(), &p).unwrap_err(),
             PatchError::Invalid("\"Categories\" is taken".into())
         );
+    }
+
+    #[test]
+    fn a_rename_in_the_views_and_their_roles() {
+        let mut schema = schema();
+        let entities = json!([{ "name": "Products", "properties": [{ "name": "category", "exclude": true }] }]);
+        schema["infrastructure"]["views"] =
+            json!([{ "name": "crm", "entities": entities, "roles": [{ "name": "reader", "entities": entities }] }]);
+        let entity = ["domain", "entities", "Products"];
+        let property = ["domain", "entities", "Products", "properties", "category"];
+        for (at, to, read) in [
+            (&entity[..], "Items", "/name"),
+            (&property[..], "kind", "/properties/0/name"),
+        ] {
+            let p = SchemaPatch {
+                to: Some(to.into()),
+                ..patch("rename", at)
+            };
+            let out = apply_patch(&schema, &p).unwrap();
+            let view = &out.schema["infrastructure"]["views"][0];
+            for of in [view, &view["roles"][0]] {
+                assert_eq!(of["entities"][0].pointer(read).unwrap(), to);
+            }
+            for place in [
+                "infrastructure/views/crm/entities/",
+                "infrastructure/views/crm/roles/reader/",
+            ] {
+                assert!(
+                    out.references.iter().any(|r| r.starts_with(place)),
+                    "{place} {:?}",
+                    out.references
+                );
+            }
+        }
     }
 
     #[test]

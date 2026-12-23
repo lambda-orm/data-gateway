@@ -53,8 +53,8 @@ export class RestAdminApi implements AdminApiPort {
 		}
 	}
 
-	public async readSchema (schema: string) {
-		return (await this.request(`/workspaces/${schemaSegment(schema)}/schema`)).body as { text: string, version: string }
+	public async readSchema (schema: string, complete = false) {
+		return (await this.request(`/workspaces/${schemaSegment(schema)}/schema${complete ? '?complete=true' : ''}`)).body as { text: string, version: string }
 	}
 
 	public async history (schema: string, query: SchemaHistoryQuery = {}) {
@@ -74,6 +74,14 @@ export class RestAdminApi implements AdminApiPort {
 
 	public async writeProjectFile (schema: string, file: string, text: string, version: string) {
 		return (await this.request(`/workspaces/${schemaSegment(schema)}/project-file?file=${encodeURIComponent(file)}`, { method: 'PUT', body: { text }, headers: { 'If-Match': `"${version}"` } })).body as { path: string, version: string }
+	}
+
+	public async viewFile (schema: string, file: string) {
+		return (await this.request(`/workspaces/${schemaSegment(schema)}/view-file?file=${encodeURIComponent(file)}`)).body as { path: string, view: string, text: string, version: string }
+	}
+
+	public async writeViewFile (schema: string, file: string, text: string, version: string) {
+		return (await this.request(`/workspaces/${schemaSegment(schema)}/view-file?file=${encodeURIComponent(file)}`, { method: 'PUT', body: { text }, headers: { 'If-Match': `"${version}"` } })).body as { path: string, version: string }
 	}
 
 	public async createProject (schema: string, project: { name: string, file?: string, description?: string, content?: Record<string, unknown>[] }) {

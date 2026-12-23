@@ -295,7 +295,11 @@ export interface AdminApiPort {
 	scope? (schema: string): Promise<SchemaScope>
 	/** its session works with this role of λORM (view.role) and this stage in a schema; {} forgets the choice */
 	choose? (schema: string, choice: { view?: string, stage?: string }): Promise<void>
-	readSchema (schema: string): Promise<{ text: string, version: string }>
+	/**
+	 * the lambdaORM.yaml as it is written. complete: with its views as they are in their files, to read or patch the model
+	 * (never to write the text back); a gateway without files of views answers it as it is written
+	 */
+	readSchema (schema: string, complete?: boolean): Promise<{ text: string, version: string }>
 	/** the history of a schema, the newest first (a gateway that keeps it: 4.1.0) */
 	history? (schema: string, query?: SchemaHistoryQuery): Promise<{ items: SchemaChange[], nextCursor?: string }>
 	/**
@@ -328,6 +332,10 @@ export interface AdminApiPort {
 	projectFile? (schema: string, file: string): Promise<{ path: string, project: string, text: string, version: string }>
 	/** writes the file of a project if it is still the version read (412 with the current text when not) */
 	writeProjectFile? (schema: string, file: string, text: string, version: string): Promise<{ path: string, version: string }>
+	/** the file of a view with its roles (infrastructure.views[].file, λORM ≥ 0.1.23) */
+	viewFile? (schema: string, file: string): Promise<{ path: string, view: string, text: string, version: string }>
+	/** writes the file of a view if it is still the version read (412 with the current text when not) */
+	writeViewFile? (schema: string, file: string, text: string, version: string): Promise<{ path: string, version: string }>
 	/** a new project of the application in its own file (projects/<name>.yaml by default) and its reference */
 	createProject? (schema: string, project: { name: string, file?: string, description?: string, content?: Record<string, unknown>[] }): Promise<{ name: string, file: string, version: string }>
 	/**

@@ -38,7 +38,7 @@ const KEYS: Record<string, string[]> = {
 	'infrastructure.stages.*.sources.*': ['name', 'condition'],
 	// the views (docs/VIEWS.md of λORM) and their roles (VIEWS_AUTHORIZATION.md): a property of a role, its mask
 	// (readExp) and the rows where it writes it (writeExp)
-	'infrastructure.views.*': ['name', 'pii', 'entities', 'roles'],
+	'infrastructure.views.*': ['name', 'file', 'pii', 'entities', 'roles'],
 	'infrastructure.views.*.entities.*': ['name', 'childs', 'filter', 'properties'],
 	'infrastructure.views.*.entities.*.properties.*': ['name', 'exclude', 'readExp', 'default', 'type', 'length', 'description'],
 	'infrastructure.views.*.roles.*': ['name', 'extends', 'entities'],

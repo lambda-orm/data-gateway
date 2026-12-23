@@ -2,10 +2,13 @@
 
 ### Unreleased
 
+- **A view with its roles in a file of its own**: the form of a view has *File of its own* (`views/crm.yaml`): with it,
+  the view moves there; empty, it goes back to the `lambdaORM.yaml`. The files of the views are with those of the
+  projects in the configuration files, and are edited as text. It needs the data-gateway on λORM 0.1.23.
 - **A wizard that takes entities from a database**, in the sources of a schema (needs the data-gateway with
   `/admin/schema-wizard`): the source or a new connection, its tables, their columns, and what changes in the
   `lambdaORM.yaml`, step by step in a tab.
-- **A new source, step by step** (the + of `sources`): of a known product (201 of them, 274 from λORM 0.1.22, in cards or in a list, with a
+- **A new source, step by step** (the + of `sources`): of a known product (389 of them with λORM 0.1.23, in cards or in a list, with a
   search), its version and database, its entities and properties, the queries of its project that can be planned on
   them, and its connection, which may be left for later (the source is shown disconnected); or of any other database. A
   prefix for all its entities, empty by default; a known product suggests one (λORM ≥ 0.1.22).

@@ -276,7 +276,7 @@ export const SchemaForms: React.FC<SchemaFormsProps> = ({ admin, theme, schema, 
 
 	const load = useCallback(async () => {
 		try {
-			const file = await admin.readSchema(schema)
+			const file = await admin.readSchema(schema, true)
 			setDoc(fromYaml(file.text) ?? {})
 			setError(undefined)
 		} catch (e: any) { setError(e?.message ?? String(e)) }
@@ -632,6 +632,14 @@ export const SchemaForms: React.FC<SchemaFormsProps> = ({ admin, theme, schema, 
 				<>
 					{isNew && text('name')}
 					{select('pii', ['mask', 'hash', 'exclude'])}
+					{/* where it is written: a file of its own (it moves there with its roles), or the lambdaORM.yaml */}
+					{(editable || draft.file) && (
+						<label className="lw-form-field" title={m.viewFileHint}>
+							<span>{m.viewFile}</span>
+							<input aria-label={m.viewFile} readOnly={!editable} value={draft.file ?? ''} placeholder={`views/${draft.name || 'name'}.yaml`}
+								onChange={e => setDraft({ ...draft, file: e.target.value.trim() || undefined })} />
+						</label>
+					)}
 					<ViewEditor kind="view" element={draft} onChange={setDraft} editable={editable} domainEntities={listAt(doc, ['domain', 'entities'])}
 						api={api} admin={admin} schema={schema} m={m} theme={theme} locale={locale} />
 				</>

@@ -6,7 +6,16 @@ All notable changes to this project will be documented in this file.
 
 ### Unreleased
 
-- **An MCP server as a source** (the dialect `Mcp`, λORM ≥ 0.1.22): its tools are the operations of the entities, and 12 known
+- **A view with its roles in a file of its own** (`infrastructure.views: [{ name: crm, file: views/crm.yaml }]`, λORM ≥
+  0.1.23), as the projects have theirs. A schema whose view has no file, or a wrong one, doesn't load. The changes of
+  the model (`PATCH`, `model_patch`, `admin_schema_patch`) see each view complete and write it where it is: with a new
+  `file` it moves there, without it it goes back to the `lambdaORM.yaml`. `GET …/schema?complete=true` and `model_get`
+  give the views complete; `GET|PUT …/view-file?file=` is the text of one (`infrastructure.read`, `.write`). A copy of a
+  workspace takes the files of its views. A file is of one view or of one project only: who edits the queries of a
+  project can't change what a role reads.
+- **An entity or a property renamed is renamed in the roles of the views too** (and a property in the views): the change was
+  rejected, because the role named one that was not there. They are also in who uses it.
+- **An MCP server as a source** (the dialect `Mcp`, λORM ≥ 0.1.22): its tools are the operations of the entities, and 16 known
   products are read that way (`gitea_mcp`, `grafana_mcp`, `netbox_mcp`…). A server by stdio needs `LAMBDAORM_MCP_STDIO=true`.
 - **A schema from a database** (docs/SOURCE.md §11), for the wizard of the IDE: `POST /admin/schema-wizard/structure`
   (the tables of a connection that is not saved, or of a source) and `POST /admin/schema-wizard/preview` (the
@@ -32,8 +41,9 @@ All notable changes to this project will be documented in this file.
   in order: all of them, or none.
 - **The `description` of a source** in the `lambdaORM.yaml` stays when pull, introspect or incorporate write it (λORM
   does not have it and it was taken out).
-- λORM 0.1.22, and from 0.1.21: MySQL and SQLite quote more reserved words; in MySQL the date zero is read as null and only `TINYINT(1)`
-  is a boolean.
+- λORM 0.1.23 (from 0.1.20): a view with its roles in a file of its own; 389 known products, of them 169 read by their API
+  and 16 by their MCP server; MySQL and SQLite quote more reserved words; in MySQL the date zero is read as null and only
+  `TINYINT(1)` is a boolean.
 
 ### 9.37.1 (2026-12-21)
 
