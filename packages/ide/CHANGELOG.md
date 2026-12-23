@@ -1,6 +1,6 @@
 # Changelog
 
-### Unreleased
+### 1.34.0 (2026-12-23)
 
 - **The known products by pages** (24, 48 or 96, the choice is kept), in cards and in the list, in the line of the search,
   which is in all of them.
