@@ -278,6 +278,21 @@ export const SourceWizard: React.FC<SourceWizardProps> = ({ admin, schema, sourc
 		origin: w.stepOrigin, version: w.stepVersion, take: w.stepTake, project: w.stepProject, connection: w.stepConnection,
 		source: initial === undefined ? w.stepConnection : w.stepSource, entities: m.stepEntities, properties: m.stepProperties, review: m.stepReview
 	}
+	/** of a step that is done, what was chosen in it */
+	const chosenIn = (s: Step): string | undefined => {
+		switch (s) {
+			case 'origin': return isKnown ? product?.title : w.unknown
+			case 'version': return `${version} · ${databaseName(source.dialect)}`
+			case 'take':
+			case 'entities': return format(w.chosen, { n: choice.tables.length, total: tables.length })
+			case 'properties': return `${w.columns}: ${tables.filter(t => choice.tables.includes(t.mapping)).reduce((n, t) => n + chosenColumns(choice, t, knownTable(known, t.mapping)).length, 0)}`
+			case 'project': return adds ? project?.name : w.none
+			case 'connection': return later ? w.stepLater : databaseName(source.dialect)
+			case 'source': return saved === NEW ? source.name : saved
+			default: return undefined
+		}
+	}
+	const shownSteps = origin || initial !== undefined ? steps : (['origin'] as Step[])
 	const nameField = (
 		<label className="lw-form-field"><span>{w.sourceName}</span>
 			<input aria-label="source name" value={source.name} onChange={e => setSource({ ...source, name: e.target.value.replace(/[^A-Za-z0-9_-]/g, '') })} />
@@ -312,12 +327,16 @@ export const SourceWizard: React.FC<SourceWizardProps> = ({ admin, schema, sourc
 		<div className={`lw-source-wizard lw-workbench lw-${theme}`}>
 			<h3>{initial === undefined ? w.newTitle : w.title}{isKnown && product && step !== 'origin' ? ` · ${product.title} ${version}` : ''} <code>/{schema}</code></h3>
 			<div className="lw-wizard-head">
-				<Steps steps={(origin || initial !== undefined ? steps : (['origin'] as Step[])).map(s => ({ id: s, label: labels[s] }))} current={step} open={!origin && initial === undefined}
+				<Steps steps={shownSteps.map((s, i) => ({
+					id: s,
+					label: labels[s],
+					detail: i < at ? chosenIn(s) : i > at ? w.stepPending : origin || initial !== undefined ? format(w.stepOf, { n: at + 1, total: steps.length }) : undefined
+				}))} current={step} open={!origin && initial === undefined}
 					disabled={busy} onBack={id => go(id as Step)()} />
 				<div className="lw-form-actions">
-					<button type="button" onClick={onClose}>{m.cancel}</button>
-					<button type="button" disabled={busy || at <= 0} onClick={() => go(steps[at - 1])()}>{m.back}</button>
-					<button type="button" className="lw-primary" disabled={busy || !ready[step]} onClick={next[step]}>{step !== 'review' ? m.next : w.apply}</button>
+					<button type="button" className="lw-wizard-cancel" onClick={onClose}>{m.cancel}</button>
+					<button type="button" disabled={busy || at <= 0} onClick={() => go(steps[at - 1])()}><Icons.back />{m.back}</button>
+					<button type="button" className="lw-primary" disabled={busy || !ready[step]} onClick={next[step]}>{step !== 'review' ? <>{m.next}<Icons.chevron /></> : <><Icons.check />{w.apply}</>}</button>
 				</div>
 			</div>
 			{busy && doc && step !== 'review' && <p className="lw-type" role="status">{step === 'source' ? isApi ? w.readingApi : w.reading : w.preparing}</p>}

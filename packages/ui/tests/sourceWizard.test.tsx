@@ -329,7 +329,9 @@ describe('a known product', () => {
 		await screen.findByLabelText('Version')
 		const steps = screen.getAllByRole('listitem').filter(li => li.closest('.lw-steps'))
 		expect(steps.map(li => li.getAttribute('aria-current'))).toEqual([null, 'step', null, null, null, null])
-		fireEvent.click(within(steps[0]).getByRole('button', { name: 'Origin' }))
+		// each one with what was chosen in it, or where it is
+		expect(steps.slice(0, 3).map(li => li.title)).toEqual(['Origin: P30', 'Version and database: Step 2 of 6', 'Entities and properties: Pending'])
+		fireEvent.click(within(steps[0]).getByRole('button'))
 		expect(cards()[0]).toBe('P25')
 		// more by page: the first one shown stays in sight, and it is kept
 		fireEvent.change(screen.getByLabelText('Per page'), { target: { value: '48' } })

@@ -745,23 +745,29 @@ button.lw-badge-link:hover { color: var(--lw-fg); border-color: var(--lw-accent)
 .lw-mark-differs { color: var(--lw-warning); }
 .lw-mark-extra { color: var(--lw-accent); }
 .lw-in-step { color: var(--lw-ok); }
-/* the steps of a wizard (Steps): a mark for each one, joined by a line that is colored up to the current one */
-.lw-steps { display: flex; align-items: center; min-width: 0; list-style: none; padding: 0; margin: 0 0 var(--lw-space-3); color: var(--lw-muted); }
+/* the steps of a wizard (Steps): a mark for each one with its name and what was chosen in it, joined by a line that is
+   colored up to the current one */
+.lw-steps { display: flex; align-items: center; min-width: 0; list-style: none; padding: 0; margin: 0 0 var(--lw-space-3); }
 .lw-steps > li { display: flex; align-items: center; min-width: 0; }
 /* the lines take what is left, so that no name is cut while there is room */
-.lw-steps > li + li { flex: 1 1 auto; max-width: 260px; }
-.lw-steps > li + li::before { content: ''; flex: 1 0 12px; height: 2px; margin: 0 var(--lw-space-2); border-radius: 1px; background: var(--lw-border); }
+.lw-steps > li + li { flex: 1 1 auto; max-width: 280px; }
+.lw-steps > li + li::before { content: ''; flex: 1 0 8px; height: 2px; margin: 0 7px; border-radius: 1px; background: var(--lw-strong-border); }
 .lw-steps > li.lw-done + li::before { background: var(--lw-accent); }
-.lw-step { display: inline-flex; align-items: center; gap: var(--lw-space-2); min-width: 0; }
-.lw-workbench .lw-steps button.lw-step { height: auto; min-height: 0; padding: 2px 6px 2px 2px; margin: 0 -6px 0 -2px; border-color: transparent; border-radius: var(--lw-pill); background: none; box-shadow: none; color: inherit; font: inherit; }
-.lw-workbench .lw-steps button.lw-step:not(:disabled):hover { background: var(--lw-hover); border-color: transparent; color: var(--lw-fg); }
+.lw-step { display: inline-flex; align-items: center; gap: 7px; min-width: 0; text-align: left; }
+.lw-workbench .lw-steps button.lw-step { height: auto; min-height: 0; padding: 4px 8px 4px 4px; margin: -4px -8px -4px -4px; justify-content: flex-start; border-color: transparent; border-radius: var(--lw-radius); background: none; box-shadow: none; color: inherit; font: inherit; }
+.lw-workbench .lw-steps button.lw-step:not(:disabled):hover { background: var(--lw-hover); border-color: transparent; }
 .lw-workbench .lw-steps button.lw-step:disabled { opacity: 1; }
-.lw-step-mark { flex: none; display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; width: 24px; height: 24px; border: 1.5px solid var(--lw-strong-border); border-radius: 50%; background: var(--lw-bg); font-size: var(--lw-text-sm); font-weight: 600; font-variant-numeric: tabular-nums; }
-.lw-step-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.lw-steps .lw-done .lw-step-mark { border-color: var(--lw-accent); background: var(--lw-selected); color: var(--lw-accent); }
-.lw-steps .lw-active { color: var(--lw-fg); font-weight: 600; }
-.lw-steps .lw-active .lw-step-mark { border-color: var(--lw-accent); background: var(--lw-accent); color: #fff; }
-.lw-dark .lw-steps .lw-active .lw-step-mark { color: #0b1220; }
+.lw-step-mark { flex: none; display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; width: 28px; height: 28px; border: 2px solid var(--lw-strong-border); border-radius: 50%; background: var(--lw-bg); color: var(--lw-muted); font-size: var(--lw-text-md); font-weight: 600; font-variant-numeric: tabular-nums; }
+.lw-step-text { display: flex; flex-direction: column; min-width: 0; line-height: 1.3; }
+.lw-step-label, .lw-step-detail { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lw-step-label { color: var(--lw-muted); font-weight: 500; }
+.lw-step-detail { max-width: 110px; color: var(--lw-muted); font-size: var(--lw-text-xs); }
+.lw-steps .lw-done .lw-step-label, .lw-steps .lw-active .lw-step-label { color: var(--lw-fg); }
+.lw-steps .lw-active .lw-step-label { font-weight: 600; }
+.lw-steps .lw-done .lw-step-mark { border-color: var(--lw-accent); background: var(--lw-accent); color: #fff; }
+.lw-steps .lw-active .lw-step-mark { border-color: var(--lw-accent); color: var(--lw-accent); box-shadow: 0 0 0 4px color-mix(in srgb, var(--lw-accent) 18%, transparent); }
+.lw-steps .lw-active .lw-step-detail { color: var(--lw-accent); }
+.lw-dark .lw-steps .lw-done .lw-step-mark { color: #0b1220; }
 .lw-status-new td:nth-child(2) { color: var(--lw-accent); }
 .lw-status-differs td:nth-child(2) { color: var(--lw-warning); }
 .lw-status-onlyInSchema td:nth-child(2) { color: var(--lw-error); }
@@ -909,17 +915,20 @@ textarea.lw-enum-description { min-height: 56px; width: 100%; box-sizing: border
    what is under them scrolls */
 .lw-source-wizard { container-type: inline-size; height: 100%; min-height: 0; box-sizing: border-box; padding: 10px; display: flex; flex-direction: column; }
 .lw-source-wizard > h3 { margin: 0; }
-.lw-wizard-head { flex: none; display: flex; align-items: center; justify-content: space-between; gap: var(--lw-space-4); padding: var(--lw-space-2) 0; margin-bottom: var(--lw-space-3); border-bottom: 1px solid var(--lw-border); }
+.lw-wizard-head { flex: none; display: flex; align-items: center; justify-content: space-between; gap: var(--lw-space-3); margin-bottom: var(--lw-space-2); padding: 12px 14px; border: 1px solid var(--lw-border); border-radius: var(--lw-radius-lg); background: var(--lw-panel); }
 .lw-wizard-head > .lw-steps { flex: 1 1 auto; margin: 0; }
 .lw-wizard-head > .lw-form-actions { flex: none; margin: 0; }
+.lw-wizard-head > .lw-form-actions > button { display: inline-flex; align-items: center; gap: 4px; }
+.lw-workbench .lw-wizard-head .lw-wizard-cancel { border-color: transparent; background: none; color: var(--lw-muted); }
 /* without room for every name: only that of the current step; with less, the buttons under them */
-@container (max-width: 1060px) {
+@container (min-width: 1400px) { .lw-wizard-head .lw-step-detail { max-width: 180px; } }
+@container (max-width: 1110px) {
   .lw-wizard-head > .lw-steps > li { min-width: max-content; }
-  .lw-wizard-head > .lw-steps > li:not(.lw-active) .lw-step-label { display: none; }
+  .lw-wizard-head > .lw-steps > li:not(.lw-active) .lw-step-text { display: none; }
   .lw-wizard-head > .lw-steps > li + li { max-width: 60px; }
   .lw-wizard-head > .lw-steps > li.lw-active { max-width: none; flex-grow: 0; }
 }
-@container (max-width: 700px) {
+@container (max-width: 720px) {
   .lw-wizard-head { flex-wrap: wrap; gap: var(--lw-space-2); }
   .lw-wizard-head > .lw-form-actions { margin-left: auto; }
   .lw-wizard-head > .lw-steps > li + li::before { flex-basis: 6px; margin: 0 4px; }
@@ -984,14 +993,13 @@ textarea.lw-enum-description { min-height: 56px; width: 100%; box-sizing: border
 .lw-product-icon img { width: 74%; height: 74%; object-fit: contain; }
 .lw-product-generic { border-color: transparent; background: color-mix(in srgb, currentColor 13%, var(--lw-bg)); }
 .lw-known-row { cursor: pointer; }
-/* the pages of a list: always in sight, under what scrolls */
-.lw-pager { position: sticky; bottom: 0; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: var(--lw-space-2) var(--lw-space-4); margin-top: var(--lw-space-3); padding: var(--lw-space-2) 0; border-top: 1px solid var(--lw-border); background: var(--lw-bg); }
+/* the pages of a list, in its bar */
+.lw-pager { display: flex; align-items: center; gap: var(--lw-space-2); }
 .lw-pager > .lw-type { color: var(--lw-muted); font-variant-numeric: tabular-nums; }
-.lw-pager-pages { display: inline-flex; align-items: center; gap: 4px; margin-left: auto; }
+.lw-pager-pages { display: inline-flex; align-items: center; gap: 2px; }
 .lw-pager-pages > span { min-width: 30px; text-align: center; color: var(--lw-muted); }
 .lw-workbench .lw-pager-pages > button { display: inline-flex; align-items: center; justify-content: center; min-width: 30px; height: 30px; padding: 0 6px; background: none; border-color: transparent; font-variant-numeric: tabular-nums; }
 .lw-workbench .lw-pager-pages > button.lw-active { border-color: var(--lw-accent); background: var(--lw-selected); font-weight: 600; }
-.lw-pager-previous > svg { transform: rotate(180deg); }
 /* under its field, after its label (.lw-form-field) */
 .lw-prefix-suggested { margin: 4px 0 4px 128px; }
 .lw-known-queries ul { list-style: none; margin: 0; padding: 0; }
