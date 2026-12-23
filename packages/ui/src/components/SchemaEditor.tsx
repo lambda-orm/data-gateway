@@ -3,6 +3,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { AdminApiPort, SchemaIssue } from '../application/ports'
 import { adminMessagesOf, format } from '../domain/adminI18n'
 import { EditorMarker } from '../domain/workspace'
+import { useTabActions } from './TabActionsContext'
 import { CodeEditor } from './CodeEditor'
 import { schemaCompletions } from '../domain/schemaCompletion'
 
@@ -102,9 +103,9 @@ export const SchemaEditor: React.FC<SchemaEditorProps> = ({ admin, schema, writa
 
 	useEffect(() => { if (!notice) return; const t = setTimeout(() => setNotice(undefined), 5000); return () => clearTimeout(t) }, [notice])
 
-	const save = async (over?: string) => {
+	const save = async (over?: string): Promise<boolean> => {
 		const { base, draft } = state.current
-		if (!base || saving || !writable || !editing) return
+		if (!base || saving || !writable || !editing) return false
 		setSaving(true)
 		setError(undefined)
 		try {
@@ -116,12 +117,14 @@ export const SchemaEditor: React.FC<SchemaEditorProps> = ({ admin, schema, writa
 			setTheirs(undefined)
 			setEditing(false)
 			setNotice(m.saved)
+			return true
 		} catch (e: any) {
 			if (statusOf(e) === 412 && e.details?.text !== undefined) setTheirs({ text: e.details.text, version: e.details.version, why: 'conflict', by: e.details.changedBy })
 			else if (statusOf(e) === 422 && Array.isArray(e.details?.issues)) {
 				setIssues(e.details.issues)
 				setError(m.invalidNotSaved)
 			} else setError(e?.message ?? String(e))
+			return false
 		} finally {
 			setSaving(false)
 		}
@@ -144,6 +147,13 @@ export const SchemaEditor: React.FC<SchemaEditorProps> = ({ admin, schema, writa
 		}
 	}
 
+	const cancel = () => { setDraft(base?.text ?? ''); setEditing(false); setTheirs(undefined); setError(undefined) }
+	const barred = useTabActions({
+		...(writable && !editing ? { edit: { run: () => setEditing(true), disabled: base === undefined } } : {}),
+		...(writable && editing ? { save: { run: () => { save() }, disabled: !dirty || saving }, cancel: { run: cancel, disabled: saving } } : {}),
+		...(dirty ? { pending: () => save() } : {})
+	})
+
 	return (
 		<section className="lw-schema-editor" aria-label={`${title} — ${schema || '/'}`} onKeyDownCapture={keys}>
 			<div className="lw-toolbar">
@@ -154,10 +164,10 @@ export const SchemaEditor: React.FC<SchemaEditorProps> = ({ admin, schema, writa
 				{dirty && <span className="lw-type">• {m.unsaved}</span>}
 				<span className="lw-spacer" />
 				{!writable && <span className="lw-type">{m.readOnlySchema}</span>}
-				{writable && !editing && <button type="button" className="lw-primary" onClick={() => setEditing(true)} disabled={base === undefined}>{m.edit}</button>}
-				{writable && editing && (
+				{!barred && writable && !editing && <button type="button" className="lw-primary" onClick={() => setEditing(true)} disabled={base === undefined}>{m.edit}</button>}
+				{!barred && writable && editing && (
 					<>
-						<button type="button" onClick={() => { setDraft(base?.text ?? ''); setEditing(false); setTheirs(undefined); setError(undefined) }} disabled={saving}>{m.cancel}</button>
+						<button type="button" onClick={cancel} disabled={saving}>{m.cancel}</button>
 						<button type="button" className="lw-primary" onClick={() => save()} disabled={!dirty || saving}>{saving ? m.saving : m.save}</button>
 					</>
 				)}

@@ -1,3 +1,4 @@
+import { useTabActions } from './TabActionsContext'
 import React, { useEffect, useMemo, useState } from 'react'
 import { DataTable } from './DataTable'
 import { AdminApiPort, QueryApiPort } from '../application/ports'
@@ -69,6 +70,11 @@ export const EntityView: React.FC<EntityViewProps> = ({ api, schema, entity: nam
 	const [canWrite, setCanWrite] = useState(false)
 	// the property whose expressions are shown under the table
 	const [expressionsShown, setExpressionsShown] = useState<string>()
+
+	const barred = useTabActions({
+		...(onEdit ? { edit: { run: () => onEdit(schema, name) } } : {}),
+		...(onRemove ? { remove: { run: () => onRemove(schema, name) } } : {})
+	})
 
 	useEffect(() => { loadDomain().then(setDomain, e => setError(e?.message ?? String(e))) }, [loadDomain])
 
@@ -167,8 +173,8 @@ export const EntityView: React.FC<EntityViewProps> = ({ api, schema, entity: nam
 				})()}
 				<span className="lw-spacer" />
 				{tracesUrl && <a href={tracesUrl} target="_blank" rel="noopener noreferrer">{a.viewTraces}</a>}
-				{onRemove && <button className="lw-danger" onClick={() => onRemove(schema, entity.name)}>{removeLabel}</button>}
-				{onEdit && <button onClick={() => onEdit(schema, entity.name)}>{editLabel}</button>}
+				{!barred && onRemove && <button className="lw-danger" onClick={() => onRemove(schema, entity.name)}>{removeLabel}</button>}
+				{!barred && onEdit && <button onClick={() => onEdit(schema, entity.name)}>{editLabel}</button>}
 				{!entity.abstract && <button className="lw-primary" onClick={() => onQuery(schema, entity.name)}>{m.queryIt}</button>}
 			</div>
 			<div className="lw-toolbar" role="tablist" aria-label={entity.name}>

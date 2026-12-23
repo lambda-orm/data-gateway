@@ -15,7 +15,9 @@ import { ExpressionView } from './ExpressionView'
 import { basesOf, EXPRESSION_HELP, PROPERTY_EXPRESSIONS, propertiesIn } from '../domain/diagram'
 import { Icons } from './dialogs'
 import { CodeEditor } from './CodeEditor'
+import { TabActions } from '../domain/tabActions'
 import { FormPlaceContext } from './FormPlace'
+import { useTabActions } from './TabActionsContext'
 import { ConnectionEditor } from './ConnectionEditor'
 import { inheritanceOf, inheritedByBase } from '../domain/inheritance'
 
@@ -324,10 +326,10 @@ export const SchemaForms: React.FC<SchemaFormsProps> = ({ admin, theme, schema, 
 		roles: listAt(doc, sectionAt('roles')).map((e: Json) => e?.name).filter(Boolean)
 	}) as Record<Section, string[]>, [doc, selected?.view])
 
-	const attempt = async (action: () => Promise<void>) => {
+	const attempt = async (action: () => Promise<void>): Promise<boolean> => {
 		setBusy(true)
 		setError(undefined)
-		try { await action() } catch (e: any) {
+		try { await action(); return true } catch (e: any) {
 			if (e?.status === 412 && e.details?.current) {
 				setRead(e.details.current)
 				setDraft(JSON.parse(JSON.stringify(e.details.current)))
@@ -335,10 +337,12 @@ export const SchemaForms: React.FC<SchemaFormsProps> = ({ admin, theme, schema, 
 				await load()
 			} else if (e?.status === 403) setError(`${m.forbidden}: ${e?.message ?? String(e)}`)
 			else setError(e?.details?.issues ? e.details.issues.map((i: Json) => i.message).join('; ') : e?.message ?? String(e))
+			return false
 		} finally { setBusy(false) }
 	}
 
-	const save = () => attempt(async () => {
+	/** everything: all its tabs (Save All), not only the one shown; the form stays, read only */
+	const save = (everything = false) => attempt(async () => {
 		if (!selected || !draft) return
 		const at = sectionAt(selected.section)
 		if (selected.name === undefined) {
@@ -347,7 +351,7 @@ export const SchemaForms: React.FC<SchemaFormsProps> = ({ admin, theme, schema, 
 			onChanged?.({ section: selected.section, name: draft.name, ...(selected.view ? { view: selected.view } : {}) })
 		} else {
 			const to = newName?.trim()
-			const value = clean(withPart(read, draft))
+			const value = clean(everything ? draft : withPart(read, draft))
 			if (to && to !== selected.name) {
 				const rename: SchemaPatch = { op: 'rename', at: [...at, selected.name], to, expected: read }
 				const set: SchemaPatch = { op: 'set', at: [...at, to], value: { ...value, name: to } }
@@ -365,9 +369,10 @@ export const SchemaForms: React.FC<SchemaFormsProps> = ({ admin, theme, schema, 
 		}
 		setNotice(m.saved)
 		if (focus) setEditing(false)
+		if (everything) { setEditingAll(false); setEditingParts([]) }
 		await load()
 		// opened by Edit: saved, back to the view
-		if (editRequest !== undefined && selected.name !== undefined && !part) onDone?.()
+		if (!everything && editRequest !== undefined && selected.name !== undefined && !part) onDone?.()
 	})
 
 	// what the schema is: its name, description and version (keys of the top of the lambdaORM.yaml)
@@ -785,7 +790,47 @@ export const SchemaForms: React.FC<SchemaFormsProps> = ({ admin, theme, schema, 
 	const bar = (title: string, buttons: React.ReactNode) => place
 		? place.bar && createPortal(buttons, place.bar)
 		: <div className="lw-toolbar"><strong>{title}</strong><span className="lw-spacer" />{buttons}</div>
+	const cancelAbout = () => { setEditing(false); setAbout(aboutRead); setError(undefined) }
+	const cancelApplication = () => { setEditing(false); setAppText(appRead == null ? '' : toYaml(appRead)) }
+	const cancel = () => { setEditing(false); setNewName(undefined); setDraft(read ? JSON.parse(JSON.stringify(withPart(draft, read))) : undefined); setError(undefined); if (editRequest !== undefined && !part) onDone?.() }
+	const savable = !(renamed && !newName?.trim()) && yamlError === undefined && (selected?.name !== undefined || !!draft?.name)
 	const edit = () => { if (place?.edit) { place.edit(); return } place?.show(); setEditing(true) }
+
+	// the bar over the tabs: what its own buttons do, when they would be shown (a view may have its own there now); its
+	// changes, in all its tabs
+	const free = !(place && (editing || editingParts.length > 0))
+	const shownActions = (): TabActions => {
+		if (place && !place.bar) return {}
+		if (showAbout) {
+			return {
+				...(writable && !editing ? { edit: { run: edit } } : {}),
+				...(writable && editing ? { save: { run: () => { saveAbout() }, disabled: busy }, cancel: { run: cancelAbout } } : {}),
+				...(onRemoveSchema && !editing ? { remove: { run: onRemoveSchema } } : {})
+			}
+		}
+		if (showApplication) {
+			return {
+				...(writable && !editing ? { edit: { run: edit } } : {}),
+				...(writable && editing ? { save: { run: () => { saveApplication() }, disabled: busy }, cancel: { run: cancelApplication } } : {})
+			}
+		}
+		if (!selected || !writable) return {}
+		return {
+			...(!editing ? { edit: { run: edit } } : { save: { run: () => { save() }, disabled: busy || (!changed && !renamed) || !savable } }),
+			...(editing && focus && selected.name ? { cancel: { run: cancel } } : {}),
+			...(selected.name && free ? { rename: { run: () => setRenaming(selected.name), disabled: busy || renaming !== undefined }, remove: { run: () => { place?.show(); askRemove() }, disabled: busy } } : {})
+		}
+	}
+	const pending = !writable
+		? undefined
+		: showAbout
+			? editing && about && ABOUT.some(k => about[k].trim() !== aboutRead[k]) ? saveAbout : undefined
+			: showApplication
+				? editing && appText !== undefined && appText !== (appRead == null ? '' : toYaml(appRead)) ? saveApplication : undefined
+				: selected && (editingAll || editingParts.length > 0) && (renamed || yamlError !== undefined || (draft !== undefined && JSON.stringify(clean(draft)) !== JSON.stringify(clean(read ?? {}))))
+					? async () => savable && !busy ? save(true) : false
+					: undefined
+	const barred = useTabActions({ ...shownActions(), ...(pending ? { pending } : {}) })
 
 	return (
 		<section className={focus ? 'lw-schema-forms lw-focused' : 'lw-schema-forms'} aria-label={`${m.forms} — ${schema || '/'}`}>
@@ -818,11 +863,11 @@ export const SchemaForms: React.FC<SchemaFormsProps> = ({ admin, theme, schema, 
 						{bar(m.about, (
 							<>
 							<Help section="about" locale={locale} label={m.help} />
-							{onRemoveSchema && !editing && <button type="button" className="lw-danger" onClick={onRemoveSchema}>{m.remove}</button>}
-							{writable && !editing && <button type="button" className="lw-primary" onClick={edit}>{m.edit}</button>}
-							{writable && editing && (
+							{!barred && onRemoveSchema && !editing && <button type="button" className="lw-danger" onClick={onRemoveSchema}>{m.remove}</button>}
+							{!barred && writable && !editing && <button type="button" className="lw-primary" onClick={edit}>{m.edit}</button>}
+							{!barred && writable && editing && (
 								<>
-									<button type="button" onClick={() => { setEditing(false); setAbout(aboutRead); setError(undefined) }}>{m.cancel}</button>
+									<button type="button" onClick={cancelAbout}>{m.cancel}</button>
 									<button type="button" className="lw-primary" disabled={busy} onClick={saveAbout}>{m.save}</button>
 								</>
 							)}
@@ -841,10 +886,10 @@ export const SchemaForms: React.FC<SchemaFormsProps> = ({ admin, theme, schema, 
 							<strong>{m.application}</strong>
 							<span className="lw-spacer" />
 							<Help section="application" locale={locale} label={m.help} />
-							{writable && !editing && <button type="button" className="lw-primary" onClick={() => setEditing(true)}>{m.edit}</button>}
-							{writable && editing && (
+							{!barred && writable && !editing && <button type="button" className="lw-primary" onClick={() => setEditing(true)}>{m.edit}</button>}
+							{!barred && writable && editing && (
 								<>
-									<button type="button" onClick={() => { setEditing(false); setAppText(appRead == null ? '' : toYaml(appRead)) }}>{m.cancel}</button>
+									<button type="button" onClick={cancelApplication}>{m.cancel}</button>
 									<button type="button" className="lw-primary" disabled={busy} onClick={saveApplication}>{m.save}</button>
 								</>
 							)}
@@ -858,7 +903,7 @@ export const SchemaForms: React.FC<SchemaFormsProps> = ({ admin, theme, schema, 
 				{selected && bar(`${m[selected.section]}${selected.view ? ` / ${selected.view}` : ''}${selected.name ? ` / ${selected.name}` : ''}`, (
 					<>
 						<Help section={selected.section} locale={locale} label={m.help} />
-						{writable && selected.name && renaming === undefined && !(place && (editing || editingParts.length > 0)) && <button type="button" disabled={busy} onClick={() => setRenaming(selected.name)}>{m.rename}</button>}
+						{!barred && writable && selected.name && renaming === undefined && !(place && (editing || editingParts.length > 0)) && <button type="button" disabled={busy} onClick={() => setRenaming(selected.name)}>{m.rename}</button>}
 						{renaming !== undefined && (
 							<>
 								<input aria-label={m.rename} value={renaming} onChange={e => setRenaming(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') rename(); if (e.key === 'Escape') setRenaming(undefined) }} />
@@ -866,12 +911,12 @@ export const SchemaForms: React.FC<SchemaFormsProps> = ({ admin, theme, schema, 
 								<button type="button" onClick={() => setRenaming(undefined)}>{m.cancel}</button>
 							</>
 						)}
-						{writable && selected.name && !(place && (editing || editingParts.length > 0)) && <button type="button" className="lw-danger" disabled={busy} onClick={() => { place?.show(); askRemove() }}>{m.remove}</button>}
-						{writable && !editing && <button type="button" className="lw-primary" onClick={edit}>{m.edit}</button>}
-						{writable && editing && focus && selected.name && (
-							<button type="button" onClick={() => { setEditing(false); setNewName(undefined); setDraft(read ? JSON.parse(JSON.stringify(withPart(draft, read))) : undefined); setError(undefined); if (editRequest !== undefined && !part) onDone?.() }}>{m.cancel}</button>
+						{!barred && writable && selected.name && !(place && (editing || editingParts.length > 0)) && <button type="button" className="lw-danger" disabled={busy} onClick={() => { place?.show(); askRemove() }}>{m.remove}</button>}
+						{!barred && writable && !editing && <button type="button" className="lw-primary" onClick={edit}>{m.edit}</button>}
+						{!barred && writable && editing && focus && selected.name && (
+							<button type="button" onClick={cancel}>{m.cancel}</button>
 						)}
-						{writable && editing && <button type="button" className="lw-primary" disabled={busy || (!changed && !renamed) || (renamed && !newName.trim()) || yamlError !== undefined || (selected.name === undefined && !draft?.name)} onClick={save}>{m.save}</button>}
+						{!barred && writable && editing && <button type="button" className="lw-primary" disabled={busy || (!changed && !renamed) || !savable} onClick={() => save()}>{m.save}</button>}
 					</>
 				))}
 				{error && <div className="lw-notice" role="alert">{error}</div>}

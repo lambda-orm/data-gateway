@@ -61,6 +61,8 @@ export interface QueryWorkbenchProps {
 	toolbar?: React.ReactNode
 	/** Buttons of the application after its own (the wizard) */
 	tools?: React.ReactNode
+	/** the application has copy and format in its own bar */
+	hideTextTools?: boolean
 	/** set to the undo and the redo of the editor shown (the query or the script) */
 	editorHistory?: React.MutableRefObject<EditorHistory | undefined>
 	/** Who the credential is, next to the mode (default true; false when the application shows it) */
@@ -171,7 +173,7 @@ export const QueryWorkbench: React.FC<QueryWorkbenchProps> = props => {
 						<button role="radio" aria-checked={s.mode === 'script'} className={s.mode === 'script' ? 'lw-active' : ''} onClick={() => controller.update({ mode: 'script' })}>{m.script}</button>
 					)}
 				</div>
-				<span className="lw-tool-group">
+				{!props.hideTextTools && <span className="lw-tool-group">
 					<button className="lw-tool" aria-label={m.copyQuery} title={copied ? m.copiedQuery : m.copyQuery} disabled={!(s.mode === 'query' ? s.query : s.script).trim()}
 						onClick={() => navigator.clipboard?.writeText(s.mode === 'query' ? s.query : s.script).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500) }, () => undefined)}>
 						<Icons.copy size={18} />
@@ -183,7 +185,7 @@ export const QueryWorkbench: React.FC<QueryWorkbenchProps> = props => {
 						</button>
 					)}
 					{copied && <span className="lw-type" role="status">{m.copiedQuery}</span>}
-				</span>
+				</span>}
 				{props.tools}
 				{s.whoami && props.showWho !== false && <span className="lw-who">{s.whoami.name} · {s.whoami.permissions.join(', ')}{s.whoami.view ? ` · view ${s.whoami.view}` : ''}</span>}
 			</div>

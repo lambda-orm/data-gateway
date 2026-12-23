@@ -17,8 +17,16 @@ export interface ExplorerMessages {
 	remove: string
 	save: string
 	saveAs: string
+	/** the tabs with changes, one by one */
+	saveAll: string
+	/** what Save All did: {n} saved */
+	savedAll: string
+	/** {n} not saved: {names} */
+	notSavedAll: string
 	undo: string
 	redo: string
+	/** the bar over the tabs */
+	toolbar: string
 	saveQuery: string
 	create: string
 	cancel: string
@@ -173,8 +181,12 @@ const ROWS: Row[] = [
 	['remove', 'Delete', 'Eliminar', 'Excluir', 'Supprimer', 'Elimina', 'Löschen', 'Verwijderen', 'Elimina', 'Eliminar', 'Ezabatu'],
 	['save', 'Save', 'Guardar', 'Salvar', 'Enregistrer', 'Salva', 'Speichern', 'Opslaan', 'Desa', 'Gardar', 'Gorde'],
 	['saveAs', 'Save as…', 'Guardar como…', 'Salvar como…', 'Enregistrer sous…', 'Salva come…', 'Speichern unter…', 'Opslaan als…', 'Desa com a…', 'Gardar como…', 'Gorde honela…'],
+	['toolbar', 'Actions of the tab', 'Acciones de la solapa', 'Ações da aba', 'Actions de l’onglet', 'Azioni della scheda', 'Aktionen des Tabs', 'Acties van het tabblad', 'Accions de la pestanya', 'Accións da lapela', 'Fitxaren ekintzak'],
 	['undo', 'Undo', 'Deshacer', 'Desfazer', 'Annuler', 'Annulla', 'Rückgängig', 'Ongedaan maken', 'Desfés', 'Desfacer', 'Desegin'],
 	['redo', 'Redo', 'Rehacer', 'Refazer', 'Rétablir', 'Ripeti', 'Wiederholen', 'Opnieuw', 'Refés', 'Refacer', 'Berregin'],
+	['saveAll', 'Save all', 'Guardar todo', 'Salvar tudo', 'Tout enregistrer', 'Salva tutto', 'Alles speichern', 'Alles opslaan', 'Desa-ho tot', 'Gardar todo', 'Gorde dena'],
+	['savedAll', '{n} saved', '{n} guardados', '{n} salvos', '{n} enregistrés', '{n} salvati', '{n} gespeichert', '{n} opgeslagen', '{n} desats', '{n} gardados', '{n} gordeta'],
+	['notSavedAll', '{n} not saved: {names}', '{n} sin guardar: {names}', '{n} não salvos: {names}', '{n} non enregistrés : {names}', '{n} non salvati: {names}', '{n} nicht gespeichert: {names}', '{n} niet opgeslagen: {names}', '{n} sense desar: {names}', '{n} sen gardar: {names}', '{n} gorde gabe: {names}'],
 	['saveQuery', 'Save the query', 'Guardar la consulta', 'Salvar a consulta', 'Enregistrer la requête', 'Salva la query', 'Abfrage speichern', 'Query opslaan', 'Desa la consulta', 'Gardar a consulta', 'Gorde kontsulta'],
 	['create', 'Create', 'Crear', 'Criar', 'Créer', 'Crea', 'Erstellen', 'Maken', 'Crea', 'Crear', 'Sortu'],
 	['cancel', 'Cancel', 'Cancelar', 'Cancelar', 'Annuler', 'Annulla', 'Abbrechen', 'Annuleren', 'Cancel·la', 'Cancelar', 'Utzi'],

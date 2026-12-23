@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react'
 import { AdminApiPort } from '../application/ports'
 import { adminMessagesOf } from '../domain/adminI18n'
+import { useTabActions } from './TabActionsContext'
 import { CodeEditor } from './CodeEditor'
 
 export interface ProjectFileViewProps {
@@ -51,8 +52,8 @@ export const ProjectFileView: React.FC<ProjectFileViewProps> = ({ admin, schema,
 		return () => { live = false }
 	}, [admin, schema, file, of, revision])
 
-	const save = async (version = base?.version) => {
-		if (!api.write || version === undefined) return
+	const save = async (version = base?.version): Promise<boolean> => {
+		if (!api.write || version === undefined) return false
 		setSaving(true)
 		setError(undefined)
 		try {
@@ -61,15 +62,24 @@ export const ProjectFileView: React.FC<ProjectFileViewProps> = ({ admin, schema,
 			setTheirs(undefined)
 			setEditing(false)
 			setNotice(m.saved)
+			return true
 		} catch (e: any) {
 			if (statusOf(e) === 412 && e.details?.text !== undefined) setTheirs({ text: e.details.text, version: e.details.version })
 			else setError(e?.message ?? String(e))
+			return false
 		} finally {
 			setSaving(false)
 		}
 	}
 
 	const canWrite = writable && !!api.write
+	const cancel = () => { setDraft(base?.text ?? ''); setEditing(false); setTheirs(undefined); setError(undefined) }
+	const barred = useTabActions({
+		...(canWrite && !editing ? { edit: { run: () => setEditing(true), disabled: base === undefined } } : {}),
+		...(canWrite && editing ? { save: { run: () => { save() }, disabled: !dirty || saving }, cancel: { run: cancel, disabled: saving } } : {}),
+		...(dirty ? { pending: () => save() } : {})
+	})
+
 	return (
 		<section className="lw-schema-editor lw-project-file" aria-label={`${file} — ${schema || '/'}`}>
 			<div className="lw-toolbar">
@@ -77,10 +87,10 @@ export const ProjectFileView: React.FC<ProjectFileViewProps> = ({ admin, schema,
 				{dirty && <span className="lw-type">• {m.unsaved}</span>}
 				<span className="lw-spacer" />
 				{!canWrite && <span className="lw-type">{m.readOnlySchema}</span>}
-				{canWrite && !editing && <button type="button" className="lw-primary" onClick={() => setEditing(true)} disabled={base === undefined}>{m.edit}</button>}
-				{canWrite && editing && (
+				{!barred && canWrite && !editing && <button type="button" className="lw-primary" onClick={() => setEditing(true)} disabled={base === undefined}>{m.edit}</button>}
+				{!barred && canWrite && editing && (
 					<>
-						<button type="button" onClick={() => { setDraft(base?.text ?? ''); setEditing(false); setTheirs(undefined); setError(undefined) }} disabled={saving}>{m.cancel}</button>
+						<button type="button" onClick={cancel} disabled={saving}>{m.cancel}</button>
 						<button type="button" className="lw-primary" onClick={() => save()} disabled={!dirty || saving}>{saving ? m.saving : m.save}</button>
 					</>
 				)}
