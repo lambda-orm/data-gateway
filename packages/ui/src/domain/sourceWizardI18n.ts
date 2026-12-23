@@ -75,7 +75,13 @@ const TEXTS = {
 	changes: ['The schema {name} changes:', 'El esquema {name} cambia:', 'O esquema {name} muda:', 'Le schéma {name} change :', 'Lo schema {name} cambia:', 'Das Schema {name} ändert sich:', 'Het schema {name} verandert:', 'L’esquema {name} canvia:', 'O esquema {name} cambia:', '{name} eskema aldatzen da:'],
 	readOnly: ['The database is only read: nothing changes in it.', 'La base solo se lee: no cambia nada en ella.', 'O banco só é lido: nada muda nele.', 'La base est seulement lue : rien n’y change.', 'Il database viene solo letto: non cambia nulla.', 'Die Datenbank wird nur gelesen: dort ändert sich nichts.', 'De database wordt alleen gelezen: er verandert niets.', 'La base només es llegeix: no hi canvia res.', 'A base só se le: non cambia nada nela.', 'Datu-basea irakurri besterik ez da egiten: ez da ezer aldatzen.'],
 	apply: ['Apply', 'Aplicar', 'Aplicar', 'Appliquer', 'Applica', 'Anwenden', 'Toepassen', 'Aplicar', 'Aplicar', 'Aplikatu'],
-	changed: ['{name} changed', '{name} cambió', '{name} mudou', '{name} a changé', '{name} è cambiato', '{name} wurde geändert', '{name} is gewijzigd', '{name} ha canviat', '{name} cambiou', '{name} aldatu da']
+	changed: ['{name} changed', '{name} cambió', '{name} mudou', '{name} a changé', '{name} è cambiato', '{name} wurde geändert', '{name} is gewijzigd', '{name} ha canviat', '{name} cambiou', '{name} aldatu da'],
+	pages: ['Pages', 'Páginas', 'Páginas', 'Pages', 'Pagine', 'Seiten', 'Pagina’s', 'Pàgines', 'Páxinas', 'Orriak'],
+	pageNumber: ['Page {n}', 'Página {n}', 'Página {n}', 'Page {n}', 'Pagina {n}', 'Seite {n}', 'Pagina {n}', 'Pàgina {n}', 'Páxina {n}', '{n}. orria'],
+	pageRange: ['{from}–{to} of {total}', '{from}–{to} de {total}', '{from}–{to} de {total}', '{from}–{to} sur {total}', '{from}–{to} di {total}', '{from}–{to} von {total}', '{from}–{to} van {total}', '{from}–{to} de {total}', '{from}–{to} de {total}', '{from}–{to} / {total}'],
+	perPage: ['Per page', 'Por página', 'Por página', 'Par page', 'Per pagina', 'Pro Seite', 'Per pagina', 'Per pàgina', 'Por páxina', 'Orriko'],
+	previousPage: ['Previous page', 'Página anterior', 'Página anterior', 'Page précédente', 'Pagina precedente', 'Vorherige Seite', 'Vorige pagina', 'Pàgina anterior', 'Páxina anterior', 'Aurreko orria'],
+	nextPage: ['Next page', 'Página siguiente', 'Próxima página', 'Page suivante', 'Pagina successiva', 'Nächste Seite', 'Volgende pagina', 'Pàgina següent', 'Páxina seguinte', 'Hurrengo orria']
 } satisfies Record<string, string[]>
 
 export type SourceWizardMessages = Record<keyof typeof TEXTS, string>

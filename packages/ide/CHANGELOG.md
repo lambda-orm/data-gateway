@@ -1,5 +1,11 @@
 # Changelog
 
+### Unreleased
+
+- **The known products by pages** (24, 48 or 96, the choice is kept), in cards and in the list; a search is in all of them.
+- **The steps of the wizard of a source** are a line with a mark for each one: the ones done have a check, and a click on
+  them goes back. Cancel, Back and Next are in the same line, on the right.
+
 ### 1.33.0 (2026-12-23)
 
 - **A view with its roles in a file of its own**: the form of a view has *File of its own* (`views/crm.yaml`): with it,

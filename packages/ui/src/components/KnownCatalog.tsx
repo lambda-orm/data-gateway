@@ -1,13 +1,20 @@
-import React, { useMemo, useState } from 'react'
+import React, { useMemo, useRef, useState } from 'react'
 import { format } from '../domain/i18n'
 import { categoryOf, KnownProduct, searchProducts } from '../domain/knownSchemas'
+import { pageCount, pageOf } from '../domain/pages'
 import { SourceWizardMessages } from '../domain/sourceWizardI18n'
 import { Icons } from './dialogs'
+import { Pager } from './Pager'
 import { ProductIcon } from './ProductIcon'
 
 const VIEW_KEY = 'lambdaorm.knownSchemas.view'
 type View = 'list' | 'cards'
 const savedView = (): View => { try { return localStorage.getItem(VIEW_KEY) === 'list' ? 'list' : 'cards' } catch { return 'cards' } }
+
+const SIZE_KEY = 'lambdaorm.knownSchemas.pageSize'
+/** they fill the rows of 2, 3, 4 and 6 cards */
+const SIZES = [24, 48, 96]
+const savedSize = (): number => { try { return SIZES.find(s => String(s) === localStorage.getItem(SIZE_KEY)) ?? SIZES[0] } catch { return SIZES[0] } }
 
 const versionsOf = (p: KnownProduct) => p.versions.length > 1 ? `${p.versions[0]} · +${p.versions.length - 1}` : p.versions[0]
 
@@ -23,20 +30,37 @@ export const ProductLinks: React.FC<{ w: SourceWizardMessages, product: KnownPro
 	)
 }
 
-/** The known products, in cards or in a list, with a search in their name, category and description; one is chosen */
+/** The known products by pages, in cards or in a list, with a search in their name, category and description; one is chosen */
 export const KnownCatalog: React.FC<{ w: SourceWizardMessages, products: KnownProduct[], chosen?: string, onChoose: (product: KnownProduct) => void }> = ({ w, products, chosen, onChoose }) => {
 	const [text, setText] = useState('')
 	const [view, setView] = useState<View>(savedView)
-	const shown = useMemo(() => searchProducts(products, text), [products, text])
+	const [size, setSize] = useState(savedSize)
+	// back from the next step, the page of the one chosen
+	const [wanted, setWanted] = useState(() => pageOf(products.findIndex(p => p.name === chosen), size))
+	const top = useRef<HTMLElement>(null)
+	const found = useMemo(() => searchProducts(products, text), [products, text])
+	const page = Math.min(wanted, pageCount(found.length, size))
+	const shown = found.slice((page - 1) * size, page * size)
+	const toPage = (next: number) => {
+		setWanted(next)
+		// each page from its start (the wizard's body is what scrolls)
+		if (top.current?.parentElement) top.current.parentElement.scrollTop = 0
+	}
+	const bySize = (next: number) => {
+		// the first one shown stays in sight
+		toPage(pageOf((page - 1) * size, next))
+		setSize(next)
+		try { localStorage.setItem(SIZE_KEY, String(next)) } catch { /* only a convenience */ }
+	}
 	const show = (next: View) => {
 		setView(next)
 		try { localStorage.setItem(VIEW_KEY, next) } catch { /* only a convenience */ }
 	}
 	return (
-		<section className="lw-known" aria-label={w.known}>
+		<section ref={top} className="lw-known" aria-label={w.known}>
 			<div className="lw-toolbar lw-source-wizard-top lw-known-bar">
-				<input type="search" className="lw-known-search" autoFocus aria-label={w.search} placeholder={w.search} value={text} onChange={e => setText(e.target.value)} />
-				<span className="lw-type" role="status">{format(w.found, { n: shown.length, total: products.length })}</span>
+				<input type="search" className="lw-known-search" autoFocus aria-label={w.search} placeholder={w.search} value={text} onChange={e => { setText(e.target.value); toPage(1) }} />
+				<span className="lw-type" role="status">{format(w.found, { n: found.length, total: products.length })}</span>
 				<span className="lw-segmented" role="group">
 					<button type="button" aria-pressed={view === 'cards'} className={view === 'cards' ? 'lw-active' : ''} onClick={() => show('cards')}><Icons.arrange size={14} /> {w.asCards}</button>
 					<button type="button" aria-pressed={view === 'list'} className={view === 'list' ? 'lw-active' : ''} onClick={() => show('list')}><Icons.list size={14} /> {w.asList}</button>
@@ -83,6 +107,7 @@ export const KnownCatalog: React.FC<{ w: SourceWizardMessages, products: KnownPr
 					</tbody>
 				</table>
 			)}
+			{found.length > SIZES[0] && <Pager w={w} page={page} size={size} sizes={SIZES} total={found.length} onPage={toPage} onSize={bySize} />}
 		</section>
 	)
 }

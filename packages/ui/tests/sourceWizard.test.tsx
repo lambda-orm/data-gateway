@@ -301,6 +301,42 @@ describe('a known product', () => {
 		expect(calls.writeSchema).toHaveBeenCalledTimes(1)
 		expect(calls.createProject).toHaveBeenLastCalledWith('shop', { name: 'RNA', description: 'Its queries', content: [{ name: 'Main', type: 'folder', content: [{ name: 'all', type: 'query', signature: 'rna.all()', body: 'LabRnas' }] }] })
 	})
+
+	test('by pages: a search starts at the first one, and back from the version, the page of the one chosen', async () => {
+		localStorage.clear()
+		const { admin, calls } = knownAdmin()
+		calls.knownSchemas.mockResolvedValue(Array.from({ length: 60 }, (_, i) => String(i + 1).padStart(2, '0')).map(n => ({ name: `p${n}`, version: '1.0', category: n === '60' ? 'crm' : 'identity', description: `P${n} 1.0 — Product (PostgreSQL)` })))
+		render(<SourceWizard admin={admin} schema="shop" locale="en" onClose={vi.fn()} onDone={vi.fn()} />)
+		fireEvent.click(await screen.findByRole('button', { name: 'Known' }))
+		const pager = within(await screen.findByRole('navigation', { name: 'Pages' }))
+		const cards = () => screen.getAllByRole('button', { name: /^P\d\d$/ }).map(b => b.textContent)
+		expect(cards()).toHaveLength(24)
+		expect(pager.getByText('1–24 of 60')).toBeTruthy()
+		expect((pager.getByRole('button', { name: 'Previous page' }) as HTMLButtonElement).disabled).toBe(true)
+		fireEvent.click(pager.getByRole('button', { name: 'Page 3' }))
+		expect(cards()[0]).toBe('P49')
+		expect(pager.getByText('49–60 of 60')).toBeTruthy()
+		expect((pager.getByRole('button', { name: 'Next page' }) as HTMLButtonElement).disabled).toBe(true)
+		// what is found is in every page
+		fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'crm' } })
+		expect(cards()).toEqual(['P60'])
+		expect(screen.queryByRole('navigation', { name: 'Pages' })).toBeNull()
+		fireEvent.change(screen.getByRole('searchbox'), { target: { value: '' } })
+		expect(cards()[0]).toBe('P01')
+		// one of the second page: back to it, by the step that is done
+		fireEvent.click(screen.getByRole('button', { name: 'Page 2' }))
+		fireEvent.click(screen.getByRole('button', { name: 'P30' }))
+		await screen.findByLabelText('Version')
+		const steps = screen.getAllByRole('listitem').filter(li => li.closest('.lw-steps'))
+		expect(steps.map(li => li.getAttribute('aria-current'))).toEqual([null, 'step', null, null, null, null])
+		fireEvent.click(within(steps[0]).getByRole('button', { name: 'Origin' }))
+		expect(cards()[0]).toBe('P25')
+		// more by page: the first one shown stays in sight, and it is kept
+		fireEvent.change(screen.getByLabelText('Per page'), { target: { value: '48' } })
+		expect(cards()).toHaveLength(48)
+		expect(cards()).toContain('P25')
+		expect(localStorage.getItem('lambdaorm.knownSchemas.pageSize')).toBe('48')
+	})
 })
 
 test('the structure of a source, as the gateway in Rust answers it (by mapping)', async () => {
