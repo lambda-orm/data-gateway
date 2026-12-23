@@ -1,7 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react'
 import { CodeEditor, fromYaml, toJson, toYaml } from '@lambdaorm/ui'
-import { Braces, Eraser, MessageSquareText, Eye, FileJson, FileText, LayoutGrid, Lightbulb, Pencil, Play, Rows3, ShieldAlert } from 'lucide-react'
+import { Braces, Eraser, MessageSquareText, Eye, FileJson, FileText, Lightbulb, Pencil, Play, RefreshCw, ShieldAlert } from 'lucide-react'
 import { ManagementClient } from './management'
+import { PageFilter, PageTools, PageView } from './pageBar'
 import { getJson, SchemaState, usePrefs } from './shared'
 import { aiTextsOf, AiTexts } from './aiTexts'
 import { cspSafeValidator, endpointsOf, SwaggerTab, TransportInfo, useTransports } from './tools'
@@ -231,7 +232,7 @@ const typeOf = (s?: JsonSchema): string => {
 const shown = (v: unknown) => v === undefined ? '' : typeof v === 'string' ? v : JSON.stringify(v)
 
 /** Two buttons, one pressed: how a page is shown */
-const Toggle = <T extends string, >({ value, options, onChange, label }: { value: T, options: { value: T, label: string, icon?: React.ReactNode }[], onChange: (v: T) => void, label: string }) => (
+export const Toggle = <T extends string, >({ value, options, onChange, label }: { value: T, options: { value: T, label: string, icon?: React.ReactNode }[], onChange: (v: T) => void, label: string }) => (
 	<div className="dg-toggle" role="group" aria-label={label}>
 		{options.map(o => (
 			<button key={o.value} type="button" aria-pressed={value === o.value} className={value === o.value ? 'dg-selected' : ''} onClick={() => onChange(o.value)}>
@@ -306,12 +307,13 @@ export const McpToolsPage: React.FC<{ connection: AiConnection, onOpen: (source:
 			<p className="dg-muted">{source === 'admin' ? a.adminMcpNote : a.mcpHttpAbout}</p>
 			<div className="dg-tool-bar">
 				<SourcePick schemas={schemas} value={source} onChange={setSource} />
-				<input type="search" className="dg-grow" placeholder={a.filter} aria-label={a.filter} value={filter} onChange={e => setFilter(e.target.value)} />
-				<Toggle label={a.tools} value={view} onChange={setView} options={[
-					{ value: 'grid', label: a.grid, icon: <Rows3 size={14} aria-hidden="true" /> },
-					{ value: 'cards', label: a.cards, icon: <LayoutGrid size={14} aria-hidden="true" /> }
+				<span className="dg-spacer" />
+				<PageFilter value={filter} onChange={setFilter} label={a.filter} />
+				<PageView label={a.tools} value={view} onChange={setView} options={[
+					{ value: 'grid', label: a.grid },
+					{ value: 'cards', label: a.cards }
 				]} />
-				<button type="button" onClick={() => setRefresh(n => n + 1)}>{a.reload}</button>
+				<PageTools tools={[{ label: a.reload, icon: RefreshCw, run: () => setRefresh(n => n + 1) }]} />
 			</div>
 			{error && <div className="dg-error" role="alert">{error === 'unreachable' ? a.notAvailable : error}</div>}
 			{!tools && !error && <p className="dg-muted">{a.loading}</p>}
@@ -486,11 +488,11 @@ export const McpToolPage: React.FC<{ connection: AiConnection, source: ToolSourc
 					<h2>{tool?.title ?? tool?.annotations?.title ?? name}</h2>
 					<span><code>{name}</code> <span className="dg-muted">· {schema === undefined ? a.adminMcp : fill(a.schemaMcp, { name: schema || '/' })}</span></span>
 				</div>
-				<span className="dg-spacer" />
-				<button type="button" onClick={() => setRefresh(n => n + 1)}>{a.reload}</button>
-				<button type="button" className="dg-primary" disabled={!tool || running} onClick={() => tab === 'request' ? execute() : setTab('request')}>
-					<Play size={14} aria-hidden="true" /> {running ? a.executing : a.execute}
-				</button>
+				<PageTools tools={[
+					{ label: a.reload, icon: RefreshCw, run: () => setRefresh(n => n + 1) },
+					tab === 'request' && { label: a.clear, icon: Eraser, run: clear },
+					{ label: running ? a.executing : a.execute, icon: Play, disabled: !tool || running, run: () => { if (tab === 'request') void execute(); else setTab('request') } }
+				]} />
 			</div>
 			{error && <div className="dg-error" role="alert">{error === 'unreachable' ? a.notAvailable : error}</div>}
 			{!tools && !error && <p className="dg-muted">{a.loading}</p>}
@@ -506,12 +508,12 @@ export const McpToolPage: React.FC<{ connection: AiConnection, source: ToolSourc
 							</button>
 						))}
 						<span className="dg-spacer" />
-						{tab === 'definition' && <Toggle label={a.definition} value={view} onChange={setView} options={[{ value: 'form', label: a.form }, { value: 'yaml', label: a.yaml }]} />}
+						{tab === 'definition' && <PageView label={a.definition} value={view} onChange={setView} options={[{ value: 'form', label: a.form }, { value: 'yaml', label: a.yaml }]} />}
 					</div>
 					{tab === 'definition' && (
 						<>
 							{view === 'yaml' && definition && (
-								<CodeEditor ariaLabel={name} language="yaml" theme={theme} value={toYaml(definition)} onChange={() => undefined} readOnly height={560} />
+								<CodeEditor ariaLabel={name} language="yaml" theme={theme} value={toYaml(definition)} onChange={() => undefined} readOnly height="fill" minHeight={320} />
 							)}
 							{view === 'form' && (
 								<>
@@ -540,8 +542,6 @@ export const McpToolPage: React.FC<{ connection: AiConnection, source: ToolSourc
 										{examples.map((x, i) => <option key={i} value={i}>{x.name}</option>)}
 									</select>
 								</label>
-								<button type="button" onClick={clear}><Eraser size={14} aria-hidden="true" /> {a.clear}</button>
-								<button type="button" className="dg-primary" disabled={running} onClick={execute}><Play size={14} aria-hidden="true" /> {running ? a.executing : a.execute}</button>
 							</div>
 							{example !== undefined && examples[example]?.description && <p className="dg-muted dg-example-about">{examples[example].description}</p>}
 							{problems && problems.length > 0 && (
@@ -550,7 +550,7 @@ export const McpToolPage: React.FC<{ connection: AiConnection, source: ToolSourc
 									<ul className="dg-problems">{problems.map((p, i) => <li key={i}><code>{p.path}</code> {p.message}</li>)}</ul>
 								</div>
 							)}
-							<CodeEditor ariaLabel={a.request} language={format} theme={theme} value={request} onChange={v => { setRequest(v); setProblems(undefined) }} height={300} />
+							<CodeEditor ariaLabel={a.request} language={format} theme={theme} value={request} onChange={v => { setRequest(v); setProblems(undefined) }} height="fill" minHeight={300} />
 							<details className="dg-card">
 								<summary>{a.inputSchema}</summary>
 								<SchemaForm schema={tool.inputSchema} empty={a.noParameters} />
@@ -567,7 +567,7 @@ export const McpToolPage: React.FC<{ connection: AiConnection, source: ToolSourc
 							{!response && <p className="dg-muted">{a.noResponse}</p>}
 							{response?.error && <div className="dg-error" role="alert">{response.error}</div>}
 							{response && !response.error && (
-								<CodeEditor ariaLabel={a.response} language={responseFormat} theme={theme} value={textOf(response.value, responseFormat)} onChange={() => undefined} readOnly height={480} />
+								<CodeEditor ariaLabel={a.response} language={responseFormat} theme={theme} value={textOf(response.value, responseFormat)} onChange={() => undefined} readOnly height="fill" minHeight={320} />
 							)}
 						</>
 					)}
@@ -772,7 +772,7 @@ export const EndpointPage: React.FC<{ connection: AiConnection, kind: EndpointKi
 			<div className="dg-card-head">
 				<h2>{nameOf(a, kind)}</h2>
 				<span className="dg-spacer" />
-				{onTry && <button type="button" className="dg-primary" onClick={onTry}><Play size={14} aria-hidden="true" /> {a.tryIt}</button>}
+				<PageTools tools={[onTry && { label: a.tryIt, icon: Play, run: onTry }]} />
 				{defined && <Toggle label={nameOf(a, kind)} value={view} onChange={setView} options={[
 					{ value: 'connection', label: a.connection },
 					{ value: 'definition', label: `${a.definition} (${info.kind === 'http' || info.kind === 'httpSse' ? 'OpenAPI' : 'AsyncAPI'})` }
@@ -928,12 +928,13 @@ export const McpResourcesPage: React.FC<{ connection: AiConnection, onOpen: (sou
 			<p className="dg-muted">{a.resourcesAbout}</p>
 			<div className="dg-tool-bar">
 				<SourcePick schemas={schemas} value={source} onChange={setSource} />
-				<input type="search" className="dg-grow" placeholder={a.filter} aria-label={a.filter} value={filter} onChange={e => setFilter(e.target.value)} />
-				<Toggle label={a.resources} value={view} onChange={setView} options={[
-					{ value: 'grid', label: a.grid, icon: <Rows3 size={14} aria-hidden="true" /> },
-					{ value: 'cards', label: a.cards, icon: <LayoutGrid size={14} aria-hidden="true" /> }
+				<span className="dg-spacer" />
+				<PageFilter value={filter} onChange={setFilter} label={a.filter} />
+				<PageView label={a.resources} value={view} onChange={setView} options={[
+					{ value: 'grid', label: a.grid },
+					{ value: 'cards', label: a.cards }
 				]} />
-				<button type="button" onClick={() => setRefresh(n => n + 1)}>{a.reload}</button>
+				<PageTools tools={[{ label: a.reload, icon: RefreshCw, run: () => setRefresh(n => n + 1) }]} />
 			</div>
 			{error && <div className="dg-error" role="alert">{error === 'unreachable' ? a.notAvailable : error}</div>}
 			{!resources && !error && <p className="dg-muted">{a.loading}</p>}
@@ -1022,9 +1023,10 @@ export const McpResourcePage: React.FC<{ connection: AiConnection, source: ToolS
 					<h2>{resource?.title ?? resource?.name ?? uri}</h2>
 					<span><code>{uri}</code> <span className="dg-muted">· {schema === undefined ? a.adminMcp : fill(a.schemaMcp, { name: schema || '/' })}</span></span>
 				</div>
-				<span className="dg-spacer" />
-				<button type="button" onClick={() => { setContent(undefined); setRefresh(n => n + 1) }}>{a.reload}</button>
-				{parameters.length > 0 && <button type="button" className="dg-primary" disabled={reading || parameters.some(p => !values[p])} onClick={read}><Play size={14} aria-hidden="true" /> {reading ? a.reading : a.read}</button>}
+				<PageTools tools={[
+					{ label: a.reload, icon: RefreshCw, run: () => { setContent(undefined); setRefresh(n => n + 1) } },
+					parameters.length > 0 && { label: reading ? a.reading : a.read, icon: Play, disabled: reading || parameters.some(p => !values[p]), run: () => { void read() } }
+				]} />
 			</div>
 			{error && <div className="dg-error" role="alert">{error === 'unreachable' ? a.notAvailable : error}</div>}
 			{!resources && !error && <p className="dg-muted">{a.loading}</p>}
@@ -1055,7 +1057,7 @@ export const McpResourcePage: React.FC<{ connection: AiConnection, source: ToolS
 					{content?.text !== undefined && (
 						<>
 							<p className="dg-muted">{fill(a.readIn, { uri: content.uri ?? uri, ms: Math.round(content.ms ?? 0), size: content.text.length.toLocaleString() })}</p>
-							<CodeEditor ariaLabel={uri} language={language} theme={theme} value={shownText} onChange={() => undefined} readOnly height={620} />
+							<CodeEditor ariaLabel={uri} language={language} theme={theme} value={shownText} onChange={() => undefined} readOnly height="fill" minHeight={320} />
 						</>
 					)}
 				</>
@@ -1121,12 +1123,13 @@ export const McpPromptsPage: React.FC<{ connection: AiConnection, onOpen: (sourc
 			<p className="dg-muted">{a.promptsAbout}</p>
 			<div className="dg-tool-bar">
 				<SourcePick schemas={schemas} value={source} onChange={setSource} />
-				<input type="search" className="dg-grow" placeholder={a.filter} aria-label={a.filter} value={filter} onChange={e => setFilter(e.target.value)} />
-				<Toggle label={a.prompts} value={view} onChange={setView} options={[
-					{ value: 'grid', label: a.grid, icon: <Rows3 size={14} aria-hidden="true" /> },
-					{ value: 'cards', label: a.cards, icon: <LayoutGrid size={14} aria-hidden="true" /> }
+				<span className="dg-spacer" />
+				<PageFilter value={filter} onChange={setFilter} label={a.filter} />
+				<PageView label={a.prompts} value={view} onChange={setView} options={[
+					{ value: 'grid', label: a.grid },
+					{ value: 'cards', label: a.cards }
 				]} />
-				<button type="button" onClick={() => setRefresh(n => n + 1)}>{a.reload}</button>
+				<PageTools tools={[{ label: a.reload, icon: RefreshCw, run: () => setRefresh(n => n + 1) }]} />
 			</div>
 			{error && <div className="dg-error" role="alert">{error === 'unreachable' ? a.notAvailable : error}</div>}
 			{!prompts && !error && <p className="dg-muted">{a.loading}</p>}
@@ -1211,9 +1214,10 @@ export const McpPromptPage: React.FC<{ connection: AiConnection, source: ToolSou
 					<h2>{prompt?.title ?? name}</h2>
 					<span><code>{name}</code> <span className="dg-muted">· {schema === undefined ? a.adminMcp : fill(a.schemaMcp, { name: schema || '/' })}</span></span>
 				</div>
-				<span className="dg-spacer" />
-				<button type="button" onClick={() => { setResult(undefined); setRefresh(n => n + 1) }}>{a.reload}</button>
-				<button type="button" className="dg-primary" disabled={!prompt || getting || missing} onClick={get}><Play size={14} aria-hidden="true" /> {getting ? a.reading : a.getPrompt}</button>
+				<PageTools tools={[
+					{ label: a.reload, icon: RefreshCw, run: () => { setResult(undefined); setRefresh(n => n + 1) } },
+					{ label: getting ? a.reading : a.getPrompt, icon: Play, disabled: !prompt || getting || missing, run: () => { void get() } }
+				]} />
 			</div>
 			{error && <div className="dg-error" role="alert">{error === 'unreachable' ? a.notAvailable : error}</div>}
 			{!prompts && !error && <p className="dg-muted">{a.loading}</p>}
@@ -1248,7 +1252,7 @@ export const McpPromptPage: React.FC<{ connection: AiConnection, source: ToolSou
 							{result.messages.map((m, i) => (
 								<section key={i} className="dg-card">
 									<h3><span className="dg-chip">{m.role}</span></h3>
-									<CodeEditor ariaLabel={`${name} ${m.role}`} language="markdown" theme={theme} value={m.text} onChange={() => undefined} readOnly height={560} />
+									<CodeEditor ariaLabel={`${name} ${m.role}`} language="markdown" theme={theme} value={m.text} onChange={() => undefined} readOnly height={result.messages!.length === 1 ? 'fill' : 560} minHeight={320} />
 								</section>
 							))}
 						</>

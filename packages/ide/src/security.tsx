@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react'
-import { Check, Minus } from 'lucide-react'
+import { Check, Minus, ShieldPlus, UserPlus } from 'lucide-react'
+import { PageTools, useItemActions } from './pageBar'
 import { ManagementClient } from './management'
 import { usePrefs } from './shared'
 import { SecurityTexts, securityTextsOf } from './securityTexts'
@@ -93,6 +94,9 @@ const useAdmin = <T, >(client: ManagementClient, path: string | undefined, refre
 
 const useSecurityTexts = (): SecurityTexts => securityTextsOf(usePrefs().locale)
 
+/** what the administration changed of an item of the YAML can be left */
+const revertible = (item?: Listed<unknown>) => item?.source === 'state' && item.inYaml
+
 /** a change of the administration: PUT, DELETE, POST revert; its error, or undefined */
 const send = async (client: ManagementClient, method: 'PUT' | 'DELETE' | 'POST', path: string, body?: unknown): Promise<string | undefined> => {
 	const response = await client.fetch(`${client.base}${path}`, {
@@ -135,22 +139,6 @@ const ChangesOf: React.FC<{ client: ManagementClient, keyOf: string, refresh: nu
 	)
 }
 
-/** Edit, Remove (confirmed) and Back to the configuration of an item */
-const ItemActions: React.FC<{ item?: Listed<unknown>, busy: boolean, onEdit?: () => void, onRemove?: () => void, onRevert?: () => void }> = ({ item, busy, onEdit, onRemove, onRevert }) => {
-	const s = useSecurityTexts()
-	const { t } = usePrefs()
-	const [confirming, setConfirming] = useState(false)
-	return (
-		<span className="dg-form-actions">
-			{onEdit && !item?.removed && <button type="button" className="dg-primary" disabled={busy} onClick={onEdit}>{s.edit}</button>}
-			{onRevert && item?.source === 'state' && item.inYaml && <button type="button" disabled={busy} onClick={onRevert}>{s.revert}</button>}
-			{onRemove && !item?.removed && (confirming
-				? <><span className="dg-muted">{s.confirmRemove}</span><button type="button" onClick={() => setConfirming(false)}>{t.cancel}</button><button type="button" className="dg-danger" disabled={busy} onClick={() => { setConfirming(false); onRemove() }}>{s.remove}</button></>
-				: <button type="button" className="dg-danger" disabled={busy} onClick={() => setConfirming(true)}>{s.remove}</button>)}
-		</span>
-	)
-}
-
 const toggled = (list: string[], x: string, on: boolean) => on ? [...new Set([...list, x])] : list.filter(y => y !== x)
 
 // ─── users ──────────────────────────────────────────────────────────────────
@@ -161,7 +149,8 @@ export const UsersPage: React.FC<{ client: ManagementClient, refresh: number, on
 	const users = useAdmin<Listed<ShownUser>[]>(client, '/admin/users', refresh)
 	return (
 		<div className="dg-pane">
-			<div className="dg-card-head"><h2>{s.users}</h2><span className="dg-spacer" /><button type="button" className="dg-primary" onClick={onAdd}>{s.addUser}</button></div>
+			<h2>{s.users}</h2>
+			<PageTools tools={[{ label: s.addUser, icon: UserPlus, run: onAdd }]} />
 			<p className="dg-muted">{s.usersNote}</p>
 			{users.error && <div className="dg-error" role="alert">{users.error}</div>}
 			<div className="dg-table-scroll"><table className="dg-table">
@@ -244,9 +233,8 @@ export const UserPage: React.FC<{ client: ManagementClient, name?: string, refre
 		setError(undefined)
 	}
 	useEffect(() => { if (!name && scopes.value && !draft) startEditing() }, [name, scopes.value])
-	const save = async (event: React.FormEvent) => {
-		event.preventDefault()
-		if (!draft?.name.trim()) return
+	const save = async (): Promise<boolean> => {
+		if (!draft?.name.trim()) return false
 		setBusy(true)
 		try {
 			const context = contextOf(draft.context)
@@ -258,10 +246,11 @@ export const UserPage: React.FC<{ client: ManagementClient, name?: string, refre
 				...(name ? { keys: draft.keys } : {})
 			}
 			const problem = await send(client, 'PUT', `/admin/users/${encodeURIComponent(draft.name.trim())}`, { config, ...(draft.reason.trim() ? { reason: draft.reason.trim() } : {}) })
-			if (problem) { setError(problem); return }
+			if (problem) { setError(problem); return false }
 			setDraft(undefined)
 			setError(undefined)
 			onSaved(draft.name.trim())
+			return true
 		} finally { setBusy(false) }
 	}
 	const createKey = async () => {
@@ -283,6 +272,20 @@ export const UserPage: React.FC<{ client: ManagementClient, name?: string, refre
 			else after()
 		} finally { setBusy(false) }
 	}
+	const bar = useItemActions({
+		name: `${s.userName}: ${name ?? ''}`,
+		draft,
+		busy,
+		valid: !!draft?.name.trim(),
+		onSave: save,
+		...(name
+			? {
+					onCancel: () => { setDraft(undefined); setError(undefined) },
+					...(user && !user.removed ? { onEdit: startEditing, onRemove: () => { void act('DELETE', `/admin/users/${encodeURIComponent(name)}`, () => { users.reload(); onRemoved() }) } } : {}),
+					...(revertible(user) ? { onRevert: () => { void act('POST', `/admin/users/${encodeURIComponent(name)}/revert`, () => { users.reload(); onSaved(name) }) } } : {})
+				}
+			: {})
+	})
 	if (name && users.value && !user) return <div className="dg-pane"><h2>{s.userName}: {name}</h2><p className="dg-muted">{s.gone}</p></div>
 	const adminRoles = (roles.value ?? []).filter(r => !r.removed).map(r => r.role)
 	const c = user?.config
@@ -328,7 +331,7 @@ export const UserPage: React.FC<{ client: ManagementClient, name?: string, refre
 	)
 
 	const form = draft && (
-		<form className="dg-form" onSubmit={save} aria-label={s.save}>
+		<form className="dg-form" onSubmit={e => { e.preventDefault(); void save() }} aria-label={s.save}>
 			{!name && <label>{s.userName}<input aria-label={s.userName} value={draft.name} onChange={e => setDraft({ ...draft, name: e.target.value })} spellCheck={false} autoFocus /></label>}
 			<fieldset>
 				<legend>{s.rolesBySchema}</legend>
@@ -363,25 +366,15 @@ export const UserPage: React.FC<{ client: ManagementClient, name?: string, refre
 				</fieldset>
 			)}
 			<label>{s.reason}<input aria-label={s.reason} value={draft.reason} onChange={e => setDraft({ ...draft, reason: e.target.value })} /></label>
-			<span className="dg-form-actions">
-				<span className="dg-spacer" />
-				{name && <button type="button" onClick={() => { setDraft(undefined); setError(undefined) }}>{t.cancel}</button>}
-				<button type="submit" className="dg-primary" disabled={busy || !draft.name.trim()}>{s.save}</button>
-			</span>
+			{/* Enter saves too */}
+			<button type="submit" hidden disabled={busy || !draft.name.trim()} />
 		</form>
 	)
 
 	return (
 		<div className="dg-pane">
-			<div className="dg-card-head">
-				<h2>{name ? `${s.userName}: ${name}` : s.newUser}</h2>
-				<span className="dg-spacer" />
-				{name && !draft && (
-					<ItemActions item={user} busy={busy} onEdit={startEditing}
-						onRemove={() => act('DELETE', `/admin/users/${encodeURIComponent(name)}`, () => { users.reload(); onRemoved() })}
-						onRevert={() => act('POST', `/admin/users/${encodeURIComponent(name)}/revert`, () => { users.reload(); onSaved(name) })} />
-				)}
-			</div>
+			<h2>{name ? `${s.userName}: ${name}` : s.newUser}</h2>
+			{bar}
 			{(error ?? users.error ?? scopes.error) && <div className="dg-error" role="alert">{error ?? users.error ?? scopes.error}</div>}
 			{user?.removed && <p className="dg-muted">{s.removedNote}</p>}
 			{draft ? form : details}
@@ -393,6 +386,43 @@ export const UserPage: React.FC<{ client: ManagementClient, name?: string, refre
 // ─── roles of the administration ────────────────────────────────────────────
 
 /** The roles of the administration: by role, its actions (those of the gateway) */
+/** A new key of a user, chosen here: its value is shown only once */
+export const NewKeyPage: React.FC<{ client: ManagementClient, users: string[], onCreated: () => void }> = ({ client, users, onCreated }) => {
+	const s = useSecurityTexts()
+	const [chosen, setChosen] = useState('')
+	const [name, setName] = useState('')
+	const [error, setError] = useState<string>()
+	const [busy, setBusy] = useState(false)
+	const [created, setCreated] = useState<{ user: string, name: string, value: string }>()
+	const user = users.includes(chosen) ? chosen : users[0] ?? ''
+	const create = async () => {
+		if (!user || !name.trim() || busy) return
+		setBusy(true)
+		setError(undefined)
+		try {
+			const response = await client.fetch(`${client.base}/admin/users/${encodeURIComponent(user)}/keys`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: name.trim() }) })
+			if (!response.ok) { setError(await failed(response)); return }
+			setCreated({ user, ...await response.json() })
+			setName('')
+			onCreated()
+		} catch (e: any) { setError(e?.message ?? String(e)) } finally { setBusy(false) }
+	}
+	return (
+		<div className="dg-pane">
+			<h2>{s.newKey}</h2>
+			<form className="dg-form" aria-label={s.newKey} onSubmit={e => { e.preventDefault(); void create() }}>
+				<label>{s.userName}
+					<select aria-label={s.userName} value={user} onChange={e => setChosen(e.target.value)}>{users.map(u => <option key={u} value={u}>{u}</option>)}</select>
+				</label>
+				<label>{s.keyName}<input aria-label={s.keyName} value={name} onChange={e => setName(e.target.value)} spellCheck={false} autoFocus /></label>
+				<div className="dg-form-actions"><button type="submit" className="dg-primary" disabled={busy || !user || !name.trim()}>{s.createKey}</button></div>
+			</form>
+			{error && <div className="dg-error" role="alert">{error}</div>}
+			{created && <p role="status">{created.user} · <strong>{created.name}</strong>: <code className="dg-secret">{created.value}</code> · <span className="dg-muted">{s.keyCreated}</span></p>}
+		</div>
+	)
+}
+
 export const AdminRolesPage: React.FC<{ client: ManagementClient, refresh: number, onOpen: (name: string) => void, onAdd: () => void }> = ({ client, refresh, onOpen, onAdd }) => {
 	const s = useSecurityTexts()
 	const roles = useAdmin<ListedRole[]>(client, '/admin/roles', refresh)
@@ -400,7 +430,8 @@ export const AdminRolesPage: React.FC<{ client: ManagementClient, refresh: numbe
 	const actions = access.value?.gatewayActions ?? []
 	return (
 		<div className="dg-pane">
-			<div className="dg-card-head"><h2>{s.adminRoles}</h2><span className="dg-spacer" /><button type="button" className="dg-primary" onClick={onAdd}>{s.addRole}</button></div>
+			<h2>{s.adminRoles}</h2>
+			<PageTools tools={[{ label: s.addRole, icon: ShieldPlus, run: onAdd }]} />
 			<p className="dg-muted">{s.adminRolesNote}</p>
 			{(roles.error ?? access.error) && <div className="dg-error" role="alert">{roles.error ?? access.error}</div>}
 			<div className="dg-table-scroll"><table className="dg-table dg-matrix">
@@ -425,7 +456,7 @@ export const AdminRolesPage: React.FC<{ client: ManagementClient, refresh: numbe
 /** A role of the administration: its actions, edited, removed or back to the configuration */
 export const AdminRolePage: React.FC<{ client: ManagementClient, name?: string, refresh: number, onSaved: (name: string) => void, onRemoved: () => void }> = ({ client, name, refresh, onSaved, onRemoved }) => {
 	const s = useSecurityTexts()
-	const { t, locale } = usePrefs()
+	const { locale } = usePrefs()
 	const roles = useAdmin<ListedRole[]>(client, '/admin/roles', refresh)
 	const access = useAdmin<AccessInfo>(client, '/admin/access', refresh)
 	const role = roles.value?.find(r => r.name === name)
@@ -434,31 +465,43 @@ export const AdminRolePage: React.FC<{ client: ManagementClient, name?: string, 
 	const [busy, setBusy] = useState(false)
 	const startEditing = () => { setDraft({ name: name ?? '', actions: [...((role?.config as AdminRole | undefined)?.actions ?? [])], reason: '' }); setError(undefined) }
 	useEffect(() => { if (!name && !draft) startEditing() }, [name])
-	const act = async (method: 'PUT' | 'DELETE' | 'POST', path: string, body: unknown, after: () => void) => {
+	const act = async (method: 'PUT' | 'DELETE' | 'POST', path: string, body: unknown, after: () => void): Promise<boolean> => {
 		setBusy(true)
 		try {
 			const problem = await send(client, method, path, body)
 			if (problem) setError(problem)
 			else { setError(undefined); after() }
+			return !problem
 		} finally { setBusy(false) }
 	}
+	const save = async (): Promise<boolean> => !!draft?.name.trim() && draft.actions.length > 0 &&
+		act('PUT', `/admin/roles/${encodeURIComponent(draft.name.trim())}`, { config: { actions: draft.actions }, ...(draft.reason.trim() ? { reason: draft.reason.trim() } : {}) }, () => { setDraft(undefined); onSaved(draft.name.trim()) })
+	const bar = useItemActions({
+		name: `${s.roleName}: ${name ?? ''}`,
+		draft,
+		busy,
+		valid: !!draft?.name.trim() && draft.actions.length > 0,
+		onSave: save,
+		...(name
+			? {
+					onCancel: () => { setDraft(undefined); setError(undefined) },
+					...(role && !role.removed ? { onEdit: startEditing, onRemove: () => { void act('DELETE', `/admin/roles/${encodeURIComponent(name)}`, undefined, onRemoved) } } : {}),
+					...(revertible(role) ? { onRevert: () => { void act('POST', `/admin/roles/${encodeURIComponent(name)}/revert`, {}, () => onSaved(name)) } } : {})
+				}
+			: {})
+	})
 	if (name && roles.value && !role) return <div className="dg-pane"><h2>{s.roleName}: {name}</h2><p className="dg-muted">{s.gone}</p></div>
 	const actions = access.value?.gatewayActions ?? []
 	const current = (role?.config as AdminRole | undefined)?.actions ?? []
 	return (
 		<div className="dg-pane">
-			<div className="dg-card-head">
-				<h2>{name ? `${s.adminRoles}: ${name}` : s.newRole}</h2>
-				<span className="dg-spacer" />
-				{name && !draft && <ItemActions item={role} busy={busy} onEdit={startEditing}
-					onRemove={() => act('DELETE', `/admin/roles/${encodeURIComponent(name)}`, undefined, onRemoved)}
-					onRevert={() => act('POST', `/admin/roles/${encodeURIComponent(name)}/revert`, {}, () => onSaved(name))} />}
-			</div>
+			<h2>{name ? `${s.adminRoles}: ${name}` : s.newRole}</h2>
+			{bar}
 			{(error ?? roles.error) && <div className="dg-error" role="alert">{error ?? roles.error}</div>}
 			{role?.removed && <p className="dg-muted">{s.removedNote}</p>}
 			{draft
 				? (
-					<form className="dg-form" aria-label={s.save} onSubmit={e => { e.preventDefault(); if (draft.name.trim()) act('PUT', `/admin/roles/${encodeURIComponent(draft.name.trim())}`, { config: { actions: draft.actions }, ...(draft.reason.trim() ? { reason: draft.reason.trim() } : {}) }, () => { setDraft(undefined); onSaved(draft.name.trim()) }) }}>
+					<form className="dg-form" aria-label={s.save} onSubmit={e => { e.preventDefault(); void save() }}>
 						{!name && <label>{s.roleName}<input aria-label={s.roleName} value={draft.name} onChange={e => setDraft({ ...draft, name: e.target.value })} spellCheck={false} autoFocus /></label>}
 						<fieldset className="dg-permission-boxes">
 							<legend>{s.actions}</legend>
@@ -469,11 +512,7 @@ export const AdminRolePage: React.FC<{ client: ManagementClient, name?: string, 
 							))}
 						</fieldset>
 						<label>{s.reason}<input aria-label={s.reason} value={draft.reason} onChange={e => setDraft({ ...draft, reason: e.target.value })} /></label>
-						<span className="dg-form-actions">
-							<span className="dg-spacer" />
-							{name && <button type="button" onClick={() => setDraft(undefined)}>{t.cancel}</button>}
-							<button type="submit" className="dg-primary" disabled={busy || !draft.name.trim() || !draft.actions.length}>{s.save}</button>
-						</span>
+						<button type="submit" hidden disabled={busy || !draft.name.trim() || !draft.actions.length} />
 					</form>
 					)
 				: role && (
@@ -562,7 +601,8 @@ export const SchemaRolesPage: React.FC<{ client: ManagementClient, schema: strin
 	}
 	return (
 		<div className="dg-pane">
-			<div className="dg-card-head"><h2>{s.roles} · {schema || '/'}</h2><span className="dg-spacer" /><button type="button" className="dg-primary" onClick={onAdd}>{s.addRole}</button></div>
+			<h2>{s.roles} · {schema || '/'}</h2>
+			<PageTools tools={[{ label: s.addRole, icon: ShieldPlus, run: onAdd }]} />
 			<p className="dg-muted">{fill(s.rolesNote, { schema: schema || '/' })}</p>
 			{(roles.error ?? scopes.error) && <div className="dg-error" role="alert">{roles.error ?? scopes.error}</div>}
 			{withoutView && (
@@ -606,7 +646,7 @@ export const SchemaRolesPage: React.FC<{ client: ManagementClient, schema: strin
  */
 export const SchemaRolePage: React.FC<{ client: ManagementClient, schema: string, name?: string, refresh: number, onSaved: (name: string) => void, onRemoved: () => void }> = ({ client, schema, name, refresh, onSaved, onRemoved }) => {
 	const s = useSecurityTexts()
-	const { t, locale } = usePrefs()
+	const { locale } = usePrefs()
 	const base = `/admin/schemas/${segment(schema)}`
 	const roles = useAdmin<ListedRole[]>(client, `${base}/roles`, refresh)
 	const scopes = useAdmin<Scope[]>(client, '/admin/scopes', refresh)
@@ -621,46 +661,55 @@ export const SchemaRolePage: React.FC<{ client: ManagementClient, schema: string
 		setError(undefined)
 	}
 	useEffect(() => { if (!name && !draft) startEditing() }, [name])
-	const act = async (method: 'PUT' | 'DELETE' | 'POST', path: string, body: unknown, after: () => void) => {
+	const act = async (method: 'PUT' | 'DELETE' | 'POST', path: string, body: unknown, after: () => void): Promise<boolean> => {
 		setBusy(true)
 		try {
 			const problem = await send(client, method, path, body)
 			if (problem) setError(problem)
 			else { setError(undefined); after() }
+			return !problem
 		} finally { setBusy(false) }
 	}
 	const scope = (scopes.value ?? []).find(x => x.path === schema)
 	// a role of λORM without an entry: not listed by the gateway, but there
 	const known = !!name && !!scope?.roles.includes(name)
+	const save = async (): Promise<boolean> => {
+		if (!draft?.name.trim()) return false
+		const body = { ...(draft.stages.length ? { stages: draft.stages } : {}), actions: draft.actions, ...(draft.maxRowsText.trim() ? { maxRows: Number(draft.maxRowsText) } : {}), ...(draft.approval ? { approval: 'writes' } : {}) }
+		return act('PUT', `${base}/roles/${encodeURIComponent(draft.name.trim())}`, { config: body, ...(draft.reason.trim() ? { reason: draft.reason.trim() } : {}) }, () => { setDraft(undefined); onSaved(draft.name.trim()) })
+	}
+	const bar = useItemActions({
+		name: `${s.roleName}: ${qualified(schema, name ?? '')}`,
+		draft,
+		busy,
+		valid: !!draft?.name.trim(),
+		...(role?.builtIn ? {} : { onSave: save }),
+		...(name && !role?.builtIn
+			? {
+					onCancel: () => { setDraft(undefined); setError(undefined) },
+					// a role of λORM without an entry of the gateway is edited (its entry is made), not removed
+					...((role ? !role.removed : known) ? { onEdit: startEditing } : {}),
+					...(role && !role.removed ? { onRemove: () => { void act('DELETE', `${base}/roles/${encodeURIComponent(name)}`, undefined, onRemoved) } } : {}),
+					...(revertible(role) ? { onRevert: () => { void act('POST', `${base}/roles/${encodeURIComponent(name)}/revert`, {}, () => onSaved(name)) } } : {})
+				}
+			: {})
+	})
 	if (name && roles.value && !role && !known) return <div className="dg-pane"><h2>{s.roleName}: {qualified(schema, name)}</h2><p className="dg-muted">{s.gone}</p></div>
 	const stages = [...new Set(['*', ...(scope?.stages ?? []), ...(draft?.stages ?? [])])]
 	// the roles of λORM of the schema, and its views with roles (an entry for each of their roles)
 	const candidates = [...new Set([...(scope?.roles ?? []).filter(r => r !== 'default'), ...(scope?.roles ?? []).filter(r => r.includes('.')).map(r => r.split('.')[0])])].sort()
 	const actions = access.value?.schemaActions ?? []
-	const save = (e: React.FormEvent) => {
-		e.preventDefault()
-		if (!draft?.name.trim()) return
-		const body = { ...(draft.stages.length ? { stages: draft.stages } : {}), actions: draft.actions, ...(draft.maxRowsText.trim() ? { maxRows: Number(draft.maxRowsText) } : {}), ...(draft.approval ? { approval: 'writes' } : {}) }
-		act('PUT', `${base}/roles/${encodeURIComponent(draft.name.trim())}`, { config: body, ...(draft.reason.trim() ? { reason: draft.reason.trim() } : {}) }, () => { setDraft(undefined); onSaved(draft.name.trim()) })
-	}
 	return (
 		<div className="dg-pane">
-			<div className="dg-card-head">
-				<h2>{name ? `${s.roleName}: ${qualified(schema, name)}` : `${s.newRole} · ${schema || '/'}`}</h2>
-				<span className="dg-spacer" />
-				{name && !draft && !role?.builtIn && (role
-					? <ItemActions item={role} busy={busy} onEdit={startEditing}
-						onRemove={() => act('DELETE', `${base}/roles/${encodeURIComponent(name)}`, undefined, onRemoved)}
-						onRevert={() => act('POST', `${base}/roles/${encodeURIComponent(name)}/revert`, {}, () => onSaved(name))} />
-					: <button type="button" className="dg-primary" disabled={busy} onClick={startEditing}>{s.edit}</button>)}
-			</div>
+			<h2>{name ? `${s.roleName}: ${qualified(schema, name)}` : `${s.newRole} · ${schema || '/'}`}</h2>
+			{bar}
 			<p className="dg-muted">{s.roleOfOrmNote}</p>
 			{(error ?? roles.error) && <div className="dg-error" role="alert">{error ?? roles.error}</div>}
 			{role?.builtIn && <p className="dg-muted">{s.owner}</p>}
 			{role?.removed && <p className="dg-muted">{s.removedNote}</p>}
 			{draft
 				? (
-					<form className="dg-form" aria-label={s.save} onSubmit={save}>
+					<form className="dg-form" aria-label={s.save} onSubmit={e => { e.preventDefault(); void save() }}>
 						{!name && (
 							<label>{s.roleName}
 								<select aria-label={s.roleName} value={draft.name} onChange={e => setDraft({ ...draft, name: e.target.value })} autoFocus>
@@ -679,11 +728,7 @@ export const SchemaRolePage: React.FC<{ client: ManagementClient, schema: string
 						<label>{s.maxRows}<input aria-label={s.maxRows} value={draft.maxRowsText} onChange={e => setDraft({ ...draft, maxRowsText: e.target.value })} /></label>
 						<label className="dg-check"><input type="checkbox" checked={draft.approval === 'writes'} onChange={e => setDraft({ ...draft, approval: e.target.checked ? 'writes' : undefined })} /> {s.approval}</label>
 						<label>{s.reason}<input aria-label={s.reason} value={draft.reason} onChange={e => setDraft({ ...draft, reason: e.target.value })} /></label>
-						<span className="dg-form-actions">
-							<span className="dg-spacer" />
-							{name && <button type="button" onClick={() => setDraft(undefined)}>{t.cancel}</button>}
-							<button type="submit" className="dg-primary" disabled={busy || !draft.name.trim()}>{s.save}</button>
-						</span>
+						<button type="submit" hidden disabled={busy || !draft.name.trim()} />
 					</form>
 					)
 				: (

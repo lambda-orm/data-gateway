@@ -75,8 +75,7 @@ export const MappingView: React.FC<MappingViewProps> = ({ form, ...props }) => {
 	return (
 		<div className={`lw-mapping-view lw-workbench lw-${props.theme ?? 'light'}`}>
 			<div className="lw-header">
-				<h2 className="lw-title">{props.name}</h2>
-				<code>/{props.schema}</code>
+				<div className="lw-title-row"><h2 className="lw-title">{props.name}</h2><code>/{props.schema}</code></div>
 				<div className="lw-toolbar" role="tablist" aria-label={props.name} ref={setTabs} />
 				<span className="lw-form-bar" ref={setBar} />
 			</div>
@@ -115,7 +114,7 @@ const MappingRead: React.FC<Omit<MappingViewProps, 'form'>> = ({ api, schema, na
 	return (
 		<div className={`lw-mapping-view lw-workbench lw-${theme}`}>
 			<div className="lw-header">
-				<h2 className="lw-title">{format(m.title, { name })}</h2>
+				<div className="lw-title-row"><h2 className="lw-title">{format(m.title, { name })}</h2></div>
 				<div className="lw-toolbar" role="tablist" aria-label={name}>
 					<InformationTab selected={tab === 'information'} onSelect={() => setTab('information')} locale={locale} />
 					<button type="button" role="tab" aria-selected={tab === 'entities'} className={tab === 'entities' ? 'lw-active' : ''} onClick={() => setTab('entities')}><Icons.list size={14} />{m.list} ({entities.length})</button>

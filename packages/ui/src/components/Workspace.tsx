@@ -14,12 +14,14 @@ import { FieldOrder, HiddenFields, hiddenFieldsIn } from '../domain/diagramField
 import { CreateDialog, CreateMenu, Creating } from './CreateMenu'
 import { ALL_OPERATIONS } from '../domain/operations'
 import { formatQuery } from '../domain/queryFormat'
-import { FIXED_ACTIONS, shapeOfActions, TabActions, TabExport, TEXT_ACTIONS } from '../domain/tabActions'
+import { FIXED_ACTIONS, shapeOfActions, TabActions, TabExport, TabImport, TabView, TEXT_ACTIONS } from '../domain/tabActions'
 import { HeadersProvider, RestQueryApi } from '../infrastructure/restQueryApi'
 import { IndexedDbWorkspaceStore } from '../infrastructure/workspaceStores'
 import { CodeEditor, EditorHistory } from './CodeEditor'
 import { ActionBar } from './ActionBar'
+import { ImportButton, ViewButton } from './BarMenu'
 import { BarPlaceContext, HIDDEN_PLACE } from './BarPlace'
+import { SchemasView } from './SchemasView'
 import { HelpTopic, helpTopicsOf } from '../domain/wikiHelp'
 import { ExportButton } from './Exports'
 import { HelpButton } from './HelpButton'
@@ -80,7 +82,7 @@ export interface WorkspaceProps extends Omit<QueryWorkbenchProps, 'initial' | 'o
 	 */
 	session?: SessionStorePort | false
 	/** Pages of the application shown as tabs (an account, the preferences): their title, icon and content */
-	pages?: Record<string, { title: string, icon?: React.ReactNode, render: () => React.ReactNode, /** what its Help offers of the wiki */ help?: HelpTopic[] }>
+	pages?: Record<string, { title: string, icon?: React.ReactNode, render: () => React.ReactNode, /** what its Help offers of the wiki */ help?: HelpTopic[], /** the connection (and the schema) it is of: where the + of the bar creates */ of?: { connection: string, schema?: string } }>
 	/** Opens one of the pages in a tab (or shows the one open): a new value each time, { key, at: Date.now() } */
 	openPage?: { key: string, at: number }
 	/**
@@ -135,7 +137,12 @@ export interface WorkspaceConnection {
 	/** where to see the traces of an entity (Grafana / Tempo filtered by lambdaorm.entity), when the connection has it */
 	tracesUrl?: (schema: string, entity: string) => string | undefined
 	/** the administration of the gateway, above its schemas (an IDE: roles, sessions, observability…): its title and nodes */
-	administration?: { title: string, nodes: AdministrationNode[] }
+	administration?: {
+		title: string
+		nodes: AdministrationNode[]
+		/** what the + of the bar creates in it; the schema is the one the + works with */
+		create?: (schema?: string) => { label: string, icon?: React.ReactNode, onClick: () => void }[]
+	}
 	/** what the host adds inside each of its schemas (an IDE: its Security, with its roles and permissions) */
 	schemaAdministration?: (schema: string) => AdministrationNode[]
 }
@@ -147,7 +154,7 @@ const writeFlag = (key: string): void => { try { globalThis.localStorage?.setIte
 /** What tells that the schemas changed: their routes, states and the version each serves */
 const revisionOf = (schemas: SchemaInfo[]): string => schemas.map(s => `${s.path}|${s.status}|${s.since ?? ''}|${s.pending ?? ''}|${s.reason ?? ''}`).join('\n')
 
-type TabKind = 'query' | 'domain' | 'entity' | 'diagram' | 'schemaFile' | 'projectFile' | 'viewFile' | 'appElement' | 'schema' | 'element' | 'file' | 'page' | 'stageDiagram' | 'panel' | 'mapping' | 'wizard' | 'sourceWizard'
+type TabKind = 'query' | 'domain' | 'entity' | 'diagram' | 'schemaFile' | 'projectFile' | 'viewFile' | 'appElement' | 'schema' | 'element' | 'file' | 'page' | 'stageDiagram' | 'panel' | 'mapping' | 'wizard' | 'sourceWizard' | 'schemas'
 
 interface DiagramDraft { entities: string[], positions?: Record<string, { x: number, y: number }>, bends?: Record<string, number>, compact: boolean, detail?: DiagramDetail, relationNames: boolean, descriptions?: boolean, fieldOrder?: FieldOrder, hiddenFields?: HiddenFields }
 
@@ -309,6 +316,8 @@ interface Openers {
 	newPanel: (conn: string, schema: string, parentId?: string) => void
 	schemaFile: (conn: string, schema: string) => void
 	schema: (conn: string, schema: string) => void
+	/** the list of all of them */
+	schemas: (conn: string) => void
 	element: (conn: string, schema: string, focus: FormFocus, edit?: boolean) => void
 	file: (conn: string, schema: string, file: string) => void
 	/** the file of a project of the application (λORM ≥ 6) */
@@ -318,7 +327,6 @@ interface Openers {
 	appElement: (conn: string, schema: string, element: AppElementRef) => void
 	stageDiagram: (conn: string, schema: string, stage: string) => void
 	mapping: (conn: string, schema: string, mapping: string) => void
-	newSchema: (conn: string) => void
 	sourceWizard: (conn: string, schema: string, source?: string) => void
 	removeSchema: (conn: string, schema: string) => void
 }
@@ -549,7 +557,7 @@ const ConnectionSection: React.FC<{
 						</div>
 					)}
 					{spec.administration && spec.administration.nodes.length > 0 && <AdministrationTree title={spec.administration.title} nodes={spec.administration.nodes} theme={theme} locale={locale} />}
-					<Explorer schemas={listed} controller={controller} api={api} refresh={refreshing} written={written} onRefreshSchema={refresh} locale={locale} theme={theme} activeId={activeId}
+					<Explorer schemas={listed} controller={controller} api={api} refresh={refreshing} written={written} onRefreshSchema={refresh} onOpenSchemas={() => open.schemas(id)} locale={locale} theme={theme} activeId={activeId}
 						expanded={expanded} onExpandedChange={onExpandedChange}
 						loadDomain={domainOf} onOpen={item => open.saved(id, item)} onOpenDomain={schema => open.domain(id, schema)} onOpenEntity={(schema, entity) => open.entity(id, schema, entity)}
 						onNewQuery={(schema, parentId) => open.newQuery(id, schema, parentId)}
@@ -572,7 +580,6 @@ const ConnectionSection: React.FC<{
 							loadSchemaDoc,
 							loadFiles,
 							...(adminApi.scope ? { loadScope: (schema: string) => adminApi.scope!(schema), scopeRevision } : {}),
-							onNewSchema: () => open.newSchema(id),
 							...(adminApi.wizardStructure ? { onSourceWizard: (schema: string) => open.sourceWizard(id, schema) } : {}),
 							onRemoveSchema: schema => open.removeSchema(id, schema)
 						} : undefined} />
@@ -920,6 +927,7 @@ export const Workspace: React.FC<WorkspaceProps> = ({ store, workspaceKey, maxTa
 		},
 		schemaFile: openSchemaFile,
 		schema: openSchema,
+		schemas: conn => { if (!reuse(t => same(conn, t) && t.kind === 'schemas')) add({ kind: 'schemas', title: a.schemas, connection: conn }) },
 		element: openElement,
 		file: openFile,
 		projectFile: (conn, schema, file) => openProjectFile(conn, schema, file),
@@ -927,7 +935,6 @@ export const Workspace: React.FC<WorkspaceProps> = ({ store, workspaceKey, maxTa
 		appElement: openAppElement,
 		stageDiagram: openStageDiagram,
 		mapping: openMapping,
-		newSchema: conn => setNewSchema(conn),
 		sourceWizard: openSourceWizard,
 		removeSchema: (conn, schema) => setRemoving({ conn, schema })
 	}
@@ -1000,6 +1007,17 @@ export const Workspace: React.FC<WorkspaceProps> = ({ store, workspaceKey, maxTa
 		const title = (savedOf(tab)?.name ?? tab.title).trim().replace(/[^\p{L}\p{N}._-]+/gu, '-').replace(/^-+|-+$/g, '')
 		return now().filter((e, i, all) => all.findIndex(o => o.of === e.of && o.label === e.label) === i)
 			.map(e => ({ ...e, run: () => now().find(o => o.of === e.of && o.label === e.label)?.run(title || undefined) }))
+	}
+	/** what can be imported in it, and how it can be seen: each once, as they are when they are asked */
+	const importsOf = (tab: Tab): TabImport[] => {
+		const now = () => [...viewActions.current.get(tab.id)?.values() ?? []].flatMap(given => given.imports ?? [])
+		return now().filter((i, n, all) => all.findIndex(o => o.of === i.of && o.label === i.label) === n)
+			.map(i => ({ ...i, run: () => now().find(o => o.of === i.of && o.label === i.label)?.run() }))
+	}
+	const viewsOf = (tab: Tab): TabView[] => {
+		const now = () => [...viewActions.current.get(tab.id)?.values() ?? []].flatMap(given => given.views ?? [])
+		return now().filter((v, n, all) => all.findIndex(o => o.label === v.label) === n)
+			.map(v => ({ ...v, options: v.options.map(o => ({ ...o, run: () => now().find(w => w.label === v.label)?.options.find(p => p.label === o.label)?.run() })) }))
 	}
 	/** what they say, each one done as it is when it is asked (what was typed since the bar was drawn too) */
 	const viewActionsOf = (id: number): TabActions => {
@@ -1124,7 +1142,7 @@ export const Workspace: React.FC<WorkspaceProps> = ({ store, workspaceKey, maxTa
 		if (e.key === 'Enter') { e.preventDefault(); fitWidth() }
 	}
 
-	const iconOf = (tab: Tab) => tab.kind === 'wizard' || tab.kind === 'sourceWizard' ? <Icons.wizard /> : tab.kind === 'page' ? pages?.[tab.page ?? '']?.icon ?? null : tab.kind === 'element' ? (tab.focus?.section === 'mappings' ? <Icons.mappings /> : tab.focus?.section === 'sources' ? <Icons.sources /> : <Icons.edit />) : tab.kind === 'mapping' ? <Icons.mappings /> : tab.kind === 'stageDiagram' ? <Icons.stages /> : tab.kind === 'schema' ? <Icons.terminal /> : tab.kind === 'file' ? <Icons.query /> : tab.kind === 'appElement' ? <Icons.code /> : tab.kind === 'domain' || tab.kind === 'schemaFile' || tab.kind === 'projectFile' ? <Icons.yaml /> : tab.kind === 'entity' ? <Icons.entity /> : tab.kind === 'diagram' ? <Icons.diagram /> : tab.kind === 'panel' ? <Icons.dashboard /> : tab.kind === 'query' && (contents.current.get(tab.id)?.mode ?? tab.initial?.mode) === 'script' ? <Icons.terminal /> : savedOf(tab) ? <Icons.query /> : null
+	const iconOf = (tab: Tab) => tab.kind === 'wizard' || tab.kind === 'sourceWizard' ? <Icons.wizard /> : tab.kind === 'page' ? pages?.[tab.page ?? '']?.icon ?? null : tab.kind === 'element' ? (tab.focus?.section === 'mappings' ? <Icons.mappings /> : tab.focus?.section === 'sources' ? <Icons.sources /> : <Icons.edit />) : tab.kind === 'mapping' ? <Icons.mappings /> : tab.kind === 'stageDiagram' ? <Icons.stages /> : tab.kind === 'schemas' ? <Icons.schemas /> : tab.kind === 'schema' ? <Icons.terminal /> : tab.kind === 'file' ? <Icons.query /> : tab.kind === 'appElement' ? <Icons.code /> : tab.kind === 'domain' || tab.kind === 'schemaFile' || tab.kind === 'projectFile' ? <Icons.yaml /> : tab.kind === 'entity' ? <Icons.entity /> : tab.kind === 'diagram' ? <Icons.diagram /> : tab.kind === 'panel' ? <Icons.dashboard /> : tab.kind === 'query' && (contents.current.get(tab.id)?.mode ?? tab.initial?.mode) === 'script' ? <Icons.terminal /> : savedOf(tab) ? <Icons.query /> : null
 	const activeTab = tabs.find(t => t.id === active)
 	// what can be done with a tab, for the bar over the tabs: of what the workspace keeps (queries, diagrams), here; of the
 	// others, what each view says of itself (onActions)
@@ -1240,9 +1258,12 @@ export const Workspace: React.FC<WorkspaceProps> = ({ store, workspaceKey, maxTa
 	// the + of the bar: what it creates goes in the schema of the active tab (or the first one ready)
 	const [creating, setCreating] = useState<{ conn: string, schema: string, what: Creating }>()
 	const [creatingFolder, setCreatingFolder] = useState<{ conn: string, schema: string }>()
-	const createConn = activeTab && activeTab.kind !== 'page' ? connOf(activeTab) : first
+	const pageOf = activeTab?.kind === 'page' ? pages?.[activeTab.page ?? '']?.of : undefined
+	const createConn = activeTab?.kind === 'page' ? (pageOf && connections.some(c => c.id === pageOf.connection) ? pageOf.connection : first) : activeTab ? connOf(activeTab) : first
+	const createAt = activeTab?.kind === 'page' ? pageOf?.schema : activeTab?.schema
+	const createAdministration = connections.find(c => c.id === createConn)?.administration
 	const createRt = rt(createConn)
-	const createSchema = createRt?.listed.find(s => activeTab?.kind !== 'page' && s.path === activeTab?.schema)?.path ?? createRt?.schemas[0]?.path ?? createRt?.listed[0]?.path
+	const createSchema = createRt?.listed.find(s => s.path === createAt)?.path ?? createRt?.schemas[0]?.path ?? createRt?.listed[0]?.path
 	const createIn = (run: (conn: string, schema: string) => void) => () => { if (createSchema !== undefined) run(createConn, createSchema) }
 	const creatingOnRt = creating ? rt(creating.conn) : undefined
 	const creatingFolderRt = creatingFolder ? rt(creatingFolder.conn) : undefined
@@ -1271,6 +1292,7 @@ export const Workspace: React.FC<WorkspaceProps> = ({ store, workspaceKey, maxTa
 							if (adminApi?.wizardStructure && can?.configWrite && can.infrastructureWrite) openSourceWizard(conn, schema)
 							else openElement(conn, schema, { section: 'sources' })
 						})}
+						administration={createAdministration?.create && { title: createAdministration.title, items: createAdministration.create(createSchema) }}
 						onNewSchema={() => setNewSchema(createConn)}
 						onFolder={createIn((conn, schema) => setCreatingFolder({ conn, schema }))}
 						onQuery={createIn(openers.newQuery)} onScript={scripts ? createIn(openers.newScript) : undefined}
@@ -1278,16 +1300,18 @@ export const Workspace: React.FC<WorkspaceProps> = ({ store, workspaceKey, maxTa
 				</span>
 				<ActionBar fixed actions={activeTab ? actionsOf(activeTab) : {}} saveAll={{ count: unsaved.length, busy: savingAll, run: saveAll }} locale={workbench.locale} />
 				<span className={`lw-bar-tools lw-workbench lw-${theme}`} ref={setBarTools} />
-				{/* on the right, always in the same place: the search of what the tab shows (its text, its rows, its diagram),
-				which puts its own box here, and what it can be exported as */}
+				{/* on the right, always in the same place: how it is seen, what is imported and exported; the search of what the tab shows,
+				which puts its own box here (its text, its rows, its diagram); its help */}
 				<span className="lw-bar-end">
+					<ViewButton views={activeTab ? viewsOf(activeTab) : []} locale={workbench.locale} />
+					<ImportButton items={activeTab ? importsOf(activeTab) : []} locale={workbench.locale} />
+					<ExportButton items={activeTab ? exportsOf(activeTab) : []} locale={workbench.locale} />
 					<span className="lw-bar-search">
 						<Icons.search size={16} />
 						<span className={`lw-bar-search-of lw-workbench lw-${theme}`} ref={setBarSearch} />
 						<input type="search" className="lw-bar-search-none" disabled aria-label={x.searchNone} placeholder={x.searchNone} />
 					</span>
 					<HelpButton topics={helpOf(activeTab)} locale={workbench.locale} />
-					<ExportButton items={activeTab ? exportsOf(activeTab) : []} locale={workbench.locale} />
 				</span>
 			</div>
 			{/* hidden, it stays mounted: the connections (their schemas, what may be done) are of the tabs too */}
@@ -1409,6 +1433,9 @@ export const Workspace: React.FC<WorkspaceProps> = ({ store, workspaceKey, maxTa
 												)
 											: elementForm
 								})()}
+								{r && tab.kind === 'schemas' && (
+									<SchemasView schemas={r.listed} controller={r.controller} admin={can?.configRead ? adminApi : undefined} locale={workbench.locale} theme={theme} revision={r.revision} onOpen={schema => openSchema(conn, schema)} />
+								)}
 								{r && tab.kind === 'schema' && adminApi && (
 									<CommandsPanel admin={adminApi} schema={tab.schema ?? ''} canSave={!!can?.workbenchWrite} canBuild={!!can?.sourceCodeWrite} locale={workbench.locale} scopeRevision={scopeTick} described={!!can?.configRead}
 										onChosen={() => window.dispatchEvent(new CustomEvent(SCOPE_CHOSEN, { detail: { conn, schema: tab.schema ?? '' } }))}

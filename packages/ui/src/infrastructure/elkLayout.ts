@@ -1,4 +1,5 @@
 import type { ELK as ElkApi, ElkNode } from 'elkjs/lib/elk-api'
+import type { LineLabel } from '../domain/centeredLayout'
 
 /** How the boxes are arranged: in layers (left to right, top to bottom), by forces, spread, as a tree, packed in a grid */
 export type Arrangement = 'layered' | 'layeredDown' | 'force' | 'stress' | 'tree' | 'grid'
@@ -27,6 +28,8 @@ export interface Point { x: number, y: number }
 export interface LayoutResult {
 	nodes: Map<string, Point>
 	edges: Map<string, Point[]>
+	/** where the name of each line goes (without it, at its middle) */
+	labels?: Map<string, LineLabel>
 	width: number
 	height: number
 }

@@ -162,6 +162,7 @@ const HELP_OF: Record<string, HelpTopic[]> = {
 	stageDiagram: ['ide/Diagrams#the-diagram-of-a-stage', 'schema/SchemaDefinition#stage', 'queries/CrossSource'],
 	panel: ['ide/Projects#panels', 'ide/Projects', 'queries/Query-Language'],
 	mapping: ['ide/Administration#mappings', 'schema/SchemaDefinition#mapping', 'schema/SchemaDefinition#entity-mapping', 'schema/SchemaDefinition#property-mapping'],
+	schemas: ['ide/Administration#the-schema-tab', 'ide/Administration#new-schema-remove-a-schema', 'schema/SchemaDefinition', 'schema/SchemaSynchronization', 'schema/SchemaSynchronization-Push', 'schema/SchemaSynchronization-Pull'],
 	schema: ['ide/Administration#the-schema-tab', 'ide/Administration#new-schema-remove-a-schema', 'schema/SchemaDefinition', 'schema/SchemaSynchronization', 'schema/SchemaSynchronization-Push', 'schema/SchemaSynchronization-Pull'],
 	schemaFile: ['ide/Administration#the-yaml', 'schema/SchemaDefinition', 'schema/SchemaDefinition#structure', 'schema/SchemaDefinition-Expressions'],
 	projectFile: ['ide/Application', 'ide/Administration#the-yaml', APPLICATION],

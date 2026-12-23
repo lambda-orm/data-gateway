@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react'
+import { useItemActions } from './pageBar'
 import { CodeEditor } from '@lambdaorm/ui'
 import { ManagementClient } from './management'
 import { usePrefs } from './shared'
@@ -201,24 +202,35 @@ export const ObservabilityPage: React.FC<{ client: ManagementClient, signal: Sig
 	const link = exploreUrl(view.value?.effective?.explore, signal)
 	const changed = view.value?.override && Object.keys(view.value.override).length > 0
 	const when = (iso: string) => new Date(iso).toLocaleString(culture, { dateStyle: 'short', timeStyle: 'short' })
-	const send = async (init: RequestInit) => {
+	const send = async (init: RequestInit): Promise<boolean> => {
 		setBusy(true)
 		try {
 			const response = await client.fetch(`${client.base}/admin/observability`, init)
-			if (!response.ok) { setError(await failed(response)); return }
+			if (!response.ok) { setError(await failed(response)); return false }
 			setError(undefined)
 			setNotice(t.obsApplied)
 			// the edge restarts: what it answers now, a moment later
 			setTimeout(() => setRefresh(n => n + 1), 3000)
+			return true
 		} catch (e: any) {
 			setError(e?.message ?? String(e))
+			return false
 		} finally { setBusy(false) }
 	}
-	const save = (event: React.FormEvent) => {
-		event.preventDefault()
-		if (!draft || !view.value) return
-		send({ method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ config: overrideOf(view.value, signal, draft) }) })
+	const save = async (): Promise<boolean> => {
+		if (!draft || !view.value) return false
+		return send({ method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ config: overrideOf(view.value, signal, draft) }) })
 	}
+	const bar = useItemActions({
+		name: `${t.obsTitle}: ${title}`,
+		draft,
+		saved: view.value ? draftOf(view.value, signal) : draft,
+		busy,
+		valid: true,
+		onSave: save,
+		onCancel: () => { if (view.value) setDraft(draftOf(view.value, signal)) },
+		...(changed ? { onRevert: () => { void send({ method: 'DELETE' }) }, revertLabel: t.obsReset } : {})
+	})
 	const set = (patch: Partial<ObservabilityDraft>) => { setDraft({ ...draft!, ...patch }); setNotice(undefined) }
 	const text = (key: keyof ObservabilityDraft, label: string, placeholder?: string, hint?: string) => (
 		<label>
@@ -233,6 +245,7 @@ export const ObservabilityPage: React.FC<{ client: ManagementClient, signal: Sig
 	return (
 		<div className="dg-pane">
 			<h2>{t.obsTitle}: {title}</h2>
+			{bar}
 			<p className="dg-muted">{t.obsNote}</p>
 			{view.error && <div className="dg-error" role="alert">{view.error}</div>}
 			{error && <div className="dg-error" role="alert">{error}</div>}
@@ -244,7 +257,7 @@ export const ObservabilityPage: React.FC<{ client: ManagementClient, signal: Sig
 				</p>
 			)}
 			{draft && (
-				<form className="dg-form dg-observability-form" onSubmit={save} aria-label={title}>
+				<form className="dg-form dg-observability-form" onSubmit={e => { e.preventDefault(); void save() }} aria-label={title}>
 					<section className="dg-card">
 						<h3>{title}</h3>
 						{signal === 'metrics' && (
@@ -298,11 +311,7 @@ export const ObservabilityPage: React.FC<{ client: ManagementClient, signal: Sig
 						{text('datasource', signal === 'traces' ? t.obsTempo : signal === 'metrics' ? t.obsPrometheus : t.obsLoki, signal === 'traces' ? 'tempo' : signal === 'metrics' ? 'prometheus' : 'loki')}
 						{text('orgId', t.obsOrgId, '1')}
 					</section>
-					<span className="dg-form-actions">
-						{changed && <button type="button" disabled={busy} onClick={() => send({ method: 'DELETE' })}>{t.obsReset}</button>}
-						<span className="dg-spacer" />
-						<button type="submit" className="dg-primary" disabled={busy}>{t.obsSave}</button>
-					</span>
+					<button type="submit" hidden disabled={busy} />
 				</form>
 			)}
 		</div>
@@ -477,29 +486,31 @@ export const StateConfigPage: React.FC<{ client: ManagementClient, theme: 'light
 	const change = usePersistChange(client)
 	useEffect(() => { if (state.value?.schema !== undefined) setText(state.value.schema) }, [state.value?.schema])
 	const editable = canEdit && !!state.value?.mappingEditable
-	const changed = text !== undefined && text !== state.value?.schema
 	const fmt = (template: string, values: Record<string, string | number>) => template.replace(/\{(\w+)\}/g, (_, k) => String(values[k] ?? ''))
-	const save = async () => {
-		if (!text || !window.confirm(t.persistConfirm)) return
-		if (await change.send('/schema', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text }) })) setTimeout(() => setRefresh(n => n + 1), 4000)
+	const save = async (): Promise<boolean> => {
+		if (!text || !window.confirm(t.persistConfirm)) return false
+		if (!await change.send('/schema', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text }) })) return false
+		setTimeout(() => setRefresh(n => n + 1), 4000)
+		return true
 	}
+	const bar = useItemActions({
+		name: t.stateConfigTitle,
+		draft: text,
+		saved: state.value?.schema,
+		busy: change.busy,
+		valid: !!text,
+		alone: true,
+		...(editable ? { onSave: save, onCancel: () => setText(state.value?.schema), saveLabel: t.stateConfigSave } : {})
+	})
 	return (
 		<div className="dg-pane dg-pane-editor">
-			<div className="dg-card-head">
-				<h2>{t.stateConfigTitle}</h2>
-				<span className="dg-spacer" />
-				{editable && (
-					<span className="dg-form-actions">
-						<button type="button" disabled={!changed || change.busy} onClick={() => setText(state.value?.schema)}>{t.cancel}</button>
-						<button type="button" className="dg-primary" disabled={!changed || change.busy} onClick={save}>{t.stateConfigSave}</button>
-					</span>
-				)}
-			</div>
+			<h2>{t.stateConfigTitle}</h2>
+			{bar}
 			<p className="dg-muted">{editable ? t.stateConfigEditNote : state.value?.managedBy === 'node:sqlite' ? t.stateConfigSqliteNote : t.stateConfigNote}</p>
 			{(state.error ?? change.error) && <div className="dg-error" role="alert">{state.error ?? change.error}</div>}
 			{change.moved && <div className="dg-ok" role="status">{fmt(t.persistMoved, { rows: change.moved.rows, where: change.moved.where })}</div>}
 			{state.value && (text !== undefined
-				? <CodeEditor value={text} onChange={editable ? setText : () => undefined} language="yaml" readOnly={!editable} height="calc(100vh - 190px)" theme={theme} ariaLabel="lambdaORM.yaml" />
+				? <CodeEditor value={text} onChange={editable ? setText : () => undefined} language="yaml" readOnly={!editable} height="fill" theme={theme} ariaLabel="lambdaORM.yaml" />
 				: <p className="dg-muted">{t.persistMemoryNote}</p>)}
 		</div>
 	)
@@ -530,18 +541,37 @@ export const PersistConnectionPage: React.FC<{ client: ManagementClient, canEdit
 		if (value.startsWith('{')) { try { return JSON.parse(value) } catch { return value } }
 		return value
 	}
-	const move = async (event: React.FormEvent) => {
-		event.preventDefault()
-		if (!connection.trim() || !window.confirm(t.persistConfirm)) return
-		if (await change.send('/connection', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ dialect, connection: parsed(), ...(reason.trim() ? { reason: reason.trim() } : {}) }) })) { setConnection(''); after() }
+	const move = async (): Promise<boolean> => {
+		if (!connection.trim() || !window.confirm(t.persistConfirm)) return false
+		if (await change.send('/connection', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ dialect, connection: parsed(), ...(reason.trim() ? { reason: reason.trim() } : {}) }) })) { setConnection(''); after(); return true }
+		return false
 	}
 	const back = async () => {
 		if (!window.confirm(t.persistConfirm)) return
 		if (await change.send('', { method: 'DELETE' })) after()
 	}
+	const empty = { dialect: s?.dialect ?? 'PostgreSQL', connection: '', reason: '' }
+	const bar = useItemActions({
+		name: t.persistConnectionTitle,
+		draft: { dialect, connection, reason },
+		saved: empty,
+		busy: change.busy,
+		valid: !!connection.trim(),
+		alone: true,
+		...(canEdit
+			? {
+					onSave: move,
+					saveLabel: t.persistMove,
+					onCancel: () => { setDialect(empty.dialect); setConnection(''); setReason('') },
+					...(s?.persisted ? { onRevert: () => { void back() }, revertLabel: t.persistBack } : {})
+				}
+			: {})
+	})
 	return (
 		<div className="dg-pane">
 			<h2>{t.persistConnectionTitle}</h2>
+			{bar}
+			{change.busy && <p className="dg-muted" role="status">{t.persistMoving}</p>}
 			<p className="dg-muted">{t.persistConnectionNote}</p>
 			{(state.error ?? change.error) && <div className="dg-error" role="alert">{state.error ?? change.error}</div>}
 			{change.moved && <div className="dg-ok" role="status">{fmt(t.persistMoved, { rows: change.moved.rows, where: change.moved.where })}</div>}
@@ -556,7 +586,7 @@ export const PersistConnectionPage: React.FC<{ client: ManagementClient, canEdit
 				</section>
 			)}
 			{canEdit && (
-				<form className="dg-form dg-persist-form" onSubmit={move} aria-label={t.persistConnectionTitle}>
+				<form className="dg-form dg-persist-form" onSubmit={e => { e.preventDefault(); void move() }} aria-label={t.persistConnectionTitle}>
 					<section className="dg-card">
 						<h3>{t.persistAnother}</h3>
 						<label>{t.persistDialect}
@@ -570,11 +600,7 @@ export const PersistConnectionPage: React.FC<{ client: ManagementClient, canEdit
 							<span className="dg-muted">{t.persistConnectionHint}</span>
 						</label>
 						<label>{t.roleReason}<input aria-label={t.roleReason} value={reason} onChange={e => setReason(e.target.value)} /></label>
-						<span className="dg-form-actions">
-							{s?.persisted && <button type="button" disabled={change.busy} onClick={back}>{t.persistBack}</button>}
-							<span className="dg-spacer" />
-							<button type="submit" className="dg-primary" disabled={change.busy || !connection.trim()}>{change.busy ? t.persistMoving : t.persistMove}</button>
-						</span>
+						<button type="submit" hidden disabled={change.busy || !connection.trim()} />
 					</section>
 				</form>
 			)}

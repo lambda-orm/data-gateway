@@ -10,6 +10,7 @@ import { Icons, Modal } from './dialogs'
 import { BuildDialog } from './BuildDialog'
 import { FormPlaceContext } from './FormPlace'
 import { ActionItem, ActionList } from './ActionList'
+import { useBarItems } from './BarMenu'
 
 export interface CommandsPanelProps {
 	admin: AdminApiPort
@@ -237,6 +238,9 @@ export const CommandsPanel: React.FC<CommandsPanelProps> = ({ admin, schema, can
 			...(canBuild ? [{ ...item('build', 'build', <Icons.code size={18} />, () => setForm('build'), true), allowed: true, disabled: busy }] : []),
 			{ ...item('version', 'version', <Icons.info size={18} />, () => start('version')), disabled: !summary || busy }
 			]
+	// the rows of a stage, in the Import and the Export of the bar too: what they ask or answer is in its Actions
+	const offered = (key: string) => { const it = actions.find(x => x.key === key); return stageName && it?.allowed ? [{ of: 'rows' as const, label: 'JSON', disabled: it.disabled, run: () => { setTab('actions'); it.onRun() } }] : [] }
+	useBarItems({ exports: offered('export'), imports: offered('import') })
 	// what an action asks or answers goes under it: migrate comes from the list of migrations, an export saved is its own
 	const shown = preview?.command ?? (built ? 'build' : open?.command)
 	const at = shown === 'migrate' ? 'migrations' : shown === 'export' && open?.file ? 'exportSave' : shown
@@ -340,7 +344,7 @@ export const CommandsPanel: React.FC<CommandsPanelProps> = ({ admin, schema, can
 	return (
 		<section className="lw-commands" aria-label={`${m.commands} — ${schema || '/'}`}>
 			<div className="lw-header">
-				<h2 className="lw-title">{title ?? m.commands}</h2>
+				<div className="lw-title-row"><h2 className="lw-title">{title ?? m.commands}</h2></div>
 				{children && (
 					<div className="lw-toolbar" role="tablist" aria-label={title ?? m.commands}>
 						{(stageName ? ['information', 'rules', 'config', 'actions'] as const : ['information', 'actions'] as const).map(key => (

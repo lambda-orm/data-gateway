@@ -206,7 +206,7 @@ export const cardinalityOf = (relation: RelationInfo): string =>
 export interface Placed { x: number, y: number, width: number, height: number }
 
 /** Where a line meets a box: the row of the field when the box shows its properties, else the middle of the title */
-const anchorY = (box: Placed, entity: EntityInfo | undefined, field: string | undefined, compact: boolean): number => {
+export const anchorY = (box: Placed, entity: EntityInfo | undefined, field: string | undefined, compact: boolean): number => {
 	const index = !compact && field ? (entity?.properties ?? []).findIndex(p => p.name === field) : -1
 	return index >= 0 ? box.y + HEADER + 4 + index * ROW + 9 : box.y + HEADER / 2
 }

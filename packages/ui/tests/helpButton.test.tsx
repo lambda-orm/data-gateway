@@ -21,16 +21,17 @@ describe('the Help of the bar', () => {
 
 	test('every kind of tab, section and element of a project has its own', () => {
 		const general = helpTopicsOf()
-		for (const kind of ['query', 'script', 'wizard', 'entity', 'domain', 'diagram', 'stageDiagram', 'panel', 'mapping', 'schema', 'schemaFile', 'projectFile', 'viewFile', 'file', 'sourceWizard']) expect(helpTopicsOf({ kind }), kind).not.toBe(general)
+		for (const kind of ['query', 'script', 'wizard', 'entity', 'domain', 'diagram', 'stageDiagram', 'panel', 'mapping', 'schemas', 'schema', 'schemaFile', 'projectFile', 'viewFile', 'file', 'sourceWizard']) expect(helpTopicsOf({ kind }), kind).not.toBe(general)
 		for (const section of ['about', 'entities', 'abstracts', 'enums', 'sources', 'mappings', 'stages', 'views', 'roles', 'application', 'variables']) expect(helpTopicsOf({ kind: 'element', section }), section).not.toBe(general)
 		for (const element of APP_ELEMENT_KINDS.filter(k => k !== 'folder')) expect(helpTopicsOf({ kind: 'appElement', element }), element).not.toBe(general)
 	})
 
-	test('between the search and the export; a page of the application says its own', () => {
+	test('the last of the bar, after the search; a page of the application says its own', () => {
 		const pages = { mcp: { title: 'MCP', render: () => <p>mcp</p>, help: ['ai/Connect' as const] } }
 		const { rerender } = render(<Workspace locale="en" history={false} connections={[]} pages={pages} />)
 		const names = [...document.querySelectorAll('.lw-bar-end input, .lw-bar-end button')].map(e => e.getAttribute('aria-label'))
-		expect(names.slice(-2)).toEqual(['Help', 'export'])
+		expect([...names.slice(0, 3), names.at(-1)]).toEqual(['View', 'Import', 'export', 'Help'])
+		expect(names).toHaveLength(5)
 		const items = () => {
 			fireEvent.click(screen.getByRole('button', { name: 'Help' }))
 			const found = within(screen.getByRole('menu', { name: 'Help' })).getAllByRole('menuitem').map(i => i.textContent)

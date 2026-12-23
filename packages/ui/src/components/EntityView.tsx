@@ -353,7 +353,7 @@ export const EntityView: React.FC<EntityViewProps> = ({ api, schema, entity: nam
 			)}
 
 			{section === 'diagram' && (
-				<DomainDiagram api={api} schema={schema} focus={entity.name} theme={theme} locale={locale} onOpenEntity={onOpenEntity} onQueryText={onQueryText} height="60vh" exportName={`${entity.name}-diagram`} fieldOrder={fieldOrder} onFieldOrderChange={setFieldOrder}
+				<DomainDiagram api={api} schema={schema} focus={entity.name} theme={theme} locale={locale} onOpenEntity={onOpenEntity} onQueryText={onQueryText} height="fill" exportName={`${entity.name}-diagram`} fieldOrder={fieldOrder} onFieldOrderChange={setFieldOrder}
 					options source={source?.length ? source : undefined} />
 			)}
 		</div>

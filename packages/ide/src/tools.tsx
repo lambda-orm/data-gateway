@@ -193,7 +193,7 @@ export const WebSocketTab: React.FC<{ endpoints: Endpoints, headers: () => Recor
 			)}
 			<div className="dg-tool-split">
 				<div>
-					<CodeEditor ariaLabel={t.request} language="json" theme={theme} value={request} onChange={setRequest} height={220} onRun={send} />
+					<CodeEditor ariaLabel={t.request} language="json" theme={theme} value={request} onChange={setRequest} height="fill" minHeight={220} onRun={send} />
 					<button className="dg-primary" onClick={send} disabled={state !== 'open'} title="Ctrl+Enter">{t.send}</button>
 				</div>
 				<ol className="dg-log" aria-label={t.messages}>
@@ -287,7 +287,7 @@ export const McpTab: React.FC<{ endpoints: Endpoints, headers: () => Record<stri
 									{tool.description && <p className="dg-muted">{tool.description}</p>}
 									<CodeEditor ariaLabel={t.arguments} language="json" theme={theme} value={args} onChange={setArgs} height={180} onRun={call} />
 									<button className="dg-primary" onClick={call} disabled={busy} title="Ctrl+Enter">{busy ? t.checking : t.call}</button>
-									{result !== undefined && <CodeEditor ariaLabel={t.result} language="json" theme={theme} value={result} onChange={() => undefined} readOnly height={320} />}
+									{result !== undefined && <CodeEditor ariaLabel={t.result} language="json" theme={theme} value={result} onChange={() => undefined} readOnly height="fill" minHeight={320} />}
 								</>
 								)
 							: <p className="dg-muted">{t.pickTool}</p>}

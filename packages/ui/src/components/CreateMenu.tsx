@@ -13,11 +13,11 @@ import { FormFocus } from './SchemaForms'
 /** what the + of the bar can create that needs a dialog of its own: where it goes is asked there */
 export type Creating = { kind: 'project' } | { kind: 'element', element: AppElementKind } | { kind: 'role' }
 
-interface CreateItem { label: string, icon: React.ReactNode, onClick: () => void }
+interface CreateItem { label: string, icon?: React.ReactNode, onClick: () => void }
 
 /**
- * The + of the bar: everything that can be created in a schema, by where it goes (application, domain, infrastructure,
- * workbench). Only what the credential may write, and what the gateway has.
+ * The + of the bar: everything that can be created, by where it goes (the administration of its connection; application,
+ * domain, infrastructure and workbench of a schema). Only what the credential may write, and what the gateway has.
  */
 export const CreateMenu: React.FC<{
 	/** the schema it creates in; without one, only a new schema */
@@ -33,6 +33,8 @@ export const CreateMenu: React.FC<{
 	onNewSchema: () => void
 	/** what its host adds, whatever the schema (an IDE: a new connection) */
 	hostItems?: { label: string, icon?: React.ReactNode, onClick: () => void }[]
+	/** what its host creates in the administration of the connection: its title and its items */
+	administration?: { title: string, items: { label: string, icon?: React.ReactNode, onClick: () => void }[] }
 	onFolder: () => void
 	onQuery: () => void
 	/** without it, scripts can't be run: not offered */
@@ -40,7 +42,7 @@ export const CreateMenu: React.FC<{
 	onDiagram: () => void
 	onPanel: () => void
 }> = props => {
-	const { schema, can, api, locale, hostItems = [] } = props
+	const { schema, can, api, locale, hostItems = [], administration } = props
 	const x = explorerMessagesOf(locale)
 	const a = adminMessagesOf(locale)
 	const ap = applicationMessagesOf(locale)
@@ -68,7 +70,7 @@ export const CreateMenu: React.FC<{
 	const writes = (section: string) => !!api && canSection(can, sectionOfElement(section), 'write')
 	const element = (label: string, icon: React.ReactNode, section: 'entities' | 'abstracts' | 'enums' | 'views' | 'mappings' | 'stages'): CreateItem =>
 		({ label, icon, onClick: () => props.onElement({ section }) })
-	const groups: { title: string, items: CreateItem[] }[] = schema === undefined
+	const ofSchema: { title: string, items: CreateItem[] }[] = schema === undefined
 		? []
 		: [
 				{
@@ -106,7 +108,8 @@ export const CreateMenu: React.FC<{
 						{ label: x.newPanel, icon: <Icons.dashboard />, onClick: props.onPanel }
 					]
 				}
-			].filter(g => g.items.length > 0)
+			]
+	const groups = [...(administration ? [administration] : []), ...ofSchema].filter(g => g.items.length > 0)
 	const newSchema = !!can?.schemaAdmin
 	const choose = (run: () => void) => () => { setOpen(false); run() }
 	return (
