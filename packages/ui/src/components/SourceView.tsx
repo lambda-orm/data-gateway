@@ -530,8 +530,7 @@ export const SourceView: React.FC<SourceViewProps> = ({ admin, api, schema, sour
 	return (
 		<div className={`lw-source-view lw-workbench lw-${theme}`}>
 			<div className="lw-header">
-				<h2 className="lw-title">{source}</h2>
-				<code>/{schema}</code>
+				<div className="lw-title-row"><h2 className="lw-title">{source}</h2><code>/{schema}</code></div>
 				<div className="lw-toolbar" role="tablist" aria-label={source}>
 					{(['information', 'connection', 'list', 'diagram', ...(isApi ? [] : ['actions' as const])] as const).map(key => (
 						<button key={key} type="button" role="tab" aria-selected={tab === key} className={tab === key ? 'lw-active' : ''} onClick={() => setView({ tab: key })}>{key === 'information' ? <Icons.info size={14} /> : key === 'connection' ? <Icons.sources size={14} /> : key === 'list' ? <Icons.list size={14} /> : key === 'diagram' ? <Icons.diagram size={14} /> : <Icons.run size={14} />}{key === 'actions' ? a.actions : key === 'connection' ? 'Connection' : key === 'list' ? `${a.viewList}${drawnNames ? ` (${drawnNames.length})` : ''}` : m[key]}</button>

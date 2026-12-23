@@ -340,7 +340,7 @@ export const CommandsPanel: React.FC<CommandsPanelProps> = ({ admin, schema, can
 	return (
 		<section className="lw-commands" aria-label={`${m.commands} — ${schema || '/'}`}>
 			<div className="lw-header">
-				<h2 className="lw-title">{title ?? m.commands}</h2>
+				<div className="lw-title-row"><h2 className="lw-title">{title ?? m.commands}</h2></div>
 				{children && (
 					<div className="lw-toolbar" role="tablist" aria-label={title ?? m.commands}>
 						{(stageName ? ['information', 'rules', 'config', 'actions'] as const : ['information', 'actions'] as const).map(key => (

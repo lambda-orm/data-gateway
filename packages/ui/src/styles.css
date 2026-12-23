@@ -1072,3 +1072,6 @@ textarea.lw-enum-description { min-height: 56px; width: 100%; box-sizing: border
 .lw-item-information { padding: 0 8px; }
 /* short, as they are: no box of another color that ends before the page */
 [role="tabpanel"] .lw-workbench:has(.lw-information) { background: transparent; }
+/* the name of what is shown, over its tabs: a line of its own */
+.lw-title-row { flex: 0 0 100%; display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; }
+.lw-title-row > .lw-title { margin: 0; font-size: 1.05rem; }
