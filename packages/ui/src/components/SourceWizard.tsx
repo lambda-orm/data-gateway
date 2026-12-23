@@ -17,6 +17,7 @@ import { Icons } from './dialogs'
 import { KnownCatalog, ProductLinks } from './KnownCatalog'
 import { KnownProject } from './KnownProject'
 import { ProductIcon } from './ProductIcon'
+import { Steps } from './Steps'
 
 export interface SourceWizardProps {
 	admin: AdminApiPort
@@ -310,7 +311,17 @@ export const SourceWizard: React.FC<SourceWizardProps> = ({ admin, schema, sourc
 	return (
 		<div className={`lw-source-wizard lw-workbench lw-${theme}`}>
 			<h3>{initial === undefined ? w.newTitle : w.title}{isKnown && product && step !== 'origin' ? ` · ${product.title} ${version}` : ''} <code>/{schema}</code></h3>
-			<ol className="lw-steps">{(origin || initial !== undefined ? steps : (['origin'] as Step[])).map(s => <li key={s} className={s === step ? 'lw-active' : ''} aria-current={s === step ? 'step' : undefined}>{labels[s]}</li>)}</ol>
+			<div className="lw-wizard-head">
+				<Steps steps={(origin || initial !== undefined ? steps : (['origin'] as Step[])).map(s => ({ id: s, label: labels[s] }))} current={step} open={!origin && initial === undefined}
+					disabled={busy} onBack={id => go(id as Step)()} />
+				<div className="lw-form-actions">
+					<button type="button" onClick={onClose}>{m.cancel}</button>
+					<button type="button" disabled={busy || at <= 0} onClick={() => go(steps[at - 1])()}>{m.back}</button>
+					<button type="button" className="lw-primary" disabled={busy || !ready[step]} onClick={next[step]}>{step !== 'review' ? m.next : w.apply}</button>
+				</div>
+			</div>
+			{busy && doc && step !== 'review' && <p className="lw-type" role="status">{step === 'source' ? isApi ? w.readingApi : w.reading : w.preparing}</p>}
+			{error && <div className="lw-notice" role="alert">{error}</div>}
 			<div className="lw-source-wizard-body">
 				{step === 'origin' && (
 					<>
@@ -418,13 +429,6 @@ export const SourceWizard: React.FC<SourceWizardProps> = ({ admin, schema, sourc
 						<SchemaDiff diff={preview.diff} locale={locale} />
 					</div>
 				)}
-			</div>
-			{busy && doc && step !== 'review' && <p className="lw-type" role="status">{step === 'source' ? isApi ? w.readingApi : w.reading : w.preparing}</p>}
-			{error && <div className="lw-notice" role="alert">{error}</div>}
-			<div className="lw-form-actions">
-				<button type="button" onClick={onClose}>{m.cancel}</button>
-				{at > 0 && <button type="button" disabled={busy} onClick={() => { setError(undefined); setStep(steps[at - 1]) }}>{m.back}</button>}
-				<button type="button" className="lw-primary" disabled={busy || !ready[step]} onClick={next[step]}>{step !== 'review' ? m.next : w.apply}</button>
 			</div>
 		</div>
 	)

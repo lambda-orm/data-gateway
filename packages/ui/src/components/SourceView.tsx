@@ -21,6 +21,7 @@ import { CommandPreviewBox } from './CommandsPanel'
 import { DomainDiagram } from './DomainDiagram'
 import { ExpressionView } from './ExpressionView'
 import { Icons, Modal } from './dialogs'
+import { Steps } from './Steps'
 import { isApiDialect } from '../domain/sourceWizard'
 
 /** How the view of a source was left (kept with its tab): its tab, the stage of its diagram, physical or logical */
@@ -424,11 +425,7 @@ export const SourceView: React.FC<SourceViewProps> = ({ admin, api, schema, sour
 
 				{action?.kind === 'pull' && (
 					<div className="lw-preview lw-pull-steps" role="region" aria-label="pull">
-						<ol className="lw-steps">
-							<li className={action.step === 'entities' ? 'lw-active' : ''}>{m.stepEntities}</li>
-							<li className={action.step === 'properties' ? 'lw-active' : ''}>{m.stepProperties}</li>
-							<li className={action.step === 'review' ? 'lw-active' : ''}>{m.stepReview}</li>
-						</ol>
+						<Steps current={action.step} steps={[{ id: 'entities', label: m.stepEntities }, { id: 'properties', label: m.stepProperties }, { id: 'review', label: m.stepReview }]} />
 						{action.structure?.dbSchema && <p className="lw-type">{format(m.dbSchema, { schema: action.structure.dbSchema })}</p>}
 						{action.step === 'entities' && (
 							<>
