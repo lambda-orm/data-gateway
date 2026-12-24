@@ -4,6 +4,23 @@ All notable changes to this project will be documented in this file.
 
 ## Versions
 
+### 9.38.3 (2026-12-24)
+
+- **λORM 0.1.24.**
+- **A parameter a query uses and its `data` doesn't have is a `400`** (`ValidationError`) with its name and the similar one
+  that came (`the parameter price … did you mean prize?`), by every transport: it was taken as a null, so an update emptied
+  the property and a filter gave no rows. A null is given as null (`{ "price": null }`); an optional filter is
+  `isNull(country) || p.country == country`. An insert and a whole entity (`update()`, `update(entity)`) can still leave an
+  optional property out.
+- **The filters of a role, a view and a mapping** compare the value of the row, also over a property the view hides or masks. A
+  name in them that is neither a property nor `context.*` is an error when the schema loads.
+- **`default`, `writeValue` and the constraints** apply to what `insert(entity)` and a parameter with another name write, and to a
+  literal or an expression. What was stored before without its `writeValue` stays as it is until it is written again.
+- **MongoDB**: an update with another property or an expression, a filter with `!`, and a value with a `$` in any place.
+- **`bulkInsert` computes its expressions**, and the vectors as a parameter work on PostgreSQL and MariaDB.
+- **The tools of the MCP of a schema** (`orm.schemas[].mcp.tools`) are the ones it offers and the ones it runs: its `include`
+  takes the place of the global one, and its `exclude` is added to it.
+
 ### 9.38.2 (2026-12-23)
 
 - **A `default` without quotes** (`default: 0`) in the `lambdaORM.yaml` is a string also for the wizard of a source, the
