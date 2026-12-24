@@ -1,11 +1,12 @@
-//! The schemas of known products (Keycloak, Grafana, Odoo…) λORM has in its binary (docs/LAMBDAORM_SCHEMAS.md): the list of
+//! The schemas of known products (Keycloak, Grafana, Odoo…) that `lambdaorm-schemas` has in the binary (docs/LAMBDAORM_SCHEMAS.md): the list of
 //! them, what one has for each dialect, and its entities as the wizard of a source takes them (`source_import`), chosen
 //! by their tables and columns as those of a database. No database is read.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
-use lambdaorm::{KnownSchema, KnownSchemaFilter, Orm, QueryOptions};
+use lambdaorm::{Orm, QueryOptions};
 use lambdaorm_base::{Dialect, app_queries};
+use lambdaorm_schemas::{KnownSchema, KnownSchemaFilter, KnownSchemas};
 use serde_json::{Value, json};
 
 use super::AdminService;
@@ -62,8 +63,8 @@ async fn read_known(name: &str, version: Option<&str>) -> GatewayResult<(KnownSc
     let (name, version) = (name.to_owned(), version.map(str::to_owned));
     // up to 1 MB of YAML, compressed
     tokio::task::spawn_blocking(move || {
-        let orm = Orm::new();
-        let schema = orm
+        let known_schemas = KnownSchemas::new();
+        let schema = known_schemas
             .get_schema(&name, version.as_deref())
             .map_err(|e| GatewayError::not_found(e.to_string()))?;
         let filter = KnownSchemaFilter {
@@ -72,7 +73,7 @@ async fn read_known(name: &str, version: Option<&str>) -> GatewayResult<(KnownSc
             ..KnownSchemaFilter::default()
         };
         // by version: without one, the newest
-        let known = orm
+        let known = known_schemas
             .list_schemas(&filter)
             .pop()
             .ok_or_else(|| GatewayError::internal("known schema"))?;
@@ -417,7 +418,7 @@ impl KnownSource {
 impl AdminService {
     /// The known schemas, by category, name and version. They are public: any credential of the administration sees them
     pub fn known_schemas(&self) -> Value {
-        json!({ "schemas": Orm::new().list_schemas(&KnownSchemaFilter::default()) })
+        json!({ "schemas": KnownSchemas::new().list_schemas(&KnownSchemaFilter::default()) })
     }
 
     /// One of them: its dialects, with the entities of each one
@@ -615,7 +616,7 @@ mod tests {
     async fn every_known_schema_can_be_taken_whole() {
         // one by category is enough: each is read, taken and read again as λORM does
         let mut seen = BTreeSet::new();
-        for known in Orm::new().list_schemas(&KnownSchemaFilter::default()) {
+        for known in KnownSchemas::new().list_schemas(&KnownSchemaFilter::default()) {
             if !seen.insert(known.category.clone()) {
                 continue;
             }

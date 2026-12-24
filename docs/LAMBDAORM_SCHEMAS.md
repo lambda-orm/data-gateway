@@ -8,7 +8,10 @@
 
 ## 1. Qué hay publicado
 
-λORM trae dentro del binario los schemas de productos conocidos (Keycloak, Grafana, Odoo, Moodle…):
+> **Desde λORM 0.2.0** los schemas están en su propia librería, `lambdaorm-schemas`, y `lambdaorm` ya no los lleva. Los
+> métodos son los mismos, en `KnownSchemas` en vez de `Orm` (§3).
+
+`lambdaorm-schemas` trae dentro del binario los schemas de productos conocidos (Keycloak, Grafana, Odoo, Moodle…):
 
 - 201 productos en 70 categorías, 221 schemas contando sus versiones. Las categorías tienen nombre en inglés
   (`identity`, `observability`, `erp_inventory`…).
@@ -21,7 +24,7 @@
 - Los de productos reales se leyeron de la base que crea el producto. Otros son modelos genéricos de diseño propio: el
   README de su categoría lo dice.
 
-El listado completo: `crates/lambdaorm/schemas/README.md` de
+El listado completo: `crates/lambdaorm-schemas/schemas/README.md` de
 [lambdaorm-rust](https://github.com/lambda-orm/lambdaorm-rust), con un README por categoría.
 
 ## 2. Actualizar λORM
@@ -41,26 +44,27 @@ Pendiente en λORM: `vector` sin comillas en MariaDB (`docs/pending/DIALECTS_PEN
 
 ## 3. La API
 
-Los tres son métodos de `lambdaorm::Orm` y no necesitan un schema cargado: alcanza con `Orm::new()`.
+Los tres son métodos de `lambdaorm_schemas::KnownSchemas`. El tercero necesita la feature `query`, que el gateway no usa.
 
 ```rust
-use lambdaorm::{KnownSchemaFilter, Orm, QueryOptions};
+use lambdaorm::QueryOptions;
+use lambdaorm_schemas::{KnownSchemaFilter, KnownSchemas};
 
-let orm = Orm::new();
+let schemas = KnownSchemas::new();
 
 // 1. listar: Vec<KnownSchema { name, version, category, description }>, por categoría, nombre y versión
-let known = orm.list_schemas(&KnownSchemaFilter {
+let known = schemas.list_schemas(&KnownSchemaFilter {
     category: Some("identity".into()),
     description: Some("%postgresql%".into()),
     ..KnownSchemaFilter::default()
 });
 
 // 2. traer uno: lambdaorm_base::Schema (sin versión, la más nueva). No lo carga
-let schema = orm.get_schema("keycloak", None)?;
+let schema = schemas.get_schema("keycloak", None)?;
 let yaml = serde_yaml_ng::to_string(&schema)?;
 
 // 3. todos como una base de datos (SQLite en memoria): otro Orm
-let catalog = orm.schema_catalog().await?;
+let catalog = schemas.schema_catalog().await?;
 let rows = catalog
     .execute(
         "Properties.filter(p => like(p.name, '%email%')).map(p => { schema: p.entity.schema.name, entity: p.entity.name }).page(1, 20)",
@@ -81,7 +85,7 @@ catalog.end().await?;
 - **`schema_catalog()` arma la base en cada llamada**, leyendo los 221 schemas: unos 10 s en debug (en release no se
   midió). Conviene armarlo una vez, con el primer pedido, y guardarlo.
 
-El ejemplo completo es `crates/lambdaorm/examples/known_schemas.rs`. En el CLI, lo mismo:
+El ejemplo completo es `crates/lambdaorm-schemas/examples/known_schemas.rs`. En el CLI, lo mismo:
 
 ```sh
 lambdaorm schemas list -c identity
