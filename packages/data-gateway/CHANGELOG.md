@@ -4,7 +4,7 @@ All notable changes to this project will be documented in this file.
 
 ## Versions
 
-### 9.38.5
+### 9.38.5 (2026-12-24)
 
 - **λORM 0.2.1. It fixes security failures: updating is advisable**, above all when some role has the action `script`, or
   writes to a source that is neither SQL nor MongoDB.
