@@ -4,6 +4,17 @@ All notable changes to this project will be documented in this file.
 
 ## Versions
 
+### 9.38.5
+
+- **λORM 0.2.1. It fixes security failures: updating is advisable**, above all when some role has the action `script`, or
+  writes to a source that is neither SQL nor MongoDB.
+- **A script has the permissions of who runs it**: every sentence of it uses the view, the context and the limits of its
+  role, and only the stages of its role (`403` with another). On another stage it also has its context, so a
+  `writeValue: context.username` works there.
+- **The filters of a role and a view apply whole to every write**, in every kind of source.
+- **A query that is not well written is a `400`** (`SintaxisError`): a `sort` as in JavaScript, an operator without its operand.
+- An update that leaves a row as it was, on MySQL and MariaDB, is no longer a `403` for a role with a filter.
+
 ### 9.38.4 (2026-12-24)
 
 - **λORM 0.2.0**: the schemas of known products are in a library of their own, `lambdaorm-schemas`. `/admin/known-schemas` and
@@ -13,11 +24,13 @@ All notable changes to this project will be documented in this file.
 
 ### 9.38.3 (2026-12-24)
 
-- **λORM 0.1.24.**
+- **λORM 0.1.24. It fixes a security failure in the filters of the roles and the views: updating from an earlier version is
+  advisable.**
 - **A parameter a query uses and its `data` doesn't have is a `400`** (`ValidationError`) with its name and the similar one
   that came (`the parameter price … did you mean prize?`), by every transport: it was taken as a null, so an update emptied
   the property and a filter gave no rows. A null is given as null (`{ "price": null }`); an optional filter is
-  `isNull(country) || p.country == country`. An insert and a whole entity (`update()`, `update(entity)`) can still leave an
+  `isNull(country) || p.country == country`, and its parameter goes in the `data` also when it is not used
+  (`{ "country": null }`): a query that left it out has to give it. An insert and a whole entity (`update()`, `update(entity)`) can still leave an
   optional property out.
 - **The filters of a role, a view and a mapping** compare the value of the row, also over a property the view hides or masks. A
   name in them that is neither a property nor `context.*` is an error when the schema loads.

@@ -15,7 +15,8 @@ lines.sum(p => p.qty * p.price)
 ```
 
 - `orm.execute(query, data?, options?)`: a λORM query (`lambdaorm://guide/expressions`); its result is a value of the
-  script. `options.stage` runs it on another stage, still in the same transaction.
+  script. `options.stage` runs it on another stage of the role, still in the same transaction. The view, the context and
+  the limits are always those of who runs the script.
 - The variables of `data` are variables of the script; it works on a copy of them.
 - Statements end with `;`. `if`, `for (x in list)`, `while`, `switch`, `try/catch`, `throw`, `return`; list functions
   (`filter`, `map`, `sum`, `count`, `first`, …) and the functions of the query language.

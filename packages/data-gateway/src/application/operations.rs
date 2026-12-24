@@ -828,6 +828,7 @@ impl ServedSchema {
         let asked = body.get("options");
         let number = |key: &str| asked.and_then(|o| o.get(key)).and_then(Value::as_u64);
         let options = ScriptOptions {
+            stages: Some(r.scope.stages.clone()),
             query: r.options.clone(),
             timeout: Some(number("timeout").map_or(scripts.timeout_ms, |ms| ms.min(scripts.timeout_ms))),
             max_iterations: Some(
@@ -1001,6 +1002,7 @@ impl ServedSchema {
         })?;
         let data = to_h3(body.get("data"))?;
         let options = ScriptOptions {
+            stages: Some(r.scope.stages.clone()),
             query: open.tx.options().clone(),
             timeout: Some(scripts.timeout_ms),
             max_iterations: Some(scripts.max_iterations),
@@ -1126,6 +1128,7 @@ impl ServedSchema {
         )?;
         let data = to_h3(body.get("data"))?;
         let options = ScriptOptions {
+            stages: Some(r.scope.stages.clone()),
             query: r.options.clone(),
             ..ScriptOptions::default()
         };
