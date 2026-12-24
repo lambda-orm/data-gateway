@@ -4,6 +4,13 @@ All notable changes to this project will be documented in this file.
 
 ## Versions
 
+### 9.38.4 (2026-12-24)
+
+- **λORM 0.2.0**: the schemas of known products are in a library of their own, `lambdaorm-schemas`. `/admin/known-schemas` and
+  the wizard of a source give the same ones.
+- A source over Prometheus or VictoriaMetrics whose mapping has several metrics (`*`) can use `rate`, and Tempo and
+  VictoriaTraces give the start of a span in nanoseconds (λORM 0.1.25).
+
 ### 9.38.3 (2026-12-24)
 
 - **λORM 0.1.24.**
