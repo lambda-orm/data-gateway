@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use crate::application::schemas::{SCHEMA_FILE, SchemaSettings};
-use crate::domain::config::{Config, SchemaConfig, ScriptsConfig};
+use crate::domain::config::{Config, SchemaConfig, ScriptsConfig, ToolFilter};
 
 /// A schema to serve: its route, its workspace and what it overrides
 #[derive(Clone, Debug)]
@@ -182,11 +182,7 @@ pub fn settings_of(config: &Config, schema: &SchemaDescriptor) -> SchemaSettings
             .as_ref()
             .and_then(|m| m.free_queries)
             .unwrap_or(config.mcp.free_queries),
-        tools: o
-            .mcp
-            .as_ref()
-            .and_then(|m| m.tools.clone())
-            .unwrap_or_else(|| config.mcp.tools.clone()),
+        tools: tools_of(&config.mcp.tools, o.mcp.as_ref().and_then(|m| m.tools.as_ref())),
         context_keys: o
             .authorization
             .as_ref()
@@ -196,6 +192,23 @@ pub fn settings_of(config: &Config, schema: &SchemaDescriptor) -> SchemaSettings
             Some(own) => crate::domain::files::read_files(Some(own), "files", &mut Vec::new()),
             None => config.files.clone(),
         }),
+    }
+}
+
+/// The tools a schema lists: its own `include`, else the global one, without what the gateway or the schema exclude (a
+/// schema can't show a tool that the gateway hides)
+fn tools_of(global: &ToolFilter, own: Option<&ToolFilter>) -> ToolFilter {
+    let Some(own) = own else {
+        return global.clone();
+    };
+    let include = if own.include.is_empty() {
+        &global.include
+    } else {
+        &own.include
+    };
+    ToolFilter {
+        include: include.clone(),
+        exclude: global.exclude.iter().chain(&own.exclude).cloned().collect(),
     }
 }
 
@@ -292,6 +305,30 @@ mod tests {
                 ("C".into(), "3".into())
             ]
         );
+    }
+
+    #[test]
+    fn a_schema_has_its_own_tools() {
+        let filter = |include: &[&str], exclude: &[&str]| {
+            let names = |list: &[&str]| list.iter().map(|name| (*name).to_owned()).collect();
+            ToolFilter {
+                include: names(include),
+                exclude: names(exclude),
+            }
+        };
+        let global = filter(&["orm_*", "stage_*"], &["stage_import"]);
+        let tools = tools_of(&global, None);
+        assert_eq!(
+            (tools.include, tools.exclude),
+            (global.include.clone(), global.exclude.clone())
+        );
+        // what the gateway hides stays hidden
+        let tools = tools_of(&global, Some(&filter(&[], &["stage_export"])));
+        assert_eq!(tools.include, global.include);
+        assert_eq!(tools.exclude, ["stage_import", "stage_export"]);
+        let tools = tools_of(&global, Some(&filter(&["orm_execute"], &[])));
+        assert_eq!(tools.include, ["orm_execute"]);
+        assert_eq!(tools.exclude, ["stage_import"]);
     }
 
     #[test]

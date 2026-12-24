@@ -691,7 +691,9 @@ MCP, pero es una decisión explícita: el agente puede hacer lo mismo que una ap
   modifican datos, para que pueda pedir confirmación. Lo que bloquea son los permisos (§6).
 - Mismas reglas que REST: `orm_execute_script` responde error si `scripts.enabled` es `false`; `orm_execute_queued`
   responde error si el esquema no tiene cola.
-- `mcp.tools.include` / `exclude` (global o por esquema) restringen además la lista.
+- `mcp.tools.include` / `exclude` (global o por esquema) restringen además la lista. El `include` de un esquema reemplaza
+  al global; su `exclude` se suma: un esquema no muestra una tool que el gateway oculta. Una tool que no está en la
+  lista tampoco se puede llamar.
 - **Transacciones interactivas por MCP (gateway en Rust ≥ 9.6).** `transaction_begin` devuelve `{ id, expiresAt }`;
   `orm_execute` y `orm_execute_script` con `transaction: <id>` corren en ella, hasta `transaction_commit` o
   `transaction_rollback`. Como el resto de las transacciones, son de la credencial que la empezó y el gateway la

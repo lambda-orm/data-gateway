@@ -15,7 +15,7 @@ use super::schemas::ServedSchema;
 use super::tool_examples::{DomainHint, attach, query_examples, schema_examples};
 use super::tool_outputs::{Wrap, named_query, schema_tool, structured, work_tool};
 use super::work_tools::{Work, is_work_tool, tools as work_tools};
-use crate::domain::config::McpConfig;
+use crate::domain::config::{McpConfig, ToolFilter};
 use crate::domain::error::GatewayError;
 
 pub(crate) const PROTOCOL_VERSIONS: &[&str] = &["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
@@ -335,7 +335,7 @@ const FREE_QUERY_TOOLS: &[&str] = &[
     "transaction_rollback",
 ];
 
-fn allowed(config: &McpConfig, free_queries: bool, name: &str) -> bool {
+fn allowed(tools: &ToolFilter, free_queries: bool, name: &str) -> bool {
     let matches = |pattern: &String| match pattern.strip_suffix('*') {
         Some(prefix) => name.starts_with(prefix),
         None => pattern == name,
@@ -343,10 +343,10 @@ fn allowed(config: &McpConfig, free_queries: bool, name: &str) -> bool {
     if !free_queries && FREE_QUERY_TOOLS.contains(&name) {
         return false;
     }
-    if !config.tools.include.is_empty() && !config.tools.include.iter().any(matches) {
+    if !tools.include.is_empty() && !tools.include.iter().any(matches) {
         return false;
     }
-    !config.tools.exclude.iter().any(matches)
+    !tools.exclude.iter().any(matches)
 }
 
 /// `query_[<namespace>__]<query>` of a query of the projects
@@ -460,7 +460,7 @@ impl McpServer<'_> {
             .into_iter()
             .filter(|t| !t.writes || self.config.work_writes)
             .filter(|t| t.permissions.is_empty() || t.permissions.iter().any(|p| has.contains(*p)))
-            .filter(|t| allowed(self.config, true, t.name))
+            .filter(|t| allowed(&self.schema.settings.tools, true, t.name))
             .map(|t| t.name)
             .collect();
         Some((
@@ -495,7 +495,7 @@ impl McpServer<'_> {
         let free = self.schema.settings.free_queries;
         let mut tools: Vec<Value> = specs(has("write"), &domain)
             .into_iter()
-            .filter(|s| s.permissions.iter().any(|p| has(p)) && allowed(self.config, free, s.name))
+            .filter(|s| s.permissions.iter().any(|p| has(p)) && allowed(&self.schema.settings.tools, free, s.name))
             .filter(|s| !s.name.starts_with("transaction_") || self.schema.settings.transactions.enabled)
             .map(|s| {
                 let mut annotations = s.annotations;
@@ -526,7 +526,7 @@ impl McpServer<'_> {
             for q in queries {
                 let name = q["name"].as_str().unwrap_or_default();
                 let tool = tool_of_query(name);
-                if !allowed(self.config, true, &tool) {
+                if !allowed(&self.schema.settings.tools, true, &tool) {
                     continue;
                 }
                 let writes = q["writes"].as_bool().unwrap_or(false);
@@ -579,7 +579,7 @@ impl McpServer<'_> {
             };
         }
         let free = s.settings.free_queries;
-        if !allowed(self.config, free, name) {
+        if !allowed(&self.schema.settings.tools, free, name) {
             return Err(GatewayError::not_found(format!("unknown tool \"{name}\"")));
         }
         let max_rows = s.settings.mcp_max_rows;
@@ -761,7 +761,7 @@ mod tests {
     fn tool_filters() {
         let config = McpConfig {
             name: "x".into(),
-            tools: crate::domain::config::ToolFilter {
+            tools: ToolFilter {
                 include: vec![],
                 exclude: vec!["stage_*".into()],
             },
@@ -770,9 +770,9 @@ mod tests {
             admin_writes: false,
             work_writes: false,
         };
-        assert!(allowed(&config, true, "orm_execute"));
-        assert!(!allowed(&config, false, "orm_execute"));
-        assert!(!allowed(&config, true, "stage_import"));
+        assert!(allowed(&config.tools, true, "orm_execute"));
+        assert!(!allowed(&config.tools, false, "orm_execute"));
+        assert!(!allowed(&config.tools, true, "stage_import"));
         assert_eq!(tool_of_query("crm.customerByName"), "query_crm__customerByName");
     }
 
