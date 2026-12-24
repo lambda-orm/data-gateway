@@ -302,14 +302,22 @@ async fn a_script_has_the_permissions_and_the_context_of_who_runs_it() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_query_that_is_not_well_written_is_a_400() {
     let gateway = Gateway::start().await;
+    // past the limits of an expression: an error, and the gateway goes on answering
+    let long = format!("Folders.filter(p => {})", vec!["p.id == 1"; 5000].join(" || "));
     for transport in TRANSPORTS {
         for query in [
             "Folders.sort((a, b) => a.id - b.id)",
             "Folders.filter(p => p.id == )",
             "Folders.filter(p => p.id ==",
+            "Folders.filter(p => p.id == 1",
+            "Folders.filter(p => (p.id == 1).map(p => { id: p.id })",
+            &long,
         ] {
             let result = gateway.call(transport, "member", false, query, &json!({})).await;
-            assert_eq!(result, Err(400), "{transport} {query}");
+            assert_eq!(result, Err(400), "{transport} {}", &query[..query.len().min(60)]);
         }
+        let query = "Folders.filter(p => p.id == 0).map(p => { id: p.id })";
+        let result = gateway.call(transport, "member", false, query, &json!({})).await;
+        assert_eq!(result, Ok(json!([])), "{transport}");
     }
 }

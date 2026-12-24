@@ -4,6 +4,20 @@ All notable changes to this project will be documented in this file.
 
 ## Versions
 
+### 9.38.6 (unreleased)
+
+- **λORM 0.2.2. It fixes a security failure in how an expression is read: updating is advisable.** An expression has a limit
+  of nested levels and of chained operators; past it, it is a `400` (a list of values goes in an `in`).
+- **A parenthesis, a bracket or a quote that is not closed is a `400`**: the query that ran was another one.
+- **`!in(p.x, list)` with an empty list gives every row** on every engine; on SQLite, MySQL, MariaDB and H2 it gave none, and on
+  SQL Server it was an error.
+- **`between` includes its two ends** also on MongoDB and in memory.
+- A boolean as a condition (`filter(p => p.active)`) on SQL Server and MongoDB; the values of an enum, `count(p.x)` and the texts
+  that are null on MongoDB; `toNumber` with decimals on MySQL and MariaDB.
+- **`pull` no longer changes the types of the model** when the column is the one its dialect creates: a `boolean` became an
+  `integer` on MySQL and MariaDB, a `json` a text on MariaDB, SQL Server, H2 and Oracle, an `integer` a `decimal` on Oracle.
+- `fetch` and `pull` on SQLite: the foreign keys it can't add are not differences, and its keys don't become `autoIncrement`.
+
 ### 9.38.5 (2026-12-24)
 
 - **λORM 0.2.1. It fixes security failures: updating is advisable**, above all when some role has the action `script`, or
