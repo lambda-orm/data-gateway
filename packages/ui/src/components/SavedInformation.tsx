@@ -1,3 +1,5 @@
+import { performanceMessagesOf } from '../domain/performanceI18n'
+import { eachStep, peakOf, readTest } from '../domain/performanceTest'
 import React, { useState } from 'react'
 import { useTabActions } from './TabActionsContext'
 import { explorerMessagesOf } from '../domain/explorerI18n'
@@ -15,6 +17,21 @@ export interface SavedInformationProps {
 	onSave: (values: { name: string, description: string }) => Promise<string | undefined>
 	locale?: string
 	culture?: string
+}
+
+/** its stage, what it runs, the calls there may be at once and its limits */
+const performanceFacts = (definition: string, locale?: string): Fact[] => {
+	const m = performanceMessagesOf(locale)
+	const { test } = readTest(definition)
+	if (!test) return []
+	const runs = new Set<string>()
+	eachStep(test.steps, step => { const name = step.run ?? step.saved; if (name) runs.add(name) })
+	return [
+		[m.stage, test.stage ?? m.byDefault],
+		[m.what, namesFact([...runs]) ?? 0],
+		[m.level, peakOf(test.steps)],
+		[m.limits, Object.entries(test.limits ?? {}).map(([name, value]) => `${name} ${value}`).join(', ') || undefined]
+	]
 }
 
 /** What an item of the workbench is: a query, a script, a diagram or a panel; its name and its description are edited here */
@@ -46,11 +63,12 @@ export const SavedInformation: React.FC<SavedInformationProps> = ({ item, folder
 		return Number.isNaN(at.getTime()) ? undefined : at.toLocaleString(culture ?? locale)
 	}
 	const facts: Fact[] = [
-		[t.kind, item.kind === 'query' ? (item.mode === 'script' ? t.script : t.query) : item.kind === 'diagram' ? (item.stage ? t.stageDiagram : t.diagram) : item.kind === 'panel' ? t.panel : t.folder],
+		[t.kind, item.kind === 'query' ? (item.mode === 'script' ? t.script : t.query) : item.kind === 'diagram' ? (item.stage ? t.stageDiagram : t.diagram) : item.kind === 'panel' ? t.panel : item.kind === 'performanceTest' ? performanceMessagesOf(locale).test : t.folder],
 		[t.schema, `/${item.schema}`],
 		[t.folder, folder],
 		...(item.kind === 'diagram' ? [item.stage ? ['stage', item.stage] : [t.entities, namesFact(item.entities)]] as Fact[] : []),
 		...(item.kind === 'panel' ? [[t.cards, namesFact(item.cards.map(c => c.title || c.id)) ?? 0], [t.refresh, item.refresh ? `${item.refresh} s` : t.byHand]] as Fact[] : []),
+		...(item.kind === 'performanceTest' ? performanceFacts(item.definition, locale) : []),
 		[t.created, date(item.createdAt)],
 		[t.updated, date(item.updatedAt)]
 	]

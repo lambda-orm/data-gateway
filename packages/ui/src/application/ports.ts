@@ -2,6 +2,7 @@ import type { TraceEvent } from '../domain/trace'
 import { WhoAmI } from '../domain/operations'
 import { DomainInfo } from '../domain/diagram'
 import { SavedItem } from '../domain/savedItems'
+import type { PerfPlan, PerfProgress, PerfReport, StoredReport } from '../domain/performanceTest'
 import { HistoryEntry, QueryParameter } from '../domain/workspace'
 
 /** A schema the gateway serves (GET /schemas) */
@@ -51,7 +52,7 @@ export interface QueryApiPort {
 	executeQueued (schema: string, request: { topic: string, query: string, data?: unknown, chunk?: number, options?: Options }): Promise<unknown>
 	executeScript (schema: string, script: string, data?: unknown, options?: Options): Promise<unknown>
 	/** the queries of the projects (GET /{schema}/queries): with their signature and the entity of their rows */
-	queries? (schema: string): Promise<{ name: string, signature?: string, entity?: string, description?: string }[]>
+	queries? (schema: string): Promise<{ name: string, signature?: string, entity?: string, description?: string, writes?: boolean }[]>
 	/** a query of a project by the name its signature says (POST /{schema}/queries/{name}, docs/NAMED_QUERIES.md) */
 	query? (schema: string, name: string, data?: unknown, options?: Options): Promise<unknown>
 	/** the properties that keep files, in the view of the credential (GET /{schema}/files, docs/FILES_AND_PANELS.md) */
@@ -99,6 +100,19 @@ export interface WorkspaceStore {
 	clear (): Promise<void>
 	/** Whether what is put survives closing the page (false when the browser doesn't allow storing) */
 	durable (): Promise<boolean>
+}
+
+/** Runs a performance test, out of the page (a browser sends only a few requests at once); signal stops it, with its report */
+export type PerformanceRunner = (plan: PerfPlan, onProgress: (progress: PerfProgress) => void, signal: AbortSignal) => Promise<PerfReport | undefined>
+
+/** Where the reports of the performance tests are kept */
+export interface PerformanceReports {
+	/** those of a test, the last one first */
+	of (test: string): Promise<StoredReport[]>
+	put (report: StoredReport): Promise<void>
+	remove (ids: string[]): Promise<void>
+	/** all of these tests (they were removed) */
+	removeOf (tests: string[]): Promise<void>
 }
 
 /** What a credential may do in the administration of the workspaces (GET /admin) */

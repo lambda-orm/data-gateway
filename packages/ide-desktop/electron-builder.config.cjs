@@ -12,7 +12,8 @@ module.exports = {
 	files: ['src/**/*', 'package.json'],
 	extraResources: [
 		{ from: '../ide/dist', to: 'ide' },
-		{ from: '../ide/server/server.mjs', to: 'server/server.mjs' }
+		{ from: '../ide/server/server.mjs', to: 'server/server.mjs' },
+		{ from: '../ide/server/performance.mjs', to: 'server/performance.mjs' }
 	],
 	linux: {
 		target: ['AppImage', 'deb'],

@@ -1,7 +1,7 @@
 import { Explore, tracesOfEntity } from './observability'
 import { OidcSettings, OidcTokens, renew, signIn, signOut as oidcSignOut } from './oidc'
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { AdministrationNode, BrowserSessionStore, Workspace, WorkspaceConnection } from '@lambdaorm/ui'
+import { AdministrationNode, BrowserSessionStore, performanceRunner, Workspace, WorkspaceConnection } from '@lambdaorm/ui'
 import { desktopFiles } from './desktopFiles'
 import { Activity, BarChart3, BookOpen, Bot, Cable, ClipboardCheck, Database, FileCode, KeyRound, ListChecks, Lock, MessageSquareText, Network, Plug, PlugZap, Plus, ScrollText, Settings, Shield, ShieldPlus, User, UserCog, UserPlus, Users, Waypoints, Wrench } from 'lucide-react'
 import { ConnectionPage, Credential, CredentialFields, getJson, headersOf, Kind, PermissionsOf, PreferencesPage, usePrefs, Who } from './shared'
@@ -226,6 +226,14 @@ export const IdeApp: React.FC<{ dark: boolean }> = ({ dark }) => {
 			fetches.current.set(id, f)
 		}
 		return f
+	}
+	// always the same for a connection, as its fetch: a new one would redraw its explorer
+	const runners = useRef(new Map<string, ReturnType<typeof performanceRunner>>())
+	const runnerOf = (c: IdeConnection) => {
+		const url = viaProxy(urlOf(c), 'perf')
+		const key = `${c.id}|${url}`
+		if (!runners.current.has(key)) runners.current.set(key, performanceRunner(url, fetchOf(c.id)))
+		return runners.current.get(key)!
 	}
 	const [states, setStates] = useState<Record<string, ManagementState>>({})
 	const now = useRef({ connections, secrets })
@@ -479,6 +487,8 @@ export const IdeApp: React.FC<{ dark: boolean }> = ({ dark }) => {
 			baseUrl: apiOf(c),
 			// its session in every request (the credential only in its login), and a new login when it expires
 			fetch: fetchOf(c.id),
+			// its performance tests: run by the backend of the IDE, with its session
+			performance: runnerOf(c),
 			// the gateway says what changed: read at once; the polling, slower while its events come
 			changes: clients.current.get(c.id)?.client.changes,
 			// its session: a change of another session is announced (with who), one's own is not

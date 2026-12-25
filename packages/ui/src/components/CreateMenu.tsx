@@ -5,6 +5,7 @@ import { applicationMessagesOf } from '../domain/applicationI18n'
 import { APP_ELEMENT_KINDS, appContentOf, AppElementKind, AppElementRef, AppTreeElement } from '../domain/appProjects'
 import { explorerMessagesOf } from '../domain/explorerI18n'
 import { format, Locale } from '../domain/i18n'
+import { performanceMessagesOf } from '../domain/performanceI18n'
 import { fromYaml } from '../domain/results'
 import { NewAppElementDialog, NewProjectDialog } from './ApplicationDialogs'
 import { Icons, Modal } from './dialogs'
@@ -41,6 +42,8 @@ export const CreateMenu: React.FC<{
 	onScript?: () => void
 	onDiagram: () => void
 	onPanel: () => void
+	/** without it, performance tests can't be run: not offered */
+	onPerformanceTest?: () => void
 }> = props => {
 	const { schema, can, api, locale, hostItems = [], administration } = props
 	const x = explorerMessagesOf(locale)
@@ -105,7 +108,8 @@ export const CreateMenu: React.FC<{
 						{ label: x.newQuery, icon: <Icons.queryPlus />, onClick: props.onQuery },
 						...(props.onScript ? [{ label: x.newScript, icon: <Icons.terminal />, onClick: props.onScript }] : []),
 						{ label: x.newDiagram, icon: <Icons.diagramPlus />, onClick: props.onDiagram },
-						{ label: x.newPanel, icon: <Icons.dashboard />, onClick: props.onPanel }
+						{ label: x.newPanel, icon: <Icons.dashboard />, onClick: props.onPanel },
+						...(props.onPerformanceTest ? [{ label: performanceMessagesOf(locale).newTest, icon: <Icons.performance />, onClick: props.onPerformanceTest }] : [])
 					]
 				}
 			]
