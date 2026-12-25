@@ -7,6 +7,7 @@ import { fromYaml } from '../domain/results'
 import { Icons } from './dialogs'
 import { Information, InformationTab, namesFact, namesIn, Fact } from './Information'
 import { CodeEditor } from './CodeEditor'
+import { useRecentTab } from './useRecentTab'
 
 export interface ProjectFileViewProps {
 	admin: AdminApiPort
@@ -51,8 +52,8 @@ export const ProjectFileView: React.FC<ProjectFileViewProps> = ({ admin, schema,
 	const [draft, setDraft] = useState('')
 	const [editing, setEditing] = useState(false)
 	// what it is, first; its YAML is edited in Config
-	const [tab, setTab] = useState<'information' | 'config'>('information')
-	const startEditing = () => { setTab('config'); setEditing(true) }
+	const [tab, setTab, showTab] = useRecentTab(['information', 'config'], 'information')
+	const startEditing = () => { showTab('config'); setEditing(true) }
 	const t = informationMessagesOf(locale)
 	const content = useMemo(() => { try { return fromYaml(draft) as any } catch { return undefined } }, [draft])
 	const [saving, setSaving] = useState(false)

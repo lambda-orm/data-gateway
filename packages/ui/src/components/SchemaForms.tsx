@@ -23,6 +23,7 @@ import { FormPlaceContext } from './FormPlace'
 import { saveText, useBarExports } from './Exports'
 import { useTabActions } from './TabActionsContext'
 import { ConnectionEditor } from './ConnectionEditor'
+import { useRecentTab } from './useRecentTab'
 import { inheritanceOf, inheritedByBase } from '../domain/inheritance'
 
 export interface SchemaFormsProps {
@@ -64,7 +65,7 @@ const Help: React.FC<{ section: string, locale?: string, label: string }> = ({ s
 const Variables: React.FC<{ admin: AdminApiPort, schema: string, canAdmin: boolean, locale?: string, revision?: string }> = ({ admin, schema, canAdmin, locale, revision }) => {
 	const m = adminMessagesOf(locale)
 	const t = informationMessagesOf(locale)
-	const [tab, setTab] = useState<'information' | 'list'>('information')
+	const [tab, setTab] = useRecentTab(['information', 'list'], 'information')
 	const [variables, setVariables] = useState<SchemaVariable[]>()
 	const [values, setValues] = useState<Record<string, string>>({})
 	const [added, setAdded] = useState('')
@@ -276,9 +277,9 @@ export const SchemaForms: React.FC<SchemaFormsProps> = ({ admin, theme, schema, 
 	const m = adminMessagesOf(locale)
 	const e = explorerMessagesOf(locale)
 	// the tab of the form of an entity: its properties, relations, indexes or constraints
-	const [entityTab, setEntityTab] = useState<EntityTab>('information')
+	const [entityTab, setEntityTab] = useRecentTab<EntityTab>(['information', 'properties', 'relations', 'indexes', 'constraints'], 'information', creating ? 'information' : undefined)
 	// an enum: Information (its description), Config (its YAML) and List (its values), as a view
-	const [enumTab, setEnumTab] = useState<'information' | 'config' | 'list'>('information')
+	const [enumTab, setEnumTab] = useRecentTab<'information' | 'config' | 'list'>(['information', 'config', 'list'], 'information', creating ? 'information' : undefined)
 	const [yamlText, setYamlText] = useState<string>()
 	const [yamlError, setYamlError] = useState<string>()
 	const [doc, setDoc] = useState<Json>()
@@ -414,7 +415,7 @@ export const SchemaForms: React.FC<SchemaFormsProps> = ({ admin, theme, schema, 
 
 	// the application section, as YAML: its projects (λORM ≥ 6), each in its file or written here
 	const [appText, setAppText] = useState<string>()
-	const [appTab, setAppTab] = useState<'information' | 'config'>('information')
+	const [appTab, setAppTab, showAppTab] = useRecentTab(['information', 'config'], 'information')
 	const appRead = doc?.application
 	useEffect(() => { if (showApplication && appText === undefined && doc) setAppText(appRead == null ? '' : toYaml(appRead)) }, [doc, showApplication])
 	const saveApplication = () => attempt(async () => {
@@ -840,7 +841,7 @@ export const SchemaForms: React.FC<SchemaFormsProps> = ({ admin, theme, schema, 
 	const edit = () => {
 		if (place?.edit) { place.edit(); return }
 		place?.show()
-		if (showApplication) setAppTab('config')
+		if (showApplication) showAppTab('config')
 		setEditing(true)
 	}
 

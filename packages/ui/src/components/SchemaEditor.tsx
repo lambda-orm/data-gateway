@@ -9,6 +9,7 @@ import { fromYaml } from '../domain/results'
 import { Icons } from './dialogs'
 import { Information, InformationTab, namesFact, namesIn } from './Information'
 import { CodeEditor } from './CodeEditor'
+import { useRecentTab } from './useRecentTab'
 import { schemaCompletions } from '../domain/schemaCompletion'
 
 export interface SchemaEditorProps {
@@ -59,7 +60,7 @@ export const SchemaEditor: React.FC<SchemaEditorProps> = ({ admin, schema, writa
 	const [theirs, setTheirs] = useState<{ text: string, version: string, why: 'conflict' | 'changed', by?: ChangedBy }>()
 	// read first; Edit (with config.write) to change it, then Save or Cancel
 	const [editing, setEditing] = useState(false)
-	const [tab, setTab] = useState<'information' | 'config'>('information')
+	const [tab, setTab, showTab] = useRecentTab(['information', 'config'], 'information')
 	const dirty = base !== undefined && draft !== base.text
 	const state = useRef({ base, draft })
 	state.current = { base, draft }
@@ -143,7 +144,7 @@ export const SchemaEditor: React.FC<SchemaEditorProps> = ({ admin, schema, writa
 	}
 
 	// what it is, first; its YAML is edited in Config
-	const startEditing = () => { setTab('config'); setEditing(true) }
+	const startEditing = () => { showTab('config'); setEditing(true) }
 	const t = informationMessagesOf(locale)
 	const content = useMemo(() => { try { return fromYaml(draft) as any } catch { return undefined } }, [draft])
 	const title = project !== undefined ? format(m.projectFile, { name: project }) : m.schemaFile

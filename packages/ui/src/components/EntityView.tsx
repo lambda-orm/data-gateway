@@ -15,6 +15,7 @@ import { DomainDiagram } from './DomainDiagram'
 import { FieldOrder, orderedProperties } from '../domain/diagramFields'
 import { diagramMessagesOf } from '../domain/diagramI18n'
 import { ExpressionView } from './ExpressionView'
+import { useRecentTab } from './useRecentTab'
 import { abstractEntityOf, inheritanceOf, sourceEntitiesOf, sourceOfDomain } from '../domain/inheritance'
 import { fromYaml, toYaml } from '../domain/results'
 
@@ -68,7 +69,6 @@ export const EntityView: React.FC<EntityViewProps> = ({ api, schema, entity: nam
 	const t = informationMessagesOf(locale)
 	const [domain, setDomain] = useState<DomainInfo>()
 	const [error, setError] = useState<string>()
-	const [section, setSection] = useState<Section>('information')
 	// the order of the properties, in the list and in the diagram: by name (the default), or as the entity declares them
 	const [fieldOrder, setFieldOrder] = useState<FieldOrder>('alphabetical')
 	// the credential may write: the data of the entity is editable (docs/BACKOFFICE.md)
@@ -78,7 +78,6 @@ export const EntityView: React.FC<EntityViewProps> = ({ api, schema, entity: nam
 
 	// the rows of the section shown, by the search of the bar; another section, all of them
 	const [filter, setFilter] = useState('')
-	useEffect(() => { setFilter('') }, [section])
 	const barred = useTabActions({
 		...(onEdit ? { edit: { run: () => onEdit(schema, name) } } : {}),
 		...(onRemove ? { remove: { run: () => onRemove(schema, name) } } : {})
@@ -120,6 +119,11 @@ export const EntityView: React.FC<EntityViewProps> = ({ api, schema, entity: nam
 	const abstractServed = domain?.abstracts?.find(e => e.name === name)
 	const served: EntityInfo | undefined = domain?.entities.find(e => e.name === name) ?? (abstractServed ? { ...abstractServed, abstract: true } : undefined)
 	const entity: EntityInfo | undefined = useMemo(() => served ?? (source ? abstractEntityOf(source, name) : undefined), [served, source, name])
+	const [section, setSection] = useRecentTab<Section>(entity
+		? ['information', 'properties', 'relations', 'keys', 'constraints', entity.abstract ? 'extendedBy' : 'data', ...(served ? ['diagram' as const] : []), ...(admin?.history ? ['history' as const] : [])]
+		: [], 'information')
+	// another section, all of its rows
+	useEffect(() => { setFilter('') }, [section])
 	const references = useMemo(() => {
 		const map = new Map<string, string>()
 		if (!domain) return map

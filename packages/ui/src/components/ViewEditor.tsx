@@ -12,6 +12,7 @@ import type { LayoutPort } from '../infrastructure/elkLayout'
 import { ExpressionInput } from './ExpressionInput'
 import { ExpressionView } from './ExpressionView'
 import { CodeEditor } from './CodeEditor'
+import { useRecentTab } from './useRecentTab'
 import { fromYaml, toYaml } from '../domain/results'
 
 type Json = any
@@ -120,8 +121,9 @@ export const childsOf = (domainEntities: Json[], entity: string): string[] => {
  */
 export const ViewEditor: React.FC<ViewEditorProps> = ({ kind, information, element, onChange, editable, domainEntities, offered = [], api, admin, schema, m, theme, locale, layout }) => {
 	const view = kind === 'view'
-	// the first tab, Config, at first
-	const [tab, setTab] = useState<'information' | 'entities' | 'diagram' | 'config'>(information ? 'information' : 'config')
+	// the last tab chosen; a new one, in the first: its name is there
+	const first = information ? 'information' : 'config'
+	const [tab, setTab] = useRecentTab<'information' | 'entities' | 'diagram' | 'config'>([...(information ? ['information' as const] : []), 'config', 'entities', 'diagram'], first, element?.name === undefined ? first : undefined)
 	// Config: the view or the role in YAML, as it is being edited; a text that isn't one of the same name changes nothing
 	const [configText, setConfigText] = useState(() => toYaml(element))
 	const [configError, setConfigError] = useState<string>()

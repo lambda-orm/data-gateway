@@ -11,6 +11,7 @@ import { BuildDialog } from './BuildDialog'
 import { FormPlaceContext } from './FormPlace'
 import { ActionItem, ActionList } from './ActionList'
 import { useBarItems } from './BarMenu'
+import { useRecentTab } from './useRecentTab'
 
 export interface CommandsPanelProps {
 	admin: AdminApiPort
@@ -129,9 +130,9 @@ export const CommandsPanel: React.FC<CommandsPanelProps> = ({ admin, schema, can
 	const [form, setForm] = useState<'import' | 'build'>()
 	const [built, setBuilt] = useState<{ path: string, written?: string }[]>()
 	const m = adminMessagesOf(locale)
-	const [tab, setTab] = useState<'information' | 'rules' | 'config' | 'actions'>(children ? 'information' : 'actions')
+	const [tab, setTab, showTab] = useRecentTab<'information' | 'rules' | 'config' | 'actions'>(!children ? ['actions'] : stageName ? ['information', 'rules', 'config', 'actions'] : ['information', 'actions'], children ? 'information' : 'actions')
 	const [bar, setBar] = useState<HTMLElement | null>(null)
-	useEffect(() => { if (editRequest !== undefined) setTab('information') }, [editRequest])
+	useEffect(() => { if (editRequest !== undefined) showTab('information') }, [editRequest])
 	const [summary, setSummary] = useState<CommandsSummary>()
 	const [chosenStage, setStage] = useState('')
 	const stage = stageName ?? chosenStage
@@ -239,7 +240,7 @@ export const CommandsPanel: React.FC<CommandsPanelProps> = ({ admin, schema, can
 			{ ...item('version', 'version', <Icons.info size={18} />, () => start('version')), disabled: !summary || busy }
 			]
 	// the rows of a stage, in the Import and the Export of the bar too: what they ask or answer is in its Actions
-	const offered = (key: string) => { const it = actions.find(x => x.key === key); return stageName && it?.allowed ? [{ of: 'rows' as const, label: 'JSON', disabled: it.disabled, run: () => { setTab('actions'); it.onRun() } }] : [] }
+	const offered = (key: string) => { const it = actions.find(x => x.key === key); return stageName && it?.allowed ? [{ of: 'rows' as const, label: 'JSON', disabled: it.disabled, run: () => { showTab('actions'); it.onRun() } }] : [] }
 	useBarItems({ exports: offered('export'), imports: offered('import') })
 	// what an action asks or answers goes under it: migrate comes from the list of migrations, an export saved is its own
 	const shown = preview?.command ?? (built ? 'build' : open?.command)
@@ -359,7 +360,7 @@ export const CommandsPanel: React.FC<CommandsPanelProps> = ({ admin, schema, can
 			{error && <div className="lw-notice" role="alert">{error}</div>}
 			{!inForm && (tab === 'information' || !children) && works}
 			{/* kept while the actions are seen: a form half written stays */}
-			{children && <div hidden={tab === 'actions'}><FormPlaceContext.Provider value={{ bar, show: () => setTab(now => now === 'actions' ? 'information' : now), part: stageName ? tab === 'actions' ? 'information' : tab : undefined, works }}>{children}</FormPlaceContext.Provider></div>}
+			{children && <div hidden={tab === 'actions'}><FormPlaceContext.Provider value={{ bar, show: () => showTab(tab === 'actions' ? 'information' : tab), part: stageName ? tab === 'actions' ? 'information' : tab : undefined, works }}>{children}</FormPlaceContext.Provider></div>}
 			{form === 'build' && <BuildDialog admin={admin} schema={schema} locale={locale} onClose={() => setForm(undefined)} onBuilt={setBuilt} />}
 			{form === 'import' && (
 				<Modal title="import…" onClose={() => setForm(undefined)}>

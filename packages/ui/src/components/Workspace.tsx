@@ -54,6 +54,7 @@ import { GatewayWorkspaceStore } from '../infrastructure/gatewayWorkspaceStore'
 import { adminMessagesOf, format } from '../domain/adminI18n'
 import { sourceWizardMessagesOf } from '../domain/sourceWizardI18n'
 import { SourceWizard } from './SourceWizard'
+import { recentTab, rememberTab, useRecentTab } from './useRecentTab'
 import { AdminApiPort, AdminCapabilities, canSection, sectionOfElement } from '../application/ports'
 
 
@@ -212,6 +213,9 @@ const viewKey = (v: StageView | undefined) => ({ orientation: v?.orientation ?? 
 /** what the tab Information of a saved item can do, apart from what its content does: the key of its actions */
 const informationId = (id: number) => -1 - id
 
+/** the tab of a saved item that has its content, next to Information: Query, Script, Diagram or Panel */
+const contentTabOf = (kind: string, mode?: string) => kind === 'panel' ? 'panel' : kind !== 'query' ? 'diagram' : mode === 'script' ? 'script' : 'query'
+
 /** a tab kept with the workspace: a wizard half done is not */
 const isKept = (tab: Tab) => tab.kind !== 'wizard' && tab.kind !== 'sourceWizard'
 
@@ -230,7 +234,7 @@ const DomainYaml: React.FC<{ domain: () => Promise<DomainInfo>, schema: string, 
 	const x = explorerMessagesOf(locale)
 	const [text, setText] = useState<string>()
 	const [entities, setEntities] = useState<string[]>()
-	const [section, setSection] = useState<'information' | 'config' | 'diagram'>('information')
+	const [section, setSection] = useRecentTab(['information', 'config', 'diagram'], 'information')
 	const [read, setRead] = useState<DomainInfo>()
 	const t = informationMessagesOf(locale)
 	const [positions, setPositions] = useState<Record<string, { x: number, y: number }>>()
@@ -818,7 +822,7 @@ export const Workspace: React.FC<WorkspaceProps> = ({ store, workspaceKey, maxTa
 	/** content: what it holds is asked (a new one, the diagram of a stage), not what it is */
 	const showInformation = (tab: Tab, information: boolean) => setTabs(all => all.map(o => o.id === tab.id ? { ...o, information } : o))
 	const openSaved = (conn: string, item: SavedItem, content = false) => {
-		const information = !content
+		const information = !content && (recentTab(['information', contentTabOf(item.kind, item.kind === 'query' ? item.mode : undefined)]) ?? 'information') === 'information'
 		if (item.kind === 'folder' || reuse(t => same(conn, t) && t.savedId === item.id)) return
 		if (item.kind === 'panel') { add({ kind: 'panel', title: item.name, schema: item.schema, savedId: item.id, information, connection: conn }); return }
 		if (item.kind === 'query') add({ kind: 'query', title: item.name, schema: item.schema, savedId: item.id, information, initial: contentOf(item), wizard: item.wizard, connection: conn })
@@ -1385,8 +1389,8 @@ export const Workspace: React.FC<WorkspaceProps> = ({ store, workspaceKey, maxTa
 								{r && saved && (
 									<>
 										<div className="lw-toolbar lw-item-tabs" role="tablist" aria-label={saved.name}>
-											<InformationTab selected={!!tab.information} onSelect={() => showInformation(tab, true)} locale={workbench.locale} />
-											<button type="button" role="tab" aria-selected={!tab.information} className={tab.information ? '' : 'lw-active'} onClick={() => showInformation(tab, false)}>
+											<InformationTab selected={!!tab.information} onSelect={() => { rememberTab('information'); showInformation(tab, true) }} locale={workbench.locale} />
+											<button type="button" role="tab" aria-selected={!tab.information} className={tab.information ? '' : 'lw-active'} onClick={() => { rememberTab(contentTabOf(tab.kind, contents.current.get(tab.id)?.mode ?? tab.initial?.mode)); showInformation(tab, false) }}>
 												{iconOf(tab)}{tab.kind === 'panel' ? t.panel : tab.kind !== 'query' ? t.diagram : (contents.current.get(tab.id)?.mode ?? tab.initial?.mode) === 'script' ? t.script : t.query}
 											</button>
 										</div>
