@@ -1,6 +1,6 @@
 # Changelog
 
-## Not released
+## 0.3.0 (2026-12-25)
 
 - **`lambdaorm.gateway.lazyToOne=true`** (`false` by default): a relation to one `LAZY` waits, and is not read with its
   entity. See **LAZY** in the README: its field is `null` until a `JOIN FETCH`, an entity graph or

@@ -17,7 +17,7 @@ One artifact for each version of Jakarta Persistence; the same code inside, the 
 <dependency>
   <groupId>io.github.lambda-orm</groupId>
   <artifactId>data-gateway-jpa-3.2</artifactId>
-  <version>0.2.3</version>
+  <version>0.3.0</version>
 </dependency>
 ```
 
@@ -365,7 +365,7 @@ The starter of each version (Boot 3: JPA 3.1; Boot 4: JPA 3.2) brings the provid
 <dependency>
   <groupId>io.github.lambda-orm</groupId>
   <artifactId>data-gateway-jpa-spring-boot-4-starter</artifactId>
-  <version>0.2.3</version>
+  <version>0.3.0</version>
 </dependency>
 ```
 

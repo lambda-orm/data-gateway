@@ -6,7 +6,7 @@
   <parent>
     <groupId>io.github.lambda-orm</groupId>
     <artifactId>data-gateway-jpa-parent</artifactId>
-    <version>0.2.3</version>
+    <version>0.3.0</version>
   </parent>
 
   <artifactId>data-gateway-jpa-adapters</artifactId>

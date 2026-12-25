@@ -13,7 +13,7 @@
   <properties>
     <maven.compiler.release>17</maven.compiler.release>
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
-    <provider>0.2.3</provider>
+    <provider>0.3.0</provider>
     <tck.version>3.2.1</tck.version>
     <gateway>http://data-gateway:9291/tck</gateway>
     <admin>http://data-gateway:9292</admin>
