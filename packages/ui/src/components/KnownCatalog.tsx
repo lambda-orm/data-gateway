@@ -1,6 +1,6 @@
 import React, { useMemo, useRef, useState } from 'react'
 import { format } from '../domain/i18n'
-import { categoryOf, KnownProduct, searchProducts } from '../domain/knownSchemas'
+import { categoryOf, KnownProduct, MOCK, searchProducts } from '../domain/knownSchemas'
 import { pageCount, pageOf } from '../domain/pages'
 import { SourceWizardMessages } from '../domain/sourceWizardI18n'
 import { Icons } from './dialogs'
@@ -30,6 +30,9 @@ export const ProductLinks: React.FC<{ w: SourceWizardMessages, product: KnownPro
 	)
 }
 
+/** It has sample data: it can be tried without its database */
+const MockTag: React.FC<{ w: SourceWizardMessages }> = ({ w }) => <span className="lw-known-mock" title={w.mockText}>{MOCK}</span>
+
 /** The known products by pages, in cards or in a list, with a search in their name, category and description; one is chosen */
 export const KnownCatalog: React.FC<{ w: SourceWizardMessages, products: KnownProduct[], chosen?: string, onChoose: (product: KnownProduct) => void }> = ({ w, products, chosen, onChoose }) => {
 	const [text, setText] = useState('')
@@ -38,7 +41,9 @@ export const KnownCatalog: React.FC<{ w: SourceWizardMessages, products: KnownPr
 	// back from the next step, the page of the one chosen
 	const [wanted, setWanted] = useState(() => pageOf(products.findIndex(p => p.name === chosen), size))
 	const top = useRef<HTMLElement>(null)
-	const found = useMemo(() => searchProducts(products, text), [products, text])
+	const [mocks, setMocks] = useState(false)
+	const withMock = useMemo(() => products.filter(p => p.mock).length, [products])
+	const found = useMemo(() => searchProducts(mocks ? products.filter(p => p.mock) : products, text), [products, text, mocks])
 	const page = Math.min(wanted, pageCount(found.length, size))
 	const shown = found.slice((page - 1) * size, page * size)
 	const toPage = (next: number) => {
@@ -60,6 +65,8 @@ export const KnownCatalog: React.FC<{ w: SourceWizardMessages, products: KnownPr
 		<section ref={top} className="lw-known" aria-label={w.known}>
 			<div className="lw-toolbar lw-source-wizard-top lw-known-bar">
 				<input type="search" className="lw-known-search" autoFocus aria-label={w.search} placeholder={w.search} value={text} onChange={e => { setText(e.target.value); toPage(1) }} />
+				{/* when only some have it: else it would choose nothing */}
+				{withMock > 0 && withMock < products.length && <label className="lw-check" title={w.mockText}><input type="checkbox" checked={mocks} onChange={e => { setMocks(e.target.checked); toPage(1) }} /> {w.mock} ({withMock})</label>}
 				{found.length > SIZES[0]
 					? <Pager w={w} page={page} size={size} sizes={SIZES} total={found.length} onPage={toPage} onSize={bySize} />
 					: <span className="lw-type" role="status">{format(w.found, { n: found.length, total: products.length })}</span>}
@@ -82,7 +89,7 @@ export const KnownCatalog: React.FC<{ w: SourceWizardMessages, products: KnownPr
 								</div>
 							</div>
 							<p className="lw-known-text" title={p.description}>{p.description}</p>
-							<div className="lw-known-tags">{p.dialects.map(d => <span key={d}>{d}</span>)}</div>
+							<div className="lw-known-tags">{p.dialects.map(d => <span key={d}>{d}</span>)}{p.mock && <MockTag w={w} />}</div>
 							<div className="lw-known-foot">
 								<span className="lw-known-facts"><span title={p.versions.join(', ')}>{versionsOf(p)}</span>{p.license && <span title={`${w.license}: ${p.license}`}>{p.license}</span>}</span>
 								<ProductLinks w={w} product={p} />
@@ -100,7 +107,7 @@ export const KnownCatalog: React.FC<{ w: SourceWizardMessages, products: KnownPr
 								<td><span className="lw-known-name"><ProductIcon product={p} size={26} /><button type="button" className="lw-link" onClick={e => { e.stopPropagation(); onChoose(p) }}>{p.title}</button></span></td>
 								<td>{categoryOf(p.category)}</td>
 								<td>{p.description}</td>
-								<td className="lw-type">{p.dialects.join(', ')}</td>
+								<td className="lw-type">{p.dialects.join(', ')} {p.mock && <MockTag w={w} />}</td>
 								<td className="lw-type">{versionsOf(p)}</td>
 								<td className="lw-type">{p.license}</td>
 								<td><ProductLinks w={w} product={p} /></td>

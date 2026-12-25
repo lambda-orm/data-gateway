@@ -1,4 +1,4 @@
-import { FunctionTestReport, ProjectElementSaved, AdminApiPort, AdminCapabilities, SchemaChange, SchemaHistoryQuery, CommandName, CommandPreview, CommandsSummary, ExpressionCheck, ExpressionLanguage, Job, SchemaIssue, SchemaPatch, SchemaVariable, StageRouting, WorkbenchProblem, CommandScope, SourceStructure, CodeParts, SchemaScope, ConnectionCheck, ConnectionTest, WizardPreview, KnownProjectPlan, KnownSchemaInfo, WizardTarget, PullSelection } from '../application/ports'
+import { FunctionTestReport, ProjectElementSaved, AdminApiPort, AdminCapabilities, SchemaChange, SchemaHistoryQuery, CommandName, CommandPreview, CommandsSummary, ExpressionCheck, ExpressionLanguage, Job, SchemaIssue, SchemaPatch, SchemaVariable, StageRouting, WorkbenchProblem, CommandScope, SourceStructure, CodeParts, SchemaScope, ConnectionCheck, ConnectionTest, WizardPreview, KnownProjectPlan, KnownSchemaDetail, KnownSchemaInfo, WizardTarget, PullSelection } from '../application/ports'
 import { SavedItem } from '../domain/savedItems'
 import { GatewayRequestError, HeadersProvider } from './restQueryApi'
 
@@ -205,7 +205,11 @@ export class RestAdminApi implements AdminApiPort {
 	}
 
 	public async knownSchema (name: string, version?: string) {
-		return (await this.request(`/known-schemas/${encodeURIComponent(name)}${version ? `?version=${encodeURIComponent(version)}` : ''}`)).body as KnownSchemaInfo & { dialects: { dialect: string, entities: number }[] }
+		return (await this.request(`/known-schemas/${encodeURIComponent(name)}${version ? `?version=${encodeURIComponent(version)}` : ''}`)).body as KnownSchemaDetail
+	}
+
+	public async createMock (schema: string, known: { name: string, version: string }) {
+		return (await this.request(`/workspaces/${schemaSegment(schema)}/known-mock`, { body: { known } })).body as { connection: unknown, created: boolean }
 	}
 
 	public async knownProject (request: WizardTarget & PullSelection & { entities: string[], stage?: string }) {

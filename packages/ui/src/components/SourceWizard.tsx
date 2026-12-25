@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { AdminApiPort, KnownProjectPlan, SourceStructure, SourceTable, WizardPreview, WizardTarget } from '../application/ports'
 import { passwordInVariable, plainSecretIn, suggestedFieldVariable, suggestedVariable } from '../domain/connectionForm'
 import { format } from '../domain/i18n'
-import { chosenContent, databaseName, KnownProduct, productsOf, queriesOf, sourceNameOf } from '../domain/knownSchemas'
+import { chosenContent, databaseName, KnownProduct, MOCK, productsOf, queriesOf, sourceNameOf } from '../domain/knownSchemas'
 import { namePattern } from '../domain/namePattern'
 import { fromYaml } from '../domain/results'
 import {
@@ -64,11 +64,15 @@ export const SourceWizard: React.FC<SourceWizardProps> = ({ admin, schema, sourc
 	const [project, setProject] = useState<KnownProjectPlan>()
 	const [queries, setQueries] = useState<string[]>([])
 	const [later, setLater] = useState(true)
+	// its sample data in the place of its database: the entities it has, and whether they are used
+	const [sample, setSample] = useState<{ entities: number }>()
+	const [useSample, setUseSample] = useState(false)
 	const isKnown = origin === 'known'
+	const isMock = isKnown && useSample && !!sample
 	const steps: Step[] = initial !== undefined
 		? FROM_DATABASE
 		: isKnown
-			? ['origin', 'version', 'take', ...(canProject && admin.knownProject && admin.createProject ? ['project' as const] : []), 'connection', 'review']
+			? ['origin', 'version', 'take', ...(canProject && admin.knownProject && admin.createProject ? ['project' as const] : []), ...(isMock ? [] : ['connection' as const]), 'review']
 			: ['origin', ...FROM_DATABASE]
 	const [busy, setBusy] = useState(false)
 	const [error, setError] = useState<string>()
@@ -101,7 +105,7 @@ export const SourceWizard: React.FC<SourceWizardProps> = ({ admin, schema, sourc
 	// a password goes to a variable of the .env, one that isn't used: only the password when the form of the connection
 	// has it (host, user… are seen in the schema), else the whole connection
 	const isApi = saved === NEW && !isKnown && source.dialect === 'Http'
-	const connects = saved === NEW && !(isKnown && later)
+	const connects = saved === NEW && !(isKnown && (later || isMock))
 	const secret = connects && plainSecretIn(source.connection)
 	const alone = secret && passwordInVariable(source.dialect, source.connection, 'X') !== undefined
 	const variable = useMemo(() => {
@@ -113,7 +117,7 @@ export const SourceWizard: React.FC<SourceWizardProps> = ({ admin, schema, sourc
 
 	const target = (): WizardTarget => {
 		const known = isKnown && product
-			? { known: { name: product.name, version, dialect: source.dialect } }
+			? { known: { name: product.name, version, dialect: isMock ? MOCK : source.dialect } }
 			: isApi ? { openapi: document.text !== undefined ? { text: document.text } : { url: document.url.trim() } } : {}
 		if (!connects) return { schema, source: { name: saved === NEW ? source.name.trim() : saved }, ...known }
 		const kept = !secret
@@ -183,6 +187,8 @@ export const SourceWizard: React.FC<SourceWizardProps> = ({ admin, schema, sourc
 	const toVersion = (chosen: KnownProduct, wanted: string) => attempt(async () => {
 		const found = await admin.knownSchema!(chosen.name, wanted)
 		setDatabases(found.dialects)
+		setSample(admin.createMock ? found.mock : undefined)
+		if (product?.name !== chosen.name) setUseSample(false)
 		// the one suggested for another product
 		if (product && product.name !== chosen.name && entityPrefix === product.prefix) setEntityPrefix('')
 		setProduct(chosen)
@@ -195,7 +201,7 @@ export const SourceWizard: React.FC<SourceWizardProps> = ({ admin, schema, sourc
 		setStep('version')
 	})
 	const toTake = () => attempt(async () => {
-		const asked = { schema, source: { name: source.name.trim() }, known: { name: product!.name, version, dialect: source.dialect } }
+		const asked = { schema, source: { name: source.name.trim() }, known: target().known }
 		const key = JSON.stringify(asked.known)
 		if (read?.key !== key) {
 			setRead({ key, structure: await admin.wizardStructure!(asked) })
@@ -213,7 +219,7 @@ export const SourceWizard: React.FC<SourceWizardProps> = ({ admin, schema, sourc
 			setQueries(now => now.filter(k => able.includes(k)))
 			setStep('project')
 		})
-		: setStep('connection')
+		: afterProject()
 	const toEntities = () => attempt(async () => {
 		const asked = target()
 		const keyOf = (connection: unknown) => JSON.stringify([asked.schema, { ...asked.source, connection }, asked.variables, asked.openapi])
@@ -237,6 +243,7 @@ export const SourceWizard: React.FC<SourceWizardProps> = ({ admin, schema, sourc
 		setPreview(await admin.wizardPreview!({ ...target(), ...selection() }))
 		setStep('review')
 	})
+	const afterProject = () => isMock ? toReview() : go('connection')()
 	const written = useRef(false)
 	const fileInput = useRef<HTMLInputElement>(null)
 	const adds = isKnown && steps.includes('project') && queries.length > 0
@@ -246,6 +253,8 @@ export const SourceWizard: React.FC<SourceWizardProps> = ({ admin, schema, sourc
 			// the connection finds its variable when the schema loads
 			const { variables: given } = target()
 			if (given) await admin.setVariables(schema, { set: given })
+			// before the schema that uses it: λORM would open an empty one
+			if (isMock) await admin.createMock!(schema, { name: product!.name, version })
 			await admin.writeSchema(schema, preview!.text, preview!.version!)
 			written.current = true
 		}
@@ -271,7 +280,7 @@ export const SourceWizard: React.FC<SourceWizardProps> = ({ admin, schema, sourc
 	const go = (to: Step) => () => { setError(undefined); setStep(to) }
 	const next: Record<Step, () => void> = {
 		origin: () => isKnown ? toVersion(product!, version || product!.versions[0]) : go('source')(),
-		version: toTake, take: fromTake, project: go('connection'), connection: toReview,
+		version: toTake, take: fromTake, project: afterProject, connection: toReview,
 		source: toEntities, entities: go('properties'), properties: toReview, review: apply
 	}
 	const labels: Record<Step, string> = {
@@ -348,11 +357,21 @@ export const SourceWizard: React.FC<SourceWizardProps> = ({ admin, schema, sourc
 							<select aria-label={w.version} value={version} disabled={busy} onChange={e => toVersion(product, e.target.value)}>{product.versions.map(v => <option key={v} value={v}>{v}</option>)}</select>
 						</label>
 						<p className="lw-hint">{w.versionNote}</p>
-						<label className="lw-form-field"><span>{w.dialect}</span>
+						{sample && (
+							<div className="lw-origins" role="group" aria-label={w.connectTo}>
+								<button type="button" aria-label={w.realDatabase} aria-pressed={!isMock} className={isMock ? '' : 'lw-active'} onClick={() => setUseSample(false)}>
+									<Icons.sources size={20} /><span><strong>{w.realDatabase}</strong><span className="lw-type">{w.realDatabaseText}</span></span>
+								</button>
+								<button type="button" aria-label={w.mock} aria-pressed={isMock} className={isMock ? 'lw-active' : ''} onClick={() => setUseSample(true)}>
+									<Icons.known size={20} /><span><strong>{w.mock}</strong><span className="lw-type">{w.mockText} · {format(w.entitiesIn, { n: sample.entities })}</span></span>
+								</button>
+							</div>
+						)}
+						{!isMock && <label className="lw-form-field"><span>{w.dialect}</span>
 							<select aria-label="dialect" value={source.dialect} onChange={e => setSource({ ...source, dialect: e.target.value, connection: undefined })}>
 								{databases.map(d => <option key={d.dialect} value={d.dialect}>{databaseName(d.dialect)} · {format(w.entitiesIn, { n: d.entities })}</option>)}
 							</select>
-						</label>
+						</label>}
 						{nameField}
 						{prefixField}
 						{stageField}
@@ -424,7 +443,8 @@ export const SourceWizard: React.FC<SourceWizardProps> = ({ admin, schema, sourc
 						<ul className="lw-wizard-summary">{preview.entities.map(e => <li key={e.name}><code>{e.name}</code> <span className="lw-type">{e.properties} · {e.new ? m.statusNew : m.statusDiffers}</span></li>)}</ul>
 						{preview.warnings.length > 0 && <ul className="lw-warning-text">{preview.warnings.map(x => <li key={x}>{x}</li>)}</ul>}
 						{adds && project && <p>{format(w.projectAdded, { name: project.name, n: queries.length })}</p>}
-						{isKnown && later && <p className="lw-warning-text">{w.disconnectedText}</p>}
+						{isMock && <p>{w.mockMade}</p>}
+						{isKnown && !isMock && later && <p className="lw-warning-text">{w.disconnectedText}</p>}
 						<p className="lw-type">{isKnown ? w.noDatabase : isApi ? w.apiReadOnly : w.readOnly}</p>
 						<SchemaDiff diff={preview.diff} locale={locale} />
 					</div>

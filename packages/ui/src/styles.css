@@ -1100,3 +1100,4 @@ textarea.lw-enum-description { min-height: 56px; width: 100%; box-sizing: border
 @media (max-width: 900px) { .lw-perf-tree { grid-template-columns: 1fr; } }
 .lw-perf label.lw-inline { display: flex; flex-direction: row; align-items: center; gap: 8px; }
 .lw-perf label.lw-inline input { width: auto; flex: none; }
+.lw-known-tags > .lw-known-mock, .lw-known-mock { font-size: var(--lw-text-xs); font-weight: 600; padding: 1px 7px; border: 1px solid var(--lw-ok); border-radius: var(--lw-pill); background: none; color: var(--lw-ok); }

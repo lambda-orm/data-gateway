@@ -228,6 +228,58 @@ describe('a known product', () => {
 		return { admin, calls: { ...calls, ...more } }
 	}
 
+	test('its sample data: marked in the catalogue, chosen in the place of its database, made before the schema is written', async () => {
+		localStorage.clear()
+		const { admin, calls } = knownAdmin()
+		const all = await calls.knownSchemas()
+		calls.knownSchemas.mockResolvedValue(all.map(s => s.name === 'rna_db' ? { ...s, dialects: ['PostgreSQL', 'Mock'] } : s))
+		const one = calls.knownSchema.getMockImplementation()!
+		calls.knownSchema.mockImplementation(async (name: string, version?: string) => ({ ...await one(name, version), mock: { entities: 2 } }))
+		const createMock = vi.fn(async (_schema: string, _known: unknown) => ({ connection: { file: '/w/shop/data/mock/rna_db-2.0.sqlite' }, created: true }))
+		Object.assign(admin, { createMock })
+		const done = vi.fn()
+		render(<SourceWizard admin={admin} schema="shop" locale="en" onClose={vi.fn()} onDone={done} />)
+		fireEvent.click(await screen.findByRole('button', { name: 'Known' }))
+		// marked; and only those that have it
+		expect(within((await screen.findByRole('button', { name: 'RNA DB' })).closest('li')!).getByText('Mock')).toBeTruthy()
+		expect(within(screen.getByRole('button', { name: 'Keycloak' }).closest('li')!).queryByText('Mock')).toBeNull()
+		fireEvent.click(screen.getByLabelText('Mock (sample data) (1)'))
+		expect(screen.queryByRole('button', { name: 'Keycloak' })).toBeNull()
+		fireEvent.click(screen.getByRole('button', { name: 'RNA DB' }))
+		// its database unless the sample data is chosen: then there is no dialect nor connection to give
+		expect(await screen.findByLabelText('dialect')).toBeTruthy()
+		fireEvent.click(screen.getByRole('button', { name: 'Mock (sample data)' }))
+		expect(screen.queryByLabelText('dialect')).toBeNull()
+		type('Prefix of its entities', 'Lab')
+		next()
+		await screen.findByRole('button', { name: 'Columns: rna' })
+		fireEvent.click(screen.getAllByRole('button', { name: 'All' })[0])
+		next()
+		await screen.findByLabelText('rna.refs')
+		next()
+		expect(await screen.findByText(/a SQLite with the sample data is made/)).toBeTruthy()
+		const asked = calls.wizardPreview.mock.calls[0][0]
+		expect(asked.source).toEqual({ name: 'rna_db' })
+		expect(asked.known).toEqual({ name: 'rna_db', version: '2.0', dialect: 'Mock' })
+		expect(createMock).not.toHaveBeenCalled()
+		fireEvent.click(screen.getByRole('button', { name: 'Apply' }))
+		await waitFor(() => expect(done).toHaveBeenCalled())
+		expect(createMock).toHaveBeenCalledWith('shop', { name: 'rna_db', version: '2.0' })
+		expect(createMock.mock.invocationCallOrder[0]).toBeLessThan(calls.writeSchema.mock.invocationCallOrder[0])
+	})
+
+	test('a gateway that marks it but can\'t make it: its database, as before', async () => {
+		localStorage.clear()
+		const { admin, calls } = knownAdmin()
+		const one = calls.knownSchema.getMockImplementation()!
+		calls.knownSchema.mockImplementation(async (name: string, version?: string) => ({ ...await one(name, version), mock: { entities: 2 } }))
+		render(<SourceWizard admin={admin} schema="shop" locale="en" onClose={vi.fn()} onDone={vi.fn()} />)
+		fireEvent.click(await screen.findByRole('button', { name: 'Known' }))
+		fireEvent.click(await screen.findByRole('button', { name: 'RNA DB' }))
+		expect(await screen.findByLabelText('dialect')).toBeTruthy()
+		expect(screen.queryByRole('button', { name: 'Mock (sample data)' })).toBeNull()
+	})
+
 	test('chosen in cards or in a list, its version and database, its entities, its project, without its connection', async () => {
 		localStorage.clear()
 		const { admin, calls } = knownAdmin()

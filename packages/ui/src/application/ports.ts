@@ -389,7 +389,9 @@ export interface AdminApiPort {
 	/** the schemas of known products λORM has (docs/LAMBDAORM_SCHEMAS.md; data-gateway ≥ 9.38) */
 	knownSchemas? (): Promise<KnownSchemaInfo[]>
 	/** one of them: the databases it is known on, the main one first */
-	knownSchema? (name: string, version?: string): Promise<KnownSchemaInfo & { dialects: { dialect: string, entities: number }[] }>
+	knownSchema? (name: string, version?: string): Promise<KnownSchemaDetail>
+	/** makes its sample data, a SQLite in the workspace, for the source the wizard writes (data-gateway ≥ 9.39) */
+	createMock? (schema: string, known: { name: string, version: string }): Promise<{ connection: unknown, created: boolean }>
 	/** its project on what was chosen: each of its queries planned (`ok`), nothing is written */
 	knownProject? (request: WizardTarget & PullSelection & { entities: string[], stage?: string }): Promise<KnownProjectPlan>
 	/** the tables of a connection that is not saved yet, or of a source of a schema (docs/SOURCE.md §11; data-gateway ≥ 9.38) */
@@ -436,6 +438,14 @@ export interface KnownSchemaInfo {
 	icon?: string
 	/** the one suggested for the names of its entities, next to those of other sources */
 	prefix?: string
+	/** what it can be queried on; `Mock`, it has sample data (data-gateway ≥ 9.39) */
+	dialects?: string[]
+}
+
+/** One of them: the databases it is known on; mock: its sample data, when it has them */
+export interface KnownSchemaDetail extends Omit<KnownSchemaInfo, 'dialects'> {
+	dialects: { dialect: string, entities: number }[]
+	mock?: { entities: number }
 }
 
 /** An element of the project of a known schema: a folder with its content, or a query and whether it can be planned */
