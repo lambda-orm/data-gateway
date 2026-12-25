@@ -287,6 +287,14 @@ public final class SessionFactory {
 			+ "wrote)");
 	}
 
+	/**
+	 * @param lazy a relation to one LAZY isn't read with its entity (lambdaorm.gateway.lazyToOne; false by default): it is
+	 *     null until a JOIN FETCH, an entity graph or {@code load} reads it
+	 */
+	public void lazyToOne(boolean lazy) {
+		model.lazyToOne(lazy);
+	}
+
 	/** @return how many collections not read a read reads at once (lambdaorm.gateway.batchSize) */
 	public int batchSize() {
 		return batchSize;

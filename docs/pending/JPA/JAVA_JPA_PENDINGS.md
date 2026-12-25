@@ -1,7 +1,19 @@
 # Pendientes del proveedor de JPA: lecturas grandes
 
-Escrito el 2026-12-25, con el gateway 9.38.7, el cliente de Java 0.10.0 y los proveedores de JPA 0.2.3. Nada de esto
-está implementado.
+Escrito el 2026-12-25, con el gateway 9.38.7, el cliente de Java 0.10.0 y los proveedores de JPA 0.2.3.
+
+**Estado:** los puntos 1 y 5 están hechos, sin publicar (rama `feat/jpa-lazy-to-one`). Faltan el 2, el 3 y el 4.
+
+| `flat.100k.execute`, el mismo día | Tiempo (mediana) |
+|---|--:|
+| 0.2.3, publicada | 2,8 a 3,6 s (3 corridas) |
+| con el punto 5 | 2,6 y 2,7 s (2 corridas) |
+| con el punto 5 y `lazyToOne=true` | 1,5 y 2,1 s (2 corridas) |
+| cliente de Java | 0,75 s |
+
+El pico de memoria del contenedor casi no cambia (1,06 a 1,15 GB): Java usa todo el heap que tiene. En un banco en memoria,
+cada entidad de 16 campos pasa de 3 283 a 2 200 bytes. Con lo que queda en el contexto, el heap sigue cerca del límite, y
+por eso varían los tiempos: es lo que resuelven los puntos 2 y 3.
 
 ## El problema
 
@@ -25,7 +37,7 @@ El gateway no es el límite: en `flat.100k.execute` usa 0,23 núcleos, y el prog
 Los nombres de archivos son de `packages/client-java/jpa/core/src/main/java/io/github/lambdaorm/gateway/jpa/core`. Las
 mejoras no están medidas: hay que medir cada punto por separado.
 
-### 1. Respetar `LAZY` en las relaciones a uno
+### 1. Respetar `LAZY` en las relaciones a uno (hecho: `lambdaorm.gateway.lazyToOne`)
 
 - **Hoy:** `domain/Relation.readWith()` devuelve verdadero para toda relación a uno, diga lo que diga su `fetch`, y
   `Session.include` lo aplica también a las relaciones de la entidad traída. Leer `LineItem` trae su `Order` y el
@@ -67,12 +79,12 @@ mejoras no están medidas: hay que medir cada punto por separado.
 - **Solo sirve con el punto 2, o con `clear()` cada tantas filas:** si no, el contexto guarda todas las entidades igual.
 - **Hay que resolver:** qué pasa dentro de una transacción interactiva.
 
-### 5. Menos memoria por entidad, sin pedir nada
+### 5. Menos memoria por entidad, sin pedir nada (hecho)
 
 - `PersistenceContext.Managed` crea siempre un `HashSet` y tres `HashMap`, casi siempre vacíos: crearlos al usarlos.
 - `row` y `snapshot` tienen casi los mismos datos: una sola copia, y la otra solo si es distinta.
 - `Session.load` arma además `properties`, que `settle` reemplaza enseguida.
-- Este punto no cambia el comportamiento, y mejora todas las lecturas: se puede hacer primero.
+- Además, el resultado suelta cada fila al crear su entidad: una parte del punto 3.
 
 ## En el gateway
 

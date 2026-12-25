@@ -31,6 +31,8 @@ public final class Bootstrap {
 	public static final String STAGE = "lambdaorm.gateway.stage";
 	/** how many collections not read (LAZY) a read reads at once: 50 by default */
 	public static final String BATCH_SIZE = "lambdaorm.gateway.batchSize";
+	/** a relation to one LAZY isn't read with its entity: true or false (by default) */
+	public static final String LAZY_TO_ONE = "lambdaorm.gateway.lazyToOne";
 	/** the log of the queries (DEBUG of io.github.lambdaorm.gateway.jpa.query) shows their values: false by default */
 	public static final String LOG_VALUES = "lambdaorm.gateway.logValues";
 	/**
@@ -152,6 +154,7 @@ public final class Bootstrap {
 			sessions.translator(JakartaErrors::of);
 			Object batch = properties.get(BATCH_SIZE);
 			if (batch != null) sessions.batchSize(Integer.parseInt(batch.toString()));
+			sessions.lazyToOne(Boolean.parseBoolean(String.valueOf(properties.get(LAZY_TO_ONE)).trim()));
 			sessions.logValues(Boolean.parseBoolean(String.valueOf(properties.get(LOG_VALUES))));
 			return new Unit(sessions, client, owns, properties, new NamedQueryRegistry(classes, sessions).xml(xml, sessions));
 		} catch (RuntimeException e) {

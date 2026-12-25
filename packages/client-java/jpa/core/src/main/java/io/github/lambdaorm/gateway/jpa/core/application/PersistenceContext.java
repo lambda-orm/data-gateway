@@ -49,13 +49,13 @@ final class PersistenceContext {
 		/** the state written last: what the commit compares with */
 		ObjectNode snapshot;
 		/** the relations read (or set by the application): the others were not, a null is not "none" */
-		final Set<String> loaded = new HashSet<>();
+		Set<String> loaded = Set.of();
 		/** the entities of each collection read or written last: the orphans are those missing */
-		final Map<String, List<Object>> children = new HashMap<>();
+		Map<String, List<Object>> children = Map.of();
 		/** the links of each many-to-many read or written last: the row of its entity of links, by the entity of the other side */
-		final Map<String, Map<Object, ObjectNode>> links = new HashMap<>();
+		Map<String, Map<Object, ObjectNode>> links = Map.of();
 		/** the values of each collection of values read or written last, as JSON */
-		final Map<String, List<JsonNode>> elements = new HashMap<>();
+		Map<String, List<JsonNode>> elements = Map.of();
 		/** a lock of the transaction on it: 0 none, 1 its version checked at the commit (OPTIMISTIC), 2 also increased (OPTIMISTIC_FORCE_INCREMENT) */
 		int lock;
 
@@ -63,6 +63,32 @@ final class PersistenceContext {
 			this.type = type;
 			this.entity = entity;
 			this.state = state;
+		}
+
+		// a read may bring many entities, most without any of these: each one is created at its first write
+
+		/** @return the relations read, to change them */
+		Set<String> loaded() {
+			if (!(loaded instanceof HashSet)) loaded = new HashSet<>();
+			return loaded;
+		}
+
+		/** @return the entities of its collections, to change them */
+		Map<String, List<Object>> children() {
+			if (!(children instanceof HashMap)) children = new HashMap<>();
+			return children;
+		}
+
+		/** @return its links, to change them */
+		Map<String, Map<Object, ObjectNode>> links() {
+			if (!(links instanceof HashMap)) links = new HashMap<>();
+			return links;
+		}
+
+		/** @return its collections of values, to change them */
+		Map<String, List<JsonNode>> elements() {
+			if (!(elements instanceof HashMap)) elements = new HashMap<>();
+			return elements;
 		}
 
 		/** @return its key, or null when its id is not there yet */
@@ -172,6 +198,41 @@ final class PersistenceContext {
 		return new ArrayList<>(order);
 	}
 
+	// ---- the relations not read
+
+	/**
+	 * @param m an entity
+	 * @param r a relation of it
+	 * @return it was not read: a collection to read the first time it is used, or a relation to one that waits (its null is
+	 *     not "none")
+	 */
+	boolean unread(Managed m, Relation r) {
+		return r.unread(m.entity) || r.lazyOne() && m.state != State.NEW && !m.loaded.contains(r.name()) && r.get(m.entity) == null;
+	}
+
+	/** The entity of a relation to one, by the key in the row of its owner, when it is in the context; else null */
+	Managed byRow(Managed m, Relation r) {
+		if (m.row == null || r.mappedOne()) return null;
+		ArrayNode key = com.fasterxml.jackson.databind.node.JsonNodeFactory.instance.arrayNode();
+		for (Attribute id : r.target().ids()) {
+			int i = r.to().indexOf(id.name());
+			JsonNode v = i < 0 ? null : m.row.get(r.from().get(i));
+			if (v == null || v.isNull()) return null;
+			key.add(id.value().toJson(id.value().fromJson(v)));
+		}
+		return find(r.target(), key);
+	}
+
+	/** The key of a relation to one in the row of its owner is null: there is nothing to read */
+	static boolean none(Managed m, Relation r) {
+		if (m.row == null || r.mappedOne()) return false;
+		for (String from : r.from()) {
+			JsonNode v = m.row.get(from);
+			if (v != null && v.isNull()) return true;
+		}
+		return false;
+	}
+
 	// ---- the state of an entity: what is written
 
 	/**
@@ -208,7 +269,10 @@ final class PersistenceContext {
 		// a column mapped twice: the value is the one of the field that isn't read only
 		boolean insert = m.state == State.NEW;
 		for (Attribute a : m.type.attributes()) {
-			if (!m.type.yields(a.name(), a.name(), insert)) data.set(a.name(), a.json(m.entity));
+			if (m.type.yields(a.name(), a.name(), insert)) continue;
+			// the same value: the one of the row, not another copy of it
+			JsonNode value = a.json(m.entity);
+			if (value == null || !value.equals(data.get(a.name()))) data.set(a.name(), value);
 		}
 		for (Relation r : m.type.relations()) {
 			if (r.many() || r.mappedOne()) continue;
@@ -298,17 +362,27 @@ final class PersistenceContext {
 			JsonNode value = w.data().get(a.name());
 			if (a.get(m.entity) == null && value != null && !value.isNull()) a.set(m.entity, value);
 		}
-		m.row = Values.object();
-		w.data().fields().forEachRemaining(e -> {
-			if (m.type.properties().contains(e.getKey())) m.row.set(e.getKey(), e.getValue());
-		});
+		// neither of them is changed once here: one object when they have the same
+		m.row = ownProperties(m.type, w.data());
 		m.snapshot = w.data();
 		for (Relation r : m.type.relations()) {
-			if (m.state == State.NEW) m.loaded.add(r.name());
-			if (r.many() && r.link() == null && r.ofEntities() && m.loaded.contains(r.name())) m.children.put(r.name(), r.targets(m.entity));
+			if (m.state == State.NEW || r.lazyOne() && r.get(m.entity) != null) m.loaded().add(r.name());
+			if (r.many() && r.link() == null && r.ofEntities() && m.loaded.contains(r.name())) m.children().put(r.name(), r.targets(m.entity));
 		}
 		m.state = State.MANAGED;
 		key(m);
+	}
+
+	/** The properties of an entity in a row: the same row when it has nothing else */
+	static ObjectNode ownProperties(EntityType type, ObjectNode row) {
+		boolean all = true;
+		for (java.util.Iterator<String> names = row.fieldNames(); all && names.hasNext();) all = type.properties().contains(names.next());
+		if (all) return row;
+		ObjectNode own = Values.object();
+		row.fields().forEachRemaining(e -> {
+			if (type.properties().contains(e.getKey())) own.set(e.getKey(), e.getValue());
+		});
+		return own;
 	}
 
 	boolean changed(Managed m, Map<Managed, Map<String, Object>> parents) {
@@ -406,7 +480,8 @@ final class PersistenceContext {
 			Map<Managed, List<Relation>> deps = new IdentityHashMap<>();
 			for (Relation r : m.type.relations()) {
 				if (r.many() || r.mappedOne()) continue;
-				Managed t = of(r.get(m.entity));
+				// one not read: its key is in the row, and the entity may be here too
+				Managed t = unread(m, r) ? byRow(m, r) : of(r.get(m.entity));
 				if (t != null && t != m && set.contains(t)) deps.computeIfAbsent(t, k -> new ArrayList<>()).add(r);
 			}
 			before.put(m, deps);

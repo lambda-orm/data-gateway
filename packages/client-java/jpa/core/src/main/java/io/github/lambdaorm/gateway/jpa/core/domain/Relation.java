@@ -67,6 +67,7 @@ public final class Relation {
 	private final List<String> from;
 	private final List<String> to;
 	private final boolean eager;
+	private boolean lazyOne;
 	private final Set<Cascade> cascade;
 	private final boolean orphanRemoval;
 
@@ -431,10 +432,27 @@ public final class Relation {
 
 	/**
 	 * @return its entities are read with the entity, by default: EAGER, or a relation to one (without proxies, a
-	 *     relation to one is read with its entity)
+	 *     relation to one is read with its entity), unless it waits ({@link #lazyOne()})
 	 */
 	public boolean readWith() {
-		return eager || !many && elements == null && link == null;
+		return eager || !lazyOne && one();
+	}
+
+	private boolean one() {
+		return !many && elements == null && link == null;
+	}
+
+	/**
+	 * @return a relation to one LAZY that isn't read with its entity (lambdaorm.gateway.lazyToOne): its field is null
+	 *     until a query or {@code load} reads it
+	 */
+	public boolean lazyOne() {
+		return lazyOne;
+	}
+
+	/** @param lazy a relation to one LAZY waits */
+	void lazyOne(boolean lazy) {
+		this.lazyOne = lazy && !eager && one();
 	}
 
 	/**

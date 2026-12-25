@@ -129,6 +129,7 @@ final class Basics {
 		} catch (jakarta.persistence.PersistenceException e) {
 			check(e.getClass().getSimpleName().equals("LazyInitializationException"), "LAZY: a closed EntityManager: " + e.getClass().getSimpleName());
 		}
+		lazyToOne(emf.getProperties().get("lambdaorm.gateway.url"));
 		seed.getTransaction().begin();
 		seed.remove(seed.find(Country.class, "URY"));
 		seed.getTransaction().commit();
@@ -138,5 +139,21 @@ final class Basics {
 		em.remove(em.find(Country.class, "ARG"));
 		em.getTransaction().commit();
 		check(client.execute("Countries").size() == 0, "the country and its states, deleted");
+	}
+
+	/** lambdaorm.gateway.lazyToOne: the country of a state (LAZY) isn't read with it, and an update keeps its key */
+	private static void lazyToOne(Object url) {
+		try (EntityManagerFactory waits = jakarta.persistence.Persistence.createEntityManagerFactory("lab",
+			Map.of("lambdaorm.gateway.url", url, "lambdaorm.gateway.lazyToOne", "true")); EntityManager em = waits.createEntityManager()) {
+			State montevideo = em.find(State.class, 10L);
+			check(montevideo.country == null && !waits.getPersistenceUnitUtil().isLoaded(montevideo, "country"), "lazyToOne: the country of a state not read");
+			em.getTransaction().begin();
+			montevideo.name = "Montevideo!";
+			em.getTransaction().commit();
+			em.clear();
+			State fetched = em.createQuery("SELECT s FROM States s JOIN FETCH s.country WHERE s.id = 10", State.class).getSingleResult();
+			check("Montevideo!".equals(fetched.name) && "Uruguay".equals(fetched.country.name),
+				"lazyToOne: an update keeps the key of the country, and a JOIN FETCH reads it");
+		}
 	}
 }

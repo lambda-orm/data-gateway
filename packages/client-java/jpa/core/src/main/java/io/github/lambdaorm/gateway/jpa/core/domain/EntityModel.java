@@ -1014,6 +1014,19 @@ public final class EntityModel {
 		return EntityType.Generation.SOURCE;
 	}
 
+	/**
+	 * @param lazy the relations to one LAZY aren't read with their entity; those that are a part of its id always are
+	 *     (its key is the one of the other entity)
+	 */
+	public void lazyToOne(boolean lazy) {
+		for (EntityType type : entities()) {
+			for (Relation r : type.relations()) {
+				boolean ofId = type.ids().stream().anyMatch(a -> a instanceof DerivedAttribute d && d.relationField().equals(r.fieldName()));
+				r.lazyOne(lazy && !ofId);
+			}
+		}
+	}
+
 	private static void relation(EntityType type, DomainEntity domain, FieldDescriptor f, Map<String, DomainEntity> entities, String at,
 		List<String> errors) {
 		DomainRelation relation = domain.relations().get(f.name());

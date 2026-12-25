@@ -1,5 +1,13 @@
 # Changelog
 
+## Not released
+
+- **`lambdaorm.gateway.lazyToOne=true`** (`false` by default): a relation to one `LAZY` waits, and is not read with its
+  entity. See **LAZY** in the README: its field is `null` until a `JOIN FETCH`, an entity graph or
+  `PersistenceUnitUtil.load` reads it.
+- An entity read takes about a third less memory in the persistence context (from 3 283 to 2 200 bytes for one of 16
+  fields), and a result lets go of each row when its entity is made.
+
 ## 0.2.3 (2026-12-25)
 
 - **A column mapped twice, as a field and as a relation, is written by the one that isn't read only.** With the usual
