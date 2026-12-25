@@ -513,7 +513,7 @@ describe('save to file (JSON Lines) and the history of executions', () => {
 		}
 		expect(picked).toBe(1)
 		expect(texts).toEqual({ 'a_1.jsonl': 'a_1.jsonl\n', 'a_2.jsonl': 'a_2.jsonl\n' })
-		const cancelled = new BrowserFileSinks({ showSaveFilePicker: async () => undefined, showDirectoryPicker: async () => { throw Object.assign(new Error('no'), { name: 'AbortError' }) } } as any)
+		const cancelled = new BrowserFileSinks({ showSaveFilePicker: async () => undefined, showDirectoryPicker: async () => { await new Promise(resolve => setTimeout(resolve, 350)); throw Object.assign(new Error('no'), { name: 'AbortError' }) } } as any)
 		expect(await cancelled.openFolder!(false)).toBeUndefined()
 		expect(new BrowserFileSinks({ showSaveFilePicker: async () => undefined } as any).openFolder).toBeUndefined()
 		const clicked: string[] = []
@@ -528,6 +528,35 @@ describe('save to file (JSON Lines) and the history of executions', () => {
 			await file.close()
 		}
 		expect(clicked).toEqual(['b_1.jsonl', 'b_2.jsonl'])
+	})
+
+	test('BrowserFileSinks: a dialog the browser did not open (it fails at once, or it is not allowed) is a download, with its limit', async () => {
+		for (const name of ['AbortError', 'NotAllowedError', 'SecurityError']) {
+			const clicked: string[] = []
+			const refuse = async () => { throw Object.assign(new Error('no'), { name }) }
+			const sinks = new BrowserFileSinks({
+				showSaveFilePicker: refuse, showDirectoryPicker: refuse,
+				document: { createElement: () => ({ click () { clicked.push((this as any).download) } }) } as any,
+				URL: { createObjectURL: () => 'blob:x', revokeObjectURL: () => undefined } as any
+			} as any)
+			expect(await workbench(gateway(25)).saveToFile(sinks)).toMatchObject({ ok: true, rows: 25, saved: { complete: true } })
+			const limited = workbench(gateway(95))
+			limited.maxStreamRows = 40
+			expect(await limited.saveToFile(sinks)).toMatchObject({ ok: true, rows: 40, stopped: 'cut' })
+			expect(await workbench(gateway(25)).saveToFile(sinks, { split: { by: 'rows', rows: 10 } })).toMatchObject({ ok: true, rows: 25, saved: { parts: 3 } })
+			expect(clicked).toHaveLength(5)
+		}
+	})
+
+	test('data or options that are not valid: said, and no file is asked for', async () => {
+		const wb = workbench(gateway(5))
+		const { port, files } = disk()
+		wb.update({ data: '{ id: ' })
+		expect(await wb.saveToFile(port)).toMatchObject({ ok: false, error: { message: expect.stringContaining('data is not valid JSON') } })
+		wb.update({ data: '{}', options: '[' })
+		expect(await wb.saveToFile(port, { split: { by: 'rows', rows: 2 } })).toMatchObject({ ok: false })
+		expect(wb.getState().executions.query).toMatchObject({ ok: false })
+		expect(files).toHaveLength(0)
 	})
 
 	test('a failed execution goes to the history too, with its error and its time', async () => {
@@ -554,7 +583,11 @@ describe('save to file (JSON Lines) and the history of executions', () => {
 		let cancel = false
 		const browser: any = {
 			showSaveFilePicker: async (options: any) => {
-				if (cancel) throw Object.assign(new Error('cancelled'), { name: 'AbortError' })
+				if (cancel) {
+					// as long as someone takes to close it
+					await new Promise(resolve => setTimeout(resolve, 350))
+					throw Object.assign(new Error('cancelled'), { name: 'AbortError' })
+				}
 				return { name: options.suggestedName, createWritable: async () => writable() }
 			}
 		}

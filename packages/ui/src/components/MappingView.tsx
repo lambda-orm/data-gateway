@@ -11,6 +11,7 @@ import { Information, InformationTab, namesFact } from './Information'
 import { DomainDiagram } from './DomainDiagram'
 import { Icons } from './dialogs'
 import { FormPlaceContext } from './FormPlace'
+import { useRecentTab } from './useRecentTab'
 
 export interface MappingViewProps {
 	api: QueryApiPort
@@ -88,7 +89,7 @@ const MappingRead: React.FC<Omit<MappingViewProps, 'form'>> = ({ api, schema, na
 	const m = mappingMessagesOf(locale)
 	const [mapping, setMapping] = useState<MappingInfo>()
 	const [error, setError] = useState<string>()
-	const [tab, setTab] = useState<'information' | 'entities' | 'diagram'>('information')
+	const [tab, setTab] = useRecentTab(['information', 'entities', 'diagram'], 'information')
 	const [open, setOpen] = useState<Set<string>>(() => new Set())
 	const [filter, setFilter] = useState('')
 	// the order of the properties, in the list and in the diagram: by name (the default), or as the mapping declares them

@@ -129,6 +129,33 @@ describe('QueryWorkbench', () => {
 		localStorage.clear()
 	})
 
+	test('save to file: no file chosen is said, and it can be downloaded', async () => {
+		localStorage.clear()
+		const api = new FakeApi() as any
+		api.stream = async (_s: string, _q: string, _d: unknown, _o: unknown, onRows: (rows: unknown[], bytes: number) => unknown) => { await onRows(['{"id":1}'], 8); return { rows: 1, bytes: 8 } }
+		const w = window as any
+		w.showSaveFilePicker = async () => { await new Promise(resolve => setTimeout(resolve, 350)); throw Object.assign(new Error('no'), { name: 'AbortError' }) }
+		const createObjectURL = vi.fn(() => 'blob:x')
+		Object.assign(URL, { createObjectURL, revokeObjectURL: () => undefined })
+		const clicked = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined)
+		try {
+			render(<QueryWorkbench api={api} schema="northwind/v1" history={false} />)
+			await screen.findByText(/backend ·/)
+			fireEvent.change(screen.getByRole('textbox', { name: 'query' }), { target: { value: 'Products' } })
+			fireEvent.click(button('save to file…'))
+			fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'save' }))
+			expect((await screen.findByText(/^Nothing was saved/)).textContent).toContain('download it')
+			fireEvent.click(button('download it'))
+			expect(await screen.findByText(/^Saved 1 rows to/)).toBeTruthy()
+			expect(screen.queryByText(/^Nothing was saved/)).toBeNull()
+			expect(clicked).toHaveBeenCalledTimes(1)
+		} finally {
+			delete w.showSaveFilePicker
+			clicked.mockRestore()
+			localStorage.clear()
+		}
+	})
+
 	test('actions the credential cannot use are disabled with the reason; parameters (in Data) fills the data', async () => {
 		const api = new FakeApi()
 		api.who = WHO_READS

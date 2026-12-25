@@ -28,6 +28,7 @@ import { ActionBar } from './ActionBar'
 import { saveText, useBarExports } from './Exports'
 import { useTabActions } from './TabActionsContext'
 import { ConfirmDialog, Modal } from './dialogs'
+import { useRecentTab } from './useRecentTab'
 
 type Json = Record<string, any>
 
@@ -130,10 +131,10 @@ export const AppElementView: React.FC<AppElementViewProps> = ({ admin, schema, p
 	const dirty = editing && JSON.stringify(draft) !== JSON.stringify(original)
 	// a function in two tabs: its definition (signature, body or dialects) and its tests
 	// (what it is, first; a new one, whose name and description were asked, starts in its definition)
-	const [part, setPart] = useState<'information' | 'definition' | 'tests'>(isNew ? 'definition' : 'information')
+	const [part, setPart, showPart] = useRecentTab<'information' | 'definition' | 'tests'>(['information', 'definition', ...(isTestedKind(kind) ? ['tests' as const] : [])], 'information', isNew ? 'definition' : undefined)
 	// a query: its definition, or its tab Test (there since it is opened first); its wizard takes the place of both
-	const [queryPart, setQueryPart] = useState<'information' | 'definition' | 'test'>(isNew ? 'definition' : 'information')
-	const [tested, setTested] = useState(false)
+	const [queryPart, setQueryPart, showQueryPart] = useRecentTab<'information' | 'definition' | 'test'>(['information', 'definition', ...(api ? ['test' as const] : [])], 'information', isNew ? 'definition' : undefined)
+	const [tested, setTested] = useState(queryPart === 'test')
 	const bodyHistory = useRef<EditorHistory>()
 	const [wizard, setWizard] = useState<WizardState>()
 	const [wizardOpen, setWizardOpen] = useState<WizardStart>()
@@ -210,7 +211,7 @@ export const AppElementView: React.FC<AppElementViewProps> = ({ admin, schema, p
 		} catch (err: any) {
 			setAsking(undefined)
 			setError(err?.message ?? String(err))
-			if (Array.isArray(err?.details?.tests)) { setReports(err.details.tests); setPart('tests') }
+			if (Array.isArray(err?.details?.tests)) { setReports(err.details.tests); showPart('tests') }
 		} finally {
 			setBusy(false)
 		}
@@ -285,7 +286,7 @@ export const AppElementView: React.FC<AppElementViewProps> = ({ admin, schema, p
 			setError(e?.message ?? String(e))
 			if (Array.isArray(e?.details?.tests)) {
 				setReports(e.details.tests)
-				setPart('tests')
+				showPart('tests')
 			}
 			return false
 		} finally {
@@ -295,7 +296,7 @@ export const AppElementView: React.FC<AppElementViewProps> = ({ admin, schema, p
 
 	const readOnly = !editing
 	// what the bar does to the text of a query is seen in its definition
-	const onBody = (change: (history: EditorHistory | undefined) => void) => { setQueryPart('definition'); change(bodyHistory.current) }
+	const onBody = (change: (history: EditorHistory | undefined) => void) => { showQueryPart('definition'); change(bodyHistory.current) }
 	const setBody = (text: string) => onBody(history => history ? history.replace(text) : set({ body: text }))
 	const cancel = () => { setDraft(original); setEditing(false); setError(undefined); setWizardOpen(undefined) }
 	const startEditing = () => { setNotice(undefined); setEditing(true) }

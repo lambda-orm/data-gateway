@@ -15,6 +15,7 @@ import { FormPlaceContext } from './FormPlace'
 import { InformationTab } from './Information'
 import { MappingColumns } from './MappingColumns'
 import { MappingTables, TableName, TypesList } from './MappingTables'
+import { useRecentTab } from './useRecentTab'
 import type { LayoutPort } from '../infrastructure/elkLayout'
 
 type Json = any
@@ -54,7 +55,9 @@ export interface MappingEditorProps {
 export const MappingEditor: React.FC<MappingEditorProps> = ({ element, information, onChange, editable, mappings, domainEntities, initialTab, api, schema, m, theme, locale, layout, onOpenEntity }) => {
 	const place = useContext(FormPlaceContext)
 	const t = mappingMessagesOf(locale)
-	const [tab, setTab] = useState<MappingTab>(initialTab ?? (information ? 'information' : 'config'))
+	// a new one, in the first: its name is there
+	const first = information ? 'information' : 'config'
+	const [tab, setTab] = useRecentTab<MappingTab>([...(information ? ['information' as const] : []), 'config', 'entities', 'diagram'], first, initialTab ?? (element?.name === undefined ? first : undefined))
 	const [configText, setConfigText] = useState(() => toYaml(element))
 	const [configError, setConfigError] = useState<string>()
 	useEffect(() => { if (tab === 'config' && !editable) { setConfigText(toYaml(element)); setConfigError(undefined) } }, [tab, element, editable])

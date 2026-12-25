@@ -8,12 +8,15 @@
 // DATA_GATEWAY_IDE_CONNECT_SRC: other origins the page may reach itself, separated by spaces: the storages of the files
 // of the properties (https://shop-images.s3.eu-west-1.amazonaws.com), which take and give the bytes straight
 // (docs/FILES_AND_PANELS.md). The identity provider of a connection goes through the proxy: add it to the targets.
+// DATA_GATEWAY_IDE_PERF_MAX_CONCURRENCY (500): the calls at once of a performance test, which this backend runs
+// ({IDE}/perf/{base64url of the URL}, performance.mjs); 0: none are run.
 // PORT (8080), HOST (0.0.0.0), DATA_GATEWAY_IDE_DIST (./dist next to this folder).
 import http from 'node:http'
 import https from 'node:https'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { performanceHandler } from './performance.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 
@@ -32,7 +35,7 @@ const fromBase64url = (text) => Buffer.from(text.replace(/-/g, '+').replace(/_/g
 
 /** /gw/{base64url}/{rest}?{query} → the URL of the gateway, or an error with its status */
 export const targetOf = (requestUrl, allowed) => {
-	const match = /^\/gw\/([A-Za-z0-9_-]+)(\/[^?]*)?(\?.*)?$/.exec(requestUrl)
+	const match = /^\/(?:gw|perf)\/([A-Za-z0-9_-]+)(\/[^?]*)?(\?.*)?$/.exec(requestUrl)
 	if (!match) return { status: 404, error: 'NotFoundError', message: 'a proxied request is /gw/{base64url of the URL of the gateway}/{path}' }
 	let base
 	try { base = new URL(fromBase64url(match[1])) } catch { return { status: 400, error: 'BadRequestError', message: 'the target of the proxy is not a URL' } }
@@ -90,6 +93,17 @@ const proxy = (req, res, allowed) => {
 	// the browser went away (an SSE closed): so does the request to the gateway
 	res.on('close', () => { if (!res.writableFinished) upstream.destroy() })
 	req.pipe(upstream)
+}
+
+// a trace for thousands of calls is of no use, and they answer in one encoding: as it is
+const DROPPED_PERFORMANCE = [...DROPPED_REQUEST, 'traceparent', 'tracestate', 'content-length', 'content-type', 'accept', 'accept-encoding']
+
+/** A performance test against a gateway: run from here, with the credential of the request that asked for it */
+const performanceTest = (req, res, allowed, handler) => {
+	const target = targetOf(req.url, allowed)
+	if (!target.url) return sendJson(res, target.status, { error: target.error, message: target.message })
+	log('PERF', target.url, 'run')
+	return handler(req, res, target.url, { ...without(req.headers, DROPPED_PERFORMANCE), 'x-forwarded-for': forwardedFor(req) }, sendJson)
 }
 
 /** The upgrade of a WebSocket: the same request to the gateway (its subprotocols carry the credential), then the bytes */
@@ -199,12 +213,21 @@ const corsFor = (req, appOrigin) => ({
 	Vary: 'Origin'
 })
 
+const performanceLimit = () => {
+	const value = Number(process.env.DATA_GATEWAY_IDE_PERF_MAX_CONCURRENCY ?? 500)
+	return Number.isInteger(value) && value >= 0 ? value : 500
+}
+
 /**
  * @param options.dist the app (static files); none in the desktop app, which serves it itself
  * @param options.targets the origins the proxy may reach ('*': any)
+ * @param options.performance the calls at once a performance test may do (0: none are run)
  * @param options.desktop { token, appOrigin }: the desktop mode (only proxy, only for that page)
  */
-export const createServer = ({ dist = path.resolve(process.env.DATA_GATEWAY_IDE_DIST ?? path.join(here, '..', 'dist')), targets = targetsOf(process.env.DATA_GATEWAY_IDE_TARGETS), desktop } = {}) => {
+export const createServer = ({ dist = path.resolve(process.env.DATA_GATEWAY_IDE_DIST ?? path.join(here, '..', 'dist')), targets = targetsOf(process.env.DATA_GATEWAY_IDE_TARGETS), desktop, performance = performanceLimit() } = {}) => {
+	const runTest = performance > 0
+		? performanceHandler({ maxConcurrency: performance })
+		: (req, res, base, headers, send) => send(res, 403, { error: 'ForbiddenError', message: 'this IDE runs no performance tests (DATA_GATEWAY_IDE_PERF_MAX_CONCURRENCY=0)' })
 	const portOf = () => server.address()?.port
 	const server = http.createServer((req, res) => {
 		if (req.url === '/health') {
@@ -222,9 +245,11 @@ export const createServer = ({ dist = path.resolve(process.env.DATA_GATEWAY_IDE_
 			for (const [name, value] of Object.entries(cors)) res.setHeader(name, value)
 			req.url = guard.url
 			if (req.url.startsWith('/gw/')) return proxy(req, res, targets)
+			if (req.url.startsWith('/perf/')) return performanceTest(req, res, targets, runTest)
 			return sendJson(res, 404, { error: 'NotFoundError', message: req.url })
 		}
 		if (req.url.startsWith('/gw/')) return proxy(req, res, targets)
+		if (req.url.startsWith('/perf/')) return performanceTest(req, res, targets, runTest)
 		serveStatic(req, res, dist)
 	})
 	server.on('upgrade', (req, socket, head) => {

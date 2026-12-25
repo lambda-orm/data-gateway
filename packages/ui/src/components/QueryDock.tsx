@@ -94,6 +94,8 @@ export const QueryDock: React.FC<QueryDockProps> = ({ controller, api, operation
 	const [saveOptions, setSaveOptions] = useState(readSave)
 	// the dialog of "save to file…": the name of its files is taken when it opens
 	const [saving, setSaving] = useState<{ baseName: string }>()
+	// no file was chosen: said, with what was asked to download it instead
+	const [unsaved, setUnsaved] = useState<SaveOptions>()
 	// what the plan shown was asked for (the query and its options): opening Plan asks again only when they changed
 	const plannedFor = useRef<string | undefined>(undefined)
 	const queryActions = operations.filter(o => o !== 'executeScript')
@@ -109,6 +111,7 @@ export const QueryDock: React.FC<QueryDockProps> = ({ controller, api, operation
 	const planKey = `${s.schema}\u0000${s.query}\u0000${s.options}`
 	const shown = dockTab === 'plan' ? planned : controller.lastExecution()
 	const run = (operation: Operation) => {
+		setUnsaved(undefined)
 		setDockTab(isExecution(operation) ? 'execute' : 'plan')
 		setDock(d => d.folded ? { ...d, folded: false } : d)
 		if (operation === 'plan') plannedFor.current = planKey
@@ -149,12 +152,13 @@ export const QueryDock: React.FC<QueryDockProps> = ({ controller, api, operation
 	const canSave = !!files && s.mode === 'query' && !!api.stream && executions.includes('execute')
 	const saveEnabled = canSave && controller.available('execute').enabled && s.schema !== undefined && s.running === undefined
 	const openSave = () => setSaving({ baseName: saveBaseName(s.query, new Date(), s.schema) })
-	const save = (options: SaveOptions) => {
+	const save = (options: SaveOptions, to = files) => {
 		setSaving(undefined)
+		setUnsaved(undefined)
 		setSaveOptions(options)
 		writeSave(options)
 		setDockTab('execute')
-		if (files) controller.saveToFile(files, options)
+		if (to) controller.saveToFile(to, options).then(result => { if (!result) setUnsaved(options) })
 	}
 	const dockTabButton = (key: DockTab, label: string, mark?: boolean) => (
 		<button type="button" aria-pressed={dockTab === key} className={dockTab === key ? 'lw-active' : ''}
@@ -236,6 +240,11 @@ export const QueryDock: React.FC<QueryDockProps> = ({ controller, api, operation
 									)}
 									{note}
 								</div>
+								{unsaved && (
+									<div className="lw-notice" role="status">
+										{m.saveNoFile} {!sinks && <button type="button" disabled={!saveEnabled} onClick={() => save(unsaved, new BrowserFileSinks(undefined, true))}>{m.saveDownload}</button>}
+									</div>
+								)}
 								<ResultViewer result={shown} maxRows={maxViewRows} locale={locale} theme={theme} culture={culture} fileName={shown ? `${(s.schema || 'root').replace(/\//g, '-')}-${shown.operation}` : undefined}
 									onSuggestion={s.mode === 'query' && onQueryChange ? (name, replacement) => onQueryChange(applySuggestion(s.query, name, replacement)) : undefined}
 									onStop={s.streaming ? () => controller.stop() : undefined}
@@ -263,7 +272,7 @@ export const QueryDock: React.FC<QueryDockProps> = ({ controller, api, operation
 					</div>
 				)}
 			</section>
-			{saving && <SaveToFileDialog initial={saveOptions} baseName={saving.baseName} locale={locale} theme={theme} onSave={save} onClose={() => setSaving(undefined)} />}
+			{saving && <SaveToFileDialog initial={saveOptions} baseName={saving.baseName} locale={locale} theme={theme} onSave={options => save(options)} onClose={() => setSaving(undefined)} />}
 		</>
 	)
 }

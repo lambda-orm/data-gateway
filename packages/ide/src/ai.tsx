@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react'
-import { CodeEditor, fromYaml, toJson, toYaml } from '@lambdaorm/ui'
+import { CodeEditor, fromYaml, toJson, toYaml, useRecentTab } from '@lambdaorm/ui'
 import { Braces, Eraser, MessageSquareText, Eye, FileJson, FileText, Lightbulb, Pencil, Play, RefreshCw, ShieldAlert } from 'lucide-react'
 import { ManagementClient } from './management'
 import { PageFilter, PageTools, PageView } from './pageBar'
@@ -416,7 +416,7 @@ export const McpToolPage: React.FC<{ connection: AiConnection, source: ToolSourc
 	const a = useAi()
 	const [refresh, setRefresh] = useState(0)
 	const { tools, error } = useTools(connection, source, refresh)
-	const [tab, setTab] = useState<'definition' | 'request' | 'response'>('definition')
+	const [tab, setTab, showTab] = useRecentTab<'definition' | 'request' | 'response'>(['definition', 'request'], 'definition')
 	const [view, setView] = useKept<'yaml' | 'form'>('data-gateway-ide.ai.tool.view', 'form')
 	const [format, setFormat] = useKept<Format>('data-gateway-ide.ai.tool.format', 'yaml')
 	const [responseFormat, setResponseFormat] = useKept<Format>('data-gateway-ide.ai.tool.responseFormat', 'yaml')
@@ -456,7 +456,7 @@ export const McpToolPage: React.FC<{ connection: AiConnection, source: ToolSourc
 	// validated against its input schema first: nothing is sent while it doesn't fit
 	const execute = async () => {
 		if (!tool || running) return
-		setTab('request')
+		showTab('request')
 		let args: unknown
 		try {
 			args = parseOf(request, format)
@@ -478,7 +478,7 @@ export const McpToolPage: React.FC<{ connection: AiConnection, source: ToolSourc
 			setResponse({ error: e?.message === 'Failed to fetch' ? a.notAvailable : (e?.message ?? String(e)), ms: performance.now() - started })
 		} finally {
 			setRunning(false)
-			setTab('response')
+			showTab('response')
 		}
 	}
 	return (
@@ -492,7 +492,7 @@ export const McpToolPage: React.FC<{ connection: AiConnection, source: ToolSourc
 				<PageTools tools={[
 					{ label: a.reload, icon: RefreshCw, run: () => setRefresh(n => n + 1) },
 					tab === 'request' && { label: a.clear, icon: Eraser, run: clear },
-					{ label: running ? a.executing : a.execute, icon: Play, disabled: !tool || running, run: () => { if (tab === 'request') void execute(); else setTab('request') } }
+					{ label: running ? a.executing : a.execute, icon: Play, disabled: !tool || running, run: () => { if (tab === 'request') void execute(); else showTab('request') } }
 				]} />
 			</div>
 			{error && <div className="dg-error" role="alert">{error === 'unreachable' ? a.notAvailable : error}</div>}

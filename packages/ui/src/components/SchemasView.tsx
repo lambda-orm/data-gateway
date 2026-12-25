@@ -13,6 +13,7 @@ import { Icons, Modal } from './dialogs'
 import { problemText } from './Explorer'
 import { saveText } from './Exports'
 import { InformationTab, namesIn } from './Information'
+import { useRecentTab } from './useRecentTab'
 
 /** what the lambdaORM.yaml of a schema says of it */
 interface About { name?: string, description?: string, version?: string, entities: number, sources: number }
@@ -38,7 +39,7 @@ export const SchemasView: React.FC<{
 	const a = adminMessagesOf(locale)
 	const x = explorerMessagesOf(locale)
 	const t = informationMessagesOf(locale)
-	const [tab, setTab] = useState<'information' | 'actions'>('information')
+	const [tab, setTab] = useRecentTab(['information', 'actions'], 'information')
 	const [as, setAs] = useState(seenAs)
 	const [filter, setFilter] = useState('')
 	const [about, setAbout] = useState<Record<string, About>>({})

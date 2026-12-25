@@ -4,6 +4,7 @@ import { informationMessagesOf } from '../domain/informationI18n'
 import { CodeEditor } from './CodeEditor'
 import { Icons } from './dialogs'
 import { Fact, Information, InformationTab } from './Information'
+import { useRecentTab } from './useRecentTab'
 
 export interface FileViewProps {
 	admin: AdminApiPort
@@ -20,7 +21,7 @@ const LANGUAGES: Record<string, 'json' | 'yaml' | 'sql' | 'typescript' | 'javasc
 /** A file of data/ or src/ of a workspace (an export, a script, the code of build), read only */
 export const FileView: React.FC<FileViewProps> = ({ admin, schema, path, theme = 'light', locale, revision }) => {
 	const t = informationMessagesOf(locale)
-	const [tab, setTab] = useState<'information' | 'content'>('information')
+	const [tab, setTab] = useRecentTab(['information', 'content'], 'information')
 	const [text, setText] = useState<string>()
 	const [error, setError] = useState<string>()
 	useEffect(() => {

@@ -54,7 +54,12 @@ import { GatewayWorkspaceStore } from '../infrastructure/gatewayWorkspaceStore'
 import { adminMessagesOf, format } from '../domain/adminI18n'
 import { sourceWizardMessagesOf } from '../domain/sourceWizardI18n'
 import { SourceWizard } from './SourceWizard'
-import { AdminApiPort, AdminCapabilities, canSection, sectionOfElement } from '../application/ports'
+import { performanceMessagesOf } from '../domain/performanceI18n'
+import { EMPTY_TEST } from '../domain/performanceTest'
+import { IndexedDbPerformanceReports, MemoryPerformanceReports, WithLocalTests } from '../infrastructure/performanceStores'
+import { PERFORMANCE_PARTS, PerformancePart, PerformanceView } from './PerformanceView'
+import { recentTab, rememberTab, useRecentTab } from './useRecentTab'
+import { AdminApiPort, AdminCapabilities, canSection, sectionOfElement, PerformanceReports, PerformanceRunner } from '../application/ports'
 
 
 /** a role of λORM or a stage chosen in a schema (its tab), of a connection (detail: its id): its tree follows */
@@ -132,6 +137,8 @@ export interface WorkspaceConnection {
 	changes?: (listener: (event?: WorkspaceChangeEvent) => void) => () => void
 	/** How often its schemas are read again while `changes` works (it replaces refreshMs of the workspace) */
 	refreshMs?: number
+	/** Runs its performance tests (performanceRunner, a backend of the host): without it they are not offered */
+	performance?: PerformanceRunner
 	/** the id of the session of this IDE in the gateway: a change of another session is announced, with a Refresh */
 	session?: () => string | undefined
 	/** where to see the traces of an entity (Grafana / Tempo filtered by lambdaorm.entity), when the connection has it */
@@ -154,7 +161,7 @@ const writeFlag = (key: string): void => { try { globalThis.localStorage?.setIte
 /** What tells that the schemas changed: their routes, states and the version each serves */
 const revisionOf = (schemas: SchemaInfo[]): string => schemas.map(s => `${s.path}|${s.status}|${s.since ?? ''}|${s.pending ?? ''}|${s.reason ?? ''}`).join('\n')
 
-type TabKind = 'query' | 'domain' | 'entity' | 'diagram' | 'schemaFile' | 'projectFile' | 'viewFile' | 'appElement' | 'schema' | 'element' | 'file' | 'page' | 'stageDiagram' | 'panel' | 'mapping' | 'wizard' | 'sourceWizard' | 'schemas'
+type TabKind = 'query' | 'domain' | 'entity' | 'diagram' | 'schemaFile' | 'projectFile' | 'viewFile' | 'appElement' | 'schema' | 'element' | 'file' | 'page' | 'stageDiagram' | 'panel' | 'performanceTest' | 'mapping' | 'wizard' | 'sourceWizard' | 'schemas'
 
 interface DiagramDraft { entities: string[], positions?: Record<string, { x: number, y: number }>, bends?: Record<string, number>, compact: boolean, detail?: DiagramDetail, relationNames: boolean, descriptions?: boolean, fieldOrder?: FieldOrder, hiddenFields?: HiddenFields }
 
@@ -168,6 +175,8 @@ interface Tab {
 	savedId?: string
 	/** Of a saved item, its tab Information is the one shown (none: what it is, its query or its diagram) */
 	information?: boolean
+	/** Of a performance test, which of its tabs is shown */
+	part?: PerformancePart
 	/** The folder a new query is saved in by default */
 	parentId?: string
 	initial?: Partial<SavedQueryContent>
@@ -212,6 +221,22 @@ const viewKey = (v: StageView | undefined) => ({ orientation: v?.orientation ?? 
 /** what the tab Information of a saved item can do, apart from what its content does: the key of its actions */
 const informationId = (id: number) => -1 - id
 
+/** the tab of a saved item that has its content, next to Information: Query, Script, Diagram or Panel */
+const contentTabOf = (kind: string, mode?: string) => kind === 'panel' ? 'panel' : kind !== 'query' ? 'diagram' : mode === 'script' ? 'script' : 'query'
+
+const PART_ICONS: Record<PerformancePart, React.ReactNode> = { config: <Icons.config size={14} />, tree: <Icons.steps size={14} />, diagram: <Icons.diagram size={14} />, results: <Icons.performance size={14} /> }
+
+/** The contents of the projects of a schema: each one in its file, or in the lambdaORM.yaml */
+const projectContents = async (admin: AdminApiPort, schema: string): Promise<unknown[]> => {
+	const doc: any = fromYaml((await admin.readSchema(schema, true)).text)
+	const projects: any[] = Array.isArray(doc?.application?.projects) ? doc.application.projects : []
+	return Promise.all(projects.map(async p => {
+		if (!p?.file || !admin.projectFile) return p?.content
+		const read: any = await admin.projectFile(schema, String(p.file).replace(/^\.\//, '')).then(f => fromYaml(f.text), () => undefined)
+		return read?.content ?? p.content
+	}))
+}
+
 /** a tab kept with the workspace: a wizard half done is not */
 const isKept = (tab: Tab) => tab.kind !== 'wizard' && tab.kind !== 'sourceWizard'
 
@@ -230,7 +255,7 @@ const DomainYaml: React.FC<{ domain: () => Promise<DomainInfo>, schema: string, 
 	const x = explorerMessagesOf(locale)
 	const [text, setText] = useState<string>()
 	const [entities, setEntities] = useState<string[]>()
-	const [section, setSection] = useState<'information' | 'config' | 'diagram'>('information')
+	const [section, setSection] = useRecentTab(['information', 'config', 'diagram'], 'information')
 	const [read, setRead] = useState<DomainInfo>()
 	const t = informationMessagesOf(locale)
 	const [positions, setPositions] = useState<Record<string, { x: number, y: number }>>()
@@ -290,6 +315,8 @@ interface Runtime {
 	adminApi?: AdminApiPort
 	can?: AdminCapabilities
 	controller: WorkspaceController
+	reports: PerformanceReports
+	runner?: PerformanceRunner
 	state: WorkspaceState
 	listed: SchemaInfo[]
 	schemas: SchemaInfo[]
@@ -314,6 +341,7 @@ interface Openers {
 	newScript: (conn: string, schema: string, parentId?: string) => void
 	newDiagram: (conn: string, schema: string, parentId?: string) => void
 	newPanel: (conn: string, schema: string, parentId?: string) => void
+	newPerformanceTest: (conn: string, schema: string, parentId?: string) => void
 	schemaFile: (conn: string, schema: string) => void
 	schema: (conn: string, schema: string) => void
 	/** the list of all of them */
@@ -376,7 +404,9 @@ const ConnectionSection: React.FC<{
 	const browserKey = spec.workspaceKey ?? spec.baseUrl ?? 'default'
 	const browserStore = useMemo(() => spec.store ?? new IndexedDbWorkspaceStore(browserKey), [spec.store, browserKey])
 	const sharedStore = useMemo(() => shared ? new GatewayWorkspaceStore(adminApi!) : undefined, [shared, adminApi])
-	const controller = useMemo(() => new WorkspaceController(sharedStore ?? browserStore), [sharedStore, browserStore])
+	// the performance tests and their reports, in this browser whatever keeps the rest (a store of the host keeps them all)
+	const reports = useMemo<PerformanceReports>(() => spec.store ? new MemoryPerformanceReports() : new IndexedDbPerformanceReports(browserKey), [spec.store, browserKey])
+	const controller = useMemo(() => new WorkspaceController(spec.store ?? new WithLocalTests(sharedStore ?? browserStore, new IndexedDbWorkspaceStore(`${browserKey}|performance`), reports)), [spec.store, sharedStore, browserStore, browserKey, reports])
 	// what this browser kept before the workspace was shared: offered to copy there
 	const [inBrowser, setInBrowser] = useState<SavedItem[]>([])
 	useEffect(() => {
@@ -503,8 +533,8 @@ const ConnectionSection: React.FC<{
 	const revision = useMemo(() => revisionOf(listed), [listed])
 	const schemas = useMemo(() => listed.filter(s => s.status === 'ready'), [listed])
 
-	const runtime = useMemo<Runtime>(() => ({ id, api, adminApi, can, controller, state, listed, schemas, revision, domainOf, loaderOf, pokeSoon, wrote, refresh, refreshes: refreshing.n }),
-		[id, api, adminApi, can, controller, state, listed, schemas, revision, domainOf, loaderOf, pokeSoon, wrote, refresh, refreshing.n])
+	const runtime = useMemo<Runtime>(() => ({ id, api, adminApi, can, controller, reports, runner: spec.performance, state, listed, schemas, revision, domainOf, loaderOf, pokeSoon, wrote, refresh, refreshes: refreshing.n }),
+		[id, api, adminApi, can, controller, reports, spec.performance, state, listed, schemas, revision, domainOf, loaderOf, pokeSoon, wrote, refresh, refreshing.n])
 	useEffect(() => { onRuntime(id, runtime) }, [id, runtime, onRuntime])
 	useEffect(() => () => onRuntime(id, undefined), [id, onRuntime])
 
@@ -564,6 +594,7 @@ const ConnectionSection: React.FC<{
 						onNewScript={scripts ? (schema, parentId) => open.newScript(id, schema, parentId) : undefined}
 						onNewDiagram={(schema, parentId) => open.newDiagram(id, schema, parentId)}
 						onNewPanel={(schema, parentId) => open.newPanel(id, schema, parentId)}
+						onNewPerformanceTest={spec.performance ? (schema, parentId) => open.newPerformanceTest(id, schema, parentId) : undefined}
 						schemaNodes={spec.schemaAdministration}
 						admin={adminApi && can ? {
 							can,
@@ -630,6 +661,7 @@ export const Workspace: React.FC<WorkspaceProps> = ({ store, workspaceKey, maxTa
 	// a query or a script: its name first (its description, its folder), as the other items
 	const [creatingQuery, setCreatingQuery] = useState<{ conn: string, schema: string, parentId?: string, mode: 'query' | 'script' }>()
 	const scripts = (workbench.operations ?? ALL_OPERATIONS).includes('executeScript')
+	const [creatingTest, setCreatingTest] = useState<{ conn: string, schema: string, parentId?: string }>()
 	const [creatingDiagram, setCreatingDiagram] = useState<{ conn: string, schema: string, parentId?: string }>()
 	const [choosingEntities, setChoosingEntities] = useState<Tab>()
 	const [notice, setNotice] = useState<string>()
@@ -817,8 +849,15 @@ export const Workspace: React.FC<WorkspaceProps> = ({ store, workspaceKey, maxTa
 	const same = (conn: string, t: Tab) => connOf(t) === conn
 	/** content: what it holds is asked (a new one, the diagram of a stage), not what it is */
 	const showInformation = (tab: Tab, information: boolean) => setTabs(all => all.map(o => o.id === tab.id ? { ...o, information } : o))
+	const showPart = (tab: Tab, part: PerformancePart) => setTabs(all => all.map(o => o.id === tab.id ? { ...o, information: false, part } : o))
 	const openSaved = (conn: string, item: SavedItem, content = false) => {
-		const information = !content
+		if (item.kind === 'performanceTest') {
+			if (reuse(t => same(conn, t) && t.savedId === item.id)) return
+			const shown = content ? 'tree' : recentTab(['information', ...PERFORMANCE_PARTS]) ?? 'information'
+			add({ kind: 'performanceTest', title: item.name, schema: item.schema, savedId: item.id, information: shown === 'information', part: shown === 'information' ? 'tree' : shown, connection: conn })
+			return
+		}
+		const information = !content && (recentTab(['information', contentTabOf(item.kind, item.kind === 'query' ? item.mode : undefined)]) ?? 'information') === 'information'
 		if (item.kind === 'folder' || reuse(t => same(conn, t) && t.savedId === item.id)) return
 		if (item.kind === 'panel') { add({ kind: 'panel', title: item.name, schema: item.schema, savedId: item.id, information, connection: conn }); return }
 		if (item.kind === 'query') add({ kind: 'query', title: item.name, schema: item.schema, savedId: item.id, information, initial: contentOf(item), wizard: item.wizard, connection: conn })
@@ -916,6 +955,7 @@ export const Workspace: React.FC<WorkspaceProps> = ({ store, workspaceKey, maxTa
 		newQuery: (conn, schema, parentId) => setCreatingQuery({ conn, schema, parentId, mode: 'query' }),
 		newScript: (conn, schema, parentId) => setCreatingQuery({ conn, schema, parentId, mode: 'script' }),
 		newDiagram: (conn, schema, parentId) => setCreatingDiagram({ conn, schema, parentId }),
+		newPerformanceTest: (conn, schema, parentId) => setCreatingTest({ conn, schema, parentId }),
 		// a panel is made at once with a name of its own (renamed from the explorer) and opened
 		newPanel: (conn, schema, parentId) => {
 			const controller = rt(conn)?.controller
@@ -1142,7 +1182,7 @@ export const Workspace: React.FC<WorkspaceProps> = ({ store, workspaceKey, maxTa
 		if (e.key === 'Enter') { e.preventDefault(); fitWidth() }
 	}
 
-	const iconOf = (tab: Tab) => tab.kind === 'wizard' || tab.kind === 'sourceWizard' ? <Icons.wizard /> : tab.kind === 'page' ? pages?.[tab.page ?? '']?.icon ?? null : tab.kind === 'element' ? (tab.focus?.section === 'mappings' ? <Icons.mappings /> : tab.focus?.section === 'sources' ? <Icons.sources /> : <Icons.edit />) : tab.kind === 'mapping' ? <Icons.mappings /> : tab.kind === 'stageDiagram' ? <Icons.stages /> : tab.kind === 'schemas' ? <Icons.schemas /> : tab.kind === 'schema' ? <Icons.terminal /> : tab.kind === 'file' ? <Icons.query /> : tab.kind === 'appElement' ? <Icons.code /> : tab.kind === 'domain' || tab.kind === 'schemaFile' || tab.kind === 'projectFile' ? <Icons.yaml /> : tab.kind === 'entity' ? <Icons.entity /> : tab.kind === 'diagram' ? <Icons.diagram /> : tab.kind === 'panel' ? <Icons.dashboard /> : tab.kind === 'query' && (contents.current.get(tab.id)?.mode ?? tab.initial?.mode) === 'script' ? <Icons.terminal /> : savedOf(tab) ? <Icons.query /> : null
+	const iconOf = (tab: Tab) => tab.kind === 'wizard' || tab.kind === 'sourceWizard' ? <Icons.wizard /> : tab.kind === 'performanceTest' ? <Icons.performance /> : tab.kind === 'page' ? pages?.[tab.page ?? '']?.icon ?? null : tab.kind === 'element' ? (tab.focus?.section === 'mappings' ? <Icons.mappings /> : tab.focus?.section === 'sources' ? <Icons.sources /> : <Icons.edit />) : tab.kind === 'mapping' ? <Icons.mappings /> : tab.kind === 'stageDiagram' ? <Icons.stages /> : tab.kind === 'schemas' ? <Icons.schemas /> : tab.kind === 'schema' ? <Icons.terminal /> : tab.kind === 'file' ? <Icons.query /> : tab.kind === 'appElement' ? <Icons.code /> : tab.kind === 'domain' || tab.kind === 'schemaFile' || tab.kind === 'projectFile' ? <Icons.yaml /> : tab.kind === 'entity' ? <Icons.entity /> : tab.kind === 'diagram' ? <Icons.diagram /> : tab.kind === 'panel' ? <Icons.dashboard /> : tab.kind === 'query' && (contents.current.get(tab.id)?.mode ?? tab.initial?.mode) === 'script' ? <Icons.terminal /> : savedOf(tab) ? <Icons.query /> : null
 	const activeTab = tabs.find(t => t.id === active)
 	// what can be done with a tab, for the bar over the tabs: of what the workspace keeps (queries, diagrams), here; of the
 	// others, what each view says of itself (onActions)
@@ -1186,6 +1226,7 @@ export const Workspace: React.FC<WorkspaceProps> = ({ store, workspaceKey, maxTa
 			save: { run: () => save(tab), disabled: !!saved && !contentDirty(tab) },
 			...(saved ? { saveAs: { run: () => save(tab, true) } } : {})
 		}
+		case 'performanceTest':
 		case 'panel': return { ...viewActionsOf(tab.id), ...ofSaved }
 		default: return viewActionsOf(tab.id)
 		}
@@ -1270,6 +1311,7 @@ export const Workspace: React.FC<WorkspaceProps> = ({ store, workspaceKey, maxTa
 	const activeFocus = activeTab?.focus as { section?: string, name?: string, view?: string } | undefined
 	const creatingQueryRt = creatingQuery ? rt(creatingQuery.conn) : undefined
 	const savingRt = saving ? rt(connOf(saving.tab)) : undefined
+	const creatingTestRt = creatingTest ? rt(creatingTest.conn) : undefined
 	const creatingRt = creatingDiagram ? rt(creatingDiagram.conn) : undefined
 	const newSchemaRt = newSchema !== undefined ? rt(newSchema) : undefined
 	const removingRt = removing ? rt(removing.conn) : undefined
@@ -1296,7 +1338,8 @@ export const Workspace: React.FC<WorkspaceProps> = ({ store, workspaceKey, maxTa
 						onNewSchema={() => setNewSchema(createConn)}
 						onFolder={createIn((conn, schema) => setCreatingFolder({ conn, schema }))}
 						onQuery={createIn(openers.newQuery)} onScript={scripts ? createIn(openers.newScript) : undefined}
-						onDiagram={createIn(openers.newDiagram)} onPanel={createIn(openers.newPanel)} />
+						onDiagram={createIn(openers.newDiagram)} onPanel={createIn(openers.newPanel)}
+						onPerformanceTest={createRt?.runner ? createIn(openers.newPerformanceTest) : undefined} />
 				</span>
 				<ActionBar fixed actions={activeTab ? actionsOf(activeTab) : {}} saveAll={{ count: unsaved.length, busy: savingAll, run: saveAll }} locale={workbench.locale} />
 				<span className={`lw-bar-tools lw-workbench lw-${theme}`} ref={setBarTools} />
@@ -1385,10 +1428,14 @@ export const Workspace: React.FC<WorkspaceProps> = ({ store, workspaceKey, maxTa
 								{r && saved && (
 									<>
 										<div className="lw-toolbar lw-item-tabs" role="tablist" aria-label={saved.name}>
-											<InformationTab selected={!!tab.information} onSelect={() => showInformation(tab, true)} locale={workbench.locale} />
-											<button type="button" role="tab" aria-selected={!tab.information} className={tab.information ? '' : 'lw-active'} onClick={() => showInformation(tab, false)}>
+											<InformationTab selected={!!tab.information} onSelect={() => { rememberTab('information'); showInformation(tab, true) }} locale={workbench.locale} />
+											{tab.kind === 'performanceTest' && PERFORMANCE_PARTS.map(part => (
+												<button key={part} type="button" role="tab" aria-selected={!tab.information && tab.part === part} className={!tab.information && tab.part === part ? 'lw-active' : ''}
+													onClick={() => { rememberTab(part); showPart(tab, part) }}>{PART_ICONS[part]}{performanceMessagesOf(workbench.locale)[part]}</button>
+											))}
+											{tab.kind !== 'performanceTest' && <button type="button" role="tab" aria-selected={!tab.information} className={tab.information ? '' : 'lw-active'} onClick={() => { rememberTab(contentTabOf(tab.kind, contents.current.get(tab.id)?.mode ?? tab.initial?.mode)); showInformation(tab, false) }}>
 												{iconOf(tab)}{tab.kind === 'panel' ? t.panel : tab.kind !== 'query' ? t.diagram : (contents.current.get(tab.id)?.mode ?? tab.initial?.mode) === 'script' ? t.script : t.query}
-											</button>
+											</button>}
 										</div>
 										<TabActionsContext.Provider value={giveActions(informationId(tab.id))}>
 											<SavedInformation item={saved} shown={!!tab.information} locale={workbench.locale} culture={workbench.culture}
@@ -1509,6 +1556,12 @@ export const Workspace: React.FC<WorkspaceProps> = ({ store, workspaceKey, maxTa
 										admin={adminApi && can?.domainRead ? adminApi : undefined} revision={sinceOf(conn, tab.schema)}
 										tracesUrl={connections.find(c => c.id === conn)?.tracesUrl?.(tab.schema ?? '', tab.entity ?? '')} />
 								)}
+								{r && tab.kind === 'performanceTest' && saved?.kind === 'performanceTest' && (
+									<PerformanceView key={saved.id} id={saved.id} name={saved.name} definition={saved.definition} schema={tab.schema ?? ''} part={tab.part ?? 'tree'} onPart={part => showPart(tab, part)}
+										api={r.api} items={r.state.items} projects={adminApi && can?.applicationRead ? () => projectContents(adminApi, tab.schema ?? '') : undefined} revision={sinceOf(conn, tab.schema)}
+										runner={r.runner} reports={r.reports} theme={theme} locale={workbench.locale} culture={workbench.culture}
+										onSave={async definition => { try { await r.controller.update(saved.id, { definition }) } catch (e) { return problemText(e, x) } }} />
+								)}
 								{r && tab.kind === 'panel' && saved?.kind === 'panel' && (
 									<PanelView key={saved.id} api={r.api} schema={tab.schema ?? ''} locale={workbench.locale} culture={workbench.culture}
 										content={{ cards: saved.cards, ...(saved.refresh ? { refresh: saved.refresh } : {}) }}
@@ -1616,6 +1669,16 @@ export const Workspace: React.FC<WorkspaceProps> = ({ store, workspaceKey, maxTa
 						try {
 							const query = await creatingQueryRt.controller.createQuery({ schema: creatingQuery.schema, ...v }, { mode: creatingQuery.mode, query: '', script: '', data: '{}', options: '{}' })
 							openSaved(creatingQuery.conn, query, true)
+						} catch (e) { return problemText(e, x) }
+					}} />
+			)}
+			{creatingTest && creatingTestRt && (
+				<ItemDialog title={`${performanceMessagesOf(workbench.locale).newTest} · /${creatingTest.schema}`} submit={x.create} texts={x} theme={theme}
+					initial={{ parentId: creatingTest.parentId }} folders={folderPaths(creatingTestRt.state.items, creatingTest.schema)}
+					onClose={() => setCreatingTest(undefined)}
+					onSubmit={async v => {
+						try {
+							openSaved(creatingTest.conn, await creatingTestRt.controller.createPerformanceTest({ schema: creatingTest.schema, ...v }, EMPTY_TEST), true)
 						} catch (e) { return problemText(e, x) }
 					}} />
 			)}

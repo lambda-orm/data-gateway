@@ -17,6 +17,7 @@ REST, MCP and the upgrade of a WebSocket go the same way. The gateways answer no
   browser. The REST, WebSocket and MCP tabs use the ports the gateway tells at `GET /transports`, on the same host, or
   the URLs the connection fixes.
 - `DATA_GATEWAY_IDE_TARGETS`: the origins the proxy may reach, separated by commas, or `*` for any (a local IDE).
+- `DATA_GATEWAY_IDE_PERF_MAX_CONCURRENCY` (500): the most calls at once of a [performance test](#performance-tests); `0`, none is run.
   Without it the proxy reaches none (`403` that says so): an open proxy would reach any host of its network.
 - It keeps no connection and no credential: they stay in the browser (the key only if asked to be remembered). It
   forwards the credential headers and drops cookies, `Origin` and `Referer`.
@@ -56,3 +57,36 @@ npm run build && DATA_GATEWAY_IDE_TARGETS='*' npm start   # the app and its back
 npm run dev                                               # vite, with /gw/ to the backend on :8080
 npm test                                                  # the backend (node --test)
 ```
+
+## Performance tests
+
+A performance test (the + of the bar, or a folder of the workbench) runs queries and scripts that already exist. Its text:
+
+```yaml
+stage: test                 # without it, the one by default
+timeout: 10s                # of each call
+limits: { p95: 200ms, errors: 1% }        # also p50, p99, perSecond (the least)
+steps:
+  - run: shop.productById                 # a query or a script of a project, by its name
+    data: { id: 1 }
+    times: 50
+    warmup: true                          # it runs, but it is not measured
+  - sleep: 500ms..2s                      # or 2s
+  - name: load
+    mode: cycle                           # each turn takes the next step, and starts again; or sequence, parallel
+    concurrency: [1, 10, 50]              # a ramp: up to the first level that doesn't keep the limits; or a number
+    duration: 30s                         # of each level; or times, shared by all
+    steps:
+      - saved: Reports/Sales              # one of the workbench, by its folder and name
+        data: [{ id: 1 }, { id: 2 }]      # taken in turn
+      - mode: parallel
+        steps: [{ run: shop.byName, data: { name: a } }, { run: shop.productsOf, data: { id: 3 } }]
+```
+
+- The backend of the IDE makes the calls (`POST /perf/{gateway}`), with the session of who runs it: a browser sends only a
+  few at once. The times are those from this backend to the `management` of the gateway, whose limits (rate limit,
+  sessions) count too.
+- The scripts need `scripts.enabled` in the gateway.
+- What writes, or may, is asked before it runs; nothing is undone at the end.
+- The tests and their reports (the last 50 of each one) are kept in the browser, not in the gateway: nobody else sees
+  them. Export gives the YAML of the test and the JSON of a report.

@@ -462,6 +462,30 @@ describe('the tab Information of what is saved', () => {
 		fireEvent.click(await waitFor(() => { const b = bar().getByRole('button', { name: /^Guardar todo/ }) as HTMLButtonElement; expect(b.disabled).toBe(false); return b }))
 		await waitFor(async () => expect((await store.all())[0]).toMatchObject({ description: 'otros', query: 'Products.page(1, 2)' }))
 	})
+
+	test('the query of one chosen, the next one opens in its query; Information chosen, in Information', async () => {
+		const store = new MemoryWorkspaceStore(['Uno', 'Dos', 'Tres'].map(name => ({ ...query(name, name), schema: 'northwind/v1', query: 'Products' }) as any), true)
+		render(<Workspace api={new DomainApi()} store={store} history={false} locale="es" />)
+		await waitFor(() => expect(row('workbench')).toBeTruthy())
+		openProjects()
+		const panel = () => screen.getAllByRole('tabpanel').find(p => !p.hidden)!
+		const shown = () => within(panel()).getByRole('tab', { selected: true }).textContent
+		const open = async (name: string) => {
+			fireEvent.click(await waitFor(() => { const r = row(name); expect(r).toBeTruthy(); return r }))
+			await waitFor(() => expect(activeTab().textContent).toBe(` ${name}`))
+		}
+		await open('Uno')
+		expect(shown()).toBe('Información')
+		fireEvent.click(within(panel()).getByRole('tab', { name: /Consulta/ }))
+		await open('Dos')
+		expect(shown()).toBe('Consulta')
+		fireEvent.click(within(panel()).getByRole('tab', { name: 'Información' }))
+		await open('Tres')
+		expect(shown()).toBe('Información')
+		// what was open stays where it was
+		await open('Uno')
+		expect(shown()).toBe('Consulta')
+	})
 })
 
 describe('saved diagrams', () => {

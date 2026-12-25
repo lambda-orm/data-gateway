@@ -2007,6 +2007,9 @@ describe('what an entity inherits from the abstract one it extends', () => {
 		await press('Edit')
 		const form = await formOf('Audited')
 		await waitFor(() => expect(tool('Edit').disabled).toBe(true))
+		// in the tab its view was in
+		expect(within(form).getByRole('tab', { name: /^Properties/ }).getAttribute('aria-selected')).toBe('true')
+		fireEvent.click(within(form).getByRole('tab', { name: 'Information' }))
 		expect((within(form).getByRole('checkbox', { name: 'abstract' }) as HTMLInputElement).checked).toBe(true)
 	})
 

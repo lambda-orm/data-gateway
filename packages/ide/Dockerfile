@@ -4,7 +4,7 @@
 # DATA_GATEWAY_IDE_TARGETS: the origins the proxy may reach (comma separated), or * for any; without it, none.
 FROM node:24-alpine
 WORKDIR /app
-COPY server/server.mjs ./server/server.mjs
+COPY server/server.mjs server/performance.mjs ./server/
 COPY dist/ ./dist/
 ENV PORT=8080 NODE_ENV=production
 EXPOSE 8080

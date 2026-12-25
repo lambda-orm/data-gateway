@@ -1,5 +1,21 @@
 # Changelog
 
+### 1.39.0 (2026-12-25)
+
+- **Performance tests** in the workbench (the + of the bar, or a folder): steps that run the queries and scripts of the
+  projects and of the workbench, one after another, at once or as a cycle, one group in another, with sleeps, ramps of
+  concurrency, limits (p50, p95, p99, errors, per second), warm-up and data taken in turn. As YAML, as a tree and as a
+  diagram, with the times while it runs. A report of each run, and the comparison of two.
+  The backend of the IDE runs them, `DATA_GATEWAY_IDE_PERF_MAX_CONCURRENCY` (500) calls at once at most; the tests and
+  their reports are kept in the browser.
+- **The sample data of the known products (Mock)**: the catalogue of a new source marks the products that have it, and the
+  wizard offers it in the place of their database: the source can be queried at once, without the product nor a
+  connection. With the gateway 9.39.0 or later.
+- **What is opened opens in the last tab chosen** (Query, Config, Diagram…), if it has it.
+- **"save to file…" no longer does nothing in silence**: data or options that are not valid are said before a file is
+  asked for, a dialog the browser can't open is a download, and when no file is chosen it says so, with a button to
+  download it.
+
 ### 1.38.1 (2026-12-23)
 
 - **The definition of the WebSocket** (Endpoints) shows its AsyncAPI document again: its viewer compiled code, which the

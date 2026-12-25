@@ -1079,3 +1079,25 @@ textarea.lw-enum-description { min-height: 56px; width: 100%; box-sizing: border
 /* the name of what is shown, over its tabs: a line of its own */
 .lw-title-row { flex: 0 0 100%; display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; }
 .lw-title-row > .lw-title { margin: 0; font-size: 1.05rem; }
+
+/* a performance test: its steps and the form of one, its diagram, its results */
+.lw-perf-tree { display: grid; grid-template-columns: minmax(280px, 1fr) minmax(280px, 420px); gap: 12px; align-items: start; }
+.lw-perf-steps [role="tree"] { display: flex; flex-direction: column; margin-top: 8px; border: 1px solid var(--lw-border); border-radius: var(--lw-radius); overflow: auto; }
+.lw-workbench .lw-perf-row { display: flex; align-items: center; gap: 8px; width: 100%; padding: 5px 8px; border: 0; border-radius: 0; background: none; text-align: left; white-space: nowrap; }
+.lw-workbench .lw-perf-row.lw-active { background: var(--lw-selected); color: var(--lw-fg); }
+.lw-perf-row.lw-invalid { color: var(--lw-error) !important; }
+.lw-perf-row > svg { flex: none; }
+.lw-perf-form { padding: 10px; border: 1px solid var(--lw-border); border-radius: var(--lw-radius); }
+.lw-perf-form textarea { font: 12px/1.4 ui-monospace, Menlo, Consolas, monospace; }
+.lw-perf-form fieldset { display: grid; gap: 8px; border: 1px solid var(--lw-border); border-radius: var(--lw-radius); }
+.lw-perf-diagram { overflow: auto; border: 1px solid var(--lw-border); border-radius: var(--lw-radius); max-height: calc(100vh - 220px); }
+.lw-perf-results { display: flex; flex-direction: column; gap: 12px; }
+.lw-perf-runs { max-height: 220px; }
+.lw-perf-runs tr[aria-current="true"] > td { background: var(--lw-selected); }
+.lw-perf-limits { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 0; padding: 0; list-style: none; }
+.lw-perf-charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 12px; }
+.lw-number-cell { text-align: right !important; font-variant-numeric: tabular-nums; white-space: nowrap; }
+@media (max-width: 900px) { .lw-perf-tree { grid-template-columns: 1fr; } }
+.lw-perf label.lw-inline { display: flex; flex-direction: row; align-items: center; gap: 8px; }
+.lw-perf label.lw-inline input { width: auto; flex: none; }
+.lw-known-tags > .lw-known-mock, .lw-known-mock { font-size: var(--lw-text-xs); font-weight: 600; padding: 1px 7px; border: 1px solid var(--lw-ok); border-radius: var(--lw-pill); background: none; color: var(--lw-ok); }

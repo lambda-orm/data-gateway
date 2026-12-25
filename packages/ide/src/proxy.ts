@@ -7,7 +7,7 @@
 const base64url = (text: string) => btoa(unescape(encodeURIComponent(text))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
 
 /** The URL of a gateway (http, https, ws or wss) through the backend of the IDE */
-export const viaProxy = (target: string): string => {
+export const viaProxy = (target: string, route: 'gw' | 'perf' = 'gw'): string => {
 	const url = new URL(target.trim())
 	const secure = url.protocol === 'https:' || url.protocol === 'wss:'
 	const socket = url.protocol === 'ws:' || url.protocol === 'wss:'
@@ -15,7 +15,7 @@ export const viaProxy = (target: string): string => {
 	const http = `${secure ? 'https' : 'http'}://${url.host}${url.pathname.replace(/\/+$/, '')}`
 	// the desktop app gives the base of its local proxy (with its token); the web image, the page itself
 	const base = (window as { ideDesktop?: { proxyBase?: string } }).ideDesktop?.proxyBase ?? document.baseURI
-	const proxy = new URL(`gw/${base64url(http)}`, base)
+	const proxy = new URL(`${route}/${base64url(http)}`, base)
 	if (socket) proxy.protocol = proxy.protocol === 'https:' ? 'wss:' : 'ws:'
 	return proxy.toString()
 }
