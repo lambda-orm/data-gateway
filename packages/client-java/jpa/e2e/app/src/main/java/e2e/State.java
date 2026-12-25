@@ -1,6 +1,7 @@
 package e2e;
 
 import jakarta.persistence.Entity;
+import jakarta.persistence.FetchType;
 import jakarta.persistence.Id;
 import jakarta.persistence.ManyToOne;
 
@@ -9,7 +10,7 @@ public class State {
 	@Id
 	public Long id;
 	public String name;
-	@ManyToOne
+	@ManyToOne(fetch = FetchType.LAZY)
 	public Country country;
 
 	public State() {

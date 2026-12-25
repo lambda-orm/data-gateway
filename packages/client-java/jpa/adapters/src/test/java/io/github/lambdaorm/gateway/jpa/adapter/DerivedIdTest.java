@@ -10,6 +10,7 @@ import io.github.lambdaorm.gateway.jpa.core.domain.Scope;
 import jakarta.persistence.Embeddable;
 import jakarta.persistence.EmbeddedId;
 import jakarta.persistence.Entity;
+import jakarta.persistence.FetchType;
 import jakarta.persistence.Id;
 import jakarta.persistence.IdClass;
 import jakarta.persistence.ManyToOne;
@@ -58,7 +59,7 @@ class DerivedIdTest {
 		@Id
 		String name;
 		@Id
-		@ManyToOne
+		@ManyToOne(fetch = FetchType.LAZY)
 		Employee emp;
 	}
 
@@ -177,5 +178,13 @@ class DerivedIdTest {
 		s.commit();
 		String data = gateway.data.get(0).toString();
 		assertTrue(data.contains("\"empId\":7"), data);
+	}
+
+	@Test
+	void aRelationOfTheIdIsReadWithItsEntityAlsoWhenTheOnesToOneWait() {
+		Session s = session();
+		s.factory().lazyToOne(true);
+		s.find(Dependent.class, new DependentId("Ana", 7));
+		assertTrue(gateway.asked.get(0).contains(".include(p => p.emp)"), gateway.asked.get(0));
 	}
 }

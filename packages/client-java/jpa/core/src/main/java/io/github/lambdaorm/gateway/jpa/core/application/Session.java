@@ -104,7 +104,7 @@ public final class Session {
 		JsonNode result = read(query, data == null ? Map.of() : data, scope);
 		List<T> list = new ArrayList<>();
 		if (result == null || !result.isArray()) return list;
-		for (JsonNode row : result) list.add(type.cast(load(entity, row, false)));
+		for (int i = 0; i < result.size(); i++) list.add(type.cast(load(entity, take(result, i), false)));
 		return list;
 	}
 
@@ -247,6 +247,11 @@ public final class Session {
 		return v + "." + r.name() + (inner.isEmpty() ? "" : ".include(p" + (depth + 1) + " => " + inner + ")");
 	}
 
+	/** A row of a result, that lets go of it: a large one is not in memory twice, as rows and as entities */
+	private static JsonNode take(JsonNode result, int i) {
+		return ((com.fasterxml.jackson.databind.node.ArrayNode) result).set(i, (JsonNode) null);
+	}
+
 	/** An entity of a row: the one of the context when it is there, else a new one, managed, with the relations of the row */
 	private Object load(EntityType declared, JsonNode read, boolean overwrite) {
 		EntityType type = concrete(declared, read);
@@ -254,7 +259,10 @@ public final class Session {
 		JsonNode key = type.keyOfRow(row);
 		if (key == null) throw new PersistenceError(Kind.GATEWAY, "a row of " + type.name() + " without its key: " + row);
 		Managed m = context.find(type.root(), key);
-		if (m != null && (m.state == State.REMOVED || !overwrite)) return m.entity;
+		if (m != null && (m.state == State.REMOVED || !overwrite)) {
+			fetched(m, row);
+			return m.entity;
+		}
 		boolean fresh = m == null;
 		Object entity = m != null ? m.entity : type.newInstance();
 		if (m == null) m = context.add(type, entity, State.MANAGED);
@@ -265,21 +273,42 @@ public final class Session {
 			// a refresh reads its collections again (in their order) the first time they are used; those it cascades
 			// to keep their entities, each refreshed
 			boolean reread = overwrite && !fresh && r.many() && !r.cascades(Cascade.REFRESH);
-			if (reread) m.loaded.remove(r.name());
+			if (reread) m.loaded().remove(r.name());
+			if (overwrite && !fresh && r.lazyOne() && !row.has(r.name())) {
+				// its key may be another one now: it waits again (the entity of the same key, below)
+				r.set(entity, null);
+				m.loaded().remove(r.name());
+			}
 			if (!apply(m, r, row) && (fresh || reread) && r.many() && !m.loaded.contains(r.name())) {
 				// a collection the query didn't read: read the first time it is used
 				Managed owner = m;
 				r.set(entity, r.lazy(() -> initialize(owner, r)));
 			}
 		}
-		ObjectNode properties = Values.object();
-		row.fields().forEachRemaining(e -> {
-			if (type.properties().contains(e.getKey())) properties.set(e.getKey(), e.getValue());
-		});
-		m.row = properties;
+		m.row = PersistenceContext.ownProperties(type, (ObjectNode) row);
+		for (Relation r : type.relations()) {
+			if (!r.lazyOne() || !context.unread(m, r)) continue;
+			// one that waits: nothing to read when its key is null, nor when its entity is already here
+			Managed target = context.byRow(m, r);
+			if (target != null && target.state != State.REMOVED) r.set(entity, target.entity);
+			if (target != null && target.state != State.REMOVED || PersistenceContext.none(m, r)) m.loaded().add(r.name());
+		}
 		context.settle(m, Map.of());
 		fire(type, Event.POST_LOAD, entity);
 		return entity;
+	}
+
+	/**
+	 * An entity already in the context stays as it is; only a relation to one it has not read is taken from a row that
+	 * brings it (a JOIN FETCH), when its key is still the same.
+	 */
+	private void fetched(Managed m, JsonNode row) {
+		if (m.state != State.MANAGED) return;
+		for (Relation r : m.type.relations()) {
+			if (!r.lazyOne() || !row.has(r.name()) || !context.unread(m, r)) continue;
+			boolean same = r.mappedOne() || m.row != null && r.from().stream().allMatch(k -> java.util.Objects.equals(m.row.get(k), row.get(k)));
+			if (same) apply(m, r, row);
+		}
 	}
 
 	/**
@@ -511,8 +540,8 @@ public final class Session {
 		if (result == null || !result.isArray()) return out;
 		if (plan.kind() == QueryPlan.Kind.ENTITIES) {
 			Set<Object> seen = Collections.newSetFromMap(new IdentityHashMap<>());
-			for (JsonNode row : result) {
-				Object entity = load(root, row, false);
+			for (int i = 0; i < result.size(); i++) {
+				Object entity = load(root, take(result, i), false);
 				// a row of another class of the hierarchy (JOINED), or the same entity again (DISTINCT, a join of a list)
 				if (!root.type().isInstance(entity)) continue;
 				if (plan.distinct() && !seen.add(entity)) continue;
@@ -729,8 +758,8 @@ public final class Session {
 			}
 		}
 		setCollection(r, m.entity, r.ordered(items));
-		m.elements.put(r.name(), elementsJson(r, m.entity));
-		m.loaded.add(r.name());
+		m.elements().put(r.name(), elementsJson(r, m.entity));
+		m.loaded().add(r.name());
 	}
 
 	/** The values of a collection of values of an entity, as JSON */
@@ -779,7 +808,7 @@ public final class Session {
 					Managed c = context.of(child);
 					if (back != null && c != null && !c.loaded.contains(back.name())) {
 						back.set(child, entity);
-						c.loaded.add(back.name());
+						c.loaded().add(back.name());
 					}
 				}
 			}
@@ -789,7 +818,7 @@ public final class Session {
 			} else {
 				setCollection(r, entity, r.ordered(items));
 			}
-			m.children.put(r.name(), r.targets(entity));
+			m.children().put(r.name(), r.targets(entity));
 		} else {
 			Object target = value == null || value.isNull() ? null : load(r.target(), value, false);
 			r.set(entity, target);
@@ -798,12 +827,12 @@ public final class Session {
 			Managed t = target == null ? null : context.of(target);
 			if (back != null && t != null && !t.loaded.contains(back.name())) {
 				back.set(target, entity);
-				t.loaded.add(back.name());
+				t.loaded().add(back.name());
 				// its key as the relation gives it (the row read had it already)
 				if (t.snapshot != null) t.snapshot = context.written(t, Map.of()).data();
 			}
 		}
-		m.loaded.add(r.name());
+		m.loaded().add(r.name());
 		return true;
 	}
 
@@ -843,13 +872,13 @@ public final class Session {
 		try {
 			if (!open) throw new PersistenceError(Kind.LAZY, r + " was not read and the EntityManager is closed");
 			if (context.of(m.entity) != m) throw new PersistenceError(Kind.LAZY, r + " was not read and its entity is not managed any more (detached)");
-			if (!r.unread(m.entity)) return;
+			if (!context.unread(m, r)) return;
 			EntityType type = m.type;
 			List<Managed> owners = new ArrayList<>();
 			owners.add(m);
 			for (Managed o : context.all()) {
 				if (owners.size() >= factory.batchSize()) break;
-				if (o != m && o.state == State.MANAGED && o.type.relations().contains(r) && r.unread(o.entity)) owners.add(o);
+				if (o != m && o.state == State.MANAGED && o.type.relations().contains(r) && context.unread(o, r)) owners.add(o);
 			}
 			Map<String, Object> data = new LinkedHashMap<>();
 			String filter;
@@ -878,17 +907,20 @@ public final class Session {
 					EntityType t = concrete(type, read);
 					JsonNode row = flatten(t, read);
 					Managed o = context.find(t.root(), t.keyOfRow(row));
-					if (o != null && owners.contains(o) && r.unread(o.entity)) apply(o, r, row);
+					if (o != null && owners.contains(o) && context.unread(o, r)) apply(o, r, row);
 				}
 			}
 			// an owner without its row (deleted by another one): its collection, empty
 			for (Managed o : owners) {
-				if (r.unread(o.entity)) {
+				if (r.lazyOne()) {
+					// one without its entity: none
+					o.loaded().add(r.name());
+				} else if (r.unread(o.entity)) {
 					((Lazy) r.get(o.entity)).fill(List.of());
-					o.loaded.add(r.name());
-					if (r.link() != null) o.links.put(r.name(), new IdentityHashMap<>());
-					if (r.elements() != null) o.elements.put(r.name(), List.of());
-					if (r.ofEntities() && r.link() == null) o.children.put(r.name(), List.of());
+					o.loaded().add(r.name());
+					if (r.link() != null) o.links().put(r.name(), new IdentityHashMap<>());
+					if (r.elements() != null) o.elements().put(r.name(), List.of());
+					if (r.ofEntities() && r.link() == null) o.children().put(r.name(), List.of());
 				}
 			}
 		} catch (PersistenceError e) {
@@ -906,7 +938,7 @@ public final class Session {
 		Managed m = managed(entity);
 		for (Relation r : m.type.relations()) {
 			if (r.fieldName().equals(relation) || r.name().equals(relation)) {
-				if (r.unread(entity)) initialize(m, r);
+				if (context.unread(m, r)) initialize(m, r);
 				return;
 			}
 		}
@@ -928,8 +960,8 @@ public final class Session {
 			}
 		}
 		setCollection(r, m.entity, r.ordered(items));
-		m.links.put(r.name(), rows);
-		m.loaded.add(r.name());
+		m.links().put(r.name(), rows);
+		m.loaded().add(r.name());
 	}
 
 	/**
@@ -1011,7 +1043,7 @@ public final class Session {
 		for (Relation r : m.type.relations()) {
 			if (!r.cascades(operation)) continue;
 			// a remove reaches every entity of the relation: a collection not read is read first
-			if (operation == Cascade.REMOVE && r.unread(m.entity)) initialize(m, r);
+			if (operation == Cascade.REMOVE && context.unread(m, r)) initialize(m, r);
 			for (Object target : r.targets(m.entity)) action.accept(target);
 		}
 	}
@@ -1118,7 +1150,8 @@ public final class Session {
 		for (Relation r : type.relations()) {
 			Object value = r.get(entity);
 			if (value == null) {
-				if (!r.many()) r.set(target, null);
+				// one that waits: the null of the detached entity doesn't say it has none, so the one of the managed entity stays
+				if (!r.many() && (isNew || !r.lazyOne())) r.set(target, null);
 				continue;
 			}
 			// a collection LAZY the detached entity never read: it says nothing of the collection, so the one of the
@@ -1126,7 +1159,7 @@ public final class Session {
 			if (r.many() && r.unread(entity)) continue;
 			if (!r.ofEntities()) {
 				r.set(target, r.collection(new ArrayList<>((Collection<?>) value)));
-				t.loaded.add(r.name());
+				t.loaded().add(r.name());
 				continue;
 			}
 			if (r.many()) {
@@ -1136,7 +1169,7 @@ public final class Session {
 			} else {
 				r.set(target, r.cascades(Cascade.MERGE) ? merge(value, merged) : known(value));
 			}
-			t.loaded.add(r.name());
+			t.loaded().add(r.name());
 		}
 		return (T) target;
 	}
@@ -1200,7 +1233,7 @@ public final class Session {
 		if (!seen.add(m)) return;
 		for (Relation r : m.type.relations()) {
 			if (!r.cascades(Cascade.REMOVE)) continue;
-			if (m.state == State.MANAGED && r.unread(m.entity)) initialize(m, r);
+			if (m.state == State.MANAGED && context.unread(m, r)) initialize(m, r);
 			for (Object target : r.targets(m.entity)) {
 				Managed t = context.of(target);
 				if (t != null && t.state != State.REMOVED) readCascade(t, seen);
@@ -1766,8 +1799,8 @@ public final class Session {
 		for (Managed m : inserts) m.type.fire(Event.POST_PERSIST, m.entity);
 		for (Managed m : updates) m.type.fire(Event.POST_UPDATE, m.entity);
 		for (Managed m : deletes) m.type.fire(Event.POST_REMOVE, m.entity);
-		links.forEach((m, byRelation) -> m.links.putAll(byRelation));
-		values.forEach((m, byRelation) -> m.elements.putAll(byRelation));
+		links.forEach((m, byRelation) -> m.links().putAll(byRelation));
+		values.forEach((m, byRelation) -> m.elements().putAll(byRelation));
 	}
 
 	/**
@@ -2196,7 +2229,7 @@ public final class Session {
 		if (m == null) return false;
 		if (relation == null) return true;
 		for (Relation r : m.type.relations()) {
-			if (r.fieldName().equals(relation) || r.name().equals(relation)) return m.loaded.contains(r.name()) && !r.unread(entity);
+			if (r.fieldName().equals(relation) || r.name().equals(relation)) return (m.loaded.contains(r.name()) || r.lazyOne() && r.get(entity) != null) && !r.unread(entity);
 		}
 		return true;
 	}

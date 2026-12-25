@@ -711,4 +711,172 @@ class SessionTest {
 		assertEquals("Argentina!", cordoba.country.name);
 		assertEquals("Córdoba", cordoba.name);
 	}
+
+	// ---- a relation to one LAZY (lambdaorm.gateway.lazyToOne)
+
+	/** The classes of the test, with the country of a state LAZY */
+	static final EntityMetadata LAZY = type -> {
+		if (type != State.class) return METADATA.describe(type);
+		EntityDescriptor d = METADATA.describe(type);
+		List<FieldDescriptor> fields = List.of(id(type, "id", true), basic(type, "name"), relation(type, "country", false, Country.class, false, Set.of(), false));
+		return new EntityDescriptor(type, d.name(), d.constructor(), null, fields, List.of());
+	};
+
+	static final String BUE = "{\"id\":7,\"name\":\"Buenos Aires\",\"countryCode\":\"ARG\"}";
+	static final String CBA = "{\"id\":8,\"name\":\"Cordoba\",\"countryCode\":\"ARG\"}";
+	static final String NONE = "{\"id\":9,\"name\":\"Atlantis\",\"countryCode\":null}";
+	static final String ARG = "{\"iso3\":\"ARG\",\"name\":\"Argentina\"}";
+
+	SessionFactory lazy(boolean lazyToOne) {
+		SessionFactory factory = SessionFactory.create(gateway, LAZY, List.of(Country.class, State.class, Order.class, Detail.class), Scope.none());
+		factory.transactions(SessionFactory.TransactionMode.SCRIPT);
+		factory.lazyToOne(lazyToOne);
+		return factory;
+	}
+
+	static List<Object> states(Session s, String jpql) {
+		return s.select(s.factory().plan(jpql), Map.of(), 0, -1);
+	}
+
+	@Test
+	void aRelationToOneLazyIsReadWithItsEntityByDefault() {
+		Session s = lazy(false).open();
+		states(s, "SELECT s FROM States s");
+		assertEquals("States.include(p => p.country)", gateway.asked.get(0));
+	}
+
+	@Test
+	void aRelationToOneLazyWaitsAndKeepsItsKey() {
+		Session s = lazy(true).open();
+		gateway.answers.add("[" + BUE + "," + NONE + "]");
+		List<Object> states = states(s, "SELECT s FROM States s");
+		assertEquals("States", gateway.asked.get(0));
+		State bue = (State) states.get(0);
+		assertNull(bue.country);
+		assertFalse(s.isLoaded(bue, "country"));
+		// one without a key: there is nothing to read
+		assertTrue(s.isLoaded(states.get(1), "country"));
+		// an update of another field keeps the key; what did not change is not written
+		s.begin();
+		bue.name = "Buenos Aires!";
+		gateway.answers.add("[1]");
+		s.commit();
+		assertEquals(2, gateway.asked.size());
+		assertTrue(gateway.data.get(1).toString().contains("\"countryCode\":\"ARG\""), gateway.data.get(1).toString());
+		assertFalse(gateway.data.get(1).toString().contains("Atlantis"), gateway.data.get(1).toString());
+	}
+
+	@Test
+	void loadReadsARelationToOneOfSeveralEntitiesAtOnce() {
+		Session s = lazy(true).open();
+		gateway.answers.add("[" + BUE + "," + CBA + "," + NONE + "]");
+		List<Object> states = states(s, "SELECT s FROM States s");
+		State bue = (State) states.get(0);
+		State cba = (State) states.get(1);
+		gateway.answers.add("[" + BUE.replace("}", ",\"country\":" + ARG + "}") + "," + CBA.replace("}", ",\"country\":" + ARG + "}") + "]");
+		s.load(bue, "country");
+		assertEquals("States.filter(p => in(p.id, keys)).include(p => p.country)", gateway.asked.get(1));
+		assertEquals("{\"keys\":[7,8]}", gateway.data.get(1).toString());
+		assertEquals("Argentina", bue.country.name);
+		assertSame(bue.country, cba.country);
+		assertTrue(s.isLoaded(cba, "country"));
+		s.load(cba, "country");
+		assertEquals(2, gateway.asked.size());
+		// nothing changed: nothing to write; once read, a null is none
+		s.begin();
+		s.commit();
+		assertEquals(2, gateway.asked.size());
+		s.begin();
+		bue.country = null;
+		gateway.answers.add("[1]");
+		s.commit();
+		assertTrue(gateway.data.get(2).toString().contains("\"countryCode\":null"), gateway.data.get(2).toString());
+	}
+
+	@Test
+	void aRelationToOneSetByTheApplicationIsWritten() {
+		Session s = lazy(true).open();
+		gateway.answers.add("[{\"iso3\":\"URY\",\"name\":\"Uruguay\"}]");
+		Country ury = s.find(Country.class, "URY");
+		gateway.answers.add("[" + BUE + "]");
+		State bue = s.find(State.class, 7L);
+		s.begin();
+		bue.country = ury;
+		assertTrue(s.isLoaded(bue, "country"));
+		gateway.answers.add("[1]");
+		s.commit();
+		assertTrue(gateway.data.get(2).toString().contains("\"countryCode\":\"URY\""), gateway.data.get(2).toString());
+		s.begin();
+		bue.country = null;
+		gateway.answers.add("[1]");
+		s.commit();
+		assertTrue(gateway.data.get(3).toString().contains("\"countryCode\":null"), gateway.data.get(3).toString());
+	}
+
+	@Test
+	void aJoinFetchBringsARelationToOneAlsoOfAnEntityAlreadyRead() {
+		Session s = lazy(true).open();
+		gateway.answers.add("[" + BUE + "]");
+		State bue = s.find(State.class, 7L);
+		assertNull(bue.country);
+		gateway.answers.add("[" + BUE.replace("}", ",\"country\":" + ARG + "}") + "]");
+		assertSame(bue, states(s, "SELECT s FROM States s JOIN FETCH s.country").get(0));
+		assertEquals("States.filter(p => !isNull(p.countryCode)).include(p => p.country)", gateway.asked.get(1));
+		assertEquals("Argentina", bue.country.name);
+	}
+
+	@Test
+	void aRelationToOneWhoseEntityIsInTheContextIsThatOne() {
+		Session s = lazy(true).open();
+		gateway.answers.add("[" + ARG + "]");
+		Country arg = s.find(Country.class, "ARG");
+		gateway.answers.add("[" + BUE + "]");
+		assertSame(arg, s.find(State.class, 7L).country);
+		assertEquals(2, gateway.asked.size());
+	}
+
+	@Test
+	void aRefreshOfARelationToOneFollowsItsKey() {
+		Session s = lazy(true).open();
+		gateway.answers.add("[" + ARG + "]");
+		s.find(Country.class, "ARG");
+		gateway.answers.add("[" + BUE + "]");
+		State bue = s.find(State.class, 7L);
+		gateway.answers.add("[" + BUE.replace("ARG", "URY") + "]");
+		s.refresh(bue);
+		assertNull(bue.country);
+		assertFalse(s.isLoaded(bue, "country"));
+	}
+
+	@Test
+	void aMergeKeepsTheRelationToOneADetachedEntityNeverRead() {
+		Session s = lazy(true).open();
+		gateway.answers.add("[" + BUE + "]");
+		State detached = s.find(State.class, 7L);
+		s.clear();
+		detached.name = "Buenos Aires!";
+		gateway.answers.add("[" + BUE + "]");
+		s.begin();
+		s.merge(detached);
+		gateway.answers.add("[1]");
+		s.commit();
+		assertTrue(gateway.data.get(2).toString().contains("\"countryCode\":\"ARG\""), gateway.data.get(2).toString());
+	}
+
+	@Test
+	void anEntityIsDeletedBeforeTheOneOfItsRelationNotRead() {
+		Session s = lazy(true).open();
+		gateway.answers.add("[" + BUE + "]");
+		State bue = s.find(State.class, 7L);
+		gateway.answers.add("[{\"iso3\":\"ARG\",\"name\":\"Argentina\",\"states\":[]}]");
+		Country arg = s.query(Country.class, "Countries.include(p => p.states)", Map.of()).get(0);
+		assertNull(bue.country);
+		s.begin();
+		s.remove(arg);
+		s.remove(bue);
+		gateway.answers.add("[1,1]");
+		s.commit();
+		String script = gateway.asked.get(gateway.asked.size() - 1);
+		assertTrue(script.indexOf("States.") < script.indexOf("Countries."), script);
+	}
 }

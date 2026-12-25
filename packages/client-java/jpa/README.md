@@ -296,9 +296,21 @@ interactive one):
 - **LAZY**, without proxies of entities: a collection LAZY a query didn't read (a list, a many-to-many, a collection
   of values) is read the first time it is used, with the same collection of the other entities of the context that
   have it to read, in one query (up to `lambdaorm.gateway.batchSize`, 50: no N+1); until then it is not written (no
-  orphans, no links). A relation to one is read with its entity (without proxies it can't wait). Used when its
+  orphans, no links). A relation to one is read with its entity (without proxies it can't wait), also when it is `LAZY`,
+  unless `lambdaorm.gateway.lazyToOne=true` (below). Used when its
   EntityManager is closed, or its entity detached: `LazyInitializationException` (a `PersistenceException`).
   `PersistenceUnitUtil.isLoaded` says it, `load` (3.2) reads it.
+- **`lambdaorm.gateway.lazyToOne=true`** (`false` by default): a relation to one `LAZY` is not read with its entity, nor
+  the ones that entity has. For large reads: 100 000 rows with a `LAZY` order, and its customer, no longer bring them.
+  - Its field is `null` until something reads it: it is **not read when it is used**, as Hibernate does with a proxy.
+    `JOIN FETCH`, an entity graph, or `PersistenceUnitUtil.load` (3.2) read it; `load` reads the same relation of the
+    other entities of the context too, in one query (`lambdaorm.gateway.batchSize`). When its entity is already in the
+    context, or its key is null, it is there from the start.
+  - `PersistenceUnitUtil.isLoaded` says if a `null` is "none" or "not read".
+  - An update keeps its key. To take the relation out, read it first and then set `null`: a `null` in one not read
+    changes nothing, and neither does it in a `merge`. Another entity can be set without reading it.
+  - One that is a part of the id (`@Id` on a relation) is always read. `@ManyToOne` and `@OneToOne` are `EAGER` when they
+    don't say `fetch`: those are read as always.
 - **Native queries are of λORM** (`createNativeQuery`; `@Query(nativeQuery = true)` of Spring Data): the native
   language of this gateway; their variables by name (a position n is the variable `pn`), their page, entities
   (`resultClass`, managed), a `Tuple` or a `Map` by their properties, values. A text of SQL is an

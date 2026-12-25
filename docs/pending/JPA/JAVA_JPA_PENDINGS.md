@@ -1,0 +1,108 @@
+# Pendientes del proveedor de JPA: lecturas grandes
+
+Escrito el 2026-12-25, con el gateway 9.38.7, el cliente de Java 0.10.0 y los proveedores de JPA 0.2.3.
+
+**Estado:** los puntos 1 y 5 están hechos, sin publicar (rama `feat/jpa-lazy-to-one`). Faltan el 2, el 3 y el 4.
+
+| `flat.100k.execute`, el mismo día | Tiempo (mediana) |
+|---|--:|
+| 0.2.3, publicada | 2,8 a 3,6 s (3 corridas) |
+| con el punto 5 | 2,6 y 2,7 s (2 corridas) |
+| con el punto 5 y `lazyToOne=true` | 1,5 y 2,1 s (2 corridas) |
+| cliente de Java | 0,75 s |
+
+El pico de memoria del contenedor casi no cambia (1,06 a 1,15 GB): Java usa todo el heap que tiene. En un banco en memoria,
+cada entidad de 16 campos pasa de 3 283 a 2 200 bytes. Con lo que queda en el contexto, el heap sigue cerca del límite, y
+por eso varían los tiempos: es lo que resuelven los puntos 2 y 3.
+
+## El problema
+
+Medido por los laboratorios (`data-gateway-labs/test/performance`, gateway 9.38.5, 2 CPU y 4 GB, de los que Java usa 1 GB
+de heap):
+
+| Consulta | JPA | Cliente de Java |
+|---|--:|--:|
+| 100 000 `LineItems` enteras (`flat.100k.execute`) | 2,73 s, 1155 MB | 0,71 s, 1003 MB |
+| 10 000 `Orders` con su cliente y sus líneas (`nested.10k.execute`) | 0,86 s, 1022 MB | 0,41 s, 736 MB |
+| 100 000 filas de 3 columnas, con `SELECT NEW` (`narrow.100k.execute`) | 0,20 s, 403 MB | 0,17 s, 344 MB |
+
+Está al borde de la memoria: con dos relaciones a uno más en `LineItem` (`part` y `supplier`), `flat.100k.execute` termina
+con `OutOfMemoryError`. Comprobado el 2026-12-25: falla con el proveedor 0.2.2 y con el mapeo nuevo, y pasa con el
+0.2.3 y el mapeo de antes. Es el mapeo, no la versión.
+
+El gateway no es el límite: en `flat.100k.execute` usa 0,23 núcleos, y el programa 1,55.
+
+## Qué cambiar, en orden
+
+Los nombres de archivos son de `packages/client-java/jpa/core/src/main/java/io/github/lambdaorm/gateway/jpa/core`. Las
+mejoras no están medidas: hay que medir cada punto por separado.
+
+### 1. Respetar `LAZY` en las relaciones a uno (hecho: `lambdaorm.gateway.lazyToOne`)
+
+- **Hoy:** `domain/Relation.readWith()` devuelve verdadero para toda relación a uno, diga lo que diga su `fetch`, y
+  `Session.include` lo aplica también a las relaciones de la entidad traída. Leer `LineItem` trae su `Order` y el
+  `Customer` de cada orden. El README lo dice: sin proxies, una relación a uno se lee con su entidad.
+- **Cambio:** no incluir una relación a uno `LAZY`, salvo con `JOIN FETCH`, un entity graph o `find` con ella.
+- **Lo que ya ayuda:** `Managed.loaded` distingue "no leída" de "null", y `PersistenceContext.written` conserva la clave
+  de la fila cuando la relación no se leyó: un `update` no debería borrarla. Tiene que tener su prueba.
+- **Lo que cambia para la aplicación:** la relación queda en `null` hasta leerla; no se lee sola al usarla, como en
+  Hibernate, que usa proxies. Por eso, opcional: una propiedad de la unidad, por ejemplo
+  `lambdaorm.gateway.lazyToOne=true`, con el comportamiento de hoy por defecto.
+- **Hay que resolver:** `Session.load(entity, relation)` y `PersistenceUnitUtil.load` solo leen colecciones
+  (`Relation.unread` mira si hay un `Lazy`). Tienen que leer también una relación a uno no leída, por lotes como
+  `Session.initialize`; e `isLoaded` tiene que decir que no está.
+- **Decidir después:** proxies de verdad. Piden generar clases, no sirven con campos públicos ni clases `final`, y
+  agregan una dependencia.
+
+### 2. Consultas de solo lectura
+
+- **Hoy:** `Session.load` llama a `PersistenceContext.settle` por cada entidad: `written` copia la fila entera y vuelve a
+  pasar cada campo a JSON (las fechas también), y quedan guardadas `row` y `snapshot`.
+- **Cambio:** un hint de la consulta, por ejemplo `lambdaorm.gateway.readOnly`: sin `row` ni `snapshot`, y el commit
+  no mira esas entidades. El mapa de identidad sigue.
+- **Hay que resolver:** qué pasa si la entidad ya estaba en el contexto (queda como estaba), si se usa una de sus
+  colecciones `LAZY` (`initialize` usa la clave, que sale de la entidad) y si se la borra o se la pasa a `merge`.
+
+### 3. Crear las entidades a medida que llega la respuesta
+
+- **Hoy:** `RestChannel.call` tiene los bytes, el texto y el árbol de Jackson de toda la respuesta, y `Session.select`
+  crea las entidades con el árbol todavía entero en memoria.
+- **Cambio:** leer cada fila con el parser de Jackson, desde el cuerpo de la respuesta, y soltarla al crear su entidad.
+  Hace falta una lectura por filas en el puerto `application/port/Gateway`, con la de hoy para los transportes que no la
+  tengan.
+- **Hay que resolver:** un error a mitad de la lectura no puede dejar en el contexto las entidades de una consulta fallida.
+
+### 4. `getResultStream()` de verdad
+
+- **Hoy:** es el de la interfaz de JPA: `getResultList().stream()`, con la lista entera en memoria.
+- **Cambio:** usar el `stream` del cliente (`RestChannel.stream`, NDJSON), que cierra la lectura al cerrar el `Stream`.
+- **Solo sirve con el punto 2, o con `clear()` cada tantas filas:** si no, el contexto guarda todas las entidades igual.
+- **Hay que resolver:** qué pasa dentro de una transacción interactiva.
+
+### 5. Menos memoria por entidad, sin pedir nada (hecho)
+
+- `PersistenceContext.Managed` crea siempre un `HashSet` y tres `HashMap`, casi siempre vacíos: crearlos al usarlos.
+- `row` y `snapshot` tienen casi los mismos datos: una sola copia, y la otra solo si es distinta.
+- `Session.load` arma además `properties`, que `settle` reemplaza enseguida.
+- Además, el resultado suelta cada fila al crear su entidad: una parte del punto 3.
+
+## En el gateway
+
+Nada hace falta para esto. Un formato binario de las respuestas ahorraría parte de interpretar el JSON, pero conviene
+medir antes los puntos de arriba.
+
+## Mientras tanto
+
+Para leer mucho con JPA: pedir solo las columnas (`SELECT NEW …`), que no trae relaciones ni guarda entidades; o no mapear
+en esa entidad las relaciones que no se usan.
+
+## Cómo probarlo
+
+- Las pruebas del proveedor (`core`, `adapters`, `shared-tests`, `e2e`) y el TCK (`tck`), con la propiedad del punto 1
+  apagada y encendida.
+- Confirmar la consulta que se envía con el log `io.github.lambdaorm.gateway.jpa.query` en `DEBUG`: con el punto 1,
+  `LineItems` no debe llevar `include`.
+- En los laboratorios, `test/performance/java-jpa/start --only flat.100k --wait` antes y después de cada punto. La
+  versión del proveedor está en `app/Dockerfile` (`CLIENT_VERSION`).
+- Las consultas `include` tienen allí sus propias entidades (`app.tree`), porque con todas las relaciones `flat` no entra
+  en la memoria. Con el punto 1 se pueden volver a juntar.
