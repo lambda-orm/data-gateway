@@ -652,6 +652,8 @@ export interface FileSink {
 	readonly name: string
 	/** its whole path, where the platform tells it (the desktop IDE); a browser gives only the name */
 	readonly path?: string
+	/** kept in memory until its end, though its port writes to the disk (its dialog couldn't be opened): with the limit */
+	readonly inMemory?: boolean
 	write (text: string): Promise<void>
 	close (): Promise<void>
 	abort (): Promise<void>

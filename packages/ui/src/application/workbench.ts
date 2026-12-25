@@ -209,7 +209,12 @@ export class WorkbenchController {
 			return folder ? folder.create(name, gzip) : files.open(name, gzip)
 		}
 		let first: FileSink | undefined
+		let options: Record<string, any>
+		let data: Record<string, any>
 		try {
+			// what is wrong in them is said before a file is asked for
+			options = parseObject(s.options, 'options')
+			data = parseObject(s.data, 'data')
 			if (several && files.openFolder) {
 				folder = await files.openFolder(gzip)
 				if (!folder) return undefined
@@ -226,11 +231,10 @@ export class WorkbenchController {
 		let parts = 1
 		let fill: PartFill = { rows: 0, bytes: 0 }
 		const started = this.clock()
-		const limit = files.direct || several ? Number.POSITIVE_INFINITY : this.maxStreamRows
+		const direct = files.direct && !first.inMemory
+		const limit = direct || several ? Number.POSITIVE_INFINITY : this.maxStreamRows
 		// a file kept in memory until its end holds maxStreamRows at most
-		const maxPartRows = files.direct ? Number.POSITIVE_INFINITY : this.maxStreamRows
-		const options = parseObject(s.options, 'options')
-		const data = parseObject(s.data, 'data')
+		const maxPartRows = direct ? Number.POSITIVE_INFINITY : this.maxStreamRows
 		const hasOptions = Object.keys(options).length > 0
 		let rows = 0
 		let bytes = 0
