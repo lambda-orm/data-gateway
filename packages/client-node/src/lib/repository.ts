@@ -31,6 +31,7 @@ class GatewayQueryActions implements QueryActions {
 /**
  * The repository of an entity, on a connection to a gateway: the same methods as λORM's Repository (insert, update,
  * list, first…, `query()`), each one a query of λORM the gateway runs with the permissions of the credential.
+ * `bulkDelete` answers the number of rows, not the list that `IRepository` declares.
  *
  * ```ts
  * const gateway = await connect('https://gateway/shop', { apiKey })
@@ -38,7 +39,7 @@ class GatewayQueryActions implements QueryActions {
  * await customers.list({ country: 'ES' }, p => p.country == country)
  * ```
  */
-export class Repository<TEntity, TQuery> implements IRepository<TEntity, TQuery> {
+export class Repository<TEntity, TQuery> implements Omit<IRepository<TEntity, TQuery>, 'bulkDelete'> {
 	public readonly stage?: string
 	public readonly view?: string
 
@@ -87,9 +88,9 @@ export class Repository<TEntity, TQuery> implements IRepository<TEntity, TQuery>
 	public delete (entity: TEntity, include: Predicate<TQuery>): Promise<number>
 	public delete (entity: TEntity, include?: Predicate<TQuery>): Promise<number> { return this._execute(`${this.name}.delete()`, undefined, include, entity) }
 
-	public bulkDelete (entities: TEntity[]): Promise<any[]>
-	public bulkDelete (entities: TEntity[], include: Predicate<TQuery>): Promise<any[]>
-	public bulkDelete (entities: TEntity[], include?: Predicate<TQuery>): Promise<any[]> { return this._execute(`${this.name}.bulkDelete()`, undefined, include, entities) }
+	public bulkDelete (entities: TEntity[]): Promise<number>
+	public bulkDelete (entities: TEntity[], include: Predicate<TQuery>): Promise<number>
+	public bulkDelete (entities: TEntity[], include?: Predicate<TQuery>): Promise<number> { return this._execute(`${this.name}.bulkDelete()`, undefined, include, entities) }
 
 	public bulkMerge (entities: TEntity[]): Promise<any[]>
 	public bulkMerge (entities: TEntity[], include: Predicate<TQuery>): Promise<any[]>

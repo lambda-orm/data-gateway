@@ -26,8 +26,15 @@ class InsertableUpdatableTest {
 		String text;
 	}
 
+	@Entity(name = "Notes")
+	@jakarta.persistence.DiscriminatorValue("signed")
+	public static class SignedNote extends Note {
+		@Column(insertable = false)
+		String sign;
+	}
+
 	static final String DOMAIN = """
-		[{"name":"Notes","primaryKey":["id"],"properties":[{"name":"id","type":"integer"},{"name":"stamp"},{"name":"author"},{"name":"text"}]}]
+		[{"name":"Notes","primaryKey":["id"],"properties":[{"name":"id","type":"integer"},{"name":"stamp"},{"name":"author"},{"name":"text"},{"name":"sign"},{"name":"dtype"}]}]
 		""";
 
 	final MappingTest.Memory gateway = new MappingTest.Memory(DOMAIN);
@@ -52,6 +59,24 @@ class InsertableUpdatableTest {
 		String data = gateway.data.get(0).toString();
 		assertFalse(data.contains("stamp"), data);
 		assertTrue(data.contains("\"author\":\"ada\""), data);
+	}
+
+	@Test
+	void aSubclassLeavesOutItsOwnAndThoseOfItsParent() {
+		List<Class<?>> classes = List.of(Note.class, SignedNote.class);
+		Session s = SessionFactory.create(gateway, new JakartaAnnotations(classes), classes, Scope.none()).open();
+		SignedNote n = new SignedNote();
+		n.id = 1L;
+		n.stamp = "now";
+		n.sign = "x";
+		n.text = "hi";
+		s.begin();
+		s.persist(n);
+		gateway.answers.add("[{\"id\":1}]");
+		s.commit();
+		String data = gateway.data.get(0).toString();
+		assertFalse(data.contains("stamp") || data.contains("sign\":"), data);
+		assertTrue(data.contains("\"text\":\"hi\""), data);
 	}
 
 	@Test

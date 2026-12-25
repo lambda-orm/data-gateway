@@ -40,6 +40,24 @@
 		]
 	},
 	{
+		"name": "bulkDelete: the rows of a list by their keys, and how many",
+		"credential": "backend",
+		"requires": [ "insert-row" ],
+		"steps": [
+			{ "operation": "execute", "args": { "query": "Categories.insert()", "data": { "name": "conformance bulk $transport 1" } }, "expect": { "keys": [ "id" ] } },
+			{ "operation": "execute", "args": { "query": "Categories.insert()", "data": { "name": "conformance bulk $transport 2" } }, "expect": { "keys": [ "id" ] } },
+			{ "operation": "execute", "args": { "query": "Categories.bulkDelete()", "data": [ { "id": "$0.id" }, { "id": "$1.id" }, { "id": 999999 } ] }, "expect": { "result": 2 } },
+			{ "operation": "execute", "args": { "query": "Categories.filter(p => in(p.name, names)).map(p => p.id)", "data": { "names": [ "conformance bulk $transport 1", "conformance bulk $transport 2" ] } }, "expect": { "result": [] } }
+		]
+	},
+	{
+		"name": "bulkDelete with a filter is invalid",
+		"credential": "backend",
+		"operation": "execute",
+		"args": { "query": "Categories.bulkDelete().filter(p => p.id > 0)", "data": [ { "id": 999999 } ] },
+		"expect": { "error": { "code": "invalid" } }
+	},
+	{
 		"name": "update of nothing: 0 affected rows",
 		"credential": "backend",
 		"operation": "execute",

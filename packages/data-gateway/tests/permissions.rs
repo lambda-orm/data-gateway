@@ -3,16 +3,15 @@
 //! filters of a role, a view and a mapping apply over properties they hide, whatever the request brings; a script has
 //! the permissions and the context of who runs it.
 
-use std::net::TcpListener;
+mod common;
+
 use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
 
-fn free_port() -> u16 {
-    TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port()
-}
+use common::{all_open, free_port};
 
 struct Gateway {
     dir: PathBuf,
@@ -133,6 +132,7 @@ impl Gateway {
         loop {
             if let Ok(r) = reqwest::get(format!("http://127.0.0.1:{http}/docs/health")).await
                 && r.status().is_success()
+                && all_open(&[mcp])
             {
                 return gateway;
             }

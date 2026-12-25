@@ -141,9 +141,9 @@ impl<T: Serialize + DeserializeOwned> Repository<T> {
         self.with(include).action("delete()", entity).await.map(|v| count(&v))
     }
 
-    /// Deletes several entities by their keys
-    pub async fn bulk_delete(&self, entities: &[T], include: &[&str]) -> Result<Value> {
-        self.with(include).action("bulkDelete()", entities).await
+    /// Deletes several entities by their keys (with the relations of `include`): the number of rows
+    pub async fn bulk_delete(&self, entities: &[T], include: &[&str]) -> Result<i64> {
+        self.with(include).action("bulkDelete()", entities).await.map(|v| count(&v))
     }
 
     /// Updates or inserts several entities

@@ -683,6 +683,20 @@ impl McpServer<'_> {
 
     /// One JSON-RPC message: its answer, or none for a notification
     pub async fn handle(&self, ctx: &Ctx, message: &Value) -> Option<Value> {
+        match crate::domain::error::contained(self.answer(ctx, message)).await {
+            Ok(answer) => answer,
+            Err(error) => {
+                let id = message.get("id")?;
+                Some(if message.get("method").and_then(Value::as_str) == Some("tools/call") {
+                    rpc_result(id, failure(&error))
+                } else {
+                    rpc_failure(id, -32603, &error.message)
+                })
+            }
+        }
+    }
+
+    async fn answer(&self, ctx: &Ctx, message: &Value) -> Option<Value> {
         let method = message.get("method").and_then(Value::as_str);
         let id = message.get("id").cloned();
         let Some(method) = method else {

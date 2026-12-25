@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.10.0 (unreleased)
+
+- **`bulk_delete` of a repository answers the number of rows deleted** (`i64`), as `delete` does. It works from the gateway
+  9.38.7; before, it was always an error.
+
 ## 0.9.0 (2026-12-21)
 
 - **The trace of OpenTelemetry without writing it** (the feature `opentelemetry`): without `Options::traceparent`,

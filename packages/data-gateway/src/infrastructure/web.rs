@@ -259,7 +259,10 @@ pub async fn traced(request: axum::extract::Request, next: axum::middleware::Nex
     let started = std::time::Instant::now();
     let (mut response, trace) =
         crate::infrastructure::telemetry::http(&method, &path, traceparent.as_deref(), || async move {
-            let response = next.run(request).await;
+            let response = match crate::domain::error::contained(next.run(request)).await {
+                Ok(response) => response,
+                Err(error) => error_response(&error),
+            };
             if let Some(line) = line {
                 crate::infrastructure::log::debug(&format!(
                     "{line} {} {} ms",
@@ -540,5 +543,22 @@ mod tests {
         let q = parse_query("credential=a%20b&except=current&x");
         assert_eq!(q.get("credential").map(String::as_str), Some("a b"));
         assert_eq!(q.get("x").map(String::as_str), Some(""));
+    }
+
+    #[tokio::test]
+    async fn a_request_that_panics_is_answered() {
+        async fn boom() -> &'static str {
+            panic!("boom")
+        }
+        let app = axum::Router::new()
+            .route("/boom", axum::routing::get(boom))
+            .layer(axum::middleware::from_fn(traced));
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}/boom", listener.local_addr().unwrap());
+        tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+        let response = reqwest::get(url).await.unwrap();
+        assert_eq!(response.status(), 500);
+        let body: Value = response.json().await.unwrap();
+        assert_eq!(body["message"], "the request failed unexpectedly: boom");
     }
 }

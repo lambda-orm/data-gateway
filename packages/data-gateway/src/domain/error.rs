@@ -148,6 +148,20 @@ impl GatewayError {
     }
 }
 
+/// Runs a request, a panic in it being an error of that request (500) with its message: without this the connection
+/// was cut, or a message of a WebSocket had no answer.
+pub async fn contained<T>(run: impl Future<Output = T>) -> GatewayResult<T> {
+    use futures::FutureExt as _;
+    std::panic::AssertUnwindSafe(run).catch_unwind().await.map_err(|panic| {
+        let message = panic
+            .downcast_ref::<String>()
+            .map(String::as_str)
+            .or_else(|| panic.downcast_ref::<&str>().copied())
+            .unwrap_or("unknown");
+        GatewayError::internal(format!("the request failed unexpectedly: {message}"))
+    })
+}
+
 /// Database error codes (Postgres SQLSTATE, MySQL errno) → HTTP status, so a client can tell "already exists" or
 /// "references something missing" (409) and "invalid value" (400) from a failure of the gateway (500).
 fn db_status(code: &str) -> Option<u16> {
@@ -208,7 +222,7 @@ fn category(code: Option<&str>, message: &str) -> Option<&'static str> {
         "e11000",
     ]) {
         Some("unique")
-    } else if has(&["foreign key"]) {
+    } else if has(&["foreign key", "reference constraint"]) {
         Some("foreign_key")
     } else if has(&[
         "not-null constraint",
@@ -285,7 +299,8 @@ impl From<lambdaorm::Error> for GatewayError {
             _ => None,
         };
         let mut status = match name {
-            "ValidationError" | "SchemaError" | "SintaxisError" | "LanguageError" | "ContextError" => 400,
+            "ValidationError" | "SchemaError" | "SintaxisError" | "LanguageError" | "ContextError"
+            | "NotImplemented" => 400,
             "ViewError" | "AuthorizationError" => 403,
             "CrossSourceError" | "TooManyRowsError" => 422,
             "DestructiveChangeError" => 409,
@@ -437,6 +452,13 @@ mod tests {
             category(Some("547"), "The INSERT statement conflicted with the CHECK constraint"),
             Some("check")
         );
+        // SQL Server names the constraint another way when the row that goes has children
+        for text in [
+            "The DELETE statement conflicted with the REFERENCE constraint \"items_FK\"",
+            "The DELETE statement conflicted with the SAME TABLE REFERENCE constraint \"parent_FK\"",
+        ] {
+            assert_eq!(category(Some("547"), text), Some("foreign_key"));
+        }
         assert_eq!(
             category(Some("HY000"), "Lock wait timeout exceeded; try restarting transaction"),
             Some("lock_timeout")
@@ -446,6 +468,21 @@ mod tests {
             Some("not_null")
         );
         assert_eq!(category(None, "something else"), None);
+    }
+
+    #[tokio::test]
+    async fn a_panic_is_an_error_of_its_request() {
+        assert_eq!(contained(async { 1 }).await.unwrap(), 1);
+        let list: Vec<i32> = Vec::new();
+        let e = contained(async { list[std::hint::black_box(0)] }).await.unwrap_err();
+        assert_eq!(e.status, 500);
+        assert!(e.message.contains("index out of bounds"), "{}", e.message);
+    }
+
+    #[test]
+    fn what_a_dialect_does_not_have_is_a_400() {
+        let e: GatewayError = lambdaorm::Error::NotImplemented("upsert is not supported on MongoDB yet".into()).into();
+        assert_eq!((e.status, e.name.as_str()), (400, "NotImplemented"));
     }
 
     #[test]

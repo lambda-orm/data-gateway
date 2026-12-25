@@ -117,7 +117,7 @@ DML (Data Manipulation Language) queries change data. They include the following
 
 - **insert**: adds new records to an entity (also `bulkInsert` and `upsert`).
 - **update**: modifies existing records.
-- **delete**: removes records.
+- **delete**: removes records (also `bulkDelete`, a list of them).
 
 **See:** [Insert](Insert.md), [Bulk Insert](BulkInsert.md), [Update](Update.md), [Delete](Delete.md)
 

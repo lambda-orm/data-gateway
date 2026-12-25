@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.3 (unreleased)
+
+- **A column mapped twice, as a field and as a relation, is written by the one that isn't read only.** With the usual
+  `Integer custKey` and `@ManyToOne @JoinColumn(insertable = false, updatable = false)`, an insert left the key out and an
+  update lost its change without a warning; the other way (the field read only, the relation writes) an insert left it
+  out too.
+- `insertable = false` and `updatable = false` hold in a subclass, for its fields and for those of its parent.
+
 ## 0.2.2 (2026-12-14)
 
 - `remove` with a cascade `REMOVE` in `auto` (the default): the collections of the cascade not read yet are read before

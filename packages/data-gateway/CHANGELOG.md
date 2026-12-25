@@ -4,6 +4,26 @@ All notable changes to this project will be documented in this file.
 
 ## Versions
 
+### 9.38.7 (2026-12-25)
+
+- λORM 0.3.1.
+- **`Entity.bulkDelete()` deletes a list of rows by their keys** and answers how many: the clients and the IDE offered it, and it was
+  always an error. With more than one row it runs in a transaction; it applies the filter of the writes of a role.
+- **The text of `includes`, `startsWith` and `endsWith` is literal on SQL**: a `%` or a `_` in it was a wildcard. `like` doesn't change.
+- **Deleting a row that others reference is a `409` with the category `foreign_key` on SQL Server too**: it was a `500`.
+- What a dialect doesn't have is a `400`, not a `500`.
+- **SQL Server: `push` creates `NVARCHAR` and `DATE` columns** (a character out of the code page of the database was lost, and a date
+  after 2079 was an error). A table that already exists doesn't change.
+- **An insert of a key that already exists is a `409`** on the engines that keep a document by row (Redis, etcd, CouchDB, Elasticsearch,
+  Solr, DynamoDB, Couchbase, Cosmos DB): it replaced the row. On them, a script reads what it wrote, and `distinct`, `having` and
+  the sort by an aggregate work.
+- **A `bulkInsert` is split by the most parameters its engine takes** (MySQL, MariaDB, SQLite, libSQL, H2, CrateDB); on Oracle it takes
+  a property with a reserved name.
+- MongoDB: the relation of a relation (`p.product.category.name`) was empty; an aggregate of no rows is a row.
+- libSQL: `push` creates the foreign keys, and a read can pass 10 MB. Dates up to 9999-12-31.
+- A request that fails unexpectedly answers a `500` with its message, on every transport: the connection was cut, and a
+  message of a WebSocket had no answer.
+
 ### 9.38.6 (2026-12-25)
 
 - **λORM 0.3.0. It fixes a security failure in how an expression is read: updating is advisable.** An expression has a limit

@@ -128,9 +128,9 @@ class Repository(Generic[T]):
         """Deletes an entity by its key (with the relations of include): the number of rows."""
         return count(self.query()._include(include)._action("delete()", entity))
 
-    def bulk_delete(self, entities: Iterable[Any], *include: str) -> Any:
-        """Deletes several entities by their keys."""
-        return self.query()._include(include)._action("bulkDelete()", list(entities))
+    def bulk_delete(self, entities: Iterable[Any], *include: str) -> int:
+        """Deletes several entities by their keys (with the relations of include): the number of rows."""
+        return count(self.query()._include(include)._action("bulkDelete()", list(entities)))
 
     def bulk_merge(self, entities: Iterable[Any], *include: str) -> Any:
         """Updates or inserts several entities."""

@@ -284,11 +284,15 @@ async fn connection(t: Arc<WebSocketTransport>, socket: WebSocket, ctx: Ctx, sch
                 // a trace of its own
                 let message = serde_json::from_str::<Value>(&text).unwrap_or(Value::Null);
                 tokio::spawn(async move {
-                    let answer = crate::infrastructure::telemetry::in_rpc(
-                        &message,
-                        "webSocket",
-                        request(&t, &ctx, schema, subscriptions.as_deref(), &text, &out, &streams),
-                    )
+                    let answer = crate::infrastructure::telemetry::in_rpc(&message, "webSocket", async {
+                        let run = request(&t, &ctx, schema, subscriptions.as_deref(), &text, &out, &streams);
+                        match crate::domain::error::contained(run).await {
+                            Ok(answer) => answer,
+                            Err(error) => message
+                                .get("id")
+                                .map(|id| json!({ "jsonrpc": "2.0", "id": id, "error": error.rpc_error() })),
+                        }
+                    })
                     .await;
                     if let Some(answer) = answer {
                         let _ = out.send(Message::Text(answer.to_string().into())).await;

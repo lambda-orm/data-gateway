@@ -63,6 +63,7 @@ async fn the_queries_of_a_repository_are_text() {
         json!(2),
         json!([1, 1]),
         json!(1),
+        json!(2),
         json!([]),
     ])
     .await;
@@ -79,18 +80,21 @@ async fn the_queries_of_a_repository_are_text() {
     countries.bulk_insert(&[new], &["p => p.states"]).await.unwrap();
     let renamed = Country { iso3: "ARG".into(), name: "Argentina!".into(), ..Default::default() };
     assert_eq!(countries.update(&renamed, &[]).await.unwrap(), 1);
+    let both = [renamed, Country { iso3: "BRA".into(), ..Default::default() }];
+    assert_eq!(countries.bulk_delete(&both, &["p => p.states"]).await.unwrap(), 2);
     assert!(countries.query().filter("p => p.iso3 == 'XXX'").first(json!({})).await.unwrap().is_none());
 
     let bodies = bodies.lock().unwrap();
     let queries: Vec<&str> = bodies.iter().map(|b| b["query"].as_str().unwrap()).collect();
     assert_eq!(
-        queries[..5],
+        queries[..6],
         [
             "Countries.first().filter(p => p.iso3 == iso3).include(p => p.states)",
             "Countries.filter(p => p.region == 'Americas').sort(p => p.name).page(1, 10)",
             "Countries.deleteAll().filter(p => p.iso3 == iso3)",
             "Countries.bulkInsert().include(p => p.states)",
             "Countries.update()",
+            "Countries.bulkDelete().include(p => p.states)",
         ]
     );
     assert!(bodies.iter().all(|b| b["options"]["view"] == "lab.reader"));

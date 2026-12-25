@@ -89,7 +89,7 @@ written with the metamodel of the entity, checked by the compiler: see [Typed qu
 | `upsert(entity, include?)` | Inserts a record, or updates it if one with the same primary key exists ([upsert](../queries/Insert.md#upsert)). |
 | `bulkMerge(entities, include?)` | Inserts or updates several records. |
 | `delete(entity, include?)` | Deletes a record. |
-| `bulkDelete(entities, include?)` | Deletes several records. |
+| `bulkDelete(entities, include?)` | Deletes several records by their primary keys, and returns how many ([bulkDelete](../queries/Delete.md#delete-a-list-of-records)). |
 | `deleteAll(data, filter?, include?)` | Deletes all the records that match the filter (or all the records of the entity). |
 | `list(data, filter?, include?)` | Returns the records that match the filter. |
 | `distinct(data, filter?, include?)` | Returns the distinct records that match the filter. |

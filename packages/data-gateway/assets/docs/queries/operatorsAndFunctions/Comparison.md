@@ -145,7 +145,7 @@ Returns `true` when `list` contains `value`. It is the same check as `in`, with 
 
 For example, `includes(["BRA","ARG"], p.iso3)` generates the same `WHERE c.iso3 IN ('BRA', 'ARG')` condition as the `in` example above on every SQL engine; on MongoDB it is `{"iso3": {"$in": ["BRA", "ARG"]}}`. The method form `["BRA","ARG"].includes(p.iso3)` is the same.
 
-As in JavaScript, `includes` of a **text** is a different check: `p.name.includes("ar")` returns `true` when the text contains `"ar"` (`LIKE '%ar%'` on SQL, a literal search on MongoDB). The type of the first argument decides: a list (or a variable) is the list check, a text is the text check.
+As in JavaScript, `includes` of a **text** is a different check: `p.name.includes("ar")` returns `true` when the text contains `"ar"` (`LIKE '%ar%'` on SQL; the text is [literal](String.md#wildcards-in-the-text)). The type of the first argument decides: a list (or a variable) is the list check, a text is the text check.
 
 ## Database support
 

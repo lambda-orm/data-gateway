@@ -43,6 +43,7 @@ public class RepositoryTests
             (200, "2"),
             (200, "[1,1]"),
             (200, "1"),
+            (200, "2"),
             (200, "[]"));
         await using var gw = await GatewayClient.ConnectAsync("http://gw/lab", new GatewayOptions { HttpClient = new HttpClient(handler), Environment = _ => null });
         var countries = new Repository<Country>(gw, "Countries", new RepositoryOptions { View = "lab.reader" });
@@ -54,6 +55,7 @@ public class RepositoryTests
         Assert.Equal(2, await countries.Query().Filter("p => p.iso3 == iso3").DeleteAllAsync(new { iso3 = "ARG" }));
         await countries.BulkInsertAsync([new Country { Iso3 = "ARG", Population = 45 }], "p => p.states");
         Assert.Equal(1, await countries.UpdateAsync(new Country { Iso3 = "ARG", Name = "Argentina!" }));
+        Assert.Equal(2, await countries.BulkDeleteAsync([new Country { Iso3 = "ARG" }, new Country { Iso3 = "BRA" }], "p => p.states"));
         Assert.Null(await countries.Query().Filter("p => p.iso3 == 'XXX'").FirstAsync());
 
         string[] queries =
@@ -63,6 +65,7 @@ public class RepositoryTests
             "Countries.deleteAll().filter(p => p.iso3 == iso3)",
             "Countries.bulkInsert().include(p => p.states)",
             "Countries.update()",
+            "Countries.bulkDelete().include(p => p.states)",
         ];
         for (var i = 0; i < queries.Length; i++)
         {
