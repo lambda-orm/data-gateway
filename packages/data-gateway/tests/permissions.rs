@@ -311,11 +311,19 @@ async fn a_query_that_is_not_well_written_is_a_400() {
             "Folders.filter(p => p.id ==",
             "Folders.filter(p => p.id == 1",
             "Folders.filter(p => (p.id == 1).map(p => { id: p.id })",
+            // they would be of the rows of all the parents, not of each one
+            "Folders.include(p => p.documents.sort(d => d.id).page(1, 1))",
+            "Folders.include(p => p.documents.first(d => d.id))",
+            "Folders.include(p => p.documents.last(d => d.id))",
             &long,
         ] {
             let result = gateway.call(transport, "member", false, query, &json!({})).await;
             assert_eq!(result, Err(400), "{transport} {}", &query[..query.len().min(60)]);
         }
+        let query = "Folders.include(p => p.documents.sort(d => d.id).map(d => { id: d.id })).page(1, 1)";
+        let result = gateway.call(transport, "member", false, query, &json!({})).await;
+        let expected = json!([{ "id": 1, "name": "f1", "documents": [{ "id": 3 }, { "id": 4 }] }]);
+        assert_eq!(result, Ok(expected), "{transport}");
         let query = "Folders.filter(p => p.id == 0).map(p => { id: p.id })";
         let result = gateway.call(transport, "member", false, query, &json!({})).await;
         assert_eq!(result, Ok(json!([])), "{transport}");

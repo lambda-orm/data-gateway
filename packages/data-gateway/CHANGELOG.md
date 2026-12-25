@@ -4,6 +4,12 @@ All notable changes to this project will be documented in this file.
 
 ## Versions
 
+### 9.38.8 (2026-12-25)
+
+- λORM 0.3.2.
+- **`page`, `first` and `last` inside an include are a `400` that says so**: they would be of the rows of all the parents, not of each
+  one.
+
 ### 9.38.7 (2026-12-25)
 
 - λORM 0.3.1.
