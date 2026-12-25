@@ -1,4 +1,4 @@
-# The TCK of Jakarta Persistence 3.2 on the provider 0.2.3
+# The TCK of Jakarta Persistence 3.2 on the provider 0.4.0
 
 The TCK of Jakarta Persistence 3.2.1 (Java SE, `RESOURCE_LOCAL`) on the provider of the λORM Data Gateway, by
 `jpa/tck/tck.sh`: a measure, not the criterion (§11 of the analysis). Excluded: the exclude list of the TCK.
