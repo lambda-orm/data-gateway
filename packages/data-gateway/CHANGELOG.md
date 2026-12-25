@@ -4,6 +4,13 @@ All notable changes to this project will be documented in this file.
 
 ## Versions
 
+### 9.39.0 (2026-12-25)
+
+- **The known products can be tried with their sample data (mock)**, without the product nor a connection: `known.dialect: "Mock"`
+  in the routes of the wizard, and `POST /admin/workspaces/{schema}/known-mock`, which makes its SQLite in `data/mock` of the
+  workspace. `/admin/known-schemas` says which have it (`Mock` in `dialects`), and with how many entities (`mock`). The IDE offers
+  it from 1.39.0.
+
 ### 9.38.8 (2026-12-25)
 
 - λORM 0.3.2.

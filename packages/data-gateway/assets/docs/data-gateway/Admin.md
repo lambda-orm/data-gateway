@@ -132,19 +132,22 @@ the gateway (`orm.schemas[].env`) or its environment, which wins over the `.env`
 ## A source from a database {#schema-wizard}
 
 The [wizard of a new source](../ide/SourceWizard.md) of the IDE works on these routes. Each one answers what it would do, and
-writes nothing: the schema is written afterwards, as any other change.
+writes nothing but `known-mock`, which makes the file of the sample data: the schema is written afterwards, as any other
+change.
 
 | Method | Route | | Permission |
 | --- | --- | --- | --- |
-| `GET` | `/admin/known-schemas` | the [known products](../schema/KnownSchemas.md), each version of one apart (`name`, `version`, `category`, `description`, `license`…) | a session of `management` |
-| `GET` | `/admin/known-schemas/{name}?version=` | one: its databases, each with its entities; without `version`, the newest | a session of `management` |
+| `GET` | `/admin/known-schemas` | the [known products](../schema/KnownSchemas.md), each version of one apart (`name`, `version`, `category`, `description`, `license`…; `dialects`, with `Mock` when it has sample data) | a session of `management` |
+| `GET` | `/admin/known-schemas/{name}?version=` | one: its databases, each with its entities, and `mock`, when it has sample data; without `version`, the newest | a session of `management` |
 | `POST` | `/admin/schema-wizard/structure` | the tables of a source, with their columns: of its connection, or of `known: { name, version?, dialect? }`, or of `openapi: { url }` or `{ text }` | `infrastructure.write` (a new schema, `schema.admin`) |
 | `POST` | `/admin/schema-wizard/preview` | the `lambdaORM.yaml` with the tables and columns chosen, its diff and its warnings | `config.write`, and `infrastructure.write` with a new connection (a new schema, `schema.admin`) |
 | `POST` | `/admin/schema-wizard/project` | the queries of a known product, each planned on what was chosen, with why one can't be | as `preview` |
+| `POST` | `/admin/workspaces/{schema}/known-mock` | makes the sample data of `known: { name, version? }`: a SQLite in `data/mock` of the workspace. Answers its `connection`, and `created: false` when it was there | `infrastructure.write` |
 
 `structure` and `preview` take the `schema` they go to and the `source` (`{ name, dialect?, connection? }`, with the
 `variables` it uses), or `known` or `openapi`; `preview` also `stage`, `entities`, `columns`, `names`, `tablePrefix` (left
-out of the names of the entities) and `entityPrefix` (put before them).
+out of the names of the entities) and `entityPrefix` (put before them). `known.dialect: "Mock"` is the sample data of the
+product: the source is written with the SQLite of `known-mock`, made before the schema is written.
 
 ## The commands
 

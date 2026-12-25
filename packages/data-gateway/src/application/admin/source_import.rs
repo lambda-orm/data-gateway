@@ -14,7 +14,7 @@ use lambdaorm_base::{Dialect, Source};
 use serde_json::{Value, json};
 
 use super::connections::connection_of;
-use super::known_schemas::KnownSource;
+use super::known_schemas::{KnownSource, mock_file};
 use super::openapi;
 use super::workspaces::normalize_path;
 use super::{AdminService, tracing_info, version_of};
@@ -513,6 +513,13 @@ impl AdminService {
         let mut body = body.clone();
         if let Some(known) = &known {
             body["source"]["dialect"] = Value::from(known.dialect.clone());
+            if known.mock {
+                let path = text_at(&body, "schema")
+                    .ok_or_else(|| validation("the sample data is for a schema that exists"))?;
+                let workspace = self.schema(&normalize_path(path))?.workspace.clone();
+                let file = mock_file(&workspace, &known.known);
+                body["source"]["connection"] = json!({ "file": file.to_string_lossy() });
+            }
         }
         let body = &body;
         let source = chosen(body, &before)?;
@@ -1028,6 +1035,60 @@ mod tests {
         // the text of a file, without a connection
         let file = json!({ "schema": "shop", "source": { "name": "crm" }, "openapi": { "text": document.to_string() }, "entities": ["/customers"] });
         assert!(admin.wizard_preview(&who, &file).await.is_ok());
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[tokio::test]
+    async fn a_source_of_the_sample_data_of_a_known_schema() {
+        let root = std::env::temp_dir().join(format!("dg-mock-{}", uuid::Uuid::new_v4().simple()));
+        std::fs::create_dir_all(&root).unwrap();
+        let admin = service(&root);
+        let who = Principal::default();
+        admin.create(&who, &json!({ "path": "shop" })).await.unwrap();
+        let one = admin.known_schema("keycloak", None).await.unwrap();
+        assert!(one["mock"]["entities"].as_u64().unwrap() > 50, "{one}");
+        // an IDE that doesn't know it isn't offered it as one more database
+        assert!(list(&one, "/dialects").iter().all(|d| d["dialect"] != "Mock"), "{one}");
+
+        let known = json!({ "name": "keycloak", "version": one["version"], "dialect": "Mock" });
+        let mut asked = json!({ "schema": "shop", "source": { "name": "sso" }, "known": known, "entityPrefix": "Kc" });
+        let read = admin.wizard_structure(&who, &asked).await.unwrap();
+        assert_eq!(read["dialect"], "SQLjs");
+        asked["entities"] = list(&read, "/entities").iter().map(|e| e["mapping"].clone()).collect();
+        let project = admin.known_project(&who, &asked).await.unwrap();
+        for query in list(&project, "/content").iter().flat_map(|f| list(f, "/content")) {
+            assert_eq!(query["ok"], true, "{query}");
+        }
+        let preview = admin.wizard_preview(&who, &asked).await.unwrap();
+        let made = admin.known_mock(&who, "shop", &asked).await.unwrap();
+        assert_eq!(made["created"], true);
+        let after = AdminService::parsed(preview["text"].as_str().unwrap()).unwrap();
+        let source = list(&after, "/infrastructure/sources")
+            .iter()
+            .find(|s| name_of(s) == "sso")
+            .unwrap();
+        assert_eq!(source["connection"], made["connection"]);
+        let file = std::path::PathBuf::from(made["connection"]["file"].as_str().unwrap());
+        assert!(file.starts_with(root.join("shop")), "{}", file.display());
+        assert_eq!(std::fs::read_dir(file.parent().unwrap()).unwrap().count(), 1);
+        // again, for another source: the same one
+        assert_eq!(admin.known_mock(&who, "shop", &asked).await.unwrap()["created"], false);
+
+        // written, its rows are read by their new names
+        admin
+            .write_schema(&who, "shop", preview["text"].as_str(), preview["version"].as_str())
+            .await
+            .unwrap();
+        let orm = admin.schema("shop").unwrap().orm().unwrap();
+        let stage = QueryOptions::stage(preview["stage"].as_str().unwrap());
+        let rows = orm
+            .execute("KcUsers.map(p => { name: p.username })", h3lp::Value::Null, &stage)
+            .await
+            .unwrap();
+        assert!(rows.to_json().contains("name"), "{}", rows.to_json());
+
+        let nothing = json!({ "known": { "name": "nothing" } });
+        assert_eq!(admin.known_mock(&who, "shop", &nothing).await.unwrap_err().status, 404);
         std::fs::remove_dir_all(&root).unwrap();
     }
 

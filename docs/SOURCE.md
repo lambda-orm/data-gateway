@@ -569,13 +569,18 @@ POST /admin/schema-wizard/preview    { …, path?, name?, description?, stage?, 
                                        entityPrefix? }
 → { text, version?, diff, entities, warnings, … }             schema nuevo: schema.admin; existente: config.write
                                                               (con una conexión nueva, también infrastructure.write)
-GET  /admin/known-schemas                                     { schemas: [{ name, version, category, description }] }
-GET  /admin/known-schemas/{name}?version=                     { …, dialects: [{ dialect, entities }] }
+GET  /admin/known-schemas                                     { schemas: [{ name, version, category, description, dialects }] }
+GET  /admin/known-schemas/{name}?version=                     { …, dialects: [{ dialect, entities }], mock?: { entities } }
+POST /admin/workspaces/{schema}/known-mock  { known: { name, version? } }   → { connection, created }   infrastructure.write
 POST /admin/schema-wizard/project    el body de preview       → { name, description?, content }   no escribe nada
 ```
 
 Con `known: { name, version?, dialect? }` en el body, la estructura sale del schema conocido y no de una base; `source`
 va sin `connection` si queda desconectado.
+
+Con `known.dialect: "Mock"` son sus **datos de ejemplo** (feature `mock` de `lambdaorm-schemas`): las mismas entidades en una
+SQLite, `data/mock/<producto>-<versión>.sqlite` del workspace. `preview` ya escribe esa conexión en el source; el archivo lo
+crea `known-mock`, que el wizard llama antes de escribir el schema. Si el archivo está, no se toca.
 
 Con `openapi: { url }`, o `{ text }` de un archivo, sale del documento de una API (§11.2); la respuesta agrega `title`,
 `version`, `url` (dónde está la API, si el documento lo dice) y `warnings`.

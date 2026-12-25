@@ -3,10 +3,11 @@
 //! by their tables and columns as those of a database. No database is read.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::path::{Path, PathBuf};
 
 use lambdaorm::{Orm, QueryOptions};
 use lambdaorm_base::{Dialect, app_queries};
-use lambdaorm_schemas::{KnownSchema, KnownSchemaFilter, KnownSchemas};
+use lambdaorm_schemas::{KnownMock, KnownSchema, KnownSchemaFilter, KnownSchemas, MOCK_DIALECT};
 use serde_json::{Value, json};
 
 use super::AdminService;
@@ -45,6 +46,8 @@ pub(super) struct KnownSource {
     stage: String,
     schema: Value,
     mapping: Value,
+    /// its sample data: a SQLite the gateway makes (`known_mock`), not a database of the product
+    pub mock: bool,
 }
 
 /// What is taken of a known schema, by the names it will have
@@ -84,6 +87,38 @@ async fn read_known(name: &str, version: Option<&str>) -> GatewayResult<(KnownSc
     .map_err(|e| GatewayError::internal(format!("the known schema could not be read: {e}")))?
 }
 
+/// The sample data of a known schema, with its schema on SQLite
+async fn read_mock(name: &str, version: Option<&str>) -> GatewayResult<KnownMock> {
+    let (name, version) = (name.to_owned(), version.map(str::to_owned));
+    tokio::task::spawn_blocking(move || {
+        KnownSchemas::new()
+            .get_mock(&name, version.as_deref())
+            .map_err(|e| GatewayError::not_found(e.to_string()))
+    })
+    .await
+    .map_err(|e| GatewayError::internal(format!("the sample data could not be read: {e}")))?
+}
+
+fn has_mock(known: &KnownSchema) -> bool {
+    known.dialects.iter().any(|d| d == MOCK_DIALECT)
+}
+
+/// The SQLite of the sample data of a known schema, in the data/ of the workspace: the same for all its sources
+pub(super) fn mock_file(workspace: &Path, known: &KnownSchema) -> PathBuf {
+    let (data, _, _) = AdminService::roots(workspace);
+    let name: String = format!("{}-{}", known.name, known.version)
+        .chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || "._-".contains(c) {
+                c
+            } else {
+                '_'
+            }
+        })
+        .collect();
+    workspace.join(data).join("mock").join(format!("{name}.sqlite"))
+}
+
 /// The stages of a known schema: each one is a dialect, with its source and its mapping
 fn dialects(schema: &Value) -> Vec<(String, String, Value)> {
     let sources = list(schema, "/infrastructure/sources");
@@ -106,16 +141,24 @@ fn dialects(schema: &Value) -> Vec<(String, String, Value)> {
 }
 
 impl KnownSource {
-    /// `{ name, version?, dialect? }`: without a version the newest, without a dialect the main one of the product
+    /// `{ name, version?, dialect? }`: without a version the newest, without a dialect the main one of the product; `Mock`
+    /// is its sample data
     pub async fn of(known: &Value) -> GatewayResult<Self> {
         let name = text_at(known, "name").ok_or_else(|| validation("known is { name, version, dialect }"))?;
-        let (known_schema, schema) = read_known(name, text_at(known, "version")).await?;
         let wanted = text_at(known, "dialect");
+        let mock = wanted.is_some_and(|w| w.eq_ignore_ascii_case(MOCK_DIALECT));
+        let (known_schema, schema) = if mock {
+            let mock = read_mock(name, text_at(known, "version")).await?;
+            let schema = serde_json::to_value(mock.schema()).map_err(|e| GatewayError::internal(e.to_string()))?;
+            (mock.known().clone(), schema)
+        } else {
+            read_known(name, text_at(known, "version")).await?
+        };
         let all = dialects(&schema);
         let names: Vec<String> = all.iter().map(|(_, d, _)| d.clone()).collect();
         let (stage, dialect, mapping) = all
             .into_iter()
-            .find(|(_, d, _)| wanted.is_none_or(|w| dialect_name(w).eq_ignore_ascii_case(d)))
+            .find(|(_, d, _)| mock || wanted.is_none_or(|w| dialect_name(w).eq_ignore_ascii_case(d)))
             .ok_or_else(|| {
                 validation(format!(
                     "{} {} is not known on {}; it is on {}",
@@ -131,6 +174,7 @@ impl KnownSource {
             stage,
             schema,
             mapping,
+            mock,
         })
     }
 
@@ -144,6 +188,7 @@ impl KnownSource {
             stage: "default".into(),
             schema: api.schema,
             mapping,
+            mock: false,
         })
     }
 
@@ -421,7 +466,7 @@ impl AdminService {
         json!({ "schemas": KnownSchemas::new().list_schemas(&KnownSchemaFilter::default()) })
     }
 
-    /// One of them: its dialects, with the entities of each one
+    /// One of them: its dialects, with the entities of each one; `mock`, when it has sample data
     pub async fn known_schema(&self, name: &str, version: Option<&str>) -> GatewayResult<Value> {
         let (known, schema) = read_known(name, version).await?;
         let entities = list(&schema, "/domain/entities").len();
@@ -431,7 +476,43 @@ impl AdminService {
             .collect();
         let mut out = serde_json::to_value(&known).map_err(|e| GatewayError::internal(e.to_string()))?;
         out["dialects"] = Value::from(dialects);
+        if has_mock(&known) {
+            out["mock"] = json!({ "entities": entities });
+        }
         Ok(out)
+    }
+
+    /// Makes the SQLite with the sample data of a known schema (`{ known: { name, version? } }`) in the data/ of the
+    /// workspace, for the source the wizard writes: `{ connection, created }`. One that is there stays as it is
+    pub async fn known_mock(&self, principal: &Principal, path: &str, body: &Value) -> GatewayResult<Value> {
+        self.require(principal, "infrastructure.write", path)?;
+        let workspace = self.schema(path)?.workspace.clone();
+        let known = &body["known"];
+        let name = text_at(known, "name").ok_or_else(|| validation("known is { name, version }"))?;
+        let mock = read_mock(name, text_at(known, "version")).await?;
+        let file = mock_file(&workspace, mock.known());
+        let connection = json!({ "file": file.to_string_lossy() });
+        if file.exists() {
+            return Ok(json!({ "connection": connection, "created": false }));
+        }
+        let failed =
+            |e: &dyn std::fmt::Display| GatewayError::internal(format!("the sample data could not be written: {e}"));
+        let folder = file.parent().unwrap_or(&workspace);
+        std::fs::create_dir_all(folder).map_err(|e| failed(&e))?;
+        // whole or not at all: another one may ask for it meanwhile
+        let making = folder.join(format!(".{}.tmp", uuid::Uuid::new_v4().simple()));
+        Box::pin(mock.write(&making)).await.map_err(|e| failed(&e))?;
+        if let Err(e) = std::fs::rename(&making, &file) {
+            let _ = std::fs::remove_file(&making);
+            return Err(failed(&e));
+        }
+        super::tracing_info(&format!(
+            "admin: \"{}\" made the sample data of {} {} for /{path}",
+            principal.name,
+            mock.known().name,
+            mock.known().version
+        ));
+        Ok(json!({ "connection": connection, "created": true }))
     }
 
     /// What the wizard shows to choose of a known schema (the answer of `wizard_structure`)
@@ -621,7 +702,11 @@ mod tests {
                 continue;
             }
             let (_, schema) = read_known(&known.name, Some(&known.version)).await.unwrap();
-            for (_, dialect, _) in dialects(&schema) {
+            let mut wanted: Vec<String> = dialects(&schema).into_iter().map(|(_, dialect, _)| dialect).collect();
+            if has_mock(&known) {
+                wanted.push(MOCK_DIALECT.to_owned());
+            }
+            for dialect in wanted {
                 let asked = json!({ "name": known.name, "version": known.version, "dialect": dialect });
                 let source = KnownSource::of(&asked).await.unwrap();
                 let tables: Vec<Value> = source.tables().iter().map(|t| t["mapping"].clone()).collect();
