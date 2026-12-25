@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "lambdaorm-data-gateway-client"
-version = "0.4.0"
+version = "0.5.0"
 description = "Python client of the λORM Data Gateway: one API over REST, WebSocket and MCP"
 readme = "README.md"
 license = "MIT"
