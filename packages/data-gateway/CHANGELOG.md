@@ -4,9 +4,9 @@ All notable changes to this project will be documented in this file.
 
 ## Versions
 
-### 9.38.6 (unreleased)
+### 9.38.6 (2026-12-25)
 
-- **λORM 0.2.2. It fixes a security failure in how an expression is read: updating is advisable.** An expression has a limit
+- **λORM 0.3.0. It fixes a security failure in how an expression is read: updating is advisable.** An expression has a limit
   of nested levels and of chained operators; past it, it is a `400` (a list of values goes in an `in`).
 - **A parenthesis, a bracket or a quote that is not closed is a `400`**: the query that ran was another one.
 - **`!in(p.x, list)` with an empty list gives every row** on every engine; on SQLite, MySQL, MariaDB and H2 it gave none, and on
@@ -16,6 +16,10 @@ All notable changes to this project will be documented in this file.
   that are null on MongoDB; `toNumber` with decimals on MySQL and MariaDB.
 - **`pull` no longer changes the types of the model** when the column is the one its dialect creates: a `boolean` became an
   `integer` on MySQL and MariaDB, a `json` a text on MariaDB, SQL Server, H2 and Oracle, an `integer` a `decimal` on Oracle.
+- **The import of a stage**: a cycle of relations is cut at an entity that is part of it, an id is translated only once when two
+  relations share their column, and a counter that is not the key takes the number that the database generated.
+- A query with a subquery over an entity with a `json` property was an error; the filter of a view that is only a boolean
+  property works.
 - `fetch` and `pull` on SQLite: the foreign keys it can't add are not differences, and its keys don't become `autoIncrement`.
 
 ### 9.38.5 (2026-12-24)
