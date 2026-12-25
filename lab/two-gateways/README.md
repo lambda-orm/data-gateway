@@ -6,7 +6,7 @@ conformance suite), each on its own ports, and one **data-gateway-ide** with a c
 | Service | Image | Ports (`.env`) |
 | --- | --- | --- |
 | `data-gateway-node` (Node) | `flaviorita/data-gateway-node:8.3.0` | http 19540, webSocket 19541, mcpHttp 19542, management 19549 |
-| `data-gateway` (Rust) | `flaviorita/data-gateway:9.39.0` | http 19550, webSocket 19551, mcpHttp 19552, management 19559 |
+| `data-gateway` (Rust) | `flaviorita/data-gateway:9.39.1` | http 19550, webSocket 19551, mcpHttp 19552, management 19559 |
 | `data-gateway-ide` | `flaviorita/data-gateway-ide:1.39.0` | 19560 |
 | `postgres` | `postgres:16-alpine` | 19532 |
 
