@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.10.0 (unreleased)
+## 0.10.0 (2026-12-25)
 
 - **`BulkDeleteAsync` of a repository answers the number of rows deleted** (`long`), as `delete` does. It works from the gateway
   9.38.7; before, it was always an error.

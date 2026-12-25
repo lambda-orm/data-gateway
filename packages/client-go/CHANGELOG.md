@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.13.0 (unreleased)
+## 0.13.0 (2026-12-25)
 
 - **`BulkDelete` of a repository answers the number of rows deleted** (`int64`), as `delete` does. It works from the gateway
   9.38.7; before, it was always an error.

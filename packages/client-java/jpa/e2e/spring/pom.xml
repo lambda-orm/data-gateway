@@ -13,7 +13,7 @@
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
     <exec.mainClass>e2e.spring.App</exec.mainClass>
     <boot>3</boot>
-    <provider>0.2.2</provider>
+    <provider>0.2.3</provider>
     <spring-boot.version>3.5.16</spring-boot.version>
   </properties>
 

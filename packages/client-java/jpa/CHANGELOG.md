@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.2.3 (unreleased)
+## 0.2.3 (2026-12-25)
 
 - **A column mapped twice, as a field and as a relation, is written by the one that isn't read only.** With the usual
   `Integer custKey` and `@ManyToOne @JoinColumn(insertable = false, updatable = false)`, an insert left the key out and an
