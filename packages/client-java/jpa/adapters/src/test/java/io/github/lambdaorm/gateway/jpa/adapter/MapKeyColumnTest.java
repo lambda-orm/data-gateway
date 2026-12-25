@@ -57,4 +57,16 @@ class MapKeyColumnTest {
 		assertEquals(5L, d.employees.get("A").id);
 		s.commit();
 	}
+
+	@Test
+	void theKeyOfAnEntityReadBeforeToOnlyRead() {
+		MappingTest.Memory gateway = new MappingTest.Memory(DOMAIN);
+		List<Class<?>> classes = List.of(Department.class, Employee.class);
+		Session s = SessionFactory.create(gateway, new JakartaAnnotations(classes), classes, Scope.none()).open();
+		// its row, with the column of the key, is not kept
+		gateway.answers.add("[{\"id\":5,\"departmentId\":1,\"office\":\"A\",\"department\":{\"id\":1}}]");
+		Object employee = s.select(s.factory().plan("SELECT e FROM Employees e"), Map.of(), 0, -1, null, java.util.Set.of(), true).get(0);
+		gateway.answers.add("[{\"id\":1,\"employees\":[{\"id\":5,\"departmentId\":1,\"office\":\"A\"}]}]");
+		assertEquals(Map.of("A", employee), s.find(Department.class, 1L).employees);
+	}
 }

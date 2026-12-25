@@ -101,10 +101,8 @@ public final class Session {
 	public <T> List<T> query(Class<T> type, String query, Map<String, ?> data) {
 		check();
 		EntityType entity = model.require(type);
-		JsonNode result = read(query, data == null ? Map.of() : data, scope);
 		List<T> list = new ArrayList<>();
-		if (result == null || !result.isArray()) return list;
-		for (int i = 0; i < result.size(); i++) list.add(type.cast(load(entity, take(result, i), false)));
+		read(query, data == null ? Map.of() : data, scope, row -> list.add(type.cast(load(entity, row, false))));
 		return list;
 	}
 
@@ -247,20 +245,31 @@ public final class Session {
 		return v + "." + r.name() + (inner.isEmpty() ? "" : ".include(p" + (depth + 1) + " => " + inner + ")");
 	}
 
-	/** A row of a result, that lets go of it: a large one is not in memory twice, as rows and as entities */
-	private static JsonNode take(JsonNode result, int i) {
-		return ((com.fasterxml.jackson.databind.node.ArrayNode) result).set(i, (JsonNode) null);
-	}
-
 	/** An entity of a row: the one of the context when it is there, else a new one, managed, with the relations of the row */
 	private Object load(EntityType declared, JsonNode read, boolean overwrite) {
+		return load(declared, read, overwrite, null);
+	}
+
+	/** The entity of a row of a query, and those of its relations; of only reading, their rows are let go once it is made */
+	private Object loadRow(EntityType type, JsonNode row, boolean readOnly) {
+		if (!readOnly) return load(type, row, false, null);
+		List<Managed> read = new ArrayList<>();
+		try {
+			return load(type, row, false, read);
+		} finally {
+			for (Managed m : read) m.row = null;
+		}
+	}
+
+	/** @param readOnly where the entities read go, when they are of only reading; else null */
+	private Object load(EntityType declared, JsonNode read, boolean overwrite, List<Managed> readOnly) {
 		EntityType type = concrete(declared, read);
 		JsonNode row = flatten(type, read);
 		JsonNode key = type.keyOfRow(row);
 		if (key == null) throw new PersistenceError(Kind.GATEWAY, "a row of " + type.name() + " without its key: " + row);
 		Managed m = context.find(type.root(), key);
 		if (m != null && (m.state == State.REMOVED || !overwrite)) {
-			fetched(m, row);
+			fetched(m, row, readOnly);
 			return m.entity;
 		}
 		boolean fresh = m == null;
@@ -279,7 +288,7 @@ public final class Session {
 				r.set(entity, null);
 				m.loaded().remove(r.name());
 			}
-			if (!apply(m, r, row) && (fresh || reread) && r.many() && !m.loaded.contains(r.name())) {
+			if (!apply(m, r, row, readOnly) && (fresh || reread) && r.many() && !m.loaded.contains(r.name())) {
 				// a collection the query didn't read: read the first time it is used
 				Managed owner = m;
 				r.set(entity, r.lazy(() -> initialize(owner, r)));
@@ -293,7 +302,14 @@ public final class Session {
 			if (target != null && target.state != State.REMOVED) r.set(entity, target.entity);
 			if (target != null && target.state != State.REMOVED || PersistenceContext.none(m, r)) m.loaded().add(r.name());
 		}
-		context.settle(m, Map.of());
+		if (fresh && readOnly != null) {
+			context.settleReadOnly(m);
+			readOnly.add(m);
+		} else {
+			// (one of only reading, refreshed: from now on its changes are written)
+			m.readOnly = false;
+			context.settle(m, Map.of());
+		}
 		fire(type, Event.POST_LOAD, entity);
 		return entity;
 	}
@@ -302,12 +318,12 @@ public final class Session {
 	 * An entity already in the context stays as it is; only a relation to one it has not read is taken from a row that
 	 * brings it (a JOIN FETCH), when its key is still the same.
 	 */
-	private void fetched(Managed m, JsonNode row) {
+	private void fetched(Managed m, JsonNode row, List<Managed> readOnly) {
 		if (m.state != State.MANAGED) return;
 		for (Relation r : m.type.relations()) {
 			if (!r.lazyOne() || !row.has(r.name()) || !context.unread(m, r)) continue;
-			boolean same = r.mappedOne() || m.row != null && r.from().stream().allMatch(k -> java.util.Objects.equals(m.row.get(k), row.get(k)));
-			if (same) apply(m, r, row);
+			boolean same = r.mappedOne() || m.readOnly || m.row != null && r.from().stream().allMatch(k -> java.util.Objects.equals(m.row.get(k), row.get(k)));
+			if (same) apply(m, r, row, readOnly);
 		}
 	}
 
@@ -371,9 +387,15 @@ public final class Session {
 		return flat;
 	}
 
+	/** A column of an entity of a collection that its class doesn't have: of its row, or of the one read now when it keeps none */
+	private JsonNode column(Object item, Map<Object, JsonNode> read, String column) {
+		Managed m = context.of(item);
+		JsonNode row = m == null || m.row == null ? read.get(item) : m.row;
+		return row == null ? null : row.get(column);
+	}
+
 	/** The position an entity of a list keeps in its row ({@code @OrderColumn}); the last when it has none */
-	private static long position(Managed m, String column) {
-		JsonNode v = m == null || m.row == null ? null : m.row.get(column);
+	private static long position(JsonNode v) {
 		return v == null || !v.canConvertToLong() ? Long.MAX_VALUE : v.asLong();
 	}
 
@@ -435,14 +457,29 @@ public final class Session {
 	 * specification says of a PersistenceException), unless it is a timeout
 	 */
 	private JsonNode read(String query, Map<String, ?> data, Scope scope) {
+		return read(query, data, scope, null);
+	}
+
+	/** @param each what to do with each row of the result (then the read gives null), or null: the result whole */
+	private JsonNode read(String query, Map<String, ?> data, Scope scope, Consumer<JsonNode> each) {
 		// AUTO: a query with changes pending sees them, in an interactive transaction (FlushModeType.AUTO)
 		if (active && tx == null && !writing && factory.transactions() == SessionFactory.TransactionMode.AUTO && pending()) flush();
 		log(query, data);
+		// an error of what is done with a row is not one of the read
+		PersistenceError[] own = new PersistenceError[1];
+		Consumer<JsonNode> rows = each == null ? null : row -> {
+			try {
+				each.accept(row);
+			} catch (PersistenceError e) {
+				own[0] = e;
+				throw e;
+			}
+		};
 		try {
-			if (tx != null && (scope == null || scope.equals(this.scope))) return tx.query(query, data);
-			return gateway.query(query, data, scope);
+			if (tx != null && (scope == null || scope.equals(this.scope))) return each == null ? tx.query(query, data) : tx.rows(query, data, rows);
+			return each == null ? gateway.query(query, data, scope) : gateway.rows(query, data, scope, rows);
 		} catch (PersistenceError e) {
-			if (active && !"timeout".equals(e.code())) rollbackOnly = true;
+			if (e != own[0] && active && !"timeout".equals(e.code())) rollbackOnly = true;
 			throw e;
 		}
 	}
@@ -505,6 +542,24 @@ public final class Session {
 	 * @return what it gives
 	 */
 	public List<Object> select(QueryPlan plan, Map<String, Object> parameters, int first, int max, Scope in, Set<Relation> fetch) {
+		return select(plan, parameters, first, max, in, fetch, false);
+	}
+
+	/**
+	 * Runs a SELECT of JPQL whose entities may be only to read: they are of the context (one object for each row), but
+	 * without the copy of their state the commit compares them with, so their changes are not written. An entity that was
+	 * in the context stays as it was. A refresh makes one writable.
+	 *
+	 * @param plan the plan
+	 * @param parameters the values of its parameters
+	 * @param first the first result
+	 * @param max the most results, or -1
+	 * @param in its stage and view, or null
+	 * @param fetch the relations to read with the entities too
+	 * @param readOnly its entities are only to read
+	 * @return what it gives
+	 */
+	public List<Object> select(QueryPlan plan, Map<String, Object> parameters, int first, int max, Scope in, Set<Relation> fetch, boolean readOnly) {
 		check();
 		String lock = nextLock;
 		nextLock = null;
@@ -535,26 +590,24 @@ public final class Session {
 			}
 		}
 		if (lock != null) q.append(lock);
-		JsonNode result = read(q.toString(), data(plan, parameters), scope);
 		List<Object> out = new ArrayList<>();
-		if (result == null || !result.isArray()) return out;
+		Consumer<JsonNode> each;
 		if (plan.kind() == QueryPlan.Kind.ENTITIES) {
 			Set<Object> seen = Collections.newSetFromMap(new IdentityHashMap<>());
-			for (int i = 0; i < result.size(); i++) {
-				Object entity = load(root, take(result, i), false);
+			each = row -> {
+				Object entity = loadRow(root, row, readOnly);
 				// a row of another class of the hierarchy (JOINED), or the same entity again (DISTINCT, a join of a list)
-				if (!root.type().isInstance(entity)) continue;
-				if (plan.distinct() && !seen.add(entity)) continue;
-				out.add(entity);
-			}
+				if (root.type().isInstance(entity) && (!plan.distinct() || seen.add(entity))) out.add(entity);
+			};
 		} else {
 			Set<List<Object>> seen = new java.util.HashSet<>();
-			for (JsonNode row : result) {
+			each = row -> {
 				Object value = scalars(plan, row);
-				if (plan.distinct() && !seen.add(value instanceof Object[] a ? java.util.Arrays.asList(a) : java.util.Collections.singletonList(value))) continue;
+				if (plan.distinct() && !seen.add(value instanceof Object[] a ? java.util.Arrays.asList(a) : java.util.Collections.singletonList(value))) return;
 				out.add(value);
-			}
+			};
 		}
+		read(q.toString(), data(plan, parameters), scope, each);
 		return drop == 0 ? out : new ArrayList<>(out.subList(Math.min(drop, out.size()), out.size()));
 	}
 
@@ -695,6 +748,22 @@ public final class Session {
 	 * @return the entities (managed), or the rows (a map each, in the order of its properties)
 	 */
 	public List<Object> nativeQuery(String query, Class<?> entity, Map<String, Object> parameters, int first, int max, Scope in) {
+		return nativeQuery(query, entity, parameters, first, max, in, false);
+	}
+
+	/**
+	 * A query of λORM whose entities may be only to read, as those of a select.
+	 *
+	 * @param query the query of λORM
+	 * @param entity the entity class of its rows, or null
+	 * @param parameters the values of its variables
+	 * @param first the first result
+	 * @param max the most results, or -1
+	 * @param in its stage and view, or null
+	 * @param readOnly its entities are only to read
+	 * @return the entities, or the rows
+	 */
+	public List<Object> nativeQuery(String query, Class<?> entity, Map<String, Object> parameters, int first, int max, Scope in, boolean readOnly) {
 		check();
 		if (max == 0) return new ArrayList<>();
 		Scope scope = in == null ? this.scope : new Scope(in.stage() != null ? in.stage() : this.scope.stage(), in.view() != null ? in.view() : this.scope.view());
@@ -710,21 +779,14 @@ public final class Session {
 		}
 		Map<String, Object> data = new LinkedHashMap<>();
 		parameters.forEach((k, v) -> data.put(k, Values.toJson(v, false)));
-		JsonNode result = read(q.toString(), data, scope);
 		List<Object> out = new ArrayList<>();
-		if (result == null) return out;
-		if (!result.isArray()) {
+		EntityType type = entity == null ? null : model.get(entity);
+		JsonNode result = read(q.toString(), data, scope,
+			row -> out.add(type != null ? loadRow(type, row, readOnly) : Values.MAPPER.convertValue(row, Object.class)));
+		if (result != null) {
 			// a write: what it gives (the rows it wrote, a count)
 			out.add(Values.MAPPER.convertValue(result, Object.class));
 			return out;
-		}
-		EntityType type = entity == null ? null : model.get(entity);
-		for (JsonNode row : result) {
-			if (type != null) {
-				out.add(load(type, row, false));
-			} else {
-				out.add(Values.MAPPER.convertValue(row, Object.class));
-			}
 		}
 		return drop == 0 ? out : new ArrayList<>(out.subList(Math.min(drop, out.size()), out.size()));
 	}
@@ -783,11 +845,11 @@ public final class Session {
 	 *
 	 * @return the row had it
 	 */
-	private boolean apply(Managed m, Relation r, JsonNode row) {
+	private boolean apply(Managed m, Relation r, JsonNode row, List<Managed> readOnly) {
 		Object entity = m.entity;
 		if (r.link() != null) {
 			if (!row.has(r.link().list())) return false;
-			loadLinks(m, r, row.get(r.link().list()));
+			loadLinks(m, r, row.get(r.link().list()), readOnly);
 			return true;
 		}
 		if (!r.ofEntities()) {
@@ -799,10 +861,12 @@ public final class Session {
 		JsonNode value = row.get(r.name());
 		if (r.many()) {
 			List<Object> items = new ArrayList<>();
+			Map<Object, JsonNode> read = new IdentityHashMap<>();
 			if (value != null && value.isArray()) {
 				for (JsonNode item : value) {
-					Object child = load(r.target(), item, false);
+					Object child = load(r.target(), item, false, readOnly);
 					items.add(child);
+					if (r.orderColumn() != null || r.mapKeyColumn() != null) read.put(child, item);
 					// the relation of the child back to this one: this one (as JPA providers do with the inverse side)
 					Relation back = r.inverse();
 					Managed c = context.of(child);
@@ -812,15 +876,15 @@ public final class Session {
 					}
 				}
 			}
-			if (r.orderColumn() != null) items.sort(java.util.Comparator.comparingLong(x -> position(context.of(x), r.orderColumn())));
+			if (r.orderColumn() != null) items.sort(java.util.Comparator.comparingLong(x -> position(column(x, read, r.orderColumn()))));
 			if (r.mapKeyColumn() != null) {
-				setKeyedCollection(r, entity, items);
+				setKeyedCollection(r, entity, items, read);
 			} else {
 				setCollection(r, entity, r.ordered(items));
 			}
 			m.children().put(r.name(), r.targets(entity));
 		} else {
-			Object target = value == null || value.isNull() ? null : load(r.target(), value, false);
+			Object target = value == null || value.isNull() ? null : load(r.target(), value, false, readOnly);
 			r.set(entity, target);
 			// a one-to-one read from the side of mappedBy: the owner back to this one
 			Relation back = r.inverse();
@@ -840,11 +904,10 @@ public final class Session {
 	 * A Map by a column of keys of its own ({@code @MapKeyColumn}): its entities by the key each one has in its row (the
 	 * class of the child has no field of it)
 	 */
-	private void setKeyedCollection(Relation r, Object entity, List<Object> items) {
+	private void setKeyedCollection(Relation r, Object entity, List<Object> items, Map<Object, JsonNode> read) {
 		List<Object> keys = new ArrayList<>();
 		for (Object item : items) {
-			Managed c = context.of(item);
-			JsonNode value = c == null || c.row == null ? null : c.row.get(r.mapKeyColumn());
+			JsonNode value = column(item, read, r.mapKeyColumn());
 			keys.add(value == null || value.isNull() ? null : Values.fromJson(value, r.mapKeyType()));
 		}
 		java.util.Map<Object, Object> map = r.collectionByKeys(items, keys);
@@ -907,7 +970,7 @@ public final class Session {
 					EntityType t = concrete(type, read);
 					JsonNode row = flatten(t, read);
 					Managed o = context.find(t.root(), t.keyOfRow(row));
-					if (o != null && owners.contains(o) && context.unread(o, r)) apply(o, r, row);
+					if (o != null && owners.contains(o) && context.unread(o, r)) apply(o, r, row, null);
 				}
 			}
 			// an owner without its row (deleted by another one): its collection, empty
@@ -945,14 +1008,14 @@ public final class Session {
 	}
 
 	/** A many-to-many read: the entities of its links, and the row of each link */
-	private void loadLinks(Managed m, Relation r, JsonNode links) {
+	private void loadLinks(Managed m, Relation r, JsonNode links, List<Managed> readOnly) {
 		List<Object> items = new ArrayList<>();
 		Map<Object, ObjectNode> rows = new IdentityHashMap<>();
 		if (links != null && links.isArray()) {
 			for (JsonNode link : links) {
 				JsonNode other = link.get(r.link().to());
 				if (other == null || other.isNull()) continue;
-				Object target = load(r.target(), other, false);
+				Object target = load(r.target(), other, false, readOnly);
 				items.add(target);
 				ObjectNode row = link.deepCopy();
 				row.remove(r.link().to());
@@ -1039,6 +1102,14 @@ public final class Session {
 		return m;
 	}
 
+	/** An entity of only reading is not written: what would be lost without a word is an error */
+	private static void writable(Managed m, String what) {
+		if (m.readOnly) {
+			throw new PersistenceError(Kind.STATE, m.type.name() + " " + m.id() + " was read with readOnly, so it can't be " + what
+				+ ": refresh it first, then change it");
+		}
+	}
+
 	private void cascade(Managed m, Cascade operation, Consumer<Object> action) {
 		for (Relation r : m.type.relations()) {
 			if (!r.cascades(operation)) continue;
@@ -1114,6 +1185,7 @@ public final class Session {
 		Managed m = context.of(entity);
 		if (m != null) {
 			if (m.state == State.REMOVED) throw new PersistenceError(Kind.ARGUMENT, "the entity was removed");
+			if (merged.isEmpty()) writable(m, "merged");
 			merged.put(entity, entity);
 			for (Relation r : m.type.relations()) {
 				if (!r.cascades(Cascade.MERGE)) continue;
@@ -1125,6 +1197,8 @@ public final class Session {
 		Object target = null;
 		if (key != null) {
 			Managed known = context.find(type, key);
+			// what is merged is written: the one of the context too
+			if (known != null && known.readOnly) refresh(known.entity);
 			target = known != null ? known.entity : find(type.type(), type.idOf(entity));
 		}
 		boolean isNew = target == null;
@@ -1213,6 +1287,7 @@ public final class Session {
 		}
 		Managed m = managed(entity);
 		if (m.state == State.REMOVED) return;
+		context.writable(m);
 		// the collections of the cascade read before anything is marked removed: a read flushes (AUTO), and an entity
 		// marked would be deleted before those of its cascade
 		readCascade(m, Collections.newSetFromMap(new IdentityHashMap<>()));
@@ -1624,6 +1699,7 @@ public final class Session {
 				case REMOVED -> deletes.add(m);
 				case MANAGED -> {
 					// a versioned entity whose collections changed, or with OPTIMISTIC_FORCE_INCREMENT: its version goes up
+					if (m.readOnly) continue;
 					if (context.changed(m, parents) || m.type.version() != null && (m.lock == 2 || collectionsChanged(m))) updates.add(m);
 				}
 			}
@@ -1671,9 +1747,9 @@ public final class Session {
 		// the links of the many-to-many: those taken out, then the new ones (after the inserts of both sides)
 		Map<Managed, Map<String, Map<Object, ObjectNode>>> links = new IdentityHashMap<>();
 		List<Op> added = new ArrayList<>();
-		for (Managed m : context.all()) linkOps(m, ops, added, links);
+		for (Managed m : context.all()) if (!m.readOnly) linkOps(m, ops, added, links);
 		Map<Managed, Map<String, List<JsonNode>>> values = new IdentityHashMap<>();
-		for (Managed m : context.all()) elementOps(m, ops, added, values);
+		for (Managed m : context.all()) if (!m.readOnly) elementOps(m, ops, added, values);
 		ops.addAll(added);
 		for (Managed m : deleteOrder) {
 			ops.addAll(secondaryOps(m, "delete", parents));
@@ -1984,6 +2060,7 @@ public final class Session {
 				"pessimistic locks need an interactive transaction of the gateway: lambdaorm.gateway.transactions=auto or interactive (G1)");
 		}
 		if (m.state == State.NEW) return;
+		writable(m, "locked");
 		if (tx == null) tx = gateway.begin(scope);
 		String wait = timeout != null && timeout == 0 ? ", 'nowait'" : "";
 		String query = m.type.name() + ".filter(p => " + keyFilter(m.type) + ").lock('" + (write ? "write" : "read") + "'" + wait + ")";
@@ -2017,6 +2094,7 @@ public final class Session {
 		if (!active) throw new PersistenceError(Kind.TRANSACTION_REQUIRED, "a lock needs a transaction");
 		if (m.type.version() == null) throw new PersistenceError(Kind.MODEL, m.type.name() + " has no @Version: it can't be locked optimistically");
 		if (m.state == State.NEW) return;
+		writable(m, "locked");
 		m.lock = Math.max(m.lock, increment ? 2 : 1);
 	}
 

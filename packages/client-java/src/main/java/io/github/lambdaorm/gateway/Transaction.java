@@ -1,6 +1,7 @@
 package io.github.lambdaorm.gateway;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import java.util.function.Consumer;
 
 /**
  * An interactive transaction of the gateway (G1, gateway ≥ 9.6, with {@code transactions.enabled} and the action
@@ -66,6 +67,19 @@ public final class Transaction implements AutoCloseable {
 	public JsonNode execute(String query, Object data) {
 		open();
 		return client.call("execute", GatewayClient.args("query", query, "data", data, "transaction", id));
+	}
+
+	/**
+	 * Runs a query in the transaction and gives its rows one at a time, as {@link GatewayClient#forEachRow}.
+	 *
+	 * @param query the expression of λORM
+	 * @param data its variables, or null
+	 * @param each what to do with each row
+	 * @return null when the result was a list; else the result
+	 */
+	public JsonNode forEachRow(String query, Object data, Consumer<JsonNode> each) {
+		open();
+		return client.rows(GatewayClient.args("query", query, "data", data, "transaction", id), each);
 	}
 
 	/**

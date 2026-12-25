@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.4.0 (2026-12-25)
+
+- **The hint `lambdaorm.gateway.readOnly` of a query**: its entities are only to read. The context keeps no copy of their state, so
+  they take less memory, and their changes are not written. See **Large reads** in the README.
+- **A result is no longer whole in memory as JSON**: each entity is made as its row is read from the answer. 100 000 rows of 16
+  columns, with 512 MB of heap, were an `OutOfMemoryError` and now fit.
+- It needs the Java client 0.11.0, which it brings.
+
 ## 0.3.0 (2026-12-25)
 
 - **`lambdaorm.gateway.lazyToOne=true`** (`false` by default): a relation to one `LAZY` waits, and is not read with its

@@ -35,6 +35,8 @@ public class GatewayQuery<X> implements TypedQuery<X> {
 	public static final String VIEW = "lambdaorm.gateway.view";
 	/** the hint of the stage of λORM of a query */
 	public static final String STAGE = "lambdaorm.gateway.stage";
+	/** the hint of a query whose entities are only to read: less memory, and their changes are not written */
+	public static final String READ_ONLY = "lambdaorm.gateway.readOnly";
 
 	/**
 	 * The parameters of JPQL in a query of λORM (what Spring Data finds to bind): {@code :name} is the variable name,
@@ -166,23 +168,24 @@ public class GatewayQuery<X> implements TypedQuery<X> {
 	private List<Object> run(int from, int most) {
 		Scope scope = hints.containsKey(VIEW) || hints.containsKey(STAGE)
 			? new Scope(text(hints.get(STAGE)), text(hints.get(VIEW))) : null;
+		boolean readOnly = hints.get(READ_ONLY) != null && Boolean.parseBoolean(hints.get(READ_ONLY).toString().trim());
 		var fetch = GraphNode.fetch(session.factory().entityModel(), hints);
 		if (plan == null) {
 			Class<?> entity = resultClass != null && session.factory().entityModel().get(resultClass) != null ? resultClass : null;
-			return JakartaErrors.call(session, true, () -> session.nativeQuery(text, entity, values, from, most, scope));
+			return JakartaErrors.call(session, true, () -> session.nativeQuery(text, entity, values, from, most, scope, readOnly));
 		}
 		if (Unsupported.isPessimistic(lockMode)) {
 			// its rows locked in the interactive transaction (P6, L6)
 			Object timeout = hints.get("jakarta.persistence.lock.timeout");
 			boolean nowait = timeout != null && "0".equals(timeout.toString().trim());
 			JakartaErrors.run(session, true, () -> session.lockNextSelect(lockMode != LockModeType.PESSIMISTIC_READ, nowait));
-			List<Object> rows = JakartaErrors.call(session, true, () -> session.select(plan, values, from, most, scope, fetch));
+			List<Object> rows = JakartaErrors.call(session, true, () -> session.select(plan, values, from, most, scope, fetch, readOnly));
 			if (lockMode == LockModeType.PESSIMISTIC_FORCE_INCREMENT) {
 				for (Object e : rows) JakartaErrors.run(session, true, () -> session.lock(e, true));
 			}
 			return rows;
 		}
-		List<Object> rows = JakartaErrors.call(session, true, () -> session.select(plan, values, from, most, scope, fetch));
+		List<Object> rows = JakartaErrors.call(session, true, () -> session.select(plan, values, from, most, scope, fetch, readOnly));
 		Boolean increment = Unsupported.lock(lockMode);
 		if (increment != null && plan.kind() == QueryPlan.Kind.ENTITIES) {
 			for (Object e : rows) JakartaErrors.run(session, true, () -> session.lock(e, increment));

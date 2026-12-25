@@ -879,4 +879,138 @@ class SessionTest {
 		String script = gateway.asked.get(gateway.asked.size() - 1);
 		assertTrue(script.indexOf("States.") < script.indexOf("Countries."), script);
 	}
+
+	// ---- a query of only reading (lambdaorm.gateway.readOnly)
+
+	static List<Object> readOnly(Session s, String jpql) {
+		return s.select(s.factory().plan(jpql), Map.of(), 0, -1, null, Set.of(), true);
+	}
+
+	static final String ARG_WITH_BUE = "{\"iso3\":\"ARG\",\"name\":\"Argentina\",\"states\":[" + BUE + "]}";
+
+	@Test
+	void whatAReadOnlyQueryReadsIsNotWritten() {
+		Session s = session();
+		gateway.answers.add("[" + ARG_WITH_BUE + "]");
+		Country arg = (Country) readOnly(s, "SELECT c FROM Countries c JOIN FETCH c.states").get(0);
+		State bue = arg.states.get(0);
+		// it is of the context: one object for each row, with its relations
+		assertTrue(s.contains(arg) && s.contains(bue));
+		assertSame(arg, bue.country);
+		assertSame(arg, s.find(Country.class, "ARG"));
+		s.begin();
+		arg.name = "Argentina!";
+		bue.name = "Buenos Aires!";
+		arg.states.clear();
+		arg.states.add(new State());
+		s.flush();
+		s.commit();
+		assertEquals(1, gateway.asked.size(), "nothing written: " + gateway.asked);
+	}
+
+	@Test
+	void aReadOnlyQueryLeavesTheEntitiesOfTheContextAsTheyWere() {
+		Session s = session();
+		gateway.answers.add("[" + ARG + "]");
+		Country arg = s.find(Country.class, "ARG");
+		gateway.answers.add("[" + ARG + ",{\"iso3\":\"URY\",\"name\":\"Uruguay\"}]");
+		List<Object> all = readOnly(s, "SELECT c FROM Countries c");
+		assertSame(arg, all.get(0));
+		s.begin();
+		arg.name = "Argentina!";
+		((Country) all.get(1)).name = "Uruguay!";
+		gateway.answers.add("[1]");
+		s.commit();
+		String written = gateway.data.get(2).toString();
+		assertTrue(written.contains("Argentina!") && !written.contains("Uruguay"), written);
+	}
+
+	@Test
+	void aRefreshMakesAReadOnlyEntityWritable() {
+		Session s = session();
+		gateway.answers.add("[" + ARG + "]");
+		Country arg = (Country) readOnly(s, "SELECT c FROM Countries c").get(0);
+		s.begin();
+		// saved as it is, its changes would be lost without a word
+		PersistenceError e = assertThrows(PersistenceError.class, () -> s.merge(arg));
+		assertTrue(e.getMessage().contains("refresh"), e.getMessage());
+		gateway.answers.add("[" + ARG + "]");
+		s.refresh(arg);
+		assertSame(arg, s.merge(arg));
+		arg.name = "Argentina!";
+		gateway.answers.add("[1]");
+		s.commit();
+		assertTrue(gateway.asked.get(2).contains("Countries.update()"), gateway.asked.get(2));
+	}
+
+	@Test
+	void aMergeOnAReadOnlyEntityIsWritten() {
+		Session s = session();
+		gateway.answers.add("[" + ARG + "]");
+		readOnly(s, "SELECT c FROM Countries c");
+		Country detached = new Country();
+		detached.iso3 = "ARG";
+		detached.name = "Argentina!";
+		s.begin();
+		gateway.answers.add("[" + ARG + "]");
+		s.merge(detached);
+		gateway.answers.add("[1]");
+		s.commit();
+		assertTrue(gateway.asked.get(2).contains("Countries.update()"), gateway.asked.toString());
+		assertTrue(gateway.data.get(2).toString().contains("Argentina!"), gateway.data.get(2).toString());
+	}
+
+	@Test
+	void aReadOnlyEntityIsRemovedWithThoseOfItsCascade() {
+		Session s = session();
+		gateway.answers.add("[" + ARG + "]");
+		Country arg = (Country) readOnly(s, "SELECT c FROM Countries c").get(0);
+		s.begin();
+		gateway.answers.add("[" + ARG_WITH_BUE + "]");
+		s.remove(arg);
+		gateway.answers.add("[1,1]");
+		s.commit();
+		String script = gateway.asked.get(2);
+		assertTrue(script.contains("States.delete") && script.indexOf("States.") < script.indexOf("Countries."), script);
+		assertFalse(s.contains(arg));
+	}
+
+	@Test
+	void aLazyCollectionOfAReadOnlyEntityIsReadWhenUsed() {
+		Session s = session();
+		gateway.answers.add("[" + ARG + "]");
+		Country arg = (Country) readOnly(s, "SELECT c FROM Countries c").get(0);
+		assertFalse(s.isLoaded(arg, "states"));
+		gateway.answers.add("[" + ARG_WITH_BUE + "]");
+		assertEquals("Buenos Aires", arg.states.get(0).name);
+		assertEquals(2, gateway.asked.size());
+	}
+
+	@Test
+	void aNewEntityRefersToAReadOnlyOne() {
+		Session s = session();
+		gateway.answers.add("[" + ARG + "]");
+		State state = new State();
+		state.name = "Salta";
+		state.country = (Country) readOnly(s, "SELECT c FROM Countries c").get(0);
+		s.begin();
+		s.persist(state);
+		gateway.answers.add("[{\"id\":10}]");
+		s.commit();
+		assertTrue(gateway.data.get(1).toString().contains("\"countryCode\":\"ARG\""), gateway.data.get(1).toString());
+	}
+
+	// ---- the rows of a result, one at a time
+
+	@Test
+	void anErrorOfTheReadMarksTheTransactionAndOneOfARowDoesNot() {
+		Session s = session();
+		s.begin();
+		gateway.answers.add("[{\"name\":\"without its key\"}]");
+		assertThrows(PersistenceError.class, () -> states(s, "SELECT c FROM Countries c"));
+		assertFalse(s.rollbackOnly());
+		gateway.answers.add("!the read failed");
+		assertThrows(PersistenceError.class, () -> states(s, "SELECT c FROM Countries c"));
+		assertTrue(s.rollbackOnly());
+	}
 }

@@ -2,18 +2,22 @@
 
 Escrito el 2026-12-25, con el gateway 9.38.7, el cliente de Java 0.10.0 y los proveedores de JPA 0.2.3.
 
-**Estado:** los puntos 1 y 5 están hechos, en la 0.3.0. Faltan el 2, el 3 y el 4.
+**Estado:** los puntos 1 y 5 están en la 0.3.0; el 2 y el 3, en la 0.4.0. Falta el 4.
 
-| `flat.100k.execute`, el mismo día | Tiempo (mediana) |
+`flat.100k.execute`, el 2026-12-25, con 1 GB de heap (mediana de cada una de 2 corridas; el gateway era el 9.36.0, igual para todas; el cliente de Java, con el 9.38.7):
+
+| Proveedor | Tiempo |
 |---|--:|
-| 0.2.3, publicada | 2,8 a 3,6 s (3 corridas) |
-| con el punto 5 | 2,6 y 2,7 s (2 corridas) |
-| con el punto 5 y `lazyToOne=true` | 1,5 y 2,1 s (2 corridas) |
-| cliente de Java | 0,75 s |
+| 0.3.0 | 2,73 y 2,86 s |
+| 0.3.0 con `lazyToOne=true` | 1,78 s (1 corrida) |
+| 0.4.0 | 2,40 y 2,43 s |
+| 0.4.0 con el hint `readOnly` | 1,74 y 1,87 s |
+| 0.4.0 con `lazyToOne=true` | 1,67 y 1,49 s |
+| 0.4.0 con los dos | 1,15 y 1,15 s |
+| cliente de Java, como referencia | 0,75 s |
 
-El pico de memoria del contenedor casi no cambia (1,06 a 1,15 GB): Java usa todo el heap que tiene. En un banco en memoria,
-cada entidad de 16 campos pasa de 3 283 a 2 200 bytes. Con lo que queda en el contexto, el heap sigue cerca del límite, y
-por eso varían los tiempos: es lo que resuelven los puntos 2 y 3.
+Con 512 MB de heap, la 0.3.0 termina con `OutOfMemoryError` (2 de 2) y la 0.4.0 pasa: 2,61 s, y 1,75 s con `readOnly`. Con los
+dos ajustes entra en 256 MB, en 1,23 s.
 
 ## El problema
 
@@ -54,7 +58,7 @@ mejoras no están medidas: hay que medir cada punto por separado.
 - **Decidir después:** proxies de verdad. Piden generar clases, no sirven con campos públicos ni clases `final`, y
   agregan una dependencia.
 
-### 2. Consultas de solo lectura
+### 2. Consultas de solo lectura (hecho: hint `lambdaorm.gateway.readOnly`)
 
 - **Hoy:** `Session.load` llama a `PersistenceContext.settle` por cada entidad: `written` copia la fila entera y vuelve a
   pasar cada campo a JSON (las fechas también), y quedan guardadas `row` y `snapshot`.
@@ -63,7 +67,10 @@ mejoras no están medidas: hay que medir cada punto por separado.
 - **Hay que resolver:** qué pasa si la entidad ya estaba en el contexto (queda como estaba), si se usa una de sus
   colecciones `LAZY` (`initialize` usa la clave, que sale de la entidad) y si se la borra o se la pasa a `merge`.
 
-### 3. Crear las entidades a medida que llega la respuesta
+### 3. Crear las entidades a medida que se lee la respuesta (hecho: `GatewayClient.forEachRow`)
+
+- **Cómo quedó:** la respuesta llega entera, como bytes (comprimidos si vinieron así), y las filas se leen de esos bytes, de a una.
+  No hace falta el texto ni el árbol, y un corte de la conexión falla antes de crear la primera entidad.
 
 - **Hoy:** `RestChannel.call` tiene los bytes, el texto y el árbol de Jackson de toda la respuesta, y `Session.select`
   crea las entidades con el árbol todavía entero en memoria.
