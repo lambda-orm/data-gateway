@@ -1025,6 +1025,11 @@ async fn admin(t: &Arc<HttpTransport>, req: &Req, who: &Principal, rest: &str) -
             Ok(b) => answer(admin.wizard_preview(who, &b).await, false),
             Err(error) => error_response(&error),
         },
+        // the sample data of a known schema, in a SQLite of the workspace
+        (Method::POST, ["workspaces", schema, "known-mock"]) => match body() {
+            Ok(b) => answer(admin.known_mock(who, &schema_param(schema), &b).await, false),
+            Err(error) => error_response(&error),
+        },
         // the project of a known schema: each query planned on what was chosen
         (Method::POST, ["schema-wizard", "project"]) => match body() {
             Ok(b) => answer(admin.known_project(who, &b).await, false),
