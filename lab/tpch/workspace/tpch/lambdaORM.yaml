@@ -155,7 +155,7 @@ infrastructure:
             - { name: type, mapping: p_type }
             - { name: size, mapping: p_size }
             - { name: container, mapping: p_container }
-            - { name: retailPrice, mapping: p_retailprice, dbType: numeric(15,2) }
+            - { name: retailPrice, mapping: p_retailprice, dbType: "numeric(15,2)" }
             - { name: comment, mapping: p_comment }
         - name: Suppliers
           mapping: supplier
@@ -165,7 +165,7 @@ infrastructure:
             - { name: address, mapping: s_address }
             - { name: nationKey, mapping: s_nationkey }
             - { name: phone, mapping: s_phone }
-            - { name: acctBal, mapping: s_acctbal, dbType: numeric(15,2) }
+            - { name: acctBal, mapping: s_acctbal, dbType: "numeric(15,2)" }
             - { name: comment, mapping: s_comment }
         - name: PartSupps
           mapping: partsupp
@@ -173,7 +173,7 @@ infrastructure:
             - { name: partKey, mapping: ps_partkey }
             - { name: suppKey, mapping: ps_suppkey }
             - { name: availQty, mapping: ps_availqty }
-            - { name: supplyCost, mapping: ps_supplycost, dbType: numeric(15,2) }
+            - { name: supplyCost, mapping: ps_supplycost, dbType: "numeric(15,2)" }
             - { name: comment, mapping: ps_comment }
         - name: Customers
           mapping: customer
@@ -183,7 +183,7 @@ infrastructure:
             - { name: address, mapping: c_address }
             - { name: nationKey, mapping: c_nationkey }
             - { name: phone, mapping: c_phone }
-            - { name: acctBal, mapping: c_acctbal, dbType: numeric(15,2) }
+            - { name: acctBal, mapping: c_acctbal, dbType: "numeric(15,2)" }
             - { name: mktSegment, mapping: c_mktsegment }
             - { name: comment, mapping: c_comment }
         - name: Orders
@@ -192,7 +192,7 @@ infrastructure:
             - { name: orderKey, mapping: o_orderkey, dbType: bigint }
             - { name: custKey, mapping: o_custkey }
             - { name: orderStatus, mapping: o_orderstatus }
-            - { name: totalPrice, mapping: o_totalprice, dbType: numeric(15,2) }
+            - { name: totalPrice, mapping: o_totalprice, dbType: "numeric(15,2)" }
             - { name: orderDate, mapping: o_orderdate }
             - { name: orderPriority, mapping: o_orderpriority }
             - { name: clerk, mapping: o_clerk }
@@ -205,10 +205,10 @@ infrastructure:
             - { name: partKey, mapping: l_partkey }
             - { name: suppKey, mapping: l_suppkey }
             - { name: lineNumber, mapping: l_linenumber }
-            - { name: quantity, mapping: l_quantity, dbType: numeric(15,2) }
-            - { name: extendedPrice, mapping: l_extendedprice, dbType: numeric(15,2) }
-            - { name: discount, mapping: l_discount, dbType: numeric(15,2) }
-            - { name: tax, mapping: l_tax, dbType: numeric(15,2) }
+            - { name: quantity, mapping: l_quantity, dbType: "numeric(15,2)" }
+            - { name: extendedPrice, mapping: l_extendedprice, dbType: "numeric(15,2)" }
+            - { name: discount, mapping: l_discount, dbType: "numeric(15,2)" }
+            - { name: tax, mapping: l_tax, dbType: "numeric(15,2)" }
             - { name: returnFlag, mapping: l_returnflag }
             - { name: lineStatus, mapping: l_linestatus }
             - { name: shipDate, mapping: l_shipdate }
