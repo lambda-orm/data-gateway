@@ -1,5 +1,17 @@
 # @lambdaorm/ui
 
+## 0.19.0
+
+### Minor Changes
+
+- 41586db: The sample data of the known products (Mock): marked in the catalogue of the wizard of a new source, and offered in the place of their database. Offered when the connection has `createMock` (data-gateway ≥ 9.39).
+- 427ed84: Performance tests in the workbench: steps that run the queries and scripts of the projects and of the workbench, one after another, at once or as a cycle, one group in another, with sleeps, ramps of concurrency, limits and warm-up; as YAML, as a tree and as a diagram, with a report of each run and the comparison of two. Offered when the connection has `performance` (`performanceRunner`, a backend that runs them).
+- 31c402d: What is opened opens in the last tab chosen among those it has (Query, Config, List, Diagram, Properties…), in whatever view it was chosen; it is remembered in the browser. `useRecentTab` does it for the views of the application.
+
+### Patch Changes
+
+- 68068a7: "save to file…" no longer does nothing in silence: data or options that are not valid are said before a file is asked for; a dialog the browser can't open is a download; and when no file is chosen it says so, with a button to download it.
+
 ## 0.18.0
 
 ### Minor Changes
