@@ -66,6 +66,9 @@ public final class EntityType {
 	private List<String> assigned = List.of();
 	private final java.util.Set<String> notInserted = new java.util.LinkedHashSet<>();
 	private final java.util.Set<String> notUpdated = new java.util.LinkedHashSet<>();
+	/** the fields (a property or a relation) an insert, or an update, doesn't take the value of */
+	private final java.util.Set<String> notInsertable = new java.util.HashSet<>();
+	private final java.util.Set<String> notUpdatable = new java.util.HashSet<>();
 	private final List<Relation> declared = new ArrayList<>();
 	private Attribute version;
 	private String entityName;
@@ -377,6 +380,10 @@ public final class EntityType {
 		t.inheritance = parent.root().inheritance;
 		t.attributes.addAll(parent.attributes);
 		t.relations.addAll(parent.relations);
+		t.notInserted.addAll(parent.notInserted);
+		t.notUpdated.addAll(parent.notUpdated);
+		t.notInsertable.addAll(parent.notInsertable);
+		t.notUpdatable.addAll(parent.notUpdatable);
 		parent.subTypes.add(t);
 		return t;
 	}
@@ -540,6 +547,42 @@ public final class EntityType {
 	 */
 	public java.util.Set<String> notUpdated() {
 		return notUpdated;
+	}
+
+	/**
+	 * A field that an insert or an update doesn't write, with its properties.
+	 *
+	 * @param field the property of the field, or the name of its relation
+	 * @param properties its properties
+	 * @param insert of an insert; else of an update
+	 */
+	void readOnly(String field, List<String> properties, boolean insert) {
+		(insert ? notInsertable : notUpdatable).add(field);
+		(insert ? notInserted : notUpdated).addAll(properties);
+	}
+
+	/** A column mapped twice (a field, and the key of a relation) is left out only when none of the two writes it */
+	void settleReadOnly() {
+		notInserted.removeIf(p -> hasWriter(p, notInsertable));
+		notUpdated.removeIf(p -> hasWriter(p, notUpdatable));
+	}
+
+	private boolean hasWriter(String property, java.util.Set<String> readOnly) {
+		if (attribute(property) != null && !readOnly.contains(property)) return true;
+		for (Relation r : relations) {
+			if (!r.many() && !r.mappedOne() && r.from().contains(property) && !readOnly.contains(r.name())) return true;
+		}
+		return false;
+	}
+
+	/**
+	 * @param field the property of a field, or the name of a relation to one
+	 * @param property the property it maps
+	 * @param insert for an insert; else for an update
+	 * @return whether the value of the property is the one of another field that maps it, because this one is read only
+	 */
+	public boolean yields(String field, String property, boolean insert) {
+		return (insert ? notInsertable : notUpdatable).contains(field) && !(insert ? notInserted : notUpdated).contains(property);
 	}
 
 	void secondaries(List<Secondary> secondaries) {

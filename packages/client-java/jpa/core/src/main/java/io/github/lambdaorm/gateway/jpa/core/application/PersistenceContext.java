@@ -205,15 +205,20 @@ final class PersistenceContext {
 		Map<String, Reference> references = new LinkedHashMap<>();
 		// the parts of the id its relations give (@MapsId), now that their entities have theirs
 		if (m.state == State.NEW) m.type.mapIds(m.entity);
-		for (Attribute a : m.type.attributes()) data.set(a.name(), a.json(m.entity));
+		// a column mapped twice: the value is the one of the field that isn't read only
+		boolean insert = m.state == State.NEW;
+		for (Attribute a : m.type.attributes()) {
+			if (!m.type.yields(a.name(), a.name(), insert)) data.set(a.name(), a.json(m.entity));
+		}
 		for (Relation r : m.type.relations()) {
 			if (r.many() || r.mappedOne()) continue;
 			Object target = r.get(m.entity);
 			for (int i = 0; i < r.from().size(); i++) {
 				String from = r.from().get(i);
+				if (m.type.yields(r.name(), from, insert)) continue;
 				if (target != null) {
 					put(data, references, from, valueOf(target, r.to().get(i), r.target()));
-				} else if (m.loaded.contains(r.name()) && m.type.attribute(from) == null) {
+				} else if (m.loaded.contains(r.name()) && (m.type.attribute(from) == null || m.type.yields(from, from, insert))) {
 					data.set(from, NullNode.getInstance());
 				}
 			}

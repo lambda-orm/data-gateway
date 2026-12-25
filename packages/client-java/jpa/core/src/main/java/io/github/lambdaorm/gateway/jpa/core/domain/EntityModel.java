@@ -451,13 +451,14 @@ public final class EntityModel {
 		for (FieldDescriptor f : d.fields()) {
 			if (f.kind() == FieldKind.BASIC || f.kind() == FieldKind.ID || f.kind() == FieldKind.VERSION) written(type, f, List.of(f.name()));
 		}
+		type.settleReadOnly();
 		return type;
 	}
 
 	/** The properties of a field an insert or an update doesn't write ({@code insertable}, {@code updatable}) */
 	private static void written(EntityType type, FieldDescriptor f, List<String> properties) {
-		if (!f.mapping().insertable()) type.notInserted().addAll(properties);
-		if (!f.mapping().updatable()) type.notUpdated().addAll(properties);
+		if (!f.mapping().insertable()) type.readOnly(f.name(), properties, true);
+		if (!f.mapping().updatable()) type.readOnly(f.name(), properties, false);
 	}
 
 	private static EntityType.Inheritance inheritance(String strategy, String where, List<String> errors) {
@@ -589,6 +590,10 @@ public final class EntityModel {
 			}
 		}
 		relations(t, domain, own, entities, where, errors);
+		for (FieldDescriptor f : own) {
+			if (f.kind() == FieldKind.BASIC) written(t, f, List.of(f.name()));
+		}
+		t.settleReadOnly();
 		return errors.size() > before ? null : t;
 	}
 
