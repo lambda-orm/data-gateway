@@ -4,6 +4,11 @@ All notable changes to this project will be documented in this file.
 
 ## Versions
 
+### 9.38.7 (unreleased)
+
+- **Deleting a row that others reference is a `409` with the category `foreign_key` on SQL Server too**: it was a `500`.
+- What a dialect doesn't have is a `400`, not a `500`.
+
 ### 9.38.6 (2026-12-25)
 
 - **λORM 0.3.0. It fixes a security failure in how an expression is read: updating is advisable.** An expression has a limit

@@ -208,7 +208,7 @@ fn category(code: Option<&str>, message: &str) -> Option<&'static str> {
         "e11000",
     ]) {
         Some("unique")
-    } else if has(&["foreign key"]) {
+    } else if has(&["foreign key", "reference constraint"]) {
         Some("foreign_key")
     } else if has(&[
         "not-null constraint",
@@ -285,7 +285,8 @@ impl From<lambdaorm::Error> for GatewayError {
             _ => None,
         };
         let mut status = match name {
-            "ValidationError" | "SchemaError" | "SintaxisError" | "LanguageError" | "ContextError" => 400,
+            "ValidationError" | "SchemaError" | "SintaxisError" | "LanguageError" | "ContextError"
+            | "NotImplemented" => 400,
             "ViewError" | "AuthorizationError" => 403,
             "CrossSourceError" | "TooManyRowsError" => 422,
             "DestructiveChangeError" => 409,
@@ -437,6 +438,13 @@ mod tests {
             category(Some("547"), "The INSERT statement conflicted with the CHECK constraint"),
             Some("check")
         );
+        // SQL Server names the constraint another way when the row that goes has children
+        for text in [
+            "The DELETE statement conflicted with the REFERENCE constraint \"items_FK\"",
+            "The DELETE statement conflicted with the SAME TABLE REFERENCE constraint \"parent_FK\"",
+        ] {
+            assert_eq!(category(Some("547"), text), Some("foreign_key"));
+        }
         assert_eq!(
             category(Some("HY000"), "Lock wait timeout exceeded; try restarting transaction"),
             Some("lock_timeout")
@@ -446,6 +454,12 @@ mod tests {
             Some("not_null")
         );
         assert_eq!(category(None, "something else"), None);
+    }
+
+    #[test]
+    fn what_a_dialect_does_not_have_is_a_400() {
+        let e: GatewayError = lambdaorm::Error::NotImplemented("upsert is not supported on MongoDB yet".into()).into();
+        assert_eq!((e.status, e.name.as_str()), (400, "NotImplemented"));
     }
 
     #[test]
