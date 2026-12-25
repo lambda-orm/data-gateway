@@ -80,9 +80,9 @@ func (r *Repository[T]) Delete(ctx context.Context, entity T, include ...string)
 	return count(r.Query().include(include).action(ctx, "delete()", entity))
 }
 
-// BulkDelete deletes several entities by their keys.
-func (r *Repository[T]) BulkDelete(ctx context.Context, entities []T, include ...string) (any, error) {
-	return r.Query().include(include).action(ctx, "bulkDelete()", entities)
+// BulkDelete deletes several entities by their keys (with the relations of include): the number of rows.
+func (r *Repository[T]) BulkDelete(ctx context.Context, entities []T, include ...string) (int64, error) {
+	return count(r.Query().include(include).action(ctx, "bulkDelete()", entities))
 }
 
 // BulkMerge updates or inserts several entities.

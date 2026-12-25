@@ -72,9 +72,9 @@ public class Repository<T>(GatewayClient client, string name, RepositoryOptions?
     public Task<long> DeleteAsync(T entity, string? include = null, CancellationToken cancel = default) =>
         Query().Include(include).CountAsync("delete()", entity, cancel);
 
-    /// <summary>Deletes several entities by their keys.</summary>
-    public Task<JsonNode?> BulkDeleteAsync(IEnumerable<T> entities, string? include = null, CancellationToken cancel = default) =>
-        Query().Include(include).ActionAsync("bulkDelete()", entities, cancel);
+    /// <summary>Deletes several entities by their keys (with the relations of include): the number of rows.</summary>
+    public Task<long> BulkDeleteAsync(IEnumerable<T> entities, string? include = null, CancellationToken cancel = default) =>
+        Query().Include(include).CountAsync("bulkDelete()", entities, cancel);
 
     /// <summary>Updates or inserts several entities.</summary>
     public Task<JsonNode?> BulkMergeAsync(IEnumerable<T> entities, string? include = null, CancellationToken cancel = default) =>

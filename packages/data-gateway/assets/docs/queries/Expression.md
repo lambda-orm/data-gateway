@@ -56,6 +56,7 @@ The same query runs on any other engine: on MySQL, for example, the pagination b
 | update | Updates records; it always has a filter. | UPDATE with WHERE | [Update](Update.md) |
 | updateAll | Updates all the records of an entity. | UPDATE without WHERE | [Update](Update.md) |
 | delete | Deletes records; it always has a filter. | DELETE with WHERE | [Delete](Delete.md) |
+| bulkDelete | Deletes a list of records by their primary keys. | DELETE with WHERE … IN | [Delete](Delete.md#delete-a-list-of-records) |
 | deleteAll | Deletes all the records of an entity. | DELETE without WHERE | [Delete](Delete.md) |
 
 - There is no method for joins: an INNER JOIN is deduced when the query navigates a relation, as in `p.category.name` (see [Join](Join.md)); when the related entity is in another source, the query is solved across sources (see [Queries across sources](CrossSource.md)).

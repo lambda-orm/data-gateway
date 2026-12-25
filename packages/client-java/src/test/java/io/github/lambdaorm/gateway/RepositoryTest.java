@@ -97,6 +97,8 @@ class RepositoryTest {
 			{ 200, "2" },
 			{ 200, "[1,1]" },
 			{ 200, "1" },
+			{ 200, "2" },
+			{ 200, "1" },
 			{ 200, "[]" } });
 		try (GatewayClient client = GatewayClient.connect(url + "/lab", GatewayOptions.builder().env(name -> null).build())) {
 			Repository<Country> countries = new Repository<>(client, "Countries", Country.class, RepositoryOptions.view("lab.reader"));
@@ -106,12 +108,15 @@ class RepositoryTest {
 			assertEquals(2, countries.query().filter("p => p.iso3 == iso3").deleteAll(Map.of("iso3", "ARG")));
 			countries.bulkInsert(List.of(new Country().setIso3("ARG").setPopulation(45L)), "p => p.states");
 			assertEquals(1, countries.update(new Country().setIso3("ARG").setName("Argentina!")));
+			assertEquals(2, countries.bulkDelete(List.of(new Country().setIso3("ARG"), new Country().setIso3("BRA"))));
+			assertEquals(1, countries.bulkDelete(List.of(new Country().setIso3("ARG")), "p => p.states"));
 			assertNull(countries.query().filter("p => p.iso3 == 'XXX'").first(null));
 			assertEquals("Countries.map(p => { name: p.name })", countries.query().map("p => { name: p.name }").text());
 		}
 		List<String> queries = List.of("Countries.first().filter(p => p.iso3 == iso3).include(p => p.states)",
 			"Countries.filter(p => p.region == 'Americas').sort(p => p.name).page(1, 10)", "Countries.deleteAll().filter(p => p.iso3 == iso3)",
-			"Countries.bulkInsert().include(p => p.states)", "Countries.update()");
+			"Countries.bulkInsert().include(p => p.states)", "Countries.update()",
+			"Countries.bulkDelete()", "Countries.bulkDelete().include(p => p.states)");
 		for (int i = 0; i < queries.size(); i++) {
 			assertEquals(queries.get(i), seen.get(i).body().path("query").asText());
 			assertEquals("lab.reader", seen.get(i).body().path("options").path("view").asText());

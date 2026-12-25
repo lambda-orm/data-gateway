@@ -20,6 +20,7 @@ func TestRepositoryQueriesAsText(t *testing.T) {
 		2,                  // DeleteAll
 		[]any{1.0, 1.0},    // BulkInsert
 		1,                  // Update
+		2,                  // BulkDelete
 		[]map[string]any{}, // First, none
 	}
 	server, requests := fake(t, func(w http.ResponseWriter, _ *http.Request, _ seen) {
@@ -49,6 +50,9 @@ func TestRepositoryQueriesAsText(t *testing.T) {
 	if n, err := countries.Update(ctx, country{Iso3: "ARG", Name: "Argentina!"}); err != nil || n != 1 {
 		t.Fatalf("%v %v", n, err)
 	}
+	if n, err := countries.BulkDelete(ctx, []country{{Iso3: "ARG"}, {Iso3: "BRA"}}, "p => p.states"); err != nil || n != 2 {
+		t.Fatalf("%v %v", n, err)
+	}
 	none, err := countries.Query().Filter("p => p.iso3 == 'XXX'").First(ctx, nil)
 	if err != nil || none != nil {
 		t.Fatalf("%v %v", none, err)
@@ -60,6 +64,7 @@ func TestRepositoryQueriesAsText(t *testing.T) {
 		"Countries.deleteAll().filter(p => p.iso3 == iso3)",
 		"Countries.bulkInsert().include(p => p.states)",
 		"Countries.update()",
+		"Countries.bulkDelete().include(p => p.states)",
 	}
 	for i, query := range want {
 		r := (*requests)[i]

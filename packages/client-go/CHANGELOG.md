@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.13.0 (unreleased)
+
+- **`BulkDelete` of a repository answers the number of rows deleted** (`int64`), as `delete` does. It works from the gateway
+  9.38.7; before, it was always an error.
+
 ## 0.12.0 (2026-12-21)
 
 - **The trace of OpenTelemetry without writing it**: without `WithTraceparent`, each request sends the `traceparent` of

@@ -199,9 +199,9 @@ context (`context.x`). They are validated when the schema loads, and they use on
 | `include`, join or filter by a relation to another entity | `read` of the other one | `readExp` of the other one |
 | `insert`, `bulkInsert` | `write` | `writeExp` in memory, on the rows |
 | `update` by key or with a filter | `write`; also `read` if the filter names other properties than the key, or the new values use the current ones (`p.count + 1`) | `writeExp` in the filter and on the new values |
-| `delete` by key or with a filter | `write`; also `read` if the filter names other properties than the key | `writeExp` in the filter |
+| `delete` by key or with a filter, `bulkDelete` | `write`; also `read` if the filter names other properties than the key | `writeExp` in the filter |
 | `upsert`, `merge`, `bulkMerge` | `read` and `write` | With a filter of the writes (`writeExp`, the `readExp` that replaces it, or the `filter` of the view) they **aren't allowed** (`AuthorizationError`): their update by key would overwrite another's row. Use `insert` and `update` |
-| `bulkDelete`, `insertConditional` | `write` | With a filter of the writes, neither: their sentence can't apply it |
+| `insertConditional` | `write` | With a filter of the writes, it isn't allowed: its sentence can't apply it |
 | `include` in a write (the children of a composite) | `write` of each included entity | the `writeExp` of each one |
 | Stage commands (`push`, `pull`, `import`, `export`, `drop`, `truncate`) | not with a role: they are administration | — |
 
@@ -226,7 +226,7 @@ uses the view and the role (`constructor (client, options = { view: 'crm.custome
 
 | The role with the entity | The repository extends | Methods |
 | --- | --- | --- |
-| reads and writes | `Repository` | all of them (with a filter of the writes, `upsert`, `merge`, `bulkMerge` and `bulkDelete` are an `AuthorizationError`) |
+| reads and writes | `Repository` | all of them (with a filter of the writes, `upsert`, `merge` and `bulkMerge` are an `AuthorizationError`) |
 | only reads | `ReadRepository` | `list`, `distinct`, `first`, `last`, `query` |
 | only writes | `WriteRepository` | `insert`, `bulkInsert`, `update`, `delete` (by its key) |
 

@@ -1,6 +1,6 @@
 # Delete
 
-This page shows how to delete records: with a filter, by primary key, all the records of an entity, and together with related entities. The SQL shown is the one generated for MySQL.
+This page shows how to delete records: with a filter, by primary key, a list of records, all the records of an entity, and together with related entities. The SQL shown is the one generated for MySQL.
 
 `delete` returns the **number of affected rows**: `0` means that no row matched the filter.
 
@@ -39,6 +39,26 @@ Orders.details.delete()
 ```sql
 DELETE o FROM `Order Details` AS o WHERE (o.OrderID = ? AND o.ProductID = ?)
 ```
+
+## Delete a list of records
+
+`bulkDelete` receives a list of records and deletes them by their primary key; the other properties of each one are not
+used. It returns how many it deleted: a record that doesn't exist, or is twice in the list, doesn't count.
+
+**Lambda:**
+
+```typescript
+Categories.bulkDelete()
+```
+
+```typescript
+const count = await gateway.execute('Categories.bulkDelete()', [{ id: 9 }, { id: 10 }]) // 2
+```
+
+- With more than one record it runs in a transaction: all of them are deleted, or none.
+- With an `include`, the children sent in each record are deleted too, before it: `Orders.bulkDelete().include(p => p.details)`.
+- It takes no `filter` (a `400`): to delete by a condition, use `delete` with a filter.
+- With a [role](../schema/Roles.md) whose writes have a filter, only the records of that filter are deleted.
 
 ## Delete all the records
 

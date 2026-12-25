@@ -482,6 +482,8 @@ FROM Countries c
 WHERE c.name LIKE 'Bra%'
 ```
 
+The text is literal: see [Wildcards in the text](#wildcards-in-the-text).
+
 ## includes
 
 Returns `true` when the text `value` contains `text`; written as a method, `p.subregion.includes("America")`. With a list instead of a text, `includes` checks whether the list contains a value (see [Comparison](Comparison.md#includes)).
@@ -534,6 +536,12 @@ WHERE c.CompanyName = 'O''Brien'
 -- MySQL, MariaDB
 WHERE c.CompanyName = 'O\'Brien'
 ```
+
+## Wildcards in the text
+
+The text that `startsWith`, `endsWith` and `includes` look for is literal: a `%` or a `_` in it is one more character, so
+`p.name.includes("50%")` finds `50% off` and not `500 off`. On SQL they are escaped (`LIKE … ESCAPE '!'`). To use wildcards, write
+the pattern with `like`. Cassandra, Access, Derby and DolphinDB can't escape them: there, `%` and `_` are still wildcards.
 
 ## Database support
 

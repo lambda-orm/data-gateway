@@ -217,10 +217,21 @@ public class Repository<T> {
 	 * Deletes several entities by their keys.
 	 *
 	 * @param entities the entities
-	 * @return what λORM answers
+	 * @return the number of rows
 	 */
-	public JsonNode bulkDelete(List<T> entities) {
-		return query().action("bulkDelete()", entities);
+	public long bulkDelete(List<T> entities) {
+		return Query.count(query().action("bulkDelete()", entities));
+	}
+
+	/**
+	 * Deletes several entities by their keys, with their relations.
+	 *
+	 * @param entities the entities
+	 * @param include the relations
+	 * @return the number of rows
+	 */
+	public long bulkDelete(List<T> entities, String include) {
+		return Query.count(query().include(include).action("bulkDelete()", entities));
 	}
 
 	/**

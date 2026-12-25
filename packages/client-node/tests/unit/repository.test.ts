@@ -38,9 +38,12 @@ describe('Repository', () => {
 		await customers.upsert({ id: 1 })
 		await customers.delete({ id: 1 })
 		await customers.bulkInsert([{ name: 'A' }, { name: 'B' }])
-		expect(calls.map(c => c.args.query)).toEqual(['Customers.insert()', 'Customers.update()', 'Customers.merge()', 'Customers.upsert()', 'Customers.delete()', 'Customers.bulkInsert()'])
+		const deleted: number = await customers.bulkDelete([{ id: 1 }, { id: 2 }])
+		expect(deleted).toBe(1)
+		expect(calls.map(c => c.args.query)).toEqual(['Customers.insert()', 'Customers.update()', 'Customers.merge()', 'Customers.upsert()', 'Customers.delete()', 'Customers.bulkInsert()', 'Customers.bulkDelete()'])
 		expect(calls[0].args.data).toEqual({ name: 'Ana' })
 		expect(calls[5].args.data).toEqual([{ name: 'A' }, { name: 'B' }])
+		expect(calls[6].args.data).toEqual([{ id: 1 }, { id: 2 }])
 	})
 
 	test('first and last: a row or null', async () => {

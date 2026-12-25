@@ -19,7 +19,7 @@ class RepositoryTest(unittest.TestCase):
             query = s.body["query"]
             if ".first()" in query:
                 return Reply(200, answers["first"])
-            if query.startswith("Categories.update") or "deleteAll" in query or "updateAll" in query:
+            if query.startswith("Categories.update") or "deleteAll" in query or "bulkDelete" in query or "updateAll" in query:
                 return Reply(200, answers["count"])
             if "bulkInsert" in query:
                 return Reply(200, [1, 1])
@@ -38,6 +38,7 @@ class RepositoryTest(unittest.TestCase):
         rows = categories.query().map("p => p.name").sort("p => desc(p.name)").page(2, 10).list()
         self.assertEqual(rows, [Category(1, "a"), Category(2, "b")])
         categories.bulk_insert([Category(0, "x"), {"name": "y"}])
+        self.assertEqual(categories.bulk_delete([Category(1, "x"), {"id": 2}], "p => p.products"), 2)
         queries = [(r.body["query"], r.body["data"]) for r in server.requests]
         self.assertEqual(
             queries,
@@ -48,6 +49,7 @@ class RepositoryTest(unittest.TestCase):
                 ("Categories.updateAll(p => { name: name }).filter(p => p.id == id)", {"id": 1, "name": "x"}),
                 ("Categories.map(p => p.name).sort(p => desc(p.name)).page(2, 10)", {}),
                 ("Categories.bulkInsert()", [{"id": 0, "name": "x"}, {"name": "y"}]),
+                ("Categories.bulkDelete().include(p => p.products)", [{"id": 1, "name": "x"}, {"id": 2}]),
             ],
         )
         self.assertEqual(server.requests[0].body["options"], {"view": "shop.backend"})
